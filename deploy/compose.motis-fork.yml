@@ -23,6 +23,12 @@ services:
         read_only: true
         bind: { create_host_path: false }
 
+  # The import uses the binary of the same image, so server and index never differ.
+  data:
+    build:
+      additional_contexts:
+        motis_image: docker-image://ghcr.io/${GHCR_OWNER:?set GHCR_OWNER to the owner of the image}/pendular-motis:${MOTIS_FORK_TAG:-fork-latest}
+
   app:
     environment:
       # Only with the fork behind MOTIS_URL: the release MOTIS rejects the extra parameter.
