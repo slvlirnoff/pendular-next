@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compare, type EngineDeps, type ZoneSearchSet } from '../src/planner/compare.js';
 import { coversStrictly, prune, type Conn } from '../src/planner/prune.js';
-import { PENDULAR_RULES } from '../src/rules.js';
+import { PARETO_RULES } from '../src/rules.js';
 import type { CommuteOption, CommuteRequest, Itinerary, Leg, LeftOut, OptionKind, PricedProduct, RoutingProvider, StopPoint } from '../src/types.js';
 
 // ---- searches inside zone sets -------------------------------------------------------------------
@@ -61,7 +61,7 @@ function deps(r: RoutingProvider, sets: ZoneSearchSet[] = [{ alliance: 'net', zo
   return {
     asked,
     routing: r,
-    rules: PENDULAR_RULES,
+    rules: PARETO_RULES,
     priceTransit: product,
     zoneSearches: (trips, o) => {
       asked.push(trips);
@@ -92,7 +92,7 @@ describe('searches inside zone sets', () => {
     const res = await compare(REQUEST, d);
     const tagged = r.calls.filter((c) => c.allowedSegmentTags);
     expect(tagged).toHaveLength(1);
-    expect(tagged[0]).toMatchObject({ allowedSegmentTags: BUS_TAGS, by: 'arrive', window: REQUEST.arrival, date: PENDULAR_RULES.referenceDate });
+    expect(tagged[0]).toMatchObject({ allowedSegmentTags: BUS_TAGS, by: 'arrive', window: REQUEST.arrival, date: PARETO_RULES.referenceDate });
     // Nothing slower than one and a half times the fastest plus a quarter of an hour: 40 min → 75.
     expect(tagged[0]!.maxTravelMin).toBe(75);
     expect(tagged[0]!.alternateTies).toBeFalsy();
@@ -174,7 +174,7 @@ describe('prune by ticket', () => {
       _conns: conns,
     } as unknown as CommuteOption;
   }
-  const run = (options: CommuteOption[], rules = PENDULAR_RULES) => {
+  const run = (options: CommuteOption[], rules = PARETO_RULES) => {
     const leftOut: LeftOut[] = [];
     return { kept: prune(options, leftOut, rules), leftOut };
   };
@@ -242,7 +242,7 @@ describe('prune by ticket', () => {
     const d = opt('transit', 'c', 120, [c(200, 240)]);
     const e = opt('transit', 'd', 130, [c(300, 330)]);
     const { kept, leftOut } = run([...a, b, d, e]);
-    expect(PENDULAR_RULES.maxOptionsPerKind).toBe(3);
+    expect(PARETO_RULES.maxOptionsPerKind).toBe(3);
     // The ticket with the fastest route first, then the cheapest tickets: five routes of three tickets.
     expect(kept).toEqual([e, ...a, b]);
     expect(new Set(kept.map((o) => o.ticketGroup)).size).toBe(3);
@@ -255,11 +255,11 @@ describe('prune by ticket', () => {
     // The last route has three departures of its own.
     const rich = opt('transit', 't', 100, [c(1000, 1050), c(1100, 1150), c(1200, 1250)]);
     const { kept, leftOut } = run([...routes, rich]);
-    expect(PENDULAR_RULES.maxRoutesPerTicket).toBe(6);
+    expect(PARETO_RULES.maxRoutesPerTicket).toBe(6);
     expect(kept).toHaveLength(6);
     expect(kept).toContain(rich);
     expect(leftOut.map((l) => l.code)).toEqual(['overCap', 'overCap']);
-    expect(run([...routes, rich], { ...PENDULAR_RULES, maxRoutesPerTicket: 8 }).kept).toHaveLength(8);
+    expect(run([...routes, rich], { ...PARETO_RULES, maxRoutesPerTicket: 8 }).kept).toHaveLength(8);
   });
 
   it('names a car park once, and not at all when one of its routes is shown', () => {

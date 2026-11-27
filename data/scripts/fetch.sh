@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 RAW=raw; mkdir -p "$RAW" motis/bin
-UA="pendular-data-pipeline"
+UA="pareto-data-pipeline"
 
 fetch() { # url dest
   local url="$1" dest="$2"

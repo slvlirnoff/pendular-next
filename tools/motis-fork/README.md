@@ -52,8 +52,8 @@ mkdir -p $S/motis-build && cd $S/motis-build
 CXX=g++-13 CC=gcc-13 cmake -GNinja -DCMAKE_BUILD_TYPE=Release -DNO_BUILDCACHE=ON \
   -DCMAKE_JOB_POOLS=link=1 -DCMAKE_JOB_POOL_LINK=link $S/motis-src/motis
 # cmake downloads the `pkg` tool and clones the dependencies into motis-src/motis/deps (4 min)
-cd $S/motis-src/motis/deps/nigiri && git apply /home/user/pendular-next/tools/motis-fork/nigiri.patch
-cd $S/motis-src/motis            && git apply /home/user/pendular-next/tools/motis-fork/motis.patch
+cd $S/motis-src/motis/deps/nigiri && git apply /home/user/pareto-next/tools/motis-fork/nigiri.patch
+cd $S/motis-src/motis            && git apply /home/user/pareto-next/tools/motis-fork/motis.patch
 cd $S/motis-build && cmake . && ninja -j4 motis      # target `motis` only: no tests, no UI, no GPU
 ```
 
@@ -72,9 +72,9 @@ The fork reads the production import unchanged; it runs on a copy with port 8082
 
 ```sh
 S=/tmp/claude-0/-home-user/a251acae-5567-5cee-9d37-b3a96dec20c5/scratchpad
-# once: cp -r /home/user/pendular-next/data/motis/data $S/motis-data/data ; set `port: 8082` in $S/motis-data/data/config.yml
-cd /home/user/pendular-next && pnpm tsx tools/motis-fork/export-segments.ts      # writes segments.csv (20 s, needs data/raw/gtfs.zip)
-cd $S/motis-data && MOTIS_SEGMENT_TAGS=/home/user/pendular-next/tools/motis-fork/segments.csv \
+# once: cp -r /home/user/pareto-next/data/motis/data $S/motis-data/data ; set `port: 8082` in $S/motis-data/data/config.yml
+cd /home/user/pareto-next && pnpm tsx tools/motis-fork/export-segments.ts      # writes segments.csv (20 s, needs data/raw/gtfs.zip)
+cd $S/motis-data && MOTIS_SEGMENT_TAGS=/home/user/pareto-next/tools/motis-fork/segments.csv \
   nohup $S/motis-build/motis server -d data > fork.log 2>&1 &
 ```
 
@@ -85,7 +85,7 @@ To restart: `kill $(pgrep -f 'motis-build/motis server')` and run the last comma
 The API that uses it (the normal one on 8787 with the release MOTIS is not affected):
 
 ```sh
-cd /home/user/pendular-next/apps/api && PORT=8789 MOTIS_URL=http://127.0.0.1:8082 MOTIS_SEGMENT_FILTER=1 pnpm start
+cd /home/user/pareto-next/apps/api && PORT=8789 MOTIS_URL=http://127.0.0.1:8082 MOTIS_SEGMENT_FILTER=1 pnpm start
 ```
 
 ## The segment file

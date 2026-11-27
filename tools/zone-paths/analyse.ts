@@ -6,7 +6,7 @@
  *
  *   MOTIS_SEGMENT_FILTER=1 pnpm tsx tools/zone-paths/analyse.ts [--only=name] [lat,lon lat,lon]
  */
-import { MotisRouting, PENDULAR_RULES, loadNetworks, loadNova, networkPlans, zoneGraph, zoneSearches, realisable, stopLinks, type Itinerary, type LatLon } from '../../packages/engine/src/index.js';
+import { MotisRouting, PARETO_RULES, loadNetworks, loadNova, networkPlans, zoneGraph, zoneSearches, realisable, stopLinks, type Itinerary, type LatLon } from '../../packages/engine/src/index.js';
 
 import { httpGet } from '../../apps/api/src/httpGet.js';
 
@@ -29,7 +29,7 @@ if (points.length === 2) CASES.splice(0, CASES.length, ['custom', points[0]![0]!
 
 const nova = loadNova();
 const networks = loadNetworks();
-const routing = new MotisRouting({ baseUrl: process.env.MOTIS_URL ?? 'http://127.0.0.1:8080', timezone: PENDULAR_RULES.timezone, referenceTime: `${PENDULAR_RULES.referenceDate}T11:00:00Z`, segmentFilter: true, fetch: httpGet });
+const routing = new MotisRouting({ baseUrl: process.env.MOTIS_URL ?? 'http://127.0.0.1:8080', timezone: PARETO_RULES.timezone, referenceTime: `${PARETO_RULES.referenceDate}T11:00:00Z`, segmentFilter: true, fetch: httpGet });
 const isTransit = (l: { line?: unknown }) => !!l.line;
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('de-CH', { timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit' });
 
@@ -37,7 +37,7 @@ for (const [name, hLat, hLon, wLat, wLon] of CASES) {
   if (ONLY && !ONLY.includes(name)) continue;
   const home: LatLon = { lat: hLat, lon: hLon };
   const work: LatLon = { lat: wLat, lon: wLon };
-  const q = { from: home, to: work, date: PENDULAR_RULES.referenceDate, window: { from: '07:30', to: '08:30' }, by: 'arrive' as const, maxWalkToStopMin: PENDULAR_RULES.walkToStopMaxMin };
+  const q = { from: home, to: work, date: PARETO_RULES.referenceDate, window: { from: '07:30', to: '08:30' }, by: 'arrive' as const, maxWalkToStopMin: PARETO_RULES.walkToStopMaxMin };
   const t0 = performance.now();
   const [plain, alt, near, far] = await Promise.all([
     routing.transit(q),

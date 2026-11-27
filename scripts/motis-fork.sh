@@ -24,6 +24,6 @@ case "${1:-}" in
   import)
     docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/data:/work" -w /work/motis "$IMAGE" \
       motis import -c config.yml -d data ;;
-  stop) docker rm -f pendular-motis ;;
+  stop) docker rm -f pareto-motis ;;
   *) sed -n '2,12p' "$0"; exit 1 ;;
 esac

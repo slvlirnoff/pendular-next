@@ -1,4 +1,4 @@
-import { TRANSIT_MODES, type CommuteOption, type Leg, type OptionKind } from '@pendular/engine/types';
+import { TRANSIT_MODES, type CommuteOption, type Leg, type OptionKind } from '@pareto/engine/types';
 import type { T } from '../i18n/index.js';
 
 /** A short human name: "P+Rail Moudon", "Public transport: Lucens → Lausanne, IR 15". */

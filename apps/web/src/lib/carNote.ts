@@ -1,4 +1,4 @@
-import type { CarAssumptions } from '@pendular/engine/types';
+import type { CarAssumptions } from '@pareto/engine/types';
 import type { T } from '../i18n/index.js';
 
 /** "Hypothèses : trafic de pointe (+30 %), 15 min pour se garer (centre-ville)". Null without assumptions. */

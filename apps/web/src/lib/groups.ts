@@ -1,4 +1,4 @@
-import type { CommuteOption } from '@pendular/engine/types';
+import type { CommuteOption } from '@pareto/engine/types';
 
 /** The routes that need the same ticket: one card in the list. */
 export interface TicketGroup {

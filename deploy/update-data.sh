@@ -37,13 +37,13 @@ free_gb=$(df -Pk "$DATA_DIR" | awk 'NR==2 {print int($4/1024/1024)}')
 STAMP=$(date -u +%Y%m%d-%H%M%S)
 NEW="$DATA_DIR/releases/$STAMP.partial"
 FINAL="$DATA_DIR/releases/$STAMP"
-CHECK_NAME="pendular-motis-check-$STAMP"
+CHECK_NAME="pareto-motis-check-$STAMP"
 cleanup() {
   rc=$?
   docker rm -f "$CHECK_NAME" >/dev/null 2>&1 || true
   if [ -d "$NEW" ]; then
     # Files written by the container may belong to another uid; remove through a container if needed.
-    rm -rf "$NEW" 2>/dev/null || docker run --rm -v "$DATA_DIR/releases:/r" --entrypoint rm pendular-data:local -rf "/r/$STAMP.partial" || true
+    rm -rf "$NEW" 2>/dev/null || docker run --rm -v "$DATA_DIR/releases:/r" --entrypoint rm pareto-data:local -rf "/r/$STAMP.partial" || true
   fi
   [ "$rc" -eq 0 ] || log "FAILED (exit $rc): running data was not touched."
 }
@@ -92,7 +92,7 @@ chmod -R a+rX "$NEW"
 
 if [ -z "${SKIP_SMOKE:-}" ]; then
   log "smoke test: starting a throw-away MOTIS on the new data"
-  docker run -d --name "$CHECK_NAME" --memory 1536m -v "$NEW/motis:/data:ro" pendular-motis:local >/dev/null
+  docker run -d --name "$CHECK_NAME" --memory 1536m -v "$NEW/motis:/data:ro" pareto-motis:local >/dev/null
   ok=
   for _ in $(seq 1 60); do
     if docker exec "$CHECK_NAME" curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null 2>&1; then ok=1; break; fi

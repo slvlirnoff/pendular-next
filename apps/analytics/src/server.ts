@@ -213,4 +213,4 @@ app.use('/*', serveStatic({ root: './public' }));
 
 process.on('unhandledRejection', (e) => console.error('unhandled rejection', e));
 // This slice has no sign-in: it listens on the local machine only.
-serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }, (info) => console.log(`pendular analytics on 127.0.0.1:${info.port}`));
+serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }, (info) => console.log(`pareto analytics on 127.0.0.1:${info.port}`));

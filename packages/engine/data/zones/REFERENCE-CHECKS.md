@@ -1,10 +1,10 @@
 # Zone checks against SBB's shop
 
-Manual comparisons of Pendular's zone sets with what sbb.ch offers for a Mobilis annual pass.
-Prices on sbb.ch are those valid on the day of the check; Pendular uses the grid valid from
+Manual comparisons of Pareto's zone sets with what sbb.ch offers for a Mobilis annual pass.
+Prices on sbb.ch are those valid on the day of the check; Pareto uses the grid valid from
 13.12.2026, so prices differ while zone counts must agree.
 
-| Date | Trip | Route | SBB zones | SBB price that day | Pendular zones | Pendular price (grid from 13.12.2026) |
+| Date | Trip | Route | SBB zones | SBB price that day | Pareto zones | Pareto price (grid from 13.12.2026) |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-11-10 | Lucens → Lausanne | via Epalinges, Croisettes (bus 361 + m2) | 7: 11, 12, 18, 60, 61, 65, 103 | CHF 1989 | 7 | CHF 2052 |
 | 2026-11-10 | Lucens → Lausanne | direct (train R8/R9) | 9: 11, 12, 19, 60, 61, 62, 63, 64, 103 | CHF 2313 | 9 | CHF 2376 |
@@ -19,7 +19,7 @@ Thierrens – Bercher – Lausanne, Flon (CHF 2232), 10 zones via Thierrens – 
 (Echallens) and CHF 875 (Chapelle), equal to the grid's 4- and 5-zone prices.
 
 With a validity date in the 2027 tariff year the prices agree to the franc; SBB also shows all
-zones at CHF 2583 and FlexiAbo 100 days from CHF 1140, both equal to the grid used by Pendular.
+zones at CHF 2583 and FlexiAbo 100 days from CHF 1140, both equal to the grid used by Pareto.
 
 Also shown by SBB for the same trip (validity 10.11.2026): 10 zones "via billet de raccordement avec zone 71" (CHF 2376)
 and all zones (CHF 2475); FlexiAbo 100 days from CHF 1105.
@@ -31,7 +31,7 @@ What the check taught:
 
 ## Lovatens → EPFL (10.11.2026, validity from 04.01.2027)
 
-| Trip as entered on sbb.ch | SBB offer | SBB price | Pendular |
+| Trip as entered on sbb.ch | SBB offer | SBB price | Pareto |
 | --- | --- | --- | --- |
 | Lovatens, village → Ecublens VD, EPFL | Mobilis, 7 zones via Moudon, gare – Epalinges, Croisettes – Lausanne, Flon (11, 12, 18, 60, 61, 65, 103) | CHF 2052 | 7 zones, CHF 2052 (bus 361 + m2 + m1) |
 | same | Mobilis, 9 zones via Lucens – Renens VD, gare (11, 12, 19, 60, 61, 62, 63, 64, 103) | CHF 2376 | 9 zones, CHF 2376 (bus 475 + R8/R9 + m1) |
@@ -50,7 +50,7 @@ Lessons:
 
 ## Cross-border zones (10.11.2026, validity from 04.01.2027)
 
-| Trip | SBB offer | SBB price | Pendular |
+| Trip | SBB offer | SBB price | Pareto |
 | --- | --- | --- | --- |
 | Estavayer-le-Lac → Yverdon-les-Bains | Mobilis, 6 zones via direct (40, 54, 106, 107, 108, 109) | CHF 1827 | 6 zones, CHF 1827 (S30/S31; zones 54 and 109 crossed without a stop) |
 

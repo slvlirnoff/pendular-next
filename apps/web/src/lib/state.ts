@@ -1,4 +1,4 @@
-import type { AgeGroup, CommuteRequest, Place, Weekday } from '@pendular/engine/types';
+import type { AgeGroup, CommuteRequest, Place, Weekday } from '@pareto/engine/types';
 
 /** Everything the search form holds. It lives in the URL: no accounts, no storage. */
 export interface SearchState {

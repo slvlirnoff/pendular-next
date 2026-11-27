@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CompareResult } from '@pendular/engine';
+import type { CompareResult } from '@pareto/engine';
 import { summarise } from '../src/analyze.js';
 import { resultsToCsv } from '../src/exportCsv.js';
 import type { ResultRow } from '../src/types.js';

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 /** Shape of data/density/density-1km.json (built by data/scripts/build-density.ts). */
 export interface DensityFile {
-  format: 'pendular-density/1';
+  format: 'pareto-density/1';
   /** Side of one grid cell in metres (LV95). */
   cellM: number;
   /** LV95 coordinates of the south-west corner of cell (0, 0). */
@@ -84,7 +84,7 @@ export function loadDensity(path: string = DEFAULT_PATH): DensityIndex {
 }
 
 export function densityFromFile(f: DensityFile): DensityIndex {
-  if (f.format !== 'pendular-density/1') throw new Error(`unknown density format ${String(f.format)}`);
+  if (f.format !== 'pareto-density/1') throw new Error(`unknown density format ${String(f.format)}`);
   const count = f.key.length;
   const ids = new Int32Array(count);
   let acc = 0;

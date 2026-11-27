@@ -1,4 +1,4 @@
-import type { LeftOut, OptionKind } from '@pendular/engine/types';
+import type { LeftOut, OptionKind } from '@pareto/engine/types';
 import { useI18n } from '../i18n/index.js';
 import { leftOutReason } from '../lib/leftOut.js';
 

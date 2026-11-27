@@ -43,7 +43,7 @@ Re-reviewed 2026-11-10 against the current engine code (`rules.ts`, `planner/com
 ### Checked and correct — do not change
 
 1. **Same origin and destination, different price depending on the first leg.** sbb.ch sells Lucens -> Lausanne as 7 zones via Epalinges
-   (bus 361 + m2, CHF 2'052) and 9 zones direct (train R8/R9, CHF 2'376); Pendular matches to the franc. See
+   (bus 361 + m2, CHF 2'052) and 9 zones direct (train R8/R9, CHF 2'376); Pareto matches to the franc. See
    `packages/engine/data/zones/REFERENCE-CHECKS.md` (Lucens -> Lausanne rows; also Lovatens -> EPFL). SBB prices the pass per route.
    The aigle-lausanne (10 against 12 zones) and bulle-fribourg (bus route pass against rail route pass) differences come from the same
    mechanism but were not compared with sbb.ch individually.

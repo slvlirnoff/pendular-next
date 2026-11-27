@@ -1,7 +1,7 @@
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
-import { compare, connections, type CommuteRequest, type ConnectionsRequest } from '@pendular/engine';
+import { compare, connections, type CommuteRequest, type ConnectionsRequest } from '@pareto/engine';
 import { buildDeps, readConfig } from './deps.js';
 import { httpGet } from './httpGet.js';
 import { parseConnections, parseRequest } from './validate.js';
@@ -82,4 +82,4 @@ app.get('/:lang{fr|de|it|en}', serveStatic({ root: '../web/dist', path: 'index.h
 // A failed call to the routing engine must never take the server down.
 process.on('unhandledRejection', (e) => console.error('unhandled rejection', e));
 
-serve({ fetch: app.fetch, port: cfg.port }, (info) => console.log(`pendular api on :${info.port}, motis ${cfg.motisUrl}`));
+serve({ fetch: app.fetch, port: cfg.port }, (info) => console.log(`pareto api on :${info.port}, motis ${cfg.motisUrl}`));

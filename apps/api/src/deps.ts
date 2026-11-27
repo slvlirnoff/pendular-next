@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   MotisRouting,
-  PENDULAR_RULES,
+  PARETO_RULES,
   coveredByZones,
   createOjpFareClient,
   stopSequenceKey,
@@ -22,7 +22,7 @@ import {
   type Leg,
   type ZoneIndex,
   type ZoneTable,
-} from '@pendular/engine';
+} from '@pareto/engine';
 import { httpGet } from './httpGet.js';
 import { co2Factor } from '../../../packages/engine/src/environment/co2.js';
 
@@ -114,17 +114,17 @@ export function buildDeps(cfg: Config, env = process.env): EngineDeps {
     routing: new MotisRouting({
       baseUrl: cfg.motisUrl,
       fetch: httpGet,
-      timezone: PENDULAR_RULES.timezone,
+      timezone: PARETO_RULES.timezone,
       // Legs follow the tracks (MOTIS route shapes), so their length is the distance. Fallback
       // for a leg without a shape, calibrated on Lausanne–Bern, Vevey–Genève, Aigle–Lausanne (78, 74, 37 km
       // against about 97, 87 and 52 km of track): a rough correction until legs follow the tracks.
       transitDistanceFactor: { rail: 1.25, other: 1.15 },
-      referenceTime: `${PENDULAR_RULES.referenceDate}T11:00:00Z`,
+      referenceTime: `${PARETO_RULES.referenceDate}T11:00:00Z`,
       // Last trip home inside the zones of a pass, and searches inside the zones of a cheaper pass: need the MOTIS fork (tools/motis-fork) behind MOTIS_URL.
       segmentFilter: env.MOTIS_SEGMENT_FILTER === '1',
       versions: { timetable: `GTFS 2027, fetched ${readVersion(gtfs) ?? '?'}`, streets: `OSM, fetched ${readVersion(osm) ?? '?'}`, engine: 'MOTIS 2' },
     }),
-    rules: PENDULAR_RULES,
+    rules: PARETO_RULES,
     trafficFactor: (route) => trafficFactorAlong(density, route),
     parkingAt: (p) => {
       const d = density.around(p);

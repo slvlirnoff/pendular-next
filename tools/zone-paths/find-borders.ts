@@ -5,14 +5,14 @@
  *
  *   pnpm tsx tools/zone-paths/find-borders.ts <latMin,lonMin> <latMax,lonMax> <workLat,workLon> [step=0.008]
  */
-import { MotisRouting, PENDULAR_RULES, loadNetworks, loadNova, zoneSearches } from '../../packages/engine/src/index.js';
+import { MotisRouting, PARETO_RULES, loadNetworks, loadNova, zoneSearches } from '../../packages/engine/src/index.js';
 import { httpGet } from '../../apps/api/src/httpGet.js';
 
 const [a, b, w] = process.argv.slice(2, 5).map((x) => x.split(',').map(Number)) as [number[], number[], number[]];
 const step = Number(process.argv[5] ?? 0.008);
 const nova = loadNova();
 const networks = loadNetworks();
-const routing = new MotisRouting({ baseUrl: 'http://127.0.0.1:8080', timezone: PENDULAR_RULES.timezone, referenceTime: `${PENDULAR_RULES.referenceDate}T11:00:00Z`, segmentFilter: true, fetch: httpGet });
+const routing = new MotisRouting({ baseUrl: 'http://127.0.0.1:8080', timezone: PARETO_RULES.timezone, referenceTime: `${PARETO_RULES.referenceDate}T11:00:00Z`, segmentFilter: true, fetch: httpGet });
 const work = { lat: w[0]!, lon: w[1]! };
 const far = await routing.stopsWithinWalk({ at: work, maxMin: 15, direction: 'to' });
 for (let lat = a[0]!; lat <= b[0]!; lat += step) {
@@ -21,7 +21,7 @@ for (let lat = a[0]!; lat <= b[0]!; lat += step) {
     try {
       const near = await routing.stopsWithinWalk({ at: home, maxMin: 15, direction: 'from' });
       if (near.length < 2) continue;
-      const found = (await routing.transit({ from: home, to: work, date: PENDULAR_RULES.referenceDate, window: { from: '07:30', to: '08:30' }, by: 'arrive', maxWalkToStopMin: PENDULAR_RULES.walkToStopMaxMin })).filter((it) => it.legs.some((l) => l.line));
+      const found = (await routing.transit({ from: home, to: work, date: PARETO_RULES.referenceDate, window: { from: '07:30', to: '08:30' }, by: 'arrive', maxWalkToStopMin: PARETO_RULES.walkToStopMaxMin })).filter((it) => it.legs.some((l) => l.line));
       if (!found.length) continue;
       const trips = found.map((it) => it.legs.filter((l) => l.line));
       const o = { max: 6, extra: 2 };

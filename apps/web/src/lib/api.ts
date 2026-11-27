@@ -1,4 +1,4 @@
-import type { CommuteRequest, CompareResult, Itinerary, Place } from '@pendular/engine/types';
+import type { CommuteRequest, CompareResult, Itinerary, Place } from '@pareto/engine/types';
 
 export interface PlaceHit {
   label: string;

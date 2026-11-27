@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { Place } from '@pendular/engine/types';
+import type { Place } from '@pareto/engine/types';
 import { searchPlaces, type PlaceHit } from '../lib/api.js';
 import { useI18n } from '../i18n/index.js';
 

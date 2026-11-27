@@ -1,4 +1,4 @@
-import type { CommuteOption, CompareResult, FlexibleWork, FlexibleWorkRow, Leg, OptionKind, SharedBikeSuggestion } from '@pendular/engine/types';
+import type { CommuteOption, CompareResult, FlexibleWork, FlexibleWorkRow, Leg, OptionKind, SharedBikeSuggestion } from '@pareto/engine/types';
 import { useI18n, type Key, type T } from '../i18n/index.js';
 import { chf, chf2, duration, durationRange, num } from '../lib/format.js';
 import { changeStops, optionName } from '../lib/names.js';

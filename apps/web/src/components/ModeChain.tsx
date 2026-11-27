@@ -1,4 +1,4 @@
-import type { Leg } from '@pendular/engine/types';
+import type { Leg } from '@pareto/engine/types';
 import { linePictogram, modeIcon } from '../lib/pictograms.js';
 import { useI18n } from '../i18n/index.js';
 

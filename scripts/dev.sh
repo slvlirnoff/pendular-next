@@ -3,7 +3,7 @@
 # Safe to run again: each service is started only if it is not already answering.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-LOG="${PENDULAR_LOG_DIR:-/tmp/pendular-logs}"; mkdir -p "$LOG"
+LOG="${PARETO_LOG_DIR:-/tmp/pareto-logs}"; mkdir -p "$LOG"
 PGDATA="$PWD/data/pg"; PGPORT="${PGPORT:-5433}"; PGBIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"
 
 up() { curl -sf -m 2 "$1" >/dev/null 2>&1; }
@@ -29,9 +29,9 @@ if ! up http://127.0.0.1:8080/api/v1/health; then
   #   data/motis/bin/motis                                the release binary otherwise
   SEGMENTS="$PWD/tools/motis-fork/segments.csv"
   if [ -n "${MOTIS_IMAGE:-}" ]; then
-    docker rm -f pendular-motis >/dev/null 2>&1 || true
+    docker rm -f pareto-motis >/dev/null 2>&1 || true
     # Runs as you, so that it can read (and lock) the data directory you imported.
-    docker run -d --name pendular-motis --user "$(id -u):$(id -g)" -p 127.0.0.1:8080:8080 \
+    docker run -d --name pareto-motis --user "$(id -u):$(id -g)" -p 127.0.0.1:8080:8080 \
       -v "$PWD/data/motis/data:/data" -v "$SEGMENTS:/segments.csv:ro" \
       -e MOTIS_SEGMENT_TAGS=/segments.csv "$MOTIS_IMAGE" > "$LOG/motis.log" 2>&1
   else

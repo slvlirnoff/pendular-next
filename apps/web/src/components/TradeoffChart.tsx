@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { CommuteOption } from '@pendular/engine/types';
+import type { CommuteOption } from '@pareto/engine/types';
 import { useI18n } from '../i18n/index.js';
 import { chf, duration } from '../lib/format.js';
 import { KIND_SHAPE, optionName } from '../lib/names.js';

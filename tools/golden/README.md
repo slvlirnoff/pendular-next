@@ -6,7 +6,7 @@ Half Fare, 1st class, 2 days a week) that is posted to the running API, sanity-c
     pnpm tsx tools/golden/run.ts            # run, check, diff against expected.json, write REPORT.md
     pnpm tsx tools/golden/run.ts --update   # same, then rewrite expected.json from this run
     pnpm tsx tools/golden/run.ts --only=nyon-geneve,aigle-lausanne
-    pnpm tsx tools/golden/run.ts --api=http://host:8787   # or PENDULAR_API; VERBOSE=1 also prints PASS lines
+    pnpm tsx tools/golden/run.ts --api=http://host:8787   # or PARETO_API; VERBOSE=1 also prints PASS lines
 
 Needs the API (default http://127.0.0.1:8787) and MOTIS running. Commutes run one at a time (about 4 s each, about 70 s in total).
 

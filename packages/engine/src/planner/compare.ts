@@ -471,7 +471,7 @@ export async function compare(req: CommuteRequest, deps: EngineDeps): Promise<Co
     };
     const raw = await Promise.all(sets.slice(0, max).map((z) => transitTo(from, req.arrival, false, { tags: z.tags, maxTravelMin })));
     const answers = raw.map((its, i) => its.map((it) => insideSet(it, sets[i]!, walkFrom, walkTo)).filter((it): it is Itinerary => it !== null && worth(it)));
-    if (typeof process !== 'undefined' && process.env?.PENDULAR_DEBUG) {
+    if (typeof process !== 'undefined' && process.env?.PARETO_DEBUG) {
       sets.slice(0, max).forEach((z, i) =>
         console.log('zone search', from.name, z.alliance, z.zones.join(','), '=>', raw[i]!.map((it) => `${localHHMM(it.departure, tz)}-${localHHMM(it.arrival, tz)} ${it.durationMin}′ CHF ${yearlyOf(it)}${answers[i]!.some((x) => x.arrival === it.arrival && vehiclesOf(x).join() === vehiclesOf(it).join()) ? (answers[i]!.includes(it) ? '' : ' (boards or alights elsewhere)') : ' (dropped)'}`).join(' | ') || 'nothing', `[limit ${maxTravelMin}′, reference ${ref?.min}′ CHF ${ref?.yearly}]`),
       );
@@ -683,7 +683,7 @@ export async function compare(req: CommuteRequest, deps: EngineDeps): Promise<Co
       .sort((a, b) => a.guess - b.guess)
       .slice(0, rules.accessCandidates);
 
-    if (typeof process !== 'undefined' && process.env?.PENDULAR_DEBUG) console.log(kind, 'quickest', quickest, cands.map((site, i) => `${site.name}:${routes[i] ? Math.round(routes[i]!.durationMin) : '-'}/${onward(site) === null ? '-' : Math.round(onward(site)!)}`).join(' '), '=>', reachable.map((c) => `${c.site.name}:${Math.round(c.guess)}`).join(' '));
+    if (typeof process !== 'undefined' && process.env?.PARETO_DEBUG) console.log(kind, 'quickest', quickest, cands.map((site, i) => `${site.name}:${routes[i] ? Math.round(routes[i]!.durationMin) : '-'}/${onward(site) === null ? '-' : Math.round(onward(site)!)}`).join(' '), '=>', reachable.map((c) => `${c.site.name}:${Math.round(c.guess)}`).join(' '));
     const [results, { fromHome }] = await Promise.all([
       // From a site too a cheaper pass can be hidden by faster connections: one more search per
       // site, inside the cheapest zone path, and only when that path needs fewer zones than

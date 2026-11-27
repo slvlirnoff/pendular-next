@@ -3,7 +3,7 @@
 # imported data. Building takes about 25 minutes on 4 cores; the image is built by the workflow
 # .github/workflows/motis-fork-image.yml and pulled everywhere else.
 #
-#   docker build -f deploy/Dockerfile.motis-fork -t pendular-motis-fork .
+#   docker build -f deploy/Dockerfile.motis-fork -t pareto-motis-fork .
 
 ARG BASE=ubuntu:24.04
 

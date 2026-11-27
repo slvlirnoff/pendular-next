@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CompareResult } from '@pendular/engine/types';
+import type { CompareResult } from '@pareto/engine/types';
 import { I18n, LANGS, langFromPath, translator, type Lang } from './i18n/index.js';
 import { compareCommute } from './lib/api.js';
 import { ticketGroups, type TicketGroup } from './lib/groups.js';
@@ -50,7 +50,7 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.lang = lang;
-    document.title = page === 'method' ? `${t('method.title')} · Pendular` : 'Pendular';
+    document.title = page === 'method' ? `${t('method.title')} · Pareto` : 'Pareto';
   }, [lang, page, t]);
 
   // After a move between pages, focus goes to the new page's heading (not on first load).
@@ -159,7 +159,7 @@ export function App() {
       </a>
       <header className="site-head">
         <a className="wordmark" href={searchHref} onClick={link('search')}>
-          Pendular
+          Pareto
         </a>
         <nav aria-label={t('nav.lang')} className="langs">
           {LANGS.map((l) => (

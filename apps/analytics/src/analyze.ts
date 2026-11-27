@@ -1,4 +1,4 @@
-import { compare, type CommuteOption, type CommuteRequest, type CompareResult, type EngineDeps, type OptionKind, type Weekday } from '@pendular/engine';
+import { compare, type CommuteOption, type CommuteRequest, type CompareResult, type EngineDeps, type OptionKind, type Weekday } from '@pareto/engine';
 import { ratioClass } from './indicators.js';
 import type { Analysis, Person, ResultRow } from './types.js';
 

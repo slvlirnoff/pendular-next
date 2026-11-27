@@ -3,12 +3,12 @@
   <OJPRequest>
     <ServiceRequest>
       <RequestTimestamp>2026-11-10T09:00:00Z</RequestTimestamp>
-      <RequestorRef>pendular</RequestorRef>
+      <RequestorRef>pareto</RequestorRef>
       <ojp:OJPFareRequest>
         <RequestTimestamp>2026-11-10T09:00:00Z</RequestTimestamp>
         <ojp:TripFareRequest>
           <ojp:Trip>
-            <ojp:TripId>pendular-2026-11-10T09:00:00Z</ojp:TripId>
+            <ojp:TripId>pareto-2026-11-10T09:00:00Z</ojp:TripId>
             <ojp:Duration>PT46M</ojp:Duration>
             <ojp:StartTime>2026-11-18T06:02:00Z</ojp:StartTime>
             <ojp:EndTime>2026-11-18T06:48:00Z</ojp:EndTime>
@@ -30,7 +30,7 @@
                 </LegAlight>
                 <ojp:Service>
                   <ojp:OperatingDayRef>2026-11-18</ojp:OperatingDayRef>
-                  <ojp:JourneyRef>ojp:pendular:S8:8504121:2026-11-18T06:02:00Z</ojp:JourneyRef>
+                  <ojp:JourneyRef>ojp:pareto:S8:8504121:2026-11-18T06:02:00Z</ojp:JourneyRef>
                   <LineRef>ojp:SBB:S8</LineRef>
                   <DirectionRef>H</DirectionRef>
                   <ojp:Mode><ojp:PtMode>rail</ojp:PtMode></ojp:Mode>
@@ -74,7 +74,7 @@
                 </LegAlight>
                 <ojp:Service>
                   <ojp:OperatingDayRef>2026-11-18</ojp:OperatingDayRef>
-                  <ojp:JourneyRef>ojp:pendular:RE:8504100:2026-11-18T06:31:00Z</ojp:JourneyRef>
+                  <ojp:JourneyRef>ojp:pareto:RE:8504100:2026-11-18T06:31:00Z</ojp:JourneyRef>
                   <LineRef>ojp:SBB:RE</LineRef>
                   <DirectionRef>H</DirectionRef>
                   <ojp:Mode><ojp:PtMode>rail</ojp:PtMode></ojp:Mode>

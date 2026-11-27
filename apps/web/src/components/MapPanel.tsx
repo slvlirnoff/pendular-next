@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import maplibregl, { type GeoJSONSource, type LngLatBoundsLike } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import type { CommuteOption, Leg, Place } from '@pendular/engine/types';
+import type { CommuteOption, Leg, Place } from '@pareto/engine/types';
 import { useI18n } from '../i18n/index.js';
 
 const STREET = new Set(['walk', 'bike', 'ebike', 'sharedBike', 'car']);
@@ -65,7 +65,7 @@ export function MapPanel(props: { home: Place; work: Place; options: MapTrip[]; 
       m.addLayer({ id: 'routes-selected-walk', type: 'line', source: 'routes', filter: ['all', sel, ['get', 'walk']], paint: { 'line-color': css('--accent'), 'line-width': 3, 'line-dasharray': [0.5, 1.6] } });
       m.addLayer({ id: 'route-stops', type: 'circle', source: 'route-stops', paint: { 'circle-radius': 4.5, 'circle-color': '#ffffff', 'circle-stroke-color': css('--accent'), 'circle-stroke-width': 2 } });
       ready.current = true;
-      m.fire('pendular:data');
+      m.fire('pareto:data');
     });
     const pin = (p: Place, cls: string) => {
       const d = document.createElement('div');
@@ -99,7 +99,7 @@ export function MapPanel(props: { home: Place; work: Place; options: MapTrip[]; 
       m.fitBounds(bounds, { padding: 48, maxZoom: 14, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400 });
     };
     if (ready.current) apply();
-    else m.once('pendular:data', apply);
+    else m.once('pareto:data', apply);
   }, [props.options, props.selected, props.home, props.work]);
 
   return <div ref={el} className="map" role="region" aria-label={t('map.title')} />;

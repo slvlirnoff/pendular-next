@@ -4,7 +4,7 @@ import { loadNova } from '../src/fares/nova.js';
 import { priceTransit } from '../src/fares/price.js';
 import { formatSectionTags, gtfsStationNumber, sectionTags, segmentTagsOfZones, zonalPassPlans } from '../src/fares/segmentTags.js';
 import { MotisRouting } from '../src/routing/motis.js';
-import { PENDULAR_RULES } from '../src/rules.js';
+import { PARETO_RULES } from '../src/rules.js';
 import type { Leg, StopPoint } from '../src/types.js';
 
 // The real fare data snapshot and the real price grids.
@@ -85,7 +85,7 @@ describe('segment tags of a section', () => {
 describe('zone products say which network and zones they are for', () => {
   const at = (id: number): StopPoint => ({ name: nova.stopName(String(id)) ?? '', stopId: String(id), lat: 46.7, lon: 6.8 });
   const leg: Leg = { mode: 'rail', from: at(LUCENS), to: at(MOUDON), departure: '2027-01-19T07:00:00+01:00', arrival: '2027-01-19T07:05:00+01:00', durationMin: 5, distanceM: 6000, line: { name: 'R9' }, intermediateStops: [] };
-  const ctx = { traveller: { ageGroup: 'adult' as const, travelClass: 2 as const, halfFare: false, vaudResident: true }, tripsPerYear: 470, workingDaysPerYear: 235, weeksWorked: 47, rules: PENDULAR_RULES };
+  const ctx = { traveller: { ageGroup: 'adult' as const, travelClass: 2 as const, halfFare: false, vaudResident: true }, tripsPerYear: 470, workingDaysPerYear: 235, weeksWorked: 47, rules: PARETO_RULES };
 
   it('fills alliance and zones, and the pass allows the section it was priced for', () => {
     const products = priceTransit([leg], ctx, { nova, networks });

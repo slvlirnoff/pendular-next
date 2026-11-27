@@ -10,8 +10,8 @@ import https from 'node:https';
  */
 const agents = { 'http:': new http.Agent({ keepAlive: true, maxSockets: 32 }), 'https:': new https.Agent({ keepAlive: true, maxSockets: 32 }) };
 
-/** PENDULAR_TIMING=1 logs every call to the routing engine with its duration. */
-const TIMING = process.env.PENDULAR_TIMING === '1';
+/** PARETO_TIMING=1 logs every call to the routing engine with its duration. */
+const TIMING = process.env.PARETO_TIMING === '1';
 const timingLabel = (u: URL) =>
   ['directModes', 'transitModes', 'arriveBy', 'searchWindow', 'algorithm', 'pageCursor', 'mode']
     .filter((k) => u.searchParams.has(k))

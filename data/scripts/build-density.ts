@@ -89,7 +89,7 @@ add(jobs.map, 1);
 
 const ids = [...cells.keys()].sort((a, b) => a - b);
 const file: DensityFile = {
-  format: 'pendular-density/1',
+  format: 'pareto-density/1',
   cellM: CELL,
   e0: E0,
   n0: N0,

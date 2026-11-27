@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Pendular app: builds the site, runs the API (which also serves the site) on :8787.
+# Pareto app: builds the site, runs the API (which also serves the site) on :8787.
 # Build context: the repository root (docker compose does this, see compose.yml).
 
 FROM node:22-bookworm-slim AS base
@@ -21,7 +21,7 @@ FROM deps AS build
 COPY tsconfig.base.json ./
 COPY packages/engine packages/engine
 COPY apps/web apps/web
-RUN pnpm --filter @pendular/web build
+RUN pnpm --filter @pareto/web build
 
 # --- runtime: API sources run with tsx (the engine has no build step) ---
 FROM base AS runtime
@@ -33,7 +33,7 @@ COPY packages/engine/package.json packages/engine/
 # Root dev dependencies are kept on purpose: tsx (declared there) is what runs the API.
 # The web workspace's own dependencies (react, vite...) are left out.
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
-    NODE_ENV=development pnpm install --frozen-lockfile --filter "@pendular/api..." --filter "."
+    NODE_ENV=development pnpm install --frozen-lockfile --filter "@pareto/api..." --filter "."
 COPY tsconfig.base.json ./
 COPY packages/engine packages/engine
 COPY apps/api apps/api

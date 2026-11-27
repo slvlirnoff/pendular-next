@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { compare, type AccessCandidate, type EngineDeps } from '../src/planner/compare.js';
 import { groupItineraries } from '../src/planner/group.js';
 import { covers, prune, type Conn } from '../src/planner/prune.js';
-import { PENDULAR_RULES, tripsPerYear, workingDaysPerYear } from '../src/rules.js';
+import { PARETO_RULES, tripsPerYear, workingDaysPerYear } from '../src/rules.js';
 import type {
   CommuteOption,
   CommuteRequest,
@@ -62,7 +62,7 @@ const PAID = { day: null, month: null, year: 500 };
 function deps(r: RoutingProvider, over: Partial<EngineDeps> = {}): EngineDeps {
   return {
     routing: r,
-    rules: PENDULAR_RULES,
+    rules: PARETO_RULES,
     priceTransit: () => [product(1000)],
     co2KgPerYear: () => 0,
     parkRail: [site('pr', 'parkRail', PAID)],
@@ -86,24 +86,24 @@ const REQUEST: CommuteRequest = {
 
 describe('working days and public holidays', () => {
   const wd = (weekdays: Weekday[], weeksOff = 5) => ({ weekdays, weeksOff });
-  // Holidays in PENDULAR_RULES on weekdays: Fri 1 Jan, Fri 26 Mar, Mon 29 Mar, Thu 6 May,
+  // Holidays in PARETO_RULES on weekdays: Fri 1 Jan, Fri 26 Mar, Mon 29 Mar, Thu 6 May,
   // Mon 17 May, Mon 20 Sep (Mon: 3, Thu: 1, Fri: 2); on weekends: Sat 2 Jan, Sun 1 Aug, Sat 25 Dec.
   it('Mon–Fri with 5 weeks off: 5 × 47 − round(6 × 47 / 52) = 235 − 5 = 230, 460 trips', () => {
     const p = wd(['mon', 'tue', 'wed', 'thu', 'fri']);
-    expect(workingDaysPerYear(p, PENDULAR_RULES)).toBe(230);
-    expect(tripsPerYear(p, PENDULAR_RULES)).toBe(460);
+    expect(workingDaysPerYear(p, PARETO_RULES)).toBe(230);
+    expect(tripsPerYear(p, PARETO_RULES)).toBe(460);
   });
   it('Tue + Thu only: 2 × 47 − round(1 × 47 / 52) = 94 − 1 = 93', () => {
-    expect(workingDaysPerYear(wd(['tue', 'thu']), PENDULAR_RULES)).toBe(93);
+    expect(workingDaysPerYear(wd(['tue', 'thu']), PARETO_RULES)).toBe(93);
   });
   it('Sat + Sun only: 2 × 47 − round(3 × 47 / 52) = 94 − 3 = 91', () => {
-    expect(workingDaysPerYear(wd(['sat', 'sun']), PENDULAR_RULES)).toBe(91);
+    expect(workingDaysPerYear(wd(['sat', 'sun']), PARETO_RULES)).toBe(91);
   });
   it('no holidays in the rule set: 5 × 47 = 235', () => {
-    expect(workingDaysPerYear(wd(['mon', 'tue', 'wed', 'thu', 'fri']), { ...PENDULAR_RULES, publicHolidays: [] })).toBe(235);
+    expect(workingDaysPerYear(wd(['mon', 'tue', 'wed', 'thu', 'fri']), { ...PARETO_RULES, publicHolidays: [] })).toBe(235);
   });
   it('is never negative', () => {
-    expect(workingDaysPerYear(wd(['mon'], 60), PENDULAR_RULES)).toBe(0);
+    expect(workingDaysPerYear(wd(['mon'], 60), PARETO_RULES)).toBe(0);
   });
 });
 
@@ -305,7 +305,7 @@ describe('prune', () => {
   }
   const run = (options: CommuteOption[]) => {
     const leftOut: LeftOut[] = [];
-    return { kept: prune(options, leftOut, PENDULAR_RULES), leftOut };
+    return { kept: prune(options, leftOut, PARETO_RULES), leftOut };
   };
 
   it('leaves out a dearer option whose every connection is covered', () => {
@@ -365,7 +365,7 @@ describe('prune', () => {
       opt('transit', 130, [c(300, 330)]),
     ];
     const { kept, leftOut } = run(opts);
-    expect(PENDULAR_RULES.maxOptionsPerKind).toBe(3);
+    expect(PARETO_RULES.maxOptionsPerKind).toBe(3);
     expect(kept).toHaveLength(3);
     expect(kept[0]).toBe(opts[3]); // the fastest
     expect(kept).toContain(opts[0]);

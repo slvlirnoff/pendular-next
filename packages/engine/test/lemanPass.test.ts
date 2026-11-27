@@ -4,7 +4,7 @@ import { loadNova } from '../src/fares/nova.js';
 import { passMonths, priceTransit } from '../src/fares/price.js';
 import { zoneGraph } from '../src/fares/zonePaths.js';
 import { stationId } from '../src/routing/motis.js';
-import { PENDULAR_RULES } from '../src/rules.js';
+import { PARETO_RULES } from '../src/rules.js';
 import type { CommuteRequest, Leg, PricedProduct, StopPoint } from '../src/types.js';
 
 /**
@@ -46,7 +46,7 @@ const ctx = (over: Partial<CommuteRequest['traveller']> = {}, weeksWorked = 47) 
   tripsPerYear: 470,
   workingDaysPerYear: 235,
   weeksWorked,
-  rules: PENDULAR_RULES,
+  rules: PARETO_RULES,
 });
 const price = (legs: Leg[], over: Partial<CommuteRequest['traveller']> = {}, weeksWorked = 47) => priceTransit(legs, ctx(over, weeksWorked), { nova, networks });
 const kind = (ps: PricedProduct[], k: PricedProduct['kind']) => ps.find((p) => p.kind === k);

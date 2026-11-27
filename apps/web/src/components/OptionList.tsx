@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import type { CarAssumptions, CommuteOption, CostComponent, Leg, PricedProduct } from '@pendular/engine/types';
+import type { CarAssumptions, CommuteOption, CostComponent, Leg, PricedProduct } from '@pareto/engine/types';
 import { useI18n, type Key } from '../i18n/index.js';
 import { chf, chf2, duration, durationRange, hhmm, num } from '../lib/format.js';
 import { changeStopsOf, optionName } from '../lib/names.js';

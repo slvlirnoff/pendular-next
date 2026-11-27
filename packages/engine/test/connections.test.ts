@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { connections } from '../src/planner/connections.js';
-import { PENDULAR_RULES } from '../src/rules.js';
+import { PARETO_RULES } from '../src/rules.js';
 import type { Itinerary, RoutingProvider } from '../src/types.js';
 
 const home = { lat: 46.69, lon: 6.86, name: 'Home' };
@@ -28,7 +28,7 @@ function fake(segmentFilter: boolean) {
 describe('connections of one ticket', () => {
   it('searches inside the zones of a pass, to work on arrival', async () => {
     const { routing, calls } = fake(true);
-    const r = await connections({ from: home, to: work, direction: 'out', window: { from: '06:00', to: '09:00' }, zones: { alliance: 'mobilis', zones: [11, 12] }, via: ['a', 'b'] }, { routing, rules: PENDULAR_RULES });
+    const r = await connections({ from: home, to: work, direction: 'out', window: { from: '06:00', to: '09:00' }, zones: { alliance: 'mobilis', zones: [11, 12] }, via: ['a', 'b'] }, { routing, rules: PARETO_RULES });
     expect(r.within).toBe('zones');
     expect(calls[0]).toMatchObject({ from: home, to: work, by: 'arrive', allowedSegmentTags: ['mobilis:11', 'mobilis:12'] });
     expect(calls[0]!.via).toBeUndefined();
@@ -40,7 +40,7 @@ describe('connections of one ticket', () => {
 
   it('goes back through the stops of the route in reverse, on departure', async () => {
     const { routing, calls } = fake(true);
-    const r = await connections({ from: home, to: work, direction: 'back', window: { from: '16:00', to: '19:00' }, via: ['a', 'b'] }, { routing, rules: PENDULAR_RULES });
+    const r = await connections({ from: home, to: work, direction: 'back', window: { from: '16:00', to: '19:00' }, via: ['a', 'b'] }, { routing, rules: PARETO_RULES });
     expect(r.within).toBe('route');
     expect(calls[0]).toMatchObject({ from: work, to: home, by: 'depart', via: ['b', 'a'] });
   });
@@ -48,9 +48,9 @@ describe('connections of one ticket', () => {
   it('falls back on the route, then on every connection, without a server that restricts to zones', async () => {
     const { routing, calls } = fake(false);
     const zones = { alliance: 'mobilis', zones: [11] };
-    expect((await connections({ from: home, to: work, direction: 'out', window: { from: '06:00', to: '09:00' }, zones, via: ['a', 'b'] }, { routing, rules: PENDULAR_RULES })).within).toBe('route');
+    expect((await connections({ from: home, to: work, direction: 'out', window: { from: '06:00', to: '09:00' }, zones, via: ['a', 'b'] }, { routing, rules: PARETO_RULES })).within).toBe('route');
     expect(calls[0]!.allowedSegmentTags).toBeUndefined();
-    expect((await connections({ from: home, to: work, direction: 'out', window: { from: '06:00', to: '09:00' }, zones }, { routing, rules: PENDULAR_RULES })).within).toBe('none');
+    expect((await connections({ from: home, to: work, direction: 'out', window: { from: '06:00', to: '09:00' }, zones }, { routing, rules: PARETO_RULES })).within).toBe('none');
   });
 });
 

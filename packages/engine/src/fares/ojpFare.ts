@@ -131,7 +131,7 @@ function timedLeg(leg: Leg, id: number): string {
   const service = [
     '<ojp:Service>',
     `  <ojp:OperatingDayRef>${day}</ojp:OperatingDayRef>`,
-    `  <ojp:JourneyRef>${esc(`ojp:pendular:${ref}`)}</ojp:JourneyRef>`,
+    `  <ojp:JourneyRef>${esc(`ojp:pareto:${ref}`)}</ojp:JourneyRef>`,
     `  <LineRef>${esc(`ojp:${op.replace(/\s+/g, '')}:${name.replace(/\s+/g, '')}`)}</LineRef>`,
     '  <DirectionRef>H</DirectionRef>',
     `  <ojp:Mode><ojp:PtMode>${PT_MODE[leg.mode] ?? 'rail'}</ojp:PtMode></ojp:Mode>`,
@@ -210,7 +210,7 @@ export function buildFareRequest(legs: Leg[], opts: FareOptions): string {
   ];
   const trip = [
     '<ojp:Trip>',
-    `  <ojp:TripId>pendular-${stamp}</ojp:TripId>`,
+    `  <ojp:TripId>pareto-${stamp}</ojp:TripId>`,
     `  <ojp:Duration>${isoDuration(new Date(end).getTime() - new Date(start).getTime())}</ojp:Duration>`,
     `  <ojp:StartTime>${start}</ojp:StartTime>`,
     `  <ojp:EndTime>${end}</ojp:EndTime>`,
@@ -224,7 +224,7 @@ export function buildFareRequest(legs: Leg[], opts: FareOptions): string {
     '  <OJPRequest>',
     '    <ServiceRequest>',
     `      <RequestTimestamp>${stamp}</RequestTimestamp>`,
-    '      <RequestorRef>pendular</RequestorRef>',
+    '      <RequestorRef>pareto</RequestorRef>',
     '      <ojp:OJPFareRequest>',
     `        <RequestTimestamp>${stamp}</RequestTimestamp>`,
     '        <ojp:TripFareRequest>',

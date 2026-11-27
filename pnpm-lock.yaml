@@ -26,7 +26,7 @@ importers:
       '@hono/node-server':
         specifier: ^1.13.7
         version: 1.19.18(hono@4.13.17)
-      '@pendular/engine':
+      '@pareto/engine':
         specifier: workspace:*
         version: link:../../packages/engine
       hono:
@@ -45,7 +45,7 @@ importers:
       '@hono/node-server':
         specifier: ^1.13.7
         version: 1.19.18(hono@4.13.17)
-      '@pendular/engine':
+      '@pareto/engine':
         specifier: workspace:*
         version: link:../../packages/engine
       hono:
@@ -54,7 +54,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@pendular/engine':
+      '@pareto/engine':
         specifier: workspace:*
         version: link:../../packages/engine
       maplibre-gl:

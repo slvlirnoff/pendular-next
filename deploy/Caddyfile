@@ -1,4 +1,4 @@
-# SITE_ADDRESS is a bare domain (e.g. pendular.example.ch) -> automatic Let's Encrypt certificate,
+# SITE_ADDRESS is a bare domain (e.g. pareto.example.ch) -> automatic Let's Encrypt certificate,
 # or "localhost" (default) -> Caddy's own local CA. Set it in .env.
 {$SITE_ADDRESS:localhost} {
 	encode zstd gzip

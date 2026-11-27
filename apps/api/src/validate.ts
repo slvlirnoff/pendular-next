@@ -1,4 +1,4 @@
-import type { AgeGroup, CommuteRequest, ConnectionsRequest, OptionKind, Place, TimeWindow, Weekday } from '@pendular/engine';
+import type { AgeGroup, CommuteRequest, ConnectionsRequest, OptionKind, Place, TimeWindow, Weekday } from '@pareto/engine';
 
 const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const AGES: AgeGroup[] = ['child', 'youth', 'adult', 'senior'];

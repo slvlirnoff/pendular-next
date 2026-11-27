@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Itinerary, Leg, Place } from '@pendular/engine/types';
-import { TRANSIT_MODES } from '@pendular/engine/types';
+import type { Itinerary, Leg, Place } from '@pareto/engine/types';
+import { TRANSIT_MODES } from '@pareto/engine/types';
 import { useI18n } from '../i18n/index.js';
 import { fetchConnections, type ConnectionsQuery } from '../lib/api.js';
 import { chf, duration, hhmm } from '../lib/format.js';

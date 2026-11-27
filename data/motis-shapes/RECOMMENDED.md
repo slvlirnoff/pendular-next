@@ -40,5 +40,5 @@ Decoded length is OSM track length, within about 1% of line kilometres, not the 
 - Coach/air/ship/other not routed (straight lines, as before). Cable car/funicular/lifts are not selectable by clasz and fall under defaults.
 
 ## Start the test instance again
-    cd /home/user/pendular-next/data/motis-shapes && nohup ../motis/bin/motis server -d data > server.log 2>&1 &
+    cd /home/user/pareto-next/data/motis-shapes && nohup ../motis/bin/motis server -d data > server.log 2>&1 &
 (port 8081 is stored in data/config.yml; serving data/motis-shapes/data)

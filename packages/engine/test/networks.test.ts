@@ -5,7 +5,7 @@ import { mobilisPass, mobilisSingle } from '../src/fares/mobilis.js';
 import { createNetwork, createNetworks, createTripResolver, loadNetworks, type NetworkGrid } from '../src/fares/networks.js';
 import { loadNova } from '../src/fares/nova.js';
 import { coveredByZones, priceTransit } from '../src/fares/price.js';
-import { PENDULAR_RULES } from '../src/rules.js';
+import { PARETO_RULES } from '../src/rules.js';
 import type { CommuteRequest, Leg, PricedProduct, StopPoint } from '../src/types.js';
 
 // The real fare data snapshot; the price grids and the own-zones files are fixtures with invented prices.
@@ -52,7 +52,7 @@ const ctx = (over: Partial<CommuteRequest['traveller']> = {}) => ({
   tripsPerYear: 470,
   workingDaysPerYear: 235,
   weeksWorked: 47,
-  rules: PENDULAR_RULES,
+  rules: PARETO_RULES,
 });
 const byKind = (ps: PricedProduct[]) => Object.fromEntries(ps.map((p) => [p.kind, p])) as Partial<Record<PricedProduct['kind'], PricedProduct>>;
 const grid = JSON.parse(readFileSync(resolve(tariffDir, 'frimobil.json'), 'utf8')) as NetworkGrid;

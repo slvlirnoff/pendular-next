@@ -1,4 +1,4 @@
-import type { CommuteOption } from '@pendular/engine/types';
+import type { CommuteOption } from '@pareto/engine/types';
 import type { T } from '../i18n/index.js';
 
 const minutes = (hhmm: string) => {

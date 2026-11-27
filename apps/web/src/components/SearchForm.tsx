@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import type { AgeGroup, Weekday } from '@pendular/engine/types';
+import type { AgeGroup, Weekday } from '@pareto/engine/types';
 import { useI18n } from '../i18n/index.js';
 import type { SearchState } from '../lib/state.js';
 import { PlaceInput } from './PlaceInput.js';

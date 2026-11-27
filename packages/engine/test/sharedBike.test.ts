@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { compare, type EngineDeps } from '../src/planner/compare.js';
 import { MotisRouting } from '../src/routing/motis.js';
-import { PENDULAR_RULES } from '../src/rules.js';
+import { PARETO_RULES } from '../src/rules.js';
 import { bikeShareCostPerYear, loadBikeShare, ridePrice, type BikeShareOperator } from '../src/sharing/bikeShare.js';
 import type { CommuteRequest, Itinerary, Leg, PricedProduct, RoutingProvider, StopPoint } from '../src/types.js';
 
@@ -106,7 +106,7 @@ const TICKET: PricedProduct = { kind: 'zonePassYearly', yearly: 500, provenance:
 function deps(r: RoutingProvider, bikeShare: BikeShareOperator[] | undefined = [OPERATOR]): EngineDeps {
   return {
     routing: r,
-    rules: PENDULAR_RULES,
+    rules: PARETO_RULES,
     priceTransit: () => [TICKET],
     co2KgPerYear: (legs, trips) => legs.reduce((s, l) => s + (l.mode === 'car' ? 0.2 : l.mode === 'sharedBike' ? 0.005 : 0.01) * (l.distanceM / 1000), 0) * trips,
     parkRail: [],

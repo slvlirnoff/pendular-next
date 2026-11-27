@@ -1,4 +1,4 @@
-import type { LeftOut } from '@pendular/engine/types';
+import type { LeftOut } from '@pareto/engine/types';
 import type { T } from '../i18n/index.js';
 import { chf, duration, num } from './format.js';
 

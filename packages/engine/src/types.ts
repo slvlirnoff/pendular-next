@@ -1,5 +1,5 @@
 /**
- * The commute engine contract. Products (Pendular, later analytics, parking…) talk to the
+ * The commute engine contract. Products (Pareto, later analytics, parking…) talk to the
  * engine only through these types. The engine keeps no state and stores no personal data.
  */
 

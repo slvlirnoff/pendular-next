@@ -13,7 +13,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const UPDATE = args.includes('--update');
 const ONLY = args.find((a) => a.startsWith('--only='))?.slice(7).split(',');
-const API = args.find((a) => a.startsWith('--api='))?.slice(6) ?? process.env.PENDULAR_API ?? 'http://127.0.0.1:8787';
+const API = args.find((a) => a.startsWith('--api='))?.slice(6) ?? process.env.PARETO_API ?? 'http://127.0.0.1:8787';
 
 type Meta = { name: string; variantOf?: string; variant?: string; expectTransit?: boolean };
 type Commute = CommuteRequest & Meta;

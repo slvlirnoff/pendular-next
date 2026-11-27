@@ -1,11 +1,11 @@
 import type { RuleSet, WorkPattern } from './types.js';
 
 /**
- * Pendular's default rules. Instances (and later suite tenants) override individual settings;
+ * Pareto's default rules. Instances (and later suite tenants) override individual settings;
  * every result is stamped with the rule set it used.
  */
-export const PENDULAR_RULES: RuleSet = {
-  id: 'pendular-2027',
+export const PARETO_RULES: RuleSet = {
+  id: 'pareto-2027',
   // Tuesday in the 2027 timetable year, outside Vaud school holidays.
   referenceDate: '2027-01-19',
   timezone: 'Europe/Zurich',

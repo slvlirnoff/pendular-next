@@ -4,7 +4,7 @@ import { groupItineraries } from '../src/planner/group.js';
 import { priceTransit } from '../src/fares/price.js';
 import { createZoneIndex, type ZoneTable } from '../src/fares/zones.js';
 import { mobilisPass, mobilisSingle } from '../src/fares/mobilis.js';
-import { PENDULAR_RULES, tripsPerYear, workingDaysPerYear } from '../src/rules.js';
+import { PARETO_RULES, tripsPerYear, workingDaysPerYear } from '../src/rules.js';
 import type { CommuteRequest, Itinerary, Leg, RoutingProvider, StopPoint, StreetRoute } from '../src/types.js';
 
 const stop = (name: string, stopId: string, lat = 46.6, lon = 6.7): StopPoint => ({ name, stopId, lat, lon });
@@ -40,14 +40,14 @@ const ctx = (over: Partial<CommuteRequest['traveller']> = {}) => ({
   tripsPerYear: 470,
   workingDaysPerYear: 235,
   weeksWorked: 47,
-  rules: PENDULAR_RULES,
+  rules: PARETO_RULES,
 });
 
 describe('rules', () => {
   it('counts working days and trips', () => {
     const p = { weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'] as const, weeksOff: 5 };
-    expect(workingDaysPerYear({ ...p, weekdays: [...p.weekdays] }, PENDULAR_RULES)).toBe(230);
-    expect(tripsPerYear({ ...p, weekdays: [...p.weekdays] }, PENDULAR_RULES)).toBe(460);
+    expect(workingDaysPerYear({ ...p, weekdays: [...p.weekdays] }, PARETO_RULES)).toBe(230);
+    expect(tripsPerYear({ ...p, weekdays: [...p.weekdays] }, PARETO_RULES)).toBe(460);
   });
 });
 
@@ -182,7 +182,7 @@ const site = (kind: AccessCandidate['kind'], prices: AccessCandidate['prices']):
 function deps(): EngineDeps {
   return {
     routing: fakeRouting(),
-    rules: PENDULAR_RULES,
+    rules: PARETO_RULES,
     priceTransit: (legs, c) => priceTransit(legs, c, { zones }),
     co2KgPerYear: (legs, trips) => (legs.reduce((s, l) => s + (l.mode === 'car' ? 0.3 : 0.01) * (l.distanceM / 1000), 0) * trips),
     parkRail: [site('parkRail', { day: 5, month: 60, year: 500 })],
@@ -226,17 +226,17 @@ describe('compare', () => {
 
     expect(r.verdict.fastest).toBe(pr.id);
     expect(r.stamp.tripsPerYear).toBe(460);
-    expect(r.stamp.rules.id).toBe('pendular-2027');
+    expect(r.stamp.rules.id).toBe('pareto-2027');
   });
 
   it('charges bike and e-bike kilometres at the rule set rates', async () => {
     const r = await compare({ ...REQUEST, kinds: ['bike', 'ebike', 'car'], rules: { ebikeAllWayMaxMin: 120, bikeAllWayMaxMin: 120 } }, deps());
     const ebike = r.options.find((o) => o.kind === 'ebike')!;
-    expect(ebike.cost.yearly).toBe(Math.round(30 * 460 * PENDULAR_RULES.ebikeFullCostPerKm));
+    expect(ebike.cost.yearly).toBe(Math.round(30 * 460 * PARETO_RULES.ebikeFullCostPerKm));
     const bike = r.options.find((o) => o.kind === 'bike')!;
     expect(bike.cost.extras[0]!.key).toBe('bike.distance');
-    expect(bike.cost.yearly).toBe(Math.round(30 * 460 * PENDULAR_RULES.bikeFullCostPerKm));
-    const owned = await compare({ ...REQUEST, kinds: ['ebike', 'car'], bike: { ebikeCostPerKm: PENDULAR_RULES.ebikeRunningCostPerKm }, rules: { ebikeAllWayMaxMin: 120 } }, deps());
+    expect(bike.cost.yearly).toBe(Math.round(30 * 460 * PARETO_RULES.bikeFullCostPerKm));
+    const owned = await compare({ ...REQUEST, kinds: ['ebike', 'car'], bike: { ebikeCostPerKm: PARETO_RULES.ebikeRunningCostPerKm }, rules: { ebikeAllWayMaxMin: 120 } }, deps());
     expect(owned.options.find((o) => o.kind === 'ebike')!.cost.yearly).toBe(Math.round(30 * 460 * 0.09));
   });
 
@@ -269,7 +269,7 @@ describe('compare', () => {
 
   it('stamps overridden rules', async () => {
     const r = await compare({ ...REQUEST, rules: { carPeakFactor: 1.3, carParkingMin: 10 } }, deps());
-    expect(r.stamp.rules.id).toBe('pendular-2027+custom');
+    expect(r.stamp.rules.id).toBe('pareto-2027+custom');
     expect(r.options.find((o) => o.kind === 'car')!.durationMin).toBe(49);
   });
 });

@@ -5,7 +5,7 @@ import { realisable, stopLinks, zoneGraph, zoneSearches, type ZoneGraph } from '
 import { compare, insideSet, type EngineDeps, type ZoneSearchSet } from '../src/planner/compare.js';
 import { prune, type Conn } from '../src/planner/prune.js';
 import { MotisRouting } from '../src/routing/motis.js';
-import { PENDULAR_RULES } from '../src/rules.js';
+import { PARETO_RULES } from '../src/rules.js';
 import type { CommuteOption, CommuteRequest, Itinerary, Leg, LeftOut, OptionKind, PricedProduct, RoutingProvider, StopPoint, WalkableStop } from '../src/types.js';
 
 // The real fare data snapshot and the real price grids.
@@ -197,7 +197,7 @@ describe('a feeder to the same vehicle', () => {
       streetMatrix: async (q) => q.points.map(() => null),
       versions: async () => ({}),
     } as RoutingProvider,
-    rules: PENDULAR_RULES,
+    rules: PARETO_RULES,
     priceTransit: product,
     co2KgPerYear: () => 0,
     parkRail: [],
@@ -255,7 +255,7 @@ describe('a feeder to the same vehicle', () => {
       },
     };
     await compare(request, d);
-    expect(asked[0]).toMatchObject({ fromStops: ['150'], toStops: ['350'], minSavingChf: PENDULAR_RULES.zoneSearchMinSavingChf, pass: { category: 'adult', travelClass: 2 }, max: PENDULAR_RULES.zoneSearches });
+    expect(asked[0]).toMatchObject({ fromStops: ['150'], toStops: ['350'], minSavingChf: PARETO_RULES.zoneSearchMinSavingChf, pass: { category: 'adult', travelClass: 2 }, max: PARETO_RULES.zoneSearches });
     // Before the restricted search, and without waiting for the plain one.
     expect(order.indexOf('walk from 15')).toBeLessThan(order.indexOf('zones'));
     expect(order.indexOf('walk to 15')).toBeLessThan(order.indexOf('zones'));
@@ -292,7 +292,7 @@ describe('what a car park is shown with', () => {
       _conns: conns,
     } as unknown as CommuteOption;
   }
-  const run = (options: CommuteOption[], rules = PENDULAR_RULES) => {
+  const run = (options: CommuteOption[], rules = PARETO_RULES) => {
     const leftOut: LeftOut[] = [];
     return { kept: prune(options, leftOut, rules), leftOut };
   };
@@ -335,8 +335,8 @@ describe('what a car park is shown with', () => {
   });
   it('shows at most maxRoutesPerAccessTicket routes of a ticket from a site', () => {
     const routes = [0, 100, 200, 300].map((t) => opt('parkRail', 'A', 't', 4000, [c(t, t + 60)]));
-    expect(run(routes).kept).toHaveLength(PENDULAR_RULES.maxRoutesPerAccessTicket);
-    expect(run(routes, { ...PENDULAR_RULES, maxRoutesPerAccessTicket: 3 }).kept).toHaveLength(3);
+    expect(run(routes).kept).toHaveLength(PARETO_RULES.maxRoutesPerAccessTicket);
+    expect(run(routes, { ...PARETO_RULES, maxRoutesPerAccessTicket: 3 }).kept).toHaveLength(3);
   });
 });
 

@@ -1,6 +1,6 @@
-# Pendular on one VM:  caddy (TLS) -> app (site + API) -> motis (routing).
+# Pareto on one VM:  caddy (TLS) -> app (site + API) -> motis (routing).
 # Run from this directory:  docker compose up -d      (see README.md)
-name: pendular
+name: pareto
 
 services:
   motis:
@@ -9,7 +9,7 @@ services:
       dockerfile: deploy/Dockerfile.motis
       args:
         MOTIS_VERSION: ${MOTIS_VERSION:-v2.11.4}
-    image: pendular-motis:local
+    image: pareto-motis:local
     restart: unless-stopped
     # Internal only: no ports are published, only the app reaches it.
     expose: ["8080"]
@@ -37,7 +37,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.app
-    image: pendular-app:local
+    image: pareto-app:local
     restart: unless-stopped
     depends_on:
       motis: { condition: service_healthy }
@@ -87,7 +87,7 @@ services:
       dockerfile: deploy/Dockerfile.data
       additional_contexts:
         motis_image: service:motis
-    image: pendular-data:local
+    image: pareto-data:local
     entrypoint: []
     network_mode: bridge
     environment:   # optional overrides of the fetch.sh defaults (empty = default)

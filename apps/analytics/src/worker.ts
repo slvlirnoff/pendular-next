@@ -1,4 +1,4 @@
-import type { EngineDeps } from '@pendular/engine';
+import type { EngineDeps } from '@pareto/engine';
 import { analysePerson } from './analyze.js';
 import type { Store } from './store.js';
 import type { GeocodeResult } from './types.js';

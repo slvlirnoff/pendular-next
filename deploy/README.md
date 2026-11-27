@@ -1,4 +1,4 @@
-# Deploying Pendular on one VM
+# Deploying Pareto on one VM
 
 Three long-running containers behind one domain:
 
@@ -45,10 +45,10 @@ version. `fetch.sh` uses `latest`, which would let server and index drift apart.
    starting Caddy, otherwise the certificate request fails.
 4. **Clone and configure.**
    ```sh
-   git clone <repo-url> pendular && cd pendular/deploy
+   git clone <repo-url> pareto && cd pareto/deploy
    cp .env.example .env
-   $EDITOR .env        # SITE_ADDRESS=pendular.example.ch ; DATA_DIR=/srv/pendular (any path with ~10 GB free)
-   sudo mkdir -p /srv/pendular && sudo chown "$USER" /srv/pendular
+   $EDITOR .env        # SITE_ADDRESS=pareto.example.ch ; DATA_DIR=/srv/pareto (any path with ~10 GB free)
+   sudo mkdir -p /srv/pareto && sudo chown "$USER" /srv/pareto
    ```
 5. **First data build** (downloads ~1 GB, imports ~2 min; builds the images first):
    ```sh
@@ -59,7 +59,7 @@ version. `fetch.sh` uses `latest`, which would let server and index drift apart.
    ```sh
    docker compose up -d
    docker compose ps          # motis becomes healthy after ~1 min, then app, then caddy
-   curl -s https://pendular.example.ch/api/health
+   curl -s https://pareto.example.ch/api/health
    ```
    Without a domain (`SITE_ADDRESS=localhost`) the site is at `https://localhost` with Caddy's local certificate.
 
@@ -69,7 +69,7 @@ that is intentional (compose will not invent an empty data directory).
 ## Updating the app
 
 ```sh
-cd pendular && git pull
+cd pareto && git pull
 cd deploy && docker compose up -d --build app caddy
 ```
 `app` is rebuilt (lockfile is respected: `pnpm install --frozen-lockfile`). To change the MOTIS
@@ -112,23 +112,23 @@ touched. Two releases are kept (`KEEP_RELEASES`).
 
 Check it by hand once: `./update-data.sh` then `docker compose ps`.
 
-Schedule (not installed automatically). systemd, `/etc/systemd/system/pendular-data.service`:
+Schedule (not installed automatically). systemd, `/etc/systemd/system/pareto-data.service`:
 ```ini
 [Unit]
-Description=Pendular data refresh
+Description=Pareto data refresh
 After=docker.service
 Requires=docker.service
 
 [Service]
 Type=oneshot
-User=pendular            # a user in the docker group
-ExecStart=/home/pendular/pendular/deploy/update-data.sh
+User=pareto            # a user in the docker group
+ExecStart=/home/pareto/pareto/deploy/update-data.sh
 TimeoutStartSec=2h
 ```
-and `/etc/systemd/system/pendular-data.timer`:
+and `/etc/systemd/system/pareto-data.timer`:
 ```ini
 [Unit]
-Description=Weekly Pendular data refresh
+Description=Weekly Pareto data refresh
 
 [Timer]
 OnCalendar=Tue *-*-* 04:30:00
@@ -138,8 +138,8 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 ```
-`sudo systemctl daemon-reload && sudo systemctl enable --now pendular-data.timer`.
-Cron alternative: `30 4 * * 2 /home/pendular/pendular/deploy/update-data.sh >> /var/log/pendular-data.log 2>&1`.
+`sudo systemctl daemon-reload && sudo systemctl enable --now pareto-data.timer`.
+Cron alternative: `30 4 * * 2 /home/pareto/pareto/deploy/update-data.sh >> /var/log/pareto-data.log 2>&1`.
 
 Note the timetable year in `data/motis/config.yml` (`first_day`, 364 days): when a new timetable year
 starts, update it in the repository and the `GTFS_URL` default in `data/scripts/fetch.sh` (or set
@@ -154,7 +154,7 @@ the repository plus `update-data.sh`.
 Worth keeping (all small): your `deploy/.env`, and the Caddy `caddy_data` volume (TLS account and
 certificates; losing it only means re-issuing, but Let's Encrypt has rate limits):
 ```sh
-docker run --rm -v pendular_caddy_data:/d -v "$PWD":/b alpine tar czf /b/caddy_data.tgz -C /d .
+docker run --rm -v pareto_caddy_data:/d -v "$PWD":/b alpine tar czf /b/caddy_data.tgz -C /d .
 ```
 Not worth backing up: `$DATA_DIR/releases` (rebuilt in ~10 minutes). Take a VM snapshot before
 big changes if you like.
