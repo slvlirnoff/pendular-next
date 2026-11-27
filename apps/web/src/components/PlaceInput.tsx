@@ -16,7 +16,17 @@ export function PlaceInput(props: { label: string; value: Place | null; onChange
   const [searched, setSearched] = useState(false);
   const abort = useRef<AbortController | null>(null);
 
-  useEffect(() => setText(props.value?.label ?? ''), [props.value]);
+  // Typing into a chosen place clears it (onChange(null) below); that null must not wipe the
+  // text being typed. Any other change of the value (a choice, a reset, a swap) shows its label.
+  const clearedByTyping = useRef(false);
+  useEffect(() => {
+    if (props.value === null && clearedByTyping.current) {
+      clearedByTyping.current = false;
+      return;
+    }
+    clearedByTyping.current = false;
+    setText(props.value?.label ?? '');
+  }, [props.value]);
 
   useEffect(() => {
     const q = text.trim();
@@ -60,7 +70,10 @@ export function PlaceInput(props: { label: string; value: Place | null; onChange
           setText(e.target.value);
           setOpen(true);
           setSearched(false);
-          if (props.value) props.onChange(null);
+          if (props.value) {
+            clearedByTyping.current = true;
+            props.onChange(null);
+          }
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 120)}
