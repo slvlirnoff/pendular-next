@@ -12,7 +12,7 @@ Data (timetable index, parking) is built by a one-off container and mounted read
 | File | Purpose |
 | --- | --- |
 | `compose.yml`, `Caddyfile`, `.env.example` | the stack |
-| `Dockerfile.app` | site build + API (Node 22, pnpm via corepack, non-root `node`, cwd `apps/api`) |
+| `Dockerfile.app` | site build + API (Node 22, pnpm via corepack, non-root `node`, cwd `apps/api`); also builds the redesigned site, served under `/next/` beside the current one |
 | `Dockerfile.motis` | MOTIS binary from a **pinned** release, non-root, serves a mounted data dir |
 | `Dockerfile.data` | one-off tooling: curl, bzip2, python3 + osmium, node + tsx, the same MOTIS binary |
 | `compose.motis-fork.yml`, `Dockerfile.motis-fork` | optional: the patched MOTIS (last trip home inside the zones of a pass), see below |
