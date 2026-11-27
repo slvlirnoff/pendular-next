@@ -12,6 +12,7 @@ cost, door-to-door time, changes, frequency and CO₂. Prices are tuned for the 
 | `packages/engine/data` | Tariff tables, zone table, emission factors: data with sources and validity dates. |
 | `apps/api` | HTTP API (`POST /api/compare`, `GET /api/places`). |
 | `apps/web` | The site. |
+| `apps/web-next` | The redesigned site, installed beside the current one for comparison (see below). |
 | `apps/analytics` | Pareto Plural: staff list, address check, analysis for a site, indicators, export. |
 | `data/` | Data pipeline: fetch scripts, MOTIS configuration, parking build. Raw and built data are not committed. |
 | `tools/` | One-off extraction tools (Mobilis zones). |
@@ -35,6 +36,7 @@ pnpm test
 | Service | Address |
 | --- | --- |
 | Site (Pareto) | http://127.0.0.1:5173 |
+| Redesigned site | http://127.0.0.1:5174 |
 | API | http://127.0.0.1:8787 |
 | Pareto Plural (no sign-in, this machine only) | http://127.0.0.1:8788 |
 | MOTIS | http://127.0.0.1:8080 |
@@ -56,6 +58,31 @@ Good to know:
   (`--update` records the current results as the new reference).
 - An example staff list for Pareto Plural: `apps/analytics/examples/staff-chuv.csv`
   (60 invented people around Lausanne, with a few wrong addresses on purpose).
+
+### The redesigned site, side by side
+
+`apps/web-next` is a second site on the same API: it says the answer first, compares every way
+in one table and shows one way in full beside it. It is there to be compared with the current
+site, which it leaves as it is.
+
+| | Current site | Redesigned site |
+| --- | --- | --- |
+| While developing (`scripts/dev.sh` starts both) | http://127.0.0.1:5173/fr/ | http://127.0.0.1:5174/fr/ |
+| Installed (one address, served by the API) | `/fr/…` | `/next/fr/…` |
+
+- A search has the same address in both (`?h=…&w=…`), so a link can be compared by adding or
+  removing `/next`. The footer of the redesigned site links to the same search in the current one.
+- It reuses the current site's place search, map, method page, formatting, translations
+  (`@web/…` is `apps/web/src`) and public files (pictograms, fonts, map style); its own words
+  are in `apps/web-next/src/i18n`, in the four languages.
+- `pnpm --filter @pareto/web-next build` writes `apps/web-next/dist`, which the API serves under
+  `/next/` when it is there. The image of `deploy/Dockerfile.app` builds both sites.
+- The rules of the page are plain functions with tests (`apps/web-next/test`): what the first
+  sentences say (`src/lib/verdict.ts`: the cheapest way, what it saves against driving, an early
+  last trip home, and the faster way worth its price, at most CHF 30 per hour saved), and how the
+  table is put together (`src/lib/families.ts`: a block per way of travelling, two lines shown).
+- To drop it again: delete `apps/web-next`, the `/next` routes in `apps/api/src/server.ts`, and its
+  lines in `deploy/Dockerfile.app`, `scripts/dev.sh`, `vitest.config.ts` and the root `package.json`.
 
 ### MOTIS fork (optional)
 

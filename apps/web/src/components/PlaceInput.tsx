@@ -3,7 +3,7 @@ import type { Place } from '@pareto/engine/types';
 import { searchPlaces, type PlaceHit } from '../lib/api.js';
 import { useI18n } from '../i18n/index.js';
 
-const TYPE_ICON: Record<PlaceHit['type'], string> = { stop: 'train-station-small', address: 'house-small', place: 'location-pin-map-small' };
+const TYPE_ICON: Record<PlaceHit['type'], string> = { stop: 'train-station-small', address: 'house-small', place: 'location-pin-small' };
 
 /** A combobox over the place search: stops, addresses and places. */
 export function PlaceInput(props: { label: string; value: Place | null; onChange: (p: Place | null) => void }) {

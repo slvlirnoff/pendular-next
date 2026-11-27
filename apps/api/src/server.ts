@@ -73,6 +73,14 @@ app.post('/api/connections', async (c) => {
   }
 });
 
+// The redesigned site (apps/web-next), when built, beside the current one: /next/fr/… It takes
+// its pictograms, fonts and map style from the current site at the root.
+const next = { root: '../web-next/dist' };
+app.use('/next/*', serveStatic({ ...next, rewriteRequestPath: (path) => path.replace(/^\/next/, '') }));
+app.get('/next/:lang{fr|de|it|en}/*', serveStatic({ ...next, path: 'index.html' }));
+app.get('/next/:lang{fr|de|it|en}', serveStatic({ ...next, path: 'index.html' }));
+app.get('/next', (c) => c.redirect('/next/'));
+
 // The built site, when present (production).
 app.use('/*', serveStatic({ root: '../web/dist' }));
 // Pages of the single-page site (/fr/, /de/method…) all load the same shell.
