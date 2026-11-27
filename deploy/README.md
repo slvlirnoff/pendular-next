@@ -100,6 +100,18 @@ data import (`pnpm tsx tools/motis-fork/export-segments.ts`, about 20 seconds, n
 `segments.csv: … rows, … route sections tagged` in `docker compose logs motis`.
 This overlay has not been run on a VM yet (needs Docker Compose 2.24 or later for `!reset`).
 
+## Optional: shared bikes
+
+Off by default. With `SHAREDMOBILITY_CONTACT=<e-mail address>` in `.env`, `update-data.sh` adds the
+national shared-mobility feed (sharedmobility.ch, see `data/motis/GBFS.md`) to each new release, and
+the planner suggests shared bikes where a network exists (Geneva, Bern, Zürich). To enable it on the
+release already running, without a new import:
+```sh
+set -a; . ./.env; set +a
+MOTIS_CONFIG="$(realpath "$DATA_DIR/current")/motis/config.yml" bash ../data/scripts/enable-gbfs.sh
+docker compose up -d --force-recreate --no-deps motis     # loads the feed in about 30 seconds
+```
+
 ## Weekly data refresh
 
 `./update-data.sh` builds into `$DATA_DIR/releases/<timestamp>.partial`, then verifies: `parking.json`

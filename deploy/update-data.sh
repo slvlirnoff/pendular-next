@@ -91,6 +91,12 @@ docker compose --profile tools run --rm --no-deps --user "$(id -u):$(id -g)" \
 for f in config.yml tt.bin; do [ -s "$NEW/motis/$f" ] || die "MOTIS data incomplete: $f missing"; done
 [ -d "$NEW/motis/osr" ] || die "MOTIS data incomplete: osr/ missing"
 
+# Shared bikes: the import writes a fresh config.yml, so the shared-mobility feed is added to
+# each new release (its contact address comes from .env, never from the repository).
+if [ -n "${SHAREDMOBILITY_CONTACT:-}" ]; then
+  MOTIS_CONFIG="$NEW/motis/config.yml" bash "$REPO_DIR/data/scripts/enable-gbfs.sh"
+fi
+
 # Release layout: parking.json at the top, MOTIS data in motis/. The raw downloads are not kept.
 mv "$NEW/build/parking.json" "$NEW/parking.json"
 rmdir "$NEW/build"
