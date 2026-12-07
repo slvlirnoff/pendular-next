@@ -1,4 +1,4 @@
-import { BIKE_MAX_MIN, WALK_MAX_MIN, ebikeMinutes, type Field } from '@pareto/reach/types';
+import { BIKE_MAX_MIN, PARK_MIN_GAIN_MIN, WALK_MAX_MIN, ebikeMinutes, type Field } from '@pareto/reach/types';
 import { rich, useWords, type Key } from '../i18n/index.js';
 import type { Swatch } from '../lib/palette.js';
 import { WAYS, WAY_COLOR, limitOf, waysOf, type Stats, type View, type Weight } from '../lib/stats.js';
@@ -24,7 +24,7 @@ interface Props {
 export function parkRows(f: Field, s: Stats): { rail: ParkRow[]; ride: ParkRow[] } {
   return {
     // Every car park is counted for everyone it serves, not only where it is the fastest, which
-    // may be full: a station car park where it is one of the three fastest, a city car park as if
+    // may be full: a station car park where it is one of the hectare's three, a city car park as if
     // it were the only one.
     rail: f.railParks.map((park, i) => ({ index: i, park, car: s.railAloneCar[i]!, pt: s.railAlone[i]! - s.railAloneCar[i]!, best: s.railParks[i]! })),
     ride: f.rideParks.map((park, i) => ({ index: i, park, car: s.rideAloneCar[i]!, pt: s.rideAlone[i]! - s.rideAloneCar[i]!, best: s.rideParks[i]! })),
@@ -266,10 +266,10 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
       <Chart title={t('chart.frq')} sub={t('chart.frq.sub', { d: D })}>
         <Columns values={r.frq} labels={[0, 1, 2, 3, 4].map((i) => t(`frq.${i}` as Key))} label={t('chart.frq')} unit={unit} on={(i) => [0, 1, 2, 4, 6][i]! >= view.freq} tipOf={(i) => `${t('ctl.freq')}: ${t(`frq.${i}` as Key)}`} values3 />
       </Chart>
-      <Chart title={t('legend.rail')}>
+      <Chart title={t('legend.rail')} sub={t('parks.sub', { g: PARK_MIN_GAIN_MIN })}>
         <ParkCard hue="a" car={r.railBeatsCar} pt={r.rail - r.railBeatsCar} pool={r.car} D={D} rowsTitle={t('parks.three')} rows={rows.rail.filter((x) => x.car + x.pt > 0).sort(byPeople).slice(0, 6)} picked={view.layer === 'rail' ? picked : null} onPick={(i) => onPick('rail', i)} />
       </Chart>
-      <Chart title={t('legend.ride')}>
+      <Chart title={t('legend.ride')} sub={hasRide ? t('parks.sub', { g: PARK_MIN_GAIN_MIN }) : undefined}>
         {hasRide ? <ParkCard hue="k" car={r.rideBeatsCar} pt={r.ride - r.rideBeatsCar} pool={r.car} D={D} rowsTitle={t('parks.each')} rows={rows.ride.sort(byPeople)} picked={view.layer === 'ride' ? picked : null} onPick={(i) => onPick('ride', i)} /> : <p>{t('ride.none')}</p>}
       </Chart>
     </div>

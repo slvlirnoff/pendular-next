@@ -1,4 +1,4 @@
-import { FREQ_WALK, UNREACHED as UN, ebikeMinutes, type Field } from '@pareto/reach/types';
+import { FREQ_WALK, PARK_MIN_GAIN_MIN, UNREACHED as UN, ebikeMinutes, type Field } from '@pareto/reach/types';
 import type { Swatch } from './palette.js';
 
 export type Layer = 'best' | 'time' | 'zones' | 'ratio' | 'rail' | 'ride' | 'car' | 'bike' | 'ebike' | 'walk';
@@ -51,7 +51,7 @@ export interface Stats {
   ebike: number;
   withRail: number;
   withRide: number;
-  /** Through a car park within D minutes, no slower than public transport (P+Rail or P+Ride). */
+  /** Through a car park within D minutes, clearly faster than public transport (P+Rail or P+Ride). */
   parkRide: number;
   /** By any of the ways that count, and by the best one of each hectare (index: its place in WAYS). */
   any: number;
@@ -64,7 +64,7 @@ export interface Stats {
   /** Within an hour's drive, and by class of public transport against the car. */
   catch: number;
   ratio: number[];
-  /** Through a car park no slower than public transport, among those within D by car. */
+  /** Through a car park clearly faster than public transport (by PARK_MIN_GAIN_MIN), among those within D by car. */
   rail: number;
   railBeatsCar: number;
   ride: number;
@@ -85,7 +85,7 @@ export interface Stats {
   frq: number[];
   /**
    * By station car park: where it is the fastest, and each for everyone it serves (it is one of
-   * the hectare's three fastest and no slower than public transport), of which faster than the car.
+   * the hectare's three and clearly faster than public transport), of which faster than the car.
    */
   railParks: Float64Array;
   railAlone: Float64Array;
@@ -122,6 +122,13 @@ export const limitOf = (v: View, way: 'walk' | 'bike' | 'ebike'): number => Math
 /** The ways that count: on foot always, the bike and the e-bike when the reader has them on. */
 export const waysOf = (v: View): Way[] => WAYS.filter((w) => (w === 'bike' ? v.bikeOn : w === 'ebike' ? v.ebikeOn : true));
 
+/**
+ * A car park counts when the trip through it is clearly faster than public transport from the
+ * door (`t`, UNREACHED without): by PARK_MIN_GAIN_MIN, so that driving a few stops ahead to board
+ * the same bus or train is not counted.
+ */
+const gains = (park: number, t: number): boolean => park !== UN && park + PARK_MIN_GAIN_MIN <= t;
+
 /** Public transport of a hectare under the limits chosen for a good connection, or UNREACHED. */
 const goodPt = (f: Field, i: number, v: View): number => {
   const t = [f.pt0, f.pt1, f.pt2, f.pt][v.cap]![i]!;
@@ -131,7 +138,7 @@ const goodPt = (f: Field, i: number, v: View): number => {
 /**
  * The best way of a hectare, as its place in WAYS (-1: none within the limits): the first
  * possible one among those that count (waysOf), on foot before the bike, the bike before public transport, a car park before
- * the car all the way. A car park counts when the trip through it is no slower than public
+ * the car all the way. A car park counts when the trip through it is clearly faster than public
  * transport from the door; of two car parks, the faster.
  */
 export function bestWay(f: Field, i: number, v: View): number {
@@ -139,8 +146,8 @@ export function bestWay(f: Field, i: number, v: View): number {
   const k = f.car[i]!;
   const a = f.rail[i]!;
   const p = f.ride[i]!;
-  const railOk = a !== UN && k <= v.D && a <= t && a <= v.D;
-  const rideOk = p !== UN && k <= v.D && p <= t && p <= v.D;
+  const railOk = k <= v.D && gains(a, t) && a <= v.D;
+  const rideOk = k <= v.D && gains(p, t) && p <= v.D;
   return f.walk[i]! <= limitOf(v, 'walk') ? 0 : v.bikeOn && f.bike[i]! <= limitOf(v, 'bike') ? 1 : v.ebikeOn && ebikeMinutes(f.bike[i]!) <= limitOf(v, 'ebike') ? 2 : t <= v.D ? 3 : railOk && (!rideOk || a <= p) ? 4 : rideOk ? 5 : k <= v.D ? 6 : -1;
 }
 
@@ -181,9 +188,8 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     const wk = f.walk[i]!;
     const a = f.rail[i]!;
     const p = f.ride[i]!;
-    // A car park counts when the trip through it is no slower than public transport from the door.
-    const railGain = a !== UN && k <= D && a <= t;
-    const rideGain = p !== UN && k <= D && p <= t;
+    const railGain = k <= D && gains(a, t);
+    const rideGain = k <= D && gains(p, t);
     const rc = ratioClass(t, k);
     const railOk = railGain && a <= D;
     const rideOk = rideGain && p <= D;
@@ -207,13 +213,13 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     else {
       // A car park picked: its hectares keep their class, the rest of the gain is set apart.
       const q = layer === 'rail' ? (f.railAt[i]! === pick ? a : f.railAt2[i]! === pick ? f.rail2[i]! : f.railAt3[i]! === pick ? f.rail3[i]! : UN) : (f.rideEach[pick!]?.[i] ?? UN);
-      c = q !== UN && k <= D && q <= t ? (q <= k ? 1 : 2) : (layer === 'rail' ? railGain : rideGain) ? OTHER : 0;
+      c = k <= D && gains(q, t) ? (q <= k ? 1 : 2) : (layer === 'rail' ? railGain : rideGain) ? OTHER : 0;
     }
     cls[i] = c;
 
     r.total += wi;
-    const bestRail = a < t ? a : t;
-    const bestRide = p < t ? p : t;
+    const bestRail = gains(a, t) ? a : t;
+    const bestRide = gains(p, t) ? p : t;
     if (t <= 90) {
       r.cumPt[t]! += wi;
       r.dur[Math.min(17, Math.floor(t / 5))]! += wi;
@@ -244,12 +250,12 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
       if (a <= k) r.railBeatsCar += wi;
       if (f.railAt[i]! !== UN) r.railParks[f.railAt[i]!]! += wi;
     }
-    // Each station car park for everyone it serves: the three fastest of the hectare.
+    // Each station car park for everyone it serves: the hectare's three.
     if (k <= D)
       for (let j = 0; j < 3; j++) {
         const q = j === 0 ? a : j === 1 ? f.rail2[i]! : f.rail3[i]!;
         const at = j === 0 ? f.railAt[i]! : j === 1 ? f.railAt2[i]! : f.railAt3[i]!;
-        if (q === UN || at === UN || q > t) continue;
+        if (at === UN || !gains(q, t)) continue;
         r.railAlone[at]! += wi;
         if (q <= k) r.railAloneCar[at]! += wi;
       }
@@ -262,7 +268,7 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     if (k <= D)
       for (let j = 0; j < f.rideEach.length; j++) {
         const q = f.rideEach[j]![i]!;
-        if (q !== UN && q <= t) {
+        if (gains(q, t)) {
           r.rideAlone[j]! += wi;
           if (q <= k) r.rideAloneCar[j]! += wi;
         }

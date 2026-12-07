@@ -6,7 +6,7 @@ import type { Grid, Square } from './grid.js';
 import type { ReachRouting } from './routing.js';
 import type { Commuting } from './commuters.js';
 import type { SiteZoning, Zoning } from './zones.js';
-import { BIKE_MAX_MIN, BadField, FREQ_WALK, UNREACHED, WALK_MAX_MIN, type CarPark, type DayKind, type Field, type FieldEvent, type FieldRequest, type Stage } from './types.js';
+import { BIKE_MAX_MIN, BadField, FREQ_WALK, PARK_MIN_GAIN_MIN, UNREACHED, WALK_MAX_MIN, type CarPark, type DayKind, type Field, type FieldEvent, type FieldRequest, type Stage } from './types.js';
 
 /** A car park the engine may send people through. */
 export interface ParkSite {
@@ -64,8 +64,14 @@ export const REACH_RULES = {
   /** Parking and changing at a car park; the walk from a car park to its stop. */
   parkTransferMin: PARETO_RULES.parkTransferMin,
   parkToStopMaxMin: 8,
-  /** A car park is not for those who live closer to it than this, or within a walk of it. */
-  parkMinKmFromHome: PARETO_RULES.accessMinKmFromHome,
+  /**
+   * A car park counts when it saves this many minutes: against public transport from the door
+   * (the page counts, PARK_MIN_GAIN_MIN), and for a station car park against one nearer home
+   * (there, at least the extra minutes of driving as well). Pareto's rule for driving on to board
+   * the same vehicle (sameVehicleMinSaving). It also keeps out those who live within a walk of
+   * the car park's stop, so no distance from home is asked.
+   */
+  parkMinGainMin: PARK_MIN_GAIN_MIN,
   /** P+Rail: at least this far from the site; the drive at most this long at rush hour (Pareto: 25 on empty roads) and this share of the car trip. */
   railMinKmFromSite: PARETO_RULES.accessMinKmFromWork,
   railMaxDriveMin: 35,
@@ -444,59 +450,85 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
     return out.sort((a, b) => a.onward - b.onward).slice(0, 254);
   };
   /**
-   * The time of every hectare through the car parks: the fastest and which one; with `own`, each
-   * car park on its own as well (a handful of city car parks); with `runnersUp`, the second and
-   * third fastest instead (hundreds of station car parks, of which a hectare has a few in reach).
+   * The time of every hectare through city car parks: the fastest and which one, and each car
+   * park on its own (there are a handful).
    */
-  const through = (cands: Cand[], keep: (drive: number, cell: number) => boolean, own: boolean, runnersUp = false) => {
+  const throughEach = (cands: Cand[], keep: (drive: number, cell: number) => boolean) => {
     const time = new Uint8Array(N).fill(UNREACHED);
     const at = new Uint8Array(N).fill(UNREACHED);
     const each: Uint8Array[] = [];
-    const column = (): Uint8Array => new Uint8Array(runnersUp ? N : 0).fill(UNREACHED);
-    const time2 = column();
-    const at2 = column();
-    const time3 = column();
-    const at3 = column();
     cands.forEach((c, ix) => {
-      const mine = own ? new Uint8Array(N).fill(UNREACHED) : null;
-      if (mine) each.push(mine);
+      const mine = new Uint8Array(N).fill(UNREACHED);
+      each.push(mine);
       for (const key in c.table) {
         const q = g.kmByKey.get(Number(key));
         if (!q) continue;
-        // Not a car park one would walk to.
-        if (kmBetween(q, c) * 1000 < Math.max(R.parkMinKmFromHome * 1000, walkMaxM)) continue;
         const drive = c.table[key]!;
         const total = Math.min(254, Math.round(drive + R.parkTransferMin + c.onward));
         for (const cell of q.cells) {
           if (!keep(drive, cell)) continue;
-          if (mine) mine[cell] = total;
+          mine[cell] = total;
           if (total < time[cell]!) {
-            if (runnersUp) {
-              time3[cell] = time2[cell]!;
-              at3[cell] = at2[cell]!;
-              time2[cell] = time[cell]!;
-              at2[cell] = at[cell]!;
-            }
             time[cell] = total;
             at[cell] = ix;
-          } else if (runnersUp && total < time2[cell]!) {
-            time3[cell] = time2[cell]!;
-            at3[cell] = at2[cell]!;
-            time2[cell] = total;
-            at2[cell] = ix;
-          } else if (runnersUp && total < time3[cell]!) {
-            time3[cell] = total;
-            at3[cell] = ix;
           }
         }
       }
     });
-    return { time, at, each, time2, at2, time3, at3 };
+    return { time, at, each };
+  };
+  /**
+   * The time of every hectare through station car parks: the three it would use, fastest first.
+   * There are hundreds, many of them along the same line, where driving on to the next station
+   * mostly means boarding the same train later. So a car park further from home than another
+   * counts only if the trip through it is shorter by parkMinGainMin, and by as many minutes as
+   * the extra drive: P+Rail is to drive less, and of two about as fast, one takes the nearer.
+   */
+  const throughNearest = (cands: Cand[], keep: (drive: number, cell: number) => boolean) => {
+    const column = (): Uint8Array => new Uint8Array(N).fill(UNREACHED);
+    const time = column();
+    const at = column();
+    const time2 = column();
+    const at2 = column();
+    const time3 = column();
+    const at3 = column();
+    // The car parks of every square, by the drive to them.
+    const bySquare = new Map<Square, { ix: number; drive: number; total: number }[]>();
+    cands.forEach((c, ix) => {
+      for (const key in c.table) {
+        const q = g.kmByKey.get(Number(key));
+        if (!q) continue;
+        const drive = c.table[key]!;
+        const list = bySquare.get(q) ?? [];
+        if (list.length === 0) bySquare.set(q, list);
+        list.push({ ix, drive, total: Math.min(254, Math.round(drive + R.parkTransferMin + c.onward)) });
+      }
+    });
+    // The drive to the fastest car park kept so far.
+    const driven = new Float32Array(N);
+    for (const [q, list] of bySquare) {
+      list.sort((a, b) => a.drive - b.drive);
+      for (const cell of q.cells)
+        for (const p of list) {
+          if (!keep(p.drive, cell)) continue;
+          // Further than the ones kept so far: only if clearly faster than the fastest of them,
+          // by more than it adds at the wheel.
+          if (time[cell]! !== UNREACHED && p.total > time[cell]! - Math.max(R.parkMinGainMin, p.drive - driven[cell]!)) continue;
+          driven[cell] = p.drive;
+          time3[cell] = time2[cell]!;
+          at3[cell] = at2[cell]!;
+          time2[cell] = time[cell]!;
+          at2[cell] = at[cell]!;
+          time[cell] = p.total;
+          at[cell] = p.ix;
+        }
+    }
+    return { time, at, time2, at2, time3, at3 };
   };
   const railCands = candidates(deps.parkRail, R.railMinKmFromSite, Infinity);
-  const rail = through(railCands, (drive, cell) => drive <= R.railMaxDriveMin && drive <= carDrive[cell]! * R.railMaxDriveShare, false, true);
+  const rail = throughNearest(railCands, (drive, cell) => drive <= R.railMaxDriveMin && drive <= carDrive[cell]! * R.railMaxDriveShare);
   const rideCands = candidates(deps.cityParkRide, R.rideMinKmFromSite, R.rideMaxKmFromSite);
-  const ride = through(rideCands, (drive, cell) => drive <= carDrive[cell]! * R.rideMaxDriveShare, true);
+  const ride = throughEach(rideCands, (drive, cell) => drive <= carDrive[cell]! * R.rideMaxDriveShare);
   timings.parks = Date.now() - sParks;
   progress('parks', 1, 1);
 

@@ -9,7 +9,8 @@ import { BadField, FREQ_WALK, UNREACHED, type FieldEvent, type FieldRequest } fr
 import { decodeEvent, encodeEvent } from '../src/wire.js';
 
 // A strip of country east of the site: hectares at 200 m, 1 km, 12 km and 30 km, a stop beside
-// the second and the third, a station car park at the third.
+// the second and the third, a station car park at the third; a faster stop at 6 km, with no one
+// living near, for a second car park.
 const E0 = 2_500_000;
 const N0 = 1_150_000;
 const WIDTH = 1000;
@@ -32,6 +33,7 @@ const ll = (p: { e: number; n: number }) => lv95ToWgs84(p.e, p.n);
 const STOPS = [
   { key: 'near', name: 'Near', ...ll(at(1000)), ride: 10, changes: 0 },
   { key: 'far', name: 'Far', ...ll(at(12_000)), ride: 25, changes: 1 },
+  { key: 'mid', name: 'Mid', ...ll(at(6_000)), ride: 12, changes: 0 },
 ];
 
 /** Trains every 30 minutes: towards the site they arrive at :00 and :30, from it they leave then. */
@@ -60,20 +62,23 @@ const routing: ReachRouting = {
 };
 
 const PARK: ParkSite = { id: 'rail:far', name: 'Far station', ...ll(at(12_050)), capacity: 80 };
+const MID: ParkSite = { id: 'rail:mid', name: 'Mid station', ...ll(at(6_050)), capacity: 40 };
 
-function deps(): ReachDeps {
+/** `drives`: the minutes from the hectare at 30 km to the station car parks, and with 'rail:mid' that car park too. */
+function deps(drives: Record<string, number> = { 'rail:far': 12, 'rail:slow': 15 }): ReachDeps {
   const g = grid();
   const home = g.km.find((q) => Math.abs(q.e - at(30_000).e) < 100)!;
   // The two nearest hectares are the town of the site, the others a village: 30 and 12 work in town.
   const commuting = createCommuting({ source: 'test', year: 2020, ids: [1, 2], names: ['Town', 'Village'], cells: [0, 2, 1, 2], flows: [[0, 30, 1, 12], []], other: [3, 0] }, g);
-  return { grid: g, commuting, routing, parkRail: [PARK, { ...PARK, id: 'rail:unprepared', name: 'Unprepared' }, { ...PARK, id: 'rail:slow', name: 'Slow access' }], cityParkRide: [], drives: { 'rail:far': { [home.key]: 12 }, 'rail:slow': { [home.key]: 15 } }, parkingMinutes: () => 10 };
+  const parkRail = [PARK, { ...PARK, id: 'rail:unprepared', name: 'Unprepared' }, { ...PARK, id: 'rail:slow', name: 'Slow access' }, ...('rail:mid' in drives ? [MID] : [])];
+  return { grid: g, commuting, routing, parkRail, cityParkRide: [], drives: Object.fromEntries(Object.entries(drives).map(([id, min]) => [id, { [home.key]: min }])), parkingMinutes: () => 10 };
 }
 
 const REQ: FieldRequest = { ...ll(SITE), dir: 'to', day: 'weekday', from: '07:00', to: '08:00' };
 
-async function run(req: FieldRequest = REQ) {
+async function run(req: FieldRequest = REQ, d: ReachDeps = deps()) {
   const events: FieldEvent[] = [];
-  const field = await computeField(req, deps(), (e) => events.push(e));
+  const field = await computeField(req, d, (e) => events.push(e));
   const byDist = (dE: number) => {
     const x = Math.floor((at(dE).e - E0) / 100);
     const i = Array.from(field.x).indexOf(x);
@@ -126,12 +131,31 @@ describe('computeField', () => {
     // 12 minutes of drive, 5 to park and change, 25 by train and a short walk to the platform.
     expect(field.rail[i]).toBe(12 + 5 + field.railParks[0]!.onward);
     expect(field.railAt[i]).toBe(0);
-    // The second fastest is kept too, and there is no third.
-    expect(field.rail2[i]).toBe(15 + 5 + field.railParks[1]!.onward);
-    expect(field.railAt2[i]).toBe(1);
-    expect(field.rail3[i]).toBe(UNREACHED);
-    // Not for the hectare beside the car park.
-    expect(field.rail[byDist(12_000)]).toBe(UNREACHED);
+    // The other car park is three minutes further and no faster: not one of the hectare's.
+    expect(field.rail2[i]).toBe(UNREACHED);
+    // The hectare beside the car park has it too, slower than its train: for the page to leave out.
+    expect(field.rail[byDist(12_000)]).toBeGreaterThan(field.pt[byDist(12_000)]!);
+  });
+
+  it('keeps a car park further from home only where it is clearly faster', async () => {
+    // Two minutes more at the wheel for a ride 13 minutes shorter: the further one first, the nearer second.
+    const a = await run(REQ, deps({ 'rail:far': 12, 'rail:mid': 14 }));
+    const i = a.byDist(30_000);
+    expect(a.field.railParks.map((p) => p.name)).toEqual(['Mid station', 'Far station']);
+    expect(a.field.rail[i]).toBe(Math.round(14 + 5 + a.field.railParks[0]!.onward));
+    expect(a.field.railAt[i]).toBe(0);
+    expect(a.field.rail2[i]).toBe(Math.round(12 + 5 + a.field.railParks[1]!.onward));
+    expect(a.field.railAt2[i]).toBe(1);
+    expect(a.field.rail3[i]).toBe(UNREACHED);
+    // Eight minutes more at the wheel to arrive five minutes sooner: the nearer one only.
+    const b = await run(REQ, deps({ 'rail:far': 6, 'rail:mid': 14 }));
+    expect(b.field.rail[i]).toBe(Math.round(6 + 5 + b.field.railParks[1]!.onward));
+    expect(b.field.railAt[i]).toBe(1);
+    expect(b.field.rail2[i]).toBe(UNREACHED);
+    // Three minutes more for three minutes less: not enough either.
+    const c = await run(REQ, deps({ 'rail:far': 4, 'rail:mid': 14 }));
+    expect(c.field.railAt[i]).toBe(1);
+    expect(c.field.rail2[i]).toBe(UNREACHED);
   });
 
   it('goes home from the site too', async () => {

@@ -229,14 +229,18 @@ then a restart of MOTIS: the default, 128, is too few places for the bike search
   counted for either). On foot: 1.3 times the straight line at 4.5 km/h, up to an hour. P+Rail and P+Ride: the prepared drive to each car park, 5 minutes to change, then
   public transport from its stop. About 7 seconds for a site on four cores; a field computed is
   kept in memory (the last 12).
-- **Car parks.** One counts for a hectare when the trip through it is no slower than public
-  transport from the door, among those within the minutes allowed by car; "Faster than car" when
-  it also beats the car. Rules in `REACH_RULES` (`packages/reach/src/field.ts`). Station car
+- **Car parks.** One counts for a hectare when the trip through it is at least 5 minutes
+  shorter than public transport from the door (Pareto's rule for driving on to board the same
+  vehicle), among those within the minutes allowed by car; "Faster than car" when it also beats
+  the car. No distance from home is asked: who lives within a walk of the car park's stop saves
+  nothing by driving to it. Rules in `REACH_RULES` (`packages/reach/src/field.ts`). Station car
   parks and city car parks are counted the same way: each for everyone it serves, not only where
   it is the fastest, since the fastest may be full. A city car park is counted as if it were the
-  only one; a station car park where it is one of the hectare's three fastest (there are
-  hundreds). Clicking one on the map or in the list keeps its hectares only; the hectares that
-  gain through another car park turn grey.
+  only one. Station car parks come by the hundred, often along one line: a hectare has up to
+  three, and one further from home than another is among them only when the trip through it is
+  shorter by 5 minutes and by at least the extra minutes of driving (to drive on and board the
+  same train is no gain). Clicking one on the map or in the list keeps its hectares only; the
+  hectares that gain through another car park turn grey.
 - **Ways and limits.** The minutes allowed door to door apply to every way; on foot, by bike
   and by e-bike have minutes of their own on top (15, 20 and 30 by default). The bike and the
   e-bike count as ways of coming only once ticked (off by default; `ways=bike,ebike` in the

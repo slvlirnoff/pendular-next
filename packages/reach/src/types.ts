@@ -101,9 +101,10 @@ export interface Field {
    */
   zones: Uint8Array;
   /**
-   * By the fastest station car park, and which one (index in railParks, 255: none); then by the
-   * second and the third fastest, to count a car park for everyone it serves and not only where
-   * it wins.
+   * By the station car parks the hectare would use, fastest first, and which ones (index in
+   * railParks, 255: none). One further from home than another is among them only if it is faster
+   * by PARK_MIN_GAIN_MIN, so `rail` can be a few minutes slower than the fastest of all. Three
+   * are kept, to count a car park for everyone it serves and not only where it wins.
    */
   rail: Uint8Array;
   railAt: Uint8Array;
@@ -130,6 +131,12 @@ export type FieldEvent =
   | { t: 'field'; field: Field };
 
 export class BadField extends Error {}
+
+/**
+ * A car park counts for a hectare when the trip through it is at least this many minutes faster
+ * than public transport from the door (Pareto's sameVehicleMinSaving).
+ */
+export const PARK_MIN_GAIN_MIN = 5;
 
 /** How far the field knows a way on foot and by bike, in minutes: beyond, UNREACHED. */
 export const WALK_MAX_MIN = 60;
