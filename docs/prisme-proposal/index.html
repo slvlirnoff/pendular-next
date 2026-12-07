@@ -152,6 +152,12 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; heigh
 .hbars .r.is-used .bar i { background: var(--m-car); }
 .hbars .r.is-used span:first-child { font-weight: 600; }
 .parks .n { color: var(--text-subtle); }
+.duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+.duo > div { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.duo h4 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text-subtle); }
+.hero b { display: block; font-size: 26px; font-weight: 700; line-height: 1.15; }
+.hero span { font-size: 13px; color: var(--text-muted); }
+.chart-note { grid-column: 1 / -1; padding: 10px 16px; font-size: 13px; color: var(--text-subtle); border-bottom: 1px solid var(--border); }
 details.table { padding: 12px 16px; font-size: 13px; }
 details.table summary { cursor: pointer; color: var(--text-muted); font-weight: 600; }
 .tbl-scroll { overflow-x: auto; }
@@ -177,6 +183,7 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
   .sk-map { min-height: 440px; }
   .charts { grid-template-columns: 1fr; }
   .chart, .chart.half { grid-column: auto; border-right: 0; }
+  .duo { grid-template-columns: 1fr; }
   .trio { grid-template-columns: 1fr; }
   h1 { font-size: 32px; }
 }
@@ -263,8 +270,9 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
       <div class="chart"><h3>By changes</h3><p id="c-chg-sub"></p><div id="c-chg"></div></div>
       <div class="chart"><h3>By frequency</h3><p id="c-frq-sub"></p><div id="c-frq"></div></div>
       <div class="chart"><h3>Car, door to door</h3><p id="c-car-sub"></p><div id="c-car"></div></div>
-      <div class="chart half"><h3>P+Rail: station car park, then train</h3><p id="c-rail-sub"></p><div id="c-rail"></div></div>
-      <div class="chart half"><h3>P+Ride: city car park, then metro or bus</h3><p id="c-ride-sub"></p><div id="c-ride"></div></div>
+      <div class="chart half"><h3>P+Rail: station car park, then train</h3><div id="c-rail"></div></div>
+      <div class="chart half"><h3>P+Ride: city car park, then metro or bus</h3><div id="c-ride"></div></div>
+      <p class="chart-note">Gain: at least 10 min faster than public transport from the door, at most 1.5 times the car's time.</p>
     </div>
     <details class="table"><summary>The same figures as a table</summary><div class="tbl-scroll" id="tbl"></div></details>
   </div>
@@ -719,7 +727,7 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
       h = `<b>Public transport against the car, within an hour's drive</b><div class="row">${RATIO.map((b, i) => key('r' + (i + 1), b)).join('')}</div>`;
     } else {
       const p = L === 'rail' ? 'a' : 'k';
-      h = `<b>${L === 'rail' ? 'P+Rail: station car park, then train' : 'P+Ride: city car park, then metro or bus'}</b><div class="row">${key(p + '1', 'gain, and faster than the car')}${key(p + '2', 'gain')}${key('cell-dim', 'no gain, within ' + state.D + ' min by car')}<span class="key">○ car park, sized by people who would gain</span></div>`;
+      h = `<b>${L === 'rail' ? 'P+Rail: station car park, then train' : 'P+Ride: city car park, then metro or bus'}</b><div class="row">${key(p + '1', 'Gain, faster than car')}${key(p + '2', 'Gain, slower than car')}${key('cell-dim', 'No gain, within ' + state.D + ' min by car')}<span class="key">○ car park, sized by people who would gain</span></div>`;
     }
     $('legend').innerHTML = h;
   }
@@ -787,21 +795,23 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
     const carMax = Math.max(1, ...carRows.map((x) => x[1]));
     $('c-car-sub').textContent = `${Noun()} within ${D} minutes by car.`;
     $('c-car').innerHTML = `<div class="hbars">${carRows.map((x) => `<div class="r${x[2] ? ' is-used' : ''}" data-tip="${esc(`<b>${x[0]}</b>${fmt(x[1])} ${noun()} within ${D} minutes`)}"><span>${x[0]}</span><span><b>${fmt(round3(x[1]))}</b></span><div class="bar"><i style="width:${Math.max(1, (x[1] / carMax) * 100)}%"></i></div></div>`).join('')}</div>`;
-    // The two kinds of car park, each on its own.
+    // P+Rail and P+Ride: who gains (the classes of the map layer), then the car parks.
     const short = (name) => esc(name.replace(/^P\+(Rail|R) /, '').replace(/ \(.*\)$/, ''));
-    const meta = (p) => `${p.capacity == null ? '?' : fmt(p.capacity)} spaces · ${p.onward} min on to the site`;
-    const bars = (rows, ride) => `<div class="parks${ride ? ' ride' : ''}">${rows.map((x) => `<div class="r"><span>${short(x.p.name)} <span class="n">· ${meta(x.p)}${x.note || ''}</span></span><span><b>${fmt(round3(x.v))}</b></span><div class="bar"><i style="width:${x.v > 0 ? Math.max(2, (x.v / rows[0].v) * 100) : 0}%"></i></div></div>`).join('')}</div>`;
-    const railTop = S.railParks.map((p, i) => ({ p, v: r.railParks[i] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 5);
-    $('c-rail').innerHTML = railTop.length ? bars(railTop, false) : '';
+    const bars = (rows, ride) => `<div class="parks${ride ? ' ride' : ''}">${rows.map((x) => `<div class="r" data-tip="${esc(`<b>${short(x.p.name)}</b>${x.p.capacity == null ? 'Spaces unknown' : fmt(x.p.capacity) + ' spaces'}<br>${x.p.onward} min from the car park to the site${x.best > 0 ? `<br>Fastest car park for ${fmt(round3(x.best))}` : ''}`)}"><span>${short(x.p.name)} <span class="n">· ${x.p.capacity == null ? '?' : fmt(x.p.capacity)} spaces</span></span><span><b>${fmt(round3(x.v))}</b></span><div class="bar"><i style="width:${x.v > 0 ? Math.max(2, (x.v / rows[0].v) * 100) : 0}%"></i></div></div>`).join('')}</div>`;
+    const card = (el, o) => {
+      const parts = [[o.p + '1', 'Gain, faster than car', o.beats], [o.p + '2', 'Gain, slower than car', o.gain - o.beats], ['cell-dim', 'No gain', Math.max(0, r.car - o.gain)]];
+      el.innerHTML = `<div class="duo"><div><h4>Who gains</h4>
+        <div class="hero"><b>${fmt(round3(o.gain))}</b><span>${pctText(o.gain, r.car)} of ${fmt(round3(r.car))} within ${D} min by car</span></div>
+        <div class="ratio-bar" role="img" aria-label="Shares of the people within reach by car">${parts.map((x) => (x[2] > 0 ? `<span style="flex:${x[2]};min-width:2px;background:var(--${x[0]})" data-tip="${esc(`<b>${x[1]}</b>${fmt(x[2])} ${noun()}, ${pctText(x[2], r.car)}`)}"></span>` : '')).join('')}</div>
+        <div class="rows">${parts.map((x) => `<div class="r"><span class="sw" style="background:var(--${x[0]})"></span><span>${x[1]}</span><span class="v">${fmt(round3(x[2]))}</span><span class="p">${pct(x[2], r.car)} %</span></div>`).join('')}</div>
+      </div><div><h4>${o.title}</h4>${o.rows.length ? bars(o.rows, o.p === 'k') : '<p>None.</p>'}</div></div>`;
+    };
+    card($('c-rail'), { p: 'a', gain: r.rail, beats: r.railBeatsCar, title: 'Car parks, by people who gain',
+      rows: S.railParks.map((p, i) => ({ p, v: r.railParks[i] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 5) });
     // Every city car park is listed, by the people who would gain through it were it the only one.
-    const rideAll = S.rideParks.map((p, i) => ({ p, v: r.rideAlone[i], note: r.rideParks[i] > 0 ? ` · the fastest for ${fmt(round3(r.rideParks[i]))}` : '' })).sort((a, b) => b.v - a.v);
-    $('c-ride').innerHTML = rideAll.length ? `<p>Per car park, counted on its own:</p>` + bars(rideAll, true) : '';
-    const RULE = 'Gain: at least 10 minutes faster than public transport from the door, at most 1.5 times the car\'s time.';
-    const gain = (v, beats, how) => `<b style="color:var(--text)">${fmt(round3(v))}</b> of the ${fmt(round3(r.car))} ${noun()} within ${D} minutes by car <b style="color:var(--text)">(${pctText(v, r.car)})</b> would gain${how}. ${beats >= v ? 'All of them would also be' : beats > 0 ? fmt(round3(beats)) + ' of them would also be' : 'None of them would be'} faster than by car. ${RULE}`;
-    const none = (what) => (r.car === 0 ? `No ${noun()} within ${D} minutes by car.` : `None of the ${fmt(round3(r.car))} ${noun()} within ${D} minutes by car would gain from ${what}. ${RULE}`);
-    $('c-rail-sub').innerHTML = r.rail === 0 ? none('P+Rail') : gain(r.rail, r.railBeatsCar, '');
-    $('c-ride-sub').innerHTML = !S.rideParks.length ? 'No city car park within 8 km of this site. The data covers Lausanne only.'
-      : r.ride === 0 ? none('P+Ride') : gain(r.ride, r.rideBeatsCar, ' through at least one car park');
+    if (!S.rideParks.length) $('c-ride').innerHTML = '<p>No city car park within 8 km of this site. The data covers Lausanne only.</p>';
+    else card($('c-ride'), { p: 'k', gain: r.ride, beats: r.rideBeatsCar, title: 'Car parks, each counted on its own',
+      rows: S.rideParks.map((p, i) => ({ p, v: r.rideAlone[i], best: r.rideParks[i] })).sort((a, b) => b.v - a.v) });
     const at = [15, 30, 45, 60, 90], row = (name, a) => `<tr><td>${name}</td>${at.map((m) => `<td class="num">${fmt(a[m])}</td>`).join('')}</tr>`;
     $('tbl').innerHTML = `<table><thead><tr><th>${Noun()} within</th>${at.map((m) => `<th class="num">${m} min</th>`).join('')}</tr></thead><tbody>${row('Public transport', r.cumPt)}${row('Car at rush hour, with parking', r.cumCar)}${row('Public transport or P+Rail', r.cumRail)}${S.rideParks.length ? row('Public transport or P+Ride', r.cumRide) : ''}${row('Bike', r.cumBike)}</tbody></table>`;
   }
