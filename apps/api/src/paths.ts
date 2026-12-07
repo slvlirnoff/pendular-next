@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { PARETO_RULES, localToUtc } from '@pareto/engine';
+import { PARETO_RULES, localToUtc, type EngineDeps } from '@pareto/engine';
 import { BadRequest, MotisPaths, box, departuresQuery, lang, point, token, tripsQuery, type PathsProvider } from '@pareto/paths';
 import { httpGet } from './httpGet.js';
 
@@ -32,8 +32,18 @@ async function asked(c: Context): Promise<URLSearchParams> {
 }
 
 /** Paths, the trip planner (apps/paths): places, stops, departures, trips. Nothing is kept. */
-export function pathsRoutes(cfg: { motisUrl: string }, provider?: PathsProvider): Hono {
-  const paths: PathsProvider = provider ?? new MotisPaths({ baseUrl: cfg.motisUrl, timezone: PARETO_RULES.timezone, fetch: httpGet, now: pathsClock(), bikeCarriage: process.env.PATHS_BIKE_CARRIAGE === '1' });
+export function pathsRoutes(cfg: { motisUrl: string }, engine?: Pick<EngineDeps, 'routing' | 'rules' | 'parkRail' | 'trafficFactor'>, provider?: PathsProvider): Hono {
+  const paths: PathsProvider =
+    provider ??
+    new MotisPaths({
+      baseUrl: cfg.motisUrl,
+      timezone: PARETO_RULES.timezone,
+      fetch: httpGet,
+      now: pathsClock(),
+      bikeCarriage: process.env.PATHS_BIKE_CARRIAGE === '1',
+      // "By car to the first stop" is Pareto's park and rail: its car parks, its rules, its routing.
+      ...(engine?.parkRail.length ? { parkRail: { sites: engine.parkRail, routing: engine.routing, rules: engine.rules, ...(engine.trafficFactor ? { trafficFactor: engine.trafficFactor } : {}) } } : {}),
+    });
   const app = new Hono();
   const READ = ['GET', 'POST'];
 

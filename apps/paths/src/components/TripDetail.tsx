@@ -153,6 +153,25 @@ function Timeline({ trip, fromName, toName, onShow, onStop }: Props) {
                 )}
               </button>
             </li>
+            {l.parking && (
+              // The car park the drive ends at; the time until the next departure is for parking.
+              <li className="tl-stop">
+                <Time at={l.arrival} />
+                <span className="tl-dot" aria-hidden="true" />
+                <span className="tl-name">
+                  <strong>{t('p.res.parkAt', { name: l.parking.name })}</strong>
+                  <small className="tl-note">
+                    {[
+                      // Parking and the walk to the platform share the time: said only when some is left for parking alone.
+                      next && new Date(next.departure).getTime() - new Date(l.arrival).getTime() >= 60000 ? t('p.trip.park', { min: duration(Math.round((new Date(next.departure).getTime() - new Date(l.arrival).getTime()) / 60000)) }) : '',
+                      l.parking.pricePerDay ? t('p.trip.parkPrice', { price: l.parking.pricePerDay }) : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                </span>
+              </li>
+            )}
             {i === last && (
               <li className="tl-stop is-end">
                 <Time at={l.arrival} />

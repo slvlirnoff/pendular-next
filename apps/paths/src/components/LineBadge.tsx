@@ -26,7 +26,7 @@ export function ModeIcon({ mode, size = 24 }: { mode: LegMode; size?: number }) 
 
 /** The vehicles of a trip in order. Short walks between two vehicles are left out. */
 export function LegChain({ legs }: { legs: TripLeg[] }) {
-  const shown = legs.filter((l, i) => isRide(l) || legs.length === 1 || ((i === 0 || i === legs.length - 1) && l.durationMin >= 4));
+  const shown = legs.filter((l, i) => isRide(l) || legs.length === 1 || l.mode === 'car' || ((i === 0 || i === legs.length - 1) && l.durationMin >= 4));
   return (
     <span className="chain">
       {shown.map((l, i) => (

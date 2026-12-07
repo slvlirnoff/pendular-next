@@ -27,6 +27,7 @@ import type {
 } from '../types.js';
 import { TRANSIT_MODES } from '../types.js';
 import { resolveRules, tripsPerYear, workingDaysPerYear } from '../rules.js';
+import { ACCESS_MIN_SAVING, REACH_MAX_MIN, accessSitesNear, mergeReach, onwardMin, parkRailCandidates, rankAccessSites, worthTheAccess } from './access.js';
 import { localHHMM } from '../time.js';
 import { segmentTagsOfZones } from '../fares/segmentTags.js';
 import { passCategory, type PassCategory } from '../fares/networks.js';
@@ -115,13 +116,6 @@ export interface ZoneSearchSet {
   allows?: (a: string, b: string) => boolean;
 }
 
-/** Longest public transport time considered from an access station to work, minutes. */
-const REACH_MAX_MIN = 120;
-/** A station is searched when its estimate is within this many minutes of public transport from home. */
-const REACH_MARGIN_MIN = 20;
-
-/** Minutes a car or bike access must save on public transport from home to be shown. */
-const ACCESS_MIN_SAVING = 5;
 
 /** Tickets valid on every line inside their zones: the way home need not be the way there. */
 const ZONE_PASSES: ReadonlySet<string> = new Set(['zonePassYearly', 'zonePassMonthly', 'zonePassAllYearly', 'flexiPass']);
@@ -225,21 +219,6 @@ function reachTimes(w: TimeWindow): string[] {
   const span = (min(w.to) - from + 1440) % 1440;
   const hhmm = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   return [...new Set([1, 0.75, 0.5, 0.25].map((share) => hhmm(from + Math.round(span * share))))];
-}
-
-/** The shortest time per stop over several answers; null when none came back. */
-function mergeReach(answers: (ReachableStop[] | null)[]): ReachableStop[] | null {
-  const ok = answers.filter((a): a is ReachableStop[] => a !== null);
-  if (ok.length === 0) return null;
-  const best = new Map<string, ReachableStop>();
-  for (const a of ok) {
-    for (const r of a) {
-      const key = `${r.lat},${r.lon}`;
-      const prev = best.get(key);
-      if (!prev || r.minutes < prev.minutes) best.set(key, r);
-    }
-  }
-  return [...best.values()];
 }
 
 /**
@@ -521,14 +500,11 @@ export async function compare(req: CommuteRequest, deps: EngineDeps): Promise<Co
   const street = (profile: StreetProfile) => safe(routing.street({ from: req.home, to: req.work, profile }), null);
 
   // --- 1. Everything that does not depend on anything else, in parallel -----------------------
-  const near = (sites: AccessCandidate[], km: number) =>
-    sites.filter((s) => haversineKm(req.home, s) <= km && haversineKm(req.work, s) >= rules.accessMinKmFromWork);
+  const near = (sites: AccessCandidate[], km: number) => accessSitesNear(sites, req.home, req.work, km, rules);
   // A car park is offered only with a known price above zero: a price of CHF 0 in the source
   // is far more often a gap than a free car park.
   const priced = (s: AccessCandidate) => (parkingPerYear(s, days)?.yearly ?? 0) > 0;
-  const prCand = want('parkRail')
-    ? near(deps.parkRail, rules.parkRailMaxDriveMin * 1.1).filter((s) => priced(s) && haversineKm(req.home, s) >= rules.accessMinKmFromHome)
-    : [];
+  const prCand = want('parkRail') ? parkRailCandidates(deps.parkRail, req.home, req.work, rules, priced) : [];
   const brCand = want('bikeRide') ? near(deps.bikeParking, rules.bikeRideMaxMin * 0.4) : [];
   const cityCand = want('cityParkRide')
     ? deps.cityParkRide.filter((s) => priced(s) && haversineKm(req.work, s) <= 8 && haversineKm(req.work, s) >= rules.accessMinKmFromWork)
@@ -608,17 +584,7 @@ export async function compare(req: CommuteRequest, deps: EngineDeps): Promise<Co
   ]);
 
   /** Minutes by public transport from a site to work: its nearest reachable stop, plus the walk to it. */
-  const onward = (site: LatLon): number | null => {
-    if (!reach) return null;
-    let best: number | null = null;
-    for (const r of reach) {
-      if (Math.abs(r.lat - site.lat) > 0.006 || Math.abs(r.lon - site.lon) > 0.009) continue;
-      const walkMin = (haversineKm(site, r) * 1000) / 75;
-      if (walkMin > 8) continue;
-      if (best === null || r.minutes + walkMin < best) best = r.minutes + walkMin;
-    }
-    return best;
-  };
+  const onward = (site: LatLon): number | null => onwardMin(reach, site);
 
   const leftOut: CompareResult['leftOut'] = [];
   for (const kind of ['walk', 'bike', 'ebike'] as const) {
@@ -662,26 +628,7 @@ export async function compare(req: CommuteRequest, deps: EngineDeps): Promise<Co
   ): Promise<Draft[]> {
     const drafts: Draft[] = [];
     const carMin = car ? car.durationMin * peakOf(car, req.work) : Infinity;
-    const reachable = cands
-      .map((site, i) => ({ site, route: routes[i] ?? null }))
-      .filter((c): c is { site: AccessCandidate; route: StreetRoute } => c.route !== null)
-      // Driving most of the way and then changing is not park and ride; a two-minute ride is a walk.
-      .filter((c) => kind !== 'cityParkRide' || c.route.durationMin * peakOf(c.route, c.site) <= carMin * rules.cityParkRideMaxDetour)
-      .filter((c) => kind !== 'parkRail' || c.route.durationMin * peakOf(c.route, c.site) <= carMin * rules.parkRailMaxDriveShare)
-      .filter((c) => kind !== 'bikeRide' || c.route.durationMin >= rules.bikeRideMinMin)
-      // Rank by access time plus the public transport time from the site to work. That time
-      // comes from the one-to-all answer; without it, from a straight-line guess.
-      .map((c) => {
-        const pt = onward(c.site);
-        return { ...c, known: pt !== null, guess: c.route.durationMin * (legMode === 'car' ? peakOf(c.route, c.site) : 1) + transferMin + (pt ?? (haversineKm(c.site, req.work) / 55) * 60) };
-      })
-      // With real times: a site with no public transport to work within the limit is out, and so
-      // is one that cannot come near the fastest public transport from home (the one-to-all time
-      // includes waiting, hence the margin).
-      .filter((c) => !reach || c.known)
-      .filter((c) => !reach || !Number.isFinite(quickest) || c.guess <= quickest + REACH_MARGIN_MIN)
-      .sort((a, b) => a.guess - b.guess)
-      .slice(0, rules.accessCandidates);
+    const reachable = rankAccessSites(kind, cands, routes, { work: req.work, legMode, transferMin, carMin, peakOf, reach, quickest, rules });
 
     if (typeof process !== 'undefined' && process.env?.PARETO_DEBUG) console.log(kind, 'quickest', quickest, cands.map((site, i) => `${site.name}:${routes[i] ? Math.round(routes[i]!.durationMin) : '-'}/${onward(site) === null ? '-' : Math.round(onward(site)!)}`).join(' '), '=>', reachable.map((c) => `${c.site.name}:${Math.round(c.guess)}`).join(' '));
     const [results, { fromHome }] = await Promise.all([
@@ -733,14 +680,7 @@ export async function compare(req: CommuteRequest, deps: EngineDeps): Promise<Co
         // only through a feeder bus is worth driving to when one leaves home clearly later.
         const timed = g.itineraries
           .map((it) => ({ it, conn: toConn(it, leadOf(it)) }))
-          .filter(({ it, conn }) => {
-            const main = mainVehicle(it);
-            if (main === undefined) return true;
-            if ((shortestRide.get(main) ?? Infinity) < rideMs - 60000) return false;
-            const same = fromHome.filter((h) => h.vehicles?.includes(main));
-            if (same.some((h) => h.vehicles?.[0] === main)) return false;
-            return same.every((h) => conn.dep - h.dep >= rules.sameVehicleMinSaving * 60000);
-          })
+          .filter(({ it, conn }) => worthTheAccess(mainVehicle(it), rideMs, conn.dep, shortestRide, fromHome, rules))
           .sort((a, b) => a.conn.min - b.conn.min);
         if (timed.length === 0) continue;
         shown++;

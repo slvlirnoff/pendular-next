@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { PARETO_RULES, type AccessCandidate } from '@pareto/engine';
+import { BadRequest } from '../src/http.js';
 import { MotisPaths, planParams, stopLines, tripId } from '../src/motis.js';
+import type { ParkRailDeps } from '../src/parkRail.js';
 import { DEFAULT_OPTIONS, type TripOptions } from '../src/types.js';
 
 // Answers of MOTIS 2.11 on the Swiss timetable of 2027, cut short (see the README of Paths).
@@ -226,5 +229,114 @@ describe('Paths on MOTIS', () => {
     const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch });
     expect(await paths.run({ tripId: 'gone', lang: 'fr' })).toBeNull();
     await expect(paths.departures({ stopId: 'gone', n: 5, lang: 'fr' })).rejects.toThrow(/MOTIS/);
+  });
+});
+
+describe('by car on MOTIS, with the P+Rail car parks', () => {
+  // A village, the car park of Romont ten minutes' drive away, and Lausanne.
+  const HOME = { lat: 46.69, lon: 6.86 };
+  const DEST = { lat: 46.52, lon: 6.63 };
+  const ROMONT: AccessCandidate = { id: 'romont', name: 'Romont', kind: 'parkRail', lat: 46.693, lon: 6.912, prices: { day: 8, month: null, year: null } };
+  const T = '2026-12-15T10:'; // late morning: the drive takes what the router says
+  const place = (name: string, p = DEST) => ({ name, lat: p.lat, lon: p.lon });
+  const mleg = (mode: string, from: string, to: string, dep: string, arr: string, line?: string) => ({
+    mode,
+    from: place(from),
+    to: place(to),
+    startTime: `${T}${dep}:00Z`,
+    endTime: `${T}${arr}:00Z`,
+    scheduledStartTime: `${T}${dep}:00Z`,
+    scheduledEndTime: `${T}${arr}:00Z`,
+    realTime: false,
+    duration: (Number(arr) - Number(dep)) * 60,
+    ...(line ? { displayName: line, tripId: `${line}@${dep}` } : { distance: 300 }),
+  });
+  const itinerary = (legs: ReturnType<typeof mleg>[], transfers = 0) => ({ startTime: legs[0]!.startTime, endTime: legs[legs.length - 1]!.endTime, duration: (Date.parse(legs[legs.length - 1]!.endTime) - Date.parse(legs[0]!.startTime)) / 1000, transfers, legs });
+  const fromDoor = [itinerary([mleg('BUS', 'Village', 'Gare', '02', '12', '475'), mleg('REGIONAL_RAIL', 'Gare', 'Lausanne', '15', '55', 'R9')], 1), itinerary([mleg('BUS', 'Village', 'Gare', '12', '20', '475'), mleg('REGIONAL_RAIL', 'Gare', 'Lausanne', '22', '59', 'S5')], 1)];
+  const fromRomont = [itinerary([mleg('WALK', 'START', 'Romont', '21', '25'), mleg('LONG_DISTANCE', 'Romont', 'Lausanne', '25', '50', 'IR 15')])];
+
+  function byCar(o: { romont?: unknown[]; sites?: AccessCandidate[] } = {}) {
+    const asked: URLSearchParams[] = [];
+    const fetch = (async (input: URL | RequestInfo) => {
+      const q = new URL(String(input)).searchParams;
+      asked.push(q);
+      const itineraries = q.get('fromPlace') === '46.690000,6.860000' ? fromDoor : (o.romont ?? fromRomont);
+      return new Response(JSON.stringify({ direct: [], itineraries, previousPageCursor: 'motis-earlier', nextPageCursor: 'motis-later' }), { status: 200 });
+    }) as typeof globalThis.fetch;
+    const routing: ParkRailDeps['routing'] = {
+      street: async ({ to }) => (to.lat === DEST.lat ? { durationMin: 45, distanceM: 40000 } : { durationMin: 10, distanceM: 6000, geometry: [[6.86, 46.69], [6.9, 46.7], [6.912, 46.693]] }),
+      streetMatrix: async ({ points }) => points.map(() => ({ durationMin: 10, distanceM: 6000 })),
+    };
+    const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date(`${T}00:00Z`), parkRail: { sites: o.sites ?? [ROMONT], routing, rules: PARETO_RULES } });
+    const trips = (more: { cursor?: string; arriveBy?: boolean; options?: TripOptions } = {}) => paths.trips({ from: HOME, to: DEST, arriveBy: false, options: options({ access: 'car' }), lang: 'fr', ...more });
+    return { trips, asked };
+  }
+
+  it('searches on foot from the door and from the car park, and puts the drive in front', async () => {
+    const { trips, asked } = byCar();
+    const answer = await trips();
+    // Two searches, neither by car: MOTIS would leave the car at any stop.
+    expect(asked.map((q) => [q.get('fromPlace'), q.get('time'), q.get('preTransitModes'), q.get('searchWindow')])).toEqual([
+      ['46.690000,6.860000', `${T}00:00.000Z`, null, null],
+      // From the car park once the car can be there, over the stretch the first search covers (12 minutes) and ten more.
+      ['46.693000,6.912000', `${T}10:00.000Z`, null, String(12 * 60 + 600)],
+    ]);
+    expect(answer.trips.map((t) => t.id)).toEqual(['202612151002-1055-475.R9', '202612151010-1050-car.IR15', '202612151012-1059-475.S5']);
+    const driven = answer.trips[1]!;
+    expect(driven).toMatchObject({ departure: `${T}10:00Z`, arrival: `${T}50:00Z`, durationMin: 40, changes: 0 });
+    expect(driven.legs.map((l) => l.mode)).toEqual(['car', 'walk', 'rail']);
+    expect(driven.legs[0]).toMatchObject({ durationMin: 10, distanceM: 6000, parking: { name: 'Romont', pricePerDay: 8 }, geometry: [[6.86, 46.69], [6.9, 46.7], [6.912, 46.693]] });
+    expect(answer).not.toHaveProperty('notes');
+  });
+
+  it('goes on later and earlier by times of its own, not by the cursors of one search', async () => {
+    const { trips, asked } = byCar();
+    const answer = await trips();
+    const minute = (iso: string) => Date.parse(iso) / 60000;
+    // Complete up to the last departure from the door; before the first arrival.
+    expect(answer.later).toBe(`pr.l.${minute(`${T}12:00Z`) + 1}`);
+    expect(answer.earlier).toBe(`pr.e.${minute(`${T}50:00Z`) - 1}`);
+    await trips({ cursor: answer.later! });
+    expect(asked[2]!.get('time')).toBe(`${T}13:00.000Z`);
+    expect(asked[2]!.get('arriveBy')).toBe('false');
+    expect(asked[2]!.has('pageCursor')).toBe(false);
+    // Earlier: arriving by that minute, whatever the search was.
+    await trips({ cursor: answer.earlier! });
+    expect(asked[4]!.get('time')).toBe(`${T}49:00.000Z`);
+    expect(asked[4]!.get('arriveBy')).toBe('true');
+    expect(asked[5]!.get('arriveBy')).toBe('true');
+  });
+
+  it('refuses a cursor that is not one of its own', async () => {
+    const { trips } = byCar();
+    await expect(trips({ cursor: 'motis-later' })).rejects.toBeInstanceOf(BadRequest);
+  });
+
+  it('says so when no car park helps, and shows public transport from the door', async () => {
+    const none = byCar({ romont: [] });
+    const answer = await none.trips();
+    expect(answer.trips.map((t) => t.id)).toEqual(['202612151002-1055-475.R9', '202612151012-1059-475.S5']);
+    expect(answer.notes).toEqual(['parkRailNone']);
+    expect(answer.later).toBeTruthy();
+    // Without a car park around, one search only.
+    const far = byCar({ sites: [] });
+    expect((await far.trips()).notes).toEqual(['parkRailNone']);
+    expect(far.asked).toHaveLength(1);
+  });
+
+  it('leaves the car out when a bike comes along: MOTIS plans that', async () => {
+    const { trips, asked } = byCar();
+    const answer = await trips({ options: options({ access: 'car', bikeAlong: true }) });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.get('preTransitModes')).toBe('BIKE');
+    expect(answer.later).toBe('motis-later');
+  });
+});
+
+describe('by car on MOTIS, without the car parks', () => {
+  it('lets MOTIS drive to a stop', async () => {
+    const { paths, last } = provider();
+    await paths.trips({ from: { lat: 46.8031, lon: 7.151 }, to: { lat: 46.5208, lon: 6.6303 }, arriveBy: false, options: options({ access: 'car' }), lang: 'fr' });
+    expect(last().get('preTransitModes')).toBe('CAR');
   });
 });

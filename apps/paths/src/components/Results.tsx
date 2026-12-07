@@ -50,6 +50,7 @@ export function Results(props: Props) {
       {loaded && loaded.trips.length + loaded.direct.length > 0 && (
         <div className={state.status === 'loading' ? 'results-body is-stale' : 'results-body'} aria-busy={state.status === 'loading'}>
           {loaded.notes.includes('bikeCarriageUnknown') && <p className="footnote">{t('p.res.bikeUnknown')}</p>}
+          {loaded.notes.includes('parkRailNone') && <p className="footnote">{t('p.res.parkRailNone')}</p>}
           {loaded.earlier && loaded.trips.length > 0 && (
             <button type="button" className="more-button" onClick={props.onEarlier} disabled={state.paging !== null}>
               {t('p.res.earlier')}
@@ -58,6 +59,7 @@ export function Results(props: Props) {
           <ol className="trips">
             {loaded.trips.map((trip) => {
               const first = trip.legs.find(isRide);
+              const parking = trip.legs[0]?.parking;
               const inMin = minutesUntil(trip.departure, now);
               const notices = trip.legs.some((l) => l.notices?.length);
               const cancelled = trip.legs.some((l) => l.cancelled);
@@ -95,7 +97,9 @@ export function Results(props: Props) {
                       ) : (
                         <>
                           {props.live && inMin >= 0 && inMin < 60 && <span className="trip-in">{inMin === 0 ? t('p.dep.now') : t('p.res.in', { n: inMin })}</span>}
-                          {first && (
+                          {parking ? (
+                            <span>{t('p.res.parkAt', { name: parking.name })}</span>
+                          ) : first && (
                             <span>
                               {t('p.res.from', { stop: first.from.name })}
                               {first.from.platform ? `, ${platformLabel(first.from.platform, first.mode === 'rail', t)}` : ''}

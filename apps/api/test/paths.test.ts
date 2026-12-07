@@ -16,7 +16,7 @@ function routes(over: Partial<PathsProvider> = {}) {
     run: note(null),
     ...over,
   };
-  const app = pathsRoutes({ motisUrl: 'http://motis.test' }, provider);
+  const app = pathsRoutes({ motisUrl: 'http://motis.test' }, undefined, provider);
   const post = (path: string, body: string) => app.request(path, { method: 'POST', body, headers: { 'content-type': 'application/x-www-form-urlencoded' } });
   return { get: (path: string) => app.request(path), post, calls };
 }

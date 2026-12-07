@@ -20,9 +20,9 @@ const trip: Trip = {
   changes: 1,
   legs: [
     leg({ mode: 'walk', from: stop('Rue de Romont 1'), to: stop('Fribourg/Freiburg', '8504100'), departure: '2026-12-15T07:20:00Z', arrival: '2026-12-15T07:27:00Z' }),
-    leg({ mode: 'rail', line: { name: 'IR 15', category: 'IR', operator: 'SBB', mode: 'rail' }, tripId: 'run-1', from: stop('Fribourg/Freiburg', '8504100'), to: stop('Lausanne', '8501120'), departure: '2026-12-15T07:27:00Z', arrival: '2026-12-15T08:20:00Z' }),
+    leg({ mode: 'rail', line: { name: 'IR 15', category: 'IR', operator: 'SBB' }, tripId: 'run-1', from: stop('Fribourg/Freiburg', '8504100'), to: stop('Lausanne', '8501120'), departure: '2026-12-15T07:27:00Z', arrival: '2026-12-15T08:20:00Z' }),
     leg({ mode: 'walk', from: stop('Lausanne', '8501120'), to: stop('Lausanne, gare', '8592050'), departure: '2026-12-15T08:20:00Z', arrival: '2026-12-15T08:24:00Z' }),
-    leg({ mode: 'metro', line: { name: 'M2', mode: 'metro' }, from: stop('Lausanne, gare', '8592050'), to: stop('Lausanne, Flon', '8591181'), departure: '2026-12-15T08:24:00Z', arrival: '2026-12-15T08:25:00Z' }),
+    leg({ mode: 'metro', line: { name: 'M2' }, from: stop('Lausanne, gare', '8592050'), to: stop('Lausanne, Flon', '8591181'), departure: '2026-12-15T08:24:00Z', arrival: '2026-12-15T08:25:00Z' }),
   ],
 };
 const onFoot: Trip = { ...trip, changes: 0, legs: [trip.legs[0]!] };

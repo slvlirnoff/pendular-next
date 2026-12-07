@@ -75,7 +75,7 @@ app.post('/api/connections', async (c) => {
 });
 
 // Paths, the trip planner on a map (apps/paths): its API, and the built site under /paths/.
-app.route('/api/paths', pathsRoutes(cfg));
+app.route('/api/paths', pathsRoutes(cfg, deps));
 const pathsSite = { root: '../paths/dist' };
 app.use('/paths/*', serveStatic({ ...pathsSite, rewriteRequestPath: (path) => path.replace(/^\/paths/, '') }));
 app.get('/paths/:lang{fr|de|it|en}/*', serveStatic({ ...pathsSite, path: 'index.html' }));

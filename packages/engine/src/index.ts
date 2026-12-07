@@ -2,6 +2,7 @@ export * from './types.js';
 export * from './rules.js';
 export * from './time.js';
 export { compare, parkingPerYear, type EngineDeps, type FareContext, type AccessCandidate, type ZoneSearchSet } from './planner/compare.js';
+export { ACCESS_MIN_SAVING, REACH_MAX_MIN, REACH_MARGIN_MIN, accessSitesNear, mergeReach, onwardMin, parkRailCandidates, rankAccessSites, worthTheAccess, type HomeConnection, type RankedSite } from './planner/access.js';
 export { connections, type ConnectionsRequest, type ConnectionsResult } from './planner/connections.js';
 export { groupItineraries, type RouteGroup } from './planner/group.js';
 export { priceTransit, coveredByZones, estimatedTariffKm, type PriceDeps } from './fares/price.js';
@@ -12,7 +13,7 @@ export { zoneGraph, zonePaths, zoneSearches, realisable, stopLinks, type StopLin
 export { segmentTag, segmentTagsOfZones, zonalPassPlans, sectionTags, formatSectionTags, gtfsStationNumber, type SectionZones, type SectionTags } from './fares/segmentTags.js';
 export { loadNetworks, createNetworks, networkPlans, createNetwork, createTripResolver, TARIFF_YEAR, type Network, type Networks, type NetworkGrid, type NetworkRules, type NetworkDiscount, type OwnZonesFile, type TripNetwork, type TripNetworks, type LoadNetworksOptions } from './fares/networks.js';
 export * as national from './fares/national.js';
-export { loadParking, loadCityParkRide, type ParkingSite, type CityParkRide } from './places/parking.js';
+export { loadParking, loadCityParkRide, haversineKm, type ParkingSite, type CityParkRide } from './places/parking.js';
 export { createOjpFareClient, stopSequenceKey, type FareQuote, type OjpFareClient } from './fares/ojpFare.js';
 export { loadDensity, parkingAt, parkingByDensity, trafficFactorAlong, TRAFFIC_CLASSES, DEFAULT_PARKING_THRESHOLDS, COMBINED_PARKING_THRESHOLDS, type DensityIndex, type DensityAround, type ParkingKind } from './density.js';
 export { loadNova, stopNumber, type NovaData, type NovaManifest, type NovaAlliance, type NovaPlan, type NovaPlanType, type NovaZone, type NovaMode, type NovaTariff, type ZonesForStops, type TariffKm, type TariffKmPart, type NovaRelation, type NovaTarif, type NovaPayLevel, type NovaDistancePrice, type NovaZonePrice, type NovaEdgeInfo } from './fares/nova.js';

@@ -108,6 +108,16 @@ export interface TripLeg extends Omit<Leg, 'from' | 'to' | 'intermediateStops'> 
   /** True when the timetable says a wheelchair, or a bike, can board; absent when it does not say. */
   wheelchair?: true;
   bikes?: true;
+  /** On a drive: the car park it ends at. */
+  parking?: Parking;
+}
+
+/** Where the car is left before boarding: a P+Rail car park. */
+export interface Parking {
+  /** The station it belongs to: "Romont". */
+  name: string;
+  /** CHF for a day, when known. */
+  pricePerDay?: number;
 }
 
 export interface Trip {
@@ -178,8 +188,10 @@ export interface TripsAnswer {
   /**
    * What the traveller should know about the answer. `bikeCarriageUnknown`: the bike was to
    * come along, but the timetable does not say which vehicles carry bikes: none was left out.
+   * `parkRailNone`: a car was to be driven to the first stop, but no P+Rail car park does
+   * better than public transport from the door.
    */
-  notes?: 'bikeCarriageUnknown'[];
+  notes?: ('bikeCarriageUnknown' | 'parkRailNone')[];
 }
 
 /** The run of one vehicle, from its first stop to its last. */

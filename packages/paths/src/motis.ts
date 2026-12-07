@@ -19,7 +19,12 @@ import type {
   TripsAnswer,
   TripsQuery,
 } from './types.js';
+import { BadRequest } from './http.js';
+import { parkRailTrips, type ParkRailDeps } from './parkRail.js';
+import { tripId } from './tripId.js';
 import { TRANSIT_GROUPS } from './types.js';
+
+export { tripId };
 
 /** The shapes of the MOTIS answers that Paths reads. */
 interface MAlert {
@@ -118,6 +123,20 @@ export interface MotisPathsOptions {
   now?: () => Date;
   /** The timetable says which vehicles carry bikes (GTFS bikes_allowed). Without it, none is left out. */
   bikeCarriage?: boolean;
+  /**
+   * Park and rail as Pareto plans it: with it, "by car to the first stop" drives to a P+Rail car
+   * park (see parkRail.ts). Without it, MOTIS lets the car be left at any stop.
+   */
+  parkRail?: ParkRailDeps;
+}
+
+const at = (iso: string) => new Date(iso).getTime();
+
+/** "pr.l.<minute>": leaving at that minute or later; "pr.e.<minute>": arriving by it. Minutes since 1970. */
+function carCursor(cursor: string): { time: Date; arriveBy: boolean } {
+  const m = /^pr\.(e|l)\.(\d{7,9})$/.exec(cursor);
+  if (!m) throw new BadRequest('cursor is invalid');
+  return { time: new Date(Number(m[2]) * 60000), arriveBy: m[1] === 'e' };
 }
 
 const STREET = new Set<LegMode>(['walk', 'bike', 'ebike', 'sharedBike', 'car']);
@@ -266,13 +285,6 @@ function tripLeg(l: MLeg, streetAs?: LegMode): TripLeg {
   };
 }
 
-/** The same connection of the timetable has the same id on any day it is looked up again. */
-export function tripId(legs: Pick<TripLeg, 'mode' | 'line'>[], departure: string, arrival: string): string {
-  const lines = legs.filter((l) => l.line).map((l) => l.line!.name.replace(/[^A-Za-z0-9]/g, '') || l.mode);
-  const stamp = (iso: string) => minute(new Date(iso).toISOString()).replace(/[-:T]/g, '');
-  return `${stamp(departure)}-${stamp(arrival).slice(8)}-${lines.join('.') || 'direct'}`;
-}
-
 function toTrip(it: MItinerary, streetAs?: LegMode): Trip {
   const legs = it.legs.map((l) => tripLeg(l, streetAs));
   return {
@@ -399,38 +411,74 @@ export class MotisPaths implements PathsProvider {
   async trips(q: TripsQuery): Promise<TripsAnswer> {
     const now = this.now();
     const end = (e: Endpoint) => e.stopId ?? latlon(e);
-    const params = planParams(q.options, this.o.bikeCarriage === true);
-    const ask = (fromPlace: string, toPlace: string) =>
+    const pr = this.o.parkRail;
+    // By car means park and rail: the timetable is then searched on foot, from the door and
+    // from each car park, and the drive is put in front.
+    const byCar = !!pr && q.options.access === 'car' && !q.options.bikeAlong;
+    const params = planParams(byCar ? { ...q.options, access: 'walk' } : q.options, this.o.bikeCarriage === true);
+    // With car parks, "earlier" and "later" are times of our own: one MOTIS cursor per search would not do.
+    const page = byCar && q.cursor ? carCursor(q.cursor) : null;
+    const time = page?.time ?? this.instant(q.time);
+    const arriveBy = page?.arriveBy ?? q.arriveBy;
+    const ask = (fromPlace: string, toPlace: string, at: Date, arr: boolean, more: { pageCursor?: string; searchWindow?: number } = {}) =>
       this.get<MPlan>('/api/v6/plan', {
         fromPlace,
         toPlace,
-        time: this.instant(q.time).toISOString(),
-        arriveBy: q.arriveBy,
+        time: at.toISOString(),
+        arriveBy: arr,
         detailedTransfers: false,
         language: q.lang,
         ...params,
-        ...(q.cursor ? { pageCursor: q.cursor } : {}),
+        ...more,
       });
+    const cursor = byCar || !q.cursor ? {} : { pageCursor: q.cursor };
     // A link kept for months may hold the id of a stop the new timetable names otherwise:
     // its position still stands.
-    const res = await ask(end(q.from), end(q.to)).catch((e: unknown) => {
+    const res = await ask(end(q.from), end(q.to), time, arriveBy, cursor).catch((e: unknown) => {
       if (!q.from.stopId && !q.to.stopId) throw e;
-      return ask(latlon(q.from), latlon(q.to));
+      return ask(latlon(q.from), latlon(q.to), time, arriveBy, cursor);
     });
     const street = params.directModes === 'BIKE' ? 'bike' : 'walk';
-    const seen = new Set<string>();
-    const trips = (res.itineraries ?? [])
-      .map((it) => toTrip(it))
-      .filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true)))
-      .sort((a, b) => a.departure.localeCompare(b.departure) || a.arrival.localeCompare(b.arrival));
-    return {
+    const ordered = (list: Trip[]) => {
+      const seen = new Set<string>();
+      return list.filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true))).sort((a, b) => at(a.departure) - at(b.departure) || at(a.arrival) - at(b.arrival));
+    };
+    const home = ordered((res.itineraries ?? []).map((it) => toTrip(it)));
+    const answer = (trips: Trip[], more: { earlier?: string; later?: string; notes: TripsAnswer['notes'] }): TripsAnswer => ({
       now: now.toISOString(),
       trips,
       direct: (res.direct ?? []).slice(0, 1).map((it) => toTrip(it, street)),
-      ...(q.options.bikeAlong && !this.o.bikeCarriage ? { notes: ['bikeCarriageUnknown' as const] } : {}),
-      ...(res.previousPageCursor ? { earlier: res.previousPageCursor } : {}),
-      ...(res.nextPageCursor ? { later: res.nextPageCursor } : {}),
-    };
+      ...(more.notes?.length ? { notes: more.notes } : {}),
+      ...(more.earlier ? { earlier: more.earlier } : {}),
+      ...(more.later ? { later: more.later } : {}),
+    });
+    if (!byCar) {
+      return answer(home, {
+        notes: q.options.bikeAlong && !this.o.bikeCarriage ? ['bikeCarriageUnknown'] : [],
+        earlier: res.previousPageCursor,
+        later: res.nextPageCursor,
+      });
+    }
+
+    const driven = await parkRailTrips(pr, {
+      from: q.from,
+      to: q.to,
+      time,
+      arriveBy,
+      timezone: this.o.timezone,
+      home,
+      search: async (from, when, arr, searchWindow) => ((await ask(latlon(from), end(q.to), when, arr, searchWindow ? { searchWindow } : {})).itineraries ?? []).map((it) => toTrip(it)),
+    });
+    const trips = ordered([...home, ...driven.trips]);
+    const minute = (ms: number) => Math.floor(ms / 60000);
+    // "Later" goes on where this answer is complete up to; "earlier" before its first arrival.
+    const first = driven.covered !== null && arriveBy ? driven.covered : Math.min(...trips.map((t) => at(t.arrival)));
+    const last = driven.covered !== null && !arriveBy ? driven.covered : Math.max(...trips.map((t) => at(t.departure)));
+    return answer(trips, {
+      notes: driven.trips.length === 0 ? ['parkRailNone'] : [],
+      ...(Number.isFinite(first) ? { earlier: `pr.e.${minute(first) - 1}` } : {}),
+      ...(Number.isFinite(last) ? { later: `pr.l.${minute(last) + 1}` } : {}),
+    });
   }
 
   async run(q: { tripId: string; lang: string }): Promise<Run | null> {
