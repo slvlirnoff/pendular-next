@@ -38,7 +38,7 @@ function field(): Field {
     ],
   };
 }
-const VIEW: View = { D: 45, cap: 3, freq: 0, walk: 15, bike: 20, ebike: 30, layer: 'time' };
+const VIEW: View = { D: 45, cap: 3, freq: 0, walk: 15, bike: 20, ebike: 30, bikeOn: true, ebikeOn: true, layer: 'time' };
 
 describe('count', () => {
   it('counts who is within the minutes allowed, by each way', () => {
@@ -138,6 +138,12 @@ describe('count', () => {
     // Less accepted by bike: the e-bike, then the bus.
     expect(bestWay(f, 1, { ...VIEW, bike: 10 })).toBe(2);
     expect(bestWay(f, 1, { ...VIEW, bike: 10, ebike: 10 })).toBe(3);
+    // The bike and the e-bike only where they count: without them, the bus. Who has a way stays.
+    const off = count(f, f.res, { ...VIEW, bikeOn: false, ebikeOn: false, layer: 'best' }, cls);
+    expect(Array.from(cls)).toEqual([1, 4, 6, 0]);
+    expect(off.best).toEqual([100, 0, 0, 200, 0, 300, 0]);
+    expect(off.any).toBe(600);
+    expect(bestWay(f, 1, { ...VIEW, bikeOn: false })).toBe(2);
     // More minutes allowed: public transport before a car park, a car park before the car.
     const far = count(f, f.res, { ...VIEW, D: 90, layer: 'best' }, cls);
     expect(Array.from(cls)).toEqual([1, 2, 4, 5]);

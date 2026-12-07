@@ -1,11 +1,12 @@
 import { useWords, type Key } from '../i18n/index.js';
-import { WAYS, layerSwatches, type Layer } from '../lib/stats.js';
+import { WAYS, layerSwatches, type Layer, type Way } from '../lib/stats.js';
 
 /**
  * What the colours of the map mean, for the layer shown. `limit`: the minutes the layer stops
- * at (those allowed door to door, or the ones accepted on foot or by bike).
+ * at (those allowed door to door, or the ones accepted on foot or by bike); `ways`: the ways
+ * that count on the map of the best way.
  */
-export function Legend({ layer, limit, network = '', own, beyond = true, picked = false }: { layer: Layer; limit: number; network?: string; own: boolean; beyond?: boolean; picked?: boolean }) {
+export function Legend({ layer, limit, ways = WAYS, network = '', own, beyond = true, picked = false }: { layer: Layer; limit: number; ways?: readonly Way[]; network?: string; own: boolean; beyond?: boolean; picked?: boolean }) {
   const { t } = useWords();
   const s = layerSwatches(layer);
   const key = (c: string, text: string) => (
@@ -22,7 +23,7 @@ export function Legend({ layer, limit, network = '', own, beyond = true, picked 
         {/* Only the bands the minutes allowed leave on the map. */}
         {banded && [1, 2, 3, 4, 5].filter((i) => !beyond || [0, 15, 30, 45, 60][i - 1]! < limit).map((i) => key(s[i]!, t(`band.${i}` as Key)))}
         {banded && beyond && key('cell-base', t('band.beyond', { d: limit }))}
-        {layer === 'best' && WAYS.map((w, i) => key(s[i + 1]!, t(`best.${w}`)))}
+        {layer === 'best' && ways.map((w) => key(s[WAYS.indexOf(w) + 1]!, t(`best.${w}`)))}
         {layer === 'best' && key('cell-base', t('legend.none'))}
         {layer === 'zones' && [1, 2, 3, 4, 5].map((i) => key(s[i]!, t(`zone.c${i}` as Key)))}
         {layer === 'zones' && key('cell-dim', t('zone.out', { network }))}

@@ -4,7 +4,7 @@ import { streamField } from './lib/api.js';
 import { cellIndex, placeOnField } from './lib/dataset.js';
 import type { GridFrame } from './lib/hectareLayer.js';
 import { PALETTE, rgba } from './lib/palette.js';
-import { CLASSES, FAINT, OTHER, band, count, layerSwatches, limitOf, type Layer, type Weight } from './lib/stats.js';
+import { CLASSES, FAINT, OTHER, band, count, layerSwatches, limitOf, waysOf, type Layer, type Weight } from './lib/stats.js';
 import { readLang, readSetup, readView, writeUrl } from './lib/url.js';
 import { I18n, LANGS, words, type Key, type Lang } from './i18n/index.js';
 import { CellTip } from './components/CellTip.js';
@@ -312,6 +312,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
           <Legend
             layer={phase === 'result' ? layer : 'time'}
             limit={phase !== 'result' ? 90 : layer === 'walk' || layer === 'bike' || layer === 'ebike' ? limitOf(view, layer) : view.D}
+            ways={waysOf(view)}
             network={field?.meta.zones?.label}
             own={phase === 'result' && counted === 'own'}
             beyond={phase === 'result'}

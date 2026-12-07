@@ -7,7 +7,8 @@ export type Weight = 'wa' | 'res' | 'young' | 'senior' | 'jobs' | 'own';
 /**
  * What the reader has set: minutes allowed door to door; what a good public transport
  * connection is (most changes, 3: any; connections an hour at least); the minutes one accepts
- * on foot, by bike and by e-bike; the map layer.
+ * on foot, by bike and by e-bike, and whether the bike and the e-bike count as ways of coming
+ * at all; the map layer.
  */
 export interface View {
   D: number;
@@ -16,6 +17,8 @@ export interface View {
   walk: number;
   bike: number;
   ebike: number;
+  bikeOn: boolean;
+  ebikeOn: boolean;
   layer: Layer;
 }
 
@@ -37,7 +40,10 @@ export const CLASSES = 16;
 
 export interface Stats {
   total: number;
-  /** By good public transport and by car within D minutes; on foot, by bike, by e-bike within their own limit (limitOf). */
+  /**
+   * By good public transport and by car within D minutes; on foot, by bike, by e-bike within
+   * their own limit (limitOf), whether or not the bike and the e-bike count as ways of coming.
+   */
   pt: number;
   car: number;
   walk: number;
@@ -47,7 +53,7 @@ export interface Stats {
   withRide: number;
   /** Through a car park within D minutes, no slower than public transport (P+Rail or P+Ride). */
   parkRide: number;
-  /** By any of the ways, and by the best one of each hectare (index: its place in WAYS). */
+  /** By any of the ways that count, and by the best one of each hectare (index: its place in WAYS). */
   any: number;
   best: number[];
   /**
@@ -109,6 +115,9 @@ export const zoneClass = (z: number): number => (z <= 2 ? 1 : z <= 4 ? z - 1 : z
  */
 export const limitOf = (v: View, way: 'walk' | 'bike' | 'ebike'): number => Math.min(v[way], v.D);
 
+/** The ways that count: on foot always, the bike and the e-bike when the reader has them on. */
+export const waysOf = (v: View): Way[] => WAYS.filter((w) => (w === 'bike' ? v.bikeOn : w === 'ebike' ? v.ebikeOn : true));
+
 /** Public transport of a hectare under the limits chosen for a good connection, or UNREACHED. */
 const goodPt = (f: Field, i: number, v: View): number => {
   const t = [f.pt0, f.pt1, f.pt2, f.pt][v.cap]![i]!;
@@ -117,7 +126,7 @@ const goodPt = (f: Field, i: number, v: View): number => {
 
 /**
  * The best way of a hectare, as its place in WAYS (-1: none within the limits): the first
- * possible one, on foot before the bike, the bike before public transport, a car park before
+ * possible one among those that count (waysOf), on foot before the bike, the bike before public transport, a car park before
  * the car all the way. A car park counts when the trip through it is no slower than public
  * transport from the door; of two car parks, the faster.
  */
@@ -128,7 +137,7 @@ export function bestWay(f: Field, i: number, v: View): number {
   const p = f.ride[i]!;
   const railOk = a !== UN && k <= v.D && a <= t && a <= v.D;
   const rideOk = p !== UN && k <= v.D && p <= t && p <= v.D;
-  return f.walk[i]! <= limitOf(v, 'walk') ? 0 : f.bike[i]! <= limitOf(v, 'bike') ? 1 : ebikeMinutes(f.bike[i]!) <= limitOf(v, 'ebike') ? 2 : t <= v.D ? 3 : railOk && (!rideOk || a <= p) ? 4 : rideOk ? 5 : k <= v.D ? 6 : -1;
+  return f.walk[i]! <= limitOf(v, 'walk') ? 0 : v.bikeOn && f.bike[i]! <= limitOf(v, 'bike') ? 1 : v.ebikeOn && ebikeMinutes(f.bike[i]!) <= limitOf(v, 'ebike') ? 2 : t <= v.D ? 3 : railOk && (!rideOk || a <= p) ? 4 : rideOk ? 5 : k <= v.D ? 6 : -1;
 }
 
 /**

@@ -235,7 +235,9 @@ then a restart of MOTIS: the default, 128, is too few places for the bike search
   parks compete (the fastest wins); city car parks are also counted each on its own, since the
   fastest may be full. Clicking one on the map or in the list keeps its hectares only.
 - **Ways and limits.** The minutes allowed door to door apply to every way; on foot, by bike
-  and by e-bike have minutes of their own on top (15, 20 and 30 by default). "Good public
+  and by e-bike have minutes of their own on top (15, 20 and 30 by default). The bike and the
+  e-bike count as ways of coming only once ticked (off by default; `ways=bike,ebike` in the
+  address); their map layers and their lines in the reach chart are there either way. "Good public
   transport" is public transport under two limits, changes (1 by default) and connections an
   hour (2); the charts by changes and by frequency show it without them. The headline counts
   who has a way at all; the map "Best way" gives each hectare the first possible one of a fixed

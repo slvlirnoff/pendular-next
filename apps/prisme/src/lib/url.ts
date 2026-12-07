@@ -11,7 +11,7 @@ const LAYERS: Layer[] = ['best', 'time', 'zones', 'ratio', 'rail', 'ride', 'car'
 const WEIGHTS: Weight[] = ['wa', 'res', 'young', 'senior', 'jobs'];
 
 /** What the page starts with: a good connection has at most one change and runs twice an hour. */
-export const DEFAULT_VIEW: View = { D: 45, cap: 1, freq: 2, walk: 15, bike: 20, ebike: 30, layer: 'best' };
+export const DEFAULT_VIEW: View = { D: 45, cap: 1, freq: 2, walk: 15, bike: 20, ebike: 30, bikeOn: false, ebikeOn: false, layer: 'best' };
 
 export function readLang(): Lang {
   const seg = location.pathname.slice(BASE.length).split('/')[1];
@@ -37,6 +37,8 @@ export function readView(): { view: View; weight: Weight } {
   const cap = Number(q.get('cap') ?? V.cap);
   const freq = Number(q.get('freq') ?? V.freq);
   const layer = LAYERS.find((l) => l === q.get('layer')) ?? V.layer;
+  // The ways counted on top of the usual ones: "bike,ebike".
+  const ways = (q.get('ways') ?? '').split(',');
   /** Minutes of a slider: a multiple of 5 within its range. */
   const minutes = (name: string, max: number, fallback: number): number => {
     const v = Number(q.get(name));
@@ -50,6 +52,8 @@ export function readView(): { view: View; weight: Weight } {
       walk: minutes('walk', 45, V.walk),
       bike: minutes('bike', 60, V.bike),
       ebike: minutes('ebike', 60, V.ebike),
+      bikeOn: ways.includes('bike'),
+      ebikeOn: ways.includes('ebike'),
       layer,
     },
     weight: WEIGHTS.find((x) => x === q.get('w')) ?? 'wa',
@@ -74,6 +78,7 @@ export function writeUrl(lang: Lang, setup: SetupValue | null, view?: View, weig
       if (view.walk !== V.walk) q.set('walk', String(view.walk));
       if (view.bike !== V.bike) q.set('bike', String(view.bike));
       if (view.ebike !== V.ebike) q.set('ebike', String(view.ebike));
+      if (view.bikeOn || view.ebikeOn) q.set('ways', [view.bikeOn ? 'bike' : '', view.ebikeOn ? 'ebike' : ''].filter(Boolean).join(','));
       if (view.layer !== V.layer) q.set('layer', view.layer);
     }
     if (weight && weight !== 'wa' && weight !== 'own') q.set('w', weight);

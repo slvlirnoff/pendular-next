@@ -1,7 +1,7 @@
 import { BIKE_MAX_MIN, WALK_MAX_MIN, ebikeMinutes, type Field } from '@pareto/reach/types';
 import { rich, useWords, type Key } from '../i18n/index.js';
 import type { Swatch } from '../lib/palette.js';
-import { WAYS, WAY_COLOR, limitOf, type Stats, type View, type Weight } from '../lib/stats.js';
+import { WAYS, WAY_COLOR, limitOf, waysOf, type Stats, type View, type Weight } from '../lib/stats.js';
 import { Chart, Columns, FigureTable, ParkCard, RatioBar, ReachChart, type ParkRow, type Series } from './Charts.js';
 import type { OwnData } from './OwnData.js';
 import { Seg } from './Seg.js';
@@ -63,20 +63,35 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
   }
   const ways: { color: Swatch; label: string; value: number }[] = [
     { color: 'm-walk', label: t('way.walk', { n: limitOf(view, 'walk') }), value: r.walk },
-    { color: 'm-bike', label: t('way.bike', { n: limitOf(view, 'bike') }), value: r.bike },
-    { color: 'm-ebike', label: t('way.ebike', { n: limitOf(view, 'ebike') }), value: r.ebike },
+    ...(view.bikeOn ? [{ color: 'm-bike' as const, label: t('way.bike', { n: limitOf(view, 'bike') }), value: r.bike }] : []),
+    ...(view.ebikeOn ? [{ color: 'm-ebike' as const, label: t('way.ebike', { n: limitOf(view, 'ebike') }), value: r.ebike }] : []),
     { color: 'm-pt', label: t('way.pt'), value: r.pt },
     { color: 'm-pr', label: t('way.park'), value: r.parkRide },
     { color: 'm-car', label: t('way.car'), value: r.car },
   ];
-  const slider = (id: 'walk' | 'bike' | 'ebike', max: number) => (
-    <div className="ctl">
-      <label className="lab" htmlFor={`own-${id}`}>
-        {t(`ctl.${id}`)} <output>{t('min', { n: view[id] })}</output>
-      </label>
-      <input id={`own-${id}`} type="range" min={5} max={max} step={5} value={view[id]} onChange={(e) => onView({ ...view, [id]: Number(e.target.value) })} />
-    </div>
-  );
+  // On foot always counts; the bike and the e-bike only when ticked.
+  const slider = (id: 'walk' | 'bike' | 'ebike', max: number) => {
+    const on = id === 'walk' || view[`${id}On`];
+    return (
+      <div className={`ctl${on ? '' : ' is-off'}`}>
+        {id === 'walk' ? (
+          <label className="lab" htmlFor={`own-${id}`}>
+            {t(`ctl.${id}`)} <output>{t('min', { n: view[id] })}</output>
+          </label>
+        ) : (
+          <div className="lab">
+            <label className="check">
+              <input type="checkbox" checked={on} onChange={(e) => onView({ ...view, [`${id}On`]: e.target.checked })} />
+              {t(`ctl.${id}`)}
+            </label>
+            <output>{t('min', { n: view[id] })}</output>
+          </div>
+        )}
+        <input id={`own-${id}`} type="range" aria-label={t(`ctl.${id}`)} min={5} max={max} step={5} value={view[id]} disabled={!on} onChange={(e) => onView({ ...view, [id]: Number(e.target.value) })} />
+      </div>
+    );
+  };
+  const counted = waysOf(view);
   const rows = parkRows(field, r);
   const byPeople = (a: ParkRow, b: ParkRow): number => b.car + b.pt - a.car - a.pt;
 
@@ -139,6 +154,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
           {slider('bike', 60)}
           {slider('ebike', 60)}
         </div>
+        <p className="note">{t('ctl.own.note')}</p>
       </fieldset>
       <fieldset className="group">
         <legend>{t('good.pt')}</legend>
@@ -176,7 +192,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
       <p className="note">{t(`car.note.${field.meta.dir}`, { n: field.meta.parkMin })}</p>
 
       <Chart title={t('chart.best')} sub={t('chart.best.sub')}>
-        <RatioBar values={r.best} names={WAYS.map((x) => t(`best.${x}`))} colors={WAYS.map((x) => WAY_COLOR[x])} unit={unit} />
+        <RatioBar values={counted.map((x) => r.best[WAYS.indexOf(x)]!)} names={counted.map((x) => t(`best.${x}`))} colors={counted.map((x) => WAY_COLOR[x])} unit={unit} />
       </Chart>
       {zones && (
         <Chart title={t('chart.zones', { network: zones.label })} sub={t('chart.zones.sub', { d: D })}>

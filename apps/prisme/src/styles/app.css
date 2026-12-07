@@ -93,6 +93,9 @@ fieldset.group { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 10p
 fieldset.group legend { padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .row.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .row.three .lab { flex-direction: column; gap: 0; }
+.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.ctl.is-off output { color: var(--text-subtle); font-weight: 400; }
 .chart { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border); min-width: 0; }
 .chart h3 { font-size: 14px; font-weight: 600; }
 .chart > p { font-size: 13px; color: var(--text-subtle); }
