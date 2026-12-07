@@ -83,9 +83,13 @@ export interface Stats {
   chg: number[];
   /** By connections an hour: under 1, 1, 2 to 3, 4 to 5, 6 or more. */
   frq: number[];
-  /** By station car park (the fastest one), and where it beats the car too. */
+  /**
+   * By station car park: where it is the fastest, and each for everyone it serves (it is one of
+   * the hectare's three fastest and no slower than public transport), of which faster than the car.
+   */
   railParks: Float64Array;
-  railParksCar: Float64Array;
+  railAlone: Float64Array;
+  railAloneCar: Float64Array;
   /** By city car park: where it is the fastest, and each on its own. */
   rideParks: Float64Array;
   rideAlone: Float64Array;
@@ -143,9 +147,10 @@ export function bestWay(f: Field, i: number, v: View): number {
 /**
  * Counts `w` (people, jobs or the reader's own places per hectare) over the times of the field,
  * and writes the map class of every hectare into `cls`. One pass: a few milliseconds.
- * `pick`: a car park of the layer shown (its index). Station car parks: the hectares for which
- * another one is the fastest are classed OTHER. City car parks are counted each on its own, so the
- * hectares that gain through the one picked keep their class and the rest of the gain is OTHER.
+ * `pick`: a car park of the layer shown (its index). Car parks are counted each for everyone they
+ * serve (a city car park on its own; a station car park where it is one of the hectare's three
+ * fastest), so the hectares that gain through the one picked keep their class and the rest of
+ * the gain is OTHER.
  */
 export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, pick: number | null = null): Stats {
   const n = f.n;
@@ -163,7 +168,7 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     cumPt: new Float64Array(92), cumCar: new Float64Array(92), cumWalk: new Float64Array(92), cumBike: new Float64Array(92), cumEbike: new Float64Array(92),
     cumRail: new Float64Array(92), cumRide: new Float64Array(92),
     dur: new Float64Array(18), chg: [0, 0, 0, 0], frq: [0, 0, 0, 0, 0],
-    railParks: new Float64Array(f.railParks.length), railParksCar: new Float64Array(f.railParks.length),
+    railParks: new Float64Array(f.railParks.length), railAlone: new Float64Array(f.railParks.length), railAloneCar: new Float64Array(f.railParks.length),
     rideParks: new Float64Array(f.rideParks.length), rideAlone: new Float64Array(f.rideParks.length), rideAloneCar: new Float64Array(f.rideParks.length),
   };
   for (let i = 0; i < n; i++) {
@@ -197,11 +202,12 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     else if (layer === 'ebike') c = eb <= maxEbike ? band(eb) : 0;
     else if (layer === 'walk') c = wk <= maxWalk ? band(wk) : 0;
     else if (layer === 'ratio') c = k <= 60 ? rc + 1 : 0;
-    else if (layer === 'rail') c = !railGain ? 0 : pick !== null && f.railAt[i]! !== pick ? OTHER : a <= k ? 1 : 2;
-    else if (pick === null) c = rideGain ? (p <= k ? 1 : 2) : 0;
+    else if (layer === 'rail' && pick === null) c = railGain ? (a <= k ? 1 : 2) : 0;
+    else if (layer === 'ride' && pick === null) c = rideGain ? (p <= k ? 1 : 2) : 0;
     else {
-      const q = f.rideEach[pick]?.[i] ?? UN;
-      c = q !== UN && k <= D && q <= t ? (q <= k ? 1 : 2) : rideGain ? OTHER : 0;
+      // A car park picked: its hectares keep their class, the rest of the gain is set apart.
+      const q = layer === 'rail' ? (f.railAt[i]! === pick ? a : f.railAt2[i]! === pick ? f.rail2[i]! : f.railAt3[i]! === pick ? f.rail3[i]! : UN) : (f.rideEach[pick!]?.[i] ?? UN);
+      c = q !== UN && k <= D && q <= t ? (q <= k ? 1 : 2) : (layer === 'rail' ? railGain : rideGain) ? OTHER : 0;
     }
     cls[i] = c;
 
@@ -236,12 +242,17 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     if (railGain) {
       r.rail += wi;
       if (a <= k) r.railBeatsCar += wi;
-      const at = f.railAt[i]!;
-      if (at !== UN) {
-        r.railParks[at]! += wi;
-        if (a <= k) r.railParksCar[at]! += wi;
-      }
+      if (f.railAt[i]! !== UN) r.railParks[f.railAt[i]!]! += wi;
     }
+    // Each station car park for everyone it serves: the three fastest of the hectare.
+    if (k <= D)
+      for (let j = 0; j < 3; j++) {
+        const q = j === 0 ? a : j === 1 ? f.rail2[i]! : f.rail3[i]!;
+        const at = j === 0 ? f.railAt[i]! : j === 1 ? f.railAt2[i]! : f.railAt3[i]!;
+        if (q === UN || at === UN || q > t) continue;
+        r.railAlone[at]! += wi;
+        if (q <= k) r.railAloneCar[at]! += wi;
+      }
     if (rideGain) {
       r.ride += wi;
       if (p <= k) r.rideBeatsCar += wi;

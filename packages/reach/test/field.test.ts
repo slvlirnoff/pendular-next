@@ -66,7 +66,7 @@ function deps(): ReachDeps {
   const home = g.km.find((q) => Math.abs(q.e - at(30_000).e) < 100)!;
   // The two nearest hectares are the town of the site, the others a village: 30 and 12 work in town.
   const commuting = createCommuting({ source: 'test', year: 2020, ids: [1, 2], names: ['Town', 'Village'], cells: [0, 2, 1, 2], flows: [[0, 30, 1, 12], []], other: [3, 0] }, g);
-  return { grid: g, commuting, routing, parkRail: [PARK, { ...PARK, id: 'rail:unprepared', name: 'Unprepared' }], cityParkRide: [], drives: { 'rail:far': { [home.key]: 12 } }, parkingMinutes: () => 10 };
+  return { grid: g, commuting, routing, parkRail: [PARK, { ...PARK, id: 'rail:unprepared', name: 'Unprepared' }, { ...PARK, id: 'rail:slow', name: 'Slow access' }], cityParkRide: [], drives: { 'rail:far': { [home.key]: 12 }, 'rail:slow': { [home.key]: 15 } }, parkingMinutes: () => 10 };
 }
 
 const REQ: FieldRequest = { ...ll(SITE), dir: 'to', day: 'weekday', from: '07:00', to: '08:00' };
@@ -121,11 +121,15 @@ describe('computeField', () => {
     const { field, byDist } = await run();
     const i = byDist(30_000);
     expect(field.pt[i]).toBe(UNREACHED);
-    expect(field.railParks.map((p) => p.name)).toEqual(['Far station']);
+    expect(field.railParks.map((p) => p.name)).toEqual(['Far station', 'Slow access']);
     expect(field.meta.missingDrives).toBe(1);
     // 12 minutes of drive, 5 to park and change, 25 by train and a short walk to the platform.
     expect(field.rail[i]).toBe(12 + 5 + field.railParks[0]!.onward);
     expect(field.railAt[i]).toBe(0);
+    // The second fastest is kept too, and there is no third.
+    expect(field.rail2[i]).toBe(15 + 5 + field.railParks[1]!.onward);
+    expect(field.railAt2[i]).toBe(1);
+    expect(field.rail3[i]).toBe(UNREACHED);
     // Not for the hectare beside the car park.
     expect(field.rail[byDist(12_000)]).toBe(UNREACHED);
   });
@@ -150,6 +154,7 @@ describe('computeField', () => {
       expect(Array.from(back.field.x)).toEqual(Array.from(field.x));
       expect(back.field.railParks).toEqual(field.railParks);
       expect(Array.from(back.field.commuters)).toEqual(Array.from(field.commuters));
+      expect(Array.from(back.field.rail2)).toEqual(Array.from(field.rail2));
     }
   });
 

@@ -23,8 +23,10 @@ interface Props {
 /** The rows of the two car-park cards, also read by the map for its circles. */
 export function parkRows(f: Field, s: Stats): { rail: ParkRow[]; ride: ParkRow[] } {
   return {
-    rail: f.railParks.map((park, i) => ({ index: i, park, car: s.railParksCar[i]!, pt: s.railParks[i]! - s.railParksCar[i]! })),
-    // Every city car park is counted as if it were the only one: the fastest may be full.
+    // Every car park is counted for everyone it serves, not only where it is the fastest, which
+    // may be full: a station car park where it is one of the three fastest, a city car park as if
+    // it were the only one.
+    rail: f.railParks.map((park, i) => ({ index: i, park, car: s.railAloneCar[i]!, pt: s.railAlone[i]! - s.railAloneCar[i]!, best: s.railParks[i]! })),
     ride: f.rideParks.map((park, i) => ({ index: i, park, car: s.rideAloneCar[i]!, pt: s.rideAlone[i]! - s.rideAloneCar[i]!, best: s.rideParks[i]! })),
   };
 }
@@ -265,7 +267,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
         <Columns values={r.frq} labels={[0, 1, 2, 3, 4].map((i) => t(`frq.${i}` as Key))} label={t('chart.frq')} unit={unit} on={(i) => [0, 1, 2, 4, 6][i]! >= view.freq} tipOf={(i) => `${t('ctl.freq')}: ${t(`frq.${i}` as Key)}`} values3 />
       </Chart>
       <Chart title={t('legend.rail')}>
-        <ParkCard hue="a" car={r.railBeatsCar} pt={r.rail - r.railBeatsCar} pool={r.car} D={D} rowsTitle={t('parks.by')} rows={rows.rail.filter((x) => x.car + x.pt > 0).sort(byPeople).slice(0, 6)} picked={view.layer === 'rail' ? picked : null} onPick={(i) => onPick('rail', i)} />
+        <ParkCard hue="a" car={r.railBeatsCar} pt={r.rail - r.railBeatsCar} pool={r.car} D={D} rowsTitle={t('parks.three')} rows={rows.rail.filter((x) => x.car + x.pt > 0).sort(byPeople).slice(0, 6)} picked={view.layer === 'rail' ? picked : null} onPick={(i) => onPick('rail', i)} />
       </Chart>
       <Chart title={t('legend.ride')}>
         {hasRide ? <ParkCard hue="k" car={r.rideBeatsCar} pt={r.ride - r.rideBeatsCar} pool={r.car} D={D} rowsTitle={t('parks.each')} rows={rows.ride.sort(byPeople)} picked={view.layer === 'ride' ? picked : null} onPick={(i) => onPick('ride', i)} /> : <p>{t('ride.none')}</p>}

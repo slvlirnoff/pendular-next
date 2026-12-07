@@ -29,10 +29,17 @@ function field(): Field {
     zones: u8(2, 2, 4, UN),
     rail: u8(UN, UN, 44, 80),
     railAt: u8(UN, UN, 0, 0),
+    rail2: u8(UN, UN, 48, UN),
+    railAt2: u8(UN, UN, 1, UN),
+    rail3: u8(UN, UN, UN, UN),
+    railAt3: u8(UN, UN, UN, UN),
     ride: u8(UN, 22, 36, UN),
     rideAt: u8(UN, 0, 1, UN),
     rideEach: [u8(UN, 22, 48, UN), u8(UN, UN, 36, UN)],
-    railParks: [{ name: 'P+Rail Far', lat: 46.6, lon: 6.8, capacity: 50, onward: 30 }],
+    railParks: [
+      { name: 'P+Rail Far', lat: 46.6, lon: 6.8, capacity: 50, onward: 30 },
+      { name: 'P+Rail Further', lat: 46.62, lon: 6.85, capacity: 80, onward: 33 },
+    ],
     rideParks: [
       { name: 'P+R North', lat: 46.54, lon: 6.66, capacity: 1000, onward: 10 },
       { name: 'P+R West', lat: 46.52, lon: 6.58, capacity: null, onward: 14 },
@@ -75,7 +82,10 @@ describe('count', () => {
     // P+Rail: the far hectare, 44 against 50 by public transport, but slower than the car (40).
     expect(r.rail).toBe(300);
     expect(r.railBeatsCar).toBe(0);
-    expect(Array.from(r.railParks)).toEqual([300]);
+    expect(Array.from(r.railParks)).toEqual([300, 0]);
+    // The second station car park is not the fastest anywhere, yet it serves the far hectare in 48.
+    expect(Array.from(r.railAlone)).toEqual([300, 300]);
+    expect(Array.from(r.railAloneCar)).toEqual([0, 0]);
     // P+Ride: the far hectare by the second car park, 36: faster than the car too. The bus hectare
     // gains nothing (22 against 20).
     expect(r.ride).toBe(300);
@@ -92,11 +102,20 @@ describe('count', () => {
   it('keeps the hectares of a picked car park and greys the rest of the gain', () => {
     const f = field();
     const cls = new Uint8Array(f.n);
-    // Station car parks: the one that is the fastest for the hectare.
+    // Station car parks: every one among the three fastest of the hectare, no slower than public
+    // transport (44 and 48 against 50); with a faster bus, only the first still gains.
     count(f, f.res, { ...VIEW, layer: 'rail' }, cls, 0);
     expect(Array.from(cls)).toEqual([0, 0, 2, 0]);
     count(f, f.res, { ...VIEW, layer: 'rail' }, cls, 1);
+    expect(Array.from(cls)).toEqual([0, 0, 2, 0]);
+    f.pt.set([46], 2);
+    f.pt1.set([46], 2);
+    f.pt2.set([46], 2);
+    count(f, f.res, { ...VIEW, D: 60, layer: 'rail' }, cls, 1);
     expect(Array.from(cls)).toEqual([0, 0, OTHER, 0]);
+    f.pt.set([50], 2);
+    f.pt1.set([50], 2);
+    f.pt2.set([50], 2);
     // City car parks, each on its own. Without a bus often enough, the bus hectare gains through the
     // first car park only (22, slower than the car); the far one through both, 48 or 36 against 40.
     f.freq[1] = 6; // three buses an hour

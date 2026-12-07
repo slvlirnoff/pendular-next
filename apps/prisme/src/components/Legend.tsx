@@ -32,7 +32,7 @@ export function Legend({ layer, limit, ways = WAYS, network = '', own, beyond = 
           <>
             {key(s[1]!, t('gain.car'))}
             {key(s[2]!, t('gain.pt'))}
-            {picked && key('cell-dim', t(layer === 'ride' ? 'legend.other.ride' : 'legend.other'))}
+            {picked && key('cell-dim', t('legend.other'))}
             <span className="key">
               <span className="ring" style={{ borderColor: `var(--${s[1]})` }} />
               {t('legend.park')}

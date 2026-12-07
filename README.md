@@ -232,8 +232,11 @@ then a restart of MOTIS: the default, 128, is too few places for the bike search
 - **Car parks.** One counts for a hectare when the trip through it is no slower than public
   transport from the door, among those within the minutes allowed by car; "Faster than car" when
   it also beats the car. Rules in `REACH_RULES` (`packages/reach/src/field.ts`). Station car
-  parks compete (the fastest wins); city car parks are also counted each on its own, since the
-  fastest may be full. Clicking one on the map or in the list keeps its hectares only.
+  parks and city car parks are counted the same way: each for everyone it serves, not only where
+  it is the fastest, since the fastest may be full. A city car park is counted as if it were the
+  only one; a station car park where it is one of the hectare's three fastest (there are
+  hundreds). Clicking one on the map or in the list keeps its hectares only; the hectares that
+  gain through another car park turn grey.
 - **Ways and limits.** The minutes allowed door to door apply to every way; on foot, by bike
   and by e-bike have minutes of their own on top (15, 20 and 30 by default). The bike and the
   e-bike count as ways of coming only once ticked (off by default; `ways=bike,ebike` in the

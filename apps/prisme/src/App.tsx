@@ -217,7 +217,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   const pickedPark =
     field && result && pick !== null && (view.layer === 'rail' || view.layer === 'ride')
       ? view.layer === 'rail'
-        ? field.railParks[pick] && { name: field.railParks[pick]!.name, text: t('pick.rail', { n: w.about(result.stats.railParks[pick]!) }) }
+        ? field.railParks[pick] && { name: field.railParks[pick]!.name, text: t('pick.rail', { n: w.about(result.stats.railAlone[pick]!), m: w.about(result.stats.railParks[pick]!) }) }
         : field.rideParks[pick] && {
             name: field.rideParks[pick]!.name,
             text: t('pick.ride', { n: w.about(result.stats.rideAlone[pick]!), m: w.about(result.stats.rideParks[pick]!) }),

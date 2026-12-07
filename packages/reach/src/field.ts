@@ -443,10 +443,20 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
     // The fastest onward first; at most 254 can be named in a byte.
     return out.sort((a, b) => a.onward - b.onward).slice(0, 254);
   };
-  const through = (cands: Cand[], keep: (drive: number, cell: number) => boolean, own: boolean) => {
+  /**
+   * The time of every hectare through the car parks: the fastest and which one; with `own`, each
+   * car park on its own as well (a handful of city car parks); with `runnersUp`, the second and
+   * third fastest instead (hundreds of station car parks, of which a hectare has a few in reach).
+   */
+  const through = (cands: Cand[], keep: (drive: number, cell: number) => boolean, own: boolean, runnersUp = false) => {
     const time = new Uint8Array(N).fill(UNREACHED);
     const at = new Uint8Array(N).fill(UNREACHED);
     const each: Uint8Array[] = [];
+    const column = (): Uint8Array => new Uint8Array(runnersUp ? N : 0).fill(UNREACHED);
+    const time2 = column();
+    const at2 = column();
+    const time3 = column();
+    const at3 = column();
     cands.forEach((c, ix) => {
       const mine = own ? new Uint8Array(N).fill(UNREACHED) : null;
       if (mine) each.push(mine);
@@ -461,16 +471,30 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
           if (!keep(drive, cell)) continue;
           if (mine) mine[cell] = total;
           if (total < time[cell]!) {
+            if (runnersUp) {
+              time3[cell] = time2[cell]!;
+              at3[cell] = at2[cell]!;
+              time2[cell] = time[cell]!;
+              at2[cell] = at[cell]!;
+            }
             time[cell] = total;
             at[cell] = ix;
+          } else if (runnersUp && total < time2[cell]!) {
+            time3[cell] = time2[cell]!;
+            at3[cell] = at2[cell]!;
+            time2[cell] = total;
+            at2[cell] = ix;
+          } else if (runnersUp && total < time3[cell]!) {
+            time3[cell] = total;
+            at3[cell] = ix;
           }
         }
       }
     });
-    return { time, at, each };
+    return { time, at, each, time2, at2, time3, at3 };
   };
   const railCands = candidates(deps.parkRail, R.railMinKmFromSite, Infinity);
-  const rail = through(railCands, (drive, cell) => drive <= R.railMaxDriveMin && drive <= carDrive[cell]! * R.railMaxDriveShare, false);
+  const rail = through(railCands, (drive, cell) => drive <= R.railMaxDriveMin && drive <= carDrive[cell]! * R.railMaxDriveShare, false, true);
   const rideCands = candidates(deps.cityParkRide, R.rideMinKmFromSite, R.rideMaxKmFromSite);
   const ride = through(rideCands, (drive, cell) => drive <= carDrive[cell]! * R.rideMaxDriveShare, true);
   timings.parks = Date.now() - sParks;
@@ -525,7 +549,8 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
     commuters: commuters ? col16(commuters.perCell) : new Uint16Array(n),
     pt0: col8(pt[0]!), pt1: col8(pt[1]!), pt2: col8(pt[2]!), pt: col8(pt[ANY]!), freq: col8(freq),
     car: col8(car), walk: col8(walkAll), bike: col8(bike), zones: col8(zones),
-    rail: col8(rail.time), railAt: col8(rail.at), ride: col8(ride.time), rideAt: col8(ride.at),
+    rail: col8(rail.time), railAt: col8(rail.at), rail2: col8(rail.time2), railAt2: col8(rail.at2), rail3: col8(rail.time3), railAt3: col8(rail.at3),
+    ride: col8(ride.time), rideAt: col8(ride.at),
     rideEach: ride.each.map(col8),
     railParks: railCands.map(park),
     rideParks: rideCands.map(park),

@@ -100,9 +100,17 @@ export interface Field {
    * stop is outside the site's fare network, UNREACHED without public transport.
    */
   zones: Uint8Array;
-  /** By the fastest station car park, and which one (index in railParks, 255: none). */
+  /**
+   * By the fastest station car park, and which one (index in railParks, 255: none); then by the
+   * second and the third fastest, to count a car park for everyone it serves and not only where
+   * it wins.
+   */
   rail: Uint8Array;
   railAt: Uint8Array;
+  rail2: Uint8Array;
+  railAt2: Uint8Array;
+  rail3: Uint8Array;
+  railAt3: Uint8Array;
   /** By the fastest city car park, which one, and by each city car park on its own. */
   ride: Uint8Array;
   rideAt: Uint8Array;
