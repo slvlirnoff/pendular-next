@@ -1,6 +1,6 @@
 """The six reference drives of the car calibration (packages/engine/data/density/SOURCES.md), by Valhalla.
 
-    python3 tools/prisme-spike/valhalla-check.py VALHALLA.json
+    python3 data/scripts/valhalla-check.py VALHALLA.json
 
 Prints, per drive: Valhalla's time on empty roads (the road's own speed), its time at rush hour
 (the "constrained" speeds written by valhalla-jam.py; the same as empty roads before that step),

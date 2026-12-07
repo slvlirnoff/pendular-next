@@ -5,6 +5,7 @@ import { compare, connections, type CommuteRequest, type ConnectionsRequest } fr
 import { buildDeps, readConfig } from './deps.js';
 import { httpGet } from './httpGet.js';
 import { pathsRoutes } from './paths.js';
+import { loadReachDeps, prismeRoutes } from './prisme.js';
 import { parseConnections, parseRequest } from './validate.js';
 
 const cfg = readConfig();
@@ -97,6 +98,22 @@ app.use('/paths/*', serveStatic({ ...pathsSite, rewriteRequestPath: (path) => pa
 app.get('/paths/:lang{fr|de|it|en}/*', serveStatic({ ...pathsSite, path: 'index.html' }));
 app.get('/paths/:lang{fr|de|it|en}', serveStatic({ ...pathsSite, path: 'index.html' }));
 app.get('/paths', (c) => c.redirect('/paths/'));
+
+// Prisme, the reach of a site (apps/prisme): its API, and the built site under /prisme/. Its
+// data is read at the first computation. It needs Valhalla for the car: without one
+// (VALHALLA_URL=off) there is no Prisme.
+const valhallaUrl = cfg.valhallaUrl;
+if (valhallaUrl) {
+  app.route(
+    '/api/prisme',
+    prismeRoutes(cfg, () => loadReachDeps({ ...cfg, valhallaUrl, drivesPath: cfg.prismeDrivesPath }, (at) => deps.parkingAt?.(at).minutes ?? 5)),
+  );
+  const prismeSite = { root: '../prisme/dist' };
+  app.use('/prisme/*', serveStatic({ ...prismeSite, rewriteRequestPath: (path) => path.replace(/^\/prisme/, '') }));
+  app.get('/prisme/:lang{fr|de|it|en}/*', serveStatic({ ...prismeSite, path: 'index.html' }));
+  app.get('/prisme/:lang{fr|de|it|en}', serveStatic({ ...prismeSite, path: 'index.html' }));
+  app.get('/prisme', (c) => c.redirect('/prisme/'));
+}
 
 // The redesigned site (apps/web-next), when built, beside the current one: /next/fr/… It takes
 // its pictograms, fonts and map style from the current site at the root.

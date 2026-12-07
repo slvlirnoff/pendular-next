@@ -35,6 +35,12 @@ export interface Config {
   otdUrl?: string;
   parkingPath: string;
   zonesPath: string;
+  /**
+   * Prisme: Valhalla with the rush-hour speeds, and the prepared drives to the car parks.
+   * VALHALLA_URL=off: no Prisme (neither its API nor its site).
+   */
+  valhallaUrl?: string;
+  prismeDrivesPath: string;
   port: number;
 }
 
@@ -44,6 +50,8 @@ export function readConfig(env = process.env): Config {
     ...(env.OTD_URL === 'off' ? {} : { otdUrl: env.OTD_URL ?? 'http://127.0.0.1:8090' }),
     parkingPath: env.PARKING_PATH ?? resolve(ROOT, 'data/build/parking.json'),
     zonesPath: env.ZONES_PATH ?? resolve(ROOT, 'packages/engine/data/zones/mobilis-stops.json'),
+    ...(env.VALHALLA_URL === 'off' ? {} : { valhallaUrl: env.VALHALLA_URL ?? 'http://127.0.0.1:8002' }),
+    prismeDrivesPath: env.PRISME_DRIVES_PATH ?? resolve(ROOT, 'data/build/prisme-drives.json'),
     port: Number(env.PORT ?? 8787),
   };
 }

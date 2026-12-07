@@ -15,6 +15,8 @@ cost, door-to-door time, changes, frequency and CO₂. Prices are tuned for the 
 | `apps/web-next` | The redesigned site, installed beside the current one for comparison (see below). |
 | `packages/paths` | Paths, the trip planner: its contract (places, stops, departures, trips), the MOTIS implementation, the ticket link. |
 | `apps/paths` | The site of Paths: one search box on a map (see below). |
+| `packages/reach` | Prisme's computation: the travel times from every inhabited hectare to one site, by each way of travelling. |
+| `apps/prisme` | The site of Prisme: the reach of a work site on a map (see below). |
 | `apps/otd-gateway` | What Pareto takes from opentransportdata.swiss beyond the timetable, with the keys: real time for MOTIS (GTFS-RT and service alerts, repaired), and for Paths occupancy forecast, train formation and prices (see "Real time" and "Occupancy, formation, prices" below). |
 | `apps/analytics` | Pareto Plural: staff list, address check, analysis for a site, indicators, export. |
 | `data/` | Data pipeline: fetch scripts, MOTIS configuration, parking build. Raw and built data are not committed. |
@@ -41,6 +43,8 @@ pnpm test
 | --- | --- |
 | Site (Pareto) | http://127.0.0.1:5173 |
 | Redesigned site | http://127.0.0.1:5174 |
+| Paths | http://127.0.0.1:5175 |
+| Prisme (needs Valhalla, see below) | http://127.0.0.1:5176 |
 | API | http://127.0.0.1:8787 |
 | Pareto Plural (no sign-in, this machine only) | http://127.0.0.1:8788 |
 | MOTIS | http://127.0.0.1:8080 |
@@ -181,6 +185,66 @@ platforms, time to change, stops passed, the vehicle's whole run.
 - To drop it again: delete `apps/paths`, `packages/paths`, `apps/api/src/paths.ts` and its test,
   the Paths lines in `apps/api/src/server.ts`, `deploy/Dockerfile.app`, `scripts/dev.sh` and the
   root `package.json`, and the dependency in `apps/api/package.json`.
+
+### Prisme, the reach of a work site
+
+`apps/prisme` answers one question for one place: who can come to work here, and how? The site
+and the arrival window are chosen (or, the other way, the hours people leave); the page then
+shows, hectare by hectare, the time by public transport, by car at rush hour, by bike, by P+Rail
+and by a city car park followed by metro or bus, and counts the people within the minutes allowed.
+
+| | Address |
+| --- | --- |
+| While developing (`scripts/dev.sh` starts it) | http://127.0.0.1:5176/en/ |
+| Served by the API when `apps/prisme/dist` is there | `/prisme/en/` |
+
+It needs two things beyond what Pareto needs, both built once:
+
+```sh
+pip install pyvalhalla
+data/scripts/build-valhalla.sh                 # road tiles with the rush-hour speeds (5 minutes, 1 GB)
+valhalla_service data/build/valhalla/valhalla.json 4 &        # port 8002; scripts/dev.sh starts this one
+valhalla_service data/build/valhalla/valhalla-near.json 4 &   # port 8003; only for the next line
+pnpm tsx data/scripts/build-prisme-drives.ts   # the drives to every car park (5 minutes): data/build/prisme-drives.json
+```
+
+An import made before Prisme also needs `limits.onetomany_max_many: 20000` in
+`data/motis/data/config.yml` (it is in `data/motis/config.yml`, which an import copies there),
+then a restart of MOTIS: the default, 128, is too few places for the bike search.
+
+- **Parts.** `packages/reach` computes the field of a site (`src/field.ts`, `computeField`): the
+  times of every inhabited hectare within 90 minutes by car or by public transport, about
+  70,000 of them around Lausanne. `apps/api/src/prisme.ts` serves it (`POST /api/prisme/field`)
+  as lines of JSON while it is computed: progress, hectares as their time is known (nearest
+  first), then the whole field in columns. The page counts in the browser (`apps/prisme/src/lib/stats.ts`),
+  so the minutes allowed, the limits on changes and frequency and the dataset counted change
+  the figures without a new computation.
+- **What it asks.** Public transport: MOTIS, every stop's time to the site at each arrival time
+  of the window (every 5 minutes, every 10 beyond two hours), the fastest kept, once per limit
+  on changes; then each hectare walks to its stops. Car: Valhalla, one matrix from the site to
+  1 km squares, on roads slowed by Pareto's rush-hour factors
+  (`data/scripts/valhalla-jam.py`), plus the minutes to park at the site. Bike: MOTIS, within
+  20 km. P+Rail and P+Ride: the prepared drive to each car park, 5 minutes to change, then
+  public transport from its stop. About 7 seconds for a site on four cores; a field computed is
+  kept in memory (the last 12).
+- **Car parks.** One counts for a hectare when the trip through it is no slower than public
+  transport from the door, among those within the minutes allowed by car; "Faster than car" when
+  it also beats the car. Rules in `REACH_RULES` (`packages/reach/src/field.ts`). Station car
+  parks compete (the fastest wins); city car parks are also counted each on its own, since the
+  fastest may be full. Clicking one on the map or in the list keeps its hectares only.
+- **Datasets.** Residents of working age (20 to 64, `packages/reach/data/working-age.json`,
+  built by `data/scripts/build-working-age.py` from STATPOP), all residents and jobs (Pareto's
+  density grid), or a list of one's own: a CSV with coordinates or addresses (staff, visitors,
+  places), read in the browser. Addresses are located by `POST /api/prisme/locate`, which keeps
+  nothing; each point then takes the times of its hectare.
+- **The address is the state**: site, direction, day, window, minutes allowed, limits and map
+  layer are in the query string, so a link opens the same analysis.
+- **Settings of the API.** `VALHALLA_URL` (default `http://127.0.0.1:8002`; `off`: no Prisme),
+  `PRISME_DRIVES_PATH` (default `data/build/prisme-drives.json`; without the file P+Rail and
+  P+Ride stay empty).
+- **Not there yet.** The deployed stack has no Valhalla service, so `deploy/compose.yml` sets
+  `VALHALLA_URL: "off"`. German and Italian. The proposal and the feasibility test it came from:
+  `docs/prisme-proposal/`, `tools/prisme-spike/`.
 
 ### Real time
 

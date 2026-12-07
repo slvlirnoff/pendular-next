@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import type { DensityFile } from '../../engine/src/density.js';
+import { checkRequest, computeField, dateOf, type ParkSite, type ReachDeps } from '../src/field.js';
+import { lv95ToWgs84, wgs84ToLv95 } from '../src/geo.js';
+import { gridFrom } from '../src/grid.js';
+import type { ReachRouting } from '../src/routing.js';
+import { BadField, FREQ_WALK, UNREACHED, type FieldEvent, type FieldRequest } from '../src/types.js';
+import { decodeEvent, encodeEvent } from '../src/wire.js';
+
+// A strip of country east of the site: hectares at 200 m, 1 km, 12 km and 30 km, a stop beside
+// the second and the third, a station car park at the third.
+const E0 = 2_500_000;
+const N0 = 1_150_000;
+const WIDTH = 1000;
+const SITE = { e: E0 + 10_050, n: N0 + 2_050 };
+const at = (dE: number) => ({ e: SITE.e + dE, n: SITE.n });
+const HECTARES = [200, 1000, 12_000, 30_000].map(at);
+
+function grid() {
+  const ids = HECTARES.map((h) => Math.floor((h.n - N0) / 100) * WIDTH + Math.floor((h.e - E0) / 100)).sort((a, b) => a - b);
+  const f: DensityFile = {
+    format: 'pareto-density/1', cellM: 100, e0: E0, n0: N0, width: WIDTH, radiusM: 1000,
+    sources: { residents: { name: 'test', year: 2024 }, jobs: null },
+    key: ids.map((id, i) => id - (ids[i - 1] ?? 0)),
+    res: ids.map(() => 100),
+  };
+  return gridFrom(f, ids.map(() => 60));
+}
+
+const ll = (p: { e: number; n: number }) => lv95ToWgs84(p.e, p.n);
+const STOPS = [
+  { key: 'near', name: 'Near', ...ll(at(1000)), ride: 10, changes: 0 },
+  { key: 'far', name: 'Far', ...ll(at(12_000)), ride: 25, changes: 1 },
+];
+
+/** Trains every 30 minutes: towards the site they arrive at :00 and :30, from it they leave then. */
+const routing: ReachRouting = {
+  async transit(q) {
+    const t = new Date(q.timeIso);
+    const minute = t.getUTCHours() * 60 + t.getUTCMinutes();
+    const wait = q.towards ? minute % 30 : (30 - (minute % 30)) % 30;
+    return STOPS.filter((s) => q.maxTransfers === undefined || s.changes <= q.maxTransfers).map((s) => ({ key: s.key, name: s.name, lat: s.lat, lon: s.lon, minutes: s.ride + wait }));
+  },
+  async bike(one, many) {
+    const o = wgs84ToLv95(one.lat, one.lon);
+    return many.map((p) => {
+      const q = wgs84ToLv95(p.lat, p.lon);
+      const min = Math.hypot(q.e - o.e, q.n - o.n) / 250;
+      return min <= 60 ? min : null;
+    });
+  },
+  async car(one, many) {
+    const o = wgs84ToLv95(one.lat, one.lon);
+    return many.map((p) => {
+      const q = wgs84ToLv95(p.lat, p.lon);
+      return Math.hypot(q.e - o.e, q.n - o.n) / 1000; // a kilometre a minute
+    });
+  },
+};
+
+const PARK: ParkSite = { id: 'rail:far', name: 'Far station', ...ll(at(12_050)), capacity: 80 };
+
+function deps(): ReachDeps {
+  const g = grid();
+  const home = g.km.find((q) => Math.abs(q.e - at(30_000).e) < 100)!;
+  return { grid: g, routing, parkRail: [PARK, { ...PARK, id: 'rail:unprepared', name: 'Unprepared' }], cityParkRide: [], drives: { 'rail:far': { [home.key]: 12 } }, parkingMinutes: () => 10 };
+}
+
+const REQ: FieldRequest = { ...ll(SITE), dir: 'to', day: 'weekday', from: '07:00', to: '08:00' };
+
+async function run(req: FieldRequest = REQ) {
+  const events: FieldEvent[] = [];
+  const field = await computeField(req, deps(), (e) => events.push(e));
+  const byDist = (dE: number) => {
+    const x = Math.floor((at(dE).e - E0) / 100);
+    const i = Array.from(field.x).indexOf(x);
+    expect(i).toBeGreaterThanOrEqual(0);
+    return i;
+  };
+  return { field, events, byDist };
+}
+
+describe('computeField', () => {
+  it('walks to the site where that is fastest', async () => {
+    const { field, byDist } = await run();
+    const i = byDist(200);
+    expect(field.pt[i]).toBe(Math.round((200 * 1.3) / 75));
+    expect(field.pt0[i]).toBe(field.pt[i]);
+    expect(field.freq[i]).toBe(FREQ_WALK);
+  });
+
+  it('joins a hectare to its stop, by number of changes', async () => {
+    const { field, byDist } = await run();
+    const near = byDist(1000);
+    expect(field.pt[near]).toBe(10); // the stop is in the hectare
+    expect(field.pt0[near]).toBe(10);
+    const far = byDist(12_000);
+    expect(field.pt[far]).toBe(25);
+    expect(field.pt0[far]).toBe(UNREACHED); // one change needed
+    expect(field.pt1[far]).toBe(25);
+  });
+
+  it('counts the connections of the window, not the times tried', async () => {
+    const { field, byDist } = await run();
+    // Trains at 07:00, 07:30 and 08:00 in a window of one hour: three an hour, stored times two.
+    expect(field.freq[byDist(12_000)]).toBe(6);
+  });
+
+  it('adds the time to park to the car and leaves the bike beyond its range out', async () => {
+    const { field, byDist } = await run();
+    expect(field.meta.parkMin).toBe(10);
+    expect(field.car[byDist(12_000)]).toBe(22);
+    expect(field.bike[byDist(1000)]).toBe(4);
+    expect(field.bike[byDist(30_000)]).toBe(UNREACHED);
+  });
+
+  it('sends the far hectare through the station car park', async () => {
+    const { field, byDist } = await run();
+    const i = byDist(30_000);
+    expect(field.pt[i]).toBe(UNREACHED);
+    expect(field.railParks.map((p) => p.name)).toEqual(['Far station']);
+    expect(field.meta.missingDrives).toBe(1);
+    // 12 minutes of drive, 5 to park and change, 25 by train and a short walk to the platform.
+    expect(field.rail[i]).toBe(12 + 5 + field.railParks[0]!.onward);
+    expect(field.railAt[i]).toBe(0);
+    // Not for the hectare beside the car park.
+    expect(field.rail[byDist(12_000)]).toBe(UNREACHED);
+  });
+
+  it('goes home from the site too', async () => {
+    const { field, byDist } = await run({ ...REQ, dir: 'from', from: '17:00', to: '18:00' });
+    expect(field.pt[byDist(1000)]).toBe(10);
+    expect(field.freq[byDist(12_000)]).toBe(6);
+  });
+
+  it('reports its progress, previews, then the field, and the field survives the wire', async () => {
+    const { field, events } = await run();
+    expect(events[0]!.t).toBe('start');
+    expect(events.at(-1)!.t).toBe('field');
+    const cells = events.filter((e) => e.t === 'cells');
+    expect(cells.reduce((s, e) => s + (e.t === 'cells' ? e.x.length : 0), 0)).toBe(3); // the three hectares public transport reaches
+    expect(events.some((e) => e.t === 'progress' && e.stage === 'transit' && e.done === e.total)).toBe(true);
+    const back = decodeEvent(encodeEvent({ t: 'field', field }));
+    expect(back.t).toBe('field');
+    if (back.t === 'field') {
+      expect(Array.from(back.field.pt)).toEqual(Array.from(field.pt));
+      expect(Array.from(back.field.x)).toEqual(Array.from(field.x));
+      expect(back.field.railParks).toEqual(field.railParks);
+    }
+  });
+});
+
+describe('checkRequest', () => {
+  it('refuses what it cannot compute', () => {
+    expect(() => checkRequest({ ...REQ, lat: 48.86, lon: 2.35 })).toThrow(BadField);
+    expect(() => checkRequest({ ...REQ, from: '08:00', to: '07:00' })).toThrow(BadField);
+    expect(() => checkRequest({ ...REQ, from: '06:00', to: '12:00' })).toThrow(BadField);
+    expect(() => checkRequest({ ...REQ, from: '7:00' })).toThrow(BadField);
+  });
+  it('computes the reference week', () => {
+    expect(new Date(`${dateOf('weekday')}T12:00:00Z`).getUTCDay()).toBe(2);
+    expect(new Date(`${dateOf('saturday')}T12:00:00Z`).getUTCDay()).toBe(6);
+    expect(new Date(`${dateOf('sunday')}T12:00:00Z`).getUTCDay()).toBe(0);
+  });
+});

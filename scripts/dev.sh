@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starts everything needed for local work: PostgreSQL (analytics), the real-time feeds, MOTIS, the
-# API and the sites.
+# Starts everything needed for local work: PostgreSQL (analytics), the real-time feeds, MOTIS,
+# Valhalla (if built), the API and the sites.
 # Safe to run again: each service is started only if it is not already answering.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -51,6 +51,13 @@ if ! up http://127.0.0.1:8080/api/v1/health; then
   for _ in $(seq 1 40); do up http://127.0.0.1:8080/api/v1/health && break; sleep 2; done
 fi
 
+# --- Valhalla (Prisme's car times) ---------------------------------------------------------------
+# Only when its tiles are built (data/scripts/build-valhalla.sh). Without it Prisme answers
+# "routing" and everything else works.
+if command -v valhalla_service >/dev/null 2>&1 && [ -f data/build/valhalla/valhalla.json ] && [ -d data/build/valhalla/tiles ]; then
+  up http://127.0.0.1:8002/status || (nohup valhalla_service data/build/valhalla/valhalla.json 4 > "$LOG/valhalla.log" 2>&1 </dev/null &)
+fi
+
 # --- API, analytics, site -----------------------------------------------------------------------
 # The planner uses the filter only when the fork is behind it.
 if [ -n "${MOTIS_IMAGE:-}" ] || [ -x data/motis/bin/motis-fork ]; then export MOTIS_SEGMENT_FILTER=1; fi
@@ -67,8 +74,12 @@ fi
 if [ -d apps/paths ]; then
   up http://127.0.0.1:5175/ || (cd apps/paths && nohup pnpm dev --host 127.0.0.1 > "$LOG/paths.log" 2>&1 </dev/null &)
 fi
+# Prisme, the reach of a work site, likewise.
+if [ -d apps/prisme ]; then
+  up http://127.0.0.1:5176/ || (cd apps/prisme && nohup pnpm dev --host 127.0.0.1 > "$LOG/prisme.log" 2>&1 </dev/null &)
+fi
 sleep 5
-for s in "otd-gateway http://127.0.0.1:8090/status" "motis http://127.0.0.1:8080/api/v1/health" "api http://127.0.0.1:8787/api/health" "analytics http://127.0.0.1:8788/api/health" "site http://127.0.0.1:5173/" "site-next http://127.0.0.1:5174/" "paths http://127.0.0.1:5175/"; do
+for s in "otd-gateway http://127.0.0.1:8090/status" "motis http://127.0.0.1:8080/api/v1/health" "api http://127.0.0.1:8787/api/health" "analytics http://127.0.0.1:8788/api/health" "site http://127.0.0.1:5173/" "site-next http://127.0.0.1:5174/" "paths http://127.0.0.1:5175/" "prisme http://127.0.0.1:5176/" "valhalla http://127.0.0.1:8002/status"; do
   set -- $s; printf '%-12s %s\n' "$1" "$(up "$2" && echo up || echo down)"
 done
 [ -n "$PGBIN" ] && printf '%-10s %s\n' postgres "$("$PGBIN/pg_isready" -q -h 127.0.0.1 -p "$PGPORT" -U pendular -d postgres && echo up || echo down)"

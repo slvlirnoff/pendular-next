@@ -1,7 +1,7 @@
 """Writes Pareto's rush-hour slow-down into Valhalla's road tiles, so that a car search (a route,
 a matrix, an isochrone) returns the time at rush hour by itself and chooses its way knowing it.
 
-    python3 tools/prisme-spike/valhalla-jam.py VALHALLA.json OUT_DIR [--scale 1.0]
+    python3 data/scripts/valhalla-jam.py VALHALLA.json OUT_DIR [--scale 1.0]
     valhalla_add_predicted_traffic -c VALHALLA.json OUT_DIR
 
 Every road section gets two speeds beside its own: "free flow" (its own speed, unchanged) and

@@ -18,16 +18,16 @@ printed at the end of each run (`cost`).
 pnpm tsx data/scripts/build-parking.ts
 
 # People of working age per hectare, from the statistics office's STATPOP file.
-python3 -I tools/prisme-spike/working-age.py data/raw/density/pop2025_ha.csv data/build/working-age.json
+python3 -I data/scripts/build-working-age.py data/raw/density/pop2025_ha.csv packages/reach/data/working-age.json
 
 # Valhalla: road tiles, then Pareto's rush-hour slow-down written onto every road section.
 pip install pyvalhalla
 V=data/build/valhalla
 valhalla_build_config --mjolnir-tile-dir $V/tiles > $V/valhalla.json
 valhalla_build_tiles -c $V/valhalla.json data/raw/switzerland.osm.pbf
-python3 tools/prisme-spike/valhalla-jam.py $V/valhalla.json $V/jam --scale 1.4
+python3 data/scripts/valhalla-jam.py $V/valhalla.json $V/jam --scale 1.4
 valhalla_add_predicted_traffic -c $V/valhalla.json -j 4 $V/jam
-python3 tools/prisme-spike/valhalla-check.py $V/valhalla.json   # the six reference drives: 1.3 min off on average
+python3 data/scripts/valhalla-check.py $V/valhalla.json   # the six reference drives: 1.3 min off on average
 ```
 
 Three settings in `valhalla.json` decide whether the matrix takes seconds or minutes:
@@ -48,6 +48,10 @@ valhalla_service $V/valhalla-near.json 4   # port 8003, VALHALLA_NEAR_URL
 `--scale 1.4`: Pareto's factors were fitted on MOTIS's street times; on Valhalla's they leave the
 six reference drives 4.9 minutes from the typical times, and 1.3 minutes once made 1.4 times
 stronger (Pareto today: 2.5).
+
+The product code that came out of this test is `packages/reach` and `apps/prisme` (README,
+"Prisme"). `try-field.ts` times that code for one site against the running services:
+`npx tsx tools/prisme-spike/try-field.ts 46.5253,6.6422 to`.
 
 ## A site
 

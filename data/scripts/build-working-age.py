@@ -1,6 +1,6 @@
 """People of working age (20 to 64) per hectare, in the order of the engine's density file.
 
-    python3 -I tools/prisme-spike/working-age.py data/raw/density/pop2025_ha.csv data/build/working-age.json
+    python3 -I data/scripts/build-working-age.py data/raw/density/pop2025_ha.csv packages/reach/data/working-age.json
 
 The source is the hectare file of STATPOP (see packages/engine/data/density/SOURCES.md for the
 address), the one the density file is built from. It has no column for 20 to 64: the ages come
