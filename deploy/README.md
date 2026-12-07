@@ -28,8 +28,8 @@ version. `fetch.sh` uses `latest`, which would let server and index drift apart.
 | | |
 | --- | --- |
 | VM | 2 vCPU, **4 GB RAM**, 40 GB disk (Infomaniak Public Cloud: e.g. a 2 vCPU / 4 GB flavour) |
-| Running | motis ~0.8 GB resident (limit 1.5 GB), app ~0.1-0.2 GB, caddy ~0.03 GB |
-| Data refresh | the MOTIS import needs ~3 GB RAM for ~2 minutes while the stack keeps running: **add a 4 GB swap file** (below) |
+| Running | motis ~1.0 GB of its own memory with one timetable year, ~1.5 GB while two are loaded side by side in December (limit 2 GB); app ~0.1-0.2 GB, caddy ~0.03 GB |
+| Data refresh | the MOTIS import needs ~3 GB RAM for ~2 minutes while the stack keeps running (~5 GB at its peak while two timetable years are loaded): **add a 4 GB swap file** (below) |
 | Disk | images ~1.5 GB; each release ~2 GB (two kept: current + previous); a refresh temporarily needs ~2 GB more for the raw downloads (the script refuses to start with less than 10 GB free) |
 
 ## First deployment
@@ -195,9 +195,13 @@ WantedBy=timers.target
 `sudo systemctl daemon-reload && sudo systemctl enable --now pareto-data.timer`.
 Cron alternative: `30 4 * * 2 /home/pareto/pareto/deploy/update-data.sh >> /var/log/pareto-data.log 2>&1`.
 
-Note the timetable year in `data/motis/config.yml` (`first_day`, 364 days): when a new timetable year
-starts, update it in the repository and the `GTFS_URL` default in `data/scripts/fetch.sh` (or set
-`GTFS_URL` in `.env`; `OSM_URL` and `PARKING_URL` work the same way).
+Note the timetable years in `data/motis/config.yml` (`first_day`, `num_days`, and the datasets):
+around the change of timetable in December the ending year is loaded next to the new one (see
+"Two timetable years side by side" in the main README). When the old year is over, remove its
+dataset from the config; when a new year is published, update the `GTFS_URL` default in
+`data/scripts/fetch.sh` (or set `GTFS_URL` in `.env`; `GTFS_PREVIOUS_URL`, `OSM_URL` and
+`PARKING_URL` work the same way). After pulling a change of `deploy/Dockerfile.data` or of the
+memory limit in `compose.yml`, `./update-data.sh` rebuilds the data image and recreates `motis`.
 
 ## Backups
 

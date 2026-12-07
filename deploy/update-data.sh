@@ -107,7 +107,7 @@ if [ -z "${SKIP_SMOKE:-}" ]; then
   log "smoke test: starting a throw-away MOTIS on the new data"
   # The image compose would run (the release build, or the fork image with the overlay).
   MOTIS_IMAGE="$(docker compose config --images motis)"
-  docker run -d --name "$CHECK_NAME" --memory 1536m -v "$NEW/motis:/data:ro" "$MOTIS_IMAGE" >/dev/null
+  docker run -d --name "$CHECK_NAME" --memory 2g -v "$NEW/motis:/data:ro" "$MOTIS_IMAGE" >/dev/null
   ok=
   for _ in $(seq 1 60); do
     if docker exec "$CHECK_NAME" curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null 2>&1; then ok=1; break; fi

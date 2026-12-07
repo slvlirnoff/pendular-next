@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetches the raw inputs: timetable (GTFS), street network (OSM), parking, MOTIS binary.
+# Fetches the raw inputs: timetables (GTFS), street network (OSM), parking, MOTIS binary.
 # The OSM clean-up needs the osmium command-line tool (apt install osmium-tool, brew install
 # osmium-tool) and python3 with the "osmium" package (pip install osmium).
 # A failed download never replaces a good file: each file is written to .part and moved on success.
@@ -16,6 +16,12 @@ fetch() { # url dest
 }
 
 GTFS_URL="${GTFS_URL:-https://data.opentransportdata.swiss/dataset/timetable-2027-gtfs2020/permalink}"
+# The timetable year that is ending, for its last days: MOTIS loads it next to the new one
+# (dataset "ch26" in motis/config.yml). Only the days from the config's first_day on are kept
+# (scripts/trim-gtfs.py): the whole year is 4.5 GB of text and does not import.
+# It is fetched as long as motis/config.yml names it: once that year is over, remove the
+# dataset there.
+GTFS_PREVIOUS_URL="${GTFS_PREVIOUS_URL:-https://data.opentransportdata.swiss/dataset/timetable-2026-gtfs2020/permalink}"
 OSM_URL="${OSM_URL:-https://planet.osm.ch/switzerland-padded.osm.pbf}"
 # Départements next to Geneva (Haute-Savoie, Ain). Add others the same way, separated by spaces.
 OSM_EXTRA="${OSM_EXTRA-https://download.openstreetmap.fr/extracts/europe/france/rhone_alpes/haute_savoie-latest.osm.pbf https://download.openstreetmap.fr/extracts/europe/france/rhone_alpes/ain-latest.osm.pbf}"
@@ -33,7 +39,15 @@ esac
 MOTIS_URL="${MOTIS_URL:-https://github.com/motis-project/motis/releases/download/$MOTIS_VERSION/$MOTIS_ASSET}"
 
 case "${1:-all}" in
-  gtfs|all) fetch "$GTFS_URL" "$RAW/gtfs.zip" ;;&
+  gtfs|all)
+    fetch "$GTFS_URL" "$RAW/gtfs.zip"
+    if grep -q 'input/gtfs-2026.zip' motis/config.yml; then
+      fetch "$GTFS_PREVIOUS_URL" "$RAW/gtfs-2026-full.zip"
+      first_day="$(sed -n 's/^ *first_day: *\([0-9-]*\).*/\1/p' motis/config.yml | head -n 1)"
+      python3 scripts/trim-gtfs.py "$RAW/gtfs-2026-full.zip" "$RAW/gtfs-2026.zip.part" "$first_day"
+      mv "$RAW/gtfs-2026.zip.part" "$RAW/gtfs-2026.zip"
+      rm -f "$RAW/gtfs-2026-full.zip"
+    fi ;;&
   osm|all)
     # Clipped extracts hold ways whose nodes lie outside the clip; MOTIS refuses those.
     fetch "$OSM_URL" "$RAW/switzerland-raw.osm.pbf"
@@ -64,6 +78,7 @@ esac
 # MOTIS reads its inputs from motis/input (see motis/config.yml).
 mkdir -p motis/input
 [ -f "$RAW/gtfs.zip" ] && ln -sf ../../raw/gtfs.zip motis/input/gtfs.zip
+[ -f "$RAW/gtfs-2026.zip" ] && ln -sf ../../raw/gtfs-2026.zip motis/input/gtfs-2026.zip
 [ -f "$RAW/switzerland.osm.pbf" ] && ln -sf ../../raw/switzerland.osm.pbf motis/input/switzerland.osm.pbf
 date -u +%FT%TZ > "$RAW/fetched-at.txt"
 ls -la "$RAW"

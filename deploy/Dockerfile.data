@@ -24,5 +24,6 @@ COPY --from=motis_image /usr/local/bin/motis /usr/local/bin/motis
 WORKDIR /pipeline/data/motis
 RUN mkdir -p /pipeline/data/scripts /pipeline/data/raw /pipeline/data/build /pipeline/data/motis/data /pipeline/data/motis/input \
     && ln -s ../../raw/gtfs.zip input/gtfs.zip \
+    && ln -s ../../raw/gtfs-2026.zip input/gtfs-2026.zip \
     && ln -s ../../raw/switzerland.osm.pbf input/switzerland.osm.pbf \
     && chmod -R a+rwX /pipeline

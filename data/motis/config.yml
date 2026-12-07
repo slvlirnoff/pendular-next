@@ -1,10 +1,12 @@
-# MOTIS configuration for Pareto: Swiss timetable 2027 + OpenStreetMap (Switzerland, padded).
+# MOTIS configuration for Pareto and Paths: Swiss timetables 2026 and 2027, side by side,
+# + OpenStreetMap (Switzerland, padded).
 # Inputs are fetched by data/scripts/fetch.sh; `motis import` writes ./data.
 osm: input/switzerland.osm.pbf
 timetable:
-  # Timetable year 2027: 13.12.2026 – 11.12.2027.
-  first_day: 2026-12-13
-  num_days: 364
+  # The last days of timetable year 2026 (until 12.12.2026) and the whole of 2027
+  # (13.12.2026 – 11.12.2027): a trip can be planned today and after the change alike.
+  first_day: 2026-12-01
+  num_days: 376
   railviz: false
   # The GTFS has no shapes: MOTIS routes rail, tram, metro and bus lines over OpenStreetMap, so
   # that legs follow the tracks and their length is the distance travelled (distance fares, CO2).
@@ -21,8 +23,15 @@ timetable:
   max_footpath_length: 15
   default_transfer_time: 2
   datasets:
+    # 2027: the timetable Pareto's rules are written for. Its tag stays "ch".
     ch:
       path: input/gtfs.zip
+      default_bikes_allowed: false
+    # 2026, for the days before the change. Each timetable only runs on its own days; the same
+    # station is in both, a few metres apart at most, and MOTIS links the two (link_stop_distance).
+    # Once 2026 is over: remove this block and the download in data/scripts/fetch.sh.
+    ch26:
+      path: input/gtfs-2026.zip
       default_bikes_allowed: false
 street_routing: true
 osr_footpath: false

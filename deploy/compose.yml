@@ -13,8 +13,10 @@ services:
     restart: unless-stopped
     # Internal only: no ports are published, only the app reaches it.
     expose: ["8080"]
-    mem_limit: 1536m        # measured ~0.8 GB resident for the Swiss dataset
-    memswap_limit: 1536m
+    # Measured for the Swiss dataset: ~1.0 GB of its own memory with one timetable year, ~1.5 GB
+    # while two are loaded side by side (December, see data/motis/config.yml).
+    mem_limit: 2g
+    memswap_limit: 2g
     volumes:
       - type: bind
         source: ${DATA_DIR:-./data}/current/motis
@@ -92,6 +94,7 @@ services:
     network_mode: bridge
     environment:   # optional overrides of the fetch.sh defaults (empty = default)
       GTFS_URL: ${GTFS_URL:-}
+      GTFS_PREVIOUS_URL: ${GTFS_PREVIOUS_URL:-}
       OSM_URL: ${OSM_URL:-}
       PARKING_URL: ${PARKING_URL:-}
 

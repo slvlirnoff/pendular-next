@@ -28,9 +28,9 @@ PostgreSQL 16.
 
 ```sh
 pnpm install
-data/scripts/fetch.sh                      # timetable, streets, parking, MOTIS binary (about 1 GB)
+data/scripts/fetch.sh                      # timetables, streets, parking, MOTIS binary (about 1.3 GB)
 pnpm tsx data/scripts/build-parking.ts     # data/build/parking.json
-(cd data/motis && ./bin/motis import -c config.yml -d data)   # about 5 minutes
+(cd data/motis && ./bin/motis import -c config.yml -d data)   # about 5 minutes, 10 with two timetable years
 scripts/dev.sh                             # starts PostgreSQL, MOTIS, API, analytics and the site
 pnpm test
 ```
@@ -115,6 +115,20 @@ platforms, time to change, stops passed, the vehicle's whole run.
   profile), bike taken along, first stop reached on foot, by bike or by car, door reached on foot
   or by bike, and which public transport is used. `planParams` in `packages/paths/src/motis.ts`
   says what each becomes for MOTIS.
+- **By car is park and rail, as in Pareto.** The car is driven to a P+Rail car park, not to any
+  stop. The rules are Pareto's own, shared in `packages/engine/src/planner/access.ts`: car parks
+  within reach of the origin, with a known price, not at the door and not next to the
+  destination; a drive of at most half the whole way by car; the best six by drive, time to
+  park and public transport on from there; then, per connection, nothing one could walk to or
+  board at a car park nearer the origin, and nothing that saves less than five minutes on the
+  fastest connection from the door. `packages/paths/src/parkRail.ts` applies them to a
+  timetable search: connections from the door and by each car park are listed together, the
+  driven ones with the car park, its day price and the time to park. Two things differ from
+  Pareto, which compares commutes: the rush-hour factor of the drive applies only when the trip
+  is at rush hour (Monday to Friday, 6:30 to 9:00 and 16:00 to 18:30), and "earlier" and
+  "later" are times of Paths' own (`pr.e.…`, `pr.l.…`), since several searches stand behind one
+  list. It needs the car parks (`data/build/parking.json`, as Pareto); without them, or with a
+  bike taken along, MOTIS drives to whichever stop is quickest.
 - **The widget.** `/paths/<lang>/widget` is the search box alone, for a home page or a partner's
   site. Its address takes what the planner's takes, so an end or a time can be filled in:
   `<iframe src="https://…/paths/fr/widget#to=46.80315,7.15105~Fribourg/Freiburg~sch_Parentch:1:sloid:4100&t=2026-12-24T18:00&target=_top">`
@@ -144,8 +158,8 @@ platforms, time to change, stops passed, the vehicle's whole run.
   Swiss GTFS does not: without it "I take my bike along" plans the bike at both ends and says
   that carriage has to be checked). Colours, fonts and radii are the tokens of
   `apps/web/src/styles/tokens.css`; the words are in `apps/paths/src/i18n`, in four languages.
-- **Tests.** `packages/paths/test` (options, request parsing, ticket link, MOTIS mapping on
-  answers recorded from MOTIS 2.11 with the 2027 timetable, in `test/fixtures`),
+- **Tests.** `packages/paths/test` (options, request parsing, ticket link, park and rail, MOTIS
+  mapping on answers recorded from MOTIS 2.11 with the 2027 timetable, in `test/fixtures`),
   `apps/paths/test` (the address, the four languages saying the same), `apps/api/test`.
 - **Not there yet.** Real-time, notices (SIRI-SX), train formation and occupancy have their place
   in the contract and on the page, but no source: the GTFS timetable alone has none of them.
@@ -153,6 +167,28 @@ platforms, time to change, stops passed, the vehicle's whole run.
 - To drop it again: delete `apps/paths`, `packages/paths`, `apps/api/src/paths.ts` and its test,
   the Paths lines in `apps/api/src/server.ts`, `deploy/Dockerfile.app`, `scripts/dev.sh` and the
   root `package.json`, and the dependency in `apps/api/package.json`.
+
+### Two timetable years side by side
+
+Swiss timetables change in mid-December. `data/motis/config.yml` loads the year that is ending
+(dataset `ch26`) next to the new one (`ch`), so a trip can be planned for today and for after the
+change alike; a search across the night of the change mixes both. MOTIS shows each station once
+and lists the departures of both years on its board. Pareto compares commutes on a day of the new
+year (`referenceDate` in the rules) and is not affected: of the 18 reference commutes of
+`tools/golden`, 17 come out identical and one gains a slower alternative (footpaths between stops
+that only the old year's feed knows now also serve the new year).
+
+- `data/scripts/fetch.sh` downloads both feeds and cuts the ending year down to its last days
+  (`data/scripts/trim-gtfs.py`, from the config's `first_day`): whole, it is 2.6 million trips
+  and MOTIS does not get through it. The cut also leaves out the in-seat transfers of a few
+  tangled groups of bus trips (552 of 70 000 in December 2026) on which the MOTIS import never
+  ends; one changes there as at any stop.
+- MOTIS needs about 0.4 GB more memory while both are loaded (1.5 GB of its own instead of
+  1.0 GB; `deploy/compose.yml` allows 2 GB); the import takes about 10 minutes from scratch
+  and 5 GB at its peak.
+- **Once the old year is over** (13 December 2026): remove the `ch26` dataset from
+  `data/motis/config.yml` (the feed is then no longer fetched) and move `first_day` on. Next
+  December, the same block with the then-ending year's address (`GTFS_PREVIOUS_URL`) does it again.
 
 ### MOTIS fork (optional)
 
