@@ -1,11 +1,14 @@
 import type { Trip } from '@pareto/paths/types';
 import { duration, hhmm } from '@web/lib/format.js';
 import { isRide } from '../lib/mapdata.js';
-import { distance, minutesUntil } from '../lib/time.js';
+import { distance, minutesUntil, liveEnds, scheduledEnds } from '../lib/time.js';
 import type { TripsState } from '../lib/useTrips.js';
 import { useI18n, type K, type T } from '../i18n/index.js';
 import { platformLabel } from './Departures.js';
 import { Warning } from './Icons.js';
+import { Clock } from './Clock.js';
+import { chf, useFares } from '../lib/fares.js';
+import { OccupancyGauge, fullest } from './OccupancyGauge.js';
 import { LegChain, ModeIcon } from './LineBadge.js';
 
 export const changesLabel = (n: number, t: T) => (n === 0 ? t('p.res.direct') : t('p.res.changes', { n }));
@@ -28,6 +31,8 @@ export function Results(props: Props) {
   const { state } = props;
   const loaded = state.loaded;
   const now = loaded ? new Date(loaded.now).getTime() : 0;
+  // Asked once the connections are shown: the prices follow a second or two later.
+  const prices = useFares(loaded?.trips ?? []);
   return (
     <section className="card results" aria-labelledby="results-h">
       <h2 id="results-h" tabIndex={-1} className="sr-only">
@@ -63,6 +68,8 @@ export function Results(props: Props) {
               const inMin = minutesUntil(trip.departure, now);
               const notices = trip.legs.some((l) => l.notices?.length);
               const cancelled = trip.legs.some((l) => l.cancelled);
+              const price = prices[trip.id]?.second;
+              const crowd = fullest(trip.legs.filter((l) => l.mode === 'rail').map((l) => l.occupancy));
               return (
                 <li key={trip.id}>
                   <button
@@ -76,15 +83,17 @@ export function Results(props: Props) {
                     aria-label={t('p.res.row', { dep: hhmm(trip.departure), arr: hhmm(trip.arrival), duration: duration(trip.durationMin), changes: changesLabel(trip.changes, t) })}
                   >
                     <span className="trip-times">
-                      <b>{hhmm(trip.departure)}</b>
+                      <Clock at={trip.departure} scheduled={scheduledEnds(trip).departure} live={liveEnds(trip).departure} />
                       <span aria-hidden="true">→</span>
-                      <b>{hhmm(trip.arrival)}</b>
+                      <Clock at={trip.arrival} scheduled={scheduledEnds(trip).arrival} live={liveEnds(trip).arrival} />
                     </span>
                     <span className="trip-meta">
                       {duration(trip.durationMin)} · {changesLabel(trip.changes, t)}
+                      {price && <span className="trip-price">{t('p.fare.from', { price: chf(price.chf) })}</span>}
                     </span>
                     <span className="trip-chain">
                       <LegChain legs={trip.legs} />
+                      {crowd && <OccupancyGauge level={crowd} />}
                       {notices && (
                         <span className="trip-warn" title={t('p.res.notice')}>
                           <Warning />

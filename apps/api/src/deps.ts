@@ -31,6 +31,8 @@ const PARKING_SOURCE = 'https://opentransportdata.swiss/en/dataset/bike-and-car-
 
 export interface Config {
   motisUrl: string;
+  /** apps/otd-gateway: occupancy, train formation and prices for Paths. OTD_URL=off: none. */
+  otdUrl?: string;
   parkingPath: string;
   zonesPath: string;
   port: number;
@@ -39,6 +41,7 @@ export interface Config {
 export function readConfig(env = process.env): Config {
   return {
     motisUrl: env.MOTIS_URL ?? 'http://127.0.0.1:8080',
+    ...(env.OTD_URL === 'off' ? {} : { otdUrl: env.OTD_URL ?? 'http://127.0.0.1:8090' }),
     parkingPath: env.PARKING_PATH ?? resolve(ROOT, 'data/build/parking.json'),
     zonesPath: env.ZONES_PATH ?? resolve(ROOT, 'packages/engine/data/zones/mobilis-stops.json'),
     port: Number(env.PORT ?? 8787),

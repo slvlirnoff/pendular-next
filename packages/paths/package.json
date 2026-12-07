@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./types": "./src/types.ts",
     "./ticket": "./src/ticket.ts",
-    "./options": "./src/options.ts"
+    "./options": "./src/options.ts",
+    "./fares": "./src/fares.ts"
   },
   "dependencies": {
     "@pareto/engine": "workspace:*"

@@ -51,8 +51,9 @@ strong, b { font-weight: 600; }
 .sheet-grip { display: none; }
 .card { padding: 16px; }
 .card + .card { border-top: 1px solid var(--border); }
-.credits { padding: 10px 16px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-subtle); }
-.credits a { color: inherit; }
+.credits { display: grid; gap: 6px; padding: 10px 16px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-subtle); }
+.credits-pareto { justify-self: start; color: var(--accent); font-weight: 600; text-decoration: none; }
+.credits-pareto:hover { color: var(--accent-dark); text-decoration: underline; }
 
 /* --- Controls ---------------------------------------------------------------------------------- */
 .icon-button { width: 44px; height: 44px; flex: none; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border-control); border-radius: var(--radius-md); color: var(--text-muted); }
@@ -104,8 +105,8 @@ strong, b { font-weight: 600; }
 .lang select { height: 44px; padding: 0 4px; background: none; border: 0; border-radius: var(--radius-md); font-size: 13px; font-weight: 600; color: var(--text-subtle); cursor: pointer; }
 .lang select:hover { color: var(--text); }
 /* The trip form takes the whole width of the bar, so its time and options do too. */
-.bar:has(.plan:not(.is-folded)) .lang { position: absolute; top: 5px; right: 5px; }
-.bar:has(.plan:not(.is-folded)) .plan-ends { padding-right: 50px; }
+.bar:has(.plan:not(.is-folded)) .lang { position: absolute; top: 5px; right: 49px; }
+.bar:has(.plan:not(.is-folded)) .lang select { height: 36px; }
 /* The list of a field hangs under the bar it stands in, as wide as the bar. */
 .field { flex: 1 1 0; min-width: 0; }
 .field-box { display: flex; align-items: center; height: 44px; }
@@ -151,7 +152,10 @@ strong, b { font-weight: 600; }
 .dep { display: grid; grid-template-columns: 54px auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px; width: 100%; min-height: 52px; padding: 6px 16px; background: none; border: 0; border-top: 1px solid var(--border); text-align: left; }
 .dep:hover, .nearby-row:hover, .trip:hover, .trip.is-hover, .run-stop:hover { background: var(--bg-alt); }
 .dep:focus-visible, .trip:focus-visible, .nearby-row:focus-visible, .run-stop:focus-visible { outline-offset: -3px; }
-.dep-time { white-space: nowrap; }
+.dep-time { display: grid; justify-items: start; line-height: 1.25; white-space: nowrap; }
+/* The delay, or the live signal, under the time: the column keeps its width, rows stay aligned. */
+.dep-time .late { margin-left: 0; font-size: 12px; }
+.dep-time .on-time { margin-left: 0; }
 .dep-to { min-width: 0; display: flex; align-items: center; gap: 8px; }
 .dep-headsign { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dep-side { display: grid; justify-items: end; font-size: 13px; line-height: 1.3; white-space: nowrap; color: var(--text-subtle); }
@@ -183,10 +187,17 @@ strong, b { font-weight: 600; }
 
 /* --- Planning a trip --------------------------------------------------------------------------- */
 .plan { flex: 1 1 0; min-width: 0; display: grid; gap: 6px; }
-.plan-ends { display: flex; align-items: center; gap: 2px; }
-.plan-fields { position: relative; flex: 1 1 0; min-width: 0; border: 1px solid var(--border-control); border-radius: var(--radius-md); }
-.plan-fields .field + .field { border-top: 1px solid var(--border); }
-.plan-fields:focus-within { border-color: var(--accent); }
+/* Planning: the name of the site on the left, the language and closing on the right. */
+.plan-head { display: flex; align-items: center; height: 36px; }
+.plan-head .wordmark { margin-right: auto; }
+.plan-head .icon-button { width: 40px; height: 36px; }
+.plan-ends { display: flex; align-items: center; gap: 2px; padding-left: 2px; }
+/* From and to: one soft block, a dotted line from the departure dot to the destination pin. */
+.plan-fields { position: relative; flex: 1 1 0; min-width: 0; background: var(--bg-alt); border: 1px solid transparent; border-radius: var(--radius-lg); transition: background-color 0.12s, border-color 0.12s; }
+.plan-fields::before { content: ''; position: absolute; left: 15px; top: 30px; bottom: 30px; border-left: 2px dotted var(--text-subtle); pointer-events: none; }
+.plan-fields .field + .field { position: relative; }
+.plan-fields .field + .field::before { content: ''; position: absolute; top: 0; left: 36px; right: 10px; border-top: 1px solid var(--border-strong); }
+.plan-fields:focus-within { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
 .plan-fields .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 .plan-fields .field-lead { color: var(--text); }
 .plan-fields .field:last-child .field-lead { color: var(--accent); }
@@ -222,6 +233,7 @@ input[type='date'], input[type='time'], input[type='datetime-local'], select { h
 .results .more-button + .trips li:first-child .trip { border-top: 1px solid var(--border); }
 .trip-times { display: flex; align-items: baseline; gap: 6px; font-size: 17px; }
 .trip-times span { color: var(--text-subtle); font-size: 14px; }
+.trip-times .late { margin-left: -4px; color: var(--signal); font-size: 13px; }
 .trip-meta { font-size: 13px; color: var(--text-muted); white-space: nowrap; text-align: right; }
 .trip-chain { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
 .trip-warn { display: grid; color: var(--signal); }
@@ -238,6 +250,10 @@ input[type='date'], input[type='time'], input[type='datetime-local'], select { h
 .timeline > li { display: grid; grid-template-columns: 46px 12px minmax(0, 1fr) auto; column-gap: 10px; }
 .tl-time { font-weight: 600; white-space: nowrap; }
 .tl-time .late { display: block; margin: 0; line-height: 1; }
+/* Real time, on time: a small green live signal after the time. */
+.on-time { display: inline-flex; vertical-align: 1px; margin-left: 3px; color: var(--live, #138a36); }
+.trip-times .on-time { margin-left: -4px; color: var(--live, #138a36); }
+.tl-time .on-time { display: flex; margin: 1px 0 0; }
 .tl-stop { align-items: baseline; }
 .tl-dot { position: relative; align-self: stretch; }
 .tl-dot::before { content: ''; position: absolute; left: 0; top: 4px; width: 12px; height: 12px; border: 2.5px solid var(--accent); border-radius: 50%; background: var(--surface); z-index: 1; }
@@ -288,6 +304,10 @@ button.tl-name:hover strong { color: var(--accent-dark); text-decoration: underl
 .popup .button { min-height: 40px; padding: 0 10px; font-size: 14px; }
 .maplibregl-ctrl button:focus-visible, .maplibregl-ctrl-attrib-button:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .maplibregl-ctrl-group { border-radius: var(--radius-md) !important; box-shadow: var(--float) !important; }
+/* Attribution and zoom side by side at the bottom right, bottoms aligned (MapLibre stacks a corner's controls). */
+/* As far from the edges as the panel (12px): MapLibre's own margins are taken off. */
+.maplibregl-ctrl-bottom-right { display: flex; align-items: flex-end; gap: 8px; padding: 0 12px 12px 0; }
+.maplibregl-ctrl-bottom-right > .maplibregl-ctrl.maplibregl-ctrl { float: none; clear: none; margin: 0; }
 
 /* --- The search box alone, embedded in another site -------------------------------------------- */
 .widget { display: grid; gap: 10px; max-width: 480px; margin: 0 auto; padding: 14px; background: var(--surface); min-height: 100%; align-content: start; }
@@ -316,3 +336,40 @@ body:has(.widget) { background: var(--surface); }
   .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { display: none; }
   .popup { width: 240px; }
 }
+
+/* --- Prices, occupancy, formation (opentransportdata.swiss through apps/otd-gateway) ----------- */
+.trip-meta { display: grid; justify-items: end; align-content: start; }
+.trip-price { color: var(--text); font-weight: 600; font-size: 14px; }
+.trip-detail-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: 0 0 10px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--bg-alt); font-size: 14px; color: var(--text-muted); }
+.trip-detail-price b { color: var(--text); font-size: 16px; }
+.trip-detail-price small { flex-basis: 100%; font-size: 12px; color: var(--text-subtle); }
+
+.occ { display: inline-flex; align-items: center; gap: 1px; vertical-align: middle; }
+.occ svg { fill: var(--border-strong); }
+.occ svg.on { fill: var(--text-muted); }
+.occ.is-high svg.on { fill: var(--signal); }
+.occ-class { margin-right: 3px; font-size: 11px; font-weight: 700; color: var(--text-subtle); }
+.trip-chain .occ { margin-left: 6px; }
+.tl-occ { display: inline-flex; gap: 10px; }
+
+.formation { display: grid; gap: 6px; margin: 8px 0 4px; }
+.formation-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.formation-title { font-size: 12px; font-weight: 600; color: var(--text-subtle); text-transform: uppercase; letter-spacing: .03em; }
+.stop-switch { display: inline-flex; padding: 2px; border-radius: var(--radius-full); background: var(--bg-alt); }
+.stop-switch button { border: 0; background: none; padding: 3px 10px; border-radius: var(--radius-full); font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.stop-switch button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border-strong); }
+.platform { overflow-x: auto; padding-bottom: 2px; }
+.platform-grid { display: grid; grid-template-rows: auto 28px auto; row-gap: 4px; min-width: min-content; }
+.platform-sector { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.platform-sector::before, .platform-sector::after { content: ''; flex: 1; height: 1px; background: var(--border-strong); }
+.platform-sector span { flex: none; }
+.coach { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 5px; border: 1.5px solid var(--text); border-radius: 9px; background: var(--surface); }
+.coach.is-first::before { content: ''; position: absolute; top: -3px; right: 6px; width: 16px; height: 3px; background: #f5c400; border-radius: 1px; }
+.coach.is-closed { opacity: .35; }
+.coach.is-short { border-style: dashed; }
+.coach.is-restaurant { color: var(--text); }
+.coach-class { margin-left: auto; min-width: 15px; padding: 0 2px; border: 1px solid var(--text-subtle); border-radius: 3px; font-size: 11px; font-weight: 700; line-height: 14px; text-align: center; color: var(--text-muted); background: var(--bg-alt); }
+.platform-gap { display: grid; place-items: center; }
+.coach-features { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 1px 3px; color: var(--text); }
+.feature { display: inline-flex; }
+.feature-nf { font-size: 10px; font-style: italic; font-weight: 800; }

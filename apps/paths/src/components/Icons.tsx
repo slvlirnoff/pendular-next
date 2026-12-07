@@ -63,6 +63,14 @@ export const Warning = () => (
     <path d="M12 10v4.5M12 17.2v.1" />
   </svg>
 );
+/** Real time, and on time: a signal, as of a live feed. */
+export const LiveSignal = () => (
+  <svg width={13} height={13} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+    <circle cx="3.2" cy="12.8" r="1.6" fill="currentColor" stroke="none" />
+    <path d="M2.6 8.2a5.2 5.2 0 0 1 5.2 5.2" />
+    <path d="M2.6 3.6a9.8 9.8 0 0 1 9.8 9.8" />
+  </svg>
+);
 /** Where a trip starts: a ring. */
 export const FromDot = () => (
   <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">

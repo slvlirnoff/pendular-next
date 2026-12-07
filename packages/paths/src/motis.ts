@@ -3,6 +3,7 @@ import type { LatLon, LegMode } from '@pareto/engine/types';
 import type {
   Departure,
   Endpoint,
+  Journey,
   LineRef,
   MapStop,
   Notice,
@@ -19,6 +20,7 @@ import type {
   TripsAnswer,
   TripsQuery,
 } from './types.js';
+import type { PathsExtras } from './extras.js';
 import { BadRequest } from './http.js';
 import { parkRailTrips, type ParkRailDeps } from './parkRail.js';
 import { tripId } from './tripId.js';
@@ -27,11 +29,18 @@ import { TRANSIT_GROUPS } from './types.js';
 export { tripId };
 
 /** The shapes of the MOTIS answers that Paths reads. */
+interface MPeriod {
+  start?: string;
+  end?: string;
+}
 interface MAlert {
   headerText: string;
   descriptionText: string;
   url?: string;
   severityLevel?: string;
+  /** When the situation applies (GTFS-RT: active_period, as the Swiss service alerts fill it). */
+  impactPeriod?: MPeriod[];
+  communicationPeriod?: MPeriod[];
 }
 interface MPlace {
   name: string;
@@ -69,6 +78,8 @@ interface MStopTime {
   headsign: string;
   tripTo?: MPlace;
   agencyName?: string;
+  agencyId?: string;
+  routeType?: number;
   tripId: string;
   routeShortName?: string;
   tripShortName?: string;
@@ -90,6 +101,8 @@ interface MLeg {
   headsign?: string;
   category?: { id: string; name: string; shortName: string };
   agencyName?: string;
+  agencyId?: string;
+  routeType?: number;
   tripId?: string;
   routeShortName?: string;
   tripShortName?: string;
@@ -128,6 +141,8 @@ export interface MotisPathsOptions {
    * park (see parkRail.ts). Without it, MOTIS lets the car be left at any stop.
    */
   parkRail?: ParkRailDeps;
+  /** Occupancy forecast (and, for the API, formation and fares): apps/otd-gateway. */
+  extras?: PathsExtras;
 }
 
 const at = (iso: string) => new Date(iso).getTime();
@@ -194,19 +209,61 @@ export function planParams(o: TripOptions, bikeCarriage = false): Record<string,
   };
 }
 
-function notices(alerts: MAlert[] | undefined): Notice[] | undefined {
+/**
+ * Whether an alert applies at some moment between `from` and `to`. MOTIS gives a stop's alerts
+ * with every departure from it, whenever they apply: the works of next week at Lausanne would
+ * come with today's trains. An alert without periods always applies.
+ */
+function appliesBetween(a: MAlert, from: string | undefined, to: string | undefined): boolean {
+  const periods = a.impactPeriod?.length ? a.impactPeriod : a.communicationPeriod;
+  if (!periods?.length || !from) return true;
+  const t0 = Date.parse(from);
+  const t1 = Date.parse(to ?? from);
+  return periods.some((p) => (!p.start || Date.parse(p.start) <= t1) && (!p.end || Date.parse(p.end) >= t0));
+}
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+/**
+ * An alert's text as plain text: some sources write HTML in it (PostAuto: "Informations de
+ * <a href="https://www.CarPostal.ch">CarPostal.ch</a>."). A link keeps its words; other tags go;
+ * entities are read. The first web link found is returned too, for an alert without its own.
+ */
+export function plainText(s: string): { text: string; link?: string } {
+  let link: string | undefined;
+  const text = s
+    .replace(/<a\b[^>]*?\bhref\s*=\s*["']([^"']*)["'][^>]*>([\s\S]*?)<\/a\s*>/gi, (_, href: string, words: string) => {
+      if (!link && /^https?:\/\//i.test(href)) link = href;
+      return words;
+    })
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/?[a-z][^<>]*>/gi, '')
+    .replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (m, e: string) =>
+      e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : (ENTITIES[e.toLowerCase()] ?? m),
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+  return { text, ...(link ? { link } : {}) };
+}
+
+/** The notices of alerts that apply between `from` and `to` (ISO times; none: all of them). */
+function notices(alerts: MAlert[] | undefined, from?: string, to?: string): Notice[] | undefined {
   if (!alerts?.length) return undefined;
   const seen = new Set<string>();
   const out: Notice[] = [];
   for (const a of alerts) {
-    const title = (a.headerText || a.descriptionText || '').trim();
+    if (!appliesBetween(a, from, to)) continue;
+    const head = plainText(a.headerText || '');
+    const body = plainText(a.descriptionText || '');
+    const title = head.text || body.text;
     if (!title || seen.has(title)) continue;
     seen.add(title);
-    const text = a.descriptionText?.trim();
+    const text = body.text;
+    const url = a.url || head.link || body.link;
     out.push({
       title,
       ...(text && text !== title ? { text } : {}),
-      ...(a.url ? { url: a.url } : {}),
+      ...(url ? { url } : {}),
       severity: a.severityLevel === 'SEVERE' ? 'severe' : a.severityLevel === 'WARNING' ? 'warning' : 'info',
     });
   }
@@ -223,6 +280,33 @@ function lineOf(l: { mode: string; displayName?: string; routeShortName?: string
     ...(l.category?.shortName ? { category: l.category.shortName } : {}),
     ...(l.agencyName ? { operator: l.agencyName } : {}),
     mode: mapMode(l.mode),
+  };
+}
+
+/** NOVA's category by GTFS route_type, where the line's name does not start with it. */
+const CATEGORY_BY_TYPE: Record<number, string> = {
+  100: 'ZUG', 101: 'TGV', 102: 'IC', 103: 'IR', 105: 'NJ', 106: 'R', 107: 'PE', 109: 'S', 116: 'CC', 117: 'EXT',
+  401: 'M', 700: 'B', 702: 'EXB', 705: 'BN', 710: 'BP', 715: 'RUB', 900: 'T', 1000: 'BAT', 1300: 'PB', 1400: 'FUN',
+};
+const CATEGORY_BY_MODE: Partial<Record<LegMode, string>> = { rail: 'R', bus: 'B', tram: 'T', metro: 'M', boat: 'BAT', funicular: 'FUN', cableway: 'PB' };
+
+/**
+ * The run as operators name it. The operating day is the one MOTIS puts at the head of its trip
+ * ids ("20261208_05:07_ch26_…"). The category is that of the fare system: the Swiss timetable
+ * has it as route_desc, which MOTIS does not pass on; the line's name starts with it ("IC1",
+ * "RE33", "S2"), else its route type says it.
+ */
+function journeyOf(l: { tripId?: string; agencyId?: string; tripShortName?: string; displayName?: string; routeShortName?: string; routeType?: number; mode: string }): Journey | undefined {
+  const d = /^(\d{4})(\d{2})(\d{2})_/.exec(l.tripId ?? '');
+  if (!d || !l.agencyId) return undefined;
+  const mode = mapMode(l.mode);
+  const prefix = /^([A-Z]{1,4})(?=\d|$)/.exec(l.displayName ?? l.routeShortName ?? '')?.[1];
+  const category = (mode === 'rail' && prefix) || (l.routeType !== undefined && CATEGORY_BY_TYPE[l.routeType]) || CATEGORY_BY_MODE[mode] || 'B';
+  return {
+    operator: l.agencyId,
+    ...(l.tripShortName && /^\d{1,6}$/.test(l.tripShortName) ? { number: l.tripShortName } : {}),
+    day: `${d[1]}-${d[2]}-${d[3]}`,
+    category,
   };
 }
 
@@ -261,7 +345,7 @@ function tripLeg(l: MLeg, streetAs?: LegMode): TripLeg {
   const mode = streetAs && STREET.has(mapped) ? streetAs : mapped;
   const transit = !STREET.has(mode);
   const geometry = l.legGeometry ? decodePolyline(l.legGeometry.points, l.legGeometry.precision) : undefined;
-  const n = notices([...(l.alerts ?? []), ...(l.from.alerts ?? []), ...(l.to.alerts ?? [])]);
+  const n = notices([...(l.alerts ?? []), ...(l.from.alerts ?? []), ...(l.to.alerts ?? [])], l.startTime, l.endTime);
   return {
     mode,
     from: tripStop(l.from),
@@ -275,6 +359,7 @@ function tripLeg(l: MLeg, streetAs?: LegMode): TripLeg {
     distanceM: Math.round(l.distance ?? (geometry ? pathLengthM(geometry) : 0)),
     ...(transit ? { line: { ...lineOf(l), ...(l.headsign ? { headsign: l.headsign } : {}) } } : {}),
     ...(transit && l.tripId ? { tripId: l.tripId } : {}),
+    ...(transit && journeyOf(l) ? { journey: journeyOf(l)! } : {}),
     ...(transit && l.intermediateStops?.length ? { intermediateStops: l.intermediateStops.map(tripStop) } : {}),
     ...(geometry ? { geometry } : {}),
     ...(l.cancelled ? { cancelled: true } : {}),
@@ -373,6 +458,33 @@ export class MotisPaths implements PathsProvider {
   }
 
   async departures(q: { stopId: string; time?: string; n: number; cursor?: string; lang: string }): Promise<StopBoard> {
+    const board = await this.board(q);
+    const from = stationId({ stopId: board.stop.stopId });
+    if (from) await this.withOccupancy(board.departures.map((d) => ({ item: d, from })));
+    return board;
+  }
+
+  async trips(q: TripsQuery): Promise<TripsAnswer> {
+    const a = await this.plan(q);
+    await this.withOccupancy(a.trips.flatMap((t) => t.legs.flatMap((l) => (l.from.stopId ? [{ item: l, from: l.from.stopId, ...(l.to.stopId ? { to: l.to.stopId } : {}) }] : []))));
+    return a;
+  }
+
+  /** How full the trains are expected to be (occupancy forecast): first and second class. */
+  private async withOccupancy(rides: { item: Departure | TripLeg; from: string; to?: string }[]): Promise<void> {
+    const ex = this.o.extras;
+    // The forecast covers trains (SBB, BLS, SOB, THURBO, zb).
+    const list = rides.filter((r) => r.item.journey?.number && ('mode' in r.item ? r.item.mode : r.item.line.mode) === 'rail');
+    if (!ex || !list.length) return;
+    const levels = await ex.occupancy(list.map((r) => ({ date: r.item.journey!.day, operator: r.item.journey!.operator, train: r.item.journey!.number!, from: r.from, ...(r.to ? { to: r.to } : {}) })));
+    list.forEach((r, i) => {
+      const l = levels[i];
+      if (l?.second) r.item.occupancy = l.second;
+      if (l?.first) r.item.occupancyFirst = l.first;
+    });
+  }
+
+  private async board(q: { stopId: string; time?: string; n: number; cursor?: string; lang: string }): Promise<StopBoard> {
     const now = this.now();
     const res = await this.get<{ stopTimes: MStopTime[]; place: MPlace; nextPageCursor?: string }>('/api/v6/stoptimes', {
       stopId: q.stopId,
@@ -383,7 +495,8 @@ export class MotisPaths implements PathsProvider {
     });
     const departures: Departure[] = res.stopTimes.map((s) => {
       const platform = s.place.track ?? s.place.scheduledTrack;
-      const n = notices(s.place.alerts);
+      const at = s.place.departure ?? s.place.scheduledDeparture;
+      const n = notices(s.place.alerts, at, at);
       return {
         tripId: s.tripId,
         line: lineOf(s),
@@ -396,19 +509,23 @@ export class MotisPaths implements PathsProvider {
         ...(s.place.track && s.place.scheduledTrack && s.place.track !== s.place.scheduledTrack ? { platformChanged: true } : {}),
         stopName: s.place.name,
         ...(n ? { notices: n } : {}),
+        ...(journeyOf(s) ? { journey: journeyOf(s)! } : {}),
       };
     });
+    const shown = departures.filter((d) => d.time);
+    // The stop's own notices: those that apply while the board's departures leave.
+    const boardNotices = notices(res.place.alerts, this.instant(q.time).toISOString(), shown[shown.length - 1]?.time);
     return {
       stop: { name: res.place.name, kind: 'stop', lat: res.place.lat, lon: res.place.lon, stopId: stationRef(res.place) ?? q.stopId, ...(res.place.modes?.length ? { modes: modesOf(res.place.modes) } : {}) },
       now: now.toISOString(),
-      departures: departures.filter((d) => d.time),
+      departures: shown,
       lines: stopLines(departures),
       ...(res.nextPageCursor ? { later: res.nextPageCursor } : {}),
-      ...(notices(res.place.alerts) ? { notices: notices(res.place.alerts) } : {}),
+      ...(boardNotices ? { notices: boardNotices } : {}),
     };
   }
 
-  async trips(q: TripsQuery): Promise<TripsAnswer> {
+  private async plan(q: TripsQuery): Promise<TripsAnswer> {
     const now = this.now();
     const end = (e: Endpoint) => e.stopId ?? latlon(e);
     const pr = this.o.parkRail;
@@ -487,7 +604,7 @@ export class MotisPaths implements PathsProvider {
     const first = legs[0];
     if (!first) return null;
     const stops = legs.flatMap((l, i) => [...(i === 0 ? [l.from] : []), ...(l.intermediateStops ?? []), l.to]).map(tripStop);
-    const n = notices(legs.flatMap((l) => l.alerts ?? []));
+    const n = notices(legs.flatMap((l) => l.alerts ?? []), first.startTime, legs[legs.length - 1]?.endTime);
     return {
       tripId: q.tripId,
       line: lineOf(first),

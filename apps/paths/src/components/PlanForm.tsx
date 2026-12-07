@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { LatLon } from '@pareto/engine/types';
 import { changedOptions } from '@pareto/paths/options';
 import { DEFAULT_OPTIONS, TRANSIT_GROUPS, type PathsPlace, type TripOptions } from '@pareto/paths/types';
@@ -16,6 +16,8 @@ export function timeLabel(time: TimeChoice, lang: string, t: T): string {
 }
 
 interface Props {
+  /** The name of the site, a link home: on top of the form. */
+  brand?: ReactNode;
   from: PathsPlace | null;
   to: PathsPlace | null;
   time: TimeChoice;
@@ -64,10 +66,13 @@ export function PlanForm(props: Props) {
 
   return (
     <form className="plan" role="search" aria-label={t('p.plan.title')} onSubmit={(e) => e.preventDefault()}>
-      <div className="plan-ends">
+      <div className="plan-head">
+        {props.brand}
         <button type="button" className="icon-button is-plain plan-close" aria-label={t('p.plan.close')} title={t('p.plan.close')} onClick={props.onClose}>
           <Close />
         </button>
+      </div>
+      <div className="plan-ends">
         <div className="plan-fields">
           <PlaceField
             label={t('p.plan.from')}

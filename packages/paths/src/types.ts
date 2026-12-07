@@ -48,6 +48,21 @@ export interface LineRef {
 /** How full a vehicle is expected to be, where the source says. */
 export type Occupancy = 'low' | 'medium' | 'high';
 
+/**
+ * A vehicle's run as operators and their services name it: what the occupancy forecast, the
+ * train formation and the fares are asked with.
+ */
+export interface Journey {
+  /** The operator's number (GTFS agency_id: "11" SBB, "33" BLS, "151" tl). */
+  operator: string;
+  /** Train or run number (GTFS trip_short_name); absent when the timetable has none. */
+  number?: string;
+  /** Operating day, YYYY-MM-DD: the day the run starts, also after midnight. */
+  day: string;
+  /** Category of the fare system (NOVA): "IC", "IR", "RE", "R", "S", "B", "T", "M", "BAT". */
+  category: string;
+}
+
 export interface Departure {
   /** The run of the vehicle: `run()` gives its stops. */
   tripId: string;
@@ -65,7 +80,10 @@ export interface Departure {
   /** The stop of the station it leaves from, when the station has several ("Lausanne, Flon"). */
   stopName: string;
   notices?: Notice[];
+  /** Second class, and first where the vehicle has one (occupancy forecast, trains only). */
   occupancy?: Occupancy;
+  occupancyFirst?: Occupancy;
+  journey?: Journey;
 }
 
 /** A line calling at a stop and where it goes. */
@@ -104,7 +122,10 @@ export interface TripLeg extends Omit<Leg, 'from' | 'to' | 'intermediateStops'> 
   realTime: boolean;
   cancelled?: boolean;
   notices?: Notice[];
+  /** Second class, and first where the vehicle has one (occupancy forecast, trains only). */
   occupancy?: Occupancy;
+  occupancyFirst?: Occupancy;
+  journey?: Journey;
   /** True when the timetable says a wheelchair, or a bike, can board; absent when it does not say. */
   wheelchair?: true;
   bikes?: true;
@@ -203,6 +224,56 @@ export interface Run {
   /** [lon, lat] pairs. */
   geometry: [number, number][];
   notices?: Notice[];
+}
+
+/** What a vehicle of a train offers (train formation). */
+export type CoachFeature = 'wheelchair' | 'business' | 'family' | 'pram' | 'lowFloor' | 'bike' | 'bikeReservation';
+
+/** One vehicle of a train as it stands at the platform, in order. */
+export interface Coach {
+  kind: 'coach' | 'restaurant' | 'family' | 'couchette' | 'sleeper' | 'luggage' | 'engine' | 'other';
+  class?: '1' | '2' | '12';
+  /** The number on the coach (seat reservations). */
+  number?: string;
+  /** The platform sectors it stands in. */
+  sectors: string[];
+  features: CoachFeature[];
+  closed?: true;
+  /** A restaurant open but not served. */
+  notServed?: true;
+  groups?: true;
+  /** It leaves the train before the traveller's stop: its last stop. */
+  endsAt?: string;
+  /** No passage to the next coach of the train (two units coupled). */
+  gapAfter?: true;
+}
+
+/** The train at one platform: its coaches in the order of the train. */
+export interface FormationAt {
+  /** The stop. */
+  name: string;
+  track?: string;
+  coaches: Coach[];
+}
+
+/** A train where the traveller boards it and where they get off, as the operator plans it today. */
+export interface Formation {
+  stops: FormationAt[];
+  updated?: string;
+}
+
+/** A price in CHF; `saver`: a saver ticket, for these trains only and while some are left. */
+export interface ClassFare {
+  chf: number;
+  saver?: true;
+}
+
+/** The price of a trip (NOVA, Alliance SwissPass), by class. */
+export interface TripFare {
+  first?: ClassFare;
+  second?: ClassFare;
+  /** Some rides could not be priced (abroad, on demand): the price is that of the others. */
+  partial?: true;
 }
 
 export interface PathsProvider {

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Starts everything needed for local work: PostgreSQL (analytics), MOTIS, the API and the site.
+# Starts everything needed for local work: PostgreSQL (analytics), the real-time feeds, MOTIS, the
+# API and the sites.
 # Safe to run again: each service is started only if it is not already answering.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -18,6 +19,15 @@ if [ -n "$PGBIN" ] && ! "$PGBIN/pg_isready" -q -h 127.0.0.1 -p "$PGPORT" -U pend
   run_pg "$PGBIN/pg_ctl -D '$PGDATA' -o '-p $PGPORT -c listen_addresses=127.0.0.1' -l '$PGDATA/server.log' -w start >/dev/null 2>&1 </dev/null"
   "$PGBIN/psql" -h 127.0.0.1 -p "$PGPORT" -U pendular -d postgres -tAc "select 1 from pg_database where datname='pendular'" | grep -q 1 \
     || "$PGBIN/createdb" -h 127.0.0.1 -p "$PGPORT" -U pendular pendular
+fi
+
+# --- opentransportdata.swiss gateway (before MOTIS, which asks it for real time every minute) ----
+# apps/otd-gateway: real time for MOTIS; occupancy, train formation and prices for Paths. It holds
+# the keys of .env (GTFS_RT_TOKEN, GTFS_SA_TOKEN, FORMATION_SERVICE_TOKEN, OJP_FARE_TOKEN; each
+# missing one turns its part off). Only it reads .env.
+if [ -d apps/otd-gateway ] && ! up http://127.0.0.1:8090/status; then
+  (set -a; [ -f .env ] && . ./.env; set +a; cd apps/otd-gateway && nohup pnpm start > "$LOG/otd-gateway.log" 2>&1 </dev/null &)
+  for _ in $(seq 1 10); do up http://127.0.0.1:8090/status && break; sleep 1; done
 fi
 
 # --- MOTIS --------------------------------------------------------------------------------------
@@ -58,7 +68,7 @@ if [ -d apps/paths ]; then
   up http://127.0.0.1:5175/ || (cd apps/paths && nohup pnpm dev --host 127.0.0.1 > "$LOG/paths.log" 2>&1 </dev/null &)
 fi
 sleep 5
-for s in "motis http://127.0.0.1:8080/api/v1/health" "api http://127.0.0.1:8787/api/health" "analytics http://127.0.0.1:8788/api/health" "site http://127.0.0.1:5173/" "site-next http://127.0.0.1:5174/" "paths http://127.0.0.1:5175/"; do
-  set -- $s; printf '%-10s %s\n' "$1" "$(up "$2" && echo up || echo down)"
+for s in "otd-gateway http://127.0.0.1:8090/status" "motis http://127.0.0.1:8080/api/v1/health" "api http://127.0.0.1:8787/api/health" "analytics http://127.0.0.1:8788/api/health" "site http://127.0.0.1:5173/" "site-next http://127.0.0.1:5174/" "paths http://127.0.0.1:5175/"; do
+  set -- $s; printf '%-12s %s\n' "$1" "$(up "$2" && echo up || echo down)"
 done
 [ -n "$PGBIN" ] && printf '%-10s %s\n' postgres "$("$PGBIN/pg_isready" -q -h 127.0.0.1 -p "$PGPORT" -U pendular -d postgres && echo up || echo down)"

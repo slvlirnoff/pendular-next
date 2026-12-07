@@ -1,6 +1,7 @@
 import type { LatLon } from '@pareto/engine/types';
 import { encodeOptions } from '@pareto/paths/options';
-import type { MapStop, PathsPlace, Run, StopBoard, TripOptions, TripsAnswer } from '@pareto/paths/types';
+import type { FareTrip } from '@pareto/paths/fares';
+import type { Formation, Journey, MapStop, PathsPlace, Run, StopBoard, TripFare, TripOptions, TripsAnswer } from '@pareto/paths/types';
 import type { TimeChoice } from './url.js';
 
 type Params = Record<string, string | undefined>;
@@ -61,3 +62,11 @@ export const trips = (s: TripSearch, lang: string, cursor?: string, signal?: Abo
     },
     signal,
   );
+
+/** The train at the platform where a ride boards it (today only). Stops and a train: nothing about the traveller. */
+export const formation = (j: Journey, from: string, to: string | undefined, signal?: AbortSignal) =>
+  get<Formation>('formation', { op: j.operator, train: j.number, day: j.day, from, to }, signal);
+
+/** Prices of trips (fareTrip of @pareto/paths/fares), in the body: they say where someone goes. */
+export const fares = async (trips: FareTrip[], halfFare: boolean, signal?: AbortSignal) =>
+  answer<Record<string, TripFare | null>>('fares', await fetch('/api/paths/fares', { method: 'POST', body: JSON.stringify({ trips, halfFare }), headers: { 'content-type': 'application/json' }, signal }));

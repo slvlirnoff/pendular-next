@@ -1,10 +1,15 @@
+import { Clock } from './Clock.js';
+import { chf, useFares } from '../lib/fares.js';
+import { FormationView } from './FormationView.js';
+import { Optional } from './Optional.js';
+import { OccupancyGauge } from './OccupancyGauge.js';
 import { Fragment, useState } from 'react';
 import { ticketUrl } from '@pareto/paths/ticket';
 import type { Trip, TripLeg, TripStop } from '@pareto/paths/types';
 import { duration, hhmm } from '@web/lib/format.js';
 import { CONFIG } from '../config.js';
 import { isRide, legCoords, type Coord } from '../lib/mapdata.js';
-import { dayLabel, delayMin, distance } from '../lib/time.js';
+import { dayLabel, distance, liveEnds, scheduledEnds } from '../lib/time.js';
 import { track } from '../lib/track.js';
 import { useI18n, type K } from '../i18n/index.js';
 import { platformLabel } from './Departures.js';
@@ -60,7 +65,8 @@ export function TripDetail(props: Props) {
         </button>
         <div className="card-title">
           <h2 id="trip-h" tabIndex={-1}>
-            {hhmm(trip.departure)} <span aria-hidden="true">→</span> {hhmm(trip.arrival)}
+            <Clock at={trip.departure} scheduled={scheduledEnds(trip).departure} live={liveEnds(trip).departure} /> <span aria-hidden="true">→</span>{' '}
+            <Clock at={trip.arrival} scheduled={scheduledEnds(trip).arrival} live={liveEnds(trip).arrival} />
           </h2>
           <p>
             {dayLabel(trip.departure, lang)} · {duration(trip.durationMin)} · {trip.legs.some(isRide) ? changesLabel(trip.changes, t) : distance(trip.legs.reduce((m, l) => m + l.distanceM, 0))}
@@ -78,6 +84,9 @@ export function TripDetail(props: Props) {
       <div className="trip-summary">
         <LegChain legs={trip.legs} />
       </div>
+      <Optional>
+        <Price trip={trip} />
+      </Optional>
       <Timeline {...props} />
       <div className="actions">
         {ticket && (
@@ -102,12 +111,26 @@ export function TripDetail(props: Props) {
   );
 }
 
-function Time({ at, scheduled }: { at: string; scheduled?: string }) {
-  const late = scheduled ? delayMin(at, scheduled) : 0;
+/** The price of the trip: half fare, second class, "from" (a saver ticket when there is one). */
+function Price({ trip }: { trip: Trip }) {
+  const { t } = useI18n();
+  const p = useFares([trip])[trip.id];
+  if (!p?.second) return null;
+  return (
+    <p className="trip-detail-price">
+      <b>{t('p.fare.from', { price: chf(p.second.chf) })}</b>
+      <small>
+        {t('p.fare.note')}
+        {p.partial ? ` (${t('p.fare.partial')})` : ''}
+      </small>
+    </p>
+  );
+}
+
+function Time({ at, scheduled, live }: { at: string; scheduled?: string; live?: boolean }) {
   return (
     <span className="tl-time">
-      {hhmm(scheduled ?? at)}
-      {late > 0 && <span className="late">+{late}</span>}
+      <Clock at={at} scheduled={scheduled} live={live} strong={false} />
     </span>
   );
 }
@@ -186,11 +209,11 @@ function Timeline({ trip, fromName, toName, onShow, onStop }: Props) {
   );
 }
 
-function StopRow({ stop, at, scheduled, rail, end, onStop }: { stop: TripStop; at: string; scheduled?: string; rail: boolean; end?: boolean; onStop: (s: TripStop) => void }) {
+function StopRow({ stop, at, scheduled, live, rail, end, onStop }: { stop: TripStop; at: string; scheduled?: string; live?: boolean; rail: boolean; end?: boolean; onStop: (s: TripStop) => void }) {
   const { t } = useI18n();
   return (
     <li className={end ? 'tl-stop is-end' : 'tl-stop'}>
-      <Time at={at} scheduled={scheduled} />
+      <Time at={at} scheduled={scheduled} live={live} />
       <span className="tl-dot" aria-hidden="true" />
       <button type="button" className="tl-name is-button" onClick={() => onStop(stop)}>
         <strong>{stop.name}</strong>
@@ -207,7 +230,7 @@ function Ride({ leg: l, final, onShow, onStop }: { leg: TripLeg; final: boolean;
   const rail = l.mode === 'rail';
   return (
     <>
-      <StopRow stop={l.from} at={l.departure} scheduled={l.scheduledDeparture} rail={rail} onStop={onStop} />
+      <StopRow stop={l.from} at={l.departure} scheduled={l.scheduledDeparture} live={l.realTime && !l.cancelled} rail={rail} onStop={onStop} />
       <li className={l.cancelled ? 'tl-leg tl-ride is-cancelled' : 'tl-leg tl-ride'}>
         <span className="tl-time" />
         <span className="tl-line" aria-hidden="true" />
@@ -220,12 +243,22 @@ function Ride({ leg: l, final, onShow, onStop }: { leg: TripLeg; final: boolean;
             </span>
           </button>
           {l.cancelled && <span className="tag is-warn">{t('p.dep.cancelled')}</span>}
-          {(l.occupancy || l.wheelchair || l.bikes) && (
+          {(l.occupancy || l.occupancyFirst || l.wheelchair || l.bikes) && (
             <span className="tl-facts">
-              {l.occupancy && <span>{t(`p.occ.${l.occupancy}` as K)}</span>}
+              {(l.occupancy || l.occupancyFirst) && (
+                <span className="tl-occ">
+                  {l.occupancyFirst && <OccupancyGauge level={l.occupancyFirst} cls="1" />}
+                  {l.occupancy && <OccupancyGauge level={l.occupancy} cls="2" />}
+                </span>
+              )}
               {l.wheelchair && <span>{t('p.trip.wheelchair')}</span>}
               {l.bikes && <span>{t('p.trip.bikes')}</span>}
             </span>
+          )}
+          {!l.cancelled && (
+            <Optional>
+              <FormationView leg={l} />
+            </Optional>
           )}
           {l.notices && <Notices notices={l.notices} />}
           {stops.length > 0 && (
@@ -250,7 +283,7 @@ function Ride({ leg: l, final, onShow, onStop }: { leg: TripLeg; final: boolean;
           )}
         </div>
       </li>
-      <StopRow stop={l.to} at={l.arrival} scheduled={l.scheduledArrival} rail={rail} end={final} onStop={onStop} />
+      <StopRow stop={l.to} at={l.arrival} scheduled={l.scheduledArrival} live={l.realTime && !l.cancelled} rail={rail} end={final} onStop={onStop} />
     </>
   );
 }

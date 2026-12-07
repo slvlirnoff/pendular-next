@@ -1,3 +1,6 @@
+import type { Trip } from '@pareto/paths/types';
+import { isRide } from './mapdata.js';
+
 const ZONE = 'Europe/Zurich';
 const LOCALE: Record<string, string> = { fr: 'fr-CH', de: 'de-CH', it: 'it-CH', en: 'en-GB' };
 
@@ -17,6 +20,28 @@ export const minutesUntil = (iso: string, now: number) => Math.round((new Date(i
 
 /** Minutes a vehicle is late against its timetable; 0 when on time or early by less than a minute. */
 export const delayMin = (time: string, scheduled: string) => Math.max(0, Math.round((new Date(time).getTime() - new Date(scheduled).getTime()) / 60000));
+
+/**
+ * The timetable's times of the two ends of a trip. MOTIS moves the walks with the vehicles they
+ * lead to or from, and gives them no timetable of their own: the ends of a trip are as late as
+ * its first and last ride.
+ */
+export function scheduledEnds(trip: Pick<Trip, 'departure' | 'arrival' | 'legs'>): { departure: string; arrival: string } {
+  const rides = trip.legs.filter(isRide);
+  const first = rides[0];
+  const last = rides[rides.length - 1];
+  const shift = (at: string, real: string, scheduled: string) => new Date(Date.parse(at) - (Date.parse(real) - Date.parse(scheduled))).toISOString();
+  return {
+    departure: first ? shift(trip.departure, first.departure, first.scheduledDeparture) : trip.departure,
+    arrival: last ? shift(trip.arrival, last.arrival, last.scheduledArrival) : trip.arrival,
+  };
+}
+
+/** Whether real-time data stands behind each end of a trip: that of its first and last ride. */
+export function liveEnds(trip: Pick<Trip, 'legs'>): { departure: boolean; arrival: boolean } {
+  const rides = trip.legs.filter(isRide);
+  return { departure: rides[0]?.realTime === true, arrival: rides[rides.length - 1]?.realTime === true };
+}
 
 /** "Tue 15 Dec" of a local time or an instant, in the language of the page. */
 export function dayLabel(v: string, lang: string): string {

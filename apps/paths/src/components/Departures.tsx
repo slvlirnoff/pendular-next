@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Departure, StopBoard, StopLine } from '@pareto/paths/types';
 import { hhmm } from '@web/lib/format.js';
 import { departures as fetchDepartures } from '../lib/api.js';
-import { delayMin, minutesUntil } from '../lib/time.js';
+import { minutesUntil } from '../lib/time.js';
+import { Clock } from './Clock.js';
+import { OccupancyGauge } from './OccupancyGauge.js';
 import { useI18n, type T } from '../i18n/index.js';
 import { LineBadge } from './LineBadge.js';
 import { Notices } from './Notices.js';
@@ -84,15 +86,13 @@ export function Departures(props: { state: BoardState; onMore: () => void; onRet
       ) : (
         <ol className="deps">
           {visible.map((d, i) => {
-            const late = delayMin(d.time, d.scheduled);
             const inMin = minutesUntil(d.time, now);
             const rail = d.line.mode === 'rail';
             return (
               <li key={`${d.tripId}-${i}`}>
                 <button type="button" className={d.cancelled ? 'dep is-cancelled' : 'dep'} onClick={() => props.onRun(d)} aria-label={t('p.dep.row', { line: d.line.name, headsign: d.headsign, time: hhmm(d.time) })}>
                   <span className="dep-time">
-                    <b>{hhmm(d.scheduled)}</b>
-                    {late > 0 && !d.cancelled && <span className="late">+{late}</span>}
+                    {d.cancelled ? <b>{hhmm(d.scheduled)}</b> : <Clock at={d.time} scheduled={d.scheduled} live={d.realTime} />}
                   </span>
                   <span className="dep-line">
                     <LineBadge line={d.line} />
@@ -104,6 +104,7 @@ export function Departures(props: { state: BoardState; onMore: () => void; onRet
                   <span className="dep-side">
                     {inMin >= 0 && inMin < 60 && !d.cancelled && <span className="dep-in">{inMin === 0 ? t('p.dep.now') : t('p.dep.min', { n: inMin })}</span>}
                     {d.platform && <span className={d.platformChanged ? 'dep-platform is-changed' : 'dep-platform'}>{platformLabel(d.platform, rail, t)}</span>}
+                    {!d.cancelled && d.occupancy && <OccupancyGauge level={d.occupancy} />}
                   </span>
                 </button>
               </li>

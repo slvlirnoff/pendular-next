@@ -1,8 +1,45 @@
-# Pareto on one VM:  caddy (TLS) -> app (site + API) -> motis (routing).
+# Pareto on one VM:  caddy (TLS) -> app (site + API) -> motis (routing);
+# otd (the opentransportdata.swiss gateway) feeds motis real time and app occupancy, formation, prices.
 # Run from this directory:  docker compose up -d      (see README.md)
 name: pareto
 
 services:
+  # Holds the opentransportdata.swiss keys (from .env): real time for MOTIS (which asks it each
+  # minute, http://otd:8090/gtfs-rt/…, see update-data.sh), occupancy forecast, train formation and
+  # prices for the app. Without keys it serves empty feeds and no formation or price.
+  otd:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.otd
+    image: pareto-otd:local
+    restart: unless-stopped
+    expose: ["8090"]
+    environment:
+      GTFS_RT_TOKEN: ${GTFS_RT_TOKEN:-}
+      GTFS_SA_TOKEN: ${GTFS_SA_TOKEN:-}
+      FORMATION_SERVICE_TOKEN: ${FORMATION_SERVICE_TOKEN:-}
+      OJP_FARE_TOKEN: ${OJP_FARE_TOKEN:-}
+    # ~320 MB in use: two real-time feeds (10 + 3 MB, each in two timetable years) and up to four
+    # days of the occupancy forecast indexed.
+    mem_limit: 512m
+    memswap_limit: 512m
+    volumes:
+      # trip-ids.tsv of the data release (journey ids of the service alerts), read only.
+      - type: bind
+        source: ${DATA_DIR:-./data}/current
+        target: /data
+        read_only: true
+        bind: { create_host_path: false }
+      # The occupancy forecast (136 MB), downloaded by the service itself once a day.
+      - otd_cache:/cache
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: &logging
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
   motis:
     build:
       context: ..
@@ -31,9 +68,7 @@ services:
       start_period: 120s
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
-    logging: &logging
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
+    logging: *logging
 
   app:
     build:
@@ -45,6 +80,8 @@ services:
       motis: { condition: service_healthy }
     environment:
       MOTIS_URL: http://motis:8080
+      # Occupancy, train formation and prices for Paths; without it, Paths shows none of them.
+      OTD_URL: http://otd:8090
       PARKING_PATH: /data/parking.json
       PORT: "8787"
       # ZONES_PATH is left at its default: the zone table is part of the image (packages/engine/data).
@@ -101,3 +138,4 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  otd_cache:

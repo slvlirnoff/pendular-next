@@ -1,12 +1,15 @@
 # Deploying Pareto on one VM
 
-Three long-running containers behind one domain:
+Four long-running containers behind one domain:
 
 ```
 internet -> caddy (80/443, TLS, compression, headers) -> app (site + API, :8787) -> motis (routing, :8080)
+                                                            \                        |  real time, each minute
+                                                             `-> otd (:8090) <--------'
+                                                    occupancy, formation, prices    -> opentransportdata.swiss
 ```
 
-Only `caddy` publishes ports. `motis` and `app` are reachable inside the compose network only.
+Only `caddy` publishes ports. `motis`, `app` and `otd` are reachable inside the compose network only.
 Data (timetable index, parking) is built by a one-off container and mounted read-only.
 
 | File | Purpose |
@@ -16,6 +19,7 @@ Data (timetable index, parking) is built by a one-off container and mounted read
 | `Dockerfile.motis` | MOTIS binary from a **pinned** release, non-root, serves a mounted data dir |
 | `Dockerfile.data` | one-off tooling: curl, bzip2, python3 + osmium, node + tsx, the same MOTIS binary |
 | `compose.motis-fork.yml`, `Dockerfile.motis-fork` | optional: the patched MOTIS (last trip home inside the zones of a pass), see below |
+| `Dockerfile.otd` | the opentransportdata.swiss gateway (`apps/otd-gateway`): holds the keys, see "Real time, occupancy, formation, prices" |
 | `update-data.sh` | builds new data aside, checks it, swaps it in (also the first data build) |
 
 Why the MOTIS binary is downloaded at build time (pinned `MOTIS_VERSION`) instead of copied from
@@ -28,7 +32,7 @@ version. `fetch.sh` uses `latest`, which would let server and index drift apart.
 | | |
 | --- | --- |
 | VM | 2 vCPU, **4 GB RAM**, 40 GB disk (Infomaniak Public Cloud: e.g. a 2 vCPU / 4 GB flavour) |
-| Running | motis ~1.0 GB of its own memory with one timetable year, ~1.5 GB while two are loaded side by side in December (limit 2 GB); app ~0.1-0.2 GB, caddy ~0.03 GB |
+| Running | motis ~1.0 GB of its own memory with one timetable year, ~1.5 GB while two are loaded side by side in December (limit 2 GB); otd ~0.25-0.35 GB (limit 512 MB); app ~0.1-0.2 GB, caddy ~0.03 GB |
 | Data refresh | the MOTIS import needs ~3 GB RAM for ~2 minutes while the stack keeps running (~5 GB at its peak while two timetable years are loaded): **add a 4 GB swap file** (below) |
 | Disk | images ~1.5 GB; each release ~2 GB (two kept: current + previous); a refresh temporarily needs ~2 GB more for the raw downloads (the script refuses to start with less than 10 GB free) |
 
@@ -111,6 +115,38 @@ set -a; . ./.env; set +a
 MOTIS_CONFIG="$(realpath "$DATA_DIR/current")/motis/config.yml" bash ../data/scripts/enable-gbfs.sh
 docker compose up -d --force-recreate --no-deps motis     # loads the feed in about 30 seconds
 ```
+
+## Real time, occupancy, formation, prices (the `otd` service)
+
+`otd` (`apps/otd-gateway`, see its comments and the main README, "Real time") is the only container
+that talks to the opentransportdata.swiss API and holds its keys. Put them in `.env` (see
+`.env.example`); each one left empty turns its part off, and nothing fails without them:
+
+| Key | Gives | Used by |
+| --- | --- | --- |
+| `GTFS_RT_TOKEN` | delays, cancellations, added trips | MOTIS, every minute |
+| `GTFS_SA_TOKEN` | service alerts (repaired: journey ids, stop places) | MOTIS, every minute |
+| `FORMATION_SERVICE_TOKEN` | the train at the platform, today | Paths, when a connection is opened |
+| `OJP_FARE_TOKEN` | prices (NOVA, also half fare and saver tickets) | Paths, after a search |
+| none | occupancy forecast (93 days, SBB, BLS, SOB, THURBO, zb), downloaded once a day into the `otd_cache` volume | Paths, with every search |
+
+What each release brings for it, written by `update-data.sh`: `trip-ids.tsv` (the SBB journey id
+and days of each trip, `data/scripts/build-trip-ids.py`) and, in `motis/config.yml`, the real-time
+addresses turned to `http://otd:8090/…` (the repository's file names `127.0.0.1:8090`, as on a
+workstation). `otd` is recreated with `motis` and `app`. A release built before this change has
+neither: MOTIS then asks the old address and logs a failed fetch each minute, harmlessly, until
+the next `./update-data.sh`.
+
+Limits of the keys (free plan): 5 requests a minute for the feeds (`otd` asks at most every 30 s,
+MOTIS gets the same copy), 50 a minute and 20 000 a day for formation and prices. `otd` keeps 40 a
+minute and 18 000 a day for each (`FORMATION_PER_MINUTE`, `FARES_PER_MINUTE`… to change them), keeps
+each train's formation for the day (asked again after 10 minutes) and each price for 6 hours, and
+answers "none" rather than exceed them. The price service prices one trip per request: a search
+showing 5 connections costs 5 requests the first time.
+
+Check: `docker compose exec otd node -e "fetch('http://127.0.0.1:8090/status').then(r=>r.text()).then(console.log)"`
+(what was fetched when, the budgets used), and in `docker compose logs motis` the lines
+`GTFS-RT update stats for tag=…`.
 
 ## Optional: Paths (the trip planner under `/paths/`)
 

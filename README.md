@@ -15,6 +15,7 @@ cost, door-to-door time, changes, frequency and CO₂. Prices are tuned for the 
 | `apps/web-next` | The redesigned site, installed beside the current one for comparison (see below). |
 | `packages/paths` | Paths, the trip planner: its contract (places, stops, departures, trips), the MOTIS implementation, the ticket link. |
 | `apps/paths` | The site of Paths: one search box on a map (see below). |
+| `apps/otd-gateway` | What Pareto takes from opentransportdata.swiss beyond the timetable, with the keys: real time for MOTIS (GTFS-RT and service alerts, repaired), and for Paths occupancy forecast, train formation and prices (see "Real time" and "Occupancy, formation, prices" below). |
 | `apps/analytics` | Pareto Plural: staff list, address check, analysis for a site, indicators, export. |
 | `data/` | Data pipeline: fetch scripts, MOTIS configuration, parking build. Raw and built data are not committed. |
 | `tools/` | One-off extraction tools (Mobilis zones). |
@@ -31,6 +32,7 @@ pnpm install
 data/scripts/fetch.sh                      # timetables, streets, parking, MOTIS binary (about 1.3 GB)
 pnpm tsx data/scripts/build-parking.ts     # data/build/parking.json
 (cd data/motis && ./bin/motis import -c config.yml -d data)   # about 5 minutes, 10 with two timetable years
+python3 data/scripts/build-trip-ids.py     # data/build/trip-ids.tsv, for the service alerts (40 s)
 scripts/dev.sh                             # starts PostgreSQL, MOTIS, API, analytics and the site
 pnpm test
 ```
@@ -42,6 +44,7 @@ pnpm test
 | API | http://127.0.0.1:8787 |
 | Pareto Plural (no sign-in, this machine only) | http://127.0.0.1:8788 |
 | MOTIS | http://127.0.0.1:8080 |
+| Real-time feeds (`/status` says what was fetched) | http://127.0.0.1:8090 |
 | PostgreSQL | port 5433, database and user `pendular` (name kept from before the rename) |
 
 Good to know:
@@ -161,12 +164,102 @@ platforms, time to change, stops passed, the vehicle's whole run.
 - **Tests.** `packages/paths/test` (options, request parsing, ticket link, park and rail, MOTIS
   mapping on answers recorded from MOTIS 2.11 with the 2027 timetable, in `test/fixtures`),
   `apps/paths/test` (the address, the four languages saying the same), `apps/api/test`.
-- **Not there yet.** Real-time, notices (SIRI-SX), train formation and occupancy have their place
-  in the contract and on the page, but no source: the GTFS timetable alone has none of them.
-  Shared vehicles are not on the map.
+- **Real time** (delays, cancellations, notices) comes from MOTIS, fed by `apps/otd-gateway` (see
+  "Real time" below). A notice is shown with a departure or a leg only when it applies at that
+  time (`impactPeriod`): MOTIS gives a stop's notices with every departure, next month's works
+  included. Times are written as on the departures board, the timetable's and "+3" when late,
+  in the list of connections and at the head of one too (`Clock`, `scheduledEnds`); a small
+  green live signal when real time says "on time", so that it is told apart from "no news".
+- **Occupancy, formation, prices** come from `apps/otd-gateway` too (see "Occupancy, formation,
+  prices" below): occupancy with every search and board, the formation when a connection is
+  opened, prices just after the list is shown: "from CHF …", half-fare card, second class, the
+  cheapest ticket (a saver one when there is one). No choice of class or card for now. Under
+  the results, "Compare annual prices for this trip" opens Pareto on the same two places, the
+  arrival window around the trip's arrival, half fare.
+- **Not there yet.** Platform changes: the Swiss GTFS-RT does not carry them. Shared vehicles
+  are not on the map.
 - To drop it again: delete `apps/paths`, `packages/paths`, `apps/api/src/paths.ts` and its test,
   the Paths lines in `apps/api/src/server.ts`, `deploy/Dockerfile.app`, `scripts/dev.sh` and the
   root `package.json`, and the dependency in `apps/api/package.json`.
+
+### Real time
+
+MOTIS reads delays, cancellations and added trips (GTFS-RT) and service alerts (GTFS-SA) of
+opentransportdata.swiss every minute, through `apps/otd-gateway` on port 8090. It holds the keys
+(`GTFS_RT_TOKEN`, `GTFS_SA_TOKEN` in `.env` at the root; `scripts/dev.sh` gives them to it alone),
+so `data/motis/config.yml` names it and holds none. Without keys it serves empty feeds.
+
+Why GTFS-RT and GTFS-SA rather than SIRI-ET and SIRI-SX (both read by MOTIS 2.11, measured on
+7.12.2026):
+
+| | GTFS-RT | SIRI-ET |
+| --- | --- | --- |
+| Size of one update | 9 MB | 150 MB |
+| Trips | `trip_id` of the GTFS timetable: 100% found | `ch:1:ServiceJourney:…`, unknown to the timetable: MOTIS matches by stops and times |
+| Stops | SLOIDs of the timetable: 180 617 of 180 619 the same | 25 483 of 77 714 calls at stops the timetable does not have |
+
+SIRI-SX gives MOTIS less than GTFS-SA: one language, no text for 866 situations of 1003 (their
+texts are in publishing actions MOTIS does not read), lines named `85:37:37`, not by route_id.
+
+What `apps/otd-gateway` repairs (`src/gtfsrt.ts`, with the measures in its comments):
+
+- **The service alerts as delivered do not load.** Their trips carry the SBB journey id
+  (`ch:1:sjyid:…`) as a string in field 7, which GTFS-RT defines as a message: MOTIS rejects the
+  whole feed (`parser_error`). The field is taken out.
+- **Their trip_ids name the wrong trips.** They are those of the timetable version the alert was
+  written against; 97% named another trip, or one not running that day. The journey id names the
+  trip: it is looked up, with the date, in `data/build/trip-ids.tsv` (journey id, trip_id and
+  days of each trip, from `trips.txt` and the calendar; `data/scripts/build-trip-ids.py`, to run
+  again after each new timetable).
+- **Stations are named by their stop place** (`ch:1:sloid:1037`), which the GTFS has as a parent
+  station (`Parentch:1:sloid:1037`): they become that, and count for all its platforms.
+- **References to past days** (nine in ten: the alerts list every trip of every day they cover,
+  months back) are taken out.
+- **Each timetable year gets its own part** (`/gtfs-rt/j26`, `/gtfs-rt/j27`, from the year in the
+  ids): given both, MOTIS would create each added trip twice.
+
+Result: trip updates 100% applied; alerts' references 99.5% resolved (none before). Check it in
+the MOTIS log (`GTFS-RT update stats for tag=…`) or `http://127.0.0.1:8080/metrics`. The
+opentransportdata.swiss limit is 5 requests a minute per key: upstream is asked at most every
+30 s, and the last good copy is served for 5 minutes when it fails.
+
+On the VM: the `otd` service of `deploy/compose.yml`, its keys in `deploy/.env`; each data release
+brings `trip-ids.tsv` and names `http://otd:8090` in MOTIS's configuration (`deploy/README.md`).
+
+### Occupancy, formation, prices
+
+None of them goes through MOTIS: it has no place for them, and they are asked for the rides of
+an answer. `packages/paths` (`extras.ts`) asks `apps/otd-gateway`, which keeps to the limits of the
+keys and caches; each answers "don't know" rather than fail, and a search never waits long for
+them. Each ride carries what they are asked with: its `journey` (operator number = GTFS
+agency_id, train number = trip_short_name, operating day from MOTIS's trip id, NOVA category).
+
+- **Occupancy forecast** (`src/occupancy.ts`): opentransportdata.swiss's daily download, no key:
+  93 days ahead, SBB, BLS, SOB, THURBO and zb trains, first and second class, station to station.
+  A ride's level is the highest of the sections it travels. Filled in by the planner (MOTIS has no
+  field for it) for every train of a search and of a board: one local lookup, no request upstream.
+  Matched on 7.12.2026: 48 of the 48 trains leaving Lausanne in an hour.
+- **Train formation** (`src/formation.ts`, Train Formation Service): asked train by train (no
+  bulk download), for today only (the operators' live data). So it is asked when a connection is
+  opened, not with the search, for each train of it, and kept per train and day (asked again
+  after 10 minutes for late changes). Shown at the stop where the traveller boards and the one
+  where they get off: the coaches along the platform under the sector letters, their class, the
+  restaurant, low-floor access, bikes, prams, wheelchair spaces, family zone, where two units
+  cannot be passed between, and the coaches that leave the train before the traveller's stop.
+  Drawn in the order of the train at every stop: the service does not say which end goes first,
+  so it is not turned to put sector A on the left (the same train would look reversed from one
+  stop to the next). No occupancy per coach: neither service has it. Operators: SBB, BLS, SOB, THURBO, RhB, zb, SZU,
+  MBC, TPF, TRN, ÖBB (`EVU` in the code: the service names them, not by number).
+- **Prices** (`src/fares.ts`, OJP Fare, NOVA): the planner's own trips are priced, no OJP search
+  is needed (NOVA reads the stops by number, the stops between, times, operator, category and
+  train number). One trip per request (the service prices only the first of several), full fare
+  in OJP 1.0 and half fare in OJP 2.0 (each fails on the other). The answer is the best ticket of
+  each class: a saver ticket when there is one. Paths asks for half fare and shows second class.
+  Kept 6 hours per trip.
+
+Budgets: formation and prices share nothing, each key allows 50 requests a minute and 20 000 a
+day; the gateway keeps 40 and 18 000. A busy minute shows connections without price, opened
+connections without formation.
 
 ### Two timetable years side by side
 
@@ -192,7 +285,8 @@ that only the old year's feed knows now also serve the new year).
   1.0 GB; `deploy/compose.yml` allows 2 GB); the import takes about 10 minutes from scratch
   and 5 GB at its peak.
 - **Once the old year is over** (13 December 2026): remove the `ch26` dataset from
-  `data/motis/config.yml` (the feed is then no longer fetched) and move `first_day` on. Next
+  `data/motis/config.yml` (the feed is then no longer fetched) and move `first_day` on. The
+  real-time year of each dataset (`/gtfs-rt/j27`) moves on with it. Next
   December, the same block with the then-ending year's address (`GTFS_PREVIOUS_URL`) does it again.
 
 ### MOTIS fork (optional)

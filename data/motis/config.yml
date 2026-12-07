@@ -27,12 +27,21 @@ timetable:
     ch:
       path: input/gtfs.zip
       default_bikes_allowed: false
+      # Real time (delays, cancellations, service alerts) through apps/otd-gateway, which holds the
+      # keys and repairs the feeds; each dataset gets the part for its timetable year. Without
+      # apps/otd-gateway running, MOTIS logs a fetch error each minute and plans on the timetable.
+      rt:
+        - url: http://127.0.0.1:8090/gtfs-rt/j27
+        - url: http://127.0.0.1:8090/gtfs-sa/j27
     # 2026, for the days before the change. Each timetable only runs on its own days; the same
     # station is in both, a few metres apart at most, and MOTIS links the two (link_stop_distance).
     # Once 2026 is over: remove this block and the download in data/scripts/fetch.sh.
     ch26:
       path: input/gtfs-2026.zip
       default_bikes_allowed: false
+      rt:
+        - url: http://127.0.0.1:8090/gtfs-rt/j26
+        - url: http://127.0.0.1:8090/gtfs-sa/j26
 street_routing: true
 osr_footpath: false
 geocoding: true

@@ -7,7 +7,7 @@ import { placeAt } from './lib/api.js';
 import { coordOf, routeCoords, routeOfRun, routeOfTrip, type Coord, type MapRoute } from './lib/mapdata.js';
 import { placeName } from './lib/places.js';
 import { remember } from './lib/recent.js';
-import { langFromPath, pageFromPath, pageHref, pageQuery, paretoHref } from './lib/route.js';
+import { langFromPath, pageFromPath, pageHref, pageQuery, paretoTripHref } from './lib/route.js';
 import { toLocal } from './lib/time.js';
 import { track } from './lib/track.js';
 import { EMPTY_VIEW, fromQuery, samePlace, searchKey, toQuery, type TimeChoice, type View } from './lib/url.js';
@@ -309,6 +309,12 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   const missing = view.plan ? (!view.from ? 'from' : !view.to ? 'to' : null) : null;
   const hasSheet = screen !== 'explore';
 
+  const wordmark = (
+    <a className="wordmark" href={pageHref(lang)} onClick={(e) => (e.preventDefault(), closeAll())}>
+      Paths
+    </a>
+  );
+
   return (
     <div className={`app is-${screen}${fieldFocused ? ' is-searching' : ''}`}>
       {/* Not a jump to "#panel": what follows the "#" of the address is the view. */}
@@ -372,6 +378,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
         <div className="bar" ref={bar}>
           {view.plan ? (
             <PlanForm
+              brand={wordmark}
               from={view.from}
               to={view.to}
               time={view.time}
@@ -391,9 +398,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
             />
           ) : (
             <div className="searchbar" role="search">
-              <a className="wordmark" href={pageHref(lang)} onClick={(e) => (e.preventDefault(), closeAll())}>
-                Paths
-              </a>
+              {wordmark}
               <PlaceField
                 label={t('p.search.label')}
                 placeholder={t('p.search.placeholder')}
@@ -462,7 +467,12 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
               />
             )}
             <p className="credits">
-              {t('p.credits')} · <a href={paretoHref(lang)}>Pareto</a>
+              {view.from && view.to && (
+                <a className="credits-pareto" href={paretoTripHref(lang, { ...view.from, name: placeName(view.from, t) }, { ...view.to, name: placeName(view.to, t) }, (trip ?? loaded?.trips[0])?.arrival)}>
+                  {t('p.pareto')}
+                </a>
+              )}
+              <span>{t('p.credits')}</span>
             </p>
           </section>
         )}

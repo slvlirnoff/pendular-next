@@ -55,10 +55,10 @@ log "building images (cached when unchanged)"
 # With the fork overlay, motis is a published image (no build): pull it instead, and the data
 # image takes its MOTIS binary from that same image.
 if docker compose config motis | grep -q '^    build:'; then
-  docker compose build motis data
+  docker compose build motis data otd
 else
   docker compose pull motis
-  docker compose build data
+  docker compose build data otd
 fi
 
 log "fetching inputs and building into $NEW"
@@ -79,6 +79,8 @@ docker compose --profile tools run --rm --no-deps --user "$(id -u):$(id -g)" \
     tsx data/scripts/build-parking.ts
     cd /pipeline/data/motis
     motis import -c config.yml -d data
+    # Journey ids of the service alerts, for the otd service (from the timetables just imported).
+    python3 /pipeline/data/scripts/build-trip-ids.py /pipeline/data/build/trip-ids.tsv
   '
 
 log "checking the result"
@@ -90,6 +92,7 @@ docker compose --profile tools run --rm --no-deps --user "$(id -u):$(id -g)" \
     console.log("parking.json ok:", j.sites.length, "sites");'
 for f in config.yml tt.bin; do [ -s "$NEW/motis/$f" ] || die "MOTIS data incomplete: $f missing"; done
 [ -d "$NEW/motis/osr" ] || die "MOTIS data incomplete: osr/ missing"
+[ -s "$NEW/build/trip-ids.tsv" ] || die "trip-ids.tsv missing"
 
 # Shared bikes: the import writes a fresh config.yml, so the shared-mobility feed is added to
 # each new release (its contact address comes from .env, never from the repository).
@@ -97,8 +100,13 @@ if [ -n "${SHAREDMOBILITY_CONTACT:-}" ]; then
   MOTIS_CONFIG="$NEW/motis/config.yml" bash "$REPO_DIR/data/scripts/enable-gbfs.sh"
 fi
 
-# Release layout: parking.json at the top, MOTIS data in motis/. The raw downloads are not kept.
+# Real time: the repository's config.yml names the gateway as on a workstation (127.0.0.1:8090);
+# in the stack it is the otd service.
+sed -i 's#http://127.0.0.1:8090/#http://otd:8090/#g' "$NEW/motis/config.yml"
+
+# Release layout: parking.json and trip-ids.tsv at the top, MOTIS data in motis/. The raw downloads are not kept.
 mv "$NEW/build/parking.json" "$NEW/parking.json"
+mv "$NEW/build/trip-ids.tsv" "$NEW/trip-ids.tsv"
 rmdir "$NEW/build"
 rm -rf "$NEW/raw"
 chmod -R a+rX "$NEW"
@@ -128,10 +136,11 @@ ln -sfn "releases/$STAMP" "$DATA_DIR/current.tmp"
 mv -T "$DATA_DIR/current.tmp" "$DATA_DIR/current"
 log "current -> releases/$STAMP (previous: ${PREVIOUS:-none})"
 
-recreate() { docker compose up -d --force-recreate --no-deps motis app; }
+# otd too: its bind mount of "current" is resolved when the container starts.
+recreate() { docker compose up -d --force-recreate --no-deps otd motis app; }
 
 if [ -n "$(docker compose ps -q motis 2>/dev/null)" ]; then
-  log "recreating motis and app"
+  log "recreating otd, motis and app"
   recreate
   healthy=
   for _ in $(seq 1 60); do

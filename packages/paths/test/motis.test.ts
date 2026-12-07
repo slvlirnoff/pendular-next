@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PARETO_RULES, type AccessCandidate } from '@pareto/engine';
 import { BadRequest } from '../src/http.js';
-import { MotisPaths, planParams, stopLines, tripId } from '../src/motis.js';
+import { fareTrip } from '../src/fares.js';
+import type { ClassOccupancy, OccupancyAsk, PathsExtras } from '../src/extras.js';
+import { plainText, MotisPaths, planParams, stopLines, tripId } from '../src/motis.js';
 import type { ParkRailDeps } from '../src/parkRail.js';
 import { DEFAULT_OPTIONS, type TripOptions } from '../src/types.js';
 
@@ -17,7 +19,7 @@ const FIXTURES: Record<string, string> = {
   '/api/v6/trip': 'trip',
 };
 
-function provider(o: { bikeCarriage?: boolean; answers?: Record<string, unknown> } = {}) {
+function provider(o: { bikeCarriage?: boolean; answers?: Record<string, unknown>; extras?: PathsExtras } = {}) {
   const asked: URL[] = [];
   const fetch = (async (input: URL | RequestInfo) => {
     const url = new URL(String(input));
@@ -25,7 +27,7 @@ function provider(o: { bikeCarriage?: boolean; answers?: Record<string, unknown>
     const body = o.answers?.[url.pathname] ?? fixture(FIXTURES[url.pathname]!);
     return new Response(JSON.stringify(body), { status: 200 });
   }) as typeof globalThis.fetch;
-  const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date('2026-12-15T07:00:00Z'), ...(o.bikeCarriage ? { bikeCarriage: true } : {}) });
+  const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date('2026-12-15T07:00:00Z'), ...(o.bikeCarriage ? { bikeCarriage: true } : {}), ...(o.extras ? { extras: o.extras } : {}) });
   return { paths, asked, last: () => asked[asked.length - 1]!.searchParams };
 }
 
@@ -145,6 +147,22 @@ describe('Paths on MOTIS', () => {
     expect(board.lines[0]!.mode).toBe('rail');
     expect(board.lines.map((l) => l.name)).toEqual(expect.arrayContaining(['S31', 'IC1', '1', '5', '182']));
     expect(board.later).toBeTruthy();
+  });
+
+  it('gives a departure the notices that apply when it leaves, not those of other days', async () => {
+    const stoptimes = fixture('stoptimes') as { stopTimes: { place: Record<string, unknown> }[]; place: Record<string, unknown> };
+    const alert = (headerText: string, start: string, end: string) => ({ headerText, descriptionText: '', impactPeriod: [{ start, end }], communicationPeriod: [{ start: '2026-12-01T00:00:00Z', end: '2027-01-31T00:00:00Z' }] });
+    const now = alert('Travaux ce matin', '2026-12-15T06:00:00Z', '2026-12-15T09:00:00Z');
+    const later = alert('Travaux la semaine prochaine', '2026-12-21T20:00:00Z', '2026-12-24T05:00:00Z');
+    const answer = {
+      ...stoptimes,
+      place: { ...stoptimes.place, alerts: [now, later] },
+      stopTimes: stoptimes.stopTimes.map((s) => ({ ...s, place: { ...s.place, alerts: [now, later, { headerText: 'Sans dates', descriptionText: '' }] } })),
+    };
+    const { paths } = provider({ answers: { '/api/v6/stoptimes': answer } });
+    const board = await paths.departures({ stopId: FRIBOURG, n: 6, lang: 'fr' });
+    expect(board.departures[0]!.notices?.map((n) => n.title)).toEqual(['Travaux ce matin', 'Sans dates']);
+    expect(board.notices?.map((n) => n.title)).toEqual(['Travaux ce matin']);
   });
 
   it('asks for departures at a local time of the timetable', async () => {
@@ -338,5 +356,66 @@ describe('by car on MOTIS, without the car parks', () => {
     const { paths, last } = provider();
     await paths.trips({ from: { lat: 46.8031, lon: 7.151 }, to: { lat: 46.5208, lon: 6.6303 }, arriveBy: false, options: options({ access: 'car' }), lang: 'fr' });
     expect(last().get('preTransitModes')).toBe('CAR');
+  });
+});
+
+describe('what opentransportdata.swiss adds (occupancy, formation, prices)', () => {
+  const extras = (levels: (ClassOccupancy | null)[] = []) => {
+    const asked: OccupancyAsk[][] = [];
+    const x: PathsExtras = {
+      occupancy: async (a) => (asked.push([...a]), a.map((_, i) => levels[i] ?? null)),
+      formation: async () => null,
+      fares: async () => ({}),
+    };
+    return { x, asked };
+  };
+  const q = { from: { lat: 46.8, lon: 7.15, stopId: 'ch_Parentch:1:sloid:4100' }, to: { lat: 46.52, lon: 6.63 }, arriveBy: false, options: DEFAULT_OPTIONS, lang: 'fr' };
+
+  it('names each ride as operators do: operator, train number, operating day, fare category', async () => {
+    const { paths } = provider();
+    const ride = (await paths.trips(q)).trips[0]!.legs.find((l) => l.line)!;
+    expect(ride.journey).toEqual({ operator: '11', number: '24516', day: '2026-12-15', category: 'S' });
+  });
+
+  it('asks the occupancy of the trains of a search, from stop to stop, and fills both classes', async () => {
+    const { x, asked } = extras([{ first: 'low', second: 'high' }]);
+    const { paths } = provider({ extras: x });
+    const ride = (await paths.trips(q)).trips[0]!.legs.find((l) => l.line)!;
+    expect(asked[0]![0]).toEqual({ date: '2026-12-15', operator: '11', train: '24516', from: ride.from.stopId, to: ride.to.stopId });
+    expect(ride.occupancy).toBe('high');
+    expect(ride.occupancyFirst).toBe('low');
+  });
+
+  it('plans as before when the occupancy is not known', async () => {
+    const { x } = extras([]);
+    const { paths } = provider({ extras: x });
+    const ride = (await paths.trips(q)).trips[0]!.legs.find((l) => l.line)!;
+    expect(ride.occupancy).toBeUndefined();
+  });
+
+  it('builds the trip the fare service prices: rides only, stops by number, timetable times', async () => {
+    const { paths } = provider();
+    const trip = (await paths.trips(q)).trips[0]!;
+    const f = fareTrip(trip)!;
+    const ride = trip.legs.find((l) => l.line)!;
+    expect(f.id).toMatch(/^t[0-9a-z]+$/);
+    expect(f.legs).toHaveLength(trip.legs.filter((l) => l.line).length);
+    expect(f.legs[0]).toMatchObject({ from: ride.from.stopId, to: ride.to.stopId, departure: ride.scheduledDeparture, operator: '11', number: '24516', category: 'S', mode: 'rail', date: '2026-12-15' });
+    expect(f.legs[0]!.via?.every((v) => /^\d{7}$/.test(v))).toBe(true);
+  });
+});
+
+describe('plainText', () => {
+  it('keeps the words of a link and returns its address (PostAuto writes HTML in its alerts)', () => {
+    expect(plainText('Des retards sont à prévoir. Informations de <a href="https://www.CarPostal.ch">CarPostal.ch</a>.')).toEqual({
+      text: 'Des retards sont à prévoir. Informations de CarPostal.ch.',
+      link: 'https://www.CarPostal.ch',
+    });
+  });
+
+  it('drops other tags, reads entities, leaves plain text alone', () => {
+    expect(plainText('Ligne&nbsp;1<br/>déviée <b>ce soir</b> &amp; demain')).toEqual({ text: 'Ligne 1 déviée ce soir & demain' });
+    expect(plainText('Lausanne – Bern : 2 < 3')).toEqual({ text: 'Lausanne – Bern : 2 < 3' });
+    expect(plainText('<a href="javascript:alert(1)">ici</a>')).toEqual({ text: 'ici' });
   });
 });
