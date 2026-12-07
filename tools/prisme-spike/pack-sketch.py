@@ -4,7 +4,7 @@
 
 WATER: `osmium tags-filter switzerland.osm.pbf r/natural=water w/natural=water` then
 `osmium export -f geojsonseq --geometry-types=polygon`. Writes OUT_DIR/site-<n>.json (the hectares
-with public transport within 90 minutes or the car within 60, columns as base64) and
+reach.ts kept: within 90 minutes by car or by public transport; columns as base64) and
 OUT_DIR/context.json (lakes over 3 km2 and town names, in LV95 metres).
 """
 import base64, json, struct, sys
@@ -21,19 +21,25 @@ def lv95(lat, lon):
 def b64(fmt, values):
     return base64.b64encode(struct.pack('<%d%s' % (len(values), fmt), *values)).decode()
 
+def parks(items):
+    return [{'name': c['name'], 'onward': c['onward'], 'capacity': c['capacity'], 'e': round(lv95(c['lat'], c['lon'])[0]), 'n': round(lv95(c['lat'], c['lon'])[1])} for c in items]
+
 for i, path in enumerate(sites):
     d = json.load(open(path))
-    keep = [k for k in range(len(d['x'])) if d['pt'][k] <= 90 or d['car'][k] <= 60]
-    col = lambda name: [d[name][k] for k in keep]
+    col = lambda name: d[name]
     packed = {
-        'summary': d['summary'], 'e0': d['e0'], 'n0': d['n0'], 'cellM': d['cellM'], 'site': d['site'], 'n': len(keep),
-        'u16': {name: b64('H', [min(65535, v) for v in col(name)]) for name in ('x', 'y', 'res', 'jobs')},
-        'u8': {name: b64('B', col(name)) for name in ('pt0', 'pt1', 'pt2', 'pt', 'conn', 'car', 'bike', 'pr')},
-        'i16': {'prSite': b64('h', col('prSite'))},
-        'carParks': [{'name': c['name'], 'onward': c['onward'], 'capacity': c['capacity'], 'e': round(lv95(c['lat'], c['lon'])[0]), 'n': round(lv95(c['lat'], c['lon'])[1])} for c in d['carParks']],
+        'summary': d['summary'], 'e0': d['e0'], 'n0': d['n0'], 'cellM': d['cellM'], 'site': d['site'], 'n': len(d['x']),
+        'u16': {name: b64('H', [min(65535, v) for v in col(name)]) for name in ('x', 'y', 'res', 'wa', 'jobs')},
+        'u8': {name: b64('B', col(name)) for name in ('pt0', 'pt1', 'pt2', 'pt', 'conn', 'car', 'carEmpty', 'bike', 'rail', 'ride')},
+        # Which car park: 255 for none.
+        'at': {name: b64('B', [v if 0 <= v < 255 else 255 for v in col(name)]) for name in ('railAt', 'rideAt')},
+        'railParks': parks(d['railParks']), 'rideParks': parks(d['rideParks']),
+        # The time by each city car park on its own, in the order of rideParks.
+        'rideEach': [b64('B', column) for column in d['rideEach']],
     }
+    assert len(d['railParks']) < 255
     json.dump(packed, open('%s/site-%d.json' % (out_dir, i), 'w'), separators=(',', ':'))
-    print(path, len(keep), 'hectares')
+    print(path, len(d['x']), 'hectares')
 
 def area(ring):
     return abs(sum(ring[k][0] * ring[k + 1][1] - ring[k + 1][0] * ring[k][1] for k in range(len(ring) - 1))) / 2

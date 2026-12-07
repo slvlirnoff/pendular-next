@@ -5,8 +5,6 @@
  *
  *   pnpm tsx tools/prisme-spike/reach.ts --site 46.5253,6.6422 --name CHUV [--out file.json]
  *
- * Needs MOTIS on MOTIS_URL (default http://127.0.0.1:8080) and data/build/parking.json.
- *
  * What it does:
  *  1. Public transport: one "everything that reaches the site by T" search (one-to-all) per arrival
  *     time in the window and per limit on changes (none, one, two, any). Each gives the time from
@@ -14,17 +12,28 @@
  *  2. Each inhabited hectare walks to the stops around it (straight line x 1.3 at 75 m/min, at
  *     most 25 minutes, the Pareto rule): its time is the best of stop time + walk; its number of
  *     connections is how many different latest departures the window holds.
- *  3. Car and bike: one street search from the site to the middle of every inhabited square
- *     kilometre (car) or 500 m square (bike); the hectares take the time of their square. The
- *     rush-hour factor is Pareto's (by how built-up the way is), read along the straight line.
- *  4. Park and rail: for each priced P+Rail car park with a train to the site, the drive from the
- *     squares around it; a hectare's time is drive + 5 minutes + train, under Pareto's rules.
+ *  3. Car: one Valhalla matrix from the middle of every inhabited square kilometre to the site.
+ *     The road tiles carry Pareto's rush-hour slow-down (valhalla-jam.py), so the time is the
+ *     time at rush hour and the way is chosen knowing it. The minutes to park at the site (by how
+ *     dense it is, Pareto's rule) are added: the car's time is door to door.
+ *     Bike: one MOTIS street search on 500 m squares.
+ *  4. P+Rail (a station car park, then the train) and P+Ride (a car park at the edge of town,
+ *     then the city's lines): the drive at rush hour from the squares around each car park, by a
+ *     Valhalla matrix; a hectare's time is drive + 5 minutes + public transport from there, under
+ *     Pareto's rules. The drives to a car park do not depend on the site: they are kept in
+ *     data/build/prisme-drives.json and computed once.
+ *
+ * Needs MOTIS (MOTIS_URL), two Valhalla services on the tiles prepared by valhalla-jam.py
+ * (VALHALLA_URL for drives up to 90 minutes, VALHALLA_NEAR_URL for drives to a station car park),
+ * data/build/parking.json and, for the people of working age, data/build/working-age.json
+ * (working-age.py). See the README.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadDensity, parkingByDensity, wgs84ToLv95, TRAFFIC_CLASSES, type DensityFile } from '../../packages/engine/src/density.js';
+import { loadDensity, parkingByDensity, wgs84ToLv95, type DensityFile } from '../../packages/engine/src/density.js';
+import { loadCityParkRide } from '../../packages/engine/src/places/parking.js';
 import { PARETO_RULES } from '../../packages/engine/src/rules.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -33,6 +42,8 @@ const arg = (name: string, dflt: string): string => {
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1]! : dflt;
 };
 const MOTIS = process.env.MOTIS_URL ?? 'http://127.0.0.1:8080';
+const VALHALLA = process.env.VALHALLA_URL ?? 'http://127.0.0.1:8002';
+const VALHALLA_NEAR = process.env.VALHALLA_NEAR_URL ?? 'http://127.0.0.1:8003';
 const [siteLat, siteLon] = arg('site', '46.5253,6.6422').split(',').map(Number) as [number, number];
 const NAME = arg('name', 'site');
 const DATE = arg('date', PARETO_RULES.referenceDate);
@@ -296,73 +307,62 @@ for (let c = 0; c < N; c++) {
 }
 
 // --- 3. Car and bike -----------------------------------------------------------------------------
-interface Square { e: number; n: number; cells: number[]; w: number }
-function squares(size: number, maxKm: number): Square[] {
-  const m = new Map<number, { cells: number[]; top: number; topW: number; w: number }>();
+interface Square { key: number; e: number; n: number; lat: number; lon: number; cells: number[] }
+/** Inhabited squares of `size` metres; each is asked at its busiest hectare, a point where there is a street. */
+function squaresOf(size: number): Square[] {
+  const m = new Map<number, { cells: number[]; top: number; topW: number }>();
   for (let c = 0; c < N; c++) {
-    if (Math.hypot(cellE[c]! - site.e, cellN[c]! - site.n) > maxKm * 1000) continue;
     const k = Math.floor(cellE[c]! / size) * 100_000 + Math.floor(cellN[c]! / size);
     const w = res[c]! + jobs[c]!;
     const q = m.get(k);
-    if (!q) m.set(k, { cells: [c], top: c, topW: w, w });
+    if (!q) m.set(k, { cells: [c], top: c, topW: w });
     else {
       q.cells.push(c);
-      q.w += w;
       if (w > q.topW) { q.top = c; q.topW = w; }
     }
   }
-  // The square is asked at its busiest hectare: a point where there is a street.
-  return [...m.values()].map((q) => ({ e: cellE[q.top]!, n: cellN[q.top]!, cells: q.cells, w: q.w }));
+  return [...m.entries()].map(([key, q]) => ({ key, e: cellE[q.top]!, n: cellN[q.top]!, ...lv95ToWgs84(cellE[q.top]!, cellN[q.top]!), cells: q.cells }));
+}
+const km = (q: { e: number; n: number }, p: { e: number; n: number }): number => Math.hypot(q.e - p.e, q.n - p.n) / 1000;
+
+/**
+ * Minutes by car at rush hour from each place to one, by one Valhalla matrix (a single search
+ * outward from the one place). The rush hour is in the road speeds ("constrained" speeds written
+ * by valhalla-jam.py); null where the search did not reach.
+ */
+async function driveTo(base: string, to: { lat: number; lon: number }, from: { lat: number; lon: number }[]): Promise<(number | null)[]> {
+  if (from.length === 0) return [];
+  const loc = (p: { lat: number; lon: number }) => ({ lat: Number(p.lat.toFixed(6)), lon: Number(p.lon.toFixed(6)) });
+  const r = await call<{ sources_to_targets: { durations: (number | null)[][] } }>(
+    'POST',
+    new URL('/sources_to_targets', base),
+    JSON.stringify({ sources: from.map(loc), targets: [loc(to)], costing: 'auto', costing_options: { auto: { speed_types: ['constrained'] } }, verbose: false }),
+  );
+  return r.sources_to_targets.durations.map((d) => (typeof d[0] === 'number' ? d[0] / 60 : null));
 }
 
-// Density class per square kilometre, for the rush-hour factor along a straight line.
-const classRaster = new Map<number, { factor: number; kmh: number }>();
-function classAt(e: number, n: number): { factor: number; kmh: number } {
-  const k = Math.floor(e / 1000) * 100_000 + Math.floor(n / 1000);
-  let v = classRaster.get(k);
-  if (!v) {
-    const a = density.aroundLv95(Math.floor(e / 1000) * 1000 + 500, Math.floor(n / 1000) * 1000 + 500);
-    const d = a.residents + (a.jobs ?? 0);
-    const c = TRAFFIC_CLASSES.find((x) => d >= x.minDensity) ?? TRAFFIC_CLASSES[TRAFFIC_CLASSES.length - 1]!;
-    v = { factor: c.factor, kmh: c.freeKmh };
-    classRaster.set(k, v);
-  }
-  return v;
-}
-function peakFactor(e1: number, n1: number, e2: number, n2: number): number {
-  const len = Math.hypot(e2 - e1, n2 - n1);
-  const steps = Math.max(1, Math.round(len / 500));
-  let free = 0;
-  let peak = 0;
-  for (let i = 0; i <= steps; i++) {
-    const c = classAt(e1 + ((e2 - e1) * i) / steps, n1 + ((n2 - n1) * i) / steps);
-    free += 1 / c.kmh;
-    peak += c.factor / c.kmh;
-  }
-  return peak / free;
-}
-
+const sq1km = squaresOf(1000);
 const parkMin = parkingByDensity(density.around(siteLL)).minutes;
-const car = new Uint8Array(N).fill(UNREACH); // door to door at rush hour, with parking
-const carDrive = new Float32Array(N).fill(Infinity); // driving at rush hour only
-const carSquares = squares(1000, 90);
+const car = new Uint8Array(N).fill(UNREACH); // door to door: the drive at rush hour and the time to park
+const carDrive = new Float32Array(N).fill(Infinity); // the drive at rush hour only
+// Valhalla refuses places further than its limit (95 km as the crow flies in the long-drive service).
+const carSquares = sq1km.filter((q) => km(q, site) <= 90);
 await lap('car.matrix', async () => {
-  const r = await streetToOne(siteLL, carSquares.map((q) => lv95ToWgs84(q.e, q.n)), 'CAR', 90, true);
+  const r = await driveTo(VALHALLA, siteLL, carSquares);
   carSquares.forEach((q, i) => {
     const d = r[i];
     if (d == null) return;
-    const drive = d * peakFactor(q.e, q.n, site.e, site.n);
     for (const c of q.cells) {
-      carDrive[c] = drive;
-      car[c] = Math.min(254, Math.round(drive + parkMin));
+      carDrive[c] = d;
+      car[c] = Math.min(254, Math.round(d + parkMin));
     }
   });
 });
 
 const bike = new Uint8Array(N).fill(UNREACH);
-const bikeSquares = squares(500, 20);
+const bikeSquares = squaresOf(500).filter((q) => km(q, site) <= 20);
 await lap('bike.matrix', async () => {
-  const r = await streetToOne(siteLL, bikeSquares.map((q) => lv95ToWgs84(q.e, q.n)), 'BIKE', 60, true);
+  const r = await streetToOne(siteLL, bikeSquares, 'BIKE', 60, true);
   bikeSquares.forEach((q, i) => {
     const d = r[i];
     if (d == null) return;
@@ -370,136 +370,211 @@ await lap('bike.matrix', async () => {
   });
 });
 
-// --- 4. Park and rail ---------------------------------------------------------------------------
-interface Site { kind: string; name: string; lat: number; lon: number; prices: { day: number | null; month: number | null; year: number | null }; capacity: number | null }
-const parking = (JSON.parse(readFileSync(resolve(root, 'data/build/parking.json'), 'utf8')) as { sites: Site[] }).sites.filter(
-  (s) => s.kind === 'parkRail' && [s.prices.day, s.prices.month, s.prices.year].some((p) => p != null && p > 0),
-);
+// --- 4. P+Rail and P+Ride -----------------------------------------------------------------------
+// The drives to a car park do not depend on the site: kept from one run to the next.
+const DRIVES_FILE = resolve(root, 'data/build/prisme-drives.json');
+const drives: Record<string, Record<string, number>> = existsSync(DRIVES_FILE) ? (JSON.parse(readFileSync(DRIVES_FILE, 'utf8')) as Record<string, Record<string, number>>) : {};
+let drivesComputed = 0;
+let drivesReused = 0;
+/** Minutes at rush hour from the squares within `radiusKm` of a car park to it, by square. */
+async function drivesToPark(base: string, id: string, p: { lat: number; lon: number; e: number; n: number }, radiusKm: number): Promise<Record<string, number>> {
+  const hit = drives[id];
+  if (hit) { drivesReused++; return hit; }
+  const around = sq1km.filter((q) => km(q, p) <= radiusKm);
+  const r = await driveTo(base, p, around);
+  const out: Record<string, number> = {};
+  around.forEach((q, i) => { if (r[i] != null) out[q.key] = Math.round(r[i]! * 10) / 10; });
+  drives[id] = out;
+  drivesComputed++;
+  return out;
+}
+const bySquare = new Map(sq1km.map((q) => [String(q.key), q]));
+
 const anyBest = new Uint8Array(S).fill(UNREACH);
 for (const a of dense[CAPS.length - 1]!) for (let i = 0; i < S; i++) if (a[i]! < anyBest[i]!) anyBest[i] = a[i]!;
-const pr = new Uint8Array(N).fill(UNREACH);
-const prSite = new Int16Array(N).fill(-1);
-const used: { name: string; lat: number; lon: number; onward: number; capacity: number | null; residents: number }[] = [];
-let prCalls = 0;
-await lap('parkRail', async () => {
-  const cands: { s: Site; e: number; n: number; onward: number }[] = [];
-  for (const s of parking) {
-    const p = wgs84ToLv95(s.lat, s.lon);
-    if (Math.hypot(p.e - site.e, p.n - site.n) < PARETO_RULES.accessMinKmFromWork * 1000) continue;
-    // The train from the car park: its nearest reachable stop within 8 minutes on foot.
-    let onward = Infinity;
-    for (let x = -2; x <= 2; x++)
-      for (let y = -2; y <= 2; y++)
-        for (const st of buckets.get((Math.floor(p.e / B) + x) * 100_000 + Math.floor(p.n / B) + y) ?? []) {
-          const w = Math.hypot(stops[st]!.e - p.e, stops[st]!.n - p.n) / WALK_M_PER_MIN;
-          if (w <= 8 && anyBest[st]! !== UNREACH) onward = Math.min(onward, anyBest[st]! + w);
-        }
-    if (onward <= 90) cands.push({ s, e: p.e, n: p.n, onward });
-  }
-  const maxDrive = PARETO_RULES.parkRailMaxDriveMin;
-  const sq = squares(1000, 150);
-  const PAR = Number(process.env.PAR ?? 4);
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    for (;;) {
-      const ci = next++;
-      const c = cands[ci];
-      if (!c) return;
-      const around = sq.filter((q) => Math.hypot(q.e - c.e, q.n - c.n) <= maxDrive * 1000 * 1.1);
-      if (around.length === 0) continue;
-      prCalls++;
-      const r = await streetToOne({ lat: c.s.lat, lon: c.s.lon }, around.map((q) => lv95ToWgs84(q.e, q.n)), 'CAR', maxDrive, true);
-      const ix = used.length;
-      used.push({ name: c.s.name, lat: c.s.lat, lon: c.s.lon, onward: Math.round(c.onward), capacity: c.s.capacity, residents: 0 });
-      around.forEach((q, i) => {
-        const d = r[i];
-        if (d == null) return;
-        // Not a car park one would walk to (Pareto: not at the door, not a train one can walk to).
-        if (Math.hypot(q.e - c.e, q.n - c.n) < Math.max(PARETO_RULES.accessMinKmFromHome * 1000, WALK_MAX_M)) return;
-        const drive = d * peakFactor(q.e, q.n, c.e, c.n);
-        const total = drive + PARETO_RULES.parkTransferMin + c.onward;
-        for (const cell of q.cells) {
-          // Pareto: the drive is at most half of the whole way by car.
-          if (drive > carDrive[cell]! * PARETO_RULES.parkRailMaxDriveShare) continue;
-          if (total < pr[cell]!) {
-            pr[cell] = Math.round(total);
-            prSite[cell] = ix;
+/** Public transport from a car park to the site: its nearest reachable stop within 8 minutes on foot (Pareto's onwardMin). */
+function onwardFrom(p: { e: number; n: number }): number {
+  let onward = Infinity;
+  for (let x = -2; x <= 2; x++)
+    for (let y = -2; y <= 2; y++)
+      for (const st of buckets.get((Math.floor(p.e / B) + x) * 100_000 + Math.floor(p.n / B) + y) ?? []) {
+        const w = Math.hypot(stops[st]!.e - p.e, stops[st]!.n - p.n) / WALK_M_PER_MIN;
+        if (w <= 8 && anyBest[st]! !== UNREACH) onward = Math.min(onward, anyBest[st]! + w);
+      }
+  return onward;
+}
+interface CarPark { id: string; name: string; lat: number; lon: number; e: number; n: number; capacity: number | null; onward: number }
+/** `people`: those who gain and for whom this car park is the fastest; `alone`: those who would gain through it were it the only one. */
+interface Used { name: string; lat: number; lon: number; onward: number; capacity: number | null; people: number; alone: number }
+const priced = (p: { day: number | null; month: number | null; year: number | null }): boolean => [p.day, p.month, p.year].some((v) => v != null && v > 0);
+
+/** Applies the drives of one kind of car park to the hectares; `keep` is the rule on the drive. */
+async function access(
+  label: string,
+  base: string,
+  cands: CarPark[],
+  radiusKm: number,
+  keep: (drive: number, cell: number) => boolean,
+): Promise<{ time: Uint8Array; at: Int16Array; used: Used[]; each: Uint8Array[] }> {
+  const time = new Uint8Array(N).fill(UNREACH); // by the fastest car park
+  const at = new Int16Array(N).fill(-1); // which one that is
+  const used: Used[] = [];
+  const each: Uint8Array[] = []; // by each car park on its own
+  await lap(label, async () => {
+    const PAR = Number(process.env.PAR ?? 4);
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      for (;;) {
+        const c = cands[next++];
+        if (!c) return;
+        const table = await drivesToPark(base, c.id, c, radiusKm);
+        const ix = used.length;
+        used.push({ name: c.name, lat: c.lat, lon: c.lon, onward: Math.round(c.onward), capacity: c.capacity, people: 0, alone: 0 });
+        const own = new Uint8Array(N).fill(UNREACH);
+        each.push(own);
+        for (const [key, drive] of Object.entries(table)) {
+          const q = bySquare.get(key);
+          if (!q) continue;
+          // Not a car park one would walk to (Pareto: not at the door, not a train one can walk to).
+          if (km(q, c) * 1000 < Math.max(PARETO_RULES.accessMinKmFromHome * 1000, WALK_MAX_M)) continue;
+          const total = drive + PARETO_RULES.parkTransferMin + c.onward;
+          for (const cell of q.cells) {
+            if (!keep(drive, cell)) continue;
+            own[cell] = Math.min(254, Math.round(total));
+            if (total < time[cell]!) {
+              time[cell] = Math.round(total);
+              at[cell] = ix;
+            }
           }
         }
-      });
-    }
-  };
-  await Promise.all(Array.from({ length: PAR }, worker));
-});
+      }
+    };
+    await Promise.all(Array.from({ length: PAR }, worker));
+  });
+  return { time, at, used, each };
+}
+
+// P+Rail: priced station car parks with a train to the site, at least 2 km from it.
+interface Site { kind: string; id: string; name: string; lat: number; lon: number; prices: { day: number | null; month: number | null; year: number | null }; capacity: number | null }
+const railCands: CarPark[] = [];
+for (const s of (JSON.parse(readFileSync(resolve(root, 'data/build/parking.json'), 'utf8')) as { sites: Site[] }).sites) {
+  if (s.kind !== 'parkRail' || !priced(s.prices)) continue;
+  const p = wgs84ToLv95(s.lat, s.lon);
+  if (km(p, site) < PARETO_RULES.accessMinKmFromWork) continue;
+  const onward = onwardFrom(p);
+  if (onward <= 90) railCands.push({ id: `rail:${s.id}`, name: s.name, lat: s.lat, lon: s.lon, e: p.e, n: p.n, capacity: s.capacity, onward });
+}
+// Pareto allows 25 minutes of driving on empty roads to a station car park; with the slow-down of
+// built-up surroundings that is about 35 minutes at rush hour, the limit used here. The drive is
+// also at most half of the whole way by car.
+const RAIL_MAX_DRIVE_RUSH = 35;
+const rail = await access('parkRail', VALHALLA_NEAR, railCands, 30, (drive, cell) => drive <= RAIL_MAX_DRIVE_RUSH && drive <= carDrive[cell]! * PARETO_RULES.parkRailMaxDriveShare);
+
+// P+Ride: the city's own car parks within 8 km of the site (Pareto's rule), from any distance, as
+// long as the drive there is no longer than the drive to the door. Pareto also asks 2 km between a
+// car park and the workplace; here a city car park only has to be further than a walk to the door
+// (800 m), so that all of a city's car parks are looked at: two of Lausanne's five are 1.5 and
+// 1.9 km from CHUV. Each car park is also counted on its own, since the fastest one may be full.
+const RIDE_MIN_KM_FROM_SITE = PARETO_RULES.accessMinKmFromHome;
+const rideCands: CarPark[] = [];
+for (const s of loadCityParkRide()) {
+  if (s.lat == null || s.lon == null || !priced(s.prices)) continue;
+  const p = wgs84ToLv95(s.lat, s.lon);
+  if (km(p, site) > 8 || km(p, site) < RIDE_MIN_KM_FROM_SITE) continue;
+  const onward = onwardFrom(p);
+  if (onward <= 90) rideCands.push({ id: `ride:${s.id}`, name: s.name, lat: s.lat, lon: s.lon, e: p.e, n: p.n, capacity: s.capacity, onward });
+}
+const ride = await access('parkRide', VALHALLA, rideCands, 90, (drive, cell) => drive <= carDrive[cell]! * PARETO_RULES.cityParkRideMaxDetour);
+if (drivesComputed > 0) {
+  mkdirSync(dirname(DRIVES_FILE), { recursive: true });
+  writeFileSync(DRIVES_FILE, JSON.stringify(drives));
+}
 
 // --- Figures ------------------------------------------------------------------------------------
+// Who is counted: people of working age (20 to 64) when the file is there, all residents otherwise.
+const WA_FILE = resolve(root, 'data/build/working-age.json');
+const working: number[] | null = existsSync(WA_FILE) ? (JSON.parse(readFileSync(WA_FILE, 'utf8')) as { working: number[] }).working : null;
+const who = working ?? res;
 const anyIx = CAPS.length - 1;
-const total = { residents: 0, jobs: 0 };
-for (let c = 0; c < N; c++) { total.residents += res[c]!; total.jobs += jobs[c]!; }
-const within = (a: Uint8Array, limit: number, also?: (c: number) => boolean): number => {
+const ptAny = pt[anyIx]!;
+const sum = (a: ArrayLike<number>): number => { let s = 0; for (let c = 0; c < N; c++) s += a[c]!; return s; };
+const within = (a: Uint8Array, limit: number): number => {
   let s = 0;
-  for (let c = 0; c < N; c++) if (a[c]! <= limit && (!also || also(c))) s += res[c]!;
+  for (let c = 0; c < N; c++) if (a[c]! <= limit) s += who[c]!;
   return s;
 };
-const ptAny = pt[anyIx]!;
 const limits = [15, 30, 45, 60, 90];
-const reach = {
-  pt: Object.fromEntries(limits.map((l) => [l, within(ptAny, l)])),
-  ptDirect: Object.fromEntries(limits.map((l) => [l, within(pt[0]!, l)])),
-  ptOneChange: Object.fromEntries(limits.map((l) => [l, within(pt[1]!, l)])),
-  car: Object.fromEntries(limits.map((l) => [l, within(car, l)])),
-  bike: Object.fromEntries([10, 20, 30].map((l) => [l, within(bike, l)])),
-};
-// Catchment: residents within 60 minutes by car door to door (the pool a site can draw on).
+const table = (a: Uint8Array, at: number[] = limits) => Object.fromEntries(at.map((l) => [l, within(a, l)]));
+// Within an hour's drive door to door: public transport against the car, and where a car park helps.
+// A car park counts for a hectare when it saves at least PR_MIN_SAVING minutes on public transport
+// from the door and takes no more than half as long again as the car.
 let pool = 0;
 const ratio = { ptFaster: 0, upTo1_5: 0, upTo2: 0, over2: 0, noPt: 0 };
-let prGain = 0;
-let prGainOfPoor = 0;
-let poor = 0;
+const counts = { rail: 0, ride: 0, rideFasterThanCar: 0 };
 for (let c = 0; c < N; c++) {
   if (car[c]! > 60) continue;
-  const w = res[c]!;
+  const w = who[c]!;
   pool += w;
   const p = ptAny[c]!;
   const k = car[c]!;
-  const cls = p === UNREACH || p > 90 ? 'noPt' : p <= k ? 'ptFaster' : p <= k * 1.5 ? 'upTo1_5' : p <= k * 2 ? 'upTo2' : 'over2';
-  ratio[cls] += w;
-  const isPoor = cls === 'over2' || cls === 'noPt' || cls === 'upTo2';
-  if (isPoor) poor += w;
-  // Park and rail helps: at least PR_MIN_SAVING minutes faster than public transport from the door, and no
-  // more than half as long again as the car.
-  if (pr[c]! !== UNREACH && pr[c]! <= p - PR_MIN_SAVING && pr[c]! <= k * 1.5) {
-    prGain += w;
-    if (isPoor) prGainOfPoor += w;
-    if (prSite[c]! >= 0) used[prSite[c]!]!.residents += w;
-  }
+  ratio[p === UNREACH || p > 90 ? 'noPt' : p <= k ? 'ptFaster' : p <= k * 1.5 ? 'upTo1_5' : p <= k * 2 ? 'upTo2' : 'over2'] += w;
+  const helps = (t: number): boolean => t !== UNREACH && t <= p - PR_MIN_SAVING && t <= k * 1.5;
+  if (helps(rail.time[c]!)) { counts.rail += w; rail.used[rail.at[c]!]!.people += w; }
+  if (helps(ride.time[c]!)) { counts.ride += w; ride.used[ride.at[c]!]!.people += w; if (ride.time[c]! < k) counts.rideFasterThanCar += w; }
+  ride.each.forEach((own, ix) => { if (helps(own[c]!)) ride.used[ix]!.alone += w; });
+  rail.each.forEach((own, ix) => { if (helps(own[c]!)) rail.used[ix]!.alone += w; });
 }
-const hist = (a: Uint8Array, step: number, max: number): number[] => {
-  const h = new Array<number>(max / step).fill(0);
-  for (let c = 0; c < N; c++) if (a[c]! < max) h[Math.floor(a[c]! / step)]! += res[c]!;
-  return h;
-};
+const top = (u: Used[]) => u.filter((x) => x.people > 0).sort((a, b) => b.people - a.people).slice(0, 12);
 const summary = {
   site: { name: NAME, lat: siteLat, lon: siteLon },
   date: DATE,
   window: { from: FROM, to: TO, stepMin: STEP },
   parkingMinAtSite: parkMin,
-  switzerland: total,
+  counted: working ? 'people of working age (20 to 64)' : 'residents',
+  switzerland: { residents: sum(res), workingAge: working ? sum(working) : null, jobs: sum(jobs) },
   stops: S,
-  reachResidents: reach,
-  catchment: { residentsWithin60ByCar: pool, ratio, parkRailHelps: prGain, parkRailHelpsWherePtIsPoor: prGainOfPoor, ptPoor: poor },
-  histogramPt5min: hist(ptAny, 5, 120),
-  histogramCar5min: hist(car, 5, 120),
-  topCarParks: used.filter((u) => u.residents > 0).sort((a, b) => b.residents - a.residents).slice(0, 12),
-  cost: { oneToAllCalls: calls, oneToAllMeanMs: Math.round(callMs / Math.max(1, calls)), carSquares: carSquares.length, bikeSquares: bikeSquares.length, parkRailCalls: prCalls, timingsMs: timings, totalMs: Date.now() - t0 },
+  reach: { pt: table(ptAny), ptDirect: table(pt[0]!), ptOneChange: table(pt[1]!), car: table(car), bike: table(bike, [10, 20, 30]) },
+  withinAnHoursDrive: { people: pool, ratio, parkRailHelps: counts.rail, parkRideHelps: counts.ride, parkRideFasterThanTheCar: counts.rideFasterThanCar },
+  topParkRail: top(rail.used),
+  parkRide: [...ride.used].sort((a, b) => b.alone - a.alone),
+  cost: {
+    oneToAllCalls: calls,
+    oneToAllMeanMs: Math.round(callMs / Math.max(1, calls)),
+    carSquares: carSquares.length,
+    bikeSquares: bikeSquares.length,
+    parkRailCarParks: railCands.length,
+    parkRideCarParks: rideCands.length,
+    drivesToCarParks: { computed: drivesComputed, reused: drivesReused },
+    timingsMs: timings,
+    totalMs: Date.now() - t0,
+  },
 };
 console.log(JSON.stringify(summary, null, 1));
 
 if (OUT) {
-  // Compact file for the mock-up: the hectares that matter (car within 75 or public transport within 120).
+  // For the sketch only: the same drive on empty roads (the road's own speeds), to show what the
+  // rush hour adds. Not part of the analysis and not in its timings.
+  const carEmpty = new Uint8Array(N).fill(UNREACH);
+  const empty = await call<{ sources_to_targets: { durations: (number | null)[][] } }>(
+    'POST',
+    new URL('/sources_to_targets', VALHALLA),
+    JSON.stringify({
+      sources: carSquares.map((q) => ({ lat: Number(q.lat.toFixed(6)), lon: Number(q.lon.toFixed(6)) })),
+      targets: [{ lat: siteLat, lon: siteLon }],
+      costing: 'auto',
+      costing_options: { auto: { speed_types: ['predicted'] } },
+      verbose: false,
+    }),
+  );
+  carSquares.forEach((q, i) => {
+    const d = empty.sources_to_targets.durations[i]?.[0];
+    if (typeof d === 'number') for (const c of q.cells) carEmpty[c] = Math.min(254, Math.round(d / 60));
+  });
+  // Compact file for the sketch: the hectares within 90 minutes by car or by public transport.
   const keep: number[] = [];
-  for (let c = 0; c < N; c++) if (car[c]! <= 75 || ptAny[c]! <= 120) keep.push(c);
+  for (let c = 0; c < N; c++) if (car[c]! <= 90 || ptAny[c]! <= 90) keep.push(c);
   const col = (a: ArrayLike<number>): number[] => keep.map((c) => a[c]!);
+  const parks = (u: Used[]) => u.map((x) => ({ name: x.name, lat: x.lat, lon: x.lon, onward: x.onward, capacity: x.capacity }));
   writeFileSync(
     resolve(OUT),
     JSON.stringify({
@@ -511,6 +586,7 @@ if (OUT) {
       x: keep.map((c) => Math.floor((cellE[c]! - f.e0) / f.cellM)),
       y: keep.map((c) => Math.floor((cellN[c]! - f.n0) / f.cellM)),
       res: col(res),
+      wa: col(who),
       jobs: col(jobs),
       pt0: col(pt[0]!),
       pt1: col(pt[1]!),
@@ -518,11 +594,15 @@ if (OUT) {
       pt: col(ptAny),
       conn: col(conn),
       car: col(car),
+      carEmpty: col(carEmpty),
       bike: col(bike),
-      pr: col(pr),
-      prSite: col(prSite),
-      carParks: used,
-      stops: stops.map((s, i) => ({ e: Math.round(s.e), n: Math.round(s.n), name: s.name, min: anyBest[i]! })).filter((s) => s.min <= 60),
+      rail: col(rail.time),
+      railAt: col(rail.at),
+      ride: col(ride.time),
+      rideAt: col(ride.at),
+      rideEach: ride.each.map((own) => col(own)),
+      railParks: parks(rail.used),
+      rideParks: parks(ride.used),
     }),
   );
   console.error(`wrote ${OUT}: ${keep.length} hectares`);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prisme proposal</title>
-<meta name="claude:search" content="Proposal for Prisme, an analytics product that shows who can reach a work site and how. It holds a working sketch with a map of travel-time bands on a population grid, sliders for duration, changes and frequency, and charts of reach by public transport, car, bike and park and rail, followed by the plan: steps, measured computing times, limits and open decisions. A site accessibility and isochrone study.">
+<meta name="claude:search" content="Proposal for Prisme, an analytics product that shows who can reach a work site and how. It holds a working sketch with a map of travel-time bands on a population grid, sliders for duration, changes and frequency, and charts of reach by public transport, car at rush hour with parking, bike, P+Rail and city park and ride, followed by the plan: steps, measured computing times, limits and open decisions. A site accessibility and isochrone study.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -25,7 +25,9 @@
   /* public transport against car */
   --r1: #1757ac; --r2: #84b9f3; --r3: #f2a7a0; --r4: #d9433f; --r5: #6b7280;
   /* modes */
-  --m-pt: #257de0; --m-car: #f47230; --m-pr: #00b894; --m-bike: #f2a600;
+  --m-pt: #257de0; --m-car: #f47230; --m-pr: #00b894; --m-bike: #f2a600; --m-pk: #ee7fac;
+  /* park layers: one hue each, stronger where the car is beaten too */
+  --a1: #00705a; --a2: #58cdb2; --k1: #a51f58; --k2: #f0a0c0;
   --grid: #e7e9ec; --axis: #c2c7ce;
   color-scheme: light;
 }
@@ -39,7 +41,8 @@
     --t1: #cce3fd; --t2: #84b9f3; --t3: #338ced; --t4: #1757ac; --t5: #153a6b;
     --c1: #fbd0b5; --c2: #f8a577; --c3: #e76624; --c4: #a14a1b; --c5: #6b3414;
     --r1: #9dc8f7; --r2: #2370cd; --r3: #a8443f; --r4: #f39a96; --r5: #8a93a0;
-    --m-pt: #338ced; --m-car: #e76624; --m-pr: #00a888; --m-bike: #d28e05;
+    --m-pt: #338ced; --m-car: #e76624; --m-pr: #00a888; --m-bike: #d28e05; --m-pk: #e24d8b;
+  --a1: #86e6d0; --a2: #0f7c66; --k1: #f8adcb; --k2: #9c2b5d;
     --grid: #2a2f36; --axis: #48505b;
     color-scheme: dark;
   }
@@ -53,7 +56,8 @@
   --t1: #cce3fd; --t2: #84b9f3; --t3: #338ced; --t4: #1757ac; --t5: #153a6b;
   --c1: #fbd0b5; --c2: #f8a577; --c3: #e76624; --c4: #a14a1b; --c5: #6b3414;
   --r1: #9dc8f7; --r2: #2370cd; --r3: #a8443f; --r4: #f39a96; --r5: #8a93a0;
-  --m-pt: #338ced; --m-car: #e76624; --m-pr: #00a888; --m-bike: #d28e05;
+  --m-pt: #338ced; --m-car: #e76624; --m-pr: #00a888; --m-bike: #d28e05; --m-pk: #e24d8b;
+  --a1: #86e6d0; --a2: #0f7c66; --k1: #f8adcb; --k2: #9c2b5d;
   --grid: #2a2f36; --axis: #48505b;
   color-scheme: dark;
 }
@@ -120,9 +124,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; heigh
 .tip { position: fixed; z-index: 20; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 8px 10px; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 16px rgba(20,23,26,.16); max-width: 260px; display: none; }
 .tip b { display: block; }
 .tip .k { color: var(--text-subtle); }
-.charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); }
-.chart { padding: 14px 16px 16px; display: grid; gap: 8px; align-content: start; min-width: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.chart:nth-child(3n) { border-right: 0; }
+.charts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.chart { grid-column: span 2; padding: 14px 16px 16px; display: grid; gap: 8px; align-content: start; min-width: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.chart.half { grid-column: span 3; }
+.chart:nth-child(3), .chart:nth-child(6), .chart:nth-child(8) { border-right: 0; }
 .chart h3 { font-size: 14px; }
 .chart p { font-size: 13px; color: var(--text-subtle); }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -138,6 +143,13 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; heigh
 .parks .r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
 .parks .bar { grid-column: 1 / -1; height: 6px; background: var(--bg-alt); border-radius: 0 3px 3px 0; }
 .parks .bar i { display: block; height: 100%; background: var(--m-pr); border-radius: 0 3px 3px 0; }
+.parks.ride .bar i { background: var(--m-pk); }
+.hbars { display: grid; gap: 8px; font-size: 13px; }
+.hbars .r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
+.hbars .bar { grid-column: 1 / -1; height: 10px; background: var(--bg-alt); border-radius: 0 4px 4px 0; }
+.hbars .bar i { display: block; height: 100%; background: var(--cell-dim); border-radius: 0 4px 4px 0; }
+.hbars .r.is-used .bar i { background: var(--m-car); }
+.hbars .r.is-used span:first-child { font-weight: 600; }
 .parks .n { color: var(--text-subtle); }
 details.table { padding: 12px 16px; font-size: 13px; }
 details.table summary { cursor: pointer; color: var(--text-muted); font-weight: 600; }
@@ -156,13 +168,14 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .decide > div { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius-md); padding: 12px 16px; display: grid; gap: 4px; }
 .decide b { font-size: 15px; }
 .decide span { font-size: 15px; color: var(--text-muted); }
+.decide > div.settled { border-left-color: var(--border-strong); }
 footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
 @media (max-width: 900px) {
   .sk-main { grid-template-columns: 1fr; }
   .sk-panel { border-right: 0; border-bottom: 1px solid var(--border); }
   .sk-map { min-height: 440px; }
   .charts { grid-template-columns: 1fr; }
-  .chart { border-right: 0; }
+  .chart, .chart.half { grid-column: auto; border-right: 0; }
   .trio { grid-template-columns: 1fr; }
   h1 { font-size: 32px; }
 }
@@ -185,7 +198,7 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
 
 <section id="sketch" aria-labelledby="h-sketch">
   <h2 id="h-sketch">A working sketch, on real figures</h2>
-  <p class="caption">Two sites, computed by a test script on the 2027 timetable, the street network and the statistics office's hectare grid. The figures are real. The map background is simplified, and the day, the window and the direction are fixed here: in the product they are controls.</p>
+  <p class="caption">Two sites, computed by a test script on the 2027 timetable, the street network and the statistics office's hectare grid. The figures are real. Every car time is door to door: the drive at rush hour, then the minutes to park at the site. The map background is simplified, and the day, the window and the direction are fixed here: in the product they are controls.</p>
 
   <div class="sketch">
     <div class="sk-bar">
@@ -194,7 +207,8 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
         <button type="button" data-v="1" aria-pressed="false">Y-Parc, Yverdon</button>
       </div>
       <div class="seg" role="group" aria-label="Who is counted" id="seg-weight">
-        <button type="button" data-v="res" aria-pressed="true">Residents</button>
+        <button type="button" data-v="wa" aria-pressed="true">Working age</button>
+        <button type="button" data-v="res" aria-pressed="false">All residents</button>
         <button type="button" data-v="jobs" aria-pressed="false">Jobs</button>
       </div>
       <span class="fixed">Tuesday 19 January 2027 · arriving 07:00 to 09:00 · towards the site</span>
@@ -232,7 +246,8 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
           <div class="seg" role="group" aria-label="Map layer" id="seg-layer">
             <button type="button" data-v="time" aria-pressed="true">Public transport</button>
             <button type="button" data-v="ratio" aria-pressed="false">Against the car</button>
-            <button type="button" data-v="pr" aria-pressed="false">Park and rail</button>
+            <button type="button" data-v="rail" aria-pressed="false">P+Rail</button>
+            <button type="button" data-v="ride" aria-pressed="false">P+Ride</button>
             <button type="button" data-v="car" aria-pressed="false">Car</button>
           </div>
           <div class="zoom"><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zout" aria-label="Zoom out">−</button></div>
@@ -246,7 +261,9 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
       <div class="chart"><h3>Public transport against the car</h3><p id="c-ratio-sub"></p><div id="c-ratio"></div></div>
       <div class="chart"><h3>By changes</h3><p id="c-chg-sub"></p><div id="c-chg"></div></div>
       <div class="chart"><h3>By frequency</h3><p id="c-frq-sub"></p><div id="c-frq"></div></div>
-      <div class="chart"><h3>Park and rail</h3><p id="c-pr-sub"></p><div id="c-pr"></div></div>
+      <div class="chart"><h3>The car, door to door</h3><p id="c-car-sub"></p><div id="c-car"></div></div>
+      <div class="chart half"><h3>P+Rail: drive to a station, then the train</h3><p id="c-rail-sub"></p><div id="c-rail"></div></div>
+      <div class="chart half"><h3>P+Ride: park at the edge of town, then the city's lines</h3><p id="c-ride-sub"></p><div id="c-ride"></div></div>
     </div>
     <details class="table"><summary>The same figures as a table</summary><div class="tbl-scroll" id="tbl"></div></details>
   </div>
@@ -256,8 +273,8 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
 <section aria-labelledby="h-idea">
   <h2 id="h-idea">The idea: a field of times, and something to count</h2>
   <div class="prose">
-    <p>Around a place, for a day, a time window and a direction, Prisme computes one thing: the minutes from every inhabited hectare, by public transport (for each limit on changes, with the number of connections), by car at rush hour, by bike, and by car to a P+Rail car park and on by train. Call it the field.</p>
-    <p>Every figure on the page is then a count over that field: how many <em>of something</em> sit where the times meet a condition. The something is a layer that can be swapped: residents, people of working age, jobs and, once a firm signs in, its own staff. The sketch above already swaps residents for jobs.</p>
+    <p>Around a place, for a day, a time window and a direction, Prisme computes one thing: the minutes from every inhabited hectare, by public transport (for each limit on changes, with the number of connections), by car at rush hour with the time to park, by bike, by car to a station car park and on by train (P+Rail), and by car to a car park at the edge of town and on by the city's lines (P+Ride). Call it the field.</p>
+    <p>Every figure on the page is then a count over that field: how many <em>of something</em> sit where the times meet a condition. The something is a layer that can be swapped: residents, people of working age, jobs and, once a firm signs in, its own staff. The sketch above counts people of working age and swaps them for all residents or for jobs at a press.</p>
     <p>This is what makes the two steps you describe one product. The anonymous page and the page with real addresses show the same map, the same sliders and the same charts. Only the layer being counted changes, from the statistics office's people to the firm's.</p>
   </div>
 </section>
@@ -275,42 +292,51 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
     <h3>What answers at once (in the browser)</h3>
     <ul>
       <li><b>Longest duration</b>, <b>most changes</b>, <b>fewest connections an hour</b>, longest walk to a stop.</li>
-      <li><b>Who is counted</b>: residents, working age, jobs.</li>
-      <li><b>The map layer</b>: time bands by public transport, by car, by bike; public transport against the car; where park and rail helps.</li>
+      <li><b>Who is counted</b>: people of working age (20 to 64) unless told otherwise, all residents, jobs.</li>
+      <li><b>The map layer</b>: time bands by public transport, by car, by bike; public transport against the car; who gains from P+Rail; who gains from P+Ride. The last two are separate layers, each with its own car parks.</li>
     </ul>
     <h3>What it shows</h3>
     <ul>
-      <li><b>The sentence.</b> "382,000 residents live within 45 minutes of CHUV by public transport. The car reaches 480,000 in the same time." For Y-Parc the same sentence reads 110,000 against 959,000: the whole case for a mobility plan in two numbers.</li>
+      <li><b>The sentence.</b> "233,000 people of working age live within 45 minutes of CHUV by public transport. The car reaches 279,000 in the same time." For Y-Parc the same sentence reads 65,000 against 471,000: the whole case for a mobility plan in two numbers.</li>
+      <li><b>The car, honestly.</b> Every car time is the drive at rush hour plus the minutes to park at the site. The sketch shows what each takes away: at CHUV, 933,000 people are within 45 minutes on empty roads, 464,000 at rush hour, 279,000 once the 15 minutes to park are counted.</li>
       <li><b>The map.</b> Time bands drawn on the hectares where people live, which reads better than an outline over empty fields; the outline of each band can be added as a line. Pointing at a square gives its figures; from there, one link opens that very commute in Pareto with its tickets and yearly cost.</li>
       <li><b>The ratio grid.</b> Public transport against the car, in the five classes the current analysis already uses (faster, up to 1.5 times, up to 2 times, more, none).</li>
       <li><b>The charts.</b> Reach by time allowed for each way of travelling; people by duration, by changes, by frequency.</li>
-      <li><b>Park and rail.</b> Of the people for whom public transport from the door is no real choice, the share for whom driving to a station makes it one, and the car parks that would carry them, each with its number of spaces. At CHUV, Eclépens has 16 spaces in front of 4,800 such people: a finding in itself.</li>
+      <li><b>P+Rail and P+Ride, apart.</b> For each, the share of the people the car reaches who would gain (at least ten minutes saved on public transport from the door, for no more than half as long again as the car), how many of them would beat the car, and the car parks that would carry them with their number of spaces. The two tell different stories. Within an hour of CHUV, P+Rail is a gain for 63,000 people (14 %), spread over many small stations: Allaman has 101 spaces in front of 14,100 of them. P+Ride is a gain for 219,000 (47 %), faster than the car for every one of them. All five of Lausanne's car parks are looked at, each on its own as well, because the fastest one fills up: Vennes, 12 minutes from the site by metro, is the fastest for nearly everyone and has 1,132 spaces; Valmont would do for 132,000 (77 spaces), Vélodrome for 75,800 (567 spaces), Bourdonnette for 41,900, Mont-sur-Lausanne for 33,000.</li>
     </ul>
-    <p>Bike and ride follows the same pattern as park and rail and can be added without new machinery; city park-and-ride sites exist for Lausanne only so far.</p>
+    <p>City park and ride is in the data for Lausanne only so far (the five car parks Pareto holds: Vennes, Valmont, Vélodrome, Bourdonnette, Mont-sur-Lausanne); Y-Parc has none within reach and the sketch says so. Other cities are a matter of collecting their car parks. Bike and ride follows the same pattern and can be added without new machinery.</p>
   </div>
 </section>
 
 <section aria-labelledby="h-measured">
   <h2 id="h-measured">What the test measured</h2>
   <div class="prose">
-    <p>I ran the whole computation for the two sites in the sketch, on a four-core machine, with the unpatched timetable server Pareto uses and nothing prepared in advance. The script is in the repository (<code>tools/prisme-spike</code>).</p>
+    <p>I ran the whole computation for the two sites in the sketch on a four-core machine. Public transport and the bike come from the unpatched timetable server Pareto uses (MOTIS). The car comes from Valhalla, as you suggested, with the rush hour written into its road speeds. The script is in the repository (<code>tools/prisme-spike</code>).</p>
   </div>
   <div class="tbl-scroll" style="max-width: 860px">
     <table>
       <thead><tr><th>Stage</th><th>What it does</th><th class="num">CHUV</th><th class="num">Y-Parc</th></tr></thead>
       <tbody>
-        <tr><td>Public transport</td><td>100 searches from all 19,000 stops: 25 arrival times, 4 limits on changes</td><td class="num">2.3 s</td><td class="num">2.0 s</td></tr>
-        <tr><td>Hectares</td><td>Each of 368,000 inhabited hectares walks to the stops around it</td><td class="num">1.9 s</td><td class="num">1.8 s</td></tr>
-        <tr><td>Car</td><td>One street search to every inhabited square kilometre within 90 km</td><td class="num">3.1 s</td><td class="num">3.9 s</td></tr>
-        <tr><td>Bike</td><td>The same on 500 m squares within 20 km</td><td class="num">0.2 s</td><td class="num">0.1 s</td></tr>
-        <tr><td>Park and rail</td><td>The drive to each car park with a train to the site (85 and 118 car parks)</td><td class="num">5.3 s</td><td class="num">7.8 s</td></tr>
-        <tr><td><b>Whole analysis</b></td><td></td><td class="num"><b>12.9 s</b></td><td class="num"><b>15.9 s</b></td></tr>
+        <tr><td>Public transport</td><td>100 searches from all 19,000 stops: 25 arrival times, 4 limits on changes</td><td class="num">2.4 s</td><td class="num">1.9 s</td></tr>
+        <tr><td>Hectares</td><td>Each of 368,000 inhabited hectares walks to the stops around it</td><td class="num">1.9 s</td><td class="num">1.6 s</td></tr>
+        <tr><td>Car</td><td>One Valhalla matrix at rush hour from every inhabited square kilometre within 90 km (7,200 and 8,400 squares)</td><td class="num">3.2 s</td><td class="num">4.8 s</td></tr>
+        <tr><td>Bike</td><td>One street search on 500 m squares within 20 km</td><td class="num">0.2 s</td><td class="num">0.1 s</td></tr>
+        <tr><td>P+Rail</td><td>Drives to 85 and 118 station car parks, read from what was prepared</td><td class="num">0.1 s</td><td class="num">0.1 s</td></tr>
+        <tr><td>P+Ride</td><td>Drives to the city car parks within 8 km of the site (5 and none), prepared likewise</td><td class="num">0.0 s</td><td class="num">none</td></tr>
+        <tr><td><b>Whole analysis</b></td><td></td><td class="num"><b>8.2 s</b></td><td class="num"><b>8.9 s</b></td></tr>
       </tbody>
     </table>
   </div>
   <div class="prose">
-    <p>So the anonymous step needs no queue and no overnight job. Two things bring it under five seconds: the drives to the car parks do not depend on the site and can be computed once per data release, which removes the largest stage; and a field is kept per site, day, window and direction, so a shared link or a second visitor costs nothing. The field itself is small: about 45,000 to 70,000 hectares, a megabyte as sent and under 300 KB compressed.</p>
-    <p>One setting of the timetable server had to be raised (the number of destinations in one street search). Nothing else.</p>
+    <p>So the anonymous step needs no queue and no overnight job. A field is kept per site, day, window and direction, so a shared link or a second visitor costs nothing. It is small: 70,000 to 110,000 hectares, 2 to 3 MB as sent and about 700 KB compressed.</p>
+    <h3>The car, by Valhalla</h3>
+    <ul>
+      <li><b>The rush hour is in the roads.</b> Pareto's slow-down (by residents and jobs within a kilometre) is written once onto each of 9.2 million road sections as its speed at rush hour. Any car search then returns the rush-hour time by itself, and it chooses its way knowing it: the bypass instead of the town centre. Pareto today slows down a way chosen on empty roads.</li>
+      <li><b>It fits better.</b> On the six drives Pareto's car times were fitted on, the result is 1.3 minutes from the typical time on average, against 2.5 for Pareto today. Valhalla's own times needed the slow-down made 1.4 times stronger to get there.</li>
+      <li><b>The method matters more than the engine.</b> Valhalla's usual matrix took 40 seconds for 1,500 places and ran out of memory at 7,000. Its other method, one search outward from the site, takes 3 to 5 seconds for a whole site. That is a setting, and it must come with a limit on distance: the search goes as far as allowed, whatever is asked. An hour's drive instead of 90 minutes would take 1.5 seconds.</li>
+      <li><b>The drives to car parks are prepared.</b> They do not depend on the site. Computing them took 0.14 seconds per station car park (12 seconds for CHUV's 85) and 2 seconds per city car park; for the whole country that is a few minutes with each data release.</li>
+    </ul>
+    <p>The car is still the longest stage, and the one with room left: public transport and the car could run side by side, which the test does not do.</p>
   </div>
 </section>
 
@@ -318,11 +344,11 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
   <h2 id="h-limits">What the figures mean, and where they are soft</h2>
   <div class="prose">
     <ul>
-      <li><b>Residents are not employees.</b> Step 1 describes the pool a site can draw on, not its staff. Counting people of working age instead of all residents is closer and needs one more column from the same source.</li>
+      <li><b>People of working age are not employees.</b> Step 1 describes the pool a site can draw on, not its staff. The count is the 20 to 64 year olds of each hectare: 5.28 million of 9.08 million residents. The statistics office writes 3 for any count from 1 to 3, so the figure per hectare is the hectare's total times its share of those ages.</li>
       <li><b>The border.</b> The grid stops at the Swiss border. Thonon, Annemasse and Pontarlier are empty on the map although people commute from there. A European census grid of one kilometre can fill this in; the timetable beyond the border is thinner.</li>
-      <li><b>Car times are Pareto's assumptions.</b> Rush-hour slow-down by how built-up the way is, plus the time to park (15 minutes at CHUV, 5 at Y-Parc). Fitted on six drives around Lausanne. They make the car slower than a route planner does, which is the point, but they are not measurements.</li>
+      <li><b>Car times are Pareto's assumptions.</b> Rush-hour slow-down by how built-up the road's surroundings are, plus the time to park by how dense the site is (15 minutes at CHUV, 5 at Y-Parc). Fitted on six drives around Lausanne, so less sure elsewhere. They halve the car's reach around Lausanne compared with empty roads, which is the point, but they are not measurements. Measured speeds by hour, if you buy or collect them, go into the same place in the road data and replace the assumption without other changes.</li>
       <li><b>The walk to a stop</b> is a straight line times 1.3 in the test. Real walking times along streets can be computed once per data release.</li>
-      <li><b>Park and rail on a grid is an estimate of who could gain.</b> It applies Pareto's rules that fit a grid (drive at most 25 minutes and at most half the way, not a station one can walk to, at least ten minutes saved). It cannot see that a train from the car park is one the person could have boarded nearer home, and it ignores whether the car park has room. The exact answer per person is Pareto's, in step 2.</li>
+      <li><b>P+Rail and P+Ride on a grid are estimates of who could gain.</b> They apply Pareto's rules that fit a grid. P+Rail: a priced station car park at least 2 km from the site, a drive of at most 35 minutes at rush hour (Pareto's 25 on empty roads) and at most half the way by car, not a station one can walk to. P+Ride: a priced city car park within 8 km of the site, reached by a drive no longer than the drive to the door. Pareto also asks 2 km between a car park and the workplace, which would drop Valmont (1.5 km) and Vélodrome (1.9 km) for CHUV; the test keeps every car park further than 800 m, and I would change Pareto's rule the same way for city car parks. Both kinds add five minutes to park and change. The grid cannot see that a train from the car park is one the person could have boarded nearer home, and it ignores whether the car park has room: 84,000 people would gain from Vennes within 45 minutes, and it has 1,132 spaces. The exact answer per person is Pareto's, in step 2.</li>
       <li><b>One day.</b> A reference Tuesday. Saturday, Sunday and the evening are further fields, not further code.</li>
     </ul>
   </div>
@@ -333,7 +359,7 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
   <div class="prose">
     <p>What exists today as Pareto Plural (the staff list, the address check, the per-person comparison, the indicators, the export) becomes the signed-in half of Prisme. Its server side stays; its pages are replaced by the map.</p>
     <ul>
-      <li><b>The staff as a layer.</b> Once the addresses are checked, the staff are placed on the same hectares. Every view of step 1 now counts them: "61 % of your staff live within 45 minutes by public transport, against 79 % of the residents around you."</li>
+      <li><b>The staff as a layer.</b> Once the addresses are checked, the staff are placed on the same hectares. Every view of step 1 now counts them: "61 % of your staff live within 45 minutes by public transport, against 83 % of the people of working age around you."</li>
       <li><b>Exact where it matters.</b> Behind the grid, each person still gets Pareto's full comparison: the real walk, the tickets, the yearly cost, CO₂, the last trip home. The grid gives the picture in seconds; the exact run fills in the columns.</li>
       <li><b>Never one person.</b> No names (as now), and no square shown with fewer than five people: squares merge until they hold five.</li>
       <li><b>Questions only a signed-in firm asks.</b> What if the shift starts at 06:00 instead of 07:00? What if a shuttle meets the train at this station? What does a second site do to the commute of the people we have? Each is the same field with one thing changed, compared with the first.</li>
@@ -355,7 +381,7 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
 <section aria-labelledby="h-build">
   <h2 id="h-build">How I would build it</h2>
   <div class="steps">
-    <div class="step"><div class="n">1</div><div><h3>The reach engine</h3><p>The test script turned into a tested package beside the commute engine: the grid, the field, park and rail, the counts. Real walking times and the drives to car parks prepared with each data release; working age added to the grid; both directions, any day. An address of the API returns a field, kept per site and setting.</p></div></div>
+    <div class="step"><div class="n">1</div><div><h3>The reach engine</h3><p>The test script turned into a tested package beside the commute engine: the grid, the field, P+Rail and P+Ride, the counts. Valhalla beside the timetable server, its road speeds prepared with each data release, as are real walking times and the drives to car parks; working age added to the grid; both directions, any day. An address of the API returns a field, kept per site and setting.</p></div></div>
     <div class="step"><div class="n">2</div><div><h3>The page</h3><p>A site of its own like Paths (prisme.&lt;domain&gt;), on the same map and place search, in the four languages. The hectares are drawn by the graphics card, so a slider recolours 70,000 squares without a pause. A link holds the whole view.</p></div></div>
     <div class="step"><div class="n">3</div><div><h3>Accounts and the staff layer</h3><p>Sign-in, saved sites, the staff list on the map, the exact run per person in the background, export. Pareto Plural's server side carried over.</p></div></div>
     <div class="step"><div class="n">4</div><div><h3>Comparisons</h3><p>Two sites, two shift times, a shuttle: one field against another. A report to print.</p></div></div>
@@ -366,8 +392,9 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
 <section aria-labelledby="h-decide">
   <h2 id="h-decide">Decisions I need from you</h2>
   <div class="decide">
-    <div><b>Who is counted by default?</b><span>I would count people of working age (20 to 64) and keep all residents and jobs one press away.</span></div>
-    <div><b>Per cent of what?</b><span>"% of the population" needs a whole. I would use the people the car reaches in the same time, as in the sketch: it is the comparison a firm cares about, and it moves with the slider. The alternative is a fixed basin, such as an hour's drive.</span></div>
+    <div class="settled"><b>Settled: who is counted.</b><span>People of working age (20 to 64) by default, all residents and jobs one press away. The sketch does this now.</span></div>
+    <div class="settled"><b>Settled: per cent of what.</b><span>Of the people the car reaches in the same time. The sentence and both car-park cards use it, and it moves with the slider.</span></div>
+    <div><b>Valhalla for Pareto too?</b><span>Prisme needs it for the car. Pareto could read its car times from the same roads: a better fit on the reference drives, and a way chosen knowing the rush hour. It is one more server to run, with 800 MB of road data for Switzerland. I would move Pareto over once Prisme's engine is in place, and keep one source of car times for both.</span></div>
     <div><b>What is free?</b><span>I would give away one site with every view and a link to share it. An account adds saved sites, the staff list, two sites side by side, what-ifs and export.</span></div>
     <div><b>The border.</b><span>For Geneva, Basel and Ticino the foreign side matters. I would ship step 1 with Switzerland only, say so on the map, and add the European grid with step 3.</span></div>
     <div><b>Where "where to live" belongs.</b><span>In Pareto, as argued above. Say if you see it as a Prisme feature for relocation services instead.</span></div>
@@ -376,7 +403,7 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
 </section>
 
 <footer>
-  <p class="note">Sources: Federal Statistical Office, STATPOP 2025 and STATENT 2024 (hectare grid); opentransportdata.swiss, timetable 2027 and P+Rail car parks; OpenStreetMap contributors (streets, lakes). Computed with MOTIS 2.11.4 and Pareto's rules on 7 December 2026.</p>
+  <p class="note">Sources: Federal Statistical Office, STATPOP 2025 and STATENT 2024 (hectare grid); opentransportdata.swiss, timetable 2027 and P+Rail car parks; City of Lausanne (park and ride car parks); OpenStreetMap contributors (streets, lakes). Computed with MOTIS 2.11.4, Valhalla 3.9.3 and Pareto's rules on 7 December 2026.</p>
 </footer>
 </div>
 
@@ -387,9 +414,10 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
   const fmt = (n) => Math.round(n).toLocaleString('en-US');
   const round3 = (n) => (n >= 10000 ? Math.round(n / 100) * 100 : n >= 1000 ? Math.round(n / 10) * 10 : Math.round(n));
   const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
+  const pctText = (a, b) => (a > 0 && pct(a, b) === 0 ? 'under 1 %' : pct(a, b) + ' %');
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const UN = 255;
-  const state = { site: 0, weight: 'res', D: 45, cap: 3, freq: 0, layer: 'time' };
+  const state = { site: 0, weight: 'wa', D: 45, cap: 3, freq: 0, layer: 'time' };
   const sites = [null, null];
   let ctxData = { lakes: [], towns: [] };
   let S = null; // current site
@@ -398,10 +426,11 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
   // --- data ------------------------------------------------------------------------------------
   const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   function unpack(d) {
-    const s = { summary: d.summary, e0: d.e0, n0: d.n0, cellM: d.cellM, site: d.site, n: d.n, carParks: d.carParks };
+    const s = { summary: d.summary, e0: d.e0, n0: d.n0, cellM: d.cellM, site: d.site, n: d.n, railParks: d.railParks, rideParks: d.rideParks, park: d.summary.parkingMinAtSite };
     for (const k in d.u16) s[k] = new Uint16Array(bytes(d.u16[k]).buffer);
     for (const k in d.u8) s[k] = bytes(d.u8[k]);
-    s.prSite = new Int16Array(bytes(d.i16.prSite).buffer);
+    s.railAt = bytes(d.at.railAt); s.rideAt = bytes(d.at.rideAt);
+    s.rideEach = d.rideEach.map(bytes); // the time by each city car park on its own
     let x0 = 1e9, x1 = 0, y0 = 1e9, y1 = 0;
     for (let i = 0; i < s.n; i++) { x0 = Math.min(x0, s.x[i]); x1 = Math.max(x1, s.x[i]); y0 = Math.min(y0, s.y[i]); y1 = Math.max(y1, s.y[i]); }
     Object.assign(s, { x0, x1, y0, y1, gw: x1 - x0 + 1, gh: y1 - y0 + 1 });
@@ -427,7 +456,7 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
       return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
     };
     colors = { css: (n) => cs.getPropertyValue(n).trim() };
-    for (const n of ['map-land', 'map-water', 'map-label', 'map-halo', 'cell-base', 'cell-dim', 't1', 't2', 't3', 't4', 't5', 'c1', 'c2', 'c3', 'c4', 'c5', 'r1', 'r2', 'r3', 'r4', 'r5', 'm-pr', 'text', 'surface']) colors[n] = hex('--' + n);
+    for (const n of ['map-land', 'map-water', 'map-label', 'map-halo', 'cell-base', 'cell-dim', 't1', 't2', 't3', 't4', 't5', 'c1', 'c2', 'c3', 'c4', 'c5', 'r1', 'r2', 'r3', 'r4', 'r5', 'a1', 'a2', 'k1', 'k2', 'text', 'surface']) colors[n] = hex('--' + n);
   }
 
   // --- the count -------------------------------------------------------------------------------
@@ -439,11 +468,14 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
   const PR_SAVING = 10;
   let R = null; // last result
   function compute() {
-    const s = S, n = s.n, w = s[state.weight], col = s.caps[state.cap], D = state.D, fmin = state.freq * 2;
+    const s = S, n = s.n, w = s[state.weight], col = s.caps[state.cap], D = state.D, fmin = state.freq * 2, park = s.park;
     const r = {
-      pt: 0, car: 0, bike: 0, catch: 0, ratio: [0, 0, 0, 0, 0], poor: 0, helped: 0, withPr: 0,
-      cumPt: new Float64Array(92), cumCar: new Float64Array(92), cumBike: new Float64Array(92), cumPr: new Float64Array(92),
-      dur: new Float64Array(18), chg: [0, 0, 0, 0], frq: [0, 0, 0, 0, 0], parks: new Float64Array(s.carParks.length), total: 0,
+      pt: 0, car: 0, bike: 0, catch: 0, ratio: [0, 0, 0, 0, 0], withRail: 0, withRide: 0,
+      carNoPark: 0, carEmpty: 0,
+      rail: 0, railBeatsCar: 0, ride: 0, rideBeatsCar: 0,
+      cumPt: new Float64Array(92), cumCar: new Float64Array(92), cumBike: new Float64Array(92), cumRail: new Float64Array(92), cumRide: new Float64Array(92),
+      dur: new Float64Array(18), chg: [0, 0, 0, 0], frq: [0, 0, 0, 0, 0],
+      railParks: new Float64Array(s.railParks.length), rideParks: new Float64Array(s.rideParks.length), rideAlone: new Float64Array(s.rideParks.length), total: 0,
     };
     const te = (s.te = s.te || new Uint8Array(n)); // public transport time under the current limits
     const cls = (s.cls = s.cls || new Uint8Array(n)); // map class per hectare
@@ -452,38 +484,49 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
       const wi = w[i];
       const t = col[i] !== UN && (fmin === 0 || s.conn[i] >= fmin) ? col[i] : UN;
       te[i] = t;
-      const k = s.car[i], b = s.bike[i];
-      const prOk = s.pr[i] !== UN && s.pr[i] <= k * 1.5;
-      const best = prOk && s.pr[i] < t ? s.pr[i] : t;
+      const k = s.car[i], b = s.bike[i], a = s.rail[i], p = s.ride[i];
+      // A car park is an option when the whole trip takes at most half as long again as the car.
+      const railOk = a !== UN && a <= k * 1.5, rideOk = p !== UN && p <= k * 1.5;
+      // It is a gain when it also saves ten minutes on public transport from the door.
+      const railGain = railOk && k <= D && (t === UN || a <= t - PR_SAVING);
+      const rideGain = rideOk && k <= D && (t === UN || p <= t - PR_SAVING);
       const rc = ratioClass(t, k);
-      const poor = k <= 60 && rc >= 2;
-      const helped = poor && prOk && (t === UN || s.pr[i] <= t - PR_SAVING);
       // map class: 0 base, 1..5 bands or classes, 6 dimmed
       let c = 0;
       if (wi > 0) {
         if (layer === 'time') c = t <= D ? band(t) : 0;
         else if (layer === 'car') c = k <= D ? band(k) : 0;
         else if (layer === 'ratio') c = k <= 60 ? rc + 1 : 0;
-        else c = helped ? 1 : poor ? 6 : 0;
+        else if (layer === 'rail') c = railGain ? (a < k ? 1 : 2) : k <= D ? 6 : 0;
+        else c = rideGain ? (p < k ? 1 : 2) : k <= D ? 6 : 0;
       }
       cls[i] = c;
       if (wi === 0) continue;
       r.total += wi;
+      const bestRail = railOk && a < t ? a : t, bestRide = rideOk && p < t ? p : t;
       if (t <= 90) { r.cumPt[t] += wi; r.dur[Math.min(17, Math.floor(t / 5))] += wi; }
       if (k <= 90) r.cumCar[k] += wi;
       if (b <= 90) r.cumBike[b] += wi;
-      if (best <= 90) r.cumPr[best] += wi;
+      if (bestRail <= 90) r.cumRail[bestRail] += wi;
+      if (bestRide <= 90) r.cumRide[bestRide] += wi;
       if (t <= D) r.pt += wi;
-      if (best <= D) r.withPr += wi;
+      if (bestRail <= D) r.withRail += wi;
+      if (bestRide <= D) r.withRide += wi;
       if (k <= D) r.car += wi;
+      if (k !== UN && k - park <= D) r.carNoPark += wi;
+      if (s.carEmpty[i] <= D) r.carEmpty += wi;
       if (b <= D) r.bike += wi;
-      if (k <= 60) { r.catch += wi; r.ratio[rc] += wi; if (poor) r.poor += wi; if (helped) { r.helped += wi; if (s.prSite[i] >= 0) r.parks[s.prSite[i]] += wi; } }
+      if (railGain) { r.rail += wi; if (a < k) r.railBeatsCar += wi; if (s.railAt[i] !== UN) r.railParks[s.railAt[i]] += wi; }
+      if (rideGain) { r.ride += wi; if (p < k) r.rideBeatsCar += wi; if (s.rideAt[i] !== UN) r.rideParks[s.rideAt[i]] += wi; }
+      // Each city car park on its own: who would gain through it were it the only one.
+      if (k <= D) for (let j = 0; j < s.rideEach.length; j++) { const q = s.rideEach[j][i]; if (q !== UN && q <= k * 1.5 && (t === UN || q <= t - PR_SAVING)) r.rideAlone[j] += wi; }
+      if (k <= 60) { r.catch += wi; r.ratio[rc] += wi; }
       // Fewest changes needed to arrive within D (whatever the limit chosen).
       if (s.pt0[i] <= D) r.chg[0] += wi; else if (s.pt1[i] <= D) r.chg[1] += wi; else if (s.pt2[i] <= D) r.chg[2] += wi; else if (s.pt[i] <= D) r.chg[3] += wi;
       // Connections an hour, among those within D under the limit on changes.
       if (col[i] <= D) { const c2 = s.conn[i]; r.frq[c2 < 2 ? 0 : c2 < 4 ? 1 : c2 < 8 ? 2 : c2 < 12 ? 3 : 4] += wi; }
     }
-    for (const a of [r.cumPt, r.cumCar, r.cumBike, r.cumPr]) for (let m = 1; m < 92; m++) a[m] += a[m - 1];
+    for (const a of [r.cumPt, r.cumCar, r.cumBike, r.cumRail, r.cumRide]) for (let m = 1; m < 92; m++) a[m] += a[m - 1];
     R = r;
   }
 
@@ -497,7 +540,7 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
     if (L === 'time') return colors['t' + c];
     if (L === 'car') return colors['c' + c];
     if (L === 'ratio') return colors['r' + c];
-    return colors['m-pr'];
+    return colors[(L === 'rail' ? 'a' : 'k') + c];
   }
   function paintCells() {
     const s = S, n = s.n, w = s[state.weight];
@@ -534,12 +577,13 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
       const left = sx(s.e0 + s.x0 * s.cellM), topY = sy(s.n0 + (s.y1 + 1) * s.cellM);
       if (pxPerHa >= 0.9) { g.imageSmoothingEnabled = false; g.drawImage(s.fine, left, topY, s.gw * pxPerHa, s.gh * pxPerHa); }
       else { g.imageSmoothingEnabled = pxPerHa * 3 < 0.9; g.drawImage(s.coarse, left, topY, s.cw * 3 * pxPerHa, s.ch * 3 * pxPerHa); }
-      if (state.layer === 'pr' && R) {
-        const max = Math.max(1, ...R.parks);
-        s.carParks.forEach((p, i) => {
-          if (R.parks[i] <= 0) return;
-          const x = sx(p.e), y = sy(p.n), rad = 4 + 12 * Math.sqrt(R.parks[i] / max);
-          g.beginPath(); g.arc(x, y, rad, 0, 6.3); g.fillStyle = rgb(colors['m-pr'], 0.25); g.fill();
+      if ((state.layer === 'rail' || state.layer === 'ride') && R) {
+        const rail = state.layer === 'rail', count = rail ? R.railParks : R.rideAlone;
+        const max = Math.max(1, ...count);
+        (rail ? s.railParks : s.rideParks).forEach((p, i) => {
+          if (rail && count[i] <= 0) return; // every city car park is drawn, the station ones when they carry someone
+          const x = sx(p.e), y = sy(p.n), rad = 4 + 12 * Math.sqrt(count[i] / max);
+          g.beginPath(); g.arc(x, y, rad, 0, 6.3); g.fillStyle = rgb(colors[rail ? 'a2' : 'k2'], 0.35); g.fill();
           g.lineWidth = 2; g.strokeStyle = rgb(colors['text']); g.stroke();
         });
       }
@@ -619,11 +663,14 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
     if (best < 0) { hideTip(); return; }
     const i = best, c = s.conn[i];
     const chg = s.pt[i] === UN ? '' : s.pt0[i] <= s.pt[i] + 2 ? ', direct' : s.pt1[i] <= s.pt[i] + 2 ? ', 1 change' : s.pt2[i] <= s.pt[i] + 2 ? ', 2 changes' : ', 3 changes or more';
-    const park = s.prSite[i] >= 0 && s.pr[i] !== UN ? `<div><span class="k">Park and rail</span> ${s.pr[i]} min, by ${esc(s.carParks[s.prSite[i]].name.replace('P+Rail ', ''))}</div>` : '';
-    showTip(`<b>${fmt(s.res[i])} residents, ${fmt(s.jobs[i])} jobs</b>
+    const short = (name) => esc(name.replace(/^P\+(Rail|R) /, '').replace(/ \(.*\)$/, ''));
+    const park = (s.railAt[i] !== UN && s.rail[i] !== UN ? `<div><span class="k">P+Rail</span> ${s.rail[i]} min, by ${short(s.railParks[s.railAt[i]].name)}</div>` : '')
+      + (s.rideAt[i] !== UN && s.ride[i] !== UN ? `<div><span class="k">P+Ride</span> ${s.ride[i]} min, by ${short(s.rideParks[s.rideAt[i]].name)}</div>` : '');
+    const drive = s.car[i] === UN ? '' : `<div class="k">${s.car[i] - s.park} driving at rush hour${s.carEmpty[i] === UN ? '' : ` (${s.carEmpty[i]} on empty roads)`}, ${s.park} to park</div>`;
+    showTip(`<b>${fmt(s.wa[i])} of working age, ${fmt(s.jobs[i])} jobs</b><div class="k">${fmt(s.res[i])} residents in all</div>
       <div><span class="k">Public transport</span> ${mins(s.pt[i])}${chg}</div>
       ${s.pt[i] === UN || c === 250 ? '' : `<div><span class="k">Connections</span> ${c >= 24 ? '12 or more' : (c / 2).toFixed(1).replace('.0', '')} an hour</div>`}
-      <div><span class="k">Car, with parking</span> ${mins(s.car[i])}</div>
+      <div><span class="k">Car, door to door</span> ${mins(s.car[i])}</div>${drive}
       ${s.bike[i] === UN ? '' : `<div><span class="k">Bike</span> ${s.bike[i]} min</div>`}${park}`, ev.clientX, ev.clientY);
   }
   document.addEventListener('pointermove', (ev) => {
@@ -633,18 +680,19 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
   });
 
   // --- words and charts ------------------------------------------------------------------------
-  const noun = () => (state.weight === 'res' ? 'residents' : 'jobs');
+  const noun = () => ({ wa: 'people of working age', res: 'residents', jobs: 'jobs' }[state.weight]);
+  const Noun = () => ({ wa: 'People of working age', res: 'Residents', jobs: 'Jobs' }[state.weight]);
   const capWords = () => ['without a change', 'with at most one change', 'with at most two changes', ''][state.cap];
   function words() {
     const r = R, name = S.summary.site.name.split(',')[0];
     const lim = [capWords(), state.freq ? `and at least ${state.freq} connections an hour` : ''].filter(Boolean).join(' ');
-    const verb = state.weight === 'res' ? 'live' : 'are';
+    const verb = state.weight === 'jobs' ? 'are' : 'live';
     const share = r.car > 0 ? r.pt / r.car : 0;
     const tail = r.car === 0 ? `The car, with ${S.summary.parkingMinAtSite} minutes to park, reaches none in that time.`
       : share >= 1 ? `The car reaches <b>${fmt(round3(r.car))}</b> in the same time: fewer.`
       : `The car reaches <b>${fmt(round3(r.car))}</b> in the same time, so public transport covers <b>${pct(r.pt, r.car)} %</b> of them.`;
     $('answer').innerHTML = `<b>${fmt(round3(r.pt))} ${noun()}</b> ${verb} within <b>${state.D} minutes</b> of ${esc(name)} by public transport${lim ? ' ' + lim : ''}. ${tail}
-      <span class="sub">By bike: ${fmt(round3(r.bike))}. With park and rail added: ${fmt(round3(r.withPr))}.</span>`;
+      <span class="sub">By bike: ${fmt(round3(r.bike))}. Public transport with P+Rail: ${fmt(round3(r.withRail))}${S.rideParks.length ? `; with P+Ride: ${fmt(round3(r.withRide))}` : ''}.</span>`;
     $('dur-out').textContent = state.D + ' min';
   }
   function legend() {
@@ -656,7 +704,8 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
     } else if (L === 'ratio') {
       h = `<b>Public transport against the car, within an hour's drive</b><div class="row">${RATIO.map((b, i) => key('r' + (i + 1), b)).join('')}</div>`;
     } else {
-      h = `<b>Where public transport from the door is no real choice</b><div class="row">${key('m-pr', 'park and rail makes it one')}${key('cell-dim', 'it does not')}<span class="key">○ car park, sized by the people it would carry</span></div>`;
+      const p = L === 'rail' ? 'a' : 'k';
+      h = `<b>${L === 'rail' ? 'P+Rail: drive to a station, then the train' : 'P+Ride: park at the edge of town, then the city\'s lines'}</b><div class="row">${key(p + '1', 'faster than the car, door to door')}${key(p + '2', 'at least 10 min faster than public transport from the door')}${key('cell-dim', 'no gain, within ' + state.D + ' min by car')}<span class="key">○ ${L === 'rail' ? 'car park, sized by the people who gain' : 'each of the city\'s car parks, sized by the people who would gain through it'}</span></div>`;
     }
     $('legend').innerHTML = h;
   }
@@ -664,7 +713,9 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
   function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(Math.max(1, v)))); for (const m of [1, 2, 2.5, 5, 10]) if (v <= m * p) return m * p; return 10 * p; }
   function reachChart() {
     const r = R, W = 340, H = 200, L = 34, T = 10, Rr = 64, B = 24, pw = W - L - Rr, ph = H - T - B;
-    const series = [['m-pt', 'Public transport', r.cumPt], ['m-car', 'Car', r.cumCar], ['m-pr', 'With park and rail', r.cumPr], ['m-bike', 'Bike', r.cumBike]];
+    const series = [['m-pt', 'Public transport', r.cumPt, 'Transit'], ['m-car', 'Car, door to door', r.cumCar, 'Car'], ['m-pr', 'Public transport or P+Rail', r.cumRail, 'P+Rail'], ['m-bike', 'Bike', r.cumBike, 'Bike']];
+    // P+Ride is dashed: its colour alone is too close to P+Rail's for some readers.
+    if (S.rideParks.length) series.push(['m-pk', 'Public transport or P+Ride', r.cumRide, 'P+Ride', '5 3']);
     const max = niceMax(Math.max(...series.map((s) => s[2][90])));
     const X = (m) => L + (m / 90) * pw, Y = (v) => T + ph - (v / max) * ph;
     let h = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="People within reach by minutes allowed, for each way of travelling">`;
@@ -674,11 +725,11 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
     // End labels, pushed apart where two lines end close together.
     const ends = series.map((s, i) => ({ i, y: Y(s[2][90]) })).sort((a, b) => a.y - b.y);
     for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 12) ends[k].y = ends[k - 1].y + 12;
-    for (const s of series) { let d = ''; for (let m = 0; m <= 90; m++) d += (m ? 'L' : 'M') + X(m).toFixed(1) + ' ' + Y(s[2][m]).toFixed(1); h += `<path d="${d}" fill="none" stroke="var(--${s[0]})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`; }
-    for (const e of ends) { const s = series[e.i]; h += `<circle cx="${X(90)}" cy="${Y(s[2][90])}" r="4" fill="var(--${s[0]})" stroke="var(--surface)" stroke-width="2"/><text class="lbl" x="${X(90) + 8}" y="${e.y + 4}">${['Transit', 'Car', 'P+Rail', 'Bike'][e.i]}</text>`; }
+    for (const s of series) { let d = ''; for (let m = 0; m <= 90; m++) d += (m ? 'L' : 'M') + X(m).toFixed(1) + ' ' + Y(s[2][m]).toFixed(1); h += `<path d="${d}" fill="none" stroke="var(--${s[0]})" stroke-width="2" stroke-linejoin="round" stroke-linecap="${s[4] ? 'butt' : 'round'}"${s[4] ? ` stroke-dasharray="${s[4]}"` : ''}/>`; }
+    for (const e of ends) { const s = series[e.i]; h += `<circle cx="${X(90)}" cy="${Y(s[2][90])}" r="4" fill="var(--${s[0]})" stroke="var(--surface)" stroke-width="2"/><text class="lbl" x="${X(90) + 8}" y="${e.y + 4}">${s[3]}</text>`; }
     h += `<g id="xh" style="display:none"><line id="xh-l" y1="${T}" y2="${T + ph}" stroke="var(--text)" stroke-width="1"/></g><rect id="xh-r" x="${L}" y="${T}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
     $('c-reach').innerHTML = h;
-    $('c-reach-sub').textContent = `${state.weight === 'res' ? 'Residents' : 'Jobs'} within reach as the minutes allowed grow. The line marks ${state.D} minutes.`;
+    $('c-reach-sub').textContent = `${Noun()} within reach as the minutes allowed grow. The line marks ${state.D} minutes.`;
     const svg = $('c-reach').firstChild, rect = svg.querySelector('#xh-r');
     rect.addEventListener('pointermove', (ev) => {
       const b = rect.getBoundingClientRect(), m = Math.max(0, Math.min(90, Math.round(((ev.clientX - b.left) / b.width) * 90)));
@@ -717,12 +768,27 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
     $('c-ratio-sub').textContent = `${fmt(round3(r.catch))} ${noun()} within an hour's drive, door to door.`;
     $('c-ratio').innerHTML = `<div class="ratio-bar" role="img" aria-label="Shares by class">${r.ratio.map((v, i) => (v > 0 ? `<span style="flex:${v};background:var(--r${i + 1})" data-tip="${esc(`<b>${RATIO[i]}</b>${fmt(v)} ${noun()}, ${pct(v, tot)} %`)}"></span>` : '')).join('')}</div>
       <div class="rows" style="margin-top:10px">${r.ratio.map((v, i) => `<div class="r"><span class="sw" style="background:var(--r${i + 1})"></span><span>${RATIO[i]}</span><span class="v">${fmt(round3(v))}</span><span class="p">${pct(v, tot)} %</span></div>`).join('')}</div>`;
-    const top = S.carParks.map((p, i) => ({ p, v: r.parks[i] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 5);
-    $('c-pr-sub').innerHTML = r.poor === 0 ? 'Public transport from the door works for everyone within an hour\'s drive.'
-      : `For ${fmt(round3(r.poor))} ${noun()} within an hour's drive, public transport from the door takes more than 1.5 times the car, or does not exist. Park and rail brings <b style="color:var(--text)">${fmt(round3(r.helped))} of them (${pct(r.helped, r.poor)} %)</b> under that mark.`;
-    $('c-pr').innerHTML = top.length ? `<div class="parks">${top.map((x) => `<div class="r"><span>${esc(x.p.name.replace('P+Rail ', ''))} <span class="n">· ${x.p.capacity == null ? '?' : x.p.capacity} spaces</span></span><span><b>${fmt(round3(x.v))}</b></span><div class="bar"><i style="width:${Math.max(2, (x.v / top[0].v) * 100)}%"></i></div></div>`).join('')}</div>` : '';
+    // The car: what the rush hour and the parking take away.
+    const park = S.park, carRows = [['On empty roads, parked at the door', r.carEmpty, false], ['At rush hour, parked at the door', r.carNoPark, false], [`At rush hour, with ${park} min to park`, r.car, true]];
+    const carMax = Math.max(1, ...carRows.map((x) => x[1]));
+    $('c-car-sub').textContent = `${Noun()} within ${D} minutes by car. The last line is the one used everywhere on this page.`;
+    $('c-car').innerHTML = `<div class="hbars">${carRows.map((x) => `<div class="r${x[2] ? ' is-used' : ''}" data-tip="${esc(`<b>${x[0]}</b>${fmt(x[1])} ${noun()} within ${D} minutes`)}"><span>${x[0]}</span><span><b>${fmt(round3(x[1]))}</b></span><div class="bar"><i style="width:${Math.max(1, (x[1] / carMax) * 100)}%"></i></div></div>`).join('')}</div>`;
+    // The two kinds of car park, each on its own.
+    const short = (name) => esc(name.replace(/^P\+(Rail|R) /, '').replace(/ \(.*\)$/, ''));
+    const meta = (p) => `${p.capacity == null ? '?' : fmt(p.capacity)} spaces · ${p.onward} min on to the site`;
+    const bars = (rows, ride) => `<div class="parks${ride ? ' ride' : ''}">${rows.map((x) => `<div class="r"><span>${short(x.p.name)} <span class="n">· ${meta(x.p)}${x.note || ''}</span></span><span><b>${fmt(round3(x.v))}</b></span><div class="bar"><i style="width:${x.v > 0 ? Math.max(2, (x.v / rows[0].v) * 100) : 0}%"></i></div></div>`).join('')}</div>`;
+    const railTop = S.railParks.map((p, i) => ({ p, v: r.railParks[i] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 5);
+    $('c-rail').innerHTML = railTop.length ? bars(railTop, false) : '';
+    // Every city car park is listed, by the people who would gain through it were it the only one.
+    const rideAll = S.rideParks.map((p, i) => ({ p, v: r.rideAlone[i], note: r.rideParks[i] > 0 ? ` · the fastest for ${fmt(round3(r.rideParks[i]))}` : '' })).sort((a, b) => b.v - a.v);
+    $('c-ride').innerHTML = rideAll.length ? `<p>Each of the city's ${rideAll.length} car parks on its own: the people who would gain through it.</p>` + bars(rideAll, true) : '';
+    const gain = (v, beats) => `<b style="color:var(--text)">${fmt(round3(v))} (${pctText(v, r.car)})</b> would gain: at least ten minutes saved on public transport from the door, for no more than half as long again as the car. ${beats > 0 ? `For ${fmt(round3(beats))} of them it is faster than the car as well.` : 'For none of them is it faster than the car.'}`;
+    const pool = `Of the ${fmt(round3(r.car))} ${noun()} the car reaches within ${D} minutes, `;
+    $('c-rail-sub').innerHTML = r.car === 0 ? `The car reaches no one within ${D} minutes.` : r.rail === 0 ? pool + 'none would gain from driving to a station.' : pool + gain(r.rail, r.railBeatsCar);
+    $('c-ride-sub').innerHTML = !S.rideParks.length ? 'No city park and ride within 8 km of this site in the data, which holds Lausanne\'s five so far.'
+      : r.car === 0 ? `The car reaches no one within ${D} minutes.` : r.ride === 0 ? pool + 'none would gain from a city park and ride.' : pool + gain(r.ride, r.rideBeatsCar).replace('would gain:', 'would gain through at least one car park:');
     const at = [15, 30, 45, 60, 90], row = (name, a) => `<tr><td>${name}</td>${at.map((m) => `<td class="num">${fmt(a[m])}</td>`).join('')}</tr>`;
-    $('tbl').innerHTML = `<table><thead><tr><th>${state.weight === 'res' ? 'Residents' : 'Jobs'} within</th>${at.map((m) => `<th class="num">${m} min</th>`).join('')}</tr></thead><tbody>${row('Public transport', r.cumPt)}${row('Car, with parking', r.cumCar)}${row('Public transport or park and rail', r.cumPr)}${row('Bike', r.cumBike)}</tbody></table>`;
+    $('tbl').innerHTML = `<table><thead><tr><th>${Noun()} within</th>${at.map((m) => `<th class="num">${m} min</th>`).join('')}</tr></thead><tbody>${row('Public transport', r.cumPt)}${row('Car at rush hour, with parking', r.cumCar)}${row('Public transport or P+Rail', r.cumRail)}${S.rideParks.length ? row('Public transport or P+Ride', r.cumRide) : ''}${row('Bike', r.cumBike)}</tbody></table>`;
   }
 
   // --- wiring ----------------------------------------------------------------------------------
