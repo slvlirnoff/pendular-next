@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { compare, connections, type CommuteRequest, type ConnectionsRequest } from '@pareto/engine';
 import { buildDeps, readConfig } from './deps.js';
 import { httpGet } from './httpGet.js';
+import { pathsRoutes } from './paths.js';
 import { parseConnections, parseRequest } from './validate.js';
 
 const cfg = readConfig();
@@ -72,6 +73,14 @@ app.post('/api/connections', async (c) => {
     return c.json({ error: 'search failed' }, 502);
   }
 });
+
+// Paths, the trip planner on a map (apps/paths): its API, and the built site under /paths/.
+app.route('/api/paths', pathsRoutes(cfg));
+const pathsSite = { root: '../paths/dist' };
+app.use('/paths/*', serveStatic({ ...pathsSite, rewriteRequestPath: (path) => path.replace(/^\/paths/, '') }));
+app.get('/paths/:lang{fr|de|it|en}/*', serveStatic({ ...pathsSite, path: 'index.html' }));
+app.get('/paths/:lang{fr|de|it|en}', serveStatic({ ...pathsSite, path: 'index.html' }));
+app.get('/paths', (c) => c.redirect('/paths/'));
 
 // The redesigned site (apps/web-next), when built, beside the current one: /next/fr/… It takes
 // its pictograms, fonts and map style from the current site at the root.

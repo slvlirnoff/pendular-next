@@ -5,10 +5,11 @@
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -b packages/engine apps/api && pnpm --filter @pareto/web typecheck && pnpm --filter @pareto/web-next typecheck",
+    "typecheck": "tsc -b packages/engine apps/api && pnpm --filter @pareto/web typecheck && pnpm --filter @pareto/web-next typecheck && pnpm --filter @pareto/paths-web typecheck",
     "dev:api": "pnpm --filter @pareto/api dev",
     "dev:web": "pnpm --filter @pareto/web dev",
     "dev:web-next": "pnpm --filter @pareto/web-next dev",
+    "dev:paths": "pnpm --filter @pareto/paths-web dev",
     "build": "pnpm -r build"
   },
   "devDependencies": {

@@ -1,0 +1,468 @@
+import { decodePolyline, localToUtc, mapMode, stationId } from '@pareto/engine';
+import type { LatLon, LegMode } from '@pareto/engine/types';
+import type {
+  Departure,
+  Endpoint,
+  LineRef,
+  MapStop,
+  Notice,
+  PathsPlace,
+  PathsProvider,
+  Run,
+  StopBoard,
+  StopLine,
+  TransitGroup,
+  Trip,
+  TripLeg,
+  TripOptions,
+  TripStop,
+  TripsAnswer,
+  TripsQuery,
+} from './types.js';
+import { TRANSIT_GROUPS } from './types.js';
+
+/** The shapes of the MOTIS answers that Paths reads. */
+interface MAlert {
+  headerText: string;
+  descriptionText: string;
+  url?: string;
+  severityLevel?: string;
+}
+interface MPlace {
+  name: string;
+  stopId?: string;
+  parentId?: string;
+  lat: number;
+  lon: number;
+  importance?: number;
+  arrival?: string;
+  departure?: string;
+  scheduledArrival?: string;
+  scheduledDeparture?: string;
+  track?: string;
+  scheduledTrack?: string;
+  cancelled?: boolean;
+  modes?: string[];
+  alerts?: MAlert[];
+}
+interface MMatch {
+  type: 'STOP' | 'ADDRESS' | 'PLACE';
+  name: string;
+  id: string;
+  lat: number;
+  lon: number;
+  street?: string;
+  houseNumber?: string;
+  zip?: string;
+  areas?: { name: string; adminLevel: number; default?: boolean }[];
+  modes?: string[];
+}
+interface MStopTime {
+  place: MPlace;
+  mode: string;
+  realTime: boolean;
+  headsign: string;
+  tripTo?: MPlace;
+  agencyName?: string;
+  tripId: string;
+  routeShortName?: string;
+  tripShortName?: string;
+  displayName?: string;
+  cancelled?: boolean;
+  tripCancelled?: boolean;
+}
+interface MLeg {
+  mode: string;
+  from: MPlace;
+  to: MPlace;
+  duration: number;
+  startTime: string;
+  endTime: string;
+  scheduledStartTime: string;
+  scheduledEndTime: string;
+  realTime: boolean;
+  distance?: number;
+  headsign?: string;
+  category?: { id: string; name: string; shortName: string };
+  agencyName?: string;
+  tripId?: string;
+  routeShortName?: string;
+  tripShortName?: string;
+  displayName?: string;
+  cancelled?: boolean;
+  intermediateStops?: MPlace[];
+  legGeometry?: { points: string; precision: number };
+  alerts?: MAlert[];
+  bikesAllowed?: boolean;
+  wheelchairAccessible?: 'ACCESSIBLE' | 'NOT_ACCESSIBLE';
+}
+interface MItinerary {
+  duration: number;
+  startTime: string;
+  endTime: string;
+  transfers: number;
+  legs: MLeg[];
+}
+interface MPlan {
+  direct?: MItinerary[];
+  itineraries?: MItinerary[];
+  nextPageCursor?: string;
+  previousPageCursor?: string;
+}
+
+export interface MotisPathsOptions {
+  baseUrl: string;
+  timezone: string;
+  fetch?: typeof fetch;
+  /** The clock of the service; the real one when absent. */
+  now?: () => Date;
+  /** The timetable says which vehicles carry bikes (GTFS bikes_allowed). Without it, none is left out. */
+  bikeCarriage?: boolean;
+}
+
+const STREET = new Set<LegMode>(['walk', 'bike', 'ebike', 'sharedBike', 'car']);
+const latlon = (p: LatLon) => `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
+const minute = (iso: string) => iso.slice(0, 16);
+
+/** Walking speeds, metres per second: an unhurried walker, and one who knows the way. */
+const WALK_SPEED = { slow: 0.9, fast: 1.6 } as const;
+/** A slow walker gets half as much time again to change. */
+const SLOW_TRANSFER_FACTOR = 1.5;
+/** How far the first stop may be, in seconds, by the way of getting there. */
+const ACCESS_MAX_S = { walk: 15 * 60, bike: 20 * 60, car: 30 * 60 } as const;
+/**
+ * On foot, the same distance takes a slow walker or a wheelchair longer: without more time,
+ * a stop 12 minutes away at a normal pace is out of reach and nothing is found.
+ */
+const SLOW_WALK_MAX_S = 25 * 60;
+const STEP_FREE_WALK_MAX_S = 30 * 60;
+/** The whole way without public transport is offered up to this long, in seconds. */
+const DIRECT_MAX_S = { walk: 45 * 60, bike: 60 * 60, car: 90 * 60 } as const;
+const MODES_OF: Record<TransitGroup, string[]> = {
+  rail: ['RAIL'],
+  tram: ['TRAM', 'SUBWAY'],
+  bus: ['BUS', 'COACH'],
+  boat: ['FERRY'],
+  cable: ['FUNICULAR', 'AERIAL_LIFT'],
+};
+const STREET_MODE = { walk: 'WALK', bike: 'BIKE', car: 'CAR' } as const;
+
+/**
+ * The MOTIS parameters of a trip search, from the traveller's options. `bikeCarriage`: the
+ * timetable says which vehicles carry bikes, so that the others can be left out.
+ */
+export function planParams(o: TripOptions, bikeCarriage = false): Record<string, string | number | boolean> {
+  const access = o.bikeAlong ? 'bike' : o.access;
+  const egress = o.bikeAlong ? 'bike' : o.egress;
+  // The whole way by the means of getting to the stop, except by car: Paths plans public transport.
+  const direct = access === 'bike' ? 'bike' : 'walk';
+  const all = TRANSIT_GROUPS.every((g) => o.modes.includes(g));
+  const walkMax = o.stepFree ? STEP_FREE_WALK_MAX_S : o.walk === 'slow' ? SLOW_WALK_MAX_S : ACCESS_MAX_S.walk;
+  const reach = (by: 'walk' | 'bike' | 'car') => (by === 'walk' ? walkMax : ACCESS_MAX_S[by]);
+  return {
+    ...(o.maxChanges !== null ? { maxTransfers: o.maxChanges } : {}),
+    ...(o.walk !== 'normal' ? { pedestrianSpeed: WALK_SPEED[o.walk] } : {}),
+    ...(o.walk === 'slow' ? { transferTimeFactor: SLOW_TRANSFER_FACTOR } : {}),
+    ...(o.stepFree ? { pedestrianProfile: 'WHEELCHAIR' } : {}),
+    ...(o.bikeAlong && bikeCarriage ? { requireBikeTransport: true } : {}),
+    ...(access !== 'walk' ? { preTransitModes: STREET_MODE[access] } : {}),
+    ...(egress !== 'walk' ? { postTransitModes: STREET_MODE[egress] } : {}),
+    ...(reach(access) !== ACCESS_MAX_S.walk ? { maxPreTransitTime: reach(access) } : {}),
+    ...(reach(egress) !== ACCESS_MAX_S.walk ? { maxPostTransitTime: reach(egress) } : {}),
+    directModes: STREET_MODE[direct],
+    maxDirectTime: DIRECT_MAX_S[direct],
+    ...(all ? {} : { transitModes: o.modes.flatMap((g) => MODES_OF[g]).join(',') }),
+  };
+}
+
+function notices(alerts: MAlert[] | undefined): Notice[] | undefined {
+  if (!alerts?.length) return undefined;
+  const seen = new Set<string>();
+  const out: Notice[] = [];
+  for (const a of alerts) {
+    const title = (a.headerText || a.descriptionText || '').trim();
+    if (!title || seen.has(title)) continue;
+    seen.add(title);
+    const text = a.descriptionText?.trim();
+    out.push({
+      title,
+      ...(text && text !== title ? { text } : {}),
+      ...(a.url ? { url: a.url } : {}),
+      severity: a.severityLevel === 'SEVERE' ? 'severe' : a.severityLevel === 'WARNING' ? 'warning' : 'info',
+    });
+  }
+  return out.length ? out : undefined;
+}
+
+const modesOf = (modes: string[] | undefined): LegMode[] => [...new Set((modes ?? []).map(mapMode))];
+/** The station of a platform: departures and trips are asked for the whole station. */
+const stationRef = (p: { stopId?: string; parentId?: string }) => p.parentId ?? p.stopId;
+
+function lineOf(l: { mode: string; displayName?: string; routeShortName?: string; tripShortName?: string; category?: { shortName: string }; agencyName?: string }): LineRef {
+  return {
+    name: l.displayName ?? l.routeShortName ?? l.tripShortName ?? l.category?.shortName ?? '',
+    ...(l.category?.shortName ? { category: l.category.shortName } : {}),
+    ...(l.agencyName ? { operator: l.agencyName } : {}),
+    mode: mapMode(l.mode),
+  };
+}
+
+function tripStop(p: MPlace): TripStop {
+  const ref = stationRef(p);
+  const platform = p.track ?? p.scheduledTrack;
+  return {
+    name: p.name,
+    lat: p.lat,
+    lon: p.lon,
+    ...(stationId(p) ? { stopId: stationId(p) } : {}),
+    ...(ref ? { ref } : {}),
+    ...(platform ? { platform } : {}),
+    ...(p.track && p.scheduledTrack && p.track !== p.scheduledTrack ? { platformChanged: true } : {}),
+    ...(p.arrival ? { arrival: p.arrival } : {}),
+    ...(p.departure ? { departure: p.departure } : {}),
+    ...(p.scheduledArrival ? { scheduledArrival: p.scheduledArrival } : {}),
+    ...(p.scheduledDeparture ? { scheduledDeparture: p.scheduledDeparture } : {}),
+    ...(p.cancelled ? { cancelled: true } : {}),
+  };
+}
+
+function pathLengthM(g: [number, number][]): number {
+  let m = 0;
+  for (let i = 1; i < g.length; i++) {
+    const [lon1, lat1] = g[i - 1]!;
+    const [lon2, lat2] = g[i]!;
+    const x = (lon2 - lon1) * Math.cos(((lat1 + lat2) / 2) * (Math.PI / 180));
+    m += Math.hypot(x, lat2 - lat1) * 111_320;
+  }
+  return m;
+}
+
+function tripLeg(l: MLeg, streetAs?: LegMode): TripLeg {
+  const mapped = mapMode(l.mode);
+  const mode = streetAs && STREET.has(mapped) ? streetAs : mapped;
+  const transit = !STREET.has(mode);
+  const geometry = l.legGeometry ? decodePolyline(l.legGeometry.points, l.legGeometry.precision) : undefined;
+  const n = notices([...(l.alerts ?? []), ...(l.from.alerts ?? []), ...(l.to.alerts ?? [])]);
+  return {
+    mode,
+    from: tripStop(l.from),
+    to: tripStop(l.to),
+    departure: l.startTime,
+    arrival: l.endTime,
+    scheduledDeparture: l.scheduledStartTime ?? l.startTime,
+    scheduledArrival: l.scheduledEndTime ?? l.endTime,
+    realTime: l.realTime === true,
+    durationMin: Math.round(l.duration / 60),
+    distanceM: Math.round(l.distance ?? (geometry ? pathLengthM(geometry) : 0)),
+    ...(transit ? { line: { ...lineOf(l), ...(l.headsign ? { headsign: l.headsign } : {}) } } : {}),
+    ...(transit && l.tripId ? { tripId: l.tripId } : {}),
+    ...(transit && l.intermediateStops?.length ? { intermediateStops: l.intermediateStops.map(tripStop) } : {}),
+    ...(geometry ? { geometry } : {}),
+    ...(l.cancelled ? { cancelled: true } : {}),
+    ...(n ? { notices: n } : {}),
+    // Said only when the timetable says so: without the information, MOTIS answers "no".
+    ...(transit && l.wheelchairAccessible === 'ACCESSIBLE' ? { wheelchair: true } : {}),
+    ...(transit && l.bikesAllowed === true ? { bikes: true } : {}),
+  };
+}
+
+/** The same connection of the timetable has the same id on any day it is looked up again. */
+export function tripId(legs: Pick<TripLeg, 'mode' | 'line'>[], departure: string, arrival: string): string {
+  const lines = legs.filter((l) => l.line).map((l) => l.line!.name.replace(/[^A-Za-z0-9]/g, '') || l.mode);
+  const stamp = (iso: string) => minute(new Date(iso).toISOString()).replace(/[-:T]/g, '');
+  return `${stamp(departure)}-${stamp(arrival).slice(8)}-${lines.join('.') || 'direct'}`;
+}
+
+function toTrip(it: MItinerary, streetAs?: LegMode): Trip {
+  const legs = it.legs.map((l) => tripLeg(l, streetAs));
+  return {
+    id: tripId(legs, it.startTime, it.endTime),
+    departure: it.startTime,
+    arrival: it.endTime,
+    durationMin: Math.round(it.duration / 60),
+    changes: it.transfers,
+    legs,
+  };
+}
+
+/** "Rue de Bourg 12" and "1003 Lausanne" of a geocoder match. */
+function placeOf(m: MMatch): PathsPlace {
+  const town = m.areas?.find((a) => a.default)?.name ?? m.areas?.[0]?.name;
+  if (m.type === 'STOP') return { name: m.name, kind: 'stop', lat: m.lat, lon: m.lon, stopId: m.id, ...(m.modes?.length ? { modes: modesOf(m.modes) } : {}) };
+  const name = m.type === 'ADDRESS' ? [m.street ?? m.name, m.houseNumber].filter(Boolean).join(' ') : m.name;
+  const detail = town && town !== name ? [m.zip, town].filter(Boolean).join(' ') : undefined;
+  return { name, kind: m.type === 'ADDRESS' ? 'address' : 'place', lat: m.lat, lon: m.lon, ...(detail ? { detail } : {}) };
+}
+
+const flatM = (a: LatLon, b: LatLon) => Math.hypot((a.lat - b.lat) * 111_320, (a.lon - b.lon) * 111_320 * Math.cos((a.lat * Math.PI) / 180));
+/** A click this close to a stop means the stop. Metres. */
+const STOP_CLICK_M = 35;
+/** A click further than this from any address is a bare point of the map. Metres. */
+const ADDRESS_CLICK_M = 120;
+
+/** Paths on MOTIS: the routing engine Pareto runs on, asked for the day's timetable. */
+export class MotisPaths implements PathsProvider {
+  private readonly f: typeof fetch;
+  private readonly now: () => Date;
+  constructor(private readonly o: MotisPathsOptions) {
+    this.f = o.fetch ?? fetch;
+    this.now = o.now ?? (() => new Date());
+  }
+
+  private async get<T>(path: string, params: Record<string, string | number | boolean | undefined>): Promise<T> {
+    const url = new URL(path, this.o.baseUrl);
+    for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, String(v));
+    const res = await this.f(url);
+    if (!res.ok) throw new Error(`MOTIS ${path} ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    return (await res.json()) as T;
+  }
+
+  /** The instant of a local "YYYY-MM-DDTHH:MM"; the service's clock without one. */
+  private instant(local: string | undefined): Date {
+    if (!local) return this.now();
+    const [date, time] = local.split('T') as [string, string];
+    return localToUtc(date, time, this.o.timezone);
+  }
+
+  async places(q: { text: string; lang: string; near?: LatLon }): Promise<PathsPlace[]> {
+    const matches = await this.get<MMatch[]>('/api/v1/geocode', {
+      text: q.text,
+      language: q.lang,
+      ...(q.near ? { place: latlon(q.near), placeBias: 1 } : {}),
+    });
+    const seen = new Set<string>();
+    const out: PathsPlace[] = [];
+    for (const m of matches) {
+      const p = placeOf(m);
+      const key = `${p.kind}|${p.name}|${p.detail ?? ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(p);
+      if (out.length === 8) break;
+    }
+    return out;
+  }
+
+  async placeAt(q: { at: LatLon; lang: string }): Promise<PathsPlace> {
+    const matches = await this.get<MMatch[]>('/api/v1/reverse-geocode', { place: latlon(q.at), numResults: 6 }).catch(() => [] as MMatch[]);
+    const near = matches.map((m) => ({ m, d: flatM(q.at, m) })).sort((a, b) => a.d - b.d);
+    const stop = near.find((x) => x.m.type === 'STOP' && x.d <= STOP_CLICK_M);
+    if (stop) return placeOf(stop.m);
+    const other = near.find((x) => x.m.type !== 'STOP' && x.d <= ADDRESS_CLICK_M);
+    // The point keeps its own position: the trip starts where the map was touched.
+    if (other) return { ...placeOf(other.m), lat: q.at.lat, lon: q.at.lon };
+    return { name: '', kind: 'point', lat: q.at.lat, lon: q.at.lon };
+  }
+
+  async stopsIn(q: { min: LatLon; max: LatLon; lang: string }): Promise<MapStop[]> {
+    // Grouped: one point per station, where the timetable puts it, with all that calls there.
+    const res = await this.get<MPlace[]>('/api/v6/map/stops', { min: latlon(q.min), max: latlon(q.max), grouped: true, language: q.lang });
+    return res.flatMap((p) => (p.stopId ? [{ name: p.name, lat: p.lat, lon: p.lon, stopId: p.stopId, modes: modesOf(p.modes), importance: p.importance ?? 0 }] : []));
+  }
+
+  async departures(q: { stopId: string; time?: string; n: number; cursor?: string; lang: string }): Promise<StopBoard> {
+    const now = this.now();
+    const res = await this.get<{ stopTimes: MStopTime[]; place: MPlace; nextPageCursor?: string }>('/api/v6/stoptimes', {
+      stopId: q.stopId,
+      time: this.instant(q.time).toISOString(),
+      n: q.n,
+      language: q.lang,
+      ...(q.cursor ? { pageCursor: q.cursor } : {}),
+    });
+    const departures: Departure[] = res.stopTimes.map((s) => {
+      const platform = s.place.track ?? s.place.scheduledTrack;
+      const n = notices(s.place.alerts);
+      return {
+        tripId: s.tripId,
+        line: lineOf(s),
+        headsign: s.headsign || s.tripTo?.name || '',
+        time: s.place.departure ?? s.place.scheduledDeparture ?? '',
+        scheduled: s.place.scheduledDeparture ?? s.place.departure ?? '',
+        realTime: s.realTime === true,
+        cancelled: s.cancelled === true || s.tripCancelled === true,
+        ...(platform ? { platform } : {}),
+        ...(s.place.track && s.place.scheduledTrack && s.place.track !== s.place.scheduledTrack ? { platformChanged: true } : {}),
+        stopName: s.place.name,
+        ...(n ? { notices: n } : {}),
+      };
+    });
+    return {
+      stop: { name: res.place.name, kind: 'stop', lat: res.place.lat, lon: res.place.lon, stopId: stationRef(res.place) ?? q.stopId, ...(res.place.modes?.length ? { modes: modesOf(res.place.modes) } : {}) },
+      now: now.toISOString(),
+      departures: departures.filter((d) => d.time),
+      lines: stopLines(departures),
+      ...(res.nextPageCursor ? { later: res.nextPageCursor } : {}),
+      ...(notices(res.place.alerts) ? { notices: notices(res.place.alerts) } : {}),
+    };
+  }
+
+  async trips(q: TripsQuery): Promise<TripsAnswer> {
+    const now = this.now();
+    const end = (e: Endpoint) => e.stopId ?? latlon(e);
+    const params = planParams(q.options, this.o.bikeCarriage === true);
+    const ask = (fromPlace: string, toPlace: string) =>
+      this.get<MPlan>('/api/v6/plan', {
+        fromPlace,
+        toPlace,
+        time: this.instant(q.time).toISOString(),
+        arriveBy: q.arriveBy,
+        detailedTransfers: false,
+        language: q.lang,
+        ...params,
+        ...(q.cursor ? { pageCursor: q.cursor } : {}),
+      });
+    // A link kept for months may hold the id of a stop the new timetable names otherwise:
+    // its position still stands.
+    const res = await ask(end(q.from), end(q.to)).catch((e: unknown) => {
+      if (!q.from.stopId && !q.to.stopId) throw e;
+      return ask(latlon(q.from), latlon(q.to));
+    });
+    const street = params.directModes === 'BIKE' ? 'bike' : 'walk';
+    const seen = new Set<string>();
+    const trips = (res.itineraries ?? [])
+      .map((it) => toTrip(it))
+      .filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true)))
+      .sort((a, b) => a.departure.localeCompare(b.departure) || a.arrival.localeCompare(b.arrival));
+    return {
+      now: now.toISOString(),
+      trips,
+      direct: (res.direct ?? []).slice(0, 1).map((it) => toTrip(it, street)),
+      ...(q.options.bikeAlong && !this.o.bikeCarriage ? { notes: ['bikeCarriageUnknown' as const] } : {}),
+      ...(res.previousPageCursor ? { earlier: res.previousPageCursor } : {}),
+      ...(res.nextPageCursor ? { later: res.nextPageCursor } : {}),
+    };
+  }
+
+  async run(q: { tripId: string; lang: string }): Promise<Run | null> {
+    const it = await this.get<MItinerary>('/api/v6/trip', { tripId: q.tripId, language: q.lang }).catch(() => null);
+    const legs = it?.legs.filter((l) => !STREET.has(mapMode(l.mode))) ?? [];
+    const first = legs[0];
+    if (!first) return null;
+    const stops = legs.flatMap((l, i) => [...(i === 0 ? [l.from] : []), ...(l.intermediateStops ?? []), l.to]).map(tripStop);
+    const n = notices(legs.flatMap((l) => l.alerts ?? []));
+    return {
+      tripId: q.tripId,
+      line: lineOf(first),
+      headsign: first.headsign ?? stops[stops.length - 1]?.name ?? '',
+      stops,
+      geometry: legs.flatMap((l) => (l.legGeometry ? decodePolyline(l.legGeometry.points, l.legGeometry.precision) : [])),
+      ...(n ? { notices: n } : {}),
+    };
+  }
+}
+
+const MODE_ORDER: LegMode[] = ['rail', 'metro', 'tram', 'bus', 'boat', 'funicular', 'cableway'];
+
+/** The lines among some departures, each with where it goes: trains first, then by number. */
+export function stopLines(departures: Pick<Departure, 'line' | 'headsign'>[]): StopLine[] {
+  const lines = new Map<string, StopLine>();
+  for (const d of departures) {
+    if (!d.line.name) continue;
+    const key = `${d.line.mode}|${d.line.name}`;
+    const line = lines.get(key) ?? { ...d.line, towards: [] };
+    if (d.headsign && !line.towards.includes(d.headsign)) line.towards.push(d.headsign);
+    lines.set(key, line);
+  }
+  const rank = (m: LegMode) => (MODE_ORDER.indexOf(m) + 1 || MODE_ORDER.length + 1);
+  return [...lines.values()].sort((a, b) => rank(a.mode) - rank(b.mode) || a.name.localeCompare(b.name, 'en', { numeric: true }));
+}

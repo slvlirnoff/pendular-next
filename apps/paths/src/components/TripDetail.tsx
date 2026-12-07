@@ -1,0 +1,237 @@
+import { Fragment, useState } from 'react';
+import { ticketUrl } from '@pareto/paths/ticket';
+import type { Trip, TripLeg, TripStop } from '@pareto/paths/types';
+import { duration, hhmm } from '@web/lib/format.js';
+import { CONFIG } from '../config.js';
+import { isRide, legCoords, type Coord } from '../lib/mapdata.js';
+import { dayLabel, delayMin, distance } from '../lib/time.js';
+import { track } from '../lib/track.js';
+import { useI18n, type K } from '../i18n/index.js';
+import { platformLabel } from './Departures.js';
+import { Back, Forward, Share } from './Icons.js';
+import { LegChain, LineBadge, ModeIcon } from './LineBadge.js';
+import { Notices } from './Notices.js';
+import { changesLabel } from './Results.js';
+
+interface Props {
+  trip: Trip;
+  /** The names of the two ends as the traveller chose them: the timetable does not know a door. */
+  fromName: string;
+  toName: string;
+  /** The address that opens this very connection again. */
+  shareUrl: () => string;
+  onBack: () => void;
+  onPrev: (() => void) | null;
+  onNext: (() => void) | null;
+  /** Shows a part of the trip on the map. */
+  onShow: (coords: Coord[]) => void;
+  onStop: (s: TripStop) => void;
+}
+
+/** One connection in full: where to be and when, stop by stop. */
+export function TripDetail(props: Props) {
+  const { t, lang } = useI18n();
+  const { trip } = props;
+  const [copied, setCopied] = useState(false);
+  const ticket = ticketUrl(CONFIG.ticketUrl, trip, lang);
+
+  const share = async () => {
+    const url = props.shareUrl();
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ url });
+        track({ event: 'share', how: 'native' });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      track({ event: 'share', how: 'copy' });
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // The traveller closed the share sheet, or the browser refused: nothing to say.
+    }
+  };
+
+  return (
+    <article className="card trip-detail" aria-labelledby="trip-h">
+      <header className="card-head">
+        <button type="button" className="icon-button is-plain" aria-label={t('p.trip.back')} title={t('p.trip.back')} onClick={props.onBack}>
+          <Back />
+        </button>
+        <div className="card-title">
+          <h2 id="trip-h" tabIndex={-1}>
+            {hhmm(trip.departure)} <span aria-hidden="true">→</span> {hhmm(trip.arrival)}
+          </h2>
+          <p>
+            {dayLabel(trip.departure, lang)} · {duration(trip.durationMin)} · {trip.legs.some(isRide) ? changesLabel(trip.changes, t) : distance(trip.legs.reduce((m, l) => m + l.distanceM, 0))}
+          </p>
+        </div>
+        <div className="stepper">
+          <button type="button" className="icon-button is-plain" aria-label={t('p.trip.prev')} title={t('p.trip.prev')} disabled={!props.onPrev} onClick={props.onPrev ?? undefined}>
+            <Back />
+          </button>
+          <button type="button" className="icon-button is-plain" aria-label={t('p.trip.next')} title={t('p.trip.next')} disabled={!props.onNext} onClick={props.onNext ?? undefined}>
+            <Forward />
+          </button>
+        </div>
+      </header>
+      <div className="trip-summary">
+        <LegChain legs={trip.legs} />
+      </div>
+      <Timeline {...props} />
+      <div className="actions">
+        {ticket && (
+          <a className="button is-primary" href={ticket} target="_blank" rel="noreferrer" onClick={() => track({ event: 'ticket_click' })}>
+            {t('p.trip.ticket')}
+          </a>
+        )}
+        <button type="button" className="button" onClick={share}>
+          <Share />
+          {t('p.trip.share')}
+        </button>
+      </div>
+      <p className="sr-only" role="status">
+        {copied ? t('p.trip.copied') : ''}
+      </p>
+      {copied && (
+        <p className="toast" aria-hidden="true">
+          {t('p.trip.copied')}
+        </p>
+      )}
+    </article>
+  );
+}
+
+function Time({ at, scheduled }: { at: string; scheduled?: string }) {
+  const late = scheduled ? delayMin(at, scheduled) : 0;
+  return (
+    <span className="tl-time">
+      {hhmm(scheduled ?? at)}
+      {late > 0 && <span className="late">+{late}</span>}
+    </span>
+  );
+}
+
+function Timeline({ trip, fromName, toName, onShow, onStop }: Props) {
+  const { t } = useI18n();
+  const legs = trip.legs;
+  const last = legs.length - 1;
+  return (
+    <ol className="timeline">
+      {legs.map((l, i) => {
+        if (isRide(l)) return <Ride key={i} leg={l} final={i === last} onShow={onShow} onStop={onStop} />;
+        const prev = legs[i - 1];
+        const next = legs[i + 1];
+        const between = prev && next && isRide(prev) && isRide(next);
+        // Between two vehicles: how long there is to change, and the walk when there is one to speak of.
+        const gap = between ? Math.round((new Date(next.departure).getTime() - new Date(prev.arrival).getTime()) / 60000) : 0;
+        const walk = `${t(`p.leg.${l.mode === 'bike' || l.mode === 'car' ? l.mode : 'walk'}` as K, { min: duration(l.durationMin) })}${l.distanceM >= 50 ? ` · ${distance(l.distanceM)}` : ''}`;
+        const worthSaying = l.durationMin >= 2 || l.from.name !== l.to.name;
+        return (
+          <Fragment key={i}>
+            {i === 0 && (
+              <li className="tl-stop">
+                <Time at={l.departure} />
+                <span className="tl-dot" aria-hidden="true" />
+                <strong className="tl-name">{fromName}</strong>
+              </li>
+            )}
+            <li className={`tl-leg tl-${l.mode === 'walk' ? 'walk' : 'street'}`}>
+              <span className="tl-time" />
+              <span className="tl-line" aria-hidden="true" />
+              <button type="button" className="tl-body is-button" onClick={() => onShow(legCoords(l))} title={t('p.trip.showOnMap')}>
+                {between ? (
+                  <span>
+                    {t('p.trip.change', { min: duration(gap) })}
+                    {worthSaying ? ` · ${walk}` : ''}
+                  </span>
+                ) : (
+                  <>
+                    <ModeIcon mode={l.mode} size={20} />
+                    <span>{walk}</span>
+                  </>
+                )}
+              </button>
+            </li>
+            {i === last && (
+              <li className="tl-stop is-end">
+                <Time at={l.arrival} />
+                <span className="tl-dot" aria-hidden="true" />
+                <strong className="tl-name">{toName}</strong>
+              </li>
+            )}
+          </Fragment>
+        );
+      })}
+    </ol>
+  );
+}
+
+function StopRow({ stop, at, scheduled, rail, end, onStop }: { stop: TripStop; at: string; scheduled?: string; rail: boolean; end?: boolean; onStop: (s: TripStop) => void }) {
+  const { t } = useI18n();
+  return (
+    <li className={end ? 'tl-stop is-end' : 'tl-stop'}>
+      <Time at={at} scheduled={scheduled} />
+      <span className="tl-dot" aria-hidden="true" />
+      <button type="button" className="tl-name is-button" onClick={() => onStop(stop)}>
+        <strong>{stop.name}</strong>
+      </button>
+      {stop.platform && <span className={stop.platformChanged ? 'tl-platform is-changed' : 'tl-platform'}>{platformLabel(stop.platform, rail, t)}</span>}
+    </li>
+  );
+}
+
+function Ride({ leg: l, final, onShow, onStop }: { leg: TripLeg; final: boolean; onShow: (c: Coord[]) => void; onStop: (s: TripStop) => void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const stops = l.intermediateStops ?? [];
+  const rail = l.mode === 'rail';
+  return (
+    <>
+      <StopRow stop={l.from} at={l.departure} scheduled={l.scheduledDeparture} rail={rail} onStop={onStop} />
+      <li className={l.cancelled ? 'tl-leg tl-ride is-cancelled' : 'tl-leg tl-ride'}>
+        <span className="tl-time" />
+        <span className="tl-line" aria-hidden="true" />
+        <div className="tl-body">
+          <button type="button" className="tl-ride-head is-button" onClick={() => onShow(legCoords(l))} title={t('p.trip.showOnMap')}>
+            {l.line && <LineBadge line={{ ...l.line, mode: l.mode }} />}
+            <span>
+              {l.line?.headsign ? `${t('p.towards', { headsign: l.line.headsign })} · ` : ''}
+              {duration(l.durationMin)}
+            </span>
+          </button>
+          {l.cancelled && <span className="tag is-warn">{t('p.dep.cancelled')}</span>}
+          {(l.occupancy || l.wheelchair || l.bikes) && (
+            <span className="tl-facts">
+              {l.occupancy && <span>{t(`p.occ.${l.occupancy}` as K)}</span>}
+              {l.wheelchair && <span>{t('p.trip.wheelchair')}</span>}
+              {l.bikes && <span>{t('p.trip.bikes')}</span>}
+            </span>
+          )}
+          {l.notices && <Notices notices={l.notices} />}
+          {stops.length > 0 && (
+            <>
+              <button type="button" className="tl-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+                {t('p.trip.stops', { n: stops.length })}
+                <span className={open ? 'chevron is-open' : 'chevron'} aria-hidden="true" />
+              </button>
+              {open && (
+                <ol className="tl-stops">
+                  {stops.map((s, i) => (
+                    <li key={i}>
+                      <span>{hhmm(s.departure ?? s.arrival ?? l.departure)}</span>
+                      <button type="button" className="is-button" onClick={() => onStop(s)}>
+                        {s.name}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </>
+          )}
+        </div>
+      </li>
+      <StopRow stop={l.to} at={l.arrival} scheduled={l.scheduledArrival} rail={rail} end={final} onStop={onStop} />
+    </>
+  );
+}

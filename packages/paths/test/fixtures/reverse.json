@@ -1,0 +1,256 @@
+[
+ {
+  "type": "ADDRESS",
+  "tokens": [],
+  "name": "Gare 1",
+  "id": "",
+  "lat": 46.803122,
+  "lon": 7.1512297,
+  "street": "Gare",
+  "houseNumber": "1",
+  "country": "CH",
+  "tz": "Europe/Zurich",
+  "areas": [
+   {
+    "name": "Schweiz / Suisse / Svizzera / Svizra",
+    "adminLevel": 2.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg/Freiburg",
+    "adminLevel": 4.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "District de la Sarine",
+    "adminLevel": 6.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg - Freiburg",
+    "adminLevel": 8.0,
+    "matched": true,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": -4.116518020629883
+ },
+ {
+  "type": "PLACE",
+  "category": "newsagent_14",
+  "tokens": [],
+  "name": "k kiosk",
+  "id": "node/3748925532",
+  "lat": 46.8031178,
+  "lon": 7.1514037,
+  "country": "CH",
+  "tz": "Europe/Zurich",
+  "areas": [
+   {
+    "name": "Schweiz / Suisse / Svizzera / Svizra",
+    "adminLevel": 2.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg/Freiburg",
+    "adminLevel": 4.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "District de la Sarine",
+    "adminLevel": 6.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg - Freiburg",
+    "adminLevel": 8.0,
+    "matched": true,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": -1.8626222610473633
+ },
+ {
+  "type": "ADDRESS",
+  "tokens": [],
+  "name": "Place de la Gare 3a",
+  "id": "",
+  "lat": 46.8031178,
+  "lon": 7.1514037,
+  "street": "Place de la Gare",
+  "houseNumber": "3a",
+  "country": "CH",
+  "tz": "Europe/Zurich",
+  "areas": [
+   {
+    "name": "Schweiz / Suisse / Svizzera / Svizra",
+    "adminLevel": 2.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg/Freiburg",
+    "adminLevel": 4.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "District de la Sarine",
+    "adminLevel": 6.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg - Freiburg",
+    "adminLevel": 8.0,
+    "matched": true,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": -1.8626222610473633
+ },
+ {
+  "type": "PLACE",
+  "category": "guidepost_14",
+  "tokens": [],
+  "name": "Fribourg/Freiburg 🚆",
+  "id": "node/7780324357",
+  "lat": 46.8031742,
+  "lon": 7.1513811,
+  "country": "CH",
+  "tz": "Europe/Zurich",
+  "areas": [
+   {
+    "name": "Schweiz / Suisse / Svizzera / Svizra",
+    "adminLevel": 2.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg/Freiburg",
+    "adminLevel": 4.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "District de la Sarine",
+    "adminLevel": 6.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg - Freiburg",
+    "adminLevel": 8.0,
+    "matched": true,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": 0.3042316436767578
+ },
+ {
+  "type": "PLACE",
+  "category": "fast_food_16",
+  "tokens": [],
+  "name": "Burger King",
+  "id": "node/3784293057",
+  "lat": 46.8031748,
+  "lon": 7.15121,
+  "country": "CH",
+  "tz": "Europe/Zurich",
+  "areas": [
+   {
+    "name": "Schweiz / Suisse / Svizzera / Svizra",
+    "adminLevel": 2.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg/Freiburg",
+    "adminLevel": 4.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "District de la Sarine",
+    "adminLevel": 6.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg - Freiburg",
+    "adminLevel": 8.0,
+    "matched": true,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": 0.775181770324707
+ },
+ {
+  "type": "PLACE",
+  "category": "florist_16",
+  "tokens": [],
+  "name": "hertigfleurs.ch",
+  "id": "node/11934794455",
+  "lat": 46.8031117,
+  "lon": 7.1514716,
+  "country": "CH",
+  "tz": "Europe/Zurich",
+  "areas": [
+   {
+    "name": "Schweiz / Suisse / Svizzera / Svizra",
+    "adminLevel": 2.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg/Freiburg",
+    "adminLevel": 4.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "District de la Sarine",
+    "adminLevel": 6.0,
+    "matched": true,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg - Freiburg",
+    "adminLevel": 8.0,
+    "matched": true,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": 3.12575626373291
+ }
+]

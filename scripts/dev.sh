@@ -53,8 +53,12 @@ up http://127.0.0.1:5173/ || (cd apps/web && nohup pnpm dev --host 127.0.0.1 > "
 if [ -d apps/web-next ]; then
   up http://127.0.0.1:5174/ || (cd apps/web-next && nohup pnpm dev --host 127.0.0.1 > "$LOG/web-next.log" 2>&1 </dev/null &)
 fi
+# Paths, the trip planner on a map, on its own port too.
+if [ -d apps/paths ]; then
+  up http://127.0.0.1:5175/ || (cd apps/paths && nohup pnpm dev --host 127.0.0.1 > "$LOG/paths.log" 2>&1 </dev/null &)
+fi
 sleep 5
-for s in "motis http://127.0.0.1:8080/api/v1/health" "api http://127.0.0.1:8787/api/health" "analytics http://127.0.0.1:8788/api/health" "site http://127.0.0.1:5173/" "site-next http://127.0.0.1:5174/"; do
+for s in "motis http://127.0.0.1:8080/api/v1/health" "api http://127.0.0.1:8787/api/health" "analytics http://127.0.0.1:8788/api/health" "site http://127.0.0.1:5173/" "site-next http://127.0.0.1:5174/" "paths http://127.0.0.1:5175/"; do
   set -- $s; printf '%-10s %s\n' "$1" "$(up "$2" && echo up || echo down)"
 done
 [ -n "$PGBIN" ] && printf '%-10s %s\n' postgres "$("$PGBIN/pg_isready" -q -h 127.0.0.1 -p "$PGPORT" -U pendular -d postgres && echo up || echo down)"

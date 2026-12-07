@@ -13,6 +13,8 @@ cost, door-to-door time, changes, frequency and CO₂. Prices are tuned for the 
 | `apps/api` | HTTP API (`POST /api/compare`, `GET /api/places`). |
 | `apps/web` | The site. |
 | `apps/web-next` | The redesigned site, installed beside the current one for comparison (see below). |
+| `packages/paths` | Paths, the trip planner: its contract (places, stops, departures, trips), the MOTIS implementation, the ticket link. |
+| `apps/paths` | The site of Paths: one search box on a map (see below). |
 | `apps/analytics` | Pareto Plural: staff list, address check, analysis for a site, indicators, export. |
 | `data/` | Data pipeline: fetch scripts, MOTIS configuration, parking build. Raw and built data are not committed. |
 | `tools/` | One-off extraction tools (Mobilis zones). |
@@ -83,6 +85,74 @@ site, which it leaves as it is.
   table is put together (`src/lib/families.ts`: a block per way of travelling, two lines shown).
 - To drop it again: delete `apps/web-next`, the `/next` routes in `apps/api/src/server.ts`, and its
   lines in `deploy/Dockerfile.app`, `scripts/dev.sh`, `vitest.config.ts` and the root `package.json`.
+
+### Paths, the trip planner on a map
+
+`apps/paths` is a second, simpler product on the same stack: a map with one search box. Choosing
+a place (or touching the map) zooms on it; a stop shows its lines and next departures, any place
+offers **From here** and **To here**, which open the two fields of a trip search. Connections are
+listed with their lines (SBB pictograms, as in Pareto), drawn on the map, and open in full:
+platforms, time to change, stops passed, the vehicle's whole run.
+
+| | Address |
+| --- | --- |
+| While developing (`scripts/dev.sh` starts it) | http://127.0.0.1:5175/fr/ |
+| Installed (served by the API when `apps/paths/dist` is there) | `/paths/fr/` |
+| The search box alone, to embed | `/paths/fr/widget` |
+
+- **Parts.** `packages/paths` holds the contract (`src/types.ts`: `PathsProvider` with `places`,
+  `placeAt`, `stopsIn`, `departures`, `trips`, `run`) and its implementation on MOTIS
+  (`src/motis.ts`). `apps/api/src/paths.ts` serves it under `/api/paths/…`. The site only knows
+  the contract: another source (OJP, a formation or occupancy service, SIRI-SX notices) is another
+  implementation of it, or fills the fields the contract already has (`notices`, `occupancy`,
+  `platformChanged`, `cancelled`, `realTime`), which the site already shows when present.
+- **The address is the state.** What the page shows is written after the `#` of its address
+  (`apps/paths/src/lib/url.ts`): `p` a place, `r` a vehicle's run, `from`/`to` the ends of a trip,
+  `t` a local time (`2026-12-24T18:00`), `arr=1` to arrive by it, `o` the options
+  (`c1.slow.stepfree.bike.by-car.to-bike.no-boat`, see `packages/paths/src/options.ts`), `c` the
+  connection open. A link opens the same view; "Share" on a connection pins its departure time.
+- **Options.** Fewest changes (direct, 1, 2), walking speed, without steps (MOTIS wheelchair
+  profile), bike taken along, first stop reached on foot, by bike or by car, door reached on foot
+  or by bike, and which public transport is used. `planParams` in `packages/paths/src/motis.ts`
+  says what each becomes for MOTIS.
+- **The widget.** `/paths/<lang>/widget` is the search box alone, for a home page or a partner's
+  site. Its address takes what the planner's takes, so an end or a time can be filled in:
+  `<iframe src="https://…/paths/fr/widget#to=46.80315,7.15105~Fribourg/Freiburg~sch_Parentch:1:sloid:4100&t=2026-12-24T18:00&target=_top">`
+  (`target=_top` opens the planner in place of the embedding page, otherwise in a new tab). The
+  simplest way to get a place right is to choose it in the planner and copy it from the address.
+  Embedding needs the headers of `deploy/README.md`, "Paths".
+- **Tickets.** With `VITE_PATHS_TICKET_URL` set, a connection has a "Buy a ticket" button. The
+  pattern takes `{from} {to}` (DiDok/UIC stop numbers, as NOVA has them), `{fromName} {toName}`,
+  `{date} {time}` (local departure), `{via}`, `{lang}` and `{payload}` (the whole connection, JSON
+  in base64url: `TicketPayload` in `packages/paths/src/ticket.ts`). The payload is ours: what a
+  given shop expects has to be agreed with it.
+- **Counting use.** Paths sends nothing anywhere. Each step is announced on the page as a
+  `paths:track` event, and pushed to `window.dataLayer` when the hosting page has one
+  (`apps/paths/src/lib/track.ts`): `place_select`, `plan_start`, `plan_search`, `trip_open`,
+  `run_open`, `ticket_click`, `share`. Events say how the planner is used, never where someone is
+  or goes: no place, no position, no time of travel.
+- **Positions.** The traveller's position is asked only on "My position", used for that search
+  and kept nowhere. What says where someone is or goes stays out of server logs: the view is
+  after the `#` (never sent), and the site sends positions, trip ends and typed searches in the
+  body of a POST. The places chosen lately (five, never points of the map or one's own position)
+  are kept in the browser only, with a link under them to clear them.
+- **Settings.** At build time: `VITE_PATHS_BOUNDS` (`west,south,east,north`, the map shown first;
+  Switzerland by default), `VITE_PATHS_TICKET_URL`, `VITE_PATHS_PLANNER_URL` (where the widget
+  opens the planner; this site by default). For the API: `PATHS_CLOCK=2026-12-15T08:00` starts
+  the clock of Paths at that local time, to try a timetable before its first day or to
+  demonstrate; `PATHS_BIKE_CARRIAGE=1` when the timetable says which vehicles carry bikes (the
+  Swiss GTFS does not: without it "I take my bike along" plans the bike at both ends and says
+  that carriage has to be checked). Colours, fonts and radii are the tokens of
+  `apps/web/src/styles/tokens.css`; the words are in `apps/paths/src/i18n`, in four languages.
+- **Tests.** `packages/paths/test` (options, request parsing, ticket link, MOTIS mapping on
+  answers recorded from MOTIS 2.11 with the 2027 timetable, in `test/fixtures`),
+  `apps/paths/test` (the address, the four languages saying the same), `apps/api/test`.
+- **Not there yet.** Real-time, notices (SIRI-SX), train formation and occupancy have their place
+  in the contract and on the page, but no source: the GTFS timetable alone has none of them.
+  Shared vehicles are not on the map.
+- To drop it again: delete `apps/paths`, `packages/paths`, `apps/api/src/paths.ts` and its test,
+  the Paths lines in `apps/api/src/server.ts`, `deploy/Dockerfile.app`, `scripts/dev.sh` and the
+  root `package.json`, and the dependency in `apps/api/package.json`.
 
 ### MOTIS fork (optional)
 

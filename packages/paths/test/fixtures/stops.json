@@ -1,0 +1,78 @@
+[
+ {
+  "name": "Fribourg, Tivoli/gare",
+  "stopId": "ch_Parentch:1:sloid:88352",
+  "importance": 0.0014527217717841268,
+  "lat": 46.804168701171875,
+  "lon": 7.1516947746276855,
+  "tz": "Europe/Zurich",
+  "vertexType": "TRANSIT",
+  "modes": [
+   "BUS"
+  ]
+ },
+ {
+  "name": "Fribourg, Fries",
+  "stopId": "ch_Parentch:1:sloid:89155",
+  "importance": 0.004163678269833326,
+  "lat": 46.80057144165039,
+  "lon": 7.152188777923584,
+  "tz": "Europe/Zurich",
+  "vertexType": "TRANSIT",
+  "modes": [
+   "BUS"
+  ]
+ },
+ {
+  "name": "Fribourg, Bd Pérolles/gare",
+  "stopId": "ch_Parentch:1:sloid:10983",
+  "importance": 0.0009243309614248574,
+  "lat": 46.80224609375,
+  "lon": 7.151550769805908,
+  "tz": "Europe/Zurich",
+  "vertexType": "TRANSIT",
+  "modes": [
+   "BUS"
+  ]
+ },
+ {
+  "name": "Fribourg, Route-Neuve/gare",
+  "stopId": "ch_Parentch:1:sloid:12790",
+  "importance": 0.0006816263776272535,
+  "lat": 46.802391052246094,
+  "lon": 7.151613712310791,
+  "tz": "Europe/Zurich",
+  "vertexType": "TRANSIT",
+  "modes": [
+   "BUS"
+  ]
+ },
+ {
+  "name": "Fribourg/Freiburg",
+  "stopId": "ch_Parentch:1:sloid:4100",
+  "importance": 0.18129998445510864,
+  "lat": 46.80315017700195,
+  "lon": 7.151047706604004,
+  "level": 1.0,
+  "tz": "Europe/Zurich",
+  "vertexType": "TRANSIT",
+  "modes": [
+   "LONG_DISTANCE",
+   "REGIONAL_RAIL",
+   "SUBURBAN",
+   "BUS"
+  ]
+ },
+ {
+  "name": "Fribourg, Richemond/gare",
+  "stopId": "ch_Parentch:1:sloid:11792",
+  "importance": 0.004408044740557671,
+  "lat": 46.80218505859375,
+  "lon": 7.148586273193359,
+  "tz": "Europe/Zurich",
+  "vertexType": "TRANSIT",
+  "modes": [
+   "BUS"
+  ]
+ }
+]

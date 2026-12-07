@@ -1,0 +1,304 @@
+[
+ {
+  "type": "STOP",
+  "tokens": [
+   [
+    0.0,
+    8.0
+   ]
+  ],
+  "name": "Fribourg/Freiburg",
+  "id": "ch_Parentch:1:sloid:4100",
+  "lat": 46.80314923,
+  "lon": 7.1510478,
+  "level": 1.0,
+  "country": "CH",
+  "tz": "Europe/Zurich",
+  "areas": [
+   {
+    "name": "Suisse",
+    "adminLevel": 2.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg",
+    "adminLevel": 4.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "District de la Sarine",
+    "adminLevel": 6.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg",
+    "adminLevel": 8.0,
+    "matched": false,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": -19.399999618530273,
+  "modes": [
+   "LONG_DISTANCE",
+   "REGIONAL_RAIL",
+   "SUBURBAN",
+   "BUS"
+  ],
+  "importance": 0.18129998445510864
+ },
+ {
+  "type": "STOP",
+  "tokens": [
+   [
+    0.0,
+    8.0
+   ]
+  ],
+  "name": "Fribourg, Fries",
+  "id": "ch_Parentch:1:sloid:89155",
+  "lat": 46.800572730000006,
+  "lon": 7.152188659999998,
+  "country": "CH",
+  "tz": "Europe/Zurich",
+  "areas": [
+   {
+    "name": "Suisse",
+    "adminLevel": 2.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg",
+    "adminLevel": 4.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "District de la Sarine",
+    "adminLevel": 6.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg",
+    "adminLevel": 8.0,
+    "matched": false,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": -18.40257453918457,
+  "modes": [
+   "BUS"
+  ],
+  "importance": 0.004163678269833326
+ },
+ {
+  "type": "STOP",
+  "tokens": [
+   [
+    0.0,
+    8.0
+   ]
+  ],
+  "name": "Fribourg, Bourg",
+  "id": "ch_Parentch:1:sloid:77837",
+  "lat": 46.805867039999995,
+  "lon": 7.165681359999999,
+  "country": "CH",
+  "tz": "Europe/Zurich",
+  "areas": [
+   {
+    "name": "Suisse",
+    "adminLevel": 2.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg",
+    "adminLevel": 4.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "District de la Sarine",
+    "adminLevel": 6.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg",
+    "adminLevel": 8.0,
+    "matched": false,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": -18.246400833129883,
+  "modes": [
+   "BUS"
+  ],
+  "importance": 0.0030331132002174854
+ },
+ {
+  "type": "STOP",
+  "tokens": [
+   [
+    0.0,
+    8.0
+   ]
+  ],
+  "name": "Fribourg, Poya",
+  "id": "ch_Parentch:1:sloid:89164",
+  "lat": 46.81534138,
+  "lon": 7.155808869999999,
+  "country": "CH",
+  "tz": "Europe/Zurich",
+  "areas": [
+   {
+    "name": "Suisse",
+    "adminLevel": 2.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg",
+    "adminLevel": 4.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "District de la Sarine",
+    "adminLevel": 6.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg",
+    "adminLevel": 8.0,
+    "matched": false,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": -18.21908950805664,
+  "modes": [
+   "BUS"
+  ],
+  "importance": 0.0018575177527964115
+ },
+ {
+  "type": "PLACE",
+  "category": "town",
+  "tokens": [
+   [
+    0.0,
+    8.0
+   ]
+  ],
+  "name": "Fribourg",
+  "id": "node/1685926271",
+  "lat": 46.8055656,
+  "lon": 7.1612669,
+  "country": "CH",
+  "tz": "Europe/Zurich",
+  "areas": [
+   {
+    "name": "Suisse",
+    "adminLevel": 2.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg",
+    "adminLevel": 4.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "District de la Sarine",
+    "adminLevel": 6.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg",
+    "adminLevel": 8.0,
+    "matched": false,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": -18.187000274658203
+ },
+ {
+  "type": "STOP",
+  "tokens": [
+   [
+    0.0,
+    8.0
+   ]
+  ],
+  "name": "Fribourg, St-Pierre",
+  "id": "ch_Parentch:1:sloid:89161",
+  "lat": 46.8039609,
+  "lon": 7.155449549999999,
+  "country": "CH",
+  "tz": "Europe/Zurich",
+  "areas": [
+   {
+    "name": "Suisse",
+    "adminLevel": 2.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg",
+    "adminLevel": 4.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "District de la Sarine",
+    "adminLevel": 6.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Fribourg",
+    "adminLevel": 8.0,
+    "matched": false,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": -17.980571746826172,
+  "modes": [
+   "BUS",
+   "FUNICULAR"
+  ],
+  "importance": 0.0116576524451375
+ }
+]

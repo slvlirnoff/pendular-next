@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# Pareto app: builds the site and its redesign, runs the API (which also serves both: the site
-# at /, the redesign at /next/) on :8787.
+# Pareto app: builds the site, its redesign and Paths, runs the API (which also serves them: the
+# site at /, the redesign at /next/, Paths at /paths/) on :8787.
 # Build context: the repository root (docker compose does this, see compose.yml).
 
 FROM node:22-bookworm-slim AS base
@@ -14,17 +14,27 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/web-next/package.json apps/web-next/
+COPY apps/paths/package.json apps/paths/
 COPY packages/engine/package.json packages/engine/
+COPY packages/paths/package.json packages/paths/
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 
-# --- build the site, and the redesign that reuses parts of it ---
+# --- build the site, and the redesign and Paths that reuse parts of it ---
 FROM deps AS build
+# What an installation of Paths sets (see the README, "Paths"); empty = the defaults.
+ARG VITE_PATHS_BOUNDS=""
+ARG VITE_PATHS_TICKET_URL=""
+ARG VITE_PATHS_PLANNER_URL=""
 COPY tsconfig.base.json ./
 COPY packages/engine packages/engine
+COPY packages/paths packages/paths
 COPY apps/web apps/web
 COPY apps/web-next apps/web-next
-RUN pnpm --filter @pareto/web build && pnpm --filter @pareto/web-next build
+COPY apps/paths apps/paths
+RUN pnpm --filter @pareto/web build && pnpm --filter @pareto/web-next build \
+    && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" \
+       pnpm --filter @pareto/paths-web build
 
 # --- runtime: API sources run with tsx (the engine has no build step) ---
 FROM base AS runtime
@@ -33,19 +43,23 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/web-next/package.json apps/web-next/
+COPY apps/paths/package.json apps/paths/
 COPY packages/engine/package.json packages/engine/
+COPY packages/paths/package.json packages/paths/
 # Root dev dependencies are kept on purpose: tsx (declared there) is what runs the API.
 # The web workspace's own dependencies (react, vite...) are left out.
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     NODE_ENV=development pnpm install --frozen-lockfile --filter "@pareto/api..." --filter "."
 COPY tsconfig.base.json ./
 COPY packages/engine packages/engine
+COPY packages/paths packages/paths
 COPY apps/api apps/api
 COPY --from=build /app/apps/web/dist apps/web/dist
 COPY --from=build /app/apps/web-next/dist apps/web-next/dist
+COPY --from=build /app/apps/paths/dist apps/paths/dist
 
 USER node
-# server.ts serves '../web/dist' and '../web-next/dist' relative to the working directory, so the cwd must be apps/api.
+# server.ts serves '../web/dist', '../web-next/dist' and '../paths/dist' relative to the working directory, so the cwd must be apps/api.
 WORKDIR /app/apps/api
 ENV PORT=8787
 EXPOSE 8787

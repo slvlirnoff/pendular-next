@@ -12,7 +12,7 @@ Data (timetable index, parking) is built by a one-off container and mounted read
 | File | Purpose |
 | --- | --- |
 | `compose.yml`, `Caddyfile`, `.env.example` | the stack |
-| `Dockerfile.app` | site build + API (Node 22, pnpm via corepack, non-root `node`, cwd `apps/api`); also builds the redesigned site, served under `/next/` beside the current one |
+| `Dockerfile.app` | site build + API (Node 22, pnpm via corepack, non-root `node`, cwd `apps/api`); also builds the redesigned site, served under `/next/` beside the current one, and Paths, served under `/paths/` |
 | `Dockerfile.motis` | MOTIS binary from a **pinned** release, non-root, serves a mounted data dir |
 | `Dockerfile.data` | one-off tooling: curl, bzip2, python3 + osmium, node + tsx, the same MOTIS binary |
 | `compose.motis-fork.yml`, `Dockerfile.motis-fork` | optional: the patched MOTIS (last trip home inside the zones of a pass), see below |
@@ -111,6 +111,48 @@ set -a; . ./.env; set +a
 MOTIS_CONFIG="$(realpath "$DATA_DIR/current")/motis/config.yml" bash ../data/scripts/enable-gbfs.sh
 docker compose up -d --force-recreate --no-deps motis     # loads the feed in about 30 seconds
 ```
+
+## Optional: Paths (the trip planner under `/paths/`)
+
+The app image builds and serves Paths with no further step (see the main README, "Paths"). Its
+build-time settings are build arguments of `Dockerfile.app` (`VITE_PATHS_BOUNDS`,
+`VITE_PATHS_TICKET_URL`, `VITE_PATHS_PLANNER_URL`); `PATHS_CLOCK` and `PATHS_BIKE_CARRIAGE` are
+environment variables of the `app` service.
+
+Two things in `Caddyfile` are **not** changed and stay closed until you decide otherwise:
+
+- **"My position"** needs the browser's permission, which the header
+  `Permissions-Policy "geolocation=()"` refuses for the whole site. To allow it for Paths only,
+  send `geolocation=(self)` for `/paths/*`.
+- **The search box widget** (`/paths/<lang>/widget`) is made to be embedded, which
+  `X-Frame-Options "DENY"` and `frame-ancestors 'none'` forbid. To allow it, drop
+  `X-Frame-Options` and name the embedding sites in `frame-ancestors` for that page only.
+
+A sketch, to adapt and check with `caddy validate` before use (it has not been run here); inside
+`route`, directives apply in the order written, so the later ones win for their paths:
+
+```
+route {
+	header {
+		# … the headers as they are today …
+	}
+	@paths path /paths /paths/*
+	header @paths Permissions-Policy "geolocation=(self), camera=(), microphone=()"
+	@pathsWidget path_regexp ^/paths/(fr|de|it|en)/widget/?$
+	header @pathsWidget {
+		-X-Frame-Options
+		# today's policy with only frame-ancestors changed
+		Content-Security-Policy "… frame-ancestors https://www.example.ch https://partner.example; …"
+	}
+	reverse_proxy app:8787 {
+		# … as today …
+	}
+}
+```
+
+Nothing else differs from Pareto: Paths uses the same base map (OpenFreeMap) and the same MOTIS.
+Its API (`/api/paths/…`) keeps nothing; the site sends positions and trip ends in request bodies
+and keeps the view after the `#` of the address, so the access log holds neither.
 
 ## Weekly data refresh
 

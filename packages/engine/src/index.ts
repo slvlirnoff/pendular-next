@@ -6,7 +6,7 @@ export { connections, type ConnectionsRequest, type ConnectionsResult } from './
 export { groupItineraries, type RouteGroup } from './planner/group.js';
 export { priceTransit, coveredByZones, estimatedTariffKm, type PriceDeps } from './fares/price.js';
 export { createZoneIndex, type ZoneIndex, type ZoneIndexOptions, type ZoneTable } from './fares/zones.js';
-export { MotisRouting, decodePolyline, type MotisOptions } from './routing/motis.js';
+export { MotisRouting, decodePolyline, mapMode, stationId, type MotisOptions } from './routing/motis.js';
 export * as mobilis from './fares/mobilis.js';
 export { zoneGraph, zonePaths, zoneSearches, realisable, stopLinks, type StopLinks, type ZoneGraph, type ZonePath, type ZonePathOptions, type ZoneSearch, type ZoneSearchOptions } from './fares/zonePaths.js';
 export { segmentTag, segmentTagsOfZones, zonalPassPlans, sectionTags, formatSectionTags, gtfsStationNumber, type SectionZones, type SectionTags } from './fares/segmentTags.js';

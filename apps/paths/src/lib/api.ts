@@ -1,0 +1,63 @@
+import type { LatLon } from '@pareto/engine/types';
+import { encodeOptions } from '@pareto/paths/options';
+import type { MapStop, PathsPlace, Run, StopBoard, TripOptions, TripsAnswer } from '@pareto/paths/types';
+import type { TimeChoice } from './url.js';
+
+type Params = Record<string, string | undefined>;
+
+const query = (params: Params) => {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
+  return q;
+};
+
+async function answer<T>(path: string, res: Response): Promise<T> {
+  if (!res.ok) throw new Error(`${path} ${res.status}`);
+  return (await res.json()) as T;
+}
+
+/** What says nothing about the traveller: a stop, a vehicle, a section of the map. */
+const get = async <T>(path: string, params: Params, signal?: AbortSignal) => answer<T>(path, await fetch(`/api/paths/${path}?${query(params)}`, { signal }));
+
+/**
+ * What says where someone is or goes (a position, the ends of a trip, what is typed in the
+ * search) is sent in the body of the request: addresses of requests end up in server logs.
+ */
+const post = async <T>(path: string, params: Params, signal?: AbortSignal) => answer<T>(path, await fetch(`/api/paths/${path}`, { method: 'POST', body: query(params), signal }));
+
+const ll = (p: LatLon) => `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
+
+export const searchPlaces = (text: string, lang: string, near: LatLon | null, signal?: AbortSignal) =>
+  post<PathsPlace[]>('places', { q: text, lang, near: near ? ll(near) : undefined }, signal);
+
+export const placeAt = (at: LatLon, lang: string, signal?: AbortSignal) => post<PathsPlace>('at', { ll: ll(at), lang }, signal);
+
+export const stopsIn = (min: LatLon, max: LatLon, lang: string, signal?: AbortSignal) => get<MapStop[]>('stops', { min: ll(min), max: ll(max), lang }, signal);
+
+export const departures = (stopId: string, lang: string, cursor?: string, signal?: AbortSignal) => get<StopBoard>('departures', { stop: stopId, lang, cursor, n: '30' }, signal);
+
+export const run = (tripId: string, lang: string, signal?: AbortSignal) => get<Run>('run', { id: tripId, lang }, signal);
+
+export interface TripSearch {
+  from: PathsPlace;
+  to: PathsPlace;
+  time: TimeChoice;
+  options: TripOptions;
+}
+
+export const trips = (s: TripSearch, lang: string, cursor?: string, signal?: AbortSignal) =>
+  post<TripsAnswer>(
+    'trips',
+    {
+      from: ll(s.from),
+      fromStop: s.from.stopId,
+      to: ll(s.to),
+      toStop: s.to.stopId,
+      time: s.time.mode === 'now' ? undefined : s.time.at,
+      arr: s.time.mode === 'arrive' ? '1' : undefined,
+      o: encodeOptions(s.options),
+      cursor,
+      lang,
+    },
+    signal,
+  );
