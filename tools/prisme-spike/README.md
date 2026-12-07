@@ -57,7 +57,7 @@ CHUNK=5000 pnpm tsx tools/prisme-spike/reach.ts --site 46.5253,6.6422 --name "CH
 
 Options: `--date` (default: Pareto's reference Tuesday), `--from`, `--to` (arrival window, default
 07:00 to 09:00), `--step` (minutes between arrival times, default 5), `--max` (longest public
-transport time, default 120), `--pr-saving` (minutes a car park must save, default 10).
+transport time, default 120).
 
 `pack-sketch.py` turns the output into the files the sketch in `docs/prisme-proposal/index.html`
 reads (`site-<n>.json`, `context.json`); its header says how.

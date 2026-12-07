@@ -60,7 +60,6 @@ const WALK_MAX_M = (WALK_MAX_MIN * WALK_M_PER_MIN) / WALK_DETOUR;
 const CAPS = [0, 1, 2, -1]; // most changes allowed; -1: any
 const UNREACH = 255;
 /** Park and rail counts when it saves this many minutes on public transport from the door. */
-const PR_MIN_SAVING = Number(arg('pr-saving', '10'));
 
 const t0 = Date.now();
 const timings: Record<string, number> = {};
@@ -506,8 +505,7 @@ const within = (a: Uint8Array, limit: number): number => {
 const limits = [15, 30, 45, 60, 90];
 const table = (a: Uint8Array, at: number[] = limits) => Object.fromEntries(at.map((l) => [l, within(a, l)]));
 // Within an hour's drive door to door: public transport against the car, and where a car park helps.
-// A car park counts for a hectare when it saves at least PR_MIN_SAVING minutes on public transport
-// from the door and takes no more than half as long again as the car.
+// A car park counts for a hectare when the trip through it is no slower than public transport from the door.
 let pool = 0;
 const ratio = { ptFaster: 0, upTo1_5: 0, upTo2: 0, over2: 0, noPt: 0 };
 const counts = { rail: 0, ride: 0, rideFasterThanCar: 0 };
@@ -518,9 +516,9 @@ for (let c = 0; c < N; c++) {
   const p = ptAny[c]!;
   const k = car[c]!;
   ratio[p === UNREACH || p > 90 ? 'noPt' : p <= k ? 'ptFaster' : p <= k * 1.5 ? 'upTo1_5' : p <= k * 2 ? 'upTo2' : 'over2'] += w;
-  const helps = (t: number): boolean => t !== UNREACH && t <= p - PR_MIN_SAVING && t <= k * 1.5;
+  const helps = (t: number): boolean => t !== UNREACH && t <= p;
   if (helps(rail.time[c]!)) { counts.rail += w; rail.used[rail.at[c]!]!.people += w; }
-  if (helps(ride.time[c]!)) { counts.ride += w; ride.used[ride.at[c]!]!.people += w; if (ride.time[c]! < k) counts.rideFasterThanCar += w; }
+  if (helps(ride.time[c]!)) { counts.ride += w; ride.used[ride.at[c]!]!.people += w; if (ride.time[c]! <= k) counts.rideFasterThanCar += w; }
   ride.each.forEach((own, ix) => { if (helps(own[c]!)) ride.used[ix]!.alone += w; });
   rail.each.forEach((own, ix) => { if (helps(own[c]!)) rail.used[ix]!.alone += w; });
 }

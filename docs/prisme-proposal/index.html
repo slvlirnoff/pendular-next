@@ -272,7 +272,7 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
       <div class="chart"><h3>Car, door to door</h3><p id="c-car-sub"></p><div id="c-car"></div></div>
       <div class="chart half"><h3>P+Rail: station car park, then train</h3><div id="c-rail"></div></div>
       <div class="chart half"><h3>P+Ride: city car park, then metro or bus</h3><div id="c-ride"></div></div>
-      <p class="chart-note">Gain: at least 10 min faster than public transport from the door, at most 1.5 times the car's time.</p>
+      <p class="chart-note">Counted where the trip through the car park is as fast as or faster than public transport (PT) from the door. Faster than car: also as fast as or faster than the car, door to door.</p>
     </div>
     <details class="table"><summary>The same figures as a table</summary><div class="tbl-scroll" id="tbl"></div></details>
   </div>
@@ -310,10 +310,10 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
       <li><b>Map.</b> Time bands on inhabited hectares; band outlines optional. A square shows its figures and links to the same commute in Pareto.</li>
       <li><b>Ratio grid.</b> Public transport against the car, in the five classes of the current analysis.</li>
       <li><b>Charts.</b> Reach by time allowed per mode; people by duration, changes and frequency.</li>
-      <li><b>P+Rail and P+Ride,</b> as separate layers and cards. For each: the share of the people within car reach who would gain (at least 10 minutes faster than public transport from the door, at most 1.5 times the car's time), how many would also be faster than by car, and the car parks with their spaces.
+      <li><b>P+Rail and P+Ride,</b> as separate layers and cards. For each: the share of the people within car reach for whom it is as fast as or faster than public transport from the door, how many of those are also faster than by car, and the car parks with their spaces.
         <ul>
-          <li>CHUV, 60 minutes, P+Rail: 63,000 people (14 %). Largest: Allaman, 14,100 people for 101 spaces.</li>
-          <li>CHUV, 60 minutes, P+Ride: 219,000 people (47 %), all faster than by car. Per car park on its own: Vennes 219,000 (1,132 spaces), Valmont 132,000 (77), Vélodrome 75,800 (567), Bourdonnette 41,900 (170), Mont-sur-Lausanne 33,000 (46).</li>
+          <li>CHUV, 60 minutes, P+Rail: 149,700 people (32 %), 35,100 of them faster than by car. Largest: Allaman, 28,400 people for 101 spaces.</li>
+          <li>CHUV, 60 minutes, P+Ride: 329,200 people (71 %), all faster than by car. Per car park on its own: Vennes 326,700 (1,132 spaces), Valmont 252,000 (77), Vélodrome 183,100 (567), Bourdonnette 124,100 (170), Mont-sur-Lausanne 93,200 (46).</li>
         </ul>
       </li>
     </ul>
@@ -367,7 +367,8 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
           <li>P+Ride: priced city car park within 8 km of the site; drive no longer than the drive to the site.</li>
           <li>Both: 5 minutes to park and change.</li>
           <li>Changed: Pareto's 2 km minimum between car park and workplace is lowered to 800 m for city car parks. Otherwise Valmont (1.5 km) and Vélodrome (1.9 km) drop out for CHUV.</li>
-          <li>Not modelled: capacity (84,000 people would gain from Vennes within 45 minutes; it has 1,132 spaces), and whether the train could be boarded nearer home.</li>
+          <li>Counted wherever the trip is as fast as or faster than public transport from the door, with no limit against the car. Where public transport is absent, a P+Rail trip counts even if it takes far longer than the car: Y-Parc, 60 minutes, 396,700 people, none faster than by car.</li>
+          <li>Not modelled: capacity (within 45 minutes, Vennes is faster than public transport for 145,600 people; it has 1,132 spaces), and whether the train could be boarded nearer home.</li>
         </ul>
         Exact per-person results come from Pareto in step 2.</li>
       <li><b>One day.</b> A reference Tuesday. Other days and windows are further runs.</li>
@@ -487,7 +488,6 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
   // 0 faster, 1 up to 1.5 times, 2 up to twice, 3 more than twice, 4 none within 90 minutes
   const ratioClass = (p, k) => (p > 90 ? 4 : p <= k ? 0 : p <= k * 1.5 ? 1 : p <= k * 2 ? 2 : 3);
   const RATIO = ['Faster than the car', 'Up to 1.5 times the car', 'Up to twice', 'More than twice', 'None within 90 min'];
-  const PR_SAVING = 10;
   let R = null; // last result
   function compute() {
     const s = S, n = s.n, w = s[state.weight], col = s.caps[state.cap], D = state.D, fmin = state.freq * 2, park = s.park;
@@ -507,11 +507,9 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
       const t = col[i] !== UN && (fmin === 0 || s.conn[i] >= fmin) ? col[i] : UN;
       te[i] = t;
       const k = s.car[i], b = s.bike[i], a = s.rail[i], p = s.ride[i];
-      // A car park is an option when the whole trip takes at most half as long again as the car.
-      const railOk = a !== UN && a <= k * 1.5, rideOk = p !== UN && p <= k * 1.5;
-      // It is a gain when it also saves ten minutes on public transport from the door.
-      const railGain = railOk && k <= D && (t === UN || a <= t - PR_SAVING);
-      const rideGain = rideOk && k <= D && (t === UN || p <= t - PR_SAVING);
+      // A car park counts when the trip through it is no slower than public transport from the door.
+      const railGain = a !== UN && k <= D && a <= t;
+      const rideGain = p !== UN && k <= D && p <= t;
       const rc = ratioClass(t, k);
       // map class: 0 base, 1..5 bands or classes, 6 dimmed
       let c = 0;
@@ -519,13 +517,13 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
         if (layer === 'time') c = t <= D ? band(t) : 0;
         else if (layer === 'car') c = k <= D ? band(k) : 0;
         else if (layer === 'ratio') c = k <= 60 ? rc + 1 : 0;
-        else if (layer === 'rail') c = railGain ? (a < k ? 1 : 2) : 0;
-        else c = rideGain ? (p < k ? 1 : 2) : 0;
+        else if (layer === 'rail') c = railGain ? (a <= k ? 1 : 2) : 0;
+        else c = rideGain ? (p <= k ? 1 : 2) : 0;
       }
       cls[i] = c;
       if (wi === 0) continue;
       r.total += wi;
-      const bestRail = railOk && a < t ? a : t, bestRide = rideOk && p < t ? p : t;
+      const bestRail = a < t ? a : t, bestRide = p < t ? p : t;
       if (t <= 90) { r.cumPt[t] += wi; r.dur[Math.min(17, Math.floor(t / 5))] += wi; }
       if (k <= 90) r.cumCar[k] += wi;
       if (b <= 90) r.cumBike[b] += wi;
@@ -538,10 +536,10 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
       if (k !== UN && k - park <= D) r.carNoPark += wi;
       if (s.carEmpty[i] <= D) r.carEmpty += wi;
       if (b <= D) r.bike += wi;
-      if (railGain) { r.rail += wi; if (a < k) r.railBeatsCar += wi; if (s.railAt[i] !== UN) r.railParks[s.railAt[i]] += wi; }
-      if (rideGain) { r.ride += wi; if (p < k) r.rideBeatsCar += wi; if (s.rideAt[i] !== UN) r.rideParks[s.rideAt[i]] += wi; }
+      if (railGain) { r.rail += wi; if (a <= k) r.railBeatsCar += wi; if (s.railAt[i] !== UN) r.railParks[s.railAt[i]] += wi; }
+      if (rideGain) { r.ride += wi; if (p <= k) r.rideBeatsCar += wi; if (s.rideAt[i] !== UN) r.rideParks[s.rideAt[i]] += wi; }
       // Each city car park on its own: who would gain through it were it the only one.
-      if (k <= D) for (let j = 0; j < s.rideEach.length; j++) { const q = s.rideEach[j][i]; if (q !== UN && q <= k * 1.5 && (t === UN || q <= t - PR_SAVING)) r.rideAlone[j] += wi; }
+      if (k <= D) for (let j = 0; j < s.rideEach.length; j++) { const q = s.rideEach[j][i]; if (q !== UN && q <= t) r.rideAlone[j] += wi; }
       if (k <= 60) { r.catch += wi; r.ratio[rc] += wi; }
       // Fewest changes needed to arrive within D (whatever the limit chosen).
       if (s.pt0[i] <= D) r.chg[0] += wi; else if (s.pt1[i] <= D) r.chg[1] += wi; else if (s.pt2[i] <= D) r.chg[2] += wi; else if (s.pt[i] <= D) r.chg[3] += wi;
@@ -727,7 +725,7 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
       h = `<b>Public transport against the car, within an hour's drive</b><div class="row">${RATIO.map((b, i) => key('r' + (i + 1), b)).join('')}</div>`;
     } else {
       const p = L === 'rail' ? 'a' : 'k';
-      h = `<b>${L === 'rail' ? 'P+Rail: station car park, then train' : 'P+Ride: city car park, then metro or bus'}</b><div class="row">${key(p + '1', 'Gain, faster than car')}${key(p + '2', 'Gain, slower than car')}<span class="key">○ car park, sized by people who would gain</span></div>`;
+      h = `<b>${L === 'rail' ? 'P+Rail: station car park, then train' : 'P+Ride: city car park, then metro or bus'}</b><div class="row">${key(p + '1', 'Faster than car')}${key(p + '2', 'Faster than PT')}<span class="key">○ car park, sized by people</span></div>`;
     }
     $('legend').innerHTML = h;
   }
@@ -799,18 +797,18 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
     const short = (name) => esc(name.replace(/^P\+(Rail|R) /, '').replace(/ \(.*\)$/, ''));
     const bars = (rows, ride) => `<div class="parks${ride ? ' ride' : ''}">${rows.map((x) => `<div class="r" data-tip="${esc(`<b>${short(x.p.name)}</b>${x.p.capacity == null ? 'Spaces unknown' : fmt(x.p.capacity) + ' spaces'}<br>${x.p.onward} min from the car park to the site${x.best > 0 ? `<br>Fastest car park for ${fmt(round3(x.best))}` : ''}`)}"><span>${short(x.p.name)} <span class="n">· ${x.p.capacity == null ? '?' : fmt(x.p.capacity)} spaces</span></span><span><b>${fmt(round3(x.v))}</b></span><div class="bar"><i style="width:${x.v > 0 ? Math.max(2, (x.v / rows[0].v) * 100) : 0}%"></i></div></div>`).join('')}</div>`;
     const card = (el, o) => {
-      const parts = [[o.p + '1', 'Gain, faster than car', o.beats], [o.p + '2', 'Gain, slower than car', o.gain - o.beats]];
-      el.innerHTML = `<div class="duo"><div><h4>Who gains</h4>
+      const parts = [[o.p + '1', 'Faster than car', o.beats], [o.p + '2', 'Faster than PT', o.gain - o.beats]];
+      el.innerHTML = `<div class="duo"><div><h4>People</h4>
         <div class="hero"><b>${fmt(round3(o.gain))}</b><span>${pctText(o.gain, r.car)} of ${fmt(round3(r.car))} within ${D} min by car</span></div>
-        ${o.gain > 0 ? '<div class="ratio-bar" role="img" aria-label="People who gain, faster or slower than by car">' : '<div hidden>'}${parts.map((x) => (x[2] > 0 ? `<span style="flex:${x[2]};min-width:2px;background:var(--${x[0]})" data-tip="${esc(`<b>${x[1]}</b>${fmt(x[2])} ${noun()}, ${pctText(x[2], r.car)}`)}"></span>` : '')).join('')}</div>
+        ${o.gain > 0 ? '<div class="ratio-bar" role="img" aria-label="People for whom it is faster than the car, or faster than public transport only">' : '<div hidden>'}${parts.map((x) => (x[2] > 0 ? `<span style="flex:${x[2]};min-width:2px;background:var(--${x[0]})" data-tip="${esc(`<b>${x[1]}</b>${fmt(x[2])} ${noun()}, ${pctText(x[2], r.car)}`)}"></span>` : '')).join('')}</div>
         <div class="rows">${parts.map((x) => `<div class="r"><span class="sw" style="background:var(--${x[0]})"></span><span>${x[1]}</span><span class="v">${fmt(round3(x[2]))}</span><span class="p">${x[2] > 0 && pct(x[2], r.car) === 0 ? '&lt;1' : pct(x[2], r.car)} %</span></div>`).join('')}</div>
       </div><div><h4>${o.title}</h4>${o.rows.length ? bars(o.rows, o.p === 'k') : '<p>None.</p>'}</div></div>`;
     };
-    card($('c-rail'), { p: 'a', gain: r.rail, beats: r.railBeatsCar, title: 'Car parks, by people who gain',
+    card($('c-rail'), { p: 'a', gain: r.rail, beats: r.railBeatsCar, title: 'By car park',
       rows: S.railParks.map((p, i) => ({ p, v: r.railParks[i] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 5) });
     // Every city car park is listed, by the people who would gain through it were it the only one.
     if (!S.rideParks.length) $('c-ride').innerHTML = '<p>No city car park within 8 km of this site. The data covers Lausanne only.</p>';
-    else card($('c-ride'), { p: 'k', gain: r.ride, beats: r.rideBeatsCar, title: 'Car parks, each counted on its own',
+    else card($('c-ride'), { p: 'k', gain: r.ride, beats: r.rideBeatsCar, title: 'By car park, each counted on its own',
       rows: S.rideParks.map((p, i) => ({ p, v: r.rideAlone[i], best: r.rideParks[i] })).sort((a, b) => b.v - a.v) });
     const at = [15, 30, 45, 60, 90], row = (name, a) => `<tr><td>${name}</td>${at.map((m) => `<td class="num">${fmt(a[m])}</td>`).join('')}</tr>`;
     $('tbl').innerHTML = `<table><thead><tr><th>${Noun()} within</th>${at.map((m) => `<th class="num">${m} min</th>`).join('')}</tr></thead><tbody>${row('Public transport', r.cumPt)}${row('Car at rush hour, with parking', r.cumCar)}${row('Public transport or P+Rail', r.cumRail)}${S.rideParks.length ? row('Public transport or P+Ride', r.cumRide) : ''}${row('Bike', r.cumBike)}</tbody></table>`;
