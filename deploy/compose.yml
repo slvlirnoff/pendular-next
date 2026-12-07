@@ -74,6 +74,9 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.app
+      args:
+        # Paths on its own host links to Pareto: https://<SITE_ADDRESS>
+        VITE_PARETO_URL: ${PARETO_URL:-}
     image: pareto-app:local
     restart: unless-stopped
     depends_on:
@@ -82,6 +85,8 @@ services:
       MOTIS_URL: http://motis:8080
       # Occupancy, train formation and prices for Paths; without it, Paths shows none of them.
       OTD_URL: http://otd:8090
+      # Paths at the root of a host of its own (empty: only under /paths/ of SITE_ADDRESS).
+      PATHS_HOST: ${PATHS_ADDRESS:-}
       PARKING_PATH: /data/parking.json
       PORT: "8787"
       # ZONES_PATH is left at its default: the zone table is part of the image (packages/engine/data).
@@ -110,6 +115,7 @@ services:
       - "443:443/udp"
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+      PATHS_ADDRESS: ${PATHS_ADDRESS:-paths.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data        # certificates: worth keeping, otherwise re-issued (rate limits)

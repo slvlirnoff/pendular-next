@@ -76,6 +76,22 @@ app.post('/api/connections', async (c) => {
 
 // Paths, the trip planner on a map (apps/paths): its API, and the built site under /paths/.
 app.route('/api/paths', pathsRoutes(cfg, deps));
+// …and at the root of a host of its own (PATHS_HOST, e.g. paths.example.ch): the build made for
+// it (dist-root). Its API stays /api/paths on that host too.
+const PATHS_HOST = process.env.PATHS_HOST?.toLowerCase();
+if (PATHS_HOST) {
+  const own = new Hono();
+  const root = { root: '../paths/dist-root' };
+  own.use('/*', serveStatic(root));
+  own.get('/:lang{fr|de|it|en}/*', serveStatic({ ...root, path: 'index.html' }));
+  own.get('/:lang{fr|de|it|en}', serveStatic({ ...root, path: 'index.html' }));
+  own.get('/', (c) => c.redirect('/fr/'));
+  app.use('*', async (c, next) => {
+    const host = (c.req.header('host') ?? '').toLowerCase().replace(/:\d+$/, '');
+    if (host !== PATHS_HOST || c.req.path.startsWith('/api/')) return next();
+    return own.fetch(c.req.raw);
+  });
+}
 const pathsSite = { root: '../paths/dist' };
 app.use('/paths/*', serveStatic({ ...pathsSite, rewriteRequestPath: (path) => path.replace(/^\/paths/, '') }));
 app.get('/paths/:lang{fr|de|it|en}/*', serveStatic({ ...pathsSite, path: 'index.html' }));

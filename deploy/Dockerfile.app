@@ -26,6 +26,8 @@ FROM deps AS build
 ARG VITE_PATHS_BOUNDS=""
 ARG VITE_PATHS_TICKET_URL=""
 ARG VITE_PATHS_PLANNER_URL=""
+# Paths on a host of its own (PATHS_HOST) links to Pareto there: https://pareto.example.ch
+ARG VITE_PARETO_URL=""
 COPY tsconfig.base.json ./
 COPY packages/engine packages/engine
 COPY packages/paths packages/paths
@@ -34,7 +36,9 @@ COPY apps/web-next apps/web-next
 COPY apps/paths apps/paths
 RUN pnpm --filter @pareto/web build && pnpm --filter @pareto/web-next build \
     && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" \
-       pnpm --filter @pareto/paths-web build
+       pnpm --filter @pareto/paths-web build \
+    && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" \
+       VITE_PARETO_URL="$VITE_PARETO_URL" PATHS_BASE=/ PATHS_OUT_DIR=dist-root pnpm --filter @pareto/paths-web build
 
 # --- runtime: API sources run with tsx (the engine has no build step) ---
 FROM base AS runtime
@@ -57,6 +61,7 @@ COPY apps/api apps/api
 COPY --from=build /app/apps/web/dist apps/web/dist
 COPY --from=build /app/apps/web-next/dist apps/web-next/dist
 COPY --from=build /app/apps/paths/dist apps/paths/dist
+COPY --from=build /app/apps/paths/dist-root apps/paths/dist-root
 
 USER node
 # server.ts serves '../web/dist', '../web-next/dist' and '../paths/dist' relative to the working directory, so the cwd must be apps/api.

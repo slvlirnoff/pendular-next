@@ -148,18 +148,32 @@ Check: `docker compose exec otd node -e "fetch('http://127.0.0.1:8090/status').t
 (what was fetched when, the budgets used), and in `docker compose logs motis` the lines
 `GTFS-RT update stats for tag=…`.
 
-## Optional: Paths (the trip planner under `/paths/`)
+## Optional: Paths (the trip planner under `/paths/`, or on a host of its own)
 
-The app image builds and serves Paths with no further step (see the main README, "Paths"). Its
+The app image builds and serves Paths with no further step (see the main README, "Paths"), at
+`https://<SITE_ADDRESS>/paths/`. To have it at the root of a host of its own as well, point that
+name's DNS at the VM and set in `.env`:
+
+```
+PATHS_ADDRESS=paths.example.ch        # Caddy's second site, and PATHS_HOST of the app
+PARETO_URL=https://pareto.example.ch  # where its "compare annual prices" link goes
+```
+
+then `docker compose up -d --build app caddy`. The image holds a second build of Paths for that
+(`apps/paths/dist-root`, base `/`, with the fonts, icons and map style); its API stays
+`/api/paths/…`. On that host only, the browser may be asked for the position ("My position":
+`geolocation=(self)`).
+
+Its
 build-time settings are build arguments of `Dockerfile.app` (`VITE_PATHS_BOUNDS`,
 `VITE_PATHS_TICKET_URL`, `VITE_PATHS_PLANNER_URL`); `PATHS_CLOCK` and `PATHS_BIKE_CARRIAGE` are
 environment variables of the `app` service.
 
 Two things in `Caddyfile` are **not** changed and stay closed until you decide otherwise:
 
-- **"My position"** needs the browser's permission, which the header
-  `Permissions-Policy "geolocation=()"` refuses for the whole site. To allow it for Paths only,
-  send `geolocation=(self)` for `/paths/*`.
+- **"My position"** under `/paths/` needs the browser's permission, which the header
+  `Permissions-Policy "geolocation=()"` refuses on Pareto's host (it is allowed on
+  `PATHS_ADDRESS`). To allow it there too, send `geolocation=(self)` for `/paths/*`.
 - **The search box widget** (`/paths/<lang>/widget`) is made to be embedded, which
   `X-Frame-Options "DENY"` and `frame-ancestors 'none'` forbid. To allow it, drop
   `X-Frame-Options` and name the embedding sites in `frame-ancestors` for that page only.

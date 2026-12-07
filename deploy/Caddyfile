@@ -1,6 +1,7 @@
 # SITE_ADDRESS is a bare domain (e.g. pareto.example.ch) -> automatic Let's Encrypt certificate,
 # or "localhost" (default) -> Caddy's own local CA. Set it in .env.
-{$SITE_ADDRESS:localhost} {
+# The site, its headers and the proxy to the app; the argument: who may ask for the position.
+(site) {
 	encode zstd gzip
 
 	header {
@@ -8,7 +9,7 @@
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		X-Frame-Options "DENY"
-		Permissions-Policy "geolocation=(), camera=(), microphone=()"
+		Permissions-Policy "geolocation={args[0]}, camera=(), microphone=()"
 		# Everything is served from this origin except the base map (tiles, fonts, sprites from OpenFreeMap,
 		# fetched by MapLibre); MapLibre needs blob: workers, React sets inline styles.
 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org; font-src 'self' data:; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; child-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
@@ -26,4 +27,15 @@
 		output stdout
 		format console
 	}
+}
+
+{$SITE_ADDRESS:localhost} {
+	import site ()
+}
+
+# Paths, the trip planner, at the root of a host of its own (PATHS_ADDRESS, e.g.
+# paths.example.ch; DNS to this VM). The app serves it there (PATHS_HOST in compose.yml).
+{$PATHS_ADDRESS:paths.localhost} {
+	# "My position": the planner asks the browser for it.
+	import site (self)
 }
