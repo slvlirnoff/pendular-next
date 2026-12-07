@@ -34,6 +34,8 @@ export interface Series {
   end: string;
   cum: Float64Array;
   dashed?: boolean;
+  /** The last minute the figures know: beyond, the line is only carried on, dotted. */
+  until?: number;
 }
 
 /** People within reach by minutes allowed, one line per way of travelling. */
@@ -68,9 +70,15 @@ export function ReachChart({ series, D, label }: { series: Series[]; D: number; 
       ))}
       <line x1={X(D)} x2={X(D)} y1={T} y2={T + ph} stroke="var(--text-subtle)" strokeWidth={1} />
       {series.map((s) => {
+        const last = Math.min(90, s.until ?? 90);
         let d = '';
-        for (let m = 0; m <= 90; m++) d += `${m ? 'L' : 'M'}${X(m).toFixed(1)} ${Y(s.cum[m]!).toFixed(1)}`;
-        return <path key={s.end} d={d} fill="none" stroke={`var(--${s.color})`} strokeWidth={2} strokeLinejoin="round" strokeLinecap={s.dashed ? 'butt' : 'round'} strokeDasharray={s.dashed ? '5 3' : undefined} />;
+        for (let m = 0; m <= last; m++) d += `${m ? 'L' : 'M'}${X(m).toFixed(1)} ${Y(s.cum[m]!).toFixed(1)}`;
+        return (
+          <g key={s.end}>
+            <path d={d} fill="none" stroke={`var(--${s.color})`} strokeWidth={2} strokeLinejoin="round" strokeLinecap={s.dashed ? 'butt' : 'round'} strokeDasharray={s.dashed ? '5 3' : undefined} />
+            {last < 90 && <line x1={X(last)} x2={X(90)} y1={Y(s.cum[last]!)} y2={Y(s.cum[last]!)} stroke={`var(--${s.color})`} strokeWidth={2} strokeLinecap="round" strokeDasharray="0.1 5" />}
+          </g>
+        );
       })}
       {ends.map((e) => {
         const s = series[e.i]!;

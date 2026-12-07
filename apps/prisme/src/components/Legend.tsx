@@ -1,8 +1,11 @@
 import { useWords, type Key } from '../i18n/index.js';
-import { layerSwatches, type Layer } from '../lib/stats.js';
+import { WAYS, layerSwatches, type Layer } from '../lib/stats.js';
 
-/** What the colours of the map mean, for the layer shown. */
-export function Legend({ layer, D, own, beyond = true, picked = false }: { layer: Layer; D: number; own: boolean; beyond?: boolean; picked?: boolean }) {
+/**
+ * What the colours of the map mean, for the layer shown. `limit`: the minutes the layer stops
+ * at (those allowed door to door, or the ones accepted on foot or by bike).
+ */
+export function Legend({ layer, limit, network = '', own, beyond = true, picked = false }: { layer: Layer; limit: number; network?: string; own: boolean; beyond?: boolean; picked?: boolean }) {
   const { t } = useWords();
   const s = layerSwatches(layer);
   const key = (c: string, text: string) => (
@@ -11,14 +14,18 @@ export function Legend({ layer, D, own, beyond = true, picked = false }: { layer
       {text}
     </span>
   );
-  const banded = layer === 'time' || layer === 'car' || layer === 'bike';
+  const banded = layer === 'time' || layer === 'car' || layer === 'bike' || layer === 'ebike' || layer === 'walk';
   return (
     <div className="legend">
-      <b>{t(`legend.${layer}`)}</b>
+      <b>{t(`legend.${layer}`, { network })}</b>
       <div className="row">
         {/* Only the bands the minutes allowed leave on the map. */}
-        {banded && [1, 2, 3, 4, 5].filter((i) => !beyond || [0, 15, 30, 45, 60][i - 1]! < D).map((i) => key(s[i]!, t(`band.${i}` as Key)))}
-        {banded && beyond && key('cell-base', t('band.beyond', { d: D }))}
+        {banded && [1, 2, 3, 4, 5].filter((i) => !beyond || [0, 15, 30, 45, 60][i - 1]! < limit).map((i) => key(s[i]!, t(`band.${i}` as Key)))}
+        {banded && beyond && key('cell-base', t('band.beyond', { d: limit }))}
+        {layer === 'best' && WAYS.map((w, i) => key(s[i + 1]!, t(`best.${w}`)))}
+        {layer === 'best' && key('cell-base', t('legend.none'))}
+        {layer === 'zones' && [1, 2, 3, 4, 5].map((i) => key(s[i]!, t(`zone.c${i}` as Key)))}
+        {layer === 'zones' && key('cell-dim', t('zone.out', { network }))}
         {layer === 'ratio' && [0, 1, 2, 3, 4].map((i) => key(s[i + 1]!, t(`ratio.${i}` as Key)))}
         {(layer === 'rail' || layer === 'ride') && (
           <>

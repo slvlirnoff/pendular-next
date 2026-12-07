@@ -4,7 +4,8 @@ import { localToUtc } from '../../engine/src/time.js';
 import { wgs84ToLv95 } from './geo.js';
 import type { Grid, Square } from './grid.js';
 import type { ReachRouting } from './routing.js';
-import { BadField, FREQ_WALK, UNREACHED, type CarPark, type DayKind, type Field, type FieldEvent, type FieldRequest, type Stage } from './types.js';
+import type { SiteZoning, Zoning } from './zones.js';
+import { BIKE_MAX_MIN, BadField, FREQ_WALK, UNREACHED, WALK_MAX_MIN, type CarPark, type DayKind, type Field, type FieldEvent, type FieldRequest, type Stage } from './types.js';
 
 /** A car park the engine may send people through. */
 export interface ParkSite {
@@ -30,6 +31,8 @@ export interface ReachDeps {
   drives: Record<string, Record<string, number>>;
   /** Minutes to park at a place (Pareto's rule by density). */
   parkingMinutes(at: LatLon): number;
+  /** The fare zones (packages/reach/src/zones.ts); without it no hectare has a zone count. */
+  zoning?: Zoning;
   /** Timetable searches at once (default 4). */
   parallel?: number;
 }
@@ -46,8 +49,13 @@ export const REACH_RULES = {
   keepMin: 90,
   /** The car is asked within this distance as the crow flies (Valhalla's matrix limit is 95 km). */
   carMaxKm: 90,
-  bikeMaxKm: 20,
-  bikeMaxMin: 60,
+  /** On foot all the way, as its own way of coming (public transport keeps walkAllWayMaxMin). */
+  walkMaxMin: WALK_MAX_MIN,
+  /** As far as an e-bike goes in an hour: the bike's time divided by 1.35 (ebikeMinutes). */
+  bikeMaxKm: 25,
+  bikeMaxMin: BIKE_MAX_MIN,
+  /** The stops of the site, for its fare zone: within this distance, else the nearest one. */
+  siteStopM: 400,
   /** Parking and changing at a car park; the walk from a car park to its stop. */
   parkTransferMin: PARETO_RULES.parkTransferMin,
   parkToStopMaxMin: 8,
@@ -150,6 +158,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
   // The searches with any number of changes come first: once they are back, the hectares can be
   // shown while the searches with a limit on changes still run.
   const stops: { e: number; n: number }[] = [];
+  const stopIds: string[] = [];
   const stopIndex = new Map<string, number>();
   const found: Map<number, number>[][] = CAPS.map(() => []);
   const sTransit = Date.now();
@@ -181,6 +190,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
           ix = stops.length;
           stopIndex.set(a.key, ix);
           stops.push(wgs84ToLv95(a.lat, a.lon));
+          stopIds.push(a.key);
         }
         m.set(ix, a.minutes);
       }
@@ -217,9 +227,23 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
     else buckets.set(k, [i]);
   }
 
+  // The fare zones: the network of the stops at the site, and for every stop the zones of the
+  // smallest pass from there to the site.
+  let zoning: SiteZoning | null = null;
+  if (deps.zoning) {
+    const at = Array.from({ length: S }, (_, i) => ({ i, d: Math.hypot(stops[i]!.e - site.e, stops[i]!.n - site.n) }))
+      .filter((s) => anyBest[s.i] !== UNREACHED && s.d <= walkMaxM)
+      .sort((a, b) => a.d - b.d);
+    const siteStops = at.filter((s, k) => k === 0 || s.d <= R.siteStopM);
+    zoning = deps.zoning.forSite(siteStops.map((s) => stopIds[s.i]!));
+  }
+
   // --- 2. Every hectare walks to the stops around it, nearest to the site first -------------------
   const pt = CAPS.map(() => new Uint8Array(N).fill(UNREACHED));
   const freq = new Uint8Array(N);
+  const walkAll = new Uint8Array(N).fill(UNREACHED);
+  /** The stop each hectare uses for its fastest time (any number of changes); -1: none. */
+  const via = new Int32Array(N).fill(-1);
   const RING = 2000;
   const ringOf = new Uint16Array(N);
   let rings = 0;
@@ -286,6 +310,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
         if (near.length > 0) {
           for (const ci of caps) {
             let best = Infinity;
+            let bestStop = -1;
             let last = -Infinity;
             firsts.length = 0;
             for (let j = 0; j < nS; j++) {
@@ -294,14 +319,21 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
               const si = towards ? j : nS - 1 - j;
               const arr = dense[ci]![si]!;
               let tmin = Infinity;
+              let kmin = -1;
               for (let k = 0; k < near.length; k++) {
                 const d = arr[near[k]!]!;
                 if (d === UNREACHED) continue;
                 const tt = d + nearWalk[k]!;
-                if (tt < tmin) tmin = tt;
+                if (tt < tmin) {
+                  tmin = tt;
+                  kmin = k;
+                }
               }
               if (tmin === Infinity) continue;
-              if (tmin < best) best = tmin;
+              if (tmin < best) {
+                best = tmin;
+                bestStop = near[kmin]!;
+              }
               if (ci === ANY) {
                 // The time at the door: a new one is another connection.
                 const mark = towards ? si * step - tmin : -(si * step + tmin);
@@ -314,6 +346,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
             if (best > R.transitMaxMin) continue;
             pt[ci]![c] = Math.round(best);
             if (ci === ANY) {
+              via[c] = bestStop;
               // Connections at most 15 minutes slower than the best (plus the wait a sample can add), per hour, times two.
               let count = 0;
               for (const tt of firsts) if (tt <= best + 15 + step) count++;
@@ -323,6 +356,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
         }
         // Walking all the way needs no change and no timetable.
         const walk = (Math.hypot(site.e - e, site.n - n) * R.walkDetour) / R.walkMPerMin;
+        if (first && walk <= R.walkMaxMin) walkAll[c] = Math.round(walk);
         if (walk <= R.walkAllWayMaxMin) {
           const w = Math.round(walk);
           for (const ci of caps) {
@@ -437,6 +471,15 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
   timings.parks = Date.now() - sParks;
   progress('parks', 1, 1);
 
+  // --- Fare zones of each hectare: those of the stop it uses, or of the site when it walks ---------
+  const zones = new Uint8Array(N).fill(UNREACHED);
+  if (zoning) {
+    for (let c = 0; c < N; c++) {
+      if (pt[ANY]![c] === UNREACHED) continue;
+      zones[c] = freq[c] === FREQ_WALK || via[c]! < 0 ? zoning.site : Math.min(250, zoning.zonesFor(stopIds[via[c]!]!));
+    }
+  }
+
   // --- The field: the hectares within reach -------------------------------------------------------
   const keep: number[] = [];
   for (let c = 0; c < N; c++) if (car[c]! <= R.keepMin || pt[ANY]![c]! <= R.keepMin) keep.push(c);
@@ -457,12 +500,13 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
       site: { ...siteLL, e: Math.round(site.e), n: Math.round(site.n) },
       dir: req.dir, day: req.day, date, from: req.from, to: req.to,
       stepMin: step, parkMin, e0: g.e0, n0: g.n0, cellM: g.cellM,
+      zones: zoning ? { network: zoning.network, label: zoning.label, yearly: zoning.yearly } : null,
       missingDrives, computedMs: Date.now() - t0, timingsMs: timings,
     },
     n,
-    x: col16(g.gx), y: col16(g.gy), res: col16(g.res), wa: col16(g.wa), jobs: col16(g.jobs),
+    x: col16(g.gx), y: col16(g.gy), res: col16(g.res), wa: col16(g.wa), young: col16(g.young), senior: col16(g.senior), jobs: col16(g.jobs),
     pt0: col8(pt[0]!), pt1: col8(pt[1]!), pt2: col8(pt[2]!), pt: col8(pt[ANY]!), freq: col8(freq),
-    car: col8(car), bike: col8(bike),
+    car: col8(car), walk: col8(walkAll), bike: col8(bike), zones: col8(zones),
     rail: col8(rail.time), railAt: col8(rail.at), ride: col8(ride.time), rideAt: col8(ride.at),
     rideEach: ride.each.map(col8),
     railParks: railCands.map(park),

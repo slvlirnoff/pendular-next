@@ -24,7 +24,7 @@ function grid() {
     key: ids.map((id, i) => id - (ids[i - 1] ?? 0)),
     res: ids.map(() => 100),
   };
-  return gridFrom(f, ids.map(() => 60));
+  return gridFrom(f, { working: ids.map(() => 60), young: ids.map(() => 10), senior: ids.map(() => 20) });
 }
 
 const ll = (p: { e: number; n: number }) => lv95ToWgs84(p.e, p.n);

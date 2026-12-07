@@ -190,8 +190,9 @@ platforms, time to change, stops passed, the vehicle's whole run.
 
 `apps/prisme` answers one question for one place: who can come to work here, and how? The site
 and the arrival window are chosen (or, the other way, the hours people leave); the page then
-shows, hectare by hectare, the time by public transport, by car at rush hour, by bike, by P+Rail
-and by a city car park followed by metro or bus, and counts the people within the minutes allowed.
+shows, hectare by hectare, the time on foot, by bike and e-bike, by public transport, by car at
+rush hour, by P+Rail and by a city car park followed by metro or bus, and counts the people
+within the minutes allowed: by any way, and by each.
 
 | | Address |
 | --- | --- |
@@ -224,7 +225,8 @@ then a restart of MOTIS: the default, 128, is too few places for the bike search
   on changes; then each hectare walks to its stops. Car: Valhalla, one matrix from the site to
   1 km squares, on roads slowed by Pareto's rush-hour factors
   (`data/scripts/valhalla-jam.py`), plus the minutes to park at the site. Bike: MOTIS, within
-  20 km. P+Rail and P+Ride: the prepared drive to each car park, 5 minutes to change, then
+  25 km; an e-bike takes the bike's time divided by 1.35 (Pareto's factor; slopes are not
+  counted for either). On foot: 1.3 times the straight line at 4.5 km/h, up to an hour. P+Rail and P+Ride: the prepared drive to each car park, 5 minutes to change, then
   public transport from its stop. About 7 seconds for a site on four cores; a field computed is
   kept in memory (the last 12).
 - **Car parks.** One counts for a hectare when the trip through it is no slower than public
@@ -232,13 +234,25 @@ then a restart of MOTIS: the default, 128, is too few places for the bike search
   it also beats the car. Rules in `REACH_RULES` (`packages/reach/src/field.ts`). Station car
   parks compete (the fastest wins); city car parks are also counted each on its own, since the
   fastest may be full. Clicking one on the map or in the list keeps its hectares only.
-- **Datasets.** Residents of working age (20 to 64, `packages/reach/data/working-age.json`,
-  built by `data/scripts/build-working-age.py` from STATPOP), all residents and jobs (Pareto's
-  density grid), or a list of one's own: a CSV with coordinates or addresses (staff, visitors,
+- **Ways and limits.** The minutes allowed door to door apply to every way; on foot, by bike
+  and by e-bike have minutes of their own on top (15, 20 and 30 by default). "Good public
+  transport" is public transport under two limits, changes (1 by default) and connections an
+  hour (2); the charts by changes and by frequency show it without them. The headline counts
+  who has a way at all; the map "Best way" gives each hectare the first possible one of a fixed
+  order: on foot, bike, e-bike, good public transport, the faster of P+Rail and P+Ride, car
+  (`bestWay`, `apps/prisme/src/lib/stats.ts`).
+- **Fare zones.** Where the site is in a fare network, each hectare with public transport gets
+  the zones of the smallest pass between its stop and the site (`packages/reach/src/zones.ts`,
+  over the engine's fare data): a map layer, and a count by zones with the price of the yearly
+  pass, to see whom a subsidy up to so many zones would reach. It is the smallest pass, which
+  is not always the one of the fastest connection; a hectare outside the network is counted apart.
+- **Datasets.** Residents of working age (20 to 64), aged 15 to 24 and aged 65 or more
+  (`packages/reach/data/ages.json`, built by `data/scripts/build-ages.py` from STATPOP), all
+  residents and jobs (Pareto's density grid), or a list of one's own: a CSV with coordinates or addresses (staff, visitors,
   places), read in the browser. Addresses are located by `POST /api/prisme/locate`, which keeps
   nothing; each point then takes the times of its hectare.
-- **The address is the state**: site, direction, day, window, minutes allowed, limits and map
-  layer are in the query string, so a link opens the same analysis.
+- **The address is the state**: site, direction, day, window, minutes allowed and accepted,
+  limits, dataset and map layer are in the query string, so a link opens the same analysis.
 - **Settings of the API.** `VALHALLA_URL` (default `http://127.0.0.1:8002`; `off`: no Prisme),
   `PRISME_DRIVES_PATH` (default `data/build/prisme-drives.json`; without the file P+Rail and
   P+Ride stay empty).

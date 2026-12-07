@@ -4,7 +4,7 @@ import { streamField } from './lib/api.js';
 import { cellIndex, placeOnField } from './lib/dataset.js';
 import type { GridFrame } from './lib/hectareLayer.js';
 import { PALETTE, rgba } from './lib/palette.js';
-import { FAINT, OTHER, band, count, layerSwatches, type Layer, type View, type Weight } from './lib/stats.js';
+import { CLASSES, FAINT, OTHER, band, count, layerSwatches, limitOf, type Layer, type Weight } from './lib/stats.js';
 import { readLang, readSetup, readView, writeUrl } from './lib/url.js';
 import { I18n, LANGS, words, type Key, type Lang } from './i18n/index.js';
 import { CellTip } from './components/CellTip.js';
@@ -19,11 +19,18 @@ import { Setup, type SetupValue } from './components/Setup.js';
 import { TipProvider, useTip } from './components/Tip.js';
 
 type Phase = 'setup' | 'computing' | 'result';
-const LAYERS: Layer[] = ['time', 'ratio', 'rail', 'ride', 'car', 'bike'];
+/** The map layers, by what they are about: one button per group, and its layers beside it. */
+const GROUPS: { id: 'best' | 'pt' | 'park' | 'car' | 'active'; layers: Layer[] }[] = [
+  { id: 'best', layers: ['best'] },
+  { id: 'pt', layers: ['time', 'zones', 'ratio'] },
+  { id: 'park', layers: ['rail', 'ride'] },
+  { id: 'car', layers: ['car'] },
+  { id: 'active', layers: ['walk', 'bike', 'ebike'] },
+];
 
-/** The colours of the map classes of a layer: 0 outside the count, 1 to 5 its classes, FAINT where nothing is counted. */
+/** The colours of the map classes of a layer: 0 outside the count, then its classes, OTHER set apart, FAINT where nothing is counted. */
 function mapPalette(layer: Layer, alpha = 1): [number, number, number, number][] {
-  const out: [number, number, number, number][] = Array.from({ length: 8 }, () => [0, 0, 0, 0]);
+  const out: [number, number, number, number][] = Array.from({ length: CLASSES }, () => [0, 0, 0, 0]);
   layerSwatches(layer).forEach((s, i) => (out[i] = rgba(s, alpha)));
   out[OTHER] = rgba('cell-dim', 0.5 * alpha);
   out[FAINT] = rgba('cell-base', 0.45 * alpha);
@@ -55,7 +62,9 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   const [progress, setProgress] = useState<Progress>({});
   const [error, setError] = useState<Key | null>(null);
   const [field, setField] = useState<Field | null>(null);
-  const [{ view, weight }, setViewState] = useState(readView);
+  const [{ view: asked, weight }, setViewState] = useState(readView);
+  // Without fare zones at the site there is no zone layer.
+  const view = useMemo(() => (asked.layer === 'zones' && field && !field.meta.zones ? { ...asked, layer: 'time' as const } : asked), [asked, field]);
   const [own, setOwn] = useState<OwnData | null>(null);
   const [uploading, setUploading] = useState(false);
   // A car park picked on the map or in a list: only the hectares it serves fastest keep their colour.
@@ -200,7 +209,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
     for (let d = 1; i === undefined && d <= 2; d++)
       for (let dy = -d; dy <= d && i === undefined; dy++) for (let dx = -d; dx <= d && i === undefined; dx++) i = index.get((h.y + dy) * 65536 + (h.x + dx));
     if (i === undefined) return tip.hide();
-    tip.show(<CellTip field={field} i={i} weight={counted} own={ownOn ? ownOn.w[i]! : null} />, h.cx, h.cy);
+    tip.show(<CellTip field={field} i={i} weight={counted} own={ownOn ? ownOn.w[i]! : null} view={view} />, h.cx, h.cy);
   };
 
   // The car park picked, with the people for whom it is the fastest.
@@ -213,6 +222,13 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
             text: t('pick.ride', { n: w.about(result.stats.rideAlone[pick]!), m: w.about(result.stats.rideParks[pick]!) }),
           }
       : null;
+  const groups = GROUPS.map((g) => ({ ...g, layers: g.layers.filter((l) => l !== 'zones' || field?.meta.zones) }));
+  const layer = view.layer;
+  const group = groups.find((g) => g.layers.includes(layer)) ?? groups[0]!;
+  const setLayer = (l: Layer): void => {
+    setPick(null);
+    setViewState((s) => ({ ...s, view: { ...s.view, layer: l } }));
+  };
   const day = t(`day.${setup.day}`);
   return (
     <div className={`app is-${phase}`}>
@@ -278,11 +294,8 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
         <MapView ref={map} onHover={onHover} onPick={(i) => setPick(phase === 'result' && (view.layer === 'rail' || view.layer === 'ride') ? i : null)} label={t('map.label')} />
         {phase === 'result' && (
           <div className="map-top">
-            <Seg label={t('layer')} value={view.layer} options={LAYERS.map((l) => ({ v: l, text: t(`layer.${l}`) }))} onChange={(layer) => {
-                setPick(null);
-                setViewState((s) => ({ ...s, view: { ...s.view, layer } }));
-              }}
-            />
+            <Seg label={t('layer')} value={group.id} options={groups.map((g) => ({ v: g.id, text: t(`group.${g.id}`) }))} onChange={(id) => setLayer(groups.find((g) => g.id === id)!.layers[0]!)} />
+            {group.layers.length > 1 && <Seg label={t(`group.${group.id}`)} value={layer} options={group.layers.map((l) => ({ v: l, text: t(`layer.${l}`) }))} onChange={setLayer} />}
             {pickedPark && (
               <div className="pick">
                 <span>
@@ -295,7 +308,16 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
             )}
           </div>
         )}
-        {phase !== 'setup' && <Legend layer={phase === 'result' ? view.layer : 'time'} D={phase === 'result' ? view.D : 90} own={phase === 'result' && counted === 'own'} beyond={phase === 'result'} picked={pickedPark != null} />}
+        {phase !== 'setup' && (
+          <Legend
+            layer={phase === 'result' ? layer : 'time'}
+            limit={phase !== 'result' ? 90 : layer === 'walk' || layer === 'bike' || layer === 'ebike' ? limitOf(view, layer) : view.D}
+            network={field?.meta.zones?.label}
+            own={phase === 'result' && counted === 'own'}
+            beyond={phase === 'result'}
+            picked={pickedPark != null}
+          />
+        )}
       </main>
       {uploading && (
         <OwnDialog

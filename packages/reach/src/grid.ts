@@ -26,8 +26,10 @@ export interface Grid {
   e: Float64Array;
   n: Float64Array;
   res: Uint16Array;
-  /** Residents aged 20 to 64. */
+  /** Residents aged 20 to 64, aged 15 to 24, aged 65 or more. */
   wa: Uint16Array;
+  young: Uint16Array;
+  senior: Uint16Array;
   jobs: Uint16Array;
   /** Squares of 1 km (car) and of 500 m (bike). */
   km: Square[];
@@ -36,7 +38,14 @@ export interface Grid {
 }
 
 const DENSITY = fileURLToPath(new URL('../../engine/data/density/density-1km.json', import.meta.url));
-const WORKING_AGE = fileURLToPath(new URL('../data/working-age.json', import.meta.url));
+const AGES = fileURLToPath(new URL('../data/ages.json', import.meta.url));
+
+/** Residents by age per hectare, in the order of the density file (data/scripts/build-ages.py). */
+export interface Ages {
+  working: number[];
+  young: number[];
+  senior: number[];
+}
 
 function squares(g: Pick<Grid, 'count' | 'e' | 'n' | 'res' | 'jobs'>, size: number): Square[] {
   const m = new Map<number, { cells: number[]; top: number; topW: number }>();
@@ -56,8 +65,8 @@ function squares(g: Pick<Grid, 'count' | 'e' | 'n' | 'res' | 'jobs'>, size: numb
   return [...m.entries()].map(([key, q]) => ({ key, e: g.e[q.top]!, n: g.n[q.top]!, ...lv95ToWgs84(g.e[q.top]!, g.n[q.top]!), cells: q.cells }));
 }
 
-/** Builds the grid from a density file and the working-age counts in the same order. */
-export function gridFrom(f: DensityFile, working: number[] | null): Grid {
+/** Builds the grid from a density file and the residents by age in the same order. */
+export function gridFrom(f: DensityFile, ages: Ages | null): Grid {
   const count = f.key.length;
   const g = {
     count,
@@ -70,6 +79,8 @@ export function gridFrom(f: DensityFile, working: number[] | null): Grid {
     n: new Float64Array(count),
     res: new Uint16Array(count),
     wa: new Uint16Array(count),
+    young: new Uint16Array(count),
+    senior: new Uint16Array(count),
     jobs: new Uint16Array(count),
   };
   let id = 0;
@@ -82,7 +93,9 @@ export function gridFrom(f: DensityFile, working: number[] | null): Grid {
     g.e[i] = f.e0 + (x + 0.5) * f.cellM;
     g.n[i] = f.n0 + (y + 0.5) * f.cellM;
     g.res[i] = Math.min(65535, f.res[i]!);
-    g.wa[i] = Math.min(65535, working ? working[i]! : f.res[i]!);
+    g.wa[i] = Math.min(65535, ages ? ages.working[i]! : f.res[i]!);
+    g.young[i] = Math.min(65535, ages?.young[i] ?? 0);
+    g.senior[i] = Math.min(65535, ages?.senior[i] ?? 0);
     g.jobs[i] = Math.min(65535, f.jobs?.[i] ?? 0);
   }
   const km = squares(g, 1000);
@@ -91,7 +104,7 @@ export function gridFrom(f: DensityFile, working: number[] | null): Grid {
 
 export function loadGrid(): Grid {
   const f = JSON.parse(readFileSync(DENSITY, 'utf8')) as DensityFile;
-  const w = JSON.parse(readFileSync(WORKING_AGE, 'utf8')) as { working: number[] };
-  if (w.working.length !== f.key.length) throw new Error('working-age.json does not match the density grid: build it again (data/scripts/build-working-age.py)');
-  return gridFrom(f, w.working);
+  const a = JSON.parse(readFileSync(AGES, 'utf8')) as Ages;
+  if (a.working.length !== f.key.length) throw new Error('ages.json does not match the density grid: build it again (data/scripts/build-ages.py)');
+  return gridFrom(f, a);
 }

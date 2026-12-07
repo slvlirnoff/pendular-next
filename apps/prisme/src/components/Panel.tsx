@@ -1,6 +1,7 @@
-import type { Field } from '@pareto/reach/types';
+import { BIKE_MAX_MIN, WALK_MAX_MIN, ebikeMinutes, type Field } from '@pareto/reach/types';
 import { rich, useWords, type Key } from '../i18n/index.js';
-import type { Stats, View, Weight } from '../lib/stats.js';
+import type { Swatch } from '../lib/palette.js';
+import { WAYS, WAY_COLOR, limitOf, type Stats, type View, type Weight } from '../lib/stats.js';
 import { Chart, Columns, FigureTable, ParkCard, RatioBar, ReachChart, type ParkRow, type Series } from './Charts.js';
 import type { OwnData } from './OwnData.js';
 import { Seg } from './Seg.js';
@@ -36,13 +37,46 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
   const limits = [view.cap < 3 ? t(`limit.cap${view.cap}` as Key) : '', view.freq ? t('limit.freq', { n: view.freq }) : ''].filter(Boolean).join(t('limit.and'));
   const hasRide = field.rideParks.length > 0;
   const series: Series[] = [
+    // On foot and by bike the field stops before 90 minutes.
+    { color: 'm-walk', name: t('s.walk'), end: t('e.walk'), cum: r.cumWalk, until: WALK_MAX_MIN },
+    { color: 'm-bike', name: t('s.bike'), end: t('e.bike'), cum: r.cumBike, until: BIKE_MAX_MIN },
+    { color: 'm-ebike', name: t('s.ebike'), end: t('e.ebike'), cum: r.cumEbike, until: ebikeMinutes(BIKE_MAX_MIN) },
     { color: 'm-pt', name: t('s.pt'), end: t('e.pt'), cum: r.cumPt },
-    { color: 'm-car', name: t('s.car'), end: t('e.car'), cum: r.cumCar },
     { color: 'm-pr', name: t('s.rail'), end: t('e.rail'), cum: r.cumRail },
-    { color: 'm-bike', name: t('s.bike'), end: t('e.bike'), cum: r.cumBike },
-    // Dashed: its colour alone is too close to P+Rail's for some readers.
+    // Dashed: told from P+Rail by more than its colour.
     ...(hasRide ? [{ color: 'm-pk' as const, name: t('s.ride'), end: t('e.ride'), cum: r.cumRide, dashed: true }] : []),
+    { color: 'm-car', name: t('s.car'), end: t('e.car'), cum: r.cumCar },
   ];
+  // Fare zones: from the fewest a pass here has to nine, then the rest, then outside the network.
+  const zones = field.meta.zones;
+  const zoneBins: { label: string; value: number; pass: number | null; cum: number | null }[] = [];
+  if (zones) {
+    const first = Math.max(1, r.zone.findIndex((v, i) => i > 0 && v > 0));
+    let cum = 0;
+    for (let z = first; z <= 8; z++) {
+      cum += r.zone[z]!;
+      zoneBins.push({ label: String(z), value: r.zone[z]!, pass: zones.yearly[z] ?? null, cum });
+    }
+    const more = r.zone.slice(9).reduce((x, y) => x + y, 0);
+    zoneBins.push({ label: t('zones.more', { n: 9 }), value: more, pass: null, cum: cum + more });
+    zoneBins.push({ label: t('zones.out'), value: r.zone[0]!, pass: null, cum: null });
+  }
+  const ways: { color: Swatch; label: string; value: number }[] = [
+    { color: 'm-walk', label: t('way.walk', { n: limitOf(view, 'walk') }), value: r.walk },
+    { color: 'm-bike', label: t('way.bike', { n: limitOf(view, 'bike') }), value: r.bike },
+    { color: 'm-ebike', label: t('way.ebike', { n: limitOf(view, 'ebike') }), value: r.ebike },
+    { color: 'm-pt', label: t('way.pt'), value: r.pt },
+    { color: 'm-pr', label: t('way.park'), value: r.parkRide },
+    { color: 'm-car', label: t('way.car'), value: r.car },
+  ];
+  const slider = (id: 'walk' | 'bike' | 'ebike', max: number) => (
+    <div className="ctl">
+      <label className="lab" htmlFor={`own-${id}`}>
+        {t(`ctl.${id}`)} <output>{t('min', { n: view[id] })}</output>
+      </label>
+      <input id={`own-${id}`} type="range" min={5} max={max} step={5} value={view[id]} onChange={(e) => onView({ ...view, [id]: Number(e.target.value) })} />
+    </div>
+  );
   const rows = parkRows(field, r);
   const byPeople = (a: ParkRow, b: ParkRow): number => b.car + b.pt - a.car - a.pt;
 
@@ -60,6 +94,8 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
         >
           <option value="wa">{t('dataset.wa')}</option>
           <option value="res">{t('dataset.res')}</option>
+          <option value="young">{t('dataset.young')}</option>
+          <option value="senior">{t('dataset.senior')}</option>
           <option value="jobs">{t('dataset.jobs')}</option>
           {own && <option value="own">{`${own.name} (${num(own.total)})`}</option>}
           <option value="upload">{t('dataset.own')}</option>
@@ -73,14 +109,17 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
         </p>
       )}
 
-      <p className="answer">
-        {rich(t(`answer.${weight}`, { n: about(r.pt), total: own ? num(own.total) : '', d: D, limits }))} {rich(t('answer.car', { n: about(r.car) }))}
-        {r.car > 0 && r.pt < r.car && <> {rich(t('answer.share', { p: Math.round((r.pt / r.car) * 100) }))}</>}
-        <span className="sub">
-          {t('answer.bike', { n: about(r.bike) })} {t('answer.rail', { n: about(r.withRail) })}
-          {hasRide && ` ${t('answer.ride', { n: about(r.withRide) })}`}
-        </span>
-      </p>
+      <p className="answer">{rich(t(`answer.${weight}`, { n: about(r.any), total: own ? num(own.total) : '', d: D }))}</p>
+      <div className="ways">
+        {ways.map((x) => (
+          <div className="r" key={x.color}>
+            <span className="sw" style={{ background: `var(--${x.color})` }} />
+            <span>{x.label}</span>
+            <span className="v">{about(x.value)}</span>
+          </div>
+        ))}
+        <p className="note">{t('ways.note')}</p>
+      </div>
 
       <div className="ctl">
         <label className="lab" htmlFor="dur">
@@ -93,38 +132,90 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
           ))}
         </div>
       </div>
-      <div className="row">
-        <div className="ctl">
-          <span className="lab">{t('ctl.cap')}</span>
-          <Seg
-            label={t('ctl.cap')}
-            value={view.cap}
-            options={[
-              { v: 0, text: t('none') },
-              { v: 1, text: '1' },
-              { v: 2, text: '2' },
-              { v: 3, text: t('any') },
-            ]}
-            onChange={(cap) => onView({ ...view, cap })}
-          />
+      <fieldset className="group">
+        <legend>{t('ctl.own')}</legend>
+        <div className="row three">
+          {slider('walk', 45)}
+          {slider('bike', 60)}
+          {slider('ebike', 60)}
         </div>
-        <div className="ctl">
-          <span className="lab">{t('ctl.freq')}</span>
-          <Seg
-            label={t('ctl.freq')}
-            value={view.freq}
-            options={[
-              { v: 0, text: t('any') },
-              { v: 2, text: '2' },
-              { v: 4, text: '4' },
-            ]}
-            onChange={(freq) => onView({ ...view, freq })}
-          />
+      </fieldset>
+      <fieldset className="group">
+        <legend>{t('good.pt')}</legend>
+        <div className="row">
+          <div className="ctl">
+            <span className="lab">{t('ctl.cap')}</span>
+            <Seg
+              label={t('ctl.cap')}
+              value={view.cap}
+              options={[
+                { v: 0, text: t('none') },
+                { v: 1, text: '1' },
+                { v: 2, text: '2' },
+                { v: 3, text: t('any') },
+              ]}
+              onChange={(cap) => onView({ ...view, cap })}
+            />
+          </div>
+          <div className="ctl">
+            <span className="lab">{t('ctl.freq')}</span>
+            <Seg
+              label={t('ctl.freq')}
+              value={view.freq}
+              options={[
+                { v: 0, text: t('any') },
+                { v: 2, text: '2' },
+                { v: 4, text: '4' },
+              ]}
+              onChange={(freq) => onView({ ...view, freq })}
+            />
+          </div>
         </div>
-      </div>
+        <p className="note">{t('good.def', { d: D, limits })}</p>
+      </fieldset>
       <p className="note">{t(`car.note.${field.meta.dir}`, { n: field.meta.parkMin })}</p>
 
-      <Chart title={t('chart.reach')}>
+      <Chart title={t('chart.best')} sub={t('chart.best.sub')}>
+        <RatioBar values={r.best} names={WAYS.map((x) => t(`best.${x}`))} colors={WAYS.map((x) => WAY_COLOR[x])} unit={unit} />
+      </Chart>
+      {zones && (
+        <Chart title={t('chart.zones', { network: zones.label })} sub={t('chart.zones.sub', { d: D })}>
+          <Columns
+            values={zoneBins.map((x) => x.value)}
+            labels={zoneBins.map((x) => x.label)}
+            label={t('chart.zones', { network: zones.label })}
+            unit={unit}
+            tipOf={(i) => `${zoneBins[i]!.label === t('zones.out') ? t('zone.out', { network: zones.label }) : `${t('zones.col.z')}: ${zoneBins[i]!.label}`}${zoneBins[i]!.pass ? ` · ${t('zones.pass', { p: num(zoneBins[i]!.pass!) })}` : ''}`}
+            values3
+          />
+          <details className="table">
+            <summary>{t('table')}</summary>
+            <div className="tbl-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t('zones.col.z')}</th>
+                    <th className="num">{t('zones.col.n')}</th>
+                    <th className="num">{t('zones.col.cum')}</th>
+                    <th className="num">{t('zones.col.p')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {zoneBins.map((x) => (
+                    <tr key={x.label}>
+                      <td>{x.label}</td>
+                      <td className="num">{num(x.value)}</td>
+                      <td className="num">{x.cum === null ? '' : num(x.cum)}</td>
+                      <td className="num">{x.pass ? num(x.pass) : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </Chart>
+      )}
+      <Chart title={t('chart.reach')} sub={t('chart.reach.sub', { walk: WALK_MAX_MIN, bike: BIKE_MAX_MIN, ebike: ebikeMinutes(BIKE_MAX_MIN) })}>
         <ReachChart series={series} D={D} label={t('chart.reach')} />
         <FigureTable series={series} title={t('table.within')} />
       </Chart>

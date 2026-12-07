@@ -21,7 +21,7 @@ function fake(): { deps: ReachDeps; calls: () => number } {
   const ids = [20 * 1000 + 102, 20 * 1000 + 110];
   const grid = gridFrom(
     { format: 'pareto-density/1', cellM: 100, e0: E0, n0: N0, width: 1000, radiusM: 1000, sources: { residents: { name: 'test', year: 2024 }, jobs: null }, key: [ids[0]!, ids[1]! - ids[0]!], res: [40, 80] },
-    [20, 50],
+    { working: [20, 50], young: [5, 10], senior: [8, 16] },
   );
   return { deps: { grid, routing, parkRail: [], cityParkRide: [], drives: {}, parkingMinutes: () => 5 }, calls: () => calls };
 }

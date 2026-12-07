@@ -18,7 +18,7 @@ printed at the end of each run (`cost`).
 pnpm tsx data/scripts/build-parking.ts
 
 # People of working age per hectare, from the statistics office's STATPOP file.
-python3 -I data/scripts/build-working-age.py data/raw/density/pop2025_ha.csv packages/reach/data/working-age.json
+python3 -I data/scripts/build-ages.py data/raw/density/pop2025_ha.csv packages/reach/data/ages.json
 
 # Valhalla: road tiles, then Pareto's rush-hour slow-down written onto every road section.
 pip install pyvalhalla

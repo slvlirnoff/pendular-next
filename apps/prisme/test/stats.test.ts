@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { FREQ_WALK, UNREACHED as UN, type Field } from '@pareto/reach/types';
 import { cellIndex, placeOnField, readRows } from '../src/lib/dataset.js';
-import { FAINT, OTHER, changesOf, count, perHour, type View } from '../src/lib/stats.js';
+import { FAINT, OTHER, bestWay, changesOf, count, perHour, type View } from '../src/lib/stats.js';
 
 /** Four hectares in a row: on foot, by a direct bus, far with a change, and one only the car reaches. */
 function field(): Field {
   const u8 = (...v: number[]) => Uint8Array.from(v);
   const u16 = (...v: number[]) => Uint16Array.from(v);
   return {
-    meta: { site: { lat: 46.52, lon: 6.63, e: 2538000, n: 1152000 }, dir: 'to', day: 'weekday', date: '2027-01-19', from: '07:00', to: '09:00', stepMin: 5, parkMin: 10, e0: 2480000, n0: 1070000, cellM: 100, missingDrives: 0, computedMs: 0, timingsMs: {} },
+    meta: { site: { lat: 46.52, lon: 6.63, e: 2538000, n: 1152000 }, dir: 'to', day: 'weekday', date: '2027-01-19', from: '07:00', to: '09:00', stepMin: 5, parkMin: 10, e0: 2480000, n0: 1070000, cellM: 100, missingDrives: 0, computedMs: 0, timingsMs: {}, zones: { network: 'mobilis', label: 'Mobilis', yearly: [null, 500, 700, 900, 1100] } },
     n: 4,
     x: u16(580, 590, 700, 900),
     y: u16(820, 820, 820, 820),
     res: u16(100, 200, 300, 400),
     wa: u16(60, 120, 180, 0),
+    young: u16(10, 20, 30, 0),
+    senior: u16(20, 40, 60, 80),
     jobs: u16(10, 0, 0, 0),
     pt0: u8(5, 20, UN, UN),
     pt1: u8(5, 20, 50, UN),
@@ -21,7 +23,9 @@ function field(): Field {
     pt: u8(5, 20, 50, UN),
     freq: u8(FREQ_WALK, 12, 2, 0),
     car: u8(12, 18, 40, 70),
+    walk: u8(6, 40, UN, UN),
     bike: u8(4, 15, UN, UN),
+    zones: u8(2, 2, 4, UN),
     rail: u8(UN, UN, 44, 80),
     railAt: u8(UN, UN, 0, 0),
     ride: u8(UN, 22, 36, UN),
@@ -34,7 +38,7 @@ function field(): Field {
     ],
   };
 }
-const VIEW: View = { D: 45, cap: 3, freq: 0, layer: 'time' };
+const VIEW: View = { D: 45, cap: 3, freq: 0, walk: 15, bike: 20, ebike: 30, layer: 'time' };
 
 describe('count', () => {
   it('counts who is within the minutes allowed, by each way', () => {
@@ -100,6 +104,65 @@ describe('count', () => {
     expect(Array.from(cls)).toEqual([0, 2, 2, 0]);
     count(f, f.res, view, cls, 1);
     expect(Array.from(cls)).toEqual([0, OTHER, 1, 0]);
+  });
+
+  it('counts on foot, by bike and by e-bike within their own minutes', () => {
+    const f = field();
+    const cls = new Uint8Array(f.n);
+    const r = count(f, f.res, { ...VIEW, layer: 'walk' }, cls);
+    expect(r.walk).toBe(100);
+    expect(r.bike).toBe(300);
+    expect(r.ebike).toBe(300); // 4 and 15 minutes by bike are 3 and 11 by e-bike
+    expect(r.cumEbike[11]).toBe(300);
+    expect(Array.from(cls)).toEqual([1, 0, 0, 0]);
+    // The bus hectare is 40 minutes on foot.
+    expect(count(f, f.res, { ...VIEW, walk: 40, bike: 10, layer: 'walk' }, cls).walk).toBe(300);
+    expect(Array.from(cls)).toEqual([1, 3, 0, 0]);
+    expect(count(f, f.res, { ...VIEW, bike: 10, ebike: 10 }, cls).bike).toBe(100);
+    expect(count(f, f.res, { ...VIEW, bike: 10, ebike: 10 }, cls).ebike).toBe(100);
+    // Never more than the minutes allowed door to door.
+    expect(count(f, f.res, { ...VIEW, D: 10, bike: 60, ebike: 60 }, cls).bike).toBe(100);
+    expect(count(f, f.res, { ...VIEW, D: 10, bike: 60, ebike: 60 }, cls).ebike).toBe(100);
+  });
+
+  it('gives every hectare the first way possible, and counts who has one', () => {
+    const f = field();
+    const cls = new Uint8Array(f.n);
+    // On foot; by bike; through the faster of two car parks (36 against 44, public transport
+    // takes 50); the last one is 70 minutes by car.
+    const r = count(f, f.res, { ...VIEW, layer: 'best' }, cls);
+    expect(Array.from(cls)).toEqual([1, 2, 6, 0]);
+    expect(r.best).toEqual([100, 200, 0, 0, 0, 300, 0]);
+    expect(r.any).toBe(600);
+    expect(r.parkRide).toBe(300);
+    // Less accepted by bike: the e-bike, then the bus.
+    expect(bestWay(f, 1, { ...VIEW, bike: 10 })).toBe(2);
+    expect(bestWay(f, 1, { ...VIEW, bike: 10, ebike: 10 })).toBe(3);
+    // More minutes allowed: public transport before a car park, a car park before the car.
+    const far = count(f, f.res, { ...VIEW, D: 90, layer: 'best' }, cls);
+    expect(Array.from(cls)).toEqual([1, 2, 4, 5]);
+    expect(far.any).toBe(1000);
+    // Without the car parks, the car.
+    f.rail.fill(UN);
+    f.ride.fill(UN);
+    expect(bestWay(f, 3, { ...VIEW, D: 90 })).toBe(6);
+    expect(bestWay(f, 3, VIEW)).toBe(-1);
+  });
+
+  it('counts those within the minutes allowed by public transport by fare zones', () => {
+    const f = field();
+    const cls = new Uint8Array(f.n);
+    const r = count(f, f.res, { ...VIEW, D: 60, layer: 'zones' }, cls);
+    expect(r.zone[2]).toBe(300);
+    expect(r.zone[4]).toBe(300);
+    expect(r.zone.reduce((a, b) => a + b)).toBe(r.pt);
+    expect(Array.from(cls)).toEqual([1, 1, 3, 0]);
+    // Outside the network of the site: counted apart. Beyond the minutes allowed: not at all.
+    f.zones[1] = 0;
+    const out = count(f, f.res, { ...VIEW, layer: 'zones' }, cls);
+    expect(out.zone[0]).toBe(200);
+    expect(out.zone[4]).toBe(0);
+    expect(Array.from(cls)).toEqual([1, OTHER, 0, 0]);
   });
 
   it('leaves hectares with nothing to count faint, whatever their times', () => {

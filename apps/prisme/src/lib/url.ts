@@ -7,7 +7,11 @@ import type { Layer, View, Weight } from './stats.js';
 /** The address holds the language (/en/), the analysis (site, direction, day, window) and the view. */
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
-const LAYERS: Layer[] = ['time', 'ratio', 'rail', 'ride', 'car', 'bike'];
+const LAYERS: Layer[] = ['best', 'time', 'zones', 'ratio', 'rail', 'ride', 'car', 'bike', 'ebike', 'walk'];
+const WEIGHTS: Weight[] = ['wa', 'res', 'young', 'senior', 'jobs'];
+
+/** What the page starts with: a good connection has at most one change and runs twice an hour. */
+export const DEFAULT_VIEW: View = { D: 45, cap: 1, freq: 2, walk: 15, bike: 20, ebike: 30, layer: 'best' };
 
 export function readLang(): Lang {
   const seg = location.pathname.slice(BASE.length).split('/')[1];
@@ -29,13 +33,26 @@ export function readSetup(): SetupValue {
 export function readView(): { view: View; weight: Weight } {
   const q = new URLSearchParams(location.search);
   const d = Number(q.get('d'));
-  const cap = Number(q.get('cap') ?? 3);
-  const freq = Number(q.get('freq') ?? 0);
-  const layer = LAYERS.find((l) => l === q.get('layer')) ?? 'time';
-  const w = q.get('w');
+  const V = DEFAULT_VIEW;
+  const cap = Number(q.get('cap') ?? V.cap);
+  const freq = Number(q.get('freq') ?? V.freq);
+  const layer = LAYERS.find((l) => l === q.get('layer')) ?? V.layer;
+  /** Minutes of a slider: a multiple of 5 within its range. */
+  const minutes = (name: string, max: number, fallback: number): number => {
+    const v = Number(q.get(name));
+    return v >= 5 && v <= max && v % 5 === 0 ? v : fallback;
+  };
   return {
-    view: { D: d >= 15 && d <= 90 && d % 5 === 0 ? d : 45, cap: ([0, 1, 2, 3].includes(cap) ? cap : 3) as View['cap'], freq: ([0, 2, 4].includes(freq) ? freq : 0) as View['freq'], layer },
-    weight: w === 'res' || w === 'jobs' ? w : 'wa',
+    view: {
+      D: d >= 15 && d <= 90 && d % 5 === 0 ? d : V.D,
+      cap: ([0, 1, 2, 3].includes(cap) ? cap : V.cap) as View['cap'],
+      freq: ([0, 2, 4].includes(freq) ? freq : V.freq) as View['freq'],
+      walk: minutes('walk', 45, V.walk),
+      bike: minutes('bike', 60, V.bike),
+      ebike: minutes('ebike', 60, V.ebike),
+      layer,
+    },
+    weight: WEIGHTS.find((x) => x === q.get('w')) ?? 'wa',
   };
 }
 
@@ -50,10 +67,14 @@ export function writeUrl(lang: Lang, setup: SetupValue | null, view?: View, weig
     q.set('from', setup.from);
     q.set('to', setup.to);
     if (view) {
-      if (view.D !== 45) q.set('d', String(view.D));
-      if (view.cap !== 3) q.set('cap', String(view.cap));
-      if (view.freq !== 0) q.set('freq', String(view.freq));
-      if (view.layer !== 'time') q.set('layer', view.layer);
+      const V = DEFAULT_VIEW;
+      if (view.D !== V.D) q.set('d', String(view.D));
+      if (view.cap !== V.cap) q.set('cap', String(view.cap));
+      if (view.freq !== V.freq) q.set('freq', String(view.freq));
+      if (view.walk !== V.walk) q.set('walk', String(view.walk));
+      if (view.bike !== V.bike) q.set('bike', String(view.bike));
+      if (view.ebike !== V.ebike) q.set('ebike', String(view.ebike));
+      if (view.layer !== V.layer) q.set('layer', view.layer);
     }
     if (weight && weight !== 'wa' && weight !== 'own') q.set('w', weight);
   }

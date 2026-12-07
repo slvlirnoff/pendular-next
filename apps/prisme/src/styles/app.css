@@ -85,6 +85,14 @@ input[type='range'] { width: 100%; height: 28px; margin: 0; accent-color: var(--
 .site-line p { font-size: 14px; color: var(--text-muted); }
 .answer { font-size: 17px; line-height: 1.4; }
 .answer .sub { display: block; margin-top: 6px; font-size: 14px; color: var(--text-muted); }
+.ways { display: grid; gap: 5px; font-size: 14px; }
+.ways .r { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.ways .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ways .note { margin-top: 3px; }
+fieldset.group { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 10px 12px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); }
+fieldset.group legend { padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.row.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.row.three .lab { flex-direction: column; gap: 0; }
 .chart { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border); min-width: 0; }
 .chart h3 { font-size: 14px; font-weight: 600; }
 .chart > p { font-size: 13px; color: var(--text-subtle); }

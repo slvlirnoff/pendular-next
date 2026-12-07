@@ -48,6 +48,11 @@ export interface FieldMeta {
   e0: number;
   n0: number;
   cellM: number;
+  /**
+   * The fare network of the site, with the adult yearly pass (second class, CHF) by number of
+   * zones; null when the site is in no network with zones.
+   */
+  zones: { network: string; label: string; yearly: (number | null)[] } | null;
   /** Station car parks left out because their drives were not prepared (data/build/prisme-drives.json). */
   missingDrives: number;
   computedMs: number;
@@ -64,9 +69,11 @@ export interface Field {
   /** Column and row of the hectare in the grid. */
   x: Uint16Array;
   y: Uint16Array;
-  /** Residents, residents aged 20 to 64, jobs. */
+  /** Residents, residents aged 20 to 64, aged 15 to 24, aged 65 or more, jobs. */
   res: Uint16Array;
   wa: Uint16Array;
+  young: Uint16Array;
+  senior: Uint16Array;
   jobs: Uint16Array;
   /** Public transport with no change, at most one, at most two, any number. */
   pt0: Uint8Array;
@@ -77,7 +84,14 @@ export interface Field {
   freq: Uint8Array;
   /** Car at rush hour, with the minutes to park at the site. */
   car: Uint8Array;
+  /** On foot all the way (up to 60 minutes) and by bike (up to 81: an e-bike's 60, see ebikeMinutes). */
+  walk: Uint8Array;
   bike: Uint8Array;
+  /**
+   * Fare zones of the smallest pass between the stop the hectare uses and the site; 0 when that
+   * stop is outside the site's fare network, UNREACHED without public transport.
+   */
+  zones: Uint8Array;
   /** By the fastest station car park, and which one (index in railParks, 255: none). */
   rail: Uint8Array;
   railAt: Uint8Array;
@@ -100,3 +114,11 @@ export type FieldEvent =
   | { t: 'field'; field: Field };
 
 export class BadField extends Error {}
+
+/** How far the field knows a way on foot and by bike, in minutes: beyond, UNREACHED. */
+export const WALK_MAX_MIN = 60;
+export const BIKE_MAX_MIN = 81;
+
+/** An e-bike against a bike on the same way: Pareto's factor (packages/engine/src/routing/motis.ts). */
+export const EBIKE_SPEEDUP = 1.35;
+export const ebikeMinutes = (bike: number): number => (bike === UNREACHED ? UNREACHED : Math.round(bike / EBIKE_SPEEDUP));
