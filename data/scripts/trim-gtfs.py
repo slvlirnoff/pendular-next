@@ -5,8 +5,15 @@
 
 Keeps the services that run on at least one day of the stretch, restricted to it, with their
 trips, stop times and frequencies. Stops, routes, agencies and transfers between stops stay as
-they are. For the days of the stretch the result is the same timetable, but for a few in-seat
-transfers that MOTIS cannot import (see tangled_in_seat).
+they are. For the days of the stretch the result is the same timetable for the traveller, with
+two repairs:
+
+  - A trip that is an exact copy of another one running on the same days (same line, direction,
+    destination, stops and times) is left out, and its transfers move onto the trip that stays
+    (see copies).
+  - Should in-seat transfers still chain trips into more variants than MOTIS can import, those
+    transfers are left out (see tangled_in_seat). With the copies gone this no longer happens
+    on the feed of December 2026; it stays as a safeguard.
 
 Why: the Swiss feed of a timetable year holds the whole year (2.6 million trips at the end of
 2026). When only its last days are wanted next to the following year, importing all of it into
@@ -15,12 +22,16 @@ MOTIS takes memory and time for nothing.
 Standard library only. Files are streamed: the stop times (several GB) never sit in memory.
 """
 import csv
+import hashlib
 import io
 import sys
 import zipfile
 from datetime import date, timedelta
 
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+# What makes two trips the same to a traveller, besides their stops and times. The trip number
+# (trip_short_name) and the vehicle's roster (block_id) are not part of it.
+SAME_TRIP = ["route_id", "direction_id", "trip_headsign", "shape_id", "wheelchair_accessible", "bikes_allowed"]
 # A group of trips chained by in-seat transfers into more variants than this loses those transfers.
 MAX_CHAINS = 1000
 
@@ -64,14 +75,87 @@ def first_field(line: bytes) -> bytes:
     return line[: line.index(b",")]
 
 
+def copies(trips: dict, times: dict, runs: dict, timed: set) -> dict[str, str]:
+    """The trips that are exact copies of another one, each with the trip that stands for it.
+
+    Two trips of the same line, direction and destination, with the same stops at the same
+    times, are one departure to a traveller. A feed should not hold both on the same day, but
+    does when a new version of a timetable starts before the old one was ended: on 12.12.2026
+    every Saturday trip of the town buses of Singen (Hohentwiel) is there twice, 352 trips. A
+    board then lists each bus twice. Worse, every copy "continues in seat" into every copy of
+    the next trip, so that a roster of twenty trips becomes a million chains, which the MOTIS
+    import never gets through.
+
+    A copy is left out when another one runs on all of its days (in the stretch). The one that
+    runs on more days stays; among equals, the first in the file. Copies that each run on a day
+    the other does not are both kept: telling them apart would take new services.
+
+      trips  trip id → (what SAME_TRIP says of it, service id), in the order of the file
+      times  trip id (bytes) → fingerprint of its stop times
+      timed  trips repeated by frequencies.txt: two of them may differ there only
+    """
+    groups: dict[tuple, list[str]] = {}
+    for t, (same, _) in trips.items():
+        fingerprint = times.get(t.encode("utf-8"))
+        if fingerprint is not None and t not in timed:
+            groups.setdefault((same, fingerprint), []).append(t)
+    days = lambda t: runs.get(trips[t][1], set())  # noqa: E731
+    stands_for: dict[str, str] = {}
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        kept: list[str] = []
+        for t in sorted(group, key=lambda t: -len(days(t))):  # stable: file order among equals
+            host = next((k for k in kept if days(t) <= days(k)), None)
+            if host is None:
+                kept.append(t)
+            else:
+                stands_for[t] = host
+    return stands_for
+
+
+class trip_rows:
+    """The header and the lines of a file whose rows start with a trip id."""
+
+    def __init__(self, z: zipfile.ZipFile, name: str):
+        self.f = z.open(name)
+        self.name = name
+
+    def __enter__(self):
+        header = self.f.readline()
+        if not header.lstrip(b"\xef\xbb\xbf").startswith((b"trip_id", b'"trip_id"')):
+            sys.exit(f"{self.name}: the first column is not trip_id")
+        return header, self.f
+
+    def __exit__(self, *_):
+        self.f.close()
+
+
+def stop_time_fingerprints(z: zipfile.ZipFile, trips) -> dict[bytes, tuple[int, int]]:
+    """Per trip, a fingerprint of its stop times: equal for two trips exactly when every row of
+    one (stop, times, sequence, boarding rules) is a row of the other. The rows of a trip need
+    not be together or in order in the file."""
+    wanted = {t.encode("utf-8") for t in trips}
+    found: dict[bytes, tuple[int, int]] = {}
+    with trip_rows(z, "stop_times.txt") as (_, lines):
+        for line in lines:
+            t = first_field(line)
+            if t in wanted:
+                n, total = found.get(t, (0, 0))
+                rest = line[len(t) + 2 :] if line[:1] == b'"' else line[len(t) :]
+                row = int.from_bytes(hashlib.blake2b(rest.rstrip(), digest_size=16).digest(), "big")
+                found[t] = (n + 1, (total + row) % (1 << 128))
+    return found
+
+
 def tangled_in_seat(transfers) -> set[int]:
     """The in-seat transfers (type 4, "stay seated" from one trip into the next) better left out.
 
-    Such transfers chain trips together, and MOTIS writes out every chain. Late in a timetable
-    year some groups of trips are tangled: each trip continues into several others, which do
-    the same, and the chains run into the hundreds of thousands. The import then never ends
-    (MOTIS 2.11, feed of December 2026: 5 groups of bus trips out of 51 000). Those groups lose
-    their in-seat transfers: one changes there as at any stop. The others keep theirs.
+    Such transfers chain trips together, and MOTIS writes out every chain. When each trip of a
+    group continues into several others, which do the same, the chains run into the hundreds
+    of thousands and the import never ends (MOTIS 2.11). In the feed of December 2026 that came
+    from trips held twice (see copies); with those gone, no group is tangled. Should one be
+    all the same, it loses its in-seat transfers: one changes there as at any stop.
     """
     seated = [(i, r["from_trip_id"], r["to_trip_id"]) for i, r in enumerate(transfers) if r.get("transfer_type") == "4" and r.get("from_trip_id") and r.get("to_trip_id")]
     group: dict[str, str] = {}
@@ -153,17 +237,18 @@ def main() -> None:
                 days.discard(d)
         services = {s for s, days in runs.items() if days}
 
+        # The trips of those services, and which of them are copies of another.
         trip_fields, trips = rows(z, "trips.txt")
-        trip_ids: set[str] = set()
-
-        def kept_trips():
-            for row in trips:
-                if row["service_id"] in services:
-                    trip_ids.add(row["trip_id"])
-                    yield row
+        same_fields = [f for f in SAME_TRIP if f in trip_fields]
+        in_stretch = {r["trip_id"]: (tuple(r[f] for f in same_fields), r["service_id"]) for r in trips if r["service_id"] in services}
+        _, frequencies = rows(z, "frequencies.txt")
+        timed = {r["trip_id"] for r in frequencies}
+        stands_for = copies(in_stretch, stop_time_fingerprints(z, in_stretch), runs, timed) if "stop_times.txt" in names else {}
+        trip_ids = {t for t in in_stretch if t not in stands_for}
 
         counts = {}
-        counts["trips.txt"] = write(out, "trips.txt", trip_fields, kept_trips())
+        _, trips = rows(z, "trips.txt")
+        counts["trips.txt"] = write(out, "trips.txt", trip_fields, (r for r in trips if r["trip_id"] in trip_ids))
         counts["calendar.txt"] = write(out, "calendar.txt", cal_fields, (r for r in calendar if r["service_id"] in services))
         counts["calendar_dates.txt"] = write(out, "calendar_dates.txt", exc_fields, (r for r in exceptions if r["service_id"] in services))
 
@@ -173,26 +258,36 @@ def main() -> None:
             if name not in names:
                 continue
             n = 0
-            with z.open(name) as f, out.open(name, "w", force_zip64=True) as w:
-                header = f.readline()
-                if not header.lstrip(b"\xef\xbb\xbf").startswith((b"trip_id", b'"trip_id"')):
-                    sys.exit(f"{name}: the first column is not trip_id")
+            with trip_rows(z, name) as (header, lines), out.open(name, "w", force_zip64=True) as w:
                 w.write(header)
-                for line in f:
+                for line in lines:
                     if first_field(line) in wanted:
                         w.write(line)
                         n += 1
             counts[name] = n
 
         # Transfers between two given trips go with their trips; those between stops stay.
-        tangled = 0
+        # Those of a copy move onto the trip that stands for it, unless that trip has the same.
+        tangled = moved = 0
         if "transfers.txt" in names:
             fields, transfers = rows(z, "transfers.txt")
-            gone = lambda t: bool(t) and t not in trip_ids  # noqa: E731
+            gone = lambda t: bool(t) and t not in in_stretch  # noqa: E731
             kept = [r for r in transfers if not gone(r.get("from_trip_id")) and not gone(r.get("to_trip_id"))]
-            drop = tangled_in_seat(kept)
+            what = lambda r: tuple(v for f, v in r.items() if f != "service_id")  # noqa: E731
+            of_copy = lambda r: r.get("from_trip_id") in stands_for or r.get("to_trip_id") in stands_for  # noqa: E731
+            seen = {what(r) for r in kept if not of_copy(r)}
+            final = []
+            for r in kept:
+                if of_copy(r):
+                    r = {**r, "from_trip_id": stands_for.get(r["from_trip_id"], r["from_trip_id"]), "to_trip_id": stands_for.get(r["to_trip_id"], r["to_trip_id"])}
+                    if r["from_trip_id"] == r["to_trip_id"] or what(r) in seen:
+                        continue
+                    seen.add(what(r))
+                    moved += 1
+                final.append(r)
+            drop = tangled_in_seat(final)
             tangled = len(drop)
-            counts["transfers.txt"] = write(out, "transfers.txt", fields, (r for i, r in enumerate(kept) if i not in drop))
+            counts["transfers.txt"] = write(out, "transfers.txt", fields, (r for i, r in enumerate(final) if i not in drop))
 
         for name in names:
             if name in counts or name.endswith("/"):
@@ -203,6 +298,8 @@ def main() -> None:
 
     until = "" if last == date.max else f" to {last}"
     print(f"{dest}: {first}{until}, {len(services)} services, " + ", ".join(f"{n} rows in {name}" for name, n in counts.items()))
+    if stands_for:
+        print(f"{len(stands_for)} trips left out: exact copies of a trip that runs on the same days ({moved} of their transfers moved onto it)")
     if tangled:
         print(f"{tangled} in-seat transfers left out: their trips chain into more than {MAX_CHAINS} variants")
     if not trip_ids:

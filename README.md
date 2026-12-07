@@ -179,10 +179,15 @@ year (`referenceDate` in the rules) and is not affected: of the 18 reference com
 that only the old year's feed knows now also serve the new year).
 
 - `data/scripts/fetch.sh` downloads both feeds and cuts the ending year down to its last days
-  (`data/scripts/trim-gtfs.py`, from the config's `first_day`): whole, it is 2.6 million trips
-  and MOTIS does not get through it. The cut also leaves out the in-seat transfers of a few
-  tangled groups of bus trips (552 of 70 000 in December 2026) on which the MOTIS import never
-  ends; one changes there as at any stop.
+  (`data/scripts/trim-gtfs.py`, from the config's `first_day`): whole, it is 2.6 million trips,
+  nearly all of them over.
+- The cut also leaves out trips that are exact copies of another one running on the same days
+  (same line, direction, destination, stops and times): 423 in December 2026, 352 of them the
+  Saturday buses of the Hegau-Bodensee network (Singen, Konstanz) on 12.12.2026, where the new
+  version of the timetable starts a day before the old one ends. A board listed each of those
+  buses twice, and since every copy "continues in seat" into every copy of the next trip, a
+  roster of twenty trips became a million chains on which the MOTIS import never ended. The
+  transfers of a copy move onto the trip that stays, so staying seated is kept.
 - MOTIS needs about 0.4 GB more memory while both are loaded (1.5 GB of its own instead of
   1.0 GB; `deploy/compose.yml` allows 2 GB); the import takes about 10 minutes from scratch
   and 5 GB at its peak.

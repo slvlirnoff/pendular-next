@@ -18,7 +18,8 @@ fetch() { # url dest
 GTFS_URL="${GTFS_URL:-https://data.opentransportdata.swiss/dataset/timetable-2027-gtfs2020/permalink}"
 # The timetable year that is ending, for its last days: MOTIS loads it next to the new one
 # (dataset "ch26" in motis/config.yml). Only the days from the config's first_day on are kept
-# (scripts/trim-gtfs.py): the whole year is 4.5 GB of text and does not import.
+# (scripts/trim-gtfs.py): the whole year is 4.5 GB of text, nearly all of it over. The cut also
+# removes trips held twice on the day of the change, on which the MOTIS import never ends.
 # It is fetched as long as motis/config.yml names it: once that year is over, remove the
 # dataset there.
 GTFS_PREVIOUS_URL="${GTFS_PREVIOUS_URL:-https://data.opentransportdata.swiss/dataset/timetable-2026-gtfs2020/permalink}"
