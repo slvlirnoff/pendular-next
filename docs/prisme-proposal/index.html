@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prisme proposal</title>
+<meta name="claude:search" content="Proposal for Prisme, an analytics product that shows who can reach a work site and how. It holds a working sketch with a map of travel-time bands on a population grid, sliders for duration, changes and frequency, and charts of reach by public transport, car, bike and park and rail, followed by the plan: steps, measured computing times, limits and open decisions. A site accessibility and isochrone study.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a reading column for the proposal, broken once by a full-width working sketch
+   (controls left, map right, charts below). Tokens follow the PathWorks Tech system used by Pareto and Paths. */
+:root {
+  --bg: #fafafa; --bg-alt: #f3f5f8; --surface: #ffffff;
+  --border: #e4e7ec; --border-strong: #cbd5e1; --border-control: #878f9d;
+  --text: #14171a; --text-muted: #4b5563; --text-subtle: #636b78;
+  --accent: #1d4ed8; --accent-dark: #1740b0; --accent-ink: #ffffff; --accent-tint: #eaf0fd;
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --radius-md: 6px; --radius-lg: 10px;
+  /* map */
+  --map-land: #f4f4f1; --map-water: #d3e0e8; --map-label: #4d5559; --map-halo: #ffffff; --cell-base: #d9dce0; --cell-dim: #a3abb5;
+  /* time bands: nearer is stronger */
+  --t1: #0e3d7e; --t2: #1b64be; --t3: #338ced; --t4: #84b9f3; --t5: #b6d5f8;
+  --c1: #7a3410; --c2: #b9521c; --c3: #f47230; --c4: #f8a577; --c5: #fbd0b5;
+  /* public transport against car */
+  --r1: #1757ac; --r2: #84b9f3; --r3: #f2a7a0; --r4: #d9433f; --r5: #6b7280;
+  /* modes */
+  --m-pt: #257de0; --m-car: #f47230; --m-pr: #00b894; --m-bike: #f2a600;
+  --grid: #e7e9ec; --axis: #c2c7ce;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101214; --bg-alt: #1a1d21; --surface: #16191c;
+    --border: #2a2f36; --border-strong: #3a414b; --border-control: #7d8794;
+    --text: #eceef1; --text-muted: #b3bac4; --text-subtle: #98a1ad;
+    --accent: #7ea6ff; --accent-dark: #a9c3ff; --accent-ink: #0b1220; --accent-tint: #1b2740;
+    --map-land: #1b1f24; --map-water: #24384a; --map-label: #c3c9d1; --map-halo: #101214; --cell-base: #353c45; --cell-dim: #5d6672;
+    --t1: #cce3fd; --t2: #84b9f3; --t3: #338ced; --t4: #1757ac; --t5: #153a6b;
+    --c1: #fbd0b5; --c2: #f8a577; --c3: #e76624; --c4: #a14a1b; --c5: #6b3414;
+    --r1: #9dc8f7; --r2: #2370cd; --r3: #a8443f; --r4: #f39a96; --r5: #8a93a0;
+    --m-pt: #338ced; --m-car: #e76624; --m-pr: #00a888; --m-bike: #d28e05;
+    --grid: #2a2f36; --axis: #48505b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101214; --bg-alt: #1a1d21; --surface: #16191c;
+  --border: #2a2f36; --border-strong: #3a414b; --border-control: #7d8794;
+  --text: #eceef1; --text-muted: #b3bac4; --text-subtle: #98a1ad;
+  --accent: #7ea6ff; --accent-dark: #a9c3ff; --accent-ink: #0b1220; --accent-tint: #1b2740;
+  --map-land: #1b1f24; --map-water: #24384a; --map-label: #c3c9d1; --map-halo: #101214; --cell-base: #353c45; --cell-dim: #5d6672;
+  --t1: #cce3fd; --t2: #84b9f3; --t3: #338ced; --t4: #1757ac; --t5: #153a6b;
+  --c1: #fbd0b5; --c2: #f8a577; --c3: #e76624; --c4: #a14a1b; --c5: #6b3414;
+  --r1: #9dc8f7; --r2: #2370cd; --r3: #a8443f; --r4: #f39a96; --r5: #8a93a0;
+  --m-pt: #338ced; --m-car: #e76624; --m-pr: #00a888; --m-bike: #d28e05;
+  --grid: #2a2f36; --axis: #48505b;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 16px; line-height: 1.55; font-feature-settings: 'tnum' 1; }
+h1, h2, h3, p, ul, ol, figure { margin: 0; padding: 0; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.2; }
+a { color: var(--accent); }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+.prose { max-width: 68ch; display: grid; gap: 14px; }
+.prose ul, .prose ol { padding-left: 1.2em; display: grid; gap: 8px; }
+.prose li::marker { color: var(--text-subtle); }
+header.top { padding: 40px 0 28px; display: grid; gap: 12px; }
+.eyebrow { font-size: 13px; font-weight: 600; color: var(--accent); letter-spacing: 0.02em; }
+h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; }
+.lede { font-size: 19px; color: var(--text-muted); max-width: 62ch; }
+h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+h3 { font-size: 16px; font-weight: 600; }
+section { padding: 28px 0; display: grid; gap: 16px; }
+section + section { border-top: 1px solid var(--border); }
+small, .note { font-size: 13px; color: var(--text-subtle); }
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 860px; }
+.trio > div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
+.trio .is-new { border-color: var(--accent); }
+.trio b { font-size: 15px; }
+.trio span { font-size: 14px; color: var(--text-muted); }
+
+/* --- the sketch ---------------------------------------------------------------------------- */
+.sketch { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); overflow: hidden; }
+.sk-bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.sk-bar .fixed { font-size: 13px; color: var(--text-subtle); margin-left: auto; }
+.seg { display: inline-flex; justify-self: start; border: 1px solid var(--border-control); border-radius: var(--radius-md); overflow: hidden; background: var(--surface); }
+.seg button { border: 0; background: transparent; padding: 7px 11px; font-size: 14px; cursor: pointer; color: var(--text-muted); min-height: 36px; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.seg button:hover:not([aria-pressed="true"]) { background: var(--bg-alt); color: var(--text); }
+.sk-main { display: grid; grid-template-columns: 340px minmax(0, 1fr); }
+.sk-panel { padding: 16px; display: grid; gap: 16px; align-content: start; border-right: 1px solid var(--border); }
+.answer { font-size: 17px; line-height: 1.4; }
+.answer b { font-weight: 700; }
+.answer .sub { display: block; margin-top: 6px; font-size: 14px; color: var(--text-muted); }
+.ctl { display: grid; gap: 6px; }
+.ctl > label, .ctl > .lab { font-size: 13px; font-weight: 600; color: var(--text-muted); display: flex; justify-content: space-between; gap: 8px; }
+.ctl output { color: var(--text); }
+input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; height: 28px; }
+.ticks { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-subtle); }
+.sk-map { position: relative; min-height: 560px; background: var(--map-land); }
+.sk-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.sk-map canvas.dragging { cursor: grabbing; }
+.map-top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; pointer-events: none; }
+.map-top > * { pointer-events: auto; box-shadow: 0 1px 2px rgba(20,23,26,.1), 0 4px 14px rgba(20,23,26,.1); }
+.zoom { margin-left: auto; display: grid; border: 1px solid var(--border-control); border-radius: var(--radius-md); overflow: hidden; background: var(--surface); }
+.zoom button { width: 36px; height: 34px; border: 0; background: transparent; cursor: pointer; font-size: 18px; line-height: 1; }
+.zoom button + button { border-top: 1px solid var(--border); }
+.zoom button:hover { background: var(--bg-alt); }
+.legend { position: absolute; left: 10px; bottom: 10px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 8px 10px; font-size: 12.5px; display: grid; gap: 4px; max-width: calc(100% - 20px); box-shadow: 0 1px 2px rgba(20,23,26,.1), 0 4px 14px rgba(20,23,26,.1); }
+.legend b { font-size: 12.5px; }
+.legend .row { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.legend .key { display: inline-flex; align-items: center; gap: 5px; color: var(--text-muted); }
+.sw { width: 12px; height: 12px; border-radius: 2px; flex: none; }
+.tip { position: fixed; z-index: 20; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 8px 10px; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 16px rgba(20,23,26,.16); max-width: 260px; display: none; }
+.tip b { display: block; }
+.tip .k { color: var(--text-subtle); }
+.charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.chart { padding: 14px 16px 16px; display: grid; gap: 8px; align-content: start; min-width: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.chart:nth-child(3n) { border-right: 0; }
+.chart h3 { font-size: 14px; }
+.chart p { font-size: 13px; color: var(--text-subtle); }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart svg text { font-family: var(--font-sans); font-size: 11.5px; fill: var(--text-subtle); }
+.chart svg .lbl { fill: var(--text); font-weight: 600; }
+.ratio-bar { display: flex; gap: 2px; height: 22px; border-radius: 4px; overflow: hidden; }
+.ratio-bar span { min-width: 0; }
+.rows { display: grid; gap: 5px; font-size: 13px; }
+.rows .r { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.rows .r .v { font-weight: 600; }
+.rows .r .p { color: var(--text-subtle); min-width: 38px; text-align: right; }
+.parks { display: grid; gap: 6px; font-size: 13px; }
+.parks .r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
+.parks .bar { grid-column: 1 / -1; height: 6px; background: var(--bg-alt); border-radius: 0 3px 3px 0; }
+.parks .bar i { display: block; height: 100%; background: var(--m-pr); border-radius: 0 3px 3px 0; }
+.parks .n { color: var(--text-subtle); }
+details.table { padding: 12px 16px; font-size: 13px; }
+details.table summary { cursor: pointer; color: var(--text-muted); font-weight: 600; }
+.tbl-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { font-weight: 600; color: var(--text-muted); font-size: 13px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.caption { font-size: 13px; color: var(--text-subtle); max-width: 90ch; }
+.steps { display: grid; gap: 12px; max-width: 860px; }
+.step { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px; }
+.step .n { width: 30px; height: 30px; border-radius: 50%; background: var(--accent-tint); color: var(--accent); font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+.step p { font-size: 15px; color: var(--text-muted); }
+.step h3 { margin-bottom: 4px; }
+.decide { display: grid; gap: 10px; max-width: 860px; counter-reset: d; }
+.decide > div { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius-md); padding: 12px 16px; display: grid; gap: 4px; }
+.decide b { font-size: 15px; }
+.decide span { font-size: 15px; color: var(--text-muted); }
+footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
+@media (max-width: 900px) {
+  .sk-main { grid-template-columns: 1fr; }
+  .sk-panel { border-right: 0; border-bottom: 1px solid var(--border); }
+  .sk-map { min-height: 440px; }
+  .charts { grid-template-columns: 1fr; }
+  .chart { border-right: 0; }
+  .trio { grid-template-columns: 1fr; }
+  h1 { font-size: 32px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="eyebrow">Proposal · 7 December 2026</div>
+  <h1>Prisme</h1>
+  <p class="lede">The analytics product, rebuilt around one question: who can reach this site, and how? Type the address of a workplace and see it at once, on the statistics office's population grid. No account, no staff list. Those come second.</p>
+  <div class="trio">
+    <div><b>Paths</b><span>One trip, now.</span></div>
+    <div><b>Pareto</b><span>One person's commute, over a year.</span></div>
+    <div class="is-new"><b>Prisme</b><span>One site, and everyone who could come to it. Then everyone who does.</span></div>
+  </div>
+</header>
+
+<section id="sketch" aria-labelledby="h-sketch">
+  <h2 id="h-sketch">A working sketch, on real figures</h2>
+  <p class="caption">Two sites, computed by a test script on the 2027 timetable, the street network and the statistics office's hectare grid. The figures are real. The map background is simplified, and the day, the window and the direction are fixed here: in the product they are controls.</p>
+
+  <div class="sketch">
+    <div class="sk-bar">
+      <div class="seg" role="group" aria-label="Site" id="seg-site">
+        <button type="button" data-v="0" aria-pressed="true">CHUV, Lausanne</button>
+        <button type="button" data-v="1" aria-pressed="false">Y-Parc, Yverdon</button>
+      </div>
+      <div class="seg" role="group" aria-label="Who is counted" id="seg-weight">
+        <button type="button" data-v="res" aria-pressed="true">Residents</button>
+        <button type="button" data-v="jobs" aria-pressed="false">Jobs</button>
+      </div>
+      <span class="fixed">Tuesday 19 January 2027 · arriving 07:00 to 09:00 · towards the site</span>
+    </div>
+    <div class="sk-main">
+      <div class="sk-panel">
+        <p class="answer" id="answer" aria-live="polite">Loading the figures…</p>
+        <div class="ctl">
+          <label for="dur">Door to door, at most <output id="dur-out" for="dur">45 min</output></label>
+          <input type="range" id="dur" min="15" max="90" step="5" value="45">
+          <div class="ticks" aria-hidden="true"><span>15</span><span>30</span><span>45</span><span>60</span><span>75</span><span>90</span></div>
+        </div>
+        <div class="ctl">
+          <span class="lab">Changes on the way</span>
+          <div class="seg" role="group" aria-label="Changes on the way" id="seg-cap">
+            <button type="button" data-v="0" aria-pressed="false">None</button>
+            <button type="button" data-v="1" aria-pressed="false">1</button>
+            <button type="button" data-v="2" aria-pressed="false">2</button>
+            <button type="button" data-v="3" aria-pressed="true">Any</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <span class="lab">Connections an hour, at least</span>
+          <div class="seg" role="group" aria-label="Connections an hour, at least" id="seg-freq">
+            <button type="button" data-v="0" aria-pressed="true">Any</button>
+            <button type="button" data-v="2" aria-pressed="false">2</button>
+            <button type="button" data-v="4" aria-pressed="false">4</button>
+          </div>
+        </div>
+        <p class="note">Every control here answers at once: the page holds the times of every hectare and only recounts. Drag the map, zoom with the buttons or a pinch, point at a square for its figures.</p>
+      </div>
+      <div class="sk-map" id="map">
+        <canvas id="cv" aria-label="Map of travel times to the site, by hectare" role="img"></canvas>
+        <div class="map-top">
+          <div class="seg" role="group" aria-label="Map layer" id="seg-layer">
+            <button type="button" data-v="time" aria-pressed="true">Public transport</button>
+            <button type="button" data-v="ratio" aria-pressed="false">Against the car</button>
+            <button type="button" data-v="pr" aria-pressed="false">Park and rail</button>
+            <button type="button" data-v="car" aria-pressed="false">Car</button>
+          </div>
+          <div class="zoom"><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zout" aria-label="Zoom out">−</button></div>
+        </div>
+        <div class="legend" id="legend"></div>
+      </div>
+    </div>
+    <div class="charts" id="charts">
+      <div class="chart"><h3>Reach, by time allowed</h3><p id="c-reach-sub"></p><div id="c-reach"></div></div>
+      <div class="chart"><h3>By duration</h3><p>Public transport, door to door, in steps of five minutes.</p><div id="c-dur"></div></div>
+      <div class="chart"><h3>Public transport against the car</h3><p id="c-ratio-sub"></p><div id="c-ratio"></div></div>
+      <div class="chart"><h3>By changes</h3><p id="c-chg-sub"></p><div id="c-chg"></div></div>
+      <div class="chart"><h3>By frequency</h3><p id="c-frq-sub"></p><div id="c-frq"></div></div>
+      <div class="chart"><h3>Park and rail</h3><p id="c-pr-sub"></p><div id="c-pr"></div></div>
+    </div>
+    <details class="table"><summary>The same figures as a table</summary><div class="tbl-scroll" id="tbl"></div></details>
+  </div>
+  <div class="tip" id="tip" role="status"></div>
+</section>
+
+<section aria-labelledby="h-idea">
+  <h2 id="h-idea">The idea: a field of times, and something to count</h2>
+  <div class="prose">
+    <p>Around a place, for a day, a time window and a direction, Prisme computes one thing: the minutes from every inhabited hectare, by public transport (for each limit on changes, with the number of connections), by car at rush hour, by bike, and by car to a P+Rail car park and on by train. Call it the field.</p>
+    <p>Every figure on the page is then a count over that field: how many <em>of something</em> sit where the times meet a condition. The something is a layer that can be swapped: residents, people of working age, jobs and, once a firm signs in, its own staff. The sketch above already swaps residents for jobs.</p>
+    <p>This is what makes the two steps you describe one product. The anonymous page and the page with real addresses show the same map, the same sliders and the same charts. Only the layer being counted changes, from the statistics office's people to the firm's.</p>
+  </div>
+</section>
+
+<section aria-labelledby="h-step1">
+  <h2 id="h-step1">Step 1: a site profile, without an account</h2>
+  <div class="prose">
+    <p>One page, the map filling it as in Paths, a panel on the left. Enter an address; ten seconds later the page says the answer in a sentence and shows it.</p>
+    <h3>What needs a new computation (a few seconds)</h3>
+    <ul>
+      <li><b>The site.</b> Any address, with Paths' place search.</li>
+      <li><b>Direction.</b> Towards the site or home from it. They differ more than one expects in the evening.</li>
+      <li><b>Day and window.</b> A weekday, a Saturday or a Sunday, and a window with presets: office hours, early shift, late shift, night. For a hospital or a factory, "who can get home after 23:00" is the question that decides.</li>
+    </ul>
+    <h3>What answers at once (in the browser)</h3>
+    <ul>
+      <li><b>Longest duration</b>, <b>most changes</b>, <b>fewest connections an hour</b>, longest walk to a stop.</li>
+      <li><b>Who is counted</b>: residents, working age, jobs.</li>
+      <li><b>The map layer</b>: time bands by public transport, by car, by bike; public transport against the car; where park and rail helps.</li>
+    </ul>
+    <h3>What it shows</h3>
+    <ul>
+      <li><b>The sentence.</b> "382,000 residents live within 45 minutes of CHUV by public transport. The car reaches 480,000 in the same time." For Y-Parc the same sentence reads 110,000 against 959,000: the whole case for a mobility plan in two numbers.</li>
+      <li><b>The map.</b> Time bands drawn on the hectares where people live, which reads better than an outline over empty fields; the outline of each band can be added as a line. Pointing at a square gives its figures; from there, one link opens that very commute in Pareto with its tickets and yearly cost.</li>
+      <li><b>The ratio grid.</b> Public transport against the car, in the five classes the current analysis already uses (faster, up to 1.5 times, up to 2 times, more, none).</li>
+      <li><b>The charts.</b> Reach by time allowed for each way of travelling; people by duration, by changes, by frequency.</li>
+      <li><b>Park and rail.</b> Of the people for whom public transport from the door is no real choice, the share for whom driving to a station makes it one, and the car parks that would carry them, each with its number of spaces. At CHUV, Eclépens has 16 spaces in front of 4,800 such people: a finding in itself.</li>
+    </ul>
+    <p>Bike and ride follows the same pattern as park and rail and can be added without new machinery; city park-and-ride sites exist for Lausanne only so far.</p>
+  </div>
+</section>
+
+<section aria-labelledby="h-measured">
+  <h2 id="h-measured">What the test measured</h2>
+  <div class="prose">
+    <p>I ran the whole computation for the two sites in the sketch, on a four-core machine, with the unpatched timetable server Pareto uses and nothing prepared in advance. The script is in the repository (<code>tools/prisme-spike</code>).</p>
+  </div>
+  <div class="tbl-scroll" style="max-width: 860px">
+    <table>
+      <thead><tr><th>Stage</th><th>What it does</th><th class="num">CHUV</th><th class="num">Y-Parc</th></tr></thead>
+      <tbody>
+        <tr><td>Public transport</td><td>100 searches from all 19,000 stops: 25 arrival times, 4 limits on changes</td><td class="num">2.3 s</td><td class="num">2.0 s</td></tr>
+        <tr><td>Hectares</td><td>Each of 368,000 inhabited hectares walks to the stops around it</td><td class="num">1.9 s</td><td class="num">1.8 s</td></tr>
+        <tr><td>Car</td><td>One street search to every inhabited square kilometre within 90 km</td><td class="num">3.1 s</td><td class="num">3.9 s</td></tr>
+        <tr><td>Bike</td><td>The same on 500 m squares within 20 km</td><td class="num">0.2 s</td><td class="num">0.1 s</td></tr>
+        <tr><td>Park and rail</td><td>The drive to each car park with a train to the site (85 and 118 car parks)</td><td class="num">5.3 s</td><td class="num">7.8 s</td></tr>
+        <tr><td><b>Whole analysis</b></td><td></td><td class="num"><b>12.9 s</b></td><td class="num"><b>15.9 s</b></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="prose">
+    <p>So the anonymous step needs no queue and no overnight job. Two things bring it under five seconds: the drives to the car parks do not depend on the site and can be computed once per data release, which removes the largest stage; and a field is kept per site, day, window and direction, so a shared link or a second visitor costs nothing. The field itself is small: about 45,000 to 70,000 hectares, a megabyte as sent and under 300 KB compressed.</p>
+    <p>One setting of the timetable server had to be raised (the number of destinations in one street search). Nothing else.</p>
+  </div>
+</section>
+
+<section aria-labelledby="h-limits">
+  <h2 id="h-limits">What the figures mean, and where they are soft</h2>
+  <div class="prose">
+    <ul>
+      <li><b>Residents are not employees.</b> Step 1 describes the pool a site can draw on, not its staff. Counting people of working age instead of all residents is closer and needs one more column from the same source.</li>
+      <li><b>The border.</b> The grid stops at the Swiss border. Thonon, Annemasse and Pontarlier are empty on the map although people commute from there. A European census grid of one kilometre can fill this in; the timetable beyond the border is thinner.</li>
+      <li><b>Car times are Pareto's assumptions.</b> Rush-hour slow-down by how built-up the way is, plus the time to park (15 minutes at CHUV, 5 at Y-Parc). Fitted on six drives around Lausanne. They make the car slower than a route planner does, which is the point, but they are not measurements.</li>
+      <li><b>The walk to a stop</b> is a straight line times 1.3 in the test. Real walking times along streets can be computed once per data release.</li>
+      <li><b>Park and rail on a grid is an estimate of who could gain.</b> It applies Pareto's rules that fit a grid (drive at most 25 minutes and at most half the way, not a station one can walk to, at least ten minutes saved). It cannot see that a train from the car park is one the person could have boarded nearer home, and it ignores whether the car park has room. The exact answer per person is Pareto's, in step 2.</li>
+      <li><b>One day.</b> A reference Tuesday. Saturday, Sunday and the evening are further fields, not further code.</li>
+    </ul>
+  </div>
+</section>
+
+<section aria-labelledby="h-step2">
+  <h2 id="h-step2">Step 2: with an account, the real addresses</h2>
+  <div class="prose">
+    <p>What exists today as Pareto Plural (the staff list, the address check, the per-person comparison, the indicators, the export) becomes the signed-in half of Prisme. Its server side stays; its pages are replaced by the map.</p>
+    <ul>
+      <li><b>The staff as a layer.</b> Once the addresses are checked, the staff are placed on the same hectares. Every view of step 1 now counts them: "61 % of your staff live within 45 minutes by public transport, against 79 % of the residents around you."</li>
+      <li><b>Exact where it matters.</b> Behind the grid, each person still gets Pareto's full comparison: the real walk, the tickets, the yearly cost, CO₂, the last trip home. The grid gives the picture in seconds; the exact run fills in the columns.</li>
+      <li><b>Never one person.</b> No names (as now), and no square shown with fewer than five people: squares merge until they hold five.</li>
+      <li><b>Questions only a signed-in firm asks.</b> What if the shift starts at 06:00 instead of 07:00? What if a shuttle meets the train at this station? What does a second site do to the commute of the people we have? Each is the same field with one thing changed, compared with the first.</li>
+      <li><b>Two sites side by side</b>, for a firm that moves or opens a branch. The sketch above, with both columns on screen and the staff counted in each.</li>
+    </ul>
+    <p>Sign-in by a link sent by e-mail is enough to start; an organisation with several members can follow.</p>
+  </div>
+</section>
+
+<section aria-labelledby="h-home">
+  <h2 id="h-home">Comparing places to live</h2>
+  <div class="prose">
+    <p>Yes, and it is nearly free: it is the same field with the direction turned round and other things counted. From a flat, one counts jobs within 45 minutes (the grid already holds them, press "Jobs" in the sketch), shops, schools, doctors and childcare within ten minutes on foot, and the places that matter to this household: two workplaces, a school, a parent.</p>
+    <p>Where it gets better than what exists is the tie to Pareto. Two flats side by side, each with the yearly commute cost of both adults: "CHF 250 a month cheaper, CHF 2,300 a year dearer to commute from, and the last train home leaves at 23:10."</p>
+    <p>My recommendation: build it as a part of Pareto, not of Prisme. The person asking is a household, not a firm; the answer is about their own trips and money. It reuses Prisme's engine, and it comes after step 1 because step 1 builds everything it needs.</p>
+  </div>
+</section>
+
+<section aria-labelledby="h-build">
+  <h2 id="h-build">How I would build it</h2>
+  <div class="steps">
+    <div class="step"><div class="n">1</div><div><h3>The reach engine</h3><p>The test script turned into a tested package beside the commute engine: the grid, the field, park and rail, the counts. Real walking times and the drives to car parks prepared with each data release; working age added to the grid; both directions, any day. An address of the API returns a field, kept per site and setting.</p></div></div>
+    <div class="step"><div class="n">2</div><div><h3>The page</h3><p>A site of its own like Paths (prisme.&lt;domain&gt;), on the same map and place search, in the four languages. The hectares are drawn by the graphics card, so a slider recolours 70,000 squares without a pause. A link holds the whole view.</p></div></div>
+    <div class="step"><div class="n">3</div><div><h3>Accounts and the staff layer</h3><p>Sign-in, saved sites, the staff list on the map, the exact run per person in the background, export. Pareto Plural's server side carried over.</p></div></div>
+    <div class="step"><div class="n">4</div><div><h3>Comparisons</h3><p>Two sites, two shift times, a shuttle: one field against another. A report to print.</p></div></div>
+    <div class="step"><div class="n">5</div><div><h3>Where to live, in Pareto</h3><p>Places of daily life as a layer, two or three addresses side by side, with Pareto's yearly costs.</p></div></div>
+  </div>
+</section>
+
+<section aria-labelledby="h-decide">
+  <h2 id="h-decide">Decisions I need from you</h2>
+  <div class="decide">
+    <div><b>Who is counted by default?</b><span>I would count people of working age (20 to 64) and keep all residents and jobs one press away.</span></div>
+    <div><b>Per cent of what?</b><span>"% of the population" needs a whole. I would use the people the car reaches in the same time, as in the sketch: it is the comparison a firm cares about, and it moves with the slider. The alternative is a fixed basin, such as an hour's drive.</span></div>
+    <div><b>What is free?</b><span>I would give away one site with every view and a link to share it. An account adds saved sites, the staff list, two sites side by side, what-ifs and export.</span></div>
+    <div><b>The border.</b><span>For Geneva, Basel and Ticino the foreign side matters. I would ship step 1 with Switzerland only, say so on the map, and add the European grid with step 3.</span></div>
+    <div><b>Where "where to live" belongs.</b><span>In Pareto, as argued above. Say if you see it as a Prisme feature for relocation services instead.</span></div>
+    <div><b>The name on the current product.</b><span>Pareto Plural would become Prisme outright, at its own address, once step 3 lands. Until then it stays as it is.</span></div>
+  </div>
+</section>
+
+<footer>
+  <p class="note">Sources: Federal Statistical Office, STATPOP 2025 and STATENT 2024 (hectare grid); opentransportdata.swiss, timetable 2027 and P+Rail car parks; OpenStreetMap contributors (streets, lakes). Computed with MOTIS 2.11.4 and Pareto's rules on 7 December 2026.</p>
+</footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => Math.round(n).toLocaleString('en-US');
+  const round3 = (n) => (n >= 10000 ? Math.round(n / 100) * 100 : n >= 1000 ? Math.round(n / 10) * 10 : Math.round(n));
+  const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const UN = 255;
+  const state = { site: 0, weight: 'res', D: 45, cap: 3, freq: 0, layer: 'time' };
+  const sites = [null, null];
+  let ctxData = { lakes: [], towns: [] };
+  let S = null; // current site
+  let colors = {};
+
+  // --- data ------------------------------------------------------------------------------------
+  const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  function unpack(d) {
+    const s = { summary: d.summary, e0: d.e0, n0: d.n0, cellM: d.cellM, site: d.site, n: d.n, carParks: d.carParks };
+    for (const k in d.u16) s[k] = new Uint16Array(bytes(d.u16[k]).buffer);
+    for (const k in d.u8) s[k] = bytes(d.u8[k]);
+    s.prSite = new Int16Array(bytes(d.i16.prSite).buffer);
+    let x0 = 1e9, x1 = 0, y0 = 1e9, y1 = 0;
+    for (let i = 0; i < s.n; i++) { x0 = Math.min(x0, s.x[i]); x1 = Math.max(x1, s.x[i]); y0 = Math.min(y0, s.y[i]); y1 = Math.max(y1, s.y[i]); }
+    Object.assign(s, { x0, x1, y0, y1, gw: x1 - x0 + 1, gh: y1 - y0 + 1 });
+    s.index = new Int32Array(s.gw * s.gh).fill(-1);
+    for (let i = 0; i < s.n; i++) s.index[(s.y1 - s.y[i]) * s.gw + (s.x[i] - s.x0)] = i;
+    s.fine = document.createElement('canvas'); s.fine.width = s.gw; s.fine.height = s.gh;
+    s.cw = Math.ceil(s.gw / 3); s.ch = Math.ceil(s.gh / 3);
+    s.coarse = document.createElement('canvas'); s.coarse.width = s.cw; s.coarse.height = s.ch;
+    s.caps = [s.pt0, s.pt1, s.pt2, s.pt];
+    return s;
+  }
+  async function loadSite(i) {
+    if (!sites[i]) sites[i] = unpack(await (await fetch('site-' + i + '.json')).json());
+    return sites[i];
+  }
+
+  // --- colours from the theme ------------------------------------------------------------------
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement);
+    const hex = (name) => {
+      const v = cs.getPropertyValue(name).trim();
+      const h = v.length === 4 ? v.replace(/#(.)(.)(.)/, '#$1$1$2$2$3$3') : v;
+      return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    };
+    colors = { css: (n) => cs.getPropertyValue(n).trim() };
+    for (const n of ['map-land', 'map-water', 'map-label', 'map-halo', 'cell-base', 'cell-dim', 't1', 't2', 't3', 't4', 't5', 'c1', 'c2', 'c3', 'c4', 'c5', 'r1', 'r2', 'r3', 'r4', 'r5', 'm-pr', 'text', 'surface']) colors[n] = hex('--' + n);
+  }
+
+  // --- the count -------------------------------------------------------------------------------
+  const band = (t) => (t <= 15 ? 1 : t <= 30 ? 2 : t <= 45 ? 3 : t <= 60 ? 4 : 5);
+  const BANDS = ['up to 15', '15 to 30', '30 to 45', '45 to 60', '60 to 90'];
+  // 0 faster, 1 up to 1.5 times, 2 up to twice, 3 more than twice, 4 none within 90 minutes
+  const ratioClass = (p, k) => (p > 90 ? 4 : p <= k ? 0 : p <= k * 1.5 ? 1 : p <= k * 2 ? 2 : 3);
+  const RATIO = ['Faster than the car', 'Up to 1.5 times the car', 'Up to twice', 'More than twice', 'None within 90 min'];
+  const PR_SAVING = 10;
+  let R = null; // last result
+  function compute() {
+    const s = S, n = s.n, w = s[state.weight], col = s.caps[state.cap], D = state.D, fmin = state.freq * 2;
+    const r = {
+      pt: 0, car: 0, bike: 0, catch: 0, ratio: [0, 0, 0, 0, 0], poor: 0, helped: 0, withPr: 0,
+      cumPt: new Float64Array(92), cumCar: new Float64Array(92), cumBike: new Float64Array(92), cumPr: new Float64Array(92),
+      dur: new Float64Array(18), chg: [0, 0, 0, 0], frq: [0, 0, 0, 0, 0], parks: new Float64Array(s.carParks.length), total: 0,
+    };
+    const te = (s.te = s.te || new Uint8Array(n)); // public transport time under the current limits
+    const cls = (s.cls = s.cls || new Uint8Array(n)); // map class per hectare
+    const layer = state.layer;
+    for (let i = 0; i < n; i++) {
+      const wi = w[i];
+      const t = col[i] !== UN && (fmin === 0 || s.conn[i] >= fmin) ? col[i] : UN;
+      te[i] = t;
+      const k = s.car[i], b = s.bike[i];
+      const prOk = s.pr[i] !== UN && s.pr[i] <= k * 1.5;
+      const best = prOk && s.pr[i] < t ? s.pr[i] : t;
+      const rc = ratioClass(t, k);
+      const poor = k <= 60 && rc >= 2;
+      const helped = poor && prOk && (t === UN || s.pr[i] <= t - PR_SAVING);
+      // map class: 0 base, 1..5 bands or classes, 6 dimmed
+      let c = 0;
+      if (wi > 0) {
+        if (layer === 'time') c = t <= D ? band(t) : 0;
+        else if (layer === 'car') c = k <= D ? band(k) : 0;
+        else if (layer === 'ratio') c = k <= 60 ? rc + 1 : 0;
+        else c = helped ? 1 : poor ? 6 : 0;
+      }
+      cls[i] = c;
+      if (wi === 0) continue;
+      r.total += wi;
+      if (t <= 90) { r.cumPt[t] += wi; r.dur[Math.min(17, Math.floor(t / 5))] += wi; }
+      if (k <= 90) r.cumCar[k] += wi;
+      if (b <= 90) r.cumBike[b] += wi;
+      if (best <= 90) r.cumPr[best] += wi;
+      if (t <= D) r.pt += wi;
+      if (best <= D) r.withPr += wi;
+      if (k <= D) r.car += wi;
+      if (b <= D) r.bike += wi;
+      if (k <= 60) { r.catch += wi; r.ratio[rc] += wi; if (poor) r.poor += wi; if (helped) { r.helped += wi; if (s.prSite[i] >= 0) r.parks[s.prSite[i]] += wi; } }
+      // Fewest changes needed to arrive within D (whatever the limit chosen).
+      if (s.pt0[i] <= D) r.chg[0] += wi; else if (s.pt1[i] <= D) r.chg[1] += wi; else if (s.pt2[i] <= D) r.chg[2] += wi; else if (s.pt[i] <= D) r.chg[3] += wi;
+      // Connections an hour, among those within D under the limit on changes.
+      if (col[i] <= D) { const c2 = s.conn[i]; r.frq[c2 < 2 ? 0 : c2 < 4 ? 1 : c2 < 8 ? 2 : c2 < 12 ? 3 : 4] += wi; }
+    }
+    for (const a of [r.cumPt, r.cumCar, r.cumBike, r.cumPr]) for (let m = 1; m < 92; m++) a[m] += a[m - 1];
+    R = r;
+  }
+
+  // --- map -------------------------------------------------------------------------------------
+  const cv = $('cv'), g = cv.getContext('2d');
+  const view = { e: 0, n: 0, s: 0.006 }; // centre in metres, pixels per metre
+  function classColor(c) {
+    const L = state.layer;
+    if (c === 0) return colors['cell-base'];
+    if (c === 6) return colors['cell-dim'];
+    if (L === 'time') return colors['t' + c];
+    if (L === 'car') return colors['c' + c];
+    if (L === 'ratio') return colors['r' + c];
+    return colors['m-pr'];
+  }
+  function paintCells() {
+    const s = S, n = s.n, w = s[state.weight];
+    const pal = []; for (let c = 0; c <= 6; c++) pal.push(classColor(c));
+    const f = new ImageData(s.gw, s.gh), fd = f.data;
+    const c = new ImageData(s.cw, s.ch), cd = c.data;
+    const top = new Float32Array(s.cw * s.ch).fill(-1);
+    for (let i = 0; i < n; i++) {
+      const px = s.x[i] - s.x0, py = s.y1 - s.y[i];
+      const col = pal[s.cls[i]];
+      const a = s.cls[i] === 0 ? (w[i] > 0 ? 255 : 110) : 255;
+      let o = (py * s.gw + px) * 4;
+      fd[o] = col[0]; fd[o + 1] = col[1]; fd[o + 2] = col[2]; fd[o + 3] = a;
+      // The coarse picture shows, per 300 m square, its hectare that counts most (coloured ones first).
+      const q = Math.floor(py / 3) * s.cw + Math.floor(px / 3);
+      const rank = (s.cls[i] === 0 ? 0 : 1e6) + w[i];
+      if (rank > top[q]) { top[q] = rank; o = q * 4; cd[o] = col[0]; cd[o + 1] = col[1]; cd[o + 2] = col[2]; cd[o + 3] = a; }
+    }
+    s.fine.getContext('2d').putImageData(f, 0, 0);
+    s.coarse.getContext('2d').putImageData(c, 0, 0);
+  }
+  const sx = (e) => (e - view.e) * view.s + cv.clientWidth / 2;
+  const sy = (n) => (view.n - n) * view.s + cv.clientHeight / 2;
+  const rgb = (c, a) => (a === undefined ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a})`);
+  function draw() {
+    const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = rgb(colors['map-land']); g.fillRect(0, 0, W, H);
+    g.fillStyle = rgb(colors['map-water']);
+    for (const l of ctxData.lakes) { g.beginPath(); for (let i = 0; i < l.length; i += 2) { const x = sx(l[i]), y = sy(l[i + 1]); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); } g.closePath(); g.fill(); }
+    if (S) {
+      const s = S, pxPerHa = view.s * s.cellM;
+      const left = sx(s.e0 + s.x0 * s.cellM), topY = sy(s.n0 + (s.y1 + 1) * s.cellM);
+      if (pxPerHa >= 0.9) { g.imageSmoothingEnabled = false; g.drawImage(s.fine, left, topY, s.gw * pxPerHa, s.gh * pxPerHa); }
+      else { g.imageSmoothingEnabled = pxPerHa * 3 < 0.9; g.drawImage(s.coarse, left, topY, s.cw * 3 * pxPerHa, s.ch * 3 * pxPerHa); }
+      if (state.layer === 'pr' && R) {
+        const max = Math.max(1, ...R.parks);
+        s.carParks.forEach((p, i) => {
+          if (R.parks[i] <= 0) return;
+          const x = sx(p.e), y = sy(p.n), rad = 4 + 12 * Math.sqrt(R.parks[i] / max);
+          g.beginPath(); g.arc(x, y, rad, 0, 6.3); g.fillStyle = rgb(colors['m-pr'], 0.25); g.fill();
+          g.lineWidth = 2; g.strokeStyle = rgb(colors['text']); g.stroke();
+        });
+      }
+    }
+    g.font = '600 12px Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    for (const t of ctxData.towns) {
+      if (t.rank === 2 && view.s < 0.0042) continue;
+      const x = sx(t.e), y = sy(t.n) - 9;
+      if (x < -40 || x > W + 40 || y < -10 || y > H + 10) continue;
+      g.lineWidth = 3.5; g.strokeStyle = rgb(colors['map-halo'], 0.9); g.strokeText(t.name, x, y);
+      g.fillStyle = rgb(colors['map-label']); g.fillText(t.name, x, y);
+    }
+    if (S) {
+      const x = sx(S.site.e), y = sy(S.site.n);
+      g.beginPath(); g.arc(x, y, 9, 0, 6.3); g.fillStyle = rgb(colors['surface']); g.fill(); g.lineWidth = 3; g.strokeStyle = rgb(colors['text']); g.stroke();
+      g.beginPath(); g.arc(x, y, 3.5, 0, 6.3); g.fillStyle = rgb(colors['text']); g.fill();
+    }
+  }
+  function fit() {
+    view.e = S.site.e; view.n = S.site.n;
+    view.s = Math.min(cv.clientWidth, cv.clientHeight) / 56000;
+  }
+  function zoom(f, px, py) {
+    const W = cv.clientWidth, H = cv.clientHeight;
+    const x = px === undefined ? W / 2 : px, y = py === undefined ? H / 2 : py;
+    const e = view.e + (x - W / 2) / view.s, n = view.n - (y - H / 2) / view.s;
+    view.s = Math.max(0.0015, Math.min(0.12, view.s * f));
+    view.e = e - (x - W / 2) / view.s; view.n = n + (y - H / 2) / view.s;
+    draw();
+  }
+  const pointers = new Map(); let pinch = 0;
+  cv.addEventListener('pointerdown', (ev) => { cv.setPointerCapture(ev.pointerId); pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); cv.classList.add('dragging'); hideTip(); });
+  cv.addEventListener('pointermove', (ev) => {
+    const p = pointers.get(ev.pointerId);
+    if (!p) { hover(ev); return; }
+    if (pointers.size === 1) { view.e -= (ev.clientX - p.x) / view.s; view.n += (ev.clientY - p.y) / view.s; }
+    p.x = ev.clientX; p.y = ev.clientY;
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y), rect = cv.getBoundingClientRect();
+      if (pinch) zoom(d / pinch, (a.x + b.x) / 2 - rect.left, (a.y + b.y) / 2 - rect.top);
+      pinch = d;
+    }
+    draw();
+  });
+  const up = (ev) => { pointers.delete(ev.pointerId); pinch = 0; if (!pointers.size) cv.classList.remove('dragging'); };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerleave', hideTip);
+  cv.addEventListener('dblclick', (ev) => { const r = cv.getBoundingClientRect(); zoom(1.8, ev.clientX - r.left, ev.clientY - r.top); });
+  cv.addEventListener('wheel', (ev) => { if (!ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); const r = cv.getBoundingClientRect(); zoom(Math.exp(-ev.deltaY * 0.01), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
+  $('zin').addEventListener('click', () => zoom(1.6));
+  $('zout').addEventListener('click', () => zoom(1 / 1.6));
+
+  // --- tooltips --------------------------------------------------------------------------------
+  const tip = $('tip');
+  function showTip(html, x, y) {
+    tip.innerHTML = html; tip.style.display = 'block';
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x + 14)) + 'px';
+    tip.style.top = Math.max(8, y + 14 + h > window.innerHeight ? y - h - 10 : y + 14) + 'px';
+  }
+  function hideTip() { tip.style.display = 'none'; }
+  const mins = (v) => (v === UN ? 'none' : v + ' min');
+  function hover(ev) {
+    if (!S) return;
+    const s = S, r = cv.getBoundingClientRect();
+    const e = view.e + (ev.clientX - r.left - r.width / 2) / view.s, n = view.n - (ev.clientY - r.top - r.height / 2) / view.s;
+    const gx = Math.floor((e - s.e0) / s.cellM) - s.x0, gy = s.y1 - Math.floor((n - s.n0) / s.cellM);
+    // The nearest inhabited hectare within a few pixels.
+    const reach = Math.max(0, Math.min(6, Math.round(4 / (view.s * s.cellM))));
+    let best = -1, bd = 1e9;
+    for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
+      const x = gx + dx, y = gy + dy;
+      if (x < 0 || y < 0 || x >= s.gw || y >= s.gh) continue;
+      const i = s.index[y * s.gw + x];
+      if (i >= 0 && dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = i; }
+    }
+    if (best < 0) { hideTip(); return; }
+    const i = best, c = s.conn[i];
+    const chg = s.pt[i] === UN ? '' : s.pt0[i] <= s.pt[i] + 2 ? ', direct' : s.pt1[i] <= s.pt[i] + 2 ? ', 1 change' : s.pt2[i] <= s.pt[i] + 2 ? ', 2 changes' : ', 3 changes or more';
+    const park = s.prSite[i] >= 0 && s.pr[i] !== UN ? `<div><span class="k">Park and rail</span> ${s.pr[i]} min, by ${esc(s.carParks[s.prSite[i]].name.replace('P+Rail ', ''))}</div>` : '';
+    showTip(`<b>${fmt(s.res[i])} residents, ${fmt(s.jobs[i])} jobs</b>
+      <div><span class="k">Public transport</span> ${mins(s.pt[i])}${chg}</div>
+      ${s.pt[i] === UN || c === 250 ? '' : `<div><span class="k">Connections</span> ${c >= 24 ? '12 or more' : (c / 2).toFixed(1).replace('.0', '')} an hour</div>`}
+      <div><span class="k">Car, with parking</span> ${mins(s.car[i])}</div>
+      ${s.bike[i] === UN ? '' : `<div><span class="k">Bike</span> ${s.bike[i]} min</div>`}${park}`, ev.clientX, ev.clientY);
+  }
+  document.addEventListener('pointermove', (ev) => {
+    const el = ev.target instanceof Element ? ev.target.closest('[data-tip]') : null;
+    if (el) showTip(el.getAttribute('data-tip'), ev.clientX, ev.clientY);
+    else if (ev.target !== cv && !(ev.target instanceof Element && ev.target.closest('#c-reach'))) hideTip();
+  });
+
+  // --- words and charts ------------------------------------------------------------------------
+  const noun = () => (state.weight === 'res' ? 'residents' : 'jobs');
+  const capWords = () => ['without a change', 'with at most one change', 'with at most two changes', ''][state.cap];
+  function words() {
+    const r = R, name = S.summary.site.name.split(',')[0];
+    const lim = [capWords(), state.freq ? `and at least ${state.freq} connections an hour` : ''].filter(Boolean).join(' ');
+    const verb = state.weight === 'res' ? 'live' : 'are';
+    const share = r.car > 0 ? r.pt / r.car : 0;
+    const tail = r.car === 0 ? `The car, with ${S.summary.parkingMinAtSite} minutes to park, reaches none in that time.`
+      : share >= 1 ? `The car reaches <b>${fmt(round3(r.car))}</b> in the same time: fewer.`
+      : `The car reaches <b>${fmt(round3(r.car))}</b> in the same time, so public transport covers <b>${pct(r.pt, r.car)} %</b> of them.`;
+    $('answer').innerHTML = `<b>${fmt(round3(r.pt))} ${noun()}</b> ${verb} within <b>${state.D} minutes</b> of ${esc(name)} by public transport${lim ? ' ' + lim : ''}. ${tail}
+      <span class="sub">By bike: ${fmt(round3(r.bike))}. With park and rail added: ${fmt(round3(r.withPr))}.</span>`;
+    $('dur-out').textContent = state.D + ' min';
+  }
+  function legend() {
+    const L = state.layer, key = (v, t) => `<span class="key"><span class="sw" style="background:var(--${v})"></span>${t}</span>`;
+    let h = '';
+    if (L === 'time' || L === 'car') {
+      const p = L === 'time' ? 't' : 'c';
+      h = `<b>${L === 'time' ? 'Public transport' : 'Car at rush hour, with parking'}, minutes door to door</b><div class="row">${BANDS.map((b, i) => key(p + (i + 1), b)).join('')}${key('cell-base', 'beyond ' + state.D + ' min')}</div>`;
+    } else if (L === 'ratio') {
+      h = `<b>Public transport against the car, within an hour's drive</b><div class="row">${RATIO.map((b, i) => key('r' + (i + 1), b)).join('')}</div>`;
+    } else {
+      h = `<b>Where public transport from the door is no real choice</b><div class="row">${key('m-pr', 'park and rail makes it one')}${key('cell-dim', 'it does not')}<span class="key">○ car park, sized by the people it would carry</span></div>`;
+    }
+    $('legend').innerHTML = h;
+  }
+  const kfmt = (v) => (v >= 1e6 ? (v / 1e6).toFixed(v % 1e6 === 0 ? 0 : 1) + 'M' : v >= 1000 ? Math.round(v / 1000) + 'K' : String(v));
+  function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(Math.max(1, v)))); for (const m of [1, 2, 2.5, 5, 10]) if (v <= m * p) return m * p; return 10 * p; }
+  function reachChart() {
+    const r = R, W = 340, H = 200, L = 34, T = 10, Rr = 64, B = 24, pw = W - L - Rr, ph = H - T - B;
+    const series = [['m-pt', 'Public transport', r.cumPt], ['m-car', 'Car', r.cumCar], ['m-pr', 'With park and rail', r.cumPr], ['m-bike', 'Bike', r.cumBike]];
+    const max = niceMax(Math.max(...series.map((s) => s[2][90])));
+    const X = (m) => L + (m / 90) * pw, Y = (v) => T + ph - (v / max) * ph;
+    let h = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="People within reach by minutes allowed, for each way of travelling">`;
+    for (let i = 0; i <= 4; i++) { const v = (max / 4) * i; h += `<line x1="${L}" x2="${L + pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--${i ? 'grid' : 'axis'})"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${kfmt(v)}</text>`; }
+    for (const m of [0, 15, 30, 45, 60, 75, 90]) h += `<text x="${X(m)}" y="${H - 6}" text-anchor="middle">${m}</text>`;
+    h += `<line x1="${X(state.D)}" x2="${X(state.D)}" y1="${T}" y2="${T + ph}" stroke="var(--text-subtle)" stroke-width="1"/>`;
+    // End labels, pushed apart where two lines end close together.
+    const ends = series.map((s, i) => ({ i, y: Y(s[2][90]) })).sort((a, b) => a.y - b.y);
+    for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 12) ends[k].y = ends[k - 1].y + 12;
+    for (const s of series) { let d = ''; for (let m = 0; m <= 90; m++) d += (m ? 'L' : 'M') + X(m).toFixed(1) + ' ' + Y(s[2][m]).toFixed(1); h += `<path d="${d}" fill="none" stroke="var(--${s[0]})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`; }
+    for (const e of ends) { const s = series[e.i]; h += `<circle cx="${X(90)}" cy="${Y(s[2][90])}" r="4" fill="var(--${s[0]})" stroke="var(--surface)" stroke-width="2"/><text class="lbl" x="${X(90) + 8}" y="${e.y + 4}">${['Transit', 'Car', 'P+Rail', 'Bike'][e.i]}</text>`; }
+    h += `<g id="xh" style="display:none"><line id="xh-l" y1="${T}" y2="${T + ph}" stroke="var(--text)" stroke-width="1"/></g><rect id="xh-r" x="${L}" y="${T}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
+    $('c-reach').innerHTML = h;
+    $('c-reach-sub').textContent = `${state.weight === 'res' ? 'Residents' : 'Jobs'} within reach as the minutes allowed grow. The line marks ${state.D} minutes.`;
+    const svg = $('c-reach').firstChild, rect = svg.querySelector('#xh-r');
+    rect.addEventListener('pointermove', (ev) => {
+      const b = rect.getBoundingClientRect(), m = Math.max(0, Math.min(90, Math.round(((ev.clientX - b.left) / b.width) * 90)));
+      svg.querySelector('#xh').style.display = ''; const l = svg.querySelector('#xh-l'); l.setAttribute('x1', X(m)); l.setAttribute('x2', X(m));
+      showTip(`<b>Within ${m} minutes</b>` + series.map((s) => `<div><span class="sw" style="display:inline-block;background:var(--${s[0]});margin-right:6px"></span><span class="k">${s[1]}</span> ${fmt(s[2][m])}</div>`).join(''), ev.clientX, ev.clientY);
+    });
+    rect.addEventListener('pointerleave', () => { svg.querySelector('#xh').style.display = 'none'; hideTip(); });
+  }
+  function columns(el, values, labels, opt) {
+    const W = 340, H = opt.h || 150, L = 34, T = 14, B = 24, pw = W - L - 6, ph = H - T - B, n = values.length;
+    const max = niceMax(Math.max(1, ...values)), slot = pw / n, bw = Math.min(24, slot - 2);
+    const Y = (v) => T + ph - (v / max) * ph;
+    let h = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.aria)}">`;
+    for (let i = 0; i <= 2; i++) { const v = (max / 2) * i; h += `<line x1="${L}" x2="${L + pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--${i ? 'grid' : 'axis'})"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${kfmt(v)}</text>`; }
+    values.forEach((v, i) => {
+      const x = L + i * slot + (slot - bw) / 2, y = Y(v), hh = T + ph - y, rr = Math.min(4, hh);
+      const on = opt.on ? opt.on(i) : true;
+      h += `<path d="M${x} ${T + ph}V${y + rr}q0 ${-rr} ${rr} ${-rr}h${bw - 2 * rr}q${rr} 0 ${rr} ${rr}V${T + ph}Z" fill="var(--${on ? opt.color || 'm-pt' : 'cell-dim'})"/>`;
+      h += `<rect x="${L + i * slot}" y="${T}" width="${slot}" height="${ph}" fill="transparent" data-tip="${esc(`<b>${opt.tip(i)}</b>${fmt(v)} ${noun()}`)}"/>`;
+      if (!opt.edges && labels[i] !== '') h += `<text x="${L + i * slot + slot / 2}" y="${H - 6}" text-anchor="middle">${labels[i]}</text>`;
+      if (opt.values && v > 0) h += `<text class="lbl" x="${L + i * slot + slot / 2}" y="${y - 5}" text-anchor="middle">${kfmt(round3(v))}</text>`;
+    });
+    // Bins of a scale are named at their edges.
+    if (opt.edges) labels.forEach((t, i) => { if (t !== '') h += `<text x="${L + i * slot}" y="${H - 6}" text-anchor="middle">${t}</text>`; });
+    el.innerHTML = h + '</svg>';
+  }
+  function charts() {
+    const r = R, D = state.D;
+    reachChart();
+    columns($('c-dur'), Array.from(r.dur), Array.from({ length: 19 }, (_, i) => (i % 3 === 0 ? String(i * 5) : '')), { edges: true, aria: 'People by public transport duration', on: (i) => i * 5 < D, tip: (i) => `${i * 5} to ${i * 5 + 5} minutes`, h: 200 });
+    columns($('c-chg'), r.chg, ['Direct', '1', '2', '3 or more'], { aria: 'People by fewest changes needed', on: (i) => i <= state.cap, tip: (i) => ['Direct', 'One change', 'Two changes', 'Three changes or more'][i], values: true });
+    $('c-chg-sub').textContent = `Fewest changes needed to arrive within ${D} minutes.`;
+    columns($('c-frq'), r.frq, ['under 1', '1', '2 to 3', '4 to 5', '6 or more'], { aria: 'People by connections an hour', on: (i) => [0, 1, 2, 4, 6][i] >= state.freq, tip: (i) => ['Less than one connection an hour', 'One connection an hour', '2 to 3 connections an hour', '4 to 5 connections an hour', '6 connections an hour or more, or on foot'][i], values: true });
+    $('c-frq-sub').textContent = `Connections an hour in the window, for those within ${D} minutes.`;
+    const tot = r.catch || 1;
+    $('c-ratio-sub').textContent = `${fmt(round3(r.catch))} ${noun()} within an hour's drive, door to door.`;
+    $('c-ratio').innerHTML = `<div class="ratio-bar" role="img" aria-label="Shares by class">${r.ratio.map((v, i) => (v > 0 ? `<span style="flex:${v};background:var(--r${i + 1})" data-tip="${esc(`<b>${RATIO[i]}</b>${fmt(v)} ${noun()}, ${pct(v, tot)} %`)}"></span>` : '')).join('')}</div>
+      <div class="rows" style="margin-top:10px">${r.ratio.map((v, i) => `<div class="r"><span class="sw" style="background:var(--r${i + 1})"></span><span>${RATIO[i]}</span><span class="v">${fmt(round3(v))}</span><span class="p">${pct(v, tot)} %</span></div>`).join('')}</div>`;
+    const top = S.carParks.map((p, i) => ({ p, v: r.parks[i] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 5);
+    $('c-pr-sub').innerHTML = r.poor === 0 ? 'Public transport from the door works for everyone within an hour\'s drive.'
+      : `For ${fmt(round3(r.poor))} ${noun()} within an hour's drive, public transport from the door takes more than 1.5 times the car, or does not exist. Park and rail brings <b style="color:var(--text)">${fmt(round3(r.helped))} of them (${pct(r.helped, r.poor)} %)</b> under that mark.`;
+    $('c-pr').innerHTML = top.length ? `<div class="parks">${top.map((x) => `<div class="r"><span>${esc(x.p.name.replace('P+Rail ', ''))} <span class="n">· ${x.p.capacity == null ? '?' : x.p.capacity} spaces</span></span><span><b>${fmt(round3(x.v))}</b></span><div class="bar"><i style="width:${Math.max(2, (x.v / top[0].v) * 100)}%"></i></div></div>`).join('')}</div>` : '';
+    const at = [15, 30, 45, 60, 90], row = (name, a) => `<tr><td>${name}</td>${at.map((m) => `<td class="num">${fmt(a[m])}</td>`).join('')}</tr>`;
+    $('tbl').innerHTML = `<table><thead><tr><th>${state.weight === 'res' ? 'Residents' : 'Jobs'} within</th>${at.map((m) => `<th class="num">${m} min</th>`).join('')}</tr></thead><tbody>${row('Public transport', r.cumPt)}${row('Car, with parking', r.cumCar)}${row('Public transport or park and rail', r.cumPr)}${row('Bike', r.cumBike)}</tbody></table>`;
+  }
+
+  // --- wiring ----------------------------------------------------------------------------------
+  function refresh(repaintOnly) {
+    if (!S) return;
+    if (!repaintOnly) compute();
+    paintCells(); draw(); words(); legend(); charts();
+  }
+  function seg(id, key, parse, after) {
+    const el = $(id);
+    el.addEventListener('click', (ev) => {
+      const b = ev.target instanceof Element ? ev.target.closest('button') : null;
+      if (!b) return;
+      for (const x of el.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+      state[key] = parse(b.dataset.v);
+      (after || refresh)();
+    });
+  }
+  seg('seg-weight', 'weight', String);
+  seg('seg-cap', 'cap', Number);
+  seg('seg-freq', 'freq', Number);
+  seg('seg-layer', 'layer', String);
+  seg('seg-site', 'site', Number, async () => { try { S = await loadSite(state.site); fit(); refresh(); } catch (e) { $('answer').textContent = 'The figures of this site could not be loaded. Reload the page to try again.'; } });
+  $('dur').addEventListener('input', (ev) => { state.D = Number(ev.target.value); refresh(); });
+  new ResizeObserver(() => draw()).observe($('map'));
+  const retheme = () => { readColors(); refresh(true); };
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
+  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  (async () => {
+    readColors();
+    try {
+      const [c, s] = await Promise.all([fetch('context.json').then((r) => r.json()), loadSite(0)]);
+      ctxData = c; S = s; fit(); refresh();
+    } catch (e) {
+      $('answer').textContent = 'The figures could not be loaded. Reload the page to try again.';
+    }
+  })();
+})();
+</script>
+</body>
+</html>
