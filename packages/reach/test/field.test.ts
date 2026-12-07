@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DensityFile } from '../../engine/src/density.js';
+import { createCommuting } from '../src/commuters.js';
 import { checkRequest, computeField, dateOf, type ParkSite, type ReachDeps } from '../src/field.js';
 import { lv95ToWgs84, wgs84ToLv95 } from '../src/geo.js';
 import { gridFrom } from '../src/grid.js';
@@ -63,7 +64,9 @@ const PARK: ParkSite = { id: 'rail:far', name: 'Far station', ...ll(at(12_050)),
 function deps(): ReachDeps {
   const g = grid();
   const home = g.km.find((q) => Math.abs(q.e - at(30_000).e) < 100)!;
-  return { grid: g, routing, parkRail: [PARK, { ...PARK, id: 'rail:unprepared', name: 'Unprepared' }], cityParkRide: [], drives: { 'rail:far': { [home.key]: 12 } }, parkingMinutes: () => 10 };
+  // The two nearest hectares are the town of the site, the others a village: 30 and 12 work in town.
+  const commuting = createCommuting({ source: 'test', year: 2020, ids: [1, 2], names: ['Town', 'Village'], cells: [0, 2, 1, 2], flows: [[0, 30, 1, 12], []], other: [3, 0] }, g);
+  return { grid: g, commuting, routing, parkRail: [PARK, { ...PARK, id: 'rail:unprepared', name: 'Unprepared' }], cityParkRide: [], drives: { 'rail:far': { [home.key]: 12 } }, parkingMinutes: () => 10 };
 }
 
 const REQ: FieldRequest = { ...ll(SITE), dir: 'to', day: 'weekday', from: '07:00', to: '08:00' };
@@ -146,7 +149,14 @@ describe('computeField', () => {
       expect(Array.from(back.field.pt)).toEqual(Array.from(field.pt));
       expect(Array.from(back.field.x)).toEqual(Array.from(field.x));
       expect(back.field.railParks).toEqual(field.railParks);
+      expect(Array.from(back.field.commuters)).toEqual(Array.from(field.commuters));
     }
+  });
+
+  it('counts the people who work in the municipality of the site where they live', async () => {
+    const { field, byDist } = await run();
+    expect(field.meta.commuters).toEqual({ commune: 1, name: 'Town', year: 2020, total: 45, placed: 42 });
+    expect([200, 1000, 12_000, 30_000].map((d) => field.commuters[byDist(d)])).toEqual([15, 15, 6, 6]);
   });
 });
 

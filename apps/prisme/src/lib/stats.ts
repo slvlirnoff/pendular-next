@@ -2,7 +2,7 @@ import { FREQ_WALK, UNREACHED as UN, ebikeMinutes, type Field } from '@pareto/re
 import type { Swatch } from './palette.js';
 
 export type Layer = 'best' | 'time' | 'zones' | 'ratio' | 'rail' | 'ride' | 'car' | 'bike' | 'ebike' | 'walk';
-export type Weight = 'wa' | 'res' | 'young' | 'senior' | 'jobs' | 'own';
+export type Weight = 'wa' | 'res' | 'young' | 'senior' | 'commuters' | 'jobs' | 'own';
 
 /**
  * What the reader has set: minutes allowed door to door; what a good public transport

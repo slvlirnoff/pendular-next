@@ -8,7 +8,7 @@ import type { Layer, View, Weight } from './stats.js';
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const LAYERS: Layer[] = ['best', 'time', 'zones', 'ratio', 'rail', 'ride', 'car', 'bike', 'ebike', 'walk'];
-const WEIGHTS: Weight[] = ['wa', 'res', 'young', 'senior', 'jobs'];
+const WEIGHTS: Weight[] = ['wa', 'res', 'young', 'senior', 'commuters', 'jobs'];
 
 /** What the page starts with: a good connection has at most one change and runs twice an hour. */
 export const DEFAULT_VIEW: View = { D: 45, cap: 1, freq: 2, walk: 15, bike: 20, ebike: 30, bikeOn: false, ebikeOn: false, layer: 'best' };

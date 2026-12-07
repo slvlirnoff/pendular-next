@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { loadDensity, parkingByDensity } from '../../packages/engine/src/index.js';
-import { MotisValhallaRouting, computeField, loadGrid, loadParkSites, loadZoning, encodeEvent } from '../../packages/reach/src/index.js';
+import { MotisValhallaRouting, computeField, loadCommuting, loadGrid, loadParkSites, loadZoning, encodeEvent } from '../../packages/reach/src/index.js';
 import { readFileSync } from 'node:fs';
 const root = '/home/user/pendular-next';
 const t0 = Date.now();
@@ -8,7 +8,7 @@ const grid = loadGrid();
 const density = loadDensity();
 const drives = JSON.parse(readFileSync(resolve(root, 'data/build/prisme-drives.json'), 'utf8'));
 console.log('loaded in', Date.now() - t0, 'ms');
-const deps = { zoning: loadZoning(), grid, routing: new MotisValhallaRouting({ motisUrl: 'http://127.0.0.1:8080', valhallaUrl: process.env.VALHALLA_URL ?? 'http://127.0.0.1:8002' }), ...loadParkSites(resolve(root, 'data/build/parking.json')), drives, parkingMinutes: (p: { lat: number; lon: number }) => parkingByDensity(density.around(p)).minutes };
+const deps = { zoning: loadZoning(), commuting: loadCommuting(grid), grid, routing: new MotisValhallaRouting({ motisUrl: 'http://127.0.0.1:8080', valhallaUrl: process.env.VALHALLA_URL ?? 'http://127.0.0.1:8002' }), ...loadParkSites(resolve(root, 'data/build/parking.json')), drives, parkingMinutes: (p: { lat: number; lon: number }) => parkingByDensity(density.around(p)).minutes };
 const [lat, lon] = (process.argv[2] ?? '46.5253,6.6422').split(',').map(Number);
 const dir = (process.argv[3] ?? 'to') as 'to' | 'from';
 const s = Date.now();

@@ -156,7 +156,8 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   // --- The result: what is counted, the count, the map --------------------------------------------
   const index = useMemo(() => (field ? cellIndex(field) : null), [field]);
   const ownOn = useMemo(() => (field && index && own ? placeOnField(field, index, own.points) : null), [field, index, own]);
-  const counted: Weight = weight === 'own' && !ownOn ? 'wa' : weight;
+  // A list not uploaded yet, or a site in no municipality with workers counted: working age.
+  const counted: Weight = (weight === 'own' && !ownOn) || (weight === 'commuters' && field && !field.meta.commuters) ? 'wa' : weight;
   const result = useMemo(() => {
     if (!field) return null;
     const cls = new Uint8Array(field.n);

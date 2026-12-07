@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { stream } from 'hono/streaming';
 import type { LatLon } from '@pareto/engine';
-import { BadField, MotisValhallaRouting, callJson, checkRequest, computeField, encodeEvent, fieldKey, loadGrid, loadParkSites, loadZoning, type FieldEvent, type FieldRequest, type ReachDeps } from '@pareto/reach';
+import { BadField, MotisValhallaRouting, callJson, checkRequest, computeField, encodeEvent, fieldKey, loadCommuting, loadGrid, loadParkSites, loadZoning, type FieldEvent, type FieldRequest, type ReachDeps } from '@pareto/reach';
 
 export interface PrismeConfig {
   motisUrl: string;
@@ -17,7 +17,8 @@ export interface PrismeConfig {
 export function loadReachDeps(cfg: PrismeConfig, parkingMinutes: (at: LatLon) => number): ReachDeps {
   const drives = existsSync(cfg.drivesPath) ? (JSON.parse(readFileSync(cfg.drivesPath, 'utf8')) as ReachDeps['drives']) : {};
   if (Object.keys(drives).length === 0) console.warn(`prisme: no drives to the car parks at ${cfg.drivesPath}: P+Rail and P+Ride stay empty (data/scripts/build-prisme-drives.ts)`);
-  return { grid: loadGrid(), routing: new MotisValhallaRouting({ motisUrl: cfg.motisUrl, valhallaUrl: cfg.valhallaUrl }), ...loadParkSites(cfg.parkingPath), drives, parkingMinutes, zoning: loadZoning() };
+  const grid = loadGrid();
+  return { grid, commuting: loadCommuting(grid), routing: new MotisValhallaRouting({ motisUrl: cfg.motisUrl, valhallaUrl: cfg.valhallaUrl }), ...loadParkSites(cfg.parkingPath), drives, parkingMinutes, zoning: loadZoning() };
 }
 
 /** A computation under way or done: what it said so far, and who listens. */

@@ -4,6 +4,7 @@ import { localToUtc } from '../../engine/src/time.js';
 import { wgs84ToLv95 } from './geo.js';
 import type { Grid, Square } from './grid.js';
 import type { ReachRouting } from './routing.js';
+import type { Commuting } from './commuters.js';
 import type { SiteZoning, Zoning } from './zones.js';
 import { BIKE_MAX_MIN, BadField, FREQ_WALK, UNREACHED, WALK_MAX_MIN, type CarPark, type DayKind, type Field, type FieldEvent, type FieldRequest, type Stage } from './types.js';
 
@@ -33,6 +34,8 @@ export interface ReachDeps {
   parkingMinutes(at: LatLon): number;
   /** The fare zones (packages/reach/src/zones.ts); without it no hectare has a zone count. */
   zoning?: Zoning;
+  /** Who works in each municipality (packages/reach/src/commuters.ts); without it nobody is counted as working near the site. */
+  commuting?: Commuting | null;
   /** Timetable searches at once (default 4). */
   parallel?: number;
 }
@@ -56,6 +59,8 @@ export const REACH_RULES = {
   bikeMaxMin: BIKE_MAX_MIN,
   /** The stops of the site, for its fare zone: within this distance, else the nearest one. */
   siteStopM: 400,
+  /** The site is in the municipality of the nearest hectare with residents or jobs, up to this far. */
+  siteCommuneM: 1000,
   /** Parking and changing at a car park; the walk from a car park to its stop. */
   parkTransferMin: PARETO_RULES.parkTransferMin,
   parkToStopMaxMin: 8,
@@ -494,6 +499,17 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
     for (let i = 0; i < n; i++) o[i] = a[keep[i]!]!;
     return o;
   };
+  // The people who work in the municipality of the site: that of the nearest hectare.
+  let siteCell = -1;
+  let nearest = R.siteCommuneM ** 2;
+  for (let c = 0; c < N; c++) {
+    const d2 = (g.e[c]! - site.e) ** 2 + (g.n[c]! - site.n) ** 2;
+    if (d2 < nearest) {
+      nearest = d2;
+      siteCell = c;
+    }
+  }
+  const commuters = siteCell < 0 ? null : (deps.commuting?.to(siteCell) ?? null);
   const park = (c: Cand): CarPark => ({ name: c.name, lat: c.lat, lon: c.lon, capacity: c.capacity, onward: Math.round(c.onward) });
   const field: Field = {
     meta: {
@@ -501,10 +517,12 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
       dir: req.dir, day: req.day, date, from: req.from, to: req.to,
       stepMin: step, parkMin, e0: g.e0, n0: g.n0, cellM: g.cellM,
       zones: zoning ? { network: zoning.network, label: zoning.label, yearly: zoning.yearly } : null,
+      commuters: commuters ? { commune: commuters.commune, name: commuters.name, year: commuters.year, total: commuters.total, placed: commuters.placed } : null,
       missingDrives, computedMs: Date.now() - t0, timingsMs: timings,
     },
     n,
     x: col16(g.gx), y: col16(g.gy), res: col16(g.res), wa: col16(g.wa), young: col16(g.young), senior: col16(g.senior), jobs: col16(g.jobs),
+    commuters: commuters ? col16(commuters.perCell) : new Uint16Array(n),
     pt0: col8(pt[0]!), pt1: col8(pt[1]!), pt2: col8(pt[2]!), pt: col8(pt[ANY]!), freq: col8(freq),
     car: col8(car), walk: col8(walkAll), bike: col8(bike), zones: col8(zones),
     rail: col8(rail.time), railAt: col8(rail.at), ride: col8(ride.time), rideAt: col8(ride.at),

@@ -53,6 +53,12 @@ export interface FieldMeta {
    * zones; null when the site is in no network with zones.
    */
   zones: { network: string; label: string; yearly: (number | null)[] } | null;
+  /**
+   * The municipality of the site and the people who work in it (packages/reach/src/commuters.ts):
+   * all of them, and those put on a hectare of Switzerland, of which the field holds a part.
+   * null where the site is in no municipality with workers counted.
+   */
+  commuters: { commune: number; name: string; year: number; total: number; placed: number } | null;
   /** Station car parks left out because their drives were not prepared (data/build/prisme-drives.json). */
   missingDrives: number;
   computedMs: number;
@@ -75,6 +81,8 @@ export interface Field {
   young: Uint16Array;
   senior: Uint16Array;
   jobs: Uint16Array;
+  /** People who work in the municipality of the site (meta.commuters); zeros without it. */
+  commuters: Uint16Array;
   /** Public transport with no change, at most one, at most two, any number. */
   pt0: Uint8Array;
   pt1: Uint8Array;

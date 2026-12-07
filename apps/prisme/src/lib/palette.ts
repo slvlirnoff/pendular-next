@@ -15,9 +15,11 @@ export const PALETTE = {
   b1: '#5c4300', b2: '#8f6a00', b3: '#c79400', b4: '#e9c452', b5: '#f5e3a8',
   // On foot, and the fare zones: fewer is stronger.
   v1: '#3f1d7a', v2: '#6a3fb5', v3: '#946fd6', v4: '#bda6ea', v5: '#ded2f6',
-  // Ways of travelling, in the line chart, the headline and the map of the best way: seven
-  // colours that stay apart two by two for colour-blind readers (dataviz validator, all pairs).
-  'm-walk': '#a585fb', 'm-bike': '#ee9418', 'm-ebike': '#13c9df', 'm-pt': '#424ac6', 'm-pr': '#0380a8', 'm-pk': '#a10647', 'm-car': '#c14f10',
+  // Ways of travelling, in the line chart, the headline and the map of the best way: one hue
+  // each (on foot violet, bike ochre, e-bike cyan, public transport blue, P+Rail green, P+Ride
+  // magenta, car orange), apart two by two for colour-blind readers too (dataviz validator, all
+  // pairs).
+  'm-walk': '#a274f8', 'm-bike': '#8c6300', 'm-ebike': '#08bdde', 'm-pt': '#0052c3', 'm-pr': '#00ad72', 'm-pk': '#b72978', 'm-car': '#f86d17',
   // Car parks: one hue each, stronger where the car is beaten too.
   a1: '#00705a', a2: '#58cdb2', k1: '#a51f58', k2: '#f0a0c0',
   grid: '#e7e9ec', axis: '#c2c7ce',

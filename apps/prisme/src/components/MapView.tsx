@@ -85,7 +85,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     // For the checks run in a browser while developing.
     if (import.meta.env.DEV) (window as unknown as { prismeMap?: MlMap }).prismeMap = m;
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
-    m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'FSO STATPOP, STATENT · opentransportdata.swiss' }), 'bottom-right');
+    m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'FSO STATPOP, STATENT, commuters 2020 · opentransportdata.swiss' }), 'bottom-right');
     // As soon as the style is read: the hectares do not wait for the tiles.
     m.once('style.load', () => {
       // Under the roads and the names: they stay readable over the hectares.

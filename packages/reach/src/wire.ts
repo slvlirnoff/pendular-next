@@ -11,7 +11,7 @@ type Wire =
   | { t: 'field'; meta: FieldMeta; n: number; u16: Record<string, string>; u8: Record<string, string>; rideEach: string[]; railParks: CarPark[]; rideParks: CarPark[] }
   | { t: 'error'; message: string };
 
-const U16 = ['x', 'y', 'res', 'wa', 'young', 'senior', 'jobs'] as const;
+const U16 = ['x', 'y', 'res', 'wa', 'young', 'senior', 'jobs', 'commuters'] as const;
 const U8 = ['pt0', 'pt1', 'pt2', 'pt', 'freq', 'car', 'walk', 'bike', 'zones', 'rail', 'railAt', 'ride', 'rideAt'] as const;
 
 function toB64(a: Uint8Array | Uint16Array): string {
@@ -58,7 +58,7 @@ export function decodeEvent(line: string): ReadEvent {
   const field: Field = {
     meta: w.meta,
     n: w.n,
-    x: col16('x'), y: col16('y'), res: col16('res'), wa: col16('wa'), young: col16('young'), senior: col16('senior'), jobs: col16('jobs'),
+    x: col16('x'), y: col16('y'), res: col16('res'), wa: col16('wa'), young: col16('young'), senior: col16('senior'), jobs: col16('jobs'), commuters: col16('commuters'),
     pt0: col8('pt0'), pt1: col8('pt1'), pt2: col8('pt2'), pt: col8('pt'), freq: col8('freq'),
     car: col8('car'), walk: col8('walk'), bike: col8('bike'), zones: col8('zones'), rail: col8('rail'), railAt: col8('railAt'), ride: col8('ride'), rideAt: col8('rideAt'),
     rideEach: w.rideEach.map(bytes),

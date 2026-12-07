@@ -33,7 +33,8 @@ export function parkRows(f: Field, s: Stats): { rail: ParkRow[]; ride: ParkRow[]
 export function Panel({ field, stats: r, view, onView, weight, onWeight, own, onUpload, picked, onPick }: Props) {
   const { t, num, about } = useWords();
   const D = view.D;
-  const unit = t(`unit.${weight}`);
+  const commuters = field.meta.commuters;
+  const unit = t(`unit.${weight}`, { name: commuters?.name ?? '' });
   const limits = [view.cap < 3 ? t(`limit.cap${view.cap}` as Key) : '', view.freq ? t('limit.freq', { n: view.freq }) : ''].filter(Boolean).join(t('limit.and'));
   const hasRide = field.rideParks.length > 0;
   const series: Series[] = [
@@ -111,6 +112,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
           <option value="res">{t('dataset.res')}</option>
           <option value="young">{t('dataset.young')}</option>
           <option value="senior">{t('dataset.senior')}</option>
+          {commuters && <option value="commuters">{t('dataset.commuters', { name: commuters.name })}</option>}
           <option value="jobs">{t('dataset.jobs')}</option>
           {own && <option value="own">{`${own.name} (${num(own.total)})`}</option>}
           <option value="upload">{t('dataset.own')}</option>
@@ -124,7 +126,13 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
         </p>
       )}
 
-      <p className="answer">{rich(t(`answer.${weight}`, { n: about(r.any), total: own ? num(own.total) : '', d: D }))}</p>
+      {weight === 'commuters' && commuters && (
+        <p className="note">{t('commuters.note', { year: commuters.year, rest: about(commuters.total - r.total), total: about(commuters.total) })}</p>
+      )}
+
+      <p className="answer">
+        {rich(t(`answer.${weight}`, { n: about(r.any), total: weight === 'commuters' && commuters ? about(commuters.total) : own ? num(own.total) : '', name: commuters?.name ?? '', d: D }))}
+      </p>
       <div className="ways">
         {ways.map((x) => (
           <div className="r" key={x.color}>

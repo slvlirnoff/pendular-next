@@ -10,7 +10,7 @@ export function CellTip({ field: f, i, weight, own, view }: { field: Field; i: n
   const min = (v: number): string => t('min', { n: v });
   const chg = changesOf(f, i);
   const hour = perHour(f, i);
-  const counted = weight === 'own' ? `${num(own ?? 0)} ${t('unit.own')}` : `${num(f[weight][i]!)} ${t(`unit.${weight}`)}`;
+  const counted = weight === 'own' ? `${num(own ?? 0)} ${t('unit.own')}` : `${num(f[weight][i]!)} ${t(`unit.${weight}`, { name: f.meta.commuters?.name ?? '' })}`;
   const others = [weight !== 'res' ? `${num(f.res[i]!)} ${t('unit.res')}` : `${num(f.wa[i]!)} ${t('unit.wa')}`, weight !== 'jobs' ? `${num(f.jobs[i]!)} ${t('unit.jobs')}` : null].filter(Boolean).join(' · ');
   const zones = f.zones[i]!;
   const pt =

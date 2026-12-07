@@ -8,7 +8,7 @@ function field(): Field {
   const u8 = (...v: number[]) => Uint8Array.from(v);
   const u16 = (...v: number[]) => Uint16Array.from(v);
   return {
-    meta: { site: { lat: 46.52, lon: 6.63, e: 2538000, n: 1152000 }, dir: 'to', day: 'weekday', date: '2027-01-19', from: '07:00', to: '09:00', stepMin: 5, parkMin: 10, e0: 2480000, n0: 1070000, cellM: 100, missingDrives: 0, computedMs: 0, timingsMs: {}, zones: { network: 'mobilis', label: 'Mobilis', yearly: [null, 500, 700, 900, 1100] } },
+    meta: { site: { lat: 46.52, lon: 6.63, e: 2538000, n: 1152000 }, dir: 'to', day: 'weekday', date: '2027-01-19', from: '07:00', to: '09:00', stepMin: 5, parkMin: 10, e0: 2480000, n0: 1070000, cellM: 100, missingDrives: 0, computedMs: 0, timingsMs: {}, zones: { network: 'mobilis', label: 'Mobilis', yearly: [null, 500, 700, 900, 1100] }, commuters: { commune: 5586, name: 'Lausanne', year: 2020, total: 500, placed: 480 } },
     n: 4,
     x: u16(580, 590, 700, 900),
     y: u16(820, 820, 820, 820),
@@ -16,6 +16,7 @@ function field(): Field {
     wa: u16(60, 120, 180, 0),
     young: u16(10, 20, 30, 0),
     senior: u16(20, 40, 60, 80),
+    commuters: u16(40, 60, 20, 5),
     jobs: u16(10, 0, 0, 0),
     pt0: u8(5, 20, UN, UN),
     pt1: u8(5, 20, 50, UN),

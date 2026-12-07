@@ -250,7 +250,10 @@ then a restart of MOTIS: the default, 128, is too few places for the bike search
   is not always the one of the fastest connection; a hectare outside the network is counted apart.
 - **Datasets.** Residents of working age (20 to 64), aged 15 to 24 and aged 65 or more
   (`packages/reach/data/ages.json`, built by `data/scripts/build-ages.py` from STATPOP), all
-  residents and jobs (Pareto's density grid), or a list of one's own: a CSV with coordinates or addresses (staff, visitors,
+  residents and jobs (Pareto's density grid), the people who work in the municipality of the
+  site today, where they live (employed persons by municipality of home and of work, 2020,
+  spread over each municipality like its residents of working age:
+  `packages/reach/src/commuters.ts`, `packages/reach/data/SOURCES.md`), or a list of one's own: a CSV with coordinates or addresses (staff, visitors,
   places), read in the browser. Addresses are located by `POST /api/prisme/locate`, which keeps
   nothing; each point then takes the times of its hectare.
 - **The address is the state**: site, direction, day, window, minutes allowed and accepted,
