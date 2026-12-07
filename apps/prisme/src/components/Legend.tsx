@@ -6,7 +6,7 @@ import { WAYS, layerSwatches, type Layer, type Way } from '../lib/stats.js';
  * at (those allowed door to door, or the ones accepted on foot or by bike); `ways`: the ways
  * that count on the map of the best way.
  */
-export function Legend({ layer, limit, ways = WAYS, network = '', own, beyond = true, picked = false }: { layer: Layer; limit: number; ways?: readonly Way[]; network?: string; own: boolean; beyond?: boolean; picked?: boolean }) {
+export function Legend({ layer, limit, ways = WAYS, network = '', own, beyond = true, selected = false }: { layer: Layer; limit: number; ways?: readonly Way[]; network?: string; own: boolean; beyond?: boolean; /** Some hectares of the selection are outside what the layer counts. */ selected?: boolean }) {
   const { t } = useWords();
   const s = layerSwatches(layer);
   const key = (c: string, text: string) => (
@@ -32,13 +32,13 @@ export function Legend({ layer, limit, ways = WAYS, network = '', own, beyond = 
           <>
             {key(s[1]!, t('gain.car'))}
             {key(s[2]!, t('gain.pt'))}
-            {picked && key('cell-dim', t('legend.other'))}
             <span className="key">
               <span className="ring" style={{ borderColor: `var(--${s[1]})` }} />
               {t('legend.park')}
             </span>
           </>
         )}
+        {selected && key('cell-sel', t('legend.sel'))}
         {own && (
           <span className="key">
             <span className="dot-key" />

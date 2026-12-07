@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FREQ_WALK, UNREACHED as UN, type Field } from '@pareto/reach/types';
 import { cellIndex, placeOnField, readRows } from '../src/lib/dataset.js';
-import { FAINT, OTHER, bestWay, changesOf, count, perHour, type View } from '../src/lib/stats.js';
+import { FAINT, OTHER, SEL, bestWay, changesOf, count, perHour, type View } from '../src/lib/stats.js';
 
 /** Four hectares in a row: on foot, by a direct bus, far with a change, and one only the car reaches. */
 function field(): Field {
@@ -99,20 +99,25 @@ describe('count', () => {
     expect(count(f, f.res, { ...VIEW, D: 90 }, cls).rail).toBe(700);
   });
 
-  it('keeps the hectares of a picked car park and greys the rest of the gain', () => {
+  it('keeps the hectares of the car parks selected, with the class of the trip through them', () => {
     const f = field();
     const cls = new Uint8Array(f.n);
     // Station car parks: every one among the three of the hectare, five minutes faster than public
     // transport (44 and 45 against 50); with a bus in 49, only the first still gains.
-    count(f, f.res, { ...VIEW, layer: 'rail' }, cls, 0);
-    expect(Array.from(cls)).toEqual([0, 0, 2, 0]);
-    count(f, f.res, { ...VIEW, layer: 'rail' }, cls, 1);
-    expect(Array.from(cls)).toEqual([0, 0, 2, 0]);
+    count(f, f.res, { ...VIEW, layer: 'rail' }, cls, { railPark: [0] });
+    expect(Array.from(cls)).toEqual([FAINT, FAINT, 2, FAINT]);
+    const one = count(f, f.res, { ...VIEW, layer: 'rail' }, cls, { railPark: [1] });
+    expect(Array.from(cls)).toEqual([FAINT, FAINT, 2, FAINT]);
+    // Only the people it serves are counted; the list of car parks stays whole.
+    expect(one.total).toBe(300);
+    expect(one.all).toBe(1000);
+    expect(Array.from(one.railAlone)).toEqual([300, 300]);
     f.pt.set([49], 2);
     f.pt1.set([49], 2);
     f.pt2.set([49], 2);
-    count(f, f.res, { ...VIEW, D: 60, layer: 'rail' }, cls, 1);
-    expect(Array.from(cls)).toEqual([0, 0, OTHER, 0]);
+    expect(count(f, f.res, { ...VIEW, D: 60, layer: 'rail' }, cls, { railPark: [1] }).total).toBe(0);
+    expect(Array.from(cls)).toEqual([FAINT, FAINT, FAINT, FAINT]);
+    expect(count(f, f.res, { ...VIEW, D: 60, layer: 'rail' }, cls, { railPark: [1, 0] }).total).toBe(300);
     f.pt.set([50], 2);
     f.pt1.set([50], 2);
     f.pt2.set([50], 2);
@@ -120,10 +125,47 @@ describe('count', () => {
     // first car park only (22, slower than the car); the far one through both, 45 or 36 against 40.
     f.freq[1] = 6; // three buses an hour
     const view: View = { ...VIEW, layer: 'ride', freq: 4 };
-    count(f, f.res, view, cls, 0);
-    expect(Array.from(cls)).toEqual([0, 2, 2, 0]);
-    count(f, f.res, view, cls, 1);
-    expect(Array.from(cls)).toEqual([0, OTHER, 1, 0]);
+    count(f, f.res, view, cls, { ridePark: [0] });
+    expect(Array.from(cls)).toEqual([FAINT, 2, 2, FAINT]);
+    count(f, f.res, view, cls, { ridePark: [1] });
+    expect(Array.from(cls)).toEqual([FAINT, FAINT, 1, FAINT]);
+    // Both: the far hectare by the faster of the two.
+    count(f, f.res, view, cls, { ridePark: [0, 1] });
+    expect(Array.from(cls)).toEqual([FAINT, 2, 1, FAINT]);
+  });
+
+  it('counts the selection only, and lets each chart keep what the others leave', () => {
+    const f = field();
+    const cls = new Uint8Array(f.n);
+    const view: View = { ...VIEW, D: 60 };
+    // One bar: those who need one change. The chart of the changes stays whole, the others narrow.
+    const a = count(f, f.res, view, cls, { chg: [1] });
+    expect(a.all).toBe(1000);
+    expect(a.total).toBe(300);
+    expect(a.pt).toBe(300);
+    expect(a.chg).toEqual([300, 300, 0, 0]);
+    expect(a.best).toEqual([0, 0, 0, 300, 0, 0, 0]);
+    expect(a.cumCar[90]).toBe(300);
+    expect(Array.from(cls)).toEqual([FAINT, FAINT, 4, FAINT]);
+    // Two bars of one chart add up.
+    expect(count(f, f.res, view, cls, { chg: [0, 1] }).total).toBe(600);
+    // Two charts narrow each other: nobody walks and changes once. Each chart shows what the other leaves.
+    const b = count(f, f.res, view, cls, { chg: [1], best: [0] });
+    expect(b.total).toBe(0);
+    expect(b.chg).toEqual([100, 0, 0, 0]);
+    expect(b.best).toEqual([0, 0, 0, 300, 0, 0, 0]);
+    expect(b.dur.reduce((x, y) => x + y, 0)).toBe(0);
+    // Selected but beyond what the layer counts (50 minutes with 45 allowed): still on the map.
+    const c = count(f, f.res, VIEW, cls, { dur: [10] });
+    expect(c.total).toBe(300);
+    expect(Array.from(cls)).toEqual([FAINT, FAINT, SEL, FAINT]);
+    // Fare zones: the last bar holds that many or more, 0 is outside the network.
+    expect(count(f, f.res, view, cls, { zones: [2] }).total).toBe(300);
+    expect(count(f, f.res, view, cls, { zones: [4, 9] }).total).toBe(300);
+    // The classes of a kind of car park: the far hectare gains by P+Rail, slower than the car.
+    expect(count(f, f.res, view, cls, { railCls: [1] }).total).toBe(300);
+    expect(count(f, f.res, view, cls, { railCls: [0] }).total).toBe(0);
+    expect(count(f, f.res, view, cls, { railCls: [0] }).railPool).toBe(600);
   });
 
   it('counts on foot, by bike and by e-bike within their own minutes', () => {

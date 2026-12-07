@@ -263,8 +263,20 @@ then a restart of MOTIS: the default, 128, is too few places for the bike search
   `packages/reach/src/commuters.ts`, `packages/reach/data/SOURCES.md`), or a list of one's own: a CSV with coordinates or addresses (staff, visitors,
   places), read in the browser. Addresses are located by `POST /api/prisme/locate`, which keeps
   nothing; each point then takes the times of its hectare.
+- **Selections.** A click on a bar, a segment or a row of a chart (best way, fare zones,
+  duration, compared to car, changes, frequency, the two classes of a kind of car park, a car
+  park in the list or on the map) keeps only those people: the map switches to the layer of
+  that chart and shows their hectares, everything else is counted over them. Several bars of
+  one chart add up; several charts narrow each other, so that "direct, three zones or fewer,
+  car faster" is three clicks. Each chart keeps counting what the other charts leave, its own
+  bars whole, so the selection can be widened there (`count`, `apps/prisme/src/lib/stats.ts`).
+  The selection shows over the map, one label per chart with its way out; a hectare selected
+  that the layer shown does not count is dark grey. A click in the reach chart sets the
+  minutes allowed.
 - **The address is the state**: site, direction, day, window, minutes allowed and accepted,
-  limits, dataset and map layer are in the query string, so a link opens the same analysis.
+  limits, dataset, map layer and selection (`sel=best.3_chg.0.1`; not the car parks selected,
+  whose numbers are those of one computation) are in the query string, so a link opens the
+  same analysis.
 - **Settings of the API.** `VALHALLA_URL` (default `http://127.0.0.1:8002`; `off`: no Prisme),
   `PRISME_DRIVES_PATH` (default `data/build/prisme-drives.json`; without the file P+Rail and
   P+Ride stay empty).

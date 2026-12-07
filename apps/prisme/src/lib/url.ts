@@ -2,7 +2,7 @@ import type { DayKind, Direction } from '@pareto/reach/types';
 import type { SetupValue } from '../components/Setup.js';
 import { DEFAULT_WINDOW } from '../components/Setup.js';
 import { isLang, type Lang } from '../i18n/index.js';
-import type { Layer, View, Weight } from './stats.js';
+import { DIMS, type Dim, type Layer, type Slices, type View, type Weight } from './stats.js';
 
 /** The address holds the language (/en/), the analysis (site, direction, day, window) and the view. */
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -60,8 +60,23 @@ export function readView(): { view: View; weight: Weight } {
   };
 }
 
+/** The selection kept in the address: all but the car parks, whose numbers are those of one computation. */
+const inUrl = (d: Dim): boolean => d !== 'railPark' && d !== 'ridePark';
+
+/** "best.6.4_chg.0": per chart, the bars selected. */
+export function readSlices(): Slices {
+  const out: Slices = {};
+  for (const part of (new URLSearchParams(location.search).get('sel') ?? '').split('_')) {
+    const [name, ...values] = part.split('.');
+    const dim = DIMS.find((d) => d === name);
+    const list = [...new Set(values.map(Number))].filter((x) => Number.isInteger(x) && x >= 0 && x < 20);
+    if (dim && inUrl(dim) && list.length > 0) out[dim] = list;
+  }
+  return out;
+}
+
 /** Writes the address without adding to the history: a link to what is shown. */
-export function writeUrl(lang: Lang, setup: SetupValue | null, view?: View, weight?: Weight): void {
+export function writeUrl(lang: Lang, setup: SetupValue | null, view?: View, weight?: Weight, slices: Slices = {}): void {
   const q = new URLSearchParams();
   if (setup?.site) {
     q.set('site', `${setup.site.lat.toFixed(5)},${setup.site.lon.toFixed(5)}`);
@@ -80,6 +95,8 @@ export function writeUrl(lang: Lang, setup: SetupValue | null, view?: View, weig
       if (view.ebike !== V.ebike) q.set('ebike', String(view.ebike));
       if (view.bikeOn || view.ebikeOn) q.set('ways', [view.bikeOn ? 'bike' : '', view.ebikeOn ? 'ebike' : ''].filter(Boolean).join(','));
       if (view.layer !== V.layer) q.set('layer', view.layer);
+      const sel = (Object.keys(slices) as Dim[]).filter((d) => inUrl(d) && (slices[d]?.length ?? 0) > 0).map((d) => `${d}.${slices[d]!.join('.')}`);
+      if (sel.length > 0) q.set('sel', sel.join('_'));
     }
     if (weight && weight !== 'wa' && weight !== 'own') q.set('w', weight);
   }

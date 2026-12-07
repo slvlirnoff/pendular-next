@@ -1,7 +1,7 @@
 import { BIKE_MAX_MIN, PARK_MIN_GAIN_MIN, WALK_MAX_MIN, ebikeMinutes, type Field } from '@pareto/reach/types';
 import { rich, useWords, type Key } from '../i18n/index.js';
 import type { Swatch } from '../lib/palette.js';
-import { WAYS, WAY_COLOR, limitOf, waysOf, type Stats, type View, type Weight } from '../lib/stats.js';
+import { WAYS, WAY_COLOR, ZONES_MORE, limitOf, sliced, waysOf, type Dim, type Slices, type Stats, type View, type Weight } from '../lib/stats.js';
 import { Chart, Columns, FigureTable, ParkCard, RatioBar, ReachChart, type ParkRow, type Series } from './Charts.js';
 import type { OwnData } from './OwnData.js';
 import { Seg } from './Seg.js';
@@ -15,9 +15,10 @@ interface Props {
   onWeight: (w: Weight) => void;
   own: (OwnData & { placed: number; outside: number }) | null;
   onUpload: () => void;
-  /** The car park picked on the map or in a list (of the layer shown), and picking one. */
-  picked: number | null;
-  onPick: (layer: 'rail' | 'ride', index: number | null) => void;
+  /** The selection made in the charts; a click on a bar or a row adds it or takes it out. */
+  slices: Slices;
+  onSlice: (dim: Dim, value: number) => void;
+  onClear: () => void;
 }
 
 /** The rows of the two car-park cards, also read by the map for its circles. */
@@ -32,7 +33,7 @@ export function parkRows(f: Field, s: Stats): { rail: ParkRow[]; ride: ParkRow[]
 }
 
 /** The result beside the map: what is counted, the answer, the limits, the charts. */
-export function Panel({ field, stats: r, view, onView, weight, onWeight, own, onUpload, picked, onPick }: Props) {
+export function Panel({ field, stats: r, view, onView, weight, onWeight, own, onUpload, slices, onSlice, onClear }: Props) {
   const { t, num, about } = useWords();
   const D = view.D;
   const commuters = field.meta.commuters;
@@ -52,17 +53,17 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
   ];
   // Fare zones: from the fewest a pass here has to nine, then the rest, then outside the network.
   const zones = field.meta.zones;
-  const zoneBins: { label: string; value: number; pass: number | null; cum: number | null }[] = [];
+  const zoneBins: { key: number; label: string; value: number; pass: number | null; cum: number | null }[] = [];
   if (zones) {
     const first = Math.max(1, r.zone.findIndex((v, i) => i > 0 && v > 0));
     let cum = 0;
-    for (let z = first; z <= 8; z++) {
+    for (let z = first; z < ZONES_MORE; z++) {
       cum += r.zone[z]!;
-      zoneBins.push({ label: String(z), value: r.zone[z]!, pass: zones.yearly[z] ?? null, cum });
+      zoneBins.push({ key: z, label: String(z), value: r.zone[z]!, pass: zones.yearly[z] ?? null, cum });
     }
-    const more = r.zone.slice(9).reduce((x, y) => x + y, 0);
-    zoneBins.push({ label: t('zones.more', { n: 9 }), value: more, pass: null, cum: cum + more });
-    zoneBins.push({ label: t('zones.out'), value: r.zone[0]!, pass: null, cum: null });
+    const more = r.zone.slice(ZONES_MORE).reduce((x, y) => x + y, 0);
+    zoneBins.push({ key: ZONES_MORE, label: t('zones.more', { n: ZONES_MORE }), value: more, pass: null, cum: cum + more });
+    zoneBins.push({ key: 0, label: t('zones.out'), value: r.zone[0]!, pass: null, cum: null });
   }
   const ways: { color: Swatch; label: string; value: number }[] = [
     { color: 'm-walk', label: t('way.walk', { n: limitOf(view, 'walk') }), value: r.walk },
@@ -97,6 +98,12 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
   const counted = waysOf(view);
   const rows = parkRows(field, r);
   const byPeople = (a: ParkRow, b: ParkRow): number => b.car + b.pt - a.car - a.pt;
+  const sel = (d: Dim): number[] => slices[d] ?? [];
+  // The six station car parks with most people, and those selected (on the map, maybe).
+  const railRows = rows.rail
+    .filter((x) => x.car + x.pt > 0 || sel('railPark').includes(x.index))
+    .sort(byPeople)
+    .filter((x, i) => i < 6 || sel('railPark').includes(x.index));
 
   return (
     <div className="result">
@@ -129,7 +136,15 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
       )}
 
       {weight === 'commuters' && commuters && (
-        <p className="note">{t('commuters.note', { year: commuters.year, rest: about(commuters.total - r.total), total: about(commuters.total) })}</p>
+        <p className="note">{t('commuters.note', { year: commuters.year, rest: about(commuters.total - r.all), total: about(commuters.total) })}</p>
+      )}
+      {sliced(slices) && (
+        <p className="sel-line">
+          <span>{rich(t('sel.count', { n: about(r.total), unit }))}</span>
+          <button type="button" className="link" onClick={onClear}>
+            {t('sel.clear')}
+          </button>
+        </p>
       )}
 
       <p className="answer">
@@ -201,8 +216,16 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
       </fieldset>
       <p className="note">{t(`car.note.${field.meta.dir}`, { n: field.meta.parkMin })}</p>
 
+      <p className="note">{t('charts.note')}</p>
       <Chart title={t('chart.best')} sub={t('chart.best.sub')}>
-        <RatioBar values={counted.map((x) => r.best[WAYS.indexOf(x)]!)} names={counted.map((x) => t(`best.${x}`))} colors={counted.map((x) => WAY_COLOR[x])} unit={unit} />
+        <RatioBar
+          values={counted.map((x) => r.best[WAYS.indexOf(x)]!)}
+          names={counted.map((x) => t(`best.${x}`))}
+          colors={counted.map((x) => WAY_COLOR[x])}
+          unit={unit}
+          picked={counted.flatMap((x, i) => (sel('best').includes(WAYS.indexOf(x)) ? [i] : []))}
+          onPick={(i) => onSlice('best', WAYS.indexOf(counted[i]!))}
+        />
       </Chart>
       {zones && (
         <Chart title={t('chart.zones', { network: zones.label })} sub={t('chart.zones.sub', { d: D })}>
@@ -211,8 +234,10 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
             labels={zoneBins.map((x) => x.label)}
             label={t('chart.zones', { network: zones.label })}
             unit={unit}
-            tipOf={(i) => `${zoneBins[i]!.label === t('zones.out') ? t('zone.out', { network: zones.label }) : `${t('zones.col.z')}: ${zoneBins[i]!.label}`}${zoneBins[i]!.pass ? ` · ${t('zones.pass', { p: num(zoneBins[i]!.pass!) })}` : ''}`}
+            tipOf={(i) => `${zoneBins[i]!.key === 0 ? t('zone.out', { network: zones.label }) : `${t('zones.col.z')}: ${zoneBins[i]!.label}`}${zoneBins[i]!.pass ? ` · ${t('zones.pass', { p: num(zoneBins[i]!.pass!) })}` : ''}`}
             values3
+            picked={zoneBins.flatMap((x, i) => (sel('zones').includes(x.key) ? [i] : []))}
+            onPick={(i) => onSlice('zones', zoneBins[i]!.key)}
           />
           <details className="table">
             <summary>{t('table')}</summary>
@@ -242,7 +267,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
         </Chart>
       )}
       <Chart title={t('chart.reach')} sub={t('chart.reach.sub', { walk: WALK_MAX_MIN, bike: BIKE_MAX_MIN, ebike: ebikeMinutes(BIKE_MAX_MIN) })}>
-        <ReachChart series={series} D={D} label={t('chart.reach')} />
+        <ReachChart series={series} D={D} label={t('chart.reach')} onD={(m) => onView({ ...view, D: Math.max(15, Math.min(90, Math.round(m / 5) * 5)) })} />
         <FigureTable series={series} title={t('table.within')} />
       </Chart>
       <Chart title={t('chart.dur')} sub={t('chart.dur.sub')}>
@@ -255,22 +280,24 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
           on={(i) => i * 5 < D}
           tipOf={(i) => t('range', { a: i * 5, b: i * 5 + 5 })}
           height={190}
+          picked={sel('dur')}
+          onPick={(i) => onSlice('dur', i)}
         />
       </Chart>
       <Chart title={t('chart.ratio')} sub={t('chart.ratio.sub', { n: about(r.catch) })}>
-        <RatioBar values={r.ratio} names={[0, 1, 2, 3, 4].map((i) => t(`ratio.${i}` as Key))} colors={['r1', 'r2', 'r3', 'r4', 'r5']} unit={unit} />
+        <RatioBar values={r.ratio} names={[0, 1, 2, 3, 4].map((i) => t(`ratio.${i}` as Key))} colors={['r1', 'r2', 'r3', 'r4', 'r5']} unit={unit} picked={sel('ratio')} onPick={(i) => onSlice('ratio', i)} />
       </Chart>
       <Chart title={t('chart.chg')} sub={t('chart.chg.sub', { d: D })}>
-        <Columns values={r.chg} labels={[0, 1, 2, 3].map((i) => t(`chg.${i}` as Key))} label={t('chart.chg')} unit={unit} on={(i) => i <= view.cap} tipOf={(i) => `${t('ctl.cap')}: ${t(`chg.${i}` as Key)}`} values3 />
+        <Columns values={r.chg} labels={[0, 1, 2, 3].map((i) => t(`chg.${i}` as Key))} label={t('chart.chg')} unit={unit} on={(i) => i <= view.cap} tipOf={(i) => `${t('ctl.cap')}: ${t(`chg.${i}` as Key)}`} values3 picked={sel('chg')} onPick={(i) => onSlice('chg', i)} />
       </Chart>
       <Chart title={t('chart.frq')} sub={t('chart.frq.sub', { d: D })}>
-        <Columns values={r.frq} labels={[0, 1, 2, 3, 4].map((i) => t(`frq.${i}` as Key))} label={t('chart.frq')} unit={unit} on={(i) => [0, 1, 2, 4, 6][i]! >= view.freq} tipOf={(i) => `${t('ctl.freq')}: ${t(`frq.${i}` as Key)}`} values3 />
+        <Columns values={r.frq} labels={[0, 1, 2, 3, 4].map((i) => t(`frq.${i}` as Key))} label={t('chart.frq')} unit={unit} on={(i) => [0, 1, 2, 4, 6][i]! >= view.freq} tipOf={(i) => `${t('slice.frq')}: ${t(`frq.${i}` as Key)}`} values3 picked={sel('frq')} onPick={(i) => onSlice('frq', i)} />
       </Chart>
       <Chart title={t('legend.rail')} sub={t('parks.sub', { g: PARK_MIN_GAIN_MIN })}>
-        <ParkCard hue="a" car={r.railBeatsCar} pt={r.rail - r.railBeatsCar} pool={r.car} D={D} rowsTitle={t('parks.three')} rows={rows.rail.filter((x) => x.car + x.pt > 0).sort(byPeople).slice(0, 6)} picked={view.layer === 'rail' ? picked : null} onPick={(i) => onPick('rail', i)} />
+        <ParkCard hue="a" car={r.railBeatsCar} pt={r.rail - r.railBeatsCar} pool={r.railPool} D={D} rowsTitle={t('parks.three')} rows={railRows} picked={sel('railPark')} onPick={(i) => onSlice('railPark', i)} classes={sel('railCls')} onClass={(i) => onSlice('railCls', i)} />
       </Chart>
       <Chart title={t('legend.ride')} sub={hasRide ? t('parks.sub', { g: PARK_MIN_GAIN_MIN }) : undefined}>
-        {hasRide ? <ParkCard hue="k" car={r.rideBeatsCar} pt={r.ride - r.rideBeatsCar} pool={r.car} D={D} rowsTitle={t('parks.each')} rows={rows.ride.sort(byPeople)} picked={view.layer === 'ride' ? picked : null} onPick={(i) => onPick('ride', i)} /> : <p>{t('ride.none')}</p>}
+        {hasRide ? <ParkCard hue="k" car={r.rideBeatsCar} pt={r.ride - r.rideBeatsCar} pool={r.ridePool} D={D} rowsTitle={t('parks.each')} rows={rows.ride.sort(byPeople)} picked={sel('ridePark')} onPick={(i) => onSlice('ridePark', i)} classes={sel('rideCls')} onClass={(i) => onSlice('rideCls', i)} /> : <p>{t('ride.none')}</p>}
       </Chart>
     </div>
   );

@@ -7,6 +7,8 @@ export const PALETTE = {
   // Hectares outside the count.
   'cell-base': '#d9dce0',
   'cell-dim': '#a3abb5',
+  // In the selection, where the layer shown counts nothing.
+  'cell-sel': '#59616c',
   // Time bands, nearer is stronger: public transport, car, bike.
   t1: '#0e3d7e', t2: '#1b64be', t3: '#338ced', t4: '#84b9f3', t5: '#b6d5f8',
   c1: '#7a3410', c2: '#b9521c', c3: '#f47230', c4: '#f8a577', c5: '#fbd0b5',

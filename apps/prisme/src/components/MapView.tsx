@@ -34,8 +34,8 @@ export interface MapHandle {
   addHectares(x: Uint16Array, y: Uint16Array, cls: Uint8Array, fade: boolean): void;
   setClasses(cls: Uint8Array): void;
   setPalette(colors: [number, number, number, number][]): void;
-  /** The car parks of the layer shown; `picked` is drawn full. */
-  setParks(parks: ParkDot[], color: string, picked?: number | null): void;
+  /** The car parks of the layer shown; those `picked` are drawn full. */
+  setParks(parks: ParkDot[], color: string, picked?: number[]): void;
   setOwn(dots: OwnDot[]): void;
 }
 
@@ -171,7 +171,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     addHectares: (x, y, cls, fade) => layer.current.add(x, y, cls, fade),
     setClasses: (cls) => layer.current.setClasses(cls),
     setPalette: (colors) => layer.current.setPalette(colors),
-    setParks(parks, color, picked) {
+    setParks(parks, color, picked = []) {
       whenReady((m) => {
         const max = Math.max(1, ...parks.map((p) => p.people));
         (m.getSource('prisme-parks') as GeoJSONSource).setData({
@@ -180,7 +180,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
             type: 'Feature',
             geometry: { type: 'Point', coordinates: [p.lon, p.lat] },
             // Area by people: a car park with four times the people is twice as wide.
-            properties: { index: p.index, color, picked: p.index === picked, r: 5 + 17 * Math.sqrt(p.people / max) },
+            properties: { index: p.index, color, picked: picked.includes(p.index), r: 5 + 17 * Math.sqrt(p.people / max) },
           })),
         });
       });

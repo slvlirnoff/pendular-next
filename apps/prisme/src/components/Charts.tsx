@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { CarPark } from '@pareto/reach/types';
 import { share, useWords } from '../i18n/index.js';
 import type { Swatch } from '../lib/palette.js';
@@ -13,6 +13,30 @@ export function niceMax(v: number, parts: number): number {
   for (let p = 1; ; p *= 10) for (const m of [1, 2, 2.5, 5]) if (Number.isInteger(m * p) && m * p * parts >= v) return m * p * parts;
 }
 const sw = (c: Swatch): ReactNode => <span className="sw" style={{ background: `var(--${c})` }} />;
+
+/** What makes a bar, a segment or a row a button that adds it to the selection or takes it out. */
+const pressable = (pressed: boolean, label: string, act: () => void, tip: { hide: () => void }) => {
+  // What the tip said about the click is no longer true after it.
+  const toggle = (): void => {
+    tip.hide();
+    act();
+  };
+  return {
+  role: 'button',
+  tabIndex: 0,
+  'aria-pressed': pressed,
+  'aria-label': label,
+  onClick: toggle,
+  // The pointer does not leave a focus ring behind; the keyboard still reaches it.
+  onMouseDown: (e: MouseEvent) => e.preventDefault(),
+  onKeyDown: (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggle();
+    }
+  },
+  };
+};
 
 /** The name of a car park without what every one of them is called. */
 export const parkName = (name: string): string => name.replace(/^P\+(Rail|R) /, '').replace(/ \(.*\)$/, '');
@@ -38,8 +62,8 @@ export interface Series {
   until?: number;
 }
 
-/** People within reach by minutes allowed, one line per way of travelling. */
-export function ReachChart({ series, D, label }: { series: Series[]; D: number; label: string }) {
+/** People within reach by minutes allowed, one line per way of travelling. A click sets the minutes allowed. */
+export function ReachChart({ series, D, label, onD }: { series: Series[]; D: number; label: string; onD: (minutes: number) => void }) {
   const { t, num } = useWords();
   const tip = useTip();
   const [at, setAt] = useState<number | null>(null);
@@ -47,6 +71,11 @@ export function ReachChart({ series, D, label }: { series: Series[]; D: number; 
   const max = niceMax(Math.max(1, ...series.map((s) => s.cum[90]!)), 4);
   const X = (m: number): number => L + (m / 90) * pw;
   const Y = (v: number): number => T + ph - (v / max) * ph;
+  /** The minute under the pointer. */
+  const minuteAt = (ev: { clientX: number; currentTarget: Element }): number => {
+    const b = ev.currentTarget.getBoundingClientRect();
+    return Math.max(0, Math.min(90, Math.round(((ev.clientX - b.left) / b.width) * 90)));
+  };
   // End labels, pushed apart where two lines end close together.
   const ends = series.map((s, i) => ({ i, y: Y(s.cum[90]!) })).sort((a, b) => a.y - b.y);
   for (let k = 1; k < ends.length; k++) if (ends[k]!.y - ends[k - 1]!.y < 12) ends[k]!.y = ends[k - 1]!.y + 12;
@@ -98,9 +127,10 @@ export function ReachChart({ series, D, label }: { series: Series[]; D: number; 
         width={pw}
         height={ph}
         fill="transparent"
+        style={{ cursor: 'pointer' }}
+        onClick={(ev) => onD(minuteAt(ev))}
         onPointerMove={(ev) => {
-          const b = ev.currentTarget.getBoundingClientRect();
-          const m = Math.max(0, Math.min(90, Math.round(((ev.clientX - b.left) / b.width) * 90)));
+          const m = minuteAt(ev);
           setAt(m);
           tip.show(
             <>
@@ -111,6 +141,7 @@ export function ReachChart({ series, D, label }: { series: Series[]; D: number; 
                   <span className="k">{s.name}</span> {num(s.cum[m]!)}
                 </div>
               ))}
+              <div className="k">{t('tip.setd')}</div>
             </>,
             ev.clientX,
             ev.clientY,
@@ -139,11 +170,14 @@ interface ColumnsProps {
   values3?: boolean;
   unit: string;
   height?: number;
+  /** The columns selected (their places), and what a click on one does. */
+  picked: number[];
+  onPick: (i: number) => void;
 }
 
 /** Columns: people by class. */
 export function Columns(p: ColumnsProps) {
-  const { num, about } = useWords();
+  const { t, num, about } = useWords();
   const tip = useTip();
   const W = 400, H = p.height ?? 150, L = 36, T = 16, B = 24, pw = W - L - 6, ph = H - T - B;
   const n = p.values.length;
@@ -170,9 +204,12 @@ export function Columns(p: ColumnsProps) {
         const hh = T + ph - y;
         const rr = Math.min(4, hh);
         const on = p.on ? p.on(i) : true;
+        const picked = p.picked.includes(i);
+        // An empty column can only be taken out of the selection.
+        const can = v > 0 || picked;
         return (
           <g key={i}>
-            <path d={`M${x} ${T + ph}V${y + rr}q0 ${-rr} ${rr} ${-rr}h${bw - 2 * rr}q${rr} 0 ${rr} ${rr}V${T + ph}Z`} fill={`var(--${on ? 'm-pt' : 'cell-dim'})`} />
+            <path d={`M${x} ${T + ph}V${y + rr}q0 ${-rr} ${rr} ${-rr}h${bw - 2 * rr}q${rr} 0 ${rr} ${rr}V${T + ph}Z`} fill={`var(--${on ? 'm-pt' : 'cell-dim'})`} opacity={p.picked.length > 0 && !picked ? 0.3 : 1} />
             {!p.edges && p.labels[i] !== '' && (
               <text x={L + i * slot + slot / 2} y={H - 6} textAnchor="middle">
                 {p.labels[i]}
@@ -184,16 +221,20 @@ export function Columns(p: ColumnsProps) {
               </text>
             )}
             <rect
+              className={can ? 'hit' : undefined}
               x={L + i * slot}
               y={T}
               width={slot}
               height={ph}
+              rx={3}
               fill="transparent"
+              {...(can ? pressable(picked, `${p.tipOf(i)}: ${num(v)} ${p.unit}`, () => p.onPick(i), tip) : {})}
               onPointerMove={(ev) =>
                 tip.show(
                   <>
                     <b>{p.tipOf(i)}</b>
                     {num(v)} {p.unit}
+                    {can && <div className="k">{t(picked ? 'tip.unslice' : 'tip.slice')}</div>}
                   </>,
                   ev.clientX,
                   ev.clientY,
@@ -210,43 +251,44 @@ export function Columns(p: ColumnsProps) {
   );
 }
 
-/** Shares by class: one bar, and the classes with their figures under it. */
-export function RatioBar({ values, names, colors, unit }: { values: number[]; names: string[]; colors: Swatch[]; unit: string }) {
-  const { num, about } = useWords();
+/** Shares by class: one bar, and the classes with their figures under it. `picked`: the classes selected (their places); a click on a class adds it or takes it out. */
+export function RatioBar({ values, names, colors, unit, picked, onPick }: { values: number[]; names: string[]; colors: Swatch[]; unit: string; picked: number[]; onPick: (i: number) => void }) {
+  const { t, num, about } = useWords();
   const tip = useTip();
   const total = values.reduce((a, b) => a + b, 0);
+  const dim = (i: number): number => (picked.length > 0 && !picked.includes(i) ? 0.3 : 1);
+  const show = (i: number, x: number, y: number): void =>
+    tip.show(
+      <>
+        <b>{names[i]}</b>
+        {num(values[i]!)} {unit}, {share(values[i]!, total)}
+        <div className="k">{t(picked.includes(i) ? 'tip.unslice' : 'tip.slice')}</div>
+      </>,
+      x,
+      y,
+    );
   return (
     <>
       <div className="ratio-bar" role="img" aria-label={names.map((n, i) => `${n}: ${share(values[i]!, total)}`).join(', ')}>
         {values.map((v, i) =>
           v > 0 ? (
-            <span
-              key={i}
-              style={{ flex: v, background: `var(--${colors[i]})` }}
-              onPointerMove={(ev) =>
-                tip.show(
-                  <>
-                    <b>{names[i]}</b>
-                    {num(v)} {unit}, {share(v, total)}
-                  </>,
-                  ev.clientX,
-                  ev.clientY,
-                )
-              }
-              onPointerLeave={tip.hide}
-            />
+            <span key={i} style={{ flex: v, background: `var(--${colors[i]})`, opacity: dim(i) }} onClick={() => { tip.hide(); onPick(i); }} onPointerMove={(ev) => show(i, ev.clientX, ev.clientY)} onPointerLeave={tip.hide} />
           ) : null,
         )}
       </div>
       <div className="rows">
-        {values.map((v, i) => (
-          <div className="r" key={i}>
-            {sw(colors[i]!)}
-            <span>{names[i]}</span>
-            <span className="v">{about(v)}</span>
-            <span className="p">{share(v, total)}</span>
-          </div>
-        ))}
+        {values.map((v, i) => {
+          const on = picked.includes(i);
+          const can = v > 0 || on;
+          return (
+            <div className={`r${can ? ' can' : ''}${on ? ' is-picked' : ''}`} key={i} {...(can ? pressable(on, `${names[i]}: ${num(v)} ${unit}`, () => onPick(i), tip) : {})} onPointerMove={(ev) => can && show(i, ev.clientX, ev.clientY)} onPointerLeave={tip.hide}>
+              <span className="sw" style={{ background: `var(--${colors[i]})`, opacity: dim(i) }} />
+              <span>{names[i]}</span>
+              <span className="v">{about(v)}</span>
+              <span className="p">{share(v, total)}</span>
+            </div>
+          );
+        })}
       </div>
     </>
   );
@@ -267,28 +309,38 @@ export interface ParkRow {
  * A kind of car park in two parts: who gains in all, by class, and the car parks one by one with
  * a two-colour bar. The spaces of a car park and its time to the site show under the pointer.
  */
-export function ParkCard({ hue, car, pt, pool, D, rows, rowsTitle, picked, onPick }: { hue: 'a' | 'k'; car: number; pt: number; pool: number; D: number; rows: ParkRow[]; rowsTitle: string; picked: number | null; onPick: (index: number | null) => void }) {
+export function ParkCard({ hue, car, pt, pool, D, rows, rowsTitle, picked, onPick, classes, onClass }: { hue: 'a' | 'k'; car: number; pt: number; pool: number; D: number; rows: ParkRow[]; rowsTitle: string; /** The car parks selected (their index), and the classes selected (0 faster than the car, 1 than public transport only). */ picked: number[]; onPick: (index: number) => void; classes: number[]; onClass: (i: number) => void }) {
   const { t, num, about } = useWords();
   const tip = useTip();
   const max = Math.max(1, ...rows.map((x) => x.car + x.pt));
   const c1 = `${hue}1` as Swatch;
   const c2 = `${hue}2` as Swatch;
-  const stat = (c: Swatch, label: string, v: number): ReactNode => (
-    <div className="stat">
-      <span className="key">
-        {sw(c)}
-        {label}
-      </span>
-      <b>{about(v)}</b>
-      <small>{share(v, pool)}</small>
-    </div>
-  );
+  const stat = (i: number, c: Swatch, label: string, v: number): ReactNode => {
+    const on = classes.includes(i);
+    const can = v > 0 || on;
+    return (
+      <div
+        className={`stat${can ? ' can' : ''}${on ? ' is-picked' : ''}`}
+        style={{ opacity: classes.length > 0 && !on ? 0.45 : 1 }}
+        {...(can ? pressable(on, `${label}: ${num(v)}`, () => onClass(i), tip) : {})}
+        onPointerMove={(ev) => can && tip.show(<div className="k">{t(on ? 'tip.unslice' : 'tip.slice')}</div>, ev.clientX, ev.clientY)}
+        onPointerLeave={tip.hide}
+      >
+        <span className="key">
+          {sw(c)}
+          {label}
+        </span>
+        <b>{about(v)}</b>
+        <small>{share(v, pool)}</small>
+      </div>
+    );
+  };
   return (
     <div className="duo">
       <div>
         <h4>{t('parks.of', { n: about(pool), d: D })}</h4>
-        {stat(c1, t('gain.car'), car)}
-        {stat(c2, t('gain.pt'), pt)}
+        {stat(0, c1, t('gain.car'), car)}
+        {stat(1, c2, t('gain.pt'), pt)}
       </div>
       <div>
         <h4>{rowsTitle}</h4>
@@ -309,19 +361,10 @@ export function ParkCard({ hue, car, pt, pool, D, rows, rowsTitle, picked, onPic
             </div>
             {rows.map((x) => (
               <div
-                className={`r${x.index === picked ? ' is-picked' : ''}`}
+                className={`r${picked.includes(x.index) ? ' is-picked' : ''}`}
                 key={x.index}
-                role="button"
-                tabIndex={0}
-                aria-pressed={x.index === picked}
-                onClick={() => onPick(x.index === picked ? null : x.index)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onPick(x.index === picked ? null : x.index);
-                  }
-                }}
-                onPointerMove={(ev) => tip.show(<ParkTip row={x} />, ev.clientX, ev.clientY)}
+                {...pressable(picked.includes(x.index), parkName(x.park.name), () => onPick(x.index), tip)}
+                onPointerMove={(ev) => tip.show(<ParkTip row={x} hint={picked.includes(x.index) ? 'tip.unslice' : 'tip.slice'} />, ev.clientX, ev.clientY)}
                 onPointerLeave={tip.hide}
               >
                 <span>{parkName(x.park.name)}</span>
@@ -341,7 +384,7 @@ export function ParkCard({ hue, car, pt, pool, D, rows, rowsTitle, picked, onPic
 }
 
 /** What a car park says under the pointer, in the list and on the map. */
-export function ParkTip({ row }: { row: ParkRow }) {
+export function ParkTip({ row, hint }: { row: ParkRow; hint?: 'tip.slice' | 'tip.unslice' }) {
   const { t, num, about } = useWords();
   const p = row.park;
   return (
@@ -356,6 +399,7 @@ export function ParkTip({ row }: { row: ParkRow }) {
         <span className="k">{t('gain.pt')}</span> {num(row.pt)}
       </div>
       {row.best !== undefined && row.best > 0 && <div className="k">{t('park.fastest', { n: about(row.best) })}</div>}
+      {hint && <div className="k">{t(hint)}</div>}
     </>
   );
 }

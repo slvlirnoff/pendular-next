@@ -102,6 +102,15 @@ fieldset.group legend { padding: 0 6px; font-size: 13px; font-weight: 600; color
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart svg text { font-family: var(--font-sans); font-size: 11.5px; fill: var(--text-subtle); }
 .chart svg .lbl { fill: var(--text); font-weight: 600; }
+/* What a click adds to the selection or takes out of it: columns, segments, rows. */
+.chart svg .hit { cursor: pointer; }
+.chart svg .hit:hover { fill: rgba(20, 23, 26, 0.06); }
+.ratio-bar span { cursor: pointer; }
+.rows .r.can, .stat.can { cursor: pointer; border-radius: var(--radius-sm); }
+.rows .r.can:hover > span:nth-child(2), .stat.can:hover .key { text-decoration: underline; }
+.rows .r.is-picked, .stat.is-picked { background: var(--accent-tint); box-shadow: 0 0 0 4px var(--accent-tint); }
+.sel-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 12px; background: var(--accent-tint); border-radius: var(--radius-md); font-size: 14px; }
+.sel-line .link { flex: none; padding: 0; }
 .sw { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 2px; }
 .ratio-bar { display: flex; gap: 2px; height: 22px; border-radius: 4px; overflow: hidden; }
 .ratio-bar span { min-width: 0; }
@@ -137,10 +146,15 @@ th { font-weight: 600; color: var(--text-muted); }
 
 /* --- over the map ---------------------------------------------------------------------------- */
 .map-top { position: absolute; z-index: 2; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; pointer-events: none; }
-.pick { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 4px 4px 4px 12px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-md); font-size: 13.5px; }
-.pick button { width: 32px; height: 32px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); font-size: 18px; line-height: 1; }
-.pick button:hover { background: var(--bg-alt); color: var(--text); }
 .map-top > * { pointer-events: auto; box-shadow: var(--float); overflow-x: auto; }
+/* The selection: one label per chart, on a line of its own under the layers. */
+.map-top > .chips { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; box-shadow: none; overflow: visible; pointer-events: none; }
+.chips > * { pointer-events: auto; box-shadow: var(--float); }
+.chip { display: inline-flex; align-items: center; gap: 2px; min-height: 36px; max-width: 100%; padding: 2px 2px 2px 12px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius-md); font-size: 13.5px; }
+.chip button { flex: none; width: 30px; height: 30px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); font-size: 18px; line-height: 1; }
+.chip button:hover { background: var(--bg-alt); color: var(--text); }
+.chip-clear { min-height: 36px; padding: 0 12px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-md); color: var(--accent); font-size: 13.5px; font-weight: 600; }
+.chip-clear:hover { background: var(--bg-alt); }
 .legend { position: absolute; z-index: 2; left: 12px; bottom: 12px; display: grid; gap: 4px; max-width: calc(100% - 120px); padding: 8px 10px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-md); box-shadow: var(--float); font-size: 12.5px; }
 .app:not(.is-result) .legend { left: auto; right: 64px; }
 .legend .row { gap: 4px 12px; }
