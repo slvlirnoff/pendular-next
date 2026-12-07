@@ -519,8 +519,8 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
         if (layer === 'time') c = t <= D ? band(t) : 0;
         else if (layer === 'car') c = k <= D ? band(k) : 0;
         else if (layer === 'ratio') c = k <= 60 ? rc + 1 : 0;
-        else if (layer === 'rail') c = railGain ? (a < k ? 1 : 2) : k <= D ? 6 : 0;
-        else c = rideGain ? (p < k ? 1 : 2) : k <= D ? 6 : 0;
+        else if (layer === 'rail') c = railGain ? (a < k ? 1 : 2) : 0;
+        else c = rideGain ? (p < k ? 1 : 2) : 0;
       }
       cls[i] = c;
       if (wi === 0) continue;
@@ -727,7 +727,7 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
       h = `<b>Public transport against the car, within an hour's drive</b><div class="row">${RATIO.map((b, i) => key('r' + (i + 1), b)).join('')}</div>`;
     } else {
       const p = L === 'rail' ? 'a' : 'k';
-      h = `<b>${L === 'rail' ? 'P+Rail: station car park, then train' : 'P+Ride: city car park, then metro or bus'}</b><div class="row">${key(p + '1', 'Gain, faster than car')}${key(p + '2', 'Gain, slower than car')}${key('cell-dim', 'No gain, within ' + state.D + ' min by car')}<span class="key">○ car park, sized by people who would gain</span></div>`;
+      h = `<b>${L === 'rail' ? 'P+Rail: station car park, then train' : 'P+Ride: city car park, then metro or bus'}</b><div class="row">${key(p + '1', 'Gain, faster than car')}${key(p + '2', 'Gain, slower than car')}<span class="key">○ car park, sized by people who would gain</span></div>`;
     }
     $('legend').innerHTML = h;
   }
@@ -799,11 +799,11 @@ footer { padding: 24px 0 48px; border-top: 1px solid var(--border); }
     const short = (name) => esc(name.replace(/^P\+(Rail|R) /, '').replace(/ \(.*\)$/, ''));
     const bars = (rows, ride) => `<div class="parks${ride ? ' ride' : ''}">${rows.map((x) => `<div class="r" data-tip="${esc(`<b>${short(x.p.name)}</b>${x.p.capacity == null ? 'Spaces unknown' : fmt(x.p.capacity) + ' spaces'}<br>${x.p.onward} min from the car park to the site${x.best > 0 ? `<br>Fastest car park for ${fmt(round3(x.best))}` : ''}`)}"><span>${short(x.p.name)} <span class="n">· ${x.p.capacity == null ? '?' : fmt(x.p.capacity)} spaces</span></span><span><b>${fmt(round3(x.v))}</b></span><div class="bar"><i style="width:${x.v > 0 ? Math.max(2, (x.v / rows[0].v) * 100) : 0}%"></i></div></div>`).join('')}</div>`;
     const card = (el, o) => {
-      const parts = [[o.p + '1', 'Gain, faster than car', o.beats], [o.p + '2', 'Gain, slower than car', o.gain - o.beats], ['cell-dim', 'No gain', Math.max(0, r.car - o.gain)]];
+      const parts = [[o.p + '1', 'Gain, faster than car', o.beats], [o.p + '2', 'Gain, slower than car', o.gain - o.beats]];
       el.innerHTML = `<div class="duo"><div><h4>Who gains</h4>
         <div class="hero"><b>${fmt(round3(o.gain))}</b><span>${pctText(o.gain, r.car)} of ${fmt(round3(r.car))} within ${D} min by car</span></div>
-        <div class="ratio-bar" role="img" aria-label="Shares of the people within reach by car">${parts.map((x) => (x[2] > 0 ? `<span style="flex:${x[2]};min-width:2px;background:var(--${x[0]})" data-tip="${esc(`<b>${x[1]}</b>${fmt(x[2])} ${noun()}, ${pctText(x[2], r.car)}`)}"></span>` : '')).join('')}</div>
-        <div class="rows">${parts.map((x) => `<div class="r"><span class="sw" style="background:var(--${x[0]})"></span><span>${x[1]}</span><span class="v">${fmt(round3(x[2]))}</span><span class="p">${pct(x[2], r.car)} %</span></div>`).join('')}</div>
+        ${o.gain > 0 ? '<div class="ratio-bar" role="img" aria-label="People who gain, faster or slower than by car">' : '<div hidden>'}${parts.map((x) => (x[2] > 0 ? `<span style="flex:${x[2]};min-width:2px;background:var(--${x[0]})" data-tip="${esc(`<b>${x[1]}</b>${fmt(x[2])} ${noun()}, ${pctText(x[2], r.car)}`)}"></span>` : '')).join('')}</div>
+        <div class="rows">${parts.map((x) => `<div class="r"><span class="sw" style="background:var(--${x[0]})"></span><span>${x[1]}</span><span class="v">${fmt(round3(x[2]))}</span><span class="p">${x[2] > 0 && pct(x[2], r.car) === 0 ? '&lt;1' : pct(x[2], r.car)} %</span></div>`).join('')}</div>
       </div><div><h4>${o.title}</h4>${o.rows.length ? bars(o.rows, o.p === 'k') : '<p>None.</p>'}</div></div>`;
     };
     card($('c-rail'), { p: 'a', gain: r.rail, beats: r.railBeatsCar, title: 'Car parks, by people who gain',
