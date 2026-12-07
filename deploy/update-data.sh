@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Refreshes the data (timetable, OSM, parking, MOTIS index) without touching what is serving.
+# Refreshes the data (timetable, OSM, parking, MOTIS index; with the Prisme overlay also Valhalla's
+# road tiles and the drives to the car parks) without touching what is serving.
 #
 #   1. builds into a NEW directory  $DATA_DIR/releases/<timestamp>.partial
 #   2. checks the result (files present, parking.json parses, a throw-away MOTIS loads it and answers)
@@ -38,9 +39,10 @@ STAMP=$(date -u +%Y%m%d-%H%M%S)
 NEW="$DATA_DIR/releases/$STAMP.partial"
 FINAL="$DATA_DIR/releases/$STAMP"
 CHECK_NAME="pareto-motis-check-$STAMP"
+VALHALLA_CHECK="pareto-valhalla-check-$STAMP"
 cleanup() {
   rc=$?
-  docker rm -f "$CHECK_NAME" >/dev/null 2>&1 || true
+  docker rm -f "$CHECK_NAME" "$VALHALLA_CHECK" >/dev/null 2>&1 || true
   if [ -d "$NEW" ]; then
     # Files written by the container may belong to another uid; remove through a container if needed.
     rm -rf "$NEW" 2>/dev/null || docker run --rm -v "$DATA_DIR/releases:/r" --entrypoint rm pareto-data:local -rf "/r/$STAMP.partial" || true
@@ -51,7 +53,12 @@ trap cleanup EXIT
 
 mkdir -p "$NEW/raw" "$NEW/build" "$NEW/motis"
 
+# Prisme (compose.prisme.yml in COMPOSE_FILE): the stack then has a valhalla service.
+PRISME=
+if docker compose config --services | grep -qx valhalla; then PRISME=1; mkdir -p "$NEW/valhalla"; fi
+
 log "building images (cached when unchanged)"
+[ -z "$PRISME" ] || docker compose build valhalla
 # With the fork overlay, motis is a published image (no build): pull it instead, and the data
 # image takes its MOTIS binary from that same image.
 if docker compose config motis | grep -q '^    build:'; then
@@ -93,6 +100,55 @@ docker compose --profile tools run --rm --no-deps --user "$(id -u):$(id -g)" \
 for f in config.yml tt.bin; do [ -s "$NEW/motis/$f" ] || die "MOTIS data incomplete: $f missing"; done
 [ -d "$NEW/motis/osr" ] || die "MOTIS data incomplete: osr/ missing"
 [ -s "$NEW/build/trip-ids.tsv" ] || die "trip-ids.tsv missing"
+
+# Prisme: road tiles with the rush-hour speeds, then the drives to every car park, asked from a
+# throw-away Valhalla on those tiles (which also proves that they load and answer).
+if [ -n "$PRISME" ]; then
+  VALHALLA_IMAGE="$(docker compose config --images valhalla)"
+  log "building Valhalla's road tiles (about 6 minutes)"
+  # Built at the path where the service will read them (/data/valhalla): the service files name it.
+  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -e VALHALLA_DIR=/data/valhalla -e OSM_FILE=/pipeline/data/raw/switzerland.osm.pbf \
+    -v "$REPO_DIR/data/scripts:/pipeline/data/scripts:ro" \
+    -v "$REPO_DIR/packages/engine/data/density:/pipeline/packages/engine/data/density:ro" \
+    -v "$NEW/raw:/pipeline/data/raw:ro" \
+    -v "$NEW/valhalla:/data/valhalla" \
+    "$VALHALLA_IMAGE" bash /pipeline/data/scripts/build-valhalla.sh
+  [ -s "$NEW/valhalla/valhalla.json" ] && [ -s "$NEW/valhalla/tiles.tar" ] || die "Valhalla data incomplete"
+  # The services read the packed file only.
+  rm -rf "$NEW/valhalla/tiles"
+
+  log "starting a throw-away Valhalla on the new tiles"
+  # Both services in one container: the far one (:8002, as served) and the near one (:8003).
+  docker run -d --name "$VALHALLA_CHECK" --memory 3g \
+    -v "$NEW/valhalla:/data/valhalla:ro" -v "$REPO_DIR/data/scripts:/pipeline/data/scripts:ro" \
+    "$VALHALLA_IMAGE" sh -c 'valhalla_service /data/valhalla/valhalla-near.json 2 & exec valhalla_service /data/valhalla/valhalla.json 2' >/dev/null
+  ok=
+  for _ in $(seq 1 30); do
+    if docker exec "$VALHALLA_CHECK" sh -c 'curl -fsS http://127.0.0.1:8002/status >/dev/null && curl -fsS http://127.0.0.1:8003/status >/dev/null' 2>/dev/null; then ok=1; break; fi
+    [ "$(docker inspect -f '{{.State.Running}}' "$VALHALLA_CHECK")" = true ] || break
+    sleep 2
+  done
+  [ -n "$ok" ] || { docker logs --tail 30 "$VALHALLA_CHECK" || true; die "new Valhalla did not answer"; }
+  # Six reference drives at rush hour, against typical times: printed, for the log.
+  docker exec "$VALHALLA_CHECK" python3 /pipeline/data/scripts/valhalla-check.py || die "new Valhalla failed the reference drives"
+
+  log "computing the drives to the car parks (about 10 minutes)"
+  # In the network of that container, so that 127.0.0.1:8002 and :8003 are the two services.
+  docker run --rm --network "container:$VALHALLA_CHECK" --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -e PARKING_PATH=/pipeline/data/build/parking.json -e PRISME_DRIVES_PATH=/pipeline/data/build/prisme-drives.json \
+    -v "$REPO_DIR/data/scripts:/pipeline/data/scripts:ro" \
+    -v "$REPO_DIR/packages:/pipeline/packages:ro" \
+    -v "$NEW/build:/pipeline/data/build" \
+    --entrypoint tsx pareto-data:local /pipeline/data/scripts/build-prisme-drives.ts --fresh --parallel 2
+  docker rm -f "$VALHALLA_CHECK" >/dev/null
+  docker run --rm -v "$NEW/build:/b:ro" --entrypoint node pareto-data:local -e '
+    const n = Object.keys(JSON.parse(require("fs").readFileSync("/b/prisme-drives.json", "utf8"))).length;
+    if (n < 300) { console.error("prisme-drives.json: too few car parks:", n); process.exit(1); }
+    console.log("prisme-drives.json ok:", n, "car parks");' || die "prisme-drives.json missing or too small"
+  mv "$NEW/build/prisme-drives.json" "$NEW/prisme-drives.json"
+  rm -f "$NEW/valhalla/valhalla-near.json"
+fi
 
 # Shared bikes: the import writes a fresh config.yml, so the shared-mobility feed is added to
 # each new release (its contact address comes from .env, never from the repository).
@@ -137,10 +193,10 @@ mv -T "$DATA_DIR/current.tmp" "$DATA_DIR/current"
 log "current -> releases/$STAMP (previous: ${PREVIOUS:-none})"
 
 # otd too: its bind mount of "current" is resolved when the container starts.
-recreate() { docker compose up -d --force-recreate --no-deps otd motis app; }
+recreate() { docker compose up -d --force-recreate --no-deps otd motis ${PRISME:+valhalla} app; }
 
 if [ -n "$(docker compose ps -q motis 2>/dev/null)" ]; then
-  log "recreating otd, motis and app"
+  log "recreating otd, motis${PRISME:+, valhalla} and app"
   recreate
   healthy=
   for _ in $(seq 1 60); do

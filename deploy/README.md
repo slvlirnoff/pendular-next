@@ -15,10 +15,11 @@ Data (timetable index, parking) is built by a one-off container and mounted read
 | File | Purpose |
 | --- | --- |
 | `compose.yml`, `Caddyfile`, `.env.example` | the stack |
-| `Dockerfile.app` | site build + API (Node 22, pnpm via corepack, non-root `node`, cwd `apps/api`); also builds the redesigned site, served under `/next/` beside the current one, Paths, served under `/paths/`, and Prisme, which stays off (`VALHALLA_URL: "off"` in `compose.yml`) until the stack has a Valhalla service |
+| `Dockerfile.app` | site build + API (Node 22, pnpm via corepack, non-root `node`, cwd `apps/api`); also builds the redesigned site, served under `/next/` beside the current one, Paths, served under `/paths/`, and Prisme, which is off (`VALHALLA_URL: "off"` in `compose.yml`) unless `compose.prisme.yml` is added |
 | `Dockerfile.motis` | MOTIS binary from a **pinned** release, non-root, serves a mounted data dir |
 | `Dockerfile.data` | one-off tooling: curl, bzip2, python3 + osmium, node + tsx, the same MOTIS binary |
 | `compose.motis-fork.yml`, `Dockerfile.motis-fork` | optional: the patched MOTIS (last trip home inside the zones of a pass), see below |
+| `compose.prisme.yml`, `Dockerfile.valhalla` | optional: Prisme (`/prisme/`) and the Valhalla service it needs for the car times, see below |
 | `Dockerfile.otd` | the opentransportdata.swiss gateway (`apps/otd-gateway`): holds the keys, see "Real time, occupancy, formation, prices" |
 | `update-data.sh` | builds new data aside, checks it, swaps it in (also the first data build) |
 
@@ -147,6 +148,41 @@ showing 5 connections costs 5 requests the first time.
 Check: `docker compose exec otd node -e "fetch('http://127.0.0.1:8090/status').then(r=>r.text()).then(console.log)"`
 (what was fetched when, the budgets used), and in `docker compose logs motis` the lines
 `GTFS-RT update stats for tag=…`.
+
+## Optional: Prisme (the reach of a work site, under `/prisme/`)
+
+Off by default. Prisme needs the car's time at rush hour from a site to everywhere around it,
+which comes from Valhalla: a fifth container, the project's own image at a pinned version
+(`ghcr.io/valhalla/valhalla`, `VALHALLA_VERSION`, 3.9.3). To turn it on, add to `.env`:
+
+```sh
+COMPOSE_FILE=compose.yml:compose.prisme.yml
+# with the MOTIS fork: COMPOSE_FILE=compose.yml:compose.motis-fork.yml:compose.prisme.yml
+```
+
+then run `./update-data.sh` (before `docker compose up -d` the first time: the Valhalla
+container does not start without its data). With the overlay the script also, in the new release:
+
+1. builds Valhalla's road tiles from the same OSM extract as MOTIS, writes Pareto's rush-hour
+   speeds onto every road section and packs the tiles into `valhalla/tiles.tar`
+   (`data/scripts/build-valhalla.sh`, run inside the Valhalla image: about 6 minutes on 4 cores);
+2. starts a throw-away Valhalla on them, prints six reference drives against typical times, and
+   computes the drives to every car park into `prisme-drives.json` (about 10 minutes);
+3. recreates `valhalla` with the other containers when the new release is swapped in.
+
+| | |
+| --- | --- |
+| Memory | valhalla 0.4 GB of its own plus the packed tiles (0.8 GB) mapped from the disk, limit 2 GB (`VALHALLA_MEM`); app limit raised to 1 GB (`APP_MEM`): the grid of inhabited hectares and the last twelve results. With MOTIS (2 GB) and otd (0.5 GB) the stack wants an **8 GB VM** |
+| CPU | a result takes about 7 seconds on 4 cores (MOTIS does most of it, about a hundred timetable searches); two are computed at once, the others wait. `VALHALLA_THREADS` (2) |
+| Disk | 0.8 GB more per release |
+| Data refresh | about 15 minutes longer; the tile build takes a few GB of memory for a few minutes (the swap file helps) |
+
+Not checked on a server yet: the image and the script steps were written against the upstream
+image's file list and tested piece by piece outside Docker (the tile script, the service files,
+the drives script run from a bare tree). Watch the first `update-data.sh` run.
+
+Prisme's API (`/api/prisme/…`) keeps nothing on disk; an uploaded list of addresses is located
+and forgotten.
 
 ## Optional: Paths (the trip planner under `/paths/`, or on a host of its own)
 

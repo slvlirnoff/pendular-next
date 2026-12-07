@@ -201,8 +201,8 @@ and by a city car park followed by metro or bus, and counts the people within th
 It needs two things beyond what Pareto needs, both built once:
 
 ```sh
-pip install pyvalhalla
-data/scripts/build-valhalla.sh                 # road tiles with the rush-hour speeds (5 minutes, 1 GB)
+pip install pyvalhalla                         # or any install of Valhalla 3.9: only its programs are used
+data/scripts/build-valhalla.sh                 # road tiles with the rush-hour speeds (6 minutes, 1.6 GB)
 valhalla_service data/build/valhalla/valhalla.json 4 &        # port 8002; scripts/dev.sh starts this one
 valhalla_service data/build/valhalla/valhalla-near.json 4 &   # port 8003; only for the next line
 pnpm tsx data/scripts/build-prisme-drives.ts   # the drives to every car park (5 minutes): data/build/prisme-drives.json
@@ -242,8 +242,10 @@ then a restart of MOTIS: the default, 128, is too few places for the bike search
 - **Settings of the API.** `VALHALLA_URL` (default `http://127.0.0.1:8002`; `off`: no Prisme),
   `PRISME_DRIVES_PATH` (default `data/build/prisme-drives.json`; without the file P+Rail and
   P+Ride stay empty).
-- **Not there yet.** The deployed stack has no Valhalla service, so `deploy/compose.yml` sets
-  `VALHALLA_URL: "off"`. German and Italian. The proposal and the feasibility test it came from:
+- **Deployed** with the overlay `deploy/compose.prisme.yml`, which adds the Valhalla container
+  and has `deploy/update-data.sh` build its data (`deploy/README.md`, "Optional: Prisme");
+  without it `deploy/compose.yml` sets `VALHALLA_URL: "off"`.
+- **Not there yet.** German and Italian. The proposal and the feasibility test it came from:
   `docs/prisme-proposal/`, `tools/prisme-spike/`.
 
 ### Real time

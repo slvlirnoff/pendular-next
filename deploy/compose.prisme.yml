@@ -1,0 +1,51 @@
+# Optional overlay: Prisme (the reach of a work site, /prisme/). It adds Valhalla, which gives the
+# car times at rush hour, and turns Prisme on in the app. The default stack (compose.yml alone)
+# is unchanged and has no Prisme.
+#
+#   docker compose -f compose.yml -f compose.prisme.yml up -d
+#   or, once and for all, in .env:  COMPOSE_FILE=compose.yml:compose.prisme.yml
+#   (with the MOTIS fork too:       COMPOSE_FILE=compose.yml:compose.motis-fork.yml:compose.prisme.yml)
+#
+# Run update-data.sh after turning it on and before `up`: with this overlay it also builds the
+# road tiles with the rush-hour speeds (valhalla/) and the drives to the car parks
+# (prisme-drives.json) into the data release. See README.md, "Optional: Prisme".
+services:
+  valhalla:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.valhalla
+      args:
+        VALHALLA_VERSION: ${VALHALLA_VERSION:-3.9.3}
+    image: pareto-valhalla:local
+    restart: unless-stopped
+    # Internal only: the app reaches it.
+    expose: ["8002"]
+    environment:
+      # One computation asks for one matrix from the site; two can run at once (apps/api/src/prisme.ts).
+      VALHALLA_THREADS: ${VALHALLA_THREADS:-2}
+    # Measured: 0.4 GB of its own, plus the packed tiles (0.8 GB) mapped from the disk.
+    mem_limit: ${VALHALLA_MEM:-2g}
+    memswap_limit: ${VALHALLA_MEM:-2g}
+    volumes:
+      - type: bind
+        source: ${DATA_DIR:-./data}/current
+        target: /data
+        read_only: true
+        bind: { create_host_path: false }
+    read_only: true
+    # The parts of the service talk through sockets in /tmp.
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  app:
+    depends_on:
+      valhalla: { condition: service_healthy }
+    environment:
+      VALHALLA_URL: http://valhalla:8002
+      PRISME_DRIVES_PATH: /data/prisme-drives.json
+    # The grid of Switzerland's inhabited hectares and the last twelve fields computed.
+    mem_limit: ${APP_MEM:-1g}

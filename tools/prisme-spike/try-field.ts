@@ -8,7 +8,7 @@ const grid = loadGrid();
 const density = loadDensity();
 const drives = JSON.parse(readFileSync(resolve(root, 'data/build/prisme-drives.json'), 'utf8'));
 console.log('loaded in', Date.now() - t0, 'ms');
-const deps = { grid, routing: new MotisValhallaRouting({ motisUrl: 'http://127.0.0.1:8080', valhallaUrl: 'http://127.0.0.1:8002' }), ...loadParkSites(resolve(root, 'data/build/parking.json')), drives, parkingMinutes: (p: { lat: number; lon: number }) => parkingByDensity(density.around(p)).minutes };
+const deps = { grid, routing: new MotisValhallaRouting({ motisUrl: 'http://127.0.0.1:8080', valhallaUrl: process.env.VALHALLA_URL ?? 'http://127.0.0.1:8002' }), ...loadParkSites(resolve(root, 'data/build/parking.json')), drives, parkingMinutes: (p: { lat: number; lon: number }) => parkingByDensity(density.around(p)).minutes };
 const [lat, lon] = (process.argv[2] ?? '46.5253,6.6422').split(',').map(Number);
 const dir = (process.argv[3] ?? 'to') as 'to' | 'from';
 const s = Date.now();

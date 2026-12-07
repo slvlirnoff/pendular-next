@@ -89,7 +89,7 @@ services:
       PATHS_HOST: ${PATHS_ADDRESS:-}
       PARKING_PATH: /data/parking.json
       # Prisme (/prisme/) needs a Valhalla service with the rush-hour speeds and the prepared
-      # drives to the car parks (README, "Prisme"): neither is part of this stack yet.
+      # drives to the car parks: compose.prisme.yml adds them and turns this on.
       VALHALLA_URL: "off"
       PORT: "8787"
       # ZONES_PATH is left at its default: the zone table is part of the image (packages/engine/data).

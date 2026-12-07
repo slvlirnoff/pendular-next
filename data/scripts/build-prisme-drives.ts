@@ -74,7 +74,9 @@ const worker = async (): Promise<void> => {
     }
   }
 };
-await Promise.all(Array.from({ length: parallel }, worker));
-save();
-console.log(`${Object.keys(drives).length} car parks in ${OUT}${failed ? `; ${failed} failed, run again` : ''}`);
-if (failed) process.exitCode = 1;
+// No await at the top: the data image runs this outside a package (deploy/update-data.sh).
+void Promise.all(Array.from({ length: parallel }, worker)).then(() => {
+  save();
+  console.log(`${Object.keys(drives).length} car parks in ${OUT}${failed ? `; ${failed} failed, run again` : ''}`);
+  if (failed) process.exitCode = 1;
+});
