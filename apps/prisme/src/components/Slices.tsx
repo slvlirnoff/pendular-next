@@ -9,7 +9,10 @@ export function sliceText(dim: Dim, values: number[], t: T, field: Field): strin
   const list = (name: (x: number) => string): string => v.map(name).join(', ');
   if (dim === 'best') return list((x) => t(`best.${WAYS[x] ?? 'car'}`));
   // Outside the network (0) last.
-  if (dim === 'zones') return [...v.filter((x) => x > 0), ...v.filter((x) => x === 0)].map((x) => (x === 0 ? t('zone.out', { network: field.meta.zones?.label ?? '' }) : x === ZONES_MORE ? t('zones.more', { n: x }) : String(x))).join(', ');
+  if (dim === 'zones' || dim === 'zones2') {
+    const network = (dim === 'zones' ? field.meta.zones : field.meta.zones2)?.label ?? '';
+    return [...v.filter((x) => x > 0), ...v.filter((x) => x === 0)].map((x) => (x === 0 ? t('zone.out', { network }) : x === ZONES_MORE ? t('zones.more', { n: x }) : String(x))).join(', ');
+  }
   if (dim === 'dur') {
     // Steps of 5 minutes, those that touch as one range.
     const runs: [number, number][] = [];
@@ -31,15 +34,17 @@ export function sliceText(dim: Dim, values: number[], t: T, field: Field): strin
 export function SliceChips({ slices, field, onRemove, onClear }: { slices: Slices; field: Field; onRemove: (dim: Dim) => void; onClear: () => void }) {
   const { t } = useWords();
   const dims = (Object.keys(slices) as Dim[]).filter((d) => DIMS.includes(d) && (slices[d]?.length ?? 0) > 0);
+  // With two fare networks, a zone chip says which.
+  const name = (d: Dim): string => (field.meta.zones2 && (d === 'zones' || d === 'zones2') ? `${t('slice.zones')} ${(d === 'zones' ? field.meta.zones : field.meta.zones2)?.label ?? ''}` : t(`slice.${d}`));
   if (dims.length === 0) return null;
   return (
     <div className="chips" role="group" aria-label={t('sel.label')}>
       {dims.map((d) => (
         <span className="chip" key={d}>
           <span>
-            <b>{t(`slice.${d}`)}</b> {sliceText(d, slices[d]!, t, field)}
+            <b>{name(d)}</b> {sliceText(d, slices[d]!, t, field)}
           </span>
-          <button type="button" aria-label={`${t('sel.remove')}: ${t(`slice.${d}`)}`} title={t('sel.remove')} onClick={() => onRemove(d)}>
+          <button type="button" aria-label={`${t('sel.remove')}: ${name(d)}`} title={t('sel.remove')} onClick={() => onRemove(d)}>
             ×
           </button>
         </span>

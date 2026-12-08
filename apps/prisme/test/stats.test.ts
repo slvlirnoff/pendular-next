@@ -8,7 +8,7 @@ function field(): Field {
   const u8 = (...v: number[]) => Uint8Array.from(v);
   const u16 = (...v: number[]) => Uint16Array.from(v);
   return {
-    meta: { site: { lat: 46.52, lon: 6.63, e: 2538000, n: 1152000 }, dir: 'to', day: 'weekday', date: '2027-01-19', from: '07:00', to: '09:00', stepMin: 5, parkMin: 10, e0: 2480000, n0: 1070000, cellM: 100, missingDrives: 0, computedMs: 0, timingsMs: {}, zones: { network: 'mobilis', label: 'Mobilis', yearly: [null, 500, 700, 900, 1100] }, commuters: { commune: 5586, name: 'Lausanne', year: 2020, total: 500, placed: 480 } },
+    meta: { site: { lat: 46.52, lon: 6.63, e: 2538000, n: 1152000 }, dir: 'to', day: 'weekday', date: '2027-01-19', from: '07:00', to: '09:00', stepMin: 5, parkMin: 10, e0: 2480000, n0: 1070000, cellM: 100, missingDrives: 0, computedMs: 0, timingsMs: {}, zones: { network: 'mobilis', label: 'Mobilis', yearly: [null, 500, 700, 900, 1100] }, zones2: { network: 'frimobil', label: 'Frimobil', yearly: [null, 450, 650, 850] }, commuters: { commune: 5586, name: 'Lausanne', year: 2020, total: 500, placed: 480 } },
     n: 4,
     x: u16(580, 590, 700, 900),
     y: u16(820, 820, 820, 820),
@@ -27,6 +27,8 @@ function field(): Field {
     walk: u8(6, 40, UN, UN),
     bike: u8(4, 15, UN, UN),
     zones: u8(2, 2, 4, UN),
+    // A second network (a site on the edge of two): only the far hectare is in it.
+    zones2: u8(0, 0, 3, UN),
     rail: u8(UN, UN, 44, 80),
     railAt: u8(UN, UN, 0, 0),
     rail2: u8(UN, UN, 45, UN),
@@ -162,6 +164,13 @@ describe('count', () => {
     // Fare zones: the last bar holds that many or more, 0 is outside the network.
     expect(count(f, f.res, view, cls, { zones: [2] }).total).toBe(300);
     expect(count(f, f.res, view, cls, { zones: [4, 9] }).total).toBe(300);
+    // The second network of the site counts on its own, and its selection narrows like any other.
+    const z2 = count(f, f.res, view, cls, {});
+    expect(z2.zone2[0]).toBe(300);
+    expect(z2.zone2[3]).toBe(300);
+    expect(count(f, f.res, view, cls, { zones2: [3] }).total).toBe(300);
+    expect(count(f, f.res, view, cls, { zones2: [0] }).total).toBe(300);
+    expect(count(f, f.res, view, cls, { zones: [2], zones2: [3] }).total).toBe(0);
     // The classes of a kind of car park: the far hectare gains by P+Rail, slower than the car.
     expect(count(f, f.res, view, cls, { railCls: [1] }).total).toBe(300);
     expect(count(f, f.res, view, cls, { railCls: [0] }).total).toBe(0);

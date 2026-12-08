@@ -11,7 +11,8 @@ const networks = loadNetworks();
 describe('zones of a site', () => {
   it('finds the network of a stop in Lausanne and counts the zones of a pass to it', () => {
     // Lausanne, César-Roux, as the timetable names it; Lucens and Geneva likewise.
-    const z = createZoning(nova, networks).forSite(['ch_Parentch:1:sloid:10575'])!;
+    const [z] = createZoning(nova, networks).forSite(['ch_Parentch:1:sloid:10575']);
+    if (!z) throw new Error('no zoning');
     expect(z.network).toBe('mobilis');
     expect(z.label).toBe('Mobilis');
     // Lausanne is zones 11 and 12, sold together.
@@ -48,7 +49,19 @@ describe('zones of a site', () => {
     expect(lower).toBeLessThan(5);
   });
 
-  it('answers null where no network has zones', () => {
-    expect(createZoning(nova, networks).forSite(['ch_Parentch:1:sloid:99999', 'x'])).toBeNull();
+  it('gives both networks of a site on the edge of two (Lucens: Frimobil and Mobilis)', () => {
+    const both = createZoning(nova, networks).forSite(['ch_Parentch:1:sloid:4121']);
+    expect(both.map((z) => z.network).sort()).toEqual(['frimobil', 'mobilis']);
+    const mobilis = both.find((z) => z.network === 'mobilis')!;
+    const frimobil = both.find((z) => z.network === 'frimobil')!;
+    // Lausanne is in Mobilis only, Fribourg in Frimobil only.
+    expect(mobilis.zonesFor('ch_Parentch:1:sloid:10575')).toBeGreaterThan(2);
+    expect(frimobil.zonesFor('ch_Parentch:1:sloid:10575')).toBe(0);
+    expect(frimobil.zonesFor('ch_Parentch:1:sloid:4100')).toBeGreaterThan(1);
+    expect(mobilis.zonesFor('ch_Parentch:1:sloid:4100')).toBe(0);
+  });
+
+  it('answers nothing where no network has zones', () => {
+    expect(createZoning(nova, networks).forSite(['ch_Parentch:1:sloid:99999', 'x'])).toEqual([]);
   });
 });

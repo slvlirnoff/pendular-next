@@ -24,7 +24,7 @@ type Phase = 'setup' | 'computing' | 'result';
 /** The map layers, by what they are about: one button per group, and its layers beside it. */
 const GROUPS: { id: 'best' | 'pt' | 'park' | 'car' | 'active'; layers: Layer[] }[] = [
   { id: 'best', layers: ['best'] },
-  { id: 'pt', layers: ['time', 'zones', 'ratio'] },
+  { id: 'pt', layers: ['time', 'zones', 'zones2', 'ratio'] },
   { id: 'park', layers: ['rail', 'ride'] },
   { id: 'car', layers: ['car'] },
   { id: 'active', layers: ['walk', 'bike', 'ebike'] },
@@ -73,7 +73,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   const [field, setField] = useState<Field | null>(null);
   const [{ view: asked, weight }, setViewState] = useState(readView);
   // Without fare zones at the site there is no zone layer.
-  const view = useMemo(() => (asked.layer === 'zones' && field && !field.meta.zones ? { ...asked, layer: 'time' as const } : asked), [asked, field]);
+  const view = useMemo(() => ((asked.layer === 'zones' && field && !field.meta.zones) || (asked.layer === 'zones2' && field && !field.meta.zones2) ? { ...asked, layer: 'time' as const } : asked), [asked, field]);
   const [own, setOwn] = useState<OwnData | null>(null);
   const [uploading, setUploading] = useState(false);
   // The selection made in the charts (and, for car parks, on the map): only its hectares are
@@ -85,7 +85,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
     if (!field) return out;
     const ways = waysOf(view);
     for (const d of Object.keys(askedSlices) as Dim[]) {
-      const values = (askedSlices[d] ?? []).filter((x) => (d === 'best' ? ways.includes(WAYS[x]!) : d === 'zones' ? field.meta.zones != null : d === 'railPark' ? x < field.railParks.length : d === 'ridePark' ? x < field.rideParks.length : true));
+      const values = (askedSlices[d] ?? []).filter((x) => (d === 'best' ? ways.includes(WAYS[x]!) : d === 'zones' ? field.meta.zones != null : d === 'zones2' ? field.meta.zones2 != null : d === 'railPark' ? x < field.railParks.length : d === 'ridePark' ? x < field.rideParks.length : true));
       if (values.length > 0) out[d] = values;
     }
     return out;
@@ -156,7 +156,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
       const wait = seconds(performance.now() - mine.asked);
       if (got) {
         const f = got as Field;
-        track('field', { ...about, ok: true, wait, zones: !!f.meta.zones, commuters: !!f.meta.commuters, railParks: f.railParks.length, rideParks: f.rideParks.length });
+        track('field', { ...about, ok: true, wait, zones: f.meta.zones2 ? 2 : f.meta.zones ? 1 : 0, commuters: !!f.meta.commuters, railParks: f.railParks.length, rideParks: f.rideParks.length });
         setField(got);
         setPhase('result');
       } else {
@@ -265,7 +265,9 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
       const { [dim]: _, ...rest } = all;
       return rest;
     });
-  const groups = GROUPS.map((g) => ({ ...g, layers: g.layers.filter((l) => l !== 'zones' || field?.meta.zones) }));
+  const groups = GROUPS.map((g) => ({ ...g, layers: g.layers.filter((l) => (l !== 'zones' || field?.meta.zones) && (l !== 'zones2' || field?.meta.zones2)) }));
+  /** A layer's name in its menu: with two fare networks, each zone layer by its network. */
+  const layerName = (l: Layer): string => (field?.meta.zones2 && (l === 'zones' || l === 'zones2') ? t('layer.zonesOf', { network: (l === 'zones' ? field.meta.zones : field.meta.zones2)?.label ?? '' }) : t(`layer.${l}`));
   const layer = view.layer;
   const group = groups.find((g) => g.layers.includes(layer)) ?? groups[0]!;
   const setLayer = (l: Layer): void => {
@@ -366,7 +368,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
         {phase === 'result' && (
           <div className="map-top">
             <Seg label={t('layer')} value={group.id} options={groups.map((g) => ({ v: g.id, text: t(`group.${g.id}`) }))} onChange={(id) => setLayer(groups.find((g) => g.id === id)!.layers[0]!)} />
-            {group.layers.length > 1 && <Seg label={t(`group.${group.id}`)} value={layer} options={group.layers.map((l) => ({ v: l, text: t(`layer.${l}`) }))} onChange={setLayer} />}
+            {group.layers.length > 1 && <Seg label={t(`group.${group.id}`)} value={layer} options={group.layers.map((l) => ({ v: l, text: layerName(l) }))} onChange={setLayer} />}
             {field && <SliceChips slices={slices} field={field} onRemove={drop} onClear={() => setSlices({})} />}
           </div>
         )}
@@ -375,7 +377,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
             layer={phase === 'result' ? layer : 'time'}
             limit={phase !== 'result' ? 90 : layer === 'walk' || layer === 'bike' || layer === 'ebike' ? limitOf(view, layer) : view.D}
             ways={waysOf(view)}
-            network={field?.meta.zones?.label}
+            network={(layer === 'zones2' ? field?.meta.zones2 : field?.meta.zones)?.label}
             own={phase === 'result' && counted === 'own'}
             beyond={phase === 'result'}
             selected={phase === 'result' && sliced(slices) && (backdrop ?? result?.cls)?.includes(SEL) === true}

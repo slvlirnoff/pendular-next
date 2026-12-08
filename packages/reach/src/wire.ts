@@ -12,7 +12,7 @@ type Wire =
   | { t: 'error'; message: string };
 
 const U16 = ['x', 'y', 'res', 'wa', 'young', 'senior', 'jobs', 'commuters'] as const;
-const U8 = ['pt0', 'pt1', 'pt2', 'pt', 'freq', 'car', 'walk', 'bike', 'zones', 'rail', 'railAt', 'rail2', 'railAt2', 'rail3', 'railAt3', 'ride', 'rideAt'] as const;
+const U8 = ['pt0', 'pt1', 'pt2', 'pt', 'freq', 'car', 'walk', 'bike', 'zones', 'zones2', 'rail', 'railAt', 'rail2', 'railAt2', 'rail3', 'railAt3', 'ride', 'rideAt'] as const;
 
 function toB64(a: Uint8Array | Uint16Array): string {
   const bytes = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
@@ -60,7 +60,7 @@ export function decodeEvent(line: string): ReadEvent {
     n: w.n,
     x: col16('x'), y: col16('y'), res: col16('res'), wa: col16('wa'), young: col16('young'), senior: col16('senior'), jobs: col16('jobs'), commuters: col16('commuters'),
     pt0: col8('pt0'), pt1: col8('pt1'), pt2: col8('pt2'), pt: col8('pt'), freq: col8('freq'),
-    car: col8('car'), walk: col8('walk'), bike: col8('bike'), zones: col8('zones'), rail: col8('rail'), railAt: col8('railAt'), rail2: col8('rail2'), railAt2: col8('railAt2'), rail3: col8('rail3'), railAt3: col8('railAt3'),
+    car: col8('car'), walk: col8('walk'), bike: col8('bike'), zones: col8('zones'), zones2: w.u8.zones2 ? col8('zones2') : new Uint8Array(w.n).fill(255), rail: col8('rail'), railAt: col8('railAt'), rail2: col8('rail2'), railAt2: col8('railAt2'), rail3: col8('rail3'), railAt3: col8('railAt3'),
     ride: col8('ride'), rideAt: col8('rideAt'),
     rideEach: w.rideEach.map(bytes),
     railParks: w.railParks,

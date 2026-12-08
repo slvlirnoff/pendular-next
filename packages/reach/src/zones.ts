@@ -17,8 +17,13 @@ export interface SiteZoning {
 }
 
 export interface Zoning {
-  /** `stopIds`: the stops at the site, nearest first. Null when the site is in no fare network with zones. */
-  forSite(stopIds: string[]): SiteZoning | null;
+  /**
+   * `stopIds`: the stops at the site, nearest first. Every fare network with zones at the nearest
+   * of them that has any: a site on the edge of two networks (Lucens: Mobilis and Frimobil) is
+   * in both, and a pass from the west is one of the first, from the east one of the second.
+   * Empty when the site is in no fare network with zones.
+   */
+  forSite(stopIds: string[]): SiteZoning[];
 }
 
 /** Station number of a stop as the timetable names it ("ch_Parentch:1:sloid:10575"). */
@@ -54,8 +59,9 @@ export function createZoning(nova: NovaData, networks: Networks): Zoning {
   return {
     forSite(stopIds) {
       const numbers = stopIds.map(station).filter((n): n is number => n !== null);
-      // The network of the site: the one that has zones for its nearest stop.
+      // The networks of the site: those that have zones for its nearest stop that has any.
       for (const n of numbers) {
+        const found: SiteZoning[] = [];
         for (const [alliance, plan] of plans) {
           const net = networks.get(alliance);
           const graph = zoneGraph(nova, alliance, plan, net);
@@ -65,7 +71,7 @@ export function createZoning(nova: NovaData, networks: Networks): Zoning {
           const yearly: (number | null)[] = [null];
           for (let z = 1; z <= 12; z++) yearly.push(net ? net.pass('year', net.paidZones(z, 'pass'), { category: 'adult', travelClass: 2 }) : null);
           const memo = new Map<string, number>();
-          return {
+          found.push({
             network: alliance,
             label: net?.label ?? alliance,
             site: Math.min(...siteZones.map((z) => counts.get(z)!)),
@@ -81,10 +87,11 @@ export function createZoning(nova: NovaData, networks: Networks): Zoning {
               }
               return v;
             },
-          };
+          });
         }
+        if (found.length > 0) return found;
       }
-      return null;
+      return [];
     },
   };
 }

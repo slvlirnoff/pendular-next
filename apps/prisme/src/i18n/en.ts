@@ -244,6 +244,11 @@ export const en = {
   'slice.railPark': 'P+Rail',
   'slice.rideCls': 'P+Ride',
   'slice.ridePark': 'P+Ride',
+  'layer.zones2': 'Fare zones',
+  'layer.zonesOf': 'Zones {network}',
+  'legend.zones2': 'Fare zones to the site ({network})',
+  'slice.zones2': 'Fare zones',
+  'tip.zonesOf': '1 zone {network}|{n} zones {network}',
   'legend.sel': 'selected, not counted on this layer',
 } as const;
 

@@ -238,15 +238,15 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
     else buckets.set(k, [i]);
   }
 
-  // The fare zones: the network of the stops at the site, and for every stop the zones of the
-  // smallest pass from there to the site.
-  let zoning: SiteZoning | null = null;
+  // The fare zones: the networks of the stops at the site (two on the edge of two), and for every
+  // stop the zones of the smallest pass from there to the site in each.
+  let zonings: SiteZoning[] = [];
   if (deps.zoning) {
     const at = Array.from({ length: S }, (_, i) => ({ i, d: Math.hypot(stops[i]!.e - site.e, stops[i]!.n - site.n) }))
       .filter((s) => anyBest[s.i] !== UNREACHED && s.d <= walkMaxM)
       .sort((a, b) => a.d - b.d);
     const siteStops = at.filter((s, k) => k === 0 || s.d <= R.siteStopM);
-    zoning = deps.zoning.forSite(siteStops.map((s) => stopIds[s.i]!));
+    zonings = deps.zoning.forSite(siteStops.map((s) => stopIds[s.i]!));
   }
 
   // --- 2. Every hectare walks to the stops around it, nearest to the site first -------------------
@@ -533,13 +533,21 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
   progress('parks', 1, 1);
 
   // --- Fare zones of each hectare: those of the stop it uses, or of the site when it walks ---------
-  const zones = new Uint8Array(N).fill(UNREACHED);
-  if (zoning) {
+  // In each network of the site, at most two; the one that holds more of the people within reach first.
+  const zoneCols = zonings.map((zoning) => {
+    const zones = new Uint8Array(N).fill(UNREACHED);
+    let people = 0;
     for (let c = 0; c < N; c++) {
       if (pt[ANY]![c] === UNREACHED) continue;
       zones[c] = freq[c] === FREQ_WALK || via[c]! < 0 ? zoning.site : Math.min(250, zoning.zonesFor(stopIds[via[c]!]!));
+      if (zones[c]! > 0) people += g.res[c]!;
     }
-  }
+    return { zoning, zones, people };
+  });
+  zoneCols.sort((a, b) => b.people - a.people);
+  const [zA, zB] = zoneCols;
+  const noZones = (): Uint8Array => new Uint8Array(N).fill(UNREACHED);
+  const zoneMeta = (z: SiteZoning | undefined) => (z ? { network: z.network, label: z.label, yearly: z.yearly } : null);
 
   // --- The field: the hectares within reach -------------------------------------------------------
   const keep: number[] = [];
@@ -572,7 +580,8 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
       site: { ...siteLL, e: Math.round(site.e), n: Math.round(site.n) },
       dir: req.dir, day: req.day, date, from: req.from, to: req.to,
       stepMin: step, parkMin, e0: g.e0, n0: g.n0, cellM: g.cellM,
-      zones: zoning ? { network: zoning.network, label: zoning.label, yearly: zoning.yearly } : null,
+      zones: zoneMeta(zA?.zoning),
+      zones2: zoneMeta(zB?.zoning),
       commuters: commuters ? { commune: commuters.commune, name: commuters.name, year: commuters.year, total: commuters.total, placed: commuters.placed } : null,
       missingDrives, computedMs: Date.now() - t0, timingsMs: timings,
     },
@@ -580,7 +589,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
     x: col16(g.gx), y: col16(g.gy), res: col16(g.res), wa: col16(g.wa), young: col16(g.young), senior: col16(g.senior), jobs: col16(g.jobs),
     commuters: commuters ? col16(commuters.perCell) : new Uint16Array(n),
     pt0: col8(pt[0]!), pt1: col8(pt[1]!), pt2: col8(pt[2]!), pt: col8(pt[ANY]!), freq: col8(freq),
-    car: col8(car), walk: col8(walkAll), bike: col8(bike), zones: col8(zones),
+    car: col8(car), walk: col8(walkAll), bike: col8(bike), zones: col8(zA?.zones ?? noZones()), zones2: col8(zB?.zones ?? noZones()),
     rail: col8(rail.time), railAt: col8(rail.at), rail2: col8(rail.time2), railAt2: col8(rail.at2), rail3: col8(rail.time3), railAt3: col8(rail.at3),
     ride: col8(ride.time), rideAt: col8(ride.at),
     rideEach: ride.each.map(col8),

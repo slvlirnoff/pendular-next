@@ -12,7 +12,14 @@ export function CellTip({ field: f, i, weight, own, view }: { field: Field; i: n
   const hour = perHour(f, i);
   const counted = weight === 'own' ? `${num(own ?? 0)} ${t('unit.own')}` : `${num(f[weight][i]!)} ${t(`unit.${weight}`, { name: f.meta.commuters?.name ?? '' })}`;
   const others = [weight !== 'res' ? `${num(f.res[i]!)} ${t('unit.res')}` : `${num(f.wa[i]!)} ${t('unit.wa')}`, weight !== 'jobs' ? `${num(f.jobs[i]!)} ${t('unit.jobs')}` : null].filter(Boolean).join(' · ');
-  const zones = f.zones[i]!;
+  // The fare zones of the pass to the site: in each network of the site the hectare is in, named
+  // when the site has two; else outside them.
+  const nets = [
+    { meta: f.meta.zones, z: f.zones[i]! },
+    { meta: f.meta.zones2, z: f.zones2[i]! },
+  ].filter((x) => x.meta && x.z !== UNREACHED);
+  const inside = nets.filter((x) => x.z > 0);
+  const zoneText = inside.length > 0 ? inside.map((x) => (f.meta.zones2 ? t('tip.zonesOf', { n: x.z, network: x.meta!.label }) : t('tip.zones', { n: x.z }))).join(' · ') : nets.length > 0 ? t('zone.out', { network: nets.map((x) => x.meta!.label).join(', ') }) : null;
   const pt =
     f.pt[i]! === UNREACHED
       ? t('tip.nopt')
@@ -20,7 +27,7 @@ export function CellTip({ field: f, i, weight, own, view }: { field: Field; i: n
           min(f.pt[i]!),
           hour === null ? t('tip.foot') : chg === 0 ? t('tip.direct') : chg === 3 ? t('tip.chg3') : t('tip.chg', { n: chg ?? 0 }),
           hour === null ? null : t('tip.hour', { n: hour >= 12 ? '12+' : dec(hour) }),
-          f.meta.zones && zones !== UNREACHED ? (zones === 0 ? t('zone.out', { network: f.meta.zones.label }) : t('tip.zones', { n: zones })) : null,
+          zoneText,
         ]
           .filter(Boolean)
           .join(' · ');

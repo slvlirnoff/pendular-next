@@ -21,6 +21,9 @@ interface Props {
   onClear: () => void;
 }
 
+/** A bar of a fare-zone chart: `key` is what a selection holds (0 outside the network). */
+type ZoneBin = { key: number; label: string; value: number; pass: number | null; cum: number | null };
+
 /** The rows of the two car-park cards, also read by the map for its circles. */
 export function parkRows(f: Field, s: Stats): { rail: ParkRow[]; ride: ParkRow[] } {
   return {
@@ -50,20 +53,25 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
     ...(hasRide ? [{ color: 'm-pk' as const, name: t('s.ride'), end: t('e.ride'), cum: r.cumRide, dashed: true }] : []),
     { color: 'm-car', name: t('s.car'), end: t('e.car'), cum: r.cumCar },
   ];
-  // Fare zones: from the fewest a pass here has to nine, then the rest, then outside the network.
-  const zones = field.meta.zones;
-  const zoneBins: { key: number; label: string; value: number; pass: number | null; cum: number | null }[] = [];
-  if (zones) {
-    const first = Math.max(1, r.zone.findIndex((v, i) => i > 0 && v > 0));
+  // Fare zones, per network of the site (two on the edge of two): from the fewest a pass here has
+  // to nine, then the rest, then outside the network.
+  const zoneBinsOf = (net: { yearly: (number | null)[] }, counts: number[]): ZoneBin[] => {
+    const bins: ZoneBin[] = [];
+    const first = Math.max(1, counts.findIndex((v, i) => i > 0 && v > 0));
     let cum = 0;
     for (let z = first; z < ZONES_MORE; z++) {
-      cum += r.zone[z]!;
-      zoneBins.push({ key: z, label: String(z), value: r.zone[z]!, pass: zones.yearly[z] ?? null, cum });
+      cum += counts[z]!;
+      bins.push({ key: z, label: String(z), value: counts[z]!, pass: net.yearly[z] ?? null, cum });
     }
-    const more = r.zone.slice(ZONES_MORE).reduce((x, y) => x + y, 0);
-    zoneBins.push({ key: ZONES_MORE, label: t('zones.more', { n: ZONES_MORE }), value: more, pass: null, cum: cum + more });
-    zoneBins.push({ key: 0, label: t('zones.out'), value: r.zone[0]!, pass: null, cum: null });
-  }
+    const more = counts.slice(ZONES_MORE).reduce((x, y) => x + y, 0);
+    bins.push({ key: ZONES_MORE, label: t('zones.more', { n: ZONES_MORE }), value: more, pass: null, cum: cum + more });
+    bins.push({ key: 0, label: t('zones.out'), value: counts[0]!, pass: null, cum: null });
+    return bins;
+  };
+  const zoneCharts = [
+    { dim: 'zones' as const, net: field.meta.zones, counts: r.zone },
+    { dim: 'zones2' as const, net: field.meta.zones2, counts: r.zone2 },
+  ].flatMap((x) => (x.net ? [{ ...x, net: x.net, bins: zoneBinsOf(x.net, x.counts) }] : []));
   const ways: { color: Swatch; label: string; value: number }[] = [
     { color: 'm-walk', label: t('way.walk', { n: limitOf(view, 'walk') }), value: r.walk },
     ...(view.bikeOn ? [{ color: 'm-bike' as const, label: t('way.bike', { n: limitOf(view, 'bike') }), value: r.bike }] : []),
@@ -224,17 +232,17 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
           onPick={(i) => onSlice('best', WAYS.indexOf(counted[i]!))}
         />
       </Chart>
-      {zones && (
-        <Chart title={t('chart.zones', { network: zones.label })} sub={t('chart.zones.sub')}>
+      {zoneCharts.map(({ dim, net, bins }) => (
+        <Chart key={dim} title={t('chart.zones', { network: net.label })} sub={t('chart.zones.sub')}>
           <Columns
-            values={zoneBins.map((x) => x.value)}
-            labels={zoneBins.map((x) => x.label)}
-            label={t('chart.zones', { network: zones.label })}
+            values={bins.map((x) => x.value)}
+            labels={bins.map((x) => x.label)}
+            label={t('chart.zones', { network: net.label })}
             unit={unit}
-            tipOf={(i) => `${zoneBins[i]!.key === 0 ? t('zone.out', { network: zones.label }) : `${t('zones.col.z')}: ${zoneBins[i]!.label}`}${zoneBins[i]!.pass ? ` · ${t('zones.pass', { p: num(zoneBins[i]!.pass!) })}` : ''}`}
+            tipOf={(i) => `${bins[i]!.key === 0 ? t('zone.out', { network: net.label }) : `${t('zones.col.z')}: ${bins[i]!.label}`}${bins[i]!.pass ? ` · ${t('zones.pass', { p: num(bins[i]!.pass!) })}` : ''}`}
             values3
-            picked={zoneBins.flatMap((x, i) => (sel('zones').includes(x.key) ? [i] : []))}
-            onPick={(i) => onSlice('zones', zoneBins[i]!.key)}
+            picked={bins.flatMap((x, i) => (sel(dim).includes(x.key) ? [i] : []))}
+            onPick={(i) => onSlice(dim, bins[i]!.key)}
           />
           <details className="table">
             <summary>{t('table')}</summary>
@@ -249,7 +257,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
                   </tr>
                 </thead>
                 <tbody>
-                  {zoneBins.map((x) => (
+                  {bins.map((x) => (
                     <tr key={x.label}>
                       <td>{x.label}</td>
                       <td className="num">{num(x.value)}</td>
@@ -262,7 +270,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
             </div>
           </details>
         </Chart>
-      )}
+      ))}
       <Chart title={t('chart.reach')}>
         <ReachChart series={series} D={D} label={t('chart.reach')} onD={(m) => onView({ ...view, D: Math.max(15, Math.min(90, Math.round(m / 5) * 5)) })} />
         <FigureTable series={series} title={t('table.within')} />

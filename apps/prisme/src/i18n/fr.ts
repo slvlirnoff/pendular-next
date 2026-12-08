@@ -244,5 +244,10 @@ export const fr: Record<Key, string> = {
   'slice.railPark': 'P+Rail',
   'slice.rideCls': 'P+Ride',
   'slice.ridePark': 'P+Ride',
+  'layer.zones2': 'Zones tarifaires',
+  'layer.zonesOf': 'Zones {network}',
+  'legend.zones2': 'Zones tarifaires jusqu’au site ({network})',
+  'slice.zones2': 'Zones tarifaires',
+  'tip.zonesOf': '1 zone {network}|{n} zones {network}',
   'legend.sel': 'sélection, non comptée sur cette couche',
 };

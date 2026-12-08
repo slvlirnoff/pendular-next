@@ -1,7 +1,7 @@
 import { FREQ_WALK, PARK_MIN_GAIN_MIN, UNREACHED as UN, ebikeMinutes, type Field } from '@pareto/reach/types';
 import type { Swatch } from './palette.js';
 
-export type Layer = 'best' | 'time' | 'zones' | 'ratio' | 'rail' | 'ride' | 'car' | 'bike' | 'ebike' | 'walk';
+export type Layer = 'best' | 'time' | 'zones' | 'zones2' | 'ratio' | 'rail' | 'ride' | 'car' | 'bike' | 'ebike' | 'walk';
 export type Weight = 'wa' | 'res' | 'young' | 'senior' | 'commuters' | 'jobs' | 'own';
 
 /**
@@ -34,11 +34,11 @@ export type Way = (typeof WAYS)[number];
  * selection when, for every chart with something selected, it falls in one of its bars (a car
  * park: when that car park serves it). Bars of one chart add up, charts narrow each other.
  */
-export const DIMS = ['best', 'zones', 'dur', 'ratio', 'chg', 'frq', 'railCls', 'railPark', 'rideCls', 'ridePark'] as const;
+export const DIMS = ['best', 'zones', 'dur', 'ratio', 'chg', 'frq', 'railCls', 'railPark', 'rideCls', 'ridePark', 'zones2'] as const;
 export type Dim = (typeof DIMS)[number];
 export type Slices = Partial<Record<Dim, number[]>>;
 /** The map layer that shows what a chart counts. */
-export const DIM_LAYER: Record<Dim, Layer> = { best: 'best', zones: 'zones', dur: 'time', ratio: 'ratio', chg: 'time', frq: 'time', railCls: 'rail', railPark: 'rail', rideCls: 'ride', ridePark: 'ride' };
+export const DIM_LAYER: Record<Dim, Layer> = { best: 'best', zones: 'zones', dur: 'time', ratio: 'ratio', chg: 'time', frq: 'time', railCls: 'rail', railPark: 'rail', rideCls: 'ride', ridePark: 'ride', zones2: 'zones2' };
 /** The last bar of the fare zones: this many or more. Outside the network is 0. */
 export const ZONES_MORE = 9;
 export const sliced = (s: Slices): boolean => DIMS.some((d) => (s[d]?.length ?? 0) > 0);
@@ -83,6 +83,8 @@ export interface Stats {
    * the site's network, 1 to 12 that many zones, 13 more.
    */
   zone: number[];
+  /** The same in the second network of the site (meta.zones2). */
+  zone2: number[];
   /** Within an hour's drive, and by class of public transport against the car. */
   catch: number;
   ratio: number[];
@@ -203,10 +205,10 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
   };
   const S = DIMS.map(want);
   const any = S.some((m) => m !== null);
-  const [sBest, sZones, sDur, sRatio, sChg, sFrq, sRailCls, sRailPark, sRideCls, sRidePark] = S as [Uint8Array | null, Uint8Array | null, Uint8Array | null, Uint8Array | null, Uint8Array | null, Uint8Array | null, Uint8Array | null, Uint8Array | null, Uint8Array | null, Uint8Array | null];
+  const [sBest, sZones, sDur, sRatio, sChg, sFrq, sRailCls, sRailPark, sRideCls, sRidePark, sZones2] = S as (Uint8Array | null)[];
   const r: Stats = {
     all: 0, total: 0, pt: 0, car: 0, walk: 0, bike: 0, ebike: 0, withRail: 0, withRide: 0, parkRide: 0, any: 0, best: [0, 0, 0, 0, 0, 0, 0],
-    zone: new Array<number>(14).fill(0), catch: 0, ratio: [0, 0, 0, 0, 0],
+    zone: new Array<number>(14).fill(0), zone2: new Array<number>(14).fill(0), catch: 0, ratio: [0, 0, 0, 0, 0],
     railPool: 0, rail: 0, railBeatsCar: 0, ridePool: 0, ride: 0, rideBeatsCar: 0,
     cumPt: new Float64Array(92), cumCar: new Float64Array(92), cumWalk: new Float64Array(92), cumBike: new Float64Array(92), cumEbike: new Float64Array(92),
     cumRail: new Float64Array(92), cumRide: new Float64Array(92),
@@ -231,12 +233,14 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     const rideOk = rideGain && p <= D;
     const way = bestWay(f, i, v);
     const z = f.zones[i]!;
+    const z2 = f.zones2[i]!;
     if (wi === 0) {
       cls[i] = FAINT;
       continue;
     }
     // Where the hectare falls in each chart, -1 where the chart does not count it.
     const kZone = t <= D && z !== UN ? Math.min(z, ZONES_MORE) : -1;
+    const kZone2 = t <= D && z2 !== UN ? Math.min(z2, ZONES_MORE) : -1;
     const kDur = t <= 90 ? Math.min(17, Math.floor(t / 5)) : -1;
     const kRatio = k <= 60 ? rc : -1;
     const kChg = f.pt0[i]! <= D ? 0 : f.pt1[i]! <= D ? 1 : f.pt2[i]! <= D ? 2 : f.pt[i]! <= D ? 3 : -1;
@@ -277,6 +281,7 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
       if (sRailPark && qRail === UN) fails(7);
       if (sRideCls && !(kRide >= 0 && sRideCls[kRide])) fails(8);
       if (sRidePark && qRide === UN) fails(9);
+      if (sZones2 && !(kZone2 >= 0 && sZones2[kZone2])) fails(10);
     }
     const sel = miss === 0;
     /** Whether the chart of a dimension (its place in DIMS) counts the hectare. */
@@ -287,6 +292,7 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     if (layer === 'best') c = way + 1;
     else if (layer === 'time') c = t <= D ? band(t) : 0;
     else if (layer === 'zones') c = t > D || z === UN ? 0 : z === 0 ? OTHER : zoneClass(z);
+    else if (layer === 'zones2') c = t > D || z2 === UN ? 0 : z2 === 0 ? OTHER : zoneClass(z2);
     else if (layer === 'car') c = k <= D ? band(k) : 0;
     else if (layer === 'bike') c = b <= maxBike ? band(b) : 0;
     else if (layer === 'ebike') c = eb <= maxEbike ? band(eb) : 0;
@@ -302,6 +308,7 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
 
     if (on(0) && way >= 0) r.best[way]! += wi;
     if (on(1) && t <= D && z !== UN) r.zone[Math.min(13, z)]! += wi;
+    if (on(10) && t <= D && z2 !== UN) r.zone2[Math.min(13, z2)]! += wi;
     if (on(2) && kDur >= 0) r.dur[kDur]! += wi;
     if (on(3) && k <= 60) {
       r.catch += wi;
