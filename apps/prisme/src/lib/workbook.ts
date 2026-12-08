@@ -64,7 +64,7 @@ export function buildSheets(inp: WorkbookInput): Sheet[] {
   const best: Cell[][] = [[t('chart.best'), inp.counted, t('x.share')], ...ways.map((w): Cell[] => [t(`best.${w}`), { v: r.best[WAYS.indexOf(w)]!, s: 'int' }, share(r.best[WAYS.indexOf(w)]!, sum(r.best))])];
   sheets.push(
     table(t('chart.best'), [30, 22, 10], best, {
-      charts: [{ kind: 'column', title: `${t('chart.best')}: ${inp.counted}`, ...chartAt(4), cats: { c: 0, r0: 1, r1: ways.length }, series: [{ name: inp.counted, values: { c: 1, r0: 1, r1: ways.length } }], colors: ways.map((w) => hex(WAY_COLOR[w])) }],
+      charts: [{ kind: 'column', title: `${t('chart.best')} – ${inp.counted}`, ...chartAt(4), cats: { c: 0, r0: 1, r1: ways.length }, series: [{ name: inp.counted, values: { c: 1, r0: 1, r1: ways.length } }], colors: ways.map((w) => hex(WAY_COLOR[w])) }],
     }),
   );
 
@@ -74,7 +74,7 @@ export function buildSheets(inp: WorkbookInput): Sheet[] {
   for (let m = 0; m <= FIELD_MAX_MIN; m++) reach.push([m, ...series.map((s): Cell => (m <= (s.until ?? FIELD_MAX_MIN) ? { v: s.cum[m]!, s: 'int' } : null))]);
   sheets.push(
     table(t('x.sheet.reach'), [12, ...series.map(() => 20)], reach, {
-      charts: [{ kind: 'line', title: `${t('chart.reach')}: ${inp.counted}`, at: [series.length + 2, 1], size: [11, 22], cats: { c: 0, r0: 1, r1: FIELD_MAX_MIN + 1 }, numeric: true, series: series.map((s, k) => ({ name: s.name, values: { c: k + 1, r0: 1, r1: FIELD_MAX_MIN + 1 }, color: hex(s.color), dashed: s.dashed })), xTitle: t('x.minutes') }],
+      charts: [{ kind: 'line', title: `${t('chart.reach')} – ${inp.counted}`, at: [series.length + 2, 1], size: [11, 22], cats: { c: 0, r0: 1, r1: FIELD_MAX_MIN + 1 }, numeric: true, series: series.map((s, k) => ({ name: s.name, values: { c: k + 1, r0: 1, r1: FIELD_MAX_MIN + 1 }, color: hex(s.color), dashed: s.dashed })), xTitle: t('x.minutes') }],
     }),
   );
 
@@ -82,7 +82,7 @@ export function buildSheets(inp: WorkbookInput): Sheet[] {
   const dur: Cell[][] = [[t('x.minutes'), t('x.from'), t('x.to'), inp.counted, t('x.share')], ...Array.from(r.dur, (v, i): Cell[] => [`${i * 5}–${i * 5 + 5}`, i * 5, i * 5 + 5, { v, s: 'int' }, share(v, durTotal)])];
   sheets.push(
     table(t('x.sheet.dur'), [12, 10, 10, 22, 10], dur, {
-      charts: [{ kind: 'column', title: `${t('tip.pt')}, ${t('chart.dur').toLowerCase()}: ${inp.counted}`, ...chartAt(6), size: [11, 18], cats: { c: 0, r0: 1, r1: r.dur.length }, series: [{ name: inp.counted, values: { c: 3, r0: 1, r1: r.dur.length }, color: hex('m-pt') }], xTitle: t('x.minutes') }],
+      charts: [{ kind: 'column', title: `${t('tip.pt')}, ${t('chart.dur').toLowerCase()} – ${inp.counted}`, ...chartAt(6), size: [11, 18], cats: { c: 0, r0: 1, r1: r.dur.length }, series: [{ name: inp.counted, values: { c: 3, r0: 1, r1: r.dur.length }, color: hex('m-pt') }], xTitle: t('x.minutes') }],
     }),
   );
 
@@ -91,7 +91,7 @@ export function buildSheets(inp: WorkbookInput): Sheet[] {
     const total = sum(values);
     sheets.push(
       table(name, [30, 22, 10], [[first, inp.counted, t('x.share')], ...labels.map((l, i): Cell[] => [l, { v: values[i]!, s: 'int' }, share(values[i]!, total)])], {
-        charts: [{ kind: 'column', title: `${title}: ${inp.counted}`, ...chartAt(4), cats: { c: 0, r0: 1, r1: labels.length }, series: [{ name: inp.counted, values: { c: 1, r0: 1, r1: labels.length }, ...(typeof colors === 'string' ? { color: colors } : {}) }], ...(typeof colors === 'string' ? {} : { colors }) }],
+        charts: [{ kind: 'column', title: `${title} – ${inp.counted}`, ...chartAt(4), cats: { c: 0, r0: 1, r1: labels.length }, series: [{ name: inp.counted, values: { c: 1, r0: 1, r1: labels.length }, ...(typeof colors === 'string' ? { color: colors } : {}) }], ...(typeof colors === 'string' ? {} : { colors }) }],
       }),
     );
   };
@@ -102,7 +102,7 @@ export function buildSheets(inp: WorkbookInput): Sheet[] {
   for (const z of zoneCharts(f, r, t)) {
     const title = t('chart.zones', { network: z.net.label });
     const rows: Cell[][] = [[t('zones.col.z'), inp.counted, t('zones.col.cum'), t('zones.col.p')], ...z.bins.map((b): Cell[] => [b.key === 0 ? t('zone.out', { network: z.net.label }) : b.label, { v: b.value, s: 'int' }, b.cum === null ? null : { v: b.cum, s: 'int' }, b.pass])];
-    sheets.push(table(title, [24, 22, 14, 24], rows, { charts: [{ kind: 'column', title: `${title}: ${inp.counted}`, ...chartAt(5), cats: { c: 0, r0: 1, r1: z.bins.length }, series: [{ name: inp.counted, values: { c: 1, r0: 1, r1: z.bins.length }, color: hex('v2') }], xTitle: t('zones.col.z') }] }));
+    sheets.push(table(title, [24, 22, 14, 24], rows, { charts: [{ kind: 'column', title: `${title} – ${inp.counted}`, ...chartAt(5), cats: { c: 0, r0: 1, r1: z.bins.length }, series: [{ name: inp.counted, values: { c: 1, r0: 1, r1: z.bins.length }, color: hex('v2') }], xTitle: t('zones.col.z') }] }));
   }
 
   const parks = parkRows(f, r);
@@ -122,7 +122,7 @@ export function buildSheets(inp: WorkbookInput): Sheet[] {
     const top = Math.min(15, shown.length);
     const charts: ChartSpec[] =
       top > 0
-        ? [{ kind: 'bar', stacked: true, title: `${name}: ${inp.counted}`, at: [8, 1], size: [10, 24], cats: { c: 0, r0: 6, r1: 5 + top }, series: [{ name: t('gain.car'), values: { c: 3, r0: 6, r1: 5 + top }, color: hex(`${hue}1`) }, { name: t('gain.pt'), values: { c: 4, r0: 6, r1: 5 + top }, color: hex(`${hue}2`) }] }]
+        ? [{ kind: 'bar', stacked: true, title: `${name} – ${inp.counted}`, at: [8, 1], size: [10, 24], cats: { c: 0, r0: 6, r1: 5 + top }, series: [{ name: t('gain.car'), values: { c: 3, r0: 6, r1: 5 + top }, color: hex(`${hue}1`) }, { name: t('gain.pt'), values: { c: 4, r0: 6, r1: 5 + top }, color: hex(`${hue}2`) }] }]
         : [];
     sheets.push(table(name, [34, 22, 16, 18, 18, 12, 20], rows, { charts }));
   };

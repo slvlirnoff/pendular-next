@@ -124,7 +124,7 @@ export function Report(p: ReportProps) {
     { name: t(`window.${f.meta.dir}`), text: `${f.meta.from}–${f.meta.to}` },
     { name: t('dataset'), text: p.counted },
     ...settingLines(view, t),
-    ...sliceLines(slices, t, f).map((x) => ({ name: `${t('sel.label')}: ${x.name.toLowerCase()}`, text: x.text })),
+    ...sliceLines(slices, t, f).map((x) => ({ name: `${t('sel.label')}, ${x.name.toLowerCase()}`, text: x.text })),
   ];
 
   const pages: { title: string; body: ReactNode }[] = [];
