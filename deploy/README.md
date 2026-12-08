@@ -321,6 +321,33 @@ mount is resolved when the container is created). If the recreated services are 
 back to the previous release. Any earlier failure deletes the partial directory; running data is never
 touched. Two releases are kept (`KEEP_RELEASES`).
 
+### The pipeline's page
+
+Every run, good or not, is written down in `$DATA_DIR/pipeline/runs/<timestamp>` and shown at
+`https://<site>/pipeline/` (a static page, `deploy/pipeline`, served by Caddy): the runs, the
+release served now, and for each run its stages in order (images, timetables, streets, parking,
+MOTIS, journey ids, and with Prisme Valhalla, the drives and the walks, then the release put
+together, the test and the swap), each with when it ran and how long, what it made and what it
+printed. A run can be followed while it goes; a failed stage shows the end of its log.
+
+| File of a run | What it holds |
+|---|---|
+| `events.jsonl` | one line per thing that happened: a stage started, what it made, how it ended |
+| `logs/<stage>.txt` | what the stage printed; for MOTIS also the logs it writes of each part of its import, and after a rollback the last lines of each service |
+| `summary.json` | its line in the list (`runs.json`, beside the page) |
+
+What a stage made is read by `data/scripts/pipeline-facts.py`: each file with its size, date and
+SHA-256, and counts (the tables of each timetable, the parts of MOTIS's data, Valhalla's tiles by
+level, car parks, walks). A new number there shows on the page without changing it.
+
+The page is public, like the sites. Before anything printed reaches a log, the values of `.env`
+whose names say key, token, secret, password or contact are replaced by `***`, and so is any
+e-mail address. The last 60 runs are kept (`KEEP_RUNS`); they outlive the releases they made.
+
+`docker compose up -d caddy` once after this arrives, for Caddy to see the directory. Started
+before the first run, Docker makes `$DATA_DIR/pipeline` as root: the update then takes it back
+by itself.
+
 Check it by hand once: `./update-data.sh` then `docker compose ps`.
 
 Schedule (not installed automatically). systemd, `/etc/systemd/system/pareto-data.service`:

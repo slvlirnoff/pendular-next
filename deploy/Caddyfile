@@ -34,6 +34,16 @@
 		}
 	}
 
+	# The data pipeline's page (deploy/pipeline): every run of update-data.sh, stage by stage, with
+	# its logs. Plain files that the update writes into $DATA_DIR/pipeline; nothing there before
+	# the first run.
+	redir /pipeline /pipeline/
+	handle_path /pipeline/* {
+		root * /srv/pipeline
+		header Cache-Control "no-cache"
+		file_server
+	}
+
 	handle {
 		reverse_proxy app:8787 {
 			# Route computations can take a while; MOTIS itself times out at 90 s.
