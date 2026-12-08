@@ -134,16 +134,18 @@ export const ratioClass = (p: number, k: number): number => (p > MAX ? 4 : p <= 
 /** The colours of the classes of a layer, by class (index 0: outside the count). */
 export function layerSwatches(layer: Layer): Swatch[] {
   if (layer === 'best') return ['cell-base', ...WAYS.map((w) => WAY_COLOR[w])];
-  const p = layer === 'time' ? 't' : layer === 'car' ? 'c' : layer === 'bike' || layer === 'ebike' ? 'b' : layer === 'ratio' ? 'r' : layer === 'rail' ? 'a' : layer === 'ride' ? 'k' : 'v';
+  const zones = layer === 'zones' || layer === 'zones2';
+  const p = layer === 'time' ? 't' : layer === 'car' ? 'c' : layer === 'bike' || layer === 'ebike' ? 'b' : layer === 'ratio' ? 'r' : layer === 'rail' ? 'a' : layer === 'ride' ? 'k' : zones ? 'z' : 'v';
   // By public transport and by car the field goes as far as the sixth band; on foot and by bike not.
-  const n = layer === 'rail' || layer === 'ride' ? 2 : layer === 'time' || layer === 'car' ? 6 : 5;
+  // The fare zones: one class per number of zones, eight.
+  const n = layer === 'rail' || layer === 'ride' ? 2 : layer === 'time' || layer === 'car' ? 6 : zones ? 8 : 5;
   return ['cell-base', ...Array.from({ length: n }, (_, i) => `${p}${i + 1}` as Swatch)];
 }
 
 export const WAY_COLOR: Record<Way, Swatch> = { walk: 'm-walk', bike: 'm-bike', ebike: 'm-ebike', pt: 'm-pt', rail: 'm-pr', ride: 'm-pk', car: 'm-car' };
 
-/** Class of the map of fare zones: up to 2 zones, 3, 4, 5 or 6, more. */
-export const zoneClass = (z: number): number => (z <= 2 ? 1 : z <= 4 ? z - 1 : z <= 6 ? 4 : 5);
+/** Class of the map of fare zones: up to 2 zones, then one class each from 3 to 8, then 9 or more. */
+export const zoneClass = (z: number): number => (z <= 2 ? 1 : z >= 9 ? 8 : z - 1);
 
 /**
  * The minutes that count on foot, by bike and by e-bike: those accepted, and never more than

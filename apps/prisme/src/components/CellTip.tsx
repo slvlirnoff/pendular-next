@@ -15,11 +15,13 @@ export function CellTip({ field: f, i, weight, own, view }: { field: Field; i: n
   // The fare zones of the pass to the site: in each network of the site the hectare is in, named
   // when the site has two; else outside them.
   const nets = [
-    { meta: f.meta.zones, z: f.zones[i]! },
-    { meta: f.meta.zones2, z: f.zones2[i]! },
+    { meta: f.meta.zones, z: f.zones[i]!, id: f.zoneId[i]! },
+    { meta: f.meta.zones2, z: f.zones2[i]!, id: f.zoneId2[i]! },
   ].filter((x) => x.meta && x.z !== UNREACHED);
   const inside = nets.filter((x) => x.z > 0);
-  const zoneText = inside.length > 0 ? inside.map((x) => (f.meta.zones2 ? t('tip.zonesOf', { n: x.z, network: x.meta!.label }) : t('tip.zones', { n: x.z }))).join(' · ') : nets.length > 0 ? t('zone.out', { network: nets.map((x) => x.meta!.label).join(', ') }) : null;
+  // The zone boarded in, when known: "4 zones (zone 15)".
+  const zoneName = (x: (typeof nets)[number]): string => (x.id > 0 && x.meta!.names?.[x.id] ? ` (${t('tip.zone', { z: x.meta!.names[x.id]! })})` : '');
+  const zoneText = inside.length > 0 ? inside.map((x) => (f.meta.zones2 ? t('tip.zonesOf', { n: x.z, network: x.meta!.label }) : t('tip.zones', { n: x.z })) + zoneName(x)).join(' · ') : nets.length > 0 ? t('zone.out', { network: nets.map((x) => x.meta!.label).join(', ') }) : null;
   const pt =
     f.pt[i]! === UNREACHED
       ? t('tip.nopt')

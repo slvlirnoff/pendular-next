@@ -54,13 +54,13 @@ export interface FieldMeta {
    * The fare network of the site, with the adult yearly pass (second class, CHF) by number of
    * zones; null when the site is in no network with zones.
    */
-  zones: { network: string; label: string; yearly: (number | null)[] } | null;
+  zones: { network: string; label: string; yearly: (number | null)[]; names?: string[] } | null;
   /**
    * A second network, where the site is on the edge of two (Lucens: Mobilis and Frimobil): a pass
    * from one side is one of the first, from the other side one of the second. `zones` is the one
    * that holds more of the people within reach. null for a site in one network or none.
    */
-  zones2?: { network: string; label: string; yearly: (number | null)[] } | null;
+  zones2?: { network: string; label: string; yearly: (number | null)[]; names?: string[] } | null;
   /**
    * The municipality of the site and the people who work in it (packages/reach/src/commuters.ts):
    * all of them, and those put on a hectare of Switzerland, of which the field holds a part.
@@ -115,6 +115,12 @@ export interface Field {
   zones: Uint8Array;
   /** The same in the second network of the site (meta.zones2); all UNREACHED without one. */
   zones2: Uint8Array;
+  /**
+   * The fare zone the hectare boards in (the zone of its stop, or of the site when it walks), as an
+   * index into meta.zones.names; 0 outside the network or not reached. zoneId2: in meta.zones2.
+   */
+  zoneId: Uint16Array;
+  zoneId2: Uint16Array;
   /**
    * By the station car parks the hectare would use, fastest first, and which ones (index in
    * railParks, 255: none). One further from home than another is among them only if it is faster

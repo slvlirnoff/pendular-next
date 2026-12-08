@@ -649,20 +649,24 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
 
   // --- Fare zones of each hectare: those of the stop it uses, or of the site when it walks ---------
   // In each network of the site, at most two; the one that holds more of the people within reach first.
+  // And the zone itself (the one of the stop it boards at), for the map to draw the zones.
   const zoneCols = zonings.map((zoning) => {
     const zones = new Uint8Array(N).fill(UNREACHED);
+    const ids = new Uint16Array(N);
     let people = 0;
     for (let c = 0; c < N; c++) {
       if (pt[ANY]![c] === UNREACHED) continue;
-      zones[c] = freq[c] === FREQ_WALK || via[c]! < 0 ? zoning.site : Math.min(250, zoning.zonesFor(stopIds[via[c]!]!));
+      const walks = freq[c] === FREQ_WALK || via[c]! < 0;
+      zones[c] = walks ? zoning.site : Math.min(250, zoning.zonesFor(stopIds[via[c]!]!));
+      ids[c] = walks ? zoning.siteZone : Math.min(65535, zoning.zoneOf(stopIds[via[c]!]!));
       if (zones[c]! > 0) people += g.res[c]!;
     }
-    return { zoning, zones, people };
+    return { zoning, zones, ids, people };
   });
   zoneCols.sort((a, b) => b.people - a.people);
   const [zA, zB] = zoneCols;
   const noZones = (): Uint8Array => new Uint8Array(N).fill(UNREACHED);
-  const zoneMeta = (z: SiteZoning | undefined) => (z ? { network: z.network, label: z.label, yearly: z.yearly } : null);
+  const zoneMeta = (z: SiteZoning | undefined) => (z ? { network: z.network, label: z.label, yearly: z.yearly, names: z.names } : null);
 
   // --- The field: the hectares within reach -------------------------------------------------------
   const keep: number[] = [];
@@ -724,6 +728,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
     commune, communes,
     pt0: col8(pt[0]!), pt1: col8(pt[1]!), pt2: col8(pt[2]!), pt: col8(pt[ANY]!), freq: col8(freq),
     car: col8(car), walk: col8(walkAll), bike: col8(bike), ebike: col8(ebike), zones: col8(zA?.zones ?? noZones()), zones2: col8(zB?.zones ?? noZones()),
+    zoneId: col16(zA?.ids ?? new Uint16Array(N)), zoneId2: col16(zB?.ids ?? new Uint16Array(N)),
     rail: col8(rail.time), railAt: col8(rail.at), rail2: col8(rail.time2), railAt2: col8(rail.at2), rail3: col8(rail.time3), railAt3: col8(rail.at3),
     ride: col8(ride.time), rideAt: col8(ride.at),
     rideEach: ride.each.map(col8),

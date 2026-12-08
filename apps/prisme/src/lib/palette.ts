@@ -17,6 +17,9 @@ export const PALETTE = {
   b1: '#5c4300', b2: '#8f6a00', b3: '#c79400', b4: '#e9c452', b5: '#f5e3a8',
   // On foot, and the fare zones: fewer is stronger.
   v1: '#3f1d7a', v2: '#6a3fb5', v3: '#946fd6', v4: '#bda6ea', v5: '#ded2f6',
+  // Fare zones, one colour per number of zones as a fare map does: green near, then yellow,
+  // orange, red, and purple for nine or more. Each step is a price: they are told apart by hue.
+  z1: '#0b6e4f', z2: '#2fa35a', z3: '#a2c93a', z4: '#f2c12e', z5: '#f0892b', z6: '#d8482f', z7: '#a52a5a', z8: '#5b2370',
   // Ways of travelling, in the line chart, the headline and the map of the best way: one hue
   // each (on foot violet, bike ochre, e-bike cyan, public transport blue, P+Rail green, P+Ride
   // magenta, car orange), apart two by two for colour-blind readers too (dataviz validator, all

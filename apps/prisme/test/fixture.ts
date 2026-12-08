@@ -30,6 +30,8 @@ export function field(): Field {
     zones: u8(2, 2, 4, UN),
     // A second network (a site on the edge of two): only the far hectare is in it.
     zones2: u8(0, 0, 3, UN),
+    zoneId: u16(1, 1, 2, 0),
+    zoneId2: u16(0, 0, 1, 0),
     rail: u8(UN, UN, 44, 80),
     railAt: u8(UN, UN, 0, 0),
     rail2: u8(UN, UN, 45, UN),

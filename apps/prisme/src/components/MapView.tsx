@@ -3,6 +3,7 @@ import maplibregl, { type GeoJSONSource, type Map as MlMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { wgs84ToLv95 } from '@pareto/reach/geo';
 import { HectareLayer, type GridFrame } from '../lib/hectareLayer.js';
+import type { ZoneShapes } from '../lib/zoneMap.js';
 
 /** Switzerland, shown before a site is chosen. */
 const SWITZERLAND: [[number, number], [number, number]] = [[5.85, 45.75], [10.6, 47.9]];
@@ -55,6 +56,8 @@ export interface MapHandle {
   printFrame(on: boolean): void;
   /** A picture of the map once it has drawn what it was last given; null without a map. */
   capture(): Promise<Shot | null>;
+  /** The borders and names of the fare zones (lib/zoneMap.ts); null to take them away. */
+  setZones(shapes: ZoneShapes | null): void;
 }
 
 interface Props {
@@ -109,7 +112,35 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     // As soon as the style is read: the hectares do not wait for the tiles.
     m.once('style.load', () => {
       // Under the roads and the names: they stay readable over the hectares.
-      m.addLayer(layer.current, m.getLayer('tunnel_motorway_casing') ? 'tunnel_motorway_casing' : undefined);
+      const under = m.getLayer('tunnel_motorway_casing') ? 'tunnel_motorway_casing' : undefined;
+      m.addLayer(layer.current, under);
+      // The borders of the fare zones, over the hectares and under the roads; their names over all.
+      m.addSource('prisme-zone-lines', { type: 'geojson', data: EMPTY });
+      m.addLayer(
+        {
+          id: 'prisme-zone-lines',
+          type: 'line',
+          source: 'prisme-zone-lines',
+          layout: { 'line-join': 'round' },
+          paint: { 'line-color': '#1c1d1f', 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1, 10, 1.6, 13, 2.5] },
+        },
+        under,
+      );
+      m.addSource('prisme-zone-names', { type: 'geojson', data: EMPTY });
+      m.addLayer({
+        id: 'prisme-zone-names',
+        type: 'symbol',
+        source: 'prisme-zone-names',
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 7, 10, 11, 14],
+          // The bigger zones first, when names would overlap.
+          'symbol-sort-key': ['-', ['get', 'size']],
+          'text-padding': 4,
+        },
+        paint: { 'text-color': '#1c1d1f', 'text-halo-color': 'rgba(255,255,255,0.9)', 'text-halo-width': 1.6 },
+      });
       m.addSource('prisme-own', { type: 'geojson', data: EMPTY });
       m.addLayer({
         id: 'prisme-own',
@@ -273,6 +304,12 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
         window.setTimeout(() => {
           if (!taken) grab();
         }, 6000);
+      });
+    },
+    setZones(shapes) {
+      whenReady((m) => {
+        (m.getSource('prisme-zone-lines') as GeoJSONSource).setData(shapes?.lines ?? EMPTY);
+        (m.getSource('prisme-zone-names') as GeoJSONSource).setData(shapes?.names ?? EMPTY);
       });
     },
     setOwn(dots) {

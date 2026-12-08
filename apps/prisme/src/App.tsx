@@ -13,6 +13,7 @@ import { ParkTip } from './components/Charts.js';
 import { Computing, type Progress } from './components/Computing.js';
 import { Legend } from './components/Legend.js';
 import { MapView, type Hover, type MapHandle, type Shot } from './components/MapView.js';
+import { TONE2, zoneShapes, type ZoneShapes } from './lib/zoneMap.js';
 import { OwnDialog, type OwnData } from './components/OwnData.js';
 import { Panel } from './components/Panel.js';
 import { Seg } from './components/Seg.js';
@@ -36,11 +37,22 @@ const GROUPS: { id: 'best' | 'pt' | 'park' | 'car' | 'active'; layers: Layer[] }
 
 /** The colours of the map classes of a layer: 0 outside the count, then its classes, OTHER set apart, FAINT where nothing is counted. */
 function mapPalette(layer: Layer, alpha = 1): [number, number, number, number][] {
-  const out: [number, number, number, number][] = Array.from({ length: CLASSES }, () => [0, 0, 0, 0]);
+  const out: [number, number, number, number][] = Array.from({ length: CLASSES + 8 }, () => [0, 0, 0, 0]);
   layerSwatches(layer).forEach((s, i) => (out[i] = rgba(s, alpha)));
   out[SEL] = rgba('cell-sel', alpha);
   out[OTHER] = rgba('cell-dim', 0.5 * alpha);
   out[FAINT] = rgba('cell-base', 0.45 * alpha);
+  // The fare zones: each colour in a second tone too (lib/zoneMap.ts), lighter, or darker for the light ones.
+  if (layer === 'zones' || layer === 'zones2') {
+    layerSwatches(layer).forEach((sw, k) => {
+      if (k === 0) return;
+      const h = PALETTE[sw];
+      const rgb = [1, 3, 5].map((j) => parseInt(h.slice(j, j + 2), 16) / 255);
+      const light = 0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]! > 0.45;
+      const [r, g, b] = rgb.map((v) => (light ? v * 0.78 : v + (1 - v) * 0.38));
+      out[TONE2 + k] = [r! * alpha, g! * alpha, b! * alpha, alpha];
+    });
+  }
   return out;
 }
 
@@ -57,6 +69,14 @@ function save(blob: Blob, name: string): void {
 
 /** A name fit for a file: "CHUV, Lausanne" as "chuv-lausanne". */
 const slug = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'site';
+
+/** The classes of the map with the zones of `zones.second` in the second tone of their colour. */
+function toned(cls: Uint8Array, zones: ZoneShapes | null, ids: Uint16Array): Uint8Array {
+  if (!zones || zones.second.size === 0) return cls;
+  const out = cls.slice();
+  for (let i = 0; i < out.length; i++) if (out[i]! >= 1 && out[i]! <= 8 && zones.second.has(ids[i]!)) out[i] = TONE2 + out[i]!;
+  return out;
+}
 
 export function App() {
   const [lang, setLang] = useState<Lang>(readLang);
@@ -231,8 +251,11 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   /** Puts a layer on the map: the classes of the hectares, its car parks, the reader's places. */
   const paint = (m: MapHandle, layer: Layer, cls: Uint8Array, back: Uint8Array | null): void => {
     if (!field || !rows) return;
+    // On the layers of the fare zones, their borders and names, and every other zone of a colour in its second tone.
+    const zones = layer === 'zones' || layer === 'zones2' ? zoneShapes(field, layer === 'zones2', cls) : null;
+    m.setZones(zones);
     m.setPalette(mapPalette(layer, back ? 0.4 : 1));
-    m.setClasses(back ?? cls);
+    m.setClasses(back ?? toned(cls, zones, layer === 'zones2' ? field.zoneId2 : field.zoneId));
     // The car parks of the layer shown, sized by the people who gain through them.
     const list = layer === 'rail' ? rows.rail : layer === 'ride' ? rows.ride : [];
     m.setParks(

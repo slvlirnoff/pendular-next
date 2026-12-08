@@ -25,7 +25,7 @@ export function Legend({ layer, limit, ways = WAYS, network = '', own, beyond = 
         {banded && beyond && key('cell-base', t('band.beyond', { d: limit }))}
         {layer === 'best' && ways.map((w) => key(s[WAYS.indexOf(w) + 1]!, t(`best.${w}`)))}
         {layer === 'best' && key('cell-base', t('legend.none'))}
-        {(layer === 'zones' || layer === 'zones2') && [1, 2, 3, 4, 5].map((i) => key(s[i]!, t(`zone.c${i}` as Key)))}
+        {(layer === 'zones' || layer === 'zones2') && [1, 2, 3, 4, 5, 6, 7, 8].map((i) => key(s[i]!, t(`zone.c${i}` as Key)))}
         {(layer === 'zones' || layer === 'zones2') && key('cell-dim', t('zone.out', { network }))}
         {layer === 'ratio' && [0, 1, 2, 3, 4].map((i) => key(s[i + 1]!, t(`ratio.${i}` as Key)))}
         {(layer === 'rail' || layer === 'ride') && (
