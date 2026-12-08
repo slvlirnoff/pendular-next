@@ -35,7 +35,12 @@
 .rep-body h3 { margin-top: 4px; font-size: 14.5px; font-weight: 700; color: var(--accent); }
 .rep-lead { font-size: 15.5px; line-height: 1.4; color: var(--text-muted); }
 .rep-lead b { color: var(--text); }
-.rep-callout { padding: 6px 12px; background: var(--accent-tint); color: var(--accent); font-weight: 600; }
+.rep-callout { padding: 8px 12px; background: var(--accent-tint); font-size: 12.5px; display: grid; gap: 5px; }
+.rep-callout dl { margin: 0; display: grid; gap: 2px; }
+.rep-callout dl > div { display: grid; grid-template-columns: 40mm minmax(0, 1fr); gap: 0 10px; }
+.rep-callout dt { font-weight: 600; color: var(--accent); }
+.rep-callout dd { margin: 0; font-weight: 600; }
+.rep-callout p { color: var(--text-muted); }
 .rep-note { font-size: 12px; color: var(--text-subtle); }
 .rep-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 9mm; align-items: start; }
 .rep-cols.wide-left { grid-template-columns: minmax(0, 100mm) minmax(0, 1fr); }

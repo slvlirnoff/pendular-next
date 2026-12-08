@@ -187,7 +187,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
         <Chart key={dim} title={t('chart.zones', { network: net.label })} sub={t('chart.zones.sub')}>
           <Columns
             values={bins.map((x) => x.value)}
-            labels={bins.map((x) => x.label)}
+            labels={bins.map((x) => (x.key === 0 ? t('zones.out.short') : x.label))}
             label={t('chart.zones', { network: net.label })}
             unit={unit}
             tipOf={(i) => `${bins[i]!.key === 0 ? t('zone.out', { network: net.label }) : `${t('zones.col.z')}: ${bins[i]!.label}`}${bins[i]!.pass ? ` · ${t('zones.pass', { p: num(bins[i]!.pass!) })}` : ''}`}

@@ -264,7 +264,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   const [exportError, setExportError] = useState(false);
   const [report, setReport] = useState<{ maps: Partial<Record<Layer, Shot & { selected: boolean }>> } | { n: number; total: number } | null>(null);
   /** The name of what is counted: "Working age (20–64)", or the reader's file. */
-  const countedName = counted === 'own' ? (own?.name ?? '') : t(`dataset.${counted}`, { name: field?.meta.commuters?.name ?? '' });
+  const countedName = counted === 'own' ? t('dataset.ownName', { name: own?.name ?? '' }) : t(`dataset.${counted}`, { name: field?.meta.commuters?.name ?? '' });
   const siteName = setup.site?.name ?? '';
 
   const exportXlsx = async (): Promise<void> => {
@@ -505,12 +505,13 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
             view={view}
             weight={counted}
             counted={countedName}
-            total={counted === 'commuters' && field.meta.commuters ? w.about(field.meta.commuters.total) : own ? w.num(own.total) : ''}
+            total={counted === 'commuters' && field.meta.commuters ? w.about(field.meta.commuters.total) : counted === 'own' && own ? w.num(own.total) : ''}
             slices={slices}
             site={siteName}
             summary={t(`summary.${setup.dir}`, { from: setup.from, to: setup.to, day: day.toLowerCase() })}
             maps={report.maps}
             own={counted === 'own'}
+            list={counted === 'own' && own && ownOn ? { name: own.name, total: own.total, placed: ownOn.placed } : null}
             url={location.href}
             onClose={() => setReport(null)}
           />

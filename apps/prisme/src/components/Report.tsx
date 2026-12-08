@@ -30,6 +30,8 @@ export interface ReportProps {
   maps: Partial<Record<Layer, Shot & { selected: boolean }>>;
   /** The reader's places are on the maps. */
   own: boolean;
+  /** The reader's list, when it is what is counted: its file, what it counts and how much of it was placed. */
+  list: { name: string; total: number; placed: number } | null;
   url: string;
   onClose: () => void;
 }
@@ -75,7 +77,10 @@ export function Report(p: ReportProps) {
   const series = reachSeries(f, r, t);
   const ways = waysOf(view);
   const parks = parkRows(f, r);
-  const today = new Intl.DateTimeFormat(lang === 'fr' ? 'fr-CH' : 'en-GB', { dateStyle: 'long' }).format(new Date());
+  const long = new Intl.DateTimeFormat(lang === 'fr' ? 'fr-CH' : 'en-GB', { dateStyle: 'long' });
+  const today = long.format(new Date());
+  /** The day of the timetable, in words. */
+  const date = long.format(new Date(`${f.meta.date}T12:00:00`));
 
   // While the report is open, printing prints it and nothing of the page under it.
   useEffect(() => {
@@ -120,20 +125,42 @@ export function Report(p: ReportProps) {
   const facts: { name: string; text: string }[] = [
     { name: t('site'), text: p.site },
     { name: t('dir'), text: t(`dir.${f.meta.dir}`) },
-    { name: t('day'), text: `${t(`day.${f.meta.day}`)} (${f.meta.date})` },
+    { name: t('day'), text: `${t(`day.${f.meta.day}`)} (${date})` },
     { name: t(`window.${f.meta.dir}`), text: `${f.meta.from}–${f.meta.to}` },
     { name: t('dataset'), text: p.counted },
     ...settingLines(view, t),
-    ...sliceLines(slices, t, f).map((x) => ({ name: `${t('sel.label')}, ${x.name.toLowerCase()}`, text: x.text })),
   ];
+  const picked = sliceLines(slices, t, f);
+  // The minutes of the table and of the chart: to the maximum duration, and beyond it only
+  // where a figure still changes (with a selection made within that duration, none does).
+  const shown = (s: (typeof series)[number], m: number): string => about(s.cum[Math.min(m, s.until ?? FIELD_MAX_MIN)]!);
+  const steps: number[] = [];
+  for (const m of [...new Set([15, 30, 45, 60, 90, 120, D])].sort((a, b) => a - b)) if (m <= D || series.some((s) => shown(s, m) !== shown(s, steps.at(-1)!))) steps.push(m);
+  const end = steps.at(-1)!;
 
   const pages: { title: string; body: ReactNode }[] = [];
   pages.push({
     title: t('rep.overview'),
     body: (
       <>
-        <p className="rep-lead">{rich(t(`answer.${p.weight}`, { n: about(r.any), total: p.total, name: f.meta.commuters?.name ?? '', d: D }))}</p>
-        {cut && <p className="rep-callout">{rich(t('sel.count', { n: about(r.total), unit }))} {t('rep.sel.note')}</p>}
+        {cut ? (
+          <>
+            <p className="rep-lead">{rich(t(about(r.any) === about(r.total) ? 'rep.lead.sel.all' : 'rep.lead.sel', { n: p.total ? t('rep.of', { n: about(r.total), total: p.total }) : about(r.total), m: about(r.any), unit, d: D }))}</p>
+            <div className="rep-callout">
+              <dl>
+                {picked.map((x) => (
+                  <div key={x.name}>
+                    <dt>{x.name}</dt>
+                    <dd>{x.text}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p>{t('rep.sel.note')}</p>
+            </div>
+          </>
+        ) : (
+          <p className="rep-lead">{rich(t(`answer.${p.weight}`, { n: about(r.any), total: p.total, name: f.meta.commuters?.name ?? '', d: D }))}</p>
+        )}
         <h3>{t('x.asked')}</h3>
         <dl className="rep-facts two">
           {facts.map((x) => (
@@ -146,7 +173,7 @@ export function Report(p: ReportProps) {
         <div className="rep-cols wide-left">
           <div className="chart">
             <h3>{t('chart.reach')}</h3>
-            <ReachChart series={series} D={D} label={t('chart.reach')} onD={nothing} />
+            <ReachChart series={series} D={D} label={t('chart.reach')} onD={nothing} end={end} />
           </div>
           <div>
             <h3>{t('rep.ways', { d: D })}</h3>
@@ -168,7 +195,7 @@ export function Report(p: ReportProps) {
           <thead>
             <tr>
               <th>{t('table.within')}</th>
-              {[15, 30, 45, 60, 90, 120].map((m) => (
+              {steps.map((m) => (
                 <th key={m} className="num">
                   {t('min', { n: m })}
                 </th>
@@ -181,7 +208,7 @@ export function Report(p: ReportProps) {
                 <td>
                   <span className="sw" style={{ background: `var(--${s.color})` }} /> {s.name}
                 </td>
-                {[15, 30, 45, 60, 90, 120].map((m) => (
+                {steps.map((m) => (
                   <td key={m} className="num">
                     {m <= (s.until ?? FIELD_MAX_MIN) ? about(s.cum[m]!) : ''}
                   </td>
@@ -262,7 +289,7 @@ export function Report(p: ReportProps) {
           <div className="rep-cols">
             <div className="chart">
               <p>{t('chart.zones.sub')}</p>
-              <Columns values={z.bins.map((x) => x.value)} labels={z.bins.map((x) => x.label)} label={title} unit={unit} tipOf={() => ''} values3 picked={z.bins.flatMap((x, i) => (sel(z.dim).includes(x.key) ? [i] : []))} onPick={nothing} />
+              <Columns values={z.bins.map((x) => x.value)} labels={z.bins.map((x) => (x.key === 0 ? t('zones.out.short') : x.label))} label={title} unit={unit} tipOf={() => ''} values3 picked={z.bins.flatMap((x, i) => (sel(z.dim).includes(x.key) ? [i] : []))} onPick={nothing} />
             </div>
             <table className="rep-table">
               <thead>
@@ -319,7 +346,7 @@ export function Report(p: ReportProps) {
   const notes: [string, string][] = [
     [t('x.note.times'), t('rep.note.times', { from: f.meta.from, to: f.meta.to, step: f.meta.stepMin, max: FIELD_MAX_MIN, walk: WALK_MAX_MIN, bike: BIKE_MAX_MIN })],
     [t('tip.car'), t(`car.note.${f.meta.dir}`, { n: f.meta.parkMin })],
-    [t('group.active'), t('active.note')],
+    [t('group.active'), t('x.note.active')],
     [t('good.pt'), t('rep.note.good')],
     [t('group.park'), t('rep.note.parks', { g: PARK_MIN_GAIN_MIN })],
     [t('x.best'), t('x.note.best')],
@@ -327,9 +354,14 @@ export function Report(p: ReportProps) {
     [t('rep.note.count'), t('rep.note.count.what')],
   ];
   const sources: [string, string][] = [
-    [t('x.src.people'), t('x.src.people.what')],
-    ...(f.meta.commuters ? [[t('x.src.commuters'), t('x.src.commuters.what', { year: f.meta.commuters.year })] as [string, string]] : []),
-    [t('x.src.pt'), t('x.src.pt.what', { date: f.meta.date })],
+    // What is counted: the reader's file, or the statistics.
+    ...(p.list
+      ? [[t('x.sheet.own'), t('rep.src.own', { name: p.list.name, placed: num(p.list.placed), total: num(p.list.total) })] as [string, string]]
+      : [
+          [t('x.src.people'), t('x.src.people.what')] as [string, string],
+          ...(p.weight === 'commuters' && f.meta.commuters ? [[t('x.src.commuters'), t('x.src.commuters.what', { year: f.meta.commuters.year })] as [string, string]] : []),
+        ]),
+    [t('x.src.pt'), t('x.src.pt.what', { date })],
     [t('x.src.roads'), t('x.src.roads.what')],
   ];
   pages.push({
@@ -377,10 +409,8 @@ export function Report(p: ReportProps) {
           <Lattice />
           <div className="cover-title">
             <h1>{p.site}</h1>
-            <p className="cover-sub">{t('rep.sub')}</p>
-            <p className="cover-sub">
-              {p.summary} · {p.counted}
-            </p>
+            <p className="cover-sub">{p.summary}</p>
+            <p className="cover-sub">{p.counted}</p>
             <p className="wordmark">
               <Wordmark />
             </p>

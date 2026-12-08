@@ -305,11 +305,13 @@ pnpm tsx data/scripts/build-prisme-walks.ts    # the walks to every stop (5 minu
 - **Exports**, both made in the browser from the analysis shown, selection included. The
   workbook (`apps/prisme/src/lib/workbook.ts`, written by `apps/prisme/src/lib/xlsx.ts`) has
   one sheet for the settings, one per chart with its figures and a chart, one for the list of
-  one's own (every column of the file, then the place and the times of each row) and one row
+  one's own ("points analysed": every column of the file, then the place and the times of each row) and one row
   per hectare within the minutes allowed, with its municipality and every time: 200,000 rows
   and 19 MB for Zurich main station at 120 minutes, written in 10 seconds. The report
   (`apps/prisme/src/components/Report.tsx`) is a sheet per map with its charts, in the layout
-  of PathWorks Tech's documents, which the browser prints or saves as a PDF.
+  of PathWorks Tech's documents, which the browser prints or saves as a PDF. With a selection it
+  says what is selected and counts nothing else; its reach table and chart stop at the minutes
+  allowed when no figure changes beyond them.
 - **The address is the state**: site, direction, day, window, minutes allowed and accepted,
   limits, dataset, map layer and selection (`sel=best.3_chg.0.1`; not the car parks selected,
   whose numbers are those of one computation) are in the query string, so a link opens the

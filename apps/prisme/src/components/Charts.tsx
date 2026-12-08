@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { FIELD_MAX_MIN as END } from '@pareto/reach/types';
+import { FIELD_MAX_MIN as FIELD_END } from '@pareto/reach/types';
 import { share, useWords } from '../i18n/index.js';
 import { parkName, type ParkRow, type Series } from '../lib/figures.js';
 import type { Swatch } from '../lib/palette.js';
@@ -50,7 +50,9 @@ export function Chart({ title, sub, children }: { title: string; sub?: string; c
 }
 
 /** People within reach by minutes allowed, one line per way of travelling. A click sets the minutes allowed. */
-export function ReachChart({ series, D, label, onD }: { series: Series[]; D: number; label: string; onD: (minutes: number) => void }) {
+export function ReachChart({ series, D, label, onD, end: to = FIELD_END }: { series: Series[]; D: number; label: string; onD: (minutes: number) => void; end?: number }) {
+  // The last minute drawn: the whole field, or less where the lines have stopped rising (the report).
+  const END = Math.min(to, FIELD_END);
   const { t, num } = useWords();
   const tip = useTip();
   const [at, setAt] = useState<number | null>(null);
@@ -79,7 +81,7 @@ export function ReachChart({ series, D, label, onD }: { series: Series[]; D: num
           </g>
         );
       })}
-      {[0, 15, 30, 45, 60, 75, 90, 105, 120].map((m) => (
+      {[0, 15, 30, 45, 60, 75, 90, 105, 120].filter((m) => m <= END).map((m) => (
         <text key={m} x={X(m)} y={H - 6} textAnchor="middle">
           {m}
         </text>

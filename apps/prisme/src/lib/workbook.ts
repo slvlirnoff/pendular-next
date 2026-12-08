@@ -210,7 +210,7 @@ export function buildSheets(inp: WorkbookInput): Sheet[] {
     { head: t('dataset.senior'), width: 10, of: (i) => f.senior[i]! },
     { head: t('dataset.jobs'), width: 9, of: (i) => f.jobs[i]! },
     ...(m.commuters ? [{ head: t('dataset.commuters', { name: m.commuters.name }), width: 14, of: (i: number): Value => f.commuters[i]! }] : []),
-    ...(inp.own && inp.ownOn ? [{ head: inp.weight === 'own' ? inp.counted : t('x.sheet.own'), width: 12, of: (i: number): Value => inp.ownOn!.w[i]! }] : []),
+    ...(inp.own && inp.ownOn ? [{ head: t('x.sheet.own'), width: 12, of: (i: number): Value => inp.ownOn!.w[i]! }] : []),
   ];
   const centre = (i: number) => lv95ToWgs84(m.e0 + (f.x[i]! + 0.5) * m.cellM, m.n0 + (f.y[i]! + 0.5) * m.cellM);
   const round5 = (v: number): number => Math.round(v * 1e5) / 1e5;
@@ -253,13 +253,13 @@ export function buildSheets(inp: WorkbookInput): Sheet[] {
     [b(t('x.sheets'))],
     [t('x.sheets.charts'), t(cut ? 'x.sheets.charts.sel' : 'x.sheets.charts.what')],
     ...(inp.own && inp.ownOn ? [[t('x.sheet.own'), t('x.sheet.own.what')] as Cell[]] : []),
-    [t('x.sheet.hectares'), t('x.sheet.hectares.what', { n: reached.length })],
+    [t('x.sheet.hectares'), t('x.sheet.hectares.what', { n: reached.length, d: D })],
     [],
     [b(t('x.notes'))],
     [t('x.note.times'), t('x.note.times.what', { max: FIELD_MAX_MIN, walk: WALK_MAX_MIN, bike: BIKE_MAX_MIN })],
     [t('tip.car'), t(`car.note.${m.dir}`, { n: m.parkMin })],
-    [t('group.active'), t('active.note')],
-    [t('group.park'), t('parks.sub', { g: PARK_MIN_GAIN_MIN })],
+    [t('group.active'), t('x.note.active')],
+    [t('group.park'), t('rep.note.parks', { g: PARK_MIN_GAIN_MIN })],
     [t('x.best'), t('x.note.best')],
     ...(m.zones ? [[t('layer.zones'), t('x.note.zones')] as Cell[]] : []),
     [t('x.sheet.hectares'), t('x.note.hectares')],

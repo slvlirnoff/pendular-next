@@ -86,9 +86,9 @@ describe('the workbook', () => {
 
   it('keeps the rows of the list with their columns, and gives each the times of its hectare', () => {
     const sheets = buildSheets(input(VIEW, {}, true));
-    const own = rowsOf(named(sheets, 'Your list'));
+    const own = rowsOf(named(sheets, 'Points analysed'));
     const head = own[0] as string[];
-    expect(head.slice(0, 8)).toEqual(['id', 'lat', 'lon', 'team', 'Counted', 'Place', 'Latitude', 'Longitude']);
+    expect(head.slice(0, 8)).toEqual(['id', 'lat', 'lon', 'team', 'Counted', 'Location', 'Latitude', 'Longitude']);
     expect(own[1]!.slice(0, 6)).toEqual(['E1', '46.51965', '6.63275', 'A', 1, 'Located']);
     expect(own[1]![head.indexOf('Commune')]).toBe('Lausanne');
     expect(own[1]![head.indexOf('Public transport (min)')]).toBe(5);
@@ -97,7 +97,7 @@ describe('the workbook', () => {
     expect(own[2]).toHaveLength(8);
     // The hectares say how many of the list each holds.
     const h = rowsOf(named(sheets, 'Hectares'));
-    expect(h[1]![(h[0] as string[]).indexOf('staff')]).toBe(1);
+    expect(h[1]![(h[0] as string[]).indexOf('Points analysed')]).toBe(1);
   });
 
   it('is written in the language of the page', () => {
