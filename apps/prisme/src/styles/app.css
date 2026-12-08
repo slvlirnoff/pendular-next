@@ -180,6 +180,8 @@ th { font-weight: 600; color: var(--text-muted); }
 .tip-row img { flex: none; }
 .tip-kv { display: flex; align-items: center; gap: 6px; }
 .maplibregl-ctrl-group { border-radius: var(--radius-md) !important; box-shadow: var(--float) !important; }
+/* Before a result, the credit of the map under the zoom buttons, in the corner; with one, over them, beside the legend. */
+.map.is-home .maplibregl-ctrl-bottom-right { display: flex; flex-direction: column-reverse; align-items: flex-end; }
 
 /* --- dialog ---------------------------------------------------------------------------------- */
 .dialog-back { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(20, 23, 26, 0.4); }
