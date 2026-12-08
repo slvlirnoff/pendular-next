@@ -47,7 +47,7 @@ function took(s) {
 const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { timeZone: ZONE, weekday: 'short', day: 'numeric', month: 'short' });
 const clock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: ZONE, hour: '2-digit', minute: '2-digit' });
 const when = (iso) => (iso ? day(iso) + ', ' + clock(iso) : '');
-const WORD = { ok: 'done', failed: 'failed', running: 'running', silent: 'stopped', waiting: 'not reached' };
+const WORD = { ok: 'done', failed: 'failed', running: 'running', silent: 'stopped', waiting: 'pending' };
 
 /** A number or a word of a table or a tile; `unit` "bytes" is given a size. */
 function value(v, unit) {
@@ -80,7 +80,7 @@ function showList() {
   box.replaceChildren(
     ...list.runs.map((r) => {
       const st = statusOf(r);
-      const what = r.stamp === list.current ? 'served now' : st === 'failed' ? (r.failedStage ? r.failedStage + ': ' : '') + (r.why || 'failed') : st === 'ok' ? (list.kept.includes(r.stamp) ? 'kept, for a way back' : 'replaced since') : WORD[st];
+      const what = r.stamp === list.current ? 'live' : st === 'failed' ? (r.failedStage ? r.failedStage + ': ' : '') + (r.why || 'failed') : st === 'ok' ? (list.kept.includes(r.stamp) ? 'kept for rollback' : 'replaced') : WORD[st];
       return el(
         'a',
         { href: '#' + r.stamp, class: r.stamp === chosen ? 'on' : '', title: r.why },
@@ -91,10 +91,10 @@ function showList() {
       );
     }),
   );
-  if (!list.runs.length) box.append(el('p', { class: 'empty' }, 'No run yet.'));
+  if (!list.runs.length) box.append(el('p', { class: 'empty' }, 'No runs yet.'));
   const live = list.runs.find((r) => r.stamp === list.current);
-  $('served').textContent = live ? 'Served now: the release of ' + when(live.startedAt) + ' (' + live.stamp + ').' : 'The data behind Pareto, Paths and Prisme: every update, stage by stage.';
-  $('read').textContent = 'read at ' + clock(new Date().toISOString());
+  $('served').textContent = live ? 'Live data from ' + when(live.startedAt) + '.' : 'Data updates for Pareto, Paths and Prisme.';
+  $('read').textContent = 'Updated ' + clock(new Date().toISOString());
 }
 
 // ---- one run ------------------------------------------------------------------------------------
@@ -104,7 +104,7 @@ function runFrom(text) {
   const byId = new Map();
   const stage = (id) => {
     if (!byId.has(id)) {
-      const s = { id, title: id, status: 'running', numbers: [], files: [], tables: [], logs: [{ name: 'what it printed', file: id + '.txt' }] };
+      const s = { id, title: id, status: 'running', numbers: [], files: [], tables: [], logs: [{ name: 'Log', file: id + '.txt' }] };
       byId.set(id, s);
       run.stages.push(s);
     }
@@ -157,7 +157,7 @@ function filesTable(files) {
       'table',
       { class: 'files' },
       el('caption', { class: 'files' }, 'Files'),
-      el('thead', {}, el('tr', {}, el('th', {}, 'file'), el('th', { class: 'n' }, 'size'), el('th', {}, 'written'), sha && el('th', {}, 'sha256'), el('th', {}, 'what it is'))),
+      el('thead', {}, el('tr', {}, el('th', {}, 'file'), el('th', { class: 'n' }, 'size'), el('th', {}, 'modified'), sha && el('th', {}, 'sha256'), el('th', {}, 'description'))),
       el(
         'tbody',
         {},
@@ -210,14 +210,14 @@ function stageSection(stamp, s, runStatus) {
     }
     if (opened.get(key) !== i) return;
     if (text === null) {
-      logBox.replaceChildren(el('p', {}, 'Nothing was printed.'));
+      logBox.replaceChildren(el('p', {}, 'Empty log.'));
       return;
     }
     const lines = text.replace(/\n$/, '').split('\n');
     const shown = lines.slice(-LOG_LINES);
     const pre = el('pre', {}, shown.join('\n'));
     logBox.replaceChildren(
-      el('p', {}, lines.length > shown.length ? 'The last ' + shown.length + ' of ' + number.format(lines.length) + ' lines. ' : number.format(lines.length) + ' lines. ', el('a', { class: 'plain', href, target: '_blank', rel: 'noopener' }, 'The whole log')),
+      el('p', {}, lines.length > shown.length ? 'Last ' + shown.length + ' of ' + number.format(lines.length) + ' lines. ' : number.format(lines.length) + ' lines. ', el('a', { class: 'plain', href, target: '_blank', rel: 'noopener' }, 'Full log')),
       pre,
     );
     pre.scrollTop = pre.scrollHeight;
@@ -250,10 +250,10 @@ function showRun(summary, run) {
   const seconds = run.seconds ?? summary.seconds ?? (status === 'running' ? Math.round((Date.now() - Date.parse(summary.startedAt)) / 1000) : undefined);
   const about = [
     'started ' + when(summary.startedAt),
-    seconds !== undefined && (status === 'running' ? 'going for ' : 'took ') + took(seconds),
+    seconds !== undefined && (status === 'running' ? 'running for ' : 'took ') + took(seconds),
     run.prisme ? 'with Prisme' : run.stamp && 'without Prisme',
     run.motis && 'MOTIS ' + run.motis,
-    run.code && 'code ' + run.code,
+    run.code && 'commit ' + run.code.split(' ')[0],
   ].filter(Boolean);
   put(
     $('run'),
@@ -261,9 +261,9 @@ function showRun(summary, run) {
       'div',
       { class: 'head' },
       el('h2', {}, stamp),
-      el('span', { class: 'pill ' + status }, status === 'ok' ? 'succeeded' : status === 'silent' ? 'stopped without a word' : WORD[status] || status),
-      stamp === list.current && el('span', { class: 'pill live' }, 'served now'),
-      stamp !== list.current && list.kept.includes(stamp) && status === 'ok' && el('span', { class: 'pill' }, 'kept on the disk'),
+      el('span', { class: 'pill ' + status }, status === 'ok' ? 'done' : WORD[status] || status),
+      stamp === list.current && el('span', { class: 'pill live' }, 'live'),
+      stamp !== list.current && list.kept.includes(stamp) && status === 'ok' && el('span', { class: 'pill' }, 'kept for rollback'),
     ),
     el('p', { class: 'meta' }, about.join(' · ')),
     (run.why || summary.why) && el('p', { class: 'why' }, run.why || summary.why),
@@ -276,8 +276,11 @@ function showRun(summary, run) {
       }),
     ),
     run.stages.map((s) => stageSection(stamp, s, status)),
-    run.stages.length === 0 && el('p', { class: 'empty' }, 'Nothing written of this run yet.'),
+    run.stages.length === 0 && el('p', { class: 'empty' }, 'No stages yet.'),
   );
+  // A stage scrolled to lands below the stages pinned at the top, however many rows they take.
+  const rail = document.querySelector('.rail');
+  if (rail) document.documentElement.style.setProperty('--rail', rail.offsetHeight + 'px');
 }
 
 // ---- reading, again and again ---------------------------------------------------------------------
@@ -299,11 +302,11 @@ async function refresh(scrollTo) {
       else window.scrollTo(0, at);
       if ((run.done || statusOf(summary, run.lastAt)) === 'running') next = 8_000;
     } else {
-      $('run').replaceChildren(el('p', { class: 'empty' }, 'No run yet: the first deploy/update-data.sh writes one.'));
+      $('run').replaceChildren(el('p', { class: 'empty' }, 'No runs yet.'));
     }
   } catch (err) {
-    $('read').textContent = 'not read: ' + err.message;
-    if (!list.runs.length) $('run').replaceChildren(el('p', { class: 'empty' }, 'No run yet: the first deploy/update-data.sh writes one.'));
+    $('read').textContent = 'Could not load: ' + err.message;
+    if (!list.runs.length) $('run').replaceChildren(el('p', { class: 'empty' }, 'No runs yet.'));
   }
   timer = setTimeout(refresh, next);
 }

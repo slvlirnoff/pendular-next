@@ -31,7 +31,7 @@
   header.top p { margin: 0; color: var(--soft); }
   header.top .right { margin-left: auto; color: var(--soft); font-size: 13px; }
   .layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: calc(100vh - 62px); }
-  nav { border-right: 1px solid var(--line); padding: 14px 10px 40px; }
+  nav { border-right: 1px solid var(--line); padding: 14px 10px 40px; position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; }
   nav h2, section h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--soft); font-weight: 600; margin: 6px 10px 8px; }
   nav a { display: grid; grid-template-columns: 12px 1fr auto; gap: 2px 9px; align-items: center; padding: 8px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
   nav a:hover { background: var(--wash); }
@@ -51,12 +51,12 @@
   .head h2 { font-size: 26px; margin: 0; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
   .meta { color: var(--soft); margin: 6px 0 0; }
   .why { margin: 14px 0 0; padding: 10px 14px; border-radius: 8px; background: var(--bad-wash); color: var(--bad); font-weight: 550; }
-  .rail { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 8px; }
+  .rail { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 8px; position: sticky; top: 0; z-index: 5; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
   .rail a { display: flex; flex-direction: column; gap: 1px; min-width: 92px; padding: 7px 11px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--soft); color: inherit; text-decoration: none; font-size: 13px; }
   .rail a.ok { border-top-color: var(--ok); } .rail a.failed { border-top-color: var(--bad); background: var(--bad-wash); }
   .rail a.running { border-top-color: var(--run); background: var(--run-wash); }
   .rail a b { font-weight: 600; } .rail a span { color: var(--soft); font-variant-numeric: tabular-nums; }
-  section.stage { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin-top: 16px; padding: 16px 18px 14px; scroll-margin-top: 12px; }
+  section.stage { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin-top: 16px; padding: 16px 18px 14px; scroll-margin-top: calc(var(--rail, 80px) + 12px); }
   section.stage.failed { border-color: var(--bad); }
   section.stage > header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   section.stage > header h3 { font-size: 17px; margin: 0; font-weight: 620; text-transform: none; letter-spacing: 0; color: var(--ink); }
@@ -75,6 +75,7 @@
   td.f { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
   td.sha { font-family: var(--mono); font-size: 12px; color: var(--soft); white-space: nowrap; cursor: copy; }
   td.from { color: var(--soft); }
+  table:not(.files) td { white-space: nowrap; }
   .logs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
   button { font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 7px; border: 1px solid var(--line); background: var(--wash); color: inherit; cursor: pointer; }
   button:hover { border-color: var(--soft); } button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -85,7 +86,7 @@
   a.plain { color: inherit; }
   @media (max-width: 820px) {
     .layout { grid-template-columns: 1fr; }
-    nav { border-right: 0; border-bottom: 1px solid var(--line); max-height: 240px; overflow: auto; }
+    nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); max-height: 240px; overflow: auto; }
     main { padding: 18px 16px 60px; }
   }
 </style>
@@ -93,12 +94,12 @@
 <body>
 <header class="top">
   <h1>Data pipeline</h1>
-  <p id="served">The data behind Pareto, Paths and Prisme: every update, stage by stage.</p>
+  <p id="served">Data updates for Pareto, Paths and Prisme.</p>
   <span class="right" id="read"></span>
 </header>
 <div class="layout">
   <nav><h2>Runs</h2><div id="runs"></div></nav>
-  <main id="run"><p class="empty">Reading the runs…</p></main>
+  <main id="run"><p class="empty">Loading…</p></main>
 </div>
 <script src="pipeline.js"></script>
 </body>

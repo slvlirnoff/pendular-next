@@ -26,11 +26,11 @@ import zipfile
 
 # Where each download comes from, as a reader would name it.
 FROM = {
-    "gtfs.zip": "opentransportdata.swiss, timetable of the coming year (GTFS)",
-    "gtfs-2026.zip": "opentransportdata.swiss, timetable of the year ending (GTFS), its last days",
-    "switzerland-raw.osm.pbf": "planet.osm.ch, Switzerland with its surroundings (OpenStreetMap)",
-    "switzerland.osm.pbf": "the extracts merged, ways completed: what MOTIS and Valhalla read",
-    "bike-and-car-parking.json": "opentransportdata.swiss, bike and car parking at stations",
+    "gtfs.zip": "opentransportdata.swiss, GTFS timetable",
+    "gtfs-2026.zip": "opentransportdata.swiss, GTFS timetable 2026",
+    "switzerland-raw.osm.pbf": "planet.osm.ch, OpenStreetMap extract",
+    "switzerland.osm.pbf": "merged extract, input to MOTIS and Valhalla",
+    "bike-and-car-parking.json": "opentransportdata.swiss, station parking",
 }
 
 
@@ -55,7 +55,7 @@ def a_file(path, name=None, sha=True, source=None):
     out = {"name": name, "bytes": st.st_size, "modified": iso(st.st_mtime)}
     if sha:
         out["sha256"] = sha256(path)
-    source = source or FROM.get(name) or ("download.openstreetmap.fr, a French département beside Geneva" if name.startswith("extra-") else None)
+    source = source or FROM.get(name) or ("download.openstreetmap.fr, French border area" if name.startswith("extra-") else None)
     if source:
         out["from"] = source
     return out
@@ -108,7 +108,7 @@ def gtfs(root):
             rows.append([name, info.get("feed_version"), day(info.get("feed_start_date")), day(info.get("feed_end_date"))] + [rows_of(z, t) for t in tables])
     return {
         "files": listed,
-        "tables": [{"title": "What the timetables hold", "columns": ["file", "version", "first day", "last day"] + [t[:-4].replace("_", " ") for t in tables], "rows": rows}],
+        "tables": [{"title": "GTFS tables", "columns": ["file", "version", "first day", "last day"] + [t[:-4].replace("_", " ") for t in tables], "rows": rows}],
     }
 
 
@@ -121,7 +121,7 @@ def osm(root):
 
 
 def parking(root):
-    out = {"files": files(a_file(os.path.join(root, "raw", "bike-and-car-parking.json")), a_file(os.path.join(root, "build", "parking.json"), source="what the sites read: car parks and bike parking by station"))}
+    out = {"files": files(a_file(os.path.join(root, "raw", "bike-and-car-parking.json")), a_file(os.path.join(root, "build", "parking.json"), source="car and bike parking by station"))}
     try:
         with open(os.path.join(root, "build", "parking.json"), encoding="utf-8") as f:
             sites = json.load(f).get("sites", [])
@@ -155,26 +155,26 @@ def motis(root):
     # The ten biggest; the small ones as one line.
     if len(parts) > 11:
         rest = parts[10:]
-        parts = parts[:10] + [["%d smaller ones" % len(rest), sum(r[1] for r in rest), sum(r[2] for r in rest)]]
+        parts = parts[:10] + [["%d others" % len(rest), sum(r[1] for r in rest), sum(r[2] for r in rest)]]
     return {
-        "numbers": [number("all of MOTIS's data", total, "bytes"), number("files", count)],
+        "numbers": [number("total size", total, "bytes"), number("files", count)],
         # config.yml is left out: the release's own gets the shared-mobility contact later.
-        "files": files(a_file(os.path.join(data, "tt.bin"), source="the timetable as MOTIS serves it")),
-        "tables": [{"title": "What the import wrote (osr: the street graph; adr: the places typed; tiles: the map)", "columns": ["part", "bytes", "files"], "rows": parts}],
+        "files": files(a_file(os.path.join(data, "tt.bin"), source="MOTIS timetable")),
+        "tables": [{"title": "Import output (osr: street graph, adr: geocoder, tiles: map tiles)", "columns": ["part", "bytes", "files"], "rows": parts}],
     }
 
 
 def ids(root):
-    out = {"files": files(a_file(os.path.join(root, "build", "trip-ids.tsv"), source="journey ids of the service alerts, for the real-time gateway"))}
+    out = {"files": files(a_file(os.path.join(root, "build", "trip-ids.tsv"), source="trip IDs for service alerts"))}
     try:
         with open(os.path.join(root, "build", "trip-ids.tsv"), "rb") as f:
-            out["numbers"] = [number("journeys", sum(block.count(b"\n") for block in iter(lambda: f.read(1 << 20), b"")))]
+            out["numbers"] = [number("trips", sum(block.count(b"\n") for block in iter(lambda: f.read(1 << 20), b"")))]
     except OSError:
         pass
     try:
         with open(os.path.join(root, "build", "release.json"), encoding="utf-8") as f:
             tt = json.load(f).get("timetables", {})
-        out["tables"] = [{"title": "Timetables of the release", "columns": ["dataset", "version", "first day", "last day"], "rows": [[k, v.get("version"), v.get("firstDay"), v.get("lastDay")] for k, v in tt.items()]}]
+        out["tables"] = [{"title": "Timetables", "columns": ["dataset", "version", "first day", "last day"], "rows": [[k, v.get("version"), v.get("firstDay"), v.get("lastDay")] for k, v in tt.items()]}]
     except (OSError, ValueError):
         pass
     return out
@@ -182,7 +182,7 @@ def ids(root):
 
 def valhalla(root):
     tar = os.path.join(root, "valhalla", "tiles.tar")
-    out = {"files": files(a_file(tar, source="the road tiles, with the rush-hour speeds and the slopes"))}
+    out = {"files": files(a_file(tar, source="road tiles with rush-hour speeds and elevation"))}
     try:
         levels = {}
         with tarfile.open(tar) as t:
@@ -192,7 +192,7 @@ def valhalla(root):
                     n, b = levels.get(level, (0, 0))
                     levels[level] = (n + 1, b + m.size)
         out["numbers"] = [number("tiles", sum(n for n, _ in levels.values()))]
-        names = {"0": "0: motorways and trunk roads", "1": "1: main roads", "2": "2: every street and path"}
+        names = {"0": "0 (highways)", "1": "1 (arterial)", "2": "2 (local)"}
         out["tables"] = [{"title": "Tiles by level", "columns": ["level", "tiles", "bytes"], "rows": [[names.get(k, k), n, b] for k, (n, b) in sorted(levels.items())]}]
     except (OSError, tarfile.TarError):
         pass
@@ -201,7 +201,7 @@ def valhalla(root):
 
 def drives(root):
     path = os.path.join(root, "build", "prisme-drives.json")
-    out = {"files": files(a_file(path, source="the drive between every car park and the places around it"))}
+    out = {"files": files(a_file(path, source="drive times from each car park"))}
     try:
         with open(path, encoding="utf-8") as f:
             out["numbers"] = [number("car parks", len(json.load(f)))]
@@ -212,13 +212,13 @@ def drives(root):
 
 def walks(root):
     path = os.path.join(root, "build", "prisme-walks.bin")
-    out = {"files": files(a_file(path, source="the walk between every hectare and the stops around it"))}
+    out = {"files": files(a_file(path, source="walk times between hectares and nearby stops"))}
     try:
         with open(path, "rb") as f:
             head = f.read(8)
             if head[:4] == b"PWK1":
                 h = json.loads(f.read(struct.unpack("<I", head[4:])[0]))
-                out["numbers"] = [number("hectares", h.get("cells")), number("places with stops", h.get("places")), number("walks", h.get("pairs")), number("car parks", len(h.get("points") or {})), number("longest walk kept", h.get("maxMin"), "min")]
+                out["numbers"] = [number("hectares", h.get("cells")), number("places with stops", h.get("places")), number("pairs", h.get("pairs")), number("car parks", len(h.get("points") or {})), number("max walk", h.get("maxMin"), "min")]
     except (OSError, ValueError, struct.error):
         pass
     return out
@@ -228,7 +228,7 @@ def release(root):
     """The release as it will be served: every file at its top, and the whole of it."""
     total, count = tree_bytes(root)
     listed = [a_file(os.path.join(root, n), sha=False) for n in sorted(os.listdir(root)) if n != "config.yml"]
-    return {"numbers": [number("the release", total, "bytes"), number("files", count)], "files": files(*listed)}
+    return {"numbers": [number("total size", total, "bytes"), number("files", count)], "files": files(*listed)}
 
 
 STAGES = {"gtfs": gtfs, "osm": osm, "parking": parking, "motis": motis, "ids": ids, "valhalla": valhalla, "drives": drives, "walks": walks, "assemble": release}
