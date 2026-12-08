@@ -65,6 +65,7 @@ version. `fetch.sh` uses `latest`, which would let server and index drift apart.
    docker compose up -d
    docker compose ps          # motis becomes healthy after ~1 min, then app, then caddy
    curl -s https://pareto.example.ch/api/health
+   curl -s https://pareto.example.ch/api/health/services   # MOTIS and the others; more under "Health"
    ```
    Without a domain (`SITE_ADDRESS=localhost`) the site is at `https://localhost` with Caddy's local certificate.
 
@@ -146,6 +147,7 @@ answers "none" rather than exceed them. The price service prices one trip per re
 showing 5 connections costs 5 requests the first time.
 
 Check: `docker compose exec otd node -e "fetch('http://127.0.0.1:8090/status').then(r=>r.text()).then(console.log)"`
+(the gateway's own notes), or from outside `/api/health/realtime` and `/api/health/sources` ("Health" below).
 (what was fetched when, the budgets used), and in `docker compose logs motis` the lines
 `GTFS-RT update stats for tag=…`.
 
@@ -380,3 +382,30 @@ docker compose logs -f app            # also: motis, caddy
 docker compose ps
 docker compose restart app            # does NOT pick up new data; use update-data.sh
 ```
+
+### Health
+
+How the installation is doing, one address per question (`apps/api/src/health.ts`). They are
+public, like the rest of `/api/`, so that a monitor on another machine can read them; none gives
+a key, an address of a person or a path of the machine. Every answer has `ok`.
+
+| Address | Says | `ok` is false when |
+|---|---|---|
+| `/api/health` | the app answers (what the container's own check asks; asks nothing else) | never |
+| `/api/health/services` | MOTIS, the otd gateway, Valhalla (with Prisme): up or down, how fast, the app's memory and start | MOTIS or Valhalla is down: the answer is then **503**. The gateway down is listed in `down` only: the sites work without real time |
+| `/api/health/data` | the release (`release.json`: its name, the timetables' versions and days, written by `update-data.sh`), the days MOTIS can plan on and how many are left (`timetable.daysLeft`), each file of the release with its date and size, each dataset of the image with its year or date | a file or dataset is missing, or the timetable has no day left |
+| `/api/health/realtime` | each feed: when it was fetched (`ageS`), how much it holds, when MOTIS last took it (`takenAgoS`, by timetable year); what MOTIS shows (`motis`: of the next 40 departures at Zürich HB, how many carry real time); the shared-mobility feed (`sharedMobility.providers`) | a feed with a key is older than 5 minutes or was never fetched, or the gateway is down |
+| `/api/health/sources` | train formation, prices (OJP Fare), occupancy forecast: calls, answers, errors, the last of each and when, the last 20 outcomes, what the key's budget has left | a source is `failing` (its last calls all failed), or the forecast is missing or does not cover today |
+
+`/sources` makes no call to opentransportdata.swiss: the gateway notes how the calls made for
+travellers went (`apps/otd-gateway/src/calls.ts`) and this reads its notes, so a source nobody
+used since the gateway started is `idle`, not checked. A status there is `off` (no key), `idle`,
+`ok` (the last call was answered, even with "nothing for this train"), `unsteady` (the last one
+failed, others of the last five did not) or `failing`. The other addresses ask MOTIS, the gateway
+and Valhalla, at most once every 10 seconds each (once a minute for MOTIS's departures and
+shared mobility, and for the files), however often they are read.
+
+MOTIS does not say when it last took real time or shared mobility, so `/realtime` shows it from
+both sides: that MOTIS asked the gateway (it does once a minute per timetable year) and that
+departures carry real time. At night none may (`motis.status: "none"`) while the feeds are fine.
+`HEALTH_RT_STOP` names another station to look at.

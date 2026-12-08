@@ -1,4 +1,5 @@
 import { Budget } from './budget.js';
+import { Calls } from './calls.js';
 
 /**
  * Prices of trips: opentransportdata.swiss "OJP Fare" (the NOVA prices of Alliance SwissPass).
@@ -187,6 +188,8 @@ type Entry = { at: number; fare: TripFare | null };
 export class Fares {
   private cache = new Map<string, Entry>();
   private readonly budget: Budget;
+  /** How the calls to the service went (calls.ts): what /status says of it. */
+  private readonly calls: Calls;
   readonly state: { hasToken: boolean; requests: number; errors: number; overBudget: number; lastError?: string };
 
   constructor(
@@ -206,10 +209,11 @@ export class Fares {
   ) {
     this.budget = new Budget(opts.perMinute, opts.perDay, opts.now);
     this.state = { hasToken: !!opts.token, requests: 0, errors: 0, overBudget: 0 };
+    this.calls = new Calls(opts.now);
   }
 
   status() {
-    return { ...this.state, cached: this.cache.size, budget: this.budget.state };
+    return { ...this.state, cached: this.cache.size, budget: this.budget.state, calls: this.calls.state };
   }
 
   private now() {
@@ -262,11 +266,13 @@ export class Fares {
       const xml = await res.text();
       if (!res.ok) throw new Error(`HTTP ${res.status} ${xml.slice(0, 160)}`);
       const fare = parseFares(xml, () => trip.legs.length).get(trip.id) ?? null;
+      this.calls.answered(Date.now() - t0, !fare);
       if (process.env.FARES_LOG === '1') (this.opts.log ?? console.log)(`fares: ${trip.id} ${fare ? JSON.stringify(fare) : 'not priced'}, ${Date.now() - t0} ms`);
       return fare;
     } catch (e) {
       this.state.errors++;
       this.state.lastError = (e as Error).message;
+      this.calls.failed(this.state.lastError, Date.now() - t0);
       (this.opts.log ?? console.log)(`fares: ${this.state.lastError}`);
       return undefined;
     }
