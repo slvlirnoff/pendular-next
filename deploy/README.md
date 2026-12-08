@@ -172,7 +172,7 @@ container does not start without its data). With the overlay the script also, in
 
 | | |
 | --- | --- |
-| Memory | valhalla 0.4 GB of its own plus the packed tiles (0.8 GB) mapped from the disk, limit 2 GB (`VALHALLA_MEM`); app limit raised to 1 GB (`APP_MEM`): the grid of inhabited hectares and the last twelve results. With MOTIS (2 GB) and otd (0.5 GB) the stack wants an **8 GB VM** |
+| Memory | valhalla 0.4 GB of its own plus the packed tiles (0.8 GB) mapped from the disk, limit 2 GB (`VALHALLA_MEM`); app limit raised to 1 GB (`APP_MEM`): the grid of inhabited hectares and the last twelve results. MOTIS limit raised to 4 GB (`MOTIS_MEM`): a computation took it past 2 GB with two timetable years loaded. With otd (0.5 GB) the stack wants an **8 GB VM** |
 | CPU | a result takes about 7 seconds on 4 cores (MOTIS does most of it, about a hundred timetable searches); two are computed at once, the others wait. `VALHALLA_THREADS` (2) |
 | Disk | 0.8 GB more per release |
 | Data refresh | about 15 minutes longer; the tile build takes a few GB of memory for a few minutes (the swap file helps) |

@@ -10,6 +10,12 @@
 # road tiles with the rush-hour speeds (valhalla/) and the drives to the car parks
 # (prisme-drives.json) into the data release. See README.md, "Optional: Prisme".
 services:
+  # A Prisme computation asks MOTIS for about a hundred searches and a bike search to 20,000
+  # places: with the two timetable years of December loaded it went past 2 GB and was killed.
+  motis:
+    mem_limit: ${MOTIS_MEM:-4g}
+    memswap_limit: ${MOTIS_MEM:-4g}
+
   valhalla:
     build:
       context: ..
