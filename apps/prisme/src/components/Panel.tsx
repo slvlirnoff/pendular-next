@@ -290,10 +290,10 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
       <Chart title={t('chart.frq')} sub={t('chart.frq.sub')}>
         <Columns values={r.frq} labels={[0, 1, 2, 3, 4].map((i) => t(`frq.${i}` as Key))} label={t('chart.frq')} unit={unit} on={(i) => [0, 1, 2, 4, 6][i]! >= view.freq} tipOf={(i) => `${t('slice.frq')}: ${t(`frq.${i}` as Key)}`} values3 picked={sel('frq')} onPick={(i) => onSlice('frq', i)} />
       </Chart>
-      <Chart title={t('chart.rail')} sub={t('parks.sub.rail', { g: PARK_MIN_GAIN_MIN })}>
+      <Chart title={t('chart.rail')} sub={t('parks.sub', { g: PARK_MIN_GAIN_MIN })}>
         <ParkCard hue="a" car={r.railBeatsCar} pt={r.rail - r.railBeatsCar} pool={r.railPool} D={D} rowsTitle={t('parks.three')} rows={railRows} picked={sel('railPark')} onPick={(i) => onSlice('railPark', i)} classes={sel('railCls')} onClass={(i) => onSlice('railCls', i)} />
       </Chart>
-      <Chart title={t('chart.ride')} sub={hasRide ? t('parks.sub.ride', { g: PARK_MIN_GAIN_MIN }) : undefined}>
+      <Chart title={t('chart.ride')} sub={hasRide ? t('parks.sub', { g: PARK_MIN_GAIN_MIN }) : undefined}>
         {hasRide ? <ParkCard hue="k" car={r.rideBeatsCar} pt={r.ride - r.rideBeatsCar} pool={r.ridePool} D={D} rowsTitle={t('parks.each')} rows={rows.ride.sort(byPeople)} picked={sel('ridePark')} onPick={(i) => onSlice('ridePark', i)} classes={sel('rideCls')} onClass={(i) => onSlice('rideCls', i)} /> : <p>{t('ride.none')}</p>}
       </Chart>
     </div>
