@@ -245,6 +245,66 @@ Nothing else differs from Pareto: Paths uses the same base map (OpenFreeMap) and
 Its API (`/api/paths/…`) keeps nothing; the site sends positions and trip ends in request bodies
 and keeps the view after the `#` of the address, so the access log holds neither.
 
+## Optional: usage statistics (Umami)
+
+Counts the pages opened and what is done on the three sites, to see that the tools are used and
+how. [Umami](https://umami.is) (open source) runs here with its own Postgres: nothing goes to a
+third party, there is no cookie and nothing is stored in the browser.
+
+```sh
+cd deploy
+# .env: STATS_ADDRESS=stats.example.ch   (DNS to this VM), then:
+./setup-stats.sh
+docker compose up -d --build app caddy    # the sites that send, and Caddy's new routes
+```
+
+`setup-stats.sh` writes the secrets to `.env` (`UMAMI_APP_SECRET`, `UMAMI_DB_PASSWORD`,
+`UMAMI_ADMIN_PASSWORD`, and `COMPOSE_PROFILES=stats` so that the two services start with the
+others from then on), starts `umami` and `umami-db`, gives the dashboard's `admin` a password of
+its own in place of Umami's well-known first one, and creates the three sites (Pareto, Paths,
+Prisme). It can be run again. The dashboard is `https://<STATS_ADDRESS>/`, user `admin`, password
+`UMAMI_ADMIN_PASSWORD` of `.env`. Memory: about 200 MB for Umami and 40 MB for Postgres at rest
+(limits 768 MB and 512 MB).
+
+How it works: a page posts to `/_s/api/send` on its own host, and Caddy hands that to Umami
+(`Caddyfile`), so the pages' content security policy stays `'self'`. Without the `stats` profile
+that address answers 502 and the page stops sending after the first try. The sender is
+`apps/web/src/lib/track.ts`, used by the four sites; it replaces Umami's own script, which would
+send the address of the page with the places in it. A visit is held together by a hash of the
+visitor's address and browser that Umami computes and changes every month; the address itself is
+not kept.
+
+What is sent: the path of the page (never its query or what follows `#`), the language and
+screen size of the browser, the site a visitor came from (without its query), and these events.
+None holds a place, coordinates, a stop, a date or anything typed:
+
+| Site | Event | With |
+|---|---|---|
+| Pareto, both versions | `compare` | days a week, weekend or not, arrival window, age group, half fare, class, Vaud resident, car cost basis, found or failed, the wait as a range, number of options, kind of the cheapest and of the fastest; redesign: what asked for it (search, setting, link) |
+| | `option_open` | kind of the way opened, the sort order |
+| | `sort`, `tab`, `lang`, `example` | what was chosen (an example by its label) |
+| Pareto | `timetable_open`, `timetable` | direction, within zones or route, connections found |
+| | `departure_pick`, `show_on_map` | kind of the way shown |
+| Pareto redesign | `to_classic` | |
+| Paths | `plan_search` | now, leaving or arriving; the options that differ from the usual ones (`c1.slow.no-boat`); connections found |
+| | `place_select`, `plan_start` | kind of place and how it was chosen; which end |
+| | `trip_open`, `run_open` | changes, minutes, direct or not; mode of the vehicle |
+| | `locate` | what "My position" was for, given or refused |
+| | `share`, `ticket_click`, `pareto_open`, `lang`, `widget_search` | how it was shared; the language; which ends the embedded box had |
+| Prisme | `field` | direction, kind of day, window, from the form or a link, found or failed (and why), the wait as a range, fare zones or not, commuters counted or not, number of car parks |
+| | `field_cancel` | the wait as a range |
+| | `layer`, `weight` | the layer shown, the people counted |
+| | `view` | the control moved and its value once it rests (minutes, changes, frequency, bike on or off) |
+| | `select` | the chart or car-park list a selection was made in |
+| | `own_data` | size of the list and share not found, as ranges |
+| | `edit_setup`, `lang` | |
+
+Where a search is about (a municipality) is left out for now: it needs a floor under which a
+small municipality is not named.
+
+Paths' events are also announced on the page for a hosting site to count (`paths:track`, root
+README, "Counting use").
+
 ## Weekly data refresh
 
 `./update-data.sh` builds into `$DATA_DIR/releases/<timestamp>.partial`, then verifies: `parking.json`
@@ -298,12 +358,17 @@ memory limit in `compose.yml`, `./update-data.sh` rebuilds the data image and re
 
 Nothing personal is stored: the app keeps no database, no sessions, no logs of requests beyond the
 container stdout (Caddy access log, rotated by Docker at 3 x 10 MB). Everything is reproducible from
-the repository plus `update-data.sh`.
+the repository plus `update-data.sh`. The one exception is the usage statistics, when they are on:
+their counts live in the `umami_db` volume, and are lost with it.
 
 Worth keeping (all small): your `deploy/.env`, and the Caddy `caddy_data` volume (TLS account and
 certificates; losing it only means re-issuing, but Let's Encrypt has rate limits):
 ```sh
 docker run --rm -v pareto_caddy_data:/d -v "$PWD":/b alpine tar czf /b/caddy_data.tgz -C /d .
+```
+With the usage statistics on, their database too (the secrets it goes with are in `.env`):
+```sh
+docker compose exec -T umami-db pg_dump -U umami umami | gzip > umami.sql.gz
 ```
 Not worth backing up: `$DATA_DIR/releases` (rebuilt in ~10 minutes). Take a VM snapshot before
 big changes if you like.

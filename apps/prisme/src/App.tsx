@@ -18,6 +18,7 @@ import { Seg } from './components/Seg.js';
 import { Setup, type SetupValue } from './components/Setup.js';
 import { SliceChips } from './components/Slices.js';
 import { TipProvider, useTip } from './components/Tip.js';
+import { page as countPage, range, seconds, track, trackSettled } from '@web/lib/track.js';
 
 type Phase = 'setup' | 'computing' | 'result';
 /** The map layers, by what they are about: one button per group, and its layers beside it. */
@@ -48,7 +49,13 @@ export function App() {
   return (
     <I18n value={w}>
       <TipProvider>
-        <Page lang={lang} onLang={setLang} />
+        <Page
+          lang={lang}
+          onLang={(l) => {
+            track('lang', { to: l });
+            setLang(l);
+          }}
+        />
       </TipProvider>
     </I18n>
   );
@@ -84,7 +91,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askedSlices, field, view.bikeOn, view.ebikeOn]);
-  const run = useRef<{ abort: AbortController; timer: number } | null>(null);
+  const run = useRef<{ abort: AbortController; timer: number; asked: number } | null>(null);
 
   const stop = useCallback(() => {
     if (!run.current) return;
@@ -94,7 +101,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   }, []);
 
   const compute = useCallback(
-    async (s: SetupValue) => {
+    async (s: SetupValue, by: 'form' | 'link') => {
       if (!s.site) return setError('err.site');
       const span = Number(s.to.slice(0, 2)) * 60 + Number(s.to.slice(3)) - Number(s.from.slice(0, 2)) * 60 - Number(s.from.slice(3));
       if (!(span >= 15 && span <= 240)) return setError('err.window');
@@ -118,7 +125,9 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
         const c = queue.shift();
         if (c) m?.addHectares(c.x, c.y, c.pt.map(band), true);
       }, 90);
-      const mine = (run.current = { abort, timer });
+      const mine = (run.current = { abort, timer, asked: performance.now() });
+      // What was asked of the analysis, nothing of its site.
+      const about = { dir: s.dir, day: s.day, window: `${s.from}-${s.to}`, by };
       const req: FieldRequest = { lat: s.site.lat, lon: s.site.lon, dir: s.dir, day: s.day, from: s.from, to: s.to };
       let got: Field | null = null;
       let failed: Key | null = null;
@@ -144,10 +153,14 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
       if (run.current !== mine) return;
       clearInterval(timer);
       run.current = null;
+      const wait = seconds(performance.now() - mine.asked);
       if (got) {
+        const f = got as Field;
+        track('field', { ...about, ok: true, wait, zones: !!f.meta.zones, commuters: !!f.meta.commuters, railParks: f.railParks.length, rideParks: f.rideParks.length });
         setField(got);
         setPhase('result');
       } else {
+        track('field', { ...about, ok: false, wait, error: (failed ?? 'err.routing').slice(4) });
         m?.clearHectares();
         setError(failed ?? 'err.routing');
         setPhase('setup');
@@ -158,13 +171,14 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
 
   // An address that names a site is computed at once.
   useEffect(() => {
-    if (setup.site) void compute(setup);
+    if (setup.site) void compute(setup, 'link');
     return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     writeUrl(lang, phase === 'setup' ? null : setup, phase === 'result' ? view : undefined, weight, slices);
+    countPage();
   }, [lang, phase, setup, view, weight, slices]);
 
   // --- The result: what is counted, the count, the map --------------------------------------------
@@ -237,6 +251,8 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   /** A bar, a row or a car park clicked: into the selection (and the map shows what its chart counts), or out of it. */
   const toggle = (dim: Dim, value: number): void => {
     const had = slices[dim]?.includes(value) ?? false;
+    // Which chart or car-park list a selection is made in, not what is selected.
+    if (!had) track('select', { in: dim });
     setSlices((all) => {
       const next = had ? (all[dim] ?? []).filter((x) => x !== value) : [...(all[dim] ?? []), value];
       const { [dim]: _, ...rest } = all;
@@ -252,7 +268,15 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   const groups = GROUPS.map((g) => ({ ...g, layers: g.layers.filter((l) => l !== 'zones' || field?.meta.zones) }));
   const layer = view.layer;
   const group = groups.find((g) => g.layers.includes(layer)) ?? groups[0]!;
-  const setLayer = (l: Layer): void => setViewState((s) => ({ ...s, view: { ...s.view, layer: l } }));
+  const setLayer = (l: Layer): void => {
+    if (l !== layer) track('layer', { to: l });
+    setViewState((s) => ({ ...s, view: { ...s.view, layer: l } }));
+  };
+  /** A control of the panel moved: counted with its value once it rests (a slider is dragged through many). */
+  const setView = (v: typeof view): void => {
+    for (const k of ['D', 'cap', 'freq', 'walk', 'bike', 'ebike', 'bikeOn', 'ebikeOn'] as const) if (v[k] !== view[k]) trackSettled(`view.${k}`, 'view', { control: k, value: v[k] });
+    setViewState((s) => ({ ...s, view: v }));
+  };
   const day = t(`day.${setup.day}`);
   return (
     <div className={`app is-${phase}`}>
@@ -270,7 +294,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
               onGo={() => {
                 // Another analysis: the selection was about the last one.
                 setSlices({});
-                void compute(setup);
+                void compute(setup, 'form');
               }}
               error={error}
             />
@@ -281,6 +305,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
             name={setup.site?.name ?? ''}
             progress={progress}
             onCancel={() => {
+              if (run.current) track('field_cancel', { wait: seconds(performance.now() - run.current.asked) });
               stop();
               map.current?.clearHectares();
               setPhase('setup');
@@ -298,6 +323,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
                 type="button"
                 className="link"
                 onClick={() => {
+                  track('edit_setup');
                   tip.hide();
                   setPhase('setup');
                 }}
@@ -309,9 +335,12 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
               field={field}
               stats={result.stats}
               view={view}
-              onView={(v) => setViewState((s) => ({ ...s, view: v }))}
+              onView={setView}
               weight={counted}
-              onWeight={(wt) => setViewState((s) => ({ ...s, weight: wt }))}
+              onWeight={(wt) => {
+                if (wt !== counted) track('weight', { to: wt });
+                setViewState((s) => ({ ...s, weight: wt }));
+              }}
               own={own && ownOn ? { ...own, placed: ownOn.placed, outside: ownOn.outside } : null}
               onUpload={() => setUploading(true)}
               slices={slices}
@@ -357,6 +386,8 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
         <OwnDialog
           onClose={() => setUploading(false)}
           onDone={(d) => {
+            // How big the list is and how much of it was found, as ranges: nothing of what it holds.
+            track('own_data', { rows: range(d.total), missing: d.total > 0 ? `${Math.ceil((10 * d.missing) / d.total) * 10}%` : '0%' });
             setOwn(d);
             setViewState((s) => ({ ...s, weight: 'own' }));
             setUploading(false);

@@ -16,10 +16,30 @@
 		-Server
 	}
 
-	reverse_proxy app:8787 {
-		# Route computations can take a while; MOTIS itself times out at 90 s.
-		transport http {
-			response_header_timeout 100s
+	# Usage statistics (apps/web/src/lib/track.ts): the sites post what is done on them here, on
+	# their own host, and Caddy hands it to Umami (compose.yml, profile "stats"). Without Umami
+	# this answers 502 and the page stops sending.
+	@stats {
+		method POST
+		path /_s/api/send
+	}
+	handle @stats {
+		request_body {
+			max_size 16KB
+		}
+		rewrite * /api/send
+		reverse_proxy umami:3000 {
+			# The visitor's address as seen here, whatever the request claims (CLIENT_IP_HEADER).
+			header_up X-Stats-Client {remote_host}
+		}
+	}
+
+	handle {
+		reverse_proxy app:8787 {
+			# Route computations can take a while; MOTIS itself times out at 90 s.
+			transport http {
+				response_header_timeout 100s
+			}
 		}
 	}
 
@@ -44,4 +64,28 @@
 # prisme.example.ch; DNS to this VM; Prisme on: compose.prisme.yml). Served by the app (PRISME_HOST).
 {$PRISME_ADDRESS:prisme.localhost} {
 	import site ()
+}
+
+# The dashboard of the usage statistics (STATS_ADDRESS, e.g. stats.example.ch; DNS to this VM):
+# Umami, behind its own login. Without the "stats" profile there is nothing behind it (502).
+{$STATS_ADDRESS:stats.localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	reverse_proxy umami:3000 {
+		header_up X-Stats-Client {remote_host}
+	}
+
+	log {
+		output stdout
+		format console
+	}
 }

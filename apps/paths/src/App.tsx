@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LatLon } from '@pareto/engine/types';
 import type { Departure, PathsPlace, Trip, TripOptions, TripStop } from '@pareto/paths/types';
+import { encodeOptions } from '@pareto/paths/options';
 import { PLACE_ZOOM } from './config.js';
 import { asBase, I18n, LANGS, translator, type Lang } from './i18n/index.js';
 import { placeAt } from './lib/api.js';
@@ -10,6 +11,7 @@ import { remember } from './lib/recent.js';
 import { langFromPath, pageFromPath, pageHref, pageQuery, paretoTripHref } from './lib/route.js';
 import { toLocal } from './lib/time.js';
 import { track } from './lib/track.js';
+import { page as countPage } from '@web/lib/track.js';
 import { EMPTY_VIEW, fromQuery, samePlace, searchKey, toQuery, type TimeChoice, type View } from './lib/url.js';
 import { useTrips, type Loaded } from './lib/useTrips.js';
 import { useBoard } from './components/Departures.js';
@@ -44,6 +46,8 @@ export function App() {
   const page = pageFromPath(location.pathname);
   useEffect(() => {
     document.documentElement.lang = lang;
+    // The address has the new language by now: counted as a page of its own.
+    countPage();
   }, [lang]);
   return <I18n.Provider value={{ lang, t: asBase(t) }}>{page === 'widget' ? <Widget /> : <Planner lang={lang} onLang={setLang} />}</I18n.Provider>;
 }
@@ -120,7 +124,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
       setUnfolded(false);
       const ends = [v.from, v.to].flatMap((p) => (p ? [coordOf(p)] : []));
       look({ to: 'bounds', coords: open ? routeCoords(routeOfTrip(open)) : [...ends, ...loaded.trips.flatMap((x) => routeCoords(routeOfTrip(x)))] });
-      track({ event: 'plan_search', time: v.time.mode, options: toQuery({ ...EMPTY_VIEW, plan: true, options: v.options }).includes('o=') ? 1 : 0, results: loaded.trips.length });
+      track({ event: 'plan_search', time: v.time.mode, options: toQuery({ ...EMPTY_VIEW, plan: true, options: v.options }).includes('o=') ? 1 : 0, set: encodeOptions(v.options) || undefined, results: loaded.trips.length });
     },
     [go, look],
   );
@@ -207,10 +211,14 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
         const place: PathsPlace = { name: t('p.place.me'), kind: 'point', ...at };
         setLocating('idle');
         setMe(at);
+        track({ event: 'locate', target, ok: true });
         if (target === 'place') selectPlace(place, 'position', 'point');
         else setEnd(target, place);
       },
-      () => setLocating('denied'),
+      () => {
+        setLocating('denied');
+        track({ event: 'locate', target, ok: false });
+      },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
     );
   };
@@ -277,6 +285,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
     go({ ...view, ...part, trip: null }, 'replace');
   };
   const switchLang = (l: Lang) => {
+    track({ event: 'lang', to: l });
     onLang(l);
     history.replaceState(history.state, '', pageHref(l, toQuery(view)));
   };
@@ -468,7 +477,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
             )}
             <p className="credits">
               {view.from && view.to && (
-                <a className="credits-pareto" href={paretoTripHref(lang, { ...view.from, name: placeName(view.from, t) }, { ...view.to, name: placeName(view.to, t) }, (trip ?? loaded?.trips[0])?.arrival)}>
+                <a className="credits-pareto" href={paretoTripHref(lang, { ...view.from, name: placeName(view.from, t) }, { ...view.to, name: placeName(view.to, t) }, (trip ?? loaded?.trips[0])?.arrival)} onClick={() => track({ event: 'pareto_open' })}>
                   {t('p.pareto')}
                 </a>
               )}

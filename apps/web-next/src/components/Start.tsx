@@ -3,6 +3,7 @@ import type { SearchState } from '@web/lib/state.js';
 import { useI18n } from '../i18n/index.js';
 import { Swap } from './Icons.js';
 import { Situation } from './Situation.js';
+import { track } from '@web/lib/track.js';
 
 /** The first page: two places and one button. What the comparison assumes sits below, ready to change. */
 export function Start(props: { state: SearchState; onChange: (s: SearchState) => void; onSubmit: () => void; examples: { label: string; href: string }[] }) {
@@ -38,7 +39,7 @@ export function Start(props: { state: SearchState; onChange: (s: SearchState) =>
       <p className="examples">
         <span>{t('empty.title')} :</span>
         {props.examples.map((e) => (
-          <a key={e.label} href={e.href}>
+          <a key={e.label} href={e.href} onClick={() => track('example', { label: e.label })}>
             {e.label}
           </a>
         ))}
