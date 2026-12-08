@@ -38,7 +38,6 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
   const D = view.D;
   const commuters = field.meta.commuters;
   const unit = t(`unit.${weight}`, { name: commuters?.name ?? '' });
-  const limits = [view.cap < 3 ? t(`limit.cap${view.cap}` as Key) : '', view.freq ? t('limit.freq', { n: view.freq }) : ''].filter(Boolean).join(t('limit.and'));
   const hasRide = field.rideParks.length > 0;
   const series: Series[] = [
     // On foot and by bike the field stops before 90 minutes.
@@ -136,7 +135,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
       )}
 
       {weight === 'commuters' && commuters && (
-        <p className="note">{t('commuters.note', { year: commuters.year, rest: about(commuters.total - r.all), total: about(commuters.total) })}</p>
+        <p className="note">{t('commuters.note', { year: commuters.year })}</p>
       )}
       {sliced(slices) && (
         <p className="sel-line">
@@ -158,7 +157,6 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
             <span className="v">{about(x.value)}</span>
           </div>
         ))}
-        <p className="note">{t('ways.note')}</p>
       </div>
 
       <div className="ctl">
@@ -212,7 +210,6 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
             />
           </div>
         </div>
-        <p className="note">{t('good.def', { d: D, limits })}</p>
       </fieldset>
       <p className="note">{t(`car.note.${field.meta.dir}`, { n: field.meta.parkMin })}</p>
 
@@ -228,7 +225,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
         />
       </Chart>
       {zones && (
-        <Chart title={t('chart.zones', { network: zones.label })} sub={t('chart.zones.sub', { d: D })}>
+        <Chart title={t('chart.zones', { network: zones.label })} sub={t('chart.zones.sub')}>
           <Columns
             values={zoneBins.map((x) => x.value)}
             labels={zoneBins.map((x) => x.label)}
@@ -266,7 +263,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
           </details>
         </Chart>
       )}
-      <Chart title={t('chart.reach')} sub={t('chart.reach.sub', { walk: WALK_MAX_MIN, bike: BIKE_MAX_MIN, ebike: ebikeMinutes(BIKE_MAX_MIN) })}>
+      <Chart title={t('chart.reach')}>
         <ReachChart series={series} D={D} label={t('chart.reach')} onD={(m) => onView({ ...view, D: Math.max(15, Math.min(90, Math.round(m / 5) * 5)) })} />
         <FigureTable series={series} title={t('table.within')} />
       </Chart>
@@ -287,16 +284,16 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
       <Chart title={t('chart.ratio')} sub={t('chart.ratio.sub', { n: about(r.catch) })}>
         <RatioBar values={r.ratio} names={[0, 1, 2, 3, 4].map((i) => t(`ratio.${i}` as Key))} colors={['r1', 'r2', 'r3', 'r4', 'r5']} unit={unit} picked={sel('ratio')} onPick={(i) => onSlice('ratio', i)} />
       </Chart>
-      <Chart title={t('chart.chg')} sub={t('chart.chg.sub', { d: D })}>
+      <Chart title={t('chart.chg')} sub={t('chart.chg.sub')}>
         <Columns values={r.chg} labels={[0, 1, 2, 3].map((i) => t(`chg.${i}` as Key))} label={t('chart.chg')} unit={unit} on={(i) => i <= view.cap} tipOf={(i) => `${t('ctl.cap')}: ${t(`chg.${i}` as Key)}`} values3 picked={sel('chg')} onPick={(i) => onSlice('chg', i)} />
       </Chart>
-      <Chart title={t('chart.frq')} sub={t('chart.frq.sub', { d: D })}>
+      <Chart title={t('chart.frq')} sub={t('chart.frq.sub')}>
         <Columns values={r.frq} labels={[0, 1, 2, 3, 4].map((i) => t(`frq.${i}` as Key))} label={t('chart.frq')} unit={unit} on={(i) => [0, 1, 2, 4, 6][i]! >= view.freq} tipOf={(i) => `${t('slice.frq')}: ${t(`frq.${i}` as Key)}`} values3 picked={sel('frq')} onPick={(i) => onSlice('frq', i)} />
       </Chart>
-      <Chart title={t('legend.rail')} sub={t('parks.sub', { g: PARK_MIN_GAIN_MIN })}>
+      <Chart title={t('chart.rail')} sub={t('parks.sub.rail', { g: PARK_MIN_GAIN_MIN })}>
         <ParkCard hue="a" car={r.railBeatsCar} pt={r.rail - r.railBeatsCar} pool={r.railPool} D={D} rowsTitle={t('parks.three')} rows={railRows} picked={sel('railPark')} onPick={(i) => onSlice('railPark', i)} classes={sel('railCls')} onClass={(i) => onSlice('railCls', i)} />
       </Chart>
-      <Chart title={t('legend.ride')} sub={hasRide ? t('parks.sub', { g: PARK_MIN_GAIN_MIN }) : undefined}>
+      <Chart title={t('chart.ride')} sub={hasRide ? t('parks.sub.ride', { g: PARK_MIN_GAIN_MIN }) : undefined}>
         {hasRide ? <ParkCard hue="k" car={r.rideBeatsCar} pt={r.ride - r.rideBeatsCar} pool={r.ridePool} D={D} rowsTitle={t('parks.each')} rows={rows.ride.sort(byPeople)} picked={sel('ridePark')} onPick={(i) => onSlice('ridePark', i)} classes={sel('rideCls')} onClass={(i) => onSlice('rideCls', i)} /> : <p>{t('ride.none')}</p>}
       </Chart>
     </div>

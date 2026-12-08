@@ -16,13 +16,16 @@ button { cursor: pointer; }
 .stage { position: absolute; inset: 0; }
 /* Named twice: MapLibre's own sheet makes its container relative. */
 .map.map { position: absolute; inset: 0; background: var(--map-land); }
-.side { position: absolute; z-index: 5; top: 16px; left: 16px; width: min(400px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; display: grid; gap: 14px; padding: 18px 20px 20px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--float); }
+.side { position: absolute; z-index: 5; top: 16px; left: 16px; width: min(400px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px 20px 20px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--float); }
 .app.is-result { display: grid; grid-template-columns: 460px minmax(0, 1fr); }
 .app.is-result .stage { position: relative; inset: auto; }
 .app.is-result .side { position: relative; top: 0; left: 0; width: auto; max-height: none; height: 100dvh; align-content: start; border: 0; border-right: 1px solid var(--border-strong); border-radius: 0; box-shadow: none; }
 
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+/* The name as a wordmark, as in Paths: heavy, its first letter in the accent colour. */
+.head h1 { font-weight: 800; }
+.head h1::first-letter { color: var(--accent); }
 h2 { font-size: 17px; font-weight: 700; }
 .lede { color: var(--text-muted); }
 .note { font-size: 13px; color: var(--text-subtle); }
@@ -33,7 +36,7 @@ h2 { font-size: 17px; font-weight: 700; }
 .primary:hover { background: var(--accent-dark); }
 
 /* --- controls -------------------------------------------------------------------------------- */
-.setup, .result { display: grid; gap: 14px; }
+.setup, .result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .ctl { display: grid; gap: 6px; align-content: start; min-width: 0; }
 .lab { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .lab output { color: var(--text); }
@@ -41,6 +44,9 @@ h2 { font-size: 17px; font-weight: 700; }
 select, input[type='time'] { height: 40px; padding: 0 10px; background: var(--surface); border: 1px solid var(--border-control); border-radius: var(--radius-md); }
 select { width: 100%; }
 .window > div { display: flex; align-items: center; gap: 8px; }
+/* On a phone the two times share the width, so the card (and the site field) stays inside the screen. */
+.window { flex: 1 1 220px; }
+.window input { flex: 1 1 0; width: 0; min-width: 0; }
 .window span { color: var(--text-subtle); font-size: 14px; }
 input[type='range'] { width: 100%; height: 28px; margin: 0; accent-color: var(--accent); }
 .ticks { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-subtle); }

@@ -338,7 +338,6 @@ export function ParkCard({ hue, car, pt, pool, D, rows, rowsTitle, picked, onPic
   return (
     <div className="duo">
       <div>
-        <h4>{t('parks.of', { n: about(pool), d: D })}</h4>
         {stat(0, c1, t('gain.car'), car)}
         {stat(1, c2, t('gain.pt'), pt)}
       </div>
