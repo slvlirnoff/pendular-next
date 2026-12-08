@@ -51,7 +51,10 @@ select { width: 100%; }
 .window input { flex: 1 1 0; width: 0; min-width: 0; }
 .window span { color: var(--text-subtle); font-size: 14px; }
 input[type='range'] { width: 100%; height: 28px; margin: 0; accent-color: var(--accent); }
-.ticks { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-subtle); }
+/* Each value under the point of the slider where the thumb stands for it: the thumb (16 px in
+   the browsers) travels the width less its own, so the ends are half a thumb in. */
+.ticks { position: relative; height: 18px; font-size: 12px; color: var(--text-subtle); --thumb: 16px; }
+.ticks span { position: absolute; top: 0; left: calc(var(--thumb) / 2 + var(--at) * (100% - var(--thumb))); transform: translateX(-50%); }
 .seg { display: inline-flex; justify-self: start; max-width: 100%; overflow: hidden; background: var(--surface); border: 1px solid var(--border-control); border-radius: var(--radius-md); }
 .seg button { min-height: 38px; padding: 7px 12px; border: 0; background: transparent; color: var(--text-muted); font-size: 14px; white-space: nowrap; }
 .seg button + button { border-left: 1px solid var(--border); }

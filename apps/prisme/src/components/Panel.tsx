@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { BIKE_MAX_MIN, FIELD_MAX_MIN, PARK_MIN_GAIN_MIN, WALK_MAX_MIN, type Field } from '@pareto/reach/types';
 import { rich, useWords, type Key } from '../i18n/index.js';
 import type { Swatch } from '../lib/palette.js';
@@ -174,7 +175,9 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
         <input id="dur" type="range" min={15} max={FIELD_MAX_MIN} step={5} value={D} onChange={(e) => onView({ ...view, D: Number(e.target.value) })} />
         <div className="ticks" aria-hidden="true">
           {[15, 30, 45, 60, 75, 90, 105, 120].map((m) => (
-            <span key={m}>{m}</span>
+            <span key={m} style={{ '--at': (m - 15) / (FIELD_MAX_MIN - 15) } as CSSProperties}>
+              {m}
+            </span>
           ))}
         </div>
       </div>
