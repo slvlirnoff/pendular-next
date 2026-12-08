@@ -37,6 +37,9 @@ export interface RoadTimes {
   sections: number;
 }
 
+/** Valhalla's number for "no section": what the sections that leave the place have before them. */
+const NO_SECTION = 0x3fffffffffff;
+
 class Grow<T extends Float64Array | Float32Array | Uint32Array> {
   n = 0;
   constructor(public a: T) {}
@@ -150,10 +153,13 @@ export class SectionReader {
     // The time at the near end of each section: that of the section before it.
     const index = new Map<number, number>();
     for (let s = 0; s < n; s++) index.set(id[s]!, s);
+    // A section whose section before was left out (the same road the other way, told once) has
+    // no time for its near end: it keeps its own all along, a few seconds too many. Only the
+    // sections that leave the place itself start at zero.
     const near = new Float32Array(n);
     for (let s = 0; s < n; s++) {
       const before = index.get(pred[s]!);
-      near[s] = before === undefined ? 0 : Math.min(secs[before]!, secs[s]!);
+      near[s] = before !== undefined ? Math.min(secs[before]!, secs[s]!) : pred[s]! < 0 || pred[s]! >= NO_SECTION ? 0 : secs[s]!;
     }
     index.clear();
 

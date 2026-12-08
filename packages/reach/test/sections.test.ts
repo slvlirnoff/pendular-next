@@ -10,7 +10,10 @@ const ANSWER = JSON.stringify({
   features: [
     // Listed before the section it follows, as Valhalla may.
     feature([[6.6, 46.51], [6.61, 46.51]], 240, 2, 1),
-    feature([[6.6, 46.5], [6.6, 46.505], [6.6, 46.51]], 120, 1, 99),
+    // The section that leaves the site: nothing before it, in Valhalla's number for that.
+    feature([[6.6, 46.5], [6.6, 46.505], [6.6, 46.51]], 120, 1, 70368744177663),
+    // Far away, a section whose section before was not told (the same road the other way).
+    feature([[6.7, 46.6], [6.7, 46.61]], 3000, 7, 55),
   ],
   properties: { algorithm: 'dijkstras', note: 'a brace } and a bracket ] in a text' },
 });
@@ -25,10 +28,10 @@ function read(pieceBytes: number) {
 describe('the road sections reached', () => {
   it('reads the answer whole or in pieces of any size', () => {
     const whole = read(1 << 20);
-    expect(whole.sections).toBe(2);
+    expect(whole.sections).toBe(3);
     for (const size of [1, 7, 64, 200]) {
       const r = read(size);
-      expect(r.sections).toBe(2);
+      expect(r.sections).toBe(3);
       expect(Array.from(r.minutes)).toEqual(Array.from(whole.minutes));
     }
   });
@@ -41,6 +44,13 @@ describe('the road sections reached', () => {
     expect(roadMinutes(r, 46.5101, 6.605)!).toBeCloseTo(3, 1);
     // At the site itself.
     expect(roadMinutes(r, 46.5, 6.6)!).toBeLessThan(0.1);
+  });
+
+  it('gives a section whose section before is unknown its own time all along, not a time from zero', () => {
+    const r = read(50);
+    // 50 minutes at its far end, and at its near end too: not 0, nor 25 half way.
+    expect(roadMinutes(r, 46.6001, 6.7)!).toBeCloseTo(50, 1);
+    expect(roadMinutes(r, 46.605, 6.7)!).toBeCloseTo(50, 1);
   });
 
   it('reaches a road some hundred metres away, and gives no time beyond a kilometre', () => {
