@@ -187,7 +187,7 @@ if docker compose config --services | grep -qx valhalla; then PRISME=1; mkdir -p
 event "{\"t\":\"run\",\"stamp\":\"$STAMP\",\"at\":\"$STARTED\",\"prisme\":${PRISME:-0},\"motis\":\"$(js "${MOTIS_VERSION:-}")\",\"code\":\"$(js "$(git -C "$REPO_DIR" log -1 --format='%h %s' 2>/dev/null | cut -c1-90 || true)")\"}"
 summary running
 
-stage images "Images of the tools"
+stage images "Docker images"
 [ -z "$PRISME" ] || docker compose build valhalla
 # With the fork overlay, motis is a published image (no build): pull it instead, and the data
 # image takes its MOTIS binary from that same image.
@@ -218,12 +218,12 @@ in_data 'cd /pipeline/data/scripts && ./fetch.sh gtfs' || die "the timetables we
 [ -s "$NEW/raw/gtfs.zip" ] || die "gtfs.zip missing"
 facts gtfs
 
-stage osm "Streets (OpenStreetMap)"
+stage osm "OpenStreetMap"
 in_data 'cd /pipeline/data/scripts && ./fetch.sh osm' || die "the streets were not fetched or not put together"
 [ -s "$NEW/raw/switzerland.osm.pbf" ] || die "switzerland.osm.pbf missing"
 facts osm
 
-stage parking "Parking at stations"
+stage parking "Station parking"
 in_data 'cd /pipeline/data/scripts && ./fetch.sh parking && cd /pipeline && tsx data/scripts/build-parking.ts' || die "the parking was not fetched or not built"
 [ -s "$NEW/build/parking.json" ] || die "parking.json missing"
 docker compose --profile tools run --rm --no-deps --user "$(id -u):$(id -g)" \
@@ -233,7 +233,7 @@ docker compose --profile tools run --rm --no-deps --user "$(id -u):$(id -g)" \
     console.log("parking.json ok:", j.sites.length, "sites");' || die "parking.json: too few sites"
 facts parking
 
-stage motis "MOTIS: timetable, street graph, places"
+stage motis "MOTIS import"
 imported=0
 in_data 'cd /pipeline/data/motis && motis import -c config.yml -d data' || imported=$?
 # What MOTIS wrote of each part of its import, whether it ended well or not.
@@ -243,7 +243,7 @@ for f in config.yml tt.bin; do [ -s "$NEW/motis/$f" ] || die "MOTIS data incompl
 [ -d "$NEW/motis/osr" ] || die "MOTIS data incomplete: osr/ missing"
 facts motis
 
-stage ids "Journey ids and what the release is made of"
+stage ids "Trip IDs and release info"
 # Journey ids of the service alerts, for the otd service (from the timetables just imported).
 # release.json: what this release was built from, for /api/health/data; the release is good without it.
 in_data 'python3 /pipeline/data/scripts/build-trip-ids.py /pipeline/data/build/trip-ids.tsv
@@ -255,7 +255,7 @@ facts ids
 # throw-away Valhalla on those tiles (which also proves that they load and answer).
 if [ -n "$PRISME" ]; then
   VALHALLA_IMAGE="$(docker compose config --images valhalla)"
-  stage valhalla "Valhalla: road tiles, and six drives to check them"
+  stage valhalla "Valhalla road tiles"
   log "building Valhalla's road tiles (about 6 minutes)"
   # Built at the path where the service will read them (/data/valhalla): the service file names it.
   docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
@@ -286,7 +286,7 @@ if [ -n "$PRISME" ]; then
   docker exec "$VALHALLA_CHECK" python3 /pipeline/data/scripts/valhalla-check.py || die "new Valhalla failed the reference drives"
   facts valhalla
 
-  stage drives "Prisme: the drives to the car parks"
+  stage drives "Prisme: car park drive times"
   log "computing the drives to the car parks (5 to 10 minutes)"
   # In the network of that container, so that 127.0.0.1:8002 is the service.
   docker run --rm --network "container:$VALHALLA_CHECK" --user "$(id -u):$(id -g)" -e HOME=/tmp \
@@ -301,7 +301,7 @@ if [ -n "$PRISME" ]; then
     console.log("prisme-drives.json ok:", n, "car parks");' || die "prisme-drives.json missing or too small"
   facts drives
 
-  stage walks "Prisme: the walks to the stops"
+  stage walks "Prisme: walk times to stops"
   log "computing the walks to the stops (about 10 minutes)"
   docker run --rm --network "container:$VALHALLA_CHECK" --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -e PARKING_PATH=/pipeline/data/build/parking.json -e PRISME_WALKS_PATH=/pipeline/data/build/prisme-walks.bin \
@@ -317,7 +317,7 @@ if [ -n "$PRISME" ]; then
   mv "$NEW/build/prisme-walks.bin" "$NEW/prisme-walks.bin"
 fi
 
-stage assemble "The release put together"
+stage assemble "Assemble release"
 # Shared bikes: the import writes a fresh config.yml, so the shared-mobility feed is added to
 # each new release (its contact address comes from .env, never from the repository).
 if [ -n "${SHAREDMOBILITY_CONTACT:-}" ]; then
@@ -338,7 +338,7 @@ chmod -R a+rX "$NEW"
 facts assemble
 
 if [ -z "${SKIP_SMOKE:-}" ]; then
-  stage smoke "Test: a throw-away MOTIS on the new data"
+  stage smoke "Smoke test"
   log "smoke test: starting a throw-away MOTIS on the new data"
   # The image compose would run (the release build, or the fork image with the overlay).
   MOTIS_IMAGE="$(docker compose config --images motis)"
@@ -354,13 +354,13 @@ if [ -z "${SKIP_SMOKE:-}" ]; then
   [ "$hits" -gt 0 ] || die "new MOTIS geocoder returned nothing for 'Lausanne'"
   docker rm -f "$CHECK_NAME" >/dev/null
   log "smoke test ok ($hits geocoder hits)"
-  fact "places found for Lausanne" "$hits"
+  fact "geocoder results for Lausanne" "$hits"
 fi
 
 # ---- swap (nothing above this line has changed what is served) ----
-stage swap "Swap: the new release served"
+stage swap "Go live"
 PREVIOUS=$(readlink "$DATA_DIR/current" 2>/dev/null || true)
-fact "release before" "${PREVIOUS#releases/}"
+fact "previous release" "${PREVIOUS#releases/}"
 mv "$NEW" "$FINAL"
 ln -sfn "releases/$STAMP" "$DATA_DIR/current.tmp"
 mv -T "$DATA_DIR/current.tmp" "$DATA_DIR/current"
