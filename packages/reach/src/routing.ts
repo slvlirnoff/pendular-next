@@ -80,9 +80,9 @@ const ll = (p: LatLon) => ({ lat: Number(p.lat.toFixed(6)), lon: Number(p.lon.to
  * of about a hectare a cell: a tenth of a second for every hectare within an hour. By car a
  * raster as far as 90 minutes has cells of 550 by 380 m, so the answer is the road sections
  * reached, each with its time (sections.ts): a hectare takes the nearest point of a road.
- * A matrix, the places joined to their roads one by one, is kept for the prepared drives to the
- * car parks only: from a point inside Zurich's main station it reached 1 km on foot, and by car
- * it is over 3 minutes from the single route for 4 % of hectares.
+ * No matrix is asked (the places joined to their roads one by one): from a point inside Zurich's
+ * main station it reached 1 km on foot, by car it was over 3 minutes from the single route for
+ * 4 % of hectares, and it gave no time to places far by road.
  */
 export class MotisValhallaRouting implements ReachRouting {
   constructor(private readonly cfg: { motisUrl: string; valhallaUrl: string }) {}
@@ -122,9 +122,9 @@ export class MotisValhallaRouting implements ReachRouting {
 /**
  * How Valhalla is asked for each way of travelling.
  *
- * Car: the speeds at rush hour ("constrained"). The site, a car park and a place of a matrix are
- * joined to the nearest road a car can start from: not a motorway or an expressway, a ramp or a
- * tunnel that happens to pass by.
+ * Car: the speeds at rush hour ("constrained"). The site, or a car park, is joined to the nearest
+ * road a car can start from: not a motorway or an expressway, a ramp or a tunnel that happens to
+ * pass by.
  * Walk and bikes: the speed on the flat; Valhalla slows down uphill and speeds up downhill from
  * the slope of each section, so the way there and the way back differ. No boat is taken. The
  * bike is a plain one ridden at 16 km/h, the e-bike one assisted up to 25 km/h ridden at 22: the
@@ -200,26 +200,4 @@ export function valhallaSections(baseUrl: string, one: LatLon, towards: boolean,
     req.write(body);
     req.end();
   });
-}
-
-/** One Valhalla matrix between one place and many, in minutes. */
-export async function valhallaMatrix(baseUrl: string, one: LatLon, many: LatLon[], towards: boolean, way: keyof typeof VALHALLA_WAYS = 'car'): Promise<(number | null)[]> {
-  if (many.length === 0) return [];
-  const w = VALHALLA_WAYS[way];
-  const place = (p: LatLon) => ({ ...ll(p), ...(w.filter ? { search_filter: w.filter } : {}) });
-  const places = many.map(place);
-  const r = await callJson<{ sources_to_targets: { durations: (number | null)[][] } }>(
-    'POST',
-    new URL('/sources_to_targets', baseUrl),
-    JSON.stringify({
-      sources: towards ? places : [place(one)],
-      targets: towards ? [place(one)] : places,
-      costing: w.costing,
-      costing_options: { [w.costing]: w.options },
-      verbose: false,
-    }),
-  );
-  const d = r.sources_to_targets.durations;
-  const seconds = towards ? d.map((row) => row[0]) : (d[0] ?? []);
-  return seconds.map((s) => (typeof s === 'number' ? s / 60 : null));
 }

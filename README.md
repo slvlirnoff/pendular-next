@@ -208,7 +208,6 @@ It needs three things beyond what Pareto needs, all built once:
 pip install pyvalhalla                         # or any install of Valhalla 3.9: only its programs are used
 data/scripts/build-valhalla.sh                 # road tiles with the rush-hour speeds and the slopes (5 minutes, 1.6 GB; downloads 0.5 GB of terrain heights once)
 valhalla_service data/build/valhalla/valhalla.json 4 &        # port 8002; scripts/dev.sh starts this one
-valhalla_service data/build/valhalla/valhalla-near.json 4 &   # port 8003; only for the next line
 pnpm tsx data/scripts/build-prisme-drives.ts   # the drives to every car park (5 minutes): data/build/prisme-drives.json
 pnpm tsx data/scripts/build-prisme-walks.ts    # the walks to every stop (5 minutes): data/build/prisme-walks.bin
 ```
@@ -246,8 +245,9 @@ pnpm tsx data/scripts/build-prisme-walks.ts    # the walks to every stop (5 minu
   12 %, and a matrix of every hectare over 3 for 4 % (and it left out hectares more than
   95 km away by road). The search goes 10 minutes beyond the 90 asked; a hectare further by
   car has no car time. The site is joined to a road a car can start from: not a motorway or
-  an expressway, a ramp or a tunnel that passes by. The drives to the car parks are still a
-  matrix, by 1 km square.
+  an expressway, a ramp or a tunnel that passes by. The drives to the car parks are prepared
+  the same way, one search towards each car park, read by 1 km square at its busiest hectare
+  (`data/scripts/build-prisme-drives.ts`).
 - **The walk to a stop** is prepared, since it does not depend on the site
   (`data/scripts/build-prisme-walks.ts`, `packages/reach/src/walks.ts`): around every place
   with stops (the stops within the same 50 m, 42,000 places) Valhalla walks outward and

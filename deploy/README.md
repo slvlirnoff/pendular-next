@@ -171,14 +171,14 @@ container does not start without its data). With the overlay the script also, in
    the tiles into `valhalla/tiles.tar` (`data/scripts/build-valhalla.sh`, run inside the
    Valhalla image: about 6 minutes on 4 cores);
 2. starts a throw-away Valhalla on them, prints six reference drives against typical times, and
-   computes the drives to every car park into `prisme-drives.json` (about 10 minutes) and the
+   computes the drives to every car park into `prisme-drives.json` (one search of the road sections towards each car park: 5 to 10 minutes) and the
    walks to every stop, from the hectares and the car parks around it, into `prisme-walks.bin`
    (about 10 minutes, 50 MB);
 3. recreates `valhalla` with the other containers when the new release is swapped in.
 
 | | |
 | --- | --- |
-| Memory | valhalla: the car's answer is every road section reached, 150 to 200 MB a computation. Over 40 computations across the country, half of them two at once, it held 1.3 to 1.4 GB of its own without growing, and 3.9 GB at the peak with the tiles mapped from the disk (1.6 GB, given back under pressure): limit 5 GB (`VALHALLA_MEM`). Matrices of thousands of places are what made it grow (7 GB in trials); the app asks for none and the data update asks a throw-away container for them. app: 1.2 GB at the peak with two computations at once (the grid of inhabited hectares, the walks to the stops, the road sections being read, the last twelve results), limit 2 GB (`APP_MEM`). MOTIS limit raised to 4 GB (`MOTIS_MEM`): a computation took it past 2 GB with two timetable years loaded. With otd (0.5 GB) the limits add up to 11.5 GB: the stack wants a **12 GB VM**, 16 GB to be at ease |
+| Memory | valhalla: the car's answer is every road section reached, 150 to 200 MB a computation. Over 40 computations across the country, half of them two at once, it held 1.3 to 1.4 GB of its own without growing, and 3.9 GB at the peak with the tiles mapped from the disk (1.6 GB, given back under pressure): limit 5 GB (`VALHALLA_MEM`). Matrices of thousands of places are what made it grow (7 GB in trials): neither the app nor the data update asks for one any more. app: 1.2 GB at the peak with two computations at once (the grid of inhabited hectares, the walks to the stops, the road sections being read, the last twelve results), limit 2 GB (`APP_MEM`). MOTIS limit raised to 4 GB (`MOTIS_MEM`): a computation took it past 2 GB with two timetable years loaded. With otd (0.5 GB) the limits add up to 11.5 GB: the stack wants a **12 GB VM**, 16 GB to be at ease |
 | CPU | a result takes 5 to 10 seconds on 4 cores (the car search and its answer 4 to 9 of them, alongside about a hundred timetable searches by MOTIS); two are computed at once, the others wait, and two at once took 25 seconds each. `VALHALLA_THREADS` (2): each thread more adds to Valhalla's memory |
 | Disk | 0.8 GB more per release |
 | Data refresh | about 25 minutes longer; the tile build takes a few GB of memory for a few minutes (the swap file helps) |

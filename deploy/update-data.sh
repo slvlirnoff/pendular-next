@@ -139,13 +139,13 @@ if [ -n "$PRISME" ]; then
   rm -rf "$NEW/valhalla/tiles"
 
   log "starting a throw-away Valhalla on the new tiles"
-  # Both services in one container: the far one (:8002, as served) and the near one (:8003).
-  docker run -d --name "$VALHALLA_CHECK" --memory 3g \
+  # A search as far as a site's (the city car parks) holds 150 MB of road sections: 4 GB to be at ease.
+  docker run -d --name "$VALHALLA_CHECK" --memory 4g \
     -v "$NEW/valhalla:/data/valhalla:ro" -v "$REPO_DIR/data/scripts:/pipeline/data/scripts:ro" \
-    "$VALHALLA_IMAGE" sh -c 'valhalla_service /data/valhalla/valhalla-near.json 2 & exec valhalla_service /data/valhalla/valhalla.json 2' >/dev/null
+    "$VALHALLA_IMAGE" valhalla_service /data/valhalla/valhalla.json 2 >/dev/null
   ok=
   for _ in $(seq 1 30); do
-    if docker exec "$VALHALLA_CHECK" sh -c 'curl -fsS http://127.0.0.1:8002/status >/dev/null && curl -fsS http://127.0.0.1:8003/status >/dev/null' 2>/dev/null; then ok=1; break; fi
+    if docker exec "$VALHALLA_CHECK" sh -c 'curl -fsS http://127.0.0.1:8002/status >/dev/null' 2>/dev/null; then ok=1; break; fi
     [ "$(docker inspect -f '{{.State.Running}}' "$VALHALLA_CHECK")" = true ] || break
     sleep 2
   done
@@ -153,8 +153,8 @@ if [ -n "$PRISME" ]; then
   # Six reference drives at rush hour, against typical times: printed, for the log.
   docker exec "$VALHALLA_CHECK" python3 /pipeline/data/scripts/valhalla-check.py || die "new Valhalla failed the reference drives"
 
-  log "computing the drives to the car parks (about 10 minutes)"
-  # In the network of that container, so that 127.0.0.1:8002 and :8003 are the two services.
+  log "computing the drives to the car parks (5 to 10 minutes)"
+  # In the network of that container, so that 127.0.0.1:8002 is the service.
   docker run --rm --network "container:$VALHALLA_CHECK" --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -e PARKING_PATH=/pipeline/data/build/parking.json -e PRISME_DRIVES_PATH=/pipeline/data/build/prisme-drives.json \
     -v "$REPO_DIR/data/scripts:/pipeline/data/scripts:ro" \
@@ -178,7 +178,6 @@ if [ -n "$PRISME" ]; then
     console.log("prisme-drives.json ok:", n, "car parks");' || die "prisme-drives.json missing or too small"
   mv "$NEW/build/prisme-drives.json" "$NEW/prisme-drives.json"
   mv "$NEW/build/prisme-walks.bin" "$NEW/prisme-walks.bin"
-  rm -f "$NEW/valhalla/valhalla-near.json"
 fi
 
 # Shared bikes: the import writes a fresh config.yml, so the shared-mobility feed is added to

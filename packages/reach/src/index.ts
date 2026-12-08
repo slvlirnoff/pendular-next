@@ -1,7 +1,7 @@
 export * from './types.js';
 export * from './geo.js';
 export { loadGrid, gridFrom, type Ages, type Grid, type Square } from './grid.js';
-export { MotisValhallaRouting, valhallaMatrix, valhallaRaster, valhallaSections, callJson, VALHALLA_WAYS, type ReachRouting, type StopTime, type StreetMode } from './routing.js';
+export { MotisValhallaRouting, valhallaRaster, valhallaSections, callJson, VALHALLA_WAYS, type ReachRouting, type StopTime, type StreetMode } from './routing.js';
 export { computeField, checkRequest, fieldKey, dateOf, REACH_RULES, type ReachDeps, type ParkSite } from './field.js';
 export { encodeEvent, decodeEvent, type ReadEvent } from './wire.js';
 export { loadParkSites } from './parks.js';
