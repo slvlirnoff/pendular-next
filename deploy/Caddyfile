@@ -2,7 +2,24 @@
 # or "localhost" (default) -> Caddy's own local CA. Set it in .env.
 # The site, its headers and the proxy to the app; the argument: who may ask for the position.
 (site) {
-	encode zstd gzip
+	# Caddy's own list of types to compress leaves out NDJSON: Prisme's field (several MB, a seventh
+	# of it compressed) is NDJSON. Naming a list replaces Caddy's, so the other types are named too.
+	# A stream is still sent as it comes: the encoder flushes with the proxy.
+	encode zstd gzip {
+		match {
+			header Content-Type text/*
+			header Content-Type application/json*
+			header Content-Type application/x-ndjson*
+			header Content-Type application/geo+json*
+			header Content-Type application/manifest+json*
+			header Content-Type application/javascript*
+			header Content-Type application/xml*
+			header Content-Type application/xhtml+xml*
+			header Content-Type application/wasm*
+			header Content-Type image/svg+xml*
+			header Content-Type font/*
+		}
+	}
 
 	header {
 		Strict-Transport-Security "max-age=31536000"
