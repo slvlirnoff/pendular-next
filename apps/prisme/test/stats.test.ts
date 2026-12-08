@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FREQ_WALK, UNREACHED as UN, type Field } from '@pareto/reach/types';
 import { cellIndex, placeOnField, readRows } from '../src/lib/dataset.js';
-import { FAINT, OTHER, SEL, bestWay, changesOf, count, perHour, type View } from '../src/lib/stats.js';
+import { FAINT, OTHER, SEL, bestWay, changesOf, count, layerSwatches, perHour, type View } from '../src/lib/stats.js';
 
 /** Four hectares in a row: on foot, by a direct bus, far with a change, and one only the car reaches. */
 function field(): Field {
@@ -259,6 +259,32 @@ describe('count', () => {
     // 5 against 12: faster; 20 against 18: up to 1.5 times; 50 against 40: up to 1.5 times.
     expect(r.ratio).toEqual([100, 500, 0, 0, 0]);
     expect(Array.from(cls)).toEqual([1, 2, 2, 0]);
+  });
+
+  it('goes as far as two hours by car and by public transport', () => {
+    const f = field();
+    // The far hectare 100 minutes away by public transport, the last one 110 by car.
+    f.pt.set([100], 2);
+    f.pt1.set([100], 2);
+    f.pt2.set([100], 2);
+    f.car.set([55, 110], 2);
+    const cls = new Uint8Array(f.n);
+    const r = count(f, f.res, { ...VIEW, D: 120 }, cls);
+    expect(r.pt).toBe(600);
+    expect(r.car).toBe(1000);
+    expect(r.cumPt[90]).toBe(300);
+    expect(r.cumPt[120]).toBe(600);
+    expect(r.cumCar[120]).toBe(1000);
+    // The bar of 100 to 105 minutes, and the sixth band on the maps.
+    expect(r.dur).toHaveLength(24);
+    expect(r.dur[20]).toBe(300);
+    expect(Array.from(cls)).toEqual([1, 2, 6, 0]);
+    count(f, f.res, { ...VIEW, D: 120, layer: 'car' }, cls);
+    expect(Array.from(cls)).toEqual([1, 2, 4, 6]);
+    // 100 minutes against 55 by car: up to twice, no longer "none".
+    expect(count(f, f.res, { ...VIEW, layer: 'ratio' }, cls).ratio).toEqual([100, 200, 300, 0, 0]);
+    expect(layerSwatches('time')).toHaveLength(7);
+    expect(layerSwatches('bike')).toHaveLength(6);
   });
 
   it('says how a hectare is served', () => {

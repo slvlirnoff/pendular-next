@@ -271,7 +271,7 @@ if [ -n "$PRISME" ]; then
   rm -rf "$NEW/valhalla/tiles"
 
   log "starting a throw-away Valhalla on the new tiles"
-  # A search as far as a site's (the city car parks) holds 150 MB of road sections: 4 GB to be at ease.
+  # A search as far as a site's (the city car parks) holds 200 to 300 MB of road sections: 4 GB to be at ease.
   docker run -d --name "$VALHALLA_CHECK" --memory 4g \
     -v "$NEW/valhalla:/data/valhalla:ro" -v "$REPO_DIR/data/scripts:/pipeline/data/scripts:ro" \
     "$VALHALLA_IMAGE" valhalla_service /data/valhalla/valhalla.json 2 >/dev/null

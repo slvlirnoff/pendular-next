@@ -7,7 +7,7 @@ import type { ReachRouting } from './routing.js';
 import type { Commuting } from './commuters.js';
 import type { SiteZoning, Zoning } from './zones.js';
 import type { StopWalks } from './walks.js';
-import { BIKE_MAX_MIN, BadField, FREQ_WALK, PARK_MIN_GAIN_MIN, UNREACHED, WALK_MAX_MIN, type CarPark, type DayKind, type Field, type FieldEvent, type FieldRequest, type Stage } from './types.js';
+import { BIKE_MAX_MIN, BadField, FIELD_MAX_MIN, FREQ_WALK, PARK_MIN_GAIN_MIN, UNREACHED, WALK_MAX_MIN, type CarPark, type DayKind, type Field, type FieldEvent, type FieldRequest, type Stage } from './types.js';
 
 /** A car park the engine may send people through. */
 export interface ParkSite {
@@ -58,11 +58,12 @@ export const REACH_RULES = {
   walkDetour: 1.3,
   walkToStopMaxMin: PARETO_RULES.walkToStopMaxMin,
   walkAllWayMaxMin: PARETO_RULES.walkAllWayMaxMin,
-  /** Public transport is searched up to this; hectares are kept within keepMin by car or public transport. */
-  transitMaxMin: 120,
-  keepMin: 90,
-  /** By car the hectares within this distance as the crow flies read their time, of a search as far as keepMin. */
-  carMaxKm: 90,
+  /**
+   * Public transport is searched up to this; hectares are kept within keepMin by car or public
+   * transport. By car every hectare reads its time, of one search as far as keepMin.
+   */
+  transitMaxMin: FIELD_MAX_MIN,
+  keepMin: FIELD_MAX_MIN,
   /** On foot all the way, as its own way of coming (public transport keeps walkAllWayMaxMin). */
   walkMaxMin: WALK_MAX_MIN,
   /** The bike and the e-bike are each asked up to this far as the crow flies, and kept up to an hour. */
@@ -168,8 +169,8 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
   // --- Car, bike, e-bike and walk: one search each, started now and read after the timetable ------
   const distKm = new Float32Array(N);
   for (let c = 0; c < N; c++) distKm[c] = Math.hypot(g.e[c]! - site.e, g.n[c]! - site.n) / 1000;
-  /** The places asked: every hectare within maxKm, on its own. */
-  const places = (maxKm: number): Place[] => {
+  /** The places asked: every hectare within maxKm (all of them without), on its own. */
+  const places = (maxKm = Infinity): Place[] => {
     const out: Place[] = [];
     for (let c = 0; c < N; c++) if (distKm[c]! <= maxKm) out.push({ ...lv95ToWgs84(g.e[c]!, g.n[c]!), cells: [c] });
     return out;
@@ -181,7 +182,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
       for (const c of q.cells) each(c, d);
     });
   };
-  const carPlaces = places(R.carMaxKm);
+  const carPlaces = places();
   const bikePlaces = places(R.bikeMaxKm);
   const walkKm = (R.walkMaxMin * R.walkMPerMin) / 1000;
   const walkPlaces = places(walkKm);

@@ -1,4 +1,4 @@
-import type { DayKind, Direction } from '@pareto/reach/types';
+import { FIELD_MAX_MIN, type DayKind, type Direction } from '@pareto/reach/types';
 import type { SetupValue } from '../components/Setup.js';
 import { DEFAULT_WINDOW } from '../components/Setup.js';
 import { isLang, type Lang } from '../i18n/index.js';
@@ -46,7 +46,7 @@ export function readView(): { view: View; weight: Weight } {
   };
   return {
     view: {
-      D: d >= 15 && d <= 90 && d % 5 === 0 ? d : V.D,
+      D: d >= 15 && d <= FIELD_MAX_MIN && d % 5 === 0 ? d : V.D,
       cap: ([0, 1, 2, 3].includes(cap) ? cap : V.cap) as View['cap'],
       freq: ([0, 2, 4].includes(freq) ? freq : V.freq) as View['freq'],
       walk: minutes('walk', 45, V.walk),

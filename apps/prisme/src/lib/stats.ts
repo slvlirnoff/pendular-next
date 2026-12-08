@@ -1,4 +1,4 @@
-import { FREQ_WALK, PARK_MIN_GAIN_MIN, UNREACHED as UN, type Field } from '@pareto/reach/types';
+import { FIELD_MAX_MIN as MAX, FREQ_WALK, PARK_MIN_GAIN_MIN, UNREACHED as UN, type Field } from '@pareto/reach/types';
 import type { Swatch } from './palette.js';
 
 export type Layer = 'best' | 'time' | 'zones' | 'zones2' | 'ratio' | 'rail' | 'ride' | 'car' | 'bike' | 'ebike' | 'walk';
@@ -44,7 +44,8 @@ export const ZONES_MORE = 9;
 export const sliced = (s: Slices): boolean => DIMS.some((d) => (s[d]?.length ?? 0) > 0);
 
 /**
- * Map class of a hectare: 0 outside the count, 1 to 7 a band or class of the layer, SEL in the
+ * Map class of a hectare: 0 outside the count, 1 to 7 a band or class of the layer (six time
+ * bands, seven ways of coming), SEL in the
  * selection but outside what the layer counts, OTHER set apart (outside the fare network),
  * FAINT nothing counted there, or not in the selection.
  */
@@ -95,7 +96,7 @@ export interface Stats {
   ridePool: number;
   ride: number;
   rideBeatsCar: number;
-  /** By minute allowed, 0 to 90, cumulated. */
+  /** By minute allowed, 0 to FIELD_MAX_MIN, cumulated. */
   cumPt: Float64Array;
   cumCar: Float64Array;
   cumWalk: Float64Array;
@@ -122,15 +123,20 @@ export interface Stats {
   rideAloneCar: Float64Array;
 }
 
-export const band = (t: number): number => (t <= 15 ? 1 : t <= 30 ? 2 : t <= 45 ? 3 : t <= 60 ? 4 : 5);
-/** 0 faster, 1 up to 1.5 times, 2 up to twice, 3 more than twice, 4 none within 90 minutes. */
-export const ratioClass = (p: number, k: number): number => (p > 90 ? 4 : p <= k ? 0 : p <= k * 1.5 ? 1 : p <= k * 2 ? 2 : 3);
+/** The time bands of the map: up to 15, 30, 45, 60, 90 and 120 minutes. */
+export const BAND_FROM = [0, 15, 30, 45, 60, 90] as const;
+export const band = (t: number): number => (t <= 15 ? 1 : t <= 30 ? 2 : t <= 45 ? 3 : t <= 60 ? 4 : t <= 90 ? 5 : 6);
+/** The 5-minute steps of the chart by duration. */
+export const DUR_STEPS = MAX / 5;
+/** 0 faster, 1 up to 1.5 times, 2 up to twice, 3 more than twice, 4 none within FIELD_MAX_MIN. */
+export const ratioClass = (p: number, k: number): number => (p > MAX ? 4 : p <= k ? 0 : p <= k * 1.5 ? 1 : p <= k * 2 ? 2 : 3);
 
 /** The colours of the classes of a layer, by class (index 0: outside the count). */
 export function layerSwatches(layer: Layer): Swatch[] {
   if (layer === 'best') return ['cell-base', ...WAYS.map((w) => WAY_COLOR[w])];
   const p = layer === 'time' ? 't' : layer === 'car' ? 'c' : layer === 'bike' || layer === 'ebike' ? 'b' : layer === 'ratio' ? 'r' : layer === 'rail' ? 'a' : layer === 'ride' ? 'k' : 'v';
-  const n = layer === 'rail' || layer === 'ride' ? 2 : 5;
+  // By public transport and by car the field goes as far as the sixth band; on foot and by bike not.
+  const n = layer === 'rail' || layer === 'ride' ? 2 : layer === 'time' || layer === 'car' ? 6 : 5;
   return ['cell-base', ...Array.from({ length: n }, (_, i) => `${p}${i + 1}` as Swatch)];
 }
 
@@ -210,9 +216,9 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     all: 0, total: 0, pt: 0, car: 0, walk: 0, bike: 0, ebike: 0, withRail: 0, withRide: 0, parkRide: 0, any: 0, best: [0, 0, 0, 0, 0, 0, 0],
     zone: new Array<number>(14).fill(0), zone2: new Array<number>(14).fill(0), catch: 0, ratio: [0, 0, 0, 0, 0],
     railPool: 0, rail: 0, railBeatsCar: 0, ridePool: 0, ride: 0, rideBeatsCar: 0,
-    cumPt: new Float64Array(92), cumCar: new Float64Array(92), cumWalk: new Float64Array(92), cumBike: new Float64Array(92), cumEbike: new Float64Array(92),
-    cumRail: new Float64Array(92), cumRide: new Float64Array(92),
-    dur: new Float64Array(18), chg: [0, 0, 0, 0], frq: [0, 0, 0, 0, 0],
+    cumPt: new Float64Array(MAX + 1), cumCar: new Float64Array(MAX + 1), cumWalk: new Float64Array(MAX + 1), cumBike: new Float64Array(MAX + 1), cumEbike: new Float64Array(MAX + 1),
+    cumRail: new Float64Array(MAX + 1), cumRide: new Float64Array(MAX + 1),
+    dur: new Float64Array(DUR_STEPS), chg: [0, 0, 0, 0], frq: [0, 0, 0, 0, 0],
     railParks: new Float64Array(f.railParks.length), railAlone: new Float64Array(f.railParks.length), railAloneCar: new Float64Array(f.railParks.length),
     rideParks: new Float64Array(f.rideParks.length), rideAlone: new Float64Array(f.rideParks.length), rideAloneCar: new Float64Array(f.rideParks.length),
   };
@@ -241,7 +247,7 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     // Where the hectare falls in each chart, -1 where the chart does not count it.
     const kZone = t <= D && z !== UN ? Math.min(z, ZONES_MORE) : -1;
     const kZone2 = t <= D && z2 !== UN ? Math.min(z2, ZONES_MORE) : -1;
-    const kDur = t <= 90 ? Math.min(17, Math.floor(t / 5)) : -1;
+    const kDur = t <= MAX ? Math.min(DUR_STEPS - 1, Math.floor(t / 5)) : -1;
     const kRatio = k <= 60 ? rc : -1;
     const kChg = f.pt0[i]! <= D ? 0 : f.pt1[i]! <= D ? 1 : f.pt2[i]! <= D ? 2 : f.pt[i]! <= D ? 3 : -1;
     const c2 = f.freq[i]!;
@@ -359,13 +365,13 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     r.total += wi;
     const bestRail = gains(a, t) ? a : t;
     const bestRide = gains(p, t) ? p : t;
-    if (t <= 90) r.cumPt[t]! += wi;
-    if (k <= 90) r.cumCar[k]! += wi;
-    if (wk <= 90) r.cumWalk[wk]! += wi;
-    if (b <= 90) r.cumBike[b]! += wi;
-    if (eb <= 90) r.cumEbike[eb]! += wi;
-    if (bestRail <= 90) r.cumRail[bestRail]! += wi;
-    if (bestRide <= 90) r.cumRide[bestRide]! += wi;
+    if (t <= MAX) r.cumPt[t]! += wi;
+    if (k <= MAX) r.cumCar[k]! += wi;
+    if (wk <= MAX) r.cumWalk[wk]! += wi;
+    if (b <= MAX) r.cumBike[b]! += wi;
+    if (eb <= MAX) r.cumEbike[eb]! += wi;
+    if (bestRail <= MAX) r.cumRail[bestRail]! += wi;
+    if (bestRide <= MAX) r.cumRide[bestRide]! += wi;
     if (t <= D) r.pt += wi;
     if (way >= 0) r.any += wi;
     if (railOk || rideOk) r.parkRide += wi;
@@ -376,7 +382,7 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     if (k <= D) r.car += wi;
     if (b <= maxBike) r.bike += wi;
   }
-  for (const a of [r.cumPt, r.cumCar, r.cumWalk, r.cumBike, r.cumEbike, r.cumRail, r.cumRide]) for (let m = 1; m < 92; m++) a[m]! += a[m - 1]!;
+  for (const a of [r.cumPt, r.cumCar, r.cumWalk, r.cumBike, r.cumEbike, r.cumRail, r.cumRide]) for (let m = 1; m <= MAX; m++) a[m]! += a[m - 1]!;
   return r;
 }
 

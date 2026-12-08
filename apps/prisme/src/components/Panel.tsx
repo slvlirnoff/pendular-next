@@ -1,4 +1,4 @@
-import { BIKE_MAX_MIN, PARK_MIN_GAIN_MIN, WALK_MAX_MIN, type Field } from '@pareto/reach/types';
+import { BIKE_MAX_MIN, FIELD_MAX_MIN, PARK_MIN_GAIN_MIN, WALK_MAX_MIN, type Field } from '@pareto/reach/types';
 import { rich, useWords, type Key } from '../i18n/index.js';
 import type { Swatch } from '../lib/palette.js';
 import { WAYS, WAY_COLOR, ZONES_MORE, limitOf, sliced, waysOf, type Dim, type Slices, type Stats, type View, type Weight } from '../lib/stats.js';
@@ -43,7 +43,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
   const unit = t(`unit.${weight}`, { name: commuters?.name ?? '' });
   const hasRide = field.rideParks.length > 0;
   const series: Series[] = [
-    // On foot and by bike the field stops before 90 minutes.
+    // On foot and by bike the field stops before two hours.
     { color: 'm-walk', name: t('s.walk'), end: t('e.walk'), cum: r.cumWalk, until: WALK_MAX_MIN },
     { color: 'm-bike', name: t('s.bike'), end: t('e.bike'), cum: r.cumBike, until: BIKE_MAX_MIN },
     { color: 'm-ebike', name: t('s.ebike'), end: t('e.ebike'), cum: r.cumEbike, until: BIKE_MAX_MIN },
@@ -171,9 +171,9 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
         <label className="lab" htmlFor="dur">
           {t('ctl.d')} <output>{t('min', { n: D })}</output>
         </label>
-        <input id="dur" type="range" min={15} max={90} step={5} value={D} onChange={(e) => onView({ ...view, D: Number(e.target.value) })} />
+        <input id="dur" type="range" min={15} max={FIELD_MAX_MIN} step={5} value={D} onChange={(e) => onView({ ...view, D: Number(e.target.value) })} />
         <div className="ticks" aria-hidden="true">
-          {[15, 30, 45, 60, 75, 90].map((m) => (
+          {[15, 30, 45, 60, 75, 90, 105, 120].map((m) => (
             <span key={m}>{m}</span>
           ))}
         </div>
@@ -274,13 +274,13 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
         </Chart>
       ))}
       <Chart title={t('chart.reach')}>
-        <ReachChart series={series} D={D} label={t('chart.reach')} onD={(m) => onView({ ...view, D: Math.max(15, Math.min(90, Math.round(m / 5) * 5)) })} />
+        <ReachChart series={series} D={D} label={t('chart.reach')} onD={(m) => onView({ ...view, D: Math.max(15, Math.min(FIELD_MAX_MIN, Math.round(m / 5) * 5)) })} />
         <FigureTable series={series} title={t('table.within')} />
       </Chart>
       <Chart title={t('chart.dur')} sub={t('chart.dur.sub')}>
         <Columns
           values={Array.from(r.dur)}
-          labels={Array.from({ length: 19 }, (_, i) => (i % 3 === 0 ? String(i * 5) : ''))}
+          labels={Array.from({ length: r.dur.length + 1 }, (_, i) => (i % 3 === 0 ? String(i * 5) : ''))}
           edges
           label={t('chart.dur')}
           unit={unit}

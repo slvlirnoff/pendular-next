@@ -78,7 +78,7 @@ const ll = (p: LatLon) => ({ lat: Number(p.lat.toFixed(6)), lon: Number(p.lon.to
  * Every way of travelling is one search outward from the site, or in towards it, and every
  * hectare then reads its own time from the answer. On foot and by bike the answer is a raster
  * of about a hectare a cell: a tenth of a second for every hectare within an hour. By car a
- * raster as far as 90 minutes has cells of 550 by 380 m, so the answer is the road sections
+ * raster as far as two hours has cells of 550 by 380 m, so the answer is the road sections
  * reached, each with its time (sections.ts): a hectare takes the nearest point of a road.
  * No matrix is asked (the places joined to their roads one by one): from a point inside Zurich's
  * main station it reached 1 km on foot, by car it was over 3 minutes from the single route for

@@ -1,5 +1,5 @@
 import { useWords, type Key } from '../i18n/index.js';
-import { WAYS, layerSwatches, type Layer, type Way } from '../lib/stats.js';
+import { BAND_FROM, WAYS, layerSwatches, type Layer, type Way } from '../lib/stats.js';
 
 /**
  * What the colours of the map mean, for the layer shown. `limit`: the minutes the layer stops
@@ -21,7 +21,7 @@ export function Legend({ layer, limit, ways = WAYS, network = '', own, beyond = 
       <b>{t(`legend.${layer}`, { network })}</b>
       <div className="row">
         {/* Only the bands the minutes allowed leave on the map. */}
-        {banded && [1, 2, 3, 4, 5].filter((i) => !beyond || [0, 15, 30, 45, 60][i - 1]! < limit).map((i) => key(s[i]!, t(`band.${i}` as Key)))}
+        {banded && s.slice(1).map((_, k) => k + 1).filter((i) => !beyond || BAND_FROM[i - 1]! < limit).map((i) => key(s[i]!, t(`band.${i}` as Key)))}
         {banded && beyond && key('cell-base', t('band.beyond', { d: limit }))}
         {layer === 'best' && ways.map((w) => key(s[WAYS.indexOf(w) + 1]!, t(`best.${w}`)))}
         {layer === 'best' && key('cell-base', t('legend.none'))}

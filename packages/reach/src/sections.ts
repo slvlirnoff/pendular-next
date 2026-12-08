@@ -2,7 +2,7 @@
  * The roads reached from a place, with the minutes at every point along them.
  *
  * Valhalla's expansion lists every road section its search reached, with the time at its far
- * end and the section before it (GeoJSON, 150 MB for 90 minutes by car around a city). Read as
+ * end and the section before it (GeoJSON, 200 to 300 MB for two hours by car around a city). Read as
  * it arrives, never held whole, it becomes points every 25 m along the roads, each with its
  * time, sorted into squares of 100 m. A hectare then takes the time of the nearest point: what
  * routing that hectare on its own gives (median 0.02 minutes apart, over 3 minutes for 0.5 % of

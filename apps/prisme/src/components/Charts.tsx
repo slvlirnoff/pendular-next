@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import type { CarPark } from '@pareto/reach/types';
+import { FIELD_MAX_MIN as END, type CarPark } from '@pareto/reach/types';
 import { share, useWords } from '../i18n/index.js';
 import type { Swatch } from '../lib/palette.js';
 import { useTip } from './Tip.js';
@@ -68,16 +68,16 @@ export function ReachChart({ series, D, label, onD }: { series: Series[]; D: num
   const tip = useTip();
   const [at, setAt] = useState<number | null>(null);
   const W = 400, H = 210, L = 36, T = 10, R = 62, B = 24, pw = W - L - R, ph = H - T - B;
-  const max = niceMax(Math.max(1, ...series.map((s) => s.cum[90]!)), 4);
-  const X = (m: number): number => L + (m / 90) * pw;
+  const max = niceMax(Math.max(1, ...series.map((s) => s.cum[END]!)), 4);
+  const X = (m: number): number => L + (m / END) * pw;
   const Y = (v: number): number => T + ph - (v / max) * ph;
   /** The minute under the pointer. */
   const minuteAt = (ev: { clientX: number; currentTarget: Element }): number => {
     const b = ev.currentTarget.getBoundingClientRect();
-    return Math.max(0, Math.min(90, Math.round(((ev.clientX - b.left) / b.width) * 90)));
+    return Math.max(0, Math.min(END, Math.round(((ev.clientX - b.left) / b.width) * END)));
   };
   // End labels, pushed apart where two lines end close together.
-  const ends = series.map((s, i) => ({ i, y: Y(s.cum[90]!) })).sort((a, b) => a.y - b.y);
+  const ends = series.map((s, i) => ({ i, y: Y(s.cum[END]!) })).sort((a, b) => a.y - b.y);
   for (let k = 1; k < ends.length; k++) if (ends[k]!.y - ends[k - 1]!.y < 12) ends[k]!.y = ends[k - 1]!.y + 12;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
@@ -92,20 +92,20 @@ export function ReachChart({ series, D, label, onD }: { series: Series[]; D: num
           </g>
         );
       })}
-      {[0, 15, 30, 45, 60, 75, 90].map((m) => (
+      {[0, 15, 30, 45, 60, 75, 90, 105, 120].map((m) => (
         <text key={m} x={X(m)} y={H - 6} textAnchor="middle">
           {m}
         </text>
       ))}
       <line x1={X(D)} x2={X(D)} y1={T} y2={T + ph} stroke="var(--text-subtle)" strokeWidth={1} />
       {series.map((s) => {
-        const last = Math.min(90, s.until ?? 90);
+        const last = Math.min(END, s.until ?? END);
         let d = '';
         for (let m = 0; m <= last; m++) d += `${m ? 'L' : 'M'}${X(m).toFixed(1)} ${Y(s.cum[m]!).toFixed(1)}`;
         return (
           <g key={s.end}>
             <path d={d} fill="none" stroke={`var(--${s.color})`} strokeWidth={2} strokeLinejoin="round" strokeLinecap={s.dashed ? 'butt' : 'round'} strokeDasharray={s.dashed ? '5 3' : undefined} />
-            {last < 90 && <line x1={X(last)} x2={X(90)} y1={Y(s.cum[last]!)} y2={Y(s.cum[last]!)} stroke={`var(--${s.color})`} strokeWidth={2} strokeLinecap="round" strokeDasharray="0.1 5" />}
+            {last < END && <line x1={X(last)} x2={X(END)} y1={Y(s.cum[last]!)} y2={Y(s.cum[last]!)} stroke={`var(--${s.color})`} strokeWidth={2} strokeLinecap="round" strokeDasharray="0.1 5" />}
           </g>
         );
       })}
@@ -113,8 +113,8 @@ export function ReachChart({ series, D, label, onD }: { series: Series[]; D: num
         const s = series[e.i]!;
         return (
           <g key={s.end}>
-            <circle cx={X(90)} cy={Y(s.cum[90]!)} r={4} fill={`var(--${s.color})`} stroke="var(--surface)" strokeWidth={2} />
-            <text className="lbl" x={X(90) + 8} y={e.y + 4}>
+            <circle cx={X(END)} cy={Y(s.cum[END]!)} r={4} fill={`var(--${s.color})`} stroke="var(--surface)" strokeWidth={2} />
+            <text className="lbl" x={X(END) + 8} y={e.y + 4}>
               {s.end}
             </text>
           </g>
@@ -245,7 +245,8 @@ export function Columns(p: ColumnsProps) {
           </g>
         );
       })}
-      {p.edges && p.labels.map((text, i) => (text !== '' ? <text key={`e${i}`} x={L + i * slot} y={H - 6} textAnchor="middle">{text}</text> : null))}
+      {/* The last edge is the end of the drawing: its name ends there. */}
+      {p.edges && p.labels.map((text, i) => (text !== '' ? <text key={`e${i}`} x={L + i * slot + (i === n ? 6 : 0)} y={H - 6} textAnchor={i === n ? 'end' : 'middle'}>{text}</text> : null))}
       <title>{`${p.label}: ${p.values.map((v) => about(v)).join(', ')}`}</title>
     </svg>
   );
@@ -406,7 +407,7 @@ export function ParkTip({ row, hint }: { row: ParkRow; hint?: 'tip.slice' | 'tip
 /** The figures of the line chart as a table. */
 export function FigureTable({ series, title }: { series: Series[]; title: string }) {
   const { t, num } = useWords();
-  const at = [15, 30, 45, 60, 90];
+  const at = [15, 30, 45, 60, 90, 120];
   const anchor = useRef<HTMLDetailsElement>(null);
   return (
     <details className="table" ref={anchor}>

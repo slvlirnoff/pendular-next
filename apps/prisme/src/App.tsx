@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Field, FieldRequest } from '@pareto/reach/types';
+import { FIELD_MAX_MIN, type Field, type FieldRequest } from '@pareto/reach/types';
 import { streamField } from './lib/api.js';
 import { cellIndex, placeOnField } from './lib/dataset.js';
 import type { GridFrame } from './lib/hectareLayer.js';
@@ -375,7 +375,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
         {phase !== 'setup' && (
           <Legend
             layer={phase === 'result' ? layer : 'time'}
-            limit={phase !== 'result' ? 90 : layer === 'walk' || layer === 'bike' || layer === 'ebike' ? limitOf(view, layer) : view.D}
+            limit={phase !== 'result' ? FIELD_MAX_MIN : layer === 'walk' || layer === 'bike' || layer === 'ebike' ? limitOf(view, layer) : view.D}
             ways={waysOf(view)}
             network={(layer === 'zones2' ? field?.meta.zones2 : field?.meta.zones)?.label}
             own={phase === 'result' && counted === 'own'}

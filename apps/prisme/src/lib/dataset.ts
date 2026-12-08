@@ -102,7 +102,7 @@ export function cellIndex(f: Field): Map<number, number> {
 /**
  * Puts places on the hectares of a field: the hectare a place falls in, or the nearest inhabited
  * one within 300 m (a workplace, a station forecourt). Places further from any are outside the
- * analysis: beyond 90 minutes by car and by public transport, or abroad.
+ * analysis: beyond two hours by car and by public transport, or abroad.
  */
 export function placeOnField(f: Field, index: Map<number, number>, points: { lat: number; lon: number; n: number }[]): OwnOnField {
   const w = new Uint32Array(f.n);

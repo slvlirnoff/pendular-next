@@ -72,7 +72,7 @@ export interface FieldMeta {
 }
 
 /**
- * The result: one entry per hectare kept (within 90 minutes by car or by public transport).
+ * The result: one entry per hectare kept (within FIELD_MAX_MIN by car or by public transport).
  * Times are whole minutes door to door, UNREACHED where there is none.
  */
 export interface Field {
@@ -147,6 +147,8 @@ export class BadField extends Error {}
  */
 export const PARK_MIN_GAIN_MIN = 5;
 
+/** How far the field goes by car and by public transport, door to door: the most minutes the page can allow. */
+export const FIELD_MAX_MIN = 120;
 /** How far the field knows a way on foot, by bike and by e-bike, in minutes: beyond, UNREACHED. */
 export const WALK_MAX_MIN = 60;
 export const BIKE_MAX_MIN = 60;

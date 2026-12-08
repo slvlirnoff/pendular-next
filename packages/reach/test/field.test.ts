@@ -143,7 +143,7 @@ describe('computeField', () => {
     };
     const { field, byDist } = await run(REQ, d);
     // On foot the two hectares within an hour's walk; by bike those within 25 km; by car all four.
-    expect(asked).toEqual({ walk: 2, bike: 3, ebike: 3, 'car up to 90 min': 4 });
+    expect(asked).toEqual({ walk: 2, bike: 3, ebike: 3, 'car up to 120 min': 4 });
     expect(field.walk[byDist(1000)]).toBe(17);
     expect(field.walk[byDist(12_000)]).toBe(UNREACHED);
     expect(field.bike[byDist(12_000)]).toBe(48);

@@ -9,9 +9,9 @@ export const PALETTE = {
   'cell-dim': '#a3abb5',
   // In the selection, where the layer shown counts nothing.
   'cell-sel': '#59616c',
-  // Time bands, nearer is stronger: public transport, car, bike.
-  t1: '#0e3d7e', t2: '#1b64be', t3: '#338ced', t4: '#84b9f3', t5: '#b6d5f8',
-  c1: '#7a3410', c2: '#b9521c', c3: '#f47230', c4: '#f8a577', c5: '#fbd0b5',
+  // Time bands, nearer is stronger: public transport and car (six bands, as far as two hours), bike.
+  t1: '#0e3d7e', t2: '#185cb1', t3: '#297cda', t4: '#569ef0', t5: '#8ebff4', t6: '#b6d5f8',
+  c1: '#7a3410', c2: '#ac4c1a', c3: '#dc6528', c4: '#f68750', c5: '#f9ae84', c6: '#fbd0b5',
   // Public transport against the car.
   r1: '#1757ac', r2: '#84b9f3', r3: '#f2a7a0', r4: '#d9433f', r5: '#6b7280',
   b1: '#5c4300', b2: '#8f6a00', b3: '#c79400', b4: '#e9c452', b5: '#f5e3a8',

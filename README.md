@@ -213,8 +213,8 @@ pnpm tsx data/scripts/build-prisme-walks.ts    # the walks to every stop (5 minu
 ```
 
 - **Parts.** `packages/reach` computes the field of a site (`src/field.ts`, `computeField`): the
-  times of every inhabited hectare within 90 minutes by car or by public transport, about
-  70,000 of them around Lausanne. `apps/api/src/prisme.ts` serves it (`POST /api/prisme/field`)
+  times of every inhabited hectare within two hours by car or by public transport, about
+  120,000 of them around Lausanne. `apps/api/src/prisme.ts` serves it (`POST /api/prisme/field`)
   as lines of JSON while it is computed: progress, hectares as their time is known (nearest
   first), then the whole field in columns. The page counts in the browser (`apps/prisme/src/lib/stats.ts`),
   so the minutes allowed, the limits on changes and frequency and the dataset counted change
@@ -229,16 +229,16 @@ pnpm tsx data/scripts/build-prisme-walks.ts    # the walks to every stop (5 minu
   tiles carry the slope of every section (terrain heights, about 30 m): uphill is slower,
   downhill faster, so the way to the site and the way home differ, and no boat is taken.
   P+Rail and P+Ride: the prepared drive to each car park, 5 minutes to change, then public
-  transport from its stop. 5 to 10 seconds for a site on four cores (the car takes 4 to 9 of
+  transport from its stop. 7 to 19 seconds for a site on four cores (the car takes 6 to 18 of
   them, alongside the timetable); a field computed is kept in memory (the last 12).
 - **How fine.** People are counted by hectare, and every hectare has its own time by every
   way of travelling. On foot, by bike and by e-bike Valhalla spreads out once from the site,
   or in towards it, and answers with a raster of seconds of about a hectare a cell (111 by
   77 m): a hectare takes the slowest cell it touches (the fastest would be a path that only
-  passes by). By car a raster as far as 90 minutes has cells of 550 by 380 m, each holding
+  passes by). By car a raster as far as two hours has cells of 550 by 380 m, each holding
   the fastest road that crosses it. So the car reads the road sections the search reached
-  instead (`packages/reach/src/sections.ts`): about a million of them around a city, each
-  with the time at its far end, 150 to 200 MB read as it arrives and turned into points
+  instead (`packages/reach/src/sections.ts`): 1 to 1.6 million of them around a city, each
+  with the time at its far end, 200 to 300 MB read as it arrives and turned into points
   every 25 m along the roads. A hectare takes the nearest point, up to a kilometre away.
   Against 1,500 hectares routed one at a time at Lausanne that is 0.03 minutes apart at the
   median and over 3 minutes for 1 %; a 1 km square was 0.9 minutes apart and over 3 for

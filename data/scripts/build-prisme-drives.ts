@@ -28,17 +28,16 @@ const arg = (name: string): string | undefined => {
 const fresh = process.argv.includes('--fresh');
 const parallel = Number(arg('parallel') ?? 3);
 
-/** Squares read around a station car park (its drive counts up to railMaxDriveMin) and a city one. */
+/** Squares read around a station car park (its drive counts up to railMaxDriveMin); around a city one, all of them. */
 const RAIL_KM = 30;
-const RIDE_KM = REACH_RULES.carMaxKm;
 
 const grid = loadGrid();
 const { parkRail, cityParkRide } = loadParkSites(process.env.PARKING_PATH ?? resolve(root, 'data/build/parking.json'));
 const drives: Record<string, Record<string, number>> = !fresh && existsSync(OUT) ? (JSON.parse(readFileSync(OUT, 'utf8')) as Record<string, Record<string, number>>) : {};
-// A city car park is searched as far as a site: 150 MB of road sections, so one at a time.
+// A city car park is searched as far as a site: 200 to 300 MB of road sections, so one at a time.
 const todo = (j: { site: ParkSite }): boolean => !drives[j.site.id];
 // A drive to a station car park counts up to railMaxDriveMin: longer ones are not written.
-const cityJobs = cityParkRide.map((site) => ({ site, km: RIDE_KM, maxMin: REACH_RULES.keepMin, keepMin: Infinity })).filter(todo);
+const cityJobs = cityParkRide.map((site) => ({ site, km: Infinity, maxMin: REACH_RULES.keepMin, keepMin: REACH_RULES.keepMin })).filter(todo);
 const jobs = parkRail.map((site) => ({ site, km: RAIL_KM, maxMin: REACH_RULES.railMaxDriveMin, keepMin: REACH_RULES.railMaxDriveMin })).filter(todo);
 // Car parks no longer in the list leave the file.
 const known = new Set([...parkRail, ...cityParkRide].map((s) => s.id));
