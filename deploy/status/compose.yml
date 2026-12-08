@@ -17,6 +17,12 @@ services:
       STATUS_PUSH_TOKEN: ${STATUS_PUSH_TOKEN:?set STATUS_PUSH_TOKEN in .env (openssl rand -hex 24)}
       TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:?set TELEGRAM_TOKEN in .env (the token of the bot)}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:?set TELEGRAM_CHAT_ID in .env (the chat the bot writes to)}
+      # Optional: alerts by e-mail too.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
     volumes:
       # The folder, not the file: a change of config.yaml is then seen and read again.
       - ./config:/config:ro

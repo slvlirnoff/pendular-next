@@ -41,6 +41,18 @@ alerting:
       failure-threshold: 3
       success-threshold: 2
       send-on-resolved: true
+  # By e-mail too, for the sites and the services only (what a visitor notices): the lines whose
+  # alerts name it. Without SMTP_FROM and ALERT_EMAIL_TO in .env nothing is sent by e-mail.
+  email:
+    from: "${SMTP_FROM}"
+    password: "${SMTP_PASSWORD}"
+    host: "${SMTP_HOST}"
+    port: ${SMTP_PORT}
+    to: "${ALERT_EMAIL_TO}"
+    default-alert:
+      failure-threshold: 3
+      success-threshold: 2
+      send-on-resolved: true
 
 # --- kinds of checks -------------------------------------------------------------------------
 # A page of a site: it answers, quickly, and its certificate is not about to run out.
@@ -53,6 +65,7 @@ site: &site
     - "[CERTIFICATE_EXPIRATION] > 240h"
   alerts:
     - type: telegram
+    - type: email
 
 # A part of the stack, read from /api/health/services.
 service: &service
@@ -61,6 +74,7 @@ service: &service
   url: "${PARETO_URL}/api/health/services"
   alerts:
     - type: telegram
+    - type: email
 
 # Real time, read from /api/health/realtime (which looks at MOTIS once a minute).
 realtime: &realtime

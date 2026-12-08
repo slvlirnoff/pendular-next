@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Hono } from 'hono';
 import { PARETO_RULES, type EngineDeps } from '@pareto/engine';
@@ -150,6 +150,27 @@ export function healthRoutes(cfg: Config, deps: Pick<EngineDeps, 'parkRail' | 'b
     return out;
   }
 
+  /**
+   * What the file of walks to the stops says of itself (packages/reach/src/walks.ts: "PWK1", the
+   * length of a JSON header, the header): only that much is read, the file is some 100 MB.
+   */
+  const walksHeader = (path: string): { cells: number; places: number; maxMin: number; points?: object } | null => {
+    try {
+      const fd = openSync(path, 'r');
+      try {
+        const head = Buffer.alloc(8);
+        if (readSync(fd, head, 0, 8, 0) !== 8 || head.toString('ascii', 0, 4) !== 'PWK1') return null;
+        const body = Buffer.alloc(head.readUInt32LE(4));
+        readSync(fd, body, 0, body.length, 8);
+        return JSON.parse(body.toString('utf8'));
+      } finally {
+        closeSync(fd);
+      }
+    } catch {
+      return null;
+    }
+  };
+
   /** The datasets that come with the image (packages/…): read once, they do not change while it runs. */
   let packaged: Record<string, unknown> | null = null;
   function datasets() {
@@ -197,12 +218,18 @@ export function healthRoutes(cfg: Config, deps: Pick<EngineDeps, 'parkRail' | 'b
       tripIds: file(resolve(release, 'trip-ids.tsv')),
     };
     if (cfg.valhallaUrl) {
-      // Prisme: the road tiles with the rush-hour speeds, and the drives to every car park.
+      // Prisme: the road tiles with the rush-hour speeds and the slopes, the drives to every car
+      // park, and the walks between every hectare and the stops around it.
       files.valhallaTiles = file(resolve(release, 'valhalla/tiles.tar'));
       const drives = json<object>(cfg.prismeDrivesPath);
       files.prismeDrives = { ...file(cfg.prismeDrivesPath), ...(drives ? { carParks: Object.keys(drives).length } : {}) };
+      const walks = walksHeader(cfg.prismeWalksPath);
+      const hectares = (datasets().ages as { hectares?: number } | undefined)?.hectares;
+      // Made for another grid of hectares, Prisme refuses the file: it does not start.
+      files.prismeWalks = { ...file(cfg.prismeWalksPath), ...(walks ? { places: walks.places, carParks: Object.keys(walks.points ?? {}).length, maxMin: walks.maxMin, hectares: walks.cells, matchesDensity: walks.cells === hectares } : {}) };
     }
-    const missing = Object.entries(files).filter(([, v]) => !v.present).map(([k]) => k);
+    // Without its walks Prisme still answers, a stop reached in a straight line: missing all the same.
+    const missing = Object.entries(files).filter(([, v]) => !v.present || v.matchesDensity === false).map(([k]) => k);
     const sets = datasets();
     for (const [k, v] of Object.entries(sets)) if (!(v as { present: boolean }).present) missing.push(k);
     const daysLeft = (tt?.daysLeft as number | undefined) ?? null;

@@ -69,7 +69,12 @@ to a Telegram chat by a bot:
 3. The chat's number, `TELEGRAM_CHAT_ID`, is then in
    `https://api.telegram.org/bot<token>/getUpdates`, under `chat.id` (negative for a group).
 
-For e-mail, Slack or another channel, Gatus's own documentation lists what goes under
+The sites and the services (what a visitor notices) are announced by e-mail too, once the mail
+server, a sending address with its password and the receivers are in `.env` (`SMTP_HOST`,
+`SMTP_FROM`, `SMTP_PASSWORD`, `ALERT_EMAIL_TO`); without them only Telegram is written to. To
+send more lines by e-mail, add `- type: email` to their `alerts:` in `config.yaml`.
+
+For Slack or another channel, Gatus's own documentation lists what goes under
 `alerting:` in `config.yaml`; each line's `alerts:` then names that type.
 
 ## Good to know
