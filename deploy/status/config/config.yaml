@@ -1,0 +1,222 @@
+# The status page: Gatus (https://gatus.io) asks the installation how it is doing and shows it,
+# publicly, at STATUS_ADDRESS. It runs on a machine of its own (README.md here), so that it
+# still answers when the installation does not.
+#
+# The values in ${…} come from .env through compose.yml. Most checks read the health addresses of
+# the API (deploy/README.md, "Health"): several lines here read the same address, which the API
+# answers from what it asked in the last seconds.
+#
+# Changed while Gatus runs, this file is read again by itself.
+
+ui:
+  title: "${STATUS_TITLE}"
+  header: "${STATUS_TITLE}"
+  dashboard-heading: "${STATUS_TITLE}"
+  dashboard-subheading: "Checked every few minutes from another machine."
+  description: "Whether Pareto, Paths and Prisme are running, and the data and services behind them."
+  default-sort-by: group
+  dark-mode: false
+  buttons:
+    - name: Pareto
+      link: "${PARETO_URL}"
+    - name: Paths
+      link: "${PATHS_URL}"
+    - name: Prisme
+      link: "${PRISME_URL}"
+
+# The history of every check: kept across restarts and updates.
+storage:
+  type: sqlite
+  path: /data/gatus.db
+  maximum-number-of-results: 500
+  maximum-number-of-events: 100
+
+# Where failures are announced: a Telegram chat, written to by a bot (README.md, "Alerts").
+# Announced after three failures in a row, and again when it is over.
+alerting:
+  telegram:
+    token: "${TELEGRAM_TOKEN}"
+    id: "${TELEGRAM_CHAT_ID}"
+    default-alert:
+      failure-threshold: 3
+      success-threshold: 2
+      send-on-resolved: true
+
+# --- kinds of checks -------------------------------------------------------------------------
+# A page of a site: it answers, quickly, and its certificate is not about to run out.
+site: &site
+  group: 1. Sites
+  interval: 1m
+  conditions:
+    - "[STATUS] == 200"
+    - "[RESPONSE_TIME] < 3000"
+    - "[CERTIFICATE_EXPIRATION] > 240h"
+  alerts:
+    - type: telegram
+
+# A part of the stack, read from /api/health/services.
+service: &service
+  group: 2. Services
+  interval: 1m
+  url: "${PARETO_URL}/api/health/services"
+  alerts:
+    - type: telegram
+
+# Real time, read from /api/health/realtime (which looks at MOTIS once a minute).
+realtime: &realtime
+  group: 4. Real time
+  interval: 2m
+  url: "${PARETO_URL}/api/health/realtime"
+  alerts:
+    - type: telegram
+      # A feed is refused or late now and then: announced after ten minutes of it.
+      failure-threshold: 5
+
+# A service of opentransportdata.swiss, read from /api/health/sources: how the calls made for
+# travellers went. Nothing is asked of it for this check.
+source: &source
+  group: 5. opentransportdata.swiss
+  interval: 5m
+  url: "${PARETO_URL}/api/health/sources"
+  alerts:
+    - type: telegram
+
+endpoints:
+  # --- 1. the sites, as a visitor reaches them ------------------------------------------------
+  - name: Pareto
+    <<: *site
+    url: "${PARETO_URL}/fr/"
+  - name: Paths
+    <<: *site
+    url: "${PATHS_URL}/fr/"
+  - name: Prisme
+    <<: *site
+    url: "${PRISME_URL}/fr/"
+
+  # --- 2. what they run on ---------------------------------------------------------------------
+  - name: API
+    <<: *service
+    url: "${PARETO_URL}/api/health"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+      - "[RESPONSE_TIME] < 2000"
+  - name: Routing (MOTIS)
+    <<: *service
+    conditions:
+      - "[BODY].services.motis.status == up"
+  - name: Car routing (Valhalla)
+    <<: *service
+    conditions:
+      - "[BODY].services.valhalla.status == up"
+  - name: Real-time gateway
+    <<: *service
+    conditions:
+      - "[BODY].services.otd.status == up"
+  # The whole way through: a trip from Lausanne to Bern, leaving now, as Paths asks for it.
+  - name: Trip search
+    <<: *service
+    interval: 5m
+    url: "${PATHS_URL}/api/paths/trips"
+    method: POST
+    body: "from=46.5167,6.6291&to=46.9488,7.4391&lang=fr"
+    client:
+      timeout: 30s
+    conditions:
+      - "[STATUS] == 200"
+      - "len([BODY].trips) > 0"
+      - "[RESPONSE_TIME] < 15000"
+  # Places as they are typed: the geocoder of MOTIS.
+  - name: Place search
+    <<: *service
+    interval: 5m
+    url: "${PATHS_URL}/api/paths/places"
+    method: POST
+    body: "q=Lausanne&lang=fr"
+    conditions:
+      - "[STATUS] == 200"
+      - "len([BODY]) > 0"
+      - "[RESPONSE_TIME] < 3000"
+
+  # --- 3. the data -----------------------------------------------------------------------------
+  - name: Data release
+    group: 3. Data
+    interval: 10m
+    url: "${PARETO_URL}/api/health/data"
+    conditions:
+      # Every file of the release and every dataset of the image is there.
+      - "[BODY].ok == true"
+      - "len([BODY].missing) == 0"
+    alerts:
+      - type: telegram
+  - name: Timetable ahead
+    group: 3. Data
+    interval: 1h
+    url: "${PARETO_URL}/api/health/data"
+    conditions:
+      # The days MOTIS can still plan on: time to import the next timetable.
+      - "[BODY].timetable.daysLeft > 21"
+    alerts:
+      - type: telegram
+        failure-threshold: 1
+
+  # --- 4. real time ----------------------------------------------------------------------------
+  - name: Feeds fetched
+    <<: *realtime
+    conditions:
+      # Every feed with a key was fetched in the last five minutes.
+      - "[BODY].ok == true"
+  - name: Feeds taken by MOTIS
+    <<: *realtime
+    conditions:
+      # MOTIS asks the gateway for the trip updates once a minute: it did, and in the last five.
+      # (The first line fails when it never did: Gatus reads a missing number as zero.)
+      - "[BODY].feeds[0].takenByMotisAt == pat(20*)"
+      - "[BODY].feeds[0].takenAgoS < 300"
+  - name: Shared mobility
+    <<: *realtime
+    interval: 10m
+    conditions:
+      # The providers of the national feed are loaded in MOTIS ("off": the feed is not used).
+      - "[BODY].sharedMobility.status == any(ok, off)"
+
+  # --- 5. opentransportdata.swiss, as travellers' requests found it ---------------------------
+  # idle: nobody asked since the gateway started. off: no key. unsteady: the last call failed,
+  # others of the last five did not. Only "failing" (the last ones all failed) is a failure.
+  - name: Train formation
+    <<: *source
+    conditions:
+      - "[BODY].sources.formation.status == any(ok, idle, unsteady, off)"
+  - name: Prices (OJP Fare)
+    <<: *source
+    conditions:
+      - "[BODY].sources.fares.status == any(ok, idle, unsteady, off)"
+  - name: Occupancy forecast
+    <<: *source
+    conditions:
+      # Downloaded once a day by the gateway: it covers today.
+      - "[BODY].sources.occupancy.status == ok"
+
+  # --- 6. beside them --------------------------------------------------------------------------
+  - name: Usage statistics
+    group: 6. Others
+    interval: 5m
+    url: "${STATS_URL}/api/heartbeat"
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 240h"
+    alerts:
+      - type: telegram
+
+# Not asked but told: deploy/update-data.sh says how the weekly data update went
+# (STATUS_PUSH_URL and STATUS_PUSH_TOKEN in the installation's .env). Nothing heard for eight
+# days is a failure too: the update did not run.
+external-endpoints:
+  - name: Weekly data update
+    group: 3. Data
+    token: "${STATUS_PUSH_TOKEN}"
+    heartbeat:
+      interval: 192h
+    alerts:
+      - type: telegram
+        failure-threshold: 1

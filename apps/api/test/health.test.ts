@@ -103,7 +103,7 @@ describe('health', () => {
     expect(a.body).toMatchObject({
       ok: true,
       gateway: 'up',
-      feeds: [{ name: 'gtfs-rt', status: 'ok', ageS: 30, entities: 900, takenByMotisAt: '2026-12-08T07:59:40.000Z', takenAgoS: 20 }, { name: 'gtfs-sa', status: 'off' }],
+      feeds: [{ name: 'gtfs-rt', status: 'ok', ageS: 30, entities: 900, takenByMotis: true, takenByMotisAt: '2026-12-08T07:59:40.000Z', takenAgoS: 20 }, { name: 'gtfs-sa', status: 'off', takenByMotis: false }],
       motis: { status: 'ok', departures: 3, realTime: 2, until: '2026-12-08T08:30:00Z' },
       sharedMobility: { status: 'ok', configured: true, providers: 2 },
     });

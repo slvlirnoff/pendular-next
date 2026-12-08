@@ -23,7 +23,19 @@ KEEP_RELEASES=${KEEP_RELEASES:-2}
 MIN_FREE_GB=${MIN_FREE_GB:-10}
 
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
-die() { log "ERROR: $*"; exit 1; }
+WHY=
+die() { WHY=$*; log "ERROR: $*"; exit 1; }
+
+# Tells the status page (deploy/status) how the update went: STATUS_PUSH_URL is the address of
+# its "Weekly data update" line and STATUS_PUSH_TOKEN its word, both in .env. Without them
+# nothing is told; a status page that does not answer never fails the update.
+tell_status() {  # true|false [why]
+  [ -n "${STATUS_PUSH_URL:-}" ] && [ -n "${STATUS_PUSH_TOKEN:-}" ] || return 0
+  command -v curl >/dev/null || { log "status page not told: curl not found"; return 0; }
+  curl -fsS -m 20 -o /dev/null -X POST -G -H "Authorization: Bearer $STATUS_PUSH_TOKEN" \
+    --data-urlencode "success=$1" --data-urlencode "error=${2:-}" --data-urlencode "duration=${SECONDS}s" \
+    "$STATUS_PUSH_URL" || log "status page not told: it did not take the result"
+}
 
 command -v docker >/dev/null || die "docker not found"
 mkdir -p "$DATA_DIR/releases"
@@ -47,7 +59,10 @@ cleanup() {
     # Files written by the container may belong to another uid; remove through a container if needed.
     rm -rf "$NEW" 2>/dev/null || docker run --rm -v "$DATA_DIR/releases:/r" --entrypoint rm pareto-data:local -rf "/r/$STAMP.partial" || true
   fi
-  [ "$rc" -eq 0 ] || log "FAILED (exit $rc): running data was not touched."
+  if [ "$rc" -ne 0 ]; then
+    log "FAILED (exit $rc): running data was not touched."
+    tell_status false "${WHY:-stopped with exit $rc}"
+  fi
 }
 trap cleanup EXIT
 
@@ -241,4 +256,5 @@ for r in "${old[@]}"; do
   log "removing old release $r"
   rm -rf "$DATA_DIR/releases/$r"
 done
+tell_status true
 log "done"

@@ -275,7 +275,9 @@ export function healthRoutes(cfg: Config, deps: Pick<EngineDeps, 'parkRail' | 'b
         fetchedAt: s.fetchedAt ?? null,
         ageS: age,
         entities: s.entities ?? null,
-        // MOTIS asks the gateway for each timetable year once a minute.
+        // MOTIS asks the gateway for each timetable year once a minute: true when it did in the
+        // last five (a yes or no, for a monitor that reads a missing number as zero).
+        takenByMotis: taken !== undefined && t - Date.parse(taken) <= 300_000,
         takenByMotisAt: taken ?? null,
         takenAgoS: ago(taken),
         takenByYear: s.askedAt ?? {},
