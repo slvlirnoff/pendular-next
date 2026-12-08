@@ -25,6 +25,14 @@ export type FeedState = {
   fetches: number;
   errors: number;
   lastError?: string;
+  lastErrorAt?: string;
+  /** How long the last fetch took, repair included. */
+  lastMs?: number;
+  /**
+   * When the feed was last asked for, whole ("all") or by timetable year ("j27"): MOTIS asks
+   * for each of its datasets once a minute, so this says that MOTIS is taking the feed.
+   */
+  askedAt: Record<string, string>;
 };
 
 export type FeedOptions = {
@@ -60,7 +68,7 @@ export class Feed {
     private readonly spec: FeedSpec,
     private readonly opts: FeedOptions,
   ) {
-    this.state = { name: spec.name, hasToken: Boolean(spec.token), fetches: 0, errors: 0 };
+    this.state = { name: spec.name, hasToken: Boolean(spec.token), fetches: 0, errors: 0, askedAt: {} };
     this.fetch = opts.fetch ?? fetch;
     this.now = opts.now ?? (() => new Date());
     this.log = opts.log ?? ((l) => console.log(l));
@@ -69,6 +77,7 @@ export class Feed {
   /** The feed, or with `year` ("j26") its part for that timetable year (gtfsrt.ts, forYear). */
   async get(year?: string): Promise<Served> {
     const now = this.now();
+    this.state.askedAt[year ?? 'all'] = now.toISOString();
     if (!this.spec.token) return { status: 200, body: emptyFeed(now) };
     if (now.getTime() - this.lastTry >= this.opts.minIntervalS * 1000) {
       this.lastTry = now.getTime();
@@ -102,7 +111,7 @@ export class Feed {
       const { body, report } = fixFeed(raw, { translate, dropBefore });
       const at = this.now();
       this.copy = { body, at, report, years: new Map() };
-      Object.assign(this.state, { fetchedAt: at.toISOString(), bytes: body.length, ...report });
+      Object.assign(this.state, { fetchedAt: at.toISOString(), bytes: body.length, lastMs: Date.now() - t0, ...report });
       delete this.state.lastError;
       this.log(
         `${this.spec.name}: ${(raw.length / 1e6).toFixed(1)} MB, ${report.entities} entities` +
@@ -116,6 +125,8 @@ export class Feed {
     } catch (e) {
       this.state.errors++;
       this.state.lastError = (e as Error).message;
+      this.state.lastErrorAt = this.now().toISOString();
+      this.state.lastMs = Date.now() - t0;
       this.log(`${this.spec.name}: failed (${this.state.lastError})` + (this.copy ? `, serving the copy of ${this.copy.at.toISOString()}` : ''));
     }
   }

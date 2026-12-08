@@ -1,4 +1,5 @@
 import { Budget } from './budget.js';
+import { Calls } from './calls.js';
 
 /**
  * Train formation (opentransportdata.swiss "Train Formation Service", formations_stop_based): at
@@ -201,6 +202,8 @@ type Entry = { at: number; value: TrainFormation | null; pending?: Promise<void>
 export class Formations {
   private cache = new Map<string, Entry>();
   private readonly budget: Budget;
+  /** How the calls to the service went (calls.ts): what /status says of it. */
+  private readonly calls: Calls;
   readonly state: { hasToken: boolean; fetches: number; errors: number; overBudget: number; lastError?: string };
 
   constructor(
@@ -221,10 +224,11 @@ export class Formations {
   ) {
     this.budget = new Budget(opts.perMinute, opts.perDay, opts.now);
     this.state = { hasToken: !!opts.token, fetches: 0, errors: 0, overBudget: 0 };
+    this.calls = new Calls(opts.now);
   }
 
   status() {
-    return { ...this.state, cached: this.cache.size, budget: this.budget.state };
+    return { ...this.state, cached: this.cache.size, budget: this.budget.state, calls: this.calls.state };
   }
 
   private today(): string {
@@ -269,15 +273,22 @@ export class Formations {
   private async fetch(evu: string, train: string, date: string): Promise<TrainFormation | null | undefined> {
     this.state.fetches++;
     const url = `${this.opts.url}?evu=${evu}&operationDate=${date}&trainNumber=${train}`;
+    const t0 = Date.now();
     try {
       const res = await (this.opts.fetch ?? fetch)(url, { headers: { Authorization: `Bearer ${this.opts.token}`, accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
       // 400/404 "No realtime formation data found": not an error, nothing published for it.
-      if (res.status === 400 || res.status === 404) return null;
+      if (res.status === 400 || res.status === 404) {
+        this.calls.answered(Date.now() - t0, true);
+        return null;
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text()).slice(0, 120)}`);
-      return trainFormation((await res.json()) as Raw, evu, train, date);
+      const formation = trainFormation((await res.json()) as Raw, evu, train, date);
+      this.calls.answered(Date.now() - t0, !formation);
+      return formation;
     } catch (e) {
       this.state.errors++;
       this.state.lastError = (e as Error).message;
+      this.calls.failed(this.state.lastError, Date.now() - t0);
       (this.opts.log ?? console.log)(`formation ${evu} ${train} ${date}: ${this.state.lastError}`);
       return undefined;
     }

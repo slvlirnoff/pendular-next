@@ -32,7 +32,20 @@ type Forecast = {
   }[];
 };
 
-export type OccupancyState = { file?: string; downloadedAt?: string; days?: string[]; operators?: string[]; errors: number; lastError?: string; indexed: string[] };
+export type OccupancyState = {
+  file?: string;
+  downloadedAt?: string;
+  days?: string[];
+  operators?: string[];
+  errors: number;
+  lastError?: string;
+  lastErrorAt?: string;
+  indexed: string[];
+  /** Rides asked about and those the forecast knew, since the service started; when one was last asked. */
+  asked: number;
+  known: number;
+  lastAskedAt?: string;
+};
 
 /**
  * The occupancy forecast of opentransportdata.swiss ("occupancy-forecast-json-dataset"): for the
@@ -48,7 +61,7 @@ export class Occupancy {
   private zip?: ZipFile;
   private days = new Map<string, Promise<Day>>();
   private downloading?: Promise<void>;
-  readonly state: OccupancyState = { errors: 0, indexed: [] };
+  readonly state: OccupancyState = { errors: 0, indexed: [], asked: 0, known: 0 };
 
   constructor(
     private readonly path: string,
@@ -84,6 +97,7 @@ export class Occupancy {
     } catch (e) {
       this.state.errors++;
       this.state.lastError = (e as Error).message;
+      this.state.lastErrorAt = new Date().toISOString();
       this.log(`download failed (${this.state.lastError})${this.zip ? ', the previous copy serves' : ''}`);
     }
   }
@@ -154,7 +168,7 @@ export class Occupancy {
   async lookup(asks: readonly OccupancyAsk[]): Promise<(ClassLevels | null)[]> {
     const byDay = new Map<string, Day | undefined>();
     for (const a of asks) if (!byDay.has(a.date)) byDay.set(a.date, await this.day(a.date)?.catch(() => undefined));
-    return asks.map((a) => {
+    const levels = asks.map((a) => {
       const t = byDay.get(a.date)?.get(`${a.operator}:${a.train}`);
       if (!t) return null;
       const i = t.stations.indexOf(a.from);
@@ -172,5 +186,11 @@ export class Occupancy {
       if (NAME[second]) out.second = NAME[second];
       return out.first || out.second ? out : null;
     });
+    if (asks.length) {
+      this.state.asked += asks.length;
+      this.state.known += levels.filter(Boolean).length;
+      this.state.lastAskedAt = new Date().toISOString();
+    }
+    return levels;
   }
 }

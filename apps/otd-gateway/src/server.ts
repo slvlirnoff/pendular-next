@@ -19,7 +19,8 @@ import { TripIds } from './tripIds.js';
  *   GET  /formation?operator&train&date&from&to   the train at the platform (src/formation.ts)
  *   POST /fares      {trips, halfFare}            prices (src/fares.ts)
  * And:
- *   GET /status                  what was fetched when, the budgets, as JSON
+ *   GET /status                  what was fetched when and asked by whom, how the calls to each
+ *                                service went (src/calls.ts), the budgets, as JSON
  *
  * Journey ids of the alerts are looked up in TRIP_IDS_PATH (data/build/trip-ids.tsv by default,
  * written by data/scripts/build-trip-ids.py).
@@ -32,6 +33,7 @@ const build = (name: string) => fileURLToPath(new URL(`../../../data/build/${nam
 const tripIds = new TripIds(env.TRIP_IDS_PATH || build('trip-ids.tsv'));
 const feeds = new Map(feedsFromEnv(env).map((s) => [s.name, new Feed(s, { ...opts, tripIds })]));
 const TIMEZONE = 'Europe/Zurich';
+const startedAt = new Date().toISOString();
 
 const occupancy = new Occupancy(env.OCCUPANCY_PATH || build('occupancy-forecast.zip'), {
   url: env.OCCUPANCY_URL || 'https://data.opentransportdata.swiss/en/dataset/occupancy-forecast-json-dataset/permalink',
@@ -151,7 +153,7 @@ createServer(async (req, res) => {
     if (path === 'status' || path === 'health') {
       res
         .writeHead(200, { 'content-type': 'application/json' })
-        .end(JSON.stringify({ feeds: [...feeds.values()].map((f) => f.state), occupancy: occupancy.state, formation: formations.status(), fares: fares.status() }, null, 2));
+        .end(JSON.stringify({ now: new Date().toISOString(), startedAt, feeds: [...feeds.values()].map((f) => f.state), occupancy: occupancy.state, formation: formations.status(), fares: fares.status() }, null, 2));
       return;
     }
     const [name, year, ...rest] = path.split('/');

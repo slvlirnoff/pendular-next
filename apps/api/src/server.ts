@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { compare, connections, type CommuteRequest, type ConnectionsRequest } from '@pareto/engine';
 import { caching } from './caching.js';
 import { buildDeps, readConfig } from './deps.js';
+import { healthRoutes } from './health.js';
 import { httpGet } from './httpGet.js';
 import { pathsRoutes } from './paths.js';
 import { loadReachDeps, prismeRoutes } from './prisme.js';
@@ -15,9 +16,9 @@ const app = new Hono();
 // Pages asked again at every load, built files kept (caching.ts): an update shows without a forced refresh.
 app.use('*', caching);
 
-app.get('/api/health', (c) =>
-  c.json({ ok: true, parkRail: deps.parkRail.length, bikeParking: deps.bikeParking.length, cityParkRide: deps.cityParkRide.length }),
-);
+// How the installation is doing, one address per question (health.ts): the app itself here,
+// then /services, /data, /realtime and /sources.
+app.route('/api/health', healthRoutes(cfg, deps));
 
 /** Place search: stops, addresses and places from the routing engine's own geocoder. */
 app.get('/api/places', async (c) => {

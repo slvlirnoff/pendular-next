@@ -73,6 +73,7 @@ log "fetching inputs and building into $NEW"
 # The scripts and config.yml come from this checkout; raw/, build/ and motis/data from the new directory.
 # The MOTIS binary is the one inside the image (same version as the server), so fetch.sh's "motis" step is skipped.
 docker compose --profile tools run --rm --no-deps --user "$(id -u):$(id -g)" \
+  -e RELEASE_STAMP="$STAMP" -e RELEASE_MOTIS="${MOTIS_VERSION:-}" -e RELEASE_PRISME="$PRISME" -e RELEASE_SHARED="${SHAREDMOBILITY_CONTACT:+1}" \
   -v "$REPO_DIR/data/scripts:/pipeline/data/scripts:ro" \
   -v "$REPO_DIR/data/motis/config.yml:/pipeline/data/motis/config.yml:ro" \
   -v "$NEW/raw:/pipeline/data/raw" \
@@ -89,6 +90,8 @@ docker compose --profile tools run --rm --no-deps --user "$(id -u):$(id -g)" \
     motis import -c config.yml -d data
     # Journey ids of the service alerts, for the otd service (from the timetables just imported).
     python3 /pipeline/data/scripts/build-trip-ids.py /pipeline/data/build/trip-ids.tsv
+    # What this release was built from, for /api/health/data; the release is good without it.
+    python3 /pipeline/data/scripts/write-release.py /pipeline/data/raw /pipeline/data/build/release.json || true
   '
 
 log "checking the result"
@@ -173,9 +176,10 @@ fi
 # in the stack it is the otd service.
 sed -i 's#http://127.0.0.1:8090/#http://otd:8090/#g' "$NEW/motis/config.yml"
 
-# Release layout: parking.json and trip-ids.tsv at the top, MOTIS data in motis/. The raw downloads are not kept.
+# Release layout: parking.json, trip-ids.tsv and release.json at the top, MOTIS data in motis/. The raw downloads are not kept.
 mv "$NEW/build/parking.json" "$NEW/parking.json"
 mv "$NEW/build/trip-ids.tsv" "$NEW/trip-ids.tsv"
+[ ! -f "$NEW/build/release.json" ] || mv "$NEW/build/release.json" "$NEW/release.json"
 rmdir "$NEW/build"
 rm -rf "$NEW/raw"
 chmod -R a+rX "$NEW"
