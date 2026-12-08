@@ -126,6 +126,8 @@ services:
       STATS_ADDRESS: ${STATS_ADDRESS:-stats.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The runs of update-data.sh, for the page at /pipeline/ (deploy/pipeline).
+      - ${DATA_DIR:-./data}/pipeline:/srv/pipeline:ro
       - caddy_data:/data        # certificates: worth keeping, otherwise re-issued (rate limits)
       - caddy_config:/config
     mem_limit: 128m

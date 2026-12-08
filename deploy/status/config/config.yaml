@@ -23,6 +23,8 @@ ui:
       link: "${PATHS_URL}"
     - name: Prisme
       link: "${PRISME_URL}"
+    - name: Data pipeline
+      link: "${PARETO_URL}/pipeline/"
 
 # The history of every check: kept across restarts and updates.
 storage:
