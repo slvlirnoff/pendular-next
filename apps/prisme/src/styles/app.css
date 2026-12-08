@@ -46,6 +46,8 @@ select { width: 100%; }
 .window > div { display: flex; align-items: center; gap: 8px; }
 /* On a phone the two times share the width, so the card (and the site field) stays inside the screen. */
 .window { flex: 1 1 220px; }
+/* A fieldset's legend sits outside its grid; floated it is an ordinary item, spaced like "Day" beside it. */
+.window > legend { float: left; width: 100%; padding: 0; }
 .window input { flex: 1 1 0; width: 0; min-width: 0; }
 .window span { color: var(--text-subtle); font-size: 14px; }
 input[type='range'] { width: 100%; height: 28px; margin: 0; accent-color: var(--accent); }

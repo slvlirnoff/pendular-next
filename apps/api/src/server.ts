@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { compare, connections, type CommuteRequest, type ConnectionsRequest } from '@pareto/engine';
+import { caching } from './caching.js';
 import { buildDeps, readConfig } from './deps.js';
 import { httpGet } from './httpGet.js';
 import { pathsRoutes } from './paths.js';
@@ -11,6 +12,8 @@ import { parseConnections, parseRequest } from './validate.js';
 const cfg = readConfig();
 const deps = buildDeps(cfg);
 const app = new Hono();
+// Pages asked again at every load, built files kept (caching.ts): an update shows without a forced refresh.
+app.use('*', caching);
 
 app.get('/api/health', (c) =>
   c.json({ ok: true, parkRail: deps.parkRail.length, bikeParking: deps.bikeParking.length, cityParkRide: deps.cityParkRide.length }),
