@@ -5,7 +5,7 @@ import { checkRequest, computeField, dateOf, type ParkSite, type ReachDeps } fro
 import { lv95ToWgs84, wgs84ToLv95 } from '../src/geo.js';
 import { gridFrom } from '../src/grid.js';
 import type { ReachRouting } from '../src/routing.js';
-import { BadField, FREQ_WALK, UNREACHED, type FieldEvent, type FieldRequest } from '../src/types.js';
+import { BadField, FREQ_WALK, NO_COMMUNE, UNREACHED, type FieldEvent, type FieldRequest } from '../src/types.js';
 import { createStopWalks, walkPlaceKey } from '../src/walks.js';
 import { decodeEvent, encodeEvent } from '../src/wire.js';
 
@@ -221,7 +221,20 @@ describe('computeField', () => {
       expect(back.field.railParks).toEqual(field.railParks);
       expect(Array.from(back.field.commuters)).toEqual(Array.from(field.commuters));
       expect(Array.from(back.field.rail2)).toEqual(Array.from(field.rail2));
+      expect(Array.from(back.field.commune)).toEqual(Array.from(field.commune));
+      expect(back.field.communes).toEqual(field.communes);
     }
+  });
+
+  it('names the municipality of each hectare', async () => {
+    const { field, byDist } = await run();
+    const name = (d: number) => field.communes[field.commune[byDist(d)]!]?.name;
+    expect([200, 1000, 12_000, 30_000].map(name)).toEqual(['Town', 'Town', 'Village', 'Village']);
+    expect(field.communes).toEqual([{ id: 1, name: 'Town' }, { id: 2, name: 'Village' }]);
+    // Without the municipalities, none.
+    const bare = (await run(REQ, { ...deps(), commuting: null })).field;
+    expect(bare.communes).toEqual([]);
+    expect(Array.from(bare.commune).every((c) => c === NO_COMMUNE)).toBe(true);
   });
 
   it('counts the people who work in the municipality of the site where they live', async () => {

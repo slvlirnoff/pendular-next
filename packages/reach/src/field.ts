@@ -7,7 +7,7 @@ import type { ReachRouting } from './routing.js';
 import type { Commuting } from './commuters.js';
 import type { SiteZoning, Zoning } from './zones.js';
 import type { StopWalks } from './walks.js';
-import { BIKE_MAX_MIN, BadField, FIELD_MAX_MIN, FREQ_WALK, PARK_MIN_GAIN_MIN, UNREACHED, WALK_MAX_MIN, type CarPark, type DayKind, type Field, type FieldEvent, type FieldRequest, type Stage } from './types.js';
+import { BIKE_MAX_MIN, BadField, FIELD_MAX_MIN, FREQ_WALK, NO_COMMUNE, PARK_MIN_GAIN_MIN, UNREACHED, WALK_MAX_MIN, type CarPark, type DayKind, type Field, type FieldEvent, type FieldRequest, type Stage } from './types.js';
 
 /** A car park the engine may send people through. */
 export interface ParkSite {
@@ -689,6 +689,24 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
     }
   }
   const commuters = siteCell < 0 ? null : (deps.commuting?.to(siteCell) ?? null);
+  // The municipality of each hectare kept, numbered from those met.
+  const commune = new Uint16Array(n).fill(NO_COMMUNE);
+  const communes: Field['communes'] = [];
+  if (deps.commuting) {
+    const { communeOf, ids, names } = deps.commuting;
+    const place = new Map<number, number>();
+    for (let i = 0; i < n; i++) {
+      const k = communeOf[keep[i]!] ?? -1;
+      if (k < 0) continue;
+      let at = place.get(k);
+      if (at === undefined) {
+        at = communes.length;
+        place.set(k, at);
+        communes.push({ id: ids[k]!, name: names[k]! });
+      }
+      commune[i] = at;
+    }
+  }
   const park = (c: Cand): CarPark => ({ name: c.name, lat: c.lat, lon: c.lon, capacity: c.capacity, onward: Math.round(c.onward) });
   const field: Field = {
     meta: {
@@ -703,6 +721,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
     n,
     x: col16(g.gx), y: col16(g.gy), res: col16(g.res), wa: col16(g.wa), young: col16(g.young), senior: col16(g.senior), jobs: col16(g.jobs),
     commuters: commuters ? col16(commuters.perCell) : new Uint16Array(n),
+    commune, communes,
     pt0: col8(pt[0]!), pt1: col8(pt[1]!), pt2: col8(pt[2]!), pt: col8(pt[ANY]!), freq: col8(freq),
     car: col8(car), walk: col8(walkAll), bike: col8(bike), ebike: col8(ebike), zones: col8(zA?.zones ?? noZones()), zones2: col8(zB?.zones ?? noZones()),
     rail: col8(rail.time), railAt: col8(rail.at), rail2: col8(rail.time2), railAt2: col8(rail.at2), rail3: col8(rail.time3), railAt3: col8(rail.at3),

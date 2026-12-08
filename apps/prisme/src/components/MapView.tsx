@@ -24,6 +24,17 @@ export interface OwnDot {
 
 export type Hover = { kind: 'cell'; x: number; y: number; cx: number; cy: number } | { kind: 'park'; index: number; cx: number; cy: number } | null;
 
+/** A picture of the map as it is drawn: the hectares, the car parks, the reader's places and the site. */
+export interface Shot {
+  /** A JPEG as a data address, and its size in pixels. */
+  url: string;
+  w: number;
+  h: number;
+}
+
+/** The size the map takes for the pictures of the report, in CSS pixels: the shape of their frame on the page. */
+const PRINT = { w: 1020, h: 600 };
+
 export interface MapHandle {
   /** Shows a place and marks it. */
   showSite(at: { lat: number; lon: number } | null, zoom?: number): void;
@@ -37,6 +48,13 @@ export interface MapHandle {
   /** The car parks of the layer shown; those `picked` are drawn full. */
   setParks(parks: ParkDot[], color: string, picked?: number[]): void;
   setOwn(dots: OwnDot[]): void;
+  /**
+   * Takes the shape of the pictures of the report, at twice the pixels, with everything that was
+   * in view still in view; `false` gives the map back as it was.
+   */
+  printFrame(on: boolean): void;
+  /** A picture of the map once it has drawn what it was last given; null without a map. */
+  capture(): Promise<Shot | null>;
 }
 
 interface Props {
@@ -55,6 +73,8 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
   const layer = useRef(new HectareLayer());
   const marker = useRef<maplibregl.Marker | null>(null);
   const frame = useRef<GridFrame | null>(null);
+  /** The view before the map took the shape of the report's pictures. */
+  const before = useRef<{ center: maplibregl.LngLat; zoom: number; ratio: number } | null>(null);
   const onHover = useRef(props.onHover);
   onHover.current = props.onHover;
   const onPick = useRef(props.onPick);
@@ -183,6 +203,76 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
             properties: { index: p.index, color, picked: picked.includes(p.index), r: 5 + 17 * Math.sqrt(p.people / max) },
           })),
         });
+      });
+    },
+    printFrame(on) {
+      const m = map.current;
+      const box = el.current;
+      if (!m || !box) return;
+      if (on && !before.current) {
+        const bounds = m.getBounds();
+        before.current = { center: m.getCenter(), zoom: m.getZoom(), ratio: m.getPixelRatio() };
+        m.stop();
+        Object.assign(box.style, { inset: 'auto', top: '0', left: '0', width: `${PRINT.w}px`, height: `${PRINT.h}px` });
+        m.setPixelRatio(2);
+        m.resize();
+        m.fitBounds(bounds, { animate: false, padding: 0 });
+      } else if (!on && before.current) {
+        const was = before.current;
+        before.current = null;
+        Object.assign(box.style, { inset: '', top: '', left: '', width: '', height: '' });
+        m.setPixelRatio(was.ratio);
+        m.resize();
+        m.jumpTo({ center: was.center, zoom: was.zoom });
+      }
+    },
+    capture() {
+      const m = map.current;
+      if (!m) return Promise.resolve(null);
+      return new Promise((resolve) => {
+        let taken = false;
+        // The canvas is read in the frame it is drawn in: after it, the browser has let go of it.
+        const grab = (): void => {
+          m.once('render', () => {
+            if (taken) return;
+            taken = true;
+            const c = m.getCanvas();
+            const out = document.createElement('canvas');
+            out.width = c.width;
+            out.height = c.height;
+            const g = out.getContext('2d');
+            if (!g) return resolve(null);
+            g.fillStyle = '#ffffff';
+            g.fillRect(0, 0, out.width, out.height);
+            g.drawImage(c, 0, 0);
+            // The site is an element over the map, not in its drawing: drawn here the same.
+            const at = marker.current?.getLngLat();
+            if (at) {
+              const k = c.width / Math.max(1, c.clientWidth);
+              const p = m.project(at);
+              g.beginPath();
+              g.arc(p.x * k, p.y * k, 9 * k, 0, 2 * Math.PI);
+              g.fillStyle = '#ffffff';
+              g.shadowColor = 'rgba(20, 23, 26, 0.45)';
+              g.shadowBlur = 5 * k;
+              g.fill();
+              g.shadowBlur = 0;
+              g.beginPath();
+              g.arc(p.x * k, p.y * k, 6 * k, 0, 2 * Math.PI);
+              g.fillStyle = '#14171a';
+              g.fill();
+            }
+            resolve({ url: out.toDataURL('image/jpeg', 0.9), w: out.width, h: out.height });
+          });
+          m.triggerRepaint();
+        };
+        // Idle: the tiles are there, and the car parks and places set a moment ago are drawn.
+        m.once('idle', grab);
+        m.triggerRepaint();
+        // A map that never comes to rest (a tile that does not load) is taken as it is.
+        window.setTimeout(() => {
+          if (!taken) grab();
+        }, 6000);
       });
     },
     setOwn(dots) {

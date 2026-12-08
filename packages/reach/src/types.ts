@@ -20,6 +20,8 @@ export interface FieldRequest {
 
 /** A value no trip reaches: every time column uses it. */
 export const UNREACHED = 255;
+/** `commune` of a hectare in no municipality known. */
+export const NO_COMMUNE = 65535;
 /** `freq` of a hectare one walks from: no timetable applies. */
 export const FREQ_WALK = 250;
 
@@ -89,6 +91,10 @@ export interface Field {
   jobs: Uint16Array;
   /** People who work in the municipality of the site (meta.commuters); zeros without it. */
   commuters: Uint16Array;
+  /** The municipality of the hectare, as its place in `communes`; NO_COMMUNE where none is known. */
+  commune: Uint16Array;
+  /** The municipalities of the hectares kept: official number and name. */
+  communes: { id: number; name: string }[];
   /** Public transport with no change, at most one, at most two, any number. */
   pt0: Uint8Array;
   pt1: Uint8Array;

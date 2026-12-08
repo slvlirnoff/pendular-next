@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { FIELD_MAX_MIN as END, type CarPark } from '@pareto/reach/types';
+import { FIELD_MAX_MIN as END } from '@pareto/reach/types';
 import { share, useWords } from '../i18n/index.js';
+import { parkName, type ParkRow, type Series } from '../lib/figures.js';
 import type { Swatch } from '../lib/palette.js';
 import { useTip } from './Tip.js';
 
@@ -38,9 +39,6 @@ const pressable = (pressed: boolean, label: string, act: () => void, tip: { hide
   };
 };
 
-/** The name of a car park without what every one of them is called. */
-export const parkName = (name: string): string => name.replace(/^P\+(Rail|R) /, '').replace(/ \(.*\)$/, '');
-
 export function Chart({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
   return (
     <section className="chart">
@@ -49,17 +47,6 @@ export function Chart({ title, sub, children }: { title: string; sub?: string; c
       {children}
     </section>
   );
-}
-
-export interface Series {
-  color: Swatch;
-  name: string;
-  /** The short name at the end of the line. */
-  end: string;
-  cum: Float64Array;
-  dashed?: boolean;
-  /** The last minute the figures know: beyond, the line is only carried on, dotted. */
-  until?: number;
 }
 
 /** People within reach by minutes allowed, one line per way of travelling. A click sets the minutes allowed. */
@@ -293,17 +280,6 @@ export function RatioBar({ values, names, colors, unit, picked, onPick }: { valu
       </div>
     </>
   );
-}
-
-export interface ParkRow {
-  /** Its place in the field's list of car parks. */
-  index: number;
-  park: CarPark;
-  /** Faster than the car too, and faster than public transport only. */
-  car: number;
-  pt: number;
-  /** Where it is the fastest of the car parks (city car parks, counted each on its own). */
-  best?: number;
 }
 
 /**

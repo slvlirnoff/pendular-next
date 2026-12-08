@@ -1,7 +1,7 @@
 import { UNREACHED, type Field } from '@pareto/reach/types';
 import { useWords } from '../i18n/index.js';
 import { WAYS, bestWay, changesOf, perHour, type View, type Weight } from '../lib/stats.js';
-import { parkName } from './Charts.js';
+import { parkName } from '../lib/figures.js';
 import { TipRow } from './Tip.js';
 
 /** A hectare under the pointer: who is counted there, its best way, then one line per way of travelling. */

@@ -1,55 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { FREQ_WALK, UNREACHED as UN, type Field } from '@pareto/reach/types';
-import { cellIndex, placeOnField, readRows } from '../src/lib/dataset.js';
+import { UNREACHED as UN } from '@pareto/reach/types';
+import { NOWHERE, OUTSIDE, cellIndex, placeOnField, readRows } from '../src/lib/dataset.js';
 import { FAINT, OTHER, SEL, bestWay, changesOf, count, layerSwatches, perHour, type View } from '../src/lib/stats.js';
-
-/** Four hectares in a row: on foot, by a direct bus, far with a change, and one only the car reaches. */
-function field(): Field {
-  const u8 = (...v: number[]) => Uint8Array.from(v);
-  const u16 = (...v: number[]) => Uint16Array.from(v);
-  return {
-    meta: { site: { lat: 46.52, lon: 6.63, e: 2538000, n: 1152000 }, dir: 'to', day: 'weekday', date: '2027-01-19', from: '07:00', to: '09:00', stepMin: 5, parkMin: 10, e0: 2480000, n0: 1070000, cellM: 100, missingDrives: 0, computedMs: 0, timingsMs: {}, zones: { network: 'mobilis', label: 'Mobilis', yearly: [null, 500, 700, 900, 1100] }, zones2: { network: 'frimobil', label: 'Frimobil', yearly: [null, 450, 650, 850] }, commuters: { commune: 5586, name: 'Lausanne', year: 2020, total: 500, placed: 480 } },
-    n: 4,
-    x: u16(580, 590, 700, 900),
-    y: u16(820, 820, 820, 820),
-    res: u16(100, 200, 300, 400),
-    wa: u16(60, 120, 180, 0),
-    young: u16(10, 20, 30, 0),
-    senior: u16(20, 40, 60, 80),
-    commuters: u16(40, 60, 20, 5),
-    jobs: u16(10, 0, 0, 0),
-    pt0: u8(5, 20, UN, UN),
-    pt1: u8(5, 20, 50, UN),
-    pt2: u8(5, 20, 50, UN),
-    pt: u8(5, 20, 50, UN),
-    freq: u8(FREQ_WALK, 12, 2, 0),
-    car: u8(12, 18, 40, 70),
-    walk: u8(6, 40, UN, UN),
-    bike: u8(4, 15, UN, UN),
-    ebike: u8(3, 11, UN, UN),
-    zones: u8(2, 2, 4, UN),
-    // A second network (a site on the edge of two): only the far hectare is in it.
-    zones2: u8(0, 0, 3, UN),
-    rail: u8(UN, UN, 44, 80),
-    railAt: u8(UN, UN, 0, 0),
-    rail2: u8(UN, UN, 45, UN),
-    railAt2: u8(UN, UN, 1, UN),
-    rail3: u8(UN, UN, UN, UN),
-    railAt3: u8(UN, UN, UN, UN),
-    ride: u8(UN, 22, 36, UN),
-    rideAt: u8(UN, 0, 1, UN),
-    rideEach: [u8(UN, 22, 45, UN), u8(UN, UN, 36, UN)],
-    railParks: [
-      { name: 'P+Rail Far', lat: 46.6, lon: 6.8, capacity: 50, onward: 30 },
-      { name: 'P+Rail Further', lat: 46.62, lon: 6.85, capacity: 80, onward: 33 },
-    ],
-    rideParks: [
-      { name: 'P+R North', lat: 46.54, lon: 6.66, capacity: 1000, onward: 10 },
-      { name: 'P+R West', lat: 46.52, lon: 6.58, capacity: null, onward: 14 },
-    ],
-  };
-}
-const VIEW: View = { D: 45, cap: 3, freq: 0, walk: 15, bike: 20, ebike: 30, bikeOn: true, ebikeOn: true, layer: 'time' };
+import { VIEW, field } from './fixture.js';
 
 describe('count', () => {
   it('counts who is within the minutes allowed, by each way', () => {
@@ -297,13 +250,20 @@ describe('count', () => {
 describe('a list of the reader', () => {
   it('reads coordinates and counts', () => {
     const r = readRows('name;lat;lon;count\nA;46.52;6.63;12\nB;46,54;6,66;\nC;x;y;3\n');
-    expect(r.points).toEqual([{ lat: 46.52, lon: 6.63, n: 12 }]);
-    expect(r.rows).toBe(3);
+    // B counts nothing and is left out; C has no place.
+    expect(r.rows.map((x) => [x.cells[0], x.n, x.at])).toEqual([['A', 12, { lat: 46.52, lon: 6.63 }], ['C', 3, null]]);
+    expect(r.rows[1]!.address).toBeNull();
+  });
+  it('keeps the columns of the file as they came', () => {
+    const r = readRows('ID;Rue;NPA;Localité;Service\nE001;Grand-Rue 1;1110;Morges;Radiologie\n');
+    expect(r.head).toEqual(['ID', 'Rue', 'NPA', 'Localité', 'Service']);
+    expect(r.rows[0]!.cells).toEqual(['E001', 'Grand-Rue 1', '1110', 'Morges', 'Radiologie']);
+    expect(readRows('Grand-Rue 1, 1110 Morges').head).toEqual([]);
   });
   it('reads addresses, whole or in parts, with quotes', () => {
-    expect(readRows('address,count\n"Rue du Bugnon 46, 1011 Lausanne",2\n').addresses).toEqual([{ text: 'Rue du Bugnon 46, 1011 Lausanne', n: 2 }]);
-    expect(readRows('Rue;NPA;Localité\nGrand-Rue 1;1110;Morges\n').addresses).toEqual([{ text: 'Grand-Rue 1, 1110 Morges', n: 1 }]);
-    expect(readRows('Grand-Rue 1, 1110 Morges\nRue du Lac 5, 1800 Vevey').addresses).toHaveLength(2);
+    expect(readRows('address,count\n"Rue du Bugnon 46, 1011 Lausanne",2\n').rows.map((x) => [x.address, x.n])).toEqual([['Rue du Bugnon 46, 1011 Lausanne', 2]]);
+    expect(readRows('Rue;NPA;Localité\nGrand-Rue 1;1110;Morges\n').rows[0]!.address).toBe('Grand-Rue 1, 1110 Morges');
+    expect(readRows('Grand-Rue 1, 1110 Morges\nRue du Lac 5, 1800 Vevey').rows).toHaveLength(2);
   });
   it('refuses an empty file and one that is too long', () => {
     expect(() => readRows('\n\n')).toThrow('empty');
@@ -314,11 +274,13 @@ describe('a list of the reader', () => {
     const f = field();
     // LV95 2538050 / 1152050 is column 580, row 820: the first hectare. 46.5197, 6.6323 is close to it.
     const on = placeOnField(f, cellIndex(f), [
-      { lat: 46.51965, lon: 6.63275, n: 3 },
-      { lat: 47.3769, lon: 8.5417, n: 2 },
+      { at: { lat: 46.51965, lon: 6.63275 }, n: 3 },
+      { at: { lat: 47.3769, lon: 8.5417 }, n: 2 },
+      { at: null, n: 4 },
     ]);
     expect(on.placed + on.outside).toBe(5);
     expect(on.outside).toBe(2);
-    expect(on.points[1]!.cell).toBe(-1);
+    expect(Array.from(on.cell)).toEqual([0, OUTSIDE, NOWHERE]);
+    expect(on.w[0]).toBe(3);
   });
 });

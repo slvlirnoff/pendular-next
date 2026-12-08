@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FIELD_MAX_MIN, type Field, type FieldRequest } from '@pareto/reach/types';
 import { streamField } from './lib/api.js';
 import { cellIndex, placeOnField } from './lib/dataset.js';
+import { parkRows } from './lib/figures.js';
 import type { GridFrame } from './lib/hectareLayer.js';
 import { PALETTE, rgba } from './lib/palette.js';
 import { CLASSES, DIM_LAYER, FAINT, OTHER, SEL, WAYS, band, count, layerSwatches, limitOf, sliced, waysOf, type Dim, type Layer, type Slices, type Weight } from './lib/stats.js';
@@ -11,14 +12,17 @@ import { CellTip } from './components/CellTip.js';
 import { ParkTip } from './components/Charts.js';
 import { Computing, type Progress } from './components/Computing.js';
 import { Legend } from './components/Legend.js';
-import { MapView, type Hover, type MapHandle } from './components/MapView.js';
+import { MapView, type Hover, type MapHandle, type Shot } from './components/MapView.js';
 import { OwnDialog, type OwnData } from './components/OwnData.js';
-import { Panel, parkRows } from './components/Panel.js';
+import { Panel } from './components/Panel.js';
 import { Seg } from './components/Seg.js';
 import { Setup, type SetupValue } from './components/Setup.js';
 import { SliceChips } from './components/Slices.js';
 import { TipProvider, useTip } from './components/Tip.js';
 import { page as countPage, range, seconds, track, trackSettled } from '@web/lib/track.js';
+
+// The report and the workbook are read when asked for.
+const Report = lazy(() => import('./components/Report.js').then((m) => ({ default: m.Report })));
 
 type Phase = 'setup' | 'computing' | 'result';
 /** The map layers, by what they are about: one button per group, and its layers beside it. */
@@ -39,6 +43,20 @@ function mapPalette(layer: Layer, alpha = 1): [number, number, number, number][]
   out[FAINT] = rgba('cell-base', 0.45 * alpha);
   return out;
 }
+
+/** Hands a file made in the page to the browser, to be saved. */
+function save(blob: Blob, name: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+}
+
+/** A name fit for a file: "CHUV, Lausanne" as "chuv-lausanne". */
+const slug = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'site';
 
 export function App() {
   const [lang, setLang] = useState<Lang>(readLang);
@@ -183,7 +201,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
 
   // --- The result: what is counted, the count, the map --------------------------------------------
   const index = useMemo(() => (field ? cellIndex(field) : null), [field]);
-  const ownOn = useMemo(() => (field && index && own ? placeOnField(field, index, own.points) : null), [field, index, own]);
+  const ownOn = useMemo(() => (field && index && own ? placeOnField(field, index, own.rows) : null), [field, index, own]);
   // A list not uploaded yet, or a site in no municipality with workers counted: working age.
   const counted: Weight = (weight === 'own' && !ownOn) || (weight === 'commuters' && field && !field.meta.commuters) ? 'wa' : weight;
   const result = useMemo(() => {
@@ -210,29 +228,100 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
     m.showSite(field.meta.site);
     m.recenter(field.meta.site);
   }, [field]);
+  /** Puts a layer on the map: the classes of the hectares, its car parks, the reader's places. */
+  const paint = (m: MapHandle, layer: Layer, cls: Uint8Array, back: Uint8Array | null): void => {
+    if (!field || !rows) return;
+    m.setPalette(mapPalette(layer, back ? 0.4 : 1));
+    m.setClasses(back ?? cls);
+    // The car parks of the layer shown, sized by the people who gain through them.
+    const list = layer === 'rail' ? rows.rail : layer === 'ride' ? rows.ride : [];
+    m.setParks(
+      list.map((x, i) => ({ index: i, lat: x.park.lat, lon: x.park.lon, people: x.car + x.pt })).filter((p) => p.people > 0),
+      PALETTE[layer === 'rail' ? 'a1' : 'k1'],
+      (layer === 'rail' ? slices.railPark : slices.ridePark) ?? [],
+    );
+    // The reader's own places, in the colour of their hectare; with a selection, only those in it.
+    const sw = layerSwatches(layer);
+    const cut = sliced(slices);
+    m.setOwn(
+      counted === 'own' && own && ownOn
+        ? own.rows.flatMap((p, r) => {
+            const cell = ownOn.cell[r]!;
+            return !p.at || cell < 0 || (cut && cls[cell] === FAINT) ? [] : [{ lat: p.at.lat, lon: p.at.lon, color: PALETTE[cls[cell] === SEL ? 'cell-sel' : (sw[cls[cell]!] ?? 'cell-dim')] }];
+          })
+        : [],
+    );
+  };
   useEffect(() => {
     const m = map.current;
     if (!m || !field || !result || !rows) return;
-    m.setPalette(mapPalette(view.layer, backdrop ? 0.4 : 1));
-    m.setClasses(backdrop ?? result.cls);
-    // The car parks of the layer shown, sized by the people who gain through them.
-    const list = view.layer === 'rail' ? rows.rail : view.layer === 'ride' ? rows.ride : [];
-    m.setParks(
-      list.map((x, i) => ({ index: i, lat: x.park.lat, lon: x.park.lon, people: x.car + x.pt })).filter((p) => p.people > 0),
-      PALETTE[view.layer === 'rail' ? 'a1' : 'k1'],
-      (view.layer === 'rail' ? slices.railPark : slices.ridePark) ?? [],
-    );
-    // The reader's own places, in the colour of their hectare; with a selection, only those in it.
-    const sw = layerSwatches(view.layer);
-    const cut = sliced(slices);
-    m.setOwn(
-      counted === 'own' && ownOn
-        ? ownOn.points
-            .filter((p) => p.cell >= 0 && !(cut && result.cls[p.cell] === FAINT))
-            .map((p) => ({ lat: p.lat, lon: p.lon, color: PALETTE[result.cls[p.cell] === SEL ? 'cell-sel' : (sw[result.cls[p.cell]!] ?? 'cell-dim')] }))
-        : [],
-    );
-  }, [field, result, rows, backdrop, view.layer, counted, ownOn, slices]);
+    paint(m, view.layer, result.cls, backdrop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [field, result, rows, backdrop, view.layer, counted, own, ownOn, slices]);
+
+  // --- The exports: a workbook of the figures, a report to print --------------------------------
+  const [writing, setWriting] = useState<number | null>(null);
+  const [exportError, setExportError] = useState(false);
+  const [report, setReport] = useState<{ maps: Partial<Record<Layer, Shot & { selected: boolean }>> } | { n: number; total: number } | null>(null);
+  /** The name of what is counted: "Working age (20–64)", or the reader's file. */
+  const countedName = counted === 'own' ? (own?.name ?? '') : t(`dataset.${counted}`, { name: field?.meta.commuters?.name ?? '' });
+  const siteName = setup.site?.name ?? '';
+
+  const exportXlsx = async (): Promise<void> => {
+    if (!field || !result || writing !== null) return;
+    setExportError(false);
+    setWriting(0);
+    try {
+      const [{ buildSheets }, { writeXlsx }] = await Promise.all([import('./lib/workbook.js'), import('./lib/xlsx.js')]);
+      const now = new Date();
+      const pad = (n: number): string => String(n).padStart(2, '0');
+      const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const sheets = buildSheets({ field, stats: result.stats, view, weight: counted, counted: countedName, slices, own: counted === 'own' || ownOn ? own : null, ownOn, site: siteName, url: location.href, made: `${day} ${pad(now.getHours())}:${pad(now.getMinutes())}`, t });
+      const rowsWritten = sheets.reduce((n, s) => n + s.n, 0);
+      // A breath between batches of rows: the page shows how far the writing is.
+      const parts = await writeXlsx(sheets, { onProgress: (done, total) => setWriting(done / Math.max(1, total)), pause: () => new Promise((r) => window.setTimeout(r)) });
+      save(new Blob(parts as BlobPart[], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `prisme-${slug(siteName)}-${day}.xlsx`);
+      track('export', { kind: 'xlsx', rows: range(rowsWritten), own: !!ownOn });
+    } catch {
+      setExportError(true);
+    }
+    setWriting(null);
+  };
+
+  /** The map of every layer the report shows, taken one after the other; then the report. */
+  const openReport = async (): Promise<void> => {
+    const m = map.current;
+    if (!m || !field || !result || report) return;
+    setExportError(false);
+    tip.hide();
+    const layers: Layer[] = ['best', 'time', 'ratio', ...(field.meta.zones ? ['zones' as const] : []), ...(field.meta.zones2 ? ['zones2' as const] : []), 'rail', ...(field.rideParks.length > 0 ? ['ride' as const] : [])];
+    const maps: Partial<Record<Layer, Shot & { selected: boolean }>> = {};
+    setReport({ n: 1, total: layers.length });
+    m.printFrame(true);
+    try {
+      for (const [i, layer] of layers.entries()) {
+        setReport({ n: i + 1, total: layers.length });
+        const v = { ...view, layer };
+        const cls = new Uint8Array(field.n);
+        count(field, counted === 'own' ? ownOn!.w : field[counted], v, cls, slices);
+        let back: Uint8Array | null = null;
+        if (counted === 'own') {
+          back = new Uint8Array(field.n);
+          count(field, field.wa, v, back, slices);
+        }
+        paint(m, layer, cls, back);
+        const shot = await m.capture();
+        if (shot) maps[layer] = { ...shot, selected: sliced(slices) && (back ?? cls).includes(SEL) };
+      }
+      setReport({ maps });
+      track('export', { kind: 'pdf', pages: layers.length + 3 });
+    } catch {
+      setReport(null);
+      setExportError(true);
+    }
+    m.printFrame(false);
+    paint(m, view.layer, result.cls, backdrop);
+  };
 
   const onHover = (h: Hover): void => {
     if (phase !== 'result' || !field || !index || !result || !rows || !h) return tip.hide();
@@ -333,6 +422,25 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
                 {t('edit')}
               </button>
             </div>
+            <div className="exports">
+              <span>{t('export.label')}</span>
+              <button type="button" className="link" onClick={() => void openReport()} disabled={report !== null}>
+                {t('export.pdf')}
+              </button>
+              <button type="button" className="link" onClick={() => void exportXlsx()} disabled={writing !== null}>
+                {t('export.xlsx')}
+              </button>
+              {writing !== null && (
+                <span className="note" role="status">
+                  {t('export.writing', { p: Math.round(writing * 100) })}
+                </span>
+              )}
+              {exportError && (
+                <span className="error" role="alert">
+                  {t('export.err')}
+                </span>
+              )}
+            </div>
             <Panel
               field={field}
               stats={result.stats}
@@ -372,6 +480,11 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
             {field && <SliceChips slices={slices} field={field} onRemove={drop} onClear={() => setSlices({})} />}
           </div>
         )}
+        {report && 'n' in report && (
+          <div className="veil" role="status">
+            {t('rep.preparing', { n: report.n, total: report.total })}
+          </div>
+        )}
         {phase !== 'setup' && (
           <Legend
             layer={phase === 'result' ? layer : 'time'}
@@ -384,6 +497,25 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
           />
         )}
       </main>
+      {report && 'maps' in report && field && result && (
+        <Suspense fallback={null}>
+          <Report
+            field={field}
+            stats={result.stats}
+            view={view}
+            weight={counted}
+            counted={countedName}
+            total={counted === 'commuters' && field.meta.commuters ? w.about(field.meta.commuters.total) : own ? w.num(own.total) : ''}
+            slices={slices}
+            site={siteName}
+            summary={t(`summary.${setup.dir}`, { from: setup.from, to: setup.to, day: day.toLowerCase() })}
+            maps={report.maps}
+            own={counted === 'own'}
+            url={location.href}
+            onClose={() => setReport(null)}
+          />
+        </Suspense>
+      )}
       {uploading && (
         <OwnDialog
           onClose={() => setUploading(false)}

@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import { locate } from '../lib/api.js';
-import { readRows } from '../lib/dataset.js';
+import { readRows, type OwnRow } from '../lib/dataset.js';
 import { useWords, type Key } from '../i18n/index.js';
 
 /** The reader's own list, located: what the page counts instead of residents or jobs. */
 export interface OwnData {
   name: string;
-  points: { lat: number; lon: number; n: number }[];
+  /** The columns of the file and its rows as they came, each with its place (null: none found). */
+  head: string[];
+  rows: OwnRow[];
   /** How much the file holds, and how much of it has no place (address not found). */
   total: number;
   missing: number;
@@ -29,17 +31,14 @@ export function OwnDialog({ onDone, onClose }: { onDone: (d: OwnData) => void; o
       setError(m === 'empty' ? 'own.err.empty' : m === 'too-many' ? 'own.err.too-many' : 'own.err.read');
       return;
     }
-    const points = [...rows.points];
-    let missing = 0;
-    if (rows.addresses.length > 0) {
-      setBusy({ done: 0, total: rows.addresses.length });
+    const list = rows.rows;
+    const asked = list.filter((r) => !r.at && r.address);
+    if (asked.length > 0) {
+      setBusy({ done: 0, total: asked.length });
       const ctl = (abort.current = new AbortController());
       try {
-        const found = await locate(rows.addresses.map((a) => a.text), (done) => setBusy({ done, total: rows.addresses.length }), ctl.signal);
-        found.forEach((p, i) => {
-          if (p) points.push({ ...p, n: rows.addresses[i]!.n });
-          else missing += rows.addresses[i]!.n;
-        });
+        const found = await locate(asked.map((a) => a.address!), (done) => setBusy({ done, total: asked.length }), ctl.signal);
+        found.forEach((p, i) => (asked[i]!.at = p));
       } catch {
         if (!ctl.signal.aborted) setError('own.err.locate');
         setBusy(null);
@@ -47,9 +46,10 @@ export function OwnDialog({ onDone, onClose }: { onDone: (d: OwnData) => void; o
       }
       setBusy(null);
     }
-    const total = points.reduce((s, p) => s + p.n, 0) + missing;
+    const total = list.reduce((s, r) => s + r.n, 0);
+    const missing = list.reduce((s, r) => s + (r.at ? 0 : r.n), 0);
     if (total === 0) return setError('own.err.empty');
-    onDone({ name: file.name.replace(/\.[^.]+$/, ''), points, total, missing });
+    onDone({ name: file.name.replace(/\.[^.]+$/, ''), head: rows.head, rows: list, total, missing });
   };
 
   return (

@@ -6,7 +6,7 @@ import { BAND_FROM, WAYS, layerSwatches, type Layer, type Way } from '../lib/sta
  * at (those allowed door to door, or the ones accepted on foot or by bike); `ways`: the ways
  * that count on the map of the best way.
  */
-export function Legend({ layer, limit, ways = WAYS, network = '', own, beyond = true, selected = false }: { layer: Layer; limit: number; ways?: readonly Way[]; network?: string; own: boolean; beyond?: boolean; /** Some hectares of the selection are outside what the layer counts. */ selected?: boolean }) {
+export function Legend({ layer, limit, ways = WAYS, network = '', own, beyond = true, selected = false, still = false }: { layer: Layer; limit: number; ways?: readonly Way[]; network?: string; own: boolean; beyond?: boolean; /** Some hectares of the selection are outside what the layer counts. */ selected?: boolean; /** On paper: nothing to click. */ still?: boolean }) {
   const { t } = useWords();
   const s = layerSwatches(layer);
   const key = (c: string, text: string) => (
@@ -34,7 +34,7 @@ export function Legend({ layer, limit, ways = WAYS, network = '', own, beyond = 
             {key(s[2]!, t('gain.pt'))}
             <span className="key">
               <span className="ring" style={{ borderColor: `var(--${s[1]})` }} />
-              {t('legend.park')}
+              {t(still ? 'legend.park.still' : 'legend.park')}
             </span>
           </>
         )}

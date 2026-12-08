@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react';
-import { BIKE_MAX_MIN, FIELD_MAX_MIN, PARK_MIN_GAIN_MIN, WALK_MAX_MIN, type Field } from '@pareto/reach/types';
+import { FIELD_MAX_MIN, PARK_MIN_GAIN_MIN, type Field } from '@pareto/reach/types';
 import { rich, useWords, type Key } from '../i18n/index.js';
-import type { Swatch } from '../lib/palette.js';
-import { WAYS, WAY_COLOR, ZONES_MORE, limitOf, sliced, waysOf, type Dim, type Slices, type Stats, type View, type Weight } from '../lib/stats.js';
-import { Chart, Columns, FigureTable, ParkCard, RatioBar, ReachChart, type ParkRow, type Series } from './Charts.js';
+import { byPeople, parkRows, reachSeries, topParks, wayRows, zoneCharts } from '../lib/figures.js';
+import { WAYS, WAY_COLOR, sliced, waysOf, type Dim, type Slices, type Stats, type View, type Weight } from '../lib/stats.js';
+import { Chart, Columns, FigureTable, ParkCard, RatioBar, ReachChart } from './Charts.js';
 import type { OwnData } from './OwnData.js';
 import { Seg } from './Seg.js';
 
@@ -22,20 +22,6 @@ interface Props {
   onClear: () => void;
 }
 
-/** A bar of a fare-zone chart: `key` is what a selection holds (0 outside the network). */
-type ZoneBin = { key: number; label: string; value: number; pass: number | null; cum: number | null };
-
-/** The rows of the two car-park cards, also read by the map for its circles. */
-export function parkRows(f: Field, s: Stats): { rail: ParkRow[]; ride: ParkRow[] } {
-  return {
-    // Every car park is counted for everyone it serves, not only where it is the fastest, which
-    // may be full: a station car park where it is one of the hectare's three, a city car park as if
-    // it were the only one.
-    rail: f.railParks.map((park, i) => ({ index: i, park, car: s.railAloneCar[i]!, pt: s.railAlone[i]! - s.railAloneCar[i]!, best: s.railParks[i]! })),
-    ride: f.rideParks.map((park, i) => ({ index: i, park, car: s.rideAloneCar[i]!, pt: s.rideAlone[i]! - s.rideAloneCar[i]!, best: s.rideParks[i]! })),
-  };
-}
-
 /** The result beside the map: what is counted, the answer, the limits, the charts. */
 export function Panel({ field, stats: r, view, onView, weight, onWeight, own, onUpload, slices, onSlice, onClear }: Props) {
   const { t, num, about } = useWords();
@@ -43,44 +29,8 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
   const commuters = field.meta.commuters;
   const unit = t(`unit.${weight}`, { name: commuters?.name ?? '' });
   const hasRide = field.rideParks.length > 0;
-  const series: Series[] = [
-    // On foot and by bike the field stops before two hours.
-    { color: 'm-walk', name: t('s.walk'), end: t('e.walk'), cum: r.cumWalk, until: WALK_MAX_MIN },
-    { color: 'm-bike', name: t('s.bike'), end: t('e.bike'), cum: r.cumBike, until: BIKE_MAX_MIN },
-    { color: 'm-ebike', name: t('s.ebike'), end: t('e.ebike'), cum: r.cumEbike, until: BIKE_MAX_MIN },
-    { color: 'm-pt', name: t('s.pt'), end: t('e.pt'), cum: r.cumPt },
-    { color: 'm-pr', name: t('s.rail'), end: t('e.rail'), cum: r.cumRail },
-    // Dashed: told from P+Rail by more than its colour.
-    ...(hasRide ? [{ color: 'm-pk' as const, name: t('s.ride'), end: t('e.ride'), cum: r.cumRide, dashed: true }] : []),
-    { color: 'm-car', name: t('s.car'), end: t('e.car'), cum: r.cumCar },
-  ];
-  // Fare zones, per network of the site (two on the edge of two): from the fewest a pass here has
-  // to nine, then the rest, then outside the network.
-  const zoneBinsOf = (net: { yearly: (number | null)[] }, counts: number[]): ZoneBin[] => {
-    const bins: ZoneBin[] = [];
-    const first = Math.max(1, counts.findIndex((v, i) => i > 0 && v > 0));
-    let cum = 0;
-    for (let z = first; z < ZONES_MORE; z++) {
-      cum += counts[z]!;
-      bins.push({ key: z, label: String(z), value: counts[z]!, pass: net.yearly[z] ?? null, cum });
-    }
-    const more = counts.slice(ZONES_MORE).reduce((x, y) => x + y, 0);
-    bins.push({ key: ZONES_MORE, label: t('zones.more', { n: ZONES_MORE }), value: more, pass: null, cum: cum + more });
-    bins.push({ key: 0, label: t('zones.out'), value: counts[0]!, pass: null, cum: null });
-    return bins;
-  };
-  const zoneCharts = [
-    { dim: 'zones' as const, net: field.meta.zones, counts: r.zone },
-    { dim: 'zones2' as const, net: field.meta.zones2, counts: r.zone2 },
-  ].flatMap((x) => (x.net ? [{ ...x, net: x.net, bins: zoneBinsOf(x.net, x.counts) }] : []));
-  const ways: { color: Swatch; label: string; value: number }[] = [
-    { color: 'm-walk', label: t('way.walk', { n: limitOf(view, 'walk') }), value: r.walk },
-    ...(view.bikeOn ? [{ color: 'm-bike' as const, label: t('way.bike', { n: limitOf(view, 'bike') }), value: r.bike }] : []),
-    ...(view.ebikeOn ? [{ color: 'm-ebike' as const, label: t('way.ebike', { n: limitOf(view, 'ebike') }), value: r.ebike }] : []),
-    { color: 'm-pt', label: t('way.pt'), value: r.pt },
-    { color: 'm-pr', label: t('way.park'), value: r.parkRide },
-    { color: 'm-car', label: t('way.car'), value: r.car },
-  ];
+  const series = reachSeries(field, r, t);
+  const ways = wayRows(view, r, t);
   // On foot always counts; the bike and the e-bike only when ticked.
   const slider = (id: 'walk' | 'bike' | 'ebike', max: number) => {
     const on = id === 'walk' || view[`${id}On`];
@@ -105,13 +55,9 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
   };
   const counted = waysOf(view);
   const rows = parkRows(field, r);
-  const byPeople = (a: ParkRow, b: ParkRow): number => b.car + b.pt - a.car - a.pt;
   const sel = (d: Dim): number[] => slices[d] ?? [];
   // The six station car parks with most people, and those selected (on the map, maybe).
-  const railRows = rows.rail
-    .filter((x) => x.car + x.pt > 0 || sel('railPark').includes(x.index))
-    .sort(byPeople)
-    .filter((x, i) => i < 6 || sel('railPark').includes(x.index));
+  const railRows = topParks(rows.rail, sel('railPark'), 6);
 
   return (
     <div className="result">
@@ -237,7 +183,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
           onPick={(i) => onSlice('best', WAYS.indexOf(counted[i]!))}
         />
       </Chart>
-      {zoneCharts.map(({ dim, net, bins }) => (
+      {zoneCharts(field, r, t).map(({ dim, net, bins }) => (
         <Chart key={dim} title={t('chart.zones', { network: net.label })} sub={t('chart.zones.sub')}>
           <Columns
             values={bins.map((x) => x.value)}
@@ -307,7 +253,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
         <ParkCard hue="a" car={r.railBeatsCar} pt={r.rail - r.railBeatsCar} pool={r.railPool} D={D} rowsTitle={t('parks.three')} rows={railRows} picked={sel('railPark')} onPick={(i) => onSlice('railPark', i)} classes={sel('railCls')} onClass={(i) => onSlice('railCls', i)} />
       </Chart>
       <Chart title={t('chart.ride')} sub={hasRide ? t('parks.sub', { g: PARK_MIN_GAIN_MIN }) : undefined}>
-        {hasRide ? <ParkCard hue="k" car={r.rideBeatsCar} pt={r.ride - r.rideBeatsCar} pool={r.ridePool} D={D} rowsTitle={t('parks.each')} rows={rows.ride.sort(byPeople)} picked={sel('ridePark')} onPick={(i) => onSlice('ridePark', i)} classes={sel('rideCls')} onClass={(i) => onSlice('rideCls', i)} /> : <p>{t('ride.none')}</p>}
+        {hasRide ? <ParkCard hue="k" car={r.rideBeatsCar} pt={r.ride - r.rideBeatsCar} pool={r.ridePool} D={D} rowsTitle={t('parks.each')} rows={[...rows.ride].sort(byPeople)} picked={sel('ridePark')} onPick={(i) => onSlice('ridePark', i)} classes={sel('rideCls')} onClass={(i) => onSlice('rideCls', i)} /> : <p>{t('ride.none')}</p>}
       </Chart>
     </div>
   );

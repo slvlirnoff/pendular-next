@@ -40,6 +40,10 @@ export interface SiteCommuters {
 export interface Commuting {
   /** The workers of the municipality that holds a hectare of the grid; null where none is known. */
   to(cell: number): SiteCommuters | null;
+  /** The municipality of every hectare of the grid, as its place in `ids` and `names`; -1: none. */
+  communeOf: Int16Array;
+  ids: number[];
+  names: string[];
 }
 
 export function createCommuting(file: CommuterFile, grid: Grid): Commuting {
@@ -54,6 +58,9 @@ export function createCommuting(file: CommuterFile, grid: Grid): Commuting {
   for (let c = 0; c < grid.count; c++) if (communeOf[c]! >= 0) workingAge[communeOf[c]!]! += grid.wa[c]!;
 
   return {
+    communeOf,
+    ids: file.ids,
+    names: file.names,
     to(cell) {
       const k = communeOf[cell] ?? -1;
       const flows = k < 0 ? undefined : file.flows[k];
