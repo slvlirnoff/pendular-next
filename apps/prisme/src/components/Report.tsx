@@ -343,7 +343,9 @@ export function Report(p: ReportProps) {
       ),
     });
 
+  // The hectare first: everything else is counted by it.
   const notes: [string, string][] = [
+    [t('rep.note.count'), t('rep.note.count.what')],
     [t('x.note.times'), t('rep.note.times', { from: f.meta.from, to: f.meta.to, step: f.meta.stepMin, max: FIELD_MAX_MIN, walk: WALK_MAX_MIN, bike: BIKE_MAX_MIN })],
     [t('tip.car'), t(`car.note.${f.meta.dir}`, { n: f.meta.parkMin })],
     [t('group.active'), t('x.note.active')],
@@ -351,7 +353,6 @@ export function Report(p: ReportProps) {
     [t('group.park'), t('rep.note.parks', { g: PARK_MIN_GAIN_MIN })],
     [t('x.best'), t('x.note.best')],
     ...(f.meta.zones ? [[t('layer.zones'), t('x.note.zones')] as [string, string]] : []),
-    [t('rep.note.count'), t('rep.note.count.what')],
   ];
   const sources: [string, string][] = [
     // What is counted: the reader's file, or the statistics.
