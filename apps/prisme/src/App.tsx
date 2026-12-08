@@ -164,8 +164,9 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
         if (c) m?.addHectares(c.x, c.y, c.pt.map(band), true);
       }, 90);
       const mine = (run.current = { abort, timer, asked: performance.now() });
-      // What was asked of the analysis, nothing of its site.
-      const about = { dir: s.dir, day: s.day, window: `${s.from}-${s.to}`, by };
+      // What was asked of the analysis, and its site: a work site is no private matter, and where
+      // there is interest is worth knowing. Its place to about 100 m (three decimals): a hectare.
+      const about = { dir: s.dir, day: s.day, window: `${s.from}-${s.to}`, by, site: s.site.name, siteKind: s.site.kind, at: `${s.site.lat.toFixed(3)},${s.site.lon.toFixed(3)}` };
       const req: FieldRequest = { lat: s.site.lat, lon: s.site.lon, dir: s.dir, day: s.day, from: s.from, to: s.to };
       let got: Field | null = null;
       let failed: Key | null = null;

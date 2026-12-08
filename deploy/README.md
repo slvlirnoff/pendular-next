@@ -284,7 +284,8 @@ not kept.
 
 What is sent: the path of the page (never its query or what follows `#`), the language and
 screen size of the browser, the site a visitor came from (without its query), and these events.
-None holds a place, coordinates, a stop, a date or anything typed:
+None holds a place, coordinates, a stop, a date or anything typed, except Prism's `field`: the
+site analysed is a work site, no private matter, and where there is interest is worth knowing:
 
 | Site | Event | With |
 |---|---|---|
@@ -299,7 +300,7 @@ None holds a place, coordinates, a stop, a date or anything typed:
 | | `trip_open`, `run_open` | changes, minutes, direct or not; mode of the vehicle |
 | | `locate` | what "My position" was for, given or refused |
 | | `share`, `ticket_click`, `pareto_open`, `lang`, `widget_search` | how it was shared; the language; which ends the embedded box had |
-| Prism | `field` | direction, kind of day, window, from the form or a link, found or failed (and why), the wait as a range, fare zones or not, commuters counted or not, number of car parks |
+| Prism | `field` | the site: its name as chosen or typed, its kind (address, stop, place, point) and its place to about 100 m (`46.517,6.629`); direction, kind of day, window, from the form or a link, found or failed (and why), the wait as a range, fare zones or not, commuters counted or not, number of car parks |
 | | `field_cancel` | the wait as a range |
 | | `layer`, `weight` | the layer shown, the people counted |
 | | `view` | the control moved and its value once it rests (minutes, changes, frequency, bike on or off) |
