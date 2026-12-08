@@ -27,11 +27,15 @@ services:
     # Internal only: the app reaches it.
     expose: ["8002"]
     environment:
-      # One computation asks for one matrix from the site; two can run at once (apps/api/src/prisme.ts).
+      # One computation asks for four searches from the site (car, walk, bike, e-bike); two can run at once (apps/api/src/prisme.ts).
       VALHALLA_THREADS: ${VALHALLA_THREADS:-2}
-    # Measured: 0.4 GB of its own, plus the packed tiles (0.8 GB) mapped from the disk.
-    mem_limit: ${VALHALLA_MEM:-2g}
-    memswap_limit: ${VALHALLA_MEM:-2g}
+    # The car's answer is every road section reached: 150 to 200 MB a computation. Measured over
+    # 40 computations across the country, half of them two at once: 1.3 to 1.4 GB of its own, not
+    # growing, and 3.9 GB at the peak with the tiles mapped from the disk (1.6 GB, given back under
+    # pressure). Matrices of thousands of places are what made it grow (7 GB in trials): the
+    # app asks for none, the data update asks a throw-away container for them.
+    mem_limit: ${VALHALLA_MEM:-5g}
+    memswap_limit: ${VALHALLA_MEM:-5g}
     volumes:
       - type: bind
         source: ${DATA_DIR:-./data}/current
@@ -54,5 +58,6 @@ services:
       VALHALLA_URL: http://valhalla:8002
       PRISME_DRIVES_PATH: /data/prisme-drives.json
       PRISME_WALKS_PATH: /data/prisme-walks.bin
-    # The grid of Switzerland's inhabited hectares and the last twelve fields computed.
-    mem_limit: ${APP_MEM:-1g}
+    # The grid of Switzerland's inhabited hectares, the walks to the stops, the road sections of
+    # the computations running and the last twelve fields: 1.2 GB at the peak with two at once.
+    mem_limit: ${APP_MEM:-2g}

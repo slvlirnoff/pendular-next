@@ -2,6 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import type { LatLon } from '../../engine/src/types.js';
 import { rasterMinutes, readRaster, type Raster } from './raster.js';
+import { SectionReader, roadMinutes, type RoadTimes } from './sections.js';
 
 /** A stop reached by a one-to-all search, with the minutes between it and the place. */
 export interface StopTime {
@@ -25,8 +26,11 @@ export interface ReachRouting {
    * one place and the centres of many hectares, up to `maxMin`; null where there is no way.
    */
   street(mode: StreetMode, one: LatLon, many: LatLon[], towards: boolean, maxMin: number): Promise<(number | null)[]>;
-  /** Minutes by car at rush hour (the road speeds carry the slow-down); null where the search did not reach. */
-  car(one: LatLon, many: LatLon[], towards: boolean): Promise<(number | null)[]>;
+  /**
+   * Minutes by car at rush hour (the road speeds carry the slow-down) between one place and the
+   * centres of many hectares, at least up to `maxMin`; null where the search did not reach.
+   */
+  car(one: LatLon, many: LatLon[], towards: boolean, maxMin: number): Promise<(number | null)[]>;
 }
 
 const agents = { 'http:': new http.Agent({ keepAlive: true, maxSockets: 16 }), 'https:': new https.Agent({ keepAlive: true, maxSockets: 16 }) };
@@ -69,13 +73,16 @@ const ll = (p: LatLon) => ({ lat: Number(p.lat.toFixed(6)), lon: Number(p.lon.to
  * MOTIS for public transport, Valhalla for the streets: the car, the bike, the e-bike and the walk.
  *
  * Valhalla's tiles must carry the rush-hour speeds (data/scripts/valhalla-jam.py) and the slopes
- * (terrain heights at build time); its matrix must be the single search with a distance limit
- * (see data/scripts/build-valhalla.sh), and it must answer isochrones as rasters (GeoTIFF).
+ * (terrain heights at build time), and it must answer isochrones as rasters (GeoTIFF).
  *
- * The car is a matrix: the places are joined to their roads one by one, which is most of the
- * time it takes. On foot and by bike it is one search outward, read as a raster of about a
- * hectare a cell: a tenth of a second for every hectare within an hour, and it holds where a
- * matrix stops short (from a point inside Zurich's main station the matrix reached 1 km).
+ * Every way of travelling is one search outward from the site, or in towards it, and every
+ * hectare then reads its own time from the answer. On foot and by bike the answer is a raster
+ * of about a hectare a cell: a tenth of a second for every hectare within an hour. By car a
+ * raster as far as 90 minutes has cells of 550 by 380 m, so the answer is the road sections
+ * reached, each with its time (sections.ts): a hectare takes the nearest point of a road.
+ * A matrix, the places joined to their roads one by one, is kept for the prepared drives to the
+ * car parks only: from a point inside Zurich's main station it reached 1 km on foot, and by car
+ * it is over 3 minutes from the single route for 4 % of hectares.
  */
 export class MotisValhallaRouting implements ReachRouting {
   constructor(private readonly cfg: { motisUrl: string; valhallaUrl: string }) {}
@@ -105,16 +112,19 @@ export class MotisValhallaRouting implements ReachRouting {
     });
   }
 
-  async car(one: LatLon, many: LatLon[], towards: boolean): Promise<(number | null)[]> {
-    return valhallaMatrix(this.cfg.valhallaUrl, one, many, towards);
+  async car(one: LatLon, many: LatLon[], towards: boolean, maxMin: number): Promise<(number | null)[]> {
+    if (many.length === 0) return [];
+    const r = await valhallaSections(this.cfg.valhallaUrl, one, towards, 'car', maxMin);
+    return many.map((p) => roadMinutes(r, p.lat, p.lon));
   }
 }
 
 /**
  * How Valhalla is asked for each way of travelling.
  *
- * Car: the speeds at rush hour ("constrained"). A place is joined to the nearest road a car can
- * start from: not a motorway or an expressway, a ramp or a tunnel that happens to pass by.
+ * Car: the speeds at rush hour ("constrained"). The site, a car park and a place of a matrix are
+ * joined to the nearest road a car can start from: not a motorway or an expressway, a ramp or a
+ * tunnel that happens to pass by.
  * Walk and bikes: the speed on the flat; Valhalla slows down uphill and speeds up downhill from
  * the slope of each section, so the way there and the way back differ. No boat is taken. The
  * bike is a plain one ridden at 16 km/h, the e-bike one assisted up to 25 km/h ridden at 22: the
@@ -139,6 +149,57 @@ export async function valhallaRaster(baseUrl: string, one: LatLon, towards: bool
   const bytes = Buffer.from(await r.arrayBuffer());
   if (!r.ok) throw new Error(`valhalla isochrone: ${r.status} ${bytes.toString('utf8', 0, 200)}`);
   return readRaster(bytes);
+}
+
+/**
+ * The road sections reached around a place by one way of travelling, each with its time, up to
+ * `maxMin` and the ten minutes Valhalla searches beyond: its expansion, read as it arrives.
+ */
+export function valhallaSections(baseUrl: string, one: LatLon, towards: boolean, way: keyof typeof VALHALLA_WAYS, maxMin: number, timeoutMs = 120_000): Promise<RoadTimes> {
+  const w = VALHALLA_WAYS[way];
+  const body = JSON.stringify({
+    action: 'isochrone',
+    locations: [{ ...ll(one), ...(w.filter ? { search_filter: w.filter } : {}) }],
+    costing: w.costing,
+    costing_options: { [w.costing]: w.options },
+    contours: [{ time: maxMin }],
+    reverse: towards,
+    expansion_properties: ['duration', 'edge_id', 'pred_edge_id'],
+    skip_opposites: true,
+    dedupe: true,
+  });
+  const url = new URL('/expansion', baseUrl);
+  return new Promise<RoadTimes>((ok, fail) => {
+    const client = url.protocol === 'https:' ? https : http;
+    const req = client.request(url, { method: 'POST', agent: agents[url.protocol as 'http:' | 'https:'], timeout: timeoutMs, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {
+      if ((res.statusCode ?? 0) >= 300) {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => fail(new Error(`valhalla expansion: ${res.statusCode} ${Buffer.concat(chunks).toString('utf8', 0, 200)}`)));
+        return;
+      }
+      const reader = new SectionReader(one);
+      res.on('data', (c: Buffer) => {
+        try {
+          reader.push(c);
+        } catch (e) {
+          req.destroy(e as Error);
+        }
+      });
+      res.on('error', fail);
+      res.on('end', () => {
+        try {
+          ok(reader.finish());
+        } catch (e) {
+          fail(e as Error);
+        }
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error(`timeout: ${url.host}${url.pathname}`)));
+    req.on('error', fail);
+    req.write(body);
+    req.end();
+  });
 }
 
 /** One Valhalla matrix between one place and many, in minutes. */

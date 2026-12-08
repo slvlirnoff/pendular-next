@@ -230,19 +230,24 @@ pnpm tsx data/scripts/build-prisme-walks.ts    # the walks to every stop (5 minu
   tiles carry the slope of every section (terrain heights, about 30 m): uphill is slower,
   downhill faster, so the way to the site and the way home differ, and no boat is taken.
   P+Rail and P+Ride: the prepared drive to each car park, 5 minutes to change, then public
-  transport from its stop. About 7 seconds for a site on four cores; a field computed is kept
-  in memory (the last 12).
-- **How fine.** People are counted by hectare; a time is asked for a place. On foot, by bike
-  and by e-bike Valhalla spreads out once from the site, or in towards it, and answers with a
-  raster of seconds of about a hectare a cell (111 by 77 m): every hectare within the hour
-  gets its own time, the slowest cell it touches (the fastest would be a path that only
-  passes by). By car a raster as far as 90 minutes has cells of 550 by 380 m, so the places
-  are asked instead: every hectare within 5 km of the site on its own, where a few hundred
-  metres change the time most; further out one place stands for a 1 km square, its busiest
-  hectare. Asking the car for every hectare within 90 km would take two minutes: nearly all
-  of it goes into joining each place to its road, not into the search. A car place is joined
-  to a road a car can start from: not a motorway or an expressway, a ramp or a tunnel that
-  passes by. The drives to the car parks are by 1 km square.
+  transport from its stop. 5 to 10 seconds for a site on four cores (the car takes 4 to 9 of
+  them, alongside the timetable); a field computed is kept in memory (the last 12).
+- **How fine.** People are counted by hectare, and every hectare has its own time by every
+  way of travelling. On foot, by bike and by e-bike Valhalla spreads out once from the site,
+  or in towards it, and answers with a raster of seconds of about a hectare a cell (111 by
+  77 m): a hectare takes the slowest cell it touches (the fastest would be a path that only
+  passes by). By car a raster as far as 90 minutes has cells of 550 by 380 m, each holding
+  the fastest road that crosses it. So the car reads the road sections the search reached
+  instead (`packages/reach/src/sections.ts`): about a million of them around a city, each
+  with the time at its far end, 150 to 200 MB read as it arrives and turned into points
+  every 25 m along the roads. A hectare takes the nearest point, up to a kilometre away.
+  Against 1,500 hectares routed one at a time at Lausanne that is 0.03 minutes apart at the
+  median and over 3 minutes for 1 %; a 1 km square was 0.9 minutes apart and over 3 for
+  12 %, and a matrix of every hectare over 3 for 4 % (and it left out hectares more than
+  95 km away by road). The search goes 10 minutes beyond the 90 asked; a hectare further by
+  car has no car time. The site is joined to a road a car can start from: not a motorway or
+  an expressway, a ramp or a tunnel that passes by. The drives to the car parks are still a
+  matrix, by 1 km square.
 - **The walk to a stop** is prepared, since it does not depend on the site
   (`data/scripts/build-prisme-walks.ts`, `packages/reach/src/walks.ts`): around every place
   with stops (the stops within the same 50 m, 42,000 places) Valhalla walks outward and

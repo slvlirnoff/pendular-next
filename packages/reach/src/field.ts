@@ -61,19 +61,13 @@ export const REACH_RULES = {
   /** Public transport is searched up to this; hectares are kept within keepMin by car or public transport. */
   transitMaxMin: 120,
   keepMin: 90,
-  /** The car is asked within this distance as the crow flies (Valhalla's matrix limit is 95 km). */
+  /** By car the hectares within this distance as the crow flies read their time, of a search as far as keepMin. */
   carMaxKm: 90,
   /** On foot all the way, as its own way of coming (public transport keeps walkAllWayMaxMin). */
   walkMaxMin: WALK_MAX_MIN,
   /** The bike and the e-bike are each asked up to this far as the crow flies, and kept up to an hour. */
   bikeMaxKm: 25,
   bikeMaxMin: BIKE_MAX_MIN,
-  /**
-   * By car every hectare this near the site is asked on its own, where a few hundred metres
-   * change the time most; further out one place stands for a square of 1 km: its busiest
-   * hectare. On foot and by bike every hectare has its own time.
-   */
-  nearKm: 5,
   /** The stops of the site, for its fare zone: within this distance, else the nearest one. */
   siteStopM: 400,
   /** The site is in the municipality of the nearest hectare with residents or jobs, up to this far. */
@@ -174,15 +168,10 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
   // --- Car, bike, e-bike and walk: one search each, started now and read after the timetable ------
   const distKm = new Float32Array(N);
   for (let c = 0; c < N; c++) distKm[c] = Math.hypot(g.e[c]! - site.e, g.n[c]! - site.n) / 1000;
-  /** The places asked: every hectare within nearKm on its own, then one per square up to maxKm. */
-  const places = (squares: Square[], nearKm: number, maxKm: number): Place[] => {
+  /** The places asked: every hectare within maxKm, on its own. */
+  const places = (maxKm: number): Place[] => {
     const out: Place[] = [];
-    for (let c = 0; c < N; c++) if (distKm[c]! <= nearKm) out.push({ ...lv95ToWgs84(g.e[c]!, g.n[c]!), cells: [c] });
-    for (const q of squares) {
-      if (kmBetween(q, site) > maxKm) continue;
-      const cells = q.cells.filter((c) => distKm[c]! > nearKm);
-      if (cells.length > 0) out.push({ lat: q.lat, lon: q.lon, cells });
-    }
+    for (let c = 0; c < N; c++) if (distKm[c]! <= maxKm) out.push({ ...lv95ToWgs84(g.e[c]!, g.n[c]!), cells: [c] });
     return out;
   };
   const spread = (asked: Place[], minutes: (number | null)[], each: (cell: number, m: number) => void): void => {
@@ -192,10 +181,10 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
       for (const c of q.cells) each(c, d);
     });
   };
-  const carPlaces = places(g.km, R.nearKm, R.carMaxKm);
-  const bikePlaces = places([], R.bikeMaxKm, R.bikeMaxKm);
+  const carPlaces = places(R.carMaxKm);
+  const bikePlaces = places(R.bikeMaxKm);
   const walkKm = (R.walkMaxMin * R.walkMPerMin) / 1000;
-  const walkPlaces = places([], walkKm, walkKm);
+  const walkPlaces = places(walkKm);
   progress('car', 0, 1);
   progress('bike', 0, 3);
   let streetsDone = 0;
@@ -209,7 +198,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
   };
   // The walk first: the hectares wait for it.
   const walkP = timed('walk', 'bike', routing.street('walk', siteLL, walkPlaces, towards, R.walkMaxMin));
-  const carP = timed('car', 'car', routing.car(siteLL, carPlaces, towards));
+  const carP = timed('car', 'car', routing.car(siteLL, carPlaces, towards, R.keepMin));
   const bikeP = timed('bike', 'bike', routing.street('bike', siteLL, bikePlaces, towards, R.bikeMaxMin));
   const ebikeP = timed('ebike', 'bike', routing.street('ebike', siteLL, bikePlaces, towards, R.bikeMaxMin));
   // A failure is read where the result is awaited, not before.

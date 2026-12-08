@@ -133,13 +133,17 @@ describe('computeField', () => {
     expect(onward(await run(back, d))).toBe(onward(await run(back)) + 4);
   });
 
-  it('asks the walk, the bike and the e-bike along the streets, hectare by hectare', async () => {
+  it('asks the walk, the bike, the e-bike and the car along the streets, hectare by hectare', async () => {
     const asked: Record<string, number> = {};
     const d = deps();
-    d.routing = { ...routing, street: (mode, one, many, towards, maxMin) => ((asked[mode] = many.length), routing.street(mode, one, many, towards, maxMin)) };
+    d.routing = {
+      ...routing,
+      street: (mode, one, many, towards, maxMin) => ((asked[mode] = many.length), routing.street(mode, one, many, towards, maxMin)),
+      car: (one, many, towards, maxMin) => ((asked[`car up to ${maxMin} min`] = many.length), routing.car(one, many, towards, maxMin)),
+    };
     const { field, byDist } = await run(REQ, d);
-    // On foot the two hectares within an hour's walk; by bike those within 25 km.
-    expect(asked).toEqual({ walk: 2, bike: 3, ebike: 3 });
+    // On foot the two hectares within an hour's walk; by bike those within 25 km; by car all four.
+    expect(asked).toEqual({ walk: 2, bike: 3, ebike: 3, 'car up to 90 min': 4 });
     expect(field.walk[byDist(1000)]).toBe(17);
     expect(field.walk[byDist(12_000)]).toBe(UNREACHED);
     expect(field.bike[byDist(12_000)]).toBe(48);
