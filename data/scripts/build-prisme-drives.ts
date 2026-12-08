@@ -1,5 +1,5 @@
 /**
- * Prisme: the drives at rush hour between the 1 km squares around every car park and it, which
+ * Prism: the drives at rush hour between the 1 km squares around every car park and it, which
  * the reach engine reads instead of asking for them with every site (packages/reach).
  *
  *   pnpm tsx data/scripts/build-prisme-drives.ts [--fresh] [--parallel 3]

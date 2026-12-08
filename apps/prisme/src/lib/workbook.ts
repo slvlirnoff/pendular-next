@@ -228,7 +228,7 @@ export function buildSheets(inp: WorkbookInput): Sheet[] {
   // --- What was asked, first ----------------------------------------------------------------------
   const b = (v: string): Cell => ({ v, s: 'bold' });
   const about: Cell[][] = [
-    [{ v: `Prisme · ${inp.site}`, s: 'title' }],
+    [{ v: `Prism · ${inp.site}`, s: 'title' }],
     [{ v: t('lede'), s: 'note' }],
     [],
     [b(t('x.asked'))],

@@ -15,8 +15,8 @@ cost, door-to-door time, changes, frequency and CO₂. Prices are tuned for the 
 | `apps/web-next` | The redesigned site, installed beside the current one for comparison (see below). |
 | `packages/paths` | Paths, the trip planner: its contract (places, stops, departures, trips), the MOTIS implementation, the ticket link. |
 | `apps/paths` | The site of Paths: one search box on a map (see below). |
-| `packages/reach` | Prisme's computation: the travel times from every inhabited hectare to one site, by each way of travelling. |
-| `apps/prisme` | The site of Prisme: the reach of a work site on a map (see below). |
+| `packages/reach` | Prism's computation: the travel times from every inhabited hectare to one site, by each way of travelling. |
+| `apps/prisme` | The site of Prism: the reach of a work site on a map (see below). |
 | `apps/otd-gateway` | What Pareto takes from opentransportdata.swiss beyond the timetable, with the keys: real time for MOTIS (GTFS-RT and service alerts, repaired), and for Paths occupancy forecast, train formation and prices (see "Real time" and "Occupancy, formation, prices" below). |
 | `apps/analytics` | Pareto Plural: staff list, address check, analysis for a site, indicators, export. |
 | `data/` | Data pipeline: fetch scripts, MOTIS configuration, parking build. Raw and built data are not committed. |
@@ -44,7 +44,7 @@ pnpm test
 | Site (Pareto) | http://127.0.0.1:5173 |
 | Redesigned site | http://127.0.0.1:5174 |
 | Paths | http://127.0.0.1:5175 |
-| Prisme (needs Valhalla, see below) | http://127.0.0.1:5176 |
+| Prism (needs Valhalla, see below) | http://127.0.0.1:5176 |
 | API | http://127.0.0.1:8787 |
 | Pareto Plural (no sign-in, this machine only) | http://127.0.0.1:8788 |
 | MOTIS | http://127.0.0.1:8080 |
@@ -188,7 +188,7 @@ platforms, time to change, stops passed, the vehicle's whole run.
   the Paths lines in `apps/api/src/server.ts`, `deploy/Dockerfile.app`, `scripts/dev.sh` and the
   root `package.json`, and the dependency in `apps/api/package.json`.
 
-### Prisme, the reach of a work site
+### Prism, the reach of a work site
 
 `apps/prisme` answers one question for one place: who can come to work here, and how? The site
 and the arrival window are chosen (or, the other way, the hours people leave); the page then
@@ -316,17 +316,17 @@ pnpm tsx data/scripts/build-prisme-walks.ts    # the walks to every stop (5 minu
   limits, dataset, map layer and selection (`sel=best.3_chg.0.1`; not the car parks selected,
   whose numbers are those of one computation) are in the query string, so a link opens the
   same analysis.
-- **Settings of the API.** `VALHALLA_URL` (default `http://127.0.0.1:8002`; `off`: no Prisme),
+- **Settings of the API.** `VALHALLA_URL` (default `http://127.0.0.1:8002`; `off`: no Prism),
   `PRISME_DRIVES_PATH` (default `data/build/prisme-drives.json`; without the file P+Rail and
   P+Ride stay empty), `PRISME_WALKS_PATH` (default `data/build/prisme-walks.bin`; without the
   file a stop is reached in a straight line).
 - **Deployed** with the overlay `deploy/compose.prisme.yml`, which adds the Valhalla container
-  and has `deploy/update-data.sh` build its data (`deploy/README.md`, "Optional: Prisme");
+  and has `deploy/update-data.sh` build its data (`deploy/README.md`, "Optional: Prism");
   without it `deploy/compose.yml` sets `VALHALLA_URL: "off"`.
 - **Four languages** (`apps/prisme/src/i18n`): English and French, and a first German and Italian
   in their Swiss form (ss, Velo, ÖV; posteggio, TP), still to be read by native speakers.
   `apps/prisme/test/i18n.test.ts` checks that all four say the same things. The proposal and the
-  feasibility test Prisme came from:
+  feasibility test Prism came from:
   `docs/prisme-proposal/`, `tools/prisme-spike/`.
 
 ### Real time

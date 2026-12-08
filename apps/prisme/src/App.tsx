@@ -303,7 +303,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
       const rowsWritten = sheets.reduce((n, s) => n + s.n, 0);
       // A breath between batches of rows: the page shows how far the writing is.
       const parts = await writeXlsx(sheets, { onProgress: (done, total) => setWriting(done / Math.max(1, total)), pause: () => new Promise((r) => window.setTimeout(r)) });
-      save(new Blob(parts as BlobPart[], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `prisme-${slug(siteName)}-${day}.xlsx`);
+      save(new Blob(parts as BlobPart[], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `prism-${slug(siteName)}-${day}.xlsx`);
       track('export', { kind: 'xlsx', rows: range(rowsWritten), own: !!ownOn });
     } catch {
       setExportError(true);

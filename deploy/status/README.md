@@ -1,6 +1,6 @@
 # The status page
 
-A public page that says whether Pareto, Paths and Prisme are running, with the history of each
+A public page that says whether Pareto, Paths and Prism are running, with the history of each
 check, and that announces failures. It is [Gatus](https://gatus.io) (open source) behind Caddy,
 on **a machine of its own**: on the installation's machine it would go down with what it watches.
 The smallest VM will do (Gatus uses about 10 MB of memory, its history a few MB of disk).
@@ -34,7 +34,7 @@ STATUS_PUSH_TOKEN=<the same value as on the status machine>
 
 | Group | Line | Passes when | Every |
 |---|---|---|---|
-| Sites | Pareto, Paths, Prisme | the page answers within 3 s and its certificate has more than 10 days left | 1 min |
+| Sites | Pareto, Paths, Prism | the page answers within 3 s and its certificate has more than 10 days left | 1 min |
 | Services | API | `/api/health` answers | 1 min |
 | | Routing (MOTIS), Car routing (Valhalla), Real-time gateway | `/api/health/services` says each one is up | 1 min |
 | | Trip search | a trip from Lausanne to Bern, leaving now, is found within 15 s | 5 min |
@@ -53,7 +53,7 @@ The health addresses behind most lines are described in `deploy/README.md`, "Hea
 opentransportdata.swiss lines make no call there: they show how real requests went, so a service
 nobody used since the gateway started passes as `idle`.
 
-An installation without Prisme, without the statistics or without a host of its own for Paths:
+An installation without Prism, without the statistics or without a host of its own for Paths:
 take the lines it does not have out of `config.yaml` (or give Paths `PARETO_URL/paths` as its
 address: `PATHS_URL` is also where the trip and place searches are asked).
 

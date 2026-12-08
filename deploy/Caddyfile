@@ -2,7 +2,7 @@
 # or "localhost" (default) -> Caddy's own local CA. Set it in .env.
 # The site, its headers and the proxy to the app; the argument: who may ask for the position.
 (site) {
-	# Caddy's own list of types to compress leaves out NDJSON: Prisme's field (several MB, a seventh
+	# Caddy's own list of types to compress leaves out NDJSON: Prism's field (several MB, a seventh
 	# of it compressed) is NDJSON. Naming a list replaces Caddy's, so the other types are named too.
 	# A stream is still sent as it comes: the encoder flushes with the proxy.
 	encode zstd gzip {
@@ -87,10 +87,16 @@
 	import site (self)
 }
 
-# Prisme, the reach of a work site, at the root of a host of its own (PRISME_ADDRESS, e.g.
-# prisme.example.ch; DNS to this VM; Prisme on: compose.prisme.yml). Served by the app (PRISME_HOST).
+# Prism, the reach of a work site, at the root of a host of its own (PRISME_ADDRESS, e.g.
+# prism.example.ch; DNS to this VM; Prism on: compose.prisme.yml). Served by the app (PRISME_HOST).
 {$PRISME_ADDRESS:prisme.localhost} {
 	import site ()
+}
+
+# Its former host (PRISME_OLD_ADDRESS, e.g. prisme.example.ch, when it was called Prisme): every
+# address there sends on to the same one on the new host, for good (308 keeps the method).
+{$PRISME_OLD_ADDRESS:prisme-old.localhost} {
+	redir https://{$PRISME_ADDRESS}{uri} 308
 }
 
 # The dashboard of the usage statistics (STATS_ADDRESS, e.g. stats.example.ch; DNS to this VM):

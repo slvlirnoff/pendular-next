@@ -37,7 +37,7 @@ const LOCATE_MAX_SCORE = 15;
 const AT_ONCE = 2; // computations at once: each asks the timetable about a hundred times
 
 /**
- * Prisme (apps/prisme): the field of a site, computed while the page waits and sent as it comes.
+ * Prism (apps/prisme): the field of a site, computed while the page waits and sent as it comes.
  *
  * POST /field   {lat, lon, dir, day, from, to} → lines of JSON (see @pareto/reach/wire): start,
  *               progress, cells (hectares as their time is known), then field, or error.

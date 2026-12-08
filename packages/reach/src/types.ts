@@ -1,5 +1,5 @@
 /**
- * Prisme's reach engine: for a site, a day, a time window and a direction, the door-to-door
+ * Prism's reach engine: for a site, a day, a time window and a direction, the door-to-door
  * minutes from every inhabited hectare of Switzerland (or to it), by public transport, by car at
  * rush hour with parking, by bike, by P+Rail and by city park and ride. No Node imports here: the
  * site reads these types.

@@ -3,7 +3,7 @@ import type { Key } from './en.js';
 /** Swiss German: ss and no ß, Velo, parkieren, ÖV, Hektaren. A first translation, to be read by a native speaker. */
 export const de: Record<Key, string> = {
   lower: 'no',
-  title: 'Prisme',
+  title: 'Prism',
   lede: 'Wer einen Standort erreicht, in wie vielen Minuten, mit welchem Verkehrsmittel.',
   site: 'Standort',
   'site.placeholder': 'Adresse, Ort oder Haltestelle',

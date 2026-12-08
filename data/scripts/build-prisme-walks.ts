@@ -1,5 +1,5 @@
 /**
- * Prisme: the walk between every inhabited hectare and the stops around it, along the paths and
+ * Prism: the walk between every inhabited hectare and the stops around it, along the paths and
  * with their slopes, which the reach engine reads instead of a straight line (packages/reach).
  *
  *   pnpm tsx data/scripts/build-prisme-walks.ts [--parallel 3] [--box latMin,lonMin,latMax,lonMax]

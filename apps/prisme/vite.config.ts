@@ -4,7 +4,7 @@ import { defineConfig } from 'vite';
 
 const web = fileURLToPath(new URL('../web', import.meta.url));
 
-// Prisme, the reach of a site on a map, beside Pareto and Paths. Like Paths it reuses the site's
+// Prism, the reach of a site on a map, beside Pareto and Paths. Like Paths it reuses the site's
 // pictograms, fonts, map style and design tokens ("@web/…").
 //   dev:   its own port, at the root, with the site's public folder
 //   build: served by the API under /prisme/, where the site at / already has the public files;

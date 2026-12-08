@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds what Prisme needs for the car: Valhalla's road tiles from the OSM extract that MOTIS
+# Builds what Prism needs for the car: Valhalla's road tiles from the OSM extract that MOTIS
 # uses, Pareto's rush-hour slow-down written onto every road section, the tiles packed into one
 # file, and the file of the service that reads it. Needs Valhalla 3.9 (its commands valhalla_build_config,
 # valhalla_build_tiles, valhalla_add_predicted_traffic and valhalla_build_extract on the PATH) and python3 with numpy.
@@ -31,7 +31,7 @@ case "$ELEV" in /*) ;; *) ELEV="$PWD/$ELEV" ;; esac
 mkdir -p "$V"
 
 valhalla_build_config --mjolnir-tile-dir "$V/tiles" > "$V/valhalla.json"
-# The service file. Prisme asks one search around a place per way of travelling (isochrones as
+# The service file. Prism asks one search around a place per way of travelling (isochrones as
 # rasters, and the road sections reached): no matrix, so none of its limits is set.
 python3 - "$V" "$ELEV" <<'PY'
 import json, os, sys

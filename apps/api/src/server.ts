@@ -105,9 +105,9 @@ app.get('/paths/:lang{fr|de|it|en}/*', serveStatic({ ...pathsSite, path: 'index.
 app.get('/paths/:lang{fr|de|it|en}', serveStatic({ ...pathsSite, path: 'index.html' }));
 app.get('/paths', (c) => c.redirect('/paths/'));
 
-// Prisme, the reach of a site (apps/prisme): its API, and the built site under /prisme/. Its
+// Prism, the reach of a site (apps/prisme): its API, and the built site under /prisme/. Its
 // data is read at the first computation. It needs Valhalla for the car: without one
-// (VALHALLA_URL=off) there is no Prisme.
+// (VALHALLA_URL=off) there is no Prism.
 const valhallaUrl = cfg.valhallaUrl;
 if (valhallaUrl) {
   app.route(

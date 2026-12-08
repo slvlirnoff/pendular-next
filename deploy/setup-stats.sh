@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Turns the usage statistics on (README, "Usage statistics"): writes their secrets to .env,
 # starts Umami and its database, gives the dashboard's "admin" a password of its own and creates
-# the three sites (Pareto, Paths, Prisme). Safe to run again: it only adds what is missing.
+# the three sites (Pareto, Paths, Prism). Safe to run again: it only adds what is missing, and brings
+# the name and domain of a site up to date.
 #   ./setup-stats.sh
 set -euo pipefail
 cd "$(dirname "$0")"

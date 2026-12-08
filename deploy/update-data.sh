@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Refreshes the data (timetable, OSM, parking, MOTIS index; with the Prisme overlay also Valhalla's
+# Refreshes the data (timetable, OSM, parking, MOTIS index; with the Prism overlay also Valhalla's
 # road tiles, the drives to the car parks and the walks to the stops) without touching what is serving.
 #
 #   1. builds into a NEW directory  $DATA_DIR/releases/<timestamp>.partial
@@ -179,7 +179,7 @@ mkdir -p "$NEW/raw" "$NEW/build" "$NEW/motis"
 # The page itself, from this checkout: it reads the files beside it.
 cp "$DEPLOY_DIR/pipeline/index.html" "$DEPLOY_DIR/pipeline/pipeline.js" "$PIPE/" 2>/dev/null || true
 
-# Prisme (compose.prisme.yml in COMPOSE_FILE): the stack then has a valhalla service.
+# Prism (compose.prisme.yml in COMPOSE_FILE): the stack then has a valhalla service.
 PRISME=
 # The terrain heights (0.5 GB) are downloaded once and kept beside the releases.
 if docker compose config --services | grep -qx valhalla; then PRISME=1; mkdir -p "$NEW/valhalla" "$DATA_DIR/elevation"; fi
@@ -251,7 +251,7 @@ in_data 'python3 /pipeline/data/scripts/build-trip-ids.py /pipeline/data/build/t
 [ -s "$NEW/build/trip-ids.tsv" ] || die "trip-ids.tsv missing"
 facts ids
 
-# Prisme: road tiles with the rush-hour speeds, then the drives to every car park, asked from a
+# Prism: road tiles with the rush-hour speeds, then the drives to every car park, asked from a
 # throw-away Valhalla on those tiles (which also proves that they load and answer).
 if [ -n "$PRISME" ]; then
   VALHALLA_IMAGE="$(docker compose config --images valhalla)"
@@ -286,7 +286,7 @@ if [ -n "$PRISME" ]; then
   docker exec "$VALHALLA_CHECK" python3 /pipeline/data/scripts/valhalla-check.py || die "new Valhalla failed the reference drives"
   facts valhalla
 
-  stage drives "Prisme: car park drive times"
+  stage drives "Prism: car park drive times"
   log "computing the drives to the car parks (5 to 10 minutes)"
   # In the network of that container, so that 127.0.0.1:8002 is the service.
   docker run --rm --network "container:$VALHALLA_CHECK" --user "$(id -u):$(id -g)" -e HOME=/tmp \
@@ -301,7 +301,7 @@ if [ -n "$PRISME" ]; then
     console.log("prisme-drives.json ok:", n, "car parks");' || die "prisme-drives.json missing or too small"
   facts drives
 
-  stage walks "Prisme: walk times to stops"
+  stage walks "Prism: walk times to stops"
   log "computing the walks to the stops (about 10 minutes)"
   docker run --rm --network "container:$VALHALLA_CHECK" --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -e PARKING_PATH=/pipeline/data/build/parking.json -e PRISME_WALKS_PATH=/pipeline/data/build/prisme-walks.bin \

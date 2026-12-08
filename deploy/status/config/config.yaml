@@ -13,7 +13,7 @@ ui:
   header: "${STATUS_TITLE}"
   dashboard-heading: "${STATUS_TITLE}"
   dashboard-subheading: "Checked every few minutes from another machine."
-  description: "Whether Pareto, Paths and Prisme are running, and the data and services behind them."
+  description: "Whether Pareto, Paths and Prism are running, and the data and services behind them."
   default-sort-by: group
   dark-mode: false
   buttons:
@@ -21,7 +21,7 @@ ui:
       link: "${PARETO_URL}"
     - name: Paths
       link: "${PATHS_URL}"
-    - name: Prisme
+    - name: Prism
       link: "${PRISME_URL}"
     - name: Data pipeline
       link: "${PARETO_URL}/pipeline/"
@@ -105,7 +105,7 @@ endpoints:
   - name: Paths
     <<: *site
     url: "${PATHS_URL}/fr/"
-  - name: Prisme
+  - name: Prism
     <<: *site
     url: "${PRISME_URL}/fr/"
 

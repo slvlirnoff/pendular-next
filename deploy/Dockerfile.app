@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# Pareto app: builds the site, its redesign, Paths and Prisme, runs the API (which also serves
-# them: the site at /, the redesign at /next/, Paths at /paths/, Prisme at /prisme/ when the API is
+# Pareto app: builds the site, its redesign, Paths and Prism, runs the API (which also serves
+# them: the site at /, the redesign at /next/, Paths at /paths/, Prism at /prisme/ when the API is
 # given a Valhalla, see compose.yml) on :8787.
 # Build context: the repository root (docker compose does this, see compose.yml).
 

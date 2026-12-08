@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Valhalla, the car routing behind Prisme (optional, see compose.prisme.yml): the programs of the
+# Valhalla, the car routing behind Prism (optional, see compose.prisme.yml): the programs of the
 # project's own image, from a PINNED release. The same image builds the road tiles
 # (update-data.sh runs data/scripts/build-valhalla.sh in it) and serves them, so tiles are always
 # written and read by the same version. Bump VALHALLA_VERSION deliberately: the script that

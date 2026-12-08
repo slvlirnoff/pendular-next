@@ -2,7 +2,7 @@ import type { Key } from './en.js';
 
 export const fr: Record<Key, string> = {
   lower: 'yes',
-  title: 'Prisme',
+  title: 'Prism',
   lede: 'Qui peut rejoindre un site, en combien de minutes, par quel moyen.',
   site: 'Site',
   'site.placeholder': 'Adresse, lieu ou arrêt',

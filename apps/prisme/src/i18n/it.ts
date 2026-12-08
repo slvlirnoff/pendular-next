@@ -3,7 +3,7 @@ import type { Key } from './en.js';
 /** Swiss Italian: posteggio, bici, trasporti pubblici (TP), Comune. A first translation, to be read by a native speaker. */
 export const it: Record<Key, string> = {
   lower: 'yes',
-  title: 'Prisme',
+  title: 'Prism',
   lede: 'Chi può raggiungere un sito, in quanti minuti, con quale mezzo.',
   site: 'Sito',
   'site.placeholder': 'Indirizzo, luogo o fermata',

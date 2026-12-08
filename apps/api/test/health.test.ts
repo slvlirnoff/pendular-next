@@ -84,7 +84,7 @@ describe('health', () => {
     expect(JSON.stringify(r.body)).not.toMatch(/example\.org|\/tmp\//);
   });
 
-  it('data: Prisme needs its drives, tiles and walks', async () => {
+  it('data: Prism needs its drives, tiles and walks', async () => {
     const { get } = setup({}, { valhallaUrl: 'http://valhalla' });
     const r = await get('/data');
     expect(r.body.ok).toBe(false);

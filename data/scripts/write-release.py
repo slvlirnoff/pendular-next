@@ -6,7 +6,7 @@
 Run by deploy/update-data.sh in the data container, after the downloads. Reads feed_info.txt of
 each timetable (its version and days) and takes the rest from the environment:
 RELEASE_STAMP (the release's name), RELEASE_MOTIS (MOTIS version), RELEASE_PRISME and
-RELEASE_SHARED (non-empty: the release has Prisme's data, the shared-mobility feed).
+RELEASE_SHARED (non-empty: the release has Prism's data, the shared-mobility feed).
 """
 import csv
 import io

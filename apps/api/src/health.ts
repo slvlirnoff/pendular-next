@@ -103,7 +103,7 @@ export function healthRoutes(cfg: Config, deps: Pick<EngineDeps, 'parkRail' | 'b
       motis: line(motis, true),
       // Real time, occupancy, formation, prices: the sites work without, on the timetable.
       otd: line(otd, false, otd?.up ? { startedAt: otd.body.startedAt } : {}),
-      // The car times of Prisme: no Prisme without it.
+      // The car times of Prism: no Prism without it.
       valhalla: line(valhalla, true, valhalla?.up ? { version: valhalla.body.version, ...(valhalla.body.tileset_last_modified ? { tilesBuiltAt: iso(valhalla.body.tileset_last_modified * 1000) } : {}) } : {}),
     };
     const down = Object.entries(services).filter(([, s]) => s.status === 'down');
@@ -183,7 +183,7 @@ export function healthRoutes(cfg: Config, deps: Pick<EngineDeps, 'parkRail' | 'b
     const own = json<{ generated: string; alliances: object }>(e('nova/network-zones.json'));
     const share = json<{ readOn: string; operators: unknown[] }>(e('sharing/bike-share.json'));
     const out: Record<string, unknown> = {
-      // Residents and jobs per hectare: parking time and rush-hour factor of Pareto, the people of Prisme.
+      // Residents and jobs per hectare: parking time and rush-hour factor of Pareto, the people of Prism.
       density: density ? { present: true, hectares: density.key.length, residentsYear: density.sources.residents?.year, jobsYear: density.sources.jobs?.year } : { present: false },
       // Fare zones of the Mobilis network by stop, and the stops of the canton.
       mobilisZones: mobilis ? { present: true, generatedAt: mobilis.generatedAt, zones: Object.keys(mobilis.zones).length, stops: mobilis.stops.length, timetable: mobilis.validity.gtfsFeed } : { present: false },
@@ -195,7 +195,7 @@ export function healthRoutes(cfg: Config, deps: Pick<EngineDeps, 'parkRail' | 'b
       bikeShare: share ? { present: true, readOn: share.readOn, operators: share.operators.length } : { present: false },
     };
     if (cfg.valhallaUrl) {
-      // Prisme only: residents by age and commuters by municipality, on the hectares of the density file.
+      // Prism only: residents by age and commuters by municipality, on the hectares of the density file.
       const r = (p: string) => resolve(root, 'packages/reach/data', p);
       const ages = json<{ working: unknown[] }>(r('ages.json'));
       const commuters = json<{ year: number; ids: unknown[] }>(r('commuters.json'));
@@ -218,17 +218,17 @@ export function healthRoutes(cfg: Config, deps: Pick<EngineDeps, 'parkRail' | 'b
       tripIds: file(resolve(release, 'trip-ids.tsv')),
     };
     if (cfg.valhallaUrl) {
-      // Prisme: the road tiles with the rush-hour speeds and the slopes, the drives to every car
+      // Prism: the road tiles with the rush-hour speeds and the slopes, the drives to every car
       // park, and the walks between every hectare and the stops around it.
       files.valhallaTiles = file(resolve(release, 'valhalla/tiles.tar'));
       const drives = json<object>(cfg.prismeDrivesPath);
       files.prismeDrives = { ...file(cfg.prismeDrivesPath), ...(drives ? { carParks: Object.keys(drives).length } : {}) };
       const walks = walksHeader(cfg.prismeWalksPath);
       const hectares = (datasets().ages as { hectares?: number } | undefined)?.hectares;
-      // Made for another grid of hectares, Prisme refuses the file: it does not start.
+      // Made for another grid of hectares, Prism refuses the file: it does not start.
       files.prismeWalks = { ...file(cfg.prismeWalksPath), ...(walks ? { places: walks.places, carParks: Object.keys(walks.points ?? {}).length, maxMin: walks.maxMin, hectares: walks.cells, matchesDensity: walks.cells === hectares } : {}) };
     }
-    // Without its walks Prisme still answers, a stop reached in a straight line: missing all the same.
+    // Without its walks Prism still answers, a stop reached in a straight line: missing all the same.
     const missing = Object.entries(files).filter(([, v]) => !v.present || v.matchesDensity === false).map(([k]) => k);
     const sets = datasets();
     for (const [k, v] of Object.entries(sets)) if (!(v as { present: boolean }).present) missing.push(k);

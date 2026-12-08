@@ -87,10 +87,10 @@ services:
       OTD_URL: http://otd:8090
       # Paths at the root of a host of its own (empty: only under /paths/ of SITE_ADDRESS).
       PATHS_HOST: ${PATHS_ADDRESS:-}
-      # Prisme likewise (only with compose.prisme.yml, which turns Prisme on).
+      # Prism likewise (only with compose.prisme.yml, which turns Prism on).
       PRISME_HOST: ${PRISME_ADDRESS:-}
       PARKING_PATH: /data/parking.json
-      # Prisme (/prisme/) needs a Valhalla service with the rush-hour speeds and the prepared
+      # Prism (/prisme/) needs a Valhalla service with the rush-hour speeds and the prepared
       # drives to the car parks: compose.prisme.yml adds them and turns this on.
       VALHALLA_URL: "off"
       PORT: "8787"
@@ -122,6 +122,8 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
       PATHS_ADDRESS: ${PATHS_ADDRESS:-paths.localhost}
       PRISME_ADDRESS: ${PRISME_ADDRESS:-prisme.localhost}
+      # Prism's former host, sent on to PRISME_ADDRESS (Caddyfile).
+      PRISME_OLD_ADDRESS: ${PRISME_OLD_ADDRESS:-prisme-old.localhost}
       # The dashboard of the usage statistics (umami below; setup-stats.sh).
       STATS_ADDRESS: ${STATS_ADDRESS:-stats.localhost}
     volumes:

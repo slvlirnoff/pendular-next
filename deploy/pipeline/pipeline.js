@@ -93,7 +93,7 @@ function showList() {
   );
   if (!list.runs.length) box.append(el('p', { class: 'empty' }, 'No runs yet.'));
   const live = list.runs.find((r) => r.stamp === list.current);
-  $('served').textContent = live ? 'Live data from ' + when(live.startedAt) + '.' : 'Data updates for Pareto, Paths and Prisme.';
+  $('served').textContent = live ? 'Live data from ' + when(live.startedAt) + '.' : 'Data updates for Pareto, Paths and Prism.';
   $('read').textContent = 'Updated ' + clock(new Date().toISOString());
 }
 
@@ -251,7 +251,7 @@ function showRun(summary, run) {
   const about = [
     'started ' + when(summary.startedAt),
     seconds !== undefined && (status === 'running' ? 'running for ' : 'took ') + took(seconds),
-    run.prisme ? 'with Prisme' : run.stamp && 'without Prisme',
+    run.prisme ? 'with Prism' : run.stamp && 'without Prism',
     run.motis && 'MOTIS ' + run.motis,
     run.code && 'commit ' + run.code.split(' ')[0],
   ].filter(Boolean);

@@ -36,9 +36,9 @@ export interface Config {
   parkingPath: string;
   zonesPath: string;
   /**
-   * Prisme: Valhalla with the rush-hour speeds and the slopes, the prepared drives to the car
+   * Prism: Valhalla with the rush-hour speeds and the slopes, the prepared drives to the car
    * parks and the prepared walks to the stops.
-   * VALHALLA_URL=off: no Prisme (neither its API nor its site).
+   * VALHALLA_URL=off: no Prism (neither its API nor its site).
    */
   valhallaUrl?: string;
   prismeDrivesPath: string;

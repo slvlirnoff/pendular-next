@@ -9,7 +9,7 @@ const marks = (s: string): string[] => [...new Set([...s.matchAll(/\{(\w+)\}/g)]
 const bold = (s: string): number => [...s.matchAll(/<b>/g)].length;
 const DICTS: Record<string, Record<string, string>> = { fr, de, it: italian };
 
-describe('the texts of Prisme', () => {
+describe('the texts of Prism', () => {
   for (const [lang, dict] of Object.entries(DICTS)) {
     it(`${lang} says everything English says, with its marks`, () => {
       expect(Object.keys(dict).sort()).toEqual(Object.keys(en).sort());

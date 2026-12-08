@@ -86,7 +86,7 @@ export function Report(p: ReportProps) {
   useEffect(() => {
     const title = document.title;
     document.documentElement.classList.add('has-report');
-    document.title = `Prisme · ${p.site}`;
+    document.title = `Prism · ${p.site}`;
     const esc = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') p.onClose();
     };
@@ -417,7 +417,7 @@ export function Report(p: ReportProps) {
             </p>
           </div>
           <p className="cover-date">
-            Prisme · {today}
+            Prism · {today}
           </p>
           <p className="cover-url">www.pathworkstech.ch</p>
         </section>
@@ -428,7 +428,7 @@ export function Report(p: ReportProps) {
                 <Wordmark />
               </span>
               <span>
-                Prisme · {p.site}
+                Prism · {p.site}
               </span>
             </header>
             <div className="rep-body">

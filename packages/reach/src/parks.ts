@@ -6,7 +6,7 @@ import type { ParkSite } from './field.js';
 const priced = (p: { day: number | null; month: number | null; year: number | null }): boolean => [p.day, p.month, p.year].some((v) => v != null && v > 0);
 
 /**
- * The car parks Prisme sends people through, the priced ones as in Pareto: station car parks
+ * The car parks Prism sends people through, the priced ones as in Pareto: station car parks
  * (data/build/parking.json) and the car parks of a city's own park and ride. Their ids name them
  * in the prepared drives.
  */

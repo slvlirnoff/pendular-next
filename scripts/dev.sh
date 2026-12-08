@@ -51,8 +51,8 @@ if ! up http://127.0.0.1:8080/api/v1/health; then
   for _ in $(seq 1 40); do up http://127.0.0.1:8080/api/v1/health && break; sleep 2; done
 fi
 
-# --- Valhalla (Prisme's car times) ---------------------------------------------------------------
-# Only when its tiles are built (data/scripts/build-valhalla.sh). Without it Prisme answers
+# --- Valhalla (Prism's car times) ---------------------------------------------------------------
+# Only when its tiles are built (data/scripts/build-valhalla.sh). Without it Prism answers
 # "routing" and everything else works.
 if command -v valhalla_service >/dev/null 2>&1 && [ -f data/build/valhalla/valhalla.json ] && [ -d data/build/valhalla/tiles ]; then
   up http://127.0.0.1:8002/status || (nohup valhalla_service data/build/valhalla/valhalla.json 4 > "$LOG/valhalla.log" 2>&1 </dev/null &)
@@ -74,7 +74,7 @@ fi
 if [ -d apps/paths ]; then
   up http://127.0.0.1:5175/ || (cd apps/paths && nohup pnpm dev --host 127.0.0.1 > "$LOG/paths.log" 2>&1 </dev/null &)
 fi
-# Prisme, the reach of a work site, likewise.
+# Prism, the reach of a work site, likewise.
 if [ -d apps/prisme ]; then
   up http://127.0.0.1:5176/ || (cd apps/prisme && nohup pnpm dev --host 127.0.0.1 > "$LOG/prisme.log" 2>&1 </dev/null &)
 fi

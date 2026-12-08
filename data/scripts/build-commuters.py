@@ -1,5 +1,5 @@
 """Who works in a municipality, by the municipality they live in, and the municipality of every
-hectare of the engine's density file: what Prisme needs to count the people who work around a
+hectare of the engine's density file: what Prism needs to count the people who work around a
 site today (packages/reach/src/commuters.ts).
 
     python3 -I data/scripts/build-commuters.py data/raw/commuters/commuters.csv \

@@ -15,11 +15,11 @@ Data (timetable index, parking) is built by a one-off container and mounted read
 | File | Purpose |
 | --- | --- |
 | `compose.yml`, `Caddyfile`, `.env.example` | the stack |
-| `Dockerfile.app` | site build + API (Node 22, pnpm via corepack, non-root `node`, cwd `apps/api`); also builds the redesigned site, served under `/next/` beside the current one, Paths, served under `/paths/`, and Prisme, which is off (`VALHALLA_URL: "off"` in `compose.yml`) unless `compose.prisme.yml` is added |
+| `Dockerfile.app` | site build + API (Node 22, pnpm via corepack, non-root `node`, cwd `apps/api`); also builds the redesigned site, served under `/next/` beside the current one, Paths, served under `/paths/`, and Prism, which is off (`VALHALLA_URL: "off"` in `compose.yml`) unless `compose.prisme.yml` is added |
 | `Dockerfile.motis` | MOTIS binary from a **pinned** release, non-root, serves a mounted data dir |
 | `Dockerfile.data` | one-off tooling: curl, bzip2, python3 + osmium, node + tsx, the same MOTIS binary |
 | `compose.motis-fork.yml`, `Dockerfile.motis-fork` | optional: the patched MOTIS (last trip home inside the zones of a pass), see below |
-| `compose.prisme.yml`, `Dockerfile.valhalla` | optional: Prisme (`/prisme/`) and the Valhalla service it needs for the car times, see below |
+| `compose.prisme.yml`, `Dockerfile.valhalla` | optional: Prism (`/prisme/`) and the Valhalla service it needs for the car times, see below |
 | `Dockerfile.otd` | the opentransportdata.swiss gateway (`apps/otd-gateway`): holds the keys, see "Real time, occupancy, formation, prices" |
 | `update-data.sh` | builds new data aside, checks it, swaps it in (also the first data build) |
 
@@ -151,9 +151,9 @@ Check: `docker compose exec otd node -e "fetch('http://127.0.0.1:8090/status').t
 (what was fetched when, the budgets used), and in `docker compose logs motis` the lines
 `GTFS-RT update stats for tag=…`.
 
-## Optional: Prisme (the reach of a work site, under `/prisme/`)
+## Optional: Prism (the reach of a work site, under `/prisme/`)
 
-Off by default. Prisme needs the time by car at rush hour, by bike and on foot from a site to
+Off by default. Prism needs the time by car at rush hour, by bike and on foot from a site to
 everywhere around it, which comes from Valhalla: a fifth container, the project's own image at a pinned version
 (`ghcr.io/valhalla/valhalla`, `VALHALLA_VERSION`, 3.9.3). To turn it on, add to `.env`:
 
@@ -187,12 +187,14 @@ Not checked on a server yet: the image and the script steps were written against
 image's file list and tested piece by piece outside Docker (the tile script, the service files,
 the drives script run from a bare tree). Watch the first `update-data.sh` run.
 
-To have Prisme at the root of a host of its own as well, point that name's DNS at the VM and add
-`PRISME_ADDRESS=prisme.example.ch` to `.env` (Caddy's third site, and `PRISME_HOST` of the app),
-then `docker compose up -d --build app caddy`. The image holds a second build of Prisme for that
+To have Prism at the root of a host of its own as well, point that name's DNS at the VM and add
+`PRISME_ADDRESS=prism.example.ch` to `.env` (Caddy's third site, and `PRISME_HOST` of the app),
+then `docker compose up -d --build app caddy`. A former host (Prism was called Prisme, at
+`prisme.…`) goes to `PRISME_OLD_ADDRESS`: Caddy sends every address there on to the same one on
+`PRISME_ADDRESS` (308). The image holds a second build of Prism for that
 (`apps/prisme/dist-root`, base `/`); its API stays `/api/prisme/…`.
 
-Prisme's API (`/api/prisme/…`) keeps nothing on disk; an uploaded list of addresses is located
+Prism's API (`/api/prisme/…`) keeps nothing on disk; an uploaded list of addresses is located
 and forgotten.
 
 ## Optional: Paths (the trip planner under `/paths/`, or on a host of its own)
@@ -268,7 +270,7 @@ docker compose up -d --build app caddy    # the sites that send, and Caddy's new
 `UMAMI_ADMIN_PASSWORD`, and `COMPOSE_PROFILES=stats` so that the two services start with the
 others from then on), starts `umami` and `umami-db`, gives the dashboard's `admin` a password of
 its own in place of Umami's well-known first one, and creates the three sites (Pareto, Paths,
-Prisme). It can be run again. The dashboard is `https://<STATS_ADDRESS>/`, user `admin`, password
+Prism). It can be run again. The dashboard is `https://<STATS_ADDRESS>/`, user `admin`, password
 `UMAMI_ADMIN_PASSWORD` of `.env`. Memory: about 200 MB for Umami and 40 MB for Postgres at rest
 (limits 768 MB and 512 MB).
 
@@ -297,7 +299,7 @@ None holds a place, coordinates, a stop, a date or anything typed:
 | | `trip_open`, `run_open` | changes, minutes, direct or not; mode of the vehicle |
 | | `locate` | what "My position" was for, given or refused |
 | | `share`, `ticket_click`, `pareto_open`, `lang`, `widget_search` | how it was shared; the language; which ends the embedded box had |
-| Prisme | `field` | direction, kind of day, window, from the form or a link, found or failed (and why), the wait as a range, fare zones or not, commuters counted or not, number of car parks |
+| Prism | `field` | direction, kind of day, window, from the form or a link, found or failed (and why), the wait as a range, fare zones or not, commuters counted or not, number of car parks |
 | | `field_cancel` | the wait as a range |
 | | `layer`, `weight` | the layer shown, the people counted |
 | | `view` | the control moved and its value once it rests (minutes, changes, frequency, bike on or off) |
@@ -326,7 +328,7 @@ touched. Two releases are kept (`KEEP_RELEASES`).
 Every run, good or not, is written down in `$DATA_DIR/pipeline/runs/<timestamp>` and shown at
 `https://<site>/pipeline/` (a static page, `deploy/pipeline`, served by Caddy): the runs, the
 release served now, and for each run its stages in order (images, timetables, streets, parking,
-MOTIS, journey ids, and with Prisme Valhalla, the drives and the walks, then the release put
+MOTIS, journey ids, and with Prism Valhalla, the drives and the walks, then the release put
 together, the test and the swap), each with when it ran and how long, what it made and what it
 printed. A run can be followed while it goes; a failed stage shows the end of its log.
 
@@ -423,8 +425,8 @@ a key, an address of a person or a path of the machine. Every answer has `ok`.
 | Address | Says | `ok` is false when |
 |---|---|---|
 | `/api/health` | the app answers (what the container's own check asks; asks nothing else) | never |
-| `/api/health/services` | MOTIS, the otd gateway, Valhalla (with Prisme): up or down, how fast, the app's memory and start | MOTIS or Valhalla is down: the answer is then **503**. The gateway down is listed in `down` only: the sites work without real time |
-| `/api/health/data` | the release (`release.json`: its name, the timetables' versions and days, written by `update-data.sh`), the days MOTIS can plan on and how many are left (`timetable.daysLeft`), each file of the release with its date and size (with Prisme: the road tiles, the drives to the car parks and the walks to the stops, and that these fit the hectares), each dataset of the image with its year or date | a file or dataset is missing or does not fit, or the timetable has no day left |
+| `/api/health/services` | MOTIS, the otd gateway, Valhalla (with Prism): up or down, how fast, the app's memory and start | MOTIS or Valhalla is down: the answer is then **503**. The gateway down is listed in `down` only: the sites work without real time |
+| `/api/health/data` | the release (`release.json`: its name, the timetables' versions and days, written by `update-data.sh`), the days MOTIS can plan on and how many are left (`timetable.daysLeft`), each file of the release with its date and size (with Prism: the road tiles, the drives to the car parks and the walks to the stops, and that these fit the hectares), each dataset of the image with its year or date | a file or dataset is missing or does not fit, or the timetable has no day left |
 | `/api/health/realtime` | each feed: when it was fetched (`ageS`), how much it holds, whether and when MOTIS last took it (`takenByMotis`, `takenAgoS`, by timetable year); what MOTIS shows (`motis`: of the next 40 departures at Zürich HB, how many carry real time); the shared-mobility feed (`sharedMobility.providers`) | a feed with a key is older than 5 minutes or was never fetched, or the gateway is down |
 | `/api/health/sources` | train formation, prices (OJP Fare), occupancy forecast: calls, answers, errors, the last of each and when, the last 20 outcomes, what the key's budget has left | a source is `failing` (its last calls all failed), or the forecast is missing or does not cover today |
 

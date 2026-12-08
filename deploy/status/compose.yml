@@ -9,7 +9,7 @@ services:
     expose: ["8080"]
     environment:
       # Read by config.yaml (${…}).
-      STATUS_TITLE: ${STATUS_TITLE:-Pareto, Paths and Prisme}
+      STATUS_TITLE: ${STATUS_TITLE:-Pareto, Paths and Prism}
       PARETO_URL: ${PARETO_URL:?set PARETO_URL in .env (https://pareto.example.ch)}
       PATHS_URL: ${PATHS_URL:?set PATHS_URL in .env}
       PRISME_URL: ${PRISME_URL:?set PRISME_URL in .env}
