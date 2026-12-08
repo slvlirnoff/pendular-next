@@ -16,7 +16,8 @@ export const DEFAULT_VIEW: View = { D: 45, cap: 1, freq: 2, walk: 15, bike: 20, 
 export function readLang(): Lang {
   const seg = location.pathname.slice(BASE.length).split('/')[1];
   if (isLang(seg)) return seg;
-  return navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  const own = navigator.language.toLowerCase().slice(0, 2);
+  return isLang(own) ? own : 'en';
 }
 
 export function readSetup(): SetupValue {

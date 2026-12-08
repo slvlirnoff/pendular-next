@@ -1,15 +1,18 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import { de } from './de.js';
 import { en, type Key } from './en.js';
 import { fr } from './fr.js';
+import { it } from './it.js';
 
 export type { Key } from './en.js';
-/** German and Italian follow; until then their addresses show English. */
-export const LANGS = ['en', 'fr'] as const;
+export const LANGS = ['en', 'fr', 'de', 'it'] as const;
 export type Lang = (typeof LANGS)[number];
 export type T = (key: Key, params?: Record<string, string | number>) => string;
 
-const DICTS: Record<Lang, Record<Key, string>> = { en, fr };
-const LOCALE: Record<Lang, string> = { en: 'en-US', fr: 'fr-CH' };
+const DICTS: Record<Lang, Record<Key, string>> = { en, fr, de, it };
+const LOCALE: Record<Lang, string> = { en: 'en-US', fr: 'fr-CH', de: 'de-CH', it: 'it-CH' };
+/** The locale of dates written in words: "19 January 2027", "19. Januar 2027". */
+export const DATE_LOCALE: Record<Lang, string> = { en: 'en-GB', fr: 'fr-CH', de: 'de-CH', it: 'it-CH' };
 
 export const isLang = (s: string | undefined): s is Lang => (LANGS as readonly string[]).includes(s ?? '');
 
@@ -23,6 +26,9 @@ export function translator(lang: Lang): T {
     return s;
   };
 }
+
+/** A translated word that follows a comma inside a label: in lower case, except where nouns keep their capital. */
+export const low = (t: T, s: string): string => (t('lower') === 'no' ? s : s.toLowerCase());
 
 export interface Words {
   lang: Lang;

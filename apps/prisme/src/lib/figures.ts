@@ -1,5 +1,5 @@
 import { BIKE_MAX_MIN, WALK_MAX_MIN, type CarPark, type Field } from '@pareto/reach/types';
-import type { Key, T } from '../i18n/index.js';
+import { low, type Key, type T } from '../i18n/index.js';
 import type { Swatch } from './palette.js';
 import { DIMS, WAYS, ZONES_MORE, limitOf, type Dim, type Slices, type Stats, type View } from './stats.js';
 
@@ -160,7 +160,7 @@ export function settingLines(view: View, t: T): { name: string; text: string }[]
     { name: t('ctl.walk'), text: min(view.walk) },
     { name: t('ctl.bike'), text: view.bikeOn ? min(view.bike) : t('x.off') },
     { name: t('ctl.ebike'), text: view.ebikeOn ? min(view.ebike) : t('x.off') },
-    { name: `${t('good.pt')}, ${t('ctl.cap').toLowerCase()}`, text: view.cap === 3 ? t('any') : view.cap === 0 ? t('none') : t('x.atmost', { n: view.cap }) },
-    { name: `${t('good.pt')}, ${t('ctl.freq').toLowerCase()}`, text: view.freq === 0 ? t('any') : String(view.freq) },
+    { name: `${t('good.pt')}, ${low(t, t('ctl.cap'))}`, text: view.cap === 3 ? t('any') : view.cap === 0 ? t('none') : t('x.atmost', { n: view.cap }) },
+    { name: `${t('good.pt')}, ${low(t, t('ctl.freq'))}`, text: view.freq === 0 ? t('any') : String(view.freq) },
   ];
 }

@@ -7,7 +7,7 @@ import type { GridFrame } from './lib/hectareLayer.js';
 import { PALETTE, rgba } from './lib/palette.js';
 import { CLASSES, DIM_LAYER, FAINT, OTHER, SEL, WAYS, band, count, layerSwatches, limitOf, sliced, waysOf, type Dim, type Layer, type Slices, type Weight } from './lib/stats.js';
 import { readLang, readSetup, readSlices, readView, writeUrl } from './lib/url.js';
-import { I18n, LANGS, words, type Key, type Lang } from './i18n/index.js';
+import { I18n, LANGS, low, words, type Key, type Lang } from './i18n/index.js';
 import { CellTip } from './components/CellTip.js';
 import { ParkTip } from './components/Charts.js';
 import { Computing, type Progress } from './components/Computing.js';
@@ -431,7 +431,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
             <div className="site-line">
               <div>
                 <h2>{setup.site?.name}</h2>
-                <p>{t(`summary.${setup.dir}`, { from: setup.from, to: setup.to, day: day.toLowerCase() })}</p>
+                <p>{t(`summary.${setup.dir}`, { from: setup.from, to: setup.to, day: low(t, day) })}</p>
               </div>
               <button
                 type="button"
@@ -531,7 +531,7 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
             total={counted === 'commuters' && field.meta.commuters ? w.about(field.meta.commuters.total) : counted === 'own' && own ? w.num(own.total) : ''}
             slices={slices}
             site={siteName}
-            summary={t(`summary.${setup.dir}`, { from: setup.from, to: setup.to, day: day.toLowerCase() })}
+            summary={t(`summary.${setup.dir}`, { from: setup.from, to: setup.to, day: low(t, day) })}
             maps={report.maps}
             own={counted === 'own'}
             list={counted === 'own' && own && ownOn ? { name: own.name, total: own.total, placed: ownOn.placed } : null}

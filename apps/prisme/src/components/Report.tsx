@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BIKE_MAX_MIN, FIELD_MAX_MIN, PARK_MIN_GAIN_MIN, WALK_MAX_MIN, type Field } from '@pareto/reach/types';
-import { rich, useWords, type Key } from '../i18n/index.js';
+import { DATE_LOCALE, rich, useWords, type Key } from '../i18n/index.js';
 import { byPeople, parkRows, reachSeries, settingLines, sliceLines, topParks, wayRows, zoneCharts } from '../lib/figures.js';
 import { WAYS, WAY_COLOR, limitOf, sliced, waysOf, type Layer, type Slices, type Stats, type View, type Weight } from '../lib/stats.js';
 import { Columns, ParkCard, RatioBar, ReachChart } from './Charts.js';
@@ -77,7 +77,7 @@ export function Report(p: ReportProps) {
   const series = reachSeries(f, r, t);
   const ways = waysOf(view);
   const parks = parkRows(f, r);
-  const long = new Intl.DateTimeFormat(lang === 'fr' ? 'fr-CH' : 'en-GB', { dateStyle: 'long' });
+  const long = new Intl.DateTimeFormat(DATE_LOCALE[lang], { dateStyle: 'long' });
   const today = long.format(new Date());
   /** The day of the timetable, in words. */
   const date = long.format(new Date(`${f.meta.date}T12:00:00`));

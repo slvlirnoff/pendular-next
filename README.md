@@ -323,7 +323,10 @@ pnpm tsx data/scripts/build-prisme-walks.ts    # the walks to every stop (5 minu
 - **Deployed** with the overlay `deploy/compose.prisme.yml`, which adds the Valhalla container
   and has `deploy/update-data.sh` build its data (`deploy/README.md`, "Optional: Prisme");
   without it `deploy/compose.yml` sets `VALHALLA_URL: "off"`.
-- **Not there yet.** German and Italian. The proposal and the feasibility test it came from:
+- **Four languages** (`apps/prisme/src/i18n`): English and French, and a first German and Italian
+  in their Swiss form (ss, Velo, ÖV; posteggio, TP), still to be read by native speakers.
+  `apps/prisme/test/i18n.test.ts` checks that all four say the same things. The proposal and the
+  feasibility test Prisme came from:
   `docs/prisme-proposal/`, `tools/prisme-spike/`.
 
 ### Real time

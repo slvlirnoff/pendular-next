@@ -1,6 +1,6 @@
 import { lv95ToWgs84 } from '@pareto/reach/geo';
 import { BIKE_MAX_MIN, FIELD_MAX_MIN, NO_COMMUNE, PARK_MIN_GAIN_MIN, UNREACHED as UN, WALK_MAX_MIN, type Field } from '@pareto/reach/types';
-import type { Key, T } from '../i18n/index.js';
+import { low, type Key, type T } from '../i18n/index.js';
 import { NOWHERE, OUTSIDE, type OwnOnField, type OwnRow } from './dataset.js';
 import { byPeople, parkName, parkRows, reachSeries, settingLines, sliceLines, wayRows, zoneCharts, type ParkRow } from './figures.js';
 import { PALETTE } from './palette.js';
@@ -82,7 +82,7 @@ export function buildSheets(inp: WorkbookInput): Sheet[] {
   const dur: Cell[][] = [[t('x.minutes'), t('x.from'), t('x.to'), inp.counted, t('x.share')], ...Array.from(r.dur, (v, i): Cell[] => [`${i * 5}–${i * 5 + 5}`, i * 5, i * 5 + 5, { v, s: 'int' }, share(v, durTotal)])];
   sheets.push(
     table(t('x.sheet.dur'), [12, 10, 10, 22, 10], dur, {
-      charts: [{ kind: 'column', title: `${t('tip.pt')}, ${t('chart.dur').toLowerCase()} – ${inp.counted}`, ...chartAt(6), size: [11, 18], cats: { c: 0, r0: 1, r1: r.dur.length }, series: [{ name: inp.counted, values: { c: 3, r0: 1, r1: r.dur.length }, color: hex('m-pt') }], xTitle: t('x.minutes') }],
+      charts: [{ kind: 'column', title: `${t('tip.pt')}, ${low(t, t('chart.dur'))} – ${inp.counted}`, ...chartAt(6), size: [11, 18], cats: { c: 0, r0: 1, r1: r.dur.length }, series: [{ name: inp.counted, values: { c: 3, r0: 1, r1: r.dur.length }, color: hex('m-pt') }], xTitle: t('x.minutes') }],
     }),
   );
 
@@ -96,8 +96,8 @@ export function buildSheets(inp: WorkbookInput): Sheet[] {
     );
   };
   classes(t('x.sheet.ratio'), t('chart.ratio'), t('chart.ratio'), [0, 1, 2, 3, 4].map((i) => t(`ratio.${i}` as Key)), r.ratio, (['r1', 'r2', 'r3', 'r4', 'r5'] as const).map(hex));
-  classes(t('x.sheet.chg'), `${t('tip.pt')}, ${t('chart.chg').toLowerCase()}`, t('ctl.cap'), [0, 1, 2, 3].map((i) => t(`chg.${i}` as Key)), r.chg, hex('m-pt'));
-  classes(t('x.sheet.frq'), `${t('tip.pt')}, ${t('chart.frq').toLowerCase()}`, t('slice.frq'), [0, 1, 2, 3, 4].map((i) => t(`frq.${i}` as Key)), r.frq, hex('m-pt'));
+  classes(t('x.sheet.chg'), `${t('tip.pt')}, ${low(t, t('chart.chg'))}`, t('ctl.cap'), [0, 1, 2, 3].map((i) => t(`chg.${i}` as Key)), r.chg, hex('m-pt'));
+  classes(t('x.sheet.frq'), `${t('tip.pt')}, ${low(t, t('chart.frq'))}`, t('slice.frq'), [0, 1, 2, 3, 4].map((i) => t(`frq.${i}` as Key)), r.frq, hex('m-pt'));
 
   for (const z of zoneCharts(f, r, t)) {
     const title = t('chart.zones', { network: z.net.label });

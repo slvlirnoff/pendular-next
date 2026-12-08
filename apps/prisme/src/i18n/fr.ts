@@ -1,6 +1,7 @@
 import type { Key } from './en.js';
 
 export const fr: Record<Key, string> = {
+  lower: 'yes',
   title: 'Prisme',
   lede: 'Qui peut rejoindre un site, en combien de minutes, par quel moyen.',
   site: 'Site',

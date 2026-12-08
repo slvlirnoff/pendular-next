@@ -1,5 +1,7 @@
 /** The words of Prisme. "a|b": the first form for one, the second otherwise. <b>…</b> marks the figures. */
 export const en = {
+  // Whether a word put after a comma inside a label goes to lower case: "no" where nouns keep their capital (German).
+  lower: 'yes',
   title: 'Prisme',
   lede: 'Who can reach a site, in how many minutes, by which means.',
   site: 'Site',
