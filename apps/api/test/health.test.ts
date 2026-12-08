@@ -37,7 +37,7 @@ function setup(answers: Record<string, unknown>, cfgMore: Partial<Config> = {}) 
     if (!hit) throw new Error('connect ECONNREFUSED');
     return typeof hit[1] === 'string' ? new Response(hit[1]) : Response.json(hit[1]);
   }) as typeof globalThis.fetch;
-  const cfg: Config = { motisUrl: 'http://motis', otdUrl: 'http://otd', parkingPath: join(dir, 'parking.json'), zonesPath: '', prismeDrivesPath: join(dir, 'prisme-drives.json'), port: 0, ...cfgMore };
+  const cfg: Config = { motisUrl: 'http://motis', otdUrl: 'http://otd', parkingPath: join(dir, 'parking.json'), zonesPath: '', prismeDrivesPath: join(dir, 'prisme-drives.json'), prismeWalksPath: join(dir, 'prisme-walks.bin'), port: 0, ...cfgMore };
   const app = healthRoutes(cfg, deps, { fetch, now: () => NOW });
   const get = async (path: string) => {
     const res = await app.request(path);
@@ -84,11 +84,32 @@ describe('health', () => {
     expect(JSON.stringify(r.body)).not.toMatch(/example\.org|\/tmp\//);
   });
 
-  it('data: Prisme needs its drives and tiles', async () => {
+  it('data: Prisme needs its drives, tiles and walks', async () => {
     const { get } = setup({}, { valhallaUrl: 'http://valhalla' });
     const r = await get('/data');
     expect(r.body.ok).toBe(false);
-    expect(r.body.missing).toEqual(['valhallaTiles', 'prismeDrives']);
+    expect(r.body.missing).toEqual(['valhallaTiles', 'prismeDrives', 'prismeWalks']);
+  });
+
+  it('data: the walks say what they hold, and whether they fit the hectares', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'walks-')), 'prisme-walks.bin');
+    const prisme = { valhallaUrl: 'http://valhalla', prismeWalksPath: path };
+    const walks = (cells: number) => {
+      const json = JSON.stringify({ cells, places: 3, pairs: 0, maxMin: 20, points: { 'P+Rail A': [0, 10, 12] } });
+      const head = Buffer.alloc(8);
+      head.write('PWK1', 0, 'ascii');
+      head.writeUInt32LE(Buffer.byteLength(json), 4);
+      writeFileSync(path, Buffer.concat([head, Buffer.from(json)]));
+    };
+    walks(7);
+    const other = await setup({}, prisme).get('/data');
+    expect(other.body.files.prismeWalks).toMatchObject({ present: true, places: 3, carParks: 1, maxMin: 20, hectares: 7, matchesDensity: false });
+    expect(other.body.missing).toContain('prismeWalks');
+
+    walks(other.body.datasets.ages.hectares);
+    const fits = await setup({}, prisme).get('/data');
+    expect(fits.body.files.prismeWalks.matchesDensity).toBe(true);
+    expect(fits.body.missing).not.toContain('prismeWalks');
   });
 
   it('realtime: a fresh feed that MOTIS takes and shows; a stale one is not ok', async () => {
@@ -103,7 +124,7 @@ describe('health', () => {
     expect(a.body).toMatchObject({
       ok: true,
       gateway: 'up',
-      feeds: [{ name: 'gtfs-rt', status: 'ok', ageS: 30, entities: 900, takenByMotisAt: '2026-12-08T07:59:40.000Z', takenAgoS: 20 }, { name: 'gtfs-sa', status: 'off' }],
+      feeds: [{ name: 'gtfs-rt', status: 'ok', ageS: 30, entities: 900, takenByMotis: true, takenByMotisAt: '2026-12-08T07:59:40.000Z', takenAgoS: 20 }, { name: 'gtfs-sa', status: 'off', takenByMotis: false }],
       motis: { status: 'ok', departures: 3, realTime: 2, until: '2026-12-08T08:30:00Z' },
       sharedMobility: { status: 'ok', configured: true, providers: 2 },
     });

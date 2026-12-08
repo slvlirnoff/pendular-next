@@ -397,8 +397,8 @@ a key, an address of a person or a path of the machine. Every answer has `ok`.
 |---|---|---|
 | `/api/health` | the app answers (what the container's own check asks; asks nothing else) | never |
 | `/api/health/services` | MOTIS, the otd gateway, Valhalla (with Prisme): up or down, how fast, the app's memory and start | MOTIS or Valhalla is down: the answer is then **503**. The gateway down is listed in `down` only: the sites work without real time |
-| `/api/health/data` | the release (`release.json`: its name, the timetables' versions and days, written by `update-data.sh`), the days MOTIS can plan on and how many are left (`timetable.daysLeft`), each file of the release with its date and size, each dataset of the image with its year or date | a file or dataset is missing, or the timetable has no day left |
-| `/api/health/realtime` | each feed: when it was fetched (`ageS`), how much it holds, when MOTIS last took it (`takenAgoS`, by timetable year); what MOTIS shows (`motis`: of the next 40 departures at Zürich HB, how many carry real time); the shared-mobility feed (`sharedMobility.providers`) | a feed with a key is older than 5 minutes or was never fetched, or the gateway is down |
+| `/api/health/data` | the release (`release.json`: its name, the timetables' versions and days, written by `update-data.sh`), the days MOTIS can plan on and how many are left (`timetable.daysLeft`), each file of the release with its date and size (with Prisme: the road tiles, the drives to the car parks and the walks to the stops, and that these fit the hectares), each dataset of the image with its year or date | a file or dataset is missing or does not fit, or the timetable has no day left |
+| `/api/health/realtime` | each feed: when it was fetched (`ageS`), how much it holds, whether and when MOTIS last took it (`takenByMotis`, `takenAgoS`, by timetable year); what MOTIS shows (`motis`: of the next 40 departures at Zürich HB, how many carry real time); the shared-mobility feed (`sharedMobility.providers`) | a feed with a key is older than 5 minutes or was never fetched, or the gateway is down |
 | `/api/health/sources` | train formation, prices (OJP Fare), occupancy forecast: calls, answers, errors, the last of each and when, the last 20 outcomes, what the key's budget has left | a source is `failing` (its last calls all failed), or the forecast is missing or does not cover today |
 
 `/sources` makes no call to opentransportdata.swiss: the gateway notes how the calls made for
@@ -413,3 +413,7 @@ MOTIS does not say when it last took real time or shared mobility, so `/realtime
 both sides: that MOTIS asked the gateway (it does once a minute per timetable year) and that
 departures carry real time. At night none may (`motis.status: "none"`) while the feeds are fine.
 `HEALTH_RT_STOP` names another station to look at.
+
+A status page that reads these addresses from another machine, with alerts, is in
+`deploy/status/` (Gatus): see its README. `update-data.sh` tells it how each update went
+(`STATUS_PUSH_URL` and `STATUS_PUSH_TOKEN` in `.env`).
