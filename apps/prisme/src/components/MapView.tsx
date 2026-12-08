@@ -66,9 +66,29 @@ interface Props {
   /** A car park was clicked or touched (its index), or the map beside them (null). */
   onPick: (index: number | null) => void;
   label: string;
+  /** The language of the page: the names of the base map in it, else as written on the spot. */
+  lang: string;
+  /** No result shown: the credit of the map goes under the zoom buttons, out of the way. */
+  home: boolean;
 }
 
+/** How long the credit of the map stays open: OpenStreetMap's guidelines allow it to fold after five seconds. */
+const CREDIT_MS = 5000;
+
 const EMPTY = { type: 'FeatureCollection' as const, features: [] };
+
+/**
+ * The names of the base map in the language of the page ("Lac Léman"), else the name used on the
+ * spot ("Neuchâtel", "Zürich"): the shared style (pwt-light.json) gives English names first.
+ */
+function nameLabels(m: MlMap, lang: string): void {
+  const field = lang === 'en' ? ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']] : ['coalesce', ['get', `name:${lang}`], ['get', 'name']];
+  for (const l of m.getStyle().layers ?? []) {
+    if (l.type !== 'symbol' || l.id.startsWith('prisme-')) continue;
+    const now = m.getLayoutProperty(l.id, 'text-field');
+    if (now && JSON.stringify(now).includes('name')) m.setLayoutProperty(l.id, 'text-field', field);
+  }
+}
 
 export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref) {
   const el = useRef<HTMLDivElement>(null);
@@ -80,6 +100,17 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
   const before = useRef<{ center: maplibregl.LngLat; zoom: number; ratio: number } | null>(null);
   const onHover = useRef(props.onHover);
   onHover.current = props.onHover;
+  const creditTimer = useRef<number | undefined>(undefined);
+  /** Opens the credit of the map for five seconds; then only its ⓘ is left. */
+  const showCredit = (): void => {
+    const c = el.current?.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact');
+    if (!c) return;
+    c.classList.add('maplibregl-compact-show');
+    window.clearTimeout(creditTimer.current);
+    creditTimer.current = window.setTimeout(() => c.classList.remove('maplibregl-compact-show'), CREDIT_MS);
+  };
+  const lang = useRef(props.lang);
+  lang.current = props.lang;
   const onPick = useRef(props.onPick);
   onPick.current = props.onPick;
   /** What was asked of the map before its style was there. */
@@ -112,6 +143,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     // As soon as the style is read: the hectares do not wait for the tiles.
     m.once('style.load', () => {
       // Under the roads and the names: they stay readable over the hectares.
+      nameLabels(m, lang.current);
       const under = m.getLayer('tunnel_motorway_casing') ? 'tunnel_motorway_casing' : undefined;
       m.addLayer(layer.current, under);
       // The borders of the fare zones, over the hectares and under the roads; their names over all.
@@ -156,6 +188,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
         paint: { 'circle-radius': ['get', 'r'], 'circle-color': ['get', 'color'], 'circle-opacity': ['case', ['get', 'picked'], 0.6, 0.25], 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': ['case', ['get', 'picked'], 3.5, 2] },
       });
       for (const f of pending.current.splice(0)) f(m);
+      showCredit();
     });
 
     // The car park under the pointer before the hectare under it.
@@ -184,11 +217,24 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     const resize = new ResizeObserver(() => m.resize());
     resize.observe(el.current);
     return () => {
+      window.clearTimeout(creditTimer.current);
       resize.disconnect();
       m.remove();
       map.current = null;
     };
   }, []);
+
+  // A result shown: its credit open again for a moment, now over the legend.
+  useEffect(() => {
+    if (!props.home) showCredit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.home]);
+
+  // A change of language: the names of the map too (before its style is there, style.load does it).
+  useEffect(() => {
+    const m = map.current;
+    if (m && m.getLayer(layer.current.id)) nameLabels(m, props.lang);
+  }, [props.lang]);
 
   useImperativeHandle(ref, () => ({
     showSite(at, zoom) {
@@ -322,5 +368,5 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     },
   }));
 
-  return <div ref={el} className="map" role="application" aria-label={props.label} />;
+  return <div ref={el} className={props.home ? 'map is-home' : 'map'} role="application" aria-label={props.label} />;
 });

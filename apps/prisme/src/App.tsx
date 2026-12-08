@@ -486,6 +486,8 @@ function Page({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
       <main className="stage">
         <MapView
           ref={map}
+          lang={lang}
+          home={phase !== 'result'}
           onHover={onHover}
           onPick={(i) => {
             // A car park of the layer shown: into the selection or out of it; beside them: none of them.
