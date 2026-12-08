@@ -26,6 +26,7 @@ function field(): Field {
     car: u8(12, 18, 40, 70),
     walk: u8(6, 40, UN, UN),
     bike: u8(4, 15, UN, UN),
+    ebike: u8(3, 11, UN, UN),
     zones: u8(2, 2, 4, UN),
     // A second network (a site on the edge of two): only the far hectare is in it.
     zones2: u8(0, 0, 3, UN),

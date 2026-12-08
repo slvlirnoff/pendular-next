@@ -31,9 +31,8 @@ export interface Grid {
   young: Uint16Array;
   senior: Uint16Array;
   jobs: Uint16Array;
-  /** Squares of 1 km (car) and of 500 m (bike). */
+  /** Squares of 1 km: by car, away from the site, one place stands for each. */
   km: Square[];
-  half: Square[];
   kmByKey: Map<number, Square>;
 }
 
@@ -99,7 +98,7 @@ export function gridFrom(f: DensityFile, ages: Ages | null): Grid {
     g.jobs[i] = Math.min(65535, f.jobs?.[i] ?? 0);
   }
   const km = squares(g, 1000);
-  return { ...g, km, half: squares(g, 500), kmByKey: new Map(km.map((q) => [q.key, q])) };
+  return { ...g, km, kmByKey: new Map(km.map((q) => [q.key, q])) };
 }
 
 export function loadGrid(): Grid {

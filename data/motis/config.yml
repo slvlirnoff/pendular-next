@@ -53,6 +53,5 @@ limits:
   # Pareto asks for the public transport time from every stop to the workplace (one-to-all)
   # to choose park-and-ride and bike-and-ride stations; the default limit is 90 minutes.
   onetoall_max_travel_minutes: 180
-  # Prisme asks for the bike time from a site to every 500 m square within 20 km in one street
-  # search (one-to-many); the default limit is 128 places.
+  # Many places in one street search (one-to-many); the default limit is 128 places.
   onetomany_max_many: 20000

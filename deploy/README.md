@@ -151,8 +151,8 @@ Check: `docker compose exec otd node -e "fetch('http://127.0.0.1:8090/status').t
 
 ## Optional: Prisme (the reach of a work site, under `/prisme/`)
 
-Off by default. Prisme needs the car's time at rush hour from a site to everywhere around it,
-which comes from Valhalla: a fifth container, the project's own image at a pinned version
+Off by default. Prisme needs the time by car at rush hour, by bike and on foot from a site to
+everywhere around it, which comes from Valhalla: a fifth container, the project's own image at a pinned version
 (`ghcr.io/valhalla/valhalla`, `VALHALLA_VERSION`, 3.9.3). To turn it on, add to `.env`:
 
 ```sh
@@ -163,11 +163,15 @@ COMPOSE_FILE=compose.yml:compose.prisme.yml
 then run `./update-data.sh` (before `docker compose up -d` the first time: the Valhalla
 container does not start without its data). With the overlay the script also, in the new release:
 
-1. builds Valhalla's road tiles from the same OSM extract as MOTIS, writes Pareto's rush-hour
-   speeds onto every road section and packs the tiles into `valhalla/tiles.tar`
-   (`data/scripts/build-valhalla.sh`, run inside the Valhalla image: about 6 minutes on 4 cores);
+1. builds Valhalla's road tiles from the same OSM extract as MOTIS, with the slope of every
+   section (terrain heights: 0.5 GB downloaded once from Tilezen's public tiles and kept in
+   `$DATA_DIR/elevation`), writes Pareto's rush-hour speeds onto every road section and packs
+   the tiles into `valhalla/tiles.tar` (`data/scripts/build-valhalla.sh`, run inside the
+   Valhalla image: about 6 minutes on 4 cores);
 2. starts a throw-away Valhalla on them, prints six reference drives against typical times, and
-   computes the drives to every car park into `prisme-drives.json` (about 10 minutes);
+   computes the drives to every car park into `prisme-drives.json` (about 10 minutes) and the
+   walks to every stop, from the hectares and the car parks around it, into `prisme-walks.bin`
+   (about 10 minutes, 50 MB);
 3. recreates `valhalla` with the other containers when the new release is swapped in.
 
 | | |
@@ -175,7 +179,7 @@ container does not start without its data). With the overlay the script also, in
 | Memory | valhalla 0.4 GB of its own plus the packed tiles (0.8 GB) mapped from the disk, limit 2 GB (`VALHALLA_MEM`); app limit raised to 1 GB (`APP_MEM`): the grid of inhabited hectares and the last twelve results. MOTIS limit raised to 4 GB (`MOTIS_MEM`): a computation took it past 2 GB with two timetable years loaded. With otd (0.5 GB) the stack wants an **8 GB VM** |
 | CPU | a result takes about 7 seconds on 4 cores (MOTIS does most of it, about a hundred timetable searches); two are computed at once, the others wait. `VALHALLA_THREADS` (2) |
 | Disk | 0.8 GB more per release |
-| Data refresh | about 15 minutes longer; the tile build takes a few GB of memory for a few minutes (the swap file helps) |
+| Data refresh | about 25 minutes longer; the tile build takes a few GB of memory for a few minutes (the swap file helps) |
 
 Not checked on a server yet: the image and the script steps were written against the upstream
 image's file list and tested piece by piece outside Docker (the tile script, the service files,

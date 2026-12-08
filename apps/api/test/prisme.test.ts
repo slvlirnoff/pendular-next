@@ -15,7 +15,7 @@ function fake(): { deps: ReachDeps; calls: () => number } {
       calls++;
       return [{ key: 's', name: 'Stop', ...stop, minutes: 12 }];
     },
-    bike: async (_one, many) => many.map(() => 9),
+    street: async (_mode, _one, many) => many.map(() => 9),
     car: async (_one, many) => many.map(() => 6),
   };
   const ids = [20 * 1000 + 102, 20 * 1000 + 110];

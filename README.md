@@ -202,19 +202,16 @@ within the minutes allowed: by any way, and by each.
 | Served by the API when `apps/prisme/dist` is there | `/prisme/en/` |
 | On a host of its own (`PRISME_HOST`, the build in `apps/prisme/dist-root`) | `/en/` |
 
-It needs two things beyond what Pareto needs, both built once:
+It needs three things beyond what Pareto needs, all built once:
 
 ```sh
 pip install pyvalhalla                         # or any install of Valhalla 3.9: only its programs are used
-data/scripts/build-valhalla.sh                 # road tiles with the rush-hour speeds (6 minutes, 1.6 GB)
+data/scripts/build-valhalla.sh                 # road tiles with the rush-hour speeds and the slopes (5 minutes, 1.6 GB; downloads 0.5 GB of terrain heights once)
 valhalla_service data/build/valhalla/valhalla.json 4 &        # port 8002; scripts/dev.sh starts this one
 valhalla_service data/build/valhalla/valhalla-near.json 4 &   # port 8003; only for the next line
 pnpm tsx data/scripts/build-prisme-drives.ts   # the drives to every car park (5 minutes): data/build/prisme-drives.json
+pnpm tsx data/scripts/build-prisme-walks.ts    # the walks to every stop (5 minutes): data/build/prisme-walks.bin
 ```
-
-An import made before Prisme also needs `limits.onetomany_max_many: 20000` in
-`data/motis/data/config.yml` (it is in `data/motis/config.yml`, which an import copies there),
-then a restart of MOTIS: the default, 128, is too few places for the bike search.
 
 - **Parts.** `packages/reach` computes the field of a site (`src/field.ts`, `computeField`): the
   times of every inhabited hectare within 90 minutes by car or by public transport, about
@@ -225,13 +222,37 @@ then a restart of MOTIS: the default, 128, is too few places for the bike search
   the figures without a new computation.
 - **What it asks.** Public transport: MOTIS, every stop's time to the site at each arrival time
   of the window (every 5 minutes, every 10 beyond two hours), the fastest kept, once per limit
-  on changes; then each hectare walks to its stops. Car: Valhalla, one matrix from the site to
-  1 km squares, on roads slowed by Pareto's rush-hour factors
-  (`data/scripts/valhalla-jam.py`), plus the minutes to park at the site. Bike: MOTIS, within
-  25 km; an e-bike takes the bike's time divided by 1.35 (Pareto's factor; slopes are not
-  counted for either). On foot: 1.3 times the straight line at 4.5 km/h, up to an hour. P+Rail and P+Ride: the prepared drive to each car park, 5 minutes to change, then
-  public transport from its stop. About 7 seconds for a site on four cores; a field computed is
-  kept in memory (the last 12).
+  on changes; then each hectare walks to its stops. Everything on the streets is Valhalla's, one
+  search from the site per way of travelling. Car: on roads slowed by Pareto's rush-hour
+  factors (`data/scripts/valhalla-jam.py`), plus the minutes to park at the site. Bike and
+  e-bike: two searches within 25 km, a plain bike at 16 km/h on the flat and an e-bike at 22,
+  each on its own route. On foot: 4.5 km/h on the flat, up to an hour. For all three the
+  tiles carry the slope of every section (terrain heights, about 30 m): uphill is slower,
+  downhill faster, so the way to the site and the way home differ, and no boat is taken.
+  P+Rail and P+Ride: the prepared drive to each car park, 5 minutes to change, then public
+  transport from its stop. About 7 seconds for a site on four cores; a field computed is kept
+  in memory (the last 12).
+- **How fine.** People are counted by hectare; a time is asked for a place. On foot, by bike
+  and by e-bike Valhalla spreads out once from the site, or in towards it, and answers with a
+  raster of seconds of about a hectare a cell (111 by 77 m): every hectare within the hour
+  gets its own time, the slowest cell it touches (the fastest would be a path that only
+  passes by). By car a raster as far as 90 minutes has cells of 550 by 380 m, so the places
+  are asked instead: every hectare within 5 km of the site on its own, where a few hundred
+  metres change the time most; further out one place stands for a 1 km square, its busiest
+  hectare. Asking the car for every hectare within 90 km would take two minutes: nearly all
+  of it goes into joining each place to its road, not into the search. A car place is joined
+  to a road a car can start from: not a motorway or an expressway, a ramp or a tunnel that
+  passes by. The drives to the car parks are by 1 km square.
+- **The walk to a stop** is prepared, since it does not depend on the site
+  (`data/scripts/build-prisme-walks.ts`, `packages/reach/src/walks.ts`): around every place
+  with stops (the stops within the same 50 m, 42,000 places) Valhalla walks outward and
+  inward once, up to 25 minutes, and answers with a raster of about a hectare a cell; each
+  hectare takes the slowest cell it touches (the fastest would be a path that only passes by).
+  That is 7.6 million walks, each with its time to the stop and from it. A stop is found
+  again by where it is; one the file does not know is reached in a straight line times 1.3, as
+  every stop is without the file. A car park is a point, and the hectare of a station also
+  holds the far side of the tracks: the same rasters are read at the car park itself, the
+  cell it is in, for its walk to each stop within 8 minutes.
 - **Car parks.** One counts for a hectare when the trip through it is at least 5 minutes
   shorter than public transport from the door (Pareto's rule for driving on to board the same
   vehicle), among those within the minutes allowed by car; "Faster than car" when it also beats
@@ -282,7 +303,8 @@ then a restart of MOTIS: the default, 128, is too few places for the bike search
   same analysis.
 - **Settings of the API.** `VALHALLA_URL` (default `http://127.0.0.1:8002`; `off`: no Prisme),
   `PRISME_DRIVES_PATH` (default `data/build/prisme-drives.json`; without the file P+Rail and
-  P+Ride stay empty).
+  P+Ride stay empty), `PRISME_WALKS_PATH` (default `data/build/prisme-walks.bin`; without the
+  file a stop is reached in a straight line).
 - **Deployed** with the overlay `deploy/compose.prisme.yml`, which adds the Valhalla container
   and has `deploy/update-data.sh` build its data (`deploy/README.md`, "Optional: Prisme");
   without it `deploy/compose.yml` sets `VALHALLA_URL: "off"`.

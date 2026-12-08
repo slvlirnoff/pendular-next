@@ -1,11 +1,12 @@
 import type { LatLon } from '../../engine/src/types.js';
 import { PARETO_RULES } from '../../engine/src/rules.js';
 import { localToUtc } from '../../engine/src/time.js';
-import { wgs84ToLv95 } from './geo.js';
+import { lv95ToWgs84, wgs84ToLv95 } from './geo.js';
 import type { Grid, Square } from './grid.js';
 import type { ReachRouting } from './routing.js';
 import type { Commuting } from './commuters.js';
 import type { SiteZoning, Zoning } from './zones.js';
+import type { StopWalks } from './walks.js';
 import { BIKE_MAX_MIN, BadField, FREQ_WALK, PARK_MIN_GAIN_MIN, UNREACHED, WALK_MAX_MIN, type CarPark, type DayKind, type Field, type FieldEvent, type FieldRequest, type Stage } from './types.js';
 
 /** A car park the engine may send people through. */
@@ -36,15 +37,25 @@ export interface ReachDeps {
   zoning?: Zoning;
   /** Who works in each municipality (packages/reach/src/commuters.ts); without it nobody is counted as working near the site. */
   commuting?: Commuting | null;
+  /**
+   * The walk between every hectare and the stops around it, and between every car park and its
+   * stops, along the paths, prepared with each data release (data/scripts/build-prisme-walks.ts).
+   * Without it, and for a stop it does not know, the walk is the straight line times walkDetour.
+   */
+  walks?: StopWalks | null;
   /** Timetable searches at once (default 4). */
   parallel?: number;
 }
 
 /** The assumptions of the engine. Those Pareto has too are read from its rules. */
 export const REACH_RULES = {
-  /** Walk to a stop: straight line times this, at this speed. */
-  walkDetour: 1.3,
+  /**
+   * Walking speed on the flat (4.5 km/h). The walk to the site and to a stop follows the paths,
+   * slower uphill; only to a stop the prepared walks do not know is it the straight line times
+   * walkDetour.
+   */
   walkMPerMin: 75,
+  walkDetour: 1.3,
   walkToStopMaxMin: PARETO_RULES.walkToStopMaxMin,
   walkAllWayMaxMin: PARETO_RULES.walkAllWayMaxMin,
   /** Public transport is searched up to this; hectares are kept within keepMin by car or public transport. */
@@ -54,9 +65,15 @@ export const REACH_RULES = {
   carMaxKm: 90,
   /** On foot all the way, as its own way of coming (public transport keeps walkAllWayMaxMin). */
   walkMaxMin: WALK_MAX_MIN,
-  /** As far as an e-bike goes in an hour: the bike's time divided by 1.35 (ebikeMinutes). */
+  /** The bike and the e-bike are each asked up to this far as the crow flies, and kept up to an hour. */
   bikeMaxKm: 25,
   bikeMaxMin: BIKE_MAX_MIN,
+  /**
+   * By car every hectare this near the site is asked on its own, where a few hundred metres
+   * change the time most; further out one place stands for a square of 1 km: its busiest
+   * hectare. On foot and by bike every hectare has its own time.
+   */
+  nearKm: 5,
   /** The stops of the site, for its fare zone: within this distance, else the nearest one. */
   siteStopM: 400,
   /** The site is in the municipality of the nearest hectare with residents or jobs, up to this far. */
@@ -115,6 +132,13 @@ export function checkRequest(r: FieldRequest): FieldRequest {
 /** What names a computation: the same key, the same field. */
 export const fieldKey = (r: FieldRequest): string => `${r.lat.toFixed(5)},${r.lon.toFixed(5)}|${r.dir}|${r.day}|${r.from}-${r.to}`;
 
+/** A place asked of a routing engine, and the hectares that take its time. */
+interface Place {
+  lat: number;
+  lon: number;
+  cells: number[];
+}
+
 const tick = (): Promise<void> => new Promise((r) => setImmediate(r));
 const kmBetween = (a: { e: number; n: number }, b: { e: number; n: number }): number => Math.hypot(a.e - b.e, a.n - b.n) / 1000;
 
@@ -147,23 +171,52 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
 
   emit({ t: 'start', meta: { site: { ...siteLL, e: Math.round(site.e), n: Math.round(site.n) }, dir: req.dir, day: req.day, date, from: req.from, to: req.to, e0: g.e0, n0: g.n0, cellM: g.cellM } });
 
-  // --- Car and bike: one search each, started now and read after the timetable ------------------
-  const carSquares = g.km.filter((q) => kmBetween(q, site) <= R.carMaxKm);
-  const bikeSquares = g.half.filter((q) => kmBetween(q, site) <= R.bikeMaxKm);
+  // --- Car, bike, e-bike and walk: one search each, started now and read after the timetable ------
+  const distKm = new Float32Array(N);
+  for (let c = 0; c < N; c++) distKm[c] = Math.hypot(g.e[c]! - site.e, g.n[c]! - site.n) / 1000;
+  /** The places asked: every hectare within nearKm on its own, then one per square up to maxKm. */
+  const places = (squares: Square[], nearKm: number, maxKm: number): Place[] => {
+    const out: Place[] = [];
+    for (let c = 0; c < N; c++) if (distKm[c]! <= nearKm) out.push({ ...lv95ToWgs84(g.e[c]!, g.n[c]!), cells: [c] });
+    for (const q of squares) {
+      if (kmBetween(q, site) > maxKm) continue;
+      const cells = q.cells.filter((c) => distKm[c]! > nearKm);
+      if (cells.length > 0) out.push({ lat: q.lat, lon: q.lon, cells });
+    }
+    return out;
+  };
+  const spread = (asked: Place[], minutes: (number | null)[], each: (cell: number, m: number) => void): void => {
+    asked.forEach((q, i) => {
+      const d = minutes[i];
+      if (d == null) return;
+      for (const c of q.cells) each(c, d);
+    });
+  };
+  const carPlaces = places(g.km, R.nearKm, R.carMaxKm);
+  const bikePlaces = places([], R.bikeMaxKm, R.bikeMaxKm);
+  const walkKm = (R.walkMaxMin * R.walkMPerMin) / 1000;
+  const walkPlaces = places([], walkKm, walkKm);
   progress('car', 0, 1);
-  progress('bike', 0, 1);
+  progress('bike', 0, 3);
+  let streetsDone = 0;
   const timed = async <T>(label: string, stage: Stage, p: Promise<T>): Promise<T> => {
     const s = Date.now();
     const r = await p;
     timings[label] = Date.now() - s;
-    progress(stage, 1, 1);
+    if (stage === 'car') progress(stage, 1, 1);
+    else progress(stage, ++streetsDone, 3);
     return r;
   };
-  const carP = timed('car', 'car', routing.car(siteLL, carSquares, towards));
-  const bikeP = timed('bike', 'bike', routing.bike(siteLL, bikeSquares, towards, R.bikeMaxMin));
+  // The walk first: the hectares wait for it.
+  const walkP = timed('walk', 'bike', routing.street('walk', siteLL, walkPlaces, towards, R.walkMaxMin));
+  const carP = timed('car', 'car', routing.car(siteLL, carPlaces, towards));
+  const bikeP = timed('bike', 'bike', routing.street('bike', siteLL, bikePlaces, towards, R.bikeMaxMin));
+  const ebikeP = timed('ebike', 'bike', routing.street('ebike', siteLL, bikePlaces, towards, R.bikeMaxMin));
   // A failure is read where the result is awaited, not before.
+  walkP.catch(() => undefined);
   carP.catch(() => undefined);
   bikeP.catch(() => undefined);
+  ebikeP.catch(() => undefined);
 
   // --- 1. Public transport between the site and every stop ---------------------------------------
   // The searches with any number of changes come first: once they are back, the hectares can be
@@ -217,6 +270,13 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
   await Promise.race([anyReady, transitP]);
   stopIf();
 
+  // On foot all the way, along the paths.
+  const walkMin = new Float32Array(N).fill(Infinity);
+  spread(walkPlaces, await walkP, (c, d) => {
+    walkMin[c] = d;
+  });
+  stopIf();
+
   // The stops any number of changes reaches: a search with a limit reaches no other.
   const S = stops.length;
   const toDense = (m: Map<number, number>): Uint8Array => {
@@ -230,13 +290,53 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
   const anyBest = new Uint8Array(S).fill(UNREACHED);
   for (const a of dense[ANY]!) for (let i = 0; i < S; i++) if (a[i]! < anyBest[i]!) anyBest[i] = a[i]!;
   const B = 500;
+  const bucketKey = (p: { e: number; n: number }): number => Math.floor(p.e / B) * 100_000 + Math.floor(p.n / B);
   const buckets = new Map<number, number[]>();
   for (let i = 0; i < S; i++) {
-    const k = Math.floor(stops[i]!.e / B) * 100_000 + Math.floor(stops[i]!.n / B);
-    const l = buckets.get(k);
+    const l = buckets.get(bucketKey(stops[i]!));
     if (l) l.push(i);
-    else buckets.set(k, [i]);
+    else buckets.set(bucketKey(stops[i]!), [i]);
   }
+
+  // What a hectare walks to: the places of the prepared walks, each with the stops found there
+  // (the platforms of one stop), then every stop those walks do not know, on its own and reached
+  // in a straight line.
+  const walks = deps.walks ?? null;
+  const walkTenths = walks ? (towards ? walks.toStop : walks.fromStop) : null;
+  const nodeOfPlace = new Int32Array(walks?.places ?? 0).fill(-1);
+  const nodeOf = new Int32Array(S);
+  let nodes = 0;
+  const alone: number[] = [];
+  for (let i = 0; i < S; i++) {
+    const place = walks ? walks.placeAt(stops[i]!.e, stops[i]!.n) : -1;
+    if (place < 0) alone.push(i);
+    else {
+      if (nodeOfPlace[place]! < 0) nodeOfPlace[place] = nodes++;
+      nodeOf[i] = nodeOfPlace[place]!;
+    }
+  }
+  const aloneBuckets = new Map<number, number[]>();
+  for (const i of alone) {
+    nodeOf[i] = nodes++;
+    const l = aloneBuckets.get(bucketKey(stops[i]!));
+    if (l) l.push(i);
+    else aloneBuckets.set(bucketKey(stops[i]!), [i]);
+  }
+  /** The times of the stops as times of what a hectare walks to: the fastest stop there, and which. */
+  const toNodes = (arr: Uint8Array, which?: Int32Array): Uint8Array => {
+    const o = new Uint8Array(nodes).fill(UNREACHED);
+    for (let i = 0; i < S; i++) {
+      const k = nodeOf[i]!;
+      if (arr[i]! < o[k]!) {
+        o[k] = arr[i]!;
+        if (which) which[k] = i;
+      }
+    }
+    return o;
+  };
+  const nodeStop = dense[ANY]!.map(() => new Int32Array(nodes).fill(-1));
+  const nodeTimes: Uint8Array[][] = CAPS.map(() => []);
+  nodeTimes[ANY] = dense[ANY]!.map((a, si) => toNodes(a, nodeStop[si]!));
 
   // The fare zones: the networks of the stops at the site (two on the edge of two), and for every
   // stop the zones of the smallest pass from there to the site in each.
@@ -303,18 +403,29 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
         const n = g.n[c]!;
         near.length = 0;
         nearWalk.length = 0;
-        const be = Math.floor(e / B);
-        const bn = Math.floor(n / B);
-        for (let x = be - reachB; x <= be + reachB; x++) {
-          for (let y = bn - reachB; y <= bn + reachB; y++) {
-            const l = buckets.get(x * 100_000 + y);
-            if (!l) continue;
-            for (const st of l) {
-              if (anyBest[st] === UNREACHED) continue;
-              const d = Math.hypot(stops[st]!.e - e, stops[st]!.n - n);
-              if (d > walkMaxM) continue;
-              near.push(st);
-              nearWalk.push((d * R.walkDetour) / R.walkMPerMin);
+        if (walks) {
+          for (let k = walks.start[c]!; k < walks.start[c + 1]!; k++) {
+            const node = nodeOfPlace[walks.place[k]!]!;
+            const w = walkTenths![k]! / 10;
+            if (node < 0 || w > R.walkToStopMaxMin) continue;
+            near.push(node);
+            nearWalk.push(w);
+          }
+        }
+        if (alone.length > 0) {
+          const be = Math.floor(e / B);
+          const bn = Math.floor(n / B);
+          for (let x = be - reachB; x <= be + reachB; x++) {
+            for (let y = bn - reachB; y <= bn + reachB; y++) {
+              const l = aloneBuckets.get(x * 100_000 + y);
+              if (!l) continue;
+              for (const st of l) {
+                if (anyBest[st] === UNREACHED) continue;
+                const d = Math.hypot(stops[st]!.e - e, stops[st]!.n - n);
+                if (d > walkMaxM) continue;
+                near.push(nodeOf[st]!);
+                nearWalk.push((d * R.walkDetour) / R.walkMPerMin);
+              }
             }
           }
         }
@@ -328,7 +439,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
               // Towards the site, the first arrival time a connection serves waits least there; home
               // from it, the last departure time before it leaves does.
               const si = towards ? j : nS - 1 - j;
-              const arr = dense[ci]![si]!;
+              const arr = nodeTimes[ci]![si]!;
               let tmin = Infinity;
               let kmin = -1;
               for (let k = 0; k < near.length; k++) {
@@ -343,7 +454,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
               if (tmin === Infinity) continue;
               if (tmin < best) {
                 best = tmin;
-                bestStop = near[kmin]!;
+                if (ci === ANY) bestStop = nodeStop[si]![near[kmin]!]!;
               }
               if (ci === ANY) {
                 // The time at the door: a new one is another connection.
@@ -366,7 +477,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
           }
         }
         // Walking all the way needs no change and no timetable.
-        const walk = (Math.hypot(site.e - e, site.n - n) * R.walkDetour) / R.walkMPerMin;
+        const walk = walkMin[c]!;
         if (first && walk <= R.walkMaxMin) walkAll[c] = Math.round(walk);
         if (walk <= R.walkAllWayMaxMin) {
           const w = Math.round(walk);
@@ -389,7 +500,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
   await join([ANY], true);
   await transitP;
   stopIf();
-  for (const ci of [0, 1, 2]) dense[ci] = found[ci]!.map(toDense);
+  for (const ci of [0, 1, 2]) nodeTimes[ci] = found[ci]!.map((m) => toNodes(toDense(m)));
   await join([0, 1, 2], false);
   progress('hectares', rings * 2, rings * 2);
   timings.hectares = sHectares;
@@ -399,32 +510,46 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
   const car = new Uint8Array(N).fill(UNREACHED); // door to door: the drive at rush hour and the time to park
   const carDrive = new Float32Array(N).fill(Infinity);
   const bike = new Uint8Array(N).fill(UNREACHED);
-  const spread = (squares: Square[], minutes: (number | null)[], each: (cell: number, m: number) => void): void => {
-    squares.forEach((q, i) => {
-      const d = minutes[i];
-      if (d == null) return;
-      for (const c of q.cells) each(c, d);
-    });
-  };
-  spread(carSquares, await carP, (c, d) => {
+  const ebike = new Uint8Array(N).fill(UNREACHED);
+  spread(carPlaces, await carP, (c, d) => {
     carDrive[c] = d;
     car[c] = Math.min(254, Math.round(d + parkMin));
   });
-  spread(bikeSquares, await bikeP, (c, d) => {
-    bike[c] = Math.min(254, Math.round(d));
+  spread(bikePlaces, await bikeP, (c, d) => {
+    if (d <= R.bikeMaxMin) bike[c] = Math.round(d);
   });
+  spread(bikePlaces, await ebikeP, (c, d) => {
+    if (d <= R.bikeMaxMin) ebike[c] = Math.round(d);
+  });
+  // The e-bike can always take the bike's way, and no slower.
+  for (let c = 0; c < N; c++) if (bike[c]! < ebike[c]!) ebike[c] = bike[c]!;
   stopIf();
 
   // --- 4. P+Rail and P+Ride -----------------------------------------------------------------------
   const sParks = Date.now();
   progress('parks', 0, 1);
-  /** Public transport between a car park and the site: its nearest reachable stop within a short walk. */
-  const onwardFrom = (p: { e: number; n: number }): number => {
+  /**
+   * Public transport between a car park and the site: its fastest stop within a short walk. The
+   * walk is the one prepared for the car park; where there is none (no file, a new car park, a
+   * stop the file does not know), the straight line times walkDetour.
+   */
+  const nodeBest = toNodes(anyBest);
+  const onwardFrom = (id: string, p: { e: number; n: number }): number => {
     let onward = Infinity;
+    const mine = walks?.points[id];
+    if (mine) {
+      for (let k = 0; k < mine.length; k += 3) {
+        const node = nodeOfPlace[mine[k]!] ?? -1;
+        const w = mine[k + (towards ? 1 : 2)]! / 10;
+        if (node >= 0 && w <= R.parkToStopMaxMin && nodeBest[node]! !== UNREACHED) onward = Math.min(onward, nodeBest[node]! + w);
+      }
+    }
+    const straight = mine ? aloneBuckets : buckets;
+    if (straight.size === 0) return onward;
     for (let x = -2; x <= 2; x++)
       for (let y = -2; y <= 2; y++)
-        for (const st of buckets.get((Math.floor(p.e / B) + x) * 100_000 + Math.floor(p.n / B) + y) ?? []) {
-          const w = Math.hypot(stops[st]!.e - p.e, stops[st]!.n - p.n) / R.walkMPerMin;
+        for (const st of straight.get((Math.floor(p.e / B) + x) * 100_000 + Math.floor(p.n / B) + y) ?? []) {
+          const w = (Math.hypot(stops[st]!.e - p.e, stops[st]!.n - p.n) * R.walkDetour) / R.walkMPerMin;
           if (w <= R.parkToStopMaxMin && anyBest[st]! !== UNREACHED) onward = Math.min(onward, anyBest[st]! + w);
         }
     return onward;
@@ -437,7 +562,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
       const p = wgs84ToLv95(s.lat, s.lon);
       const d = kmBetween(p, site);
       if (d < minKm || d > maxKm) continue;
-      const onward = onwardFrom(p);
+      const onward = onwardFrom(s.id, p);
       if (onward > R.keepMin) continue;
       const table = deps.drives[s.id];
       if (!table) {
@@ -589,7 +714,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
     x: col16(g.gx), y: col16(g.gy), res: col16(g.res), wa: col16(g.wa), young: col16(g.young), senior: col16(g.senior), jobs: col16(g.jobs),
     commuters: commuters ? col16(commuters.perCell) : new Uint16Array(n),
     pt0: col8(pt[0]!), pt1: col8(pt[1]!), pt2: col8(pt[2]!), pt: col8(pt[ANY]!), freq: col8(freq),
-    car: col8(car), walk: col8(walkAll), bike: col8(bike), zones: col8(zA?.zones ?? noZones()), zones2: col8(zB?.zones ?? noZones()),
+    car: col8(car), walk: col8(walkAll), bike: col8(bike), ebike: col8(ebike), zones: col8(zA?.zones ?? noZones()), zones2: col8(zB?.zones ?? noZones()),
     rail: col8(rail.time), railAt: col8(rail.at), rail2: col8(rail.time2), railAt2: col8(rail.at2), rail3: col8(rail.time3), railAt3: col8(rail.at3),
     ride: col8(ride.time), rideAt: col8(ride.at),
     rideEach: ride.each.map(col8),

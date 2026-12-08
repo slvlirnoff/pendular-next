@@ -1,4 +1,4 @@
-import { BIKE_MAX_MIN, PARK_MIN_GAIN_MIN, WALK_MAX_MIN, ebikeMinutes, type Field } from '@pareto/reach/types';
+import { BIKE_MAX_MIN, PARK_MIN_GAIN_MIN, WALK_MAX_MIN, type Field } from '@pareto/reach/types';
 import { rich, useWords, type Key } from '../i18n/index.js';
 import type { Swatch } from '../lib/palette.js';
 import { WAYS, WAY_COLOR, ZONES_MORE, limitOf, sliced, waysOf, type Dim, type Slices, type Stats, type View, type Weight } from '../lib/stats.js';
@@ -46,7 +46,7 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
     // On foot and by bike the field stops before 90 minutes.
     { color: 'm-walk', name: t('s.walk'), end: t('e.walk'), cum: r.cumWalk, until: WALK_MAX_MIN },
     { color: 'm-bike', name: t('s.bike'), end: t('e.bike'), cum: r.cumBike, until: BIKE_MAX_MIN },
-    { color: 'm-ebike', name: t('s.ebike'), end: t('e.ebike'), cum: r.cumEbike, until: ebikeMinutes(BIKE_MAX_MIN) },
+    { color: 'm-ebike', name: t('s.ebike'), end: t('e.ebike'), cum: r.cumEbike, until: BIKE_MAX_MIN },
     { color: 'm-pt', name: t('s.pt'), end: t('e.pt'), cum: r.cumPt },
     { color: 'm-pr', name: t('s.rail'), end: t('e.rail'), cum: r.cumRail },
     // Dashed: told from P+Rail by more than its colour.
@@ -219,7 +219,9 @@ export function Panel({ field, stats: r, view, onView, weight, onWeight, own, on
           </div>
         </div>
       </fieldset>
-      <p className="note">{t(`car.note.${field.meta.dir}`, { n: field.meta.parkMin })}</p>
+      <p className="note">
+        {t(`car.note.${field.meta.dir}`, { n: field.meta.parkMin })} {t('active.note')}
+      </p>
 
       <p className="note">{t('charts.note')}</p>
       <Chart title={t('chart.best')} sub={t('chart.best.sub')}>

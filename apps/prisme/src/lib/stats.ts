@@ -1,4 +1,4 @@
-import { FREQ_WALK, PARK_MIN_GAIN_MIN, UNREACHED as UN, ebikeMinutes, type Field } from '@pareto/reach/types';
+import { FREQ_WALK, PARK_MIN_GAIN_MIN, UNREACHED as UN, type Field } from '@pareto/reach/types';
 import type { Swatch } from './palette.js';
 
 export type Layer = 'best' | 'time' | 'zones' | 'zones2' | 'ratio' | 'rail' | 'ride' | 'car' | 'bike' | 'ebike' | 'walk';
@@ -174,7 +174,7 @@ export function bestWay(f: Field, i: number, v: View): number {
   const p = f.ride[i]!;
   const railOk = k <= v.D && gains(a, t) && a <= v.D;
   const rideOk = k <= v.D && gains(p, t) && p <= v.D;
-  return f.walk[i]! <= limitOf(v, 'walk') ? 0 : v.bikeOn && f.bike[i]! <= limitOf(v, 'bike') ? 1 : v.ebikeOn && ebikeMinutes(f.bike[i]!) <= limitOf(v, 'ebike') ? 2 : t <= v.D ? 3 : railOk && (!rideOk || a <= p) ? 4 : rideOk ? 5 : k <= v.D ? 6 : -1;
+  return f.walk[i]! <= limitOf(v, 'walk') ? 0 : v.bikeOn && f.bike[i]! <= limitOf(v, 'bike') ? 1 : v.ebikeOn && f.ebike[i]! <= limitOf(v, 'ebike') ? 2 : t <= v.D ? 3 : railOk && (!rideOk || a <= p) ? 4 : rideOk ? 5 : k <= v.D ? 6 : -1;
 }
 
 /**
@@ -222,7 +222,7 @@ export function count(f: Field, w: ArrayLike<number>, v: View, cls: Uint8Array, 
     const t = col[i]! !== UN && (fmin === 0 || f.freq[i]! >= fmin) ? col[i]! : UN;
     const k = f.car[i]!;
     const b = f.bike[i]!;
-    const eb = ebikeMinutes(b);
+    const eb = f.ebike[i]!;
     const wk = f.walk[i]!;
     const a = f.rail[i]!;
     const p = f.ride[i]!;

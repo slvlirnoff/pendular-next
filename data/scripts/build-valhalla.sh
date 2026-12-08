@@ -19,12 +19,16 @@
 #
 # VALHALLA_DIR: where to build (default data/build/valhalla). The service files name the tiles by
 # their full path, so build where the services will read them.
+# ELEVATION_DIR: the terrain heights (default data/raw/elevation), downloaded once (0.5 GB) and
+# kept: the tiles then know the slope of every road section, which the bike and the walk count.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 V="${VALHALLA_DIR:-data/build/valhalla}"
 case "$V" in /*) ;; *) V="$PWD/$V" ;; esac
 OSM="${OSM_FILE:-data/raw/switzerland.osm.pbf}"
 SCALE="${JAM_SCALE:-1.4}"
+ELEV="${ELEVATION_DIR:-data/raw/elevation}"
+case "$ELEV" in /*) ;; *) ELEV="$PWD/$ELEV" ;; esac
 mkdir -p "$V"
 
 valhalla_build_config --mjolnir-tile-dir "$V/tiles" > "$V/valhalla.json"
@@ -33,14 +37,20 @@ valhalla_build_config --mjolnir-tile-dir "$V/tiles" > "$V/valhalla.json"
 # - how far that search goes, whatever is asked: 95 km for the drives to a site (90 minutes),
 #   36 km for the drives to a station car park. Hence two services on the same tiles;
 # - how many places one request may hold.
-python3 - "$V" <<'PY'
+python3 - "$V" "$ELEV" <<'PY'
 import json, os, sys
-v = sys.argv[1]
+v, elev = sys.argv[1], sys.argv[2]
 for name, port, reach in (('valhalla', 8002, 95000), ('valhalla-near', 8003, 36000)):
     c = json.load(open(f'{v}/valhalla.json'))
     c['thor']['source_to_target_algorithm'] = 'timedistancematrix'
     c['service_limits']['auto']['max_matrix_distance'] = reach
-    c['service_limits']['auto']['max_matrix_location_pairs'] = 30000
+    # The bike and the e-bike go an hour (asked up to 25 km as the crow flies), the walk too.
+    c['service_limits']['bicycle']['max_matrix_distance'] = 40000
+    c['service_limits']['pedestrian']['max_matrix_distance'] = 8000
+    for way in ('auto', 'bicycle', 'pedestrian'):
+        c['service_limits'][way]['max_matrix_location_pairs'] = 30000
+    # On foot and by bike no boat is taken: that needs the right to rule ways out.
+    c['service_limits']['allow_hard_exclusions'] = True
     c['httpd']['service']['listen'] = f'tcp://*:{port}'
     c['httpd']['service']['drain_seconds'] = 1
     # The services read the tiles packed in one file, mapped into memory and shared by their
@@ -48,6 +58,8 @@ for name, port, reach in (('valhalla', 8002, 95000), ('valhalla-near', 8003, 360
     # tiles of its own (1.9 GB measured with two threads), for the same time per site.
     c['mjolnir']['tile_extract'] = f'{v}/tiles.tar'
     c['mjolnir'].pop('traffic_extract', None)
+    # Read when the tiles are built only: the services need no heights.
+    c['additional_data']['elevation'] = elev + '/'
     # No borders or time zones file.
     c['mjolnir']['admin'] = os.path.abspath(f'{v}/admin.sqlite')
     c['mjolnir']['timezone'] = os.path.abspath(f'{v}/tz.sqlite')
@@ -60,6 +72,18 @@ PY
 [ "${1:-}" = "--config" ] && exit 0
 
 [ -f "$OSM" ] || { echo "missing $OSM: run data/scripts/fetch.sh first" >&2; exit 1; }
+# Terrain heights of Switzerland and around, one file per degree (Tilezen's "skadi" tiles, from
+# SRTM and national surveys, about 30 m): those missing are downloaded.
+for lat in 45 46 47; do
+  for lon in 05 06 07 08 09 10; do
+    f="$ELEV/N$lat/N${lat}E0$lon.hgt"
+    [ -s "$f" ] && continue
+    mkdir -p "$ELEV/N$lat"
+    curl -fsS --retry 3 "https://elevation-tiles-prod.s3.amazonaws.com/skadi/N$lat/N${lat}E0$lon.hgt.gz" | gunzip > "$f.part"
+    [ "$(stat -c %s "$f.part")" = 25934402 ] || { echo "elevation file N${lat}E0$lon is incomplete" >&2; exit 1; }
+    mv "$f.part" "$f"
+  done
+done
 rm -rf "$V/tiles" "$V/jam" "$V/tiles.tar"
 valhalla_build_tiles -c "$V/valhalla.json" "$OSM" > "$V/build.log" 2>&1
 # Pareto's factors were fitted on MOTIS's street times. On Valhalla's, made 1.4 times stronger,

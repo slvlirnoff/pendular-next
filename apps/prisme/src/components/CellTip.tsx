@@ -1,4 +1,4 @@
-import { UNREACHED, ebikeMinutes, type Field } from '@pareto/reach/types';
+import { UNREACHED, type Field } from '@pareto/reach/types';
 import { useWords } from '../i18n/index.js';
 import { WAYS, bestWay, changesOf, perHour, type View, type Weight } from '../lib/stats.js';
 import { parkName } from './Charts.js';
@@ -46,7 +46,8 @@ export function CellTip({ field: f, i, weight, own, view }: { field: Field; i: n
       )}
       {f.bike[i]! !== UNREACHED && (
         <TipRow icon="bicycle-small" label={t('tip.bike')}>
-          {min(f.bike[i]!)} · {t('tip.ebike')} {min(ebikeMinutes(f.bike[i]!))}
+          {min(f.bike[i]!)}
+          {f.ebike[i]! !== UNREACHED && ` · ${t('tip.ebike')} ${min(f.ebike[i]!)}`}
         </TipRow>
       )}
       <TipRow icon="train-small" label={t('tip.pt')}>

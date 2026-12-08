@@ -111,7 +111,7 @@ const valhallaUrl = cfg.valhallaUrl;
 if (valhallaUrl) {
   app.route(
     '/api/prisme',
-    prismeRoutes(cfg, () => loadReachDeps({ ...cfg, valhallaUrl, drivesPath: cfg.prismeDrivesPath }, (at) => deps.parkingAt?.(at).minutes ?? 5)),
+    prismeRoutes(cfg, () => loadReachDeps({ ...cfg, valhallaUrl, drivesPath: cfg.prismeDrivesPath, walksPath: cfg.prismeWalksPath }, (at) => deps.parkingAt?.(at).minutes ?? 5)),
   );
   const prismeSite = { root: '../prisme/dist' };
   app.use('/prisme/*', serveStatic({ ...prismeSite, rewriteRequestPath: (path) => path.replace(/^\/prisme/, '') }));

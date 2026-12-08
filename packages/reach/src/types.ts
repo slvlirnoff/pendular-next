@@ -98,9 +98,10 @@ export interface Field {
   freq: Uint8Array;
   /** Car at rush hour, with the minutes to park at the site. */
   car: Uint8Array;
-  /** On foot all the way (up to 60 minutes) and by bike (up to 81: an e-bike's 60, see ebikeMinutes). */
+  /** On foot all the way, by bike and by e-bike, along the streets and paths with their slopes: up to 60 minutes each. */
   walk: Uint8Array;
   bike: Uint8Array;
+  ebike: Uint8Array;
   /**
    * Fare zones of the smallest pass between the stop the hectare uses and the site; 0 when that
    * stop is outside the site's fare network, UNREACHED without public transport.
@@ -146,10 +147,6 @@ export class BadField extends Error {}
  */
 export const PARK_MIN_GAIN_MIN = 5;
 
-/** How far the field knows a way on foot and by bike, in minutes: beyond, UNREACHED. */
+/** How far the field knows a way on foot, by bike and by e-bike, in minutes: beyond, UNREACHED. */
 export const WALK_MAX_MIN = 60;
-export const BIKE_MAX_MIN = 81;
-
-/** An e-bike against a bike on the same way: Pareto's factor (packages/engine/src/routing/motis.ts). */
-export const EBIKE_SPEEDUP = 1.35;
-export const ebikeMinutes = (bike: number): number => (bike === UNREACHED ? UNREACHED : Math.round(bike / EBIKE_SPEEDUP));
+export const BIKE_MAX_MIN = 60;

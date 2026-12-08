@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Refreshes the data (timetable, OSM, parking, MOTIS index; with the Prisme overlay also Valhalla's
-# road tiles and the drives to the car parks) without touching what is serving.
+# road tiles, the drives to the car parks and the walks to the stops) without touching what is serving.
 #
 #   1. builds into a NEW directory  $DATA_DIR/releases/<timestamp>.partial
 #   2. checks the result (files present, parking.json parses, a throw-away MOTIS loads it and answers)
@@ -55,7 +55,8 @@ mkdir -p "$NEW/raw" "$NEW/build" "$NEW/motis"
 
 # Prisme (compose.prisme.yml in COMPOSE_FILE): the stack then has a valhalla service.
 PRISME=
-if docker compose config --services | grep -qx valhalla; then PRISME=1; mkdir -p "$NEW/valhalla"; fi
+# The terrain heights (0.5 GB) are downloaded once and kept beside the releases.
+if docker compose config --services | grep -qx valhalla; then PRISME=1; mkdir -p "$NEW/valhalla" "$DATA_DIR/elevation"; fi
 
 log "building images (cached when unchanged)"
 [ -z "$PRISME" ] || docker compose build valhalla
@@ -108,7 +109,8 @@ if [ -n "$PRISME" ]; then
   log "building Valhalla's road tiles (about 6 minutes)"
   # Built at the path where the service will read them (/data/valhalla): the service files name it.
   docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-    -e VALHALLA_DIR=/data/valhalla -e OSM_FILE=/pipeline/data/raw/switzerland.osm.pbf \
+    -e VALHALLA_DIR=/data/valhalla -e OSM_FILE=/pipeline/data/raw/switzerland.osm.pbf -e ELEVATION_DIR=/data/elevation \
+    -v "$DATA_DIR/elevation:/data/elevation" \
     -v "$REPO_DIR/data/scripts:/pipeline/data/scripts:ro" \
     -v "$REPO_DIR/packages/engine/data/density:/pipeline/packages/engine/data/density:ro" \
     -v "$NEW/raw:/pipeline/data/raw:ro" \
@@ -141,12 +143,23 @@ if [ -n "$PRISME" ]; then
     -v "$REPO_DIR/packages:/pipeline/packages:ro" \
     -v "$NEW/build:/pipeline/data/build" \
     --entrypoint tsx pareto-data:local /pipeline/data/scripts/build-prisme-drives.ts --fresh --parallel 2
+
+  log "computing the walks to the stops (about 10 minutes)"
+  docker run --rm --network "container:$VALHALLA_CHECK" --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -e PARKING_PATH=/pipeline/data/build/parking.json -e PRISME_WALKS_PATH=/pipeline/data/build/prisme-walks.bin \
+    -v "$REPO_DIR/data/scripts:/pipeline/data/scripts:ro" \
+    -v "$REPO_DIR/packages:/pipeline/packages:ro" \
+    -v "$NEW/raw:/pipeline/data/raw:ro" \
+    -v "$NEW/build:/pipeline/data/build" \
+    --entrypoint tsx pareto-data:local /pipeline/data/scripts/build-prisme-walks.ts --parallel 2 || die "the walks to the stops failed"
+  [ "$(stat -c %s "$NEW/build/prisme-walks.bin" 2>/dev/null || echo 0)" -gt 10000000 ] || die "prisme-walks.bin missing or too small"
   docker rm -f "$VALHALLA_CHECK" >/dev/null
   docker run --rm -v "$NEW/build:/b:ro" --entrypoint node pareto-data:local -e '
     const n = Object.keys(JSON.parse(require("fs").readFileSync("/b/prisme-drives.json", "utf8"))).length;
     if (n < 300) { console.error("prisme-drives.json: too few car parks:", n); process.exit(1); }
     console.log("prisme-drives.json ok:", n, "car parks");' || die "prisme-drives.json missing or too small"
   mv "$NEW/build/prisme-drives.json" "$NEW/prisme-drives.json"
+  mv "$NEW/build/prisme-walks.bin" "$NEW/prisme-walks.bin"
   rm -f "$NEW/valhalla/valhalla-near.json"
 fi
 

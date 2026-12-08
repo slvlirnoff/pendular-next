@@ -2,15 +2,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { stream } from 'hono/streaming';
 import type { LatLon } from '@pareto/engine';
-import { BadField, MotisValhallaRouting, callJson, checkRequest, computeField, encodeEvent, fieldKey, loadCommuting, loadGrid, loadParkSites, loadZoning, type FieldEvent, type FieldRequest, type ReachDeps } from '@pareto/reach';
+import { BadField, MotisValhallaRouting, callJson, checkRequest, computeField, encodeEvent, fieldKey, loadCommuting, loadGrid, loadParkSites, loadStopWalks, loadZoning, type FieldEvent, type FieldRequest, type ReachDeps } from '@pareto/reach';
 
 export interface PrismeConfig {
   motisUrl: string;
-  /** Valhalla with the rush-hour speeds (data/scripts/build-valhalla.sh). */
+  /** Valhalla with the rush-hour speeds and the slopes (data/scripts/build-valhalla.sh). */
   valhallaUrl: string;
   parkingPath: string;
   /** The drives to the car parks (data/scripts/build-prisme-drives.ts). */
   drivesPath: string;
+  /** The walks to the stops (data/scripts/build-prisme-walks.ts). */
+  walksPath: string;
 }
 
 /** Everything a computation reads, loaded at the first request: the grid alone is 370,000 hectares. */
@@ -18,7 +20,9 @@ export function loadReachDeps(cfg: PrismeConfig, parkingMinutes: (at: LatLon) =>
   const drives = existsSync(cfg.drivesPath) ? (JSON.parse(readFileSync(cfg.drivesPath, 'utf8')) as ReachDeps['drives']) : {};
   if (Object.keys(drives).length === 0) console.warn(`prisme: no drives to the car parks at ${cfg.drivesPath}: P+Rail and P+Ride stay empty (data/scripts/build-prisme-drives.ts)`);
   const grid = loadGrid();
-  return { grid, commuting: loadCommuting(grid), routing: new MotisValhallaRouting({ motisUrl: cfg.motisUrl, valhallaUrl: cfg.valhallaUrl }), ...loadParkSites(cfg.parkingPath), drives, parkingMinutes, zoning: loadZoning() };
+  const walks = loadStopWalks(cfg.walksPath, grid.count);
+  if (!walks) console.warn(`prisme: no walks to the stops at ${cfg.walksPath}: a stop is reached in a straight line (data/scripts/build-prisme-walks.ts)`);
+  return { grid, walks, commuting: loadCommuting(grid), routing: new MotisValhallaRouting({ motisUrl: cfg.motisUrl, valhallaUrl: cfg.valhallaUrl }), ...loadParkSites(cfg.parkingPath), drives, parkingMinutes, zoning: loadZoning() };
 }
 
 /** A computation under way or done: what it said so far, and who listens. */

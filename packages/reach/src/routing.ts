@@ -1,6 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import type { LatLon } from '../../engine/src/types.js';
+import { rasterMinutes, readRaster, type Raster } from './raster.js';
 
 /** A stop reached by a one-to-all search, with the minutes between it and the place. */
 export interface StopTime {
@@ -12,12 +13,18 @@ export interface StopTime {
   minutes: number;
 }
 
+/** On the streets without a car: on foot, by bike, by e-bike. */
+export type StreetMode = 'walk' | 'bike' | 'ebike';
+
 /** What the reach engine asks of the routing engines. `towards`: from the many places to the one, else from the one to the many. */
 export interface ReachRouting {
   /** Public transport between one place and every stop: arriving at `timeIso` (towards) or leaving then. */
   transit(q: { one: LatLon; timeIso: string; towards: boolean; maxMin: number; maxTransfers?: number }): Promise<StopTime[]>;
-  /** Minutes by bike; null where there is no way within `maxMin`. */
-  bike(one: LatLon, many: LatLon[], towards: boolean, maxMin: number): Promise<(number | null)[]>;
+  /**
+   * Minutes on foot, by bike or by e-bike along the streets and paths, slopes counted, between
+   * one place and the centres of many hectares, up to `maxMin`; null where there is no way.
+   */
+  street(mode: StreetMode, one: LatLon, many: LatLon[], towards: boolean, maxMin: number): Promise<(number | null)[]>;
   /** Minutes by car at rush hour (the road speeds carry the slow-down); null where the search did not reach. */
   car(one: LatLon, many: LatLon[], towards: boolean): Promise<(number | null)[]>;
 }
@@ -59,14 +66,19 @@ export function callJson<T>(method: 'GET' | 'POST', url: URL, body?: string, tim
 const ll = (p: LatLon) => ({ lat: Number(p.lat.toFixed(6)), lon: Number(p.lon.toFixed(6)) });
 
 /**
- * MOTIS for public transport and the bike, Valhalla for the car.
+ * MOTIS for public transport, Valhalla for the streets: the car, the bike, the e-bike and the walk.
  *
- * MOTIS must allow many destinations in one street search (limits.onetomany_max_many, 128 by
- * default). Valhalla's tiles must carry the rush-hour speeds (data/scripts/valhalla-jam.py) and
- * its matrix must be the single search with a distance limit (see data/scripts/build-valhalla.sh).
+ * Valhalla's tiles must carry the rush-hour speeds (data/scripts/valhalla-jam.py) and the slopes
+ * (terrain heights at build time); its matrix must be the single search with a distance limit
+ * (see data/scripts/build-valhalla.sh), and it must answer isochrones as rasters (GeoTIFF).
+ *
+ * The car is a matrix: the places are joined to their roads one by one, which is most of the
+ * time it takes. On foot and by bike it is one search outward, read as a raster of about a
+ * hectare a cell: a tenth of a second for every hectare within an hour, and it holds where a
+ * matrix stops short (from a point inside Zurich's main station the matrix reached 1 km).
  */
 export class MotisValhallaRouting implements ReachRouting {
-  constructor(private readonly cfg: { motisUrl: string; valhallaUrl: string; bikeChunk?: number }) {}
+  constructor(private readonly cfg: { motisUrl: string; valhallaUrl: string }) {}
 
   async transit(q: { one: LatLon; timeIso: string; towards: boolean; maxMin: number; maxTransfers?: number }): Promise<StopTime[]> {
     const u = new URL('/api/v6/one-to-all', this.cfg.motisUrl);
@@ -84,26 +96,13 @@ export class MotisValhallaRouting implements ReachRouting {
     return out;
   }
 
-  async bike(one: LatLon, many: LatLon[], towards: boolean, maxMin: number): Promise<(number | null)[]> {
-    const chunk = this.cfg.bikeChunk ?? 5000;
-    const out: (number | null)[] = [];
-    for (let i = 0; i < many.length; i += chunk) {
-      const part = many.slice(i, i + chunk);
-      const res = await callJson<{ duration?: number | null }[]>(
-        'POST',
-        new URL('/api/v1/one-to-many', this.cfg.motisUrl),
-        JSON.stringify({
-          one: `${one.lat.toFixed(6)};${one.lon.toFixed(6)}`,
-          many: part.map((p) => `${p.lat.toFixed(6)};${p.lon.toFixed(6)}`),
-          mode: 'BIKE',
-          max: Math.round(maxMin * 60),
-          maxMatchingDistance: 250,
-          arriveBy: towards,
-        }),
-      );
-      for (const d of res) out.push(typeof d.duration === 'number' ? d.duration / 60 : null);
-    }
-    return out;
+  async street(mode: StreetMode, one: LatLon, many: LatLon[], towards: boolean, maxMin: number): Promise<(number | null)[]> {
+    if (many.length === 0) return [];
+    const r = await valhallaRaster(this.cfg.valhallaUrl, one, towards, mode, maxMin);
+    return many.map((p) => {
+      const m = rasterMinutes(r, p.lat, p.lon, OFF_PATH_M_PER_MIN);
+      return m <= maxMin ? m : null;
+    });
   }
 
   async car(one: LatLon, many: LatLon[], towards: boolean): Promise<(number | null)[]> {
@@ -111,18 +110,51 @@ export class MotisValhallaRouting implements ReachRouting {
   }
 }
 
-/** One Valhalla matrix between one place and many, at rush hour ("constrained" speeds), in minutes. */
-export async function valhallaMatrix(baseUrl: string, one: LatLon, many: LatLon[], towards: boolean): Promise<(number | null)[]> {
+/**
+ * How Valhalla is asked for each way of travelling.
+ *
+ * Car: the speeds at rush hour ("constrained"). A place is joined to the nearest road a car can
+ * start from: not a motorway or an expressway, a ramp or a tunnel that happens to pass by.
+ * Walk and bikes: the speed on the flat; Valhalla slows down uphill and speeds up downhill from
+ * the slope of each section, so the way there and the way back differ. No boat is taken. The
+ * bike is a plain one ridden at 16 km/h, the e-bike one assisted up to 25 km/h ridden at 22: the
+ * same taste for hills as the bike (told not to mind them, it went 2 km round for a slower ride).
+ */
+const LAND = { exclude_ferries: true };
+export const VALHALLA_WAYS = {
+  car: { costing: 'auto', options: { speed_types: ['constrained'] }, filter: { max_road_class: 'primary', exclude_ramp: true, exclude_tunnel: true } },
+  walk: { costing: 'pedestrian', options: { walking_speed: 4.5, ...LAND }, filter: null },
+  bike: { costing: 'bicycle', options: { bicycle_type: 'Hybrid', cycling_speed: 16, ...LAND }, filter: null },
+  ebike: { costing: 'bicycle', options: { bicycle_type: 'Hybrid', cycling_speed: 22, ...LAND }, filter: null },
+} as const;
+
+/** Across a hectare with no path, to the nearest cell that has one: on foot, 1.3 times the straight line at 4.5 km/h. */
+const OFF_PATH_M_PER_MIN = 75 / 1.3;
+
+/** The minutes around a place by one way of travelling, up to `maxMin`: Valhalla's isochrone as a raster. */
+export async function valhallaRaster(baseUrl: string, one: LatLon, towards: boolean, way: keyof typeof VALHALLA_WAYS, maxMin: number): Promise<Raster> {
+  const w = VALHALLA_WAYS[way];
+  const body = { locations: [{ ...ll(one), ...(w.filter ? { search_filter: w.filter } : {}) }], costing: w.costing, costing_options: { [w.costing]: w.options }, contours: [{ time: maxMin }], reverse: towards, format: 'geotiff' };
+  const r = await fetch(new URL('/isochrone', baseUrl), { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(90_000) });
+  const bytes = Buffer.from(await r.arrayBuffer());
+  if (!r.ok) throw new Error(`valhalla isochrone: ${r.status} ${bytes.toString('utf8', 0, 200)}`);
+  return readRaster(bytes);
+}
+
+/** One Valhalla matrix between one place and many, in minutes. */
+export async function valhallaMatrix(baseUrl: string, one: LatLon, many: LatLon[], towards: boolean, way: keyof typeof VALHALLA_WAYS = 'car'): Promise<(number | null)[]> {
   if (many.length === 0) return [];
-  const places = many.map(ll);
+  const w = VALHALLA_WAYS[way];
+  const place = (p: LatLon) => ({ ...ll(p), ...(w.filter ? { search_filter: w.filter } : {}) });
+  const places = many.map(place);
   const r = await callJson<{ sources_to_targets: { durations: (number | null)[][] } }>(
     'POST',
     new URL('/sources_to_targets', baseUrl),
     JSON.stringify({
-      sources: towards ? places : [ll(one)],
-      targets: towards ? [ll(one)] : places,
-      costing: 'auto',
-      costing_options: { auto: { speed_types: ['constrained'] } },
+      sources: towards ? places : [place(one)],
+      targets: towards ? [place(one)] : places,
+      costing: w.costing,
+      costing_options: { [w.costing]: w.options },
       verbose: false,
     }),
   );

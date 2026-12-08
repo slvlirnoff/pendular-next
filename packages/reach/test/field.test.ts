@@ -6,6 +6,7 @@ import { lv95ToWgs84, wgs84ToLv95 } from '../src/geo.js';
 import { gridFrom } from '../src/grid.js';
 import type { ReachRouting } from '../src/routing.js';
 import { BadField, FREQ_WALK, UNREACHED, type FieldEvent, type FieldRequest } from '../src/types.js';
+import { createStopWalks, walkPlaceKey } from '../src/walks.js';
 import { decodeEvent, encodeEvent } from '../src/wire.js';
 
 // A strip of country east of the site: hectares at 200 m, 1 km, 12 km and 30 km, a stop beside
@@ -44,12 +45,13 @@ const routing: ReachRouting = {
     const wait = q.towards ? minute % 30 : (30 - (minute % 30)) % 30;
     return STOPS.filter((s) => q.maxTransfers === undefined || s.changes <= q.maxTransfers).map((s) => ({ key: s.key, name: s.name, lat: s.lat, lon: s.lon, minutes: s.ride + wait }));
   },
-  async bike(one, many) {
+  // On foot 1.3 times the straight line at 75 m a minute; 250 m a minute by bike, 340 by e-bike.
+  async street(mode, one, many) {
     const o = wgs84ToLv95(one.lat, one.lon);
     return many.map((p) => {
       const q = wgs84ToLv95(p.lat, p.lon);
-      const min = Math.hypot(q.e - o.e, q.n - o.n) / 250;
-      return min <= 60 ? min : null;
+      const d = Math.hypot(q.e - o.e, q.n - o.n);
+      return mode === 'walk' ? (d * 1.3) / 75 : d / (mode === 'bike' ? 250 : 340);
     });
   },
   async car(one, many) {
@@ -106,6 +108,42 @@ describe('computeField', () => {
     expect(field.pt[far]).toBe(25);
     expect(field.pt0[far]).toBe(UNREACHED); // one change needed
     expect(field.pt1[far]).toBe(25);
+  });
+
+  it('walks to a stop along the prepared paths, there and back, and in a straight line to a stop they do not know', async () => {
+    const d = deps();
+    // The hectare at 1 km (the second of the grid) is 4 minutes from the place of its stop, 2 on the way back.
+    const stop = wgs84ToLv95(STOPS[0]!.lat, STOPS[0]!.lon);
+    d.walks = createStopWalks({ maxMin: 25, keys: Uint32Array.of(walkPlaceKey(stop.e, stop.n)), start: Uint32Array.of(0, 0, 1, 1, 1), place: Uint32Array.of(0), toStop: Uint8Array.of(40), fromStop: Uint8Array.of(20) });
+    const to = await run(REQ, d);
+    expect(to.field.pt[to.byDist(1000)]).toBe(14);
+    expect(to.field.pt[to.byDist(12_000)]).toBe(25); // its stop is not among the prepared walks
+    const from = await run({ ...REQ, dir: 'from' }, d);
+    expect(from.field.pt[from.byDist(1000)]).toBe(12);
+  });
+
+  it('walks from a car park to its stop along the path prepared for the car park', async () => {
+    const onward = (f: Awaited<ReturnType<typeof run>>) => f.field.railParks.find((p) => p.name === 'Far station')!.onward;
+    const d = deps();
+    // The car park is 3 minutes from the place of its stop, 5 on the way back; in a straight line 50 m, under a minute.
+    const stop = wgs84ToLv95(STOPS[1]!.lat, STOPS[1]!.lon);
+    d.walks = createStopWalks({ maxMin: 25, keys: Uint32Array.of(walkPlaceKey(stop.e, stop.n)), start: new Uint32Array(5), place: new Uint32Array(0), toStop: new Uint8Array(0), fromStop: new Uint8Array(0), points: { 'rail:far': [0, 30, 50] } });
+    expect(onward(await run(REQ, d))).toBe(onward(await run()) + 2);
+    const back = { ...REQ, dir: 'from' as const };
+    expect(onward(await run(back, d))).toBe(onward(await run(back)) + 4);
+  });
+
+  it('asks the walk, the bike and the e-bike along the streets, hectare by hectare', async () => {
+    const asked: Record<string, number> = {};
+    const d = deps();
+    d.routing = { ...routing, street: (mode, one, many, towards, maxMin) => ((asked[mode] = many.length), routing.street(mode, one, many, towards, maxMin)) };
+    const { field, byDist } = await run(REQ, d);
+    // On foot the two hectares within an hour's walk; by bike those within 25 km.
+    expect(asked).toEqual({ walk: 2, bike: 3, ebike: 3 });
+    expect(field.walk[byDist(1000)]).toBe(17);
+    expect(field.walk[byDist(12_000)]).toBe(UNREACHED);
+    expect(field.bike[byDist(12_000)]).toBe(48);
+    expect(field.ebike[byDist(12_000)]).toBe(35);
   });
 
   it('counts the connections of the window, not the times tried', async () => {
