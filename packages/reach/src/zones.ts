@@ -14,6 +14,15 @@ export interface SiteZoning {
   yearly: (number | null)[];
   /** Zones of the smallest pass between this stop and the site; 0 when the stop is outside the network. */
   zonesFor(stopId: string): number;
+  /**
+   * The fare zone a stop is in, as an index into `names` ("15", or "11/12" for a stop in two
+   * zones sold together); 0 when the stop is outside the network. Names grow as stops are asked.
+   */
+  zoneOf(stopId: string): number;
+  /** Zone of the site's own stop, an index into `names`. */
+  siteZone: number;
+  /** The names of the zones met, by index; index 0 is "outside the network" (""). */
+  names: string[];
 }
 
 export interface Zoning {
@@ -71,7 +80,32 @@ export function createZoning(nova: NovaData, networks: Networks): Zoning {
           const yearly: (number | null)[] = [null];
           for (let z = 1; z <= 12; z++) yearly.push(net ? net.pass('year', net.paidZones(z, 'pass'), { category: 'adult', travelClass: 2 }) : null);
           const memo = new Map<string, number>();
+          // The zones a stop is in, named as the network does: "11/12" for two sold together.
+          const names = [''];
+          const nameIndex = new Map<string, number>();
+          const indexOf = (zones: number[]): number => {
+            if (zones.length === 0) return 0;
+            const name = [...new Set(zones)].sort((a, b) => a - b).join('/');
+            let i = nameIndex.get(name);
+            if (i === undefined) {
+              i = names.push(name) - 1;
+              nameIndex.set(name, i);
+            }
+            return i;
+          };
+          const zoneMemo = new Map<string, number>();
           found.push({
+            names,
+            siteZone: indexOf(siteZones),
+            zoneOf(stopId) {
+              let v = zoneMemo.get(stopId);
+              if (v === undefined) {
+                const s = station(stopId);
+                v = indexOf(s === null ? [] : graph.zonesOfStop(String(s)));
+                zoneMemo.set(stopId, v);
+              }
+              return v;
+            },
             network: alliance,
             label: net?.label ?? alliance,
             site: Math.min(...siteZones.map((z) => counts.get(z)!)),

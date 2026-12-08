@@ -16,14 +16,14 @@ uniform mat4 u_matrix;
 uniform float u_half;
 uniform float u_pass;
 uniform float u_alpha;
-uniform vec4 u_pal[16];
+uniform vec4 u_pal[24];
 attribute vec2 a_center;
 attribute vec2 a_corner;
 attribute float a_cls;
 varying vec4 v_color;
 void main() {
   int c = int(a_cls + 0.5);
-  bool base = c == 0 || c >= 14;
+  bool base = c == 0 || c == 14 || c == 15;
   if ((u_pass < 0.5) != base) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
@@ -71,7 +71,7 @@ export class HectareLayer implements CustomLayerInterface {
   private frame: GridFrame | null = null;
   private origin = { x: 0, y: 0 };
   private halfCell = 0;
-  private palette = new Float32Array(64);
+  private palette = new Float32Array(96);
   /** What was asked before the layer had its context. */
   private waiting: (() => void)[] = [];
 
