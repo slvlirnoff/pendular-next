@@ -264,6 +264,11 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     clearHectares() {
       frame.current = null;
       layer.current.clear();
+      // The borders and names of the fare zones go with the hectares they were drawn around.
+      whenReady((m) => {
+        (m.getSource('prisme-zone-lines') as GeoJSONSource).setData(EMPTY);
+        (m.getSource('prisme-zone-names') as GeoJSONSource).setData(EMPTY);
+      });
     },
     addHectares: (x, y, cls, fade) => layer.current.add(x, y, cls, fade),
     setClasses: (cls) => layer.current.setClasses(cls),
