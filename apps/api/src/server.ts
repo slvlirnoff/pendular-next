@@ -79,20 +79,22 @@ app.post('/api/connections', async (c) => {
 app.route('/api/paths', pathsRoutes(cfg, deps));
 // …and at the root of a host of its own (PATHS_HOST, e.g. paths.example.ch): the build made for
 // it (dist-root). Its API stays /api/paths on that host too.
-const PATHS_HOST = process.env.PATHS_HOST?.toLowerCase();
-if (PATHS_HOST) {
+/** Serves a site's root build (dist-root) to every request for `host` outside /api/. */
+function ownHost(host: string | undefined, dir: string): void {
+  if (!host) return;
   const own = new Hono();
-  const root = { root: '../paths/dist-root' };
+  const root = { root: dir };
   own.use('/*', serveStatic(root));
   own.get('/:lang{fr|de|it|en}/*', serveStatic({ ...root, path: 'index.html' }));
   own.get('/:lang{fr|de|it|en}', serveStatic({ ...root, path: 'index.html' }));
   own.get('/', (c) => c.redirect('/fr/'));
   app.use('*', async (c, next) => {
-    const host = (c.req.header('host') ?? '').toLowerCase().replace(/:\d+$/, '');
-    if (host !== PATHS_HOST || c.req.path.startsWith('/api/')) return next();
+    const asked = (c.req.header('host') ?? '').toLowerCase().replace(/:\d+$/, '');
+    if (asked !== host || c.req.path.startsWith('/api/')) return next();
     return own.fetch(c.req.raw);
   });
 }
+ownHost(process.env.PATHS_HOST?.toLowerCase(), '../paths/dist-root');
 const pathsSite = { root: '../paths/dist' };
 app.use('/paths/*', serveStatic({ ...pathsSite, rewriteRequestPath: (path) => path.replace(/^\/paths/, '') }));
 app.get('/paths/:lang{fr|de|it|en}/*', serveStatic({ ...pathsSite, path: 'index.html' }));
@@ -113,6 +115,8 @@ if (valhallaUrl) {
   app.get('/prisme/:lang{fr|de|it|en}/*', serveStatic({ ...prismeSite, path: 'index.html' }));
   app.get('/prisme/:lang{fr|de|it|en}', serveStatic({ ...prismeSite, path: 'index.html' }));
   app.get('/prisme', (c) => c.redirect('/prisme/'));
+  // …and at the root of a host of its own (PRISME_HOST, e.g. prisme.example.ch), like Paths.
+  ownHost(process.env.PRISME_HOST?.toLowerCase(), '../prisme/dist-root');
 }
 
 // The redesigned site (apps/web-next), when built, beside the current one: /next/fr/… It takes

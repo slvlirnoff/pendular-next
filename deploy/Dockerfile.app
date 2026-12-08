@@ -40,6 +40,7 @@ COPY apps/web-next apps/web-next
 COPY apps/paths apps/paths
 COPY apps/prisme apps/prisme
 RUN pnpm --filter @pareto/web build && pnpm --filter @pareto/web-next build && pnpm --filter @pareto/prisme-web build \
+    && PRISME_BASE=/ PRISME_OUT_DIR=dist-root pnpm --filter @pareto/prisme-web build \
     && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" \
        pnpm --filter @pareto/paths-web build \
     && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" \
@@ -70,6 +71,7 @@ COPY --from=build /app/apps/web-next/dist apps/web-next/dist
 COPY --from=build /app/apps/paths/dist apps/paths/dist
 COPY --from=build /app/apps/paths/dist-root apps/paths/dist-root
 COPY --from=build /app/apps/prisme/dist apps/prisme/dist
+COPY --from=build /app/apps/prisme/dist-root apps/prisme/dist-root
 
 USER node
 # server.ts serves '../web/dist', '../web-next/dist', '../paths/dist' and '../prisme/dist' relative to the working directory, so the cwd must be apps/api.

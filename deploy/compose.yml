@@ -87,6 +87,8 @@ services:
       OTD_URL: http://otd:8090
       # Paths at the root of a host of its own (empty: only under /paths/ of SITE_ADDRESS).
       PATHS_HOST: ${PATHS_ADDRESS:-}
+      # Prisme likewise (only with compose.prisme.yml, which turns Prisme on).
+      PRISME_HOST: ${PRISME_ADDRESS:-}
       PARKING_PATH: /data/parking.json
       # Prisme (/prisme/) needs a Valhalla service with the rush-hour speeds and the prepared
       # drives to the car parks: compose.prisme.yml adds them and turns this on.
@@ -119,6 +121,7 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
       PATHS_ADDRESS: ${PATHS_ADDRESS:-paths.localhost}
+      PRISME_ADDRESS: ${PRISME_ADDRESS:-prisme.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data        # certificates: worth keeping, otherwise re-issued (rate limits)

@@ -181,6 +181,11 @@ Not checked on a server yet: the image and the script steps were written against
 image's file list and tested piece by piece outside Docker (the tile script, the service files,
 the drives script run from a bare tree). Watch the first `update-data.sh` run.
 
+To have Prisme at the root of a host of its own as well, point that name's DNS at the VM and add
+`PRISME_ADDRESS=prisme.example.ch` to `.env` (Caddy's third site, and `PRISME_HOST` of the app),
+then `docker compose up -d --build app caddy`. The image holds a second build of Prisme for that
+(`apps/prisme/dist-root`, base `/`); its API stays `/api/prisme/…`.
+
 Prisme's API (`/api/prisme/…`) keeps nothing on disk; an uploaded list of addresses is located
 and forgotten.
 

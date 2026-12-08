@@ -39,3 +39,9 @@
 	# "My position": the planner asks the browser for it.
 	import site (self)
 }
+
+# Prisme, the reach of a work site, at the root of a host of its own (PRISME_ADDRESS, e.g.
+# prisme.example.ch; DNS to this VM; Prisme on: compose.prisme.yml). Served by the app (PRISME_HOST).
+{$PRISME_ADDRESS:prisme.localhost} {
+	import site ()
+}

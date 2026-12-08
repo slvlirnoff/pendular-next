@@ -198,6 +198,7 @@ within the minutes allowed: by any way, and by each.
 | --- | --- |
 | While developing (`scripts/dev.sh` starts it) | http://127.0.0.1:5176/en/ |
 | Served by the API when `apps/prisme/dist` is there | `/prisme/en/` |
+| On a host of its own (`PRISME_HOST`, the build in `apps/prisme/dist-root`) | `/en/` |
 
 It needs two things beyond what Pareto needs, both built once:
 
