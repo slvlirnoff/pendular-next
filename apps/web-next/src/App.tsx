@@ -5,7 +5,8 @@ import { MethodPage } from '@web/components/MethodPage.js';
 import { PlaceInput } from '@web/components/PlaceInput.js';
 import { compareCommute } from '@web/lib/api.js';
 import { groupKey, groupRoute, ticketGroups } from '@web/lib/groups.js';
-import { fromQuery, toQuery, toRequest, type SearchState } from '@web/lib/state.js';
+import { fromQuery, toQuery, toRequest, type SearchState, searchStats } from '@web/lib/state.js';
+import { page as countPage, seconds, track } from '@web/lib/track.js';
 import { asBase, I18n, LANGS, translator, type K, type Lang } from './i18n/index.js';
 import { families, familyOf, groupOf, type FamilyId, type SortKey } from './lib/families.js';
 import { classicHref, langFromPath, pageFromPath, pageHref, type Page } from './lib/route.js';
@@ -68,6 +69,7 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
     document.title = page === 'method' ? `${t('method.title')} · Pareto` : 'Pareto';
+    countPage();
   }, [lang, page, t]);
 
   // After a move between pages, focus goes to the new page's heading (not on first load).
@@ -90,8 +92,14 @@ export function App() {
       abort.current?.abort();
       const ctl = (abort.current = new AbortController());
       setStatus('loading');
+      const asked = performance.now();
+      // The settings of the comparison, nothing of its places; `by`: what asked for it, the
+      // form or a new place (search), a change of setting, or a link opened.
+      const about = { ...searchStats(s), by: record === 'push' ? 'search' : record === 'replace' ? 'setting' : 'link' };
       compareCommute(req, ctl.signal)
         .then((r) => {
+          const kind = (id?: string) => r.options.find((o) => o.id === id)?.kind;
+          track('compare', { ...about, ok: true, wait: seconds(performance.now() - asked), options: r.options.length, cheapest: kind(r.verdict.cheapest), fastest: kind(r.verdict.fastest) });
           const places = `${query.split('&a=')[0]}`;
           const groups = ticketGroups(r.options);
           // A change of setting keeps the way that was open, when the new results still have it.
@@ -108,7 +116,9 @@ export function App() {
           setStatus('done');
         })
         .catch((e: unknown) => {
-          if ((e as Error).name !== 'AbortError') setStatus('error');
+          if ((e as Error).name === 'AbortError') return;
+          setStatus('error');
+          track('compare', { ...about, ok: false, wait: seconds(performance.now() - asked) });
         });
     },
     [],
@@ -151,6 +161,7 @@ export function App() {
   };
 
   const switchLang = (l: Lang) => {
+    track('lang', { to: l });
     setLang(l);
     history.replaceState(null, '', `${pageHref(l, page, location.search.slice(1))}${location.hash}`);
   };
@@ -189,6 +200,7 @@ export function App() {
 
   /** Choosing a line shows its way beside the table; on a phone it opens as a page of its own. */
   const select = (id: string) => {
+    track('option_open', { kind: result?.options.find((o) => o.id === id)?.kind, sort });
     setSelected(id);
     if (shown.current) shown.current.selected = id;
     if (!narrow) return;
@@ -271,7 +283,10 @@ export function App() {
                 {!(narrow && detailOpen && group) && (
                 <div className="results-main">
                   {verdict && <AnswerBlock answer={verdict} />}
-                  <WaysTable families={fams} sort={sort} onSort={setSort} selected={selected} onSelect={select} car={stamp?.car} />
+                  <WaysTable families={fams} sort={sort} onSort={(k) => {
+                    track('sort', { by: k });
+                    setSort(k);
+                  }} selected={selected} onSelect={select} car={stamp?.car} />
                   {result!.sharedBike && <SharedBikeTip bike={result!.sharedBike} against={result!.options.find((o) => o.id === result!.sharedBike!.against?.optionId)} />}
                   <LeftOutList items={result!.leftOut} />
                   {stamp && (
@@ -295,7 +310,10 @@ export function App() {
                     arrival={{ from: searched!.from, to: searched!.to }}
                     daysSearched={searched!.weekdays.length}
                     tab={tab}
-                    onTab={setTab}
+                    onTab={(k) => {
+                      if (k !== tab) track('tab', { to: k });
+                      setTab(k);
+                    }}
                     onBack={closeDetail}
                   />
                 )}
@@ -312,7 +330,7 @@ export function App() {
             {t('method.title')}
           </a>
           {' · '}
-          <a href={classicHref(lang, query)}>{t('next.classic')}</a>
+          <a href={classicHref(lang, query)} onClick={() => track('to_classic')}>{t('next.classic')}</a>
         </p>
         <p>{t('credits')}</p>
         <p>{t('privacy')}</p>

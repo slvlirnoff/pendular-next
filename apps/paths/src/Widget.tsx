@@ -5,6 +5,7 @@ import { PlaceField } from './components/PlaceField.js';
 import { timeLabel } from './components/PlanForm.js';
 import { langFromPath, pageHref, pageQuery } from './lib/route.js';
 import { toLocal } from './lib/time.js';
+import { track } from './lib/track.js';
 import { fromQuery, toQuery, type View } from './lib/url.js';
 import { useI18n } from './i18n/index.js';
 
@@ -28,6 +29,7 @@ export function Widget() {
       aria-label={t('p.widget.title')}
       onSubmit={(e) => {
         e.preventDefault();
+        track({ event: 'widget_search', from: !!view.from, to: !!view.to });
         window.open(href, target, 'noopener');
       }}
     >

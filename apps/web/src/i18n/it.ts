@@ -132,7 +132,7 @@ export const it: Dict = {
   'method.zoneNote': 'Le zone Mobilis provengono dalla mappa pubblicata (edizione del 14.12.2025); in caso di dubbio, il prezzo è contrassegnato come stima.',
   'method.bikeNote': 'Bicicletta e bici elettrica: acquisto, manutenzione, batteria ed elettricità sono calcolati per chilometro (durata di vita stimata).',
   'credits': 'Dati: opentransportdata.swiss · © Collaboratori di OpenStreetMap · OpenFreeMap / OpenMapTiles · Pittogrammi: FFS · Un progetto PathWorks Tech, Losanna.',
-  'privacy': 'Senza account, senza cookie, senza tracker.',
+  'privacy': 'Senza account, senza cookie. Le visite sono contate in forma anonima.',
   'a11y.skip': "Vai al contenuto principale",
   'nav.lang': "Lingua",
   'form.arrivalFrom': "Arrivo al lavoro dalle",
@@ -289,6 +289,6 @@ export const it: Dict = {
   'm.src.sbb': "Pittogrammi delle linee e dei mezzi di trasporto.",
   'm.src.ofm': "Sfondo cartografico.",
   'm.privacy.h': "Protezione dei dati",
-  'm.privacy.p': "Pareto non ha account, cookie né tracker. Le ricerche non vengono salvate. La ricerca resta nell’indirizzo della pagina, che potete copiare per condividerla.",
+  'm.privacy.p': "Pareto non ha account né cookie. Le ricerche non vengono salvate. Le visite e le funzioni usate sono contate sul nostro server, senza cookie e senza i luoghi cercati; nulla è trasmesso a terzi. La ricerca resta nell’indirizzo della pagina, che potete copiare per condividerla.",
   'group.routeShown': "mostrato",
 };

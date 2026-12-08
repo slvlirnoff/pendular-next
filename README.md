@@ -147,11 +147,13 @@ platforms, time to change, stops passed, the vehicle's whole run.
   `{date} {time}` (local departure), `{via}`, `{lang}` and `{payload}` (the whole connection, JSON
   in base64url: `TicketPayload` in `packages/paths/src/ticket.ts`). The payload is ours: what a
   given shop expects has to be agreed with it.
-- **Counting use.** Paths sends nothing anywhere. Each step is announced on the page as a
-  `paths:track` event, and pushed to `window.dataLayer` when the hosting page has one
-  (`apps/paths/src/lib/track.ts`): `place_select`, `plan_start`, `plan_search`, `trip_open`,
-  `run_open`, `ticket_click`, `share`. Events say how the planner is used, never where someone is
-  or goes: no place, no position, no time of travel.
+- **Counting use.** Each step is announced on the page as a `paths:track` event, and pushed to
+  `window.dataLayer` when the hosting page has one (`apps/paths/src/lib/track.ts`):
+  `place_select`, `plan_start`, `plan_search`, `trip_open`, `run_open`, `ticket_click`, `share`,
+  `locate`, `lang`, `pareto_open`, `widget_search`. Events say how the planner is used, never
+  where someone is or goes: no place, no position, no time of travel. An installation with its
+  own statistics counts them too, on its own server (`deploy/README.md`, "Usage statistics");
+  otherwise Paths sends nothing anywhere.
 - **Positions.** The traveller's position is asked only on "My position", used for that search
   and kept nowhere. What says where someone is or goes stays out of server logs: the view is
   after the `#` (never sent), and the site sends positions, trip ends and typed searches in the

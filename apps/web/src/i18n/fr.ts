@@ -131,7 +131,7 @@ export const fr = {
   'method.zoneNote': 'Les zones Mobilis proviennent du plan publié (édition du 14.12.2025) ; en cas de doute, le prix est marqué comme estimation.',
   'method.bikeNote': 'Vélo et vélo électrique : achat, entretien, batterie et électricité comptés par kilomètre (hypothèses de durée de vie).',
   'credits': 'Données : opentransportdata.swiss · © Contributeurs OpenStreetMap · OpenFreeMap / OpenMapTiles · Pictogrammes : CFF · Un projet PathWorks Tech, Lausanne.',
-  'privacy': 'Sans compte, sans cookies, sans traceurs.',
+  'privacy': 'Sans compte, sans cookies. Les visites sont comptées de façon anonyme.',
   'a11y.skip': "Aller au contenu principal",
   'nav.lang': "Langue",
   'form.arrivalFrom': "Arrivée au travail dès",
@@ -289,7 +289,7 @@ export const fr = {
   'm.src.sbb': "Pictogrammes des lignes et des moyens de transport.",
   'm.src.ofm': "Fond de carte.",
   'm.privacy.h': "Protection des données",
-  'm.privacy.p': "Pareto n’a ni compte, ni cookies, ni traceurs. Les recherches ne sont pas enregistrées. La recherche reste dans l’adresse de la page, que vous pouvez copier pour la partager.",
+  'm.privacy.p': "Pareto n’a ni compte, ni cookies. Les recherches ne sont pas enregistrées. Les visites et les fonctions utilisées sont comptées sur notre propre serveur, sans cookie et sans les lieux recherchés ; rien n’est transmis à des tiers. La recherche reste dans l’adresse de la page, que vous pouvez copier pour la partager.",
   'group.routeShown': "affiché",
 } as const;
 

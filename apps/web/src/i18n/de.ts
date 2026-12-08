@@ -132,7 +132,7 @@ export const de: Dict = {
   'method.zoneNote': 'Die Mobilis-Zonen stammen aus dem veröffentlichten Plan (Ausgabe vom 14.12.2025); im Zweifelsfall wird der Preis als Schätzung gekennzeichnet.',
   'method.bikeNote': 'Velo und E-Bike: Kauf, Unterhalt, Akku und Strom sind pro Kilometer eingerechnet (Lebensdauer geschätzt).',
   'credits': 'Daten: opentransportdata.swiss · © OpenStreetMap-Mitwirkende · OpenFreeMap / OpenMapTiles · Piktogramme: SBB · Ein Projekt von PathWorks Tech, Lausanne.',
-  'privacy': 'Ohne Konto, ohne Cookies, ohne Tracker.',
+  'privacy': 'Ohne Konto, ohne Cookies. Besuche werden anonym gezählt.',
   'a11y.skip': "Zum Hauptinhalt springen",
   'nav.lang': "Sprache",
   'form.arrivalFrom': "Ankunft bei der Arbeit ab",
@@ -289,6 +289,6 @@ export const de: Dict = {
   'm.src.sbb': "Piktogramme der Linien und Verkehrsmittel.",
   'm.src.ofm': "Kartenhintergrund.",
   'm.privacy.h': "Datenschutz",
-  'm.privacy.p': "Pareto hat keine Konten, keine Cookies und keine Tracker. Suchen werden nicht gespeichert. Die Suche steht nur in der Adresse der Seite, die Sie zum Teilen kopieren können.",
+  'm.privacy.p': "Pareto hat keine Konten und keine Cookies. Suchen werden nicht gespeichert. Besuche und genutzte Funktionen werden auf unserem eigenen Server gezählt, ohne Cookies und ohne die gesuchten Orte; nichts wird an Dritte weitergegeben. Die Suche steht nur in der Adresse der Seite, die Sie zum Teilen kopieren können.",
   'group.routeShown': "angezeigt",
 };

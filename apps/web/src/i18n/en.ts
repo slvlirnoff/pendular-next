@@ -132,7 +132,7 @@ export const en: Dict = {
   'method.zoneNote': 'Mobilis zones come from the published plan (edition of 14.12.2025); where in doubt the price is marked as an estimate.',
   'method.bikeNote': 'Bike and e-bike: purchase, upkeep, battery and electricity are counted per kilometre (lifetimes are assumptions).',
   'credits': 'Data: opentransportdata.swiss · © OpenStreetMap contributors · OpenFreeMap / OpenMapTiles · Pictograms: SBB · A PathWorks Tech project, Lausanne.',
-  'privacy': 'No accounts, no cookies, no trackers.',
+  'privacy': 'No accounts, no cookies. Visits are counted anonymously.',
   'a11y.skip': "Skip to main content",
   'nav.lang': "Language",
   'form.arrivalFrom': "Arrive at work from",
@@ -289,6 +289,6 @@ export const en: Dict = {
   'm.src.sbb': "Pictograms of lines and means of transport.",
   'm.src.ofm': "Base map.",
   'm.privacy.h': "Privacy",
-  'm.privacy.p': "Pareto has no accounts, no cookies and no trackers. Searches are not stored. The search stays in the address of the page, which you can copy to share it.",
+  'm.privacy.p': "Pareto has no accounts and no cookies. Searches are not stored. Visits and the features used are counted on our own server, without cookies and without the places searched; nothing is passed on to third parties. The search stays in the address of the page, which you can copy to share it.",
   'group.routeShown': "shown",
 };

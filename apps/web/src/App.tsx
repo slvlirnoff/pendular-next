@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CompareResult } from '@pareto/engine/types';
 import { I18n, LANGS, langFromPath, translator, type Lang } from './i18n/index.js';
 import { compareCommute } from './lib/api.js';
+import { page as countPage, seconds, track } from './lib/track.js';
 import { ticketGroups, type TicketGroup } from './lib/groups.js';
 import { afterPaint, changeView, reveal } from './lib/motion.js';
 import { Planner } from './components/Planner.js';
-import { fromQuery, toQuery, toRequest, type SearchState } from './lib/state.js';
+import { fromQuery, searchStats, toQuery, toRequest, type SearchState } from './lib/state.js';
 import { SearchForm } from './components/SearchForm.js';
 import { Overview } from './components/Overview.js';
 import { TradeoffChart } from './components/TradeoffChart.js';
@@ -51,6 +52,7 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
     document.title = page === 'method' ? `${t('method.title')} · Pareto` : 'Pareto';
+    countPage();
   }, [lang, page, t]);
 
   // After a move between pages, focus goes to the new page's heading (not on first load).
@@ -71,8 +73,13 @@ export function App() {
       abort.current?.abort();
       const ctl = (abort.current = new AbortController());
       setStatus('loading');
+      const asked = performance.now();
+      // The settings of the comparison, nothing of its places.
+      const about = searchStats(s);
       compareCommute(req, ctl.signal)
         .then((r) => {
+          const kind = (id?: string) => r.options.find((o) => o.id === id)?.kind;
+          track('compare', { ...about, ok: true, wait: seconds(performance.now() - asked), options: r.options.length, cheapest: kind(r.verdict.cheapest), fastest: kind(r.verdict.fastest) });
           setResult(r);
           setExplored(null);
           setSearched(s);
@@ -82,7 +89,9 @@ export function App() {
           setStatus('done');
         })
         .catch((e: unknown) => {
-          if ((e as Error).name !== 'AbortError') setStatus('error');
+          if ((e as Error).name === 'AbortError') return;
+          setStatus('error');
+          track('compare', { ...about, ok: false, wait: seconds(performance.now() - asked) });
         });
     },
     [lang],
@@ -115,6 +124,7 @@ export function App() {
   }, []);
 
   const switchLang = (l: Lang) => {
+    track('lang', { to: l });
     setLang(l);
     history.replaceState(null, '', page === 'method' ? `/${l}/method` : `/${l}/${location.search}`);
   };
@@ -136,10 +146,12 @@ export function App() {
   const choose = (id: string | null) => {
     setSelected(id);
     if (!id) return;
+    track('option_open', { kind: result?.options.find((o) => o.id === id)?.kind ?? (id === result?.sharedBike?.id ? 'sharedBike' : undefined), sort });
     setTab('list');
     afterPaint(() => reveal(document.querySelector('.option.card.is-selected')));
   };
   const openPlanner = (g: TicketGroup) => {
+    track('timetable_open');
     leftAt.current = scrollY;
     history.pushState(null, '', `${location.pathname}${location.search}#connections`);
     changeView(
@@ -149,6 +161,10 @@ export function App() {
         document.getElementById('planner-h')?.focus({ preventScroll: true });
       },
     );
+  };
+  const showTab = (to: 'list' | 'map') => {
+    if (to !== tab) track('tab', { to });
+    setTab(to);
   };
   const planning = page === 'search' && !!explored && !!searched?.home && !!searched.work;
   const stamp = result?.stamp;
@@ -205,7 +221,7 @@ export function App() {
               <p className="examples">
                 <span>{t('empty.title')} :</span>
                 {EXAMPLES.map((e) => (
-                  <a key={e.label} href={`/${lang}/?${e.query}`}>
+                  <a key={e.label} href={`/${lang}/?${e.query}`} onClick={() => track('example', { label: e.label })}>
                     {e.label}
                   </a>
                 ))}
@@ -230,6 +246,7 @@ export function App() {
               selected={selected}
               onSelect={choose}
               onShowOnMap={(id) => {
+                track('show_on_map', { kind: result.options.find((o) => o.id === id)?.kind ?? 'sharedBike' });
                 setSelected(id);
                 setTab('map');
                 requestAnimationFrame(() => document.querySelector('.split-map')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
@@ -237,16 +254,22 @@ export function App() {
             />
             <TradeoffChart options={result.options} selected={selected} onSelect={choose} />
             <div className="tabs" role="group" aria-label={t('view.label')}>
-              <button type="button" aria-pressed={tab === 'list'} onClick={() => setTab('list')}>
+              <button type="button" aria-pressed={tab === 'list'} onClick={() => showTab('list')}>
                 {t('list.tab')}
               </button>
-              <button type="button" aria-pressed={tab === 'map'} onClick={() => setTab('map')}>
+              <button type="button" aria-pressed={tab === 'map'} onClick={() => showTab('map')}>
                 {t('map.tab')}
               </button>
             </div>
             <div className={`split show-${tab}`}>
               <div className="split-list">
-                <OptionList options={result.options} selected={selected} onSelect={choose} sort={sort} onSort={setSort} car={stamp?.car} picked={picked} onPick={setPicked} onExplore={openPlanner} />
+                <OptionList options={result.options} selected={selected} onSelect={choose} sort={sort} onSort={(k) => {
+                    track('sort', { by: k });
+                    setSort(k);
+                  }} car={stamp?.car} picked={picked} onPick={(p) => {
+                    track('departure_pick');
+                    setPicked(p);
+                  }} onExplore={openPlanner} />
                 <LeftOutList items={result.leftOut} />
               </div>
               <div className="split-map">

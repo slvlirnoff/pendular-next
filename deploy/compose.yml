@@ -122,11 +122,63 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
       PATHS_ADDRESS: ${PATHS_ADDRESS:-paths.localhost}
       PRISME_ADDRESS: ${PRISME_ADDRESS:-prisme.localhost}
+      # The dashboard of the usage statistics (umami below; setup-stats.sh).
+      STATS_ADDRESS: ${STATS_ADDRESS:-stats.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data        # certificates: worth keeping, otherwise re-issued (rate limits)
       - caddy_config:/config
     mem_limit: 128m
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  # Usage statistics (README, "Usage statistics"): Umami counts the pages opened and what is done
+  # on them (apps/web/src/lib/track.ts), with no cookie and nothing about a place. Off unless the
+  # "stats" profile is on: ./setup-stats.sh turns it on, creates the secrets and the three sites.
+  # The sites post to /_s/api/send on their own host (Caddyfile); the dashboard is STATS_ADDRESS.
+  umami:
+    profiles: ["stats"]
+    image: ghcr.io/umami-software/umami:3.5.1
+    restart: unless-stopped
+    depends_on:
+      umami-db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:-}@umami-db:5432/umami
+      # Signs the logins of the dashboard; Umami does not start without it.
+      APP_SECRET: ${UMAMI_APP_SECRET:-}
+      # The visitor's address as Caddy saw it, whatever the request claims (Caddyfile).
+      CLIENT_IP_HEADER: x-stats-client
+      DISABLE_TELEMETRY: "1"
+      DISABLE_UPDATES: "1"
+    expose: ["3000"]
+    init: true
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/heartbeat"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    mem_limit: 768m
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+
+  umami-db:
+    profiles: ["stats"]
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD:-}
+    volumes:
+      - umami_db:/var/lib/postgresql/data   # the statistics themselves: back it up to keep them
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
     security_opt: ["no-new-privileges:true"]
     logging: *logging
 
@@ -151,3 +203,4 @@ volumes:
   caddy_data:
   caddy_config:
   otd_cache:
+  umami_db:
