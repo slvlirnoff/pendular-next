@@ -10,13 +10,15 @@ import { createApp } from '../src/app.js';
 
 const fx = loadFixtures();
 const DESK = 'desk-mobility';
-const MARCO_PROOF = 'R-00609'; // yearly permit in the 2027 round, disability card to check
-const CAMILLE_APPEAL = 'R-00610';
-const JONAS_ADDRESS = 'R-01030';
-const SOFIA_CARPOOL = 'R-01031';
-const NINA_BIKE = 'R-01032';
-const DANIEL_QUOTA = 'R-01033';
-const SPOT = 'R-01034';
+// The seeded inbox, found by reason so the tests follow the demo data.
+const byReason = (reason: string, emp?: string) => fx.seed.requests.filter((r) => r.inbox.includes(reason as never) && (!emp || r.employeeId === emp)).map((r) => r.id);
+const MARCO_PROOF = byReason('proofToCheck', 'E-0003')[0]!; // yearly permit in the 2027 round, disability card to check
+const CAMILLE_APPEAL = byReason('appeal', 'E-0004')[0]!; // appeal against a published waitlist decision
+const JONAS_ADDRESS = byReason('addressFailed')[0]!;
+const SOFIA_CARPOOL = byReason('carpoolPartner', 'E-0005')[0]!;
+const NINA_BIKE = byReason('proofToCheck', 'E-0007')[0]!;
+const DANIEL_QUOTA = byReason('quota')[0]!;
+const [SPOT, SPOT2, SPOT3] = byReason('spotCheck') as [string, string, string];
 
 type Call = <T = any>(method: string, path: string, body?: unknown) => Promise<{ status: number; body: T }>;
 
@@ -51,9 +53,7 @@ describe.each([
       expect(i).not.toHaveProperty('standing');
       expect(i.standingText.key).toMatch(/^inbox\.standing\./);
     }
-    const marco = body.items.find((i) => i.requestId === MARCO_PROOF)!;
-    expect(marco.standingText).toMatchObject({ key: 'inbox.standing.waitlist', params: { rank: 126 } });
-    expect(body.items.find((i) => i.requestId === CAMILLE_APPEAL)!.standingText.key).toMatch(/^inbox\.standing\.tier/);
+    expect(body.items.find((i) => i.requestId === CAMILLE_APPEAL)!.standingText).toMatchObject({ key: 'inbox.standing.waitlist', params: { rank: 4 } });
   });
 
   it('a valid proof keeps a round request in the round, and grants a bike subsidy', async () => {
@@ -80,7 +80,7 @@ describe.each([
     expect(ok.updated[0]!.inbox).toEqual([]);
     expect(await inboxIds(call)).not.toContain(SPOT);
 
-    const other = 'R-01035';
+    const other = SPOT2;
     expect((await decide(call, { requestIds: [other], decision: 'withdraw' })).rejected[0]!.why).toMatch(/reason/);
     const w = await decide(call, { requestIds: [other], decision: 'withdraw', reason: 'The receipt is for another person' });
     expect(w.updated[0]!.status).toBe('refused');
@@ -106,8 +106,8 @@ describe.each([
     const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'rejectAppeal', reason: 'Your shift is covered by the 05:12 bus' });
     const r = d.updated[0]!;
     expect(r.appeal?.outcome).toBe('rejected');
-    // The seed's appeal is in a round not yet published: it goes back to waiting for the round.
-    expect(r.status).toBe('submitted');
+    // Camille appealed a published waitlist decision: she stays on the waitlist.
+    expect(r.status).toBe('waitlisted');
   });
 
   it('never confirms carpool partners: grant is refused, remind is the task', async () => {
@@ -123,14 +123,14 @@ describe.each([
   it('decides quota days one by one', async () => {
     const call = make();
     const t = (await request(call, DANIEL_QUOTA)).task!;
-    expect(t.quotaDays).toHaveLength(3);
+    expect(t.quotaDays!.length).toBeGreaterThan(1);
     expect(t.quotaDays![0]!.limit).toBeGreaterThan(0);
-    const [d1, d2, d3] = t.quotaDays!.map((q) => q.date);
+    const [d1, ...rest] = t.quotaDays!.map((q) => q.date) as [string, ...string[]];
     const a = await decide(call, { requestIds: [DANIEL_QUOTA], decision: 'allowOverQuota', days: [d1] });
     expect(a.done?.[0]?.text.key).toBe('desk.done.allowOverQuota.partly');
     expect(await inboxIds(call)).toContain(DANIEL_QUOTA);
-    expect((await decide(call, { requestIds: [DANIEL_QUOTA], decision: 'refuseDays', days: [d2, d3] })).rejected).toHaveLength(1);
-    const b = await decide(call, { requestIds: [DANIEL_QUOTA], decision: 'refuseDays', days: [d2, d3], reason: 'Over your quota this month' });
+    expect((await decide(call, { requestIds: [DANIEL_QUOTA], decision: 'refuseDays', days: rest })).rejected).toHaveLength(1);
+    const b = await decide(call, { requestIds: [DANIEL_QUOTA], decision: 'refuseDays', days: rest, reason: 'Over your quota this month' });
     expect(b.updated[0]!.status).toBe('granted');
     expect(b.updated[0]!.dates).toEqual([d1]);
     expect(await inboxIds(call)).not.toContain(DANIEL_QUOTA);
@@ -148,7 +148,7 @@ describe.each([
 
   it('bulk refusals need a reason; processed items leave the inbox', async () => {
     const call = make();
-    const ids = ['R-01035', 'R-01036'];
+    const ids = [SPOT2, SPOT3];
     const no = await decide(call, { requestIds: ids, decision: 'refuse' });
     expect(no.rejected).toHaveLength(2);
     const ok = await decide(call, { requestIds: ids, decision: 'receiptOk' });
