@@ -21,6 +21,8 @@ import { reportRoutes } from './routes/reports.js';
 import { meRoutes } from './routes/me.js';
 import { stubRoutes } from './routes/stubs.js';
 import { messageRoutes } from './routes/messages.js';
+import { blankSnapshot, onboardingRoutes } from './routes/onboarding.js';
+import { idProblem, slugOf } from '@pareto/parking/contract';
 import { fileRoutes, serveFile } from './routes/files.js';
 import { memoryBlobs } from './files/blobs.js';
 
@@ -61,7 +63,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   const store = opts.store ?? memoryStore();
   const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures), files: opts.files ?? memoryBlobs() }, db ?? undefined);
   svc.db.commit();
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes };
   const app = new Hono();
 
   // One write at a time, so each request's changes reach the store whole and in order.
@@ -84,6 +86,32 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       svc.reset();
       await store.replace(svc.db.snapshot());
       return c.json({ ok: true as const });
+    }),
+  );
+
+  // T16: start onboarding from an empty company (demo only; POST /api/demo/reset goes back to the seed).
+  app.post('/api/demo/blank', (c) =>
+    serial(async () => {
+      try {
+        svc.deskWrite(svc.who(c.req.header(DEMO_USER_HEADER)));
+        let body: { name?: unknown; id?: unknown } = {};
+        try {
+          body = JSON.parse((await c.req.text()) || '{}');
+        } catch {
+          throw new HttpError(400, 'badRequest', 'The body is not valid JSON');
+        }
+        const name = typeof body.name === 'string' ? body.name.trim() : '';
+        if (!name) throw new HttpError(400, 'badRequest', 'name is required');
+        const id = typeof body.id === 'string' && body.id ? body.id : slugOf(name, 'company');
+        const bad = idProblem(id, () => false);
+        if (bad) throw new HttpError(400, 'badRequest', bad);
+        svc.db = new Db(blankSnapshot(svc, name, id));
+        svc.db.commit();
+        await store.replace(svc.db.snapshot());
+        return c.json({ ok: true as const });
+      } catch (err) {
+        return fail(c, err);
+      }
     }),
   );
 
@@ -170,6 +198,6 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
 
 /** Routes of the contract the API has no handler for (none, a test checks it). */
 export function missingRoutes(): RouteKey[] {
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes };
-  return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset');
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes };
+  return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset' && k !== 'POST /api/demo/blank');
 }

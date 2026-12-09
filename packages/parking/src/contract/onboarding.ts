@@ -1,0 +1,368 @@
+/**
+ * Company onboarding (T16): the rules the API and the browser mock share, so both check a site,
+ * a configuration or a tier policy the same way and answer the review page alike. Pure: no I/O.
+ *
+ * The wizard edits what C1 put in one place: the company and its sites, `CompanyConfig` (every
+ * company rule), car parks and pools, offers and their exclusivity groups, tier policies and the
+ * yearly round of each site, the HR field mapping and the staff upload.
+ */
+import { companyConfigOf, companyConfigProblems, DEFAULT_SLOT_TYPES, hiddenRuleFields, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS } from '../config.js';
+import type { CarPark, Company, CompanyConfig, Condition, ExclusivityGroup, HrFieldKey, Lang, Offer, RankKey, Round, RoundPolicy, RuleField, Site, SpacePool, Weekday } from '../types.js';
+import { RULE_FIELDS } from '../types.js';
+import type { CompanyProfileBody, OnboardingProblem, OnboardingStep, OnboardingStepId, OnboardingView, SiteInput } from './dto.js';
+
+export const ONBOARDING_STEPS: OnboardingStepId[] = ['company', 'sites', 'rules', 'carParks', 'slots', 'offers', 'tiers', 'hr', 'employees'];
+
+/** HR fields the mapping step asks about, in order. */
+export const HR_FIELD_KEYS: HrFieldKey[] = ['department', 'costCentre', 'contractPct', 'grade', 'hiredOn', 'seniorityYears', 'workPattern', 'onCall', 'shiftWork', 'companyCar', 'reducedMobility'];
+
+const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const LANGS: Lang[] = ['fr', 'de', 'it', 'en'];
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** An id made from a name: lower case, no accents, dashes ("Lausanne HQ" -> "lausanne-hq"). */
+export function slugOf(s: string, fallback = 'item'): string {
+  return (
+    s
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 40) || fallback
+  );
+}
+
+/** A desk-chosen id: a slug, not taken. Null = fine. */
+export function idProblem(id: string, taken: (id: string) => boolean): string | null {
+  if (!SLUG.test(id)) return `id "${id}" must be lower case letters, digits and dashes`;
+  if (taken(id)) return `id "${id}" is already used`;
+  return null;
+}
+
+/** The id for a new thing: the desk's when given (checked by the caller), else the name's slug made unique. */
+export function newId(name: string, taken: (id: string) => boolean, fallback: string): string {
+  const base = slugOf(name, fallback);
+  let id = base;
+  for (let i = 2; taken(id); i++) id = `${base}-${i}`;
+  return id;
+}
+
+/** Every value of a configuration with nothing chosen yet: the tool defaults, no exclusion zone, no HR mapping. */
+export function defaultCompanyConfig(timezone: string = TOOL_DEFAULTS.timezone): CompanyConfig {
+  return { ...companyConfigOf({ id: '', name: '', legalEntities: [], fiscalYearStartMonth: 1, currency: 'CHF', languages: ['fr'], timezone, settings: {} }), slotTypes: DEFAULT_SLOT_TYPES.map((s) => ({ ...s, label: { ...s.label } })) };
+}
+
+/** An empty company to onboard: a name, French, the tool's default configuration. */
+export function blankCompany(name: string, id: string): Company {
+  return { id, name, legalEntities: [name], fiscalYearStartMonth: 1, currency: 'CHF', languages: ['fr'], timezone: TOOL_DEFAULTS.timezone, config: defaultCompanyConfig() };
+}
+
+/** Problems with PUT /api/company; empty = fine. */
+export function profileProblems(b: CompanyProfileBody | undefined): string[] {
+  if (!b || typeof b !== 'object') return ['A company profile is required'];
+  const out: string[] = [];
+  if (typeof b.name !== 'string' || !b.name.trim()) out.push('name is required');
+  if (!Array.isArray(b.legalEntities) || b.legalEntities.some((x) => typeof x !== 'string' || !x.trim())) out.push('legalEntities is a list of names');
+  if (!Number.isInteger(b.fiscalYearStartMonth) || b.fiscalYearStartMonth < 1 || b.fiscalYearStartMonth > 12) out.push('fiscalYearStartMonth is 1 to 12');
+  if (!Array.isArray(b.languages) || b.languages.length === 0 || b.languages.some((l) => !LANGS.includes(l))) out.push(`languages names at least one of ${LANGS.join(', ')}`);
+  return out;
+}
+
+/** The company with a new profile; its configuration and rules untouched. */
+export function withProfile(c: Company, b: CompanyProfileBody): Company {
+  return { ...c, name: b.name.trim(), legalEntities: b.legalEntities.map((x) => x.trim()).filter(Boolean), fiscalYearStartMonth: b.fiscalYearStartMonth, languages: [...new Set(b.languages)] };
+}
+
+const windowOk = (w: { from: string; to: string } | undefined) => !!w && TIME.test(w.from) && TIME.test(w.to) && w.from < w.to;
+
+/** Problems with a site the desk sends; empty = fine. */
+export function siteProblems(b: SiteInput | undefined): string[] {
+  if (!b || typeof b !== 'object') return ['A site is required'];
+  const out: string[] = [];
+  if (typeof b.name !== 'string' || !b.name.trim()) out.push('name is required');
+  if (typeof b.address !== 'string' || !b.address.trim()) out.push('address is required');
+  const loc = b.location;
+  if (!loc || !(Math.abs(loc.lat) <= 90) || !(Math.abs(loc.lon) <= 180) || (loc.lat === 0 && loc.lon === 0)) out.push('location needs lat and lon (pick the address)');
+  if (!windowOk(b.openingHours)) out.push('openingHours needs from and to, HH:MM, from before to');
+  if (!windowOk(b.arrivalWindow)) out.push('arrivalWindow needs from and to, HH:MM, from before to');
+  if (!Array.isArray(b.shifts)) out.push('shifts is a list (may be empty)');
+  else {
+    const ids = new Set<string>();
+    for (const s of b.shifts) {
+      if (!s?.id || ids.has(s.id)) out.push(`Each shift needs its own id (${s?.id ?? '?'})`);
+      ids.add(s?.id);
+      if (!s?.name?.fr) out.push(`Shift ${s?.id}: name.fr is required`);
+      if (!TIME.test(s?.start ?? '') || !TIME.test(s?.end ?? '')) out.push(`Shift ${s?.id}: start and end are HH:MM`);
+      if (!Array.isArray(s?.weekdays) || s.weekdays.length === 0 || s.weekdays.some((d) => !WEEKDAYS.includes(d))) out.push(`Shift ${s?.id}: weekdays names at least one of ${WEEKDAYS.join(', ')}`);
+    }
+  }
+  return out;
+}
+
+/** A site as stored: the input's fields only. */
+export function siteOf(b: SiteInput, id: string): Site {
+  return {
+    id,
+    name: b.name.trim(),
+    address: b.address.trim(),
+    location: { lat: b.location.lat, lon: b.location.lon },
+    openingHours: { ...b.openingHours },
+    arrivalWindow: { ...b.arrivalWindow },
+    shifts: b.shifts.map((s) => ({ id: s.id, name: s.name, start: s.start, end: s.end, weekdays: [...s.weekdays] })),
+    ...(b.slotTypes ? { slotTypes: b.slotTypes } : {}),
+  };
+}
+
+const PERSONAL = Object.entries(RULE_FIELDS)
+  .filter(([, f]) => f === 'personal')
+  .map(([k]) => k);
+const HR_SOURCES = ['upload', 'ldap', 'hrExport', 'none'];
+
+/**
+ * The configuration a PUT stores: the company's own values with the body's top-level keys over
+ * them. Keys the body leaves out keep the company's value (or the tool default it never set), so
+ * each wizard step sends only its own group.
+ */
+export function mergeConfig(company: Company, body: Partial<CompanyConfig>): CompanyConfig {
+  const own = (company.config ?? companyConfigOf(company)) as CompanyConfig;
+  const out = { ...own } as Record<string, unknown>;
+  for (const [k, v] of Object.entries(body ?? {})) {
+    if (v === undefined) continue;
+    out[k] = v;
+  }
+  return out as unknown as CompanyConfig;
+}
+
+/** Problems with a configuration the desk saves (on top of `companyConfigProblems`); empty = fine. */
+export function configProblemsFor(c: CompanyConfig, ctx: { sites: Pick<Site, 'id'>[]; carParks: Pick<CarPark, 'id'>[] }): string[] {
+  const full = companyConfigOf({ id: '', name: '', legalEntities: [], fiscalYearStartMonth: 1, currency: 'CHF', languages: ['fr'], timezone: c?.timezone ?? TOOL_DEFAULTS.timezone, config: c });
+  const out = companyConfigProblems(full);
+  if (out.length) return out;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: full.timezone });
+  } catch {
+    out.push(`timezone "${full.timezone}" is not a time zone`);
+  }
+  if (full.workdays.some((d) => !WEEKDAYS.includes(d))) out.push(`workdays names days of ${WEEKDAYS.join(', ')}`);
+  const slotIds = new Set<string>();
+  for (const s of full.slotTypes) {
+    if (!s?.id || slotIds.has(s.id)) out.push(`Each slot needs its own id (${s?.id ?? '?'})`);
+    slotIds.add(s?.id);
+    if (!TIME.test(s?.from ?? '') || !TIME.test(s?.to ?? '') || !(s.from < s.to)) out.push(`Slot ${s?.id}: from and to are HH:MM, from before to`);
+    if (!s?.label?.fr) out.push(`Slot ${s?.id}: label.fr is required`);
+  }
+  for (const [k, m] of Object.entries(full.hrFields ?? {})) {
+    if (!HR_FIELD_KEYS.includes(k as HrFieldKey)) out.push(`hrFields: ${k} is not an HR field`);
+    else if (!m || !HR_SOURCES.includes(m.source)) out.push(`hrFields.${k}.source is one of ${HR_SOURCES.join(', ')}`);
+    else if (m.source !== 'none' && !m.column?.trim()) out.push(`hrFields.${k}: name the column or attribute`);
+  }
+  if (full.trustedDeclarations.some((f) => !PERSONAL.includes(f))) out.push(`trustedDeclarations names declared fields only (${PERSONAL.join(', ')})`);
+  if (!['hostCostCentre', 'free', 'notTracked'].includes(full.visitor?.billing)) out.push('visitor.billing is hostCostCentre, free or notTracked');
+  if (!['hr', 'declaredProof', 'both'].includes(full.reducedMobility?.source)) out.push('reducedMobility.source is hr, declaredProof or both');
+  if (!(full.releaseCredit?.chf >= 0)) out.push('releaseCredit.chf is 0 or more');
+  if (!(full.acceptWithinDays >= 1)) out.push('acceptWithinDays is 1 or more');
+  if (!(full.workingWeeksPerYear >= 1 && full.workingWeeksPerYear <= 52)) out.push('workingWeeksPerYear is 1 to 52');
+  if (full.defaultSiteId && !ctx.sites.some((s) => s.id === full.defaultSiteId)) out.push(`defaultSiteId ${full.defaultSiteId} is not a site`);
+  if (full.mainCarParkId && !ctx.carParks.some((s) => s.id === full.mainCarParkId)) out.push(`mainCarParkId ${full.mainCarParkId} is not a car park`);
+  for (const [site] of Object.entries(full.holidayCalendar.bySite ?? {})) if (!ctx.sites.some((s) => s.id === site)) out.push(`holidayCalendar.bySite: ${site} is not a site`);
+  return out;
+}
+
+/**
+ * The company with a new configuration and the offers as the screens read them (C1 README: a
+ * config change re-runs `offersWithConfig` and rewrites the stored offers in place, not as new
+ * versions). The time zone is kept on the company too.
+ */
+export function applyConfig<O extends Offer>(company: Company, config: CompanyConfig, offers: readonly O[]): { company: Company; offers: O[]; changedOffers: O[] } {
+  const next: Company = { ...company, config, timezone: config.timezone || company.timezone };
+  const full = companyConfigOf(next);
+  const served = offersWithConfig(offers, full);
+  const changedOffers = served.filter((o, i) => JSON.stringify(o) !== JSON.stringify(offers[i]));
+  return { company: next, offers: served, changedOffers };
+}
+
+/** Problems with a tier policy; empty = fine. Pool ids must exist; purposes must be known. */
+export function policyProblems(p: RoundPolicy | undefined, pools: Pick<SpacePool, 'id'>[]): string[] {
+  if (!p || typeof p !== 'object') return ['A policy is required'];
+  const out: string[] = [];
+  if (!p.name?.fr) out.push('name.fr is required');
+  if (!Array.isArray(p.tiers) || p.tiers.length === 0) return [...out, 'A policy needs at least one tier'];
+  const ids = new Set<string>();
+  const poolIds = new Set(pools.map((x) => x.id));
+  for (const t of p.tiers) {
+    if (!t?.id || ids.has(t.id)) out.push(`Each tier needs its own id (${t?.id ?? '?'})`);
+    ids.add(t?.id);
+    if (!t?.who || !Array.isArray(t.rankedBy)) out.push(`Tier ${t?.id}: who and rankedBy are required`);
+    if (!Array.isArray(t?.poolIds)) out.push(`Tier ${t?.id}: poolIds is a list`);
+    else for (const id of t.poolIds) if (!poolIds.has(id)) out.push(`Tier ${t.id}: pool ${id} does not exist`);
+    if (t?.ifNotGranted !== 'nextTier' && t?.ifNotGranted !== 'waitlist') out.push(`Tier ${t?.id}: ifNotGranted is nextTier or waitlist`);
+  }
+  if (!Array.isArray(p.waitlistRankedBy)) out.push('waitlistRankedBy is a list');
+  if (!Number.isInteger(p.lotterySeed)) out.push('lotterySeed is a whole number');
+  return out;
+}
+
+/** A policy saved into a round not published yet: the round keeps its own lottery seed (daily rounds draw their own). */
+export function policyIntoRound(round: Round, p: RoundPolicy): Round {
+  return { ...round, policy: { ...p, lotterySeed: round.kind === 'daily' ? round.policy.lotterySeed : p.lotterySeed } };
+}
+
+/** Problems with the exclusivity groups; empty = fine. */
+export function groupProblems(groups: ExclusivityGroup[] | undefined, offers: Pick<Offer, 'id'>[]): string[] {
+  if (!Array.isArray(groups)) return ['A list of groups is required'];
+  const out: string[] = [];
+  const ids = new Set<string>();
+  const known = new Set(offers.map((o) => o.id));
+  for (const g of groups) {
+    if (!g?.id || ids.has(g.id)) out.push(`Each group needs its own id (${g?.id ?? '?'})`);
+    ids.add(g?.id);
+    if (!g?.name?.fr) out.push(`Group ${g?.id}: name.fr is required`);
+    if (g?.rule !== 'oneOf' && g?.rule !== 'notSameMonth') out.push(`Group ${g?.id}: rule is oneOf or notSameMonth`);
+    if (!Array.isArray(g?.offerIds) || g.offerIds.length < 2) out.push(`Group ${g?.id}: name two offers or more`);
+    else for (const o of g.offerIds) if (!known.has(o)) out.push(`Group ${g.id}: offer ${o} does not exist`);
+  }
+  return out;
+}
+
+// --- Review -----------------------------------------------------------------------------------
+
+/** What the review reads: the company's setup and lists, and counts of staff. */
+export interface OnboardingInput {
+  company: Company;
+  sites: Site[];
+  carParks: CarPark[];
+  pools: SpacePool[];
+  offers: Offer[];
+  exclusivityGroups: ExclusivityGroup[];
+  roundPolicies: RoundPolicy[];
+  rounds: Pick<Round, 'id' | 'kind' | 'siteId' | 'carParkIds' | 'status' | 'policy'>[];
+  employees: { siteId: string; geocoded: boolean }[];
+}
+
+/** Rule fields a condition or a ranking reads. */
+function fieldsOf(c: Condition | null | undefined, out = new Set<string>()): Set<string> {
+  if (!c) return out;
+  if ('all' in c) c.all.forEach((x) => fieldsOf(x, out));
+  else if ('any' in c) c.any.forEach((x) => fieldsOf(x, out));
+  else if ('not' in c) fieldsOf(c.not, out);
+  else out.add(c.field);
+  return out;
+}
+const rankFields = (r: RankKey[] | undefined) => (r ?? []).map((k) => k.field);
+
+const P = (level: OnboardingProblem['level'], key: string, text: string, params?: OnboardingProblem['params']): OnboardingProblem => ({ level, key, text, ...(params ? { params } : {}) });
+
+/**
+ * The review page: each step with what it holds and what to fix before going live. A step is
+ * "todo" when nothing was entered yet, "fix" when something blocks, "check" when worth a look.
+ */
+export function onboardingReview(x: OnboardingInput): OnboardingView {
+  const config = companyConfigOf(x.company);
+  const steps: OnboardingStep[] = [];
+  const step = (id: OnboardingStepId, empty: boolean, counts: Record<string, number>, problems: OnboardingProblem[]) =>
+    steps.push({ id, counts, problems, state: empty ? 'todo' : problems.some((p) => p.level === 'fix') ? 'fix' : problems.length ? 'check' : 'done' });
+  const siteName = (id: string) => x.sites.find((s) => s.id === id)?.name ?? id;
+
+  // Company
+  {
+    const p: OnboardingProblem[] = [];
+    if (!x.company.name.trim()) p.push(P('fix', 'noName', 'The company has no name'));
+    if (!x.company.legalEntities.length) p.push(P('check', 'noLegalEntity', 'No legal entity named: payroll exports have no employer'));
+    step('company', !x.company.name.trim(), { languages: x.company.languages.length, legalEntities: x.company.legalEntities.length }, p);
+  }
+  // Sites
+  {
+    const p: OnboardingProblem[] = [];
+    if (!x.sites.length) p.push(P('fix', 'noSite', 'Add at least one site'));
+    for (const s of x.sites) {
+      const canton = config.holidayCalendar.bySite?.[s.id] ?? config.holidayCalendar.canton;
+      if (!canton) p.push(P('check', 'noCanton', `${s.name}: no canton, only federal holidays count`, { site: s.name }));
+    }
+    step('sites', !x.sites.length, { sites: x.sites.length, shifts: x.sites.reduce((a, s) => a + s.shifts.length, 0) }, p);
+  }
+  // Rules (company configuration)
+  {
+    const p: OnboardingProblem[] = [];
+    for (const t of configProblemsFor(config, { sites: x.sites, carParks: x.carParks })) p.push(P('fix', 'config', t, { text: t }));
+    if (!x.company.config) p.push(P('check', 'legacySettings', 'The configuration is read from older settings: save it once'));
+    if (config.exclusionZone.maxKm === 0 && config.exclusionZone.maxPtMin === 0) p.push(P('check', 'noExclusionZone', 'No exclusion zone: people living next door can ask for a permit'));
+    const own = Object.keys(x.company.config ?? {}).length;
+    step('rules', false, { set: own }, p);
+  }
+  // Car parks and pools
+  {
+    const p: OnboardingProblem[] = [];
+    if (!x.carParks.length) p.push(P('fix', 'noCarPark', 'Add at least one car park'));
+    for (const s of x.sites) if (x.carParks.length && !x.carParks.some((c) => c.siteId === s.id)) p.push(P('check', 'siteNoCarPark', `${s.name} has no car park`, { site: s.name }));
+    for (const c of x.carParks) {
+      const mine = x.pools.filter((q) => q.carParkId === c.id);
+      const sum = mine.reduce((a, q) => a + q.spaces, 0);
+      if (!mine.length) p.push(P('fix', 'noPools', `${c.name} has no pool: say which spaces are for what`, { carPark: c.name }));
+      if (sum > c.totalSpaces) p.push(P('fix', 'poolsOver', `${c.name}: pools hold ${sum} spaces, more than its ${c.totalSpaces}`, { carPark: c.name, sum, total: c.totalSpaces }));
+    }
+    if (config.mainCarParkId && !x.carParks.some((c) => c.id === config.mainCarParkId)) p.push(P('fix', 'mainCarPark', 'The main car park of the configuration does not exist'));
+    step('carParks', !x.carParks.length, { carParks: x.carParks.length, pools: x.pools.length, spaces: x.carParks.reduce((a, c) => a + c.totalSpaces, 0) }, p);
+  }
+  // Slots (minimal until the slot review, D2)
+  {
+    const p: OnboardingProblem[] = [P('check', 'slotReview', 'Slot types stay as set here until the slot review (D2): full day, morning, afternoon')];
+    if (!config.slotTypes.some((s) => s.kind === 'full')) p.push(P('fix', 'noFullDay', 'No full-day slot: bookings and releases need one'));
+    step('slots', false, { slots: config.slotTypes.length }, p);
+  }
+  // Offers
+  {
+    const p: OnboardingProblem[] = [];
+    const active = x.offers.filter((o) => o.active);
+    if (!active.length) p.push(P('fix', 'noOffer', 'No active offer: employees have nothing to ask for'));
+    for (const o of x.offers) {
+      const name = o.name.en ?? o.name.fr;
+      for (const s of o.siteIds) if (!x.sites.some((y) => y.id === s)) p.push(P('fix', 'offerSite', `${name}: site ${s} does not exist`, { offer: name, id: s }));
+      for (const c of o.carParkIds) if (!x.carParks.some((y) => y.id === c)) p.push(P('fix', 'offerCarPark', `${name}: car park ${c} does not exist`, { offer: name, id: c }));
+      if (o.active && o.process === 'tieredRound' && o.roundPolicyId && !x.roundPolicies.some((r) => r.id === o.roundPolicyId)) p.push(P('fix', 'offerPolicy', `${name}: its tier policy ${o.roundPolicyId} does not exist`, { offer: name, id: o.roundPolicyId }));
+    }
+    for (const t of groupProblems(x.exclusivityGroups, x.offers)) p.push(P('fix', 'group', t, { text: t }));
+    if (active.length > 1 && !x.exclusivityGroups.length) p.push(P('check', 'noGroup', 'No exclusivity group: one person can hold a permit and the PT subsidy'));
+    step('offers', !x.offers.length, { offers: x.offers.length, active: active.length, groups: x.exclusivityGroups.length }, p);
+  }
+  // Tiers and the yearly round of each site
+  {
+    const p: OnboardingProblem[] = [];
+    for (const pol of x.roundPolicies) for (const t of policyProblems(pol, x.pools)) p.push(P('fix', 'policy', `${pol.name.en ?? pol.name.fr}: ${t}`, { policy: pol.name.en ?? pol.name.fr, text: t }));
+    const yearlyOffer = x.offers.filter((o) => o.active && o.type === 'yearlyPermit' && o.process === 'tieredRound');
+    for (const o of yearlyOffer)
+      for (const s of o.siteIds) {
+        const has = x.rounds.some((r) => r.kind === 'yearly' && (r.siteId === s || r.carParkIds.some((c) => x.carParks.find((y) => y.id === c)?.siteId === s)));
+        if (!has && x.pools.some((q) => poolPurposeOf(q) === 'yearly' && x.carParks.find((c) => c.id === q.carParkId)?.siteId === s)) p.push(P('check', 'noYearlyRound', `${siteName(s)}: no yearly round yet`, { site: siteName(s) }));
+      }
+    const daily = x.offers.find((o) => o.active && o.type === 'occasional' && o.process === 'tieredRound');
+    if (daily && !x.roundPolicies.some((r) => r.id === daily.roundPolicyId || r.id.includes('daily'))) p.push(P('fix', 'noDailyPolicy', 'The daily round has no tier policy'));
+    step('tiers', !x.roundPolicies.length, { policies: x.roundPolicies.length, tiers: x.roundPolicies.reduce((a, r) => a + r.tiers.length, 0), rounds: x.rounds.filter((r) => r.kind === 'yearly').length }, p);
+  }
+  // HR mapping: fields the rules read must come from somewhere
+  {
+    const p: OnboardingProblem[] = [];
+    const hidden = hiddenRuleFields(config);
+    const used = new Map<RuleField, string>();
+    for (const o of x.offers) for (const f of fieldsOf(o.eligibility)) used.set(f as RuleField, o.name.en ?? o.name.fr);
+    for (const pol of x.roundPolicies) for (const t of pol.tiers) for (const f of [...fieldsOf(t.who), ...rankFields(t.rankedBy)]) used.set(f as RuleField, t.name.en ?? t.name.fr);
+    for (const [f, where] of used) if (hidden.has(f)) p.push(P('fix', 'hiddenField', `${where} uses ${f}, which your HR data does not have`, { field: f, where }));
+    if (config.reducedMobility.source !== 'declaredProof' && !config.hrFields.reducedMobility) p.push(P('fix', 'rmSource', 'Reduced mobility comes from HR, but no HR field is mapped to it'));
+    const mapped = Object.values(config.hrFields).filter((m) => m && m.source !== 'none').length;
+    step('hr', mapped === 0, { mapped }, p);
+  }
+  // Staff
+  {
+    const p: OnboardingProblem[] = [];
+    const n = x.employees.length;
+    if (!n) p.push(P('fix', 'noStaff', 'Upload the staff list'));
+    for (const s of x.sites) if (n && !x.employees.some((e) => e.siteId === s.id)) p.push(P('check', 'siteNoStaff', `Nobody works at ${s.name}`, { site: s.name }));
+    const unknown = x.employees.filter((e) => !x.sites.some((s) => s.id === e.siteId)).length;
+    if (unknown) p.push(P('fix', 'staffSite', `${unknown} people at a site that does not exist`, { n: unknown }));
+    const queue = x.employees.filter((e) => !e.geocoded).length;
+    if (queue) p.push(P('check', 'geocodeQueue', `${queue} addresses to place by hand (Employees, fix queue)`, { n: queue }));
+    step('employees', !n, { employees: n, toPlace: queue }, p);
+  }
+  return { companyName: x.company.name, steps, ready: steps.every((s) => s.state !== 'fix' && s.state !== 'todo') };
+}

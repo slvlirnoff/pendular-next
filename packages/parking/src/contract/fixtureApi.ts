@@ -64,6 +64,7 @@ import { affectedOf, checkAddressBody, recheckAfterMove } from './addressChange.
 import { haversineKm } from '../insights/geo.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
+import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem, mergeConfig, newId, onboardingReview, policyIntoRound, policyProblems, profileProblems, siteOf, siteProblems, slugOf, withProfile } from './onboarding.js';
 import { carpoolOps } from './carpool.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
 import { aboard, grantCrew, runCarpool } from '../process.js';
@@ -73,7 +74,7 @@ import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js
 import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { appealOf, companyConfigOf, offerOfType, offersWithConfig, quotaRuleOf } from '../config.js';
+import { appealOf, companyConfigOf, offerOfType, offersWithConfig, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
 import { dueVersion, editInPlace, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
@@ -112,6 +113,11 @@ class HttpError extends Error {
   }
 }
 
+/** 400 with the problems joined, when there are any (T16). */
+const bad = (problems: (string | null | undefined)[]): void => {
+  const p = problems.filter((x): x is string => !!x);
+  if (p.length) throw new HttpError(400, 'badRequest', p.join('; '));
+};
 const notFound = (what: string): never => {
   throw new HttpError(404, 'notFound', `${what} not found`);
 };
@@ -666,8 +672,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
 
     'GET /api/company': () => ({ company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools }),
     'POST /api/carparks': (c) => {
-      const id = nid('cp');
-      const { pools, ...cp } = c.body;
+      // T16: the desk may name the id, as on the API.
+      if (c.body?.id) bad([idProblem(c.body.id, (x) => company.carParks.some((y) => y.id === x))]);
+      const id = c.body?.id ?? nid('cp');
+      const { pools, id: _asked, ...cp } = c.body;
       company.carParks.push({ ...cp, id });
       for (const p of pools ?? []) company.pools.push({ ...p, id: `${id}-${p.category}`, carParkId: id });
       return company.carParks.at(-1);
@@ -1087,7 +1095,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/offers': () => ({ offers: company.offers, exclusivityGroups: company.exclusivityGroups, savedRules: company.savedRules, versions: versionInfos() }),
     'GET /api/offers/:id': (c) => offerById.get(c.params.id!) ?? notFound(`offer ${c.params.id}`),
     'POST /api/offers': (c) => {
-      const o: Offer = { ...c.body, id: nid('offer') };
+      if (c.body?.id) bad([idProblem(c.body.id, (x) => offerById.has(x))]);
+      // T16: the configuration's values (daily round time, release credit) as on every served offer.
+      const o: Offer = offersWithConfig([{ ...c.body, id: c.body?.id ?? nid('offer') } as Offer], config())[0]!;
       company.offers.push(o);
       offerById.set(o.id, o);
       return o;
@@ -1710,6 +1720,133 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // HR and finance read without clearing what the mobility desk has to read.
       if (!readOnly) markRead(threadOf(r.id), side, now).forEach(putMessage);
       return threadFor(r, threadOf(r.id), side);
+    },
+
+    // T16: company onboarding, with the API's checks (onboarding.ts).
+    'GET /api/onboarding': () =>
+      onboardingReview({ company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools, offers: company.offers, exclusivityGroups: company.exclusivityGroups, roundPolicies: company.roundPolicies, rounds: state.rounds, employees: employees.map((e) => ({ siteId: e.siteId, geocoded: e.home.quality === 'exact' || e.home.quality === 'street' })) }),
+    'POST /api/demo/blank': (c) => {
+      const name = typeof c.body?.name === 'string' ? c.body.name.trim() : '';
+      if (!name) bad(['name is required']);
+      const id = c.body?.id || slugOf(name, 'company');
+      bad([idProblem(id, () => false)]);
+      company = { ...company, company: blankCompany(name, id), sites: [], carParks: [], pools: [], offers: [], exclusivityGroups: [], roundPolicies: [], savedRules: [] };
+      offerById.clear();
+      employees.length = 0;
+      empById.clear();
+      state = { ...state, requests: [], grants: [], rounds: [], bookings: [], releases: [], survey: [], addressChanges: [], crews: [] };
+      addressChanges = [];
+      crews = [];
+      files = [];
+      messages = [];
+      offerVersions = [];
+      return { ok: true };
+    },
+    'PUT /api/company': (c) => {
+      bad(profileProblems(c.body));
+      company.company = withProfile(company.company, c.body);
+      return { company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools };
+    },
+    'PUT /api/company/config': (c) => {
+      if (!c.body || typeof c.body !== 'object' || Array.isArray(c.body)) bad(['A configuration object is required']);
+      const next = mergeConfig(company.company, c.body);
+      bad(configProblemsFor(next, { sites: company.sites, carParks: company.carParks }));
+      const res = applyConfig(company.company, next, company.offers);
+      company.company = res.company;
+      for (const o of res.changedOffers) putOffer(o);
+      setNoUsablePtRatio(config().badPt.noUsablePtRatio);
+      return { config: config(), source: 'company' };
+    },
+    'POST /api/sites': (c) => {
+      bad(siteProblems(c.body));
+      const taken = (x: string) => company.sites.some((s) => s.id === x);
+      if (c.body.id) bad([idProblem(c.body.id, taken)]);
+      const site = siteOf(c.body, c.body.id ?? newId(c.body.name, taken, 'site'));
+      company.sites = [...company.sites, site];
+      const cc = company.company;
+      if (!config().defaultSiteId && cc.config) company.company = { ...cc, config: { ...cc.config, defaultSiteId: site.id } };
+      return site;
+    },
+    'PUT /api/sites/:id': (c) => {
+      if (!company.sites.some((s) => s.id === c.params.id)) notFound(`site ${c.params.id}`);
+      bad(siteProblems(c.body));
+      const site = siteOf(c.body, c.params.id!);
+      company.sites = company.sites.map((s) => (s.id === site.id ? site : s));
+      return site;
+    },
+    'DELETE /api/sites/:id': (c) => {
+      const site = company.sites.find((s) => s.id === c.params.id) ?? notFound(`site ${c.params.id}`);
+      const parks = company.carParks.filter((x) => x.siteId === site.id).length;
+      const staff = employees.filter((e) => e.siteId === site.id).length;
+      if (parks || staff) throw new HttpError(409, 'siteInUse', `${site.name} still has ${parks} car parks and ${staff} employees: move or remove them first`);
+      company.sites = company.sites.filter((s) => s.id !== site.id);
+      return { ok: true };
+    },
+    'DELETE /api/carparks/:id': (c) => {
+      const cp = company.carParks.find((x) => x.id === c.params.id) ?? notFound(`car park ${c.params.id}`);
+      const ids = new Set(company.pools.filter((p) => p.carParkId === cp.id).map((p) => p.id));
+      const grants = state.grants.filter((g) => g.poolId && ids.has(g.poolId) && (g.endedOn ?? g.to) >= today()).length;
+      const bookings = state.bookings.filter((b) => b.carParkId === cp.id && b.date >= today() && b.status === 'granted').length;
+      const rounds = state.rounds.filter((r) => r.kind !== 'daily' && r.carParkIds.includes(cp.id)).length;
+      if (grants || bookings || rounds) throw new HttpError(409, 'carParkInUse', `${cp.name} has ${grants} running permits, ${bookings} booked days and ${rounds} rounds: it cannot be removed`);
+      company.pools = company.pools.filter((p) => p.carParkId !== cp.id);
+      company.carParks = company.carParks.filter((x) => x.id !== cp.id);
+      for (const o of company.offers) if (o.carParkIds.includes(cp.id)) putOffer({ ...o, carParkIds: o.carParkIds.filter((x) => x !== cp.id) });
+      return { ok: true };
+    },
+    'GET /api/round-policies': () => company.roundPolicies,
+    'PUT /api/round-policies/:id': (c) => {
+      const id = c.params.id!;
+      if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(id)) bad(['A policy id is lower case letters, digits and dashes']);
+      const p = { ...c.body, id, lotterySeed: c.body?.lotterySeed ?? company.roundPolicies.find((x) => x.id === id)?.lotterySeed ?? 1 };
+      bad(policyProblems(p, company.pools));
+      company.roundPolicies = [...company.roundPolicies.filter((x) => x.id !== id), p];
+      state.rounds = state.rounds.map((r) => (r.policy.id === id && r.status !== 'published' ? policyIntoRound(r, p) : r));
+      return p;
+    },
+    'PUT /api/exclusivity-groups': (c) => {
+      bad(groupProblems(c.body, company.offers));
+      company.exclusivityGroups = c.body;
+      for (const o of company.offers) {
+        const g = c.body.find((x: { offerIds: string[] }) => x.offerIds.includes(o.id))?.id;
+        if (g !== o.exclusivityGroupId) {
+          const { exclusivityGroupId: _old, ...rest } = o;
+          putOffer(g ? { ...rest, exclusivityGroupId: g } : rest);
+        }
+      }
+      return company.exclusivityGroups;
+    },
+    'POST /api/rounds': (c) => {
+      const b = c.body;
+      if (b?.kind !== 'yearly') bad(['Only the yearly round of a site is created here (daily rounds are made by the clock)']);
+      const site = company.sites.find((s) => s.id === b.siteId) ?? notFound(`site ${b.siteId}`);
+      const policy = company.roundPolicies.find((p) => p.id === b.policyId) ?? bad([`policy ${b.policyId} does not exist`]);
+      const offer = b.offerId ? (offerById.get(b.offerId) ?? notFound(`offer ${b.offerId}`)) : company.offers.find((o) => o.type === 'yearlyPermit' && o.active && o.siteIds.includes(site.id));
+      if (!offer) bad([`No active yearly permit offer at ${site.name}: add one first`]);
+      const yearly = company.pools.filter((p) => poolPurposeOf(p) === 'yearly');
+      const parks = b.carParkIds ?? company.carParks.filter((x) => x.siteId === site.id && yearly.some((p) => p.carParkId === x.id)).map((x) => x.id);
+      if (!parks.length) bad([`${site.name} has no car park with a yearly pool`]);
+      const year = b.covers.from.slice(0, 4);
+      const taken = (x: string) => state.rounds.some((r) => r.id === x);
+      if (b.id) bad([idProblem(b.id, taken)]);
+      const round: Round = {
+        id: b.id ?? newId(`round-yearly-${year}-${site.id}`, taken, 'round'),
+        kind: 'yearly',
+        offerId: offer!.id,
+        name: b.name ?? { fr: `Abonnements annuels ${year}, ${site.name}`, en: `Yearly permits ${year}, ${site.name}`, de: `Jahresbewilligungen ${year}, ${site.name}`, it: `Permessi annuali ${year}, ${site.name}` },
+        carParkIds: parks,
+        siteId: site.id,
+        opensAt: b.opensAt,
+        closesAt: b.closesAt,
+        runsAt: b.runsAt,
+        covers: { ...b.covers },
+        status: 'open',
+        policy: clone(policy!),
+        capacity: b.capacity ?? yearly.filter((p) => parks.includes(p.carParkId)).reduce((a, p) => a + p.spaces, 0),
+        overrides: [],
+      };
+      state.rounds.push(round);
+      return round;
     },
   };
   for (const [key, task] of Object.entries(PENDING_ROUTES) as [RouteKey, string][]) {

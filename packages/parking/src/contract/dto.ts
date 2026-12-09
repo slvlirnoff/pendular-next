@@ -7,6 +7,9 @@ import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteMode, CommuteRecord, HectaresFile } from '../fixtures.js';
 import type {
   RequestStatus,
+  CarParkId,
+  Lang,
+  OfferId,
   AddressChangeRequest,
   Booking,
   CarPark,
@@ -115,7 +118,8 @@ export interface CompanySetup {
   pools: SpacePool[];
 }
 
-export type CarParkInput = Omit<CarPark, 'id'> & { pools: Omit<SpacePool, 'id' | 'carParkId'>[] };
+/** `id` (T16): the desk may name a new car park's id (a slug, unused); absent = made from the name. Ignored on PUT. */
+export type CarParkInput = Omit<CarPark, 'id'> & { id?: CarParkId; pools: Omit<SpacePool, 'id' | 'carParkId'>[] };
 
 // ---------------------------------------------------------------------------------------------
 // A1 inbox
@@ -464,6 +468,15 @@ export type UploadColumn =
   | 'grade'
   | 'hiredOn'
   | 'shift'
+  /** T16: HR columns the company maps at onboarding (CompanyConfig.hrFields). */
+  | 'language'
+  | 'workdays'
+  | 'start'
+  | 'end'
+  | 'onCall'
+  | 'shiftWork'
+  | 'companyCar'
+  | 'reducedMobility'
   | 'ignore';
 
 export interface UploadBody {
@@ -1068,6 +1081,82 @@ export interface MessageThread {
   waitingOn: 'desk' | 'employee' | null;
   /** Unread for the caller. */
   unread: number;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Company onboarding (T16)
+// ---------------------------------------------------------------------------------------------
+
+/** PUT /api/company: who the company is. Its rules are in `CompanyConfig` (PUT /api/company/config). */
+export interface CompanyProfileBody {
+  name: string;
+  legalEntities: string[];
+  /** 1 = January. */
+  fiscalYearStartMonth: number;
+  languages: Lang[];
+}
+
+/** POST /api/sites, PUT /api/sites/:id. `id` on POST: a slug, unused; absent = made from the name. */
+export type SiteInput = Omit<Site, 'id'> & { id?: SiteId };
+
+/** POST /api/demo/blank: start onboarding from an empty company (demo only; POST /api/demo/reset goes back). */
+export interface BlankCompanyBody {
+  name: string;
+  /** A slug; absent = made from the name. */
+  id?: string;
+}
+
+/** POST /api/rounds: the yearly round of a site, its tiers copied from a saved policy. */
+export interface CreateRoundBody {
+  kind: 'yearly';
+  siteId: SiteId;
+  /** The tier policy (GET /api/round-policies) the round starts from. */
+  policyId: string;
+  /** The permit offer it decides; absent = the active yearly permit of the site. */
+  offerId?: OfferId;
+  name?: Localized;
+  /** The year granted. */
+  covers: { from: IsoDate; to: IsoDate };
+  opensAt: IsoDateTime;
+  closesAt: IsoDateTime;
+  runsAt: IsoDateTime;
+  /** Spaces handed out; absent = the yearly pools of the site's car parks. */
+  capacity?: number;
+  /** Car parks of the round; absent = every car park of the site with a yearly pool. */
+  carParkIds?: CarParkId[];
+  /** A slug, unused; absent = made from the site and year. */
+  id?: string;
+}
+
+/** One onboarding step, in the order the wizard asks (T16). */
+export type OnboardingStepId = 'company' | 'sites' | 'rules' | 'carParks' | 'slots' | 'offers' | 'tiers' | 'hr' | 'employees';
+
+/**
+ * Something to fix or check before going live. `key` is a desk i18n key (`d.onb.p.<key>`) with
+ * its `params`; `text` the English sentence. `level` "fix" blocks going live; "check" does not.
+ */
+export interface OnboardingProblem {
+  key: string;
+  params?: Record<string, string | number>;
+  text: string;
+  level: 'fix' | 'check';
+}
+
+export interface OnboardingStep {
+  id: OnboardingStepId;
+  /** done: nothing to fix; todo: nothing entered yet; fix: something blocks; check: worth a look. */
+  state: 'done' | 'todo' | 'fix' | 'check';
+  /** What the step holds ("sites: 2", "offers: 9"), for the step list. */
+  counts: Record<string, number>;
+  problems: OnboardingProblem[];
+}
+
+/** GET /api/onboarding: every step's state and the review page. */
+export interface OnboardingView {
+  companyName: string;
+  steps: OnboardingStep[];
+  /** No step has a "fix" problem. */
+  ready: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------

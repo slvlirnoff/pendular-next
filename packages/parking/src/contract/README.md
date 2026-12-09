@@ -156,6 +156,34 @@ before C1. What moved and where it is read:
   (`hrFields[key].source = 'none'`, or left out once any field is mapped).
 - Additive type changes: `OfferSubsidy.itemCaps`, `per: 'day'`, `CompanyConfig.carpool.crewMax`,
   `holidayCalendar.closingDays`, `badPt.noUsablePtRatio`, `shuttle`, `geocoders`.
+## Company onboarding (T16, 9 Dec 2026)
+
+Desk screen A12 (`#onboarding/<step>`): company, sites, rules (`CompanyConfig`), car parks and pools,
+slots (names and hours only until the slot review D2), offers and exclusivity groups, tier policies
+and the yearly round of each site, HR field mapping, staff file, review. Shared checks in
+`contract/onboarding.ts` (API and mock answer alike); `contract/onboardingDemo.ts` lists the calls that
+rebuild Demo SA from an empty company (an API test runs them and compares with `data/demo`;
+`pnpm demo:onboard` runs them against a running API; Reset brings the seeded demo back).
+
+| Route | What |
+|---|---|
+| `GET /api/onboarding` | `OnboardingView`: each step's state (`todo`, `fix`, `check`, `done`), counts and problems (`d.onb.p.<key>` + English `text`); `ready` = nothing to fix |
+| `POST /api/demo/blank` | Empty company to onboard (`{ name, id? }`): desk users and clock kept, every list empty. Demo only |
+| `PUT /api/company` | `CompanyProfileBody`: name, legal entities, fiscal year start, languages |
+| `PUT /api/company/config` | **Merges** the body's top-level keys over the company's own values (each step sends its group), checks with `companyConfigProblems` + `configProblemsFor` (time zone, slots, HR sources and columns, ids of the default site and main car park…), then re-runs `offersWithConfig` and rewrites the stored offers **in place** (no new version) and moves open daily rounds to the new `dailyRoundAt` |
+| `POST /api/sites`, `PUT /api/sites/:id`, `DELETE /api/sites/:id` | `SiteInput` (optional `id` on POST); removal refused (409 `siteInUse`) while car parks or employees remain. The first site becomes `defaultSiteId` |
+| `DELETE /api/carparks/:id` | Refused (409 `carParkInUse`) with running permits, booked days or a yearly round |
+| `GET /api/round-policies`, `PUT /api/round-policies/:id` | Tier policies rounds start from; saving one updates every round built from it that is not published (daily rounds keep their own lottery seed) |
+| `PUT /api/exclusivity-groups` | Replaces the list; `Offer.exclusivityGroupId` follows (first group naming the offer) |
+| `POST /api/rounds` | `CreateRoundBody`: the yearly round of a site from a policy (offer, car parks and capacity default from the site's yearly pools) |
+
+Additive: `CarParkInput.id?` and `POST /api/offers` `id?` (a slug, unused; for reproducible ids);
+`UploadColumn` gains `language`, `workdays`, `start`, `end`, `onCall`, `shiftWork`, `companyCar`,
+`reducedMobility`. The upload maps columns from `CompanyConfig.hrFields` for every source but
+`none` (an HR export or LDAP attribute arrives as a column of the same file), and reports a shift
+the person's site does not have (kept without it). New offers get the configuration's values
+(`offersWithConfig`) on POST/PUT as at seed.
+
 ## Messages on a request (T18, 9 Dec 2026)
 
 Rules in `contract/messages.ts`, shared by the API (`apps/parking-api/src/routes/messages.ts`, collection
@@ -368,7 +396,7 @@ Writes marked with a task are in `PENDING_ROUTES` until that task lands.
 | Route | What | Task |
 |---|---|---|
 | `GET /api/company/config` | The company configuration, `source: company` (stored in `Company.config` since C1; `derived` only for files from before C1). Desk page A11 `#company` lists it read-only with each value's source | C1 |
-| `PUT /api/company/config` | Save the configuration (onboarding) | T16 |
+| `PUT /api/company/config` | Save the configuration (onboarding) | done (T16) |
 | `GET /api/me/carpool/profile` | My carpool opt-in profile, or null | K2 |
 | `PUT /api/me/carpool/profile` | Opt in or out, role, days, windows, pick-up | K2 |
 | `GET /api/me/carpool/matches` | Opted-in colleagues who fit my route and times | K2 |

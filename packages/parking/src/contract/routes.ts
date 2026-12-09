@@ -27,6 +27,8 @@ import type {
   CarpoolProfile,
   CompanyConfig,
   RequestMessage,
+  ExclusivityGroup,
+  Site,
 } from '../types.js';
 import type {
   ProofFactsBody,
@@ -97,6 +99,11 @@ import type {
   MessageThread,
   MyCrew,
   QuotaIncreaseBody,
+  BlankCompanyBody,
+  CompanyProfileBody,
+  CreateRoundBody,
+  OnboardingView,
+  SiteInput,
 } from './dto.js';
 
 type P<K extends string> = Record<K, string>;
@@ -149,7 +156,7 @@ export interface Api {
   // A5 offers
   'GET /api/offers': R<never, never, never, OffersView>;
   'GET /api/offers/:id': R<P<'id'>, never, never, Offer>;
-  'POST /api/offers': R<never, never, Omit<Offer, 'id'>, Offer>;
+  'POST /api/offers': R<never, never, Omit<Offer, 'id'> & { id?: string }, Offer>; // T16: optional id (a slug, unused);
   'PUT /api/offers/:id': R<P<'id'>, never, Offer, Offer>;
   'POST /api/offers/:id/versions': R<P<'id'>, never, Omit<Offer, 'id'>, Offer>;
   'POST /api/eligibility/count': R<never, never, { condition: Condition | null; siteIds?: SiteId[] }, EligibilityCount>;
@@ -225,6 +232,19 @@ export interface Api {
   'GET /api/company/config': R<never, never, never, CompanyConfigView>;
   'PUT /api/company/config': R<never, never, CompanyConfig, CompanyConfigView>;
 
+  // T16: company onboarding
+  'GET /api/onboarding': R<never, never, never, OnboardingView>;
+  'POST /api/demo/blank': R<never, never, BlankCompanyBody, { ok: true }>;
+  'PUT /api/company': R<never, never, CompanyProfileBody, CompanySetup>;
+  'POST /api/sites': R<never, never, SiteInput, Site>;
+  'PUT /api/sites/:id': R<P<'id'>, never, SiteInput, Site>;
+  'DELETE /api/sites/:id': R<P<'id'>, never, never, { ok: true }>;
+  'DELETE /api/carparks/:id': R<P<'id'>, never, never, { ok: true }>;
+  'GET /api/round-policies': R<never, never, never, RoundPolicy[]>;
+  'PUT /api/round-policies/:id': R<P<'id'>, never, RoundPolicy, RoundPolicy>;
+  'PUT /api/exclusivity-groups': R<never, never, ExclusivityGroup[], ExclusivityGroup[]>;
+  'POST /api/rounds': R<never, never, CreateRoundBody, Round>;
+
   // X0 / K0: carpool, driver-led crews (K2 fills)
   'GET /api/me/carpool/profile': R<never, never, never, CarpoolProfile | null>;
   'PUT /api/me/carpool/profile': R<never, never, CarpoolProfileBody, CarpoolProfile>;
@@ -248,7 +268,7 @@ export interface Api {
 export type RouteKey = keyof Api;
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
-export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'shell';
+export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'shell';
 
 export interface RouteInfo {
   key: RouteKey;
@@ -345,6 +365,17 @@ export const ROUTES: RouteInfo[] = [
   route('PUT /api/me/survey', ['E6'], 'Save my answers'),
   route('GET /api/company/config', ['A4', 'shell'], 'The company configuration: every company rule in one object'),
   route('PUT /api/company/config', ['A4'], 'Save the company configuration (onboarding, T16)'),
+  route('GET /api/onboarding', ['A12'], 'Onboarding: each step with what it holds and what to fix (T16)'),
+  route('POST /api/demo/blank', ['A12', 'shell'], 'Start from an empty company to run the onboarding (demo only)'),
+  route('PUT /api/company', ['A12'], 'Company name, legal entities, fiscal year, languages (T16)'),
+  route('POST /api/sites', ['A12'], 'Add a site (T16)'),
+  route('PUT /api/sites/:id', ['A12'], 'Change a site: address, hours, arrival window, shifts (T16)'),
+  route('DELETE /api/sites/:id', ['A12'], 'Remove a site with no car park and no employee (T16)'),
+  route('DELETE /api/carparks/:id', ['A4', 'A12'], 'Remove a car park with no permit, booking or round (T16)'),
+  route('GET /api/round-policies', ['A3', 'A12'], 'Saved tier policies rounds start from (T16)'),
+  route('PUT /api/round-policies/:id', ['A3', 'A12'], 'Save a tier policy; rounds not yet published that use it follow (T16)'),
+  route('PUT /api/exclusivity-groups', ['A5', 'A12'], 'Replace the exclusivity groups ("one of" offers) (T16)'),
+  route('POST /api/rounds', ['A3', 'A12'], 'Create the yearly round of a site from a tier policy (T16)'),
   route('GET /api/me/carpool/profile', ['E2'], 'My carpool opt-in profile, or null'),
   route('PUT /api/me/carpool/profile', ['E2'], 'Opt in or out of carpooling, role, days, windows, pick-up'),
   route('GET /api/me/carpool/matches', ['E2', 'E3'], 'Opted-in colleagues who fit my route and times (first name + initial, area)'),
@@ -366,7 +397,6 @@ export const ROUTES: RouteInfo[] = [
  * task. Delete an entry when its task lands.
  */
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
-  'PUT /api/company/config': 'T16',
   'POST /api/me/quota-increase': 'C1',
   'POST /api/desk/carpool/nudge': 'K4',
 };

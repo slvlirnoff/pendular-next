@@ -58,20 +58,34 @@ const GUESS: Record<string, UploadColumn> = {
   grade: 'grade', classe: 'grade', stufe: 'grade',
   hiredon: 'hiredOn', entree: 'hiredOn', dateentree: 'hiredOn', eintritt: 'hiredOn', startdate: 'hiredOn',
   shift: 'shift', horaire: 'shift', schicht: 'shift',
+  // T16: more HR columns
+  language: 'language', langue: 'language', sprache: 'language', lingua: 'language',
+  workdays: 'workdays', jours: 'workdays', arbeitstage: 'workdays',
+  start: 'start', debut: 'start', arrivee: 'start', beginn: 'start',
+  end: 'end', fin: 'end', depart: 'end', ende: 'end',
+  oncall: 'onCall', piquet: 'onCall', pikett: 'onCall',
+  shiftwork: 'shiftWork', travailenequipe: 'shiftWork', schichtarbeit: 'shiftWork',
+  companycar: 'companyCar', voituredeservice: 'companyCar', geschaftswagen: 'companyCar', firmenwagen: 'companyCar',
+  reducedmobility: 'reducedMobility', mobilitereduite: 'reducedMobility',
 };
 
 /** Upload columns the HR mapping names, by normalised column name (C1). */
-const HR_TO_UPLOAD: Partial<Record<HrFieldKey, UploadColumn>> = { department: 'department', costCentre: 'costCentre', contractPct: 'contractPct', grade: 'grade', hiredOn: 'hiredOn', workPattern: 'shift' };
+const HR_TO_UPLOAD: Partial<Record<HrFieldKey, UploadColumn>> = { department: 'department', costCentre: 'costCentre', contractPct: 'contractPct', grade: 'grade', hiredOn: 'hiredOn', workPattern: 'shift', seniorityYears: 'hiredOn', onCall: 'onCall', shiftWork: 'shiftWork', companyCar: 'companyCar', reducedMobility: 'reducedMobility' };
+/**
+ * Upload columns the HR mapping names, by normalised column name (C1). T16: an HR export or LDAP
+ * attribute that reaches the tool as a column of the same file counts too.
+ */
 export function hrColumns(map: Partial<Record<HrFieldKey, HrFieldMapping>>): Record<string, UploadColumn> {
   const out: Record<string, UploadColumn> = {};
   for (const [k, m] of Object.entries(map) as [HrFieldKey, HrFieldMapping][]) {
     const col = HR_TO_UPLOAD[k];
-    if (col && m?.source === 'upload' && m.column) out[norm(m.column)] = col;
+    if (col && m && m.source !== 'none' && m.column && !out[norm(m.column)]) out[norm(m.column)] = col;
   }
   return out;
 }
 
 const WEEK: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
+const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
 export const employeeRoutes: Handlers = {
   'GET /api/employees': ({ svc, who, query: q }) => {
@@ -168,19 +182,39 @@ export const employeeRoutes: Handlers = {
       out.geocoded[home.quality]++;
       const shiftId = col(row, 'shift') || old?.workPattern.shiftId;
       const shift = shiftId ? site.shifts.find((s) => s.id === shiftId || norm(s.name.fr) === norm(shiftId)) : undefined;
+      // T16: a shift the site does not have is reported; the person is kept with their hours.
+      if (shiftId && !shift && col(row, 'shift')) out.errors.push({ line, message: `Shift "${shiftId}" is not a shift of ${site.name} (known: ${site.shifts.map((x) => x.id).join(', ') || 'none'}); kept without a shift` });
+      const yes = (c: UploadColumn, was: boolean | undefined): boolean | undefined => {
+        const v = norm(col(row, c));
+        if (!v) return was;
+        return ['1', 'yes', 'oui', 'ja', 'si', 'true', 'x', 'y', 'o'].includes(v);
+      };
+      const days = col(row, 'workdays')
+        .toLowerCase()
+        .split(/[\s,;/|]+/)
+        .map((d) => d.slice(0, 3))
+        .filter((d): d is Weekday => (WEEKDAYS as string[]).includes(d));
+      const lang = col(row, 'language').toLowerCase().slice(0, 2);
+      const time = (c: UploadColumn) => (/^\d{1,2}:\d{2}$/.test(col(row, c)) ? col(row, c).padStart(5, '0') : '');
+      const basePattern = shift ? { weekdays: shift.weekdays, start: shift.start, end: shift.end, shiftId: shift.id } : (old?.workPattern ?? { weekdays: WEEK, start: site.arrivalWindow.to, end: '17:00' });
+      const workPattern = shift ? basePattern : { ...basePattern, ...(days.length ? { weekdays: days } : {}), ...(time('start') ? { start: time('start') } : {}), ...(time('end') ? { end: time('end') } : {}) };
+      const onCall = yes('onCall', old?.hr.onCall);
+      const shiftWork = yes('shiftWork', old?.hr.shiftWork);
+      const companyCar = yes('companyCar', old?.hr.companyCar);
+      const reducedMobility = yes('reducedMobility', (old?.hr as { reducedMobility?: boolean } | undefined)?.reducedMobility);
       const e: Employee = {
         id,
         firstName: col(row, 'firstName') || old?.firstName || '',
         lastName: col(row, 'lastName') || old?.lastName || '',
         email: col(row, 'email') || old?.email || '',
-        language: old?.language ?? 'fr',
+        language: (['fr', 'de', 'it', 'en'] as const).find((l) => l === lang) ?? old?.language ?? 'fr',
         siteId: site.id,
         department: col(row, 'department') || old?.department || '',
         costCentre: col(row, 'costCentre') || old?.costCentre || '',
         contractPct,
-        workPattern: shift ? { weekdays: shift.weekdays, start: shift.start, end: shift.end, shiftId: shift.id } : (old?.workPattern ?? { weekdays: WEEK, start: site.arrivalWindow.to, end: '17:00' }),
+        workPattern,
         home,
-        hr: { ...(old?.hr ?? { grade: '', seniorityYears: 0, hiredOn: '', onCall: false, shiftWork: false, companyCar: false }), ...(col(row, 'grade') ? { grade: col(row, 'grade') } : {}), ...(col(row, 'hiredOn') ? { hiredOn: col(row, 'hiredOn'), seniorityYears: Math.max(0, Number(svc.today().slice(0, 4)) - Number(col(row, 'hiredOn').slice(0, 4))) } : {}), ...(shift ? { shiftWork: true } : {}) },
+        hr: { ...(old?.hr ?? { grade: '', seniorityYears: 0, hiredOn: '', onCall: false, shiftWork: false, companyCar: false }), ...(col(row, 'grade') ? { grade: col(row, 'grade') } : {}), ...(col(row, 'hiredOn') ? { hiredOn: col(row, 'hiredOn'), seniorityYears: Math.max(0, Number(svc.today().slice(0, 4)) - Number(col(row, 'hiredOn').slice(0, 4))) } : {}), ...(shift ? { shiftWork: true } : {}), ...(onCall !== undefined ? { onCall } : {}), ...(shiftWork !== undefined ? { shiftWork: shiftWork || !!shift } : {}), ...(companyCar !== undefined ? { companyCar } : {}), ...(reducedMobility !== undefined ? { reducedMobility } : {}) },
         declared: old?.declared ?? {},
         ...(old?.persona ? { persona: old.persona } : {}),
       };

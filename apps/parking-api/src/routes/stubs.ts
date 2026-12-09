@@ -20,7 +20,7 @@ export const stubRoutes: Handlers = {
 
   // X0
   'GET /api/company/config': ({ svc }) => ({ config: companyConfigOf(svc.db.meta.company), source: svc.db.meta.company.config ? 'company' : 'derived' }),
-  'PUT /api/company/config': ({ svc, who }) => (svc.deskWrite(who), pending('PUT /api/company/config')),
+  // PUT /api/company/config: T16, routes/onboarding.ts.
   'POST /api/desk/carpool/nudge': ({ svc, who }) => (svc.deskWrite(who), pending('POST /api/desk/carpool/nudge')),
   'POST /api/me/quota-increase': ({ svc, who }) => (svc.employeeOf(who), pending('POST /api/me/quota-increase')),
 };

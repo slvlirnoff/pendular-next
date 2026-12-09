@@ -145,7 +145,7 @@ function financeView(svc: Service, month: string): FinanceView {
 export const reportRoutes: Handlers = {
   'GET /api/occupancy': ({ svc, who, query }) => {
     svc.deskRead(who);
-    const carParkId = query.get('carParkId') ?? svc.db.all('carParks')[0]!.id;
+    const carParkId = query.get('carParkId') ?? svc.db.all('carParks')[0]?.id ?? notFound('car park (none yet: add one in onboarding)');
     svc.db.get('carParks', carParkId) ?? notFound(`car park ${carParkId}`);
     const from = dateParam(query, 'from', svc.today());
     const to = query.get('to') ?? addDays(from, 4);
@@ -155,14 +155,14 @@ export const reportRoutes: Handlers = {
   },
   'GET /api/occupancy/gate': ({ svc, who, query }) => {
     svc.deskRead(who);
-    const carParkId = query.get('carParkId') ?? svc.db.all('carParks')[0]!.id;
+    const carParkId = query.get('carParkId') ?? svc.db.all('carParks')[0]?.id ?? notFound('car park (none yet: add one in onboarding)');
     const date = dateParam(query, 'date', svc.today());
     if (!DATE.test(date)) badRequest('date is YYYY-MM-DD');
     return { carParkId, date, rows: gate(svc, carParkId, date).map(({ arrival: _a, leaves: _l, ...r }) => r) };
   },
   'GET /api/exports/access.csv': ({ svc, who, query }) => {
     svc.deskRead(who);
-    const carParkId = query.get('carParkId') ?? svc.db.all('carParks')[0]!.id;
+    const carParkId = query.get('carParkId') ?? svc.db.all('carParks')[0]?.id ?? notFound('car park (none yet: add one in onboarding)');
     const date = dateParam(query, 'date', svc.today());
     if (!DATE.test(date)) badRequest('date is YYYY-MM-DD');
     return toCsv(['date', 'carParkId', 'arrival', 'departure', 'plate', 'employeeId', 'name', 'visitor', 'why', 'space', 'part'], gate(svc, carParkId, date).map((r) => [date, carParkId, r.arrival, r.leaves, r.plate, r.employeeId, r.name, r.visitor, r.why, r.space, r.part]));

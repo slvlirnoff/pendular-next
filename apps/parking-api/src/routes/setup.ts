@@ -6,8 +6,8 @@ import { engine } from '../domain/engine.js';
 import { HttpError, badRequest, conflict, notFound, type Service } from '../service.js';
 import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
-import { editInPlace, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
-import type { OfferVersionInfo } from '@pareto/parking/contract';
+import { offersWithConfig, editInPlace, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
+import { idProblem, type OfferVersionInfo } from '@pareto/parking/contract';
 
 /** Every offer's versions with how many requests and running grants each has (T7). */
 function versionInfos(svc: Service): OfferVersionInfo[] {
@@ -82,7 +82,7 @@ function checkOffer(svc: Service, body: Partial<Offer> | undefined, id: string):
   if (typeof calendar !== 'object' || typeof calendar.period !== 'string') badRequest('calendar.period is required');
   const eligibility = body.eligibility ?? null;
   if (eligibility !== null && typeof eligibility !== 'object') badRequest('eligibility is a condition or null');
-  return {
+  const offer = {
     ...body,
     id,
     type: body.type!,
@@ -97,6 +97,8 @@ function checkOffer(svc: Service, body: Partial<Offer> | undefined, id: string):
     declaredFields: Array.isArray(body.declaredFields) ? body.declaredFields : [],
     active: body.active === true,
   } as Offer;
+  // T16: values the company configuration owns (daily round time, release credit) as on every served offer.
+  return offersWithConfig([offer], svc.config)[0]!;
 }
 
 function personalOnly(c: Condition): boolean {
@@ -137,9 +139,15 @@ export const setupRoutes: Handlers = {
     svc.deskWrite(who);
     const b = checkCarPark(body);
     svc.site(b.siteId);
+    // T16: the desk may name the id (onboarding reproduces a company with its own ids).
     let id = slug(b.name);
     for (let i = 2; svc.db.get('carParks', id); i++) id = `${slug(b.name)}-${i}`;
-    const { pools, ...rest } = b;
+    if (b.id) {
+      const bad = idProblem(b.id, (x) => !!svc.db.get('carParks', x));
+      if (bad) badRequest(bad);
+      id = b.id;
+    }
+    const { pools, id: _asked, ...rest } = b;
     const cp: CarPark = { ...rest, id };
     svc.db.put('carParks', cp);
     for (const p of pools) svc.db.put('pools', { ...p, id: `${id}-${p.category}`, carParkId: id } as SpacePool);
@@ -150,7 +158,7 @@ export const setupRoutes: Handlers = {
     const old = svc.db.get('carParks', params.id) ?? notFound(`car park ${params.id}`);
     const b = checkCarPark(body);
     svc.site(b.siteId);
-    const { pools, ...rest } = b;
+    const { pools, id: _ignored, ...rest } = b;
     const cp: CarPark = { ...old, ...rest, id: old.id };
     const keep = new Set(pools.map((p) => `${cp.id}-${p.category}`));
     const drop = svc.db.all('pools').filter((x) => x.carParkId === cp.id && !keep.has(x.id));
@@ -169,6 +177,12 @@ export const setupRoutes: Handlers = {
     if (!body?.name?.fr) badRequest('name.fr is required');
     let id = slug(body.name.en ?? body.name.fr);
     for (let i = 2; svc.db.get('offers', id); i++) id = `${slug(body.name.en ?? body.name.fr)}-${i}`;
+    // T16: the desk may name the id (onboarding reproduces a company with its own ids).
+    if (typeof body.id === 'string' && body.id) {
+      const bad = idProblem(body.id, (x) => !!svc.db.get('offers', x));
+      if (bad) badRequest(bad);
+      id = body.id;
+    }
     return svc.db.put('offers', checkOffer(svc, body, id));
   },
   'PUT /api/offers/:id': ({ svc, who, params, body }) => {

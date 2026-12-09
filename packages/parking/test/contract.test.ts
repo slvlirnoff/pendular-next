@@ -18,7 +18,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const ines = fx.employees.personas.badPt;
   const [, path] = key.split(' ') as [string, string];
   const fill = path
-    .replace(':id', key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') ? ines : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : req.id)
+    .replace(':id', key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') ? ines : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : req.id)
     .replace(':employeeId', ines)
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq');
@@ -32,7 +32,16 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   };
   const bodies: Partial<Record<RouteKey, unknown>> = {
     'POST /api/demo/clock': { now: '2026-12-09T15:00:00+01:00' },
-    'POST /api/carparks': { ...cp, pools: [] },
+    'POST /api/carparks': { ...cp, id: undefined, pools: [] },
+    // T16
+    'PUT /api/company': { name: 'Demo SA', legalEntities: ['Demo SA'], fiscalYearStartMonth: 1, languages: ['fr', 'en'] },
+    'PUT /api/company/config': { dailyRoundAt: '15:00' },
+    'POST /api/sites': { ...fx.company.sites[0]!, id: 'morges', name: 'Morges' },
+    'PUT /api/sites/:id': { ...fx.company.sites[0]!, id: undefined },
+    // Pools of the policy that the PUT /api/carparks sample above leaves (it keeps only a yearly pool).
+    'PUT /api/round-policies/:id': { ...fx.company.roundPolicies[0]!, tiers: fx.company.roundPolicies[0]!.tiers.map((t) => ({ ...t, poolIds: ['lhq-garage-yearly'] })) },
+    'PUT /api/exclusivity-groups': fx.company.exclusivityGroups,
+    'POST /api/rounds': { kind: 'yearly', siteId: 'renens', policyId: fx.company.roundPolicies[0]!.id, covers: { from: '2027-01-01', to: '2027-12-31' }, opensAt: '2026-10-01T00:00:00+01:00', closesAt: '2026-10-31T23:59:00+01:00', runsAt: '2026-11-15T06:00:00+01:00' },
     'PUT /api/carparks/:id': { ...cp, pools: [{ category: 'yearly', spaces: 10 }] },
     'POST /api/desk/decide': { requestIds: [req.id], decision: 'grant', reason: 'ok' },
     'PUT /api/rounds/:id/policy': round.policy,
@@ -143,12 +152,22 @@ describe('contract', () => {
         s.url = s.url.replace(':mid', (m.body as { id: string }).id);
         s.headers = persona('reducedMobility');
       }
+      if (r.key === 'POST /api/demo/blank') {
+        const fresh = createFixtureApi(fx);
+        expect((await fresh.handle({ method: 'POST', url: s.url, headers: desk, body: { name: 'Acme' } })).status).toBe(200);
+        continue;
+      }
       const res = await api.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
       if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]!.id;
       if (r.key === 'POST /api/me/releases') made.release = (res.body as { id: string }[])[0]!.id;
       // The PDF report is drawn by the API (pdfkit, node only): the mock says so with a 501.
       if (r.key === 'GET /api/exports/report.pdf') {
         expect(res.status).toBe(501);
+        continue;
+      }
+      // T16: removing a site or car park still in use is refused; emptying the company is checked alone below.
+      if (r.key === 'DELETE /api/sites/:id' || r.key === 'DELETE /api/carparks/:id') {
+        expect(res.status, r.key).toBe(409);
         continue;
       }
       // X0: writes whose task has not landed answer 501 naming it.
