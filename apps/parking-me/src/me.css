@@ -80,3 +80,6 @@
 .me-score { display: flex; flex-direction: column; gap: 4px; }
 .me-score-row { display: grid; grid-template-columns: 1fr 80px 44px; gap: 8px; align-items: center; font-size: 12px; }
 .me-score-row > .pd-k { text-align: right; }
+
+/* T11 proof upload: what was sent */
+.me-up-ok { color: var(--success); }

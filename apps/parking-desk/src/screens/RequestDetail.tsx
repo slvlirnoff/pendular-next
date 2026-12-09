@@ -9,6 +9,7 @@ import { fmtDate, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
 import { fieldLabel } from '../lib/rules.js';
 import { arriveBy, pathsLink } from '../lib/paths.js';
 import { DocSelect, ReasonPill } from './Inbox.js';
+import { ProofViewer } from '../components/ProofViewer.js';
 
 const MODES: CommuteMode[] = ['car', 'pt', 'parkRail', 'ebike', 'bike', 'walk'];
 
@@ -160,7 +161,8 @@ function Declared({ d, names }: { d: Detail; names: Record<string, string> }) {
   if (dec.dependants !== undefined) rows.push([t('d.request.dependants'), String(dec.dependants)]);
   if (dec.businessCarUse !== undefined) rows.push([t('d.request.businessCar'), dec.businessCarUse ? t('d.yes') : t('d.no')]);
   if (r.carpool) rows.push([t('d.request.partners'), r.carpool.partners.map((p) => `${names[p.employeeId] ?? p.employeeId} ${p.confirmed ? '✓' : `(${t('d.request.notConfirmed')})`}`).join(', ')]);
-  if (rows.length === 0 && r.proofs.length === 0) return null;
+  const readOnly = useReadOnly();
+  if (rows.length === 0 && r.proofs.length === 0 && !r.appeal?.proofs.length) return null;
   return (
     <section className="pd-card">
       <h2 style={{ marginBottom: 10 }}>{t('d.request.declared')}</h2>
@@ -171,24 +173,7 @@ function Declared({ d, names }: { d: Detail; names: Record<string, string> }) {
           ))}
         </div>
       ) : null}
-      {r.proofs.length ? (
-        <ul style={{ margin: 0, paddingLeft: 18 }}>
-          {r.proofs.map((p) => (
-            <li key={p.id}>
-              {t(`d.doc.${p.kind}`)}: {p.fileName} <span className="pd-k">{fmtDate(p.uploadedAt, lang)}</span>{' '}
-              {p.checkedAt ? (
-                <span className="pd-pill" style={{ background: p.ok ? 'var(--success-tint)' : 'var(--signal-tint)', color: p.ok ? 'var(--success)' : 'var(--signal)' }}>
-                  {p.ok ? t('d.request.proofOk') : t('d.request.proofBad')}
-                </span>
-              ) : (
-                <span className="pd-pill" style={{ background: 'var(--signal-tint)', color: 'var(--signal)' }}>
-                  {t('d.request.proofToCheck')}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {r.proofs.length || r.appeal?.proofs.length ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} /> : null}
     </section>
   );
 }

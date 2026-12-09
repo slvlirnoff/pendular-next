@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { CompanySetup, MyOffer } from '@pareto/parking/contract';
+import type { CompanySetup, MyOffer, ProofInput } from '@pareto/parking/contract';
 import type { DocumentKind } from '@pareto/parking';
 import { formatChf, href, Show, useApi, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
 import { askWhere, defaultPeriod, documentsAsked, emptyForm, missing, priceLine, requestBody, sortOffers, type RequestForm } from '../lib/offers.js';
 import { fmtDay, useAct } from '../lib/ui.js';
+import { ProofField } from '../lib/upload.js';
 
 const STATUS_LOOK: Record<MyOffer['status'], [string, string]> = {
   held: ['var(--accent-tint)', 'var(--accent)'],
@@ -165,7 +166,6 @@ function HeldActions({ m }: { m: MyOffer }) {
   return <p className="pd-k">{t('m.offers.held')}</p>;
 }
 
-const DOC_ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic';
 
 function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; today: string; onSent(text: string): void }) {
   const { t, l, lang } = useI18n();
@@ -177,7 +177,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
   const users = useRoute('GET /api/demo/users', {});
   const miss = missing(m, f);
   const set = (p: Partial<RequestForm>) => setF({ ...f, ...p });
-  const setProof = (kind: DocumentKind, fileName: string | undefined) => set({ proofs: [...f.proofs.filter((p) => p.kind !== kind), ...(fileName ? [{ kind, fileName }] : [])] });
+  const setProof = (kind: DocumentKind, p: ProofInput | undefined) => set({ proofs: [...f.proofs.filter((x) => x.kind !== kind), ...(p ? [p] : [])] });
   const submit = () => {
     setTried(true);
     if (miss.length) return;
@@ -276,11 +276,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
         </fieldset>
       ) : null}
       {documentsAsked(o, f).map((d) => (
-        <label key={d}>
-          <span>{t(`m.doc.${d}`)}</span>
-          <input type="file" accept={DOC_ACCEPT} onChange={(e) => setProof(d, e.target.files?.[0]?.name)} />
-          <small className="pd-k">{t('m.form.docHelp')}</small>
-        </label>
+        <ProofField key={d} kind={d} label={t(`m.doc.${d}`)} value={f.proofs.find((p) => p.kind === d)} onChange={(p) => setProof(d, p)} />
       ))}
       {m.givesUp.length ? (
         <label className="me-check">

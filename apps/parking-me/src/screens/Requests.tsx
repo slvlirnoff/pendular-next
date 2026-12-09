@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import type { MyRequest } from '@pareto/parking/contract';
+import type { MyRequest, ProofInput } from '@pareto/parking/contract';
 import { href, Show, StatusChip, useI18n, useRoute } from '@pareto/parking-ui';
 import { fmtDay, useAct } from '../lib/ui.js';
+import { Attachments } from '../lib/upload.js';
 
 /**
  * E5: my requests, newest first: status, the sentence the decision gives (one I can check), my
@@ -42,6 +43,7 @@ const OPEN = new Set(['submitted', 'needsCheck', 'waitlisted']);
 function RequestCard({ r, nameOf }: { r: MyRequest; nameOf(id: string): string }) {
   const { t, l, lang } = useI18n();
   const [appealing, setAppealing] = useState(false);
+  const [files, setFiles] = useState<ProofInput[]>([]);
   const [text, setText] = useState('');
   const { busy, error, run } = useAct();
   const q = r.request;
@@ -103,7 +105,7 @@ function RequestCard({ r, nameOf }: { r: MyRequest; nameOf(id: string): string }
           onSubmit={(e) => {
             e.preventDefault();
             if (text.trim().length < 10) return;
-            void run((c) => c.call('POST /api/me/requests/:id/appeal', { params: { id: q.id }, body: { text: text.trim() } }), () => setAppealing(false));
+            void run((c) => c.call('POST /api/me/requests/:id/appeal', { params: { id: q.id }, body: { text: text.trim(), ...(files.length ? { proofs: files } : {}) } }), () => setAppealing(false));
           }}
         >
           <label>
@@ -111,6 +113,7 @@ function RequestCard({ r, nameOf }: { r: MyRequest; nameOf(id: string): string }
             <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} />
             <small className="pd-k">{t('m.req.appealHelp')}</small>
           </label>
+          <Attachments kind="other" value={files} onChange={setFiles} />
           <div className="me-row">
             <button className="pd-btn pri" type="submit" disabled={busy || text.trim().length < 10}>
               {t('m.req.appealSend')}
