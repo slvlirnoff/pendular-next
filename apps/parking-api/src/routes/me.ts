@@ -3,7 +3,7 @@ import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyO
 import type { Booking, DayPart, Employee, EmployeeId, IsoDate, MainMode, Offer, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound, dateParam } from '../service.js';
-import { L, addDays, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay } from '../util.js';
+import { L, addDays, at, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay, previousWorkingDay } from '../util.js';
 import type { Handlers } from './router.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,9 +21,51 @@ function holdingOn(svc: Service, e: Employee, date: IsoDate): DayHolding {
   }
   const b = svc.bookingsOf(e.id).find((x) => x.date === date && x.status === 'granted' && !x.visitor);
   if (b) return { kind: 'booking', carParkId: b.carParkId, ...(b.space ? { space: b.space } : {}), bookingId: b.id };
+  const asked = pendingOn(svc, e, date);
+  if (asked) return asked.state === 'requested' ? { kind: 'requested', carParkId: asked.carParkId, ...asked.ids, decidedAt: asked.decidedAt } : { kind: 'waitlisted', carParkId: asked.carParkId, ...asked.ids, position: asked.position };
   const pt = g.find((x) => x.kind === 'subsidy' && svc.db.get('offers', x.offerId)?.type === 'ptSubsidy');
   if (pt) return { kind: 'ptSubsidy', grantId: pt.id };
   return { kind: 'none' };
+}
+
+const OCCASIONAL_LIVE = new Set(['submitted', 'needsCheck', 'waitlisted']);
+
+/** When the daily round deciding a day runs: the working day before, at the company's round time. */
+function dailyDecidedAt(svc: Service, date: IsoDate, carParkId: string): string {
+  return svc.db.get('rounds', svc.dailyRoundId(date, carParkId))?.runsAt ?? at(previousWorkingDay(date, svc.holidays), svc.settings.dailyRoundAt);
+}
+
+/** Position on a day's waitlist (1 first): the booking's own, else the request's place among those still waiting. */
+function waitlistPosition(svc: Service, r: ParkingRequest | undefined, own?: number): number | null {
+  if (own) return own;
+  if (!r?.roundId) return r?.placement && r.placement.tierId === null ? r.placement.rank : null;
+  const round = svc.db.get('rounds', r.roundId);
+  const order = [...(round?.result?.waitlist ?? []), ...(round?.result?.late ?? [])].map((p) => p.requestId);
+  const waiting = order.filter((id) => svc.db.get('requests', id)?.status === 'waitlisted');
+  const ix = waiting.indexOf(r.id);
+  return ix >= 0 ? ix + 1 : r.placement && r.placement.tierId === null ? r.placement.rank : null;
+}
+
+/**
+ * A day the person asked for and that is not decided yet (T4): the pending booking, or a live
+ * one-day request that has none (seeded ones). Asked = waiting for the round or the desk;
+ * waitlisted = the round ran and no space was left.
+ */
+function pendingOn(svc: Service, e: Employee, date: IsoDate): { state: 'requested' | 'waitlisted'; carParkId: string; ids: { bookingId?: string; requestId?: string }; decidedAt: string; position: number | null } | null {
+  const b = svc.bookingsOf(e.id).find((x) => x.date === date && !x.visitor && (x.status === 'requested' || x.status === 'waitlisted'));
+  const r = b?.requestId ? svc.db.get('requests', b.requestId) : svc.requestsOf(e.id).find((x) => OCCASIONAL_LIVE.has(x.status) && x.dates?.includes(date) && svc.db.get('offers', x.offerId)?.type === 'occasional' && !svc.bookingsOf(e.id).some((y) => y.requestId === x.id && y.date === date && (y.status === 'granted' || y.status === 'cancelled')));
+  if (!b && !r) return null;
+  // The booking can stay "requested" after the round decided the request: the request says.
+  if (r && !OCCASIONAL_LIVE.has(r.status)) return null;
+  const carParkId = b?.carParkId ?? r?.carParkId ?? 'lhq-garage';
+  const waitlisted = b?.status === 'waitlisted' || r?.status === 'waitlisted';
+  return {
+    state: waitlisted ? 'waitlisted' : 'requested',
+    carParkId,
+    ids: { ...(b ? { bookingId: b.id } : {}), ...(r ? { requestId: r.id } : {}) },
+    decidedAt: b?.decidedAt ?? dailyDecidedAt(svc, date, carParkId),
+    position: waitlisted ? waitlistPosition(svc, r, b?.waitlistPosition) : null,
+  };
 }
 
 function checkDates(svc: Service, dates: unknown, allowToday = true): IsoDate[] {
@@ -36,6 +78,12 @@ function checkDates(svc: Service, dates: unknown, allowToday = true): IsoDate[] 
   }
   return [...new Set(dates as string[])].sort();
 }
+
+/** Granted requests for a period that has not ended (their grant may not exist yet). */
+const grantedAhead = (svc: Service, emp: EmployeeId, today: IsoDate) => svc.requestsOf(emp).filter((r) => r.status === 'granted' && r.period && r.period.to >= today && !r.dates?.length);
+
+/** Made after its round closed: never ranked, at the end of the waitlist. */
+const isLate = (r: ParkingRequest) => !!r.late || (r.placement?.tierId === null && r.placement.key === '–');
 
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
@@ -76,6 +124,7 @@ function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBod
     proofs: (b.proofs ?? []).map((p, i) => ({ id: `${id}-P${i + 1}`, kind: p.kind, fileName: p.fileName, uploadedAt: svc.now })),
     ...(b.carpoolPartnerIds?.length ? { carpool: { partners: b.carpoolPartnerIds.map((x) => ({ employeeId: x, confirmed: false })) } } : {}),
     ...(b.plate ? { plate: b.plate } : {}),
+    ...(b.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
     inbox: [],
     history: [{ at: svc.now, by: e.id, kind: 'submitted', status: 'submitted' }],
   };
@@ -133,6 +182,33 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
   if (b.part && !PARTS.includes(b.part)) badRequest('part is full, am, pm or shift');
   for (const p of b.carpoolPartnerIds ?? []) if (p === e.id || !svc.db.get('employees', p)) badRequest(`${p} cannot be a carpool partner`);
   if (svc.requestsOf(e.id).some((r) => r.offerId === offer.id && isLive(r) && !r.dates?.length)) conflict('alreadyAsked', 'You already have a request for this offer');
+  let switchFrom: ParkingRequest['switchFrom'];
+  if (offer.type !== 'occasional' && offer.type !== 'visitor') {
+    const today = svc.today();
+    const period = b.period ?? requestPeriod(offer, today);
+    // Already granted for that period (e.g. next year's permit): no second request.
+    const overlaps = (x: { from: IsoDate; to: IsoDate }) => x.from <= period.to && x.to >= period.from;
+    if (
+      svc.grantsOf(e.id).some((g) => g.offerId === offer.id && g.employeeId === e.id && !(g.endedOn && g.endedOn < g.from) && overlaps({ from: g.from, to: g.endedOn ?? g.to })) ||
+      grantedAhead(svc, e.id, today).some((r) => r.offerId === offer.id && overlaps(r.period!))
+    )
+      conflict('alreadyHeld', 'You already hold this offer for that period');
+    const w = windowOf(offer, today);
+    if (w && !w.open && !w.whenClosed) conflict('notOpen', `Requests open on ${w.opensOn}`);
+    if (b.period) {
+      if (!DATE.test(b.period.from) || !DATE.test(b.period.to) || b.period.to < b.period.from) badRequest('period is { from, to } as YYYY-MM-DD');
+      if (canPickStart(offer) && b.period.from <= today) badRequest('The start date is tomorrow at the earliest');
+    }
+    // A switch: what the same "one of" group holds then ends the day before the start (T4, T5).
+    const groups = svc.db.all('exclusivityGroups').filter((g) => g.rule === 'oneOf' && g.offerIds.includes(offer.id));
+    const from = period.from;
+    const held = svc.grantsOf(e.id).find((g) => g.employeeId === e.id && g.offerId !== offer.id && groups.some((x) => x.offerIds.includes(g.offerId)) && !(g.endedOn && g.endedOn < g.from) && (g.endedOn ?? g.to) >= from && g.from < from);
+    if (held) {
+      if (!b.acknowledgedGivesUp) conflict('acknowledge', `Tick that you understand: your ${svc.offer(held.offerId).name.en ?? held.offerId} ends on ${addDays(from, -1)}`);
+      b = { ...b, period };
+      switchFrom = { grantId: held.id, offerId: held.offerId, endsOn: addDays(from, -1) };
+    }
+  }
 
   if (offer.type === 'occasional' || offer.type === 'visitor') {
     const dates = checkDates(svc, b.dates);
@@ -142,7 +218,7 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
     return dates.map((d) => bookDay(svc, e, offer, carParkId, d, b.part ?? 'full').request)[0]!;
   }
 
-  const r = newRequest(svc, e, offer, b);
+  const r: ParkingRequest = { ...newRequest(svc, e, offer, b), ...(switchFrom ? { switchFrom } : {}) };
   if (offer.process === 'tieredRound') {
     // The yearly round of the period asked, at the car park asked (the next calendar year by default).
     const year = Number(svc.today().slice(0, 4)) + 1;
@@ -162,7 +238,7 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
       // Late: straight to the end of the waitlist, promoted when a permit comes back.
       const rank = (round.result?.waitlist.length ?? 0) + svc.roundRequests(round).filter((x) => x.status === 'waitlisted' && !x.placement).length + 1;
       const sentence = L(`The round has run: you are number ${rank} on the waitlist.`, `Le tour a eu lieu : vous êtes numéro ${rank} sur la liste d’attente.`);
-      return svc.db.put('requests', { ...base, roundId: round.id, status: inbox.length ? 'needsCheck' : 'waitlisted', inbox, placement: { employeeId: e.id, requestId: base.id, tierId: null, rank, key: '–', granted: false, carParkId, sentence }, decision: { at: svc.now, by: 'system', outcome: 'waitlisted', sentence } });
+      return svc.db.put('requests', { ...base, roundId: round.id, late: true, status: inbox.length ? 'needsCheck' : 'waitlisted', inbox, placement: { employeeId: e.id, requestId: base.id, tierId: null, rank, key: '–', granted: false, carParkId, sentence }, decision: { at: svc.now, by: 'system', outcome: 'waitlisted', sentence } });
     }
     return svc.db.put('requests', { ...base, roundId: round.id, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
   }
@@ -210,6 +286,38 @@ function priceLine(o: Offer): ReturnType<typeof L> | undefined {
   return undefined;
 }
 
+/** The period a request asks for by default (the screen may send another start for a switch). */
+function requestPeriod(o: Offer, today: IsoDate): { from: IsoDate; to: IsoDate } {
+  const year = Number(today.slice(0, 4));
+  if (o.calendar.period === 'calendarYear') return o.process === 'tieredRound' ? { from: `${year + 1}-01-01`, to: `${year + 1}-12-31` } : { from: firstOfMonth(nextMonth(today)), to: `${nextMonth(today).slice(0, 4)}-12-31` };
+  if (o.calendar.period === 'month') return { from: firstOfMonth(nextMonth(today)), to: lastOfMonth(nextMonth(today)) };
+  return { from: today, to: today };
+}
+const nextMonth = (d: IsoDate) => {
+  const [y, m] = d.split('-').map(Number) as [number, number];
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+};
+
+/** Offers granted at once for a period: the employee picks the start (a switch from a permit ends it the day before). */
+const canPickStart = (o: Offer) => o.process === 'instant' && o.calendar.period === 'calendarYear';
+
+/**
+ * The request window (T4). Yearly round: open between opensOn and closesOn; after, asking goes
+ * to the end of the waitlist. Monthly permit: requests for next month open on `opensDayOfMonth`.
+ */
+function windowOf(o: Offer, today: IsoDate): MyOffer['window'] | undefined {
+  const c = o.calendar;
+  if (o.process === 'tieredRound' && c.opensOn && c.closesOn) {
+    const open = today >= c.opensOn && today <= c.closesOn;
+    return { open, opensOn: c.opensOn, closesOn: c.closesOn, ...(open ? {} : today > c.closesOn ? { whenClosed: 'waitlistEnd' as const } : {}) };
+  }
+  if (c.period === 'month' && c.opensDayOfMonth) {
+    const opensOn = `${today.slice(0, 7)}-${String(c.opensDayOfMonth).padStart(2, '0')}`;
+    return today >= opensOn ? { open: true, opensOn } : { open: false, opensOn };
+  }
+  return undefined;
+}
+
 export const meRoutes: Handlers = {
   'GET /api/me/home': async ({ svc, who, query }) => {
     const e = svc.employeeOf(who);
@@ -234,7 +342,7 @@ export const meRoutes: Handlers = {
         { mode: 'bike', priceChf: 0, minutes: r?.modes.bike?.minutes ?? null, available: !!r?.modes.bike },
       ];
       const roundRan = svc.dailyRoundRan(d, holding.kind === 'space' ? holding.carParkId : 'lhq-garage');
-      const actions: HomeDay['actions'] = holding.kind === 'space' ? ['release'] : holding.kind === 'released' ? (svc.db.get('releases', holding.releaseId)?.rebookedBy ? ['book'] : ['undoRelease', 'book']) : holding.kind === 'booking' ? ['cancelBooking'] : ['book'];
+      const actions: HomeDay['actions'] = holding.kind === 'space' ? ['release'] : holding.kind === 'released' ? (svc.db.get('releases', holding.releaseId)?.rebookedBy ? ['book'] : ['undoRelease', 'book']) : holding.kind === 'booking' || holding.kind === 'requested' || holding.kind === 'waitlisted' ? ['cancelBooking'] : ['book'];
       out.push({ date: d, holding, trip: shown, chips, actions: roundRan && holding.kind === 'released' ? actions.filter((a) => a !== 'undoRelease' || !svc.db.get('releases', holding.releaseId)?.rebookedBy) : actions });
       d = nextWorkingDay(d, svc.holidays);
     }
@@ -268,26 +376,47 @@ export const meRoutes: Handlers = {
 
   'GET /api/me/offers': ({ svc, who }) => {
     const e = svc.employeeOf(who);
+    const today = svc.today();
     const held = svc.activeGrants(e.id);
-    const heldIds = new Set(held.map((g) => g.offerId));
+    // Held: what runs today, and what is granted for later (next year's permit), so it is not asked twice.
+    const kept = svc.grantsOf(e.id).filter((g) => (g.endedOn ?? g.to) >= today && !(g.endedOn && g.endedOn < g.from));
     const mine = svc.requestsOf(e.id).filter(isLive);
+    // A granted request for a period still to come counts as held too (a 2027 permit before its grant starts).
+    const heldIds = new Set([...kept.map((g) => g.offerId), ...grantedAhead(svc, e.id, today).map((r) => r.offerId)]);
     const asked = new Set(mine.filter((r) => !r.dates?.length).map((r) => r.offerId));
     const subject = svc.subject(e.id);
     const groups = svc.db.all('exclusivityGroups');
-    const today = svc.today();
-    const year = Number(today.slice(0, 4));
-    return svc.db
-      .all('offers')
+    const offers = svc.db.all('offers');
+    const earliest = addDays(today, 1);
+    return offers
       .filter((o) => o.active && o.siteIds.includes(e.siteId))
       .map((o): MyOffer => {
         const ev = engine.evaluate(o.eligibility, subject);
         const status = heldIds.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible';
-        const period = o.calendar.period === 'calendarYear' ? { from: `${year + 1}-01-01`, to: `${year + 1}-12-31` } : { from: today, to: `${year}-12-31` };
-        const givesUp = status === 'held' ? [] : engine.exclusivityConflicts(o, groups, held, mine, period).map((c) => ({ offerId: c.offerId, sentence: c.sentence }));
-        const cal = o.calendar;
-        const dates = cal.closesOn ? L(`Yearly round: requests close on ${cal.closesOn}, the round runs on ${cal.runsOn ?? '–'}`, `Tour annuel : demandes jusqu’au ${cal.closesOn}, attribution le ${cal.runsOn ?? '–'}`) : cal.runsAt ? L(`Ask by ${cal.runsAt} the working day before`, `Demandez avant ${cal.runsAt} le jour ouvré précédent`) : undefined;
+        const period = requestPeriod(o, today);
+        const switchable = canPickStart(o);
+        // A switch can start tomorrow: what the person holds from then on may be given up.
+        const span = switchable ? { from: earliest, to: period.to } : period;
+        const givesUp =
+          status === 'held'
+            ? []
+            : engine.exclusivityConflicts(o, groups, kept.filter((g) => g.offerId !== o.id), mine, span, offers).map((c) => {
+                const g = c.grantId ? kept.find((x) => x.id === c.grantId) : undefined;
+                const name = svc.db.get('offers', c.offerId)?.name;
+                const endsOn = g ? addDays(switchable ? (g.from > earliest ? g.from : earliest) : period.from, -1) : undefined;
+                return { offerId: c.offerId, sentence: c.sentence, ...(g ? { grantId: g.id } : {}), ...(name ? { offerName: name } : {}), ...(endsOn ? { endsOn } : {}) };
+              });
+        const window = windowOf(o, today);
         const price = priceLine(o);
-        return { offer: o, status, reasons: status === 'notEligible' ? ev.failing : [], givesUp, ...(dates ? { dates } : {}), ...(price ? { priceLine: price } : {}) };
+        return {
+          offer: o,
+          status,
+          reasons: status === 'notEligible' ? ev.failing : [],
+          givesUp,
+          ...(window ? { window } : {}),
+          ...(switchable && givesUp.some((g) => g.grantId) ? { earliestStart: earliest } : {}),
+          ...(price ? { priceLine: price } : {}),
+        };
       });
   },
 
@@ -323,7 +452,7 @@ export const meRoutes: Handlers = {
     const today = svc.today();
     const ctx = svc.ctx();
     const releases = svc.db.all('releases').filter((r) => r.employeeId === e.id && !r.undoneAt);
-    const mine = svc.bookingsOf(e.id).filter((b) => !b.visitor && (b.status === 'granted' || b.status === 'requested' || b.status === 'waitlisted'));
+    const mine = svc.bookingsOf(e.id).filter((b) => !b.visitor && b.status === 'granted');
     const out: CalendarDay[] = [];
     for (const d of days(firstOfMonth(month), lastOfMonth(month))) {
       const closed = !isWorkingDay(d, svc.holidays);
@@ -334,10 +463,19 @@ export const meRoutes: Handlers = {
       const permit = permits.find((g) => activeOn(g, d));
       const rel = permit && releases.find((r) => r.grantId === permit.id && r.date === d);
       const bk = mine.find((b) => b.date === d);
+      const asked = bk || rel || closed ? null : pendingOn(svc, e, d);
       out.push({
         date: d,
         book: { state: closed ? 'closed' : d < today ? 'past' : left > 0 ? 'free' : 'waitlist', left },
-        mine: rel ? { state: 'released', releaseId: rel.id } : bk ? { state: 'booked', bookingId: bk.id } : permit && !closed ? { state: 'mySpace' } : { state: 'none' },
+        mine: rel
+          ? { state: 'released', releaseId: rel.id }
+          : bk
+            ? { state: 'booked', bookingId: bk.id }
+            : asked
+              ? { state: asked.state, ...asked.ids, ...(asked.state === 'requested' ? { decidedAt: asked.decidedAt } : asked.position ? { position: asked.position } : {}) }
+              : permit && !closed
+                ? { state: 'mySpace' }
+                : { state: 'none' },
       });
     }
     return { month, carParkId, days: out, quota: svc.quota(e.id, month), releaseCredit: { chf: svc.settings.releaseCreditChf, onlyWhenRebooked: svc.settings.releaseCreditOnlyWhenRebooked } };
@@ -428,7 +566,7 @@ export const meRoutes: Handlers = {
         request: r,
         offer: { id: r.offerId, name: svc.offer(r.offerId).name },
         ...(r.placement ? { rank: r.placement.sentence } : {}),
-        nextBest: r.status === 'refused' || r.status === 'waitlisted' ? nextBest(svc, e) : [],
+        nextBest: (r.status === 'refused' || r.status === 'waitlisted') && !r.dates?.length ? nextBest(svc, e) : [],
       }));
   },
   'POST /api/me/requests/:id/appeal': ({ svc, who, params, body }) => {
@@ -438,6 +576,9 @@ export const meRoutes: Handlers = {
     if (!body?.text?.trim()) badRequest('Say why: the desk reads it');
     if (r.status !== 'refused' && r.status !== 'waitlisted') conflict('notDecided', 'Only a refusal or a waitlist can be appealed');
     if (r.appeal) conflict('alreadyAppealed', 'A request can be appealed once');
+    // An appeal is against a published decision on a period: not a day, nor a late request (end of the waitlist by rule).
+    if (r.dates?.length) conflict('notAppealable', 'A day request cannot be appealed: book another day');
+    if (isLate(r)) conflict('notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
     const proofs = (body.proofs ?? []).map((p, i) => ({ id: `${r.id}-A${i + 1}`, kind: p.kind, fileName: p.fileName, uploadedAt: svc.now }));
     return svc.db.put('requests', { ...r, appeal: { at: svc.now, text: body.text.trim(), proofs }, proofs: [...r.proofs, ...proofs], status: 'needsCheck', inbox: ['appeal'], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: 'needsCheck' }] });
   },

@@ -151,7 +151,8 @@ describe('daily round and the demo clock', () => {
     const mine = await call<{ request: ParkingRequest }[]>('GET', '/api/me/requests', 'E-0010');
     const req = mine.body.find((x) => x.request.dates?.includes('2026-12-10'))!.request;
     expect(['granted', 'waitlisted']).toContain(req.status);
-    expect(day.mine.state).toBe('booked');
+    // T4: a granted day shows booked, a waitlisted one its place on the waitlist.
+    expect(day.mine.state).toBe(req.status === 'granted' ? 'booked' : 'waitlisted');
     // Tomorrow's round now exists and is open.
     expect((await call<Round>('GET', '/api/rounds/round-daily-2026-12-11')).body.status).toBe('open');
 
