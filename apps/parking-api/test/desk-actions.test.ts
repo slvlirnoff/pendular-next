@@ -138,14 +138,17 @@ describe.each([
     expect(await inboxIds(call)).not.toContain(DANIEL_QUOTA);
   });
 
-  it('fixes an address from the request, then the desk decides it', async () => {
+  it('fixes an address: the yearly permit goes back to its round with its original date (R2, B2-03)', async () => {
     const call = make();
+    const before = (await request(call, JONAS_ADDRESS)).request;
     expect((await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress' })).rejected).toHaveLength(1);
-    const d = await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress', location: { lat: 46.53, lon: 6.6 } });
-    expect(d.done?.[0]?.text.key).toBe('desk.done.fixAddress.decide');
+    const d = await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress', location: { lat: 46.5196, lon: 6.6752, label: 'Chemin du Blessoney 12, 1092 Belmont-sur-Lausanne' } });
+    expect(d.done?.[0]?.text.key).toBe('desk.done.fixAddress.round');
     const r = await request(call, JONAS_ADDRESS);
-    expect(r.employee.home.quality).toBe('exact');
-    expect(r.request.inbox).toEqual(['manualProcess']);
+    expect(r.employee.home).toMatchObject({ quality: 'exact', address: 'Chemin du Blessoney 12', postcode: '1092', town: 'Belmont-sur-Lausanne' });
+    expect(r.request).toMatchObject({ status: 'submitted', inbox: [], roundId: 'round-yearly-2027-lhq', createdAt: before.createdAt });
+    expect(r.request.late).toBeFalsy();
+    expect(await inboxIds(call)).not.toContain(JONAS_ADDRESS);
   });
 
   it('bulk refusals need a reason; processed items leave the inbox', async () => {

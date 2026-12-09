@@ -10,7 +10,7 @@
  *   desk.done.<action>[.<v>]    the Saved message of a decision (variants: round, decide, granted, refused, reserve, waitlist, held, partly)
  *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | lateRequest
  */
-import type { DeskAction, Grant, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
+import type { DeskAction, Grant, HomeAddress, LatLon, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { INBOX_GROUPS } from '../types.js';
 import type { AskedSummary } from './dto.js';
 
@@ -208,4 +208,32 @@ export function statusAfterRejectedAppeal(r: ParkingRequest, holds: boolean, rou
   if (roundOpen) return 'submitted';
   if (r.placement) return r.placement.granted ? 'granted' : 'waitlisted';
   return 'refused';
+}
+
+/**
+ * The sentence of a grant the desk takes back (refuse or withdraw after it was granted, R2): it
+ * ends on the day decided, never the day before ("Withdrawn on 2026-12-09: <reason>"). The date
+ * stays ISO; the screens write it in their language.
+ */
+export function withdrawnSentence(on: string, reason: string): Localized {
+  return {
+    fr: `Retiré le ${on} : ${reason}`,
+    en: `Withdrawn on ${on}: ${reason}`,
+    de: `Zurückgezogen am ${on}: ${reason}`,
+    it: `Revocato il ${on}: ${reason}`,
+  };
+}
+
+/** A pin from the desk's address search may carry the label of the address picked ("Rue de Bourg 27, 1003 Lausanne"). */
+export type PinWithLabel = LatLon & { label?: string };
+
+/**
+ * The street, number, postcode and town of a picked label, so saving the pin keeps the full
+ * address (R2, B2-03: the house number was dropped). Null when the label is not a street address.
+ * X0 may make it an explicit `DecideBody.address`.
+ */
+export function addressOfLabel(label: string | undefined): Pick<HomeAddress, 'address' | 'postcode' | 'town'> | null {
+  const m = label?.trim().match(/^(.+?),\s*(\d{4})\s+(.+)$/);
+  if (!m) return null;
+  return { address: m[1]!.trim(), postcode: m[2]!, town: m[3]!.trim() };
 }

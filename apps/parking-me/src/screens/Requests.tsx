@@ -59,8 +59,10 @@ export function Requests() {
 
 /** The day a granted period ends before its planned end (a switch, a permit given back). */
 function endedEarly(grants: Grant[], r: MyRequest): string | undefined {
+  // A grant the desk withdrew says so in its decision ("Withdrawn on …", R2); one never held has no end day.
+  if (r.request.status === 'refused') return undefined;
   const g = grants.find((x) => x.requestId === r.request.id && x.endedOn);
-  return g?.endedOn && g.endedOn < g.to ? g.endedOn : undefined;
+  return g?.endedOn && g.endedOn < g.to && g.endedOn >= g.from ? g.endedOn : undefined;
 }
 
 function RequestCard({ r, all, offer, endedOn, today, nameOf, now, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; endedOn?: string; today: string; nameOf(id: string): string; now: string; onDone(text: string): void }) {

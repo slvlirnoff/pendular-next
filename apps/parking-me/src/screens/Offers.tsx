@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { CompanySetup, MyOffer, ProofInput } from '@pareto/parking/contract';
-import type { DocumentKind } from '@pareto/parking';
+import { routeOf, type DocumentKind } from '@pareto/parking';
 import { formatChf, href, Show, useApi, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
-import { askWhere, canPickStart, defaultPeriod, documentsAsked, emptyForm, givesUpFrom, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
+import { askWhere, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, givesUpFrom, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
 import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 import { ProofField } from '../lib/upload.js';
 
@@ -233,7 +233,9 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
     }
     void run(async (c) => {
       const r = await c.call('POST /api/me/requests', { body: requestBody(m, { ...f, understood: tick && f.understood }, today) });
-      const said = [r.status === 'waitlisted' && r.placement ? t('m.form.next.waitlistedRank', { name: l(o.name), n: r.placement.rank }) : t(`m.form.next.${r.status}`, { name: l(o.name) })];
+      // An open request: what happens next comes from the same routing as the form's line and the card (R2, A7-04).
+      const open = r.status === 'submitted' || r.status === 'needsCheck';
+      const said = [r.status === 'waitlisted' && r.placement ? t('m.form.next.waitlistedRank', { name: l(o.name), n: r.placement.rank }) : open ? t(`m.next.${routeOf(o, r)}`, { name: l(o.name) }) : t(`m.form.next.${r.status}`, { name: l(o.name) })];
       if (r.switchFrom) said.push(t('m.form.next.switch', { offer: l(giving.find((g) => g.offerId === r.switchFrom!.offerId)?.offerName) || r.switchFrom.offerId, d0: sayDay(r.switchFrom.endsOn, lang) }));
       onSent(said.join(' '));
     });
@@ -323,6 +325,24 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           ))}
         </fieldset>
       ) : null}
+      {o.type === 'bikeSubsidy' ? (
+        <>
+          <fieldset>
+            <legend>{t('m.form.bikeItem')}</legend>
+            {bikeItems(o).map(({ item, cap }) => (
+              <label key={item} className="me-check">
+                <input type="radio" name="bike-item" checked={f.item === item} onChange={() => set({ item })} />
+                <span>{t(`m.form.item.${item}`, { cap: cap ?? '' })}</span>
+              </label>
+            ))}
+          </fieldset>
+          <label>
+            <span>{t('m.form.invoiceDate')}</span>
+            <input type="date" required value={f.invoiceDate} max={today} onChange={(e) => set({ invoiceDate: e.target.value })} />
+            <small className="pd-k">{t('m.form.invoiceDateHelp')}</small>
+          </label>
+        </>
+      ) : null}
       {documentsAsked(o, f).map((d) => (
         <ProofField key={d} kind={d} label={t(`m.doc.${d}`)} value={f.proofs.find((p) => p.kind === d)} onChange={(p) => setProof(d, p)} />
       ))}
@@ -358,7 +378,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       <button className="pd-btn pri" type="submit" disabled={busy}>
         {o.type === 'visitor' ? t('m.form.sendVisitor') : t('m.form.send')}
       </button>
-      <small className="pd-k">{w && !w.open && w.whenClosed === 'waitlistEnd' ? t('m.form.after.late') : t(`m.form.after.${o.process}`)}</small>
+      <small className="pd-k">{w && !w.open && w.whenClosed === 'waitlistEnd' ? t('m.form.after.late') : t(`m.route.${routeOf(o)}`)}</small>
     </form>
   );
 }

@@ -48,7 +48,7 @@ export const T1: Dicts = {
     'desk.done.upholdAppeal.granted': 'Appeal upheld: granted.', 'desk.done.upholdAppeal.held': 'Appeal upheld: the person already holds it.', 'desk.done.rejectAppeal': 'Appeal rejected: the decision stands.',
     'desk.done.allowOverQuota': '{n} day(s) allowed; the request is granted.', 'desk.done.allowOverQuota.partly': '{n} day(s) allowed, {left} still to decide.',
     'desk.done.refuseDays': '{n} day(s) refused; the other days are granted.', 'desk.done.refuseDays.partly': '{n} day(s) refused, {left} still to decide.', 'desk.done.refuseDays.refused': 'Every day refused.',
-    'desk.done.remindPartner': 'Reminder sent to {names}.', 'desk.done.fixAddress.round': 'Address fixed: the request waits for its round.', 'desk.done.fixAddress.decide': 'Address fixed: now decide the request.', 'desk.done.fixAddress.stays': 'Address fixed.',
+    'desk.done.remindPartner': 'Reminder sent to {names}.', 'desk.done.fixAddress.round': 'Address fixed: the request waits for its round.', 'desk.done.fixAddress.decide': 'Address fixed: now decide the request.', 'desk.done.fixAddress.stays': 'Address fixed.', 'desk.done.fixAddress.granted': 'Address fixed: granted.', 'desk.done.fixAddress.refused': 'Address fixed: no longer eligible from the new home, refused.',
   },
   fr: {
     'd.task.title': 'Tâche : {reason}', 'd.task.asked': 'Demandé', 'd.task.why': 'Pourquoi ici', 'd.task.check': 'À vérifier', 'd.task.with': 'avec {names}',
@@ -92,7 +92,7 @@ export const T1: Dicts = {
     'desk.done.upholdAppeal.granted': 'Recours admis : accordé.', 'desk.done.upholdAppeal.held': 'Recours admis : la personne l’a déjà.', 'desk.done.rejectAppeal': 'Recours rejeté : la décision est maintenue.',
     'desk.done.allowOverQuota': '{n} jour(s) accepté(s) ; la demande est accordée.', 'desk.done.allowOverQuota.partly': '{n} jour(s) accepté(s), {left} encore à décider.',
     'desk.done.refuseDays': '{n} jour(s) refusé(s) ; les autres jours sont accordés.', 'desk.done.refuseDays.partly': '{n} jour(s) refusé(s), {left} encore à décider.', 'desk.done.refuseDays.refused': 'Tous les jours refusés.',
-    'desk.done.remindPartner': 'Relance envoyée à {names}.', 'desk.done.fixAddress.round': 'Adresse corrigée : la demande attend son tour.', 'desk.done.fixAddress.decide': 'Adresse corrigée : décidez maintenant la demande.', 'desk.done.fixAddress.stays': 'Adresse corrigée.',
+    'desk.done.remindPartner': 'Relance envoyée à {names}.', 'desk.done.fixAddress.round': 'Adresse corrigée : la demande attend son tour.', 'desk.done.fixAddress.decide': 'Adresse corrigée : décidez maintenant la demande.', 'desk.done.fixAddress.stays': 'Adresse corrigée.', 'desk.done.fixAddress.granted': 'Adresse corrigée : accordé.', 'desk.done.fixAddress.refused': 'Adresse corrigée : plus éligible depuis le nouveau domicile, refusé.',
   },
   de: {
     'd.task.title': 'Aufgabe: {reason}', 'd.task.asked': 'Beantragt', 'd.task.why': 'Warum hier', 'd.task.check': 'Zu prüfen', 'd.task.with': 'mit {names}',
@@ -136,7 +136,7 @@ export const T1: Dicts = {
     'desk.done.upholdAppeal.granted': 'Einsprache gutgeheissen: bewilligt.', 'desk.done.upholdAppeal.held': 'Einsprache gutgeheissen: die Person hat es bereits.', 'desk.done.rejectAppeal': 'Einsprache abgelehnt: der Entscheid bleibt.',
     'desk.done.allowOverQuota': '{n} Tag(e) erlaubt; der Antrag ist bewilligt.', 'desk.done.allowOverQuota.partly': '{n} Tag(e) erlaubt, {left} noch zu entscheiden.',
     'desk.done.refuseDays': '{n} Tag(e) abgelehnt; die anderen Tage sind bewilligt.', 'desk.done.refuseDays.partly': '{n} Tag(e) abgelehnt, {left} noch zu entscheiden.', 'desk.done.refuseDays.refused': 'Alle Tage abgelehnt.',
-    'desk.done.remindPartner': 'Erinnerung an {names} gesendet.', 'desk.done.fixAddress.round': 'Adresse korrigiert: der Antrag wartet auf seine Runde.', 'desk.done.fixAddress.decide': 'Adresse korrigiert: entscheiden Sie jetzt den Antrag.', 'desk.done.fixAddress.stays': 'Adresse korrigiert.',
+    'desk.done.remindPartner': 'Erinnerung an {names} gesendet.', 'desk.done.fixAddress.round': 'Adresse korrigiert: der Antrag wartet auf seine Runde.', 'desk.done.fixAddress.decide': 'Adresse korrigiert: entscheiden Sie jetzt den Antrag.', 'desk.done.fixAddress.stays': 'Adresse korrigiert.', 'desk.done.fixAddress.granted': 'Adresse korrigiert: erteilt.', 'desk.done.fixAddress.refused': 'Adresse korrigiert: vom neuen Wohnort aus nicht mehr berechtigt, abgelehnt.',
   },
   it: {
     'd.task.title': 'Compito: {reason}', 'd.task.asked': 'Richiesto', 'd.task.why': 'Perché qui', 'd.task.check': 'Da verificare', 'd.task.with': 'con {names}',
@@ -180,6 +180,6 @@ export const T1: Dicts = {
     'desk.done.upholdAppeal.granted': 'Ricorso accolto: concesso.', 'desk.done.upholdAppeal.held': 'Ricorso accolto: la persona lo ha già.', 'desk.done.rejectAppeal': 'Ricorso respinto: la decisione resta.',
     'desk.done.allowOverQuota': '{n} giorno/i accettato/i; la richiesta è concessa.', 'desk.done.allowOverQuota.partly': '{n} giorno/i accettato/i, {left} ancora da decidere.',
     'desk.done.refuseDays': '{n} giorno/i rifiutato/i; gli altri giorni sono concessi.', 'desk.done.refuseDays.partly': '{n} giorno/i rifiutato/i, {left} ancora da decidere.', 'desk.done.refuseDays.refused': 'Tutti i giorni rifiutati.',
-    'desk.done.remindPartner': 'Sollecito inviato a {names}.', 'desk.done.fixAddress.round': 'Indirizzo corretto: la richiesta attende il suo turno.', 'desk.done.fixAddress.decide': 'Indirizzo corretto: ora decidete la richiesta.', 'desk.done.fixAddress.stays': 'Indirizzo corretto.',
+    'desk.done.remindPartner': 'Sollecito inviato a {names}.', 'desk.done.fixAddress.round': 'Indirizzo corretto: la richiesta attende il suo turno.', 'desk.done.fixAddress.decide': 'Indirizzo corretto: ora decidete la richiesta.', 'desk.done.fixAddress.stays': 'Indirizzo corretto.', 'desk.done.fixAddress.granted': 'Indirizzo corretto: concesso.', 'desk.done.fixAddress.refused': 'Indirizzo corretto: dal nuovo domicilio non più ammesso, rifiutato.',
   },
 };

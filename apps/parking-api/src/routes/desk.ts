@@ -7,7 +7,9 @@ import { L, addDays, monthOf } from '../util.js';
 import type { Handlers } from './router.js';
 import { forgetSaved } from '../saved.js';
 import { paretoFor, tripsFor } from '../saved.js';
+import { addressOfLabel, withdrawnSentence, type PinWithLabel } from '@pareto/parking/contract';
 import { pendingPartners, remindPartners } from '../domain/carpool.js';
+import { afterAddressFix } from '../domain/address.js';
 
 const DOC: Record<DocumentKind, [string, string]> = {
   disabilityCard: ['disability card', 'carte de handicap'],
@@ -127,9 +129,11 @@ function grantNow(svc: Service, r: ParkingRequest, by: string, sentence: Localiz
 }
 
 function refuseNow(svc: Service, r: ParkingRequest, by: string, reason: string, action: DeskAction, extra: Partial<ParkingRequest> = {}): void {
-  const next: ParkingRequest = { ...r, ...extra, status: 'refused', inbox: [], decision: { at: svc.now, by, outcome: 'refused', reason, sentence: L(`Not granted: ${reason}`, `Pas accordé : ${reason}`) }, history: [...r.history, event(svc, by, action, 'refused', reason)] };
+  // Something already granted is withdrawn from today, never before it was asked (R2, A9-04).
+  const sentence = holdsFrom(svc, r) || r.status === 'granted' ? withdrawnSentence(svc.today(), reason) : L(`Not granted: ${reason}`, `Pas accordé : ${reason}`);
+  const next: ParkingRequest = { ...r, ...extra, status: 'refused', inbox: [], decision: { at: svc.now, by, outcome: 'refused', reason, sentence }, history: [...r.history, event(svc, by, action, 'refused', reason)] };
   svc.db.put('requests', next);
-  svc.takeBack(next);
+  svc.takeBack(next, { byDesk: true });
 }
 
 const checked = (r: ParkingRequest, svc: Service, by: string, ok: boolean, note?: string) => r.proofs.map((p) => (p.checkedAt && p.ok !== undefined ? p : { ...p, checkedAt: svc.now, checkedBy: by, ok, ...(note && !ok ? { checkNote: note } : {}) }));
@@ -267,20 +271,19 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
     }
     case 'fixAddress': {
       const e = svc.employee(r.employeeId);
-      const next: Employee = { ...e, home: { ...e.home, location: { lat: body.location!.lat, lon: body.location!.lon }, quality: 'exact', geocoder: 'desk' } };
+      // Keep the full address picked in the search (street and number), not only the pin (B2-03).
+      const pin = body.location as PinWithLabel;
+      const picked = addressOfLabel(pin.label);
+      const next: Employee = { ...e, home: { ...e.home, ...(picked ?? {}), location: { lat: pin.lat, lon: pin.lon }, quality: 'exact', geocoder: 'desk' } };
       svc.db.put('employees', next);
       // Saved Paths trips and the Pareto comparison were asked from the old home (T9); as A6's pin move does.
       forgetSaved(svc, e.id);
       const rec = await svc.opts.commutes.forEmployee(next, svc.site(next.siteId));
       if (rec) svc.db.put('commutes', rec);
-      // Every request of the person waiting on the address goes on.
-      let variant: 'round' | 'decide' | 'stays' = 'stays';
-      for (const x of svc.requestsOf(e.id).filter((y) => y.inbox.includes('addressFailed'))) {
-        const s = settle(svc, { ...x, inbox: x.inbox.filter((y) => y !== 'addressFailed'), history: [...x.history, event(svc, by, action, undefined, reason)] });
-        if (x.id === r.id) variant = s.variant;
-        svc.db.put('requests', s.request);
-      }
-      return doneText(action, variant, undefined, variant === 'round' ? 'Address fixed: the request waits for its round' : variant === 'decide' ? 'Address fixed: decide the request now' : 'Address fixed');
+      // Every request of the person waiting on the address goes where its offer says (R2).
+      const variant = afterAddressFix(svc, e.id, by, r.id, event(svc, by, action, undefined, reason));
+      const fallback = { round: 'Address fixed: the request waits for its round', decide: 'Address fixed: decide the request now', granted: 'Address fixed: granted', refused: 'Address fixed: no longer eligible, refused', stays: 'Address fixed' }[variant];
+      return doneText(action, variant, undefined, fallback);
     }
   }
 }
