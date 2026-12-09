@@ -9,6 +9,7 @@ import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteRecord } from '@pareto/parking/fixtures';
 import type { UploadColumn } from '@pareto/parking/contract';
 import type {
+  AddressChangeRequest,
   Booking,
   CarPark,
   Company,
@@ -102,6 +103,8 @@ export interface Collections {
   savedTrips: SavedTrip;
   savedPareto: SavedPareto;
   files: FileRecord;
+  /** Address changes asked by employees (T8). */
+  addressChanges: AddressChangeRequest;
 }
 
 export type CollectionName = keyof Collections;
@@ -126,6 +129,7 @@ export const COLLECTIONS: CollectionName[] = [
   'savedTrips',
   'savedPareto',
   'files',
+  'addressChanges',
 ];
 
 /** The key of a document in its collection. */

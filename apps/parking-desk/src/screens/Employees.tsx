@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
-import type { EmployeeList, FixQueueItem, UploadColumn, UploadResult } from '@pareto/parking/contract';
+import { addressOfLabel, type AddressText, type EmployeeList, type FixQueueItem, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
 import { DataAge, formatChf, href, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
@@ -100,6 +100,8 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
   const company = useCompany();
   const [open, setOpen] = useState<string | null>(null);
   const [pin, setPin] = useState<LatLon | null>(null);
+  // The address picked in the search goes with the pin (T8, B6-03: the town stayed the file's).
+  const [picked, setPicked] = useState<AddressText | null>(null);
   const { run, busy, error } = useAction();
   const fallback = company?.sites[0]?.location ?? { lat: 46.52, lon: 6.63 };
   return (
@@ -134,14 +136,16 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
                 onOpen={() => {
                   setOpen(open === f.employeeId ? null : f.employeeId);
                   setPin(f.location ?? fallback);
+                  setPicked(null);
                 }}
                 pin={pin}
                 setPin={setPin}
+                setPicked={setPicked}
                 fallback={fallback}
                 busy={busy}
                 onSave={async () => {
                   if (!pin) return;
-                  const r = await run('PUT /api/employees/:id/location', { params: { id: f.employeeId }, body: { location: pin } });
+                  const r = await run('PUT /api/employees/:id/location', { params: { id: f.employeeId }, body: { location: pin, ...(picked ? { address: picked } : {}) } });
                   if (r) setOpen(null);
                 }}
               />
@@ -160,7 +164,7 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
   );
 }
 
-function FixRow({ f, open, readOnly, onOpen, pin, setPin, fallback, busy, onSave }: { f: FixQueueItem; open: boolean; readOnly: boolean; onOpen(): void; pin: LatLon | null; setPin(p: LatLon): void; fallback: LatLon; busy: boolean; onSave(): void }) {
+function FixRow({ f, open, readOnly, onOpen, pin, setPin, setPicked, fallback, busy, onSave }: { f: FixQueueItem; open: boolean; readOnly: boolean; onOpen(): void; pin: LatLon | null; setPin(p: LatLon): void; setPicked(a: AddressText | null): void; fallback: LatLon; busy: boolean; onSave(): void }) {
   const { t } = useI18n();
   return (
     <>
@@ -186,7 +190,10 @@ function FixRow({ f, open, readOnly, onOpen, pin, setPin, fallback, busy, onSave
           <td colSpan={5} style={{ background: 'var(--bg-alt)' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span className="pd-k">{t('d.employees.dragPin')}</span>
-              <AddressSearch key={`a-${f.employeeId}`} label={t('d.addr.search')} value={f.address} onPick={(h) => setPin({ lat: h.lat, lon: h.lon })} />
+              <AddressSearch key={`a-${f.employeeId}`} label={t('d.addr.search')} value={f.address} onPick={(h) => {
+                  setPin({ lat: h.lat, lon: h.lon });
+                  setPicked(h.kind === 'address' ? addressOfLabel(h.label) : null);
+                }} />
               <PinMap key={f.employeeId} at={f.location ?? fallback} value={pin} onMove={setPin} />
               <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <button type="button" className="pd-btn pri" disabled={busy || !pin} onClick={onSave}>

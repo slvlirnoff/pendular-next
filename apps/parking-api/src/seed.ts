@@ -13,11 +13,12 @@
  */
 import type { RuleSubject } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
-import type { Booking, Employee, Grant, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
+import type { AddressChangeRequest, Booking, Employee, Grant, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
 import { COLLECTIONS, type Snapshot } from './state.js';
 import { L, addDays, at, clone, days, isWorkingDay, nextWorkingDay, previousWorkingDay, rng, vaudHolidays } from './util.js';
 import { evaluate, placementSentence, rankInTier } from '@pareto/parking';
 import { withSampleFile } from '@pareto/parking/proofs';
+import { affectedOf } from '@pareto/parking/contract';
 
 const sampleFileUrl = (fileId: string) => `/api/files/${fileId}`;
 
@@ -291,6 +292,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.bookings = bookings;
   coll.releases = releases;
   coll.survey = s.survey;
+  coll.addressChanges = seedAddressChanges(employees, requests, grants, c.demoToday);
   // T11: seeded proofs open a sample PDF (made on the fly by GET /api/files/:id).
   for (const r of requests) {
     r.proofs = r.proofs.map((p) => withSampleFile(p, sampleFileUrl));
@@ -306,5 +308,28 @@ export function buildSeed(fx: Fixtures): Snapshot {
  */
 export function seedFileOf(fx: Fixtures): Fixtures['seed'] {
   const c = buildSeed(fx).collections;
-  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey };
+  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey, addressChanges: c.addressChanges };
+}
+
+/**
+ * T8 demo story: Ines (E-0001, permit for bad PT) asks to move to central Lausanne from 1 January.
+ * Approving it puts her home 0.4 km from the HQ: her permit no longer passes its rules and goes to
+ * the desk with a note, nothing is withdrawn on its own.
+ */
+function seedAddressChanges(employees: Employee[], requests: ParkingRequest[], grants: Grant[], today: IsoDate): AddressChangeRequest[] {
+  const ines = employees.find((e) => e.persona === 'badPt') ?? employees.find((e) => e.id === 'E-0001');
+  if (!ines) return [];
+  const year = Number(today.slice(0, 4));
+  return [
+    {
+      id: 'AC-0001',
+      employeeId: ines.id,
+      createdAt: at(addDays(today, -1), '18:42'),
+      current: clone(ines.home),
+      requested: { address: 'Rue de Bourg 27', postcode: '1003', town: 'Lausanne', location: { lat: 46.52038, lon: 6.63472 }, quality: 'exact', geocoder: 'swisstopo' },
+      effectiveOn: `${year + 1}-01-01`,
+      status: 'pending',
+      affects: affectedOf(requests.filter((r) => r.employeeId === ines.id), grants.filter((g) => g.employeeId === ines.id), today),
+    },
+  ];
 }

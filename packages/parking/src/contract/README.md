@@ -61,7 +61,7 @@ for writes that need the task.
 | 3 | Pending days: `CalendarDay.mine.state` and `DayHolding.kind` add `requested` (decided at `decidedAt`) and `waitlisted` (`position`); `Booking.decidedAt`, `waitlistPosition` | dto, types | T4 |
 | 4 | Slots: `SlotType { id, kind: full/am/pm/shift, from, to, label }` on `Company`, `Site`, `CarPark` (most specific wins); `slotId` on booking, release, request, grant, book/release/request bodies; `part` stays as the slot's kind | types | T6 |
 | 5 | Offer versions: `Offer.version`, `replaces`, `replacedBy`, `validFrom`; `ParkingRequest.offerVersion` | types, route below | T7 |
-| 6 | Address change: `AddressChangeRequest` (employee asks, desk approves, then refresh) | routes below | T8 |
+| 6 | Address change: `AddressChangeRequest` (employee asks, desk approves, then refresh). T8 adds: inbox reason `addressChange` (in group `address`) and verb `keepAfterMove` (or `refuse`) for a request or permit whose rules fail from the new home (a notice, never an instant withdrawal); `AddressText` sent as `DecideBody.address`, `LocationBody.address`, `AddressChangeDecideBody.address` with a pin (replaces R2's label on the pin); shared helpers in `contract/addressChange.ts` (`checkAddressBody`, `affectedOf`, `recheckAfterMove`) | types, dto, addressChange | T8 |
 | 7 | `Employee.employment { from, to? }` for joiners and leavers | types | T13 |
 | 8 | Survey: `CompanySettings.surveyRequiredForRequests`, `Offer.requiresSurvey`, `MyOffer.surveyRequired` | types, dto | T12 |
 | 9 | Data age: `CommuteRecord.fetchedAt/source`, trips and Pareto answers are `Fresh<…>` (`fetchedAt`, `source: saved/live`); refresh routes below | fixtures, dto | T9 |

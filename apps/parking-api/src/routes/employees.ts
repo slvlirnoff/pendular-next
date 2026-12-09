@@ -1,8 +1,13 @@
-/** A6 employees: list, detail, CSV upload with geocoding, the address fix queue, moving a pin. */
-import { afterAddressFix } from '../domain/address.js';
-import type { EmployeeDetail, EmployeeRow, UploadColumn, UploadResult } from '@pareto/parking/contract';
-import type { Employee, GeocodeQuality, Segment, Weekday } from '@pareto/parking/types';
-import { type Service, badRequest } from '../service.js';
+/**
+ * A6 employees: list, detail, CSV upload with geocoding, the address fix queue, moving a pin.
+ * T8 address changes: the employee asks (E2), the desk approves or refuses (A1, A6); approving
+ * saves the new home and goes through `moveHome` (commute again, saved trips forgotten, requests
+ * re-checked).
+ */
+import { moveHome } from '../domain/address.js';
+import { affectedOf, checkAddressBody, type AddressText, type EmployeeDetail, type EmployeeRow, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
+import type { AddressChangeRequest, Employee, GeocodeQuality, HomeAddress, LatLon, Segment, Weekday } from '@pareto/parking/types';
+import { type Service, HttpError, badRequest, notFound } from '../service.js';
 import { parseCsv } from '../util.js';
 import { commuteFor, forgetSaved, inBatches, refresh } from '../saved.js';
 
@@ -16,7 +21,19 @@ const detail = (svc: Service, e: Employee): EmployeeDetail => ({
   commutes: svc.db.all('commutes').filter((r) => r.employeeId === e.id),
   grants: svc.grantsOf(e.id),
   requests: svc.requestsOf(e.id),
+  addressChanges: changesOf(svc, e.id),
 });
+
+const changesOf = (svc: Service, employeeId: string): AddressChangeRequest[] =>
+  (svc.db.by('addressChanges', 'employee', (a) => a.employeeId).get(employeeId) ?? []).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+const inSwitzerland = (l: LatLon | undefined): boolean => !!l && l.lat >= 45.7 && l.lat <= 47.9 && l.lon >= 5.9 && l.lon <= 10.6;
+
+/** Street, postcode and town from a body, trimmed; null when absent or incomplete. */
+function addressTextOf(x: Partial<AddressText> | undefined): AddressText | null {
+  if (!x?.address?.trim() || !x.town?.trim()) return null;
+  return { address: x.address.trim(), postcode: (x.postcode ?? '').trim(), town: x.town.trim() };
+}
 
 const norm = (s: string) =>
   s
@@ -180,17 +197,68 @@ export const employeeRoutes: Handlers = {
       .map((e) => ({ employeeId: e.id, address: [e.home.address, `${e.home.postcode} ${e.home.town}`.trim()].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : `${e.home.postcode} ${e.home.town}`.trim(), quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}) }));
   },
   'PUT /api/employees/:id/location': async ({ svc, who, params, body }) => {
-    svc.deskWrite(who);
+    const by = svc.deskWrite(who);
     const e = svc.employee(params.id);
     const loc = body?.location;
-    if (!loc || !(loc.lat >= 45.7 && loc.lat <= 47.9 && loc.lon >= 5.9 && loc.lon <= 10.6)) badRequest('location must be a point in Switzerland, { lat, lon }');
-    const next: Employee = { ...e, home: { ...e.home, location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: 'desk' } };
-    svc.db.put('employees', next);
-    forgetSaved(svc, e.id);
-    const rec = await svc.opts.commutes.forEmployee(next, svc.site(next.siteId));
-    if (rec) svc.db.put('commutes', rec);
-    // A request waiting on the address goes where its offer says once the pin is set (R2).
-    afterAddressFix(svc, e.id, svc.deskWrite(who));
-    return detail(svc, next);
+    if (!inSwitzerland(loc)) badRequest('location must be a point in Switzerland, { lat, lon }');
+    // The address picked in the search goes with the pin, so the town is not left as the file's (B6-03).
+    const text = addressTextOf(body?.address);
+    await moveHome(svc, e, { ...e.home, ...(text ?? {}), location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: 'desk' }, by);
+    return detail(svc, svc.employee(e.id));
+  },
+
+  // T8: the employee asks for a new address; the desk approves or refuses it.
+  'GET /api/me/address': ({ svc, who }) => changesOf(svc, svc.employeeOf(who).id),
+  'POST /api/me/address': async ({ svc, who, body }) => {
+    const e = svc.employeeOf(who);
+    const bad = checkAddressBody(body, svc.today());
+    if (bad) badRequest(bad);
+    const text = addressTextOf(body)!;
+    const g = await svc.opts.geocoder.geocode(text).catch(() => null);
+    // A new ask replaces one still waiting.
+    for (const x of changesOf(svc, e.id).filter((y) => y.status === 'pending')) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
+    const requested: HomeAddress = { ...text, quality: g?.quality ?? 'failed', ...(g?.location ? { location: g.location } : {}), ...(g?.geocoder ? { geocoder: g.geocoder } : {}) };
+    const a: AddressChangeRequest = {
+      id: svc.db.nextId('AC'),
+      employeeId: e.id,
+      createdAt: svc.now,
+      current: e.home,
+      requested,
+      effectiveOn: body.effectiveOn,
+      status: 'pending',
+      affects: affectedOf(svc.requestsOf(e.id), svc.grantsOf(e.id).filter((g) => g.employeeId === e.id), svc.today()),
+    };
+    svc.db.put('addressChanges', a);
+    return a;
+  },
+  'GET /api/desk/address-changes': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    const status = query.get('status');
+    return svc.db
+      .all('addressChanges')
+      .filter((a) => !status || a.status === status)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  },
+  'POST /api/desk/address-changes/:id/decide': async ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who);
+    const a = svc.db.get('addressChanges', params.id) ?? notFound(`address change ${params.id}`);
+    if (a.status !== 'pending') throw new HttpError(409, 'decided', `The address change is ${a.status}`);
+    const approve = body?.approve === true;
+    const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+    if (!approve && !reason) badRequest('Refusing needs a reason the employee reads');
+    const loc = body?.location;
+    if (loc && !inSwitzerland(loc)) badRequest('location must be a point in Switzerland, { lat, lon }');
+    if (approve && !loc && !a.requested.location) badRequest('The new address has no point on the map: place the pin (location) to approve');
+    const decided: AddressChangeRequest = { ...a, status: approve ? 'approved' : 'refused', decidedAt: svc.now, decidedBy: by, ...(reason ? { reason } : {}), ...(loc ? { fixedLocation: { lat: loc.lat, lon: loc.lon } } : {}) };
+    if (!approve) {
+      svc.db.put('addressChanges', decided);
+      return decided;
+    }
+    const text = addressTextOf(body?.address);
+    const home: HomeAddress = { ...a.requested, ...(text ?? {}), ...(loc ? { location: { lat: loc.lat, lon: loc.lon }, quality: 'exact' as const, geocoder: 'desk' as const } : {}) };
+    const moved = await moveHome(svc, svc.employee(a.employeeId), home, by);
+    const out: AddressChangeRequest = { ...decided, affects: moved.affects };
+    svc.db.put('addressChanges', out);
+    return out;
   },
 };

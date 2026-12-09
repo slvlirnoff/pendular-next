@@ -334,7 +334,11 @@ export interface AddressChangeRequest {
   reason?: string;
   /** The desk moved the pin before approving. */
   fixedLocation?: LatLon;
-  /** Requests and grants whose rules may change with the new address, for the desk to see. */
+  /**
+   * Requests and grants whose rules may change with the new address, for the desk to see: when
+   * asked, every open request and held grant; once approved, those sent to the desk to check
+   * (rules no longer pass, or the address was waiting for a fix).
+   */
   affects?: { requestIds: RequestId[]; grantIds: GrantId[] };
 }
 
@@ -668,7 +672,12 @@ export interface ExclusivityGroup {
 export type RequestStatus = 'draft' | 'submitted' | 'needsCheck' | 'waitlisted' | 'granted' | 'refused' | 'cancelled' | 'expired';
 
 /** Why a request sits in the desk's inbox (spec, "Inbox rules"). */
-export type InboxReason = 'manualProcess' | 'proofToCheck' | 'tieAtCutOff' | 'addressFailed' | 'appeal' | 'carpoolPartner' | 'quota' | 'spotCheck';
+/**
+ * `addressChange` (T8): the desk approved a new home address and the offer's rules no longer pass
+ * from it (inside the exclusion zone, PT now good): nothing is withdrawn on its own; the desk keeps
+ * it (`keepAfterMove`) or refuses it (a held permit is then withdrawn from today).
+ */
+export type InboxReason = 'manualProcess' | 'proofToCheck' | 'tieAtCutOff' | 'addressFailed' | 'addressChange' | 'appeal' | 'carpoolPartner' | 'quota' | 'spotCheck';
 
 export type DayPart = 'full' | 'am' | 'pm' | 'shift';
 
@@ -707,6 +716,7 @@ export interface Proof {
  * - allowOverQuota / refuseDays: per day, over the monthly quota (`DecideBody.days`)
  * - remindPartner: a carpool partner has not answered; the desk never confirms for them
  * - fixAddress: the desk moves the pin (`DecideBody.location`) and the request goes on
+ * - keepAfterMove: after an approved address change (T8), the request or permit stays as it is
  */
 export type DeskAction =
   | 'grant'
@@ -722,7 +732,8 @@ export type DeskAction =
   | 'allowOverQuota'
   | 'refuseDays'
   | 'remindPartner'
-  | 'fixAddress';
+  | 'fixAddress'
+  | 'keepAfterMove';
 
 /** Inbox filter chips (T1): each groups one or more reasons. */
 export type InboxGroup = 'toDecide' | 'proofs' | 'appeals' | 'spotCheck' | 'carpoolPartner' | 'address' | 'quota';
@@ -733,7 +744,7 @@ export const INBOX_GROUPS: Record<InboxGroup, InboxReason[]> = {
   appeals: ['appeal'],
   spotCheck: ['spotCheck'],
   carpoolPartner: ['carpoolPartner'],
-  address: ['addressFailed'],
+  address: ['addressFailed', 'addressChange'],
   quota: ['quota'],
 };
 

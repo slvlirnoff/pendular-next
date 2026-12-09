@@ -167,7 +167,7 @@ describe.each([
     const call = make();
     const before = (await request(call, JONAS_ADDRESS)).request;
     expect((await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress' })).rejected).toHaveLength(1);
-    const d = await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress', location: { lat: 46.5196, lon: 6.6752, label: 'Chemin du Blessoney 12, 1092 Belmont-sur-Lausanne' } });
+    const d = await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress', location: { lat: 46.5196, lon: 6.6752 }, address: { address: 'Chemin du Blessoney 12', postcode: '1092', town: 'Belmont-sur-Lausanne' } });
     expect(d.done?.[0]?.text.key).toBe('desk.done.fixAddress.round');
     const r = await request(call, JONAS_ADDRESS);
     expect(r.employee.home).toMatchObject({ quality: 'exact', address: 'Chemin du Blessoney 12', postcode: '1092', town: 'Belmont-sur-Lausanne' });

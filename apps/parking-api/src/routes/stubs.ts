@@ -4,14 +4,13 @@
  * handler there replaces the one here without touching this file. Delete an entry once replaced.
  *
  *   T7 setup.ts     POST /api/offers/:id/versions
- *   T8 me/desk      address changes
  *   X0 (see PENDING_ROUTES in the contract): company config (C1, T16), carpool profiles, matches
  *   and crews (K2, K4), messages on a request (T18), quota increase (C1). Reads answer from the
  *   data (the config is derived from the settings); writes answer 501 naming the task.
  */
 import { companyConfigOf } from '@pareto/parking';
 import { PENDING_ROUTES } from '@pareto/parking/contract';
-import { HttpError, notFound } from '../service.js';
+import { HttpError } from '../service.js';
 import type { Handlers } from './router.js';
 
 const later = (task: string, what: string): never => {
@@ -20,11 +19,6 @@ const later = (task: string, what: string): never => {
 
 export const stubRoutes: Handlers = {
   'POST /api/offers/:id/versions': ({ svc, who }) => (svc.deskWrite(who), later('T7', 'Offer versions')),
-
-  'GET /api/me/address': ({ svc, who }) => (svc.employeeOf(who), []),
-  'POST /api/me/address': ({ svc, who }) => (svc.employeeOf(who), later('T8', 'Address changes')),
-  'GET /api/desk/address-changes': ({ svc, who }) => (svc.deskRead(who), []),
-  'POST /api/desk/address-changes/:id/decide': ({ svc, who, params }) => (svc.deskWrite(who), notFound(`address change ${params.id}`)),
 
   // X0
   'GET /api/company/config': ({ svc }) => ({ config: companyConfigOf(svc.db.meta.company), source: svc.db.meta.company.config ? 'company' : 'derived' }),
