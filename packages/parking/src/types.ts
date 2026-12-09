@@ -604,9 +604,9 @@ export interface Offer {
   validFrom?: IsoDate;
   /** The mobility survey must be answered before asking for this offer (T12). */
   requiresSurvey?: boolean;
-  /** Whether a published decision can be appealed, and what upholding it gives (X0, C2 builds it). Absent = no appeal. */
+  /** Whether a published decision can be appealed, and what upholding it gives (X0, C2 builds it). Absent: `appealOf()` in config.ts (default by offer type). */
   appeal?: OfferAppeal;
-  /** Proofs checked before the grant, or granted at once and spot-checked after (X0). Absent = before. */
+  /** Proofs checked before the grant, or granted at once and spot-checked after (X0). Absent: `proofTimingOf()` in config.ts (bike invoice before, others after). */
   proofTiming?: 'before' | 'after';
 }
 
@@ -614,7 +614,9 @@ export interface Offer {
  * A quota on the request definition (X0, Cyprien Q1). `groupId` names a quota shared by several
  * offers (then the group's limits apply, see `QuotaGroup`). Over the limit: `strict` = the days
  * cannot be asked for; `deskApproval` = they go to the desk as a quota task, no maximum.
- * Absent `overQuota` = deskApproval. An employee can also ask for a higher quota (`QuotaIncrease`).
+ * Absent `overQuota` = deskApproval. When `groupId` names a configured `QuotaGroup`, the group's
+ * limits and policy apply, not these: read it with `quotaRuleOf()` (config.ts). An employee can
+ * also ask for a higher quota (`QuotaIncrease`).
  */
 export interface OfferQuota {
   perMonth?: number;

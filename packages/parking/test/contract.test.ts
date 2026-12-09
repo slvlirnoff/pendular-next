@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createClient, createFixtureApi, fixtureFetch, matchRoute, PENDING_ROUTES, ROUTES, type RouteKey } from '../src/contract/index.js';
-import { companyConfigOf, poolPurposeOf } from '../src/config.js';
+import { appealOf, companyConfigOf, poolPurposeOf, proofTimingOf, quotaRuleOf } from '../src/config.js';
 import { DEMO_DATES, PERSONAS } from '../src/fixtures.js';
 import { loadFixtures } from '../src/node/loadFixtures.js';
 
@@ -181,6 +181,24 @@ describe('X0 contract', () => {
     expect(poolPurposeOf({ id: 'p', carParkId: 'c', category: 'ev', spaces: 3 })).toBe('yearly');
     expect(poolPurposeOf({ id: 'p', carParkId: 'c', category: 'visitor', spaces: 3 })).toBe('visitor');
     expect(poolPurposeOf({ id: 'p', carParkId: 'c', category: 'ev', spaces: 3, purpose: 'occasional' })).toBe('occasional');
+  });
+
+  it('applies a quota group before the offer, desk approval by default', () => {
+    const groups = [{ id: 'days', name: { fr: 'Jours' }, perMonth: 8, overQuota: 'strict' as const }];
+    expect(quotaRuleOf({ id: 'occ', quota: { perMonth: 4, groupId: 'days' } }, { quotaGroups: groups })).toMatchObject({ perMonth: 8, overQuota: 'strict', countKey: 'days', source: 'group' });
+    expect(quotaRuleOf({ id: 'occ', quota: { perMonth: 4 } }, { quotaGroups: groups })).toMatchObject({ perMonth: 4, overQuota: 'deskApproval', countKey: 'occ', source: 'offer' });
+    expect(quotaRuleOf({ id: 'occ', quota: { perMonth: 4, groupId: 'other' } }, { quotaGroups: groups })).toMatchObject({ perMonth: 4, countKey: 'other', source: 'offer' });
+    expect(quotaRuleOf({ id: 'v' }, null)).toMatchObject({ perMonth: null, source: 'none', overQuota: 'deskApproval' });
+  });
+
+  it('gives appeal and proof-timing defaults by offer type', () => {
+    expect(appealOf({ type: 'yearlyPermit' })).toEqual({ allowed: true, onUphold: 'reserveSpace' });
+    expect(appealOf({ type: 'ptSubsidy' })).toEqual({ allowed: true, onUphold: 'subsidy' });
+    expect(appealOf({ type: 'occasional' }).allowed).toBe(false);
+    expect(appealOf({ type: 'occasional', appeal: { allowed: true, onUphold: 'topOfWaitlist' } }).onUphold).toBe('topOfWaitlist');
+    expect(proofTimingOf({ documents: ['bikeInvoice'] })).toBe('before');
+    expect(proofTimingOf({ documents: ['ptReceipt'] })).toBe('after');
+    expect(proofTimingOf({ documents: ['bikeInvoice'], proofTiming: 'after' })).toBe('after');
   });
 
   it('matches the message routes apart', () => {

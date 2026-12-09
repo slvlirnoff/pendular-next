@@ -5,7 +5,7 @@
  * from `Company.settings` and the tool defaults below, so GET /api/company/config answers today.
  * Pure TS, no I/O.
  */
-import type { Company, CompanyConfig, PoolPurpose, SlotType, SpacePool } from './types.js';
+import type { AppealOutcome, Company, CompanyConfig, Offer, OfferAppeal, PoolPurpose, QuotaGroupId, SlotType, SpacePool } from './types.js';
 
 /** Slots when a company names none: full day, morning, afternoon. */
 export const DEFAULT_SLOT_TYPES: SlotType[] = [
@@ -105,4 +105,56 @@ export function poolPurposeOf(p: SpacePool): PoolPurpose {
       // yearly, and the feature categories (reducedMobility, ev, motorbike, bike) that K5 turns into features of a yearly pool.
       return 'yearly';
   }
+}
+
+/**
+ * The quota rule of an offer (X0), one place for R1 and C1:
+ * - an offer whose `quota.groupId` names a group of `config.quotaGroups` uses the group's
+ *   `perMonth`, `perYear` and `overQuota`, and counts days with every offer of the group;
+ * - otherwise the offer's own `quota` (a `groupId` naming no configured group still shares the count);
+ * - `overQuota` absent = `deskApproval` (over the limit goes to the desk, no maximum).
+ * `countKey` is what days are counted under: the group id, else the offer id.
+ */
+export interface QuotaRule {
+  perMonth: number | null;
+  perYear: number | null;
+  overQuota: 'strict' | 'deskApproval';
+  countKey: QuotaGroupId;
+  source: 'group' | 'offer' | 'none';
+}
+
+export function quotaRuleOf(offer: Pick<Offer, 'id' | 'quota'>, config?: Pick<CompanyConfig, 'quotaGroups'> | null): QuotaRule {
+  const q = offer.quota;
+  const groupId = typeof q?.groupId === 'string' && q.groupId ? q.groupId : undefined;
+  const group = groupId ? config?.quotaGroups?.find((g) => g.id === groupId) : undefined;
+  if (group) return { perMonth: group.perMonth ?? null, perYear: group.perYear ?? null, overQuota: group.overQuota === 'strict' ? 'strict' : 'deskApproval', countKey: group.id, source: 'group' };
+  const perMonth = q?.perMonth ?? null;
+  const perYear = q?.perYear ?? null;
+  return { perMonth, perYear, overQuota: q?.overQuota === 'strict' ? 'strict' : 'deskApproval', countKey: groupId ?? offer.id, source: perMonth === null && perYear === null ? 'none' : 'offer' };
+}
+
+/** Offer types appealable when the offer does not say (matches R3's `isAppealable`). */
+const APPEALABLE_TYPES: Offer['type'][] = ['yearlyPermit', 'monthlyPermit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
+
+/**
+ * The appeal rule of an offer (X0): `offer.appeal` when set, else the tool default by type.
+ * Permits: an upheld appeal gives a reserve space, else top of the waitlist; subsidies and the
+ * budget: the subsidy itself; other types (occasional days, visitor, release, carpool): no appeal.
+ * C2 replaces the fallback once offers carry `appeal`.
+ */
+export function appealOf(offer: Pick<Offer, 'type' | 'appeal'>): OfferAppeal {
+  if (offer.appeal) return offer.appeal;
+  const allowed = APPEALABLE_TYPES.includes(offer.type);
+  const onUphold: AppealOutcome = offer.type === 'yearlyPermit' || offer.type === 'monthlyPermit' ? 'reserveSpace' : allowed ? 'subsidy' : 'grant';
+  return { allowed, onUphold };
+}
+
+/**
+ * When an offer's proofs are checked (X0, Cyprien Q2): `offer.proofTiming` when set, else
+ * before the grant for a bike invoice, after it (spot check) otherwise. Same rule as R2's
+ * `proofTimingOf`.
+ */
+export function proofTimingOf(offer: Pick<Offer, 'documents' | 'proofTiming'>): 'before' | 'after' {
+  if (offer.proofTiming === 'before' || offer.proofTiming === 'after') return offer.proofTiming;
+  return offer.documents.includes('bikeInvoice') ? 'before' : 'after';
 }
