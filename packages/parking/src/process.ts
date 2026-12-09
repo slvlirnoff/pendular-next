@@ -70,6 +70,8 @@ export {
   roundCarParkIds,
   seedForRound,
   slotsOf,
+  spareFree,
+  type SpareFree,
   tierPurposes,
   unusedGoesTo,
   type FeaturedFree,

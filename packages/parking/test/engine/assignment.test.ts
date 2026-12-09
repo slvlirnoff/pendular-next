@@ -5,7 +5,7 @@
  */
 import { describe as group, expect, it } from 'vitest';
 import { prepublishCheck } from '../../src/contract/prepublish.js';
-import { finalPlacements, lotteryNumber, type ProcessContext, publishRound, runDailyRound, runTieredRound, seedForRound, tierPurposes } from '../../src/process.js';
+import { finalPlacements, lotteryNumber, type ProcessContext, publishRound, runDailyRound, runTieredRound, seedForRound, spareFree, tierPurposes } from '../../src/process.js';
 import type { Grant, ParkingRequest, Release, SpacePool } from '../../src/types.js';
 import { context, type Person, POOLS, request, round, tier, type World } from './build.js';
 
@@ -27,11 +27,12 @@ const FEATURED: SpacePool[] = [
   { id: 'h-yearly', carParkId: 'h', category: 'yearly', purpose: 'yearly', spaces: 3 },
 ];
 
-const ctxWith = (w: World, pools: SpacePool[] = FEATURED, config?: Partial<NonNullable<ProcessContext['config']>>) => {
+const ctxWithPools = (w: World, pools: SpacePool[] = FEATURED, config?: Partial<NonNullable<ProcessContext['config']>>) => {
   const ctx = { ...context(w), pools };
   if (config) ctx.config = { tieBreak: 'lottery', reducedMobility: { source: 'declaredProof', dedicatedSpaces: true }, ...config };
   return ctx;
 };
+const ctxWith = ctxWithPools;
 const rm = (id: string, ratio = 3): Person => ({ id, ratio, declared: { reducedMobility: true } });
 const checkedRm = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, { reducedMobility: true }]));
 const yearly = (id: string, extra: Partial<ParkingRequest> = {}) => request(id, 'yearly', { id: `R-${id}`, ...extra });
@@ -191,6 +192,9 @@ group('reduced mobility from the source the company names (K1)', () => {
 
 group('daily round: featured spaces nobody holds (K1)', () => {
   const date = '2026-12-10';
+  // Only the four featured spaces in the garage's yearly pool, so no standard space is spare.
+  const DAILY: SpacePool[] = [{ ...FEATURED[0]!, spaces: 4, namedSpaces: ['A3', 'A4', 'E1', 'E2'] }, FEATURED[1]!];
+  const ctxWith = (w: World) => ctxWithPools(w, DAILY);
   const r = round(
     [tier('d1', { poolIds: ['g-occasional'], rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }] })],
     {},
@@ -263,5 +267,41 @@ group('daily round: featured spaces nobody holds (K1)', () => {
       ['R1', null],
       ['R2', 'L1'],
     ]);
+  });
+});
+
+group('daily round: yearly and carpool spaces nobody holds (K1, Cyprien 9 Dec)', () => {
+  const date = '2026-12-10';
+  const pools: SpacePool[] = [
+    { id: 'g-yearly', carParkId: 'g', category: 'yearly', spaces: 2 },
+    { id: 'g-carpool', carParkId: 'g', category: 'carpool', spaces: 1 },
+    { id: 'g-occasional', carParkId: 'g', category: 'occasional', spaces: 1 },
+  ];
+  const daily = { ...round([tier('d1', { poolIds: ['g-occasional'] })]), id: 'rd', kind: 'daily' as const, offerId: 'occasional', capacity: 1, carParkIds: ['g'], closesAt: '2026-12-09T15:00:00+01:00', covers: { from: date, to: date } };
+  const day = (id: string) => request(id, 'occasional', { id: `D-${id}`, dates: [date], part: 'full', createdAt: '2026-12-08T10:00:00+01:00', roundId: 'rd' });
+  // One yearly space held (and released tomorrow), one nobody holds; the carpool space nobody holds.
+  const permit: Grant = { id: 'GH', requestId: 'RH', employeeId: 'H', offerId: 'yearly', kind: 'permit', carParkId: 'g', poolId: 'g-yearly', from: '2026-01-01', to: '2026-12-31' };
+  const release: Release = { id: 'L1', grantId: 'GH', employeeId: 'H', carParkId: 'g', date, part: 'full', createdAt: '2026-12-08T18:00:00+01:00' };
+  const people: Person[] = [{ id: 'A', ratio: 4 }, { id: 'B', ratio: 3 }, { id: 'C', ratio: 2 }, { id: 'D', ratio: 1.5 }, { id: 'E', ratio: 1 }, { id: 'H' }];
+  const ctx = ctxWithPools({ people, grants: [permit], releases: [release], now: '2026-12-09T15:00:00+01:00' }, pools);
+  const reqs = ['A', 'B', 'C', 'D', 'E'].map(day);
+
+  it('the occasional pool first, then unclaimed yearly and carpool spaces, the released space last', () => {
+    const res = runDailyRound(date, daily, reqs, ctx);
+    expect(res.capacity).toBe(1 + 2 + 1);
+    const out = publishRound({ ...daily, result: res }, reqs, ctx);
+    expect(out.flatMap((x) => x.bookings).map((b) => [b.employeeId, b.poolId, b.releaseId ?? null])).toEqual([
+      ['A', 'g-occasional', null],
+      ['B', 'g-yearly', null],
+      ['C', 'g-carpool', null],
+      ['D', 'g-occasional', 'L1'],
+    ]);
+    expect(finalPlacements(res).get('E')!.granted).toBe(false);
+  });
+
+  it('a booking on an unclaimed space counts the next time', () => {
+    const out = publishRound({ ...daily, result: runDailyRound(date, daily, reqs, ctx) }, reqs, ctx);
+    const after = { ...ctx, bookings: out.flatMap((x) => x.bookings) };
+    expect(spareFree(after, ['g'], date)).toEqual([]);
   });
 });

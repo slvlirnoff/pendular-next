@@ -263,6 +263,54 @@ export function featuredReleaseIds(ctx: ProcessContext, carParkIds: CarParkId[],
   return new Set(featuredFree(ctx, carParkIds, date).flatMap((f) => f.releaseIds));
 }
 
+// --- Daily round: other spaces nobody holds that day ------------------------------------------------
+
+/** Standard spaces of a yearly or carpool pool nobody holds or booked on a day, per half day. */
+export interface SpareFree {
+  poolId: PoolId;
+  carParkId: CarParkId;
+  free: Record<Part, number>;
+}
+
+/**
+ * Yearly and carpool spaces nobody holds on a day (Cyprien, 9 Dec: whatever is not claimed by the
+ * daily round time goes to the daily round): the pool's standard spaces (its accessible and EV
+ * spaces are counted by `featuredFree`, motorbike spaces never hold a car) minus the permits on
+ * them and the bookings already there. A held space its holder released is not spare: it comes
+ * through the release, last. Visitor and reserve spaces stay out (same-day visitors, desk only).
+ */
+export function spareFree(ctx: ProcessContext, carParkIds: CarParkId[], date: IsoDate): SpareFree[] {
+  const out: SpareFree[] = [];
+  const pools = ctx.pools.filter((p) => carParkIds.includes(p.carParkId) && carPool(p) && !legacyFeatureOf(p) && ['yearly', 'carpool'].includes(poolPurposeOf(p)));
+  const marks = (['accessible', 'ev'] as SpaceFeature[]).map(featuredBookingMark);
+  for (const pool of pools) {
+    const featuredCount = featuresOf(pool)
+      .filter((f) => f.feature === 'accessible' || f.feature === 'ev' || f.feature === 'motorbike')
+      .reduce((a, f) => a + f.spaces, 0);
+    const standard = Math.max(0, pool.spaces - featuredCount);
+    const yearlyPool = poolPurposeOf(pool) === 'yearly';
+    const held = ctx.grants.filter(
+      (g) =>
+        isPermit(g) &&
+        activeOn(g, date) &&
+        (g.poolId === pool.id || (!g.poolId && yearlyPool && g.carParkId === pool.carParkId)) &&
+        !(g.features ?? []).some((f) => f === 'accessible' || f === 'ev'),
+    );
+    // A crew shares one space.
+    const spaces = new Set(held.map((g) => (g.crew?.length ? [...g.crew].sort().join('+') : g.id))).size;
+    const free: Record<Part, number> = { am: standard - spaces, pm: standard - spaces };
+    for (const b of ctx.bookings) {
+      if (b.date !== date || b.poolId !== pool.id || b.releaseId || (b.status !== 'granted' && b.status !== 'noShow')) continue;
+      if (marks.some((m) => b.id.endsWith(m))) continue;
+      for (const p of partsOf(b.part)) free[p] -= 1;
+    }
+    free.am = Math.max(0, free.am);
+    free.pm = Math.max(0, free.pm);
+    if (free.am + free.pm > 0) out.push({ poolId: pool.id, carParkId: pool.carParkId, free });
+  }
+  return out;
+}
+
 // --- Seeds ----------------------------------------------------------------------------------------
 
 /**

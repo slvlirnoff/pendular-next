@@ -1,7 +1,7 @@
 import { describe as group, expect, it } from 'vitest';
 import { DESK_TIER_ID, diffResults, finalPlacements, NOTE, publishRound, runDailyRound, runTieredRound } from '../../src/process.js';
 import type { Grant, ParkingRequest, Release } from '../../src/types.js';
-import { context, type Person, request, round, tier } from './build.js';
+import { context, type Person, POOLS_ALL_HELD, request, round, tier } from './build.js';
 
 /** n people with distinct ratios, best first: id P001 has the highest ratio. */
 function crowd(prefix: string, n: number, top: number, extra: Partial<Person> = {}): Person[] {
@@ -348,7 +348,7 @@ group('daily round', () => {
   const reqs = [day('F1', 'full'), day('F2', 'full'), day('AM', 'am'), day('PM', 'pm'), day('LATE', 'full', '2026-12-09T15:30:00+01:00')];
 
   it('counts released days as capacity, fits half days, and ignores requests made after the round closed', () => {
-    const ctx = context({ people, grants: [permit], releases: [release], now: '2026-12-09T15:00:00+01:00' });
+    const ctx = { ...context({ people, grants: [permit], releases: [release], now: '2026-12-09T15:00:00+01:00' }), pools: POOLS_ALL_HELD };
     const res = runDailyRound(date, r, reqs, ctx);
     // am: 1 + 1 released = 2; pm: 1. F1 takes am+pm, F2 does not fit pm, AM takes the second am.
     expect(res.tiers[1]!.placements.map((p) => [p.employeeId, p.granted])).toEqual([
@@ -361,7 +361,7 @@ group('daily round', () => {
   });
 
   it('publishes bookings: the round’s spaces first, the released space last', () => {
-    const ctx = context({ people, grants: [permit], releases: [release], now: '2026-12-09T15:00:00+01:00' });
+    const ctx = { ...context({ people, grants: [permit], releases: [release], now: '2026-12-09T15:00:00+01:00' }), pools: POOLS_ALL_HELD };
     const out = publishRound({ ...r, result: runDailyRound(date, r, reqs, ctx) }, reqs, ctx);
     const bookings = out.flatMap((x) => x.bookings);
     expect(bookings.map((b) => [b.employeeId, b.part, b.releaseId ?? null])).toEqual([

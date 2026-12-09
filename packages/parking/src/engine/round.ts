@@ -67,6 +67,8 @@ import {
   legacyFeaturePools,
   needsOf,
   purposePools,
+  spareFree,
+  type SpareFree,
   roundCarParkIds,
   type SpaceNeeds,
   type SpaceSlot,
@@ -161,6 +163,10 @@ interface AllocateOptions {
   capacity?: Slots;
   /** Daily round: featured spaces nobody holds that day (K1). */
   featured?: FeaturedFree[];
+  /** Daily round: yearly and carpool spaces nobody holds that day, handed out after the occasional pool and before released spaces (K1). */
+  spare?: SpareFree[];
+  /** Daily round: the occasional pool's own spaces (the rest of `capacity` is spare and released). */
+  poolSpaces?: Slots;
 }
 
 // --- Ranking -------------------------------------------------------------------------------------
@@ -653,7 +659,7 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
   if (floorPct !== null && floorPct > 0) applyDepartmentFloor(cands, state, tiers, tierResults, floorPct, grantedOrder);
 
   // Which space (K1): the assignment pass walks the granted in rank order.
-  const assignment = daily ? assignDaily(grantedOrder, generalPools, featured, carParkIds, poolById) : assignYearly(grantedOrder, generalSlots, ctx, carParkIds, taken, general);
+  const assignment = daily ? assignDaily(grantedOrder, generalPools, featured, opts.spare ?? [], opts.poolSpaces ?? cap, carParkIds, poolById) : assignYearly(grantedOrder, generalSlots, ctx, carParkIds, taken, general);
   const ownPools: Record<PoolId, number> = {};
   for (const g of grantedOrder) {
     const a = assignment.byUnit.get(g);
@@ -902,9 +908,11 @@ function assignYearly(order: GrantedUnit[], generalSlots: SpaceSlot[], ctx: Proc
  * The daily assignment: a featured space nobody holds that day (or a holder released) for the
  * people who took one, else the round's general pool in their first car park.
  */
-function assignDaily(order: GrantedUnit[], generalPools: SpacePool[], featured: FeaturedFree[], carParkIds: CarParkId[], poolById: Map<PoolId, SpacePool>): Assigned {
+function assignDaily(order: GrantedUnit[], generalPools: SpacePool[], featured: FeaturedFree[], spare: SpareFree[], poolSpaces: Slots, carParkIds: CarParkId[], poolById: Map<PoolId, SpacePool>): Assigned {
   const byUnit = new Map<GrantedUnit, SpaceAssignment>();
   const left = featured.map((f) => ({ ...f, free: { ...f.free } }));
+  const spareLeft = spare.map((f) => ({ ...f, free: { ...f.free } }));
+  const poolLeft = { ...poolSpaces };
   for (const u of order) {
     const parts = u.members.reduce<Part[]>((acc, m) => [...new Set([...acc, ...m.parts])], []);
     if (u.cls.startsWith('feat:')) {
@@ -914,6 +922,19 @@ function assignDaily(order: GrantedUnit[], generalPools: SpacePool[], featured: 
         for (const p of parts) f.free[p] -= 1;
         byUnit.set(u, { carParkId: f.carParkId, poolId: f.poolId, features: [feature] });
         continue;
+      }
+    }
+    // The occasional pool first, then yearly and carpool spaces nobody holds that day; past them
+    // the occasional pool again, where publish puts the person on a released space (released last).
+    if (!u.moveTo && u.cls === 'general') {
+      if (parts.every((p) => poolLeft[p] > 0)) for (const p of parts) poolLeft[p] -= 1;
+      else {
+        const f = spareLeft.find((x) => parts.every((p) => x.free[p] > 0));
+        if (f) {
+          for (const p of parts) f.free[p] -= 1;
+          byUnit.set(u, { carParkId: f.carParkId, poolId: f.poolId, features: [] });
+          continue;
+        }
       }
     }
     const cp = u.moveTo ?? u.needs.prefs.find((x) => carParkIds.includes(x));
@@ -1149,12 +1170,15 @@ export function runDailyRound(date: IsoDate, round: Round, requests: ParkingRequ
   const capacity: Slots = { am: round.capacity, pm: round.capacity };
   // Accessible and EV spaces nobody holds that day, and those their holders released, go to
   // people with that need first (K1); the other released spaces add to the capacity.
-  const featured = featuredFree(ctx, roundCarParkIds(round, ctx), date);
+  // Yearly and carpool spaces nobody holds that day come after the occasional pool, released ones last.
+  const cps = roundCarParkIds(round, ctx);
+  const featured = featuredFree(ctx, cps, date);
+  const spare = spareFree(ctx, cps, date);
   const rel = releasedSlots(ctx, round.carParkIds, date, new Set(featured.flatMap((f) => f.releaseIds)));
-  capacity.am = Math.max(0, capacity.am + rel.am);
-  capacity.pm = Math.max(0, capacity.pm + rel.pm);
+  const poolSpaces: Slots = { am: Math.max(0, capacity.am), pm: Math.max(0, capacity.pm) };
+  for (const h of ['am', 'pm'] as Part[]) capacity[h] = Math.max(0, capacity[h] + rel[h] + spare.reduce((a, f) => a + f.free[h], 0));
   const dayRound: Round = { ...round, covers: { from: date, to: date } };
-  return withSentences(dayRound, allocate(dayRound, forDay, ctx, { capacity, featured }), ctx);
+  return withSentences(dayRound, allocate(dayRound, forDay, ctx, { capacity, featured, spare, poolSpaces }), ctx);
 }
 
 /** Requests for a day made before the daily round closed; later ones go first come first served. */
@@ -1255,6 +1279,8 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
           const relIds = featuredRel.get(key) ?? [];
           rel = freeReleases.find((x) => relIds.includes(x.id) && releaseFits(x, part));
         }
+      } else if (pool && pool.category !== generalCategory(offer.type) && pool.category !== 'occasional') {
+        // A yearly or carpool space nobody holds that day (K1): no release, the occasional pool untouched.
       } else {
         const fromPool = halves.every((h) => poolLeft[h] > 0);
         if (fromPool) for (const h of halves) poolLeft[h] -= 1;

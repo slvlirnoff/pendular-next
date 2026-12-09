@@ -6,7 +6,7 @@ import { describe as group, expect, it } from 'vitest';
 import { DESK_TIER_ID, finalPlacements, ledgerForMonth, NOTE, promoteWaitlist, publishRound, runDailyRound, runFirstCome, runInstant, runTieredRound } from '../../src/process.js';
 import { defaultPeriod, subjectWith } from '../../src/engine/common.js';
 import type { Booking, Grant, Offer, Release } from '../../src/types.js';
-import { context, employee, OFFERS, request, round, tier } from './build.js';
+import { context, employee, OFFERS, POOLS_ALL_HELD, request, round, tier } from './build.js';
 
 const offer = (id: string) => OFFERS.find((o) => o.id === id)!;
 const permit = (employeeId: string, extra: Partial<Grant> = {}): Grant => ({ id: `G-${employeeId}`, requestId: `R-${employeeId}`, employeeId, offerId: 'yearly', kind: 'permit', carParkId: 'g', poolId: 'g-yearly', from: '2026-01-01', to: '2026-12-31', priceChf: 110, ...extra });
@@ -83,7 +83,7 @@ group('releases by the half day', () => {
   it('daily round: AM and PM bookings each link their half of one full release', () => {
     const r = round([tier('d', { poolIds: ['g-occasional'], ifNotGranted: 'waitlist' })], { id: 'rd', kind: 'daily', offerId: 'occasional', capacity: 0, closesAt: '2026-12-11T15:00:00+01:00', covers: { from: '2026-12-14', to: '2026-12-14' } });
     const reqs = [request('A', 'occasional', { dates: ['2026-12-14'], part: 'am', createdAt: '2026-12-10T10:00:00+01:00' }), request('B', 'occasional', { dates: ['2026-12-14'], part: 'pm', createdAt: '2026-12-10T10:00:00+01:00' })];
-    const ctx = context({ people, grants: [permit('H')], releases: [fullRelease], now: '2026-12-11T15:00:00+01:00' });
+    const ctx = { ...context({ people, grants: [permit('H')], releases: [fullRelease], now: '2026-12-11T15:00:00+01:00' }), pools: POOLS_ALL_HELD };
     const out = publishRound({ ...r, result: runDailyRound('2026-12-14', r, reqs, ctx) }, reqs, ctx);
     expect(out.flatMap((x) => x.bookings).map((b) => [b.employeeId, b.releaseId])).toEqual([
       ['A', 'L1'],

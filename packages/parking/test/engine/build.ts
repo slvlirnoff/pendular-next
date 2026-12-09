@@ -102,6 +102,9 @@ export const POOLS: SpacePool[] = [
   { id: 'h-yearly', carParkId: 'h', category: 'yearly', spaces: 10 },
 ];
 
+/** The same pools with every yearly and carpool space held: a daily round gets no spare spaces from them (K1). */
+export const POOLS_ALL_HELD: SpacePool[] = POOLS.map((p) => (p.category === 'yearly' || p.category === 'carpool' ? { ...p, spaces: 0 } : p));
+
 const t = (fr: string) => ({ fr, en: fr });
 
 export const OFFERS: Offer[] = [
