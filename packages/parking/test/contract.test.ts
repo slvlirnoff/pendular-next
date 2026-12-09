@@ -134,6 +134,12 @@ describe('contract', () => {
         // Only an opted-in colleague of the site can be invited: Nina Graf opts in as a passenger first.
         await api.handle({ method: 'PUT', url: '/api/me/carpool/profile', headers: { 'X-Demo-User': 'E-0031' }, body: { optedIn: true, role: 'passenger', days: ['mon'], arrive: { from: '08:00', to: '08:30' }, depart: { from: '17:00', to: '17:30' }, pickUp: { kind: 'home' } } });
       }
+      if (r.key === 'POST /api/desk/carpool/nudge') {
+        // K4: a corridor of the insights view, asked to opt in.
+        const v = await api.handle({ method: 'GET', url: '/api/insights/lausanne-hq', headers: desk, body: undefined });
+        s.body = { siteId: 'lausanne-hq', corridorId: (v.body as { carpool: { id: string }[] }).carpool[0]!.id };
+        s.headers = desk;
+      }
       if (r.key === 'POST /api/requests/:id/messages/:mid/answer') {
         // T18: a space the desk offered on a request still open (the appeal's was cancelled above), answered by its owner.
         const open = fx.seed.requests.find((x) => x.employeeId === fx.employees.personas.reducedMobility && x.inbox.includes('proofToCheck'))!;

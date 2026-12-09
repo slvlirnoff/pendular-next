@@ -303,6 +303,11 @@ export interface Employee {
   /** Carpool opt-in (K0); absent = not open to carpooling, never listed to anyone. */
   carpool?: CarpoolProfile;
   /**
+   * K4: the desk asked this person to opt in to carpooling (insights corridor nudge). The employee
+   * app may show it as an invitation; it never names who else was asked.
+   */
+  carpoolNudge?: { at: IsoDateTime; by: DeskUserId; siteId: SiteId; corridorId: string; text?: Localized };
+  /**
    * Employment dates (T13): a joiner starts mid-year, a leaver has `to`. Absent = employed for
    * the whole demo period. Grants and requests end with `to`.
    */

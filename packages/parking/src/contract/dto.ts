@@ -594,6 +594,8 @@ export interface CarpoolCorridor {
   people: number;
   crews: EmployeeId[][];
   spacesFreed: number;
+  /** K4: people of the corridor (crew members) already opted in to carpooling. */
+  optedIn?: number;
 }
 
 export interface ShuttleCandidate {

@@ -376,7 +376,7 @@ Writes marked with a task are in `PENDING_ROUTES` until that task lands.
 | `POST /api/me/carpool/crew/invite` | Driver invites a match or an opted-in colleague by email | K2 |
 | `POST /api/me/carpool/crew/leave` | Passenger leaves, or the driver removes a passenger | K2 |
 | `GET /api/desk/carpool/crews` | Every crew with names and spaces freed | K2 |
-| `POST /api/desk/carpool/nudge` | Ask a corridor's people to opt in | K4 |
+| `POST /api/desk/carpool/nudge` | Ask a corridor's people who have not opted in to do so (`contract/carpoolNudge.ts`, API and mock): sets `Employee.carpoolNudge`; `CarpoolCorridor.optedIn` counts who already did | K4 (done) |
 | `GET /api/requests/:id/messages` | Messages on a request (desk and owner) | T18 |
 | `POST /api/requests/:id/messages` | Write: text, ask a document, offer a space, clarify | T18 |
 | `POST /api/requests/:id/messages/:mid/answer` | Accept or decline an offered space | T18 |
