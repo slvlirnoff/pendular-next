@@ -812,7 +812,8 @@
           "poolIds": [
             "lhq-garage-yearly"
           ],
-          "ifNotGranted": "nextTier"
+          "ifNotGranted": "nextTier",
+          "grantAll": true
         },
         {
           "id": "t3-carpool",
@@ -872,7 +873,8 @@
           "poolIds": [
             "lhq-garage-yearly"
           ],
-          "ifNotGranted": "nextTier"
+          "ifNotGranted": "nextTier",
+          "grantAll": true
         },
         {
           "id": "t5-dependants",
@@ -906,7 +908,8 @@
           "poolIds": [
             "lhq-garage-yearly"
           ],
-          "ifNotGranted": "nextTier"
+          "ifNotGranted": "nextTier",
+          "grantAll": true
         },
         {
           "id": "t6-open",
@@ -933,32 +936,20 @@
             "parts": [
               {
                 "field": "ptCarRatio",
-                "weight": 40,
+                "weight": 50,
                 "full": 2,
                 "dir": "desc"
               },
               {
                 "field": "ptMin",
-                "weight": 25,
+                "weight": 30,
                 "full": 60,
                 "dir": "desc"
               },
               {
                 "field": "ptChanges",
-                "weight": 15,
+                "weight": 20,
                 "full": 2,
-                "dir": "desc"
-              },
-              {
-                "field": "ebikeMin",
-                "weight": 10,
-                "full": 45,
-                "dir": "desc"
-              },
-              {
-                "field": "homeKm",
-                "weight": 10,
-                "full": 20,
                 "dir": "desc"
               }
             ]

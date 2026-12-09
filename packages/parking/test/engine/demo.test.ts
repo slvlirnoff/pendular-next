@@ -64,6 +64,8 @@ group('Demo SA, yearly round 2027', () => {
   });
 
   it('grants everyone who needs a space, then cuts the open tier at mid-rank', () => {
+    // Need tiers grant everyone by policy, not only because the capacity is large enough today.
+    for (const id of ['t1-reduced', 't2-shift', 't4-no-pt', 't5-dependants']) expect(yearly.policy.tiers.find((t) => t.id === id)!.grantAll, id).toBe(true);
     const need = res.tiers.filter((t) => t.tierId !== 't6-open');
     for (const t of need) expect(t.granted, t.tierId).toBe(t.candidates);
     const open = res.tiers.find((t) => t.tierId === 't6-open')!;

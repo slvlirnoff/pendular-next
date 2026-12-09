@@ -34,7 +34,7 @@ import type {
   TripFile,
 } from '../../packages/parking/src/fixtures.js';
 import { DEMO_DATES, PERSONAS } from '../../packages/parking/src/fixtures.js';
-import { contextFromFixtures, finalPlacements, runTieredRound } from '../../packages/parking/src/process.js';
+import { contextFromFixtures, finalPlacements, NOTE, runTieredRound } from '../../packages/parking/src/process.js';
 import type {
   Booking,
   Condition,
@@ -310,6 +310,8 @@ function companyFile(): CompanyFile {
         rankedBy: [{ field: 'shiftGapMin', dir: 'desc' }, { field: 'seniorityYears', dir: 'desc' }],
         poolIds: ['lhq-garage-yearly'],
         ifNotGranted: 'nextTier',
+        // A need tier: everyone in it gets a space, over capacity if needed (the desk sees it).
+        grantAll: true,
       },
       {
         id: 't3-carpool',
@@ -327,6 +329,8 @@ function companyFile(): CompanyFile {
         rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }, { field: 'seniorityYears', dir: 'desc' }],
         poolIds: ['lhq-garage-yearly'],
         ifNotGranted: 'nextTier',
+        // A need tier: everyone in it gets a space, over capacity if needed (the desk sees it).
+        grantAll: true,
       },
       {
         id: 't5-dependants',
@@ -335,22 +339,25 @@ function companyFile(): CompanyFile {
         rankedBy: [{ field: 'ptMin', dir: 'desc' }],
         poolIds: ['lhq-garage-yearly'],
         ifNotGranted: 'nextTier',
+        // A need tier: everyone in it gets a space, over capacity if needed (the desk sees it).
+        grantAll: true,
       },
       {
         // Everyone else eligible, ranked by how weak their alternatives are: the longer and the
         // more broken the PT trip compared with the car, the higher. Good PT (ratio up to 1.3,
-        // at most one change, under 45 min) scores low and sits at the bottom.
+        // at most one change, under 45 min) scores low and fills what is left once the weaker
+        // alternatives are served (on the demo data most of them, then good PT down to the cut-off).
         id: 't6-open',
         name: { fr: 'Tous les autres, selon leurs alternatives', en: 'Everyone else, by their alternatives', de: 'Alle anderen, nach ihren Alternativen', it: 'Tutti gli altri, secondo le alternative' },
         who: { all: [] },
         rankedBy: [{ field: 'score', dir: 'desc' }, { field: 'seniorityYears', dir: 'desc' }],
         score: {
           parts: [
-            { field: 'ptCarRatio', weight: 40, full: 2, dir: 'desc' },
-            { field: 'ptMin', weight: 25, full: 60, dir: 'desc' },
-            { field: 'ptChanges', weight: 15, full: 2, dir: 'desc' },
-            { field: 'ebikeMin', weight: 10, full: 45, dir: 'desc' },
-            { field: 'homeKm', weight: 10, full: 20, dir: 'desc' },
+            // PT only: distance and e-bike time would lift people with a decent train above
+            // people with a poor one (and a missing e-bike mode would score 0).
+            { field: 'ptCarRatio', weight: 50, full: 2, dir: 'desc' },
+            { field: 'ptMin', weight: 30, full: 60, dir: 'desc' },
+            { field: 'ptChanges', weight: 20, full: 2, dir: 'desc' },
           ],
         },
         poolIds: ['lhq-garage-yearly'],
@@ -1160,7 +1167,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   const roundReqs = new Map<string, ParkingRequest>();
   for (const e of candidates) {
     const crew = e.declared.carpoolPartnerIds;
-    const createdAt = e.persona === 'reducedMobility' ? at('2026-12-01', '11:05') : at(`2026-10-${pad(1 + Math.floor(rnd() * 30))}`, '10:15');
+    const createdAt = e.persona === 'reducedMobility' ? at('2026-11-10', '11:05') : at(`2026-10-${pad(1 + Math.floor(rnd() * 30))}`, '10:15');
     // A disability card: checked by the desk for the others, still to check for Marco (A2 card).
     const card = e.declared.reducedMobility
       ? [{ id: `P-card-${e.id}`, kind: 'disabilityCard' as const, fileName: 'carte_handicap.jpg', uploadedAt: createdAt, ...(e.persona === 'reducedMobility' ? {} : { checkedAt: at('2026-11-05', '09:30'), checkedBy: 'desk-mobility', ok: true }) }]
@@ -1217,9 +1224,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   if (daniel) req({ employeeId: daniel.id, offerId: 'occasional', status: 'needsCheck', createdAt: at('2026-12-08', '16:30'), dates: ['2026-12-10', '2026-12-11', '2026-12-12'], part: 'full', carParkId: 'renens-lot', inbox: ['quota'], dueOn: '2026-12-10' });
   const spot = people.employees.filter((e) => grants.some((g) => g.employeeId === e.id && g.offerId === 'pt-subsidy')).slice(0, 3);
   for (const e of spot) req({ employeeId: e.id, offerId: 'pt-subsidy', status: 'granted', createdAt: at('2026-12-06'), period: { from: '2027-01-01', to: '2027-12-31' }, proofs: [{ id: `P-${e.id}`, kind: 'ptReceipt', fileName: 'abonnement_2027.pdf', uploadedAt: at('2026-12-06') }], inbox: ['spotCheck'], dueOn: '2026-12-15' });
-  // Ties at the cut-off of the tier where the spaces ran out.
-  const cut = tiers.find((t) => t.cutOffRank !== null);
-  if (cut && cut.cutOffRank) for (const p of cut.placements.filter((p) => Math.abs(p.rank - cut.cutOffRank!) <= 1).slice(0, 2)) {
+  // Ties at the cut-off, as the engine flagged them (none when the boundary pair differs).
+  for (const p of tiers.flatMap((t) => t.placements).filter((p) => (p.note ?? '').includes(NOTE.tieAtCutOff))) {
     const r = requests.find((q) => q.id === p.requestId)!;
     r.inbox = ['tieAtCutOff'];
     r.dueOn = '2026-12-12';

@@ -68,6 +68,7 @@ export const NOTE = {
   floorOut: 'gave way to the department floor',
   onceChecked: 'would sit in a higher tier once the desk checks a declared field',
   ineligible: 'not eligible for the offer, granted as a desk exception',
+  eligibleOnceChecked: 'eligible once the desk checks a declared field',
 } as const;
 
 /** The id of the optional renewal tier the engine puts above the desk's tiers. */
@@ -94,6 +95,8 @@ interface Cand {
   crewKey: string | null;
   /** Not eligible for the offer, kept only because the desk pinned them in. */
   ineligible?: boolean;
+  /** Not eligible yet, but would be once the desk checks a declared field: waitlisted, flagged. */
+  eligibleOnceChecked?: boolean;
 }
 
 interface Unit {
@@ -301,11 +304,17 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
   const cands: Cand[] = [];
   for (const r of roundRequests(round, requests)) {
     const subject = subjectWith(ctx, r);
-    if (!evaluate(offer.eligibility, subject).pass) {
+    const elig = evaluate(offer.eligibility, subject);
+    if (!elig.pass) {
       // A desk pin-in is a deliberate exception: honour it, in the desk list, and say so.
+      // (Edge case: an ineligible pinned person's carpool partner ranks alone in the tiers, so
+      // that crew can use two spaces.)
       const ov = overrides.get(r.employeeId);
       if (ov?.action === 'pinIn') {
         cands.push({ request: r, employeeId: r.employeeId, subject, tiers: [], wouldTier: null, override: ov, parts: partsOf(r.part), crewKey: crewKeyOf(r), ineligible: true });
+      } else if (elig.needsCheck.length > 0) {
+        // Eligible once a declared field is checked: keep them visible on the waitlist.
+        cands.push({ request: r, employeeId: r.employeeId, subject, tiers: [], wouldTier: null, ...(ov?.action === 'pinOut' ? { override: ov } : {}), parts: partsOf(r.part), crewKey: null, eligibleOnceChecked: true });
       }
       continue;
     }
@@ -544,7 +553,7 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
       rank: waitlist.length + 1,
       key: displayKey(wlTier.rankedBy[0], u.keys[0] ?? null),
       granted: false,
-      ...(c.wouldTier !== null ? { note: NOTE.onceChecked } : {}),
+      ...(c.eligibleOnceChecked ? { note: NOTE.eligibleOnceChecked } : c.wouldTier !== null ? { note: NOTE.onceChecked } : {}),
       sentence: { fr: '' },
     });
   }

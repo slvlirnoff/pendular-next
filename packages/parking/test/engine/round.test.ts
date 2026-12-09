@@ -234,6 +234,17 @@ group('tiered round, mechanics', () => {
     expect(res.tiers[0]!.granted).toBe(1);
   });
 
+  it('keeps someone eligible only once a declared field is checked on the waitlist, flagged', () => {
+    const people = [...crowd('P', 3, 3), { id: 'N002', ratio: 1, homeKm: 1, declared: { reducedMobility: true } }];
+    const ctx = context({ people });
+    const yearly = ctx.offers.find((o) => o.id === 'yearly')!;
+    const open = { ...ctx, offers: ctx.offers.map((o) => (o === yearly ? { ...o, eligibility: { any: [{ field: 'homeKm' as const, op: 'gt' as const, value: 3 }, { field: 'reducedMobility' as const, op: 'isTrue' as const }] } } : o)) };
+    const res = runTieredRound(round([tier('t1')], { capacity: 2 }), people.map((p) => request(p.id, 'yearly')), open);
+    const n = finalPlacements(res).get('N002')!;
+    expect(n).toMatchObject({ granted: false, tierId: null, note: NOTE.eligibleOnceChecked });
+    expect(res.tiers[0]!.candidates).toBe(3);
+  });
+
   it('renewal tier (off by default): holders who still meet a tier keep their permit', () => {
     const people = crowd('P', 4, 3);
     const held: Grant = { id: 'G-old', requestId: 'R-old', employeeId: 'P004', offerId: 'yearly', kind: 'permit', from: '2026-01-01', to: '2026-12-31' };
