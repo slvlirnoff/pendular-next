@@ -5,8 +5,9 @@
  *
  *   T7 setup.ts     POST /api/offers/:id/versions
  *   T8 me/desk      address changes
- *   X0 (see PENDING_ROUTES in the contract): company config (C1, T16), carpool nudge (K4), messages on a request (T18), quota increase (C1). Reads answer from the
- *   data (the config is derived from the settings); writes answer 501 naming the task.
+ *   X0 (see PENDING_ROUTES in the contract): company config (C1, T16), carpool nudge (K4), messages
+ *   on a request (T18), quota increase (C1). Reads answer from the data (the config is stored on
+ *   the company since C1); writes answer 501 naming the task.
  */
 import { companyConfigOf } from '@pareto/parking';
 import { PENDING_ROUTES } from '@pareto/parking/contract';

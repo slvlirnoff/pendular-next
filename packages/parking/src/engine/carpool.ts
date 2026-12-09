@@ -41,21 +41,9 @@ import { addDays, toMin } from './dates.js';
 
 export type CarpoolConfig = CompanyConfig['carpool'];
 
-/** The company's carpool rules, from the context's configuration or the tool defaults. */
-export function carpoolConfigOf(ctx: Pick<ProcessContext, 'settings' | 'config'>): CarpoolConfig {
-  if (ctx.config) return ctx.config.carpool;
-  const s = ctx.settings.carpool;
-  return {
-    crewMin: s.crewMin,
-    discountPct: TOOL_DEFAULTS.carpool.discountPct,
-    graceDays: TOOL_DEFAULTS.carpool.graceDays,
-    passengerOccasionalDays: TOOL_DEFAULTS.carpool.passengerOccasionalDays,
-    rideHomePerYear: TOOL_DEFAULTS.carpool.rideHomePerYear,
-    maxDetourMin: s.maxDetourMin,
-    maxDetourPct: s.maxDetourPct,
-    arrivalWindowMin: s.arrivalWindowMin,
-    departureWindowMin: TOOL_DEFAULTS.carpool.departureWindowMin,
-  };
+/** The company's carpool rules (C1 configuration). */
+export function carpoolConfigOf(ctx: Pick<ProcessContext, 'config'>): CarpoolConfig {
+  return ctx.config.carpool;
 }
 
 // --- Crew basics ---------------------------------------------------------------------------------
@@ -75,10 +63,13 @@ export function driverVehicle(e: Employee): { plate: string; seats: number } | n
   return plate ? { plate, seats: 5 } : null;
 }
 
-/** Passenger seats of a driver's crew: the vehicle's seats - 1, or fewer if the profile offers fewer. */
-export function passengerSeatsOf(e: Employee): number {
+/**
+ * Passenger seats of a driver's crew: the vehicle's seats - 1, capped by the company's crew size
+ * (crewMax counts the driver), or fewer if the profile offers fewer.
+ */
+export function passengerSeatsOf(e: Employee, cfg?: Pick<CarpoolConfig, 'crewMax'>): number {
   const v = driverVehicle(e);
-  const max = Math.max(0, (v?.seats ?? 5) - 1);
+  const max = Math.max(0, Math.min((v?.seats ?? 5) - 1, cfg?.crewMax !== undefined ? cfg.crewMax - 1 : Infinity));
   const offered = e.carpool?.seatsOffered;
   return offered && offered > 0 ? Math.min(offered, max) : max;
 }

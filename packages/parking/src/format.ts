@@ -7,7 +7,8 @@
  *   "1’000", "27.50" (Cyprien, Q4: same as the payslips). No Intl for digits: browsers and Node
  *   disagree on the separator ("'" vs "’") and fr-CH uses a narrow space.
  * - Money: "CHF 1’000", "CHF 27.50", "−CHF 4", "+CHF 3’717".
- * - PT/car ratio: "2.3×"; no usable PT (none found, the 9.99 sentinel, or above RATIO_CAP) says so.
+ * - PT/car ratio: "2.3×"; no usable PT (none found, the 9.99 sentinel, or from the company's
+ *   `badPt.noUsablePtRatio`, default RATIO_CAP) says so.
  * - Durations: "50 min", "1 h 05".
  * - Dates: "14 Oct" in the demo's year, "14 Oct 2025" otherwise (the year is added whenever it is
  *   not the year of the demo clock; `setFormatToday` sets it, the API provider calls it).
@@ -19,8 +20,13 @@ export const TIME_ZONE = 'Europe/Zurich';
 
 /** Thousands separator, every language (U+2019, as Swiss payslips print it). */
 export const THOUSANDS = '’';
-/** A ratio from this value up means PT is not a real option; 9.99 was the "no PT" sentinel. */
+/** A ratio from this value up means PT is not a real option; 9.99 was the "no PT" sentinel. Tool default of `CompanyConfig.badPt.noUsablePtRatio`. */
 export const RATIO_CAP = 5;
+let ratioCap = RATIO_CAP;
+/** The company's "no usable PT" ratio (C1, `badPt.noUsablePtRatio`); the API and the apps set it when they read the configuration. */
+export function setNoUsablePtRatio(n: number | null | undefined): void {
+  ratioCap = typeof n === 'number' && n > 1 ? n : RATIO_CAP;
+}
 
 const MINUS = '−';
 
@@ -75,7 +81,7 @@ const WORDS: Record<Lang, { noPt: string; min: string; h: string; liveNow: strin
 
 /** Whether a PT/car ratio describes a usable PT trip (not missing, not the 9.99 sentinel, below the cap). */
 export function ratioUsable(r: number | null | undefined): r is number {
-  return typeof r === 'number' && Number.isFinite(r) && r > 0 && r < RATIO_CAP;
+  return typeof r === 'number' && Number.isFinite(r) && r > 0 && r < ratioCap;
 }
 
 /** "2.3×", or "no usable PT" in the language; never 9.99. */

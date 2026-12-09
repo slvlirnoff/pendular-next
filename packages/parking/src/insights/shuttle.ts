@@ -27,14 +27,14 @@ function yearlyCost(ctx: Context, people: number, rideMin: number): number {
   const vehicles = Math.ceil(people / s.seats);
   // In the morning: out empty, back full; the same in the evening. Four legs a day.
   const hoursPerDay = (vehicles * 4 * (rideMin + s.loopMin)) / 60;
-  return Math.round((hoursPerDay * ctx.opts.workingWeeksPerYear * 5 * ctx.settings.shuttle.vehicleHourChf) / 100) * 100;
+  return Math.round((hoursPerDay * ctx.opts.workingWeeksPerYear * 5 * ctx.config.shuttle!.vehicleHourChf) / 100) * 100;
 }
 
 export function shuttleCandidates(ctx: Context): ShuttleCandidate[] {
   const bad = finderCondition('badPt', ctx.opts);
   const pool = ctx.people.filter((p) => p.commute && p.employee.home.location && matches(bad, p, ctx.opts));
-  const size = ctx.settings.shuttle.windowMin;
-  const min = ctx.settings.shuttle.minPeople;
+  const size = ctx.config.shuttle!.windowMin;
+  const min = ctx.config.shuttle!.minPeople;
   const siteName = new Map((ctx.input.sites ?? []).map((s) => [s.id, s.name]));
   const out: ShuttleCandidate[] = [];
 

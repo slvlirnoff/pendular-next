@@ -19,7 +19,9 @@ import type {
 } from '../types.js';
 import type { Booking } from '../types.js';
 import type { ProcessContext, RuleSubject } from './context.js';
-import { addDays, addYears, at, dateOf, isWeekend, lastOfMonth, monthOf } from './dates.js';
+import { addDays, addYears, at, dateOf, lastOfMonth, monthOf } from './dates.js';
+import { tzOffset, workCalendar } from '../calendar.js';
+import type { CompanyConfig } from '../types.js';
 import { exclusivityConflicts } from './rules.js';
 
 export type Part = 'am' | 'pm';
@@ -91,11 +93,15 @@ export function defaultPeriod(offer: Offer, today: IsoDate): { from: IsoDate; to
   }
 }
 
-/** When the daily round for a date runs: the working day before, at the round time. */
-export function dailyRoundAt(date: IsoDate, roundAt: string, offset: string): string {
-  let d = addDays(date, -1);
-  while (isWeekend(d)) d = addDays(d, -1);
-  return at(d, roundAt, offset);
+/** When the daily round for a date runs: the working day before (company calendar), at the round time, local time. */
+export function dailyRoundAt(date: IsoDate, config: Pick<CompanyConfig, 'dailyRoundAt' | 'timezone' | 'workdays' | 'holidayCalendar'>): string {
+  const d = workCalendar(config).previous(date);
+  return at(d, config.dailyRoundAt, tzOffset(d, config.dailyRoundAt, config.timezone));
+}
+
+/** A local date and time of the company as an ISO date-time with the zone's offset that day. */
+export function localAt(date: IsoDate, time: string, config: Pick<CompanyConfig, 'timezone'>): string {
+  return at(date, time, tzOffset(date, time, config.timezone));
 }
 
 /** A copy of the request with a status change, a decision and a history line. */
@@ -163,10 +169,10 @@ export function quotaFor(offer: Offer, ctx: ProcessContext, employeeId: string):
   const s = ctx.subject(employeeId);
   const holder = s.holdings
     ? !!(s.holdings.holdsPtSubsidy || s.holdings.holdsBudget)
-    : s.grants.some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && /pt/i.test(g.offerId)));
+    : s.grants.some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && ctx.offers.find((o) => o.id === g.offerId)?.type === 'ptSubsidy'));
   const base = offer.quota?.perMonth;
   if (!holder) return base;
-  return Math.min(base ?? Number.POSITIVE_INFINITY, ctx.settings.occasionalDaysForSubsidyHolders);
+  return Math.min(base ?? Number.POSITIVE_INFINITY, ctx.config.occasionalDaysForSubsidyHolders);
 }
 
 /**

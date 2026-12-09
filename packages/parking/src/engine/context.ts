@@ -8,7 +8,6 @@ import type {
   CarpoolCrew,
   CarPark,
   CompanyConfig,
-  CompanySettings,
   Employee,
   EmployeeId,
   ExclusivityGroup,
@@ -45,6 +44,8 @@ export interface RuleSubject {
    * count whatever the new request's form says, so an offer card and a submit read the same.
    */
   onFile?: { reducedMobility?: boolean };
+  /** C1: the company values rules read (exclusion zone, shift buffer). Required, so a caller that forgets it does not compile. */
+  config: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin'>;
 }
 
 export interface RuleOutcome {
@@ -57,7 +58,8 @@ export interface RuleOutcome {
 
 export interface ProcessContext {
   now: IsoDateTime;
-  settings: CompanySettings;
+  /** The company configuration (C1): `companyConfigOf(company)`. */
+  config: CompanyConfig;
   offers: Offer[];
   carParks: CarPark[];
   pools: SpacePool[];
@@ -68,8 +70,6 @@ export interface ProcessContext {
   groups?: ExclusivityGroup[];
   /** Carpool crews (K2): a carpool request is granted with its crew. */
   crews?: CarpoolCrew[];
-  /** The company configuration, when the caller has it (carpool rate, grace days). */
-  config?: CompanyConfig;
   subject(employeeId: EmployeeId): RuleSubject;
 }
 

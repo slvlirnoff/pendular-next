@@ -35,8 +35,10 @@ import type {
 } from '../../packages/parking/src/fixtures.js';
 import { DEMO_DATES, PERSONAS } from '../../packages/parking/src/fixtures.js';
 import { contextFromFixtures, evaluate, NOTE, runTieredRound, subjectFor } from '../../packages/parking/src/process.js';
+import { DEFAULT_SLOT_TYPES } from '../../packages/parking/src/config.js';
 import type {
   Booking,
+  CompanyConfig,
   Condition,
   Employee,
   Grant,
@@ -136,7 +138,59 @@ type SiteKey = keyof typeof SITES;
 
 const WEEK: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
 
+/**
+ * The demo company's configuration (C1): every company rule in one place, the only copy. Offers
+ * carry their own price and subsidy; texts below are written from these values. Guesses, as in
+ * the spec and mockups v0.2.
+ */
+export const DEMO_CONFIG: CompanyConfig = {
+  exclusionZone: { maxKm: 3, maxPtMin: 25 },
+  reducedMobility: { source: 'declaredProof', dedicatedSpaces: true },
+  hrFields: {
+    department: { source: 'upload', column: 'Department' },
+    costCentre: { source: 'upload', column: 'Cost centre' },
+    contractPct: { source: 'upload', column: 'Contract %' },
+    grade: { source: 'upload', column: 'Grade' },
+    hiredOn: { source: 'upload', column: 'Hired on' },
+    workPattern: { source: 'upload', column: 'Shift' },
+    seniorityYears: { source: 'hrExport', column: 'hiredOn' },
+    onCall: { source: 'hrExport', column: 'on_call' },
+    shiftWork: { source: 'hrExport', column: 'shift_work' },
+    companyCar: { source: 'hrExport', column: 'company_car' },
+  },
+  slotTypes: DEFAULT_SLOT_TYPES,
+  visitor: { billing: 'hostCostCentre' },
+  releaseCredit: { chf: 4, onlyWhenRebooked: false },
+  carpool: { crewMin: 2, discountPct: 50, graceDays: 30, passengerOccasionalDays: 6, rideHomePerYear: 4, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 },
+  tieBreak: 'lottery',
+  renewalTier: { on: false, rankedBy: 'seniorityYears' },
+  departmentFloorPct: null,
+  dailyRoundAt: '15:00',
+  leftoversUntil: '09:00',
+  acceptWithinDays: 7,
+  deskReviewWorkingDays: 5,
+  // Holidays per site canton (Cyprien, Q8): both demo sites are in Vaud.
+  holidayCalendar: { canton: 'VD', bySite: { 'lausanne-hq': 'VD', renens: 'VD' } },
+  workdays: ['mon', 'tue', 'wed', 'thu', 'fri'],
+  timezone: 'Europe/Zurich',
+  workingWeeksPerYear: 44,
+  spaceValuePerYearChf: 1320,
+  surveyRequired: false,
+  shiftArrivalBufferMin: 15,
+  trustedDeclarations: ['dependants', 'hasPlate', 'businessCarUse'],
+  badPt: { minDeparturesInWindow: 2, noUsablePtRatio: 5 },
+  occasionalDaysForSubsidyHolders: 4,
+  quotaGroups: [],
+  privacyThreshold: 5,
+  shuttle: { minPeople: 15, windowMin: 30, vehicleHourChf: 95 },
+  geocoders: ['swisstopo', 'motis'],
+  defaultSiteId: 'lausanne-hq',
+  mainCarParkId: 'lhq-garage',
+};
+
 function companyFile(): CompanyFile {
+  const C = DEMO_CONFIG;
+  const z = C.exclusionZone;
   const pools: SpacePool[] = [];
   const pool = (carParkId: string, category: SpacePool['category'], spaces: number) => pools.push({ id: `${carParkId}-${category}`, carParkId, category, spaces });
   pool('lhq-garage', 'yearly', 240);
@@ -168,7 +222,8 @@ function companyFile(): CompanyFile {
   // sure people who need a space get one, and rank everyone else by their alternatives.
   const permitEligibility: Condition = {
     all: [
-      { any: [{ field: 'homeKm', op: 'gt', value: 3 }, { field: 'ptMin', op: 'gt', value: 25 }, { field: 'reducedMobility', op: 'isTrue' }] },
+      // C1: the zone itself lives in the configuration (exclusionZone), not in the rule.
+      { any: [{ field: 'outsideExclusionZone', op: 'isTrue' }, { field: 'reducedMobility', op: 'isTrue' }] },
       { field: 'contractPct', op: 'gte', value: 40 },
       { field: 'companyCar', op: 'isFalse' },
     ],
@@ -179,8 +234,8 @@ function companyFile(): CompanyFile {
       type: 'yearlyPermit',
       name: { fr: 'Abonnement de parking annuel', en: 'Yearly parking permit', de: 'Jahresparkbewilligung', it: 'Permesso di parcheggio annuale' },
       description: {
-        fr: "Une place au garage de l'entreprise pour 2027. Ouvert à tous hors du périmètre de 3 km. Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour réattribué.",
-        en: "A space in the company garage for 2027. Open to everyone outside the 3 km zone. People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day rebooked.",
+        fr: `Une place au garage de l'entreprise pour 2027. Ouvert à tous hors de la zone d'exclusion (${z.maxKm} km et ${z.maxPtMin} min en TP). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF ${C.releaseCredit.chf} par jour libéré.`,
+        en: `A space in the company garage for 2027. Open to everyone outside the exclusion zone (${z.maxKm} km and ${z.maxPtMin} min by PT). People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF ${C.releaseCredit.chf} back per day released.`,
       },
       carParkIds: ['lhq-garage', 'renens-lot', 'prail-renens'],
       eligibility: permitEligibility,
@@ -197,7 +252,8 @@ function companyFile(): CompanyFile {
       name: { fr: 'Abonnement de parking mensuel', en: 'Monthly parking permit' },
       description: { fr: 'Une place pour un mois civil, premier arrivé premier servi.', en: 'A space for one calendar month, first come first served.' },
       carParkIds: ['lhq-garage', 'renens-lot'],
-      eligibility: { all: [{ field: 'homeKm', op: 'gt', value: 3 }] },
+      // Same exclusion zone as the yearly permit (C1: one zone, in the configuration).
+      eligibility: { all: [{ field: 'outsideExclusionZone', op: 'isTrue' }] },
       exclusivityGroupId: 'month-benefit',
       price: { unit: 'month', chf: 120 },
       process: 'firstCome',
@@ -208,12 +264,13 @@ function companyFile(): CompanyFile {
       id: 'occasional',
       type: 'occasional',
       name: { fr: 'Parking occasionnel', en: 'Occasional parking', de: 'Gelegentliches Parkieren', it: 'Parcheggio occasionale' },
-      description: { fr: 'Un jour ou une demi-journée. Tour de 15 h la veille, puis premier arrivé premier servi.', en: 'A day or half a day. Round at 15:00 the day before, then first come first served.' },
+      description: { fr: `Un jour ou une demi-journée. Tour de ${C.dailyRoundAt.replace(':00', ' h')} la veille, puis premier arrivé premier servi.`, en: `A day or half a day. Round at ${C.dailyRoundAt} the day before, then first come first served.` },
       carParkIds: ['lhq-garage', 'renens-lot', 'centre-public'],
       eligibility: null,
       price: { unit: 'day', chf: 8, note: { fr: 'CHF 4 la demi-journée', en: 'CHF 4 a half day' } },
       process: 'tieredRound',
-      calendar: { period: 'day', runsAt: '15:00' },
+      // The round time is the configuration's dailyRoundAt (C1); offersWithConfig shows it on the offer.
+      calendar: { period: 'day' },
       quota: { perMonth: 8 },
       declaredFields: ['hasPlate'],
       roundPolicyId: 'policy-daily',
@@ -253,11 +310,11 @@ function companyFile(): CompanyFile {
       id: 'release',
       type: 'release',
       name: { fr: 'Libérer ma place', en: 'Release my space', de: 'Meinen Platz freigeben', it: 'Liberare il mio posto' },
-      description: { fr: 'Libérez votre place des jours choisis. CHF 4 par jour libéré.', en: 'Release your space on chosen days. CHF 4 for each day released.' },
+      description: { fr: `Libérez votre place des jours choisis. CHF ${C.releaseCredit.chf} par jour libéré.`, en: `Release your space on chosen days. CHF ${C.releaseCredit.chf} for each day released.` },
       carParkIds: ['lhq-garage', 'renens-lot'],
       eligibility: { all: [{ field: 'holdsPermit', op: 'isTrue' }] },
+      // The credit is the configuration's releaseCredit (C1), not stored here.
       price: { unit: 'free', chf: 0 },
-      subsidy: { fixedChf: 4, per: 'month' },
       process: 'instant',
       calendar: { period: 'day' },
     }),
@@ -281,7 +338,7 @@ function companyFile(): CompanyFile {
       description: { fr: "CHF 300 pour un vélo, 600 pour un vélo électrique, une fois tous les 3 ans.", en: 'CHF 300 for a bike, 600 for an e-bike, once every 3 years.' },
       carParkIds: [],
       eligibility: { all: [{ field: 'ebikeMin', op: 'lte', value: 45 }] },
-      subsidy: { capChf: 600, per: 'purchase', everyYears: 3 },
+      subsidy: { capChf: 600, per: 'purchase', everyYears: 3, itemCaps: { bike: 300 } },
       process: 'instant',
       calendar: { period: 'oneOff' },
       documents: ['bikeInvoice'],
@@ -404,24 +461,7 @@ function companyFile(): CompanyFile {
       currency: 'CHF',
       languages: ['fr', 'en', 'de', 'it'],
       timezone: 'Europe/Zurich',
-      settings: {
-        releaseCreditChf: 4,
-        releaseCreditOnlyWhenRebooked: false,
-        ptSubsidyPct: 50,
-        ptSubsidyCapChf: 600,
-        occasionalDaysForSubsidyHolders: 4,
-        dailyRoundAt: '15:00',
-        leftoversUntil: '09:00',
-        acceptWithinDays: 7,
-        exclusionZone: { maxKm: 3, maxPtMin: 25 },
-        privacyThreshold: 5,
-        carpool: { maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, crewMin: 2, crewMax: 4 },
-        shuttle: { minPeople: 15, windowMin: 30, vehicleHourChf: 95 },
-        spaceValuePerYearChf: 1320,
-        renewalTierDefault: false,
-        departmentFloorPctDefault: null,
-        geocoders: ['swisstopo', 'motis'],
-      },
+      config: DEMO_CONFIG,
     },
     sites: [
       {
@@ -463,7 +503,7 @@ function companyFile(): CompanyFile {
         name: { fr: 'Avantage mobilité principal', en: 'Main commute benefit' },
         rule: 'oneOf',
         offerIds: ['yearly-permit', 'carpool', 'pt-subsidy', 'mobility-budget'],
-        exception: { fr: 'Le parking occasionnel reste ouvert, 4 jours par mois.', en: 'Occasional parking stays open, up to 4 days a month.' },
+        exception: { fr: `Le parking occasionnel reste ouvert, ${C.occasionalDaysForSubsidyHolders} jours par mois.`, en: `Occasional parking stays open, up to ${C.occasionalDaysForSubsidyHolders} days a month.` },
       },
       { id: 'month-benefit', name: { fr: 'Avantage du mois', en: 'Monthly benefit' }, rule: 'notSameMonth', offerIds: ['monthly-permit', 'pt-subsidy'] },
     ],
@@ -1108,7 +1148,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   };
   const ranked = (siteId: string) =>
     people.employees
-      .filter((e) => e.siteId === siteId && rec.has(e.id) && !e.hr.companyCar && e.declared.plates && rec.get(e.id)!.homeKm > 3)
+      .filter((e) => e.siteId === siteId && rec.has(e.id) && !e.hr.companyCar && e.declared.plates && rec.get(e.id)!.homeKm > company.company.config!.exclusionZone.maxKm)
       .sort((a, b) => rec.get(b.id)!.ptCarRatio + shiftGap(b, rec.get(b.id)!) / 30 - (rec.get(a.id)!.ptCarRatio + shiftGap(a, rec.get(a.id)!) / 30));
   for (const id of [P.badPt, P.couldSwitch]) permit2026(byId.get(id)!, 'lhq-garage', 'lhq-garage-yearly', id === P.badPt ? '-2/105' : undefined);
   permit2026(byId.get(P.reducedMobility)!, 'lhq-garage', 'lhq-garage-reducedMobility', '-1/003');
@@ -1183,7 +1223,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     if (!r || e.siteId !== 'lausanne-hq' || e.hr.companyCar || spotIds.has(e.id) || carpoolCrew.has(e.id)) return false;
     if (e.persona === 'couldSwitch' || e.persona === 'reducedMobility' || e.persona === 'badPt' || e.persona === 'earlyShift') return true;
     if (!e.declared.plates || e.contractPct < 40) return false;
-    return (r.homeKm > 3 || (r.modes.pt?.minutes ?? 120) > 25 || !!e.declared.reducedMobility) && hash01(`ask${e.id}`) < 0.9;
+    const z = company.company.config!.exclusionZone;
+    return (r.homeKm > z.maxKm || (r.modes.pt?.minutes ?? 120) > z.maxPtMin || !!e.declared.reducedMobility) && hash01(`ask${e.id}`) < 0.9;
   });
   const roundReqs = new Map<string, ParkingRequest>();
   for (const e of candidates) {
@@ -1209,7 +1250,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   );
   // Same rules as a submit (A1-01): a request the offer refuses is not in the round.
   for (const [empId, r] of [...roundReqs]) {
-    const ev = evaluate(permitOffer.eligibility, subjectFor({ employee: byId.get(empId)!, commute: rec.get(empId) ?? null, grants: [], request: r, offers: company.offers }));
+    const ev = evaluate(permitOffer.eligibility, subjectFor({ employee: byId.get(empId)!, commute: rec.get(empId) ?? null, grants: [], request: r, offers: company.offers, config: company.company.config! }));
     if (ev.pass || ev.needsCheck.length) continue;
     roundReqs.delete(empId);
     requests.splice(requests.indexOf(r), 1);
@@ -1304,7 +1345,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
         }
         today.forEach((e, i) => {
           const reuse = i >= n ? relHere[i - n] : undefined;
-          const b: Booking = { id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId, poolId: reuse ? `${carParkId}-yearly` : pool, date, part: i % 9 === 0 && e !== daniel ? 'am' : 'full', status: 'granted', createdAt: at(addDay(date, -1), '15:00'), ...(reuse ? { releaseId: reuse.id } : {}) };
+          const b: Booking = { id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId, poolId: reuse ? `${carParkId}-yearly` : pool, date, part: i % 9 === 0 && e !== daniel ? 'am' : 'full', status: 'granted', createdAt: at(addDay(date, -1), DEMO_CONFIG.dailyRoundAt), ...(reuse ? { releaseId: reuse.id } : {}) };
           bookings.push(b);
           if (reuse) reuse.rebookedBy = b.id;
         });
@@ -1330,8 +1371,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     name: { fr: 'Tour quotidien, jeudi 10 décembre', en: 'Daily round, Thu 10 Dec' },
     carParkIds: ['lhq-garage'],
     opensAt: at('2026-12-01', '00:00'),
-    closesAt: at(TODAY, '15:00'),
-    runsAt: at(TODAY, '15:00'),
+    closesAt: at(TODAY, DEMO_CONFIG.dailyRoundAt),
+    runsAt: at(TODAY, DEMO_CONFIG.dailyRoundAt),
     covers: { from: tomorrow, to: tomorrow },
     status: 'open',
     policy: company.roundPolicies[1]!,

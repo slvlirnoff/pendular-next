@@ -69,12 +69,16 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
   for (const b of ctx.bookings) {
     if (monthOf(b.date) !== month || !(b.status === 'granted' || b.status === 'noShow')) continue;
     const isVisitor = !!b.visitor || (b.poolId !== undefined && poolCat.get(b.poolId) === 'visitor');
+    // Visitor days (C1, CompanyConfig.visitor.billing): to the host's cost centre, free (a line at
+    // CHF 0 so the day still shows), or not tracked (no line).
+    const billing = ctx.config.visitor.billing;
+    if (isVisitor && billing === 'notTracked') continue;
     const offer = isVisitor ? visitor : occasional;
-    const price = offer?.price?.byCarPark?.[b.carParkId] ?? offer?.price?.chf ?? 0;
+    const price = isVisitor && billing === 'free' ? 0 : (offer?.price?.byCarPark?.[b.carParkId] ?? offer?.price?.chf ?? 0);
     // A price per half day counts each half booked; a price per day is halved for a half day.
     const halves = partsOf(b.part).length;
     const amount = chf(offer?.price?.unit === 'halfDay' ? price * halves : price * dayShare(halves));
-    if (amount === 0) continue;
+    if (amount === 0 && !(isVisitor && billing === 'free')) continue;
     lines.push({
       month,
       kind: isVisitor ? 'visitorCharge' : 'occasionalFee',
@@ -82,15 +86,15 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
       ...(isVisitor ? {} : { employeeId: b.employeeId }),
       costCentre: cc(b.employeeId),
       ref: b.id,
-      basis: `${b.date} ${b.part}`,
+      basis: `${b.date} ${b.part}${isVisitor && billing === 'free' ? ', free' : ''}`,
     });
   }
 
-  const credit = ctx.settings.releaseCreditChf;
+  const credit = ctx.config.releaseCredit.chf;
   const bookingById = new Map(ctx.bookings.map((b) => [b.id, b]));
   for (const r of ctx.releases) {
     if (monthOf(r.date) !== month || r.undoneAt) continue;
-    const onlyRebooked = ctx.settings.releaseCreditOnlyWhenRebooked;
+    const onlyRebooked = ctx.config.releaseCredit.onlyWhenRebooked;
     if (onlyRebooked && !r.rebookedBy) continue;
     // Credited for the half days actually reused when the credit depends on a rebooking.
     const reb = r.rebookedBy ? bookingById.get(r.rebookedBy) : undefined;

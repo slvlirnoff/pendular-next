@@ -184,7 +184,7 @@ export function carpoolOps(st: CarpoolStore) {
       const mine = crewOf(st.crews(), me.id);
       if (mine?.me === 'driver') st.fail(409, 'alreadyDriving', 'You already drive a crew');
       if (mine?.me === 'passenger') st.fail(409, 'alreadyRiding', 'You already ride in a crew: leave it first');
-      const crew: CarpoolCrew = { id: st.newCrewId(), driverId: me.id, siteId: me.siteId, permitRequestId: r.id, plate: r.plate ?? v!.plate, seats: passengerSeatsOf(me), passengers: [], status: 'forming', createdAt: st.now };
+      const crew: CarpoolCrew = { id: st.newCrewId(), driverId: me.id, siteId: me.siteId, permitRequestId: r.id, plate: r.plate ?? v!.plate, seats: passengerSeatsOf(me, st.config.carpool), passengers: [], status: 'forming', createdAt: st.now };
       st.putCrew(crew);
       const req = { ...r, crewId: crew.id, plate: crew.plate! };
       st.putRequest(req);

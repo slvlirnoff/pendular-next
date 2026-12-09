@@ -177,6 +177,9 @@ group('prices and seats', () => {
     expect(passengerSeatsOf(e(7))).toBe(6);
     expect(passengerSeatsOf(e(5))).toBe(4);
     expect(passengerSeatsOf(e(5, 2))).toBe(2);
+    // A company cap on crew size (driver included) limits it too.
+    expect(passengerSeatsOf(e(7), { crewMax: 4 })).toBe(3);
+    expect(passengerSeatsOf(e(3), { crewMax: 4 })).toBe(2);
   });
 });
 

@@ -3,7 +3,6 @@
  * fixture API (`@pareto/parking/contract` `carpoolOps`, engine `runCarpool`); this file only gives
  * them the API's state.
  */
-import { companyConfigOf } from '@pareto/parking';
 import { carpoolOps, type CarpoolOps } from '@pareto/parking/contract';
 import type { ParkingRequest } from '@pareto/parking/types';
 import { HttpError, type Service } from '../service.js';
@@ -19,7 +18,7 @@ export function carpool(svc: Service): CarpoolOps {
       return svc.today();
     },
     get config() {
-      return companyConfigOf(svc.db.meta.company);
+      return svc.config;
     },
     employees: () => svc.db.all('employees'),
     employee: (id) => svc.db.get('employees', id),
