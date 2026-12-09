@@ -592,7 +592,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     'GET /api/insights/:siteId': (c) => {
       const site = c.params.siteId!;
       const s = company.company.settings;
-      const people = employees.filter((e) => e.siteId === site && commuteOf.has(e.id));
+      // People with a home on the map and a commute: an address that failed has neither in use.
+      const people = employees.filter((e) => e.siteId === site && commuteOf.has(e.id) && e.home.location);
       const recs = people.map((e) => commuteOf.get(e.id)!);
       const within = (m: 'pt' | 'bike' | 'car') => {
         const mins = recs.map((r) => r.modes[m]?.minutes ?? 999);
