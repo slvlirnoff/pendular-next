@@ -113,10 +113,9 @@ describe('contract', () => {
   });
 
   it('the fixture API answers every route of the contract', async () => {
-    // K2: Sofia's carpool request waits for Léo in a crew (K5 seeds it; made here when the seed has none).
-    const crews = (fx.seed as { crews?: unknown[] }).crews ?? [{ id: 'CREW-T', driverId: carpoolSeed.employeeId, siteId: 'lausanne-hq', permitRequestId: carpoolSeed.id, seats: 4, passengers: [{ employeeId: 'E-0006', state: 'invited', invitedAt: '2026-12-05T08:20:00+01:00', invitedVia: 'email' }, { employeeId: 'E-0404', state: 'invited', invitedAt: '2026-12-05T08:20:00+01:00', invitedVia: 'match' }], status: 'forming', createdAt: '2026-12-05T08:20:00+01:00' }];
-    const seed = { ...fx.seed, crews, requests: fx.seed.requests.map((r) => (r.id === carpoolSeed.id && !r.crewId ? { ...r, crewId: 'CREW-T' } : r)) };
-    const api = createFixtureApi({ ...fx, seed });
+    // K2: Sofia's carpool request waits for Léo in CREW-0001 (K5 seed).
+    expect(fx.seed.crews?.some((c) => c.permitRequestId === carpoolSeed.id)).toBe(true);
+    const api = createFixtureApi(fx);
     expect(new Set(api.routes)).toEqual(new Set(ROUTES.map((r) => r.key)));
     const made: Record<string, string> = {};
 

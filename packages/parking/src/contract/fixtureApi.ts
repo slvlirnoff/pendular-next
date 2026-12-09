@@ -206,7 +206,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (r.appeal) r.appeal.proofs = r.appeal.proofs.map(sampleUrl(r));
     }
     addressChanges = clone(fx.seed.addressChanges ?? []);
-    crews = clone((state as { crews?: CarpoolCrew[] }).crews ?? []);
+    crews = clone(state.crews ?? []);
     files = [];
     offerVersions = [];
     now = atLocal(company.demoToday, '10:00');

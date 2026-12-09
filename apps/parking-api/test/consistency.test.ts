@@ -87,8 +87,9 @@ describe('A7-03, A8-04, A9-01: exclusivity and once-every-n-years in the seed', 
   });
 
   // K2 story (crews come with K5's demo data): Sofia drives, Léo is invited.
-  const sofiaCrew = (fx.seed as { crews?: { driverId: string }[] }).crews?.find((c) => c.driverId === 'E-0005');
-  it.skipIf(!sofiaCrew)('A7-03: once Léo confirms, Sofia holds the carpool permit and Léo a passenger grant', async () => {
+  const sofiaCrew = fx.seed.crews?.find((c) => c.driverId === 'E-0005');
+  it('the seed has Sofia\u2019s crew (K5)', () => expect(sofiaCrew).toBeTruthy());
+  it('A7-03: once Léo confirms, Sofia holds the carpool permit and Léo a passenger grant', async () => {
     const call = client();
     const sofia = C.requests.find((r) => r.employeeId === 'E-0005' && r.offerId === 'carpool')!;
     const confirmed = await call<ParkingRequest>('POST', `/api/me/requests/${sofia.id}/confirm-carpool`, 'E-0006');
@@ -100,7 +101,7 @@ describe('A7-03, A8-04, A9-01: exclusivity and once-every-n-years in the seed', 
     expect(leo.map((g) => [g.crewRole, g.priceChf ?? null])).toEqual([['passenger', null]]);
   });
 
-  it.skipIf(!sofiaCrew)('ends a passenger’s own mobility budget only where the company puts passengers in its group', async () => {
+  it('ends a passenger’s own mobility budget only where the company puts passengers in its group', async () => {
     const call = client();
     const budget = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0006', { offerId: 'mobility-budget', period: { from: '2027-01-01', to: '2027-12-31' } });
     expect(budget.body.status).toBe('granted');

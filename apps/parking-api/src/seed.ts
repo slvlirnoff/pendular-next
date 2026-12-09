@@ -301,7 +301,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.bookings = bookings;
   coll.releases = releases;
   coll.survey = s.survey;
-  coll.crews = (s as { crews?: CarpoolCrew[] }).crews ?? [];
+  coll.crews = s.crews ?? [];
   // T11: seeded proofs open a sample PDF (made on the fly by GET /api/files/:id).
   for (const r of requests) {
     r.proofs = r.proofs.map((p) => withSampleFile(p, sampleFileUrl));
