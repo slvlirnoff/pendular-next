@@ -153,6 +153,7 @@ export function corridorsOf(ctx: Context, crews: Crew[], withIds = true): Carpoo
       people,
       crews: withIds && ctx.ids && people >= ctx.minGroup ? list.map((x) => x.members) : list.map(() => []),
       spacesFreed: people - list.length,
+      optedIn: list.reduce((a, x) => a + x.members.filter((m) => ctx.byId.get(m)?.employee.carpool?.optedIn).length, 0),
     });
   }
   return out.sort((a, b) => b.people - a.people || a.id.localeCompare(b.id));

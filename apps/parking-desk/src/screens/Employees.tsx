@@ -1,3 +1,4 @@
+import { CrewOfPerson } from '../components/CrewCard.js';
 import { useState } from 'react';
 import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
 import { addressOfLabel, type AddressText, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
@@ -651,6 +652,15 @@ function EmployeePanel({ id }: { id: string }) {
                   <li className="pd-k">{t('d.request.nothing')}</li>
                 )}
               </ul>
+              {d.employee.vehicles?.length || d.employee.carpool?.optedIn ? (
+                <p className="pd-k" style={{ margin: '0 0 8px' }}>
+                  {d.employee.vehicles?.length ? `${t('d.k4.vehicles')}: ${d.employee.vehicles.map((v) => `${v.plate} (${t(`d.k4.vk.${v.kind}`)})`).join(', ')}` : ''}
+                  {d.employee.carpool?.optedIn ? `${d.employee.vehicles?.length ? ' · ' : ''}${t('d.k4.optedIn', { role: t(`d.k4.role.${d.employee.carpool.role}`) })}` : ''}
+                </p>
+              ) : null}
+              <div style={{ marginBottom: 8 }}>
+                <CrewOfPerson employeeId={d.employee.id} compact />
+              </div>
               <b>{t('d.employees.requests')}</b>
               <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
                 {d.requests.length ? (

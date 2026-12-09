@@ -2,11 +2,11 @@
  * The tier editor's steps on a round policy (A3), and a tier in one plain sentence. The order of
  * the tiers is the order of the round: the engine (W2) reads it as it is saved.
  */
-import type { Condition, Lang, Localized, RankKey, RoundPolicy, Tier } from '@pareto/parking';
+import type { Condition, Lang, Localized, PoolPurpose, RankKey, RoundPolicy, Tier } from '@pareto/parking';
 import { conditionSentence, move, rankSentence, removeAt, replaceAt, ruleWords } from './rules.js';
 import { plurals } from '@pareto/parking-ui';
 
-export function newTier(policy: RoundPolicy, name: string, generalPoolId: string | undefined): Tier {
+export function newTier(policy: RoundPolicy, name: string, generalPoolId: string | undefined, generalPurpose?: PoolPurpose): Tier {
   let n = policy.tiers.length + 1;
   while (policy.tiers.some((t) => t.id === `tier-${n}`)) n++;
   return {
@@ -16,6 +16,8 @@ export function newTier(policy: RoundPolicy, name: string, generalPoolId: string
     who: { all: [] },
     rankedBy: [],
     poolIds: generalPoolId ? [generalPoolId] : [],
+    // K4: a new tier draws by purpose on every car park of the round.
+    ...(generalPurpose ? { poolPurposes: [generalPurpose] } : {}),
     ifNotGranted: 'nextTier',
   };
 }
@@ -62,9 +64,11 @@ const TIER_WORDS: Record<Lang, { who: string; ranked: string; all: string; from:
 };
 
 /** The tier in plain sentences, as the desk reads it before saving. */
-export function tierSentences(t: Tier, lang: Lang, poolName: (id: string) => string, names?: Record<string, string>): string[] {
+export function tierSentences(t: Tier, lang: Lang, poolName: (id: string) => string, names?: Record<string, string>, drawsFrom?: (t: Tier) => string[]): string[] {
   const w = TIER_WORDS[lang] ?? TIER_WORDS.fr;
-  const pools = t.poolIds.length ? t.poolIds.map(poolName).join(`, ${ruleWords(lang).rank.then} `) : '–';
+  // K4: purposes ("carpool spaces, then yearly spaces") when the caller can name them, else pool ids.
+  const list = drawsFrom ? drawsFrom(t) : t.poolIds.map(poolName);
+  const pools = list.length ? list.join(`, ${ruleWords(lang).rank.then} `) : '–';
   return [
     w.who.replace('{who}', conditionSentence(t.who, lang, names)),
     t.grantAll ? w.all : w.ranked.replace('{rank}', rankSentence(t.rankedBy, lang)),
