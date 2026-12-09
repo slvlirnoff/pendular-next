@@ -66,9 +66,18 @@ for writes that need the task.
 | 8 | Survey: `CompanySettings.surveyRequiredForRequests`, `Offer.requiresSurvey`, `MyOffer.surveyRequired` | types, dto | T12 |
 | 9 | Data age: `CommuteRecord.fetchedAt/source`, trips and Pareto answers are `Fresh<…>` (`fetchedAt`, `source: saved/live`); refresh routes below | fixtures, dto | T9 |
 | 10 | Proofs: `Proof.fileId`, `fileUrl`, `mimeType`, `amountChf`, `documentDate`, `item`, `coversPeriod`, `checkNote`; `ProofInput` for requests and appeals (the appeal keeps its proofs); upload `POST /api/files` (base64 JSON, PDF/JPG/PNG, 5 MB). The download `GET /api/files/:id` serves bytes, outside the JSON contract (T11 registers it) | types, dto | T11 |
-| 11 | Pre-publish check: `PrepublishCheck` (open appeals of people in the round, pending carpools, proofs to check, late requests, each with a link) and `PublishBody { simulationId, capacity, policy, overrides, confirmOpenItems }`; `Simulation.simulationId`, `RoundResult.simulationId`, `RoundResult.late`, `ParkingRequest.late` | dto, types | T2 |
+| 11 | Pre-publish check: `PrepublishCheck` (open appeals of people in the round, pending carpools, proofs to check, late requests, each with a link) and `PublishBody { simulationId, capacity, policy, overrides, confirmOpenItems }`; `Simulation.simulationId`, `RoundResult.simulationId`, `RoundResult.late`, `ParkingRequest.late` | dto, types, `contract/prepublish.ts` (shared by API and mock) | T2 |
 | 12 | Switch with a picked start: `period.from` is any date the employee picks; `ParkingRequest.switchFrom { grantId, offerId, endsOn }` (the day before); `MyOffer.givesUp[].grantId/endsOn/offerName`, `earliestStart`, `window`; `CreateRequestBody.acknowledgedGivesUp` | types, dto | T4, T5 |
 | 13 | Carpool crew grant: one shared space, `Grant.crewShares[{ employeeId, priceShareChf }]` split evenly; each member's own permit ends the day before | types | T3, T5 |
+
+Employee status (T4): `GET /api/me/offers` sends `window` (`offerWindow()` in `offerWindow.ts`,
+shared by the API, the fixture API and the app) and `givesUp[].grantId/offerName/endsOn`.
+`POST /api/me/requests` answers 409 `alreadyHeld` (offer already granted for that period), 409
+`acknowledge` (a switch without `acknowledgedGivesUp`), 400 when a picked start is not after
+today, and sets `late: true` after the round's window; appeals answer 409 `notAppealable` for a
+day request or a late one. The fixture API (`?mock=1`) applies the same guards.
+`CalendarDay.mine` / `DayHolding` show `requested` and `waitlisted` days; `mine.requestId` names
+the request of a day asked without a booking.
 
 Appeals: `ParkingRequest.appeal.outcome` (`upheld`, `rejected`) and `decidedAt`. Upholding gives a
 reserve space if one is free, else the top of the waitlist. An appeal is only against a

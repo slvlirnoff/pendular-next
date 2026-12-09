@@ -127,7 +127,7 @@ function observed(ctx: Context, people: Person[]): ModalSplitView['observed'] {
     due += dueToday.length;
     const inCar = new Set<EmployeeId>();
     for (const p of dueToday) {
-      const valid = (permits.get(p.employee.id) ?? []).filter((g) => g.from <= d && g.to >= d && !(g.endedOn && g.endedOn <= d));
+      const valid = (permits.get(p.employee.id) ?? []).filter((g) => g.from <= d && d <= (g.endedOn ?? g.to));
       if (valid.some((g) => !fullyReleased(g, d))) inCar.add(p.employee.id);
     }
     for (const b of bookings) if (b.date === d && b.status === 'granted' && !b.visitor && ids.has(b.employeeId)) inCar.add(b.employeeId);

@@ -1,68 +1,116 @@
 import { useState } from 'react';
 import type { MyRequest } from '@pareto/parking/contract';
+import type { Grant, Offer } from '@pareto/parking';
 import { href, Show, StatusChip, useI18n, useRoute } from '@pareto/parking-ui';
-import { fmtDay, useAct } from '../lib/ui.js';
+import { requestStatus } from '../lib/status.js';
+import { fmtDay, useAct, useSay } from '../lib/ui.js';
+import { CarpoolCrew, CarpoolInvitations } from './Carpool.js';
 
 /**
- * E5: my requests, newest first: status, the sentence the decision gives (one I can check), my
- * rank when waitlisted and the score parts when there are some, the next best options after a
- * refusal or on the waitlist, appeal and cancel.
+ * E5: my requests, newest first. Each card says one current thing (T4): the decision replaces
+ * the waiting text, the desk's reason is shown, an appeal shows its answer once decided, proofs
+ * say whether they were received or checked. Then rank and score parts when there are some, the
+ * next best options after a refusal or on the waitlist, appeal, and cancel with a confirm.
  */
 export function Requests() {
   const { t } = useI18n();
   const res = useRoute('GET /api/me/requests', {});
   const users = useRoute('GET /api/demo/users', {});
+  const offers = useRoute('GET /api/offers', {});
+  const clock = useRoute('GET /api/demo/clock', {});
+  const now = clock.state === 'ok' ? clock.data.now : new Date().toISOString();
+  const grants = useRoute('GET /api/me/grants', {});
+  const [done, setDone] = useState<string | null>(null);
+  const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
+  const offerList = offers.state === 'ok' ? offers.data.offers : [];
   const nameOf = (id: string) => (users.state === 'ok' ? users.data.employees.find((e) => e.id === id)?.name : undefined) ?? t('m.req.colleague');
   return (
-    <Show res={res}>
-      {(rs) => (
-        <>
-          <header className="me-head">
-            <div>
-              <div className="pd-k">{t('m.requests.sub')}</div>
-              <h1>{t('m.requests.title')}</h1>
-            </div>
-          </header>
-          {rs.length === 0 ? (
-            <p className="pd-k">
-              {t('m.req.none')} <a href={href('offers')}>{t('m.req.seeOffers')}</a>
-            </p>
-          ) : null}
-          {rs.map((r) => (
-            <RequestCard key={r.request.id} r={r} nameOf={nameOf} />
-          ))}
-        </>
-      )}
-    </Show>
+    <>
+      <header className="me-head">
+        <div>
+          <div className="pd-k">{t('m.requests.sub')}</div>
+          <h1>{t('m.requests.title')}</h1>
+        </div>
+      </header>
+      <CarpoolInvitations />
+      {done ? (
+        <p role="status" className="pd-card me-ok">
+          {done}
+        </p>
+      ) : null}
+      <Show res={res}>
+        {(rs) => (
+          <>
+            {rs.length === 0 ? (
+              <p className="pd-k">
+                {t('m.req.none')} <a href={href('offers')}>{t('m.req.seeOffers')}</a>
+              </p>
+            ) : null}
+            {rs.map((r) => (
+              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} endedOn={grants.state === 'ok' ? endedEarly(grants.data, r) : undefined} today={today} nameOf={nameOf} now={now} onDone={setDone} />
+            ))}
+          </>
+        )}
+      </Show>
+    </>
   );
 }
 
-const OPEN = new Set(['submitted', 'needsCheck', 'waitlisted']);
+/** The day a granted period ends before its planned end (a switch, a permit given back). */
+function endedEarly(grants: Grant[], r: MyRequest): string | undefined {
+  const g = grants.find((x) => x.requestId === r.request.id && x.endedOn);
+  return g?.endedOn && g.endedOn < g.to ? g.endedOn : undefined;
+}
 
-function RequestCard({ r, nameOf }: { r: MyRequest; nameOf(id: string): string }) {
+function RequestCard({ r, all, offer, endedOn, today, nameOf, now, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; endedOn?: string; today: string; nameOf(id: string): string; now: string; onDone(text: string): void }) {
   const { t, l, lang } = useI18n();
+  const say = useSay();
   const [appealing, setAppealing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [text, setText] = useState('');
   const { busy, error, run } = useAct();
   const q = r.request;
+  const s = requestStatus(r, { today, ...(offer ? { offer } : {}), offerOfRequest: (id) => all.find((x) => x.request.id === id)?.offer.name });
+  const long = { day: 'numeric', month: 'short', year: 'numeric' } as const;
   const when = q.period
-    ? t('m.req.period', { from: fmtDay(q.period.from, lang, { day: 'numeric', month: 'short', year: 'numeric' }), to: fmtDay(q.period.to, lang, { day: 'numeric', month: 'short', year: 'numeric' }) })
+    ? t('m.req.period', { from: fmtDay(q.period.from, lang, long), to: fmtDay(q.period.to, lang, long) })
     : q.dates?.length
       ? q.dates.map((d) => fmtDay(d, lang)).join(', ')
       : '';
-  const sentence = q.decision ? l(q.decision.sentence) : r.rank ? l(r.rank) : t(`m.req.waiting.${q.status}`);
+  const part = q.part && q.part !== 'full' ? t(`m.part.${q.part}`) : '';
   const score = q.placement?.score;
-  const canAppeal = (q.status === 'refused' || q.status === 'waitlisted') && !q.appeal;
+  const offerName = l(r.offer.name);
+  const cancel = () =>
+    void run(
+      (c) => c.call('POST /api/me/requests/:id/cancel', { params: { id: q.id } }),
+      () => {
+        setConfirming(false);
+        onDone(t(s.cancel === 'booking' ? 'm.rq.doneCancelBooking' : 'm.rq.doneCancel', { name: offerName }));
+      },
+    );
   return (
-    <section className="pd-card me-stack">
+    <section className="pd-card me-stack" aria-label={offerName}>
       <div className="me-opt-head">
-        <b>{l(r.offer.name)}</b>
+        <b>{offerName}</b>
         <StatusChip status={q.status} label={t(`m.reqStatus.${q.status}`)} />
       </div>
-      <span className="pd-k">{[t('m.req.sent', { date: fmtDay(q.createdAt.slice(0, 10), lang, { day: 'numeric', month: 'short', year: 'numeric' }) }), when].filter(Boolean).join(' · ')}</span>
-      <span>{sentence}</span>
-      {q.decision && r.rank && l(r.rank) !== sentence ? <span className="pd-k">{l(r.rank)}</span> : null}
-      {score ? (
+      <span className="pd-k">{[t('m.req.sent', { date: fmtDay(q.createdAt.slice(0, 10), lang, long) }), when, part].filter(Boolean).join(' · ')}</span>
+      <span className="me-req-now">{say(s.main)}</span>
+      {s.reason ? <span className="me-req-reason">{t('m.rq.deskSaid', { text: s.reason })}</span> : null}
+      {s.appeal ? <span className="pd-k">{say(s.appeal)}</span> : null}
+      {s.next ? <span className="pd-k">{say(s.next)}</span> : null}
+      {endedOn ? <span className="pd-k">{say({ key: endedOn < today ? 'm.rq.endedOn' : 'm.rq.endsOn', dates: [endedOn] })}</span> : null}
+      {s.proofs.length ? (
+        <ul className="me-ul" aria-label={t('m.rq.proofs')}>
+          {s.proofs.map((p) => (
+            <li key={p.id}>
+              {t(`m.doc.${p.kind}`)} · {p.fileName}: {t(`m.rq.proof.${p.state}`, { date: fmtDay(p.uploadedAt.slice(0, 10), lang) })}
+              {p.note ? ` (${p.note})` : ''}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {score && q.status !== 'cancelled' ? (
         <div className="me-score" aria-label={t('m.req.score', { n: score.total })}>
           {score.parts.map((p) => (
             <div key={p.field} className="me-score-row">
@@ -77,14 +125,7 @@ function RequestCard({ r, nameOf }: { r: MyRequest; nameOf(id: string): string }
           ))}
         </div>
       ) : null}
-      {q.carpool ? (
-        <ul className="me-ul">
-          {q.carpool.partners.map((p) => (
-            <li key={p.employeeId}>{t(p.confirmed ? 'm.req.partnerOk' : 'm.req.partnerWaiting', { name: nameOf(p.employeeId) })}</li>
-          ))}
-        </ul>
-      ) : null}
-      {q.appeal ? <span className="pd-banner">{t('m.req.appealSent', { date: fmtDay(q.appeal.at.slice(0, 10), lang) })}</span> : null}
+      {q.carpool ? <CarpoolCrew r={q} nameOf={nameOf} now={now} /> : null}
       {r.nextBest.length ? (
         <div className="me-stack">
           <span className="pd-k">{t('m.req.nextBest')}</span>
@@ -103,7 +144,13 @@ function RequestCard({ r, nameOf }: { r: MyRequest; nameOf(id: string): string }
           onSubmit={(e) => {
             e.preventDefault();
             if (text.trim().length < 10) return;
-            void run((c) => c.call('POST /api/me/requests/:id/appeal', { params: { id: q.id }, body: { text: text.trim() } }), () => setAppealing(false));
+            void run(
+              (c) => c.call('POST /api/me/requests/:id/appeal', { params: { id: q.id }, body: { text: text.trim() } }),
+              () => {
+                setAppealing(false);
+                onDone(t('m.rq.doneAppeal', { name: offerName }));
+              },
+            );
           }}
         >
           <label>
@@ -120,16 +167,28 @@ function RequestCard({ r, nameOf }: { r: MyRequest; nameOf(id: string): string }
             </button>
           </div>
         </form>
+      ) : confirming ? (
+        <div className="me-confirm" role="alertdialog" aria-label={t('m.rq.confirmTitle')}>
+          <span>{t(s.cancel === 'booking' ? 'm.rq.confirmCancelBooking' : 'm.rq.confirmCancel', { name: offerName })}</span>
+          <div className="me-row">
+            <button className="pd-btn danger" disabled={busy} onClick={cancel}>
+              {t(s.cancel === 'booking' ? 'm.rq.yesCancelBooking' : 'm.rq.yesCancel')}
+            </button>
+            <button className="pd-btn" disabled={busy} onClick={() => setConfirming(false)}>
+              {t('m.rq.keep')}
+            </button>
+          </div>
+        </div>
       ) : (
         <div className="me-row">
-          {canAppeal ? (
+          {s.canAppeal ? (
             <button className="pd-btn" onClick={() => setAppealing(true)}>
               {t('m.req.appeal')}
             </button>
           ) : null}
-          {OPEN.has(q.status) ? (
-            <button className="pd-btn" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/requests/:id/cancel', { params: { id: q.id } }))}>
-              {t('m.req.cancel')}
+          {s.cancel ? (
+            <button className="pd-btn" disabled={busy} onClick={() => setConfirming(true)}>
+              {t(s.cancel === 'booking' ? 'm.rq.cancelBooking' : 'm.req.cancel')}
             </button>
           ) : null}
         </div>

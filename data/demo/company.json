@@ -503,27 +503,20 @@
         "en": "Carpool space"
       },
       "description": {
-        "fr": "Une place réservée à moitié prix, partagée par 2 à 4 collègues. Accordée quand tous confirment.",
-        "en": "A reserved space at half price, shared by 2 to 4 colleagues. Granted when all confirm."
+        "fr": "Une place réservée pour un équipage de 2 à 4 collègues, le prix partagé à parts égales. Vous choisissez vos partenaires ; la place est accordée quand tous ont confirmé.",
+        "en": "One reserved space for a crew of 2 to 4 colleagues, the price split evenly. You pick your partners; the space is granted once they all confirm."
       },
       "carParkIds": [
         "lhq-garage"
       ],
-      "eligibility": {
-        "all": [
-          {
-            "field": "carpoolConfirmed",
-            "op": "isTrue"
-          }
-        ]
-      },
+      "eligibility": null,
       "exclusivityGroupId": "main-commute-benefit",
       "price": {
         "unit": "month",
         "chf": 55,
         "note": {
-          "fr": "Moitié prix, partagé",
-          "en": "Half price, shared"
+          "fr": "Par place, partagé dans l’équipage",
+          "en": "Per space, split in the crew"
         }
       },
       "process": "instant",

@@ -5,6 +5,7 @@ import { engine } from '../domain/engine.js';
 import { type Service, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays } from '../util.js';
 import type { Handlers } from './router.js';
+import { pendingPartners } from '../domain/carpool.js';
 
 const DOC: Record<DocumentKind, [string, string]> = {
   disabilityCard: ['disability card', 'carte de handicap'],
@@ -63,8 +64,9 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
     const price = offer.price ? offer.price.byCarPark?.[carParkId] ?? offer.price.chf : undefined;
     return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId, ...(pool ? { poolId: pool.id } : {}), from: period.from > today ? period.from : today, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) }], bookings: [] };
   }
-  // Subsidies, budget, carpool: the instant process with the proofs and partners taken as checked.
-  const checked: ParkingRequest = { ...r, proofs: r.proofs.map((p) => ({ ...p, ok: true })), ...(r.carpool ? { carpool: { partners: r.carpool.partners.map((p) => ({ ...p, confirmed: true })) } } : {}) };
+  // Subsidies, budget, carpool: the instant process with the proofs taken as checked. Only the
+  // partners confirm a carpool (B2-04): `decide` refuses a grant while one has not answered.
+  const checked: ParkingRequest = { ...r, proofs: r.proofs.map((p) => ({ ...p, ok: true })) };
   const res = engine.runInstant(checked, svc.ctx([checked]));
   if (res.grants.length) return { grants: res.grants, bookings: res.bookings };
   const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
@@ -130,6 +132,10 @@ export const deskRoutes: Handlers = {
         out.rejected.push({ requestId: id, why: 'Already granted' });
         continue;
       }
+      if (body.decision === 'grant' && pendingPartners(r).length) {
+        out.rejected.push({ requestId: id, why: 'Carpool partners have not confirmed yet: only they can confirm. Remind them instead.' });
+        continue;
+      }
       const reason = body.reason?.trim();
       const proofs = r.proofs.map((p) => (p.checkedAt ? p : { ...p, checkedAt: svc.now, checkedBy: by, ok: body.decision !== 'refuse' }));
       let next: ParkingRequest;
@@ -141,7 +147,7 @@ export const deskRoutes: Handlers = {
         const sentence = reason ? L(`Granted: ${reason}`, `Accordé : ${reason}`) : L('Granted by the mobility desk.', 'Accordé par le bureau de la mobilité.');
         next = { ...r, proofs, status: 'granted', inbox: [], decision: { at: svc.now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, { at: svc.now, by, kind: 'decided', status: 'granted', ...(reason ? { text: reason } : {}) }] };
         // A spot check that passes keeps the grant it already has.
-        const has = svc.grantsOf(r.employeeId).some((g) => g.requestId === r.id && !g.endedOn) || svc.bookingsOf(r.employeeId).some((b) => b.requestId === r.id && b.status === 'granted');
+        const has = svc.grantsOf(r.employeeId).some((g) => g.requestId === r.id && (g.endedOn ?? g.to) >= svc.today()) || svc.bookingsOf(r.employeeId).some((b) => b.requestId === r.id && b.status === 'granted');
         const made = has ? { grants: [], bookings: [] } : deskGrant(svc, next);
         svc.apply({ request: next, ...made }, by);
       } else {
