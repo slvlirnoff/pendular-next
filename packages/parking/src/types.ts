@@ -43,6 +43,26 @@ export type TierId = Id;
 export type BookingId = Id;
 export type ReleaseId = Id;
 export type DeskUserId = Id;
+export type SlotTypeId = Id;
+export type AddressChangeId = Id;
+export type FileId = Id;
+
+/**
+ * A text the screen translates: an i18n key and its parameters, e.g.
+ * `{ key: 'inbox.why.appeal', params: { excerpt: 'My shift starts at 06:00' } }`. The app owning
+ * the screen holds the EN/FR/DE/IT strings; `fallback` is English for logs and old clients.
+ */
+export interface TextRef {
+  key: string;
+  params?: Record<string, string | number>;
+  fallback?: string;
+}
+
+/** Where a saved figure came from and when (T9): saved = recorded or stored, live = fetched now. */
+export interface DataFreshness {
+  fetchedAt: IsoDateTime;
+  source: 'saved' | 'live';
+}
 
 // ---------------------------------------------------------------------------------------------
 // Company, sites, car parks, pools
@@ -76,6 +96,11 @@ export interface CompanySettings {
   departmentFloorPctDefault: number | null;
   /** Geocoder used after swisstopo and MOTIS ("pelias" only if confirmed). */
   geocoders: ('swisstopo' | 'motis' | 'pelias')[];
+  /**
+   * The mobility survey must be answered before asking for any offer (T12). Absent = false.
+   * An offer can ask for it on its own with `Offer.requiresSurvey`.
+   */
+  surveyRequiredForRequests?: boolean;
 }
 
 export interface Company {
@@ -88,6 +113,20 @@ export interface Company {
   languages: Lang[];
   timezone: string;
   settings: CompanySettings;
+  /** Slots bookable across the company (T6); a site or car park can override them. Absent = full, am, pm. */
+  slotTypes?: SlotType[];
+}
+
+/**
+ * A bookable slot of a day (T6): full day, morning, afternoon or a shift, configured per company
+ * and overridden per site or car park. `kind` maps it onto the older `DayPart`.
+ */
+export interface SlotType {
+  id: SlotTypeId;
+  kind: 'full' | 'am' | 'pm' | 'shift';
+  from: ClockTime;
+  to: ClockTime;
+  label: Localized;
 }
 
 export interface Shift {
@@ -108,6 +147,8 @@ export interface Site {
   /** The arrival window commutes are computed for (Prism and Pareto). */
   arrivalWindow: TimeWindow;
   shifts: Shift[];
+  /** Overrides the company's slots for this site (T6). */
+  slotTypes?: SlotType[];
 }
 
 export type CarParkKind = 'owned' | 'rented' | 'external';
@@ -125,6 +166,8 @@ export interface CarPark {
   walkToSiteMin: number;
   /** Shown on the setup card ("Released yearly spaces join the occasional pool for that day."). */
   notes?: string;
+  /** Overrides the site's slots for this car park (T6). */
+  slotTypes?: SlotType[];
 }
 
 export type PoolCategory =
@@ -210,6 +253,34 @@ export interface Employee {
   hr: HrFields;
   declared: DeclaredFields;
   persona?: PersonaId;
+  /**
+   * Employment dates (T13): a joiner starts mid-year, a leaver has `to`. Absent = employed for
+   * the whole demo period. Grants and requests end with `to`.
+   */
+  employment?: { from: IsoDate; to?: IsoDate };
+}
+
+/**
+ * The employee asks to change their home address (T8); the desk approves it, then the commute,
+ * Prism, Pareto and Paths figures are fetched again (T9 refresh).
+ */
+export interface AddressChangeRequest {
+  id: AddressChangeId;
+  employeeId: EmployeeId;
+  createdAt: IsoDateTime;
+  /** The address held now and the one asked for, geocoded when it could be. */
+  current: HomeAddress;
+  requested: HomeAddress;
+  /** The move date the employee gives; the new address counts from it. */
+  effectiveOn: IsoDate;
+  status: 'pending' | 'approved' | 'refused' | 'cancelled';
+  decidedAt?: IsoDateTime;
+  decidedBy?: DeskUserId;
+  reason?: string;
+  /** The desk moved the pin before approving. */
+  fixedLocation?: LatLon;
+  /** Requests and grants whose rules may change with the new address, for the desk to see. */
+  affects?: { requestIds: RequestId[]; grantIds: GrantId[] };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -382,6 +453,18 @@ export interface Offer {
   /** For a tiered round: the tier policy it is decided with. */
   roundPolicyId?: Id;
   active: boolean;
+  /**
+   * Versions (T7): an offer is never edited once it has requests; a new version replaces it for
+   * new requests, while requests and grants keep the version they were made under. Absent = 1.
+   */
+  version?: number;
+  /** The offer this version replaces, and the one that replaced it (then `active` is false). */
+  replaces?: OfferId;
+  replacedBy?: OfferId;
+  /** From when the version takes new requests. */
+  validFrom?: IsoDate;
+  /** The mobility survey must be answered before asking for this offer (T12). */
+  requiresSurvey?: boolean;
 }
 
 export interface ExclusivityGroup {
@@ -405,6 +488,9 @@ export type InboxReason = 'manualProcess' | 'proofToCheck' | 'tieAtCutOff' | 'ad
 
 export type DayPart = 'full' | 'am' | 'pm' | 'shift';
 
+/** What a receipt or an invoice is for (T11). */
+export type ProofItem = 'bike' | 'ebike' | 'cargoBike' | 'ptPass' | 'other';
+
 export interface Proof {
   id: Id;
   kind: DocumentKind;
@@ -414,13 +500,76 @@ export interface Proof {
   checkedAt?: IsoDateTime;
   checkedBy?: DeskUserId;
   ok?: boolean;
+  /** The stored file (T11), served to the desk and the owner only; absent for name-only proofs. */
+  fileId?: FileId;
+  fileUrl?: string;
+  mimeType?: string;
+  /** Read from the document by the employee (and checked by the desk): invoice or receipt amount and date. */
+  amountChf?: Chf;
+  documentDate?: IsoDate;
+  item?: ProofItem;
+  /** The period a PT pass receipt covers. */
+  coversPeriod?: { from: IsoDate; to: IsoDate };
+  /** Why the desk did not accept it, when `ok` is false. */
+  checkNote?: string;
+}
+
+/**
+ * What the desk can do with a request, by inbox reason (T1). The first four are the older
+ * `DeskDecision`; the rest are task verbs:
+ * - proofValid / proofInvalid: the proof of a request in a round or under review; it stays in the round
+ * - receiptOk / withdraw: a spot check of an instant grant passes, or the grant is taken back
+ * - upholdAppeal / rejectAppeal: a reserve space if one is free, else top of the waitlist; or the decision stands
+ * - allowOverQuota / refuseDays: per day, over the monthly quota (`DecideBody.days`)
+ * - remindPartner: a carpool partner has not answered; the desk never confirms for them
+ * - fixAddress: the desk moves the pin (`DecideBody.location`) and the request goes on
+ */
+export type DeskAction =
+  | 'grant'
+  | 'refuse'
+  | 'waitlist'
+  | 'askDocument'
+  | 'proofValid'
+  | 'proofInvalid'
+  | 'receiptOk'
+  | 'withdraw'
+  | 'upholdAppeal'
+  | 'rejectAppeal'
+  | 'allowOverQuota'
+  | 'refuseDays'
+  | 'remindPartner'
+  | 'fixAddress';
+
+/** Inbox filter chips (T1): each groups one or more reasons. */
+export type InboxGroup = 'toDecide' | 'proofs' | 'appeals' | 'spotCheck' | 'carpoolPartner' | 'address' | 'quota';
+
+export const INBOX_GROUPS: Record<InboxGroup, InboxReason[]> = {
+  toDecide: ['manualProcess', 'tieAtCutOff'],
+  proofs: ['proofToCheck'],
+  appeals: ['appeal'],
+  spotCheck: ['spotCheck'],
+  carpoolPartner: ['carpoolPartner'],
+  address: ['addressFailed'],
+  quota: ['quota'],
+};
+
+/** One carpool partner on a request (T3). */
+export interface CarpoolPartner {
+  employeeId: EmployeeId;
+  confirmed: boolean;
+  confirmedAt?: IsoDateTime;
+  declinedAt?: IsoDateTime;
+  /** Last reminder, by the requester or the desk; reminders are rate-limited. */
+  remindedAt?: IsoDateTime;
 }
 
 export interface RequestEvent {
   at: IsoDateTime;
   /** An employee id, a desk user id, or "system". */
   by: string;
-  kind: 'created' | 'submitted' | 'proofAdded' | 'statusChanged' | 'placed' | 'decided' | 'appealed' | 'partnerConfirmed' | 'note' | 'cancelled';
+  kind: 'created' | 'submitted' | 'proofAdded' | 'statusChanged' | 'placed' | 'decided' | 'appealed' | 'partnerConfirmed' | 'partnerDeclined' | 'reminded' | 'note' | 'cancelled';
+  /** The desk action taken, when `kind` is decided (T1). */
+  action?: DeskAction;
   status?: RequestStatus;
   text?: string;
 }
@@ -444,14 +593,30 @@ export interface ParkingRequest {
   offerId: OfferId;
   status: RequestStatus;
   createdAt: IsoDateTime;
-  /** A period (permits, subsidies) or days (occasional, release). */
+  /**
+   * A period (permits, subsidies) or days (occasional, release). For a switch (e.g. permit to
+   * PT subsidy) `period.from` is the start date the employee picked, any date.
+   */
   period?: { from: IsoDate; to: IsoDate };
   dates?: IsoDate[];
   part?: DayPart;
+  /** The slot booked (T6); `part` stays as its kind for older screens. */
+  slotId?: SlotTypeId;
   carParkId?: CarParkId;
+  /** The offer version the request was made under (T7). Absent = 1. */
+  offerVersion?: number;
   declared: DeclaredFields;
   proofs: Proof[];
-  carpool?: { partners: { employeeId: EmployeeId; confirmed: boolean }[] };
+  carpool?: { partners: CarpoolPartner[] };
+  /**
+   * A switch from something the person holds (T4, T5): that grant ends the day before
+   * `period.from`, once this request is granted.
+   */
+  switchFrom?: { grantId: GrantId; offerId: OfferId; endsOn: IsoDate };
+  /** The employee ticked "I understand" for what the request gives up. */
+  acknowledgedGivesUp?: boolean;
+  /** Made after its round closed (T2): never ranked, goes to the end of the waitlist in arrival order. */
+  late?: boolean;
   plate?: string;
   roundId?: RoundId;
   /** Where a round put it. */
@@ -460,7 +625,11 @@ export interface ParkingRequest {
   inbox: InboxReason[];
   dueOn?: IsoDate;
   decision?: Decision;
-  appeal?: { at: IsoDateTime; text: string; proofs: Proof[] };
+  /**
+   * An appeal is only against a published decision. Once decided (T1) `outcome` says how, and
+   * the request's `decision` is the answer the employee reads.
+   */
+  appeal?: { at: IsoDateTime; text: string; proofs: Proof[]; outcome?: 'upheld' | 'rejected'; decidedAt?: IsoDateTime };
   history: RequestEvent[];
 }
 
@@ -485,6 +654,13 @@ export interface Grant {
   subsidyChf?: Chf;
   /** Carpool crew members sharing the grant. */
   crew?: EmployeeId[];
+  /**
+   * Carpool crew grant (T3): one shared space, the price split evenly. One entry per member,
+   * requester included; each member's own permit ends the day before `from`.
+   */
+  crewShares?: { employeeId: EmployeeId; priceShareChf: Chf }[];
+  /** The slot (T6), when the grant is for one. */
+  slotId?: SlotTypeId;
   /** Ended early: returned permit, switched benefit. */
   endedOn?: IsoDate;
 }
@@ -609,6 +785,10 @@ export interface RoundResult {
   waitlist: Placement[];
   /** Each draw of the lottery, so a tie can be checked afterwards. */
   lottery: { seed: number; draws: { tierId: TierId; employeeIds: EmployeeId[] }[] };
+  /** Requests made after the round closed (T2): unranked, at the end of the waitlist in arrival order. */
+  late?: Placement[];
+  /** Id of the simulation this result is (T2): publish names it so it applies what the desk saw. */
+  simulationId?: string;
 }
 
 /** Two results of the same round compared: "moving carpool above shift workers changes 9 people". */
@@ -639,6 +819,12 @@ export interface Booking {
   createdAt: IsoDateTime;
   /** The release it reuses, if the space was released by a holder. */
   releaseId?: ReleaseId;
+  /** The slot (T6); `part` stays as its kind. */
+  slotId?: SlotTypeId;
+  /** Waiting for the daily round: when it is decided (T4). */
+  decidedAt?: IsoDateTime;
+  /** On the waitlist: position, 1 first. */
+  waitlistPosition?: number;
 }
 
 export interface Release {
@@ -653,6 +839,8 @@ export interface Release {
   undoneAt?: IsoDateTime;
   /** The booking that reused it; the credit depends on it (setting). */
   rebookedBy?: BookingId;
+  /** The slot released (T6). */
+  slotId?: SlotTypeId;
 }
 
 export interface OccupancyCell {

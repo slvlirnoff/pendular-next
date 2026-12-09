@@ -6,6 +6,7 @@ import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteMode, CommuteRecord, HectaresFile } from '../fixtures.js';
 import type {
+  AddressChangeRequest,
   Booking,
   CarPark,
   Chf,
@@ -14,6 +15,7 @@ import type {
   Condition,
   DayPart,
   DeclaredFields,
+  DeskAction,
   DeskUser,
   DocumentKind,
   Employee,
@@ -22,6 +24,8 @@ import type {
   FinderId,
   GeocodeQuality,
   Grant,
+  HomeAddress,
+  InboxGroup,
   InboxReason,
   IsoDate,
   IsoDateTime,
@@ -36,6 +40,7 @@ import type {
   PersonaId,
   Placement,
   PoolCategory,
+  ProofItem,
   Release,
   Round,
   RoundDiff,
@@ -45,8 +50,10 @@ import type {
   Segment,
   Site,
   SiteId,
+  SlotTypeId,
   SpacePool,
   SurveyAnswer,
+  TextRef,
   Tier,
 } from '../types.js';
 
@@ -108,38 +115,95 @@ export interface InboxStats {
   yearly: { roundId: string; name: Localized; granted: number; waitlisted: number; appealsOpen: number } | null;
 }
 
+/** What the request asks for, in one line (T1): the inbox's Request column and the task card. */
+export interface AskedSummary {
+  offerType: Offer['type'];
+  period?: { from: IsoDate; to: IsoDate };
+  dates?: IsoDate[];
+  part?: DayPart;
+  slotId?: SlotTypeId;
+  carParkId?: string;
+  /** Amount at stake: invoice or receipt amount, subsidy to pay (capped), or the permit price. */
+  amountChf?: Chf;
+  /** Carpool partners, by name (the desk sees names). */
+  partners?: { employeeId: EmployeeId; name: string; confirmed: boolean; declined: boolean }[];
+}
+
 export interface InboxItem {
   requestId: string;
   employee: { id: EmployeeId; name: string; department: string; siteId: SiteId };
   offer: { id: string; name: Localized };
   reasons: InboxReason[];
-  /** "Says her shift starts at 05:30, before the first useful train". */
+  /** @deprecated English only; use `whyText`. "Says her shift starts at 05:30, before the first useful train". */
   why: string;
-  /** Score or rank against the cut-off, as shown ("58 (cut-off 61)"), or a process word. */
+  /** @deprecated English only; use `standingText`. Score or rank against the cut-off ("58 (cut-off 61)"), or a process word. */
   standing: string;
+  /** Why it is here, to translate (keys `inbox.why.<reason>`). */
+  whyText: TextRef;
+  /** Rank against the cut-off or the process, to translate (keys `inbox.standing.*`). */
+  standingText: TextRef;
   dueOn?: IsoDate;
+  /** The actions that fit the reasons, first = the usual one (T1). Others go behind "Other decision". */
+  expectedActions: DeskAction[];
+  /** What the desk checks before deciding, one line each (keys `inbox.check.*`). */
+  whatToCheck: TextRef[];
+  asked: AskedSummary;
+  /** Filter chips the item counts in. */
+  groups: InboxGroup[];
 }
 
 export interface Inbox {
   today: IsoDate;
   stats: InboxStats;
   items: InboxItem[];
+  /** Items per filter chip. */
+  groups: Record<InboxGroup, number>;
 }
 
+/** The older four decisions; still accepted. */
 export type DeskDecision = 'grant' | 'refuse' | 'askDocument' | 'waitlist';
 
 export interface DecideBody {
   requestIds: string[];
-  decision: DeskDecision;
+  /** One of the four decisions or a task verb (T1). See `DeskAction` for what each does. */
+  decision: DeskAction;
+  /** Required for refuse, proofInvalid, withdraw, rejectAppeal, refuseDays. */
   reason?: string;
   /** For askDocument. */
   document?: DocumentKind;
+  /** For allowOverQuota and refuseDays: the days decided; the others stay in the inbox. */
+  days?: IsoDate[];
+  /** For fixAddress: where the desk put the pin. */
+  location?: LatLon;
 }
 
 export interface DecideResult {
   updated: ParkingRequest[];
   /** Requests that could not take the decision, with why. */
   rejected: { requestId: string; why: string }[];
+  /** What happened, per request, for the "Saved" message ("Granted from the reserve pool"). */
+  done?: { requestId: string; action: DeskAction; text: TextRef }[];
+}
+
+/** One day of a request over the monthly quota (T1): used against the limit, and room that day. */
+export interface QuotaDay {
+  date: IsoDate;
+  used: number;
+  limit: number;
+  free: number;
+}
+
+/** The task card on A2 (T1): the inbox item's task with the figures to decide it. */
+export interface DeskTask {
+  reasons: InboxReason[];
+  whyText: TextRef;
+  expectedActions: DeskAction[];
+  whatToCheck: TextRef[];
+  asked: AskedSummary;
+  /** For a quota reason: each day asked. */
+  quotaDays?: QuotaDay[];
+  /** For an appeal: what upholding it gives (a reserve space if one is free, else top of the waitlist). */
+  appealCapacity?: { reserveFree: number; carParkId?: string; waitlistLength: number };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -157,6 +221,8 @@ export interface RequestDetail {
   placement: Placement | null;
   /** Other requests of the same person. */
   related: ParkingRequest[];
+  /** The task to do, when the request is in the inbox (T1). */
+  task?: DeskTask;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -187,6 +253,43 @@ export interface Simulation {
   round: Round;
   /** Against the round's current result, or the previous simulation. */
   diff: RoundDiff | null;
+  /** Names this simulation, so publish applies exactly it (T2). Also in `round.result.simulationId`. */
+  simulationId?: string;
+}
+
+/** One thing to clear before publishing a round (T2). */
+export interface PrepublishItem {
+  kind: 'openAppeal' | 'carpoolPending' | 'proofToCheck' | 'lateRequest';
+  requestId: string;
+  employee: { id: EmployeeId; name: string };
+  /** "Appeal against the eligibility refusal of 2 Dec", to translate (keys `prepublish.<kind>`). */
+  text: TextRef;
+  /** Desk route of the request, e.g. "/requests/R-0012". */
+  link: string;
+}
+
+/** GET /api/rounds/:id/prepublish: what to clear first; publish stays possible after a confirm. */
+export interface PrepublishCheck {
+  roundId: string;
+  /** True when no item is open. */
+  clear: boolean;
+  items: PrepublishItem[];
+  counts: Record<PrepublishItem['kind'], number>;
+  /** Who is told on publish: granted, waitlisted, refused. */
+  notifies: { granted: number; waitlisted: number; refused: number };
+}
+
+/**
+ * Publishes the simulation on screen (T2). Without `simulationId` the stored result is
+ * published, as before. `confirmOpenItems` is required when the pre-publish check is not clear.
+ */
+export interface PublishBody {
+  simulationId?: string;
+  /** The capacity, policy and overrides of that simulation, when the API does not keep it. */
+  capacity?: number;
+  policy?: RoundPolicy;
+  overrides?: RoundOverride[];
+  confirmOpenItems?: boolean;
 }
 
 export interface OverrideBody {
@@ -257,6 +360,36 @@ export interface EmployeeDetail {
   commutes: CommuteRecord[];
   grants: Grant[];
   requests: ParkingRequest[];
+  /** Address changes asked by the person (T8). */
+  addressChanges?: AddressChangeRequest[];
+}
+
+/** What to fetch again (T9): commute record, Pareto's comparison, Paths trips on dates. */
+export type RefreshWhat = 'commute' | 'pareto' | 'trips';
+
+export interface RefreshBody {
+  what?: RefreshWhat[];
+  /** For trips: the dates; default the demo's today and next working day. */
+  dates?: IsoDate[];
+}
+
+export interface RefreshResult {
+  employeeId: EmployeeId;
+  refreshed: { what: RefreshWhat; date?: IsoDate; fetchedAt: IsoDateTime; source: 'saved' | 'live' }[];
+  /** Not fetched, and why ("offline": no network in mock mode). */
+  unavailable: { what: RefreshWhat; date?: IsoDate; why: 'offline' | 'noAddress' | 'error'; message?: string }[];
+}
+
+export interface RefreshManyBody extends RefreshBody {
+  employeeIds: EmployeeId[];
+}
+
+/** Address changes for the desk (T8). */
+export interface AddressChangeDecideBody {
+  approve: boolean;
+  reason?: string;
+  /** The desk moves the pin before approving. */
+  location?: LatLon;
 }
 
 /** CSV columns the desk maps once ("Map columns, saved for next upload"). */
@@ -502,7 +635,14 @@ export type DayHolding =
   | { kind: 'released'; grantId: string; releaseId: string }
   | { kind: 'booking'; carParkId: string; space?: string; bookingId: string }
   | { kind: 'ptSubsidy'; grantId: string }
+  /** Asked, waiting for the daily round (T4): decided at `decidedAt`. */
+  | { kind: 'requested'; carParkId: string; bookingId?: string; requestId?: string; decidedAt: IsoDateTime }
+  /** On the waitlist for the day, at `position` (1 first). */
+  | { kind: 'waitlisted'; carParkId: string; bookingId?: string; requestId?: string; position: number | null }
   | { kind: 'none' };
+
+/** Fetched-at and source of a saved answer (T9); `null` answers mean not available. */
+export type Fresh<T> = T & { fetchedAt?: IsoDateTime; source?: 'saved' | 'live' };
 
 export interface ModeChip {
   mode: 'car' | 'pt' | 'parkRide' | 'ebike' | 'bike';
@@ -551,32 +691,94 @@ export interface MyOffer {
   status: OfferStatusForMe;
   /** Why not eligible, one sentence per failing rule. */
   reasons: Localized[];
-  /** What asking for it gives up in the same exclusivity group. */
-  givesUp: { offerId: string; sentence: Localized }[];
+  /**
+   * What asking for it gives up in the same exclusivity group. A grant ends the day before the
+   * start date the employee picks (`endsOn` = that rule at the earliest start).
+   */
+  givesUp: { offerId: string; sentence: Localized; grantId?: string; offerName?: Localized; endsOn?: IsoDate }[];
+  /** The request window is closed now; asking still works and means `whenClosed` (T4). */
+  window?: { open: boolean; opensOn?: IsoDate; closesOn?: IsoDate; whenClosed?: 'waitlistEnd' | 'nextRound' | 'refused' };
+  /** The survey must be answered first (T12). */
+  surveyRequired?: boolean;
+  /** Earliest start date the employee can pick, for a switch. */
+  earliestStart?: IsoDate;
   /** "yearly round closes 31 Oct". */
   dates?: Localized;
   priceLine?: Localized;
 }
 
+/** A proof sent with a request or an appeal (T11): a name, or a stored file with what it says. */
+export interface ProofInput {
+  kind: DocumentKind;
+  fileName: string;
+  /** From POST /api/files. */
+  fileId?: string;
+  amountChf?: Chf;
+  documentDate?: IsoDate;
+  item?: ProofItem;
+  coversPeriod?: { from: IsoDate; to: IsoDate };
+}
+
 export interface CreateRequestBody {
   offerId: string;
+  /** For a switch, `period.from` is the start date picked; what it gives up ends the day before. */
   period?: { from: IsoDate; to: IsoDate };
   dates?: IsoDate[];
   part?: DayPart;
+  slotId?: SlotTypeId;
   carParkId?: string;
   declared?: DeclaredFields;
-  /** Proof uploads: names only in the demo store. */
-  proofs?: { kind: DocumentKind; fileName: string }[];
+  proofs?: ProofInput[];
   carpoolPartnerIds?: EmployeeId[];
   plate?: string;
+  /** The "I understand" tick for what the request gives up. */
+  acknowledgedGivesUp?: boolean;
+}
+
+/** POST /api/files: a file as base64 in JSON (T11). Max 5 MB; PDF, JPG, PNG. */
+export interface FileUploadBody {
+  fileName: string;
+  mimeType: 'application/pdf' | 'image/jpeg' | 'image/png';
+  dataBase64: string;
+}
+
+export interface StoredFile {
+  fileId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  /** Served to the owner and the desk only. Download route added by T11 outside the JSON contract. */
+  fileUrl: string;
+  uploadedAt: IsoDateTime;
+}
+
+/**
+ * A carpool invitation, as the invited partner sees it (T3). Privacy: the requester's name, car
+ * park and period only.
+ */
+export interface CarpoolInvitation {
+  requestId: string;
+  from: { employeeId: EmployeeId; name: string };
+  offer: { id: string; name: Localized };
+  carParkId?: string;
+  period?: { from: IsoDate; to: IsoDate };
+  status: 'pending' | 'confirmed' | 'declined' | 'withdrawn';
+  /** The partner's share of the crew's price, split evenly. */
+  priceShareChf?: Chf;
+  /** What confirming gives up: the partner's own permit ends the day before the carpool starts. */
+  givesUp: { grantId: string; offerId: string; offerName: Localized; endsOn: IsoDate }[];
+  invitedAt: IsoDateTime;
 }
 
 export interface CalendarDay {
   date: IsoDate;
   /** For booking: spaces left, or waitlist, or closed (weekend, holiday). */
   book: { state: 'free' | 'waitlist' | 'closed' | 'past'; left: number };
-  /** For a permit holder: their space that day. */
-  mine: { state: 'mySpace' | 'released' | 'booked' | 'none'; releaseId?: string; bookingId?: string };
+  /**
+   * For a permit holder: their space that day. `requested`: asked, decided by the daily round at
+   * `decidedAt`; `waitlisted`: on the day's waitlist at `position` (T4).
+   */
+  mine: { state: 'mySpace' | 'released' | 'booked' | 'requested' | 'waitlisted' | 'none'; releaseId?: string; bookingId?: string; decidedAt?: IsoDateTime; position?: number };
 }
 
 export interface CalendarView {
@@ -592,12 +794,14 @@ export interface BookBody {
   carParkId: string;
   dates: IsoDate[];
   part: DayPart;
+  slotId?: SlotTypeId;
   visitor?: string;
 }
 
 export interface ReleaseBody {
   dates: IsoDate[];
   part: DayPart;
+  slotId?: SlotTypeId;
 }
 
 export interface MyRequest {
@@ -611,7 +815,15 @@ export interface MyRequest {
 
 export interface AppealBody {
   text: string;
-  proofs?: { kind: DocumentKind; fileName: string }[];
+  proofs?: ProofInput[];
+}
+
+/** POST /api/me/address: the employee asks to change their home address (T8). */
+export interface AddressChangeBody {
+  address: string;
+  postcode: string;
+  town: string;
+  effectiveOn: IsoDate;
 }
 
 export interface SurveyView {
@@ -640,4 +852,4 @@ export interface PoolTotals {
   spaces: number;
 }
 
-export type { Booking, Release, Tier };
+export type { AddressChangeRequest, Booking, HomeAddress, Release, Tier };
