@@ -209,3 +209,32 @@ export function statusAfterRejectedAppeal(r: ParkingRequest, holds: boolean, rou
   if (r.placement) return r.placement.granted ? 'granted' : 'waitlisted';
   return 'refused';
 }
+
+/**
+ * The status sentence of a desk decision (R3). It never carries the desk's reason: the reason
+ * is `decision.reason`, shown once on the card as "The desk wrote: …". The API and the mock
+ * use the same words.
+ */
+export const DECIDED = {
+  granted: { en: 'Granted by the mobility desk.', fr: 'Accordé par le bureau de la mobilité.' },
+  grantedProofOk: { en: 'Granted: your document is checked.', fr: 'Accordé : votre justificatif est vérifié.' },
+  refused: { en: 'Not granted by the mobility desk.', fr: 'Pas accordé par le bureau de la mobilité.' },
+  withdrawn: { en: 'Withdrawn by the mobility desk.', fr: 'Retiré par le bureau de la mobilité.' },
+  overQuota: { en: 'Not granted: over your monthly quota.', fr: 'Pas accordé : au-delà de votre quota mensuel.' },
+  waitlisted: { en: 'On the waitlist.', fr: 'En liste d’attente.' },
+  grantedOnAppeal: { en: 'Granted on appeal.', fr: 'Accordé sur recours.' },
+  appealTop: { en: 'Appeal upheld: no reserve space is free, you are first on the waitlist.', fr: 'Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.' },
+  reserve: (carPark: string): Localized => ({ en: `Granted on appeal: a reserve space at ${carPark}.`, fr: `Accordé sur recours : une place de réserve à ${carPark}.` }),
+  days: (dates: string[]): Localized => ({ en: `Granted: ${dates.join(', ')}.`, fr: `Accordé : ${dates.join(', ')}.` }),
+  /** The decision appealed against stands: its own sentence, else a plain one. */
+  stands: (r: ParkingRequest): Localized => r.decision?.sentence ?? { en: 'The decision stands.', fr: 'La décision est maintenue.' },
+} satisfies Record<string, Localized | ((...a: never[]) => Localized)>;
+
+/** Refusing something the person already holds withdraws it; anything else is not granted. */
+export const refusedSentence = (r: ParkingRequest, action: DeskAction): Localized => (action === 'withdraw' || r.status === 'granted' ? DECIDED.withdrawn : DECIDED.refused);
+
+/**
+ * Offers whose refusal or waitlist can be appealed (R3): permits and subsidies. A refused day,
+ * a quota or a carpool decline is asked again instead. X0 moves this onto the offer (`Offer.appeal`).
+ */
+export const isAppealable = (o: Pick<Offer, 'type'>): boolean => ['yearlyPermit', 'monthlyPermit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'].includes(o.type);

@@ -1,5 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
-import { offerWindow } from '@pareto/parking/contract';
+import { isAppealable, offerWindow } from '@pareto/parking/contract';
 import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, DayPart, Employee, EmployeeId, IsoDate, MainMode, Offer, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -574,6 +574,7 @@ export const meRoutes: Handlers = {
     if (r.appeal) conflict('alreadyAppealed', 'A request can be appealed once');
     // An appeal is against a published decision on a period: not a day, nor a late request (end of the waitlist by rule).
     if (r.dates?.length) conflict('notAppealable', 'A day request cannot be appealed: book another day');
+    if (!isAppealable(svc.offer(r.offerId))) conflict('notAppealable', 'This offer has no appeal: ask again instead');
     if (isLate(r)) conflict('notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
     const proofs = proofsFrom(svc, e, body.proofs, (i) => `${r.id}-A${i + 1}`);
     return svc.db.put('requests', { ...r, appeal: { at: svc.now, text: body.text.trim(), proofs }, proofs: [...r.proofs, ...proofs], status: 'needsCheck', inbox: ['appeal'], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: 'needsCheck' }] });

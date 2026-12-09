@@ -21,7 +21,8 @@ describe('one current sentence per request', () => {
   it('replaces the waiting text with the decision and shows the desk reason (A1-09)', () => {
     const q = req({ status: 'waitlisted', placement: { employeeId: 'E-1', requestId: 'R-1', tierId: 't6', rank: 282, key: 1, granted: false, sentence: { fr: 'rang', en: 'You are in tier 6, rank 282.' } }, decision: { at: '2026-12-09T11:00:00+01:00', by: 'desk-mobility', outcome: 'waitlisted', reason: 'PT works for you', sentence: { fr: 'x', en: 'On the waitlist.' } }, appeal: { at: '2026-12-02T09:00:00+01:00', text: 'please', proofs: [], outcome: 'rejected', decidedAt: '2026-12-09T11:00:00+01:00' } });
     const s = requestStatus(mine(q), ctx());
-    expect(s.main).toEqual({ text: q.decision!.sentence });
+    // The rank stays the state; the appeal's answer and the reason follow, each once (R3).
+    expect(s.main).toEqual({ text: q.placement!.sentence });
     expect(s.reason).toBe('PT works for you');
     expect(s.appeal).toMatchObject({ key: 'm.rq.appealRejected' });
     expect(s.canAppeal).toBe(false);
@@ -31,8 +32,59 @@ describe('one current sentence per request', () => {
     const q = req({ status: 'needsCheck', inbox: ['appeal'], dueOn: '2026-12-16', appeal: { at: '2026-12-09T09:00:00+01:00', text: 'shift', proofs: [] }, proofs: [{ id: 'P1', kind: 'disabilityCard', fileName: 'card.jpg', uploadedAt: '2026-11-20T10:00:00+01:00' }] });
     const s = requestStatus(mine(q), ctx());
     expect(s.main).toEqual({ key: 'm.rq.appealPending', dates: ['2026-12-09T09:00:00+01:00', '2026-12-16'] });
+    expect(s.appeal).toBeUndefined();
     expect(s.proofs).toEqual([expect.objectContaining({ fileName: 'card.jpg', state: 'received' })]);
     expect(s.cancel).toBe('request');
+  });
+
+  it('keeps the waitlist place visible during an appeal, and after it is refused (R3, A1-07, A1-09)', () => {
+    const placement = { employeeId: 'E-1', requestId: 'R-1', tierId: null, rank: 119, key: '–', granted: false, fellFrom: ['t6'], sentence: { fr: 'x', en: 'You are in tier 6, rank 281, the cut-off was rank 162. You are on the waitlist, position 119.' } };
+    const decision = { at: '2026-12-09T09:00:00+01:00', by: 'system' as const, outcome: 'waitlisted' as const, sentence: placement.sentence };
+    const proofs = [{ id: 'P1', kind: 'other' as const, fileName: 'receipt_abo_2027.pdf', uploadedAt: '2026-12-09T10:00:00+01:00' }];
+    const open = req({ status: 'needsCheck', inbox: ['appeal'], dueOn: '2026-12-16', placement, decision, proofs, appeal: { at: '2026-12-09T10:00:00+01:00', text: 'shift', proofs } });
+    const s = requestStatus(mine(open), ctx());
+    expect(s.status).toBe('waitlisted');
+    expect(s.main).toEqual({ text: placement.sentence });
+    expect(s.appeal).toEqual({ key: 'm.rq.appealPending', dates: ['2026-12-09T10:00:00+01:00', '2026-12-16'] });
+    expect(s.proofs[0]!.state).toBe('received');
+    expect(s.canAppeal).toBe(false);
+    // Refused: the place comes back as the state, the answer once, the document checked.
+    const done = { ...open, status: 'waitlisted' as const, inbox: [], proofs: [{ ...proofs[0]!, ok: true, checkedAt: '2026-12-10T09:00:00+01:00' }], decision: { ...decision, at: '2026-12-10T09:00:00+01:00', by: 'desk-mobility', reason: 'Occasional days cover it' }, appeal: { ...open.appeal!, outcome: 'rejected' as const, decidedAt: '2026-12-10T09:00:00+01:00' } };
+    const r = requestStatus(mine(done), ctx());
+    expect(r.main).toEqual({ text: placement.sentence });
+    expect(r.appeal).toMatchObject({ key: 'm.rq.appealRejected' });
+    expect(r.reason).toBe('Occasional days cover it');
+    expect(r.proofs[0]!.state).toBe('ok');
+  });
+
+  it('documents the decision did not use are no longer "being checked"; a refused one does not repeat the reason (R3, A9-04)', () => {
+    const proofs = [{ id: 'P1', kind: 'bikeInvoice' as const, fileName: 'f.pdf', uploadedAt: '2026-12-01T10:00:00+01:00' }];
+    const granted = req({ offerId: 'pt-subsidy', status: 'granted', proofs, decision: { at: 'x', by: 'system', outcome: 'granted', sentence: name } });
+    expect(requestStatus(mine(granted), ctx('pt-subsidy')).proofs[0]!.state).toBe('notNeeded');
+    // A spot check still running keeps it "being checked".
+    expect(requestStatus(mine({ ...granted, inbox: ['spotCheck'] }), ctx('pt-subsidy')).proofs[0]!.state).toBe('received');
+    const refused = req({ offerId: 'bike-subsidy', status: 'refused', proofs: [{ ...proofs[0]!, ok: false, checkNote: 'Car rack' }], decision: { at: 'x', by: 'desk-mobility', outcome: 'refused', reason: 'Car rack', sentence: { fr: 'x', en: 'Not granted by the mobility desk.' } } });
+    const s = requestStatus(mine(refused), ctx('bike-subsidy'));
+    expect(s.reason).toBe('Car rack');
+    expect(s.proofs[0]).toMatchObject({ state: 'notOk' });
+    expect(s.proofs[0]!.note).toBeUndefined();
+  });
+
+  it('offers Appeal only where the offer has one; a quota or carpool refusal asks again (R3, A5-02, A7-04)', () => {
+    const refused = (offerId: string, p: Partial<ParkingRequest> = {}) => req({ offerId, status: 'refused', decision: { at: 'x', by: 'desk-mobility', outcome: 'refused', sentence: name }, ...p });
+    expect(requestStatus(mine(refused('yearly-permit')), ctx()).canAppeal).toBe(true);
+    expect(requestStatus(mine(refused('bike-subsidy')), ctx('bike-subsidy')).canAppeal).toBe(true);
+    const quota = requestStatus(mine(refused('occasional', { dates: [] })), ctx('occasional'));
+    expect(quota).toMatchObject({ canAppeal: false, askAgain: 'book' });
+    expect(requestStatus(mine(refused('carpool')), ctx('carpool'))).toMatchObject({ canAppeal: false, askAgain: 'offer' });
+  });
+
+  it('says whether a bike subsidy is the first in its 3-year period (R3, A9-01)', () => {
+    const q = req({ offerId: 'bike-subsidy', status: 'needsCheck', inbox: ['proofToCheck'], createdAt: '2026-12-09T10:00:00+01:00' });
+    expect(requestStatus(mine(q), { ...ctx('bike-subsidy'), grants: [] }).period).toEqual({ key: 'm.rq.bikeFirst', params: { years: 3 } });
+    const before = { id: 'G-1', requestId: 'R-0', employeeId: 'E-1', offerId: 'bike-subsidy', kind: 'subsidy' as const, from: '2025-03-01', to: '2028-02-28' };
+    expect(requestStatus(mine(q), { ...ctx('bike-subsidy'), grants: [before] }).period).toEqual({ key: 'm.rq.bikeAgain', params: { years: 3 }, dates: ['2025-03-01', '2028-03-01'] });
+    expect(requestStatus(mine(q), { ...ctx('bike-subsidy'), grants: [{ ...before, from: '2023-03-01' }] }).period).toMatchObject({ key: 'm.rq.bikeFirst' });
   });
 
   it('a day request: asked until the round, waitlist for the day, no appeal (A4-02, A4-06)', () => {
