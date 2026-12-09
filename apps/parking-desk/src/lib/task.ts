@@ -1,0 +1,106 @@
+/**
+ * The desk's task logic (T1), without React: translating the API's text keys, the one-line
+ * summary of what was asked, which actions a page or a bulk bar offers, the hint on each button,
+ * and the order of the evidence cards per reason.
+ */
+import type { DeskAction, InboxReason, Lang, TextRef } from '@pareto/parking';
+import { ACTIONS_NEEDING_REASON, sharedActions, type AskedSummary, type DeskTask, type InboxItem } from '@pareto/parking/contract';
+import type { T } from '@pareto/parking-ui';
+import { fmtDate } from './format.js';
+
+/** A key from the API in the page's language; its English fallback when the desk has no words for it. */
+export function tr(t: T, ref: TextRef | undefined): string {
+  if (!ref) return '';
+  const s = t(ref.key, ref.params);
+  return s === ref.key ? (ref.fallback ?? ref.key) : s;
+}
+
+/** The older four decisions, behind "Other decision". */
+export const OTHER_DECISIONS: DeskAction[] = ['grant', 'refuse', 'waitlist', 'askDocument'];
+
+export const needsReason = (a: DeskAction) => ACTIONS_NEEDING_REASON.includes(a);
+
+/** Actions that take something only a single page can give (a pin, days picked one by one). */
+const SINGLE_ONLY: DeskAction[] = ['fixAddress'];
+
+/** What the bulk bar offers: the actions every picked item expects, minus those that need a single page. */
+export function bulkActions(items: Pick<InboxItem, 'expectedActions'>[]): DeskAction[] {
+  return sharedActions(items).filter((a) => !SINGLE_ONLY.includes(a));
+}
+
+/** "Yearly permit · 1 Jan – 31 Dec 2027 · Lausanne HQ garage · CHF 1,200" in the page's words. */
+export function askedLine(a: AskedSummary, t: T, lang: Lang, carParkName: (id: string) => string, chf: (n: number) => string): string {
+  const parts: string[] = [t(`d.offerType.${a.offerType}`)];
+  if (a.period) parts.push(`${fmtDate(a.period.from, lang, 0)} – ${fmtDate(a.period.to, lang, 0)}`);
+  if (a.dates?.length) parts.push(a.dates.map((d) => fmtDate(d, lang)).join(', ') + (a.part && a.part !== 'full' ? ` (${t(`d.part.${a.part}`)})` : ''));
+  if (a.carParkId) parts.push(carParkName(a.carParkId));
+  if (a.amountChf !== undefined) parts.push(chf(a.amountChf));
+  if (a.partners?.length) parts.push(t('d.task.with', { names: a.partners.map((p) => `${p.name}${p.confirmed ? ' ✓' : p.declined ? ' ✗' : ''}`).join(', ') }));
+  return parts.join(' · ');
+}
+
+/** Days until due: highlighted from two days ahead, and when late. */
+export function dueState(dueOn: string | undefined, today: string): 'late' | 'soon' | null {
+  if (!dueOn) return null;
+  const days = Math.round((Date.parse(`${dueOn}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+  return days < 0 ? 'late' : days <= 2 ? 'soon' : null;
+}
+
+/** The context that changes what a button does: in an open round, permit offer, appeal capacity. */
+export interface ActionContext {
+  inOpenRound: boolean;
+  permitOffer: boolean;
+  task?: Pick<DeskTask, 'appealCapacity' | 'asked'>;
+  carParkName?: string;
+}
+
+/** The line under a button that says what it does here (a key and its params). */
+export function actionHint(a: DeskAction, c: ActionContext): { key: string; params?: Record<string, string | number> } | null {
+  switch (a) {
+    case 'proofValid':
+      return { key: c.inOpenRound ? 'd.actHint.proofValid.round' : c.permitOffer ? 'd.actHint.proofValid.decide' : 'd.actHint.proofValid.grant' };
+    case 'proofInvalid':
+      return { key: c.inOpenRound ? 'd.actHint.proofInvalid.round' : 'd.actHint.proofInvalid.refuse' };
+    case 'upholdAppeal': {
+      if (!c.permitOffer) return { key: 'd.actHint.upholdAppeal.grant' };
+      const cap = c.task?.appealCapacity;
+      if (cap && cap.reserveFree > 0) return { key: 'd.actHint.upholdAppeal.reserve', params: { n: cap.reserveFree, carPark: c.carParkName ?? cap.carParkId ?? '' } };
+      return { key: 'd.actHint.upholdAppeal.waitlist', params: { n: (cap?.waitlistLength ?? 0) + 1 } };
+    }
+    case 'remindPartner': {
+      const waiting = c.task?.asked.partners?.filter((p) => !p.confirmed && !p.declined) ?? [];
+      return { key: 'd.actHint.remindPartner', params: { names: waiting.map((p) => p.name).join(', ') } };
+    }
+    case 'receiptOk':
+    case 'withdraw':
+    case 'rejectAppeal':
+    case 'allowOverQuota':
+    case 'refuseDays':
+    case 'fixAddress':
+    case 'askDocument':
+    case 'grant':
+    case 'refuse':
+    case 'waitlist':
+      return { key: `d.actHint.${a}` };
+  }
+}
+
+/** Evidence cards of A2, most useful first for the reason (a bike invoice does not start with the commute table). */
+export type CardId = 'proofs' | 'appeal' | 'placement' | 'evidence' | 'pareto' | 'paths';
+export function cardOrder(reason: InboxReason | undefined): CardId[] {
+  switch (reason) {
+    case 'appeal':
+      return ['appeal', 'placement', 'evidence', 'paths', 'pareto', 'proofs'];
+    case 'proofToCheck':
+    case 'spotCheck':
+      return ['proofs', 'placement', 'evidence', 'pareto', 'paths'];
+    case 'carpoolPartner':
+      return ['proofs', 'evidence', 'pareto', 'paths'];
+    case 'tieAtCutOff':
+      return ['placement', 'evidence', 'pareto', 'paths', 'proofs'];
+    case 'quota':
+      return ['evidence', 'paths', 'proofs', 'pareto'];
+    default:
+      return ['evidence', 'pareto', 'paths', 'placement', 'proofs', 'appeal'];
+  }
+}
