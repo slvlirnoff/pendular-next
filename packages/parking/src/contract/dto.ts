@@ -7,6 +7,7 @@ import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteMode, CommuteRecord, HectaresFile } from '../fixtures.js';
 import type {
   RequestStatus,
+  Vehicle,
   AddressChangeRequest,
   Booking,
   CarPark,
@@ -740,7 +741,8 @@ export interface OfferEffect {
 }
 
 export interface CommuteView {
-  employee: { id: EmployeeId; home: Employee['home']; siteId: SiteId };
+  /** K3: names so the carpool profile can show how colleagues will see the person ("Sofia M."). */
+  employee: { id: EmployeeId; home: Employee['home']; siteId: SiteId; firstName?: string; lastName?: string };
   record: CommuteRecord | null;
   /** Pareto's comparison; fetchedAt/source say how old it is (T9). */
   pareto: Fresh<CompareResult> | null;
@@ -959,6 +961,11 @@ export interface CompanyConfigView {
 // ---------------------------------------------------------------------------------------------
 // Carpool (K0; K2 fills the API, K3 the employee app, K4 the desk)
 // ---------------------------------------------------------------------------------------------
+
+/** PUT /api/me/vehicles (K3): the whole list; a vehicle whose plate and kind stay keeps the desk's check. */
+export interface VehiclesBody {
+  vehicles: Pick<Vehicle, 'plate' | 'kind' | 'seats'>[];
+}
 
 /** PUT /api/me/carpool/profile. `optedIn: false` removes the person from every match at once. */
 export type CarpoolProfileBody = Omit<CarpoolProfile, 'updatedAt'>;

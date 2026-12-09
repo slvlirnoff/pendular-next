@@ -51,6 +51,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/releases': { dates: ['2026-12-18'], part: 'full' },
     'POST /api/me/requests/:id/appeal': { text: 'please' },
     'PUT /api/me/survey': { week: {}, satisfaction: 3, willingness: [] },
+    'PUT /api/me/vehicles': { vehicles: [{ plate: 'VD 482 117', kind: 'car' }] },
     'POST /api/desk/address-changes/:id/decide': { approve: true, location: { lat: 46.6, lon: 6.6 } },
     'POST /api/offers/:id/versions': { ...offer, id: undefined, description: { ...offer.description, en: 'Version 2' }, validFrom: '2027-01-01' },
     'POST /api/employees/refresh': { employeeIds: [ines] },

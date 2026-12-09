@@ -65,6 +65,7 @@ import { haversineKm } from '../insights/geo.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { carpoolOps } from './carpool.js';
+import { needsAndWishesOf, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
 import { aboard, grantCrew, runCarpool } from '../process.js';
 import type { ProcessContext, ProcessResult } from '../engine/context.js';
@@ -1322,7 +1323,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const pass = r?.modes.pt?.yearlyChf ?? 0;
       const sub = Math.min(ptSub?.capChf ?? Number.POSITIVE_INFINITY, Math.round((pass * (ptSub?.pct ?? 0)) / 100));
       return {
-        employee: { id: e.id, home: e.home, siteId: e.siteId },
+        employee: { id: e.id, home: e.home, siteId: e.siteId, firstName: e.firstName, lastName: e.lastName },
         record: r,
         pareto,
         current: holdsPermit(e.id) ? 'car' : activeGrants(e.id).some((g) => g.offerId === idOf('ptSubsidy')) ? 'pt' : null,
@@ -1403,6 +1404,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         proofs: proofsIn,
         ...(c.body.plate ? { plate: c.body.plate } : {}),
         ...(c.body.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
+        ...needsAndWishesOf(e, o, c.body),
         ...(switchFrom ? { switchFrom } : {}),
         ...(late && o.process === 'tieredRound' ? { late: true, status: 'waitlisted' as const } : {}),
         inbox: routed.inbox,
@@ -1428,6 +1430,18 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return carpool.remind(r, e.id, typeof c.body?.partnerId === 'string' ? c.body.partnerId : undefined);
     },
     'GET /api/me/carpool-invitations': (c) => carpool.invitations(me(c)),
+    'GET /api/me/vehicles': (c) => me(c).vehicles ?? [],
+    'PUT /api/me/vehicles': (c) => {
+      const e = me(c);
+      const problems = vehiclesProblems(e, c.body);
+      if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
+      const vehicles = vehiclesAfter(e, c.body);
+      const next = { ...e, vehicles };
+      const i = employees.findIndex((x) => x.id === e.id);
+      if (i >= 0) employees[i] = next;
+      empById.set(e.id, next);
+      return vehicles;
+    },
     'GET /api/me/carpool/profile': (c) => carpool.profile(me(c)),
     'PUT /api/me/carpool/profile': (c) => carpool.saveProfile(me(c), c.body),
     'GET /api/me/carpool/matches': (c) => carpool.matches(me(c)),

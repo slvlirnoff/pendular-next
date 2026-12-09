@@ -1,8 +1,9 @@
-import type { CarpoolInvitation } from '@pareto/parking/contract';
+import { useState } from 'react';
+import type { CarpoolInvitation, CarpoolMatch, MyCrew } from '@pareto/parking/contract';
 import type { ParkingRequest } from '@pareto/parking/types';
-import { formatChf, useI18n, useRoute } from '@pareto/parking-ui';
-import { crewRows, invitationState, remindState, toAnswer } from '../lib/carpool.js';
-import { fmtDay, useAct } from '../lib/ui.js';
+import { formatChf, href, useI18n, useRoute } from '@pareto/parking-ui';
+import { crewRows, invitationState, matchAction, remindState, sortMatches, toAnswer } from '../lib/carpool.js';
+import { fmtDay, sayDay, useAct } from '../lib/ui.js';
 
 const LONG = { day: 'numeric', month: 'short', year: 'numeric' } as const;
 
@@ -30,6 +31,8 @@ function InvitationCard({ inv, carPark }: { inv: CarpoolInvitation; carPark: str
   const { t, l, lang } = useI18n();
   const { busy, error, run } = useAct();
   const state = invitationState(inv);
+  const cfg = useRoute('GET /api/company/config', {});
+  const perks = cfg.state === 'ok' ? cfg.data.config.carpool : null;
   const from = inv.period ? fmtDay(inv.period.from, lang, LONG) : '';
   const to = inv.period ? fmtDay(inv.period.to, lang, LONG) : '';
   const answer = (route: 'POST /api/me/requests/:id/confirm-carpool' | 'POST /api/me/requests/:id/decline-carpool') => void run((c) => c.call(route, { params: { id: inv.requestId } }));
@@ -43,8 +46,11 @@ function InvitationCard({ inv, carPark }: { inv: CarpoolInvitation; carPark: str
       <span className="pd-k">{[l(inv.offer.name), carPark, from && to ? t('m.req.period', { from, to }) : ''].filter(Boolean).join(' · ')}</span>
       {state === 'pending' || state === 'waitingOthers' || state === 'granted' ? (
         <ul className="me-ul">
-          {inv.priceShareChf !== undefined ? <li>{t('m.cp.share', { chf: formatChf(inv.priceShareChf, lang, { decimals: 2 }) })}</li> : null}
+          {/* K2: the driver holds the permit; a passenger pays nothing and gets more occasional days and rides home. */}
           <li>{t('m.cp.oneSpace')}</li>
+          <li>{t('m.crew.perk.free')}</li>
+          {perks ? <li>{t('m.crew.perk.days', { n: perks.passengerOccasionalDays })}</li> : null}
+          {perks ? <li>{t('m.crew.perk.rideHomeYear', { n: perks.rideHomePerYear })}</li> : null}
           {state === 'granted' ? null : inv.givesUp.length ? (
             inv.givesUp.map((g) => <li key={g.grantId}>{t('m.cp.givesUp', { offer: l(g.offerName), date: fmtDay(g.endsOn, lang, LONG) })}</li>)
           ) : (
@@ -68,7 +74,7 @@ function InvitationCard({ inv, carPark }: { inv: CarpoolInvitation; carPark: str
   );
 }
 
-/** The driver's crew on their carpool request card (K2): each passenger's answer, and a reminder button. */
+/** The crew on the driver's carpool request card: each passenger's answer, a reminder, and the way to the crew screen. */
 export function CarpoolCrew({ r }: { r: ParkingRequest }) {
   const { t } = useI18n();
   const { busy, error, run } = useAct();
@@ -78,20 +84,259 @@ export function CarpoolCrew({ r }: { r: ParkingRequest }) {
   const remind = remindState(r, crew);
   return (
     <div className="me-stack">
-      <ul className="me-ul">
-        {rows.map((p) => (
-          <li key={p.name}>{t(`m.cp.partner.${p.state}`, { name: p.name })}</li>
-        ))}
-      </ul>
-      {remind.can ? (
-        <div className="me-row">
+      {rows.length ? (
+        <ul className="me-ul">
+          {rows.map((p) => (
+            <li key={p.name}>{t(`m.cp.partner.${p.state}`, { name: p.name })}</li>
+          ))}
+        </ul>
+      ) : (
+        <span className="pd-k">{t('m.crew.noneYet')}</span>
+      )}
+      <div className="me-row">
+        {remind.can ? (
           <button className="pd-btn" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/requests/:id/remind-carpool', { params: { id: r.id } }))}>
+            {t('m.cp.remind')}
+          </button>
+        ) : null}
+        <a className="pd-btn" href={href('carpool')}>
+          {t('m.crew.manage')}
+        </a>
+      </div>
+      {remind.can ? <span className="pd-k">{t('m.cp.remindHelp')}</span> : null}
+      {error ? <span className="pd-error">{error}</span> : null}
+    </div>
+  );
+}
+
+const FIT_COLOR = { good: 'var(--accent)', ok: 'var(--text-muted)' } as const;
+
+/**
+ * K3, #carpool: my crew (driver or passenger), then colleagues who fit my route and times. Names
+ * are first name and initial until both sides accepted; never an address.
+ */
+export function CarpoolScreen() {
+  const { t } = useI18n();
+  const profile = useRoute('GET /api/me/carpool/profile', {});
+  const crew = useRoute('GET /api/me/carpool/crew', {});
+  const matches = useRoute('GET /api/me/carpool/matches', {});
+  const offers = useRoute('GET /api/me/offers', {});
+  if (profile.state !== 'ok' || crew.state !== 'ok') return <p className="pd-k">…</p>;
+  const p = profile.data;
+  const c = crew.data;
+  const carpoolOffer = offers.state === 'ok' ? offers.data.find((m) => m.offer.type === 'carpool') : undefined;
+  return (
+    <>
+      <header className="me-head">
+        <div>
+          <h1>{t('m.crew.title')}</h1>
+          <div className="pd-k">{t('m.crew.sub')}</div>
+        </div>
+      </header>
+      <CarpoolInvitations pendingOnly />
+      {c ? <CrewCard crew={c} /> : null}
+      {!p?.optedIn ? (
+        <section className="pd-card me-stack">
+          <b>{t('m.crew.notIn')}</b>
+          <span className="pd-k">{t('m.crew.notInHelp')}</span>
+          <a className="pd-btn pri" href={`${href('commute')}#carpool-profile`}>
+            {t('m.crew.optIn')}
+          </a>
+        </section>
+      ) : !c && p.role !== 'passenger' && carpoolOffer ? (
+        <section className="pd-card me-stack">
+          <b>{t('m.crew.drive')}</b>
+          <span className="pd-k">{t('m.crew.driveHelp')}</span>
+          {carpoolOffer.status === 'eligible' ? (
+            <a className="pd-btn pri" href={href('offers', carpoolOffer.offer.id)}>
+              {t('m.crew.askPermit')}
+            </a>
+          ) : (
+            <span className="pd-k">{t(`m.crew.permit.${carpoolOffer.status}`)}</span>
+          )}
+        </section>
+      ) : null}
+      {p?.optedIn ? (
+        <section className="me-stack" aria-labelledby="matches-title">
+          <h2 id="matches-title" style={{ fontSize: 16, margin: '8px 0 0' }}>
+            {t('m.cpm.title')}
+          </h2>
+          <span className="pd-k">{t('m.cpm.sub')}</span>
+          {matches.state === 'ok' ? (
+            matches.data.length ? (
+              <div role="list" className="me-list">
+                {sortMatches(matches.data).map((m) => (
+                  <MatchCard key={m.matchId} m={m} crew={c} />
+                ))}
+              </div>
+            ) : (
+              <p className="pd-k">{t('m.cpm.none')}</p>
+            )
+          ) : null}
+          {c?.me === 'driver' && c.seatsLeft > 0 ? <InviteByEmail /> : null}
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+function MatchCard({ m, crew }: { m: CarpoolMatch; crew: MyCrew | null }) {
+  const { t } = useI18n();
+  const { busy, error, run } = useAct();
+  const action = matchAction(m, crew);
+  const days = m.daysInCommon.map((d) => t(`m.cpp.day.${d}`)).join(' ');
+  return (
+    <section role="listitem" className="pd-card me-stack" aria-label={m.displayName}>
+      <div className="me-opt-head">
+        <span className="me-opt-name">
+          <b>{m.displayName}</b> <span className="pd-k">· {m.area}</span>
+        </span>
+        <span className="pd-pill" style={{ background: 'var(--bg-alt)', color: FIT_COLOR[m.fit] }}>
+          {t(`m.cpm.fit.${m.fit}`)}
+        </span>
+      </div>
+      <span className="pd-k">{t(m.role === 'passenger' ? 'm.cpm.isPassenger' : 'm.cpm.isDriver')}</span>
+      <ul className="me-ul">
+        <li>{t(m.role === 'passenger' ? 'm.cpm.detourMine' : 'm.cpm.detourTheirs', { n: m.detourMin, pct: m.detourPct })}</li>
+        <li>{m.arriveGapMin || m.departGapMin ? t('m.cpm.timesGap', { a: m.arriveGapMin, d: m.departGapMin }) : t('m.cpm.timesFit')}</li>
+        <li>{t('m.cpm.days', { days, n: m.daysInCommon.length })}</li>
+      </ul>
+      {action === 'invite' ? (
+        <button className="pd-btn pri" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/carpool/crew/invite', { body: { matchId: m.matchId } }))}>
+          {t('m.cpm.invite')}
+        </button>
+      ) : (
+        <span className="pd-k">{t(`m.cpm.act.${action}`)}</span>
+      )}
+      {error ? <span className="pd-error">{error}</span> : null}
+    </section>
+  );
+}
+
+function InviteByEmail() {
+  const { t } = useI18n();
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  const { busy, error, run } = useAct();
+  return (
+    <form
+      className="pd-card me-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!email.trim()) return;
+        void run((c) => c.call('POST /api/me/carpool/crew/invite', { body: { email: email.trim() } }), () => (setEmail(''), setSent(true)));
+      }}
+    >
+      <label>
+        <span>{t('m.cpm.email')}</span>
+        <input type="email" value={email} autoComplete="off" placeholder="prenom.nom@…" onChange={(e) => (setEmail(e.target.value), setSent(false))} />
+        <small className="pd-k">{t('m.cpm.emailHelp')}</small>
+      </label>
+      <button className="pd-btn" type="submit" disabled={busy || !email.trim()}>
+        {t('m.cpm.invite')}
+      </button>
+      {sent ? <span className="pd-k" role="status">{t('m.cpm.emailSent')}</span> : null}
+      {error ? <span className="pd-error">{error}</span> : null}
+    </form>
+  );
+}
+
+/** The crew I drive or ride in: who, what it costs or gives, and leaving or removing. */
+function CrewCard({ crew }: { crew: MyCrew }) {
+  const { t, lang } = useI18n();
+  const { busy, error, run } = useAct();
+  const [sure, setSure] = useState<string | null>(null);
+  const driver = crew.me === 'driver';
+  const st = crew.crew.status;
+  const remove = (name: string) => void run((c) => c.call('POST /api/me/carpool/crew/leave', { body: { passengerDisplayName: name } }), () => setSure(null));
+  const leave = () => void run((c) => c.call('POST /api/me/carpool/crew/leave', { body: {} }), () => setSure(null));
+  const rows = crew.passengers.filter((p) => !p.isMe || driver);
+  return (
+    <section className="pd-card me-stack" aria-labelledby="crew-title" style={{ borderColor: 'var(--accent-tint-strong)' }}>
+      <div className="me-opt-head">
+        <b id="crew-title">{t(driver ? 'm.crew.mine' : 'm.crew.ride', { name: crew.driver.name })}</b>
+        <span className="pd-pill" style={{ background: st === 'active' ? 'var(--accent-tint)' : 'var(--bg-alt)', color: st === 'active' ? 'var(--accent)' : st === 'grace' || st === 'standardPrice' ? 'var(--signal)' : 'var(--text-muted)' }}>
+          {t(`m.crew.st.${st}`)}
+        </span>
+      </div>
+      <span className="pd-k">{t(`m.crew.say.${driver ? 'driver' : 'passenger'}.${st}`, { d0: crew.crew.graceUntil ? sayDay(crew.crew.graceUntil, lang) : '' })}</span>
+      {driver ? (
+        <ul className="me-ul">
+          {crew.crew.plate ? <li>{t('m.crew.plate', { plate: crew.crew.plate })}</li> : null}
+          {crew.driverPriceChf !== undefined ? <li>{t('m.crew.price', { chf: formatChf(crew.driverPriceChf, lang) })}</li> : null}
+          <li>{t('m.crew.seatsLeft', { n: crew.seatsLeft, seats: crew.crew.seats })}</li>
+        </ul>
+      ) : crew.passengerPerks ? (
+        <ul className="me-ul" aria-label={t('m.crew.perks')}>
+          <li>{t('m.crew.perk.free')}</li>
+          <li>{t('m.crew.perk.days', { n: crew.passengerPerks.occasionalDaysPerMonth })}</li>
+          <li>{t('m.crew.perk.rideHome', { n: crew.passengerPerks.rideHomeLeft })}</li>
+        </ul>
+      ) : null}
+      {rows.length ? (
+        <>
+          <b style={{ fontSize: 13 }}>{t(driver ? 'm.crew.passengers' : 'm.crew.with')}</b>
+          <ul className="me-ul">
+            {rows.map((p) => {
+              const name = p.name ?? p.displayName;
+              return (
+                <li key={`${p.displayName}-${p.state}`}>
+                  {t(`m.crew.p.${p.state}`, { name, d0: p.joinedOn ? sayDay(p.joinedOn, lang) : '' })}
+                  {driver && (p.state === 'confirmed' || p.state === 'invited') ? (
+                    sure === name ? (
+                      <span className="me-row" style={{ display: 'inline-flex', marginLeft: 6 }}>
+                        <button className="pd-btn" disabled={busy} onClick={() => remove(name)}>
+                          {t(p.state === 'invited' ? 'm.crew.withdrawYes' : 'm.crew.removeYes')}
+                        </button>
+                        <button className="pd-btn" onClick={() => setSure(null)}>
+                          {t('m.veh.cancel')}
+                        </button>
+                      </span>
+                    ) : (
+                      <button className="pd-btn" style={{ marginLeft: 6, minHeight: 28, padding: '2px 8px' }} onClick={() => setSure(name)}>
+                        {t(p.state === 'invited' ? 'm.crew.withdraw' : 'm.crew.remove')}
+                      </button>
+                    )
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : driver ? (
+        <span className="pd-k">{t('m.crew.noneYet')}</span>
+      ) : null}
+      {driver && crew.seatsLeft > 0 ? <span className="pd-k">{t('m.crew.inviteMore')}</span> : null}
+      {driver && remindable(crew) ? (
+        <div className="me-row">
+          <button className="pd-btn" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/requests/:id/remind-carpool', { params: { id: crew.crew.permitRequestId } }))}>
             {t('m.cp.remind')}
           </button>
           <span className="pd-k">{t('m.cp.remindHelp')}</span>
         </div>
       ) : null}
+      {!driver ? (
+        sure === 'me' ? (
+          <div className="me-row">
+            <span>{t('m.crew.leaveSure')}</span>
+            <button className="pd-btn" disabled={busy} onClick={leave}>
+              {t('m.crew.leaveYes')}
+            </button>
+            <button className="pd-btn" onClick={() => setSure(null)}>
+              {t('m.veh.cancel')}
+            </button>
+          </div>
+        ) : (
+          <button className="pd-btn" onClick={() => setSure('me')}>
+            {t('m.crew.leave')}
+          </button>
+        )
+      ) : (
+        <span className="pd-k">{t('m.crew.release')}</span>
+      )}
       {error ? <span className="pd-error">{error}</span> : null}
-    </div>
+    </section>
   );
 }
+
+const remindable = (c: MyCrew) => c.passengers.some((p) => p.state === 'invited');

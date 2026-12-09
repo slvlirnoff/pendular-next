@@ -26,6 +26,7 @@ import type {
   SurveyAnswer,
   CarpoolProfile,
   CompanyConfig,
+  Vehicle,
   RequestMessage,
 } from '../types.js';
 import type {
@@ -90,6 +91,7 @@ import type {
   CarpoolProfileBody,
   CompanyConfigView,
   CrewInviteBody,
+  VehiclesBody,
   CrewLeaveBody,
   DeskCrewRow,
   MessageAnswerBody,
@@ -226,6 +228,9 @@ export interface Api {
   'PUT /api/company/config': R<never, never, CompanyConfig, CompanyConfigView>;
 
   // X0 / K0: carpool, driver-led crews (K2 fills)
+  // K3: declared vehicles (plate + kind), edited on My commute
+  'GET /api/me/vehicles': R<never, never, never, Vehicle[]>;
+  'PUT /api/me/vehicles': R<never, never, VehiclesBody, Vehicle[]>;
   'GET /api/me/carpool/profile': R<never, never, never, CarpoolProfile | null>;
   'PUT /api/me/carpool/profile': R<never, never, CarpoolProfileBody, CarpoolProfile>;
   'GET /api/me/carpool/matches': R<never, never, never, CarpoolMatch[]>;
@@ -345,6 +350,8 @@ export const ROUTES: RouteInfo[] = [
   route('PUT /api/me/survey', ['E6'], 'Save my answers'),
   route('GET /api/company/config', ['A4', 'shell'], 'The company configuration: every company rule in one object'),
   route('PUT /api/company/config', ['A4'], 'Save the company configuration (onboarding, T16)'),
+  route('GET /api/me/vehicles', ['E2', 'E3'], 'My declared vehicles: plate, kind (car, EV, plug-in hybrid, motorbike), seats'),
+  route('PUT /api/me/vehicles', ['E2'], 'Save my vehicles; a changed one is unchecked again'),
   route('GET /api/me/carpool/profile', ['E2'], 'My carpool opt-in profile, or null'),
   route('PUT /api/me/carpool/profile', ['E2'], 'Opt in or out of carpooling, role, days, windows, pick-up'),
   route('GET /api/me/carpool/matches', ['E2', 'E3'], 'Opted-in colleagues who fit my route and times (first name + initial, area)'),

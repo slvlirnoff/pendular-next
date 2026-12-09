@@ -6,6 +6,7 @@ import { Offers } from './screens/Offers.js';
 import { Book } from './screens/Book.js';
 import { Requests } from './screens/Requests.js';
 import { Survey } from './screens/Survey.js';
+import { CarpoolScreen } from './screens/Carpool.js';
 
 const TABS: { path: string; key: string }[] = [
   { path: 'home', key: 'm.tab.home' },
@@ -22,6 +23,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   book: () => <Book />,
   requests: () => <Requests />,
   survey: () => <Survey />,
+  carpool: () => <CarpoolScreen />,
 };
 
 /** The demo's role switcher: the six personas first, then a few others. */
