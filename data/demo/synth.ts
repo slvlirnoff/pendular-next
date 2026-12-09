@@ -1099,7 +1099,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     }
     if (r.segment === 'goodPt' && pt < 210 && rnd() < 0.5) {
       const q = req({ employeeId: e.id, offerId: 'pt-subsidy', status: 'granted', createdAt: at('2025-12-04') });
-      grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'pt-subsidy', kind: 'subsidy', from: '2026-01-01', to: '2026-12-31', subsidyChf: Math.min(600, Math.round(r.modes.pt!.yearlyChf / 2)) });
+      grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'pt-subsidy', kind: 'subsidy', from: '2026-01-01', to: '2026-12-31', subsidyChf: Math.min(600, Math.round((r.modes.pt?.yearlyChf ?? 1200) / 2)) });
       pt++;
     } else if (budget < 40 && rnd() < 0.08) {
       const q = req({ employeeId: e.id, offerId: 'mobility-budget', status: 'granted', createdAt: at('2025-11-20') });
@@ -1130,7 +1130,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     const r = rec.get(e.id);
     if (!r || e.siteId !== 'lausanne-hq' || e.hr.companyCar) return false;
     if (e.persona === 'couldSwitch' || e.persona === 'reducedMobility') return true;
-    return (r.homeKm > 3 || r.modes.pt!.minutes > 25) && (r.ptCarRatio >= 1.3 || shiftGap(e, r) > 0 || !!e.declared.reducedMobility);
+    return (r.homeKm > 3 || (r.modes.pt?.minutes ?? 120) > 25) && (r.ptCarRatio >= 1.3 || shiftGap(e, r) > 0 || !!e.declared.reducedMobility);
   });
   const roundReqs = new Map<string, ParkingRequest>();
   for (const e of candidates) {
@@ -1141,11 +1141,11 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     if (e.declared.reducedMobility) return 0;
     if (shiftGap(e, r) > 0 && e.persona !== 'earlyShift') return 1;
     if (e.declared.carpoolPartnerIds?.length) return 2;
-    if (r.ptCarRatio >= 2 || r.modes.pt!.minutes > 60) return 3;
+    if (r.ptCarRatio >= 2 || (r.modes.pt?.minutes ?? 120) > 60) return 3;
     if (r.ptCarRatio >= 1.5 && r.ptCarRatio < 2 && (e.declared.dependants ?? 0) > 0) return 4;
     return -1;
   };
-  const keyOf = (t: number, e: Employee, r: CommuteRecord): number => (t === 1 ? shiftGap(e, r) : t === 4 ? r.modes.pt!.minutes : r.ptCarRatio);
+  const keyOf = (t: number, e: Employee, r: CommuteRecord): number => (t === 1 ? shiftGap(e, r) : t === 4 ? (r.modes.pt?.minutes ?? 120) : r.ptCarRatio);
   const groups: Employee[][] = policy.tiers.map(() => []);
   const waitlist: Employee[] = [];
   for (const e of candidates) {
@@ -1179,7 +1179,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
         granted: ok,
         ...(ok ? { poolId: own ? 'lhq-garage-reducedMobility' : t === 2 ? 'lhq-garage-carpool' : 'lhq-garage-yearly', carParkId: 'lhq-garage' } : {}),
         sentence: ok
-          ? sentence(`Granted: by PT you need ${r.modes.pt!.minutes} min vs ${r.modes.car!.minutes} by car (ratio ${r.ptCarRatio.toFixed(1)}). Tier ${t + 1}, rank ${i + 1}.`, `Accordé : en TP il vous faut ${r.modes.pt!.minutes} min contre ${r.modes.car!.minutes} en voiture (rapport ${r.ptCarRatio.toFixed(1)}). Palier ${t + 1}, rang ${i + 1}.`)
+          ? sentence(`Granted: by PT you need ${(r.modes.pt?.minutes ?? 120)} min vs ${(r.modes.car?.minutes ?? 0)} by car (ratio ${r.ptCarRatio.toFixed(1)}). Tier ${t + 1}, rank ${i + 1}.`, `Accordé : en TP il vous faut ${(r.modes.pt?.minutes ?? 120)} min contre ${(r.modes.car?.minutes ?? 0)} en voiture (rapport ${r.ptCarRatio.toFixed(1)}). Palier ${t + 1}, rang ${i + 1}.`)
           : sentence(`You are in tier ${t + 1}, rank ${i + 1}; the spaces ran out in this tier.`, `Vous êtes au palier ${t + 1}, rang ${i + 1} ; les places ont manqué dans ce palier.`),
       };
       placements.set(e.id, p);
@@ -1361,6 +1361,8 @@ export interface GenerateOptions {
   seed?: number;
   /** Hectares within this distance of each site. */
   hectareRadiusKm?: number;
+  /** false: the seed is made on the synthetic staff even when recorded ones are on disk. */
+  useRecorded?: boolean;
 }
 
 export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
@@ -1373,11 +1375,21 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
   const { records, models } = makeCommutes(people);
   const employees: EmployeesFile = { ...header('Invented names; homes sampled on BFS commuter hectares (2020) toward Lausanne and Renens; addresses invented.'), companyId: company.company.id, employees: people.employees, personas: people.personas };
   const commutes: CommutesFile = { ...header('Model of straight-line distance and plausible speeds, not routing. W1 replaces it with Prism and Pareto figures.'), timetableYear: 2027, referenceDate: '2027-01-19', records };
+  const recorded = <T,>(name: string): T | null => {
+    const path = join(HERE, name);
+    if (!existsSync(path)) return null;
+    const data = JSON.parse(readFileSync(path, 'utf8')) as T & { source?: string };
+    return data.source === 'recorded' ? data : null;
+  };
+  const recordedEmployees = opts.useRecorded === false ? null : recorded<EmployeesFile>('employees.json');
+  const recordedCommutes = opts.useRecorded === false ? null : recorded<CommutesFile>('commutes.json');
   const files: Record<string, unknown> = {
     'company.json': company,
     'employees.json': employees,
     'commutes.json': commutes,
-    'seed.json': makeSeed(people, records, company, seed),
+    // Once the staff and commutes are recorded (data/demo/record.ts), the seed is made on them,
+    // so requests, grants and the round fit the recorded figures.
+    'seed.json': makeSeed(recordedEmployees ? { ...people, employees: recordedEmployees.employees, personas: recordedEmployees.personas } : people, recordedCommutes?.records ?? records, company, seed),
   };
   for (const s of ['lausanne-hq', 'renens'] as const) files[`hectares-${s}.json`] = makeHectares(grid, s, opts.hectareRadiusKm ?? 15);
   for (const persona of PERSONAS) {
