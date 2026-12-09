@@ -1,51 +1,477 @@
-import { ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { useState } from 'react';
+import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
+import type { EmployeeList, FixQueueItem, UploadColumn, UploadResult } from '@pareto/parking/contract';
+import { formatChf, href, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { PinMap } from '../components/DeskMap.js';
+import { useAction, useCompany, useReadOnly } from '../lib/data.js';
+import { fmtNum } from '../lib/format.js';
+import { guessColumn } from '../lib/upload.js';
 
-/** A6: employees, geocoding quality and the fix queue. W4 builds upload, mapping, the pin map. */
+const QUALITIES: GeocodeQuality[] = ['exact', 'street', 'locality', 'failed'];
+const QUALITY_COLOUR: Record<GeocodeQuality, string> = { exact: 'var(--accent)', street: 'var(--seq-2, #7CA3D6)', locality: 'var(--signal)', failed: '#C98A62' };
+const SEGMENTS: Segment[] = ['goodPt', 'cycling', 'noAlternative'];
+const COLUMNS: UploadColumn[] = ['id', 'firstName', 'lastName', 'email', 'site', 'department', 'costCentre', 'address', 'postcode', 'town', 'contractPct', 'grade', 'hiredOn', 'shift', 'ignore'];
+const PAGE = 25;
+
+/** A6: the staff list: upload and map columns, geocoding quality, the addresses to fix, segments. */
 export function Employees() {
+  const { t, lang } = useI18n();
+  const all = useRoute('GET /api/employees', { query: { pageSize: 1 } });
+  const queue = useRoute('GET /api/geocode/queue', {});
+  const readOnly = useReadOnly();
+  const [upload, setUpload] = useState(false);
+  return (
+    <>
+      <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <ScreenHead id="A6" title={t('d.employees.title')} sub={all.state === 'ok' ? t('d.employees.sub', { n: fmtNum(all.data.total, lang) }) : undefined} />
+        {readOnly ? null : (
+          <button type="button" className="pd-btn pri" aria-expanded={upload} onClick={() => setUpload(!upload)}>
+            {t('d.employees.upload')}
+          </button>
+        )}
+      </header>
+      <section className="pd-card dk-steps" aria-label={t('d.employees.steps')}>
+        {[1, 2, 3, 4].map((n) => (
+          <div key={n}>
+            <span className="dk-num-badge">{n}</span>
+            <span>
+              <b>{t(`d.employees.step${n}`)}</b> <span className="pd-k">{t(`d.employees.step${n}d`)}</span>
+            </span>
+          </div>
+        ))}
+      </section>
+      {upload ? <Upload onClose={() => setUpload(false)} /> : null}
+      <div className="dk-split">
+        <Show res={all}>{(l) => <Quality l={l} />}</Show>
+        <Show res={queue}>{(q) => <FixQueue q={q} readOnly={readOnly} />}</Show>
+      </div>
+      <StaffTable />
+    </>
+  );
+}
+
+function Quality({ l }: { l: EmployeeList }) {
+  const { t, lang } = useI18n();
+  const total = Math.max(1, QUALITIES.reduce((a, q) => a + l.byQuality[q], 0));
+  const segTotal = SEGMENTS.reduce((a, s) => a + l.bySegment[s], 0);
+  return (
+    <section className="pd-card" style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <h2>{t('d.employees.quality')}</h2>
+      <div className="pd-bar" style={{ height: 14 }} aria-hidden="true">
+        {QUALITIES.map((q) => (
+          <span key={q} style={{ width: `${(l.byQuality[q] / total) * 100}%`, background: QUALITY_COLOUR[q] }} />
+        ))}
+      </div>
+      <div className="dk-dl">
+        {QUALITIES.map((q) => (
+          <Pair key={q} k={<><span className="dk-swatch" style={{ background: QUALITY_COLOUR[q] }} /> {t(`d.qualityLong.${q}`)}</>} v={<b>{fmtNum(l.byQuality[q], lang)}</b>} />
+        ))}
+      </div>
+      <span className="pd-k">
+        {t('d.employees.chain')} <span className="pd-guess">{t('d.employees.peliasGuess')}</span>
+      </span>
+      <h2 style={{ marginTop: 6 }}>{t('d.employees.segments')}</h2>
+      <div className="dk-dl">
+        {SEGMENTS.map((s) => (
+          <Pair key={s} k={<><span className="dk-swatch" style={{ background: `var(--seg-${s})` }} /> {t(`d.segmentLong.${s}`)}</>} v={<b>{fmtNum(l.bySegment[s], lang)}</b>} />
+        ))}
+        {l.total - segTotal > 0 ? <Pair k={t('d.employees.noCommute')} v={<b>{fmtNum(l.total - segTotal, lang)}</b>} /> : null}
+      </div>
+      <span className="pd-k">{t('d.employees.prismNote')}</span>
+    </section>
+  );
+}
+
+function Pair({ k, v }: { k: React.ReactNode; v: React.ReactNode }) {
+  return (
+    <>
+      <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>{k}</span>
+      <span style={{ textAlign: 'right' }}>{v}</span>
+    </>
+  );
+}
+
+function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
   const { t } = useI18n();
-  const res = useRoute('GET /api/employees', { query: { pageSize: 25 } });
+  const company = useCompany();
+  const [open, setOpen] = useState<string | null>(null);
+  const [pin, setPin] = useState<LatLon | null>(null);
+  const { run, busy, error } = useAction();
+  const fallback = company?.sites[0]?.location ?? { lat: 46.52, lon: 6.63 };
+  return (
+    <section className="pd-card" style={{ flex: '2 1 480px', minWidth: 0, padding: 0, overflow: 'hidden' }} aria-labelledby="fix">
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', padding: '14px 16px 8px' }}>
+        <h2 id="fix">
+          {t('d.employees.fix')} <span className="pd-k">{q.length}</span>
+        </h2>
+        <span className="pd-k">{t('d.employees.fixHint')}</span>
+      </div>
+      {error ? <p className="pd-error" style={{ margin: '0 16px' }}>{error}</p> : null}
+      <div style={{ overflowX: 'auto', maxHeight: 520 }}>
+        <table className="pd-table">
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>{t('d.employees.inFile')}</th>
+              <th>{t('d.employees.match')}</th>
+              <th>{t('d.employees.qualityCol')}</th>
+              <th>
+                <span className="dk-sr">{t('d.rounds.actions')}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {q.map((f) => (
+              <FixRow
+                key={f.employeeId}
+                f={f}
+                open={open === f.employeeId}
+                readOnly={readOnly}
+                onOpen={() => {
+                  setOpen(open === f.employeeId ? null : f.employeeId);
+                  setPin(f.location ?? fallback);
+                }}
+                pin={pin}
+                setPin={setPin}
+                fallback={fallback}
+                busy={busy}
+                onSave={async () => {
+                  if (!pin) return;
+                  const r = await run('PUT /api/employees/:id/location', { params: { id: f.employeeId }, body: { location: pin } });
+                  if (r) setOpen(null);
+                }}
+              />
+            ))}
+            {q.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="pd-k">
+                  {t('d.employees.noFix')}
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function FixRow({ f, open, readOnly, onOpen, pin, setPin, fallback, busy, onSave }: { f: FixQueueItem; open: boolean; readOnly: boolean; onOpen(): void; pin: LatLon | null; setPin(p: LatLon): void; fallback: LatLon; busy: boolean; onSave(): void }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <tr>
+        <td className="pd-k" style={{ whiteSpace: 'nowrap' }}>{f.employeeId}</td>
+        <td>{f.address}</td>
+        <td>{f.matched ?? t('d.employees.none')}</td>
+        <td>
+          <span className="pd-pill" style={f.quality === 'street' ? { background: 'var(--accent-tint)', color: 'var(--accent-dark)' } : { background: 'var(--signal-tint)', color: 'var(--signal)' }}>
+            {t(`d.qualityLong.${f.quality}`)}
+          </span>
+        </td>
+        <td style={{ textAlign: 'right' }}>
+          {readOnly ? null : (
+            <button type="button" className="pd-btn" style={{ whiteSpace: 'nowrap' }} aria-expanded={open} onClick={onOpen}>
+              {t('d.employees.fixMap')}
+            </button>
+          )}
+        </td>
+      </tr>
+      {open ? (
+        <tr>
+          <td colSpan={5} style={{ background: 'var(--bg-alt)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span className="pd-k">{t('d.employees.dragPin')}</span>
+              <PinMap key={f.employeeId} at={f.location ?? fallback} onMove={setPin} />
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span className="pd-k">{pin ? `${pin.lat.toFixed(5)}, ${pin.lon.toFixed(5)}` : ''}</span>
+                <button type="button" className="pd-btn pri" disabled={busy || !pin} onClick={onSave}>
+                  {t('d.employees.savePin')}
+                </button>
+                <span className="pd-k">{t('d.employees.rerun')}</span>
+              </span>
+            </div>
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
+/** Upload: paste or pick a CSV, map its columns (guessed, then the desk's), check, then send. */
+function Upload({ onClose }: { onClose(): void }) {
+  const { t, lang } = useI18n();
+  const [csv, setCsv] = useState('');
+  const [mapping, setMapping] = useState<Record<string, UploadColumn>>({});
+  const [result, setResult] = useState<UploadResult | null>(null);
+  const { run, busy, error } = useAction();
+  const head = (csv.split(/\r?\n/)[0] ?? '').split(/[;,]/).map((h) => h.trim()).filter(Boolean);
+  const read = (text: string) => {
+    setCsv(text);
+    const h = (text.split(/\r?\n/)[0] ?? '').split(/[;,]/).map((x) => x.trim()).filter(Boolean);
+    setMapping(Object.fromEntries(h.map((x) => [x, guessColumn(x)])));
+    setResult(null);
+  };
+  const send = async (dryRun: boolean) => {
+    const r = await run('POST /api/employees/upload', { body: { csv, mapping, dryRun } }, { refresh: !dryRun });
+    if (r) setResult(r);
+  };
+  const missing = (['id', 'site', 'address'] as UploadColumn[]).filter((c) => !Object.values(mapping).includes(c));
+  return (
+    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-label={t('d.employees.upload')}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+        <h2>{t('d.employees.upload')}</h2>
+        <button type="button" className="pd-btn dk-link" onClick={onClose}>
+          {t('d.close')}
+        </button>
+      </div>
+      <label className="dk-field">
+        <span className="pd-k">{t('d.employees.pickFile')}</span>
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (file) read(await file.text());
+          }}
+        />
+      </label>
+      <label className="dk-field">
+        <span className="pd-k">{t('d.employees.paste')}</span>
+        <textarea className="dk-input" rows={4} value={csv} placeholder="id;prénom;nom;site;département;adresse;npa;localité;taux" onChange={(e) => read(e.target.value)} style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12 }} />
+      </label>
+      {head.length ? (
+        <fieldset className="dk-fieldset">
+          <legend className="pd-k">{t('d.employees.mapping')}</legend>
+          <div className="dk-grid3">
+            {head.map((h) => (
+              <label key={h} className="dk-field">
+                <span>
+                  <code>{h}</code>
+                </span>
+                <select className="pd-select" value={mapping[h] ?? 'ignore'} onChange={(e) => setMapping({ ...mapping, [h]: e.target.value as UploadColumn })}>
+                  {COLUMNS.map((c) => (
+                    <option key={c} value={c}>
+                      {t(`d.col.${c}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+          {missing.length ? <span className="pd-error">{t('d.employees.missing', { cols: missing.map((c) => t(`d.col.${c}`)).join(', ') })}</span> : null}
+        </fieldset>
+      ) : null}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button type="button" className="pd-btn" disabled={busy || !csv.trim()} onClick={() => send(true)}>
+          {t('d.employees.check')}
+        </button>
+        <button type="button" className="pd-btn pri" disabled={busy || !csv.trim() || missing.length > 0} onClick={() => send(false)}>
+          {t('d.employees.send')}
+        </button>
+      </div>
+      {error ? <p className="pd-error">{error}</p> : null}
+      {result ? (
+        <div className="dk-note" role="status">
+          <b>{t('d.employees.result', { rows: fmtNum(result.rows, lang), added: result.added, updated: result.updated })}</b>
+          <div className="pd-k">{QUALITIES.map((q) => `${t(`d.qualityLong.${q}`)} ${result.geocoded[q]}`).join(' · ')}</div>
+          {result.errors.length ? (
+            <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+              {result.errors.slice(0, 8).map((x, i) => (
+                <li key={i}>
+                  {x.line ? `${t('d.employees.line', { n: x.line })}: ` : ''}
+                  {x.message}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Everyone, filtered by site, segment, geocoding, department or a search; one opens below. */
+function StaffTable() {
+  const { t, lang } = useI18n();
+  const company = useCompany();
+  const [f, setF] = useState<{ siteId?: string; segment?: Segment; quality?: GeocodeQuality; q?: string; page: number }>({ page: 1 });
+  const res = useRoute('GET /api/employees', { query: { ...f, pageSize: PAGE } });
+  const [open, setOpen] = useState<string | null>(null);
+  const site = (id: string) => company?.sites.find((s) => s.id === id)?.name ?? id;
+  return (
+    <section className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-labelledby="staff">
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', padding: '14px 16px 8px', alignItems: 'center' }}>
+        <h2 id="staff">{t('d.employees.staff')}</h2>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <input className="dk-input" type="search" aria-label={t('d.employees.search')} placeholder={t('d.employees.search')} value={f.q ?? ''} onChange={(e) => setF({ ...f, q: e.target.value || undefined, page: 1 })} />
+          <select className="pd-select" aria-label={t('d.offers.sites')} value={f.siteId ?? ''} onChange={(e) => setF({ ...f, siteId: e.target.value || undefined, page: 1 })}>
+            <option value="">{t('d.employees.allSites')}</option>
+            {company?.sites.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          <select className="pd-select" aria-label={t('d.employees.qualityCol')} value={f.quality ?? ''} onChange={(e) => setF({ ...f, quality: (e.target.value || undefined) as GeocodeQuality | undefined, page: 1 })}>
+            <option value="">{t('d.employees.allQuality')}</option>
+            {QUALITIES.map((q) => (
+              <option key={q} value={q}>
+                {t(`d.qualityLong.${q}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 16px 10px' }} role="group" aria-label={t('d.employees.segments')}>
+        {([undefined, ...SEGMENTS] as (Segment | undefined)[]).map((s) => (
+          <button key={s ?? 'all'} type="button" className="dk-chip" aria-pressed={f.segment === s} onClick={() => setF({ ...f, segment: s, page: 1 })}>
+            {s ? t(`d.segment.${s}`) : t('d.filter.all')}
+            {res.state === 'ok' && s ? <span className="pd-k"> {res.data.bySegment[s]}</span> : null}
+          </button>
+        ))}
+      </div>
+      <Show res={res}>
+        {(l) => (
+          <>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="pd-table">
+                <thead>
+                  <tr>
+                    <th>{t('d.col.employee')}</th>
+                    <th>{t('d.employees.siteDept')}</th>
+                    <th>{t('d.col.town')}</th>
+                    <th className="num">{t('d.mode.pt')}</th>
+                    <th className="num">{t('d.mode.car')}</th>
+                    <th className="num">{t('d.employees.ratio')}</th>
+                    <th>{t('d.request.segment')}</th>
+                    <th>{t('d.employees.holds')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {l.rows.map((r) => (
+                    <FragmentRow key={r.id} open={open === r.id} id={r.id}>
+                      <tr>
+                        <td>
+                          <button type="button" className="dk-link-btn" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
+                            {r.name}
+                          </button>
+                          <div className="pd-k">{r.id}</div>
+                        </td>
+                        <td>
+                          {site(r.siteId)}
+                          <div className="pd-k">{r.department}</div>
+                        </td>
+                        <td>
+                          {r.town}{' '}
+                          {r.quality === 'exact' ? null : (
+                            <span className="pd-pill" style={{ background: 'var(--signal-tint)', color: 'var(--signal)' }}>
+                              {t(`d.quality.${r.quality}`)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="num">{r.ptMin ?? '–'}</td>
+                        <td className="num">{r.carMin ?? '–'}</td>
+                        <td className="num">{r.ptCarRatio !== null ? fmtNum(r.ptCarRatio, lang, 2) : '–'}</td>
+                        <td>{r.segment ? <span style={{ color: `var(--seg-${r.segment})`, fontWeight: 600 }}>{t(`d.segment.${r.segment}`)}</span> : '–'}</td>
+                        <td>{r.holds.map((h) => t(`d.grant.${h}`)).join(', ') || '–'}</td>
+                      </tr>
+                    </FragmentRow>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px' }}>
+              <span className="pd-k">
+                {t('d.employees.pageOf', { from: l.total ? (l.page - 1) * l.pageSize + 1 : 0, to: Math.min(l.total, l.page * l.pageSize), n: fmtNum(l.total, lang) })}
+              </span>
+              <span style={{ display: 'flex', gap: 6 }}>
+                <button type="button" className="pd-btn" disabled={l.page <= 1} onClick={() => setF({ ...f, page: f.page - 1 })}>
+                  {t('d.employees.prev')}
+                </button>
+                <button type="button" className="pd-btn" disabled={l.page * l.pageSize >= l.total} onClick={() => setF({ ...f, page: f.page + 1 })}>
+                  {t('d.employees.next')}
+                </button>
+              </span>
+            </div>
+          </>
+        )}
+      </Show>
+    </section>
+  );
+}
+
+function FragmentRow({ open, id, children }: { open: boolean; id: string; children: React.ReactNode }) {
+  return (
+    <>
+      {children}
+      {open ? (
+        <tr>
+          <td colSpan={8} style={{ background: 'var(--bg-alt)' }}>
+            <EmployeePanel id={id} />
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
+/** One commuter up close: commute figures (Pareto's yearly view) and what they hold and asked. */
+function EmployeePanel({ id }: { id: string }) {
+  const { t, l, lang } = useI18n();
+  const res = useRoute('GET /api/employees/:id', { params: { id } });
+  const offers = useRoute('GET /api/offers', {});
+  const name = (oid: string) => (offers.state === 'ok' ? l(offers.data.offers.find((o) => o.id === oid)?.name) || oid : oid);
   return (
     <Show res={res}>
-      {(list) => (
-        <>
-          <ScreenHead id="A6" title={t('d.employees.title')} sub={`${list.total} · ${Object.entries(list.bySegment).map(([k, v]) => `${k} ${v}`).join(' · ')} · ${Object.entries(list.byQuality).map(([k, v]) => `${k} ${v}`).join(' · ')}`} owner="W4" />
-          <section className="pd-card" style={{ padding: 0 }}>
-            <table className="pd-table">
-              <thead>
-                <tr>
-                  <th>Id</th>
-                  <th>{t('d.col.employee')}</th>
-                  <th>Site</th>
-                  <th>Town</th>
-                  <th>Geocode</th>
-                  <th>Segment</th>
-                  <th className="num">PT</th>
-                  <th className="num">Car</th>
-                  <th className="num">PT/car</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.rows.map((r) => (
-                  <tr key={r.id}>
-                    <td>{r.id}</td>
-                    <td>
-                      {r.name}
-                      <div className="pd-k">{r.department}</div>
-                    </td>
-                    <td>{r.siteId}</td>
-                    <td>{r.town}</td>
-                    <td>{r.quality}</td>
-                    <td>{r.segment ? <span style={{ color: `var(--seg-${r.segment})`, fontWeight: 600 }}>{r.segment}</span> : '–'}</td>
-                    <td className="num">{r.ptMin ?? '–'}</td>
-                    <td className="num">{r.carMin ?? '–'}</td>
-                    <td className="num">{r.ptCarRatio?.toFixed(2) ?? '–'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        </>
-      )}
+      {(d) => {
+        const c = d.commutes[0];
+        return (
+          <div className="dk-split" style={{ gap: 16 }}>
+            <div style={{ flex: '1 1 320px' }}>
+              <b>
+                {d.employee.home.address}, {d.employee.home.postcode} {d.employee.home.town}
+              </b>
+              {c ? (
+                <table className="pd-table" style={{ marginTop: 6 }}>
+                  <tbody>
+                    {(['car', 'pt', 'parkRail', 'ebike', 'bike'] as const).map((m) =>
+                      c.modes[m] ? (
+                        <tr key={m}>
+                          <td>{t(`d.mode.${m}`)}</td>
+                          <td className="num">{c.modes[m]!.minutes} min</td>
+                          <td className="num">{formatChf(c.modes[m]!.yearlyChf, lang)}</td>
+                          <td className="num">{fmtNum(c.modes[m]!.co2KgPerYear, lang)} kg</td>
+                        </tr>
+                      ) : null,
+                    )}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="pd-k">{t('d.request.noCommute')}</p>
+              )}
+            </div>
+            <div style={{ flex: '1 1 260px' }}>
+              <b>{t('d.request.holds')}</b>
+              <ul style={{ margin: '4px 0 8px', paddingLeft: 18 }}>
+                {d.grants.length ? d.grants.map((g) => <li key={g.id}>{name(g.offerId)} · {g.from} – {g.to}</li>) : <li className="pd-k">{t('d.request.nothing')}</li>}
+              </ul>
+              <b>{t('d.employees.requests')}</b>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                {d.requests.length ? (
+                  d.requests.map((r) => (
+                    <li key={r.id}>
+                      <a href={href('requests', r.id)}>{name(r.offerId)}</a> · {t(`d.status.${r.status}`)}
+                    </li>
+                  ))
+                ) : (
+                  <li className="pd-k">{t('d.request.nothing')}</li>
+                )}
+              </ul>
+            </div>
+          </div>
+        );
+      }}
     </Show>
   );
 }

@@ -1,0 +1,162 @@
+import type { RankKey, RoundPolicy, SpacePool, Tier } from '@pareto/parking';
+import { useI18n } from '@pareto/parking-ui';
+import { FIELDS_BY_FAMILY, FIELD_META, fieldLabel, ruleWords } from '../lib/rules.js';
+import { addTier, moveTier, newTier, removeTier, setCap, setRank, tierSentences, updateTier } from '../lib/tiers.js';
+import { RulesBuilder, type EnumOptions } from './RulesBuilder.js';
+
+const RANK_FIELDS = ['requestedAt', 'score', ...FIELDS_BY_FAMILY.flatMap((g) => g.fields).filter((f) => FIELD_META[f].kind === 'number')] as RankKey['field'][];
+
+/**
+ * The tier policy of a round, edited in plain sentences: tiers in order, each with who is in it,
+ * how it ranks, its cap, the pools it takes from and what happens when not granted. Saving and
+ * simulating are the round screen's buttons; this only edits the policy it is given.
+ */
+export function TierEditor({
+  policy,
+  onChange,
+  pools,
+  poolName,
+  enums,
+  readOnly,
+}: {
+  policy: RoundPolicy;
+  onChange(p: RoundPolicy): void;
+  pools: SpacePool[];
+  poolName(id: string): string;
+  enums?: EnumOptions;
+  readOnly?: boolean;
+}) {
+  const { t, l, lang } = useI18n();
+  const w = ruleWords(lang);
+  const general = pools.find((p) => p.category === 'yearly') ?? pools[0];
+  const rankLabel = (f: RankKey['field']) => (f === 'requestedAt' ? w.rank.requestedAt : f === 'score' ? w.rank.score : fieldLabel(f, lang));
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {policy.tiers.map((tier, i) => {
+        const set = (patch: Partial<Tier>) => onChange(updateTier(policy, i, patch));
+        const capKind = tier.cap?.spaces !== undefined ? 'spaces' : tier.cap?.crews !== undefined ? 'crews' : tier.cap?.pct !== undefined ? 'pct' : 'none';
+        const capN = tier.cap?.spaces ?? tier.cap?.crews ?? tier.cap?.pct ?? 0;
+        return (
+          <section key={tier.id} className="pd-card dk-tier" aria-label={t('d.tiers.tierN', { n: i + 1 })}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span className="dk-num-badge">{i + 1}</span>
+              {readOnly ? (
+                <b>{l(tier.name)}</b>
+              ) : (
+                <input className="dk-input" style={{ flex: '1 1 220px', fontWeight: 600 }} aria-label={t('d.tiers.name')} value={tier.name[lang] ?? tier.name.fr} onChange={(e) => set({ name: { ...tier.name, [lang]: e.target.value, fr: lang === 'fr' || !tier.name.fr ? e.target.value : tier.name.fr } })} />
+              )}
+              {readOnly ? null : (
+                <span style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
+                  <button type="button" className="pd-btn dk-icon" aria-label={t('d.tiers.up')} title={t('d.tiers.up')} disabled={i === 0} onClick={() => onChange(moveTier(policy, i, -1))}>
+                    ↑
+                  </button>
+                  <button type="button" className="pd-btn dk-icon" aria-label={t('d.tiers.down')} title={t('d.tiers.down')} disabled={i === policy.tiers.length - 1} onClick={() => onChange(moveTier(policy, i, 1))}>
+                    ↓
+                  </button>
+                  <button type="button" className="pd-btn dk-icon" aria-label={t('d.tiers.remove')} title={t('d.tiers.remove')} onClick={() => onChange(removeTier(policy, i))}>
+                    ×
+                  </button>
+                </span>
+              )}
+            </div>
+            <ul className="dk-sentences">
+              {tierSentences(tier, lang, poolName).map((s, j) => (
+                <li key={j}>{s}</li>
+              ))}
+            </ul>
+            {readOnly ? null : (
+              <div className="dk-form">
+                <span className="pd-k">{t('d.tiers.who')}</span>
+                <RulesBuilder value={tier.who} onChange={(c) => set({ who: c ?? { all: [] } })} enums={enums} label={t('d.tiers.who')} />
+
+                <span className="pd-k">{t('d.tiers.ranked')}</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <input type="checkbox" checked={!!tier.grantAll} onChange={(e) => set({ grantAll: e.target.checked || undefined })} />
+                    {t('d.tiers.grantAll')}
+                  </label>
+                  {tier.grantAll
+                    ? null
+                    : [...tier.rankedBy, null].map((k, j) => (
+                        <span key={j} style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <span className="pd-k" style={{ width: 40 }}>{j === 0 ? '' : w.rank.then}</span>
+                          <select
+                            className="pd-select"
+                            aria-label={t('d.tiers.rankKey', { n: j + 1 })}
+                            value={k?.field ?? ''}
+                            onChange={(e) => set({ rankedBy: setRank(tier.rankedBy, j, e.target.value ? { field: e.target.value as RankKey['field'], dir: k?.dir ?? 'desc' } : null) })}
+                          >
+                            <option value="">{j === 0 ? t('d.tiers.pick') : t('d.tiers.noMore')}</option>
+                            {RANK_FIELDS.map((f) => (
+                              <option key={f} value={f}>
+                                {rankLabel(f)}
+                              </option>
+                            ))}
+                          </select>
+                          {k ? (
+                            <select className="pd-select" aria-label={t('d.tiers.dir')} value={k.dir} onChange={(e) => set({ rankedBy: setRank(tier.rankedBy, j, { ...k, dir: e.target.value as RankKey['dir'] }) })}>
+                              <option value="desc">{w.rank.desc}</option>
+                              <option value="asc">{w.rank.asc}</option>
+                            </select>
+                          ) : null}
+                        </span>
+                      ))}
+                  {tier.grantAll ? null : <span className="pd-k">{w.rank.lottery}</span>}
+                </div>
+
+                <span className="pd-k">{t('d.tiers.cap')}</span>
+                <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <select className="pd-select" aria-label={t('d.tiers.cap')} value={capKind} onChange={(e) => onChange(updateTier(policy, i, setCap(tier, e.target.value as 'none', capN || 10)))}>
+                    <option value="none">{t('d.tiers.capNone')}</option>
+                    <option value="spaces">{t('d.tiers.capSpaces')}</option>
+                    <option value="crews">{t('d.tiers.capCrews')}</option>
+                    <option value="pct">{t('d.tiers.capPct')}</option>
+                  </select>
+                  {capKind === 'none' ? null : <input className="dk-input dk-num" type="number" min={0} aria-label={t('d.tiers.capN')} value={capN} onChange={(e) => onChange(updateTier(policy, i, setCap(tier, capKind, Number(e.target.value))))} />}
+                </span>
+
+                <span className="pd-k">{t('d.tiers.pools')}</span>
+                <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  {pools.map((p) => (
+                    <label key={p.id} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={tier.poolIds.includes(p.id)}
+                        onChange={(e) => set({ poolIds: e.target.checked ? [...tier.poolIds, p.id] : tier.poolIds.filter((x) => x !== p.id) })}
+                      />
+                      {poolName(p.id)}
+                    </label>
+                  ))}
+                </span>
+
+                <span className="pd-k">{t('d.tiers.ifNot')}</span>
+                <select className="pd-select" aria-label={t('d.tiers.ifNot')} value={tier.ifNotGranted} onChange={(e) => set({ ifNotGranted: e.target.value as Tier['ifNotGranted'] })}>
+                  <option value="nextTier">{t('d.tiers.next')}</option>
+                  <option value="waitlist">{t('d.tiers.wait')}</option>
+                </select>
+              </div>
+            )}
+          </section>
+        );
+      })}
+      {readOnly ? null : (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" className="pd-btn" onClick={() => onChange(addTier(policy, newTier(policy, t('d.tiers.newName'), general?.id)))}>
+            {t('d.tiers.add')}
+          </button>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input type="checkbox" checked={policy.renewalTier} onChange={(e) => onChange({ ...policy, renewalTier: e.target.checked })} />
+            {t('d.tiers.renewal')}
+          </label>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input type="checkbox" checked={policy.departmentFloorPct !== null} onChange={(e) => onChange({ ...policy, departmentFloorPct: e.target.checked ? 5 : null })} />
+            {t('d.tiers.floor')}
+            {policy.departmentFloorPct !== null ? (
+              <input className="dk-input dk-num" type="number" min={0} max={100} aria-label={t('d.tiers.floorPct')} value={policy.departmentFloorPct} onChange={(e) => onChange({ ...policy, departmentFloorPct: Number(e.target.value) })} />
+            ) : null}
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
