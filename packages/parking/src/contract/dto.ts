@@ -396,9 +396,15 @@ export interface RefreshBody {
 
 export interface RefreshResult {
   employeeId: EmployeeId;
-  refreshed: { what: RefreshWhat; date?: IsoDate; fetchedAt: IsoDateTime; source: 'saved' | 'live' }[];
+  /**
+   * `changed` (X0, for R5): false when the fetched answer equals the one saved before, true when
+   * it differs or nothing was saved. Absent = not compared (older API).
+   */
+  refreshed: { what: RefreshWhat; date?: IsoDate; fetchedAt: IsoDateTime; source: 'saved' | 'live'; changed?: boolean }[];
   /** Not fetched, and why ("offline": no network in mock mode). */
   unavailable: { what: RefreshWhat; date?: IsoDate; why: 'offline' | 'noAddress' | 'error'; message?: string }[];
+  /** X0: true when any refreshed item changed; false when all were compared and unchanged. Absent = not compared. */
+  changed?: boolean;
 }
 
 export interface RefreshManyBody extends RefreshBody {
