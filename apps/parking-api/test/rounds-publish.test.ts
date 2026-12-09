@@ -126,8 +126,8 @@ describe('publishing a round (T2)', () => {
     const ran = svc.round(id);
     expect(ran.status).toBe('published');
     expect(ran.result!.simulationId).toBe(sim.simulationId);
-    // The sentence the employee sees is the placement's, from the same result.
-    const sofia = svc.requestsOf('E-0005').find((r) => r.roundId === id)!;
+    // The sentence the employee (Léo) sees is the placement's, from the same result.
+    const sofia = svc.requestsOf('E-0006').find((r) => r.roundId === id)!;
     const placed = [...ran.result!.tiers.flatMap((t) => t.placements).filter((p) => p.granted), ...ran.result!.waitlist].find((p) => p.requestId === sofia.id)!;
     expect(sofia.placement!.sentence).toEqual(placed.sentence);
   });
