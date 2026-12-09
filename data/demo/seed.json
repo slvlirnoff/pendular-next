@@ -3467,6 +3467,6 @@
     {"employeeId":"E-1189","year":2026,"submittedAt":"2026-11-10T12:30:00+01:00","week":{"mon":{"main":"pt"},"tue":{"main":"pt"},"wed":{"main":"carAlone"},"thu":{"main":"pt"},"fri":{"main":"pt"}},"satisfaction":5,"willingness":[{"alternative":"pt","lever":"ptSubsidy75","answer":"no"},{"alternative":"pt","lever":"carpoolPartner","answer":"yes"},{"alternative":"pt","lever":"guaranteedRideHome","answer":"no"},{"alternative":"pt","lever":"bikeParking","answer":"no"},{"alternative":"pt","lever":"shuttle","answer":"no"},{"alternative":"pt","lever":"flexibleStart","answer":"no"}]}
   ],
   "crews": [
-    {"id":"CREW-0001","driverId":"E-0005","siteId":"lausanne-hq","permitRequestId":"R-01028","plate":"VD 771 204","seats":4,"passengers":[{"employeeId":"E-0006","state":"invited","invitedAt":"2026-12-05T08:20:00+01:00","invitedVia":"email"},{"employeeId":"E-0404","state":"invited","invitedAt":"2026-12-07T12:10:00+01:00","invitedVia":"match"}],"status":"forming","createdAt":"2026-12-05T08:20:00+01:00"}
+    {"id":"CREW-0001","driverId":"E-0005","siteId":"lausanne-hq","permitRequestId":"R-01028","plate":"VD 771 204","seats":3,"passengers":[{"employeeId":"E-0006","state":"invited","invitedAt":"2026-12-05T08:20:00+01:00","invitedVia":"email"},{"employeeId":"E-0404","state":"invited","invitedAt":"2026-12-07T12:10:00+01:00","invitedVia":"match"}],"status":"forming","createdAt":"2026-12-05T08:20:00+01:00"}
   ]
 }

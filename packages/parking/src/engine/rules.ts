@@ -109,8 +109,6 @@ function declared(s: RuleSubject): DeclaredFields {
 function carpoolPartners(s: RuleSubject): { employeeId: string; confirmed: boolean }[] {
   // K2: a driver-led crew; passengers who declined, left or were removed are not in it.
   if (s.crew) return s.crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited').map((p) => ({ employeeId: p.employeeId, confirmed: p.state === 'confirmed' }));
-  // A partner who declined is not in the crew any more.
-  if (s.request?.carpool) return s.request.carpool.partners.filter((p) => !p.declinedAt);
   return (declared(s).carpoolPartnerIds ?? []).map((employeeId) => ({ employeeId, confirmed: false }));
 }
 

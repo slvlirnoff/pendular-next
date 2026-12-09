@@ -243,6 +243,3 @@ export function leaverEffects(
 
 /** Nothing left to change. */
 export const isSettled = (x: LeaverEffects): boolean => !x.grants.length && !x.requests.length && !x.bookings.length && !x.crews.length;
-
-/** Keeps the language list in one place for the tests. */
-export const EMPLOYMENT_LANGS = LANGS;

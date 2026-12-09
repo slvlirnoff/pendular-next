@@ -7,7 +7,7 @@
  *
  * Plain data only: no class, no Date (times are strings), so the same objects travel over HTTP,
  * sit in JSON fixtures and in the memory store. Every value marked (guess) in the spec is a
- * setting in `CompanySettings`, not a constant.
+ * setting in `CompanyConfig`, not a constant.
  */
 import type { LatLon, TimeWindow, Weekday } from '@pareto/engine/types';
 
@@ -64,44 +64,11 @@ export interface TextRef {
   fallback?: string;
 }
 
-/** Where a saved figure came from and when (T9): saved = recorded or stored, live = fetched now. */
-export interface DataFreshness {
-  fetchedAt: IsoDateTime;
-  source: 'saved' | 'live';
-}
-
 // ---------------------------------------------------------------------------------------------
 // Company, sites, car parks, pools
 // ---------------------------------------------------------------------------------------------
 
 /** Every (guess) of the spec, as a setting with the demo's default (see data/demo/company.json). */
-/**
- * Older home of the company values (before C1). Every value now lives in `Company.config`
- * (`CompanyConfig`); these fields are only read, by `companyConfigOf`, from company files written
- * before C1. New data leaves them out.
- * @deprecated read `companyConfigOf(company)` instead.
- */
-export interface CompanySettings {
-  releaseCreditChf?: Chf;
-  releaseCreditOnlyWhenRebooked?: boolean;
-  /** Was a fallback of the PT subsidy offer; the offer's `subsidy` is the one source now. */
-  ptSubsidyPct?: number;
-  ptSubsidyCapChf?: Chf;
-  occasionalDaysForSubsidyHolders?: number;
-  dailyRoundAt?: ClockTime;
-  leftoversUntil?: ClockTime;
-  acceptWithinDays?: number;
-  exclusionZone?: { maxKm: number; maxPtMin: number };
-  privacyThreshold?: number;
-  carpool?: { maxDetourMin: number; maxDetourPct: number; arrivalWindowMin: number; crewMin: number; crewMax: number };
-  shuttle?: { minPeople: number; windowMin: number; vehicleHourChf: Chf };
-  spaceValuePerYearChf?: Chf;
-  renewalTierDefault?: boolean;
-  departmentFloorPctDefault?: number | null;
-  geocoders?: ('swisstopo' | 'motis' | 'pelias')[];
-  surveyRequiredForRequests?: boolean;
-}
-
 export interface Company {
   id: CompanyId;
   name: string;
@@ -111,12 +78,9 @@ export interface Company {
   currency: 'CHF';
   languages: Lang[];
   timezone: string;
-  /** @deprecated before C1; `config` holds every value. */
-  settings?: CompanySettings;
   /**
    * The one company configuration (X0; C1 made it the only source, T16 edits it). Read it with
-   * `companyConfigOf` (config.ts), which fills what a company left out with the tool defaults and,
-   * for files written before C1, reads the older `settings`.
+   * `companyConfigOf` (config.ts), which fills what a company left out with the tool defaults.
    */
   config?: CompanyConfig;
 }
@@ -616,10 +580,6 @@ export interface Offer {
    * record, and the offer itself is the version in force today. Absent = 1.
    */
   version?: number;
-  /** Not used: versions keep the offer's id (T7). Kept so older data still reads. */
-  replaces?: OfferId;
-  /** Not used, see `replaces`. */
-  replacedBy?: OfferId;
   /** From when the version takes new requests. Absent on version 1: since the offer exists. */
   validFrom?: IsoDate;
   /** The mobility survey must be answered before asking for this offer (T12). */
@@ -654,7 +614,7 @@ export interface OfferVersion {
 }
 
 /** Offer fields a version compares (T7). `name` and `description` are texts: fixed in place. */
-export type OfferChange = Exclude<keyof Offer, 'id' | 'version' | 'validFrom' | 'replaces' | 'replacedBy'>;
+export type OfferChange = Exclude<keyof Offer, 'id' | 'version' | 'validFrom'>;
 
 /**
  * A quota on the request definition (X0, Cyprien Q1). `groupId` names a quota shared by several
@@ -794,16 +754,6 @@ export const INBOX_GROUPS: Record<InboxGroup, InboxReason[]> = {
   quota: ['quota'],
 };
 
-/** One carpool partner on a request (T3). */
-export interface CarpoolPartner {
-  employeeId: EmployeeId;
-  confirmed: boolean;
-  confirmedAt?: IsoDateTime;
-  declinedAt?: IsoDateTime;
-  /** Last reminder, by the requester or the desk; reminders are rate-limited. */
-  remindedAt?: IsoDateTime;
-}
-
 export interface RequestEvent {
   at: IsoDateTime;
   /** An employee id, a desk user id, or "system". */
@@ -858,7 +808,6 @@ export interface ParkingRequest {
   offerVersion?: number;
   declared: DeclaredFields;
   proofs: Proof[];
-  carpool?: { partners: CarpoolPartner[] };
   /** K0: the carpool crew this request is the driver's permit for. */
   crewId?: CrewId;
   /** K0: needs decide who and where (desk-checked or from the vehicle); wishes only steer which space. */
@@ -947,11 +896,6 @@ export interface Grant {
   subsidyChf?: Chf;
   /** Carpool crew members sharing the grant. */
   crew?: EmployeeId[];
-  /**
-   * Carpool crew grant (T3): one shared space, the price split evenly. One entry per member,
-   * requester included; each member's own permit ends the day before `from`.
-   */
-  crewShares?: { employeeId: EmployeeId; priceShareChf: Chf }[];
   /** The slot (T6), when the grant is for one. */
   slotId?: SlotTypeId;
   /** Ended early (returned permit, switched benefit): the last day it runs, inclusive. Before `from`: it never runs. */

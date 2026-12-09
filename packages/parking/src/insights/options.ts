@@ -1,7 +1,7 @@
 /**
  * Thresholds the insights compute uses. Each is a (guess) of the spec or of W7: a setting with a
  * default, never a constant in the code. Company-wide ones (privacy, carpool, shuttle, space
- * value) live in CompanySettings; the rest are here and can be passed per call.
+ * value) live in CompanyConfig; the rest are here and can be passed per call.
  */
 import { TOOL_DEFAULTS } from '../config.js';
 

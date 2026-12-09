@@ -21,19 +21,18 @@ export const isLateFor = (r: ParkingRequest, round: Pick<Round, 'kind' | 'closes
   round.kind !== 'daily' && (!!r.late || Date.parse(r.createdAt) > Date.parse(round.closesAt));
 
 /**
- * A carpool request still waiting for a passenger or partner. A K2 crew request (`crewId`) reads
- * the crew: it waits while no passenger has confirmed and one is still invited (the old T3
- * `carpool.partners` on it are ignored). Older requests read their partners.
+ * A carpool request still waiting for a passenger. A K2 crew request (`crewId`) reads the crew: it
+ * waits while no passenger has confirmed and one is still invited; else its inbox says so.
  */
 export const isCarpoolPending = (r: ParkingRequest, crew?: Pick<CarpoolCrew, 'passengers'>): boolean => {
   if (!LIVE.includes(r.status)) return false;
   if (r.crewId && crew) return !crew.passengers.some((p) => p.state === 'confirmed') && crew.passengers.some((p) => p.state === 'invited');
-  return r.inbox.includes('carpoolPartner') || !!r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt);
+  return r.inbox.includes('carpoolPartner');
 };
 
-/** The people a carpool request waits on: the crew's invited passengers, else the old partners. */
+/** The people a carpool request waits on: the crew's invited and confirmed passengers. */
 const carpoolPeople = (r: ParkingRequest, crew?: Pick<CarpoolCrew, 'passengers'>): EmployeeId[] =>
-  r.crewId && crew ? crew.passengers.filter((p) => p.state === 'invited' || p.state === 'confirmed').map((p) => p.employeeId) : (r.carpool?.partners ?? []).map((p) => p.employeeId);
+  r.crewId && crew ? crew.passengers.filter((p) => p.state === 'invited' || p.state === 'confirmed').map((p) => p.employeeId) : [];
 
 /** A request for the round's car parks (or any) over part of the period the round covers. */
 const overlaps = (r: ParkingRequest, round: Round): boolean =>

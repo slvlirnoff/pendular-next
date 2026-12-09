@@ -141,8 +141,7 @@ describe('the demo configuration', () => {
   const fx = loadFixtures();
   const cfg = companyConfigOf(fx.company.company);
 
-  it('is stored once: no settings, no round time or release credit on the offers', () => {
-    expect(fx.company.company.settings).toBeUndefined();
+  it('is stored once: no round time or release credit on the offers', () => {
     expect(fx.company.offers.find((o) => o.type === 'occasional')!.calendar.runsAt).toBeUndefined();
     expect(fx.company.offers.find((o) => o.type === 'release')!.subsidy).toBeUndefined();
     // The yearly and monthly permits name the zone, not its numbers.

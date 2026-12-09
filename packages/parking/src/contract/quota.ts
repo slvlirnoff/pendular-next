@@ -15,11 +15,6 @@ export function overQuotaPolicy(offer: Pick<Offer, 'id' | 'quota'> | undefined, 
   return offer ? quotaRuleOf(offer, config).overQuota : 'deskApproval';
 }
 
-/** What days of an offer are counted under: its quota group, else the offer itself (`quotaRuleOf().countKey`). */
-export function quotaGroupOf(offer: Pick<Offer, 'id' | 'quota'>, config?: Pick<CompanyConfig, 'quotaGroups'> | null): string {
-  return quotaRuleOf(offer, config).countKey;
-}
-
 /** Days within what is left and days over it, in date order; `left` null = no quota. */
 export function splitOverQuota(dates: IsoDate[], left: number | null): { within: IsoDate[]; over: IsoDate[] } {
   const sorted = [...dates].sort();

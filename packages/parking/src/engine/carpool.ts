@@ -432,7 +432,7 @@ export function settleCrew(crew: CarpoolCrew, today: IsoDate, ctx: Pick<ProcessC
     const std = standardOfferFor(ctx.offers, driver.carParkId);
     const price = std ? priceFor(std, driver.carParkId) : undefined;
     out.push({ ...driver, endedOn: crew.graceUntil });
-    const { crewId: _c, crewRole: _r, crew: _m, crewShares: _s, priceChf: _p, ...base } = driver;
+    const { crewId: _c, crewRole: _r, crew: _m, priceChf: _p, ...base } = driver;
     out.push({ ...base, id: `${driver.id}-std`, kind: 'permit', offerId: std?.id ?? driver.offerId, from: addDays(crew.graceUntil, 1), to: end, ...(price !== undefined ? { priceChf: price } : {}) });
     return { crew: { ...crew, status: 'standardPrice' }, grants: out };
   }

@@ -1,5 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
-import { appealStillOpen, calendarSlots, isAppealable, leftOnDay, needsAndWishesOf, offerWindow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
+import { appealStillOpen, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
 import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, DayPart, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -10,7 +10,7 @@ import { commuteFor, paretoFor, tripsFor } from '../saved.js';
 import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
 import { carpool } from '../domain/carpool.js';
-import { bookableSlots, companySlots, fmtChf, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotsOverlap } from '@pareto/parking';
+import { appealOf, bookableSlots, companySlots, fmtChf, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotsOverlap } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
@@ -288,7 +288,7 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
     const from = period.from;
     const held = svc.grantsOf(e.id).find((g) => g.employeeId === e.id && g.offerId !== offer.id && groups.some((x) => x.offerIds.includes(g.offerId)) && !(g.endedOn && g.endedOn < g.from) && (g.endedOn ?? g.to) >= from && g.from < from);
     if (held) {
-      if (!b.acknowledgedGivesUp) conflict('acknowledge', `Tick that you understand: your ${svc.offer(held.offerId).name.en ?? held.offerId} ends on ${addDays(from, -1)}`);
+      if (!b.acknowledgedGivesUp) conflict('acknowledge', `Tick that you understand: your ${svc.offerOf(held).name.en ?? held.offerId} ends on ${addDays(from, -1)}`);
       b = { ...b, period };
       switchFrom = { grantId: held.id, offerId: held.offerId, endsOn: addDays(from, -1) };
     }
@@ -688,7 +688,7 @@ export const meRoutes: Handlers = {
     if (r.appeal) conflict('alreadyAppealed', 'A request can be appealed once');
     // An appeal is against a published decision on a period: not a day, nor a late request (end of the waitlist by rule).
     if (r.dates?.length) conflict('notAppealable', 'A day request cannot be appealed: book another day');
-    if (!isAppealable(svc.offerOf(r))) conflict('notAppealable', 'This offer has no appeal: ask again instead');
+    if (!appealOf(svc.offerOf(r)).allowed) conflict('notAppealable', 'This offer has no appeal: ask again instead');
     if (isLate(r)) conflict('notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
     if (!appealStillOpen(svc.offerOf(r), r, svc.today())) conflict('appealClosed', 'The time to appeal this decision is over');
     const proofs = proofsFrom(svc, e, body.proofs, (i) => `${r.id}-A${i + 1}`);

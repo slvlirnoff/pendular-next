@@ -6,6 +6,7 @@
 import type { Chf, DocumentKind, Employee, Offer, Proof, ProofItem } from './types.js';
 import { fmtChf } from './format.js';
 import { itemCapOf } from './engine/routing.js';
+import { addDays } from './engine/dates.js';
 
 export type ProofMime = 'application/pdf' | 'image/jpeg' | 'image/png';
 export const PROOF_MIMES: ProofMime[] = ['application/pdf', 'image/jpeg', 'image/png'];
@@ -100,7 +101,6 @@ export interface SampleInput {
 
 const chf = (n: number) => fmtChf(n, { decimals: 2 });
 const dmy = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
-const addDaysIso = (iso: string, n: number) => new Date(Date.parse(`${iso.slice(0, 10)}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 /** The lines of the sample document for a seeded proof: what the desk reads when it opens it. */
 export function sampleLines(x: SampleInput): PdfLine[] {
@@ -114,7 +114,7 @@ export function sampleLines(x: SampleInput): PdfLine[] {
     case 'bikeInvoice': {
       const ebike = h % 3 !== 0;
       const price = ebike ? 2890 + (h % 9) * 110 : 690 + (h % 7) * 60;
-      const date = addDaysIso(day, -(2 + (h % 5)));
+      const date = addDays(day.slice(0, 10), -(2 + (h % 5)));
       return [
         { text: 'Cycles du Lac Demo Sarl', size: 16, bold: true },
         { text: 'Rue de l\'Exemple 12, 1000 Lausanne', size: 9 },
@@ -151,8 +151,8 @@ export function sampleLines(x: SampleInput): PdfLine[] {
         { text: `Titulaire / Holder: ${name}`, size: 12, gap: 34 },
         ...addr.map((a) => ({ text: a, size: 11 })),
         { text: `No VD-${String(10000 + (h % 89999))}`, size: 11, gap: 18 },
-        { text: `Delivree le / Issued: ${dmy(addDaysIso(day, -400 - (h % 300)))}`, size: 11 },
-        { text: `Valable jusqu'au / Valid until: ${dmy(addDaysIso(day, 900 + (h % 400)))}`, size: 11 },
+        { text: `Delivree le / Issued: ${dmy(addDays(day.slice(0, 10), -400 - (h % 300)))}`, size: 11 },
+        { text: `Valable jusqu'au / Valid until: ${dmy(addDays(day.slice(0, 10), 900 + (h % 400)))}`, size: 11 },
         stamp,
       ];
     case 'shiftSchedule':

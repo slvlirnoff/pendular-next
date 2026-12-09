@@ -4,7 +4,7 @@
  * pass `today` to count only the grants active that day.
  *
  * Thresholds that are guesses are settings: the company's (privacy, carpool, shuttle) in
- * CompanySettings, the rest in InsightsOptions (DEFAULT_INSIGHTS_OPTIONS), passed as `options`.
+ * CompanyConfig, the rest in InsightsOptions (DEFAULT_INSIGHTS_OPTIONS), passed as `options`.
  *
  * Privacy: by default the result is for the mobility desk and hides nothing (every hectare, every
  * id). Pass `audience: 'shared'` for anything shown outside the desk: groups under the company's
@@ -79,12 +79,6 @@ export function insightsView(siteId: SiteId, input: InsightsInput, opts: { withI
     shuttles: shuttles(ctx),
     provisional: false,
   };
-}
-
-/** Mean PT/car ratio per site (spec, "Other metrics on the screen"). */
-export function ptCarRatioBySite(input: InsightsInput): { siteId: SiteId; ratio: number; people: number }[] {
-  const ctx = buildContext(input);
-  return ratioBy(ctx.people, (p) => p.employee.siteId, ctx.minGroup).map((x) => ({ siteId: x.key, ratio: x.ratio, people: x.people }));
 }
 
 /** Allocated, modelled, declared (and observed) split; the gap; realistic potential; extrapolation. */

@@ -4,7 +4,6 @@ import { tzOffset, type WorkCalendar } from '@pareto/parking';
 
 export const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-/** A text in French (the fallback) and English; German and Italian fall back to French. */
 /** A text for the apps: English, French, then German and Italian (French shows when one is missing). */
 export const L = (en: string, fr: string, de?: string, it?: string): Localized => ({ fr, en, ...(de !== undefined ? { de } : {}), ...(it !== undefined ? { it } : {}) });
 
@@ -13,16 +12,9 @@ export const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 1
 
 // --- dates -----------------------------------------------------------------------------------
 
-export function addDays(date: IsoDate, n: number): IsoDate {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-/** 0 = Sunday … 6 = Saturday. */
-export const weekday = (date: IsoDate) => new Date(`${date}T12:00:00Z`).getUTCDay();
-export const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
-export const isWeekend = (date: IsoDate) => weekday(date) === 0 || weekday(date) === 6;
+// Plain date arithmetic is shared with the engine and the mock (`@pareto/parking/dates`).
+import { addDays, firstOfMonth, isWeekend, lastOfMonth, monthOf, toMin, weekdayIndex as weekday } from '@pareto/parking/dates';
+export { addDays, firstOfMonth, isWeekend, lastOfMonth, monthOf, toMin, weekday };
 
 /** Working days: a list of holidays on Mon-Fri, or the company calendar (C1: workdays, canton holidays, closing days). */
 export type Days = IsoDate[] | WorkCalendar;
@@ -50,12 +42,6 @@ export function* days(from: IsoDate, to: IsoDate): Generator<IsoDate> {
   for (let d = from; d <= to; d = addDays(d, 1)) yield d;
 }
 
-export const monthOf = (date: IsoDate | IsoDateTime): IsoMonth => date.slice(0, 7);
-export const firstOfMonth = (m: IsoMonth): IsoDate => `${m}-01`;
-export function lastOfMonth(m: IsoMonth): IsoDate {
-  const [y, mo] = m.split('-').map(Number) as [number, number];
-  return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
-}
 export function addMonths(m: IsoMonth, n: number): IsoMonth {
   const [y, mo] = m.split('-').map(Number) as [number, number];
   const d = new Date(Date.UTC(y, mo - 1 + n, 1));
@@ -82,9 +68,7 @@ export const ms = (t: IsoDateTime) => Date.parse(t);
 
 /** The local date and time of an ISO date time (already in local time with offset). */
 export const localDate = (t: IsoDateTime): IsoDate => t.slice(0, 10);
-export const localTime = (t: IsoDateTime): ClockTime => t.slice(11, 16);
 
-export const toMin = (t: ClockTime) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];

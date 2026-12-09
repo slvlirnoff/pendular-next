@@ -34,7 +34,6 @@ export const T15: Dicts = {
 
     'd.ins.saveRule': 'Save as a rule',
     'd.ins.pickFinder': 'Pick a finder on the left first.',
-    'd.ins.ruleSaved': 'Saved as the rule “{name}”. It is listed under Saved rules on each offer’s eligibility.',
     'd.ins.openOffers': 'Open Offers',
     'd.ins.campaignSaved': 'Campaign list “{name}” saved with {n, plural, one {# person} other {# people}}.',
 
@@ -126,7 +125,6 @@ export const T15: Dicts = {
 
     'd.ins.saveRule': 'Enregistrer comme règle',
     'd.ins.pickFinder': 'Choisissez d’abord un filtre à gauche.',
-    'd.ins.ruleSaved': 'Enregistré comme règle « {name} ». Elle figure sous Règles enregistrées dans l’éligibilité de chaque offre.',
     'd.ins.openOffers': 'Ouvrir Offres',
     'd.ins.campaignSaved': 'Liste de campagne « {name} » enregistrée avec {n, plural, one {# personne} other {# personnes}}.',
 
@@ -218,7 +216,6 @@ export const T15: Dicts = {
 
     'd.ins.saveRule': 'Als Regel speichern',
     'd.ins.pickFinder': 'Wählen Sie zuerst links einen Filter.',
-    'd.ins.ruleSaved': 'Als Regel „{name}“ gespeichert. Sie steht unter Gespeicherte Regeln bei der Berechtigung jedes Angebots.',
     'd.ins.openOffers': 'Angebote öffnen',
     'd.ins.campaignSaved': 'Kampagnenliste „{name}“ mit {n, plural, one {# Person} other {# Personen}} gespeichert.',
 
@@ -310,7 +307,6 @@ export const T15: Dicts = {
 
     'd.ins.saveRule': 'Salva come regola',
     'd.ins.pickFinder': 'Scelga prima un filtro a sinistra.',
-    'd.ins.ruleSaved': 'Salvata come regola «{name}». Si trova sotto Regole salvate nell’idoneità di ogni offerta.',
     'd.ins.openOffers': 'Apri Offerte',
     'd.ins.campaignSaved': 'Lista di campagna «{name}» salvata con {n, plural, one {# persona} other {# persone}}.',
 

@@ -157,6 +157,3 @@ export function matchAction(m: CarpoolMatch, crew: MyCrew | null): MatchAction {
 
 /** Matches in the order shown: good fit first, then smaller detour, then more days in common. */
 export const sortMatches = (ms: CarpoolMatch[]) => [...ms].sort((a, b) => (a.fit === b.fit ? 0 : a.fit === 'good' ? -1 : 1) || a.detourMin - b.detourMin || b.daysInCommon.length - a.daysInCommon.length);
-
-/** The crew's state for its pill and sentence; a passenger whose crew ended reads "ended". */
-export type CrewState = MyCrew['crew']['status'];

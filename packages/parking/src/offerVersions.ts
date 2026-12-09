@@ -12,7 +12,7 @@ export const TEXT_FIELDS: readonly OfferChange[] = ['name', 'description'];
 /** Edits that never need a new version: texts, and opening or closing the offer. */
 export const IN_PLACE_FIELDS: readonly OfferChange[] = [...TEXT_FIELDS, 'active'];
 /** Not compared: they say which version it is, not what it offers. */
-const NOT_COMPARED = new Set<string>(['id', 'version', 'validFrom', 'replaces', 'replacedBy']);
+const NOT_COMPARED = new Set<string>(['id', 'version', 'validFrom']);
 
 /** Same JSON whatever the key order; undefined fields count as absent. */
 function canon(x: unknown): string {
@@ -91,8 +91,7 @@ export function makeVersion(
 ): { offer: Offer; put: OfferVersion[]; inForce: boolean; changes: OfferChange[] } {
   const waiting = scheduledVersion(current, records);
   const version = waiting ? waiting.version : versionOf(current) + 1;
-  const { replaces: _r, replacedBy: _b, ...rest } = next;
-  const offer: Offer = { ...rest, id: current.id, version, validFrom: at.validFrom };
+  const offer: Offer = { ...next, id: current.id, version, validFrom: at.validFrom };
   const changes = offerChanges(current, offer);
   const put: OfferVersion[] = [];
   if (!records.some((r) => r.offerId === current.id && r.version === versionOf(current))) put.push(versionsOf(current, [])[0]!);

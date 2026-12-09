@@ -14,12 +14,6 @@ export function clockOf(t: IsoDateTime): ClockTime {
   return t.slice(11, 16);
 }
 
-/** The offset of a date-time ("+01:00"), "Z" when none is written. */
-export function offsetOf(t: IsoDateTime): string {
-  const m = /([+-]\d{2}:\d{2}|Z)$/.exec(t);
-  return m ? m[1]! : 'Z';
-}
-
 export function monthOf(d: IsoDate): IsoMonth {
   return d.slice(0, 7);
 }

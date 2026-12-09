@@ -83,6 +83,7 @@ export const onboardingRoutes: Handlers = {
     return { company: svc.db.meta.company, sites: svc.db.meta.sites, carParks: svc.db.all('carParks'), pools: svc.db.all('pools') };
   },
 
+  'GET /api/company/config': ({ svc }) => configView(svc),
   'PUT /api/company/config': ({ svc, who, body }) => {
     svc.deskWrite(who);
     if (!body || typeof body !== 'object' || Array.isArray(body)) badRequest('A configuration object is required');

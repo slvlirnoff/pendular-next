@@ -4,11 +4,10 @@
  */
 import type { CommuteRecord } from '../../src/fixtures.js';
 import { subjectFor, type ProcessContext } from '../../src/process.js';
-import { companyConfigOf } from '../../src/config.js';
+import { defaultConfig } from '../../src/config.js';
 import type {
   Booking,
   CarpoolCrew,
-  CompanySettings,
   Employee,
   ExclusivityGroup,
   Grant,
@@ -22,27 +21,15 @@ import type {
   Tier,
 } from '../../src/types.js';
 
-export const SETTINGS: CompanySettings = {
-  releaseCreditChf: 4,
-  releaseCreditOnlyWhenRebooked: false,
-  ptSubsidyPct: 50,
-  ptSubsidyCapChf: 600,
+/** The configuration these tests run on (C1): tool defaults with the demo's figures, no canton holidays. */
+export const CONFIG: CompanyConfig = {
+  ...defaultConfig('Europe/Zurich'),
+  releaseCredit: { chf: 4, onlyWhenRebooked: false },
   occasionalDaysForSubsidyHolders: 4,
-  dailyRoundAt: '15:00',
-  leftoversUntil: '09:00',
-  acceptWithinDays: 7,
   exclusionZone: { maxKm: 3, maxPtMin: 25 },
-  privacyThreshold: 5,
-  carpool: { maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, crewMin: 2, crewMax: 4 },
-  shuttle: { minPeople: 15, windowMin: 30, vehicleHourChf: 95 },
+  carpool: { ...defaultConfig().carpool, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, crewMin: 2, crewMax: 4 },
   spaceValuePerYearChf: 1320,
-  renewalTierDefault: false,
-  departmentFloorPctDefault: null,
-  geocoders: ['swisstopo', 'motis'],
 };
-
-/** The configuration these tests run on (C1): the settings above through companyConfigOf, no canton holidays. */
-export const CONFIG: CompanyConfig = companyConfigOf({ id: 'test', name: 'Test SA', legalEntities: [], fiscalYearStartMonth: 1, currency: 'CHF', languages: ['fr', 'en'], timezone: 'Europe/Zurich', settings: SETTINGS });
 
 export interface Person {
   id: string;

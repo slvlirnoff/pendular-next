@@ -6,10 +6,10 @@ import type { Lang, Localized } from '../types.js';
 
 export const LANGS: Lang[] = ['fr', 'en', 'de', 'it'];
 
-/** A text in the four languages, in the order fr, en, de, it. */
 /** A text present in every language (assignable to Localized). */
 export type Full = Record<Lang, string>;
 
+/** A text in the four languages, in the order fr, en, de, it. */
 export function L(fr: string, en: string, de: string, it: string): Full {
   return { fr, en, de, it };
 }
@@ -17,11 +17,6 @@ export function L(fr: string, en: string, de: string, it: string): Full {
 /** Builds one text per language from a function of the language. */
 export function each(f: (lang: Lang) => string): Full {
   return { fr: f('fr'), en: f('en'), de: f('de'), it: f('it') };
-}
-
-/** A localized text read in one language, French when missing. */
-export function inLang(t: Localized, lang: Lang): string {
-  return t[lang] ?? t.fr;
 }
 
 /** Numbers as the screens show them: "2.9", "1’480" (Swiss style in every language, R4). */
