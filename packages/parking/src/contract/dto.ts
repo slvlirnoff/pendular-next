@@ -781,7 +781,7 @@ export interface CalendarDay {
    * For a permit holder: their space that day. `requested`: asked, decided by the daily round at
    * `decidedAt`; `waitlisted`: on the day's waitlist at `position` (T4).
    */
-  mine: { state: 'mySpace' | 'released' | 'booked' | 'requested' | 'waitlisted' | 'none'; releaseId?: string; bookingId?: string; decidedAt?: IsoDateTime; position?: number };
+  mine: { state: 'mySpace' | 'released' | 'booked' | 'requested' | 'waitlisted' | 'none'; releaseId?: string; bookingId?: string; decidedAt?: IsoDateTime; position?: number; /** The request asked for the day, when no booking holds it yet (T4). */ requestId?: string };
 }
 
 export interface CalendarView {

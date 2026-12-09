@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import type { CompanySetup, MyOffer } from '@pareto/parking/contract';
 import type { DocumentKind } from '@pareto/parking';
 import { formatChf, href, Show, useApi, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
-import { askWhere, defaultPeriod, documentsAsked, emptyForm, missing, priceLine, requestBody, sortOffers, type RequestForm } from '../lib/offers.js';
-import { fmtDay, useAct } from '../lib/ui.js';
+import { askWhere, canPickStart, defaultPeriod, documentsAsked, emptyForm, givesUpFrom, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
+import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 
 const STATUS_LOOK: Record<MyOffer['status'], [string, string]> = {
   held: ['var(--accent-tint)', 'var(--accent)'],
@@ -30,7 +30,7 @@ export function Offers() {
         <Show res={company}>
           {(co) => {
             const sel = id ? offers.find((o) => o.offer.id === id) : undefined;
-            return sel ? <OfferDetail m={sel} co={co} today={today} onSent={(text) => setSent({ id: sel.offer.id, user, text })} /> : <OfferList offers={offers} />;
+            return sel ? <OfferDetail m={sel} co={co} today={today} onSent={(text) => setSent({ id: sel.offer.id, user, text })} /> : <OfferList offers={offers} today={today} />;
           }}
         </Show>
       )}
@@ -48,8 +48,24 @@ function usePrice() {
   };
 }
 
-function OfferList({ offers }: { offers: MyOffer[] }) {
+/** The window in a few words: closed (and what asking means), or when it opens (A1-01, A11-02). */
+function useWindowText() {
+  const { t, lang } = useI18n();
+  return (m: MyOffer, today: string, short = false): string | null => {
+    const w = windowOf(m, today);
+    if (!w || w.open) return null;
+    if (w.whenClosed === 'waitlistEnd') return t(short ? 'm.win.closedShort' : 'm.win.closedWaitlist', { d0: sayDay(w.closesOn ?? '', lang), d1: sayDay(m.offer.calendar.runsOn ?? '', lang) });
+    if (w.opensOn) {
+      const next = new Date(Date.parse(`${w.opensOn.slice(0, 7)}-15T12:00:00Z`) + 31 * 86400000).toISOString().slice(0, 7);
+      return t(short ? 'm.win.opensShort' : 'm.win.opens', { d0: sayDay(w.opensOn, lang), month: fmtMonth(next, lang) });
+    }
+    return null;
+  };
+}
+
+function OfferList({ offers, today }: { offers: MyOffer[]; today: string }) {
   const { t, l } = useI18n();
+  const win = useWindowText();
   const price = usePrice();
   return (
     <>
@@ -69,7 +85,7 @@ function OfferList({ offers }: { offers: MyOffer[] }) {
               </span>
             </div>
             <div className="pd-k">
-              {[t(`m.process.${m.offer.process}`), price(m)].filter(Boolean).join(' · ')}
+              {[t(`m.process.${m.offer.process}`), price(m), m.status === 'eligible' ? win(m, today, true) : null].filter(Boolean).join(' · ')}
               {m.status === 'notEligible' && m.reasons[0] ? ` · ${l(m.reasons[0])}` : ''}
             </div>
           </a>
@@ -86,6 +102,11 @@ function OfferDetail({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; t
   const o = m.offer;
   const where = askWhere(o);
   const period = defaultPeriod(o, today);
+  const win = useWindowText();
+  const w = windowOf(m, today);
+  const windowText = m.status === 'eligible' ? win(m, today) : null;
+  // Not open yet (monthly permit before the 15th): nothing to ask. Closed with a waitlist: asking still works.
+  const notOpen = !!w && !w.open && !w.whenClosed;
   return (
     <>
       <a href={href('offers')} className="pd-k">
@@ -100,13 +121,19 @@ function OfferDetail({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; t
       <section className="pd-card me-stack">
         <div>{l(o.description)}</div>
         <div className="pd-k">
-          {[price(m), t(`m.process.${o.process}`), m.dates ? l(m.dates) : null, o.calendar.closesOn ? t('m.offers.closes', { date: fmtDay(o.calendar.closesOn, lang, { day: 'numeric', month: 'long' }) }) : null, o.calendar.runsAt ? t('m.offers.runsAt', { time: o.calendar.runsAt }) : null, o.quota?.perMonth ? t('m.offers.quota', { n: o.quota.perMonth }) : null]
+          {[price(m), t(`m.process.${o.process}`), o.calendar.closesOn && o.calendar.runsOn ? t('m.offers.roundDates', { d0: sayDay(o.calendar.closesOn, lang), d1: sayDay(o.calendar.runsOn, lang) }) : null, o.calendar.runsAt ? t('m.offers.runsAt', { time: o.calendar.runsAt }) : null, o.quota?.perMonth ? t('m.offers.quota', { n: o.quota.perMonth }) : null]
             .filter(Boolean)
             .join(' · ')}
         </div>
         {o.carParkIds.length ? <div className="pd-k">{t('m.offers.carParks', { list: o.carParkIds.map((id) => co.carParks.find((c) => c.id === id)?.name ?? id).join(', ') })}</div> : null}
-        {period && where === 'form' ? <div className="pd-k">{t('m.offers.period', { from: fmtDay(period.from, lang, { day: 'numeric', month: 'short', year: 'numeric' }), to: fmtDay(period.to, lang, { day: 'numeric', month: 'short', year: 'numeric' }) })}</div> : null}
+        {period && where === 'form' && !canPickStart(o) ? <div className="pd-k">{t('m.offers.period', { from: fmtDay(period.from, lang, { day: 'numeric', month: 'short', year: 'numeric' }), to: fmtDay(period.to, lang, { day: 'numeric', month: 'short', year: 'numeric' }) })}</div> : null}
+        {o.process === 'tieredRound' && where === 'form' ? <div className="pd-k">{t('m.offers.roundExplain')}</div> : null}
       </section>
+      {windowText ? (
+        <section className="pd-card me-warn" role="note">
+          {windowText}
+        </section>
+      ) : null}
       {m.status === 'notEligible' ? (
         <section className="pd-card me-stack">
           <b>{t('m.offers.whyNot')}</b>
@@ -116,7 +143,8 @@ function OfferDetail({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; t
       {m.givesUp.length ? (
         <section className="pd-card me-warn">
           <b>{t('m.offers.givesUpTitle')}</b>
-          <ul className="me-ul">{m.givesUp.map((g) => <li key={g.offerId}>{l(g.sentence)}</li>)}</ul>
+          <GivesUpList items={givesUpFrom(m, [], undefined)} pick={canPickStart(o) && !!m.earliestStart} />
+          {m.earliestStart ? <div className="pd-k">{t('m.offers.switchHelp')}</div> : null}
           <ExclusivityNote offerId={o.id} />
         </section>
       ) : o.exclusivityGroupId || m.status !== 'notEligible' ? (
@@ -134,10 +162,23 @@ function OfferDetail({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; t
         ) : asking ? (
           <RequestFormView m={m} co={co} today={today} onSent={onSent} />
         ) : (
-          <button className="pd-btn pri" onClick={() => setAsking(true)}>{t('m.offers.ask', { name: l(o.name) })}</button>
+          <button className="pd-btn pri" disabled={notOpen} onClick={() => setAsking(true)}>{t('m.offers.ask', { name: l(o.name) })}</button>
         )
       ) : null}
     </>
+  );
+}
+
+/** What asking gives up, by name, with the day a grant ends (A8-02). */
+function GivesUpList({ items, pick }: { items: GiveUp[]; pick?: boolean }) {
+  const { t, l, lang } = useI18n();
+  const key = (g: GiveUp) => (!g.endsOn ? 'm.offers.givesUpRequest' : pick ? 'm.offers.givesUpGrantPick' : 'm.offers.givesUpGrant');
+  return (
+    <ul className="me-ul">
+      {items.map((g, i) => (
+        <li key={`${g.offerId}-${i}`}>{g.offerName ? t(key(g), { offer: l(g.offerName), d0: g.endsOn ? sayDay(g.endsOn, lang) : '' }) : l(g.sentence)}</li>
+      ))}
+    </ul>
   );
 }
 
@@ -175,7 +216,12 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
   const [tried, setTried] = useState(false);
   const { busy, error, run } = useAct();
   const users = useRoute('GET /api/demo/users', {});
-  const miss = missing(m, f);
+  const grants = useRoute('GET /api/me/grants', {});
+  const pick = canPickStart(o) && !!m.earliestStart;
+  const giving = givesUpFrom(m, grants.state === 'ok' ? grants.data : [], pick ? f.start : undefined);
+  const tick = needsTick(m, giving);
+  const w = windowOf(m, today);
+  const miss = missing(m, f, giving);
   const set = (p: Partial<RequestForm>) => setF({ ...f, ...p });
   const setProof = (kind: DocumentKind, fileName: string | undefined) => set({ proofs: [...f.proofs.filter((p) => p.kind !== kind), ...(fileName ? [{ kind, fileName }] : [])] });
   const submit = () => {
@@ -186,8 +232,10 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       return;
     }
     void run(async (c) => {
-      const r = await c.call('POST /api/me/requests', { body: requestBody(m, f, today) });
-      onSent(t(`m.form.next.${r.status}`, { name: l(o.name) }));
+      const r = await c.call('POST /api/me/requests', { body: requestBody(m, { ...f, understood: tick && f.understood }, today) });
+      const said = [r.status === 'waitlisted' && r.placement ? t('m.form.next.waitlistedRank', { name: l(o.name), n: r.placement.rank }) : t(`m.form.next.${r.status}`, { name: l(o.name) })];
+      if (r.switchFrom) said.push(t('m.form.next.switch', { offer: l(giving.find((g) => g.offerId === r.switchFrom!.offerId)?.offerName) || r.switchFrom.offerId, d0: sayDay(r.switchFrom.endsOn, lang) }));
+      onSent(said.join(' '));
     });
   };
   const colleagues = users.state === 'ok' ? users.data.employees.filter((e) => e.id !== user) : [];
@@ -282,10 +330,25 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           <small className="pd-k">{t('m.form.docHelp')}</small>
         </label>
       ))}
-      {m.givesUp.length ? (
+      {pick ? (
+        <label>
+          <span>{t('m.form.start')}</span>
+          <input type="date" required value={f.start} min={m.earliestStart} onChange={(e) => set({ start: e.target.value, understood: false })} />
+          <small className="pd-k">{giving.some((g) => g.endsOn) ? t('m.form.startHelpSwitch', { d0: sayDay(giving.find((g) => g.endsOn)!.endsOn!, lang) }) : t('m.form.startHelp')}</small>
+        </label>
+      ) : null}
+      {tick ? (
         <label className="me-check">
           <input type="checkbox" checked={f.understood} onChange={(e) => set({ understood: e.target.checked })} />
-          <span>{t('m.form.understood', { list: m.givesUp.map((g) => l(g.sentence)).join('; ') })}</span>
+          <span>
+            {giving.length
+              ? t('m.form.understoodGive', {
+                  list: giving.map((g) => (g.offerName ? t(g.endsOn ? 'm.offers.givesUpGrant' : 'm.offers.givesUpRequest', { offer: l(g.offerName), d0: g.endsOn ? sayDay(g.endsOn, lang) : '' }) : l(g.sentence))).join(' '),
+                })
+              : w && !w.open && w.whenClosed === 'waitlistEnd'
+                ? t('m.form.understoodLate')
+                : t('m.form.understoodRound', { d0: sayDay(o.calendar.runsOn ?? '', lang) })}
+          </span>
         </label>
       ) : null}
       {tried && miss.length ? (
@@ -299,7 +362,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       <button className="pd-btn pri" type="submit" disabled={busy}>
         {o.type === 'visitor' ? t('m.form.sendVisitor') : t('m.form.send')}
       </button>
-      <small className="pd-k">{t(`m.form.after.${o.process}`)}</small>
+      <small className="pd-k">{w && !w.open && w.whenClosed === 'waitlistEnd' ? t('m.form.after.late') : t(`m.form.after.${o.process}`)}</small>
     </form>
   );
 }

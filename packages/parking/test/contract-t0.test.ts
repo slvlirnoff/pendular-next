@@ -121,8 +121,9 @@ describe('switch start date (T0 item 12)', () => {
     const pt = offers.body.find((o) => o.offer.id === 'pt-subsidy')!;
     if (!pt.givesUp.length) return; // depends on the seeded holdings
     expect(pt.givesUp[0]!.endsOn).toBeTruthy();
-    const r = await call<ParkingRequest>(api, 'POST', '/api/me/requests', as(lea), { offerId: 'pt-subsidy', period: { from: '2027-02-15', to: '2027-12-31' }, acknowledgedGivesUp: true });
-    expect(r.body.switchFrom?.endsOn).toBe('2027-02-14');
+    // T4: the start must fall while the permit still runs (her permit ends 31 Dec 2026), else nothing is given up.
+    const r = await call<ParkingRequest>(api, 'POST', '/api/me/requests', as(lea), { offerId: 'pt-subsidy', period: { from: '2026-12-15', to: '2027-12-31' }, acknowledgedGivesUp: true });
+    expect(r.body.switchFrom?.endsOn).toBe('2026-12-14');
     expect(r.body.acknowledgedGivesUp).toBe(true);
   });
 });
