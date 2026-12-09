@@ -178,7 +178,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     today: today(),
   });
 
-  const activeGrants = (empId: string, on: IsoDate = today()) => state.grants.filter((g) => g.employeeId === empId && g.from <= on && g.to >= on && !g.endedOn);
+  const activeGrants = (empId: string, on: IsoDate = today()) => state.grants.filter((g) => g.employeeId === empId && g.from <= on && on <= (g.endedOn ?? g.to));
   const holdsPermit = (empId: string) => activeGrants(empId).some((g) => g.kind === 'permit' || g.kind === 'carpoolPermit');
 
   const fieldValue = (e: Employee) => (f: RuleField): unknown => {
@@ -231,7 +231,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     for (let d = from; d <= to; d = addDays(d, 1)) {
       if (isWeekend(d)) continue;
       for (const p of pools) {
-        const granted = state.grants.filter((g) => g.poolId === p.id && g.from <= d && g.to >= d && !g.endedOn).length;
+        const granted = state.grants.filter((g) => g.poolId === p.id && g.from <= d && d <= (g.endedOn ?? g.to)).length;
         const released = state.releases.filter((r) => r.carParkId === carParkId && r.date === d && !r.undoneAt && state.grants.find((g) => g.id === r.grantId)?.poolId === p.id).length;
         const booked = state.bookings.filter((b) => b.poolId === p.id && b.date === d && b.status === 'granted').length;
         const capacity = p.spaces;
@@ -476,7 +476,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
             decide('refused');
             break;
           case 'receiptOk': r.proofs = r.proofs.map((p) => ({ ...p, checkedAt: now, checkedBy: by, ok: true })); drop('spotCheck'); break;
-          case 'withdraw': drop('spotCheck'); decide('refused'); state.grants.filter((g) => g.requestId === r.id && !g.endedOn).forEach((g) => (g.endedOn = today())); break;
+          case 'withdraw': drop('spotCheck'); decide('refused'); // Taken back from today: the last day held is yesterday (endedOn is inclusive).
+            state.grants.filter((g) => g.requestId === r.id && !g.endedOn).forEach((g) => (g.endedOn = addDays(g.from > today() ? g.from : today(), -1))); break;
           case 'upholdAppeal': if (r.appeal) Object.assign(r.appeal, { outcome: 'upheld', decidedAt: now }); drop('appeal'); decide('granted'); break;
           case 'rejectAppeal': if (r.appeal) Object.assign(r.appeal, { outcome: 'rejected', decidedAt: now }); drop('appeal'); decide(r.placement?.granted ? 'granted' : r.placement ? 'waitlisted' : 'refused'); break;
           case 'allowOverQuota': drop('quota'); decide('granted'); break;
@@ -765,7 +766,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
           const ls = financeLines(m);
           return { month: m, revenue: ls.filter((l) => l.month > 0).reduce((a, l) => a + l.month, 0), cost: ls.filter((l) => l.month < 0).reduce((a, l) => a + l.month, 0) };
         }),
-        holders: kinds.map(([kind, f]) => ({ kind, count: state.grants.filter((g) => f(g) && !g.endedOn).length, changeYear: 0 })),
+        holders: kinds.map(([kind, f]) => ({ kind, count: state.grants.filter((g) => f(g) && (g.endedOn ?? g.to) >= today()).length, changeYear: 0 })),
       };
     },
     'POST /api/finance/whatif': (c) => {

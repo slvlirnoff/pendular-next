@@ -254,7 +254,7 @@ describe('endedOn: the last day a grant runs, the same in the engine and the API
     const call = client();
     const held = async (d: string) => (await call<{ cells: OccupancyCell[] }>('GET', `/api/occupancy?carParkId=lhq-garage&from=${d}&to=${d}`)).body.cells.find((c) => c.poolId === 'lhq-garage-yearly' && c.part === 'full')!.granted;
     const before = { d11: await held('2026-12-11'), d14: await held('2026-12-14') };
-    const sub = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', period: { from: '2026-12-14', to: '2026-12-31' } });
+    const sub = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', period: { from: '2026-12-14', to: '2026-12-31' }, acknowledgedGivesUp: true });
     expect(sub.body.status).toBe('granted');
     const permit = (await call<Grant[]>('GET', '/api/me/grants', 'E-0002')).body.find((g) => g.offerId === 'yearly-permit' && g.from === '2026-01-01')!;
     expect(permit.endedOn).toBe('2026-12-13');
