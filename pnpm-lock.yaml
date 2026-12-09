@@ -87,6 +87,9 @@ importers:
       '@pareto/parking-ui':
         specifier: workspace:*
         version: link:../../packages/parking-ui
+      maplibre-gl:
+        specifier: ^4.7.1
+        version: 4.7.1
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -272,6 +275,12 @@ importers:
       '@pareto/parking':
         specifier: workspace:*
         version: link:../parking
+      '@pareto/reach':
+        specifier: workspace:*
+        version: link:../reach
+      maplibre-gl:
+        specifier: ^4.7.1
+        version: 4.7.1
       react:
         specifier: ^18.3.1
         version: 18.3.1

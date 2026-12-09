@@ -420,7 +420,19 @@ export interface InsightsView {
   within: Record<'pt' | 'bike' | 'car', { m30: number; m45: number; m60: number }>;
   ptCarRatioByDepartment: { department: string; ratio: number; people: number }[];
   /** Homes per hectare by segment, cells under the privacy threshold left out. */
-  cells: { e: number; n: number; lat: number; lon: number; people: number; bySegment: Record<Segment, number>; permits: number }[];
+  cells: {
+    e: number;
+    n: number;
+    lat: number;
+    lon: number;
+    people: number;
+    bySegment: Record<Segment, number>;
+    permits: number;
+    /** People of the cell each finder picks, so the map can show where a finder's people live. Optional: added for A9. */
+    byFinder?: Partial<Record<FinderId, number>>;
+    /** Side of the square in metres: 100 (hectare), or 1000 or 5000 when small cells were merged. */
+    sizeM?: number;
+  }[];
   finders: FinderResult[];
   carpool: CarpoolCorridor[];
   shuttles: ShuttleCandidate[];
@@ -461,6 +473,10 @@ export interface ModalSplitView {
   survey: { responded: number; staff: number; bySite: { siteId: SiteId; responded: number; staff: number }[] };
   willingness: { lever: string; yes: number; maybe: number; realistic: number }[];
   trend: { year: number; carSharePct: number }[];
+  /** Declared split per person-day extrapolated to all staff in the filter (people who did not answer take the shares of similar people who did). */
+  declaredExtrapolated?: SplitPart[];
+  /** Where each person's figure comes from, in % of the people counted. */
+  coverage?: { surveyedPct: number; extrapolatedPct: number; modelledPct: number };
   provisional: boolean;
 }
 

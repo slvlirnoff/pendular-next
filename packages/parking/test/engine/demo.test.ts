@@ -1,0 +1,114 @@
+/**
+ * The engine on the Demo SA synthetic data (data/demo/): the 2027 yearly round for the Lausanne
+ * HQ garage, the daily round for Thursday 10 December, the December ledger and occupancy.
+ */
+import { describe as group, expect, it } from 'vitest';
+import { loadFixtures } from '../../src/node/loadFixtures.js';
+import {
+  contextFromFixtures,
+  diffResults,
+  finalPlacements,
+  ledgerForMonth,
+  occupancy,
+  payrollRows,
+  publishRound,
+  runDailyRound,
+  runTieredRound,
+} from '../../src/process.js';
+import { LANGS } from '../../src/engine/text.js';
+
+const f = loadFixtures();
+const ctx = contextFromFixtures({ company: f.company, employees: f.employees, commutes: f.commutes, seed: f.seed }, '2026-12-09T10:00:00+01:00');
+const yearly = f.seed.rounds.find((r) => r.id === 'round-yearly-2027-lhq')!;
+const daily = f.seed.rounds.find((r) => r.id === 'round-daily-2026-12-10')!;
+const P = f.employees.personas;
+
+group('Demo SA, yearly round 2027', () => {
+  const res = runTieredRound(yearly, f.seed.requests, ctx);
+  const finals = finalPlacements(res);
+
+  it('is repeatable', () => {
+    expect(JSON.stringify(runTieredRound(yearly, f.seed.requests, ctx))).toBe(JSON.stringify(res));
+  });
+
+  it('never grants more than the capacity plus the tiers’ own pools', () => {
+    const own = Object.values(res.ownPools).reduce((a, b) => a + b, 0);
+    const spaces = new Set<string>();
+    for (const t of res.tiers) for (const p of t.placements) if (p.granted) spaces.add(p.note?.startsWith('crew') ? p.note : p.employeeId);
+    expect(spaces.size).toBeLessThanOrEqual(yearly.capacity + own);
+    // Demand is above supply: the general pool is used up and some are left waiting.
+    expect(spaces.size).toBe(yearly.capacity + own);
+    expect(res.waitlist.length).toBeGreaterThan(0);
+  });
+
+  it('places everyone once, granted or on the waitlist, with a sentence in four languages', () => {
+    const granted = res.tiers.flatMap((t) => t.placements.filter((p) => p.granted).map((p) => p.employeeId));
+    expect(new Set(granted).size).toBe(granted.length);
+    for (const p of res.waitlist) expect(granted).not.toContain(p.employeeId);
+    for (const p of finals.values()) for (const l of LANGS) expect(p.sentence[l], `${p.employeeId} ${l}`).toMatch(/\S/);
+  });
+
+  it('tells the personas their story', () => {
+    expect(finals.get(P.badPt)).toMatchObject({ tierId: 't4-no-pt', granted: true });
+    expect(finals.get(P.badPt)!.sentence.en).toMatch(/^Granted: your PT trip takes 74 min vs 26 by car \(ratio 2\.9\)\. Tier 4, rank \d+, cut-off rank \d+\.$/);
+    expect(finals.get(P.earlyShift)).toMatchObject({ tierId: 't2-shift', granted: true });
+    // The carpool pair shares one carpool space.
+    expect(finals.get(P.carpool)).toMatchObject({ tierId: 't3-carpool', granted: true, poolId: 'lhq-garage-carpool' });
+    expect(res.ownPools['lhq-garage-carpool']).toBe(1);
+  });
+
+  it('cuts tier 4 and leaves tier 5 waiting', () => {
+    const t4 = res.tiers.find((t) => t.tierId === 't4-no-pt')!;
+    expect(t4.cutOffRank).toBe(t4.granted);
+    expect(t4.placements[t4.cutOffRank!]!.sentence.en).toBe(`You are in tier 4, rank ${t4.cutOffRank! + 1}, the cut-off was rank ${t4.cutOffRank}.`);
+    expect(res.tiers.find((t) => t.tierId === 't5-dependants')!.granted).toBe(0);
+  });
+
+  it('what if: 20 fewer spaces', () => {
+    const d = diffResults(res, runTieredRound({ ...yearly, capacity: yearly.capacity - 20 }, f.seed.requests, ctx));
+    expect(d.changed).toHaveLength(20);
+    expect(d.summary.en).toBe('Changes 20 people: 0 now granted, 20 no longer granted, 0 in another tier or car park.');
+  });
+
+  it('publishes a decision for every request in the round', () => {
+    const out = publishRound({ ...yearly, result: res }, f.seed.requests, ctx);
+    const status = (s: string) => out.filter((x) => x.request.status === s).length;
+    expect(status('granted')).toBe([...finals.values()].filter((p) => p.granted).length);
+    expect(status('waitlisted')).toBe(res.waitlist.length);
+    expect(out.every((x) => x.request.decision?.sentence.fr)).toBe(true);
+    const grants = out.flatMap((x) => x.grants);
+    expect(grants.filter((g) => g.kind === 'permit').every((g) => g.carParkId === 'lhq-garage' && g.priceChf === 110 && g.from === '2027-01-01')).toBe(true);
+    expect(grants.filter((g) => g.kind === 'carpoolPermit').map((g) => g.employeeId).sort()).toEqual([P.carpool, 'E-0006'].sort());
+  });
+});
+
+group('Demo SA, daily round Thursday 10 December', () => {
+  const at15 = { ...ctx, now: '2026-12-09T15:00:00+01:00' };
+  const res = runDailyRound('2026-12-10', daily, f.seed.requests, at15);
+
+  it('adds the days holders released and nobody rebooked to the round’s capacity', () => {
+    const released = f.seed.releases.filter((r) => r.date === '2026-12-10' && r.carParkId === 'lhq-garage' && !r.rebookedBy && !r.undoneAt).length;
+    expect(res.capacity).toBe(daily.capacity + released);
+    const granted = res.tiers.reduce((a, t) => a + t.granted, 0);
+    expect(granted).toBeGreaterThan(0);
+    expect(granted).toBeLessThanOrEqual(res.capacity * 2);
+  });
+});
+
+group('Demo SA, December ledger and occupancy', () => {
+  it('nets a payroll row per employee with a cost centre', () => {
+    const lines = ledgerForMonth('2026-12', ctx, f.employees.employees);
+    expect(lines.length).toBeGreaterThan(100);
+    expect(lines.every((l) => l.costCentre && l.costCentre !== 'unknown')).toBe(true);
+    const rows = payrollRows(lines);
+    for (const r of rows) expect(r.net).toBeCloseTo(r.permitFee + r.occasionalFee + r.releaseCredit + r.subsidies, 2);
+  });
+
+  it('shows the Lausanne HQ garage on the demo day without negative free spaces', () => {
+    const cells = occupancy('lhq-garage', '2026-12-09', '2026-12-11', ctx);
+    expect(cells.length).toBe(8 * 3 * 2);
+    expect(cells.every((c) => c.free >= 0 && c.granted + c.booked <= c.capacity + 1)).toBe(true);
+    const yearlyAm = cells.find((c) => c.poolId === 'lhq-garage-yearly' && c.date === '2026-12-10' && c.part === 'am')!;
+    expect(yearlyAm.released).toBeGreaterThan(0);
+  });
+});
