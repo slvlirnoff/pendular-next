@@ -1,41 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+/** Keys the desk builds from data (statuses, reasons, pools, …) exist in the four languages.
+ *  Literal keys and key/placeholder parity per language are checked in words.test.ts. */
 import { describe, expect, it } from 'vitest';
-import { placeholders } from '@pareto/parking-ui';
-import { DE } from '../src/i18n/w4-de.js';
-import { EN } from '../src/i18n/w4-en.js';
-import { FR } from '../src/i18n/w4-fr.js';
-import { IT } from '../src/i18n/w4-it.js';
 import { DICTS } from '../src/i18n.js';
 
-const SRC = join(import.meta.dirname, '../src');
-const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? files(join(dir, d.name)) : d.name.endsWith('.tsx') ? [join(dir, d.name)] : []));
-const W4 = ['App.tsx', 'screens', 'components'];
-const code = files(SRC)
-  .filter((f) => W4.some((w) => f.includes(`/src/${w}`)))
-  .map((f) => readFileSync(f, 'utf8'))
-  .join('\n');
-const params = placeholders;
-
-describe('desk words A1 to A6', () => {
-  it('has the same keys in the four languages', () => {
-    const en = Object.keys(EN).sort();
-    for (const d of [FR, DE, IT]) expect(Object.keys(d).sort()).toEqual(en);
-  });
-
-  it('keeps the same placeholders in every language', () => {
-    for (const [k, v] of Object.entries(EN)) for (const d of [FR, DE, IT]) expect(params(d[k]!), k).toEqual(params(v));
-  });
-
-  it('has every fixed key the screens use', () => {
-    const used = [...code.matchAll(/\bt\(\s*'(d\.[\w.]+)'/g)].map((m) => m[1]!);
-    expect(used.length).toBeGreaterThan(100);
-    for (const k of new Set(used)) {
-      expect(DICTS.en[k], k).toBeTruthy();
-      expect(DICTS.fr[k], k).toBeTruthy();
-    }
-  });
-
+describe('desk words built from data', () => {
   it('has every value of the keys built from data', () => {
     const groups: Record<string, string[]> = {
       'd.status': ['draft', 'submitted', 'needsCheck', 'waitlisted', 'granted', 'refused', 'cancelled', 'expired'],
@@ -56,8 +24,9 @@ describe('desk words A1 to A6', () => {
       'd.role': ['mobilityManager', 'hr', 'finance'],
       'd.wd': ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
       'd.doc': ['disabilityCard', 'ptReceipt', 'bikeInvoice', 'shiftSchedule', 'other'],
+      prepublish: ['accessibleOverflow', 'evList'],
       'd.col': ['id', 'firstName', 'lastName', 'email', 'site', 'department', 'costCentre', 'address', 'postcode', 'town', 'contractPct', 'grade', 'hiredOn', 'shift', 'ignore'],
     };
-    for (const [g, vs] of Object.entries(groups)) for (const v of vs) for (const d of [EN, FR, DE, IT]) expect(d[`${g}.${v}`], `${g}.${v}`).toBeTruthy();
+    for (const [g, vs] of Object.entries(groups)) for (const v of vs) for (const l of ['fr', 'en', 'de', 'it'] as const) expect(DICTS[l]![`${g}.${v}`], `${l} ${g}.${v}`).toBeTruthy();
   });
 });

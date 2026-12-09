@@ -1,23 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { placeholders } from '@pareto/parking-ui';
 import { ACTIONS_BY_REASON, CHECK_LINES, type AskedSummary } from '@pareto/parking/contract';
 import type { InboxReason } from '@pareto/parking';
 import { translator } from '@pareto/parking-ui';
-import { T1 } from '../src/i18n/t1.js';
 import { DICTS } from '../src/i18n.js';
 import { actionHint, askedLine, bulkActions, cardOrder, dueState, OTHER_DECISIONS, tr } from '../src/lib/task.js';
 
 const REASONS: InboxReason[] = ['manualProcess', 'proofToCheck', 'tieAtCutOff', 'addressFailed', 'appeal', 'carpoolPartner', 'quota', 'spotCheck'];
-const params = placeholders;
 
 describe('T1 words', () => {
-  it('has the same keys and placeholders in the four languages', () => {
-    const en = Object.keys(T1.en).sort();
-    for (const l of ['fr', 'de', 'it'] as const) {
-      expect(Object.keys(T1[l]).sort()).toEqual(en);
-      for (const k of en) expect(params(T1[l][k]!), `${l} ${k}`).toEqual(params(T1.en[k]!));
-    }
-  });
   it('translates every key the API sends: why, checklist, standing, done, and every action', () => {
     const keys = [
       ...REASONS.map((r) => `inbox.why.${r}`),

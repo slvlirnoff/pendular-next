@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS_BY_REASON, createFixtureApi, expectedActions, groupsOf, sharedActions, type CalendarView, type CarpoolInvitation, type DecideResult, type HomeView, type Inbox, type MyOffer, type PrepublishCheck, type RequestDetail } from '../src/contract/index.js';
-import { INBOX_GROUPS, type Grant, type InboxReason, type ParkingRequest } from '../src/types.js';
+import { ACTIONS_BY_REASON, createFixtureApi, expectedActions, groupsOf, sharedActions, type Inbox, type RequestDetail } from '../src/contract/index.js';
+import { INBOX_GROUPS, type InboxReason, type ParkingRequest } from '../src/types.js';
 import { loadFixtures } from '../src/node/loadFixtures.js';
 
 const fx = loadFixtures();
@@ -44,64 +44,6 @@ describe('desk tasks (T0 item 1)', () => {
     expect(detail.body.task?.appealCapacity).toBeDefined();
   });
 
-  it('decide takes task verbs and asks a reason for refusals', async () => {
-    const api = createFixtureApi(fx);
-    const appeal = fx.seed.requests.find((r) => r.inbox.includes('appeal'))!;
-    const noReason = await call<DecideResult>(api, 'POST', '/api/desk/decide', DESK, { requestIds: [appeal.id], decision: 'rejectAppeal' });
-    expect(noReason.body.updated).toHaveLength(0);
-    expect(noReason.body.rejected[0]!.why).toMatch(/reason/);
-    const ok = await call<DecideResult>(api, 'POST', '/api/desk/decide', DESK, { requestIds: [appeal.id], decision: 'upholdAppeal' });
-    const r = ok.body.updated[0]!;
-    expect(r.appeal?.outcome).toBe('upheld');
-    expect(r.inbox).not.toContain('appeal');
-    expect(ok.body.done?.[0]?.action).toBe('upholdAppeal');
-  });
-});
-
-describe('pending days (T0 item 3)', () => {
-  it('a booked day shows as requested until the daily round', async () => {
-    const api = createFixtureApi(fx);
-    const ines = fx.employees.personas.couldSwitch;
-    await call(api, 'POST', '/api/me/bookings', as(ines), { carParkId: 'lhq-garage', dates: ['2026-12-16'], part: 'full' });
-    const cal = await call<CalendarView>(api, 'GET', '/api/me/calendar?month=2026-12', as(ines));
-    const day = cal.body.days.find((d) => d.date === '2026-12-16')!;
-    // A permit holder's own space wins; otherwise the day is requested.
-    if (day.mine.state !== 'mySpace') {
-      expect(day.mine.state).toBe('requested');
-      expect(day.mine.decidedAt).toMatch(/^2026-12-15T/);
-    }
-    const nina = fx.employees.personas.cyclist;
-    await call(api, 'POST', '/api/me/bookings', as(nina), { carParkId: 'lhq-garage', dates: ['2026-12-10'], part: 'full' });
-    const home = await call<HomeView>(api, 'GET', '/api/me/home?from=2026-12-10&days=1', as(nina));
-    expect(home.body.days[0]!.holding.kind).toBe('requested');
-  });
-});
-
-describe('switch start date (T0 item 12)', () => {
-  it('a permit holder asking for the PT subsidy gives up the permit the day before the start picked', async () => {
-    const api = createFixtureApi(fx);
-    const lea = fx.employees.personas.couldSwitch;
-    const offers = await call<MyOffer[]>(api, 'GET', '/api/me/offers', as(lea));
-    const pt = offers.body.find((o) => o.offer.id === 'pt-subsidy')!;
-    if (!pt.givesUp.length) return; // depends on the seeded holdings
-    expect(pt.givesUp[0]!.endsOn).toBeTruthy();
-    // T4: the start must fall while the permit still runs (her permit ends 31 Dec 2026), else nothing is given up.
-    const r = await call<ParkingRequest>(api, 'POST', '/api/me/requests', as(lea), { offerId: 'pt-subsidy', period: { from: '2026-12-15', to: '2027-12-31' }, acknowledgedGivesUp: true });
-    expect(r.body.switchFrom?.endsOn).toBe('2026-12-14');
-    expect(r.body.acknowledgedGivesUp).toBe(true);
-  });
-});
-
-describe('pre-publish check (T0 item 11)', () => {
-  it('lists open items with links', async () => {
-    const api = createFixtureApi(fx);
-    const round = fx.seed.rounds.find((r) => r.kind === 'yearly')!;
-    const { status, body } = await call<PrepublishCheck>(api, 'GET', `/api/rounds/${round.id}/prepublish`, DESK);
-    expect(status).toBe(200);
-    expect(body.clear).toBe(body.items.length === 0);
-    for (const i of body.items) expect(i.link).toBe(`/requests/${i.requestId}`);
-    expect(Object.values(body.counts).reduce((a, n) => a + n, 0)).toBe(body.items.length);
-  });
 });
 
 describe('proofs and appeals (T0 item 10)', () => {

@@ -1,22 +1,10 @@
 /** T18: desk words for messages, the shared thread words, and the composer's body. */
 import { describe, expect, it } from 'vitest';
-import { COMMON, MESSAGE_WORDS, translator } from '@pareto/parking-ui';
-import { T18 } from '../src/i18n/t18.js';
+import { COMMON, translator } from '@pareto/parking-ui';
 import { DICTS } from '../src/i18n.js';
 import { messageBody, parseDays } from '../src/components/DeskMessages.js';
 
-const params = (s: string) => [...s.matchAll(/\{(\w+)[,}]/g)].map((m) => m[1]).sort();
-
 describe('T18 words', () => {
-  for (const [name, d] of [['desk', T18], ['shared', MESSAGE_WORDS]] as const) {
-    it(`${name}: every key in the four languages, same placeholders`, () => {
-      const en = Object.keys(d.en!).sort();
-      for (const l of ['fr', 'de', 'it'] as const) {
-        expect(Object.keys(d[l]!).sort()).toEqual(en);
-        for (const k of en) expect(params(d[l]![k]!), `${l} ${k}`).toEqual(params(d.en![k]!));
-      }
-    });
-  }
   it('the shared words are in COMMON, and the inbox why of a message translates', () => {
     for (const l of ['fr', 'en', 'de', 'it'] as const) {
       expect(COMMON[l]!['c.msg.title']).toBeTruthy();

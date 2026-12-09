@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMMON, translator } from '../src/i18n.js';
+import { translator } from '../src/i18n.js';
 import { dataAgeText, formatFetchedAt, refreshProblem } from '../src/components/DataAge.js';
 
 const t = translator('en', { fr: {}, en: {}, de: {}, it: {} });
@@ -26,10 +26,6 @@ describe('DataAge (T9)', () => {
     expect(refreshProblem([{ employeeId: 'E-1', refreshed: [{ what: 'pareto', fetchedAt: 'x', source: 'live' }], unavailable: [{ what: 'trips', why: 'error' }] }], t)).toBeNull();
   });
 
-  it('has the shared words in every language', () => {
-    const keys = (l: 'fr' | 'en' | 'de' | 'it') => Object.keys(COMMON[l]).sort();
-    for (const l of ['fr', 'de', 'it'] as const) expect(keys(l)).toEqual(keys('en'));
-  });
 });
 
 describe('list refresh report (R5, B6-01)', () => {

@@ -109,9 +109,11 @@ describe('server formats follow the demo clock (R4)', () => {
   it('a date in the demo year has no year, whatever the real date', async () => {
     const { fmtDate } = await import('@pareto/parking/format');
     const api = realApi();
-    await api('/api/demo/clock', 'desk-mobility', 'POST', { now: '2031-03-02T10:00:00+01:00' });
+    // A clock a few weeks into the next year: the API runs every daily round up to it, so a
+    // clock years ahead (2031) took ~50 s and timed out under load.
+    await api('/api/demo/clock', 'desk-mobility', 'POST', { now: '2027-01-12T10:00:00+01:00' });
     await api('/api/demo/clock');
-    expect(fmtDate('2031-03-05', 'en')).toBe('5 Mar');
+    expect(fmtDate('2027-03-05', 'en')).toBe('5 Mar');
     expect(fmtDate('2026-12-09', 'en')).toBe('9 Dec 2026');
   });
 });

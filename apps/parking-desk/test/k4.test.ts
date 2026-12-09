@@ -6,7 +6,6 @@ import { assignmentParts, carParkFeatures, drawnIn, featureProblems, purposesOf,
 import { summariseAssignment } from '../src/components/AssignmentCard.js';
 import { crewsOfPerson, seatsOf } from '../src/components/CrewCard.js';
 import { crewTotals, filterCrews } from '../src/screens/Crews.js';
-import { DICTS } from '../src/i18n.js';
 
 const t = (k: string, v?: Record<string, string | number>) => `${k}${v ? JSON.stringify(v) : ''}`;
 
@@ -102,14 +101,5 @@ describe('crews', () => {
     expect(filterCrews(rows, 'grace').map((r) => r.crew.id)).toEqual(['C4']);
     expect(filterCrews(rows, 'all')).toHaveLength(4);
     expect(crewTotals(rows)).toEqual({ live: 3, forming: 1, grace: 1, riders: 1, invited: 2, freed: 1 });
-  });
-});
-
-describe('K4 words', () => {
-  it('has every K4 key and both assignment pre-publish keys in four languages', () => {
-    const keys = Object.keys(DICTS.en!).filter((k) => k.startsWith('d.k4.') || k.startsWith('prepublish.'));
-    expect(keys).toContain('prepublish.accessibleOverflow');
-    expect(keys).toContain('prepublish.evList');
-    for (const lang of ['fr', 'de', 'it'] as const) for (const k of keys) expect(DICTS[lang]![k], `${lang} ${k}`).toBeTruthy();
   });
 });
