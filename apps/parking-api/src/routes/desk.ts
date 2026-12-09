@@ -2,9 +2,10 @@
 import { actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { engine, occasionalFree } from '../domain/engine.js';
-import { type Service, isLive, notFound, dateParam } from '../service.js';
+import { type Service, HttpError, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays, monthOf } from '../util.js';
 import type { Handlers } from './router.js';
+import { pendingPartners, remindPartners } from '../domain/carpool.js';
 
 const DOC: Record<DocumentKind, [string, string]> = {
   disabilityCard: ['disability card', 'carte de handicap'],
@@ -50,8 +51,9 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
     const price = offer.price ? offer.price.byCarPark?.[carParkId] ?? offer.price.chf : undefined;
     return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId, ...(pool ? { poolId: pool.id } : {}), from: period.from > today ? period.from : today, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) }], bookings: [] };
   }
-  // Subsidies, budget, carpool: the instant process with the proofs and partners taken as checked.
-  const checked: ParkingRequest = { ...r, proofs: r.proofs.map((p) => ({ ...p, ok: true })), ...(r.carpool ? { carpool: { partners: r.carpool.partners.map((p) => ({ ...p, confirmed: true })) } } : {}) };
+  // Subsidies, budget, carpool: the instant process with the proofs taken as checked. Only the
+  // partners confirm a carpool (B2-04): `decide` refuses a grant while one has not answered.
+  const checked: ParkingRequest = { ...r, proofs: r.proofs.map((p) => ({ ...p, ok: true })) };
   const res = engine.runInstant(checked, svc.ctx([checked]));
   if (res.grants.length) return { grants: res.grants, bookings: res.bookings };
   const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
@@ -255,9 +257,10 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
       return doneText(action, undefined, { n: days.length }, `${days.length} day(s) decided`);
     }
     case 'remindPartner': {
-      const waiting = r.carpool?.partners.filter((p) => !p.confirmed && !p.declinedAt) ?? [];
-      const names = waiting.map((p) => nameOfId(svc, p.employeeId)).join(', ');
-      svc.db.put('requests', { ...r, ...(r.carpool ? { carpool: { ...r.carpool, partners: r.carpool.partners.map((p) => (waiting.includes(p) ? { ...p, remindedAt: svc.now } : p)) } } : {}), history: [...r.history, event(svc, by, action, undefined, names)] });
+      // T3's rule: one reminder per partner every 24 h, whoever sends it (429 tooSoon otherwise).
+      const waiting = pendingPartners(r);
+      const next = remindPartners(svc, r, by);
+      const names = waiting.filter((p) => next.carpool?.partners.find((x) => x.employeeId === p.employeeId)?.remindedAt === svc.now).map((p) => nameOfId(svc, p.employeeId)).join(', ');
       return doneText(action, undefined, { names }, `Reminder sent to ${names}`);
     }
     case 'fixAddress': {
@@ -343,7 +346,15 @@ export const deskRoutes: Handlers = {
         out.rejected.push({ requestId: id, why: refusal });
         continue;
       }
-      const text = await decideOne(svc, r, action, by, body);
+      let text: TextRef;
+      try {
+        text = await decideOne(svc, r, action, by, body);
+      } catch (e) {
+        // A rule of another module (e.g. reminders every 24 h) refuses this one; the others go on.
+        if (!(e instanceof HttpError)) throw e;
+        out.rejected.push({ requestId: id, why: e.message });
+        continue;
+      }
       out.updated.push(svc.request(id));
       out.done!.push({ requestId: id, action, text });
     }

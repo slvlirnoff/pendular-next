@@ -2,8 +2,8 @@
  * E3 offers and the request form, without React: what the form asks for an offer, the period it
  * asks for, the price line, and what is still missing before sending.
  */
-import type { CreateRequestBody, MyOffer } from '@pareto/parking/contract';
-import type { DocumentKind, Offer } from '@pareto/parking';
+import { offerWindow, type CreateRequestBody, type MyOffer } from '@pareto/parking/contract';
+import type { DocumentKind, Grant, Localized, Offer } from '@pareto/parking';
 
 /** Where asking for an offer happens: the request form, or the book screen for days. */
 export type AskWhere = 'form' | 'book' | 'release' | 'none';
@@ -50,6 +50,8 @@ export interface RequestForm {
   /** Visitor offer: the guest and the day. */
   visitor: string;
   date: string;
+  /** A switch (PT subsidy instead of a permit): the start date picked, any date from tomorrow. */
+  start: string;
 }
 
 export const emptyForm = (o: Offer, today: string): RequestForm => ({
@@ -62,7 +64,51 @@ export const emptyForm = (o: Offer, today: string): RequestForm => ({
   understood: false,
   visitor: '',
   date: today,
+  start: defaultPeriod(o, today)?.from ?? today,
 });
+
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+/** Offers granted at once for a period: the employee picks the start (T4). Same rule as the API. */
+export const canPickStart = (o: Offer): boolean => o.process === 'instant' && o.calendar.period === 'calendarYear';
+
+/** The period from a start picked: to the end of that year (from December, to the end of the next). */
+export function periodFrom(start: string): { from: string; to: string } {
+  const y = Number(start.slice(0, 4)) + (start.slice(5, 7) === '12' ? 1 : 0);
+  return { from: start, to: `${y}-12-31` };
+}
+
+/** One thing a request gives up, for the start picked: a grant ending the day before, or a request withdrawn. */
+export interface GiveUp {
+  offerId: string;
+  offerName?: Localized;
+  sentence: Localized;
+  /** A grant ends on this day; absent for a request that is withdrawn. */
+  endsOn?: string;
+}
+
+/**
+ * What asking gives up for the start picked: a grant still running then ends the day before the
+ * start; a grant over by then is kept; a live request of the group is withdrawn.
+ */
+export function givesUpFrom(m: MyOffer, grants: Pick<Grant, 'id' | 'to' | 'endedOn'>[], start: string | undefined): GiveUp[] {
+  return m.givesUp.flatMap((g): GiveUp[] => {
+    const base = { offerId: g.offerId, sentence: g.sentence, ...(g.offerName ? { offerName: g.offerName } : {}) };
+    if (!g.grantId) return [base];
+    const grant = grants.find((x) => x.id === g.grantId);
+    if (start && grant && (grant.endedOn ?? grant.to) < start) return [];
+    const endsOn = start && canPickStart(m.offer) ? addDays(start, -1) : g.endsOn;
+    return [{ ...base, ...(endsOn ? { endsOn } : {}) }];
+  });
+}
+
+/** The "I understand" tick (A1-02, A8-02): when something is given up, and for a round (decided later, maybe the waitlist). */
+export const needsTick = (m: MyOffer, giving: GiveUp[]): boolean => giving.length > 0 || m.offer.process === 'tieredRound';
+
+/** The request window, from the API or worked out from the offer's calendar (same rule as the API). */
+export function windowOf(m: MyOffer, today: string): NonNullable<MyOffer['window']> | null {
+  return m.window ?? offerWindow(m.offer, today) ?? null;
+}
 
 /** Documents the form asks for: the offer's own, plus the disability card when reduced mobility is declared. */
 export function documentsAsked(o: Offer, f: Pick<RequestForm, 'reducedMobility'>): DocumentKind[] {
@@ -72,14 +118,15 @@ export function documentsAsked(o: Offer, f: Pick<RequestForm, 'reducedMobility'>
 }
 
 /** Translator keys of what is still missing, empty when the form can be sent. */
-export function missing(m: MyOffer, f: RequestForm): string[] {
+export function missing(m: MyOffer, f: RequestForm, giving: GiveUp[] = givesUpFrom(m, [], f.start)): string[] {
   const o = m.offer;
   const out: string[] = [];
   if (o.carParkIds.length > 1 && !f.carParkId) out.push('m.form.miss.carPark');
   if (o.declaredFields.includes('hasPlate') && !/^[A-Z]{2}\d{1,6}$/i.test(f.plate.replace(/\s+/g, ''))) out.push('m.form.miss.plate');
   if (o.declaredFields.includes('carpoolConfirmed') && f.partners.length === 0) out.push('m.form.miss.partners');
   for (const d of documentsAsked(o, f)) if (!f.proofs.some((p) => p.kind === d)) out.push(`m.form.miss.doc.${d}`);
-  if (m.givesUp.length && !f.understood) out.push('m.form.miss.understood');
+  if (canPickStart(o) && m.earliestStart && !(f.start >= m.earliestStart)) out.push('m.form.miss.start');
+  if (needsTick(m, giving) && !f.understood) out.push('m.form.miss.understood');
   if (o.type === 'visitor' && !f.visitor.trim()) out.push('m.form.miss.visitor');
   if (o.type === 'visitor' && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) out.push('m.form.miss.date');
   return out;
@@ -91,7 +138,7 @@ export const normalPlate = (p: string): string => p.trim().toUpperCase().replace
 
 export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRequestBody {
   const o = m.offer;
-  const period = defaultPeriod(o, today);
+  const period = canPickStart(o) && f.start ? periodFrom(f.start) : defaultPeriod(o, today);
   const declared: CreateRequestBody['declared'] = {};
   if (o.declaredFields.includes('dependants')) declared.dependants = f.dependants;
   if (o.declaredFields.includes('reducedMobility')) declared.reducedMobility = f.reducedMobility;
@@ -105,6 +152,7 @@ export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRe
     ...(f.proofs.length ? { proofs: f.proofs } : {}),
     ...(f.partners.length ? { carpoolPartnerIds: f.partners } : {}),
     ...(f.plate.trim() ? { plate: normalPlate(f.plate) } : {}),
+    ...(f.understood ? { acknowledgedGivesUp: true } : {}),
   };
 }
 

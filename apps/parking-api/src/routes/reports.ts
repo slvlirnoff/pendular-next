@@ -86,7 +86,17 @@ export const reportRoutes: Handlers = {
       const ls = ledger.get(month)!.filter((l) => l.kind === kind);
       const people = new Set(ls.map((l) => l.employeeId)).size;
       switch (kind) {
-        case 'permitFee': return `${people} permits`;
+        case 'permitFee': {
+          // All car parks of the company: say where they are, so 301 is not read against one pool of 240.
+          const perCarPark = new Map<string, Set<string>>();
+          for (const l of ls) {
+            const g = l.ref ? svc.db.get('grants', l.ref) : undefined;
+            const cp = g?.carParkId ? svc.db.get('carParks', g.carParkId)?.name ?? g.carParkId : '?';
+            perCarPark.set(cp, (perCarPark.get(cp) ?? new Set()).add(l.employeeId ?? ''));
+          }
+          const parts = [...perCarPark].sort((a, b) => b[1].size - a[1].size).map(([cp, set]) => `${cp} ${set.size}`);
+          return `${people} permits${parts.length > 1 ? ` (${parts.join(', ')})` : ''}`;
+        }
         case 'occasionalFee': return `${ls.length} days and half days`;
         case 'visitorCharge': return `${ls.length} visits`;
         case 'releaseCredit': return `${ls.length} released days${svc.settings.releaseCreditOnlyWhenRebooked ? ', rebooked' : ''}, CHF ${svc.settings.releaseCreditChf}`;

@@ -115,7 +115,8 @@ describe('E3 offers and request form', () => {
     let g = emptyForm(yp.offer, '2026-12-09');
     expect(missing(yp, g)).toContain('m.form.miss.plate');
     g = { ...g, plate: 'vd 482 117', dependants: 2, reducedMobility: true };
-    expect(missing(yp, g)).toEqual(['m.form.miss.doc.disabilityCard']);
+    // A round asks for the "I understand" tick even when nothing is given up (A1-02).
+    expect(missing(yp, g)).toEqual(['m.form.miss.doc.disabilityCard', 'm.form.miss.understood']);
     g = { ...g, proofs: [{ kind: 'disabilityCard', fileName: 'card.jpg' }] };
     expect(requestBody(yp, g, '2026-12-09')).toMatchObject({ carParkId: 'lhq-garage', plate: 'VD 482 117', declared: { dependants: 2, reducedMobility: true, plates: ['VD 482 117'] } });
 

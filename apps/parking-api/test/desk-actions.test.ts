@@ -118,6 +118,8 @@ describe.each([
     expect(r.carpool!.partners.every((p) => p.confirmed || p.remindedAt)).toBe(true);
     expect(r.carpool!.partners.some((p) => p.confirmed)).toBe(false);
     expect(await inboxIds(call)).toContain(SOFIA_CARPOOL);
+    // One reminder per partner every 24 h, whoever sends it (T3).
+    expect((await decide(call, { requestIds: [SOFIA_CARPOOL], decision: 'remindPartner' })).rejected[0]!.why).toMatch(/24 hours/);
   });
 
   it('decides quota days one by one', async () => {

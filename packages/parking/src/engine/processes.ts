@@ -8,6 +8,7 @@ import {
   activeOn,
   chf,
   consumeRelease,
+  crewShares,
   giveUp,
   quotaFor,
   releaseFits,
@@ -87,6 +88,49 @@ function grantSentence(offer: Offer, extra: Record<Lang, string> | null): Locali
   return each((l) => (extra ? `${GRANTED[l]}: ${extra[l]}.` : `${GRANTED[l]}: ${offer.name[l] ?? offer.name.fr}.`));
 }
 
+// --- Carpool -------------------------------------------------------------------------------------
+
+const CREW_GRANTED: Record<Lang, (n: number, share: string) => string> = {
+  fr: (n, s) => `une place partagée à ${n}, CHF ${s} par mois chacun·e`,
+  en: (n, s) => `one space shared by ${n}, CHF ${s} a month each`,
+  de: (n, s) => `ein Platz für ${n}, CHF ${s} pro Monat und Person`,
+  it: (n, s) => `un posto condiviso in ${n}, CHF ${s} al mese a testa`,
+};
+const CREW_SIZE: Record<Lang, (min: number, max: number) => string> = {
+  fr: (a, b) => `un équipage compte ${a} à ${b} personnes, vous compris·e`,
+  en: (a, b) => `a crew is ${a} to ${b} people, you included`,
+  de: (a, b) => `eine Fahrgemeinschaft zählt ${a} bis ${b} Personen, Sie eingeschlossen`,
+  it: (a, b) => `un equipaggio conta da ${a} a ${b} persone, lei compreso`,
+};
+const CREW_DECLINED: Record<Lang, string> = {
+  fr: 'Pas de place covoiturage : un·e partenaire a refusé et l’équipage est trop petit. Vous pouvez redemander avec une autre personne.',
+  en: 'No carpool space: a partner declined and the crew is too small. You can ask again with someone else.',
+  de: 'Kein Fahrgemeinschaftsplatz: eine Person hat abgelehnt und die Fahrgemeinschaft ist zu klein. Sie können mit jemand anderem neu anfragen.',
+  it: 'Nessun posto car pooling: un partner ha rifiutato e l’equipaggio è troppo piccolo. Può chiedere di nuovo con un’altra persona.',
+};
+
+/**
+ * The crew of a carpool request (requester first, partners who have not declined), or the result
+ * the request gets instead: refused when the crew is the wrong size, waiting while a partner has
+ * not confirmed. Only the partners confirm; nobody confirms for them.
+ */
+export function carpoolCrew(request: ParkingRequest, ctx: ProcessContext): { crew: string[]; result?: ProcessResult } {
+  const { crewMin, crewMax } = ctx.settings.carpool;
+  const all = request.carpool?.partners ?? [];
+  const partners = all.filter((p) => !p.declinedAt);
+  const crew = [request.employeeId, ...partners.map((p) => p.employeeId)];
+  if (crew.length < crewMin || crew.length > crewMax) {
+    const sentence = all.some((p) => p.declinedAt) && crew.length < crewMin ? each((l) => CREW_DECLINED[l]) : refusedFor([each((l) => CREW_SIZE[l](crewMin, crewMax))]);
+    return { crew, result: { request: decide(request, ctx.now, 'refused', sentence, { inbox: [] }), grants: [], bookings: [] } };
+  }
+  if (partners.some((p) => !p.confirmed)) {
+    const inbox = [...new Set([...request.inbox, 'carpoolPartner' as const])];
+    if (request.status === 'needsCheck' && request.inbox.includes('carpoolPartner')) return { crew, result: { request: { ...request, inbox }, grants: [], bookings: [] } };
+    return { crew, result: { request: decide(request, ctx.now, 'needsCheck', PARTNER, { inbox }), grants: [], bookings: [] } };
+  }
+  return { crew };
+}
+
 // --- Instant -------------------------------------------------------------------------------------
 
 /**
@@ -97,6 +141,9 @@ function grantSentence(offer: Offer, extra: Record<Lang, string> | null): Locali
  */
 export function runInstant(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
   const offer = offerOf(ctx, request.offerId);
+  // A carpool waits for its partners first: confirming is what the request leads to (A7-04).
+  const crewWait = offer.type === 'carpool' ? carpoolCrew(request, ctx).result : undefined;
+  if (crewWait) return crewWait;
   const blocked = gate(request, offer, ctx);
   if (blocked) return blocked;
   const now = ctx.now;
@@ -144,11 +191,22 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
       grant = { ...base, kind: 'budget', subsidyChf: offer.subsidy?.fixedChf ?? 0 };
       break;
     case 'carpool': {
-      const crew = [request.employeeId, ...(request.carpool?.partners ?? []).map((p) => p.employeeId)].sort();
-      const pool = poolsOf(ctx, offer.carParkIds, 'carpool')[0];
+      // The crew is the requester and the partners who have not declined; it waits until each confirms.
+      const crew = [...carpoolCrew(request, ctx).crew].sort();
+      const pool = poolsOf(ctx, request.carParkId ? [request.carParkId] : offer.carParkIds, 'carpool')[0] ?? poolsOf(ctx, offer.carParkIds, 'carpool')[0];
       const price = priceFor(offer, pool?.carParkId);
-      grant = { ...base, kind: 'carpoolPermit', crew, ...(pool ? { poolId: pool.id, carParkId: pool.carParkId } : {}), ...(price !== undefined ? { priceChf: price } : {}) };
-      break;
+      grant = {
+        ...base,
+        kind: 'carpoolPermit',
+        crew,
+        ...(pool ? { poolId: pool.id, carParkId: pool.carParkId } : {}),
+        ...(price !== undefined ? { priceChf: price, crewShares: crewShares(crew, price) } : {}),
+      };
+      // One shared space: every member's own permit or subsidy ends the day before.
+      const ended = crew.flatMap((emp) => giveUp(emp, offer, from, to, ctx));
+      const share = price !== undefined ? chf(price / crew.length) : undefined;
+      extra = share !== undefined ? each((l) => CREW_GRANTED[l](crew.length, num(share, 2, l))) : null;
+      return { request: decide(request, now, 'granted', grantSentence(offer, extra), { inbox: inbox.filter((x) => x !== 'carpoolPartner') }), grants: [grant], bookings: [], ...(ended.length ? { ended } : {}) };
     }
     default: {
       const pool = poolsOf(ctx, request.carParkId ? [request.carParkId] : offer.carParkIds, generalCategory(offer.type))[0];

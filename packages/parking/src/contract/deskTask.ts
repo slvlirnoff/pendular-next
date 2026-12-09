@@ -140,7 +140,7 @@ export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { rea
   if (needs && !r.inbox.includes(needs)) return `${action} answers ${needs}, which this request is not waiting for`;
   if (action === 'grant' && r.status === 'granted' && !r.inbox.length) return 'Already granted';
   // The desk never confirms for a partner (B2-04): the crew is granted once every partner said yes.
-  if (action === 'grant' && r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt)) return 'The carpool partners have not all confirmed; remind them, or refuse';
+  if (action === 'grant' && r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt)) return 'Carpool partners have not confirmed yet: only they can confirm. Remind them instead.';
   if ((action === 'allowOverQuota' || action === 'refuseDays') && body.days?.some((d) => !(r.dates ?? []).includes(d))) return 'days must be days of the request';
   if (action === 'fixAddress' && !(body.location && body.location.lat >= 45.7 && body.location.lat <= 47.9 && body.location.lon >= 5.9 && body.location.lon <= 10.6)) return 'fixAddress needs a location in Switzerland, { lat, lon }';
   return null;

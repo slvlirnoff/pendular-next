@@ -11,8 +11,9 @@ export function newTier(policy: RoundPolicy, name: string, generalPoolId: string
   return {
     id: `tier-${n}`,
     name: { fr: name },
-    who: { field: 'ptCarRatio', op: 'gte', value: 1.5 },
-    rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }],
+    // Starts empty (T2, B3-04): everyone, no ranking yet; the desk adds rules rather than editing a guess.
+    who: { all: [] },
+    rankedBy: [],
     poolIds: generalPoolId ? [generalPoolId] : [],
     ifNotGranted: 'nextTier',
   };
