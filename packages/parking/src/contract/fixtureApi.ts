@@ -52,7 +52,7 @@ import type {
 } from './dto.js';
 import { ACTIONS_NEEDING_REASON, askedOf, countGroups, expectedActions, groupsOf, standingText, whatToCheck, whyText } from './deskTask.js';
 import { DEMO_USER_HEADER } from './dto.js';
-import { prepublishCheck } from './prepublish.js';
+import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { matchRoute, type RouteKey } from './routes.js';
 
@@ -602,6 +602,24 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       if (r.kind === 'daily') throw new HttpError(409, 'dailyByClock', 'A daily round is published by the clock at its run time');
       const check = prepublishCheck(r, state.requests, (id) => id);
       if (!check.clear && !c.body?.confirmOpenItems) throw new HttpError(409, 'openItems', `${check.items.length} open item(s): confirm to publish anyway`);
+      // The mock has no engine, so it publishes the stored result (it cannot re-run a simulation):
+      // an id that names another result is refused like the API would.
+      if (c.body?.simulationId && r.result?.simulationId && c.body.simulationId !== r.result.simulationId) throw new HttpError(409, 'simulationChanged', 'Simulate again before publishing');
+      // Requests take the stored result's outcome, so the employee app reflects the publish
+      // (no grants are written: the mock's permits come from the fixtures).
+      if (r.result) {
+        const { onTime, late } = roundEntrants(r, state.requests);
+        const ids = new Set([...onTime, ...late].map((q) => q.id));
+        const finals = new Map<string, Placement>();
+        for (const t of r.result.tiers) for (const p of t.placements) if (p.granted) finals.set(p.requestId, p);
+        for (const p of [...r.result.waitlist, ...(r.result.late ?? [])]) if (!finals.has(p.requestId)) finals.set(p.requestId, p);
+        state.requests = state.requests.map((q) => {
+          const p = ids.has(q.id) ? finals.get(q.id) : undefined;
+          if (!p) return q;
+          const status = p.granted ? 'granted' : 'waitlisted';
+          return { ...q, status, placement: p, decision: { at: now, by: 'system', outcome: status, sentence: p.sentence }, history: [...q.history, { at: now, by: 'system', kind: 'decided', status, text: p.sentence.en ?? p.sentence.fr }] };
+        });
+      }
       r.status = 'published';
       r.publishedAt = now;
       return r;

@@ -433,10 +433,26 @@ export class Service {
     }
     const result = ran.result!;
     const { onTime, late } = roundEntrants(ran, this.roundRequests(ran));
+    // Late requests: on the late list they are waitlisted at the end; not eligible ones are refused
+    // by the engine like any other; a second request of someone the round already decides is closed.
+    const placedPeople = new Set([...result.tiers.flatMap((t) => t.placements.map((p) => p.employeeId)), ...result.waitlist.map((p) => p.employeeId)]);
     const lateIds = new Set((result.late ?? []).map((p) => p.requestId));
-    const reqs = [...onTime, ...late.filter((r) => lateIds.has(r.id))];
+    const seen = new Set<string>();
+    const duplicates: ParkingRequest[] = [];
+    const lateIn: ParkingRequest[] = [];
+    for (const r of late) {
+      if (lateIds.has(r.id)) lateIn.push(r);
+      else if (placedPeople.has(r.employeeId) || onTime.some((x) => x.employeeId === r.employeeId) || seen.has(r.employeeId)) duplicates.push(r);
+      else lateIn.push(r);
+      seen.add(r.employeeId);
+    }
+    const reqs = [...onTime, ...lateIn];
     const toPublish: Round = { ...ran, result: { ...result, waitlist: [...result.waitlist, ...(result.late ?? [])] } };
     for (const res of engine.publishRound(toPublish, reqs, this.ctx(reqs))) this.apply(res, 'system', { keepOtherRequests: true });
+    for (const r of duplicates) {
+      const sentence = DUPLICATE_LATE;
+      this.db.put('requests', { ...r, roundId: ran.id, status: 'refused', inbox: [], decision: { at: this.now, by: 'system', outcome: 'refused', sentence }, history: [...r.history, { at: this.now, by: 'system', kind: 'decided', status: 'refused', text: sentence.en }] });
+    }
     this.db.put('roundHistory', { id: round.id, previous: round.result ?? null });
     return this.db.put('rounds', { ...ran, status: 'published', publishedAt: this.now });
   }
@@ -477,6 +493,14 @@ export class Service {
     return { perMonth, used };
   }
 }
+
+/** A late request from someone the round already decides on another request. */
+const DUPLICATE_LATE = {
+  fr: 'Clôturée : vous aviez déjà une demande dans ce tour, c’est elle qui a été décidée.',
+  en: 'Closed: you already had a request in this round, and that one was decided.',
+  de: 'Abgeschlossen: Sie hatten bereits einen Antrag in dieser Runde, über diesen wurde entschieden.',
+  it: 'Chiusa: aveva già una richiesta in questo turno, ed è quella che è stata decisa.',
+};
 
 /** "Your request came after the round closed: end of the waitlist, position n." */
 function lateSentence(rank: number) {

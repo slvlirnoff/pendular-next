@@ -132,7 +132,8 @@ describe('seed: a year of history', () => {
     const lea2027 = () => lea.body.find((x: { request: ParkingRequest }) => x.request.roundId === 'round-yearly-2027-lhq');
     expect(lea2027().request.status).toBe('submitted');
     expect(lea2027().request.placement).toBeUndefined();
-    expect((await call('POST', '/api/rounds/round-yearly-2027-lhq/publish', DESK, { confirmOpenItems: true })).status).toBe(200);
+    const sim = await call('POST', '/api/rounds/round-yearly-2027-lhq/simulate', DESK, {});
+    expect((await call('POST', '/api/rounds/round-yearly-2027-lhq/publish', DESK, { simulationId: sim.body.simulationId, confirmOpenItems: true })).status).toBe(200);
     const after = await call('GET', '/api/me/requests', 'E-0002');
     const published = after.body.find((x: { request: ParkingRequest }) => x.request.roundId === 'round-yearly-2027-lhq');
     expect(published.request.status).toBe('waitlisted');

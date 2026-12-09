@@ -110,6 +110,8 @@ export const roundRoutes: Handlers = {
     if (r.kind === 'daily') conflict('dailyByClock', 'A daily round is published by the clock at its run time');
     const check = svc.prepublish(r);
     if (!check.clear && !body?.confirmOpenItems) conflict('openItems', `${check.items.length} open item(s) in the pre-publish check: clear them or confirm to publish anyway`);
+    // Yearly rounds publish only a simulation the desk saw (the screen sends its id).
+    if (!body?.simulationId) badRequest('simulationId is required: publish the simulation shown on screen');
     return svc.publishRound(r, body ?? {});
   },
 };

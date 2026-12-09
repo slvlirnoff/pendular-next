@@ -81,6 +81,9 @@ describe('publishing a round (T2)', () => {
       svc.db.put('requests', { ...old, status: 'cancelled' });
       svc.db.put('requests', { ...old, id: `${old.id}-LATE`, createdAt: at, status: 'submitted', inbox: [] });
     }
+    // Someone the round already decides asks a second time, late: closed at publish, not left open.
+    const dup = sim0.round.result!.tiers.flatMap((t) => t.placements).find((p) => p.granted && p.employeeId !== a!.employeeId && p.employeeId !== b!.employeeId)!;
+    svc.db.put('requests', { ...svc.request(dup.requestId), id: 'R-DUP-LATE', createdAt: '2026-12-08T10:00:00+01:00', status: 'submitted', inbox: [] });
     svc.db.commit();
     expect(Date.parse(round.closesAt)).toBeLessThan(Date.parse('2026-12-07T09:00:00+01:00'));
     const sim = (await call<Simulation>('POST', `/api/rounds/${ROUND}/simulate`, {})).body;
@@ -98,6 +101,12 @@ describe('publishing a round (T2)', () => {
     const after = svc.request(`${a!.requestId}-LATE`);
     expect(after.status).toBe('waitlisted');
     expect(after.placement!.rank).toBeGreaterThan(res.waitlist.length);
+    const dupAfter = svc.request('R-DUP-LATE');
+    expect(dupAfter.status).toBe('refused');
+    expect(dupAfter.decision!.sentence.en).toMatch(/already had a request/);
+    expect(svc.request(dup.requestId).status).toBe('granted');
+    // Nothing of the round stays open after publish.
+    expect(svc.roundRequests(svc.round(ROUND)).filter((r) => r.status === 'submitted')).toEqual([]);
   });
 
   it('leaves daily rounds to the clock', async () => {
@@ -116,6 +125,23 @@ describe('publishing a round (T2)', () => {
     expect(mock.items.map((i) => `${i.kind}:${i.requestId}`)).toEqual(real.items.map((i) => `${i.kind}:${i.requestId}`));
     expect(mock.notifies).toEqual(real.notifies);
     expect(real.notifies.refused).toBeGreaterThanOrEqual(0);
+  });
+
+  it('requires the simulation id for a yearly round', async () => {
+    const { call } = await setup();
+    const r = await call('POST', `/api/rounds/${ROUND}/publish`, { confirmOpenItems: true });
+    expect(r.status).toBe(400);
+  });
+
+  it('publishes the stored result onto the requests in the browser mock', async () => {
+    const api = createFixtureApi(fx);
+    const h = { 'X-Demo-User': DESK };
+    const round = (await api.handle({ method: 'GET', url: `/api/rounds/${ROUND}`, headers: h })).body as Round;
+    expect((await api.handle({ method: 'POST', url: `/api/rounds/${ROUND}/publish`, headers: h, body: {} })).status).toBe(409);
+    expect((await api.handle({ method: 'POST', url: `/api/rounds/${ROUND}/publish`, headers: h, body: { confirmOpenItems: true } })).status).toBe(200);
+    const winner = round.result!.tiers.flatMap((t) => t.placements).find((p) => p.granted)!;
+    const mine = (await api.handle({ method: 'GET', url: '/api/me/requests', headers: { 'X-Demo-User': winner.employeeId } })).body as { request: ParkingRequest }[];
+    expect(mine.find((x) => x.request.id === winner.requestId)!.request.status).toBe('granted');
   });
 
   it('simulates a daily round with the spaces the 15:00 run will have, so the page and the employee card agree', async () => {
