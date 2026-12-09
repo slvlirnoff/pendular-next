@@ -8,7 +8,7 @@
  *   waitlist in arrival order. Daily rounds have no late list (later requests go first come).
  * - A carpool request waiting for a partner stays as it is; the check lists it.
  */
-import type { EmployeeId, ParkingRequest, Placement, Round, RoundResult } from '../types.js';
+import type { EmployeeId, ParkingRequest, Placement, Round, RoundResult, TextRef } from '../types.js';
 import type { PrepublishCheck, PrepublishItem } from './dto.js';
 
 const LIVE: ParkingRequest['status'][] = ['submitted', 'needsCheck', 'waitlisted'];
@@ -87,5 +87,33 @@ export function prepublishCheck(round: Round, requests: ParkingRequest[], nameOf
   ];
   const counts: PrepublishCheck['counts'] = { openAppeal: 0, carpoolPending: 0, proofToCheck: 0, lateRequest: 0 };
   for (const i of items) counts[i.kind]++;
-  return { roundId: round.id, clear: items.length === 0, items, counts, notifies: outcomeCounts(result, onTime) };
+  const check: PrepublishCheck = { roundId: round.id, clear: items.length === 0, items, counts, notifies: outcomeCounts(result, onTime) };
+  const a = assignmentCheck(result);
+  if (a) check.assignment = a;
+  return check;
+}
+
+/**
+ * What the assignment pass could not meet (K1), for the pre-publish check: reduced-mobility
+ * holders on a standard space, EV wishes on a standard space (the EV list). Not items to clear:
+ * the desk may mark more spaces accessible or EV, or publish as is. Absent when nothing is missed.
+ */
+export function assignmentCheck(result: RoundResult | undefined): PrepublishCheck['assignment'] | undefined {
+  const acc = result?.assignment?.accessibleOverflow.length ?? 0;
+  const ev = result?.assignment?.evList.length ?? 0;
+  if (acc === 0 && ev === 0) return undefined;
+  const text: TextRef[] = [];
+  if (acc > 0)
+    text.push({
+      key: 'prepublish.accessibleOverflow',
+      params: { n: acc },
+      fallback: `${acc} reduced-mobility ${acc === 1 ? 'holder is' : 'holders are'} on a standard space: mark more spaces accessible, or publish as is`,
+    });
+  if (ev > 0)
+    text.push({
+      key: 'prepublish.evList',
+      params: { n: ev },
+      fallback: `${ev} EV ${ev === 1 ? 'wish' : 'wishes'} on a standard space: on the EV list, offered a swap when an EV space frees up`,
+    });
+  return { accessibleOverflow: acc, evList: ev, text };
 }

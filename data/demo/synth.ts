@@ -34,7 +34,7 @@ import type {
   TripFile,
 } from '../../packages/parking/src/fixtures.js';
 import { DEMO_DATES, PERSONAS } from '../../packages/parking/src/fixtures.js';
-import { contextFromFixtures, evaluate, NOTE, runTieredRound, subjectFor } from '../../packages/parking/src/process.js';
+import { contextFromFixtures, evaluate, featuredFree, NOTE, runTieredRound, spareFree, subjectFor } from '../../packages/parking/src/process.js';
 import { DEFAULT_SLOT_TYPES } from '../../packages/parking/src/config.js';
 import type {
   Booking,
@@ -1384,8 +1384,15 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     for (const d of dates) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: 'lhq-garage', date: d, part, status: 'requested', requestId: r.id, ...(r.roundId ? { roundId: r.roundId } : {}), createdAt });
     return r;
   };
+  // The round also hands out yearly, carpool and EV spaces nobody holds tomorrow (K1); ask for those too.
+  const spaceCtx = { pools: company.pools, grants, bookings, releases } as unknown as Parameters<typeof spareFree>[0];
+  const unclaimed =
+    spareFree(spaceCtx, ['lhq-garage'], tomorrow).reduce((a, x) => a + Math.min(x.free.am, x.free.pm), 0) +
+    featuredFree(spaceCtx, ['lhq-garage'], tomorrow)
+      .filter((x) => x.openToAll)
+      .reduce((a, x) => a + Math.min(x.free.am, x.free.pm), 0);
   const askers: Employee[] = [];
-  for (let i = 0; askers.length < Math.min(daily.capacity + releasedTomorrow + 16, asking.length); i++) {
+  for (let i = 0; askers.length < Math.min(daily.capacity + releasedTomorrow + unclaimed + 16, asking.length); i++) {
     const e = asking[(i * 7) % asking.length]!;
     if (!askers.includes(e)) askers.push(e);
   }

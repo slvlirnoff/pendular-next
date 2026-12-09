@@ -27,6 +27,7 @@ export const engine = {
   publishRound: W2.publishRound,
   diffResults: W2.diffResults,
   runDailyRound: W2.runDailyRound,
+  seedForRound: W2.seedForRound,
   promoteWaitlist: W2.promoteWaitlist,
   ledgerForMonth: W2.ledgerForMonth,
   payrollRows: W2.payrollRows,

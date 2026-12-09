@@ -15,6 +15,7 @@ import {
   publishRound,
   runDailyRound,
   runTieredRound,
+  spareFree,
 } from '../../src/process.js';
 import { LANGS } from '../../src/engine/text.js';
 
@@ -103,7 +104,9 @@ group('Demo SA, daily round Thursday 10 December', () => {
 
   it('adds the days holders released and nobody rebooked to the round’s capacity', () => {
     const released = f.seed.releases.filter((r) => r.date === '2026-12-10' && r.carParkId === 'lhq-garage' && !r.rebookedBy && !r.undoneAt).length;
-    expect(res.capacity).toBe(daily.capacity + released);
+    // Plus the yearly and carpool spaces nobody holds that day (K1: unclaimed spaces go to the daily round).
+    const spare = spareFree(at15, ['lhq-garage'], '2026-12-10').reduce((a, x) => a + Math.min(x.free.am, x.free.pm), 0);
+    expect(res.capacity).toBe(daily.capacity + released + spare);
     const granted = res.tiers.reduce((a, t) => a + t.granted, 0);
     expect(granted).toBeGreaterThan(0);
     expect(granted).toBeLessThanOrEqual(res.capacity * 2);

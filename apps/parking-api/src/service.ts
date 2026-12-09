@@ -382,9 +382,9 @@ export class Service {
     if (have) return have;
     const occ = this.db.all('offers').find((o) => o.type === 'occasional')!;
     const base = this.db.get('roundPolicies', occ.roundPolicyId ?? '') ?? this.db.all('roundPolicies').find((p) => p.id.includes('daily'))!;
-    const poolIds = new Set(this.db.all('pools').filter((p) => p.carParkId === carParkId).map((p) => p.id));
-    const policy = clone(base);
-    for (const t of policy.tiers) t.poolIds = t.poolIds.map((p) => p.replace(/^.*-(occasional|reducedMobility|carpool|yearly|visitor|reserve|ev|motorbike)$/, `${carParkId}-$1`)).filter((p) => poolIds.has(p));
+    // Tiers draw from pool purposes on the round's car park (K1): no pool ids to rewrite per car park.
+    // Each day and car park draws its own lottery, from a seed stored on the round.
+    const policy = { ...clone(base), lotterySeed: engine.seedForRound(id, base.lotterySeed) };
     const runDay = previousWorkingDay(date, this.holidays);
     const runsAt = at(runDay, this.config.dailyRoundAt);
     const cp = this.db.get('carParks', carParkId);
