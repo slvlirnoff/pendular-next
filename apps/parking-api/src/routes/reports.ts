@@ -1,11 +1,12 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
+import { nudgeCorridor } from '@pareto/parking/contract';
 import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
 import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type ReportData } from '@pareto/parking/report';
 import type { InsightsInput } from '@pareto/parking/insights';
 import type { DayPart, Employee, FinderId, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
 import { activeOn, engine } from '../domain/engine.js';
 import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, startOf } from '@pareto/parking/insights';
-import { type Service, badRequest, isPermitGrant, notFound, dateParam, yearParam } from '../service.js';
+import { type Service, HttpError, badRequest, isPermitGrant, notFound, dateParam, yearParam } from '../service.js';
 import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
 import { fmtChf } from '@pareto/parking';
@@ -261,6 +262,23 @@ export const reportRoutes: Handlers = {
     svc.deskRead(who);
     const site = svc.site(params.siteId);
     return insightsView(site.id, insightsInput(svc), { withIds: true });
+  },
+  // K4: ask a carpool corridor's people who have not opted in yet to do so.
+  'POST /api/desk/carpool/nudge': ({ svc, who, body }) => {
+    const by = svc.deskWrite(who);
+    return nudgeCorridor(
+      {
+        now: svc.now,
+        corridors: (siteId) => insightsView(svc.site(siteId).id, insightsInput(svc), { withIds: true }).carpool,
+        employee: (id) => svc.db.get('employees', id),
+        putEmployee: (e) => void svc.db.put('employees', e),
+        fail: (status, code, message) => {
+          throw new HttpError(status, code, message);
+        },
+      },
+      body,
+      by,
+    );
   },
   'GET /api/insights/:siteId/hectares': async ({ svc, who, params }) => {
     svc.deskRead(who);

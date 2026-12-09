@@ -9,6 +9,7 @@ import { Rounds } from './screens/Rounds.js';
 import { ParkingSetup } from './screens/ParkingSetup.js';
 import { Offers } from './screens/Offers.js';
 import { Employees } from './screens/Employees.js';
+import { Crews } from './screens/Crews.js';
 import { CompanyConfigScreen } from './screens/CompanyConfig.js';
 import { companyConfigOf, hiddenRuleFields } from '@pareto/parking';
 import { HiddenRuleFields } from './components/RulesBuilder.js';
@@ -24,6 +25,7 @@ const MENU: { path: string; key: string }[] = [
   { path: 'offers', key: 'd.nav.offers' },
   { path: 'setup', key: 'd.nav.setup' },
   { path: 'employees', key: 'd.nav.employees' },
+  { path: 'crews', key: 'd.nav.crews' },
   { path: 'finance', key: 'd.nav.finance' },
   { path: 'company', key: 'd.nav.company' },
 ];
@@ -35,6 +37,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   setup: () => <ParkingSetup />,
   offers: ({ rest }) => <Offers id={rest[0]} />,
   employees: () => <Employees />,
+  crews: () => <Crews />,
   company: () => <CompanyConfigScreen />,
   ...REPORT_SCREENS,
 };

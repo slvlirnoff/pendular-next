@@ -73,6 +73,7 @@ import type { CarpoolCrew } from '../types.js';
 import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js';
 import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
+import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
 import { appealOf, companyConfigOf, offerOfType, offersWithConfig, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
@@ -403,7 +404,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       case 'appeal': return `Appeal: ${r.appeal?.text.slice(0, 90) ?? ''}`;
       case 'proofToCheck': return `${r.proofs.map((p) => p.fileName).join(', ')} uploaded`;
       case 'addressFailed': return `Address matched only to the ${e.home.quality === 'failed' ? 'nothing' : 'locality'} (${e.home.town || e.home.address})`;
-      case 'carpoolPartner': return `${r.carpool?.partners.filter((p) => p.confirmed).length ?? 0} of ${r.carpool?.partners.length ?? 0} partners confirmed`;
+      case 'carpoolPartner': {
+        const crew = r.crewId ? crews.find((c) => c.id === r.crewId) : undefined;
+        if (!crew) return `${r.carpool?.partners.filter((p) => p.confirmed).length ?? 0} of ${r.carpool?.partners.length ?? 0} partners confirmed`;
+        const ps = crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited');
+        return ps.length ? `${ps.filter((p) => p.state === 'confirmed').length} of ${ps.length} invited passengers confirmed` : 'No passenger invited yet';
+      }
       case 'quota': return `Would go over the monthly quota of occasional days`;
       case 'spotCheck': return 'Granted instantly, random check of the receipt';
       case 'tieAtCutOff': return 'Tie at the cut-off of its tier';
@@ -419,7 +425,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       employee: { id: e.id, name: nameOf(e), department: e.department, siteId: e.siteId },
       offer: { id: r.offerId, name: o.name },
       reasons: r.inbox,
-      whyText: r.inbox.length ? whyText(r, why(r)) : messageWhy(r),
+      whyText: r.inbox.length ? whyText(r, why(r), r.crewId ? crews.find((c) => c.id === r.crewId) : undefined) : messageWhy(r),
       standingText: standingText(r, o, '', place),
       ...(msgCounts('desk').get(r.id) ? { unread: msgCounts('desk').get(r.id)!.unread, waitingOn: msgCounts('desk').get(r.id)!.waitingOn } : {}),
       ...(r.dueOn ? { dueOn: r.dueOn } : {}),
@@ -537,6 +543,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const i = crews.findIndex((x) => x.id === c.id);
     if (i >= 0) crews[i] = c;
     else crews.push(c);
+  };
+  const carpoolPutEmployee = (e: Employee) => {
+    const i = employees.findIndex((x) => x.id === e.id);
+    if (i >= 0) employees[i] = e;
+    empById.set(e.id, e);
   };
   const carpool = carpoolOps({
     get now() {
@@ -1294,6 +1305,28 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     // A9 and A10 answer from the insights compute (W7) over the mock's current state.
     'GET /api/insights/:siteId': (c) => insightsView(c.params.siteId!, insightsInput()),
     'GET /api/insights/:siteId/hectares': async (c) => fx.hectares(c.params.siteId!),
+    'POST /api/desk/carpool/nudge': (c) => {
+      // As the API (deskWrite): the mobility desk only; HR and finance read.
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      return nudgeCorridor(
+        {
+          now,
+          corridors: (siteId) => {
+            if (!company.sites.some((s) => s.id === siteId)) throw new HttpError(404, 'notFound', `site ${siteId} not found`);
+            return insightsView(siteId, insightsInput()).carpool;
+          },
+          employee: (id) => empById.get(id),
+          putEmployee: (e) => carpoolPutEmployee(e),
+          fail: (status, code, message) => {
+            throw new HttpError(status, code, message);
+          },
+        },
+        c.body,
+        d.id,
+      );
+    },
     'POST /api/insights/finders/:id/save': (c) => {
       const fid = c.params.id as FinderResult['id'];
       if (!FINDER_IDS.includes(fid)) notFound('finder');

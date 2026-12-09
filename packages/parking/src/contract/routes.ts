@@ -379,7 +379,6 @@ export const ROUTES: RouteInfo[] = [
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   'PUT /api/company/config': 'T16',
   'POST /api/me/quota-increase': 'C1',
-  'POST /api/desk/carpool/nudge': 'K4',
 };
 
 /** Fills `:name` parts of a path. */
