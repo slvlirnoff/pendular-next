@@ -27,6 +27,7 @@ import { RULE_FIELDS } from '../types.js';
 import { TOOL_DEFAULTS } from '../config.js';
 import type { RuleOutcome, RuleSubject } from './context.js';
 import { monthOf, toMin } from './dates.js';
+import { ptConnectionsOf } from '../ptFrequency.js';
 import { each, type Full, joinList, L, num } from './text.js';
 
 export type FieldValue = number | string | boolean | null;
@@ -159,6 +160,8 @@ function rawValue(field: RuleField, s: RuleSubject): FieldValue {
       return outsideZone(c, s.config.exclusionZone);
     case 'shiftGapMin':
       return shiftGap(e, c, s.config.shiftArrivalBufferMin);
+    case 'ptConnections':
+      return ptConnectionsOf(c)?.count ?? null;
     case 'segment':
       return c ? c.segment : null;
     case 'siteId':
@@ -410,6 +413,7 @@ const FIELD: Record<RuleField, { name: Full; unit: Unit; digits?: number }> = {
     name: L('retard du premier TP sur l’horaire', 'first PT arrival after shift start', 'Verspätung der ersten ÖV-Ankunft auf den Schichtbeginn', 'ritardo del primo TP sul turno'),
     unit: 'min',
   },
+  ptConnections: { name: L('correspondances TP dans la plage d’arrivée', 'PT connections in the arrival window', 'ÖV-Verbindungen im Ankunftsfenster', 'collegamenti TP nella fascia d’arrivo'), unit: '' },
   segment: { name: L('profil de trajet', 'commute profile', 'Pendlerprofil', 'profilo di tragitto'), unit: '' },
   siteId: { name: L('site', 'site', 'Standort', 'sede'), unit: '' },
   department: { name: L('département', 'department', 'Abteilung', 'reparto'), unit: '' },

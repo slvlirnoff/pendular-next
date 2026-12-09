@@ -19,7 +19,8 @@ import type {
   SurveyAnswer,
 } from '../types.js';
 import { outsideZone } from '../engine/rules.js';
-import { DEFAULT_INSIGHTS_OPTIONS, withDefaults, type InsightsOptions } from './options.js';
+import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, type InsightsOptions } from './options.js';
+import { ptConnectionsOf } from '../ptFrequency.js';
 
 export interface InsightsInput {
   /** The company configuration (C1): privacy, carpool, shuttle, exclusion zone, working weeks. */
@@ -104,8 +105,8 @@ export interface Context {
 }
 
 export function buildContext(input: InsightsInput): Context {
-  // Working weeks are the company's (C1) unless the call overrides them.
-  const opts = withDefaults({ workingWeeksPerYear: input.config.workingWeeksPerYear, ...(input.options ?? {}) });
+  // Working weeks are the company's (C1) unless the call overrides them; so is the bad-PT connection minimum (C2).
+  const opts = optionsForConfig(input.config, { workingWeeksPerYear: input.config.workingWeeksPerYear, ...(input.options ?? {}) });
   const commuteOf = new Map<string, CommuteRecord>();
   for (const r of input.commutes) commuteOf.set(`${r.employeeId}|${r.siteId}`, r);
   const grantsOf = new Map<string, Grant[]>();
@@ -189,6 +190,7 @@ export function valueOf(field: RuleField, p: Person, o: InsightsOptions, zone?: 
     case 'homeKm': return r?.homeKm ?? null;
     case 'outsideExclusionZone': return outsideZone(r, zone);
     case 'shiftGapMin': return shiftGapMin(p);
+    case 'ptConnections': return ptConnectionsOf(r)?.count ?? null;
     case 'segment': return r?.segment ?? null;
     case 'siteId': return e.siteId;
     case 'department': return e.department;

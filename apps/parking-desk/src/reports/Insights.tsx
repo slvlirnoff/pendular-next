@@ -65,7 +65,7 @@ function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Si
                     onClick={() => setFinder(f.id)}
                     name={f.name}
                     count={f.count}
-                    rule={t(`r.finder.${f.id}`) === `r.finder.${f.id}` ? ruleText(f.condition) : t(`r.finder.${f.id}`)}
+                    rule={t(`r.finder.${f.id}`) === `r.finder.${f.id}` ? ruleText(f.condition) : t(`r.finder.${f.id}`, { n: connectionsMin(f.condition) ?? 2 })}
                   />
                 ))}
               </section>
@@ -115,6 +115,17 @@ function FinderButton({ active, onClick, name, count, rule }: { active: boolean;
       {rule ? <span className="pd-k">{rule}</span> : null}
     </button>
   );
+}
+
+/** The bad-PT connection minimum of a finder's condition (C2: the company's configured value). */
+function connectionsMin(c: unknown): number | undefined {
+  const o = c as { any?: unknown[]; all?: unknown[]; field?: string; value?: unknown };
+  if (o.field === 'ptConnections' && typeof o.value === 'number') return o.value;
+  for (const x of [...(o.any ?? []), ...(o.all ?? [])]) {
+    const n = connectionsMin(x);
+    if (n !== undefined) return n;
+  }
+  return undefined;
 }
 
 /** A finder's condition in short words ("ptCarRatio ≥ 2 or ptMin > 60"). */

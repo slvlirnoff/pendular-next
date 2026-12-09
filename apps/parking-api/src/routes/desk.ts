@@ -1,5 +1,5 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
-import { DECIDED, actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
+import { DECIDED, actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, isLive, notFound, dateParam } from '../service.js';
@@ -10,6 +10,7 @@ import { paretoFor, tripsFor } from '../saved.js';
 import { addressOfLabel, type PinWithLabel } from '@pareto/parking/contract';
 import { pendingPartners, remindPartners } from '../domain/carpool.js';
 import { afterAddressFix } from '../domain/address.js';
+import { appealOf } from '@pareto/parking';
 
 const DOC: Record<DocumentKind, [string, string]> = {
   disabilityCard: ['disability card', 'carte de handicap'],
@@ -200,32 +201,34 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
         svc.db.put('requests', { ...base, status: 'granted', history: [...r.history, event(svc, by, action, 'granted', reason)] });
         return doneText(action, 'held', undefined, 'Appeal upheld: the person already holds it');
       }
-      if (!isPermitOffer(offer)) {
-        grantNow(svc, base, by, DECIDED.grantedOnAppeal, action, reason);
-        return doneText(action, 'granted', undefined, 'Appeal upheld: granted');
-      }
-      // A permit: a reserve space if one is free, else the top of the waitlist (Cyprien, 9 Dec).
+      // What upholding gives follows the offer (C2): grant, subsidy, a reserve space else top of the waitlist, or top of the waitlist.
       const cap = appealCapacity(svc, r);
       const today = svc.today();
       const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
       const from = period.from > today ? period.from : today;
       const res = reserveFree(svc.db.all('pools'), svc.db.all('grants'), from, cap.carParkId);
-      if (res.poolId && cap.carParkId) {
+      const outcome = upholdOutcomeOf(offer, { reserveFree: res.poolId ? res.free : 0, ...(cap.carParkId ? { carParkId: cap.carParkId } : {}) });
+      if (outcome === 'grant' || outcome === 'subsidy') {
+        grantNow(svc, base, by, upholdSentence(outcome, offer), action, reason);
+        return doneText(action, outcome === 'subsidy' ? 'subsidy' : 'granted', undefined, outcome === 'subsidy' ? 'Appeal upheld: the subsidy is granted' : 'Appeal upheld: granted');
+      }
+      if (outcome === 'reserve' && res.poolId && cap.carParkId) {
         const cpName = svc.db.get('carParks', cap.carParkId)?.name ?? cap.carParkId;
-        const sentence = DECIDED.reserve(cpName);
+        const sentence = upholdSentence(outcome, offer, cpName);
         const price = offer.price ? offer.price.byCarPark?.[cap.carParkId] ?? offer.price.chf : undefined;
         const next: ParkingRequest = { ...base, status: 'granted', decision: { at: svc.now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, event(svc, by, action, 'granted', reason)] };
         const grant: Grant = { id: `G-${r.id}-appeal`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId: cap.carParkId, poolId: res.poolId, from, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) };
         svc.apply({ request: next, grants: [grant], bookings: [] }, by);
         return doneText(action, 'reserve', { carPark: cpName }, `Appeal upheld: a reserve space at ${cpName}`);
       }
-      const sentence = DECIDED.appealTop;
+      const sentence = upholdSentence('waitlistTop', offer);
       const top = topOfWaitlist(base, svc.db.all('requests'), sentence);
       for (const x of top.shifted) svc.db.put('requests', x);
       const round = r.roundId ? svc.db.get('rounds', r.roundId) : undefined;
       if (round) svc.db.put('rounds', roundWaitlistWithTop(round, top.request.placement!));
       svc.db.put('requests', { ...top.request, decision: { at: svc.now, by, outcome: 'waitlisted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, event(svc, by, action, 'waitlisted', reason)] });
-      return doneText(action, 'waitlist', undefined, 'Appeal upheld: no reserve space free, first on the waitlist');
+      const variant = appealOf(offer).onUphold === 'reserveSpace' ? 'waitlist' : 'waitlistTop';
+      return doneText(action, variant, undefined, variant === 'waitlist' ? 'Appeal upheld: no reserve space free, first on the waitlist' : 'Appeal upheld: first on the waitlist');
     }
     case 'rejectAppeal': {
       const appeal = r.appeal ? { ...r.appeal, outcome: 'rejected' as const, decidedAt: svc.now } : undefined;
