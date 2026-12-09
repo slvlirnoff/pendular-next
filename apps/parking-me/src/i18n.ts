@@ -1,4 +1,5 @@
 import type { Dicts } from '@pareto/parking-ui';
+import { CARPOOL_DICTS } from './i18n-carpool.js';
 
 /**
  * The employee front's words. Keys: m.tab.* tabs, m.<screen>.* screens, m.leg.* trip lines,
@@ -279,4 +280,5 @@ const it: Record<MeKey, string> = {
   'm.barrier.time': 'Tempo di viaggio', 'm.barrier.children': 'Figli', 'm.barrier.schedule': 'Orari di lavoro', 'm.barrier.comfort': 'Comfort', 'm.barrier.cost': 'Costo', 'm.barrier.health': 'Salute', 'm.barrier.weather': 'Meteo', 'm.barrier.other': 'Altro',
 };
 
-export const DICTS: Dicts = { fr, en, de, it };
+// Carpool cards (T3) keep their words in their own file.
+export const DICTS: Dicts = { fr: { ...fr, ...CARPOOL_DICTS.fr }, en: { ...en, ...CARPOOL_DICTS.en }, de: { ...de, ...CARPOOL_DICTS.de }, it: { ...it, ...CARPOOL_DICTS.it } };

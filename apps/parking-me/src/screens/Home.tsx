@@ -3,6 +3,7 @@ import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
 import { formatChf, href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { clock, dayName, heldMode, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HomeMode, type ShownTrip } from '../lib/home.js';
 import { Chip, fmtDay, useAct } from '../lib/ui.js';
+import { CarpoolInvitations } from './Carpool.js';
 
 /**
  * E1: the trip for today or tomorrow that matches what the person holds that day (their space:
@@ -54,6 +55,7 @@ function HomeBody({ h, co, today, pareto, homeEnd }: { h: HomeView; co: CompanyS
           </Chip>
         ))}
       </div>
+      <CarpoolInvitations pendingOnly />
       <Holding day={day} co={co} />
       <div className="me-row me-scroll" role="group" aria-label={t('m.home.otherWays')}>
         {orderChips(day.chips, held).map((c) => (
