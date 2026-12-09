@@ -1,4 +1,5 @@
 /** A6 employees: list, detail, CSV upload with geocoding, the address fix queue, moving a pin. */
+import { afterAddressFix } from '../domain/address.js';
 import type { EmployeeDetail, EmployeeRow, UploadColumn, UploadResult } from '@pareto/parking/contract';
 import type { Employee, GeocodeQuality, Segment, Weekday } from '@pareto/parking/types';
 import { type Service, badRequest } from '../service.js';
@@ -188,8 +189,8 @@ export const employeeRoutes: Handlers = {
     forgetSaved(svc, e.id);
     const rec = await svc.opts.commutes.forEmployee(next, svc.site(next.siteId));
     if (rec) svc.db.put('commutes', rec);
-    // A request waiting on the address leaves the inbox once the pin is set.
-    for (const r of svc.requestsOf(e.id).filter((x) => x.inbox.includes('addressFailed'))) svc.db.put('requests', { ...r, inbox: r.inbox.filter((x) => x !== 'addressFailed') });
+    // A request waiting on the address goes where its offer says once the pin is set (R2).
+    afterAddressFix(svc, e.id, svc.deskWrite(who));
     return detail(svc, next);
   },
 };

@@ -140,7 +140,7 @@ function SaveButtons({ siteId, finder, k }: { siteId: string; finder: InsightsVi
     try {
       const r = await client.call('POST /api/insights/finders/:id/save', { params: { id: finder.id }, query: { siteId }, body: { as, name: finder.name } });
       refresh();
-      setMsg(r.campaign ? { kind: 'campaign', text: t('d.ins.campaignSaved', { name: l(r.campaign.name), n: r.campaign.employeeIds.length }) } : { kind: 'rule', text: t('d.ins.ruleSaved', { name: l(r.rule?.name) }) });
+      setMsg(r.campaign ? { kind: 'campaign', text: t('d.ins.campaignSaved', { name: l(r.campaign.name), n: r.campaign.employeeIds.length }) } : { kind: 'rule', text: t('d.ins.ruleSavedN', { name: l(r.rule?.name), n: finder.count }) });
     } catch (e) {
       setMsg({ kind: 'error', text: errorText(e) });
     }
@@ -162,7 +162,7 @@ function SaveButtons({ siteId, finder, k }: { siteId: string; finder: InsightsVi
           {msg.kind === 'rule' ? (
             <>
               {' '}
-              <a href={href('offers')}>{t('d.ins.openOffers')}</a>
+              <a href={href('rounds')}>{t('d.ins.openRounds')}</a> · <a href={href('offers')}>{t('d.ins.openOffers')}</a>
             </>
           ) : null}
         </span>

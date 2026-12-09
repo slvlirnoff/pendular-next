@@ -180,6 +180,16 @@ function rankUnits(units: Unit[], tier: Tier, seed: number): { sorted: Unit[]; d
   return { sorted, draws };
 }
 
+/**
+ * People already placed in a tier, ranked as the round would rank them (its keys, its score, the
+ * lottery for ties): for history that was not computed by a run, such as the seeded 2026 holders,
+ * so their "Tier 6, rank n" reads like a real round's.
+ */
+export function rankInTier(tier: Tier, people: { request: ParkingRequest; subject: RuleSubject }[], seed: number): { requestId: string; rank: number; key: number | string; score?: Placement['score'] }[] {
+  const units: Unit[] = people.map((p) => ({ members: [{ request: p.request, employeeId: p.request.employeeId, subject: p.subject, tiers: [], wouldTier: null, parts: [], crewKey: null }], crew: false, keys: [], lottery: 0 }));
+  return rankUnits(units, tier, seed).sorted.map((u, i) => ({ requestId: u.members[0]!.request.id, rank: i + 1, key: displayKey(tier.rankedBy[0], u.keys[0] ?? null), ...(u.score ? { score: u.score } : {}) }));
+}
+
 /** Units of a tier: carpool crews whose members are all in the tier take one space together. */
 function unitsOf(cands: Cand[]): Unit[] {
   const byCrew = new Map<string, Cand[]>();

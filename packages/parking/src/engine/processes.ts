@@ -33,6 +33,7 @@ import { freeIn, occupancy, poolFreeSpaces } from './occupancy.js';
 import { evaluate } from './rules.js';
 import { each, L, num } from './text.js';
 import { fmtChf } from '../format.js';
+import { invoiceOf, itemCapOf, oneOffPeriod, routeOf } from './routing.js';
 
 const NOT_ELIGIBLE = L('Pas accessible', 'Not eligible', 'Nicht berechtigt', 'Non ammesso');
 const TO_CHECK = L(
@@ -80,7 +81,19 @@ function sameMonth(request: ParkingRequest, offer: Offer, from: IsoDate, to: Iso
 }
 
 function periodOf(request: ParkingRequest, offer: Offer, ctx: ProcessContext): { from: IsoDate; to: IsoDate } {
+  if (offer.calendar.period === 'oneOff' && offer.type === 'bikeSubsidy') return oneOffPeriod(offer, invoiceOf(request.proofs)?.documentDate ?? request.period?.from, today(ctx));
   return request.period ?? defaultPeriod(offer, today(ctx));
+}
+
+/** A bike subsidy is once every n years: refused when one was granted less than n years before this one starts. */
+function bikeAgain(request: ParkingRequest, offer: Offer, ctx: ProcessContext): ProcessResult | null {
+  const every = offer.subsidy?.everyYears ?? 0;
+  const { from } = periodOf(request, offer, ctx);
+  const recent = ctx.grants.find((g) => g.employeeId === request.employeeId && g.offerId === offer.id && g.requestId !== request.id && !(g.endedOn && g.endedOn < g.from) && addYears(g.from, every) > from);
+  if (!recent) return null;
+  const again = addYears(recent.from, every);
+  const why = each((l) => `${NOT_ELIGIBLE[l]}: ${{ fr: `déjà accordé le ${recent.from}, à nouveau dès le ${again}`, en: `already granted on ${recent.from}, again from ${again}`, de: `bereits am ${recent.from} erteilt, wieder ab ${again}`, it: `già concesso il ${recent.from}, di nuovo dal ${again}` }[l]}.`);
+  return { request: decide(request, ctx.now, 'refused', why), grants: [], bookings: [] };
 }
 
 const GRANTED = L('Accordé', 'Granted', 'Erteilt', 'Concesso');
@@ -177,15 +190,14 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
       break;
     }
     case 'bikeSubsidy': {
-      const every = offer.subsidy?.everyYears ?? 0;
-      const recent = ctx.grants.find((g) => g.employeeId === request.employeeId && g.offerId === offer.id && addYears(g.from, every) > from);
-      if (recent) {
-        const again = addYears(recent.from, every);
-        const why = each((l) => `${NOT_ELIGIBLE[l]}: ${{ fr: `déjà accordé le ${recent.from}, à nouveau dès le ${again}`, en: `already granted on ${recent.from}, again from ${again}`, de: `bereits am ${recent.from} erteilt, wieder ab ${again}`, it: `già concesso il ${recent.from}, di nuovo dal ${again}` }[l]}.`);
-        return { request: decide(request, now, 'refused', why), grants: [], bookings: [] };
-      }
-      const amount = offer.subsidy?.fixedChf ?? offer.subsidy?.capChf ?? 0;
-      grant = { ...base, kind: 'subsidy', subsidyChf: amount };
+      const again = bikeAgain(request, offer, ctx);
+      if (again) return again;
+      // The period runs from the invoice date (R2, A9-02); the amount is the invoice's, up to the item's cap.
+      const inv = invoiceOf(request.proofs);
+      const period = oneOffPeriod(offer, inv?.documentDate, today(ctx));
+      const cap = itemCapOf(offer, inv?.item);
+      const amount = offer.subsidy?.fixedChf ?? (inv?.amountChf !== undefined && cap !== undefined ? Math.min(inv.amountChf, cap) : cap) ?? 0;
+      grant = { ...base, from: period.from, to: period.to, kind: 'subsidy', subsidyChf: amount };
       break;
     }
     case 'mobilityBudget':
@@ -448,6 +460,58 @@ export function runDeskReview(request: ParkingRequest, ctx: ProcessContext): Pro
   const next = decide(request, ctx.now, 'needsCheck', sentence, { inbox: [...new Set([...request.inbox, ...reasons])], dueOn: request.dueOn ?? due });
   if (!ev.pass) next.history.push({ at: ctx.now, by: 'system', kind: 'note', text: ev.failing.map((f) => f.en ?? f.fr).join('; ') || 'needs a check' });
   return { request: next, grants: [], bookings: [] };
+}
+
+// --- Desk checks the document first (R2) -------------------------------------------------------
+
+const CHECK_FIRST = {
+  fr: (d: string) => `Le bureau mobilité vérifie votre justificatif d’ici au ${d}, puis accorde la demande.`,
+  en: (d: string) => `The mobility desk checks your document by ${d}, then grants the request.`,
+  de: (d: string) => `Das Mobilitätsbüro prüft Ihren Beleg bis am ${d} und erteilt dann das Gesuch.`,
+  it: (d: string) => `L’ufficio mobilità verifica il documento entro il ${d}, poi concede la richiesta.`,
+};
+
+/**
+ * An instant offer whose proof is checked before granting (bike invoice, `proofTiming: before`):
+ * eligibility first (refused at once when the rules fail), then the inbox with the document to
+ * check and a due date. The desk's "Proof valid" grants it.
+ */
+export function runCheckFirst(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
+  const offer = offerOf(ctx, request.offerId);
+  const ev = evaluate(offer.eligibility, subjectWith(ctx, request));
+  if (!ev.pass && !ev.needsCheck.length) return { request: decide(request, ctx.now, 'refused', refusedFor(ev.failing)), grants: [], bookings: [] };
+  if (offer.type === 'bikeSubsidy') {
+    const again = bikeAgain(request, offer, ctx);
+    if (again) return again;
+  }
+  let due = today(ctx);
+  for (let i = 0; i < DESK_REVIEW_WORKING_DAYS; i++) due = nextWorkingDay(due);
+  const inbox: InboxReason[] = [...new Set([...request.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck' as const])];
+  return { request: decide(request, ctx.now, 'needsCheck', each((l) => CHECK_FIRST[l](due)), { inbox, dueOn: request.dueOn ?? due }), grants: [], bookings: [] };
+}
+
+/**
+ * Runs a request through the process its route names (`routeOf`): instant (with or without a
+ * spot check, carpool after its partners), the desk checking the document first, desk review,
+ * first come. Requests for a tiered round are placed in their round by the caller.
+ */
+export function runRoute(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
+  const offer = offerOf(ctx, request.offerId);
+  switch (routeOf(offer)) {
+    case 'instant':
+    case 'instantSpotCheck':
+    case 'partners':
+      return runInstant(request, ctx);
+    case 'deskChecksFirst':
+      return runCheckFirst(request, ctx);
+    case 'firstCome':
+      return runFirstCome(request, ctx);
+    case 'deskReview':
+      return runDeskReview(request, ctx);
+    case 'round':
+    case 'lateWaitlist':
+      throw new Error(`${offer.id} is decided in a round: place the request in its round`);
+  }
 }
 
 // --- Waitlist --------------------------------------------------------------------------------------

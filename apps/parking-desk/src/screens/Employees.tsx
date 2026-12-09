@@ -4,7 +4,7 @@ import type { EmployeeList, FixQueueItem, UploadColumn, UploadResult } from '@pa
 import { DataAge, formatChf, href, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
-import { useAction, useCompany, useReadOnly, useStaff } from '../lib/data.js';
+import { useAction, useCompany, useReadOnly, useRoWhy, useStaff } from '../lib/data.js';
 import { fmtDate, fmtNum } from '../lib/format.js';
 import { guessColumn, NEEDED_COLUMNS, uploadLines } from '../lib/upload.js';
 import { fmtRatio } from '@pareto/parking';
@@ -326,6 +326,7 @@ function Upload({ onClose }: { onClose(): void }) {
 /** Everyone, filtered by site, segment, geocoding, department or a search; one opens below. */
 function StaffTable() {
   const { t, lang } = useI18n();
+  const roWhy = useRoWhy();
   const company = useCompany();
   const [f, setF] = useState<{ siteId?: string; segment?: Segment; quality?: GeocodeQuality; q?: string; page: number }>({ page: 1 });
   const res = useRoute('GET /api/employees', { query: { ...f, pageSize: PAGE } });
@@ -366,7 +367,7 @@ function StaffTable() {
       <Show res={res}>
         {(l) => (
           <>
-            {l.rows.length ? <DataAge employeeIds={l.rows.map((r) => r.id)} what={['commute', 'pareto']} data={undefined} label={t('c.data.list', { n: l.rows.length })} style={{ padding: '0 16px 10px' }} /> : null}
+            {l.rows.length ? <DataAge employeeIds={l.rows.map((r) => r.id)} names={Object.fromEntries(l.rows.map((r) => [r.id, r.name]))} disabledWhy={roWhy} what={['commute', 'pareto']} data={undefined} label={t('c.data.list', { n: l.rows.length })} style={{ padding: '0 16px 10px' }} /> : null}
             <div style={{ overflowX: 'auto' }}>
               <table className="pd-table">
                 <thead>
@@ -456,6 +457,7 @@ function EmployeePanel({ id }: { id: string }) {
   const year = clock.state === 'ok' ? Number(clock.data.now.slice(0, 4)) : undefined;
   const d8 = (x: string | undefined) => fmtDate(x, lang, year);
   const res = useRoute('GET /api/employees/:id', { params: { id } });
+  const roWhy = useRoWhy();
   const offers = useRoute('GET /api/offers', {});
   const name = (oid: string) => (offers.state === 'ok' ? l(offers.data.offers.find((o) => o.id === oid)?.name) || oid : oid);
   return (
@@ -468,7 +470,7 @@ function EmployeePanel({ id }: { id: string }) {
               <b>
                 {d.employee.home.address}, {d.employee.home.postcode} {d.employee.home.town}
               </b>
-              <DataAge employeeId={d.employee.id} what={['commute', 'pareto', 'trips']} data={c ?? null} style={{ marginTop: 4 }} />
+              <DataAge employeeId={d.employee.id} what={['commute', 'pareto', 'trips']} data={c ?? null} style={{ marginTop: 4 }} disabledWhy={roWhy} />
               {c ? (
                 <table className="pd-table" style={{ marginTop: 6 }}>
                   <tbody>

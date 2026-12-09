@@ -2,7 +2,7 @@
  * The typed client in React: one client per app, the demo user from the role switcher, and a
  * small hook to load a route.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createClient, type Api, type CallArgs, type ParkingClient, type RouteKey } from '@pareto/parking/contract';
 import { setFormatToday } from '@pareto/parking/format';
 import { isMockMode, mockFetch } from './mock.js';
@@ -67,9 +67,16 @@ export function useRoute<K extends RouteKey>(key: K, args: CallArgs<K>): Loaded<
   const { client, user, version } = useApi();
   const [res, setRes] = useState<Loaded<Api[K]['res']>>({ state: 'loading' });
   const dep = JSON.stringify(args);
+  // What the shown data was loaded for. After a save only `version` moves: keep showing the data
+  // while it reloads, so the screen (and the "Saved: …" line it just wrote) is not unmounted (R5).
+  const loadedFor = useRef<string | null>(null);
   useEffect(() => {
     let live = true;
-    setRes({ state: 'loading' });
+    const same = `${key}|${dep}|${user}`;
+    if (loadedFor.current !== same) {
+      loadedFor.current = same;
+      setRes({ state: 'loading' });
+    }
     client.call(key, args).then(
       (data) => live && setRes({ state: 'ok', data }),
       (error: Error) => live && setRes({ state: 'error', error }),

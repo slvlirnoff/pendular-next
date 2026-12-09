@@ -267,7 +267,8 @@ describe('desk decisions and employee requests', () => {
     const ask = await call('POST', '/api/desk/decide', DESK, { requestIds: [NINA_BIKE], decision: 'askDocument', document: 'bikeInvoice' });
     expect(ask.body.updated[0]).toMatchObject({ status: 'needsCheck', inbox: ['proofToCheck'] });
     const no = await call('POST', '/api/desk/decide', DESK, { requestIds: [NINA_BIKE], decision: 'refuse', reason: 'The invoice is for a car rack' });
-    expect(no.body.updated[0].decision.sentence.en).toBe('Not granted: The invoice is for a car rack');
+    // The reason is the decision's, not part of its sentence: the card shows it once (R3).
+    expect(no.body.updated[0].decision).toMatchObject({ reason: 'The invoice is for a car rack', sentence: { en: 'Not granted by the mobility desk.' } });
     expect((await call('POST', `/api/me/requests/${NINA_BIKE}/appeal`, 'E-0001', { text: 'x' })).status).toBe(404);
     const appeal = await call('POST', `/api/me/requests/${NINA_BIKE}/appeal`, 'E-0007', { text: 'Here is the right invoice', proofs: [{ kind: 'bikeInvoice', fileName: 'facture2.pdf' }] });
     expect(appeal.body).toMatchObject({ status: 'needsCheck', inbox: ['appeal'] });

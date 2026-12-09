@@ -3,7 +3,8 @@
  * asks for, the price line, and what is still missing before sending.
  */
 import { offerWindow, type CreateRequestBody, type MyOffer, type ProofInput } from '@pareto/parking/contract';
-import type { DocumentKind, Grant, Localized, Offer } from '@pareto/parking';
+import { itemCapOf, oneOffPeriod } from '@pareto/parking';
+import type { DocumentKind, Grant, Localized, Offer, ProofItem } from '@pareto/parking';
 
 /** Where asking for an offer happens: the request form, or the book screen for days. */
 export type AskWhere = 'form' | 'book' | 'release' | 'none';
@@ -52,7 +53,14 @@ export interface RequestForm {
   date: string;
   /** A switch (PT subsidy instead of a permit): the start date picked, any date from tomorrow. */
   start: string;
+  /** Bike subsidy (R2): what was bought (its cap) and the invoice date (the 3 years run from it). */
+  item: '' | 'bike' | 'ebike';
+  invoiceDate: string;
 }
+
+/** The items a bike subsidy asks about, with the cap of each. */
+export const bikeItems = (o: Offer): { item: 'bike' | 'ebike'; cap: number | undefined }[] =>
+  o.type === 'bikeSubsidy' ? (['bike', 'ebike'] as const).map((item) => ({ item, cap: itemCapOf(o, item) })) : [];
 
 export const emptyForm = (o: Offer, today: string): RequestForm => ({
   carParkId: o.carParkIds[0] ?? '',
@@ -65,6 +73,8 @@ export const emptyForm = (o: Offer, today: string): RequestForm => ({
   visitor: '',
   date: today,
   start: defaultPeriod(o, today)?.from ?? today,
+  item: '',
+  invoiceDate: today,
 });
 
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -127,6 +137,8 @@ export function missing(m: MyOffer, f: RequestForm, giving: GiveUp[] = givesUpFr
   for (const d of documentsAsked(o, f)) if (!f.proofs.some((p) => p.kind === d)) out.push(`m.form.miss.doc.${d}`);
   if (canPickStart(o) && m.earliestStart && !(f.start >= m.earliestStart)) out.push('m.form.miss.start');
   if (needsTick(m, giving) && !f.understood) out.push('m.form.miss.understood');
+  if (o.type === 'bikeSubsidy' && !f.item) out.push('m.form.miss.item');
+  if (o.type === 'bikeSubsidy' && !/^\d{4}-\d{2}-\d{2}$/.test(f.invoiceDate)) out.push('m.form.miss.invoiceDate');
   if (o.type === 'visitor' && !f.visitor.trim()) out.push('m.form.miss.visitor');
   if (o.type === 'visitor' && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) out.push('m.form.miss.date');
   return out;
@@ -138,7 +150,10 @@ export const normalPlate = (p: string): string => p.trim().toUpperCase().replace
 
 export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRequestBody {
   const o = m.offer;
-  const period = canPickStart(o) && f.start ? periodFrom(f.start) : defaultPeriod(o, today);
+  // A bike subsidy runs from the invoice date (R2, A9-02), not today to today.
+  const bike = o.type === 'bikeSubsidy';
+  const period = bike ? oneOffPeriod(o, f.invoiceDate || undefined, today) : canPickStart(o) && f.start ? periodFrom(f.start) : defaultPeriod(o, today);
+  const proofs = bike ? f.proofs.map((p) => (p.kind === 'bikeInvoice' ? { ...p, ...(f.item ? { item: f.item as ProofItem } : {}), ...(f.invoiceDate ? { documentDate: f.invoiceDate } : {}) } : p)) : f.proofs;
   const declared: CreateRequestBody['declared'] = {};
   if (o.declaredFields.includes('dependants')) declared.dependants = f.dependants;
   if (o.declaredFields.includes('reducedMobility')) declared.reducedMobility = f.reducedMobility;
@@ -149,7 +164,7 @@ export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRe
     ...(period ? { period } : {}),
     ...(o.carParkIds.length ? { carParkId: f.carParkId || o.carParkIds[0]! } : {}),
     declared,
-    ...(f.proofs.length ? { proofs: f.proofs } : {}),
+    ...(proofs.length ? { proofs } : {}),
     ...(f.partners.length ? { carpoolPartnerIds: f.partners } : {}),
     ...(f.plate.trim() ? { plate: normalPlate(f.plate) } : {}),
     ...(f.understood ? { acknowledgedGivesUp: true } : {}),

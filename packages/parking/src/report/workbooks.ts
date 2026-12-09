@@ -27,11 +27,16 @@ const WHY: Record<string, string> = { permit: 'Permit', booking: 'Booking', visi
 const PART: Record<string, string> = { full: 'Full day', am: 'Morning', pm: 'Afternoon', shift: 'Shift' };
 
 /** Access-control list: one sheet per car park, sorted by arrival time then plate. */
-export function accessWorkbook(rows: AccessRow[], meta: { date: string; generatedAt: string; company: string }): Uint8Array {
-  const byPark = new Map<string, AccessRow[]>();
-  for (const r of rows) byPark.set(r.carParkId, [...(byPark.get(r.carParkId) ?? []), r]);
-  const sheets: Sheet[] = [...byPark.entries()].map(([, rs]) => ({
-    name: rs[0]!.carParkName,
+export function accessWorkbook(rows: AccessRow[], meta: { date: string; generatedAt: string; company: string; /** One sheet each, in this order, even with nobody expected (R5). */ carParks?: { id: string; name: string }[] }): Uint8Array {
+  const byPark = new Map<string, { name: string; rows: AccessRow[] }>();
+  for (const cp of meta.carParks ?? []) byPark.set(cp.id, { name: cp.name, rows: [] });
+  for (const r of rows) {
+    const p = byPark.get(r.carParkId) ?? { name: r.carParkName, rows: [] };
+    p.rows.push(r);
+    byPark.set(r.carParkId, p);
+  }
+  const sheets: Sheet[] = [...byPark.values()].map(({ name, rows: rs }) => ({
+    name,
     columns: [
       { header: 'Date', type: 'date' },
       { header: 'Expected arrival', type: 'time' },
@@ -61,6 +66,7 @@ export function accessWorkbook(rows: AccessRow[], meta: { date: string; generate
       ['Who is on it', 'Permit holders who did not release the day, carpool crews (one line a crew member), granted bookings and visitors.'],
       ['Expected arrival', "The person's usual start (their shift's start for shift workers); the slot's start for a half-day or slot booking. Visitors: not known."],
       ['One line a person', 'A person with two bookings for the same day and slot is listed once.'],
+      ['Car parks', 'One sheet per car park, also when nobody is expected there.'],
       ['Source', 'Pendular, GET /api/occupancy/gate (A7 gate list).'],
     ],
   });

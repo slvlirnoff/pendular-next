@@ -155,6 +155,16 @@ describe('saved data (T9)', () => {
     expect((await call('POST', `/api/employees/${PLAIN}/refresh`, 'E-0001', {})).status).toBe(403);
   });
 
+  it('R5: a refresh says whether the answer changed from what was saved', async () => {
+    const call = client(fakeLive().source);
+    const first = await call('POST', `/api/employees/${PLAIN}/refresh`, DESK, { what: ['pareto', 'trips'], dates: ['2026-12-10'] });
+    expect(first.body.refreshed.map((x: any) => x.changed)).toEqual([true, true]);
+    expect(first.body.changed).toBe(true);
+    const again = await call('POST', `/api/employees/${PLAIN}/refresh`, DESK, { what: ['pareto', 'trips'], dates: ['2026-12-10'] });
+    expect(again.body.refreshed.map((x: any) => x.changed)).toEqual([false, false]);
+    expect(again.body.changed).toBe(false);
+  });
+
   it('moving the pin forgets the trips saved for the old home', async () => {
     const { source, calls } = fakeLive();
     const call = client(source);

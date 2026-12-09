@@ -36,6 +36,20 @@ describe('T10 exports as XLSX and the PDF report', () => {
     expect((await file('/api/exports/access.xlsx?carParkId=nowhere')).status).toBe(404);
   });
 
+  it('R5: access list for a later day, one sheet per car park even when empty; gate list for that day', async () => {
+    const parks = (await json('/api/company')).carParks as { id: string; name: string }[];
+    const f = await file('/api/exports/access.xlsx?date=2026-12-11');
+    const { sheets } = readXlsx(f.bytes);
+    expect(sheets.map((x) => x.name)).toEqual([...parks.map((p) => p.name), 'Notes']);
+    // Fri 11 Dec: the visitor M. Dupont (run 2, A10-02) is on the gate list and on the workbook.
+    const gates = await Promise.all(parks.map((p) => json(`/api/occupancy/gate?carParkId=${p.id}&date=2026-12-11`)));
+    expect(gates.every((g) => g.date === '2026-12-11')).toBe(true);
+    const visitors = gates.flatMap((g) => g.rows.filter((r: { visitor?: string }) => r.visitor));
+    expect(visitors.length).toBeGreaterThan(0);
+    const all = sheets.slice(0, -1).flatMap((x) => values(x).slice(1));
+    expect(all.length).toBe(gates.reduce((a, g) => a + g.rows.length, 0));
+  });
+
   it('payroll: sums match the CSV and the finance screen', async () => {
     const f = await file('/api/exports/payroll.xlsx?month=2026-11');
     expect(f.type).toBe(XLSX);

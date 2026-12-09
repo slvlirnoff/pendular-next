@@ -20,19 +20,19 @@ const NINA_BIKE = byReason('proofToCheck', 'E-0007')[0]!;
 const DANIEL_QUOTA = byReason('quota')[0]!;
 const [SPOT, SPOT2, SPOT3] = byReason('spotCheck') as [string, string, string];
 
-type Call = <T = any>(method: string, path: string, body?: unknown) => Promise<{ status: number; body: T }>;
+type Call = <T = any>(method: string, path: string, body?: unknown, as?: string) => Promise<{ status: number; body: T }>;
 
 function realApi(): Call {
   const app = createApp(fx);
-  return async (method, path, body) => {
-    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': DESK }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  return async (method, path, body, as = DESK) => {
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': as }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, body: (await res.json()) as any };
   };
 }
 function mockApi(): Call {
   const api = createFixtureApi(fx);
-  return async (method, path, body) => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': DESK }, ...(body !== undefined ? { body } : {}) });
+  return async (method, path, body, as = DESK) => {
+    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': as }, ...(body !== undefined ? { body } : {}) });
     return { status: res.status, body: res.body as any };
   };
 }
@@ -134,18 +134,46 @@ describe.each([
     expect((await decide(call, { requestIds: [DANIEL_QUOTA], decision: 'refuseDays', days: rest })).rejected).toHaveLength(1);
     const b = await decide(call, { requestIds: [DANIEL_QUOTA], decision: 'refuseDays', days: rest, reason: 'Over your quota this month' });
     expect(b.updated[0]!.status).toBe('granted');
-    expect(b.updated[0]!.dates).toEqual([d1]);
+    // R1: the asked days stay on the request, each with its own state.
+    expect(b.updated[0]!.dates).toEqual([d1, ...rest]);
     expect(await inboxIds(call)).not.toContain(DANIEL_QUOTA);
   });
 
-  it('fixes an address from the request, then the desk decides it', async () => {
+  it('R1 (A5-02): allow 11, refuse 14: 11 stays granted and on the calendar; a decided day is not decided again', async () => {
     const call = make();
+    const t = (await request(call, DANIEL_QUOTA)).task!;
+    expect(t.quotaDays!.every((q) => q.state === 'waiting')).toBe(true);
+    const [d1, d2] = t.quotaDays!.map((q) => q.date) as [string, string];
+    await decide(call, { requestIds: [DANIEL_QUOTA], decision: 'allowOverQuota', days: [d1] });
+    const mid = (await request(call, DANIEL_QUOTA)).task!.quotaDays!;
+    expect(mid.find((q) => q.date === d1)).toMatchObject({ state: 'allowed', by: DESK });
+    expect(mid.find((q) => q.date === d2)!.state).toBe('waiting');
+    // The old desk card sent every day ticked: the allowed day is refused by name.
+    const both = await decide(call, { requestIds: [DANIEL_QUOTA], decision: 'refuseDays', days: [d1, d2], reason: 'Full that week' });
+    expect(both.updated).toHaveLength(0);
+    expect(both.rejected[0]!.why).toMatch(new RegExp(`dayDecided: ${d1} is already allowed`));
+    // Without days: the waiting ones only.
+    const rest = await decide(call, { requestIds: [DANIEL_QUOTA], decision: 'refuseDays', reason: 'Full that week' });
+    expect(rest.updated[0]!.status).toBe('granted');
+    expect(rest.updated[0]!.decision!.sentence.en).toContain(`Not granted: ${d2}`);
+    const end = await call<RequestDetail>('GET', `/api/requests/${DANIEL_QUOTA}`).then((r) => r.body);
+    expect(end.request.history.filter((h) => h.action === 'refuseDays').at(-1)!.days).toEqual([d2]);
+    const cal = await call<{ days: { date: string; mine: { state: string } }[] }>('GET', `/api/me/calendar?month=${d1.slice(0, 7)}&carParkId=lhq-garage`, undefined, 'E-0019');
+    expect(cal.body.days.find((d) => d.date === d1)!.mine.state).toBe('booked');
+    expect(cal.body.days.find((d) => d.date === d2)!.mine.state).toBe('none');
+  });
+
+  it('fixes an address: the yearly permit goes back to its round with its original date (R2, B2-03)', async () => {
+    const call = make();
+    const before = (await request(call, JONAS_ADDRESS)).request;
     expect((await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress' })).rejected).toHaveLength(1);
-    const d = await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress', location: { lat: 46.53, lon: 6.6 } });
-    expect(d.done?.[0]?.text.key).toBe('desk.done.fixAddress.decide');
+    const d = await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress', location: { lat: 46.5196, lon: 6.6752, label: 'Chemin du Blessoney 12, 1092 Belmont-sur-Lausanne' } });
+    expect(d.done?.[0]?.text.key).toBe('desk.done.fixAddress.round');
     const r = await request(call, JONAS_ADDRESS);
-    expect(r.employee.home.quality).toBe('exact');
-    expect(r.request.inbox).toEqual(['manualProcess']);
+    expect(r.employee.home).toMatchObject({ quality: 'exact', address: 'Chemin du Blessoney 12', postcode: '1092', town: 'Belmont-sur-Lausanne' });
+    expect(r.request).toMatchObject({ status: 'submitted', inbox: [], roundId: 'round-yearly-2027-lhq', createdAt: before.createdAt });
+    expect(r.request.late).toBeFalsy();
+    expect(await inboxIds(call)).not.toContain(JONAS_ADDRESS);
   });
 
   it('bulk refusals need a reason; processed items leave the inbox', async () => {
@@ -195,5 +223,42 @@ describe('appeal helpers', () => {
   });
   it('offers in bulk only what every picked item has', () => {
     expect(sharedActions([{ expectedActions: ['receiptOk', 'withdraw'] }, { expectedActions: ['proofValid', 'withdraw'] }])).toEqual(['withdraw']);
+  });
+});
+
+describe.each([
+  ['parking API', realApi],
+  ['fixture API (mock mode)', mockApi],
+])('R1 over the quota on the %s', (_name, make) => {
+  it('A5-01: Daniel (8 of 8) asks three more days: all go to the desk as one Quota request', async () => {
+    const call = make();
+    const before = (await call<{ quota: { perMonth: number; used: number } }>('GET', '/api/me/calendar?month=2026-12&carParkId=lhq-garage', undefined, 'E-0019')).body.quota;
+    expect(before.used).toBeGreaterThanOrEqual(before.perMonth);
+    const days = ['2026-12-21', '2026-12-22', '2026-12-23'];
+    const res = await call<{ status: string; requestId?: string; roundId?: string }[]>('POST', '/api/me/bookings', { carParkId: 'lhq-garage', dates: days, part: 'full' }, 'E-0019');
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(3);
+    expect(res.body.every((b) => b.status === 'requested' && !b.roundId)).toBe(true);
+    const ids = new Set(res.body.map((b) => b.requestId));
+    expect(ids.size).toBe(1);
+    const t = (await request(call, [...ids][0]!)).task!;
+    expect(t.reasons).toContain('quota');
+    expect(t.quotaDays!.map((q) => q.date)).toEqual(days);
+  });
+
+  it('splits a save: days within what is left go to the round, the rest to the desk', async () => {
+    const call = make();
+    // Someone with days left: 2 left, asks 3.
+    const who = 'E-0005';
+    const q = (await call<{ quota: { perMonth: number; used: number } }>('GET', '/api/me/calendar?month=2027-01&carParkId=lhq-garage', undefined, who)).body.quota;
+    const left = q.perMonth - q.used;
+    const days = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15'].slice(0, left + 1);
+    const res = await call<{ status: string; requestId?: string; date: string }[]>('POST', '/api/me/bookings', { carParkId: 'lhq-garage', dates: days, part: 'full' }, who);
+    expect(res.status).toBe(200);
+    const inbox = await call<Inbox>('GET', '/api/desk/inbox');
+    const quotaReqs = inbox.body.items.filter((i) => i.reasons.includes('quota') && res.body.some((b) => b.requestId === i.requestId));
+    expect(quotaReqs).toHaveLength(1);
+    const t = (await request(call, quotaReqs[0]!.requestId)).task!;
+    expect(t.quotaDays!.map((x) => x.date)).toEqual([days.at(-1)]);
   });
 });

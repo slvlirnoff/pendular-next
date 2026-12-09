@@ -31,3 +31,28 @@ describe('DataAge (T9)', () => {
     for (const l of ['fr', 'de', 'it'] as const) expect(keys(l)).toEqual(keys('en'));
   });
 });
+
+describe('list refresh report (R5, B6-01)', () => {
+  it('says per person: updated, unchanged or failed and why', async () => {
+    const { refreshReport } = await import('../src/components/DataAge.js');
+    const r = refreshReport(
+      [
+        { employeeId: 'E-1', refreshed: [{ what: 'pareto', fetchedAt: 'x', source: 'live' }], unavailable: [{ what: 'commute', why: 'error' }] },
+        { employeeId: 'E-2', refreshed: [{ what: 'pareto', fetchedAt: 'x', source: 'saved' }], unavailable: [] },
+        { employeeId: 'E-3', refreshed: [], unavailable: [{ what: 'pareto', why: 'noAddress' }] },
+        { employeeId: 'E-4', refreshed: [], unavailable: [{ what: 'pareto', why: 'error', message: 'timeout' }] },
+      ],
+      t,
+    );
+    expect(r.updated).toEqual(['E-1']);
+    expect(r.unchanged).toEqual(['E-2']);
+    expect(r.failed).toEqual([
+      { employeeId: 'E-3', why: 'No home location on file yet.' },
+      { employeeId: 'E-4', why: 'Could not fetch: timeout' },
+    ]);
+    expect(t('c.data.report', { u: 1, s: 1, f: 2 })).toBe('1 updated · 1 unchanged · 2 failed');
+    // X0: fetched again but the same as saved counts as unchanged.
+    expect(refreshReport([{ employeeId: 'E-5', refreshed: [{ what: 'pareto', fetchedAt: 'x', source: 'live', changed: false }], unavailable: [], changed: false }], t).unchanged).toEqual(['E-5']);
+    expect(refreshReport([{ employeeId: 'E-6', refreshed: [{ what: 'pareto', fetchedAt: 'x', source: 'live', changed: true }], unavailable: [], changed: true }], t).updated).toEqual(['E-6']);
+  });
+});

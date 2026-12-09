@@ -5,6 +5,7 @@
  */
 import type { Chf, DocumentKind, Employee, Offer, Proof, ProofItem } from './types.js';
 import { fmtChf } from './format.js';
+import { itemCapOf } from './engine/routing.js';
 
 export type ProofMime = 'application/pdf' | 'image/jpeg' | 'image/png';
 export const PROOF_MIMES: ProofMime[] = ['application/pdf', 'image/jpeg', 'image/png'];
@@ -52,11 +53,6 @@ export const base64Size = (b64: string): number => {
 
 // --- what the desk pays --------------------------------------------------------------------------
 
-/**
- * Per item caps of the bike subsidy, from its description ("CHF 300 for a bike, 600 for an
- * e-bike"); the offer data only has the overall cap. A guess until offers carry per-item caps.
- */
-const BIKE_ITEM_CAP: Partial<Record<ProofItem, Chf>> = { bike: 300 };
 
 export interface Payable {
   /** What the desk pays for this document. */
@@ -74,8 +70,7 @@ export function payableFor(offer: Pick<Offer, 'type' | 'subsidy'>, proof: Pick<P
   if (!s || proof.amountChf === undefined || !Number.isFinite(proof.amountChf)) return null;
   if (s.fixedChf !== undefined) return { chf: s.fixedChf, beforeCapChf: s.fixedChf, capped: false };
   const share = s.pct !== undefined ? (proof.amountChf * s.pct) / 100 : proof.amountChf;
-  const itemCap = offer.type === 'bikeSubsidy' && proof.item ? BIKE_ITEM_CAP[proof.item] : undefined;
-  const cap = itemCap ?? s.capChf;
+  const cap = itemCapOf(offer, proof.item);
   const before = Math.round(share * 100) / 100;
   const chf = cap !== undefined ? Math.min(before, cap) : before;
   return { chf, beforeCapChf: before, ...(cap !== undefined ? { capChf: cap } : {}), ...(s.pct !== undefined ? { pct: s.pct } : {}), capped: cap !== undefined && before > cap };

@@ -56,6 +56,13 @@ export function useReadOnly(): boolean {
   return me.state === 'ok' ? (me.data.kind === 'desk' ? me.data.user.readOnly : true) : true;
 }
 
+/** Why an action is off for a read-only desk user (HR, finance), for its tooltip; undefined otherwise (R5). */
+export function useRoWhy(): string | undefined {
+  const readOnly = useReadOnly();
+  const { t } = useI18n();
+  return readOnly ? t('d.ro.inline') : undefined;
+}
+
 export function useCompany(): CompanySetup | null {
   const res = useRoute('GET /api/company', {});
   return res.state === 'ok' ? res.data : null;
