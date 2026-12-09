@@ -1,0 +1,73 @@
+/* Desk reports A7 to A10 (W5). Built on the Pendular tokens of @pareto/parking-ui. */
+.rp-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+.rp-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.rp-field { display: inline-flex; flex-direction: column; gap: 4px; }
+.rp-weeknav { display: inline-flex; gap: 4px; }
+.rp-weeknav .pd-btn { padding: 6px 10px; min-height: 32px; }
+.rp-filters .pd-btn { min-height: 32px; padding: 6px 12px; }
+.rp-toggle button { padding: 7px 10px; font-size: 12px; }
+.pd-btn:disabled { opacity: 0.5; cursor: default; }
+.rp-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.rp-main { flex: 3 1 460px; min-width: 0; }
+.rp-side { flex: 2 1 280px; min-width: 0; }
+.rp-grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; align-items: start; }
+.rp-cardhead { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.rp-cardhead h2 { margin-right: auto; }
+.rp-scroll { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+.rp-foot { padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.rp-total td { font-weight: 700; border-bottom: 0; }
+.rp-empty { margin: 4px 0; }
+.rp-h3 { font-size: 13px; margin-top: 8px; }
+
+/* Legends and swatches: colour always comes with a name. */
+.rp-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-muted); align-items: center; }
+.rp-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.rp-ramp { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--text-muted); margin-left: auto; }
+
+/* A7 heat table. */
+.rp-heat td.rp-cell { text-align: center; font-variant-numeric: tabular-nums; cursor: default; border-left: 2px solid var(--surface); }
+.rp-heat th[aria-current='date'] { color: var(--accent); }
+.rp-heat .rp-pool { white-space: nowrap; font-weight: 600; }
+.rp-dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin: 0; }
+.rp-dl dt { color: var(--text-muted); }
+.rp-dl dd { margin: 0; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Horizontal bars with a name and a value. */
+.rp-bars { display: flex; flex-direction: column; gap: 10px; }
+.rp-barrow { display: grid; grid-template-columns: minmax(110px, 160px) 1fr auto; gap: 10px; align-items: center; }
+.rp-barrow .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Charts. */
+.rp-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.rp-axis { font-size: 10px; fill: var(--text-subtle); }
+.rp-val { font-size: 11px; font-weight: 600; fill: var(--text); }
+.rp-hit { cursor: pointer; }
+.rp-tip { position: fixed; z-index: 50; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: 0 4px 16px rgba(20, 23, 26, 0.12); padding: 8px 10px; font-size: 12px; max-width: 280px; }
+
+/* A10 stacked bars. */
+.rp-views { display: flex; flex-direction: column; gap: 14px; }
+.rp-viewrow { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: start; }
+.rp-vname { font-weight: 600; font-size: 13.5px; }
+.rp-stack-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rp-stack { display: flex; height: 22px; gap: 2px; border-radius: 4px; overflow: hidden; }
+.rp-stack > span { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; outline-offset: -2px; }
+.rp-stack > span i { font-style: normal; font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 0 2px rgba(0, 0, 0, 0.35); }
+.rp-gap { background: var(--signal-tint); color: var(--signal); border-radius: var(--r-md); padding: 10px 12px; font-size: 13px; }
+.rp-gap a { color: inherit; font-weight: 600; }
+
+/* A9. */
+.rp-finders { flex: 1 1 240px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.rp-finders h2 { margin: 6px 8px; }
+.rp-finder { text-align: left; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 9px 10px; cursor: pointer; min-height: 44px; display: flex; flex-direction: column; gap: 2px; }
+.rp-finder:hover { background: var(--bg-alt); }
+.rp-finder[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-tint); }
+.rp-finder-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+.rp-mapcard { flex: 3 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.rp-map { width: 100%; height: 460px; border-radius: var(--r-md); overflow: hidden; background: #f7f7f5; }
+.rp-popup .maplibregl-popup-content { font: 12px Inter, system-ui, sans-serif; padding: 8px 10px; border-radius: var(--r-md); }
+.rp-save { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rp-list { display: flex; flex-direction: column; gap: 8px; }
+.rp-li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+.rp-li .pd-k { flex-basis: 100%; }
+.rp-compact td, .rp-compact th { padding: 6px 8px; }
+.rp-whatif { display: flex; flex-direction: column; gap: 12px; }
