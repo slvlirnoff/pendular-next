@@ -34,7 +34,7 @@ import type {
   TripFile,
 } from '../../packages/parking/src/fixtures.js';
 import { DEMO_DATES, PERSONAS } from '../../packages/parking/src/fixtures.js';
-import { contextFromFixtures, finalPlacements, NOTE, runTieredRound } from '../../packages/parking/src/process.js';
+import { contextFromFixtures, evaluate, NOTE, runTieredRound, subjectFor } from '../../packages/parking/src/process.js';
 import type {
   Booking,
   Condition,
@@ -109,6 +109,9 @@ function pick<T>(rnd: () => number, xs: readonly T[]): T {
 }
 
 /** Working days (Mon to Fri) between two dates, inclusive. */
+/** The date `n` days after `d` (before, when negative). */
+const addDay = (d: string, n = 1): string => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
 function workingDays(from: string, to: string): string[] {
   const out: string[] = [];
   const d = new Date(`${from}T12:00:00Z`);
@@ -1100,11 +1103,11 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     people.employees
       .filter((e) => e.siteId === siteId && rec.has(e.id) && !e.hr.companyCar && e.declared.plates && rec.get(e.id)!.homeKm > 3)
       .sort((a, b) => rec.get(b.id)!.ptCarRatio + shiftGap(b, rec.get(b.id)!) / 30 - (rec.get(a.id)!.ptCarRatio + shiftGap(a, rec.get(a.id)!) / 30));
-  for (const id of [P.badPt, P.couldSwitch, P.earlyShift]) permit2026(byId.get(id)!, 'lhq-garage', 'lhq-garage-yearly', id === P.badPt ? '-2/105' : undefined);
+  for (const id of [P.badPt, P.couldSwitch]) permit2026(byId.get(id)!, 'lhq-garage', 'lhq-garage-yearly', id === P.badPt ? '-2/105' : undefined);
   permit2026(byId.get(P.reducedMobility)!, 'lhq-garage', 'lhq-garage-reducedMobility', '-1/003');
   for (const e of ranked('lausanne-hq')) {
     if ([...holders].filter((h) => byId.get(h)!.siteId === 'lausanne-hq').length >= 240) break;
-    if (!holders.has(e.id) && e.id !== 'E-0005' && e.id !== 'E-0006') permit2026(e, 'lhq-garage', e.declared.reducedMobility ? 'lhq-garage-reducedMobility' : 'lhq-garage-yearly');
+    if (!holders.has(e.id) && e.id !== 'E-0005' && e.id !== 'E-0006' && e.id !== P.earlyShift) permit2026(e, 'lhq-garage', e.declared.reducedMobility ? 'lhq-garage-reducedMobility' : 'lhq-garage-yearly');
   }
   let ren = 0;
   for (const e of ranked('renens')) {
@@ -1120,7 +1123,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   for (const e of people.employees) {
     const r = rec.get(e.id);
     if (!r || holders.has(e.id) || e.persona === 'carpool' || e.id === 'E-0006') continue;
-    if (e.persona === 'cyclist' || (r.segment === 'cycling' && bike < 150 && rnd() < 0.4)) {
+    if (e.persona === 'cyclist') continue;
+    if (r.segment === 'cycling' && bike < 150 && rnd() < 0.4) {
       const q = req({ employeeId: e.id, offerId: 'bike-subsidy', status: 'granted', createdAt: at('2025-04-02') });
       grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'bike-subsidy', kind: 'subsidy', from: '2025-04-02', to: '2028-04-01', subsidyChf: 600 });
       bike++;
@@ -1155,24 +1159,34 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     capacity: 240,
     overrides: [],
   };
+  // Inbox people decided up front, so the round leaves them out where their story says so.
+  const named = (first: string, last: string) => people.employees.find((e) => e.firstName === first && e.lastName === last);
+  // PT subsidy spot checks: three 2026 holders renewed for 2027 (granted at once, receipt checked
+  // by sampling). They take the PT subsidy, so they are not in the permit round (one of the group).
+  const spot = people.employees.filter((e) => grants.some((g) => g.employeeId === e.id && g.offerId === 'pt-subsidy')).slice(0, 3);
+  const spotIds = new Set(spot.map((e) => e.id));
+  // Sofia asks for a carpool space with Léo instead of a permit (one of the group).
+  const carpoolCrew = new Set([P.carpool, 'E-0006']);
+
   // Who asks: drivers (a plate declared) at HQ outside the exclusion zone, nine in ten of them,
-  // plus the personas. Qualification is open; the tiers sort out who gets a space.
+  // plus the personas. Only people the offer's rules let in: the API refuses the others on submit.
+  const permitOffer = company.offers.find((o) => o.id === 'yearly-permit')!;
   const candidates = people.employees.filter((e) => {
     const r = rec.get(e.id);
-    if (!r || e.siteId !== 'lausanne-hq' || e.hr.companyCar) return false;
-    if (e.persona === 'couldSwitch' || e.persona === 'reducedMobility' || e.persona === 'badPt' || e.persona === 'earlyShift' || e.persona === 'carpool' || e.id === 'E-0006') return true;
+    if (!r || e.siteId !== 'lausanne-hq' || e.hr.companyCar || spotIds.has(e.id) || carpoolCrew.has(e.id)) return false;
+    if (e.persona === 'couldSwitch' || e.persona === 'reducedMobility' || e.persona === 'badPt' || e.persona === 'earlyShift') return true;
     if (!e.declared.plates || e.contractPct < 40) return false;
     return (r.homeKm > 3 || (r.modes.pt?.minutes ?? 120) > 25 || !!e.declared.reducedMobility) && hash01(`ask${e.id}`) < 0.9;
   });
   const roundReqs = new Map<string, ParkingRequest>();
   for (const e of candidates) {
-    const crew = e.declared.carpoolPartnerIds;
-    const createdAt = e.persona === 'reducedMobility' ? at('2026-11-10', '11:05') : at(`2026-10-${pad(1 + Math.floor(rnd() * 30))}`, '10:15');
+    const crew = e.declared.carpoolPartnerIds?.filter((p) => !carpoolCrew.has(p));
+    const createdAt = e.persona === 'reducedMobility' ? at('2026-10-28', '11:05') : at(`2026-10-${pad(1 + Math.floor(rnd() * 30))}`, '10:15');
     // A disability card: checked by the desk for the others, still to check for Marco (A2 card).
     const card = e.declared.reducedMobility
       ? [{ id: `P-card-${e.id}`, kind: 'disabilityCard' as const, fileName: 'carte_handicap.jpg', uploadedAt: createdAt, ...(e.persona === 'reducedMobility' ? {} : { checkedAt: at('2026-11-05', '09:30'), checkedBy: 'desk-mobility', ok: true }) }]
       : [];
-    const r = req({ employeeId: e.id, offerId: 'yearly-permit', status: 'submitted', createdAt, period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', roundId: round.id, declared: e.declared, ...(crew ? { carpool: { partners: crew.map((p) => ({ employeeId: p, confirmed: true })) } } : {}), ...(e.declared.plates ? { plate: e.declared.plates[0] } : {}) });
+    const r = req({ employeeId: e.id, offerId: 'yearly-permit', status: 'submitted', createdAt, period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', roundId: round.id, declared: e.declared, ...(crew?.length ? { carpool: { partners: crew.map((p) => ({ employeeId: p, confirmed: true })) } } : {}), ...(e.declared.plates ? { plate: e.declared.plates[0] } : {}) });
     r.proofs.push(...card);
     roundReqs.set(e.id, r);
   }
@@ -1186,29 +1200,40 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     },
     round.runsAt,
   );
+  // Same rules as a submit (A1-01): a request the offer refuses is not in the round.
+  for (const [empId, r] of [...roundReqs]) {
+    const ev = evaluate(permitOffer.eligibility, subjectFor({ employee: byId.get(empId)!, commute: rec.get(empId) ?? null, grants: [], request: r, offers: company.offers }));
+    if (ev.pass || ev.needsCheck.length) continue;
+    roundReqs.delete(empId);
+    requests.splice(requests.indexOf(r), 1);
+  }
   round.result = runTieredRound(round, [...roundReqs.values()], ctx);
   const tiers = round.result.tiers;
-  const placements = finalPlacements(round.result);
-  for (const [empId, r] of roundReqs) {
-    const p = placements.get(empId);
-    if (!p) continue;
-    r.placement = p;
-    r.status = p.granted ? 'granted' : 'waitlisted';
-    r.history.push({ at: round.result.ranAt, by: 'system', kind: 'placed', status: r.status, text: p.sentence.en });
-  }
+  // The round ran on 15 November but is not published: the result is the desk's draft, and the
+  // requests stay "submitted" (no placement, no decision) until the desk publishes it.
 
   // Inbox: the cards of the mockup (A1), on the personas and the mockup names.
-  const named = (first: string, last: string) => people.employees.find((e) => e.firstName === first && e.lastName === last);
-  const camille = roundReqs.get(P.earlyShift);
-  if (camille) {
-    camille.status = 'needsCheck';
-    camille.inbox = ['appeal'];
-    camille.dueOn = '2026-12-12';
-    camille.appeal = { at: at('2026-12-02', '18:40'), text: 'My shift starts at 06:00 and I must be in the changing room at 05:45. The first bus from my village reaches Moudon at 05:52, so I cannot take public transport.', proofs: [{ id: 'P-1', kind: 'shiftSchedule', fileName: 'shift_schedule_2027.pdf', uploadedAt: at('2026-12-02', '18:40') }] };
-    camille.history.push({ at: camille.appeal.at, by: P.earlyShift, kind: 'appealed', status: 'needsCheck' });
+  // Camille: waitlisted in the 2026 round (day shift then); on the early shift since November, she
+  // appeals that published decision. Her 2027 request waits in the 2027 round like everyone's.
+  const camilleEmp = byId.get(P.earlyShift)!;
+  const camilleRec = rec.get(P.earlyShift);
+  {
+    const createdAt = at('2025-10-14', '08:50');
+    const sentence = { fr: 'Le tour a eu lieu : vous êtes numéro 4 sur la liste d’attente.', en: 'The round has run: you are number 4 on the waitlist.' };
+    const r = req({ employeeId: camilleEmp.id, offerId: 'yearly-permit', status: 'needsCheck', createdAt, period: { from: '2026-01-01', to: '2026-12-31' }, carParkId: 'lhq-garage', roundId: 'round-yearly-2026-lhq', declared: camilleEmp.declared, plate: camilleEmp.declared.plates?.[0] ?? 'VD 123 456', inbox: ['appeal'], dueOn: '2026-12-11' });
+    r.placement = { employeeId: camilleEmp.id, requestId: r.id, tierId: null, rank: 4, key: camilleRec?.ptCarRatio ?? 0, granted: false, carParkId: 'lhq-garage', sentence };
+    r.decision = { at: at('2025-11-16', '09:00'), by: 'system', outcome: 'waitlisted', sentence };
+    const first = camilleRec?.firstPtArrival ?? '06:36';
+    r.appeal = {
+      at: at('2026-12-02', '18:40'),
+      text: `Since 1 November I work the early shift: it starts at 06:00 and I must be in the changing room by 05:45. The first public transport from Chapelle-sur-Moudon only reaches the site at ${first}, so I drive every day and pay for occasional days.`,
+      proofs: [{ id: 'P-1', kind: 'shiftSchedule', fileName: 'planning_equipe_matin.pdf', uploadedAt: at('2026-12-02', '18:40') }],
+    };
+    r.proofs = [...r.appeal.proofs];
+    r.history.push({ at: r.decision.at, by: 'system', kind: 'placed', status: 'waitlisted', text: sentence.en }, { at: r.appeal.at, by: camilleEmp.id, kind: 'appealed', status: 'needsCheck' });
   }
-  // Marco's card is not checked yet: the round put him in the open tier with a note that he
-  // would sit in tier 1 once checked; checking it on A2 and re-running moves him up.
+  // Marco's card is not checked yet: the draft puts him on the waitlist with a note that he would
+  // sit in tier 1 once checked; checking it on A2 and re-running moves him up.
   const marco = roundReqs.get(P.reducedMobility);
   if (marco) {
     marco.proofs = marco.proofs.map((p) => (p.kind === 'disabilityCard' ? { ...p, id: 'P-2' } : p));
@@ -1216,14 +1241,19 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     marco.inbox = ['proofToCheck'];
     marco.dueOn = '2026-12-10';
   }
-  const jonas = named('Jonas', 'Weber');
-  if (jonas) req({ employeeId: jonas.id, offerId: 'yearly-permit', status: 'needsCheck', createdAt: at('2026-12-03'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'renens-lot', inbox: ['addressFailed'], dueOn: '2026-12-11' });
+  // An address the geocoders could not place: the request waits for the desk to fix it (no
+  // commute figures, so no tier yet). Someone whose recorded address really is poor.
+  const poor = (e: Employee) => (e.home.quality === 'failed' || e.home.quality === 'locality') && e.siteId === 'lausanne-hq' && !e.hr.companyCar && !!e.declared.plates && !roundReqs.has(e.id);
+  const addressCase = [named('Marta', 'Pereira'), ...people.employees].find((e): e is Employee => !!e && poor(e));
+  if (addressCase) req({ employeeId: addressCase.id, offerId: 'yearly-permit', status: 'needsCheck', createdAt: at('2026-10-20', '12:10'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', declared: addressCase.declared, plate: addressCase.declared.plates![0], inbox: ['addressFailed'], dueOn: '2026-12-11' });
   req({ employeeId: P.carpool, offerId: 'carpool', status: 'needsCheck', createdAt: at('2026-12-05', '08:20'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', carpool: { partners: [{ employeeId: 'E-0006', confirmed: false }] }, inbox: ['carpoolPartner'], dueOn: '2026-12-19', plate: 'VD 771 204' });
   req({ employeeId: P.cyclist, offerId: 'bike-subsidy', status: 'needsCheck', createdAt: at('2026-12-08', '19:02'), proofs: [{ id: 'P-3', kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: at('2026-12-08', '19:02') }], inbox: ['proofToCheck'], dueOn: '2026-12-16' });
-  const daniel = named('Daniel', 'Morel');
-  if (daniel) req({ employeeId: daniel.id, offerId: 'occasional', status: 'needsCheck', createdAt: at('2026-12-08', '16:30'), dates: ['2026-12-10', '2026-12-11', '2026-12-12'], part: 'full', carParkId: 'renens-lot', inbox: ['quota'], dueOn: '2026-12-10' });
-  const spot = people.employees.filter((e) => grants.some((g) => g.employeeId === e.id && g.offerId === 'pt-subsidy')).slice(0, 3);
-  for (const e of spot) req({ employeeId: e.id, offerId: 'pt-subsidy', status: 'granted', createdAt: at('2026-12-06'), period: { from: '2027-01-01', to: '2027-12-31' }, proofs: [{ id: `P-${e.id}`, kind: 'ptReceipt', fileName: 'abonnement_2027.pdf', uploadedAt: at('2026-12-06') }], inbox: ['spotCheck'], dueOn: '2026-12-15' });
+  for (const e of spot) {
+    const prev = grants.find((g) => g.employeeId === e.id && g.offerId === 'pt-subsidy')!;
+    const q = req({ employeeId: e.id, offerId: 'pt-subsidy', status: 'granted', createdAt: at('2026-12-06'), period: { from: '2027-01-01', to: '2027-12-31' }, proofs: [{ id: `P-${e.id}`, kind: 'ptReceipt', fileName: 'abonnement_2027.pdf', uploadedAt: at('2026-12-06') }], inbox: ['spotCheck'], dueOn: '2026-12-15' });
+    q.decision = { at: q.createdAt, by: 'system', outcome: 'granted', sentence: { fr: `Accordé : CHF ${prev.subsidyChf} par an pour votre abonnement.`, en: `Granted: CHF ${prev.subsidyChf} a year towards your pass.` } };
+    grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'pt-subsidy', kind: 'subsidy', from: '2027-01-01', to: '2027-12-31', subsidyChf: prev.subsidyChf! });
+  }
   // Ties at the cut-off, as the engine flagged them (none when the boundary pair differs).
   for (const p of tiers.flatMap((t) => t.placements).filter((p) => (p.note ?? '').includes(NOTE.tieAtCutOff))) {
     const r = requests.find((q) => q.id === p.requestId)!;
@@ -1231,36 +1261,19 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     r.dueOn = '2026-12-12';
   }
 
-  // Daily round for tomorrow: occasional requests collect until 15:00.
-  const daily: Round = {
-    id: 'round-daily-2026-12-10',
-    kind: 'daily',
-    offerId: 'occasional',
-    name: { fr: 'Tour quotidien, jeudi 10 décembre', en: 'Daily round, Thu 10 Dec' },
-    carParkIds: ['lhq-garage'],
-    opensAt: at('2026-12-01', '00:00'),
-    closesAt: at('2026-12-09', '15:00'),
-    runsAt: at('2026-12-09', '15:00'),
-    covers: { from: '2026-12-10', to: '2026-12-10' },
-    status: 'open',
-    policy: company.roundPolicies[1]!,
-    capacity: 22,
-    overrides: [],
-  };
-  const nonHolders = people.employees.filter((e) => e.siteId === 'lausanne-hq' && !holders.has(e.id) && e.declared.plates && rec.has(e.id));
-  for (let i = 0; i < 38; i++) {
-    const e = nonHolders[(i * 7) % nonHolders.length]!;
-    req({ employeeId: e.id, offerId: 'occasional', status: 'submitted', createdAt: at(`2026-12-0${1 + (i % 9)}`, `1${i % 10}:${pad((i * 13) % 60)}`), dates: ['2026-12-10'], part: i % 6 === 0 ? 'am' : 'full', carParkId: 'lhq-garage', roundId: daily.id });
-  }
-
-  // Bookings and releases: working days of December up to the 19th.
+  // Bookings and releases: working days of December up to the 19th. Occasional days up to today
+  // are decided (the round at 15:00 the day before, then first come); later days are not yet.
   const bookings: Booking[] = [];
   const releases: Release[] = [];
   let bN = 0;
   let lN = 0;
-  const permitGrants = grants.filter((g) => g.kind === 'permit');
+  const permitGrants = grants.filter((g) => g.kind === 'permit' && g.from <= '2026-12-31' && g.to >= '2026-12-01');
+  // Daniel (A5) drives most days: 7 of his 8 December days used by the 9th, so three more go over.
+  const daniel = named('Daniel', 'Morel');
+  const danielDays = workingDays('2026-12-01', TODAY);
+  const tomorrow = workingDays(addDay(TODAY), '2026-12-31')[0]!;
   for (const date of workingDays('2026-12-01', '2026-12-19')) {
-    const past = date < TODAY;
+    const decided = date <= TODAY;
     const rel: Release[] = [];
     for (const g of permitGrants) {
       const persona = byId.get(g.employeeId)!.persona;
@@ -1270,27 +1283,75 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       releases.push(r);
       rel.push(r);
     }
-    for (const [carParkId, n, pool] of [['lhq-garage', date <= '2026-12-10' ? 50 : 30 + Math.floor(hash01(date) * 15), 'lhq-garage-occasional'], ['renens-lot', 14, 'renens-lot-occasional']] as const) {
-      const site = carParkId === 'lhq-garage' ? 'lausanne-hq' : 'renens';
-      const pool2 = people.employees.filter((e) => e.siteId === site && !holders.has(e.id) && e.declared.plates && rec.has(e.id));
-      const relHere = rel.filter((r) => r.carParkId === carParkId);
-      const total = n + Math.round(relHere.length * (past ? 0.8 : 0.5));
-      for (let i = 0; i < total && i < pool2.length; i++) {
-        const e = pool2[Math.floor(hash01(`${date}${carParkId}${i}`) * pool2.length)]!;
-        const reuse = i >= n ? relHere[i - n] : undefined;
-        const b: Booking = { id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId, poolId: reuse ? `${carParkId}-yearly` : pool, date, part: i % 9 === 0 ? 'am' : 'full', status: 'granted', createdAt: at(date, '07:00'), ...(reuse ? { releaseId: reuse.id } : {}) };
-        bookings.push(b);
-        if (reuse) reuse.rebookedBy = b.id;
+    if (decided) {
+      for (const [carParkId, n, pool] of [['lhq-garage', 50, 'lhq-garage-occasional'], ['renens-lot', 14, 'renens-lot-occasional']] as const) {
+        const site = carParkId === 'lhq-garage' ? 'lausanne-hq' : 'renens';
+        const drivers = people.employees.filter((e) => e.siteId === site && !holders.has(e.id) && e.declared.plates && rec.has(e.id) && e.id !== daniel?.id);
+        const relHere = rel.filter((r) => r.carParkId === carParkId);
+        const total = n + Math.round(relHere.length * 0.8);
+        // One space a day per person: drawn without putting back.
+        const today: Employee[] = site === 'lausanne-hq' && daniel && danielDays.includes(date) ? [daniel] : [];
+        for (let i = 0; today.length < Math.min(total, drivers.length); i++) {
+          const e = drivers[Math.floor(hash01(`${date}${carParkId}${i}`) * drivers.length)]!;
+          if (!today.includes(e)) today.push(e);
+        }
+        today.forEach((e, i) => {
+          const reuse = i >= n ? relHere[i - n] : undefined;
+          const b: Booking = { id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId, poolId: reuse ? `${carParkId}-yearly` : pool, date, part: i % 9 === 0 && e !== daniel ? 'am' : 'full', status: 'granted', createdAt: at(addDay(date, -1), '15:00'), ...(reuse ? { releaseId: reuse.id } : {}) };
+          bookings.push(b);
+          if (reuse) reuse.rebookedBy = b.id;
+        });
       }
     }
     for (let i = 0; i < 12; i++) {
       const host = people.employees[(i * 31 + date.charCodeAt(9)) % people.employees.length]!;
-      bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: host.id, visitor: `Visitor ${i + 1}`, carParkId: host.siteId === 'renens' ? 'renens-lot' : 'lhq-garage', poolId: host.siteId === 'renens' ? 'renens-lot-visitor' : 'lhq-garage-visitor', date, part: 'full', status: 'granted', createdAt: at(date, '08:00') });
+      bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: host.id, visitor: `Visitor ${i + 1}`, carParkId: host.siteId === 'renens' ? 'renens-lot' : 'lhq-garage', poolId: host.siteId === 'renens' ? 'renens-lot-visitor' : 'lhq-garage-visitor', date, part: 'full', status: 'granted', createdAt: at(addDay(date, -3), '08:00') });
     }
   }
   // The persona with bad PT drives tomorrow; the persona at Renens books an occasional day on the 3rd.
   const nina = byId.get(P.cyclist)!;
   bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: nina.id, carParkId: 'renens-lot', poolId: 'renens-lot-occasional', date: '2026-12-03', part: 'full', status: 'granted', space: 'P-12', createdAt: at('2026-12-02', '15:05') });
+
+  // Daily round for tomorrow: occasional requests collect until 15:00, more than there is room
+  // for (the 50 occasional spaces plus the days released), so the round has a waitlist.
+  const releasedTomorrow = releases.filter((r) => r.date === tomorrow && r.carParkId === 'lhq-garage').length;
+  const occasionalLhq = company.pools.find((p) => p.id === 'lhq-garage-occasional')!.spaces;
+  const daily: Round = {
+    id: `round-daily-${tomorrow}`,
+    kind: 'daily',
+    offerId: 'occasional',
+    name: { fr: 'Tour quotidien, jeudi 10 décembre', en: 'Daily round, Thu 10 Dec' },
+    carParkIds: ['lhq-garage'],
+    opensAt: at('2026-12-01', '00:00'),
+    closesAt: at(TODAY, '15:00'),
+    runsAt: at(TODAY, '15:00'),
+    covers: { from: tomorrow, to: tomorrow },
+    status: 'open',
+    policy: company.roundPolicies[1]!,
+    // The occasional spaces; the round adds the days released and not rebooked when it runs.
+    capacity: occasionalLhq,
+    overrides: [],
+  };
+  const asking = people.employees.filter((e) => e.siteId === 'lausanne-hq' && !holders.has(e.id) && e.declared.plates && rec.has(e.id) && e.id !== daniel?.id);
+  const ask = (e: Employee, dates: string[], createdAt: string, part: 'full' | 'am', extra: Partial<ParkingRequest>) => {
+    const r = req({ employeeId: e.id, offerId: 'occasional', status: 'submitted', createdAt, dates, part, carParkId: 'lhq-garage', ...extra });
+    // A pending booking per day, as the API makes them, so the calendar shows the day as asked.
+    for (const d of dates) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: 'lhq-garage', date: d, part, status: 'requested', requestId: r.id, ...(r.roundId ? { roundId: r.roundId } : {}), createdAt });
+    return r;
+  };
+  const askers: Employee[] = [];
+  for (let i = 0; askers.length < Math.min(daily.capacity + releasedTomorrow + 16, asking.length); i++) {
+    const e = asking[(i * 7) % asking.length]!;
+    if (!askers.includes(e)) askers.push(e);
+  }
+  askers.forEach((e, i) => ask(e, [tomorrow], at(`2026-12-0${1 + (i % 9)}`, `1${i % 5}:${pad((i * 13) % 60)}`), i % 6 === 0 ? 'am' : 'full', { roundId: daily.id }));
+  if (daniel) {
+    // Tomorrow is his eighth day; the two after it are over the quota and wait for the desk.
+    ask(daniel, [tomorrow], at('2026-12-08', '16:30'), 'full', { roundId: daily.id });
+    const over = workingDays(addDay(tomorrow), '2026-12-31').slice(0, 2);
+    const q = ask(daniel, over, at('2026-12-08', '16:31'), 'full', { status: 'needsCheck', inbox: ['quota'], dueOn: over[0]! });
+    q.decision = { at: q.createdAt, by: 'system', outcome: 'needsCheck', sentence: { fr: 'Au-delà de vos 8 jours ce mois : le bureau de la mobilité décide.', en: 'Over your 8 days this month: the mobility desk decides.' } };
+  }
 
   // Survey 2026: about 45% answered.
   const survey: SurveyAnswer[] = [];

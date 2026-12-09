@@ -106,12 +106,15 @@ export function buildSeed(fx: Fixtures): Snapshot {
     const decidedAt = at(`${year}-01-${String(12 + i * 5).padStart(2, '0')}`, '10:30');
     const p = { employeeId: e.id, requestId: reqId, tierId: null, rank: i + 1, key: commuteOf.get(e.id)?.ptCarRatio ?? '–', granted: false, carParkId: 'lhq-garage', sentence: L('', '') };
     result2026.waitlist.push(p);
-    const sentence = granted ? L('Granted on appeal: a space from the reserve.', 'Accordé sur recours : une place de la réserve.') : L('Appeal refused: your situation is covered by occasional days.', 'Recours refusé : votre situation est couverte par les jours occasionnels.');
+    // A refused appeal leaves the decision as it was: still on the waitlist, at the same rank.
+    const sentence = granted
+      ? L('Granted on appeal: a space from the reserve.', 'Accordé sur recours : une place de la réserve.')
+      : L(`Appeal refused: occasional days cover your situation. You stay number ${i + 1} on the waitlist.`, `Recours refusé : les jours occasionnels couvrent votre situation. Vous restez numéro ${i + 1} sur la liste d’attente.`);
     requests.push({
       id: reqId,
       employeeId: e.id,
       offerId: 'yearly-permit',
-      status: granted ? 'granted' : 'refused',
+      status: granted ? 'granted' : 'waitlisted',
       createdAt: at(`${year - 1}-10-${String(10 + i).padStart(2, '0')}`, '09:00'),
       period: { from: `${year}-01-01`, to: `${year}-12-31` },
       carParkId: 'lhq-garage',
@@ -121,16 +124,20 @@ export function buildSeed(fx: Fixtures): Snapshot {
       placement: p,
       inbox: [],
       appeal: { at: at(`${year - 1}-12-0${2 + i}`, '18:10'), text: appealTexts[i]!, proofs: [] },
-      decision: { at: decidedAt, by: 'desk-mobility', outcome: granted ? 'granted' : 'refused', reason: granted ? 'Childcare constraint checked' : 'Occasional days cover it', sentence },
+      decision: { at: decidedAt, by: 'desk-mobility', outcome: granted ? 'granted' : 'waitlisted', reason: granted ? 'Childcare constraint checked' : 'Occasional days cover it', sentence },
       history: [
         { at: at(`${year - 1}-10-${String(10 + i).padStart(2, '0')}`, '09:00'), by: e.id, kind: 'submitted', status: 'submitted' },
         { at: round2026.runsAt, by: 'system', kind: 'placed', status: 'waitlisted' },
         { at: at(`${year - 1}-12-0${2 + i}`, '18:10'), by: e.id, kind: 'appealed', status: 'needsCheck' },
-        { at: decidedAt, by: 'desk-mobility', kind: 'decided', status: granted ? 'granted' : 'refused', text: sentence.en },
+        { at: decidedAt, by: 'desk-mobility', kind: 'decided', status: granted ? 'granted' : 'waitlisted', text: sentence.en },
       ],
     });
     if (granted) grants.push({ id: `G-H-APPEAL-${i + 1}`, requestId: reqId, employeeId: e.id, offerId: 'yearly-permit', kind: 'permit', carParkId: 'lhq-garage', poolId: 'lhq-garage-reserve', from: `${year}-02-01`, to: `${year}-12-31`, priceChf: 110 });
   });
+  // Waitlisted requests of the seed (Camille, who appeals hers now) follow, in their seeded rank.
+  for (const r of requests.filter((x) => x.roundId === round2026.id && x.placement && !x.placement.granted && !result2026.waitlist.some((p) => p.requestId === x.id)).sort((a, b) => a.placement!.rank - b.placement!.rank)) {
+    result2026.waitlist.push(r.placement!);
+  }
   for (const p of [...tiers.flatMap((t) => t.placements), ...result2026.waitlist]) p.sentence = placementSentence(p, round2026, commuteOf.get(p.employeeId) ?? null);
   const placementOf = new Map(tiers.flatMap((t) => t.placements).map((p) => [p.requestId, p]));
   for (const r of requests) {

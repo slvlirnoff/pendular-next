@@ -114,7 +114,7 @@ export const IT: Dict = {
   'd.employees.quality': 'Qualità della geocodifica', 'd.employees.chain': 'Catena: swisstopo, poi Pelias (indirizzi svizzeri), poi MOTIS.', 'd.employees.peliasGuess': 'ipotesi: Pelias come seconda fonte',
   'd.employees.segments': 'Segmenti di tragitto', 'd.employees.noCommute': 'Nessun tragitto ancora', 'd.employees.prismNote': 'Da un calcolo multipunto di Prism, orario 2027.',
   'd.qualityLong.exact': 'Numero civico trovato', 'd.qualityLong.street': 'Via trovata', 'd.qualityLong.locality': 'Solo località', 'd.qualityLong.failed': 'Non trovato',
-  'd.segmentLong.goodPt': 'buoni TP: entro 1,3× l’auto', 'd.segmentLong.cycling': 'bici: bici o e-bike sotto i 30 min', 'd.segmentLong.noAlternative': 'senza alternativa',
+  'd.segmentLong.goodPt': 'buoni TP: meno di 1,6× l’auto e 50 min', 'd.segmentLong.cycling': 'bici: al massimo 8 km in bici, meno di 200 m di salita', 'd.segmentLong.noAlternative': 'senza alternativa',
   'd.employees.fix': 'Indirizzi da correggere', 'd.employees.fixHint': 'Sposta lo spillo; il tragitto si ricalcola', 'd.employees.inFile': 'Indirizzo nel file', 'd.employees.match': 'Miglior corrispondenza', 'd.employees.qualityCol': 'Qualità',
   'd.employees.none': 'nessuna', 'd.employees.fixMap': 'Correggi sulla mappa', 'd.employees.noFix': 'Tutti gli indirizzi sono trovati almeno a livello di via.', 'd.employees.dragPin': 'Cerchi l’indirizzo, poi sposti lo spillo o clicchi sulla mappa se serve.',
   'd.employees.savePin': 'Salva la posizione', 'd.employees.rerun': 'Il tragitto viene ricalcolato per questo indirizzo.',

@@ -38,11 +38,11 @@ Personas (`data/demo/employees.json` → `personas`):
 | Persona | Id | Who | Story |
 |---|---|---|---|
 | `badPt` | E-0001 | Ines Bovet, R&D, Villars-le-Terroir | 74 min by PT vs 26 by car, 2 children; holds a permit, released today |
-| `couldSwitch` | E-0002 | Léa Favre, HR, Morges | PT/car 1.13, holds a permit, on the 2027 waitlist |
+| `couldSwitch` | E-0002 | Léa Favre, HR, Morges | PT/car 1.13, holds a 2026 permit; in the 2027 round below the cut-off of the draft, waitlisted once the desk publishes |
 | `reducedMobility` | E-0003 | Marco Bianchi, IT, Lausanne | Disability card to check (inbox) |
-| `earlyShift` | E-0004 | Camille Rochat, Finance, Chapelle-sur-Moudon | Shift at 06:00, first PT at 06:41; waitlisted, appeal in the inbox |
-| `carpool` | E-0005 | Sofia Martins, R&D, Echallens | Carpool with Léo Barbey (E-0006), who has not confirmed yet |
-| `cyclist` | E-0007 | Nina Keller, Sales at Renens, Prilly | E-bike subsidy invoice to check |
+| `earlyShift` | E-0004 | Camille Rochat, Finance, Chapelle-sur-Moudon | Early shift (06:00) since November, first PT arrives 06:36; number 4 on the published 2026 waitlist and appeals it (inbox); her 2027 request waits in the round |
+| `carpool` | E-0005 | Sofia Martins, R&D, Echallens | Asks for a carpool space with Léo Barbey (E-0006), who has not confirmed yet; neither is in the permit round |
+| `cyclist` | E-0007 | Nina Keller, Sales at Renens, Prilly | First e-bike subsidy, invoice to check |
 
 The demo's today is Wednesday 9 December 2026 (the mockups say Tuesday by mistake) (`GET /api/demo/clock`).
 

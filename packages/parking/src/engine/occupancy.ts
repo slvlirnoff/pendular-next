@@ -13,8 +13,11 @@ function crewKey(g: Grant): string {
 }
 
 /**
- * Cells for every pool of the car park, every date from `from` to `to` and each half day (am,
- * pm); a full-day booking or release counts in both.
+ * Cells for every pool of the car park, every date from `from` to `to`: each half day (am, pm),
+ * where a full-day booking or release counts in both, then the full day. A full-day cell holds
+ * the busier half of each figure (a space used in the morning only is still used that day), so
+ * its free count is the spaces free all day. Sum `part: 'full'` cells for a day's totals: summing
+ * every cell counts each space three times.
  */
 export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: ProcessContext): OccupancyCell[] {
   const pools = ctx.pools.filter((p) => p.carParkId === carParkId);
@@ -70,10 +73,11 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
     }
     for (const b of bookings) if (b.date === date) bump(booked, bookingPool(b), partsOf(b.part));
     for (const pool of pools) {
+      const halves: OccupancyCell[] = [];
       for (const part of ['am', 'pm'] as Part[]) {
         const granted = held.get(pool.id)?.get(part)?.size ?? 0;
         const bk = booked.get(pool.id)?.[part] ?? 0;
-        cells.push({
+        halves.push({
           carParkId,
           poolId: pool.id,
           date,
@@ -85,6 +89,20 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
           free: Math.max(0, pool.spaces - granted - bk),
         });
       }
+      const [am, pm] = halves as [OccupancyCell, OccupancyCell];
+      // The busier half: used = granted + booked of that half, so the figures add up to it.
+      const busy = am.granted + am.booked >= pm.granted + pm.booked ? am : pm;
+      cells.push(...halves, {
+        carParkId,
+        poolId: pool.id,
+        date,
+        part: 'full',
+        capacity: pool.spaces,
+        granted: busy.granted,
+        booked: busy.booked,
+        released: Math.max(am.released, pm.released),
+        free: Math.min(am.free, pm.free),
+      });
     }
   }
   return cells;
