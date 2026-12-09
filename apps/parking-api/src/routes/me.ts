@@ -181,7 +181,11 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
   if (b.carParkId && !offer.carParkIds.includes(b.carParkId)) badRequest(`${b.carParkId} is not a car park of this offer`);
   if (b.part && !PARTS.includes(b.part)) badRequest('part is full, am, pm or shift');
   for (const p of b.carpoolPartnerIds ?? []) if (p === e.id || !svc.db.get('employees', p)) badRequest(`${p} cannot be a carpool partner`);
-  if (svc.requestsOf(e.id).some((r) => r.offerId === offer.id && isLive(r) && !r.dates?.length)) conflict('alreadyAsked', 'You already have a request for this offer');
+  // One live request per offer and period: a 2026 waitlist place does not block asking for 2027.
+  const nextYear = Number(svc.today().slice(0, 4)) + 1;
+  const asked = b.period ?? (offer.process === 'tieredRound' && offer.calendar.period === 'calendarYear' ? { from: `${nextYear}-01-01`, to: `${nextYear}-12-31` } : null);
+  const sameTime = (r: ParkingRequest) => !asked || !r.period || (r.period.from <= asked.to && asked.from <= r.period.to);
+  if (svc.requestsOf(e.id).some((r) => r.offerId === offer.id && isLive(r) && !r.dates?.length && sameTime(r))) conflict('alreadyAsked', 'You already have a request for this offer');
   let switchFrom: ParkingRequest['switchFrom'];
   if (offer.type !== 'occasional' && offer.type !== 'visitor') {
     const today = svc.today();
@@ -193,8 +197,6 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
       grantedAhead(svc, e.id, today).some((r) => r.offerId === offer.id && overlaps(r.period!))
     )
       conflict('alreadyHeld', 'You already hold this offer for that period');
-    const w = windowOf(offer, today);
-    if (w && !w.open && !w.whenClosed) conflict('notOpen', `Requests open on ${w.opensOn}`);
     if (b.period) {
       if (!DATE.test(b.period.from) || !DATE.test(b.period.to) || b.period.to < b.period.from) badRequest('period is { from, to } as YYYY-MM-DD');
       if (canPickStart(offer) && b.period.from <= today) badRequest('The start date is tomorrow at the earliest');

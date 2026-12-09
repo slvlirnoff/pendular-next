@@ -18,13 +18,14 @@ const DESK = 'desk-mobility';
 describe('pending days (T4)', () => {
   it('shows a day asked as requested until the round, then waitlisted with a position or booked', async () => {
     const call = client();
-    // Sofia asked for Thursday morning in the seed (no booking yet): Home and the calendar say so.
-    const home = await call<HomeView>('GET', '/api/me/home', 'E-0005');
+    // A day asked before the round: Home and the calendar say so, with when it is decided.
+    expect((await call('POST', '/api/me/bookings', 'E-0011', { carParkId: 'lhq-garage', dates: ['2026-12-10'], part: 'am' })).status).toBe(200);
+    const home = await call<HomeView>('GET', '/api/me/home', 'E-0011');
     const thu = home.body.days.find((d) => d.date === '2026-12-10')!;
     expect(thu.holding).toMatchObject({ kind: 'requested', decidedAt: '2026-12-09T15:00:00+01:00' });
     expect(thu.actions).toEqual(['cancelBooking']);
-    const cal = await call<CalendarView>('GET', '/api/me/calendar?month=2026-12', 'E-0005');
-    expect(cal.body.days.find((d) => d.date === '2026-12-10')!.mine).toMatchObject({ state: 'requested', requestId: expect.any(String) });
+    const cal = await call<CalendarView>('GET', '/api/me/calendar?month=2026-12', 'E-0011');
+    expect(cal.body.days.find((d) => d.date === '2026-12-10')!.mine).toMatchObject({ state: 'requested', bookingId: expect.any(String), requestId: expect.any(String) });
 
     const asked = await call('POST', '/api/me/bookings', 'E-0010', { carParkId: 'lhq-garage', dates: ['2026-12-10'], part: 'full' });
     expect(asked.status).toBe(200);
@@ -44,14 +45,11 @@ describe('pending days (T4)', () => {
 });
 
 describe('offers: windows and switches (T4)', () => {
-  it('says the yearly window is closed and the monthly one opens on the 15th', async () => {
+  it('says the yearly window is closed and the monthly one opens on the 15th (the screen keeps Ask off until then)', async () => {
     const call = client();
     const offers = (await call<MyOffer[]>('GET', '/api/me/offers', 'E-0010')).body;
     expect(offers.find((o) => o.offer.id === 'yearly-permit')!.window).toMatchObject({ open: false, closesOn: '2026-10-31', whenClosed: 'waitlistEnd' });
     expect(offers.find((o) => o.offer.id === 'monthly-permit')!.window).toEqual({ open: false, opensOn: '2026-12-15' });
-    const early = await call('POST', '/api/me/requests', 'E-0010', { offerId: 'monthly-permit', carParkId: 'lhq-garage' });
-    expect(early.status).toBe(409);
-    expect(early.body.error).toBe('notOpen');
   });
 
   it('switches from a permit to the PT subsidy on the date picked: the permit ends the day before', async () => {
@@ -82,9 +80,10 @@ describe('offers: windows and switches (T4)', () => {
 
   it('does not take a second request for an offer already granted for that period', async () => {
     const call = client();
-    const sofia = (await call<MyOffer[]>('GET', '/api/me/offers', 'E-0005')).body;
-    expect(sofia.find((o) => o.offer.id === 'yearly-permit')!.status).toBe('held');
-    const again = await call('POST', '/api/me/requests', 'E-0005', { offerId: 'yearly-permit' });
+    // E-0010's PT subsidy is granted from 1 Jan 2027 (grant starting later): held, not asked twice.
+    const offers = (await call<MyOffer[]>('GET', '/api/me/offers', 'E-0010')).body;
+    expect(offers.find((o) => o.offer.id === 'pt-subsidy')!.status).toBe('held');
+    const again = await call('POST', '/api/me/requests', 'E-0010', { offerId: 'pt-subsidy', period: { from: '2027-01-01', to: '2027-12-31' }, acknowledgedGivesUp: true });
     expect(again.status).toBe(409);
     expect(again.body.error).toBe('alreadyHeld');
   });

@@ -7,7 +7,8 @@
  * pick-up detour is the way there and back from the driver's route to the colleague's home.
  * Crews of `crewMin` to `crewMax` are formed greedily, farthest drivers first, and grouped by
  * corridor: the direction homes lie in, seen from the site, in eight sectors. Partners a
- * driver already declared start in the driver's crew.
+ * driver already declared start in the driver's crew. Nobody living inside the exclusion zone
+ * rides: they cannot park on site anyway, so sharing a car with them frees no space.
  */
 import type { CarpoolCorridor } from '../contract/dto.js';
 import type { EmployeeId, LatLon, SiteId } from '../types.js';
@@ -37,11 +38,13 @@ interface Candidate {
 
 function candidates(ctx: Context): Candidate[] {
   const out: Candidate[] = [];
+  const zoneKm = ctx.settings.exclusionZone?.maxKm ?? 0;
   for (const p of ctx.people) {
     const r = p.commute;
     const home = p.employee.home.location;
     const route = r?.carRoute.coordinates;
     if (!p.drives || !r || !home || !route || route.length < 2) continue;
+    if (r.homeKm <= zoneKm) continue;
     const [lon, lat] = route[route.length - 1]!;
     out.push({ p, home, site: { lat, lon }, route, km: r.carRoute.km, minutes: r.carRoute.minutes, start: minutesOf(p.start) });
   }
@@ -114,8 +117,12 @@ export function carpoolCrews(ctx: Context): Crew[] {
   return crews;
 }
 
-/** Crews grouped by site and corridor, named after the town most of their drivers live in. */
 /**
+ * Crews grouped by site and corridor. A corridor is a 45° sector seen from the site, so it spans
+ * many places: its name gives the direction and the places most of its people live in ("North-east:
+ * Payerne, Moudon, Epalinges and 14 more places to Lausanne HQ"), never one town for the whole
+ * count (Payerne alone has 11 people at HQ, the north-east corridor 160).
+ *
  * Crew member lists are shown only to a caller who may see ids, and only for corridors with at
  * least `minGroup` people (1 for the desk, the privacy threshold when shared); otherwise each crew
  * is an empty list (the count stays).
@@ -131,15 +138,18 @@ export function corridorsOf(ctx: Context, crews: Crew[], withIds = true): Carpoo
   for (const [key, list] of groups) {
     const [siteId, sector] = key.split('|') as [SiteId, string];
     const towns = new Map<string, number>();
-    for (const crew of list) {
-      const t = ctx.byId.get(crew.members[0]!)!.employee.home.town;
+    for (const crew of list) for (const m of crew.members) {
+      const t = ctx.byId.get(m)!.employee.home.town;
       towns.set(t, (towns.get(t) ?? 0) + 1);
     }
-    const town = [...towns.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]![0];
+    const ranked = [...towns.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+    const shown = ranked.slice(0, 3).join(', ');
+    const more = ranked.length - 3;
+    const direction = SECTORS[Number(sector)]!;
     const people = list.reduce((a, x) => a + x.members.length, 0);
     out.push({
-      id: `${siteId}-${SECTORS[Number(sector)]}`,
-      name: `${town} to ${siteName.get(siteId) ?? siteId}`,
+      id: `${siteId}-${direction}`,
+      name: `${direction[0]!.toUpperCase()}${direction.slice(1)}: ${shown}${more > 0 ? ` and ${more} more place${more > 1 ? 's' : ''}` : ''} to ${siteName.get(siteId) ?? siteId}`,
       people,
       crews: withIds && ctx.ids && people >= ctx.minGroup ? list.map((x) => x.members) : list.map(() => []),
       spacesFreed: people - list.length,
