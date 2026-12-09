@@ -9,7 +9,9 @@ import { loadFixtures } from '@pareto/parking/node';
 import { nameTripEnds } from '@pareto/parking';
 import { createApp } from '../src/app.js';
 import { type CommuteSource, SourceUnavailable, recordedCommutes } from '../src/sources.js';
-import { type FetchFn, liveCommutes, ownSpace } from '../src/live.js';
+import { type FetchFn, liveCommutes, ownSpace, zurichMidnight } from '../src/live.js';
+import { openApp } from '../src/app.js';
+import { memoryStore } from '../src/store/store.js';
 
 const fx = loadFixtures();
 const DESK = 'desk-mobility';
@@ -161,6 +163,20 @@ describe('saved data (T9)', () => {
     expect((await call('GET', `/api/employees/${PLAIN}/trips?date=2026-12-10`)).body.source).toBe('live');
     expect(calls.trips).toBe(2);
   });
+
+  it('a home moved without forgetSaved (another route) still makes saved data stale', async () => {
+    const { source, calls } = fakeLive();
+    const { app, service } = await openApp(fx, { commutes: source });
+    const get = async () => (await app.request(`/api/employees/${PLAIN}/pareto`, { headers: { 'X-Demo-User': DESK } })).json();
+    await get();
+    await get();
+    expect(calls.pareto).toBe(1);
+    const e = service.db.get('employees', PLAIN)!;
+    service.db.put('employees', { ...e, home: { ...e.home, location: { lat: 46.54, lon: 6.61 } } });
+    service.db.commit();
+    await get();
+    expect(calls.pareto).toBe(2);
+  });
 });
 
 describe('live source (T9)', () => {
@@ -196,5 +212,65 @@ describe('live source (T9)', () => {
     const fetch: FetchFn = async () => ({ ok: false, status: 502, json: async () => ({}), text: async () => 'bad gateway' });
     const live = liveCommutes({ apiUrl: 'http://api.test', fetch }, recordedCommutes(fx));
     await expect(live.pareto(e, site)).rejects.toMatchObject({ why: 'error', message: '/api/compare: 502 bad gateway' });
+  });
+});
+
+describe('saves and the write queue (T9 review)', () => {
+  const gate = () => {
+    let open!: () => void;
+    const p = new Promise<void>((ok) => (open = ok));
+    return { p, open };
+  };
+  const req = (app: { request: (p: string, i: RequestInit) => Response | Promise<Response> }, method: string, path: string, body?: unknown) =>
+    app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': DESK }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+
+  it("a GET's live save is not undone by a write that fails at the same time", async () => {
+    const pin = gate();
+    const source: CommuteSource = {
+      kind: 'live',
+      async forEmployee() {
+        await pin.p;
+        throw new Error('boom');
+      },
+      trips: async () => tripsOf(),
+      pareto: async () => paretoOf(),
+    };
+    const applied: string[] = [];
+    const store = { ...memoryStore(), apply: async (c: { put: { coll: string; id: string }[] }) => void applied.push(...c.put.map((x) => `${x.coll}/${x.id}`)) };
+    const { app, service } = await openApp(fx, { store, commutes: source });
+    const write = req(app, 'PUT', '/api/employees/E-0010/location', { location: { lat: 46.53, lon: 6.6 } });
+    await new Promise((ok) => setTimeout(ok, 10));
+    const read = req(app, 'GET', `/api/employees/${PLAIN}/trips?date=2026-12-10`);
+    await new Promise((ok) => setTimeout(ok, 10));
+    pin.open();
+    expect((await write).status).toBe(500);
+    expect(((await (await read).json()) as any).source).toBe('live');
+    expect(service.db.get('savedTrips', `${PLAIN}@2026-12-10`)).toBeTruthy();
+    expect(applied).toEqual([`savedTrips/${PLAIN}@2026-12-10`]);
+    // The failed write left nothing behind.
+    expect(service.db.get('employees', 'E-0010')!.home.location).toEqual(fx.employees.employees.find((e) => e.id === 'E-0010')!.home.location);
+  });
+
+  it('a list refresh does not hold up other writes', async () => {
+    const slow = gate();
+    const recorded = recordedCommutes(fx);
+    const source: CommuteSource = { kind: 'live', forEmployee: (e, s) => recorded.forEmployee(e, s), trips: async () => tripsOf(), pareto: async () => (await slow.p, paretoOf()) };
+    const { app } = await openApp(fx, { commutes: source });
+    const bulk = req(app, 'POST', '/api/employees/refresh', { employeeIds: ['E-0001', PLAIN, 'E-0010', 'E-0011', 'E-0012'], what: ['pareto'] });
+    await new Promise((ok) => setTimeout(ok, 10));
+    const write = await req(app, 'PUT', '/api/employees/E-0010/location', { location: { lat: 46.53, lon: 6.6 } });
+    expect(write.status).toBe(200);
+    slow.open();
+    const out = (await (await bulk).json()) as any[];
+    expect(out.map((r) => r.refreshed.length)).toEqual([1, 1, 1, 1, 1]);
+    expect((await req(app, 'POST', '/api/employees/refresh', { employeeIds: Array.from({ length: 101 }, () => PLAIN) })).status).toBe(400);
+  });
+
+  it('live Pareto: hours a year follow the car minutes; trips filtered from Zurich midnight', async () => {
+    const cmp = await paretoOf();
+    const out = ownSpace(cmp);
+    for (const o of out.options) expect(o.hoursPerYear).toBe(Math.round((o.durationMin * cmp.stamp.tripsPerYear) / 60));
+    expect(zurichMidnight('2026-12-09')).toBe(Date.parse('2026-12-08T23:00:00Z'));
+    expect(zurichMidnight('2026-07-01')).toBe(Date.parse('2026-06-30T22:00:00Z'));
   });
 });

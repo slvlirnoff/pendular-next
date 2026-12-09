@@ -12,7 +12,7 @@ import { Db } from './state.js';
 import { HttpError, Service, type ServiceOptions } from './service.js';
 import { memoryStore, type Store } from './store/store.js';
 import { recordedCommutes, recordedGeocoder } from './sources.js';
-import type { Call, Handlers } from './routes/router.js';
+import type { Call, Handlers, Saver } from './routes/router.js';
 import { setupRoutes } from './routes/setup.js';
 import { deskRoutes } from './routes/desk.js';
 import { roundRoutes } from './routes/rounds.js';
@@ -22,6 +22,9 @@ import { meRoutes } from './routes/me.js';
 import { stubRoutes } from './routes/stubs.js';
 
 export const VERSION = '0.2.0';
+
+/** POST routes that only fetch and save (T9): not run in the write queue. */
+const FETCH_ROUTES = new Set<RouteKey>(['POST /api/employees/:id/refresh', 'POST /api/employees/refresh']);
 
 export interface ParkingApi {
   app: Hono;
@@ -81,13 +84,29 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     }),
   );
 
+  // Saves from routes that do not hold the write queue (GETs, refresh): one short transaction each.
+  const serialSave: Saver = (writes) =>
+    serial(async () => {
+      svc.db.begin();
+      try {
+        writes();
+        if (svc.db.hasChanges()) await store.apply(svc.db.pendingChanges());
+        svc.db.commit();
+      } catch (err) {
+        svc.db.rollback();
+        throw err;
+      }
+    });
+  const directSave: Saver = async (writes) => writes();
+
   for (const route of ROUTES) {
     const fn = handlers[route.key] as ((c: Call<RouteKey>) => unknown) | undefined;
     if (!fn) continue;
-    const write = route.method !== 'GET';
+    // Refresh routes wait on live services for seconds: they run like GETs and save through serialSave.
+    const write = route.method !== 'GET' && !FETCH_ROUTES.has(route.key);
     app.on(route.method, route.path, async (c) => {
       let body: unknown;
-      if (write) {
+      if (route.method !== 'GET') {
         const text = await c.req.text();
         try {
           body = text ? JSON.parse(text) : undefined;
@@ -99,15 +118,18 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         if (write) svc.db.begin();
         try {
           const who = svc.who(c.req.header(DEMO_USER_HEADER));
-          const out = await fn({ svc, who, params: c.req.param() as never, query: new URL(c.req.url).searchParams, body: body as never });
+          const out = await fn({ svc, who, params: c.req.param() as never, query: new URL(c.req.url).searchParams, body: body as never, save: write ? directSave : serialSave });
           // If the store refuses, the catch below puts memory back to what the store holds.
-          if (svc.db.hasChanges()) await store.apply(svc.db.pendingChanges());
-          svc.db.commit();
+          // Only a write route owns the pending changes: a GET must not flush or undo a write in progress.
+          if (write) {
+            if (svc.db.hasChanges()) await store.apply(svc.db.pendingChanges());
+            svc.db.commit();
+          }
           if (route.path.endsWith('.csv')) return c.body(String(out), 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${route.path.split('/').pop()}"` });
           return c.json(out ?? null);
         } catch (err) {
           // A failed request leaves no half change behind, in memory or in the store.
-          svc.db.rollback();
+          if (write) svc.db.rollback();
           return fail(c, err);
         }
       };

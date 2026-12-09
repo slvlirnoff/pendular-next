@@ -87,6 +87,9 @@ export function ownSpace(result: CompareResult): CompareResult {
     o.durationMin = Math.max(1, o.durationMin - search + OWN_SPACE_MIN);
     o.itinerary.durationMin = o.durationMin;
   }
+  // Hours a year from the minutes shown (Pareto's formula, as withConsistentHours for recorded files).
+  const trips = (out.stamp as { tripsPerYear?: number }).tripsPerYear;
+  if (trips) for (const o of out.options as unknown as (Opt & { hoursPerYear: number })[]) o.hoursPerYear = Math.round((o.durationMin * trips) / 60);
   return out;
 }
 
@@ -115,7 +118,7 @@ export function recordFromCompare(e: Employee, site: Site, cmp: CompareResult, r
   const drive = pr?.itinerary.legs.find((l) => l.mode === 'car');
   const ptMin = modes.pt?.minutes ?? null;
   const carMin = modes.car?.minutes ?? null;
-  // No PT: the ratio is left out (null in the UI), not a 9.99 that reads as a figure.
+  // No PT: 9.99, as record.ts and the engine's rules expect ("PT much slower").
   const ptCarRatio = ptMin != null && carMin ? Math.round((ptMin / carMin) * 100) / 100 : 9.99;
   const up = rest?.bikeClimbM ?? 0;
   const bikeKm = modes.bike?.km ?? modes.ebike?.km ?? modes.car?.km ?? km(home, site.location);
@@ -136,6 +139,14 @@ export function recordFromCompare(e: Employee, site: Site, cmp: CompareResult, r
     ...(rest?.hectare !== undefined ? { hectare: rest.hectare } : {}),
     ...(rest?.ptLastLeg !== undefined && pt ? { ptLastLeg: rest.ptLastLeg } : {}),
   };
+}
+
+/** Midnight in Zurich on a date, as epoch ms (CET or CEST, whichever applies). */
+export function zurichMidnight(date: string): number {
+  const utc = Date.parse(`${date}T00:00:00Z`);
+  // The Zurich wall clock at UTC midnight is ahead by the offset of that day (1 or 2 hours).
+  const wall = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', hour: '2-digit', hourCycle: 'h23' }).format(new Date(utc));
+  return utc - Number(wall) * 3_600_000;
 }
 
 function client(opts: LiveOptions) {
@@ -180,7 +191,7 @@ export function liveCommutes(opts: LiveOptions, fallback: CommuteSource): Commut
         call<TripsAnswer>(`/api/paths/trips?${new URLSearchParams({ from: `${from.lat},${from.lon}`, to: `${site.location.lat},${site.location.lon}`, time: `${date}T${time}`, lang: e.language, ...(arriveBy ? { arr: '1' } : {}) })}`);
       const got = await ask(arrivalOf(e).to, true);
       // No PT arrives in time (an early shift): the first trips of the morning, as record.ts.
-      const sameDay = got.trips.filter((t) => new Date(t.departure).getTime() > new Date(`${date}T00:00:00+01:00`).getTime());
+      const sameDay = got.trips.filter((t) => new Date(t.departure).getTime() >= zurichMidnight(date));
       return sameDay.length || got.direct.length ? got : ask('04:00', false);
     },
   };

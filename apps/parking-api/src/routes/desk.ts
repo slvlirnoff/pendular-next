@@ -169,14 +169,14 @@ export const deskRoutes: Handlers = {
   },
 
   // T9: saved, recorded, or fetched live; START/END named after the home and the site.
-  'GET /api/employees/:id/trips': async ({ svc, who, params, query }) => {
+  'GET /api/employees/:id/trips': async ({ svc, who, params, query, save }) => {
     svc.selfOrDesk(who, params.id);
     const e = svc.db.get('employees', params.id) ?? notFound(`employee ${params.id}`);
-    return tripsFor(svc, e, dateParam(query, 'date', svc.today()));
+    return tripsFor(svc, e, dateParam(query, 'date', svc.today()), save);
   },
-  'GET /api/employees/:id/pareto': async ({ svc, who, params }) => {
+  'GET /api/employees/:id/pareto': async ({ svc, who, params, save }) => {
     svc.selfOrDesk(who, params.id);
     const e = svc.db.get('employees', params.id) ?? notFound(`employee ${params.id}`);
-    return paretoFor(svc, e);
+    return paretoFor(svc, e, save);
   },
 };

@@ -41,6 +41,8 @@ export interface SavedTrip {
   date: IsoDate;
   answer: TripsAnswer;
   fetchedAt: IsoDateTime;
+  /** The home it was asked from: a moved home makes it stale, whoever moved it. */
+  from?: { lat: number; lon: number };
 }
 
 /** Pareto's comparison fetched live for a person (T9). */
@@ -51,6 +53,8 @@ export interface SavedPareto {
   siteId: string;
   result: CompareResult;
   fetchedAt: IsoDateTime;
+  /** The home it was asked from: a moved home makes it stale, whoever moved it. */
+  from?: { lat: number; lon: number };
 }
 
 export interface Campaign {
