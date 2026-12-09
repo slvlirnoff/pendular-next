@@ -299,3 +299,12 @@ export function buildSeed(fx: Fixtures): Snapshot {
   return snapshot;
 }
 
+
+/**
+ * The same starting state as a SeedFile, for the fixture API (mock mode, R4): with the year of
+ * history the API seeds, the browser shows the API's occupancy, quotas and first-screen numbers.
+ */
+export function seedFileOf(fx: Fixtures): Fixtures['seed'] {
+  const c = buildSeed(fx).collections;
+  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey };
+}

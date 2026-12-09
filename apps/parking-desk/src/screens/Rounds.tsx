@@ -128,7 +128,9 @@ function RoundBody({ round }: { round: Round }) {
   const policy = editing ? draft : shown.policy;
   const pools = company?.pools.filter((p) => round.carParkIds.includes(p.carParkId)) ?? [];
   const carParks = company?.carParks.filter((c) => round.carParkIds.includes(c.id)) ?? [];
-  const requests = result ? result.tiers.reduce((a, x) => a + x.candidates, 0) : null;
+  // The same count as the round list (R4, A1-04): every request in the round, late ones included.
+  const summaries = useRoute('GET /api/rounds', {});
+  const requests = summaries.state === 'ok' ? (summaries.data.find((x) => x.id === round.id)?.requests ?? null) : null;
   const granted = result ? result.tiers.reduce((a, x) => a + x.granted, 0) : 0;
   const ownPoolIds = new Set(Object.keys(result?.ownPools ?? {}));
   const offersRes = useRoute('GET /api/offers', {});

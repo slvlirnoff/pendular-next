@@ -7,6 +7,7 @@ import { AddressSearch } from '../components/AddressSearch.js';
 import { useAction, useCompany, useReadOnly, useRoWhy, useStaff } from '../lib/data.js';
 import { fmtDate, fmtNum } from '../lib/format.js';
 import { guessColumn, NEEDED_COLUMNS, uploadLines } from '../lib/upload.js';
+import { fmtRatio } from '@pareto/parking';
 
 const QUALITIES: GeocodeQuality[] = ['exact', 'street', 'locality', 'failed'];
 const QUALITY_COLOUR: Record<GeocodeQuality, string> = { exact: 'var(--accent)', street: 'var(--seq-2, #7CA3D6)', locality: 'var(--signal)', failed: '#C98A62' };
@@ -405,7 +406,7 @@ function StaffTable() {
                         </td>
                         <td className="num">{r.ptMin ?? '–'}</td>
                         <td className="num">{r.carMin ?? '–'}</td>
-                        <td className="num">{r.ptCarRatio !== null ? fmtNum(r.ptCarRatio, lang, 2) : '–'}</td>
+                        <td className="num">{fmtRatio(r.ptCarRatio, lang, 2)}</td>
                         <td>{r.segment ? <span style={{ color: `var(--seg-${r.segment})`, fontWeight: 600 }}>{t(`d.segment.${r.segment}`)}</span> : '–'}</td>
                         <td>{r.holds.map((h) => t(`d.grant.${h}`)).join(', ') || '–'}</td>
                       </tr>

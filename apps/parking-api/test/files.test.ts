@@ -143,7 +143,7 @@ describe('PUT /api/requests/:id/proofs/:proofId: the desk types what the documen
     const r = await call('PUT', path, DESK, { amountChf: 3290, documentDate: '2026-12-03', item: 'ebike' });
     expect(r.status).toBe(200);
     expect(r.body.proofs[0]).toMatchObject({ amountChf: 3290, documentDate: '2026-12-03', item: 'ebike' });
-    expect(r.body.history.at(-1).text).toContain('CHF 3290');
+    expect(r.body.history.at(-1).text).toContain('CHF 3’290');
     const cleared = await call('PUT', path, DESK, { item: null });
     expect(cleared.body.proofs[0].item).toBeUndefined();
     expect(cleared.body.proofs[0].amountChf).toBe(3290);

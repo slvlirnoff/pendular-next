@@ -3,6 +3,7 @@
  * (A3) make on them. No domain logic: what a rule means is the API's job (eligibility count,
  * rounds); this only writes and edits the `Condition` the contract defines.
  */
+import { fmtDecimal } from '@pareto/parking';
 import { RULE_FIELDS, type Condition, type Lang, type Localized, type RankKey, type Rule, type RuleField, type RuleOp, type RuleValue } from '@pareto/parking';
 
 export type FieldKind = 'number' | 'bool' | 'enum';
@@ -205,7 +206,7 @@ function valueText(field: RuleField, v: RuleValue | undefined, lang: Lang, names
   const unit = FIELD_META[field].unit;
   const one = (x: number | string | boolean): string => {
     if (typeof x === 'number') {
-      const n = new Intl.NumberFormat(`${lang}-CH`, { maximumFractionDigits: 2 }).format(x);
+      const n = fmtDecimal(x, 2);
       return unit && w.unit[unit] ? (unit === '%' ? `${n}%` : `${n} ${w.unit[unit]}`) : n;
     }
     if (typeof x === 'string') return names?.[x] ?? w.segment[x] ?? x;

@@ -1,18 +1,19 @@
 /** Small pieces the employee screens share: dates in the page's language, chips, and running an action. */
 import { useState, type ReactNode } from 'react';
-import type { Lang } from '@pareto/parking';
+import { fmtDecimal, formatToday, type Lang } from '@pareto/parking';
 import { useApi, useI18n } from '@pareto/parking-ui';
 import { plainDates, type Said } from './status.js';
 
 const LOCALE: Record<Lang, string> = { fr: 'fr-CH', de: 'de-CH', it: 'it-CH', en: 'en-GB' };
 
-/** "Wed 9 Dec" in the page's language. */
+/** "Wed 9 Dec" in the page's language; the year is added when it is not the demo clock's (R4). */
 export const fmtDay = (date: string, lang: Lang, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) =>
-  new Intl.DateTimeFormat(LOCALE[lang], { ...opts, timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
+  new Intl.DateTimeFormat(LOCALE[lang], { ...opts, ...(opts.year === undefined && opts.day && date.slice(0, 4) !== formatToday().slice(0, 4) ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 
 export const fmtMonth = (month: string, lang: Lang) => new Intl.DateTimeFormat(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`));
 
-export const fmtNum = (n: number, lang: Lang) => new Intl.NumberFormat(LOCALE[lang]).format(n);
+/** "1’944", "2.5": Swiss style in every language (R4). */
+export const fmtNum = (n: number, _lang: Lang) => fmtDecimal(n, 3);
 
 /** A toggle button in a row of choices. */
 export function Chip({ on, onClick, children, label }: { on: boolean; onClick(): void; children: ReactNode; label?: string }) {

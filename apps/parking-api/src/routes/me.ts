@@ -9,6 +9,7 @@ import type { Handlers } from './router.js';
 import { commuteFor, paretoFor, tripsFor } from '../saved.js';
 import { proofsFrom } from './files.js';
 import { checkPartners, confirmCarpool, declineCarpool, invitationsOf, remindPartners } from '../domain/carpool.js';
+import { fmtChf } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
@@ -313,15 +314,15 @@ function priceLine(o: Offer): ReturnType<typeof L> | undefined {
     const range = o.price.byCarPark ? Object.values(o.price.byCarPark) : [o.price.chf];
     const lo = Math.min(...range);
     const hi = Math.max(...range);
-    const amount = lo === hi ? `CHF ${lo}` : `CHF ${lo} to ${hi}`;
+    const amount = lo === hi ? `${fmtChf(lo)}` : `${fmtChf(lo)} to ${fmtChf(hi)}`;
     const unit = { month: ['a month', 'par mois'], day: ['a day', 'par jour'], halfDay: ['a half day', 'par demi-journée'], year: ['a year', 'par an'], oneOff: ['once', 'une fois'], free: ['', ''] }[o.price.unit];
     return L(`${amount} ${unit[0]}`, `${amount.replace(' to ', ' à ')} ${unit[1]}`);
   }
   if (o.subsidy) {
     const s = o.subsidy;
-    if (s.pct) return L(`${s.pct}% paid, up to CHF ${s.capChf}`, `${s.pct} % pris en charge, jusqu’à CHF ${s.capChf}`);
-    if (s.fixedChf) return L(`CHF ${s.fixedChf} ${s.per === 'year' ? 'a year' : s.per === 'month' ? 'a month' : ''}`.trim(), `CHF ${s.fixedChf} ${s.per === 'year' ? 'par an' : s.per === 'month' ? 'par mois' : ''}`.trim());
-    if (s.capChf) return L(`Up to CHF ${s.capChf}${s.everyYears ? `, once every ${s.everyYears} years` : ''}`, `Jusqu’à CHF ${s.capChf}${s.everyYears ? `, une fois tous les ${s.everyYears} ans` : ''}`);
+    if (s.pct) return L(`${s.pct}% paid, up to ${fmtChf(s.capChf!)}`, `${s.pct} % pris en charge, jusqu’à ${fmtChf(s.capChf!)}`);
+    if (s.fixedChf) return L(`${fmtChf(s.fixedChf)} ${s.per === 'year' ? 'a year' : s.per === 'month' ? 'a month' : ''}`.trim(), `${fmtChf(s.fixedChf)} ${s.per === 'year' ? 'par an' : s.per === 'month' ? 'par mois' : ''}`.trim());
+    if (s.capChf) return L(`Up to ${fmtChf(s.capChf)}${s.everyYears ? `, once every ${s.everyYears} years` : ''}`, `Jusqu’à ${fmtChf(s.capChf)}${s.everyYears ? `, une fois tous les ${s.everyYears} ans` : ''}`);
   }
   return undefined;
 }
@@ -384,13 +385,13 @@ export const meRoutes: Handlers = {
     const pass = r?.modes.pt?.yearlyChf ?? 0;
     const sub = Math.min(s.ptSubsidyCapChf, Math.round((pass * s.ptSubsidyPct) / 100));
     const effects: OfferEffect[] = [];
-    if (r?.modes.pt) effects.push({ offerId: 'pt-subsidy', sentence: L(`With the PT subsidy your pass costs CHF ${pass - sub} a year instead of ${pass}.`, `Avec la subvention TP, votre abonnement coûte CHF ${pass - sub} par an au lieu de ${pass}.`), yearlyChfBefore: pass, yearlyChfAfter: pass - sub });
+    if (r?.modes.pt) effects.push({ offerId: 'pt-subsidy', sentence: L(`With the PT subsidy your pass costs ${fmtChf(pass - sub)} a year instead of ${fmtChf(pass)}.`, `Avec la subvention TP, votre abonnement coûte ${fmtChf(pass - sub)} par an au lieu de ${fmtChf(pass)}.`), yearlyChfBefore: pass, yearlyChfAfter: pass - sub });
     const car = r?.modes.car?.yearlyChf;
     const budget = svc.db.get('offers', 'mobility-budget')?.subsidy?.fixedChf;
-    if (car && budget) effects.push({ offerId: 'mobility-budget', sentence: L(`The mobility budget pays CHF ${budget} a year towards any mode.`, `Le budget mobilité verse CHF ${budget} par an, pour le mode de votre choix.`), yearlyChfBefore: car, yearlyChfAfter: car - budget });
+    if (car && budget) effects.push({ offerId: 'mobility-budget', sentence: L(`The mobility budget pays ${fmtChf(budget)} a year towards any mode.`, `Le budget mobilité verse ${fmtChf(budget)} par an, pour le mode de votre choix.`), yearlyChfBefore: car, yearlyChfAfter: car - budget });
     const carpool = svc.db.get('offers', 'carpool')?.price?.chf;
     const permit = held.find((g) => g.kind === 'permit');
-    if (car && carpool && permit?.priceChf) effects.push({ offerId: 'carpool', sentence: L(`Carpooling halves the permit: CHF ${carpool} a month instead of ${permit.priceChf}, plus shared fuel.`, `Le covoiturage divise le macaron par deux : CHF ${carpool} par mois au lieu de ${permit.priceChf}, et l’essence partagée.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
+    if (car && carpool && permit?.priceChf) effects.push({ offerId: 'carpool', sentence: L(`Carpooling halves the permit: ${fmtChf(carpool)} a month instead of ${fmtChf(permit.priceChf)}, plus shared fuel.`, `Le covoiturage divise le macaron par deux : ${fmtChf(carpool)} par mois au lieu de ${fmtChf(permit.priceChf)}, et l’essence partagée.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
     return {
       employee: { id: e.id, home: e.home, siteId: e.siteId },
       record: r,

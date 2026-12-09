@@ -1,7 +1,7 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
 import { DECIDED, actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
-import { engine, occasionalFree } from '../domain/engine.js';
+import { dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays, monthOf } from '../util.js';
 import type { Handlers } from './router.js';
@@ -92,9 +92,10 @@ function quotaDays(svc: Service, r: ParkingRequest): QuotaDay[] {
   const cps = r.carParkId ? [r.carParkId] : offer.carParkIds;
   const ctx = svc.ctx();
   // R1: each day with its own state; decided days show who and when, only waiting ones can be ticked.
+  // R4: free = the employee's Book count (pools plus open releases).
   return quotaDayStates(r, svc.bookingsOf(r.employeeId)).map(({ date, ...d }) => {
     const q = svc.quota(r.employeeId, monthOf(date), r.offerId);
-    return { date, used: q.used, limit: q.perMonth ?? 0, free: occasionalFree(date, cps, ctx), ...d };
+    return { date, used: q.used, limit: q.perMonth ?? 0, free: dailyCapacity(date, cps, ctx, r.part ?? 'full'), ...d };
   });
 }
 

@@ -32,6 +32,7 @@ import { decodeEvent } from '../../packages/reach/src/wire.js';
 import { UNREACHED, type Field } from '../../packages/reach/src/types.js';
 import type { CommuteMode, CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, HectaresFile, ModeFigures, ParetoFile, TripFile } from '../../packages/parking/src/fixtures.js';
 import { DEMO_DATES } from '../../packages/parking/src/fixtures.js';
+import { withTripSpans } from '../../packages/parking/src/trips.js';
 import type { Employee, LatLon } from '../../packages/parking/src/types.js';
 import { serialize } from './synth.js';
 
@@ -454,6 +455,9 @@ async function pareto(): Promise<void> {
       // Pareto's hours came from its own minutes: count them again from the new ones.
       (o as Option & { hoursPerYear?: number }).hoursPerYear = Math.round((o.durationMin * result.stamp.tripsPerYear) / 60);
     }
+    // The clock times and the drive leg still carry the search: re-time them to the minutes, so
+    // the trip shown, the car chip and commutes.json all say the same (R4, S-04).
+    result.options = withTripSpans(result as unknown as Parameters<typeof withTripSpans>[0]).options as unknown as typeof result.options;
     const file: ParetoFile = {
       ...header('data/demo/record.ts pareto', `Pareto on the live stack. Car: ${OWN_SPACE_MIN} min from the company car park to the door instead of Pareto's ${search} min search, as in commutes.json.`),
       persona: persona as ParetoFile['persona'],

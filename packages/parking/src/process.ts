@@ -56,7 +56,7 @@ export {
 
 // Ledger and occupancy
 export { ledgerForMonth, payrollCsv, payrollRows } from './engine/ledger.js';
-export { freeIn, occupancy } from './engine/occupancy.js';
+export { freeIn, freeSpaces, occupancy, openReleases, poolFreeSpaces } from './engine/occupancy.js';
 export { lotteryNumber } from './engine/lottery.js';
 export { consumeRelease, quotaFor, quotaUsed, withinQuota } from './engine/common.js';
 export { contextFromFixtures, type FixtureState } from './engine/fixtureContext.js';

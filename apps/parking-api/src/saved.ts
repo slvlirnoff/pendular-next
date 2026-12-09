@@ -18,7 +18,7 @@ import type { CommuteRecord } from '@pareto/parking/fixtures';
 import type { Employee, IsoDate, IsoDateTime } from '@pareto/parking/types';
 import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
-import { homeLabel, nameTripEnds } from '@pareto/parking';
+import { homeLabel, nameTripEnds, withTripSpans } from '@pareto/parking';
 import type { Service } from './service.js';
 import type { Saver } from './routes/router.js';
 import { SourceUnavailable } from './sources.js';
@@ -79,7 +79,7 @@ async function fetchPareto(svc: Service, e: Employee, save: Saver, cmp?: Compare
   }
   const fetchedAt = stamp();
   await save(() => svc.db.put('savedPareto', { id: e.id, employeeId: e.id, siteId: e.siteId, result, fetchedAt, ...(e.home.location ? { from: e.home.location } : {}) }));
-  return { ...result, fetchedAt, source: 'live' };
+  return { ...withTripSpans(result), fetchedAt, source: 'live' };
 }
 
 async function fetchCommute(svc: Service, e: Employee, save: Saver, cmp?: Compare): Promise<CommuteRecord | null> {
@@ -114,10 +114,10 @@ export async function tripsFor(svc: Service, e: Employee, date: IsoDate, save: S
 /** Pareto's comparison: saved, else recorded, else fetched live (and saved); null when none. */
 export async function paretoFor(svc: Service, e: Employee, save: Saver = direct): Promise<FreshPareto | null> {
   const saved = svc.db.get('savedPareto', e.id);
-  if (saved && fits(saved, e)) return { ...saved.result, fetchedAt: saved.fetchedAt, source: 'live' };
+  if (saved && fits(saved, e)) return { ...withTripSpans(saved.result), fetchedAt: saved.fetchedAt, source: 'live' };
   if (e.persona && recordedHomeHolds(svc, e)) {
     const f = await svc.fx.pareto(e.persona);
-    if (f) return { ...f.result, fetchedAt: f.generatedAt, source: 'saved' };
+    if (f) return { ...withTripSpans(f.result), fetchedAt: f.generatedAt, source: 'saved' };
   }
   if (!e.home.location) return null;
   try {

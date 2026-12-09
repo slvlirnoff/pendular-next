@@ -1,6 +1,7 @@
 /**
  * Small helpers for the sentences the engine writes: four languages, French the fallback.
  */
+import { fmtNumber } from '../format.js';
 import type { Lang, Localized } from '../types.js';
 
 export const LANGS: Lang[] = ['fr', 'en', 'de', 'it'];
@@ -23,13 +24,9 @@ export function inLang(t: Localized, lang: Lang): string {
   return t[lang] ?? t.fr;
 }
 
-/** Numbers as the screens show them: "2.9", "1,480" (apostrophe thousands in de and it, Swiss style). */
-export function num(n: number, digits = 0, lang: Lang = 'en'): string {
-  const fixed = n.toFixed(digits);
-  const [int, dec] = fixed.split('.');
-  const sep = lang === 'fr' ? ' ' : lang === 'en' ? ',' : '’';
-  const grouped = (int ?? '').replace(/\B(?=(\d{3})+(?!\d))/g, sep);
-  return dec ? `${grouped}.${dec}` : grouped;
+/** Numbers as the screens show them: "2.9", "1’480" (Swiss style in every language, R4). */
+export function num(n: number, digits = 0, _lang: Lang = 'en'): string {
+  return fmtNumber(n, digits);
 }
 
 /** Joins a list in one language: "a, b and c". */

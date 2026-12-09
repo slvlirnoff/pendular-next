@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { href, LangSwitch, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
+import { href, LangSwitch, MockBanner, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { Home } from './screens/Home.js';
 import { Commute } from './screens/Commute.js';
 import { Offers } from './screens/Offers.js';
@@ -52,12 +52,12 @@ export function App() {
   const screen = SCREENS[first] ?? SCREENS.home!;
   return (
     <div className="me">
+      <MockBanner />
       <div className="me-top">
         <Wordmark size={17} />
         <PersonaSwitch />
         <LangSwitch />
       </div>
-      {mock ? <div className="pd-banner" style={{ margin: '8px 16px 0' }}>{t('c.mock')}</div> : null}
       <main className="me-main">{screen()}</main>
       <nav className="me-tabs" aria-label="Pendular">
         {TABS.map((tab) => (

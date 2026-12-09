@@ -4,6 +4,7 @@
  * the fixture API (mock mode) and the desk all use it.
  */
 import type { Chf, DocumentKind, Employee, Offer, Proof, ProofItem } from './types.js';
+import { fmtChf } from './format.js';
 import { itemCapOf } from './engine/routing.js';
 
 export type ProofMime = 'application/pdf' | 'image/jpeg' | 'image/png';
@@ -97,7 +98,7 @@ export interface SampleInput {
   period?: { from: string; to: string };
 }
 
-const chf = (n: number) => `CHF ${n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, "'")}`;
+const chf = (n: number) => fmtChf(n, { decimals: 2 });
 const dmy = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 const addDaysIso = (iso: string, n: number) => new Date(Date.parse(`${iso.slice(0, 10)}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 

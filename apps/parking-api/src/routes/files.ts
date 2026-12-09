@@ -14,6 +14,7 @@ import { HttpError, badRequest, notFound, type Service } from '../service.js';
 import { safeFileId } from '../files/blobs.js';
 import type { FileRecord } from '../state.js';
 import type { Handlers } from './router.js';
+import { fmtChf } from '@pareto/parking';
 
 export const fileUrl = (fileId: string) => `/api/files/${fileId}`;
 
@@ -99,7 +100,7 @@ export const fileRoutes: Handlers = {
     const p = r.proofs.find((x) => x.id === pid) ?? r.appeal?.proofs.find((x) => x.id === pid) ?? notFound(`proof ${pid}`);
     const next = applyProofFacts(p, body);
     const fix = (x: Proof) => (x.id === pid ? next : x);
-    const facts = [next.amountChf !== undefined ? `CHF ${next.amountChf}` : null, next.documentDate ?? null, next.item ?? null, next.coversPeriod ? `${next.coversPeriod.from}–${next.coversPeriod.to}` : null].filter(Boolean).join(', ');
+    const facts = [next.amountChf !== undefined ? `${fmtChf(next.amountChf)}` : null, next.documentDate ?? null, next.item ?? null, next.coversPeriod ? `${next.coversPeriod.from}–${next.coversPeriod.to}` : null].filter(Boolean).join(', ');
     return svc.db.put('requests', {
       ...r,
       proofs: r.proofs.map(fix),

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { fmtNumber } from '@pareto/parking';
 import type { ModalSplitView, Scope3Row } from '@pareto/parking/contract';
 import { href, ScreenHead, Show, useApi, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
@@ -108,7 +109,7 @@ function ModalSplitScreen({ sites, departments, year }: { sites: { id: string; n
               </div>
               <div className="rp-row">
                 <Willingness v={v} />
-                <Scope3 year={year} />
+                <Scope3 year={year} coverage={v.coverage ?? null} />
               </div>
             </>
           );
@@ -256,7 +257,8 @@ function Willingness({ v }: { v: ModalSplitView }) {
 
 const SCOPE3_ORDER: ModeKey[] = ['car', 'carpool', 'pt', 'bike', 'other', 'none'];
 
-function Scope3({ year }: { year: number }) {
+/** `coverage`: the modal split's survey coverage, the one figure the PDF report prints too (R4, B10-01). */
+function Scope3({ year, coverage }: { year: number; coverage: SplitView['coverage'] | null }) {
   const { t, lang } = useRt();
   const res = useRoute('GET /api/exports/scope3', { query: { year } });
   return (
@@ -275,7 +277,8 @@ function Scope3({ year }: { year: number }) {
             );
           const by = groupScope3(rows);
           const total = by.reduce((a, r) => ({ pkm: a.pkm + r.pkm, t: a.t + r.t }), { pkm: 0, t: 0 });
-          const cov = rows[0]!.coverage;
+          // One coverage for the page and the PDF: share of staff surveyed (not the first row's person-days).
+          const cov = coverage ?? rows[0]!.coverage;
           const factors = [...new Set(rows.map((r) => r.factor.version))].join(', ');
           return (
             <>
@@ -297,14 +300,14 @@ function Scope3({ year }: { year: number }) {
                           {t(`r.mode.${r.mode}`)}
                         </td>
                         <td className="num">{short(r.pkm, LOCALE[lang])}</td>
-                        <td className="num">{Math.round(r.t).toLocaleString(LOCALE[lang])}</td>
+                        <td className="num">{fmtNumber(r.t)}</td>
                         <td className="num">{total.t ? Math.round((r.t / total.t) * 100) : 0}%</td>
                       </tr>
                     ))}
                     <tr className="rp-total">
                       <td>{t('r.ms.total')}</td>
                       <td className="num">{short(total.pkm, LOCALE[lang])}</td>
-                      <td className="num">{Math.round(total.t).toLocaleString(LOCALE[lang])}</td>
+                      <td className="num">{fmtNumber(total.t)}</td>
                       <td className="num">100%</td>
                     </tr>
                   </tbody>

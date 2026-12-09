@@ -102,9 +102,15 @@ describe('seed: a year of history', () => {
     const july = await call('GET', '/api/occupancy?carParkId=lhq-garage&from=2026-07-06&to=2026-07-10');
     const yearly = july.body.cells.filter((c: { poolId: string; part?: string }) => c.poolId === 'lhq-garage-yearly' && c.part === 'am');
     expect(yearly).toHaveLength(5);
-    expect(yearly.every((c: { released: number; booked: number }) => c.released > 30 && c.booked > 0)).toBe(true);
-    const occ = july.body.cells.filter((c: { poolId: string }) => c.poolId === 'lhq-garage-occasional');
-    expect(occ.every((c: { booked: number; capacity: number }) => c.booked <= c.capacity)).toBe(true);
+    // A released space counts once (R4): released in the yearly pool, lent to the occasional pool.
+    expect(yearly.every((c: { released: number; booked: number }) => c.released > 30 && c.booked === 0)).toBe(true);
+    const cells = july.body.cells as { date: string; part: string; granted: number; booked: number; capacity: number }[];
+    for (const c of cells) expect(c.granted + c.booked).toBeLessThanOrEqual(c.capacity);
+    // The pools' capacities still add up to the car park's spaces, every half day.
+    const company = (await call('GET', '/api/company')).body as { pools: { carParkId: string; spaces: number }[] };
+    const spaces = company.pools.filter((p) => p.carParkId === 'lhq-garage').reduce((a, p) => a + p.spaces, 0);
+    const am = cells.filter((x) => x.part === 'am' && x.date === '2026-07-06').reduce((a, x) => a + x.capacity, 0);
+    expect(am).toBe(spaces);
   });
 
   it('closes on public holidays and has last year’s round published', async () => {

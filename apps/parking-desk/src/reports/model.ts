@@ -3,6 +3,7 @@
  * contract returns are grouped, shaded and labelled on screen. Pure, so they are tested in
  * apps/parking-desk/test/reports.test.ts.
  */
+import { fmtDecimal } from '@pareto/parking';
 import type { OccupancyCell } from '@pareto/parking';
 import type { SplitPart } from '@pareto/parking/contract';
 import type { HectaresFile } from '@pareto/parking/fixtures';
@@ -204,7 +205,8 @@ export function downloadText(name: string, text: string, type = 'text/csv;charse
 
 /** Rounds a number for a short label: 7,912,400 → "7.9 M", 12,400 → "12.4 k". */
 export function short(n: number, locale = 'en-CH'): string {
-  const f = (v: number, d: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: d }).format(v);
+  void locale;
+  const f = (v: number, d: number) => fmtDecimal(v, d);
   const a = Math.abs(n);
   if (a >= 1e6) return `${f(n / 1e6, 1)} M`;
   if (a >= 1e4) return `${f(n / 1e3, 1)} k`;
