@@ -7,6 +7,7 @@ import { EMPLOYMENT_DICTS } from './i18n-employment.js';
 import { CARD_DICTS } from './i18n-cards.js';
 import { ADDRESS_DICTS } from './i18n-address.js';
 import { MESSAGE_DICTS } from './i18n-messages.js';
+import { K3_DICTS } from './i18n-k3.js';
 
 /**
  * The employee front's words. Keys: m.tab.* tabs, m.<screen>.* screens, m.leg.* trip lines,
@@ -287,5 +288,5 @@ const it: Record<MeKey, string> = {
   'm.barrier.time': 'Tempo di viaggio', 'm.barrier.children': 'Figli', 'm.barrier.schedule': 'Orari di lavoro', 'm.barrier.comfort': 'Comfort', 'm.barrier.cost': 'Costo', 'm.barrier.health': 'Salute', 'm.barrier.weather': 'Meteo', 'm.barrier.other': 'Altro',
 };
 
-// Carpool cards (T3), status words (T4) request cards (R3) and routing words (R2) and quota words (R1) and employment words (T13) keep their words in their own files.
-export const DICTS: Dicts = { fr: { ...fr, ...CARPOOL_DICTS.fr, ...STATUS_DICTS.fr, ...CARD_DICTS.fr, ...ROUTE_DICTS.fr, ...QUOTA_DICTS.fr, ...ADDRESS_DICTS.fr, ...MESSAGE_DICTS.fr, ...EMPLOYMENT_DICTS.fr }, en: { ...en, ...CARPOOL_DICTS.en, ...STATUS_DICTS.en, ...CARD_DICTS.en, ...ROUTE_DICTS.en, ...QUOTA_DICTS.en, ...ADDRESS_DICTS.en, ...MESSAGE_DICTS.en, ...EMPLOYMENT_DICTS.en }, de: { ...de, ...CARPOOL_DICTS.de, ...STATUS_DICTS.de, ...CARD_DICTS.de, ...ROUTE_DICTS.de, ...QUOTA_DICTS.de, ...ADDRESS_DICTS.de, ...MESSAGE_DICTS.de, ...EMPLOYMENT_DICTS.de }, it: { ...it, ...CARPOOL_DICTS.it, ...STATUS_DICTS.it, ...CARD_DICTS.it, ...ROUTE_DICTS.it, ...QUOTA_DICTS.it, ...ADDRESS_DICTS.it, ...MESSAGE_DICTS.it, ...EMPLOYMENT_DICTS.it } };
+// Carpool cards (T3), status words (T4) request cards (R3) and routing words (R2) and quota words (R1) employment words (T13) and K3 words keep their words in their own files.
+export const DICTS: Dicts = { fr: { ...fr, ...CARPOOL_DICTS.fr, ...STATUS_DICTS.fr, ...CARD_DICTS.fr, ...ROUTE_DICTS.fr, ...QUOTA_DICTS.fr, ...ADDRESS_DICTS.fr, ...MESSAGE_DICTS.fr, ...EMPLOYMENT_DICTS.fr, ...K3_DICTS.fr }, en: { ...en, ...CARPOOL_DICTS.en, ...STATUS_DICTS.en, ...CARD_DICTS.en, ...ROUTE_DICTS.en, ...QUOTA_DICTS.en, ...ADDRESS_DICTS.en, ...MESSAGE_DICTS.en, ...EMPLOYMENT_DICTS.en, ...K3_DICTS.en }, de: { ...de, ...CARPOOL_DICTS.de, ...STATUS_DICTS.de, ...CARD_DICTS.de, ...ROUTE_DICTS.de, ...QUOTA_DICTS.de, ...ADDRESS_DICTS.de, ...MESSAGE_DICTS.de, ...EMPLOYMENT_DICTS.de, ...K3_DICTS.de }, it: { ...it, ...CARPOOL_DICTS.it, ...STATUS_DICTS.it, ...CARD_DICTS.it, ...ROUTE_DICTS.it, ...QUOTA_DICTS.it, ...ADDRESS_DICTS.it, ...MESSAGE_DICTS.it, ...EMPLOYMENT_DICTS.it, ...K3_DICTS.it } };

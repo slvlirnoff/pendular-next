@@ -10,3 +10,4 @@ export * from './addressChange.js';
 export * from './carpool.js';
 export * from './messages.js';
 export { forEmployee } from './privacy.js';
+export * from './vehicles.js';
