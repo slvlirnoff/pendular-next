@@ -58,7 +58,7 @@ export interface CompanyFile extends FixtureHeader {
   roundPolicies: RoundPolicy[];
   savedRules: SavedRule[];
   deskUsers: DeskUser[];
-  /** The demo's "today": the clock starts here (Tuesday 9 December 2026). */
+  /** The demo's "today": the clock starts here (Wednesday 9 December 2026; the mockups say Tuesday, the calendar says Wednesday). */
   demoToday: IsoDate;
 }
 

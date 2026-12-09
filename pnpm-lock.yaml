@@ -60,6 +60,77 @@ importers:
 
   apps/otd-gateway: {}
 
+  apps/parking-api:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^1.19.0
+        version: 1.19.18(hono@4.13.17)
+      '@pareto/parking':
+        specifier: workspace:*
+        version: link:../../packages/parking
+      hono:
+        specifier: ^4.13.0
+        version: 4.13.17
+
+  apps/parking-desk:
+    dependencies:
+      '@pareto/parking':
+        specifier: workspace:*
+        version: link:../../packages/parking
+      '@pareto/parking-ui':
+        specifier: workspace:*
+        version: link:../../packages/parking-ui
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.3.1
+        version: 18.3.1(react@18.3.1)
+    devDependencies:
+      '@types/react':
+        specifier: ^18.3.12
+        version: 18.3.31
+      '@types/react-dom':
+        specifier: ^18.3.1
+        version: 18.3.7(@types/react@18.3.31)
+      '@vitejs/plugin-react':
+        specifier: ^4.3.4
+        version: 4.7.0(vite@5.4.21(@types/node@22.20.5))
+      vite:
+        specifier: ^5.4.11
+        version: 5.4.21(@types/node@22.20.5)
+
+  apps/parking-me:
+    dependencies:
+      '@pareto/parking':
+        specifier: workspace:*
+        version: link:../../packages/parking
+      '@pareto/parking-ui':
+        specifier: workspace:*
+        version: link:../../packages/parking-ui
+      '@pareto/paths':
+        specifier: workspace:*
+        version: link:../../packages/paths
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.3.1
+        version: 18.3.1(react@18.3.1)
+    devDependencies:
+      '@types/react':
+        specifier: ^18.3.12
+        version: 18.3.31
+      '@types/react-dom':
+        specifier: ^18.3.1
+        version: 18.3.7(@types/react@18.3.31)
+      '@vitejs/plugin-react':
+        specifier: ^4.3.4
+        version: 4.7.0(vite@5.4.21(@types/node@22.20.5))
+      vite:
+        specifier: ^5.4.11
+        version: 5.4.21(@types/node@22.20.5)
+
   apps/paths:
     dependencies:
       '@pareto/engine':
@@ -188,6 +259,22 @@ importers:
       '@pareto/paths':
         specifier: workspace:*
         version: link:../paths
+
+  packages/parking-ui:
+    dependencies:
+      '@pareto/parking':
+        specifier: workspace:*
+        version: link:../parking
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
+    devDependencies:
+      '@types/react':
+        specifier: ^18.3.12
+        version: 18.3.31
+      vite:
+        specifier: ^5.4.11
+        version: 5.4.21(@types/node@22.20.5)
 
   packages/paths:
     dependencies:

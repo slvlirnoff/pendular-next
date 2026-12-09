@@ -1250,7 +1250,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     id: 'round-daily-2026-12-10',
     kind: 'daily',
     offerId: 'occasional',
-    name: { fr: 'Tour quotidien, mercredi 10 décembre', en: 'Daily round, Wed 10 Dec' },
+    name: { fr: 'Tour quotidien, jeudi 10 décembre', en: 'Daily round, Thu 10 Dec' },
     carParkIds: ['lhq-garage'],
     opensAt: at('2026-12-01', '00:00'),
     closesAt: at('2026-12-09', '15:00'),

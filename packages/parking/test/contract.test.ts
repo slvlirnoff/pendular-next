@@ -99,9 +99,14 @@ describe('contract', () => {
   it('the fixture API answers every route of the contract', async () => {
     const api = createFixtureApi(fx);
     expect(new Set(api.routes)).toEqual(new Set(ROUTES.map((r) => r.key)));
+    const made: Record<string, string> = {};
     for (const r of ROUTES) {
       const s = sample(r.key);
+      if (r.key === 'DELETE /api/me/bookings/:id') s.url = `/api/me/bookings/${made.booking}`;
+      if (r.key === 'DELETE /api/me/releases/:id') s.url = `/api/me/releases/${made.release}`;
       const res = await api.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
+      if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]!.id;
+      if (r.key === 'POST /api/me/releases') made.release = (res.body as { id: string }[])[0]!.id;
       expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
     }
   });
@@ -116,5 +121,13 @@ describe('contract', () => {
     expect(home.days[0]!.holding.kind).toBe('released');
     expect(home.days[1]!.holding.kind).toBe('space');
     await expect(client.call('GET /api/requests/:id', { params: { id: 'nope' } })).rejects.toThrow(/404/);
+  });
+});
+
+describe('contract README', () => {
+  it('lists every route', async () => {
+    const { readFileSync } = await import('node:fs');
+    const text = readFileSync(new URL('../src/contract/README.md', import.meta.url), 'utf8');
+    for (const r of ROUTES) expect(text, r.key).toContain(`\`${r.key}\``);
   });
 });

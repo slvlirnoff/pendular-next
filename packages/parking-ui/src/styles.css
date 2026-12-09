@@ -1,0 +1,57 @@
+/*
+ * Pendular look, from the restyled mockups v0.2 (PathWorks Tech design system): the system's own
+ * tokens (fonts and colours, generated) plus the few Pendular pieces: cards, pills, buttons, nav.
+ * Fonts are served from apps/web/public (each app's Vite publicDir).
+ */
+@import '../../../apps/web/src/styles/tokens.css';
+
+:root {
+  --r-md: 6px;
+  --r-lg: 10px;
+  /* Pool categories (A4, A7): one hue family, the reduced-mobility pool in the signal colour. */
+  --pool-yearly: #1d4ed8;
+  --pool-occasional: #7ca3d6;
+  --pool-visitor: #41618b;
+  --pool-carpool: #3b87e8;
+  --pool-reduced: #a84c2b;
+  --pool-ev: #43705d;
+  --pool-motorbike: #636b78;
+  --pool-reserve: #cbd5e1;
+  /* Segments (A6, A9). */
+  --seg-goodPt: #1d4ed8;
+  --seg-cycling: #43705d;
+  --seg-noAlternative: #a84c2b;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Inter, system-ui, sans-serif; color: var(--text); background: var(--bg); font-size: 13px; }
+a { color: var(--accent); }
+a:hover { color: var(--accent-dark); }
+h1, h2, h3 { letter-spacing: -0.01em; margin: 0; }
+h1 { font-size: 22px; }
+h2 { font-size: 15px; }
+.pd-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px; }
+.pd-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.pd-k { font-size: 12px; color: var(--text-subtle); }
+.pd-guess { font-size: 11px; color: var(--signal); background: var(--signal-tint); border-radius: 4px; padding: 1px 5px; font-weight: 500; }
+.pd-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: var(--r-md); font-size: 13px; font-weight: 600; border: 1px solid var(--border-control); background: var(--surface); color: var(--text); cursor: pointer; font-family: inherit; text-decoration: none; min-height: 36px; }
+.pd-btn:hover { background: var(--bg-alt); }
+.pd-btn.pri { background: var(--accent); color: #fff; border-color: var(--accent); }
+.pd-btn.pri:hover { background: var(--accent-dark); }
+.pd-btn:focus-visible, a:focus-visible, select:focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: 1px; }
+.pd-wm { font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
+.pd-wm b { color: var(--accent); font-weight: 800; }
+.pd-seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; font-size: 11px; font-weight: 600; }
+.pd-seg button { border: 0; background: var(--surface); padding: 4px 8px; color: var(--text-muted); cursor: pointer; font: inherit; }
+.pd-seg button[aria-pressed='true'] { background: var(--accent); color: #fff; }
+.pd-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.pd-table th { text-align: left; font-weight: 600; color: var(--text-subtle); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.pd-table td { padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.pd-table td.num, .pd-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.pd-stat .v { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pd-banner { font-size: 12px; color: var(--text-muted); background: var(--accent-tint); border-radius: var(--r-md); padding: 6px 10px; }
+.pd-error { color: var(--signal); }
+.pd-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--bg-alt); }
+.pd-bar > span { display: block; height: 100%; }
+select.pd-select { font: inherit; padding: 6px 8px; border: 1px solid var(--border-control); border-radius: var(--r-md); background: var(--surface); min-height: 32px; }

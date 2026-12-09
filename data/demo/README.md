@@ -53,3 +53,19 @@ Departments: Finance, HR, IT, R&D, Sales, Operations, Logistics, Legal, Marketin
 950 and 250 people. Shift ids: `early` (06:00), `late` (14:00), `night` (04:30), Logistics at
 Renens mostly. A few addresses with quality `locality` or `failed` feed the desk's fix queue.
 No real people: names are invented, addresses may be real building addresses.
+
+## Making the files
+
+`pnpm demo:synth` writes every file (about 4 MB) from `synth.ts`, deterministically; it never
+overwrites a file whose header says `"source": "recorded"`. A test checks the synthetic files on
+disk match the generator, so edit `synth.ts`, not the JSON. The synthetic commute figures are a
+model of straight-line distance and plausible speeds, not routing; the personas' figures are set by
+hand to match the mockups. `seed.json`'s 2027 round is a naive tier pass so the screens have a
+result; the allocation engine (W2) computes the real one.
+
+## Mock mode and the API
+
+- Both sites with `?mock=1` answer every contract route in the browser from these files
+  (`packages/parking/src/contract/fixtureApi.ts`), with no server. `?mock=0` turns it off.
+- `pnpm dev:parking` starts the parking API (:8789), which answers the same routes from the same
+  files until W3 brings the real store, plus the desk (:5177) and employee (:5178) sites.

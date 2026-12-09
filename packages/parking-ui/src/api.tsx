@@ -1,0 +1,65 @@
+/**
+ * The typed client in React: one client per app, the demo user from the role switcher, and a
+ * small hook to load a route.
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createClient, type Api, type CallArgs, type ParkingClient, type RouteKey } from '@pareto/parking/contract';
+import { isMockMode, mockFetch } from './mock.js';
+
+interface ApiValue {
+  client: ParkingClient;
+  mock: boolean;
+  user: string;
+  setUser(id: string): void;
+  /** Bumped after a change, so loaded views refresh. */
+  version: number;
+  refresh(): void;
+}
+
+const Ctx = createContext<ApiValue | null>(null);
+
+export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser: string; storageKey: string; children: ReactNode }) {
+  const mock = useMemo(isMockMode, []);
+  const [user, setUserState] = useState(() => new URLSearchParams(location.search).get('as') ?? localStorage.getItem(storageKey) ?? defaultUser);
+  const [version, setVersion] = useState(0);
+  const client = useMemo(() => createClient({ user, ...(mock ? { fetch: mockFetch() } : {}) }), [mock]);
+  client.setUser(user);
+  const setUser = useCallback(
+    (id: string) => {
+      localStorage.setItem(storageKey, id);
+      setUserState(id);
+      setVersion((v) => v + 1);
+    },
+    [storageKey],
+  );
+  const value = useMemo(() => ({ client, mock, user, setUser, version, refresh: () => setVersion((v) => v + 1) }), [client, mock, user, setUser, version]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useApi(): ApiValue {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useApi outside ApiProvider');
+  return v;
+}
+
+export type Loaded<T> = { state: 'loading' } | { state: 'error'; error: Error } | { state: 'ok'; data: T };
+
+/** Loads one route; reloads when the arguments, the user or the version change. */
+export function useRoute<K extends RouteKey>(key: K, args: CallArgs<K>): Loaded<Api[K]['res']> {
+  const { client, user, version } = useApi();
+  const [res, setRes] = useState<Loaded<Api[K]['res']>>({ state: 'loading' });
+  const dep = JSON.stringify(args);
+  useEffect(() => {
+    let live = true;
+    setRes({ state: 'loading' });
+    client.call(key, args).then(
+      (data) => live && setRes({ state: 'ok', data }),
+      (error: Error) => live && setRes({ state: 'error', error }),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, key, dep, user, version]);
+  return res;
+}
