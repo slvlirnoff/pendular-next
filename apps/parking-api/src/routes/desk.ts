@@ -36,7 +36,7 @@ function why(svc: Service, r: ParkingRequest): string {
 
 /** What the desk grants by hand: the offer's grant, whatever the rules or the pool say. */
 function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings: Booking[] } {
-  const offer = svc.offer(r.offerId);
+  const offer = svc.offerOf(r);
   const today = svc.today();
   if (r.dates?.length) {
     // First come where there is room; the desk grants over capacity in the occasional pool otherwise.
@@ -74,7 +74,7 @@ const nameOfId = (svc: Service, id: string) => {
 
 /** What was asked, with the amount at stake (receipt, capped subsidy, or permit price). */
 function asked(svc: Service, r: ParkingRequest) {
-  const offer = svc.offer(r.offerId);
+  const offer = svc.offerOf(r);
   const cp = r.carParkId ?? offer.carParkIds[0];
   const price = offer.price ? (cp ? offer.price.byCarPark?.[cp] : undefined) ?? offer.price.chf : undefined;
   const proof = r.proofs.find((p) => p.amountChf !== undefined)?.amountChf;
@@ -88,7 +88,7 @@ function place(svc: Service, r: ParkingRequest) {
 
 /** Each day asked: the person's days this month against the quota, and the occasional spaces free that day. */
 function quotaDays(svc: Service, r: ParkingRequest): QuotaDay[] {
-  const offer = svc.offer(r.offerId);
+  const offer = svc.offerOf(r);
   const cps = r.carParkId ? [r.carParkId] : offer.carParkIds;
   const ctx = svc.ctx();
   // R1: each day with its own state; decided days show who and when, only waiting ones can be ticked.
@@ -105,7 +105,7 @@ function waitlistLength(svc: Service, r: ParkingRequest): number {
 }
 
 function appealCapacity(svc: Service, r: ParkingRequest) {
-  const offer = svc.offer(r.offerId);
+  const offer = svc.offerOf(r);
   const carParkId = r.carParkId ?? r.placement?.carParkId ?? offer.carParkIds[0];
   const on = r.period?.from && r.period.from > svc.today() ? r.period.from : svc.today();
   return { reserveFree: reserveFree(svc.db.all('pools'), svc.db.all('grants'), on, carParkId).free, ...(carParkId ? { carParkId } : {}), waitlistLength: waitlistLength(svc, r) };
@@ -146,7 +146,7 @@ const checked = (r: ParkingRequest, svc: Service, by: string, ok: boolean, note?
 /** Applies one desk action to one request (already checked by `actionRefusal`); returns the Saved message. */
 async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by: string, body: DecideBody): Promise<TextRef> {
   const reason = body.reason?.trim();
-  const offer = svc.offer(r.offerId);
+  const offer = svc.offerOf(r);
   const drop = (x: InboxReason) => r.inbox.filter((y) => y !== x);
   switch (action) {
     case 'askDocument': {
@@ -309,7 +309,7 @@ export const deskRoutes: Handlers = {
       .filter(({ e }) => !site || e.siteId === site)
       .sort((a, b) => (a.r.dueOn ?? '9').localeCompare(b.r.dueOn ?? '9') || a.r.createdAt.localeCompare(b.r.createdAt))
       .map(({ r, e }) => {
-        const offer = svc.offer(r.offerId);
+        const offer = svc.offerOf(r);
         return {
           requestId: r.id,
           employee: { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId },
@@ -381,7 +381,7 @@ export const deskRoutes: Handlers = {
     const r = svc.request(params.id);
     svc.selfOrDesk(who, r.employeeId);
     const e = svc.employee(r.employeeId);
-    const offer = svc.offer(r.offerId);
+    const offer = svc.offerOf(r);
     const task: DeskTask | undefined = r.inbox.length
       ? {
           reasons: r.inbox,

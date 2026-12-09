@@ -1,6 +1,7 @@
 /**
  * Lookups the processes share: offers, pools, prices, periods, request bookkeeping.
  */
+import { offerAt } from '../offerVersions.js';
 import type {
   CarParkId,
   DayPart,
@@ -33,6 +34,12 @@ export function offerOf(ctx: ProcessContext, offerId: string): Offer {
   const o = ctx.offers.find((x) => x.id === offerId);
   if (!o) throw new Error(`unknown offer ${offerId}`);
   return o;
+}
+
+/** The offer as it was in the version a request (or grant, booking) was made under (T7). */
+export function offerFor(ctx: Pick<ProcessContext, 'offers' | 'offerVersions'>, x: { offerId: string; offerVersion?: number }): Offer {
+  const cur = offerOf(ctx as ProcessContext, x.offerId);
+  return offerAt(cur, ctx.offerVersions ?? [], x.offerVersion);
 }
 
 /** The pool category an offer hands out by default. */

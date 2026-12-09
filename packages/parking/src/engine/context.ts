@@ -15,6 +15,7 @@ import type {
   IsoDateTime,
   Localized,
   Offer,
+  OfferVersion,
   ParkingRequest,
   Release,
   RuleField,
@@ -55,6 +56,8 @@ export interface ProcessContext {
   now: IsoDateTime;
   settings: CompanySettings;
   offers: Offer[];
+  /** Older (and scheduled) offer versions (T7): a request is decided under its own `offerVersion`. */
+  offerVersions?: OfferVersion[];
   carParks: CarPark[];
   pools: SpacePool[];
   grants: Grant[];

@@ -19,7 +19,7 @@ import {
   defaultPeriod,
   generalCategory,
   isPermit,
-  offerOf,
+  offerFor,
   type Part,
   partsOf,
   poolsOf,
@@ -154,7 +154,7 @@ export function carpoolCrew(request: ParkingRequest, ctx: ProcessContext): { cre
  * a required document not uploaded yet puts the request in the inbox (`spotCheck`).
  */
 export function runInstant(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
-  const offer = offerOf(ctx, request.offerId);
+  const offer = offerFor(ctx, request);
   // A carpool waits for its partners first: confirming is what the request leads to (A7-04).
   const crewWait = offer.type === 'carpool' ? carpoolCrew(request, ctx).result : undefined;
   if (crewWait) return crewWait;
@@ -311,7 +311,7 @@ const QUOTA = {
  * offer's pools are full, so an unused release can still be taken back. The monthly quota applies, lower for subsidy holders (setting).
  */
 export function runFirstCome(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
-  const offer = offerOf(ctx, request.offerId);
+  const offer = offerFor(ctx, request);
   const blocked = gate(request, offer, ctx);
   if (blocked) return blocked;
   if (request.dates?.length) return firstComeDays(request, offer, ctx);
@@ -447,7 +447,7 @@ export const DESK_REVIEW_WORKING_DAYS = 5;
  * outcome goes in its history so the desk sees what failed.
  */
 export function runDeskReview(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
-  const offer = offerOf(ctx, request.offerId);
+  const offer = offerFor(ctx, request);
   const subject = subjectWith(ctx, request);
   const ev = evaluate(offer.eligibility, subject);
   const reasons: InboxReason[] = ['manualProcess'];
@@ -477,7 +477,7 @@ const CHECK_FIRST = {
  * check and a due date. The desk's "Proof valid" grants it.
  */
 export function runCheckFirst(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
-  const offer = offerOf(ctx, request.offerId);
+  const offer = offerFor(ctx, request);
   const ev = evaluate(offer.eligibility, subjectWith(ctx, request));
   if (!ev.pass && !ev.needsCheck.length) return { request: decide(request, ctx.now, 'refused', refusedFor(ev.failing)), grants: [], bookings: [] };
   if (offer.type === 'bikeSubsidy') {
@@ -496,7 +496,7 @@ export function runCheckFirst(request: ParkingRequest, ctx: ProcessContext): Pro
  * first come. Requests for a tiered round are placed in their round by the caller.
  */
 export function runRoute(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
-  const offer = offerOf(ctx, request.offerId);
+  const offer = offerFor(ctx, request);
   switch (routeOf(offer)) {
     case 'instant':
     case 'instantSpotCheck':
@@ -546,7 +546,7 @@ export function promoteWaitlist(
   const day = today(ctx);
   const waiting = requests.filter((r) => r.status === 'waitlisted' && (!r.carParkId || r.carParkId === freed.carParkId)).sort(waitOrder);
   for (const r of waiting) {
-    const offer = offers.get(r.offerId);
+    const offer = offers.has(r.offerId) ? offerFor(ctx, r) : undefined;
     if (!offer || !offer.carParkIds.includes(freed.carParkId)) continue;
     if (!evaluate(offer.eligibility, subjectWith(ctx, r)).pass) continue;
     if (freed.date) {

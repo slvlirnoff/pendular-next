@@ -3,7 +3,7 @@
  * (applying a process result, daily rounds, running and publishing rounds, the demo clock).
  * No HTTP here and no Node API.
  */
-import { companyConfigOf, quotaRuleOf, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject } from '@pareto/parking';
+import { companyConfigOf, dueVersion, offerAt, quotaRuleOf, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type {
   Booking,
@@ -163,6 +163,24 @@ export class Service {
   offer(id: string): Offer {
     return this.db.get('offers', id) ?? notFound(`offer ${id}`);
   }
+  /** The offer as it was in the version a request (or grant, booking) was made under (T7). */
+  offerOf(x: { offerId: string; offerVersion?: number }): Offer {
+    return offerAt(this.offer(x.offerId), this.db.all('offerVersions'), x.offerVersion);
+  }
+  /** Scheduled offer versions whose first day has come take over (T7). Returns the offers changed. */
+  promoteOfferVersions(): string[] {
+    const today = this.today();
+    const records = this.db.all('offerVersions');
+    const out: string[] = [];
+    for (const o of this.db.all('offers')) {
+      const due = dueVersion(o, records, today);
+      if (due) {
+        this.db.put('offers', due.offer);
+        out.push(o.id);
+      }
+    }
+    return out;
+  }
   request(id: string): ParkingRequest {
     return this.db.get('requests', id) ?? notFound(`request ${id}`);
   }
@@ -207,6 +225,7 @@ export class Service {
       now: this.now,
       settings: this.settings,
       offers: this.db.all('offers'),
+      offerVersions: this.db.all('offerVersions'),
       carParks: this.db.all('carParks'),
       pools: this.db.all('pools'),
       grants: this.db.all('grants'),
@@ -225,7 +244,14 @@ export class Service {
     }
     let lines = this.ledgerCache.get(month);
     if (!lines) {
-      lines = engine.ledgerForMonth(month, this.ctx(), this.db.all('employees'));
+      // T7: grants and bookings are charged under their request's offer version.
+      const versionOfRequest = (id: string | undefined) => (id ? this.db.get('requests', id)?.offerVersion : undefined);
+      const stamp = <T extends { requestId?: string; offerVersion?: number }>(x: T): T => {
+        const v = x.offerVersion ?? versionOfRequest(x.requestId);
+        return v && v !== x.offerVersion ? { ...x, offerVersion: v } : x;
+      };
+      const ctx = this.ctx();
+      lines = engine.ledgerForMonth(month, { ...ctx, grants: ctx.grants.map(stamp), bookings: ctx.bookings.map(stamp) }, this.db.all('employees'));
       this.ledgerCache.set(month, lines);
     }
     return lines;
@@ -481,6 +507,8 @@ export class Service {
     this.db.meta.now = now;
     this.db.touchMeta();
     const ran: string[] = [];
+    // T7: a scheduled offer version takes over on its first day, before that day's rounds run.
+    this.promoteOfferVersions();
     // The rounds of every working day the clock passes exist, then the due ones run in order.
     const next = nextWorkingDay(localDate(now), this.holidays);
     for (const cp of this.dailyCarParks()) {

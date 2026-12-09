@@ -24,6 +24,7 @@ import type {
   Localized,
   OccupancyCell,
   Offer,
+  OfferVersion,
   ParkingRequest,
   PersonaId,
   Placement,
@@ -49,6 +50,7 @@ import type {
   InboxItem,
   ModeChip,
   MyOffer,
+  OfferVersionInfo,
   ProofInput,
   RefreshResult,
   SplitPart,
@@ -66,6 +68,7 @@ import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../e
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
 import { companyConfigOf, quotaRuleOf } from '../config.js';
+import { dueVersion, editInPlace, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollRow } from '../report/workbooks.js';
@@ -171,6 +174,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let counter = 0;
   let addressChanges: AddressChangeRequest[] = [];
   let files: StoredFile[] = [];
+  let offerVersions: OfferVersion[] = [];
   const reset = () => {
     company = clone(fx.company);
     offerById.clear();
@@ -187,12 +191,35 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     }
     addressChanges = clone(fx.seed.addressChanges ?? []);
     files = [];
+    offerVersions = [];
     now = `${company.demoToday}T10:00:00+01:00`;
     counter = 0;
   };
   reset();
   const today = () => now.slice(0, 10);
   const nid = (p: string) => `${p}-M${String(++counter).padStart(4, '0')}`;
+  // T7: offer versions (records), the offer row being the version in force.
+  const putVersion = (r: OfferVersion) => {
+    offerVersions = [...offerVersions.filter((x) => x.id !== r.id), r];
+  };
+  const putOffer = (o: Offer) => {
+    company.offers = company.offers.map((x) => (x.id === o.id ? o : x));
+    offerById.set(o.id, o);
+  };
+  const promoteVersions = () => {
+    for (const o of company.offers) {
+      const due = dueVersion(o, offerVersions, today());
+      if (due) putOffer(due.offer);
+    }
+  };
+  const versionInfos = (): OfferVersionInfo[] => {
+    const reqVersion = new Map(state.requests.map((r) => [r.id, versionId(r.offerId, r.offerVersion ?? 1)]));
+    const count = (keys: string[]) => keys.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map<string, number>());
+    const reqs = count([...reqVersion.values()]);
+    const grants = count(state.grants.filter((g) => (g.endedOn ?? g.to) >= today() && !(g.endedOn !== undefined && g.endedOn < g.from)).map((g) => (g.offerVersion ? versionId(g.offerId, g.offerVersion) : (reqVersion.get(g.requestId) ?? versionId(g.offerId, 1)))));
+    const days = count(state.bookings.filter((b) => b.status === 'granted' && b.date >= today() && b.requestId && reqVersion.has(b.requestId)).map((b) => reqVersion.get(b.requestId!)!));
+    return company.offers.flatMap((o) => versionsOf(o, offerVersions).map(({ offer, ...rec }) => ({ ...rec, status: versionStatus(rec, o), requests: reqs.get(rec.id) ?? 0, grants: grants.get(rec.id) ?? 0, days: days.get(rec.id) ?? 0, offer })));
+  };
   const insightsInput = (): InsightsInput => ({
     settings: company.company.settings,
     employees,
@@ -515,6 +542,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'POST /api/demo/clock': (c) => {
       if (typeof c.body?.now !== 'string') throw new HttpError(400, 'badRequest', 'now is required');
       now = c.body.now;
+      promoteVersions();
       return { now, ran: [] };
     },
     'POST /api/demo/reset': () => {
@@ -920,7 +948,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return r;
     },
 
-    'GET /api/offers': () => ({ offers: company.offers, exclusivityGroups: company.exclusivityGroups, savedRules: company.savedRules }),
+    'GET /api/offers': () => ({ offers: company.offers, exclusivityGroups: company.exclusivityGroups, savedRules: company.savedRules, versions: versionInfos() }),
     'GET /api/offers/:id': (c) => offerById.get(c.params.id!) ?? notFound(`offer ${c.params.id}`),
     'POST /api/offers': (c) => {
       const o: Offer = { ...c.body, id: nid('offer') };
@@ -931,19 +959,26 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'PUT /api/offers/:id': (c) => {
       const i = company.offers.findIndex((o) => o.id === c.params.id);
       if (i < 0) notFound(`offer ${c.params.id}`);
-      const o: Offer = { ...c.body, id: c.params.id! };
+      const cur = company.offers[i]!;
+      const o: Offer = { ...c.body, id: cur.id, ...(cur.version ? { version: cur.version } : {}), ...(cur.validFrom ? { validFrom: cur.validFrom } : {}) };
+      // T7: same rule as the API: terms of an offer with requests change only in a new version.
+      const res = editInPlace(cur, offerVersions, o, state.requests.some((r) => r.offerId === cur.id), { now, by: c.user ?? 'desk' });
+      if (res.blocked.length) throw new HttpError(409, 'versionNeeded', `This offer has requests: ${res.blocked.join(', ')} can only change in a new version (POST /api/offers/${cur.id}/versions)`);
+      if (res.record) putVersion(res.record);
       company.offers[i] = o;
       offerById.set(o.id, o);
       return o;
     },
     'POST /api/offers/:id/versions': (c) => {
-      const old = offerById.get(c.params.id!) ?? notFound(`offer ${c.params.id}`);
-      const o: Offer = { ...c.body, id: nid(old.id.replace(/-v\d+$/, '') + '-v'), version: (old.version ?? 1) + 1, replaces: old.id, active: true };
-      old.replacedBy = o.id;
-      old.active = false;
-      company.offers.push(o);
-      offerById.set(o.id, o);
-      return o;
+      const cur = offerById.get(c.params.id!) ?? notFound(`offer ${c.params.id}`);
+      const validFrom = c.body?.validFrom ?? today();
+      const problem = validFromProblem(validFrom, today());
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      const made = makeVersion(cur, offerVersions, { ...c.body, id: cur.id } as Offer, { validFrom, today: today(), now, by: c.user ?? 'desk' });
+      if (!made.changes.length) throw new HttpError(400, 'badRequest', 'Nothing changed from the version in force');
+      for (const r of made.put) putVersion(r);
+      if (made.inForce) putOffer(made.offer);
+      return made.offer;
     },
     'POST /api/eligibility/count': (c) => {
       const cond = c.body?.condition as Condition | null;

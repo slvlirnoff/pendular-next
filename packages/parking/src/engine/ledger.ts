@@ -4,7 +4,7 @@
  * (subsidy, release credit). Permits and subsidies are prorated by the days they run in the month.
  */
 import type { Employee, IsoMonth, LedgerKind, LedgerLine, Offer, OfferType, PayrollRow } from '../types.js';
-import { chf, isPermit, partsOf } from './common.js';
+import { chf, isPermit, offerFor, partsOf } from './common.js';
 import type { ProcessContext } from './context.js';
 import { daysInMonth, firstOfMonth, lastOfMonth, monthOf, overlapDays } from './dates.js';
 import { fmtChf } from '../format.js';
@@ -36,7 +36,8 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
   for (const g of ctx.grants) {
     const end = g.endedOn ?? g.to;
     const n = overlapDays(g.from, end, first, last);
-    const offer = offers.get(g.offerId);
+    // T7: the unit and subsidy of the version the grant was made under.
+    const offer = offers.has(g.offerId) ? offerFor(ctx, g) : undefined;
     if (isPermit(g)) {
       if (n === 0 || !g.priceChf) continue;
       // priceChf is per unit of the offer's price: a yearly price is paid in twelfths.
@@ -69,7 +70,8 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
   for (const b of ctx.bookings) {
     if (monthOf(b.date) !== month || !(b.status === 'granted' || b.status === 'noShow')) continue;
     const isVisitor = !!b.visitor || (b.poolId !== undefined && poolCat.get(b.poolId) === 'visitor');
-    const offer = isVisitor ? visitor : occasional;
+    const base = isVisitor ? visitor : occasional;
+    const offer = base ? offerFor(ctx, { offerId: base.id, offerVersion: b.offerVersion }) : undefined;
     const price = offer?.price?.byCarPark?.[b.carParkId] ?? offer?.price?.chf ?? 0;
     // A price per half day counts each half booked; a price per day is halved for a half day.
     const halves = partsOf(b.part).length;
