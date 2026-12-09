@@ -9,12 +9,12 @@ optional `notes`. Fields added later are optional.
 | File | Type | What |
 |---|---|---|
 | `company.json` | `CompanyFile` | Demo SA: company and settings, 2 sites, car parks, pools, the 9 offers, exclusivity group, tier policy, desk users, demo "today" |
-| `employees.json` | `EmployeesFile` | 1,200 staff, geocoded, plus `personas` (persona id to employee id) |
+| `employees.json` | `EmployeesFile` | 1,200 staff, geocoded, plus `personas` (persona id to employee id); `vehicles` and `carpool` profiles from `profiles.ts` (K5) |
 | `commutes.json` | `CommutesFile` | One `CommuteRecord` per employee and site |
 | `hectares-<siteId>.json` | `HectaresFile` | Prism layers for one site, columnar |
 | `trips/<persona>-<date>.json` | `TripFile` | A Paths `TripsAnswer`, home to site, arriving by the window start |
 | `pareto/<persona>.json` | `ParetoFile` | Pareto's `CompareResult` for the persona |
-| `seed.json` | `SeedFile` | Light starting state (requests, grants, the 2027 round, bookings, releases, survey) until the parking API seeds its own |
+| `seed.json` | `SeedFile` | Light starting state (requests, grants, the 2027 round, bookings, releases, survey, carpool crews) until the parking API seeds its own |
 
 ## employees.json (for W1's staff list)
 
@@ -87,3 +87,54 @@ to `synth.ts` or `apps/parking-api/src/seed.ts` that breaks one fails the tests:
 - The address to fix belongs to someone whose address really failed to geocode.
 - Daniel (E-0019) has used 7 of his 8 December days; tomorrow is in the round, two more days wait
   for the desk as Quota.
+- Space types and carpool (K5, `packages/parking/test/demo-k5.test.ts`): every declared plate is a
+  vehicle; one 7-seat car; EV wishes only with an EV or plug-in hybrid; pool feature counts fit
+  their pools and car park totals stay 360 / 70 / 20 / 20; accessible pools are restricted to
+  reduced mobility; every opted-in passenger matches an opted-in driver; nobody in Sofia's crew
+  asks for a 2027 permit.
+
+## Space types and carpool (K5)
+
+`profiles.ts` adds the K0 fields employees declare to `employees.json` (recorded, so `synth.ts`
+cannot); `synth.ts` adds pool features, needs and wishes, and the crew.
+
+- **Vehicles:** one per declared plate: 75 EV, 48 plug-in hybrid, the rest cars; 11 motorbikes
+  (riders with no car, and a few drivers who also ride). Personas drive cars. Margaux Rey (E-0271,
+  Eysins) has the one 7-seat car and offers 4 seats.
+- **Pools:** `purpose` and `features` on every pool; categories and totals unchanged until K1
+  moves the round to purposes. HQ garage: 240 yearly (all covered, 6 wide), 12 EV (11 kW, -2/001
+  to -2/012), 8 accessible (-1/001 to -1/008, 2 with a charger, restricted to reduced mobility,
+  unused ones kept and bookable daily by people with the need first), 10 motorbike, 4 EV among
+  the occasional and 2 among the visitor spaces (22 kW). Renens lot: 4 EV and 2 wide among the
+  yearly, 2 accessible; P+Rail: 2 EV. No rule field says "drives an EV" yet, so `dailyFirst` is
+  set for accessible spaces only.
+- **Carpool profiles:** 25 people opted in at HQ, on two corridors: north (Gros-de-Vaud, 12 people:
+  Poliez, Bottens, Thierrens, Vuarrens, Echallens, Cugy, Le Mont) and west (La Côte, 13: Eysins,
+  Gland, Gimel, Rolle, Morges, Denges, St-Prex). 8 drive, 8 only ride, 9 say either; each rider matches at least one driver with
+  insights `pickUp()` (on the way and nearer the site, detour within 10 min or 15 %, arrival and
+  departure within 15 min). Windows come from the work pattern; pick-up is home. Of the persona and
+  mockup names (E-0001 to E-0020) only Sofia and Léo opt in, and nobody opted in shares a first
+  name with them.
+- **Sofia's crew (`seed.crews`, CREW-0001):** Sofia drives (VD 771 204, 5 seats, offers 3) on her
+  carpool request (R-01028, `crewId`), still waiting in the inbox. Léo confirmed on 6 Dec and joins
+  on 1 Jan 2027; Maxime Blanc (E-0404, Bottens, on her way: no detour) was invited from her matches on 7 Dec
+  and has not answered, so the crew is `forming`. Maxime rides instead of asking for a 2027 permit,
+  so the draft round has one request less (Léa now 118th on its draft waitlist, was 119th).
+  The request keeps T3's `carpool.partners` (Léo unconfirmed) until K2 removes that model.
+- **2027 requests:** `needs.reducedMobility` for declared reduced mobility, `wishes.ev` for 4 in 5
+  EV or plug-in hybrid drivers (44 requests), `wishes.carParkPrefs: ['lhq-garage']`.
+
+### Usability script lines that change (run 3)
+
+- A7-01 (Sofia, Requests): after K2, the card says Léo confirmed and Maxime B. has not answered;
+  Remind goes to Maxime.
+- A7-02 / A7-03: the invitation to read and confirm is Maxime Blanc's (`?as=E-0404`), not Léo's.
+  Confirming adds a second passenger; the crew is granted by the desk or the round, not at once.
+- A1-05: "Sofia's pending carpool" in the pre-publish check now waits on Maxime.
+- New, for K3: Sofia, Commute: her profile is on, 3 seats offered; her matches include Léo and
+  Maxime as "first name + initial, area, detour" (Bottens, no detour). Margaux Rey (E-0271):
+  7-seat car, 4 seats offered on the west corridor.
+- New, for K3: Mélanie Duc (E-0013) drives an EV; her 2027 request wishes for a charger.
+- New, for K4: HQ garage setup shows the features above; the round's assignment lists the EV wishes
+  (44 for 12 + 2 EV spaces) and the desk's crews list shows CREW-0001.
+
