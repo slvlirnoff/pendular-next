@@ -11,6 +11,7 @@ import { Offers } from './screens/Offers.js';
 import { Employees } from './screens/Employees.js';
 import { Crews } from './screens/Crews.js';
 import { CompanyConfigScreen } from './screens/CompanyConfig.js';
+import { Onboarding } from './screens/Onboarding.js';
 import { companyConfigOf, hiddenRuleFields } from '@pareto/parking';
 import { HiddenRuleFields } from './components/RulesBuilder.js';
 import { REPORT_SCREENS } from './reports/index.js';
@@ -28,6 +29,7 @@ const MENU: { path: string; key: string }[] = [
   { path: 'crews', key: 'd.nav.crews' },
   { path: 'finance', key: 'd.nav.finance' },
   { path: 'company', key: 'd.nav.company' },
+  { path: 'onboarding', key: 'd.nav.onboarding' },
 ];
 
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
@@ -39,6 +41,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   employees: () => <Employees />,
   crews: () => <Crews />,
   company: () => <CompanyConfigScreen />,
+  onboarding: ({ rest }) => <Onboarding step={rest[0]} />,
   ...REPORT_SCREENS,
 };
 

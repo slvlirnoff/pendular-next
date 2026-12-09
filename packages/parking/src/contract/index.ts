@@ -13,3 +13,5 @@ export { forEmployee } from './privacy.js';
 export * from './vehicles.js';
 export * from './carpoolNudge.js';
 export * from './slotsView.js';
+export * from './onboarding.js';
+export * from './onboardingDemo.js';
