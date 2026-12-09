@@ -60,7 +60,7 @@ for writes that need the task.
 | 2 | Carpool partner side: `CarpoolInvitation`, `CarpoolPartner` (`confirmedAt`, `declinedAt`, `remindedAt`) | routes below | T3 |
 | 3 | Pending days: `CalendarDay.mine.state` and `DayHolding.kind` add `requested` (decided at `decidedAt`) and `waitlisted` (`position`); `Booking.decidedAt`, `waitlistPosition` | dto, types | T4 |
 | 4 | Slots: `SlotType { id, kind: full/am/pm/shift, from, to, label }` on `Company`, `Site`, `CarPark` (most specific wins); `slotId` on booking, release, request, grant, book/release/request bodies; `part` stays as the slot's kind | types | T6 |
-| 5 | Offer versions: `Offer.version`, `replaces`, `replacedBy`, `validFrom`; `ParkingRequest.offerVersion` | types, route below | T7 |
+| 5 | Offer versions: the offer keeps its id; `Offer.version`, `validFrom`; every version is an `OfferVersion` record (`changes`, `textFixes`, the whole offer), `OffersView.versions` (`OfferVersionInfo`: status past/current/scheduled, requests, grants, days); `ParkingRequest.offerVersion` (set at creation), `Grant`/`Booking.offerVersion` (derived from the request when absent). `replaces`/`replacedBy` unused. Helpers in `offerVersions.ts`; engine `offerFor(ctx, request)`, API `svc.offerOf(request)` | types, dto, route below | T7 |
 | 6 | Address change: `AddressChangeRequest` (employee asks, desk approves, then refresh) | routes below | T8 |
 | 7 | `Employee.employment { from, to? }` for joiners and leavers | types | T13 |
 | 8 | Survey: `CompanySettings.surveyRequiredForRequests`, `Offer.requiresSurvey`, `MyOffer.surveyRequired` | types, dto | T12 |
@@ -125,6 +125,37 @@ the task. The task writes the real handler in its own routes file and deletes it
 | 11 | Refresh outcome per person: `RefreshResult.changed` and `refreshed[].changed` (false = the fetched answer equals the saved one), so the desk can count updated vs unchanged | dto | R5 (API compares before saving) |
 | 10 | Messages: `RequestMessage { id, requestId, from: desk/employee, by, at, kind: text/askDocument/offerSpace/clarify, body, attachments?, document?, proposal?, answer?, readAt? }`; `ParkingRequest.waitingOn: desk/employee/null`; unread counts `Inbox.unreadMessages`, `InboxItem.unread/waitingOn`, `HomeView.unreadMessages/waitingOnMe`, `MyRequest.unread/waitingOn`; `MessageThread` | types, dto, routes below | T18 |
 | 11 | Pre-publish check: `PrepublishCheck` (open appeals of people in the round, pending carpools, proofs to check, late requests, each with a link) and `PublishBody { simulationId, capacity, policy, overrides, confirmOpenItems }`; `Simulation.simulationId`, `RoundResult.simulationId`, `RoundResult.late`, `ParkingRequest.late` | dto, types, `contract/prepublish.ts` (shared by API and mock) | T2 |
+
+## One company configuration (C1, 9 Dec 2026)
+
+`Company.config` (`CompanyConfig`) is the **only** copy of every company rule; read it with
+`companyConfigOf(company)` (fills optional values with `TOOL_DEFAULTS`, cached per company object).
+`Company.settings` is deprecated: all its fields are optional and only read for files written
+before C1. What moved and where it is read:
+
+- `ProcessContext.config` replaces `settings`; `InsightsInput.config` too. Subjects get `config`
+  (`subjectFor({ …, config })`) for the exclusion zone, shift buffer and trusted declarations.
+- New rule field `outsideExclusionZone` (access): home farther than `exclusionZone.maxKm` or more
+  than `maxPtMin` by PT. The yearly and monthly permits' eligibility name it instead of copying
+  the numbers.
+- Working days: `workCalendar(config, siteId?)` (`calendar.ts`) = `workdays` + canton holidays
+  (`holidayCalendar.canton`, per site in `bySite`, `cantonHolidays()` for VD, GE, NE, FR, BE, ZH,
+  BS, TI; federal days otherwise) + `closingDays`. Engine (release days, daily round time, desk due
+  dates), API (`svc.holidays` is the calendar) and mock all count with it.
+- Time zone: `tzOffset(date, time, config.timezone)`; the API helper `at()` follows `setTimeZone()`.
+- Offers are looked up by type (`offerOfType`), never by a demo id. The PT subsidy's share and cap
+  live only on its offer; the bike's per-item caps in `Offer.subsidy.itemCaps`.
+- Values the configuration owns are put on served offers by `offersWithConfig` (daily round time
+  on the occasional offer, release credit on the release offer). They are not in the company file's
+  offers, but the API stores the served copy at seed. A config change (T16 `PUT /api/company/config`)
+  must re-run `offersWithConfig` and rewrite the stored offers in place, not as a new offer version.
+- `subjectFor` and `RuleSubject` require `config`: without it the exclusion zone cannot be checked.
+- `visitor.billing`: `hostCostCentre` (a ledger line to the host's cost centre), `free` (a CHF 0
+  line), `notTracked` (no line).
+- HR fields: `hiddenRuleFields(config)` hides rule fields whose HR data the company lacks
+  (`hrFields[key].source = 'none'`, or left out once any field is mapped).
+- Additive type changes: `OfferSubsidy.itemCaps`, `per: 'day'`, `CompanyConfig.carpool.crewMax`,
+  `holidayCalendar.closingDays`, `badPt.noUsablePtRatio`, `shuttle`, `geocoders`.
 
 ## Routes by screen
 
@@ -194,11 +225,11 @@ A route used by several screens is listed under each.
 
 | Route | What |
 |---|---|
-| `GET /api/offers` | Offers, exclusivity groups, saved rules |
+| `GET /api/offers` | Offers (the version in force), exclusivity groups, saved rules, every version with its counts (T7) |
 | `GET /api/offers/:id` | One offer |
 | `POST /api/offers` | New offer |
-| `PUT /api/offers/:id` | Save an offer |
-| `POST /api/offers/:id/versions` | New version of an offer; replaces it for new requests |
+| `PUT /api/offers/:id` | Save an offer in place: any change while nobody asked for it, else only texts (noted as a text fix) and open/closed; other changes answer 409 `versionNeeded` (T7) |
+| `POST /api/offers/:id/versions` | New version from `validFrom` (today or later, default today) for new requests; same id, version n+1; a version still waiting for its date is replaced; the demo clock passing `validFrom` puts it in force (T7) |
 | `POST /api/eligibility/count` | How many employees pass a condition, per rule |
 
 ### A6 Employees
@@ -276,7 +307,7 @@ A route used by several screens is listed under each.
 
 | Route | What |
 |---|---|
-| `GET /api/offers` | Offers, exclusivity groups, saved rules |
+| `GET /api/offers` | Offers (the version in force), exclusivity groups, saved rules, every version with its counts (T7) |
 | `GET /api/me/offers` | Offers for me: held, eligible, not eligible with reasons |
 | `POST /api/me/requests` | Ask for an offer |
 | `POST /api/me/requests/:id/confirm-carpool` | Confirm as a carpool partner |
@@ -320,7 +351,7 @@ Writes marked with a task are in `PENDING_ROUTES` until that task lands.
 
 | Route | What | Task |
 |---|---|---|
-| `GET /api/company/config` | The company configuration; `source: derived` until C1 stores it | C1 |
+| `GET /api/company/config` | The company configuration, `source: company` (stored in `Company.config` since C1; `derived` only for files from before C1). Desk page A11 `#company` lists it read-only with each value's source | C1 |
 | `PUT /api/company/config` | Save the configuration (onboarding) | T16 |
 | `GET /api/me/carpool/profile` | My carpool opt-in profile, or null | K2 |
 | `PUT /api/me/carpool/profile` | Opt in or out, role, days, windows, pick-up | K2 |

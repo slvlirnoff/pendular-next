@@ -5,6 +5,7 @@
  */
 import type { CommuteRecord } from '../fixtures.js';
 import type {
+  CompanyConfig,
   Condition,
   DeclaredFields,
   Employee,
@@ -23,6 +24,7 @@ import type {
   RuleValue,
 } from '../types.js';
 import { RULE_FIELDS } from '../types.js';
+import { TOOL_DEFAULTS } from '../config.js';
 import type { RuleOutcome, RuleSubject } from './context.js';
 import { monthOf, toMin } from './dates.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
@@ -30,14 +32,15 @@ import { each, type Full, joinList, L, num } from './text.js';
 
 export type FieldValue = number | string | boolean | null;
 
-/** Minutes a shift worker wants to be on site before the shift starts (as in data/demo/synth.ts). */
-export const SHIFT_ARRIVAL_BUFFER_MIN = 15;
+/** Minutes a shift worker wants to be on site before the shift starts: tool default (C1: `CompanyConfig.shiftArrivalBufferMin`). */
+export const SHIFT_ARRIVAL_BUFFER_MIN: number = TOOL_DEFAULTS.shiftArrivalBufferMin;
 
 /**
- * Declared fields that count on the employee's word (the desk spot-checks them later). The
- * others (reduced mobility) count only once the desk checked the proof.
+ * Declared fields that count on the employee's word (the desk spot-checks them later): tool
+ * default (C1: `CompanyConfig.trustedDeclarations`). The others (reduced mobility) count only once
+ * the desk checked the proof.
  */
-export const DECLARED_ON_TRUST: PersonalField[] = ['dependants', 'hasPlate', 'businessCarUse'];
+export const DECLARED_ON_TRUST: PersonalField[] = [...TOOL_DEFAULTS.trustedDeclarations];
 
 const OPEN_STATUSES: ParkingRequest['status'][] = ['submitted', 'needsCheck', 'waitlisted', 'granted'];
 
@@ -59,6 +62,11 @@ export function subjectFor(args: {
   checked?: Partial<Record<RuleField, boolean>>;
   onTrust?: PersonalField[];
   /**
+   * C1: the company configuration; its trusted declarations, exclusion zone and shift buffer.
+   * Required: without it the exclusion zone rule could not be checked and would fail quietly.
+   */
+  config: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin' | 'trustedDeclarations'>;
+  /**
    * The person's other requests: a disability card the desk marked valid on one of them counts
    * for every later request (A1-01: the offer card said "Eligible", the submit refused).
    */
@@ -66,7 +74,7 @@ export function subjectFor(args: {
 }): RuleSubject {
   const { employee, commute, grants, request, offers } = args;
   const checked: Partial<Record<RuleField, boolean>> = {};
-  for (const f of args.onTrust ?? DECLARED_ON_TRUST) checked[f] = true;
+  for (const f of args.onTrust ?? args.config.trustedDeclarations) checked[f] = true;
   const cardOnFile = (args.requests ?? [])
     .filter((r) => r.id !== request?.id)
     .flatMap((r) => r.proofs)
@@ -75,7 +83,10 @@ export function subjectFor(args: {
   const card = request?.proofs.find((p) => p.kind === 'disabilityCard' && p.checkedAt);
   if (card) checked.reducedMobility = card.ok === true || cardOnFile;
   Object.assign(checked, args.checked ?? {});
-  const subject: RuleSubject = { employee, commute, grants, checked };
+  const subject: RuleSubject = {
+    employee, commute, grants, checked,
+    config: { exclusionZone: args.config.exclusionZone, shiftArrivalBufferMin: args.config.shiftArrivalBufferMin },
+  };
   if (cardOnFile) subject.onFile = { reducedMobility: true };
   if (request) subject.request = request;
   if (offers) {
@@ -105,10 +116,21 @@ function carpoolPartners(s: RuleSubject): { employeeId: string; confirmed: boole
  * minus a buffer); positive = PT arrives too late. 0 for people without a shift; null when no
  * PT arrives at all or no commute is computed.
  */
-export function shiftGap(employee: Employee, commute: CommuteRecord | null): number | null {
+export function shiftGap(employee: Employee, commute: CommuteRecord | null, bufferMin: number = SHIFT_ARRIVAL_BUFFER_MIN): number | null {
   if (!employee.workPattern.shiftId && !employee.hr.shiftWork) return 0;
   if (!commute?.firstPtArrival) return null;
-  return toMin(commute.firstPtArrival) - (toMin(employee.workPattern.start) - SHIFT_ARRIVAL_BUFFER_MIN);
+  return toMin(commute.firstPtArrival) - (toMin(employee.workPattern.start) - bufferMin);
+}
+
+/**
+ * Whether a home lies outside the company's exclusion zone (C1): farther than `maxKm` (straight
+ * line) or more than `maxPtMin` by PT. Without a PT trip only the distance counts (people next
+ * to the site walk and have none). Null when no commute is computed or no zone is known.
+ */
+export function outsideZone(commute: CommuteRecord | null, zone: CompanyConfig['exclusionZone'] | undefined): boolean | null {
+  if (!commute || !zone) return null;
+  const pt = commute.modes.pt?.minutes;
+  return commute.homeKm > zone.maxKm || (typeof pt === 'number' && pt > zone.maxPtMin);
 }
 
 /** The raw value of a field, before the declared-field check. */
@@ -134,8 +156,10 @@ function rawValue(field: RuleField, s: RuleSubject): FieldValue {
       return c ? c.bikeClimbM : null;
     case 'homeKm':
       return c ? c.homeKm : null;
+    case 'outsideExclusionZone':
+      return outsideZone(c, s.config.exclusionZone);
     case 'shiftGapMin':
-      return shiftGap(e, c);
+      return shiftGap(e, c, s.config.shiftArrivalBufferMin);
     case 'ptConnections':
       return ptConnectionsOf(c)?.count ?? null;
     case 'segment':
@@ -180,7 +204,9 @@ function holding(field: HoldingField, s: RuleSubject): boolean {
   if (h !== undefined) return h;
   if (field === 'holdsPermit') return s.grants.some((g) => g.kind === 'permit' || g.kind === 'carpoolPermit');
   if (field === 'holdsBudget') return s.grants.some((g) => g.kind === 'budget');
-  return s.grants.some((g) => g.kind === 'subsidy' && /pt/i.test(g.offerId));
+  // Without offer types (subjectFor fills `holdings` when it has the offers): a subsidy grant whose
+  // offer id names PT. Callers pass `offers`; this is only the last resort.
+  return s.grants.some((g) => g.kind === 'subsidy' && /^pt[-_]|[-_]pt$|^pt$/i.test(g.offerId));
 }
 
 /** Whether a declared field, as declared, would count in the employee's favour. */
@@ -299,8 +325,9 @@ function failingSentences(c: Condition, s: RuleSubject): Localized[] {
   const mine = [...new Set(fieldsOf(c))]
     .map((f) => ({ f, v: valueOf(f, s, false) }))
     .filter((x): x is { f: RuleField; v: number } => typeof x.v === 'number');
-  if (mine.length === 0) return [d];
-  return [each((l) => `${d[l] ?? d.fr} (${YOURS[l]}: ${mine.map((x) => `${FIELD[x.f].name[l]} ${formatValue(x.f, x.v, l)}`).join(', ')})`)];
+  const zone = fieldsOf(c).includes('outsideExclusionZone') ? zoneFigures(s) : null;
+  if (mine.length === 0 && !zone) return [d];
+  return [each((l) => `${d[l] ?? d.fr} (${YOURS[l]}: ${[...mine.map((x) => `${FIELD[x.f].name[l]} ${formatValue(x.f, x.v, l)}`), ...(zone ? [zone[l]] : [])].join(', ')})`)];
 }
 
 function failingRule(rule: Rule, s: RuleSubject): Localized {
@@ -308,6 +335,10 @@ function failingRule(rule: Rule, s: RuleSubject): Localized {
   const v = valueOf(rule.field, s, false);
   if (v === null) {
     return each((l) => `${d[l] ?? d.fr} (${YOURS_UNKNOWN[l]})`);
+  }
+  if (rule.field === 'outsideExclusionZone') {
+    const z = zoneFigures(s);
+    if (z) return each((l) => `${d[l] ?? d.fr} (${YOURS[l]}: ${z[l]})`);
   }
   if (typeof v === 'boolean') {
     if (RULE_FIELDS[rule.field] === 'personal' && declaredSomething(rule.field, s) && s.checked[rule.field] !== true) {
@@ -319,6 +350,27 @@ function failingRule(rule: Rule, s: RuleSubject): Localized {
 }
 
 const YOURS: Record<Lang, string> = { fr: 'vous', en: 'you', de: 'Sie', it: 'lei' };
+
+/** "2.1 km and 18 min by PT; zone: up to 3 km and 25 min" for the exclusion zone rule. */
+function zoneFigures(s: RuleSubject): Localized | null {
+  const z = s.config.exclusionZone;
+  const c = s.commute;
+  if (!z || !c) return null;
+  const pt = c.modes.pt?.minutes;
+  return each((l) => {
+    const km = formatValue('homeKm', c.homeKm, l);
+    const ptText = pt == null ? NO_PT[l] : `${formatValue('ptMin', pt, l)} ${BY_PT[l]}`;
+    return `${km}, ${ptText}; ${ZONE[l](formatValue('homeKm', z.maxKm, l), formatValue('ptMin', z.maxPtMin, l))}`;
+  });
+}
+const BY_PT: Record<Lang, string> = { fr: 'en TP', en: 'by PT', de: 'mit dem ÖV', it: 'coi mezzi pubblici' };
+const NO_PT: Record<Lang, string> = { fr: 'pas de TP', en: 'no PT', de: 'kein ÖV', it: 'nessun TP' };
+const ZONE: Record<Lang, (km: string, min: string) => string> = {
+  fr: (km, min) => `zone : jusqu’à ${km} et ${min} en TP`,
+  en: (km, min) => `zone: up to ${km} and ${min} by PT`,
+  de: (km, min) => `Zone: bis ${km} und ${min} mit dem ÖV`,
+  it: (km, min) => `zona: fino a ${km} e ${min} coi mezzi pubblici`,
+};
 const YOURS_UNKNOWN: Record<Lang, string> = {
   fr: 'pas encore calculé pour vous',
   en: 'not computed for you yet',
@@ -356,6 +408,7 @@ const FIELD: Record<RuleField, { name: Full; unit: Unit; digits?: number }> = {
   ebikeMin: { name: L('temps en vélo électrique', 'e-bike time', 'Zeit mit dem E-Bike', 'tempo in e-bike'), unit: 'min' },
   bikeClimbM: { name: L('montée à vélo', 'bike climb', 'Steigung mit dem Velo', 'salita in bici'), unit: 'm' },
   homeKm: { name: L('distance du domicile', 'distance from home', 'Distanz vom Wohnort', 'distanza da casa'), unit: 'km', digits: 1 },
+  outsideExclusionZone: { name: L('domicile hors de la zone d’exclusion', 'home outside the exclusion zone', 'Wohnort ausserhalb der Ausschlusszone', 'domicilio fuori dalla zona di esclusione'), unit: '' },
   shiftGapMin: {
     name: L('retard du premier TP sur l’horaire', 'first PT arrival after shift start', 'Verspätung der ersten ÖV-Ankunft auf den Schichtbeginn', 'ritardo del primo TP sul turno'),
     unit: 'min',

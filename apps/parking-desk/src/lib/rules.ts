@@ -25,6 +25,7 @@ export const FIELD_META: Record<RuleField, FieldMeta> = {
   ebikeMin: { kind: 'number', unit: 'min' },
   bikeClimbM: { kind: 'number', unit: 'm' },
   homeKm: { kind: 'number', unit: 'km' },
+  outsideExclusionZone: { kind: 'bool' },
   shiftGapMin: { kind: 'number', unit: 'min' },
   ptConnections: { kind: 'number' },
   segment: { kind: 'enum', options: ['goodPt', 'cycling', 'noAlternative'] },
@@ -125,7 +126,7 @@ const WORDS: Record<Lang, Words> = {
   en: {
     field: {
       carMin: 'car door to door', ptMin: 'PT door to door', ptCarRatio: 'PT/car time ratio', ptChanges: 'PT changes', parkRailExists: 'Park and Rail possible',
-      bikeKm: 'bike distance', ebikeMin: 'e-bike time', bikeClimbM: 'bike climb', homeKm: 'home to site, straight line', ptConnections: 'PT connections in the arrival window', shiftGapMin: 'shift starts before first PT by',
+      bikeKm: 'bike distance', ebikeMin: 'e-bike time', bikeClimbM: 'bike climb', homeKm: 'home to site, straight line', ptConnections: 'PT connections in the arrival window', outsideExclusionZone: 'home outside the exclusion zone', shiftGapMin: 'shift starts before first PT by',
       segment: 'commute segment', siteId: 'site', department: 'department', grade: 'grade', seniorityYears: 'seniority', contractPct: 'contract',
       onCall: 'on call', shiftWork: 'works shifts', companyCar: 'has a company car', reducedMobility: 'reduced mobility (checked)', dependants: 'dependants',
       carpoolConfirmed: 'carpool partners confirmed', businessCarUse: 'needs the car for work', hasPlate: 'declares a car plate',
@@ -143,7 +144,7 @@ const WORDS: Record<Lang, Words> = {
   fr: {
     field: {
       carMin: 'voiture porte à porte', ptMin: 'TP porte à porte', ptCarRatio: 'rapport de temps TP/voiture', ptChanges: 'changements en TP', parkRailExists: 'P+Rail possible',
-      bikeKm: 'distance à vélo', ebikeMin: 'temps en vélo électrique', bikeClimbM: 'montée à vélo', homeKm: 'domicile–site à vol d’oiseau', ptConnections: 'correspondances TP dans la plage d’arrivée', shiftGapMin: 'horaire avant le premier TP de',
+      bikeKm: 'distance à vélo', ebikeMin: 'temps en vélo électrique', bikeClimbM: 'montée à vélo', homeKm: 'domicile–site à vol d’oiseau', ptConnections: 'correspondances TP dans la plage d’arrivée', outsideExclusionZone: 'domicile hors de la zone d’exclusion', shiftGapMin: 'horaire avant le premier TP de',
       segment: 'segment de trajet', siteId: 'site', department: 'département', grade: 'classe', seniorityYears: 'ancienneté', contractPct: 'taux d’activité',
       onCall: 'de piquet', shiftWork: 'travaille en horaires', companyCar: 'a une voiture de service', reducedMobility: 'mobilité réduite (vérifiée)', dependants: 'enfants à charge',
       carpoolConfirmed: 'partenaires de covoiturage confirmés', businessCarUse: 'a besoin de la voiture pour le travail', hasPlate: 'déclare une plaque',
@@ -161,7 +162,7 @@ const WORDS: Record<Lang, Words> = {
   de: {
     field: {
       carMin: 'Auto Tür zu Tür', ptMin: 'ÖV Tür zu Tür', ptCarRatio: 'Zeitverhältnis ÖV/Auto', ptChanges: 'Umstiege im ÖV', parkRailExists: 'P+Rail möglich',
-      bikeKm: 'Velodistanz', ebikeMin: 'Zeit mit E-Bike', bikeClimbM: 'Steigung mit dem Velo', homeKm: 'Wohnort–Standort Luftlinie', ptConnections: 'ÖV-Verbindungen im Ankunftsfenster', shiftGapMin: 'Schicht beginnt vor erstem ÖV um',
+      bikeKm: 'Velodistanz', ebikeMin: 'Zeit mit E-Bike', bikeClimbM: 'Steigung mit dem Velo', homeKm: 'Wohnort–Standort Luftlinie', ptConnections: 'ÖV-Verbindungen im Ankunftsfenster', outsideExclusionZone: 'Wohnort ausserhalb der Ausschlusszone', shiftGapMin: 'Schicht beginnt vor erstem ÖV um',
       segment: 'Pendelsegment', siteId: 'Standort', department: 'Abteilung', grade: 'Stufe', seniorityYears: 'Dienstjahre', contractPct: 'Pensum',
       onCall: 'Pikett', shiftWork: 'arbeitet Schicht', companyCar: 'hat ein Geschäftsauto', reducedMobility: 'eingeschränkte Mobilität (geprüft)', dependants: 'Kinder',
       carpoolConfirmed: 'Fahrgemeinschaft bestätigt', businessCarUse: 'braucht das Auto beruflich', hasPlate: 'meldet ein Kennzeichen',
@@ -179,7 +180,7 @@ const WORDS: Record<Lang, Words> = {
   it: {
     field: {
       carMin: 'auto porta a porta', ptMin: 'TP porta a porta', ptCarRatio: 'rapporto di tempo TP/auto', ptChanges: 'cambi in TP', parkRailExists: 'P+Rail possibile',
-      bikeKm: 'distanza in bici', ebikeMin: 'tempo in e-bike', bikeClimbM: 'salita in bici', homeKm: 'casa–sede in linea d’aria', ptConnections: 'collegamenti TP nella fascia d’arrivo', shiftGapMin: 'turno prima del primo TP di',
+      bikeKm: 'distanza in bici', ebikeMin: 'tempo in e-bike', bikeClimbM: 'salita in bici', homeKm: 'casa–sede in linea d’aria', ptConnections: 'collegamenti TP nella fascia d’arrivo', outsideExclusionZone: 'domicilio fuori dalla zona di esclusione', shiftGapMin: 'turno prima del primo TP di',
       segment: 'segmento di tragitto', siteId: 'sede', department: 'reparto', grade: 'classe', seniorityYears: 'anzianità', contractPct: 'grado di occupazione',
       onCall: 'di picchetto', shiftWork: 'lavora a turni', companyCar: 'ha un’auto aziendale', reducedMobility: 'mobilità ridotta (verificata)', dependants: 'figli a carico',
       carpoolConfirmed: 'partner di car pooling confermati', businessCarUse: 'usa l’auto per lavoro', hasPlate: 'dichiara una targa',

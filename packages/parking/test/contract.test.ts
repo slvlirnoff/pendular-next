@@ -51,7 +51,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/requests/:id/appeal': { text: 'please' },
     'PUT /api/me/survey': { week: {}, satisfaction: 3, willingness: [] },
     'POST /api/desk/address-changes/:id/decide': { approve: true, location: { lat: 46.6, lon: 6.6 } },
-    'POST /api/offers/:id/versions': { ...offer, id: undefined },
+    'POST /api/offers/:id/versions': { ...offer, id: undefined, description: { ...offer.description, en: 'Version 2' }, validFrom: '2027-01-01' },
     'POST /api/employees/refresh': { employeeIds: [ines] },
     'POST /api/files': { fileName: 'card.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQK' },
     'PUT /api/requests/:id/proofs/:proofId': { amountChf: 120, documentDate: '2026-12-01' },
@@ -165,16 +165,27 @@ describe('contract', () => {
 });
 
 describe('X0 contract', () => {
-  it('derives a complete company configuration from the settings', async () => {
+  it('reads the company configuration from company.json (C1), the only copy', async () => {
     const cfg = companyConfigOf(fx.company.company);
-    const s = fx.company.company.settings;
-    expect(cfg.exclusionZone).toEqual(s.exclusionZone);
-    expect(cfg.releaseCredit).toEqual({ chf: s.releaseCreditChf, onlyWhenRebooked: s.releaseCreditOnlyWhenRebooked });
+    expect(fx.company.company.config).toBeDefined();
+    expect(fx.company.company.settings).toBeUndefined();
+    expect(cfg.exclusionZone).toEqual({ maxKm: 3, maxPtMin: 25 });
+    expect(cfg.releaseCredit).toEqual({ chf: 4, onlyWhenRebooked: false });
+    expect(cfg.holidayCalendar.canton).toBe('VD');
     expect(cfg.tieBreak).toBe('lottery');
     expect(cfg.carpool.graceDays).toBe(30);
     expect(cfg.slotTypes.length).toBeGreaterThan(0);
     const res = await createFixtureApi(fx).handle({ method: 'GET', url: '/api/company/config', headers: desk });
-    expect(res.body).toEqual({ config: cfg, source: 'derived' });
+    expect(res.body).toEqual({ config: cfg, source: 'company' });
+  });
+
+  it('still derives a configuration from the older settings (files from before C1)', () => {
+    const old = { ...fx.company.company, config: undefined, settings: { releaseCreditChf: 3, releaseCreditOnlyWhenRebooked: true, exclusionZone: { maxKm: 2, maxPtMin: 20 }, dailyRoundAt: '14:00' } };
+    const cfg = companyConfigOf(old);
+    expect(cfg.releaseCredit).toEqual({ chf: 3, onlyWhenRebooked: true });
+    expect(cfg.exclusionZone).toEqual({ maxKm: 2, maxPtMin: 20 });
+    expect(cfg.dailyRoundAt).toBe('14:00');
+    expect(cfg.leftoversUntil).toBe('09:00');
   });
 
   it('reads pool purposes from the older categories', () => {

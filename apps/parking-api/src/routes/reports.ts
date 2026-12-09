@@ -8,7 +8,7 @@ import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, FINDER_IDS, FINDER_NAMES, f
 import { type Service, badRequest, isPermitGrant, notFound, dateParam, yearParam } from '../service.js';
 import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
-import { companyConfigOf, fmtChf } from '@pareto/parking';
+import { fmtChf } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
@@ -66,7 +66,7 @@ const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'rel
 
 function insightsInput(svc: Service): InsightsInput {
   return {
-    settings: svc.settings,
+    config: svc.config,
     employees: svc.db.all('employees'),
     commutes: svc.db.all('commutes'),
     grants: svc.db.all('grants'),
@@ -76,7 +76,6 @@ function insightsInput(svc: Service): InsightsInput {
     bookings: svc.db.all('bookings'),
     releases: svc.db.all('releases'),
     today: svc.today(),
-    config: companyConfigOf(svc.db.meta.company),
   };
 }
 
@@ -104,8 +103,12 @@ function financeView(svc: Service, month: string): FinanceView {
       }
       case 'occasionalFee': return `${ls.length} days and half days`;
       case 'visitorCharge': return `${ls.length} visits`;
-      case 'releaseCredit': return `${ls.length} released days${svc.settings.releaseCreditOnlyWhenRebooked ? ', rebooked' : ''}, ${fmtChf(svc.settings.releaseCreditChf)}`;
-      case 'ptSubsidy': return `${people} people, ${svc.settings.ptSubsidyPct}% of the pass, cap ${fmtChf(svc.settings.ptSubsidyCapChf)}`;
+      case 'releaseCredit': return `${ls.length} released days${svc.config.releaseCredit.onlyWhenRebooked ? ', rebooked' : ''}, ${fmtChf(svc.config.releaseCredit.chf)}`;
+      case 'ptSubsidy': {
+        // The PT subsidy offer is the one source of its share and cap (C1).
+        const sub = svc.db.all('offers').find((o) => o.type === 'ptSubsidy')?.subsidy;
+        return `${people} people${sub?.pct !== undefined ? `, ${sub.pct}% of the pass` : ''}${sub?.capChf !== undefined ? `, cap ${fmtChf(sub.capChf)}` : ''}`;
+      }
       case 'bikeSubsidy': return `${ls.length} purchases`;
       case 'mobilityBudget': return `${people} people`;
       case 'rentedSpaces': return ls.map((l) => l.basis).join(', ');
@@ -184,7 +187,8 @@ export const reportRoutes: Handlers = {
   'POST /api/finance/whatif': ({ svc, who, body }) => {
     svc.deskRead(who);
     const today = svc.today();
-    const s = svc.settings;
+    const ptSub = svc.db.all('offers').find((o) => o.type === 'ptSubsidy')?.subsidy;
+    const s = { ptSubsidyPct: ptSub?.pct ?? 0, ptSubsidyCapChf: ptSub?.capChf ?? Number.POSITIVE_INFINITY };
     const permits = svc.db.all('grants').filter((g) => g.kind === 'permit' && activeOn(g, today));
     const out: WhatIfResult = { permitsLost: 0, permitsGained: 0, revenueChangeChf: 0, costChangeChf: 0, co2ChangeT: 0, people: [] };
     const subsidyFor = (emp: string, pctShare: number, cap: number) => {
@@ -274,7 +278,7 @@ export const reportRoutes: Handlers = {
       svc.db.put('campaigns', campaign);
       return { campaign: { id: campaign.id, name, employeeIds: campaign.employeeIds } };
     }
-    const rule = { id: svc.db.nextId('rule-'), name, condition: finderCondition(id, optionsForConfig(companyConfigOf(svc.db.meta.company))), finderId: id };
+    const rule = { id: svc.db.nextId('rule-'), name, condition: finderCondition(id, optionsForConfig(svc.config)), finderId: id };
     svc.db.put('savedRules', rule);
     return { rule };
   },
@@ -338,8 +342,7 @@ function parkingStats(svc: Service, year: number, siteId?: string): ParkingStats
     // Per working day: spaces held or booked over spaces, the busier half day.
     const perDay = new Map<string, { am: [number, number]; pm: [number, number] }>();
     for (const c of from <= to ? engine.occupancy(cp.id, from, to, svc.ctx()) : []) {
-      const wd = new Date(`${c.date}T12:00:00Z`).getUTCDay();
-      if (wd === 0 || wd === 6 || svc.holidays.includes(c.date)) continue;
+      if (!svc.holidays.isWorkingDay(c.date)) continue;
       const d = perDay.get(c.date) ?? { am: [0, 0], pm: [0, 0] };
       // A shift counts in the half day it mostly falls in (guess: the morning).
       const parts: ('am' | 'pm')[] = c.part === 'full' ? ['am', 'pm'] : c.part === 'pm' ? ['pm'] : ['am'];

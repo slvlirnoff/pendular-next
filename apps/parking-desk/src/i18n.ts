@@ -10,6 +10,8 @@ import { T15 } from './i18n/t15.js';
 import { R6 } from './i18n/r6.js';
 import { R1 } from './i18n/r1.js';
 import { R5 } from './i18n/r5.js';
+import { T7 } from './i18n/t7.js';
+import { C1 } from './i18n/c1.js';
 import { C2 } from './i18n/c2.js';
 
 /** The desk's words. Keys: d.nav.* menu, d.<screen>.* screens. French first, then EN, DE, IT. */
@@ -48,10 +50,10 @@ const BASE: Dicts = {
   },
 };
 
-/** The shell's words above, then the screens A1 to A6 (src/i18n/w4-*.ts), then the T1 task words (src/i18n/t1.ts) and T2 round words (src/i18n/t2.ts), then the T15 polish (src/i18n/t15.ts), then R5 desk gaps (src/i18n/r5.ts), then the R6 notes and history words (src/i18n/r6.ts), then C2 appeals and PT connections (src/i18n/c2.ts). */
+/** The shell's words above, then the screens A1 to A6 (src/i18n/w4-*.ts), then the T1 task words (src/i18n/t1.ts) and T2 round words (src/i18n/t2.ts), then the T15 polish (src/i18n/t15.ts), then R5 desk gaps (src/i18n/r5.ts), then the R6 notes and history words (src/i18n/r6.ts), then C1's configuration page (src/i18n/c1.ts), then T7 offer versions (src/i18n/t7.ts), then C2 appeals and PT connections (src/i18n/c2.ts). */
 export const DICTS: Dicts = {
-  fr: { ...BASE.fr, ...FR, ...T1.fr, ...T2.fr, ...PROOF_DICTS.fr, ...T15.fr, ...R1.fr, ...R5.fr, ...R6.fr, ...C2.fr },
-  en: { ...BASE.en, ...EN, ...T1.en, ...T2.en, ...PROOF_DICTS.en, ...T15.en, ...R1.en, ...R5.en, ...R6.en, ...C2.en },
-  de: { ...BASE.de, ...DE, ...T1.de, ...T2.de, ...PROOF_DICTS.de, ...T15.de, ...R1.de, ...R5.de, ...R6.de, ...C2.de },
-  it: { ...BASE.it, ...IT, ...T1.it, ...T2.it, ...PROOF_DICTS.it, ...T15.it, ...R1.it, ...R5.it, ...R6.it, ...C2.it },
+  fr: { ...BASE.fr, ...FR, ...T1.fr, ...T2.fr, ...PROOF_DICTS.fr, ...T15.fr, ...R1.fr, ...R5.fr, ...R6.fr, ...C1.fr, ...T7.fr, ...C2.fr },
+  en: { ...BASE.en, ...EN, ...T1.en, ...T2.en, ...PROOF_DICTS.en, ...T15.en, ...R1.en, ...R5.en, ...R6.en, ...C1.en, ...T7.en, ...C2.en },
+  de: { ...BASE.de, ...DE, ...T1.de, ...T2.de, ...PROOF_DICTS.de, ...T15.de, ...R1.de, ...R5.de, ...R6.de, ...C1.de, ...T7.de, ...C2.de },
+  it: { ...BASE.it, ...IT, ...T1.it, ...T2.it, ...PROOF_DICTS.it, ...T15.it, ...R1.it, ...R5.it, ...R6.it, ...C1.it, ...T7.it, ...C2.it },
 };

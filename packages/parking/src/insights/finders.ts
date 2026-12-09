@@ -4,7 +4,7 @@
  * the condition on each person.
  */
 import type { FinderResult } from '../contract/dto.js';
-import type { Condition, EmployeeId, FinderId, Localized, Rule } from '../types.js';
+import type { CompanyConfig, Condition, EmployeeId, FinderId, Localized, Rule } from '../types.js';
 import type { InsightsOptions } from './options.js';
 import { valueOf, type Context, type Person } from './people.js';
 
@@ -78,11 +78,11 @@ function testRule(r: Rule, v: number | string | boolean | null): boolean {
 }
 
 /** Tests a condition on one person. Unknown values (no commute record) fail the rule. */
-export function matches(c: Condition, p: Person, o: InsightsOptions): boolean {
-  if ('all' in c) return c.all.every((x) => matches(x, p, o));
-  if ('any' in c) return c.any.some((x) => matches(x, p, o));
-  if ('not' in c) return !matches(c.not, p, o);
-  return testRule(c, valueOf(c.field, p, o));
+export function matches(c: Condition, p: Person, o: InsightsOptions, zone?: CompanyConfig['exclusionZone']): boolean {
+  if ('all' in c) return c.all.every((x) => matches(x, p, o, zone));
+  if ('any' in c) return c.any.some((x) => matches(x, p, o, zone));
+  if ('not' in c) return !matches(c.not, p, o, zone);
+  return testRule(c, valueOf(c.field, p, o, zone));
 }
 
 /**
@@ -93,7 +93,7 @@ export function matches(c: Condition, p: Person, o: InsightsOptions): boolean {
 export function finderPicks(id: FinderId, ctx: Context, crewMembers?: Set<EmployeeId>): EmployeeId[] {
   if (id === 'carpoolPotential') return ctx.people.filter((p) => crewMembers?.has(p.employee.id)).map((p) => p.employee.id);
   const condition = finderCondition(id, ctx.opts);
-  return ctx.people.filter((p) => matches(condition, p, ctx.opts)).map((p) => p.employee.id);
+  return ctx.people.filter((p) => matches(condition, p, ctx.opts, ctx.config.exclusionZone)).map((p) => p.employee.id);
 }
 
 export function finderResult(id: FinderId, ctx: Context, opts: { withIds?: boolean; crewMembers?: Set<EmployeeId> } = {}): FinderResult {

@@ -36,7 +36,7 @@ export {
 // Processes
 export { crewShares } from './engine/common.js';
 export { DESK_REVIEW_WORKING_DAYS, carpoolCrew, promoteWaitlist, runCheckFirst, runDeskReview, runFirstCome, runInstant, runRoute } from './engine/processes.js';
-export { BIKE_ITEM_CAP, backToRound, invoiceOf, itemCapOf, lastDayHeld, oneOffPeriod, roundOf, routeOf, type ProofTiming, type RouteKind } from './engine/routing.js';
+export { backToRound, invoiceOf, itemCapOf, lastDayHeld, oneOffPeriod, roundOf, routeOf, type ProofTiming, type RouteKind } from './engine/routing.js';
 
 // Tiered rounds, daily round, publish, what-if
 export {

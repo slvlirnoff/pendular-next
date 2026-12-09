@@ -15,11 +15,12 @@ import {
   sameMonthConflicts,
   withinQuota,
   dailyRoundAt,
+  localAt,
   decide,
   defaultPeriod,
   generalCategory,
   isPermit,
-  offerOf,
+  offerFor,
   type Part,
   partsOf,
   poolsOf,
@@ -28,7 +29,9 @@ import {
   today,
 } from './common.js';
 import type { ProcessContext, ProcessResult } from './context.js';
-import { addYears, at, eachDate, isWeekend, nextWorkingDay, offsetOf } from './dates.js';
+import { addYears, eachDate } from './dates.js';
+import { workCalendar } from '../calendar.js';
+import { TOOL_DEFAULTS } from '../config.js';
 import { freeIn, occupancy, poolFreeSpaces } from './occupancy.js';
 import { evaluate } from './rules.js';
 import { each, L, num } from './text.js';
@@ -129,7 +132,8 @@ const CREW_DECLINED: Record<Lang, string> = {
  * not confirmed. Only the partners confirm; nobody confirms for them.
  */
 export function carpoolCrew(request: ParkingRequest, ctx: ProcessContext): { crew: string[]; result?: ProcessResult } {
-  const { crewMin, crewMax } = ctx.settings.carpool;
+  const { crewMin } = ctx.config.carpool;
+  const crewMax = ctx.config.carpool.crewMax ?? 4;
   const all = request.carpool?.partners ?? [];
   const partners = all.filter((p) => !p.declinedAt);
   const crew = [request.employeeId, ...partners.map((p) => p.employeeId)];
@@ -154,7 +158,7 @@ export function carpoolCrew(request: ParkingRequest, ctx: ProcessContext): { cre
  * a required document not uploaded yet puts the request in the inbox (`spotCheck`).
  */
 export function runInstant(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
-  const offer = offerOf(ctx, request.offerId);
+  const offer = offerFor(ctx, request);
   // A carpool waits for its partners first: confirming is what the request leads to (A7-04).
   const crewWait = offer.type === 'carpool' ? carpoolCrew(request, ctx).result : undefined;
   if (crewWait) return crewWait;
@@ -177,9 +181,10 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
   switch (offer.type) {
     case 'ptSubsidy': {
       const pass = s.commute?.modes.pt?.yearlyChf ?? 0;
-      const pct = offer.subsidy?.pct ?? ctx.settings.ptSubsidyPct;
-      const cap = offer.subsidy?.capChf ?? ctx.settings.ptSubsidyCapChf;
-      const amount = chf(Math.min((pass * pct) / 100, cap));
+      // The offer is the one source of the PT subsidy (C1): share of the pass, up to its cap.
+      const pct = offer.subsidy?.pct ?? 0;
+      const cap = offer.subsidy?.capChf ?? Number.POSITIVE_INFINITY;
+      const amount = chf(offer.subsidy?.fixedChf ?? Math.min((pass * pct) / 100, cap));
       grant = { ...base, kind: 'subsidy', subsidyChf: amount };
       extra = {
         fr: `${fmtChf(amount)} par an pour votre abonnement`,
@@ -247,15 +252,15 @@ const TOO_LATE = {
 /** Release of my space: one release per date the person holds a permit, until that day's round ran. */
 function release(request: ParkingRequest, offer: Offer, ctx: ProcessContext): ProcessResult {
   const part: DayPart = request.part ?? 'full';
-  const offset = offsetOf(ctx.now);
   const nowMs = Date.parse(ctx.now);
+  const cal = workCalendar(ctx.config);
   const out: Release[] = [];
   const late: string[] = [];
   for (const d of request.dates ?? []) {
-    if (isWeekend(d)) continue;
+    if (!cal.isWorkingDay(d)) continue;
     const g = ctx.grants.find((x) => x.employeeId === request.employeeId && isPermit(x) && activeOn(x, d));
     if (!g) continue;
-    if (Date.parse(dailyRoundAt(d, ctx.settings.dailyRoundAt, offset)) <= nowMs) {
+    if (Date.parse(dailyRoundAt(d, ctx.config)) <= nowMs) {
       late.push(d);
       continue;
     }
@@ -270,8 +275,8 @@ function release(request: ParkingRequest, offer: Offer, ctx: ProcessContext): Pr
     const why = late.length ? each((l) => `${NOT_ELIGIBLE[l]}: ${TOO_LATE[l](late.join(', '))}.`) : refusedFor([L('aucun jour avec une place à libérer', 'no day with a space to release', 'kein Tag mit einem Platz zum Freigeben', 'nessun giorno con un posto da liberare')]);
     return { request: decide(request, ctx.now, 'refused', why), grants: [], bookings: [], releases: [] };
   }
-  const credit = ctx.settings.releaseCreditChf;
-  const when = ctx.settings.releaseCreditOnlyWhenRebooked;
+  const credit = ctx.config.releaseCredit.chf;
+  const when = ctx.config.releaseCredit.onlyWhenRebooked;
   const n = out.length;
   const sentence: Localized = {
     fr: `Libéré : ${n} jour${n > 1 ? 's' : ''}. Crédit de ${fmtChf(credit)} par jour${when ? ' si quelqu’un y parque' : ''}.`,
@@ -284,12 +289,13 @@ function release(request: ParkingRequest, offer: Offer, ctx: ProcessContext): Pr
 
 // --- First come, first served -------------------------------------------------------------------
 
-const WAIT_ROUND = L(
-  'Votre demande attend le tour quotidien de 15 h.',
-  'Your request waits for the 15:00 daily round.',
-  'Ihr Gesuch wartet auf die tägliche Runde um 15 Uhr.',
-  'La sua richiesta attende il turno giornaliero delle 15.',
-);
+/** "Your request waits for the 15:00 daily round", at the company's round time (C1). */
+const WAIT_ROUND = (t: string) => {
+  const fr = t.endsWith(':00') ? `${Number(t.slice(0, 2))} h` : t.replace(':', ' h ');
+  const de = t.endsWith(':00') ? `${Number(t.slice(0, 2))} Uhr` : `${t} Uhr`;
+  const it = t.endsWith(':00') ? `delle ${Number(t.slice(0, 2))}` : `delle ${t}`;
+  return L(`Votre demande attend le tour quotidien de ${fr}.`, `Your request waits for the ${t} daily round.`, `Ihr Gesuch wartet auf die tägliche Runde um ${de}.`, `La sua richiesta attende il turno giornaliero ${it}.`);
+};
 const LEFTOVERS_CLOSED = {
   fr: (d: string) => `les places restantes du ${d} ne sont plus ouvertes`,
   en: (d: string) => `leftover spaces for ${d} are closed`,
@@ -311,7 +317,7 @@ const QUOTA = {
  * offer's pools are full, so an unused release can still be taken back. The monthly quota applies, lower for subsidy holders (setting).
  */
 export function runFirstCome(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
-  const offer = offerOf(ctx, request.offerId);
+  const offer = offerFor(ctx, request);
   const blocked = gate(request, offer, ctx);
   if (blocked) return blocked;
   if (request.dates?.length) return firstComeDays(request, offer, ctx);
@@ -352,7 +358,6 @@ const FULL = L(
 function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContext): ProcessResult {
   const part: DayPart = request.part ?? 'full';
   const parts = partsOf(part);
-  const offset = offsetOf(ctx.now);
   const nowMs = Date.parse(ctx.now);
   const quota = quotaFor(offer, ctx, request.employeeId);
   const category = generalCategory(offer.type);
@@ -366,11 +371,11 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
 
   for (const d of request.dates ?? []) {
     if (offer.type === 'occasional') {
-      if (Date.parse(dailyRoundAt(d, ctx.settings.dailyRoundAt, offset)) > nowMs) {
+      if (Date.parse(dailyRoundAt(d, ctx.config)) > nowMs) {
         waiting = true;
         continue;
       }
-      if (Date.parse(at(d, ctx.settings.leftoversUntil, offset)) < nowMs) {
+      if (Date.parse(localAt(d, ctx.config.leftoversUntil, ctx.config)) < nowMs) {
         reasons.push(each((l) => LEFTOVERS_CLOSED[l](d)));
         continue;
       }
@@ -414,7 +419,7 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
   const granted = bookings.filter((b) => b.status === 'granted');
   const wait = bookings.filter((b) => b.status === 'waitlisted');
   if (bookings.length === 0) {
-    if (waiting) return { request: { ...request, status: 'submitted', history: [...request.history, { at: ctx.now, by: 'system', kind: 'note', text: WAIT_ROUND.en, sentence: WAIT_ROUND }] }, grants: [], bookings: [] };
+    if (waiting) return { request: { ...request, status: 'submitted', history: [...request.history, { at: ctx.now, by: 'system', kind: 'note', text: WAIT_ROUND(ctx.config.dailyRoundAt).en, sentence: WAIT_ROUND(ctx.config.dailyRoundAt) }] }, grants: [], bookings: [] };
     const why = refusedFor(reasons);
     return { request: decide(request, ctx.now, 'refused', why), grants: [], bookings: [] };
   }
@@ -438,8 +443,13 @@ const REVIEW = {
   it: (d: string) => `L’ufficio mobilità esamina la sua richiesta entro il ${d}.`,
 };
 
-/** Working days the desk has to answer a request sent for review. */
-export const DESK_REVIEW_WORKING_DAYS = 5;
+/** Working days the desk has to answer a request sent for review: the tool default (C1: `CompanyConfig.deskReviewWorkingDays`). */
+export const DESK_REVIEW_WORKING_DAYS: number = TOOL_DEFAULTS.deskReviewWorkingDays;
+
+/** The due date of a desk review or check: `deskReviewWorkingDays` working days of the company calendar after today. */
+function deskDue(ctx: ProcessContext): IsoDate {
+  return workCalendar(ctx.config).add(today(ctx), ctx.config.deskReviewWorkingDays ?? DESK_REVIEW_WORKING_DAYS);
+}
 
 /**
  * Desk review: the request goes to the inbox with every reason it is there (manual process, a
@@ -447,15 +457,14 @@ export const DESK_REVIEW_WORKING_DAYS = 5;
  * outcome goes in its history so the desk sees what failed.
  */
 export function runDeskReview(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
-  const offer = offerOf(ctx, request.offerId);
+  const offer = offerFor(ctx, request);
   const subject = subjectWith(ctx, request);
   const ev = evaluate(offer.eligibility, subject);
   const reasons: InboxReason[] = ['manualProcess'];
   if (request.proofs.some((p) => !p.checkedAt) || ev.needsCheck.length) reasons.push('proofToCheck');
   if (subject.employee.home.quality === 'failed') reasons.push('addressFailed');
   if (request.appeal) reasons.push('appeal');
-  let due = today(ctx);
-  for (let i = 0; i < DESK_REVIEW_WORKING_DAYS; i++) due = nextWorkingDay(due);
+  const due = deskDue(ctx);
   const sentence = each((l) => REVIEW[l](due));
   const next = decide(request, ctx.now, 'needsCheck', sentence, { inbox: [...new Set([...request.inbox, ...reasons])], dueOn: request.dueOn ?? due });
   if (!ev.pass) next.history.push({ at: ctx.now, by: 'system', kind: 'note', text: ev.failing.map((f) => f.en ?? f.fr).join('; ') || 'needs a check', ...(ev.failing.length ? { sentence: each((l) => ev.failing.map((f) => f[l] ?? f.fr).join('; ')) } : {}) });
@@ -477,15 +486,14 @@ const CHECK_FIRST = {
  * check and a due date. The desk's "Proof valid" grants it.
  */
 export function runCheckFirst(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
-  const offer = offerOf(ctx, request.offerId);
+  const offer = offerFor(ctx, request);
   const ev = evaluate(offer.eligibility, subjectWith(ctx, request));
   if (!ev.pass && !ev.needsCheck.length) return { request: decide(request, ctx.now, 'refused', refusedFor(ev.failing)), grants: [], bookings: [] };
   if (offer.type === 'bikeSubsidy') {
     const again = bikeAgain(request, offer, ctx);
     if (again) return again;
   }
-  let due = today(ctx);
-  for (let i = 0; i < DESK_REVIEW_WORKING_DAYS; i++) due = nextWorkingDay(due);
+  const due = deskDue(ctx);
   const inbox: InboxReason[] = [...new Set([...request.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck' as const])];
   return { request: decide(request, ctx.now, 'needsCheck', each((l) => CHECK_FIRST[l](due)), { inbox, dueOn: request.dueOn ?? due }), grants: [], bookings: [] };
 }
@@ -496,7 +504,7 @@ export function runCheckFirst(request: ParkingRequest, ctx: ProcessContext): Pro
  * first come. Requests for a tiered round are placed in their round by the caller.
  */
 export function runRoute(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
-  const offer = offerOf(ctx, request.offerId);
+  const offer = offerFor(ctx, request);
   switch (routeOf(offer)) {
     case 'instant':
     case 'instantSpotCheck':
@@ -546,7 +554,7 @@ export function promoteWaitlist(
   const day = today(ctx);
   const waiting = requests.filter((r) => r.status === 'waitlisted' && (!r.carParkId || r.carParkId === freed.carParkId)).sort(waitOrder);
   for (const r of waiting) {
-    const offer = offers.get(r.offerId);
+    const offer = offers.has(r.offerId) ? offerFor(ctx, r) : undefined;
     if (!offer || !offer.carParkIds.includes(freed.carParkId)) continue;
     if (!evaluate(offer.eligibility, subjectWith(ctx, r)).pass) continue;
     if (freed.date) {

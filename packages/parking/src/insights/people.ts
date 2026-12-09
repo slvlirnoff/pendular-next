@@ -7,7 +7,6 @@ import type {
   Booking,
   ClockTime,
   CompanyConfig,
-  CompanySettings,
   Employee,
   EmployeeId,
   Grant,
@@ -19,11 +18,13 @@ import type {
   Site,
   SurveyAnswer,
 } from '../types.js';
+import { outsideZone } from '../engine/rules.js';
 import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, type InsightsOptions } from './options.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 
 export interface InsightsInput {
-  settings: CompanySettings;
+  /** The company configuration (C1): privacy, carpool, shuttle, exclusion zone, working weeks. */
+  config: CompanyConfig;
   employees: Employee[];
   commutes: CommuteRecord[];
   grants: Grant[];
@@ -47,8 +48,6 @@ export interface InsightsInput {
   audience?: 'desk' | 'shared';
   /** Thresholds that are guesses; defaults in DEFAULT_INSIGHTS_OPTIONS. */
   options?: Partial<InsightsOptions>;
-  /** The company's configuration: its bad-PT connection minimum wins over the option's default (C2). */
-  config?: Pick<CompanyConfig, 'badPt'>;
 }
 
 /** What the company pays for, one per person (A10 "allocated"). */
@@ -87,7 +86,7 @@ export function allocatedOf(grants: Grant[], offers?: Map<string, Offer>): Alloc
   const typeOf = (g: Grant) => offers?.get(g.offerId)?.type;
   if (grants.some((g) => g.kind === 'permit')) return 'permit';
   if (grants.some((g) => g.kind === 'carpoolPermit')) return 'carpoolPermit';
-  if (grants.some((g) => g.kind === 'subsidy' && (typeOf(g) === 'ptSubsidy' || (!typeOf(g) && /pt/i.test(g.offerId))))) return 'ptSubsidy';
+  if (grants.some((g) => g.kind === 'subsidy' && (typeOf(g) === 'ptSubsidy' || (!typeOf(g) && /^pt[-_]|[-_]pt$|^pt$/i.test(g.offerId))))) return 'ptSubsidy';
   if (grants.some((g) => g.kind === 'subsidy' && (typeOf(g) === 'bikeSubsidy' || (!typeOf(g) && /bike/i.test(g.offerId))))) return 'bikeSubsidy';
   if (grants.some((g) => g.kind === 'budget')) return 'budget';
   return 'none';
@@ -95,7 +94,7 @@ export function allocatedOf(grants: Grant[], offers?: Map<string, Offer>): Alloc
 
 export interface Context {
   input: InsightsInput;
-  settings: CompanySettings;
+  config: CompanyConfig;
   opts: InsightsOptions;
   /** Smallest group shown: 1 for the desk, the privacy threshold when shared. */
   minGroup: number;
@@ -106,7 +105,8 @@ export interface Context {
 }
 
 export function buildContext(input: InsightsInput): Context {
-  const opts = optionsForConfig(input.config, input.options);
+  // Working weeks are the company's (C1) unless the call overrides them; so is the bad-PT connection minimum (C2).
+  const opts = optionsForConfig(input.config, { workingWeeksPerYear: input.config.workingWeeksPerYear, ...(input.options ?? {}) });
   const commuteOf = new Map<string, CommuteRecord>();
   for (const r of input.commutes) commuteOf.set(`${r.employeeId}|${r.siteId}`, r);
   const grantsOf = new Map<string, Grant[]>();
@@ -140,7 +140,7 @@ export function buildContext(input: InsightsInput): Context {
     return { employee, commute, grants, allocated, holdsPermit, answer, declaredDays, start, drives };
   });
   const shared = input.audience === 'shared';
-  return { input, settings: input.settings, opts, minGroup: shared ? Math.max(1, input.settings.privacyThreshold) : 1, ids: !shared, people, byId: new Map(people.map((p) => [p.employee.id, p])) };
+  return { input, config: input.config, opts, minGroup: shared ? Math.max(1, input.config.privacyThreshold) : 1, ids: !shared, people, byId: new Map(people.map((p) => [p.employee.id, p])) };
 }
 
 /** Minutes between the first PT arrival and the start; positive = PT arrives too late. Null without a record. */
@@ -175,7 +175,7 @@ export function startOf(e: Employee, sites?: Site[]): ClockTime {
  * The access, corporate and holding values a finder rule reads. The allocation engine (W2) owns
  * the full evaluator; finders only need these fields, so they are read here directly.
  */
-export function valueOf(field: RuleField, p: Person, o: InsightsOptions): number | string | boolean | null {
+export function valueOf(field: RuleField, p: Person, o: InsightsOptions, zone?: CompanyConfig['exclusionZone']): number | string | boolean | null {
   const r = p.commute;
   const e = p.employee;
   switch (field) {
@@ -188,6 +188,7 @@ export function valueOf(field: RuleField, p: Person, o: InsightsOptions): number
     case 'ebikeMin': return r?.modes.ebike?.minutes ?? null;
     case 'bikeClimbM': return r?.bikeClimbM ?? null;
     case 'homeKm': return r?.homeKm ?? null;
+    case 'outsideExclusionZone': return outsideZone(r, zone);
     case 'shiftGapMin': return shiftGapMin(p);
     case 'ptConnections': return ptConnectionsOf(r)?.count ?? null;
     case 'segment': return r?.segment ?? null;

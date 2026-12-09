@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind } from '@pareto/parking';
-import type { EligibilityCount, OffersView, RoundSummary } from '@pareto/parking/contract';
+import { IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges } from '@pareto/parking';
+import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
 import { href, LANGS, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { RulesBuilder } from '../components/RulesBuilder.js';
 import { useAction, useCompany, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
-import { fmtNum } from '../lib/format.js';
+import { fmtDate, fmtNum } from '../lib/format.js';
 import { setLocalized } from '../lib/rules.js';
 import { DOC_KINDS } from './Inbox.js';
 
@@ -20,7 +21,7 @@ export function Offers({ id }: { id?: string }) {
   const res = useRoute('GET /api/offers', {});
   const readOnly = useReadOnly();
   // Kept above the reload: saving reloads the offers, which mounts the editor again.
-  const [savedId, setSavedId] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ id: string; text: string } | null>(null);
   return (
     <>
       <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
@@ -37,7 +38,7 @@ export function Offers({ id }: { id?: string }) {
           return (
             <div className="dk-split">
               <OfferList v={v} current={id === 'new' ? 'new' : (current?.id ?? null)} />
-              <OfferEditor key={current?.id ?? 'new'} v={v} offer={current} readOnly={readOnly} justSaved={!!current && savedId === current.id} onSaved={setSavedId} />
+              <OfferEditor key={`${current?.id ?? 'new'}@${current?.version ?? 1}`} v={v} offer={current} readOnly={readOnly} justSaved={current && saved?.id === current.id ? saved.text : null} onSaved={(id, text) => setSaved(id ? { id, text: text ?? '' } : null)} />
             </div>
           );
         }}
@@ -105,32 +106,55 @@ function useEligibility(condition: Condition | null, siteIds: string[]): Eligibi
   return count;
 }
 
-function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView; offer: Offer | null; readOnly: boolean; justSaved: boolean; onSaved(id: string | null): void }) {
+function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView; offer: Offer | null; readOnly: boolean; justSaved: string | null; onSaved(id: string | null, text?: string): void }) {
   const { t, l, lang } = useI18n();
   const company = useCompany();
   const { departments } = useStaff();
   const enums = useRuleEnums(company, departments);
   const { run, busy, error } = useAction();
   const [o, setO] = useState<Omit<Offer, 'id'> & { id?: string }>(() => offer ?? blankOffer(company?.sites.map((s) => s.id) ?? ['lausanne-hq']));
-  const [saved, setSavedLocal] = useState(justSaved);
-  const setSaved = (x: boolean, id?: string) => {
+  const [saved, setSavedLocal] = useState<string | null>(justSaved);
+  const setSaved = (x: string | null, id?: string) => {
     setSavedLocal(x);
-    onSaved(x ? (id ?? null) : null);
+    onSaved(x !== null ? (id ?? null) : null, x ?? undefined);
   };
+  // T7: the offer's versions; new terms on an offer with requests ask for a date first.
+  const versions = offer ? (v.versions ?? []).filter((x) => x.offerId === offer.id) : [];
+  const usage = { r: versions.reduce((a, x) => a + x.requests, 0), h: versions.reduce((a, x) => a + x.grants + (x.days ?? 0), 0) };
+  const waiting = versions.find((x) => x.status === 'scheduled');
+  const [asking, setAsking] = useState<string | null>(null);
+  const changes = offer ? offerChanges(offer, o as Offer) : [];
   const [textLang, setTextLang] = useState<Lang>(lang);
   const count = useEligibility(o.eligibility, o.siteIds);
   const set = (patch: Partial<Offer>) => {
     setO((x) => ({ ...x, ...patch }));
-    setSaved(false);
+    setSaved(null);
+    setAsking(null);
   };
   const group = v.exclusivityGroups.find((g) => g.id === o.exclusivityGroupId);
   const parks = company?.carParks.filter((c) => o.siteIds.includes(c.siteId)) ?? [];
   const save = async () => {
     const { id, ...body } = o;
+    if (id && usage.r > 0 && !inPlaceOnly(changes)) {
+      setAsking(formatToday());
+      return;
+    }
+    const textOnly = !!id && usage.r > 0 && changes.some((c) => TEXT_FIELDS.includes(c));
     const r = id ? await run('PUT /api/offers/:id', { params: { id }, body: { ...body, id } as Offer }) : await run('POST /api/offers', { body });
     if (r) {
-      setSaved(true, r.id);
+      setSaved(textOnly ? t('d.ver.textSaved', { n: r.version ?? 1 }) : t('d.saved'), r.id);
       if (!id) location.hash = href('offers', r.id);
+    }
+  };
+  const saveVersion = async (validFrom: string) => {
+    const { id, ...body } = o;
+    if (!id) return;
+    const r = await run('POST /api/offers/:id/versions', { params: { id }, body: { ...body, validFrom } });
+    if (r) {
+      setAsking(null);
+      // A version waiting for its date: the editor shows the version in force again.
+      if (validFrom > formatToday() && offer) setO(offer);
+      setSaved(validFrom <= formatToday() ? t('d.ver.savedNow', { n: r.version ?? 2 }) : t('d.ver.savedLater', { n: r.version ?? 2, date: fmtDate(validFrom, lang) }), id);
     }
   };
   const toggle = <T,>(xs: T[], x: T, on: boolean): T[] => (on ? [...xs, x] : xs.filter((y) => y !== x));
@@ -143,6 +167,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
         void save();
       }}
     >
+      {offer && versions.length ? <Versions versions={versions} /> : null}
       <fieldset disabled={readOnly} className="dk-plain">
         <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -274,10 +299,10 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                 </>
               ) : null}
               {o.process === 'tieredRound' && o.type === 'occasional' ? (
-                <label className="dk-field">
-                  <span className="pd-k">{t('d.offers.runsAt')}</span>
-                  <input className="dk-input" type="time" value={o.calendar.runsAt ?? ''} onChange={(e) => set({ calendar: withOpt(o.calendar, 'runsAt', e.target.value) })} />
-                </label>
+                // C1: the round time is the company's (CompanyConfig.dailyRoundAt), one value for every daily offer.
+                <p className="pd-k dk-field">
+                  <a href="#company">{t('d.offers.runsAtConfig', { time: o.calendar.runsAt ?? '' })}</a>
+                </p>
               ) : null}
               <label className="dk-field">
                 <span className="pd-k">{t('d.offers.quotaMonth')}</span>
@@ -337,14 +362,70 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
       {readOnly ? (
         <span className="pd-k">{t('d.readOnly')}</span>
       ) : (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <button type="submit" className="pd-btn pri" disabled={busy || !o.name.fr}>
-            {t('d.save')}
-          </button>
-          {saved ? <span role="status">{t('d.saved')}</span> : null}
-        </div>
+        <>
+          {asking !== null && offer ? (
+            <section className="pd-card dk-note" role="group" aria-labelledby="ver-ask" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <b id="ver-ask">{t('d.ver.need', { r: usage.r, h: usage.h, v: offer.version ?? 1, next: waiting?.version ?? (offer.version ?? 1) + 1, fields: changes.filter((c) => !IN_PLACE_FIELDS.includes(c)).map((c) => t(`d.ver.f.${c}`)).join(', ') })}</b>
+              {waiting ? <span className="pd-k">{t('d.ver.replacesWaiting', { n: waiting.version, date: fmtDate(waiting.validFrom, lang) })}</span> : null}
+              <label className="dk-field" style={{ maxWidth: 240 }}>
+                <span className="pd-k">{t('d.ver.fromLabel')}</span>
+                <input className="dk-input" type="date" min={formatToday()} value={asking} onChange={(e) => setAsking(e.target.value)} />
+              </label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="pd-btn pri" disabled={busy || !asking || asking < formatToday()} onClick={() => void saveVersion(asking)}>
+                  {t('d.ver.save', { n: waiting?.version ?? (offer.version ?? 1) + 1 })}
+                </button>
+                <button type="button" className="pd-btn" onClick={() => setAsking(null)}>
+                  {t('d.ver.back')}
+                </button>
+              </div>
+            </section>
+          ) : null}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button type="submit" className="pd-btn pri" disabled={busy || !o.name.fr || asking !== null}>
+              {t('d.save')}
+            </button>
+            {saved ? <span role="status">{saved}</span> : null}
+          </div>
+        </>
       )}
     </form>
+  );
+}
+
+/** T7: the offer's versions, newest first: from when, in force or not, what changed, how many requests and running grants. */
+function Versions({ versions }: { versions: OfferVersionInfo[] }) {
+  const { t, lang } = useI18n();
+  const byVersion = new Map(versions.map((x) => [x.version, x]));
+  const waiting = versions.find((x) => x.status === 'scheduled');
+  return (
+    <section className="pd-card" aria-labelledby="versions" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <h2 id="versions">{t('d.ver.title')}</h2>
+      <span className="pd-k">{t('d.ver.hint')}</span>
+      {waiting ? <div className="dk-note">{t('d.ver.scheduled', { n: waiting.version, date: fmtDate(waiting.validFrom, lang) })}</div> : null}
+      <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {[...versions].reverse().map((x) => {
+          const prev = byVersion.get(x.version - 1)?.offer;
+          const price = prev?.price && x.offer.price && x.changes.includes('price') && prev.price.chf !== x.offer.price.chf ? t('d.ver.price', { a: fmtChf(prev.price.chf), b: fmtChf(x.offer.price.chf) }) : null;
+          const fields = x.changes.map((c) => (c === 'price' && price ? price : t(`d.ver.f.${c}`)));
+          const last = x.textFixes?.[x.textFixes.length - 1];
+          return (
+            <li key={x.id} data-version={x.version} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '6px 0', borderTop: '1px solid var(--border)' }}>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <b>{t('d.ver.v', { n: x.version })}</b>
+                <span className="pd-k">{x.validFrom ? t('d.ver.from', { date: fmtDate(x.validFrom, lang) }) : t('d.ver.sinceStart')}</span>
+                <span className="pd-pill" style={x.status === 'current' ? { background: 'var(--accent-tint)', color: 'var(--accent-dark)' } : undefined}>
+                  {t(`d.ver.status.${x.status}`)}
+                </span>
+                <span className="pd-k">{t('d.ver.counts', { r: x.requests, h: x.grants + (x.days ?? 0) })}</span>
+              </span>
+              {fields.length ? <span>{t('d.ver.changed', { fields: fields.join(', ') })}</span> : null}
+              {last ? <span className="pd-k">{t('d.ver.textFixes', { n: x.textFixes!.length, date: fmtDate(last.at, lang) })}</span> : null}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 

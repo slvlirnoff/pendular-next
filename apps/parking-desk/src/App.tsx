@@ -9,6 +9,9 @@ import { Rounds } from './screens/Rounds.js';
 import { ParkingSetup } from './screens/ParkingSetup.js';
 import { Offers } from './screens/Offers.js';
 import { Employees } from './screens/Employees.js';
+import { CompanyConfigScreen } from './screens/CompanyConfig.js';
+import { companyConfigOf, hiddenRuleFields } from '@pareto/parking';
+import { HiddenRuleFields } from './components/RulesBuilder.js';
 import { REPORT_SCREENS } from './reports/index.js';
 
 /** The left menu, A1 to A10 (spec order of the mockups). W4 owns this shell; W5 adds its routes in reports/. */
@@ -22,6 +25,7 @@ const MENU: { path: string; key: string }[] = [
   { path: 'setup', key: 'd.nav.setup' },
   { path: 'employees', key: 'd.nav.employees' },
   { path: 'finance', key: 'd.nav.finance' },
+  { path: 'company', key: 'd.nav.company' },
 ];
 
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
@@ -31,6 +35,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   setup: () => <ParkingSetup />,
   offers: ({ rest }) => <Offers id={rest[0]} />,
   employees: () => <Employees />,
+  company: () => <CompanyConfigScreen />,
   ...REPORT_SCREENS,
 };
 
@@ -75,9 +80,26 @@ function UserSwitch({ meUrl }: { meUrl: (as: string) => string }) {
   );
 }
 
+/** Hides, in every rules builder, the HR fields the company does not have (C1). */
+function HiddenFields({ children }: { children: ReactNode }) {
+  const company = useRoute('GET /api/company', {});
+  const hidden = company.state === 'ok' ? hiddenRuleFields(companyConfigOf(company.data.company)) : new Set<never>();
+  return <HiddenRuleFields.Provider value={hidden}>{children}</HiddenRuleFields.Provider>;
+}
+
+/** The company's name from its data (C1: no demo name in code). */
+function CompanyName() {
+  const company = useRoute('GET /api/company', {});
+  return company.state === 'ok' ? <> · {company.data.company.name}</> : null;
+}
+
 /** The demo's clock: shows it, moves it (rounds whose time passed then run), or resets the demo. */
 function Clock() {
   const clock = useRoute('GET /api/demo/clock', {});
+  const company = useRoute('GET /api/company', {});
+  // Five minutes after the company's daily round (C1: CompanyConfig.dailyRoundAt).
+  const roundAt = company.state === 'ok' ? companyConfigOf(company.data.company).dailyRoundAt : '15:00';
+  const afterRound = `${roundAt.slice(0, 3)}${String(Math.min(59, Number(roundAt.slice(3, 5)) + 5)).padStart(2, '0')}`;
   const { t, lang } = useI18n();
   const { run, busy, error } = useAction();
   const [ran, setRan] = useState<string[] | null>(null);
@@ -99,8 +121,8 @@ function Clock() {
               {t('d.clock')}: <b style={{ color: 'var(--text)' }}>{fmtDateTime(c.now, lang)}</b>
             </span>
             <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-              <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => move(at(day, '15:05'))} title={t('d.clockRoundTitle')}>
-                {t('d.clockRound')}
+              <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => move(at(day, afterRound))} title={t('d.clockRoundAtTitle', { time: afterRound })}>
+                {t('d.clockRoundAt', { time: afterRound })}
               </button>
               <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => move(at(next.toISOString().slice(0, 10), '07:30'))}>
                 {t('d.clockNext', { day: fmtDate(next.toISOString().slice(0, 10), lang, 0) })}
@@ -140,7 +162,8 @@ export function App() {
           <LangSwitch />
         </div>
         <div className="pd-k" style={{ padding: '0 12px 18px' }}>
-          {t('d.app')} · Demo SA
+          {t('d.app')}
+          <CompanyName />
         </div>
         {MENU.map((m) => (
           <a key={m.path} href={href(m.path)} aria-current={m.path === active ? 'page' : undefined}>
@@ -160,11 +183,13 @@ export function App() {
           </span>
         </div>
       </nav>
-      <main className="desk-main">
-        <MockBanner />
-        <ReadOnlyBanner />
-        {screen({ rest })}
-      </main>
+      <HiddenFields>
+        <main className="desk-main">
+          <MockBanner />
+          <ReadOnlyBanner />
+          {screen({ rest })}
+        </main>
+      </HiddenFields>
     </div>
   );
 }
