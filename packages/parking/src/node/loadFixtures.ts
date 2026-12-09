@@ -1,0 +1,34 @@
+/**
+ * Loads data/demo/ from disk (Node only; the browser loads the same files through Vite).
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Fixtures, HectaresFile, ParetoFile, TripFile } from '../fixtures.js';
+
+export const DEMO_DIR = fileURLToPath(new URL('../../../../data/demo/', import.meta.url));
+
+/** Ids and dates come from request paths: only plain names reach the file system. */
+const SAFE = /^[A-Za-z0-9-]+$/;
+
+function read<T>(dir: string, name: string): T | null {
+  const p = join(dir, name);
+  return existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as T) : null;
+}
+
+export function loadFixtures(dir: string = DEMO_DIR): Fixtures {
+  const need = <T>(name: string): T => {
+    const x = read<T>(dir, name);
+    if (!x) throw new Error(`${join(dir, name)} is missing: run pnpm demo:synth`);
+    return x;
+  };
+  return {
+    company: need('company.json'),
+    employees: need('employees.json'),
+    commutes: need('commutes.json'),
+    seed: need('seed.json'),
+    hectares: async (siteId) => (SAFE.test(siteId) ? read<HectaresFile>(dir, `hectares-${siteId}.json`) : null),
+    trip: async (persona, date) => (SAFE.test(persona) && /^\d{4}-\d{2}-\d{2}$/.test(date) ? read<TripFile>(dir, `trips/${persona}-${date}.json`) : null),
+    pareto: async (persona) => (SAFE.test(persona) ? read<ParetoFile>(dir, `pareto/${persona}.json`) : null),
+  };
+}

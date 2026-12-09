@@ -1,0 +1,373 @@
+{
+  "source": "synthetic",
+  "generatedAt": "2026-12-09T09:00:00+01:00",
+  "generator": "data/demo/synth.ts v1",
+  "notes": "Synthetic trip: model legs, not a timetable.",
+  "persona": "badPt",
+  "employeeId": "E-0001",
+  "date": "2026-12-09",
+  "query": {
+    "from": {
+      "lat": 46.6487,
+      "lon": 6.6407
+    },
+    "to": {
+      "lat": 46.5186,
+      "lon": 6.6297
+    },
+    "time": "2026-12-09T08:00",
+    "arriveBy": true
+  },
+  "answer": {
+    "now": "2026-12-09T06:00:00+01:00",
+    "trips": [
+      {
+        "id": "E-0001-2026-12-09-pt-0",
+        "departure": "2026-12-09T05:44:00+01:00",
+        "arrival": "2026-12-09T06:58:00+01:00",
+        "durationMin": 74,
+        "changes": 1,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.6487,
+              "lon": 6.6407
+            },
+            "to": {
+              "name": "Villars-le-Terroir, poste",
+              "lat": 46.61618,
+              "lon": 6.63795
+            },
+            "departure": "2026-12-09T05:44:00+01:00",
+            "arrival": "2026-12-09T05:49:00+01:00",
+            "scheduledDeparture": "2026-12-09T05:44:00+01:00",
+            "scheduledArrival": "2026-12-09T05:49:00+01:00",
+            "durationMin": 5,
+            "distanceM": 3622,
+            "realTime": false
+          },
+          {
+            "mode": "bus",
+            "from": {
+              "name": "Villars-le-Terroir, poste",
+              "lat": 46.61618,
+              "lon": 6.63795,
+              "platform": "A"
+            },
+            "to": {
+              "name": "Echallens, gare",
+              "lat": 46.58365,
+              "lon": 6.6352
+            },
+            "departure": "2026-12-09T05:49:00+01:00",
+            "arrival": "2026-12-09T06:02:00+01:00",
+            "scheduledDeparture": "2026-12-09T05:49:00+01:00",
+            "scheduledArrival": "2026-12-09T06:02:00+01:00",
+            "durationMin": 13,
+            "distanceM": 3623,
+            "realTime": true,
+            "line": {
+              "name": "404",
+              "category": "B",
+              "operator": "tl"
+            }
+          },
+          {
+            "mode": "rail",
+            "from": {
+              "name": "Echallens, gare",
+              "lat": 46.58365,
+              "lon": 6.6352,
+              "platform": "3"
+            },
+            "to": {
+              "name": "Lausanne",
+              "lat": 46.55113,
+              "lon": 6.63245
+            },
+            "departure": "2026-12-09T06:02:00+01:00",
+            "arrival": "2026-12-09T06:51:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:02:00+01:00",
+            "scheduledArrival": "2026-12-09T06:51:00+01:00",
+            "durationMin": 49,
+            "distanceM": 3622,
+            "realTime": true,
+            "line": {
+              "name": "RE",
+              "category": "RE",
+              "operator": "SBB"
+            },
+            "occupancy": "low"
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Lausanne",
+              "lat": 46.55113,
+              "lon": 6.63245
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-09T06:51:00+01:00",
+            "arrival": "2026-12-09T06:58:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:51:00+01:00",
+            "scheduledArrival": "2026-12-09T06:58:00+01:00",
+            "durationMin": 7,
+            "distanceM": 3623,
+            "realTime": false
+          }
+        ]
+      },
+      {
+        "id": "E-0001-2026-12-09-pt-1",
+        "departure": "2026-12-09T06:14:00+01:00",
+        "arrival": "2026-12-09T07:28:00+01:00",
+        "durationMin": 74,
+        "changes": 1,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.6487,
+              "lon": 6.6407
+            },
+            "to": {
+              "name": "Villars-le-Terroir, poste",
+              "lat": 46.61618,
+              "lon": 6.63795
+            },
+            "departure": "2026-12-09T06:14:00+01:00",
+            "arrival": "2026-12-09T06:19:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:14:00+01:00",
+            "scheduledArrival": "2026-12-09T06:19:00+01:00",
+            "durationMin": 5,
+            "distanceM": 3622,
+            "realTime": false
+          },
+          {
+            "mode": "bus",
+            "from": {
+              "name": "Villars-le-Terroir, poste",
+              "lat": 46.61618,
+              "lon": 6.63795,
+              "platform": "A"
+            },
+            "to": {
+              "name": "Echallens, gare",
+              "lat": 46.58365,
+              "lon": 6.6352
+            },
+            "departure": "2026-12-09T06:19:00+01:00",
+            "arrival": "2026-12-09T06:32:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:19:00+01:00",
+            "scheduledArrival": "2026-12-09T06:32:00+01:00",
+            "durationMin": 13,
+            "distanceM": 3623,
+            "realTime": true,
+            "line": {
+              "name": "404",
+              "category": "B",
+              "operator": "tl"
+            }
+          },
+          {
+            "mode": "rail",
+            "from": {
+              "name": "Echallens, gare",
+              "lat": 46.58365,
+              "lon": 6.6352,
+              "platform": "3"
+            },
+            "to": {
+              "name": "Lausanne",
+              "lat": 46.55113,
+              "lon": 6.63245
+            },
+            "departure": "2026-12-09T06:32:00+01:00",
+            "arrival": "2026-12-09T07:21:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:32:00+01:00",
+            "scheduledArrival": "2026-12-09T07:21:00+01:00",
+            "durationMin": 49,
+            "distanceM": 3622,
+            "realTime": true,
+            "line": {
+              "name": "RE",
+              "category": "RE",
+              "operator": "SBB"
+            },
+            "occupancy": "low"
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Lausanne",
+              "lat": 46.55113,
+              "lon": 6.63245
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-09T07:21:00+01:00",
+            "arrival": "2026-12-09T07:28:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:21:00+01:00",
+            "scheduledArrival": "2026-12-09T07:28:00+01:00",
+            "durationMin": 7,
+            "distanceM": 3623,
+            "realTime": false
+          }
+        ]
+      },
+      {
+        "id": "E-0001-2026-12-09-pt-2",
+        "departure": "2026-12-09T06:44:00+01:00",
+        "arrival": "2026-12-09T08:00:00+01:00",
+        "durationMin": 76,
+        "changes": 1,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.6487,
+              "lon": 6.6407
+            },
+            "to": {
+              "name": "Villars-le-Terroir, poste",
+              "lat": 46.61618,
+              "lon": 6.63795
+            },
+            "departure": "2026-12-09T06:44:00+01:00",
+            "arrival": "2026-12-09T06:49:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:44:00+01:00",
+            "scheduledArrival": "2026-12-09T06:49:00+01:00",
+            "durationMin": 5,
+            "distanceM": 3622,
+            "realTime": false
+          },
+          {
+            "mode": "bus",
+            "from": {
+              "name": "Villars-le-Terroir, poste",
+              "lat": 46.61618,
+              "lon": 6.63795,
+              "platform": "A"
+            },
+            "to": {
+              "name": "Echallens, gare",
+              "lat": 46.58365,
+              "lon": 6.6352
+            },
+            "departure": "2026-12-09T06:49:00+01:00",
+            "arrival": "2026-12-09T07:02:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:49:00+01:00",
+            "scheduledArrival": "2026-12-09T07:02:00+01:00",
+            "durationMin": 13,
+            "distanceM": 3623,
+            "realTime": true,
+            "line": {
+              "name": "404",
+              "category": "B",
+              "operator": "tl"
+            }
+          },
+          {
+            "mode": "rail",
+            "from": {
+              "name": "Echallens, gare",
+              "lat": 46.58365,
+              "lon": 6.6352,
+              "platform": "3"
+            },
+            "to": {
+              "name": "Lausanne",
+              "lat": 46.55113,
+              "lon": 6.63245
+            },
+            "departure": "2026-12-09T07:04:00+01:00",
+            "arrival": "2026-12-09T07:53:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:02:00+01:00",
+            "scheduledArrival": "2026-12-09T07:51:00+01:00",
+            "durationMin": 49,
+            "distanceM": 3622,
+            "realTime": true,
+            "line": {
+              "name": "RE",
+              "category": "RE",
+              "operator": "SBB"
+            },
+            "occupancy": "low"
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Lausanne",
+              "lat": 46.55113,
+              "lon": 6.63245
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-09T07:53:00+01:00",
+            "arrival": "2026-12-09T08:00:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:51:00+01:00",
+            "scheduledArrival": "2026-12-09T07:58:00+01:00",
+            "durationMin": 7,
+            "distanceM": 3623,
+            "realTime": true
+          }
+        ]
+      }
+    ],
+    "direct": [
+      {
+        "id": "E-0001-2026-12-09-car",
+        "departure": "2026-12-09T07:30:00+01:00",
+        "arrival": "2026-12-09T07:56:00+01:00",
+        "durationMin": 26,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "car",
+            "from": {
+              "name": "Route de Bercher 12",
+              "lat": 46.6487,
+              "lon": 6.6407
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-09T07:30:00+01:00",
+            "arrival": "2026-12-09T07:56:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:30:00+01:00",
+            "scheduledArrival": "2026-12-09T07:56:00+01:00",
+            "durationMin": 26,
+            "distanceM": 14491,
+            "realTime": false,
+            "geometry": [
+              [
+                6.6407,
+                46.6487
+              ],
+              [
+                6.6297,
+                46.5186
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

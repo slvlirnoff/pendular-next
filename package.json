@@ -5,13 +5,18 @@
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -b packages/engine apps/api && tsc -p packages/reach && tsc -p apps/otd-gateway && pnpm --filter @pareto/web typecheck && pnpm --filter @pareto/web-next typecheck && pnpm --filter @pareto/paths-web typecheck && pnpm --filter @pareto/prisme-web typecheck",
+    "typecheck": "tsc -b packages/engine apps/api && tsc -p packages/reach && tsc -p apps/otd-gateway && pnpm --filter @pareto/web typecheck && pnpm --filter @pareto/web-next typecheck && pnpm --filter @pareto/paths-web typecheck && pnpm --filter @pareto/prisme-web typecheck && tsc -p packages/parking && tsc -p packages/parking-ui && tsc -p apps/parking-api && pnpm --filter @pareto/parking-desk typecheck && pnpm --filter @pareto/parking-me typecheck",
     "dev:api": "pnpm --filter @pareto/api dev",
     "dev:web": "pnpm --filter @pareto/web dev",
     "dev:web-next": "pnpm --filter @pareto/web-next dev",
     "dev:paths": "pnpm --filter @pareto/paths-web dev",
     "dev:prisme": "pnpm --filter @pareto/prisme-web dev",
-    "build": "pnpm -r build"
+    "build": "pnpm -r build",
+    "dev:parking": "scripts/dev-parking.sh",
+    "dev:parking-api": "pnpm --filter @pareto/parking-api dev",
+    "dev:parking-desk": "pnpm --filter @pareto/parking-desk dev",
+    "dev:parking-me": "pnpm --filter @pareto/parking-me dev",
+    "demo:synth": "tsx data/demo/synth.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
