@@ -572,6 +572,8 @@ export interface RequestEvent {
   action?: DeskAction;
   status?: RequestStatus;
   text?: string;
+  /** For allowOverQuota / refuseDays (R1): the days this decision took. */
+  days?: IsoDate[];
 }
 
 export interface Decision {

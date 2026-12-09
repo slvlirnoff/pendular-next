@@ -21,7 +21,7 @@ import type {
   RoundResult,
   RuleField,
 } from '@pareto/parking/types';
-import { DEMO_USER_HEADER, prepublishCheck, roundEntrants, type PrepublishCheck, type PublishBody } from '@pareto/parking/contract';
+import { DEMO_USER_HEADER, prepublishCheck, quotaGroupOf, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody } from '@pareto/parking/contract';
 import { Db } from './state.js';
 import { buildSeed } from './seed.js';
 import type { Store } from './store/store.js';
@@ -274,7 +274,7 @@ export class Service {
     }
     for (const b of this.bookingsOf(r.employeeId).filter((x) => x.requestId === r.id && x.date >= today && x.status !== 'cancelled')) {
       this.db.put('bookings', { ...b, status: 'cancelled' });
-      if (b.status === 'granted') this.promote({ carParkId: b.carParkId, date: b.date });
+      if (b.status === 'granted') this.promote({ carParkId: b.carParkId, date: b.date, part: b.part });
     }
   }
 
@@ -297,12 +297,15 @@ export class Service {
   }
 
   /** A space came free on a day or for a period: the first person waiting gets it. */
-  promote(freed: { carParkId: string; poolId?: string; date?: IsoDate }): void {
+  promote(freed: { carParkId: string; poolId?: string; date?: IsoDate; part?: Booking['part'] }): void {
     const requests = this.db.all('requests').filter((r) => r.status === 'waitlisted');
     const res = engine.promoteWaitlist(freed, requests, this.ctx(requests));
     if (!res) return;
     if (!this.db.get('requests', res.request.id)) return void res.bookings.forEach((b) => this.saveBooking(b));
     this.apply(res);
+    // A4-08: the daily round's waitlist shows where the freed day went.
+    const round = res.request.roundId ? this.db.get('rounds', res.request.roundId) : undefined;
+    if (round && freed.date) this.db.put('rounds', roundWithPromoted(round, res.request.id, freed.date));
   }
 
   // --- daily rounds ------------------------------------------------------------------------------
@@ -488,13 +491,26 @@ export class Service {
     return ran;
   }
 
-  /** Requests of a person this month for occasional days, and the quota that applies. */
-  quota(emp: EmployeeId, month: string): { perMonth: number | null; used: number } {
-    const occ = this.db.all('offers').find((o) => o.type === 'occasional');
+  /**
+   * Requests of a person this month for days of an offer (the occasional one by default), and the
+   * quota that applies. R1: counted per offer, or per quota group when offers share one.
+   */
+  quota(emp: EmployeeId, month: string, offerId?: string): { perMonth: number | null; used: number } {
+    const offers = this.db.all('offers');
+    const occ = offers.find((o) => o.type === 'occasional');
+    const offer = (offerId ? offers.find((o) => o.id === offerId) : undefined) ?? occ;
     const holdsSubsidy = this.activeGrants(emp).some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && g.offerId.startsWith('pt')));
-    const perMonth = holdsSubsidy ? this.settings.occasionalDaysForSubsidyHolders : (occ?.quota?.perMonth ?? null);
+    const own = offer?.quota?.perMonth ?? null;
+    const perMonth = holdsSubsidy && offer?.type === 'occasional' ? this.settings.occasionalDaysForSubsidyHolders : own;
+    const group = offer ? quotaGroupOf(offer) : undefined;
+    const groupOf = new Map(offers.map((o) => [o.id, quotaGroupOf(o)]));
+    // A booking counts for the offer of its request; a booking without one (seeded days) is an occasional day.
+    const inGroup = (b: Booking) => {
+      const via = b.requestId ? this.db.get('requests', b.requestId)?.offerId : occ?.id;
+      return !group || (via ? groupOf.get(via) === group : false);
+    };
     // Granted days and days waiting for a round; days already over the quota wait for the desk and do not count twice.
-    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId))).length;
+    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).length;
     return { perMonth, used };
   }
 }
