@@ -164,6 +164,18 @@ describe('saved data (T9)', () => {
     expect(calls.trips).toBe(2);
   });
 
+  it('fixing the address from a request (desk fixAddress) forgets the trips saved for the old home', async () => {
+    const { source, calls } = fakeLive();
+    const call = client(source);
+    const r = fx.seed.requests.find((x) => x.inbox.includes('addressFailed'))!;
+    await call('GET', `/api/employees/${r.employeeId}/trips?date=2026-12-10`);
+    const before = calls.trips;
+    const d = await call('POST', '/api/desk/decide', DESK, { requestIds: [r.id], decision: 'fixAddress', location: { lat: 46.53, lon: 6.6 } });
+    expect(d.body.updated).toHaveLength(1);
+    await call('GET', `/api/employees/${r.employeeId}/trips?date=2026-12-10`);
+    expect(calls.trips).toBe(before + 1);
+  });
+
   it('a home moved without forgetSaved (another route) still makes saved data stale', async () => {
     const { source, calls } = fakeLive();
     const { app, service } = await openApp(fx, { commutes: source });

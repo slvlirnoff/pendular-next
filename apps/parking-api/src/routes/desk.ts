@@ -5,6 +5,7 @@ import { engine, occasionalFree } from '../domain/engine.js';
 import { type Service, HttpError, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays, monthOf } from '../util.js';
 import type { Handlers } from './router.js';
+import { forgetSaved } from '../saved.js';
 import { paretoFor, tripsFor } from '../saved.js';
 import { pendingPartners, remindPartners } from '../domain/carpool.js';
 
@@ -268,6 +269,8 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
       const e = svc.employee(r.employeeId);
       const next: Employee = { ...e, home: { ...e.home, location: { lat: body.location!.lat, lon: body.location!.lon }, quality: 'exact', geocoder: 'desk' } };
       svc.db.put('employees', next);
+      // Saved Paths trips and the Pareto comparison were asked from the old home (T9); as A6's pin move does.
+      forgetSaved(svc, e.id);
       const rec = await svc.opts.commutes.forEmployee(next, svc.site(next.siteId));
       if (rec) svc.db.put('commutes', rec);
       // Every request of the person waiting on the address goes on.
