@@ -1,0 +1,172 @@
+/** A6 employees: list, detail, CSV upload with geocoding, the address fix queue, moving a pin. */
+import type { EmployeeDetail, EmployeeRow, UploadColumn, UploadResult } from '@pareto/parking/contract';
+import type { Employee, GeocodeQuality, Segment, Weekday } from '@pareto/parking/types';
+import { type Service, badRequest } from '../service.js';
+import { parseCsv } from '../util.js';
+import type { Handlers } from './router.js';
+
+const detail = (svc: Service, e: Employee): EmployeeDetail => ({
+  employee: e,
+  commutes: svc.db.all('commutes').filter((r) => r.employeeId === e.id),
+  grants: svc.grantsOf(e.id),
+  requests: svc.requestsOf(e.id),
+});
+
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+
+/** Header names an HR export usually has, in the company's languages. */
+const GUESS: Record<string, UploadColumn> = {
+  id: 'id', employeeid: 'id', matricule: 'id', personalnummer: 'id', hrid: 'id',
+  firstname: 'firstName', prenom: 'firstName', vorname: 'firstName',
+  lastname: 'lastName', nom: 'lastName', name: 'lastName', nachname: 'lastName',
+  email: 'email', mail: 'email', courriel: 'email',
+  site: 'site', lieudetravail: 'site', standort: 'site', worksite: 'site',
+  department: 'department', departement: 'department', abteilung: 'department', service: 'department',
+  costcentre: 'costCentre', costcenter: 'costCentre', centredecouts: 'costCentre', kostenstelle: 'costCentre', cc: 'costCentre',
+  address: 'address', adresse: 'address', street: 'address', rue: 'address', strasse: 'address',
+  postcode: 'postcode', npa: 'postcode', zip: 'postcode', plz: 'postcode', postalcode: 'postcode',
+  town: 'town', city: 'town', localite: 'town', ville: 'town', ort: 'town',
+  contractpct: 'contractPct', taux: 'contractPct', tauxdactivite: 'contractPct', pensum: 'contractPct', fte: 'contractPct',
+  grade: 'grade', classe: 'grade', stufe: 'grade',
+  hiredon: 'hiredOn', entree: 'hiredOn', dateentree: 'hiredOn', eintritt: 'hiredOn', startdate: 'hiredOn',
+  shift: 'shift', horaire: 'shift', schicht: 'shift',
+};
+
+const WEEK: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
+
+export const employeeRoutes: Handlers = {
+  'GET /api/employees': ({ svc, who, query: q }) => {
+    svc.deskRead(who);
+    const page = Math.max(1, Number(q.get('page') ?? 1) || 1);
+    const size = Math.min(500, Math.max(1, Number(q.get('pageSize') ?? 50) || 50));
+    const text = (q.get('q') ?? '').toLowerCase();
+    const today = svc.today();
+    const rows: EmployeeRow[] = svc.db
+      .all('employees')
+      .filter((e) => (!q.get('siteId') || e.siteId === q.get('siteId')) && (!q.get('department') || e.department === q.get('department')))
+      .filter((e) => !text || `${svc.nameOf(e)} ${e.id} ${e.home.town}`.toLowerCase().includes(text))
+      .map((e) => {
+        const r = svc.commuteOf(e);
+        return { id: e.id, name: svc.nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: [...new Set(svc.activeGrants(e.id, today).map((g) => g.kind))] };
+      });
+    // Chip counts ignore the chip's own filter, so every chip shows what it would give.
+    const bySegment: Record<Segment, number> = { goodPt: 0, cycling: 0, noAlternative: 0 };
+    const byQuality: Record<GeocodeQuality, number> = { exact: 0, street: 0, locality: 0, failed: 0 };
+    for (const r of rows) {
+      if (r.segment && (!q.get('quality') || r.quality === q.get('quality'))) bySegment[r.segment]++;
+      if (!q.get('segment') || r.segment === q.get('segment')) byQuality[r.quality]++;
+    }
+    const shown = rows.filter((r) => (!q.get('segment') || r.segment === q.get('segment')) && (!q.get('quality') || r.quality === q.get('quality')));
+    return { total: shown.length, page, pageSize: size, rows: shown.slice((page - 1) * size, page * size), bySegment, byQuality };
+  },
+  'GET /api/employees/:id': ({ svc, who, params }) => {
+    svc.selfOrDesk(who, params.id);
+    return detail(svc, svc.employee(params.id));
+  },
+
+  'POST /api/employees/upload': async ({ svc, who, body }) => {
+    const dry = !!body?.dryRun;
+    if (dry) svc.deskRead(who);
+    else svc.deskWrite(who);
+    if (typeof body?.csv !== 'string' || !body.csv.trim()) badRequest('csv is required');
+    const table = parseCsv(body.csv);
+    const head = table[0] ?? [];
+    const mapping: Record<string, UploadColumn> = {};
+    for (const h of head) mapping[h] = body.mapping?.[h] ?? svc.db.meta.uploadMapping[h] ?? GUESS[norm(h)] ?? 'ignore';
+    const col = (row: string[], c: UploadColumn) => {
+      const i = head.findIndex((h) => mapping[h] === c);
+      return i < 0 ? '' : (row[i] ?? '').trim();
+    };
+    const out: UploadResult = { rows: Math.max(0, table.length - 1), added: 0, updated: 0, geocoded: { exact: 0, street: 0, locality: 0, failed: 0 }, errors: [], mapping };
+    for (const need of ['id', 'site', 'address', 'town'] as UploadColumn[]) if (!Object.values(mapping).includes(need)) out.errors.push({ line: 1, message: `No column is mapped to ${need}` });
+    if (out.errors.length) return out;
+    const sites = svc.db.meta.sites;
+    for (let i = 1; i < table.length; i++) {
+      const row = table[i]!;
+      const line = i + 1;
+      const id = col(row, 'id');
+      const siteText = col(row, 'site');
+      const site = sites.find((s) => s.id === siteText || norm(s.name) === norm(siteText));
+      if (!id) {
+        out.errors.push({ line, message: 'No id' });
+        continue;
+      }
+      if (!site) {
+        out.errors.push({ line, message: `Unknown site "${siteText}" (known: ${sites.map((s) => s.name).join(', ')})` });
+        continue;
+      }
+      const pctText = col(row, 'contractPct').replace('%', '');
+      const contractPct = pctText ? Number(pctText) : 100;
+      if (!(contractPct >= 10 && contractPct <= 100)) {
+        out.errors.push({ line, message: `Work rate "${pctText}" is not between 10 and 100` });
+        continue;
+      }
+      const old = svc.db.get('employees', id);
+      const address = col(row, 'address');
+      const postcode = col(row, 'postcode');
+      const town = col(row, 'town');
+      const moved = !old || old.home.address !== address || old.home.postcode !== postcode || old.home.town !== town;
+      const g = moved ? await svc.opts.geocoder.geocode({ address, postcode, town }) : null;
+      const home: Employee['home'] = g ? { address, postcode, town, ...(g.location ? { location: g.location } : {}), quality: g.quality, ...(g.geocoder ? { geocoder: g.geocoder } : {}) } : old!.home;
+      out.geocoded[home.quality]++;
+      const shiftId = col(row, 'shift') || old?.workPattern.shiftId;
+      const shift = shiftId ? site.shifts.find((s) => s.id === shiftId || norm(s.name.fr) === norm(shiftId)) : undefined;
+      const e: Employee = {
+        id,
+        firstName: col(row, 'firstName') || old?.firstName || '',
+        lastName: col(row, 'lastName') || old?.lastName || '',
+        email: col(row, 'email') || old?.email || '',
+        language: old?.language ?? 'fr',
+        siteId: site.id,
+        department: col(row, 'department') || old?.department || '',
+        costCentre: col(row, 'costCentre') || old?.costCentre || '',
+        contractPct,
+        workPattern: shift ? { weekdays: shift.weekdays, start: shift.start, end: shift.end, shiftId: shift.id } : (old?.workPattern ?? { weekdays: WEEK, start: site.arrivalWindow.to, end: '17:00' }),
+        home,
+        hr: { ...(old?.hr ?? { grade: '', seniorityYears: 0, hiredOn: '', onCall: false, shiftWork: false, companyCar: false }), ...(col(row, 'grade') ? { grade: col(row, 'grade') } : {}), ...(col(row, 'hiredOn') ? { hiredOn: col(row, 'hiredOn'), seniorityYears: Math.max(0, Number(svc.today().slice(0, 4)) - Number(col(row, 'hiredOn').slice(0, 4))) } : {}), ...(shift ? { shiftWork: true } : {}) },
+        declared: old?.declared ?? {},
+        ...(old?.persona ? { persona: old.persona } : {}),
+      };
+      if (old) out.updated++;
+      else out.added++;
+      if (dry) continue;
+      svc.db.put('employees', e);
+      if (moved || old?.siteId !== e.siteId) {
+        const rec = await svc.opts.commutes.forEmployee(e, site);
+        for (const r of svc.db.all('commutes').filter((x) => x.employeeId === e.id)) svc.db.remove('commutes', `${r.employeeId}@${r.siteId}`);
+        if (rec) svc.db.put('commutes', rec);
+      }
+    }
+    if (!dry) {
+      svc.db.meta.uploadMapping = mapping;
+      svc.db.touchMeta();
+    }
+    return out;
+  },
+
+  'GET /api/geocode/queue': ({ svc, who }) => {
+    svc.deskRead(who);
+    return svc.db
+      .all('employees')
+      .filter((e) => e.home.quality === 'locality' || e.home.quality === 'failed')
+      .map((e) => ({ employeeId: e.id, address: [e.home.address, `${e.home.postcode} ${e.home.town}`.trim()].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : `${e.home.postcode} ${e.home.town}`.trim(), quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}) }));
+  },
+  'PUT /api/employees/:id/location': async ({ svc, who, params, body }) => {
+    svc.deskWrite(who);
+    const e = svc.employee(params.id);
+    const loc = body?.location;
+    if (!loc || !(loc.lat >= 45.7 && loc.lat <= 47.9 && loc.lon >= 5.9 && loc.lon <= 10.6)) badRequest('location must be a point in Switzerland, { lat, lon }');
+    const next: Employee = { ...e, home: { ...e.home, location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: 'desk' } };
+    svc.db.put('employees', next);
+    const rec = await svc.opts.commutes.forEmployee(next, svc.site(next.siteId));
+    if (rec) svc.db.put('commutes', rec);
+    // A request waiting on the address leaves the inbox once the pin is set.
+    for (const r of svc.requestsOf(e.id).filter((x) => x.inbox.includes('addressFailed'))) svc.db.put('requests', { ...r, inbox: r.inbox.filter((x) => x !== 'addressFailed') });
+    return detail(svc, next);
+  },
+};

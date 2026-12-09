@@ -1,0 +1,104 @@
+/** A3 allocation rounds: list, policy, simulate, overrides, compare, run, publish. */
+import type { RoundSummary } from '@pareto/parking/contract';
+import type { Round, RoundOverride } from '@pareto/parking/types';
+import { engine } from '../domain/engine.js';
+import { badRequest, conflict } from '../service.js';
+import { L, clone } from '../util.js';
+import type { Handlers } from './router.js';
+
+const noDiff = () => ({ changed: [], summary: L('Nothing to compare with yet', 'Rien à comparer pour l’instant') });
+const editable = (r: Round) => {
+  if (r.status === 'published') conflict('published', 'A published round cannot change');
+};
+
+export const roundRoutes: Handlers = {
+  // Rounds hold every candidate's placement and sentence: desk only (privacy between employees).
+  'GET /api/rounds': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    const kind = query.get('kind');
+    return svc.db
+      .all('rounds')
+      .filter((r) => !kind || r.kind === kind)
+      .sort((a, b) => (a.kind === b.kind ? b.runsAt.localeCompare(a.runsAt) : a.kind === 'yearly' ? -1 : b.kind === 'yearly' ? 1 : a.kind.localeCompare(b.kind)))
+      .map((r): RoundSummary => ({
+        id: r.id,
+        kind: r.kind,
+        name: r.name,
+        status: r.status,
+        runsAt: r.runsAt,
+        covers: r.covers,
+        capacity: r.capacity,
+        requests: svc.roundRequests(r).length,
+        granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null,
+        waitlisted: r.result ? r.result.waitlist.length : null,
+      }));
+  },
+  'GET /api/rounds/:id': ({ svc, who, params }) => {
+    svc.deskRead(who);
+    return svc.round(params.id);
+  },
+  'PUT /api/rounds/:id/policy': ({ svc, who, params, body }) => {
+    svc.deskWrite(who);
+    const r = svc.round(params.id);
+    editable(r);
+    if (!body || !Array.isArray(body.tiers)) badRequest('A policy with tiers is required');
+    const ids = new Set<string>();
+    for (const t of body.tiers) {
+      if (!t.id || ids.has(t.id)) badRequest(`Each tier needs its own id (${t.id})`);
+      ids.add(t.id);
+      if (!Array.isArray(t.rankedBy) || !t.who) badRequest(`Tier ${t.id}: who and rankedBy are required`);
+    }
+    return svc.db.put('rounds', { ...r, policy: { ...body, id: r.policy.id } });
+  },
+  'POST /api/rounds/:id/simulate': ({ svc, who, params, body }) => {
+    svc.deskRead(who);
+    const r = svc.round(params.id);
+    const trial: Round = { ...clone(r), ...(body?.capacity !== undefined ? { capacity: body.capacity } : {}), ...(body?.policy ? { policy: body.policy } : {}), ...(body?.overrides ? { overrides: body.overrides } : {}) };
+    if (!(trial.capacity >= 0)) badRequest('capacity must be 0 or more');
+    const reqs = svc.roundRequests(r);
+    const ctx = svc.ctx(reqs);
+    const result = r.kind === 'daily' ? engine.runDailyRound(r.covers.from, trial, reqs, ctx) : engine.runTieredRound(trial, reqs, ctx);
+    const against = r.result ?? svc.db.get('roundHistory', r.id)?.previous ?? null;
+    return { round: { ...trial, result, status: r.status === 'published' ? 'published' : 'simulated' }, diff: against ? engine.diffResults(against, result) : null };
+  },
+  'POST /api/rounds/:id/overrides': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who);
+    const r = svc.round(params.id);
+    editable(r);
+    if (!body?.employeeId || !['pinIn', 'pinOut', 'moveCarPark'].includes(body.action)) badRequest('employeeId and action (pinIn, pinOut, moveCarPark) are required');
+    svc.employee(body.employeeId);
+    if (body.action === 'moveCarPark' && !svc.db.get('carParks', body.carParkId ?? '')) badRequest('moveCarPark needs a known carParkId');
+    if (!body.reason?.trim()) badRequest('A reason is required: it is shown in the round log');
+    const o: RoundOverride = { employeeId: body.employeeId, action: body.action, ...(body.carParkId ? { carParkId: body.carParkId } : {}), reason: body.reason.trim(), by, at: svc.now };
+    return svc.db.put('rounds', { ...r, overrides: [...r.overrides.filter((x) => x.employeeId !== o.employeeId), o] });
+  },
+  'DELETE /api/rounds/:id/overrides/:employeeId': ({ svc, who, params }) => {
+    svc.deskWrite(who);
+    const r = svc.round(params.id);
+    editable(r);
+    return svc.db.put('rounds', { ...r, overrides: r.overrides.filter((x) => x.employeeId !== params.employeeId) });
+  },
+  'GET /api/rounds/:id/compare': ({ svc, who, params, query }) => {
+    svc.deskRead(who);
+    const r = svc.round(params.id);
+    if (!r.result) return noDiff();
+    if (query.get('with') === 'published') {
+      // The published result of the same offer's previous round (last year), else nothing.
+      const prev = svc.db
+        .all('rounds')
+        .filter((x) => x.id !== r.id && x.kind === r.kind && x.offerId === r.offerId && x.status === 'published' && x.result && x.covers.from < r.covers.from)
+        .sort((a, b) => b.covers.from.localeCompare(a.covers.from))[0];
+      return prev?.result ? engine.diffResults(prev.result, r.result) : noDiff();
+    }
+    const previous = svc.db.get('roundHistory', r.id)?.previous;
+    return previous ? engine.diffResults(previous, r.result) : noDiff();
+  },
+  'POST /api/rounds/:id/run': ({ svc, who, params }) => {
+    svc.deskWrite(who);
+    return svc.runRound(svc.round(params.id));
+  },
+  'POST /api/rounds/:id/publish': ({ svc, who, params }) => {
+    svc.deskWrite(who);
+    return svc.publishRound(svc.round(params.id));
+  },
+};

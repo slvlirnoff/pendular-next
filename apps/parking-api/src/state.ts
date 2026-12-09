@@ -1,0 +1,277 @@
+/**
+ * The parking API's working state: every collection in memory, indexed, with the writes of the
+ * current request tracked so a store (memory or Postgres) can persist them.
+ *
+ * Plain data only and no Node API, so the same state runs in the browser for mock mode.
+ */
+import type { CommuteRecord } from '@pareto/parking/fixtures';
+import type { UploadColumn } from '@pareto/parking/contract';
+import type {
+  Booking,
+  CarPark,
+  Company,
+  DeskUser,
+  Employee,
+  EmployeeId,
+  ExclusivityGroup,
+  Grant,
+  IsoDate,
+  IsoDateTime,
+  Localized,
+  Offer,
+  ParkingRequest,
+  Release,
+  Round,
+  RoundPolicy,
+  RoundResult,
+  SavedRule,
+  Site,
+  SpacePool,
+  SurveyAnswer,
+} from '@pareto/parking/types';
+
+export interface Campaign {
+  id: string;
+  name: Localized;
+  employeeIds: EmployeeId[];
+  createdAt: IsoDateTime;
+  finderId?: string;
+}
+
+/** The result a round had before its last run or simulation, for "compare with previous". */
+export interface RoundHistory {
+  id: string;
+  previous: RoundResult | null;
+}
+
+/** Every collection and the type of its documents. */
+export interface Collections {
+  employees: Employee;
+  commutes: CommuteRecord;
+  carParks: CarPark;
+  pools: SpacePool;
+  offers: Offer;
+  exclusivityGroups: ExclusivityGroup;
+  roundPolicies: RoundPolicy;
+  savedRules: SavedRule;
+  requests: ParkingRequest;
+  grants: Grant;
+  rounds: Round;
+  bookings: Booking;
+  releases: Release;
+  survey: SurveyAnswer;
+  campaigns: Campaign;
+  roundHistory: RoundHistory;
+}
+
+export type CollectionName = keyof Collections;
+
+export const COLLECTIONS: CollectionName[] = [
+  'employees',
+  'commutes',
+  'carParks',
+  'pools',
+  'offers',
+  'exclusivityGroups',
+  'roundPolicies',
+  'savedRules',
+  'requests',
+  'grants',
+  'rounds',
+  'bookings',
+  'releases',
+  'survey',
+  'campaigns',
+  'roundHistory',
+];
+
+/** The key of a document in its collection. */
+export function docId<K extends CollectionName>(coll: K, doc: Collections[K]): string {
+  if (coll === 'commutes') {
+    const r = doc as CommuteRecord;
+    return `${r.employeeId}@${r.siteId}`;
+  }
+  if (coll === 'survey') {
+    const a = doc as SurveyAnswer;
+    return `${a.employeeId}@${a.year}`;
+  }
+  return (doc as { id: string }).id;
+}
+
+/** The employee a document belongs to, for the indexed column in Postgres. */
+export function docEmployee(doc: unknown): string | null {
+  const x = doc as { employeeId?: unknown };
+  return typeof x.employeeId === 'string' ? x.employeeId : null;
+}
+
+/** Singletons: who the company is, the clock, counters. */
+export interface Meta {
+  company: Company;
+  sites: Site[];
+  deskUsers: DeskUser[];
+  demoToday: IsoDate;
+  /** The demo's now, local time with offset. */
+  now: IsoDateTime;
+  /** Next number per id prefix. */
+  counters: Record<string, number>;
+  /** The CSV column mapping saved by the last upload. */
+  uploadMapping: Record<string, UploadColumn>;
+  /** Public holidays (no booking, no round), local dates. */
+  holidays: IsoDate[];
+  seed: { generator: string; at: IsoDateTime };
+}
+
+export interface Snapshot {
+  meta: Meta;
+  collections: { [K in CollectionName]: Collections[K][] };
+}
+
+export interface ChangeSet {
+  meta: Meta | null;
+  put: { coll: CollectionName; id: string; doc: unknown }[];
+  remove: { coll: CollectionName; id: string }[];
+}
+
+type Maps = { [K in CollectionName]: Map<string, Collections[K]> };
+
+export class Db {
+  meta: Meta;
+  private maps: Maps;
+  private dirty = new Map<string, { coll: CollectionName; id: string; removed: boolean; before: unknown }>();
+  private metaDirty = false;
+  private metaBefore: string | null = null;
+  private indexes = new Map<string, Map<string, unknown[]>>();
+  /** Goes up on every write: lets callers cache what they compute from the state. */
+  version = 0;
+
+  constructor(snapshot: Snapshot) {
+    this.meta = snapshot.meta;
+    this.maps = {} as Maps;
+    for (const c of COLLECTIONS) {
+      const m = new Map<string, unknown>();
+      for (const d of snapshot.collections[c] ?? []) m.set(docId(c, d as never), d);
+      (this.maps as Record<string, Map<string, unknown>>)[c] = m;
+    }
+  }
+
+  all<K extends CollectionName>(coll: K): Collections[K][] {
+    return [...this.maps[coll].values()];
+  }
+
+  get<K extends CollectionName>(coll: K, id: string): Collections[K] | undefined {
+    return this.maps[coll].get(id);
+  }
+
+  count(coll: CollectionName): number {
+    return this.maps[coll].size;
+  }
+
+  /** Inserts or replaces; call it again after changing a document in place. */
+  put<K extends CollectionName>(coll: K, doc: Collections[K]): Collections[K] {
+    const id = docId(coll, doc);
+    this.mark(coll, id, false);
+    this.maps[coll].set(id, doc);
+    this.dropIndexes(coll);
+    this.version++;
+    return doc;
+  }
+
+  remove(coll: CollectionName, id: string): void {
+    this.mark(coll, id, true);
+    this.maps[coll].delete(id);
+    this.dropIndexes(coll);
+    this.version++;
+  }
+
+  /** Notes a write, keeping the value from before the first write since the last commit. */
+  private mark(coll: CollectionName, id: string, removed: boolean) {
+    const key = `${coll}\u0000${id}`;
+    const was = this.dirty.get(key);
+    this.dirty.set(key, { coll, id, removed, before: was ? was.before : this.maps[coll].get(id) });
+  }
+
+  /** Call before a write request: lets rollback() restore meta too (it is changed in place). */
+  begin(): void {
+    this.metaBefore = JSON.stringify(this.meta);
+  }
+
+  /** Undoes every write since the last commit() (a request that failed half way). */
+  rollback(): void {
+    for (const d of this.dirty.values()) {
+      if (d.before === undefined) this.maps[d.coll].delete(d.id);
+      else (this.maps[d.coll] as Map<string, unknown>).set(d.id, d.before);
+      this.dropIndexes(d.coll);
+    }
+    if (this.metaBefore) this.meta = JSON.parse(this.metaBefore) as Meta;
+    this.dirty.clear();
+    this.metaDirty = false;
+    this.metaBefore = null;
+    this.version++;
+  }
+
+  touchMeta(): void {
+    this.metaDirty = true;
+    this.version++;
+  }
+
+  /** Documents grouped by a key, cached until the collection changes. */
+  by<K extends CollectionName>(coll: K, name: string, key: (d: Collections[K]) => string | readonly string[] | undefined): Map<string, Collections[K][]> {
+    const k = `${coll}:${name}`;
+    let idx = this.indexes.get(k) as Map<string, Collections[K][]> | undefined;
+    if (!idx) {
+      idx = new Map();
+      for (const d of this.maps[coll].values()) {
+        const v = key(d);
+        if (v === undefined) continue;
+        for (const one of typeof v === 'string' ? [v] : v) {
+          const list = idx.get(one);
+          if (list) list.push(d);
+          else idx.set(one, [d]);
+        }
+      }
+      this.indexes.set(k, idx as Map<string, unknown[]>);
+    }
+    return idx;
+  }
+
+  private dropIndexes(coll: CollectionName) {
+    for (const k of [...this.indexes.keys()]) if (k.startsWith(`${coll}:`)) this.indexes.delete(k);
+  }
+
+  /** The next id with a prefix, e.g. "R-W0001". */
+  nextId(prefix: string): string {
+    const n = (this.meta.counters[prefix] ?? 0) + 1;
+    this.meta.counters[prefix] = n;
+    this.metaDirty = true;
+    return `${prefix}${String(n).padStart(4, '0')}`;
+  }
+
+  /** The writes since the last commit (call commit() once the store has them). */
+  pendingChanges(): ChangeSet {
+    const put: ChangeSet['put'] = [];
+    const remove: ChangeSet['remove'] = [];
+    for (const d of this.dirty.values()) {
+      if (d.removed) remove.push({ coll: d.coll, id: d.id });
+      else put.push({ coll: d.coll, id: d.id, doc: this.maps[d.coll].get(d.id) });
+    }
+    const out: ChangeSet = { meta: this.metaDirty ? this.meta : null, put, remove };
+    return out;
+  }
+
+  /** Forgets the writes once the store has them. */
+  commit(): void {
+    this.dirty.clear();
+    this.metaDirty = false;
+    this.metaBefore = null;
+  }
+
+  hasChanges(): boolean {
+    return this.metaDirty || this.dirty.size > 0;
+  }
+
+  snapshot(): Snapshot {
+    const collections = {} as Snapshot['collections'];
+    for (const c of COLLECTIONS) (collections as Record<string, unknown[]>)[c] = this.all(c);
+    return { meta: this.meta, collections };
+  }
+}

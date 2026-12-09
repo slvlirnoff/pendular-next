@@ -71,6 +71,13 @@ importers:
       hono:
         specifier: ^4.13.0
         version: 4.13.17
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
 
   apps/parking-desk:
     dependencies:
