@@ -316,6 +316,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       ...(r.carParkId ? { carParkId: r.carParkId } : {}),
       ...(r.period ? { period: r.period } : {}),
       status: r.status === 'cancelled' ? 'withdrawn' : p.declinedAt ? 'declined' : p.confirmed ? 'confirmed' : 'pending',
+      requestStatus: r.status,
       ...(price !== undefined ? { priceShareChf: Math.round((price / crew) * 100) / 100 } : {}),
       givesUp: activeGrants(partnerId).filter((g) => g.kind === 'permit').map((g) => ({ grantId: g.id, offerId: g.offerId, offerName: offerById.get(g.offerId)?.name ?? L(g.offerId), endsOn: addDays(start, -1) })),
       invitedAt: r.createdAt,

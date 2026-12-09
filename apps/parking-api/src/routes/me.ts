@@ -5,6 +5,7 @@ import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound, dateParam } from '../service.js';
 import { L, addDays, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay } from '../util.js';
 import type { Handlers } from './router.js';
+import { checkPartners, confirmCarpool, declineCarpool, invitationsOf, remindPartners } from '../domain/carpool.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
@@ -56,7 +57,7 @@ function partnerView(r: ParkingRequest, me: EmployeeId): ParkingRequest {
     declared: {},
     proofs: [],
     inbox: [],
-    history: r.history.filter((h) => h.kind === 'partnerConfirmed' && h.by === me),
+    history: r.history.filter((h) => (h.kind === 'partnerConfirmed' || h.kind === 'partnerDeclined') && h.by === me),
   };
 }
 
@@ -131,7 +132,8 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
   if (!offer.siteIds.includes(e.siteId)) conflict('otherSite', 'This offer is not for your site');
   if (b.carParkId && !offer.carParkIds.includes(b.carParkId)) badRequest(`${b.carParkId} is not a car park of this offer`);
   if (b.part && !PARTS.includes(b.part)) badRequest('part is full, am, pm or shift');
-  for (const p of b.carpoolPartnerIds ?? []) if (p === e.id || !svc.db.get('employees', p)) badRequest(`${p} cannot be a carpool partner`);
+  checkPartners(svc, e, b.carpoolPartnerIds);
+  if (offer.type === 'carpool' && !b.carpoolPartnerIds?.length) badRequest('A carpool request needs at least one partner');
   // One live request per offer and period: a 2026 waitlist place does not block asking for 2027.
   const nextYear = Number(svc.today().slice(0, 4)) + 1;
   const asked = b.period ?? (offer.process === 'tieredRound' && offer.calendar.period === 'calendarYear' ? { from: `${nextYear}-01-01`, to: `${nextYear}-12-31` } : null);
@@ -301,20 +303,21 @@ export const meRoutes: Handlers = {
     return createRequest(svc, e, body);
   },
 
+  // Carpool (T3): partners confirm or decline in their own app; the requester reminds them.
+  'GET /api/me/carpool-invitations': ({ svc, who }) => invitationsOf(svc, svc.employeeOf(who).id),
   'POST /api/me/requests/:id/confirm-carpool': ({ svc, who, params }) => {
     const e = svc.employeeOf(who);
+    return partnerView(confirmCarpool(svc, params.id, e.id), e.id);
+  },
+  'POST /api/me/requests/:id/decline-carpool': ({ svc, who, params }) => {
+    const e = svc.employeeOf(who);
+    return partnerView(declineCarpool(svc, params.id, e.id), e.id);
+  },
+  'POST /api/me/requests/:id/remind-carpool': ({ svc, who, params, body }) => {
+    const e = svc.employeeOf(who);
     const r = svc.request(params.id);
-    const p = r.carpool?.partners.find((x) => x.employeeId === e.id) ?? notFound('You are not a partner of this request');
-    if (!isLive(r)) conflict('closed', `The request is ${r.status}`);
-    if (p.confirmed) return partnerView(r, e.id);
-    const next: ParkingRequest = { ...r, carpool: { partners: r.carpool!.partners.map((x) => (x.employeeId === e.id ? { ...x, confirmed: true } : x)) }, history: [...r.history, { at: svc.now, by: e.id, kind: 'partnerConfirmed' }] };
-    svc.db.put('requests', next);
-    // Everyone confirmed: the carpool permit is decided again, at once.
-    if (next.carpool!.partners.every((x) => x.confirmed)) {
-      const offer = svc.offer(next.offerId);
-      if (offer.process === 'instant') return partnerView(svc.apply(engine.runInstant(next, svc.ctx([next])), e.id), e.id);
-    }
-    return partnerView(next, e.id);
+    if (r.employeeId !== e.id) notFound(`request ${params.id}`);
+    return remindPartners(svc, r, e.id, typeof body?.partnerId === 'string' ? body.partnerId : undefined);
   },
 
   'GET /api/me/calendar': ({ svc, who, query }) => {

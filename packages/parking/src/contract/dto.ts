@@ -6,6 +6,7 @@ import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteMode, CommuteRecord, HectaresFile } from '../fixtures.js';
 import type {
+  RequestStatus,
   AddressChangeRequest,
   Booking,
   CarPark,
@@ -763,6 +764,8 @@ export interface CarpoolInvitation {
   carParkId?: string;
   period?: { from: IsoDate; to: IsoDate };
   status: 'pending' | 'confirmed' | 'declined' | 'withdrawn';
+  /** Where the request itself stands (T3): `granted` once every partner confirmed, `refused` when the crew fell apart. */
+  requestStatus?: RequestStatus;
   /** The partner's share of the crew's price, split evenly. */
   priceShareChf?: Chf;
   /** What confirming gives up: the partner's own permit ends the day before the carpool starts. */

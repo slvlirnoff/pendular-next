@@ -5,6 +5,7 @@ import { engine } from '../domain/engine.js';
 import { type Service, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays } from '../util.js';
 import type { Handlers } from './router.js';
+import { pendingPartners } from '../domain/carpool.js';
 
 const DOC: Record<DocumentKind, [string, string]> = {
   disabilityCard: ['disability card', 'carte de handicap'],
@@ -63,8 +64,9 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
     const price = offer.price ? offer.price.byCarPark?.[carParkId] ?? offer.price.chf : undefined;
     return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId, ...(pool ? { poolId: pool.id } : {}), from: period.from > today ? period.from : today, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) }], bookings: [] };
   }
-  // Subsidies, budget, carpool: the instant process with the proofs and partners taken as checked.
-  const checked: ParkingRequest = { ...r, proofs: r.proofs.map((p) => ({ ...p, ok: true })), ...(r.carpool ? { carpool: { partners: r.carpool.partners.map((p) => ({ ...p, confirmed: true })) } } : {}) };
+  // Subsidies, budget, carpool: the instant process with the proofs taken as checked. Only the
+  // partners confirm a carpool (B2-04): `decide` refuses a grant while one has not answered.
+  const checked: ParkingRequest = { ...r, proofs: r.proofs.map((p) => ({ ...p, ok: true })) };
   const res = engine.runInstant(checked, svc.ctx([checked]));
   if (res.grants.length) return { grants: res.grants, bookings: res.bookings };
   const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
@@ -128,6 +130,10 @@ export const deskRoutes: Handlers = {
       }
       if (body.decision === 'grant' && r.status === 'granted' && !r.inbox.length) {
         out.rejected.push({ requestId: id, why: 'Already granted' });
+        continue;
+      }
+      if (body.decision === 'grant' && pendingPartners(r).length) {
+        out.rejected.push({ requestId: id, why: 'Carpool partners have not confirmed yet: only they can confirm. Remind them instead.' });
         continue;
       }
       const reason = body.reason?.trim();

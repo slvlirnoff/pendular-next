@@ -136,6 +136,15 @@ export function chf(x: number): number {
 }
 
 /**
+ * Even shares of a crew's price, one per member (requester first, then partners in order),
+ * rounded to 5 centimes; the last share takes the rounding so the shares add up to the price.
+ */
+export function crewShares(crew: string[], price: number): { employeeId: string; priceShareChf: number }[] {
+  const one = chf(price / crew.length);
+  return crew.map((employeeId, i) => ({ employeeId, priceShareChf: i === crew.length - 1 ? chf(price - one * (crew.length - 1)) : one }));
+}
+
+/**
  * Reuse the half days `part` of a released space for a booking: the release comes back with the
  * part that was rebooked, and a new release for the half day still free, if any, so the credit
  * matches what was reused and the other half stays bookable.
