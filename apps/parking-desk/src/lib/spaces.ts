@@ -86,12 +86,13 @@ export function togglePurpose(current: PoolPurpose[], purpose: PoolPurpose, on: 
 export function assignmentParts(a: SpaceAssignment, carParkName: (id: string) => string, t: T): { space: string; flags: { key: string; tone: 'ok' | 'warn' | 'info' }[] } {
   const space = [carParkName(a.carParkId), a.space ? spaceText(a.space, t) : null].filter(Boolean).join(' · ');
   const flags: { key: string; tone: 'ok' | 'warn' | 'info' }[] = [];
-  for (const f of a.features) if (f !== 'covered' && f !== 'wide') flags.push({ key: `d.k4.f.${f}`, tone: 'info' });
+  // An EV space given for an EV wish says it once ("EV"), not twice.
+  for (const f of a.features) if (f !== 'covered' && f !== 'wide' && !(f === 'ev' && a.ev === 'met')) flags.push({ key: `d.k4.f.${f}`, tone: 'info' });
   if (a.accessibleOverflow) flags.push({ key: 'd.k4.accOverflow', tone: 'warn' });
   if (a.ev === 'met') flags.push({ key: 'd.k4.evMet', tone: 'ok' });
   if (a.ev === 'listed') flags.push({ key: 'd.k4.evListed', tone: 'warn' });
-  if (a.prefRank === 1) flags.push({ key: 'd.k4.prefFirst', tone: 'ok' });
-  else if (a.prefRank && a.prefRank > 1) flags.push({ key: 'd.k4.prefMissed', tone: 'warn' });
+  // The first choice is the normal case: only a missed one is flagged (the card counts both).
+  if (a.prefRank && a.prefRank > 1) flags.push({ key: 'd.k4.prefMissed', tone: 'warn' });
   return { space, flags };
 }
 

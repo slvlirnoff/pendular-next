@@ -10,7 +10,7 @@
  *   desk.done.<action>[.<v>]    the Saved message of a decision (variants: round, decide, granted, refused, reserve, waitlist, held, partly)
  *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | lateRequest
  */
-import type { Booking, DeskAction, Grant, HomeAddress, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
+import type { Booking, CarpoolCrew, DeskAction, Grant, HomeAddress, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { INBOX_GROUPS } from '../types.js';
 import { appealOf } from '../config.js';
 import type { AskedSummary } from './dto.js';
@@ -85,15 +85,22 @@ export function countGroups(items: { groups: InboxGroup[] }[]): Record<InboxGrou
 }
 
 /** Why the request is here, as a key with parameters. */
-export function whyText(r: ParkingRequest, fallback: string): TextRef {
+export function whyText(r: ParkingRequest, fallback: string, crew?: Pick<CarpoolCrew, 'passengers'>): TextRef {
   const reason = r.inbox[0] ?? 'manualProcess';
   const params: Record<string, string | number> = {};
   // The whole text: the desk cuts it at a word and offers "more" (R6).
   if (reason === 'appeal') params.excerpt = r.appeal?.text.trim() ?? '';
   if (reason === 'proofToCheck') params.files = r.proofs.map((p) => p.fileName).join(', ');
   if (reason === 'carpoolPartner') {
-    params.confirmed = r.carpool?.partners.filter((p) => p.confirmed).length ?? 0;
-    params.total = r.carpool?.partners.length ?? 0;
+    if (crew) {
+      // K2 crews (K4): invited and confirmed passengers of the driver's crew.
+      const ps = crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited');
+      params.confirmed = ps.filter((p) => p.state === 'confirmed').length;
+      params.total = ps.length;
+    } else {
+      params.confirmed = r.carpool?.partners.filter((p) => p.confirmed).length ?? 0;
+      params.total = r.carpool?.partners.length ?? 0;
+    }
   }
   return { key: `inbox.why.${reason}`, params, fallback };
 }

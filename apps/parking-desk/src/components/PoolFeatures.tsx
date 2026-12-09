@@ -60,7 +60,15 @@ export function PoolFeatures({ pools }: { pools: SpacePool[] }) {
                 {t(`d.k4.purpose.${poolPurposeOf(p)}`)}
                 {isReducedMobilityOnly(p.restrictedTo) ? <div className="pd-k">{t('d.k4.onlyRm')}</div> : p.restrictedTo ? <div className="pd-k">{t('d.k4.restricted')}</div> : null}
               </td>
-              <td>{featuresOf(p).map((f) => featureText(f, t)).join(' · ') || '–'}</td>
+              <td style={{ minWidth: 170 }}>
+                {featuresOf(p).length
+                  ? featuresOf(p).map((f) => (
+                      <div key={f.feature} style={{ whiteSpace: 'nowrap' }}>
+                        {featureText(f, t)}
+                      </div>
+                    ))
+                  : '–'}
+              </td>
               <td>
                 {unusedRules(p)
                   .map((u) => `${t(`d.k4.f.${u.feature}`)}: ${t(`d.k4.goes.${u.goesTo}`)}${u.isDefault ? ` (${t('d.k4.default')})` : ''}`)
@@ -138,7 +146,7 @@ export function PoolFeaturesEditor({ pool, poolName, onChange }: { pool: PoolDra
                 <span className="pd-k" style={{ minWidth: 90 }}>
                   {t('d.k4.unusedShort')}
                 </span>
-                <select className="pd-select dk-small" aria-label={t('d.k4.unusedOf', { feature: t(`d.k4.f.${f}`), pool: poolName })} value={pool.unusedGoesTo?.[f] ?? ''} onChange={(e) => setUnused(f, e.target.value as UnusedGoesTo | '')}>
+                <select className="pd-select dk-small" style={{ maxWidth: 190 }} aria-label={t('d.k4.unusedOf', { feature: t(`d.k4.f.${f}`), pool: poolName })} value={pool.unusedGoesTo?.[f] ?? ''} onChange={(e) => setUnused(f, e.target.value as UnusedGoesTo | '')}>
                   <option value="">{t('d.k4.defaultIs', { what: t(`d.k4.goes.${DEFAULT_UNUSED_GOES_TO[f]}`) })}</option>
                   {UNUSED_CHOICES.map((u) => (
                     <option key={u} value={u}>

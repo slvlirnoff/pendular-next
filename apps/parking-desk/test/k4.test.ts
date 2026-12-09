@@ -75,7 +75,7 @@ describe('assignment', () => {
   it('words one placement’s space and flags', () => {
     const a = assignmentParts(result.tiers[0]!.placements[0]!.assigned!, (id) => (id === 'g' ? 'HQ garage' : id), t);
     expect(a.space).toBe('HQ garage · d.k4.spaceLevel{"space":"005","level":"-2"}');
-    expect(a.flags.map((f) => f.key)).toEqual(['d.k4.f.ev', 'd.k4.evMet', 'd.k4.prefFirst']);
+    expect(a.flags.map((f) => f.key)).toEqual(['d.k4.evMet']);
     const b = assignmentParts(result.tiers[0]!.placements[1]!.assigned!, (id) => id, t);
     expect(b.flags.map((f) => [f.key, f.tone])).toEqual([['d.k4.accOverflow', 'warn'], ['d.k4.evListed', 'warn'], ['d.k4.prefMissed', 'warn']]);
     expect(spaceText('P12', t)).toBe('P12');

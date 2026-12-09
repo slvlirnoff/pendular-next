@@ -554,7 +554,7 @@ function TierDetail({
                 <th style={{ whiteSpace: 'normal' }}>{keyCol}</th>
                 <th>{t('d.rounds.result')}</th>
                 {showSpace ? <th>{t('d.k4.space')}</th> : null}
-                <th>{t('d.rounds.note')}</th>
+                <th style={{ minWidth: 160 }}>{t('d.rounds.note')}</th>
                 {readOnly ? null : (
                   <th>
                     <span className="dk-sr">{t('d.rounds.actions')}</span>

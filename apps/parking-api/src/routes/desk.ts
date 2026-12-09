@@ -353,7 +353,7 @@ export const deskRoutes: Handlers = {
           employee: { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId },
           offer: { id: r.offerId, name: offer.name },
           reasons: r.inbox,
-          whyText: r.inbox.length ? whyText(r, why(svc, r)) : messageWhy(svc, r),
+          whyText: r.inbox.length ? whyText(r, why(svc, r), r.crewId ? svc.db.get('crews', r.crewId) : undefined) : messageWhy(svc, r),
           standingText: standingText(r, offer, '', place(svc, r)),
           ...(m ? { unread: m.unread, waitingOn: m.waitingOn } : {}),
           ...(r.dueOn ? { dueOn: r.dueOn } : {}),
@@ -429,7 +429,7 @@ export const deskRoutes: Handlers = {
     const task: DeskTask | undefined = r.inbox.length
       ? {
           reasons: r.inbox,
-          whyText: whyText(r, why(svc, r)),
+          whyText: whyText(r, why(svc, r), r.crewId ? svc.db.get('crews', r.crewId) : undefined),
           expectedActions: expectedActions(r.inbox),
           whatToCheck: whatToCheck(r.inbox),
           asked: asked(svc, r),
