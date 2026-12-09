@@ -3,7 +3,7 @@
  * behind the same typed client. Turned on with ?mock=1 (kept for the session).
  */
 import { createFixtureApi, fixtureFetch, type FetchLike } from '@pareto/parking/contract';
-import { withConsistentHours, type CompanyFile, type CommutesFile, type EmployeesFile, type Fixtures, type HectaresFile, type ParetoFile, type SeedFile, type TripFile } from '@pareto/parking/fixtures';
+import { withConsistentHours, type CompanyFile, type CommutesFile, type EmployeesFile, type Fixtures, type HectaresFile, type ParetoFile, type ProfilesFile, type SeedFile, type TripFile, withProfiles } from '@pareto/parking/fixtures';
 
 export function isMockMode(): boolean {
   const q = new URLSearchParams(location.search).get('mock');
@@ -21,15 +21,16 @@ const json = async <T>(p: Promise<{ default: unknown }>): Promise<T | null> => {
 };
 
 export async function loadBrowserFixtures(): Promise<Fixtures> {
-  const [company, employees, commutes, seed] = await Promise.all([
+  const [company, employees, commutes, seed, profiles] = await Promise.all([
     import('../../../data/demo/company.json'),
     import('../../../data/demo/employees.json'),
     import('../../../data/demo/commutes.json'),
     import('../../../data/demo/seed.json'),
+    json<ProfilesFile>(import('../../../data/demo/profiles.json')),
   ]);
   return {
     company: company.default as unknown as CompanyFile,
-    employees: employees.default as unknown as EmployeesFile,
+    employees: withProfiles(employees.default as unknown as EmployeesFile, profiles),
     commutes: commutes.default as unknown as CommutesFile,
     seed: seed.default as unknown as SeedFile,
     hectares: (siteId) => json<HectaresFile>(import(`../../../data/demo/hectares-${siteId}.json`)),

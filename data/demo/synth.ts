@@ -33,12 +33,16 @@ import type {
   SeedFile,
   TripFile,
 } from '../../packages/parking/src/fixtures.js';
-import { DEMO_DATES, PERSONAS } from '../../packages/parking/src/fixtures.js';
+import { DEMO_DATES, PERSONAS, withProfiles, type ProfilesFile } from '../../packages/parking/src/fixtures.js';
+import { carpoolPlan, declaredProfiles } from './profiles.js';
 import { contextFromFixtures, evaluate, featuredFree, NOTE, runTieredRound, spareFree, subjectFor } from '../../packages/parking/src/process.js';
 import { DEFAULT_SLOT_TYPES } from '../../packages/parking/src/config.js';
 import type {
   Booking,
+  CarpoolCrew,
   CompanyConfig,
+  CrewPassenger,
+  EmployeeId,
   Condition,
   Employee,
   Grant,
@@ -208,6 +212,32 @@ function companyFile(): CompanyFile {
   pool('renens-lot', 'reserve', 4);
   pool('prail-renens', 'yearly', 20);
   pool('centre-public', 'occasional', 20);
+  // K5: what the spaces are (features) apart from who they are for (purpose). Counts may overlap
+  // inside a pool; totals and categories are unchanged until K1 moves to purposes.
+  const reducedMobility = { field: 'reducedMobility', op: 'isTrue' } as const;
+  const feat = (id: string, extra: Partial<SpacePool>) => Object.assign(pools.find((p) => p.id === id)!, extra);
+  const levels = (prefix: string, from: number, n: number) => Array.from({ length: n }, (_, i) => `${prefix}/${pad(from + i, 3)}`);
+  feat('lhq-garage-yearly', { purpose: 'yearly', features: [{ feature: 'covered', spaces: 240 }, { feature: 'wide', spaces: 6, namedSpaces: levels('-1', 40, 6) }] });
+  feat('lhq-garage-occasional', { purpose: 'occasional', features: [{ feature: 'covered', spaces: 50 }, { feature: 'ev', spaces: 4, kw: 22, namedSpaces: levels('-1', 60, 4) }], unusedGoesTo: { ev: 'daily' } });
+  feat('lhq-garage-visitor', { purpose: 'visitor', features: [{ feature: 'covered', spaces: 20 }, { feature: 'ev', spaces: 2, kw: 22, namedSpaces: levels('-1', 90, 2) }] });
+  feat('lhq-garage-carpool', { purpose: 'carpool', features: [{ feature: 'covered', spaces: 16 }] });
+  feat('lhq-garage-reducedMobility', {
+    purpose: 'yearly',
+    features: [{ feature: 'accessible', spaces: 8, namedSpaces: levels('-1', 1, 8) }, { feature: 'covered', spaces: 8 }, { feature: 'ev', spaces: 2, kw: 11, namedSpaces: levels('-1', 7, 2) }],
+    restrictedTo: reducedMobility,
+    unusedGoesTo: { accessible: 'keep', ev: 'keep' },
+    dailyFirst: { accessible: reducedMobility },
+  });
+  feat('lhq-garage-ev', { purpose: 'yearly', features: [{ feature: 'ev', spaces: 12, kw: 11, namedSpaces: levels('-2', 1, 12) }, { feature: 'covered', spaces: 12 }], unusedGoesTo: { ev: 'daily' } });
+  feat('lhq-garage-motorbike', { purpose: 'yearly', features: [{ feature: 'motorbike', spaces: 10 }, { feature: 'covered', spaces: 10 }], unusedGoesTo: { motorbike: 'keep' } });
+  feat('lhq-garage-reserve', { purpose: 'reserve', features: [{ feature: 'covered', spaces: 4 }] });
+  feat('renens-lot-yearly', { purpose: 'yearly', features: [{ feature: 'ev', spaces: 4, kw: 11 }, { feature: 'wide', spaces: 2 }], unusedGoesTo: { ev: 'daily' } });
+  feat('renens-lot-occasional', { purpose: 'occasional' });
+  feat('renens-lot-visitor', { purpose: 'visitor', features: [{ feature: 'ev', spaces: 1, kw: 22 }] });
+  feat('renens-lot-reducedMobility', { purpose: 'yearly', features: [{ feature: 'accessible', spaces: 2 }], restrictedTo: reducedMobility, unusedGoesTo: { accessible: 'daily' }, dailyFirst: { accessible: reducedMobility } });
+  feat('renens-lot-reserve', { purpose: 'reserve' });
+  feat('prail-renens-yearly', { purpose: 'yearly', features: [{ feature: 'ev', spaces: 2, kw: 22 }] });
+  feat('centre-public-occasional', { purpose: 'occasional', features: [{ feature: 'covered', spaces: 20 }] });
 
   const permitGroup = 'main-commute-benefit';
   const sites = ['lausanne-hq', 'renens'];
@@ -1117,6 +1147,36 @@ function makePareto(emp: Employee, rec: CommuteRecord, model: ModelOut, persona:
 // Seed: grants, the 2027 round, inbox requests, bookings, releases, survey
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Sofia's crew (K5, K2's model): she drives her own car (5 seats, 3 offered) on her carpool permit
+ * request. She invited Léo by work email on 5 December and a third passenger, found in her
+ * matches, on 7 December; neither has answered, so the crew is still forming and the request
+ * waits in the inbox. The crew is granted as soon as one of them confirms (K2), which is the demo
+ * moment (A7-03).
+ */
+function sofiaCrewOf(request: ParkingRequest, passengers: EmployeeId[], byId: Map<EmployeeId, Employee>): CarpoolCrew[] {
+  const sofia = byId.get(request.employeeId);
+  if (!sofia) return [];
+  const car = sofia.vehicles?.find((v) => v.kind !== 'motorbike');
+  return [
+    {
+      id: 'CREW-0001',
+      driverId: sofia.id,
+      siteId: sofia.siteId,
+      permitRequestId: request.id,
+      plate: car?.plate ?? request.plate,
+      seats: (car?.seats ?? 5) - 1,
+      passengers: passengers.map((employeeId, i): CrewPassenger =>
+        i === 0
+          ? { employeeId, state: 'invited', invitedAt: '2026-12-05T08:20:00+01:00', invitedVia: 'email' }
+          : { employeeId, state: 'invited', invitedAt: '2026-12-07T12:10:00+01:00', invitedVia: 'match' },
+      ),
+      status: 'forming',
+      createdAt: request.createdAt,
+    },
+  ];
+}
+
 function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile, seed: number): SeedFile {
   const rnd = mulberry32(seed + 1);
   const byId = new Map(people.employees.map((e) => [e.id, e]));
@@ -1211,6 +1271,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   const spotIds = new Set(spot.map((e) => e.id));
   // Sofia asks for a carpool space with Léo instead of a permit (one of the group).
   const carpoolCrew = new Set([P.carpool, 'E-0006']);
+  // K5: she drives and has invited Léo and a third colleague (opted in, matched).
+  const sofiaCrew = carpoolPlan(people.employees, records).sofiaCrew;
 
   // Who asks: drivers (a plate declared) at HQ outside the exclusion zone, nine in ten of them,
   // plus the personas. Only people the offer's rules let in: the API refuses the others on submit.
@@ -1224,6 +1286,13 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     return (r.homeKm > z.maxKm || (r.modes.pt?.minutes ?? 120) > z.maxPtMin || !!e.declared.reducedMobility) && hash01(`ask${e.id}`) < 0.9;
   });
   const roundReqs = new Map<string, ParkingRequest>();
+  // K5: needs decide who and where, wishes only which space. Most EV and plug-in hybrid drivers ask
+  // for a charger; everyone at HQ names the garage (the only company car park of the site).
+  const needsAndWishes = (e: Employee): Pick<ParkingRequest, 'needs' | 'wishes'> => {
+    const car = e.vehicles?.find((v) => v.plate === e.declared.plates?.[0]);
+    const ev = (car?.kind === 'ev' || car?.kind === 'phev') && hash01(`evwish${e.id}`) < 0.8;
+    return { ...(e.declared.reducedMobility ? { needs: { reducedMobility: true } } : {}), wishes: { ...(ev ? { ev: true } : {}), carParkPrefs: ['lhq-garage'] } };
+  };
   for (const e of candidates) {
     const crew = e.declared.carpoolPartnerIds?.filter((p) => !carpoolCrew.has(p));
     const createdAt = e.persona === 'reducedMobility' ? at('2026-10-28', '11:05') : at(`2026-10-${pad(1 + Math.floor(rnd() * 30))}`, '10:15');
@@ -1231,7 +1300,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     const card = e.declared.reducedMobility
       ? [{ id: `P-card-${e.id}`, kind: 'disabilityCard' as const, fileName: 'carte_handicap.jpg', uploadedAt: createdAt, ...(e.persona === 'reducedMobility' ? {} : { checkedAt: at('2026-11-05', '09:30'), checkedBy: 'desk-mobility', ok: true }) }]
       : [];
-    const r = req({ employeeId: e.id, offerId: 'yearly-permit', status: 'submitted', createdAt, period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', roundId: round.id, declared: e.declared, ...(crew?.length ? { carpool: { partners: crew.map((p) => ({ employeeId: p, confirmed: true })) } } : {}), ...(e.declared.plates ? { plate: e.declared.plates[0] } : {}) });
+    const r = req({ employeeId: e.id, offerId: 'yearly-permit', status: 'submitted', createdAt, period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', roundId: round.id, declared: e.declared, ...(crew?.length ? { carpool: { partners: crew.map((p) => ({ employeeId: p, confirmed: true })) } } : {}), ...(e.declared.plates ? { plate: e.declared.plates[0] } : {}), ...needsAndWishes(e) });
     r.proofs.push(...card);
     roundReqs.set(e.id, r);
   }
@@ -1249,6 +1318,14 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   for (const [empId, r] of [...roundReqs]) {
     const ev = evaluate(permitOffer.eligibility, subjectFor({ employee: byId.get(empId)!, commute: rec.get(empId) ?? null, grants: [], request: r, offers: company.offers, config: company.company.config! }));
     if (ev.pass || ev.needsCheck.length) continue;
+    roundReqs.delete(empId);
+    requests.splice(requests.indexOf(r), 1);
+  }
+  // Sofia's invited passenger rides instead of asking for a permit. Dropped after the requests are
+  // made, like the refused ones, so request ids and random draws stay as they were.
+  for (const empId of sofiaCrew) {
+    const r = roundReqs.get(empId);
+    if (!r) continue;
     roundReqs.delete(empId);
     requests.splice(requests.indexOf(r), 1);
   }
@@ -1291,7 +1368,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   const poor = (e: Employee) => (e.home.quality === 'failed' || e.home.quality === 'locality') && e.siteId === 'lausanne-hq' && !e.hr.companyCar && !!e.declared.plates && !roundReqs.has(e.id);
   const addressCase = [named('Marta', 'Pereira'), ...people.employees].find((e): e is Employee => !!e && poor(e));
   if (addressCase) req({ employeeId: addressCase.id, offerId: 'yearly-permit', status: 'needsCheck', createdAt: at('2026-10-20', '12:10'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', declared: addressCase.declared, plate: addressCase.declared.plates![0], inbox: ['addressFailed'], dueOn: '2026-12-11' });
-  req({ employeeId: P.carpool, offerId: 'carpool', status: 'needsCheck', createdAt: at('2026-12-05', '08:20'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', carpool: { partners: [{ employeeId: 'E-0006', confirmed: false }] }, inbox: ['carpoolPartner'], dueOn: '2026-12-19', plate: 'VD 771 204' });
+  req({ employeeId: P.carpool, offerId: 'carpool', status: 'needsCheck', createdAt: at('2026-12-05', '08:20'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', carpool: { partners: [{ employeeId: 'E-0006', confirmed: false }] }, inbox: ['carpoolPartner'], dueOn: '2026-12-19', plate: 'VD 771 204', crewId: 'CREW-0001' });
+  const crews = sofiaCrewOf(requests.find((r) => r.crewId === 'CREW-0001')!, sofiaCrew, byId);
   req({ employeeId: P.cyclist, offerId: 'bike-subsidy', status: 'needsCheck', createdAt: at('2026-12-08', '19:02'), proofs: [{ id: 'P-3', kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: at('2026-12-08', '19:02') }], inbox: ['proofToCheck'], dueOn: '2026-12-16' });
   for (const e of spot) {
     const prev = grants.find((g) => g.employeeId === e.id && g.offerId === 'pt-subsidy')!;
@@ -1437,7 +1515,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     });
   }
 
-  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey };
+  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey, crews };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1471,13 +1549,19 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
   };
   const recordedEmployees = opts.useRecorded === false ? null : recorded<EmployeesFile>('employees.json');
   const recordedCommutes = opts.useRecorded === false ? null : recorded<CommutesFile>('commutes.json');
+  // K5: what employees declare (vehicles, carpool opt-in), made on the staff and car routes the
+  // seed uses; a file of its own, so the recorded staff list stays as recorded.
+  const staff = recordedEmployees ? { ...people, employees: recordedEmployees.employees, personas: recordedEmployees.personas } : people;
+  const staffRecords = recordedCommutes?.records ?? records;
+  const profiles: ProfilesFile = { ...header('Declared by employees (K5): vehicles and carpool opt-in profiles, made by data/demo/profiles.ts on the staff and car routes on disk.'), profiles: declaredProfiles(staff.employees, staffRecords) };
   const files: Record<string, unknown> = {
     'company.json': company,
     'employees.json': employees,
     'commutes.json': commutes,
     // Once the staff and commutes are recorded (data/demo/record.ts), the seed is made on them,
     // so requests, grants and the round fit the recorded figures.
-    'seed.json': makeSeed(recordedEmployees ? { ...people, employees: recordedEmployees.employees, personas: recordedEmployees.personas } : people, recordedCommutes?.records ?? records, company, seed),
+    'seed.json': makeSeed({ ...staff, employees: withProfiles({ ...employees, employees: staff.employees }, profiles).employees }, staffRecords, company, seed),
+    'profiles.json': profiles,
   };
   for (const s of ['lausanne-hq', 'renens'] as const) files[`hectares-${s}.json`] = makeHectares(grid, s, opts.hectareRadiusKm ?? 15);
   for (const persona of PERSONAS) {
@@ -1493,7 +1577,7 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
 
 /** Compact JSON for big files (one record per line), indented for small ones. */
 export function serialize(name: string, data: unknown): string {
-  if (name === 'employees.json' || name === 'commutes.json' || name === 'seed.json') {
+  if (name === 'employees.json' || name === 'commutes.json' || name === 'seed.json' || name === 'profiles.json') {
     const obj = data as Record<string, unknown>;
     const parts = Object.entries(obj).map(([k, v]) => (Array.isArray(v) ? `  ${JSON.stringify(k)}: [\n${v.map((x) => '    ' + JSON.stringify(x)).join(',\n')}\n  ]` : `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`));
     return `{\n${parts.join(',\n')}\n}\n`;
