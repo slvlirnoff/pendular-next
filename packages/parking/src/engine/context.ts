@@ -6,7 +6,7 @@ import type { CommuteRecord } from '../fixtures.js';
 import type {
   Booking,
   CarPark,
-  CompanySettings,
+  CompanyConfig,
   Employee,
   EmployeeId,
   ExclusivityGroup,
@@ -42,6 +42,8 @@ export interface RuleSubject {
    * count whatever the new request's form says, so an offer card and a submit read the same.
    */
   onFile?: { reducedMobility?: boolean };
+  /** C1: the company values rules read (exclusion zone, shift buffer). Required, so a caller that forgets it does not compile. */
+  config: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin'>;
 }
 
 export interface RuleOutcome {
@@ -54,7 +56,8 @@ export interface RuleOutcome {
 
 export interface ProcessContext {
   now: IsoDateTime;
-  settings: CompanySettings;
+  /** The company configuration (C1): `companyConfigOf(company)`. */
+  config: CompanyConfig;
   offers: Offer[];
   /** Older (and scheduled) offer versions (T7): a request is decided under its own `offerVersion`. */
   offerVersions?: OfferVersion[];

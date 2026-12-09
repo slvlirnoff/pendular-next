@@ -165,16 +165,27 @@ describe('contract', () => {
 });
 
 describe('X0 contract', () => {
-  it('derives a complete company configuration from the settings', async () => {
+  it('reads the company configuration from company.json (C1), the only copy', async () => {
     const cfg = companyConfigOf(fx.company.company);
-    const s = fx.company.company.settings;
-    expect(cfg.exclusionZone).toEqual(s.exclusionZone);
-    expect(cfg.releaseCredit).toEqual({ chf: s.releaseCreditChf, onlyWhenRebooked: s.releaseCreditOnlyWhenRebooked });
+    expect(fx.company.company.config).toBeDefined();
+    expect(fx.company.company.settings).toBeUndefined();
+    expect(cfg.exclusionZone).toEqual({ maxKm: 3, maxPtMin: 25 });
+    expect(cfg.releaseCredit).toEqual({ chf: 4, onlyWhenRebooked: false });
+    expect(cfg.holidayCalendar.canton).toBe('VD');
     expect(cfg.tieBreak).toBe('lottery');
     expect(cfg.carpool.graceDays).toBe(30);
     expect(cfg.slotTypes.length).toBeGreaterThan(0);
     const res = await createFixtureApi(fx).handle({ method: 'GET', url: '/api/company/config', headers: desk });
-    expect(res.body).toEqual({ config: cfg, source: 'derived' });
+    expect(res.body).toEqual({ config: cfg, source: 'company' });
+  });
+
+  it('still derives a configuration from the older settings (files from before C1)', () => {
+    const old = { ...fx.company.company, config: undefined, settings: { releaseCreditChf: 3, releaseCreditOnlyWhenRebooked: true, exclusionZone: { maxKm: 2, maxPtMin: 20 }, dailyRoundAt: '14:00' } };
+    const cfg = companyConfigOf(old);
+    expect(cfg.releaseCredit).toEqual({ chf: 3, onlyWhenRebooked: true });
+    expect(cfg.exclusionZone).toEqual({ maxKm: 2, maxPtMin: 20 });
+    expect(cfg.dailyRoundAt).toBe('14:00');
+    expect(cfg.leftoversUntil).toBe('09:00');
   });
 
   it('reads pool purposes from the older categories', () => {

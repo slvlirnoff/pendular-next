@@ -36,7 +36,7 @@ const surveyDays = (p: Person) => Object.values(p.declaredDays).reduce((a, x) =>
  * answers of that survey year count; older answers are treated as no answer.
  */
 export function daysByMode(ctx: Context, people: Person[], year?: number): Map<EmployeeId, { days: Map<MainMode, number>; source: 'surveyed' | 'extrapolated' | 'modelled' }> {
-  const min = ctx.settings.privacyThreshold;
+  const min = ctx.config.privacyThreshold;
   const strata = new Map<string, Map<MainMode, number>>();
   const keys = (p: Person) => {
     const s = p.employee.siteId;

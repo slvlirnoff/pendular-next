@@ -949,7 +949,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       ...(price !== undefined ? { priceChf: crew ? crewShares(crew, price).find((x) => x.employeeId === r.employeeId)?.priceShareChf ?? chf(price / crew.length) : chf(price) } : {}),
       ...(crew ? { crew, ...(price !== undefined ? { crewShares: crewShares(crew, price) } : {}) } : {}),
     };
-    const dueOn = round.kind === 'yearly' ? addDays(day, ctx.settings.acceptWithinDays) : undefined;
+    const dueOn = round.kind === 'yearly' ? addDays(day, ctx.config.acceptWithinDays) : undefined;
     const ended = giveUp(r.employeeId, offer, round.covers.from, round.covers.to, ctx);
     out.push({
       request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }),

@@ -19,39 +19,166 @@
       "it"
     ],
     "timezone": "Europe/Zurich",
-    "settings": {
-      "releaseCreditChf": 4,
-      "releaseCreditOnlyWhenRebooked": false,
-      "ptSubsidyPct": 50,
-      "ptSubsidyCapChf": 600,
-      "occasionalDaysForSubsidyHolders": 4,
-      "dailyRoundAt": "15:00",
-      "leftoversUntil": "09:00",
-      "acceptWithinDays": 7,
+    "config": {
       "exclusionZone": {
         "maxKm": 3,
         "maxPtMin": 25
       },
-      "privacyThreshold": 5,
+      "reducedMobility": {
+        "source": "declaredProof",
+        "dedicatedSpaces": true
+      },
+      "hrFields": {
+        "department": {
+          "source": "upload",
+          "column": "Department"
+        },
+        "costCentre": {
+          "source": "upload",
+          "column": "Cost centre"
+        },
+        "contractPct": {
+          "source": "upload",
+          "column": "Contract %"
+        },
+        "grade": {
+          "source": "upload",
+          "column": "Grade"
+        },
+        "hiredOn": {
+          "source": "upload",
+          "column": "Hired on"
+        },
+        "workPattern": {
+          "source": "upload",
+          "column": "Shift"
+        },
+        "seniorityYears": {
+          "source": "hrExport",
+          "column": "hiredOn"
+        },
+        "onCall": {
+          "source": "hrExport",
+          "column": "on_call"
+        },
+        "shiftWork": {
+          "source": "hrExport",
+          "column": "shift_work"
+        },
+        "companyCar": {
+          "source": "hrExport",
+          "column": "company_car"
+        }
+      },
+      "slotTypes": [
+        {
+          "id": "full",
+          "kind": "full",
+          "from": "07:00",
+          "to": "19:00",
+          "label": {
+            "fr": "Journée",
+            "en": "Full day",
+            "de": "Ganzer Tag",
+            "it": "Giornata intera"
+          }
+        },
+        {
+          "id": "am",
+          "kind": "am",
+          "from": "07:00",
+          "to": "13:00",
+          "label": {
+            "fr": "Matin",
+            "en": "Morning",
+            "de": "Vormittag",
+            "it": "Mattina"
+          }
+        },
+        {
+          "id": "pm",
+          "kind": "pm",
+          "from": "13:00",
+          "to": "19:00",
+          "label": {
+            "fr": "Après-midi",
+            "en": "Afternoon",
+            "de": "Nachmittag",
+            "it": "Pomeriggio"
+          }
+        }
+      ],
+      "visitor": {
+        "billing": "hostCostCentre"
+      },
+      "releaseCredit": {
+        "chf": 4,
+        "onlyWhenRebooked": false
+      },
       "carpool": {
+        "crewMin": 2,
+        "crewMax": 4,
+        "discountPct": 50,
+        "graceDays": 30,
+        "passengerOccasionalDays": 6,
+        "rideHomePerYear": 4,
         "maxDetourMin": 10,
         "maxDetourPct": 15,
         "arrivalWindowMin": 15,
-        "crewMin": 2,
-        "crewMax": 4
+        "departureWindowMin": 15
       },
+      "tieBreak": "lottery",
+      "renewalTier": {
+        "on": false,
+        "rankedBy": "seniorityYears"
+      },
+      "departmentFloorPct": null,
+      "dailyRoundAt": "15:00",
+      "leftoversUntil": "09:00",
+      "acceptWithinDays": 7,
+      "deskReviewWorkingDays": 5,
+      "holidayCalendar": {
+        "canton": "VD",
+        "bySite": {
+          "lausanne-hq": "VD",
+          "renens": "VD"
+        }
+      },
+      "workdays": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri"
+      ],
+      "timezone": "Europe/Zurich",
+      "workingWeeksPerYear": 44,
+      "spaceValuePerYearChf": 1320,
+      "surveyRequired": false,
+      "shiftArrivalBufferMin": 15,
+      "trustedDeclarations": [
+        "dependants",
+        "hasPlate",
+        "businessCarUse"
+      ],
+      "badPt": {
+        "minDeparturesInWindow": 2,
+        "noUsablePtRatio": 5
+      },
+      "occasionalDaysForSubsidyHolders": 4,
+      "quotaGroups": [],
+      "privacyThreshold": 5,
       "shuttle": {
         "minPeople": 15,
         "windowMin": 30,
         "vehicleHourChf": 95
       },
-      "spaceValuePerYearChf": 1320,
-      "renewalTierDefault": false,
-      "departmentFloorPctDefault": null,
       "geocoders": [
         "swisstopo",
         "motis"
-      ]
+      ],
+      "defaultSiteId": "lausanne-hq",
+      "mainCarParkId": "lhq-garage"
     }
   },
   "sites": [
@@ -337,8 +464,8 @@
         "it": "Permesso di parcheggio annuale"
       },
       "description": {
-        "fr": "Une place au garage de l'entreprise pour 2027. Ouvert à tous hors du périmètre de 3 km. Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour réattribué.",
-        "en": "A space in the company garage for 2027. Open to everyone outside the 3 km zone. People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day rebooked."
+        "fr": "Une place au garage de l'entreprise pour 2027. Ouvert à tous hors de la zone d'exclusion (3 km et 25 min en TP). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour libéré.",
+        "en": "A space in the company garage for 2027. Open to everyone outside the exclusion zone (3 km and 25 min by PT). People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day released."
       },
       "carParkIds": [
         "lhq-garage",
@@ -350,14 +477,8 @@
           {
             "any": [
               {
-                "field": "homeKm",
-                "op": "gt",
-                "value": 3
-              },
-              {
-                "field": "ptMin",
-                "op": "gt",
-                "value": 25
+                "field": "outsideExclusionZone",
+                "op": "isTrue"
               },
               {
                 "field": "reducedMobility",
@@ -422,9 +543,8 @@
       "eligibility": {
         "all": [
           {
-            "field": "homeKm",
-            "op": "gt",
-            "value": 3
+            "field": "outsideExclusionZone",
+            "op": "isTrue"
           }
         ]
       },
@@ -477,8 +597,7 @@
       },
       "process": "tieredRound",
       "calendar": {
-        "period": "day",
-        "runsAt": "15:00"
+        "period": "day"
       },
       "quota": {
         "perMonth": 8
@@ -596,10 +715,6 @@
         "unit": "free",
         "chf": 0
       },
-      "subsidy": {
-        "fixedChf": 4,
-        "per": "month"
-      },
       "process": "instant",
       "calendar": {
         "period": "day"
@@ -673,7 +788,10 @@
       "subsidy": {
         "capChf": 600,
         "per": "purchase",
-        "everyYears": 3
+        "everyYears": 3,
+        "itemCaps": {
+          "bike": 300
+        }
       },
       "process": "instant",
       "calendar": {

@@ -299,10 +299,10 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                 </>
               ) : null}
               {o.process === 'tieredRound' && o.type === 'occasional' ? (
-                <label className="dk-field">
-                  <span className="pd-k">{t('d.offers.runsAt')}</span>
-                  <input className="dk-input" type="time" value={o.calendar.runsAt ?? ''} onChange={(e) => set({ calendar: withOpt(o.calendar, 'runsAt', e.target.value) })} />
-                </label>
+                // C1: the round time is the company's (CompanyConfig.dailyRoundAt), one value for every daily offer.
+                <p className="pd-k dk-field">
+                  <a href="#company">{t('d.offers.runsAtConfig', { time: o.calendar.runsAt ?? '' })}</a>
+                </p>
               ) : null}
               <label className="dk-field">
                 <span className="pd-k">{t('d.offers.quotaMonth')}</span>

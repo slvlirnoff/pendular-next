@@ -1,11 +1,11 @@
 /**
- * Company configuration (X0): one object for every company-specific rule of the rules review.
+ * Company configuration (X0, C1): one object for every company-specific rule of the rules review.
  *
- * Until C1 moves the values into `Company.config`, `companyConfigOf` derives the configuration
- * from `Company.settings` and the tool defaults below, so GET /api/company/config answers today.
- * Pure TS, no I/O.
+ * `company.config` is the one source (C1). `companyConfigOf` returns it with the tool defaults
+ * filled in for what a company left out; for a company file written before C1 it derives the
+ * configuration from the older `company.settings`. Pure TS, no I/O.
  */
-import type { AppealOutcome, Company, CompanyConfig, Offer, OfferAppeal, PoolPurpose, QuotaGroupId, SlotType, SpacePool } from './types.js';
+import type { AppealOutcome, Company, CompanyConfig, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RuleField, SlotType, SpacePool } from './types.js';
 
 /** Slots when a company names none: full day, morning, afternoon. */
 export const DEFAULT_SLOT_TYPES: SlotType[] = [
@@ -16,61 +16,114 @@ export const DEFAULT_SLOT_TYPES: SlotType[] = [
 
 /** Tool defaults: what a company gets when onboarding leaves a value out. */
 export const TOOL_DEFAULTS = {
-  carpool: { graceDays: 30, passengerOccasionalDays: 6, rideHomePerYear: 4, departureWindowMin: 15, discountPct: 50 },
+  carpool: { crewMin: 2, graceDays: 30, passengerOccasionalDays: 6, rideHomePerYear: 4, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15, discountPct: 50 },
   tieBreak: 'lottery',
   deskReviewWorkingDays: 5,
   workdays: ['mon', 'tue', 'wed', 'thu', 'fri'],
   workingWeeksPerYear: 44,
   shiftArrivalBufferMin: 15,
   trustedDeclarations: ['dependants', 'hasPlate', 'businessCarUse'],
-  badPt: { minDeparturesInWindow: 2 },
-} as const satisfies Partial<Record<keyof CompanyConfig, unknown>>;
+  badPt: { minDeparturesInWindow: 2, noUsablePtRatio: 5 },
+  privacyThreshold: 5,
+  shuttle: { minPeople: 15, windowMin: 30, vehicleHourChf: 95 },
+  geocoders: ['swisstopo', 'motis'],
+  dailyRoundAt: '15:00',
+  leftoversUntil: '09:00',
+  acceptWithinDays: 7,
+  visitor: { billing: 'hostCostCentre' },
+  reducedMobility: { source: 'declaredProof', dedicatedSpaces: true },
+  timezone: 'Europe/Zurich',
+} as const;
+
+/** Where each value of a configuration comes from, for the desk's read-only page (C1). */
+export type ConfigSource = 'company' | 'toolDefault' | 'legacySettings';
+
+const CACHE = new WeakMap<Company, CompanyConfig>();
 
 /**
- * The company's configuration: `company.config` when set (C1), else derived from
- * `company.settings` and the tool defaults. Always a complete object.
+ * The company's configuration, always complete: `company.config` with the tool defaults filled in
+ * for optional values it leaves out, else (files from before C1) derived from `company.settings`.
+ * Cached per company object.
  */
 export function companyConfigOf(company: Company): CompanyConfig {
-  if (company.config) return company.config;
-  const s = company.settings;
+  const hit = CACHE.get(company);
+  if (hit) return hit;
+  const out = company.config ? withDefaults(company.config) : fromSettings(company);
+  CACHE.set(company, out);
+  return out;
+}
+
+function withDefaults(c: CompanyConfig): CompanyConfig {
   return {
-    exclusionZone: { ...s.exclusionZone },
-    reducedMobility: { source: 'declaredProof', dedicatedSpaces: true },
+    ...c,
+    carpool: { ...TOOL_DEFAULTS.carpool, ...c.carpool },
+    badPt: { ...TOOL_DEFAULTS.badPt, ...c.badPt },
+    holidayCalendar: { ...c.holidayCalendar },
+    shuttle: c.shuttle ?? { ...TOOL_DEFAULTS.shuttle },
+    geocoders: c.geocoders ?? [...TOOL_DEFAULTS.geocoders],
+  };
+}
+
+function fromSettings(company: Company): CompanyConfig {
+  const s = company.settings ?? {};
+  const t = TOOL_DEFAULTS;
+  return {
+    exclusionZone: { ...(s.exclusionZone ?? { maxKm: 0, maxPtMin: 0 }) },
+    reducedMobility: { ...t.reducedMobility },
     hrFields: {},
     slotTypes: company.slotTypes ?? DEFAULT_SLOT_TYPES,
-    visitor: { billing: 'hostCostCentre' },
-    releaseCredit: { chf: s.releaseCreditChf, onlyWhenRebooked: s.releaseCreditOnlyWhenRebooked },
+    visitor: { ...t.visitor },
+    releaseCredit: { chf: s.releaseCreditChf ?? 0, onlyWhenRebooked: s.releaseCreditOnlyWhenRebooked ?? false },
     carpool: {
-      crewMin: s.carpool.crewMin,
-      discountPct: TOOL_DEFAULTS.carpool.discountPct,
-      graceDays: TOOL_DEFAULTS.carpool.graceDays,
-      passengerOccasionalDays: TOOL_DEFAULTS.carpool.passengerOccasionalDays,
-      rideHomePerYear: TOOL_DEFAULTS.carpool.rideHomePerYear,
-      maxDetourMin: s.carpool.maxDetourMin,
-      maxDetourPct: s.carpool.maxDetourPct,
-      arrivalWindowMin: s.carpool.arrivalWindowMin,
-      departureWindowMin: TOOL_DEFAULTS.carpool.departureWindowMin,
+      ...t.carpool,
+      ...(s.carpool ? { crewMin: s.carpool.crewMin, crewMax: s.carpool.crewMax, maxDetourMin: s.carpool.maxDetourMin, maxDetourPct: s.carpool.maxDetourPct, arrivalWindowMin: s.carpool.arrivalWindowMin } : {}),
     },
-    tieBreak: TOOL_DEFAULTS.tieBreak,
-    renewalTier: { on: s.renewalTierDefault, rankedBy: 'seniorityYears' },
-    departmentFloorPct: s.departmentFloorPctDefault,
-    dailyRoundAt: s.dailyRoundAt,
-    leftoversUntil: s.leftoversUntil,
-    acceptWithinDays: s.acceptWithinDays,
-    deskReviewWorkingDays: TOOL_DEFAULTS.deskReviewWorkingDays,
+    tieBreak: t.tieBreak,
+    renewalTier: { on: s.renewalTierDefault ?? false, rankedBy: 'seniorityYears' },
+    departmentFloorPct: s.departmentFloorPctDefault ?? null,
+    dailyRoundAt: s.dailyRoundAt ?? t.dailyRoundAt,
+    leftoversUntil: s.leftoversUntil ?? t.leftoversUntil,
+    acceptWithinDays: s.acceptWithinDays ?? t.acceptWithinDays,
+    deskReviewWorkingDays: t.deskReviewWorkingDays,
     holidayCalendar: { canton: null },
-    workdays: [...TOOL_DEFAULTS.workdays],
-    timezone: company.timezone,
-    workingWeeksPerYear: TOOL_DEFAULTS.workingWeeksPerYear,
-    spaceValuePerYearChf: s.spaceValuePerYearChf,
+    workdays: [...t.workdays],
+    timezone: company.timezone || t.timezone,
+    workingWeeksPerYear: t.workingWeeksPerYear,
+    spaceValuePerYearChf: s.spaceValuePerYearChf ?? 0,
     surveyRequired: s.surveyRequiredForRequests ?? false,
-    shiftArrivalBufferMin: TOOL_DEFAULTS.shiftArrivalBufferMin,
-    trustedDeclarations: [...TOOL_DEFAULTS.trustedDeclarations],
-    badPt: { ...TOOL_DEFAULTS.badPt },
-    occasionalDaysForSubsidyHolders: s.occasionalDaysForSubsidyHolders,
+    shiftArrivalBufferMin: t.shiftArrivalBufferMin,
+    trustedDeclarations: [...t.trustedDeclarations],
+    badPt: { ...t.badPt },
+    occasionalDaysForSubsidyHolders: s.occasionalDaysForSubsidyHolders ?? 0,
     quotaGroups: [],
-    privacyThreshold: s.privacyThreshold,
+    privacyThreshold: s.privacyThreshold ?? t.privacyThreshold,
+    shuttle: s.shuttle ? { ...s.shuttle } : { ...t.shuttle },
+    geocoders: s.geocoders ? [...s.geocoders] : [...t.geocoders],
   };
+}
+
+/**
+ * Every value of the configuration as one row, with where it comes from: the company's own
+ * configuration, or the tool default because the company left it out. For the desk page (C1).
+ */
+export function configSources(company: Company): { path: string; value: unknown; source: ConfigSource }[] {
+  const full = companyConfigOf(company) as unknown as Record<string, unknown>;
+  const own = (company.config ?? null) as unknown as Record<string, unknown> | null;
+  const rows: { path: string; value: unknown; source: ConfigSource }[] = [];
+  const walk = (v: unknown, mine: unknown, path: string) => {
+    if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 && !path.endsWith('hrFields') && !path.endsWith('bySite')) {
+      for (const k of Object.keys(v)) walk((v as Record<string, unknown>)[k], mine && typeof mine === 'object' ? (mine as Record<string, unknown>)[k] : undefined, path ? `${path}.${k}` : k);
+      return;
+    }
+    rows.push({ path, value: v, source: !own ? 'legacySettings' : mine === undefined ? 'toolDefault' : 'company' });
+  };
+  walk(full, own, '');
+  return rows;
+}
+
+/** The first active offer of a type (offers are looked up by type, never by a demo id). */
+export function offerOfType<O extends Pick<Offer, 'type' | 'active'>>(offers: readonly O[], type: OfferType): O | undefined {
+  return offers.find((o) => o.type === type && o.active) ?? offers.find((o) => o.type === type);
 }
 
 /** Problems with a configuration sent to PUT /api/company/config; empty = fine. */
@@ -157,4 +210,44 @@ export function appealOf(offer: Pick<Offer, 'type' | 'appeal'>): OfferAppeal {
 export function proofTimingOf(offer: Pick<Offer, 'documents' | 'proofTiming'>): 'before' | 'after' {
   if (offer.proofTiming === 'before' || offer.proofTiming === 'after') return offer.proofTiming;
   return offer.documents.includes('bikeInvoice') ? 'before' : 'after';
+}
+
+/** Rule fields read from HR data, by the HR field that feeds them (C1). */
+const HR_RULE_FIELDS: Partial<Record<RuleField, HrFieldKey>> = {
+  department: 'department',
+  grade: 'grade',
+  seniorityYears: 'seniorityYears',
+  contractPct: 'contractPct',
+  onCall: 'onCall',
+  shiftWork: 'shiftWork',
+  companyCar: 'companyCar',
+};
+
+/**
+ * Rule fields a company cannot use because its HR data lacks them (C1): a field whose HR mapping
+ * says `source: 'none'`, or that the mapping leaves out once the company has mapped any field.
+ * A company with no mapping at all (files from before C1) hides nothing.
+ */
+export function hiddenRuleFields(config: Pick<CompanyConfig, 'hrFields'>): Set<RuleField> {
+  const map = config.hrFields ?? {};
+  const mapped = Object.keys(map).length > 0;
+  const out = new Set<RuleField>();
+  for (const [field, key] of Object.entries(HR_RULE_FIELDS) as [RuleField, HrFieldKey][]) {
+    const m = map[key];
+    if (m?.source === 'none' || (mapped && !m)) out.add(field);
+  }
+  return out;
+}
+
+/**
+ * Offers as the screens read them (C1): values the configuration owns are filled in on the way
+ * out, never stored on the offer. The daily occasional round runs at `dailyRoundAt`; the release
+ * credit is `releaseCredit.chf` a day. Run on load and after the configuration changes.
+ */
+export function offersWithConfig<O extends Offer>(offers: readonly O[], config: Pick<CompanyConfig, 'dailyRoundAt' | 'releaseCredit'>): O[] {
+  return offers.map((o) => {
+    if (o.type === 'occasional' && o.process === 'tieredRound') return { ...o, calendar: { ...o.calendar, runsAt: config.dailyRoundAt } };
+    if (o.type === 'release') return { ...o, subsidy: { fixedChf: config.releaseCredit.chf, per: 'day' as const } };
+    return o;
+  });
 }
