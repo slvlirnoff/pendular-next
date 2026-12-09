@@ -17,7 +17,7 @@ const pdf = textPdf([{ text: 'Invoice CHF 3200', size: 12 }]);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
 async function client(files?: FileBlobs) {
-  const { app } = await openApp(fx, files ? { files } : {});
+  const { app, service } = await openApp(fx, files ? { files } : {});
   const send = (method: string, path: string, user: string | null, body?: unknown) => {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (user) headers['X-Demo-User'] = user;
@@ -28,7 +28,7 @@ async function client(files?: FileBlobs) {
     return { status: res.status, body: (await res.json()) as T };
   };
   const upload = (user: string, bytes: Uint8Array = pdf, mimeType = 'application/pdf', fileName = 'facture.pdf') => call('POST', '/api/files', user, { fileName, mimeType, dataBase64: toBase64(bytes) });
-  return { app, send, call, upload };
+  return { app, service, send, call, upload };
 }
 
 describe('POST /api/files', () => {
@@ -91,8 +91,10 @@ describe('proofs on requests and appeals', () => {
   });
 
   it('an appeal accepts attachments the desk can open', async () => {
-    const { upload, call, send } = await client();
-    const refused = fx.seed.requests.find((r) => (r.status === 'refused' || r.status === 'waitlisted') && !r.appeal)!;
+    const { upload, call, send, service } = await client();
+    // A published refusal to appeal: the desk refuses Marco's permit request first.
+    const refused = service.db.all('requests').find((r) => r.employeeId === fx.employees.personas.reducedMobility && r.status === 'needsCheck' && !r.appeal)!;
+    expect((await call('POST', '/api/desk/decide', DESK, { requestIds: [refused.id], decision: 'refuse', reason: 'Card not readable' })).status).toBe(200);
     const f = (await upload(refused.employeeId)).body;
     const ap = await call('POST', `/api/me/requests/${refused.id}/appeal`, refused.employeeId, { text: 'My new shift plan', proofs: [{ kind: 'shiftSchedule', fileName: 'plan.pdf', fileId: f.fileId }] });
     expect(ap.status).toBe(200);
