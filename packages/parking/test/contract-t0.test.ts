@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIONS_BY_REASON, createFixtureApi, expectedActions, groupsOf, sharedActions, type CalendarView, type CarpoolInvitation, type DecideResult, type HomeView, type Inbox, type MyOffer, type PrepublishCheck, type RequestDetail } from '../src/contract/index.js';
-import { INBOX_GROUPS, type InboxReason, type ParkingRequest } from '../src/types.js';
+import { INBOX_GROUPS, type Grant, type InboxReason, type ParkingRequest } from '../src/types.js';
 import { loadFixtures } from '../src/node/loadFixtures.js';
 
 const fx = loadFixtures();
@@ -78,8 +78,17 @@ describe('carpool partner routes (T0 item 2)', () => {
     const api = createFixtureApi(fx);
     const req = fx.seed.requests.find((r) => r.offerId === 'carpool' && r.carpool && r.status === 'needsCheck')!;
     const partner = req.carpool!.partners[0]!.employeeId;
+    const before = await call<CarpoolInvitation[]>(api, 'GET', '/api/me/carpool-invitations', as(partner));
+    expect(before.body.find((i) => i.requestId === req.id)!.priceShareChf).toBe(27.5);
     const ok = await call<ParkingRequest>(api, 'POST', `/api/me/requests/${req.id}/confirm-carpool`, as(partner));
     expect(ok.body.status).toBe('granted');
+    // Privacy: the partner gets the trimmed view, as from the API.
+    expect(ok.body.declared).toEqual({});
+    expect(ok.body.proofs).toEqual([]);
+    expect(ok.body.plate).toBeUndefined();
+    expect(ok.body.history.every((h) => h.by === partner)).toBe(true);
+    const grants = await call<Grant[]>(api, 'GET', '/api/me/grants', as(req.employeeId));
+    expect(grants.body.find((g) => g.requestId === req.id)!.crewShares!.map((x) => x.priceShareChf)).toEqual([27.5, 27.5]);
     const inv = await call<CarpoolInvitation[]>(api, 'GET', '/api/me/carpool-invitations', as(partner));
     expect(inv.body.find((i) => i.requestId === req.id)).toMatchObject({ status: 'confirmed', requestStatus: 'granted' });
   });
