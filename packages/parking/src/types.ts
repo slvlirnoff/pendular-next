@@ -661,7 +661,7 @@ export interface Grant {
   crewShares?: { employeeId: EmployeeId; priceShareChf: Chf }[];
   /** The slot (T6), when the grant is for one. */
   slotId?: SlotTypeId;
-  /** Ended early: returned permit, switched benefit. */
+  /** Ended early (returned permit, switched benefit): the last day it runs, inclusive. Before `from`: it never runs. */
   endedOn?: IsoDate;
 }
 

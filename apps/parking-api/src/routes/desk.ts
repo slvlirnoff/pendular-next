@@ -141,7 +141,7 @@ export const deskRoutes: Handlers = {
         const sentence = reason ? L(`Granted: ${reason}`, `Accordé : ${reason}`) : L('Granted by the mobility desk.', 'Accordé par le bureau de la mobilité.');
         next = { ...r, proofs, status: 'granted', inbox: [], decision: { at: svc.now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, { at: svc.now, by, kind: 'decided', status: 'granted', ...(reason ? { text: reason } : {}) }] };
         // A spot check that passes keeps the grant it already has.
-        const has = svc.grantsOf(r.employeeId).some((g) => g.requestId === r.id && !g.endedOn) || svc.bookingsOf(r.employeeId).some((b) => b.requestId === r.id && b.status === 'granted');
+        const has = svc.grantsOf(r.employeeId).some((g) => g.requestId === r.id && (g.endedOn ?? g.to) >= svc.today()) || svc.bookingsOf(r.employeeId).some((b) => b.requestId === r.id && b.status === 'granted');
         const made = has ? { grants: [], bookings: [] } : deskGrant(svc, next);
         svc.apply({ request: next, ...made }, by);
       } else {

@@ -321,7 +321,7 @@ export const meRoutes: Handlers = {
     const e = svc.employeeOf(who);
     const month = query.get('month') ?? svc.today().slice(0, 7);
     if (!/^\d{4}-\d{2}$/.test(month)) badRequest('month is YYYY-MM');
-    const permits = svc.grantsOf(e.id).filter((g) => isPermitGrant(g) && g.to >= firstOfMonth(month) && g.from <= lastOfMonth(month) && !g.endedOn);
+    const permits = svc.grantsOf(e.id).filter((g) => isPermitGrant(g) && (g.endedOn ?? g.to) >= firstOfMonth(month) && g.from <= lastOfMonth(month) && (g.endedOn ?? g.to) >= g.from);
     const defaultCp = permits[0]?.carParkId ?? svc.db.all('carParks').find((c) => c.siteId === e.siteId && c.kind === 'owned')?.id ?? svc.db.all('carParks')[0]!.id;
     const carParkId = query.get('carParkId') ?? defaultCp;
     const today = svc.today();
