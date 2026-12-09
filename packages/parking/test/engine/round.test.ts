@@ -359,7 +359,7 @@ group('daily round', () => {
     expect(finalPlacements(res).has('LATE')).toBe(false);
   });
 
-  it('publishes bookings, reusing the released space first so its holder earns the credit', () => {
+  it('publishes bookings: the round’s spaces first, the released space last', () => {
     const ctx = context({ people, grants: [permit], releases: [release], now: '2026-12-09T15:00:00+01:00' });
     const out = publishRound({ ...r, result: runDailyRound(date, r, reqs, ctx) }, reqs, ctx);
     const bookings = out.flatMap((x) => x.bookings);

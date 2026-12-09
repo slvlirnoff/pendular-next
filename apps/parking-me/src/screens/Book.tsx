@@ -9,7 +9,7 @@ import { dayBefore } from '../lib/status.js';
 import { Chip, fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 
 /**
- * E4: release my space on days I don't need it (credit when someone rebooks, take it back until
+ * E4: release my space on days I don't need it (credit per released day, take it back until
  * the round runs), or book a day or half day in a car park (free, waitlist, quota left).
  * Address: #/book/<release|book>/<date to start on>.
  */

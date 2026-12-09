@@ -200,7 +200,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     for (const e of employees) {
       const permit = state.grants.filter((g) => g.employeeId === e.id && g.kind === 'permit' && g.from.slice(0, 7) <= month && g.to.slice(0, 7) >= month).reduce((a, g) => a + (g.priceChf ?? 0), 0);
       const occ = state.bookings.filter((b) => b.employeeId === e.id && b.date.startsWith(month) && !b.visitor && b.status === 'granted').reduce((a, b) => a + (b.part === 'full' ? 8 : 4), 0);
-      const credit = state.releases.filter((r) => r.employeeId === e.id && r.date.startsWith(month) && r.rebookedBy && !r.undoneAt).length * company.company.settings.releaseCreditChf;
+      const credit = state.releases.filter((r) => r.employeeId === e.id && r.date.startsWith(month) && (!company.company.settings.releaseCreditOnlyWhenRebooked || r.rebookedBy) && !r.undoneAt).length * company.company.settings.releaseCreditChf;
       const sub = Math.round(state.grants.filter((g) => g.employeeId === e.id && g.kind === 'subsidy' && g.offerId === 'pt-subsidy').reduce((a, g) => a + (g.subsidyChf ?? 0) / 12, 0));
       if (permit || occ || credit || sub) out.push({ month, employeeId: e.id, costCentre: e.costCentre, permitFee: permit, occasionalFee: occ, releaseCredit: -credit, subsidies: -sub, net: permit + occ - credit - sub });
     }
@@ -430,7 +430,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       line('ptSubsidy', `${pt.length} people, ${s.ptSubsidyPct}% of pass`, -ptM),
       line('bikeSubsidy', 'purchases this month', -600 * 3),
       line('mobilityBudget', `${budget} people, CHF 1,000 a year`, -Math.round((budget * 1000) / 12)),
-      line('releaseCredit', `${rel.length} rebooked days at CHF ${s.releaseCreditChf}`, -rel.length * s.releaseCreditChf),
+      line('releaseCredit', `${rel.length} ${s.releaseCreditOnlyWhenRebooked ? 'rebooked' : 'released'} days at CHF ${s.releaseCreditChf}`, -rel.length * s.releaseCreditChf),
       line('rentedSpaces', '20 SBB permits', -1800),
     ];
   };

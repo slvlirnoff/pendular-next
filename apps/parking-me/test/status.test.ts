@@ -66,7 +66,7 @@ describe('one current sentence per request', () => {
 });
 
 describe('Home and Book say pending days', () => {
-  const st = { dailyRoundAt: '15:00', leftoversUntil: '09:30', releaseCreditChf: 4, releaseCreditOnlyWhenRebooked: true };
+  const st = { dailyRoundAt: '15:00', leftoversUntil: '09:30', releaseCreditChf: 4, releaseCreditOnlyWhenRebooked: false };
   const day = (holding: HomeDay['holding'], actions: HomeDay['actions'] = []) => ({ date: '2026-12-10', holding, actions });
   it('asked, waitlisted, booked without a number, released before and after the round (A4-03, A6-01, S-04)', () => {
     expect(holdingText(day({ kind: 'requested', carParkId: 'lhq-garage', decidedAt: '2026-12-09T15:00:00+01:00' }), '2026-12-09', st, 'Garage').main).toEqual({ key: 'm.hold.requested', params: { carPark: 'Garage', time: '15:00' }, dates: ['2026-12-09'] });
@@ -74,7 +74,7 @@ describe('Home and Book say pending days', () => {
     expect(holdingText(day({ kind: 'booking', carParkId: 'lhq-garage', bookingId: 'B' }), '2026-12-09', st, 'Garage').main.key).toBe('m.hold.bookingNoNumber');
     const before = holdingText(day({ kind: 'released', grantId: 'G', releaseId: 'L' }, ['undoRelease', 'book']), '2026-12-09', st, '');
     expect(before.main.key).toBe('m.hold.releasedBefore');
-    expect(before.sub.map((s) => s.key)).toEqual(['m.hold.takeBackUntil', 'm.hold.creditIfRebooked']);
+    expect(before.sub.map((s) => s.key)).toEqual(['m.hold.takeBackUntil', 'm.hold.credit']);
     expect(holdingText(day({ kind: 'released', grantId: 'G', releaseId: 'L' }, ['book']), '2026-12-09', st, '').main.key).toBe('m.hold.releasedAfter');
   });
 

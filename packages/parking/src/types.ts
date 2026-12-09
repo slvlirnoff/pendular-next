@@ -70,7 +70,7 @@ export interface DataFreshness {
 
 /** Every (guess) of the spec, as a setting with the demo's default (see data/demo/company.json). */
 export interface CompanySettings {
-  /** Credit per released day, and whether it is paid only when someone rebooked the day. */
+  /** Credit per released day, and whether it is paid only when someone rebooked the day (default false: paid on release). */
   releaseCreditChf: Chf;
   releaseCreditOnlyWhenRebooked: boolean;
   /** PT subscription subsidy: share of the pass and yearly cap. */
@@ -837,7 +837,7 @@ export interface Release {
   createdAt: IsoDateTime;
   /** Undone before the day's round ran. */
   undoneAt?: IsoDateTime;
-  /** The booking that reused it; the credit depends on it (setting). */
+  /** The booking that reused it; the credit depends on it only when `releaseCreditOnlyWhenRebooked` is set. */
   rebookedBy?: BookingId;
   /** The slot released (T6). */
   slotId?: SlotTypeId;

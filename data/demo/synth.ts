@@ -250,7 +250,7 @@ function companyFile(): CompanyFile {
       id: 'release',
       type: 'release',
       name: { fr: 'Libérer ma place', en: 'Release my space', de: 'Meinen Platz freigeben', it: 'Liberare il mio posto' },
-      description: { fr: 'Libérez votre place des jours choisis. CHF 4 par jour réattribué.', en: 'Release your space on chosen days. CHF 4 per day rebooked.' },
+      description: { fr: 'Libérez votre place des jours choisis. CHF 4 par jour libéré.', en: 'Release your space on chosen days. CHF 4 for each day released.' },
       carParkIds: ['lhq-garage', 'renens-lot'],
       eligibility: { all: [{ field: 'holdsPermit', op: 'isTrue' }] },
       price: { unit: 'free', chf: 0 },
@@ -403,7 +403,7 @@ function companyFile(): CompanyFile {
       timezone: 'Europe/Zurich',
       settings: {
         releaseCreditChf: 4,
-        releaseCreditOnlyWhenRebooked: true,
+        releaseCreditOnlyWhenRebooked: false,
         ptSubsidyPct: 50,
         ptSubsidyCapChf: 600,
         occasionalDaysForSubsidyHolders: 4,
