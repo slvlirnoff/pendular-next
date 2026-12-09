@@ -302,6 +302,28 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     const f = p.fileId ? files.find((x) => x.fileId === p.fileId) : undefined;
     return { id: `${nid('P')}-${i}`, kind: p.kind, fileName: p.fileName, uploadedAt: now, ...(f ? { fileId: f.fileId, fileUrl: f.fileUrl, mimeType: f.mimeType } : {}), ...(p.amountChf !== undefined ? { amountChf: p.amountChf } : {}), ...(p.documentDate ? { documentDate: p.documentDate } : {}), ...(p.item ? { item: p.item } : {}), ...(p.coversPeriod ? { coversPeriod: p.coversPeriod } : {}) };
   };
+  /** T3 in mock mode: once every partner who has not declined confirmed, one shared space at a split price; a crew of one is refused. */
+  const settleCarpool = (r: ParkingRequest) => {
+    if (!r.carpool || !['submitted', 'needsCheck'].includes(r.status)) return;
+    const partners = r.carpool.partners.filter((p) => !p.declinedAt);
+    if (!partners.length) {
+      r.status = 'refused';
+      r.inbox = [];
+      r.decision = { at: now, by: 'system', outcome: 'refused', sentence: L('No carpool space: a partner declined and the crew is too small. You can ask again with someone else.') };
+      return;
+    }
+    if (partners.some((p) => !p.confirmed)) return;
+    const o = offerById.get(r.offerId)!;
+    const crew = [r.employeeId, ...partners.map((p) => p.employeeId)];
+    const price = o.price?.chf ?? 0;
+    const one = Math.round((price / crew.length) * 20) / 20;
+    const from = r.period?.from ?? today();
+    state.grants.push({ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind: 'carpoolPermit', carParkId: r.carParkId ?? o.carParkIds[0]!, from, to: r.period?.to ?? `${from.slice(0, 4)}-12-31`, priceChf: price, crew, crewShares: crew.map((employeeId) => ({ employeeId, priceShareChf: one })) });
+    for (const id of crew) for (const g of activeGrants(id)) if (g.kind === 'permit' && !g.endedOn) g.endedOn = addDays(from, -1);
+    r.status = 'granted';
+    r.inbox = [];
+    r.decision = { at: now, by: 'system', outcome: 'granted', sentence: L(`Granted: one space shared by ${crew.length}, CHF ${one.toFixed(2)} a month each.`) };
+  };
   const invitationOf = (r: ParkingRequest, partnerId: string): CarpoolInvitation => {
     const from = empById.get(r.employeeId)!;
     const p = r.carpool!.partners.find((x) => x.employeeId === partnerId)!;
@@ -881,7 +903,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         id: nid('R'),
         employeeId: e.id,
         offerId: o.id,
-        status: o.process === 'instant' ? 'granted' : o.process === 'deskReview' ? 'needsCheck' : 'submitted',
+        status: o.type === 'carpool' ? 'needsCheck' : o.process === 'instant' ? 'granted' : o.process === 'deskReview' ? 'needsCheck' : 'submitted',
         createdAt: now,
         ...(c.body.period ? { period: c.body.period } : {}),
         ...(c.body.dates ? { dates: c.body.dates } : {}),
@@ -901,7 +923,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
           const start: string = c.body.period?.from ?? nextWorkingDay(today());
           return held ? { switchFrom: { grantId: held.id, offerId: held.offerId, endsOn: addDays(start, -1) } } : {};
         })(),
-        inbox: o.process === 'deskReview' || (c.body.proofs?.length ?? 0) > 0 ? ['proofToCheck'] : [],
+        inbox: o.type === 'carpool' ? ['carpoolPartner'] : o.process === 'deskReview' || (c.body.proofs?.length ?? 0) > 0 ? ['proofToCheck'] : [],
         history: [{ at: now, by: e.id, kind: 'submitted' }],
       };
       state.requests.push(r);
@@ -915,6 +937,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       p.confirmedAt = now;
       delete p.declinedAt;
       r.history.push({ at: now, by: e.id, kind: 'partnerConfirmed' });
+      settleCarpool(r);
       return r;
     },
     'POST /api/me/requests/:id/decline-carpool': (c) => {
@@ -924,6 +947,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       p.confirmed = false;
       p.declinedAt = now;
       r.history.push({ at: now, by: e.id, kind: 'partnerDeclined' });
+      settleCarpool(r);
       return r;
     },
     'POST /api/me/requests/:id/remind-carpool': (c) => {

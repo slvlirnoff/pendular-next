@@ -71,6 +71,17 @@ describe('carpool partner routes (T0 item 2)', () => {
     expect(declined.body.carpool!.partners[0]!.declinedAt).toBeTruthy();
     const after = await call<CarpoolInvitation[]>(api, 'GET', '/api/me/carpool-invitations', as(partner));
     expect(after.body.find((i) => i.requestId === req.id)!.status).toBe('declined');
+    expect(after.body.find((i) => i.requestId === req.id)!.requestStatus).toBe('refused');
+  });
+
+  it('mock mode: a confirmed crew gets one space at a split price (T3)', async () => {
+    const api = createFixtureApi(fx);
+    const req = fx.seed.requests.find((r) => r.offerId === 'carpool' && r.carpool && r.status === 'needsCheck')!;
+    const partner = req.carpool!.partners[0]!.employeeId;
+    const ok = await call<ParkingRequest>(api, 'POST', `/api/me/requests/${req.id}/confirm-carpool`, as(partner));
+    expect(ok.body.status).toBe('granted');
+    const inv = await call<CarpoolInvitation[]>(api, 'GET', '/api/me/carpool-invitations', as(partner));
+    expect(inv.body.find((i) => i.requestId === req.id)).toMatchObject({ status: 'confirmed', requestStatus: 'granted' });
   });
 });
 
