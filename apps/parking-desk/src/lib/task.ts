@@ -20,6 +20,10 @@ export const OTHER_DECISIONS: DeskAction[] = ['grant', 'refuse', 'waitlist', 'as
 
 export const needsReason = (a: DeskAction) => ACTIONS_NEEDING_REASON.includes(a);
 
+/** Decisions that ask "Are you sure?" with what follows before they are sent (R5: both appeal outcomes). */
+export const CONFIRM_ACTIONS: DeskAction[] = ['upholdAppeal', 'rejectAppeal'];
+export const needsConfirm = (a: DeskAction) => CONFIRM_ACTIONS.includes(a);
+
 /** Actions that take something only a single page can give (a pin, days picked one by one). */
 const SINGLE_ONLY: DeskAction[] = ['fixAddress'];
 

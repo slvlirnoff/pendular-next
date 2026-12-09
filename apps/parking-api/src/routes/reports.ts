@@ -170,7 +170,7 @@ export const reportRoutes: Handlers = {
     const parks = svc.db.all('carParks').filter((c) => which === 'all' || c.id === which);
     if (!parks.length) notFound(`car park ${which}`);
     const rows: AccessRow[] = parks.flatMap((cp) => gate(svc, cp.id, date).map((r) => ({ date, carParkId: cp.id, carParkName: cp.name, plate: r.plate, arrival: r.arrival, leaves: r.leaves, part: r.part, space: r.space ?? null, why: r.why, employeeId: r.employeeId, name: r.name, visitor: r.visitor ?? null })));
-    return accessWorkbook(rows, { date, generatedAt: svc.now, company: svc.db.meta.company.name });
+    return accessWorkbook(rows, { date, generatedAt: svc.now, company: svc.db.meta.company.name, carParks: parks.map((c) => ({ id: c.id, name: c.name })) });
   },
 
   'GET /api/finance': ({ svc, who, query }) => {

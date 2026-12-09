@@ -37,13 +37,34 @@ export function dataAgeText(data: Freshness | null | undefined, lang: Lang, t: T
 export function refreshProblem(results: RefreshResult[], t: T): string | null {
   if (results.some((r) => r.refreshed.length > 0)) return null;
   const u = results.flatMap((r) => r.unavailable)[0];
-  if (!u) return null;
+  return u ? unavailableText(u, t) : null;
+}
+
+/** Why one item could not be fetched, in words. */
+function unavailableText(u: RefreshResult['unavailable'][number], t: T): string {
   if (u.why === 'offline') return t('c.data.offline');
   if (u.why === 'noAddress') return t('c.data.noAddress');
   return t('c.data.error', { message: u.message ?? '' });
 }
 
-type State = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done'; problem: string | null } | { kind: 'failed'; message: string };
+/** A list refresh per person (R5, B6-01): fetched again, answered from saved data, or failed and why. */
+export interface RefreshReport {
+  updated: string[];
+  unchanged: string[];
+  failed: { employeeId: string; why: string }[];
+}
+
+export function refreshReport(results: RefreshResult[], t: T): RefreshReport {
+  const out: RefreshReport = { updated: [], unchanged: [], failed: [] };
+  for (const r of results) {
+    if (r.refreshed.some((x) => x.source === 'live')) out.updated.push(r.employeeId);
+    else if (r.refreshed.length === 0 && r.unavailable.length) out.failed.push({ employeeId: r.employeeId, why: unavailableText(r.unavailable[0]!, t) });
+    else out.unchanged.push(r.employeeId);
+  }
+  return out;
+}
+
+type State = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done'; problem: string | null; report?: RefreshReport } | { kind: 'failed'; message: string };
 
 /**
  * The last outcome per refresh, kept outside the component: a successful refresh reloads the
@@ -61,7 +82,30 @@ const recent = (key: string): State => {
  * The age of `data` and a Refresh (or Fetch now) button. `employeeIds` with more than one id
  * refreshes the list (desk only).
  */
-export function DataAge({ employeeId, employeeIds, what, dates, data, label, style }: { employeeId?: string; employeeIds?: string[]; what: RefreshWhat[]; dates?: string[]; data: Freshness | null | undefined; /** Replaces the age line (a list has no one age). */ label?: string; style?: React.CSSProperties }) {
+export function DataAge({
+  employeeId,
+  employeeIds,
+  what,
+  dates,
+  data,
+  label,
+  style,
+  disabledWhy,
+  names,
+}: {
+  employeeId?: string;
+  employeeIds?: string[];
+  what: RefreshWhat[];
+  dates?: string[];
+  data: Freshness | null | undefined;
+  /** Replaces the age line (a list has no one age). */
+  label?: string;
+  style?: React.CSSProperties;
+  /** Refresh is off, and this says why (a read-only desk user, R5). */
+  disabledWhy?: string;
+  /** Names for the per-person report of a list refresh. */
+  names?: Record<string, string>;
+}) {
   const { client, mock, refresh } = useApi();
   const { t, lang } = useI18n();
   const ids = employeeIds ?? (employeeId ? [employeeId] : []);
@@ -77,7 +121,7 @@ export function DataAge({ employeeId, employeeIds, what, dates, data, label, sty
       const body = { what, ...(dates ? { dates } : {}) };
       const results = ids.length === 1 ? [await client.call('POST /api/employees/:id/refresh', { params: { id: ids[0]! }, body })] : await client.call('POST /api/employees/refresh', { body: { ...body, employeeIds: ids } });
       const problem = refreshProblem(results, t);
-      setState({ kind: 'done', problem });
+      setState({ kind: 'done', problem, ...(ids.length > 1 ? { report: refreshReport(results, t) } : {}) });
       if (!problem) refresh();
     } catch (err) {
       setState({ kind: 'failed', message: err instanceof Error ? err.message : String(err) });
@@ -85,16 +129,49 @@ export function DataAge({ employeeId, employeeIds, what, dates, data, label, sty
   };
   // Mock mode cannot fetch anything: say so at once instead of an empty card.
   const offlineNow = !data && !label && mock && state.kind === 'idle';
-  const note = offlineNow ? t('c.data.offline') : state.kind === 'done' ? (state.problem ?? t('c.data.updated')) : state.kind === 'failed' ? t('c.data.error', { message: state.message }) : null;
+  const report = state.kind === 'done' ? state.report : undefined;
+  const note = offlineNow
+    ? t('c.data.offline')
+    : report
+      ? t('c.data.report', { u: report.updated.length, s: report.unchanged.length, f: report.failed.length })
+      : state.kind === 'done'
+        ? (state.problem ?? t('c.data.updated'))
+        : state.kind === 'failed'
+          ? t('c.data.error', { message: state.message })
+          : null;
+  const who = (id: string) => names?.[id] ?? id;
   return (
     <div className="pd-k pd-data-age" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', ...style }} aria-live="polite">
       <span>{label ?? dataAgeText(data, lang, t)}</span>
       {ids.length && !offlineNow ? (
-        <button type="button" className="pd-btn" style={{ minHeight: 28, padding: '4px 10px', fontSize: 12 }} disabled={state.kind === 'busy'} onClick={run}>
+        <button type="button" className="pd-btn" style={{ minHeight: 28, padding: '4px 10px', fontSize: 12 }} disabled={state.kind === 'busy' || !!disabledWhy} title={disabledWhy} onClick={run}>
           {state.kind === 'busy' ? t('c.data.refreshing') : data || label ? t('c.data.refresh') : t('c.data.fetch')}
         </button>
       ) : null}
-      {note ? <span style={state.kind === 'failed' || (state.kind === 'done' && state.problem) || offlineNow ? { color: 'var(--signal)' } : undefined}>{note}</span> : null}
+      {note ? <span style={state.kind === 'failed' || (state.kind === 'done' && (state.problem || report?.failed.length)) || offlineNow ? { color: 'var(--signal)' } : undefined}>{note}</span> : null}
+      {disabledWhy ? <span>{disabledWhy}</span> : null}
+      {report && report.updated.length + report.unchanged.length + report.failed.length > 0 ? (
+        <details style={{ flexBasis: '100%' }}>
+          <summary style={{ cursor: 'pointer' }}>{t('c.data.reportDetails')}</summary>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+            {report.failed.map((f) => (
+              <li key={f.employeeId}>
+                <b>{t('c.data.reportFailed')}</b>: {who(f.employeeId)} · {f.why}
+              </li>
+            ))}
+            {report.updated.length ? (
+              <li>
+                <b>{t('c.data.reportUpdated')}</b>: {report.updated.map(who).join(', ')}
+              </li>
+            ) : null}
+            {report.unchanged.length ? (
+              <li>
+                <b>{t('c.data.reportUnchanged')}</b>: {report.unchanged.map(who).join(', ')}
+              </li>
+            ) : null}
+          </ul>
+        </details>
+      ) : null}
     </div>
   );
 }

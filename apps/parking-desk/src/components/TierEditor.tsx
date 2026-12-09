@@ -1,9 +1,9 @@
 import type { Condition, RankKey, RoundPolicy, SavedRule, SpacePool, Tier } from '@pareto/parking';
 import type { EligibilityCount } from '@pareto/parking/contract';
-import { useI18n } from '@pareto/parking-ui';
+import { href, useI18n } from '@pareto/parking-ui';
 import { fmtNum } from '../lib/format.js';
 import { FIELDS_BY_FAMILY, FIELD_META, fieldLabel, ruleWords } from '../lib/rules.js';
-import { addTier, moveTier, newTier, removeTier, replaceTier, setCap, setRank, tierSentences, updateTier } from '../lib/tiers.js';
+import { addTier, moveTier, newTier, removeTier, replaceTier, setCap, setRank, shadowWords, tierSentences, updateTier } from '../lib/tiers.js';
 import { RulesBuilder, type EnumOptions } from './RulesBuilder.js';
 
 const RANK_FIELDS = ['requestedAt', 'score', ...FIELDS_BY_FAMILY.flatMap((g) => g.fields).filter((f) => FIELD_META[f].kind === 'number')] as RankKey['field'][];
@@ -22,9 +22,12 @@ export function TierEditor({
   readOnly,
   counts = [],
   savedRules = [],
+  savedRuleCounts = {},
 }: {
   /** Rules saved from Insights ("Save as a rule"), offered as a ready-made "who". */
   savedRules?: SavedRule[];
+  /** Live "n people match" per saved rule id (R5). */
+  savedRuleCounts?: Record<string, number | null>;
   /** Per tier: how many employees pass its rules, and each rule (the round screen asks the API). */
   counts?: (EligibilityCount | null)[];
   policy: RoundPolicy;
@@ -77,6 +80,11 @@ export function TierEditor({
                 <li key={j}>{s}</li>
               ))}
             </ul>
+            {shadowWords(policy, i, l, t) ? (
+              <p className="dk-note" role="note" style={{ margin: 0, borderLeft: '4px solid var(--signal)' }}>
+                {shadowWords(policy, i, l, t)}
+              </p>
+            ) : null}
             {readOnly ? null : (
               <div className="dk-form">
                 <span className="pd-k">{t('d.tiers.who')}</span>
@@ -94,13 +102,20 @@ export function TierEditor({
                       }}
                     >
                       <option value="">{t('d.tiers.savedRule')}</option>
-                      {savedRules.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {l(r.name)}
-                        </option>
-                      ))}
+                      {savedRules.map((r) => {
+                        const n = savedRuleCounts[r.id];
+                        return (
+                          <option key={r.id} value={r.id}>
+                            {typeof n === 'number' ? t('d.tiers.savedRuleN', { name: l(r.name), n: fmtNum(n, lang) }) : l(r.name)}
+                          </option>
+                        );
+                      })}
                     </select>
-                  ) : null}
+                  ) : (
+                    <span className="pd-k">
+                      {t('d.tiers.noSavedRule')} <a href={href('insights')}>{t('d.tiers.toInsights')}</a>
+                    </span>
+                  )}
                 </div>
 
                 <span className="pd-k">{t('d.tiers.ranked')}</span>

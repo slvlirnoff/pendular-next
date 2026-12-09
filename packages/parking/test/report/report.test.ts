@@ -133,6 +133,14 @@ describe('mock mode', () => {
     expect(readXlsx(pay.bytes).sheets[0]!.name).toBe('Payroll 2026-11');
     const acc = await client.download('GET /api/exports/access.xlsx', { query: { date: '2026-12-09' } });
     expect(readXlsx(acc.bytes).sheets.at(-1)!.name).toBe('Notes');
+    // R5: the mock answers like the API: one sheet per car park, the same rows as its gate list.
+    const fx = loadFixtures();
+    const accSheets = readXlsx(acc.bytes).sheets;
+    expect(accSheets.map((x) => x.name)).toEqual([...fx.company.carParks.map((c) => c.name), 'Notes']);
+    for (const [i, cp] of fx.company.carParks.entries()) {
+      const g = await client.call('GET /api/occupancy/gate', { query: { carParkId: cp.id, date: '2026-12-09' } });
+      expect(values(accSheets[i]!).length - 1, cp.id).toBe(g.rows.length);
+    }
     await expect(client.download('GET /api/exports/report.pdf', { query: { year: 2026 } })).rejects.toThrow(/501/);
   });
 });
