@@ -22,6 +22,9 @@ export const tasks = [
 6. AddressChangeRequest (employee asks, desk approves) as a request kind or its own entity, with POST /api/me/address and desk decide.
 7. Employee.employment { from, to? } for joiners and leavers.
 8. CompanySettings.surveyRequiredForRequests: boolean.
+11. GET /api/rounds/:id/prepublish: the pre-publish check (open appeals of people in the round, carpool confirmations pending, proofs to check, late requests), each with a link to the request.
+12. Switch requests (e.g. permit to PT subsidy) carry a start date the employee picks (period.from); the conflicting grant ends the day before.
+13. Carpool crew grant: one shared space, partners[], priceShare per partner.
 9. CommuteRecord / Pareto / trip answers: fetchedAt, source (saved|live), and POST /api/employees/:id/refresh.
 10. Proof gets fileUrl?, amountChf?, documentDate?; appeal accepts proofs from the app.
 Update README tables. Tests: typecheck, fixtureApi answers every new route.`,
@@ -35,7 +38,7 @@ Update README tables. Tests: typecheck, fixtureApi answers every new route.`,
 - Exclusivity enforced at grant time in the engine (permit vs PT subsidy vs budget vs carpool), and the seed holds no overlapping grants. Bike subsidy once every N years enforced.
 - /api/me/offers evaluates exactly the rules used on submit (the 3 km rule made Sara "Eligible" then refused).
 - Quota: booking more days than left raises the warning and sends the extra days to the desk as Quota.
-- Seed: no request on a weekend, car park on the employee's site, no appeal on a granted request, Jonas's address item has locality quality and no second permit, Sara holds no duplicate permit. Keep the persona stories in the README true.
+- Seed: appeals only follow a published decision (Camille's appeal must be against an earlier refusal, not the unpublished 2027 round); no request on a weekend, car park on the employee's site, no appeal on a granted request, Jonas's address item has locality quality and no second permit, Sara holds no duplicate permit. Keep the persona stories in the README true.
 - Occupancy returns full-day cells (or the UI folds am/pm; coordinate with T15, which owns the reports UI) so the grid is not empty.
 - No duplicate rows in exports; sentinel values (9.99, '–') become null and the UI shows "no PT".
 - Segment rule and its label agree (desk label says 1.3x, data uses 1.6 and 50 min).
@@ -47,7 +50,7 @@ Tests per rule; re-run docs/usability steps A1-01, A5, A7-03, A8-04, A9-01, B1-0
     why: 'Cyprien\'s main complaint, confirmed by 14 steps: the agent cannot tell what to check or which button fits.',
     findings: ['A2-02, B2-01: no "proof valid"; Grant bypasses the round', 'A8-04, B2-06: Grant on a granted subsidy', 'B2-03: address cannot be fixed from the request', 'B2-04: Grant confirms the partner for them', 'B2-05, A5-02: no quota or occupancy', 'A1-08, B2-02: appeal with no capacity shown', 'B1-02: bulk applies Refuse without reason or confirmation', 'A8-05: bulk grant leaves items in the inbox', 'B1-01, C-02: why/standing in English, no spot-check or partner chip', 'B2-07: other requests are bare', 'A1-09: no Saved message, raw "desk-mobility"'],
     prompt: `Rework A1 inbox and A2 request detail so the page states the task and offers only the actions that fit it. Owned: Inbox.tsx, RequestDetail.tsx, desk i18n, apps/parking-api/src/routes/desk.ts.
-- Top of A2: a "Task" card: what was asked (offer, dates/part/period, car park, amount), why it is here (reason), what to check (checklist per reason), and the expected actions as the only primary buttons (T0 DeskAction). Examples: proof in a round -> "Proof valid (stays in the round, tier 1)" / "Proof not valid" / "Ask again"; spot check -> "Receipt OK" / "Withdraw subsidy"; appeal -> "Uphold (grants above capacity from pool X, n left)" / "Reject"; address -> inline address fix (reuse Employees fix-on-map component) ; partner -> "Remind Léo" / wait, no grant; quota -> per-day allow/refuse with used/limit and free spaces per day. Secondary actions behind "Other decision".
+- Top of A2: a "Task" card: what was asked (offer, dates/part/period, car park, amount), why it is here (reason), what to check (checklist per reason), and the expected actions as the only primary buttons (T0 DeskAction). Examples: proof in a round -> "Proof valid (stays in the round, tier 1)" / "Proof not valid" / "Ask again"; spot check -> "Receipt OK" / "Withdraw subsidy"; appeal -> "Uphold" (a reserve-pool space if one is free, else top of the waitlist, said on the button) / "Reject"; address -> inline address fix (reuse Employees fix-on-map component) ; partner -> "Remind Léo" / wait, no grant; quota -> per-day allow/refuse with used/limit and free spaces per day. Secondary actions behind "Other decision".
 - Evidence below, ordered by relevance to the reason (commute table is not first for a bike invoice).
 - Other requests: what was asked, outcome sentence, reason.
 - Inbox: Request column shows the asked summary; chips for spot checks and partners; due soon highlighted; texts from keys (FR/DE/IT).
@@ -58,10 +61,11 @@ Proof viewing waits for T11 (show the file link when fileUrl exists). Tests for 
   {
     id: 'T2', p: 'P0', wave: 'W-B', title: 'Rounds: publish what you see, no hidden side effects', area: 'apps/parking-api/src/routes/rounds.ts, service.ts (runRound, publishRound, setClock), apps/parking-desk/src/screens/Rounds.tsx, TierEditor.tsx', deps: ['T0'],
     why: 'Publishing silently closed an appeal, cancelled a carpool and used an old run; a late request jumped the queue.',
-    findings: ['A1-05: publish used the stored run, closed Camille\'s appeal, cancelled Sofia\'s carpool', 'A1-04: late request ranked with on-time ones', 'A4-04, B3-07: daily round offers Publish; extra spaces unexplained', 'B3-02: compare empty after first simulation', 'B3-03: ids for some names, "move to" same car park, no score parts', 'B3-04: no live pass count; Add tier pre-filled; new tier places nobody', 'B3-05: second override replaces the first silently', 'B3-06: no undo warning, editor vanishes without message', 'A4-05: clock button does not say it moves time'],
+    findings: ['Cyprien, 9 Dec: pre-publish check of appeals and pendings', 'A1-05: publish used the stored run, closed Camille\'s appeal, cancelled Sofia\'s carpool', 'A1-04: late request ranked with on-time ones', 'A4-04, B3-07: daily round offers Publish; extra spaces unexplained', 'B3-02: compare empty after first simulation', 'B3-03: ids for some names, "move to" same car park, no score parts', 'B3-04: no live pass count; Add tier pre-filled; new tier places nobody', 'B3-05: second override replaces the first silently', 'B3-06: no undo warning, editor vanishes without message', 'A4-05: clock button does not say it moves time'],
     prompt: `Make rounds predictable. Owned: routes/rounds.ts, the round parts of service.ts, Rounds.tsx, TierEditor.tsx.
-- Publish publishes the result on screen: either the saved simulation the desk confirms, or re-run and show the diff before confirming. The confirmation lists side effects (appeals closed, requests replaced, carpools affected) and says it cannot be undone and who is told.
-- Publishing never closes open appeals or cancels pending requests silently: list them and leave them in the inbox, or ask.
+- Publish applies the simulation the desk confirmed (the one on screen), not a stored older run. The confirmation says it cannot be undone and who is told.
+- Pre-publish check (Cyprien, 9 Dec): before Publish, a checklist from GET /api/rounds/:id/prepublish lists open appeals of people in the round, pending carpool confirmations, proofs to check and late requests, each linking to the request, so the desk clears them first and has fewer individual follow-ups afterwards. Publish stays possible with items open, after an explicit confirm.
+- Appeals only exist against a published decision; an appeal open at publish time is about an earlier decision (e.g. an eligibility refusal) and the round never touches it. Pending carpool requests are left as they are.
 - Late requests (after closesAt) never enter the ranking: they sit at the end of the waitlist in arrival order, shown in a "Late requests" list.
 - Daily rounds: no manual Publish; show the day covered, spaces = pool + releases (explain the extra), and that the clock runs it at 15:00.
 - Compare works after the first simulation (against the stored run).
@@ -81,7 +85,7 @@ Tests for publish side effects and late requests. Acceptance: A1-04, A1-05, A4-0
 - Partner: an invitation card on Home and Requests ("Sofia asked you to share a carpool space from 1 Jan"), with Confirm / Decline, what it changes for them (gives up their own permit? cost split), and status after.
 - Requester: sees each partner's status, can remind (rate-limited) and withdraw.
 - Desk: Partner reason offers "Remind" only (T1 owns the buttons; you provide POST remind).
-- When all confirm: grant, and end or refuse the conflicting permits per exclusivity (T5 engine), telling both.
+- When all confirm: the crew gets one shared space, the price split evenly between partners; each partner's own permit ends the day before the carpool starts (T5 engine exclusivity), and both are told.
 - Privacy: partner sees requester's name, car park and period only.
 Tests for invitation listing, confirm, decline, exclusivity. Acceptance: A7-01..05 pass without the curl workaround.`,
   },
@@ -93,6 +97,7 @@ Tests for invitation listing, confirm, decline, exclusivity. Acceptance: A7-01..
 - One current sentence per request: decision sentence replaces placement/waiting text; the desk's reason is shown; appeal banner turns into the answer once decided; proofs show "received, being checked" with the document name.
 - Pending states: "Asked, decided at 15:00 today" on the calendar day and on Home; waitlisted with position.
 - Every save says what happened; cancel says "Cancel booking" and asks to confirm; visitor bookings listed with cancel.
+- Switching offers (e.g. permit to PT subsidy): the employee picks the start date (any date, not fixed 1 Jan); the form and cards say the permit ends the day before.
 - Offers: say when a window is closed and what asking now means; one date format; the "I understand" tick when giving something up, with the offer name (not id) and the date it ends; monthly permit opening date.
 - Release: correct text before/after the round, credit shown at release time.
 - Trips: site and home names instead of START/END; space number; car chip minutes consistent with the trip shown.
