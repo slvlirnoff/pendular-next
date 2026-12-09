@@ -42,6 +42,7 @@ import type {
   EmployeeRow,
   FinanceLine,
   FinderResult,
+  GateRow,
   InsightsView,
   HomeDay,
   InboxItem,
@@ -255,6 +256,31 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
   };
   const reqById = (id: string) => state.requests.find((r) => r.id === id) ?? notFound(`request ${id}`);
   const roundById = (id: string) => state.rounds.find((r) => r.id === id) ?? notFound(`round ${id}`);
+
+  // --- gate list (R5): one row a person and slot, like the API's; arrival/leaves for the XLSX ---
+  type GateRowTimed = GateRow & { arrival: string | null; leaves: string | null };
+  const gateRows = (cp: string, date: IsoDate): GateRowTimed[] => {
+    const rows: GateRowTimed[] = [];
+    const seen = new Set<string>();
+    const push = (r: GateRowTimed) => {
+      const key = `${r.employeeId}|${r.visitor ?? ''}|${r.part}`;
+      if (seen.has(key) || (!r.visitor && seen.has(`${r.employeeId}||full`))) return;
+      seen.add(key);
+      rows.push(r);
+    };
+    for (const g of state.grants) {
+      if (g.carParkId !== cp || (g.kind !== 'permit' && g.kind !== 'carpoolPermit') || g.from > date || date > (g.endedOn ?? g.to)) continue;
+      if (state.releases.some((r) => r.grantId === g.id && r.date === date && !r.undoneAt)) continue;
+      const e = empById.get(g.employeeId)!;
+      const why: GateRow['why'] = g.kind === 'carpoolPermit' ? 'carpool' : g.poolId?.endsWith('reducedMobility') ? 'reducedMobility' : 'permit';
+      push({ plate: e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why, ...(g.space ? { space: g.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
+    }
+    for (const b of state.bookings.filter((b) => b.carParkId === cp && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1))) {
+      const e = empById.get(b.employeeId)!;
+      push({ plate: b.visitor ? null : (e.declared.plates?.[0] ?? null), employeeId: e.id, name: nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, arrival: b.visitor ? null : startOf(e, company.sites), leaves: b.visitor ? null : e.workPattern.end });
+    }
+    return rows;
+  };
 
   // --- occupancy (rough: per pool, full day; W2 writes the real one) ---------------------------
   const occupancyCells = (carParkId: string, from: IsoDate, to: IsoDate): OccupancyCell[] => {
@@ -983,21 +1009,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     'GET /api/occupancy/gate': (c) => {
       const cp = c.query.get('carParkId') ?? 'lhq-garage';
       const date = c.query.get('date') ?? today();
-      const rows = [
-        ...state.grants
-          .filter((g) => g.carParkId === cp && g.kind === 'permit' && g.from <= date && g.to >= date && !state.releases.some((r) => r.grantId === g.id && r.date === date && !r.undoneAt))
-          .map((g) => {
-            const e = empById.get(g.employeeId)!;
-            return { plate: e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why: (g.poolId?.endsWith('reducedMobility') ? 'reducedMobility' : 'permit') as 'permit', ...(g.space ? { space: g.space } : {}), part: 'full' as const };
-          }),
-        ...state.bookings
-          .filter((b) => b.carParkId === cp && b.date === date && b.status === 'granted')
-          .map((b) => {
-            const e = empById.get(b.employeeId)!;
-            return { plate: b.visitor ? null : (e.declared.plates?.[0] ?? null), employeeId: e.id, name: nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: (b.visitor ? 'visitor' : 'booking') as 'booking', ...(b.space ? { space: b.space } : {}), part: b.part };
-          }),
-      ];
-      return { carParkId: cp, date, rows };
+      return { carParkId: cp, date, rows: gateRows(cp, date).map(({ arrival: _a, leaves: _l, ...r }) => r) };
     },
 
     'GET /api/finance': (c) => {
@@ -1055,17 +1067,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     'GET /api/exports/access.xlsx': (c) => {
       const cpq = c.query.get('carParkId') ?? 'all';
       const date = c.query.get('date') ?? today();
-      const rows: AccessRow[] = [];
-      for (const cp of company.carParks.filter((x) => cpq === 'all' || x.id === cpq)) {
-        const seen = new Set<string>();
-        for (const g of state.grants.filter((g) => g.carParkId === cp.id && (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.from <= date && date <= (g.endedOn ?? g.to))) {
-          const e = empById.get(g.employeeId)!;
-          if (seen.has(e.id)) continue;
-          seen.add(e.id);
-          rows.push({ date, carParkId: cp.id, carParkName: cp.name, plate: e.declared.plates?.[0] ?? null, arrival: startOf(e, company.sites), leaves: e.workPattern.end, part: 'full', why: g.kind === 'carpoolPermit' ? 'carpool' : 'permit', employeeId: e.id, name: nameOf(e) });
-        }
-      }
-      return accessWorkbook(rows, { date, generatedAt: now, company: company.company.name });
+      const parks = company.carParks.filter((x) => cpq === 'all' || x.id === cpq);
+      // The same rows as the gate list (R5): permits, carpool crews, bookings and visitors.
+      const rows: AccessRow[] = parks.flatMap((cp) => gateRows(cp.id, date).map((r) => ({ date, carParkId: cp.id, carParkName: cp.name, plate: r.plate, arrival: r.arrival, leaves: r.leaves, part: r.part, space: r.space ?? null, why: r.why, employeeId: r.employeeId, name: r.name, visitor: r.visitor ?? null })));
+      return accessWorkbook(rows, { date, generatedAt: now, company: company.company.name, carParks: parks.map((x) => ({ id: x.id, name: x.name })) });
     },
 
     // A9 and A10 answer from the insights compute (W7) over the mock's current state.
