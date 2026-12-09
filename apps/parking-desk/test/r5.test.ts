@@ -55,7 +55,10 @@ describe('appeal decisions need a confirm (A1-09)', () => {
     expect(appealSentence('rejectAppeal', { request, offer: permit }, 3, 'Garage').en).toBe('On the waitlist.');
     expect(appealSentence('upholdAppeal', { request, offer: permit }, 3, 'Lausanne HQ garage').en).toBe('Granted on appeal: a reserve space at Lausanne HQ garage.');
     expect(appealSentence('upholdAppeal', { request, offer: permit }, 0, 'Lausanne HQ garage').en).toMatch(/first on the waitlist/);
-    expect(appealSentence('upholdAppeal', { request, offer: { type: 'ptSubsidy' } as any }, 0).en).toBe('Granted on appeal.');
+    expect(appealSentence('upholdAppeal', { request, offer: { type: 'ptSubsidy' } as any }, 0).en).toBe('Appeal upheld: the subsidy is granted.');
+    // C2: the offer says what upholding gives.
+    expect(appealSentence('upholdAppeal', { request, offer: { type: 'occasional', appeal: { allowed: true, onUphold: 'grant' } } as any }, 0).en).toBe('Granted on appeal.');
+    expect(appealSentence('upholdAppeal', { request, offer: { ...permit, appeal: { allowed: true, onUphold: 'topOfWaitlist' } } }, 3, 'Lausanne HQ garage').en).toBe('Appeal upheld: you are first on the waitlist.');
   });
 });
 

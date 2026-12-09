@@ -144,8 +144,8 @@ describe('finders', () => {
   });
 
   it('finder conditions are saveable rules with the option thresholds', () => {
-    const r = runFinder('badPt', { ...inp, options: { badPt: { ptCarRatio: 3, ptMin: 90 } } });
-    expect(r.condition).toEqual({ any: [{ field: 'ptCarRatio', op: 'gte', value: 3 }, { field: 'ptMin', op: 'gt', value: 90 }, { field: 'shiftGapMin', op: 'gt', value: 0 }] });
+    const r = runFinder('badPt', { ...inp, options: { badPt: { ptCarRatio: 3, ptMin: 90, minConnections: 2 } } });
+    expect(r.condition).toEqual({ any: [{ field: 'ptCarRatio', op: 'gte', value: 3 }, { field: 'ptMin', op: 'gt', value: 90 }, { field: 'shiftGapMin', op: 'gt', value: 0 }, { field: 'ptConnections', op: 'lt', value: 2 }] });
     expect(r.employeeIds).toEqual(['C']);
   });
 

@@ -6,6 +6,7 @@ import type { CommuteRecord } from '../fixtures.js';
 import type {
   Booking,
   ClockTime,
+  CompanyConfig,
   CompanySettings,
   Employee,
   EmployeeId,
@@ -18,7 +19,8 @@ import type {
   Site,
   SurveyAnswer,
 } from '../types.js';
-import { DEFAULT_INSIGHTS_OPTIONS, withDefaults, type InsightsOptions } from './options.js';
+import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, type InsightsOptions } from './options.js';
+import { ptConnectionsOf } from '../ptFrequency.js';
 
 export interface InsightsInput {
   settings: CompanySettings;
@@ -45,6 +47,8 @@ export interface InsightsInput {
   audience?: 'desk' | 'shared';
   /** Thresholds that are guesses; defaults in DEFAULT_INSIGHTS_OPTIONS. */
   options?: Partial<InsightsOptions>;
+  /** The company's configuration: its bad-PT connection minimum wins over the option's default (C2). */
+  config?: Pick<CompanyConfig, 'badPt'>;
 }
 
 /** What the company pays for, one per person (A10 "allocated"). */
@@ -102,7 +106,7 @@ export interface Context {
 }
 
 export function buildContext(input: InsightsInput): Context {
-  const opts = withDefaults(input.options);
+  const opts = optionsForConfig(input.config, input.options);
   const commuteOf = new Map<string, CommuteRecord>();
   for (const r of input.commutes) commuteOf.set(`${r.employeeId}|${r.siteId}`, r);
   const grantsOf = new Map<string, Grant[]>();
@@ -185,6 +189,7 @@ export function valueOf(field: RuleField, p: Person, o: InsightsOptions): number
     case 'bikeClimbM': return r?.bikeClimbM ?? null;
     case 'homeKm': return r?.homeKm ?? null;
     case 'shiftGapMin': return shiftGapMin(p);
+    case 'ptConnections': return ptConnectionsOf(r)?.count ?? null;
     case 'segment': return r?.segment ?? null;
     case 'siteId': return e.siteId;
     case 'department': return e.department;

@@ -56,16 +56,17 @@ import type {
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
-import { DECIDED, actionRefusal, isAppealable, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, addressOfLabel, type PinWithLabel } from './deskTask.js';
+import { DECIDED, actionRefusal, appealStillOpen, isAppealable, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, addressOfLabel, type PinWithLabel } from './deskTask.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { crewShares } from '../engine/common.js';
 import type { ProcessContext } from '../engine/context.js';
 import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js';
 import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
-import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
+import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { companyConfigOf, quotaRuleOf } from '../config.js';
+import { appealOf, companyConfigOf, quotaRuleOf } from '../config.js';
+import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollRow } from '../report/workbooks.js';
@@ -204,6 +205,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     bookings: state.bookings,
     releases: state.releases,
     today: today(),
+    config: companyConfigOf(company.company),
   });
 
   /** Payroll lines of a month from the mock's state (simplified: CHF 8 a day, 4 a half day). */
@@ -236,6 +238,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       case 'bikeClimbM': return r?.bikeClimbM ?? null;
       case 'homeKm': return r?.homeKm ?? null;
       case 'shiftGapMin': return shiftGapOf(r ?? null, startOf(e, company.sites));
+      case 'ptConnections': return ptConnectionsOf(r ?? null)?.count ?? null;
       case 'segment': return r?.segment ?? null;
       case 'siteId': return e.siteId;
       case 'department': return e.department;
@@ -681,31 +684,30 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
               text = doneText(a, 'held');
               break;
             }
-            if (!isPermitOffer(o)) {
-              give(r);
-              decide(r, 'granted', DECIDED.grantedOnAppeal);
-              text = doneText(a, 'granted');
-              break;
-            }
-            // A reserve space if one is free, else the top of the waitlist (Cyprien, 9 Dec).
+            // What upholding gives follows the offer (C2), as the API.
             const cap = appealCapacity(r);
             const p = period(r);
             const from = p.from > today() ? p.from : today();
             const res = reserveFree(company.pools, state.grants, from, cap.carParkId);
-            if (res.poolId && cap.carParkId) {
+            const outcome = upholdOutcomeOf(o, { reserveFree: res.poolId ? res.free : 0, ...(cap.carParkId ? { carParkId: cap.carParkId } : {}) });
+            if (outcome === 'grant' || outcome === 'subsidy') {
+              give(r);
+              decide(r, 'granted', upholdSentence(outcome, o));
+              text = doneText(a, outcome === 'subsidy' ? 'subsidy' : 'granted');
+            } else if (outcome === 'reserve' && res.poolId && cap.carParkId) {
               const cpName = company.carParks.find((x) => x.id === cap.carParkId)?.name ?? cap.carParkId;
               state.grants.push({ id: `G-${r.id}-appeal`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind: 'permit', carParkId: cap.carParkId, poolId: res.poolId, from, to: p.to });
-              decide(r, 'granted', DECIDED.reserve(cpName));
+              decide(r, 'granted', upholdSentence(outcome, o, cpName));
               text = doneText(a, 'reserve', { carPark: cpName });
             } else {
-              const sentence = DECIDED.appealTop;
+              const sentence = upholdSentence('waitlistTop', o);
               const top = topOfWaitlist(r, state.requests, sentence);
               for (const x of top.shifted) Object.assign(state.requests.find((y) => y.id === x.id)!, x);
               const ri = state.rounds.findIndex((x) => x.id === r.roundId);
               if (ri >= 0) state.rounds[ri] = roundWaitlistWithTop(state.rounds[ri]!, top.request.placement!);
               Object.assign(r, top.request);
               decide(r, 'waitlisted', sentence);
-              text = doneText(a, 'waitlist');
+              text = doneText(a, appealOf(o).onUphold === 'reserveSpace' ? 'waitlist' : 'waitlistTop');
             }
             break;
           }
@@ -1099,7 +1101,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const r = runFinder(fid, insightsInput(), siteId ? { siteId } : {});
         return { campaign: { id, name, employeeIds: r.employeeIds } };
       }
-      const rule = { id, name, condition: finderCondition(fid, DEFAULT_INSIGHTS_OPTIONS), finderId: fid };
+      const rule = { id, name, condition: finderCondition(fid, optionsForConfig(companyConfigOf(company.company))), finderId: fid };
       company.savedRules.push(rule);
       return { rule };
     },
@@ -1408,6 +1410,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (r.dates?.length) throw new HttpError(409, 'notAppealable', 'A day request cannot be appealed: book another day');
       if (!isAppealable(offerById.get(r.offerId)!)) throw new HttpError(409, 'notAppealable', 'This offer has no appeal: ask again instead');
       if (r.late || (r.placement?.tierId === null && r.placement.key === '–')) throw new HttpError(409, 'notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
+      if (!appealStillOpen(offerById.get(r.offerId)!, r, today())) throw new HttpError(409, 'appealClosed', 'The time to appeal this decision is over');
       r.appeal = { at: now, text: c.body.text, proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)) };
       r.status = 'needsCheck';
       r.inbox = ['appeal'];
