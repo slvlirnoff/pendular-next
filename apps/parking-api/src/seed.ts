@@ -13,7 +13,7 @@
  */
 import type { RuleSubject } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
-import type { Booking, Employee, Grant, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
+import type { Booking, CarpoolCrew, Employee, Grant, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
 import { COLLECTIONS, type Snapshot } from './state.js';
 import { L, addDays, at, clone, days, isWorkingDay, nextWorkingDay, previousWorkingDay, rng, vaudHolidays } from './util.js';
 import { evaluate, placementSentence, rankInTier } from '@pareto/parking';
@@ -291,6 +291,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.bookings = bookings;
   coll.releases = releases;
   coll.survey = s.survey;
+  coll.crews = (s as { crews?: CarpoolCrew[] }).crews ?? [];
   // T11: seeded proofs open a sample PDF (made on the fly by GET /api/files/:id).
   for (const r of requests) {
     r.proofs = r.proofs.map((p) => withSampleFile(p, sampleFileUrl));
@@ -306,5 +307,5 @@ export function buildSeed(fx: Fixtures): Snapshot {
  */
 export function seedFileOf(fx: Fixtures): Fixtures['seed'] {
   const c = buildSeed(fx).collections;
-  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey };
+  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey, ...(c.crews.length ? { crews: c.crews } : {}) } as Fixtures['seed'];
 }

@@ -153,16 +153,6 @@ group('monthly permits', () => {
 group('rounds: pins, car parks, crews', () => {
   const by = { reason: 'test', by: 'desk-mobility', at: '2026-11-14T10:00:00+01:00' };
 
-  it('a crew with one pinned member takes one space, reserved before the tiers', () => {
-    const people = [{ id: 'S', ratio: 1 }, { id: 'L', ratio: 1 }, { id: 'X', ratio: 3 }];
-    const crew = (a: string, b: string) => request(a, 'yearly', { carpool: { partners: [{ employeeId: b, confirmed: true }] } });
-    const r = round([tier('t1')], { capacity: 2, overrides: [{ employeeId: 'S', action: 'pinIn', ...by }] });
-    const res = runTieredRound(r, [crew('S', 'L'), crew('L', 'S'), request('X', 'yearly')], context({ people }));
-    const f = finalPlacements(res);
-    expect([f.get('S')!.granted, f.get('L')!.granted, f.get('X')!.granted]).toEqual([true, true, true]);
-    expect(f.get('L')!.note).toContain(NOTE.pinnedIn);
-  });
-
   it('pinned or moved people in no tier are granted, listed apart', () => {
     const people = [{ id: 'A', ratio: 1 }, { id: 'B', ratio: 3 }];
     const r = round([tier('t1', { who: { field: 'ptCarRatio', op: 'gte', value: 2 } })], { capacity: 1, overrides: [{ employeeId: 'A', action: 'pinIn', ...by }] });
@@ -180,17 +170,6 @@ group('rounds: pins, car parks, crews', () => {
     const r = round([tier('t1', { poolIds: ['g-yearly', 'h-yearly'] })], { carParkIds: ['g', 'h'] });
     const res = runTieredRound(r, [request('A', 'yearly', { carParkId: 'h' })], context({ people }));
     expect(finalPlacements(res).get('A')).toMatchObject({ poolId: 'h-yearly', carParkId: 'h' });
-  });
-
-  it('partners the round did not group get their own space at the normal price', () => {
-    const people = [{ id: 'S', ratio: 3, dept: 'X' }, { id: 'L', ratio: 2.5 }];
-    const crew = (a: string, b: string) => request(a, 'yearly', { carpool: { partners: [{ employeeId: b, confirmed: true }] } });
-    const tiers = [tier('t1', { who: { field: 'department', op: 'eq', value: 'X' } }), tier('t2')];
-    const out = publishRound(round(tiers), [crew('S', 'L'), crew('L', 'S')], context({ people }));
-    expect(out.flatMap((x) => x.grants).map((g) => [g.employeeId, g.kind, g.space, g.priceChf])).toEqual([
-      ['S', 'permit', '-1/001', 110],
-      ['L', 'permit', '-1/002', 110],
-    ]);
   });
 
   it('the department floor keeps tier totals right when a swap crosses tiers', () => {

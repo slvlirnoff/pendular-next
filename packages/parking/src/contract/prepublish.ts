@@ -22,7 +22,8 @@ export const isLateFor = (r: ParkingRequest, round: Pick<Round, 'kind' | 'closes
 
 /** A carpool request one partner has neither confirmed nor declined yet. */
 export const isCarpoolPending = (r: ParkingRequest): boolean =>
-  LIVE.includes(r.status) && !!r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt);
+  // K2: the driver's request waits for a passenger (inbox carpoolPartner); older requests list partners.
+  LIVE.includes(r.status) && (r.inbox.includes('carpoolPartner') || !!r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt));
 
 /** A request for the round's car parks (or any) over part of the period the round covers. */
 const overlaps = (r: ParkingRequest, round: Round): boolean =>
@@ -80,8 +81,8 @@ export function prepublishCheck(round: Round, requests: ParkingRequest[], nameOf
     ...requests.filter((r) => people.has(r.employeeId) && hasOpenAppeal(r) && once('openAppeal', r)).map((r) => item('openAppeal', r, 'Open appeal: decide it first, the round leaves it as it is')),
     // Carpool requests waiting for a partner that touch the round: someone in it, or the same car parks and period (a crew takes spaces too).
     ...requests
-      .filter((r) => isCarpoolPending(r) && (people.has(r.employeeId) || r.carpool!.partners.some((p) => people.has(p.employeeId)) || overlaps(r, round)) && once('carpoolPending', r))
-      .map((r) => item('carpoolPending', r, 'Carpool partner has not confirmed: the round leaves the request as it is')),
+      .filter((r) => isCarpoolPending(r) && (people.has(r.employeeId) || (r.carpool?.partners ?? []).some((p) => people.has(p.employeeId)) || overlaps(r, round)) && once('carpoolPending', r))
+      .map((r) => item('carpoolPending', r, 'Carpool passenger has not confirmed: the round leaves the request as it is')),
     ...inRound.filter((r) => r.inbox.includes('proofToCheck') && once('proofToCheck', r)).map((r) => item('proofToCheck', r, 'Proof to check: without it the request stays to check')),
     ...late.map((r, i) => item('lateRequest', r, `Late request: end of the waitlist (${i + 1} of ${late.length})`, { n: i + 1, of: late.length })),
   ];

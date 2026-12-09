@@ -142,8 +142,8 @@ export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { rea
   const needs = REASON_OF_ACTION[action];
   if (needs && !r.inbox.includes(needs)) return `${action} answers ${needs}, which this request is not waiting for`;
   if (action === 'grant' && r.status === 'granted' && !r.inbox.length) return 'Already granted';
-  // The desk never confirms for a partner (B2-04): the crew is granted once every partner said yes.
-  if (action === 'grant' && r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt)) return 'Carpool partners have not confirmed yet: only they can confirm. Remind them instead.';
+  // The desk never confirms for a passenger (B2-04): the crew is granted once one passenger said yes (K2: inbox carpoolPartner until then).
+  if (action === 'grant' && (r.inbox.includes('carpoolPartner') || r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt))) return 'Carpool partners have not confirmed yet: only they can confirm. Remind them instead.';
   if ((action === 'allowOverQuota' || action === 'refuseDays') && body.days?.some((d) => !(r.dates ?? []).includes(d))) return 'days must be days of the request';
   // R1: a day is decided once (A5-02); withdraw a granted day through Withdraw.
   if ((action === 'allowOverQuota' || action === 'refuseDays') && bookings) {

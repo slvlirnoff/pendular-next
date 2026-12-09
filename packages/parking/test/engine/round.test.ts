@@ -172,28 +172,6 @@ group('tiered round, mechanics', () => {
     expect(second!.sentence.en).toBe('You are in tier 1, rank 2, the cut-off was rank 1, score 50.');
   });
 
-  it('carpool crews take one space together and are capped in crews', () => {
-    const people = [{ id: 'S', ratio: 2 }, { id: 'L', ratio: 2.4 }, { id: 'X', ratio: 2.2 }, { id: 'Y', ratio: 2.1 }];
-    const crew = (a: string, b: string) => request(a, 'yearly', { carpool: { partners: [{ employeeId: b, confirmed: true }] } });
-    const reqs = [crew('S', 'L'), crew('L', 'S'), crew('X', 'Y'), crew('Y', 'X')];
-    const t3 = tier('t3', { who: { field: 'carpoolConfirmed', op: 'isTrue' }, poolIds: ['g-carpool', 'g-yearly'], cap: { crews: 1 } });
-    const res = runTieredRound(round([t3, tier('t4')], { capacity: 5 }), reqs, context({ people }));
-    const t = res.tiers[0]!;
-    expect(t.placements.map((p) => [p.employeeId, p.rank, p.granted, p.poolId ?? null])).toEqual([
-      ['L', 1, true, 'g-carpool'],
-      ['S', 1, true, 'g-carpool'],
-      ['X', 2, false, null],
-      ['Y', 2, false, null],
-    ]);
-    expect(t.placements[0]!.note).toBe('crew L + S');
-    // The other crew falls to the next tier together and shares one space there (granted counts people).
-    expect(res.tiers[1]!.placements.map((p) => [p.employeeId, p.rank, p.granted])).toEqual([
-      ['X', 1, true],
-      ['Y', 1, true],
-    ]);
-    expect(res.ownPools).toEqual({ 'g-carpool': 1 });
-  });
-
   it('pin in, pin out and move car park', () => {
     const people = crowd('P', 5, 3);
     const ctx = context({ people });
@@ -307,20 +285,6 @@ group('publish', () => {
     expect(by.B!.request.placement).toMatchObject({ tierId: null, rank: 1 });
     expect(by.NEAR!.request.status).toBe('refused');
     expect(by.NEAR!.request.decision!.sentence.en).toBe('Refused: Distance from home over 3 km (you: 1 km).');
-  });
-
-  it('gives a crew one named space, the carpool price split evenly', () => {
-    const people = [{ id: 'S', ratio: 2 }, { id: 'L', ratio: 2.4 }];
-    const crew = (a: string, b: string) => request(a, 'yearly', { carpool: { partners: [{ employeeId: b, confirmed: true }] } });
-    const reqs = [crew('S', 'L'), crew('L', 'S')];
-    const ctx = context({ people });
-    const out = publishRound(round([tier('t1', { poolIds: ['g-yearly'] })]), reqs, ctx);
-    const g = out.flatMap((x) => x.grants);
-    expect(g.map((x) => [x.employeeId, x.kind, x.space, x.priceChf, x.crew])).toEqual([
-      ['S', 'carpoolPermit', '-1/001', 27.5, ['L', 'S']],
-      ['L', 'carpoolPermit', '-1/001', 27.5, ['L', 'S']],
-    ]);
-    expect(g[0]!.crewShares).toEqual([{ employeeId: 'L', priceShareChf: 27.5 }, { employeeId: 'S', priceShareChf: 27.5 }]);
   });
 
   it('flags a tie at the cut-off in the inbox', () => {

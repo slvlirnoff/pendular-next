@@ -34,9 +34,38 @@ export {
 } from './engine/rules.js';
 
 // Processes
-export { crewShares } from './engine/common.js';
-export { DESK_REVIEW_WORKING_DAYS, carpoolCrew, promoteWaitlist, runCheckFirst, runDeskReview, runFirstCome, runInstant, runRoute } from './engine/processes.js';
+export { DESK_REVIEW_WORKING_DAYS, runCarpool, promoteWaitlist, runCheckFirst, runDeskReview, runFirstCome, runInstant, runRoute } from './engine/processes.js';
 export { BIKE_ITEM_CAP, backToRound, invoiceOf, itemCapOf, lastDayHeld, oneOffPeriod, roundOf, routeOf, type ProofTiming, type RouteKind } from './engine/routing.js';
+
+// Carpool (K2): driver-led crews
+export {
+  aboard,
+  carpoolConfigOf,
+  crewGrants,
+  grantCrew,
+  crewOf,
+  crewStatusOn,
+  deskCrewRow,
+  displayNameOf,
+  driverRateChf,
+  driverVehicle,
+  holdingSeat,
+  isLiveCrew,
+  joinGranted,
+  leaveCrew,
+  matchesOf,
+  matchIdOf,
+  matchTarget,
+  myCrewView,
+  passengerGivesUp,
+  passengerSeatsOf,
+  profileProblems,
+  settleCrew,
+  spacesFreedOf,
+  standardOfferFor,
+  type CarpoolConfig,
+  type MatchWorld,
+} from './engine/carpool.js';
 
 // Tiered rounds, daily round, publish, what-if
 export {

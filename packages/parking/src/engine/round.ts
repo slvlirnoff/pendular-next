@@ -36,7 +36,6 @@ import type {
 import {
   chf,
   consumeRelease,
-  crewShares,
   decide,
   generalCategory,
   giveUp,
@@ -54,6 +53,7 @@ import {
 } from './common.js';
 import type { ProcessContext, ProcessResult, RuleSubject } from './context.js';
 import { addDays } from './dates.js';
+import { aboard, grantCrew } from './carpool.js';
 import { lotteryNumber } from './lottery.js';
 import { evaluate, fieldValue, formatValue, passes } from './rules.js';
 import { each, L, num } from './text.js';
@@ -234,10 +234,12 @@ function unitsOf(cands: Cand[]): Unit[] {
   return units;
 }
 
-function crewKeyOf(r: ParkingRequest): string | null {
-  const p = r.carpool?.partners ?? [];
-  if (p.length === 0 || !p.every((x) => x.confirmed)) return null;
-  return [r.employeeId, ...p.map((x) => x.employeeId)].sort().join('+');
+/**
+ * Units of several requests sharing one space are gone with K2: a crew is one request, the
+ * driver's, with its passengers in `ctx.crews`. Kept as a hook so `unitsOf` stays unchanged.
+ */
+function crewKeyOf(_r: ParkingRequest): string | null {
+  return null;
 }
 
 // --- Candidates ----------------------------------------------------------------------------------
@@ -857,10 +859,8 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
   const day = today(ctx);
   const poolById = new Map(ctx.pools.map((p) => [p.id, p]));
   const takenSpaces = new Set(ctx.grants.filter((g) => g.space && (g.endedOn ?? g.to) >= round.covers.from && g.from <= round.covers.to).map((g) => `${g.poolId}|${g.space}`));
-  const carpoolOffer = ctx.offers.find((o) => o.type === 'carpool');
   // Released spaces of the day, as the bookings leave them (a half reused, the other half free).
   const freeReleases = ctx.releases.filter((r) => r.date === date && !r.undoneAt && !r.rebookedBy && round.carParkIds.includes(r.carParkId));
-  const crewSpace = new Map<string, string>();
   // Daily round: the general pool's spaces go first, released spaces only once those are used up.
   const poolLeft: Record<Part, number> = { am: round.capacity, pm: round.capacity };
 
@@ -918,35 +918,34 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       out.push({ request: decide(base, now, 'granted', p.sentence, { placement: p, inbox }), grants: [], bookings: [booking], releases });
       continue;
     }
-    // A crew is one the round grouped (same tier, one unit), not just partners who declared it.
-    const grouped = /(^|; )crew /.test(p.note ?? '');
-    const crew = grouped ? crewKeyOf(r)?.split('+') : undefined;
-    const shareKey = crew ? `${p.tierId}|${p.poolId}|${crew.join('+')}` : undefined;
-    let space = shareKey ? crewSpace.get(shareKey) : undefined;
-    if (!space && pool?.namedSpaces) {
+    let space: string | undefined;
+    if (pool?.namedSpaces) {
       space = pool.namedSpaces.find((x) => !takenSpaces.has(`${pool.id}|${x}`));
-      if (space) {
-        takenSpaces.add(`${pool.id}|${space}`);
-        if (shareKey) crewSpace.set(shareKey, space);
-      }
+      if (space) takenSpaces.add(`${pool.id}|${space}`);
     }
-    const price = crew && carpoolOffer ? priceFor(carpoolOffer, carParkId) : priceFor(offer, carParkId);
+    const dueOn = round.kind === 'yearly' ? addDays(day, ctx.settings.acceptWithinDays) : undefined;
+    // K2: a driver's request with a crew that has a riding passenger gets the carpool permit (carpool
+    // rate, no split) and the passengers their grants.
+    const crew = r.crewId ? ctx.crews?.find((c) => c.id === r.crewId) : undefined;
+    if (crew && aboard(crew).length) {
+      const res = grantCrew(r, offer, crew, { id: `G-${round.id}-${r.employeeId}`, from: round.covers.from, to: round.covers.to, ...(carParkId ? { carParkId } : {}), ...(p.poolId ? { poolId: p.poolId } : {}), ...(space ? { space } : {}) }, ctx);
+      out.push({ ...res, request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }) });
+      continue;
+    }
+    const price = priceFor(offer, carParkId);
     const grant: Grant = {
       id: `G-${round.id}-${r.employeeId}`,
       requestId: r.id,
       employeeId: r.employeeId,
       offerId: round.offerId,
-      kind: crew ? 'carpoolPermit' : 'permit',
+      kind: 'permit',
       from: round.covers.from,
       to: round.covers.to,
       ...(carParkId ? { carParkId } : {}),
       ...(p.poolId ? { poolId: p.poolId } : {}),
       ...(space ? { space } : {}),
-      // A crew shares one space and splits its price evenly (each member's grant carries its share).
-      ...(price !== undefined ? { priceChf: crew ? crewShares(crew, price).find((x) => x.employeeId === r.employeeId)?.priceShareChf ?? chf(price / crew.length) : chf(price) } : {}),
-      ...(crew ? { crew, ...(price !== undefined ? { crewShares: crewShares(crew, price) } : {}) } : {}),
+      ...(price !== undefined ? { priceChf: chf(price) } : {}),
     };
-    const dueOn = round.kind === 'yearly' ? addDays(day, ctx.settings.acceptWithinDays) : undefined;
     const ended = giveUp(r.employeeId, offer, round.covers.from, round.covers.to, ctx);
     out.push({
       request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }),

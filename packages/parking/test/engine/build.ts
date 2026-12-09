@@ -6,6 +6,7 @@ import type { CommuteRecord } from '../../src/fixtures.js';
 import { subjectFor, type ProcessContext } from '../../src/process.js';
 import type {
   Booking,
+  CarpoolCrew,
   CompanySettings,
   Employee,
   ExclusivityGroup,
@@ -171,10 +172,10 @@ export const OFFERS: Offer[] = [
     description: t(''),
     siteIds: ['hq'],
     carParkIds: ['g'],
-    eligibility: { all: [{ field: 'carpoolConfirmed', op: 'isTrue' }] },
+    eligibility: { all: [{ field: 'homeKm', op: 'gt', value: 3 }, { field: 'carpoolConfirmed', op: 'isTrue' }] },
     exclusivityGroupId: 'main',
     price: { unit: 'month', chf: 55 },
-    process: 'instant',
+    process: 'firstCome',
     calendar: { period: 'calendarYear' },
     documents: [],
     declaredFields: ['carpoolConfirmed'],
@@ -253,6 +254,10 @@ export interface World {
   bookings?: Booking[];
   releases?: Release[];
   now?: string;
+  /** Carpool crews (K2). */
+  crews?: CarpoolCrew[];
+  /** Exclusivity groups instead of GROUPS. */
+  groups?: ExclusivityGroup[];
   /** Checked declared fields per employee. */
   checked?: Record<string, Partial<Record<string, boolean>>>;
 }
@@ -268,7 +273,8 @@ export function context(w: World): ProcessContext {
       { id: 'h', siteId: 'hq', name: 'Annex', address: '', location: { lat: 46.5, lon: 6.6 }, kind: 'rented', accessHours: '24h', totalSpaces: 10, walkToSiteMin: 6 },
     ],
     pools: POOLS,
-    groups: GROUPS,
+    groups: w.groups ?? GROUPS,
+    crews: w.crews ?? [],
     grants: w.grants ?? [],
     bookings: w.bookings ?? [],
     releases: w.releases ?? [],

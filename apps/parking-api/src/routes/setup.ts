@@ -5,6 +5,7 @@ import { RULE_FIELDS } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
 import { HttpError, badRequest, notFound, type Service } from '../service.js';
 import type { Handlers } from './router.js';
+import { carpool } from '../domain/carpool.js';
 
 const slug = (s: string) =>
   s
@@ -92,6 +93,8 @@ export const setupRoutes: Handlers = {
   'POST /api/demo/clock': ({ svc, body }) => {
     if (typeof body?.now !== 'string') badRequest('now is required');
     const ran = svc.setClock(body.now);
+    // K2: a carpool grace period that ran out moves the driver to the standard price.
+    carpool(svc).settle();
     return { now: svc.now, ran };
   },
   'GET /api/me': ({ who }) => {

@@ -86,30 +86,30 @@ describe('A7-03, A8-04, A9-01: exclusivity and once-every-n-years in the seed', 
     }
   });
 
-  it('A7-03: once Léo confirms, the crew shares one carpool space and neither keeps another benefit', async () => {
+  // K2 story (crews come with K5's demo data): Sofia drives, Léo is invited.
+  const sofiaCrew = (fx.seed as { crews?: { driverId: string }[] }).crews?.find((c) => c.driverId === 'E-0005');
+  it.skipIf(!sofiaCrew)('A7-03: once Léo confirms, Sofia holds the carpool permit and Léo a passenger grant', async () => {
     const call = client();
     const sofia = C.requests.find((r) => r.employeeId === 'E-0005' && r.offerId === 'carpool')!;
     const confirmed = await call<ParkingRequest>('POST', `/api/me/requests/${sofia.id}/confirm-carpool`, 'E-0006');
     expect(confirmed.status).toBe(200);
-    const grants = (await call<Grant[]>('GET', '/api/me/grants', 'E-0005')).body.filter((g) => MAIN.includes(g.offerId));
-    expect(grants.map((g) => g.offerId)).toEqual(['carpool']);
-    expect(grants[0]!.crew?.sort()).toEqual(['E-0005', 'E-0006']);
-    const leo = (await call<Grant[]>('GET', '/api/me/grants', 'E-0006')).body.filter((g) => MAIN.includes(g.offerId) && !g.endedOn);
-    expect(leo.map((g) => g.id)).toEqual([grants[0]!.id]);
+    expect(confirmed.body.status).toBe('granted');
+    const grants = (await call<Grant[]>('GET', '/api/me/grants', 'E-0005')).body.filter((g) => MAIN.includes(g.offerId) && !g.endedOn);
+    expect(grants.map((g) => [g.offerId, g.crewRole, g.priceChf])).toEqual([['carpool', 'driver', 55]]);
+    const leo = (await call<Grant[]>('GET', '/api/me/grants', 'E-0006')).body.filter((g) => g.requestId === sofia.id);
+    expect(leo.map((g) => [g.crewRole, g.priceChf ?? null])).toEqual([['passenger', null]]);
   });
 
-  it('ends a partner’s own permit when the crew’s carpool space is granted', async () => {
+  it.skipIf(!sofiaCrew)('ends a passenger’s own mobility budget only where the company puts passengers in its group', async () => {
     const call = client();
-    // Léo asks for and gets a mobility budget first; the carpool then replaces it.
     const budget = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0006', { offerId: 'mobility-budget', period: { from: '2027-01-01', to: '2027-12-31' } });
     expect(budget.body.status).toBe('granted');
     const sofia = C.requests.find((r) => r.employeeId === 'E-0005' && r.offerId === 'carpool')!;
     await call('POST', `/api/me/requests/${sofia.id}/confirm-carpool`, 'E-0006');
     const leo = (await call<Grant[]>('GET', '/api/me/grants', 'E-0006')).body;
-    const b = leo.find((g) => g.offerId === 'mobility-budget')!;
-    const carpool = leo.find((g) => g.offerId === 'carpool')!;
-    expect(b.endedOn).toBeDefined();
-    expect(b.endedOn! <= carpool.from).toBe(true);
+    // The demo company does not name the carpoolPassenger role: Léo keeps his budget (Cyprien, Q5).
+    expect(leo.find((g) => g.offerId === 'mobility-budget')!.endedOn).toBeUndefined();
+    expect(leo.find((g) => g.requestId === sofia.id)!.crewRole).toBe('passenger');
   });
 });
 

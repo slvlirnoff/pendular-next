@@ -10,6 +10,7 @@ import type { CommuteRecord } from '@pareto/parking/fixtures';
 import type { UploadColumn } from '@pareto/parking/contract';
 import type {
   Booking,
+  CarpoolCrew,
   CarPark,
   Company,
   DeskUser,
@@ -102,6 +103,8 @@ export interface Collections {
   savedTrips: SavedTrip;
   savedPareto: SavedPareto;
   files: FileRecord;
+  /** Carpool crews (K2). */
+  crews: CarpoolCrew;
 }
 
 export type CollectionName = keyof Collections;
@@ -126,6 +129,7 @@ export const COLLECTIONS: CollectionName[] = [
   'savedTrips',
   'savedPareto',
   'files',
+  'crews',
 ];
 
 /** The key of a document in its collection. */

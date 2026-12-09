@@ -79,7 +79,8 @@ export function subjectFor(args: {
   if (request) subject.request = request;
   if (offers) {
     const type = new Map<string, OfferType>(offers.map((o) => [o.id, o.type]));
-    const holds = (...t: OfferType[]) => grants.some((g) => t.includes(type.get(g.offerId) as OfferType));
+    // A carpool passenger's grant holds no space: it is not a permit (K2).
+    const holds = (...t: OfferType[]) => grants.some((g) => g.crewRole !== 'passenger' && t.includes(type.get(g.offerId) as OfferType));
     subject.holdings = {
       holdsPermit: holds('yearlyPermit', 'monthlyPermit', 'carpool'),
       holdsPtSubsidy: holds('ptSubsidy'),
@@ -94,6 +95,8 @@ function declared(s: RuleSubject): DeclaredFields {
 }
 
 function carpoolPartners(s: RuleSubject): { employeeId: string; confirmed: boolean }[] {
+  // K2: a driver-led crew; passengers who declined, left or were removed are not in it.
+  if (s.crew) return s.crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited').map((p) => ({ employeeId: p.employeeId, confirmed: p.state === 'confirmed' }));
   // A partner who declined is not in the crew any more.
   if (s.request?.carpool) return s.request.carpool.partners.filter((p) => !p.declinedAt);
   return (declared(s).carpoolPartnerIds ?? []).map((employeeId) => ({ employeeId, confirmed: false }));
@@ -159,6 +162,8 @@ function rawValue(field: RuleField, s: RuleSubject): FieldValue {
       return declared(s).dependants ?? 0;
     case 'carpoolConfirmed': {
       const p = carpoolPartners(s);
+      // K2: a crew counts once one passenger confirmed (Cyprien, 9 Dec); others join later.
+      if (s.crew) return p.some((x) => x.confirmed);
       return p.length > 0 && p.every((x) => x.confirmed);
     }
     case 'businessCarUse':
@@ -175,7 +180,7 @@ function rawValue(field: RuleField, s: RuleSubject): FieldValue {
 function holding(field: HoldingField, s: RuleSubject): boolean {
   const h = s.holdings?.[field];
   if (h !== undefined) return h;
-  if (field === 'holdsPermit') return s.grants.some((g) => g.kind === 'permit' || g.kind === 'carpoolPermit');
+  if (field === 'holdsPermit') return s.grants.some((g) => (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger');
   if (field === 'holdsBudget') return s.grants.some((g) => g.kind === 'budget');
   return s.grants.some((g) => g.kind === 'subsidy' && /pt/i.test(g.offerId));
 }

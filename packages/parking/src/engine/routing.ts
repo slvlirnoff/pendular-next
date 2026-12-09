@@ -15,7 +15,7 @@ import { proofTimingOf } from '../config.js';
  * - instantSpotCheck: granted at once; the desk may check the receipt afterwards (PT pass)
  * - deskChecksFirst: the desk checks the document, then grants (bike invoice)
  * - deskReview: the desk decides (manual process)
- * - partners: carpool partners confirm first, then it is granted at once if the rules fit
+ * - partners: a carpool permit waits for one passenger to confirm, then takes a free space or the waitlist (K2)
  */
 export type RouteKind = 'round' | 'lateWaitlist' | 'firstCome' | 'instant' | 'instantSpotCheck' | 'deskChecksFirst' | 'deskReview' | 'partners';
 
@@ -35,6 +35,7 @@ export function routeOf(offer: Pick<Offer, 'type' | 'process' | 'documents' | 'p
     if (r.inbox.includes('manualProcess')) return 'deskReview';
     if (r.late) return 'lateWaitlist';
   }
+  if (offer.type === 'carpool' && offer.process !== 'tieredRound') return 'partners';
   switch (offer.process) {
     case 'tieredRound':
       return 'round';
@@ -43,7 +44,6 @@ export function routeOf(offer: Pick<Offer, 'type' | 'process' | 'documents' | 'p
     case 'deskReview':
       return 'deskReview';
     case 'instant':
-      if (offer.type === 'carpool') return 'partners';
       if (!offer.documents.length) return 'instant';
       return proofTimingOf(offer) === 'before' ? 'deskChecksFirst' : 'instantSpotCheck';
   }
