@@ -126,6 +126,34 @@ the task. The task writes the real handler in its own routes file and deletes it
 | 10 | Messages: `RequestMessage { id, requestId, from: desk/employee, by, at, kind: text/askDocument/offerSpace/clarify, body, attachments?, document?, proposal?, answer?, readAt? }`; `ParkingRequest.waitingOn: desk/employee/null`; unread counts `Inbox.unreadMessages`, `InboxItem.unread/waitingOn`, `HomeView.unreadMessages/waitingOnMe`, `MyRequest.unread/waitingOn`; `MessageThread` | types, dto, routes below | T18 |
 | 11 | Pre-publish check: `PrepublishCheck` (open appeals of people in the round, pending carpools, proofs to check, late requests, each with a link) and `PublishBody { simulationId, capacity, policy, overrides, confirmOpenItems }`; `Simulation.simulationId`, `RoundResult.simulationId`, `RoundResult.late`, `ParkingRequest.late` | dto, types, `contract/prepublish.ts` (shared by API and mock) | T2 |
 
+## One company configuration (C1, 9 Dec 2026)
+
+`Company.config` (`CompanyConfig`) is the **only** copy of every company rule; read it with
+`companyConfigOf(company)` (fills optional values with `TOOL_DEFAULTS`, cached per company object).
+`Company.settings` is deprecated: all its fields are optional and only read for files written
+before C1. What moved and where it is read:
+
+- `ProcessContext.config` replaces `settings`; `InsightsInput.config` too. Subjects get `config`
+  (`subjectFor({ …, config })`) for the exclusion zone, shift buffer and trusted declarations.
+- New rule field `outsideExclusionZone` (access): home farther than `exclusionZone.maxKm` or more
+  than `maxPtMin` by PT. The yearly and monthly permits' eligibility name it instead of copying
+  the numbers.
+- Working days: `workCalendar(config, siteId?)` (`calendar.ts`) = `workdays` + canton holidays
+  (`holidayCalendar.canton`, per site in `bySite`, `cantonHolidays()` for VD, GE, NE, FR, BE, ZH,
+  BS, TI; federal days otherwise) + `closingDays`. Engine (release days, daily round time, desk due
+  dates), API (`svc.holidays` is the calendar) and mock all count with it.
+- Time zone: `tzOffset(date, time, config.timezone)`; the API helper `at()` follows `setTimeZone()`.
+- Offers are looked up by type (`offerOfType`), never by a demo id. The PT subsidy's share and cap
+  live only on its offer; the bike's per-item caps in `Offer.subsidy.itemCaps`.
+- Values the configuration owns are put on served offers by `offersWithConfig` (daily round time
+  on the occasional offer, release credit on the release offer); they are not stored on offers.
+- `visitor.billing`: `hostCostCentre` (a ledger line to the host's cost centre), `free` (a CHF 0
+  line), `notTracked` (no line).
+- HR fields: `hiddenRuleFields(config)` hides rule fields whose HR data the company lacks
+  (`hrFields[key].source = 'none'`, or left out once any field is mapped).
+- Additive type changes: `OfferSubsidy.itemCaps`, `per: 'day'`, `CompanyConfig.carpool.crewMax`,
+  `holidayCalendar.closingDays`, `badPt.noUsablePtRatio`, `shuttle`, `geocoders`.
+
 ## Routes by screen
 
 A route used by several screens is listed under each.
@@ -320,7 +348,7 @@ Writes marked with a task are in `PENDING_ROUTES` until that task lands.
 
 | Route | What | Task |
 |---|---|---|
-| `GET /api/company/config` | The company configuration; `source: derived` until C1 stores it | C1 |
+| `GET /api/company/config` | The company configuration, `source: company` (stored in `Company.config` since C1; `derived` only for files from before C1). Desk page A11 `#company` lists it read-only with each value's source | C1 |
 | `PUT /api/company/config` | Save the configuration (onboarding) | T16 |
 | `GET /api/me/carpool/profile` | My carpool opt-in profile, or null | K2 |
 | `PUT /api/me/carpool/profile` | Opt in or out, role, days, windows, pick-up | K2 |

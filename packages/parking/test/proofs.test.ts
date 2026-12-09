@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { applyProofFacts, base64Size, fromBase64, payableFor, proofFactsProblem, samplePdf, sniffMime, textPdf, toBase64, withSampleFile } from '../src/proofs.js';
 import type { Offer, Proof } from '../src/types.js';
 
-const bike: Pick<Offer, 'type' | 'subsidy'> = { type: 'bikeSubsidy', subsidy: { capChf: 600, per: 'purchase', everyYears: 3 } };
+const bike: Pick<Offer, 'type' | 'subsidy'> = { type: 'bikeSubsidy', subsidy: { capChf: 600, per: 'purchase', everyYears: 3, itemCaps: { bike: 300 } } };
 const pt: Pick<Offer, 'type' | 'subsidy'> = { type: 'ptSubsidy', subsidy: { pct: 50, capChf: 600, per: 'year' } };
 const proof: Proof = { id: 'P-3', kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: '2026-12-08T19:02:00+01:00' };
 
@@ -12,6 +12,12 @@ describe('payableFor', () => {
     expect(payableFor(bike, { amountChf: 3290, item: 'ebike' })).toMatchObject({ chf: 600, capped: true, capChf: 600 });
     expect(payableFor(bike, { amountChf: 890, item: 'bike' })).toMatchObject({ chf: 300, capped: true, capChf: 300 });
     expect(payableFor(bike, { amountChf: 250, item: 'bike' })).toMatchObject({ chf: 250, capped: false });
+  });
+  it('takes the item caps from the offer (C1), none in code', () => {
+    const noItemCaps: Pick<Offer, 'type' | 'subsidy'> = { type: 'bikeSubsidy', subsidy: { capChf: 600, per: 'purchase', everyYears: 3 } };
+    expect(payableFor(noItemCaps, { amountChf: 890, item: 'bike' })).toMatchObject({ chf: 600, capped: true, capChf: 600 });
+    const lower: Pick<Offer, 'type' | 'subsidy'> = { type: 'bikeSubsidy', subsidy: { capChf: 600, per: 'purchase', everyYears: 3, itemCaps: { bike: 200 } } };
+    expect(payableFor(lower, { amountChf: 890, item: 'bike' })).toMatchObject({ chf: 200, capChf: 200 });
   });
   it('pays half a PT pass up to 600', () => {
     expect(payableFor(pt, { amountChf: 890 })).toMatchObject({ chf: 445, beforeCapChf: 445, pct: 50, capped: false });

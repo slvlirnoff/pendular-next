@@ -29,7 +29,7 @@ export const pendingPartners = (r: ParkingRequest) => (r.carpool?.partners ?? []
 export function checkPartners(svc: Service, e: Employee, ids: unknown): void {
   if (ids === undefined) return;
   if (!Array.isArray(ids)) throw new HttpError(400, 'badRequest', 'carpoolPartnerIds is a list of employee ids');
-  const { crewMax } = svc.settings.carpool;
+  const crewMax = svc.config.carpool.crewMax ?? 4;
   if (new Set(ids).size !== ids.length) throw new HttpError(400, 'badRequest', 'A partner is listed twice');
   if (ids.length + 1 > crewMax) throw new HttpError(400, 'badRequest', `A crew is at most ${crewMax} people, you included`);
   for (const id of ids) {

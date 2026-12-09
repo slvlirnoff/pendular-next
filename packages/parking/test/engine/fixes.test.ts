@@ -76,7 +76,7 @@ group('releases by the half day', () => {
   it('when the company pays only rebooked days, the credit pays only the half day that was rebooked', () => {
     const half: Booking = { id: 'B1', employeeId: 'A', carParkId: 'g', date: '2026-12-14', part: 'am', status: 'granted', releaseId: 'L1', createdAt: '2026-12-11T16:00:00+01:00' };
     const ctx = context({ people, releases: [{ ...fullRelease, rebookedBy: 'B1' }], bookings: [half] });
-    const lines = ledgerForMonth('2026-12', { ...ctx, settings: { ...ctx.settings, releaseCreditOnlyWhenRebooked: true } }, people.map(employee));
+    const lines = ledgerForMonth('2026-12', { ...ctx, config: { ...ctx.config, releaseCredit: { ...ctx.config.releaseCredit, onlyWhenRebooked: true } } }, people.map(employee));
     expect(lines.filter((l) => l.kind === 'releaseCredit').map((l) => l.chf)).toEqual([-2]);
   });
 

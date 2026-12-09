@@ -1,7 +1,11 @@
-import type { Condition, Rule, RuleField, RuleOp } from '@pareto/parking';
+import { createContext, useContext } from 'react';
+import { type Condition, type Rule, type RuleField, type RuleOp } from '@pareto/parking';
 import { useI18n } from '@pareto/parking-ui';
 import { fmtNum } from '../lib/format.js';
 import { FIELD_META, FIELDS_BY_FAMILY, OPS_FOR, conditionSentence, familyOf, fieldLabel, fromRows, isAny, isRule, newRule, opLabel, removeAt, replaceAt, ruleSentence, ruleWords, toRows, withField, withOp, withValue } from '../lib/rules.js';
+
+/** Rule fields the company's HR data lacks (C1, `hiddenRuleFields`); the shell provides it, none hidden by default. */
+export const HiddenRuleFields = createContext<ReadonlySet<RuleField>>(new Set());
 
 export type EnumOptions = Partial<Record<RuleField, { value: string; label: string }[]>>;
 
@@ -120,6 +124,8 @@ export function RuleEditor({ rule, onChange, enums, readOnly }: { rule: Rule; on
   const names = Object.fromEntries(opts.map((o) => [o.value, o.label]));
   const choicesFor = (f: RuleField) => (enums[f] ?? FIELD_META[f].options?.map((v) => ({ value: v })) ?? []).map((o) => o.value);
   const setValue = (v: Rule['value']) => onChange(withValue(rule, v!));
+  // C1: HR fields the company does not have (CompanyConfig.hrFields) are not offered.
+  const hidden = useContext(HiddenRuleFields);
   if (readOnly)
     return (
       <span style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1 }}>
@@ -134,7 +140,7 @@ export function RuleEditor({ rule, onChange, enums, readOnly }: { rule: Rule; on
       <select className="pd-select" aria-label={t('d.rules.field')} value={rule.field} onChange={(e) => onChange(withField(rule, e.target.value as RuleField, choicesFor(e.target.value as RuleField)))}>
         {FIELDS_BY_FAMILY.map((g) => (
           <optgroup key={g.family} label={ruleWords(lang).family[g.family]}>
-            {g.fields.map((f) => (
+            {g.fields.filter((f) => !hidden.has(f) || f === rule.field).map((f) => (
               <option key={f} value={f}>
                 {fieldLabel(f, lang)}
               </option>
