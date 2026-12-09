@@ -3,7 +3,7 @@ import type { CalendarView, CompanySetup } from '@pareto/parking/contract';
 import type { Offer } from '@pareto/parking';
 import { ApiCallError } from '@pareto/parking/contract';
 import { formatChf, href, Show, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
-import { bookingChf, dayCell, quotaLeft, shiftMonth, toggle, weeks, type BookMode } from '../lib/calendar.js';
+import { bookingChf, dayCell, groupSelection, quotaLeft, shiftMonth, toggle, weeks, type BookMode } from '../lib/calendar.js';
 import { Chip, fmtDay, fmtMonth, useAct } from '../lib/ui.js';
 
 /**
@@ -104,15 +104,11 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
   const { busy, error, run } = useAct();
   const byDate = new Map(c.days.map((d) => [d.date, d]));
   // A selected day does what its state allows: release my space, take a release back, book, cancel a booking.
-  const sets = {
-    release: sel.filter((d) => byDate.get(d)?.mine.state === 'mySpace'),
-    undo: sel.filter((d) => byDate.get(d)?.mine.state === 'released'),
-    book: sel.filter((d) => byDate.get(d)?.mine.state === 'none'),
-    cancel: sel.filter((d) => byDate.get(d)?.mine.state === 'booked'),
-  };
+  const sets = groupSelection(sel, byDate, mode);
   const released = c.days.filter((d) => d.mine.state === 'released').length;
   const perDay = occasional?.price?.chf ?? 8;
-  const left = quotaLeft(c, sets.book.length);
+  // A cancelled booking frees its day of the quota for a new one in the same save.
+  const left = quotaLeft(c, sets.book.length - sets.cancel.length);
   let rebooked: string[] = [];
   const save = () =>
     run(async (api) => {
@@ -128,8 +124,8 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
         }
       }
       rebooked = kept;
-      if (sets.book.length) await api.call('POST /api/me/bookings', { body: { carParkId: c.carParkId, dates: sets.book, part } });
       for (const d of sets.cancel) await api.call('DELETE /api/me/bookings/:id', { params: { id: byDate.get(d)!.mine.bookingId! } });
+      if (sets.book.length) await api.call('POST /api/me/bookings', { body: { carParkId: c.carParkId, dates: sets.book, part } });
     }, () => {
       const msg = t(sets.book.length ? 'm.book.savedBook' : 'm.book.saved', { time: occasional?.calendar.runsAt ?? '15:00' });
       onDone(rebooked.length ? `${msg} ${t('m.book.alreadyRebooked', { days: rebooked.join(', ') })}` : msg);
@@ -150,7 +146,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
               const on = sel.includes(d.date);
               const cell = dayCell(d, mode, today, on);
               const look = on && cell.look !== 'selected' ? 'selected' : cell.look;
-              const tag = on && (d.mine.state === 'released' || d.mine.state === 'booked') ? { key: d.mine.state === 'released' ? 'm.cal.takeBack' : 'm.cal.toCancel' } : cell.tag;
+              const tag = on && mode === 'release' && d.mine.state === 'released' ? { key: 'm.cal.takeBack' } : on && mode === 'book' && d.mine.state === 'booked' ? { key: 'm.cal.toCancel' } : on && mode === 'book' ? { key: 'm.cal.toBook' } : cell.tag;
               return (
                 <button
                   key={d.date}

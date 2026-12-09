@@ -58,6 +58,17 @@ export function dayCell(d: CalendarDay, mode: BookMode, today: string, selected:
   return { look: 'free', pickable: true, tag: { key: 'm.cal.left', params: { n: d.book.left } } };
 }
 
+/**
+ * What saving a selection does, by mode. Release mode: release my space, take a release back.
+ * Book mode: book a day (also one I released, which is then like anyone's free day), cancel a booking.
+ */
+export function groupSelection(sel: string[], byDate: Map<string, CalendarDay>, mode: BookMode) {
+  const st = (d: string) => byDate.get(d)?.mine.state;
+  return mode === 'release'
+    ? { release: sel.filter((d) => st(d) === 'mySpace'), undo: sel.filter((d) => st(d) === 'released'), book: [] as string[], cancel: [] as string[] }
+    : { release: [] as string[], undo: [] as string[], book: sel.filter((d) => st(d) === 'none' || st(d) === 'released'), cancel: sel.filter((d) => st(d) === 'booked') };
+}
+
 /** Toggle a date in a selection, keeping it sorted. */
 export function toggle(sel: string[], date: string): string[] {
   return sel.includes(date) ? sel.filter((d) => d !== date) : [...sel, date].sort();

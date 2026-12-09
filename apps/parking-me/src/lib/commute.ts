@@ -86,10 +86,9 @@ export function commuteRows(pareto: CompareResult | null, record: CommuteView['r
 
 export const measureOf = (r: CommuteRow, m: Measure): number => (m === 'minutes' ? r.minutes : m === 'yearlyChf' ? r.yearlyChf : r.co2Kg);
 
-/** Sorted by the measure, smallest first; the cost after an offer counts when there is one. */
+/** Sorted by the value shown, smallest first (what an offer would change is written under the row, not sorted on). */
 export function sortRows(rows: CommuteRow[], m: Measure): CommuteRow[] {
-  const v = (r: CommuteRow) => (m === 'yearlyChf' && r.effects.length ? Math.min(r.yearlyChf, ...r.effects.map((e) => e.yearlyChfAfter)) : measureOf(r, m));
-  return [...rows].sort((a, b) => v(a) - v(b) || a.minutes - b.minutes);
+  return [...rows].sort((a, b) => measureOf(a, m) - measureOf(b, m) || a.minutes - b.minutes);
 }
 
 /** Bar length 0-1 against the largest value shown. */

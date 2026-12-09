@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { SurveyView } from '@pareto/parking/contract';
 import type { SurveyLever } from '@pareto/parking';
-import { href, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { BARRIERS, draftFrom, drives, leversFor, nextMode, stepDone, surveyBody, WEEK, willingKey, type SurveyDraft } from '../lib/survey.js';
 import { Chip, fmtDay, useAct } from '../lib/ui.js';
 
@@ -14,7 +14,9 @@ export function Survey() {
   const { t } = useI18n();
   const res = useRoute('GET /api/me/survey', {});
   const commute = useRoute('GET /api/me/commute', {});
+  const { user } = useApi();
   const [sent, setSent] = useState(false);
+  useEffect(() => setSent(false), [user]);
   if (sent) {
     return (
       <section className="pd-card me-stack me-done" role="status">

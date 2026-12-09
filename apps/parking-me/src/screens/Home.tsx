@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
 import { formatChf, href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
-import { heldMode, legRows, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HomeMode, type ShownTrip } from '../lib/home.js';
+import { dayName, heldMode, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HomeMode, type ShownTrip } from '../lib/home.js';
 import { Chip, fmtDay, useAct } from '../lib/ui.js';
 
 /**
@@ -13,11 +13,12 @@ export function Home() {
   const res = useRoute('GET /api/me/home', { query: { days: 2 } });
   const commute = useRoute('GET /api/me/commute', {});
   const company = useRoute('GET /api/company', {});
+  const clock = useRoute('GET /api/demo/clock', {});
   return (
     <Show res={res}>
       {(h) => (
         <Show res={company}>
-          {(co) => <HomeBody h={h} co={co} pareto={commute.state === 'ok' ? commute.data.pareto : null} homeEnd={commute.state === 'ok' ? homeEnd(commute.data.employee.home) : null} />}
+          {(co) => <HomeBody h={h} co={co} today={clock.state === 'ok' ? clock.data.now.slice(0, 10) : h.days[0]?.date ?? ''} pareto={commute.state === 'ok' ? commute.data.pareto : null} homeEnd={commute.state === 'ok' ? homeEnd(commute.data.employee.home) : null} />}
         </Show>
       )}
     </Show>
@@ -28,7 +29,7 @@ function homeEnd(h: { address: string; location?: { lat: number; lon: number } }
   return h.location ? { ...h.location, name: h.address } : null;
 }
 
-function HomeBody({ h, co, pareto, homeEnd }: { h: HomeView; co: CompanySetup; pareto: CompareResult | null; homeEnd: End | null }) {
+function HomeBody({ h, co, today, pareto, homeEnd }: { h: HomeView; co: CompanySetup; today: string; pareto: CompareResult | null; homeEnd: End | null }) {
   const { t, lang } = useI18n();
   const [dayIx, setDayIx] = useState(0);
   const [modes, setModes] = useState<Record<string, HomeMode>>({});
@@ -43,13 +44,13 @@ function HomeBody({ h, co, pareto, homeEnd }: { h: HomeView; co: CompanySetup; p
       <header className="me-head">
         <div>
           <div className="pd-k">{t('m.hello', { name: h.employee.firstName })}</div>
-          <h1>{t(dayIx === 0 ? 'm.todayIs' : 'm.tomorrowIs', { date: fmtDay(day.date, lang) })}</h1>
+          <h1>{dayName(day.date, today) === 'date' ? fmtDay(day.date, lang, { weekday: 'long', day: 'numeric', month: 'short' }) : t(dayName(day.date, today) === 'today' ? 'm.todayIs' : 'm.tomorrowIs', { date: fmtDay(day.date, lang) })}</h1>
         </div>
       </header>
       <div className="me-row" role="group" aria-label={t('m.home.day')}>
         {h.days.map((d, i) => (
           <Chip key={d.date} on={i === dayIx} onClick={() => setDayIx(i)}>
-            {i === 0 ? t('m.today') : i === 1 ? t('m.tomorrow') : fmtDay(d.date, lang)}
+            {dayName(d.date, today) === 'today' ? t('m.today') : dayName(d.date, today) === 'tomorrow' ? t('m.tomorrow') : fmtDay(d.date, lang)}
           </Chip>
         ))}
       </div>
@@ -65,7 +66,7 @@ function HomeBody({ h, co, pareto, homeEnd }: { h: HomeView; co: CompanySetup; p
         ))}
       </div>
       <DayTrip key={`${day.date}-${mode}`} employeeId={h.employee.id} day={day} mode={mode} arriveBy={h.arriveBy} pareto={pareto} from={homeEnd} to={siteEnd} />
-      <QuickActions day={day} isToday={dayIx === 0} />
+      <QuickActions day={day} isToday={day.date <= today} />
       <section className="me-grid2">
         <a className="pd-card me-tile" href={href('commute')}>
           <b>{t('m.home.yearTile')}</b>
@@ -110,7 +111,7 @@ function DayTrip({ employeeId, day, mode, arriveBy, pareto, from, to }: { employ
   const answer = res.state === 'ok' ? res.data : null;
   const trip = tripFor(mode, day.date, arriveBy, answer, pareto);
   const note = matchNote(mode, day);
-  const paths = from && to ? pathsHref(lang, from, to, day.date, arriveBy, mode) : null;
+  const paths = from && to && pathsLinks(mode) ? pathsHref(lang, from, to, day.date, arriveBy, mode) : null;
   return (
     <section className="pd-card me-trip" aria-live="polite">
       {trip ? <TripView trip={trip} arriveBy={arriveBy} /> : <p className="pd-k">{t('m.trip.none')}</p>}

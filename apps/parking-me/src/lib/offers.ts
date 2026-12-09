@@ -76,22 +76,26 @@ export function missing(m: MyOffer, f: RequestForm): string[] {
   const o = m.offer;
   const out: string[] = [];
   if (o.carParkIds.length > 1 && !f.carParkId) out.push('m.form.miss.carPark');
-  if (o.declaredFields.includes('hasPlate') && !/^[A-Z]{2}\s?\d{1,6}$/i.test(f.plate.trim())) out.push('m.form.miss.plate');
+  if (o.declaredFields.includes('hasPlate') && !/^[A-Z]{2}\d{1,6}$/i.test(f.plate.replace(/\s+/g, ''))) out.push('m.form.miss.plate');
   if (o.declaredFields.includes('carpoolConfirmed') && f.partners.length === 0) out.push('m.form.miss.partners');
   for (const d of documentsAsked(o, f)) if (!f.proofs.some((p) => p.kind === d)) out.push(`m.form.miss.doc.${d}`);
   if (m.givesUp.length && !f.understood) out.push('m.form.miss.understood');
   if (o.type === 'visitor' && !f.visitor.trim()) out.push('m.form.miss.visitor');
+  if (o.type === 'visitor' && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) out.push('m.form.miss.date');
   return out;
 }
 
 /** The body sent for a request (visitor days go to bookings instead, see the screen). */
+/** "vd  482117" → "VD 482117": the canton, a space, the digits as typed. */
+export const normalPlate = (p: string): string => p.trim().toUpperCase().replace(/^([A-Z]{2})\s*/, '$1 ').replace(/\s+/g, ' ');
+
 export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRequestBody {
   const o = m.offer;
   const period = defaultPeriod(o, today);
   const declared: CreateRequestBody['declared'] = {};
   if (o.declaredFields.includes('dependants')) declared.dependants = f.dependants;
   if (o.declaredFields.includes('reducedMobility')) declared.reducedMobility = f.reducedMobility;
-  if (o.declaredFields.includes('hasPlate') && f.plate.trim()) declared.plates = [f.plate.trim().toUpperCase()];
+  if (o.declaredFields.includes('hasPlate') && f.plate.trim()) declared.plates = [normalPlate(f.plate)];
   if (f.partners.length) declared.carpoolPartnerIds = f.partners;
   return {
     offerId: o.id,
@@ -100,7 +104,7 @@ export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRe
     declared,
     ...(f.proofs.length ? { proofs: f.proofs } : {}),
     ...(f.partners.length ? { carpoolPartnerIds: f.partners } : {}),
-    ...(f.plate.trim() ? { plate: f.plate.trim().toUpperCase() } : {}),
+    ...(f.plate.trim() ? { plate: normalPlate(f.plate) } : {}),
   };
 }
 

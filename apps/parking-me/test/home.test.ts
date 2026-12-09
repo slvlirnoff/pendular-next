@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadFixtures } from '@pareto/parking/node';
 import type { ModeChip } from '@pareto/parking/contract';
-import { delayMin, heldMode, legRows, matchNote, onDate, orderChips, pathsHref, tripFor } from '../src/lib/home.js';
+import { dayName, delayMin, heldMode, pathsLinks, legRows, matchNote, onDate, orderChips, pathsHref, tripFor } from '../src/lib/home.js';
 
 const fx = loadFixtures();
 
@@ -79,6 +79,15 @@ describe('E1 home', () => {
     expect(matchNote('pt', { holding: { kind: 'released', grantId: 'G', releaseId: 'L' }, chips }).key).toBe('m.note.released');
     expect(matchNote('car', { holding: { kind: 'released', grantId: 'G', releaseId: 'L' }, chips })).toEqual({ key: 'm.note.carReleased', params: { chf: 8 } });
     expect(matchNote('pt', { holding: { kind: 'space', carParkId: 'x', grantId: 'G' }, chips }).key).toBe('m.note.ptWithSpace');
+  });
+
+  it('names days against the demo today, across a weekend too', () => {
+    expect(dayName('2026-12-09', '2026-12-09')).toBe('today');
+    expect(dayName('2026-12-10', '2026-12-09')).toBe('tomorrow');
+    expect(dayName('2026-12-14', '2026-12-12')).toBe('date');
+    expect(dayName('2026-12-14', '2026-12-13')).toBe('tomorrow');
+    expect(pathsLinks('car')).toBe(false);
+    expect(pathsLinks('parkRide')).toBe(true);
   });
 
   it('links Paths with the same trip, arriving by the time', () => {

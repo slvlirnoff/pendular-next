@@ -42,6 +42,16 @@ export function heldMode(h: DayHolding): HomeMode {
   return h.kind === 'space' || h.kind === 'booking' ? 'car' : 'pt';
 }
 
+const nextDay = (d: string) => new Date(Date.parse(`${d}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+
+/** How a day is named against the demo's today: today, tomorrow, or its date (after a weekend). */
+export function dayName(date: string, today: string): 'today' | 'tomorrow' | 'date' {
+  return date === today ? 'today' : date === nextDay(today) ? 'tomorrow' : 'date';
+}
+
+/** Paths plans public transport (and the car to a P+R), not a drive door to door: no link for the car. */
+export const pathsLinks = (mode: HomeMode): boolean => mode !== 'car';
+
 /** Chips in a fixed order, the held way first, only the ones that apply. */
 export function orderChips(chips: ModeChip[], held: HomeMode): ModeChip[] {
   const order: HomeMode[] = ['car', 'pt', 'parkRide', 'ebike', 'bike'];

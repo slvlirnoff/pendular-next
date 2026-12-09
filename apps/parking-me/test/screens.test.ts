@@ -4,7 +4,7 @@ import { createFixtureApi } from '@pareto/parking/contract';
 import type { CalendarDay, CalendarView, MyOffer, SurveyView } from '@pareto/parking/contract';
 import type { Offer } from '@pareto/parking';
 import { commuteRows, sortRows } from '../src/lib/commute.js';
-import { bookingChf, dayCell, quotaLeft, shiftMonth, toggle, weekday, weeks } from '../src/lib/calendar.js';
+import { bookingChf, dayCell, groupSelection, quotaLeft, shiftMonth, toggle, weekday, weeks } from '../src/lib/calendar.js';
 import { askWhere, defaultPeriod, emptyForm, missing, priceLine, requestBody, sortOffers } from '../src/lib/offers.js';
 import { draftFrom, leversFor, nextMode, stepDone, surveyBody } from '../src/lib/survey.js';
 
@@ -25,11 +25,11 @@ describe('E2 my commute', () => {
     expect(rows.find((r) => r.kind === 'car')!.effects).toHaveLength(0);
   });
 
-  it('sorts by the measure, cost after an offer counting', async () => {
+  it('sorts by the value shown, not by the cost after an offer', async () => {
     const pareto = (await fx.pareto('badPt'))!.result;
     const rows = commuteRows(pareto, null, null, [{ offerId: 'pt-subsidy', sentence: { fr: 'x' }, yearlyChfBefore: 1480, yearlyChfAfter: 500 }]);
     expect(sortRows(rows, 'minutes')[0]!.kind).toBe('car');
-    expect(sortRows(rows, 'yearlyChf')[0]!.kind).toBe('pt');
+    expect(sortRows(rows, 'yearlyChf').map((r) => r.yearlyChf)).toEqual([...rows.map((r) => r.yearlyChf)].sort((a, b) => a - b));
     expect(sortRows(rows, 'co2Kg')[0]!.kind).toBe('bike');
   });
 
@@ -73,6 +73,19 @@ describe('E4 book and release', () => {
     expect(shiftMonth('2027-01', -1)).toBe('2026-12');
     expect(bookingChf(3, 8, 'am')).toBe(12);
   });
+
+  it('groups a selection by mode: a released day is booked in booking mode, taken back in release mode', () => {
+    const days: CalendarDay[] = [
+      { date: '2026-12-10', book: { state: 'free', left: 2 }, mine: { state: 'released', releaseId: 'L1' } },
+      { date: '2026-12-11', book: { state: 'free', left: 2 }, mine: { state: 'mySpace' } },
+      { date: '2026-12-14', book: { state: 'free', left: 2 }, mine: { state: 'booked', bookingId: 'B1' } },
+      { date: '2026-12-15', book: { state: 'free', left: 2 }, mine: { state: 'none' } },
+    ];
+    const by = new Map(days.map((d) => [d.date, d]));
+    const all = days.map((d) => d.date);
+    expect(groupSelection(all, by, 'release')).toEqual({ release: ['2026-12-11'], undo: ['2026-12-10'], book: [], cancel: [] });
+    expect(groupSelection(all, by, 'book')).toEqual({ release: [], undo: [], book: ['2026-12-10', '2026-12-15'], cancel: ['2026-12-14'] });
+  });
 });
 
 describe('E3 offers and request form', () => {
@@ -99,10 +112,15 @@ describe('E3 offers and request form', () => {
     const yp = { ...mine.find((m) => m.offer.id === 'yearly-permit')!, givesUp: [] };
     let g = emptyForm(yp.offer, '2026-12-09');
     expect(missing(yp, g)).toContain('m.form.miss.plate');
-    g = { ...g, plate: 'vd 123456', dependants: 2, reducedMobility: true };
+    g = { ...g, plate: 'vd 482 117', dependants: 2, reducedMobility: true };
     expect(missing(yp, g)).toEqual(['m.form.miss.doc.disabilityCard']);
     g = { ...g, proofs: [{ kind: 'disabilityCard', fileName: 'card.jpg' }] };
-    expect(requestBody(yp, g, '2026-12-09')).toMatchObject({ carParkId: 'lhq-garage', plate: 'VD 123456', declared: { dependants: 2, reducedMobility: true, plates: ['VD 123456'] } });
+    expect(requestBody(yp, g, '2026-12-09')).toMatchObject({ carParkId: 'lhq-garage', plate: 'VD 482 117', declared: { dependants: 2, reducedMobility: true, plates: ['VD 482 117'] } });
+
+    const visitor = mine.find((m) => m.offer.type === 'visitor')!;
+    const v = { ...emptyForm(visitor.offer, '2026-12-09'), visitor: 'Ana Silva', date: '' };
+    expect(missing(visitor, v)).toContain('m.form.miss.date');
+    expect(missing(visitor, { ...v, date: '2026-12-10' })).not.toContain('m.form.miss.date');
   });
 
   it('writes prices and sorts offers', async () => {

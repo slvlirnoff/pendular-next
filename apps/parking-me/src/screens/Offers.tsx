@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CompanySetup, MyOffer } from '@pareto/parking/contract';
 import type { DocumentKind } from '@pareto/parking';
 import { formatChf, href, Show, useApi, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
@@ -19,15 +19,18 @@ export function Offers() {
   const company = useRoute('GET /api/company', {});
   const clock = useRoute('GET /api/demo/clock', {});
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '2026-12-09';
-  const [sent, setSent] = useState<{ id: string; text: string } | null>(null);
-  if (sent && sent.id === id) return <Sent text={sent.text} />;
+  const { user } = useApi();
+  const [sent, setSent] = useState<{ id: string; user: string; text: string } | null>(null);
+  // The confirmation belongs to one visit of one offer by one person.
+  useEffect(() => setSent(null), [id, user]);
+  if (sent && sent.id === id && sent.user === user) return <Sent text={sent.text} />;
   return (
     <Show res={res}>
       {(offers) => (
         <Show res={company}>
           {(co) => {
             const sel = id ? offers.find((o) => o.offer.id === id) : undefined;
-            return sel ? <OfferDetail m={sel} co={co} today={today} onSent={(text) => setSent({ id: sel.offer.id, text })} /> : <OfferList offers={offers} />;
+            return sel ? <OfferDetail m={sel} co={co} today={today} onSent={(text) => setSent({ id: sel.offer.id, user, text })} /> : <OfferList offers={offers} />;
           }}
         </Show>
       )}
@@ -222,7 +225,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           </label>
           <label>
             <span>{t('m.form.date')}</span>
-            <input type="date" value={f.date} min={today} onChange={(e) => set({ date: e.target.value })} />
+            <input type="date" required value={f.date} min={today} onChange={(e) => set({ date: e.target.value })} />
           </label>
         </>
       ) : null}
