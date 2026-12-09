@@ -38,11 +38,12 @@ describe('formats (R4)', () => {
     expect(dataAge('2026-12-09T08:25:00Z', 'en', '2026-12-09T10:00:00+01:00').at).toContain('09:25');
   });
 
-  it('Pareto minutes follow the trip shown (car chip, S-04)', () => {
-    const car = { durationMin: 38, hoursPerYear: 300, itinerary: { departure: '2027-01-19T06:01:38Z', arrival: '2027-01-19T06:52:00Z', durationMin: 38 } };
+  it('the Pareto trip is re-timed to its minutes (car chip, S-04)', () => {
+    const car = { durationMin: 38, hoursPerYear: 305, itinerary: { departure: '2027-01-19T06:01:38Z', arrival: '2027-01-19T06:52:00Z', durationMin: 38, legs: [{ departure: '2027-01-19T06:01:38Z', durationMin: 50 }] } };
     const [o] = withTripSpans({ options: [car] }).options;
-    expect(o!.durationMin).toBe(50);
-    expect(o!.itinerary.durationMin).toBe(50);
-    expect(o!.hoursPerYear).toBeCloseTo(394.7, 1);
+    expect(o!.durationMin).toBe(38);
+    expect(o!.hoursPerYear).toBe(305);
+    expect(o!.itinerary.departure).toBe('2027-01-19T06:14:00.000Z');
+    expect(o!.itinerary.legs[0]!.durationMin).toBe(38);
   });
 });

@@ -72,6 +72,12 @@ describe('mock mode shows the API’s numbers (R4)', () => {
       const [ca, cm] = await Promise.all([api<any>('/api/me/commute', id), mock<any>('/api/me/commute', id)]);
       const car = (c: any) => c.pareto?.options.find((o: any) => o.kind === 'car');
       expect(car(cm)?.durationMin, id).toBe(car(ca)?.durationMin);
+      // …and the stored commute: chip, trip span and record say the same minutes.
+      const c = car(ca);
+      if (c && ca.record?.modes.car) {
+        expect(c.durationMin, id).toBe(ca.record.modes.car.minutes);
+        expect(Math.round((Date.parse(c.itinerary.arrival) - Date.parse(c.itinerary.departure)) / 60000), id).toBe(c.durationMin);
+      }
     }
   });
 });

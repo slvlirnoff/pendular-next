@@ -29,18 +29,25 @@ export function homeLabel(home: { address?: string; town?: string }): string {
 }
 
 /**
- * Pareto's minutes as the trip reads (R4, S-04): an itinerary's `durationMin` can leave out time
- * its legs and clock times include (the car's 38 min vs a 07:01 → 07:52 trip with "Drive 50 min").
- * Every screen shows the trip, so the minutes become departure to arrival; hours a year follow.
+ * Pareto's trip as its minutes say (R4, S-04). Pareto prices the car with a city-centre parking
+ * search (15 min); the demo replaces it with 3 min from the company car park, so the option's
+ * `durationMin` (38 for Ines) is right for a permit holder, but the itinerary's clock times and its
+ * drive leg still carry the search (07:01 → 07:52, "Drive 50 min"). The trip is re-timed to the
+ * minutes: it leaves `durationMin` before the same arrival, and the first leg (the drive) is
+ * shortened by the difference. Chip, trip and the stored commute then all say 38.
  */
-export function withTripSpans<R extends { options: { durationMin: number; hoursPerYear?: number; itinerary: { departure: string; arrival: string; durationMin: number } }[] }>(result: R): R {
+export function withTripSpans<R extends { options: { durationMin: number; itinerary: { departure: string; arrival: string; durationMin: number; legs: { departure: string; durationMin: number }[] } }[] }>(result: R): R {
   return {
     ...result,
     options: result.options.map((o) => {
-      const span = Math.round((Date.parse(o.itinerary.arrival) - Date.parse(o.itinerary.departure)) / 60000);
-      if (!Number.isFinite(span) || span <= o.durationMin) return o;
-      const scale = o.durationMin > 0 ? span / o.durationMin : 1;
-      return { ...o, durationMin: span, ...(typeof o.hoursPerYear === 'number' ? { hoursPerYear: Math.round(o.hoursPerYear * scale * 10) / 10 } : {}), itinerary: { ...o.itinerary, durationMin: span } };
+      const arr = Date.parse(o.itinerary.arrival);
+      const span = Math.round((arr - Date.parse(o.itinerary.departure)) / 60000);
+      const extra = span - o.durationMin;
+      if (!Number.isFinite(span) || extra <= 0 || !o.itinerary.legs.length) return o;
+      const departure = new Date(arr - o.durationMin * 60000).toISOString();
+      const [first, ...rest] = o.itinerary.legs;
+      if (!first || first.durationMin <= extra) return o;
+      return { ...o, itinerary: { ...o.itinerary, departure, durationMin: o.durationMin, legs: [{ ...first, departure, durationMin: first.durationMin - extra }, ...rest] } };
     }),
   };
 }
