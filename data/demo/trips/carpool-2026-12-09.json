@@ -23,9 +23,9 @@
     "trips": [
       {
         "id": "E-0005-2026-12-09-pt-0",
-        "departure": "2026-12-09T05:59:00+01:00",
+        "departure": "2026-12-09T06:00:00+01:00",
         "arrival": "2026-12-09T06:58:00+01:00",
-        "durationMin": 59,
+        "durationMin": 58,
         "changes": 1,
         "legs": [
           {
@@ -40,10 +40,10 @@
               "lat": 46.611,
               "lon": 6.6318
             },
-            "departure": "2026-12-09T05:59:00+01:00",
-            "arrival": "2026-12-09T06:03:00+01:00",
-            "scheduledDeparture": "2026-12-09T05:59:00+01:00",
-            "scheduledArrival": "2026-12-09T06:03:00+01:00",
+            "departure": "2026-12-09T06:00:00+01:00",
+            "arrival": "2026-12-09T06:04:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:00:00+01:00",
+            "scheduledArrival": "2026-12-09T06:04:00+01:00",
             "durationMin": 4,
             "distanceM": 3425,
             "realTime": false
@@ -61,10 +61,10 @@
               "lat": 46.5802,
               "lon": 6.6311
             },
-            "departure": "2026-12-09T06:03:00+01:00",
-            "arrival": "2026-12-09T06:13:00+01:00",
-            "scheduledDeparture": "2026-12-09T06:03:00+01:00",
-            "scheduledArrival": "2026-12-09T06:13:00+01:00",
+            "departure": "2026-12-09T06:04:00+01:00",
+            "arrival": "2026-12-09T06:14:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:04:00+01:00",
+            "scheduledArrival": "2026-12-09T06:14:00+01:00",
             "durationMin": 10,
             "distanceM": 3425,
             "realTime": true,
@@ -87,11 +87,11 @@
               "lat": 46.5494,
               "lon": 6.6304
             },
-            "departure": "2026-12-09T06:13:00+01:00",
+            "departure": "2026-12-09T06:14:00+01:00",
             "arrival": "2026-12-09T06:52:00+01:00",
-            "scheduledDeparture": "2026-12-09T06:13:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:14:00+01:00",
             "scheduledArrival": "2026-12-09T06:52:00+01:00",
-            "durationMin": 39,
+            "durationMin": 38,
             "distanceM": 3425,
             "realTime": true,
             "line": {
@@ -125,9 +125,9 @@
       },
       {
         "id": "E-0005-2026-12-09-pt-1",
-        "departure": "2026-12-09T06:29:00+01:00",
+        "departure": "2026-12-09T06:30:00+01:00",
         "arrival": "2026-12-09T07:28:00+01:00",
-        "durationMin": 59,
+        "durationMin": 58,
         "changes": 1,
         "legs": [
           {
@@ -142,10 +142,10 @@
               "lat": 46.611,
               "lon": 6.6318
             },
-            "departure": "2026-12-09T06:29:00+01:00",
-            "arrival": "2026-12-09T06:33:00+01:00",
-            "scheduledDeparture": "2026-12-09T06:29:00+01:00",
-            "scheduledArrival": "2026-12-09T06:33:00+01:00",
+            "departure": "2026-12-09T06:30:00+01:00",
+            "arrival": "2026-12-09T06:34:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:30:00+01:00",
+            "scheduledArrival": "2026-12-09T06:34:00+01:00",
             "durationMin": 4,
             "distanceM": 3425,
             "realTime": false
@@ -163,10 +163,10 @@
               "lat": 46.5802,
               "lon": 6.6311
             },
-            "departure": "2026-12-09T06:33:00+01:00",
-            "arrival": "2026-12-09T06:43:00+01:00",
-            "scheduledDeparture": "2026-12-09T06:33:00+01:00",
-            "scheduledArrival": "2026-12-09T06:43:00+01:00",
+            "departure": "2026-12-09T06:34:00+01:00",
+            "arrival": "2026-12-09T06:44:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:34:00+01:00",
+            "scheduledArrival": "2026-12-09T06:44:00+01:00",
             "durationMin": 10,
             "distanceM": 3425,
             "realTime": true,
@@ -189,11 +189,11 @@
               "lat": 46.5494,
               "lon": 6.6304
             },
-            "departure": "2026-12-09T06:43:00+01:00",
+            "departure": "2026-12-09T06:44:00+01:00",
             "arrival": "2026-12-09T07:22:00+01:00",
-            "scheduledDeparture": "2026-12-09T06:43:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:44:00+01:00",
             "scheduledArrival": "2026-12-09T07:22:00+01:00",
-            "durationMin": 39,
+            "durationMin": 38,
             "distanceM": 3425,
             "realTime": true,
             "line": {
@@ -227,9 +227,9 @@
       },
       {
         "id": "E-0005-2026-12-09-pt-2",
-        "departure": "2026-12-09T06:59:00+01:00",
-        "arrival": "2026-12-09T07:58:00+01:00",
-        "durationMin": 59,
+        "departure": "2026-12-09T07:00:00+01:00",
+        "arrival": "2026-12-09T08:00:00+01:00",
+        "durationMin": 60,
         "changes": 1,
         "legs": [
           {
@@ -244,10 +244,10 @@
               "lat": 46.611,
               "lon": 6.6318
             },
-            "departure": "2026-12-09T06:59:00+01:00",
-            "arrival": "2026-12-09T07:03:00+01:00",
-            "scheduledDeparture": "2026-12-09T06:59:00+01:00",
-            "scheduledArrival": "2026-12-09T07:03:00+01:00",
+            "departure": "2026-12-09T07:00:00+01:00",
+            "arrival": "2026-12-09T07:04:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:00:00+01:00",
+            "scheduledArrival": "2026-12-09T07:04:00+01:00",
             "durationMin": 4,
             "distanceM": 3425,
             "realTime": false
@@ -265,10 +265,10 @@
               "lat": 46.5802,
               "lon": 6.6311
             },
-            "departure": "2026-12-09T07:03:00+01:00",
-            "arrival": "2026-12-09T07:13:00+01:00",
-            "scheduledDeparture": "2026-12-09T07:03:00+01:00",
-            "scheduledArrival": "2026-12-09T07:13:00+01:00",
+            "departure": "2026-12-09T07:04:00+01:00",
+            "arrival": "2026-12-09T07:14:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:04:00+01:00",
+            "scheduledArrival": "2026-12-09T07:14:00+01:00",
             "durationMin": 10,
             "distanceM": 3425,
             "realTime": true,
@@ -291,11 +291,11 @@
               "lat": 46.5494,
               "lon": 6.6304
             },
-            "departure": "2026-12-09T07:15:00+01:00",
+            "departure": "2026-12-09T07:16:00+01:00",
             "arrival": "2026-12-09T07:54:00+01:00",
-            "scheduledDeparture": "2026-12-09T07:13:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:14:00+01:00",
             "scheduledArrival": "2026-12-09T07:52:00+01:00",
-            "durationMin": 39,
+            "durationMin": 38,
             "distanceM": 3425,
             "realTime": true,
             "line": {
@@ -317,13 +317,13 @@
               "lat": 46.5186,
               "lon": 6.6297
             },
-            "departure": "2026-12-09T07:52:00+01:00",
-            "arrival": "2026-12-09T07:58:00+01:00",
+            "departure": "2026-12-09T07:54:00+01:00",
+            "arrival": "2026-12-09T08:00:00+01:00",
             "scheduledDeparture": "2026-12-09T07:52:00+01:00",
             "scheduledArrival": "2026-12-09T07:58:00+01:00",
             "durationMin": 6,
             "distanceM": 3425,
-            "realTime": false
+            "realTime": true
           }
         ]
       }

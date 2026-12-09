@@ -923,17 +923,31 @@ function makeHectares(grid: Grid, siteId: SiteKey, radiusKm: number): HectaresFi
   return out;
 }
 
+/** The model's legs scaled so they add up to exactly `minutes` (the record's figure, set by hand for personas). */
+function scaleLegs(legs: ModelOut['ptLegs'], minutes: number): ModelOut['ptLegs'] {
+  const total = legs.reduce((s, l) => s + l.min, 0);
+  const out = legs.map((l) => ({ ...l, min: Math.max(1, Math.round((l.min * minutes) / total)) }));
+  // Rounding: put the difference on the longest leg.
+  const diff = minutes - out.reduce((s, l) => s + l.min, 0);
+  const longest = out.reduce((a, l, i) => (l.min > out[a]!.min ? i : a), 0);
+  out[longest]!.min += diff;
+  return out;
+}
+
 const iso = (date: string, min: number) => `${date}T${hhmm(min)}:00+01:00`;
 
 function tripFrom(date: string, startMin: number, legs: { mode: LegMode; min: number; from: string; to: string; line?: string }[], fromLL: LatLon, toLL: LatLon, id: string, delayMin = 0): Trip {
   let t = startMin;
+  // A delay carries over to every later leg: the scheduled times stay, the expected ones move.
+  let late = 0;
   const out: TripLeg[] = [];
   const n = legs.length;
   legs.forEach((l, i) => {
     const a = { lat: r5(fromLL.lat + ((toLL.lat - fromLL.lat) * i) / n), lon: r5(fromLL.lon + ((toLL.lon - fromLL.lon) * i) / n) };
     const b = { lat: r5(fromLL.lat + ((toLL.lat - fromLL.lat) * (i + 1)) / n), lon: r5(fromLL.lon + ((toLL.lon - fromLL.lon) * (i + 1)) / n) };
     const transit = l.mode !== 'walk' && l.mode !== 'car' && l.mode !== 'bike' && l.mode !== 'ebike';
-    const delay = transit && l.mode === 'rail' ? delayMin : 0;
+    if (transit && l.mode === 'rail') late = Math.max(late, delayMin);
+    const delay = late;
     out.push({
       mode: l.mode,
       from: { name: l.from, ...a, ...(transit ? { platform: l.mode === 'rail' ? String(1 + (i % 4)) : 'A' } : {}) },
@@ -944,14 +958,14 @@ function tripFrom(date: string, startMin: number, legs: { mode: LegMode; min: nu
       scheduledArrival: iso(date, t + l.min),
       durationMin: l.min,
       distanceM: Math.round(km(a, b) * 1000),
-      realTime: transit,
+      realTime: transit || delay > 0,
       ...(l.line ? { line: { name: l.line, category: l.mode === 'rail' ? l.line.replace(/\d+/g, '') || 'S' : 'B', operator: l.mode === 'rail' ? 'SBB' : 'tl' } } : {}),
       ...(transit && l.mode === 'rail' ? { occupancy: 'low' as const } : {}),
       ...(l.mode === 'car' ? { geometry: [[fromLL.lon, fromLL.lat], [toLL.lon, toLL.lat]] as [number, number][] } : {}),
     });
     t += l.min;
   });
-  const dur = t - startMin;
+  const dur = t + late - startMin;
   return { id, departure: out[0]!.departure, arrival: out[out.length - 1]!.arrival, durationMin: dur, changes: Math.max(0, out.filter((l) => l.mode !== 'walk' && l.mode !== 'car').length - 1), legs: out };
 }
 
@@ -959,10 +973,7 @@ function makeTrip(emp: Employee, rec: CommuteRecord, model: ModelOut, persona: P
   const site = companyFile.sites.find((s) => s.id === emp.siteId)!;
   const home = emp.home.location!;
   const by = toMin(rec.arrivalWindow.to);
-  // Scale the model's legs so they add up to the record's PT time.
-  const total = model.ptLegs.reduce((s, l) => s + l.min, 0);
-  const k = rec.modes.pt!.minutes / total;
-  const legs = model.ptLegs.map((l) => ({ ...l, min: Math.max(1, Math.round(l.min * k)) }));
+  const legs = scaleLegs(model.ptLegs, rec.modes.pt!.minutes);
   const ptDur = legs.reduce((s, l) => s + l.min, 0);
   const trips = [0, 1, 2].map((j) => tripFrom(date, by - ptDur - 2 - (2 - j) * 30, legs, home, site.location, `${emp.id}-${date}-pt-${j}`, date === '2026-12-09' && j === 2 ? 2 : 0));
   const car = tripFrom(date, by - rec.modes.car!.minutes - 4, [{ mode: 'car', min: rec.modes.car!.minutes, from: emp.home.address, to: site.name }], home, site.location, `${emp.id}-${date}-car`);
@@ -988,7 +999,7 @@ function makePareto(emp: Employee, rec: CommuteRecord, model: ModelOut, persona:
     const f = rec.modes[mode];
     if (!f) continue;
     const by = toMin(rec.arrivalWindow.to);
-    const legsIn = mode === 'pt' ? model.ptLegs : [{ mode: (mode === 'parkRail' ? 'car' : mode === 'ebike' ? 'ebike' : mode) as LegMode, min: f.minutes, from: emp.home.address, to: site.name }];
+    const legsIn = mode === 'pt' ? scaleLegs(model.ptLegs, f.minutes) : [{ mode: (mode === 'parkRail' ? 'car' : mode === 'ebike' ? 'ebike' : mode) as LegMode, min: f.minutes, from: emp.home.address, to: site.name }];
     const trip = tripFrom(GENERATED_AT.slice(0, 10), by - f.minutes, legsIn, home, site.location, `p-${mode}`);
     const legs: Leg[] = trip.legs.map((l) => ({ mode: l.mode, from: { name: l.from.name, lat: l.from.lat, lon: l.from.lon }, to: { name: l.to.name, lat: l.to.lat, lon: l.to.lon }, departure: l.departure, arrival: l.arrival, durationMin: l.durationMin, distanceM: l.distanceM, ...(l.line ? { line: l.line } : {}) }));
     const itinerary: Itinerary = { departure: trip.departure, arrival: trip.arrival, durationMin: f.minutes, changes: f.changes, legs };

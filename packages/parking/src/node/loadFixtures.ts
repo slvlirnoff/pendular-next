@@ -8,6 +8,9 @@ import type { Fixtures, HectaresFile, ParetoFile, TripFile } from '../fixtures.j
 
 export const DEMO_DIR = fileURLToPath(new URL('../../../../data/demo/', import.meta.url));
 
+/** Ids and dates come from request paths: only plain names reach the file system. */
+const SAFE = /^[A-Za-z0-9-]+$/;
+
 function read<T>(dir: string, name: string): T | null {
   const p = join(dir, name);
   return existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as T) : null;
@@ -24,8 +27,8 @@ export function loadFixtures(dir: string = DEMO_DIR): Fixtures {
     employees: need('employees.json'),
     commutes: need('commutes.json'),
     seed: need('seed.json'),
-    hectares: async (siteId) => read<HectaresFile>(dir, `hectares-${siteId}.json`),
-    trip: async (persona, date) => read<TripFile>(dir, `trips/${persona}-${date}.json`),
-    pareto: async (persona) => read<ParetoFile>(dir, `pareto/${persona}.json`),
+    hectares: async (siteId) => (SAFE.test(siteId) ? read<HectaresFile>(dir, `hectares-${siteId}.json`) : null),
+    trip: async (persona, date) => (SAFE.test(persona) && /^\d{4}-\d{2}-\d{2}$/.test(date) ? read<TripFile>(dir, `trips/${persona}-${date}.json`) : null),
+    pareto: async (persona) => (SAFE.test(persona) ? read<ParetoFile>(dir, `pareto/${persona}.json`) : null),
   };
 }

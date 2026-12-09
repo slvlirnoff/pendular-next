@@ -25,8 +25,8 @@ export function translator(lang: Lang, dicts: Dicts): T {
   };
 }
 
-/** A text of the data (offer names, sentences) in the page's language. */
-export const pickLang = (text: Localized | undefined, lang: Lang): string => (text ? (text[lang] ?? text.en ?? text.fr) : '');
+/** A text of the data (offer names, sentences) in the page's language; French when missing (the Localized contract). */
+export const pickLang = (text: Localized | undefined, lang: Lang): string => (text ? (text[lang] ?? text.fr) : '');
 
 interface I18nValue {
   lang: Lang;

@@ -13,7 +13,7 @@
         "title": "Echallens → Lausanne HQ",
         "itinerary": {
           "departure": "2026-12-09T07:02:00+01:00",
-          "arrival": "2026-12-09T08:02:00+01:00",
+          "arrival": "2026-12-09T08:00:00+01:00",
           "durationMin": 58,
           "changes": 1,
           "legs": [
@@ -69,8 +69,8 @@
                 "lon": 6.6304
               },
               "departure": "2026-12-09T07:16:00+01:00",
-              "arrival": "2026-12-09T07:56:00+01:00",
-              "durationMin": 40,
+              "arrival": "2026-12-09T07:54:00+01:00",
+              "durationMin": 38,
               "distanceM": 3425,
               "line": {
                 "name": "RE",
@@ -90,8 +90,8 @@
                 "lat": 46.5186,
                 "lon": 6.6297
               },
-              "departure": "2026-12-09T07:56:00+01:00",
-              "arrival": "2026-12-09T08:02:00+01:00",
+              "departure": "2026-12-09T07:54:00+01:00",
+              "arrival": "2026-12-09T08:00:00+01:00",
               "durationMin": 6,
               "distanceM": 3425
             }

@@ -13,7 +13,7 @@
         "title": "Morges → Lausanne HQ",
         "itinerary": {
           "departure": "2026-12-09T07:33:00+01:00",
-          "arrival": "2026-12-09T08:05:00+01:00",
+          "arrival": "2026-12-09T08:00:00+01:00",
           "durationMin": 27,
           "changes": 0,
           "legs": [
@@ -30,8 +30,8 @@
                 "lon": 6.5407
               },
               "departure": "2026-12-09T07:33:00+01:00",
-              "arrival": "2026-12-09T07:39:00+01:00",
-              "durationMin": 6,
+              "arrival": "2026-12-09T07:38:00+01:00",
+              "durationMin": 5,
               "distanceM": 3414
             },
             {
@@ -46,9 +46,9 @@
                 "lat": 46.51643,
                 "lon": 6.5852
               },
-              "departure": "2026-12-09T07:39:00+01:00",
-              "arrival": "2026-12-09T07:59:00+01:00",
-              "durationMin": 20,
+              "departure": "2026-12-09T07:38:00+01:00",
+              "arrival": "2026-12-09T07:55:00+01:00",
+              "durationMin": 17,
               "distanceM": 3414,
               "line": {
                 "name": "S1",
@@ -68,9 +68,9 @@
                 "lat": 46.5186,
                 "lon": 6.6297
               },
-              "departure": "2026-12-09T07:59:00+01:00",
-              "arrival": "2026-12-09T08:05:00+01:00",
-              "durationMin": 6,
+              "departure": "2026-12-09T07:55:00+01:00",
+              "arrival": "2026-12-09T08:00:00+01:00",
+              "durationMin": 5,
               "distanceM": 3414
             }
           ]

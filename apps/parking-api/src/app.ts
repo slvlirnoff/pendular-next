@@ -22,11 +22,17 @@ export function createApp(fixtures: Fixtures): Hono {
   app.all('/api/*', async (c) => {
     const url = new URL(c.req.url);
     const text = c.req.method === 'GET' || c.req.method === 'HEAD' ? '' : await c.req.text();
+    let body: unknown;
+    try {
+      body = text ? JSON.parse(text) : undefined;
+    } catch {
+      return c.json({ error: 'badRequest', message: 'The body is not valid JSON' }, 400);
+    }
     const res = await fallback.handle({
       method: c.req.method,
       url: url.pathname + url.search,
       headers: { [DEMO_USER_HEADER]: c.req.header(DEMO_USER_HEADER) ?? '' },
-      body: text ? JSON.parse(text) : undefined,
+      body,
     });
     if (res.contentType === 'text/csv') return c.body(String(res.body), res.status as 200, { 'content-type': 'text/csv; charset=utf-8' });
     return c.json(res.body as object, res.status as 200);

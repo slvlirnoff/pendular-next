@@ -25,3 +25,19 @@ describe('parking API skeleton', () => {
     expect((await app.request('/api/nope')).status).toBe(404);
   });
 });
+
+describe('parking API input checks', () => {
+  const app = createApp(loadFixtures());
+
+  it('answers 400 to a body that is not JSON', async () => {
+    const res = await app.request('/api/demo/clock', { method: 'POST', body: '{not json', headers: { 'content-type': 'application/json' } });
+    expect(res.status).toBe(400);
+  });
+
+  it('reads no file outside data/demo', async () => {
+    const res = await app.request('/api/insights/x%2F..%2F..%2F..%2Fpackage/hectares', { headers: { 'X-Demo-User': 'desk-mobility' } });
+    expect(await res.json()).toBeNull();
+    const trip = await app.request('/api/employees/E-0001/trips?date=..%2F..%2Fcompany', { headers: { 'X-Demo-User': 'desk-mobility' } });
+    expect(await trip.json()).toBeNull();
+  });
+});

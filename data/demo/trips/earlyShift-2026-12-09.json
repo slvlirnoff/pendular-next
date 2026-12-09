@@ -228,8 +228,8 @@
       {
         "id": "E-0004-2026-12-09-pt-2",
         "departure": "2026-12-09T04:51:00+01:00",
-        "arrival": "2026-12-09T05:43:00+01:00",
-        "durationMin": 52,
+        "arrival": "2026-12-09T05:45:00+01:00",
+        "durationMin": 54,
         "changes": 1,
         "legs": [
           {
@@ -317,13 +317,13 @@
               "lat": 46.5186,
               "lon": 6.6297
             },
-            "departure": "2026-12-09T05:39:00+01:00",
-            "arrival": "2026-12-09T05:43:00+01:00",
+            "departure": "2026-12-09T05:41:00+01:00",
+            "arrival": "2026-12-09T05:45:00+01:00",
             "scheduledDeparture": "2026-12-09T05:39:00+01:00",
             "scheduledArrival": "2026-12-09T05:43:00+01:00",
             "durationMin": 4,
             "distanceM": 4651,
-            "realTime": false
+            "realTime": true
           }
         ]
       }
