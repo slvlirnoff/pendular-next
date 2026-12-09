@@ -3,8 +3,8 @@
  * K2: the driver invites opted-in colleagues; names show as first name and initial until both
  * accepted (the API sends nothing more).
  */
-import type { CarpoolInvitation, MyCrew } from '@pareto/parking/contract';
-import type { ParkingRequest } from '@pareto/parking/types';
+import type { CarpoolInvitation, CarpoolMatch, CarpoolProfileBody, MyCrew } from '@pareto/parking/contract';
+import type { CarpoolProfile, CarpoolRole, LatLon, ParkingRequest, Vehicle, Weekday } from '@pareto/parking/types';
 
 /** Must match the API's REMIND_EVERY_H. */
 export const REMIND_EVERY_H = 24;
@@ -49,3 +49,114 @@ export function remindState(r: ParkingRequest, crew: MyCrew | null): { can: bool
   if (!['submitted', 'needsCheck', 'waitlisted', 'granted'].includes(r.status) || crew?.me !== 'driver') return { can: false };
   return { can: crewRows(crew).some((p) => p.state === 'waiting') };
 }
+
+// ---------------------------------------------------------------------------------------------
+// K3: the opt-in profile, the match list and the crew screen
+// ---------------------------------------------------------------------------------------------
+
+
+export const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
+
+/** The profile form: what the PUT sends, with text fields as typed. */
+export interface ProfileDraft {
+  optedIn: boolean;
+  role: CarpoolRole;
+  plate: string;
+  seatsOffered: number;
+  days: Weekday[];
+  arriveFrom: string;
+  arriveTo: string;
+  departFrom: string;
+  departTo: string;
+  pickUp: 'home' | 'station';
+  pickUpName: string;
+  pickUpAt?: LatLon;
+}
+
+const addMin = (hhmm: string, n: number) => {
+  const [h, m] = hhmm.split(':').map(Number) as [number, number];
+  const t = Math.max(0, Math.min(23 * 60 + 59, h * 60 + m + n));
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
+
+/** Cars a driver can drive a crew in (not a motorbike). */
+export const carsOf = (vs: Vehicle[]) => vs.filter((v) => v.kind !== 'motorbike');
+
+/** Passenger seats a car offers: its seats minus the driver. */
+export const seatsMaxOf = (v: Vehicle | undefined) => Math.max(1, (v?.seats ?? 5) - 1);
+
+/**
+ * The form from the saved profile, or a first draft: off, either role, the first car, the
+ * arrival window of the commute (else 07:30 to 08:30), leaving 9 hours later, Monday to Friday.
+ */
+export function profileDraft(p: CarpoolProfile | null, vehicles: Vehicle[], arrive?: { from: string; to: string }): ProfileDraft {
+  const car = carsOf(vehicles)[0];
+  const a = arrive ?? { from: '07:30', to: '08:30' };
+  if (!p)
+    return { optedIn: false, role: 'either', plate: car?.plate ?? '', seatsOffered: Math.min(3, seatsMaxOf(car)), days: [...WEEKDAYS], arriveFrom: a.from, arriveTo: a.to, departFrom: addMin(a.from, 9 * 60), departTo: addMin(a.to, 9 * 60), pickUp: 'home', pickUpName: '' };
+  const v = vehicles.find((x) => x.plate === p.plate) ?? car;
+  return {
+    optedIn: p.optedIn,
+    role: p.role,
+    plate: p.plate ?? v?.plate ?? '',
+    seatsOffered: p.seatsOffered ?? Math.min(3, seatsMaxOf(v)),
+    days: [...p.days],
+    arriveFrom: p.arrive.from,
+    arriveTo: p.arrive.to,
+    departFrom: p.depart.from,
+    departTo: p.depart.to,
+    pickUp: p.pickUp.kind === 'home' ? 'home' : 'station',
+    pickUpName: p.pickUp.name ?? '',
+    ...(p.pickUp.location ? { pickUpAt: p.pickUp.location } : {}),
+  };
+}
+
+export const drives = (role: CarpoolRole) => role === 'driver' || role === 'either';
+
+/** Translator keys of what keeps the profile from being saved (opting out always can). */
+export function profileMissing(d: ProfileDraft, vehicles: Vehicle[]): string[] {
+  if (!d.optedIn) return [];
+  const out: string[] = [];
+  if (!d.days.length) out.push('m.cpp.miss.days');
+  const ok = (from: string, to: string) => /^\d{2}:\d{2}$/.test(from) && /^\d{2}:\d{2}$/.test(to) && from <= to;
+  if (!ok(d.arriveFrom, d.arriveTo)) out.push('m.cpp.miss.arrive');
+  if (!ok(d.departFrom, d.departTo)) out.push('m.cpp.miss.depart');
+  if (d.pickUp === 'station' && !d.pickUpAt) out.push('m.cpp.miss.pickUp');
+  if (d.role === 'driver' && !carsOf(vehicles).length) out.push('m.cpp.miss.car');
+  return out;
+}
+
+/** The PUT body. A passenger sends no car; a driver without a car (role either) rides only. */
+export function profileBody(d: ProfileDraft, vehicles: Vehicle[]): CarpoolProfileBody {
+  const car = drives(d.role) ? carsOf(vehicles).find((v) => v.plate === d.plate) ?? carsOf(vehicles)[0] : undefined;
+  return {
+    optedIn: d.optedIn,
+    role: d.role,
+    ...(car ? { plate: car.plate, seatsOffered: Math.max(1, Math.min(d.seatsOffered, seatsMaxOf(car))) } : {}),
+    days: WEEKDAYS.filter((w) => d.days.includes(w)),
+    arrive: { from: d.arriveFrom, to: d.arriveTo },
+    depart: { from: d.departFrom, to: d.departTo },
+    pickUp: d.pickUp === 'home' || !d.pickUpAt ? { kind: 'home' } : { kind: 'station', name: d.pickUpName, location: d.pickUpAt },
+  };
+}
+
+/** How colleagues see me in their matches: "Sofia M." and the commune, never the address. */
+export const shownAs = (firstName: string, lastName: string) => `${firstName} ${lastName.trim().charAt(0).toUpperCase()}.`;
+
+/** What a match card can offer: invite (driver with seats), ask for the permit first, full, or wait for a driver. */
+export type MatchAction = 'invite' | 'invited' | 'inCrew' | 'askPermitFirst' | 'full' | 'waitForDriver';
+
+export function matchAction(m: CarpoolMatch, crew: MyCrew | null): MatchAction {
+  if (m.state === 'inCrew') return 'inCrew';
+  if (m.state === 'invited') return 'invited';
+  // A driver on my way: drivers build their crew; I confirm their invitation.
+  if (m.role === 'driver') return 'waitForDriver';
+  if (!crew || crew.me !== 'driver') return 'askPermitFirst';
+  return crew.seatsLeft > 0 ? 'invite' : 'full';
+}
+
+/** Matches in the order shown: good fit first, then smaller detour, then more days in common. */
+export const sortMatches = (ms: CarpoolMatch[]) => [...ms].sort((a, b) => (a.fit === b.fit ? 0 : a.fit === 'good' ? -1 : 1) || a.detourMin - b.detourMin || b.daysInCommon.length - a.daysInCommon.length);
+
+/** The crew's state for its pill and sentence; a passenger whose crew ended reads "ended". */
+export type CrewState = MyCrew['crew']['status'];

@@ -1,5 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
-import { appealStillOpen, isAppealable, offerWindow, splitOverQuota } from '@pareto/parking/contract';
+import { appealStillOpen, isAppealable, offerWindow, splitOverQuota, needsAndWishesOf, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
 import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, DayPart, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -146,6 +146,8 @@ function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBod
     proofs: proofsFrom(svc, e, b.proofs, (i) => `${id}-P${i + 1}`),
     ...(b.plate ? { plate: b.plate } : {}),
     ...(b.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
+    // K3: reduced mobility, EV charging wish, car parks in order (K1 assigns the space from them).
+    ...needsAndWishesOf(e, offer, b),
     inbox: [],
     history: [{ at: svc.now, by: e.id, kind: 'submitted', status: 'submitted' }],
   };
@@ -428,7 +430,7 @@ export const meRoutes: Handlers = {
     const permit = held.find((g) => g.kind === 'permit');
     if (car && carpool && permit?.priceChf && carpoolOffer) effects.push({ offerId: carpoolOffer.id, sentence: L(`Carpooling halves the permit: ${fmtChf(carpool)} a month instead of ${fmtChf(permit.priceChf)}, plus shared fuel.`, `Le covoiturage divise le macaron par deux : ${fmtChf(carpool)} par mois au lieu de ${fmtChf(permit.priceChf)}, et l’essence partagée.`, `Eine Fahrgemeinschaft halbiert die Bewilligung: ${fmtChf(carpool)} pro Monat statt ${fmtChf(permit.priceChf)}, dazu geteiltes Benzin.`, `Il car pooling dimezza il permesso: ${fmtChf(carpool)} al mese invece di ${fmtChf(permit.priceChf)}, più la benzina condivisa.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
     return {
-      employee: { id: e.id, home: e.home, siteId: e.siteId },
+      employee: { id: e.id, home: e.home, siteId: e.siteId, firstName: e.firstName, lastName: e.lastName },
       record: r,
       pareto: await paretoFor(svc, e, save),
       current: held.some((g) => g.kind === 'carpoolPermit') ? 'carpool' : held.some((g) => g.kind === 'permit') ? 'car' : held.some((g) => svc.db.get('offers', g.offerId)?.type === 'ptSubsidy') ? 'pt' : held.some((g) => svc.db.get('offers', g.offerId)?.type === 'bikeSubsidy') ? 'ebike' : null,
@@ -506,6 +508,16 @@ export const meRoutes: Handlers = {
     const r = svc.request(params.id);
     if (r.employeeId !== e.id) notFound(`request ${params.id}`);
     return carpool(svc).remind(r, e.id, typeof body?.partnerId === 'string' ? body.partnerId : undefined);
+  },
+  // K3: declared vehicles (shared rules in contract/vehicles.ts).
+  'GET /api/me/vehicles': ({ svc, who }) => svc.employeeOf(who).vehicles ?? [],
+  'PUT /api/me/vehicles': ({ svc, who, body }) => {
+    const e = svc.employeeOf(who);
+    const problems = vehiclesProblems(e, body);
+    if (problems.length) badRequest(problems.join('; '));
+    const vehicles = vehiclesAfter(e, body);
+    svc.db.put('employees', { ...e, vehicles });
+    return vehicles;
   },
   'GET /api/me/carpool/profile': ({ svc, who }) => carpool(svc).profile(svc.employeeOf(who)),
   'PUT /api/me/carpool/profile': ({ svc, who, body }) => carpool(svc).saveProfile(svc.employeeOf(who), body),
