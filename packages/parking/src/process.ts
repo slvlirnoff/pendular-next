@@ -43,6 +43,8 @@ export {
   diffResults,
   finalPlacements,
   NOTE,
+  noteParts,
+  type NotePart,
   placementSentence,
   rankInTier,
   publishRound,

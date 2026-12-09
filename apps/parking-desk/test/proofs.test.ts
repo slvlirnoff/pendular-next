@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Proof } from '@pareto/parking';
 import { PROOF_DICTS } from '../src/i18n/proofs.js';
+import { placeholders } from '@pareto/parking-ui';
 
 beforeAll(() => {
   const store = new Map<string, string>();
@@ -13,7 +14,7 @@ beforeAll(() => {
   vi.stubGlobal('document', { documentElement: {} });
 });
 
-const params = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+const params = placeholders;
 const invoice: Proof = { id: 'P-3', kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: '2026-12-08T19:02:00+01:00', fileId: 'S-P-3', fileUrl: '/api/files/S-P-3', mimeType: 'application/pdf' };
 const bike = { type: 'bikeSubsidy' as const, subsidy: { capChf: 600, per: 'purchase' as const } };
 

@@ -4,6 +4,7 @@
  */
 import type { Condition, Lang, Localized, RankKey, RoundPolicy, Tier } from '@pareto/parking';
 import { conditionSentence, move, rankSentence, removeAt, replaceAt, ruleWords } from './rules.js';
+import { plurals } from '@pareto/parking-ui';
 
 export function newTier(policy: RoundPolicy, name: string, generalPoolId: string | undefined): Tier {
   let n = policy.tiers.length + 1;
@@ -39,16 +40,16 @@ export function setRank(keys: RankKey[], i: number, k: RankKey | null): RankKey[
 }
 
 const CAP_WORDS: Record<Lang, { none: string; spaces: string; crews: string; pct: string }> = {
-  en: { none: 'no cap', spaces: 'at most {n} spaces', crews: 'at most {n} crews', pct: 'at most {n}% of the spaces' },
-  fr: { none: 'sans plafond', spaces: 'au plus {n} places', crews: 'au plus {n} équipages', pct: 'au plus {n} % des places' },
-  de: { none: 'ohne Obergrenze', spaces: 'höchstens {n} Plätze', crews: 'höchstens {n} Fahrgemeinschaften', pct: 'höchstens {n} % der Plätze' },
-  it: { none: 'senza tetto', spaces: 'al massimo {n} posti', crews: 'al massimo {n} equipaggi', pct: 'al massimo il {n}% dei posti' },
+  en: { none: 'no cap', spaces: 'at most {n, plural, one {# space} other {# spaces}}', crews: 'at most {n, plural, one {# crew} other {# crews}}', pct: 'at most {n}% of the spaces' },
+  fr: { none: 'sans plafond', spaces: 'au plus {n, plural, one {# place} other {# places}}', crews: 'au plus {n, plural, one {# équipage} other {# équipages}}', pct: 'au plus {n} % des places' },
+  de: { none: 'ohne Obergrenze', spaces: 'höchstens {n, plural, one {# Platz} other {# Plätze}}', crews: 'höchstens {n, plural, one {# Fahrgemeinschaft} other {# Fahrgemeinschaften}}', pct: 'höchstens {n} % der Plätze' },
+  it: { none: 'senza tetto', spaces: 'al massimo {n, plural, one {# posto} other {# posti}}', crews: 'al massimo {n, plural, one {# equipaggio} other {# equipaggi}}', pct: 'al massimo il {n}% dei posti' },
 };
 
 export function capSentence(t: Tier, lang: Lang): string {
   const w = CAP_WORDS[lang] ?? CAP_WORDS.fr;
-  if (t.cap?.spaces !== undefined) return w.spaces.replace('{n}', String(t.cap.spaces));
-  if (t.cap?.crews !== undefined) return w.crews.replace('{n}', String(t.cap.crews));
+  if (t.cap?.spaces !== undefined) return plurals(w.spaces, lang, { n: t.cap.spaces });
+  if (t.cap?.crews !== undefined) return plurals(w.crews, lang, { n: t.cap.crews });
   if (t.cap?.pct !== undefined) return w.pct.replace('{n}', String(t.cap.pct));
   return w.none;
 }

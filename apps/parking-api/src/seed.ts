@@ -67,14 +67,14 @@ export function buildSeed(fx: Fixtures): Snapshot {
     id: `round-yearly-${year}-lhq`,
     kind: 'yearly',
     offerId: 'yearly-permit',
-    name: L(`Yearly permits ${year}, Lausanne HQ`, `Macarons annuels ${year}, Lausanne HQ`),
+    name: L(`Yearly permits ${year}, Lausanne HQ`, `Macarons annuels ${year}, Lausanne HQ`, `Jahresbewilligungen ${year}, Lausanne HQ`, `Permessi annuali ${year}, Lausanne HQ`),
     carParkIds: ['lhq-garage'],
     opensAt: at(`${year - 1}-10-01`, '00:00'),
     closesAt: at(`${year - 1}-10-31`, '23:59'),
     runsAt: at(`${year - 1}-11-15`, '06:00'),
     covers: { from: `${year}-01-01`, to: `${year}-12-31` },
     status: 'published',
-    policy: { ...clone(policy2027), id: `policy-yearly-${year}`, name: L(`Tiers ${year}, Lausanne HQ`, `Paliers ${year}, Lausanne HQ`), lotterySeed: year },
+    policy: { ...clone(policy2027), id: `policy-yearly-${year}`, name: L(`Tiers ${year}, Lausanne HQ`, `Paliers ${year}, Lausanne HQ`, `Stufen ${year}, Lausanne HQ`, `Livelli ${year}, Lausanne HQ`), lotterySeed: year },
     capacity: 240,
     overrides: [],
     publishedAt: at(`${year - 1}-11-16`, '09:00'),
@@ -125,8 +125,8 @@ export function buildSeed(fx: Fixtures): Snapshot {
     result2026.waitlist.push(p);
     // A refused appeal leaves the decision as it was: still on the waitlist, at the same rank.
     const sentence = granted
-      ? L('Granted on appeal: a space from the reserve.', 'Accordé sur recours : une place de la réserve.')
-      : L(`Appeal refused: occasional days cover your situation. You stay number ${i + 1} on the waitlist.`, `Recours refusé : les jours occasionnels couvrent votre situation. Vous restez numéro ${i + 1} sur la liste d’attente.`);
+      ? L('Granted on appeal: a space from the reserve.', 'Accordé sur recours : une place de la réserve.', 'Auf Einsprache bewilligt: ein Platz aus der Reserve.', 'Concesso su ricorso: un posto dalla riserva.')
+      : L(`Appeal refused: occasional days cover your situation. You stay number ${i + 1} on the waitlist.`, `Recours refusé : les jours occasionnels couvrent votre situation. Vous restez numéro ${i + 1} sur la liste d’attente.`, `Einsprache abgelehnt: Die gelegentlichen Tage decken Ihre Situation ab. Sie bleiben Nummer ${i + 1} auf der Warteliste.`, `Ricorso respinto: i giorni occasionali coprono la sua situazione. Resta il numero ${i + 1} in lista d’attesa.`);
     requests.push({
       id: reqId,
       employeeId: e.id,
@@ -146,7 +146,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
         { at: at(`${year - 1}-10-${String(10 + i).padStart(2, '0')}`, '09:00'), by: e.id, kind: 'submitted', status: 'submitted' },
         { at: round2026.runsAt, by: 'system', kind: 'placed', status: 'waitlisted' },
         { at: at(`${year - 1}-12-0${2 + i}`, '18:10'), by: e.id, kind: 'appealed', status: 'needsCheck' },
-        { at: decidedAt, by: 'desk-mobility', kind: 'decided', status: granted ? 'granted' : 'waitlisted', text: sentence.en },
+        { at: decidedAt, by: 'desk-mobility', kind: 'decided', status: granted ? 'granted' : 'waitlisted', text: sentence.en, sentence },
       ],
     });
     if (granted) grants.push({ id: `G-H-APPEAL-${i + 1}`, requestId: reqId, employeeId: e.id, offerId: 'yearly-permit', kind: 'permit', carParkId: 'lhq-garage', poolId: 'lhq-garage-reserve', from: `${year}-02-01`, to: `${year}-12-31`, priceChf: 110 });
@@ -179,7 +179,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
       const chf = Math.min(c.company.settings.ptSubsidyCapChf, Math.round((pass * c.company.settings.ptSubsidyPct) / 100));
       const reqId = id('R');
       const created = at(addDays(`${month}-01`, -6), '12:00');
-      requests.push({ id: reqId, employeeId: e.id, offerId: 'pt-subsidy', status: 'granted', createdAt: created, period: { from: `${month}-01`, to: `${year}-12-31` }, declared: {}, proofs: [], inbox: [], decision: { at: created, by: 'system', outcome: 'granted', sentence: L(`Granted: CHF ${chf} a year towards your pass.`, `Accordé : CHF ${chf} par an pour votre abonnement.`) }, history: [{ at: created, by: e.id, kind: 'submitted', status: 'granted' }] });
+      requests.push({ id: reqId, employeeId: e.id, offerId: 'pt-subsidy', status: 'granted', createdAt: created, period: { from: `${month}-01`, to: `${year}-12-31` }, declared: {}, proofs: [], inbox: [], decision: { at: created, by: 'system', outcome: 'granted', sentence: L(`Granted: CHF ${chf} a year towards your pass.`, `Accordé : CHF ${chf} par an pour votre abonnement.`, `Bewilligt: CHF ${chf} pro Jahr an Ihr Abo.`, `Concesso: CHF ${chf} all’anno per il suo abbonamento.`) }, history: [{ at: created, by: e.id, kind: 'submitted', status: 'granted' }] });
       grants.push({ id: id('G'), requestId: reqId, employeeId: e.id, offerId: 'pt-subsidy', kind: 'subsidy', from: `${month}-01`, to: `${year}-12-31`, subsidyChf: chf });
     }
   }
@@ -193,7 +193,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
       const chf = 300 + Math.round(rand() * 30) * 10;
       const reqId = id('R');
       const t = at(date, '19:00');
-      requests.push({ id: reqId, employeeId: e.id, offerId: 'bike-subsidy', status: 'granted', createdAt: t, declared: {}, proofs: [{ id: id('P'), kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: t, checkedAt: at(addDays(date, 2), '10:00'), checkedBy: 'desk-mobility', ok: true }], inbox: [], decision: { at: at(addDays(date, 2), '10:00'), by: 'desk-mobility', outcome: 'granted', sentence: L(`Granted: CHF ${chf}.`, `Accordé : CHF ${chf}.`) }, history: [{ at: t, by: e.id, kind: 'submitted', status: 'needsCheck' }, { at: at(addDays(date, 2), '10:00'), by: 'desk-mobility', kind: 'decided', status: 'granted' }] });
+      requests.push({ id: reqId, employeeId: e.id, offerId: 'bike-subsidy', status: 'granted', createdAt: t, declared: {}, proofs: [{ id: id('P'), kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: t, checkedAt: at(addDays(date, 2), '10:00'), checkedBy: 'desk-mobility', ok: true }], inbox: [], decision: { at: at(addDays(date, 2), '10:00'), by: 'desk-mobility', outcome: 'granted', sentence: L(`Granted: CHF ${chf}.`, `Accordé : CHF ${chf}.`, `Bewilligt: CHF ${chf}.`, `Concesso: CHF ${chf}.`) }, history: [{ at: t, by: e.id, kind: 'submitted', status: 'needsCheck' }, { at: at(addDays(date, 2), '10:00'), by: 'desk-mobility', kind: 'decided', status: 'granted' }] });
       grants.push({ id: id('G'), requestId: reqId, employeeId: e.id, offerId: 'bike-subsidy', kind: 'subsidy', from: date, to: addDays(addDays(date, 365 * 3), -1), subsidyChf: chf });
     }
   }

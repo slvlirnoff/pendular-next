@@ -151,7 +151,7 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
   switch (action) {
     case 'askDocument': {
       const d = DOC[body.document ?? 'other'];
-      svc.db.put('requests', { ...r, status: r.status === 'granted' ? 'granted' : 'needsCheck', inbox: r.inbox.includes('proofToCheck') || r.inbox.includes('spotCheck') ? r.inbox : [...r.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck'], history: [...r.history, { at: svc.now, by, kind: 'note', action, status: 'needsCheck', text: `Asked for: ${d[0]}${reason ? `. ${reason}` : ''}` }] });
+      svc.db.put('requests', { ...r, status: r.status === 'granted' ? 'granted' : 'needsCheck', inbox: r.inbox.includes('proofToCheck') || r.inbox.includes('spotCheck') ? r.inbox : [...r.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck'], history: [...r.history, { at: svc.now, by, kind: 'note', action, status: 'needsCheck', text: `Asked for: ${d[0]}${reason ? `. ${reason}` : ''}`, say: { key: 'askedFor', params: { document: body.document ?? 'other', reason: reason ?? '' } } }] });
       return doneText(action, undefined, { document: body.document ?? 'other' }, `Asked for a ${d[0]}`);
     }
     case 'grant':

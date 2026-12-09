@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { placeholders } from '@pareto/parking-ui';
 import { DICTS } from '../src/i18n.js';
 
-const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+const vars = (s: string) => placeholders(s).join(',');
 
 describe('employee front words', () => {
   it('has every key in every language with the same placeholders', () => {

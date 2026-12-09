@@ -85,7 +85,8 @@ export function countGroups(items: { groups: InboxGroup[] }[]): Record<InboxGrou
 export function whyText(r: ParkingRequest, fallback: string): TextRef {
   const reason = r.inbox[0] ?? 'manualProcess';
   const params: Record<string, string | number> = {};
-  if (reason === 'appeal') params.excerpt = r.appeal?.text.slice(0, 110) ?? '';
+  // The whole text: the desk cuts it at a word and offers "more" (R6).
+  if (reason === 'appeal') params.excerpt = r.appeal?.text.trim() ?? '';
   if (reason === 'proofToCheck') params.files = r.proofs.map((p) => p.fileName).join(', ');
   if (reason === 'carpoolPartner') {
     params.confirmed = r.carpool?.partners.filter((p) => p.confirmed).length ?? 0;
@@ -236,7 +237,7 @@ export const DECIDED = {
     en: 'Appeal upheld: no reserve space is free, you are first on the waitlist.',
     fr: 'Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.',
     de: 'Einsprache gutgeheissen: kein Reserveplatz frei, Sie sind zuoberst auf der Warteliste.',
-    it: 'Ricorso accolto: nessun posto di riserva libero, è primo/a in lista d’attesa.',
+    it: 'Ricorso accolto: nessun posto di riserva libero, è in cima alla lista d’attesa.',
   },
   reserve: (carPark: string): Localized => ({ en: `Granted on appeal: a reserve space at ${carPark}.`, fr: `Accordé sur recours : une place de réserve à ${carPark}.`, de: `Auf Einsprache hin erteilt: ein Reserveplatz in ${carPark}.`, it: `Concesso su ricorso: un posto di riserva a ${carPark}.` }),
   /** R1: a quota request with some days allowed and some refused. */

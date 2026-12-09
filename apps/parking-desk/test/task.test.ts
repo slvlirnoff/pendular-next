@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { placeholders } from '@pareto/parking-ui';
 import { ACTIONS_BY_REASON, CHECK_LINES, type AskedSummary } from '@pareto/parking/contract';
 import type { InboxReason } from '@pareto/parking';
 import { translator } from '@pareto/parking-ui';
@@ -7,7 +8,7 @@ import { DICTS } from '../src/i18n.js';
 import { actionHint, askedLine, bulkActions, cardOrder, dueState, OTHER_DECISIONS, tr } from '../src/lib/task.js';
 
 const REASONS: InboxReason[] = ['manualProcess', 'proofToCheck', 'tieAtCutOff', 'addressFailed', 'appeal', 'carpoolPartner', 'quota', 'spotCheck'];
-const params = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+const params = placeholders;
 
 describe('T1 words', () => {
   it('has the same keys and placeholders in the four languages', () => {

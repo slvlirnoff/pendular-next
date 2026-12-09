@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { DayPart, OccupancyCell } from '@pareto/parking';
 import type { GateRow } from '@pareto/parking/contract';
-import { ScreenHead, Show, useRoute } from '@pareto/parking-ui';
+import { ScreenHead, Show, spaceLabel, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
 import { addDays, BLUE_RAMP, cellsForPart, measure, mondayOf, shadeStep, summarize, type OccupancyMeasure } from './model.js';
 import { CardHead, Field, FileButton, Toggle, useTip } from './parts.js';
@@ -243,7 +243,7 @@ function Gate({ carParkId, today, fmtDay }: { carParkId: string; today: string; 
 const WHY_ORDER: GateRow['why'][] = ['reducedMobility', 'visitor', 'booking', 'carpool', 'permit'];
 
 function GateTable({ rows, q }: { rows: GateRow[]; q: string }) {
-  const { t } = useRt();
+  const { t, lang } = useRt();
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     return rows
@@ -266,7 +266,7 @@ function GateTable({ rows, q }: { rows: GateRow[]; q: string }) {
           <tbody>
             {shown.map((r, i) => (
               <tr key={`${r.employeeId}-${r.why}-${i}`}>
-                <td>{r.space ?? '–'}</td>
+                <td>{r.space ? spaceLabel(r.space, lang) : '–'}</td>
                 <td>{r.visitor ? `${r.visitor} · ${t('r.occ.visitorOf', { name: r.name })}` : r.name}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>{r.plate ?? '–'}</td>
                 <td>{t(`r.why.${r.why}`)}</td>

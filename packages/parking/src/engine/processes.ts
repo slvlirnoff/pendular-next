@@ -414,7 +414,7 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
   const granted = bookings.filter((b) => b.status === 'granted');
   const wait = bookings.filter((b) => b.status === 'waitlisted');
   if (bookings.length === 0) {
-    if (waiting) return { request: { ...request, status: 'submitted', history: [...request.history, { at: ctx.now, by: 'system', kind: 'note', text: WAIT_ROUND.en }] }, grants: [], bookings: [] };
+    if (waiting) return { request: { ...request, status: 'submitted', history: [...request.history, { at: ctx.now, by: 'system', kind: 'note', text: WAIT_ROUND.en, sentence: WAIT_ROUND }] }, grants: [], bookings: [] };
     const why = refusedFor(reasons);
     return { request: decide(request, ctx.now, 'refused', why), grants: [], bookings: [] };
   }
@@ -458,7 +458,7 @@ export function runDeskReview(request: ParkingRequest, ctx: ProcessContext): Pro
   for (let i = 0; i < DESK_REVIEW_WORKING_DAYS; i++) due = nextWorkingDay(due);
   const sentence = each((l) => REVIEW[l](due));
   const next = decide(request, ctx.now, 'needsCheck', sentence, { inbox: [...new Set([...request.inbox, ...reasons])], dueOn: request.dueOn ?? due });
-  if (!ev.pass) next.history.push({ at: ctx.now, by: 'system', kind: 'note', text: ev.failing.map((f) => f.en ?? f.fr).join('; ') || 'needs a check' });
+  if (!ev.pass) next.history.push({ at: ctx.now, by: 'system', kind: 'note', text: ev.failing.map((f) => f.en ?? f.fr).join('; ') || 'needs a check', ...(ev.failing.length ? { sentence: each((l) => ev.failing.map((f) => f[l] ?? f.fr).join('; ')) } : {}) });
   return { request: next, grants: [], bookings: [] };
 }
 

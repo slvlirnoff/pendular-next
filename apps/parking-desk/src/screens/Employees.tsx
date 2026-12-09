@@ -72,7 +72,7 @@ function Quality({ l }: { l: EmployeeList }) {
         ))}
       </div>
       <span className="pd-k">
-        {t('d.employees.chain')} <span className="pd-guess">{t('d.employees.peliasGuess')}</span>
+        {t('d.employees.chain')}
       </span>
       <h2 style={{ marginTop: 6 }}>{t('d.employees.segments')}</h2>
       <div className="dk-dl">

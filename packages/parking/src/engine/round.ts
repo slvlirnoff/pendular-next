@@ -73,6 +73,29 @@ export const NOTE = {
   eligibleOnceChecked: 'eligible once the desk checks a declared field',
 } as const;
 
+/** One part of a placement note, for the apps to translate: `key` names a NOTE entry, "late", "crew" (params.ids) or "text" (params.text, kept as is). */
+export interface NotePart {
+  key: keyof typeof NOTE | 'late' | 'crew' | 'text';
+  params?: Record<string, string>;
+}
+
+/** Splits a placement note ("pinned in by the desk; crew E-1 + E-2") into parts the apps translate. */
+export function noteParts(note: string | undefined): NotePart[] {
+  if (!note) return [];
+  const byText = new Map(Object.entries(NOTE).map(([k, v]) => [v as string, k as keyof typeof NOTE]));
+  return note
+    .split('; ')
+    .filter(Boolean)
+    .map((seg): NotePart => {
+      const k = byText.get(seg);
+      if (k) return { key: k };
+      if (seg === 'late') return { key: 'late' };
+      const crew = /^crew (.+)$/.exec(seg);
+      if (crew) return { key: 'crew', params: { ids: crew[1]! } };
+      return { key: 'text', params: { text: seg } };
+    });
+}
+
 /** The id of the optional renewal tier the engine puts above the desk's tiers. */
 export const RENEWAL_TIER_ID = 'renewal';
 
@@ -736,9 +759,12 @@ export function placementSentence(placement: Placement, round: Round, commute: C
       return s;
     });
   }
+  // The PT vs car times explain a grant only when the tier ranks on them; a score or another key says its own part (R6).
+  const first = round.policy.tiers.find((x) => x.id === placement.tierId)?.rankedBy[0]?.field;
+  const onCommute = !placement.score && (first === 'ptCarRatio' || first === 'ptMin' || first === 'carMin');
   return each((l) => {
     const bits: string[] = [];
-    const how = note.includes(NOTE.moved) ? T.moved[l] : note.includes(NOTE.pinnedIn) ? T.byDesk[l] : note.includes(NOTE.floorIn) ? T.floor[l] : commuteBit(commute, l);
+    const how = note.includes(NOTE.moved) ? T.moved[l] : note.includes(NOTE.pinnedIn) ? T.byDesk[l] : note.includes(NOTE.floorIn) ? T.floor[l] : onCommute ? commuteBit(commute, l) : null;
     const head = how ? `${T.granted[l]}: ${how}.` : `${T.granted[l]}.`;
     bits.push(T.tierRank[l](T.tier[l](n), placement.rank));
     if (placement.score) bits.push(T.score[l](placement.score.total));

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CalendarView, CompanySetup } from '@pareto/parking/contract';
 import type { Offer } from '@pareto/parking';
 import { ApiCallError, overQuotaPolicy } from '@pareto/parking/contract';
-import { formatChf, href, Show, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, href, Show, spaceLabel, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
 import type { Booking } from '@pareto/parking';
 import { bookingChf, CANCELLABLE, dayCell, groupSelection, quotaLeft, saveLabel, shiftMonth, toggle, weeks, type BookMode } from '../lib/calendar.js';
 import { dayBefore } from '../lib/status.js';
@@ -158,7 +158,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
         if (rebooked.length) out.push(t('m.book.alreadyRebooked', { days: days(rebooked) }));
         if (sets.cancel.length) out.push(t('m.book.doneCancelled', { days: days(sets.cancel) }));
         const by = (st: Booking['status']) => booked.filter((b) => b.status === st);
-        if (by('granted').length) out.push(t('m.book.doneBooked', { days: by('granted').map((b) => `${sayDay(b.date, lang)}${b.space ? ` (${t('m.book.spaceN', { space: b.space })})` : ''}`).join(', ') }));
+        if (by('granted').length) out.push(t('m.book.doneBooked', { days: by('granted').map((b) => `${sayDay(b.date, lang)}${b.space ? ` (${t('m.book.spaceN', { space: spaceLabel(b.space, lang) })})` : ''}`).join(', ') }));
         // Asked days wait for the daily round; days over the quota (no round) wait for the desk.
         const toDesk = by('requested').filter((b) => !b.roundId && b.requestId);
         const toRound = by('requested').filter((b) => !toDesk.includes(b));
