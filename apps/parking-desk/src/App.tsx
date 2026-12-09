@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { href, LangSwitch, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
+import { useAction } from './lib/data.js';
+import { fmtDateTime } from './lib/format.js';
 import { Inbox } from './screens/Inbox.js';
 import { RequestDetail } from './screens/RequestDetail.js';
 import { Rounds } from './screens/Rounds.js';
@@ -31,7 +33,8 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   ...REPORT_SCREENS,
 };
 
-function UserSwitch() {
+/** Signed in as a desk user, or jump to the employee app as one of the employees. */
+function UserSwitch({ meUrl }: { meUrl: (as: string) => string }) {
   const { user, setUser } = useApi();
   const users = useRoute('GET /api/demo/users', {});
   const { t } = useI18n();
@@ -40,12 +43,30 @@ function UserSwitch() {
       {(u) => (
         <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {t('c.signedInAs')}
-          <select className="pd-select" value={user} onChange={(e) => setUser(e.target.value)}>
-            {u.desk.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name} · {d.role}
-              </option>
-            ))}
+          <select
+            className="pd-select"
+            value={user}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (u.desk.some((d) => d.id === v)) setUser(v);
+              else location.href = meUrl(v);
+            }}
+          >
+            <optgroup label={t('c.desk')}>
+              {u.desk.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} · {t(`d.role.${d.role}`)}
+                  {d.readOnly ? ` (${t('d.readOnlyShort')})` : ''}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={t('d.openAsEmployee')}>
+              {u.employees.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name} · {x.department}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </label>
       )}
@@ -53,16 +74,45 @@ function UserSwitch() {
   );
 }
 
+/** The demo's clock: shows it, moves it (rounds whose time passed then run), or resets the demo. */
 function Clock() {
   const clock = useRoute('GET /api/demo/clock', {});
   const { t, lang } = useI18n();
+  const { run, busy, error } = useAction();
+  const [ran, setRan] = useState<string[] | null>(null);
+  const move = async (now: string) => {
+    const r = await run('POST /api/demo/clock', { body: { now } });
+    if (r) setRan(r.ran ?? []);
+  };
   return (
     <Show res={clock}>
-      {(c) => (
-        <span className="pd-k">
-          {t('d.clock')}: {new Date(c.now).toLocaleString(lang === 'en' ? 'en-CH' : `${lang}-CH`, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' })}
-        </span>
-      )}
+      {(c) => {
+        const day = c.now.slice(0, 10);
+        const offset = c.now.slice(19) || '+01:00';
+        const at = (d: string, hhmm: string) => `${d}T${hhmm}:00${offset}`;
+        const next = new Date(`${day}T12:00:00Z`);
+        next.setUTCDate(next.getUTCDate() + (next.getUTCDay() === 5 ? 3 : next.getUTCDay() === 6 ? 2 : 1));
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span className="pd-k">
+              {t('d.clock')}: <b style={{ color: 'var(--text)' }}>{fmtDateTime(c.now, lang)}</b>
+            </span>
+            <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+              <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => move(at(day, '15:05'))} title={t('d.clockRoundTitle')}>
+                {t('d.clockRound')}
+              </button>
+              <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => move(at(next.toISOString().slice(0, 10), '07:30'))}>
+                {t('d.clockNext')}
+              </button>
+              <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => run('POST /api/demo/reset', {}).then(() => setRan(null))}>
+                {t('d.clockReset')}
+              </button>
+            </span>
+            {ran ? <span className="pd-k">{ran.length ? t('d.clockRan', { n: ran.length }) : t('d.clockNone')}</span> : null}
+            {error ? <span className="pd-error">{error}</span> : null}
+          </div>
+        );
+      }}
     </Show>
   );
 }
@@ -73,7 +123,14 @@ export function App() {
   const { mock } = useApi();
   const screen = SCREENS[first] ?? SCREENS.inbox!;
   const active = first === 'requests' ? 'inbox' : first;
-  const meUrl = `${import.meta.env.DEV ? 'http://localhost:5178/' : '../me/'}${mock ? '?mock=1' : ''}`;
+  const meBase = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
+  const meUrl = (as?: string) => {
+    const q = new URLSearchParams();
+    if (mock) q.set('mock', '1');
+    if (as) q.set('as', as);
+    const s = q.toString();
+    return `${meBase}${s ? `?${s}` : ''}`;
+  };
   return (
     <div className="desk">
       <nav className="desk-nav" aria-label={t('d.app')}>
@@ -90,10 +147,10 @@ export function App() {
           </a>
         ))}
         <div className="foot">
-          <UserSwitch />
+          <UserSwitch meUrl={meUrl} />
           <Clock />
           <span className="pd-k">
-            {t('d.switchTo')} <a href={meUrl}>{t('d.employeeView')}</a>
+            {t('d.switchTo')} <a href={meUrl()}>{t('d.employeeView')}</a>
           </span>
           {mock ? <span className="pd-banner">{t('c.mock')}</span> : null}
           <span className="pd-k" style={{ fontSize: 10 }}>

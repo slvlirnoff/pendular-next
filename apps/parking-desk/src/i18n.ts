@@ -1,7 +1,11 @@
 import type { Dicts } from '@pareto/parking-ui';
+import { DE } from './i18n/w4-de.js';
+import { EN } from './i18n/w4-en.js';
+import { FR } from './i18n/w4-fr.js';
+import { IT } from './i18n/w4-it.js';
 
 /** The desk's words. Keys: d.nav.* menu, d.<screen>.* screens. French first, then EN, DE, IT. */
-export const DICTS: Dicts = {
+const BASE: Dicts = {
   fr: {
     'd.app': 'Bureau mobilité',
     'd.nav.inbox': 'À traiter', 'd.nav.rounds': "Tours d'attribution", 'd.nav.occupancy': 'Occupation', 'd.nav.insights': 'Analyses', 'd.nav.modalSplit': 'Parts modales et CO2', 'd.nav.offers': 'Offres', 'd.nav.setup': 'Parkings', 'd.nav.employees': 'Collaborateurs', 'd.nav.finance': 'Finances et rapports',
@@ -34,4 +38,12 @@ export const DICTS: Dicts = {
     'd.col.employee': 'Collaboratore', 'd.col.request': 'Richiesta', 'd.col.why': 'Perché qui', 'd.col.standing': 'Rango', 'd.col.due': 'Scadenza',
     'd.request.title': 'Richiesta', 'd.rounds.title': 'Turni di assegnazione', 'd.setup.title': 'Parcheggi', 'd.offers.title': 'Offerte', 'd.employees.title': 'Collaboratori', 'd.occupancy.title': 'Occupazione', 'd.finance.title': 'Finanze e rapporti', 'd.insights.title': 'Analisi', 'd.modalSplit.title': 'Ripartizione modale e CO2',
   },
+};
+
+/** The shell's words above, then the screens A1 to A6 (src/i18n/w4-*.ts). */
+export const DICTS: Dicts = {
+  fr: { ...BASE.fr, ...FR },
+  en: { ...BASE.en, ...EN },
+  de: { ...BASE.de, ...DE },
+  it: { ...BASE.it, ...IT },
 };
