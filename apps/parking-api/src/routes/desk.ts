@@ -2,7 +2,6 @@
 import type { DecideResult, InboxItem } from '@pareto/parking/contract';
 import type { Booking, DocumentKind, Grant, ParkingRequest } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
-import { placeBooking } from '../domain/rounds.js';
 import { type Service, isLive, notFound } from '../service.js';
 import { L, addDays } from '../util.js';
 import type { Handlers } from './router.js';
@@ -48,14 +47,10 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
   const offer = svc.offer(r.offerId);
   const today = svc.today();
   if (r.dates?.length) {
-    const ctx = svc.ctx();
-    const taken = new Set<string>();
-    const bookings = r.dates.map((date, i) => {
-      const base = { id: `B-${r.id}-d${i + 1}`, employeeId: r.employeeId, carParkId: r.carParkId ?? offer.carParkIds[0]!, date, part: r.part ?? 'full', status: 'granted' as const, requestId: r.id, createdAt: svc.now, ...(offer.type === 'visitor' ? { visitor: 'visitor' } : {}) };
-      const b = placeBooking(base, undefined, ctx, taken);
-      // The desk can grant over capacity: the day then counts one over in the occasional pool.
-      return b.status === 'granted' ? b : { ...base, poolId: svc.db.all('pools').find((p) => p.carParkId === base.carParkId && p.category === 'occasional')?.id };
-    });
+    // First come where there is room; the desk grants over capacity in the occasional pool otherwise.
+    const res = engine.runFirstCome(r, svc.ctx([r]));
+    const occasional = (cp: string) => svc.db.all('pools').find((p) => p.carParkId === cp && p.category === (offer.type === 'visitor' ? 'visitor' : 'occasional'))?.id;
+    const bookings = res.bookings.map((b) => (b.status === 'granted' ? b : { ...b, status: 'granted' as const, ...(occasional(b.carParkId) ? { poolId: occasional(b.carParkId)! } : {}) }));
     return { grants: [], bookings };
   }
   if (['yearlyPermit', 'monthlyPermit'].includes(offer.type)) {

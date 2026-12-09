@@ -16,8 +16,7 @@ import type { Fixtures } from '@pareto/parking/fixtures';
 import type { Booking, Employee, Grant, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
 import { COLLECTIONS, type Snapshot } from './state.js';
 import { L, addDays, at, clone, days, isWorkingDay, nextWorkingDay, previousWorkingDay, rng, vaudHolidays } from './util.js';
-import { localEvaluate } from './domain/rules.js';
-import { localPlacementSentence } from './domain/rounds.js';
+import { evaluate, placementSentence } from '@pareto/parking';
 
 export const SEED_GENERATOR = 'apps/parking-api/src/seed.ts v1';
 const VISITORS = ['M. Laurent (supplier)', 'Mme Keller (auditor)', 'Dr Weber', 'J. Silva (candidate)', 'A. Moreau (client)', 'K. Brunner', 'S. Rossi (consultant)', 'P. Dubois'];
@@ -82,7 +81,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
   for (const g of permits2026) {
     const e = empById.get(g.employeeId);
     if (!e) continue;
-    const ti = round2026.policy.tiers.findIndex((t) => localEvaluate(t.who, subject(e)).pass);
+    const ti = round2026.policy.tiers.findIndex((t) => evaluate(t.who, subject(e)).pass);
     const tr = tiers[ti] ?? last;
     tr.placements.push({ employeeId: e.id, requestId: g.requestId, tierId: tr.tierId, rank: tr.placements.length + 1, key: commuteOf.get(e.id)?.ptCarRatio ?? '–', granted: true, poolId: g.poolId!, carParkId: 'lhq-garage', sentence: L('', '') });
   }
@@ -132,7 +131,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
     });
     if (granted) grants.push({ id: `G-H-APPEAL-${i + 1}`, requestId: reqId, employeeId: e.id, offerId: 'yearly-permit', kind: 'permit', carParkId: 'lhq-garage', poolId: 'lhq-garage-reserve', from: `${year}-02-01`, to: `${year}-12-31`, priceChf: 110 });
   });
-  for (const p of [...tiers.flatMap((t) => t.placements), ...result2026.waitlist]) p.sentence = localPlacementSentence(p, round2026, commuteOf.get(p.employeeId) ?? null);
+  for (const p of [...tiers.flatMap((t) => t.placements), ...result2026.waitlist]) p.sentence = placementSentence(p, round2026, commuteOf.get(p.employeeId) ?? null);
   const placementOf = new Map(tiers.flatMap((t) => t.placements).map((p) => [p.requestId, p]));
   for (const r of requests) {
     const p = placementOf.get(r.id);

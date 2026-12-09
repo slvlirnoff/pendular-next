@@ -1,9 +1,7 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
 import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, DayPart, Employee, IsoDate, MainMode, Offer, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
-import { engine } from '../domain/engine.js';
-import { activeOn } from '../domain/occupancy.js';
-import { dailyCapacity } from '../domain/rounds.js';
+import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound } from '../service.js';
 import { L, addDays, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay } from '../util.js';
 import type { Handlers } from './router.js';
@@ -80,7 +78,7 @@ function bookDay(svc: Service, e: Employee, offer: Offer, carParkId: string, dat
     return { request: svc.request(r.id), booking };
   }
   const res = engine.runFirstCome(r, svc.ctx([r]));
-  const saved = svc.apply({ ...res, bookings: res.bookings.map((b) => ({ ...b, id: svc.db.nextId('B-W') })) });
+  const saved = svc.apply(res);
   return { request: saved, booking: svc.bookingsOf(e.id).find((b) => b.requestId === r.id && b.date === date) ?? null };
 }
 
@@ -131,7 +129,7 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
 function visitorRequest(svc: Service, e: Employee, offer: Offer, b: { carParkId: string; dates: IsoDate[]; part: DayPart; visitor: string }): { request: ParkingRequest; bookings: Booking[] } {
   const r = newRequest(svc, e, offer, { offerId: offer.id, dates: b.dates, part: b.part, carParkId: b.carParkId });
   const res = engine.runFirstCome(r, svc.ctx([r]));
-  const bookings = res.bookings.map((x) => ({ ...x, id: svc.db.nextId('B-W'), visitor: b.visitor }));
+  const bookings = res.bookings.map((x) => ({ ...x, visitor: b.visitor }));
   const request = svc.apply({ ...res, bookings });
   return { request, bookings: bookings.map((x) => svc.db.get('bookings', x.id)!) };
 }
@@ -287,8 +285,7 @@ export const meRoutes: Handlers = {
       const closed = !isWorkingDay(d, svc.holidays);
       let left = 0;
       if (!closed && d >= today) {
-        const round = { id: '', kind: 'daily', carParkIds: [carParkId] } as unknown as Parameters<typeof dailyCapacity>[1];
-        left = dailyCapacity(d, round, ctx);
+        left = dailyCapacity(d, [carParkId], ctx);
       }
       const permit = permits.find((g) => activeOn(g, d));
       const rel = permit && releases.find((r) => r.grantId === permit.id && r.date === d);

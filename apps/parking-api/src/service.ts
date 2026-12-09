@@ -24,9 +24,7 @@ import { Db } from './state.js';
 import { buildSeed } from './seed.js';
 import type { Store } from './store/store.js';
 import type { CommuteSource, Geocoder } from './sources.js';
-import { engine } from './domain/engine.js';
-import { activeOn } from './domain/occupancy.js';
-import { dailyCapacity } from './domain/rounds.js';
+import { activeOn, engine, occasionalFree } from './domain/engine.js';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay } from './util.js';
 
 export class HttpError extends Error {
@@ -156,8 +154,11 @@ export class Service {
     return this.db.get('commutes', `${e.id}@${e.siteId}`) ?? null;
   }
 
+  /** The employee's grants, plus carpool permits of a crew they belong to (W2 writes one grant per crew, on the requester). */
   grantsOf(emp: EmployeeId): Grant[] {
-    return this.db.by('grants', 'employee', (g) => g.employeeId).get(emp) ?? [];
+    const own = this.db.by('grants', 'employee', (g) => g.employeeId).get(emp) ?? [];
+    const crews = this.db.by('grants', 'crewMember', (g) => g.crew ?? []).get(emp) ?? [];
+    return [...own, ...crews.filter((g) => g.employeeId !== emp)];
   }
   activeGrants(emp: EmployeeId, on: IsoDate = this.today()): Grant[] {
     return this.grantsOf(emp).filter((g) => activeOn(g, on));
@@ -169,26 +170,10 @@ export class Service {
     return this.db.by('bookings', 'employee', (b) => b.employeeId).get(emp) ?? [];
   }
 
-  /**
-   * What a rule can read about a person. Fields declared on a request count once checked: a
-   * proof the desk accepted, or the same value already on the HR record.
-   */
+  /** What a rule can read about a person (the engine's subjectFor), with a request's declared fields. */
   subject(emp: EmployeeId, req?: ParkingRequest): RuleSubject {
-    const base = this.employee(emp);
-    const checked: Partial<Record<RuleField, boolean>> = {};
-    let employee = base;
-    if (req) {
-      const ok = req.proofs.some((p) => p.ok);
-      const d = { ...base.declared, ...req.declared };
-      if (req.carpool) d.carpoolPartnerIds = req.carpool.partners.map((p) => p.employeeId);
-      employee = { ...base, declared: d };
-      const mark = (f: RuleField, same: boolean) => (checked[f] = ok || same);
-      if (req.declared.reducedMobility !== undefined) mark('reducedMobility', !!base.declared.reducedMobility === !!req.declared.reducedMobility);
-      if (req.declared.dependants !== undefined) mark('dependants', (base.declared.dependants ?? 0) === req.declared.dependants);
-      if (req.declared.businessCarUse !== undefined) mark('businessCarUse', !!base.declared.businessCarUse === !!req.declared.businessCarUse);
-      if (req.carpool) checked.carpoolConfirmed = req.carpool.partners.every((p) => p.confirmed);
-    }
-    return { employee, commute: this.commuteOf(base), grants: this.activeGrants(emp), checked };
+    const employee = this.employee(emp);
+    return engine.subjectFor({ employee, commute: this.commuteOf(employee), grants: this.activeGrants(emp), offers: this.db.all('offers'), ...(req ? { request: req } : {}) });
   }
 
   ctx(forRequests?: ParkingRequest[]): ProcessContext {
@@ -202,6 +187,7 @@ export class Service {
       grants: this.db.all('grants'),
       bookings: this.db.all('bookings'),
       releases: this.db.all('releases'),
+      groups: this.db.all('exclusivityGroups'),
       subject: (emp) => this.subject(emp, byId.get(emp)),
     };
   }
@@ -230,7 +216,13 @@ export class Service {
       const offer = this.db.get('offers', g.offerId);
       if (offer) {
         const groups = this.db.all('exclusivityGroups').filter((x) => x.rule === 'oneOf');
-        const conflicts = engine.exclusivityConflicts(offer, groups, this.activeGrants(g.employeeId, g.from).filter((x) => x.id !== g.id), this.requestsOf(g.employeeId).filter((x) => x.id !== r.id && isLive(x)), { from: g.from, to: g.to });
+        // Grants clash over the new grant's period; a live request in the group is replaced whatever period it asks for
+        // (taking the PT subsidy now withdraws next year's permit request).
+        const live = this.requestsOf(g.employeeId).filter((x) => x.id !== r.id && isLive(x));
+        const conflicts = [
+          ...engine.exclusivityConflicts(offer, groups, this.activeGrants(g.employeeId, g.from).filter((x) => x.id !== g.id), [], { from: g.from, to: g.to }),
+          ...engine.exclusivityConflicts(offer, groups, [], live, { from: g.from, to: live.reduce((m, x) => (x.period?.to && x.period.to > m ? x.period.to : m), g.to) }),
+        ];
         for (const c of conflicts) {
           const old = c.grantId ? this.db.get('grants', c.grantId) : undefined;
           if (old && !old.endedOn) this.db.put('grants', { ...old, endedOn: g.from > old.from ? g.from : old.from });
@@ -240,6 +232,8 @@ export class Service {
       }
       this.db.put('grants', g);
     }
+    for (const g of res.ended ?? []) this.db.put('grants', g);
+    for (const rel of res.releases ?? []) this.db.put('releases', rel);
     for (const b of res.bookings) this.saveBooking(b);
     return r;
   }
@@ -311,7 +305,7 @@ export class Service {
       capacity: 0,
       overrides: [],
     };
-    round.capacity = dailyCapacity(date, round, this.ctx());
+    round.capacity = occasionalFree(date, [carParkId], this.ctx());
     return this.db.put('rounds', round);
   }
 
@@ -338,9 +332,11 @@ export class Service {
     if (round.status === 'published') conflict('published', 'A published round cannot run again');
     const reqs = this.roundRequests(round);
     const ctx = this.ctx(reqs);
+    // A daily round hands out the occasional spaces left at run time; the engine adds released days.
+    if (round.kind === 'daily') round = { ...round, capacity: occasionalFree(round.covers.from, round.carParkIds, ctx) };
     const result = round.kind === 'daily' ? engine.runDailyRound(round.covers.from, round, reqs, ctx) : engine.runTieredRound(round, reqs, ctx);
     this.db.put('roundHistory', { id: round.id, previous: round.result ?? null });
-    const next: Round = { ...round, result, status: 'simulated', ...(round.kind === 'daily' ? { capacity: result.capacity } : {}) };
+    const next: Round = { ...round, result, status: 'simulated' };
     return this.db.put('rounds', next);
   }
 

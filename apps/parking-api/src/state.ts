@@ -188,7 +188,7 @@ export class Db {
   }
 
   /** Documents grouped by a key, cached until the collection changes. */
-  by<K extends CollectionName>(coll: K, name: string, key: (d: Collections[K]) => string | undefined): Map<string, Collections[K][]> {
+  by<K extends CollectionName>(coll: K, name: string, key: (d: Collections[K]) => string | readonly string[] | undefined): Map<string, Collections[K][]> {
     const k = `${coll}:${name}`;
     let idx = this.indexes.get(k) as Map<string, Collections[K][]> | undefined;
     if (!idx) {
@@ -196,9 +196,11 @@ export class Db {
       for (const d of this.maps[coll].values()) {
         const v = key(d);
         if (v === undefined) continue;
-        const list = idx.get(v);
-        if (list) list.push(d);
-        else idx.set(v, [d]);
+        for (const one of typeof v === 'string' ? [v] : v) {
+          const list = idx.get(one);
+          if (list) list.push(d);
+          else idx.set(one, [d]);
+        }
       }
       this.indexes.set(k, idx as Map<string, unknown[]>);
     }

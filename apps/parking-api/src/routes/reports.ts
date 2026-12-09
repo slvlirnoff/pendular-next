@@ -2,9 +2,8 @@
 import type { FinanceLine, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
 import type { InsightsInput } from '@pareto/parking/insights';
 import type { FinderId, LedgerKind, Segment } from '@pareto/parking/types';
-import { engine } from '../domain/engine.js';
-import { FINDERS, insights } from '../domain/insights.js';
-import { activeOn } from '../domain/occupancy.js';
+import { activeOn, engine } from '../domain/engine.js';
+import { DEFAULT_INSIGHTS_OPTIONS, FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv } from '@pareto/parking/insights';
 import { type Service, badRequest, isPermitGrant, notFound } from '../service.js';
 import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
@@ -33,16 +32,18 @@ function gate(svc: Service, carParkId: string, date: string): GateRow[] {
 
 const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'rentedSpaces'];
 
-function insightsInput(svc: Service, siteId?: string): InsightsInput {
-  const employees = svc.db.all('employees').filter((e) => !siteId || e.siteId === siteId);
-  const ids = new Set(employees.map((e) => e.id));
-  const today = svc.today();
+function insightsInput(svc: Service): InsightsInput {
   return {
     settings: svc.settings,
-    employees,
-    commutes: svc.db.all('commutes').filter((r) => ids.has(r.employeeId) && (!siteId || r.siteId === siteId)),
-    grants: svc.db.all('grants').filter((g) => ids.has(g.employeeId) && activeOn(g, today)),
-    survey: svc.db.all('survey').filter((a) => ids.has(a.employeeId)),
+    employees: svc.db.all('employees'),
+    commutes: svc.db.all('commutes'),
+    grants: svc.db.all('grants'),
+    survey: svc.db.all('survey'),
+    sites: svc.db.meta.sites,
+    offers: svc.db.all('offers'),
+    bookings: svc.db.all('bookings'),
+    releases: svc.db.all('releases'),
+    today: svc.today(),
   };
 }
 
@@ -176,43 +177,7 @@ export const reportRoutes: Handlers = {
   'GET /api/insights/:siteId': ({ svc, who, params }) => {
     svc.deskRead(who);
     const site = svc.site(params.siteId);
-    const input = insightsInput(svc, site.id);
-    const people = input.employees.filter((e) => e.home.location && input.commutes.some((r) => r.employeeId === e.id));
-    const rec = new Map(input.commutes.map((r) => [r.employeeId, r]));
-    const within = (m: 'pt' | 'bike' | 'car') => {
-      const mins = people.map((e) => rec.get(e.id)!.modes[m]?.minutes ?? 999);
-      const share = (lim: number) => pct(mins.filter((x) => x <= lim).length, mins.length);
-      return { m30: share(30), m45: share(45), m60: share(60) };
-    };
-    const depts = [...new Set(people.map((e) => e.department))].sort();
-    const holders = new Set(input.grants.filter(isPermitGrant).map((g) => g.employeeId));
-    // 1 km cells for the map (Prism's hectares are in /hectares), small cells left out for privacy.
-    const cells = new Map<string, InsightsView['cells'][number]>();
-    for (const e of people) {
-      const loc = e.home.location!;
-      const key = `${Math.round(loc.lat * 90)}:${Math.round(loc.lon * 65)}`;
-      const c = cells.get(key) ?? { e: 0, n: 0, lat: round2(Math.round(loc.lat * 90) / 90), lon: round2(Math.round(loc.lon * 65) / 65), people: 0, bySegment: { goodPt: 0, cycling: 0, noAlternative: 0 } as Record<Segment, number>, permits: 0 };
-      c.people++;
-      c.bySegment[rec.get(e.id)!.segment]++;
-      if (holders.has(e.id)) c.permits++;
-      cells.set(key, c);
-    }
-    const finders = FINDERS.map((f) => insights.runFinder(f.id, input));
-    const carpool = insights.carpoolCorridors(input);
-    const shuttles = insights.shuttleCandidates(input);
-    return {
-      siteId: site.id,
-      within: { pt: within('pt'), bike: within('bike'), car: within('car') },
-      ptCarRatioByDepartment: depts.map((d) => {
-        const rs = people.filter((e) => e.department === d).map((e) => rec.get(e.id)!.ptCarRatio);
-        return { department: d, ratio: round2(rs.reduce((a, x) => a + x, 0) / rs.length), people: rs.length };
-      }),
-      cells: [...cells.values()].filter((c) => c.people >= svc.settings.privacyThreshold),
-      finders: finders.map((f) => f.value),
-      carpool: carpool.value,
-      shuttles: shuttles.value,
-      provisional: [...finders, carpool, shuttles].some((x) => x.provisional),
-    };
+    return insightsView(site.id, insightsInput(svc), { withIds: true });
   },
   'GET /api/insights/:siteId/hectares': async ({ svc, who, params }) => {
     svc.deskRead(who);
@@ -220,17 +185,17 @@ export const reportRoutes: Handlers = {
   },
   'POST /api/insights/finders/:id/save': ({ svc, who, params, query, body }) => {
     svc.deskWrite(who);
-    const f = FINDERS.find((x) => x.id === params.id) ?? notFound(`finder ${params.id}`);
+    const id = FINDER_IDS.find((x) => x === params.id) ?? notFound(`finder ${params.id}`);
     if (!['tierRule', 'eligibilityRule', 'campaignList'].includes(body?.as)) badRequest('as is tierRule, eligibilityRule or campaignList');
-    const name = body.name ?? f.name;
+    const name = body.name ?? FINDER_NAMES[id];
     if (body.as === 'campaignList') {
       const siteId = query.get('siteId') ?? undefined;
-      const res = insights.runFinder(f.id as FinderId, insightsInput(svc, siteId));
-      const campaign = { id: svc.db.nextId('campaign-'), name, employeeIds: res.value.employeeIds, createdAt: svc.now, finderId: f.id };
+      const res = runFinder(id, insightsInput(svc), { ...(siteId ? { siteId } : {}), withIds: true });
+      const campaign = { id: svc.db.nextId('campaign-'), name, employeeIds: res.employeeIds, createdAt: svc.now, finderId: id };
       svc.db.put('campaigns', campaign);
       return { campaign: { id: campaign.id, name, employeeIds: campaign.employeeIds } };
     }
-    const rule = { id: svc.db.nextId('rule-'), name, condition: f.condition, finderId: f.id };
+    const rule = { id: svc.db.nextId('rule-'), name, condition: finderCondition(id, DEFAULT_INSIGHTS_OPTIONS), finderId: id };
     svc.db.put('savedRules', rule);
     return { rule };
   },
@@ -239,20 +204,15 @@ export const reportRoutes: Handlers = {
     svc.deskRead(who);
     const siteId = query.get('siteId') ?? undefined;
     const department = query.get('department') ?? undefined;
-    const r = insights.modalSplit(insightsInput(svc), { ...(siteId ? { siteId } : {}), ...(department ? { department } : {}) });
-    return { ...r.value, provisional: r.value.provisional || r.provisional };
+    return modalSplit(insightsInput(svc), { ...(siteId ? { siteId } : {}), ...(department ? { department } : {}) });
   },
   'GET /api/exports/scope3': ({ svc, who, query }) => {
     svc.deskRead(who);
-    return insights.scope3(insightsInput(svc), Number(query.get('year') ?? svc.today().slice(0, 4))).value;
+    return scope3(insightsInput(svc), Number(query.get('year') ?? svc.today().slice(0, 4)));
   },
   'GET /api/exports/scope3.csv': ({ svc, who, query }) => {
     svc.deskRead(who);
-    const rows = insights.scope3(insightsInput(svc), Number(query.get('year') ?? svc.today().slice(0, 4))).value;
-    return toCsv(
-      ['siteId', 'mode', 'personKm', 'days', 'tCO2e', 'method', 'surveyedPct', 'modelledPct', 'extrapolatedPct', 'factorKey', 'gCO2ePerPkm', 'factorVersion'],
-      rows.map((r) => [r.siteId, r.mode, r.personKm, r.days, r.tCo2e, r.method, r.coverage.surveyedPct, r.coverage.modelledPct, r.coverage.extrapolatedPct, r.factor.key, r.factor.gPerPkm, r.factor.version]),
-    );
+    return scope3Csv(insightsInput(svc), Number(query.get('year') ?? svc.today().slice(0, 4)));
   },
 };
 
