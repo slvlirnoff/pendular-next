@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadFixtures } from '@pareto/parking/node';
 import type { ModeChip } from '@pareto/parking/contract';
-import { dayName, delayMin, heldMode, pathsLinks, legRows, matchNote, onDate, orderChips, pathsHref, tripFor } from '../src/lib/home.js';
+import { clock, dayName, delayMin, local, heldMode, pathsLinks, legRows, matchNote, onDate, orderChips, pathsHref, tripFor } from '../src/lib/home.js';
 
 const fx = loadFixtures();
 
@@ -30,19 +30,35 @@ describe('E1 home', () => {
     const pareto = (await fx.pareto('badPt'))!.result;
     const pt = tripFor('pt', '2026-12-10', '08:00', answer, pareto)!;
     expect(pt.source).toBe('paths');
-    expect(pt.arrival <= '2026-12-10T08:00').toBe(true);
+    // Paths answers in UTC: 08:00 at the site is 07:00Z in December.
+    expect(Date.parse(pt.arrival) <= Date.parse('2026-12-10T08:00:00+01:00')).toBe(true);
     // The latest PT trip that still arrives in time.
-    const inTime = answer.trips.filter((t) => t.arrival.slice(11, 16) <= '08:00');
+    const inTime = answer.trips.filter((t) => Date.parse(t.arrival) <= Date.parse('2026-12-10T08:00:00+01:00'));
     expect(pt.arrival).toBe(inTime[inTime.length - 1]!.arrival);
+    // Car: Paths' direct car trip when it has one, else Pareto's.
     const car = tripFor('car', '2026-12-10', '08:00', answer, pareto)!;
-    expect(car.source).toBe('paths');
+    const direct = answer.direct.some((d) => d.legs.length > 0 && d.legs.every((l) => l.mode === 'car'));
+    expect(car.source).toBe(direct ? 'paths' : 'pareto');
     expect(car.legs.every((l) => l.mode === 'car')).toBe(true);
-    const ebike = tripFor('ebike', '2026-12-10', '08:00', answer, pareto)!;
-    expect(ebike.source).toBe('pareto');
-    expect(ebike.departure.startsWith('2026-12-10T')).toBe(true);
-    expect(ebike.legs.every((l) => l.departure.startsWith('2026-12-10T'))).toBe(true);
-    expect(tripFor('parkRide', '2026-12-10', '08:00', answer, pareto)?.source).toBe('pareto');
+    // P+Rail comes from Pareto (recorded for 19 January 2027), moved to the day at the same clock time.
+    const pr = tripFor('parkRide', '2026-12-10', '08:00', answer, pareto)!;
+    expect(pr.source).toBe('pareto');
+    expect(pr.departure.startsWith('2026-12-10T')).toBe(true);
+    expect(pr.legs.every((l) => l.departure.startsWith('2026-12-10T'))).toBe(true);
+    const opt = pareto.options.find((o) => o.kind === 'parkRail')!;
+    expect(clock(pr.departure)).toBe(clock(opt.itinerary.departure));
+    // badPt has no e-bike option in Pareto.
+    expect(tripFor('ebike', '2026-12-10', '08:00', answer, pareto)).toBeNull();
     expect(tripFor('parkRide', '2026-12-10', '08:00', answer, null)).toBeNull();
+  });
+
+  it('shows times on the site clock whatever offset the source used', () => {
+    expect(clock('2026-12-10T06:35:00Z')).toBe('07:35');
+    expect(clock('2026-12-10T07:35:00+01:00')).toBe('07:35');
+    expect(clock('2026-07-10T05:35:00Z')).toBe('07:35');
+    expect(local('2026-12-10T06:35:00Z')).toBe('2026-12-10T07:35:00+01:00');
+    // Moved from a winter day to a summer day: same clock time, summer offset.
+    expect(onDate('2027-01-19T05:51:00Z', '2026-07-10')).toBe('2026-07-10T06:51:00+02:00');
   });
 
   it('writes one line per leg plus the arrival, with delays', () => {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
 import { formatChf, href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
-import { dayName, heldMode, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HomeMode, type ShownTrip } from '../lib/home.js';
+import { clock, dayName, heldMode, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HomeMode, type ShownTrip } from '../lib/home.js';
 import { Chip, fmtDay, useAct } from '../lib/ui.js';
 
 /**
@@ -135,7 +135,7 @@ function TripView({ trip, arriveBy }: { trip: ShownTrip; arriveBy: string }) {
     <>
       <div className="me-trip-head">
         <span className="me-trip-span">
-          {trip.departure.slice(11, 16)} → {trip.arrival.slice(11, 16)}
+          {clock(trip.departure)} → {clock(trip.arrival)}
         </span>
         <span className="pd-k">
           {t('m.leg.min', { n: trip.durationMin })}

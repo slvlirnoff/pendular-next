@@ -68,10 +68,37 @@ const PARETO_KIND: Record<HomeMode, OptionKind[]> = {
   bike: ['bike'],
 };
 
-/** "2026-12-09T07:34:00+01:00" on another day: same clock time, the day's date. */
-export const onDate = (iso: string, date: string): string => date + iso.slice(10);
+const ZONE = 'Europe/Zurich';
+const PARTS = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'longOffset' });
 
-const minutesOf = (iso: string) => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
+/**
+ * A time as the site's clock shows it: "2026-12-10T07:35:00+01:00". Paths and Pareto answer in
+ * UTC ("…Z"); recorded or synthetic files may carry an offset already. Both give the same instant.
+ */
+export function local(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return iso;
+  const p = Object.fromEntries(PARTS.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const off = (p.timeZoneName ?? 'GMT').replace('GMT', '') || '+00:00';
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}${off}`;
+}
+
+/** "07:35", the site's clock. */
+export const clock = (iso: string): string => local(iso).slice(11, 16);
+
+/** A trip time on another day: same clock time at the site, the day's date (and that day's offset). */
+export function onDate(iso: string, date: string): string {
+  const hms = local(iso).slice(11, 19);
+  // The offset of that day at that time (summer or winter time).
+  const guess = Date.parse(`${date}T${hms}Z`);
+  const off = local(new Date(guess).toISOString()).slice(19);
+  const sign = off.startsWith('-') ? -1 : 1;
+  const [h, m] = off.slice(1).split(':').map(Number);
+  return local(new Date(guess - sign * ((h ?? 0) * 60 + (m ?? 0)) * 60000).toISOString());
+}
+
+/** Date and time on the site's clock ("2026-12-10T07:35"), comparable as text. */
+const stamp = (iso: string) => local(iso).slice(0, 16);
 
 /** Minutes late at departure; 0 when on time or not known. */
 export function delayMin(l: Pick<ShownLeg, 'departure' | 'scheduledDeparture'>): number {
@@ -86,8 +113,8 @@ export function delayMin(l: Pick<ShownLeg, 'departure' | 'scheduledDeparture'>):
  */
 export function tripFor(mode: HomeMode, date: string, arriveBy: string, answer: TripsAnswer | null, pareto: CompareResult | null): ShownTrip | null {
   if (answer && mode === 'pt' && answer.trips.length) {
-    const limit = minutesOf(`${date}T${arriveBy}`);
-    const ok = answer.trips.filter((t) => !t.legs.some((l) => l.cancelled) && minutesOf(t.arrival) <= limit);
+    const limit = `${date}T${arriveBy}`;
+    const ok = answer.trips.filter((t) => !t.legs.some((l) => l.cancelled) && stamp(t.arrival) <= limit);
     const t = ok[ok.length - 1] ?? answer.trips[answer.trips.length - 1]!;
     return { ...t, source: 'paths' };
   }
@@ -132,7 +159,7 @@ export function legRows(trip: ShownTrip, arriveBy?: string): LegRow[] {
     if (l.occupancy) details.push({ key: `m.leg.occ.${l.occupancy}` });
     const title: LegRow['title'] = transit ? { key: 'm.leg.ride', params: { line: l.line?.name ?? '', mode: l.mode, to: l.to.name } } : { key: `m.leg.${l.mode === 'car' ? 'drive' : l.mode === 'walk' ? 'walk' : 'cycle'}`, params: { to: l.to.name } };
     return {
-      time: l.departure.slice(11, 16),
+      time: clock(l.departure),
       title,
       details,
       // A late vehicle; the walk after it simply starts later.
@@ -143,7 +170,7 @@ export function legRows(trip: ShownTrip, arriveBy?: string): LegRow[] {
   });
   const last = trip.legs[trip.legs.length - 1];
   rows.push({
-    time: trip.arrival.slice(11, 16),
+    time: clock(trip.arrival),
     title: { key: 'm.leg.arrive', params: { to: last?.to.name ?? '' } },
     details: arriveBy ? [{ key: 'm.leg.neededBy', params: { time: arriveBy } }] : [],
     delay: 0,
