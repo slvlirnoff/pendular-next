@@ -41,7 +41,7 @@ describe('parking API: T0 contract additions', () => {
     expect((await call('GET', '/api/me/carpool-invitations', DESK)).status).toBe(401);
     expect((await call('POST', '/api/files', 'E-0007', { fileName: 'a.pdf', mimeType: 'application/pdf', dataBase64: 'AA==' })).status).toBe(415); // T11: real upload, AA== is no PDF
     const refresh = await call('POST', '/api/employees/E-0001/refresh', DESK, {});
-    expect(refresh.body.unavailable.length).toBe(3);
+    expect(refresh.body.unavailable.map((u: { why: string }) => u.why)).toEqual(['offline', 'offline', 'offline', 'offline']); // commute, pareto, trips on two dates (T9)
   });
 });
 

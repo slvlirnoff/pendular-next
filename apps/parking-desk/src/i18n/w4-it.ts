@@ -37,7 +37,7 @@ export const IT: Dict = {
   'd.request.segment': 'Segmento', 'd.request.shiftGap': 'Turno alle {start}, primo TP alle {first}',
   'd.request.pareto': 'Confronto annuale (Pareto)', 'd.request.openPareto': 'Apri Pareto', 'd.request.hoursYear': 'Ore all’anno', 'd.request.cheapest': 'il più economico', 'd.request.fastest': 'il più rapido', 'd.request.greenest': 'il più pulito',
   'd.request.paths': 'Verifica una data con Paths, arrivo entro le {time}', 'd.request.date': 'Data', 'd.request.openPaths': 'Apri in Paths', 'd.request.changesN': '{n} cambio/i', 'd.request.late': 'troppo tardi',
-  'd.request.noTrips': 'Nessun viaggio registrato per questa data. Date registrate: {dates}; apri Paths per un’altra.',
+  'd.request.noTripsFound': 'Paths non trova alcun viaggio il {date}.',
   'd.request.placedTier': 'Livello {n} · {name}, rango {rank}', 'd.request.placedWait': 'Lista d’attesa, rango {rank}', 'd.request.key': 'Ordinato su', 'd.request.cutOff': 'Rango limite', 'd.request.openRound': 'Apri il turno',
   'd.request.score': 'Punteggio {n}', 'd.request.history': 'Cronologia', 'd.request.related': 'Altre richieste', 'd.request.system': 'sistema',
   'd.request.decision': 'Decisione', 'd.request.lastDecision': 'Ultima decisione, {outcome}', 'd.request.reasonShown': 'Motivo mostrato a {name}',

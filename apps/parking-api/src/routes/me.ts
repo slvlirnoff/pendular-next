@@ -6,6 +6,7 @@ import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound, dateParam } from '../service.js';
 import { L, addDays, at, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay, previousWorkingDay } from '../util.js';
 import type { Handlers } from './router.js';
+import { commuteFor, paretoFor, tripsFor } from '../saved.js';
 import { proofsFrom } from './files.js';
 import { checkPartners, confirmCarpool, declineCarpool, invitationsOf, remindPartners } from '../domain/carpool.js';
 
@@ -313,18 +314,18 @@ const canPickStart = (o: Offer) => o.process === 'instant' && o.calendar.period 
 const windowOf = offerWindow;
 
 export const meRoutes: Handlers = {
-  'GET /api/me/home': async ({ svc, who, query }) => {
+  'GET /api/me/home': async ({ svc, who, query, save }) => {
     const e = svc.employeeOf(who);
     const from = dateParam(query, 'from', svc.today());
     const n = Math.min(10, Math.max(1, Number(query.get('days') ?? 2) || 2));
-    const r = svc.commuteOf(e);
+    const r = await commuteFor(svc, e, save);
     const occasional = svc.db.all('offers').find((o) => o.type === 'occasional');
     const dayPrice = occasional?.price?.chf ?? null;
     const out: HomeDay[] = [];
     let d = isWorkingDay(from, svc.holidays) ? from : nextWorkingDay(from, svc.holidays);
     for (let i = 0; i < n; i++) {
       const holding = holdingOn(svc, e, d);
-      const trip = e.persona ? ((await svc.fx.trip(e.persona, d))?.answer ?? null) : null;
+      const trip = await tripsFor(svc, e, d, save);
       const car = holding.kind === 'space' || holding.kind === 'booking';
       // The trip that matches what the person holds: by car with a space, by PT otherwise.
       const shown = trip ? (car ? { ...trip, trips: [] } : { ...trip, direct: [] }) : null;
@@ -344,9 +345,9 @@ export const meRoutes: Handlers = {
     return { employee: { id: e.id, firstName: e.firstName, siteId: e.siteId }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out };
   },
 
-  'GET /api/me/commute': async ({ svc, who }) => {
+  'GET /api/me/commute': async ({ svc, who, save }) => {
     const e = svc.employeeOf(who);
-    const r = svc.commuteOf(e);
+    const r = await commuteFor(svc, e, save);
     const s = svc.settings;
     const held = svc.activeGrants(e.id);
     const pass = r?.modes.pt?.yearlyChf ?? 0;
@@ -362,7 +363,7 @@ export const meRoutes: Handlers = {
     return {
       employee: { id: e.id, home: e.home, siteId: e.siteId },
       record: r,
-      pareto: e.persona ? ((await svc.fx.pareto(e.persona))?.result ?? null) : null,
+      pareto: await paretoFor(svc, e, save),
       current: held.some((g) => g.kind === 'carpoolPermit') ? 'carpool' : held.some((g) => g.kind === 'permit') ? 'car' : held.some((g) => svc.db.get('offers', g.offerId)?.type === 'ptSubsidy') ? 'pt' : held.some((g) => svc.db.get('offers', g.offerId)?.type === 'bikeSubsidy') ? 'ebike' : null,
       effects,
     };

@@ -5,6 +5,7 @@ import { engine, occasionalFree } from '../domain/engine.js';
 import { type Service, HttpError, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays, monthOf } from '../util.js';
 import type { Handlers } from './router.js';
+import { paretoFor, tripsFor } from '../saved.js';
 import { pendingPartners, remindPartners } from '../domain/carpool.js';
 
 const DOC: Record<DocumentKind, [string, string]> = {
@@ -380,16 +381,15 @@ export const deskRoutes: Handlers = {
     return { request: r, employee: e, offer, commute: svc.commuteOf(e), holdings: svc.activeGrants(e.id), placement: r.placement ?? null, related: svc.requestsOf(e.id).filter((x) => x.id !== r.id), ...(task ? { task } : {}) };
   },
 
-  'GET /api/employees/:id/trips': async ({ svc, who, params, query }) => {
+  // T9: saved, recorded, or fetched live; START/END named after the home and the site.
+  'GET /api/employees/:id/trips': async ({ svc, who, params, query, save }) => {
     svc.selfOrDesk(who, params.id);
     const e = svc.db.get('employees', params.id) ?? notFound(`employee ${params.id}`);
-    if (!e.persona) return null;
-    return (await svc.fx.trip(e.persona, dateParam(query, 'date', svc.today())))?.answer ?? null;
+    return tripsFor(svc, e, dateParam(query, 'date', svc.today()), save);
   },
-  'GET /api/employees/:id/pareto': async ({ svc, who, params }) => {
+  'GET /api/employees/:id/pareto': async ({ svc, who, params, save }) => {
     svc.selfOrDesk(who, params.id);
     const e = svc.db.get('employees', params.id) ?? notFound(`employee ${params.id}`);
-    if (!e.persona) return null;
-    return (await svc.fx.pareto(e.persona))?.result ?? null;
+    return paretoFor(svc, e, save);
   },
 };

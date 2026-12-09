@@ -1,0 +1,217 @@
+/**
+ * The live sources (T9): the PathWorks API that runs Pareto, Paths and Prism (apps/api, on
+ * Cyprien's machine at http://127.0.0.1:8787, MOTIS behind it). Asked the way data/demo/record.ts
+ * asks it, so a live answer has the shape of a recorded one:
+ *
+ *   Pareto  POST /api/compare          the yearly comparison, and the commute figures from it
+ *   Paths   GET  /api/paths/trips      trips home to site on a date, arriving by the start
+ *   Prism   POST /api/prisme/locate    where an address is (the live geocoder)
+ *
+ * Only fetch here (no Node API), so mock mode could use it too. Turned on in server.ts by
+ * PARKING_LIVE_API_URL. What Pareto does not give (bike climb, first PT arrival, the PT last leg)
+ * comes from the fallback source (recorded: the person's own record, else the nearest colleague's).
+ */
+import type { CompareResult } from '@pareto/engine/types';
+import type { TripsAnswer } from '@pareto/paths/types';
+import type { CommuteMode, CommuteRecord, ModeFigures } from '@pareto/parking/fixtures';
+import type { Employee, LatLon, Site } from '@pareto/parking/types';
+import { type CommuteSource, type Geocoder, SourceUnavailable, km } from './sources.js';
+
+export type FetchFn = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }>;
+
+export interface LiveOptions {
+  /** The PathWorks API, e.g. http://127.0.0.1:8787 */
+  apiUrl: string;
+  fetch?: FetchFn;
+  /** Per call; Pareto takes a few seconds. Default 30 s. */
+  timeoutMs?: number;
+}
+
+/** Pareto adds a search for a space near the site; a driver here parks in the company car park. */
+export const OWN_SPACE_MIN = 3;
+
+const toMin = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const hhmm = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
+const r1 = (x: number): number => Math.round(x * 10) / 10;
+
+/** The 30 minutes before the person starts (shift staff 15 minutes earlier), as record.ts. */
+export function arrivalOf(e: Employee): { from: string; to: string } {
+  const s = toMin(e.workPattern.start);
+  const by = e.workPattern.shiftId ? s - 15 : s;
+  return { from: hhmm(by - 30), to: hhmm(by) };
+}
+
+/** Vaud residents get the canton's fares; by postcode, roughly (as record.ts). */
+const vaud = (pc: string): boolean => {
+  const n = Number(pc);
+  return (n >= 1000 && n < 1200) || (n >= 1260 && n < 1300) || (n >= 1300 && n < 1470) || (n >= 1510 && n < 1530) || (n >= 1580 && n < 1600) || (n >= 1800 && n < 1870);
+};
+
+export function compareRequest(e: Employee, site: Site): unknown {
+  return {
+    home: { ...e.home.location!, label: `${e.home.address}, ${e.home.town}` },
+    work: { ...site.location, label: site.name ?? site.id },
+    arrival: arrivalOf(e),
+    pattern: { weekdays: e.workPattern.weekdays },
+    traveller: { ageGroup: 'adult', vaudResident: vaud(e.home.postcode) },
+    car: { costPerKm: 0.74, parkingAtWorkPerMonth: 0 },
+  };
+}
+
+interface Opt {
+  id: string;
+  kind: string;
+  durationMin: number;
+  changes: number;
+  kmByMode: Record<string, number>;
+  cost: { yearly: number };
+  co2KgPerYear: number;
+  itinerary: { durationMin?: number; legs: { mode: string; to: { name: string; lat: number; lon: number }; durationMin: number; geometry?: [number, number][] }[] };
+}
+
+const figures = (o: Opt): ModeFigures => ({
+  minutes: o.durationMin,
+  changes: o.changes,
+  km: r1(Object.values(o.kmByMode).reduce((s, x) => s + x, 0)),
+  yearlyChf: Math.round(o.cost.yearly),
+  co2KgPerYear: Math.round(o.co2KgPerYear),
+});
+const best = (opts: Opt[], kind: string): Opt | undefined => opts.filter((o) => o.kind === kind).sort((a, b) => a.durationMin - b.durationMin)[0];
+
+/** The car options with the company car park instead of Pareto's search for a space. */
+export function ownSpace(result: CompareResult): CompareResult {
+  const search = (result.stamp as { car?: { parkingMin?: number } }).car?.parkingMin ?? 0;
+  const out = structuredClone(result);
+  for (const o of out.options as unknown as Opt[]) {
+    if (o.kind !== 'car') continue;
+    o.durationMin = Math.max(1, o.durationMin - search + OWN_SPACE_MIN);
+    o.itinerary.durationMin = o.durationMin;
+  }
+  // Hours a year from the minutes shown (Pareto's formula, as withConsistentHours for recorded files).
+  const trips = (out.stamp as { tripsPerYear?: number }).tripsPerYear;
+  if (trips) for (const o of out.options as unknown as (Opt & { hoursPerYear: number })[]) o.hoursPerYear = Math.round((o.durationMin * trips) / 60);
+  return out;
+}
+
+/** Every nth point, at most `max`, ends kept: enough for carpool matching. */
+function thin(pts: [number, number][], max = 28): [number, number][] {
+  const step = (pts.length - 1) / (max - 1);
+  const kept = pts.length <= max ? pts : Array.from({ length: max }, (_, i) => pts[Math.round(i * step)]!);
+  return kept.map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5]);
+}
+
+/** A commute record from Pareto's comparison (car already in the company car park). */
+export function recordFromCompare(e: Employee, site: Site, cmp: CompareResult, rest: CommuteRecord | null): CommuteRecord {
+  const opts = cmp.options as unknown as Opt[];
+  const home = e.home.location!;
+  const pt = best(opts, 'transit');
+  const car = best(opts, 'car');
+  const modes: Record<CommuteMode, ModeFigures | null> = {
+    pt: pt ? figures(pt) : null,
+    car: car ? figures(car) : null,
+    bike: best(opts, 'bike') ? figures(best(opts, 'bike')!) : null,
+    ebike: best(opts, 'ebike') ? figures(best(opts, 'ebike')!) : null,
+    parkRail: best(opts, 'parkRail') ? figures(best(opts, 'parkRail')!) : null,
+    walk: best(opts, 'walk') ? figures(best(opts, 'walk')!) : null,
+  };
+  const pr = best(opts, 'parkRail');
+  const drive = pr?.itinerary.legs.find((l) => l.mode === 'car');
+  const ptMin = modes.pt?.minutes ?? null;
+  const carMin = modes.car?.minutes ?? null;
+  // No PT: 9.99, as record.ts and the engine's rules expect ("PT much slower").
+  const ptCarRatio = ptMin != null && carMin ? Math.round((ptMin / carMin) * 100) / 100 : 9.99;
+  const up = rest?.bikeClimbM ?? 0;
+  const bikeKm = modes.bike?.km ?? modes.ebike?.km ?? modes.car?.km ?? km(home, site.location);
+  const carLine = (car?.itinerary.legs.flatMap((l) => l.geometry ?? []) ?? []) as [number, number][];
+  return {
+    employeeId: e.id,
+    siteId: site.id,
+    arrivalWindow: arrivalOf(e),
+    homeKm: r1(km(home, site.location)),
+    modes,
+    ptCarRatio,
+    segment: ptCarRatio < 1.6 && ptMin != null && ptMin <= 50 ? 'goodPt' : bikeKm <= 8 && up < 200 ? 'cycling' : 'noAlternative',
+    firstPtArrival: pt ? (rest?.firstPtArrival ?? null) : null,
+    bikeClimbM: up,
+    bikeClimbHomeM: rest?.bikeClimbHomeM ?? 0,
+    parkRail: drive ? { station: drive.to.name, driveMin: drive.durationMin, location: { lat: drive.to.lat, lon: drive.to.lon } } : null,
+    carRoute: { coordinates: carLine.length ? thin(carLine) : (rest?.carRoute.coordinates ?? []), km: modes.car?.km ?? 0, minutes: carMin ?? 0 },
+    ...(rest?.hectare !== undefined ? { hectare: rest.hectare } : {}),
+    ...(rest?.ptLastLeg !== undefined && pt ? { ptLastLeg: rest.ptLastLeg } : {}),
+  };
+}
+
+/** Midnight in Zurich on a date, as epoch ms (CET or CEST, whichever applies). */
+export function zurichMidnight(date: string): number {
+  const utc = Date.parse(`${date}T00:00:00Z`);
+  // The Zurich wall clock at UTC midnight is ahead by the offset of that day (1 or 2 hours).
+  const wall = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', hour: '2-digit', hourCycle: 'h23' }).format(new Date(utc));
+  return utc - Number(wall) * 3_600_000;
+}
+
+function client(opts: LiveOptions) {
+  const f: FetchFn = opts.fetch ?? ((url, init) => fetch(url, init));
+  const base = opts.apiUrl.replace(/\/$/, '');
+  const call = async <T>(path: string, init?: { method: string; body: unknown }): Promise<T> => {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeoutMs ?? 30_000) : null;
+    try {
+      const r = await f(`${base}${path}`, init ? { method: init.method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(init.body), ...(ctl ? { signal: ctl.signal } : {}) } : ctl ? { signal: ctl.signal } : undefined);
+      if (!r.ok) throw new SourceUnavailable('error', `${path.split('?')[0]}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+      return (await r.json()) as T;
+    } catch (err) {
+      if (err instanceof SourceUnavailable) throw err;
+      throw new SourceUnavailable('error', `${path.split('?')[0]}: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+  return call;
+}
+
+/** Commutes, trips and comparisons from the live API; `fallback` fills what Pareto does not give. */
+export function liveCommutes(opts: LiveOptions, fallback: CommuteSource): CommuteSource {
+  const call = client(opts);
+  const compare = async (e: Employee, site: Site) => ownSpace(await call<CompareResult>('/api/compare', { method: 'POST', body: compareRequest(e, site) }));
+  return {
+    kind: 'live',
+    async forEmployee(e, site) {
+      if (!e.home.location) return null;
+      const [cmp, rest] = await Promise.all([compare(e, site), fallback.forEmployee(e, site).catch(() => null)]);
+      return recordFromCompare(e, site, cmp, rest);
+    },
+    async pareto(e, site) {
+      if (!e.home.location) return null;
+      return compare(e, site);
+    },
+    async trips(e, site, date) {
+      const from = e.home.location;
+      if (!from) return null;
+      const ask = (time: string, arriveBy: boolean) =>
+        call<TripsAnswer>(`/api/paths/trips?${new URLSearchParams({ from: `${from.lat},${from.lon}`, to: `${site.location.lat},${site.location.lon}`, time: `${date}T${time}`, lang: e.language, ...(arriveBy ? { arr: '1' } : {}) })}`);
+      const got = await ask(arrivalOf(e).to, true);
+      // No PT arrives in time (an early shift): the first trips of the morning, as record.ts.
+      const sameDay = got.trips.filter((t) => new Date(t.departure).getTime() >= zurichMidnight(date));
+      return sameDay.length || got.direct.length ? got : ask('04:00', false);
+    },
+  };
+}
+
+/** Prism's /locate: a point for an address, or failed. */
+export function liveGeocoder(opts: LiveOptions, fallback?: Geocoder): Geocoder {
+  const call = client(opts);
+  return {
+    kind: 'live',
+    async geocode(q) {
+      const text = [q.address, `${q.postcode} ${q.town}`.trim()].filter(Boolean).join(', ');
+      try {
+        const r = await call<{ places: (LatLon | null)[] }>('/api/prisme/locate', { method: 'POST', body: { rows: [text] } });
+        const p = r.places[0];
+        if (p) return { location: p, quality: q.address ? 'street' : 'locality', matched: text, geocoder: 'motis' };
+      } catch (err) {
+        if (!fallback) throw err;
+      }
+      return fallback ? fallback.geocode(q) : { quality: 'failed', matched: null, geocoder: 'motis' };
+    },
+  };
+}
