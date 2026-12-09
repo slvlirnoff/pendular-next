@@ -36,6 +36,7 @@ import type {
 import {
   chf,
   consumeRelease,
+  crewShares,
   decide,
   generalCategory,
   giveUp,
@@ -899,8 +900,9 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       ...(carParkId ? { carParkId } : {}),
       ...(p.poolId ? { poolId: p.poolId } : {}),
       ...(space ? { space } : {}),
-      ...(price !== undefined ? { priceChf: chf(price) } : {}),
-      ...(crew ? { crew } : {}),
+      // A crew shares one space and splits its price evenly (each member's grant carries its share).
+      ...(price !== undefined ? { priceChf: crew ? crewShares(crew, price).find((x) => x.employeeId === r.employeeId)?.priceShareChf ?? chf(price / crew.length) : chf(price) } : {}),
+      ...(crew ? { crew, ...(price !== undefined ? { crewShares: crewShares(crew, price) } : {}) } : {}),
     };
     const dueOn = round.kind === 'yearly' ? addDays(day, ctx.settings.acceptWithinDays) : undefined;
     const ended = giveUp(r.employeeId, offer, round.covers.from, round.covers.to, ctx);

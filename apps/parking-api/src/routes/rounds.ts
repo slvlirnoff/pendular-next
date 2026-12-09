@@ -1,4 +1,4 @@
-/** A3 allocation rounds: list, policy, simulate, overrides, compare, run, publish. */
+/** A3 allocation rounds: list, policy, simulate, overrides, compare, run, pre-publish check, publish (T2). */
 import type { RoundSummary } from '@pareto/parking/contract';
 import type { Round, RoundOverride } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
@@ -53,13 +53,14 @@ export const roundRoutes: Handlers = {
   'POST /api/rounds/:id/simulate': ({ svc, who, params, body }) => {
     svc.deskRead(who);
     const r = svc.round(params.id);
-    const trial: Round = { ...clone(r), ...(body?.capacity !== undefined ? { capacity: body.capacity } : {}), ...(body?.policy ? { policy: body.policy } : {}), ...(body?.overrides ? { overrides: body.overrides } : {}) };
+    // A daily round not run yet: the spaces it would hand out now, as the clock's run will.
+    const base: Round = r.kind === 'daily' && r.status === 'open' ? { ...clone(r), capacity: svc.dailyPoolFree(r) } : clone(r);
+    const trial: Round = { ...base, ...(body?.capacity !== undefined ? { capacity: body.capacity } : {}), ...(body?.policy ? { policy: body.policy } : {}), ...(body?.overrides ? { overrides: body.overrides } : {}) };
     if (!(trial.capacity >= 0)) badRequest('capacity must be 0 or more');
-    const reqs = svc.roundRequests(r);
-    const ctx = svc.ctx(reqs);
-    const result = r.kind === 'daily' ? engine.runDailyRound(r.covers.from, trial, reqs, ctx) : engine.runTieredRound(trial, reqs, ctx);
+    const result = svc.computeRound(trial);
+    // Against what the round holds now (the stored run, or the published result), else the run before it.
     const against = r.result ?? svc.db.get('roundHistory', r.id)?.previous ?? null;
-    return { round: { ...trial, result, status: r.status === 'published' ? 'published' : 'simulated' }, diff: against ? engine.diffResults(against, result) : null };
+    return { round: { ...trial, result, status: r.status === 'published' ? 'published' : 'simulated' }, diff: against ? engine.diffResults(against, result) : null, simulationId: result.simulationId! };
   },
   'POST /api/rounds/:id/overrides': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who);
@@ -97,8 +98,20 @@ export const roundRoutes: Handlers = {
     svc.deskWrite(who);
     return svc.runRound(svc.round(params.id));
   },
-  'POST /api/rounds/:id/publish': ({ svc, who, params }) => {
+  'GET /api/rounds/:id/prepublish': ({ svc, who, params }) => {
+    svc.deskRead(who);
+    return svc.prepublish(svc.round(params.id));
+  },
+  'POST /api/rounds/:id/publish': ({ svc, who, params, body }) => {
     svc.deskWrite(who);
-    return svc.publishRound(svc.round(params.id));
+    const r = svc.round(params.id);
+    if (r.status === 'published') conflict('published', 'The round is already published');
+    // The clock publishes daily rounds at their run time (15:00 the working day before).
+    if (r.kind === 'daily') conflict('dailyByClock', 'A daily round is published by the clock at its run time');
+    const check = svc.prepublish(r);
+    if (!check.clear && !body?.confirmOpenItems) conflict('openItems', `${check.items.length} open item(s) in the pre-publish check: clear them or confirm to publish anyway`);
+    // Yearly rounds publish only a simulation the desk saw (the screen sends its id).
+    if (!body?.simulationId) badRequest('simulationId is required: publish the simulation shown on screen');
+    return svc.publishRound(r, body ?? {});
   },
 };

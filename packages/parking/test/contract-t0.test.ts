@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIONS_BY_REASON, createFixtureApi, expectedActions, groupsOf, sharedActions, type CalendarView, type CarpoolInvitation, type DecideResult, type HomeView, type Inbox, type MyOffer, type PrepublishCheck, type RequestDetail } from '../src/contract/index.js';
-import { INBOX_GROUPS, type InboxReason, type ParkingRequest } from '../src/types.js';
+import { INBOX_GROUPS, type Grant, type InboxReason, type ParkingRequest } from '../src/types.js';
 import { loadFixtures } from '../src/node/loadFixtures.js';
 
 const fx = loadFixtures();
@@ -71,6 +71,26 @@ describe('carpool partner routes (T0 item 2)', () => {
     expect(declined.body.carpool!.partners[0]!.declinedAt).toBeTruthy();
     const after = await call<CarpoolInvitation[]>(api, 'GET', '/api/me/carpool-invitations', as(partner));
     expect(after.body.find((i) => i.requestId === req.id)!.status).toBe('declined');
+    expect(after.body.find((i) => i.requestId === req.id)!.requestStatus).toBe('refused');
+  });
+
+  it('mock mode: a confirmed crew gets one space at a split price (T3)', async () => {
+    const api = createFixtureApi(fx);
+    const req = fx.seed.requests.find((r) => r.offerId === 'carpool' && r.carpool && r.status === 'needsCheck')!;
+    const partner = req.carpool!.partners[0]!.employeeId;
+    const before = await call<CarpoolInvitation[]>(api, 'GET', '/api/me/carpool-invitations', as(partner));
+    expect(before.body.find((i) => i.requestId === req.id)!.priceShareChf).toBe(27.5);
+    const ok = await call<ParkingRequest>(api, 'POST', `/api/me/requests/${req.id}/confirm-carpool`, as(partner));
+    expect(ok.body.status).toBe('granted');
+    // Privacy: the partner gets the trimmed view, as from the API.
+    expect(ok.body.declared).toEqual({});
+    expect(ok.body.proofs).toEqual([]);
+    expect(ok.body.plate).toBeUndefined();
+    expect(ok.body.history.every((h) => h.by === partner)).toBe(true);
+    const grants = await call<Grant[]>(api, 'GET', '/api/me/grants', as(req.employeeId));
+    expect(grants.body.find((g) => g.requestId === req.id)!.crewShares!.map((x) => x.priceShareChf)).toEqual([27.5, 27.5]);
+    const inv = await call<CarpoolInvitation[]>(api, 'GET', '/api/me/carpool-invitations', as(partner));
+    expect(inv.body.find((i) => i.requestId === req.id)).toMatchObject({ status: 'confirmed', requestStatus: 'granted' });
   });
 });
 
@@ -101,8 +121,9 @@ describe('switch start date (T0 item 12)', () => {
     const pt = offers.body.find((o) => o.offer.id === 'pt-subsidy')!;
     if (!pt.givesUp.length) return; // depends on the seeded holdings
     expect(pt.givesUp[0]!.endsOn).toBeTruthy();
-    const r = await call<ParkingRequest>(api, 'POST', '/api/me/requests', as(lea), { offerId: 'pt-subsidy', period: { from: '2027-02-15', to: '2027-12-31' }, acknowledgedGivesUp: true });
-    expect(r.body.switchFrom?.endsOn).toBe('2027-02-14');
+    // T4: the start must fall while the permit still runs (her permit ends 31 Dec 2026), else nothing is given up.
+    const r = await call<ParkingRequest>(api, 'POST', '/api/me/requests', as(lea), { offerId: 'pt-subsidy', period: { from: '2026-12-15', to: '2027-12-31' }, acknowledgedGivesUp: true });
+    expect(r.body.switchFrom?.endsOn).toBe('2026-12-14');
     expect(r.body.acknowledgedGivesUp).toBe(true);
   });
 });
@@ -124,11 +145,19 @@ describe('proofs and appeals (T0 item 10)', () => {
     const api = createFixtureApi(fx);
     const nina = fx.employees.personas.cyclist;
     const f = await call<{ fileId: string; fileUrl: string }>(api, 'POST', '/api/files', as(nina), { fileName: 'invoice.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQK' });
-    expect(f.body.fileUrl).toBe(`/api/files/${f.body.fileId}`);
+    // Mock mode has no server: the file comes back as a data: URL the viewer opens directly.
+    expect(f.body.fileUrl).toBe('data:application/pdf;base64,JVBERi0xLjQK');
     const bad = await call(api, 'POST', '/api/files', as(nina), { fileName: 'x.exe', mimeType: 'application/x-msdownload', dataBase64: 'AA==' });
     expect(bad.status).toBe(415);
     const r = await call<ParkingRequest>(api, 'POST', '/api/me/requests', as(nina), { offerId: 'bike-subsidy', proofs: [{ kind: 'bikeInvoice', fileName: 'invoice.pdf', fileId: f.body.fileId, amountChf: 3200, documentDate: '2026-11-28', item: 'ebike' }] });
     expect(r.body.proofs[0]).toMatchObject({ fileId: f.body.fileId, amountChf: 3200, item: 'ebike' });
+    // Someone else's upload is refused, as in the API; HR cannot type the facts.
+    const stolen = await call(api, 'POST', '/api/me/requests', as(fx.employees.personas.badPt), { offerId: 'bike-subsidy', proofs: [{ kind: 'bikeInvoice', fileName: 'x.pdf', fileId: f.body.fileId }] });
+    expect(stolen.status).toBe(400);
+    const pid = r.body.proofs[0]!.id;
+    expect((await call(api, 'PUT', `/api/requests/${r.body.id}/proofs/${pid}`, { 'X-Demo-User': 'desk-hr' }, { amountChf: 1 })).status).toBe(403);
+    expect((await call(api, 'PUT', `/api/requests/${r.body.id}/proofs/${pid}`, as(nina), { amountChf: 1 })).status).toBe(403);
+    expect((await call(api, 'PUT', `/api/requests/${r.body.id}/proofs/${pid}`, { 'X-Demo-User': 'desk-mobility' }, { amountChf: 1 })).status).toBe(200);
     const camille = fx.seed.requests.find((x) => x.inbox.includes('appeal'))!;
     const ap = await call<ParkingRequest>(api, 'POST', `/api/me/requests/${camille.id}/appeal`, as(camille.employeeId), { text: 'shift schedule attached', proofs: [{ kind: 'shiftSchedule', fileName: 'shifts.pdf' }] });
     expect(ap.body.appeal?.proofs).toHaveLength(1);

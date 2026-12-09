@@ -11,9 +11,10 @@ const camille = {
 } as unknown as Employee;
 
 describe('Paths check', () => {
-  it('arrives 15 min before a shift, else by the end of the site window', () => {
+  it('arrives 15 min before a shift, else by their own start, else by the end of the site window', () => {
     expect(arriveBy(camille, site)).toBe('05:45');
-    expect(arriveBy({ ...camille, workPattern: { ...camille.workPattern, shiftId: undefined } } as unknown as Employee, site)).toBe('08:00');
+    expect(arriveBy({ ...camille, workPattern: { ...camille.workPattern, shiftId: undefined, start: '09:00' } } as unknown as Employee, site)).toBe('09:00');
+    expect(arriveBy({ ...camille, workPattern: { ...camille.workPattern, shiftId: undefined, start: '' } } as unknown as Employee, site)).toBe('08:00');
   });
   it('links to the live Paths with from, to and the arrival time', () => {
     const url = new URL(pathsLink(camille, site, '2026-12-10', '05:45')!);

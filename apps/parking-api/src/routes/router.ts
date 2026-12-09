@@ -11,6 +11,14 @@ export interface Call<K extends RouteKey> {
   params: Params<K>;
   query: URLSearchParams;
   body: Body<K>;
+  /**
+   * Runs a few store writes as one short transaction (T9). In a write route it runs at once (the
+   * route is its transaction); in a GET or a fetch route it waits its turn behind the writes, so
+   * a slow live fetch is done outside and only its save is serialized. Absent = run at once.
+   */
+  save?: Saver;
 }
+
+export type Saver = (writes: () => void) => Promise<void>;
 
 export type Handlers = { [K in RouteKey]?: (c: Call<K>) => Api[K]['res'] | Promise<Api[K]['res']> };

@@ -39,12 +39,9 @@ describe('parking API: T0 contract additions', () => {
     expect(pre.body.clear).toBe(pre.body.items.length === 0);
     expect((await call('GET', '/api/me/carpool-invitations', 'E-0006')).status).toBe(200);
     expect((await call('GET', '/api/me/carpool-invitations', DESK)).status).toBe(401);
-    expect((await call('POST', '/api/files', 'E-0007', { fileName: 'a.pdf', mimeType: 'application/pdf', dataBase64: 'AA==' })).status).toBe(501);
+    expect((await call('POST', '/api/files', 'E-0007', { fileName: 'a.pdf', mimeType: 'application/pdf', dataBase64: 'AA==' })).status).toBe(415); // T11: real upload, AA== is no PDF
     const refresh = await call('POST', '/api/employees/E-0001/refresh', DESK, {});
-    expect(refresh.body.unavailable.length).toBe(3);
-    // A task verb the API does not handle yet is refused, not misapplied.
-    const d = await call('POST', '/api/desk/decide', DESK, { requestIds: [appeal()], decision: 'upholdAppeal' });
-    expect(d.body.updated).toHaveLength(0);
+    expect(refresh.body.unavailable.map((u: { why: string }) => u.why)).toEqual(['offline', 'offline', 'offline', 'offline']); // commute, pareto, trips on two dates (T9)
   });
 });
 

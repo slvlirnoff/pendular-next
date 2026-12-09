@@ -1,11 +1,13 @@
 /**
  * Where home locations and commute figures come from. The recorded implementations read the
  * demo files (data/demo/employees.json, commutes.json), so upload and "move the pin" work
- * offline. The environment thread (W1) adds live ones (swisstopo and MOTIS geocoding, Prism and
- * Pareto) behind the same interfaces.
+ * offline. The live ones (live.ts) ask Prism /locate, Pareto /api/compare and Paths on the
+ * PathWorks API; saved.ts keeps what they answer, with when and from where (T9).
  */
 import type { CommuteRecord, Fixtures } from '@pareto/parking/fixtures';
-import type { Employee, GeocodeQuality, HomeAddress, LatLon, Site } from '@pareto/parking/types';
+import type { CompareResult } from '@pareto/engine/types';
+import type { TripsAnswer } from '@pareto/paths/types';
+import type { Employee, GeocodeQuality, HomeAddress, IsoDate, LatLon, Site } from '@pareto/parking/types';
 
 export interface GeocodeResult {
   location?: LatLon;
@@ -24,6 +26,23 @@ export interface CommuteSource {
   kind: 'recorded' | 'live';
   /** The person's commute to their site, or null when the home has no location. */
   forEmployee(e: Employee, site: Site): Promise<CommuteRecord | null>;
+  /**
+   * Paths trips home to site on a date, arriving by the person's start (T9). Null when Paths
+   * finds none. Throws SourceUnavailable when it cannot ask (offline, or the service failed).
+   */
+  trips(e: Employee, site: Site, date: IsoDate): Promise<TripsAnswer | null>;
+  /** Pareto's yearly comparison home to site (T9), car parked in the company car park. */
+  pareto(e: Employee, site: Site): Promise<CompareResult | null>;
+}
+
+/** The source cannot answer: no network (recorded only) or the live service failed. */
+export class SourceUnavailable extends Error {
+  constructor(
+    readonly why: 'offline' | 'error',
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
 const norm = (s: string) =>
@@ -98,6 +117,13 @@ export function recordedCommutes(fx: Fixtures): CommuteSource {
       const near = best && recorded.get(`${best.id}@${site.id}`);
       if (!near) return null;
       return { ...structuredClone(near), employeeId: e.id, homeKm: Math.round(km(loc, site.location) * 10) / 10 };
+    },
+    // Saved Paths and Pareto answers are read from the fixtures by saved.ts; nothing more offline.
+    async trips() {
+      throw new SourceUnavailable('offline', 'Paths is not reachable: the API runs on recorded data only');
+    },
+    async pareto() {
+      throw new SourceUnavailable('offline', 'Pareto is not reachable: the API runs on recorded data only');
     },
   };
 }
