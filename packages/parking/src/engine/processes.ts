@@ -375,7 +375,10 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
         waiting = true;
         continue;
       }
-      if (Date.parse(localAt(d, ctx.config.leftoversUntil, ctx.config)) < nowMs) {
+      // T6 (Q6): leftovers stay bookable until the company's leftovers time or the slot's start, whichever is later.
+      const slotStart = slotFor(ctx.config, fields).from;
+      const until = slotStart > ctx.config.leftoversUntil ? slotStart : ctx.config.leftoversUntil;
+      if (Date.parse(localAt(d, until, ctx.config)) < nowMs) {
         reasons.push(each((l) => LEFTOVERS_CLOSED[l](d)));
         continue;
       }

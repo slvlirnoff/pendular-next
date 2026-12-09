@@ -171,3 +171,11 @@ group('older data reads the same', () => {
     expect(quotaUsed(ctx, 'A', '2026-12')).toBe(0.5);
   });
 });
+
+group('leftovers (Q6)', () => {
+  it('an afternoon stays bookable first come after 09:00 on the day; a full day does not', () => {
+    const ctx = { ...oneSpace(DEMO), now: '2026-12-14T10:30:00+01:00' };
+    expect(runFirstCome(request('A', 'occasional', { dates: [D], slotId: 'pm', part: 'pm' }), ctx).bookings[0]).toMatchObject({ status: 'granted', slotId: 'pm' });
+    expect(runFirstCome(request('B', 'occasional', { dates: [D], slotId: 'full' }), ctx).bookings).toEqual([]);
+  });
+});
