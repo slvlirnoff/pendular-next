@@ -1,4 +1,4 @@
-# Pendular fix plan (18 tasks)
+# Pendular fix plan (20 tasks)
 
 From usability run 1 (https://claude.ai/artifact/KjTYUCF6Dz6odNTjefsQhb), the code gaps and Cyprien's inputs, 9 Dec 2026.
 
@@ -452,6 +452,53 @@ Owned: leaver/joiner data in data/demo, engine handling, finance proration, uplo
 - Employee upload: a new list that drops or adds people shows a diff ("3 leave, 3 join") and asks before applying.
 - Add steps for this to docs/usability/scenario (steps.mjs).
 Tests for promotion and proration.
+```
+
+### T18 · P1 · Messages on each request, desk and employee
+Cyprien: for spot checks, subsidies, changes, appeals and proofs the desk and the employee need to write to each other: ask for a better scan, ask for information, clarify a decision ("we can grant this, but it would be space X at site Z").
+
+Owns: new RequestThread component (packages/parking-ui), A2 task card hook, employee request card hook, message routes in apps/parking-api, contract additions
+Waits for: T1, T4, T11
+From:
+- Cyprien, 9 Dec
+
+```
+T18 · Messages on each request, desk and employee
+
+Repo slvlirnoff/pendular-next, base branch parking/main; open your PR into parking/main. Read packages/parking/src/contract/README.md first. Contract types change only through the T0 "contract:" PR; if you need more, add it there or say so in your PR. Run report with screenshots per step: https://claude.ai/artifact/KjTYUCF6Dz6odNTjefsQhb (results also in docs/usability/run-1/results.json on branch claude/usability-run-1). Keep EN/FR/DE/IT keys complete. Add tests next to the code you change. Do not touch files owned by another task except where the task says so.
+
+You own: new RequestThread component (packages/parking-ui), A2 task card hook, employee request card hook, message routes in apps/parking-api, contract additions. Wait for: T1, T4, T11.
+
+Add a message thread to every request. Owned: RequestMessage type and routes (small "contract:" PR first: GET/POST /api/requests/:id/messages, mark read, unread counts on GET /api/desk/inbox and GET /api/me/requests), a RequestThread component in packages/parking-ui, its mount points on the A2 task card (T1) and the employee request card (T4), attachments via T11's upload.
+- Desk writes from A2, with quick templates ("Please send a clearer scan", "We need more information about…", "We can grant this, but it would be space X at site Z: do you accept?"). A message can set the request to "waiting for the employee", shown in the inbox with its own filter and due date; the employee's reply puts it back to "waiting for the desk".
+- An offer-to-accept message (alternative space, other dates) has Accept / Decline buttons for the employee; accepting applies it through the normal decide path.
+- Employee writes from the request card and can attach a file (new scan) that lands in the proofs list.
+- Notifications both sides: unread badges on the inbox row and nav, on the employee Requests tab and Home; e-mail is out of scope for the demo (show a "would be e-mailed" note).
+- History shows messages in order with names; messages are visible only to the desk and that employee (privacy).
+Tests for status changes and access. Acceptance: desk asks Nina for a clearer invoice, she uploads one, the item returns to the desk with the new file.
+```
+
+### T19 · P1 · Carpool: grant on the first partner, add partners later
+Cyprien: a carpool is granted as soon as one partner accepts; the others are not needed, and partners can be added later.
+
+Owns: carpool parts of routes/me.ts and engine, Carpool screen (T3 files)
+Waits for: T3
+From:
+- Cyprien, 9 Dec, after reading the reviews
+
+```
+T19 · Carpool: grant on the first partner, add partners later
+
+Repo slvlirnoff/pendular-next, base branch parking/main; open your PR into parking/main. Read packages/parking/src/contract/README.md first. Contract types change only through the T0 "contract:" PR; if you need more, add it there or say so in your PR. Run report with screenshots per step: https://claude.ai/artifact/KjTYUCF6Dz6odNTjefsQhb (results also in docs/usability/run-1/results.json on branch claude/usability-run-1). Keep EN/FR/DE/IT keys complete. Add tests next to the code you change. Do not touch files owned by another task except where the task says so.
+
+You own: carpool parts of routes/me.ts and engine, Carpool screen (T3 files). Wait for: T3.
+
+Change the carpool rule built in T3. Owned: T3's carpool files and the carpool rule in the engine.
+- Grant the crew space as soon as one invited partner confirms; others stay "invited" and join when they confirm.
+- The requester (and any confirmed member) can invite more partners later from the carpool card; a partner can leave; if the last partner leaves, the space goes back to a normal request state with a sentence and the desk is told.
+- Price split recomputes when members change (evenly among confirmed members), effective the next month; each joining member's own permit ends the day before they join.
+- Desk A2 shows members with dates joined and left.
+Tests for join, add, leave, price split.
 ```
 
 ### T14 · P2 · Privacy pass

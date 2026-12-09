@@ -202,6 +202,29 @@ Part 2 later, after a content discussion with Cyprien: desk survey builder (cust
 Tests for promotion and proration.`,
   },
   {
+    id: 'T18', p: 'P1', wave: 'W-C', title: 'Messages on each request, desk and employee', area: 'new RequestThread component (packages/parking-ui), A2 task card hook, employee request card hook, message routes in apps/parking-api, contract additions', deps: ['T1', 'T4', 'T11'],
+    why: 'Cyprien: for spot checks, subsidies, changes, appeals and proofs the desk and the employee need to write to each other: ask for a better scan, ask for information, clarify a decision ("we can grant this, but it would be space X at site Z").',
+    findings: ['Cyprien, 9 Dec'],
+    prompt: `Add a message thread to every request. Owned: RequestMessage type and routes (small "contract:" PR first: GET/POST /api/requests/:id/messages, mark read, unread counts on GET /api/desk/inbox and GET /api/me/requests), a RequestThread component in packages/parking-ui, its mount points on the A2 task card (T1) and the employee request card (T4), attachments via T11's upload.
+- Desk writes from A2, with quick templates ("Please send a clearer scan", "We need more information about…", "We can grant this, but it would be space X at site Z: do you accept?"). A message can set the request to "waiting for the employee", shown in the inbox with its own filter and due date; the employee's reply puts it back to "waiting for the desk".
+- An offer-to-accept message (alternative space, other dates) has Accept / Decline buttons for the employee; accepting applies it through the normal decide path.
+- Employee writes from the request card and can attach a file (new scan) that lands in the proofs list.
+- Notifications both sides: unread badges on the inbox row and nav, on the employee Requests tab and Home; e-mail is out of scope for the demo (show a "would be e-mailed" note).
+- History shows messages in order with names; messages are visible only to the desk and that employee (privacy).
+Tests for status changes and access. Acceptance: desk asks Nina for a clearer invoice, she uploads one, the item returns to the desk with the new file.`,
+  },
+  {
+    id: 'T19', p: 'P1', wave: 'W-C', title: 'Carpool: grant on the first partner, add partners later', area: 'carpool parts of routes/me.ts and engine, Carpool screen (T3 files)', deps: ['T3'],
+    why: 'Cyprien: a carpool is granted as soon as one partner accepts; the others are not needed, and partners can be added later.',
+    findings: ['Cyprien, 9 Dec, after reading the reviews'],
+    prompt: `Change the carpool rule built in T3. Owned: T3's carpool files and the carpool rule in the engine.
+- Grant the crew space as soon as one invited partner confirms; others stay "invited" and join when they confirm.
+- The requester (and any confirmed member) can invite more partners later from the carpool card; a partner can leave; if the last partner leaves, the space goes back to a normal request state with a sentence and the desk is told.
+- Price split recomputes when members change (evenly among confirmed members), effective the next month; each joining member's own permit ends the day before they join.
+- Desk A2 shows members with dates joined and left.
+Tests for join, add, leave, price split.`,
+  },
+  {
     id: 'T14', p: 'P2', wave: 'W-C', title: 'Privacy pass', area: 'all employee-facing routes and screens', deps: ['T3'],
     why: 'Cyprien\'s rule: no employee sees other employees unless they opted in (carpool). Run 1 found no leak (C-01), so this is a check, not a rebuild.',
     findings: ['C-01 passed', 'A7-04: partner picker lists every colleague with department'],
