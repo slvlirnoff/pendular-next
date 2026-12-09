@@ -6,6 +6,13 @@ import { createApp, missingRoutes } from '../src/app.js';
 import { buildSeed } from '../src/seed.js';
 
 const fx = loadFixtures();
+/** Persona requests of the seed, found by who and what (ids move when the data is recorded again). */
+const seedRequest = (employeeId: string, offerId: string, f: (r: ParkingRequest) => boolean = () => true) =>
+  fx.seed.requests.find((r) => r.employeeId === employeeId && r.offerId === offerId && f(r))!.id;
+const MARCO_CHECK = seedRequest('E-0003', 'yearly-permit', (r) => r.inbox.includes('proofToCheck'));
+const NINA_BIKE = seedRequest('E-0007', 'bike-subsidy', (r) => r.status === 'needsCheck');
+const LEA_2027 = seedRequest('E-0002', 'yearly-permit', (r) => r.roundId === 'round-yearly-2027-lhq');
+const CAMILLE_APPEAL = seedRequest('E-0004', 'yearly-permit', (r) => !!r.appeal);
 const DESK = 'desk-mobility';
 
 function client() {
@@ -35,7 +42,7 @@ describe('parking API: shell and contract', () => {
   });
 
   it('answers every GET route without a server error', async () => {
-    const params: Record<string, string> = { id: 'R-01119', siteId: 'lausanne-hq', employeeId: 'E-0001' };
+    const params: Record<string, string> = { id: MARCO_CHECK, siteId: 'lausanne-hq', employeeId: 'E-0001' };
     const query: Record<string, string> = {
       'GET /api/employees/:id/trips': '?date=2026-12-09',
       'GET /api/occupancy': '?carParkId=lhq-garage&from=2026-12-07&to=2026-12-11',
@@ -65,8 +72,8 @@ describe('parking API: shell and contract', () => {
 
   it('keeps desk data from employees and changes from read-only desk users', async () => {
     expect((await call('GET', '/api/desk/inbox', 'E-0001')).status).toBe(403);
-    expect((await call('POST', '/api/desk/decide', 'desk-hr', { requestIds: ['R-01119'], decision: 'grant' })).status).toBe(403);
-    expect((await call('POST', '/api/desk/decide', null, { requestIds: ['R-01119'], decision: 'grant' })).status).toBe(401);
+    expect((await call('POST', '/api/desk/decide', 'desk-hr', { requestIds: [MARCO_CHECK], decision: 'grant' })).status).toBe(403);
+    expect((await call('POST', '/api/desk/decide', null, { requestIds: [MARCO_CHECK], decision: 'grant' })).status).toBe(401);
     expect((await call('GET', '/api/me/home', DESK)).status).toBe(401);
     expect((await call('GET', '/api/me', 'nobody')).status).toBe(401);
     expect((await call('GET', '/api/employees/E-0002', 'E-0001')).status).toBe(403);
@@ -225,24 +232,24 @@ describe('yearly round', () => {
 describe('desk decisions and employee requests', () => {
   it('grants Marco’s permit on his disability card, in the reduced mobility pool', async () => {
     const { call } = client();
-    const d = await call('POST', '/api/desk/decide', DESK, { requestIds: ['R-01119', 'nope'], decision: 'grant', reason: 'Disability card checked' });
+    const d = await call('POST', '/api/desk/decide', DESK, { requestIds: [MARCO_CHECK, 'nope'], decision: 'grant', reason: 'Disability card checked' });
     expect(d.body.updated[0].status).toBe('granted');
     expect(d.body.updated[0].proofs[0].ok).toBe(true);
     expect(d.body.rejected).toEqual([{ requestId: 'nope', why: 'No such request' }]);
     const g = await call<Grant[]>('GET', '/api/me/grants', 'E-0003');
-    expect(g.body.find((x) => x.requestId === 'R-01119')).toMatchObject({ kind: 'permit', poolId: 'lhq-garage-reducedMobility', from: '2027-01-01' });
+    expect(g.body.find((x) => x.requestId === MARCO_CHECK)).toMatchObject({ kind: 'permit', poolId: 'lhq-garage-reducedMobility', from: '2027-01-01' });
     const inbox = await call('GET', '/api/desk/inbox');
-    expect(inbox.body.items.some((i: { requestId: string }) => i.requestId === 'R-01119')).toBe(false);
+    expect(inbox.body.items.some((i: { requestId: string }) => i.requestId === MARCO_CHECK)).toBe(false);
   });
 
   it('asks for a document, refuses, and takes an appeal', async () => {
     const { call } = client();
-    const ask = await call('POST', '/api/desk/decide', DESK, { requestIds: ['R-01122'], decision: 'askDocument', document: 'bikeInvoice' });
+    const ask = await call('POST', '/api/desk/decide', DESK, { requestIds: [NINA_BIKE], decision: 'askDocument', document: 'bikeInvoice' });
     expect(ask.body.updated[0]).toMatchObject({ status: 'needsCheck', inbox: ['proofToCheck'] });
-    const no = await call('POST', '/api/desk/decide', DESK, { requestIds: ['R-01122'], decision: 'refuse', reason: 'The invoice is for a car rack' });
+    const no = await call('POST', '/api/desk/decide', DESK, { requestIds: [NINA_BIKE], decision: 'refuse', reason: 'The invoice is for a car rack' });
     expect(no.body.updated[0].decision.sentence.en).toBe('Not granted: The invoice is for a car rack');
-    expect((await call('POST', '/api/me/requests/R-01122/appeal', 'E-0001', { text: 'x' })).status).toBe(404);
-    const appeal = await call('POST', '/api/me/requests/R-01122/appeal', 'E-0007', { text: 'Here is the right invoice', proofs: [{ kind: 'bikeInvoice', fileName: 'facture2.pdf' }] });
+    expect((await call('POST', `/api/me/requests/${NINA_BIKE}/appeal`, 'E-0001', { text: 'x' })).status).toBe(404);
+    const appeal = await call('POST', `/api/me/requests/${NINA_BIKE}/appeal`, 'E-0007', { text: 'Here is the right invoice', proofs: [{ kind: 'bikeInvoice', fileName: 'facture2.pdf' }] });
     expect(appeal.body).toMatchObject({ status: 'needsCheck', inbox: ['appeal'] });
   });
 
@@ -259,7 +266,7 @@ describe('desk decisions and employee requests', () => {
     expect(g.body.find((x) => x.offerId === 'yearly-permit' && x.from === '2026-01-01')?.endedOn).toBe('2026-12-08');
     // Her 2027 permit request in the same group is cancelled.
     const mine = await call<{ request: ParkingRequest }[]>('GET', '/api/me/requests', 'E-0002');
-    expect(mine.body.find((x) => x.request.id === 'R-00581')?.request.status).toBe('cancelled');
+    expect(mine.body.find((x) => x.request.id === LEA_2027)?.request.status).toBe('cancelled');
   });
 
   it('grants a carpool permit when every partner confirmed', async () => {
@@ -425,8 +432,8 @@ describe('review fixes', () => {
 
   it('keeps one appeal per request, known survey fields and safe CSV cells', async () => {
     const { call } = client();
-    await call('POST', '/api/desk/decide', DESK, { requestIds: ['R-00583'], decision: 'refuse', reason: 'No' });
-    const again = await call('POST', '/api/me/requests/R-00583/appeal', 'E-0004', { text: 'again' });
+    await call('POST', '/api/desk/decide', DESK, { requestIds: [CAMILLE_APPEAL], decision: 'refuse', reason: 'No' });
+    const again = await call('POST', `/api/me/requests/${CAMILLE_APPEAL}/appeal`, 'E-0004', { text: 'again' });
     expect(again.status).toBe(409);
     expect(again.body.error).toBe('alreadyAppealed');
     await call('POST', '/api/demo/clock', DESK, { now: '2026-12-09T10:00:00+01:00' });

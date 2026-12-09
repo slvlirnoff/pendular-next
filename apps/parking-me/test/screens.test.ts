@@ -18,9 +18,11 @@ describe('E2 my commute', () => {
   it("lists Pareto's options with the one in use and the verdict", async () => {
     const pareto = (await fx.pareto('badPt'))!.result;
     const rows = commuteRows(pareto, null, 'car', [{ offerId: 'pt-subsidy', sentence: { fr: 'x' }, yearlyChfBefore: 1480, yearlyChfAfter: 880 }]);
-    expect(rows.map((r) => r.kind)).toEqual(['pt', 'car', 'parkRail', 'ebike', 'bike']);
+    // One row per Pareto option, in Pareto's order (recorded: PT, bike + train, P+Rail, car).
+    expect(rows.map((r) => r.id)).toEqual(pareto.options.map((o) => o.id));
+    expect(rows.map((r) => r.kind)).toContain('bikeRide');
     expect(rows.filter((r) => r.current).map((r) => r.kind)).toEqual(['car']);
-    expect(rows.find((r) => r.kind === 'car')!.best).toEqual(['fastest']);
+    expect(rows.find((r) => r.id === pareto.verdict.fastest)!.best).toContain('fastest');
     expect(rows.find((r) => r.kind === 'pt')!.effects).toHaveLength(1);
     expect(rows.find((r) => r.kind === 'car')!.effects).toHaveLength(0);
   });
@@ -28,9 +30,9 @@ describe('E2 my commute', () => {
   it('sorts by the value shown, not by the cost after an offer', async () => {
     const pareto = (await fx.pareto('badPt'))!.result;
     const rows = commuteRows(pareto, null, null, [{ offerId: 'pt-subsidy', sentence: { fr: 'x' }, yearlyChfBefore: 1480, yearlyChfAfter: 500 }]);
-    expect(sortRows(rows, 'minutes')[0]!.kind).toBe('car');
+    expect(sortRows(rows, 'minutes')[0]!.id).toBe(pareto.verdict.fastest);
     expect(sortRows(rows, 'yearlyChf').map((r) => r.yearlyChf)).toEqual([...rows.map((r) => r.yearlyChf)].sort((a, b) => a - b));
-    expect(sortRows(rows, 'co2Kg')[0]!.kind).toBe('bike');
+    expect(sortRows(rows, 'co2Kg').map((r) => r.co2Kg)).toEqual([...rows.map((r) => r.co2Kg)].sort((a, b) => a - b));
   });
 
   it('falls back to the commute record without Pareto', () => {
