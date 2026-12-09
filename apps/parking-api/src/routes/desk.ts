@@ -1,5 +1,5 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
-import type { DecideResult, InboxItem } from '@pareto/parking/contract';
+import { askedOf, countGroups, expectedActions, groupsOf, standingText, whatToCheck, whyText, type DecideResult, type InboxItem } from '@pareto/parking/contract';
 import type { Booking, DocumentKind, Grant, ParkingRequest } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
 import { type Service, isLive, notFound, dateParam } from '../service.js';
@@ -83,7 +83,13 @@ export const deskRoutes: Handlers = {
       .map((r) => ({ r, e: svc.employee(r.employeeId) }))
       .filter(({ e }) => !site || e.siteId === site)
       .sort((a, b) => (a.r.dueOn ?? '9').localeCompare(b.r.dueOn ?? '9') || a.r.createdAt.localeCompare(b.r.createdAt))
-      .map(({ r, e }) => ({ requestId: r.id, employee: { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId }, offer: { id: r.offerId, name: svc.offer(r.offerId).name }, reasons: r.inbox, why: why(svc, r), standing: standing(svc, r), ...(r.dueOn ? { dueOn: r.dueOn } : {}) }));
+      .map(({ r, e }) => {
+        const offer = svc.offer(r.offerId);
+        const w = why(svc, r);
+        const st = standing(svc, r);
+        // T0: task fields from the shared contract helpers; T1 refines them (placement params, amounts).
+        return { requestId: r.id, employee: { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId }, offer: { id: r.offerId, name: offer.name }, reasons: r.inbox, why: w, standing: st, whyText: whyText(r, w), standingText: standingText(r, offer, st), ...(r.dueOn ? { dueOn: r.dueOn } : {}), expectedActions: expectedActions(r.inbox), whatToCheck: whatToCheck(r.inbox), asked: askedOf(r, offer, (id) => { const x = svc.db.get('employees', id); return x ? svc.nameOf(x) : id; }), groups: groupsOf(r.inbox) };
+      });
     const mainSite = site ?? svc.db.meta.sites[0]!.id;
     const carParks = svc.db.all('carParks').filter((c) => c.siteId === mainSite && c.kind === 'owned').map((c) => c.id);
     const cells = carParks.flatMap((cp) => engine.occupancy(cp, today, today, svc.ctx()));
@@ -100,13 +106,15 @@ export const deskRoutes: Handlers = {
         yearly: yearly ? { roundId: yearly.id, name: yearly.name, granted: yearly.result?.tiers.reduce((a, t) => a + t.granted, 0) ?? 0, waitlisted: yearly.result?.waitlist.length ?? 0, appealsOpen: all.filter((r) => r.appeal && r.status === 'needsCheck').length } : null,
       },
       items,
+      groups: countGroups(items),
     };
   },
 
   'POST /api/desk/decide': ({ svc, who, body }) => {
     const by = svc.deskWrite(who);
     const out: DecideResult = { updated: [], rejected: [] };
-    if (!Array.isArray(body?.requestIds) || !['grant', 'refuse', 'askDocument', 'waitlist'].includes(body.decision)) return { updated: [], rejected: [{ requestId: '', why: 'requestIds and decision (grant, refuse, askDocument, waitlist) are required' }] };
+    // The task verbs of DeskAction (proofValid, upholdAppeal, ...) are in the contract; T1 handles them here.
+    if (!Array.isArray(body?.requestIds) || !['grant', 'refuse', 'askDocument', 'waitlist'].includes(body.decision)) return { updated: [], rejected: [{ requestId: '', why: `requestIds and decision (grant, refuse, askDocument, waitlist) are required${body?.decision ? `; ${body.decision} is not handled yet` : ''}` }] };
     for (const id of body.requestIds) {
       const r = svc.db.get('requests', id);
       if (!r) {
@@ -152,7 +160,10 @@ export const deskRoutes: Handlers = {
     const r = svc.request(params.id);
     svc.selfOrDesk(who, r.employeeId);
     const e = svc.employee(r.employeeId);
-    return { request: r, employee: e, offer: svc.offer(r.offerId), commute: svc.commuteOf(e), holdings: svc.activeGrants(e.id), placement: r.placement ?? null, related: svc.requestsOf(e.id).filter((x) => x.id !== r.id) };
+    const offer = svc.offer(r.offerId);
+    // T0: the task card's basics; T1 adds quota days and appeal capacity.
+    const task = r.inbox.length ? { reasons: r.inbox, whyText: whyText(r, why(svc, r)), expectedActions: expectedActions(r.inbox), whatToCheck: whatToCheck(r.inbox), asked: askedOf(r, offer, (id) => { const x = svc.db.get('employees', id); return x ? svc.nameOf(x) : id; }) } : undefined;
+    return { request: r, employee: e, offer, commute: svc.commuteOf(e), holdings: svc.activeGrants(e.id), placement: r.placement ?? null, related: svc.requestsOf(e.id).filter((x) => x.id !== r.id), ...(task ? { task } : {}) };
   },
 
   'GET /api/employees/:id/trips': async ({ svc, who, params, query }) => {

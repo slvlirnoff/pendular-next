@@ -11,7 +11,7 @@ import { fillPath, type Api, type RouteKey } from './routes.js';
 
 type Args<K extends RouteKey> = ([Api[K]['params']] extends [never] ? { params?: undefined } : { params: Api[K]['params'] }) &
   ([Api[K]['query']] extends [never] ? { query?: undefined } : { query?: Api[K]['query'] }) &
-  ([Api[K]['body']] extends [never] ? { body?: undefined } : { body: Api[K]['body'] });
+  ([Api[K]['body']] extends [never] ? { body?: undefined } : undefined extends Api[K]['body'] ? { body?: Api[K]['body'] } : { body: Api[K]['body'] });
 
 export type CallArgs<K extends RouteKey> = Args<K>;
 

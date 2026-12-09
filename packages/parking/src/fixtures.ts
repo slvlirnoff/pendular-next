@@ -8,6 +8,7 @@
 import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type {
+  AddressChangeRequest,
   Booking,
   CarPark,
   ClockTime,
@@ -117,6 +118,9 @@ export interface CommuteRecord {
    * vehicle, how often it runs. Optional: synthetic records have none, W1 records it.
    */
   ptLastLeg?: { from: string; mode: 'walk' | 'bus' | 'tram' | 'metro' | 'rail'; minutes: number; headwayMin?: number } | null;
+  /** When the figures were fetched and whether from the saved recording or live (T9). Absent = saved with the fixtures. */
+  fetchedAt?: IsoDateTime;
+  source?: 'saved' | 'live';
 }
 
 export interface CommutesFile extends FixtureHeader {
@@ -183,6 +187,8 @@ export interface SeedFile extends FixtureHeader {
   bookings: Booking[];
   releases: Release[];
   survey: SurveyAnswer[];
+  /** Address changes waiting for or decided by the desk (T8). Absent = none. */
+  addressChanges?: AddressChangeRequest[];
 }
 
 /** Every fixture, loaded. Trips and comparisons are keyed by persona (and date). */

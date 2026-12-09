@@ -10,6 +10,7 @@ import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { HectaresFile } from '../fixtures.js';
 import type {
+  AddressChangeRequest,
   Booking,
   CarPark,
   Condition,
@@ -25,8 +26,11 @@ import type {
   SurveyAnswer,
 } from '../types.js';
 import type {
+  AddressChangeBody,
+  AddressChangeDecideBody,
   AppealBody,
   BookBody,
+  CarpoolInvitation,
   CalendarView,
   CarParkInput,
   CommuteView,
@@ -39,8 +43,10 @@ import type {
   EligibilityCount,
   EmployeeDetail,
   EmployeeList,
+  FileUploadBody,
   FinanceView,
   FixQueueItem,
+  Fresh,
   GateList,
   Health,
   HomeView,
@@ -54,6 +60,11 @@ import type {
   OccupancyView,
   OffersView,
   OverrideBody,
+  PrepublishCheck,
+  PublishBody,
+  RefreshBody,
+  RefreshManyBody,
+  RefreshResult,
   ReleaseBody,
   RequestDetail,
   RoundSummary,
@@ -62,6 +73,7 @@ import type {
   Scope3Row,
   SimulateBody,
   Simulation,
+  StoredFile,
   SurveyBody,
   SurveyView,
   UploadBody,
@@ -73,7 +85,7 @@ import type {
 type P<K extends string> = Record<K, string>;
 type Q = Record<string, string | number | boolean | undefined>;
 
-/** One route: path parameters, query, body, response. `never` = none. */
+/** One route: path parameters, query, body, response. `never` = none; a body that may be `undefined` is optional. */
 interface R<Params, Query, Body, Res> {
   params: Params;
   query: Query;
@@ -99,8 +111,10 @@ export interface Api {
   'GET /api/desk/inbox': R<never, { siteId?: SiteId } & Q, never, Inbox>;
   'POST /api/desk/decide': R<never, never, DecideBody, DecideResult>;
   'GET /api/requests/:id': R<P<'id'>, never, never, RequestDetail>;
-  'GET /api/employees/:id/trips': R<P<'id'>, { date: IsoDate; mode?: 'pt' | 'car' }, never, TripsAnswer | null>;
-  'GET /api/employees/:id/pareto': R<P<'id'>, never, never, CompareResult | null>;
+  'GET /api/employees/:id/trips': R<P<'id'>, { date: IsoDate; mode?: 'pt' | 'car' }, never, Fresh<TripsAnswer> | null>;
+  'GET /api/employees/:id/pareto': R<P<'id'>, never, never, Fresh<CompareResult> | null>;
+  'GET /api/desk/address-changes': R<never, { status?: AddressChangeRequest['status'] } & Q, never, AddressChangeRequest[]>;
+  'POST /api/desk/address-changes/:id/decide': R<P<'id'>, never, AddressChangeDecideBody, AddressChangeRequest>;
 
   // A3 rounds
   'GET /api/rounds': R<never, { kind?: Round['kind'] } & Q, never, RoundSummary[]>;
@@ -111,13 +125,15 @@ export interface Api {
   'DELETE /api/rounds/:id/overrides/:employeeId': R<P<'id' | 'employeeId'>, never, never, Round>;
   'GET /api/rounds/:id/compare': R<P<'id'>, { with: 'previous' | 'published' } & Q, never, RoundDiff>;
   'POST /api/rounds/:id/run': R<P<'id'>, never, never, Round>;
-  'POST /api/rounds/:id/publish': R<P<'id'>, never, never, Round>;
+  'GET /api/rounds/:id/prepublish': R<P<'id'>, never, never, PrepublishCheck>;
+  'POST /api/rounds/:id/publish': R<P<'id'>, never, PublishBody | undefined, Round>;
 
   // A5 offers
   'GET /api/offers': R<never, never, never, OffersView>;
   'GET /api/offers/:id': R<P<'id'>, never, never, Offer>;
   'POST /api/offers': R<never, never, Omit<Offer, 'id'>, Offer>;
   'PUT /api/offers/:id': R<P<'id'>, never, Offer, Offer>;
+  'POST /api/offers/:id/versions': R<P<'id'>, never, Omit<Offer, 'id'>, Offer>;
   'POST /api/eligibility/count': R<never, never, { condition: Condition | null; siteIds?: SiteId[] }, EligibilityCount>;
 
   // A6 employees
@@ -126,6 +142,8 @@ export interface Api {
   'POST /api/employees/upload': R<never, never, UploadBody, UploadResult>;
   'GET /api/geocode/queue': R<never, never, never, FixQueueItem[]>;
   'PUT /api/employees/:id/location': R<P<'id'>, never, LocationBody, EmployeeDetail>;
+  'POST /api/employees/:id/refresh': R<P<'id'>, never, RefreshBody | undefined, RefreshResult>;
+  'POST /api/employees/refresh': R<never, never, RefreshManyBody, RefreshResult[]>;
 
   // A7 occupancy
   'GET /api/occupancy': R<never, { carParkId: string; from: IsoDate; to: IsoDate }, never, OccupancyView>;
@@ -155,6 +173,10 @@ export interface Api {
   'GET /api/me/offers': R<never, never, never, MyOffer[]>;
   'POST /api/me/requests': R<never, never, CreateRequestBody, ParkingRequest>;
   'POST /api/me/requests/:id/confirm-carpool': R<P<'id'>, never, never, ParkingRequest>;
+  'POST /api/me/requests/:id/decline-carpool': R<P<'id'>, never, never, ParkingRequest>;
+  'POST /api/me/requests/:id/remind-carpool': R<P<'id'>, never, { partnerId?: string } | undefined, ParkingRequest>;
+  'GET /api/me/carpool-invitations': R<never, never, never, CarpoolInvitation[]>;
+  'POST /api/files': R<never, never, FileUploadBody, StoredFile>;
   // E4 book and release
   'GET /api/me/calendar': R<never, { month: string; carParkId?: string } & Q, never, CalendarView>;
   'POST /api/me/bookings': R<never, never, BookBody, Booking[]>;
@@ -166,6 +188,9 @@ export interface Api {
   'GET /api/me/requests': R<never, never, never, MyRequest[]>;
   'POST /api/me/requests/:id/appeal': R<P<'id'>, never, AppealBody, ParkingRequest>;
   'POST /api/me/requests/:id/cancel': R<P<'id'>, never, never, ParkingRequest>;
+  // E2 address change
+  'GET /api/me/address': R<never, never, never, AddressChangeRequest[]>;
+  'POST /api/me/address': R<never, never, AddressChangeBody, AddressChangeRequest>;
   // E6 survey
   'GET /api/me/survey': R<never, never, never, SurveyView>;
   'PUT /api/me/survey': R<never, never, SurveyBody, SurveyAnswer>;
@@ -205,6 +230,8 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/requests/:id', ['A2'], 'A request with employee, commute evidence, placement, history'),
   route('GET /api/employees/:id/trips', ['A2', 'E1'], 'Paths trips home to site on a date'),
   route('GET /api/employees/:id/pareto', ['A2', 'E2'], "Pareto's yearly comparison for the person"),
+  route('GET /api/desk/address-changes', ['A1', 'A6'], 'Address changes asked by employees'),
+  route('POST /api/desk/address-changes/:id/decide', ['A1', 'A6'], 'Approve or refuse an address change; approving refreshes the commute'),
   route('GET /api/rounds', ['A1', 'A3'], 'Scheduled and past rounds'),
   route('GET /api/rounds/:id', ['A3'], 'A round: policy, capacity, overrides, latest result'),
   route('PUT /api/rounds/:id/policy', ['A3'], 'Save the tier policy (tier editor)'),
@@ -213,17 +240,21 @@ export const ROUTES: RouteInfo[] = [
   route('DELETE /api/rounds/:id/overrides/:employeeId', ['A3'], 'Remove an override'),
   route('GET /api/rounds/:id/compare', ['A3'], 'Diff with the previous simulation or the published result'),
   route('POST /api/rounds/:id/run', ['A3'], 'Run or re-run the round (before publishing)'),
-  route('POST /api/rounds/:id/publish', ['A3'], 'Publish: grants, waitlist, decision sentences'),
+  route('GET /api/rounds/:id/prepublish', ['A3'], 'Pre-publish check: open appeals, pending carpools, proofs, late requests'),
+  route('POST /api/rounds/:id/publish', ['A3'], 'Publish the simulation on screen: grants, waitlist, decision sentences'),
   route('GET /api/offers', ['A5', 'E3'], 'Offers, exclusivity groups, saved rules'),
   route('GET /api/offers/:id', ['A5'], 'One offer'),
   route('POST /api/offers', ['A5'], 'New offer'),
   route('PUT /api/offers/:id', ['A5'], 'Save an offer'),
+  route('POST /api/offers/:id/versions', ['A5'], 'New version of an offer; replaces it for new requests'),
   route('POST /api/eligibility/count', ['A5', 'A3'], 'How many employees pass a condition, per rule'),
   route('GET /api/employees', ['A6'], 'Employees with commute figures, filters, counts'),
   route('GET /api/employees/:id', ['A6', 'A2'], 'One employee with commutes, grants, requests'),
   route('POST /api/employees/upload', ['A6'], 'CSV upload with column mapping; geocodes'),
   route('GET /api/geocode/queue', ['A6'], 'Addresses below street level, to fix'),
   route('PUT /api/employees/:id/location', ['A6'], 'Move the pin; recomputes the commute'),
+  route('POST /api/employees/:id/refresh', ['A2', 'A6', 'E1', 'E2'], 'Fetch commute, Pareto and Paths data again (or when missing)'),
+  route('POST /api/employees/refresh', ['A6'], 'Refresh several employees'),
   route('GET /api/occupancy', ['A7', 'A1'], 'Per pool and day or half day: granted, booked, released, free'),
   route('GET /api/occupancy/gate', ['A7'], "Today's list for the gate or reception"),
   route('GET /api/finance', ['A8'], 'Revenue and cost by month and cost centre, holders'),
@@ -240,7 +271,11 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/me/commute', ['E2'], 'Options side by side and what each offer changes'),
   route('GET /api/me/offers', ['E3'], 'Offers for me: held, eligible, not eligible with reasons'),
   route('POST /api/me/requests', ['E3', 'E4'], 'Ask for an offer'),
-  route('POST /api/me/requests/:id/confirm-carpool', ['E3'], 'Confirm as a carpool partner'),
+  route('POST /api/me/requests/:id/confirm-carpool', ['E3', 'E1', 'E5'], 'Confirm as a carpool partner'),
+  route('POST /api/me/requests/:id/decline-carpool', ['E1', 'E5'], 'Decline as a carpool partner'),
+  route('POST /api/me/requests/:id/remind-carpool', ['E5'], 'Remind partners who have not answered (rate-limited)'),
+  route('GET /api/me/carpool-invitations', ['E1', 'E5'], 'Carpool requests where I am a partner'),
+  route('POST /api/files', ['E3', 'E5'], 'Upload a proof file (base64 JSON)'),
   route('GET /api/me/calendar', ['E4'], 'Book and release calendar for a month'),
   route('POST /api/me/bookings', ['E4'], 'Book days'),
   route('DELETE /api/me/bookings/:id', ['E4'], 'Cancel a booking'),
@@ -250,6 +285,8 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/me/requests', ['E5'], 'My requests with rank, sentence, next best options'),
   route('POST /api/me/requests/:id/appeal', ['E5'], 'Appeal a decision'),
   route('POST /api/me/requests/:id/cancel', ['E5'], 'Cancel a request'),
+  route('GET /api/me/address', ['E2'], 'My address changes'),
+  route('POST /api/me/address', ['E2'], 'Ask to change my home address (the desk approves)'),
   route('GET /api/me/survey', ['E6'], 'The survey with my realistic alternatives'),
   route('PUT /api/me/survey', ['E6'], 'Save my answers'),
 ];

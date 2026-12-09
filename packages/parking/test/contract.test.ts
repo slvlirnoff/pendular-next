@@ -47,11 +47,18 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/releases': { dates: ['2026-12-18'], part: 'full' },
     'POST /api/me/requests/:id/appeal': { text: 'please' },
     'PUT /api/me/survey': { week: {}, satisfaction: 3, willingness: [] },
+    'POST /api/desk/address-changes/:id/decide': { approve: true, location: { lat: 46.6, lon: 6.6 } },
+    'POST /api/offers/:id/versions': { ...offer, id: undefined },
+    'POST /api/employees/refresh': { employeeIds: [ines] },
+    'POST /api/files': { fileName: 'card.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQK' },
+    'POST /api/me/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' },
   };
-  const meRoute = path.startsWith('/api/me/');
-  const who = key === 'POST /api/me/requests/:id/confirm-carpool' ? { 'X-Demo-User': 'E-0006' } : key.includes('/appeal') || key.includes('/cancel') ? persona('earlyShift') : meRoute ? persona('badPt') : desk;
+  const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';
   const carpoolReq = fx.seed.requests.find((r) => r.offerId === 'carpool' && r.carpool)!;
-  const url = key === 'POST /api/me/requests/:id/confirm-carpool' ? path.replace(':id', carpoolReq.id) : fill;
+  const partnerRoutes: RouteKey[] = ['POST /api/me/requests/:id/confirm-carpool', 'POST /api/me/requests/:id/decline-carpool', 'GET /api/me/carpool-invitations'];
+  const carpoolRoutes: RouteKey[] = [...partnerRoutes, 'POST /api/me/requests/:id/remind-carpool'];
+  const who = partnerRoutes.includes(key) ? { 'X-Demo-User': 'E-0006' } : key === 'POST /api/me/requests/:id/remind-carpool' ? { 'X-Demo-User': carpoolReq.employeeId } : key.includes('/appeal') || key.includes('/cancel') ? persona('earlyShift') : meRoute ? persona('badPt') : desk;
+  const url = carpoolRoutes.includes(key) ? path.replace(':id', carpoolReq.id) : fill;
   return { url: url + (q[key] ?? ''), body: bodies[key], headers: who };
 }
 
@@ -100,10 +107,16 @@ describe('contract', () => {
     const api = createFixtureApi(fx);
     expect(new Set(api.routes)).toEqual(new Set(ROUTES.map((r) => r.key)));
     const made: Record<string, string> = {};
+
     for (const r of ROUTES) {
       const s = sample(r.key);
       if (r.key === 'DELETE /api/me/bookings/:id') s.url = `/api/me/bookings/${made.booking}`;
       if (r.key === 'DELETE /api/me/releases/:id') s.url = `/api/me/releases/${made.release}`;
+      if (r.key === 'POST /api/desk/address-changes/:id/decide') {
+        // An address change for the desk to decide, made just before.
+        const ac = await api.handle({ method: 'POST', url: '/api/me/address', headers: persona('couldSwitch'), body: { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' } });
+        s.url = `/api/desk/address-changes/${(ac.body as { id: string }).id}/decide`;
+      }
       const res = await api.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
       if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]!.id;
       if (r.key === 'POST /api/me/releases') made.release = (res.body as { id: string }[])[0]!.id;

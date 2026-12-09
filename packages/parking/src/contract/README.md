@@ -11,6 +11,7 @@ pull request titled `contract: …`; the thread that opens it tells the others w
 | `dto.ts` | Request and response types per screen |
 | `client.ts` | `createClient()`: the typed fetch client both apps use |
 | `fixtureApi.ts` | The contract answered from the fixtures: mock mode (`?mock=1`) and the API's fallback until W3 |
+| `deskTask.ts` | Desk actions per inbox reason, what to check, the asked summary, inbox groups (shared by the API and the fixture API) |
 | `../process.ts` | Signatures of the engine (W2), throwing until written |
 | `../insights/` | Insights compute (W7): finders, carpool crews, shuttles, modal split, Scope 3 rows. The A9 and A10 routes of the fixture API answer from it |
 
@@ -45,6 +46,38 @@ Personas (`data/demo/employees.json` → `personas`):
 
 The demo's today is Wednesday 9 December 2026 (the mockups say Tuesday by mistake) (`GET /api/demo/clock`).
 
+## Usability fixes (T0, 9 Dec 2026)
+
+Added for the fix plan from usability run 1. All new fields are optional unless said, so seeded
+data and older screens keep working. The parking API answers the new routes from
+`apps/parking-api/src/routes/stubs.ts` until the task named below writes the real handler in its
+own routes file (it replaces the stub; delete the stub then). Stubs answer `501 notImplemented`
+for writes that need the task.
+
+| # | What | Where | Real handler |
+|---|---|---|---|
+| 1 | Desk verbs per inbox reason: `DeskAction` (`grant`, `refuse`, `waitlist`, `askDocument`, `proofValid`, `proofInvalid`, `receiptOk`, `withdraw`, `upholdAppeal`, `rejectAppeal`, `allowOverQuota`, `refuseDays`, `remindPartner`, `fixAddress`). `DecideBody.decision` takes any of them, plus `days` and `location`; a reason is required for `ACTIONS_NEEDING_REASON`. `InboxItem` gets `expectedActions`, `whatToCheck`, `asked`, `groups`, `whyText` and `standingText` (i18n keys + params; `why`/`standing` English strings are deprecated). `Inbox.groups` counts the filter chips `INBOX_GROUPS` (incl. `spotCheck`, `carpoolPartner`). `RequestDetail.task` is the A2 task card (`quotaDays`, `appealCapacity`). `DecideResult.done` feeds the Saved message | types, dto, deskTask | T1 |
+| 2 | Carpool partner side: `CarpoolInvitation`, `CarpoolPartner` (`confirmedAt`, `declinedAt`, `remindedAt`) | routes below | T3 |
+| 3 | Pending days: `CalendarDay.mine.state` and `DayHolding.kind` add `requested` (decided at `decidedAt`) and `waitlisted` (`position`); `Booking.decidedAt`, `waitlistPosition` | dto, types | T4 |
+| 4 | Slots: `SlotType { id, kind: full/am/pm/shift, from, to, label }` on `Company`, `Site`, `CarPark` (most specific wins); `slotId` on booking, release, request, grant, book/release/request bodies; `part` stays as the slot's kind | types | T6 |
+| 5 | Offer versions: `Offer.version`, `replaces`, `replacedBy`, `validFrom`; `ParkingRequest.offerVersion` | types, route below | T7 |
+| 6 | Address change: `AddressChangeRequest` (employee asks, desk approves, then refresh) | routes below | T8 |
+| 7 | `Employee.employment { from, to? }` for joiners and leavers | types | T13 |
+| 8 | Survey: `CompanySettings.surveyRequiredForRequests`, `Offer.requiresSurvey`, `MyOffer.surveyRequired` | types, dto | T12 |
+| 9 | Data age: `CommuteRecord.fetchedAt/source`, trips and Pareto answers are `Fresh<…>` (`fetchedAt`, `source: saved/live`); refresh routes below | fixtures, dto | T9 |
+| 10 | Proofs: `Proof.fileId`, `fileUrl`, `mimeType`, `amountChf`, `documentDate`, `item`, `coversPeriod`, `checkNote`; `ProofInput` for requests and appeals (the appeal keeps its proofs); upload `POST /api/files` (base64 JSON, PDF/JPG/PNG, 5 MB). The download `GET /api/files/:id` serves bytes, outside the JSON contract (T11 registers it) | types, dto | T11 |
+| 11 | Pre-publish check: `PrepublishCheck` (open appeals of people in the round, pending carpools, proofs to check, late requests, each with a link) and `PublishBody { simulationId, capacity, policy, overrides, confirmOpenItems }`; `Simulation.simulationId`, `RoundResult.simulationId`, `RoundResult.late`, `ParkingRequest.late` | dto, types | T2 |
+| 12 | Switch with a picked start: `period.from` is any date the employee picks; `ParkingRequest.switchFrom { grantId, offerId, endsOn }` (the day before); `MyOffer.givesUp[].grantId/endsOn/offerName`, `earliestStart`, `window`; `CreateRequestBody.acknowledgedGivesUp` | types, dto | T4, T5 |
+| 13 | Carpool crew grant: one shared space, `Grant.crewShares[{ employeeId, priceShareChf }]` split evenly; each member's own permit ends the day before | types | T3, T5 |
+
+Appeals: `ParkingRequest.appeal.outcome` (`upheld`, `rejected`) and `decidedAt`. Upholding gives a
+reserve space if one is free, else the top of the waitlist. An appeal is only against a
+published decision, so a round never touches an open appeal.
+
+Text keys the screens translate (EN/FR/DE/IT): `inbox.why.<reason>`, `inbox.check.<reason>.<n>`,
+`inbox.standing.<tier|waitlist|instant|firstCome|deskReview|pending>`, `prepublish.<kind>`,
+`desk.done.<action>`. Each `TextRef` carries an English `fallback`.
+
 ## Routes by screen
 
 A route used by several screens is listed under each.
@@ -66,9 +99,11 @@ A route used by several screens is listed under each.
 | Route | What |
 |---|---|
 | `GET /api/desk/inbox` | Today's numbers and the requests that need a person |
-| `POST /api/desk/decide` | Grant, refuse, ask for a document, waitlist; one or many |
+| `POST /api/desk/decide` | Grant, refuse, ask for a document, waitlist, or a task verb (`DeskAction`); one or many |
 | `GET /api/rounds` | Scheduled and past rounds |
 | `GET /api/occupancy` | Per pool and day or half day: granted, booked, released, free |
+| `GET /api/desk/address-changes` | Address changes asked by employees |
+| `POST /api/desk/address-changes/:id/decide` | Approve or refuse an address change; approving refreshes the commute |
 
 ### A2 Request detail
 
@@ -79,6 +114,7 @@ A route used by several screens is listed under each.
 | `GET /api/employees/:id/trips` | Paths trips home to site on a date |
 | `GET /api/employees/:id/pareto` | Pareto's yearly comparison for the person |
 | `GET /api/employees/:id` | One employee with commutes, grants, requests |
+| `POST /api/employees/:id/refresh` | Fetch commute, Pareto and Paths data again (or when missing) |
 
 ### A3 Allocation rounds
 
@@ -92,7 +128,8 @@ A route used by several screens is listed under each.
 | `DELETE /api/rounds/:id/overrides/:employeeId` | Remove an override |
 | `GET /api/rounds/:id/compare` | Diff with the previous simulation or the published result |
 | `POST /api/rounds/:id/run` | Run or re-run the round (before publishing) |
-| `POST /api/rounds/:id/publish` | Publish: grants, waitlist, decision sentences |
+| `GET /api/rounds/:id/prepublish` | Pre-publish check: open appeals, pending carpools, proofs, late requests |
+| `POST /api/rounds/:id/publish` | Publish the simulation on screen (`PublishBody`): grants, waitlist, decision sentences |
 | `POST /api/eligibility/count` | How many employees pass a condition, per rule |
 
 ### A4 Parking setup
@@ -111,6 +148,7 @@ A route used by several screens is listed under each.
 | `GET /api/offers/:id` | One offer |
 | `POST /api/offers` | New offer |
 | `PUT /api/offers/:id` | Save an offer |
+| `POST /api/offers/:id/versions` | New version of an offer; replaces it for new requests |
 | `POST /api/eligibility/count` | How many employees pass a condition, per rule |
 
 ### A6 Employees
@@ -122,6 +160,10 @@ A route used by several screens is listed under each.
 | `POST /api/employees/upload` | CSV upload with column mapping; geocodes |
 | `GET /api/geocode/queue` | Addresses below street level, to fix |
 | `PUT /api/employees/:id/location` | Move the pin; recomputes the commute |
+| `POST /api/employees/:id/refresh` | Fetch commute, Pareto and Paths data again (or when missing) |
+| `POST /api/employees/refresh` | Refresh several employees |
+| `GET /api/desk/address-changes` | Address changes asked by employees |
+| `POST /api/desk/address-changes/:id/decide` | Approve or refuse an address change |
 
 ### A7 Occupancy
 
@@ -162,6 +204,10 @@ A route used by several screens is listed under each.
 | `GET /api/employees/:id/trips` | Paths trips home to site on a date |
 | `GET /api/me/home` | Today's and tomorrow's trip matching what the person holds |
 | `GET /api/me/grants` | What I hold |
+| `GET /api/me/carpool-invitations` | Carpool requests where I am a partner |
+| `POST /api/me/requests/:id/confirm-carpool` | Confirm as a carpool partner |
+| `POST /api/me/requests/:id/decline-carpool` | Decline as a carpool partner |
+| `POST /api/employees/:id/refresh` | Fetch commute, Pareto and Paths data again (or when missing) |
 
 ### E2 My commute
 
@@ -169,6 +215,8 @@ A route used by several screens is listed under each.
 |---|---|
 | `GET /api/employees/:id/pareto` | Pareto's yearly comparison for the person |
 | `GET /api/me/commute` | Options side by side and what each offer changes |
+| `GET /api/me/address` | My address changes |
+| `POST /api/me/address` | Ask to change my home address (the desk approves) |
 
 ### E3 Offers and request form
 
@@ -178,6 +226,7 @@ A route used by several screens is listed under each.
 | `GET /api/me/offers` | Offers for me: held, eligible, not eligible with reasons |
 | `POST /api/me/requests` | Ask for an offer |
 | `POST /api/me/requests/:id/confirm-carpool` | Confirm as a carpool partner |
+| `POST /api/files` | Upload a proof file (base64 JSON) |
 | `GET /api/me/grants` | What I hold |
 
 ### E4 Book and release
@@ -199,6 +248,10 @@ A route used by several screens is listed under each.
 | `GET /api/me/requests` | My requests with rank, sentence, next best options |
 | `POST /api/me/requests/:id/appeal` | Appeal a decision |
 | `POST /api/me/requests/:id/cancel` | Cancel a request |
+| `GET /api/me/carpool-invitations` | Carpool requests where I am a partner |
+| `POST /api/me/requests/:id/decline-carpool` | Decline as a carpool partner |
+| `POST /api/me/requests/:id/remind-carpool` | Remind partners who have not answered (rate-limited) |
+| `POST /api/files` | Upload a proof file (base64 JSON), e.g. for an appeal |
 
 ### E6 Survey
 
