@@ -3,9 +3,9 @@
  * so the desk behaves the same in both.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, reserveFree, sharedActions, topOfWaitlist, type DecideResult, type Inbox, type RequestDetail } from '@pareto/parking/contract';
+import { actionRefusal, createFixtureApi, grantRunsOn, reserveFree, roundWaitlistWithTop, sharedActions, topOfWaitlist, type DecideResult, type Inbox, type RequestDetail } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
-import type { Grant, ParkingRequest, SpacePool } from '@pareto/parking/types';
+import type { Grant, ParkingRequest, Round, SpacePool } from '@pareto/parking/types';
 import { createApp } from '../src/app.js';
 
 const fx = loadFixtures();
@@ -173,6 +173,23 @@ describe('appeal helpers', () => {
     expect(out.request.placement).toMatchObject({ tierId: null, rank: 1 });
     expect(out.request.status).toBe('waitlisted');
     expect(out.shifted.map((x) => x.placement!.rank)).toEqual([2, 3]);
+  });
+  it('moves the round waitlist too, so the employee app reads the new order', () => {
+    const p = (id: string, rank: number) => ({ employeeId: id, requestId: id, tierId: null, rank, key: 1, granted: false, sentence: { fr: '' } });
+    const round = { result: { waitlist: [p('a', 1), p('me', 2), p('b', 3)] } } as unknown as Round;
+    const out = roundWaitlistWithTop(round, p('me', 1));
+    expect(out.result!.waitlist.map((x) => [x.requestId, x.rank])).toEqual([['me', 1], ['a', 2], ['b', 4]]);
+  });
+  it('a grant ending later is still held (endedOn is its last day)', () => {
+    expect(grantRunsOn({ to: '2026-12-31', endedOn: '2026-12-20' }, '2026-12-09')).toBe(true);
+    expect(grantRunsOn({ to: '2026-12-31', endedOn: '2026-12-08' }, '2026-12-09')).toBe(false);
+    expect(grantRunsOn({ to: '2026-12-31' }, '2026-12-09')).toBe(true);
+  });
+  it('a declined partner does not block the grant; one who has not answered does', () => {
+    const r = { status: 'needsCheck', inbox: ['manualProcess'], carpool: { partners: [{ employeeId: 'x', confirmed: false, declinedAt: '2026-12-08T10:00:00Z' }, { employeeId: 'y', confirmed: true }] } } as unknown as ParkingRequest;
+    expect(actionRefusal(r, 'grant', {})).toBeNull();
+    const waiting = { ...r, carpool: { partners: [...r.carpool!.partners, { employeeId: 'z', confirmed: false }] } } as ParkingRequest;
+    expect(actionRefusal(waiting, 'grant', {})).toMatch(/partners/);
   });
   it('offers in bulk only what every picked item has', () => {
     expect(sharedActions([{ expectedActions: ['receiptOk', 'withdraw'] }, { expectedActions: ['proofValid', 'withdraw'] }])).toEqual(['withdraw']);

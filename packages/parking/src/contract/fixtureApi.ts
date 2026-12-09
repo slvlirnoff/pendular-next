@@ -53,7 +53,7 @@ import type {
   SplitPart,
   StoredFile,
 } from './dto.js';
-import { actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, placeOf, reserveFree, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
+import { actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { matchRoute, type RouteKey } from './routes.js';
@@ -456,7 +456,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const updated: ParkingRequest[] = [];
       const rejected: { requestId: string; why: string }[] = [];
       const done: { requestId: string; action: DeskAction; text: TextRef }[] = [];
-      const holds = (r: ParkingRequest) => state.grants.some((g) => g.requestId === r.id && !g.endedOn) || state.bookings.some((x) => x.requestId === r.id && x.status === 'granted');
+      const holds = (r: ParkingRequest) => state.grants.some((g) => g.requestId === r.id && grantRunsOn(g, today())) || state.bookings.some((x) => x.requestId === r.id && x.status === 'granted');
       const check = (r: ParkingRequest, ok: boolean) => (r.proofs = r.proofs.map((p) => (p.checkedAt && p.ok !== undefined ? p : { ...p, checkedAt: now, checkedBy: by, ok, ...(!ok && reason ? { checkNote: reason } : {}) })));
       const period = (r: ParkingRequest) => r.period ?? { from: today(), to: `${today().slice(0, 4)}-12-31` };
       const give = (r: ParkingRequest, days?: string[]) => {
@@ -572,6 +572,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
               const sentence = L('Appeal upheld: no reserve space is free, you are first on the waitlist.', 'Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.');
               const top = topOfWaitlist(r, state.requests, sentence);
               for (const x of top.shifted) Object.assign(state.requests.find((y) => y.id === x.id)!, x);
+              const ri = state.rounds.findIndex((x) => x.id === r.roundId);
+              if (ri >= 0) state.rounds[ri] = roundWaitlistWithTop(state.rounds[ri]!, top.request.placement!);
               Object.assign(r, top.request);
               decide(r, 'waitlisted', sentence);
               text = doneText(a, 'waitlist');

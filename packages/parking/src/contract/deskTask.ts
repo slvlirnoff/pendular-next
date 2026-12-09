@@ -10,7 +10,7 @@
  *   desk.done.<action>[.<v>]    the Saved message of a decision (variants: round, decide, granted, refused, reserve, waitlist, held, partly)
  *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | lateRequest
  */
-import type { DeskAction, Grant, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Round, SpacePool, TextRef } from '../types.js';
+import type { DeskAction, Grant, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { INBOX_GROUPS } from '../types.js';
 import type { AskedSummary } from './dto.js';
 
@@ -140,7 +140,7 @@ export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { rea
   if (needs && !r.inbox.includes(needs)) return `${action} answers ${needs}, which this request is not waiting for`;
   if (action === 'grant' && r.status === 'granted' && !r.inbox.length) return 'Already granted';
   // The desk never confirms for a partner (B2-04): the crew is granted once every partner said yes.
-  if (action === 'grant' && r.carpool?.partners.some((p) => !p.confirmed)) return 'The carpool partners have not all confirmed; remind them, or refuse';
+  if (action === 'grant' && r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt)) return 'The carpool partners have not all confirmed; remind them, or refuse';
   if ((action === 'allowOverQuota' || action === 'refuseDays') && body.days?.some((d) => !(r.dates ?? []).includes(d))) return 'days must be days of the request';
   if (action === 'fixAddress' && !(body.location && body.location.lat >= 45.7 && body.location.lat <= 47.9 && body.location.lon >= 5.9 && body.location.lon <= 10.6)) return 'fixAddress needs a location in Switzerland, { lat, lon }';
   return null;
@@ -177,6 +177,16 @@ export function topOfWaitlist(r: ParkingRequest, others: ParkingRequest[], sente
   const placement = { ...base, tierId: null, rank: 1, granted: false, note: 'top of the waitlist on appeal', sentence, ...(r.placement?.tierId ? { fellFrom: [...(r.placement.fellFrom ?? []), r.placement.tierId] } : {}) };
   return { request: { ...r, status: 'waitlisted', placement }, shifted };
 }
+
+/** The round's own waitlist with the request first and the others one lower (the employee app reads this order). */
+export function roundWaitlistWithTop(round: Round, top: Placement): Round {
+  if (!round.result) return round;
+  const rest = round.result.waitlist.filter((p) => p.requestId !== top.requestId).map((p) => ({ ...p, rank: p.rank + 1 }));
+  return { ...round, result: { ...round.result, waitlist: [top, ...rest] } };
+}
+
+/** A grant still running on a day: `endedOn` is its last day when set (inclusive). */
+export const grantRunsOn = (g: Pick<Grant, 'to' | 'endedOn'>, on: string) => (g.endedOn ?? g.to) >= on;
 
 /** The Saved message of one decision, as a key: `desk.done.<action>[.<variant>]`. */
 export function doneText(action: DeskAction, variant?: string, params?: Record<string, string | number>, fallback?: string): TextRef {

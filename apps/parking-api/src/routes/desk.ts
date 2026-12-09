@@ -1,5 +1,5 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
-import { actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, placeOf, reserveFree, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
+import { actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { engine, occasionalFree } from '../domain/engine.js';
 import { type Service, isLive, notFound, dateParam } from '../service.js';
@@ -103,7 +103,7 @@ function appealCapacity(svc: Service, r: ParkingRequest) {
   return { reserveFree: reserveFree(svc.db.all('pools'), svc.db.all('grants'), on, carParkId).free, ...(carParkId ? { carParkId } : {}), waitlistLength: waitlistLength(svc, r) };
 }
 
-const holdsFrom = (svc: Service, r: ParkingRequest) => svc.grantsOf(r.employeeId).some((g) => g.requestId === r.id && !g.endedOn) || svc.bookingsOf(r.employeeId).some((b) => b.requestId === r.id && b.status === 'granted');
+const holdsFrom = (svc: Service, r: ParkingRequest) => svc.grantsOf(r.employeeId).some((g) => g.requestId === r.id && grantRunsOn(g, svc.today())) || svc.bookingsOf(r.employeeId).some((b) => b.requestId === r.id && b.status === 'granted');
 
 const event = (svc: Service, by: string, action: DeskAction, status: ParkingRequest['status'] | undefined, text?: string): RequestEvent => ({ at: svc.now, by, kind: action === 'remindPartner' ? 'reminded' : 'decided', action, ...(status ? { status } : {}), ...(text ? { text } : {}) });
 
@@ -208,6 +208,8 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
       const sentence = L(`Appeal upheld: no reserve space is free, you are first on the waitlist.${reason ? ` ${reason}` : ''}`, `Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.${reason ? ` ${reason}` : ''}`);
       const top = topOfWaitlist(base, svc.db.all('requests'), sentence);
       for (const x of top.shifted) svc.db.put('requests', x);
+      const round = r.roundId ? svc.db.get('rounds', r.roundId) : undefined;
+      if (round) svc.db.put('rounds', roundWaitlistWithTop(round, top.request.placement!));
       svc.db.put('requests', { ...top.request, decision: { at: svc.now, by, outcome: 'waitlisted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, event(svc, by, action, 'waitlisted', reason)] });
       return doneText(action, 'waitlist', undefined, 'Appeal upheld: no reserve space free, first on the waitlist');
     }
