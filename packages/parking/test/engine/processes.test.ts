@@ -117,13 +117,20 @@ group('first come, first served', () => {
     expect(none.request.decision!.sentence.en).toBe('Full: you are on the waitlist.');
   });
 
-  it('occasional: waits for the 15:00 round, then leftovers until 09:00, released spaces first', () => {
+  it('occasional: waits for the 15:00 round, then leftovers until 09:00, released spaces last', () => {
     const rel: Release = { id: 'L1', grantId: 'G-H', employeeId: 'H', carParkId: 'g', date: '2026-12-10', part: 'full', createdAt: '2026-12-08T18:00:00+01:00' };
     const people = [{ id: 'A' }, { id: 'H' }];
     const before = runFirstCome(request('A', 'occasional', { dates: ['2026-12-10'] }), context({ people, now: '2026-12-09T10:00:00+01:00' }));
     expect(before.request.status).toBe('submitted');
     const ctx = context({ people, grants: [permit('H')], releases: [rel], now: '2026-12-09T16:00:00+01:00' });
-    const after = runFirstCome(request('A', 'occasional', { id: 'RA', dates: ['2026-12-10'] }), ctx);
+    // The occasional pool has room: the release stays untouched.
+    const pooled = runFirstCome(request('A', 'occasional', { id: 'RA', dates: ['2026-12-10'] }), ctx);
+    expect(pooled.bookings).toEqual([expect.objectContaining({ status: 'granted', poolId: 'g-occasional', date: '2026-12-10' })]);
+    expect(pooled.bookings[0]!.releaseId).toBeUndefined();
+    expect(pooled.releases).toEqual([]);
+    // The pool is full: the released space is used.
+    const full: Booking[] = Array.from({ length: 3 }, (_, i) => ({ id: `B${i}`, employeeId: `O${i}`, carParkId: 'g', poolId: 'g-occasional', date: '2026-12-10', part: 'full', status: 'granted', createdAt: '2026-12-09T15:10:00+01:00' }));
+    const after = runFirstCome(request('A', 'occasional', { id: 'RA', dates: ['2026-12-10'] }), { ...ctx, bookings: full });
     expect(after.bookings).toEqual([expect.objectContaining({ status: 'granted', releaseId: 'L1', date: '2026-12-10' })]);
     expect(after.releases).toEqual([{ ...rel, rebookedBy: 'B-RA-2026-12-10' }]);
     const tooLate = runFirstCome(request('A', 'occasional', { dates: ['2026-12-10'] }), { ...ctx, now: '2026-12-10T09:30:00+01:00' });

@@ -824,6 +824,8 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
   // Released spaces of the day, as the bookings leave them (a half reused, the other half free).
   const freeReleases = ctx.releases.filter((r) => r.date === date && !r.undoneAt && !r.rebookedBy && round.carParkIds.includes(r.carParkId));
   const crewSpace = new Map<string, string>();
+  // Daily round: the general pool's spaces go first, released spaces only once those are used up.
+  const poolLeft: Record<Part, number> = { am: round.capacity, pm: round.capacity };
 
   const out: ProcessResult[] = [];
   const decided = daily ? dailyRequests(date, round, requests) : requests;
@@ -854,7 +856,10 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
     if (daily) {
       const part = r.part ?? 'full';
       const id = `B-${round.id}-${r.employeeId}`;
-      const rel = pool?.category === generalCategory(offer.type) ? freeReleases.find((x) => releaseFits(x, part) && (!carParkId || x.carParkId === carParkId)) : undefined;
+      const halves = partsOf(part) as Part[];
+      const fromPool = halves.every((h) => poolLeft[h] > 0);
+      if (fromPool) for (const h of halves) poolLeft[h] -= 1;
+      const rel = !fromPool && pool?.category === generalCategory(offer.type) ? freeReleases.find((x) => releaseFits(x, part) && (!carParkId || x.carParkId === carParkId)) : undefined;
       const booking: Booking = {
         id,
         employeeId: r.employeeId,

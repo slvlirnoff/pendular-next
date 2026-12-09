@@ -294,8 +294,8 @@ const QUOTA = {
  * First come first served until the pool is full, then waitlist. A permit (monthly) takes a space
  * in the offer's pool for the period; days (occasional, visitor) take a space per date and half
  * day. Occasional days open first come only after that day's round ran and until the leftovers
- * close (09:00 on the day); released permit spaces count as free and are used first, so the
- * garage fills released spaces before its own pools. The monthly quota applies, lower for subsidy holders (setting).
+ * close (09:00 on the day); released permit spaces count as free but are used last, once the
+ * offer's pools are full, so an unused release can still be taken back. The monthly quota applies, lower for subsidy holders (setting).
  */
 export function runFirstCome(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
   const offer = offerOf(ctx, request.offerId);
@@ -368,25 +368,24 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
     }
     const id = `B-${request.id}-${d}`;
     let placed: Booking | null = null;
-    // Released permit spaces first (fill what holders gave back), then the offer's pools.
-    if (offer.type === 'occasional') {
+    // The offer's pools first, released permit spaces last: a release nobody needed can still be
+    // taken back or cancelled by the desk, and the credit no longer depends on a rebooking.
+    for (const cp of carParks) {
+      const pool = poolsOf(ctx, [cp], category)[0];
+      if (!pool) continue;
+      const ctxNow = { ...ctx, bookings: [...ctx.bookings, ...bookings] };
+      if (freeIn(occupancy(cp, d, d, ctxNow), pool.id, d, parts as Part[]) > 0) {
+        placed = { id, employeeId: request.employeeId, carParkId: cp, poolId: pool.id, date: d, part, status: 'granted', requestId: request.id, createdAt: ctx.now };
+        break;
+      }
+    }
+    if (!placed && offer.type === 'occasional') {
       const rel = [...releases.values()].find((r) => r.date === d && carParks.includes(r.carParkId) && releaseFits(r, part));
       if (rel) {
         placed = { id, employeeId: request.employeeId, carParkId: rel.carParkId, date: d, part, status: 'granted', requestId: request.id, createdAt: ctx.now, releaseId: rel.id };
         for (const x of consumeRelease(rel, part, id)) {
           releases.set(x.id, x);
           changed.set(x.id, x);
-        }
-      }
-    }
-    if (!placed) {
-      for (const cp of carParks) {
-        const pool = poolsOf(ctx, [cp], category)[0];
-        if (!pool) continue;
-        const ctxNow = { ...ctx, bookings: [...ctx.bookings, ...bookings] };
-        if (freeIn(occupancy(cp, d, d, ctxNow), pool.id, d, parts as Part[]) > 0) {
-          placed = { id, employeeId: request.employeeId, carParkId: cp, poolId: pool.id, date: d, part, status: 'granted', requestId: request.id, createdAt: ctx.now };
-          break;
         }
       }
     }
