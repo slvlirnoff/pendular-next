@@ -21,8 +21,6 @@ import {
   generalCategory,
   isPermit,
   offerFor,
-  type Part,
-  partsOf,
   poolsOf,
   priceFor,
   subjectWith,
@@ -38,6 +36,7 @@ import { each, L, num } from './text.js';
 import { fmtChf } from '../format.js';
 import { invoiceOf, itemCapOf, oneOffPeriod, routeOf } from './routing.js';
 import { promotedFromSentence } from './employment.js';
+import { fullSlot, gridFor, releaseRulesOf, segsOf, slotFields, slotFor, slotIdOf, slotsOverlap, slotWithin } from './slots.js';
 
 const NOT_ELIGIBLE = L('Pas accessible', 'Not eligible', 'Nicht berechtigt', 'Non ammesso');
 const TO_CHECK = L(
@@ -251,7 +250,10 @@ const TOO_LATE = {
 
 /** Release of my space: one release per date the person holds a permit, until that day's round ran. */
 function release(request: ParkingRequest, offer: Offer, ctx: ProcessContext): ProcessResult {
-  const part: DayPart = request.part ?? 'full';
+  // T6: one slot of a day only when the company allows partial releases; else the full day.
+  const asked = slotFor(ctx.config, request);
+  const slot = releaseRulesOf(ctx.config).partial ? asked : fullSlot(ctx.config);
+  const fields = slotFields(ctx.config, slot.id);
   const nowMs = Date.parse(ctx.now);
   const cal = workCalendar(ctx.config);
   const out: Release[] = [];
@@ -267,9 +269,9 @@ function release(request: ParkingRequest, offer: Offer, ctx: ProcessContext): Pr
     // A crew shares one space: a release by any member of the crew counts for all of them.
     const crewKey = g.crew?.length ? [...g.crew].sort().join('+') : null;
     const sameSpace = new Set(crewKey ? ctx.grants.filter((x) => x.crew?.length && [...x.crew].sort().join('+') === crewKey).map((x) => x.id) : [g.id]);
-    const taken = ctx.releases.some((r) => sameSpace.has(r.grantId) && r.date === d && !r.undoneAt && partsOf(r.part).some((p) => partsOf(part).includes(p)));
+    const taken = ctx.releases.some((r) => sameSpace.has(r.grantId) && r.date === d && !r.undoneAt && slotsOverlap(ctx.config, r, fields));
     if (taken) continue;
-    out.push({ id: `L-${request.id}-${d}`, grantId: g.id, employeeId: request.employeeId, carParkId: g.carParkId ?? offer.carParkIds[0]!, date: d, part, createdAt: ctx.now });
+    out.push({ id: `L-${request.id}-${d}`, grantId: g.id, employeeId: request.employeeId, carParkId: g.carParkId ?? offer.carParkIds[0]!, date: d, ...fields, createdAt: ctx.now });
   }
   if (out.length === 0) {
     const why = late.length ? each((l) => `${NOT_ELIGIBLE[l]}: ${TOO_LATE[l](late.join(', '))}.`) : refusedFor([L('aucun jour avec une place à libérer', 'no day with a space to release', 'kein Tag mit einem Platz zum Freigeben', 'nessun giorno con un posto da liberare')]);
@@ -356,8 +358,7 @@ const FULL = L(
 );
 
 function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContext): ProcessResult {
-  const part: DayPart = request.part ?? 'full';
-  const parts = partsOf(part);
+  const fields = slotFields(ctx.config, slotIdOf(request));
   const nowMs = Date.parse(ctx.now);
   const quota = quotaFor(offer, ctx, request.employeeId);
   const category = generalCategory(offer.type);
@@ -375,12 +376,15 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
         waiting = true;
         continue;
       }
-      if (Date.parse(localAt(d, ctx.config.leftoversUntil, ctx.config)) < nowMs) {
+      // T6 (Q6): leftovers stay bookable until the company's leftovers time or the slot's start, whichever is later.
+      const slotStart = slotFor(ctx.config, fields).from;
+      const until = slotStart > ctx.config.leftoversUntil ? slotStart : ctx.config.leftoversUntil;
+      if (Date.parse(localAt(d, until, ctx.config)) < nowMs) {
         reasons.push(each((l) => LEFTOVERS_CLOSED[l](d)));
         continue;
       }
     }
-    if (quota !== undefined && !withinQuota(offer, ctx, request.employeeId, d, part, bookings.filter((b) => b.status === 'granted'))) {
+    if (quota !== undefined && !withinQuota(offer, ctx, request.employeeId, d, fields, bookings.filter((b) => b.status === 'granted'))) {
       reasons.push(each((l) => `${d}: ${QUOTA[l](quota)}`));
       continue;
     }
@@ -393,17 +397,17 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
       if (!pool) continue;
       const ctxNow = { ...ctx, bookings: [...ctx.bookings, ...bookings], releases: [...releases.values()] };
       // The occasional pool's own spaces: released ones sit in its capacity but go last.
-      const free = pool.category === 'occasional' ? poolFreeSpaces([cp], d, part, ctxNow) : freeIn(occupancy(cp, d, d, ctxNow), pool.id, d, parts as Part[]);
+      const free = pool.category === 'occasional' ? poolFreeSpaces([cp], d, fields, ctxNow) : freeIn(occupancy(cp, d, d, ctxNow), pool.id, d, segsOf(gridFor(ctx, [cp]), slotFor(ctx.config, fields)));
       if (free > 0) {
-        placed = { id, employeeId: request.employeeId, carParkId: cp, poolId: pool.id, date: d, part, status: 'granted', requestId: request.id, createdAt: ctx.now };
+        placed = { id, employeeId: request.employeeId, carParkId: cp, poolId: pool.id, date: d, ...fields, status: 'granted', requestId: request.id, createdAt: ctx.now };
         break;
       }
     }
     if (!placed && offer.type === 'occasional') {
-      const rel = [...releases.values()].find((r) => r.date === d && carParks.includes(r.carParkId) && releaseFits(r, part));
+      const rel = [...releases.values()].find((r) => r.date === d && carParks.includes(r.carParkId) && releaseFits(r, fields, ctx.config));
       if (rel) {
-        placed = { id, employeeId: request.employeeId, carParkId: rel.carParkId, date: d, part, status: 'granted', requestId: request.id, createdAt: ctx.now, releaseId: rel.id };
-        for (const x of consumeRelease(rel, part, id)) {
+        placed = { id, employeeId: request.employeeId, carParkId: rel.carParkId, date: d, ...fields, status: 'granted', requestId: request.id, createdAt: ctx.now, releaseId: rel.id };
+        for (const x of consumeRelease(rel, fields, id, ctx.config)) {
           releases.set(x.id, x);
           changed.set(x.id, x);
         }
@@ -412,7 +416,7 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
     if (placed) {
       bookings.push(placed);
     } else {
-      bookings.push({ id, employeeId: request.employeeId, carParkId: carParks[0]!, date: d, part, status: 'waitlisted', requestId: request.id, createdAt: ctx.now });
+      bookings.push({ id, employeeId: request.employeeId, carParkId: carParks[0]!, date: d, ...fields, status: 'waitlisted', requestId: request.id, createdAt: ctx.now });
     }
   }
 
@@ -547,11 +551,10 @@ const PROMOTED = L(
  * when nobody is waiting.
  */
 export function promoteWaitlist(
-  freed: { carParkId: string; poolId?: string; date?: IsoDate; part?: DayPart; from?: IsoDate },
+  freed: { carParkId: string; poolId?: string; date?: IsoDate; part?: DayPart; from?: IsoDate; slotId?: string },
   requests: ParkingRequest[],
   ctx: ProcessContext,
 ): ProcessResult | null {
-  const freeParts = partsOf(freed.part);
   const offers = new Map(ctx.offers.map((o) => [o.id, o]));
   const day = today(ctx);
   const waiting = requests.filter((r) => r.status === 'waitlisted' && (!r.carParkId || r.carParkId === freed.carParkId)).sort(waitOrder);
@@ -561,31 +564,32 @@ export function promoteWaitlist(
     if (!evaluate(offer.eligibility, subjectWith(ctx, r)).pass) continue;
     if (freed.date) {
       if (!(r.dates ?? []).includes(freed.date)) continue;
-      const parts = partsOf(r.part);
-      if (!parts.every((p) => freeParts.includes(p))) continue;
-      if (!withinQuota(offer, ctx, r.employeeId, freed.date, r.part)) continue;
+      // The waiting request's slot must lie in what was freed (T6).
+      if (!slotWithin(ctx.config, r, freed)) continue;
+      if (!withinQuota(offer, ctx, r.employeeId, freed.date, r)) continue;
       const id = `B-${r.id}-${freed.date}`;
       // A released day: link the booking to the release (occupancy, and the credit when the company pays only rebooked days).
-      const rel = ctx.releases.find((x) => x.date === freed.date && x.carParkId === freed.carParkId && releaseFits(x, r.part ?? 'full'));
+      const rel = ctx.releases.find((x) => x.date === freed.date && x.carParkId === freed.carParkId && releaseFits(x, r, ctx.config));
       const pool = rel ? undefined : (freed.poolId ?? poolsOf(ctx, [freed.carParkId], generalCategory(offer.type))[0]?.id);
       const booking: Booking = {
         id,
         employeeId: r.employeeId,
         carParkId: freed.carParkId,
         date: freed.date,
-        part: r.part ?? 'full',
+        ...slotFields(ctx.config, slotIdOf(r)),
         status: 'granted',
         requestId: r.id,
         createdAt: ctx.now,
         ...(pool ? { poolId: pool } : {}),
         ...(rel ? { releaseId: rel.id } : {}),
       };
-      return { request: decide(r, ctx.now, 'granted', PROMOTED), grants: [], bookings: [booking], releases: rel ? consumeRelease(rel, booking.part, id) : [] };
+      return { request: decide(r, ctx.now, 'granted', PROMOTED), grants: [], bookings: [booking], releases: rel ? consumeRelease(rel, booking, id, ctx.config) : [] };
     }
     if (offer.type === 'carpool') {
       // A waiting crew takes the freed space with its passengers (K2), from today at the earliest.
       const period = periodOf(r, offer, ctx);
-      const from = period.from > day ? period.from : day;
+      // From today at the earliest, or the day after a leaver's last day (T13).
+      const from = [period.from, day, freed.from ?? day].sort().at(-1)!;
       const crew = r.crewId ? ctx.crews?.find((c) => c.id === r.crewId) : undefined;
       if (!crew || !aboard(crew).length || from > period.to) continue;
       const pool = freed.poolId ?? poolsOf(ctx, [freed.carParkId], 'carpool')[0]?.id ?? poolsOf(ctx, [freed.carParkId], 'yearly')[0]?.id;

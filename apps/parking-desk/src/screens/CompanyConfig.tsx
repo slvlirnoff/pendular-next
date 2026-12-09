@@ -6,7 +6,7 @@ import { fmtDate } from '../lib/format.js';
 
 /** Top-level keys in the order the page shows them, grouped as onboarding (T16) will ask for them. */
 export const CONFIG_GROUPS: { id: string; keys: (keyof CompanyConfig)[] }[] = [
-  { id: 'calendar', keys: ['timezone', 'workdays', 'holidayCalendar', 'dailyRoundAt', 'leftoversUntil', 'acceptWithinDays', 'deskReviewWorkingDays', 'slotTypes'] },
+  { id: 'calendar', keys: ['timezone', 'workdays', 'holidayCalendar', 'dailyRoundAt', 'leftoversUntil', 'acceptWithinDays', 'deskReviewWorkingDays', 'slotTypes', 'release', 'shiftSlotsOpenToAll'] },
   { id: 'eligibility', keys: ['exclusionZone', 'reducedMobility', 'trustedDeclarations', 'shiftArrivalBufferMin', 'surveyRequired', 'hrFields'] },
   { id: 'money', keys: ['releaseCredit', 'visitor', 'occasionalDaysForSubsidyHolders', 'quotaGroups', 'spaceValuePerYearChf'] },
   { id: 'rounds', keys: ['tieBreak', 'renewalTier', 'departmentFloorPct', 'carpool'] },
@@ -21,7 +21,14 @@ export function showValue(v: unknown, lang: Lang, path = ''): string {
   if (typeof v === 'string') return v;
   if (Array.isArray(v)) {
     if (v.length === 0) return '–';
-    return v.map((x) => (x && typeof x === 'object' && 'label' in x ? (((x as { label: Localized }).label[lang] ?? (x as { label: Localized }).label.fr) + ` ${(x as { from: string }).from}–${(x as { to: string }).to}`) : showValue(x, lang))).join(', ');
+    // A slot (T6): its name, hours and weight ("Morning 07:00–13:00 ×0.5").
+    return v
+      .map((x) => {
+        if (!(x && typeof x === 'object' && 'label' in x)) return showValue(x, lang);
+        const s = x as { label: Localized; from: string; to: string; weight?: number };
+        return `${s.label[lang] ?? s.label.fr} ${s.from}–${s.to}${typeof s.weight === 'number' && s.weight !== 1 ? ` ×${s.weight}` : ''}`;
+      })
+      .join(', ');
   }
   if (typeof v === 'object') {
     const e = Object.entries(v as Record<string, unknown>);

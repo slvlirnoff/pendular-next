@@ -328,7 +328,7 @@ exports[`Demo SA > matches the snapshot 1`] = `
     ],
     "observed": {
       "basis": "Permits not released and bookings, 2026-12-01 to 2026-12-18 (14 days); an upper bound, as a holder may not come without releasing",
-      "carSharePct": 27.1,
+      "carSharePct": 27.2,
     },
     "provisional": false,
     "siteId": "all",

@@ -88,7 +88,7 @@ export {
 
 // Ledger and occupancy
 export { ledgerForMonth, payrollCsv, payrollRows } from './engine/ledger.js';
-export { freeIn, freeSpaces, occupancy, openReleases, poolFreeSpaces } from './engine/occupancy.js';
+export { freeBySlot, freeIn, freeSpaces, occupancy, openReleases, poolFreeSpaces, slotCell } from './engine/occupancy.js';
 export { lotteryNumber } from './engine/lottery.js';
 export {
   DEFAULT_UNUSED_GOES_TO,
@@ -110,3 +110,34 @@ export {
 export { consumeRelease, quotaFor, quotaUsed, withinQuota } from './engine/common.js';
 export { contextFromFixtures, type FixtureState } from './engine/fixtureContext.js';
 export { clampToEmployment, employedOn, employmentOf, isSettled, leaverClosedSentence, leaverEffects, leaverEndsSentence, leavesLater, promotedFromSentence, startsLater, startsOnSentence, type Freed, type LeaverEffects } from './engine/employment.js';
+
+// Slots (T6): the company's slot list, segments capacity is counted in, price and weight per slot
+export {
+  bookableSlots,
+  carParkSlots,
+  companySlots,
+  coverOn,
+  fullSlot,
+  gridFor,
+  gridOf,
+  hoursCover,
+  overnight,
+  partOfSlot,
+  priceOf,
+  releaseRulesOf,
+  segsOf,
+  segTimes,
+  slotFields,
+  slotFor,
+  slotIdOf,
+  slotListProblems,
+  slotsOverlap,
+  slotWithin,
+  spanOf,
+  visibleTo,
+  weightOf,
+  type Counts,
+  type Grid,
+  type Seg,
+  type SlotRef,
+} from './engine/slots.js';

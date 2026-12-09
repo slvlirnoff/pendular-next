@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CalendarView, CompanySetup } from '@pareto/parking/contract';
+import type { BookableSlot, CalendarDay, CalendarView, CompanySetup } from '@pareto/parking/contract';
 import type { Offer } from '@pareto/parking';
 import { ApiCallError, overQuotaPolicy } from '@pareto/parking/contract';
 import { formatChf, href, Show, spaceLabel, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
@@ -102,23 +102,47 @@ function BookBody(p: { done: string | null; onDone(text: string | null): void; m
   );
 }
 
-type Part = 'full' | 'am' | 'pm';
+/** The slots to offer (T6): the API's, else (an older API) full, morning and afternoon at the offer's day price. */
+function slotsOf(c: CalendarView, perDay: number, t: (k: string) => string): BookableSlot[] {
+  if (c.slots?.length) return c.slots;
+  const L = (k: string) => ({ fr: t(k), en: t(k), de: t(k), it: t(k) });
+  return [
+    { id: 'full', label: L('m.part.full'), from: '07:00', to: '19:00', weight: 1, chf: perDay },
+    { id: 'am', label: L('m.part.am'), from: '07:00', to: '13:00', weight: 0.5, chf: perDay / 2 },
+    { id: 'pm', label: L('m.part.pm'), from: '13:00', to: '19:00', weight: 0.5, chf: perDay / 2 },
+  ];
+}
+
+/** A day as the chosen slot sees it: spaces left for that slot (T6). */
+function forSlot(d: CalendarDay, slotId: string): CalendarDay {
+  const n = d.book.leftBySlot?.[slotId];
+  if (n === undefined || (d.book.state !== 'free' && d.book.state !== 'waitlist')) return d;
+  return { ...d, book: { ...d.book, left: n, state: n > 0 ? 'free' : 'waitlist' } };
+}
 
 function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: string | null): void; c: CalendarView; mode: BookMode; today: string; start?: string; occasional?: Offer }) {
-  const { t, lang } = useI18n();
+  const { t, lang, l } = useI18n();
   const [sel, setSel] = useState<string[]>(() => (start && mode === 'book' && c.days.some((d) => d.date === start && dayCell(d, mode, today, false).pickable && d.mine.state === 'none') ? [start] : []));
-  const [part, setPart] = useState<Part>('full');
   const { busy, error, run } = useAct();
-  const byDate = new Map(c.days.map((d) => [d.date, d]));
+  const perDay = occasional?.price?.chf ?? 8;
+  // T6: the company's slots this person can book here (their shift first), and what a holder may release.
+  const slots = slotsOf(c, perDay, t);
+  const releaseSlots = c.release?.partial ? c.release.releaseSlots : [];
+  const [slotId, setSlotId] = useState<string>(() => slots[0]?.id ?? 'full');
+  const [releaseId, setReleaseId] = useState<string>(() => releaseSlots[0]?.id ?? 'full');
+  const slot = slots.find((x) => x.id === slotId) ?? slots[0]!;
+  const relSlot = releaseSlots.find((x) => x.id === releaseId);
+  const days0 = mode === 'book' ? c.days.map((d) => forSlot(d, slot.id)) : c.days;
+  const byDate = new Map(days0.map((d) => [d.date, d]));
   // A selected day does what its state allows: release my space, take a release back, book, cancel a booking.
   const sets = groupSelection(sel, byDate, mode);
   const released = c.days.filter((d) => d.mine.state === 'released').length;
-  const perDay = occasional?.price?.chf ?? 8;
   // A cancelled booking frees its day of the quota for a new one in the same save.
   // Only a granted day counts against the quota; cancelling an asked day frees nothing (T4).
-  const left = quotaLeft(c, sets.book.length - sets.cancel.filter((d) => byDate.get(d)?.mine.state === 'booked').length);
+  // T6: a slot counts its weight against the quota (a half day 0.5).
+  const left = quotaLeft(c, sets.book.length * slot.weight - sets.cancel.filter((d) => byDate.get(d)?.mine.state === 'booked').length);
   // R1: days over the quota follow the offer's policy. Desk approval (default): the button stays on and the extra days go to the desk.
-  const over = left != null && left < 0 ? Math.min(-left, sets.book.length) : 0;
+  const over = left != null && left < 0 ? Math.min(Math.ceil(-left / (slot.weight || 1)), sets.book.length) : 0;
   const within = sets.book.length - over;
   const strict = over > 0 && (c.quotaStatus?.overQuota ?? overQuotaPolicy(occasional)) === 'strict';
   const [confirming, setConfirming] = useState(false);
@@ -131,7 +155,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
     let booked: Booking[] = [];
     return run(
       async (api) => {
-        if (sets.release.length) await api.call('POST /api/me/releases', { body: { dates: sets.release, part: 'full' } });
+        if (sets.release.length) await api.call('POST /api/me/releases', { body: { dates: sets.release, ...(relSlot ? { slotId: relSlot.id } : {}) } });
         // A released day someone already rebooked cannot be taken back: say which, keep the rest.
         const kept: string[] = [];
         for (const d of sets.undo) {
@@ -148,12 +172,12 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
           if (m.bookingId) await api.call('DELETE /api/me/bookings/:id', { params: { id: m.bookingId } });
           else if (m.requestId) await api.call('POST /api/me/requests/:id/cancel', { params: { id: m.requestId } });
         }
-        if (sets.book.length) booked = await api.call('POST /api/me/bookings', { body: { carParkId: c.carParkId, dates: sets.book, part } });
+        if (sets.book.length) booked = await api.call('POST /api/me/bookings', { body: { carParkId: c.carParkId, dates: sets.book, slotId: slot.id } });
       },
       () => {
         const out: string[] = [];
         const undone = sets.undo.filter((d) => !rebooked.includes(d));
-        if (sets.release.length) out.push(t(c.releaseCredit.onlyWhenRebooked ? 'm.book.doneReleasedIfRebooked' : 'm.book.doneReleased', { days: days(sets.release), chf: formatChf(c.releaseCredit.chf, lang) }));
+        if (sets.release.length) out.push(t(c.releaseCredit.onlyWhenRebooked ? 'm.book.doneReleasedIfRebooked' : 'm.book.doneReleased', { days: days(sets.release), chf: formatChf(credit, lang) }));
         if (undone.length) out.push(t('m.book.doneUndo', { days: days(undone) }));
         if (rebooked.length) out.push(t('m.book.alreadyRebooked', { days: days(rebooked) }));
         if (sets.cancel.length) out.push(t('m.book.doneCancelled', { days: days(sets.cancel) }));
@@ -172,6 +196,9 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
     );
   };
   const label = saveLabel(sets);
+  // The credit per released day: the company's credit times the weight of what is released (T6).
+  const credit = c.releaseCredit.chf * (relSlot?.weight ?? 1);
+  const slotLine = (x: BookableSlot) => t(x.chf ? 'm.book.slotPrice' : 'm.book.slotFree', { slot: l(x.label), from: x.from, to: x.to, chf: formatChf(x.chf ?? 0, lang) });
   return (
     <>
       <section className="pd-card me-cal">
@@ -181,7 +208,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
               {t(`m.wd.${w}`)}
             </span>
           ))}
-          {weeks(c.days).flatMap((row, ri) =>
+          {weeks(days0).flatMap((row, ri) =>
             row.map((d, i) => {
               if (!d) return <span key={`b${ri}-${i}`} />;
               const on = sel.includes(d.date);
@@ -213,13 +240,22 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
       <p className="pd-k">
         {mode === 'release'
           ? t('m.book.legendRelease', { time })
-          : `${t('m.book.legendBook', { time })} ${t('m.book.priceLine', { chf: formatChf(perDay, lang), half: formatChf(perDay / 2, lang) })}`}
+          : `${t('m.book.legendBook', { time })} ${slotLine(slot)}`}
       </p>
-      {mode === 'book' ? (
-        <div className="me-row" role="group" aria-label={t('m.book.part')}>
-          {(['full', 'am', 'pm'] as const).map((x) => (
-            <Chip key={x} on={x === part} onClick={() => setPart(x)}>
-              {t(`m.part.${x}`)}
+      {mode === 'book' && slots.length > 1 ? (
+        <div className="me-row" role="group" aria-label={t('m.book.slot')}>
+          {slots.map((x) => (
+            <Chip key={x.id} on={x.id === slot.id} onClick={() => setSlotId(x.id)} label={slotLine(x)}>
+              {l(x.label)}
+            </Chip>
+          ))}
+        </div>
+      ) : null}
+      {mode === 'release' && releaseSlots.length > 1 ? (
+        <div className="me-row" role="group" aria-label={t('m.book.releaseSlot')}>
+          {releaseSlots.map((x) => (
+            <Chip key={x.id} on={x.id === relSlot?.id} onClick={() => setReleaseId(x.id)}>
+              {l(x.label)}
             </Chip>
           ))}
         </div>
@@ -229,12 +265,12 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
           {mode === 'release'
             ? t(released + sets.release.length - sets.undo.length === 1 ? 'm.book.releasedCount1' : 'm.book.releasedCount', { n: released + sets.release.length - sets.undo.length, month: fmtMonth(c.month, lang) })
             : sets.book.length
-              ? t(sets.book.length === 1 ? 'm.book.bookCount1' : 'm.book.bookCount', { n: sets.book.length, chf: formatChf(bookingChf(sets.book.length, perDay, part), lang) })
+              ? t(sets.book.length === 1 ? 'm.book.bookCount1' : 'm.book.bookCount', { n: sets.book.length, chf: formatChf(bookingChf(sets.book.length, slot.chf ?? 0), lang) })
               : t('m.book.pickDays')}
         </b>
         <span className="pd-k">
           {mode === 'release'
-            ? t(c.releaseCredit.onlyWhenRebooked ? 'm.book.creditRebooked' : 'm.book.credit', { chf: formatChf(c.releaseCredit.chf, lang) })
+            ? t(c.releaseCredit.onlyWhenRebooked ? 'm.book.creditRebooked' : 'm.book.credit', { chf: formatChf(credit, lang) })
             : left == null
               ? t('m.book.noQuota')
               : t('m.book.quota', { left: Math.max(0, left), total: c.quota.perMonth ?? 0 })}

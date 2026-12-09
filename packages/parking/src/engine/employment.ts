@@ -108,6 +108,8 @@ export interface Freed {
   /** A booked day. */
   date?: IsoDate;
   part?: DayPart;
+  /** The booked day's slot (T6). */
+  slotId?: string;
 }
 
 export interface LeaverEffects {
@@ -197,7 +199,7 @@ export function leaverEffects(
   for (const b of state.bookings) {
     if (b.employeeId !== e.id || b.date <= lastDay || b.status === 'cancelled' || b.status === 'noShow') continue;
     out.bookings.push({ ...b, status: 'cancelled' });
-    if (b.status === 'granted' && b.date >= today) out.freed.push({ carParkId: b.carParkId, date: b.date, part: b.part });
+    if (b.status === 'granted' && b.date >= today) out.freed.push({ carParkId: b.carParkId, date: b.date, ...(b.part ? { part: b.part } : {}), ...(b.slotId ? { slotId: b.slotId } : {}) });
   }
 
   // Requests: closed when nothing of them is before the last day, else shortened to it.
