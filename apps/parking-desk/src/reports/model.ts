@@ -176,6 +176,19 @@ export function addMonths(month: string, n: number): string {
 // ---------------------------------------------------------------------------------------------
 
 /** Saves a text answer (the CSV exports) as a file in the browser. */
+/** Saves bytes (XLSX, PDF) as a file. */
+export function downloadBytes(name: string, bytes: Uint8Array, type: string): void {
+  const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function downloadText(name: string, text: string, type = 'text/csv;charset=utf-8'): void {
   // A BOM so Excel reads the accents of the CSV right.
   const blob = new Blob([type.startsWith('text/csv') ? '﻿' + text : text], { type });

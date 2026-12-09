@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { ModalSplitView, Scope3Row } from '@pareto/parking/contract';
-import { href, ScreenHead, Show, useRoute } from '@pareto/parking-ui';
+import { href, ScreenHead, Show, useApi, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
 import { foldSplit, MODE_COLOR, modeOf, short, type ModeKey } from './model.js';
-import { CardHead, CsvButton, Field, StackBar, useTip } from './parts.js';
+import { CardHead, Field, FileButton, StackBar, useTip } from './parts.js';
 
 /** The view with the optional fields the insights compute (W7, PR 5) adds; read when present. */
 type SplitView = ModalSplitView & { declaredExtrapolated?: ModalSplitView['declared']; coverage?: { surveyedPct: number; extrapolatedPct: number; modelledPct: number } };
@@ -26,6 +26,7 @@ export function ModalSplit() {
 
 function ModalSplitScreen({ sites, departments, year }: { sites: { id: string; name: string }[]; departments: string[]; year: number }) {
   const { t, l } = useRt();
+  const { mock } = useApi();
   const [siteId, setSite] = useState('all');
   const [department, setDept] = useState('all');
   const res = useRoute('GET /api/modal-split', { query: { siteId, department } });
@@ -55,9 +56,24 @@ function ModalSplitScreen({ sites, departments, year }: { sites: { id: string; n
               ))}
             </select>
           </Field>
-          <CsvButton primary route="GET /api/exports/scope3.csv" args={{ query: { year } }} file={`scope3-cat7-${year}.csv`}>
+          <FileButton
+            route="GET /api/exports/scope3.xlsx"
+            args={{ query: siteId === 'all' ? { year } : { year, siteId } }}
+            file={`scope3-cat7-${year}${siteId === 'all' ? '' : `-${siteId}`}.xlsx`}
+            csv={{ route: 'GET /api/exports/scope3.csv', args: { query: { year } }, file: `scope3-cat7-${year}.csv` }}
+          >
             {t('r.ms.export')}
-          </CsvButton>
+          </FileButton>
+          <FileButton
+            primary
+            route="GET /api/exports/report.pdf"
+            args={{ query: siteId === 'all' ? { year } : { year, siteId } }}
+            file={`pendular-report-${year}${siteId === 'all' ? '' : `-${siteId}`}.pdf`}
+            disabled={mock}
+            title={mock ? t('r.ms.reportMock') : t('r.ms.reportSub')}
+          >
+            {t('r.ms.report')}
+          </FileButton>
         </div>
       </div>
       <Show res={res}>

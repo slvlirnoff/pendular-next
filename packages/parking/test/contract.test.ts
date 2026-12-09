@@ -123,6 +123,11 @@ describe('contract', () => {
       const res = await api.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
       if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]!.id;
       if (r.key === 'POST /api/me/releases') made.release = (res.body as { id: string }[])[0]!.id;
+      // The PDF report is drawn by the API (pdfkit, node only): the mock says so with a 501.
+      if (r.key === 'GET /api/exports/report.pdf') {
+        expect(res.status).toBe(501);
+        continue;
+      }
       expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
     }
   });

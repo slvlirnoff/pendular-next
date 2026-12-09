@@ -17,14 +17,15 @@ import { carpoolCrews, corridorsOf, type Crew } from './carpool.js';
 import { FINDER_IDS, finderPicks, finderResult } from './finders.js';
 import { modalSplitView } from './modalSplit.js';
 import { buildContext, type Context, type InsightsInput } from './people.js';
-import { scope3Csv as toCsv, scope3Rows } from './scope3.js';
+import { type FactorSet, scope3Csv as toCsv, scope3Rows } from './scope3.js';
 import { shuttleCandidates as shuttles } from './shuttle.js';
 
 export type { InsightsInput, Allocated, Person } from './people.js';
 export { parkRailUsefulOf, shiftGapOf, startOf } from './people.js';
 export { DEFAULT_INSIGHTS_OPTIONS, type InsightsOptions } from './options.js';
 export { FINDER_IDS, FINDER_NAMES, finderCondition } from './finders.js';
-export { FACTORS_VERSION, factorFor } from './scope3.js';
+export { DIRECT_FACTORS_VERSION, FACTORS_VERSION, factorFor, factorValue, type FactorSet } from './scope3.js';
+export { buildContext } from './people.js';
 export type { Crew } from './carpool.js';
 
 function bySite(input: InsightsInput, siteId?: SiteId): InsightsInput {
@@ -96,8 +97,8 @@ export function modalSplit(
 }
 
 /** GHG Protocol Scope 3 category 7 rows for a year, from survey answers up to that year. */
-export function scope3(input: InsightsInput, year: number): Scope3Row[] {
-  return scope3Rows(buildContext({ ...input, survey: input.survey.filter((a) => a.year <= year) }), year);
+export function scope3(input: InsightsInput, year: number, set: FactorSet = 'lifecycle'): Scope3Row[] {
+  return scope3Rows(buildContext({ ...input, survey: input.survey.filter((a) => a.year <= year) }), year, set);
 }
 
 /** The Scope 3 rows as CSV, with the method and factor version in header lines. */

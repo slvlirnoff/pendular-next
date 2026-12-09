@@ -1,0 +1,313 @@
+/**
+ * The desk's XLSX exports (T10): access list (A7), payroll and finance (A8), Scope 3 category 7
+ * (A10). Each table is its own sheet with typed cells, and a "Notes" sheet says where the figures
+ * come from. Pure: the API and the mock (fixture API) build the same workbooks.
+ */
+import type { Scope3Row } from '../contract/dto.js';
+import type { ReportData } from './data.js';
+import { MODE_NAMES } from './data.js';
+import { type CellValue, type Sheet, writeXlsx } from './xlsx.js';
+
+export interface AccessRow {
+  date: string;
+  carParkId: string;
+  carParkName: string;
+  plate: string | null;
+  arrival: string | null;
+  leaves: string | null;
+  part: string;
+  space?: string | null;
+  why: string;
+  employeeId: string;
+  name: string;
+  visitor?: string | null;
+}
+
+const WHY: Record<string, string> = { permit: 'Permit', booking: 'Booking', visitor: 'Visitor', carpool: 'Carpool', reducedMobility: 'Reduced mobility' };
+const PART: Record<string, string> = { full: 'Full day', am: 'Morning', pm: 'Afternoon', shift: 'Shift' };
+
+/** Access-control list: one sheet per car park, sorted by arrival time then plate. */
+export function accessWorkbook(rows: AccessRow[], meta: { date: string; generatedAt: string; company: string }): Uint8Array {
+  const byPark = new Map<string, AccessRow[]>();
+  for (const r of rows) byPark.set(r.carParkId, [...(byPark.get(r.carParkId) ?? []), r]);
+  const sheets: Sheet[] = [...byPark.entries()].map(([, rs]) => ({
+    name: rs[0]!.carParkName,
+    columns: [
+      { header: 'Date', type: 'date' },
+      { header: 'Expected arrival', type: 'time' },
+      { header: 'Expected departure', type: 'time' },
+      { header: 'Plate', type: 'text', width: 13 },
+      { header: 'Name', type: 'text' },
+      { header: 'Visitor', type: 'text' },
+      { header: 'Why', type: 'text' },
+      { header: 'Slot', type: 'text' },
+      { header: 'Space', type: 'text' },
+      { header: 'Employee ID', type: 'text' },
+      { header: 'Car park', type: 'text' },
+    ],
+    rows: [...rs]
+      .sort((a, b) => (a.arrival ?? '99').localeCompare(b.arrival ?? '99') || (a.plate ?? '').localeCompare(b.plate ?? ''))
+      .map((r) => [r.date, r.arrival, r.leaves, r.plate, r.name, r.visitor, WHY[r.why] ?? r.why, PART[r.part] ?? r.part, r.space, r.employeeId, r.carParkName]),
+  }));
+  if (!sheets.length) sheets.push({ name: 'Access list', columns: [{ header: 'Date', type: 'date' }, { header: 'Plate', type: 'text' }], rows: [] });
+  sheets.push({
+    kind: 'notes',
+    name: 'Notes',
+    title: `Access list, ${meta.date}`,
+    lines: [
+      ['Company', meta.company],
+      ['Day', meta.date],
+      ['Generated', meta.generatedAt],
+      ['Who is on it', 'Permit holders who did not release the day, carpool crews (one line a crew member), granted bookings and visitors.'],
+      ['Expected arrival', "The person's usual start (their shift's start for shift workers); the slot's start for a half-day or slot booking. Visitors: not known."],
+      ['One line a person', 'A person with two bookings for the same day and slot is listed once.'],
+      ['Source', 'Pendular, GET /api/occupancy/gate (A7 gate list).'],
+    ],
+  });
+  return writeXlsx(sheets, { title: `Access list ${meta.date}`, created: meta.generatedAt });
+}
+
+export interface PayrollRow {
+  month: string;
+  employeeId: string;
+  name?: string;
+  costCentre: string;
+  permitFee: number;
+  occasionalFee: number;
+  releaseCredit: number;
+  subsidies: number;
+  net: number;
+}
+
+export interface VisitorChargeRow {
+  date: string;
+  part: string;
+  visitor: string;
+  hostId: string;
+  hostName: string;
+  costCentre: string;
+  carPark: string;
+  chf: number;
+}
+
+export interface FinanceSummary {
+  lines: { kind: string; basis: string; month: number; yearToDate: number }[];
+  /** The month's ledger by cost centre and line, for the cost-centre sheet. */
+  costCentreLines?: { costCentre: string; kind: string; chf: number }[];
+  /** Visitor bookings charged to the host's cost centre this month. */
+  visitors?: VisitorChargeRow[];
+  byCostCentre: { costCentre: string; month: number; yearToDate: number }[];
+  byMonth: { month: string; revenue: number; cost: number }[];
+}
+
+const KIND_NAMES: Record<string, string> = {
+  permitFee: 'Permit fees',
+  occasionalFee: 'Occasional days',
+  visitorCharge: 'Visitor charges',
+  releaseCredit: 'Release credits',
+  ptSubsidy: 'PT subsidies',
+  bikeSubsidy: 'Bike subsidies',
+  mobilityBudget: 'Mobility budgets',
+  rentedSpaces: 'Rented spaces',
+};
+
+const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100;
+
+/** Cost centres: the month by line (visitor charges included) when known, and the year to date. */
+function costCentreSheet(f: FinanceSummary): Sheet {
+  const kinds = Object.keys(KIND_NAMES).filter((k) => f.costCentreLines?.some((l) => l.kind === k && l.chf !== 0));
+  const of = (cc: string, kind: string) => sum((f.costCentreLines ?? []).filter((l) => l.costCentre === cc && l.kind === kind).map((l) => l.chf));
+  return {
+    name: 'By cost centre',
+    columns: [
+      { header: 'Cost centre', type: 'text' },
+      ...kinds.map((k) => ({ header: KIND_NAMES[k]!, type: 'chf' as const })),
+      { header: 'Month', type: 'chf' },
+      { header: 'Year to date', type: 'chf' },
+    ],
+    rows: f.byCostCentre.map((c) => [c.costCentre, ...kinds.map((k) => of(c.costCentre, k)), c.month, c.yearToDate]),
+    footer: [['Total', ...kinds.map((k) => sum(f.byCostCentre.map((c) => of(c.costCentre, k)))), sum(f.byCostCentre.map((c) => c.month)), sum(f.byCostCentre.map((c) => c.yearToDate))]],
+  };
+}
+
+/** Payroll for a month (deductions and credits per person), with the finance summary when given. */
+export function payrollWorkbook(rows: PayrollRow[], meta: { month: string; generatedAt: string; company: string; finance?: FinanceSummary; mock?: boolean }): Uint8Array {
+  const sheets: Sheet[] = [
+    {
+      name: `Payroll ${meta.month}`,
+      columns: [
+        { header: 'Month', type: 'text', width: 9 },
+        { header: 'Employee ID', type: 'text' },
+        ...(rows.some((r) => r.name) ? [{ header: 'Name', type: 'text' as const }] : []),
+        { header: 'Cost centre', type: 'text' },
+        { header: 'Permit fee', type: 'chf' },
+        { header: 'Occasional days', type: 'chf' },
+        { header: 'Release credit', type: 'chf' },
+        { header: 'Subsidies', type: 'chf' },
+        { header: 'Net (deducted from pay)', type: 'chf', width: 22 },
+      ],
+      rows: rows.map((r) => [r.month, r.employeeId, ...(rows.some((x) => x.name) ? [r.name ?? null] : []), r.costCentre, r.permitFee, r.occasionalFee, r.releaseCredit, r.subsidies, r.net]),
+      footer: [['Total', null, ...(rows.some((x) => x.name) ? [null] : []), null, sum(rows.map((r) => r.permitFee)), sum(rows.map((r) => r.occasionalFee)), sum(rows.map((r) => r.releaseCredit)), sum(rows.map((r) => r.subsidies)), sum(rows.map((r) => r.net))]],
+    },
+  ];
+  const f = meta.finance;
+  if (f) {
+    sheets.push(
+      {
+        name: 'Finance summary',
+        columns: [
+          { header: 'Line', type: 'text', width: 20 },
+          { header: 'Basis', type: 'text' },
+          { header: 'Month', type: 'chf' },
+          { header: 'Year to date', type: 'chf' },
+        ],
+        rows: f.lines.map((l) => [KIND_NAMES[l.kind] ?? l.kind, l.basis, l.month, l.yearToDate]),
+        footer: [['Net', null, sum(f.lines.map((l) => l.month)), sum(f.lines.map((l) => l.yearToDate))]],
+      },
+      costCentreSheet(f),
+      {
+        name: 'By month',
+        columns: [
+          { header: 'Month', type: 'text', width: 9 },
+          { header: 'Revenue', type: 'chf' },
+          { header: 'Cost', type: 'chf' },
+          { header: 'Net', type: 'chf' },
+        ],
+        rows: f.byMonth.map((m) => [m.month, m.revenue, m.cost, Math.round((m.revenue + m.cost) * 100) / 100]),
+        footer: [['Year', sum(f.byMonth.map((m) => m.revenue)), sum(f.byMonth.map((m) => m.cost)), sum(f.byMonth.map((m) => m.revenue + m.cost))]],
+      },
+    );
+    if (f.visitors) {
+      sheets.push({
+        name: 'Visitors',
+        columns: [
+          { header: 'Date', type: 'date' },
+          { header: 'Slot', type: 'text' },
+          { header: 'Visitor', type: 'text' },
+          { header: 'Host', type: 'text' },
+          { header: 'Host ID', type: 'text' },
+          { header: 'Cost centre charged', type: 'text' },
+          { header: 'Car park', type: 'text' },
+          { header: 'Charge', type: 'chf' },
+        ],
+        rows: f.visitors.map((v) => [v.date, PART[v.part] ?? v.part, v.visitor, v.hostName, v.hostId, v.costCentre, v.carPark, v.chf]),
+        footer: [['Total', null, null, null, null, null, null, sum(f.visitors.map((v) => v.chf))]],
+      });
+    }
+  }
+  sheets.push({
+    kind: 'notes',
+    name: 'Notes',
+    title: `Payroll export, ${meta.month}${meta.mock ? ' (mock data)' : ''}`,
+    lines: [
+      ...(meta.mock ? [['Mock data', 'Made in mock mode (?mock=1) with fixed prices (CHF 8 a day, 4 a half day) and a simplified PT subsidy: the figures differ from the parking API, which reads the ledger.'] as [string, string]] : []),
+      ['Company', meta.company],
+      ['Month', meta.month],
+      ['Generated', meta.generatedAt],
+      ['Signs', 'Positive amounts are deducted from pay (permit, occasional days); credits and subsidies are negative.'],
+      ['Net', 'Permit fee + occasional days + release credit + subsidies, per person, in CHF.'],
+      ['Visitors', "Visitor parking is not deducted from anyone's pay: it is charged to the host's cost centre. See the Visitors sheet (one line a visit) and the Visitor charges column of By cost centre."],
+      ['Source', 'Pendular ledger for the month (A8 Finance). The finance sheets match the Finance screen.'],
+    ],
+  });
+  return writeXlsx(sheets, { title: `Payroll ${meta.month}`, created: meta.generatedAt });
+}
+
+const share = (pct: number) => Math.round(pct * 10) / 1000;
+const pctOf = (r: Scope3Row) => [share(r.coverage.surveyedPct), share(r.coverage.extrapolatedPct), share(r.coverage.modelledPct)];
+
+function scope3Sheet(name: string, rows: Scope3Row[], siteName: (id: string) => string): Sheet {
+  return {
+    name,
+    columns: [
+      { header: 'Site', type: 'text' },
+      { header: 'Mode', type: 'text', width: 20 },
+      { header: 'Person-km', type: 'int' },
+      { header: 'Person-days', type: 'int' },
+      { header: 't CO2e', type: 'num2' },
+      { header: 'g CO2e per pkm', type: 'num2' },
+      { header: 'Surveyed', type: 'pct' },
+      { header: 'Extrapolated', type: 'pct' },
+      { header: 'Modelled', type: 'pct' },
+      { header: 'Factor', type: 'text', width: 34 },
+      { header: 'Factor version', type: 'text' },
+      { header: 'Method', type: 'text' },
+    ],
+    rows: rows.map((r) => [siteName(r.siteId), MODE_NAMES[r.mode] ?? r.mode, r.personKm, r.days, r.tCo2e, r.factor.gPerPkm, ...pctOf(r), r.factor.key, r.factor.version, r.method]),
+    footer: [['Total', null, rows.reduce((a, r) => a + r.personKm, 0), rows.reduce((a, r) => a + r.days, 0), sum(rows.map((r) => r.tCo2e))]],
+  };
+}
+
+/** Scope 3 category 7: life cycle (headline) and direct-only rows, totals by mode, factors and the method. */
+export function scope3Workbook(d: ReportData, meta: { generatedAt: string }): Uint8Array {
+  const siteName = (id: string) => d.sites.find((s) => s.siteId === id)?.name ?? id;
+  const byMode: CellValue[][] = d.co2.byMode.map((m) => [MODE_NAMES[m.mode] ?? m.mode, m.personKm, m.t, m.tDirect, d.co2.total ? Math.round((m.t / d.co2.total) * 10000) / 10000 : 0]);
+  const sheets: Sheet[] = [
+    scope3Sheet('Scope 3 cat 7 (life cycle)', d.co2.rows, siteName),
+    scope3Sheet('Direct only', d.co2.directRows, siteName),
+    {
+      name: 'By mode',
+      columns: [
+        { header: 'Mode', type: 'text', width: 20 },
+        { header: 'Person-km', type: 'int' },
+        { header: 't CO2e life cycle', type: 'num2' },
+        { header: 't CO2e direct', type: 'num2' },
+        { header: 'Share (life cycle)', type: 'pct' },
+      ],
+      rows: byMode,
+      footer: [['Total', d.co2.byMode.reduce((a, m) => a + m.personKm, 0), d.co2.total, d.co2.totalDirect, 1]],
+    },
+    {
+      name: 'By site',
+      columns: [
+        { header: 'Site', type: 'text' },
+        { header: 'Headcount', type: 'int' },
+        { header: 'FTE', type: 'num1' },
+        { header: 'Staff with address', type: 'int' },
+        { header: 'Survey answers', type: 'int' },
+        { header: 't CO2e life cycle', type: 'num2' },
+        { header: 't CO2e direct', type: 'num2' },
+        { header: 't CO2e per FTE', type: 'num2' },
+      ],
+      rows: d.sites.map((s) => [s.name, s.headcount, s.fte, s.withAddress, s.surveyed, s.tCo2e, s.tCo2eDirect, s.fte ? Math.round((s.tCo2e / s.fte) * 100) / 100 : null]),
+      footer: [['Total', d.totals.headcount, d.totals.fte, d.totals.withAddress, d.totals.surveyed, d.co2.total, d.co2.totalDirect, d.co2.perFte]],
+    },
+    {
+      name: 'Factors',
+      columns: [
+        { header: 'Key', type: 'text' },
+        { header: 'Row', type: 'text', width: 40 },
+        { header: 'Per', type: 'text', width: 13 },
+        { header: 'g CO2e life cycle', type: 'num2' },
+        { header: 'g CO2e direct', type: 'num2' },
+      ],
+      rows: d.factors.map((f) => [f.key, f.label, f.basis === 'vkm' ? 'vehicle-km' : 'person-km', f.lifecycle, f.direct]),
+    },
+    {
+      kind: 'notes',
+      name: 'Notes',
+      title: `GHG Protocol Scope 3 category 7 (employee commuting), ${d.year}`,
+      lines: [
+        ['Company', `${d.company.name} (${d.company.legalEntities.join(', ')})`],
+        ['Scope', d.scopeName],
+        ['Period', `Calendar year ${d.year}`],
+        ['Generated', meta.generatedAt],
+        ['Headline figure', `${d.co2.total.toFixed(1)} t CO2e, full life cycle (mobitool "sum": direct, energy chain, vehicle, maintenance, end of life, road).`],
+        ['Direct only', `${d.co2.totalDirect.toFixed(1)} t CO2e, tank-to-wheel (mobitool "direct" and "direct, non-exhaust"), as the federal Exemplary Energy and Climate group reports.`],
+        ['Method', 'Distance-based (GHG Protocol Scope 3 technical guidance, ch. 7): one-way routed km x 2 x days a year by mode x factor per person-km, summed per site and mode.'],
+        ['Days', `Survey's typical week x ${d.options.workingWeeksPerYear} working weeks a year; contract % only when no weekdays are known.`],
+        ['Who answered', `${d.totals.surveyed} of ${d.totals.headcount} staff answered the survey; the others take the shares of similar people (same site, PT segment, permit or not): extrapolated.`],
+        ['Distances', `Routed km of the person's commute record for that mode; straight line x ${d.options.roadFactor} when the record has none; staff without an address take their site's median.`],
+        ['Car', 'Factor per vehicle-km: alone = 1 occupant; carpool = the survey\'s occupants, else ' + d.options.carpoolOccupants + '; electric when the survey says so.'],
+        ['Public transport', `A mix of ${Object.entries(d.options.ptMix).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' and ')}, as legs are not known per person.`],
+        ['Telework', 'Listed with its days, no emissions (home energy is optional in the guidance and left out).'],
+        ['Excluded', 'Business travel (category 6), visitors, contractors not in the HR file, telework home energy.'],
+        ['Life cycle factors', d.factorVersion],
+        ['Direct factors', d.directFactorVersion],
+        ['GWP', 'IPCC GWP100a, all Kyoto gases as CO2e.'],
+        ['Data quality', `Share of tonnes from surveyed people ${d.co2.bySource.surveyed}%, extrapolated ${d.co2.bySource.extrapolated}%, modelled ${d.co2.bySource.modelled}%.`],
+      ],
+    },
+  ];
+  return writeXlsx(sheets, { title: `Scope 3 category 7 ${d.year}`, created: meta.generatedAt });
+}

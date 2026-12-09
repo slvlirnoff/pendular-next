@@ -5,7 +5,7 @@ import { LOCALE, useRt } from './i18n.js';
 import { useNames } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
 import { short, spacesToPct, whatIfLines, whatIfPeople, type WhatIfLine } from './model.js';
-import { CardHead, CsvButton, Field, Swatch, useTip } from './parts.js';
+import { CardHead, Field, FileButton, Swatch, useTip } from './parts.js';
 
 const REVENUE = '#1d4ed8';
 const COST = '#d98a3d';
@@ -41,9 +41,15 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
           <button type="button" className="pd-btn" aria-expanded={whatIf} onClick={() => setWhatIf(!whatIf)}>
             {t('r.fin.whatif')}
           </button>
-          <CsvButton primary route="GET /api/exports/payroll.csv" args={{ query: { month } }} file={`payroll-${month}.csv`}>
+          <FileButton
+            primary
+            route="GET /api/exports/payroll.xlsx"
+            args={{ query: { month } }}
+            file={`payroll-${month}.xlsx`}
+            csv={{ route: 'GET /api/exports/payroll.csv', args: { query: { month } }, file: `payroll-${month}.csv` }}
+          >
             {t('r.fin.payroll', { month: monthName(month, { month: 'short', year: 'numeric' }) })}
-          </CsvButton>
+          </FileButton>
         </div>
       </div>
       {whatIf ? <WhatIf /> : null}
