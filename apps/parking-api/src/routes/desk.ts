@@ -1,5 +1,5 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
-import { DECIDED, actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
+import { DECIDED, actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { engine, occasionalFree } from '../domain/engine.js';
 import { type Service, HttpError, isLive, notFound, dateParam } from '../service.js';
@@ -91,9 +91,10 @@ function quotaDays(svc: Service, r: ParkingRequest): QuotaDay[] {
   const offer = svc.offer(r.offerId);
   const cps = r.carParkId ? [r.carParkId] : offer.carParkIds;
   const ctx = svc.ctx();
-  return (r.dates ?? []).map((date) => {
-    const q = svc.quota(r.employeeId, monthOf(date));
-    return { date, used: q.used, limit: q.perMonth ?? 0, free: occasionalFree(date, cps, ctx) };
+  // R1: each day with its own state; decided days show who and when, only waiting ones can be ticked.
+  return quotaDayStates(r, svc.bookingsOf(r.employeeId)).map(({ date, ...d }) => {
+    const q = svc.quota(r.employeeId, monthOf(date), r.offerId);
+    return { date, used: q.used, limit: q.perMonth ?? 0, free: occasionalFree(date, cps, ctx), ...d };
   });
 }
 
@@ -238,13 +239,11 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
     }
     case 'allowOverQuota':
     case 'refuseDays': {
-      const days = body.days?.length ? body.days : (r.dates ?? []);
-      let dates = r.dates ?? [];
-      let next: ParkingRequest = { ...r, history: [...r.history, event(svc, by, action, undefined, `${days.join(', ')}${reason ? `: ${reason}` : ''}`)] };
+      // R1: only days still waiting are decided (checked in actionRefusal); a decided day keeps its decision.
+      const days = body.days?.length ? body.days : waitingQuotaDays(r, svc.bookingsOf(r.employeeId));
+      const next: ParkingRequest = { ...r, history: [...r.history, { ...event(svc, by, action, undefined, `${days.join(', ')}${reason ? `: ${reason}` : ''}`), days }] };
       if (action === 'refuseDays') {
-        dates = dates.filter((d) => !days.includes(d));
         for (const b of svc.bookingsOf(r.employeeId).filter((x) => x.requestId === r.id && days.includes(x.date) && x.status !== 'cancelled')) svc.db.put('bookings', { ...b, status: 'cancelled' });
-        next = { ...next, dates };
       } else {
         // The desk grants these days over the quota, in the occasional pool where there is room, over it otherwise.
         const cp = r.carParkId ?? offer.carParkIds[0]!;
@@ -254,17 +253,20 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
           svc.saveBooking({ ...(pending ?? { id: `B-${r.id}-${date}`, employeeId: r.employeeId, carParkId: cp, date, part: r.part ?? 'full', requestId: r.id, createdAt: svc.now }), status: 'granted', ...(pool ? { poolId: pool } : {}) });
         }
       }
-      const granted = new Set(svc.bookingsOf(r.employeeId).filter((b) => b.requestId === r.id && b.status === 'granted').map((b) => b.date));
-      const open = dates.filter((d) => !granted.has(d));
+      const states = quotaDayStates(next, svc.bookingsOf(r.employeeId));
+      const open = states.filter((s) => s.state === 'waiting');
       if (open.length) {
         svc.db.put('requests', next);
         return doneText(action, 'partly', { n: days.length, left: open.length }, `${days.length} day(s) decided, ${open.length} left`);
       }
-      if (!dates.length) {
+      const allowed = states.filter((s) => s.state === 'allowed').map((s) => s.date);
+      const refused = states.filter((s) => s.state === 'refused').map((s) => s.date);
+      if (!allowed.length) {
         refuseNow(svc, next, by, reason, action, {}, DECIDED.overQuota);
         return doneText(action, 'refused', { n: days.length }, 'Every day refused');
       }
-      const done: ParkingRequest = { ...next, status: 'granted', inbox: drop('quota'), decision: { at: svc.now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence: DECIDED.days(dates) } };
+      // R3: the sentence names the days; the reason stays apart on the card.
+      const done: ParkingRequest = { ...next, status: 'granted', inbox: drop('quota'), decision: { at: svc.now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence: refused.length ? DECIDED.daysSome(allowed, refused) : DECIDED.days(allowed) } };
       svc.db.put('requests', done);
       return doneText(action, undefined, { n: days.length }, `${days.length} day(s) decided`);
     }
@@ -354,7 +356,7 @@ export const deskRoutes: Handlers = {
         out.rejected.push({ requestId: id, why: 'No such request' });
         continue;
       }
-      const refusal = actionRefusal(r, action, body);
+      const refusal = actionRefusal(r, action, body, svc.bookingsOf(r.employeeId));
       if (refusal) {
         out.rejected.push({ requestId: id, why: refusal });
         continue;

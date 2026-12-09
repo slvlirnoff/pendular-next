@@ -123,7 +123,8 @@ describe('request cards: one reason, keep the context (R3)', () => {
     const call = client();
     const q = (await call<MyRequest[]>('GET', '/api/me/requests', 'E-0019')).body.find((x) => x.request.inbox.includes('quota'))!.request;
     const res = await call<{ updated: ParkingRequest[] }>('POST', '/api/desk/decide', DESK, { requestIds: [q.id], decision: 'refuseDays', days: q.dates, reason: 'The garage is full those days' });
-    expect(res.body.updated[0]).toMatchObject({ status: 'refused', dates: [], decision: { sentence: { en: 'Not granted: over your monthly quota.' } } });
+    // R1: a quota request keeps its asked days, each with its own state.
+    expect(res.body.updated[0]).toMatchObject({ status: 'refused', dates: q.dates, decision: { sentence: { en: 'Not granted: over your monthly quota.' } } });
     expect(res.body.updated[0]!.decision!.reason).toBe('The garage is full those days');
     const appeal = await call('POST', `/api/me/requests/${q.id}/appeal`, 'E-0019', { text: 'I really need these two days.' });
     expect(appeal.status).toBe(409);

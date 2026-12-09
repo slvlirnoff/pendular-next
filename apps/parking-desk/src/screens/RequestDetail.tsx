@@ -539,7 +539,10 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const { run, busy, error } = useAction();
   const [reason, setReason] = useState('');
   const [doc, setDoc] = useState<DocumentKind>(d.offer.documents[0] ?? 'other');
-  const [days, setDays] = useState<Set<string>>(new Set(d.task?.quotaDays?.map((q) => q.date) ?? []));
+  // R1: only waiting days can be ticked; a decided day keeps its decision (A5-02).
+  const waitingDays = new Set((d.task?.quotaDays ?? []).filter((q) => (q.state ?? 'waiting') === 'waiting').map((q) => q.date));
+  const [ticked, setDays] = useState<Set<string>>(waitingDays);
+  const days = new Set([...ticked].filter((x) => waitingDays.has(x)));
   // The label of an address picked in the search goes with the pin, so the house number is kept (R2, B2-03).
   const [pin, setPin] = useState<PinWithLabel | null>(d.employee.home.location ?? null);
   const r = d.request;
@@ -618,6 +621,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
                   <tr>
                     <th style={{ width: 32 }} />
                     <th>{t('d.task.quotaDay')}</th>
+                    <th>{t('d.task.quotaState')}</th>
                     <th className="num">{t('d.task.quotaUsed')}</th>
                     <th className="num">{t('d.task.quotaFree')}</th>
                   </tr>
@@ -626,19 +630,24 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
                   {task.quotaDays.map((q) => (
                     <tr key={q.date}>
                       <td>
-                        <input
-                          type="checkbox"
-                          aria-label={t('d.task.quotaPick', { date: fmtDate(q.date, lang) })}
-                          checked={days.has(q.date)}
-                          onChange={(e) => {
-                            const n = new Set(days);
-                            if (e.target.checked) n.add(q.date);
-                            else n.delete(q.date);
-                            setDays(n);
-                          }}
-                        />
+                        {waitingDays.has(q.date) ? (
+                          <input
+                            type="checkbox"
+                            aria-label={t('d.task.quotaPick', { date: fmtDate(q.date, lang) })}
+                            checked={days.has(q.date)}
+                            onChange={(e) => {
+                              const n = new Set(days);
+                              if (e.target.checked) n.add(q.date);
+                              else n.delete(q.date);
+                              setDays(n);
+                            }}
+                          />
+                        ) : null}
                       </td>
                       <td>{fmtDateLong(q.date, lang)}</td>
+                      <td>
+                        <QuotaDayState q={q} />
+                      </td>
                       <td className="num" style={q.used >= q.limit ? { color: 'var(--signal)', fontWeight: 600 } : undefined}>
                         {q.used} / {q.limit}
                       </td>
@@ -655,6 +664,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
                 {button('refuseDays', false, { days: [...days] }, days.size === 0)}
                 {days.size === 0 ? <span className="pd-k">{t('d.task.quotaNone')}</span> : null}
               </span>
+              {waitingDays.size < task.quotaDays.length ? <span className="pd-k">{t('d.task.quotaOnlyWaiting')}</span> : null}
             </div>
           ) : null}
           {expected.includes('fixAddress') ? (
@@ -706,5 +716,21 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
       ) : null}
       {error ? <p className="pd-error">{error}</p> : null}
     </section>
+  );
+}
+
+/** R1: one quota day's decision, with who and when once decided. */
+function QuotaDayState({ q }: { q: NonNullable<NonNullable<Detail['task']>['quotaDays']>[number] }) {
+  const { t, lang } = useI18n();
+  const deskNames = useDeskNames();
+  const state = q.state ?? 'waiting';
+  const by = q.by ? (deskNames[q.by] ?? q.by) : undefined;
+  const color = state === 'allowed' ? 'var(--accent)' : state === 'refused' ? 'var(--signal)' : undefined;
+  return (
+    <span style={{ display: 'flex', flexDirection: 'column' }}>
+      <b style={color ? { color } : undefined}>{t(`d.task.quota.${state}`)}</b>
+      {by && q.at ? <span className="pd-k">{t('d.task.quota.byWhen', { by, when: fmtDateTime(q.at, lang) })}</span> : null}
+      {q.reason ? <span className="pd-k">{q.reason}</span> : null}
+    </span>
   );
 }

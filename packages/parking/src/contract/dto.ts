@@ -205,6 +205,12 @@ export interface QuotaDay {
   used: number;
   limit: number;
   free: number;
+  /** R1: the day's own state; only waiting days can be ticked and decided. */
+  state?: 'waiting' | 'allowed' | 'refused' | 'cancelled';
+  /** Who decided it (desk user id) and when, and the refusal reason. */
+  by?: string;
+  at?: IsoDateTime;
+  reason?: string;
 }
 
 /** The task card on A2 (T1): the inbox item's task with the figures to decide it. */

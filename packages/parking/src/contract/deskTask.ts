@@ -10,10 +10,11 @@
  *   desk.done.<action>[.<v>]    the Saved message of a decision (variants: round, decide, granted, refused, reserve, waitlist, held, partly)
  *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | lateRequest
  */
-import type { DeskAction, Grant, HomeAddress, LatLon, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
+import type { Booking, DeskAction, Grant, HomeAddress, LatLon, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { INBOX_GROUPS } from '../types.js';
 import { appealOf } from '../config.js';
 import type { AskedSummary } from './dto.js';
+import { quotaDaysRefusal } from './quota.js';
 
 /** The actions that fit one reason, the usual one first. */
 export const ACTIONS_BY_REASON: Record<InboxReason, DeskAction[]> = {
@@ -134,7 +135,7 @@ export const REASON_OF_ACTION: Partial<Record<DeskAction, InboxReason>> = {
 };
 
 /** Why a desk action cannot apply to a request, or null when it can. Same answer in both APIs. */
-export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { reason?: string; days?: string[]; location?: { lat: number; lon: number } }): string | null {
+export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { reason?: string; days?: string[]; location?: { lat: number; lon: number } }, bookings?: Booking[]): string | null {
   if (r.status === 'cancelled' || r.status === 'expired') return `The request is ${r.status}`;
   if (ACTIONS_NEEDING_REASON.includes(action) && !body.reason?.trim()) return `${action} needs a reason the employee reads`;
   const needs = REASON_OF_ACTION[action];
@@ -143,6 +144,11 @@ export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { rea
   // The desk never confirms for a partner (B2-04): the crew is granted once every partner said yes.
   if (action === 'grant' && r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt)) return 'Carpool partners have not confirmed yet: only they can confirm. Remind them instead.';
   if ((action === 'allowOverQuota' || action === 'refuseDays') && body.days?.some((d) => !(r.dates ?? []).includes(d))) return 'days must be days of the request';
+  // R1: a day is decided once (A5-02); withdraw a granted day through Withdraw.
+  if ((action === 'allowOverQuota' || action === 'refuseDays') && bookings) {
+    const why = quotaDaysRefusal(r, bookings, body.days);
+    if (why) return why;
+  }
   if (action === 'fixAddress' && !(body.location && body.location.lat >= 45.7 && body.location.lat <= 47.9 && body.location.lon >= 5.9 && body.location.lon <= 10.6)) return 'fixAddress needs a location in Switzerland, { lat, lon }';
   return null;
 }
@@ -233,6 +239,8 @@ export const DECIDED = {
     it: 'Ricorso accolto: nessun posto di riserva libero, è primo/a in lista d’attesa.',
   },
   reserve: (carPark: string): Localized => ({ en: `Granted on appeal: a reserve space at ${carPark}.`, fr: `Accordé sur recours : une place de réserve à ${carPark}.`, de: `Auf Einsprache hin erteilt: ein Reserveplatz in ${carPark}.`, it: `Concesso su ricorso: un posto di riserva a ${carPark}.` }),
+  /** R1: a quota request with some days allowed and some refused. */
+  daysSome: (allowed: string[], refused: string[]): Localized => ({ en: `Granted: ${allowed.join(', ')}. Not granted: ${refused.join(', ')}.`, fr: `Accordé : ${allowed.join(', ')}. Pas accordé : ${refused.join(', ')}.`, de: `Erteilt: ${allowed.join(', ')}. Nicht erteilt: ${refused.join(', ')}.`, it: `Concesso: ${allowed.join(', ')}. Non concesso: ${refused.join(', ')}.` }),
   days: (dates: string[]): Localized => ({ en: `Granted: ${dates.join(', ')}.`, fr: `Accordé : ${dates.join(', ')}.`, de: `Erteilt: ${dates.join(', ')}.`, it: `Concesso: ${dates.join(', ')}.` }),
   /** The decision appealed against stands: its own sentence, else a plain one. */
   stands: (r: ParkingRequest): Localized => r.decision?.sentence ?? { en: 'The decision stands.', fr: 'La décision est maintenue.', de: 'Der Entscheid bleibt.', it: 'La decisione resta valida.' },
