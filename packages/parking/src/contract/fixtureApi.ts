@@ -35,6 +35,7 @@ import type {
   EmployeeRow,
   FinanceLine,
   FinderResult,
+  InsightsView,
   HomeDay,
   InboxItem,
   ModeChip,
@@ -601,12 +602,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         return { m30: share(30), m45: share(45), m60: share(60) };
       };
       const depts = [...new Set(people.map((e) => e.department))];
-      const cellMap = new Map<number, { e: number; n: number; lat: number; lon: number; people: number; bySegment: Record<Segment, number>; permits: number }>();
+      const cellKey = (e: Employee) => Math.round(e.home.location!.lat * 90) * 1000 + Math.round(e.home.location!.lon * 65);
+      const cellMap = new Map<number, InsightsView['cells'][number]>();
       for (const e of people) {
         const r = commuteOf.get(e.id)!;
         // Cells of 1 km for the map, so few are under the privacy threshold.
         const loc = e.home.location!;
-        const key = Math.round(loc.lat * 90) * 1000 + Math.round(loc.lon * 65);
+        const key = cellKey(e);
         const cell = cellMap.get(key) ?? { e: 0, n: 0, lat: Math.round(loc.lat * 90) / 90, lon: Math.round(loc.lon * 65) / 65, people: 0, bySegment: { goodPt: 0, cycling: 0, noAlternative: 0 }, permits: 0 };
         cell.people++;
         cell.bySegment[r.segment]++;
@@ -614,7 +616,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         cellMap.set(key, cell);
       }
       const finder = (id: FinderResult['id'], name: Localized, condition: Condition): FinderResult => {
-        const ids = people.filter((e) => roughEval(condition, fieldValue(e))).map((e) => e.id);
+        const picked = people.filter((e) => roughEval(condition, fieldValue(e)));
+        for (const e of picked) {
+          const cell = cellMap.get(cellKey(e))!;
+          cell.byFinder = { ...cell.byFinder, [id]: (cell.byFinder?.[id] ?? 0) + 1 };
+        }
+        const ids = picked.map((e) => e.id);
         return { id, name, condition, count: ids.length, employeeIds: ids.length >= s.privacyThreshold ? ids : [] };
       };
       return {
