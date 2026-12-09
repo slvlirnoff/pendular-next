@@ -59,6 +59,10 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .dk-addr-list li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; font-size: 13px; cursor: pointer; }
 .dk-addr-list li.on { background: var(--accent-tint); }
 .dk-addr-list li.dk-addr-note { cursor: default; color: var(--text-muted, inherit); }
+.dk-readonly { display: block; margin-bottom: 14px; font-size: 13px; color: var(--text); background: var(--signal-tint); border: 1px solid var(--signal); }
+.dk-ok { color: var(--accent-dark); font-weight: 600; }
+.dk-pool-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dk-pool-name { min-width: 170px; font-weight: 600; }
 
 /* T11 proof viewer */
 .dk-proofs { display: flex; flex-direction: column; gap: 12px; }

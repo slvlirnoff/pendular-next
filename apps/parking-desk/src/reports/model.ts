@@ -103,6 +103,28 @@ export interface OccupancySummary {
   fullDays: number;
 }
 
+/**
+ * The cells to show for a part of the day. A full day is the busier of the morning and the
+ * afternoon (most used) when the API only gives half days for a pool and date; a half day is the
+ * full day when the API gives no halves.
+ */
+export function cellsForPart(cells: OccupancyCell[], part: OccupancyCell['part']): OccupancyCell[] {
+  if (part !== 'full') return cells.some((c) => c.part === part) ? cells.filter((c) => c.part === part) : cells.filter((c) => c.part === 'full');
+  const full = new Map<string, OccupancyCell>();
+  const half = new Map<string, OccupancyCell>();
+  const used = (c: OccupancyCell) => c.granted + c.booked;
+  for (const c of cells) {
+    const k = `${c.poolId}|${c.date}`;
+    if (c.part === 'full') full.set(k, c);
+    else {
+      const prev = half.get(k);
+      if (!prev || used(c) > used(prev)) half.set(k, c);
+    }
+  }
+  for (const [k, c] of half) if (!full.has(k)) full.set(k, { ...c, part: 'full' });
+  return [...full.values()];
+}
+
 export function summarize(cells: OccupancyCell[], parts: OccupancyCell['part'][] = ['full']): OccupancySummary {
   const byDay = new Map<string, { used: number; cap: number; released: number }>();
   for (const c of cells) {
@@ -201,4 +223,56 @@ export function hectareClasses(h: HectaresFile, layer: Exclude<PrismLayer, 'none
     out[i] = (k < 0 ? bounds.length - 1 : k) + 1;
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A8 what-if
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The API takes fewer or more spaces as a % of the permits held today; the desk thinks in spaces
+ * ("20 fewer"). `base` is the permits held today. Exact enough that the API's rounding gives back
+ * `spaces`.
+ */
+export function spacesToPct(spaces: number, base: number): number {
+  if (!base) return 0;
+  return (spaces / base) * 100;
+}
+
+export interface WhatIfLine {
+  key: 'permits' | 'fees' | 'subsidies' | 'net' | 'co2';
+  /** Signed, in the direction the label says: permits held, money in (fees), money out (subsidies), net for the company, tonnes. */
+  value: number;
+  /** good for the budget or the climate, bad, or neither. */
+  tone: 'good' | 'bad' | 'none';
+}
+
+/**
+ * The what-if answer as lines a person reads one way: fees are money in, subsidies money paid
+ * out (the API's costChangeChf is negative when the company pays more), net is what the company
+ * gains (+) or loses (−) a year.
+ */
+export function whatIfLines(r: { permitsLost: number; permitsGained: number; revenueChangeChf: number; costChangeChf: number; co2ChangeT: number }): WhatIfLine[] {
+  const permits = r.permitsGained - r.permitsLost;
+  const paidOut = -r.costChangeChf;
+  const net = r.revenueChangeChf + r.costChangeChf;
+  const tone = (v: number, upIsGood: boolean): WhatIfLine['tone'] => (v === 0 ? 'none' : v > 0 === upIsGood ? 'good' : 'bad');
+  return [
+    { key: 'permits', value: permits, tone: 'none' },
+    { key: 'fees', value: r.revenueChangeChf, tone: tone(r.revenueChangeChf, true) },
+    { key: 'subsidies', value: paidOut, tone: tone(paidOut, false) },
+    { key: 'net', value: net, tone: tone(net, true) },
+    { key: 'co2', value: r.co2ChangeT, tone: tone(r.co2ChangeT, false) },
+  ];
+}
+
+/** Who a what-if touches, one entry per person: "loses the permit, takes the PT subsidy". */
+export function whatIfPeople(people: { employeeId: string; change: 'losesPermit' | 'gainsPermit' | 'takesSubsidy' }[]): { employeeId: string; changes: string[] }[] {
+  const by = new Map<string, string[]>();
+  for (const p of people) {
+    const xs = by.get(p.employeeId) ?? [];
+    if (!xs.includes(p.change)) xs.push(p.change);
+    by.set(p.employeeId, xs);
+  }
+  return [...by.entries()].map(([employeeId, changes]) => ({ employeeId, changes }));
 }

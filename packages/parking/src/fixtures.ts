@@ -207,3 +207,14 @@ export interface Fixtures {
 export const DEMO_DATES: IsoDate[] = ['2026-12-09', '2026-12-10'];
 
 export const PERSONAS: PersonaId[] = ['badPt', 'couldSwitch', 'reducedMobility', 'earlyShift', 'carpool', 'cyclist'];
+
+/**
+ * Hours a year per option from its minutes and the trips a year (Pareto's own formula). The
+ * recordings shortened the car's minutes (own space instead of Pareto's parking search) but kept
+ * Pareto's hours, so the car read 29 min and 314 h. Applied when a Pareto file is loaded.
+ */
+export function withConsistentHours(f: ParetoFile): ParetoFile {
+  const trips = f.result.stamp.tripsPerYear;
+  if (!trips) return f;
+  return { ...f, result: { ...f.result, options: f.result.options.map((o) => ({ ...o, hoursPerYear: Math.round((o.durationMin * trips) / 60) })) } };
+}

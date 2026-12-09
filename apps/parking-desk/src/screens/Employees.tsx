@@ -4,9 +4,9 @@ import type { EmployeeList, FixQueueItem, UploadColumn, UploadResult } from '@pa
 import { DataAge, formatChf, href, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
-import { useAction, useCompany, useReadOnly } from '../lib/data.js';
-import { fmtNum } from '../lib/format.js';
-import { guessColumn } from '../lib/upload.js';
+import { useAction, useCompany, useReadOnly, useStaff } from '../lib/data.js';
+import { fmtDate, fmtNum } from '../lib/format.js';
+import { guessColumn, NEEDED_COLUMNS, uploadLines } from '../lib/upload.js';
 
 const QUALITIES: GeocodeQuality[] = ['exact', 'street', 'locality', 'failed'];
 const QUALITY_COLOUR: Record<GeocodeQuality, string> = { exact: 'var(--accent)', street: 'var(--seq-2, #7CA3D6)', locality: 'var(--signal)', failed: '#C98A62' };
@@ -25,7 +25,9 @@ export function Employees() {
     <>
       <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <ScreenHead id="A6" title={t('d.employees.title')} sub={all.state === 'ok' ? t('d.employees.sub', { n: fmtNum(all.data.total, lang) }) : undefined} />
-        {readOnly ? null : (
+        {readOnly ? (
+          <span className="pd-k">{t('d.ro.employees')}</span>
+        ) : (
           <button type="button" className="pd-btn pri" aria-expanded={upload} onClick={() => setUpload(!upload)}>
             {t('d.employees.upload')}
           </button>
@@ -205,8 +207,9 @@ function Upload({ onClose }: { onClose(): void }) {
   const { t, lang } = useI18n();
   const [csv, setCsv] = useState('');
   const [mapping, setMapping] = useState<Record<string, UploadColumn>>({});
-  const [result, setResult] = useState<UploadResult | null>(null);
+  const [result, setResult] = useState<{ r: UploadResult; dryRun: boolean } | null>(null);
   const { run, busy, error } = useAction();
+  const { names } = useStaff();
   const head = (csv.split(/\r?\n/)[0] ?? '').split(/[;,]/).map((h) => h.trim()).filter(Boolean);
   const read = (text: string) => {
     setCsv(text);
@@ -215,10 +218,12 @@ function Upload({ onClose }: { onClose(): void }) {
     setResult(null);
   };
   const send = async (dryRun: boolean) => {
+    setResult(null);
     const r = await run('POST /api/employees/upload', { body: { csv, mapping, dryRun } }, { refresh: !dryRun });
-    if (r) setResult(r);
+    if (r) setResult({ r, dryRun });
   };
-  const missing = (['id', 'site', 'address'] as UploadColumn[]).filter((c) => !Object.values(mapping).includes(c));
+  const missing = NEEDED_COLUMNS.filter((c) => !Object.values(mapping).includes(c));
+  const lines = result ? uploadLines(csv, result.r.mapping, result.r.errors, (id) => id in names) : [];
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-label={t('d.employees.upload')}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -274,18 +279,42 @@ function Upload({ onClose }: { onClose(): void }) {
       </div>
       {error ? <p className="pd-error">{error}</p> : null}
       {result ? (
-        <div className="dk-note" role="status">
-          <b>{t('d.employees.result', { rows: fmtNum(result.rows, lang), added: result.added, updated: result.updated })}</b>
-          <div className="pd-k">{QUALITIES.map((q) => `${t(`d.qualityLong.${q}`)} ${result.geocoded[q]}`).join(' · ')}</div>
-          {result.errors.length ? (
-            <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-              {result.errors.slice(0, 8).map((x, i) => (
-                <li key={i}>
-                  {x.line ? `${t('d.employees.line', { n: x.line })}: ` : ''}
-                  {x.message}
-                </li>
-              ))}
-            </ul>
+        <div className="dk-note" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <b>{t(result.dryRun ? 'd.up.checked' : 'd.up.sent')}</b>
+          <span>
+            {t(result.dryRun ? 'd.up.wouldResult' : 'd.employees.result', { rows: fmtNum(result.r.rows, lang), added: result.r.added, updated: result.r.updated, errors: result.r.errors.length })}
+          </span>
+          <div className="pd-k">{QUALITIES.map((q) => `${t(`d.qualityLong.${q}`)} ${result.r.geocoded[q]}`).join(' · ')}</div>
+          {result.r.errors.filter((x) => x.line <= 1).map((x, i) => (
+            <span key={i} className="pd-error">
+              {x.message}
+            </span>
+          ))}
+          {lines.length ? (
+            <div style={{ overflowX: 'auto', maxHeight: 320 }}>
+              <table className="pd-table" aria-label={t('d.up.lines')}>
+                <thead>
+                  <tr>
+                    <th className="num">{t('d.up.line')}</th>
+                    <th>Id</th>
+                    <th>{t('d.col.employee')}</th>
+                    <th>{t('d.up.outcome')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((x) => (
+                    <tr key={x.line}>
+                      <td className="num">{x.line}</td>
+                      <td>{x.id || '–'}</td>
+                      <td>{x.name || '–'}</td>
+                      <td className={x.outcome === 'error' ? 'pd-error' : undefined}>
+                        {x.outcome === 'error' ? x.message : t(`d.up.${x.outcome}${result.dryRun ? 'Would' : ''}`)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -422,6 +451,9 @@ function FragmentRow({ open, id, children }: { open: boolean; id: string; childr
 /** One commuter up close: commute figures (Pareto's yearly view) and what they hold and asked. */
 function EmployeePanel({ id }: { id: string }) {
   const { t, l, lang } = useI18n();
+  const clock = useRoute('GET /api/demo/clock', {});
+  const year = clock.state === 'ok' ? Number(clock.data.now.slice(0, 4)) : undefined;
+  const d8 = (x: string | undefined) => fmtDate(x, lang, year);
   const res = useRoute('GET /api/employees/:id', { params: { id } });
   const offers = useRoute('GET /api/offers', {});
   const name = (oid: string) => (offers.state === 'ok' ? l(offers.data.offers.find((o) => o.id === oid)?.name) || oid : oid);
@@ -458,16 +490,37 @@ function EmployeePanel({ id }: { id: string }) {
             <div style={{ flex: '1 1 260px' }}>
               <b>{t('d.request.holds')}</b>
               <ul style={{ margin: '4px 0 8px', paddingLeft: 18 }}>
-                {d.grants.length ? d.grants.map((g) => <li key={g.id}>{name(g.offerId)} · {g.from} – {g.to}</li>) : <li className="pd-k">{t('d.request.nothing')}</li>}
+                {d.grants.length ? (
+                  d.grants.map((g) => (
+                    <li key={g.id}>
+                      {name(g.offerId)} · {t('d.emp.fromTo', { from: d8(g.from), to: d8(g.to) })}
+                    </li>
+                  ))
+                ) : (
+                  <li className="pd-k">{t('d.request.nothing')}</li>
+                )}
               </ul>
               <b>{t('d.employees.requests')}</b>
               <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
                 {d.requests.length ? (
-                  d.requests.map((r) => (
-                    <li key={r.id}>
-                      <a href={href('requests', r.id)}>{name(r.offerId)}</a> · {t(`d.status.${r.status}`)}
-                    </li>
-                  ))
+                  [...d.requests]
+                    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+                    .map((r) => {
+                      const outcome = r.decision ? l(r.decision.sentence) : r.placement ? l(r.placement.sentence) : '';
+                      return (
+                        <li key={r.id} style={{ marginBottom: 6 }}>
+                          <a href={href('requests', r.id)}>{name(r.offerId)}</a> · <b>{t(`d.status.${r.status}`)}</b>
+                          <div className="pd-k">
+                            {t('d.emp.asked', { date: d8(r.createdAt) })}
+                            {r.period ? ` · ${t('d.emp.fromTo', { from: d8(r.period.from), to: d8(r.period.to) })}` : ''}
+                            {r.dates?.length ? ` · ${r.dates.slice(0, 4).map((x) => d8(x)).join(', ')}${r.dates.length > 4 ? ` +${r.dates.length - 4}` : ''}` : ''}
+                            {r.decision ? ` · ${t('d.emp.decided', { date: d8(r.decision.at) })}` : ''}
+                          </div>
+                          {outcome ? <div>{outcome}</div> : null}
+                          {r.appeal ? <div className="pd-k">{t(r.appeal.outcome ? `d.emp.appeal.${r.appeal.outcome}` : 'd.emp.appeal.open', { date: d8(r.appeal.at) })}</div> : null}
+                        </li>
+                      );
+                    })
                 ) : (
                   <li className="pd-k">{t('d.request.nothing')}</li>
                 )}
