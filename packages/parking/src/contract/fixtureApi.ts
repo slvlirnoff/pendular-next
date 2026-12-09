@@ -45,8 +45,6 @@ import type {
   InboxItem,
   ModeChip,
   MyOffer,
-  PrepublishCheck,
-  PrepublishItem,
   ProofInput,
   RefreshResult,
   SplitPart,
@@ -54,6 +52,7 @@ import type {
 } from './dto.js';
 import { ACTIONS_NEEDING_REASON, askedOf, countGroups, expectedActions, groupsOf, standingText, whatToCheck, whyText } from './deskTask.js';
 import { DEMO_USER_HEADER } from './dto.js';
+import { prepublishCheck } from './prepublish.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { matchRoute, type RouteKey } from './routes.js';
 
@@ -593,26 +592,16 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       return r;
     },
     'GET /api/rounds/:id/prepublish': (c) => {
-      // Rough stand-in for T2: lists what is open on the round's requests.
+      // Same rules as the API (prepublish.ts); the mock has no engine, so it reads the stored result.
       const r = roundById(c.params.id!);
-      const inRound = state.requests.filter((q) => q.roundId === r.id && q.status !== 'cancelled');
-      const people = new Set(inRound.map((q) => q.employeeId));
-      const item = (kind: PrepublishItem['kind'], q: ParkingRequest, fallback: string): PrepublishItem => ({ kind, requestId: q.id, employee: { id: q.employeeId, name: nameOf(empById.get(q.employeeId)!) }, text: { key: `prepublish.${kind}`, fallback }, link: `/requests/${q.id}` });
-      const items: PrepublishItem[] = [
-        ...state.requests.filter((q) => people.has(q.employeeId) && q.inbox.includes('appeal')).map((q) => item('openAppeal', q, 'Open appeal')),
-        ...state.requests.filter((q) => q.carpool && ['submitted', 'needsCheck'].includes(q.status) && q.carpool.partners.some((p) => !p.confirmed && !p.declinedAt)).map((q) => item('carpoolPending', q, 'Carpool partner has not confirmed')),
-        ...inRound.filter((q) => q.inbox.includes('proofToCheck')).map((q) => item('proofToCheck', q, 'Proof to check')),
-        ...inRound.filter((q) => q.late || q.createdAt > r.closesAt).map((q) => item('lateRequest', q, 'Late request: end of the waitlist')),
-      ];
-      const counts = { openAppeal: 0, carpoolPending: 0, proofToCheck: 0, lateRequest: 0 };
-      for (const i of items) counts[i.kind]++;
-      const granted = r.result?.tiers.reduce((a, t) => a + t.granted, 0) ?? 0;
-      const placed = r.result?.tiers.reduce((a, t) => a + t.placements.length, 0) ?? 0;
-      const check: PrepublishCheck = { roundId: r.id, clear: items.length === 0, items, counts, notifies: { granted, waitlisted: (r.result?.waitlist.length ?? 0) + placed - granted, refused: 0 } };
-      return check;
+      return prepublishCheck(r, state.requests, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id));
     },
     'POST /api/rounds/:id/publish': (c) => {
       const r = roundById(c.params.id!);
+      if (r.status === 'published') throw new HttpError(409, 'published', 'The round is already published');
+      if (r.kind === 'daily') throw new HttpError(409, 'dailyByClock', 'A daily round is published by the clock at its run time');
+      const check = prepublishCheck(r, state.requests, (id) => id);
+      if (!check.clear && !c.body?.confirmOpenItems) throw new HttpError(409, 'openItems', `${check.items.length} open item(s): confirm to publish anyway`);
       r.status = 'published';
       r.publishedAt = now;
       return r;

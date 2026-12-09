@@ -15,11 +15,13 @@ import type {
   LedgerLine,
   Offer,
   ParkingRequest,
+  Placement,
   RequestStatus,
   Round,
+  RoundResult,
   RuleField,
 } from '@pareto/parking/types';
-import { DEMO_USER_HEADER } from '@pareto/parking/contract';
+import { DEMO_USER_HEADER, prepublishCheck, roundEntrants, type PrepublishCheck, type PublishBody } from '@pareto/parking/contract';
 import { Db } from './state.js';
 import { buildSeed } from './seed.js';
 import type { Store } from './store/store.js';
@@ -224,7 +226,7 @@ export class Service {
   // --- applying results --------------------------------------------------------------------------
 
   /** Stores a process result: the request, new grants (ending what they replace), bookings. */
-  apply(res: ProcessResult, by = 'system'): ParkingRequest {
+  apply(res: ProcessResult, by = 'system', opts: { keepOtherRequests?: boolean } = {}): ParkingRequest {
     const r = res.request;
     this.db.put('requests', r);
     for (const g of res.grants) {
@@ -242,7 +244,8 @@ export class Service {
           const old = c.grantId ? this.db.get('grants', c.grantId) : undefined;
           if (old && !old.endedOn) this.db.put('grants', { ...old, endedOn: g.from > old.from ? g.from : old.from });
           const other = c.requestId ? this.db.get('requests', c.requestId) : undefined;
-          if (other && isLive(other)) this.db.put('requests', { ...other, status: 'cancelled', inbox: [], history: [...other.history, { at: this.now, by, kind: 'cancelled', status: 'cancelled', text: `Replaced by ${r.id}` }] });
+          // Publishing a round never cancels anything else (a pending carpool, a subsidy request): the desk sees both.
+          if (other && isLive(other) && !opts.keepOtherRequests) this.db.put('requests', { ...other, status: 'cancelled', inbox: [], history: [...other.history, { at: this.now, by, kind: 'cancelled', status: 'cancelled', text: `Replaced by ${r.id}` }] });
         }
       }
       this.db.put('grants', g);
@@ -355,25 +358,71 @@ export class Service {
     return (this.db.by('requests', 'round', (r) => r.roundId).get(round.id) ?? []).filter((r) => r.status !== 'cancelled' && r.status !== 'expired');
   }
 
+  /**
+   * Runs a round without saving it (T2): on-time requests through the engine, open appeals left
+   * out, late requests unranked at the end (`result.late`), and an id naming the outcome so
+   * publish applies exactly what the desk saw.
+   */
+  computeRound(round: Round): RoundResult {
+    const { onTime, late } = roundEntrants(round, this.roundRequests(round));
+    const ctx = this.ctx([...onTime, ...late]);
+    const result = round.kind === 'daily' ? engine.runDailyRound(round.covers.from, round, onTime, ctx) : engine.runTieredRound(round, onTime, ctx);
+    const offer = this.db.get('offers', round.offerId);
+    const placed = new Set([...result.tiers.flatMap((t) => t.placements.map((p) => p.employeeId)), ...result.waitlist.map((p) => p.employeeId)]);
+    const lateOk = late.filter((r) => !placed.has(r.employeeId) && (!offer || engine.evaluate(offer.eligibility, this.subject(r.employeeId, r)).pass));
+    const unique = [...new Map(lateOk.map((r) => [r.employeeId, r])).values()];
+    const late_: Placement[] = unique.map((r, i) => {
+      const rank = result.waitlist.length + i + 1;
+      return { employeeId: r.employeeId, requestId: r.id, tierId: null, rank, key: r.createdAt, granted: false, note: 'late', sentence: lateSentence(rank) };
+    });
+    const out: RoundResult = { ...result, ...(round.kind === 'daily' ? {} : { late: late_ }) };
+    return { ...out, simulationId: simulationIdOf(round, out) };
+  }
+
   /** Runs a round and keeps the result (yearly: simulated until published). */
   runRound(round: Round): Round {
     if (round.status === 'published') conflict('published', 'A published round cannot run again');
-    const reqs = this.roundRequests(round);
-    const ctx = this.ctx(reqs);
     // A daily round hands out the occasional spaces left at run time; the engine adds released days.
-    if (round.kind === 'daily') round = { ...round, capacity: occasionalFree(round.covers.from, round.carParkIds, ctx) };
-    const result = round.kind === 'daily' ? engine.runDailyRound(round.covers.from, round, reqs, ctx) : engine.runTieredRound(round, reqs, ctx);
+    if (round.kind === 'daily') round = { ...round, capacity: occasionalFree(round.covers.from, round.carParkIds, this.ctx()) };
+    const result = this.computeRound(round);
     this.db.put('roundHistory', { id: round.id, previous: round.result ?? null });
     const next: Round = { ...round, result, status: 'simulated' };
     return this.db.put('rounds', next);
   }
 
-  publishRound(round: Round): Round {
+  /** The pre-publish check of a round, for its stored result or the one about to be published. */
+  prepublish(round: Round, result: RoundResult | undefined = round.result): PrepublishCheck {
+    return prepublishCheck(round, this.db.all('requests'), (id) => {
+      const e = this.db.get('employees', id);
+      return e ? this.nameOf(e) : id;
+    }, result);
+  }
+
+  /**
+   * Publishes a round (T2). With a `simulationId` it re-runs the capacity, tiers and overrides
+   * the desk simulated and applies that outcome; if anything changed since, 409 (simulate
+   * again). Without one it publishes the stored result (the clock's daily rounds). Open appeals
+   * and other requests are never touched; late requests end the waitlist in arrival order.
+   */
+  publishRound(round: Round, body: PublishBody = {}): Round {
     if (round.status === 'published') conflict('published', 'The round is already published');
-    const ran = round.result ? round : this.runRound(round);
-    const reqs = this.roundRequests(ran);
-    for (const res of engine.publishRound(ran, reqs, this.ctx(reqs))) this.apply(res);
-    return this.db.put('rounds', { ...this.round(ran.id), status: 'published', publishedAt: this.now });
+    let ran: Round;
+    if (body.simulationId) {
+      const trial: Round = { ...round, ...(body.capacity !== undefined ? { capacity: body.capacity } : {}), ...(body.policy ? { policy: { ...body.policy, id: round.policy.id } } : {}), ...(body.overrides ? { overrides: body.overrides } : {}) };
+      const result = this.computeRound(trial);
+      if (result.simulationId !== body.simulationId) conflict('simulationChanged', 'Requests or the car park changed since this simulation: simulate again before publishing');
+      ran = { ...trial, result };
+    } else {
+      ran = round.result?.simulationId ? round : round.kind === 'daily' && !round.result ? this.runRound(round) : { ...round, result: this.computeRound(round) };
+    }
+    const result = ran.result!;
+    const { onTime, late } = roundEntrants(ran, this.roundRequests(ran));
+    const lateIds = new Set((result.late ?? []).map((p) => p.requestId));
+    const reqs = [...onTime, ...late.filter((r) => lateIds.has(r.id))];
+    const toPublish: Round = { ...ran, result: { ...result, waitlist: [...result.waitlist, ...(result.late ?? [])] } };
+    for (const res of engine.publishRound(toPublish, reqs, this.ctx(reqs))) this.apply(res, 'system', { keepOtherRequests: true });
+    this.db.put('roundHistory', { id: round.id, previous: round.result ?? null });
+    return this.db.put('rounds', { ...ran, status: 'published', publishedAt: this.now });
   }
 
   /** Moves the demo clock and runs what fell due: daily rounds (published at once), yearly rounds (simulated). */
@@ -410,4 +459,38 @@ export class Service {
     const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || b.status === 'requested')).length;
     return { perMonth, used };
   }
+}
+
+/** "Your request came after the round closed: end of the waitlist, position n." */
+function lateSentence(rank: number) {
+  return {
+    fr: `Votre demande est arrivée après la clôture du tour : elle est en fin de liste d’attente, position ${rank}.`,
+    en: `Your request came after the round closed: it is at the end of the waitlist, position ${rank}.`,
+    de: `Ihr Antrag kam nach Abschluss der Runde: Er steht am Ende der Warteliste, Position ${rank}.`,
+    it: `La sua richiesta è arrivata dopo la chiusura del turno: è in fondo alla lista d’attesa, posizione ${rank}.`,
+  };
+}
+
+/** Names an outcome: the same inputs give the same id, any change of who gets what changes it. */
+export function simulationIdOf(round: Round, result: RoundResult): string {
+  const parts = [
+    round.id,
+    String(round.capacity),
+    ...result.tiers.flatMap((t) => t.placements.map((p) => `${t.tierId}:${p.employeeId}:${p.requestId}:${p.granted ? 1 : 0}:${p.poolId ?? ''}:${p.carParkId ?? ''}`)),
+    'w',
+    ...result.waitlist.map((p) => `${p.employeeId}:${p.rank}`),
+    'l',
+    ...(result.late ?? []).map((p) => `${p.employeeId}:${p.requestId}`),
+  ];
+  return `sim-${hash32(parts.join('|')).toString(36)}`;
+}
+
+/** FNV-1a, 32 bits. */
+function hash32(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
 }

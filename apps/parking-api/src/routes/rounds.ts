@@ -1,4 +1,4 @@
-/** A3 allocation rounds: list, policy, simulate, overrides, compare, run, publish. */
+/** A3 allocation rounds: list, policy, simulate, overrides, compare, run, pre-publish check, publish (T2). */
 import type { RoundSummary } from '@pareto/parking/contract';
 import type { Round, RoundOverride } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
@@ -55,11 +55,10 @@ export const roundRoutes: Handlers = {
     const r = svc.round(params.id);
     const trial: Round = { ...clone(r), ...(body?.capacity !== undefined ? { capacity: body.capacity } : {}), ...(body?.policy ? { policy: body.policy } : {}), ...(body?.overrides ? { overrides: body.overrides } : {}) };
     if (!(trial.capacity >= 0)) badRequest('capacity must be 0 or more');
-    const reqs = svc.roundRequests(r);
-    const ctx = svc.ctx(reqs);
-    const result = r.kind === 'daily' ? engine.runDailyRound(r.covers.from, trial, reqs, ctx) : engine.runTieredRound(trial, reqs, ctx);
+    const result = svc.computeRound(trial);
+    // Against what the round holds now (the stored run, or the published result), else the run before it.
     const against = r.result ?? svc.db.get('roundHistory', r.id)?.previous ?? null;
-    return { round: { ...trial, result, status: r.status === 'published' ? 'published' : 'simulated' }, diff: against ? engine.diffResults(against, result) : null };
+    return { round: { ...trial, result, status: r.status === 'published' ? 'published' : 'simulated' }, diff: against ? engine.diffResults(against, result) : null, simulationId: result.simulationId! };
   },
   'POST /api/rounds/:id/overrides': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who);
@@ -97,8 +96,18 @@ export const roundRoutes: Handlers = {
     svc.deskWrite(who);
     return svc.runRound(svc.round(params.id));
   },
-  'POST /api/rounds/:id/publish': ({ svc, who, params }) => {
+  'GET /api/rounds/:id/prepublish': ({ svc, who, params }) => {
+    svc.deskRead(who);
+    return svc.prepublish(svc.round(params.id));
+  },
+  'POST /api/rounds/:id/publish': ({ svc, who, params, body }) => {
     svc.deskWrite(who);
-    return svc.publishRound(svc.round(params.id));
+    const r = svc.round(params.id);
+    if (r.status === 'published') conflict('published', 'The round is already published');
+    // The clock publishes daily rounds at their run time (15:00 the working day before).
+    if (r.kind === 'daily') conflict('dailyByClock', 'A daily round is published by the clock at its run time');
+    const check = svc.prepublish(r);
+    if (!check.clear && !body?.confirmOpenItems) conflict('openItems', `${check.items.length} open item(s) in the pre-publish check: clear them or confirm to publish anyway`);
+    return svc.publishRound(r, body ?? {});
   },
 };
