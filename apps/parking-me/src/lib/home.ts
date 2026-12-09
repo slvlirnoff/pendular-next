@@ -150,8 +150,17 @@ export interface LegRow {
 
 const TRANSIT = new Set(['rail', 'bus', 'tram', 'metro', 'boat', 'funicular', 'cableway']);
 
-export function legRows(trip: ShownTrip, arriveBy?: string): LegRow[] {
-  const rows: LegRow[] = trip.legs.map((l) => {
+/** Paths names a coordinate end "START" or "END": the screen says home and the site instead. */
+const RAW_END = /^(start|end|)$/i;
+export function placeName(name: string | undefined, fallback: string | undefined): string {
+  return name && !RAW_END.test(name.trim()) ? name : (fallback ?? name ?? '');
+}
+
+export function legRows(trip: ShownTrip, arriveBy?: string, names: { home?: string; site?: string } = {}): LegRow[] {
+  const n = trip.legs.length;
+  const rows: LegRow[] = trip.legs.map((l0, i) => {
+    // Only the ends of the trip can be raw coordinates: the last stop is the site, the first start is home.
+    const l = { ...l0, to: { ...l0.to, name: placeName(l0.to.name, i === n - 1 ? names.site : names.home) } };
     const transit = TRANSIT.has(l.mode);
     const details: LegRow['details'] = [{ key: 'm.leg.min', params: { n: l.durationMin } }];
     if (!transit && l.distanceM && l.mode !== 'walk') details.push({ key: 'm.leg.km', params: { n: Math.round(l.distanceM / 100) / 10 } });
@@ -171,7 +180,7 @@ export function legRows(trip: ShownTrip, arriveBy?: string): LegRow[] {
   const last = trip.legs[trip.legs.length - 1];
   rows.push({
     time: clock(trip.arrival),
-    title: { key: 'm.leg.arrive', params: { to: last?.to.name ?? '' } },
+    title: { key: 'm.leg.arrive', params: { to: placeName(last?.to.name, names.site) } },
     details: arriveBy ? [{ key: 'm.leg.neededBy', params: { time: arriveBy } }] : [],
     delay: 0,
     cancelled: false,
@@ -190,8 +199,10 @@ export function matchNote(mode: HomeMode, day: Pick<HomeDay, 'holding' | 'chips'
   const price = chip?.priceChf;
   const h = day.holding;
   if (mode === held) {
-    if (h.kind === 'space') return { key: 'm.note.space', params: { space: h.space ?? '' } };
-    if (h.kind === 'booking') return { key: 'm.note.booking', params: { space: h.space ?? '' } };
+    if (h.kind === 'space') return h.space ? { key: 'm.note.space', params: { space: h.space } } : { key: 'm.note.spaceNoNumber', params: {} };
+    if (h.kind === 'booking') return h.space ? { key: 'm.note.booking', params: { space: h.space } } : { key: 'm.note.bookingNoNumber', params: {} };
+    if (h.kind === 'requested') return { key: 'm.note.requested', params: {} };
+    if (h.kind === 'waitlisted') return { key: 'm.note.waitlisted', params: {} };
     if (h.kind === 'released') return { key: 'm.note.released', params: {} };
     if (h.kind === 'ptSubsidy') return { key: 'm.note.ptSubsidy', params: {} };
     return { key: 'm.note.none', params: {} };
@@ -236,4 +247,70 @@ export function paretoHref(lang: string, from: End, to: End, window: { from: str
   const place = (p: End) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)},${p.name}`;
   const q = new URLSearchParams({ h: place(from), w: place(to), a: `${window.from.replace(':', '')}-${window.to.replace(':', '')}` });
   return `${base}/${lang}/?${q}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// What the person holds that day, in words (T4)
+// ---------------------------------------------------------------------------------------------
+
+export interface HoldLine {
+  key: string;
+  params: Record<string, string | number>;
+  /** Values that are days (YYYY-MM-DD), written by the screen as {d0}, {d1}. */
+  dates?: string[];
+}
+
+export interface HoldingText {
+  main: HoldLine;
+  /** Smaller lines under it: until when, what it brings, what happens next. */
+  sub: HoldLine[];
+  /** Pill: the holding's kind. */
+  pill: DayHolding['kind'];
+  strong: boolean;
+}
+
+export interface HoldSettings {
+  dailyRoundAt: string;
+  leftoversUntil: string;
+  releaseCreditChf: number;
+  releaseCreditOnlyWhenRebooked: boolean;
+}
+
+/** The working day before a date, weekends skipped. */
+const dayBefore = (date: string): string => {
+  let ms = Date.parse(`${date}T12:00:00Z`) - 86400000;
+  while ([0, 6].includes(new Date(ms).getUTCDay())) ms -= 86400000;
+  return new Date(ms).toISOString().slice(0, 10);
+};
+
+/**
+ * One current sentence for the day: the space, the booking (and its number), a release (until when
+ * it can be taken back, the credit), a day asked and when it is decided, a place on the waitlist.
+ */
+export function holdingText(day: Pick<HomeDay, 'date' | 'holding' | 'actions'>, today: string, s: HoldSettings, carPark: string): HoldingText {
+  const h = day.holding;
+  const strong = h.kind === 'space' || h.kind === 'booking';
+  const base = { pill: h.kind, strong };
+  switch (h.kind) {
+    case 'space':
+      return { ...base, main: h.space ? { key: 'm.hold.space', params: { space: h.space, carPark } } : { key: 'm.hold.spaceNoNumber', params: { carPark } }, sub: [] };
+    case 'booking':
+      return { ...base, main: h.space ? { key: 'm.hold.booking', params: { space: h.space, carPark } } : { key: 'm.hold.bookingNoNumber', params: { carPark } }, sub: [{ key: 'm.hold.bookingSub', params: {} }] };
+    case 'released': {
+      const credit: HoldLine = { key: s.releaseCreditOnlyWhenRebooked ? 'm.hold.creditIfRebooked' : 'm.hold.credit', params: { chf: s.releaseCreditChf } };
+      const canTakeBack = day.actions.includes('undoRelease');
+      const until: HoldLine = day.date <= today ? { key: 'm.hold.takeBackToday', params: { time: s.leftoversUntil } } : { key: 'm.hold.takeBackUntil', params: { time: s.dailyRoundAt }, dates: [dayBefore(day.date)] };
+      return { ...base, main: { key: canTakeBack ? 'm.hold.releasedBefore' : 'm.hold.releasedAfter', params: {} }, sub: canTakeBack ? [until, credit] : [credit] };
+    }
+    case 'requested': {
+      const at = local(h.decidedAt);
+      return { ...base, main: { key: 'm.hold.requested', params: { carPark, time: at.slice(11, 16) }, dates: [at.slice(0, 10)] }, sub: [{ key: 'm.hold.requestedSub', params: {} }] };
+    }
+    case 'waitlisted':
+      return { ...base, main: h.position ? { key: 'm.hold.waitlisted', params: { n: h.position, carPark } } : { key: 'm.hold.waitlistedNoPos', params: { carPark } }, sub: [{ key: 'm.hold.waitlistedSub', params: {} }] };
+    case 'ptSubsidy':
+      return { ...base, main: { key: 'm.hold.ptSubsidy', params: {} }, sub: [] };
+    default:
+      return { ...base, main: { key: 'm.hold.none', params: {} }, sub: [] };
+  }
 }

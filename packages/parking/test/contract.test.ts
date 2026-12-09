@@ -35,6 +35,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/desk/decide': { requestIds: [req.id], decision: 'grant', reason: 'ok' },
     'PUT /api/rounds/:id/policy': round.policy,
     'POST /api/rounds/:id/simulate': { capacity: 192 },
+    'POST /api/rounds/:id/publish': { confirmOpenItems: true },
     'POST /api/rounds/:id/overrides': { employeeId: ines, action: 'pinIn', reason: 'test' },
     'POST /api/offers': { ...offer, id: undefined },
     'PUT /api/offers/:id': offer,
@@ -124,6 +125,18 @@ describe('contract', () => {
       if (r.key === 'POST /api/me/releases') made.release = (res.body as { id: string }[])[0]!.id;
       expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
     }
+  });
+
+  it('mock mode reads endedOn as the last day a grant runs, like the API', async () => {
+    // Léa's permit ends on 13 Dec (a switch on the 14th): held up to and including the 13th.
+    const lea = fx.seed.grants.find((g) => g.employeeId === 'E-0002' && g.offerId === 'yearly-permit')!;
+    const ended = { ...fx, seed: { ...fx.seed, grants: fx.seed.grants.map((g) => (g.id === lea.id ? { ...g, endedOn: '2026-12-13' } : g)) } };
+    const held = async (f: typeof fx, d: string) => {
+      const res = await createFixtureApi(f).handle({ method: 'GET', url: `/api/occupancy?carParkId=lhq-garage&from=${d}&to=${d}`, headers: { 'x-demo-user': 'desk-mobility' } });
+      return (res.body as { cells: { poolId: string; granted: number; date: string }[] }).cells.filter((c) => c.poolId === lea.poolId && c.date === d)[0]!.granted;
+    };
+    expect(await held(ended, '2026-12-11')).toBe(await held(fx, '2026-12-11'));
+    expect(await held(ended, '2026-12-14')).toBe((await held(fx, '2026-12-14')) - 1);
   });
 
   it('the typed client works over the fixture API', async () => {

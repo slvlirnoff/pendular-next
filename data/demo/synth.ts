@@ -222,11 +222,15 @@ function companyFile(): CompanyFile {
       id: 'carpool',
       type: 'carpool',
       name: { fr: 'Place covoiturage', en: 'Carpool space' },
-      description: { fr: 'Une place réservée à moitié prix, partagée par 2 à 4 collègues. Accordée quand tous confirment.', en: 'A reserved space at half price, shared by 2 to 4 colleagues. Granted when all confirm.' },
+      description: {
+        fr: 'Une place réservée pour un équipage de 2 à 4 collègues, le prix partagé à parts égales. Vous choisissez vos partenaires ; la place est accordée quand tous ont confirmé.',
+        en: 'One reserved space for a crew of 2 to 4 colleagues, the price split evenly. You pick your partners; the space is granted once they all confirm.',
+      },
       carParkIds: ['lhq-garage'],
-      eligibility: { all: [{ field: 'carpoolConfirmed', op: 'isTrue' }] },
+      // Open to everyone: a confirmed crew is what the request leads to, not a condition to ask (A7-04).
+      eligibility: null,
       exclusivityGroupId: permitGroup,
-      price: { unit: 'month', chf: 55, note: { fr: 'Moitié prix, partagé', en: 'Half price, shared' } },
+      price: { unit: 'month', chf: 55, note: { fr: 'Par place, partagé dans l’équipage', en: 'Per space, split in the crew' } },
       process: 'instant',
       calendar: { period: 'calendarYear' },
       declaredFields: ['carpoolConfirmed', 'hasPlate'],

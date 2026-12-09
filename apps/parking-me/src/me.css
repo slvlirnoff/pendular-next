@@ -80,6 +80,13 @@
 .me-score { display: flex; flex-direction: column; gap: 4px; }
 .me-score-row { display: grid; grid-template-columns: 1fr 80px 44px; gap: 8px; align-items: center; font-size: 12px; }
 .me-score-row > .pd-k { text-align: right; }
+/* T4: one current sentence per request, the desk's words, confirm before cancelling */
+.me-req-now { font-weight: 500; }
+.me-req-reason { border-left: 3px solid var(--accent-tint-strong); padding-left: 8px; }
+.me-confirm { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 8px; background: var(--signal-tint); }
+.pd-btn.danger { color: var(--signal); border-color: currentColor; }
+.me-status-sub { display: block; font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+.me-day.asked { background: var(--surface); color: var(--accent-dark); border: 1px dashed var(--accent); }
 
 /* T11 proof upload: what was sent */
 .me-up-ok { color: var(--success); }
