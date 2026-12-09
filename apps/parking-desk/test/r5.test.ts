@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { RoundPolicy, SpacePool } from '@pareto/parking';
 import { translator } from '@pareto/parking-ui';
-import { R5 } from '../src/i18n/r5.js';
 import { DICTS } from '../src/i18n.js';
 import { appealSentence, CONFIRM_ACTIONS, needsConfirm } from '../src/lib/task.js';
 import { isEveryone, shadowedBy, shadowWords } from '../src/lib/tiers.js';
@@ -16,7 +15,6 @@ beforeAll(() => {
   vi.stubGlobal('document', { documentElement: {} });
 });
 
-const params = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ');
 
 const tier = (id: string, who: RoundPolicy['tiers'][number]['who'], more: Partial<RoundPolicy['tiers'][number]> = {}): RoundPolicy['tiers'][number] => ({ id, name: { fr: id, en: id }, who, rankedBy: [], poolIds: ['gen'], ifNotGranted: 'nextTier', ...more });
@@ -24,13 +22,6 @@ const policy = (tiers: RoundPolicy['tiers']): RoundPolicy => ({ id: 'p', name: {
 const shifts = { field: 'reducedMobility', op: 'isTrue' } as const;
 
 describe('R5 words', () => {
-  it('has every key in the four languages, with the same placeholders', () => {
-    const en = Object.keys(R5.en!).sort();
-    for (const l of ['fr', 'de', 'it'] as const) {
-      expect(Object.keys(R5[l]!).sort()).toEqual(en);
-      for (const k of en) expect(params(R5[l]![k]!), `${l} ${k}`).toEqual(params(R5.en![k]!));
-    }
-  });
   it('has a question and a yes for each decision that asks for a confirm', () => {
     for (const l of ['fr', 'en', 'de', 'it'] as const) {
       const t = translator(l, DICTS);

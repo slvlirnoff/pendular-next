@@ -57,7 +57,7 @@ describe('parking API: shell and contract', () => {
       const res = await call('GET', path, r.path.startsWith('/api/me') ? 'E-0001' : DESK);
       expect(res.status, `${r.key} → ${JSON.stringify(res.body).slice(0, 200)}`).toBe(200);
     }
-  });
+  }, 30_000); // every GET route in one test: ~3 s here, over 5 s under load on WSL
 
   it('answers 400 to a body that is not JSON, 404 outside the contract', async () => {
     const { app } = client();
@@ -72,6 +72,7 @@ describe('parking API: shell and contract', () => {
 
   it('keeps desk data from employees and changes from read-only desk users', async () => {
     expect((await call('GET', '/api/desk/inbox', 'E-0001')).status).toBe(403);
+    expect((await call('GET', '/api/me/carpool-invitations', DESK)).status).toBe(401);
     expect((await call('POST', '/api/desk/decide', 'desk-hr', { requestIds: [MARCO_CHECK], decision: 'grant' })).status).toBe(403);
     expect((await call('POST', '/api/desk/decide', null, { requestIds: [MARCO_CHECK], decision: 'grant' })).status).toBe(401);
     expect((await call('GET', '/api/me/home', DESK)).status).toBe(401);

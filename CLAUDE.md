@@ -33,7 +33,6 @@ pnpm install
 pnpm dev:parking                 # API :8789 + desk :5177 + employee :5178 (runs demo:synth if data missing)
 pnpm demo:synth                  # regenerate synthetic data/demo files (skips files marked "recorded")
 pnpm vitest run packages/parking apps/parking-api apps/parking-desk apps/parking-me   # parking tests (~10 s)
-pnpm vitest run packages/parking -u                                                    # update the insights snapshot
 tsc -p packages/parking && tsc -p packages/parking-ui && tsc -p apps/parking-api \
   && pnpm --filter @pareto/parking-desk typecheck && pnpm --filter @pareto/parking-me typecheck   # parking typecheck
 pnpm test / pnpm typecheck       # whole repo

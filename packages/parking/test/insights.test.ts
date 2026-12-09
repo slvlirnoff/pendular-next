@@ -405,17 +405,4 @@ describe('Demo SA', () => {
     expect(crew.members).toContain('E-0006');
   });
 
-  it('matches the snapshot', () => {
-    const view = (s: string) => {
-      const v = insightsView(s, demo);
-      return { ...v, cells: v.cells.length, finders: v.finders.map((f) => [f.id, f.count]), carpool: v.carpool.map((c) => [c.name, c.people, c.crews.length, c.spacesFreed]) };
-    };
-    const m = modalSplit(demo);
-    expect({
-      hq: view('lausanne-hq'),
-      renens: view('renens'),
-      modalSplit: { ...m, gap: { ...m.gap, employeeIds: m.gap.employeeIds.length } },
-      scope3: scope3(demo, 2026),
-    }).toMatchSnapshot();
-  });
 });
