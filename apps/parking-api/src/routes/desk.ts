@@ -98,7 +98,7 @@ function asked(svc: Service, r: ParkingRequest) {
   const price = offer.price ? (cp ? offer.price.byCarPark?.[cp] : undefined) ?? offer.price.chf : undefined;
   const proof = r.proofs.find((p) => p.amountChf !== undefined)?.amountChf;
   const subsidy = offer.subsidy ? (offer.subsidy.fixedChf ?? (proof !== undefined && offer.subsidy.capChf !== undefined ? Math.min(proof, offer.subsidy.capChf) : offer.subsidy.capChf)) : undefined;
-  return askedOf(r, offer, (id) => nameOfId(svc, id), proof ?? subsidy ?? price);
+  return askedOf(r, offer, (id) => nameOfId(svc, id), proof ?? subsidy ?? price, r.crewId ? svc.db.get('crews', r.crewId) : undefined);
 }
 
 function place(svc: Service, r: ParkingRequest) {

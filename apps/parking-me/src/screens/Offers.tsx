@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { CompanySetup, MyOffer, ProofInput } from '@pareto/parking/contract';
 import { routeOf, type DocumentKind } from '@pareto/parking';
 import { formatChf, href, Show, useApi, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
-import { askWhere, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, givesUpFrom, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
+import { askWhere, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
 import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 import { ProofField } from '../lib/upload.js';
 
@@ -215,6 +215,12 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
   const [tried, setTried] = useState(false);
   const { busy, error, run } = useAct();
   const grants = useRoute('GET /api/me/grants', {});
+  const vres = useRoute('GET /api/me/vehicles', {});
+  const vehicles = vres.state === 'ok' ? vres.data : [];
+  // K3: the declared car fills the plate once the vehicles load.
+  useEffect(() => {
+    if (vres.state === 'ok' && !f.plate && o.declaredFields.includes('hasPlate')) setF((x) => ({ ...x, plate: firstPlate(vres.data) }));
+  }, [vres.state]);
   const pick = canPickStart(o) && !!m.earliestStart;
   const giving = givesUpFrom(m, grants.state === 'ok' ? grants.data : [], pick ? f.start : undefined);
   const tick = needsTick(m, giving);
@@ -247,7 +253,9 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       }}
     >
       <b>{t('m.form.title', { name: l(o.name) })}</b>
-      {o.carParkIds.length > 1 ? (
+      {ranksCarParks(o) ? (
+        <CarParkRanking o={o} co={co} prefs={f.carParkPrefs} onChange={(carParkPrefs) => set({ carParkPrefs, carParkId: carParkPrefs[0] ?? '' })} />
+      ) : o.carParkIds.length > 1 ? (
         <label>
           <span>{t('m.form.carPark')}</span>
           <select className="pd-select" value={f.carParkId} onChange={(e) => set({ carParkId: e.target.value })}>
@@ -279,8 +287,30 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       {o.declaredFields.includes('hasPlate') ? (
         <label>
           <span>{t('m.form.plate')}</span>
-          <input value={f.plate} placeholder="VD 123456" onChange={(e) => set({ plate: e.target.value })} autoComplete="off" />
-          <small className="pd-k">{t('m.form.plateHelp')}</small>
+          {vehicles.length && vehicles.some((v) => v.plate === f.plate) ? (
+            <select className="pd-select" value={f.plate} onChange={(e) => set({ plate: e.target.value })}>
+              {vehicles.map((v) => (
+                <option key={v.plate} value={v.plate}>
+                  {t('m.veh.line', { plate: v.plate, kind: t(`m.veh.kind.${v.kind}`) })}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input value={f.plate} placeholder="VD 123456" onChange={(e) => set({ plate: e.target.value })} autoComplete="off" />
+          )}
+          <small className="pd-k">
+            {t(vehicles.length ? 'm.form.plateFromVehicles' : 'm.form.plateHelp')} <a href={`${href('commute')}#vehicles`}>{t('m.form.plateEdit')}</a>
+          </small>
+        </label>
+      ) : null}
+      {showsEvWish(o, vehicles) ? (
+        <label className="me-check">
+          <input type="checkbox" checked={f.ev} onChange={(e) => set({ ev: e.target.checked })} />
+          <span>
+            {t('m.wish.ev')}
+            <br />
+            <small className="pd-k">{t('m.wish.evHelp')}</small>
+          </span>
         </label>
       ) : null}
       {o.declaredFields.includes('dependants') ? (
@@ -293,16 +323,14 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       {o.declaredFields.includes('reducedMobility') ? (
         <label className="me-check">
           <input type="checkbox" checked={f.reducedMobility} onChange={(e) => set({ reducedMobility: e.target.checked })} />
-          <span>{t('m.form.reducedMobility')}</span>
+          <span>
+            {t('m.form.reducedMobility')}
+            <br />
+            <small className="pd-k">{t('m.wish.rmHelp')}</small>
+          </span>
         </label>
       ) : null}
-      {o.type === 'carpool' ? (
-        // K2: no staff list. Passengers are invited after sending, from opted-in colleagues on the way.
-        <fieldset>
-          <legend>{t('m.form.partners')}</legend>
-          <small className="pd-k">{t('m.form.partnersHelp')}</small>
-        </fieldset>
-      ) : null}
+      {o.type === 'carpool' ? <CarpoolFormNote /> : null}
       {o.type === 'bikeSubsidy' ? (
         <>
           <fieldset>
@@ -370,5 +398,62 @@ function Sent({ text }: { text: string }) {
       <a href={href('requests')}>{t('m.form.seeRequests')}</a>
       <a href={href('offers')}>{t('m.offers.title')}</a>
     </section>
+  );
+}
+
+/** K3: car parks in order of preference; the round gives the first with room at the person's rank. */
+function CarParkRanking({ o, co, prefs, onChange }: { o: MyOffer['offer']; co: CompanySetup; prefs: string[]; onChange(p: string[]): void }) {
+  const { t, lang } = useI18n();
+  return (
+    <fieldset>
+      <legend>{t('m.wish.carParks')}</legend>
+      <ol className="me-ul" style={{ gap: 6 }}>
+        {prefs.map((id, i) => {
+          const cp = co.carParks.find((c) => c.id === id);
+          const chf = o.price?.byCarPark?.[id];
+          return (
+            <li key={id}>
+              <span className="me-row" style={{ justifyContent: 'space-between' }}>
+                <span>
+                  {cp?.name ?? id}
+                  {chf != null ? <span className="pd-k"> · {formatChf(chf, lang)}</span> : null}
+                </span>
+                <span className="me-row">
+                  <button type="button" className="pd-btn" style={{ minHeight: 30, padding: '2px 10px' }} disabled={i === 0} aria-label={t('m.wish.up', { name: cp?.name ?? id })} onClick={() => onChange(moveCarPark(prefs, id, -1))}>
+                    ↑
+                  </button>
+                  <button type="button" className="pd-btn" style={{ minHeight: 30, padding: '2px 10px' }} disabled={i === prefs.length - 1} aria-label={t('m.wish.down', { name: cp?.name ?? id })} onClick={() => onChange(moveCarPark(prefs, id, 1))}>
+                    ↓
+                  </button>
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <small className="pd-k">{t('m.wish.carParksHelp')}</small>
+    </fieldset>
+  );
+}
+
+/** K3: the carpool permit is for a driver who opted in; passengers are invited after sending. */
+function CarpoolFormNote() {
+  const { t } = useI18n();
+  const profile = useRoute('GET /api/me/carpool/profile', {});
+  const p = profile.state === 'ok' ? profile.data : null;
+  const driver = !!p?.optedIn && p.role !== 'passenger' && !!p.plate;
+  return (
+    <fieldset>
+      <legend>{t('m.form.partners')}</legend>
+      {driver ? (
+        <small className="pd-k">
+          {t('m.form.partnersHelp')} <a href={href('carpool')}>{t('m.cpp.seeMatches')}</a>
+        </small>
+      ) : (
+        <div className="pd-banner">
+          {t('m.wish.carpoolFirst')} <a href={`${href('commute')}#carpool-profile`}>{t('m.crew.optIn')}</a>
+        </div>
+      )}
+    </fieldset>
   );
 }

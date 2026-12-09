@@ -282,9 +282,10 @@ export function carpoolOps(st: CarpoolStore) {
       }
       const ids = new Set(due.map((p) => p.employeeId));
       st.putCrew({ ...crew, passengers: crew.passengers.map((p) => (ids.has(p.employeeId) ? { ...p, remindedAt: st.now } : p)) });
+      // T14: the driver's history shows people who have not accepted as first name and initial.
       const names = [...ids].map((id) => {
         const e = st.employee(id);
-        return e ? `${e.firstName} ${e.lastName}` : id;
+        return e ? displayNameOf(e) : id;
       });
       const next = event(r, { by, kind: 'reminded', text: `Reminded ${names.join(', ')}`, say: { key: 'reminded', params: { names: names.join(', ') } } });
       st.putRequest(next);

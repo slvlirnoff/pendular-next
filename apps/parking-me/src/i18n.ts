@@ -3,9 +3,11 @@ import { STATUS_DICTS } from './i18n-status.js';
 import { ROUTE_DICTS } from './i18n-route.js';
 import { CARPOOL_DICTS } from './i18n-carpool.js';
 import { QUOTA_DICTS } from './i18n-quota.js';
+import { EMPLOYMENT_DICTS } from './i18n-employment.js';
 import { CARD_DICTS } from './i18n-cards.js';
 import { ADDRESS_DICTS } from './i18n-address.js';
 import { MESSAGE_DICTS } from './i18n-messages.js';
+import { K3_DICTS } from './i18n-k3.js';
 
 /**
  * The employee front's words. Keys: m.tab.* tabs, m.<screen>.* screens, m.leg.* trip lines,
@@ -14,7 +16,7 @@ import { MESSAGE_DICTS } from './i18n-messages.js';
  */
 const en = {
   'm.tab.home': 'Home', 'm.tab.commute': 'Commute', 'm.tab.offers': 'Offers', 'm.tab.book': 'Book', 'm.tab.requests': 'Requests',
-  'm.persona': 'Demo person',
+  'm.persona': 'Demo person', 'm.personaDemoOnly': 'Demo only: switch person',
   'm.hello': 'Hello {name}', 'm.today': 'Today', 'm.tomorrow': 'Tomorrow', 'm.todayIs': 'Today, {date}', 'm.tomorrowIs': 'Tomorrow, {date}', 'm.arriveBy': 'Arrive by {time}',
   'm.survey': 'Mobility survey, 5 minutes',
   'm.holding.space': 'Your space', 'm.holding.released': 'Released', 'm.holding.booking': 'Booked', 'm.holding.ptSubsidy': 'PT pass', 'm.holding.none': 'No space',
@@ -84,7 +86,7 @@ export type MeKey = keyof typeof en;
 
 const fr: Record<MeKey, string> = {
   'm.tab.home': 'Accueil', 'm.tab.commute': 'Trajet', 'm.tab.offers': 'Offres', 'm.tab.book': 'Réserver', 'm.tab.requests': 'Demandes',
-  'm.persona': 'Personne de démo',
+  'm.persona': 'Personne de démo', 'm.personaDemoOnly': 'Démo seulement : changer de personne',
   'm.hello': 'Bonjour {name}', 'm.today': "Aujourd'hui", 'm.tomorrow': 'Demain', 'm.todayIs': "Aujourd'hui, {date}", 'm.tomorrowIs': 'Demain, {date}', 'm.arriveBy': 'Arrivée avant {time}',
   'm.survey': 'Enquête mobilité, 5 minutes',
   'm.holding.space': 'Votre place', 'm.holding.released': 'Libérée', 'm.holding.booking': 'Réservée', 'm.holding.ptSubsidy': 'Abonnement TP', 'm.holding.none': 'Pas de place',
@@ -152,7 +154,7 @@ const fr: Record<MeKey, string> = {
 
 const de: Record<MeKey, string> = {
   'm.tab.home': 'Start', 'm.tab.commute': 'Arbeitsweg', 'm.tab.offers': 'Angebote', 'm.tab.book': 'Buchen', 'm.tab.requests': 'Anträge',
-  'm.persona': 'Demo-Person',
+  'm.persona': 'Demo-Person', 'm.personaDemoOnly': 'Nur Demo: Person wechseln',
   'm.hello': 'Hallo {name}', 'm.today': 'Heute', 'm.tomorrow': 'Morgen', 'm.todayIs': 'Heute, {date}', 'm.tomorrowIs': 'Morgen, {date}', 'm.arriveBy': 'Ankunft bis {time}',
   'm.survey': 'Mobilitätsumfrage, 5 Minuten',
   'm.holding.space': 'Ihr Platz', 'm.holding.released': 'Freigegeben', 'm.holding.booking': 'Gebucht', 'm.holding.ptSubsidy': 'ÖV-Abo', 'm.holding.none': 'Kein Platz',
@@ -220,7 +222,7 @@ const de: Record<MeKey, string> = {
 
 const it: Record<MeKey, string> = {
   'm.tab.home': 'Home', 'm.tab.commute': 'Tragitto', 'm.tab.offers': 'Offerte', 'm.tab.book': 'Prenota', 'm.tab.requests': 'Richieste',
-  'm.persona': 'Persona demo',
+  'm.persona': 'Persona demo', 'm.personaDemoOnly': 'Solo demo: cambia persona',
   'm.hello': 'Buongiorno {name}', 'm.today': 'Oggi', 'm.tomorrow': 'Domani', 'm.todayIs': 'Oggi, {date}', 'm.tomorrowIs': 'Domani, {date}', 'm.arriveBy': 'Arrivo entro le {time}',
   'm.survey': 'Sondaggio mobilità, 5 minuti',
   'm.holding.space': 'Il suo posto', 'm.holding.released': 'Liberato', 'm.holding.booking': 'Prenotato', 'm.holding.ptSubsidy': 'Abbonamento TP', 'm.holding.none': 'Nessun posto',
@@ -286,5 +288,5 @@ const it: Record<MeKey, string> = {
   'm.barrier.time': 'Tempo di viaggio', 'm.barrier.children': 'Figli', 'm.barrier.schedule': 'Orari di lavoro', 'm.barrier.comfort': 'Comfort', 'm.barrier.cost': 'Costo', 'm.barrier.health': 'Salute', 'm.barrier.weather': 'Meteo', 'm.barrier.other': 'Altro',
 };
 
-// Carpool cards (T3), status words (T4) request cards (R3) and routing words (R2) and quota words (R1) keep their words in their own files.
-export const DICTS: Dicts = { fr: { ...fr, ...CARPOOL_DICTS.fr, ...STATUS_DICTS.fr, ...CARD_DICTS.fr, ...ROUTE_DICTS.fr, ...QUOTA_DICTS.fr, ...ADDRESS_DICTS.fr, ...MESSAGE_DICTS.fr }, en: { ...en, ...CARPOOL_DICTS.en, ...STATUS_DICTS.en, ...CARD_DICTS.en, ...ROUTE_DICTS.en, ...QUOTA_DICTS.en, ...ADDRESS_DICTS.en, ...MESSAGE_DICTS.en }, de: { ...de, ...CARPOOL_DICTS.de, ...STATUS_DICTS.de, ...CARD_DICTS.de, ...ROUTE_DICTS.de, ...QUOTA_DICTS.de, ...ADDRESS_DICTS.de, ...MESSAGE_DICTS.de }, it: { ...it, ...CARPOOL_DICTS.it, ...STATUS_DICTS.it, ...CARD_DICTS.it, ...ROUTE_DICTS.it, ...QUOTA_DICTS.it, ...ADDRESS_DICTS.it, ...MESSAGE_DICTS.it } };
+// Carpool cards (T3), status words (T4) request cards (R3) and routing words (R2) and quota words (R1) employment words (T13) and K3 words keep their words in their own files.
+export const DICTS: Dicts = { fr: { ...fr, ...CARPOOL_DICTS.fr, ...STATUS_DICTS.fr, ...CARD_DICTS.fr, ...ROUTE_DICTS.fr, ...QUOTA_DICTS.fr, ...ADDRESS_DICTS.fr, ...MESSAGE_DICTS.fr, ...EMPLOYMENT_DICTS.fr, ...K3_DICTS.fr }, en: { ...en, ...CARPOOL_DICTS.en, ...STATUS_DICTS.en, ...CARD_DICTS.en, ...ROUTE_DICTS.en, ...QUOTA_DICTS.en, ...ADDRESS_DICTS.en, ...MESSAGE_DICTS.en, ...EMPLOYMENT_DICTS.en, ...K3_DICTS.en }, de: { ...de, ...CARPOOL_DICTS.de, ...STATUS_DICTS.de, ...CARD_DICTS.de, ...ROUTE_DICTS.de, ...QUOTA_DICTS.de, ...ADDRESS_DICTS.de, ...MESSAGE_DICTS.de, ...EMPLOYMENT_DICTS.de, ...K3_DICTS.de }, it: { ...it, ...CARPOOL_DICTS.it, ...STATUS_DICTS.it, ...CARD_DICTS.it, ...ROUTE_DICTS.it, ...QUOTA_DICTS.it, ...ADDRESS_DICTS.it, ...MESSAGE_DICTS.it, ...EMPLOYMENT_DICTS.it, ...K3_DICTS.it } };

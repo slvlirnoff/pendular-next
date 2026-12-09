@@ -62,6 +62,8 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
       const monthly = per === 'year' ? g.subsidyChf / 12 : g.subsidyChf;
       amount = (monthly * n) / days;
       basis = per === 'year' ? `${fmtChf(g.subsidyChf)} a year` : `${fmtChf(g.subsidyChf)} a month`;
+      // T13: a leaver's (or joiner's) part month says how many days it pays.
+      if (n < days) basis += `, ${n}/${days} days`;
     }
     lines.push({ month, kind, chf: -chf(amount), employeeId: g.employeeId, costCentre: cc(g.employeeId), ref: g.id, basis });
   }

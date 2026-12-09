@@ -34,6 +34,9 @@ import type {
   TripFile,
 } from '../../packages/parking/src/fixtures.js';
 import { DEMO_DATES, PERSONAS, withProfiles, type ProfilesFile } from '../../packages/parking/src/fixtures.js';
+import { applyLeavers, employmentPlan } from './employment.js';
+import { leaverEffects } from '../../packages/parking/src/engine/employment.js';
+import type { EmploymentFile } from '../../packages/parking/src/fixtures.js';
 import { carpoolPlan, declaredProfiles } from './profiles.js';
 import { contextFromFixtures, evaluate, featuredFree, NOTE, runTieredRound, spareFree, subjectFor } from '../../packages/parking/src/process.js';
 import { DEFAULT_SLOT_TYPES } from '../../packages/parking/src/config.js';
@@ -1180,7 +1183,7 @@ function sofiaCrewOf(request: ParkingRequest, passengers: EmployeeId[], byId: Ma
   ];
 }
 
-function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile, seed: number): SeedFile {
+function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile, seed: number, leavers?: EmploymentFile): SeedFile {
   const rnd = mulberry32(seed + 1);
   const byId = new Map(people.employees.map((e) => [e.id, e]));
   const rec = new Map(records.map((r) => [r.employeeId, r]));
@@ -1331,6 +1334,17 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     if (!r) continue;
     roundReqs.delete(empId);
     requests.splice(requests.indexOf(r), 1);
+  }
+  // T13: the round runs on the requests as the leavers left them (closed, or cut to the last day).
+  for (const x of leavers?.employment ?? []) {
+    if (!x.to) continue;
+    const fx = leaverEffects({ id: x.employeeId, employment: { to: x.to } }, { grants, requests, bookings: [] }, GENERATED_AT, GENERATED_AT.slice(0, 10));
+    for (const r of fx.requests) {
+      requests[requests.findIndex((q) => q.id === r.id)] = r;
+      if (roundReqs.get(r.employeeId)?.id !== r.id) continue;
+      if (r.status === 'cancelled') roundReqs.delete(r.employeeId);
+      else roundReqs.set(r.employeeId, r);
+    }
   }
   round.result = runTieredRound(round, [...roundReqs.values()], ctx);
   const tiers = round.result.tiers;
@@ -1557,14 +1571,22 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
   const staff = recordedEmployees ? { ...people, employees: recordedEmployees.employees, personas: recordedEmployees.personas } : people;
   const staffRecords = recordedCommutes?.records ?? records;
   const profiles: ProfilesFile = { ...header('Declared by employees (K5): vehicles and carpool opt-in profiles, made by data/demo/profiles.ts on the staff and car routes on disk.'), profiles: declaredProfiles(staff.employees, staffRecords) };
+  // Once the staff and commutes are recorded (data/demo/record.ts), the seed is made on them,
+  // so requests, grants and the round fit the recorded figures.
+  const declared = withProfiles({ ...employees, employees: staff.employees }, profiles).employees;
+  // T13: leavers and joiners are picked on the seed as made without them; then the seed is made
+  // again with their last days (the 2027 round runs without the closed request), and each leaver's
+  // last day applied to it.
+  const first = makeSeed({ ...staff, employees: declared }, staffRecords, company, seed);
+  const employment = employmentPlan(declared, staffRecords, first, header('HR first and last working days (T13): joiners and leavers, made by data/demo/employment.ts on the seed.'));
+  const made = makeSeed({ ...staff, employees: declared }, staffRecords, company, seed, employment);
   const files: Record<string, unknown> = {
     'company.json': company,
     'employees.json': employees,
     'commutes.json': commutes,
-    // Once the staff and commutes are recorded (data/demo/record.ts), the seed is made on them,
-    // so requests, grants and the round fit the recorded figures.
-    'seed.json': makeSeed({ ...staff, employees: withProfiles({ ...employees, employees: staff.employees }, profiles).employees }, staffRecords, company, seed),
+    'seed.json': applyLeavers(made, employment, GENERATED_AT),
     'profiles.json': profiles,
+    'employment.json': employment,
   };
   for (const s of ['lausanne-hq', 'renens'] as const) files[`hectares-${s}.json`] = makeHectares(grid, s, opts.hectareRadiusKm ?? 15);
   for (const persona of PERSONAS) {

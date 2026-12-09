@@ -1,5 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
-import { appealStillOpen, isAppealable, offerWindow, splitOverQuota } from '@pareto/parking/contract';
+import { appealStillOpen, isAppealable, offerWindow, splitOverQuota, needsAndWishesOf, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
 import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, DayPart, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -16,6 +16,19 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
 /** The survey window (guess: early November to mid December). */
 const surveyOpen = (year: number) => ({ from: `${year}-11-03`, to: `${year}-12-19` });
+/** T13: how long a joiner's invitation stays open after their first day. */
+const JOINER_SURVEY_DAYS = 30;
+/**
+ * The survey window for a person: the yearly one, or for a joiner whose first day comes after it
+ * opened, from now until 30 days after their first day (they are invited when they arrive).
+ */
+function surveyFor(e: Employee, year: number, today: IsoDate): { open: { from: IsoDate; to: IsoDate }; invitation?: { kind: 'joiner'; startsOn: IsoDate } } {
+  const open = surveyOpen(year);
+  const from = e.employment?.from;
+  if (!from || from < open.from) return { open };
+  const to = addDays(from, JOINER_SURVEY_DAYS);
+  return { open: { from: open.from < today ? open.from : today, to: to > open.to ? to : open.to }, invitation: { kind: 'joiner', startsOn: from } };
+}
 
 function holdingOn(svc: Service, e: Employee, date: IsoDate): DayHolding {
   const g = svc.activeGrants(e.id, date);
@@ -133,6 +146,8 @@ function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBod
     proofs: proofsFrom(svc, e, b.proofs, (i) => `${id}-P${i + 1}`),
     ...(b.plate ? { plate: b.plate } : {}),
     ...(b.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
+    // K3: reduced mobility, EV charging wish, car parks in order (K1 assigns the space from them).
+    ...needsAndWishesOf(e, offer, b),
     inbox: [],
     history: [{ at: svc.now, by: e.id, kind: 'submitted', status: 'submitted' }],
   };
@@ -226,6 +241,16 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
   const sameTime = (r: ParkingRequest) => !asked || !r.period || (r.period.from <= asked.to && asked.from <= r.period.to);
   if (svc.requestsOf(e.id).some((r) => r.offerId === offer.id && isLive(r) && !r.dates?.length && sameTime(r))) conflict('alreadyAsked', 'You already have a request for this offer');
   let switchFrom: ParkingRequest['switchFrom'];
+  // T13: a joiner's offers start on their first day, a leaver's end on their last.
+  if (offer.type === 'occasional' || offer.type === 'visitor') {
+    const outside = (b.dates ?? []).filter((d) => !engine.employedOn(e, d));
+    if (outside.length) conflict('notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
+  } else if (e.employment && offer.type !== 'bikeSubsidy') {
+    const asked = b.period ?? requestPeriod(offer, svc.today());
+    const cut = engine.clampToEmployment(asked, e);
+    if (!cut) conflict('notEmployed', `Outside your contract dates (${e.employment.from ?? '…'} to ${e.employment.to ?? '…'})`);
+    if (cut!.from !== asked.from || cut!.to !== asked.to) b = { ...b, period: cut! };
+  }
   if (offer.type !== 'occasional' && offer.type !== 'visitor') {
     const today = svc.today();
     const period = b.period ?? requestPeriod(offer, today);
@@ -381,7 +406,7 @@ export const meRoutes: Handlers = {
     const site = svc.site(e.siteId);
     // T18: what the desk wrote that the person has not read, and the requests waiting on them.
     const msgs = [...messageCounts(svc, svc.requestsOf(e.id), 'employee').entries()];
-    return { unreadMessages: msgs.reduce((a, [, m]) => a + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out };
+    return { unreadMessages: msgs.reduce((a, [, m]) => a + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out };
   },
 
   'GET /api/me/commute': async ({ svc, who, save }) => {
@@ -405,7 +430,7 @@ export const meRoutes: Handlers = {
     const permit = held.find((g) => g.kind === 'permit');
     if (car && carpool && permit?.priceChf && carpoolOffer) effects.push({ offerId: carpoolOffer.id, sentence: L(`Carpooling halves the permit: ${fmtChf(carpool)} a month instead of ${fmtChf(permit.priceChf)}, plus shared fuel.`, `Le covoiturage divise le macaron par deux : ${fmtChf(carpool)} par mois au lieu de ${fmtChf(permit.priceChf)}, et l’essence partagée.`, `Eine Fahrgemeinschaft halbiert die Bewilligung: ${fmtChf(carpool)} pro Monat statt ${fmtChf(permit.priceChf)}, dazu geteiltes Benzin.`, `Il car pooling dimezza il permesso: ${fmtChf(carpool)} al mese invece di ${fmtChf(permit.priceChf)}, più la benzina condivisa.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
     return {
-      employee: { id: e.id, home: e.home, siteId: e.siteId },
+      employee: { id: e.id, home: e.home, siteId: e.siteId, firstName: e.firstName, lastName: e.lastName },
       record: r,
       pareto: await paretoFor(svc, e, save),
       current: held.some((g) => g.kind === 'carpoolPermit') ? 'carpool' : held.some((g) => g.kind === 'permit') ? 'car' : held.some((g) => svc.db.get('offers', g.offerId)?.type === 'ptSubsidy') ? 'pt' : held.some((g) => svc.db.get('offers', g.offerId)?.type === 'bikeSubsidy') ? 'ebike' : null,
@@ -427,6 +452,7 @@ export const meRoutes: Handlers = {
     const groups = svc.db.all('exclusivityGroups');
     const offers = svc.db.all('offers');
     const earliest = addDays(today, 1);
+    const joinsOn = e.employment?.from;
     return offers
       .filter((o) => o.active && o.siteIds.includes(e.siteId))
       .map((o): MyOffer => {
@@ -454,6 +480,8 @@ export const meRoutes: Handlers = {
           givesUp,
           ...(window ? { window } : {}),
           ...(switchable && givesUp.some((g) => g.grantId) ? { earliestStart: earliest } : {}),
+          // T13: a joiner picks a start from their first day.
+          ...(switchable && joinsOn && joinsOn > earliest ? { earliestStart: joinsOn } : {}),
           ...(price ? { priceLine: price } : {}),
         };
       });
@@ -480,6 +508,16 @@ export const meRoutes: Handlers = {
     const r = svc.request(params.id);
     if (r.employeeId !== e.id) notFound(`request ${params.id}`);
     return carpool(svc).remind(r, e.id, typeof body?.partnerId === 'string' ? body.partnerId : undefined);
+  },
+  // K3: declared vehicles (shared rules in contract/vehicles.ts).
+  'GET /api/me/vehicles': ({ svc, who }) => svc.employeeOf(who).vehicles ?? [],
+  'PUT /api/me/vehicles': ({ svc, who, body }) => {
+    const e = svc.employeeOf(who);
+    const problems = vehiclesProblems(e, body);
+    if (problems.length) badRequest(problems.join('; '));
+    const vehicles = vehiclesAfter(e, body);
+    svc.db.put('employees', { ...e, vehicles });
+    return vehicles;
   },
   'GET /api/me/carpool/profile': ({ svc, who }) => carpool(svc).profile(svc.employeeOf(who)),
   'PUT /api/me/carpool/profile': ({ svc, who, body }) => carpool(svc).saveProfile(svc.employeeOf(who), body),
@@ -647,9 +685,11 @@ export const meRoutes: Handlers = {
     if (r?.parkRail && r.modes.parkRail) alt.push({ mode: 'parkRail', why: L(`${r.modes.parkRail.minutes} min with P+Rail at ${r.parkRail.station}`, `${r.modes.parkRail.minutes} min avec P+Rail à ${r.parkRail.station}`, `${r.modes.parkRail.minutes} Min. mit P+Rail in ${r.parkRail.station}`, `${r.modes.parkRail.minutes} min con P+Rail a ${r.parkRail.station}`) });
     if (r?.modes.ebike && r.modes.ebike.minutes <= 45) alt.push({ mode: 'ebike', why: L(`${r.modes.ebike.minutes} min by e-bike`, `${r.modes.ebike.minutes} min en vélo électrique`, `${r.modes.ebike.minutes} Min. mit dem E-Bike`, `${r.modes.ebike.minutes} min in e-bike`) });
     if (r && r.segment === 'noAlternative') alt.push({ mode: 'carpool', why: L('Colleagues live along your way', 'Des collègues habitent sur votre trajet', 'Kolleginnen und Kollegen wohnen an Ihrem Weg', 'Dei colleghi abitano lungo il suo tragitto') });
+    const { open, invitation } = surveyFor(e, year, svc.today());
     return {
       year,
-      open: surveyOpen(year),
+      open,
+      ...(invitation ? { invitation } : {}),
       answer: svc.db.get('survey', `${e.id}@${year}`) ?? null,
       alternatives: alt,
       levers: [
@@ -665,8 +705,8 @@ export const meRoutes: Handlers = {
   'PUT /api/me/survey': ({ svc, who, body }) => {
     const e = svc.employeeOf(who);
     const year = Number(svc.today().slice(0, 4));
-    const open = surveyOpen(year);
     const today = svc.today();
+    const { open } = surveyFor(e, year, today);
     if (today < open.from || today > open.to) throw new HttpError(409, 'closed', `The survey is open from ${open.from} to ${open.to}`);
     if (!body?.week || typeof body.week !== 'object') badRequest('week is required');
     if (![1, 2, 3, 4, 5].includes(body.satisfaction)) badRequest('satisfaction is 1 to 5');
