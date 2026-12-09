@@ -29,7 +29,7 @@ export function Book() {
             <Show res={grants}>
               {(gs) => {
                 const today = ck.now.slice(0, 10);
-                const permit = gs.find((g) => g.kind === 'permit' && !g.endedOn && g.from <= today && g.to >= today);
+                const permit = gs.find((g) => g.kind === 'permit' && g.from <= today && (g.endedOn ?? g.to) >= today);
                 const mode: BookMode = modeIn === 'release' || modeIn === 'book' ? modeIn : permit ? 'release' : 'book';
                 const siteId = me.state === 'ok' && me.data.kind === 'employee' ? me.data.employee.siteId : undefined;
                 const occasional = offers.state === 'ok' ? offers.data.offers.find((o) => o.type === 'occasional') : undefined;
