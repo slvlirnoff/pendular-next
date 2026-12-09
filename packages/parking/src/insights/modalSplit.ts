@@ -30,7 +30,8 @@ const surveyDays = (p: Person) => Object.values(p.declaredDays).reduce((a, x) =>
 /**
  * Declared mode shares per person-day, extrapolated to everyone: a person who did not answer
  * takes the shares of those who did in the same site, segment and holding (permit or not), then
- * site and holding, then site, with at least `privacyThreshold` answers; else their modelled mode.
+ * site and holding, then site, with at least `privacyThreshold` answers (a sample size here, not
+ * privacy); else their modelled mode.
  * Returns, per person, days a week by mode and where the figure comes from. With `year`, only
  * answers of that survey year count; older answers are treated as no answer.
  */
@@ -231,7 +232,7 @@ export function modalSplitView(ctx: Context, filter: { siteId?: string; departme
     ...(obs ? { observed: obs } : {}),
     gap: {
       count: n,
-      employeeIds: n >= ctx.settings.privacyThreshold ? gapPeople.map((p) => p.employee.id) : [],
+      employeeIds: ctx.ids && n >= ctx.minGroup ? gapPeople.map((p) => p.employee.id) : [],
       sentence: {
         en: `${n} people could take PT in under ${r}× their car time but declare driving`,
         fr: `${n} personnes pourraient prendre les TP en moins de ${r.replace('.', ',')} fois leur temps en voiture mais déclarent rouler`,

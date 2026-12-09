@@ -125,13 +125,12 @@ describe('finders', () => {
   it('could switch: holds a permit and ratio at most 1.3', () => {
     const r = runFinder('couldSwitch', inp);
     expect(r.count).toBe(1);
-    expect(r.employeeIds).toEqual([]); // under the privacy threshold of 2
-    expect(runFinder('couldSwitch', { ...inp, settings: { ...settings, privacyThreshold: 1 } }).employeeIds).toEqual(['B']);
+    expect(r.employeeIds).toEqual(['B']); // the desk sees everyone
+    expect(runFinder('couldSwitch', { ...inp, audience: 'shared' }).employeeIds).toEqual([]);
   });
 
   it('shift gap uses the shift start, not the usual arrival', () => {
-    expect(runFinder('shiftGap', inp).employeeIds).toEqual([]); // one person: under the privacy threshold
-    expect(runFinder('shiftGap', inp).count).toBe(1);
+    expect(runFinder('shiftGap', inp).employeeIds).toEqual(['C']);
   });
 
   it('bike potential: within the e-bike distance and under the climb limit', () => {
@@ -147,11 +146,13 @@ describe('finders', () => {
   it('finder conditions are saveable rules with the option thresholds', () => {
     const r = runFinder('badPt', { ...inp, options: { badPt: { ptCarRatio: 3, ptMin: 90 } } });
     expect(r.condition).toEqual({ any: [{ field: 'ptCarRatio', op: 'gte', value: 3 }, { field: 'ptMin', op: 'gt', value: 90 }, { field: 'shiftGapMin', op: 'gt', value: 0 }] });
-    expect(r.employeeIds).toEqual([]); // only C now, under the threshold
+    expect(r.employeeIds).toEqual(['C']);
   });
 
-  it('hides ids when the caller may not see them', () => {
+  it('hides ids when the caller may not see them, and small groups when shared', () => {
     expect(runFinder('badPt', inp, { withIds: false }).employeeIds).toEqual([]);
+    const shared = runFinder('badPt', { ...inp, audience: 'shared', settings: { ...settings, privacyThreshold: 3 } });
+    expect(shared).toMatchObject({ count: 2, employeeIds: [] });
   });
 });
 
@@ -186,7 +187,8 @@ describe('carpool', () => {
   it('hides crew members from a caller without ids, or under the threshold, and keeps the counts', () => {
     const hidden = insightsView('hq', inp, { withIds: false }).carpool[0]!;
     expect(hidden).toMatchObject({ people: 3, crews: [[]], spacesFreed: 2 });
-    const small = insightsView('hq', { ...inp, settings: { ...settings, privacyThreshold: 4 } }).carpool[0]!;
+    expect(insightsView('hq', { ...inp, settings: { ...settings, privacyThreshold: 4 } }).carpool[0]!.crews).toEqual([['F', 'M', 'N']]); // desk
+    const small = insightsView('hq', { ...inp, audience: 'shared', settings: { ...settings, privacyThreshold: 4 } }).carpool[0]!;
     expect(small.crews).toEqual([[]]);
   });
 
@@ -219,14 +221,15 @@ describe('shuttles', () => {
 });
 
 describe('aggregates', () => {
-  it('shares within 30, 45 and 60 min and hides small hectares', () => {
+  it('shares within 30, 45 and 60 min; every hectare for the desk, small ones merged or hidden when shared', () => {
     const people = [emp('A', north(1)), emp('B', north(1)), emp('C', north(9))];
     const recs = [
       { ...rec('A', north(1), { pt: 25, car: 10, km: 2, segment: 'goodPt' }), hectare: 2538011600 },
       { ...rec('B', north(1), { pt: 50, car: 10, km: 2, segment: 'goodPt' }), hectare: 2538011600 },
       { ...rec('C', north(9), { pt: 70, car: 20, km: 12 }), hectare: 2538511700 },
     ];
-    const v = insightsView('hq', input(people, recs));
+    expect(insightsView('hq', input(people, recs)).cells.map((c) => [c.people, c.sizeM])).toEqual([[2, 100], [1, 100]]);
+    const v = insightsView('hq', { ...input(people, recs), audience: 'shared' });
     expect(v.within.pt).toEqual({ m30: 33.3, m45: 33.3, m60: 66.7 });
     expect(v.cells).toHaveLength(1);
     expect(v.cells[0]).toMatchObject({ people: 2, bySegment: { goodPt: 2, cycling: 0, noAlternative: 0 }, sizeM: 100, byFinder: expect.objectContaining({ badPt: 2 }), e: 2538050, n: 1160050 });
