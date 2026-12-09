@@ -1,0 +1,1360 @@
+{
+ "run": "run-2",
+ "commit": "6b44c59",
+ "dataSource": "mixed: recorded employees, commutes, trips, Pareto; synthetic company and seed; live Paths/Pareto through PARKING_LIVE_API_URL for anything missing",
+ "startedAt": "2026-12-09T17:47:31+0100",
+ "finishedAt": "2026-12-09T18:32:05+0100",
+ "tester": "Claude on Cyprien's WSL, Playwright 1.49.1 + Chromium 1148, en-GB, Europe/Zurich",
+ "resets": [
+  "before A7 (someone else had confirmed Sofia's carpool on the live stack)",
+  "before B1",
+  "before C-01 (the demo clock had been moved to 15:05 by someone else during part B)"
+ ],
+ "steps": [
+  {
+   "id": "S-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "na",
+   "I": "na",
+   "B": "ok",
+   "note": "Stack on parking/main 6b44c59 from the worktree with PARKING_LIVE_API_URL=:8787 (live Paths/Pareto), memory store, proof files in apps/parking-api/.files. Clean start.",
+   "shots": [],
+   "vsRun1": "same",
+   "run1": "pass"
+  },
+  {
+   "id": "S-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Clock Wed 9 Dec 10:00 with \"Move to 15:05 (daily round)\" and \"Move to 10 Dec 07:30\". 9 items; chips Proofs 2, Spot checks 3, Appeals 1, Partners 1, Addresses 1, Quotas 1. Request column says what was asked (\"Yearly parking permit · 1 Jan – 31 Dec · Lausanne HQ garage · CHF 110\"). Occupancy 82%, 296 of 360. Due soon highlighted. Nit: the appeal Why text is cut mid-word (\"… The f\").",
+   "shots": [
+    "S-02_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "S-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "HR and finance see a read-only banner: \"Read only. You are signed in as Paola Rossi (finance): you can see every screen, but only the mobility manager can change or decide anything.\"",
+   "shots": [
+    "S-03_1_arrive.png",
+    "S-03_4_desk-finance-rounds.png",
+    "S-03_4_desk-finance.png",
+    "S-03_4_desk-hr-rounds.png",
+    "S-03_4_desk-hr.png",
+    "S-03_4_lea.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "S-04",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Times are local and labels read \"Arrive at Lausanne HQ\". Still: the car chip does not match the trip. Ines 38 min vs 07:01 → 07:52 with \"Drive 50 min\"; Léa 29 min vs 06:53 → 07:35 (\"41 min\"). Data age shows the real clock (\"Fetched live 9 Dec 2026, 17:50\"), later than the demo clock (10:00).",
+   "shots": [
+    "S-04_1_arrive.png",
+    "S-04_4_lea-today.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "A1-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Late request explained: \"Requests closed on Sat 31 October and the round ran on Sun 15 November. You can still ask: you go to the end of the waitlist…\". One date format; price per car park in the form.",
+   "shots": [
+    "A1-01_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A1-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Tick \"I understand that the round has run: I go to the end of the waitlist.\" Result: number 128 on the waitlist.",
+   "shots": [
+    "A1-02_1_arrive.png",
+    "A1-02_2_before.png",
+    "A1-02_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A1-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Card says asked after the round, end of the waitlist; no Appeal; Cancel. Slight duplication (\"The round has run: number 128\" + the late sentence).",
+   "shots": [
+    "A1-03_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A1-04",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "issue",
+   "note": "\"Late requests\" list under the waitlist, Mélanie at 128 \"late\", never ranked among on-time requests. But the page says 371 requests and the round list 372; the late row still offers Override / Pin in; \"1 people\".",
+   "shots": [
+    "A1-04_1_arrive.png",
+    "A1-04_3_after.png",
+    "A1-04_4_late-list.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A2-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Marco: \"Documents received. The desk checks them and answers by Thu 10 December. Disability card · carte_handicap.pdf: received Wed, 28 Oct, being checked\".",
+   "shots": [
+    "A2-01_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A2-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Task card \"Proof to check\": checklist, inline proof viewer with Open / Download / Hide (blank in headless Chromium, which cannot show PDFs; file checked via the API), actions Proof valid / Proof not valid (needs a reason) / Ask for a document / Other decision.",
+   "shots": [
+    "A2-02_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A2-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "\"Saved · Proof valid: it counts in the round. Next in the inbox: Camille Rochat\". Marco leaves the inbox; the simulation shows \"Marco Bianchi: waitlist 125 → granted, rank 5\" in tier 1; his card says \"checked\". Nit: the tier list shows a raw date \"2026-10-28 11:05\".",
+   "shots": [
+    "A2-03_2_before.png",
+    "A2-03_3_after.png",
+    "A2-03_4_marco-card.png",
+    "A2-03_4_round-tier1.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A1-05",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "\"Before you publish\" lists Camille (appeal), Sofia (carpool), Mélanie (late) with links, who is told (245 / 127 / 0), \"Publishing cannot be undone\", tick \"Publish anyway\". After publishing: \"Published\", Camille still in the inbox, Sofia still waiting, Marco granted. The run-1 side effects are gone.",
+   "shots": [
+    "A1-05_1_arrive.png",
+    "A1-05_2_before.png",
+    "A1-05_3_after.png",
+    "A1-05_4_ticked.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A1-06",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "\"You are in tier 6, rank 281, the cut-off was rank 162. You are on the waitlist, position 119.\" + what happens next + other ways (occasional days, carpool, PT subsidy). Oddity: her 2026 line \"Granted: your PT trip takes 24 min vs 29 by car (ratio 0.8). Tier 6, rank 1.\"",
+   "shots": [
+    "A1-06_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A1-07",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "ok",
+   "note": "Appeal with text and a PDF: \"Appeal sent on Wed 9 December. The desk answers by Wed 16 December.\" + \"receipt_abo_2027.pdf: received Wed, 9 Dec, being checked\". But the card turns into \"Desk check\" and her waitlist position disappears, so she cannot see she keeps her place.",
+   "shots": [
+    "A1-07_1_arrive.png",
+    "A1-07_2_before.png",
+    "A1-07_3_after.png"
+   ],
+   "vsRun1": "worse",
+   "run1": "pass"
+  },
+  {
+   "id": "A1-08",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "\"Task: Appeal\": appeal first, then its file, \"4 reserve space(s) free at Lausanne HQ garage · 126 on the waitlist\"; \"Uphold the appeal: a reserve space … (4 free)\" / \"Reject the appeal: needs a reason\". Pareto hours consistent with minutes.",
+   "shots": [
+    "A1-08_1_arrive.png",
+    "A1-08_2_before.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A1-09",
+   "result": "partial",
+   "D": "ok",
+   "F": "issue",
+   "I": "issue",
+   "B": "ok",
+   "note": "Reject saves at once (no confirm step). Desk history \"Reject the appeal (Waitlisted) · Claire Dubois\". Léa reads the reason twice (\"Appeal not upheld: …\" and \"The desk wrote: …\"), her waitlist position is no longer shown, and her appeal file still says \"being checked\".",
+   "shots": [
+    "A1-09_2_before.png",
+    "A1-09_3_after.png",
+    "A1-09_4_lea.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A3-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Appeal card with shift schedule, \"3 reserve space(s) free · 2 on the waitlist\", \"Shift at 06:00, first PT arrival 06:36\", Paths \"Saved … · Refresh\", trips flagged \"too late\". Still \"PT/car time ratio 9.99\" as a number; \"asked 14 Oct\" without the year (2025).",
+   "shots": [
+    "A3-01_1_arrive.png",
+    "A3-01_4_paths-10dec.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "A3-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "The button said \"a reserve space at Lausanne HQ garage (3 free)\" before pressing; result \"Granted on appeal: a reserve space at Lausanne HQ garage. No PT reaches the site before your 06:00 shift\". No confirm step.",
+   "shots": [
+    "A3-02_2_before.png",
+    "A3-02_3_after.png"
+   ],
+   "vsRun1": "same",
+   "run1": "pass"
+  },
+  {
+   "id": "A3-03",
+   "result": "partial",
+   "D": "ok",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "2026 card \"Granted on appeal…\" then \"The desk wrote: …\" (reason twice), \"accepted on Wed 9 December\"; the shift schedule still says \"being checked\". 2027 card \"Granted. Tier 2, rank 5.\" Nothing else stacked.",
+   "shots": [
+    "A3-03_1_arrive.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "A5-01",
+   "result": "fail",
+   "D": "issue",
+   "F": "issue",
+   "I": "issue",
+   "B": "issue",
+   "note": "Daniel has 0 of 8 days left (scenario says 7 of 8). Three more days show \"That is more than your days left this month.\" but \"Ask for 3 days\" is disabled (Book.tsx disables when left < 0): the extra days cannot reach the desk as Quota.",
+   "shots": [
+    "A5-01_1_arrive.png",
+    "A5-01_2_before.png"
+   ],
+   "vsRun1": "same",
+   "run1": "fail"
+  },
+  {
+   "id": "A5-02",
+   "result": "fail",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "issue",
+   "note": "Quota card lists days with used / limit and free spaces, tick per day, Allow / Refuse. Bug: after allowing 11 Dec, the day stays in the list, ticked again; refusing 14 Dec then refused both and the allowed day vanished from Daniel's calendar. Free spaces 50 on the desk vs \"63 left\" for him. His refused card offers Appeal and repeats the reason.",
+   "shots": [
+    "A5-02_1_arrive.png",
+    "A5-02_2_before.png",
+    "A5-02_3_after.png",
+    "A5-02_4_allowed-11.png",
+    "A5-02_4_daniel.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A6-01",
+   "result": "pass",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Release Thu 10 Dec: \"You can take it back until 15:00 on Wed 9 December, when the round runs. You get CHF 4 back if a colleague books it.\" + \"Take my space back\"; Home stays on Tomorrow. Space label \"-2/105\" reads oddly; car chip vs trip mismatch again.",
+   "shots": [
+    "A6-01_1_arrive.png",
+    "A6-01_2_before.png",
+    "A6-01_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A6-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "14, 15, 16 then 15 again → \"Release 2 days\" → \"Released: Mon 14 December, Wed 16 December.\" Empty button reads \"Save (0)\". Half-day release still missing (T6).",
+   "shots": [
+    "A6-02_1_arrive.png",
+    "A6-02_2_before.png",
+    "A6-02_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A4-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Days show spaces left (\"63 left\"), \"CHF 8 a day, CHF 4 a half day\", \"8 of 8 days left this month\". Today reads \"round ran\" at 10:00.",
+   "shots": [
+    "A4-01_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A4-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "\"1 day selected · CHF 4\" → \"Asked for Thu 10 December. The 15:00 round on Wed 9 December decides…\"; day shows \"asked\". No Shift option (T6).",
+   "shots": [
+    "A4-02_2_before.png",
+    "A4-02_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A4-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "\"You asked for a space… Decided at 15:00 on Wed 9 December. Until then you have no space this day\" + \"plan to come by public transport\", real stop names. Nits: car chip \"CHF 8\" for a CHF 4 morning; \"Walk to Lausanne HQ · platform A\".",
+   "shots": [
+    "A4-03_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A4-04",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "\"The clock runs and publishes this round on 9 Dec, 15:00: no manual publish.\" Simulate: \"50 occasional pool spaces + 13 released by holders = 63 spaces\". Header says \"ran 9 Dec, 10:00\" for a simulation.",
+   "shots": [
+    "A4-04_1_arrive.png",
+    "A4-04_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A4-05",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "\"Demo clock: 9 Dec, 15:05\", \"2 round(s) ran (one per car park)\". Round says \"Published on 9 Dec, 15:05\" and \"Run and published by the clock on 9 Dec, 15:00\".",
+   "shots": [
+    "A4-05_2_before.png",
+    "A4-05_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A4-06",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "\"Granted for Thu 10 December.\" + \"Cancel the booking\", no Appeal. Home: \"Space booked… The space number comes with the round\" although the round ran.",
+   "shots": [
+    "A4-06_1_arrive.png",
+    "A4-06_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A4-08",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "issue",
+   "note": "\"Cancel your Occasional parking days? Someone waiting may get them.\" → \"booking cancelled\". The daily round still shows 17 waitlisted afterwards: no sign the space went to the next person.",
+   "shots": [
+    "A4-08_2_before.png",
+    "A4-08_3_after.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "A6-04",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Ines 10 Dec: \"offered to colleagues\", no take-back after the round, no colleague named.",
+   "shots": [
+    "A6-04_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "blocked"
+  },
+  {
+   "id": "A6-05",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "Used / Released / Free by full day and half days; full day = busier half. But Thu 10 shows Yearly 239 used + 13 released on 240 spaces and Occasional 50 / 50 while the round gave 63; the gate list is fixed to today.",
+   "shots": [
+    "A6-05_1_arrive.png",
+    "A6-05_3_after.png",
+    "A6-05_4_released.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A7-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "\"Waiting for Léo Barbey to confirm.\" Remind → \"Reminded. You can remind again from Thu, 10 Dec.\" Status chip says \"Desk check\" while waiting for partners. (Demo reset first: someone else had confirmed the carpool on the live stack.)",
+   "shots": [
+    "A7-01_1_arrive.png",
+    "A7-01_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A7-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Invitation on Home and Requests: sender, car park, period, \"Your share: CHF 27.50 a month\", \"You give up nothing you hold now\", \"granted once every partner has confirmed\", Confirm / Decline.",
+   "shots": [
+    "A7-02_1_arrive.png",
+    "A7-02_4_requests.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A7-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Confirm → \"Everyone confirmed: the shared space is yours from the start date.\"; Sofia \"Granted: one space shared by 2, CHF 27.50 a month each. Léo Barbey confirmed.\" No permit to end here. Pricing per T3 (redesign pending).",
+   "shots": [
+    "A7-03_2_before.png",
+    "A7-03_3_after.png",
+    "A7-03_4_sofia.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A7-04",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "ok",
+   "note": "Partner sees only name, car park, period, share. After Decline, Luc: \"a partner declined and the crew is too small. You can ask again with someone else.\" But: the form says \"Granted at once if the rules fit\", the confirmation \"the desk checks it within 5 working days\"; \"up to 4 days a month\" vs quota 8; the refused card offers Appeal.",
+   "shots": [
+    "A7-04_1_arrive.png",
+    "A7-04_2_before.png",
+    "A7-04_3_after.png",
+    "A7-04_4_luc-refused.png",
+    "A7-04_4_partner-declined.png",
+    "A7-04_4_partner-invite.png"
+   ],
+   "vsRun1": "better",
+   "run1": "blocked"
+  },
+  {
+   "id": "A7-05",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "\"Task: Partner · 0 of 1 partners confirmed · Remind the partners\". Grant via Other decision is refused: \"Carpool partners have not confirmed yet: only they can confirm.\" (headed \"Saved\" although nothing was saved).",
+   "shots": [
+    "A7-05_1_arrive.png",
+    "A7-05_2_before.png",
+    "A7-05_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "blocked"
+  },
+  {
+   "id": "A8-01",
+   "result": "pass",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "\"Saved … · Refresh\"; \"With the PT subsidy your pass costs CHF 705 a year instead of 1305\". Three number formats on one screen (\"1,944 kg\", \"CHF 1’305\", \"1305\").",
+   "shots": [
+    "A8-01_1_arrive.png"
+   ],
+   "vsRun1": "same",
+   "run1": "pass"
+  },
+  {
+   "id": "A8-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Start on 14 Dec → \"What you give up ends the day before: Sun 13 December.\" and tick \"Your Yearly parking permit ends on Sun 13 December. Your request for the Yearly parking permit is withdrawn.\"; upload \"✓ … sent\"; \"granted at once\". Default start 1 Jan 2027.",
+   "shots": [
+    "A8-02_1_arrive.png",
+    "A8-02_2_before.png",
+    "A8-02_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A8-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "\"Your previous benefit ends on Sun 13 December; this one starts on Mon 14 December\"; 2027 request \"Withdrawn… you took the PT subscription subsidy instead\"; permit \"now ends on Sun 13 December\"; release calendar shows her space until 11 Dec.",
+   "shots": [
+    "A8-03_1_arrive.png",
+    "A8-03_3_after.png",
+    "A8-03_4_book.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A8-04",
+   "result": "pass",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Spot-check card: receipt viewer, amount/date/for/period, \"To pay: CHF 600 · 50% of CHF 1’340 = CHF 670 · capped at CHF 600\", Receipt OK / Withdraw (needs a reason). Data oddities: last decision \"CHF 365 a year\" vs row CHF 600; a second subsidy in Other requests.",
+   "shots": [
+    "A8-04_1_arrive.png",
+    "A8-04_2_before.png",
+    "A8-04_3_after.png",
+    "A8-04_4_typed.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A8-05",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Bulk: Receipt OK / Withdraw / Ask for a document; \"Apply “Receipt OK” to 2 request(s)? Hugo Rey, Christophe Pittet\" → \"Saved: 2 request(s)\"; both leave.",
+   "shots": [
+    "A8-05_2_before.png",
+    "A8-05_3_after.png",
+    "A8-05_4_confirm.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A9-01",
+   "result": "partial",
+   "D": "ok",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "Nina: \"Documents received… answers by Wed 16 December\", invoice \"being checked\". Nothing says it is her first e-bike subsidy.",
+   "shots": [
+    "A9-01_1_arrive.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "A9-02",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "Léo: upload shows \"✓ facture_velo_2026.pdf sent\", then \"granted at once\": it never goes to the desk (Nina's did), no bike / e-bike choice, period line \"9 Dec 2026 to 9 Dec 2026\".",
+   "shots": [
+    "A9-02_1_arrive.png",
+    "A9-02_2_before.png",
+    "A9-02_3_after.png",
+    "A9-02_4_sending.png"
+   ],
+   "vsRun1": "better",
+   "run1": "blocked"
+  },
+  {
+   "id": "A9-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Invoice first; For Bike / E-bike / Cargo bike; 2400 e-bike → \"To pay: CHF 600 · capped\"; Proof valid grants. Nina then reads \"Granted: your document is checked.\" (no amount).",
+   "shots": [
+    "A9-03_1_arrive.png",
+    "A9-03_2_before.png",
+    "A9-03_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A9-04",
+   "result": "partial",
+   "D": "ok",
+   "F": "issue",
+   "I": "issue",
+   "B": "issue",
+   "note": "Léo's request was granted at once, so no \"Proof not valid\": used Refuse. Refuse is disabled until a reason is typed. Léo reads the reason three times and \"It ended on Tue 8 December\" (the day before he asked).",
+   "shots": [
+    "A9-04_1_arrive.png",
+    "A9-04_2_before.png",
+    "A9-04_3_after.png",
+    "A9-04_4_leo.png"
+   ],
+   "vsRun1": "worse",
+   "run1": "pass"
+  },
+  {
+   "id": "A10-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "\"Space asked for M. Dupont on Fri, 11 Dec.\"; Requests card has the date and \"Cancel the booking\" with a confirm. The card does not show the visitor's name. Plate and arrival not asked (known).",
+   "shots": [
+    "A10-01_1_arrive.png",
+    "A10-01_2_before.png",
+    "A10-01_3_after.png",
+    "A10-01_4_confirm.png",
+    "A10-01_4_listed.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A10-02",
+   "result": "partial",
+   "D": "ok",
+   "F": "issue",
+   "I": "ok",
+   "B": "na",
+   "note": "Gate list only for today: no way to show Fri 11 Dec (the API has \"M. Dupont\", host Ines). Access XLSX has arrival / departure, no duplicate rows, one sheet for the selected car park + Notes.",
+   "shots": [
+    "A10-02_2_before.png",
+    "A10-02_3_after.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "A11-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Mobility budget granted at once, but two money formats on the page: \"CHF 1,000 a year\" and \"CHF 1’000 a year\".",
+   "shots": [
+    "A11-01_1_arrive.png",
+    "A11-01_2_before.png",
+    "A11-01_3_after.png",
+    "A11-01_4_requests.png"
+   ],
+   "vsRun1": "worse",
+   "run1": "pass"
+  },
+  {
+   "id": "A11-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "\"Requests for January 2027 open on Tue 15 December.\" Ask for it disabled. For non-eligible: \"Distance from home over 3 km (you: 1.1 km)\" reads inverted.",
+   "shots": [
+    "A11-02_1_arrive.png",
+    "A11-02_2_before.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "A11-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "\"Cancel your request for Yearly parking permit? You lose your place.\" → \"You cancelled it on Wed 9 December.\"",
+   "shots": [
+    "A11-03_1_arrive.png",
+    "A11-03_2_before.png",
+    "A11-03_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "A11-04",
+   "result": "partial",
+   "D": "ok",
+   "F": "issue",
+   "I": "issue",
+   "B": "ok",
+   "note": "Survey sent, thanks page, desk coverage 568 → 569. T12 open: Ines gets late-shift and shift-shuttle questions; page 3 needs all 9 answers; \"We ask because It takes…\".",
+   "shots": [
+    "A11-04_1_arrive.png",
+    "A11-04_2_before.png",
+    "A11-04_3_after.png",
+    "A11-04_4_desk-coverage.png",
+    "A11-04_4_page1.png",
+    "A11-04_4_page2.png",
+    "A11-04_4_page3.png",
+    "A11-04_4_page4.png"
+   ],
+   "vsRun1": "worse",
+   "run1": "pass"
+  },
+  {
+   "id": "B1-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Tiles, chips each filter right, Request column, due soon. FR translated (Why, Standing). Nits: \"1 recours ouverts\", appeal quotes stay in the employee's words.",
+   "shots": [
+    "B1-01_1_arrive.png",
+    "B1-01_4_fr.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "B1-02",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "issue",
+   "note": "Mixed reasons: \"The picked requests have no action in common.\" Same reasons: shared actions only and a confirm with names. But bulk \"Withdraw the subsidy\" asks no reason.",
+   "shots": [
+    "B1-02_2_before.png",
+    "B1-02_3_after.png",
+    "B1-02_4_withdraw-confirm.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "B2-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Proof valid (stays in the round) / not valid (needs a reason) / ask again; viewer.",
+   "shots": [
+    "B2-01_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "B2-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Uphold says \"a reserve space at Lausanne HQ garage (3 free)\"; \"3 reserve space(s) free · 2 on the waitlist\".",
+   "shots": [
+    "B2-02_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "B2-03",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "issue",
+   "note": "Address search and \"Save the pin\" work; commute and Pareto fetched live (T9). But the request turns into \"Desk review · Decided by the desk for this offer\" and Marta stays in the inbox; the saved address drops the house number.",
+   "shots": [
+    "B2-03_1_arrive.png",
+    "B2-03_2_before.png",
+    "B2-03_3_after.png",
+    "B2-03_4_search.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "B2-04",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "issue",
+   "note": "Remind only; \"Reminder sent to Léo Barbey.\" History shows a raw key \"d.event.reminded\".",
+   "shots": [
+    "B2-04_1_arrive.png",
+    "B2-04_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "B2-05",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Per-day table: day, days used 8 / 8, free spaces.",
+   "shots": [
+    "B2-05_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "B2-06",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Receipt OK / Withdraw; receipt opens; amount fields.",
+   "shots": [
+    "B2-06_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "fail"
+  },
+  {
+   "id": "B2-07",
+   "result": "partial",
+   "D": "ok",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "History names people. Other requests: asked date without year, outcome sentence on some rows only.",
+   "shots": [
+    "B2-07_1_arrive.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "B2-08",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "ok",
+   "note": "Banner for HR and finance; actions disabled, but no \"read only\" reason on them (only \"Write the reason first\" on Refuse); the reason box and Refresh stay active.",
+   "shots": [
+    "B2-08_4_finance.png",
+    "B2-08_4_hr.png"
+   ],
+   "vsRun1": "worse",
+   "run1": "pass"
+  },
+  {
+   "id": "B3-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "List counts match the yearly round page (240 / 371 / 244 / 127). 2026 shows 4 waitlisted vs Camille's \"2 on the waitlist\".",
+   "shots": [
+    "B3-01_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "B3-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "192 (20% fewer) → Simulate → Compare: \"Changes 48 people: 0 now granted, 48 no longer granted…\" with names.",
+   "shots": [
+    "B3-02_2_before.png",
+    "B3-02_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "B3-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Names for everyone; score click shows parts (\"Score 86 · PT/car time ratio 38 / 50 · PT door to door 28 / 30 · PT changes 20 / 20\"; row says 85.8). No \"move to\" own car park.",
+   "shots": [
+    "B3-03_1_arrive.png",
+    "B3-03_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "B3-04",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "Add tier, live \"49 of 936 meet the rule\", plain summary, Simulate with these tiers, Save keeps it. But the tier placed after \"Everyone\" gets the generic \"Nobody placed…\" plus \"Everyone in this tier is granted\"; no way to add a saved Insights rule to a tier; Save shows no message.",
+   "shots": [
+    "B3-04_1_arrive.png",
+    "B3-04_2_before.png",
+    "B3-04_3_after.png",
+    "B3-04_4_added.png",
+    "B3-04_4_empty-tier.png",
+    "B3-04_4_simulated.png",
+    "B3-04_4_tier7-why.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "B3-05",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Override is a per-row select (Pin out / Pin in) with a required reason; second one: \"Replaces their current override: Pin out (“Test override one”). Replace override\".",
+   "shots": [
+    "B3-05_2_before.png",
+    "B3-05_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "B3-06",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Pre-publish check, Cancel keeps the draft, then Publish anyway → \"Published on 9 Dec, 15:05. This round can no longer change.\"",
+   "shots": [
+    "B3-06_2_before.png",
+    "B3-06_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "B3-07",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Daily round: no Publish, spaces explained (pool + released). Simulate / Compare still offered on the published round.",
+   "shots": [
+    "B3-07_1_arrive.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "B4-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Pool names next to fields; \"The pools hold 370 spaces, 10 more than the car park’s 360. Lower a pool or raise the total.\"; \"Saved: Lausanne HQ garage.\"",
+   "shots": [
+    "B4-02_1_arrive.png",
+    "B4-02_2_before.png",
+    "B4-02_3_after.png",
+    "B4-02_4_error.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "B4-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "\"Give the car park a name.\" on empty save; then \"Saved: Renens annex lot.\", 5 car parks, 490 spaces.",
+   "shots": [
+    "B4-03_1_arrive.png",
+    "B4-03_2_before.png",
+    "B4-03_3_after.png",
+    "B4-03_4_empty-save.png"
+   ],
+   "vsRun1": "same",
+   "run1": "pass"
+  },
+  {
+   "id": "B5-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Offer editor with eligibility count; \"Saved rules (0) … land here\"; link opens the round.",
+   "shots": [
+    "B5-01_1_arrive.png",
+    "B5-01_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "B5-02",
+   "result": "pass",
+   "D": "na",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "Price 9 saved and applied at once to Sofia's Book (\"CHF 9 a day, CHF 5 a half day\"), no warning. Offer versions (T7) not built: risk stands.",
+   "shots": [
+    "B5-02_2_before.png",
+    "B5-02_3_after.png",
+    "B5-02_4_employee-book.png"
+   ],
+   "vsRun1": "same",
+   "run1": "pass"
+  },
+  {
+   "id": "B6-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "Search, filters, segment labels with the rule, employee detail with outcomes. Page Refresh ends with only \"Updated.\" (no result per person); PT/CAR 9.99 shown; dev note \"guess: Pelias as a second source\".",
+   "shots": [
+    "B6-01_1_arrive.png",
+    "B6-01_2_before.png",
+    "B6-01_3_after.png",
+    "B6-01_4_search.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "B6-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Check only: \"nothing was saved. 3 rows: 3 would be added…\" with a line per row; then \"3 rows · 3 added · 0 updated\"; E-9003 in Addresses to fix.",
+   "shots": [
+    "B6-02_1_arrive.png",
+    "B6-02_2_before.png",
+    "B6-02_3_after.png"
+   ],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "B6-03",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Fix on map → \"The commute is computed again\"; E-9003 leaves the list, but the row keeps town \"Nulle-Part\" and PT \"–\", ratio 9.99 for a central Lausanne address.",
+   "shots": [
+    "B6-03_1_arrive.png",
+    "B6-03_2_before.png",
+    "B6-03_3_after.png"
+   ],
+   "vsRun1": "worse",
+   "run1": "pass"
+  },
+  {
+   "id": "B7-01",
+   "result": "partial",
+   "D": "ok",
+   "F": "issue",
+   "I": "ok",
+   "B": "na",
+   "note": "Grid full / half day, next week, plate search, CSV and XLSX download. Gate list fixed to today; XLSX is per selected car park, not one sheet per car park; \"1 vehicles expected\".",
+   "shots": [
+    "B7-01_2_before.png",
+    "B7-01_3_after.png",
+    "B7-01_4_plate.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "B8-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "\"301 permits (Lausanne HQ garage 241, Renens surface lot 40, Park and Rail Renens 20)\"; signed what-if (fees +28’080, subsidies +24’363, net +3’717, CO2 −39.96 t); payroll XLSX. \"Who is affected (20)\" shows 17 rows, some only ids (\"E-0907 E-0907\"), and lists Marco (reduced mobility).",
+   "shots": [
+    "B8-01_1_arrive.png",
+    "B8-01_2_before.png",
+    "B8-01_3_after.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "B9-01",
+   "result": "partial",
+   "D": "ok",
+   "F": "issue",
+   "I": "ok",
+   "B": "na",
+   "note": "Finders and corridors named by direction and places, shuttle candidates. \"Save as a rule\" gives no feedback, though the rule then appears on the offer.",
+   "shots": [
+    "B9-01_1_arrive.png",
+    "B9-01_2_before.png",
+    "B9-01_3_after.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "B10-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "Scope 3 XLSX (life cycle, direct, by mode, by site, factors, notes). PDF 14 pages (13 expected), 12 sections + glossary; 872.4 t life cycle, 498.9 t direct. Survey coverage 47.2% in the PDF vs 45.3% on the desk. Missing for a sustainability manager: uncertainty on the 53% extrapolated, targets, FR / DE.",
+   "shots": [
+    "B10-01_1_arrive.png",
+    "B10-01_3_after.png"
+   ],
+   "vsRun1": "same",
+   "run1": "pass"
+  },
+  {
+   "id": "B11-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "na",
+   "I": "na",
+   "B": "na",
+   "note": "All XLSX: frozen header, filter, Notes sheet, no formulas, typed CHF / date / time / %; no duplicate rows.",
+   "shots": [],
+   "vsRun1": "better",
+   "run1": "partial"
+  },
+  {
+   "id": "C-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "na",
+   "I": "ok",
+   "B": "na",
+   "note": "Another employee is named only for carpool (sender, partner answer). The carpool partner picker lists colleagues with department.",
+   "shots": [],
+   "vsRun1": "same",
+   "run1": "pass"
+  },
+  {
+   "id": "C-02",
+   "result": "partial",
+   "D": "ok",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "FR, DE, IT: no raw keys on the listed screens. English API text left in round notes (\"would sit in a higher tier once the desk checks a declared field\"); raw key \"d.event.reminded\" in history.",
+   "shots": [
+    "C-02_4_de-a2.png",
+    "C-02_4_de-requests.png",
+    "C-02_4_de-round.png",
+    "C-02_4_fr-a2.png",
+    "C-02_4_fr-requests.png",
+    "C-02_4_fr-round.png",
+    "C-02_4_it-a2.png",
+    "C-02_4_it-requests.png",
+    "C-02_4_it-round.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "C-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "No page-level horizontal scroll at 1280, 1024, 390. At 1024 the Pareto table scrolls inside its card; at 390 the last trip chip runs past the edge.",
+   "shots": [
+    "C-03_4_desk-1024-a2.png",
+    "C-03_4_desk-1024-inbox.png",
+    "C-03_4_desk-1280-a2.png",
+    "C-03_4_desk-1280-inbox.png",
+    "C-03_4_me-390-book.png",
+    "C-03_4_me-390-home.png",
+    "C-03_4_me-390-requests.png"
+   ],
+   "vsRun1": "same",
+   "run1": "pass"
+  },
+  {
+   "id": "C-04",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "Mock mode: Inbox, A2, Home, access XLSX work; PDF disabled with a reason. Mock differs from the API (occupancy 295 / 20 vs 296 / 15; Ines \"take it back until 09:00 today\"); no banner says it is mock data.",
+   "shots": [
+    "C-04_1_arrive.png",
+    "C-04_3_after.png",
+    "C-04_4_a2.png",
+    "C-04_4_home.png"
+   ],
+   "vsRun1": "same",
+   "run1": "partial"
+  },
+  {
+   "id": "C-05",
+   "result": "pass",
+   "D": "na",
+   "F": "na",
+   "I": "na",
+   "B": "na",
+   "note": "vsRun1 written for every step that exists in both runs; C-05 is new.",
+   "shots": [],
+   "vsRun1": "new"
+  }
+ ],
+ "top5": [
+  "Quota days get lost (A5-02, A5-01): after the desk allows one day, that day comes back ticked and the next Refuse refuses it too; the allowed day disappears from the employee calendar. And an employee over quota cannot send extra days to the desk at all: the Ask button is disabled.",
+  "Some requests do not land where they should: fixing Marta's address turns her yearly permit into a \"Desk review\" item instead of sending it back to the round (B2-03); a bike subsidy with an invoice is granted at once without the desk ever seeing the invoice (A9-02), and refusing it later says it \"ended on Tue 8 December\" (A9-04).",
+  "Employee cards after a decision repeat the desk's reason two or three times and lose context: Léa's appeal card hides her waitlist position, and documents still say \"being checked\" after the decision (A1-07, A1-09, A3-03, A9-04).",
+  "Numbers that disagree on the same day: car chip 38 min vs a 50-min drive (S-04, A6-01); occupancy Yearly 239 used + 13 released on 240 spaces (A6-05); free spaces 50 on the desk vs 63 for the employee (A5-02); 9.99 ratio still printed (A3-01, B6-01); mixed money formats (A8-01, A11-01); mock data differs from the API (C-04).",
+  "Desk gaps: the gate list only shows today (A10-02, B7-01); \"Save as a rule\" and \"Save tiers\" give no feedback and a saved rule cannot be added to a tier (B3-04, B9-01); bulk Withdraw asks no reason (B1-02); read-only users get no reason on the disabled buttons (B2-08)."
+ ]
+}
