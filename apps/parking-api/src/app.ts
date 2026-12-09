@@ -1,42 +1,123 @@
 /**
- * The parking API (Hono). The skeleton: /api/health, and every other contract route answered from
- * the demo fixtures, so both sites work against a server from day one. The parking API
- * workstream (W3) replaces the fallback route by route with the memory and Postgres stores.
+ * The parking API (Hono): every route of packages/parking/src/contract on a store, memory by
+ * default. `createApp` is synchronous and in memory (tests, and the browser for mock mode);
+ * `openApp` takes any store and loads what it saved (server.ts uses it for Postgres).
  *
- * No Node API in this file: W3 makes the same app run in the browser for mock mode.
+ * No Node API in this file or what it imports, except store/postgres.ts which only server.ts loads.
  */
-import { Hono } from 'hono';
-import { createFixtureApi, DEMO_USER_HEADER, type Health } from '@pareto/parking/contract';
+import { Hono, type Context } from 'hono';
+import { DEMO_USER_HEADER, ROUTES, type Health, type RouteKey } from '@pareto/parking/contract';
 import type { Fixtures } from '@pareto/parking/fixtures';
+import { Db } from './state.js';
+import { HttpError, Service, type ServiceOptions } from './service.js';
+import { memoryStore, type Store } from './store/store.js';
+import { recordedCommutes, recordedGeocoder } from './sources.js';
+import type { Call, Handlers } from './routes/router.js';
+import { setupRoutes } from './routes/setup.js';
+import { deskRoutes } from './routes/desk.js';
+import { roundRoutes } from './routes/rounds.js';
+import { employeeRoutes } from './routes/employees.js';
+import { reportRoutes } from './routes/reports.js';
+import { meRoutes } from './routes/me.js';
 
-export function createApp(fixtures: Fixtures): Hono {
+export const VERSION = '0.2.0';
+
+export interface ParkingApi {
+  app: Hono;
+  service: Service;
+  store: Store;
+}
+
+export interface AppOptions extends Partial<ServiceOptions> {}
+
+function dataSource(fx: Fixtures): Health['dataSource'] {
+  const s = [fx.company.source, fx.employees.source, fx.commutes.source];
+  return s.every((x) => x === 'synthetic') ? 'synthetic' : s.every((x) => x === 'recorded') ? 'recorded' : 'mixed';
+}
+
+/** The memory API, seeded and ready. */
+export function createApp(fixtures: Fixtures, opts: AppOptions = {}): Hono {
+  return build(fixtures, opts, null).app;
+}
+
+/** The API on a store: loads what the store saved, or seeds it. */
+export async function openApp(fixtures: Fixtures, opts: AppOptions = {}): Promise<ParkingApi> {
+  const store = opts.store ?? memoryStore();
+  const saved = await store.load();
+  const api = build(fixtures, { ...opts, store }, saved ? new Db(saved) : null);
+  if (!saved) await store.replace(api.service.db.snapshot());
+  api.service.db.takeChanges();
+  return api;
+}
+
+function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi {
+  const store = opts.store ?? memoryStore();
+  const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures) }, db ?? undefined);
+  svc.db.takeChanges();
+  const handlers: Handlers = { ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes };
   const app = new Hono();
-  const fallback = createFixtureApi(fixtures);
 
-  app.get('/api/health', (c) => {
-    const sources = [fixtures.company.source, fixtures.employees.source, fixtures.commutes.source];
-    const dataSource = sources.every((s) => s === 'synthetic') ? 'synthetic' : sources.every((s) => s === 'recorded') ? 'recorded' : 'mixed';
-    return c.json({ ok: true, service: 'parking-api', version: '0.1.0', store: 'fixtures', dataSource } satisfies Health);
-  });
+  // One write at a time, so each request's changes reach the store whole and in order.
+  let queue: Promise<unknown> = Promise.resolve();
+  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = queue.then(fn, fn);
+    queue = run.catch(() => undefined);
+    return run;
+  };
 
-  app.all('/api/*', async (c) => {
-    const url = new URL(c.req.url);
-    const text = c.req.method === 'GET' || c.req.method === 'HEAD' ? '' : await c.req.text();
-    let body: unknown;
-    try {
-      body = text ? JSON.parse(text) : undefined;
-    } catch {
-      return c.json({ error: 'badRequest', message: 'The body is not valid JSON' }, 400);
-    }
-    const res = await fallback.handle({
-      method: c.req.method,
-      url: url.pathname + url.search,
-      headers: { [DEMO_USER_HEADER]: c.req.header(DEMO_USER_HEADER) ?? '' },
-      body,
+  const fail = (c: Context, err: unknown) => {
+    if (err instanceof HttpError) return c.json({ error: err.code, message: err.message }, err.status as 400);
+    console.error(err);
+    return c.json({ error: 'internal', message: err instanceof Error ? err.message : String(err) }, 500);
+  };
+
+  app.get('/api/health', (c) => c.json({ ok: true, service: 'parking-api', version: VERSION, store: store.kind, dataSource: dataSource(fixtures) } satisfies Health));
+  app.post('/api/demo/reset', (c) =>
+    serial(async () => {
+      svc.reset();
+      await store.replace(svc.db.snapshot());
+      return c.json({ ok: true as const });
+    }),
+  );
+
+  for (const route of ROUTES) {
+    const fn = handlers[route.key] as ((c: Call<RouteKey>) => unknown) | undefined;
+    if (!fn) continue;
+    const write = route.method !== 'GET';
+    app.on(route.method, route.path, async (c) => {
+      let body: unknown;
+      if (write) {
+        const text = await c.req.text();
+        try {
+          body = text ? JSON.parse(text) : undefined;
+        } catch {
+          return c.json({ error: 'badRequest', message: 'The body is not valid JSON' }, 400);
+        }
+      }
+      const exec = async () => {
+        try {
+          const who = svc.who(c.req.header(DEMO_USER_HEADER));
+          const out = await fn({ svc, who, params: c.req.param() as never, query: new URL(c.req.url).searchParams, body: body as never });
+          if (svc.db.hasChanges()) await store.apply(svc.db.takeChanges());
+          if (route.path.endsWith('.csv')) return c.body(String(out), 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${route.path.split('/').pop()}"` });
+          return c.json(out ?? null);
+        } catch (err) {
+          // A failed write leaves no half change behind in the store; memory keeps what was done
+          // before the error, which a reset clears.
+          svc.db.takeChanges();
+          return fail(c, err);
+        }
+      };
+      return write ? serial(exec) : exec();
     });
-    if (res.contentType === 'text/csv') return c.body(String(res.body), res.status as 200, { 'content-type': 'text/csv; charset=utf-8' });
-    return c.json(res.body as object, res.status as 200);
-  });
+  }
 
-  return app;
+  app.all('/api/*', (c) => c.json({ error: 'noRoute', message: `${c.req.method} ${new URL(c.req.url).pathname} is not in the contract` }, 404));
+  return { app, service: svc, store };
+}
+
+/** Routes of the contract the API has no handler for (none, a test checks it). */
+export function missingRoutes(): RouteKey[] {
+  const handlers: Handlers = { ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes };
+  return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset');
 }

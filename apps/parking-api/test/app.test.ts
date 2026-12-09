@@ -1,43 +1,356 @@
 import { describe, expect, it } from 'vitest';
+import { ROUTES } from '@pareto/parking/contract';
+import type { Booking, Grant, ParkingRequest, Release, Round } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
-import { createApp } from '../src/app.js';
+import { createApp, missingRoutes } from '../src/app.js';
+import { buildSeed } from '../src/seed.js';
 
-describe('parking API skeleton', () => {
-  const app = createApp(loadFixtures());
+const fx = loadFixtures();
+const DESK = 'desk-mobility';
 
-  it('answers /api/health', async () => {
-    const res = await app.request('/api/health');
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, service: 'parking-api', dataSource: 'synthetic' });
+function client() {
+  const app = createApp(fx);
+  const call = async <T = any>(method: string, path: string, user: string | null = DESK, body?: unknown): Promise<{ status: number; body: T; type: string }> => {
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (user) headers['X-Demo-User'] = user;
+    const res = await app.request(path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const type = res.headers.get('content-type') ?? '';
+    const text = await res.text();
+    return { status: res.status, body: (type.includes('json') ? JSON.parse(text) : text) as T, type };
+  };
+  return { app, call };
+}
+
+describe('parking API: shell and contract', () => {
+  const { call } = client();
+
+  it('has a handler for every contract route', () => {
+    expect(missingRoutes()).toEqual([]);
   });
 
-  it('answers contract routes from the fixtures', async () => {
-    const res = await app.request('/api/desk/inbox', { headers: { 'X-Demo-User': 'desk-mobility' } });
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as { items: unknown[] }).items.length).toBeGreaterThan(0);
-    const csv = await app.request('/api/exports/payroll.csv?month=2026-12');
-    expect(csv.headers.get('content-type')).toContain('text/csv');
-    const post = await app.request('/api/demo/clock', { method: 'POST', body: JSON.stringify({ now: '2026-12-09T15:00:00+01:00' }), headers: { 'content-type': 'application/json' } });
-    expect(await post.json()).toMatchObject({ now: '2026-12-09T15:00:00+01:00' });
+  it('answers /api/health from the memory store', async () => {
+    const r = await call('GET', '/api/health');
+    expect(r.body).toMatchObject({ ok: true, service: 'parking-api', store: 'memory', dataSource: 'synthetic' });
   });
 
-  it('says 404 outside the contract', async () => {
+  it('answers every GET route without a server error', async () => {
+    const params: Record<string, string> = { id: 'R-01119', siteId: 'lausanne-hq', employeeId: 'E-0001' };
+    const query: Record<string, string> = {
+      'GET /api/employees/:id/trips': '?date=2026-12-09',
+      'GET /api/occupancy': '?carParkId=lhq-garage&from=2026-12-07&to=2026-12-11',
+      'GET /api/occupancy/gate': '?carParkId=lhq-garage&date=2026-12-09',
+      'GET /api/exports/access.csv': '?carParkId=lhq-garage&date=2026-12-09',
+      'GET /api/exports/payroll.csv': '?month=2026-11',
+      'GET /api/rounds/:id/compare': '?with=previous',
+    };
+    const ids: Record<string, string> = { 'GET /api/rounds/:id': 'round-yearly-2027-lhq', 'GET /api/rounds/:id/compare': 'round-yearly-2027-lhq', 'GET /api/offers/:id': 'yearly-permit', 'GET /api/employees/:id': 'E-0001', 'GET /api/employees/:id/trips': 'E-0001', 'GET /api/employees/:id/pareto': 'E-0001' };
+    for (const r of ROUTES.filter((x) => x.method === 'GET')) {
+      const path = r.path.replace(/:([A-Za-z]+)/g, (_, k: string) => (k === 'id' && ids[r.key] ? ids[r.key]! : params[k]!)) + (query[r.key] ?? '');
+      const res = await call('GET', path, r.path.startsWith('/api/me') ? 'E-0001' : DESK);
+      expect(res.status, `${r.key} → ${JSON.stringify(res.body).slice(0, 200)}`).toBe(200);
+    }
+  });
+
+  it('answers 400 to a body that is not JSON, 404 outside the contract', async () => {
+    const { app } = client();
+    expect((await app.request('/api/demo/clock', { method: 'POST', body: '{not json', headers: { 'content-type': 'application/json' } })).status).toBe(400);
     expect((await app.request('/api/nope')).status).toBe(404);
-  });
-});
-
-describe('parking API input checks', () => {
-  const app = createApp(loadFixtures());
-
-  it('answers 400 to a body that is not JSON', async () => {
-    const res = await app.request('/api/demo/clock', { method: 'POST', body: '{not json', headers: { 'content-type': 'application/json' } });
-    expect(res.status).toBe(400);
   });
 
   it('reads no file outside data/demo', async () => {
-    const res = await app.request('/api/insights/x%2F..%2F..%2F..%2Fpackage/hectares', { headers: { 'X-Demo-User': 'desk-mobility' } });
-    expect(await res.json()).toBeNull();
-    const trip = await app.request('/api/employees/E-0001/trips?date=..%2F..%2Fcompany', { headers: { 'X-Demo-User': 'desk-mobility' } });
-    expect(await trip.json()).toBeNull();
+    expect((await call('GET', '/api/insights/x%2F..%2F..%2F..%2Fpackage/hectares')).body).toBeNull();
+    expect((await call('GET', '/api/employees/E-0001/trips?date=..%2F..%2Fcompany')).body).toBeNull();
+  });
+
+  it('keeps desk data from employees and changes from read-only desk users', async () => {
+    expect((await call('GET', '/api/desk/inbox', 'E-0001')).status).toBe(403);
+    expect((await call('POST', '/api/desk/decide', 'desk-hr', { requestIds: ['R-01119'], decision: 'grant' })).status).toBe(403);
+    expect((await call('POST', '/api/desk/decide', null, { requestIds: ['R-01119'], decision: 'grant' })).status).toBe(401);
+    expect((await call('GET', '/api/me/home', DESK)).status).toBe(401);
+    expect((await call('GET', '/api/me', 'nobody')).status).toBe(401);
+    expect((await call('GET', '/api/employees/E-0002', 'E-0001')).status).toBe(403);
+  });
+});
+
+describe('seed: a year of history', () => {
+  it('is deterministic', () => {
+    expect(JSON.stringify(buildSeed(fx))).toBe(JSON.stringify(buildSeed(fx)));
+  });
+
+  it('has releases, bookings and money in every month from January to November', async () => {
+    const { call } = client();
+    const fin = await call('GET', '/api/finance?month=2026-11');
+    expect(fin.status).toBe(200);
+    for (const m of fin.body.byMonth.slice(0, 11)) {
+      expect(m.revenue, m.month).toBeGreaterThan(20000);
+      expect(m.cost, m.month).toBeLessThan(0);
+    }
+    const kinds = Object.fromEntries(fin.body.lines.map((l: { kind: string; month: number }) => [l.kind, l.month]));
+    expect(kinds.permitFee).toBeGreaterThan(30000);
+    expect(kinds.releaseCredit).toBeLessThan(0);
+    expect(kinds.ptSubsidy).toBeLessThan(0);
+    expect(fin.body.holders.find((h: { kind: string }) => h.kind === 'PT subsidy').changeYear).toBeGreaterThan(0);
+
+    const july = await call('GET', '/api/occupancy?carParkId=lhq-garage&from=2026-07-06&to=2026-07-10');
+    const yearly = july.body.cells.filter((c: { poolId: string }) => c.poolId === 'lhq-garage-yearly');
+    expect(yearly).toHaveLength(5);
+    expect(yearly.every((c: { released: number; booked: number }) => c.released > 30 && c.booked > 0)).toBe(true);
+    const occ = july.body.cells.filter((c: { poolId: string }) => c.poolId === 'lhq-garage-occasional');
+    expect(occ.every((c: { booked: number; capacity: number }) => c.booked <= c.capacity)).toBe(true);
+  });
+
+  it('closes on public holidays and has last year’s round published', async () => {
+    const { call } = client();
+    const easter = await call('GET', '/api/occupancy?carParkId=lhq-garage&from=2026-04-03&to=2026-04-03');
+    expect(easter.body.cells.every((c: { booked: number }) => c.booked === 0)).toBe(true);
+    const r = await call<Round>('GET', '/api/rounds/round-yearly-2026-lhq');
+    expect(r.body.status).toBe('published');
+    expect(r.body.result!.tiers.reduce((a, t) => a + t.granted, 0)).toBeGreaterThan(200);
+    expect(r.body.result!.waitlist).toHaveLength(3);
+  });
+
+  it('keeps the personas’ stories', async () => {
+    const { call } = client();
+    const home = await call('GET', '/api/me/home', 'E-0001');
+    expect(home.body.days[0]).toMatchObject({ date: '2026-12-09', holding: { kind: 'released' } });
+    expect(home.body.days[0].trip).not.toBeNull();
+    const inbox = await call('GET', '/api/desk/inbox');
+    const who = inbox.body.items.map((i: { employee: { id: string } }) => i.employee.id);
+    expect(who).toEqual(expect.arrayContaining(['E-0003', 'E-0004', 'E-0005', 'E-0007']));
+    const lea = await call('GET', '/api/me/requests', 'E-0002');
+    expect(lea.body[0].request.status).toBe('waitlisted');
+    expect(lea.body[0].nextBest.length).toBeGreaterThan(0);
+  });
+});
+
+describe('daily round and the demo clock', () => {
+  it('waits for the 15:00 round, then grants or waitlists, then first come', async () => {
+    const { call } = client();
+    const asked = await call<Booking[]>('POST', '/api/me/bookings', 'E-0010', { carParkId: 'lhq-garage', dates: ['2026-12-10'], part: 'full' });
+    expect(asked.body[0]).toMatchObject({ status: 'requested', roundId: 'round-daily-2026-12-10' });
+    const before = await call<Round>('GET', '/api/rounds/round-daily-2026-12-10');
+    expect(before.body.status).toBe('open');
+
+    const moved = await call('POST', '/api/demo/clock', DESK, { now: '2026-12-09T15:00:00+01:00' });
+    expect(moved.body.ran).toEqual(expect.arrayContaining(['round-daily-2026-12-10']));
+    const after = await call<Round>('GET', '/api/rounds/round-daily-2026-12-10');
+    expect(after.body.status).toBe('published');
+    const placed = after.body.result!.tiers.reduce((a, t) => a + t.candidates, 0);
+    expect(placed).toBeGreaterThanOrEqual(39);
+
+    const cal = await call('GET', '/api/me/calendar?month=2026-12', 'E-0010');
+    const day = cal.body.days.find((d: { date: string }) => d.date === '2026-12-10');
+    const mine = await call<{ request: ParkingRequest }[]>('GET', '/api/me/requests', 'E-0010');
+    const req = mine.body.find((x) => x.request.dates?.includes('2026-12-10'))!.request;
+    expect(['granted', 'waitlisted']).toContain(req.status);
+    expect(day.mine.state).toBe('booked');
+    // Tomorrow's round now exists and is open.
+    expect((await call<Round>('GET', '/api/rounds/round-daily-2026-12-11')).body.status).toBe('open');
+
+    // After the round: first come. A space released now goes to the first person waiting.
+    const late = await call<Booking[]>('POST', '/api/me/bookings', 'E-0012', { carParkId: 'lhq-garage', dates: ['2026-12-10'], part: 'full' });
+    expect(['granted', 'waitlisted']).toContain(late.body[0]!.status);
+    const waiting = (await call<Round>('GET', '/api/rounds/round-daily-2026-12-10')).body.result!.waitlist[0];
+    const rel = await call<Release[]>('POST', '/api/me/releases', 'E-0002', { dates: ['2026-12-10'], part: 'full' });
+    expect(rel.status).toBe(200);
+    const released = (await call<{ releases?: unknown }>('GET', '/api/occupancy?carParkId=lhq-garage&from=2026-12-10&to=2026-12-10')).body as any;
+    expect(released.cells.find((c: { poolId: string }) => c.poolId === 'lhq-garage-yearly').released).toBeGreaterThan(0);
+    if (waiting) {
+      const theirs = await call<Booking[]>('GET', `/api/employees/${waiting.employeeId}`);
+      expect(theirs.status).toBe(200);
+    }
+    // Undo is refused once someone got the day.
+    const r = (await call<Release[]>('GET', '/api/me/calendar?month=2026-12', 'E-0002')).body as any;
+    const relId = r.days.find((d: { date: string }) => d.date === '2026-12-10').mine.releaseId;
+    const undo = await call('DELETE', `/api/me/releases/${relId}`, 'E-0002');
+    expect([200, 409]).toContain(undo.status);
+  });
+
+  it('refuses a clock that is not a date time', async () => {
+    const { call } = client();
+    expect((await call('POST', '/api/demo/clock', DESK, { now: 'tomorrow' })).status).toBe(400);
+  });
+
+  it('resets to the seed', async () => {
+    const { call } = client();
+    await call('POST', '/api/me/bookings', 'E-0010', { carParkId: 'lhq-garage', dates: ['2026-12-11'], part: 'am' });
+    await call('POST', '/api/demo/clock', DESK, { now: '2026-12-11T16:00:00+01:00' });
+    await call('POST', '/api/demo/reset');
+    expect((await call('GET', '/api/demo/clock')).body.now).toBe('2026-12-09T10:00:00+01:00');
+    expect((await call('GET', '/api/me/calendar?month=2026-12', 'E-0010')).body.days.find((d: { date: string }) => d.date === '2026-12-11').mine.state).toBe('none');
+  });
+});
+
+describe('yearly round', () => {
+  it('runs, simulates, takes overrides, publishes into 2027 permits', async () => {
+    const { call } = client();
+    const ran = await call<Round>('POST', '/api/rounds/round-yearly-2027-lhq/run');
+    expect(ran.body.status).toBe('simulated');
+    const granted = ran.body.result!.tiers.reduce((a, t) => a + t.granted, 0);
+    expect(granted).toBeGreaterThan(200);
+    const t4 = ran.body.result!.tiers.find((t) => t.tierId === 't4-no-pt')!;
+    expect(t4.cutOffRank).not.toBeNull();
+    const out = t4.placements.find((p) => !p.granted)!;
+    expect(out.sentence.en).toMatch(/tier 4, rank \d+; the cut-off was rank \d+/);
+
+    const sim = await call('POST', '/api/rounds/round-yearly-2027-lhq/simulate', DESK, { capacity: 200 });
+    expect(sim.body.diff.changed.length).toBe(40);
+    expect((await call<Round>('GET', '/api/rounds/round-yearly-2027-lhq')).body.capacity).toBe(240);
+
+    expect((await call('POST', '/api/rounds/round-yearly-2027-lhq/overrides', DESK, { employeeId: 'E-0002', action: 'pinIn' })).status).toBe(400);
+    await call('POST', '/api/rounds/round-yearly-2027-lhq/overrides', DESK, { employeeId: 'E-0002', action: 'pinIn', reason: 'Back from leave' });
+    const again = await call<Round>('POST', '/api/rounds/round-yearly-2027-lhq/run');
+    const lea = again.body.result!.tiers.flatMap((t) => t.placements).find((p) => p.employeeId === 'E-0002')!;
+    expect(lea.granted).toBe(true);
+    const cmp = await call('GET', '/api/rounds/round-yearly-2027-lhq/compare?with=previous');
+    expect(cmp.body.changed.some((c: { employeeId: string }) => c.employeeId === 'E-0002')).toBe(true);
+
+    const pub = await call<Round>('POST', '/api/rounds/round-yearly-2027-lhq/publish');
+    expect(pub.body.status).toBe('published');
+    const grants = await call<Grant[]>('GET', '/api/me/grants', 'E-0002');
+    expect(grants.body.some((g) => g.from === '2027-01-01' && g.kind === 'permit')).toBe(true);
+    expect((await call('POST', '/api/rounds/round-yearly-2027-lhq/run')).status).toBe(409);
+  });
+
+  it('saves a tier policy and rejects duplicate tier ids', async () => {
+    const { call } = client();
+    const r = (await call<Round>('GET', '/api/rounds/round-yearly-2027-lhq')).body;
+    const flipped = { ...r.policy, tiers: [r.policy.tiers[0]!, r.policy.tiers[2]!, r.policy.tiers[1]!, ...r.policy.tiers.slice(3)] };
+    expect((await call<Round>('PUT', '/api/rounds/round-yearly-2027-lhq/policy', DESK, flipped)).body.policy.tiers[1]!.id).toBe('t3-carpool');
+    expect((await call('PUT', '/api/rounds/round-yearly-2027-lhq/policy', DESK, { ...r.policy, tiers: [r.policy.tiers[0], r.policy.tiers[0]] })).status).toBe(400);
+  });
+});
+
+describe('desk decisions and employee requests', () => {
+  it('grants Marco’s permit on his disability card, in the reduced mobility pool', async () => {
+    const { call } = client();
+    const d = await call('POST', '/api/desk/decide', DESK, { requestIds: ['R-01119', 'nope'], decision: 'grant', reason: 'Disability card checked' });
+    expect(d.body.updated[0].status).toBe('granted');
+    expect(d.body.updated[0].proofs[0].ok).toBe(true);
+    expect(d.body.rejected).toEqual([{ requestId: 'nope', why: 'No such request' }]);
+    const g = await call<Grant[]>('GET', '/api/me/grants', 'E-0003');
+    expect(g.body.find((x) => x.requestId === 'R-01119')).toMatchObject({ kind: 'permit', poolId: 'lhq-garage-reducedMobility', from: '2027-01-01' });
+    const inbox = await call('GET', '/api/desk/inbox');
+    expect(inbox.body.items.some((i: { requestId: string }) => i.requestId === 'R-01119')).toBe(false);
+  });
+
+  it('asks for a document, refuses, and takes an appeal', async () => {
+    const { call } = client();
+    const ask = await call('POST', '/api/desk/decide', DESK, { requestIds: ['R-01122'], decision: 'askDocument', document: 'bikeInvoice' });
+    expect(ask.body.updated[0]).toMatchObject({ status: 'needsCheck', inbox: ['proofToCheck'] });
+    const no = await call('POST', '/api/desk/decide', DESK, { requestIds: ['R-01122'], decision: 'refuse', reason: 'The invoice is for a car rack' });
+    expect(no.body.updated[0].decision.sentence.en).toBe('Not granted: The invoice is for a car rack');
+    expect((await call('POST', '/api/me/requests/R-01122/appeal', 'E-0001', { text: 'x' })).status).toBe(404);
+    const appeal = await call('POST', '/api/me/requests/R-01122/appeal', 'E-0007', { text: 'Here is the right invoice', proofs: [{ kind: 'bikeInvoice', fileName: 'facture2.pdf' }] });
+    expect(appeal.body).toMatchObject({ status: 'needsCheck', inbox: ['appeal'] });
+  });
+
+  it('gives a PT subsidy at once and ends what it replaces', async () => {
+    const { call } = client();
+    const offers = await call('GET', '/api/me/offers', 'E-0002');
+    const pt = offers.body.find((o: { offer: { id: string } }) => o.offer.id === 'pt-subsidy');
+    expect(pt.status).toBe('eligible');
+    expect(pt.givesUp.length).toBeGreaterThan(0);
+    const r = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', proofs: [{ kind: 'ptReceipt', fileName: 'ag.pdf' }] });
+    expect(r.body.status).toBe('granted');
+    const g = await call<Grant[]>('GET', '/api/me/grants', 'E-0002');
+    expect(g.body.find((x) => x.offerId === 'pt-subsidy')?.subsidyChf).toBeGreaterThan(0);
+    expect(g.body.find((x) => x.offerId === 'yearly-permit' && x.from === '2026-01-01')?.endedOn).toBe('2026-12-09');
+    // Her 2027 permit request in the same group is cancelled.
+    const mine = await call<{ request: ParkingRequest }[]>('GET', '/api/me/requests', 'E-0002');
+    expect(mine.body.find((x) => x.request.id === 'R-00581')?.request.status).toBe('cancelled');
+  });
+
+  it('grants a carpool permit when every partner confirmed', async () => {
+    const { call } = client();
+    const r = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0100', { offerId: 'carpool', carpoolPartnerIds: ['E-0101'], carParkId: 'lhq-garage' });
+    expect(r.body).toMatchObject({ status: 'needsCheck', inbox: ['carpoolPartner'] });
+    expect((await call('POST', `/api/me/requests/${r.body.id}/confirm-carpool`, 'E-0102')).status).toBe(404);
+    const ok = await call<ParkingRequest>('POST', `/api/me/requests/${r.body.id}/confirm-carpool`, 'E-0101');
+    expect(ok.body.status).toBe('granted');
+    const g = await call<Grant[]>('GET', '/api/me/grants', 'E-0101');
+    expect(g.body.find((x) => x.kind === 'carpoolPermit')?.crew).toEqual(['E-0100', 'E-0101']);
+  });
+
+  it('cancels a booking and frees the day', async () => {
+    const { call } = client();
+    await call('POST', '/api/demo/clock', DESK, { now: '2026-12-09T15:30:00+01:00' });
+    const b = await call<Booking[]>('POST', '/api/me/bookings', 'E-0300', { carParkId: 'lhq-garage', dates: ['2026-12-10'], part: 'full' });
+    const c = await call<Booking>('DELETE', `/api/me/bookings/${b.body[0]!.id}`, 'E-0300');
+    expect(c.body.status).toBe('cancelled');
+    expect((await call('DELETE', `/api/me/bookings/${b.body[0]!.id}`, 'E-0301')).status).toBe(404);
+  });
+
+  it('saves a survey answer only while the survey is open', async () => {
+    const { call } = client();
+    const a = await call('PUT', '/api/me/survey', 'E-0030', { week: { mon: { main: 'pt' }, tue: { main: 'carAlone' } }, satisfaction: 4, willingness: [] });
+    expect(a.status).toBe(200);
+    expect((await call('GET', '/api/me/survey', 'E-0030')).body.answer.week.mon.main).toBe('pt');
+    await call('POST', '/api/demo/clock', DESK, { now: '2027-01-15T10:00:00+01:00' });
+    expect((await call('PUT', '/api/me/survey', 'E-0030', { week: {}, satisfaction: 3 })).status).toBe(409);
+  });
+});
+
+describe('setup, employees and exports', () => {
+  it('uploads a CSV, geocodes offline, fills the fix queue, moves a pin', async () => {
+    const { call } = client();
+    const csv = 'Matricule;Prénom;Nom;Site;Adresse;NPA;Localité;Taux\nE-0001;Ines;Bovet;Lausanne HQ;Route de Bercher 12;1040;Villars-le-Terroir;80\nE-2001;Nouvelle;Personne;lausanne-hq;Rue Inconnue 1;1004;Lausanne;100\nE-2002;Perdu;Personne;renens;Nulle part 9;9999;Atlantide;60\nE-2003;Bad;Site;Geneva;Rue 1;1200;Genève;100\n';
+    const dry = await call('POST', '/api/employees/upload', DESK, { csv, dryRun: true });
+    expect(dry.body).toMatchObject({ rows: 4, added: 2, updated: 1, geocoded: { exact: 1, locality: 1, failed: 1 } });
+    expect(dry.body.errors[0].message).toMatch(/Unknown site/);
+    expect((await call('GET', '/api/employees/E-2001')).status).toBe(404);
+    await call('POST', '/api/employees/upload', DESK, { csv });
+    const added = await call('GET', '/api/employees/E-2001');
+    expect(added.body.employee.home.quality).toBe('locality');
+    expect(added.body.commutes).toHaveLength(1);
+    const queue = await call('GET', '/api/geocode/queue');
+    expect(queue.body.map((q: { employeeId: string }) => q.employeeId)).toEqual(expect.arrayContaining(['E-2001', 'E-2002']));
+    const moved = await call('PUT', '/api/employees/E-2002/location', DESK, { location: { lat: 46.54, lon: 6.58 } });
+    expect(moved.body.employee.home).toMatchObject({ quality: 'exact', geocoder: 'desk' });
+    expect(moved.body.commutes[0].employeeId).toBe('E-2002');
+    expect((await call('PUT', '/api/employees/E-2002/location', DESK, { location: { lat: 0, lon: 0 } })).status).toBe(400);
+  });
+
+  it('adds and changes a car park with its pools', async () => {
+    const { call } = client();
+    const cp = await call('POST', '/api/carparks', DESK, { siteId: 'renens', name: 'Renens annexe', address: 'Rue 2', location: { lat: 46.53, lon: 6.58 }, kind: 'rented', accessHours: '24h', totalSpaces: 12, walkToSiteMin: 3, pools: [{ category: 'yearly', spaces: 10 }, { category: 'visitor', spaces: 2 }] });
+    expect(cp.body.id).toBe('renens-annexe');
+    const co = await call('GET', '/api/company');
+    expect(co.body.pools.filter((p: { carParkId: string }) => p.carParkId === 'renens-annexe')).toHaveLength(2);
+    expect((await call('PUT', '/api/carparks/renens-annexe', DESK, { ...cp.body, pools: [{ category: 'yearly', spaces: 20 }] })).status).toBe(400);
+    expect((await call('PUT', '/api/carparks/lhq-garage', DESK, { ...co.body.carParks[0], pools: [] })).status).toBe(400);
+  });
+
+  it('counts eligibility per rule', async () => {
+    const { call } = client();
+    const r = await call('POST', '/api/eligibility/count', DESK, { condition: { all: [{ field: 'ptCarRatio', op: 'gte', value: 2 }, { field: 'reducedMobility', op: 'isTrue' }] } });
+    expect(r.body.employees).toBe(1200);
+    expect(r.body.perRule[0]).toBeGreaterThan(0);
+    expect(r.body.perRule[1]).toBeNull();
+  });
+
+  it('writes payroll, access list and Scope 3 as CSV', async () => {
+    const { call } = client();
+    const pay = await call<string>('GET', '/api/exports/payroll.csv?month=2026-11');
+    expect(pay.type).toContain('text/csv');
+    const lines = pay.body.trim().split('\n');
+    expect(lines[0]).toBe('month;employeeId;costCentre;permitFee;occasionalFee;releaseCredit;subsidies;net');
+    for (const l of lines.slice(1)) {
+      const [, , , a, b, c, d, net] = l.split(';').map(Number);
+      expect(Math.abs(a! + b! + c! + d! - net!)).toBeLessThan(0.011);
+    }
+    const access = await call<string>('GET', '/api/exports/access.csv?carParkId=lhq-garage&date=2026-12-09');
+    expect(access.body.split('\n').length).toBeGreaterThan(250);
+    const s3 = await call<string>('GET', '/api/exports/scope3.csv');
+    expect(s3.body.split('\n')[0]).toContain('tCO2e');
+  });
+
+  it('saves a finder as a rule and as a campaign list', async () => {
+    const { call } = client();
+    const rule = await call('POST', '/api/insights/finders/couldSwitch/save', DESK, { as: 'tierRule' });
+    expect(rule.body.rule.condition).toBeTruthy();
+    expect((await call('GET', '/api/offers')).body.savedRules).toHaveLength(1);
+    const list = await call('POST', '/api/insights/finders/badPt/save?siteId=lausanne-hq', DESK, { as: 'campaignList' });
+    expect(list.body.campaign.employeeIds.length).toBeGreaterThan(5);
   });
 });

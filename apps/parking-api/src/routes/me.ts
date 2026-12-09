@@ -1,0 +1,462 @@
+/** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
+import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
+import type { Booking, DayPart, Employee, IsoDate, MainMode, Offer, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
+import { engine } from '../domain/engine.js';
+import { activeOn } from '../domain/occupancy.js';
+import { dailyCapacity } from '../domain/rounds.js';
+import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound } from '../service.js';
+import { L, addDays, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay } from '../util.js';
+import type { Handlers } from './router.js';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
+/** The survey window (guess: early November to mid December). */
+const surveyOpen = (year: number) => ({ from: `${year}-11-03`, to: `${year}-12-19` });
+
+function holdingOn(svc: Service, e: Employee, date: IsoDate): DayHolding {
+  const g = svc.activeGrants(e.id, date);
+  const permit = g.find(isPermitGrant);
+  if (permit) {
+    const rel = svc.db.all('releases').find((r) => r.grantId === permit.id && r.date === date && !r.undoneAt);
+    if (rel) return { kind: 'released', grantId: permit.id, releaseId: rel.id };
+    return { kind: 'space', carParkId: permit.carParkId!, ...(permit.space ? { space: permit.space } : {}), grantId: permit.id };
+  }
+  const b = svc.bookingsOf(e.id).find((x) => x.date === date && x.status === 'granted' && !x.visitor);
+  if (b) return { kind: 'booking', carParkId: b.carParkId, ...(b.space ? { space: b.space } : {}), bookingId: b.id };
+  const pt = g.find((x) => x.kind === 'subsidy' && svc.db.get('offers', x.offerId)?.type === 'ptSubsidy');
+  if (pt) return { kind: 'ptSubsidy', grantId: pt.id };
+  return { kind: 'none' };
+}
+
+function checkDates(svc: Service, dates: unknown, allowToday = true): IsoDate[] {
+  if (!Array.isArray(dates) || !dates.length) return badRequest('dates is a list of YYYY-MM-DD');
+  const today = svc.today();
+  for (const d of dates) {
+    if (typeof d !== 'string' || !DATE.test(d)) badRequest(`${String(d)} is not a date`);
+    if (d < today || (!allowToday && d === today)) badRequest(`${d} is in the past`);
+    if (!isWorkingDay(d, svc.holidays)) badRequest(`${d} is not a working day`);
+  }
+  return [...new Set(dates as string[])].sort();
+}
+
+function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBody): ParkingRequest {
+  const id = svc.db.nextId('R-W');
+  return {
+    id,
+    employeeId: e.id,
+    offerId: offer.id,
+    status: 'submitted',
+    createdAt: svc.now,
+    ...(b.period ? { period: b.period } : {}),
+    ...(b.dates ? { dates: b.dates } : {}),
+    ...(b.part ? { part: b.part } : {}),
+    ...(b.carParkId ? { carParkId: b.carParkId } : {}),
+    declared: b.declared ?? {},
+    proofs: (b.proofs ?? []).map((p, i) => ({ id: `${id}-P${i + 1}`, kind: p.kind, fileName: p.fileName, uploadedAt: svc.now })),
+    ...(b.carpoolPartnerIds?.length ? { carpool: { partners: b.carpoolPartnerIds.map((x) => ({ employeeId: x, confirmed: false })) } } : {}),
+    ...(b.plate ? { plate: b.plate } : {}),
+    inbox: [],
+    history: [{ at: svc.now, by: e.id, kind: 'submitted', status: 'submitted' }],
+  };
+}
+
+/**
+ * One day of occasional parking: before that day's round runs, the request waits for it (with a
+ * pending booking so the calendar shows it); after, first come first served.
+ */
+function bookDay(svc: Service, e: Employee, offer: Offer, carParkId: string, date: IsoDate, part: DayPart): { request: ParkingRequest; booking: Booking | null } {
+  const r = newRequest(svc, e, offer, { offerId: offer.id, dates: [date], part, carParkId });
+  const q = svc.quota(e.id, date.slice(0, 7));
+  if (q.perMonth !== null && q.used >= q.perMonth) {
+    const sentence = L(`Over your ${q.perMonth} days this month: the mobility desk decides.`, `Au-delà de vos ${q.perMonth} jours ce mois : le bureau de la mobilité décide.`);
+    svc.db.put('requests', { ...r, status: 'needsCheck', inbox: ['quota'], dueOn: date, decision: { at: svc.now, by: 'system', outcome: 'needsCheck', sentence } });
+    return { request: svc.request(r.id), booking: null };
+  }
+  if (!svc.dailyRoundRan(date, carParkId) && svc.dailyCarParks().includes(carParkId)) {
+    const round = svc.dailyRound(date, carParkId);
+    svc.db.put('requests', { ...r, roundId: round.id });
+    const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, part, status: 'requested', requestId: r.id, roundId: round.id, createdAt: svc.now };
+    svc.db.put('bookings', booking);
+    return { request: svc.request(r.id), booking };
+  }
+  const res = engine.runFirstCome(r, svc.ctx([r]));
+  const saved = svc.apply({ ...res, bookings: res.bookings.map((b) => ({ ...b, id: svc.db.nextId('B-W') })) });
+  return { request: saved, booking: svc.bookingsOf(e.id).find((b) => b.requestId === r.id && b.date === date) ?? null };
+}
+
+function createRequest(svc: Service, e: Employee, b: CreateRequestBody): ParkingRequest {
+  const offer = svc.offer(b.offerId);
+  if (!offer.active) conflict('inactive', 'This offer is closed');
+  if (!offer.siteIds.includes(e.siteId)) conflict('otherSite', 'This offer is not for your site');
+  if (b.carParkId && !offer.carParkIds.includes(b.carParkId)) badRequest(`${b.carParkId} is not a car park of this offer`);
+  if (b.part && !PARTS.includes(b.part)) badRequest('part is full, am, pm or shift');
+  for (const p of b.carpoolPartnerIds ?? []) if (p === e.id || !svc.db.get('employees', p)) badRequest(`${p} cannot be a carpool partner`);
+  if (svc.requestsOf(e.id).some((r) => r.offerId === offer.id && isLive(r) && !r.dates?.length)) conflict('alreadyAsked', 'You already have a request for this offer');
+
+  if (offer.type === 'occasional' || offer.type === 'visitor') {
+    const dates = checkDates(svc, b.dates);
+    const carParkId = b.carParkId ?? offer.carParkIds.find((cp) => svc.db.get('carParks', cp)?.siteId === e.siteId) ?? offer.carParkIds[0]!;
+    if (offer.type === 'visitor') return visitorRequest(svc, e, offer, { carParkId, dates, part: b.part ?? 'full', visitor: 'visitor' }).request;
+    return dates.map((d) => bookDay(svc, e, offer, carParkId, d, b.part ?? 'full').request)[0]!;
+  }
+
+  const r = newRequest(svc, e, offer, b);
+  if (offer.process === 'tieredRound') {
+    // The yearly round of the period asked, at the car park asked (the next calendar year by default).
+    const year = Number(svc.today().slice(0, 4)) + 1;
+    const period = b.period ?? { from: `${year}-01-01`, to: `${year}-12-31` };
+    const carParkId = b.carParkId ?? offer.carParkIds.find((cp) => svc.db.get('carParks', cp)?.siteId === e.siteId) ?? offer.carParkIds[0]!;
+    const round = svc.db.all('rounds').find((x) => x.kind === 'yearly' && x.offerId === offer.id && x.carParkIds.includes(carParkId) && x.covers.from <= period.from && x.covers.to >= period.from);
+    const base: ParkingRequest = { ...r, period, carParkId };
+    const subject = svc.subject(e.id, base);
+    const rules = engine.evaluate(offer.eligibility, subject);
+    if (!rules.pass && !rules.needsCheck.length) {
+      const sentence = L(`Not granted: ${rules.failing.map((f) => f.en ?? f.fr).join('; ')}.`, `Pas accordé : ${rules.failing.map((f) => f.fr).join(' ; ')}.`);
+      return svc.db.put('requests', { ...base, status: 'refused', decision: { at: svc.now, by: 'system', outcome: 'refused', sentence } });
+    }
+    const inbox: ParkingRequest['inbox'] = rules.needsCheck.length || base.proofs.length ? ['proofToCheck'] : [];
+    if (!round) return svc.db.put('requests', { ...base, status: 'needsCheck', inbox: [...inbox, 'manualProcess'] });
+    if (round.status === 'published' || ms(svc.now) > ms(round.closesAt)) {
+      // Late: straight to the end of the waitlist, promoted when a permit comes back.
+      const rank = (round.result?.waitlist.length ?? 0) + svc.roundRequests(round).filter((x) => x.status === 'waitlisted' && !x.placement).length + 1;
+      const sentence = L(`The round has run: you are number ${rank} on the waitlist.`, `Le tour a eu lieu : vous êtes numéro ${rank} sur la liste d’attente.`);
+      return svc.db.put('requests', { ...base, roundId: round.id, status: inbox.length ? 'needsCheck' : 'waitlisted', inbox, placement: { employeeId: e.id, requestId: base.id, tierId: null, rank, key: '–', granted: false, carParkId, sentence }, decision: { at: svc.now, by: 'system', outcome: 'waitlisted', sentence } });
+    }
+    return svc.db.put('requests', { ...base, roundId: round.id, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
+  }
+  const res = offer.process === 'instant' ? engine.runInstant(r, svc.ctx([r])) : offer.process === 'firstCome' ? engine.runFirstCome(r, svc.ctx([r])) : engine.runDeskReview(r, svc.ctx([r]));
+  return svc.apply(res, e.id);
+}
+
+function visitorRequest(svc: Service, e: Employee, offer: Offer, b: { carParkId: string; dates: IsoDate[]; part: DayPart; visitor: string }): { request: ParkingRequest; bookings: Booking[] } {
+  const r = newRequest(svc, e, offer, { offerId: offer.id, dates: b.dates, part: b.part, carParkId: b.carParkId });
+  const res = engine.runFirstCome(r, svc.ctx([r]));
+  const bookings = res.bookings.map((x) => ({ ...x, id: svc.db.nextId('B-W'), visitor: b.visitor }));
+  const request = svc.apply({ ...res, bookings });
+  return { request, bookings: bookings.map((x) => svc.db.get('bookings', x.id)!) };
+}
+
+function nextBest(svc: Service, e: Employee): MyRequest['nextBest'] {
+  const s = svc.subject(e.id);
+  const picks: [string, ReturnType<typeof L>][] = [
+    ['occasional', L('Book occasional days when you need the car', 'Réservez des jours occasionnels quand vous avez besoin de la voiture')],
+    ['carpool', L('Find carpool partners: a crew gets its own pool', 'Trouvez des partenaires de covoiturage : les équipages ont leurs places')],
+    ['pt-subsidy', L('Ask for the PT subsidy', 'Demandez la subvention TP')],
+    ['mobility-budget', L('Take the mobility budget instead', 'Prenez plutôt le budget mobilité')],
+  ];
+  return picks.filter(([id]) => {
+    const o = svc.db.get('offers', id);
+    return o?.active && o.siteIds.includes(e.siteId) && (id === 'carpool' || engine.evaluate(o.eligibility, s).pass);
+  }).map(([offerId, sentence]) => ({ offerId, sentence }));
+}
+
+function priceLine(o: Offer): ReturnType<typeof L> | undefined {
+  if (o.price && o.price.unit !== 'free') {
+    const range = o.price.byCarPark ? Object.values(o.price.byCarPark) : [o.price.chf];
+    const lo = Math.min(...range);
+    const hi = Math.max(...range);
+    const amount = lo === hi ? `CHF ${lo}` : `CHF ${lo} to ${hi}`;
+    const unit = { month: ['a month', 'par mois'], day: ['a day', 'par jour'], halfDay: ['a half day', 'par demi-journée'], year: ['a year', 'par an'], oneOff: ['once', 'une fois'], free: ['', ''] }[o.price.unit];
+    return L(`${amount} ${unit[0]}`, `${amount.replace(' to ', ' à ')} ${unit[1]}`);
+  }
+  if (o.subsidy) {
+    const s = o.subsidy;
+    if (s.pct) return L(`${s.pct}% paid, up to CHF ${s.capChf}`, `${s.pct} % pris en charge, jusqu’à CHF ${s.capChf}`);
+    if (s.fixedChf) return L(`CHF ${s.fixedChf} ${s.per === 'year' ? 'a year' : s.per === 'month' ? 'a month' : ''}`.trim(), `CHF ${s.fixedChf} ${s.per === 'year' ? 'par an' : s.per === 'month' ? 'par mois' : ''}`.trim());
+    if (s.capChf) return L(`Up to CHF ${s.capChf}${s.everyYears ? `, once every ${s.everyYears} years` : ''}`, `Jusqu’à CHF ${s.capChf}${s.everyYears ? `, une fois tous les ${s.everyYears} ans` : ''}`);
+  }
+  return undefined;
+}
+
+export const meRoutes: Handlers = {
+  'GET /api/me/home': async ({ svc, who, query }) => {
+    const e = svc.employeeOf(who);
+    const from = query.get('from') ?? svc.today();
+    const n = Math.min(10, Math.max(1, Number(query.get('days') ?? 2) || 2));
+    const r = svc.commuteOf(e);
+    const occasional = svc.db.all('offers').find((o) => o.type === 'occasional');
+    const dayPrice = occasional?.price?.chf ?? null;
+    const out: HomeDay[] = [];
+    let d = isWorkingDay(from, svc.holidays) ? from : nextWorkingDay(from, svc.holidays);
+    for (let i = 0; i < n; i++) {
+      const holding = holdingOn(svc, e, d);
+      const trip = e.persona ? ((await svc.fx.trip(e.persona, d))?.answer ?? null) : null;
+      const car = holding.kind === 'space' || holding.kind === 'booking';
+      // The trip that matches what the person holds: by car with a space, by PT otherwise.
+      const shown = trip ? (car ? { ...trip, trips: [] } : { ...trip, direct: [] }) : null;
+      const chips: ModeChip[] = [
+        { mode: 'car', priceChf: car ? 0 : dayPrice, minutes: r?.modes.car?.minutes ?? null, available: holding.kind !== 'released' },
+        { mode: 'pt', priceChf: holding.kind === 'ptSubsidy' ? 0 : null, minutes: r?.modes.pt?.minutes ?? null, available: !!r?.modes.pt },
+        { mode: 'parkRide', priceChf: r?.parkRail ? 5 : null, minutes: r?.modes.parkRail?.minutes ?? null, available: !!r?.parkRail },
+        { mode: 'ebike', priceChf: 0, minutes: r?.modes.ebike?.minutes ?? null, available: !!r?.modes.ebike },
+        { mode: 'bike', priceChf: 0, minutes: r?.modes.bike?.minutes ?? null, available: !!r?.modes.bike },
+      ];
+      const roundRan = svc.dailyRoundRan(d, holding.kind === 'space' ? holding.carParkId : 'lhq-garage');
+      const actions: HomeDay['actions'] = holding.kind === 'space' ? ['release'] : holding.kind === 'released' ? (svc.db.get('releases', holding.releaseId)?.rebookedBy ? ['book'] : ['undoRelease', 'book']) : holding.kind === 'booking' ? ['cancelBooking'] : ['book'];
+      out.push({ date: d, holding, trip: shown, chips, actions: roundRan && holding.kind === 'released' ? actions.filter((a) => a !== 'undoRelease' || !svc.db.get('releases', holding.releaseId)?.rebookedBy) : actions });
+      d = nextWorkingDay(d, svc.holidays);
+    }
+    const site = svc.site(e.siteId);
+    return { employee: { id: e.id, firstName: e.firstName, siteId: e.siteId }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out };
+  },
+
+  'GET /api/me/commute': async ({ svc, who }) => {
+    const e = svc.employeeOf(who);
+    const r = svc.commuteOf(e);
+    const s = svc.settings;
+    const held = svc.activeGrants(e.id);
+    const pass = r?.modes.pt?.yearlyChf ?? 0;
+    const sub = Math.min(s.ptSubsidyCapChf, Math.round((pass * s.ptSubsidyPct) / 100));
+    const effects: OfferEffect[] = [];
+    if (r?.modes.pt) effects.push({ offerId: 'pt-subsidy', sentence: L(`With the PT subsidy your pass costs CHF ${pass - sub} a year instead of ${pass}.`, `Avec la subvention TP, votre abonnement coûte CHF ${pass - sub} par an au lieu de ${pass}.`), yearlyChfBefore: pass, yearlyChfAfter: pass - sub });
+    const car = r?.modes.car?.yearlyChf;
+    const budget = svc.db.get('offers', 'mobility-budget')?.subsidy?.fixedChf;
+    if (car && budget) effects.push({ offerId: 'mobility-budget', sentence: L(`The mobility budget pays CHF ${budget} a year towards any mode.`, `Le budget mobilité verse CHF ${budget} par an, pour le mode de votre choix.`), yearlyChfBefore: car, yearlyChfAfter: car - budget });
+    const carpool = svc.db.get('offers', 'carpool')?.price?.chf;
+    const permit = held.find((g) => g.kind === 'permit');
+    if (car && carpool && permit?.priceChf) effects.push({ offerId: 'carpool', sentence: L(`Carpooling halves the permit: CHF ${carpool} a month instead of ${permit.priceChf}, plus shared fuel.`, `Le covoiturage divise le macaron par deux : CHF ${carpool} par mois au lieu de ${permit.priceChf}, et l’essence partagée.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
+    return {
+      employee: { id: e.id, home: e.home, siteId: e.siteId },
+      record: r,
+      pareto: e.persona ? ((await svc.fx.pareto(e.persona))?.result ?? null) : null,
+      current: held.some((g) => g.kind === 'carpoolPermit') ? 'carpool' : held.some((g) => g.kind === 'permit') ? 'car' : held.some((g) => svc.db.get('offers', g.offerId)?.type === 'ptSubsidy') ? 'pt' : held.some((g) => svc.db.get('offers', g.offerId)?.type === 'bikeSubsidy') ? 'ebike' : null,
+      effects,
+    };
+  },
+
+  'GET /api/me/offers': ({ svc, who }) => {
+    const e = svc.employeeOf(who);
+    const held = svc.activeGrants(e.id);
+    const heldIds = new Set(held.map((g) => g.offerId));
+    const mine = svc.requestsOf(e.id).filter(isLive);
+    const asked = new Set(mine.filter((r) => !r.dates?.length).map((r) => r.offerId));
+    const subject = svc.subject(e.id);
+    const groups = svc.db.all('exclusivityGroups');
+    const today = svc.today();
+    const year = Number(today.slice(0, 4));
+    return svc.db
+      .all('offers')
+      .filter((o) => o.active && o.siteIds.includes(e.siteId))
+      .map((o): MyOffer => {
+        const ev = engine.evaluate(o.eligibility, subject);
+        const status = heldIds.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible';
+        const period = o.calendar.period === 'calendarYear' ? { from: `${year + 1}-01-01`, to: `${year + 1}-12-31` } : { from: today, to: `${year}-12-31` };
+        const givesUp = status === 'held' ? [] : engine.exclusivityConflicts(o, groups, held, mine, period).map((c) => ({ offerId: c.offerId, sentence: c.sentence }));
+        const cal = o.calendar;
+        const dates = cal.closesOn ? L(`Yearly round: requests close on ${cal.closesOn}, the round runs on ${cal.runsOn ?? '–'}`, `Tour annuel : demandes jusqu’au ${cal.closesOn}, attribution le ${cal.runsOn ?? '–'}`) : cal.runsAt ? L(`Ask by ${cal.runsAt} the working day before`, `Demandez avant ${cal.runsAt} le jour ouvré précédent`) : undefined;
+        const price = priceLine(o);
+        return { offer: o, status, reasons: status === 'notEligible' ? ev.failing : [], givesUp, ...(dates ? { dates } : {}), ...(price ? { priceLine: price } : {}) };
+      });
+  },
+
+  'POST /api/me/requests': ({ svc, who, body }) => {
+    const e = svc.employeeOf(who);
+    if (!body?.offerId) badRequest('offerId is required');
+    return createRequest(svc, e, body);
+  },
+
+  'POST /api/me/requests/:id/confirm-carpool': ({ svc, who, params }) => {
+    const e = svc.employeeOf(who);
+    const r = svc.request(params.id);
+    const p = r.carpool?.partners.find((x) => x.employeeId === e.id) ?? notFound('You are not a partner of this request');
+    if (!isLive(r)) conflict('closed', `The request is ${r.status}`);
+    if (p.confirmed) return r;
+    const next: ParkingRequest = { ...r, carpool: { partners: r.carpool!.partners.map((x) => (x.employeeId === e.id ? { ...x, confirmed: true } : x)) }, history: [...r.history, { at: svc.now, by: e.id, kind: 'partnerConfirmed' }] };
+    svc.db.put('requests', next);
+    // Everyone confirmed: the carpool permit is decided again, at once.
+    if (next.carpool!.partners.every((x) => x.confirmed)) {
+      const offer = svc.offer(next.offerId);
+      if (offer.process === 'instant') return svc.apply(engine.runInstant(next, svc.ctx([next])), e.id);
+    }
+    return next;
+  },
+
+  'GET /api/me/calendar': ({ svc, who, query }) => {
+    const e = svc.employeeOf(who);
+    const month = query.get('month') ?? svc.today().slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(month)) badRequest('month is YYYY-MM');
+    const permits = svc.grantsOf(e.id).filter((g) => isPermitGrant(g) && g.to >= firstOfMonth(month) && g.from <= lastOfMonth(month) && !g.endedOn);
+    const defaultCp = permits[0]?.carParkId ?? svc.db.all('carParks').find((c) => c.siteId === e.siteId && c.kind === 'owned')?.id ?? svc.db.all('carParks')[0]!.id;
+    const carParkId = query.get('carParkId') ?? defaultCp;
+    const today = svc.today();
+    const ctx = svc.ctx();
+    const releases = svc.db.all('releases').filter((r) => r.employeeId === e.id && !r.undoneAt);
+    const mine = svc.bookingsOf(e.id).filter((b) => !b.visitor && (b.status === 'granted' || b.status === 'requested' || b.status === 'waitlisted'));
+    const out: CalendarDay[] = [];
+    for (const d of days(firstOfMonth(month), lastOfMonth(month))) {
+      const closed = !isWorkingDay(d, svc.holidays);
+      let left = 0;
+      if (!closed && d >= today) {
+        const round = { id: '', kind: 'daily', carParkIds: [carParkId] } as unknown as Parameters<typeof dailyCapacity>[1];
+        left = dailyCapacity(d, round, ctx);
+      }
+      const permit = permits.find((g) => activeOn(g, d));
+      const rel = permit && releases.find((r) => r.grantId === permit.id && r.date === d);
+      const bk = mine.find((b) => b.date === d);
+      out.push({
+        date: d,
+        book: { state: closed ? 'closed' : d < today ? 'past' : left > 0 ? 'free' : 'waitlist', left },
+        mine: rel ? { state: 'released', releaseId: rel.id } : bk ? { state: 'booked', bookingId: bk.id } : permit && !closed ? { state: 'mySpace' } : { state: 'none' },
+      });
+    }
+    return { month, carParkId, days: out, quota: svc.quota(e.id, month), releaseCredit: { chf: svc.settings.releaseCreditChf, onlyWhenRebooked: svc.settings.releaseCreditOnlyWhenRebooked } };
+  },
+
+  'POST /api/me/bookings': ({ svc, who, body }) => {
+    const e = svc.employeeOf(who);
+    if (!body?.carParkId || !svc.db.get('carParks', body.carParkId)) badRequest('carParkId must be a known car park');
+    if (!PARTS.includes(body.part)) badRequest('part is full, am, pm or shift');
+    const dates = checkDates(svc, body.dates);
+    if (body.visitor !== undefined) {
+      if (!body.visitor.trim()) badRequest('The visitor needs a name');
+      const offer = svc.db.all('offers').find((o) => o.type === 'visitor' && o.active) ?? notFound('visitor offer');
+      return visitorRequest(svc, e, offer, { carParkId: body.carParkId, dates, part: body.part, visitor: body.visitor.trim() }).bookings;
+    }
+    const offer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active) ?? notFound('occasional offer');
+    if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Occasional days are not offered at ${body.carParkId}`);
+    const out: Booking[] = [];
+    for (const d of dates) {
+      const h = holdingOn(svc, e, d);
+      if (h.kind === 'space') conflict('holdsSpace', `You have your own space on ${d}`);
+      if (h.kind === 'booking') conflict('alreadyBooked', `You already have a space on ${d}`);
+      if (svc.bookingsOf(e.id).some((b) => b.date === d && !b.visitor && (b.status === 'requested' || b.status === 'waitlisted'))) conflict('alreadyAsked', `You already asked for ${d}`);
+    }
+    for (const d of dates) {
+      const { request, booking } = bookDay(svc, e, offer, body.carParkId, d, body.part);
+      out.push(booking ?? { id: `none-${request.id}`, employeeId: e.id, carParkId: body.carParkId, date: d, part: body.part, status: 'requested', requestId: request.id, createdAt: svc.now });
+    }
+    return out;
+  },
+  'DELETE /api/me/bookings/:id': ({ svc, who, params }) => {
+    const e = svc.employeeOf(who);
+    const b = svc.db.get('bookings', params.id);
+    if (!b || b.employeeId !== e.id) return notFound(`booking ${params.id}`);
+    if (b.status === 'cancelled') return b;
+    if (b.date < svc.today()) conflict('past', 'A past day cannot be cancelled');
+    const was = b.status;
+    const next: Booking = { ...b, status: 'cancelled' };
+    svc.db.put('bookings', next);
+    if (b.releaseId) {
+      const rel = svc.db.get('releases', b.releaseId);
+      if (rel?.rebookedBy === b.id) {
+        const { rebookedBy: _gone, ...rest } = rel;
+        svc.db.put('releases', rest);
+      }
+    }
+    const r = b.requestId ? svc.db.get('requests', b.requestId) : undefined;
+    if (r && isLive(r) || (r && r.status === 'granted' && (r.dates?.length ?? 0) <= 1)) svc.db.put('requests', { ...r, status: 'cancelled', inbox: [], history: [...r.history, { at: svc.now, by: e.id, kind: 'cancelled', status: 'cancelled' }] });
+    if (was === 'granted') svc.promote({ carParkId: b.carParkId, date: b.date });
+    return next;
+  },
+
+  'POST /api/me/releases': ({ svc, who, body }) => {
+    const e = svc.employeeOf(who);
+    if (!PARTS.includes(body?.part)) badRequest('part is full, am or pm');
+    const dates = checkDates(svc, body.dates);
+    const out: Release[] = [];
+    for (const d of dates) {
+      const permit = svc.activeGrants(e.id, d).find(isPermitGrant);
+      if (!permit?.carParkId) conflict('noPermit', `You hold no space on ${d}`);
+      if (svc.db.all('releases').some((r) => r.grantId === permit!.id && r.date === d && !r.undoneAt)) conflict('alreadyReleased', `Already released on ${d}`);
+    }
+    for (const d of dates) {
+      const permit = svc.activeGrants(e.id, d).find(isPermitGrant)!;
+      const rel: Release = { id: svc.db.nextId('L-W'), grantId: permit.id, employeeId: e.id, carParkId: permit.carParkId!, date: d, part: body.part, createdAt: svc.now };
+      svc.db.put('releases', rel);
+      // Once the day's round has run, the space goes to whoever waits for that day.
+      if (svc.dailyRoundRan(d, rel.carParkId)) svc.promote({ carParkId: rel.carParkId, date: d });
+      out.push(svc.db.get('releases', rel.id)!);
+    }
+    return out;
+  },
+  'DELETE /api/me/releases/:id': ({ svc, who, params }) => {
+    const e = svc.employeeOf(who);
+    const r = svc.db.get('releases', params.id);
+    if (!r || r.employeeId !== e.id) return notFound(`release ${params.id}`);
+    if (r.undoneAt) return r;
+    if (r.rebookedBy) conflict('rebooked', 'The day was already given to someone else');
+    if (r.date < svc.today() || (r.date === svc.today() && svc.now.slice(11, 16) >= svc.settings.leftoversUntil)) conflict('past', 'Too late to take the day back');
+    return svc.db.put('releases', { ...r, undoneAt: svc.now });
+  },
+  'GET /api/me/grants': ({ svc, who }) => svc.grantsOf(svc.employeeOf(who).id),
+
+  'GET /api/me/requests': ({ svc, who }) => {
+    const e = svc.employeeOf(who);
+    const since = `${Number(svc.today().slice(0, 4)) - 1}-01-01`;
+    return svc
+      .requestsOf(e.id)
+      .filter((r) => r.createdAt >= since)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((r): MyRequest => ({
+        request: r,
+        offer: { id: r.offerId, name: svc.offer(r.offerId).name },
+        ...(r.placement ? { rank: r.placement.sentence } : {}),
+        nextBest: r.status === 'refused' || r.status === 'waitlisted' ? nextBest(svc, e) : [],
+      }));
+  },
+  'POST /api/me/requests/:id/appeal': ({ svc, who, params, body }) => {
+    const e = svc.employeeOf(who);
+    const r = svc.request(params.id);
+    if (r.employeeId !== e.id) notFound(`request ${r.id}`);
+    if (!body?.text?.trim()) badRequest('Say why: the desk reads it');
+    if (r.status !== 'refused' && r.status !== 'waitlisted') conflict('notDecided', 'Only a refusal or a waitlist can be appealed');
+    if (r.appeal && r.status === 'needsCheck') conflict('alreadyAppealed', 'This request is already under appeal');
+    const proofs = (body.proofs ?? []).map((p, i) => ({ id: `${r.id}-A${i + 1}`, kind: p.kind, fileName: p.fileName, uploadedAt: svc.now }));
+    return svc.db.put('requests', { ...r, appeal: { at: svc.now, text: body.text.trim(), proofs }, proofs: [...r.proofs, ...proofs], status: 'needsCheck', inbox: ['appeal'], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: 'needsCheck' }] });
+  },
+  'POST /api/me/requests/:id/cancel': ({ svc, who, params }) => {
+    const e = svc.employeeOf(who);
+    const r = svc.request(params.id);
+    if (r.employeeId !== e.id) notFound(`request ${r.id}`);
+    if (r.status === 'cancelled') return r;
+    const today = svc.today();
+    // Giving back what it granted: permits end today, future days are cancelled.
+    for (const g of svc.grantsOf(e.id).filter((x) => x.requestId === r.id && !x.endedOn && x.to >= today)) {
+      svc.db.put('grants', { ...g, endedOn: g.from > today ? g.from : today });
+      if (isPermitGrant(g) && g.carParkId) svc.promote({ carParkId: g.carParkId, ...(g.poolId ? { poolId: g.poolId } : {}) });
+    }
+    for (const b of svc.bookingsOf(e.id).filter((x) => x.requestId === r.id && x.date >= today && x.status !== 'cancelled')) {
+      svc.db.put('bookings', { ...b, status: 'cancelled' });
+      if (b.status === 'granted') svc.promote({ carParkId: b.carParkId, date: b.date });
+    }
+    return svc.db.put('requests', { ...svc.request(r.id), status: 'cancelled', inbox: [], history: [...r.history, { at: svc.now, by: e.id, kind: 'cancelled', status: 'cancelled' }] });
+  },
+
+  'GET /api/me/survey': ({ svc, who }) => {
+    const e = svc.employeeOf(who);
+    const year = Number(svc.today().slice(0, 4));
+    const r = svc.commuteOf(e);
+    const alt: { mode: MainMode; why: ReturnType<typeof L> }[] = [];
+    const car = r?.modes.car?.minutes;
+    if (r?.modes.pt && r.modes.pt.minutes <= Math.max(60, (car ?? 0) * 2)) alt.push({ mode: 'pt', why: L(`It takes ${r.modes.pt.minutes} min for you, vs ${car ?? '–'} by car`, `Il vous faut ${r.modes.pt.minutes} min, contre ${car ?? '–'} en voiture`) });
+    if (r?.parkRail && r.modes.parkRail) alt.push({ mode: 'parkRail', why: L(`${r.modes.parkRail.minutes} min with P+Rail at ${r.parkRail.station}`, `${r.modes.parkRail.minutes} min avec P+Rail à ${r.parkRail.station}`) });
+    if (r?.modes.ebike && r.modes.ebike.minutes <= 45) alt.push({ mode: 'ebike', why: L(`${r.modes.ebike.minutes} min by e-bike`, `${r.modes.ebike.minutes} min en vélo électrique`) });
+    if (r && r.segment === 'noAlternative') alt.push({ mode: 'carpool', why: L('Colleagues live along your way', 'Des collègues habitent sur votre trajet') });
+    return {
+      year,
+      open: surveyOpen(year),
+      answer: svc.db.get('survey', `${e.id}@${year}`) ?? null,
+      alternatives: alt,
+      levers: [
+        { id: 'ptSubsidy75', text: L('the PT subsidy covered 75% of the pass', 'la subvention TP couvrait 75 % de l’abonnement') },
+        { id: 'carpoolPartner', text: L('a carpool partner were found for me', 'on me trouvait un partenaire de covoiturage') },
+        { id: 'guaranteedRideHome', text: L('a guaranteed ride home existed for late shifts', 'un retour garanti existait pour les horaires tardifs') },
+        { id: 'bikeParking', text: L('there were secure bike parking and showers', 'il y avait un parking vélo sûr et des douches') },
+        { id: 'shuttle', text: L('a shuttle ran from my station at shift times', 'une navette partait de ma gare aux heures de service') },
+        { id: 'flexibleStart', text: L('I could start 30 min later', 'je pouvais commencer 30 min plus tard') },
+      ],
+    };
+  },
+  'PUT /api/me/survey': ({ svc, who, body }) => {
+    const e = svc.employeeOf(who);
+    const year = Number(svc.today().slice(0, 4));
+    const open = surveyOpen(year);
+    const today = svc.today();
+    if (today < open.from || today > open.to) throw new HttpError(409, 'closed', `The survey is open from ${open.from} to ${open.to}`);
+    if (!body?.week || typeof body.week !== 'object') badRequest('week is required');
+    if (![1, 2, 3, 4, 5].includes(body.satisfaction)) badRequest('satisfaction is 1 to 5');
+    const a: SurveyAnswer = { ...body, willingness: body.willingness ?? [], employeeId: e.id, year, submittedAt: svc.now };
+    return svc.db.put('survey', a);
+  },
+};
+

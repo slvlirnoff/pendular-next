@@ -1,0 +1,271 @@
+/**
+ * The demo's starting state: data/demo/ (company, staff, commutes, and the December state in
+ * seed.json that the personas' stories rely on), plus a simulated year of history for Demo SA so
+ * occupancy and finance have something to show:
+ *
+ * - the 2026 yearly round, published in November 2025, with the 2026 permits as its result;
+ * - every working day from 5 January to 30 November 2026: releases by holders, occasional
+ *   bookings (on free occasional spaces, then on released days, then a waitlist), visitors;
+ * - new PT subsidies month by month, bike subsidies in spring and summer;
+ * - three appeals on the 2026 round, one granted from the reserve, two refused.
+ *
+ * Deterministic: the same files give the same state, byte for byte.
+ */
+import type { RuleSubject } from '@pareto/parking';
+import type { Fixtures } from '@pareto/parking/fixtures';
+import type { Booking, Employee, Grant, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
+import { COLLECTIONS, type Snapshot } from './state.js';
+import { L, addDays, at, clone, days, isWorkingDay, nextWorkingDay, previousWorkingDay, rng, vaudHolidays } from './util.js';
+import { localEvaluate } from './domain/rules.js';
+import { localPlacementSentence } from './domain/rounds.js';
+
+export const SEED_GENERATOR = 'apps/parking-api/src/seed.ts v1';
+const VISITORS = ['M. Laurent (supplier)', 'Mme Keller (auditor)', 'Dr Weber', 'J. Silva (candidate)', 'A. Moreau (client)', 'K. Brunner', 'S. Rossi (consultant)', 'P. Dubois'];
+
+export function buildSeed(fx: Fixtures): Snapshot {
+  const c = clone(fx.company);
+  const s = clone(fx.seed);
+  const employees = clone(fx.employees.employees);
+  const commutes = clone(fx.commutes.records);
+  const year = Number(c.demoToday.slice(0, 4));
+  const holidays = [...vaudHolidays(year - 1), ...vaudHolidays(year), ...vaudHolidays(year + 1)];
+  const rand = rng(year);
+  const pick = <T>(xs: T[]): T => xs[Math.floor(rand() * xs.length)]!;
+  const HISTORY_FROM = nextWorkingDay(`${year}-01-02`, holidays);
+  const HISTORY_TO = previousWorkingDay(`${year}-12-01`, holidays);
+
+  const empById = new Map(employees.map((e) => [e.id, e]));
+  const commuteOf = new Map(commutes.map((r) => [r.employeeId, r]));
+  const requests: ParkingRequest[] = s.requests;
+  const grants: Grant[] = s.grants;
+  const bookings: Booking[] = s.bookings;
+  const releases: Release[] = s.releases;
+  const rounds: Round[] = s.rounds;
+
+  // Bookings that reuse a released day sit in the holder's pool and point at the release.
+  const bookingById = new Map(bookings.map((b) => [b.id, b]));
+  const grantById = new Map(grants.map((g) => [g.id, g]));
+  for (const r of releases) {
+    const b = r.rebookedBy ? bookingById.get(r.rebookedBy) : undefined;
+    const g = grantById.get(r.grantId);
+    if (b && g?.poolId) {
+      b.poolId = g.poolId;
+      b.releaseId = r.id;
+    }
+  }
+
+  let n = 0;
+  const id = (p: string) => `${p}-H${String(++n).padStart(5, '0')}`;
+  const subject = (e: Employee): RuleSubject => ({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: [], checked: {} });
+
+  // --- the 2026 yearly round, published ---------------------------------------------------------
+  const policy2027 = rounds.find((r) => r.kind === 'yearly')?.policy ?? c.roundPolicies[0]!;
+  const permits2026 = grants.filter((g) => g.offerId === 'yearly-permit' && g.from === `${year}-01-01` && g.carParkId === 'lhq-garage');
+  const round2026: Round = {
+    id: `round-yearly-${year}-lhq`,
+    kind: 'yearly',
+    offerId: 'yearly-permit',
+    name: L(`Yearly permits ${year}, Lausanne HQ`, `Macarons annuels ${year}, Lausanne HQ`),
+    carParkIds: ['lhq-garage'],
+    opensAt: at(`${year - 1}-10-01`, '00:00'),
+    closesAt: at(`${year - 1}-10-31`, '23:59'),
+    runsAt: at(`${year - 1}-11-15`, '06:00'),
+    covers: { from: `${year}-01-01`, to: `${year}-12-31` },
+    status: 'published',
+    policy: { ...clone(policy2027), id: `policy-yearly-${year}`, name: L(`Tiers ${year}, Lausanne HQ`, `Paliers ${year}, Lausanne HQ`), lotterySeed: year },
+    capacity: 240,
+    overrides: [],
+    publishedAt: at(`${year - 1}-11-16`, '09:00'),
+  };
+  const tiers: TierResult[] = round2026.policy.tiers.map((t) => ({ tierId: t.id, candidates: 0, granted: 0, cutOffRank: null, placements: [] }));
+  const last = tiers[tiers.length - 1]!;
+  for (const g of permits2026) {
+    const e = empById.get(g.employeeId);
+    if (!e) continue;
+    const ti = round2026.policy.tiers.findIndex((t) => localEvaluate(t.who, subject(e)).pass);
+    const tr = tiers[ti] ?? last;
+    tr.placements.push({ employeeId: e.id, requestId: g.requestId, tierId: tr.tierId, rank: tr.placements.length + 1, key: commuteOf.get(e.id)?.ptCarRatio ?? '–', granted: true, poolId: g.poolId!, carParkId: 'lhq-garage', sentence: L('', '') });
+  }
+  for (const t of tiers) {
+    t.candidates = t.placements.length;
+    t.granted = t.placements.length;
+  }
+  const result2026: RoundResult = { roundId: round2026.id, ranAt: round2026.runsAt, capacity: 240, ownPools: {}, tiers, waitlist: [], lottery: { seed: year, draws: [] } };
+  round2026.result = result2026;
+
+  // Three appeals on the 2026 round: waitlisted in November, decided in December and January.
+  const holders = new Set(grants.filter((g) => g.kind === 'permit' && g.from <= `${year}-06-30` && g.to >= `${year}-06-30`).map((g) => g.employeeId));
+  const appellants = employees.filter((e) => e.siteId === 'lausanne-hq' && !holders.has(e.id) && !e.persona && (commuteOf.get(e.id)?.ptCarRatio ?? 0) > 1.8).slice(0, 3);
+  const appealTexts = [
+    'My partner works nights; I drop our son at the crèche at 07:00 and there is no bus before 07:20.',
+    'I am on call two weeks a month and must reach the site within 30 minutes.',
+    'My train connection at Puidoux was removed in the December timetable.',
+  ];
+  appellants.forEach((e, i) => {
+    const reqId = `R-H-APPEAL-${i + 1}`;
+    const granted = i === 0;
+    const decidedAt = at(`${year}-01-${String(12 + i * 5).padStart(2, '0')}`, '10:30');
+    const p = { employeeId: e.id, requestId: reqId, tierId: null, rank: i + 1, key: commuteOf.get(e.id)?.ptCarRatio ?? '–', granted: false, carParkId: 'lhq-garage', sentence: L('', '') };
+    result2026.waitlist.push(p);
+    const sentence = granted ? L('Granted on appeal: a space from the reserve.', 'Accordé sur recours : une place de la réserve.') : L('Appeal refused: your situation is covered by occasional days.', 'Recours refusé : votre situation est couverte par les jours occasionnels.');
+    requests.push({
+      id: reqId,
+      employeeId: e.id,
+      offerId: 'yearly-permit',
+      status: granted ? 'granted' : 'refused',
+      createdAt: at(`${year - 1}-10-${String(10 + i).padStart(2, '0')}`, '09:00'),
+      period: { from: `${year}-01-01`, to: `${year}-12-31` },
+      carParkId: 'lhq-garage',
+      declared: {},
+      proofs: [],
+      roundId: round2026.id,
+      placement: p,
+      inbox: [],
+      appeal: { at: at(`${year - 1}-12-0${2 + i}`, '18:10'), text: appealTexts[i]!, proofs: [] },
+      decision: { at: decidedAt, by: 'desk-mobility', outcome: granted ? 'granted' : 'refused', reason: granted ? 'Childcare constraint checked' : 'Occasional days cover it', sentence },
+      history: [
+        { at: at(`${year - 1}-10-${String(10 + i).padStart(2, '0')}`, '09:00'), by: e.id, kind: 'submitted', status: 'submitted' },
+        { at: round2026.runsAt, by: 'system', kind: 'placed', status: 'waitlisted' },
+        { at: at(`${year - 1}-12-0${2 + i}`, '18:10'), by: e.id, kind: 'appealed', status: 'needsCheck' },
+        { at: decidedAt, by: 'desk-mobility', kind: 'decided', status: granted ? 'granted' : 'refused', text: sentence.en },
+      ],
+    });
+    if (granted) grants.push({ id: `G-H-APPEAL-${i + 1}`, requestId: reqId, employeeId: e.id, offerId: 'yearly-permit', kind: 'permit', carParkId: 'lhq-garage', poolId: 'lhq-garage-reserve', from: `${year}-02-01`, to: `${year}-12-31`, priceChf: 110 });
+  });
+  for (const p of [...tiers.flatMap((t) => t.placements), ...result2026.waitlist]) p.sentence = localPlacementSentence(p, round2026, commuteOf.get(p.employeeId) ?? null);
+  const placementOf = new Map(tiers.flatMap((t) => t.placements).map((p) => [p.requestId, p]));
+  for (const r of requests) {
+    const p = placementOf.get(r.id);
+    if (p) {
+      r.roundId = round2026.id;
+      r.placement = p;
+    }
+  }
+  rounds.unshift(round2026);
+
+  // --- subsidies through the year ---------------------------------------------------------------
+  const mainBenefit = new Set(grants.filter((g) => ['yearly-permit', 'carpool', 'pt-subsidy', 'mobility-budget'].includes(g.offerId)).map((g) => g.employeeId));
+  const ptCandidates = employees.filter((e) => !e.persona && !mainBenefit.has(e.id) && commuteOf.get(e.id)?.segment === 'goodPt');
+  for (let m = 2; m <= 11; m++) {
+    const month = `${year}-${String(m).padStart(2, '0')}`;
+    for (let k = 0; k < 3 && ptCandidates.length; k++) {
+      const e = ptCandidates.splice(Math.floor(rand() * ptCandidates.length), 1)[0]!;
+      const pass = commuteOf.get(e.id)?.modes.pt?.yearlyChf ?? 1000;
+      const chf = Math.min(c.company.settings.ptSubsidyCapChf, Math.round((pass * c.company.settings.ptSubsidyPct) / 100));
+      const reqId = id('R');
+      const created = at(addDays(`${month}-01`, -6), '12:00');
+      requests.push({ id: reqId, employeeId: e.id, offerId: 'pt-subsidy', status: 'granted', createdAt: created, period: { from: `${month}-01`, to: `${year}-12-31` }, declared: {}, proofs: [], inbox: [], decision: { at: created, by: 'system', outcome: 'granted', sentence: L(`Granted: CHF ${chf} a year towards your pass.`, `Accordé : CHF ${chf} par an pour votre abonnement.`) }, history: [{ at: created, by: e.id, kind: 'submitted', status: 'granted' }] });
+      grants.push({ id: id('G'), requestId: reqId, employeeId: e.id, offerId: 'pt-subsidy', kind: 'subsidy', from: `${month}-01`, to: `${year}-12-31`, subsidyChf: chf });
+    }
+  }
+  const bikers = new Set(grants.filter((g) => g.offerId === 'bike-subsidy').map((g) => g.employeeId));
+  const bikeCandidates = employees.filter((e) => !e.persona && !bikers.has(e.id) && commuteOf.get(e.id)?.segment === 'cycling');
+  for (let m = 3; m <= 10; m++) {
+    const count = 2 + Math.floor(rand() * 3);
+    for (let k = 0; k < count && bikeCandidates.length; k++) {
+      const e = bikeCandidates.splice(Math.floor(rand() * bikeCandidates.length), 1)[0]!;
+      const date = `${year}-${String(m).padStart(2, '0')}-${String(3 + Math.floor(rand() * 24)).padStart(2, '0')}`;
+      const chf = 300 + Math.round(rand() * 30) * 10;
+      const reqId = id('R');
+      const t = at(date, '19:00');
+      requests.push({ id: reqId, employeeId: e.id, offerId: 'bike-subsidy', status: 'granted', createdAt: t, declared: {}, proofs: [{ id: id('P'), kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: t, checkedAt: at(addDays(date, 2), '10:00'), checkedBy: 'desk-mobility', ok: true }], inbox: [], decision: { at: at(addDays(date, 2), '10:00'), by: 'desk-mobility', outcome: 'granted', sentence: L(`Granted: CHF ${chf}.`, `Accordé : CHF ${chf}.`) }, history: [{ at: t, by: e.id, kind: 'submitted', status: 'needsCheck' }, { at: at(addDays(date, 2), '10:00'), by: 'desk-mobility', kind: 'decided', status: 'granted' }] });
+      grants.push({ id: id('G'), requestId: reqId, employeeId: e.id, offerId: 'bike-subsidy', kind: 'subsidy', from: date, to: addDays(addDays(date, 365 * 3), -1), subsidyChf: chf });
+    }
+  }
+
+  // --- daily history: releases, occasional bookings, visitors ---------------------------------------
+  const ptHolders = new Set(grants.filter((g) => g.kind === 'subsidy' && g.offerId === 'pt-subsidy').map((g) => g.employeeId));
+  const quotaOf = (emp: string) => (ptHolders.has(emp) ? c.company.settings.occasionalDaysForSubsidyHolders : (c.offers.find((o) => o.id === 'occasional')?.quota?.perMonth ?? 8));
+  const used = new Map<string, number>();
+  const sites: { carParkId: string; siteId: string }[] = [
+    { carParkId: 'lhq-garage', siteId: 'lausanne-hq' },
+    { carParkId: 'renens-lot', siteId: 'renens' },
+  ];
+  for (const site of sites) {
+    const pools = c.pools.filter((p) => p.carParkId === site.carParkId);
+    const occasional = pools.find((p) => p.category === 'occasional')!;
+    const visitorPool = pools.find((p) => p.category === 'visitor');
+    const held = grants.filter((g) => g.kind === 'permit' && g.carParkId === site.carParkId && g.to >= HISTORY_FROM && g.from <= HISTORY_TO);
+    const heldBy = new Set(held.map((g) => g.employeeId));
+    const staff = employees.filter((e) => e.siteId === site.siteId);
+    const drivers = staff.filter((e) => !heldBy.has(e.id) && (commuteOf.get(e.id)?.ptCarRatio ?? 0) > 1.2);
+    for (const d of days(HISTORY_FROM, HISTORY_TO)) {
+      if (!isWorkingDay(d, holidays)) continue;
+      const wd = new Date(`${d}T12:00:00Z`).getUTCDay();
+      const month = Number(d.slice(5, 7));
+      const prev = previousWorkingDay(d, holidays);
+      const p = (month === 7 || month === 8 ? 0.28 : month === 12 || month === 4 ? 0.14 : 0.08) + (wd === 5 ? 0.08 : wd === 1 ? 0.03 : 0);
+      const freeRel: Release[] = [];
+      for (const g of held) {
+        if (g.from > d || g.to < d || rand() >= p) continue;
+        const r: Release = { id: id('L'), grantId: g.id, employeeId: g.employeeId, carParkId: site.carParkId, date: d, part: rand() < 0.9 ? 'full' : rand() < 0.5 ? 'am' : 'pm', createdAt: at(prev, `1${7 + Math.floor(rand() * 3)}:${String(Math.floor(rand() * 60)).padStart(2, '0')}`) };
+        releases.push(r);
+        freeRel.push(r);
+      }
+      // Demand: about what there is, more on Tuesdays to Thursdays.
+      const supply = occasional.spaces + freeRel.length;
+      const demand = Math.round(supply * ((wd >= 2 && wd <= 4 ? 0.95 : 0.7) + rand() * 0.3));
+      const pool = drivers.slice();
+      let occLeft = occasional.spaces;
+      for (let k = 0; k < demand && pool.length; k++) {
+        const e = pool.splice(Math.floor(rand() * pool.length), 1)[0]!;
+        const qk = `${e.id}|${d.slice(0, 7)}`;
+        if ((used.get(qk) ?? 0) >= quotaOf(e.id)) continue;
+        const roll = rand();
+        const b: Booking = { id: id('B'), employeeId: e.id, carParkId: site.carParkId, poolId: occasional.id, date: d, part: roll < 0.85 ? 'full' : roll < 0.95 ? 'am' : 'pm', status: 'granted', createdAt: at(prev, `${10 + Math.floor(rand() * 5)}:${String(Math.floor(rand() * 60)).padStart(2, '0')}`) };
+        if (occLeft > 0) occLeft--;
+        else {
+          const r = freeRel.shift();
+          if (r) {
+            const g = held.find((x) => x.id === r.grantId)!;
+            b.poolId = g.poolId!;
+            b.releaseId = r.id;
+            r.rebookedBy = b.id;
+          } else b.status = 'waitlisted';
+        }
+        if (b.status === 'granted') used.set(qk, (used.get(qk) ?? 0) + 1);
+        bookings.push(b);
+      }
+      if (visitorPool) {
+        const nVisitors = Math.floor(rand() * (visitorPool.spaces * 0.45));
+        for (let k = 0; k < nVisitors; k++) {
+          const host = pick(staff);
+          bookings.push({ id: id('B'), employeeId: host.id, visitor: pick(VISITORS), carParkId: site.carParkId, poolId: visitorPool.id, date: d, part: rand() < 0.6 ? 'full' : 'am', status: 'granted', createdAt: at(addDays(d, -3), '11:00') });
+        }
+      }
+    }
+  }
+
+  const snapshot: Snapshot = {
+    meta: {
+      company: c.company,
+      sites: c.sites,
+      deskUsers: c.deskUsers,
+      demoToday: c.demoToday,
+      now: at(c.demoToday, '10:00'),
+      counters: {},
+      uploadMapping: {},
+      holidays,
+      seed: { generator: SEED_GENERATOR, at: at(c.demoToday, '10:00') },
+    },
+    collections: {} as Snapshot['collections'],
+  };
+  const coll = snapshot.collections as Record<string, unknown[]>;
+  for (const k of COLLECTIONS) coll[k] = [];
+  coll.employees = employees;
+  coll.commutes = commutes;
+  coll.carParks = c.carParks;
+  coll.pools = c.pools;
+  coll.offers = c.offers;
+  coll.exclusivityGroups = c.exclusivityGroups;
+  coll.roundPolicies = c.roundPolicies;
+  coll.savedRules = c.savedRules;
+  coll.requests = requests;
+  coll.grants = grants;
+  coll.rounds = rounds;
+  coll.bookings = bookings;
+  coll.releases = releases;
+  coll.survey = s.survey;
+  return snapshot;
+}
+
