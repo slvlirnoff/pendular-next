@@ -75,7 +75,7 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
 - Allocation rounds are **tiers** set by the desk: need tiers (e.g. reduced mobility) are
   guaranteed first, then an open tier ranked by alternatives / PT ratio. Weighted score only inside a tier.
 - Offer → request → round → grant. Permit / PT subsidy / mobility budget are one exclusivity group.
-- Carpool crew shares **one** space, price split evenly; their own permits end.
+- Carpool (redesign K0-K5): the driver holds one carpool permit at a discounted rate, no price split; passengers hold a passenger grant; granted once one passenger confirms; 30-day grace when the driver is left alone. (Old model: crew shares one space, price split, until K2 lands.)
 - Publish applies the **confirmed simulation**, never touches appeals; a pre-publish check lists
   open appeals, pending carpools, proofs, late requests. Appeals only follow a published decision;
   upheld appeal = reserve a space, else top of the waitlist.

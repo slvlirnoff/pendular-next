@@ -87,6 +87,30 @@ Text keys the screens translate (EN/FR/DE/IT): `inbox.why.<reason>`, `inbox.chec
 `inbox.standing.<tier|waitlist|instant|firstCome|deskReview|pending>`, `prepublish.<kind>`,
 `desk.done.<action>`. Each `TextRef` carries an English `fallback`.
 
+## Next phase contract (X0, 9 Dec 2026)
+
+One contract PR for fix plan 2 (wave B and C): space types and driver-led carpool (K0), the
+company configuration, appeal outcome and proof timing per offer, quota policy per request
+type, and messages on a request. Everything is additive and optional; no behaviour changes.
+Routes whose writes need a later task are listed in `PENDING_ROUTES` (`routes.ts`): the API
+(`apps/parking-api/src/routes/stubs.ts`) and the fixture API answer their GETs from the data
+(empty lists, `null`, or the derived config) and their writes with 501 `notImplemented` naming
+the task. The task writes the real handler in its own routes file and deletes its entries from
+`PENDING_ROUTES` and `stubs.ts`.
+
+| # | What | Where | Fills it |
+|---|---|---|---|
+| 1 | Pools: `SpacePool.purpose` (`PoolPurpose`: yearly, occasional, visitor, reserve, carpool; absent = from `category`, `poolPurposeOf()` in `config.ts`), `features[{ feature: ev/accessible/motorbike/wide/covered, spaces, kw?, namedSpaces? }]` (counts may overlap), `restrictedTo` (a `Condition`), `unusedGoesTo` per feature (keep, daily, general), `dailyFirst` per feature | types | K1 engine, K5 data, K4 desk |
+| 2 | Vehicles: `Employee.vehicles[{ plate, kind: car/ev/phev/motorbike, seats?, checkedAt? }]` (replaces `declared.plates`, kept for older data) | types | K5, K3 |
+| 3 | Needs vs wishes on a request: `ParkingRequest.needs { reducedMobility?, motorbike? }` decide who and where; `wishes { ev?, carParkPrefs[] }` only steer which space; same on `CreateRequestBody` | types, dto | K1, K3 |
+| 4 | Assignment pass: `Placement.assigned` (`SpaceAssignment`: car park, pool, space, features, `prefRank`, `ev: met/listed`, `accessibleOverflow`), `RoundResult.assignment { accessibleOverflow[], evList[] }`, `PrepublishCheck.assignment` (counts and texts, not items to clear), `Grant.features`, `GateRow.features`; `Tier.poolPurposes` (replaces pool ids once K1 lands), `Round.siteId` (one yearly round per site), `RoundPolicy.tieBreak` | types, dto | K1 |
+| 5 | Carpool: `Employee.carpool` = `CarpoolProfile` (opt-in, role, seats offered, plate, days, arrive/depart windows, pick-up point never shown to others); `CarpoolCrew { driverId, permitRequestId, grantId?, seats, passengers[CrewPassenger], status, graceUntil? }`; passenger grant = `Grant.kind 'carpoolPermit'` with `crewRole: 'passenger'` and `crewId` (no space, no price); `ParkingRequest.crewId`. Views: `CarpoolMatch` (opaque `matchId`, first name + initial, area, detour, time gaps, days in common), `MyCrew`, `DeskCrewRow`. `crewShares` stays until K2 removes it | types, dto, routes below | K2 API, K3 app, K4 desk |
+| 6 | Company configuration: `CompanyConfig` (every company / tool-default rule of the rules review: exclusion zone, reduced-mobility source, HR field mapping, slots, visitor billing, release credit, carpool incl. grace days and passenger perks, tie-break, renewal tier, daily round times, desk review days, holiday calendar, workdays, timezone, working weeks, space value, survey, shift buffer, trusted declarations, bad-PT departures, quota groups…). `Company.config` holds it once C1 lands; until then `companyConfigOf()` derives it from `settings` + `TOOL_DEFAULTS` (`config.ts`), and `companyConfigProblems()` checks a PUT body | types, `config.ts`, routes below | C1 reads it everywhere, T16 edits it |
+| 7 | Appeals and proofs per offer: `Offer.appeal { allowed, onUphold: grant/reserveSpace/topOfWaitlist/subsidy, withinDays? }`, `Offer.proofTiming: before/after` (absent = before) | types | C2 |
+| 8 | Quota per request type (Cyprien Q1): `Offer.quota` = `OfferQuota { perMonth?, perYear?, groupId?, overQuota: strict/deskApproval }` (absent = deskApproval, no maximum); shared quotas `QuotaGroup` in `CompanyConfig.quotaGroups` and `OffersView.quotaGroups`; `QuotaStatus` on `MyOffer.quota` and `CalendarView.quotaStatus`. Asking for more: `ParkingRequest.kind: 'quotaIncrease'` + `quotaIncrease` (`QuotaIncrease`), inbox reason `quota`, desk grants or refuses | types, dto, routes below | R1 (strict/desk), C1 (groups, increase) |
+| 9 | Passenger PT subsidy (Cyprien Q5): allowed by default; a company forbids it by putting `'carpoolPassenger'` in `ExclusivityGroup.roles` of the PT subsidy's group (`ExclusivityRole`) | types | K2 |
+| 10 | Messages: `RequestMessage { id, requestId, from: desk/employee, by, at, kind: text/askDocument/offerSpace/clarify, body, attachments?, document?, proposal?, answer?, readAt? }`; `ParkingRequest.waitingOn: desk/employee/null`; unread counts `Inbox.unreadMessages`, `InboxItem.unread/waitingOn`, `HomeView.unreadMessages/waitingOnMe`, `MyRequest.unread/waitingOn`; `MessageThread` | types, dto, routes below | T18 |
+
 ## Routes by screen
 
 A route used by several screens is listed under each.
@@ -275,3 +299,24 @@ A route used by several screens is listed under each.
 | `GET /api/me/survey` | The survey with my realistic alternatives |
 | `PUT /api/me/survey` | Save my answers |
 
+### Next phase routes (X0)
+
+Writes marked with a task are in `PENDING_ROUTES` until that task lands.
+
+| Route | What | Task |
+|---|---|---|
+| `GET /api/company/config` | The company configuration; `source: derived` until C1 stores it | C1 |
+| `PUT /api/company/config` | Save the configuration (onboarding) | T16 |
+| `GET /api/me/carpool/profile` | My carpool opt-in profile, or null | K2 |
+| `PUT /api/me/carpool/profile` | Opt in or out, role, days, windows, pick-up | K2 |
+| `GET /api/me/carpool/matches` | Opted-in colleagues who fit my route and times | K2 |
+| `GET /api/me/carpool/crew` | The crew I drive or ride in | K2 |
+| `POST /api/me/carpool/crew/invite` | Driver invites a match or an opted-in colleague by email | K2 |
+| `POST /api/me/carpool/crew/leave` | Passenger leaves, or the driver removes a passenger | K2 |
+| `GET /api/desk/carpool/crews` | Every crew with names and spaces freed | K2 |
+| `POST /api/desk/carpool/nudge` | Ask a corridor's people to opt in | K4 |
+| `GET /api/requests/:id/messages` | Messages on a request (desk and owner) | T18 |
+| `POST /api/requests/:id/messages` | Write: text, ask a document, offer a space, clarify | T18 |
+| `POST /api/requests/:id/messages/:mid/answer` | Accept or decline an offered space | T18 |
+| `POST /api/requests/:id/messages/read` | Mark read for the caller | T18 |
+| `POST /api/me/quota-increase` | Ask for a higher monthly quota for a period | C1 |
