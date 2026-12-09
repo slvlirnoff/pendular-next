@@ -37,6 +37,12 @@ export interface InsightsInput {
   today?: IsoDate;
   /** Car share of earlier years without survey answers here, for the trend. */
   history?: { year: number; carSharePct: number }[];
+  /**
+   * Who sees the result. "desk" (default): the mobility desk, which sees every person, so nothing
+   * is hidden (Cyprien, 9 Dec). "shared": shown outside the desk; groups under the company's
+   * privacyThreshold are hidden or merged, and no employee ids are given.
+   */
+  audience?: 'desk' | 'shared';
   /** Thresholds that are guesses; defaults in DEFAULT_INSIGHTS_OPTIONS. */
   options?: Partial<InsightsOptions>;
 }
@@ -86,6 +92,10 @@ export interface Context {
   input: InsightsInput;
   settings: CompanySettings;
   opts: InsightsOptions;
+  /** Smallest group shown: 1 for the desk, the privacy threshold when shared. */
+  minGroup: number;
+  /** Employee ids may be given (desk only). */
+  ids: boolean;
   people: Person[];
   byId: Map<EmployeeId, Person>;
 }
@@ -124,7 +134,8 @@ export function buildContext(input: InsightsInput): Context {
     } else drives = !!commute && commute.segment === 'noAlternative' && allocated !== 'ptSubsidy' && allocated !== 'bikeSubsidy';
     return { employee, commute, grants, allocated, holdsPermit, answer, declaredDays, start, drives };
   });
-  return { input, settings: input.settings, opts, people, byId: new Map(people.map((p) => [p.employee.id, p])) };
+  const shared = input.audience === 'shared';
+  return { input, settings: input.settings, opts, minGroup: shared ? Math.max(1, input.settings.privacyThreshold) : 1, ids: !shared, people, byId: new Map(people.map((p) => [p.employee.id, p])) };
 }
 
 /** Minutes between the first PT arrival and the start; positive = PT arrives too late. Null without a record. */

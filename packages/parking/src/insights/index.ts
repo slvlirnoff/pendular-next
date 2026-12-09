@@ -5,6 +5,10 @@
  *
  * Thresholds that are guesses are settings: the company's (privacy, carpool, shuttle) in
  * CompanySettings, the rest in InsightsOptions (DEFAULT_INSIGHTS_OPTIONS), passed as `options`.
+ *
+ * Privacy: by default the result is for the mobility desk and hides nothing (every hectare, every
+ * id). Pass `audience: 'shared'` for anything shown outside the desk: groups under the company's
+ * privacyThreshold are then merged or hidden, and ids are left out.
  */
 import type { CarpoolCorridor, FinderResult, InsightsView, ModalSplitView, Scope3Row, SplitPart } from '../contract/dto.js';
 import type { EmployeeId, FinderId, SiteId } from '../types.js';
@@ -60,7 +64,7 @@ type ShuttleCandidateList = InsightsView['shuttles'];
 export function insightsView(siteId: SiteId, input: InsightsInput, opts: { withIds?: boolean } = {}): InsightsView {
   const ctx: Context = buildContext(bySite(input, siteId));
   const people = sitePeople(ctx, siteId);
-  const th = ctx.settings.privacyThreshold;
+  const th = ctx.minGroup;
   const crews = carpoolCrews(ctx);
   const members = crewSet(crews);
   const picks = new Map(FINDER_IDS.map((id) => [id, new Set(finderPicks(id, ctx, members))]));
@@ -79,7 +83,7 @@ export function insightsView(siteId: SiteId, input: InsightsInput, opts: { withI
 /** Mean PT/car ratio per site (spec, "Other metrics on the screen"). */
 export function ptCarRatioBySite(input: InsightsInput): { siteId: SiteId; ratio: number; people: number }[] {
   const ctx = buildContext(input);
-  return ratioBy(ctx.people, (p) => p.employee.siteId, ctx.settings.privacyThreshold).map((x) => ({ siteId: x.key, ratio: x.ratio, people: x.people }));
+  return ratioBy(ctx.people, (p) => p.employee.siteId, ctx.minGroup).map((x) => ({ siteId: x.key, ratio: x.ratio, people: x.people }));
 }
 
 /** Allocated, modelled, declared (and observed) split; the gap; realistic potential; extrapolation. */
