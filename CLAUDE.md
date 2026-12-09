@@ -45,7 +45,9 @@ read only) or `?as=E-0001` picks the demo user (sent as `X-Demo-User`; no sign-i
 Desk routes are hash routes (`#inbox`, `#rounds`, …).
 
 Env (API): `PARKING_API_PORT`, `PARKING_API_HOST`, `PARKING_DEMO_DIR`, `PARKING_DATABASE_URL`
-(Postgres store; `apps/parking-api/test/postgres.test.ts` is skipped without it).
+(Postgres store; `apps/parking-api/test/postgres.test.ts` is skipped without it),
+`PARKING_LIVE_API_URL` (e.g. `http://127.0.0.1:8787`: missing Paths/Pareto/commute data is fetched
+live and saved, Refresh works; without it the API runs on recorded data and says "not available offline").
 
 **Only Cyprien's WSL machine runs MOTIS/Valhalla/keys** (`/home/cyprien/code/pendular-next`).
 Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `data/demo` and `?mock=1`.

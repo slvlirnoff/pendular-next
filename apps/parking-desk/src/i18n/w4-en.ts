@@ -39,7 +39,7 @@ export const EN: Dict = {
   'd.request.segment': 'Segment', 'd.request.shiftGap': 'Shift at {start}, first PT arrival {first}',
   'd.request.pareto': 'Yearly comparison (Pareto)', 'd.request.openPareto': 'Open Pareto', 'd.request.hoursYear': 'Hours per year', 'd.request.cheapest': 'cheapest', 'd.request.fastest': 'fastest', 'd.request.greenest': 'greenest',
   'd.request.paths': 'Check a date with Paths, arrive by {time}', 'd.request.date': 'Date', 'd.request.openPaths': 'Open in Paths', 'd.request.changesN': '{n} change(s)', 'd.request.late': 'too late',
-  'd.request.noTrips': 'No recorded trip for this date. Recorded dates: {dates}; open Paths for any other.',
+  'd.request.noTripsFound': 'Paths finds no trip on {date}.',
   'd.request.placedTier': 'Tier {n} · {name}, rank {rank}', 'd.request.placedWait': 'Waitlist, rank {rank}', 'd.request.key': 'Ranked on', 'd.request.cutOff': 'Cut-off rank', 'd.request.openRound': 'Open the round',
   'd.request.score': 'Score {n}', 'd.request.history': 'History', 'd.request.related': 'Other requests', 'd.request.system': 'system',
   'd.request.decision': 'Decision', 'd.request.lastDecision': 'Last decision, {outcome}', 'd.request.reasonShown': 'Reason shown to {name}',

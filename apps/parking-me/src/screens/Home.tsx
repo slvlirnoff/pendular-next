@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
-import { formatChf, href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataAge, formatChf, href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { clock, dayName, heldMode, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HomeMode, type ShownTrip } from '../lib/home.js';
 import { Chip, fmtDay, useAct } from '../lib/ui.js';
 
@@ -124,6 +124,7 @@ function DayTrip({ employeeId, day, mode, arriveBy, pareto, from, to }: { employ
           </a>
         ) : null}
       </div>
+      {trip?.source === 'pareto' ? <DataAge employeeId={employeeId} what={['pareto']} data={pareto} style={{ marginTop: 6 }} /> : <DataAge employeeId={employeeId} what={['trips']} dates={[day.date]} data={answer} style={{ marginTop: 6 }} />}
     </section>
   );
 }

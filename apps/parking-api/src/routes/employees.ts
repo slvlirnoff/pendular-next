@@ -3,6 +3,7 @@ import type { EmployeeDetail, EmployeeRow, UploadColumn, UploadResult } from '@p
 import type { Employee, GeocodeQuality, Segment, Weekday } from '@pareto/parking/types';
 import { type Service, badRequest } from '../service.js';
 import { parseCsv } from '../util.js';
+import { commuteFor, forgetSaved, refresh } from '../saved.js';
 import type { Handlers } from './router.js';
 
 const detail = (svc: Service, e: Employee): EmployeeDetail => ({
@@ -64,9 +65,25 @@ export const employeeRoutes: Handlers = {
     const shown = rows.filter((r) => (!q.get('segment') || r.segment === q.get('segment')) && (!q.get('quality') || r.quality === q.get('quality')));
     return { total: shown.length, page, pageSize: size, rows: shown.slice((page - 1) * size, page * size), bySegment, byQuality };
   },
-  'GET /api/employees/:id': ({ svc, who, params }) => {
+  'GET /api/employees/:id': async ({ svc, who, params }) => {
     svc.selfOrDesk(who, params.id);
-    return detail(svc, svc.employee(params.id));
+    const e = svc.employee(params.id);
+    await commuteFor(svc, e);
+    return detail(svc, e);
+  },
+
+  // T9: fetch the commute, Pareto and Paths again (live), for one person or a list.
+  'POST /api/employees/:id/refresh': async ({ svc, who, params, body }) => {
+    svc.selfOrDesk(who, params.id);
+    return refresh(svc, params.id, body ?? {});
+  },
+  'POST /api/employees/refresh': async ({ svc, who, body }) => {
+    svc.deskRead(who);
+    const ids = Array.isArray(body?.employeeIds) ? body.employeeIds : badRequest('employeeIds is required');
+    if (ids.length > 500) badRequest('At most 500 employees at once');
+    const out = [];
+    for (const id of ids) out.push(await refresh(svc, id, { ...(body.what ? { what: body.what } : {}), ...(body.dates ? { dates: body.dates } : {}) }));
+    return out;
   },
 
   'POST /api/employees/upload': async ({ svc, who, body }) => {
@@ -139,6 +156,7 @@ export const employeeRoutes: Handlers = {
       if (moved || old?.siteId !== e.siteId) {
         const rec = await svc.opts.commutes.forEmployee(e, site);
         for (const r of svc.db.all('commutes').filter((x) => x.employeeId === e.id)) svc.db.remove('commutes', `${r.employeeId}@${r.siteId}`);
+        forgetSaved(svc, e.id);
         if (rec) svc.db.put('commutes', rec);
       }
     }
@@ -163,6 +181,7 @@ export const employeeRoutes: Handlers = {
     if (!loc || !(loc.lat >= 45.7 && loc.lat <= 47.9 && loc.lon >= 5.9 && loc.lon <= 10.6)) badRequest('location must be a point in Switzerland, { lat, lon }');
     const next: Employee = { ...e, home: { ...e.home, location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: 'desk' } };
     svc.db.put('employees', next);
+    forgetSaved(svc, e.id);
     const rec = await svc.opts.commutes.forEmployee(next, svc.site(next.siteId));
     if (rec) svc.db.put('commutes', rec);
     // A request waiting on the address leaves the inbox once the pin is set.

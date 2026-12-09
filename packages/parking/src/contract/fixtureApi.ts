@@ -56,6 +56,7 @@ import { ACTIONS_NEEDING_REASON, askedOf, countGroups, expectedActions, groupsOf
 import { DEMO_USER_HEADER } from './dto.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { matchRoute, type RouteKey } from './routes.js';
+import { homeLabel, nameTripEnds } from '../trips.js';
 
 export interface FixtureRequest {
   method: string;
@@ -513,13 +514,16 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const p = personaOf(c.params.id!);
       if (!p) return null;
       const f = await fx.trip(p, c.query.get('date') ?? today());
-      return f ? { ...f.answer, source: 'saved' } : null;
+      if (!f) return null;
+      const e = empById.get(c.params.id!)!;
+      const site = company.sites.find((s) => s.id === e.siteId);
+      return { ...nameTripEnds(f.answer, { from: homeLabel(e.home), to: site?.name ?? '' }), fetchedAt: f.generatedAt, source: 'saved' };
     },
     'GET /api/employees/:id/pareto': async (c) => {
       const p = personaOf(c.params.id!);
       if (!p) return null;
       const f = await fx.pareto(p);
-      return f ? { ...f.result, source: 'saved' } : null;
+      return f ? { ...f.result, fetchedAt: f.generatedAt, source: 'saved' } : null;
     },
     'GET /api/desk/address-changes': (c) => addressChanges.filter((a) => !c.query.get('status') || a.status === c.query.get('status')),
     'POST /api/desk/address-changes/:id/decide': (c) => {
@@ -823,7 +827,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       for (let i = 0; i < n; i++) {
         const holding = holdingOn(e, d);
         const p = e.persona;
-        const trip = p ? ((await fx.trip(p, d))?.answer ?? null) : null;
+        const tf = p ? await fx.trip(p, d) : null;
+        const trip = tf ? { ...nameTripEnds(tf.answer, { from: homeLabel(e.home), to: company.sites.find((s) => s.id === e.siteId)?.name ?? '' }), fetchedAt: tf.generatedAt, source: 'saved' as const } : null;
         const shown = trip && (holding.kind === 'space' || holding.kind === 'booking') ? { ...trip, trips: [] } : trip && { ...trip, direct: [] };
         const chips: ModeChip[] = [
           { mode: 'car', priceChf: holding.kind === 'space' ? 0 : 8, minutes: r?.modes.car?.minutes ?? null, available: holding.kind !== 'released' },
@@ -840,7 +845,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     'GET /api/me/commute': async (c) => {
       const e = me(c);
       const r = commuteOf.get(e.id) ?? null;
-      const pareto = e.persona ? ((await fx.pareto(e.persona))?.result ?? null) : null;
+      const pf = e.persona ? await fx.pareto(e.persona) : null;
+      const pareto = pf ? { ...pf.result, fetchedAt: pf.generatedAt, source: 'saved' as const } : null;
       const s = company.company.settings;
       const pass = r?.modes.pt?.yearlyChf ?? 0;
       const sub = Math.min(s.ptSubsidyCapChf, Math.round((pass * s.ptSubsidyPct) / 100));

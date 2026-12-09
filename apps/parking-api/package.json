@@ -9,7 +9,9 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.19.0",
+    "@pareto/engine": "workspace:*",
     "@pareto/parking": "workspace:*",
+    "@pareto/paths": "workspace:*",
     "hono": "^4.13.0",
     "pg": "^8.23.1"
   },

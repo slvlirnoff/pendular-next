@@ -65,9 +65,15 @@ importers:
       '@hono/node-server':
         specifier: ^1.19.0
         version: 1.19.18(hono@4.13.17)
+      '@pareto/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@pareto/parking':
         specifier: workspace:*
         version: link:../../packages/parking
+      '@pareto/paths':
+        specifier: workspace:*
+        version: link:../../packages/paths
       hono:
         specifier: ^4.13.0
         version: 4.13.17

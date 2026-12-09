@@ -3,7 +3,7 @@ import type { DocumentKind, Employee, Site } from '@pareto/parking';
 import type { DeskDecision, RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
-import { formatChf, href, Show, StatusChip, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataAge, formatChf, href, Show, StatusChip, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany, useNames, useReadOnly } from '../lib/data.js';
 import { fmtDate, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
 import { fieldLabel } from '../lib/rules.js';
@@ -284,17 +284,29 @@ function Evidence({ d, site }: { d: Detail; site: Site | undefined }) {
 function ParetoCard({ employeeId }: { employeeId: string }) {
   const { t, lang } = useI18n();
   const res = useRoute('GET /api/employees/:id/pareto', { params: { id: employeeId } });
-  if (res.state !== 'ok' || !res.data) return null;
+  if (res.state !== 'ok') return null;
+  const head = (
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+      <h2>{t('d.request.pareto')}</h2>
+      <a href="https://pareto.pathworkstech.ch/" target="_blank" rel="noreferrer" className="pd-k">
+        {t('d.request.openPareto')}
+      </a>
+    </div>
+  );
+  // T9: no saved comparison yet: say so and offer to fetch it.
+  if (!res.data)
+    return (
+      <section className="pd-card">
+        {head}
+        <DataAge employeeId={employeeId} what={['pareto']} data={null} />
+      </section>
+    );
   const p = res.data;
   const v = p.verdict;
   return (
     <section className="pd-card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-        <h2>{t('d.request.pareto')}</h2>
-        <a href="https://pareto.pathworkstech.ch/" target="_blank" rel="noreferrer" className="pd-k">
-          {t('d.request.openPareto')}
-        </a>
-      </div>
+      {head}
+      <DataAge employeeId={employeeId} what={['pareto']} data={p} style={{ marginBottom: 8 }} />
       <div style={{ overflowX: 'auto' }}>
         <table className="pd-table">
           <thead>
@@ -362,10 +374,13 @@ function PathsCheck({ e, site }: { e: Employee; site: Site | undefined }) {
       <Show res={res}>
         {(a) =>
           !a || a.trips.length === 0 ? (
-            <p className="pd-k" style={{ marginBottom: 0 }}>
-              {t('d.request.noTrips', { dates: DEMO_DATES.map((x) => fmtDate(x, lang)).join(', ') })}
-            </p>
+            <>
+              {a ? <p className="pd-k" style={{ marginBottom: 4 }}>{t('d.request.noTripsFound', { date: fmtDate(date, lang) })}</p> : null}
+              <DataAge employeeId={e.id} what={['trips']} dates={[date]} data={a} />
+            </>
           ) : (
+            <>
+            <DataAge employeeId={e.id} what={['trips']} dates={[date]} data={a} style={{ margin: '6px 0' }} />
             <ul className="dk-trips">
               {a.trips.slice(0, 4).map((trip) => {
                 const late = toMin(fmtTime(trip.arrival, 'fr')) > toMin(arrive);
@@ -392,6 +407,7 @@ function PathsCheck({ e, site }: { e: Employee; site: Site | undefined }) {
                 );
               })}
             </ul>
+            </>
           )
         }
       </Show>

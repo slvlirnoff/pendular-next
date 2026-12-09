@@ -655,8 +655,8 @@ export interface ModeChip {
 export interface HomeDay {
   date: IsoDate;
   holding: DayHolding;
-  /** The Paths answer for the trip matching the holding. */
-  trip: TripsAnswer | null;
+  /** The Paths answer for the trip matching the holding; fetchedAt/source say how old it is (T9). */
+  trip: Fresh<TripsAnswer> | null;
   chips: ModeChip[];
   actions: ('release' | 'undoRelease' | 'book' | 'cancelBooking')[];
 }
@@ -678,7 +678,8 @@ export interface OfferEffect {
 export interface CommuteView {
   employee: { id: EmployeeId; home: Employee['home']; siteId: SiteId };
   record: CommuteRecord | null;
-  pareto: CompareResult | null;
+  /** Pareto's comparison; fetchedAt/source say how old it is (T9). */
+  pareto: Fresh<CompareResult> | null;
   /** The mode they use now (from grants or survey). */
   current: CommuteMode | 'carpool' | null;
   effects: OfferEffect[];
