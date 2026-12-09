@@ -44,6 +44,13 @@ describe('C2 PT connections in the arrival window', () => {
   it('counts recorded arrivals in the window', () => {
     expect(ptConnectionsOf(rec({ ptArrivals: ['06:52', '07:21', '07:51', '08:21'] }))).toEqual({ count: 2, from: '07:00', to: '08:00', estimated: false });
   });
+  it('counts the same hourly line the same way, recorded or estimated (half-open window)', () => {
+    expect(ptConnectionsOf(rec({ ptArrivals: ['07:00', '08:00'] }))?.count).toBe(1);
+    expect(ptConnectionsOf(rec({ ptLastLeg: { from: 'X', mode: 'bus', minutes: 8, headwayMin: 60 } }))?.count).toBe(1);
+    // Every 25 min: at most 3 arrive in (07:00, 08:00]; the estimate is a true upper bound.
+    expect(ptConnectionsOf(rec({ ptArrivals: ['07:01', '07:26', '07:51'] }))?.count).toBe(3);
+    expect(ptConnectionsOf(rec({ ptLastLeg: { from: 'X', mode: 'bus', minutes: 8, headwayMin: 25 } }))?.count).toBe(3);
+  });
   it('estimates from the last vehicle headway, null when it cannot', () => {
     expect(ptConnectionsOf(rec({ ptLastLeg: { from: 'Renens', mode: 'bus', minutes: 8, headwayMin: 15 } }))).toMatchObject({ count: 4, estimated: true });
     expect(ptConnectionsOf(rec({ ptLastLeg: { from: 'Renens', mode: 'bus', minutes: 8, headwayMin: 90 } }))?.count).toBe(1);

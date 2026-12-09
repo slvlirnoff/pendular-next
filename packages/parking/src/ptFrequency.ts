@@ -2,7 +2,8 @@
  * How often PT reaches the site around the arrival (C2, Cyprien 9 Dec): a commute can have a fine
  * PT/car ratio and still be bad PT when only one train an hour gets there. Pure TS, no I/O.
  *
- * Counted: PT connections arriving at the site in the person's arrival window, widened to at
+ * Counted: PT connections arriving at the site in the person's arrival window (half-open: after
+ * its start, up to and including its end), widened to at
  * least `PT_WINDOW_MIN` minutes ending at the window's end ("2 connections between 07:00 and
  * 08:00"). From the recorded Paths arrivals (`CommuteRecord.ptArrivals`) when the record has them;
  * else estimated from how often the last vehicle runs (`ptLastLeg.headwayMin`), an upper bound
@@ -48,14 +49,17 @@ export function ptConnectionsOf(r: Pick<CommuteRecord, 'arrivalWindow' | 'modes'
     const count = new Set(r.ptArrivals.filter((t) => {
       let m = min(t);
       if (m > to) m -= 1440;
-      return m >= from && m <= to;
+      // Half-open (from, to]: "between 07:00 and 08:00" counts 08:00, not 07:00, so an hourly line counts once.
+      return m > from && m <= to;
     })).size;
     return { count, from: w.from, to: w.to, estimated: false };
   }
   const leg = r.ptLastLeg;
   if (leg && leg.mode !== 'walk' && leg.headwayMin && leg.headwayMin > 0) {
-    // The Pareto trip itself arrives in the window: at least one.
-    return { count: Math.max(1, Math.floor(w.minutes / leg.headwayMin)), from: w.from, to: w.to, estimated: true };
+    // At most ceil(window / headway) runs of the last vehicle reach the site in a half-open window,
+    // and the trip cannot run more often than its last leg: an upper bound. The Pareto trip itself
+    // arrives in the window: at least one.
+    return { count: Math.max(1, Math.ceil(w.minutes / leg.headwayMin)), from: w.from, to: w.to, estimated: true };
   }
   return null;
 }
