@@ -33,6 +33,7 @@ import { UNREACHED, type Field } from '../../packages/reach/src/types.js';
 import type { CommuteMode, CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, HectaresFile, ModeFigures, ParetoFile, TripFile } from '../../packages/parking/src/fixtures.js';
 import { DEMO_DATES } from '../../packages/parking/src/fixtures.js';
 import { withTripSpans } from '../../packages/parking/src/trips.js';
+import { PT_WINDOW_MIN, ptWindowOf } from '../../packages/parking/src/ptFrequency.js';
 import type { Employee, LatLon } from '../../packages/parking/src/types.js';
 import { serialize } from './synth.js';
 
@@ -202,6 +203,25 @@ async function lastLeg(o: Option, to: LatLon, date: string, by: string): Promise
   return { from, mode: LAST_MODE[vehicle.mode] ?? 'bus', minutes, headwayMin };
 }
 
+/**
+ * PT arrivals at the site around the arrival window (C2): one MOTIS "arrive by" search at the
+ * window's end over the counting window (`ptWindowOf`), local clock times of distinct arrivals of
+ * trips that use PT (a walk alone does not count).
+ */
+async function ptArrivals(from: LatLon, to: LatLon, date: string, window: { from: string; to: string }): Promise<string[] | null> {
+  const w = ptWindowOf({ arrivalWindow: window });
+  const t = new Date(`${date}T${w.to}:00+01:00`).toISOString();
+  try {
+    const r = await fetch(`${MOTIS}/api/v1/plan?fromPlace=${from.lat},${from.lon}&toPlace=${to.lat},${to.lon}&time=${t}&arriveBy=true&numItineraries=12&searchWindow=${w.minutes * 60}&maxPreTransitTime=1500`);
+    const d = (await r.json()) as { itineraries?: { endTime: string; legs: { mode: string }[] }[] };
+    const ends = (d.itineraries ?? []).filter((i) => i.legs.some((l) => l.mode !== 'WALK')).map((i) => {
+      const local = new Date(new Date(i.endTime).getTime() + 3600_000); // CET in January
+      return `${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`;
+    });
+    return [...new Set(ends)].sort();
+  } catch { return null; }
+}
+
 let refDate = '2027-01-19';
 let dataStamp: Record<string, string> = {};
 
@@ -243,7 +263,7 @@ async function recordOne(emp: Employee): Promise<CommuteRecord> {
   const carLine = (car?.itinerary.legs.flatMap((l) => l.geometry ?? []) ?? []) as [number, number][];
   const cycleOpt = bike ?? ebike;
   const cycleLine = (cycleOpt?.itinerary.legs.flatMap((l) => l.geometry ?? []) ?? (carLine.length ? carLine : [])) as [number, number][];
-  const [c, first, ptLastLeg] = await Promise.all([climb(cycleLine.length ? cycleLine : carLine), firstArrival(home, site.location, refDate), pt ? lastLeg(pt, site.location, refDate, arrival.to) : null]);
+  const [c, first, ptLastLeg, arrivals] = await Promise.all([climb(cycleLine.length ? cycleLine : carLine), firstArrival(home, site.location, refDate), pt ? lastLeg(pt, site.location, refDate, arrival.to) : null, pt ? ptArrivals(home, site.location, refDate, arrival) : null]);
 
   let parkRail: CommuteRecord['parkRail'] = null;
   if (pr) {
@@ -274,6 +294,7 @@ async function recordOne(emp: Employee): Promise<CommuteRecord> {
     carRoute: { coordinates: simplify(carLine), km: modes.car?.km ?? 0, minutes: carMin ?? 0 },
     hectare: Math.floor(e / 100) * 100000 + Math.floor(n / 100),
     ptLastLeg,
+    ...(arrivals ? { ptArrivals: arrivals } : {}),
   } as CommuteRecord;
 }
 
@@ -533,8 +554,33 @@ async function hectares(): Promise<void> {
   }
 }
 
+/**
+ * Adds `ptArrivals` (C2) to the records of commutes.json without recording them again: one MOTIS
+ * search per person with a PT trip. `--only` limits it to some people.
+ */
+async function ptArrivalsOnly(): Promise<void> {
+  const path = resolve(HERE, 'commutes.json');
+  const file = JSON.parse(readFileSync(path, 'utf8')) as CommutesFile;
+  const byId = new Map(staff.employees.map((e) => [e.id, e]));
+  const todo = file.records.filter((r) => r.modes.pt && (!ONLY || ONLY.includes(r.employeeId)) && byId.get(r.employeeId)?.home.location);
+  let next = 0, done = 0, missed = 0;
+  const t0 = Date.now();
+  await Promise.all(Array.from({ length: PARALLEL }, async () => {
+    while (next < todo.length) {
+      const r = todo[next++]!;
+      const e = byId.get(r.employeeId)!;
+      const a = await ptArrivals(e.home.location!, siteOf.get(r.siteId)!.location, file.referenceDate, r.arrivalWindow);
+      if (a) r.ptArrivals = a; else missed++;
+      if (++done % 50 === 0) console.log(`${done} / ${todo.length}, ${Math.round((Date.now() - t0) / 1000)} s`);
+    }
+  }));
+  writeFileSync(path, serialize('commutes.json', { ...file, notes: `${file.notes ?? ''} ptArrivals: MOTIS arrive-by search over the arrival window (at least ${PT_WINDOW_MIN} min), ${new Date().toISOString().slice(0, 10)}.`.trim() }));
+  console.log(`commutes.json: ptArrivals for ${todo.length - missed} of ${todo.length} records`);
+}
+
 const cmd = process.argv[2];
 if (cmd === 'commutes') await commutes();
+else if (cmd === 'pt-arrivals') await ptArrivalsOnly();
 else if (cmd === 'personas') await personas();
 else if (cmd === 'trips') await trips();
 else if (cmd === 'pareto') await pareto();

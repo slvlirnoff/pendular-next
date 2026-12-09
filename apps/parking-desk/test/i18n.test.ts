@@ -39,7 +39,7 @@ describe('desk words A1 to A6', () => {
   it('has every value of the keys built from data', () => {
     const groups: Record<string, string[]> = {
       'd.status': ['draft', 'submitted', 'needsCheck', 'waitlisted', 'granted', 'refused', 'cancelled', 'expired'],
-      'd.reason': ['manualProcess', 'proofToCheck', 'tieAtCutOff', 'addressFailed', 'appeal', 'carpoolPartner', 'quota', 'spotCheck'],
+      'd.reason': ['manualProcess', 'proofToCheck', 'tieAtCutOff', 'addressFailed', 'addressChange', 'appeal', 'carpoolPartner', 'quota', 'spotCheck'],
       'd.pool': ['yearly', 'occasional', 'visitor', 'carpool', 'reducedMobility', 'ev', 'motorbike', 'bike', 'reserve'],
       'd.roundStatus': ['open', 'closed', 'simulated', 'published'],
       'd.kind': ['yearly', 'monthly', 'daily'],

@@ -13,11 +13,13 @@
  */
 import type { RuleSubject } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
-import type { Booking, Employee, Grant, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
+import type { AddressChangeRequest, Booking, CarpoolCrew, Employee, Grant, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
 import { COLLECTIONS, type Snapshot } from './state.js';
-import { L, addDays, at, clone, days, isWorkingDay, nextWorkingDay, previousWorkingDay, rng, vaudHolidays } from './util.js';
+import { L, addDays, at, clone, days, isWorkingDay, nextWorkingDay, previousWorkingDay, rng, setTimeZone } from './util.js';
+import { companyConfigOf, offerOfType, offersWithConfig, workCalendar } from '@pareto/parking';
 import { evaluate, placementSentence, rankInTier } from '@pareto/parking';
 import { withSampleFile } from '@pareto/parking/proofs';
+import { affectedOf } from '@pareto/parking/contract';
 
 const sampleFileUrl = (fileId: string) => `/api/files/${fileId}`;
 
@@ -30,7 +32,14 @@ export function buildSeed(fx: Fixtures): Snapshot {
   const employees = clone(fx.employees.employees);
   const commutes = clone(fx.commutes.records);
   const year = Number(c.demoToday.slice(0, 4));
-  const holidays = [...vaudHolidays(year - 1), ...vaudHolidays(year), ...vaudHolidays(year + 1)];
+  // C1: everything company-specific from its configuration; offers by type, not by id.
+  const config = companyConfigOf(c.company);
+  setTimeZone(config.timezone);
+  const holidays = workCalendar(config);
+  const offerId = (t: Parameters<typeof offerOfType>[1], fallback: string) => offerOfType(c.offers, t)?.id ?? fallback;
+  const PT = offerId('ptSubsidy', 'pt-subsidy');
+  const BIKE = offerId('bikeSubsidy', 'bike-subsidy');
+  const ptOffer = c.offers.find((o) => o.id === PT);
   const rand = rng(year);
   const pick = <T>(xs: T[]): T => xs[Math.floor(rand() * xs.length)]!;
   const HISTORY_FROM = nextWorkingDay(`${year}-01-02`, holidays);
@@ -58,7 +67,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
 
   let n = 0;
   const id = (p: string) => `${p}-H${String(++n).padStart(5, '0')}`;
-  const subject = (e: Employee): RuleSubject => ({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: [], checked: {} });
+  const subject = (e: Employee): RuleSubject => ({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: [], checked: {}, config: { exclusionZone: config.exclusionZone, shiftArrivalBufferMin: config.shiftArrivalBufferMin } });
 
   // --- the 2026 yearly round, published ---------------------------------------------------------
   const policy2027 = rounds.find((r) => r.kind === 'yearly')?.policy ?? c.roundPolicies[0]!;
@@ -169,21 +178,22 @@ export function buildSeed(fx: Fixtures): Snapshot {
   rounds.unshift(round2026);
 
   // --- subsidies through the year ---------------------------------------------------------------
-  const mainBenefit = new Set(grants.filter((g) => ['yearly-permit', 'carpool', 'pt-subsidy', 'mobility-budget'].includes(g.offerId)).map((g) => g.employeeId));
+  const mainGroup = c.exclusivityGroups.find((x) => x.rule === 'oneOf' && x.offerIds.includes(PT));
+  const mainBenefit = new Set(grants.filter((g) => (mainGroup?.offerIds ?? [PT]).includes(g.offerId)).map((g) => g.employeeId));
   const ptCandidates = employees.filter((e) => !e.persona && !mainBenefit.has(e.id) && commuteOf.get(e.id)?.segment === 'goodPt');
   for (let m = 2; m <= 11; m++) {
     const month = `${year}-${String(m).padStart(2, '0')}`;
     for (let k = 0; k < 3 && ptCandidates.length; k++) {
       const e = ptCandidates.splice(Math.floor(rand() * ptCandidates.length), 1)[0]!;
       const pass = commuteOf.get(e.id)?.modes.pt?.yearlyChf ?? 1000;
-      const chf = Math.min(c.company.settings.ptSubsidyCapChf, Math.round((pass * c.company.settings.ptSubsidyPct) / 100));
+      const chf = Math.min(ptOffer?.subsidy?.capChf ?? Number.POSITIVE_INFINITY, Math.round((pass * (ptOffer?.subsidy?.pct ?? 0)) / 100));
       const reqId = id('R');
       const created = at(addDays(`${month}-01`, -6), '12:00');
-      requests.push({ id: reqId, employeeId: e.id, offerId: 'pt-subsidy', status: 'granted', createdAt: created, period: { from: `${month}-01`, to: `${year}-12-31` }, declared: {}, proofs: [], inbox: [], decision: { at: created, by: 'system', outcome: 'granted', sentence: L(`Granted: CHF ${chf} a year towards your pass.`, `Accordé : CHF ${chf} par an pour votre abonnement.`, `Bewilligt: CHF ${chf} pro Jahr an Ihr Abo.`, `Concesso: CHF ${chf} all’anno per il suo abbonamento.`) }, history: [{ at: created, by: e.id, kind: 'submitted', status: 'granted' }] });
-      grants.push({ id: id('G'), requestId: reqId, employeeId: e.id, offerId: 'pt-subsidy', kind: 'subsidy', from: `${month}-01`, to: `${year}-12-31`, subsidyChf: chf });
+      requests.push({ id: reqId, employeeId: e.id, offerId: PT, status: 'granted', createdAt: created, period: { from: `${month}-01`, to: `${year}-12-31` }, declared: {}, proofs: [], inbox: [], decision: { at: created, by: 'system', outcome: 'granted', sentence: L(`Granted: CHF ${chf} a year towards your pass.`, `Accordé : CHF ${chf} par an pour votre abonnement.`, `Bewilligt: CHF ${chf} pro Jahr an Ihr Abo.`, `Concesso: CHF ${chf} all’anno per il suo abbonamento.`) }, history: [{ at: created, by: e.id, kind: 'submitted', status: 'granted' }] });
+      grants.push({ id: id('G'), requestId: reqId, employeeId: e.id, offerId: PT, kind: 'subsidy', from: `${month}-01`, to: `${year}-12-31`, subsidyChf: chf });
     }
   }
-  const bikers = new Set(grants.filter((g) => g.offerId === 'bike-subsidy').map((g) => g.employeeId));
+  const bikers = new Set(grants.filter((g) => g.offerId === BIKE).map((g) => g.employeeId));
   const bikeCandidates = employees.filter((e) => !e.persona && !bikers.has(e.id) && commuteOf.get(e.id)?.segment === 'cycling');
   for (let m = 3; m <= 10; m++) {
     const count = 2 + Math.floor(rand() * 3);
@@ -193,14 +203,14 @@ export function buildSeed(fx: Fixtures): Snapshot {
       const chf = 300 + Math.round(rand() * 30) * 10;
       const reqId = id('R');
       const t = at(date, '19:00');
-      requests.push({ id: reqId, employeeId: e.id, offerId: 'bike-subsidy', status: 'granted', createdAt: t, declared: {}, proofs: [{ id: id('P'), kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: t, checkedAt: at(addDays(date, 2), '10:00'), checkedBy: 'desk-mobility', ok: true }], inbox: [], decision: { at: at(addDays(date, 2), '10:00'), by: 'desk-mobility', outcome: 'granted', sentence: L(`Granted: CHF ${chf}.`, `Accordé : CHF ${chf}.`, `Bewilligt: CHF ${chf}.`, `Concesso: CHF ${chf}.`) }, history: [{ at: t, by: e.id, kind: 'submitted', status: 'needsCheck' }, { at: at(addDays(date, 2), '10:00'), by: 'desk-mobility', kind: 'decided', status: 'granted' }] });
-      grants.push({ id: id('G'), requestId: reqId, employeeId: e.id, offerId: 'bike-subsidy', kind: 'subsidy', from: date, to: addDays(addDays(date, 365 * 3), -1), subsidyChf: chf });
+      requests.push({ id: reqId, employeeId: e.id, offerId: BIKE, status: 'granted', createdAt: t, declared: {}, proofs: [{ id: id('P'), kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: t, checkedAt: at(addDays(date, 2), '10:00'), checkedBy: 'desk-mobility', ok: true }], inbox: [], decision: { at: at(addDays(date, 2), '10:00'), by: 'desk-mobility', outcome: 'granted', sentence: L(`Granted: CHF ${chf}.`, `Accordé : CHF ${chf}.`, `Bewilligt: CHF ${chf}.`, `Concesso: CHF ${chf}.`) }, history: [{ at: t, by: e.id, kind: 'submitted', status: 'needsCheck' }, { at: at(addDays(date, 2), '10:00'), by: 'desk-mobility', kind: 'decided', status: 'granted' }] });
+      grants.push({ id: id('G'), requestId: reqId, employeeId: e.id, offerId: BIKE, kind: 'subsidy', from: date, to: addDays(addDays(date, 365 * 3), -1), subsidyChf: chf });
     }
   }
 
   // --- daily history: releases, occasional bookings, visitors ---------------------------------------
-  const ptHolders = new Set(grants.filter((g) => g.kind === 'subsidy' && g.offerId === 'pt-subsidy').map((g) => g.employeeId));
-  const quotaOf = (emp: string) => (ptHolders.has(emp) ? c.company.settings.occasionalDaysForSubsidyHolders : (c.offers.find((o) => o.id === 'occasional')?.quota?.perMonth ?? 8));
+  const ptHolders = new Set(grants.filter((g) => g.kind === 'subsidy' && g.offerId === PT).map((g) => g.employeeId));
+  const quotaOf = (emp: string) => (ptHolders.has(emp) ? config.occasionalDaysForSubsidyHolders : (offerOfType(c.offers, 'occasional')?.quota?.perMonth ?? 8));
   const used = new Map<string, number>();
   const sites: { carParkId: string; siteId: string }[] = [
     { carParkId: 'lhq-garage', siteId: 'lausanne-hq' },
@@ -270,7 +280,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
       now: at(c.demoToday, '10:00'),
       counters: {},
       uploadMapping: {},
-      holidays,
+      holidays: holidays.holidays(year - 1, year + 1),
       seed: { generator: SEED_GENERATOR, at: at(c.demoToday, '10:00') },
     },
     collections: {} as Snapshot['collections'],
@@ -281,7 +291,8 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.commutes = commutes;
   coll.carParks = c.carParks;
   coll.pools = c.pools;
-  coll.offers = c.offers;
+  // Offers as the screens read them: the round time and release credit come from the configuration (C1).
+  coll.offers = offersWithConfig(c.offers, config);
   coll.exclusivityGroups = c.exclusivityGroups;
   coll.roundPolicies = c.roundPolicies;
   coll.savedRules = c.savedRules;
@@ -291,6 +302,8 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.bookings = bookings;
   coll.releases = releases;
   coll.survey = s.survey;
+  coll.addressChanges = seedAddressChanges(employees, requests, grants, c.demoToday);
+  coll.crews = s.crews ?? [];
   // T11: seeded proofs open a sample PDF (made on the fly by GET /api/files/:id).
   for (const r of requests) {
     r.proofs = r.proofs.map((p) => withSampleFile(p, sampleFileUrl));
@@ -299,12 +312,34 @@ export function buildSeed(fx: Fixtures): Snapshot {
   return snapshot;
 }
 
-
 /**
  * The same starting state as a SeedFile, for the fixture API (mock mode, R4): with the year of
  * history the API seeds, the browser shows the API's occupancy, quotas and first-screen numbers.
  */
 export function seedFileOf(fx: Fixtures): Fixtures['seed'] {
   const c = buildSeed(fx).collections;
-  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey };
+  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey, addressChanges: c.addressChanges, ...(c.crews.length ? { crews: c.crews } : {}) } as Fixtures['seed'];
+}
+
+/**
+ * T8 demo story: Ines (E-0001, permit for bad PT) asks to move to central Lausanne from 1 January.
+ * Approving it puts her home 0.4 km from the HQ: her permit no longer passes its rules and goes to
+ * the desk with a note, nothing is withdrawn on its own.
+ */
+function seedAddressChanges(employees: Employee[], requests: ParkingRequest[], grants: Grant[], today: IsoDate): AddressChangeRequest[] {
+  const ines = employees.find((e) => e.persona === 'badPt') ?? employees.find((e) => e.id === 'E-0001');
+  if (!ines) return [];
+  const year = Number(today.slice(0, 4));
+  return [
+    {
+      id: 'AC-0001',
+      employeeId: ines.id,
+      createdAt: at(addDays(today, -1), '18:42'),
+      current: clone(ines.home),
+      requested: { address: 'Rue de Bourg 27', postcode: '1003', town: 'Lausanne', location: { lat: 46.52038, lon: 6.63472 }, quality: 'exact', geocoder: 'swisstopo' },
+      effectiveOn: `${year + 1}-01-01`,
+      status: 'pending',
+      affects: affectedOf(requests.filter((r) => r.employeeId === ines.id), grants.filter((g) => g.employeeId === ines.id), today),
+    },
+  ];
 }

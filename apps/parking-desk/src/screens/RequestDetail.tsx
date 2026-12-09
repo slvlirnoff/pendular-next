@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { DeskAction, DocumentKind, Employee, LatLon, Proof, Site } from '@pareto/parking';
-import { isPermitOffer, type PinWithLabel, type RequestDetail as Detail } from '@pareto/parking/contract';
+import { addressOfLabel, isPermitOffer, type AddressText, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
 import { DataAge, formatChf, href, Show, StatusChip, useApi, useI18n, useRoute } from '@pareto/parking-ui';
@@ -15,6 +15,7 @@ import { arriveBy, pathsLink } from '../lib/paths.js';
 import { historyText, keyText, noteText } from '../lib/words.js';
 import { DocSelect, ReasonPill } from './Inbox.js';
 import { ProofViewer } from '../components/ProofViewer.js';
+import { PtConnections } from '../components/PtConnections.js';
 import { DeskMessages } from '../components/DeskMessages.js';
 import { fmtRatio } from '@pareto/parking';
 
@@ -292,6 +293,7 @@ function Evidence({ d, site }: { d: Detail; site: Site | undefined }) {
         <span>
           {t('d.request.segment')} <b>{t(`d.segment.${c.segment}`)}</b>
         </span>
+        <PtConnections commute={c} />
         {e.workPattern.shiftId && c.firstPtArrival ? (
           <span style={ptLate ? { color: 'var(--signal)' } : undefined}>
             {t('d.request.shiftGap', { start: e.workPattern.start, first: c.firstPtArrival })}
@@ -551,18 +553,20 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const waitingDays = new Set((d.task?.quotaDays ?? []).filter((q) => (q.state ?? 'waiting') === 'waiting').map((q) => q.date));
   const [ticked, setDays] = useState<Set<string>>(waitingDays);
   const days = new Set([...ticked].filter((x) => waitingDays.has(x)));
-  // The label of an address picked in the search goes with the pin, so the house number is kept (R2, B2-03).
-  const [pin, setPin] = useState<PinWithLabel | null>(d.employee.home.location ?? null);
+  // The address picked in the search goes with the pin, so the house number is kept (R2, B2-03; T8: as `address`).
+  const [pin, setPin] = useState<LatLon | null>(d.employee.home.location ?? null);
+  const [picked, setPicked] = useState<AddressText | null>(null);
   const r = d.request;
   const task = d.task;
   const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
-  const ctx: ActionContext = { inOpenRound, permitOffer: isPermitOffer(d.offer), ...(task ? { task } : {}), ...(carParkName ? { carParkName } : task?.appealCapacity?.carParkId ? { carParkName: cpName(task.appealCapacity.carParkId) } : {}) };
+  const ctx: ActionContext = { inOpenRound, permitOffer: isPermitOffer(d.offer), offer: d.offer, ...(task ? { task } : {}), ...(carParkName ? { carParkName } : task?.appealCapacity?.carParkId ? { carParkName: cpName(task.appealCapacity.carParkId) } : {}) };
   const next = inbox.state === 'ok' ? inbox.data.items.find((i) => i.requestId !== r.id) : undefined;
 
   /** Appeal decisions wait for a second click (R5, A1-09): what the employee reads and what follows. */
-  const [confirming, setConfirming] = useState<{ a: DeskAction; extra: { days?: string[]; location?: LatLon } } | null>(null);
-  const ask = (a: DeskAction, extra: { days?: string[]; location?: LatLon } = {}) => (needsConfirm(a) ? setConfirming({ a, extra }) : decide(a, extra));
-  const decide = async (decision: DeskAction, extra: { days?: string[]; location?: LatLon } = {}) => {
+  type Extra = { days?: string[]; location?: LatLon; address?: AddressText };
+  const [confirming, setConfirming] = useState<{ a: DeskAction; extra: Extra } | null>(null);
+  const ask = (a: DeskAction, extra: Extra = {}) => (needsConfirm(a) ? setConfirming({ a, extra }) : decide(a, extra));
+  const decide = async (decision: DeskAction, extra: Extra = {}) => {
     setConfirming(null);
     const res = await run('POST /api/desk/decide', { body: { requestIds: [r.id], decision, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(decision === 'askDocument' ? { document: doc } : {}), ...extra } });
     if (res) {
@@ -570,7 +574,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
       setReason('');
     }
   };
-  const button = (a: DeskAction, primary: boolean, extra?: { days?: string[]; location?: LatLon }, disabled = false) => {
+  const button = (a: DeskAction, primary: boolean, extra?: Extra, disabled = false) => {
     const hint = actionHint(a, ctx);
     const blocked = needsReason(a) && !reason.trim();
     return (
@@ -623,7 +627,11 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           </div>
           {task.appealCapacity ? (
             <p className="dk-note" style={{ margin: 0 }}>
-              {t('d.task.appealCap', { n: task.appealCapacity.reserveFree, carPark: task.appealCapacity.carParkId ? cpName(task.appealCapacity.carParkId) : '–', w: task.appealCapacity.waitlistLength })}
+              {/* C2: what upholding gives follows the offer, with its figures (reserve spaces free, waitlist place). */}
+              {(() => {
+                const h = actionHint('upholdAppeal', ctx);
+                return h ? <b>{t('d.task.upholdGives', { what: t(h.key, h.params) })}</b> : null;
+              })()}
             </p>
           ) : null}
           {viewerInTask(d) ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} /> : null}
@@ -683,9 +691,12 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           {expected.includes('fixAddress') ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span className="pd-k">{t('d.task.pin')}</span>
-              <AddressSearch label={t('d.addr.search')} value={`${d.employee.home.address}, ${d.employee.home.postcode} ${d.employee.home.town}`} onPick={(h) => setPin({ lat: h.lat, lon: h.lon, ...(h.kind === 'address' ? { label: h.label } : {}) })} />
-              <PinMap at={d.employee.home.location ?? fallback} value={pin} onMove={(p) => setPin({ ...pin, lat: p.lat, lon: p.lon })} />
-              <span>{button('fixAddress', true, pin ? { location: pin } : {}, !pin)}</span>
+              <AddressSearch label={t('d.addr.search')} value={`${d.employee.home.address}, ${d.employee.home.postcode} ${d.employee.home.town}`} onPick={(h) => {
+                  setPin({ lat: h.lat, lon: h.lon });
+                  setPicked(h.kind === 'address' ? addressOfLabel(h.label) : null);
+                }} />
+              <PinMap at={d.employee.home.location ?? fallback} value={pin} onMove={(p) => setPin({ lat: p.lat, lon: p.lon })} />
+              <span>{button('fixAddress', true, pin ? { location: pin, ...(picked ? { address: picked } : {}) } : {}, !pin)}</span>
             </div>
           ) : null}
           {primary.length ? (
@@ -722,7 +733,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
             return h ? <span>{t(h.key, h.params)}</span> : null;
           })()}
           <span>
-            {t('d.confirm.reads', { name: d.employee.firstName })} <q>{l(appealSentence(confirming.a, d, task?.appealCapacity?.reserveFree ?? 0, ctx.carParkName))}</q>
+            {t('d.confirm.reads', { name: d.employee.firstName })} <q>{l(appealSentence(confirming.a, d, task?.appealCapacity?.reserveFree ?? 0, ctx.carParkName, task?.appealCapacity?.carParkId))}</q>
             {reason.trim() ? (
               <>
                 {' '}

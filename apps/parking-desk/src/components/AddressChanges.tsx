@@ -1,0 +1,170 @@
+/**
+ * A1: address changes asked by employees (T8). Each row says where the person lives now, where they
+ * ask to move and when, and how many open requests or permits may change. Review opens the new
+ * home on a map (search or drag to correct it), then Approve (the commute is computed again, any
+ * request or permit whose rules no longer pass comes to the inbox) or Refuse with a reason.
+ */
+import { useState } from 'react';
+import type { AddressChangeRequest, HomeAddress, LatLon } from '@pareto/parking';
+import { addressOfLabel, type AddressText } from '@pareto/parking/contract';
+import { useI18n, useRoute } from '@pareto/parking-ui';
+import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
+import { fmtDate } from '../lib/format.js';
+import { AddressSearch } from './AddressSearch.js';
+import { PinMap } from './DeskMap.js';
+
+export const addressLine = (h: Pick<HomeAddress, 'address' | 'postcode' | 'town'>): string => [h.address, `${h.postcode} ${h.town}`.trim()].filter(Boolean).join(', ');
+
+export function AddressChanges() {
+  const { t, lang } = useI18n();
+  const res = useRoute('GET /api/desk/address-changes', { query: { status: 'pending' } });
+  const names = useNames();
+  const [open, setOpen] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string[] | null>(null);
+  if (res.state !== 'ok' || (!res.data.length && !saved)) return null;
+  const nameOf = (id: string) => names[id] ?? id;
+  return (
+    <section className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-labelledby="ac">
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'baseline', padding: '14px 16px 8px' }}>
+        <h2 id="ac">
+          {t('d.ac.title')} <span className="pd-k">{res.data.length}</span>
+        </h2>
+        <span className="pd-k" style={{ maxWidth: 640 }}>{t('d.ac.hint')}</span>
+      </div>
+      {saved ? (
+        <div className="dk-note" role="status" style={{ margin: '0 16px 8px' }}>
+          {saved.map((x, k) => (
+            <div key={k}>{x}</div>
+          ))}
+        </div>
+      ) : null}
+      {res.data.length ? (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="pd-table">
+            <thead>
+              <tr>
+                <th>{t('d.col.employee')}</th>
+                <th>{t('d.ac.now')}</th>
+                <th>{t('d.ac.asked')}</th>
+                <th>{t('d.col.why')}</th>
+                <th>
+                  <span className="dk-sr">{t('d.rounds.actions')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {res.data.map((a) => (
+                <Row
+                  key={a.id}
+                  a={a}
+                  name={nameOf(a.employeeId)}
+                  open={open === a.id}
+                  onOpen={() => setOpen(open === a.id ? null : a.id)}
+                  onDone={(lines) => {
+                    setOpen(null);
+                    setSaved(lines);
+                  }}
+                  lang={lang}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function Row({ a, name, open, onOpen, onDone, lang }: { a: AddressChangeRequest; name: string; open: boolean; onOpen(): void; onDone(lines: string[]): void; lang: Parameters<typeof fmtDate>[1] }) {
+  const { t } = useI18n();
+  const readOnly = useReadOnly();
+  const n = a.affects?.requestIds.length ?? 0;
+  return (
+    <>
+      <tr>
+        <td>
+          <div style={{ fontWeight: 600 }}>{name}</div>
+          <div className="pd-k">{t('d.ac.sent', { date: fmtDate(a.createdAt, lang) })}</div>
+        </td>
+        <td>{addressLine(a.current)}</td>
+        <td>
+          <div style={{ fontWeight: 600 }}>{addressLine(a.requested)}</div>
+          <div className="pd-k">{t('d.ac.from', { date: fmtDate(a.effectiveOn, lang) })}</div>
+        </td>
+        <td className="pd-k">{t('d.ac.affects', { n })}</td>
+        <td style={{ textAlign: 'right' }}>
+          <button type="button" className="pd-btn" style={{ whiteSpace: 'nowrap', padding: '5px 10px', minHeight: 32 }} aria-expanded={open} onClick={onOpen}>
+            {t(open ? 'd.ac.close' : 'd.ac.review')}
+          </button>
+        </td>
+      </tr>
+      {open ? (
+        <tr>
+          <td colSpan={5} style={{ background: 'var(--bg-alt)' }}>
+            <Review a={a} name={name} readOnly={readOnly} onDone={onDone} />
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
+function Review({ a, name, readOnly, onDone }: { a: AddressChangeRequest; name: string; readOnly: boolean; onDone(lines: string[]): void }) {
+  const { t } = useI18n();
+  const roWhy = useRoWhy();
+  const company = useCompany();
+  const { run, busy, error } = useAction();
+  const fallback = a.requested.location ?? company?.sites[0]?.location ?? { lat: 46.52, lon: 6.63 };
+  const [pin, setPin] = useState<LatLon | null>(a.requested.location ?? null);
+  const [moved, setMoved] = useState(false);
+  const [text, setText] = useState<AddressText | null>(null);
+  const [reason, setReason] = useState('');
+  const shown = text ?? a.requested;
+  const decide = async (approve: boolean) => {
+    const r = await run('POST /api/desk/address-changes/:id/decide', {
+      params: { id: a.id },
+      body: { approve, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(approve && pin && (moved || !a.requested.location) ? { location: pin } : {}), ...(approve && text ? { address: text } : {}) },
+    });
+    if (!r) return;
+    if (!approve) return onDone([t('d.ac.refused', { name })]);
+    const flagged = r.affects?.requestIds.length ?? 0;
+    onDone([t('d.ac.approved', { name, address: addressLine(shown) }), t('d.ac.flagged', { n: flagged })]);
+  };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {!a.requested.location && !moved ? <span className="pd-error">{t('d.ac.notFound')}</span> : <span className="pd-k">{t('d.ac.pin')}</span>}
+      <AddressSearch
+        label={t('d.addr.search')}
+        value={addressLine(a.requested)}
+        onPick={(h) => {
+          setPin({ lat: h.lat, lon: h.lon });
+          setMoved(true);
+          const picked = h.kind === 'address' ? addressOfLabel(h.label) : null;
+          if (picked) setText(picked);
+        }}
+      />
+      <PinMap
+        at={fallback}
+        value={pin}
+        onMove={(p) => {
+          setPin(p);
+          setMoved(true);
+        }}
+      />
+      <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <span className="pd-k">{t('d.ac.reason')}</span>
+        <textarea className="dk-input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} disabled={readOnly} placeholder={roWhy} />
+      </label>
+      <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button type="button" className="pd-btn pri" disabled={busy || readOnly || !pin} title={roWhy} onClick={() => void decide(true)}>
+          {t('d.ac.approve')}
+        </button>
+        <button type="button" className="pd-btn" disabled={busy || readOnly || !reason.trim()} title={roWhy ?? (!reason.trim() ? t('d.request.needReason') : undefined)} onClick={() => void decide(false)}>
+          {t('d.ac.refuse')}
+        </button>
+        <span className="pd-k">{t('d.addr.source')}</span>
+      </span>
+      {error ? <p className="pd-error" style={{ margin: 0 }}>{error}</p> : null}
+    </div>
+  );
+}

@@ -5,8 +5,9 @@
 import type { CommuteRecord } from '../fixtures.js';
 import type {
   Booking,
+  CarpoolCrew,
   CarPark,
-  CompanySettings,
+  CompanyConfig,
   Employee,
   EmployeeId,
   ExclusivityGroup,
@@ -15,6 +16,7 @@ import type {
   IsoDateTime,
   Localized,
   Offer,
+  OfferVersion,
   ParkingRequest,
   Release,
   RuleField,
@@ -34,6 +36,8 @@ export interface RuleSubject {
   checked: Partial<Record<RuleField, boolean>>;
   /** The request being decided, when there is one: its declared fields and carpool partners count. */
   request?: ParkingRequest;
+  /** The carpool crew of the request being decided (K2): its riding passengers count for `carpoolConfirmed`. */
+  crew?: CarpoolCrew;
   /** What the person holds, when the caller knows offer types; otherwise read from grant kinds. */
   holdings?: Partial<Record<HoldingField, boolean>>;
   /**
@@ -41,6 +45,8 @@ export interface RuleSubject {
    * count whatever the new request's form says, so an offer card and a submit read the same.
    */
   onFile?: { reducedMobility?: boolean };
+  /** C1: the company values rules read (exclusion zone, shift buffer). Required, so a caller that forgets it does not compile. */
+  config: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin'>;
 }
 
 export interface RuleOutcome {
@@ -53,8 +59,13 @@ export interface RuleOutcome {
 
 export interface ProcessContext {
   now: IsoDateTime;
-  settings: CompanySettings;
+  /** The company configuration (C1): `companyConfigOf(company)`. */
+  config: CompanyConfig;
   offers: Offer[];
+  /** Older (and scheduled) offer versions (T7): a request is decided under its own `offerVersion`. */
+  offerVersions?: OfferVersion[];
+  /** The offer version of a request (T7): the ledger prices a grant or booking that has none with it. */
+  requestVersion?(requestId: string): number | undefined;
   carParks: CarPark[];
   pools: SpacePool[];
   grants: Grant[];
@@ -62,6 +73,8 @@ export interface ProcessContext {
   releases: Release[];
   /** Exclusivity groups: when given, a granted offer ends what the employee gives up. */
   groups?: ExclusivityGroup[];
+  /** Carpool crews (K2): a carpool request is granted with its crew. */
+  crews?: CarpoolCrew[];
   subject(employeeId: EmployeeId): RuleSubject;
 }
 
@@ -76,4 +89,6 @@ export interface ProcessResult {
   releases?: Release[];
   /** Grants this one ends (the other offer of an exclusivity group), with `endedOn` set. */
   ended?: Grant[];
+  /** Carpool crews the result changes (K2). */
+  crews?: CarpoolCrew[];
 }

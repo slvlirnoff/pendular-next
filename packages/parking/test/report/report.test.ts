@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadFixtures } from '../../src/node/loadFixtures.js';
+import { companyConfigOf } from '../../src/config.js';
 import { scope3, type InsightsInput } from '../../src/insights/index.js';
 import { buildReportData, colName, excelDate, excelTime, scope3Workbook, writeXlsx, accessWorkbook } from '../../src/report/index.js';
 import { REPORT_SECTIONS, renderReportPdf } from '../../src/report/pdf.js';
@@ -68,7 +69,7 @@ describe('XLSX writer', () => {
 describe('report from the demo data', () => {
   const fx = loadFixtures();
   const input: InsightsInput = {
-    settings: fx.company.company.settings,
+    config: companyConfigOf(fx.company.company),
     employees: fx.employees.employees,
     commutes: fx.commutes.records,
     grants: fx.seed.grants,

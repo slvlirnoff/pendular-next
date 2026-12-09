@@ -9,7 +9,9 @@ import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteRecord } from '@pareto/parking/fixtures';
 import type { UploadColumn } from '@pareto/parking/contract';
 import type {
+  AddressChangeRequest,
   Booking,
+  CarpoolCrew,
   CarPark,
   Company,
   DeskUser,
@@ -21,6 +23,7 @@ import type {
   IsoDateTime,
   Localized,
   Offer,
+  OfferVersion,
   ParkingRequest,
   Release,
   Round,
@@ -89,6 +92,8 @@ export interface Collections {
   carParks: CarPark;
   pools: SpacePool;
   offers: Offer;
+  /** T7: every version of an offer that has more than one (`<offerId>@<version>`). */
+  offerVersions: OfferVersion;
   exclusivityGroups: ExclusivityGroup;
   roundPolicies: RoundPolicy;
   savedRules: SavedRule;
@@ -103,6 +108,10 @@ export interface Collections {
   savedTrips: SavedTrip;
   savedPareto: SavedPareto;
   files: FileRecord;
+  /** Carpool crews (K2). */
+  crews: CarpoolCrew;
+  /** Address changes asked by employees (T8). */
+  addressChanges: AddressChangeRequest;
   /** Messages on requests (T18). */
   messages: RequestMessage;
 }
@@ -115,6 +124,7 @@ export const COLLECTIONS: CollectionName[] = [
   'carParks',
   'pools',
   'offers',
+  'offerVersions',
   'exclusivityGroups',
   'roundPolicies',
   'savedRules',
@@ -129,6 +139,8 @@ export const COLLECTIONS: CollectionName[] = [
   'savedTrips',
   'savedPareto',
   'files',
+  'crews',
+  'addressChanges',
   'messages',
 ];
 

@@ -1,0 +1,155 @@
+/**
+ * T8: an employee asks for a new address, the desk approves or refuses it. Approving saves the new
+ * home, computes the commute again, forgets saved trips, and sends to the desk (inbox reason
+ * addressChange) the open and granted requests whose rules no longer pass: a notice, never an
+ * instant withdrawal. Same answers from the parking API and the fixture API (mock mode).
+ */
+import { describe, expect, it } from 'vitest';
+import { checkAddressBody, createFixtureApi, recheckAfterMove, type EmployeeDetail, type Inbox, type RequestDetail } from '@pareto/parking/contract';
+import { loadFixtures } from '@pareto/parking/node';
+import { companyConfigOf } from '@pareto/parking';
+import type { AddressChangeRequest } from '@pareto/parking/types';
+import { createApp } from '../src/app.js';
+import { seedFileOf } from '../src/seed.js';
+
+const fx = loadFixtures();
+const DESK = 'desk-mobility';
+const INES = 'E-0001';
+const LEA = 'E-0002';
+
+type Call = <T = any>(method: string, path: string, body?: unknown, as?: string) => Promise<{ status: number; body: T }>;
+
+function realApi(): Call {
+  const app = createApp(fx);
+  return async (method, path, body, as = DESK) => {
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': as }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+}
+function mockApi(): Call {
+  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
+  return async (method, path, body, as = DESK) => {
+    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': as }, ...(body !== undefined ? { body } : {}) });
+    return { status: res.status, body: res.body as any };
+  };
+}
+
+const inesPermit = seedFileOf(fx).requests.find((r) => r.employeeId === INES && r.status === 'granted' && r.offerId === 'yearly-permit')!;
+
+describe.each([
+  ['parking API', realApi],
+  ['fixture API (mock mode)', mockApi],
+])('address changes on the %s', (_name, make) => {
+  it('the seeded change of Ines waits for the desk, with what it may change', async () => {
+    const call = make();
+    const mine = (await call<AddressChangeRequest[]>('GET', '/api/me/address', undefined, INES)).body;
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ id: 'AC-0001', status: 'pending', requested: { town: 'Lausanne' }, effectiveOn: '2027-01-01' });
+    const desk = (await call<AddressChangeRequest[]>('GET', '/api/desk/address-changes?status=pending')).body;
+    expect(desk.map((a) => a.id)).toEqual(['AC-0001']);
+    expect(desk[0]!.affects!.grantIds.length).toBeGreaterThan(0);
+    // Only the desk decides; an employee cannot.
+    expect((await call('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true }, INES)).status).toBe(403);
+  });
+
+  it('a refusal needs a reason; once decided it cannot be decided again', async () => {
+    const call = make();
+    expect((await call('POST', '/api/desk/address-changes/AC-0001/decide', { approve: false })).status).toBe(400);
+    const r = await call<AddressChangeRequest>('POST', '/api/desk/address-changes/AC-0001/decide', { approve: false, reason: 'Please send the new lease first' });
+    expect(r.body).toMatchObject({ status: 'refused', reason: 'Please send the new lease first', decidedBy: DESK });
+    expect((await call('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true })).status).toBe(409);
+    // Nothing moved.
+    const e = (await call<EmployeeDetail>('GET', `/api/employees/${INES}`)).body;
+    expect(e.employee.home.town).not.toBe('Lausanne');
+  });
+
+  it('approving moves Ines next to the HQ: her permit goes to the desk with a note, it is not withdrawn', async () => {
+    const call = make();
+    const a = (await call<AddressChangeRequest>('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true })).body;
+    expect(a.status).toBe('approved');
+    expect(a.affects!.requestIds).toContain(inesPermit.id);
+    const d = (await call<RequestDetail>('GET', `/api/requests/${inesPermit.id}`)).body;
+    expect(d.employee.home).toMatchObject({ address: 'Rue de Bourg 27', postcode: '1003', town: 'Lausanne' });
+    expect(d.request.status).toBe('granted');
+    expect(d.request.inbox).toContain('addressChange');
+    expect(d.task?.expectedActions).toEqual(['keepAfterMove', 'refuse']);
+    expect(d.request.history.at(-1)).toMatchObject({ kind: 'note' });
+    expect(d.request.history.at(-1)!.sentence!.en).toMatch(/new address was approved/);
+    expect(d.holdings.some((g) => g.requestId === inesPermit.id && !g.endedOn)).toBe(true);
+    const inbox = (await call<Inbox>('GET', '/api/desk/inbox')).body;
+    const row = inbox.items.find((i) => i.requestId === inesPermit.id)!;
+    expect(row.reasons).toContain('addressChange');
+    expect(row.groups).toContain('address');
+    // The desk keeps it: out of the inbox, still granted.
+    const kept = (await call('POST', '/api/desk/decide', { requestIds: [inesPermit.id], decision: 'keepAfterMove' })).body;
+    expect(kept.rejected).toEqual([]);
+    const after = (await call<RequestDetail>('GET', `/api/requests/${inesPermit.id}`)).body;
+    expect(after.request).toMatchObject({ status: 'granted', inbox: [] });
+  });
+
+  it('refusing the permit after the move withdraws it from today', async () => {
+    const call = make();
+    await call('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true });
+    expect((await call('POST', '/api/desk/decide', { requestIds: [inesPermit.id], decision: 'refuse' })).body.rejected).toHaveLength(1);
+    const r = (await call('POST', '/api/desk/decide', { requestIds: [inesPermit.id], decision: 'refuse', reason: 'You now live 400 m from the office' })).body;
+    expect(r.rejected).toEqual([]);
+    const d = (await call<RequestDetail>('GET', `/api/requests/${inesPermit.id}`)).body;
+    expect(d.request.status).toBe('refused');
+    expect(d.request.decision!.sentence.en).toMatch(/withdrawn/i);
+  });
+
+  it('Léa asks for a new address; a second ask replaces the first; the desk places the pin and approves', async () => {
+    const call = make();
+    expect((await call('POST', '/api/me/address', { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges' }, LEA)).status).toBe(400);
+    const first = (await call<AddressChangeRequest>('POST', '/api/me/address', { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' }, LEA)).body;
+    expect(first.status).toBe('pending');
+    const second = (await call<AddressChangeRequest>('POST', '/api/me/address', { address: 'Avenue de la Gare 10', postcode: '1003', town: 'Lausanne', effectiveOn: '2027-02-01' }, LEA)).body;
+    const mine = (await call<AddressChangeRequest[]>('GET', '/api/me/address', undefined, LEA)).body;
+    expect(mine.find((a) => a.id === first.id)!.status).toBe('cancelled');
+    expect(mine.find((a) => a.id === second.id)!.status).toBe('pending');
+    const pin = { lat: 46.51668, lon: 6.62995 };
+    const a = (await call<AddressChangeRequest>('POST', `/api/desk/address-changes/${second.id}/decide`, { approve: true, location: pin })).body;
+    expect(a).toMatchObject({ status: 'approved', fixedLocation: pin });
+    const e = (await call<EmployeeDetail>('GET', `/api/employees/${LEA}`)).body;
+    expect(e.employee.home).toMatchObject({ address: 'Avenue de la Gare 10', town: 'Lausanne', location: pin, quality: 'exact' });
+    expect(e.addressChanges?.map((x) => x.id)).toContain(second.id);
+  });
+
+  it('moving a pin on A6 keeps the address picked in the search (B6-03)', async () => {
+    const call = make();
+    const d = (await call<EmployeeDetail>('PUT', `/api/employees/${LEA}/location`, { location: { lat: 46.52038, lon: 6.63472 }, address: { address: 'Rue de Bourg 27', postcode: '1003', town: 'Lausanne' } })).body;
+    expect(d.employee.home).toMatchObject({ address: 'Rue de Bourg 27', postcode: '1003', town: 'Lausanne', quality: 'exact', geocoder: 'desk' });
+  });
+});
+
+describe('address changes on the parking API only', () => {
+  it('approving computes the commute again from the new home and forgets saved trips', async () => {
+    const call = realApi();
+    const before = (await call<EmployeeDetail>('GET', `/api/employees/${INES}`)).body.commutes[0]!;
+    await call('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true });
+    const after = (await call<EmployeeDetail>('GET', `/api/employees/${INES}`)).body.commutes[0]!;
+    expect(after.homeKm).toBeLessThan(1);
+    expect(after.homeKm).not.toBe(before.homeKm);
+  });
+});
+
+describe('address change helpers', () => {
+  it('checks the body', () => {
+    expect(checkAddressBody({ address: 'Rue 1', postcode: '1003', town: 'Lausanne', effectiveOn: '2027-01-01' }, '2026-12-09')).toBeNull();
+    expect(checkAddressBody({ address: '', postcode: '1003', town: 'Lausanne', effectiveOn: '2027-01-01' }, '2026-12-09')).toMatch(/required/);
+    expect(checkAddressBody({ address: 'Rue 1', postcode: '10', town: 'Lausanne', effectiveOn: '2027-01-01' }, '2026-12-09')).toMatch(/postcode/);
+    expect(checkAddressBody({ address: 'Rue 1', postcode: '1003', town: 'Lausanne', effectiveOn: '2029-01-01' }, '2026-12-09')).toMatch(/within a year/);
+  });
+  it('does not flag a request whose rules still pass, nor one already waiting on its address', () => {
+    const e = fx.employees.employees.find((x) => x.id === INES)!;
+    const commute = fx.commutes.records.find((r) => r.employeeId === INES)!;
+    const out = recheckAfterMove({ employee: e, commute, requests: [inesPermit, { ...inesPermit, id: 'X', inbox: ['addressFailed'] }], grants: [], offers: fx.company.offers, now: '2026-12-09T10:00:00+01:00', by: DESK, config: companyConfigOf(fx.company.company) });
+    expect(out).toEqual([]);
+  });
+  it('flags nothing when the commute from the new home could not be computed', () => {
+    const e = fx.employees.employees.find((x) => x.id === INES)!;
+    const near = { ...e, home: { ...e.home, location: { lat: 46.52038, lon: 6.63472 } } };
+    const out = recheckAfterMove({ employee: near, commute: null, requests: [inesPermit], grants: [], offers: fx.company.offers, now: '2026-12-09T10:00:00+01:00', by: DESK, config: companyConfigOf(fx.company.company) });
+    expect(out).toEqual([]);
+  });
+});

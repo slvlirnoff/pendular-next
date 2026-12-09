@@ -1,3 +1,4 @@
+import { companyConfigOf, offersWithConfig } from '@pareto/parking';
 import { describe, expect, it } from 'vitest';
 import { loadFixtures } from '@pareto/parking/node';
 import { createFixtureApi } from '@pareto/parking/contract';
@@ -11,7 +12,8 @@ import { draftFrom, leversFor, nextMode, stepDone, surveyBody } from '../src/lib
 const fx = loadFixtures();
 const api = createFixtureApi(fx);
 const get = async <T>(url: string, user: string) => (await api.handle({ method: 'GET', url, headers: { 'X-Demo-User': user } })).body as T;
-const offers = fx.company.offers as Offer[];
+// As the API serves them: values the configuration owns filled in (C1).
+const offers = offersWithConfig(fx.company.offers, companyConfigOf(fx.company.company)) as Offer[];
 const offer = (id: string) => offers.find((o) => o.id === id)!;
 
 describe('E2 my commute', () => {

@@ -17,7 +17,7 @@ export const FR: Dict = {
   'd.filter.all': 'Tout', 'd.filter.appeals': 'Recours', 'd.filter.proofs': 'Justificatifs', 'd.filter.addresses': 'Adresses', 'd.filter.quotas': 'Quotas', 'd.filter.rounds': 'Égalités',
   'd.decide.grant': 'Accorder', 'd.decide.refuse': 'Refuser', 'd.decide.askDocument': 'Demander un document', 'd.decide.waitlist': 'Liste d’attente',
   'd.decision.grant': 'accordée', 'd.decision.refuse': 'refusée', 'd.decision.askDocument': 'document demandé', 'd.decision.waitlist': 'en liste d’attente',
-  'd.reason.manualProcess': 'Examen par le bureau', 'd.reason.proofToCheck': 'Justificatif à vérifier', 'd.reason.tieAtCutOff': 'Égalité à la limite', 'd.reason.addressFailed': 'Adresse',
+  'd.reason.manualProcess': 'Examen par le bureau', 'd.reason.proofToCheck': 'Justificatif à vérifier', 'd.reason.tieAtCutOff': 'Égalité à la limite', 'd.reason.addressFailed': 'Adresse', 'd.reason.addressChange': 'Déménagement',
   'd.reason.appeal': 'Recours', 'd.reason.carpoolPartner': 'Partenaire', 'd.reason.quota': 'Quota', 'd.reason.spotCheck': 'Contrôle par sondage',
   'd.doc.disabilityCard': 'Carte de stationnement handicap', 'd.doc.ptReceipt': 'Quittance d’abonnement TP', 'd.doc.bikeInvoice': 'Facture du vélo', 'd.doc.shiftSchedule': 'Planning des horaires', 'd.doc.other': 'Autre document',
   'd.status.draft': 'Brouillon', 'd.status.submitted': 'Envoyée', 'd.status.needsCheck': 'À vérifier', 'd.status.waitlisted': 'En liste d’attente', 'd.status.granted': 'Accordée',

@@ -3,7 +3,7 @@
  * (applying a process result, daily rounds, running and publishing rounds, the demo clock).
  * No HTTP here and no Node API.
  */
-import { companyConfigOf, quotaRuleOf, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject } from '@pareto/parking';
+import { companyConfigOf, dueVersion, offerAt, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type {
   Booking,
@@ -24,13 +24,13 @@ import type {
 import { DEMO_USER_HEADER, prepublishCheck, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody } from '@pareto/parking/contract';
 import { Db } from './state.js';
 import { buildSeed } from './seed.js';
-import { setFormatToday } from '@pareto/parking/format';
+import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import type { Store } from './store/store.js';
 import type { FileBlobs } from './files/blobs.js';
 import type { CommuteSource, Geocoder } from './sources.js';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
 import { lastDayHeld } from '@pareto/parking';
-import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay } from './util.js';
+import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 
 export class HttpError extends Error {
   constructor(
@@ -71,7 +71,8 @@ export function yearParam(query: URLSearchParams, fallback: number): number {
 }
 
 export const isLive = (r: ParkingRequest) => LIVE.includes(r.status);
-export const isPermitGrant = (g: Grant) => g.kind === 'permit' || g.kind === 'carpoolPermit';
+/** A grant holding a space: a permit or a carpool driver's permit (a passenger's grant holds none, K2). */
+export const isPermitGrant = (g: Grant) => (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger';
 
 /** The car parks that run a daily round: those of the occasional offer with an occasional pool. */
 const DAILY_PREFIX = 'round-daily-';
@@ -114,11 +115,31 @@ export class Service {
   today(): IsoDate {
     return localDate(this.db.meta.now);
   }
-  get settings() {
-    return this.db.meta.company.settings;
+  /**
+   * The company configuration (C1): the one source of every company rule. Sets the time zone the
+   * date helpers use from it.
+   */
+  get config() {
+    const c = companyConfigOf(this.db.meta.company);
+    setTimeZone(c.timezone);
+    setNoUsablePtRatio(c.badPt.noUsablePtRatio);
+    return c;
   }
-  get holidays() {
-    return this.db.meta.holidays;
+  /** Working days of the company (C1): its workdays, its canton's holidays and closing days. */
+  get holidays(): WorkCalendar {
+    return workCalendar(this.config);
+  }
+  /** The car park screens and names default to (config.mainCarParkId, else the first car park). */
+  get mainCarParkId(): string | undefined {
+    return this.config.mainCarParkId ?? this.db.all('carParks')[0]?.id;
+  }
+  /** The car park a person's day defaults to: the main one when at their site, else their site's first with an occasional pool. */
+  carParkFor(siteId: string): string {
+    const main = this.mainCarParkId;
+    const at = (id: string | undefined) => (id ? this.db.get('carParks', id)?.siteId === siteId : false);
+    if (at(main)) return main!;
+    const occ = new Set(this.db.all('pools').filter((p) => p.category === 'occasional').map((p) => p.carParkId));
+    return this.db.all('carParks').find((cp) => cp.siteId === siteId && occ.has(cp.id))?.id ?? main ?? '';
   }
 
   // --- who ------------------------------------------------------------------------------------
@@ -163,6 +184,30 @@ export class Service {
   offer(id: string): Offer {
     return this.db.get('offers', id) ?? notFound(`offer ${id}`);
   }
+  /** The offer as it was in the version a request (or grant, booking) was made under (T7). */
+  offerOf(x: { offerId: string; offerVersion?: number }): Offer {
+    return offerAt(this.offer(x.offerId), this.db.all('offerVersions'), x.offerVersion);
+  }
+  /** T7: a new grant or booking carries its request's offer version (absent when 1). */
+  withVersion<T extends { requestId?: string; offerVersion?: number }>(x: T): T {
+    if (x.offerVersion !== undefined || !x.requestId) return x;
+    const v = this.db.get('requests', x.requestId)?.offerVersion;
+    return v && v !== 1 ? { ...x, offerVersion: v } : x;
+  }
+  /** Scheduled offer versions whose first day has come take over (T7). Returns the offers changed. */
+  promoteOfferVersions(): string[] {
+    const today = this.today();
+    const records = this.db.all('offerVersions');
+    const out: string[] = [];
+    for (const o of this.db.all('offers')) {
+      const due = dueVersion(o, records, today);
+      if (due) {
+        this.db.put('offers', due.offer);
+        out.push(o.id);
+      }
+    }
+    return out;
+  }
   request(id: string): ParkingRequest {
     return this.db.get('requests', id) ?? notFound(`request ${id}`);
   }
@@ -179,11 +224,9 @@ export class Service {
     return this.db.get('commutes', `${e.id}@${e.siteId}`) ?? null;
   }
 
-  /** The employee's grants, plus carpool permits of a crew they belong to (W2 writes one grant per crew, on the requester). */
+  /** The employee's grants (a carpool passenger holds a passenger grant of their own, K2). */
   grantsOf(emp: EmployeeId): Grant[] {
-    const own = this.db.by('grants', 'employee', (g) => g.employeeId).get(emp) ?? [];
-    const crews = this.db.by('grants', 'crewMember', (g) => g.crew ?? []).get(emp) ?? [];
-    return [...own, ...crews.filter((g) => g.employeeId !== emp)];
+    return this.db.by('grants', 'employee', (g) => g.employeeId).get(emp) ?? [];
   }
   activeGrants(emp: EmployeeId, on: IsoDate = this.today()): Grant[] {
     return this.grantsOf(emp).filter((g) => activeOn(g, on));
@@ -198,21 +241,26 @@ export class Service {
   /** What a rule can read about a person (the engine's subjectFor), with a request's declared fields. */
   subject(emp: EmployeeId, req?: ParkingRequest): RuleSubject {
     const employee = this.employee(emp);
-    return engine.subjectFor({ employee, commute: this.commuteOf(employee), grants: this.activeGrants(emp), offers: this.db.all('offers'), requests: this.requestsOf(emp), ...(req ? { request: req } : {}) });
+    const s = engine.subjectFor({ employee, commute: this.commuteOf(employee), grants: this.activeGrants(emp), offers: this.db.all('offers'), config: this.config, requests: this.requestsOf(emp), ...(req ? { request: req } : {}) });
+    const crew = req?.crewId ? this.db.get('crews', req.crewId) : undefined;
+    return crew ? { ...s, crew } : s;
   }
 
   ctx(forRequests?: ParkingRequest[]): ProcessContext {
     const byId = new Map((forRequests ?? []).map((r) => [r.employeeId, r]));
     return {
       now: this.now,
-      settings: this.settings,
+      config: this.config,
       offers: this.db.all('offers'),
+      offerVersions: this.db.all('offerVersions'),
+      requestVersion: (id) => this.db.get('requests', id)?.offerVersion,
       carParks: this.db.all('carParks'),
       pools: this.db.all('pools'),
       grants: this.db.all('grants'),
       bookings: this.db.all('bookings'),
       releases: this.db.all('releases'),
       groups: this.db.all('exclusivityGroups'),
+      crews: this.db.all('crews'),
       subject: (emp) => this.subject(emp, byId.get(emp)),
     };
   }
@@ -239,13 +287,12 @@ export class Service {
     this.db.put('requests', r);
     for (const g of res.grants) {
       const offer = this.db.get('offers', g.offerId);
-      if (offer) {
+      // A carpool passenger's grant: what it ends is in `res.ended` (their permit, and the PT subsidy only where the company says so).
+      if (offer && g.crewRole !== 'passenger') {
         const groups = this.db.all('exclusivityGroups').filter((x) => x.rule === 'oneOf');
         // Grants clash over the new grant's period; a live request in the group is replaced whatever period it asks for
         // (taking the PT subsidy now withdraws next year's permit request).
-        // A carpool crew shares one space: every partner gives up their own permit or subsidy too.
-        const people = [...new Set([g.employeeId, ...(g.crew ?? [])])];
-        const conflicts = people.flatMap((emp) => {
+        const conflicts = [g.employeeId].flatMap((emp) => {
           const live = this.requestsOf(emp).filter((x) => x.id !== r.id && isLive(x));
           return [
             ...engine.exclusivityConflicts(offer, groups, this.grantsOf(emp).filter((x) => x.id !== g.id && (x.endedOn ?? x.to) >= g.from), [], { from: g.from, to: g.to }),
@@ -261,9 +308,10 @@ export class Service {
           if (other && isLive(other) && !opts.keepOtherRequests) this.db.put('requests', { ...other, status: 'cancelled', inbox: [], history: [...other.history, { at: this.now, by, kind: 'cancelled', status: 'cancelled', text: `Replaced by ${r.id}`, say: { key: 'replacedBy', params: { id: r.id } } }] });
         }
       }
-      this.db.put('grants', g);
+      this.db.put('grants', this.withVersion(g));
     }
     for (const g of res.ended ?? []) this.db.put('grants', g);
+    for (const c of res.crews ?? []) this.db.put('crews', c);
     for (const rel of res.releases ?? []) this.db.put('releases', rel);
     for (const b of res.bookings) this.saveBooking(b);
     return r;
@@ -296,6 +344,7 @@ export class Service {
         if (pending.id !== b.id) this.db.remove('bookings', b.id);
       }
     }
+    booking = this.withVersion(booking);
     this.db.put('bookings', booking);
     if (booking.releaseId && booking.status === 'granted') {
       const rel = this.db.get('releases', booking.releaseId);
@@ -325,7 +374,7 @@ export class Service {
   }
 
   dailyRoundId(date: IsoDate, carParkId: string) {
-    return carParkId === 'lhq-garage' ? `${DAILY_PREFIX}${date}` : `${DAILY_PREFIX}${date}-${carParkId}`;
+    return carParkId === this.mainCarParkId ? `${DAILY_PREFIX}${date}` : `${DAILY_PREFIX}${date}-${carParkId}`;
   }
 
   /** The daily round of a day and car park, made when first needed. */
@@ -334,18 +383,18 @@ export class Service {
     const have = this.db.get('rounds', id);
     if (have) return have;
     const occ = this.db.all('offers').find((o) => o.type === 'occasional')!;
-    const base = this.db.get('roundPolicies', occ.roundPolicyId ?? 'policy-daily') ?? this.db.all('roundPolicies').find((p) => p.id.includes('daily'))!;
-    const poolIds = new Set(this.db.all('pools').filter((p) => p.carParkId === carParkId).map((p) => p.id));
-    const policy = clone(base);
-    for (const t of policy.tiers) t.poolIds = t.poolIds.map((p) => p.replace(/^.*-(occasional|reducedMobility|carpool|yearly|visitor|reserve|ev|motorbike)$/, `${carParkId}-$1`)).filter((p) => poolIds.has(p));
+    const base = this.db.get('roundPolicies', occ.roundPolicyId ?? '') ?? this.db.all('roundPolicies').find((p) => p.id.includes('daily'))!;
+    // Tiers draw from pool purposes on the round's car park (K1): no pool ids to rewrite per car park.
+    // Each day and car park draws its own lottery, from a seed stored on the round.
+    const policy = { ...clone(base), lotterySeed: engine.seedForRound(id, base.lotterySeed) };
     const runDay = previousWorkingDay(date, this.holidays);
-    const runsAt = at(runDay, this.settings.dailyRoundAt);
+    const runsAt = at(runDay, this.config.dailyRoundAt);
     const cp = this.db.get('carParks', carParkId);
     const round: Round = {
       id,
       kind: 'daily',
       offerId: occ.id,
-      name: L(`Daily round, ${dayName(date).en}${carParkId === 'lhq-garage' ? '' : ` (${cp?.name ?? carParkId})`}`, `Tour quotidien, ${dayName(date).fr}${carParkId === 'lhq-garage' ? '' : ` (${cp?.name ?? carParkId})`}`, `Tägliche Runde, ${dayName(date).de ?? dayName(date).fr}${carParkId === 'lhq-garage' ? '' : ` (${cp?.name ?? carParkId})`}`, `Turno giornaliero, ${dayName(date).it ?? dayName(date).fr}${carParkId === 'lhq-garage' ? '' : ` (${cp?.name ?? carParkId})`}`),
+      name: L(`Daily round, ${dayName(date).en}${carParkId === this.mainCarParkId ? '' : ` (${cp?.name ?? carParkId})`}`, `Tour quotidien, ${dayName(date).fr}${carParkId === this.mainCarParkId ? '' : ` (${cp?.name ?? carParkId})`}`, `Tägliche Runde, ${dayName(date).de ?? dayName(date).fr}${carParkId === this.mainCarParkId ? '' : ` (${cp?.name ?? carParkId})`}`, `Turno giornaliero, ${dayName(date).it ?? dayName(date).fr}${carParkId === this.mainCarParkId ? '' : ` (${cp?.name ?? carParkId})`}`),
       carParkIds: [carParkId],
       opensAt: at(addDays(date, -30), '00:00'),
       closesAt: runsAt,
@@ -363,7 +412,7 @@ export class Service {
   /** An open daily round for the next working day at every car park that has one. */
   ensureDailyRounds(): void {
     let next = nextWorkingDay(this.today(), this.holidays);
-    while (ms(at(previousWorkingDay(next, this.holidays), this.settings.dailyRoundAt)) <= ms(this.now)) next = nextWorkingDay(next, this.holidays);
+    while (ms(at(previousWorkingDay(next, this.holidays), this.config.dailyRoundAt)) <= ms(this.now)) next = nextWorkingDay(next, this.holidays);
     for (const cp of this.dailyCarParks()) this.dailyRound(next, cp);
   }
 
@@ -371,7 +420,7 @@ export class Service {
   dailyRoundRan(date: IsoDate, carParkId: string): boolean {
     const r = this.db.get('rounds', this.dailyRoundId(date, carParkId));
     if (r) return r.status === 'published';
-    return ms(this.now) >= ms(at(previousWorkingDay(date, this.holidays), this.settings.dailyRoundAt));
+    return ms(this.now) >= ms(at(previousWorkingDay(date, this.holidays), this.config.dailyRoundAt));
   }
 
   roundRequests(round: Round): ParkingRequest[] {
@@ -481,10 +530,12 @@ export class Service {
     this.db.meta.now = now;
     this.db.touchMeta();
     const ran: string[] = [];
+    // T7: a scheduled offer version takes over on its first day, before that day's rounds run.
+    this.promoteOfferVersions();
     // The rounds of every working day the clock passes exist, then the due ones run in order.
     const next = nextWorkingDay(localDate(now), this.holidays);
     for (const cp of this.dailyCarParks()) {
-      for (let d = from; d <= next; d = addDays(d, 1)) if (isWorkingDay(d, this.holidays) && ms(at(previousWorkingDay(d, this.holidays), this.settings.dailyRoundAt)) > before) this.dailyRound(d, cp);
+      for (let d = from; d <= next; d = addDays(d, 1)) if (isWorkingDay(d, this.holidays) && ms(at(previousWorkingDay(d, this.holidays), this.config.dailyRoundAt)) > before) this.dailyRound(d, cp);
     }
     const due = this.db
       .all('rounds')
@@ -510,9 +561,10 @@ export class Service {
     const config = companyConfigOf(this.db.meta.company);
     // X0: a configured quota group wins over the offer's own quota (quotaRuleOf).
     const rule = offer ? quotaRuleOf(offer, config) : undefined;
-    const holdsSubsidy = this.activeGrants(emp).some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && g.offerId.startsWith('pt')));
+    const typeOf = new Map(offers.map((o) => [o.id, o.type]));
+    const holdsSubsidy = this.activeGrants(emp).some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && typeOf.get(g.offerId) === 'ptSubsidy'));
     const own = rule?.perMonth ?? null;
-    const perMonth = holdsSubsidy && offer?.type === 'occasional' ? this.settings.occasionalDaysForSubsidyHolders : own;
+    const perMonth = holdsSubsidy && offer?.type === 'occasional' ? config.occasionalDaysForSubsidyHolders : own;
     const group = rule?.countKey;
     const groupOf = new Map(offers.map((o) => [o.id, quotaRuleOf(o, config).countKey]));
     // A booking counts for the offer of its request; a booking without one (seeded days) is an occasional day.

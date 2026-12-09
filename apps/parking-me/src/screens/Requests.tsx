@@ -17,7 +17,6 @@ import { RequestMessages } from './RequestMessages.js';
 export function Requests() {
   const { t } = useI18n();
   const res = useRoute('GET /api/me/requests', {});
-  const users = useRoute('GET /api/demo/users', {});
   const offers = useRoute('GET /api/offers', {});
   const clock = useRoute('GET /api/demo/clock', {});
   const now = clock.state === 'ok' ? clock.data.now : new Date().toISOString();
@@ -25,7 +24,6 @@ export function Requests() {
   const [done, setDone] = useState<string | null>(null);
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const offerList = offers.state === 'ok' ? offers.data.offers : [];
-  const nameOf = (id: string) => (users.state === 'ok' ? users.data.employees.find((e) => e.id === id)?.name : undefined) ?? t('m.req.colleague');
   return (
     <>
       <header className="me-head">
@@ -49,7 +47,7 @@ export function Requests() {
               </p>
             ) : null}
             {rs.map((r) => (
-              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} today={today} nameOf={nameOf} now={now} onDone={setDone} />
+              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} today={today} now={now} onDone={setDone} />
             ))}
           </>
         )}
@@ -66,7 +64,7 @@ function endedEarly(grants: Grant[], r: MyRequest): string | undefined {
   return g?.endedOn && g.endedOn < g.to && g.endedOn >= g.from ? g.endedOn : undefined;
 }
 
-function RequestCard({ r, all, offer, grants, today, nameOf, now, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; grants: Grant[]; today: string; nameOf(id: string): string; now: string; onDone(text: string): void }) {
+function RequestCard({ r, all, offer, grants, today, now, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; grants: Grant[]; today: string; now: string; onDone(text: string): void }) {
   const { t, l, lang } = useI18n();
   const say = useSay();
   const [appealing, setAppealing] = useState(false);
@@ -139,7 +137,7 @@ function RequestCard({ r, all, offer, grants, today, nameOf, now, onDone }: { r:
           ))}
         </div>
       ) : null}
-      {q.carpool ? <CarpoolCrew r={q} nameOf={nameOf} now={now} /> : null}
+      {q.crewId ? <CarpoolCrew r={q} /> : null}
       {r.nextBest.length ? (
         <div className="me-stack">
           <span className="pd-k">{t('m.req.nextBest')}</span>

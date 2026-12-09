@@ -15,7 +15,7 @@ import { proofTimingOf } from '../config.js';
  * - instantSpotCheck: granted at once; the desk may check the receipt afterwards (PT pass)
  * - deskChecksFirst: the desk checks the document, then grants (bike invoice)
  * - deskReview: the desk decides (manual process)
- * - partners: carpool partners confirm first, then it is granted at once if the rules fit
+ * - partners: a carpool permit waits for one passenger to confirm, then takes a free space or the waitlist (K2)
  */
 export type RouteKind = 'round' | 'lateWaitlist' | 'firstCome' | 'instant' | 'instantSpotCheck' | 'deskChecksFirst' | 'deskReview' | 'partners';
 
@@ -35,6 +35,7 @@ export function routeOf(offer: Pick<Offer, 'type' | 'process' | 'documents' | 'p
     if (r.inbox.includes('manualProcess')) return 'deskReview';
     if (r.late) return 'lateWaitlist';
   }
+  if (offer.type === 'carpool' && offer.process !== 'tieredRound') return 'partners';
   switch (offer.process) {
     case 'tieredRound':
       return 'round';
@@ -43,7 +44,6 @@ export function routeOf(offer: Pick<Offer, 'type' | 'process' | 'documents' | 'p
     case 'deskReview':
       return 'deskReview';
     case 'instant':
-      if (offer.type === 'carpool') return 'partners';
       if (!offer.documents.length) return 'instant';
       return proofTimingOf(offer) === 'before' ? 'deskChecksFirst' : 'instantSpotCheck';
   }
@@ -70,14 +70,11 @@ export function backToRound(r: ParkingRequest, rounds: Round[]): ParkingRequest 
 }
 
 /**
- * Per item caps of the bike subsidy, from its description ("CHF 300 for a bike, 600 for an
- * e-bike"); the offer data only has the overall cap. A guess until offers carry per-item caps.
+ * The cap of a subsidy for an item (bike, e-bike): the offer's `subsidy.itemCaps` (C1, "CHF 300
+ * for a bike"), else its overall cap.
  */
-export const BIKE_ITEM_CAP: Partial<Record<ProofItem, number>> = { bike: 300 };
-
-/** The cap of a subsidy for an item (bike, e-bike), else the offer's cap. */
 export function itemCapOf(offer: Pick<Offer, 'type' | 'subsidy'>, item: ProofItem | undefined): number | undefined {
-  const own = offer.type === 'bikeSubsidy' && item ? BIKE_ITEM_CAP[item] : undefined;
+  const own = item ? offer.subsidy?.itemCaps?.[item] : undefined;
   return own ?? offer.subsidy?.capChf;
 }
 

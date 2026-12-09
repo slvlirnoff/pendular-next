@@ -1,6 +1,7 @@
 /**
  * Lookups the processes share: offers, pools, prices, periods, request bookkeeping.
  */
+import { offerAt } from '../offerVersions.js';
 import type {
   CarParkId,
   DayPart,
@@ -19,7 +20,9 @@ import type {
 } from '../types.js';
 import type { Booking } from '../types.js';
 import type { ProcessContext, RuleSubject } from './context.js';
-import { addDays, addYears, at, dateOf, isWeekend, lastOfMonth, monthOf } from './dates.js';
+import { addDays, addYears, at, dateOf, lastOfMonth, monthOf } from './dates.js';
+import { tzOffset, workCalendar } from '../calendar.js';
+import type { CompanyConfig } from '../types.js';
 import { exclusivityConflicts } from './rules.js';
 
 export type Part = 'am' | 'pm';
@@ -33,6 +36,12 @@ export function offerOf(ctx: ProcessContext, offerId: string): Offer {
   const o = ctx.offers.find((x) => x.id === offerId);
   if (!o) throw new Error(`unknown offer ${offerId}`);
   return o;
+}
+
+/** The offer as it was in the version a request (or grant, booking) was made under (T7). */
+export function offerFor(ctx: Pick<ProcessContext, 'offers' | 'offerVersions'>, x: { offerId: string; offerVersion?: number }): Offer {
+  const cur = offerOf(ctx as ProcessContext, x.offerId);
+  return offerAt(cur, ctx.offerVersions ?? [], x.offerVersion);
 }
 
 /** The pool category an offer hands out by default. */
@@ -63,14 +72,29 @@ export function priceFor(offer: Offer, carParkId?: CarParkId): number | undefine
 
 /** The subject with the request attached, so its declared fields and partners count. */
 export function subjectWith(ctx: ProcessContext, request: ParkingRequest): RuleSubject {
-  const s = ctx.subject(request.employeeId);
+  const s = withReducedMobilitySource(ctx, ctx.subject(request.employeeId));
   // A disability card the desk checked on this request counts, unless the desk ruled on the
   // field directly.
   const card = request.proofs.find((p) => p.kind === 'disabilityCard' && p.checkedAt);
   if (card && s.checked.reducedMobility === undefined) {
-    return { ...s, request, checked: { ...s.checked, reducedMobility: card.ok === true } };
+    const crew = request.crewId ? ctx.crews?.find((c) => c.id === request.crewId) : undefined;
+    return { ...s, request, checked: { ...s.checked, reducedMobility: card.ok === true }, ...(crew ? { crew } : {}) };
   }
-  return { ...s, request };
+  const crew = request.crewId ? ctx.crews?.find((c) => c.id === request.crewId) : undefined;
+  return { ...s, request, ...(crew ? { crew } : {}) };
+}
+
+/**
+ * Reduced mobility from the source the company names (K1, `CompanyConfig.reducedMobility.source`):
+ * with `hr`, HR's flag decides and a declaration counts for nothing; with `both`, HR's flag counts
+ * as checked and a checked declaration still counts; `declaredProof` (default) leaves the desk's check.
+ */
+export function withReducedMobilitySource(ctx: Pick<ProcessContext, 'config'>, s: RuleSubject): RuleSubject {
+  const source = ctx.config?.reducedMobility.source;
+  if (!source || source === 'declaredProof') return s;
+  const hr = (s.employee.hr as { reducedMobility?: unknown }).reducedMobility === true;
+  if (source === 'both' && !hr) return s;
+  return { ...s, checked: { ...s.checked, reducedMobility: hr }, ...(hr ? { onFile: { ...s.onFile, reducedMobility: true } } : {}) };
 }
 
 /** The period a grant covers when the request does not say. */
@@ -89,11 +113,15 @@ export function defaultPeriod(offer: Offer, today: IsoDate): { from: IsoDate; to
   }
 }
 
-/** When the daily round for a date runs: the working day before, at the round time. */
-export function dailyRoundAt(date: IsoDate, roundAt: string, offset: string): string {
-  let d = addDays(date, -1);
-  while (isWeekend(d)) d = addDays(d, -1);
-  return at(d, roundAt, offset);
+/** When the daily round for a date runs: the working day before (company calendar), at the round time, local time. */
+export function dailyRoundAt(date: IsoDate, config: Pick<CompanyConfig, 'dailyRoundAt' | 'timezone' | 'workdays' | 'holidayCalendar'>): string {
+  const d = workCalendar(config).previous(date);
+  return at(d, config.dailyRoundAt, tzOffset(d, config.dailyRoundAt, config.timezone));
+}
+
+/** A local date and time of the company as an ISO date-time with the zone's offset that day. */
+export function localAt(date: IsoDate, time: string, config: Pick<CompanyConfig, 'timezone'>): string {
+  return at(date, time, tzOffset(date, time, config.timezone));
 }
 
 /** A copy of the request with a status change, a decision and a history line. */
@@ -121,8 +149,9 @@ export function activeOn(g: Grant, d: IsoDate): boolean {
   return g.from <= d && d <= (g.endedOn ?? g.to);
 }
 
+/** A grant that holds a space: a permit, or a carpool driver's permit (a passenger's grant holds none). */
 export function isPermit(g: Grant): boolean {
-  return g.kind === 'permit' || g.kind === 'carpoolPermit';
+  return (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger';
 }
 
 /** Today at the clock of the context. */
@@ -135,14 +164,6 @@ export function chf(x: number): number {
   return Math.round(x * 20) / 20;
 }
 
-/**
- * Even shares of a crew's price, one per member (requester first, then partners in order),
- * rounded to 5 centimes; the last share takes the rounding so the shares add up to the price.
- */
-export function crewShares(crew: string[], price: number): { employeeId: string; priceShareChf: number }[] {
-  const one = chf(price / crew.length);
-  return crew.map((employeeId, i) => ({ employeeId, priceShareChf: i === crew.length - 1 ? chf(price - one * (crew.length - 1)) : one }));
-}
 
 /**
  * Reuse the half days `part` of a released space for a booking: the release comes back with the
@@ -168,10 +189,10 @@ export function quotaFor(offer: Offer, ctx: ProcessContext, employeeId: string):
   const s = ctx.subject(employeeId);
   const holder = s.holdings
     ? !!(s.holdings.holdsPtSubsidy || s.holdings.holdsBudget)
-    : s.grants.some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && /pt/i.test(g.offerId)));
+    : s.grants.some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && ctx.offers.find((o) => o.id === g.offerId)?.type === 'ptSubsidy'));
   const base = offer.quota?.perMonth;
   if (!holder) return base;
-  return Math.min(base ?? Number.POSITIVE_INFINITY, ctx.settings.occasionalDaysForSubsidyHolders);
+  return Math.min(base ?? Number.POSITIVE_INFINITY, ctx.config.occasionalDaysForSubsidyHolders);
 }
 
 /**
