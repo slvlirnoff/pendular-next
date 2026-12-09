@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
 import { DataAge, type Freshness, formatChf, href, Show, spaceLabel, useI18n, useRoute } from '@pareto/parking-ui';
 import type { TripsAnswer } from '@pareto/paths/types';
+import { companyConfigOf } from '@pareto/parking';
 import { clock, dayName, heldMode, holdingText, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HoldLine, type HomeMode, type ShownTrip } from '../lib/home.js';
 import { Chip, fmtDay, sayDay, useAct } from '../lib/ui.js';
 import { CarpoolInvitations } from './Carpool.js';
@@ -120,7 +121,7 @@ function Holding({ day, co, today }: { day: HomeDay; co: CompanySetup; today: st
   const { t, lang } = useI18n();
   const h = day.holding;
   const cp = 'carParkId' in h ? (co.carParks.find((c) => c.id === h.carParkId)?.name ?? h.carParkId) : '';
-  const st = co.company.settings;
+  const st = companyConfigOf(co.company);
   const x = holdingText(day, today, st, cp);
   const say = (l: HoldLine) => t(l.key, { ...l.params, ...(l.params.space ? { space: spaceLabel(String(l.params.space), lang) } : {}), ...(typeof l.params.chf === 'number' ? { chf: formatChf(l.params.chf, lang) } : {}), ...Object.fromEntries((l.dates ?? []).map((d, i) => [`d${i}`, sayDay(d, lang)])) });
   return (
@@ -203,8 +204,8 @@ function QuickActions({ day, isToday, co, onDone }: { day: HomeDay; isToday: boo
   const [confirming, setConfirming] = useState(false);
   const h = day.holding;
   const when = fmtDay(day.date, lang);
-  const st = co.company.settings;
-  const credit = formatChf(st.releaseCreditChf, lang);
+  const st = companyConfigOf(co.company);
+  const credit = formatChf(st.releaseCredit.chf, lang);
   const cancellable = h.kind === 'booking' || h.kind === 'requested' || h.kind === 'waitlisted';
   const cancel = () =>
     void run(
@@ -220,7 +221,7 @@ function QuickActions({ day, isToday, co, onDone }: { day: HomeDay; isToday: boo
   return (
     <section className="me-actions">
       {day.actions.includes('release') ? (
-        <button className="pd-btn" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/releases', { body: { dates: [day.date], part: 'full' } }), () => onDone(t(st.releaseCreditOnlyWhenRebooked ? 'm.done.releaseIfRebooked' : 'm.done.release', { day: when, chf: credit })))}>
+        <button className="pd-btn" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/releases', { body: { dates: [day.date], part: 'full' } }), () => onDone(t(st.releaseCredit.onlyWhenRebooked ? 'm.done.releaseIfRebooked' : 'm.done.release', { day: when, chf: credit })))}>
           {t('m.act.release', { day: when })}
         </button>
       ) : null}
