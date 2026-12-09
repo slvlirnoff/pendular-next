@@ -61,8 +61,11 @@ import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitin
 import { DECIDED, actionRefusal, appealStillOpen, isAppealable, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, addressOfLabel, type PinWithLabel } from './deskTask.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
-import { crewShares } from '../engine/common.js';
-import type { ProcessContext } from '../engine/context.js';
+import { carpoolOps } from './carpool.js';
+import { contextFromFixtures } from '../engine/fixtureContext.js';
+import { aboard, grantCrew, runCarpool } from '../process.js';
+import type { ProcessContext, ProcessResult } from '../engine/context.js';
+import type { CarpoolCrew } from '../types.js';
 import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js';
 import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
@@ -183,6 +186,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let counter = 0;
   let addressChanges: AddressChangeRequest[] = [];
   let files: StoredFile[] = [];
+  let crews: CarpoolCrew[] = [];
   let offerVersions: OfferVersion[] = [];
   const reset = () => {
     company = clone(fx.company);
@@ -202,6 +206,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (r.appeal) r.appeal.proofs = r.appeal.proofs.map(sampleUrl(r));
     }
     addressChanges = clone(fx.seed.addressChanges ?? []);
+    crews = clone(state.crews ?? []);
     files = [];
     offerVersions = [];
     now = atLocal(company.demoToday, '10:00');
@@ -414,20 +419,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     if (p.fileId && !f) throw new HttpError(400, 'badRequest', `File ${p.fileId} is not one of your uploads`);
     return { id: `${nid('P')}-${i}`, kind: p.kind, fileName: p.fileName, uploadedAt: now, ...(f ? { fileId: f.fileId, fileUrl: f.fileUrl, mimeType: f.mimeType } : {}), ...(p.amountChf !== undefined ? { amountChf: p.amountChf } : {}), ...(p.documentDate ? { documentDate: p.documentDate } : {}), ...(p.item ? { item: p.item } : {}), ...(p.coversPeriod ? { coversPeriod: p.coversPeriod } : {}) };
   };
-  // --- carpool (T3), the same rules as apps/parking-api/src/domain/carpool.ts ----------------------
-  const carpoolPrice = (r: ParkingRequest) => {
-    const o = offerById.get(r.offerId);
-    return o?.price?.byCarPark?.[r.carParkId ?? ''] ?? o?.price?.chf;
-  };
-  /** What one crew member holds over the carpool's period in its "one of" group: it ends the day before. */
-  const carpoolGivesUp = (r: ParkingRequest, empId: string) => {
-    const start = r.period?.from ?? today();
-    const to = r.period?.to ?? start;
-    const group = company.exclusivityGroups.find((g) => g.rule === 'oneOf' && g.offerIds.includes(r.offerId));
-    if (!group) return [];
-    return state.grants.filter((g) => g.employeeId === empId && g.requestId !== r.id && g.offerId !== r.offerId && group.offerIds.includes(g.offerId) && (g.endedOn ?? g.to) >= start && g.from <= to);
-  };
-  /** What a partner sees of the request they answered: no declared fields, proofs, plate or history of the requester. */
+  // --- carpool (K2): the same code as the API (contract/carpool.ts, engine runCarpool) ----------
+  /** What a passenger sees of the driver's request: no declared fields, proofs, plate or history. */
   const partnerViewOf = (r: ParkingRequest, me: string): ParkingRequest => ({
     id: r.id,
     employeeId: r.employeeId,
@@ -436,55 +429,78 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     createdAt: r.createdAt,
     ...(r.period ? { period: r.period } : {}),
     ...(r.carParkId ? { carParkId: r.carParkId } : {}),
-    ...(r.carpool ? { carpool: r.carpool } : {}),
     declared: {},
     proofs: [],
     inbox: [],
     history: r.history.filter((h) => (h.kind === 'partnerConfirmed' || h.kind === 'partnerDeclined') && h.by === me),
   });
-  /** T3 in mock mode: once every partner who has not declined confirmed, one shared space at a split price; a crew of one is refused. */
-  const settleCarpool = (r: ParkingRequest) => {
-    if (!r.carpool || !['submitted', 'needsCheck'].includes(r.status)) return;
-    const partners = r.carpool.partners.filter((p) => !p.declinedAt);
-    if (!partners.length) {
-      r.status = 'refused';
-      r.inbox = [];
-      r.decision = { at: now, by: 'system', outcome: 'refused', sentence: L('No carpool space: a partner declined and the crew is too small. You can ask again with someone else.', 'Pas de place de covoiturage : un partenaire a refusé et l’équipage est trop petit. Vous pouvez redemander avec quelqu’un d’autre.', 'Kein Fahrgemeinschaftsplatz: Ein Partner hat abgelehnt und die Gruppe ist zu klein. Sie können es mit jemand anderem erneut beantragen.', 'Nessun posto car pooling: un partner ha rifiutato e l’equipaggio è troppo piccolo. Può chiedere di nuovo con qualcun altro.') };
-      return;
+  const procCtx = (): ProcessContext => ({
+    ...contextFromFixtures({ company, employees: { ...fx.employees, employees }, commutes: fx.commutes, seed: state }, now),
+    crews,
+    config: config(),
+  });
+  /** Stores a process result in the mock state, as the API's `apply` (passenger grants end only what the engine says). */
+  const applyResult = (res: ProcessResult): ParkingRequest => {
+    const i = state.requests.findIndex((x) => x.id === res.request.id);
+    if (i >= 0) state.requests[i] = res.request;
+    else state.requests.push(res.request);
+    for (const g of [...res.grants, ...(res.ended ?? [])]) {
+      const j = state.grants.findIndex((x) => x.id === g.id);
+      if (j >= 0) state.grants[j] = g;
+      else state.grants.push(g);
     }
-    if (partners.some((p) => !p.confirmed)) return;
-    const o = offerById.get(r.offerId)!;
-    const crew = [r.employeeId, ...partners.map((p) => p.employeeId)].sort();
-    const price = carpoolPrice(r) ?? 0;
-    const shares = crewShares(crew, price);
-    const from = r.period?.from ?? today();
-    for (const id of crew) for (const g of carpoolGivesUp(r, id)) g.endedOn = addDays(from, -1);
-    state.grants.push({ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind: 'carpoolPermit', carParkId: r.carParkId ?? o.carParkIds[0]!, from, to: r.period?.to ?? `${from.slice(0, 4)}-12-31`, priceChf: price, crew, crewShares: shares });
-    r.status = 'granted';
-    r.inbox = [];
-    r.decision = { at: now, by: 'system', outcome: 'granted', sentence: L(`Granted: one space shared by ${crew.length}, ${fmtChf(shares[0]!.priceShareChf, { decimals: 2 })} a month each.`, `Accordé : une place partagée par ${crew.length}, ${fmtChf(shares[0]!.priceShareChf, { decimals: 2 })} par mois chacun.`, `Bewilligt: ein Platz für ${crew.length}, je ${fmtChf(shares[0]!.priceShareChf, { decimals: 2 })} pro Monat.`, `Concesso: un posto condiviso da ${crew.length}, ${fmtChf(shares[0]!.priceShareChf, { decimals: 2 })} al mese ciascuno.`) };
+    for (const c of res.crews ?? []) putCrew(c);
+    return res.request;
   };
-  const invitationOf = (r: ParkingRequest, partnerId: string): CarpoolInvitation => {
-    const from = empById.get(r.employeeId)!;
-    const p = r.carpool!.partners.find((x) => x.employeeId === partnerId)!;
-    const crew = [r.employeeId, ...r.carpool!.partners.filter((x) => !x.declinedAt || x.employeeId === partnerId).map((x) => x.employeeId)];
-    const o = offerById.get(r.offerId)!;
-    const price = carpoolPrice(r);
-    const start = r.period?.from ?? today();
-    const status: CarpoolInvitation['status'] = r.status === 'cancelled' ? 'withdrawn' : p.declinedAt ? 'declined' : p.confirmed ? 'confirmed' : 'pending';
-    return {
-      requestId: r.id,
-      from: { employeeId: from.id, name: nameOf(from) },
-      offer: { id: o.id, name: o.name },
-      ...(r.carParkId ? { carParkId: r.carParkId } : {}),
-      ...(r.period ? { period: r.period } : {}),
-      status,
-      requestStatus: r.status,
-      ...(price !== undefined ? { priceShareChf: crewShares(crew, price).find((x) => x.employeeId === partnerId)!.priceShareChf } : {}),
-      givesUp: status === 'pending' || status === 'confirmed' ? carpoolGivesUp(r, partnerId).map((g) => ({ grantId: g.id, offerId: g.offerId, offerName: offerById.get(g.offerId)?.name ?? L(g.offerId), endsOn: addDays(start, -1) })) : [],
-      invitedAt: r.createdAt,
-    };
+  const putCrew = (c: CarpoolCrew) => {
+    const i = crews.findIndex((x) => x.id === c.id);
+    if (i >= 0) crews[i] = c;
+    else crews.push(c);
   };
+  const carpool = carpoolOps({
+    get now() {
+      return now;
+    },
+    get today() {
+      return today();
+    },
+    get config() {
+      return companyConfigOf(company.company);
+    },
+    employees: () => employees,
+    employee: (id) => empById.get(id),
+    putEmployee: (e) => {
+      const i = employees.findIndex((x) => x.id === e.id);
+      if (i >= 0) employees[i] = e;
+      empById.set(e.id, e);
+    },
+    commuteOf: (id) => commuteOf.get(id) ?? null,
+    crews: () => crews,
+    putCrew,
+    newCrewId: () => nid('CREW'),
+    request: (id) => state.requests.find((r) => r.id === id),
+    putRequest: (r) => {
+      const i = state.requests.findIndex((x) => x.id === r.id);
+      if (i >= 0) state.requests[i] = r;
+      else state.requests.push(r);
+    },
+    grants: () => state.grants,
+    putGrant: (g) => {
+      const j = state.grants.findIndex((x) => x.id === g.id);
+      if (j >= 0) state.grants[j] = g;
+      else state.grants.push(g);
+    },
+    offers: () => company.offers,
+    inOpenRound: (r) => {
+      const round = r.roundId ? state.rounds.find((x) => x.id === r.roundId) : undefined;
+      return !!round && round.status !== 'published';
+    },
+    ctx: () => procCtx(),
+    apply: (res) => applyResult(res),
+    fail: (status, code, message) => {
+      throw new HttpError(status, code, message);
+    },
+  });
 
   // --- finance (rough monthly figures from grants and bookings) --------------------------------
   /**
@@ -556,6 +572,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'POST /api/demo/clock': (c) => {
       if (typeof c.body?.now !== 'string') throw new HttpError(400, 'badRequest', 'now is required');
       now = c.body.now;
+      carpool.settle();
       promoteVersions();
       return { now, ran: [] };
     },
@@ -629,6 +646,16 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const give = (r: ParkingRequest, days?: string[]) => {
         if (holds(r) && !days) return;
         const o = offerById.get(r.offerId)!;
+        if (o.type === 'carpool') {
+          // K2: as the API, a crew with a confirmed passenger; over capacity in the carpool pool if full.
+          const crew = crews.find((x) => x.id === r.crewId);
+          if (!crew || !aboard(crew).length) throw new HttpError(409, 'noPassenger', 'No passenger has confirmed yet: only a passenger can confirm');
+          const res = runCarpool(r, procCtx());
+          const cpId = r.carParkId ?? o.carParkIds[0]!;
+          const made = res.grants.length ? res : grantCrew(r, o, crew, { from: period(r).from > today() ? period(r).from : today(), to: period(r).to, carParkId: cpId, poolId: `${cpId}-carpool` }, procCtx());
+          applyResult({ ...made, request: r });
+          return;
+        }
         const cp = r.carParkId ?? o.carParkIds[0];
         if (days ?? r.dates?.length) {
           for (const d of days ?? r.dates!) {
@@ -640,8 +667,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         }
         const p = period(r);
         const from = p.from > today() ? p.from : today();
-        const kind: Grant['kind'] = isPermitOffer(o) ? 'permit' : o.type === 'mobilityBudget' ? 'budget' : o.type === 'carpool' ? 'carpoolPermit' : 'subsidy';
-        state.grants.push({ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind, ...(kind === 'permit' || kind === 'carpoolPermit' ? { carParkId: cp, poolId: `${cp}-yearly` } : {}), from, to: p.to });
+        const kind: Grant['kind'] = isPermitOffer(o) ? 'permit' : o.type === 'mobilityBudget' ? 'budget' : 'subsidy';
+        state.grants.push({ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind, ...(kind === 'permit' ? { carParkId: cp, poolId: `${cp}-yearly` } : {}), from, to: p.to });
       };
       const takeBack = (r: ParkingRequest) => {
         // Taken back from today: the last day held is yesterday (endedOn is inclusive).
@@ -787,8 +814,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             break;
           }
           case 'remindPartner': {
-            // T3's rule: one reminder per partner every 24 h, whoever sends it.
-            const pending = r.carpool?.partners.filter((p) => !p.confirmed && !p.declinedAt) ?? [];
+            // One reminder per invited passenger every 24 h, whoever sends it (K2).
+            const crew: CarpoolCrew | undefined = crews.find((x) => x.id === r.crewId);
+            const pending = crew?.passengers.filter((p) => p.state === 'invited') ?? [];
             const waiting = pending.filter((p) => !p.remindedAt || Date.parse(now) - Date.parse(p.remindedAt) >= 24 * 3600_000);
             if (!waiting.length) {
               rejected.push({ requestId: id, why: pending.length ? 'Already reminded in the last 24 hours' : 'Every partner has already answered' });
@@ -1276,7 +1304,6 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         offerVersion: o.version ?? 1,
         declared: c.body.declared ?? {},
         proofs: proofsIn,
-        ...(c.body.carpoolPartnerIds ? { carpool: { partners: c.body.carpoolPartnerIds.map((id: string) => ({ employeeId: id, confirmed: false })) } } : {}),
         ...(c.body.plate ? { plate: c.body.plate } : {}),
         ...(c.body.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
         ...(switchFrom ? { switchFrom } : {}),
@@ -1284,41 +1311,36 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         inbox: routed.inbox,
         history: [{ at: now, by: e.id, kind: 'submitted' }],
       };
+      // K2: the driver's carpool permit starts a crew, granted once one passenger confirms.
+      if (o.type === 'carpool') return carpool.askPermit(e, r);
       state.requests.push(r);
       return r;
     },
     'POST /api/me/requests/:id/confirm-carpool': (c) => {
       const e = me(c);
-      const r = reqById(c.params.id!);
-      const p = r.carpool?.partners.find((x) => x.employeeId === e.id) ?? notFound('partner');
-      p.confirmed = true;
-      p.confirmedAt = now;
-      delete p.declinedAt;
-      r.history.push({ at: now, by: e.id, kind: 'partnerConfirmed' });
-      settleCarpool(r);
-      return partnerViewOf(r, e.id);
+      return partnerViewOf(carpool.answer(e, c.params.id!, true), e.id);
     },
     'POST /api/me/requests/:id/decline-carpool': (c) => {
       const e = me(c);
-      const r = reqById(c.params.id!);
-      const p = r.carpool?.partners.find((x) => x.employeeId === e.id) ?? notFound('partner');
-      p.confirmed = false;
-      p.declinedAt = now;
-      r.history.push({ at: now, by: e.id, kind: 'partnerDeclined' });
-      settleCarpool(r);
-      return partnerViewOf(r, e.id);
+      return partnerViewOf(carpool.answer(e, c.params.id!, false), e.id);
     },
     'POST /api/me/requests/:id/remind-carpool': (c) => {
       const e = me(c);
       const r = reqById(c.params.id!);
       if (r.employeeId !== e.id) notFound(`request ${r.id}`);
-      for (const p of r.carpool?.partners ?? []) if (!p.confirmed && !p.declinedAt && (!c.body?.partnerId || p.employeeId === c.body.partnerId)) p.remindedAt = now;
-      r.history.push({ at: now, by: e.id, kind: 'reminded' });
-      return r;
+      return carpool.remind(r, e.id, typeof c.body?.partnerId === 'string' ? c.body.partnerId : undefined);
     },
-    'GET /api/me/carpool-invitations': (c) => {
-      const e = me(c);
-      return state.requests.filter((r) => r.carpool?.partners.some((p) => p.employeeId === e.id)).map((r) => invitationOf(r, e.id));
+    'GET /api/me/carpool-invitations': (c) => carpool.invitations(me(c)),
+    'GET /api/me/carpool/profile': (c) => carpool.profile(me(c)),
+    'PUT /api/me/carpool/profile': (c) => carpool.saveProfile(me(c), c.body),
+    'GET /api/me/carpool/matches': (c) => carpool.matches(me(c)),
+    'GET /api/me/carpool/crew': (c) => carpool.myCrew(me(c)),
+    'POST /api/me/carpool/crew/invite': (c) => carpool.invite(me(c), c.body),
+    'POST /api/me/carpool/crew/leave': (c) => carpool.leave(me(c), c.body),
+    'GET /api/desk/carpool/crews': (c) => {
+      // As the API (deskRead): every desk user; employees never see the crew list with names.
+      if (!company.deskUsers.some((u) => u.id === c.user)) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      return carpool.deskCrews(c.query.get('siteId') ?? undefined);
     },
     'POST /api/files': (c) => {
       const e = me(c);
@@ -1522,10 +1544,6 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     // X0: company configuration, carpool and messages. Reads answer from the data; writes wait
     // for the task in PENDING_ROUTES (501 below), like the API's stubs.
     'GET /api/company/config': () => ({ config: companyConfigOf(company.company), source: company.company.config ? 'company' : 'derived' }),
-    'GET /api/me/carpool/profile': (c) => me(c).carpool ?? null,
-    'GET /api/me/carpool/matches': (c) => (me(c), []),
-    'GET /api/me/carpool/crew': (c) => (me(c), null),
-    'GET /api/desk/carpool/crews': () => [],
     'GET /api/requests/:id/messages': (c) => {
       const r = state.requests.find((x) => x.id === c.params.id) ?? notFound(`request ${c.params.id}`);
       return { requestId: r.id, messages: [], waitingOn: r.waitingOn ?? null, unread: 0 };

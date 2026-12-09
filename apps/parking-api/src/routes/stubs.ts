@@ -4,9 +4,9 @@
  * handler there replaces the one here without touching this file. Delete an entry once replaced.
  *
  *   T8 me/desk      address changes
- *   X0 (see PENDING_ROUTES in the contract): company config (C1, T16), carpool profiles, matches
- *   and crews (K2, K4), messages on a request (T18), quota increase (C1). Reads answer from the
- *   data (the config is stored on the company since C1); writes answer 501 naming the task.
+ *   X0 (see PENDING_ROUTES in the contract): company config (C1, T16), carpool nudge (K4), messages
+ *   on a request (T18), quota increase (C1). Reads answer from the data (the config is stored on
+ *   the company since C1); writes answer 501 naming the task.
  */
 import { companyConfigOf } from '@pareto/parking';
 import { PENDING_ROUTES } from '@pareto/parking/contract';
@@ -26,13 +26,6 @@ export const stubRoutes: Handlers = {
   // X0
   'GET /api/company/config': ({ svc }) => ({ config: companyConfigOf(svc.db.meta.company), source: svc.db.meta.company.config ? 'company' : 'derived' }),
   'PUT /api/company/config': ({ svc, who }) => (svc.deskWrite(who), pending('PUT /api/company/config')),
-  'GET /api/me/carpool/profile': ({ svc, who }) => svc.employeeOf(who).carpool ?? null,
-  'PUT /api/me/carpool/profile': ({ svc, who }) => (svc.employeeOf(who), pending('PUT /api/me/carpool/profile')),
-  'GET /api/me/carpool/matches': ({ svc, who }) => (svc.employeeOf(who), []),
-  'GET /api/me/carpool/crew': ({ svc, who }) => (svc.employeeOf(who), null),
-  'POST /api/me/carpool/crew/invite': ({ svc, who }) => (svc.employeeOf(who), pending('POST /api/me/carpool/crew/invite')),
-  'POST /api/me/carpool/crew/leave': ({ svc, who }) => (svc.employeeOf(who), pending('POST /api/me/carpool/crew/leave')),
-  'GET /api/desk/carpool/crews': ({ svc, who }) => (svc.deskRead(who), []),
   'POST /api/desk/carpool/nudge': ({ svc, who }) => (svc.deskWrite(who), pending('POST /api/desk/carpool/nudge')),
   'GET /api/requests/:id/messages': ({ svc, who, params }) => {
     const r = svc.request(params.id);

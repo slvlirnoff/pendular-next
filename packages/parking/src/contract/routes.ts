@@ -368,9 +368,6 @@ export const ROUTES: RouteInfo[] = [
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   'PUT /api/company/config': 'T16',
   'POST /api/me/quota-increase': 'C1',
-  'PUT /api/me/carpool/profile': 'K2',
-  'POST /api/me/carpool/crew/invite': 'K2',
-  'POST /api/me/carpool/crew/leave': 'K2',
   'POST /api/desk/carpool/nudge': 'K4',
   'POST /api/requests/:id/messages': 'T18',
   'POST /api/requests/:id/messages/:mid/answer': 'T18',

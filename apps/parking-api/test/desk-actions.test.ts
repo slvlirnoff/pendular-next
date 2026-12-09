@@ -110,18 +110,6 @@ describe.each([
     expect(r.status).toBe('waitlisted');
   });
 
-  it('never confirms carpool partners: grant is refused, remind is the task', async () => {
-    const call = make();
-    expect((await decide(call, { requestIds: [SOFIA_CARPOOL], decision: 'grant' })).rejected[0]!.why).toMatch(/partners/);
-    const d = await decide(call, { requestIds: [SOFIA_CARPOOL], decision: 'remindPartner' });
-    const r = d.updated[0]!;
-    expect(r.carpool!.partners.every((p) => p.confirmed || p.remindedAt)).toBe(true);
-    expect(r.carpool!.partners.some((p) => p.confirmed)).toBe(false);
-    expect(await inboxIds(call)).toContain(SOFIA_CARPOOL);
-    // One reminder per partner every 24 h, whoever sends it (T3).
-    expect((await decide(call, { requestIds: [SOFIA_CARPOOL], decision: 'remindPartner' })).rejected[0]!.why).toMatch(/24 hours/);
-  });
-
   it('decides quota days one by one', async () => {
     const call = make();
     const t = (await request(call, DANIEL_QUOTA)).task!;

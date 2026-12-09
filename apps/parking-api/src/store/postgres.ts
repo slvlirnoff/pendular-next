@@ -39,6 +39,11 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
     id: '004_offer_versions',
     sql: `create table if not exists ${table('offerVersions')} (id text primary key, employee_id text, doc jsonb not null)`,
   },
+  {
+    // K2: carpool crews (driver, vehicle, passengers and their answers).
+    id: '005_crews',
+    sql: [`create table if not exists ${table('crews')} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists crews_employee on ${table('crews')} (employee_id)`].join(';\n'),
+  },
 ];
 
 export async function migrate(pool: pg.Pool): Promise<string[]> {
