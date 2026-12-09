@@ -53,9 +53,10 @@ group('Demo SA, yearly round 2027', () => {
     expect(finals.get(P.badPt)).toMatchObject({ tierId: 't4-no-pt', granted: true });
     expect(finals.get(P.badPt)!.sentence.en).toMatch(/^Granted: your PT trip takes \d+ min vs \d+ by car \(ratio \d\.\d\)\. Tier 4, rank \d+\.$/);
     expect(finals.get(P.earlyShift)).toMatchObject({ tierId: 't2-shift', granted: true });
-    // The carpool pair shares one carpool space.
-    expect(finals.get(P.carpool)).toMatchObject({ tierId: 't3-carpool', granted: true, poolId: 'lhq-garage-carpool' });
-    expect(res.ownPools['lhq-garage-carpool']).toBe(1);
+    // Sofia and Léo ask for a carpool space instead of permits (one of the group): not in the round.
+    expect(finals.has(P.carpool)).toBe(false);
+    expect(finals.has('E-0006')).toBe(false);
+    expect(f.seed.requests.some((r) => r.employeeId === P.carpool && r.offerId === 'carpool' && r.inbox.includes('carpoolPartner'))).toBe(true);
     // Léa has a good PT alternative: open tier, below the cut-off (she then takes the PT subsidy).
     expect(finals.get(P.couldSwitch)).toMatchObject({ tierId: null, granted: false, fellFrom: ['t6-open'] });
     expect(finals.get(P.couldSwitch)!.sentence.en).toMatch(/^You are in tier 6, rank \d+, the cut-off was rank \d+\./);
@@ -92,7 +93,7 @@ group('Demo SA, yearly round 2027', () => {
     expect(out.every((x) => x.request.decision?.sentence.fr)).toBe(true);
     const grants = out.flatMap((x) => x.grants);
     expect(grants.filter((g) => g.kind === 'permit').every((g) => g.carParkId === 'lhq-garage' && g.priceChf === 110 && g.from === '2027-01-01')).toBe(true);
-    expect(grants.filter((g) => g.kind === 'carpoolPermit').map((g) => g.employeeId).sort()).toEqual([P.carpool, 'E-0006'].sort());
+    expect(grants.some((g) => g.employeeId === P.carpool || g.employeeId === 'E-0006')).toBe(false);
   });
 });
 
@@ -120,7 +121,13 @@ group('Demo SA, December ledger and occupancy', () => {
 
   it('shows the Lausanne HQ garage on the demo day without negative free spaces', () => {
     const cells = occupancy('lhq-garage', '2026-12-09', '2026-12-11', ctx);
-    expect(cells.length).toBe(8 * 3 * 2);
+    // 8 pools, 3 days, morning, afternoon and the full day.
+    expect(cells.length).toBe(8 * 3 * 3);
+    for (const full of cells.filter((c) => c.part === 'full')) {
+      const halves = cells.filter((c) => c.poolId === full.poolId && c.date === full.date && c.part !== 'full');
+      expect(full.free).toBe(Math.min(...halves.map((h) => h.free)));
+      expect(full.granted + full.booked).toBe(Math.max(...halves.map((h) => h.granted + h.booked)));
+    }
     expect(cells.every((c) => c.free >= 0 && c.granted + c.booked <= c.capacity + 1)).toBe(true);
     const yearlyAm = cells.find((c) => c.poolId === 'lhq-garage-yearly' && c.date === '2026-12-10' && c.part === 'am')!;
     expect(yearlyAm.released).toBeGreaterThan(0);

@@ -121,7 +121,7 @@ export const EN: Dict = {
   'd.employees.quality': 'Geocoding quality', 'd.employees.chain': 'Chain: swisstopo, then Pelias (Swiss addresses), then MOTIS.', 'd.employees.peliasGuess': 'guess: Pelias as a second source',
   'd.employees.segments': 'Commute segments', 'd.employees.noCommute': 'No commute yet', 'd.employees.prismNote': 'From one Prism multipoint run, 2027 timetable.',
   'd.qualityLong.exact': 'House number match', 'd.qualityLong.street': 'Street match', 'd.qualityLong.locality': 'Locality only', 'd.qualityLong.failed': 'Not found',
-  'd.segmentLong.goodPt': 'good PT: within 1.3× car', 'd.segmentLong.cycling': 'cycling: bike or e-bike under 30 min', 'd.segmentLong.noAlternative': 'no alternative',
+  'd.segmentLong.goodPt': 'good PT: under 1.6× car time and 50 min', 'd.segmentLong.cycling': 'cycling: up to 8 km by bike, under 200 m climb', 'd.segmentLong.noAlternative': 'no alternative',
   'd.employees.fix': 'Addresses to fix', 'd.employees.fixHint': 'Move the pin; the commute runs again', 'd.employees.inFile': 'Address in file', 'd.employees.match': 'Best match', 'd.employees.qualityCol': 'Quality',
   'd.employees.none': 'none', 'd.employees.fixMap': 'Fix on map', 'd.employees.noFix': 'Every address is matched to the street or better.', 'd.employees.dragPin': 'Search the address, then drag the pin or click the map if it needs a nudge.',
   'd.employees.savePin': 'Save location', 'd.employees.rerun': 'The commute is computed again for this address.',

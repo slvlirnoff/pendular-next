@@ -69,3 +69,21 @@ result; the allocation engine (W2) computes the real one.
   (`packages/parking/src/contract/fixtureApi.ts`), with no server. `?mock=0` turns it off.
 - `pnpm dev:parking` starts the parking API (:8789), which answers the same routes from the same
   files until W3 brings the real store, plus the desk (:5177) and employee (:5178) sites.
+
+## What the seed keeps true
+
+`packages/parking/test` and `apps/parking-api/test/consistency.test.ts` check these, so a change
+to `synth.ts` or `apps/parking-api/src/seed.ts` that breaks one fails the tests:
+
+- Car park totals are the sums of their pools; no pool holds more permits than spaces on any day.
+- Nobody holds or asks for two main commute benefits (permit, carpool, PT subsidy, budget) over the
+  same days; a bike subsidy at most once every 3 years.
+- The 2027 round has run but is not published: its requests are `submitted` (Marco `needsCheck`)
+  with no placement; only requests the offer accepts are in it, so the round list and page agree.
+- Appeals follow a published decision (Camille appeals her 2026 waitlist place); a refused appeal
+  leaves the person on the waitlist.
+- No request or booking on a weekend, car parks on the employee's site, one space a day per person,
+  no granted occasional day after the demo's today (those wait for their 15:00 round).
+- The address to fix belongs to someone whose address really failed to geocode.
+- Daniel (E-0019) has used 7 of his 8 December days; tomorrow is in the round, two more days wait
+  for the desk as Quota.

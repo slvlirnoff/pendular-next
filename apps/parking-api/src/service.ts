@@ -191,7 +191,7 @@ export class Service {
   /** What a rule can read about a person (the engine's subjectFor), with a request's declared fields. */
   subject(emp: EmployeeId, req?: ParkingRequest): RuleSubject {
     const employee = this.employee(emp);
-    return engine.subjectFor({ employee, commute: this.commuteOf(employee), grants: this.activeGrants(emp), offers: this.db.all('offers'), ...(req ? { request: req } : {}) });
+    return engine.subjectFor({ employee, commute: this.commuteOf(employee), grants: this.activeGrants(emp), offers: this.db.all('offers'), requests: this.requestsOf(emp), ...(req ? { request: req } : {}) });
   }
 
   ctx(forRequests?: ParkingRequest[]): ProcessContext {
@@ -236,11 +236,15 @@ export class Service {
         const groups = this.db.all('exclusivityGroups').filter((x) => x.rule === 'oneOf');
         // Grants clash over the new grant's period; a live request in the group is replaced whatever period it asks for
         // (taking the PT subsidy now withdraws next year's permit request).
-        const live = this.requestsOf(g.employeeId).filter((x) => x.id !== r.id && isLive(x));
-        const conflicts = [
-          ...engine.exclusivityConflicts(offer, groups, this.activeGrants(g.employeeId, g.from).filter((x) => x.id !== g.id), [], { from: g.from, to: g.to }),
-          ...engine.exclusivityConflicts(offer, groups, [], live, { from: g.from, to: live.reduce((m, x) => (x.period?.to && x.period.to > m ? x.period.to : m), g.to) }),
-        ];
+        // A carpool crew shares one space: every partner gives up their own permit or subsidy too.
+        const people = [...new Set([g.employeeId, ...(g.crew ?? [])])];
+        const conflicts = people.flatMap((emp) => {
+          const live = this.requestsOf(emp).filter((x) => x.id !== r.id && isLive(x));
+          return [
+            ...engine.exclusivityConflicts(offer, groups, this.grantsOf(emp).filter((x) => x.id !== g.id && (x.endedOn ? x.endedOn > g.from : x.to >= g.from)), [], { from: g.from, to: g.to }),
+            ...engine.exclusivityConflicts(offer, groups, [], live, { from: g.from, to: live.reduce((m, x) => (x.period?.to && x.period.to > m ? x.period.to : m), g.to) }),
+          ];
+        });
         for (const c of conflicts) {
           const old = c.grantId ? this.db.get('grants', c.grantId) : undefined;
           if (old && !old.endedOn) this.db.put('grants', { ...old, endedOn: g.from > old.from ? g.from : old.from });
@@ -410,7 +414,8 @@ export class Service {
     const occ = this.db.all('offers').find((o) => o.type === 'occasional');
     const holdsSubsidy = this.activeGrants(emp).some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && g.offerId.startsWith('pt')));
     const perMonth = holdsSubsidy ? this.settings.occasionalDaysForSubsidyHolders : (occ?.quota?.perMonth ?? null);
-    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || b.status === 'requested')).length;
+    // Granted days and days waiting for a round; days already over the quota wait for the desk and do not count twice.
+    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId))).length;
     return { perMonth, used };
   }
 }
