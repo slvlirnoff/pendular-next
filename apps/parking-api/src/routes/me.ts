@@ -1,4 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
+import { offerWindow } from '@pareto/parking/contract';
 import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, DayPart, Employee, EmployeeId, IsoDate, MainMode, Offer, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -38,12 +39,14 @@ function dailyDecidedAt(svc: Service, date: IsoDate, carParkId: string): string 
 /** Position on a day's waitlist (1 first): the booking's own, else the request's place among those still waiting. */
 function waitlistPosition(svc: Service, r: ParkingRequest | undefined, own?: number): number | null {
   if (own) return own;
-  if (!r?.roundId) return r?.placement && r.placement.tierId === null ? r.placement.rank : null;
+  // The request's own waitlist placement wins: an upheld appeal renumbers it to the top (T1).
+  if (r?.placement && r.placement.tierId === null && !r.placement.granted) return r.placement.rank;
+  if (!r?.roundId) return null;
   const round = svc.db.get('rounds', r.roundId);
   const order = [...(round?.result?.waitlist ?? []), ...(round?.result?.late ?? [])].map((p) => p.requestId);
   const waiting = order.filter((id) => svc.db.get('requests', id)?.status === 'waitlisted');
   const ix = waiting.indexOf(r.id);
-  return ix >= 0 ? ix + 1 : r.placement && r.placement.tierId === null ? r.placement.rank : null;
+  return ix >= 0 ? ix + 1 : null;
 }
 
 /**
@@ -303,22 +306,8 @@ const nextMonth = (d: IsoDate) => {
 /** Offers granted at once for a period: the employee picks the start (a switch from a permit ends it the day before). */
 const canPickStart = (o: Offer) => o.process === 'instant' && o.calendar.period === 'calendarYear';
 
-/**
- * The request window (T4). Yearly round: open between opensOn and closesOn; after, asking goes
- * to the end of the waitlist. Monthly permit: requests for next month open on `opensDayOfMonth`.
- */
-function windowOf(o: Offer, today: IsoDate): MyOffer['window'] | undefined {
-  const c = o.calendar;
-  if (o.process === 'tieredRound' && c.opensOn && c.closesOn) {
-    const open = today >= c.opensOn && today <= c.closesOn;
-    return { open, opensOn: c.opensOn, closesOn: c.closesOn, ...(open ? {} : today > c.closesOn ? { whenClosed: 'waitlistEnd' as const } : {}) };
-  }
-  if (c.period === 'month' && c.opensDayOfMonth) {
-    const opensOn = `${today.slice(0, 7)}-${String(c.opensDayOfMonth).padStart(2, '0')}`;
-    return today >= opensOn ? { open: true, opensOn } : { open: false, opensOn };
-  }
-  return undefined;
-}
+/** The request window (T4): shared with the fixture API and the employee app. */
+const windowOf = offerWindow;
 
 export const meRoutes: Handlers = {
   'GET /api/me/home': async ({ svc, who, query }) => {

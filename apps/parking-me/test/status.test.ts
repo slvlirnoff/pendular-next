@@ -116,3 +116,22 @@ describe('offers: switch date, window, tick', () => {
     expect(windowOf({ ...y, offer: offer('monthly-permit') }, '2026-12-16')).toEqual({ open: true, opensOn: '2026-12-15' });
   });
 });
+
+describe('mock mode refuses what the API refuses (T4)', () => {
+  it('acknowledge, alreadyHeld, notAppealable, window, late', async () => {
+    const { createFixtureApi } = await import('@pareto/parking/contract');
+    const api = createFixtureApi(loadFixtures());
+    const call = async (method: string, url: string, user: string, body?: unknown) => api.handle({ method, url, headers: { 'X-Demo-User': user }, ...(body ? { body } : {}) });
+    const offersL = (await call('GET', '/api/me/offers', 'E-0002')).body as MyOffer[];
+    expect(offersL.find((o) => o.offer.id === 'yearly-permit')!.window).toMatchObject({ open: false, whenClosed: 'waitlistEnd' });
+    const noTick = await call('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', period: { from: '2026-12-14', to: '2027-12-31' } });
+    expect(noTick).toMatchObject({ status: 409, body: { error: 'acknowledge' } });
+    const ok = await call('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', period: { from: '2026-12-14', to: '2027-12-31' }, acknowledgedGivesUp: true });
+    expect((ok.body as ParkingRequest).switchFrom?.endsOn).toBe('2026-12-13');
+    const twice = await call('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', period: { from: '2026-12-15', to: '2027-12-31' }, acknowledgedGivesUp: true });
+    expect(twice).toMatchObject({ status: 409, body: { error: 'alreadyHeld' } });
+    const late = (await call('POST', '/api/me/requests', 'E-0032', { offerId: 'yearly-permit' })).body as ParkingRequest;
+    expect(late.late).toBe(true);
+    expect(await call('POST', `/api/me/requests/${late.id}/appeal`, 'E-0032', { text: 'Please reconsider.' })).toMatchObject({ status: 409, body: { error: 'notAppealable' } });
+  });
+});

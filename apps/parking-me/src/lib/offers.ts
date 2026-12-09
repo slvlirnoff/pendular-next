@@ -2,7 +2,7 @@
  * E3 offers and the request form, without React: what the form asks for an offer, the period it
  * asks for, the price line, and what is still missing before sending.
  */
-import type { CreateRequestBody, MyOffer } from '@pareto/parking/contract';
+import { offerWindow, type CreateRequestBody, type MyOffer } from '@pareto/parking/contract';
 import type { DocumentKind, Grant, Localized, Offer } from '@pareto/parking';
 
 /** Where asking for an offer happens: the request form, or the book screen for days. */
@@ -105,23 +105,9 @@ export function givesUpFrom(m: MyOffer, grants: Pick<Grant, 'id' | 'to' | 'ended
 /** The "I understand" tick (A1-02, A8-02): when something is given up, and for a round (decided later, maybe the waitlist). */
 export const needsTick = (m: MyOffer, giving: GiveUp[]): boolean => giving.length > 0 || m.offer.process === 'tieredRound';
 
-/**
- * The request window, from the API or worked out from the offer's calendar (mock data). Yearly
- * round: closed after `closesOn`, asking then means the end of the waitlist. Monthly permit:
- * requests for next month open on the `opensDayOfMonth`.
- */
+/** The request window, from the API or worked out from the offer's calendar (same rule as the API). */
 export function windowOf(m: MyOffer, today: string): NonNullable<MyOffer['window']> | null {
-  if (m.window) return m.window;
-  const c = m.offer.calendar;
-  if (m.offer.process === 'tieredRound' && c.opensOn && c.closesOn) {
-    const open = today >= c.opensOn && today <= c.closesOn;
-    return { open, opensOn: c.opensOn, closesOn: c.closesOn, ...(!open && today > c.closesOn ? { whenClosed: 'waitlistEnd' as const } : {}) };
-  }
-  if (c.period === 'month' && c.opensDayOfMonth) {
-    const opensOn = `${today.slice(0, 7)}-${String(c.opensDayOfMonth).padStart(2, '0')}`;
-    return { open: today >= opensOn, opensOn };
-  }
-  return null;
+  return m.window ?? offerWindow(m.offer, today) ?? null;
 }
 
 /** Documents the form asks for: the offer's own, plus the disability card when reduced mobility is declared. */

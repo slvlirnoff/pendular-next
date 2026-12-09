@@ -52,6 +52,7 @@ import type {
   SplitPart,
   StoredFile,
 } from './dto.js';
+import { offerWindow } from './offerWindow.js';
 import { ACTIONS_NEEDING_REASON, askedOf, countGroups, expectedActions, groupsOf, standingText, whatToCheck, whyText } from './deskTask.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
@@ -870,12 +871,33 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
               })
           : [];
         const surveyRequired = !!(o.requiresSurvey || company.company.settings.surveyRequiredForRequests) && !state.survey.some((a) => a.employeeId === e.id);
-        return { offer: o, status, reasons: ok ? [] : [L('You do not meet the rules of this offer (details from the allocation engine, W2).')], givesUp, ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}) };
+        const window = offerWindow(o, today());
+        return { offer: o, status, reasons: ok ? [] : [L('You do not meet the rules of this offer (details from the allocation engine, W2).')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}) };
       });
     },
     'POST /api/me/requests': (c) => {
       const e = me(c);
       const o = offerById.get(c.body.offerId) ?? notFound(`offer ${c.body.offerId}`);
+      // The API's guards (T4), so ?mock=1 refuses what the API refuses.
+      const dayOffer = o.type === 'occasional' || o.type === 'visitor';
+      const win = offerWindow(o, today());
+      const late = win?.whenClosed === 'waitlistEnd';
+      let switchFrom: ParkingRequest['switchFrom'];
+      if (!dayOffer) {
+        const y = Number(today().slice(0, 4));
+        const asked: { from: string; to: string } = c.body.period ?? (o.calendar.period === 'calendarYear' ? { from: `${y + 1}-01-01`, to: `${y + 1}-12-31` } : { from: today(), to: today() });
+        const overlaps = (x: { from: string; to: string }) => x.from <= asked.to && x.to >= asked.from;
+        if (state.grants.some((g) => g.employeeId === e.id && g.offerId === o.id && overlaps({ from: g.from, to: g.endedOn ?? g.to })) || state.requests.some((r) => r.employeeId === e.id && r.offerId === o.id && r.status === 'granted' && r.period && overlaps(r.period)))
+          throw new HttpError(409, 'alreadyHeld', 'You already hold this offer for that period');
+        if (o.process === 'instant' && o.calendar.period === 'calendarYear' && c.body.period && c.body.period.from <= today()) throw new HttpError(400, 'badRequest', 'The start date is tomorrow at the earliest');
+        const group = company.exclusivityGroups.find((g) => g.rule === 'oneOf' && g.offerIds.includes(o.id));
+        const held = group ? state.grants.find((g) => g.employeeId === e.id && g.offerId !== o.id && group.offerIds.includes(g.offerId) && g.from < asked.from && (g.endedOn ?? g.to) >= asked.from) : undefined;
+        if (held) {
+          if (!c.body.acknowledgedGivesUp) throw new HttpError(409, 'acknowledge', `Tick that you understand: your ${offerById.get(held.offerId)?.name.en ?? held.offerId} ends on ${addDays(asked.from, -1)}`);
+          switchFrom = { grantId: held.id, offerId: held.offerId, endsOn: addDays(asked.from, -1) };
+          if (o.process === 'instant') held.endedOn = switchFrom.endsOn;
+        }
+      }
       const r: ParkingRequest = {
         id: nid('R'),
         employeeId: e.id,
@@ -893,13 +915,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         ...(c.body.carpoolPartnerIds ? { carpool: { partners: c.body.carpoolPartnerIds.map((id: string) => ({ employeeId: id, confirmed: false })) } } : {}),
         ...(c.body.plate ? { plate: c.body.plate } : {}),
         ...(c.body.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
-        ...(() => {
-          // A switch: what the same exclusivity group holds ends the day before the start picked.
-          const group = company.exclusivityGroups.find((g) => g.offerIds.includes(o.id));
-          const held = group ? activeGrants(e.id).find((g) => g.offerId !== o.id && group.offerIds.includes(g.offerId)) : undefined;
-          const start: string = c.body.period?.from ?? nextWorkingDay(today());
-          return held ? { switchFrom: { grantId: held.id, offerId: held.offerId, endsOn: addDays(start, -1) } } : {};
-        })(),
+        ...(switchFrom ? { switchFrom } : {}),
+        ...(late && o.process === 'tieredRound' ? { late: true, status: 'waitlisted' as const } : {}),
         inbox: o.process === 'deskReview' || (c.body.proofs?.length ?? 0) > 0 ? ['proofToCheck'] : [],
         history: [{ at: now, by: e.id, kind: 'submitted' }],
       };
@@ -1024,6 +1041,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const e = me(c);
       const r = reqById(c.params.id!);
       if (r.employeeId !== e.id) notFound(`request ${r.id}`);
+      if (r.dates?.length) throw new HttpError(409, 'notAppealable', 'A day request cannot be appealed: book another day');
+      if (r.late || (r.placement?.tierId === null && r.placement.key === '–')) throw new HttpError(409, 'notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
       r.appeal = { at: now, text: c.body.text, proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf) };
       r.status = 'needsCheck';
       r.inbox = ['appeal'];
