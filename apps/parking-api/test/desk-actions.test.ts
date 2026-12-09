@@ -110,18 +110,6 @@ describe.each([
     expect(r.status).toBe('waitlisted');
   });
 
-  it('never confirms carpool partners: grant is refused, remind is the task', async () => {
-    const call = make();
-    expect((await decide(call, { requestIds: [SOFIA_CARPOOL], decision: 'grant' })).rejected[0]!.why).toMatch(/partners/);
-    const d = await decide(call, { requestIds: [SOFIA_CARPOOL], decision: 'remindPartner' });
-    const r = d.updated[0]!;
-    expect(r.carpool!.partners.every((p) => p.confirmed || p.remindedAt)).toBe(true);
-    expect(r.carpool!.partners.some((p) => p.confirmed)).toBe(false);
-    expect(await inboxIds(call)).toContain(SOFIA_CARPOOL);
-    // One reminder per partner every 24 h, whoever sends it (T3).
-    expect((await decide(call, { requestIds: [SOFIA_CARPOOL], decision: 'remindPartner' })).rejected[0]!.why).toMatch(/24 hours/);
-  });
-
   it('decides quota days one by one', async () => {
     const call = make();
     const t = (await request(call, DANIEL_QUOTA)).task!;
@@ -167,7 +155,7 @@ describe.each([
     const call = make();
     const before = (await request(call, JONAS_ADDRESS)).request;
     expect((await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress' })).rejected).toHaveLength(1);
-    const d = await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress', location: { lat: 46.5196, lon: 6.6752, label: 'Chemin du Blessoney 12, 1092 Belmont-sur-Lausanne' } });
+    const d = await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress', location: { lat: 46.5196, lon: 6.6752 }, address: { address: 'Chemin du Blessoney 12', postcode: '1092', town: 'Belmont-sur-Lausanne' } });
     expect(d.done?.[0]?.text.key).toBe('desk.done.fixAddress.round');
     const r = await request(call, JONAS_ADDRESS);
     expect(r.employee.home).toMatchObject({ quality: 'exact', address: 'Chemin du Blessoney 12', postcode: '1092', town: 'Belmont-sur-Lausanne' });

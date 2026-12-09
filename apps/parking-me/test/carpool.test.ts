@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { CarpoolInvitation } from '@pareto/parking/contract';
+import type { CarpoolInvitation, MyCrew } from '@pareto/parking/contract';
 import type { ParkingRequest } from '@pareto/parking/types';
 import { crewRows, invitationState, remindState, toAnswer } from '../src/lib/carpool.js';
 
 const inv = (x: Partial<CarpoolInvitation>): CarpoolInvitation => ({ requestId: 'R1', from: { employeeId: 'E-0005', name: 'Sofia Martins' }, offer: { id: 'carpool', name: { fr: 'Place covoiturage' } }, status: 'pending', requestStatus: 'needsCheck', givesUp: [], invitedAt: '2026-12-05T08:20:00+01:00', ...x });
-const req = (partners: NonNullable<ParkingRequest['carpool']>['partners'], status: ParkingRequest['status'] = 'needsCheck'): ParkingRequest => ({ id: 'R1', employeeId: 'E-0005', offerId: 'carpool', status, createdAt: '2026-12-05T08:20:00+01:00', declared: {}, proofs: [], inbox: [], history: [], carpool: { partners } });
+const req = (status: ParkingRequest['status']): ParkingRequest => ({ id: 'R1', employeeId: 'E-0005', offerId: 'carpool', status, createdAt: '2026-12-05T08:20:00+01:00', declared: {}, proofs: [], inbox: [], history: [], crewId: 'C1' });
 
 describe('carpool invitation card (T3)', () => {
   it('says what stage the partner and the request are at', () => {
@@ -18,17 +18,26 @@ describe('carpool invitation card (T3)', () => {
   });
 });
 
-describe('carpool crew for the requester (T3)', () => {
-  const now = '2026-12-09T15:00:00+01:00';
-  it('lists each partner’s answer', () => {
-    expect(crewRows(req([{ employeeId: 'A', confirmed: true }, { employeeId: 'B', confirmed: false, declinedAt: now }, { employeeId: 'C', confirmed: false }])).map((r) => r.state)).toEqual(['confirmed', 'declined', 'waiting']);
+describe('carpool crew for the driver (K2)', () => {
+  const crew = (states: MyCrew['passengers'][number]['state'][], me: MyCrew['me'] = 'driver'): MyCrew => ({
+    crew: { id: 'C1', status: 'forming', seats: 4, permitRequestId: 'R1' },
+    me,
+    driver: { name: 'Sofia Martins' },
+    passengers: states.map((state, i) => ({ displayName: `P${i} X.`, ...(state === 'confirmed' ? { name: `P${i} Xavier` } : {}), state })),
+    seatsLeft: 4 - states.length,
   });
-  it('lets the requester remind once a day while someone has not answered', () => {
-    expect(remindState(req([{ employeeId: 'A', confirmed: false }]), now)).toEqual({ can: true });
-    const reminded = req([{ employeeId: 'A', confirmed: false, remindedAt: '2026-12-09T10:00:00+01:00' }]);
-    expect(remindState(reminded, now)).toEqual({ can: false, nextAt: '2026-12-10T09:00:00.000Z' });
-    expect(remindState(reminded, '2026-12-10T10:00:00+01:00')).toEqual({ can: true });
-    expect(remindState(req([{ employeeId: 'A', confirmed: true }]), now)).toEqual({ can: false });
-    expect(remindState(req([{ employeeId: 'A', confirmed: false }], 'refused'), now)).toEqual({ can: false });
+  it('lists each passenger’s answer, full name only once both accepted', () => {
+    expect(crewRows(crew(['confirmed', 'declined', 'invited']))).toEqual([
+      { name: 'P0 Xavier', state: 'confirmed' },
+      { name: 'P1 X.', state: 'declined' },
+      { name: 'P2 X.', state: 'waiting' },
+    ]);
+    expect(crewRows(null)).toEqual([]);
+  });
+  it('lets the driver remind while a passenger has not answered', () => {
+    expect(remindState(req('needsCheck'), crew(['invited']))).toEqual({ can: true });
+    expect(remindState(req('needsCheck'), crew(['confirmed']))).toEqual({ can: false });
+    expect(remindState(req('refused'), crew(['invited']))).toEqual({ can: false });
+    expect(remindState(req('needsCheck'), crew(['invited'], 'passenger'))).toEqual({ can: false });
   });
 });

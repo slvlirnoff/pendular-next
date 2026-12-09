@@ -13,10 +13,14 @@
  * - each permit space and each booked day freed after the last day is handed on (`freed`): the API
  *   promotes the first person waiting (`promoteWaitlist`, the same rule as a returned permit or a
  *   cancelled day, R1), with a start date the day after the last day.
+ * - carpool (K2): a passenger who leaves leaves their crew (`leaveCrew`: their grant ends, a driver
+ *   left alone gets the grace period); a driver who leaves ends the crew's ride, so each passenger's
+ *   grant ends on the same day and the crew records `endedOn` (`settleCrew` closes it then).
  * Nothing here names the leaver to anyone else: the promoted person reads "a space came free".
  */
 import { fmtDate } from '../format.js';
-import type { Booking, DayPart, Employee, Grant, IsoDate, IsoDateTime, Localized, ParkingRequest, RequestEvent } from '../types.js';
+import type { Booking, CarpoolCrew, CompanyConfig, DayPart, Employee, Grant, IsoDate, IsoDateTime, Localized, ParkingRequest, RequestEvent } from '../types.js';
+import { leaveCrew } from './carpool.js';
 import { isPermit } from './common.js';
 import { addDays } from './dates.js';
 import { each, type Full } from './text.js';
@@ -119,6 +123,8 @@ export interface LeaverEffects {
   bookings: Booking[];
   /** What goes to the people waiting, in this order. */
   freed: Freed[];
+  /** Carpool crews the leaver was in, as they are after (K2). */
+  crews: CarpoolCrew[];
 }
 
 const LIVE: ParkingRequest['status'][] = ['draft', 'submitted', 'needsCheck', 'waitlisted'];
@@ -130,13 +136,14 @@ const LIVE: ParkingRequest['status'][] = ['draft', 'submitted', 'needsCheck', 'w
  */
 export function leaverEffects(
   e: Pick<Employee, 'id' | 'employment'>,
-  state: { grants: Grant[]; requests: ParkingRequest[]; bookings: Booking[] },
+  state: { grants: Grant[]; requests: ParkingRequest[]; bookings: Booking[]; crews?: CarpoolCrew[] },
   now: IsoDateTime,
   today: IsoDate,
   by = 'system',
+  carpool?: CompanyConfig['carpool'],
 ): LeaverEffects {
   const lastDay = e.employment?.to;
-  const out: LeaverEffects = { employeeId: e.id, lastDay: lastDay ?? '', grants: [], requests: [], closed: [], shortened: [], bookings: [], freed: [] };
+  const out: LeaverEffects = { employeeId: e.id, lastDay: lastDay ?? '', grants: [], requests: [], closed: [], shortened: [], bookings: [], freed: [], crews: [] };
   if (!lastDay) return out;
   const after = addDays(lastDay, 1);
   const ends = leaverEndsSentence(lastDay);
@@ -154,9 +161,35 @@ export function leaverEffects(
     out.grants.push({ ...g, endedOn });
     endedRequests.add(g.requestId);
     // A space held after the last day goes to the people waiting, from the day after (never in the past).
-    if (isPermit(g) && g.carParkId && end >= today) {
+    // A carpool passenger's grant holds no space of its own (K2): nothing to hand on.
+    if (isPermit(g) && g.crewRole !== 'passenger' && g.carParkId && end >= today) {
       const from = [after, g.from, today].sort().at(-1)!;
       if (from <= end) out.freed.push({ carParkId: g.carParkId, ...(g.poolId ? { poolId: g.poolId } : {}), from });
+    }
+  }
+
+  // Carpool crews (K2). A passenger leaves the crew; the driver leaving ends every passenger's ride.
+  const changed = new Map(out.grants.map((g) => [g.id, g]));
+  const put = (g: Grant) => {
+    changed.set(g.id, g);
+    if (!out.grants.some((x) => x.id === g.id)) out.grants.push(g);
+    else out.grants = out.grants.map((x) => (x.id === g.id ? g : x));
+  };
+  for (const crew of state.crews ?? []) {
+    if (crew.status === 'ended') continue;
+    const mine = crew.passengers.find((p) => p.employeeId === e.id && (p.state === 'confirmed' || p.state === 'invited'));
+    if (mine && carpool) {
+      const res = leaveCrew(crew, e.id, 'left', lastDay, state.grants.map((g) => changed.get(g.id) ?? g), carpool, now);
+      if (res.crew !== crew) out.crews.push(res.crew);
+      for (const g of res.grants) put(g);
+    } else if (crew.driverId === e.id && !(crew.endedOn && crew.endedOn <= lastDay)) {
+      const driver = crew.grantId ? state.grants.find((g) => g.id === crew.grantId) : undefined;
+      if (driver && (driver.endedOn ?? driver.to) <= lastDay) continue;
+      for (const p of crew.passengers) {
+        const g = p.grantId ? state.grants.find((x) => x.id === p.grantId) : undefined;
+        if (g && (g.endedOn ?? g.to) > lastDay) put({ ...g, endedOn: g.from > lastDay ? addDays(g.from, -1) : lastDay });
+      }
+      out.crews.push({ ...crew, endedOn: lastDay });
     }
   }
 
@@ -207,7 +240,7 @@ export function leaverEffects(
 }
 
 /** Nothing left to change. */
-export const isSettled = (x: LeaverEffects): boolean => !x.grants.length && !x.requests.length && !x.bookings.length;
+export const isSettled = (x: LeaverEffects): boolean => !x.grants.length && !x.requests.length && !x.bookings.length && !x.crews.length;
 
 /** Keeps the language list in one place for the tests. */
 export const EMPLOYMENT_LANGS = LANGS;

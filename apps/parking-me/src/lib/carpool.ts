@@ -1,9 +1,9 @@
 /**
- * Carpool (T3), the logic behind the invitation card (partner) and the crew list (requester).
- * Privacy: the partner sees the requester's name, car park and period only (the API sends
- * nothing else); the requester sees the partners they picked.
+ * Carpool, the logic behind the invitation card (passenger) and the crew list (driver).
+ * K2: the driver invites opted-in colleagues; names show as first name and initial until both
+ * accepted (the API sends nothing more).
  */
-import type { CarpoolInvitation } from '@pareto/parking/contract';
+import type { CarpoolInvitation, MyCrew } from '@pareto/parking/contract';
 import type { ParkingRequest } from '@pareto/parking/types';
 
 /** Must match the API's REMIND_EVERY_H. */
@@ -26,30 +26,26 @@ export const toAnswer = (invs: CarpoolInvitation[]) => invs.filter((i) => invita
 export type PartnerState = 'confirmed' | 'declined' | 'waiting';
 
 export interface CrewRow {
-  employeeId: string;
+  /** Full name once both accepted, else first name and initial (K2 privacy). */
+  name: string;
   state: PartnerState;
-  remindedAt?: string;
+  isMe?: boolean;
 }
 
-/** The requester's view of the crew, one row per partner. */
-export function crewRows(r: ParkingRequest): CrewRow[] {
-  return (r.carpool?.partners ?? []).map((p) => ({
-    employeeId: p.employeeId,
-    state: p.confirmed ? 'confirmed' : p.declinedAt ? 'declined' : 'waiting',
-    ...(p.remindedAt ? { remindedAt: p.remindedAt } : {}),
+/** The driver's crew (K2: `GET /api/me/carpool/crew`), one row per passenger. */
+export function crewRows(crew: MyCrew | null): CrewRow[] {
+  return (crew?.passengers ?? []).map((p) => ({
+    name: p.name ?? p.displayName,
+    state: p.state === 'confirmed' ? 'confirmed' : p.state === 'invited' ? 'waiting' : 'declined',
+    ...(p.isMe ? { isMe: true } : {}),
   }));
 }
 
 /**
- * Whether the requester can remind now: an open request with someone still to answer who was
- * not reminded in the last REMIND_EVERY_H hours. `nextAt` is when they can, otherwise.
+ * Whether the driver can remind: an open request with a passenger still to answer. The API
+ * allows one reminder per passenger every REMIND_EVERY_H hours and says when otherwise.
  */
-export function remindState(r: ParkingRequest, now: string): { can: boolean; nextAt?: string } {
-  if (!['submitted', 'needsCheck'].includes(r.status)) return { can: false };
-  const waiting = crewRows(r).filter((p) => p.state === 'waiting');
-  if (!waiting.length) return { can: false };
-  const due = (p: CrewRow) => !p.remindedAt || Date.parse(now) - Date.parse(p.remindedAt) >= REMIND_EVERY_H * 3600_000;
-  if (waiting.some(due)) return { can: true };
-  const next = Math.min(...waiting.map((p) => Date.parse(p.remindedAt!) + REMIND_EVERY_H * 3600_000));
-  return { can: false, nextAt: new Date(next).toISOString() };
+export function remindState(r: ParkingRequest, crew: MyCrew | null): { can: boolean } {
+  if (!['submitted', 'needsCheck', 'waitlisted', 'granted'].includes(r.status) || crew?.me !== 'driver') return { can: false };
+  return { can: crewRows(crew).some((p) => p.state === 'waiting') };
 }

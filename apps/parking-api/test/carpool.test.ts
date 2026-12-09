@@ -1,167 +1,195 @@
 /**
- * Carpool end to end (T3, usability run 1 A7-01..05 and B2-04): the partner sees an invitation
- * and answers it, the requester reminds, the desk cannot confirm for a partner, and a confirmed
- * crew shares one space at a split price while each member's own permit ends.
+ * Driver-led carpool end to end (K2), on the parking API and on the fixture API (`?mock=1`), which
+ * share the code (`@pareto/parking/contract` carpoolOps, engine runCarpool) and must answer the same.
+ *
+ * Opt-in profile; the driver asks for the carpool permit and invites opted-in colleagues; granted
+ * once ONE passenger confirms; the driver pays the carpool rate (no split), passengers nothing;
+ * others join later; last passenger gone = 30 days of grace, then the standard price.
  */
 import { describe, expect, it } from 'vitest';
-import type { CarpoolInvitation, MyOffer } from '@pareto/parking/contract';
-import type { Grant, ParkingRequest } from '@pareto/parking/types';
+import { createFixtureApi, type CarpoolInvitation, type CarpoolMatch, type DeskCrewRow, type MyCrew } from '@pareto/parking/contract';
+import type { CarpoolProfile, Grant, ParkingRequest } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
+import { seedFileOf } from '../src/seed.js';
 
 const fx = loadFixtures();
 const DESK = 'desk-mobility';
-const SOFIA = 'E-0005';
-const LEO = 'E-0006';
+// HQ staff with a car, outside the exclusion zone, no permit request in the seed.
+const DRIVER = 'E-0767';
+const NINA = 'E-0031';
+const SOPHIE = 'E-0187';
+const RYAN = 'E-0798';
+const emailOf = (id: string) => fx.employees.employees.find((e) => e.id === id)!.email;
+const nameOf = (id: string) => {
+  const e = fx.employees.employees.find((x) => x.id === id)!;
+  return { full: `${e.firstName} ${e.lastName}`, short: `${e.firstName} ${e.lastName[0]}.` };
+};
 
-function client() {
+type Call = <T = any>(method: string, path: string, user?: string, body?: unknown) => Promise<{ status: number; body: T }>;
+
+function api(): Call {
   const app = createApp(fx);
-  return async <T = any>(method: string, path: string, user: string = DESK, body?: unknown): Promise<{ status: number; body: T }> => {
+  return async (method, path, user = DESK, body) => {
     const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     const text = await res.text();
-    return { status: res.status, body: ((res.headers.get('content-type') ?? '').includes('json') ? JSON.parse(text) : text) as T };
+    return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
+  };
+}
+function mock(): Call {
+  const m = createFixtureApi(fx, { seed: seedFileOf(fx) });
+  return async (method, path, user = DESK, body) => {
+    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
+    return { status: r.status, body: r.body as never };
   };
 }
 
-const sofiaRequest = async (call: ReturnType<typeof client>) => (await call<{ request: ParkingRequest }[]>('GET', '/api/me/requests', SOFIA)).body.map((x) => x.request).find((r) => r.offerId === 'carpool' && r.status === 'needsCheck')!;
+const profile = (role: CarpoolProfile['role'], extra: Partial<CarpoolProfile> = {}) => ({ optedIn: true, role, days: ['mon', 'tue', 'wed', 'thu', 'fri'], arrive: { from: '07:30', to: '08:30' }, depart: { from: '16:30', to: '17:30' }, pickUp: { kind: 'home' }, ...extra });
+const PERIOD = { from: '2027-01-01', to: '2027-12-31' };
 
-describe('A7-04: anyone can ask for a carpool space', () => {
-  it('shows the carpool offer as eligible to colleagues without a crew yet', async () => {
-    const call = client();
-    for (const emp of ['E-0007', 'E-0012', 'E-0025']) {
-      const offers = (await call<MyOffer[]>('GET', '/api/me/offers', emp)).body;
-      const carpool = offers.find((o) => o.offer.id === 'carpool');
-      if (!carpool) continue;
-      expect(carpool.status, emp).not.toBe('notEligible');
-      expect(carpool.reasons).toEqual([]);
-    }
-  });
+async function driverWithPermit(call: Call, seatsOffered?: number) {
+  expect((await call('PUT', '/api/me/carpool/profile', DRIVER, profile('driver', seatsOffered ? { seatsOffered } : {}))).status).toBe(200);
+  for (const p of [NINA, SOPHIE, RYAN]) expect((await call('PUT', '/api/me/carpool/profile', p, profile('passenger'))).status).toBe(200);
+  const r = await call<ParkingRequest>('POST', '/api/me/requests', DRIVER, { offerId: 'carpool', carParkId: 'lhq-garage', period: PERIOD, acknowledgedGivesUp: true });
+  expect(r.status).toBe(200);
+  return r.body;
+}
 
-  it('needs at least one partner, each listed once, within the crew size', async () => {
-    const call = client();
-    expect((await call('POST', '/api/me/requests', 'E-0100', { offerId: 'carpool' })).status).toBe(400);
-    expect((await call('POST', '/api/me/requests', 'E-0100', { offerId: 'carpool', carpoolPartnerIds: ['E-0101', 'E-0101'] })).status).toBe(400);
-    expect((await call('POST', '/api/me/requests', 'E-0100', { offerId: 'carpool', carpoolPartnerIds: ['E-0100'] })).status).toBe(400);
-    expect((await call('POST', '/api/me/requests', 'E-0100', { offerId: 'carpool', carpoolPartnerIds: ['E-0101', 'E-0102', 'E-0103', 'E-0104'] })).status).toBe(400);
-    const ok = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0100', { offerId: 'carpool', carpoolPartnerIds: ['E-0101', 'E-0102'] });
-    expect(ok.body).toMatchObject({ status: 'needsCheck', inbox: ['carpoolPartner'] });
-  });
-});
+for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', mock]] as const) {
+  describe(`carpool on the ${label}`, () => {
+    it('keeps a profile, checks it, and opting out keeps the answers but lists nobody', async () => {
+      const call = make();
+      expect((await call('GET', '/api/me/carpool/profile', NINA)).body).toBeNull();
+      expect((await call('PUT', '/api/me/carpool/profile', NINA, { optedIn: true, role: 'pilot' })).status).toBe(400);
+      expect((await call('PUT', '/api/me/carpool/profile', NINA, profile('passenger', { pickUp: { kind: 'station' } }))).status).toBe(400);
+      const saved = await call<CarpoolProfile>('PUT', '/api/me/carpool/profile', NINA, profile('passenger'));
+      expect(saved.body).toMatchObject({ optedIn: true, role: 'passenger' });
+      const off = await call<CarpoolProfile>('PUT', '/api/me/carpool/profile', NINA, { optedIn: false });
+      expect(off.body).toMatchObject({ optedIn: false, role: 'passenger' });
+      expect((await call<CarpoolMatch[]>('GET', '/api/me/carpool/matches', NINA)).body).toEqual([]);
+    });
 
-describe('A7-02: the partner sees the invitation', () => {
-  it('lists Sofia’s request for Léo with her name, the car park, the period, his share and what he gives up', async () => {
-    const call = client();
-    const inv = (await call<CarpoolInvitation[]>('GET', '/api/me/carpool-invitations', LEO)).body;
-    expect(inv).toHaveLength(1);
-    expect(inv[0]).toMatchObject({ from: { employeeId: SOFIA, name: 'Sofia Martins' }, carParkId: 'lhq-garage', period: { from: '2027-01-01', to: '2027-12-31' }, status: 'pending', requestStatus: 'needsCheck', priceShareChf: 27.5 });
-    // Privacy: nothing else of Sofia's request (plate, declared fields, history).
-    expect(Object.keys(inv[0]!).sort()).toEqual(['carParkId', 'from', 'givesUp', 'invitedAt', 'offer', 'period', 'priceShareChf', 'requestId', 'requestStatus', 'status']);
-    expect((await call<CarpoolInvitation[]>('GET', '/api/me/carpool-invitations', SOFIA)).body).toEqual([]);
-  });
+    it('only an opted-in driver asks for the permit; passengers are never picked from the staff list', async () => {
+      const call = make();
+      const before = await call('POST', '/api/me/requests', DRIVER, { offerId: 'carpool', carParkId: 'lhq-garage', period: PERIOD, acknowledgedGivesUp: true });
+      expect(before.status).toBe(409);
+      expect(before.body.error).toBe('notADriver');
+      if (label === 'parking API') expect((await call('POST', '/api/me/requests', DRIVER, { offerId: 'carpool', carpoolPartnerIds: [NINA] })).status).toBe(400);
+      expect((await call('GET', '/api/me/carpool/crew', DRIVER)).body).toBeNull();
+    });
 
-  it('tells a partner who holds a permit that it ends the day before the carpool starts', async () => {
-    const call = client();
-    const r = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0007', { offerId: 'carpool', carpoolPartnerIds: ['E-0001'], period: { from: '2026-12-14', to: '2026-12-31' } });
-    expect(r.status).toBe(200);
-    const holds = (await call<Grant[]>('GET', '/api/me/grants', 'E-0001')).body.find((g) => g.kind === 'permit' && !g.endedOn && g.from <= '2026-12-14' && g.to >= '2026-12-14');
-    expect(holds).toBeDefined();
-    const inv = (await call<CarpoolInvitation[]>('GET', '/api/me/carpool-invitations', 'E-0001')).body.find((i) => i.requestId === r.body.id)!;
-    expect(inv.givesUp).toEqual([expect.objectContaining({ grantId: holds!.id, endsOn: '2026-12-13' })]);
-  });
-});
+    it('waits for a passenger, then grants as soon as ONE confirms: carpool rate for the driver, nothing for passengers', async () => {
+      const call = make();
+      const r = await driverWithPermit(call);
+      expect(r).toMatchObject({ status: 'needsCheck', inbox: ['carpoolPartner'] });
+      expect(r.crewId).toBeTruthy();
+      // By work email: a colleague who has not opted in answers exactly like an unknown email.
+      const nobody = await call('POST', '/api/me/carpool/crew/invite', DRIVER, { email: 'nobody@demo-sa.ch' });
+      const notIn = await call('POST', '/api/me/carpool/crew/invite', DRIVER, { email: emailOf('E-0001') });
+      expect([nobody.status, notIn.status]).toEqual([404, 404]);
+      expect(notIn.body.message).toBe(nobody.body.message);
+      const crew = await call<MyCrew>('POST', '/api/me/carpool/crew/invite', DRIVER, { email: emailOf(NINA) });
+      expect(crew.status).toBe(200);
+      await call('POST', '/api/me/carpool/crew/invite', DRIVER, { email: emailOf(SOPHIE) });
+      const mine = (await call<MyCrew>('GET', '/api/me/carpool/crew', DRIVER)).body;
+      expect(mine).toMatchObject({ me: 'driver', crew: { status: 'forming' }, driverPriceChf: 55, seatsLeft: 2 });
+      // Invited colleagues show as first name and initial only.
+      expect(mine.passengers).toEqual([
+        { displayName: nameOf(NINA).short, state: 'invited' },
+        { displayName: nameOf(SOPHIE).short, state: 'invited' },
+      ]);
+      expect((await call('POST', '/api/me/carpool/crew/invite', DRIVER, { email: emailOf(NINA) })).body.error).toBe('alreadyInvited');
 
-describe('A7-03: confirming grants one shared space at a split price', () => {
-  it('grants the crew one space, each pays half, and both see it', async () => {
-    const call = client();
-    const sofia = await sofiaRequest(call);
-    const seen = await call<ParkingRequest>('POST', `/api/me/requests/${sofia.id}/confirm-carpool`, LEO);
-    expect(seen.status).toBe(200);
-    expect(seen.body.status).toBe('granted');
-    expect(seen.body.plate).toBeUndefined();
-    const all = (await call<Grant[]>('GET', '/api/me/grants', SOFIA)).body;
-    const shared = all.filter((g) => g.kind === 'carpoolPermit' && g.requestId === sofia.id);
-    expect(shared).toHaveLength(1);
-    expect(shared[0]!.crew).toEqual([SOFIA, LEO]);
-    expect(shared[0]!.crewShares).toEqual([{ employeeId: SOFIA, priceShareChf: 27.5 }, { employeeId: LEO, priceShareChf: 27.5 }]);
-    // Léo holds the same grant; his invitation now says granted.
-    expect((await call<Grant[]>('GET', '/api/me/grants', LEO)).body.some((g) => g.id === shared[0]!.id)).toBe(true);
-    const inv = (await call<CarpoolInvitation[]>('GET', '/api/me/carpool-invitations', LEO)).body[0]!;
-    expect(inv).toMatchObject({ status: 'confirmed', requestStatus: 'granted', givesUp: [] });
-    const mine = (await call<{ request: ParkingRequest }[]>('GET', '/api/me/requests', SOFIA)).body.find((x) => x.request.id === sofia.id)!.request;
-    expect(mine.decision!.sentence.en).toBe('Granted: one space shared by 2, CHF 27.50 a month each.');
-  });
+      // Nina sees the invitation (driver as first name + initial), and what she would give up.
+      const inv = (await call<CarpoolInvitation[]>('GET', '/api/me/carpool-invitations', NINA)).body;
+      expect(inv).toEqual([expect.objectContaining({ requestId: r.id, from: { employeeId: DRIVER, name: nameOf(DRIVER).short }, status: 'pending', requestStatus: 'needsCheck', period: PERIOD })]);
+      expect(inv[0]).not.toHaveProperty('priceShareChf');
 
-  it('ends a partner’s permit the day before a mid-year carpool starts', async () => {
-    const call = client();
-    const before = (await call<Grant[]>('GET', '/api/me/grants', 'E-0001')).body.find((g) => g.kind === 'permit' && !g.endedOn && g.from <= '2026-12-14' && g.to >= '2026-12-14');
-    expect(before).toBeDefined();
-    const r = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0007', { offerId: 'carpool', carpoolPartnerIds: ['E-0001'], period: { from: '2026-12-14', to: '2026-12-31' } });
-    const ok = await call<ParkingRequest>('POST', `/api/me/requests/${r.body.id}/confirm-carpool`, 'E-0001');
-    expect(ok.body.status).toBe('granted');
-    const after = (await call<Grant[]>('GET', '/api/me/grants', 'E-0001')).body.find((g) => g.id === before!.id)!;
-    expect(after.endedOn).toBe('2026-12-13');
-  });
-});
+      // The desk never confirms for a passenger.
+      const desk = await call('POST', '/api/desk/decide', DESK, { requestIds: [r.id], decision: 'grant' });
+      expect(desk.status === 409 || (desk.body?.rejected?.length ?? 0) > 0 || desk.status >= 400).toBe(true);
 
-describe('declining', () => {
-  it('refuses a crew of two when the partner declines, and says so to both', async () => {
-    const call = client();
-    const sofia = await sofiaRequest(call);
-    const no = await call<ParkingRequest>('POST', `/api/me/requests/${sofia.id}/decline-carpool`, LEO);
-    expect(no.status).toBe(200);
-    expect(no.body.status).toBe('refused');
-    const inv = (await call<CarpoolInvitation[]>('GET', '/api/me/carpool-invitations', LEO)).body[0]!;
-    expect(inv).toMatchObject({ status: 'declined', requestStatus: 'refused' });
-    const mine = (await call<{ request: ParkingRequest }[]>('GET', '/api/me/requests', SOFIA)).body.find((x) => x.request.id === sofia.id)!.request;
-    expect(mine.decision!.sentence.en).toMatch(/^No carpool space: a partner declined/);
-    expect(mine.inbox).toEqual([]);
-    // Too late to confirm now; Sofia can ask again with someone else.
-    expect((await call('POST', `/api/me/requests/${sofia.id}/confirm-carpool`, LEO)).status).toBe(409);
-    expect((await call('POST', '/api/me/requests', SOFIA, { offerId: 'carpool', carpoolPartnerIds: ['E-0012'] })).status).toBe(200);
-  });
+      const seen = await call<ParkingRequest>('POST', `/api/me/requests/${r.id}/confirm-carpool`, NINA);
+      expect(seen.status).toBe(200);
+      expect(seen.body.status).toBe('granted');
+      expect(seen.body.declared).toEqual({});
+      expect(seen.body.plate).toBeUndefined();
 
-  it('lets a crew of three go on without the one who declined', async () => {
-    const call = client();
-    const r = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0100', { offerId: 'carpool', carpoolPartnerIds: ['E-0101', 'E-0102'] });
-    await call('POST', `/api/me/requests/${r.body.id}/decline-carpool`, 'E-0102');
-    const ok = await call<ParkingRequest>('POST', `/api/me/requests/${r.body.id}/confirm-carpool`, 'E-0101');
-    expect(ok.body.status).toBe('granted');
-    const g = (await call<Grant[]>('GET', '/api/me/grants', 'E-0100')).body.find((x) => x.requestId === r.body.id)!;
-    expect(g.crew).toEqual(['E-0100', 'E-0101']);
-  });
+      const driverGrants = (await call<Grant[]>('GET', '/api/me/grants', DRIVER)).body.filter((g) => g.requestId === r.id);
+      expect(driverGrants.map((g) => [g.kind, g.crewRole, g.priceChf, g.from])).toEqual([['carpoolPermit', 'driver', 55, '2027-01-01']]);
+      expect(driverGrants[0]!.crewShares).toBeUndefined();
+      const ninaGrants = (await call<Grant[]>('GET', '/api/me/grants', NINA)).body.filter((g) => g.requestId === r.id);
+      expect(ninaGrants.map((g) => [g.kind, g.crewRole, g.priceChf ?? null, g.poolId ?? null])).toEqual([['carpoolPermit', 'passenger', null, null]]);
 
-  it('shows a withdrawn request as withdrawn and refuses answers to it', async () => {
-    const call = client();
-    const sofia = await sofiaRequest(call);
-    expect((await call('POST', `/api/me/requests/${sofia.id}/cancel`, SOFIA)).status).toBe(200);
-    expect((await call<CarpoolInvitation[]>('GET', '/api/me/carpool-invitations', LEO)).body[0]!.status).toBe('withdrawn');
-    expect((await call('POST', `/api/me/requests/${sofia.id}/confirm-carpool`, LEO)).status).toBe(409);
-  });
-});
+      // Both accepted: full names. Sophie is still invited and can confirm later.
+      const now = (await call<MyCrew>('GET', '/api/me/carpool/crew', NINA)).body;
+      expect(now).toMatchObject({ me: 'passenger', driver: { name: nameOf(DRIVER).full }, crew: { status: 'active' }, passengerPerks: { occasionalDaysPerMonth: 6, rideHomeLeft: 4 } });
+      expect(now).not.toHaveProperty('driverPriceChf');
+      expect(now.passengers.find((p) => p.isMe)).toMatchObject({ name: nameOf(NINA).full, state: 'confirmed', joinedOn: '2027-01-01' });
+      expect(now.passengers.find((p) => !p.isMe)).toEqual({ displayName: nameOf(SOPHIE).short, state: 'invited' });
 
-describe('A7-01: reminders', () => {
-  it('lets the requester remind once a day, and nobody else', async () => {
-    const call = client();
-    const sofia = await sofiaRequest(call);
-    expect((await call('POST', `/api/me/requests/${sofia.id}/remind-carpool`, LEO)).status).toBe(404);
-    const first = await call<ParkingRequest>('POST', `/api/me/requests/${sofia.id}/remind-carpool`, SOFIA);
-    expect(first.status).toBe(200);
-    expect(first.body.carpool!.partners[0]!.remindedAt).toBeDefined();
-    expect(first.body.history.at(-1)).toMatchObject({ kind: 'reminded', by: SOFIA });
-    expect((await call('POST', `/api/me/requests/${sofia.id}/remind-carpool`, SOFIA)).status).toBe(429);
-    await call('POST', '/api/demo/clock', DESK, { now: '2026-12-10T16:00:00+01:00' });
-    expect((await call('POST', `/api/me/requests/${sofia.id}/remind-carpool`, SOFIA)).status).toBe(200);
-  });
-});
+      const rows = (await call<DeskCrewRow[]>('GET', '/api/desk/carpool/crews')).body;
+      const row = rows.find((x) => x.crew.permitRequestId === r.id)!;
+      expect(row.driver).toEqual({ id: DRIVER, name: nameOf(DRIVER).full });
+      expect(row.passengers.map((p) => [p.name, p.state])).toEqual([
+        [nameOf(NINA).full, 'confirmed'],
+        [nameOf(SOPHIE).full, 'invited'],
+      ]);
+      expect(row.spacesFreed).toBe(1);
+      expect((await call('GET', '/api/desk/carpool/crews', NINA)).status).toBe(403);
+    });
 
-describe('B2-04: the desk cannot confirm for a partner', () => {
-  it('rejects a grant while a partner has not answered', async () => {
-    const call = client();
-    const sofia = await sofiaRequest(call);
-    const out = await call<{ updated: ParkingRequest[]; rejected: { requestId: string; why: string }[] }>('POST', '/api/desk/decide', DESK, { requestIds: [sofia.id], decision: 'grant' });
-    expect(out.body.updated).toEqual([]);
-    expect(out.body.rejected[0]!.why).toMatch(/only they can confirm/);
-    const still = (await call<{ request: ParkingRequest }>('GET', `/api/requests/${sofia.id}`)).body.request;
-    expect(still.carpool!.partners[0]!.confirmed).toBe(false);
+    it('caps the crew at the seats offered (seats - 1 at most), and a decline frees the seat', async () => {
+      const call = make();
+      const r = await driverWithPermit(call, 1);
+      await call('POST', '/api/me/carpool/crew/invite', DRIVER, { email: emailOf(NINA) });
+      const full = await call('POST', '/api/me/carpool/crew/invite', DRIVER, { email: emailOf(SOPHIE) });
+      expect([full.status, full.body.error]).toEqual([409, 'crewFull']);
+      const no = await call<ParkingRequest>('POST', `/api/me/requests/${r.id}/decline-carpool`, NINA);
+      expect(no.body.status).toBe('needsCheck');
+      expect((await call('POST', '/api/me/carpool/crew/invite', DRIVER, { email: emailOf(SOPHIE) })).status).toBe(200);
+      expect((await call<CarpoolInvitation[]>('GET', '/api/me/carpool-invitations', NINA)).body[0]!.status).toBe('declined');
+    });
+
+    it('when every passenger has gone the driver keeps the rate 30 days, then pays the standard price', async () => {
+      const call = make();
+      const r = await driverWithPermit(call);
+      await call('POST', '/api/demo/clock', DESK, { now: '2027-01-11T09:00:00+01:00' });
+      await call('POST', '/api/me/carpool/crew/invite', DRIVER, { email: emailOf(NINA) });
+      await call('POST', '/api/me/carpool/crew/invite', DRIVER, { email: emailOf(RYAN) });
+      expect((await call<ParkingRequest>('POST', `/api/me/requests/${r.id}/confirm-carpool`, NINA)).body.status).toBe('granted');
+      // Ryan joins later: from tomorrow.
+      await call('POST', `/api/me/requests/${r.id}/confirm-carpool`, RYAN);
+      const ryan = (await call<MyCrew>('GET', '/api/me/carpool/crew', RYAN)).body;
+      expect(ryan.passengers.find((p) => p.isMe)!.joinedOn).toBe('2027-01-12');
+      // The driver removes Ryan; Nina leaves on Friday: alone, 30 days of grace.
+      const removed = await call<MyCrew>('POST', '/api/me/carpool/crew/leave', DRIVER, { passengerDisplayName: nameOf(RYAN).short });
+      expect(removed.body.passengers.map((p) => p.state)).toEqual(['confirmed']);
+      expect((await call('POST', '/api/me/carpool/crew/leave', NINA, { lastDay: '2027-01-15' })).body).toBeNull();
+      const grace = (await call<MyCrew>('GET', '/api/me/carpool/crew', DRIVER)).body;
+      expect(grace.crew).toMatchObject({ status: 'grace', graceUntil: '2027-02-14' });
+      expect(grace.driverPriceChf).toBe(55);
+      const ninaGrant = (await call<Grant[]>('GET', '/api/me/grants', NINA)).body.find((g) => g.requestId === r.id)!;
+      expect(ninaGrant.endedOn).toBe('2027-01-15');
+
+      await call('POST', '/api/demo/clock', DESK, { now: '2027-02-15T09:00:00+01:00' });
+      const after = (await call<MyCrew>('GET', '/api/me/carpool/crew', DRIVER)).body;
+      expect(after.crew.status).toBe('standardPrice');
+      expect(after.driverPriceChf).toBe(110);
+      const grants = (await call<Grant[]>('GET', '/api/me/grants', DRIVER)).body.filter((g) => g.requestId === r.id);
+      expect(grants.map((g) => [g.kind, g.from, g.endedOn ?? g.to, g.priceChf])).toEqual([
+        ['carpoolPermit', '2027-01-01', '2027-02-14', 55],
+        ['permit', '2027-02-15', '2027-12-31', 110],
+      ]);
+    });
+
+    it('the driver reminds invited passengers once a day; nobody else can', async () => {
+      const call = make();
+      const r = await driverWithPermit(call);
+      await call('POST', '/api/me/carpool/crew/invite', DRIVER, { email: emailOf(NINA) });
+      expect((await call('POST', `/api/me/requests/${r.id}/remind-carpool`, DRIVER, {})).status).toBe(200);
+      expect((await call('POST', `/api/me/requests/${r.id}/remind-carpool`, DRIVER, {})).status).toBe(429);
+      expect((await call('POST', `/api/me/requests/${r.id}/remind-carpool`, NINA, {})).status).toBe(404);
+    });
   });
-});
+}

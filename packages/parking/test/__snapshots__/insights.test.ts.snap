@@ -436,7 +436,7 @@ exports[`Demo SA > matches the snapshot 1`] = `
     "finders": [
       [
         "badPt",
-        159,
+        144,
       ],
       [
         "couldSwitch",
@@ -478,18 +478,6 @@ exports[`Demo SA > matches the snapshot 1`] = `
       },
     ],
     "shuttles": [
-      {
-        "id": "renens-feeder-renens-vd-0600",
-        "kind": "feeder",
-        "name": "Renens VD area to Renens, 06:00 to 06:30",
-        "people": 20,
-        "spacesFreed": 0,
-        "window": {
-          "from": "06:00",
-          "to": "06:30",
-        },
-        "yearlyCostChf": 64100,
-      },
       {
         "id": "renens-feeder-renens-vd-0430",
         "kind": "feeder",

@@ -1,0 +1,475 @@
+/**
+ * Driver-led carpool (K2, design https://claude.ai/artifact/CV6AAJF17GekUuXad9S8Bs).
+ *
+ * - Opt-in profile (`Employee.carpool`): only opted-in colleagues of the same site see each other.
+ * - Matches: Prism's pick-up logic (insights `pickUp`): the passenger's pick-up point lies on the
+ *   driver's car route and nearer the site, within the detour limit (minutes or % of the trip,
+ *   whichever allows more), arrival and departure windows within the company's gaps, a day in common.
+ * - The driver holds one carpool permit at the carpool rate (no split); each passenger holds a
+ *   passenger grant (`kind: 'carpoolPermit'`, `crewRole: 'passenger'`, no space, no price).
+ * - Granted once ONE passenger confirms (Cyprien, 9 Dec); others join later, up to the vehicle's
+ *   seats - 1. A passenger's own permit ends the day before they join; their PT subsidy stays
+ *   unless the company puts `carpoolPassenger` in that offer's exclusivity group (Q5).
+ * - Every passenger gone: `graceUntil` = last day + `graceDays`; after it the permit runs at the
+ *   standard price until it ends, and the crew gets no carpool priority at the next round.
+ *
+ * Pure functions on plain data, shared by the parking API and the fixture API (mock mode).
+ */
+import type { CommuteRecord } from '../fixtures.js';
+import type {
+  CarpoolCrew,
+  CarpoolProfile,
+  CarParkId,
+  CompanyConfig,
+  CrewPassenger,
+  Employee,
+  EmployeeId,
+  Grant,
+  IsoDate,
+  LatLon,
+  Offer,
+  ParkingRequest,
+  Weekday,
+} from '../types.js';
+import type { CarpoolMatch, MyCrew, DeskCrewRow } from '../contract/dto.js';
+import { TOOL_DEFAULTS } from '../config.js';
+import { pickUp } from '../insights/carpool.js';
+import { DEFAULT_INSIGHTS_OPTIONS } from '../insights/options.js';
+import { activeOn, chf, giveUp, isPermit, priceFor } from './common.js';
+import type { ProcessContext, ProcessResult } from './context.js';
+import { addDays, toMin } from './dates.js';
+
+export type CarpoolConfig = CompanyConfig['carpool'];
+
+/** The company's carpool rules (C1 configuration). */
+export function carpoolConfigOf(ctx: Pick<ProcessContext, 'config'>): CarpoolConfig {
+  return ctx.config.carpool;
+}
+
+// --- Crew basics ---------------------------------------------------------------------------------
+
+/** Passengers riding now (confirmed and not gone). */
+export const aboard = (c: Pick<CarpoolCrew, 'passengers'>): CrewPassenger[] => c.passengers.filter((p) => p.state === 'confirmed');
+/** Passengers who still count against the seats: riding, or invited and not answered. */
+export const holdingSeat = (c: Pick<CarpoolCrew, 'passengers'>): CrewPassenger[] => c.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited');
+export const isLiveCrew = (c: CarpoolCrew): boolean => c.status !== 'ended';
+
+/** The vehicle the driver carpools with: the profile's plate, else the first car. */
+export function driverVehicle(e: Employee): { plate: string; seats: number } | null {
+  const vs = e.vehicles ?? [];
+  const v = vs.find((x) => x.plate === e.carpool?.plate) ?? vs.find((x) => x.kind !== 'motorbike');
+  if (v) return { plate: v.plate, seats: v.seats ?? (v.kind === 'motorbike' ? 2 : 5) };
+  const plate = e.carpool?.plate ?? e.declared.plates?.[0];
+  return plate ? { plate, seats: 5 } : null;
+}
+
+/**
+ * Passenger seats of a driver's crew: the vehicle's seats - 1, capped by the company's crew size
+ * (crewMax counts the driver), or fewer if the profile offers fewer.
+ */
+export function passengerSeatsOf(e: Employee, cfg?: Pick<CarpoolConfig, 'crewMax'>): number {
+  const v = driverVehicle(e);
+  const max = Math.max(0, Math.min((v?.seats ?? 5) - 1, cfg?.crewMax !== undefined ? cfg.crewMax - 1 : Infinity));
+  const offered = e.carpool?.seatsOffered;
+  return offered && offered > 0 ? Math.min(offered, max) : max;
+}
+
+/** The crew status a date sees: a grace period that ran out reads as the standard price. */
+export function crewStatusOn(c: CarpoolCrew, today: IsoDate): CarpoolCrew['status'] {
+  if (c.status === 'grace' && c.graceUntil && today > c.graceUntil) return 'standardPrice';
+  return c.status;
+}
+
+/** The live crew a person drives, or rides in (confirmed); with `invited`, also one they are invited to. */
+export function crewOf(crews: CarpoolCrew[], me: EmployeeId, opts: { invited?: boolean } = {}): { crew: CarpoolCrew; me: 'driver' | 'passenger' } | null {
+  for (const c of crews) {
+    if (!isLiveCrew(c)) continue;
+    if (c.driverId === me) return { crew: c, me: 'driver' };
+  }
+  for (const c of crews) {
+    if (!isLiveCrew(c)) continue;
+    if (c.passengers.some((p) => p.employeeId === me && (p.state === 'confirmed' || (opts.invited && p.state === 'invited')))) return { crew: c, me: 'passenger' };
+  }
+  return null;
+}
+
+/** "Léo B." */
+export const displayNameOf = (e: Pick<Employee, 'firstName' | 'lastName'>): string => `${e.firstName} ${e.lastName.slice(0, 1)}.`;
+const fullName = (e: Pick<Employee, 'firstName' | 'lastName'>) => `${e.firstName} ${e.lastName}`;
+
+// --- Prices ----------------------------------------------------------------------------------------
+
+/** The general permit offer of a car park: what a driver pays once the grace period ran out. */
+export function standardOfferFor(offers: Offer[], carParkId: CarParkId | undefined): Offer | undefined {
+  const permits = offers.filter((o) => (o.type === 'yearlyPermit' || o.type === 'monthlyPermit') && (!carParkId || o.carParkIds.includes(carParkId)));
+  return permits.find((o) => o.active && o.type === 'yearlyPermit') ?? permits.find((o) => o.active) ?? permits[0];
+}
+
+/**
+ * The driver's monthly rate: the carpool offer's own price at the car park when the company set
+ * one, else the configured fixed price, else the standard permit less the configured discount.
+ */
+export function driverRateChf(carpoolOffer: Offer | undefined, offers: Offer[], carParkId: CarParkId | undefined, cfg: CarpoolConfig): number | undefined {
+  const own = carpoolOffer ? priceFor(carpoolOffer, carParkId) : undefined;
+  if (own !== undefined) return own;
+  if (cfg.driverPriceChf !== undefined) return cfg.driverPriceChf;
+  const std = standardOfferFor(offers, carParkId);
+  const p = std ? priceFor(std, carParkId) : undefined;
+  return p === undefined ? undefined : chf(p * (1 - (cfg.discountPct ?? 0) / 100));
+}
+
+// --- What joining costs a passenger -----------------------------------------------------------------
+
+/**
+ * What a passenger gives up from the day they join: their own permit (they ride instead), and
+ * offers of a "one of" group that names the `carpoolPassenger` role (a company that forbids the
+ * PT subsidy to passengers). Their other subsidies stay (Cyprien, Q5).
+ */
+export function passengerGivesUp(employeeId: EmployeeId, from: IsoDate, to: IsoDate, ctx: Pick<ProcessContext, 'grants' | 'groups'>): Grant[] {
+  const barred = new Set((ctx.groups ?? []).filter((g) => g.rule === 'oneOf' && g.roles?.includes('carpoolPassenger')).flatMap((g) => g.offerIds));
+  return ctx.grants
+    .filter((g) => g.employeeId === employeeId && g.crewRole !== 'passenger' && !(g.endedOn && g.endedOn < g.from) && (g.endedOn ?? g.to) >= from && g.from <= to)
+    .filter((g) => isPermit(g) || barred.has(g.offerId))
+    .map((g) => ({ ...g, endedOn: addDays(from, -1) }));
+}
+
+/** A passenger's grant: no space, no price; it ends with the driver's permit. */
+export function passengerGrant(driver: Grant, crew: CarpoolCrew, p: CrewPassenger, from: IsoDate): Grant {
+  return {
+    id: `${driver.id}-${p.employeeId}`,
+    requestId: driver.requestId,
+    employeeId: p.employeeId,
+    offerId: driver.offerId,
+    kind: 'carpoolPermit',
+    from,
+    to: driver.endedOn ?? driver.to,
+    ...(driver.carParkId ? { carParkId: driver.carParkId } : {}),
+    crewId: crew.id,
+    crewRole: 'passenger',
+  };
+}
+
+/**
+ * The grants a crew gets when the driver's permit is granted: the driver's (given, with its space
+ * and price), one per riding passenger from the later of their join date and the permit's start,
+ * and what each passenger gives up. The crew comes back active with the grant ids.
+ */
+export function crewGrants(driver: Grant, crew: CarpoolCrew, ctx: Pick<ProcessContext, 'grants' | 'groups'>): { grants: Grant[]; ended: Grant[]; crew: CarpoolCrew } {
+  const grants: Grant[] = [{ ...driver, kind: 'carpoolPermit', crewId: crew.id, crewRole: 'driver' }];
+  const ended: Grant[] = [];
+  const passengers = crew.passengers.map((p) => {
+    if (p.state !== 'confirmed') return p;
+    const from = p.joinedOn && p.joinedOn > driver.from ? p.joinedOn : driver.from;
+    const g = passengerGrant(driver, crew, p, from);
+    grants.push(g);
+    ended.push(...passengerGivesUp(p.employeeId, from, g.to, ctx));
+    return { ...p, joinedOn: from, grantId: g.id };
+  });
+  const { graceUntil: _g, ...rest } = crew;
+  return { grants, ended, crew: { ...rest, grantId: driver.id, status: 'active', passengers } };
+}
+
+/** The driver's carpool permit and the crew's passenger grants, for a granted carpool request (process, waitlist, round). */
+export function grantCrew(
+  request: ParkingRequest,
+  offer: Offer,
+  crew: CarpoolCrew,
+  at: { from: IsoDate; to: IsoDate; carParkId?: string; poolId?: string; space?: string; id?: string },
+  ctx: ProcessContext,
+): Omit<ProcessResult, 'request'> & { crews: CarpoolCrew[] } {
+  const price = driverRateChf(offer.type === 'carpool' ? offer : ctx.offers.find((o) => o.type === 'carpool' && (!at.carParkId || o.carParkIds.includes(at.carParkId))), ctx.offers, at.carParkId, carpoolConfigOf(ctx));
+  const driver: Grant = {
+    id: at.id ?? `G-${request.id}`,
+    requestId: request.id,
+    employeeId: request.employeeId,
+    offerId: offer.id,
+    kind: 'carpoolPermit',
+    from: at.from,
+    to: at.to,
+    ...(at.carParkId ? { carParkId: at.carParkId } : {}),
+    ...(at.poolId ? { poolId: at.poolId } : {}),
+    ...(at.space ? { space: at.space } : {}),
+    ...(price !== undefined ? { priceChf: price } : {}),
+  };
+  const res = crewGrants(driver, { ...crew, ...(request.plate ? { plate: request.plate } : {}) }, ctx);
+  const ended = [...giveUp(request.employeeId, offer, at.from, at.to, ctx), ...res.ended];
+  return { grants: res.grants, bookings: [], ...(ended.length ? { ended } : {}), crews: [res.crew] };
+}
+
+// --- Matching ----------------------------------------------------------------------------------------
+
+/** The arrival or departure window: the profile's, else the HR work pattern +/- 15 min. */
+function windowOf(e: Employee, which: 'arrive' | 'depart'): [number, number] {
+  const w = e.carpool?.[which];
+  if (w) return [toMin(w.from), toMin(w.to)];
+  const t = toMin(which === 'arrive' ? e.workPattern.start : e.workPattern.end);
+  return [t - 15, t + 15];
+}
+
+/** Minutes between two windows (0 when they overlap). */
+function gap(a: [number, number], b: [number, number]): number {
+  return Math.max(0, a[0] - b[1], b[0] - a[1]);
+}
+
+function pickUpPoint(e: Employee): LatLon | null {
+  return e.carpool?.pickUp.location ?? e.home.location ?? null;
+}
+
+const canDrive = (p: CarpoolProfile | undefined) => !!p?.optedIn && (p.role === 'driver' || p.role === 'either');
+const canRide = (p: CarpoolProfile | undefined) => !!p?.optedIn && (p.role === 'passenger' || p.role === 'either');
+
+/** A short stable hash: the opaque match id does not show the colleague's employee id. */
+function hashOf(s: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
+export const matchIdOf = (me: EmployeeId, other: EmployeeId): string => `m-${hashOf(`${me}|${other}`)}`;
+
+export interface MatchWorld {
+  employees: Employee[];
+  commuteOf(e: Employee): CommuteRecord | null;
+  crews: CarpoolCrew[];
+  config: CarpoolConfig;
+}
+
+interface Fit {
+  other: Employee;
+  role: 'driver' | 'passenger';
+  detourMin: number;
+  detourPct: number;
+  arriveGapMin: number;
+  departGapMin: number;
+  days: Weekday[];
+  limit: number;
+}
+
+/** How `passenger` fits on `driver`'s way in, or null. */
+function fitOf(driver: Employee, passenger: Employee, w: MatchWorld): Omit<Fit, 'other' | 'role'> | null {
+  const r = w.commuteOf(driver);
+  const route = r?.carRoute.coordinates;
+  const at = pickUpPoint(passenger);
+  const dHome = driver.home.location;
+  if (!r || !route || route.length < 2 || !at || !dHome) return null;
+  const pr = w.commuteOf(passenger);
+  // Nearer the site than the driver (the driver is the one farthest out).
+  if (pr && pr.homeKm > r.homeKm + 0.5) return null;
+  const o = DEFAULT_INSIGHTS_OPTIONS;
+  const p = pickUp({ route, km: r.carRoute.km, minutes: r.carRoute.minutes }, at, o.roadFactor, o.carpoolDetourKmh);
+  if (!p) return null;
+  const limit = Math.max(w.config.maxDetourMin, (r.carRoute.minutes * w.config.maxDetourPct) / 100);
+  if (p.min > limit) return null;
+  const arriveGapMin = gap(windowOf(driver, 'arrive'), windowOf(passenger, 'arrive'));
+  const departGapMin = gap(windowOf(driver, 'depart'), windowOf(passenger, 'depart'));
+  if (arriveGapMin > w.config.arrivalWindowMin || departGapMin > w.config.departureWindowMin) return null;
+  const dd = driver.carpool?.days ?? driver.workPattern.weekdays;
+  const pd = new Set(passenger.carpool?.days ?? passenger.workPattern.weekdays);
+  const days = dd.filter((d) => pd.has(d));
+  if (!days.length) return null;
+  return { detourMin: Math.round(p.min), detourPct: r.carRoute.minutes > 0 ? Math.round((p.min / r.carRoute.minutes) * 100) : 0, arriveGapMin, departGapMin, days, limit };
+}
+
+function fits(me: Employee, w: MatchWorld): Fit[] {
+  if (!me.carpool?.optedIn) return [];
+  const out: Fit[] = [];
+  const myKm = w.commuteOf(me)?.homeKm ?? 0;
+  for (const other of w.employees) {
+    if (other.id === me.id || other.siteId !== me.siteId || !other.carpool?.optedIn) continue;
+    if (other.employment?.to && other.employment.to < (w.crews[0]?.createdAt ?? '').slice(0, 10)) continue;
+    const otherKm = w.commuteOf(other)?.homeKm ?? 0;
+    // Both could drive: the one farther out drives.
+    const iDrive = canDrive(me.carpool) && canRide(other.carpool) && (!canDrive(other.carpool) || !canRide(me.carpool) || myKm >= otherKm);
+    const theyDrive = !iDrive && canDrive(other.carpool) && canRide(me.carpool);
+    const f = iDrive ? fitOf(me, other, w) : theyDrive ? fitOf(other, me, w) : null;
+    if (f) out.push({ ...f, other, role: iDrive ? 'passenger' : 'driver' });
+  }
+  return out.sort((a, b) => a.detourMin + a.arriveGapMin + a.departGapMin - (b.detourMin + b.arriveGapMin + b.departGapMin) || a.other.id.localeCompare(b.other.id));
+}
+
+/**
+ * Opted-in colleagues of my site who fit my route and times, as I may see them: first name and
+ * initial, commune, detour, time gaps and days in common. Never an address or an employee id.
+ */
+export function matchesOf(me: Employee, w: MatchWorld): CarpoolMatch[] {
+  const mine = crewOf(w.crews, me.id);
+  return fits(me, w).map((f) => {
+    const inMine = mine?.me === 'driver' ? mine.crew.passengers.find((p) => p.employeeId === f.other.id) : mine && mine.crew.driverId === f.other.id ? { state: 'confirmed' as const } : undefined;
+    const state = inMine?.state === 'confirmed' ? 'inCrew' : inMine?.state === 'invited' ? 'invited' : undefined;
+    const good = f.detourMin <= f.limit / 2 && f.arriveGapMin === 0 && f.departGapMin === 0;
+    return {
+      matchId: matchIdOf(me.id, f.other.id),
+      displayName: displayNameOf(f.other),
+      area: f.other.home.town,
+      role: f.role,
+      detourMin: f.detourMin,
+      detourPct: f.detourPct,
+      arriveGapMin: f.arriveGapMin,
+      departGapMin: f.departGapMin,
+      fit: good ? 'good' : 'ok',
+      daysInCommon: f.days,
+      ...(state ? { state } : {}),
+    } satisfies CarpoolMatch;
+  });
+}
+
+/** The colleague behind one of my match ids, or null. */
+export function matchTarget(me: Employee, matchId: string, w: MatchWorld): { employee: Employee; role: 'driver' | 'passenger' } | null {
+  const f = fits(me, w).find((x) => matchIdOf(me.id, x.other.id) === matchId);
+  return f ? { employee: f.other, role: f.role } : null;
+}
+
+// --- Views ----------------------------------------------------------------------------------------------
+
+/**
+ * The crew as one of its members sees it. Names: the driver and riding passengers see each other's
+ * full names (both accepted); an invited colleague shows as first name and initial.
+ */
+export function myCrewView(crew: CarpoolCrew, me: EmployeeId, args: { employee(id: EmployeeId): Employee | undefined; today: IsoDate; driverPriceChf?: number; config: CarpoolConfig; rideHomeUsed?: number }): MyCrew {
+  const role: 'driver' | 'passenger' = crew.driverId === me ? 'driver' : 'passenger';
+  const driver = args.employee(crew.driverId);
+  const shown = crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited' || (role === 'passenger' && p.employeeId === me));
+  const status = crewStatusOn(crew, args.today);
+  return {
+    crew: {
+      id: crew.id,
+      status,
+      seats: crew.seats,
+      permitRequestId: crew.permitRequestId,
+      ...(crew.graceUntil ? { graceUntil: crew.graceUntil } : {}),
+      ...(crew.plate && role === 'driver' ? { plate: crew.plate } : {}),
+      ...(crew.grantId ? { grantId: crew.grantId } : {}),
+    },
+    me: role,
+    driver: { name: driver ? fullName(driver) : crew.driverId },
+    passengers: shown.map((p) => {
+      const e = args.employee(p.employeeId);
+      const dn = e ? displayNameOf(e) : '?';
+      return {
+        displayName: dn,
+        ...(p.state === 'confirmed' && e ? { name: fullName(e) } : {}),
+        state: p.state,
+        ...(p.joinedOn ? { joinedOn: p.joinedOn } : {}),
+        ...(p.employeeId === me ? { isMe: true } : {}),
+      };
+    }),
+    ...(role === 'driver' && args.driverPriceChf !== undefined ? { driverPriceChf: args.driverPriceChf } : {}),
+    ...(role === 'passenger' ? { passengerPerks: { occasionalDaysPerMonth: args.config.passengerOccasionalDays, rideHomeLeft: Math.max(0, args.config.rideHomePerYear - (args.rideHomeUsed ?? 0)) } } : {}),
+    seatsLeft: Math.max(0, crew.seats - holdingSeat(crew).length),
+  };
+}
+
+/** Passengers outside the exclusion zone who would otherwise need a space of their own. */
+export function spacesFreedOf(crew: CarpoolCrew, args: { commuteOf(id: EmployeeId): CommuteRecord | null; zoneKm: number; zonePtMin: number }): number {
+  return aboard(crew).filter((p) => {
+    const r = args.commuteOf(p.employeeId);
+    if (!r) return true;
+    return r.homeKm > args.zoneKm || (r.modes.pt?.minutes ?? Infinity) > args.zonePtMin;
+  }).length;
+}
+
+export function deskCrewRow(crew: CarpoolCrew, args: { employee(id: EmployeeId): Employee | undefined; commuteOf(id: EmployeeId): CommuteRecord | null; zoneKm: number; zonePtMin: number; today: IsoDate }): DeskCrewRow {
+  const name = (id: EmployeeId) => {
+    const e = args.employee(id);
+    return e ? fullName(e) : id;
+  };
+  return {
+    crew: { ...crew, status: crewStatusOn(crew, args.today) },
+    driver: { id: crew.driverId, name: name(crew.driverId) },
+    passengers: crew.passengers.map((p) => ({ id: p.employeeId, name: name(p.employeeId), state: p.state })),
+    spacesFreed: spacesFreedOf(crew, args),
+  };
+}
+
+// --- Crew changes after the grant ------------------------------------------------------------------------
+
+/**
+ * A passenger leaves (or is removed) with `lastDay` as their last day: their grant ends; when no
+ * passenger rides any more, the crew enters its grace period. Before the grant there is nothing
+ * to end. Returns the crew and the grants that change.
+ */
+export function leaveCrew(crew: CarpoolCrew, passengerId: EmployeeId, state: 'left' | 'removed' | 'declined', lastDay: IsoDate, grants: Grant[], cfg: CarpoolConfig, now: string): { crew: CarpoolCrew; grants: Grant[] } {
+  const changed: Grant[] = [];
+  const passengers = crew.passengers.map((p) => {
+    if (p.employeeId !== passengerId || (p.state !== 'confirmed' && p.state !== 'invited')) return p;
+    const g = p.grantId ? grants.find((x) => x.id === p.grantId) : undefined;
+    if (g && !(g.endedOn && g.endedOn <= lastDay)) changed.push({ ...g, endedOn: lastDay < g.from ? addDays(g.from, -1) : lastDay });
+    const answered = p.state === 'invited' ? { answeredAt: now } : {};
+    return { ...p, ...answered, state, ...(p.state === 'confirmed' ? { leftOn: lastDay } : {}) };
+  });
+  let next: CarpoolCrew = { ...crew, passengers };
+  if (crew.grantId && (crew.status === 'active' || crew.status === 'forming') && aboard(next).length === 0) next = { ...next, status: 'grace', graceUntil: addDays(lastDay, cfg.graceDays) };
+  return { crew: next, grants: changed };
+}
+
+/**
+ * A passenger confirms after the permit was granted: they join from the later of tomorrow and the
+ * permit's start; their own permit ends the day before. A crew in its grace period is active again.
+ */
+export function joinGranted(crew: CarpoolCrew, passengerId: EmployeeId, driver: Grant, today: IsoDate, ctx: Pick<ProcessContext, 'grants' | 'groups'>): { crew: CarpoolCrew; grants: Grant[]; ended: Grant[] } {
+  const tomorrow = addDays(today, 1);
+  const from = driver.from > tomorrow ? driver.from : tomorrow;
+  const p = crew.passengers.find((x) => x.employeeId === passengerId)!;
+  const g = passengerGrant(driver, crew, p, from);
+  const ended = passengerGivesUp(passengerId, from, g.to, ctx);
+  const passengers = crew.passengers.map((x) => (x.employeeId === passengerId ? { ...x, state: 'confirmed' as const, joinedOn: from, grantId: g.id } : x));
+  const back = crew.status === 'grace' && (!crew.graceUntil || crew.graceUntil >= today);
+  const { graceUntil: _g, ...rest } = crew;
+  return { crew: back ? { ...rest, status: 'active', passengers } : { ...crew, passengers }, grants: [g], ended };
+}
+
+/**
+ * Settles crews on a date: a grace period that ran out moves the driver to the standard price (the
+ * carpool permit ends on the last grace day, a standard permit takes the same space to the end),
+ * and a crew whose driver no longer holds the permit ends with every passenger's grant.
+ */
+export function settleCrew(crew: CarpoolCrew, today: IsoDate, ctx: Pick<ProcessContext, 'grants' | 'offers'> & { config: CarpoolConfig }): { crew: CarpoolCrew; grants: Grant[] } | null {
+  if (!crew.grantId || crew.status === 'ended') return null;
+  const driver = ctx.grants.find((g) => g.id === crew.grantId);
+  if (!driver) return null;
+  const end = driver.endedOn ?? driver.to;
+  const out: Grant[] = [];
+  if (crew.status === 'grace' && crew.graceUntil && today > crew.graceUntil && end > crew.graceUntil) {
+    const std = standardOfferFor(ctx.offers, driver.carParkId);
+    const price = std ? priceFor(std, driver.carParkId) : undefined;
+    out.push({ ...driver, endedOn: crew.graceUntil });
+    const { crewId: _c, crewRole: _r, crew: _m, crewShares: _s, priceChf: _p, ...base } = driver;
+    out.push({ ...base, id: `${driver.id}-std`, kind: 'permit', offerId: std?.id ?? driver.offerId, from: addDays(crew.graceUntil, 1), to: end, ...(price !== undefined ? { priceChf: price } : {}) });
+    return { crew: { ...crew, status: 'standardPrice' }, grants: out };
+  }
+  // The driver gave the permit back, or it ran out: the crew ends with it.
+  if (driver.endedOn && driver.endedOn < today && !activeOn(driver, today)) {
+    for (const p of aboard(crew)) {
+      const g = p.grantId ? ctx.grants.find((x) => x.id === p.grantId) : undefined;
+      if (g && (g.endedOn ?? g.to) > driver.endedOn) out.push({ ...g, endedOn: driver.endedOn < g.from ? addDays(g.from, -1) : driver.endedOn });
+    }
+    return { crew: { ...crew, status: 'ended', endedOn: driver.endedOn }, grants: out };
+  }
+  return null;
+}
+
+/** Checks a profile body; returns the problems (empty = fine). */
+export function profileProblems(e: Employee, b: Partial<CarpoolProfile>): string[] {
+  const out: string[] = [];
+  if (typeof b.optedIn !== 'boolean') out.push('optedIn is true or false');
+  if (!b.optedIn) return out;
+  if (!['driver', 'passenger', 'either'].includes(b.role as string)) out.push('role is driver, passenger or either');
+  const time = /^\d{2}:\d{2}$/;
+  for (const k of ['arrive', 'depart'] as const) {
+    const w = b[k];
+    if (!w || !time.test(w.from ?? '') || !time.test(w.to ?? '') || w.to < w.from) out.push(`${k} is { from, to } as HH:MM, from before to`);
+  }
+  const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  if (!Array.isArray(b.days) || b.days.length === 0 || b.days.some((d) => !days.includes(d))) out.push('days names at least one weekday (mon…sun)');
+  if (!b.pickUp || !['home', 'station', 'parkRide', 'other'].includes(b.pickUp.kind)) out.push('pickUp.kind is home, station, parkRide or other');
+  else if (b.pickUp.kind !== 'home' && !b.pickUp.location) out.push('a pick-up point other than home needs a location');
+  if (b.role === 'driver' || b.role === 'either') {
+    const plates = new Set([...(e.vehicles ?? []).map((v) => v.plate), ...(e.declared.plates ?? [])]);
+    if (b.plate && !plates.has(b.plate)) out.push('plate must be one of your declared vehicles');
+    const probe = { ...e, carpool: { ...(b as CarpoolProfile) } };
+    const v = driverVehicle(probe);
+    if (b.role === 'driver' && !v) out.push('a driver needs a declared vehicle');
+    const max = Math.max(0, (v?.seats ?? 5) - 1);
+    if (b.seatsOffered !== undefined && (!Number.isInteger(b.seatsOffered) || b.seatsOffered < 1 || b.seatsOffered > max)) out.push(`seatsOffered is 1 to ${max} (the vehicle's seats - 1)`);
+  }
+  return out;
+}

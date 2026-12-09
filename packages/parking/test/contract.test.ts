@@ -5,6 +5,7 @@ import { DEMO_DATES, PERSONAS } from '../src/fixtures.js';
 import { loadFixtures } from '../src/node/loadFixtures.js';
 
 const fx = loadFixtures();
+const carpoolSeed = fx.seed.requests.find((r) => r.offerId === 'carpool')!;
 const desk = { 'X-Demo-User': 'desk-mobility' };
 const persona = (p: keyof typeof fx.employees.personas) => ({ 'X-Demo-User': fx.employees.personas[p] });
 
@@ -56,13 +57,19 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/employees/refresh': { employeeIds: [ines] },
     'POST /api/files': { fileName: 'card.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQK' },
     'PUT /api/requests/:id/proofs/:proofId': { amountChf: 120, documentDate: '2026-12-01' },
+    'POST /api/requests/:id/messages': { kind: 'clarify', body: 'Is your shift still 06:00?' },
+    'POST /api/requests/:id/messages/:mid/answer': { answer: 'declined' },
     'POST /api/me/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' },
+    'PUT /api/me/carpool/profile': { optedIn: false },
+    'POST /api/me/carpool/crew/invite': { email: 'nina.graf@demo-sa.ch' },
+    'POST /api/me/carpool/crew/leave': { passengerDisplayName: 'Maxime B.' },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';
-  const carpoolReq = fx.seed.requests.find((r) => r.offerId === 'carpool' && r.carpool)!;
+  const carpoolReq = fx.seed.requests.find((r) => r.offerId === 'carpool')!;
   const partnerRoutes: RouteKey[] = ['POST /api/me/requests/:id/confirm-carpool', 'POST /api/me/requests/:id/decline-carpool', 'GET /api/me/carpool-invitations'];
   const carpoolRoutes: RouteKey[] = [...partnerRoutes, 'POST /api/me/requests/:id/remind-carpool'];
-  const who = partnerRoutes.includes(key) ? { 'X-Demo-User': 'E-0006' } : key === 'POST /api/me/requests/:id/remind-carpool' ? { 'X-Demo-User': carpoolReq.employeeId } : key.includes('/appeal') || key.includes('/cancel') ? persona('earlyShift') : meRoute ? persona('badPt') : desk;
+  const driverRoutes: RouteKey[] = ['POST /api/me/carpool/crew/invite', 'POST /api/me/carpool/crew/leave', 'GET /api/me/carpool/crew'];
+  const who = driverRoutes.includes(key) ? { 'X-Demo-User': carpoolReq.employeeId } : partnerRoutes.includes(key) ? { 'X-Demo-User': 'E-0006' } : key === 'POST /api/me/requests/:id/remind-carpool' ? { 'X-Demo-User': carpoolReq.employeeId } : key.includes('/appeal') || key.includes('/cancel') ? persona('earlyShift') : meRoute ? persona('badPt') : desk;
   const url = carpoolRoutes.includes(key) ? path.replace(':id', carpoolReq.id) : fill;
   return { url: url + (q[key] ?? ''), body: bodies[key], headers: who };
 }
@@ -109,6 +116,8 @@ describe('contract', () => {
   });
 
   it('the fixture API answers every route of the contract', async () => {
+    // K2: Sofia's carpool request waits for Léo in CREW-0001 (K5 seed).
+    expect(fx.seed.crews?.some((c) => c.permitRequestId === carpoolSeed.id)).toBe(true);
     const api = createFixtureApi(fx);
     expect(new Set(api.routes)).toEqual(new Set(ROUTES.map((r) => r.key)));
     const made: Record<string, string> = {};
@@ -121,6 +130,19 @@ describe('contract', () => {
         // An address change for the desk to decide, made just before.
         const ac = await api.handle({ method: 'POST', url: '/api/me/address', headers: persona('couldSwitch'), body: { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' } });
         s.url = `/api/desk/address-changes/${(ac.body as { id: string }).id}/decide`;
+      }
+      if (r.key === 'POST /api/me/carpool/crew/invite') {
+        // Only an opted-in colleague of the site can be invited: Nina Graf opts in as a passenger first.
+        await api.handle({ method: 'PUT', url: '/api/me/carpool/profile', headers: { 'X-Demo-User': 'E-0031' }, body: { optedIn: true, role: 'passenger', days: ['mon'], arrive: { from: '08:00', to: '08:30' }, depart: { from: '17:00', to: '17:30' }, pickUp: { kind: 'home' } } });
+      }
+      if (r.key === 'POST /api/requests/:id/messages/:mid/answer') {
+        // T18: a space the desk offered on a request still open (the appeal's was cancelled above), answered by its owner.
+        const open = fx.seed.requests.find((x) => x.employeeId === fx.employees.personas.reducedMobility && x.inbox.includes('proofToCheck'))!;
+        const id = open.id;
+        s.url = `/api/requests/${id}/messages/:mid/answer`;
+        const m = await api.handle({ method: 'POST', url: `/api/requests/${id}/messages`, headers: desk, body: { kind: 'offerSpace', body: '', proposal: { carParkId: 'renens-lot' } } });
+        s.url = s.url.replace(':mid', (m.body as { id: string }).id);
+        s.headers = persona('reducedMobility');
       }
       const res = await api.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
       if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]!.id;

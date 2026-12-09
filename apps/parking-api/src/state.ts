@@ -9,7 +9,9 @@ import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteRecord } from '@pareto/parking/fixtures';
 import type { UploadColumn } from '@pareto/parking/contract';
 import type {
+  AddressChangeRequest,
   Booking,
+  CarpoolCrew,
   CarPark,
   Company,
   DeskUser,
@@ -29,6 +31,7 @@ import type {
   RoundResult,
   SavedRule,
   Site,
+  RequestMessage,
   SpacePool,
   SurveyAnswer,
 } from '@pareto/parking/types';
@@ -105,6 +108,12 @@ export interface Collections {
   savedTrips: SavedTrip;
   savedPareto: SavedPareto;
   files: FileRecord;
+  /** Carpool crews (K2). */
+  crews: CarpoolCrew;
+  /** Address changes asked by employees (T8). */
+  addressChanges: AddressChangeRequest;
+  /** Messages on requests (T18). */
+  messages: RequestMessage;
 }
 
 export type CollectionName = keyof Collections;
@@ -130,6 +139,9 @@ export const COLLECTIONS: CollectionName[] = [
   'savedTrips',
   'savedPareto',
   'files',
+  'crews',
+  'addressChanges',
+  'messages',
 ];
 
 /** The key of a document in its collection. */

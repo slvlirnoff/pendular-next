@@ -42,7 +42,6 @@ import type {
 import {
   chf,
   consumeRelease,
-  crewShares,
   decide,
   generalCategory,
   giveUp,
@@ -61,6 +60,7 @@ import {
 } from './common.js';
 import type { ProcessContext, ProcessResult, RuleSubject } from './context.js';
 import { addDays } from './dates.js';
+import { aboard, grantCrew } from './carpool.js';
 import { lotteryNumber } from './lottery.js';
 import {
   featuredBookingMark,
@@ -142,7 +142,6 @@ interface Cand {
   wouldTier: number | null;
   override?: RoundOverride;
   parts: Part[];
-  crewKey: string | null;
   /** Not eligible for the offer, kept only because the desk pinned them in. */
   ineligible?: boolean;
   /** Not eligible yet, but would be once the desk checks a declared field: waitlisted, flagged. */
@@ -240,7 +239,7 @@ function rankUnits(units: Unit[], tier: Tier, seed: number): { sorted: Unit[]; d
  * so their "Tier 6, rank n" reads like a real round's.
  */
 export function rankInTier(tier: Tier, people: { request: ParkingRequest; subject: RuleSubject }[], seed: number): { requestId: string; rank: number; key: number | string; score?: Placement['score'] }[] {
-  const units: Unit[] = people.map((p) => ({ members: [{ request: p.request, employeeId: p.request.employeeId, subject: p.subject, needs: NO_NEEDS, tiers: [], wouldTier: null, parts: [], crewKey: null }], crew: false, keys: [], lottery: 0 }));
+  const units: Unit[] = people.map((p) => ({ members: [{ request: p.request, employeeId: p.request.employeeId, subject: p.subject, needs: NO_NEEDS, tiers: [], wouldTier: null, parts: [] }], crew: false, keys: [], lottery: 0 }));
   return rankUnits(units, tier, seed).sorted.map((u, i) => ({ requestId: u.members[0]!.request.id, rank: i + 1, key: displayKey(tier.rankedBy[0], u.keys[0] ?? null), ...(u.score ? { score: u.score } : {}) }));
 }
 
@@ -256,31 +255,9 @@ export function withTieBreak<T extends Pick<Tier, 'rankedBy'>>(tier: T, tieBreak
   return { ...tier, rankedBy: [...tier.rankedBy, { field: 'seniorityYears', dir: 'desc' }] };
 }
 
-/** Units of a tier: carpool crews whose members are all in the tier take one space together. */
+/** Units of a tier: one person each (K2: a carpool crew is the driver's one request). */
 function unitsOf(cands: Cand[]): Unit[] {
-  const byCrew = new Map<string, Cand[]>();
-  const units: Unit[] = [];
-  for (const c of cands) {
-    if (!c.crewKey) {
-      units.push({ members: [c], crew: false, keys: [], lottery: 0 });
-      continue;
-    }
-    const list = byCrew.get(c.crewKey) ?? [];
-    list.push(c);
-    byCrew.set(c.crewKey, list);
-  }
-  for (const [key, members] of byCrew) {
-    const size = key.split('+').length;
-    if (members.length === size) units.push({ members: members.sort((a, b) => a.employeeId.localeCompare(b.employeeId)), crew: true, keys: [], lottery: 0 });
-    else for (const m of members) units.push({ members: [m], crew: false, keys: [], lottery: 0 });
-  }
-  return units;
-}
-
-function crewKeyOf(r: ParkingRequest): string | null {
-  const p = r.carpool?.partners ?? [];
-  if (p.length === 0 || !p.every((x) => x.confirmed)) return null;
-  return [r.employeeId, ...p.map((x) => x.employeeId)].sort().join('+');
+  return cands.map((c) => ({ members: [c], crew: false, keys: [], lottery: 0 }));
 }
 
 // --- Candidates ----------------------------------------------------------------------------------
@@ -461,10 +438,10 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
       // that crew can use two spaces.)
       const ov = overrides.get(r.employeeId);
       if (ov?.action === 'pinIn') {
-        cands.push({ request: r, employeeId: r.employeeId, subject, needs, tiers: [], wouldTier: null, override: ov, parts: partsOf(r.part), crewKey: crewKeyOf(r), ineligible: true });
+        cands.push({ request: r, employeeId: r.employeeId, subject, needs, tiers: [], wouldTier: null, override: ov, parts: partsOf(r.part), ineligible: true });
       } else if (elig.needsCheck.length > 0) {
         // Eligible once a declared field is checked: keep them visible on the waitlist.
-        cands.push({ request: r, employeeId: r.employeeId, subject, needs, tiers: [], wouldTier: null, ...(ov?.action === 'pinOut' ? { override: ov } : {}), parts: partsOf(r.part), crewKey: null, eligibleOnceChecked: true });
+        cands.push({ request: r, employeeId: r.employeeId, subject, needs, tiers: [], wouldTier: null, ...(ov?.action === 'pinOut' ? { override: ov } : {}), parts: partsOf(r.part), eligibleOnceChecked: true });
       }
       continue;
     }
@@ -488,7 +465,6 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
       wouldTier: would !== null && would < first ? would : null,
       ...(ov ? { override: ov } : {}),
       parts: partsOf(r.part),
-      crewKey: crewKeyOf(r),
     });
   }
 
@@ -497,26 +473,16 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
   /** Granted units in the order they were granted: desk pins first, then tier by tier, rank by rank. */
   const grantedOrder: { members: Cand[]; cls: Cls; needs: SpaceNeeds; moveTo?: CarParkId }[] = [];
 
-  // Pins in take their space before any tier (a crew takes one space, however many members are
-  // pinned); moves are granted elsewhere without using capacity.
-  const pinnedCrew = new Map<string, (typeof grantedOrder)[number]>();
+  // Pins in take their space before any tier; moves are granted elsewhere without using capacity.
   for (const c of cands) {
     const ov = c.override;
     if (!ov) continue;
     const s = st(c);
     if (ov.action === 'pinIn') {
-      const shared = c.crewKey ? pinnedCrew.get(c.crewKey) : undefined;
-      if (shared) {
-        shared.members.push(c);
-        s.cls = shared.cls;
-      } else {
-        const ti = c.tiers.length ? c.tiers[0]! : -1;
-        const cls = tryTake(c.parts, ti >= 0 ? purposesOf[ti]! : [general], c.needs) ?? 'over';
-        const entry = { members: [c], cls, needs: c.needs };
-        grantedOrder.push(entry);
-        if (c.crewKey) pinnedCrew.set(c.crewKey, entry);
-        s.cls = cls;
-      }
+      const ti = c.tiers.length ? c.tiers[0]! : -1;
+      const cls = tryTake(c.parts, ti >= 0 ? purposesOf[ti]! : [general], c.needs) ?? 'over';
+      grantedOrder.push({ members: [c], cls, needs: c.needs });
+      s.cls = cls;
       s.granted = true;
       s.locked = true;
     } else if (ov.action === 'moveCarPark' && ov.carParkId) {
@@ -962,7 +928,7 @@ function applyDepartmentFloor(cands: Cand[], state: Map<EmployeeId, State>, tier
   const tierIdx = (p: Placement | undefined) => (p ? tiers.findIndex((t) => t.id === p.tierId) : -1);
   const movable = (c: Cand) => {
     const p = st(c).placements.find((x) => x.granted);
-    if (!p || st(c).locked || c.crewKey) return false;
+    if (!p || st(c).locked) return false;
     const t = tiers[tierIdx(p)];
     return !!t && !t.grantAll;
   };
@@ -1216,7 +1182,6 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
   const day = today(ctx);
   const poolById = new Map(ctx.pools.map((p) => [p.id, p]));
   const takenSpaces = new Set(ctx.grants.filter((g) => g.space && (g.endedOn ?? g.to) >= round.covers.from && g.from <= round.covers.to).map((g) => `${g.poolId}|${g.space}`));
-  const carpoolOffer = ctx.offers.find((o) => o.type === 'carpool');
   // Released spaces of the day, as the bookings leave them (a half reused, the other half free).
   const freeReleases = ctx.releases.filter((r) => r.date === date && !r.undoneAt && !r.rebookedBy && round.carParkIds.includes(r.carParkId));
   // Featured spaces of the day (K1): the ones nobody holds go first, a holder's release only once
@@ -1237,7 +1202,6 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
     }
   }
   const featuredRelIds = new Set([...featuredRel.values()].flat());
-  const crewSpace = new Map<string, string>();
   // Daily round: the general pool's spaces go first, released spaces only once those are used up.
   const poolLeft: Record<Part, number> = { am: round.capacity, pm: round.capacity };
 
@@ -1310,40 +1274,37 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       out.push({ request: decide(base, now, 'granted', p.sentence, { placement: p, inbox }), grants: [], bookings: [booking], releases });
       continue;
     }
-    // A crew is one the round grouped (same tier, one unit), not just partners who declared it.
-    const grouped = /(^|; )crew /.test(p.note ?? '');
-    const crew = grouped ? crewKeyOf(r)?.split('+') : undefined;
-    const shareKey = crew ? `${p.tierId}|${p.poolId}|${crew.join('+')}` : undefined;
-    let space = (shareKey ? crewSpace.get(shareKey) : undefined) ?? p.assigned?.space;
-    if (space && !takenSpaces.has(`${p.poolId}|${space}`)) {
-      takenSpaces.add(`${p.poolId}|${space}`);
-      if (shareKey) crewSpace.set(shareKey, space);
-    }
+    let space = p.assigned?.space;
+    if (space) takenSpaces.add(`${p.poolId}|${space}`);
     if (!space && pool?.namedSpaces) {
       space = pool.namedSpaces.find((x) => !takenSpaces.has(`${pool.id}|${x}`));
-      if (space) {
-        takenSpaces.add(`${pool.id}|${space}`);
-        if (shareKey) crewSpace.set(shareKey, space);
-      }
+      if (space) takenSpaces.add(`${pool.id}|${space}`);
     }
-    const price = crew && carpoolOffer ? priceFor(carpoolOffer, carParkId) : priceFor(versionFor(ctx, offer, r), carParkId);
+    const dueOn = round.kind === 'yearly' ? addDays(day, ctx.config.acceptWithinDays) : undefined;
+    const version = versionFor(ctx, offer, r);
+    // K2: a driver's request with a crew that has a riding passenger gets the carpool permit (carpool
+    // rate, no split) and the passengers their grants.
+    const crew = r.crewId ? ctx.crews?.find((c) => c.id === r.crewId) : undefined;
+    if (crew && aboard(crew).length) {
+      const res = grantCrew(r, version, crew, { id: `G-${round.id}-${r.employeeId}`, from: round.covers.from, to: round.covers.to, ...(carParkId ? { carParkId } : {}), ...(p.poolId ? { poolId: p.poolId } : {}), ...(space ? { space } : {}) }, ctx);
+      out.push({ ...res, request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }) });
+      continue;
+    }
+    const price = priceFor(version, carParkId);
     const grant: Grant = {
       id: `G-${round.id}-${r.employeeId}`,
       requestId: r.id,
       employeeId: r.employeeId,
       offerId: round.offerId,
-      kind: crew ? 'carpoolPermit' : 'permit',
+      kind: 'permit',
       from: round.covers.from,
       to: round.covers.to,
       ...(carParkId ? { carParkId } : {}),
       ...(p.poolId ? { poolId: p.poolId } : {}),
       ...(space ? { space } : {}),
-      // A crew shares one space and splits its price evenly (each member's grant carries its share).
-      ...(price !== undefined ? { priceChf: crew ? crewShares(crew, price).find((x) => x.employeeId === r.employeeId)?.priceShareChf ?? chf(price / crew.length) : chf(price) } : {}),
-      ...(crew ? { crew, ...(price !== undefined ? { crewShares: crewShares(crew, price) } : {}) } : {}),
+      ...(price !== undefined ? { priceChf: chf(price) } : {}),
       ...(p.assigned?.features.length ? { features: [...p.assigned.features] } : {}),
     };
-    const dueOn = round.kind === 'yearly' ? addDays(day, ctx.config.acceptWithinDays) : undefined;
     const ended = giveUp(r.employeeId, offer, round.covers.from, round.covers.to, ctx);
     out.push({
       request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }),

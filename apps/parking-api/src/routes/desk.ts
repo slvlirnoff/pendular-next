@@ -1,16 +1,19 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
 import { DECIDED, actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
-import type { Booking, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
+import type { Booking, CarpoolCrew, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays, monthOf } from '../util.js';
 import type { Handlers } from './router.js';
-import { forgetSaved } from '../saved.js';
 import { paretoFor, tripsFor } from '../saved.js';
-import { addressOfLabel, type PinWithLabel } from '@pareto/parking/contract';
-import { pendingPartners, remindPartners } from '../domain/carpool.js';
-import { afterAddressFix } from '../domain/address.js';
+import { carpool, pendingPassengers } from '../domain/carpool.js';
+import { moveHome } from '../domain/address.js';
 import { appealOf } from '@pareto/parking';
+import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
+import { lastEmployeeText } from '@pareto/parking/contract';
+
+/** Requests waiting on the employee go below the ones the desk can act on. */
+const waitsLast = (r: ParkingRequest) => (r.waitingOn === 'employee' ? 1 : 0);
 
 const DOC: Record<DocumentKind, [string, string]> = {
   disabilityCard: ['disability card', 'carte de handicap'],
@@ -25,8 +28,13 @@ function why(svc: Service, r: ParkingRequest): string {
   switch (r.inbox[0]) {
     case 'appeal': return `Appeal: ${r.appeal?.text.slice(0, 110) ?? ''}`;
     case 'proofToCheck': return r.proofs.length ? `${r.proofs.map((p) => p.fileName).join(', ')} uploaded` : 'Waiting for a document';
+    case 'addressChange': return 'The new address no longer meets the offer’s rules';
     case 'addressFailed': return `Address matched only to ${e.home.quality === 'failed' ? 'nothing' : 'the locality'} (${e.home.town || e.home.address})`;
-    case 'carpoolPartner': return `${r.carpool?.partners.filter((p) => p.confirmed).length ?? 0} of ${r.carpool?.partners.length ?? 0} partners confirmed`;
+    case 'carpoolPartner': {
+      const crew = r.crewId ? svc.db.get('crews', r.crewId) : undefined;
+      const ps = (crew?.passengers ?? []).filter((p) => p.state === 'confirmed' || p.state === 'invited');
+      return ps.length ? `${ps.filter((p) => p.state === 'confirmed').length} of ${ps.length} invited passengers confirmed` : 'No passenger invited yet';
+    }
     case 'quota': return 'Would go over the monthly quota of occasional days';
     case 'spotCheck': return 'Granted instantly, random check of the receipt';
     case 'tieAtCutOff': return 'Tie at the cut-off of its tier';
@@ -36,9 +44,20 @@ function why(svc: Service, r: ParkingRequest): string {
 }
 
 /** What the desk grants by hand: the offer's grant, whatever the rules or the pool say. */
-function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings: Booking[] } {
+function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings: Booking[]; ended?: Grant[]; crews?: CarpoolCrew[] } {
   const offer = svc.offerOf(r);
   const today = svc.today();
+  if (offer.type === 'carpool') {
+    // K2: only a passenger confirms a crew, never the desk; with one confirmed the desk may grant over capacity.
+    const crew = r.crewId ? svc.db.get('crews', r.crewId) : undefined;
+    if (!crew || !engine.aboard(crew).length) throw new HttpError(409, 'noPassenger', 'No passenger has confirmed yet: only a passenger can confirm');
+    const res = engine.runCarpool(r, svc.ctx([r]));
+    if (res.grants.length) return { grants: res.grants, bookings: [], ...(res.ended ? { ended: res.ended } : {}), ...(res.crews ? { crews: res.crews } : {}) };
+    const carParkId = r.carParkId ?? offer.carParkIds[0]!;
+    const pool = svc.db.all('pools').find((p) => p.carParkId === carParkId && p.category === 'carpool') ?? svc.db.all('pools').find((p) => p.carParkId === carParkId && p.category === 'yearly');
+    const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
+    return { ...engine.grantCrew(r, offer, crew, { from: period.from > today ? period.from : today, to: period.to, carParkId, ...(pool ? { poolId: pool.id } : {}) }, svc.ctx([r])) };
+  }
   if (r.dates?.length) {
     // First come where there is room; the desk grants over capacity in the occasional pool otherwise.
     const res = engine.runFirstCome(r, svc.ctx([r]));
@@ -56,17 +75,16 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
     const price = offer.price ? offer.price.byCarPark?.[carParkId] ?? offer.price.chf : undefined;
     return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId, ...(pool ? { poolId: pool.id } : {}), from: period.from > today ? period.from : today, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) }], bookings: [] };
   }
-  // Subsidies, budget, carpool: the instant process with the proofs taken as checked. Only the
-  // partners confirm a carpool (B2-04): `decide` refuses a grant while one has not answered.
+  // Subsidies, budget: the instant process with the proofs taken as checked.
   const checked: ParkingRequest = { ...r, proofs: r.proofs.map((p) => ({ ...p, ok: true })) };
   const res = engine.runInstant(checked, svc.ctx([checked]));
   if (res.grants.length) return { grants: res.grants, bookings: res.bookings };
   const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
-  const kind: Grant['kind'] = offer.type === 'mobilityBudget' ? 'budget' : offer.type === 'carpool' ? 'carpoolPermit' : 'subsidy';
+  const kind: Grant['kind'] = offer.type === 'mobilityBudget' ? 'budget' : 'subsidy';
   return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind, from: period.from > today ? period.from : today, to: offer.type === 'bikeSubsidy' ? addDays(today, 365 * 3 - 1) : period.to, ...(offer.subsidy?.fixedChf ?? offer.subsidy?.capChf ? { subsidyChf: offer.subsidy?.fixedChf ?? offer.subsidy?.capChf } : {}) }], bookings: [] };
 }
 
-const ALL_ACTIONS: DeskAction[] = ['grant', 'refuse', 'waitlist', 'askDocument', 'proofValid', 'proofInvalid', 'receiptOk', 'withdraw', 'upholdAppeal', 'rejectAppeal', 'allowOverQuota', 'refuseDays', 'remindPartner', 'fixAddress'];
+const ALL_ACTIONS: DeskAction[] = ['grant', 'refuse', 'waitlist', 'askDocument', 'proofValid', 'proofInvalid', 'receiptOk', 'withdraw', 'upholdAppeal', 'rejectAppeal', 'allowOverQuota', 'refuseDays', 'remindPartner', 'fixAddress', 'keepAfterMove'];
 
 const nameOfId = (svc: Service, id: string) => {
   const x = svc.db.get('employees', id);
@@ -145,14 +163,17 @@ const readBy = (r: ParkingRequest, svc: Service, by: string) => r.proofs.map((p)
 const checked = (r: ParkingRequest, svc: Service, by: string, ok: boolean, note?: string) => r.proofs.map((p) => (p.checkedAt && p.ok !== undefined ? p : { ...p, checkedAt: svc.now, checkedBy: by, ok, ...(note && !ok ? { checkNote: note } : {}) }));
 
 /** Applies one desk action to one request (already checked by `actionRefusal`); returns the Saved message. */
-async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by: string, body: DecideBody): Promise<TextRef> {
+export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by: string, body: DecideBody): Promise<TextRef> {
   const reason = body.reason?.trim();
   const offer = svc.offerOf(r);
   const drop = (x: InboxReason) => r.inbox.filter((y) => y !== x);
   switch (action) {
     case 'askDocument': {
       const d = DOC[body.document ?? 'other'];
-      svc.db.put('requests', { ...r, status: r.status === 'granted' ? 'granted' : 'needsCheck', inbox: r.inbox.includes('proofToCheck') || r.inbox.includes('spotCheck') ? r.inbox : [...r.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck'], history: [...r.history, { at: svc.now, by, kind: 'note', action, status: 'needsCheck', text: `Asked for: ${d[0]}${reason ? `. ${reason}` : ''}`, say: { key: 'askedFor', params: { document: body.document ?? 'other', reason: reason ?? '' } } }] });
+      const next: ParkingRequest = { ...r, status: r.status === 'granted' ? 'granted' : 'needsCheck', inbox: r.inbox.includes('proofToCheck') || r.inbox.includes('spotCheck') ? r.inbox : [...r.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck'], history: [...r.history, { at: svc.now, by, kind: 'note', action, status: 'needsCheck', text: `Asked for: ${d[0]}${reason ? `. ${reason}` : ''}`, say: { key: 'askedFor', params: { document: body.document ?? 'other', reason: reason ?? '' } } }] };
+      svc.db.put('requests', next);
+      // T18: the ask goes in the request's messages too, so the employee answers it there with the document.
+      postDeskMessage(svc, next, by, { kind: 'askDocument', document: body.document ?? 'other', body: reason ?? '' }, false);
       return doneText(action, undefined, { document: body.document ?? 'other' }, `Asked for a ${d[0]}`);
     }
     case 'grant':
@@ -186,6 +207,12 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
       }
       refuseNow(svc, r, by, reason!, action, { proofs });
       return doneText(action, 'refused', undefined, 'Proof not valid: refused');
+    }
+    case 'keepAfterMove': {
+      // T8: the desk read the note after the move and keeps the request or permit as it is.
+      const left = drop('addressChange');
+      svc.db.put('requests', { ...r, inbox: left, history: [...r.history, event(svc, by, action, r.status, reason)] });
+      return doneText(action, undefined, undefined, 'Kept as it is after the move');
     }
     case 'receiptOk':
       svc.db.put('requests', { ...r, proofs: checked(r, svc, by, true), inbox: drop('spotCheck'), history: [...r.history, event(svc, by, action, r.status, reason)] });
@@ -276,50 +303,59 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
     }
     case 'remindPartner': {
       // T3's rule: one reminder per partner every 24 h, whoever sends it (429 tooSoon otherwise).
-      const waiting = pendingPartners(r);
-      const next = remindPartners(svc, r, by);
-      const names = waiting.filter((p) => next.carpool?.partners.find((x) => x.employeeId === p.employeeId)?.remindedAt === svc.now).map((p) => nameOfId(svc, p.employeeId)).join(', ');
+      const waiting = pendingPassengers(svc, r);
+      carpool(svc).remind(r, by);
+      const crew = r.crewId ? svc.db.get('crews', r.crewId) : undefined;
+      const names = waiting.filter((p) => crew?.passengers.find((x) => x.employeeId === p.employeeId)?.remindedAt === svc.now).map((p) => nameOfId(svc, p.employeeId)).join(', ');
       return doneText(action, undefined, { names }, `Reminder sent to ${names}`);
     }
     case 'fixAddress': {
       const e = svc.employee(r.employeeId);
-      // Keep the full address picked in the search (street and number), not only the pin (B2-03).
-      const pin = body.location as PinWithLabel;
-      const picked = addressOfLabel(pin.label);
-      const next: Employee = { ...e, home: { ...e.home, ...(picked ?? {}), location: { lat: pin.lat, lon: pin.lon }, quality: 'exact', geocoder: 'desk' } };
-      svc.db.put('employees', next);
-      // Saved Paths trips and the Pareto comparison were asked from the old home (T9); as A6's pin move does.
-      forgetSaved(svc, e.id);
-      const rec = await svc.opts.commutes.forEmployee(next, svc.site(next.siteId));
-      if (rec) svc.db.put('commutes', rec);
-      // Every request of the person waiting on the address goes where its offer says (R2).
-      const variant = afterAddressFix(svc, e.id, by, r.id, event(svc, by, action, undefined, reason));
+      // The address picked in the search goes with the pin, so the house number is kept (B2-03, T8).
+      const pin = body.location!;
+      const text = body.address?.address?.trim() && body.address.town?.trim() ? { address: body.address.address.trim(), postcode: (body.address.postcode ?? '').trim(), town: body.address.town.trim() } : {};
+      // Saved trips forgotten, commute again, every request waiting on the address routed (R2), the others re-checked (T8).
+      const { variant } = await moveHome(svc, e, { ...e.home, ...text, location: { lat: pin.lat, lon: pin.lon }, quality: 'exact', geocoder: 'desk' }, by, { focus: r.id, event: event(svc, by, action, undefined, reason) });
       const fallback = { round: 'Address fixed: the request waits for its round', decide: 'Address fixed: decide the request now', granted: 'Address fixed: granted', refused: 'Address fixed: no longer eligible, refused', stays: 'Address fixed' }[variant];
       return doneText(action, variant, undefined, fallback);
     }
   }
 }
 
+/** The "why" of a request in the inbox only for a message: what the employee wrote. */
+function messageWhy(svc: Service, r: ParkingRequest): TextRef {
+  const excerpt = lastEmployeeText(threadOf(svc, r.id));
+  return { key: 'inbox.why.message', params: { excerpt }, fallback: `Message: ${excerpt}` };
+}
+
 export const deskRoutes: Handlers = {
+  'GET /api/desk/carpool/crews': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    return carpool(svc).deskCrews(query.get('siteId') ?? undefined);
+  },
   'GET /api/desk/inbox': ({ svc, who, query }) => {
     svc.deskRead(who);
     const site = query.get('siteId');
     const today = svc.today();
     const all = svc.db.all('requests');
+    // T18: a request is also here while an employee's message waits for the desk.
+    const msgs = messageCounts(svc, all, 'desk');
     const items: InboxItem[] = all
-      .filter((r) => (r.inbox.length > 0 && isLive(r)) || (r.inbox.length > 0 && r.status === 'granted'))
+      .filter((r) => (r.inbox.length > 0 && isLive(r)) || (r.inbox.length > 0 && r.status === 'granted') || (msgs.get(r.id)?.waitingOn === 'desk' && r.status !== 'cancelled'))
       .map((r) => ({ r, e: svc.employee(r.employeeId) }))
       .filter(({ e }) => !site || e.siteId === site)
-      .sort((a, b) => (a.r.dueOn ?? '9').localeCompare(b.r.dueOn ?? '9') || a.r.createdAt.localeCompare(b.r.createdAt))
+      .sort((a, b) => waitsLast(a.r) - waitsLast(b.r) || (a.r.dueOn ?? '9').localeCompare(b.r.dueOn ?? '9') || a.r.createdAt.localeCompare(b.r.createdAt))
       .map(({ r, e }) => {
         const offer = svc.offerOf(r);
+        const m = msgs.get(r.id);
         return {
           requestId: r.id,
           employee: { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId },
           offer: { id: r.offerId, name: offer.name },
           reasons: r.inbox,
-          whyText: whyText(r, why(svc, r)),
+          whyText: r.inbox.length ? whyText(r, why(svc, r)) : messageWhy(svc, r),
           standingText: standingText(r, offer, '', place(svc, r)),
+          ...(m ? { unread: m.unread, waitingOn: m.waitingOn } : {}),
           ...(r.dueOn ? { dueOn: r.dueOn } : {}),
           expectedActions: expectedActions(r.inbox),
           whatToCheck: whatToCheck(r.inbox),
@@ -339,12 +375,14 @@ export const deskRoutes: Handlers = {
       today,
       stats: {
         occupancyToday: { siteId: mainSite, used: cells.reduce((a, c) => a + c.granted + c.booked, 0), capacity: cells.reduce((a, c) => a + c.capacity, 0), releasedRebooked: svc.db.all('releases').filter((r) => r.date === today && r.rebookedBy && !r.undoneAt && carParks.includes(r.carParkId)).length },
-        openRequests: { total: open.length, needCheck: items.length, waitingForRound: open.filter((r) => r.status === 'submitted' && r.roundId && svc.db.get('rounds', r.roundId)?.status !== 'published').length },
+        // Waiting on the employee (T18): out of the count to act on, as from the due-soon flags.
+        openRequests: { total: open.length, needCheck: items.filter((i) => i.waitingOn !== 'employee').length, waitingForRound: open.filter((r) => r.status === 'submitted' && r.roundId && svc.db.get('rounds', r.roundId)?.status !== 'published').length },
         nextRound: daily ? { roundId: daily.id, name: daily.name, runsAt: daily.runsAt, requests: svc.roundRequests(daily).length, spaces: daily.capacity } : null,
         yearly: yearly ? { roundId: yearly.id, name: yearly.name, granted: yearly.result?.tiers.reduce((a, t) => a + t.granted, 0) ?? 0, waitlisted: yearly.result?.waitlist.length ?? 0, appealsOpen: all.filter((r) => r.appeal && r.status === 'needsCheck').length } : null,
       },
       items,
       groups: countGroups(items),
+      unreadMessages: [...msgs.values()].reduce((a, x) => a + x.unread, 0),
     };
   },
 
@@ -374,6 +412,9 @@ export const deskRoutes: Handlers = {
         out.rejected.push({ requestId: id, why: e.message });
         continue;
       }
+      // A decision answers the employee's messages too (T18); reminding partners does not.
+      if (action === 'remindPartner') syncWaiting(svc, id);
+      else deskDecided(svc, id);
       out.updated.push(svc.request(id));
       out.done!.push({ requestId: id, action, text });
     }

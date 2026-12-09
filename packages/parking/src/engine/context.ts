@@ -5,6 +5,7 @@
 import type { CommuteRecord } from '../fixtures.js';
 import type {
   Booking,
+  CarpoolCrew,
   CarPark,
   CompanyConfig,
   Employee,
@@ -35,6 +36,8 @@ export interface RuleSubject {
   checked: Partial<Record<RuleField, boolean>>;
   /** The request being decided, when there is one: its declared fields and carpool partners count. */
   request?: ParkingRequest;
+  /** The carpool crew of the request being decided (K2): its riding passengers count for `carpoolConfirmed`. */
+  crew?: CarpoolCrew;
   /** What the person holds, when the caller knows offer types; otherwise read from grant kinds. */
   holdings?: Partial<Record<HoldingField, boolean>>;
   /**
@@ -70,6 +73,8 @@ export interface ProcessContext {
   releases: Release[];
   /** Exclusivity groups: when given, a granted offer ends what the employee gives up. */
   groups?: ExclusivityGroup[];
+  /** Carpool crews (K2): a carpool request is granted with its crew. */
+  crews?: CarpoolCrew[];
   subject(employeeId: EmployeeId): RuleSubject;
 }
 
@@ -84,4 +89,6 @@ export interface ProcessResult {
   releases?: Release[];
   /** Grants this one ends (the other offer of an exclusivity group), with `endedOn` set. */
   ended?: Grant[];
+  /** Carpool crews the result changes (K2). */
+  crews?: CarpoolCrew[];
 }

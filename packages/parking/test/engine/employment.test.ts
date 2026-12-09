@@ -73,3 +73,27 @@ describe('employment dates', () => {
     expect(employedOn({}, '2020-01-01')).toBe(true);
   });
 });
+
+describe('carpool crews (K2 rules)', () => {
+  const cfg = { crewMin: 2, graceDays: 30, passengerOccasionalDays: 4, rideHomePerYear: 6, maxDetourMin: 10 } as unknown as Parameters<typeof leaverEffects>[5];
+  const driverGrant = grant({ id: 'GD', requestId: 'RD', employeeId: 'E-D', offerId: 'carpool', kind: 'carpoolPermit', crewId: 'C1', crewRole: 'driver', from: '2026-11-01' });
+  const passengerGrant = grant({ id: 'GP', requestId: 'RD', employeeId: 'E-P', offerId: 'carpool', kind: 'carpoolPermit', crewId: 'C1', crewRole: 'passenger', poolId: undefined, from: '2026-11-01' });
+  const crew = { id: 'C1', driverId: 'E-D', siteId: 's', permitRequestId: 'RD', grantId: 'GD', seats: 4, status: 'active' as const, createdAt: NOW, passengers: [{ employeeId: 'E-P', state: 'confirmed' as const, invitedAt: NOW, invitedVia: 'match' as const, joinedOn: '2026-11-01', grantId: 'GP' }] };
+  const state = { grants: [driverGrant, passengerGrant], requests: [], bookings: [], crews: [crew] };
+
+  it('a passenger who leaves leaves the crew: their grant ends, the driver left alone gets the grace period', () => {
+    const fx = leaverEffects({ id: 'E-P', employment: { to: '2026-12-18' } }, state, NOW, TODAY, 'system', cfg);
+    expect(fx.grants.map((g) => [g.id, g.endedOn])).toEqual([['GP', '2026-12-18']]);
+    expect(fx.crews[0]).toMatchObject({ status: 'grace', graceUntil: '2027-01-17' });
+    expect(fx.crews[0]!.passengers[0]).toMatchObject({ state: 'left', leftOn: '2026-12-18' });
+    // No space to hand on: a passenger holds none.
+    expect(fx.freed).toEqual([]);
+  });
+
+  it('a driver who leaves ends every passenger’s ride on the same day, and the space goes on', () => {
+    const fx = leaverEffects({ id: 'E-D', employment: { to: '2026-12-18' } }, state, NOW, TODAY, 'system', cfg);
+    expect(fx.grants.map((g) => [g.id, g.endedOn]).sort()).toEqual([['GD', '2026-12-18'], ['GP', '2026-12-18']]);
+    expect(fx.crews[0]!.endedOn).toBe('2026-12-18');
+    expect(fx.freed).toEqual([{ carParkId: 'cp', poolId: 'cp-yearly', from: '2026-12-19' }]);
+  });
+});

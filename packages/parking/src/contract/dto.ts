@@ -194,7 +194,12 @@ export interface DecideBody {
   days?: IsoDate[];
   /** For fixAddress: where the desk put the pin. */
   location?: LatLon;
+  /** For fixAddress: the address picked in the search with the pin (street and number kept, B2-03; T8 replaces R2's pin label). */
+  address?: AddressText;
 }
+
+/** Street with number, postcode and town, as typed or picked in the address search (T8). */
+export type AddressText = Pick<HomeAddress, 'address' | 'postcode' | 'town'>;
 
 export interface DecideResult {
   updated: ParkingRequest[];
@@ -446,9 +451,12 @@ export interface RefreshManyBody extends RefreshBody {
 /** Address changes for the desk (T8). */
 export interface AddressChangeDecideBody {
   approve: boolean;
+  /** Required to refuse: the employee reads it. */
   reason?: string;
   /** The desk moves the pin before approving. */
   location?: LatLon;
+  /** The desk corrects the address text (picked in the search) before approving. */
+  address?: AddressText;
 }
 
 /** CSV columns the desk maps once ("Map columns, saved for next upload"). */
@@ -546,6 +554,8 @@ export interface FixQueueItem {
 
 export interface LocationBody {
   location: LatLon;
+  /** The address picked in the search, kept with the pin (T8, B6-03: the town stayed the file's). */
+  address?: AddressText;
 }
 
 // ---------------------------------------------------------------------------------------------

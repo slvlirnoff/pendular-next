@@ -88,6 +88,7 @@ export function applyLeavers(seed: SeedFile, employment: EmploymentFile, now: st
   const today = now.slice(0, 10);
   for (const x of employment.employment) {
     if (!x.to) continue;
+    // The seed's leavers are in no crew (employmentPlan): no carpool config needed.
     const fx = leaverEffects({ id: x.employeeId, employment: { to: x.to } }, out, now, today);
     const swap = <T extends { id: string }>(list: T[], items: T[]) => {
       const by = new Map(items.map((i) => [i.id, i]));
