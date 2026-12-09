@@ -1,0 +1,197 @@
+/**
+ * Formats of the demo data in data/demo/ (plan, "What W0 fixes").
+ *
+ * The synthetic generator (data/demo/synth.ts) writes every file; the environment thread (W1)
+ * later replaces them with files of the same shape recorded from the live stack. Fields added
+ * later are optional. Every file says where it comes from in `source`.
+ */
+import type { CompareResult } from '@pareto/engine/types';
+import type { TripsAnswer } from '@pareto/paths/types';
+import type {
+  Booking,
+  CarPark,
+  ClockTime,
+  Company,
+  DeskUser,
+  Employee,
+  EmployeeId,
+  ExclusivityGroup,
+  Grant,
+  IsoDate,
+  IsoDateTime,
+  LatLon,
+  Offer,
+  ParkingRequest,
+  PersonaId,
+  Release,
+  Round,
+  RoundPolicy,
+  SavedRule,
+  Segment,
+  Site,
+  SiteId,
+  SpacePool,
+  SurveyAnswer,
+  TimeWindow,
+} from './types.js';
+
+/** "synthetic": made up by data/demo/synth.ts; "recorded": from the live stack (W1). */
+export type FixtureSource = 'synthetic' | 'recorded';
+
+export interface FixtureHeader {
+  source: FixtureSource;
+  /** When and with what it was made: generator version, or data release and timetable year. */
+  generatedAt: IsoDateTime;
+  generator: string;
+  /** Free notes, e.g. the timetable year or the MOTIS data release of a recording. */
+  notes?: string;
+}
+
+/** data/demo/company.json: the demo client and how it is set up. */
+export interface CompanyFile extends FixtureHeader {
+  company: Company;
+  sites: Site[];
+  carParks: CarPark[];
+  pools: SpacePool[];
+  offers: Offer[];
+  exclusivityGroups: ExclusivityGroup[];
+  roundPolicies: RoundPolicy[];
+  savedRules: SavedRule[];
+  deskUsers: DeskUser[];
+  /** The demo's "today": the clock starts here (Tuesday 9 December 2026). */
+  demoToday: IsoDate;
+}
+
+/** data/demo/employees.json: the staff list, as the desk would upload it after geocoding. */
+export interface EmployeesFile extends FixtureHeader {
+  companyId: string;
+  employees: Employee[];
+  /** The six personas, by the role they play in the demo story. */
+  personas: Record<PersonaId, EmployeeId>;
+}
+
+/** Ways to commute a commute record has figures for. */
+export type CommuteMode = 'pt' | 'car' | 'bike' | 'ebike' | 'parkRail' | 'walk';
+
+export interface ModeFigures {
+  /** Door to door at the site's arrival window, typical trip. */
+  minutes: number;
+  /** PT changes (0 for street modes). */
+  changes: number;
+  /** One way, km travelled (not straight line). */
+  km: number;
+  /** Full yearly cost for the person: passes, fuel and wear, parking; CHF. */
+  yearlyChf: number;
+  co2KgPerYear: number;
+}
+
+/**
+ * data/demo/commutes.json: one record per employee and site (a new type; what Prism gives per
+ * person, plus Pareto's yearly cost and CO2). Read by rules, tiers, finders and the screens.
+ */
+export interface CommuteRecord {
+  employeeId: EmployeeId;
+  siteId: SiteId;
+  arrivalWindow: TimeWindow;
+  /** Straight line, home to site. */
+  homeKm: number;
+  /** null when the mode does not apply (walk over 45 min, no P+Rail station near). */
+  modes: Record<CommuteMode, ModeFigures | null>;
+  /** PT door-to-door time over car door-to-door time. */
+  ptCarRatio: number;
+  segment: Segment;
+  /** First PT arrival at the site in the morning; null when there is none. */
+  firstPtArrival: ClockTime | null;
+  /** Climb on the way, metres (home to site; the climb home is in `bikeClimbHomeM`). */
+  bikeClimbM: number;
+  bikeClimbHomeM?: number;
+  /** P+Rail: the station the car is left at and the drive to it. */
+  parkRail?: { station: string; driveMin: number; location: LatLon } | null;
+  /** Simplified car route for carpool matching: [lon, lat] pairs, under ~30 points. */
+  carRoute: { coordinates: [number, number][]; km: number; minutes: number };
+  /** Hectare of the home (LV95 corner key as Prism names it: e*100000+n in 100 m units). */
+  hectare?: number;
+}
+
+export interface CommutesFile extends FixtureHeader {
+  /** The timetable year and the date the figures are for. */
+  timetableYear: number;
+  referenceDate: IsoDate;
+  records: CommuteRecord[];
+}
+
+/**
+ * data/demo/hectares-<site>.json: Prism's layers for one site, cut to what the insights map
+ * (A9) shows. Columns, one entry per hectare, same order in every column.
+ */
+export interface HectaresFile extends FixtureHeader {
+  siteId: SiteId;
+  arrivalWindow: TimeWindow;
+  cellM: 100;
+  /** Hectares within this distance of the site. */
+  radiusKm: number;
+  /** LV95 centre of each hectare. */
+  e: number[];
+  n: number[];
+  /** Residents (STATPOP), for the "everyone" layer. */
+  residents: number[];
+  /** Door-to-door minutes from the hectare to the site; -1 = not reachable within the limit. */
+  pt: number[];
+  car: number[];
+  bike: number[];
+  ebike: number[];
+  parkRail: number[];
+  /** Fare zone count from the hectare, and the yearly pass price for it (CHF). */
+  zones: number[];
+  passChf: number[];
+  /** P+Rail and P+R car parks shown as cards ("saves 5 min"). */
+  parks: { id: string; name: string; lat: number; lon: number; kind: 'parkRail' | 'cityParkRide'; spaces?: number; savesMin?: number }[];
+}
+
+/** data/demo/trips/<persona>-<date>.json: a Paths answer for the persona's home to their site. */
+export interface TripFile extends FixtureHeader {
+  persona: PersonaId;
+  employeeId: EmployeeId;
+  date: IsoDate;
+  /** What was asked: arrive by the site's window start. */
+  query: { from: LatLon; to: LatLon; time: string; arriveBy: boolean };
+  answer: TripsAnswer;
+}
+
+/** data/demo/pareto/<persona>.json: Pareto's comparison for the persona. */
+export interface ParetoFile extends FixtureHeader {
+  persona: PersonaId;
+  employeeId: EmployeeId;
+  result: CompareResult;
+}
+
+/**
+ * data/demo/seed.json: a light starting state so the screens show something before the parking
+ * API (W3) simulates a year of history: requests, grants, the 2027 yearly round, a few weeks of
+ * bookings and releases, survey answers. W3 replaces it with its own seed.
+ */
+export interface SeedFile extends FixtureHeader {
+  requests: ParkingRequest[];
+  grants: Grant[];
+  rounds: Round[];
+  bookings: Booking[];
+  releases: Release[];
+  survey: SurveyAnswer[];
+}
+
+/** Every fixture, loaded. Trips and comparisons are keyed by persona (and date). */
+export interface Fixtures {
+  company: CompanyFile;
+  employees: EmployeesFile;
+  commutes: CommutesFile;
+  seed: SeedFile;
+  /** Loaded on demand: they are large or many. */
+  hectares(siteId: SiteId): Promise<HectaresFile | null>;
+  trip(persona: PersonaId, date: IsoDate): Promise<TripFile | null>;
+  pareto(persona: PersonaId): Promise<ParetoFile | null>;
+}
+
+/** The demo dates trips are recorded for: the demo's today and the next working day. */
+export const DEMO_DATES: IsoDate[] = ['2026-12-09', '2026-12-10'];
+
+export const PERSONAS: PersonaId[] = ['badPt', 'couldSwitch', 'reducedMobility', 'earlyShift', 'carpool', 'cyclist'];
