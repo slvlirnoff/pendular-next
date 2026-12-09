@@ -8,28 +8,32 @@
  */
 import { useState } from 'react';
 import type { Lang } from '@pareto/parking';
+import { fmtDateTime } from '@pareto/parking/format';
 import type { RefreshResult, RefreshWhat } from '@pareto/parking/contract';
 import { useApi } from '../api.js';
 import { useI18n, type T } from '../i18n.js';
-
-const LOCALE: Record<Lang, string> = { fr: 'fr-CH', de: 'de-CH', it: 'it-CH', en: 'en-CH' };
 
 export interface Freshness {
   fetchedAt?: string;
   source?: 'saved' | 'live';
 }
 
-/** "9 Dec 2026, 13:25" in Zurich time. */
+/** "9 Dec 2026, 13:25" in Zurich time (always with the year: it says how old the data is). */
 export function formatFetchedAt(iso: string, lang: Lang): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' }).format(d);
+  return fmtDateTime(iso, lang, { year: true });
 }
 
-/** The line saying how old the data is, or that there is none. */
-export function dataAgeText(data: Freshness | null | undefined, lang: Lang, t: T): string {
+/**
+ * The line saying how old the data is, or that there is none. Against the demo clock (R4): data
+ * fetched after the demo's now (live, on the real clock) says "Fetched live", with no time that
+ * would be later than the demo's.
+ */
+export function dataAgeText(data: Freshness | null | undefined, lang: Lang, t: T, demoNow?: string | null): string {
   if (!data) return t('c.data.missing');
   if (!data.fetchedAt) return t('c.data.saved');
+  if (demoNow && Date.parse(data.fetchedAt) > Date.parse(demoNow)) return t('c.data.liveNow');
   return t(data.source === 'live' ? 'c.data.liveAt' : 'c.data.savedOn', { date: formatFetchedAt(data.fetchedAt, lang) });
 }
 
@@ -62,7 +66,7 @@ const recent = (key: string): State => {
  * refreshes the list (desk only).
  */
 export function DataAge({ employeeId, employeeIds, what, dates, data, label, style }: { employeeId?: string; employeeIds?: string[]; what: RefreshWhat[]; dates?: string[]; data: Freshness | null | undefined; /** Replaces the age line (a list has no one age). */ label?: string; style?: React.CSSProperties }) {
-  const { client, mock, refresh } = useApi();
+  const { client, mock, refresh, demoNow } = useApi();
   const { t, lang } = useI18n();
   const ids = employeeIds ?? (employeeId ? [employeeId] : []);
   const key = `${ids.join(',')}|${what.join(',')}|${(dates ?? []).join(',')}`;
@@ -88,7 +92,7 @@ export function DataAge({ employeeId, employeeIds, what, dates, data, label, sty
   const note = offlineNow ? t('c.data.offline') : state.kind === 'done' ? (state.problem ?? t('c.data.updated')) : state.kind === 'failed' ? t('c.data.error', { message: state.message }) : null;
   return (
     <div className="pd-k pd-data-age" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', ...style }} aria-live="polite">
-      <span>{label ?? dataAgeText(data, lang, t)}</span>
+      <span>{label ?? dataAgeText(data, lang, t, demoNow)}</span>
       {ids.length && !offlineNow ? (
         <button type="button" className="pd-btn" style={{ minHeight: 28, padding: '4px 10px', fontSize: 12 }} disabled={state.kind === 'busy'} onClick={run}>
           {state.kind === 'busy' ? t('c.data.refreshing') : data || label ? t('c.data.refresh') : t('c.data.fetch')}

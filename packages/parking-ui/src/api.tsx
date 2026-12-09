@@ -4,6 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createClient, type Api, type CallArgs, type ParkingClient, type RouteKey } from '@pareto/parking/contract';
+import { setFormatToday } from '@pareto/parking/format';
 import { isMockMode, mockFetch } from './mock.js';
 
 interface ApiValue {
@@ -14,6 +15,8 @@ interface ApiValue {
   /** Bumped after a change, so loaded views refresh. */
   version: number;
   refresh(): void;
+  /** The demo clock's now (null until loaded): dates print their year against it, data ages compare to it (R4). */
+  demoNow: string | null;
 }
 
 const Ctx = createContext<ApiValue | null>(null);
@@ -32,7 +35,22 @@ export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser
     },
     [storageKey],
   );
-  const value = useMemo(() => ({ client, mock, user, setUser, version, refresh: () => setVersion((v) => v + 1) }), [client, mock, user, setUser, version]);
+  const [demoNow, setDemoNow] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    client.call('GET /api/demo/clock', {}).then(
+      (c) => {
+        if (!live) return;
+        setFormatToday(c.now);
+        setDemoNow(c.now);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, version]);
+  const value = useMemo(() => ({ client, mock, user, setUser, version, refresh: () => setVersion((v) => v + 1), demoNow }), [client, mock, user, setUser, version, demoNow]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

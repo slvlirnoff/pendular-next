@@ -29,9 +29,10 @@ import {
 } from './common.js';
 import type { ProcessContext, ProcessResult } from './context.js';
 import { addYears, at, eachDate, isWeekend, nextWorkingDay, offsetOf } from './dates.js';
-import { freeIn, occupancy } from './occupancy.js';
+import { freeIn, occupancy, poolFreeSpaces } from './occupancy.js';
 import { evaluate } from './rules.js';
 import { each, L, num } from './text.js';
+import { fmtChf } from '../format.js';
 
 const NOT_ELIGIBLE = L('Pas accessible', 'Not eligible', 'Nicht berechtigt', 'Non ammesso');
 const TO_CHECK = L(
@@ -168,10 +169,10 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
       const amount = chf(Math.min((pass * pct) / 100, cap));
       grant = { ...base, kind: 'subsidy', subsidyChf: amount };
       extra = {
-        fr: `CHF ${num(amount, 0, 'fr')} par an pour votre abonnement`,
-        en: `CHF ${num(amount, 0, 'en')} a year towards your pass`,
-        de: `CHF ${num(amount, 0, 'de')} pro Jahr an Ihr Abonnement`,
-        it: `CHF ${num(amount, 0, 'it')} all’anno per il suo abbonamento`,
+        fr: `${fmtChf(amount)} par an pour votre abonnement`,
+        en: `${fmtChf(amount)} a year towards your pass`,
+        de: `${fmtChf(amount)} pro Jahr an Ihr Abonnement`,
+        it: `${fmtChf(amount)} all’anno per il suo abbonamento`,
       };
       break;
     }
@@ -261,10 +262,10 @@ function release(request: ParkingRequest, offer: Offer, ctx: ProcessContext): Pr
   const when = ctx.settings.releaseCreditOnlyWhenRebooked;
   const n = out.length;
   const sentence: Localized = {
-    fr: `Libéré : ${n} jour${n > 1 ? 's' : ''}. Crédit de CHF ${credit} par jour${when ? ' si quelqu’un y parque' : ''}.`,
-    en: `Released: ${n} day${n > 1 ? 's' : ''}. Credit CHF ${credit} a day${when ? ' if someone parks there' : ''}.`,
-    de: `Freigegeben: ${n} Tag${n > 1 ? 'e' : ''}. Gutschrift CHF ${credit} pro Tag${when ? ', wenn jemand dort parkiert' : ''}.`,
-    it: `Liberato: ${n} giorn${n > 1 ? 'i' : 'o'}. Credito CHF ${credit} al giorno${when ? ' se qualcuno parcheggia' : ''}.`,
+    fr: `Libéré : ${n} jour${n > 1 ? 's' : ''}. Crédit de ${fmtChf(credit)} par jour${when ? ' si quelqu’un y parque' : ''}.`,
+    en: `Released: ${n} day${n > 1 ? 's' : ''}. Credit ${fmtChf(credit)} a day${when ? ' if someone parks there' : ''}.`,
+    de: `Freigegeben: ${n} Tag${n > 1 ? 'e' : ''}. Gutschrift ${fmtChf(credit)} pro Tag${when ? ', wenn jemand dort parkiert' : ''}.`,
+    it: `Liberato: ${n} giorn${n > 1 ? 'i' : 'o'}. Credito ${fmtChf(credit)} al giorno${when ? ' se qualcuno parcheggia' : ''}.`,
   };
   return { request: decide(request, ctx.now, 'granted', sentence), grants: [], bookings: [], releases: out };
 }
@@ -373,8 +374,10 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
     for (const cp of carParks) {
       const pool = poolsOf(ctx, [cp], category)[0];
       if (!pool) continue;
-      const ctxNow = { ...ctx, bookings: [...ctx.bookings, ...bookings] };
-      if (freeIn(occupancy(cp, d, d, ctxNow), pool.id, d, parts as Part[]) > 0) {
+      const ctxNow = { ...ctx, bookings: [...ctx.bookings, ...bookings], releases: [...releases.values()] };
+      // The occasional pool's own spaces: released ones sit in its capacity but go last.
+      const free = pool.category === 'occasional' ? poolFreeSpaces([cp], d, part, ctxNow) : freeIn(occupancy(cp, d, d, ctxNow), pool.id, d, parts as Part[]);
+      if (free > 0) {
         placed = { id, employeeId: request.employeeId, carParkId: cp, poolId: pool.id, date: d, part, status: 'granted', requestId: request.id, createdAt: ctx.now };
         break;
       }

@@ -1,12 +1,8 @@
-import type { Lang } from '@pareto/parking';
+import { fmtChf, type Lang } from '@pareto/parking';
 
-const LOCALE: Record<Lang, string> = { fr: 'fr-CH', de: 'de-CH', it: 'it-CH', en: 'en-CH' };
-
-/** "CHF 1,480" in the page's language; negatives with a true minus; optional sign and unit. */
-export function formatChf(v: number, lang: Lang, opts: { sign?: boolean; decimals?: number } = {}): string {
-  const n = new Intl.NumberFormat(LOCALE[lang], { minimumFractionDigits: opts.decimals ?? 0, maximumFractionDigits: opts.decimals ?? 0 }).format(Math.abs(v));
-  const s = v < 0 ? '−' : opts.sign && v > 0 ? '+' : '';
-  return `${s}CHF ${n}`;
+/** "CHF 1’480" in every language (Swiss style, R4); negatives with a true minus; optional sign. */
+export function formatChf(v: number, _lang: Lang, opts: { sign?: boolean; decimals?: number } = {}): string {
+  return fmtChf(v, { decimals: opts.decimals ?? 0, ...(opts.sign ? { sign: true } : {}) });
 }
 
 export function Money({ chf, lang, sign, per }: { chf: number; lang: Lang; sign?: boolean; per?: string }) {

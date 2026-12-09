@@ -25,6 +25,7 @@ import {
 import { daysByMode } from '../insights/modalSplit.js';
 import { scope3Rows } from '../insights/scope3.js';
 import type { CarPark, Company, EmployeeId, FinderId, IsoDate, MainMode, PoolCategory, Site, SpacePool, Weekday } from '../types.js';
+import { fmtChf, ratioUsable } from '../format.js';
 
 /** Parking figures for the year, from the engine (occupancy), releases, the waitlist and the ledger. */
 export interface ParkingStats {
@@ -178,7 +179,7 @@ export function buildReportData(ri: ReportInput): ReportData {
     const people = ctx.people.filter((p) => p.employee.siteId === s.id);
     const view = insightsView(s.id, input);
     const msSite = modalSplit(input, { siteId: s.id });
-    const ratios = people.map((p) => p.commute?.ptCarRatio).filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
+    const ratios = people.map((p) => p.commute?.ptCarRatio).filter(ratioUsable); // 9.99 = no usable PT: not a ratio (R4)
     const centre = view.cells.length ? siteLv95(s) : null;
     return {
       siteId: s.id,
@@ -292,10 +293,10 @@ export function buildReportData(ri: ReportInput): ReportData {
   const measures: ReportData['measures'] = [
     { id: 'paidParking', name: 'Paid parking permits', holders: active.filter((g) => g.kind === 'permit').length, chfYear: fin.get('permitFee') ?? null, note: 'Allocated in tiers: need first, then an open tier ranked by alternatives' },
     { id: 'carpool', name: 'Carpool permits (one space a crew, price split)', holders: active.filter((g) => g.kind === 'carpoolPermit').length, chfYear: null, note: 'Crews share one space' },
-    { id: 'ptSubsidy', name: 'PT subsidy', holders: active.filter((g) => offerType(g.offerId) === 'ptSubsidy').length, chfYear: fin.get('ptSubsidy') ?? null, note: `${ri.company.settings.ptSubsidyPct}% of the pass, cap CHF ${ri.company.settings.ptSubsidyCapChf}` },
+    { id: 'ptSubsidy', name: 'PT subsidy', holders: active.filter((g) => offerType(g.offerId) === 'ptSubsidy').length, chfYear: fin.get('ptSubsidy') ?? null, note: `${ri.company.settings.ptSubsidyPct}% of the pass, cap ${fmtChf(ri.company.settings.ptSubsidyCapChf)}` },
     { id: 'bikeSubsidy', name: 'Bike subsidy', holders: active.filter((g) => offerType(g.offerId) === 'bikeSubsidy').length, chfYear: fin.get('bikeSubsidy') ?? null, note: 'Purchase subsidy, 3 years' },
     { id: 'mobilityBudget', name: 'Mobility budget', holders: active.filter((g) => g.kind === 'budget').length, chfYear: fin.get('mobilityBudget') ?? null, note: 'Instead of a permit' },
-    { id: 'releaseCredit', name: 'Credit for released spaces', holders: (ri.company.settings.releaseCreditOnlyWhenRebooked ? ri.parking?.releases.rebooked : ri.parking?.releases.released) ?? 0, chfYear: fin.get('releaseCredit') ?? null, note: `CHF ${ri.company.settings.releaseCreditChf} a released day${ri.company.settings.releaseCreditOnlyWhenRebooked ? ' that someone rebooks' : ''}` },
+    { id: 'releaseCredit', name: 'Credit for released spaces', holders: (ri.company.settings.releaseCreditOnlyWhenRebooked ? ri.parking?.releases.rebooked : ri.parking?.releases.released) ?? 0, chfYear: fin.get('releaseCredit') ?? null, note: `${fmtChf(ri.company.settings.releaseCreditChf)} a released day${ri.company.settings.releaseCreditOnlyWhenRebooked ? ' that someone rebooks' : ''}` },
   ];
 
   const fteAll = fte || 1;

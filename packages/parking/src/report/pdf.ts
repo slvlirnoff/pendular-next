@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import type { SplitPart } from '../contract/dto.js';
 import { MODE_NAMES, type ReportData } from './data.js';
+import { fmtChf, fmtNumber } from '../format.js';
 
 export const REPORT_SECTIONS = [
   'Cover',
@@ -67,8 +68,9 @@ const SEGMENT_NAME = { goodPt: 'Good PT', cycling: 'Cycling distance', noAlterna
 const PAGE = { w: 595.28, h: 841.89, m: 50 } as const;
 const W = PAGE.w - 2 * PAGE.m;
 
-const nf = (n: number, d = 0) => n.toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/,/g, "'");
-const chf = (n: number) => `CHF ${nf(Math.round(n))}`;
+// One format with the screens (R4): "1’000", "CHF 1’000".
+const nf = (n: number, d = 0) => fmtNumber(n, d);
+const chf = (n: number) => fmtChf(Math.round(n), { decimals: 0 });
 const pct = (n: number, d = 0) => `${nf(n, d)}%`;
 
 type Doc = InstanceType<typeof PDFDocument>;
@@ -355,7 +357,7 @@ function summary(w: Writer) {
       : `${nf(d.totals.spaces)} spaces for ${nf(d.totals.fte)} FTE.`,
   ]);
   w.h2('Coverage');
-  w.p(`${nf(d.totals.surveyed)} of ${nf(d.totals.headcount)} staff answered this year's mobility survey (${pct((d.totals.surveyed / (d.totals.headcount || 1)) * 100)}); the others take the shares of similar colleagues. ${nf(d.totals.withAddress)} home addresses were routed. Section 11 gives the method and the data quality.`);
+  w.p(`${nf(d.totals.surveyed)} of ${nf(d.totals.headcount)} staff answered this year's mobility survey (${pct(d.split.coverage.surveyedPct, 1)}); the others take the shares of similar colleagues. ${nf(d.totals.withAddress)} home addresses were routed. Section 11 gives the method and the data quality.`);
 }
 
 function scope(w: Writer) {
@@ -515,7 +517,7 @@ function co2(w: Writer) {
       ['Total', `${nf(d.co2.total, 1)} t CO2e (life cycle); ${nf(d.co2.totalDirect, 1)} t CO2e direct only. No offsets netted.`],
       ['Method', 'Distance-based: one-way routed km x 2 x days a year by mode x factor per person-km'],
       ['Factors', `${d.factorVersion}, GWP100a`],
-      ['Data', `Survey (${pct((d.totals.surveyed / (d.totals.headcount || 1)) * 100)} answered), HR file, routed home addresses`],
+      ['Data', `Survey (${pct(d.split.coverage.surveyedPct, 1)} answered), HR file, routed home addresses`],
       ['Primary data', `${pct(d.co2.bySource.surveyed, 1)} of tonnes from surveyed staff, ${pct(d.co2.bySource.extrapolated, 1)} extrapolated, ${pct(d.co2.bySource.modelled, 1)} modelled`],
       ['Base year', `${d.baseYear}; recalculated when headcount or the boundary changes by more than 5%, or the factor version changes`],
       ['Bridge to base year', d.baseYear === d.year ? 'Starts next year (headcount, mode shift, distance, factors)' : `From ${d.baseYear}`],

@@ -13,6 +13,7 @@ import { fieldLabel } from '../lib/rules.js';
 import { arriveBy, pathsLink } from '../lib/paths.js';
 import { DocSelect, ReasonPill } from './Inbox.js';
 import { ProofViewer } from '../components/ProofViewer.js';
+import { fmtRatio } from '@pareto/parking';
 
 const MODES: CommuteMode[] = ['car', 'pt', 'parkRail', 'ebike', 'bike', 'walk'];
 
@@ -279,7 +280,7 @@ function Evidence({ d, site }: { d: Detail; site: Site | undefined }) {
       </div>
       <div className="dk-facts">
         <span>
-          {fieldLabel('ptCarRatio', lang)} <b>{fmtNum(c.ptCarRatio, lang, 2)}</b>
+          {fieldLabel('ptCarRatio', lang)} <b>{fmtRatio(c.ptCarRatio, lang, 2)}</b>
         </span>
         <span>
           {fieldLabel('homeKm', lang)} <b>{fmtNum(c.homeKm, lang, 1)} km</b>

@@ -57,6 +57,7 @@ import { addDays } from './dates.js';
 import { lotteryNumber } from './lottery.js';
 import { evaluate, fieldValue, formatValue, passes } from './rules.js';
 import { each, L, num } from './text.js';
+import { fmtRatio } from '../format.js';
 
 /** Notes the engine writes on placements (desk-facing, English); sentences key off them. */
 export const NOTE = {
@@ -157,7 +158,7 @@ function displayKey(k: RankKey | undefined, v: number | string | null, lang: Lan
   if (!k || v === null) return '–';
   if (k.field === 'requestedAt') return String(v).slice(0, 16).replace('T', ' ');
   if (k.field === 'score') return v;
-  if (k.field === 'ptCarRatio' && typeof v === 'number') return v.toFixed(2);
+  if (k.field === 'ptCarRatio' && typeof v === 'number') return fmtRatio(v, lang, 2);
   return formatValue(k.field as RuleField, v, lang);
 }
 

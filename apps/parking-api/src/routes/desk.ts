@@ -1,7 +1,7 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
 import { actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
-import { engine, occasionalFree } from '../domain/engine.js';
+import { dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays, monthOf } from '../util.js';
 import type { Handlers } from './router.js';
@@ -91,7 +91,8 @@ function quotaDays(svc: Service, r: ParkingRequest): QuotaDay[] {
   const ctx = svc.ctx();
   return (r.dates ?? []).map((date) => {
     const q = svc.quota(r.employeeId, monthOf(date));
-    return { date, used: q.used, limit: q.perMonth ?? 0, free: occasionalFree(date, cps, ctx) };
+    // The same count as the employee's Book screen: pools plus open releases (R4).
+    return { date, used: q.used, limit: q.perMonth ?? 0, free: dailyCapacity(date, cps, ctx, r.part ?? 'full') };
   });
 }
 

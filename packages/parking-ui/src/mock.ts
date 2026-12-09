@@ -45,7 +45,12 @@ export async function loadBrowserFixtures(): Promise<Fixtures> {
 export function mockFetch(): FetchLike {
   let api: Promise<ReturnType<typeof createFixtureApi>> | null = null;
   return async (url, init) => {
-    api ??= loadBrowserFixtures().then((fx) => createFixtureApi(fx));
+    // The API's own starting state (seed.json and its year of history), so mock mode shows the
+    // API's numbers (R4); lazy, it only loads in mock mode.
+    api ??= loadBrowserFixtures().then(async (fx) => {
+      const { seedFileOf } = await import('../../../apps/parking-api/src/seed.js');
+      return createFixtureApi(fx, { seed: seedFileOf(fx) });
+    });
     return fixtureFetch(await api)(url, init);
   };
 }

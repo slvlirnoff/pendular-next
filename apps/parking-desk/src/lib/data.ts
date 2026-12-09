@@ -1,5 +1,5 @@
 /** Desk-wide lookups the screens share: names, the signed-in desk user, pools; and running an action. */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Api, CallArgs, RouteKey } from '@pareto/parking/contract';
 import type { CompanySetup } from '@pareto/parking/contract';
 import { useApi, useI18n, useRoute } from '@pareto/parking-ui';
@@ -10,13 +10,32 @@ export function useNames(): Record<string, string> {
   return useStaff().names;
 }
 
-/** Names and the departments of the staff list, from one load. */
+/**
+ * Names and the departments of the whole staff list. The API serves at most 500 rows a page, so
+ * every page is loaded: with one page, people after the 500th showed as bare ids (R4, B8-01).
+ */
 export function useStaff(): { names: Record<string, string>; departments: string[] } {
-  const res = useRoute('GET /api/employees', { query: { pageSize: 100000 } });
+  const { client, user, version } = useApi();
+  const [rows, setRows] = useState<{ id: string; name: string; department: string }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const all: { id: string; name: string; department: string }[] = [];
+      for (let page = 1; page < 100; page++) {
+        const r = await client.call('GET /api/employees', { query: { pageSize: 500, page } });
+        all.push(...r.rows);
+        if (r.rows.length === 0 || all.length >= r.total) break;
+      }
+      if (live) setRows(all);
+    })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [client, user, version]);
   return useMemo(() => {
-    if (res.state !== 'ok') return { names: {}, departments: [] };
-    return { names: Object.fromEntries(res.data.rows.map((r) => [r.id, r.name])), departments: [...new Set(res.data.rows.map((r) => r.department))].sort() };
-  }, [res]);
+    if (!rows) return { names: {}, departments: [] };
+    return { names: Object.fromEntries(rows.map((r) => [r.id, r.name])), departments: [...new Set(rows.map((r) => r.department))].sort() };
+  }, [rows]);
 }
 
 /** Choices for the rules on sites, departments and grades. */

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { href, LangSwitch, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
+import { href, LangSwitch, MockBanner, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { useAction } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateTime } from './lib/format.js';
@@ -153,7 +153,6 @@ export function App() {
           <span className="pd-k">
             {t('d.switchTo')} <a href={meUrl()}>{t('d.employeeView')}</a>
           </span>
-          {mock ? <span className="pd-banner">{t('c.mock')}</span> : null}
           <span className="pd-k" style={{ fontSize: 10 }}>
             {t('c.credit')}
             <br />
@@ -162,6 +161,7 @@ export function App() {
         </div>
       </nav>
       <main className="desk-main">
+        <MockBanner />
         <ReadOnlyBanner />
         {screen({ rest })}
       </main>

@@ -8,6 +8,7 @@ import { DEFAULT_INSIGHTS_OPTIONS, FINDER_IDS, FINDER_NAMES, finderCondition, in
 import { type Service, badRequest, isPermitGrant, notFound, dateParam, yearParam } from '../service.js';
 import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
+import { fmtChf } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
@@ -102,8 +103,8 @@ function financeView(svc: Service, month: string): FinanceView {
       }
       case 'occasionalFee': return `${ls.length} days and half days`;
       case 'visitorCharge': return `${ls.length} visits`;
-      case 'releaseCredit': return `${ls.length} released days${svc.settings.releaseCreditOnlyWhenRebooked ? ', rebooked' : ''}, CHF ${svc.settings.releaseCreditChf}`;
-      case 'ptSubsidy': return `${people} people, ${svc.settings.ptSubsidyPct}% of the pass, cap CHF ${svc.settings.ptSubsidyCapChf}`;
+      case 'releaseCredit': return `${ls.length} released days${svc.settings.releaseCreditOnlyWhenRebooked ? ', rebooked' : ''}, ${fmtChf(svc.settings.releaseCreditChf)}`;
+      case 'ptSubsidy': return `${people} people, ${svc.settings.ptSubsidyPct}% of the pass, cap ${fmtChf(svc.settings.ptSubsidyCapChf)}`;
       case 'bikeSubsidy': return `${ls.length} purchases`;
       case 'mobilityBudget': return `${people} people`;
       case 'rentedSpaces': return ls.map((l) => l.basis).join(', ');
@@ -193,7 +194,9 @@ export const reportRoutes: Handlers = {
       // Fewer spaces: the permits of those with the best PT go first, and they take the PT subsidy.
       const n = Math.round((permits.length * Math.abs(body.spacesPct)) / 100);
       if (body.spacesPct < 0) {
-        const ranked = permits.map((g) => ({ g, ratio: svc.commuteOf(svc.employee(g.employeeId))?.ptCarRatio ?? 99 })).sort((a, b) => a.ratio - b.ratio).slice(0, n);
+        // Reduced-mobility holders keep their space whatever the count (need tier, R4 B8-01).
+        const needs = (g: (typeof permits)[number]) => engine.fieldValue('reducedMobility', svc.subject(g.employeeId)) === true || svc.db.get('pools', g.poolId ?? '')?.category === 'reducedMobility';
+        const ranked = permits.filter((g) => !needs(g)).map((g) => ({ g, ratio: svc.commuteOf(svc.employee(g.employeeId))?.ptCarRatio ?? 99 })).sort((a, b) => a.ratio - b.ratio).slice(0, n);
         out.permitsLost = ranked.length;
         for (const { g } of ranked) {
           const r = svc.commuteOf(svc.employee(g.employeeId));

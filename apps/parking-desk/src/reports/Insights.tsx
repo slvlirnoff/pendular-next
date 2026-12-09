@@ -8,6 +8,7 @@ import { useRt } from './i18n.js';
 import { InsightsMap } from './InsightsMap.js';
 import { BLUE_RAMP, LAYER_BOUNDS, SEGMENT_COLOR, type PrismLayer } from './model.js';
 import { CardHead, Field, Swatch, Toggle } from './parts.js';
+import { fmtRatio } from '@pareto/parking';
 
 /** The finder asked for in the address ("#/insights/lausanne-hq?finder=couldSwitch"), from A10's gap link. */
 function finderFromHash(): FinderId | null {
@@ -235,7 +236,7 @@ function Shuttles({ v, settings }: { v: InsightsView; settings: CompanySettings 
 }
 
 function Reach({ v }: { v: InsightsView }) {
-  const { t } = useRt();
+  const { t, lang } = useRt();
   const shown = [...v.ptCarRatioByDepartment].sort((a, b) => b.ratio - a.ratio);
   const max = Math.max(2, ...shown.map((d) => d.ratio));
   return (
@@ -269,7 +270,7 @@ function Reach({ v }: { v: InsightsView }) {
             <span className="pd-bar">
               <span style={{ width: `${(d.ratio / max) * 100}%`, background: 'var(--accent)' }} />
             </span>
-            <span className="num">{d.ratio.toFixed(2)}×</span>
+            <span className="num">{fmtRatio(d.ratio, lang, 2)}</span>
           </div>
         ))}
       </div>
