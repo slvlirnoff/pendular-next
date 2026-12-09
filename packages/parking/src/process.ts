@@ -34,7 +34,8 @@ export {
 } from './engine/rules.js';
 
 // Processes
-export { DESK_REVIEW_WORKING_DAYS, promoteWaitlist, runDeskReview, runFirstCome, runInstant } from './engine/processes.js';
+export { crewShares } from './engine/common.js';
+export { DESK_REVIEW_WORKING_DAYS, carpoolCrew, promoteWaitlist, runDeskReview, runFirstCome, runInstant } from './engine/processes.js';
 
 // Tiered rounds, daily round, publish, what-if
 export {

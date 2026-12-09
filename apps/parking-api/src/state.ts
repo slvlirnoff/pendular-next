@@ -71,6 +71,16 @@ export interface RoundHistory {
   previous: RoundResult | null;
 }
 
+/** An uploaded proof file (T11): who owns it and what it is; the bytes are in the FileBlobs. */
+export interface FileRecord {
+  id: string;
+  employeeId: EmployeeId;
+  fileName: string;
+  mimeType: 'application/pdf' | 'image/jpeg' | 'image/png';
+  sizeBytes: number;
+  uploadedAt: IsoDateTime;
+}
+
 /** Every collection and the type of its documents. */
 export interface Collections {
   employees: Employee;
@@ -91,6 +101,7 @@ export interface Collections {
   roundHistory: RoundHistory;
   savedTrips: SavedTrip;
   savedPareto: SavedPareto;
+  files: FileRecord;
 }
 
 export type CollectionName = keyof Collections;
@@ -114,6 +125,7 @@ export const COLLECTIONS: CollectionName[] = [
   'roundHistory',
   'savedTrips',
   'savedPareto',
+  'files',
 ];
 
 /** The key of a document in its collection. */

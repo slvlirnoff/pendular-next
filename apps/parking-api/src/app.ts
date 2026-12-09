@@ -20,6 +20,8 @@ import { employeeRoutes } from './routes/employees.js';
 import { reportRoutes } from './routes/reports.js';
 import { meRoutes } from './routes/me.js';
 import { stubRoutes } from './routes/stubs.js';
+import { fileRoutes, serveFile } from './routes/files.js';
+import { memoryBlobs } from './files/blobs.js';
 
 export const VERSION = '0.2.0';
 
@@ -56,9 +58,9 @@ export async function openApp(fixtures: Fixtures, opts: AppOptions = {}): Promis
 
 function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi {
   const store = opts.store ?? memoryStore();
-  const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures) }, db ?? undefined);
+  const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures), files: opts.files ?? memoryBlobs() }, db ?? undefined);
   svc.db.commit();
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes };
   const app = new Hono();
 
   // One write at a time, so each request's changes reach the store whole and in order.
@@ -98,6 +100,23 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       }
     });
   const directSave: Saver = async (writes) => writes();
+  // T11: a proof file's bytes, outside the JSON contract. Desk or owner only; the demo identity
+  // comes from X-Demo-User, or ?as= so a plain link (new tab) works too.
+  app.get('/api/files/:id', async (c) => {
+    try {
+      const f = await serveFile(svc, c.req.header(DEMO_USER_HEADER) ?? c.req.query('as'), c.req.param('id'));
+      const name = f.fileName.replace(/["\\\r\n]/g, '_');
+      return c.body(f.bytes as Uint8Array<ArrayBuffer>, 200, {
+        'content-type': f.mimeType,
+        'content-length': String(f.bytes.length),
+        'content-disposition': `${c.req.query('download') ? 'attachment' : 'inline'}; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.fileName)}`,
+        'cache-control': 'private, no-store',
+        'x-content-type-options': 'nosniff',
+      });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
 
   for (const route of ROUTES) {
     const fn = handlers[route.key] as ((c: Call<RouteKey>) => unknown) | undefined;
@@ -143,6 +162,6 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
 
 /** Routes of the contract the API has no handler for (none, a test checks it). */
 export function missingRoutes(): RouteKey[] {
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes };
   return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset');
 }

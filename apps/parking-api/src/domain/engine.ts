@@ -26,7 +26,8 @@ export const engine = {
   occupancy: W2.occupancy,
 };
 
-export const activeOn = (g: Grant, d: IsoDate) => g.from <= d && g.to >= d && (!g.endedOn || g.endedOn > d);
+/** A grant running on a date: `endedOn` is the last day it runs, as in the engine. */
+export const activeOn = (g: Grant, d: IsoDate) => g.from <= d && d <= (g.endedOn ?? g.to);
 
 /** Occasional spaces nobody booked on a day at these car parks (both halves free). */
 export function occasionalFree(date: IsoDate, carParkIds: string[], ctx: ProcessContext): number {

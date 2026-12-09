@@ -1,27 +1,34 @@
-import { useState } from 'react';
-import type { DocumentKind, Employee, Site } from '@pareto/parking';
-import type { DeskDecision, RequestDetail as Detail } from '@pareto/parking/contract';
+import { useState, type ReactNode } from 'react';
+import type { DeskAction, DocumentKind, Employee, LatLon, Proof, Site } from '@pareto/parking';
+import { isPermitOffer, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
-import { DataAge, formatChf, href, Show, StatusChip, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataAge, formatChf, href, Show, StatusChip, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany, useNames, useReadOnly } from '../lib/data.js';
-import { fmtDate, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
+import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
+import { actionHint, askedLine, cardOrder, needsReason, OTHER_DECISIONS, tr, type ActionContext, type CardId } from '../lib/task.js';
+import { AddressSearch } from '../components/AddressSearch.js';
+import { PinMap } from '../components/DeskMap.js';
 import { fieldLabel } from '../lib/rules.js';
 import { arriveBy, pathsLink } from '../lib/paths.js';
 import { DocSelect, ReasonPill } from './Inbox.js';
+import { ProofViewer } from '../components/ProofViewer.js';
 
 const MODES: CommuteMode[] = ['car', 'pt', 'parkRail', 'ebike', 'bike', 'walk'];
 
-/** A2: one request with everything needed to decide it. */
+/** A2: one request: the task it needs (what was asked, why, what to check, the actions that fit), then the evidence. */
 export function RequestDetail({ id }: { id: string }) {
   const res = useRoute('GET /api/requests/:id', { params: { id } });
-  return <Show res={res}>{(d) => <DetailBody d={d} />}</Show>;
+  // The Saved message outlives the reload that follows a decision.
+  const [saved, setSaved] = useState<{ id: string; lines: string[] } | null>(null);
+  return <Show res={res}>{(d) => <DetailBody d={d} saved={saved?.id === id ? saved.lines : null} onSaved={(lines) => setSaved({ id, lines })} />}</Show>;
 }
 
-function DetailBody({ d }: { d: Detail }) {
+function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; onSaved(lines: string[]): void }) {
   const { t, l, lang } = useI18n();
   const company = useCompany();
   const names = useNames();
+  const deskNames = useDeskNames();
   const offers = useRoute('GET /api/offers', {});
   const offerName = (oid: string) => (offers.state === 'ok' ? l(offers.data.offers.find((o) => o.id === oid)?.name) || oid : oid);
   const { request: r, employee: e } = d;
@@ -30,7 +37,23 @@ function DetailBody({ d }: { d: Detail }) {
   const carPark = company?.carParks.find((c) => c.id === r.carParkId);
   const reason0 = r.inbox[0];
   const round = useRoute('GET /api/rounds', {});
-  const roundName = r.roundId && round.state === 'ok' ? l(round.data.find((x) => x.id === r.roundId)?.name) : r.roundId;
+  const roundRow = r.roundId && round.state === 'ok' ? round.data.find((x) => x.id === r.roundId) : undefined;
+  const roundName = roundRow ? l(roundRow.name) : r.roundId;
+  const inOpenRound = !!roundRow && roundRow.status !== 'published';
+  const cards: Record<CardId, ReactNode> = {
+    proofs: <Declared key="proofs" d={d} names={names} />,
+    appeal: r.appeal ? (
+      <section key="appeal" className="pd-card">
+        <h2 style={{ marginBottom: 8 }}>{t('d.request.appeal')}</h2>
+        <p style={{ margin: 0, lineHeight: 1.5 }}>“{r.appeal.text}”</p>
+        {r.appeal.proofs.length ? <ProofList proofs={r.appeal.proofs} /> : null}
+      </section>
+    ) : null,
+    placement: d.placement && d.request.roundId ? <PlacementCard key="placement" d={d} roundId={d.request.roundId} /> : null,
+    evidence: <Evidence key="evidence" d={d} site={site} />,
+    pareto: <ParetoCard key="pareto" employeeId={e.id} />,
+    paths: <PathsCheck key="paths" e={e} site={site} />,
+  };
 
   return (
     <>
@@ -45,7 +68,6 @@ function DetailBody({ d }: { d: Detail }) {
           <span className="pd-k">
             {[
               t('d.request.asked', { date: fmtDate(r.createdAt, lang, 0) }),
-              r.placement ? l(r.placement.sentence) : null,
               r.appeal ? t('d.request.appealSent', { date: fmtDate(r.appeal.at, lang) }) : null,
               roundName ? t('d.request.inRound', { round: roundName }) : null,
             ]
@@ -61,6 +83,8 @@ function DetailBody({ d }: { d: Detail }) {
           {r.dueOn ? <span className="pd-k">{t('d.request.due', { date: fmtDate(r.dueOn, lang) })}</span> : null}
         </span>
       </header>
+
+      <TaskCard d={d} carParkName={carPark?.name} inOpenRound={inOpenRound} saved={saved} onSaved={onSaved} />
 
       <div className="dk-split">
         <div style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
@@ -97,57 +121,66 @@ function DetailBody({ d }: { d: Detail }) {
                   <span>{r.plate ?? e.declared.plates?.join(', ')}</span>
                 </>
               ) : null}
-              {carPark ? (
-                <>
-                  <span className="pd-k">{t('d.request.carPark')}</span>
-                  <span>{carPark.name}</span>
-                </>
-              ) : null}
-              {r.period ? (
-                <>
-                  <span className="pd-k">{t('d.request.period')}</span>
-                  <span>
-                    {fmtDate(r.period.from, lang, 0)} – {fmtDate(r.period.to, lang, 0)}
-                  </span>
-                </>
-              ) : null}
-              {r.dates?.length ? (
-                <>
-                  <span className="pd-k">{t('d.request.days')}</span>
-                  <span>
-                    {r.dates.map((x) => fmtDate(x, lang)).join(', ')} {r.part && r.part !== 'full' ? `(${t(`d.part.${r.part}`)})` : ''}
-                  </span>
-                </>
-              ) : null}
             </div>
           </section>
-
-          <Declared d={d} names={names} />
-
-          {r.appeal ? (
-            <section className="pd-card">
-              <h2 style={{ marginBottom: 8 }}>{t('d.request.appeal')}</h2>
-              <p style={{ margin: 0, lineHeight: 1.5 }}>“{r.appeal.text}”</p>
-              {r.appeal.proofs.length ? (
-                <div className="pd-k" style={{ marginTop: 10 }}>
-                  {t('d.request.attachment')}: {r.appeal.proofs.map((p) => p.fileName).join(', ')}
-                </div>
-              ) : null}
-            </section>
-          ) : null}
-
-          <History d={d} names={names} offerName={offerName} />
+          <History d={d} names={names} deskNames={deskNames} offerName={offerName} />
         </div>
 
         <div style={{ flex: '2 1 460px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-          <Evidence d={d} site={site} />
-          <ParetoCard employeeId={e.id} />
-          <PathsCheck e={e} site={site} />
-          {d.placement && d.request.roundId ? <PlacementCard d={d} roundId={d.request.roundId} /> : null}
-          <DecisionCard d={d} carParkName={carPark?.name} />
+          {cardOrder(reason0).map((c) => cards[c])}
         </div>
       </div>
     </>
+  );
+}
+
+/** Desk user id to name, for the history ("by Claire Dubois", not "by desk-mobility"). */
+function useDeskNames(): Record<string, string> {
+  const res = useRoute('GET /api/demo/users', {});
+  return res.state === 'ok' ? Object.fromEntries(res.data.desk.map((u) => [u.id, u.name])) : {};
+}
+
+/** The task card shows the full proof viewer (T11) when checking a document is the task. */
+function viewerInTask(d: Detail): boolean {
+  const reasons = d.task?.reasons ?? [];
+  const hasProofs = d.request.proofs.length > 0 || (d.request.appeal?.proofs.length ?? 0) > 0;
+  return hasProofs && (reasons.includes('proofToCheck') || reasons.includes('spotCheck') || reasons.includes('appeal'));
+}
+
+/** Proofs with what the desk checks: the file, the amount, the document's date and period. */
+function ProofList({ proofs }: { proofs: Proof[] }) {
+  const { t, lang } = useI18n();
+  const { user } = useApi();
+  // A plain link sends no X-Demo-User header: the API takes the demo user from ?as= (T11).
+  const link = (u: string) => (u.startsWith('/api/') ? `${u}?as=${encodeURIComponent(user)}` : u);
+  return (
+    <ul style={{ margin: '8px 0 0', paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {proofs.map((p) => (
+        <li key={p.id}>
+          {t(`d.doc.${p.kind}`)}: {p.fileUrl ? <a href={link(p.fileUrl)} target="_blank" rel="noreferrer">{p.fileName}</a> : <span title={t('d.task.noFile')}>{p.fileName}</span>}{' '}
+          <span className="pd-k">
+            {[
+              fmtDate(p.uploadedAt, lang),
+              p.amountChf !== undefined ? `${t('d.task.amount')} ${formatChf(p.amountChf, lang)}` : null,
+              p.documentDate ? t('d.task.docDate', { date: fmtDate(p.documentDate, lang, 0) }) : null,
+              p.coversPeriod ? t('d.task.covers', { from: fmtDate(p.coversPeriod.from, lang, 0), to: fmtDate(p.coversPeriod.to, lang, 0) }) : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>{' '}
+          {p.checkedAt ? (
+            <span className="pd-pill" style={{ background: p.ok ? 'var(--success-tint)' : 'var(--signal-tint)', color: p.ok ? 'var(--success)' : 'var(--signal)' }}>
+              {p.ok ? t('d.request.proofOk') : t('d.request.proofBad')}
+            </span>
+          ) : (
+            <span className="pd-pill" style={{ background: 'var(--signal-tint)', color: 'var(--signal)' }}>
+              {t('d.request.proofToCheck')}
+            </span>
+          )}
+          {p.checkNote ? <div className="pd-k">{p.checkNote}</div> : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -160,7 +193,8 @@ function Declared({ d, names }: { d: Detail; names: Record<string, string> }) {
   if (dec.dependants !== undefined) rows.push([t('d.request.dependants'), String(dec.dependants)]);
   if (dec.businessCarUse !== undefined) rows.push([t('d.request.businessCar'), dec.businessCarUse ? t('d.yes') : t('d.no')]);
   if (r.carpool) rows.push([t('d.request.partners'), r.carpool.partners.map((p) => `${names[p.employeeId] ?? p.employeeId} ${p.confirmed ? '✓' : `(${t('d.request.notConfirmed')})`}`).join(', ')]);
-  if (rows.length === 0 && r.proofs.length === 0) return null;
+  const readOnly = useReadOnly();
+  if (rows.length === 0 && r.proofs.length === 0 && !r.appeal?.proofs.length) return null;
   return (
     <section className="pd-card">
       <h2 style={{ marginBottom: 10 }}>{t('d.request.declared')}</h2>
@@ -171,24 +205,7 @@ function Declared({ d, names }: { d: Detail; names: Record<string, string> }) {
           ))}
         </div>
       ) : null}
-      {r.proofs.length ? (
-        <ul style={{ margin: 0, paddingLeft: 18 }}>
-          {r.proofs.map((p) => (
-            <li key={p.id}>
-              {t(`d.doc.${p.kind}`)}: {p.fileName} <span className="pd-k">{fmtDate(p.uploadedAt, lang)}</span>{' '}
-              {p.checkedAt ? (
-                <span className="pd-pill" style={{ background: p.ok ? 'var(--success-tint)' : 'var(--signal-tint)', color: p.ok ? 'var(--success)' : 'var(--signal)' }}>
-                  {p.ok ? t('d.request.proofOk') : t('d.request.proofBad')}
-                </span>
-              ) : (
-                <span className="pd-pill" style={{ background: 'var(--signal-tint)', color: 'var(--signal)' }}>
-                  {t('d.request.proofToCheck')}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {viewerInTask(d) ? (r.proofs.length ? <ProofList proofs={r.proofs} /> : null) : r.proofs.length || r.appeal?.proofs.length ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} /> : null}
     </section>
   );
 }
@@ -463,16 +480,16 @@ function PlacementCard({ d, roundId }: { d: Detail; roundId: string }) {
   );
 }
 
-function History({ d, names, offerName }: { d: Detail; names: Record<string, string>; offerName(id: string): string }) {
-  const { t, lang } = useI18n();
-  const who = (by: string) => (by === 'system' ? t('d.request.system') : names[by] ?? by);
+function History({ d, names, deskNames, offerName }: { d: Detail; names: Record<string, string>; deskNames: Record<string, string>; offerName(id: string): string }) {
+  const { t, l, lang } = useI18n();
+  const who = (by: string) => (by === 'system' ? t('d.request.system') : deskNames[by] ?? names[by] ?? by);
   return (
     <section className="pd-card">
       <h2 style={{ marginBottom: 8 }}>{t('d.request.history')}</h2>
       <ol className="dk-history">
         {d.request.history.map((h, i) => (
           <li key={i}>
-            <span className="pd-k">{fmtDateTime(h.at, lang)}</span> {t(`d.event.${h.kind}`)}
+            <span className="pd-k">{fmtDateTime(h.at, lang)}</span> {h.action ? t(`d.act.${h.action}`) : t(`d.event.${h.kind}`)}
             {h.status ? ` (${t(`d.status.${h.status}`)})` : ''} · {who(h.by)}
             {h.text ? <div className="pd-k">{h.text}</div> : null}
           </li>
@@ -481,10 +498,25 @@ function History({ d, names, offerName }: { d: Detail; names: Record<string, str
       {d.related.length ? (
         <>
           <h3 style={{ fontSize: 13, margin: '12px 0 6px' }}>{t('d.request.related')}</h3>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
+          <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
             {d.related.map((x) => (
               <li key={x.id}>
-                <a href={href('requests', x.id)}>{offerName(x.offerId)}</a> · {t(`d.status.${x.status}`)} <span className="pd-k">{fmtDate(x.createdAt, lang, 0)}</span>
+                <a href={href('requests', x.id)}>{offerName(x.offerId)}</a> · {t(`d.status.${x.status}`)}{' '}
+                <span className="pd-k">
+                  {[
+                    t('d.task.relatedAsked', { date: fmtDate(x.createdAt, lang, 0) }),
+                    x.period ? `${fmtDate(x.period.from, lang, 0)} – ${fmtDate(x.period.to, lang, 0)}` : null,
+                    x.dates?.length ? x.dates.map((y) => fmtDate(y, lang)).join(', ') : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+                {x.decision ? (
+                  <div className="pd-k">
+                    {l(x.decision.sentence)}
+                    {x.decision.reason && !l(x.decision.sentence).includes(x.decision.reason) ? ` (${x.decision.reason})` : ''}
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -494,53 +526,182 @@ function History({ d, names, offerName }: { d: Detail; names: Record<string, str
   );
 }
 
-/** Grant, refuse, ask for a document, waitlist; the reason is what the employee reads. */
-function DecisionCard({ d, carParkName }: { d: Detail; carParkName: string | undefined }) {
-  const { t, l } = useI18n();
+/**
+ * The task card on top of A2: what was asked, why it is here, what to check, and only the
+ * actions that fit the reason; the older four decisions wait behind "Other decision". A request
+ * with nothing to do shows only those.
+ */
+function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; carParkName: string | undefined; inOpenRound: boolean; saved: string[] | null; onSaved(lines: string[]): void }) {
+  const { t, l, lang } = useI18n();
+  const company = useCompany();
   const readOnly = useReadOnly();
+  const inbox = useRoute('GET /api/desk/inbox', {});
   const { run, busy, error } = useAction();
   const [reason, setReason] = useState('');
   const [doc, setDoc] = useState<DocumentKind>(d.offer.documents[0] ?? 'other');
-  const [last, setLast] = useState<string | null>(null);
+  const [days, setDays] = useState<Set<string>>(new Set(d.task?.quotaDays?.map((q) => q.date) ?? []));
+  const [pin, setPin] = useState<LatLon | null>(d.employee.home.location ?? null);
   const r = d.request;
-  const decide = async (decision: DeskDecision) => {
-    const res = await run('POST /api/desk/decide', { body: { requestIds: [r.id], decision, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(decision === 'askDocument' ? { document: doc } : {}) } });
-    if (res) setLast(res.rejected.length ? res.rejected.map((x) => x.why).join(' ') : t('d.request.decided', { decision: t(`d.decision.${decision}`) }));
+  const task = d.task;
+  const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
+  const ctx: ActionContext = { inOpenRound, permitOffer: isPermitOffer(d.offer), ...(task ? { task } : {}), ...(carParkName ? { carParkName } : task?.appealCapacity?.carParkId ? { carParkName: cpName(task.appealCapacity.carParkId) } : {}) };
+  const next = inbox.state === 'ok' ? inbox.data.items.find((i) => i.requestId !== r.id) : undefined;
+
+  const decide = async (decision: DeskAction, extra: { days?: string[]; location?: LatLon } = {}) => {
+    const res = await run('POST /api/desk/decide', { body: { requestIds: [r.id], decision, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(decision === 'askDocument' ? { document: doc } : {}), ...extra } });
+    if (res) {
+      onSaved([...(res.done ?? []).map((x) => tr(t, x.text)), ...res.rejected.map((x) => x.why)]);
+      setReason('');
+    }
   };
+  const button = (a: DeskAction, primary: boolean, extra?: { days?: string[]; location?: LatLon }, disabled = false) => {
+    const hint = actionHint(a, ctx);
+    const blocked = needsReason(a) && !reason.trim();
+    return (
+      <span key={a} style={{ display: 'inline-flex', flexDirection: 'column', gap: 2, maxWidth: 260 }}>
+        <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          {a === 'askDocument' ? <DocSelect value={doc} onChange={setDoc} /> : null}
+          <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={blocked ? t('d.request.needReason') : undefined} onClick={() => void decide(a, extra)}>
+            {a === 'grant' && carParkName ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
+          </button>
+        </span>
+        {hint ? (
+          <span className="pd-k" style={{ fontSize: 12 }}>
+            {t(hint.key, hint.params)}
+            {needsReason(a) ? ` · ${t('d.task.reasonNeeded')}` : ''}
+          </span>
+        ) : null}
+      </span>
+    );
+  };
+  const expected = task?.expectedActions ?? [];
+  const primary = expected.filter((a) => a !== 'fixAddress' && a !== 'allowOverQuota' && a !== 'refuseDays');
+  const other = OTHER_DECISIONS.filter((a) => !expected.includes(a));
+  const reasonBox = (
+    <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span className="pd-k">{t('d.task.reason', { name: d.employee.firstName })}</span>
+      <textarea className="dk-input" rows={2} value={reason} placeholder={t('d.request.reasonPh')} onChange={(e) => setReason(e.target.value)} disabled={readOnly} />
+    </label>
+  );
+  const fallback = company?.sites.find((s) => s.id === d.employee.siteId)?.location ?? { lat: 46.52, lon: 6.63 };
+
   return (
-    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <h2>{t('d.request.decision')}</h2>
+    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderLeft: task ? '4px solid var(--accent)' : undefined }} aria-labelledby="task">
+      <h2 id="task">{task ? t('d.task.title', { reason: task.reasons.map((x) => t(`d.reason.${x}`)).join(', ') }) : t('d.task.decision')}</h2>
+      {task ? (
+        <>
+          <div className="dk-dl">
+            <span className="pd-k">{t('d.task.asked')}</span>
+            <span>{askedLine(task.asked, t, lang, cpName, (n) => formatChf(n, lang))}</span>
+            <span className="pd-k">{t('d.task.why')}</span>
+            <span>{tr(t, task.whyText)}</span>
+          </div>
+          <div>
+            <b>{t('d.task.check')}</b>
+            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              {task.whatToCheck.map((c) => (
+                <li key={c.key}>{tr(t, c)}</li>
+              ))}
+            </ul>
+          </div>
+          {task.appealCapacity ? (
+            <p className="dk-note" style={{ margin: 0 }}>
+              {t('d.task.appealCap', { n: task.appealCapacity.reserveFree, carPark: task.appealCapacity.carParkId ? cpName(task.appealCapacity.carParkId) : '–', w: task.appealCapacity.waitlistLength })}
+            </p>
+          ) : null}
+          {viewerInTask(d) ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} /> : null}
+          {task.quotaDays?.length ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <table className="pd-table" style={{ maxWidth: 560 }}>
+                <thead>
+                  <tr>
+                    <th style={{ width: 32 }} />
+                    <th>{t('d.task.quotaDay')}</th>
+                    <th className="num">{t('d.task.quotaUsed')}</th>
+                    <th className="num">{t('d.task.quotaFree')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {task.quotaDays.map((q) => (
+                    <tr key={q.date}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={t('d.task.quotaPick', { date: fmtDate(q.date, lang) })}
+                          checked={days.has(q.date)}
+                          onChange={(e) => {
+                            const n = new Set(days);
+                            if (e.target.checked) n.add(q.date);
+                            else n.delete(q.date);
+                            setDays(n);
+                          }}
+                        />
+                      </td>
+                      <td>{fmtDateLong(q.date, lang)}</td>
+                      <td className="num" style={q.used >= q.limit ? { color: 'var(--signal)', fontWeight: 600 } : undefined}>
+                        {q.used} / {q.limit}
+                      </td>
+                      <td className="num" style={q.free === 0 ? { color: 'var(--signal)', fontWeight: 600 } : undefined}>
+                        {q.free}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {reasonBox}
+              <span style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                {button('allowOverQuota', true, { days: [...days] }, days.size === 0)}
+                {button('refuseDays', false, { days: [...days] }, days.size === 0)}
+                {days.size === 0 ? <span className="pd-k">{t('d.task.quotaNone')}</span> : null}
+              </span>
+            </div>
+          ) : null}
+          {expected.includes('fixAddress') ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span className="pd-k">{t('d.task.pin')}</span>
+              <AddressSearch label={t('d.addr.search')} value={`${d.employee.home.address}, ${d.employee.home.postcode} ${d.employee.home.town}`} onPick={(h) => setPin({ lat: h.lat, lon: h.lon })} />
+              <PinMap at={d.employee.home.location ?? fallback} value={pin} onMove={setPin} />
+              <span>{button('fixAddress', true, pin ? { location: pin } : {}, !pin)}</span>
+            </div>
+          ) : null}
+          {primary.length ? (
+            <>
+              {task.quotaDays?.length || !primary.some(needsReason) ? null : reasonBox}
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>{primary.map((a, i) => button(a, i === 0))}</div>
+            </>
+          ) : null}
+        </>
+      ) : (
+        <p className="pd-k" style={{ margin: 0 }}>
+          {t('d.task.none')}
+        </p>
+      )}
       {r.decision ? (
         <p className="dk-note" style={{ margin: 0 }}>
           {t('d.request.lastDecision', { outcome: t(`d.status.${r.decision.outcome}`) })}: {l(r.decision.sentence)}
         </p>
       ) : null}
-      <label htmlFor="reason" className="pd-k">
-        {t('d.request.reasonShown', { name: d.employee.firstName })}
-      </label>
-      <textarea id="reason" className="dk-input" rows={3} value={reason} placeholder={t('d.request.reasonPh')} onChange={(e) => setReason(e.target.value)} disabled={readOnly} />
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" className="pd-btn pri" disabled={busy || readOnly} onClick={() => decide('grant')}>
-          {carParkName ? t('d.request.grantAt', { name: carParkName }) : t('d.decide.grant')}
-        </button>
-        <button type="button" className="pd-btn" disabled={busy || readOnly || !reason.trim()} title={reason.trim() ? undefined : t('d.request.needReason')} onClick={() => decide('refuse')}>
-          {t('d.decide.refuse')}
-        </button>
-        <button type="button" className="pd-btn" disabled={busy || readOnly} onClick={() => decide('waitlist')}>
-          {t('d.decide.waitlist')}
-        </button>
-        <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <DocSelect value={doc} onChange={setDoc} />
-          <button type="button" className="pd-btn" disabled={busy || readOnly} onClick={() => decide('askDocument')}>
-            {t('d.decide.askDocument')}
-          </button>
-        </span>
-      </div>
+      <details open={!task}>
+        <summary style={{ cursor: 'pointer' }}>{t('d.task.other')}</summary>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+          <span className="pd-k">{t('d.task.otherHint')}</span>
+          {task && (primary.some(needsReason) || task.quotaDays?.length) ? null : reasonBox}
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>{other.map((a) => button(a, false))}</div>
+        </div>
+      </details>
       {readOnly ? <span className="pd-k">{t('d.readOnly')}</span> : null}
-      {last ? (
-        <p className="dk-note" role="status" style={{ margin: 0 }}>
-          {last} <a href={href('inbox')}>{t('d.request.back')}</a>
-        </p>
+      {saved ? (
+        <div className="dk-note" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <b>{t('d.saved')}</b>
+          {saved.map((x, i) => (
+            <span key={i}>{x}</span>
+          ))}
+          <span>
+            {next ? <a href={href('requests', next.requestId)}>{t('d.task.next', { name: next.employee.name })}</a> : null}
+            {next ? ' · ' : ''}
+            <a href={href('inbox')}>{t('d.request.back')}</a>
+          </span>
+        </div>
       ) : null}
       {error ? <p className="pd-error">{error}</p> : null}
     </section>

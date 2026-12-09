@@ -11,6 +11,7 @@
     "./contract": "./src/contract/index.ts",
     "./fixtures": "./src/fixtures.ts",
     "./insights": "./src/insights/index.ts",
+    "./proofs": "./src/proofs.ts",
     "./node": "./src/node/loadFixtures.ts"
   },
   "dependencies": {

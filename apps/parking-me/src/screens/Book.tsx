@@ -3,8 +3,10 @@ import type { CalendarView, CompanySetup } from '@pareto/parking/contract';
 import type { Offer } from '@pareto/parking';
 import { ApiCallError } from '@pareto/parking/contract';
 import { formatChf, href, Show, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
-import { bookingChf, dayCell, groupSelection, quotaLeft, shiftMonth, toggle, weeks, type BookMode } from '../lib/calendar.js';
-import { Chip, fmtDay, fmtMonth, useAct } from '../lib/ui.js';
+import type { Booking } from '@pareto/parking';
+import { bookingChf, CANCELLABLE, dayCell, groupSelection, quotaLeft, saveLabel, shiftMonth, toggle, weeks, type BookMode } from '../lib/calendar.js';
+import { dayBefore } from '../lib/status.js';
+import { Chip, fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 
 /**
  * E4: release my space on days I don't need it (credit when someone rebooks, take it back until
@@ -21,7 +23,6 @@ export function Book() {
   const [done, setDone] = useState<string | null>(null);
   return (
     <>
-    {done ? <p role="status" className="pd-card me-ok">{done}</p> : null}
     <Show res={clock}>
       {(ck) => (
         <Show res={company}>
@@ -29,11 +30,11 @@ export function Book() {
             <Show res={grants}>
               {(gs) => {
                 const today = ck.now.slice(0, 10);
-                const permit = gs.find((g) => g.kind === 'permit' && !g.endedOn && g.from <= today && g.to >= today);
+                const permit = gs.find((g) => g.kind === 'permit' && g.from <= today && (g.endedOn ?? g.to) >= today);
                 const mode: BookMode = modeIn === 'release' || modeIn === 'book' ? modeIn : permit ? 'release' : 'book';
                 const siteId = me.state === 'ok' && me.data.kind === 'employee' ? me.data.employee.siteId : undefined;
                 const occasional = offers.state === 'ok' ? offers.data.offers.find((o) => o.type === 'occasional') : undefined;
-                return <BookBody key={`${mode}-${dateIn ?? ''}`} onDone={setDone} mode={mode} hasPermit={!!permit} permitCarPark={permit?.carParkId} today={today} start={dateIn} co={co} siteId={siteId} occasional={occasional} />;
+                return <BookBody key={`${mode}-${dateIn ?? ''}`} done={done} onDone={setDone} mode={mode} hasPermit={!!permit} permitCarPark={permit?.carParkId} today={today} start={dateIn} co={co} siteId={siteId} occasional={occasional} />;
               }}
             </Show>
           )}
@@ -44,7 +45,7 @@ export function Book() {
   );
 }
 
-function BookBody(p: { onDone(text: string | null): void; mode: BookMode; hasPermit: boolean; permitCarPark?: string; today: string; start?: string; co: CompanySetup; siteId?: string; occasional?: Offer }) {
+function BookBody(p: { done: string | null; onDone(text: string | null): void; mode: BookMode; hasPermit: boolean; permitCarPark?: string; today: string; start?: string; co: CompanySetup; siteId?: string; occasional?: Offer }) {
   const { t, lang } = useI18n();
   const [month, setMonth] = useState((p.start ?? p.today).slice(0, 7));
   const bookable = p.co.carParks.filter((c) => (p.occasional?.carParkIds ?? []).includes(c.id) && (!p.siteId || c.siteId === p.siteId));
@@ -91,6 +92,12 @@ function BookBody(p: { onDone(text: string | null): void; mode: BookMode; hasPer
         </button>
       </div>
       <Show res={res}>{(c) => <Calendar key={`${c.month}-${c.carParkId}`} onDone={p.onDone} c={c} mode={p.mode} today={p.today} start={p.start} occasional={p.occasional} />}</Show>
+      {/* Below the calendar, where the Save button was: what the save did (A4-02, A4-08). */}
+      {p.done ? (
+        <p role="status" className="pd-card me-ok">
+          {p.done}
+        </p>
+      ) : null}
     </>
   );
 }
@@ -108,29 +115,55 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
   const released = c.days.filter((d) => d.mine.state === 'released').length;
   const perDay = occasional?.price?.chf ?? 8;
   // A cancelled booking frees its day of the quota for a new one in the same save.
-  const left = quotaLeft(c, sets.book.length - sets.cancel.length);
-  let rebooked: string[] = [];
-  const save = () =>
-    run(async (api) => {
-      if (sets.release.length) await api.call('POST /api/me/releases', { body: { dates: sets.release, part: 'full' } });
-      // A released day someone already rebooked cannot be taken back: say which, keep the rest.
-      const kept: string[] = [];
-      for (const d of sets.undo) {
-        try {
-          await api.call('DELETE /api/me/releases/:id', { params: { id: byDate.get(d)!.mine.releaseId! } });
-        } catch (e) {
-          if (e instanceof ApiCallError && e.status === 409) kept.push(fmtDay(d, lang));
-          else throw e;
+  // Only a granted day counts against the quota; cancelling an asked day frees nothing (T4).
+  const left = quotaLeft(c, sets.book.length - sets.cancel.filter((d) => byDate.get(d)?.mine.state === 'booked').length);
+  const [confirming, setConfirming] = useState(false);
+  const time = occasional?.calendar.runsAt ?? '15:00';
+  const days = (ds: string[]) => ds.map((d) => sayDay(d, lang)).join(', ');
+  const save = () => {
+    // Cancelling asks first (A4-08).
+    if (sets.cancel.length && !confirming) return setConfirming(true);
+    let rebooked: string[] = [];
+    let booked: Booking[] = [];
+    return run(
+      async (api) => {
+        if (sets.release.length) await api.call('POST /api/me/releases', { body: { dates: sets.release, part: 'full' } });
+        // A released day someone already rebooked cannot be taken back: say which, keep the rest.
+        const kept: string[] = [];
+        for (const d of sets.undo) {
+          try {
+            await api.call('DELETE /api/me/releases/:id', { params: { id: byDate.get(d)!.mine.releaseId! } });
+          } catch (e) {
+            if (e instanceof ApiCallError && e.status === 409) kept.push(d);
+            else throw e;
+          }
         }
-      }
-      rebooked = kept;
-      for (const d of sets.cancel) await api.call('DELETE /api/me/bookings/:id', { params: { id: byDate.get(d)!.mine.bookingId! } });
-      if (sets.book.length) await api.call('POST /api/me/bookings', { body: { carParkId: c.carParkId, dates: sets.book, part } });
-    }, () => {
-      const msg = t(sets.book.length ? 'm.book.savedBook' : 'm.book.saved', { time: occasional?.calendar.runsAt ?? '15:00' });
-      onDone(rebooked.length ? `${msg} ${t('m.book.alreadyRebooked', { days: rebooked.join(', ') })}` : msg);
-      setSel([]);
-    });
+        rebooked = kept;
+        for (const d of sets.cancel) {
+          const m = byDate.get(d)!.mine;
+          if (m.bookingId) await api.call('DELETE /api/me/bookings/:id', { params: { id: m.bookingId } });
+          else if (m.requestId) await api.call('POST /api/me/requests/:id/cancel', { params: { id: m.requestId } });
+        }
+        if (sets.book.length) booked = await api.call('POST /api/me/bookings', { body: { carParkId: c.carParkId, dates: sets.book, part } });
+      },
+      () => {
+        const out: string[] = [];
+        const undone = sets.undo.filter((d) => !rebooked.includes(d));
+        if (sets.release.length) out.push(t(c.releaseCredit.onlyWhenRebooked ? 'm.book.doneReleasedIfRebooked' : 'm.book.doneReleased', { days: days(sets.release), chf: formatChf(c.releaseCredit.chf, lang) }));
+        if (undone.length) out.push(t('m.book.doneUndo', { days: days(undone) }));
+        if (rebooked.length) out.push(t('m.book.alreadyRebooked', { days: days(rebooked) }));
+        if (sets.cancel.length) out.push(t('m.book.doneCancelled', { days: days(sets.cancel) }));
+        const by = (st: Booking['status']) => booked.filter((b) => b.status === st);
+        if (by('granted').length) out.push(t('m.book.doneBooked', { days: by('granted').map((b) => `${sayDay(b.date, lang)}${b.space ? ` (${t('m.book.spaceN', { space: b.space })})` : ''}`).join(', ') }));
+        if (by('requested').length) out.push(t('m.book.doneAsked', { days: days(by('requested').map((b) => b.date)), time, d0: sayDay(dayBefore(by('requested')[0]!.date), lang) }));
+        if (by('waitlisted').length) out.push(t('m.book.doneWaitlisted', { days: days(by('waitlisted').map((b) => b.date)) }));
+        onDone(out.join(' ') || t('m.book.saved'));
+        setConfirming(false);
+        setSel([]);
+      },
+    );
+  };
+  const label = saveLabel(sets);
   return (
     <>
       <section className="pd-card me-cal">
@@ -146,7 +179,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
               const on = sel.includes(d.date);
               const cell = dayCell(d, mode, today, on);
               const look = on && cell.look !== 'selected' ? 'selected' : cell.look;
-              const tag = on && mode === 'release' && d.mine.state === 'released' ? { key: 'm.cal.takeBack' } : on && mode === 'book' && d.mine.state === 'booked' ? { key: 'm.cal.toCancel' } : on && mode === 'book' ? { key: 'm.cal.toBook' } : cell.tag;
+              const tag = on && mode === 'release' && d.mine.state === 'released' ? { key: 'm.cal.takeBack' } : on && mode === 'book' && CANCELLABLE.has(d.mine.state) ? { key: 'm.cal.toCancel' } : on && mode === 'book' ? { key: 'm.cal.toBook' } : cell.tag;
               return (
                 <button
                   key={d.date}
@@ -157,6 +190,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
                   aria-label={`${fmtDay(d.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}, ${t(tag.key, tag.params)}`}
                   onClick={() => {
                     onDone(null);
+                    setConfirming(false);
                     setSel(toggle(sel, d.date));
                   }}
                 >
@@ -168,7 +202,11 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
           )}
         </div>
       </section>
-      <p className="pd-k">{mode === 'release' ? t('m.book.legendRelease', { time: occasional?.calendar.runsAt ?? '15:00' }) : t('m.book.legendBook', { time: occasional?.calendar.runsAt ?? '15:00' })}</p>
+      <p className="pd-k">
+        {mode === 'release'
+          ? t('m.book.legendRelease', { time })
+          : `${t('m.book.legendBook', { time })} ${t('m.book.priceLine', { chf: formatChf(perDay, lang), half: formatChf(perDay / 2, lang) })}`}
+      </p>
       {mode === 'book' ? (
         <div className="me-row" role="group" aria-label={t('m.book.part')}>
           {(['full', 'am', 'pm'] as const).map((x) => (
@@ -181,9 +219,9 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
       <section className="pd-card me-stack">
         <b>
           {mode === 'release'
-            ? t('m.book.releasedCount', { n: released + sets.release.length - sets.undo.length, month: fmtMonth(c.month, lang) })
+            ? t(released + sets.release.length - sets.undo.length === 1 ? 'm.book.releasedCount1' : 'm.book.releasedCount', { n: released + sets.release.length - sets.undo.length, month: fmtMonth(c.month, lang) })
             : sets.book.length
-              ? t('m.book.bookCount', { n: sets.book.length, chf: formatChf(bookingChf(sets.book.length, perDay, part), lang) })
+              ? t(sets.book.length === 1 ? 'm.book.bookCount1' : 'm.book.bookCount', { n: sets.book.length, chf: formatChf(bookingChf(sets.book.length, perDay, part), lang) })
               : t('m.book.pickDays')}
         </b>
         <span className="pd-k">
@@ -195,9 +233,23 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
         </span>
         {left != null && left < 0 ? <span className="pd-error">{t('m.book.overQuota')}</span> : null}
         {error ? <span className="pd-error">{error}</span> : null}
-        <button className="pd-btn pri" disabled={busy || sel.length === 0 || (left != null && left < 0)} onClick={() => void save()}>
-          {t('m.book.save', { n: sel.length })}
-        </button>
+        {confirming ? (
+          <div className="me-confirm" role="alertdialog" aria-label={t('m.rq.confirmTitle')}>
+            <span>{t(sets.cancel.length === 1 ? 'm.book.confirmCancel1' : 'm.book.confirmCancel', { days: days(sets.cancel) })}</span>
+            <div className="me-row">
+              <button className="pd-btn danger" disabled={busy} onClick={() => void save()}>
+                {t('m.rq.yesCancelBooking')}
+              </button>
+              <button className="pd-btn" disabled={busy} onClick={() => setConfirming(false)}>
+                {t('m.rq.keep')}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button className="pd-btn pri" disabled={busy || sel.length === 0 || (left != null && left < 0)} onClick={() => void save()}>
+            {t(label.key, { n: label.n })}
+          </button>
+        )}
       </section>
     </>
   );
