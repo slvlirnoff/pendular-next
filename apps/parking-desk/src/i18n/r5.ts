@@ -28,6 +28,7 @@ export const R5: Dicts = {
     'd.confirm.rejectAppeal': 'Rejeter le recours de {name} ?',
     'd.confirm.rejectAppeal.yes': 'Oui, rejeter le recours',
     'd.confirm.reads': '{name} lira :',
+    'd.confirm.wrote': 'Le bureau a écrit :',
     'd.confirm.back': 'Retour',
   },
   en: {
@@ -52,6 +53,7 @@ export const R5: Dicts = {
     'd.confirm.rejectAppeal': 'Reject {name}’s appeal?',
     'd.confirm.rejectAppeal.yes': 'Yes, reject the appeal',
     'd.confirm.reads': '{name} reads:',
+    'd.confirm.wrote': 'The desk wrote:',
     'd.confirm.back': 'Back',
   },
   de: {
@@ -76,6 +78,7 @@ export const R5: Dicts = {
     'd.confirm.rejectAppeal': 'Einsprache von {name} abweisen?',
     'd.confirm.rejectAppeal.yes': 'Ja, Einsprache abweisen',
     'd.confirm.reads': '{name} liest:',
+    'd.confirm.wrote': 'Das Büro schrieb:',
     'd.confirm.back': 'Zurück',
   },
   it: {
@@ -100,6 +103,7 @@ export const R5: Dicts = {
     'd.confirm.rejectAppeal': 'Respingere il ricorso di {name}?',
     'd.confirm.rejectAppeal.yes': 'Sì, respingi il ricorso',
     'd.confirm.reads': '{name} leggerà:',
+    'd.confirm.wrote': 'L’ufficio ha scritto:',
     'd.confirm.back': 'Indietro',
   },
 };

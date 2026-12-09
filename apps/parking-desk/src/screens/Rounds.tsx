@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Placement, Round, RoundDiff, RoundOverride, RoundPolicy, SavedRule, Tier, TierResult } from '@pareto/parking';
-import { outcomeCounts, type EligibilityCount, type PrepublishCheck, type PrepublishItem, type RoundSummary, type Simulation } from '@pareto/parking/contract';
+import { outcomeCounts, stillWaiting, type EligibilityCount, type PrepublishCheck, type PrepublishItem, type RoundSummary, type Simulation } from '@pareto/parking/contract';
 import { href, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { TierEditor } from '../components/TierEditor.js';
 import { useAction, useCompany, poolNamer, useReadOnly, useRoWhy, useRuleEnums, useStaff } from '../lib/data.js';
@@ -336,7 +336,7 @@ function RoundBody({ round }: { round: Round }) {
               <br />
               <span className="pd-k">{t('d.rounds.waitlistWho')}</span>
             </span>
-            <span style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{result ? t('d.rounds.people', { n: result.waitlist.length }) : '–'}</span>
+            <span style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{result ? t('d.rounds.people', { n: stillWaiting(result.waitlist) }) : '–'}</span>
           </button>
           {result?.late?.length ? (
             <button type="button" className="dk-tier-pick" aria-pressed={sel === policy.tiers.length + 1} onClick={() => setSel(policy.tiers.length + 1)}>
@@ -407,7 +407,7 @@ function SpacesBar({ result, policy, ownPoolIds, ownGranted, poolName, released 
         <b>{t('d.rounds.whereGo', { n: fmtNum(result.capacity, lang) })}</b>
         <span className="pd-k">
           {released ? `${t('d.rounds.releasedNote', { pool: fmtNum(result.capacity - released, lang), n: released })} · ` : ''}
-          {t('d.rounds.waitNote', { n: result.waitlist.length })}
+          {t('d.rounds.waitNote', { n: stillWaiting(result.waitlist) })}
           {result.late?.length ? ` · ${t('d.rounds.lateNote', { n: result.late.length })}` : ''}
           {ownGranted ? ` · ${t('d.rounds.ownPools', { n: ownGranted, pools: [...ownPoolIds].map(poolName).join(', ') })}` : ''}
         </span>

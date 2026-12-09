@@ -6,7 +6,7 @@ import type { RoundPolicy, SpacePool } from '@pareto/parking';
 import { translator } from '@pareto/parking-ui';
 import { R5 } from '../src/i18n/r5.js';
 import { DICTS } from '../src/i18n.js';
-import { CONFIRM_ACTIONS, needsConfirm } from '../src/lib/task.js';
+import { appealSentence, CONFIRM_ACTIONS, needsConfirm } from '../src/lib/task.js';
 import { isEveryone, shadowedBy, shadowWords } from '../src/lib/tiers.js';
 
 beforeAll(() => {
@@ -48,6 +48,14 @@ describe('appeal decisions need a confirm (A1-09)', () => {
     expect(needsConfirm('upholdAppeal')).toBe(true);
     expect(needsConfirm('grant')).toBe(false);
     expect(needsConfirm('refuse')).toBe(false);
+  });
+  it('shows the sentence the API writes (R3 DECIDED words)', () => {
+    const request = { decision: { sentence: { fr: 'Liste d’attente', en: 'On the waitlist.' } } } as any;
+    const permit = { type: 'yearlyPermit' } as any;
+    expect(appealSentence('rejectAppeal', { request, offer: permit }, 3, 'Garage').en).toBe('On the waitlist.');
+    expect(appealSentence('upholdAppeal', { request, offer: permit }, 3, 'Lausanne HQ garage').en).toBe('Granted on appeal: a reserve space at Lausanne HQ garage.');
+    expect(appealSentence('upholdAppeal', { request, offer: permit }, 0, 'Lausanne HQ garage').en).toMatch(/first on the waitlist/);
+    expect(appealSentence('upholdAppeal', { request, offer: { type: 'ptSubsidy' } as any }, 0).en).toBe('Granted on appeal.');
   });
 });
 

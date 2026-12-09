@@ -78,6 +78,20 @@ day request or a late one. The fixture API (`?mock=1`) applies the same guards.
 `CalendarDay.mine` / `DayHolding` show `requested` and `waitlisted` days; `mine.requestId` names
 the request of a day asked without a booking.
 
+Quota days (R1, `quota.ts`, shared by the API, the fixture API and both apps): a quota request
+keeps every asked day in `dates`; `quotaDayStates()` gives each its own state (`waiting`,
+`allowed`, `refused`, `cancelled`) from its booking and the desk's decision events
+(`RequestEvent.days`, optional). `QuotaDay` adds optional `state`, `by`, `at`, `reason`.
+`allowOverQuota` / `refuseDays` take waiting days only (no `days` = every waiting day); a decided
+day is rejected with `dayDecided: <date> is already <state>` (take an allowed day back through
+`withdraw`). `POST /api/me/bookings` splits a save per month: days within what is left go to the
+round as before; days over it follow `quotaRuleOf(offer, config).overQuota` (X0: a configured
+quota group wins over the offer's own quota): `deskApproval` (default, no maximum) makes one Quota
+request with a pending booking per day (no `roundId`), `strict` answers 409 `overQuota` before
+anything is made. Days are counted under `countKey` (the group, else the offer).
+`CalendarView.quotaStatus` carries the policy to Book. A day freed after the daily round goes to the first waiting person whose part fits;
+`roundWithPromoted()` marks their waitlist line granted, and `stillWaiting()` counts the rest.
+
 Appeals: `ParkingRequest.appeal.outcome` (`upheld`, `rejected`) and `decidedAt`. Upholding gives a
 reserve space if one is free, else the top of the waitlist. An appeal is only against a
 published decision, so a round never touches an open appeal.

@@ -4,7 +4,7 @@
  * and the order of the evidence cards per reason.
  */
 import type { DeskAction, InboxReason, Lang, TextRef } from '@pareto/parking';
-import { ACTIONS_NEEDING_REASON, sharedActions, type AskedSummary, type DeskTask, type InboxItem } from '@pareto/parking/contract';
+import { ACTIONS_NEEDING_REASON, DECIDED, isPermitOffer, sharedActions, type AskedSummary, type DeskTask, type InboxItem, type RequestDetail } from '@pareto/parking/contract';
 import type { T } from '@pareto/parking-ui';
 import { fmtDate } from './format.js';
 
@@ -107,4 +107,14 @@ export function cardOrder(reason: InboxReason | undefined): CardId[] {
     default:
       return ['evidence', 'pareto', 'paths', 'placement', 'proofs', 'appeal'];
   }
+}
+
+/**
+ * The status sentence the employee will read after an appeal decision: the same DECIDED words
+ * the API writes (R3), so the confirm (R5, A1-09) shows exactly what follows.
+ */
+export function appealSentence(a: DeskAction, d: Pick<RequestDetail, 'request' | 'offer'>, reserveFree: number, carParkName?: string) {
+  if (a === 'rejectAppeal') return DECIDED.stands(d.request);
+  if (!isPermitOffer(d.offer)) return DECIDED.grantedOnAppeal;
+  return reserveFree > 0 && carParkName ? DECIDED.reserve(carParkName) : DECIDED.appealTop;
 }
