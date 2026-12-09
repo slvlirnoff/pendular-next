@@ -117,7 +117,6 @@
       },
       "carpool": {
         "crewMin": 2,
-        "crewMax": 4,
         "discountPct": 50,
         "graceDays": 30,
         "passengerOccasionalDays": 6,
@@ -835,27 +834,55 @@
       "id": "carpool",
       "type": "carpool",
       "name": {
-        "fr": "Place covoiturage",
-        "en": "Carpool space"
+        "fr": "Permis covoiturage",
+        "en": "Carpool permit",
+        "de": "Fahrgemeinschafts-Bewilligung",
+        "it": "Permesso car pooling"
       },
       "description": {
-        "fr": "Une place réservée pour un équipage de 2 à 4 collègues, le prix partagé à parts égales. Vous choisissez vos partenaires ; la place est accordée quand tous ont confirmé.",
-        "en": "One reserved space for a crew of 2 to 4 colleagues, the price split evenly. You pick your partners; the space is granted once they all confirm."
+        "fr": "Pour la personne qui conduit : une place au tarif covoiturage (la moitié du prix). Invitez des collègues ouverts au covoiturage sur votre trajet ; le permis est accordé dès qu’une personne confirme. Les passagers ne paient rien et gardent 6 jours occasionnels par mois.",
+        "en": "For the driver: a space at the carpool rate (half price). Invite colleagues open to carpooling along your way; the permit is granted as soon as one confirms. Passengers pay nothing and keep 6 occasional days a month.",
+        "de": "Für die fahrende Person: ein Platz zum Fahrgemeinschaftstarif (halber Preis). Laden Sie Kolleginnen und Kollegen auf Ihrem Weg ein; die Bewilligung wird erteilt, sobald eine Person bestätigt. Mitfahrende zahlen nichts und behalten 6 gelegentliche Tage pro Monat.",
+        "it": "Per chi guida: un posto alla tariffa car pooling (metà prezzo). Inviti colleghi aperti al car pooling sul suo tragitto; il permesso è concesso appena uno conferma. I passeggeri non pagano e mantengono 6 giorni occasionali al mese."
       },
       "carParkIds": [
         "lhq-garage"
       ],
-      "eligibility": null,
+      "eligibility": {
+        "all": [
+          {
+            "any": [
+              {
+                "field": "outsideExclusionZone",
+                "op": "isTrue"
+              },
+              {
+                "field": "reducedMobility",
+                "op": "isTrue"
+              }
+            ]
+          },
+          {
+            "field": "contractPct",
+            "op": "gte",
+            "value": 40
+          },
+          {
+            "field": "companyCar",
+            "op": "isFalse"
+          }
+        ]
+      },
       "exclusivityGroupId": "main-commute-benefit",
       "price": {
         "unit": "month",
         "chf": 55,
         "note": {
-          "fr": "Par place, partagé dans l’équipage",
-          "en": "Per space, split in the crew"
+          "fr": "Payé par la personne qui conduit, pas de partage",
+          "en": "Paid by the driver, no split"
         }
       },
-      "process": "instant",
+      "process": "firstCome",
       "calendar": {
         "period": "calendarYear"
       }

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import type { MyRequest, ProofInput } from '@pareto/parking/contract';
 import type { Grant, Offer } from '@pareto/parking';
-import { href, Show, StatusChip, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, Show, StatusChip, UnreadBadge, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
 import { requestStatus } from '../lib/status.js';
 import { fmtDay, useAct, useSay } from '../lib/ui.js';
 import { CarpoolCrew, CarpoolInvitations } from './Carpool.js';
 import { Attachments } from '../lib/upload.js';
+import { RequestMessages } from './RequestMessages.js';
 
 /**
  * E5: my requests, newest first. Each card is built from one model (R3, lib/status.ts): the
@@ -16,7 +17,6 @@ import { Attachments } from '../lib/upload.js';
 export function Requests() {
   const { t } = useI18n();
   const res = useRoute('GET /api/me/requests', {});
-  const users = useRoute('GET /api/demo/users', {});
   const offers = useRoute('GET /api/offers', {});
   const clock = useRoute('GET /api/demo/clock', {});
   const now = clock.state === 'ok' ? clock.data.now : new Date().toISOString();
@@ -24,7 +24,6 @@ export function Requests() {
   const [done, setDone] = useState<string | null>(null);
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const offerList = offers.state === 'ok' ? offers.data.offers : [];
-  const nameOf = (id: string) => (users.state === 'ok' ? users.data.employees.find((e) => e.id === id)?.name : undefined) ?? t('m.req.colleague');
   return (
     <>
       <header className="me-head">
@@ -48,7 +47,7 @@ export function Requests() {
               </p>
             ) : null}
             {rs.map((r) => (
-              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} today={today} nameOf={nameOf} now={now} onDone={setDone} />
+              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} today={today} now={now} onDone={setDone} />
             ))}
           </>
         )}
@@ -65,7 +64,7 @@ function endedEarly(grants: Grant[], r: MyRequest): string | undefined {
   return g?.endedOn && g.endedOn < g.to && g.endedOn >= g.from ? g.endedOn : undefined;
 }
 
-function RequestCard({ r, all, offer, grants, today, nameOf, now, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; grants: Grant[]; today: string; nameOf(id: string): string; now: string; onDone(text: string): void }) {
+function RequestCard({ r, all, offer, grants, today, now, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; grants: Grant[]; today: string; now: string; onDone(text: string): void }) {
   const { t, l, lang } = useI18n();
   const say = useSay();
   const [appealing, setAppealing] = useState(false);
@@ -74,6 +73,9 @@ function RequestCard({ r, all, offer, grants, today, nameOf, now, onDone }: { r:
   const [text, setText] = useState('');
   const { busy, error, run } = useAct();
   const q = r.request;
+  // T18: the thread opens by itself when the desk wrote something new or waits on an answer.
+  const [talk, setTalk] = useState<boolean | null>(null);
+  const showTalk = talk ?? ((r.unread ?? 0) > 0 || r.waitingOn === 'employee');
   const s = requestStatus(r, { today, ...(offer ? { offer } : {}), grants, offerOfRequest: (id) => all.find((x) => x.request.id === id)?.offer.name });
   const endedOn = endedEarly(grants, r);
   const long = { day: 'numeric', month: 'short', year: 'numeric' } as const;
@@ -97,7 +99,11 @@ function RequestCard({ r, all, offer, grants, today, nameOf, now, onDone }: { r:
     <section className="pd-card me-stack" aria-label={offerName}>
       <div className="me-opt-head">
         <b>{offerName}</b>
-        <StatusChip status={s.status} label={t(`m.reqStatus.${s.status}`)} />
+        <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <UnreadBadge n={r.unread} label={t('m.msg.tabUnread', { n: r.unread ?? 0 })} />
+          {r.waitingOn === 'employee' ? <WaitingPill side="employee" viewer="employee" /> : null}
+          <StatusChip status={s.status} label={t(`m.reqStatus.${s.status}`)} />
+        </span>
       </div>
       <span className="pd-k">{[t('m.req.sent', { date: fmtDay(q.createdAt.slice(0, 10), lang, long) }), when, part].filter(Boolean).join(' · ')}</span>
       <span className="me-req-now">{say(s.main)}</span>
@@ -131,7 +137,7 @@ function RequestCard({ r, all, offer, grants, today, nameOf, now, onDone }: { r:
           ))}
         </div>
       ) : null}
-      {q.carpool ? <CarpoolCrew r={q} nameOf={nameOf} now={now} /> : null}
+      {q.crewId ? <CarpoolCrew r={q} /> : null}
       {r.nextBest.length ? (
         <div className="me-stack">
           <span className="pd-k">{t('m.req.nextBest')}</span>
@@ -203,8 +209,14 @@ function RequestCard({ r, all, offer, grants, today, nameOf, now, onDone }: { r:
               {t(s.cancel === 'booking' ? 'm.rq.cancelBooking' : 'm.req.cancel')}
             </button>
           ) : null}
+          {q.status !== 'cancelled' || showTalk ? (
+            <button className="pd-btn" aria-expanded={showTalk} onClick={() => setTalk(!showTalk)}>
+              {showTalk ? t('m.msg.hide') : t('m.msg.write')}
+            </button>
+          ) : null}
         </div>
       )}
+      {showTalk ? <RequestMessages r={r} onDone={onDone} /> : null}
       {error ? <span className="pd-error">{error}</span> : null}
     </section>
   );

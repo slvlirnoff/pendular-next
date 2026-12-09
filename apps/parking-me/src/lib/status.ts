@@ -170,6 +170,9 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
       main = decided ?? ranked ?? { key: `m.req.waiting.${q.status}` };
   }
 
+  // T8: after an approved move the rules no longer pass; the desk checks, nothing changes until it decides.
+  if (q.inbox.includes('addressChange')) next = { key: 'm.rq.afterMove' };
+
   // Where the appeal stands, under the state it is about.
   let appeal: Line | undefined;
   if (q.appeal) {

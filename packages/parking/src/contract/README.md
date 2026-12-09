@@ -61,7 +61,7 @@ for writes that need the task.
 | 3 | Pending days: `CalendarDay.mine.state` and `DayHolding.kind` add `requested` (decided at `decidedAt`) and `waitlisted` (`position`); `Booking.decidedAt`, `waitlistPosition` | dto, types | T4 |
 | 4 | Slots: `SlotType { id, kind: full/am/pm/shift, from, to, label }` on `Company`, `Site`, `CarPark` (most specific wins); `slotId` on booking, release, request, grant, book/release/request bodies; `part` stays as the slot's kind | types | T6 |
 | 5 | Offer versions: the offer keeps its id; `Offer.version`, `validFrom`; every version is an `OfferVersion` record (`changes`, `textFixes`, the whole offer), `OffersView.versions` (`OfferVersionInfo`: status past/current/scheduled, requests, grants, days); `ParkingRequest.offerVersion` (set at creation), `Grant`/`Booking.offerVersion` (derived from the request when absent). `replaces`/`replacedBy` unused. Helpers in `offerVersions.ts`; engine `offerFor(ctx, request)`, API `svc.offerOf(request)` | types, dto, route below | T7 |
-| 6 | Address change: `AddressChangeRequest` (employee asks, desk approves, then refresh) | routes below | T8 |
+| 6 | Address change: `AddressChangeRequest` (employee asks, desk approves, then refresh). T8 adds: inbox reason `addressChange` (in group `address`) and verb `keepAfterMove` (or `refuse`) for a request or permit whose rules fail from the new home (a notice, never an instant withdrawal); `AddressText` sent as `DecideBody.address`, `LocationBody.address`, `AddressChangeDecideBody.address` with a pin (replaces R2's label on the pin); shared helpers in `contract/addressChange.ts` (`checkAddressBody`, `affectedOf`, `recheckAfterMove`) | types, dto, addressChange | T8 |
 | 7 | `Employee.employment { from, to? }` for joiners and leavers | types | T13 |
 | 8 | Survey: `CompanySettings.surveyRequiredForRequests`, `Offer.requiresSurvey`, `MyOffer.surveyRequired` | types, dto | T12 |
 | 9 | Data age: `CommuteRecord.fetchedAt/source`, trips and Pareto answers are `Fresh<…>` (`fetchedAt`, `source: saved/live`); refresh routes below | fixtures, dto | T9 |
@@ -123,7 +123,7 @@ the task. The task writes the real handler in its own routes file and deletes it
 | 8 | Quota per request type (Cyprien Q1): `Offer.quota` = `OfferQuota { perMonth?, perYear?, groupId?, overQuota: strict/deskApproval }` (absent = deskApproval, no maximum); shared quotas `QuotaGroup` in `CompanyConfig.quotaGroups` and `OffersView.quotaGroups`; `QuotaStatus` on `MyOffer.quota` and `CalendarView.quotaStatus`. Asking for more: `ParkingRequest.kind: 'quotaIncrease'` + `quotaIncrease` (`QuotaIncrease`), inbox reason `quota`, desk grants or refuses. **Precedence:** an offer whose `quota.groupId` names a configured group uses the group's `perMonth`, `perYear` and `overQuota` and counts days with the group's other offers; otherwise the offer's own `quota`; `overQuota` absent = `deskApproval`. Read it with `quotaRuleOf(offer, config)` (`config.ts`; `countKey` = what days are counted under) | types, dto, `config.ts`, routes below | R1 (strict/desk), C1 (groups, increase) |
 | 9 | Passenger PT subsidy (Cyprien Q5): allowed by default; a company forbids it by putting `'carpoolPassenger'` in `ExclusivityGroup.roles` of the PT subsidy's group (`ExclusivityRole`) | types | K2 |
 | 11 | Refresh outcome per person: `RefreshResult.changed` and `refreshed[].changed` (false = the fetched answer equals the saved one), so the desk can count updated vs unchanged | dto | R5 (API compares before saving) |
-| 10 | Messages: `RequestMessage { id, requestId, from: desk/employee, by, at, kind: text/askDocument/offerSpace/clarify, body, attachments?, document?, proposal?, answer?, readAt? }`; `ParkingRequest.waitingOn: desk/employee/null`; unread counts `Inbox.unreadMessages`, `InboxItem.unread/waitingOn`, `HomeView.unreadMessages/waitingOnMe`, `MyRequest.unread/waitingOn`; `MessageThread` | types, dto, routes below | T18 |
+| 10 | Messages (done, T18, see below): `RequestMessage { id, requestId, from: desk/employee, by, at, kind: text/askDocument/offerSpace/clarify, body, attachments?, document?, proposal?, answer?, readAt? }`; `ParkingRequest.waitingOn: desk/employee/null`; unread counts `Inbox.unreadMessages`, `InboxItem.unread/waitingOn`, `HomeView.unreadMessages/waitingOnMe`, `MyRequest.unread/waitingOn`; `MessageThread` | types, dto, routes below | T18 |
 | 11 | Pre-publish check: `PrepublishCheck` (open appeals of people in the round, pending carpools, proofs to check, late requests, each with a link) and `PublishBody { simulationId, capacity, policy, overrides, confirmOpenItems }`; `Simulation.simulationId`, `RoundResult.simulationId`, `RoundResult.late`, `ParkingRequest.late` | dto, types, `contract/prepublish.ts` (shared by API and mock) | T2 |
 
 ## One company configuration (C1, 9 Dec 2026)
@@ -156,6 +156,22 @@ before C1. What moved and where it is read:
   (`hrFields[key].source = 'none'`, or left out once any field is mapped).
 - Additive type changes: `OfferSubsidy.itemCaps`, `per: 'day'`, `CompanyConfig.carpool.crewMax`,
   `holidayCalendar.closingDays`, `badPt.noUsablePtRatio`, `shuttle`, `geocoders`.
+## Messages on a request (T18, 9 Dec 2026)
+
+Rules in `contract/messages.ts`, shared by the API (`apps/parking-api/src/routes/messages.ts`, collection
+`messages`) and the fixture API. The desk writes `text`, `clarify`, `askDocument` (the desk's
+"Ask for a document" decision also posts one) or `offerSpace` (car park, optional space, a
+period or days); the employee writes `text`, with documents (they join the request's proofs and
+put it in `proofToCheck`). An employee reply answers open questions, and with documents the open
+document asks (`answer: accepted`). Accepting an offered space grants it through the desk's
+`grant`, in the name of the desk user who offered it, on the proposed car park and dates
+(409 `alreadyGranted` on a granted request, `alreadyAnswered`, `requestClosed`). `waitingOn`:
+an open desk ask waits on the employee; an employee message without `answeredAt` waits on the
+desk (a desk message or decision sets it; order never comes from times, the demo clock stands
+still). A request waiting on the desk for a message is in the inbox (`whyText` key
+`inbox.why.message`, no reasons); one waiting on the employee leaves `needCheck` and sorts last.
+The employee sees desk messages with `by: "desk"`. `POST …/messages/read` marks the other side's
+messages read (HR and finance read without marking).
 
 ## Routes by screen
 

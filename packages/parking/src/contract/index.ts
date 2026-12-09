@@ -6,3 +6,6 @@ export * from './deskTask.js';
 export * from './offerWindow.js';
 export * from './prepublish.js';
 export * from './quota.js';
+export * from './addressChange.js';
+export * from './carpool.js';
+export * from './messages.js';

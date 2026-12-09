@@ -210,12 +210,10 @@ function HeldActions({ m }: { m: MyOffer }) {
 
 function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; today: string; onSent(text: string): void }) {
   const { t, l, lang } = useI18n();
-  const { user } = useApi();
   const o = m.offer;
   const [f, setF] = useState<RequestForm>(() => emptyForm(o, today));
   const [tried, setTried] = useState(false);
   const { busy, error, run } = useAct();
-  const users = useRoute('GET /api/demo/users', {});
   const grants = useRoute('GET /api/me/grants', {});
   const pick = canPickStart(o) && !!m.earliestStart;
   const giving = givesUpFrom(m, grants.state === 'ok' ? grants.data : [], pick ? f.start : undefined);
@@ -240,7 +238,6 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       onSent(said.join(' '));
     });
   };
-  const colleagues = users.state === 'ok' ? users.data.employees.filter((e) => e.id !== user) : [];
   return (
     <form
       className="pd-card me-form"
@@ -299,30 +296,11 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           <span>{t('m.form.reducedMobility')}</span>
         </label>
       ) : null}
-      {o.declaredFields.includes('carpoolConfirmed') ? (
+      {o.type === 'carpool' ? (
+        // K2: no staff list. Passengers are invited after sending, from opted-in colleagues on the way.
         <fieldset>
           <legend>{t('m.form.partners')}</legend>
           <small className="pd-k">{t('m.form.partnersHelp')}</small>
-          <select
-            className="pd-select"
-            value=""
-            onChange={(e) => e.target.value && !f.partners.includes(e.target.value) && set({ partners: [...f.partners, e.target.value] })}
-          >
-            <option value="">{t('m.form.addPartner')}</option>
-            {colleagues.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} · {c.department}
-              </option>
-            ))}
-          </select>
-          {f.partners.map((id) => (
-            <div key={id} className="me-opt-head">
-              <span>{colleagues.find((c) => c.id === id)?.name ?? id}</span>
-              <button type="button" className="pd-btn" onClick={() => set({ partners: f.partners.filter((x) => x !== id) })}>
-                {t('m.form.remove')}
-              </button>
-            </div>
-          ))}
         </fieldset>
       ) : null}
       {o.type === 'bikeSubsidy' ? (

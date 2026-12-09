@@ -39,6 +39,21 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
     id: '004_offer_versions',
     sql: `create table if not exists ${table('offerVersions')} (id text primary key, employee_id text, doc jsonb not null)`,
   },
+  {
+    // K2: carpool crews (driver, vehicle, passengers and their answers).
+    id: '005_crews',
+    sql: [`create table if not exists ${table('crews')} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists crews_employee on ${table('crews')} (employee_id)`].join(';\n'),
+  },
+  {
+    // T8: address changes asked by employees, approved or refused by the desk.
+    id: '006_address_changes',
+    sql: [`create table if not exists ${table('addressChanges')} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists address_changes_employee on ${table('addressChanges')} (employee_id)`].join(';\n'),
+  },
+  {
+    // T18: messages on a request (no employee id on the document: the request names the person).
+    id: '007_messages',
+    sql: ['create table if not exists parking.messages (id text primary key, employee_id text, doc jsonb not null)', 'create index if not exists messages_employee on parking.messages (employee_id)'].join(';\n'),
+  },
 ];
 
 export async function migrate(pool: pg.Pool): Promise<string[]> {

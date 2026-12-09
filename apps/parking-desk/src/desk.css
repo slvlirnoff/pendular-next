@@ -79,3 +79,8 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 /* R5 (B2-08): a read-only user sees the boxes are off, and why next to them. */
 textarea:disabled, input:disabled, select:disabled { background: var(--bg-alt); color: var(--text-muted); cursor: not-allowed; }
 .dk-ro-note { font-style: italic; }
+
+/* T18 composer */
+.dk-msg-form { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border, #e3e6ea); padding-top: 10px; }
+.dk-msg-offer { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.dk-msg-offer label { display: flex; flex-direction: column; gap: 4px; }

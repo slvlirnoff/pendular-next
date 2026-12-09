@@ -165,7 +165,7 @@ export const DEMO_CONFIG: CompanyConfig = {
   slotTypes: DEFAULT_SLOT_TYPES,
   visitor: { billing: 'hostCostCentre' },
   releaseCredit: { chf: 4, onlyWhenRebooked: false },
-  carpool: { crewMin: 2, crewMax: 4, discountPct: 50, graceDays: 30, passengerOccasionalDays: 6, rideHomePerYear: 4, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 },
+  carpool: { crewMin: 2, discountPct: 50, graceDays: 30, passengerOccasionalDays: 6, rideHomePerYear: 4, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 },
   tieBreak: 'lottery',
   renewalTier: { on: false, rankedBy: 'seniorityYears' },
   departmentFloorPct: null,
@@ -308,17 +308,20 @@ function companyFile(): CompanyFile {
     offer({
       id: 'carpool',
       type: 'carpool',
-      name: { fr: 'Place covoiturage', en: 'Carpool space' },
+      name: { fr: 'Permis covoiturage', en: 'Carpool permit', de: 'Fahrgemeinschafts-Bewilligung', it: 'Permesso car pooling' },
       description: {
-        fr: 'Une place réservée pour un équipage de 2 à 4 collègues, le prix partagé à parts égales. Vous choisissez vos partenaires ; la place est accordée quand tous ont confirmé.',
-        en: 'One reserved space for a crew of 2 to 4 colleagues, the price split evenly. You pick your partners; the space is granted once they all confirm.',
+        fr: 'Pour la personne qui conduit : une place au tarif covoiturage (la moitié du prix). Invitez des collègues ouverts au covoiturage sur votre trajet ; le permis est accordé dès qu’une personne confirme. Les passagers ne paient rien et gardent 6 jours occasionnels par mois.',
+        en: 'For the driver: a space at the carpool rate (half price). Invite colleagues open to carpooling along your way; the permit is granted as soon as one confirms. Passengers pay nothing and keep 6 occasional days a month.',
+        de: 'Für die fahrende Person: ein Platz zum Fahrgemeinschaftstarif (halber Preis). Laden Sie Kolleginnen und Kollegen auf Ihrem Weg ein; die Bewilligung wird erteilt, sobald eine Person bestätigt. Mitfahrende zahlen nichts und behalten 6 gelegentliche Tage pro Monat.',
+        it: 'Per chi guida: un posto alla tariffa car pooling (metà prezzo). Inviti colleghi aperti al car pooling sul suo tragitto; il permesso è concesso appena uno conferma. I passeggeri non pagano e mantengono 6 giorni occasionali al mese.',
       },
       carParkIds: ['lhq-garage'],
-      // Open to everyone: a confirmed crew is what the request leads to, not a condition to ask (A7-04).
-      eligibility: null,
+      // The driver needs a space like any permit holder: outside the exclusion zone (K2).
+      eligibility: permitEligibility,
       exclusivityGroupId: permitGroup,
-      price: { unit: 'month', chf: 55, note: { fr: 'Par place, partagé dans l’équipage', en: 'Per space, split in the crew' } },
-      process: 'instant',
+      price: { unit: 'month', chf: 55, note: { fr: 'Payé par la personne qui conduit, pas de partage', en: 'Paid by the driver, no split' } },
+      // First come while the carpool pool (then the yearly pool) has a space, else the waitlist (K2).
+      process: 'firstCome',
       calendar: { period: 'calendarYear' },
       declaredFields: ['carpoolConfirmed', 'hasPlate'],
     }),
@@ -1368,7 +1371,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   const poor = (e: Employee) => (e.home.quality === 'failed' || e.home.quality === 'locality') && e.siteId === 'lausanne-hq' && !e.hr.companyCar && !!e.declared.plates && !roundReqs.has(e.id);
   const addressCase = [named('Marta', 'Pereira'), ...people.employees].find((e): e is Employee => !!e && poor(e));
   if (addressCase) req({ employeeId: addressCase.id, offerId: 'yearly-permit', status: 'needsCheck', createdAt: at('2026-10-20', '12:10'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', declared: addressCase.declared, plate: addressCase.declared.plates![0], inbox: ['addressFailed'], dueOn: '2026-12-11' });
-  req({ employeeId: P.carpool, offerId: 'carpool', status: 'needsCheck', createdAt: at('2026-12-05', '08:20'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', carpool: { partners: [{ employeeId: 'E-0006', confirmed: false }] }, inbox: ['carpoolPartner'], dueOn: '2026-12-19', plate: 'VD 771 204', crewId: 'CREW-0001' });
+  req({ employeeId: P.carpool, offerId: 'carpool', status: 'needsCheck', createdAt: at('2026-12-05', '08:20'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', inbox: ['carpoolPartner'], dueOn: '2026-12-19', plate: 'VD 771 204', crewId: 'CREW-0001' });
   const crews = sofiaCrewOf(requests.find((r) => r.crewId === 'CREW-0001')!, sofiaCrew, byId);
   req({ employeeId: P.cyclist, offerId: 'bike-subsidy', status: 'needsCheck', createdAt: at('2026-12-08', '19:02'), proofs: [{ id: 'P-3', kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: at('2026-12-08', '19:02') }], inbox: ['proofToCheck'], dueOn: '2026-12-16' });
   for (const e of spot) {

@@ -71,7 +71,8 @@ export function yearParam(query: URLSearchParams, fallback: number): number {
 }
 
 export const isLive = (r: ParkingRequest) => LIVE.includes(r.status);
-export const isPermitGrant = (g: Grant) => g.kind === 'permit' || g.kind === 'carpoolPermit';
+/** A grant holding a space: a permit or a carpool driver's permit (a passenger's grant holds none, K2). */
+export const isPermitGrant = (g: Grant) => (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger';
 
 /** The car parks that run a daily round: those of the occasional offer with an occasional pool. */
 const DAILY_PREFIX = 'round-daily-';
@@ -223,11 +224,9 @@ export class Service {
     return this.db.get('commutes', `${e.id}@${e.siteId}`) ?? null;
   }
 
-  /** The employee's grants, plus carpool permits of a crew they belong to (W2 writes one grant per crew, on the requester). */
+  /** The employee's grants (a carpool passenger holds a passenger grant of their own, K2). */
   grantsOf(emp: EmployeeId): Grant[] {
-    const own = this.db.by('grants', 'employee', (g) => g.employeeId).get(emp) ?? [];
-    const crews = this.db.by('grants', 'crewMember', (g) => g.crew ?? []).get(emp) ?? [];
-    return [...own, ...crews.filter((g) => g.employeeId !== emp)];
+    return this.db.by('grants', 'employee', (g) => g.employeeId).get(emp) ?? [];
   }
   activeGrants(emp: EmployeeId, on: IsoDate = this.today()): Grant[] {
     return this.grantsOf(emp).filter((g) => activeOn(g, on));
@@ -242,7 +241,9 @@ export class Service {
   /** What a rule can read about a person (the engine's subjectFor), with a request's declared fields. */
   subject(emp: EmployeeId, req?: ParkingRequest): RuleSubject {
     const employee = this.employee(emp);
-    return engine.subjectFor({ employee, commute: this.commuteOf(employee), grants: this.activeGrants(emp), offers: this.db.all('offers'), config: this.config, requests: this.requestsOf(emp), ...(req ? { request: req } : {}) });
+    const s = engine.subjectFor({ employee, commute: this.commuteOf(employee), grants: this.activeGrants(emp), offers: this.db.all('offers'), config: this.config, requests: this.requestsOf(emp), ...(req ? { request: req } : {}) });
+    const crew = req?.crewId ? this.db.get('crews', req.crewId) : undefined;
+    return crew ? { ...s, crew } : s;
   }
 
   ctx(forRequests?: ParkingRequest[]): ProcessContext {
@@ -259,6 +260,7 @@ export class Service {
       bookings: this.db.all('bookings'),
       releases: this.db.all('releases'),
       groups: this.db.all('exclusivityGroups'),
+      crews: this.db.all('crews'),
       subject: (emp) => this.subject(emp, byId.get(emp)),
     };
   }
@@ -285,13 +287,12 @@ export class Service {
     this.db.put('requests', r);
     for (const g of res.grants) {
       const offer = this.db.get('offers', g.offerId);
-      if (offer) {
+      // A carpool passenger's grant: what it ends is in `res.ended` (their permit, and the PT subsidy only where the company says so).
+      if (offer && g.crewRole !== 'passenger') {
         const groups = this.db.all('exclusivityGroups').filter((x) => x.rule === 'oneOf');
         // Grants clash over the new grant's period; a live request in the group is replaced whatever period it asks for
         // (taking the PT subsidy now withdraws next year's permit request).
-        // A carpool crew shares one space: every partner gives up their own permit or subsidy too.
-        const people = [...new Set([g.employeeId, ...(g.crew ?? [])])];
-        const conflicts = people.flatMap((emp) => {
+        const conflicts = [g.employeeId].flatMap((emp) => {
           const live = this.requestsOf(emp).filter((x) => x.id !== r.id && isLive(x));
           return [
             ...engine.exclusivityConflicts(offer, groups, this.grantsOf(emp).filter((x) => x.id !== g.id && (x.endedOn ?? x.to) >= g.from), [], { from: g.from, to: g.to }),
@@ -310,6 +311,7 @@ export class Service {
       this.db.put('grants', this.withVersion(g));
     }
     for (const g of res.ended ?? []) this.db.put('grants', g);
+    for (const c of res.crews ?? []) this.db.put('crews', c);
     for (const rel of res.releases ?? []) this.db.put('releases', rel);
     for (const b of res.bookings) this.saveBooking(b);
     return r;

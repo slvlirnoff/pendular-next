@@ -10,7 +10,7 @@
  *   desk.done.<action>[.<v>]    the Saved message of a decision (variants: round, decide, granted, refused, reserve, waitlist, held, partly)
  *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | lateRequest
  */
-import type { Booking, DeskAction, Grant, HomeAddress, LatLon, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
+import type { Booking, DeskAction, Grant, HomeAddress, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { INBOX_GROUPS } from '../types.js';
 import { appealOf } from '../config.js';
 import type { AskedSummary } from './dto.js';
@@ -22,6 +22,7 @@ export const ACTIONS_BY_REASON: Record<InboxReason, DeskAction[]> = {
   spotCheck: ['receiptOk', 'withdraw', 'askDocument'],
   appeal: ['upholdAppeal', 'rejectAppeal'],
   addressFailed: ['fixAddress'],
+  addressChange: ['keepAfterMove', 'refuse'],
   carpoolPartner: ['remindPartner'],
   quota: ['allowOverQuota', 'refuseDays'],
   tieAtCutOff: ['grant', 'waitlist'],
@@ -37,6 +38,7 @@ export const CHECK_LINES: Record<InboxReason, number> = {
   spotCheck: 3,
   appeal: 3,
   addressFailed: 2,
+  addressChange: 2,
   carpoolPartner: 2,
   quota: 2,
   tieAtCutOff: 2,
@@ -48,6 +50,7 @@ const CHECK_FALLBACK: Record<InboxReason, string[]> = {
   spotCheck: ['The receipt is in the person’s name', 'Amount and period match the subsidy paid', 'The pass is valid now'],
   appeal: ['What the appeal says that the decision did not know', 'Proofs attached to the appeal', 'What upholding gives for this offer (under Uphold)'],
   addressFailed: ['Where the address really is', 'Move the pin, the commute is computed again'],
+  addressChange: ['Which rule the new address no longer meets', 'Keep it as it is, or refuse it (a permit held is withdrawn from today)'],
   carpoolPartner: ['Partners who have not answered', 'Remind them; only they can confirm'],
   quota: ['Days over the monthly quota', 'Free spaces on each day'],
   tieAtCutOff: ['The tie-breakers of the tier', 'Spaces left at the cut-off'],
@@ -133,6 +136,7 @@ export const REASON_OF_ACTION: Partial<Record<DeskAction, InboxReason>> = {
   refuseDays: 'quota',
   remindPartner: 'carpoolPartner',
   fixAddress: 'addressFailed',
+  keepAfterMove: 'addressChange',
 };
 
 /** Why a desk action cannot apply to a request, or null when it can. Same answer in both APIs. */
@@ -142,8 +146,8 @@ export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { rea
   const needs = REASON_OF_ACTION[action];
   if (needs && !r.inbox.includes(needs)) return `${action} answers ${needs}, which this request is not waiting for`;
   if (action === 'grant' && r.status === 'granted' && !r.inbox.length) return 'Already granted';
-  // The desk never confirms for a partner (B2-04): the crew is granted once every partner said yes.
-  if (action === 'grant' && r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt)) return 'Carpool partners have not confirmed yet: only they can confirm. Remind them instead.';
+  // The desk never confirms for a passenger (B2-04): the crew is granted once one passenger said yes (K2: inbox carpoolPartner until then).
+  if (action === 'grant' && (r.inbox.includes('carpoolPartner') || r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt))) return 'Carpool partners have not confirmed yet: only they can confirm. Remind them instead.';
   if ((action === 'allowOverQuota' || action === 'refuseDays') && body.days?.some((d) => !(r.dates ?? []).includes(d))) return 'days must be days of the request';
   // R1: a day is decided once (A5-02); withdraw a granted day through Withdraw.
   if ((action === 'allowOverQuota' || action === 'refuseDays') && bookings) {
@@ -319,13 +323,10 @@ export const refusedSentence = (r: ParkingRequest, action: DeskAction, on?: stri
 /** Whether a refusal or waitlist of this offer can be appealed (R3): `offer.appeal` (X0), else the default by type in `appealOf`. */
 export const isAppealable = (o: Pick<Offer, 'type' | 'appeal'>): boolean => appealOf(o).allowed;
 
-/** A pin from the desk's address search may carry the label of the address picked ("Rue de Bourg 27, 1003 Lausanne"). */
-export type PinWithLabel = LatLon & { label?: string };
-
 /**
- * The street, number, postcode and town of a picked label, so saving the pin keeps the full
- * address (R2, B2-03: the house number was dropped). Null when the label is not a street address.
- * X0 may make it an explicit `DecideBody.address`.
+ * The street, number, postcode and town of a label picked in the address search ("Rue de Bourg
+ * 27, 1003 Lausanne"), sent as `DecideBody.address` / `LocationBody.address` with the pin so the
+ * full address is kept (R2, B2-03; T8). Null when the label is not a street address.
  */
 export function addressOfLabel(label: string | undefined): Pick<HomeAddress, 'address' | 'postcode' | 'town'> | null {
   const m = label?.trim().match(/^(.+?),\s*(\d{4})\s+(.+)$/);

@@ -42,53 +42,6 @@ group('instant', () => {
     expect(far.request.decision!.sentence.en).toBe('Not eligible: E-bike time at most 45 min (you: 80 min).');
   });
 
-  it('carpool waits for the partners, then grants one shared space', () => {
-    const ctx = context({ people: [{ id: 'S' }, { id: 'L' }] });
-    const wait = runInstant(request('S', 'carpool', { carpool: { partners: [{ employeeId: 'L', confirmed: false }] } }), ctx);
-    expect(wait.request.status).toBe('needsCheck');
-    expect(wait.request.inbox).toEqual(['carpoolPartner']);
-    const ok = runInstant(request('S', 'carpool', { carpool: { partners: [{ employeeId: 'L', confirmed: true }] } }), ctx);
-    expect(ok.grants[0]).toMatchObject({ kind: 'carpoolPermit', crew: ['L', 'S'], poolId: 'g-carpool', priceChf: 55 });
-  });
-
-  it('carpool: one space, the price split evenly, every member’s own permit ends the day before (T3)', () => {
-    const ctx = context({ people: [{ id: 'S' }, { id: 'L' }, { id: 'M' }], grants: [permit('L', { to: '2027-12-31' })] });
-    const partners = [{ employeeId: 'L', confirmed: true }, { employeeId: 'M', confirmed: true }];
-    const ok = runInstant(request('S', 'carpool', { period: { from: '2027-01-01', to: '2027-12-31' }, carpool: { partners } }), ctx);
-    expect(ok.request.status).toBe('granted');
-    expect(ok.grants).toHaveLength(1);
-    expect(ok.grants[0]!.crewShares).toEqual([
-      { employeeId: 'L', priceShareChf: 18.35 },
-      { employeeId: 'M', priceShareChf: 18.35 },
-      { employeeId: 'S', priceShareChf: 18.3 },
-    ]);
-    expect(ok.request.decision!.sentence.en).toBe('Granted: one space shared by 3, CHF 18.35 a month each.');
-    expect(ok.ended).toEqual([expect.objectContaining({ id: 'G-L', endedOn: '2026-12-31' })]);
-  });
-
-  it('carpool: only the partners confirm; a decline leaves a crew of one, which is refused', () => {
-    const ctx = context({ people: [{ id: 'S' }, { id: 'L' }] });
-    const out = runInstant(request('S', 'carpool', { carpool: { partners: [{ employeeId: 'L', confirmed: false, declinedAt: '2026-12-09T11:00:00+01:00' }] } }), ctx);
-    expect(out.request.status).toBe('refused');
-    expect(out.grants).toEqual([]);
-    expect(out.request.decision!.sentence.en).toMatch(/^No carpool space: a partner declined/);
-  });
-
-  it('carpool: a declined partner of three drops out, the two others share the space', () => {
-    const ctx = context({ people: [{ id: 'S' }, { id: 'L' }, { id: 'M' }] });
-    const partners = [{ employeeId: 'L', confirmed: true }, { employeeId: 'M', confirmed: false, declinedAt: '2026-12-09T11:00:00+01:00' }];
-    const out = runInstant(request('S', 'carpool', { carpool: { partners } }), ctx);
-    expect(out.grants[0]).toMatchObject({ crew: ['L', 'S'], crewShares: [{ employeeId: 'L', priceShareChf: 27.5 }, { employeeId: 'S', priceShareChf: 27.5 }] });
-  });
-
-  it('carpool: a crew over the company maximum is refused', () => {
-    const ctx = context({ people: ['S', 'A', 'B', 'C', 'D'].map((id) => ({ id })) });
-    const partners = ['A', 'B', 'C', 'D'].map((employeeId) => ({ employeeId, confirmed: true }));
-    const out = runInstant(request('S', 'carpool', { carpool: { partners } }), ctx);
-    expect(out.request.status).toBe('refused');
-    expect(out.request.decision!.sentence.en).toBe('Not eligible: a crew is 2 to 4 people, you included.');
-  });
-
   it('release: one release per working day held, until that day’s round has run', () => {
     const ctx = context({ people: [{ id: 'H' }], grants: [permit('H')], now: '2026-12-09T16:00:00+01:00' });
     // 10 Dec: its round ran at 15:00 today. 12-13 Dec: weekend. 14 and 15 Dec: fine.

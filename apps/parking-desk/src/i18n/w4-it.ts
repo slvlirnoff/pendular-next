@@ -17,7 +17,7 @@ export const IT: Dict = {
   'd.filter.all': 'Tutte', 'd.filter.appeals': 'Ricorsi', 'd.filter.proofs': 'Giustificativi', 'd.filter.addresses': 'Indirizzi', 'd.filter.quotas': 'Quote', 'd.filter.rounds': 'Parità',
   'd.decide.grant': 'Assegna', 'd.decide.refuse': 'Rifiuta', 'd.decide.askDocument': 'Chiedi un documento', 'd.decide.waitlist': 'Lista d’attesa',
   'd.decision.grant': 'assegnata', 'd.decision.refuse': 'rifiutata', 'd.decision.askDocument': 'documento chiesto', 'd.decision.waitlist': 'in lista d’attesa',
-  'd.reason.manualProcess': 'Esame dell’ufficio', 'd.reason.proofToCheck': 'Giustificativo da verificare', 'd.reason.tieAtCutOff': 'Parità al limite', 'd.reason.addressFailed': 'Indirizzo',
+  'd.reason.manualProcess': 'Esame dell’ufficio', 'd.reason.proofToCheck': 'Giustificativo da verificare', 'd.reason.tieAtCutOff': 'Parità al limite', 'd.reason.addressFailed': 'Indirizzo', 'd.reason.addressChange': 'Trasloco',
   'd.reason.appeal': 'Ricorso', 'd.reason.carpoolPartner': 'Partner', 'd.reason.quota': 'Quota', 'd.reason.spotCheck': 'Controllo a campione',
   'd.doc.disabilityCard': 'Contrassegno disabili', 'd.doc.ptReceipt': 'Ricevuta abbonamento TP', 'd.doc.bikeInvoice': 'Fattura della bici', 'd.doc.shiftSchedule': 'Piano dei turni', 'd.doc.other': 'Altro documento',
   'd.status.draft': 'Bozza', 'd.status.submitted': 'Inviata', 'd.status.needsCheck': 'Da verificare', 'd.status.waitlisted': 'In lista d’attesa', 'd.status.granted': 'Assegnata',

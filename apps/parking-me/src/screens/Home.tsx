@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
-import { DataAge, type Freshness, formatChf, href, Show, spaceLabel, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataAge, type Freshness, formatChf, href, Show, spaceLabel, UnreadBadge, useI18n, useRoute } from '@pareto/parking-ui';
 import type { TripsAnswer } from '@pareto/paths/types';
 import { companyConfigOf } from '@pareto/parking';
 import { clock, dayName, heldMode, holdingText, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HoldLine, type HomeMode, type ShownTrip } from '../lib/home.js';
@@ -85,6 +85,7 @@ function HomeBody({ h, co, today, pareto, homeEnd, dayIx, setDayIx, onDone }: { 
         ))}
       </div>
       <CarpoolInvitations pendingOnly />
+      <DeskWrote h={h} />
       <Holding day={day} co={co} today={today} />
       <div className="me-row me-scroll" role="group" aria-label={t('m.home.otherWays')}>
         {orderChips(day.chips, held).map((c) => (
@@ -114,6 +115,24 @@ function HomeBody({ h, co, today, pareto, homeEnd, dayIx, setDayIx, onDone }: { 
       </section>
       <p className="pd-k" style={{ fontSize: 11.5 }}>{t('m.home.credit')}</p>
     </>
+  );
+}
+
+/** T18: what the mobility desk wrote, and the requests waiting on the person, with a way to them. */
+function DeskWrote({ h }: { h: HomeView }) {
+  const { t } = useI18n();
+  const unread = h.unreadMessages ?? 0;
+  const waiting = h.waitingOnMe?.length ?? 0;
+  if (!unread && !waiting) return null;
+  return (
+    <a className="pd-card me-msg-note" href={href('requests')}>
+      <UnreadBadge n={unread} />
+      <span>
+        {unread ? <span>{t('m.msg.homeUnread', { n: unread })} </span> : null}
+        {waiting ? <span>{t('m.msg.homeWaiting', { n: waiting })} </span> : null}
+        <b>{t('m.msg.homeOpen')}</b>
+      </span>
+    </a>
   );
 }
 

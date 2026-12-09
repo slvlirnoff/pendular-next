@@ -290,17 +290,6 @@ describe('desk decisions and employee requests', () => {
     expect(mine.body.find((x) => x.request.id === LEA_2027)?.request.status).toBe('cancelled');
   });
 
-  it('grants a carpool permit when every partner confirmed', async () => {
-    const { call } = client();
-    const r = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0100', { offerId: 'carpool', carpoolPartnerIds: ['E-0101'], carParkId: 'lhq-garage' });
-    expect(r.body).toMatchObject({ status: 'needsCheck', inbox: ['carpoolPartner'] });
-    expect((await call('POST', `/api/me/requests/${r.body.id}/confirm-carpool`, 'E-0102')).status).toBe(404);
-    const ok = await call<ParkingRequest>('POST', `/api/me/requests/${r.body.id}/confirm-carpool`, 'E-0101');
-    expect(ok.body.status).toBe('granted');
-    const g = await call<Grant[]>('GET', '/api/me/grants', 'E-0101');
-    expect(g.body.find((x) => x.kind === 'carpoolPermit')?.crew).toEqual(['E-0100', 'E-0101']);
-  });
-
   it('cancels a booking and frees the day', async () => {
     const { call } = client();
     await call('POST', '/api/demo/clock', DESK, { now: '2026-12-09T15:30:00+01:00' });
@@ -396,16 +385,11 @@ describe('review fixes', () => {
     expect(after.name).toBe(before.name);
   });
 
-  it('keeps rounds from employees and trims what a carpool partner sees', async () => {
+  it('keeps rounds from employees', async () => {
     const { call } = client();
     expect((await call('GET', '/api/rounds', 'E-0002')).status).toBe(403);
     expect((await call('GET', '/api/rounds/round-yearly-2026-lhq', 'E-0002')).status).toBe(403);
     expect((await call('GET', '/api/rounds/round-yearly-2026-lhq/compare?with=previous', 'E-0002')).status).toBe(403);
-    const r = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0100', { offerId: 'carpool', carpoolPartnerIds: ['E-0101'], carParkId: 'lhq-garage', plate: 'VD 1', declared: { dependants: 2 } });
-    const seen = await call<ParkingRequest>('POST', `/api/me/requests/${r.body.id}/confirm-carpool`, 'E-0101');
-    expect(seen.body.status).toBe('granted');
-    expect(seen.body.plate).toBeUndefined();
-    expect(seen.body.declared).toEqual({});
   });
 
   it('checks the day whichever way an occasional day is asked for, and books for real when the desk decides', async () => {
