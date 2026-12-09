@@ -34,6 +34,7 @@ describe('CSV column guess', () => {
       'id', 'firstName', 'lastName', 'email', 'site', 'department', 'address', 'postcode', 'town', 'contractPct',
     ]);
     expect(['Vorname', 'Nachname', 'PLZ', 'Ort', 'Abteilung', 'Kostenstelle'].map(guessColumn)).toEqual(['firstName', 'lastName', 'postcode', 'town', 'department', 'costCentre']);
+    expect(['Nome', 'Cognome'].map(guessColumn)).toEqual(['firstName', 'lastName']);
     expect(guessColumn('Favourite colour')).toBe('ignore');
   });
 });

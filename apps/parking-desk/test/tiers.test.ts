@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoundPolicy } from '@pareto/parking';
-import { addTier, capSentence, moveTier, newTier, removeTier, setCap, setRank, tierSentences, updateTier, visibleRanks } from '../src/lib/tiers.js';
+import { addTier, capSentence, moveTier, newTier, removeTier, replaceTier, setCap, setRank, tierSentences, updateTier, visibleRanks } from '../src/lib/tiers.js';
 
 const policy: RoundPolicy = {
   id: 'p',
@@ -34,6 +34,7 @@ describe('tier editor steps', () => {
     expect(setCap(policy.tiers[1]!, 'crews', 20).cap).toEqual({ crews: 20 });
     expect('cap' in setCap(policy.tiers[1]!, 'none', 0)).toBe(false);
     expect(capSentence(policy.tiers[1]!, 'en')).toBe('at most 50% of the spaces');
+    expect('cap' in replaceTier(policy, 1, setCap(policy.tiers[1]!, 'none', 0)).tiers[1]!).toBe(false);
   });
 
   it('edits the ranking keys', () => {

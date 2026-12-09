@@ -55,23 +55,34 @@ export const FIELDS_BY_FAMILY = (['access', 'corporate', 'personal', 'holding'] 
   fields: (Object.keys(RULE_FIELDS) as RuleField[]).filter((f) => RULE_FIELDS[f] === family),
 }));
 
-/** A new rule on a field, with a value that makes sense for its kind. */
-export function newRule(field: RuleField): Rule {
+/** A new rule on a field, with a value that makes sense for its kind (an enum takes its first choice). */
+export function newRule(field: RuleField, options?: string[]): Rule {
   const m = FIELD_META[field];
   if (m.kind === 'bool') return { field, op: 'isTrue' };
-  if (m.kind === 'enum') return { field, op: 'eq', value: m.options?.[0] ?? '' };
+  if (m.kind === 'enum') return { field, op: 'eq', value: (options ?? m.options)?.[0] ?? '' };
   return { field, op: 'gte', value: field === 'ptCarRatio' ? 1.3 : 0 };
 }
 
-/** Change the field, keeping the operator and the value when they still fit. */
-export function withField(r: Rule, field: RuleField): Rule {
+/**
+ * Change the field, keeping the operator and the value when they still fit. An enum's values
+ * belong to its field (a site is not a segment), so an enum field always starts again on one of
+ * its own choices.
+ */
+export function withField(r: Rule, field: RuleField, options?: string[]): Rule {
   const was = FIELD_META[r.field].kind;
   const now = FIELD_META[field].kind;
+  if (now === 'enum') return newRule(field, options);
   if (was === now) {
     const { label: _drop, ...rest } = r;
     return { ...rest, field };
   }
   return newRule(field);
+}
+
+/** Change the value; the desk's own label described the old value, so it goes. */
+export function withValue(r: Rule, value: RuleValue): Rule {
+  const { label: _drop, ...rest } = r;
+  return { ...rest, value };
 }
 
 /** Change the operator, reshaping the value (a pair for between, a list for in). */

@@ -182,9 +182,16 @@ function FixRow({ f, open, readOnly, onOpen, pin, setPin, fallback, busy, onSave
           <td colSpan={5} style={{ background: 'var(--bg-alt)' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span className="pd-k">{t('d.employees.dragPin')}</span>
-              <PinMap key={f.employeeId} at={f.location ?? fallback} onMove={setPin} />
+              <PinMap key={f.employeeId} at={f.location ?? fallback} value={pin} onMove={setPin} />
               <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <span className="pd-k">{pin ? `${pin.lat.toFixed(5)}, ${pin.lon.toFixed(5)}` : ''}</span>
+                <label className="pd-k" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                  {t('d.setup.lat')}
+                  <input className="dk-input" style={{ width: 110 }} type="number" step="0.00001" value={pin?.lat ?? ''} onChange={(e) => e.target.value && setPin({ lat: Number(e.target.value), lon: (pin ?? fallback).lon })} />
+                </label>
+                <label className="pd-k" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                  {t('d.setup.lon')}
+                  <input className="dk-input" style={{ width: 110 }} type="number" step="0.00001" value={pin?.lon ?? ''} onChange={(e) => e.target.value && setPin({ lat: (pin ?? fallback).lat, lon: Number(e.target.value) })} />
+                </label>
                 <button type="button" className="pd-btn pri" disabled={busy || !pin} onClick={onSave}>
                   {t('d.employees.savePin')}
                 </button>

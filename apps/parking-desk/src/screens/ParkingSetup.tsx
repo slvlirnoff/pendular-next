@@ -142,6 +142,8 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
   );
   const [pools, setPools] = useState<PoolDraft[]>(() => c.pools.filter((p) => p.carParkId === park?.id).map(({ category, spaces, namedSpaces }) => ({ category, spaces, ...(namedSpaces ? { namedSpaces } : {}) })));
   const inPools = pools.reduce((a, p) => a + p.spaces, 0);
+  /** One pool per category: the API names pools by car park and category. */
+  const unused = POOL_ORDER.find((k) => !pools.some((p) => p.category === k));
   const set = <K extends keyof Omit<CarPark, 'id'>>(k: K, v: Omit<CarPark, 'id'>[K]) => setF((x) => ({ ...x, [k]: v }));
   const save = async () => {
     const { id: _id, ...rest } = { ...(f as CarPark) };
@@ -230,7 +232,7 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
           <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <span className="dk-swatch" style={{ background: POOL_COLOUR[p.category] }} />
             <select className="pd-select" aria-label={t('d.setup.poolKind')} value={p.category} onChange={(e) => setPools(pools.map((x, j) => (j === i ? { ...x, category: e.target.value as PoolCategory } : x)))}>
-              {POOL_ORDER.map((k) => (
+              {POOL_ORDER.filter((k) => k === p.category || !pools.some((x) => x.category === k)).map((k) => (
                 <option key={k} value={k}>
                   {t(`d.pool.${k}`)}
                 </option>
@@ -242,7 +244,12 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
             </button>
           </div>
         ))}
-        <button type="button" className="pd-btn dk-link" onClick={() => setPools([...pools, { category: POOL_ORDER.find((k) => !pools.some((p) => p.category === k)) ?? 'reserve', spaces: 0 }])}>
+        <button
+          type="button"
+          className="pd-btn dk-link"
+          disabled={!unused}
+          onClick={() => unused && setPools([...pools, { category: unused, spaces: 0 }])}
+        >
           {t('d.setup.addPool')}
         </button>
         {f.totalSpaces && inPools !== f.totalSpaces ? <span className="pd-error">{t('d.setup.mismatch', { a: inPools, b: f.totalSpaces })}</span> : null}

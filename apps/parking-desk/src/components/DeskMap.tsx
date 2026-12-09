@@ -77,14 +77,19 @@ export function CarParkMap({ points, selected, onPick, height = 320 }: { points:
 }
 
 /** One draggable pin: where the desk says the home is. */
-export function PinMap({ at, onMove, height = 260 }: { at: LatLon; onMove(p: LatLon): void; height?: number }) {
+export function PinMap({ at, value, onMove, height = 260 }: { at: LatLon; value?: LatLon | null; onMove(p: LatLon): void; height?: number }) {
   const el = useRef<HTMLDivElement>(null);
+  const pin = useRef<Marker | null>(null);
   const move = useRef(onMove);
   move.current = onMove;
+  // Typed coordinates (keyboard) move the pin too.
+  useEffect(() => {
+    if (value && pin.current) pin.current.setLngLat([value.lon, value.lat]);
+  }, [value]);
   useEffect(() => {
     if (!el.current) return;
     const m = newMap(el.current, at, 14);
-    const marker = new maplibregl.Marker({ draggable: true, color: '#1D4ED8' }).setLngLat([at.lon, at.lat]).addTo(m);
+    const marker = (pin.current = new maplibregl.Marker({ draggable: true, color: '#1D4ED8' }).setLngLat([at.lon, at.lat]).addTo(m));
     marker.on('dragend', () => {
       const p = marker.getLngLat();
       move.current({ lat: Number(p.lat.toFixed(6)), lon: Number(p.lng.toFixed(6)) });

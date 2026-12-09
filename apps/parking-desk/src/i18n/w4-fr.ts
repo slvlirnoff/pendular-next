@@ -82,7 +82,7 @@ export const FR: Dict = {
 
   'd.rules.all': 'Toutes doivent être remplies', 'd.rules.none': 'Aucune règle : tout le monde est éligible.', 'd.rules.passTitle': 'Personnes qui passent cette règle', 'd.rules.declared': 'déclaré', 'd.rules.pass': '{n} passent',
   'd.rules.remove': 'Retirer', 'd.rules.add': 'Ajouter une règle', 'd.rules.addAny': 'Ajouter un groupe « l’une de »', 'd.rules.oneOf': 'L’une de celles-ci :', 'd.rules.or': 'ou', 'd.rules.addOr': '+ ou…',
-  'd.rules.field': 'Champ', 'd.rules.op': 'Test', 'd.rules.value': 'Valeur', 'd.rules.from': 'De', 'd.rules.to': 'À',
+  'd.rules.pickValue': 'Choisir une valeur', 'd.rules.field': 'Champ', 'd.rules.op': 'Test', 'd.rules.value': 'Valeur', 'd.rules.from': 'De', 'd.rules.to': 'À',
 
   'd.setup.sub': '{sites} sites · {parks} parkings · {spaces} places', 'd.setup.add': 'Ajouter un parking', 'd.setup.legend': 'Couleurs des réserves', 'd.setup.h24': 'ouvert 24 h', 'd.setup.hours': 'ouvert de {from} à {to}',
   'd.setup.walk': '{n} min à pied jusqu’au site', 'd.setup.spacesN': '{n} places', 'd.setup.mismatch': 'Les réserves font {a} places, le parking en a {b}.',

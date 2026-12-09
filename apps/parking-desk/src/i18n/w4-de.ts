@@ -82,7 +82,7 @@ export const DE: Dict = {
 
   'd.rules.all': 'Alle müssen erfüllt sein', 'd.rules.none': 'Keine Regel: alle sind berechtigt.', 'd.rules.passTitle': 'Mitarbeitende, die diese Regel erfüllen', 'd.rules.declared': 'angegeben', 'd.rules.pass': '{n} erfüllen',
   'd.rules.remove': 'Entfernen', 'd.rules.add': 'Regel hinzufügen', 'd.rules.addAny': 'Gruppe «eine davon» hinzufügen', 'd.rules.oneOf': 'Eine davon:', 'd.rules.or': 'oder', 'd.rules.addOr': '+ oder…',
-  'd.rules.field': 'Feld', 'd.rules.op': 'Test', 'd.rules.value': 'Wert', 'd.rules.from': 'Von', 'd.rules.to': 'Bis',
+  'd.rules.pickValue': 'Wert wählen', 'd.rules.field': 'Feld', 'd.rules.op': 'Test', 'd.rules.value': 'Wert', 'd.rules.from': 'Von', 'd.rules.to': 'Bis',
 
   'd.setup.sub': '{sites} Standorte · {parks} Parkplätze · {spaces} Plätze', 'd.setup.add': 'Parkplatz hinzufügen', 'd.setup.legend': 'Farben der Kontingente', 'd.setup.h24': 'rund um die Uhr offen', 'd.setup.hours': 'offen {from} bis {to}',
   'd.setup.walk': '{n} Min. zu Fuss zum Standort', 'd.setup.spacesN': '{n} Plätze', 'd.setup.mismatch': 'Die Kontingente ergeben {a}, der Parkplatz hat {b}.',

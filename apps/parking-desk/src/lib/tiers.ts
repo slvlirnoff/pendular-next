@@ -21,6 +21,8 @@ export function newTier(policy: RoundPolicy, name: string, generalPoolId: string
 export const addTier = (p: RoundPolicy, t: Tier): RoundPolicy => ({ ...p, tiers: [...p.tiers, t] });
 export const removeTier = (p: RoundPolicy, i: number): RoundPolicy => ({ ...p, tiers: removeAt(p.tiers, i) });
 export const moveTier = (p: RoundPolicy, i: number, by: -1 | 1): RoundPolicy => ({ ...p, tiers: move(p.tiers, i, by) });
+/** Put a whole tier in place: fields it leaves out (a cleared cap) stay out. */
+export const replaceTier = (p: RoundPolicy, i: number, t: Tier): RoundPolicy => ({ ...p, tiers: replaceAt(p.tiers, i, t) });
 export const updateTier = (p: RoundPolicy, i: number, patch: Partial<Tier>): RoundPolicy => ({ ...p, tiers: replaceAt(p.tiers, i, { ...p.tiers[i]!, ...patch }) });
 
 /** Drop the optional fields that were cleared, so the saved policy stays clean. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Condition, Rule } from '@pareto/parking';
-import { conditionSentence, fromRows, move, newRule, rankSentence, ruleSentence, setLocalized, toRows, withField, withOp } from '../src/lib/rules.js';
+import { conditionSentence, fromRows, move, newRule, rankSentence, ruleSentence, setLocalized, toRows, withField, withOp, withValue } from '../src/lib/rules.js';
 
 describe('rules in plain words', () => {
   it('writes one rule with its unit', () => {
@@ -42,6 +42,15 @@ describe('editing rules', () => {
     expect(withField(r, 'carMin')).toEqual({ field: 'carMin', op: 'gt', value: 60 });
     expect(withField(r, 'onCall')).toEqual({ field: 'onCall', op: 'isTrue' });
     expect(newRule('segment')).toEqual({ field: 'segment', op: 'eq', value: 'goodPt' });
+  });
+
+  it('starts an enum field on one of its own choices', () => {
+    expect(withField({ field: 'ptMin', op: 'gt', value: 60 }, 'siteId', ['lausanne-hq', 'renens'])).toEqual({ field: 'siteId', op: 'eq', value: 'lausanne-hq' });
+    expect(withField({ field: 'segment', op: 'eq', value: 'goodPt' }, 'department', ['HR', 'IT'])).toEqual({ field: 'department', op: 'eq', value: 'HR' });
+  });
+
+  it('drops the desk’s label when the value changes', () => {
+    expect(withValue({ field: 'ptMin', op: 'gt', value: 60, label: { fr: 'TP plus de 60 min' } }, 45)).toEqual({ field: 'ptMin', op: 'gt', value: 45 });
   });
 
   it('reshapes the value for between and lists', () => {

@@ -1,7 +1,7 @@
 import type { RankKey, RoundPolicy, SpacePool, Tier } from '@pareto/parking';
 import { useI18n } from '@pareto/parking-ui';
 import { FIELDS_BY_FAMILY, FIELD_META, fieldLabel, ruleWords } from '../lib/rules.js';
-import { addTier, moveTier, newTier, removeTier, setCap, setRank, tierSentences, updateTier } from '../lib/tiers.js';
+import { addTier, moveTier, newTier, removeTier, replaceTier, setCap, setRank, tierSentences, updateTier } from '../lib/tiers.js';
 import { RulesBuilder, type EnumOptions } from './RulesBuilder.js';
 
 const RANK_FIELDS = ['requestedAt', 'score', ...FIELDS_BY_FAMILY.flatMap((g) => g.fields).filter((f) => FIELD_META[f].kind === 'number')] as RankKey['field'][];
@@ -106,13 +106,13 @@ export function TierEditor({
 
                 <span className="pd-k">{t('d.tiers.cap')}</span>
                 <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <select className="pd-select" aria-label={t('d.tiers.cap')} value={capKind} onChange={(e) => onChange(updateTier(policy, i, setCap(tier, e.target.value as 'none', capN || 10)))}>
+                  <select className="pd-select" aria-label={t('d.tiers.cap')} value={capKind} onChange={(e) => onChange(replaceTier(policy, i, setCap(tier, e.target.value as 'none', capN || 10)))}>
                     <option value="none">{t('d.tiers.capNone')}</option>
                     <option value="spaces">{t('d.tiers.capSpaces')}</option>
                     <option value="crews">{t('d.tiers.capCrews')}</option>
                     <option value="pct">{t('d.tiers.capPct')}</option>
                   </select>
-                  {capKind === 'none' ? null : <input className="dk-input dk-num" type="number" min={0} aria-label={t('d.tiers.capN')} value={capN} onChange={(e) => onChange(updateTier(policy, i, setCap(tier, capKind, Number(e.target.value))))} />}
+                  {capKind === 'none' ? null : <input className="dk-input dk-num" type="number" min={0} aria-label={t('d.tiers.capN')} value={capN} onChange={(e) => onChange(replaceTier(policy, i, setCap(tier, capKind, Number(e.target.value))))} />}
                 </span>
 
                 <span className="pd-k">{t('d.tiers.pools')}</span>

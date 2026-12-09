@@ -5,7 +5,7 @@ export function guessColumn(header: string): UploadColumn {
   const h = header.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
   const table: [RegExp, UploadColumn][] = [
     [/^(id|matricule|personalnummer|employeeid|hrid|pid)$/, 'id'],
-    [/(first|prenom|vorname|nome$)/, 'firstName'],
+    [/(first|prenom|vorname|^nome$)/, 'firstName'],
     [/(last|nomdefamille|^nom$|nachname|cognome|surname)/, 'lastName'],
     [/(mail)/, 'email'],
     [/(site|standort|sede|location)/, 'site'],

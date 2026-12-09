@@ -86,7 +86,7 @@ export const EN: Dict = {
   // Rules builder
   'd.rules.all': 'All must hold', 'd.rules.none': 'No rule: everyone is eligible.', 'd.rules.passTitle': 'Employees who pass this rule', 'd.rules.declared': 'declared', 'd.rules.pass': '{n} pass',
   'd.rules.remove': 'Remove', 'd.rules.add': 'Add rule', 'd.rules.addAny': 'Add “one of” group', 'd.rules.oneOf': 'One of these:', 'd.rules.or': 'or', 'd.rules.addOr': '+ or…',
-  'd.rules.field': 'Field', 'd.rules.op': 'Test', 'd.rules.value': 'Value', 'd.rules.from': 'From', 'd.rules.to': 'To',
+  'd.rules.pickValue': 'Pick a value', 'd.rules.field': 'Field', 'd.rules.op': 'Test', 'd.rules.value': 'Value', 'd.rules.from': 'From', 'd.rules.to': 'To',
 
   // A4
   'd.setup.sub': '{sites} sites · {parks} car parks · {spaces} spaces', 'd.setup.add': 'Add car park', 'd.setup.legend': 'Pool colours', 'd.setup.h24': 'open 24 h', 'd.setup.hours': 'open {from} to {to}',

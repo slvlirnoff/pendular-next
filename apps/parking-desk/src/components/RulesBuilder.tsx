@@ -1,7 +1,7 @@
 import type { Condition, Rule, RuleField, RuleOp } from '@pareto/parking';
 import { useI18n } from '@pareto/parking-ui';
 import { fmtNum } from '../lib/format.js';
-import { FIELD_META, FIELDS_BY_FAMILY, OPS_FOR, conditionSentence, familyOf, fieldLabel, fromRows, isAny, isRule, newRule, opLabel, removeAt, replaceAt, ruleSentence, ruleWords, toRows, withField, withOp } from '../lib/rules.js';
+import { FIELD_META, FIELDS_BY_FAMILY, OPS_FOR, conditionSentence, familyOf, fieldLabel, fromRows, isAny, isRule, newRule, opLabel, removeAt, replaceAt, ruleSentence, ruleWords, toRows, withField, withOp, withValue } from '../lib/rules.js';
 
 export type EnumOptions = Partial<Record<RuleField, { value: string; label: string }[]>>;
 
@@ -118,6 +118,8 @@ export function RuleEditor({ rule, onChange, enums, readOnly }: { rule: Rule; on
   const meta = FIELD_META[rule.field];
   const opts = enums[rule.field] ?? meta.options?.map((v) => ({ value: v, label: ruleWords(lang).segment[v] ?? v })) ?? [];
   const names = Object.fromEntries(opts.map((o) => [o.value, o.label]));
+  const choicesFor = (f: RuleField) => (enums[f] ?? FIELD_META[f].options?.map((v) => ({ value: v })) ?? []).map((o) => o.value);
+  const setValue = (v: Rule['value']) => onChange(withValue(rule, v!));
   if (readOnly)
     return (
       <span style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1 }}>
@@ -129,7 +131,7 @@ export function RuleEditor({ rule, onChange, enums, readOnly }: { rule: Rule; on
   return (
     <span style={{ display: 'flex', gap: 6, alignItems: 'center', flex: 1, flexWrap: 'wrap' }}>
       <FamilyPill field={rule.field} />
-      <select className="pd-select" aria-label={t('d.rules.field')} value={rule.field} onChange={(e) => onChange(withField(rule, e.target.value as RuleField))}>
+      <select className="pd-select" aria-label={t('d.rules.field')} value={rule.field} onChange={(e) => onChange(withField(rule, e.target.value as RuleField, choicesFor(e.target.value as RuleField)))}>
         {FIELDS_BY_FAMILY.map((g) => (
           <optgroup key={g.family} label={ruleWords(lang).family[g.family]}>
             {g.fields.map((f) => (
@@ -149,19 +151,19 @@ export function RuleEditor({ rule, onChange, enums, readOnly }: { rule: Rule; on
       </select>
       {meta.kind === 'number' && rule.op === 'between' && Array.isArray(rule.value) ? (
         <>
-          <input className="dk-input dk-num" type="number" step="any" aria-label={t('d.rules.from')} value={String(rule.value[0])} onChange={(e) => onChange({ ...rule, value: [num(e.target.value), Number((rule.value as number[])[1])] })} />
+          <input className="dk-input dk-num" type="number" step="any" aria-label={t('d.rules.from')} value={String(rule.value[0])} onChange={(e) => setValue([num(e.target.value), Number((rule.value as number[])[1])])} />
           <span className="pd-k">–</span>
-          <input className="dk-input dk-num" type="number" step="any" aria-label={t('d.rules.to')} value={String(rule.value[1])} onChange={(e) => onChange({ ...rule, value: [Number((rule.value as number[])[0]), num(e.target.value)] })} />
+          <input className="dk-input dk-num" type="number" step="any" aria-label={t('d.rules.to')} value={String(rule.value[1])} onChange={(e) => setValue([Number((rule.value as number[])[0]), num(e.target.value)])} />
         </>
       ) : meta.kind === 'number' ? (
-        <input className="dk-input dk-num" type="number" step="any" aria-label={t('d.rules.value')} value={String(rule.value ?? 0)} onChange={(e) => onChange({ ...rule, value: num(e.target.value) })} />
+        <input className="dk-input dk-num" type="number" step="any" aria-label={t('d.rules.value')} value={String(rule.value ?? 0)} onChange={(e) => setValue(num(e.target.value))} />
       ) : meta.kind === 'enum' && (rule.op === 'in' || rule.op === 'notIn') ? (
         <select
           className="pd-select"
           multiple
           aria-label={t('d.rules.value')}
           value={(Array.isArray(rule.value) ? rule.value : []).map(String)}
-          onChange={(e) => onChange({ ...rule, value: Array.from(e.target.selectedOptions).map((o) => o.value) })}
+          onChange={(e) => setValue(Array.from(e.target.selectedOptions).map((o) => o.value))}
           style={{ minHeight: 64 }}
         >
           {opts.map((o) => (
@@ -171,7 +173,12 @@ export function RuleEditor({ rule, onChange, enums, readOnly }: { rule: Rule; on
           ))}
         </select>
       ) : meta.kind === 'enum' ? (
-        <select className="pd-select" aria-label={t('d.rules.value')} value={String(rule.value ?? '')} onChange={(e) => onChange({ ...rule, value: e.target.value })}>
+        <select className="pd-select" aria-label={t('d.rules.value')} value={String(rule.value ?? '')} onChange={(e) => setValue(e.target.value)}>
+          {opts.some((o) => o.value === rule.value) ? null : (
+            <option value={String(rule.value ?? '')} disabled>
+              {t('d.rules.pickValue')}
+            </option>
+          )}
           {opts.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}

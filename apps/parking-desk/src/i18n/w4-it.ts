@@ -82,7 +82,7 @@ export const IT: Dict = {
 
   'd.rules.all': 'Devono valere tutte', 'd.rules.none': 'Nessuna regola: tutti hanno diritto.', 'd.rules.passTitle': 'Collaboratori che soddisfano questa regola', 'd.rules.declared': 'dichiarato', 'd.rules.pass': '{n} soddisfano',
   'd.rules.remove': 'Rimuovi', 'd.rules.add': 'Aggiungi regola', 'd.rules.addAny': 'Aggiungi gruppo «una di»', 'd.rules.oneOf': 'Una di queste:', 'd.rules.or': 'o', 'd.rules.addOr': '+ o…',
-  'd.rules.field': 'Campo', 'd.rules.op': 'Test', 'd.rules.value': 'Valore', 'd.rules.from': 'Da', 'd.rules.to': 'A',
+  'd.rules.pickValue': 'Scegli un valore', 'd.rules.field': 'Campo', 'd.rules.op': 'Test', 'd.rules.value': 'Valore', 'd.rules.from': 'Da', 'd.rules.to': 'A',
 
   'd.setup.sub': '{sites} sedi · {parks} parcheggi · {spaces} posti', 'd.setup.add': 'Aggiungi parcheggio', 'd.setup.legend': 'Colori delle riserve', 'd.setup.h24': 'aperto 24 h', 'd.setup.hours': 'aperto dalle {from} alle {to}',
   'd.setup.walk': '{n} min a piedi fino alla sede', 'd.setup.spacesN': '{n} posti', 'd.setup.mismatch': 'Le riserve sommano {a}, il parcheggio ne ha {b}.',
