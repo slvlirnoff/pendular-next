@@ -49,6 +49,7 @@ function SurveyBodyView({ s, guess, onSent }: { s: SurveyView; guess: 'carAlone'
           <div className="pd-k">{t('m.sv.head', { year: s.year, step, n: STEPS, to: fmtDay(s.open.to, lang, { day: 'numeric', month: 'long' }) })}</div>
           <h1>{t(`m.sv.step${step}`)}</h1>
           {s.answer && step === 1 ? <div className="pd-k">{t('m.sv.already')}</div> : null}
+          {s.invitation && step === 1 ? <div className="pd-k">{t('m.sv.joiner', { to: fmtDay(s.open.to, lang, { day: 'numeric', month: 'long' }) })}</div> : null}
         </div>
       </header>
       <div className="pd-bar" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step}>

@@ -85,6 +85,7 @@ function HomeBody({ h, co, today, pareto, homeEnd, dayIx, setDayIx, onDone }: { 
         ))}
       </div>
       <CarpoolInvitations pendingOnly />
+      <Employment e={h.employee.employment} today={today} />
       <DeskWrote h={h} />
       <Holding day={day} co={co} today={today} />
       <div className="me-row me-scroll" role="group" aria-label={t('m.home.otherWays')}>
@@ -116,6 +117,20 @@ function HomeBody({ h, co, today, pareto, homeEnd, dayIx, setDayIx, onDone }: { 
       <p className="pd-k" style={{ fontSize: 11.5 }}>{t('m.home.credit')}</p>
     </>
   );
+}
+
+/** T13: a joiner sees their first day (and the welcome survey), a leaver their last day. */
+function Employment({ e, today }: { e: HomeView['employee']['employment']; today: string }) {
+  const { t, lang } = useI18n();
+  if (e?.to && e.to >= today) return <section className="pd-card" role="status">{t('m.emp.leavesOn', { day: fmtDay(e.to, lang, { weekday: 'long', day: 'numeric', month: 'long' }) })}</section>;
+  if (e?.from && e.from > today)
+    return (
+      <section className="pd-card me-stack" role="status">
+        <span>{t('m.emp.startsOn', { day: fmtDay(e.from, lang, { weekday: 'long', day: 'numeric', month: 'long' }) })}</span>
+        <a href={href('survey')}>{t('m.emp.surveyInvite')}</a>
+      </section>
+    );
+  return null;
 }
 
 /** T18: what the mobility desk wrote, and the requests waiting on the person, with a way to them. */

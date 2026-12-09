@@ -218,7 +218,11 @@ async function ptArrivals(from: LatLon, to: LatLon, date: string, window: { from
       const local = new Date(new Date(i.endTime).getTime() + 3600_000); // CET in January
       return `${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`;
     });
-    return [...new Set(ends)].sort();
+    // MOTIS fills numItineraries with trips outside the search window (late evening, other days):
+    // keep the arrivals in the window only, the ones ptConnectionsOf counts.
+    const lo = toMin(w.from) - (toMin(w.from) > toMin(w.to) ? 1440 : 0), hi = toMin(w.to);
+    const inWindow = ends.filter((x) => { let m = toMin(x); if (m > hi) m -= 1440; return m >= lo && m <= hi; });
+    return [...new Set(inWindow)].sort();
   } catch { return null; }
 }
 

@@ -21,6 +21,10 @@ import type {
   DeskUser,
   DocumentKind,
   Employee,
+  GrantId,
+  OfferId,
+  CarParkId,
+  RequestId,
   EmployeeId,
   ExclusivityGroup,
   FinderId,
@@ -309,6 +313,11 @@ export interface PrepublishCheck {
    * mark more spaces accessible or EV, or publish as is.
    */
   assignment?: { accessibleOverflow: number; evList: number; text: TextRef[] };
+  /**
+   * T13: people in the round whose last working day falls in the period it covers. Not items to
+   * clear: their permit ends on that day and the space goes down the waitlist at once.
+   */
+  leavers?: { requestId: string; employee: { id: EmployeeId; name: string }; lastDay: IsoDate }[];
 }
 
 /**
@@ -391,6 +400,8 @@ export interface EmployeeRow {
   carMin: number | null;
   ptCarRatio: number | null;
   holds: Grant['kind'][];
+  /** T13: a joiner's first day or a leaver's last day. */
+  employment?: Employee['employment'];
 }
 
 export interface EmployeeList {
@@ -465,6 +476,8 @@ export type UploadColumn =
   | 'grade'
   | 'hiredOn'
   | 'shift'
+  /** T13: last working day of a leaver ("date de sortie"). A future `hiredOn` makes a joiner. */
+  | 'leavesOn'
   | 'ignore';
 
 export interface UploadBody {
@@ -473,6 +486,25 @@ export interface UploadBody {
   mapping?: Record<string, UploadColumn>;
   /** Only check and report, store nothing. */
   dryRun?: boolean;
+  /**
+   * T13: the file is the whole staff list, so people not in it leave. Absent or false: the file
+   * only adds and updates people (nobody leaves). The dry run reports `diff` either way.
+   */
+  fullList?: boolean;
+  /** T13: the last working day of the people not in a full list. Default: today. */
+  missingLeaveOn?: IsoDate;
+}
+
+/** T13: one person in an upload's diff. */
+export interface UploadPerson {
+  employeeId: EmployeeId;
+  name: string;
+  /** Joiner: first working day (from a future `hiredOn`). Leaver: last working day. */
+  on?: IsoDate;
+  /** Leaver: what they hold today or later (permit, subsidy...), for the desk to see what moves. */
+  holds?: Grant['kind'][];
+  /** Leaver: not in a full list (as opposed to a `leavesOn` column). */
+  missing?: boolean;
 }
 
 export interface UploadResult {
@@ -482,6 +514,35 @@ export interface UploadResult {
   geocoded: Record<GeocodeQuality, number>;
   errors: { line: number; message: string }[];
   mapping: Record<string, UploadColumn>;
+  /**
+   * T13: who joins and who leaves with this file ("3 leave, 3 join"). Leavers include people not
+   * in a full list only when `fullList` is set; `notInList` counts them either way.
+   */
+  diff?: { joining: UploadPerson[]; leaving: UploadPerson[]; notInList: number };
+}
+
+/** T13: the desk sets a person's last working day (HR told them). */
+export interface LeaveBody {
+  /** Last working day, inclusive. */
+  lastDay: IsoDate;
+  /** Only say what would change. */
+  dryRun?: boolean;
+}
+
+/** T13: what a last day changes, for the desk to see before and after. */
+export interface LeaveResult {
+  employeeId: EmployeeId;
+  lastDay: IsoDate;
+  dryRun: boolean;
+  /** Grants that end on the last day (or never run). */
+  grantsEnded: { grantId: GrantId; offerId: OfferId; kind: Grant['kind']; endedOn: IsoDate }[];
+  requestsClosed: RequestId[];
+  requestsShortened: RequestId[];
+  bookingsCancelled: number;
+  /** Spaces and days handed on: a permit space from a date, or a booked day. */
+  freed: { carParkId: CarParkId; from?: IsoDate; date?: IsoDate }[];
+  /** Who got them (after the change; empty on a dry run). The desk sees names, the employee never sees the leaver's. */
+  promoted: { requestId: RequestId; employeeId: EmployeeId; name: string; from?: IsoDate; date?: IsoDate }[];
 }
 
 export interface FixQueueItem {
@@ -723,7 +784,7 @@ export interface HomeDay {
 }
 
 export interface HomeView {
-  employee: { id: EmployeeId; firstName: string; siteId: SiteId };
+  employee: { id: EmployeeId; firstName: string; siteId: SiteId; employment?: Employee['employment'] };
   arriveBy: ClockTime;
   days: HomeDay[];
   /** X0 (T18): desk messages not read yet, across the person's requests. */
@@ -944,6 +1005,8 @@ export interface SurveyView {
   /** Alternatives computed as realistic for this person, and why ("74 min for you, vs 26 by car"). */
   alternatives: { mode: MainMode; why: Localized }[];
   levers: { id: string; text: Localized }[];
+  /** T13: a joiner is invited from their arrival (the window stays open 30 days after their first day). */
+  invitation?: { kind: 'joiner'; startsOn: IsoDate };
 }
 
 export type SurveyBody = Omit<SurveyAnswer, 'employeeId' | 'submittedAt' | 'year'>;
