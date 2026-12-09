@@ -36,6 +36,11 @@ export interface RuleSubject {
   request?: ParkingRequest;
   /** What the person holds, when the caller knows offer types; otherwise read from grant kinds. */
   holdings?: Partial<Record<HoldingField, boolean>>;
+  /**
+   * Facts the desk already checked on another request (a disability card marked valid): they
+   * count whatever the new request's form says, so an offer card and a submit read the same.
+   */
+  onFile?: { reducedMobility?: boolean };
 }
 
 export interface RuleOutcome {

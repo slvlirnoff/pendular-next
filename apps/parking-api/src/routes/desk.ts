@@ -86,7 +86,8 @@ export const deskRoutes: Handlers = {
       .map(({ r, e }) => ({ requestId: r.id, employee: { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId }, offer: { id: r.offerId, name: svc.offer(r.offerId).name }, reasons: r.inbox, why: why(svc, r), standing: standing(svc, r), ...(r.dueOn ? { dueOn: r.dueOn } : {}) }));
     const mainSite = site ?? svc.db.meta.sites[0]!.id;
     const carParks = svc.db.all('carParks').filter((c) => c.siteId === mainSite && c.kind === 'owned').map((c) => c.id);
-    const cells = carParks.flatMap((cp) => engine.occupancy(cp, today, today, svc.ctx()));
+    // Full-day cells only: the half days repeat the same spaces (360 spaces, not 720).
+    const cells = carParks.flatMap((cp) => engine.occupancy(cp, today, today, svc.ctx())).filter((c) => c.part === 'full');
     const rounds = svc.db.all('rounds');
     const daily = rounds.filter((r) => r.kind === 'daily' && r.status === 'open' && carParks.some((cp) => r.carParkIds.includes(cp))).sort((a, b) => a.runsAt.localeCompare(b.runsAt))[0];
     const yearly = rounds.filter((r) => r.kind === 'yearly').sort((a, b) => b.covers.from.localeCompare(a.covers.from))[0];
