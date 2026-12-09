@@ -192,9 +192,19 @@ describe('carpool', () => {
     expect(small.crews).toEqual([[]]);
   });
 
+  it('leaves out people living inside the exclusion zone: they cannot park anyway', () => {
+    const near = emp('Z', north(1));
+    const all = [...people, near];
+    const withNear = input(all, [...recs, rec('Z', near.home.location!, { pt: 15, car: 6, km: 2 })], all.map((p) => permit(p.id)));
+    // Without a zone Z rides along (on the way, last pick-up); with the 3 km zone Z does not.
+    expect(carpoolCrewList({ ...withNear, settings: { ...settings, exclusionZone: { maxKm: 0, maxPtMin: 0 } } }).flatMap((c) => c.members)).toContain('Z');
+    const crews = carpoolCrewList({ ...withNear, settings: { ...settings, exclusionZone: { maxKm: 3, maxPtMin: 25 } } });
+    expect(crews.flatMap((c) => c.members)).not.toContain('Z');
+  });
+
   it('groups crews by corridor with the spaces they free', () => {
     const v = insightsView('hq', inp);
-    expect(v.carpool).toEqual([{ id: 'hq-north', name: 'Town F to HQ', people: 3, crews: [['F', 'M', 'N']], spacesFreed: 2 }]);
+    expect(v.carpool).toEqual([{ id: 'hq-north', name: 'North: Town F, Town M, Town N to HQ', people: 3, crews: [['F', 'M', 'N']], spacesFreed: 2 }]);
     expect(v.finders.find((f) => f.id === 'carpoolPotential')!.count).toBe(3);
   });
 });
