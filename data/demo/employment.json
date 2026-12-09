@@ -1,0 +1,38 @@
+{
+  "source": "synthetic",
+  "generatedAt": "2026-12-09T09:00:00+01:00",
+  "generator": "data/demo/synth.ts v1",
+  "notes": "HR first and last working days (T13): joiners and leavers, made by data/demo/employment.ts on the seed.",
+  "employment": [
+    {
+      "employeeId": "E-0047",
+      "to": "2026-12-17",
+      "story": "leaver: 2026 PT subsidy"
+    },
+    {
+      "employeeId": "E-0152",
+      "to": "2027-01-29",
+      "story": "leaver: on the 2027 waitlist"
+    },
+    {
+      "employeeId": "E-0157",
+      "to": "2026-12-18",
+      "story": "leaver: 2026 permit holder, asked for 2027"
+    },
+    {
+      "employeeId": "E-0612",
+      "from": "2027-01-11",
+      "story": "joiner: good PT"
+    },
+    {
+      "employeeId": "E-0655",
+      "from": "2027-01-04",
+      "story": "joiner: drives from far, will ask for a permit"
+    },
+    {
+      "employeeId": "E-0745",
+      "from": "2027-01-18",
+      "story": "joiner"
+    }
+  ]
+}

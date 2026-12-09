@@ -153,8 +153,10 @@ describe('A3-01: decisions before appeals', () => {
       // A refused appeal leaves the waitlist place; an upheld one grants.
       expect(['needsCheck', 'waitlisted', 'granted'], r.id).toContain(r.status);
     }
+    // T13: a leaver's request is closed before the round runs (their last day is before 2027).
+    const leaving = new Set(C.employees.filter((e) => e.employment?.to).map((e) => e.id));
     for (const r of C.requests.filter((x) => x.roundId === 'round-yearly-2027-lhq')) {
-      expect(['submitted', 'needsCheck'], r.id).toContain(r.status);
+      expect(leaving.has(r.employeeId) ? ['submitted', 'needsCheck', 'cancelled'] : ['submitted', 'needsCheck'], r.id).toContain(r.status);
       expect(r.placement, r.id).toBeUndefined();
     }
   });

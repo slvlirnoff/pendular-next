@@ -80,3 +80,4 @@ export {
 } from './engine/spaces.js';
 export { consumeRelease, quotaFor, quotaUsed, withinQuota } from './engine/common.js';
 export { contextFromFixtures, type FixtureState } from './engine/fixtureContext.js';
+export { clampToEmployment, employedOn, employmentOf, isSettled, leaverClosedSentence, leaverEffects, leaverEndsSentence, leavesLater, promotedFromSentence, startsLater, startsOnSentence, type Freed, type LeaverEffects } from './engine/employment.js';

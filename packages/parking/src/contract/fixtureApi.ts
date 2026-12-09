@@ -70,6 +70,7 @@ import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.
 import { appealOf, companyConfigOf, offerOfType, offersWithConfig, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
+import { leaverEffects } from '../engine/employment.js';
 import { dueVersion, editInPlace, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
@@ -1015,9 +1016,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         .filter((e) => (!q.get('siteId') || e.siteId === q.get('siteId')) && (!q.get('department') || e.department === q.get('department')) && (!q.get('quality') || e.home.quality === q.get('quality')))
         .filter((e) => !q.get('segment') || commuteOf.get(e.id)?.segment === q.get('segment'))
         .filter((e) => !text || `${nameOf(e)} ${e.id} ${e.home.town}`.toLowerCase().includes(text))
+        .filter((e) => !q.get('employment') || (q.get('employment') === 'joining' ? !!e.employment?.from && e.employment.from > today() : !!e.employment?.to))
         .map((e) => {
           const r = commuteOf.get(e.id);
-          return { id: e.id, name: nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: activeGrants(e.id).map((g) => g.kind) };
+          return { id: e.id, name: nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: activeGrants(e.id).map((g) => g.kind), ...(e.employment ? { employment: e.employment } : {}) };
         });
       const bySegment = { goodPt: 0, cycling: 0, noAlternative: 0 } as Record<Segment, number>;
       const byQuality = { exact: 0, street: 0, locality: 0, failed: 0 } as Record<GeocodeQuality, number>;
@@ -1037,6 +1039,34 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const head = (lines[0] ?? '').split(/[;,]/);
       const mapping = c.body?.mapping ?? Object.fromEntries(head.map((h) => [h, 'ignore']));
       return { rows: Math.max(0, lines.length - 1), added: 0, updated: 0, geocoded: { exact: 0, street: 0, locality: 0, failed: 0 }, errors: [{ line: 0, message: 'Mock mode: upload is checked, not stored. The parking API (W3) stores it.' }], mapping };
+    },
+    // T13: the same leaver effects as the API (engine/employment.ts). Mock mode hands freed spaces on
+    // only through the daily rounds' free count: the waitlist promotion runs in the parking API.
+    'POST /api/employees/:id/leave': (c) => {
+      const e = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
+      const lastDay = String(c.body?.lastDay ?? '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(lastDay)) throw new HttpError(400, 'badRequest', 'lastDay is a date, YYYY-MM-DD');
+      const dryRun = !!c.body?.dryRun;
+      const next = { ...e, employment: { ...e.employment, to: lastDay } };
+      const fx = leaverEffects(next, { grants: state.grants, requests: state.requests, bookings: state.bookings }, now, today());
+      if (!dryRun) {
+        e.employment = next.employment;
+        const put = <T extends { id: string }>(list: T[], items: T[]) => items.forEach((x) => list.splice(list.findIndex((y) => y.id === x.id), 1, x));
+        put(state.grants, fx.grants);
+        put(state.requests, fx.requests);
+        put(state.bookings, fx.bookings);
+      }
+      return {
+        employeeId: e.id,
+        lastDay,
+        dryRun,
+        grantsEnded: fx.grants.map((g) => ({ grantId: g.id, offerId: g.offerId, kind: g.kind, endedOn: g.endedOn! })),
+        requestsClosed: fx.closed,
+        requestsShortened: fx.shortened,
+        bookingsCancelled: fx.bookings.length,
+        freed: fx.freed.map((f) => ({ carParkId: f.carParkId, ...(f.from ? { from: f.from } : {}), ...(f.date ? { date: f.date } : {}) })),
+        promoted: [],
+      };
     },
     'GET /api/geocode/queue': () =>
       employees
@@ -1186,7 +1216,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         d = nextWorkingDay(d);
       }
       const site = company.sites.find((s) => s.id === e.siteId)!;
-      return { employee: { id: e.id, firstName: e.firstName, siteId: e.siteId }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days };
+      return { employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days };
     },
     'GET /api/me/commute': async (c) => {
       const e = me(c);
@@ -1496,9 +1526,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const alt: { mode: 'pt' | 'ebike' | 'carpool'; why: Localized }[] = [];
       if (r?.modes.pt) alt.push({ mode: 'pt', why: L(`It takes ${r.modes.pt.minutes} min for you, vs ${r.modes.car?.minutes} by car`, `Il vous faut ${r.modes.pt.minutes} min, contre ${r.modes.car?.minutes} en voiture`, `Sie brauchen ${r.modes.pt.minutes} Min., gegenüber ${r.modes.car?.minutes} mit dem Auto`, `Le servono ${r.modes.pt.minutes} min, contro ${r.modes.car?.minutes} in auto`) });
       if (r?.modes.ebike && r.modes.ebike.minutes <= 45) alt.push({ mode: 'ebike', why: L(`${r.modes.ebike.minutes} min by e-bike`, `${r.modes.ebike.minutes} min en vélo électrique`, `${r.modes.ebike.minutes} Min. mit dem E-Bike`, `${r.modes.ebike.minutes} min in e-bike`) });
+      // T13: a joiner is invited until 30 days after their first day (same rule as the API).
+      const joins = e.employment?.from && e.employment.from >= '2026-11-03' ? e.employment.from : undefined;
+      const until = joins ? addDays(joins, 30) : '2026-12-19';
       return {
         year: 2026,
-        open: { from: '2026-11-03', to: '2026-12-19' },
+        open: { from: '2026-11-03', to: until > '2026-12-19' ? until : '2026-12-19' },
+        ...(joins ? { invitation: { kind: 'joiner' as const, startsOn: joins } } : {}),
         answer: state.survey.find((a) => a.employeeId === e.id) ?? null,
         alternatives: alt,
         levers: [

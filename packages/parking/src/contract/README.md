@@ -62,7 +62,7 @@ for writes that need the task.
 | 4 | Slots: `SlotType { id, kind: full/am/pm/shift, from, to, label }` on `Company`, `Site`, `CarPark` (most specific wins); `slotId` on booking, release, request, grant, book/release/request bodies; `part` stays as the slot's kind | types | T6 |
 | 5 | Offer versions: the offer keeps its id; `Offer.version`, `validFrom`; every version is an `OfferVersion` record (`changes`, `textFixes`, the whole offer), `OffersView.versions` (`OfferVersionInfo`: status past/current/scheduled, requests, grants, days); `ParkingRequest.offerVersion` (set at creation), `Grant`/`Booking.offerVersion` (derived from the request when absent). `replaces`/`replacedBy` unused. Helpers in `offerVersions.ts`; engine `offerFor(ctx, request)`, API `svc.offerOf(request)` | types, dto, route below | T7 |
 | 6 | Address change: `AddressChangeRequest` (employee asks, desk approves, then refresh) | routes below | T8 |
-| 7 | `Employee.employment { from, to? }` for joiners and leavers | types | T13 |
+| 7 | `Employee.employment { from?, to? }` for joiners and leavers (first and last working day). Leaver effects in `engine/employment.ts` (`leaverEffects`: grants end, later bookings cancelled, requests closed or shortened, freed spaces promoted from the day after via `promoteWaitlist(freed.from)`). `POST /api/employees/:id/leave` (`LeaveBody`, `LeaveResult`); upload `fullList`, `missingLeaveOn`, column `leavesOn`, `UploadResult.diff`; `EmployeeRow.employment`, `HomeView.employee.employment`, `SurveyView.invitation`, `PrepublishCheck.leavers`; data in `data/demo/employment.json` | types, dto, routes | T13 |
 | 8 | Survey: `CompanySettings.surveyRequiredForRequests`, `Offer.requiresSurvey`, `MyOffer.surveyRequired` | types, dto | T12 |
 | 9 | Data age: `CommuteRecord.fetchedAt/source`, trips and Pareto answers are `Fresh<…>` (`fetchedAt`, `source: saved/live`); refresh routes below | fixtures, dto | T9 |
 | 10 | Proofs: `Proof.fileId`, `fileUrl`, `mimeType`, `amountChf`, `documentDate`, `item`, `coversPeriod`, `checkNote`; `ProofInput` for requests and appeals (the appeal keeps its proofs); upload `POST /api/files` (base64 JSON, PDF/JPG/PNG, 5 MB). The download `GET /api/files/:id` serves bytes, outside the JSON contract (T11 registers it; identity from `X-Demo-User` or `?as=`, desk or owner only). The desk types amount, date, item and period with `PUT /api/requests/:id/proofs/:proofId` (`ProofFactsBody`); seeded proofs come with sample PDFs (`@pareto/parking/proofs`) | types, dto, routes | T11 |
@@ -241,6 +241,7 @@ A route used by several screens is listed under each.
 | `POST /api/employees/upload` | CSV upload with column mapping; geocodes |
 | `GET /api/geocode/queue` | Addresses below street level, to fix |
 | `PUT /api/employees/:id/location` | Move the pin; recomputes the commute |
+| `POST /api/employees/:id/leave` | Set a last working day (T13): grants end, requests close, freed spaces go down the waitlist (`dryRun` says what would change) |
 | `POST /api/employees/:id/refresh` | Fetch commute, Pareto and Paths data again (or when missing) |
 | `POST /api/employees/refresh` | Refresh several employees |
 | `GET /api/desk/address-changes` | Address changes asked by employees |

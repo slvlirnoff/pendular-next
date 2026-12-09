@@ -1,6 +1,7 @@
 /** A6 employees: list, detail, CSV upload with geocoding, the address fix queue, moving a pin. */
 import { afterAddressFix } from '../domain/address.js';
-import type { EmployeeDetail, EmployeeRow, UploadColumn, UploadResult } from '@pareto/parking/contract';
+import type { EmployeeDetail, EmployeeRow, LeaveResult, UploadColumn, UploadPerson, UploadResult } from '@pareto/parking/contract';
+import { engine } from '../domain/engine.js';
 import type { Employee, GeocodeQuality, HrFieldKey, HrFieldMapping, Segment, Weekday } from '@pareto/parking/types';
 import { type Service, badRequest } from '../service.js';
 import { parseCsv } from '../util.js';
@@ -41,7 +42,44 @@ const GUESS: Record<string, UploadColumn> = {
   grade: 'grade', classe: 'grade', stufe: 'grade',
   hiredon: 'hiredOn', entree: 'hiredOn', dateentree: 'hiredOn', eintritt: 'hiredOn', startdate: 'hiredOn',
   shift: 'shift', horaire: 'shift', schicht: 'shift',
+  leaveson: 'leavesOn', enddate: 'leavesOn', lastday: 'leavesOn', leavingdate: 'leavesOn', sortie: 'leavesOn', datesortie: 'leavesOn', datedesortie: 'leavesOn', austritt: 'leavesOn', austrittsdatum: 'leavesOn',
 };
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * T13: what a last day changes. A dry run works on a copy of the person (nothing stored); else the
+ * last day is stored and settled (grants end, requests close, freed spaces go down the waitlist).
+ */
+function leave(svc: Service, id: string, lastDay: string, dryRun: boolean, by: string): LeaveResult {
+  const e = svc.employee(id);
+  if (!DATE.test(lastDay)) badRequest('lastDay is a date, YYYY-MM-DD');
+  if (e.employment?.from && lastDay < e.employment.from) badRequest(`The last day is before the first day (${e.employment.from})`);
+  const next: Employee = { ...e, employment: { ...e.employment, to: lastDay } };
+  const before = new Set(svc.db.all('requests').filter((r) => r.status === 'waitlisted').map((r) => r.id));
+  const fx = dryRun ? engine.leaverEffects(next, { grants: svc.grantsOf(e.id), requests: svc.requestsOf(e.id), bookings: svc.bookingsOf(e.id) }, svc.now, svc.today(), by) : (svc.db.put('employees', next), svc.settleLeaver(e.id, by));
+  const promoted = dryRun
+    ? []
+    : [...before]
+        .map((rid) => svc.db.get('requests', rid)!)
+        .filter((r) => r.status === 'granted')
+        .map((r) => {
+          const g = svc.grantsOf(r.employeeId).find((x) => x.requestId === r.id);
+          const b = svc.bookingsOf(r.employeeId).find((x) => x.requestId === r.id && x.status === 'granted');
+          return { requestId: r.id, employeeId: r.employeeId, name: svc.nameOf(svc.employee(r.employeeId)), ...(g ? { from: g.from } : b ? { date: b.date } : {}) };
+        });
+  return {
+    employeeId: e.id,
+    lastDay,
+    dryRun,
+    grantsEnded: fx.grants.map((g) => ({ grantId: g.id, offerId: g.offerId, kind: g.kind, endedOn: g.endedOn! })),
+    requestsClosed: fx.closed,
+    requestsShortened: fx.shortened,
+    bookingsCancelled: fx.bookings.length,
+    freed: fx.freed.map((f) => ({ carParkId: f.carParkId, ...(f.from ? { from: f.from } : {}), ...(f.date ? { date: f.date } : {}) })),
+    promoted,
+  };
+}
 
 /** Upload columns the HR mapping names, by normalised column name (C1). */
 const HR_TO_UPLOAD: Partial<Record<HrFieldKey, UploadColumn>> = { department: 'department', costCentre: 'costCentre', contractPct: 'contractPct', grade: 'grade', hiredOn: 'hiredOn', workPattern: 'shift' };
@@ -52,6 +90,11 @@ export function hrColumns(map: Partial<Record<HrFieldKey, HrFieldMapping>>): Rec
     if (col && m?.source === 'upload' && m.column) out[norm(m.column)] = col;
   }
   return out;
+}
+
+/** What a person holds today or later (permit, subsidy...): what moves when they leave. */
+function holdsOf(svc: Service, id: string, today: string) {
+  return [...new Set(svc.grantsOf(id).filter((g) => g.employeeId === id && (g.endedOn ?? g.to) >= today && !(g.endedOn && g.endedOn < g.from)).map((g) => g.kind))];
 }
 
 const WEEK: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
@@ -67,9 +110,11 @@ export const employeeRoutes: Handlers = {
       .all('employees')
       .filter((e) => (!q.get('siteId') || e.siteId === q.get('siteId')) && (!q.get('department') || e.department === q.get('department')))
       .filter((e) => !text || `${svc.nameOf(e)} ${e.id} ${e.home.town}`.toLowerCase().includes(text))
+      // T13: joining = first day still to come; leaving = a last day set (past ones included, the desk still sees them).
+      .filter((e) => !q.get('employment') || (q.get('employment') === 'joining' ? !!e.employment?.from && e.employment.from > today : q.get('employment') === 'leaving' ? !!e.employment?.to : true))
       .map((e) => {
         const r = svc.commuteOf(e);
-        return { id: e.id, name: svc.nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: [...new Set(svc.activeGrants(e.id, today).map((g) => g.kind))] };
+        return { id: e.id, name: svc.nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: [...new Set(svc.activeGrants(e.id, today).map((g) => g.kind))], ...(e.employment ? { employment: e.employment } : {}) };
       });
     // Chip counts ignore the chip's own filter, so every chip shows what it would give.
     const bySegment: Record<Segment, number> = { goodPt: 0, cycling: 0, noAlternative: 0 };
@@ -118,6 +163,13 @@ export const employeeRoutes: Handlers = {
       return i < 0 ? '' : (row[i] ?? '').trim();
     };
     const out: UploadResult = { rows: Math.max(0, table.length - 1), added: 0, updated: 0, geocoded: { exact: 0, street: 0, locality: 0, failed: 0 }, errors: [], mapping };
+    // T13: who joins and who leaves with this file.
+    const today = svc.today();
+    const seen = new Set<string>();
+    const joining: UploadPerson[] = [];
+    const leaving: UploadPerson[] = [];
+    const leaversToSettle: string[] = [];
+    if (body.missingLeaveOn !== undefined && (typeof body.missingLeaveOn !== 'string' || !DATE.test(body.missingLeaveOn))) badRequest('missingLeaveOn is a date, YYYY-MM-DD');
     for (const need of ['id', 'site', 'address', 'town'] as UploadColumn[]) if (!Object.values(mapping).includes(need)) out.errors.push({ line: 1, message: `No column is mapped to ${need}` });
     if (out.errors.length) return out;
     const sites = svc.db.meta.sites;
@@ -142,6 +194,17 @@ export const employeeRoutes: Handlers = {
         continue;
       }
       const old = svc.db.get('employees', id);
+      seen.add(id);
+      const hiredOn = col(row, 'hiredOn');
+      const leavesOn = col(row, 'leavesOn');
+      if ((hiredOn && !DATE.test(hiredOn)) || (leavesOn && !DATE.test(leavesOn))) {
+        out.errors.push({ line, message: `Dates are YYYY-MM-DD: "${hiredOn || leavesOn}"` });
+        continue;
+      }
+      if (hiredOn && leavesOn && leavesOn < hiredOn) {
+        out.errors.push({ line, message: `Leaves on ${leavesOn}, before the first day ${hiredOn}` });
+        continue;
+      }
       const address = col(row, 'address');
       const postcode = col(row, 'postcode');
       const town = col(row, 'town');
@@ -166,7 +229,18 @@ export const employeeRoutes: Handlers = {
         hr: { ...(old?.hr ?? { grade: '', seniorityYears: 0, hiredOn: '', onCall: false, shiftWork: false, companyCar: false }), ...(col(row, 'grade') ? { grade: col(row, 'grade') } : {}), ...(col(row, 'hiredOn') ? { hiredOn: col(row, 'hiredOn'), seniorityYears: Math.max(0, Number(svc.today().slice(0, 4)) - Number(col(row, 'hiredOn').slice(0, 4))) } : {}), ...(shift ? { shiftWork: true } : {}) },
         declared: old?.declared ?? {},
         ...(old?.persona ? { persona: old.persona } : {}),
+        ...(old?.vehicles ? { vehicles: old.vehicles } : {}),
+        ...(old?.carpool ? { carpool: old.carpool } : {}),
       };
+      // T13: a first day still to come makes a joiner; a last day makes a leaver. Kept when the file says nothing.
+      const employment = { ...old?.employment, ...(hiredOn && (!old || hiredOn > today) ? { from: hiredOn } : {}), ...(leavesOn ? { to: leavesOn } : {}) };
+      if (employment.from || employment.to) e.employment = employment;
+      const name = `${e.firstName} ${e.lastName}`.trim();
+      if (!old) joining.push({ employeeId: id, name, ...(employment.from ? { on: employment.from } : {}) });
+      if (leavesOn && leavesOn !== old?.employment?.to) {
+        leaving.push({ employeeId: id, name, on: leavesOn, ...(old ? { holds: holdsOf(svc, id, today) } : {}) });
+        leaversToSettle.push(id);
+      }
       if (old) out.updated++;
       else out.added++;
       if (dry) continue;
@@ -178,11 +252,32 @@ export const employeeRoutes: Handlers = {
         if (rec) svc.db.put('commutes', rec);
       }
     }
+    // T13: people not in the file. In a full staff list they leave (on missingLeaveOn, default today);
+    // people who already left before today are not counted again.
+    const missing = svc.db.all('employees').filter((e) => !seen.has(e.id) && !(e.employment?.to && e.employment.to < today));
+    const missingOn = body.missingLeaveOn ?? today;
+    if (body.fullList) {
+      for (const e of missing) {
+        if (e.employment?.to && e.employment.to <= missingOn) continue;
+        leaving.push({ employeeId: e.id, name: svc.nameOf(e), on: missingOn, holds: holdsOf(svc, e.id, today), missing: true });
+        leaversToSettle.push(e.id);
+        if (!dry) svc.db.put('employees', { ...e, employment: { ...e.employment, to: missingOn } });
+      }
+    }
+    out.diff = { joining, leaving, notInList: missing.length };
     if (!dry) {
       svc.db.meta.uploadMapping = mapping;
       svc.db.touchMeta();
+      for (const id of leaversToSettle) svc.settleLeaver(id, svc.deskWrite(who));
     }
     return out;
+  },
+
+  'POST /api/employees/:id/leave': ({ svc, who, params, body }) => {
+    const dry = !!body?.dryRun;
+    const by = dry ? (svc.deskRead(who), 'system') : svc.deskWrite(who);
+    if (typeof body?.lastDay !== 'string') badRequest('lastDay is required');
+    return leave(svc, params.id, body.lastDay, dry, by);
   },
 
   'GET /api/geocode/queue': ({ svc, who }) => {

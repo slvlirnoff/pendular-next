@@ -90,6 +90,11 @@ export function prepublishCheck(round: Round, requests: ParkingRequest[], nameOf
   const check: PrepublishCheck = { roundId: round.id, clear: items.length === 0, items, counts, notifies: outcomeCounts(result, onTime) };
   const a = assignmentCheck(result);
   if (a) check.assignment = a;
+  // T13: a request shortened to a last day inside the period (engine/employment.ts leaverEffects).
+  const leavers = [...onTime, ...late]
+    .filter((r) => r.period && r.period.to < round.covers.to && r.period.to >= round.covers.from)
+    .map((r) => ({ requestId: r.id, employee: { id: r.employeeId, name: nameOf(r.employeeId) }, lastDay: r.period!.to }));
+  if (leavers.length) check.leavers = leavers;
   return check;
 }
 
