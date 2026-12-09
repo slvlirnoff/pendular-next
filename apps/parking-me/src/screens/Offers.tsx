@@ -1,27 +1,314 @@
-import { ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { useState } from 'react';
+import type { CompanySetup, MyOffer } from '@pareto/parking/contract';
+import type { DocumentKind } from '@pareto/parking';
+import { formatChf, href, Show, useApi, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
+import { askWhere, defaultPeriod, documentsAsked, emptyForm, missing, priceLine, requestBody, sortOffers, type RequestForm } from '../lib/offers.js';
+import { fmtDay, useAct } from '../lib/ui.js';
 
-/** E3: offers for me, with the reason when not eligible. W6 builds the request form and exclusivity notes. */
+const STATUS_LOOK: Record<MyOffer['status'], [string, string]> = {
+  held: ['var(--accent-tint)', 'var(--accent)'],
+  requested: ['var(--accent-tint)', 'var(--accent-dark)'],
+  eligible: ['var(--accent-tint)', 'var(--accent-dark)'],
+  notEligible: ['var(--bg-alt)', 'var(--text-muted)'],
+};
+
+/** E3: what I can ask for, why not when I can't, what I give up, and the request form. */
 export function Offers() {
-  const { t, l } = useI18n();
+  const [, id] = useHashPath();
   const res = useRoute('GET /api/me/offers', {});
+  const company = useRoute('GET /api/company', {});
+  const clock = useRoute('GET /api/demo/clock', {});
+  const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '2026-12-09';
+  const [sent, setSent] = useState<{ id: string; text: string } | null>(null);
+  if (sent && sent.id === id) return <Sent text={sent.text} />;
   return (
     <Show res={res}>
       {(offers) => (
-        <>
-          <ScreenHead id="E3" title={t('m.offers.title')} owner="W6" />
-          {offers.map((o) => (
-            <section key={o.offer.id} className="pd-card" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-              <span>
-                <b>{l(o.offer.name)}</b>
-                <div className="pd-k">{l(o.offer.description)}</div>
-              </span>
-              <span className="pd-pill" style={{ alignSelf: 'start', background: o.status === 'notEligible' ? 'var(--bg-alt)' : 'var(--accent-tint)', color: o.status === 'notEligible' ? 'var(--text-muted)' : 'var(--accent)' }}>
-                {t(`m.status.${o.status}`)}
-              </span>
-            </section>
-          ))}
-        </>
+        <Show res={company}>
+          {(co) => {
+            const sel = id ? offers.find((o) => o.offer.id === id) : undefined;
+            return sel ? <OfferDetail m={sel} co={co} today={today} onSent={(text) => setSent({ id: sel.offer.id, text })} /> : <OfferList offers={offers} />;
+          }}
+        </Show>
       )}
     </Show>
+  );
+}
+
+function usePrice() {
+  const { t, lang } = useI18n();
+  return (m: MyOffer, carParkId?: string) => {
+    const p = priceLine(m.offer, carParkId);
+    if (!p) return '';
+    const v = Object.fromEntries(Object.entries(p.params).map(([k, x]) => [k, typeof x === 'number' && ['chf', 'cap', 'lo', 'hi'].includes(k) ? formatChf(x, lang) : x]));
+    return t(p.key, v);
+  };
+}
+
+function OfferList({ offers }: { offers: MyOffer[] }) {
+  const { t, l } = useI18n();
+  const price = usePrice();
+  return (
+    <>
+      <header className="me-head">
+        <div>
+          <div className="pd-k">{t('m.offers.sub')}</div>
+          <h1>{t('m.offers.title')}</h1>
+        </div>
+      </header>
+      <div className="me-list">
+        {sortOffers(offers).map((m) => (
+          <a key={m.offer.id} className="pd-card me-offer" href={href('offers', m.offer.id)}>
+            <div className="me-opt-head">
+              <b>{l(m.offer.name)}</b>
+              <span className="pd-pill" style={{ background: STATUS_LOOK[m.status][0], color: STATUS_LOOK[m.status][1] }}>
+                {t(`m.status.${m.status}`)}
+              </span>
+            </div>
+            <div className="pd-k">
+              {[t(`m.process.${m.offer.process}`), price(m)].filter(Boolean).join(' · ')}
+              {m.status === 'notEligible' && m.reasons[0] ? ` · ${l(m.reasons[0])}` : ''}
+            </div>
+          </a>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function OfferDetail({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; today: string; onSent(text: string): void }) {
+  const { t, l, lang } = useI18n();
+  const price = usePrice();
+  const [asking, setAsking] = useState(false);
+  const o = m.offer;
+  const where = askWhere(o);
+  const period = defaultPeriod(o, today);
+  return (
+    <>
+      <a href={href('offers')} className="pd-k">
+        ← {t('m.offers.title')}
+      </a>
+      <header className="me-head">
+        <div>
+          <div className="pd-k">{t(`m.status.${m.status}`)}</div>
+          <h1>{l(o.name)}</h1>
+        </div>
+      </header>
+      <section className="pd-card me-stack">
+        <div>{l(o.description)}</div>
+        <div className="pd-k">
+          {[price(m), t(`m.process.${o.process}`), m.dates ? l(m.dates) : null, o.calendar.closesOn ? t('m.offers.closes', { date: fmtDay(o.calendar.closesOn, lang, { day: 'numeric', month: 'long' }) }) : null, o.calendar.runsAt ? t('m.offers.runsAt', { time: o.calendar.runsAt }) : null, o.quota?.perMonth ? t('m.offers.quota', { n: o.quota.perMonth }) : null]
+            .filter(Boolean)
+            .join(' · ')}
+        </div>
+        {o.carParkIds.length ? <div className="pd-k">{t('m.offers.carParks', { list: o.carParkIds.map((id) => co.carParks.find((c) => c.id === id)?.name ?? id).join(', ') })}</div> : null}
+        {period && where === 'form' ? <div className="pd-k">{t('m.offers.period', { from: fmtDay(period.from, lang, { day: 'numeric', month: 'short', year: 'numeric' }), to: fmtDay(period.to, lang, { day: 'numeric', month: 'short', year: 'numeric' }) })}</div> : null}
+      </section>
+      {m.status === 'notEligible' ? (
+        <section className="pd-card me-stack">
+          <b>{t('m.offers.whyNot')}</b>
+          <ul className="me-ul">{m.reasons.length ? m.reasons.map((r, i) => <li key={i}>{l(r)}</li>) : <li>{t('m.offers.noReason')}</li>}</ul>
+        </section>
+      ) : null}
+      {m.givesUp.length ? (
+        <section className="pd-card me-warn">
+          <b>{t('m.offers.givesUpTitle')}</b>
+          <ul className="me-ul">{m.givesUp.map((g) => <li key={g.offerId}>{l(g.sentence)}</li>)}</ul>
+          <ExclusivityNote offerId={o.id} />
+        </section>
+      ) : o.exclusivityGroupId || m.status !== 'notEligible' ? (
+        <ExclusivityNote offerId={o.id} boxed />
+      ) : null}
+      {m.status === 'held' ? (
+        <HeldActions m={m} />
+      ) : m.status === 'requested' ? (
+        <a className="pd-btn" href={href('requests')}>{t('m.offers.seeRequest')}</a>
+      ) : m.status === 'eligible' ? (
+        where === 'book' ? (
+          <a className="pd-btn pri" href={href('book', 'book')}>{t('m.offers.bookDay')}</a>
+        ) : where === 'release' ? (
+          <a className="pd-btn pri" href={href('book', 'release')}>{t('m.offers.releaseDays')}</a>
+        ) : asking ? (
+          <RequestFormView m={m} co={co} today={today} onSent={onSent} />
+        ) : (
+          <button className="pd-btn pri" onClick={() => setAsking(true)}>{t('m.offers.ask', { name: l(o.name) })}</button>
+        )
+      ) : null}
+    </>
+  );
+}
+
+/** The exclusivity group the offer belongs to, in words, and what stays open anyway. */
+function ExclusivityNote({ offerId, boxed }: { offerId: string; boxed?: boolean }) {
+  const { t, l } = useI18n();
+  const res = useRoute('GET /api/offers', {});
+  if (res.state !== 'ok') return null;
+  const groups = res.data.exclusivityGroups.filter((g) => g.offerIds.includes(offerId));
+  if (!groups.length) return null;
+  const names = (ids: string[]) => ids.filter((x) => x !== offerId).map((x) => l(res.data.offers.find((o) => o.id === x)?.name)).join(', ');
+  const body = groups.map((g) => (
+    <div key={g.id} className="pd-k">
+      {t(g.rule === 'oneOf' ? 'm.excl.oneOf' : 'm.excl.notSameMonth', { group: l(g.name), others: names(g.offerIds) })}
+      {g.exception ? ` ${l(g.exception)}` : ''}
+    </div>
+  ));
+  return boxed ? <section className="pd-card me-stack">{body}</section> : <>{body}</>;
+}
+
+function HeldActions({ m }: { m: MyOffer }) {
+  const { t } = useI18n();
+  if (m.offer.type === 'yearlyPermit' || m.offer.type === 'monthlyPermit' || m.offer.type === 'carpool')
+    return <a className="pd-btn pri" href={href('book', 'release')}>{t('m.offers.releaseDays')}</a>;
+  return <p className="pd-k">{t('m.offers.held')}</p>;
+}
+
+const DOC_ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic';
+
+function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; today: string; onSent(text: string): void }) {
+  const { t, l, lang } = useI18n();
+  const { user } = useApi();
+  const o = m.offer;
+  const [f, setF] = useState<RequestForm>(() => emptyForm(o, today));
+  const [tried, setTried] = useState(false);
+  const { busy, error, run } = useAct();
+  const users = useRoute('GET /api/demo/users', {});
+  const miss = missing(m, f);
+  const set = (p: Partial<RequestForm>) => setF({ ...f, ...p });
+  const setProof = (kind: DocumentKind, fileName: string | undefined) => set({ proofs: [...f.proofs.filter((p) => p.kind !== kind), ...(fileName ? [{ kind, fileName }] : [])] });
+  const submit = () => {
+    setTried(true);
+    if (miss.length) return;
+    if (o.type === 'visitor') {
+      void run((c) => c.call('POST /api/me/bookings', { body: { carParkId: f.carParkId, dates: [f.date], part: 'full', visitor: f.visitor.trim() } }), () => onSent(t('m.form.sentVisitor', { name: f.visitor.trim(), day: fmtDay(f.date, lang) })));
+      return;
+    }
+    void run(async (c) => {
+      const r = await c.call('POST /api/me/requests', { body: requestBody(m, f, today) });
+      onSent(t(`m.form.next.${r.status}`, { name: l(o.name) }));
+    });
+  };
+  const colleagues = users.state === 'ok' ? users.data.employees.filter((e) => e.id !== user) : [];
+  return (
+    <form
+      className="pd-card me-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <b>{t('m.form.title', { name: l(o.name) })}</b>
+      {o.carParkIds.length > 1 ? (
+        <label>
+          <span>{t('m.form.carPark')}</span>
+          <select className="pd-select" value={f.carParkId} onChange={(e) => set({ carParkId: e.target.value })}>
+            {o.carParkIds.map((id) => {
+              const cp = co.carParks.find((c) => c.id === id);
+              const chf = o.price?.byCarPark?.[id];
+              return (
+                <option key={id} value={id}>
+                  {cp?.name ?? id}
+                  {chf != null ? ` · ${formatChf(chf, lang)}` : ''}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+      ) : null}
+      {o.type === 'visitor' ? (
+        <>
+          <label>
+            <span>{t('m.form.visitor')}</span>
+            <input value={f.visitor} onChange={(e) => set({ visitor: e.target.value })} autoComplete="off" />
+          </label>
+          <label>
+            <span>{t('m.form.date')}</span>
+            <input type="date" value={f.date} min={today} onChange={(e) => set({ date: e.target.value })} />
+          </label>
+        </>
+      ) : null}
+      {o.declaredFields.includes('hasPlate') ? (
+        <label>
+          <span>{t('m.form.plate')}</span>
+          <input value={f.plate} placeholder="VD 123456" onChange={(e) => set({ plate: e.target.value })} autoComplete="off" />
+          <small className="pd-k">{t('m.form.plateHelp')}</small>
+        </label>
+      ) : null}
+      {o.declaredFields.includes('dependants') ? (
+        <label>
+          <span>{t('m.form.dependants')}</span>
+          <input type="number" min={0} max={9} value={f.dependants} onChange={(e) => set({ dependants: Math.max(0, Number(e.target.value) || 0) })} />
+          <small className="pd-k">{t('m.form.dependantsHelp')}</small>
+        </label>
+      ) : null}
+      {o.declaredFields.includes('reducedMobility') ? (
+        <label className="me-check">
+          <input type="checkbox" checked={f.reducedMobility} onChange={(e) => set({ reducedMobility: e.target.checked })} />
+          <span>{t('m.form.reducedMobility')}</span>
+        </label>
+      ) : null}
+      {o.declaredFields.includes('carpoolConfirmed') ? (
+        <fieldset>
+          <legend>{t('m.form.partners')}</legend>
+          <small className="pd-k">{t('m.form.partnersHelp')}</small>
+          <select
+            className="pd-select"
+            value=""
+            onChange={(e) => e.target.value && !f.partners.includes(e.target.value) && set({ partners: [...f.partners, e.target.value] })}
+          >
+            <option value="">{t('m.form.addPartner')}</option>
+            {colleagues.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} · {c.department}
+              </option>
+            ))}
+          </select>
+          {f.partners.map((id) => (
+            <div key={id} className="me-opt-head">
+              <span>{colleagues.find((c) => c.id === id)?.name ?? id}</span>
+              <button type="button" className="pd-btn" onClick={() => set({ partners: f.partners.filter((x) => x !== id) })}>
+                {t('m.form.remove')}
+              </button>
+            </div>
+          ))}
+        </fieldset>
+      ) : null}
+      {documentsAsked(o, f).map((d) => (
+        <label key={d}>
+          <span>{t(`m.doc.${d}`)}</span>
+          <input type="file" accept={DOC_ACCEPT} onChange={(e) => setProof(d, e.target.files?.[0]?.name)} />
+          <small className="pd-k">{t('m.form.docHelp')}</small>
+        </label>
+      ))}
+      {m.givesUp.length ? (
+        <label className="me-check">
+          <input type="checkbox" checked={f.understood} onChange={(e) => set({ understood: e.target.checked })} />
+          <span>{t('m.form.understood', { list: m.givesUp.map((g) => l(g.sentence)).join('; ') })}</span>
+        </label>
+      ) : null}
+      {tried && miss.length ? (
+        <ul className="me-ul pd-error" role="alert">
+          {miss.map((k) => (
+            <li key={k}>{t(k)}</li>
+          ))}
+        </ul>
+      ) : null}
+      {error ? <p className="pd-error">{error}</p> : null}
+      <button className="pd-btn pri" type="submit" disabled={busy}>
+        {o.type === 'visitor' ? t('m.form.sendVisitor') : t('m.form.send')}
+      </button>
+      <small className="pd-k">{t(`m.form.after.${o.process}`)}</small>
+    </form>
+  );
+}
+
+function Sent({ text }: { text: string }) {
+  const { t } = useI18n();
+  return (
+    <section className="pd-card me-stack me-done" role="status">
+      <b>{t('m.form.sent')}</b>
+      <span>{text}</span>
+      <a href={href('requests')}>{t('m.form.seeRequests')}</a>
+      <a href={href('offers')}>{t('m.offers.title')}</a>
+    </section>
   );
 }

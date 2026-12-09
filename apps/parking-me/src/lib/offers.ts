@@ -1,0 +1,128 @@
+/**
+ * E3 offers and the request form, without React: what the form asks for an offer, the period it
+ * asks for, the price line, and what is still missing before sending.
+ */
+import type { CreateRequestBody, MyOffer } from '@pareto/parking/contract';
+import type { DocumentKind, Offer } from '@pareto/parking';
+
+/** Where asking for an offer happens: the request form, or the book screen for days. */
+export type AskWhere = 'form' | 'book' | 'release' | 'none';
+
+export function askWhere(o: Offer): AskWhere {
+  if (o.type === 'occasional') return 'book';
+  if (o.type === 'release') return 'release';
+  return 'form';
+}
+
+const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+/**
+ * The period asked for. Yearly round: the next calendar year. Other calendar-year offers: from the
+ * first of next month to the end of that year. Monthly permit: next month. One-off: today.
+ */
+export function defaultPeriod(o: Offer, today: string): { from: string; to: string } | undefined {
+  const [y, m] = today.split('-').map(Number) as [number, number];
+  const ny = m === 12 ? y + 1 : y;
+  const nm = m === 12 ? 1 : m + 1;
+  switch (o.calendar.period) {
+    case 'calendarYear':
+      return o.process === 'tieredRound' ? { from: iso(y + 1, 1, 1), to: iso(y + 1, 12, 31) } : { from: iso(ny, nm, 1), to: iso(ny, 12, 31) };
+    case 'month':
+      return { from: iso(ny, nm, 1), to: iso(ny, nm, lastDay(ny, nm)) };
+    case 'oneOff':
+      return { from: today, to: today };
+    default:
+      return undefined;
+  }
+}
+
+export interface RequestForm {
+  carParkId: string;
+  plate: string;
+  dependants: number;
+  reducedMobility: boolean;
+  partners: string[];
+  /** Proofs chosen: names only, the demo store keeps no files. */
+  proofs: { kind: DocumentKind; fileName: string }[];
+  /** Read the exclusivity note ("you give up your permit"). */
+  understood: boolean;
+  /** Visitor offer: the guest and the day. */
+  visitor: string;
+  date: string;
+}
+
+export const emptyForm = (o: Offer, today: string): RequestForm => ({
+  carParkId: o.carParkIds[0] ?? '',
+  plate: '',
+  dependants: 0,
+  reducedMobility: false,
+  partners: [],
+  proofs: [],
+  understood: false,
+  visitor: '',
+  date: today,
+});
+
+/** Documents the form asks for: the offer's own, plus the disability card when reduced mobility is declared. */
+export function documentsAsked(o: Offer, f: Pick<RequestForm, 'reducedMobility'>): DocumentKind[] {
+  const docs = [...o.documents];
+  if (f.reducedMobility && o.declaredFields.includes('reducedMobility') && !docs.includes('disabilityCard')) docs.push('disabilityCard');
+  return docs;
+}
+
+/** Translator keys of what is still missing, empty when the form can be sent. */
+export function missing(m: MyOffer, f: RequestForm): string[] {
+  const o = m.offer;
+  const out: string[] = [];
+  if (o.carParkIds.length > 1 && !f.carParkId) out.push('m.form.miss.carPark');
+  if (o.declaredFields.includes('hasPlate') && !/^[A-Z]{2}\s?\d{1,6}$/i.test(f.plate.trim())) out.push('m.form.miss.plate');
+  if (o.declaredFields.includes('carpoolConfirmed') && f.partners.length === 0) out.push('m.form.miss.partners');
+  for (const d of documentsAsked(o, f)) if (!f.proofs.some((p) => p.kind === d)) out.push(`m.form.miss.doc.${d}`);
+  if (m.givesUp.length && !f.understood) out.push('m.form.miss.understood');
+  if (o.type === 'visitor' && !f.visitor.trim()) out.push('m.form.miss.visitor');
+  return out;
+}
+
+/** The body sent for a request (visitor days go to bookings instead, see the screen). */
+export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRequestBody {
+  const o = m.offer;
+  const period = defaultPeriod(o, today);
+  const declared: CreateRequestBody['declared'] = {};
+  if (o.declaredFields.includes('dependants')) declared.dependants = f.dependants;
+  if (o.declaredFields.includes('reducedMobility')) declared.reducedMobility = f.reducedMobility;
+  if (o.declaredFields.includes('hasPlate') && f.plate.trim()) declared.plates = [f.plate.trim().toUpperCase()];
+  if (f.partners.length) declared.carpoolPartnerIds = f.partners;
+  return {
+    offerId: o.id,
+    ...(period ? { period } : {}),
+    ...(o.carParkIds.length ? { carParkId: f.carParkId || o.carParkIds[0]! } : {}),
+    declared,
+    ...(f.proofs.length ? { proofs: f.proofs } : {}),
+    ...(f.partners.length ? { carpoolPartnerIds: f.partners } : {}),
+    ...(f.plate.trim() ? { plate: f.plate.trim().toUpperCase() } : {}),
+  };
+}
+
+/** The price or subsidy line as a translator key with values. */
+export function priceLine(o: Offer, carParkId?: string): { key: string; params: Record<string, string | number> } | null {
+  if (o.price && o.price.unit !== 'free') {
+    const chf = (carParkId && o.price.byCarPark?.[carParkId]) ?? o.price.chf;
+    const range = o.price.byCarPark && !carParkId ? Object.values(o.price.byCarPark) : null;
+    if (range && Math.min(...range) !== Math.max(...range)) return { key: `m.price.range.${o.price.unit}`, params: { lo: Math.min(...range), hi: Math.max(...range) } };
+    return { key: `m.price.${o.price.unit}`, params: { chf } };
+  }
+  const s = o.subsidy;
+  if (s?.pct && s.capChf) return { key: 'm.subsidy.pct', params: { pct: s.pct, cap: s.capChf } };
+  if (s?.capChf && s.everyYears) return { key: 'm.subsidy.capEvery', params: { cap: s.capChf, years: s.everyYears } };
+  if (s?.fixedChf && o.type === 'release') return { key: 'm.subsidy.release', params: { chf: s.fixedChf } };
+  if (s?.fixedChf) return { key: `m.subsidy.fixed.${s.per}`, params: { chf: s.fixedChf } };
+  if (o.price?.unit === 'free') return { key: 'm.price.free', params: {} };
+  return null;
+}
+
+/** Offers in the order the screen lists them: held, requested, eligible, then not eligible. */
+export function sortOffers(xs: MyOffer[]): MyOffer[] {
+  const rank = { held: 0, requested: 1, eligible: 2, notEligible: 3 } as const;
+  return [...xs].filter((x) => x.offer.type !== 'visitor' || x.status !== 'notEligible').sort((a, b) => rank[a.status] - rank[b.status]);
+}

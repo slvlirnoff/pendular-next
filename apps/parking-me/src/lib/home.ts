@@ -1,0 +1,202 @@
+/**
+ * E1 home, without React: which way to go is shown first, the trip for each way, the lines of a
+ * trip, and the links to Paths and Pareto. The trip comes from Paths (the recorded answer for the
+ * day); ways Paths does not answer for here (Park and Ride, bikes) come from Pareto's typical trip
+ * for the person, moved to the day.
+ */
+import type { CommuteView, DayHolding, HomeDay, ModeChip } from '@pareto/parking/contract';
+import type { TripsAnswer } from '@pareto/paths/types';
+
+export type HomeMode = ModeChip['mode'];
+/** Pareto's yearly comparison, as the contract carries it. */
+export type CompareResult = NonNullable<CommuteView['pareto']>;
+type OptionKind = CompareResult['options'][number]['kind'];
+
+/** What a leg needs to be drawn: a Paths leg or a Pareto leg both fit. */
+export interface ShownLeg {
+  mode: string;
+  from: { name: string; platform?: string };
+  to: { name: string };
+  departure: string;
+  arrival: string;
+  scheduledDeparture?: string;
+  durationMin: number;
+  distanceM?: number;
+  line?: { name: string };
+  occupancy?: 'low' | 'medium' | 'high';
+  cancelled?: boolean;
+}
+
+export interface ShownTrip {
+  departure: string;
+  arrival: string;
+  durationMin: number;
+  changes: number;
+  legs: ShownLeg[];
+  /** Paths: that day's trip (real time where recorded). Pareto: the person's typical trip. */
+  source: 'paths' | 'pareto';
+}
+
+/** The way that matches what the person holds that day: a space means the car, anything else PT. */
+export function heldMode(h: DayHolding): HomeMode {
+  return h.kind === 'space' || h.kind === 'booking' ? 'car' : 'pt';
+}
+
+/** Chips in a fixed order, the held way first, only the ones that apply. */
+export function orderChips(chips: ModeChip[], held: HomeMode): ModeChip[] {
+  const order: HomeMode[] = ['car', 'pt', 'parkRide', 'ebike', 'bike'];
+  return chips
+    .filter((c) => c.available || c.mode === held)
+    .sort((a, b) => (a.mode === held ? -1 : b.mode === held ? 1 : order.indexOf(a.mode) - order.indexOf(b.mode)));
+}
+
+const PARETO_KIND: Record<HomeMode, OptionKind[]> = {
+  car: ['car'],
+  pt: ['transit'],
+  parkRide: ['parkRail', 'cityParkRide'],
+  ebike: ['ebike'],
+  bike: ['bike'],
+};
+
+/** "2026-12-09T07:34:00+01:00" on another day: same clock time, the day's date. */
+export const onDate = (iso: string, date: string): string => date + iso.slice(10);
+
+const minutesOf = (iso: string) => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
+
+/** Minutes late at departure; 0 when on time or not known. */
+export function delayMin(l: Pick<ShownLeg, 'departure' | 'scheduledDeparture'>): number {
+  if (!l.scheduledDeparture) return 0;
+  return Math.max(0, Math.round((Date.parse(l.departure) - Date.parse(l.scheduledDeparture)) / 60000));
+}
+
+/**
+ * The trip shown for a way on a day. PT: the last Paths trip arriving by the time asked (the
+ * answer is an arrive-by search, so the latest one that still makes it). Car: Paths' direct car
+ * trip. Others, or when Paths has nothing: Pareto's typical trip, moved to the day.
+ */
+export function tripFor(mode: HomeMode, date: string, arriveBy: string, answer: TripsAnswer | null, pareto: CompareResult | null): ShownTrip | null {
+  if (answer && mode === 'pt' && answer.trips.length) {
+    const limit = minutesOf(`${date}T${arriveBy}`);
+    const ok = answer.trips.filter((t) => !t.legs.some((l) => l.cancelled) && minutesOf(t.arrival) <= limit);
+    const t = ok[ok.length - 1] ?? answer.trips[answer.trips.length - 1]!;
+    return { ...t, source: 'paths' };
+  }
+  if (answer && mode === 'car') {
+    const t = answer.direct.find((d) => d.legs.length > 0 && d.legs.every((l) => l.mode === 'car'));
+    if (t) return { ...t, source: 'paths' };
+  }
+  const opt = pareto?.options.find((o) => PARETO_KIND[mode].includes(o.kind));
+  if (!opt) return null;
+  const it = opt.itinerary;
+  return {
+    departure: onDate(it.departure, date),
+    arrival: onDate(it.arrival, date),
+    durationMin: it.durationMin,
+    changes: it.changes,
+    legs: it.legs.map((l) => ({ ...l, departure: onDate(l.departure, date), arrival: onDate(l.arrival, date) })),
+    source: 'pareto',
+  };
+}
+
+/** One line of the trip as the screen writes it: words are keys for the translator. */
+export interface LegRow {
+  time: string;
+  /** Translator key and its values: "Bus 404 to Echallens, gare", "Walk to Lausanne HQ". */
+  title: { key: string; params: Record<string, string | number> };
+  /** "13 min · platform A · low occupancy" as parts. */
+  details: { key: string; params?: Record<string, string | number> }[];
+  delay: number;
+  cancelled: boolean;
+  /** Colour group of the dot: transit, street, or arrival. */
+  tone: 'transit' | 'street' | 'end';
+}
+
+const TRANSIT = new Set(['rail', 'bus', 'tram', 'metro', 'boat', 'funicular', 'cableway']);
+
+export function legRows(trip: ShownTrip, arriveBy?: string): LegRow[] {
+  const rows: LegRow[] = trip.legs.map((l) => {
+    const transit = TRANSIT.has(l.mode);
+    const details: LegRow['details'] = [{ key: 'm.leg.min', params: { n: l.durationMin } }];
+    if (!transit && l.distanceM && l.mode !== 'walk') details.push({ key: 'm.leg.km', params: { n: Math.round(l.distanceM / 100) / 10 } });
+    if (l.from.platform) details.push({ key: 'm.leg.platform', params: { p: l.from.platform } });
+    if (l.occupancy) details.push({ key: `m.leg.occ.${l.occupancy}` });
+    const title: LegRow['title'] = transit ? { key: 'm.leg.ride', params: { line: l.line?.name ?? '', mode: l.mode, to: l.to.name } } : { key: `m.leg.${l.mode === 'car' ? 'drive' : l.mode === 'walk' ? 'walk' : 'cycle'}`, params: { to: l.to.name } };
+    return {
+      time: l.departure.slice(11, 16),
+      title,
+      details,
+      // A late vehicle; the walk after it simply starts later.
+      delay: transit ? delayMin(l) : 0,
+      cancelled: !!l.cancelled,
+      tone: transit ? 'transit' : 'street',
+    };
+  });
+  const last = trip.legs[trip.legs.length - 1];
+  rows.push({
+    time: trip.arrival.slice(11, 16),
+    title: { key: 'm.leg.arrive', params: { to: last?.to.name ?? '' } },
+    details: arriveBy ? [{ key: 'm.leg.neededBy', params: { time: arriveBy } }] : [],
+    delay: 0,
+    cancelled: false,
+    tone: 'end',
+  });
+  return rows;
+}
+
+/**
+ * The sentence under the trip: whether this way matches what the person holds that day, and what
+ * it costs then. Keys for the translator.
+ */
+export function matchNote(mode: HomeMode, day: Pick<HomeDay, 'holding' | 'chips'>): { key: string; params: Record<string, string | number> } {
+  const held = heldMode(day.holding);
+  const chip = day.chips.find((c) => c.mode === mode);
+  const price = chip?.priceChf;
+  const h = day.holding;
+  if (mode === held) {
+    if (h.kind === 'space') return { key: 'm.note.space', params: { space: h.space ?? '' } };
+    if (h.kind === 'booking') return { key: 'm.note.booking', params: { space: h.space ?? '' } };
+    if (h.kind === 'released') return { key: 'm.note.released', params: {} };
+    if (h.kind === 'ptSubsidy') return { key: 'm.note.ptSubsidy', params: {} };
+    return { key: 'm.note.none', params: {} };
+  }
+  if (mode === 'car') {
+    if (h.kind === 'released') return { key: 'm.note.carReleased', params: { chf: price ?? 8 } };
+    return { key: 'm.note.carNone', params: { chf: price ?? 8 } };
+  }
+  if (mode === 'pt') return { key: h.kind === 'space' ? 'm.note.ptWithSpace' : 'm.note.pt', params: {} };
+  if (mode === 'parkRide') return price != null ? { key: 'm.note.parkRide', params: { chf: price } } : { key: 'm.note.parkRideNoPrice', params: {} };
+  return { key: 'm.note.bike', params: {} };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Links to the full planner and the yearly comparison
+// ---------------------------------------------------------------------------------------------
+
+export interface End {
+  lat: number;
+  lon: number;
+  name: string;
+}
+
+const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+export const PATHS_URL = env.VITE_PATHS_URL ?? 'https://paths.pathworkstech.ch';
+export const PARETO_URL = env.VITE_PARETO_URL ?? 'https://pareto.pathworkstech.ch';
+
+/** A place as Paths writes it in its address: "46.64870,6.64070~Home~a" (apps/paths/src/lib/url.ts). */
+const pathsPlace = (p: End) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}~${p.name.replace(/~/g, '-')}~a`;
+
+/** Paths with the same trip asked: from home to the site, arriving by the time, by car to a P+R when asked. */
+export function pathsHref(lang: string, from: End, to: End, date: string, arriveBy: string, mode: HomeMode, base = PATHS_URL): string {
+  const q = new URLSearchParams({ from: pathsPlace(from), to: pathsPlace(to), t: `${date}T${arriveBy}`, arr: '1' });
+  if (mode === 'parkRide') q.set('o', 'by-car');
+  if (mode === 'ebike' || mode === 'bike') q.set('o', 'by-bike');
+  const s = q.toString().replace(/%2C/g, ',').replace(/%7E/g, '~').replace(/%3A/g, ':');
+  return `${base}/${lang}/#${s}`;
+}
+
+/** Pareto's yearly comparison for the same commute (apps/paths/src/lib/route.ts paretoTripHref). */
+export function paretoHref(lang: string, from: End, to: End, window: { from: string; to: string }, base = PARETO_URL): string {
+  const place = (p: End) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)},${p.name}`;
+  const q = new URLSearchParams({ h: place(from), w: place(to), a: `${window.from.replace(':', '')}-${window.to.replace(':', '')}` });
+  return `${base}/${lang}/?${q}`;
+}
