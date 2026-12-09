@@ -24,6 +24,9 @@ import type {
   RoundPolicy,
   SiteId,
   SurveyAnswer,
+  CarpoolProfile,
+  CompanyConfig,
+  RequestMessage,
 } from '../types.js';
 import type {
   ProofFactsBody,
@@ -81,6 +84,19 @@ import type {
   UploadResult,
   WhatIfBody,
   WhatIfResult,
+  CarpoolMatch,
+  CarpoolNudgeBody,
+  CarpoolNudgeResult,
+  CarpoolProfileBody,
+  CompanyConfigView,
+  CrewInviteBody,
+  CrewLeaveBody,
+  DeskCrewRow,
+  MessageAnswerBody,
+  MessageBody,
+  MessageThread,
+  MyCrew,
+  QuotaIncreaseBody,
 } from './dto.js';
 
 type P<K extends string> = Record<K, string>;
@@ -204,6 +220,29 @@ export interface Api {
   // E6 survey
   'GET /api/me/survey': R<never, never, never, SurveyView>;
   'PUT /api/me/survey': R<never, never, SurveyBody, SurveyAnswer>;
+
+  // X0: company configuration (C1 fills, T16 edits)
+  'GET /api/company/config': R<never, never, never, CompanyConfigView>;
+  'PUT /api/company/config': R<never, never, CompanyConfig, CompanyConfigView>;
+
+  // X0 / K0: carpool, driver-led crews (K2 fills)
+  'GET /api/me/carpool/profile': R<never, never, never, CarpoolProfile | null>;
+  'PUT /api/me/carpool/profile': R<never, never, CarpoolProfileBody, CarpoolProfile>;
+  'GET /api/me/carpool/matches': R<never, never, never, CarpoolMatch[]>;
+  'GET /api/me/carpool/crew': R<never, never, never, MyCrew | null>;
+  'POST /api/me/carpool/crew/invite': R<never, never, CrewInviteBody, MyCrew>;
+  'POST /api/me/carpool/crew/leave': R<never, never, CrewLeaveBody | undefined, MyCrew | null>;
+  'GET /api/desk/carpool/crews': R<never, { siteId?: SiteId } & Q, never, DeskCrewRow[]>;
+  'POST /api/desk/carpool/nudge': R<never, never, CarpoolNudgeBody, CarpoolNudgeResult>;
+
+  // X0: messages on a request, desk and owner (T18 fills)
+  'GET /api/requests/:id/messages': R<P<'id'>, never, never, MessageThread>;
+  'POST /api/requests/:id/messages': R<P<'id'>, never, MessageBody, RequestMessage>;
+  'POST /api/requests/:id/messages/:mid/answer': R<P<'id' | 'mid'>, never, MessageAnswerBody, RequestMessage>;
+  'POST /api/requests/:id/messages/read': R<P<'id'>, never, never, MessageThread>;
+
+  // X0: quota increase (C1 fills)
+  'POST /api/me/quota-increase': R<never, never, QuotaIncreaseBody, ParkingRequest>;
 }
 
 export type RouteKey = keyof Api;
@@ -304,7 +343,39 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/me/address', ['E2'], 'Ask to change my home address (the desk approves)'),
   route('GET /api/me/survey', ['E6'], 'The survey with my realistic alternatives'),
   route('PUT /api/me/survey', ['E6'], 'Save my answers'),
+  route('GET /api/company/config', ['A4', 'shell'], 'The company configuration: every company rule in one object'),
+  route('PUT /api/company/config', ['A4'], 'Save the company configuration (onboarding, T16)'),
+  route('GET /api/me/carpool/profile', ['E2'], 'My carpool opt-in profile, or null'),
+  route('PUT /api/me/carpool/profile', ['E2'], 'Opt in or out of carpooling, role, days, windows, pick-up'),
+  route('GET /api/me/carpool/matches', ['E2', 'E3'], 'Opted-in colleagues who fit my route and times (first name + initial, area)'),
+  route('GET /api/me/carpool/crew', ['E1', 'E3', 'E5'], 'The crew I drive or ride in'),
+  route('POST /api/me/carpool/crew/invite', ['E3', 'E5'], 'Driver invites a match or an opted-in colleague by email'),
+  route('POST /api/me/carpool/crew/leave', ['E5'], 'Passenger leaves, or the driver removes a passenger'),
+  route('GET /api/desk/carpool/crews', ['A6', 'A9'], 'Every crew with driver, passengers and spaces freed'),
+  route('POST /api/desk/carpool/nudge', ['A9'], 'Ask the people of a corridor to opt in to carpooling'),
+  route('GET /api/requests/:id/messages', ['A2', 'E5'], 'Messages on a request, desk and owner only'),
+  route('POST /api/requests/:id/messages', ['A2', 'E5'], 'Write on a request: text, ask a document, offer a space, clarify'),
+  route('POST /api/requests/:id/messages/:mid/answer', ['E5'], 'Accept or decline a space the desk offered'),
+  route('POST /api/requests/:id/messages/read', ['A2', 'E5'], 'Mark the thread read for the caller'),
+  route('POST /api/me/quota-increase', ['E4', 'E5'], 'Ask for a higher monthly quota for a period; the desk decides'),
 ];
+
+/**
+ * Routes whose real handler comes with a later task (X0). Until then the API (stubs.ts) and the
+ * fixture API answer GETs with an empty answer and writes with 501 `notImplemented`, naming the
+ * task. Delete an entry when its task lands.
+ */
+export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
+  'PUT /api/company/config': 'T16',
+  'POST /api/me/quota-increase': 'C1',
+  'PUT /api/me/carpool/profile': 'K2',
+  'POST /api/me/carpool/crew/invite': 'K2',
+  'POST /api/me/carpool/crew/leave': 'K2',
+  'POST /api/desk/carpool/nudge': 'K4',
+  'POST /api/requests/:id/messages': 'T18',
+  'POST /api/requests/:id/messages/:mid/answer': 'T18',
+  'POST /api/requests/:id/messages/read': 'T18',
+};
 
 /** Fills `:name` parts of a path. */
 export function fillPath(path: string, params: Record<string, string> | undefined): string {
