@@ -1,0 +1,8 @@
+# @pareto/parking-api (:8789)
+
+Hono server answering the contract routes (`packages/parking/src/contract/routes.ts`).
+- `src/server.ts` start (env `PARKING_API_PORT`, `PARKING_API_HOST`, `PARKING_DEMO_DIR`, `PARKING_DATABASE_URL`)
+- `src/app.ts` app · `src/routes/` desk, rounds, setup, employees, me, reports · `src/service.ts`, `src/state.ts` (seeding), `src/seed.ts`
+- `src/domain/engine.ts` calls the engine in `@pareto/parking` · `src/store/` memory (default) and Postgres (schema `parking`)
+- Identity: header `X-Demo-User`; `/api/me/*` answers for that employee. `POST /api/demo/reset` reseeds.
+- Run alone: `pnpm dev:parking-api` · tests `pnpm vitest run apps/parking-api` (Postgres test skipped without `PARKING_DATABASE_URL`) · typecheck `tsc -p apps/parking-api`
