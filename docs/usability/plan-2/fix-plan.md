@@ -3,15 +3,15 @@
 From usability run 2 (docs/usability/run-2/results.json on branch claude/usability-run-2 (commit d3d74e0, screenshots in docs/usability/run-2/shots/)), the space types and carpool review, the rules vs company config review and open follow-ups, 9 Dec 2026.
 
 ## Questions for Cyprien
-- Q1 (R1): Over quota: can an employee always ask the desk for extra days, or only up to a ceiling? Recommended: Always ask; the desk decides. A ceiling can come later as a company setting.
-- Q2 (R2): Bike subsidy: does the desk check the invoice before granting, or grant at once and spot-check (like the PT receipt)? Recommended: Check before granting for bike (one-off, amounts vary), spot-check after for PT. Kept per offer (proofTiming).
-- Q3 (R2): When the desk fixes an address, does the permit request keep its original submission date in the round? Recommended: Yes, it keeps its place: the error was not the employee’s fault.
-- Q4 (R4): Money format: Swiss "CHF 1’000" in every language, or each language’s own (fr-CH uses a thin space)? Recommended: Swiss apostrophe everywhere, same as payslips.
-- Q5 (K2): May a carpool passenger also take the PT subsidy? Recommended: Yes at the normal rate, as a company setting (default on), since passengers hold no space.
-- Q6 (T6): Do we hold the slot review (D2) before T6 starts, or build T6 with shift / morning / afternoon / evening and adjust? Recommended: Short review first; T6 starts in wave C anyway.
-- Q7 (R4): Keep mock mode (offline demo) with a banner, or always demo on the API and keep mock for UI work only? Recommended: Keep it with a banner and a parity test; demos on the API.
-- Q8 (C1): Public holidays: canton calendar per site (Vaud for the demo)? Recommended: Per site, from the canton; the company can add its own closing days.
-- Q9 (X0): One contract PR for K0, company config and messages, instead of three? Recommended: One: types only, half a day, avoids three threads editing types.ts at once.
+- Q1 (R1): Over quota: can an employee always ask the desk for extra days, or only up to a ceiling? Recommended: Always ask; the desk decides. A ceiling can come later as a company setting. Answer: Flexible: set on each request definition, strict or over quota through desk approval with no maximum; quotas may differ by request type; a request to raise one’s quota is possible. Now in R1 and X0.
+- Q2 (R2): Bike subsidy: does the desk check the invoice before granting, or grant at once and spot-check (like the PT receipt)? Recommended: Check before granting for bike (one-off, amounts vary), spot-check after for PT. Kept per offer (proofTiming). Answer: Agreed.
+- Q3 (R2): When the desk fixes an address, does the permit request keep its original submission date in the round? Recommended: Yes, it keeps its place: the error was not the employee’s fault. Answer: Yes.
+- Q4 (R4): Money format: Swiss "CHF 1’000" in every language, or each language’s own (fr-CH uses a thin space)? Recommended: Swiss apostrophe everywhere, same as payslips. Answer: Agreed.
+- Q5 (K2): May a carpool passenger also take the PT subsidy? Recommended: Yes at the normal rate, as a company setting (default on), since passengers hold no space. Answer: Yes by default, company setting in the end: a company can add "carpool passenger" to an exclusivity group. Now in K2 and X0.
+- Q6 (T6): Do we hold the slot review (D2) before T6 starts, or build T6 with shift / morning / afternoon / evening and adjust? Recommended: Short review first; T6 starts in wave C anyway. Answer: Yes, review first (D2).
+- Q7 (R4): Keep mock mode (offline demo) with a banner, or always demo on the API and keep mock for UI work only? Recommended: Keep it with a banner and a parity test; demos on the API. Answer: Yes.
+- Q8 (C1): Public holidays: canton calendar per site (Vaud for the demo)? Recommended: Per site, from the canton; the company can add its own closing days. Answer: Yes.
+- Q9 (X0): One contract PR for K0, company config and messages, instead of three? Recommended: One: types only, half a day, avoids three threads editing types.ts at once. Answer: Yes.
 
 ## To discuss before building
 - D1 Survey redesign (before any build): Cyprien finds the mode buttons awful. Agree the survey content, how it is asked (inline, one question per screen, reminders), what makes it mandatory or rewarded, and the desk builder scope. Run 2 adds: Ines gets late-shift and shuttle questions she should not see, page 3 needs all 9 answers, "We ask because It takes…" (A11-04). Plan 1 T12 stays parked until then.
@@ -26,6 +26,7 @@ The two fails of run 2. Refusing 14 Dec also refused the already allowed 11 Dec,
 Owns: desk quota task card (apps/parking-desk), the allowOverQuota / refuseDays case in apps/parking-api/src/routes/desk.ts, apps/parking-me/src/screens/Book.tsx, daily round re-offer after a cancel
 Waits for: nothing
 From:
+- Cyprien (Q1): quota flexible, per request type; strict or over-quota through desk approval with no maximum, set on the request definition; a request to raise one’s quota later
 - A5-02: allowed day comes back ticked, next Refuse refuses it too, it vanishes from the calendar
 - A5-01: "Ask for 3 days" disabled when left < 0 (Book.tsx:249)
 - A4-08: a cancelled occasional day does not go to the next on the waitlist
@@ -40,7 +41,8 @@ You own: desk quota task card (apps/parking-desk), the allowOverQuota / refuseDa
 
 1. Desk quota card: list each asked day with its own state (waiting, allowed, refused). Ticks and bulk Allow / Refuse apply to waiting days only; decided days show as text with who and when.
 2. API: refuseDays and allowOverQuota act only on days still waiting. A day already granted or refused returns 409 dayDecided naming it (the desk may withdraw a granted day only through Withdraw, with a reason). Test: allow 11, refuse 14, 11 stays granted and on the employee calendar.
-3. Employee Book: over quota, keep "Ask for N days" enabled and change it to "Ask the desk for N extra days"; the request goes to the inbox as Quota with the days over the limit. Show "N within your days, M sent to the desk".
+3. Quota policy per offer (X0 adds Offer.quota {perMonth, per: offer|group, overQuota: strict|deskApproval}; until X0 merges read it from company.json with deskApproval as default). Strict: days over the limit cannot be picked, with the reason shown. deskApproval (no maximum, per Cyprien): keep the button enabled as "Ask the desk for N extra days"; the request goes to the inbox as Quota with the days over the limit. Show "N within your days, M sent to the desk".
+3b. Quotas can differ per request type (occasional full day, half day, visitor...), so count used days per offer or per quota group, not one global counter.
 4. When an occasional booking is cancelled before the daily round, the day goes back to the pool; after the round, it goes to the first waitlisted person for that day (same rule as a release). Show it in the daily round view.
 5. Fix the seed so Daniel has 7 of 8 days left as the script says (A5-01), or update the script line if 0 is deliberate.
 ```
@@ -65,7 +67,7 @@ You own: fixAddress case and request routing in apps/parking-api (routes/desk.ts
 
 1. One routing function, used by submit, by fixAddress and by the mock: from the offer's process (round, instant, desk review, instant with spot check) and the request's state, return where it goes. fixAddress re-runs eligibility and sends a yearly permit back to the round queue with its original submission date (not late), out of the inbox.
 2. Keep the full address (street and number) when the desk saves a pin.
-3. Bike subsidy: ask bike or e-bike (cap from the offer's item caps), period = the offer's period (3 years from the invoice date), and route by the offer's proof timing. Decide with Cyprien (question Q2) whether invoices are checked before the grant; until then follow company.json and make Léo and Nina behave the same.
+3. Bike subsidy: ask bike or e-bike (cap from the offer's item caps), period = the offer's period (3 years from the invoice date), and route by the offer's proof timing. Bike: the desk checks the invoice before granting (Cyprien, Q2); PT receipts stay spot-checked after. Léo and Nina must behave the same.
 4. Refusing or withdrawing something already granted ends it today (or the date the desk picks), never before the request date. Wording: "Withdrawn on <date>: <reason>", not "ended on" the day before.
 5. The form, the confirmation and the card must say the same thing about what happens next: take the sentence from the routing result, not per-screen text.
 ```
@@ -201,8 +203,9 @@ You own: packages/parking/src/types.ts, contract/ (dto, routes, fixtureApi stubs
 
 Open a "contract:" PR with types, routes and fixture stubs only:
 1. K0 as written in the space types and carpool review (https://claude.ai/artifact/CV6AAJF17GekUuXad9S8Bs): pool purpose + features (ev with kW, accessible, motorbike, wide, covered), restrictedTo, unusedGoesTo; Employee.vehicles {plate, kind: car|ev|phev|motorbike, seats?}; request needs vs wishes (reducedMobility, ev, carParkPrefs[]); CarpoolProfile (opt-in, role, seats, days, arrive/depart windows, pick-up point); CarpoolCrew {driverId, permitRequestId, passengers[{employeeId, state, joinedOn}], graceUntil?}; passenger grant; match card type (first name + initial, area, detour, time fit, days) and its routes.
-2. CompanyConfig: one object with the fields of the rules review (exclusionZone, reducedMobility.source, hrFields mapping, slotTypes, visitor.billing, releaseCredit, carpool {crewMin, discountPct or driverPriceChf, graceDays, passengerPtSubsidy}, tieBreak, renewalTier, dailyRoundAt, leftoversUntil, deskReviewWorkingDays, holidayCalendar, workdays, timezone, workingWeeksPerYear, spaceValuePerYearChf, surveyRequired, shiftArrivalBufferMin, trustedDeclarations, badPt.minDeparturesInWindow). GET/PUT /api/company/config.
+2. CompanyConfig: one object with the fields of the rules review (exclusionZone, reducedMobility.source, hrFields mapping, slotTypes, visitor.billing, releaseCredit, carpool {crewMin, discountPct or driverPriceChf, graceDays}, tieBreak, renewalTier, dailyRoundAt, leftoversUntil, deskReviewWorkingDays, holidayCalendar, workdays, timezone, workingWeeksPerYear, spaceValuePerYearChf, surveyRequired, shiftArrivalBufferMin, trustedDeclarations, badPt.minDeparturesInWindow). GET/PUT /api/company/config.
 3. Offer.appeal.onUphold: grant | reserveSpace | topOfWaitlist | subsidy; Offer.proofTiming: before | after.
+3b. Quota on the request definition: Offer.quota {perMonth, groupId? (several offers share one quota), overQuota: strict | deskApproval}; a QuotaIncrease request kind (employee asks for a higher monthly quota for a period, desk decides). Exclusivity groups may name "carpoolPassenger" so a company can forbid e.g. PT subsidy for passengers.
 4. RequestMessage {id, requestId, from: desk|employee, kind: text|askDocument|offerSpace|clarify, body, attachments?, proposal? {carParkId, spaceId?, dates?}, answer?: accepted|declined, readAt?}; Request.waitingOn: desk|employee|null; routes GET/POST /api/requests/:id/messages, POST .../messages/:mid/answer; unread counts on inbox and employee home.
 5. README: which task fills each stub.
 ```
@@ -247,7 +250,7 @@ Repo slvlirnoff/pendular-next, base branch parking/main (PRs 16 to 28 merged); o
 
 You own: engine processes.ts carpool parts, apps/parking-api carpool domain and routes, removal of the instant carpool offer and of the /api/demo/users partner picker. Wait for: X0.
 
-Do K2 from https://claude.ai/artifact/CV6AAJF17GekUuXad9S8Bs: opt-in profiles; matches from insights/carpool.ts (direction, detour, arrival and departure windows); driver requests the carpool permit and invites passengers (from matches, or by work email if the colleague opted in); granted once one passenger confirms, others join later and their own permits end the day before they join; crew max = driver's vehicle seats - 1; driver pays the carpool rate, one payroll line, no crewShares; when all passengers leave, graceUntil = +30 days, then standard price and no carpool priority next round; passengers keep 6 occasional days and may take the PT subsidy when CompanyConfig.carpool.passengerPtSubsidy (Q5). Remove the instant carpool offer and crewShares; migrate the demo crews.
+Do K2 from https://claude.ai/artifact/CV6AAJF17GekUuXad9S8Bs: opt-in profiles; matches from insights/carpool.ts (direction, detour, arrival and departure windows); driver requests the carpool permit and invites passengers (from matches, or by work email if the colleague opted in); granted once one passenger confirms, others join later and their own permits end the day before they join; crew max = driver's vehicle seats - 1; driver pays the carpool rate, one payroll line, no crewShares; when all passengers leave, graceUntil = +30 days, then standard price and no carpool priority next round; passengers keep 6 occasional days and may take the PT subsidy by default (Cyprien, Q5); a company forbids it by putting carpoolPassenger in the PT subsidy's exclusivity group (X0), no separate switch. Remove the instant carpool offer and crewShares; migrate the demo crews.
 ```
 
 ### K5 · P1 · Demo data for space types and carpool
@@ -463,7 +466,7 @@ Repo slvlirnoff/pendular-next, base branch parking/main (PRs 16 to 28 merged); o
 
 You own: engine booking / occupancy / daily round by slot, ledger pricing per slot, Book screen, occupancy grid. Wait for: C1, K1.
 
-After the slot review (Q6): replace am/pm with CompanyConfig.slotTypes {id, label, from, to, priceChf}; bookings, releases, occupancy (busiest slot = day figure), daily round and ledger work per slot; a released full day can be split by slot only if the config allows it.
+Starts only after the slot review D2 (Cyprien, Q6): replace am/pm with CompanyConfig.slotTypes {id, label, from, to, priceChf}; bookings, releases, occupancy (busiest slot = day figure), daily round and ledger work per slot; a released full day can be split by slot only if the config allows it.
 ```
 
 ### T16 · P2 · Company onboarding flows
