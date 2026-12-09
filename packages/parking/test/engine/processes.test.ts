@@ -94,7 +94,7 @@ group('instant', () => {
     // 10 Dec: its round ran at 15:00 today. 12-13 Dec: weekend. 14 and 15 Dec: fine.
     const out = runInstant(request('H', 'release', { dates: ['2026-12-10', '2026-12-12', '2026-12-14', '2026-12-15'], part: 'full' }), ctx);
     expect(out.releases!.map((r) => r.date)).toEqual(['2026-12-14', '2026-12-15']);
-    expect(out.request.decision!.sentence.en).toBe('Released: 2 days. Credit CHF 4 a day if someone parks there.');
+    expect(out.request.decision!.sentence.en).toBe('Released: 2 days. Credit CHF 4 a day.');
     const late = runInstant(request('H', 'release', { dates: ['2026-12-10'] }), ctx);
     expect(late.request.status).toBe('refused');
     expect(late.request.decision!.sentence.en).toBe('Not eligible: the round for 2026-12-10 has already run.');

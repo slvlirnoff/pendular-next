@@ -43,13 +43,20 @@ group('ledger', () => {
     expect(of('visitorCharge')).toEqual([{ month: '2026-12', kind: 'visitorCharge', chf: 8, costCentre: 'CC-1', ref: 'B4', basis: '2026-12-10 full' }]);
   });
 
-  it('credits released days only when rebooked (setting), half for a half day', () => {
+  it('credits every released day, rebooked or not, half for a half day', () => {
     expect(of('releaseCredit').map((l) => [l.ref, l.chf])).toEqual([
+      ['L1', -4],
+      ['L2', -4],
+      ['L3', -2],
+    ]);
+  });
+
+  it('credits only rebooked days when the company sets it so', () => {
+    const onlyRebooked = ledgerForMonth('2026-12', { ...ctx, settings: { ...SETTINGS, releaseCreditOnlyWhenRebooked: true } }, emps);
+    expect(onlyRebooked.filter((l) => l.kind === 'releaseCredit').map((l) => [l.ref, l.chf])).toEqual([
       ['L1', -4],
       ['L3', -2],
     ]);
-    const always = ledgerForMonth('2026-12', { ...ctx, settings: { ...SETTINGS, releaseCreditOnlyWhenRebooked: false } }, emps);
-    expect(always.filter((l) => l.kind === 'releaseCredit')).toHaveLength(3);
   });
 
   it('pays yearly subsidies in twelfths and purchases in the month granted', () => {
@@ -61,11 +68,11 @@ group('ledger', () => {
   it('nets per employee and month for payroll, without visitor charges', () => {
     const rows = payrollRows(lines);
     expect(rows).toEqual([
-      { month: '2026-12', employeeId: 'H', costCentre: 'CC-1', permitFee: 110, occasionalFee: 0, releaseCredit: -6, subsidies: 0, net: 104 },
+      { month: '2026-12', employeeId: 'H', costCentre: 'CC-1', permitFee: 110, occasionalFee: 0, releaseCredit: -10, subsidies: 0, net: 100 },
       { month: '2026-12', employeeId: 'O', costCentre: 'CC-2', permitFee: 53.25, occasionalFee: 4, releaseCredit: 0, subsidies: 0, net: 57.25 },
       { month: '2026-12', employeeId: 'S', costCentre: 'CC-1', permitFee: 0, occasionalFee: 12, releaseCredit: 0, subsidies: -650, net: -638 },
     ]);
-    expect(payrollCsv(rows).split('\n')[1]).toBe('2026-12;H;CC-1;110.00;0.00;-6.00;0.00;104.00');
+    expect(payrollCsv(rows).split('\n')[1]).toBe('2026-12;H;CC-1;110.00;0.00;-10.00;0.00;100.00');
   });
 });
 

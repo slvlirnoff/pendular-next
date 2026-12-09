@@ -295,7 +295,7 @@ export function buildReportData(ri: ReportInput): ReportData {
     { id: 'ptSubsidy', name: 'PT subsidy', holders: active.filter((g) => offerType(g.offerId) === 'ptSubsidy').length, chfYear: fin.get('ptSubsidy') ?? null, note: `${ri.company.settings.ptSubsidyPct}% of the pass, cap CHF ${ri.company.settings.ptSubsidyCapChf}` },
     { id: 'bikeSubsidy', name: 'Bike subsidy', holders: active.filter((g) => offerType(g.offerId) === 'bikeSubsidy').length, chfYear: fin.get('bikeSubsidy') ?? null, note: 'Purchase subsidy, 3 years' },
     { id: 'mobilityBudget', name: 'Mobility budget', holders: active.filter((g) => g.kind === 'budget').length, chfYear: fin.get('mobilityBudget') ?? null, note: 'Instead of a permit' },
-    { id: 'releaseCredit', name: 'Credit for released spaces', holders: ri.parking?.releases.rebooked ?? 0, chfYear: fin.get('releaseCredit') ?? null, note: `CHF ${ri.company.settings.releaseCreditChf} a released day${ri.company.settings.releaseCreditOnlyWhenRebooked ? ' that someone rebooks' : ''}` },
+    { id: 'releaseCredit', name: 'Credit for released spaces', holders: (ri.company.settings.releaseCreditOnlyWhenRebooked ? ri.parking?.releases.rebooked : ri.parking?.releases.released) ?? 0, chfYear: fin.get('releaseCredit') ?? null, note: `CHF ${ri.company.settings.releaseCreditChf} a released day${ri.company.settings.releaseCreditOnlyWhenRebooked ? ' that someone rebooks' : ''}` },
   ];
 
   const fteAll = fte || 1;

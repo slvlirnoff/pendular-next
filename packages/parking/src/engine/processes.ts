@@ -295,7 +295,7 @@ const QUOTA = {
  * in the offer's pool for the period; days (occasional, visitor) take a space per date and half
  * day. Occasional days open first come only after that day's round ran and until the leftovers
  * close (09:00 on the day); released permit spaces count as free and are used first, so the
- * holder's credit is earned. The monthly quota applies, lower for subsidy holders (setting).
+ * garage fills released spaces before its own pools. The monthly quota applies, lower for subsidy holders (setting).
  */
 export function runFirstCome(request: ParkingRequest, ctx: ProcessContext): ProcessResult {
   const offer = offerOf(ctx, request.offerId);
@@ -368,7 +368,7 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
     }
     const id = `B-${request.id}-${d}`;
     let placed: Booking | null = null;
-    // Released permit spaces first (the holder earns the credit), then the offer's pools.
+    // Released permit spaces first (fill what holders gave back), then the offer's pools.
     if (offer.type === 'occasional') {
       const rel = [...releases.values()].find((r) => r.date === d && carParks.includes(r.carParkId) && releaseFits(r, part));
       if (rel) {
@@ -489,7 +489,7 @@ export function promoteWaitlist(
       if (!parts.every((p) => freeParts.includes(p))) continue;
       if (!withinQuota(offer, ctx, r.employeeId, freed.date, r.part)) continue;
       const id = `B-${r.id}-${freed.date}`;
-      // A released day: link the booking to the release so its holder earns the credit.
+      // A released day: link the booking to the release (occupancy, and the credit when the company pays only rebooked days).
       const rel = ctx.releases.find((x) => x.date === freed.date && x.carParkId === freed.carParkId && releaseFits(x, r.part ?? 'full'));
       const pool = rel ? undefined : (freed.poolId ?? poolsOf(ctx, [freed.carParkId], generalCategory(offer.type))[0]?.id);
       const booking: Booking = {

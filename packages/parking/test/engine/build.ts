@@ -21,7 +21,7 @@ import type {
 
 export const SETTINGS: CompanySettings = {
   releaseCreditChf: 4,
-  releaseCreditOnlyWhenRebooked: true,
+  releaseCreditOnlyWhenRebooked: false,
   ptSubsidyPct: 50,
   ptSubsidyCapChf: 600,
   occasionalDaysForSubsidyHolders: 4,

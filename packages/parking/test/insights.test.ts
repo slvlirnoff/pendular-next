@@ -21,7 +21,7 @@ const SITE = { lat: 46.5186, lon: 6.6297 };
 
 const settings: CompanySettings = {
   releaseCreditChf: 4,
-  releaseCreditOnlyWhenRebooked: true,
+  releaseCreditOnlyWhenRebooked: false,
   ptSubsidyPct: 50,
   ptSubsidyCapChf: 600,
   occasionalDaysForSubsidyHolders: 4,
