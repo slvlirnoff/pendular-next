@@ -7,6 +7,7 @@
  * yearly round of each site, the HR field mapping and the staff upload.
  */
 import { companyConfigOf, companyConfigProblems, DEFAULT_SLOT_TYPES, hiddenRuleFields, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS } from '../config.js';
+import { slotListProblems } from '../engine/slots.js';
 import type { CarPark, Company, CompanyConfig, Condition, ExclusivityGroup, HrFieldKey, Lang, Offer, RankKey, Round, RoundPolicy, RuleField, Site, SpacePool, Weekday } from '../types.js';
 import { RULE_FIELDS } from '../types.js';
 import type { CompanyProfileBody, OnboardingProblem, OnboardingStep, OnboardingStepId, OnboardingView, SiteInput } from './dto.js';
@@ -111,7 +112,6 @@ export function siteOf(b: SiteInput, id: string): Site {
     openingHours: { ...b.openingHours },
     arrivalWindow: { ...b.arrivalWindow },
     shifts: b.shifts.map((s) => ({ id: s.id, name: s.name, start: s.start, end: s.end, weekdays: [...s.weekdays] })),
-    ...(b.slotTypes ? { slotTypes: b.slotTypes } : {}),
   };
 }
 
@@ -305,10 +305,9 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
     if (config.mainCarParkId && !x.carParks.some((c) => c.id === config.mainCarParkId)) p.push(P('fix', 'mainCarPark', 'The main car park of the configuration does not exist'));
     step('carParks', !x.carParks.length, { carParks: x.carParks.length, pools: x.pools.length, spaces: x.carParks.reduce((a, c) => a + c.totalSpaces, 0) }, p);
   }
-  // Slots (minimal until the slot review, D2)
+  // Slots (T6): the company's slot list, checked against the car parks' access hours.
   {
-    const p: OnboardingProblem[] = [P('check', 'slotReview', 'Slot types stay as set here until the slot review (D2): full day, morning, afternoon')];
-    if (!config.slotTypes.some((s) => s.kind === 'full')) p.push(P('fix', 'noFullDay', 'No full-day slot: bookings and releases need one'));
+    const p: OnboardingProblem[] = slotListProblems(config.slotTypes, x.carParks).map((text) => P('fix', 'slot', text, { text }));
     step('slots', false, { slots: config.slotTypes.length }, p);
   }
   // Offers

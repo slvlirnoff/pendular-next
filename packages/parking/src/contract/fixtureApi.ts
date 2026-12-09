@@ -66,17 +66,22 @@ import { DEMO_USER_HEADER } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem, mergeConfig, newId, onboardingReview, policyIntoRound, policyProblems, profileProblems, siteOf, siteProblems, slugOf, withProfile } from './onboarding.js';
 import { carpoolOps } from './carpool.js';
+import { needsAndWishesOf, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
 import { aboard, grantCrew, runCarpool } from '../process.js';
 import type { ProcessContext, ProcessResult } from '../engine/context.js';
 import type { CarpoolCrew } from '../types.js';
 import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js';
 import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
+import { bookableSlots, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotWithin, type SlotRef } from '../engine/slots.js';
+import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
+import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
 import { appealOf, companyConfigOf, offerOfType, offersWithConfig, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
+import { leaverEffects } from '../engine/employment.js';
 import { dueVersion, editInPlace, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
@@ -84,6 +89,7 @@ import { buildReportData } from '../report/data.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
+import { forEmployee } from './privacy.js';
 
 export interface FixtureRequest {
   method: string;
@@ -396,7 +402,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   };
   const occupancyCells = (carParkId: string, from: IsoDate, to: IsoDate): OccupancyCell[] => engineOccupancy(carParkId, from, to, occCtx());
   /** Spaces left to book: the same count on the desk's quota card and the employee's Book screen. */
-  const spacesLeft = (carParkIds: string[], date: IsoDate, part: DayPart = 'full') => freeSpaces(carParkIds, date, part, occCtx());
+  const spacesLeft = (carParkIds: string[], date: IsoDate, slot: SlotRef = {}) => freeSpaces(carParkIds, date, slot, occCtx());
 
   // --- inbox ----------------------------------------------------------------------------------
   const why = (r: ParkingRequest): string => {
@@ -406,7 +412,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       case 'appeal': return `Appeal: ${r.appeal?.text.slice(0, 90) ?? ''}`;
       case 'proofToCheck': return `${r.proofs.map((p) => p.fileName).join(', ')} uploaded`;
       case 'addressFailed': return `Address matched only to the ${e.home.quality === 'failed' ? 'nothing' : 'locality'} (${e.home.town || e.home.address})`;
-      case 'carpoolPartner': return `${r.carpool?.partners.filter((p) => p.confirmed).length ?? 0} of ${r.carpool?.partners.length ?? 0} partners confirmed`;
+      case 'carpoolPartner': {
+        const crew = r.crewId ? crews.find((c) => c.id === r.crewId) : undefined;
+        if (!crew) return `${r.carpool?.partners.filter((p) => p.confirmed).length ?? 0} of ${r.carpool?.partners.length ?? 0} partners confirmed`;
+        const ps = crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited');
+        return ps.length ? `${ps.filter((p) => p.state === 'confirmed').length} of ${ps.length} invited passengers confirmed` : 'No passenger invited yet';
+      }
       case 'quota': return `Would go over the monthly quota of occasional days`;
       case 'spotCheck': return 'Granted instantly, random check of the receipt';
       case 'tieAtCutOff': return 'Tie at the cut-off of its tier';
@@ -422,13 +433,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       employee: { id: e.id, name: nameOf(e), department: e.department, siteId: e.siteId },
       offer: { id: r.offerId, name: o.name },
       reasons: r.inbox,
-      whyText: r.inbox.length ? whyText(r, why(r)) : messageWhy(r),
+      whyText: r.inbox.length ? whyText(r, why(r), r.crewId ? crews.find((c) => c.id === r.crewId) : undefined) : messageWhy(r),
       standingText: standingText(r, o, '', place),
       ...(msgCounts('desk').get(r.id) ? { unread: msgCounts('desk').get(r.id)!.unread, waitingOn: msgCounts('desk').get(r.id)!.waitingOn } : {}),
       ...(r.dueOn ? { dueOn: r.dueOn } : {}),
       expectedActions: expectedActions(r.inbox),
       whatToCheck: whatToCheck(r.inbox),
-      asked: askedOf(r, o, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id), amountOf(r, o)),
+      asked: askedOf(r, o, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id), amountOf(r, o), r.crewId ? crews.find((c) => c.id === r.crewId) : undefined),
       groups: groupsOf(r.inbox),
     };
   };
@@ -493,7 +504,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       expectedActions: i.expectedActions,
       whatToCheck: i.whatToCheck,
       asked: i.asked,
-      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaRuleOf(o, companyConfigOf(company.company)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r.part ?? 'full') })) } : {}),
+      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaRuleOf(o, companyConfigOf(company.company)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r) })) } : {}),
       ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(r) } : {}),
     };
   };
@@ -540,6 +551,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const i = crews.findIndex((x) => x.id === c.id);
     if (i >= 0) crews[i] = c;
     else crews.push(c);
+  };
+  const carpoolPutEmployee = (e: Employee) => {
+    const i = employees.findIndex((x) => x.id === e.id);
+    if (i >= 0) employees[i] = e;
+    empById.set(e.id, e);
   };
   const carpool = carpoolOps({
     get now() {
@@ -749,7 +765,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           for (const d of days ?? r.dates!) {
             const pending = state.bookings.find((x) => x.requestId === r.id && x.date === d);
             if (pending) pending.status = 'granted';
-            else state.bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: cp ?? carParkFor(empById.get(r.employeeId)?.siteId), date: d, part: r.part ?? 'full', status: 'granted', requestId: r.id, createdAt: now, poolId: `${cp}-occasional` });
+            else state.bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: cp ?? carParkFor(empById.get(r.employeeId)?.siteId), date: d, ...slotFields(config(), slotIdOf(r)), status: 'granted', requestId: r.id, createdAt: now, poolId: `${cp}-occasional` });
           }
           return;
         }
@@ -1061,13 +1077,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/rounds/:id/prepublish': (c) => {
       // Same rules as the API (prepublish.ts); the mock has no engine, so it reads the stored result.
       const r = roundById(c.params.id!);
-      return prepublishCheck(r, state.requests, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id));
+      return prepublishCheck(r, state.requests, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id), r.result, crews);
     },
     'POST /api/rounds/:id/publish': (c) => {
       const r = roundById(c.params.id!);
       if (r.status === 'published') throw new HttpError(409, 'published', 'The round is already published');
       if (r.kind === 'daily') throw new HttpError(409, 'dailyByClock', 'A daily round is published by the clock at its run time');
-      const check = prepublishCheck(r, state.requests, (id) => id);
+      const check = prepublishCheck(r, state.requests, (id) => id, r.result, crews);
       if (!check.clear && !c.body?.confirmOpenItems) throw new HttpError(409, 'openItems', `${check.items.length} open item(s): confirm to publish anyway`);
       // The mock has no engine, so it publishes the stored result (it cannot re-run a simulation):
       // an id that names another result is refused like the API would.
@@ -1148,9 +1164,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         .filter((e) => (!q.get('siteId') || e.siteId === q.get('siteId')) && (!q.get('department') || e.department === q.get('department')) && (!q.get('quality') || e.home.quality === q.get('quality')))
         .filter((e) => !q.get('segment') || commuteOf.get(e.id)?.segment === q.get('segment'))
         .filter((e) => !text || `${nameOf(e)} ${e.id} ${e.home.town}`.toLowerCase().includes(text))
+        .filter((e) => !q.get('employment') || (q.get('employment') === 'joining' ? !!e.employment?.from && e.employment.from > today() : !!e.employment?.to))
         .map((e) => {
           const r = commuteOf.get(e.id);
-          return { id: e.id, name: nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: activeGrants(e.id).map((g) => g.kind) };
+          return { id: e.id, name: nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: activeGrants(e.id).map((g) => g.kind), ...(e.employment ? { employment: e.employment } : {}) };
         });
       const bySegment = { goodPt: 0, cycling: 0, noAlternative: 0 } as Record<Segment, number>;
       const byQuality = { exact: 0, street: 0, locality: 0, failed: 0 } as Record<GeocodeQuality, number>;
@@ -1170,6 +1187,35 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const head = (lines[0] ?? '').split(/[;,]/);
       const mapping = c.body?.mapping ?? Object.fromEntries(head.map((h) => [h, 'ignore']));
       return { rows: Math.max(0, lines.length - 1), added: 0, updated: 0, geocoded: { exact: 0, street: 0, locality: 0, failed: 0 }, errors: [{ line: 0, message: 'Mock mode: upload is checked, not stored. The parking API (W3) stores it.' }], mapping };
+    },
+    // T13: the same leaver effects as the API (engine/employment.ts). Mock mode hands freed spaces on
+    // only through the daily rounds' free count: the waitlist promotion runs in the parking API.
+    'POST /api/employees/:id/leave': (c) => {
+      const e = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
+      const lastDay = String(c.body?.lastDay ?? '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(lastDay)) throw new HttpError(400, 'badRequest', 'lastDay is a date, YYYY-MM-DD');
+      const dryRun = !!c.body?.dryRun;
+      const next = { ...e, employment: { ...e.employment, to: lastDay } };
+      const fx = leaverEffects(next, { grants: state.grants, requests: state.requests, bookings: state.bookings, crews }, now, today(), 'system', config().carpool);
+      if (!dryRun) {
+        e.employment = next.employment;
+        const put = <T extends { id: string }>(list: T[], items: T[]) => items.forEach((x) => list.splice(list.findIndex((y) => y.id === x.id), 1, x));
+        put(state.grants, fx.grants);
+        put(state.requests, fx.requests);
+        put(state.bookings, fx.bookings);
+        put(crews, fx.crews);
+      }
+      return {
+        employeeId: e.id,
+        lastDay,
+        dryRun,
+        grantsEnded: fx.grants.map((g) => ({ grantId: g.id, offerId: g.offerId, kind: g.kind, endedOn: g.endedOn! })),
+        requestsClosed: fx.closed,
+        requestsShortened: fx.shortened,
+        bookingsCancelled: fx.bookings.length,
+        freed: fx.freed.map((f) => ({ carParkId: f.carParkId, ...(f.from ? { from: f.from } : {}), ...(f.date ? { date: f.date } : {}) })),
+        promoted: [],
+      };
     },
     'GET /api/geocode/queue': () =>
       employees
@@ -1271,6 +1317,28 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     // A9 and A10 answer from the insights compute (W7) over the mock's current state.
     'GET /api/insights/:siteId': (c) => insightsView(c.params.siteId!, insightsInput()),
     'GET /api/insights/:siteId/hectares': async (c) => fx.hectares(c.params.siteId!),
+    'POST /api/desk/carpool/nudge': (c) => {
+      // As the API (deskWrite): the mobility desk only; HR and finance read.
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      return nudgeCorridor(
+        {
+          now,
+          corridors: (siteId) => {
+            if (!company.sites.some((s) => s.id === siteId)) throw new HttpError(404, 'notFound', `site ${siteId} not found`);
+            return insightsView(siteId, insightsInput()).carpool;
+          },
+          employee: (id) => empById.get(id),
+          putEmployee: (e) => carpoolPutEmployee(e),
+          fail: (status, code, message) => {
+            throw new HttpError(status, code, message);
+          },
+        },
+        c.body,
+        d.id,
+      );
+    },
     'POST /api/insights/finders/:id/save': (c) => {
       const fid = c.params.id as FinderResult['id'];
       if (!FINDER_IDS.includes(fid)) notFound('finder');
@@ -1321,7 +1389,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       }
       const site = company.sites.find((s) => s.id === e.siteId)!;
       const msgs = [...msgCounts('employee', state.requests.filter((x) => x.employeeId === e.id)).entries()];
-      return { unreadMessages: msgs.reduce((n, [, m]) => n + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days };
+      return { unreadMessages: msgs.reduce((n, [, m]) => n + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days };
     },
     'GET /api/me/commute': async (c) => {
       const e = me(c);
@@ -1332,7 +1400,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const pass = r?.modes.pt?.yearlyChf ?? 0;
       const sub = Math.min(ptSub?.capChf ?? Number.POSITIVE_INFINITY, Math.round((pass * (ptSub?.pct ?? 0)) / 100));
       return {
-        employee: { id: e.id, home: e.home, siteId: e.siteId },
+        employee: { id: e.id, home: e.home, siteId: e.siteId, firstName: e.firstName, lastName: e.lastName },
         record: r,
         pareto,
         current: holdsPermit(e.id) ? 'car' : activeGrants(e.id).some((g) => g.offerId === idOf('ptSubsidy')) ? 'pt' : null,
@@ -1413,6 +1481,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         proofs: proofsIn,
         ...(c.body.plate ? { plate: c.body.plate } : {}),
         ...(c.body.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
+        ...needsAndWishesOf(e, o, c.body),
         ...(switchFrom ? { switchFrom } : {}),
         ...(late && o.process === 'tieredRound' ? { late: true, status: 'waitlisted' as const } : {}),
         inbox: routed.inbox,
@@ -1438,6 +1507,18 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return carpool.remind(r, e.id, typeof c.body?.partnerId === 'string' ? c.body.partnerId : undefined);
     },
     'GET /api/me/carpool-invitations': (c) => carpool.invitations(me(c)),
+    'GET /api/me/vehicles': (c) => me(c).vehicles ?? [],
+    'PUT /api/me/vehicles': (c) => {
+      const e = me(c);
+      const problems = vehiclesProblems(e, c.body);
+      if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
+      const vehicles = vehiclesAfter(e, c.body);
+      const next = { ...e, vehicles };
+      const i = employees.findIndex((x) => x.id === e.id);
+      if (i >= 0) employees[i] = next;
+      empById.set(e.id, next);
+      return vehicles;
+    },
     'GET /api/me/carpool/profile': (c) => carpool.profile(me(c)),
     'PUT /api/me/carpool/profile': (c) => carpool.saveProfile(me(c), c.body),
     'GET /api/me/carpool/matches': (c) => carpool.matches(me(c)),
@@ -1469,16 +1550,21 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const month = c.query.get('month') ?? today().slice(0, 7);
       const permit = activeGrants(e.id).find((g) => g.kind === 'permit');
       const cp = c.query.get('carParkId') ?? permit?.carParkId ?? carParkFor(e.siteId);
+      // T6, as the API: the slots this person can book here and the spaces left per slot.
+      const cpRow = company.carParks.find((x) => x.id === cp);
+      const { slots, view } = calendarSlots(config(), offerOfType(company.offers, 'occasional'), cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e);
       const days: CalendarDay[] = [];
       for (let d = `${month}-01`; d.startsWith(month); d = addDays(d, 1)) {
         const closed = isWeekend(d);
-        const left = closed || d < today() ? 0 : spacesLeft([cp], d);
+        const open = !(closed || d < today());
+        const perSlot = open ? leftOnDay(cp, d, slots, occCtx()) : undefined;
+        const left = perSlot?.left ?? 0;
         const rel = permit && state.releases.find((r) => r.grantId === permit.id && r.date === d && !r.undoneAt);
         const bk = state.bookings.find((b) => b.employeeId === e.id && b.date === d && b.status === 'granted' && !b.visitor);
         const asked = state.bookings.find((b) => b.employeeId === e.id && b.date === d && (b.status === 'requested' || b.status === 'waitlisted') && !b.visitor);
         days.push({
           date: d,
-          book: { state: closed ? 'closed' : d < today() ? 'past' : left > 0 ? 'free' : 'waitlist', left },
+          book: { state: closed ? 'closed' : d < today() ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(perSlot ? { leftBySlot: perSlot.leftBySlot } : {}) },
           mine: rel
             ? { state: 'released', releaseId: rel.id }
             : bk
@@ -1495,10 +1581,16 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const occRule = offerOfType(company.offers, 'occasional') ? quotaRuleOf(offerOfType(company.offers, 'occasional')!, config()) : undefined;
       const qUsed = quotaUsed(e.id, month);
       const qPer = occRule?.perMonth ?? null;
-      return { month, carParkId: cp, days, quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}) }, releaseCredit: { ...config().releaseCredit } };
+      return { month, carParkId: cp, days, quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}) }, releaseCredit: { ...config().releaseCredit }, ...view };
     },
     'POST /api/me/bookings': (c) => {
       const e = me(c);
+      // T6, as the API: the slot asked for (or the older part), only one the person can book there.
+      const cpRow = company.carParks.find((x) => x.id === c.body.carParkId);
+      const slotOffer = offerOfType(company.offers, c.body.visitor ? 'visitor' : 'occasional');
+      const slotId = c.body.slotId ?? slotIdOf(c.body);
+      if (!bookableSlots(config(), slotOffer, cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e).some((x) => x.id === slotId)) throw new HttpError(400, 'badRequest', `The slot ${slotId} is not sold at ${c.body.carParkId}`);
+      const fields = slotFields(config(), slotId);
       // R1, as the API: days over the monthly quota follow the offer's policy (strict: refused; desk approval: one Quota request).
       let asked = c.body.dates as string[];
       const over: string[] = [];
@@ -1519,12 +1611,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const deskOut: Booking[] = [];
       if (over.length && occ) {
         const id = nid('R');
-        const r: ParkingRequest = { id, employeeId: e.id, offerId: occ.id, status: 'needsCheck', createdAt: now, dates: over, part: c.body.part, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: ['quota'], dueOn: over[0]!, history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }], decision: { at: now, by: 'system', outcome: 'needsCheck', sentence: L(`Over your ${perMonth} days this month: the mobility desk decides.`, `Au-delà de vos ${perMonth} jours ce mois : le bureau de la mobilité décide.`) } };
+        const r: ParkingRequest = { id, employeeId: e.id, offerId: occ.id, status: 'needsCheck', createdAt: now, dates: over, ...fields, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: ['quota'], dueOn: over[0]!, history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }], decision: { at: now, by: 'system', outcome: 'needsCheck', sentence: L(`Over your ${perMonth} days this month: the mobility desk decides.`, `Au-delà de vos ${perMonth} jours ce mois : le bureau de la mobilité décide.`) } };
         state.requests.push(r);
-        for (const date of over) deskOut.push({ id: nid('B'), employeeId: e.id, carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-occasional`, date, part: c.body.part, status: 'requested', requestId: id, createdAt: now });
+        for (const date of over) deskOut.push({ id: nid('B'), employeeId: e.id, carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-occasional`, date, ...fields, status: 'requested', requestId: id, createdAt: now });
         state.bookings.push(...deskOut);
       }
-      const out: Booking[] = asked.map((date) => ({ id: nid('B'), employeeId: e.id, ...(c.body.visitor ? { visitor: c.body.visitor } : {}), carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-${c.body.visitor ? 'visitor' : 'occasional'}`, date, part: c.body.part, ...(c.body.slotId ? { slotId: c.body.slotId } : {}), status: 'requested', createdAt: now, decidedAt: dailyRunAt(date) }));
+      const out: Booking[] = asked.map((date) => ({ id: nid('B'), employeeId: e.id, ...(c.body.visitor ? { visitor: c.body.visitor } : {}), carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-${c.body.visitor ? 'visitor' : 'occasional'}`, date, ...fields, status: 'requested', createdAt: now, decidedAt: dailyRunAt(date) }));
       state.bookings.push(...out);
       return [...out, ...deskOut];
     },
@@ -1535,14 +1627,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       b.status = 'cancelled';
       // A4-08, as the API: a granted day goes to the first person waiting for it (the part fits), shown on the round.
       if (was === 'granted' && b.date >= today()) {
-        const fits = (p: Booking['part'] | undefined) => (b.part === 'full' || (p ?? 'full') === b.part);
+        // T6: the waiting request's slot lies inside the freed one.
         const next = state.requests
-          .filter((r) => r.status === 'waitlisted' && r.dates?.includes(b.date) && (!r.carParkId || r.carParkId === b.carParkId) && fits(r.part))
+          .filter((r) => r.status === 'waitlisted' && r.dates?.includes(b.date) && (!r.carParkId || r.carParkId === b.carParkId) && slotWithin(config(), r, b))
           .sort((x, y) => (x.placement?.rank ?? 1e9) - (y.placement?.rank ?? 1e9) || x.createdAt.localeCompare(y.createdAt))[0];
         if (next) {
           const pending = state.bookings.find((x) => x.requestId === next.id && x.date === b.date && x.status !== 'cancelled');
           if (pending) pending.status = 'granted';
-          else state.bookings.push({ id: `B-${next.id}-${b.date}`, employeeId: next.employeeId, carParkId: b.carParkId, date: b.date, part: next.part ?? 'full', status: 'granted', requestId: next.id, createdAt: now, ...(b.poolId ? { poolId: b.poolId } : {}) });
+          else state.bookings.push({ id: `B-${next.id}-${b.date}`, employeeId: next.employeeId, carParkId: b.carParkId, date: b.date, ...slotFields(config(), slotIdOf(next)), status: 'granted', requestId: next.id, createdAt: now, ...(b.poolId ? { poolId: b.poolId } : {}) });
           next.status = 'granted';
           next.decision = { at: now, by: 'system', outcome: 'granted', sentence: L('A space came free: granted from the waitlist.', 'Une place s’est libérée : accordée depuis la liste d’attente.') };
           const ri = state.rounds.findIndex((x) => x.id === next.roundId);
@@ -1554,7 +1646,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'POST /api/me/releases': (c) => {
       const e = me(c);
       const permit = activeGrants(e.id).find((g) => g.kind === 'permit') ?? notFound('permit');
-      const out: Release[] = (c.body.dates as string[]).map((date) => ({ id: nid('L'), grantId: permit.id, employeeId: e.id, carParkId: permit.carParkId!, date, part: c.body.part, createdAt: now }));
+      // T6, as the API: one slot only when the company allows partial releases.
+      const slotId = c.body.slotId ?? slotIdOf(c.body);
+      if (slotId !== fullSlot(config()).id && !releaseRulesOf(config()).partial) throw new HttpError(409, 'partialRelease', 'Your company releases whole days only');
+      const fields = slotFields(config(), slotId);
+      const out: Release[] = (c.body.dates as string[]).map((date) => ({ id: nid('L'), grantId: permit.id, employeeId: e.id, carParkId: permit.carParkId!, date, ...fields, createdAt: now }));
       state.releases.push(...out);
       return out;
     },
@@ -1631,9 +1727,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const alt: { mode: 'pt' | 'ebike' | 'carpool'; why: Localized }[] = [];
       if (r?.modes.pt) alt.push({ mode: 'pt', why: L(`It takes ${r.modes.pt.minutes} min for you, vs ${r.modes.car?.minutes} by car`, `Il vous faut ${r.modes.pt.minutes} min, contre ${r.modes.car?.minutes} en voiture`, `Sie brauchen ${r.modes.pt.minutes} Min., gegenüber ${r.modes.car?.minutes} mit dem Auto`, `Le servono ${r.modes.pt.minutes} min, contro ${r.modes.car?.minutes} in auto`) });
       if (r?.modes.ebike && r.modes.ebike.minutes <= 45) alt.push({ mode: 'ebike', why: L(`${r.modes.ebike.minutes} min by e-bike`, `${r.modes.ebike.minutes} min en vélo électrique`, `${r.modes.ebike.minutes} Min. mit dem E-Bike`, `${r.modes.ebike.minutes} min in e-bike`) });
+      // T13: a joiner is invited until 30 days after their first day (same rule as the API).
+      const joins = e.employment?.from && e.employment.from >= '2026-11-03' ? e.employment.from : undefined;
+      const until = joins ? addDays(joins, 30) : '2026-12-19';
       return {
         year: 2026,
-        open: { from: '2026-11-03', to: '2026-12-19' },
+        open: { from: '2026-11-03', to: until > '2026-12-19' ? until : '2026-12-19' },
+        ...(joins ? { invitation: { kind: 'joiner' as const, startsOn: joins } } : {}),
         answer: state.survey.find((a) => a.employeeId === e.id) ?? null,
         alternatives: alt,
         levers: [
@@ -1866,7 +1966,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!fn) return json(501, { error: 'notImplemented', message: `${m.route.key} has no fixture answer` });
       const headers = Object.fromEntries(Object.entries(req.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
       try {
-        const body = await fn({ params: m.params, query: u.searchParams, body: req.body, user: headers[DEMO_USER_HEADER.toLowerCase()] ?? null });
+        const user = headers[DEMO_USER_HEADER.toLowerCase()] ?? null;
+        const out = await fn({ params: m.params, query: u.searchParams, body: req.body, user });
+        // T14, as the API: an employee never sees which desk user did something, nor the desk's task card.
+        const deskIds = new Set(company.deskUsers.map((d) => d.id));
+        const body = user && !deskIds.has(user) && !m.route.path.startsWith('/api/demo/') && !binaryType(m.route.path) ? forEmployee(out, deskIds) : out;
         if (m.route.path.endsWith('.csv')) return { status: 200, contentType: 'text/csv', body };
         const bin = binaryType(m.route.path);
         if (bin) return { status: 200, contentType: bin, body };

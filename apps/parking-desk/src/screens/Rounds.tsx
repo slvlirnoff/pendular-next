@@ -9,6 +9,8 @@ import { fmtDate, fmtDateTime, fmtNum } from '../lib/format.js';
 import { conditionSentence, fieldLabel, rankSentence } from '../lib/rules.js';
 import { capSentence, shadowWords, visibleRanks } from '../lib/tiers.js';
 import { keyText, noteText } from '../lib/words.js';
+import { assignmentParts, drawnIn, generalPurpose, purposesOf } from '../lib/spaces.js';
+import { AssignmentCard } from '../components/AssignmentCard.js';
 
 /** Tier colours in the "where the spaces go" bar: one blue family, darkest first. */
 const TIER_COLOURS = ['#1D4ED8', '#3B87E8', '#7CA3D6', '#41618B', '#A9C1E8', '#2B5BB8'];
@@ -275,6 +277,8 @@ function RoundBody({ round }: { round: Round }) {
 
       {result ? <SpacesBar result={result} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily ? Math.max(0, result.capacity - shown.capacity) : 0} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
 
+      {result ? <AssignmentCard result={result} policy={shown.policy} names={names} carParkName={(cid) => company?.carParks.find((c) => c.id === cid)?.name ?? cid} /> : null}
+
       {editing ? (
         <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -302,7 +306,7 @@ function RoundBody({ round }: { round: Round }) {
               </button>
             </span>
           </div>
-          <TierEditor policy={draft} onChange={setDraft} pools={pools} poolName={poolName} enums={enums} counts={tierCounts} savedRules={savedRules} savedRuleCounts={savedRuleCounts} />
+          <TierEditor policy={draft} onChange={setDraft} generalPurpose={generalPurpose(round)} pools={pools} poolName={poolName} enums={enums} counts={tierCounts} savedRules={savedRules} savedRuleCounts={savedRuleCounts} />
         </section>
       ) : null}
 
@@ -369,6 +373,9 @@ function RoundBody({ round }: { round: Round }) {
           carParks={carParks}
           readOnly={readOnly || published}
           pools={pools}
+          allPools={company?.pools ?? []}
+          lottery={result?.lottery}
+          carParkName={(cid) => company?.carParks.find((c) => c.id === cid)?.name ?? cid}
           enumNames={enumNames(enums)}
           tierName={(tid) => {
             const k = policy.tiers.findIndex((x) => x.id === tid);
@@ -454,8 +461,14 @@ function TierDetail({
   tierName,
   late,
   pools,
+  allPools,
+  lottery,
+  carParkName,
   shadow,
 }: {
+  allPools: import('@pareto/parking').SpacePool[];
+  lottery?: NonNullable<Round['result']>['lottery'];
+  carParkName(id: string): string;
   /** "Nobody reaches this tier" when an earlier tier takes everyone (R5). */
   shadow?: string | null;
   late?: boolean;
@@ -484,6 +497,8 @@ function TierDetail({
   const poolCarPark = new Map(pools.map((p) => [p.id, p.carParkId]));
   const carParkOf = (p: Placement) => p.carParkId ?? (p.poolId ? poolCarPark.get(p.poolId) : undefined);
   const [open, setOpen] = useState<string | null>(null);
+  const drawn = drawnIn(lottery, tier?.id ?? null);
+  const showSpace = !waitlist && rows.some((p) => p.assigned);
   const replacing = pending ? overrideOf.get(pending.employeeId) : undefined;
   const keyCol = waitlist ? t('d.rounds.from') : tier?.grantAll ? t('d.rounds.key') : tier?.rankedBy[0] ? rankSentence([tier.rankedBy[0]], lang).split(';')[0]!.split(',')[0]! : t('d.rounds.key');
 
@@ -502,7 +517,13 @@ function TierDetail({
           <span className="pd-k">{t('d.tiers.cap')}</span>
           <span>{capSentence(tier, lang)}</span>
           <span className="pd-k">{t('d.tiers.pools')}</span>
-          <span>{tier.poolIds.map(poolName).join(' → ') || '–'}</span>
+          <span>{purposesOf(tier, generalPurpose(round), allPools).map((x) => t(`d.k4.draws.${x}`)).join(' → ')}</span>
+          {lottery && drawn.size ? (
+            <>
+              <span className="pd-k">{t('d.k4.tieBreak')}</span>
+              <span>{t('d.k4.lotterySeed', { seed: lottery.seed, n: drawn.size })}</span>
+            </>
+          ) : null}
         </div>
       ) : late ? (
         <p className="pd-k" style={{ margin: 0 }}>
@@ -532,7 +553,8 @@ function TierDetail({
                 <th>{t('d.col.employee')}</th>
                 <th style={{ whiteSpace: 'normal' }}>{keyCol}</th>
                 <th>{t('d.rounds.result')}</th>
-                <th>{t('d.rounds.note')}</th>
+                {showSpace ? <th>{t('d.k4.space')}</th> : null}
+                <th style={{ minWidth: 160 }}>{t('d.rounds.note')}</th>
                 {readOnly ? null : (
                   <th>
                     <span className="dk-sr">{t('d.rounds.actions')}</span>
@@ -550,7 +572,7 @@ function TierDetail({
                   <Fragment key={p.employeeId + i}>
                     {gap ? (
                       <tr>
-                        <td colSpan={6} className="pd-k" style={{ textAlign: 'center', padding: 4 }}>
+                        <td colSpan={showSpace ? 7 : 6} className="pd-k" style={{ textAlign: 'center', padding: 4 }}>
                           ⋯
                         </td>
                       </tr>
@@ -585,7 +607,19 @@ function TierDetail({
                           </span>
                         ) : null}
                       </td>
-                      <td className="pd-k">{[p.note === 'late' ? t('d.rounds.lateTag') : noteText(p.note, t, names), p.fellFrom?.length ? t('d.rounds.fellFrom', { tiers: p.fellFrom.map(tierName).join(', ') }) : ''].filter(Boolean).join(' · ')}</td>
+                      {showSpace ? (
+                        <td>
+                          <SpaceCell p={p} carParkName={carParkName} />
+                        </td>
+                      ) : null}
+                      <td className="pd-k">
+                        {drawn.has(p.employeeId) ? (
+                          <span className="pd-pill" style={{ background: 'var(--bg-alt)', color: 'var(--text)', marginRight: 4 }} title={t('d.k4.drawnTitle', { seed: lottery?.seed ?? 0 })}>
+                            {t('d.k4.drawn', { seed: lottery?.seed ?? 0 })}
+                          </span>
+                        ) : null}
+                        {[p.note === 'late' ? t('d.rounds.lateTag') : noteText(p.note, t, names), p.fellFrom?.length ? t('d.rounds.fellFrom', { tiers: p.fellFrom.map(tierName).join(', ') }) : ''].filter(Boolean).join(' · ')}
+                      </td>
                       {readOnly ? null : (
                         <td style={{ whiteSpace: 'nowrap' }}>
                           <select
@@ -617,14 +651,14 @@ function TierDetail({
                     </tr>
                     {open === p.employeeId && p.score ? (
                       <tr>
-                        <td colSpan={6} style={{ background: 'var(--bg-alt)' }}>
+                        <td colSpan={showSpace ? 7 : 6} style={{ background: 'var(--bg-alt)' }}>
                           <ScoreParts p={p} />
                         </td>
                       </tr>
                     ) : null}
                     {isPending ? (
                       <tr>
-                        <td colSpan={6} style={{ background: 'var(--bg-alt)' }}>
+                        <td colSpan={showSpace ? 7 : 6} style={{ background: 'var(--bg-alt)' }}>
                           <form
                             style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
                             onSubmit={async (e) => {
@@ -746,7 +780,7 @@ type TFn = (k: string, v?: Record<string, string | number>) => string;
 
 /** Why a tier placed nobody (B3-04). */
 function emptyTierWhy(tier: Tier, tr: TierResult | null, t: TFn): string {
-  if (tier.poolIds.length === 0) return t('d.rounds.whyNoPool');
+  if (tier.poolIds.length === 0 && !tier.poolPurposes?.length) return t('d.rounds.whyNoPool');
   if (!tr || tr.candidates === 0) return t('d.rounds.whyNoOne');
   return t('d.rounds.whyNoSpace', { n: tr.candidates });
 }
@@ -812,7 +846,7 @@ function PublishCheck({
   onPublish(): void;
   onCancel(): void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   // Granted and waitlisted from the result on screen (a simulation can differ from the stored run); refused from the check.
   const shownCounts = outcomeCounts(result, []);
   const told = { granted: shownCounts.granted, waitlisted: shownCounts.waitlisted, refused: check.notifies.refused };
@@ -851,6 +885,34 @@ function PublishCheck({
           ))}
         </>
       )}
+      {check.leavers?.length ? (
+        <div>
+          <b>
+            {t('d.leave.inRound', { n: check.leavers.length })}
+          </b>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+            {check.leavers.map((x) => (
+              <li key={x.requestId}>
+                <a href={href('requests', x.requestId)} style={{ fontWeight: 600 }}>
+                  {names[x.employee.id] ?? x.employee.name}
+                </a>{' '}
+                <span className="pd-k">· {t('d.leave.lastDay', { day: fmtDate(x.lastDay, lang, 0) })}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {check.assignment ? (
+        <div role="note" style={{ borderLeft: '4px solid var(--signal)', paddingLeft: 10 }}>
+          <b>{t('d.k4.checkSpaces')}</b>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+            {check.assignment.text.map((x) => (
+              <li key={x.key}>{t(x.key, x.params)}</li>
+            ))}
+          </ul>
+          <span className="pd-k">{t('d.k4.checkSpacesNote')}</span>
+        </div>
+      ) : null}
       <div className="dk-dl">
         <span className="pd-k">{t('d.rounds.told')}</span>
         <span>{t('d.rounds.toldCounts', told)}</span>
@@ -913,4 +975,22 @@ function useTierCounts(policy: RoundPolicy, on: boolean, siteIds?: string[]): (E
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, client, on]);
   return counts;
+}
+
+/** K4: the space a granted person got: car park and space, features, and how their wishes fared. */
+function SpaceCell({ p, carParkName }: { p: Placement; carParkName(id: string): string }) {
+  const { t } = useI18n();
+  if (!p.granted || !p.assigned) return <span className="pd-k">–</span>;
+  const { space, flags } = assignmentParts(p.assigned, carParkName, t);
+  const tone = { ok: ['var(--success-tint)', 'var(--success)'], warn: ['var(--signal-tint)', 'var(--signal)'], info: ['var(--accent-tint)', 'var(--accent)'] } as const;
+  return (
+    <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+      <span style={{ whiteSpace: 'nowrap' }}>{space}</span>
+      {flags.map((f) => (
+        <span key={f.key} className="pd-pill" style={{ background: tone[f.tone][0], color: tone[f.tone][1] }}>
+          {t(f.key)}
+        </span>
+      ))}
+    </span>
+  );
 }

@@ -1,6 +1,7 @@
+import { CrewOfPerson } from '../components/CrewCard.js';
 import { useState } from 'react';
 import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
-import { addressOfLabel, type AddressText, type EmployeeList, type FixQueueItem, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
+import { addressOfLabel, type AddressText, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
 import { DataAge, formatChf, href, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
@@ -13,7 +14,7 @@ import { PtConnections } from '../components/PtConnections.js';
 const QUALITIES: GeocodeQuality[] = ['exact', 'street', 'locality', 'failed'];
 const QUALITY_COLOUR: Record<GeocodeQuality, string> = { exact: 'var(--accent)', street: 'var(--seq-2, #7CA3D6)', locality: 'var(--signal)', failed: '#C98A62' };
 const SEGMENTS: Segment[] = ['goodPt', 'cycling', 'noAlternative'];
-const COLUMNS: UploadColumn[] = ['id', 'firstName', 'lastName', 'email', 'language', 'site', 'department', 'costCentre', 'address', 'postcode', 'town', 'contractPct', 'grade', 'hiredOn', 'shift', 'workdays', 'start', 'end', 'onCall', 'shiftWork', 'companyCar', 'reducedMobility', 'ignore'];
+const COLUMNS: UploadColumn[] = ['id', 'firstName', 'lastName', 'email', 'language', 'site', 'department', 'costCentre', 'address', 'postcode', 'town', 'contractPct', 'grade', 'hiredOn', 'leavesOn', 'shift', 'workdays', 'start', 'end', 'onCall', 'shiftWork', 'companyCar', 'reducedMobility', 'ignore'];
 const PAGE = 25;
 
 /** A6: the staff list: upload and map columns, geocoding quality, the addresses to fix, segments. */
@@ -218,6 +219,11 @@ export function Upload({ onClose }: { onClose(): void }) {
   const [csv, setCsv] = useState('');
   const [mapping, setMapping] = useState<Record<string, UploadColumn>>({});
   const [result, setResult] = useState<{ r: UploadResult; dryRun: boolean } | null>(null);
+  // T13: a whole staff list makes the people missing from it leave on a day the desk picks.
+  const clock = useRoute('GET /api/demo/clock', {});
+  const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
+  const [fullList, setFullList] = useState(false);
+  const [leaveOn, setLeaveOn] = useState('');
   const { run, busy, error } = useAction();
   const { names } = useStaff();
   const company = useCompany();
@@ -231,7 +237,7 @@ export function Upload({ onClose }: { onClose(): void }) {
   };
   const send = async (dryRun: boolean) => {
     setResult(null);
-    const r = await run('POST /api/employees/upload', { body: { csv, mapping, dryRun } }, { refresh: !dryRun });
+    const r = await run('POST /api/employees/upload', { body: { csv, mapping, dryRun, ...(fullList ? { fullList, missingLeaveOn: leaveOn || today } : {}) } }, { refresh: !dryRun });
     if (r) setResult({ r, dryRun });
   };
   const missing = NEEDED_COLUMNS.filter((c) => !Object.values(mapping).includes(c));
@@ -281,12 +287,39 @@ export function Upload({ onClose }: { onClose(): void }) {
           {missing.length ? <span className="pd-error">{t('d.employees.missing', { cols: missing.map((c) => t(`d.col.${c}`)).join(', ') })}</span> : null}
         </fieldset>
       ) : null}
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input
+            type="checkbox"
+            checked={fullList}
+            onChange={(e) => {
+              setFullList(e.target.checked);
+              setResult(null);
+            }}
+          />
+          {t('d.up.fullList')}
+        </label>
+        {fullList ? (
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <span className="pd-k">{t('d.up.leaveOn')}</span>
+            <input
+              className="dk-input"
+              type="date"
+              value={leaveOn || today}
+              onChange={(e) => {
+                setLeaveOn(e.target.value);
+                setResult(null);
+              }}
+            />
+          </label>
+        ) : null}
+      </div>
       <div style={{ display: 'flex', gap: 8 }}>
         <button type="button" className="pd-btn" disabled={busy || !csv.trim()} onClick={() => send(true)}>
           {t('d.employees.check')}
         </button>
         <button type="button" className="pd-btn pri" disabled={busy || !csv.trim() || missing.length > 0} onClick={() => send(false)}>
-          {t('d.employees.send')}
+          {(result?.dryRun ? (result.r.diff?.leaving.length ?? 0) : 0) ? t('d.up.confirmLeave', { n: (result?.dryRun ? (result.r.diff?.leaving.length ?? 0) : 0) }) : t('d.employees.send')}
         </button>
       </div>
       {error ? <p className="pd-error">{error}</p> : null}
@@ -297,6 +330,7 @@ export function Upload({ onClose }: { onClose(): void }) {
             {t(result.dryRun ? 'd.up.wouldResult' : 'd.employees.result', { rows: fmtNum(result.r.rows, lang), added: result.r.added, updated: result.r.updated, errors: result.r.errors.length })}
           </span>
           <div className="pd-k">{QUALITIES.map((q) => `${t(`d.qualityLong.${q}`)} ${result.r.geocoded[q]}`).join(' · ')}</div>
+          {result.r.diff ? <UploadDiff diff={result.r.diff} fullList={fullList} /> : null}
           {result.r.errors.filter((x) => x.line <= 1).map((x, i) => (
             <span key={i} className="pd-error">
               {x.message}
@@ -334,12 +368,106 @@ export function Upload({ onClose }: { onClose(): void }) {
   );
 }
 
+/** T13: who joins and who leaves with the file ("3 join, 3 leave"), before it is applied. */
+function UploadDiff({ diff, fullList }: { diff: NonNullable<UploadResult['diff']>; fullList: boolean }) {
+  const { t, lang } = useI18n();
+  const { names } = useStaff();
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <b>{t('d.up.diff', { join: diff.joining.length, leave: diff.leaving.length })}</b>
+      {diff.joining.length ? (
+        <span>
+          <span className="pd-k">{t('d.up.joinList')}: </span>
+          {diff.joining.map((p) => `${p.name || p.employeeId}${p.on ? ` (${t('d.up.firstDay', { day: fmtDate(p.on, lang) })})` : ''}`).join(', ')}
+        </span>
+      ) : null}
+      {diff.leaving.length ? (
+        <span>
+          <span className="pd-k">{t('d.up.leaveList')}: </span>
+          {diff.leaving
+            .map((p) => `${names[p.employeeId] ?? p.name} (${[p.on ? t('d.up.lastDay', { day: fmtDate(p.on, lang) }) : '', p.missing ? t('d.up.notInFile') : '', (p.holds ?? []).map((h) => t(`d.grant.${h}`)).join(', ')].filter(Boolean).join(' · ')})`)
+            .join(', ')}
+        </span>
+      ) : null}
+      {!fullList && diff.notInList > 0 ? <span className="pd-k">{t('d.up.notInList', { n: diff.notInList })}</span> : null}
+    </div>
+  );
+}
+
+/** T13: a joiner's first day or a leaver's last day, next to the name. */
+function EmploymentPill({ e, today }: { e: EmployeeRow['employment']; today: string }) {
+  const { t, lang } = useI18n();
+  if (!e) return null;
+  const pill = (text: string, tone: 'join' | 'leave') => (
+    <span className="pd-pill" style={tone === 'join' ? { background: 'var(--accent-tint)', color: 'var(--accent-dark)' } : { background: 'var(--signal-tint)', color: 'var(--signal)' }}>
+      {text}
+    </span>
+  );
+  if (e.to) return pill(t(e.to < today ? 'd.emp.left' : 'd.emp.leaves', { day: fmtDate(e.to, lang) }), 'leave');
+  if (e.from && e.from > today) return pill(t('d.emp.starts', { day: fmtDate(e.from, lang) }), 'join');
+  return null;
+}
+
+/** T13: the desk sets the last working day HR gave, after seeing what it changes. */
+function LeavePanel({ id, current }: { id: string; current?: string }) {
+  const { t, lang } = useI18n();
+  const readOnly = useReadOnly();
+  const roWhy = useRoWhy();
+  const company = useCompany();
+  const [day, setDay] = useState(current ?? '');
+  const [res, setRes] = useState<LeaveResult | null>(null);
+  const { run, busy, error } = useAction();
+  const cp = (x: string) => company?.carParks.find((c) => c.id === x)?.name ?? x;
+  const go = async (dryRun: boolean) => {
+    const r = await run('POST /api/employees/:id/leave', { params: { id }, body: { lastDay: day, dryRun } }, { refresh: !dryRun });
+    if (r) setRes(r);
+  };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+      <b>{t('d.leave.title')}</b>
+      <span className="pd-k">{t('d.leave.hint')}</span>
+      <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <input className="dk-input" type="date" aria-label={t('d.leave.title')} value={day} onChange={(e) => (setDay(e.target.value), setRes(null))} />
+        <button type="button" className="pd-btn" disabled={busy || !day} onClick={() => go(true)}>
+          {t('d.leave.check')}
+        </button>
+        {res?.dryRun ? (
+          <button type="button" className="pd-btn pri" disabled={busy || readOnly} title={roWhy} onClick={() => go(false)}>
+            {t('d.leave.apply')}
+          </button>
+        ) : null}
+      </span>
+      {error ? <p className="pd-error">{error}</p> : null}
+      {res ? (
+        <div className="dk-note" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <b>{res.dryRun ? t('d.leave.would') : t('d.leave.done', { day: fmtDate(res.lastDay, lang) })}</b>
+          <span>
+            {t('d.leave.grants', { n: res.grantsEnded.length })} · {t('d.leave.closed', { n: res.requestsClosed.length })} · {t('d.leave.shortened', { n: res.requestsShortened.length })} · {t('d.leave.bookings', { n: res.bookingsCancelled })}
+          </span>
+          {res.freed.map((f, i) => (
+            <span key={i}>{f.from ? t('d.leave.freedFrom', { cp: cp(f.carParkId), day: fmtDate(f.from, lang) }) : t('d.leave.freedDay', { cp: cp(f.carParkId), day: fmtDate(f.date, lang) })}</span>
+          ))}
+          {res.promoted.map((p) => (
+            <span key={p.requestId}>
+              <a href={href('requests', p.requestId)}>{t('d.leave.promoted', { name: p.name, day: fmtDate(p.from ?? p.date, lang) })}</a>
+            </span>
+          ))}
+          {!res.dryRun && res.freed.some((f) => f.from) && !res.promoted.some((p) => p.from) ? <span className="pd-k">{t('d.leave.nobody')}</span> : null}
+          {res.dryRun ? <span style={{ fontWeight: 600 }}>{t('d.leave.noUndo')}</span> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Everyone, filtered by site, segment, geocoding, department or a search; one opens below. */
 function StaffTable() {
   const { t, lang } = useI18n();
   const roWhy = useRoWhy();
   const company = useCompany();
-  const [f, setF] = useState<{ siteId?: string; segment?: Segment; quality?: GeocodeQuality; q?: string; page: number }>({ page: 1 });
+  const [f, setF] = useState<{ siteId?: string; segment?: Segment; quality?: GeocodeQuality; q?: string; employment?: 'joining' | 'leaving'; page: number }>({ page: 1 });
+  const clock = useRoute('GET /api/demo/clock', {});
+  const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const res = useRoute('GET /api/employees', { query: { ...f, pageSize: PAGE } });
   const [open, setOpen] = useState<string | null>(null);
   const site = (id: string) => company?.sites.find((s) => s.id === id)?.name ?? id;
@@ -374,6 +502,11 @@ function StaffTable() {
             {res.state === 'ok' && s ? <span className="pd-k"> {res.data.bySegment[s]}</span> : null}
           </button>
         ))}
+        {(['joining', 'leaving'] as const).map((x) => (
+          <button key={x} type="button" className="dk-chip" aria-pressed={f.employment === x} onClick={() => setF({ ...f, employment: f.employment === x ? undefined : x, page: 1 })}>
+            {t(`d.employees.${x}`)}
+          </button>
+        ))}
       </div>
       <Show res={res}>
         {(l) => (
@@ -401,7 +534,9 @@ function StaffTable() {
                           <button type="button" className="dk-link-btn" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
                             {r.name}
                           </button>
-                          <div className="pd-k">{r.id}</div>
+                          <div className="pd-k">
+                            {r.id} <EmploymentPill e={r.employment} today={today} />
+                          </div>
                         </td>
                         <td>
                           {site(r.siteId)}
@@ -513,12 +648,22 @@ function EmployeePanel({ id }: { id: string }) {
                   d.grants.map((g) => (
                     <li key={g.id}>
                       {name(g.offerId)} · {t('d.emp.fromTo', { from: d8(g.from), to: d8(g.to) })}
+                      {g.endedOn ? <span className="pd-k"> · {t('d.emp.ended', { day: d8(g.endedOn) })}</span> : null}
                     </li>
                   ))
                 ) : (
                   <li className="pd-k">{t('d.request.nothing')}</li>
                 )}
               </ul>
+              {d.employee.vehicles?.length || d.employee.carpool?.optedIn ? (
+                <p className="pd-k" style={{ margin: '0 0 8px' }}>
+                  {d.employee.vehicles?.length ? `${t('d.k4.vehicles')}: ${d.employee.vehicles.map((v) => `${v.plate} (${t(`d.k4.vk.${v.kind}`)})`).join(', ')}` : ''}
+                  {d.employee.carpool?.optedIn ? `${d.employee.vehicles?.length ? ' · ' : ''}${t('d.k4.optedIn', { role: t(`d.k4.role.${d.employee.carpool.role}`) })}` : ''}
+                </p>
+              ) : null}
+              <div style={{ marginBottom: 8 }}>
+                <CrewOfPerson employeeId={d.employee.id} compact />
+              </div>
               <b>{t('d.employees.requests')}</b>
               <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
                 {d.requests.length ? (
@@ -544,6 +689,7 @@ function EmployeePanel({ id }: { id: string }) {
                   <li className="pd-k">{t('d.request.nothing')}</li>
                 )}
               </ul>
+              <LeavePanel key={d.employee.employment?.to ?? 'none'} id={d.employee.id} {...(d.employee.employment?.to ? { current: d.employee.employment.to } : {})} />
             </div>
           </div>
         );

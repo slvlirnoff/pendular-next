@@ -3,7 +3,7 @@
  * (applying a process result, daily rounds, running and publishing rounds, the demo clock).
  * No HTTP here and no Node API.
  */
-import { companyConfigOf, dueVersion, offerAt, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject } from '@pareto/parking';
+import { companyConfigOf, dueVersion, offerAt, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type {
   Booking,
@@ -330,7 +330,7 @@ export class Service {
     }
     for (const b of this.bookingsOf(r.employeeId).filter((x) => x.requestId === r.id && x.date >= today && x.status !== 'cancelled')) {
       this.db.put('bookings', { ...b, status: 'cancelled' });
-      if (b.status === 'granted') this.promote({ carParkId: b.carParkId, date: b.date, part: b.part });
+      if (b.status === 'granted') this.promote({ carParkId: b.carParkId, date: b.date, part: b.part, ...(b.slotId ? { slotId: b.slotId } : {}) });
     }
   }
 
@@ -354,7 +354,7 @@ export class Service {
   }
 
   /** A space came free on a day or for a period: the first person waiting gets it. */
-  promote(freed: { carParkId: string; poolId?: string; date?: IsoDate; part?: Booking['part'] }): void {
+  promote(freed: { carParkId: string; poolId?: string; date?: IsoDate; part?: Booking['part']; from?: IsoDate; slotId?: string }): void {
     const requests = this.db.all('requests').filter((r) => r.status === 'waitlisted');
     const res = engine.promoteWaitlist(freed, requests, this.ctx(requests));
     if (!res) return;
@@ -363,6 +363,40 @@ export class Service {
     // A4-08: the daily round's waitlist shows where the freed day went.
     const round = res.request.roundId ? this.db.get('rounds', res.request.roundId) : undefined;
     if (round && freed.date) this.db.put('rounds', roundWithPromoted(round, res.request.id, freed.date));
+  }
+
+  // --- leavers (T13) -----------------------------------------------------------------------------
+
+  /**
+   * Applies a leaver's last day (`employment.to`): grants end, later bookings are cancelled, open
+   * requests close or shorten, and each space or day freed goes to the first person waiting.
+   * Idempotent: runs after a leave date is set, after an upload, and after a round is published
+   * (a permit granted past the last day ends at once and its space moves on).
+   */
+  settleLeaver(employeeId: EmployeeId, by = 'system'): LeaverEffects {
+    const e = this.employee(employeeId);
+    const fx = engine.leaverEffects(e, this.leaverState(e.id), this.now, this.today(), by, this.config.carpool);
+    for (const g of fx.grants) this.db.put('grants', g);
+    for (const c of fx.crews) this.db.put('crews', c);
+    for (const b of fx.bookings) this.db.put('bookings', b);
+    for (const r of fx.requests) this.db.put('requests', r);
+    // Spaces first (a permit from the day after), then days, as R1 hands on a cancelled day.
+    for (const f of fx.freed) this.promote(f);
+    return fx;
+  }
+
+  /** What a leaver's last day reads: their own data, and every grant (a driver's passengers hold theirs). */
+  leaverState(employeeId: EmployeeId) {
+    return { grants: this.db.all('grants'), requests: this.requestsOf(employeeId), bookings: this.bookingsOf(employeeId), crews: this.db.all('crews') };
+  }
+
+  /** Every leaver whose last day is set: after a publish or an upload. */
+  settleLeavers(by = 'system'): LeaverEffects[] {
+    return this.db
+      .all('employees')
+      .filter((e) => e.employment?.to)
+      .map((e) => this.settleLeaver(e.id, by))
+      .filter((x) => x.grants.length || x.requests.length || x.bookings.length || x.crews.length);
   }
 
   // --- daily rounds ------------------------------------------------------------------------------
@@ -468,6 +502,8 @@ export class Service {
     // A daily round hands out the occasional spaces left at run time; the engine adds released days.
     if (round.kind === 'daily') round = { ...round, capacity: this.dailyPoolFree(round) };
     const result = this.computeRound(round);
+    // T13: a permit granted past a leaver's last day ends then, and the space goes down the new waitlist.
+    this.settleLeavers();
     this.db.put('roundHistory', { id: round.id, previous: round.result ?? null });
     const next: Round = { ...round, result, status: 'simulated' };
     return this.db.put('rounds', next);
@@ -478,7 +514,7 @@ export class Service {
     return prepublishCheck(round, this.db.all('requests'), (id) => {
       const e = this.db.get('employees', id);
       return e ? this.nameOf(e) : id;
-    }, result);
+    }, result, this.db.all('crews'));
   }
 
   /**
@@ -520,6 +556,8 @@ export class Service {
       const sentence = DUPLICATE_LATE;
       this.db.put('requests', { ...r, roundId: ran.id, status: 'refused', inbox: [], decision: { at: this.now, by: 'system', outcome: 'refused', sentence }, history: [...r.history, { at: this.now, by: 'system', kind: 'decided', status: 'refused', text: sentence.en, sentence }] });
     }
+    // T13: a permit granted past a leaver's last day ends then, and the space goes down the new waitlist.
+    this.settleLeavers();
     this.db.put('roundHistory', { id: round.id, previous: round.result ?? null });
     return this.db.put('rounds', { ...ran, status: 'published', publishedAt: this.now });
   }

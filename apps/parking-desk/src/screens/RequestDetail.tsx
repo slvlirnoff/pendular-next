@@ -1,3 +1,5 @@
+import { CrewOfPerson } from '../components/CrewCard.js';
+import { assignmentParts } from '../lib/spaces.js';
 import { useState, type ReactNode } from 'react';
 import type { DeskAction, DocumentKind, Employee, LatLon, Proof, Site } from '@pareto/parking';
 import { addressOfLabel, isPermitOffer, type AddressText, type RequestDetail as Detail } from '@pareto/parking/contract';
@@ -121,6 +123,28 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
                   ? d.holdings.map((g) => `${offerName(g.offerId)} ${t('d.request.until', { date: fmtDate(g.to, lang, 0) })}`).join(' · ')
                   : t('d.request.nothing')}
               </span>
+              {e.vehicles?.length ? (
+                <>
+                  <span className="pd-k">{t('d.k4.vehicles')}</span>
+                  <span>{e.vehicles.map((v) => `${v.plate} (${t(`d.k4.vk.${v.kind}`)}${v.seats ? `, ${t('d.k4.seatsN', { n: v.seats })}` : ''})`).join(', ')}</span>
+                </>
+              ) : null}
+              {r.needs?.reducedMobility || r.wishes?.ev || r.wishes?.carParkPrefs?.length ? (
+                <>
+                  <span className="pd-k">{t('d.k4.wishes')}</span>
+                  <span>
+                    {[
+                      r.needs?.reducedMobility ? t('d.k4.needRm') : null,
+                      r.wishes?.ev ? t('d.k4.wishEv') : null,
+                      r.wishes?.carParkPrefs?.length ? t('d.k4.wishPrefs', { list: r.wishes.carParkPrefs.map((id) => company?.carParks.find((c) => c.id === id)?.name ?? id).join(' → ') }) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </>
+              ) : null}
+              <span className="pd-k">{t('d.k4.carpoolProfile')}</span>
+              <span>{e.carpool?.optedIn ? t('d.k4.optedIn', { role: t(`d.k4.role.${e.carpool.role}`) }) : t('d.k4.notOptedIn')}</span>
               {r.plate || e.declared.plates?.length ? (
                 <>
                   <span className="pd-k">{t('d.request.plate')}</span>
@@ -133,6 +157,7 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
         </div>
 
         <div style={{ flex: '2 1 460px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+          {r.crewId || d.offer.type === 'carpool' ? <CrewOfPerson employeeId={e.id} /> : null}
           {cardOrder(reason0).map((c) => cards[c])}
         </div>
       </div>
@@ -444,6 +469,7 @@ function PathsCheck({ e, site }: { e: Employee; site: Site | undefined }) {
 /** Where the round put the request: tier, rank, the key it was ranked on, and the score parts if any. */
 function PlacementCard({ d, roundId }: { d: Detail; roundId: string }) {
   const { t, l, lang } = useI18n();
+  const company = useCompany();
   const p = d.placement;
   const round = useRoute('GET /api/rounds/:id', { params: { id: roundId } });
   if (!p) return null;
@@ -467,6 +493,17 @@ function PlacementCard({ d, roundId }: { d: Detail; roundId: string }) {
         ) : null}
         {p.fellFrom?.length ? <span>{t('d.rounds.fellFrom', { tiers: p.fellFrom.map((id) => l(tiers.find((x) => x.id === id)?.name) || id).join(', ') })}</span> : null}
         {p.note ? <span>{noteText(p.note, t)}</span> : null}
+        {p.granted && p.assigned ? (
+          <span>
+            {t('d.k4.space')}{' '}
+            <b>
+              {(() => {
+                const a = assignmentParts(p.assigned, (cid) => company?.carParks.find((c) => c.id === cid)?.name ?? cid, t);
+                return [a.space, ...a.flags.map((f) => t(f.key))].join(' · ');
+              })()}
+            </b>
+          </span>
+        ) : null}
         {d.request.roundId ? <a href={href('rounds', d.request.roundId)}>{t('d.request.openRound')}</a> : null}
       </div>
       {p.score ? (

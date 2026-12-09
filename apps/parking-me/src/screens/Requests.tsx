@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { MyRequest, ProofInput } from '@pareto/parking/contract';
-import type { Grant, Offer } from '@pareto/parking';
+import type { Grant, Offer, SlotType } from '@pareto/parking';
 import { href, Show, StatusChip, UnreadBadge, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
 import { requestStatus } from '../lib/status.js';
 import { fmtDay, useAct, useSay } from '../lib/ui.js';
@@ -21,6 +21,9 @@ export function Requests() {
   const clock = useRoute('GET /api/demo/clock', {});
   const now = clock.state === 'ok' ? clock.data.now : new Date().toISOString();
   const grants = useRoute('GET /api/me/grants', {});
+  const company = useRoute('GET /api/company', {});
+  // T6: the company's slots, to name a booked slot ("Night shift").
+  const slots = company.state === 'ok' ? (company.data.company.config?.slotTypes ?? []) : [];
   const [done, setDone] = useState<string | null>(null);
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const offerList = offers.state === 'ok' ? offers.data.offers : [];
@@ -47,7 +50,7 @@ export function Requests() {
               </p>
             ) : null}
             {rs.map((r) => (
-              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} today={today} now={now} onDone={setDone} />
+              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} slots={slots} today={today} now={now} onDone={setDone} />
             ))}
           </>
         )}
@@ -64,7 +67,7 @@ function endedEarly(grants: Grant[], r: MyRequest): string | undefined {
   return g?.endedOn && g.endedOn < g.to && g.endedOn >= g.from ? g.endedOn : undefined;
 }
 
-function RequestCard({ r, all, offer, grants, today, now, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; grants: Grant[]; today: string; now: string; onDone(text: string): void }) {
+function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; grants: Grant[]; slots?: SlotType[]; today: string; now: string; onDone(text: string): void }) {
   const { t, l, lang } = useI18n();
   const say = useSay();
   const [appealing, setAppealing] = useState(false);
@@ -84,7 +87,9 @@ function RequestCard({ r, all, offer, grants, today, now, onDone }: { r: MyReque
     : q.dates?.length
       ? q.dates.map((d) => fmtDay(d, lang)).join(', ')
       : '';
-  const part = q.part && q.part !== 'full' ? t(`m.part.${q.part}`) : '';
+  // T6: the slot's own name; the older day part when the company list does not have it.
+  const slot = q.slotId && q.slotId !== 'full' ? slots.find((x) => x.id === q.slotId) : undefined;
+  const part = slot ? l(slot.label) : q.part && q.part !== 'full' ? t(`m.part.${q.part}`) : '';
   const score = q.placement?.score;
   const offerName = l(r.offer.name);
   const cancel = () =>

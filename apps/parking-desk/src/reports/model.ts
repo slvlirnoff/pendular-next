@@ -3,7 +3,7 @@
  * contract returns are grouped, shaded and labelled on screen. Pure, so they are tested in
  * apps/parking-desk/test/reports.test.ts.
  */
-import { fmtDecimal } from '@pareto/parking';
+import { fmtDecimal, spanOf } from '@pareto/parking';
 import type { OccupancyCell } from '@pareto/parking';
 import type { SplitPart } from '@pareto/parking/contract';
 import type { HectaresFile } from '@pareto/parking/fixtures';
@@ -125,6 +125,34 @@ export function cellsForPart(cells: OccupancyCell[], part: OccupancyCell['part']
   for (const [k, c] of half) if (!full.has(k)) full.set(k, { ...c, part: 'full' });
   return [...full.values()];
 }
+
+/**
+ * The cells to show for a slot (T6): per pool and date, the slot's fullest time segment (fewest
+ * free), so "Morning: 3 free" means 3 spaces free the whole morning. Segments are the API's cell
+ * parts ("07:00-13:00"); `null` = the day (the car park's busiest segment).
+ */
+export function cellsForSlot(cells: OccupancyCell[], slot: { from: string; to: string } | null): OccupancyCell[] {
+  if (!slot) return cellsForPart(cells, 'full');
+  const [a, b] = spanOf(slot);
+  const inSlot = (part: string) => {
+    const m = /^(\d\d:\d\d)-(\d\d:\d\d)$/.exec(part);
+    if (!m) return false;
+    const x = toMin(m[1]!);
+    const y = toMin(m[2]!);
+    // A segment of the day overlaps the slot's piece on its own date (a night slot's tail is the next date's).
+    return x < Math.min(b, 1440) && a < y;
+  };
+  const best = new Map<string, OccupancyCell>();
+  for (const c of cells) {
+    if (!inSlot(c.part)) continue;
+    const k = `${c.poolId}|${c.date}`;
+    const prev = best.get(k);
+    if (!prev || c.free < prev.free) best.set(k, c);
+  }
+  return best.size ? [...best.values()] : cellsForPart(cells, 'full');
+}
+
+const toMin = (c: string) => Number(c.slice(0, 2)) * 60 + Number(c.slice(3, 5));
 
 export function summarize(cells: OccupancyCell[], parts: OccupancyCell['part'][] = ['full']): OccupancySummary {
   const byDay = new Map<string, { used: number; cap: number; released: number }>();

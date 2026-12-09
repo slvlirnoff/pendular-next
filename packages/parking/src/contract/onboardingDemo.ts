@@ -82,7 +82,7 @@ export function demoOnboardingCalls(fx: Pick<Fixtures, 'company' | 'employees' |
     add('carParks', 'POST /api/carparks', { ...cp, pools } as CarParkInput);
   }
   add('rules', 'PUT /api/company/config', { ...(defaultSiteId ? { defaultSiteId } : {}), ...(mainCarParkId ? { mainCarParkId } : {}) } as CompanyConfig);
-  add('slots', 'PUT /api/company/config', { slotTypes: config.slotTypes } as CompanyConfig);
+  add('slots', 'PUT /api/company/config', { slotTypes: config.slotTypes, ...(config.release ? { release: config.release } : {}), ...(config.shiftSlotsOpenToAll !== undefined ? { shiftSlotsOpenToAll: config.shiftSlotsOpenToAll } : {}) } as CompanyConfig);
   for (const p of c.roundPolicies) add('tiers', 'PUT /api/round-policies/:id', p, { id: p.id });
   for (const o of c.offers) add('offers', 'POST /api/offers', o);
   add('offers', 'PUT /api/exclusivity-groups', c.exclusivityGroups);

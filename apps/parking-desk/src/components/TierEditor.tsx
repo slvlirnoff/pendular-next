@@ -1,4 +1,5 @@
-import type { Condition, RankKey, RoundPolicy, SavedRule, SpacePool, Tier } from '@pareto/parking';
+import type { Condition, PoolPurpose, RankKey, RoundPolicy, SavedRule, SpacePool, Tier } from '@pareto/parking';
+import { purposesOf, ROUND_PURPOSES, togglePurpose } from '../lib/spaces.js';
 import type { EligibilityCount } from '@pareto/parking/contract';
 import { href, useI18n } from '@pareto/parking-ui';
 import { fmtNum } from '../lib/format.js';
@@ -23,7 +24,10 @@ export function TierEditor({
   counts = [],
   savedRules = [],
   savedRuleCounts = {},
+  generalPurpose = 'yearly',
 }: {
+  /** K4: what the round hands out when a tier names nothing (yearly, or occasional for a daily round). */
+  generalPurpose?: PoolPurpose;
   /** Rules saved from Insights ("Save as a rule"), offered as a ready-made "who". */
   savedRules?: SavedRule[];
   /** Live "n people match" per saved rule id (R5). */
@@ -40,6 +44,10 @@ export function TierEditor({
   const { t, l, lang } = useI18n();
   const w = ruleWords(lang);
   const general = pools.find((p) => p.category === 'yearly') ?? pools[0];
+  const purposes = (tier: Tier) => purposesOf(tier, generalPurpose, pools);
+  const purposeWords = (tier: Tier) => purposes(tier).map((x) => t(`d.k4.draws.${x}`));
+  // Purposes the round's car parks have spaces for, in a fixed order.
+  const offered = ROUND_PURPOSES.filter((x) => x === generalPurpose || pools.some((p) => (p.purpose ?? p.category) === x));
   const rankLabel = (f: RankKey['field']) => (f === 'requestedAt' ? w.rank.requestedAt : f === 'score' ? w.rank.score : fieldLabel(f, lang));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -76,7 +84,7 @@ export function TierEditor({
               )}
             </div>
             <ul className="dk-sentences">
-              {tierSentences(tier, lang, poolName).map((s, j) => (
+              {tierSentences(tier, lang, poolName, undefined, purposeWords).map((s, j) => (
                 <li key={j}>{s}</li>
               ))}
             </ul>
@@ -165,17 +173,21 @@ export function TierEditor({
                 </span>
 
                 <span className="pd-k">{t('d.tiers.pools')}</span>
-                <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  {pools.map((p) => (
-                    <label key={p.id} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                      <input
-                        type="checkbox"
-                        checked={tier.poolIds.includes(p.id)}
-                        onChange={(e) => set({ poolIds: e.target.checked ? [...tier.poolIds, p.id] : tier.poolIds.filter((x) => x !== p.id) })}
-                      />
-                      {poolName(p.id)}
-                    </label>
-                  ))}
+                <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {offered.map((x) => {
+                    const cur = purposes(tier);
+                    const at = cur.indexOf(x);
+                    return (
+                      <label key={x} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                        <input type="checkbox" checked={at >= 0} onChange={(e) => set({ poolPurposes: togglePurpose(cur, x, e.target.checked) })} />
+                        {at >= 0 && cur.length > 1 ? <span className="dk-num-badge" style={{ width: 18, height: 18, fontSize: 11 }}>{at + 1}</span> : null}
+                        {t(`d.k4.draws.${x}`)}
+                      </label>
+                    );
+                  })}
+                  <span className="pd-k" style={{ flexBasis: '100%' }}>
+                    {t('d.k4.drawsHint')}
+                  </span>
                 </span>
 
                 <span className="pd-k">{t('d.tiers.ifNot')}</span>
@@ -190,7 +202,7 @@ export function TierEditor({
       })}
       {readOnly ? null : (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" className="pd-btn" onClick={() => onChange(addTier(policy, newTier(policy, t('d.tiers.newName'), general?.id)))}>
+          <button type="button" className="pd-btn" onClick={() => onChange(addTier(policy, newTier(policy, t('d.tiers.newName'), general?.id, generalPurpose)))}>
             {t('d.tiers.add')}
           </button>
           <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

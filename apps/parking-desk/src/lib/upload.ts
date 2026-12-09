@@ -37,6 +37,7 @@ export function guessColumn(header: string): UploadColumn {
     [/(address|adresse|strasse|rue|street|indirizzo)/, 'address'],
     [/(contract|taux|pensum|occupazione|pct|percent)/, 'contractPct'],
     [/(grade|classe|stufe|level)/, 'grade'],
+    [/(leav|sortie|austritt|uscita|lastday|enddate)/, 'leavesOn'],
     [/(hired|entree|eintritt|assunzione|start)/, 'hiredOn'],
     [/(shift|horaire|schicht|turno)/, 'shift'],
   ];

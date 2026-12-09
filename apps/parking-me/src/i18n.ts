@@ -1,11 +1,14 @@
 import type { Dicts } from '@pareto/parking-ui';
 import { STATUS_DICTS } from './i18n-status.js';
+import { SLOT_DICTS } from './i18n-slots.js';
 import { ROUTE_DICTS } from './i18n-route.js';
 import { CARPOOL_DICTS } from './i18n-carpool.js';
 import { QUOTA_DICTS } from './i18n-quota.js';
+import { EMPLOYMENT_DICTS } from './i18n-employment.js';
 import { CARD_DICTS } from './i18n-cards.js';
 import { ADDRESS_DICTS } from './i18n-address.js';
 import { MESSAGE_DICTS } from './i18n-messages.js';
+import { K3_DICTS } from './i18n-k3.js';
 
 /**
  * The employee front's words. Keys: m.tab.* tabs, m.<screen>.* screens, m.leg.* trip lines,
@@ -14,7 +17,7 @@ import { MESSAGE_DICTS } from './i18n-messages.js';
  */
 const en = {
   'm.tab.home': 'Home', 'm.tab.commute': 'Commute', 'm.tab.offers': 'Offers', 'm.tab.book': 'Book', 'm.tab.requests': 'Requests',
-  'm.persona': 'Demo person',
+  'm.persona': 'Demo person', 'm.personaDemoOnly': 'Demo only: switch person',
   'm.hello': 'Hello {name}', 'm.today': 'Today', 'm.tomorrow': 'Tomorrow', 'm.todayIs': 'Today, {date}', 'm.tomorrowIs': 'Tomorrow, {date}', 'm.arriveBy': 'Arrive by {time}',
   'm.survey': 'Mobility survey, 5 minutes',
   'm.holding.space': 'Your space', 'm.holding.released': 'Released', 'm.holding.booking': 'Booked', 'm.holding.ptSubsidy': 'PT pass', 'm.holding.none': 'No space',
@@ -57,7 +60,7 @@ const en = {
   'm.book.credit': 'You get {chf} back for each released day.', 'm.book.creditRebooked': 'You get {chf} back for each released day a colleague rebooks.', 'm.book.quota': '{left} of {total, plural, one {# day} other {# days}} left this month.', 'm.book.noQuota': 'No monthly limit.', 'm.book.overQuota': 'That is more than your days left this month.',
   'm.book.save': 'Save ({n})', 'm.book.saved': 'Saved.', 'm.book.alreadyRebooked': 'Already rebooked by a colleague, so it stays released: {days}.', 'm.book.savedBook': 'Asked. The {time} round decides; granted days show here.',
   'm.cal.closed': 'closed', 'm.cal.past': 'past', 'm.cal.mySpace': 'my space', 'm.cal.released': 'released', 'm.cal.toRelease': 'release', 'm.cal.takeBack': 'take back', 'm.cal.noSpace': '–', 'm.cal.booked': 'booked', 'm.cal.toCancel': 'cancel', 'm.cal.roundRan': 'round ran', 'm.cal.toBook': 'book', 'm.cal.waitlist': 'waitlist', 'm.cal.left': '{n} left',
-  'm.part.full': 'Full day', 'm.part.am': 'Morning', 'm.part.pm': 'Afternoon',
+  'm.part.full': 'Full day', 'm.part.am': 'Morning', 'm.part.pm': 'Afternoon', 'm.part.shift': 'Shift',
   'm.wd.mon': 'Mon', 'm.wd.tue': 'Tue', 'm.wd.wed': 'Wed', 'm.wd.thu': 'Thu', 'm.wd.fri': 'Fri',
   'm.wdLong.mon': 'Monday', 'm.wdLong.tue': 'Tuesday', 'm.wdLong.wed': 'Wednesday', 'm.wdLong.thu': 'Thursday', 'm.wdLong.fri': 'Friday',
   'm.requests.title': 'My requests', 'm.requests.sub': 'Status and reasons',
@@ -84,7 +87,7 @@ export type MeKey = keyof typeof en;
 
 const fr: Record<MeKey, string> = {
   'm.tab.home': 'Accueil', 'm.tab.commute': 'Trajet', 'm.tab.offers': 'Offres', 'm.tab.book': 'Réserver', 'm.tab.requests': 'Demandes',
-  'm.persona': 'Personne de démo',
+  'm.persona': 'Personne de démo', 'm.personaDemoOnly': 'Démo seulement : changer de personne',
   'm.hello': 'Bonjour {name}', 'm.today': "Aujourd'hui", 'm.tomorrow': 'Demain', 'm.todayIs': "Aujourd'hui, {date}", 'm.tomorrowIs': 'Demain, {date}', 'm.arriveBy': 'Arrivée avant {time}',
   'm.survey': 'Enquête mobilité, 5 minutes',
   'm.holding.space': 'Votre place', 'm.holding.released': 'Libérée', 'm.holding.booking': 'Réservée', 'm.holding.ptSubsidy': 'Abonnement TP', 'm.holding.none': 'Pas de place',
@@ -127,7 +130,7 @@ const fr: Record<MeKey, string> = {
   'm.book.credit': 'Vous recevez {chf} par jour libéré.', 'm.book.creditRebooked': 'Vous recevez {chf} par jour libéré qu’un·e collègue reprend.', 'm.book.quota': '{left, plural, one {Il reste {left} jour} other {Il reste {left} jours}} sur {total} ce mois.', 'm.book.noQuota': 'Pas de limite par mois.', 'm.book.overQuota': 'C’est plus que vos jours restants ce mois.',
   'm.book.save': 'Enregistrer ({n})', 'm.book.saved': 'Enregistré.', 'm.book.alreadyRebooked': 'Déjà repris par un·e collègue, il reste libéré : {days}.', 'm.book.savedBook': 'Demandé. Le tour de {time} décide ; les jours accordés s’affichent ici.',
   'm.cal.closed': 'fermé', 'm.cal.past': 'passé', 'm.cal.mySpace': 'ma place', 'm.cal.released': 'libérée', 'm.cal.toRelease': 'libérer', 'm.cal.takeBack': 'reprendre', 'm.cal.noSpace': '–', 'm.cal.booked': 'réservé', 'm.cal.toCancel': 'annuler', 'm.cal.roundRan': 'attribué', 'm.cal.toBook': 'réserver', 'm.cal.waitlist': 'attente', 'm.cal.left': '{n, plural, one {# libre} other {# libres}}',
-  'm.part.full': 'Journée', 'm.part.am': 'Matin', 'm.part.pm': 'Après-midi',
+  'm.part.full': 'Journée', 'm.part.am': 'Matin', 'm.part.pm': 'Après-midi', 'm.part.shift': 'Horaire',
   'm.wd.mon': 'lun', 'm.wd.tue': 'mar', 'm.wd.wed': 'mer', 'm.wd.thu': 'jeu', 'm.wd.fri': 'ven',
   'm.wdLong.mon': 'Lundi', 'm.wdLong.tue': 'Mardi', 'm.wdLong.wed': 'Mercredi', 'm.wdLong.thu': 'Jeudi', 'm.wdLong.fri': 'Vendredi',
   'm.requests.title': 'Mes demandes', 'm.requests.sub': 'Statut et raisons',
@@ -152,7 +155,7 @@ const fr: Record<MeKey, string> = {
 
 const de: Record<MeKey, string> = {
   'm.tab.home': 'Start', 'm.tab.commute': 'Arbeitsweg', 'm.tab.offers': 'Angebote', 'm.tab.book': 'Buchen', 'm.tab.requests': 'Anträge',
-  'm.persona': 'Demo-Person',
+  'm.persona': 'Demo-Person', 'm.personaDemoOnly': 'Nur Demo: Person wechseln',
   'm.hello': 'Hallo {name}', 'm.today': 'Heute', 'm.tomorrow': 'Morgen', 'm.todayIs': 'Heute, {date}', 'm.tomorrowIs': 'Morgen, {date}', 'm.arriveBy': 'Ankunft bis {time}',
   'm.survey': 'Mobilitätsumfrage, 5 Minuten',
   'm.holding.space': 'Ihr Platz', 'm.holding.released': 'Freigegeben', 'm.holding.booking': 'Gebucht', 'm.holding.ptSubsidy': 'ÖV-Abo', 'm.holding.none': 'Kein Platz',
@@ -195,7 +198,7 @@ const de: Record<MeKey, string> = {
   'm.book.credit': 'Sie erhalten {chf} pro freigegebenem Tag.', 'm.book.creditRebooked': 'Sie erhalten {chf} pro freigegebenem Tag, den jemand anders bucht.', 'm.book.quota': 'Noch {left} von {total, plural, one {# Tag} other {# Tagen}} diesen Monat.', 'm.book.noQuota': 'Keine Monatsgrenze.', 'm.book.overQuota': 'Das sind mehr Tage, als Ihnen diesen Monat bleiben.',
   'm.book.save': 'Speichern ({n})', 'm.book.saved': 'Gespeichert.', 'm.book.alreadyRebooked': 'Schon von jemand anderem gebucht, bleibt freigegeben: {days}.', 'm.book.savedBook': 'Beantragt. Die Runde um {time} entscheidet; gewährte Tage erscheinen hier.',
   'm.cal.closed': 'zu', 'm.cal.past': 'vorbei', 'm.cal.mySpace': 'mein Platz', 'm.cal.released': 'frei-gegeben', 'm.cal.toRelease': 'freigeben', 'm.cal.takeBack': 'zurück', 'm.cal.noSpace': '–', 'm.cal.booked': 'gebucht', 'm.cal.toCancel': 'stornieren', 'm.cal.roundRan': 'zugeteilt', 'm.cal.toBook': 'buchen', 'm.cal.waitlist': 'Warteliste', 'm.cal.left': '{n} frei',
-  'm.part.full': 'Ganzer Tag', 'm.part.am': 'Vormittag', 'm.part.pm': 'Nachmittag',
+  'm.part.full': 'Ganzer Tag', 'm.part.am': 'Vormittag', 'm.part.pm': 'Nachmittag', 'm.part.shift': 'Schicht',
   'm.wd.mon': 'Mo', 'm.wd.tue': 'Di', 'm.wd.wed': 'Mi', 'm.wd.thu': 'Do', 'm.wd.fri': 'Fr',
   'm.wdLong.mon': 'Montag', 'm.wdLong.tue': 'Dienstag', 'm.wdLong.wed': 'Mittwoch', 'm.wdLong.thu': 'Donnerstag', 'm.wdLong.fri': 'Freitag',
   'm.requests.title': 'Meine Anträge', 'm.requests.sub': 'Status und Gründe',
@@ -220,7 +223,7 @@ const de: Record<MeKey, string> = {
 
 const it: Record<MeKey, string> = {
   'm.tab.home': 'Home', 'm.tab.commute': 'Tragitto', 'm.tab.offers': 'Offerte', 'm.tab.book': 'Prenota', 'm.tab.requests': 'Richieste',
-  'm.persona': 'Persona demo',
+  'm.persona': 'Persona demo', 'm.personaDemoOnly': 'Solo demo: cambia persona',
   'm.hello': 'Buongiorno {name}', 'm.today': 'Oggi', 'm.tomorrow': 'Domani', 'm.todayIs': 'Oggi, {date}', 'm.tomorrowIs': 'Domani, {date}', 'm.arriveBy': 'Arrivo entro le {time}',
   'm.survey': 'Sondaggio mobilità, 5 minuti',
   'm.holding.space': 'Il suo posto', 'm.holding.released': 'Liberato', 'm.holding.booking': 'Prenotato', 'm.holding.ptSubsidy': 'Abbonamento TP', 'm.holding.none': 'Nessun posto',
@@ -263,7 +266,7 @@ const it: Record<MeKey, string> = {
   'm.book.credit': 'Riceve {chf} per ogni giorno liberato.', 'm.book.creditRebooked': 'Riceve {chf} per ogni giorno liberato che un collega riprenota.', 'm.book.quota': '{left, plural, one {Resta {left} giorno} other {Restano {left} giorni}} su {total} questo mese.', 'm.book.noQuota': 'Nessun limite mensile.', 'm.book.overQuota': 'Sono più giorni di quelli che le restano questo mese.',
   'm.book.save': 'Salva ({n})', 'm.book.saved': 'Salvato.', 'm.book.alreadyRebooked': 'Già riprenotato da un collega, resta liberato: {days}.', 'm.book.savedBook': 'Chiesto. Il turno delle {time} decide; i giorni concessi appaiono qui.',
   'm.cal.closed': 'chiuso', 'm.cal.past': 'passato', 'm.cal.mySpace': 'mio posto', 'm.cal.released': 'liberato', 'm.cal.toRelease': 'liberare', 'm.cal.takeBack': 'riprendere', 'm.cal.noSpace': '–', 'm.cal.booked': 'prenotato', 'm.cal.toCancel': 'annullare', 'm.cal.roundRan': 'assegnato', 'm.cal.toBook': 'prenotare', 'm.cal.waitlist': 'attesa', 'm.cal.left': '{n, plural, one {# libero} other {# liberi}}',
-  'm.part.full': 'Giornata', 'm.part.am': 'Mattina', 'm.part.pm': 'Pomeriggio',
+  'm.part.full': 'Giornata', 'm.part.am': 'Mattina', 'm.part.pm': 'Pomeriggio', 'm.part.shift': 'Turno',
   'm.wd.mon': 'lun', 'm.wd.tue': 'mar', 'm.wd.wed': 'mer', 'm.wd.thu': 'gio', 'm.wd.fri': 'ven',
   'm.wdLong.mon': 'Lunedì', 'm.wdLong.tue': 'Martedì', 'm.wdLong.wed': 'Mercoledì', 'm.wdLong.thu': 'Giovedì', 'm.wdLong.fri': 'Venerdì',
   'm.requests.title': 'Le mie richieste', 'm.requests.sub': 'Stato e motivi',
@@ -286,5 +289,5 @@ const it: Record<MeKey, string> = {
   'm.barrier.time': 'Tempo di viaggio', 'm.barrier.children': 'Figli', 'm.barrier.schedule': 'Orari di lavoro', 'm.barrier.comfort': 'Comfort', 'm.barrier.cost': 'Costo', 'm.barrier.health': 'Salute', 'm.barrier.weather': 'Meteo', 'm.barrier.other': 'Altro',
 };
 
-// Carpool cards (T3), status words (T4) request cards (R3) and routing words (R2) and quota words (R1) keep their words in their own files.
-export const DICTS: Dicts = { fr: { ...fr, ...CARPOOL_DICTS.fr, ...STATUS_DICTS.fr, ...CARD_DICTS.fr, ...ROUTE_DICTS.fr, ...QUOTA_DICTS.fr, ...ADDRESS_DICTS.fr, ...MESSAGE_DICTS.fr }, en: { ...en, ...CARPOOL_DICTS.en, ...STATUS_DICTS.en, ...CARD_DICTS.en, ...ROUTE_DICTS.en, ...QUOTA_DICTS.en, ...ADDRESS_DICTS.en, ...MESSAGE_DICTS.en }, de: { ...de, ...CARPOOL_DICTS.de, ...STATUS_DICTS.de, ...CARD_DICTS.de, ...ROUTE_DICTS.de, ...QUOTA_DICTS.de, ...ADDRESS_DICTS.de, ...MESSAGE_DICTS.de }, it: { ...it, ...CARPOOL_DICTS.it, ...STATUS_DICTS.it, ...CARD_DICTS.it, ...ROUTE_DICTS.it, ...QUOTA_DICTS.it, ...ADDRESS_DICTS.it, ...MESSAGE_DICTS.it } };
+// Carpool cards (T3), status words (T4) request cards (R3) and routing words (R2) and quota words (R1) employment words (T13) K3 words and slot words (T6) keep their words in their own files.
+export const DICTS: Dicts = { fr: { ...fr, ...CARPOOL_DICTS.fr, ...STATUS_DICTS.fr, ...CARD_DICTS.fr, ...ROUTE_DICTS.fr, ...QUOTA_DICTS.fr, ...ADDRESS_DICTS.fr, ...MESSAGE_DICTS.fr, ...EMPLOYMENT_DICTS.fr, ...K3_DICTS.fr, ...SLOT_DICTS.fr }, en: { ...en, ...CARPOOL_DICTS.en, ...STATUS_DICTS.en, ...CARD_DICTS.en, ...ROUTE_DICTS.en, ...QUOTA_DICTS.en, ...ADDRESS_DICTS.en, ...MESSAGE_DICTS.en, ...EMPLOYMENT_DICTS.en, ...K3_DICTS.en, ...SLOT_DICTS.en }, de: { ...de, ...CARPOOL_DICTS.de, ...STATUS_DICTS.de, ...CARD_DICTS.de, ...ROUTE_DICTS.de, ...QUOTA_DICTS.de, ...ADDRESS_DICTS.de, ...MESSAGE_DICTS.de, ...EMPLOYMENT_DICTS.de, ...K3_DICTS.de, ...SLOT_DICTS.de }, it: { ...it, ...CARPOOL_DICTS.it, ...STATUS_DICTS.it, ...CARD_DICTS.it, ...ROUTE_DICTS.it, ...QUOTA_DICTS.it, ...ADDRESS_DICTS.it, ...MESSAGE_DICTS.it, ...EMPLOYMENT_DICTS.it, ...K3_DICTS.it, ...SLOT_DICTS.it } };

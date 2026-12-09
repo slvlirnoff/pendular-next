@@ -7,9 +7,8 @@ import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteMode, CommuteRecord, HectaresFile } from '../fixtures.js';
 import type {
   RequestStatus,
-  CarParkId,
   Lang,
-  OfferId,
+  Vehicle,
   AddressChangeRequest,
   Booking,
   CarPark,
@@ -23,6 +22,10 @@ import type {
   DeskUser,
   DocumentKind,
   Employee,
+  GrantId,
+  OfferId,
+  CarParkId,
+  RequestId,
   EmployeeId,
   ExclusivityGroup,
   FinderId,
@@ -312,6 +315,11 @@ export interface PrepublishCheck {
    * mark more spaces accessible or EV, or publish as is.
    */
   assignment?: { accessibleOverflow: number; evList: number; text: TextRef[] };
+  /**
+   * T13: people in the round whose last working day falls in the period it covers. Not items to
+   * clear: their permit ends on that day and the space goes down the waitlist at once.
+   */
+  leavers?: { requestId: string; employee: { id: EmployeeId; name: string }; lastDay: IsoDate }[];
 }
 
 /**
@@ -394,6 +402,8 @@ export interface EmployeeRow {
   carMin: number | null;
   ptCarRatio: number | null;
   holds: Grant['kind'][];
+  /** T13: a joiner's first day or a leaver's last day. */
+  employment?: Employee['employment'];
 }
 
 export interface EmployeeList {
@@ -468,6 +478,8 @@ export type UploadColumn =
   | 'grade'
   | 'hiredOn'
   | 'shift'
+  /** T13: last working day of a leaver ("date de sortie"). A future `hiredOn` makes a joiner. */
+  | 'leavesOn'
   /** T16: HR columns the company maps at onboarding (CompanyConfig.hrFields). */
   | 'language'
   | 'workdays'
@@ -485,6 +497,25 @@ export interface UploadBody {
   mapping?: Record<string, UploadColumn>;
   /** Only check and report, store nothing. */
   dryRun?: boolean;
+  /**
+   * T13: the file is the whole staff list, so people not in it leave. Absent or false: the file
+   * only adds and updates people (nobody leaves). The dry run reports `diff` either way.
+   */
+  fullList?: boolean;
+  /** T13: the last working day of the people not in a full list. Default: today. */
+  missingLeaveOn?: IsoDate;
+}
+
+/** T13: one person in an upload's diff. */
+export interface UploadPerson {
+  employeeId: EmployeeId;
+  name: string;
+  /** Joiner: first working day (from a future `hiredOn`). Leaver: last working day. */
+  on?: IsoDate;
+  /** Leaver: what they hold today or later (permit, subsidy...), for the desk to see what moves. */
+  holds?: Grant['kind'][];
+  /** Leaver: not in a full list (as opposed to a `leavesOn` column). */
+  missing?: boolean;
 }
 
 export interface UploadResult {
@@ -494,6 +525,35 @@ export interface UploadResult {
   geocoded: Record<GeocodeQuality, number>;
   errors: { line: number; message: string }[];
   mapping: Record<string, UploadColumn>;
+  /**
+   * T13: who joins and who leaves with this file ("3 leave, 3 join"). Leavers include people not
+   * in a full list only when `fullList` is set; `notInList` counts them either way.
+   */
+  diff?: { joining: UploadPerson[]; leaving: UploadPerson[]; notInList: number };
+}
+
+/** T13: the desk sets a person's last working day (HR told them). */
+export interface LeaveBody {
+  /** Last working day, inclusive. */
+  lastDay: IsoDate;
+  /** Only say what would change. */
+  dryRun?: boolean;
+}
+
+/** T13: what a last day changes, for the desk to see before and after. */
+export interface LeaveResult {
+  employeeId: EmployeeId;
+  lastDay: IsoDate;
+  dryRun: boolean;
+  /** Grants that end on the last day (or never run). */
+  grantsEnded: { grantId: GrantId; offerId: OfferId; kind: Grant['kind']; endedOn: IsoDate }[];
+  requestsClosed: RequestId[];
+  requestsShortened: RequestId[];
+  bookingsCancelled: number;
+  /** Spaces and days handed on: a permit space from a date, or a booked day. */
+  freed: { carParkId: CarParkId; from?: IsoDate; date?: IsoDate }[];
+  /** Who got them (after the change; empty on a dry run). The desk sees names, the employee never sees the leaver's. */
+  promoted: { requestId: RequestId; employeeId: EmployeeId; name: string; from?: IsoDate; date?: IsoDate }[];
 }
 
 export interface FixQueueItem {
@@ -607,6 +667,8 @@ export interface CarpoolCorridor {
   people: number;
   crews: EmployeeId[][];
   spacesFreed: number;
+  /** K4: people of the corridor (crew members) already opted in to carpooling. */
+  optedIn?: number;
 }
 
 export interface ShuttleCandidate {
@@ -735,7 +797,7 @@ export interface HomeDay {
 }
 
 export interface HomeView {
-  employee: { id: EmployeeId; firstName: string; siteId: SiteId };
+  employee: { id: EmployeeId; firstName: string; siteId: SiteId; employment?: Employee['employment'] };
   arriveBy: ClockTime;
   days: HomeDay[];
   /** X0 (T18): desk messages not read yet, across the person's requests. */
@@ -753,7 +815,8 @@ export interface OfferEffect {
 }
 
 export interface CommuteView {
-  employee: { id: EmployeeId; home: Employee['home']; siteId: SiteId };
+  /** K3: names so the carpool profile can show how colleagues will see the person ("Sofia M."). */
+  employee: { id: EmployeeId; home: Employee['home']; siteId: SiteId; firstName?: string; lastName?: string };
   record: CommuteRecord | null;
   /** Pareto's comparison; fetchedAt/source say how old it is (T9). */
   pareto: Fresh<CompareResult> | null;
@@ -890,7 +953,13 @@ export interface CarpoolInvitation {
 export interface CalendarDay {
   date: IsoDate;
   /** For booking: spaces left, or waitlist, or closed (weekend, holiday). */
-  book: { state: 'free' | 'waitlist' | 'closed' | 'past'; left: number };
+  book: {
+    state: 'free' | 'waitlist' | 'closed' | 'past';
+    /** Spaces left for the full day. */
+    left: number;
+    /** T6: spaces left per slot the person can book (`CalendarView.slots`). */
+    leftBySlot?: Record<SlotTypeId, number>;
+  };
   /**
    * For a permit holder: their space that day. `requested`: asked, decided by the daily round at
    * `decidedAt`; `waitlisted`: on the day's waitlist at `position` (T4).
@@ -907,19 +976,41 @@ export interface CalendarView {
   releaseCredit: { chf: Chf; onlyWhenRebooked: boolean };
   /** X0: the full quota status (strict or desk approval, shared group, granted increase). */
   quotaStatus?: QuotaStatus;
+  /** T6: the slots this person can book at the car park, in the order to show them (their own shift first), with the price. */
+  slots?: BookableSlot[];
+  /** T6: the company's release rules: `partial` lets a holder release one slot of a day (`releaseSlots`). */
+  release?: { partial: boolean; splitOnRebook: boolean; releaseSlots: BookableSlot[] };
+}
+
+/** A slot as the Book screen shows it (T6). */
+export interface BookableSlot {
+  id: SlotTypeId;
+  label: Localized;
+  from: string;
+  to: string;
+  /** What it counts against the quota and the release credit (full day 1). */
+  weight: number;
+  /** Price of a day in this slot with the occasional offer; absent when free or not sold. */
+  chf?: Chf;
+  /** Made from a site shift. */
+  shiftId?: string;
 }
 
 export interface BookBody {
   carParkId: string;
   dates: IsoDate[];
-  part: DayPart;
+  /** @deprecated T6: send `slotId`; `part` is read as the full, morning or afternoon slot. */
+  part?: DayPart;
+  /** The slot booked (T6); absent = the full day. */
   slotId?: SlotTypeId;
   visitor?: string;
 }
 
 export interface ReleaseBody {
   dates: IsoDate[];
-  part: DayPart;
+  /** @deprecated T6: send `slotId`. */
+  part?: DayPart;
+  /** The slot released (T6); absent = the full day. One slot only when `CompanyConfig.release.partial`. */
   slotId?: SlotTypeId;
 }
 
@@ -955,6 +1046,8 @@ export interface SurveyView {
   /** Alternatives computed as realistic for this person, and why ("74 min for you, vs 26 by car"). */
   alternatives: { mode: MainMode; why: Localized }[];
   levers: { id: string; text: Localized }[];
+  /** T13: a joiner is invited from their arrival (the window stays open 30 days after their first day). */
+  invitation?: { kind: 'joiner'; startsOn: IsoDate };
 }
 
 export type SurveyBody = Omit<SurveyAnswer, 'employeeId' | 'submittedAt' | 'year'>;
@@ -972,6 +1065,11 @@ export interface CompanyConfigView {
 // ---------------------------------------------------------------------------------------------
 // Carpool (K0; K2 fills the API, K3 the employee app, K4 the desk)
 // ---------------------------------------------------------------------------------------------
+
+/** PUT /api/me/vehicles (K3): the whole list; a vehicle whose plate and kind stay keeps the desk's check. */
+export interface VehiclesBody {
+  vehicles: Pick<Vehicle, 'plate' | 'kind' | 'seats'>[];
+}
 
 /** PUT /api/me/carpool/profile. `optedIn: false` removes the person from every match at once. */
 export type CarpoolProfileBody = Omit<CarpoolProfile, 'updatedAt'>;

@@ -4,7 +4,6 @@
 import { offerAt } from '../offerVersions.js';
 import type {
   CarParkId,
-  DayPart,
   Decision,
   Grant,
   IsoDate,
@@ -24,13 +23,8 @@ import { addDays, addYears, at, dateOf, lastOfMonth, monthOf } from './dates.js'
 import { tzOffset, workCalendar } from '../calendar.js';
 import type { CompanyConfig } from '../types.js';
 import { exclusivityConflicts } from './rules.js';
+import { companySlots, releaseRulesOf, slotFields, slotFor, spanOf, weightOf, type SlotRef } from './slots.js';
 
-export type Part = 'am' | 'pm';
-
-/** The half days a day part takes: a full day or a shift takes both. */
-export function partsOf(p: DayPart | undefined): Part[] {
-  return p === 'am' ? ['am'] : p === 'pm' ? ['pm'] : ['am', 'pm'];
-}
 
 export function offerOf(ctx: ProcessContext, offerId: string): Offer {
   const o = ctx.offers.find((x) => x.id === offerId);
@@ -166,21 +160,48 @@ export function chf(x: number): number {
 
 
 /**
- * Reuse the half days `part` of a released space for a booking: the release comes back with the
- * part that was rebooked, and a new release for the half day still free, if any, so the credit
- * matches what was reused and the other half stays bookable.
+ * Reuse a released space for a booking (T6): the release comes back with the slot that was
+ * rebooked, and new releases for what is still free of it (the company slots that fit in the
+ * rest, largest first), so the credit matches what was reused and the rest stays bookable. A
+ * booking of the release's own slot takes it whole. `releaseFits` says when a booking may use it.
  */
-export function consumeRelease(rel: Release, part: DayPart, bookingId: string): Release[] {
-  const used = partsOf(part);
-  const rest = partsOf(rel.part).filter((p) => !used.includes(p));
+export function consumeRelease(rel: Release, x: SlotRef, bookingId: string, config: CompanyConfig | undefined): Release[] {
   const { rebookedBy: _r, ...free } = rel;
-  const taken: Release = { ...free, part: rest.length === 0 ? rel.part : used[0]!, rebookedBy: bookingId };
-  return rest.length ? [taken, { ...free, id: `${rel.id}-${rest[0]}`, part: rest[0]! }] : [taken];
+  const relSlot = slotFor(config, rel);
+  const used = slotFor(config, x);
+  if (used.id === relSlot.id || !releaseRulesOf(config).splitOnRebook) return [{ ...free, rebookedBy: bookingId }];
+  const [ra, rb] = spanOf(relSlot);
+  const [ua, ub] = spanOf(used);
+  const taken: Release = { ...free, ...slotFields(config, used.id), rebookedBy: bookingId };
+  // What is left of the released slot, as company slots (largest first, no overlap).
+  const picked: [number, number][] = [[ua, ub]];
+  const rest: Release[] = [];
+  const cands = companySlots(config)
+    .filter((s) => !s.shiftId)
+    .map((s) => ({ s, sp: spanOf(s) }))
+    .filter(({ sp }) => sp[0] >= ra && sp[1] <= rb)
+    .sort((a, b) => b.sp[1] - b.sp[0] - (a.sp[1] - a.sp[0]) || a.sp[0] - b.sp[0]);
+  for (const { s, sp } of cands) {
+    if (picked.some(([a, b]) => sp[0] < b && a < sp[1])) continue;
+    picked.push(sp);
+    rest.push({ ...free, id: `${rel.id}-${s.id}`, ...slotFields(config, s.id) });
+  }
+  return [taken, ...rest];
 }
 
-/** A free release whose half days cover `part`. */
-export function releaseFits(rel: Release, part: DayPart): boolean {
-  return !rel.undoneAt && !rel.rebookedBy && partsOf(part).every((p) => partsOf(rel.part).includes(p));
+/**
+ * A free release a booking of slot `x` can use: the booking's slot lies inside the released slot;
+ * when the company does not split released days (`release.splitOnRebook` off), only the same slot.
+ */
+export function releaseFits(rel: Release, x: SlotRef, config: CompanyConfig | undefined): boolean {
+  if (rel.undoneAt || rel.rebookedBy) return false;
+  const r = slotFor(config, rel);
+  const b = slotFor(config, x);
+  if (r.id === b.id) return true;
+  if (!releaseRulesOf(config).splitOnRebook) return false;
+  const [ra, rb] = spanOf(r);
+  const [ba, bb] = spanOf(b);
+  return ra <= ba && bb <= rb;
 }
 
 /** Monthly occasional quota for a person: the offer's, lower for PT subsidy or budget holders. */
@@ -196,22 +217,22 @@ export function quotaFor(offer: Offer, ctx: ProcessContext, employeeId: string):
 }
 
 /**
- * Days of the person's own occasional parking in a month (a half day counts a half), not visitor
- * days they host, not cancelled ones.
+ * Days of the person's own occasional parking in a month (each booking counts its slot's weight:
+ * a half day 0.5, T6), not visitor days they host, not cancelled ones.
  */
 export function quotaUsed(ctx: ProcessContext, employeeId: string, month: string, extra: Booking[] = []): number {
   const visitorPools = new Set(ctx.pools.filter((p) => p.category === 'visitor').map((p) => p.id));
   return [...ctx.bookings, ...extra]
     .filter((b) => b.employeeId === employeeId && monthOf(b.date) === month && (b.status === 'granted' || b.status === 'noShow'))
     .filter((b) => !b.visitor && !(b.poolId && visitorPools.has(b.poolId)))
-    .reduce((a, b) => a + partsOf(b.part).length / 2, 0);
+    .reduce((a, b) => a + weightOf(ctx.config, b), 0);
 }
 
-/** Whether a booking of `part` on `date` stays within the person's quota. */
-export function withinQuota(offer: Offer, ctx: ProcessContext, employeeId: string, date: IsoDate, part: DayPart | undefined, extra: Booking[] = []): boolean {
+/** Whether a booking of slot `x` on `date` stays within the person's quota. */
+export function withinQuota(offer: Offer, ctx: ProcessContext, employeeId: string, date: IsoDate, x: SlotRef | undefined, extra: Booking[] = []): boolean {
   const q = quotaFor(offer, ctx, employeeId);
   if (q === undefined) return true;
-  return quotaUsed(ctx, employeeId, monthOf(date), extra) + partsOf(part).length / 2 <= q;
+  return quotaUsed(ctx, employeeId, monthOf(date), extra) + weightOf(ctx.config, x ?? {}) <= q;
 }
 
 /**

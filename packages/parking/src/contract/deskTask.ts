@@ -10,7 +10,7 @@
  *   desk.done.<action>[.<v>]    the Saved message of a decision (variants: round, decide, granted, refused, reserve, waitlist, held, partly)
  *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | lateRequest
  */
-import type { Booking, DeskAction, Grant, HomeAddress, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
+import type { Booking, CarpoolCrew, DeskAction, Grant, HomeAddress, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { INBOX_GROUPS } from '../types.js';
 import { appealOf } from '../config.js';
 import type { AskedSummary } from './dto.js';
@@ -85,15 +85,22 @@ export function countGroups(items: { groups: InboxGroup[] }[]): Record<InboxGrou
 }
 
 /** Why the request is here, as a key with parameters. */
-export function whyText(r: ParkingRequest, fallback: string): TextRef {
+export function whyText(r: ParkingRequest, fallback: string, crew?: Pick<CarpoolCrew, 'passengers'>): TextRef {
   const reason = r.inbox[0] ?? 'manualProcess';
   const params: Record<string, string | number> = {};
   // The whole text: the desk cuts it at a word and offers "more" (R6).
   if (reason === 'appeal') params.excerpt = r.appeal?.text.trim() ?? '';
   if (reason === 'proofToCheck') params.files = r.proofs.map((p) => p.fileName).join(', ');
   if (reason === 'carpoolPartner') {
-    params.confirmed = r.carpool?.partners.filter((p) => p.confirmed).length ?? 0;
-    params.total = r.carpool?.partners.length ?? 0;
+    if (crew) {
+      // K2 crews (K4): invited and confirmed passengers of the driver's crew.
+      const ps = crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited');
+      params.confirmed = ps.filter((p) => p.state === 'confirmed').length;
+      params.total = ps.length;
+    } else {
+      params.confirmed = r.carpool?.partners.filter((p) => p.confirmed).length ?? 0;
+      params.total = r.carpool?.partners.length ?? 0;
+    }
   }
   return { key: `inbox.why.${reason}`, params, fallback };
 }
@@ -107,7 +114,7 @@ export function standingText(r: ParkingRequest, offer: Offer | undefined, fallba
 }
 
 /** What was asked, in one line: offer type, dates or period, car park, amount, partners. */
-export function askedOf(r: ParkingRequest, offer: Offer, nameOf: (id: string) => string, amountChf?: number): AskedSummary {
+export function askedOf(r: ParkingRequest, offer: Offer, nameOf: (id: string) => string, amountChf?: number, crew?: Pick<CarpoolCrew, 'passengers'>): AskedSummary {
   const proofAmount = r.proofs.find((p) => p.amountChf !== undefined)?.amountChf;
   const amount = amountChf ?? proofAmount;
   return {
@@ -118,7 +125,12 @@ export function askedOf(r: ParkingRequest, offer: Offer, nameOf: (id: string) =>
     ...(r.slotId ? { slotId: r.slotId } : {}),
     ...(r.carParkId ? { carParkId: r.carParkId } : offer.carParkIds.length === 1 ? { carParkId: offer.carParkIds[0]! } : {}),
     ...(amount !== undefined ? { amountChf: amount } : {}),
-    ...(r.carpool ? { partners: r.carpool.partners.map((p) => ({ employeeId: p.employeeId, name: nameOf(p.employeeId), confirmed: p.confirmed, declined: !!p.declinedAt })) } : {}),
+    // K4: a crew request lists its crew's passengers; the old T3 partner list is for older requests.
+    ...(r.crewId && crew
+      ? { partners: crew.passengers.filter((p) => p.state === 'invited' || p.state === 'confirmed' || p.state === 'declined').map((p) => ({ employeeId: p.employeeId, name: nameOf(p.employeeId), confirmed: p.state === 'confirmed', declined: p.state === 'declined' })) }
+      : r.carpool
+        ? { partners: r.carpool.partners.map((p) => ({ employeeId: p.employeeId, name: nameOf(p.employeeId), confirmed: p.confirmed, declined: !!p.declinedAt })) }
+        : {}),
   };
 }
 
@@ -147,7 +159,7 @@ export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { rea
   if (needs && !r.inbox.includes(needs)) return `${action} answers ${needs}, which this request is not waiting for`;
   if (action === 'grant' && r.status === 'granted' && !r.inbox.length) return 'Already granted';
   // The desk never confirms for a passenger (B2-04): the crew is granted once one passenger said yes (K2: inbox carpoolPartner until then).
-  if (action === 'grant' && (r.inbox.includes('carpoolPartner') || r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt))) return 'Carpool partners have not confirmed yet: only they can confirm. Remind them instead.';
+  if (action === 'grant' && (r.inbox.includes('carpoolPartner') || (!r.crewId && r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt)))) return 'Carpool partners have not confirmed yet: only they can confirm. Remind them instead.';
   if ((action === 'allowOverQuota' || action === 'refuseDays') && body.days?.some((d) => !(r.dates ?? []).includes(d))) return 'days must be days of the request';
   // R1: a day is decided once (A5-02); withdraw a granted day through Withdraw.
   if ((action === 'allowOverQuota' || action === 'refuseDays') && bookings) {

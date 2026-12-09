@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from '../src/app.js';
-import { postgresStore } from '../src/store/postgres.js';
+import { MIGRATIONS, postgresStore } from '../src/store/postgres.js';
 
 const url = process.env.PARKING_TEST_DATABASE_URL;
 const fx = loadFixtures();
@@ -44,7 +44,7 @@ describe.skipIf(!url)('Postgres store', () => {
     const mine = await (await b.app.request('/api/me/requests', { headers: { 'X-Demo-User': 'E-0010' } })).json();
     expect(mine[0].request.status).toMatch(/granted|waitlisted/);
     // Migrations run once.
-    expect((await s2.pool.query('select id from parking.migrations')).rows).toEqual([{ id: '001_init' }]);
+    expect((await s2.pool.query('select id from parking.migrations')).rows).toEqual(MIGRATIONS.map((m) => ({ id: m.id })));
 
     await b.app.request('/api/demo/reset', { method: 'POST', headers: H });
     const s3 = await postgresStore(url!);

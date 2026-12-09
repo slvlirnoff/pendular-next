@@ -1,29 +1,33 @@
 import { useMemo, useState } from 'react';
-import type { DayPart, OccupancyCell } from '@pareto/parking';
+import type { CarPark, OccupancyCell, SlotType } from '@pareto/parking';
+import { carParkSlots, companyConfigOf } from '@pareto/parking';
 import type { GateRow } from '@pareto/parking/contract';
 import { ScreenHead, Show, spaceLabel, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
-import { addDays, BLUE_RAMP, cellsForPart, measure, mondayOf, shadeStep, summarize, type OccupancyMeasure } from './model.js';
+import { addDays, BLUE_RAMP, cellsForPart, cellsForSlot, measure, mondayOf, shadeStep, summarize, type OccupancyMeasure } from './model.js';
 import { CardHead, Field, FileButton, Toggle, useTip } from './parts.js';
 
-/** A7: per car park and pool, used, released and free by day and half day; the gate list for the day. */
+/** A7: per car park and pool, used, released and free by day and slot (T6); the gate list for the day. */
 export function Occupancy() {
   const clock = useRoute('GET /api/demo/clock', {});
   const company = useRoute('GET /api/company', {});
-  return <Show res={clock}>{(c) => <Show res={company}>{(co) => <OccupancyView today={c.now.slice(0, 10)} carParks={co.carParks} pools={co.pools} />}</Show>}</Show>;
+  return <Show res={clock}>{(c) => <Show res={company}>{(co) => <OccupancyView today={c.now.slice(0, 10)} carParks={co.carParks} pools={co.pools} slots={companyConfigOf(co.company).slotTypes} />}</Show>}</Show>;
 }
 
 type Pools = { id: string; carParkId: string; category: string; spaces: number }[];
 
-function OccupancyView({ today, carParks, pools }: { today: string; carParks: { id: string; name: string }[]; pools: Pools }) {
-  const { t, lang } = useRt();
+function OccupancyView({ today, carParks, pools, slots }: { today: string; carParks: CarPark[]; pools: Pools; slots: SlotType[] }) {
+  const { t, lang, l } = useRt();
   const [carParkId, setCarPark] = useState(carParks[0]?.id ?? '');
   const [week, setWeek] = useState(mondayOf(today));
   const [view, setView] = useState<OccupancyMeasure>('used');
-  const [part, setPart] = useState<DayPart>('full');
+  // T6: the car park's slots, or the day (its busiest moment).
+  const [slotId, setSlotId] = useState<string>('busiest');
   const res = useRoute('GET /api/occupancy', { query: { carParkId, from: week, to: addDays(week, 4) } });
   const last4 = useRoute('GET /api/occupancy', { query: { carParkId, from: addDays(today, -28), to: addDays(today, -1) } });
   const cp = carParks.find((x) => x.id === carParkId);
+  const cpSlots = carParkSlots({ slotTypes: slots }, cp);
+  const slot = cpSlots.find((x) => x.id === slotId) ?? null;
   const fmtDay = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00Z`).toLocaleDateString(LOCALE[lang], { timeZone: 'UTC', ...o });
 
   return (
@@ -52,11 +56,20 @@ function OccupancyView({ today, carParks, pools }: { today: string; carParks: { 
             </button>
           </span>
           <Toggle<OccupancyMeasure> label={t('r.occ.pool')} value={view} onChange={setView} options={(['used', 'released', 'free'] as const).map((v) => ({ v, label: t(`r.occ.${v}`) }))} />
-          <Toggle<DayPart> label={t('r.part.full')} value={part} onChange={setPart} options={(['full', 'am', 'pm'] as const).map((v) => ({ v, label: t(`r.part.${v}`) }))} />
+          <Field label={t('r.slot.pick')}>
+            <select className="pd-select" value={slot ? slot.id : 'busiest'} onChange={(e) => setSlotId(e.target.value)}>
+              <option value="busiest">{t('r.slot.busiest')}</option>
+              {cpSlots.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {`${l(x.label)} (${x.from}–${x.to})`}
+                </option>
+              ))}
+            </select>
+          </Field>
         </div>
       </div>
 
-      <Show res={res}>{(v) => <Grid cells={v.cells} pools={pools.filter((p) => p.carParkId === carParkId)} view={view} part={part} today={today} fmtDay={fmtDay} />}</Show>
+      <Show res={res}>{(v) => <Grid cells={v.cells} pools={pools.filter((p) => p.carParkId === carParkId)} view={view} slot={slot} today={today} fmtDay={fmtDay} />}</Show>
 
       <div className="rp-row">
         <Gate carParkId={carParkId} today={today} fmtDay={fmtDay} />
@@ -89,20 +102,20 @@ function Grid({
   cells,
   pools,
   view,
-  part,
+  slot,
   today,
   fmtDay,
 }: {
   cells: OccupancyCell[];
   pools: Pools;
   view: OccupancyMeasure;
-  part: DayPart;
+  slot: SlotType | null;
   today: string;
   fmtDay(d: string, o: Intl.DateTimeFormatOptions): string;
 }) {
   const { t } = useRt();
   const { tip, on } = useTip();
-  const shown = cellsForPart(cells, part);
+  const shown = cellsForSlot(cells, slot);
   const days = [...new Set(shown.map((c) => c.date))].sort();
   if (days.length === 0)
     return (
@@ -184,8 +197,9 @@ function Grid({
       </div>
       <div className="rp-foot pd-k">
         {t(`r.occ.note.${view}`)}
-        {!cells.some((c) => c.part !== 'full') && part !== 'full' ? <> · {t('r.occ.noHalf')}</> : null}
-        {part === 'full' && !cells.some((c) => c.part === 'full') ? <> · {t('d.occ.folded')}</> : null}
+        {!cells.some((c) => c.part !== 'full') && slot ? <> · {t('r.occ.noHalf')}</> : null}
+        {!slot && !cells.some((c) => c.part === 'full') ? <> · {t('d.occ.folded')}</> : null}
+        <> · {t('r.slot.note')}</>
         {view === 'used' ? (
           <span className="rp-ramp" aria-hidden="true">
             {['<60%', '60%', '70%', '85%', '97%'].map((l, i) => (

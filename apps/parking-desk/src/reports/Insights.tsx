@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { companyConfigOf, type CompanyConfig, type FinderId, type Site } from '@pareto/parking';
-import type { InsightsView, SaveFinderBody } from '@pareto/parking/contract';
+import type { CarpoolNudgeResult, InsightsView, SaveFinderBody } from '@pareto/parking/contract';
 import { formatChf, href, ScreenHead, Show, useApi, useRoute } from '@pareto/parking-ui';
-import { useReadOnly } from '../lib/data.js';
+import { useAction, useReadOnly } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
 import { useRt } from './i18n.js';
 import { InsightsMap } from './InsightsMap.js';
@@ -201,26 +201,46 @@ function LayerLegend({ layer }: { layer: Exclude<PrismLayer, 'none'> }) {
 
 function Carpool({ v, settings }: { v: InsightsView; settings: CompanyConfig }) {
   const { t } = useRt();
+  const readOnly = useReadOnly();
+  const { run, busy, error } = useAction();
+  /** K4: the answer of the last "ask to opt in", per corridor. */
+  const [sent, setSent] = useState<Record<string, CarpoolNudgeResult>>({});
   const crews = v.carpool.reduce((a, c) => a + c.crews.length, 0);
   const freed = v.carpool.reduce((a, c) => a + c.spacesFreed, 0);
+  const nudge = async (corridorId: string) => {
+    // No refresh: the insights view does not change, and a reload would drop the answer shown.
+    const r = await run('POST /api/desk/carpool/nudge', { body: { siteId: v.siteId, corridorId } }, { refresh: false });
+    if (r) setSent((x) => ({ ...x, [corridorId]: r }));
+  };
   return (
     <section className="pd-card rp-list">
       <CardHead title={v.carpool.length ? `${t('r.ins.carpool')}: ${t('r.ins.crews', { n: crews })}, ${t('r.ins.freed', { n: freed })}` : t('r.ins.carpool')} />
       <span className="pd-k">{t('r.ins.carpoolSub', { min: settings.carpool.maxDetourMin, pct: settings.carpool.maxDetourPct, win: settings.carpool.arrivalWindowMin })}</span>
       {v.carpool.length === 0 ? <p className="pd-k rp-empty">{t('r.ins.empty')}</p> : null}
       {v.carpool.map((c) => (
-        <div key={c.id} className="rp-li">
+        <div key={c.id} className="rp-li" style={{ flexWrap: 'wrap' }}>
           <span>{c.name}</span>
           <b>{t('r.ins.crews', { n: c.crews.length })}</b>
           <span className="pd-k">
             {t('r.people', { n: c.people })} · {t('r.ins.freed', { n: c.spacesFreed })}
+            {c.optedIn !== undefined ? ` · ${t('d.k4.nudge.optedIn', { n: c.optedIn, of: c.people })}` : ''}
           </span>
+          {sent[c.id] ? (
+            <span className="pd-k" role="status" style={{ color: 'var(--success)' }}>
+              {t('d.k4.nudge.sent', { n: sent[c.id]!.sent, already: sent[c.id]!.alreadyIn })}
+            </span>
+          ) : readOnly ? null : (
+            <button type="button" className="pd-btn dk-small" disabled={busy || (c.optedIn ?? 0) >= c.people} title={t('d.k4.nudge.title')} onClick={() => nudge(c.id)}>
+              {t('d.k4.nudge.button', { n: Math.max(0, c.people - (c.optedIn ?? 0)) })}
+            </button>
+          )}
         </div>
       ))}
+      {error ? <p className="pd-error">{error}</p> : null}
       {v.carpool.length ? (
-        <button type="button" className="pd-btn" style={{ alignSelf: 'flex-start' }} disabled title="E3 carpool invitations (W6)">
-          {t('r.ins.invite')}
-        </button>
+        <span className="pd-k">
+          {t('d.k4.nudge.note')} <a href={href('crews')}>{t('d.k4.crews.title')}</a>
+        </span>
       ) : null}
     </section>
   );

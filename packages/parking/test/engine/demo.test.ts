@@ -18,6 +18,7 @@ import {
   spareFree,
 } from '../../src/process.js';
 import { LANGS } from '../../src/engine/text.js';
+import { gridFor } from '../../src/engine/slots.js';
 
 const f = loadFixtures();
 const ctx = contextFromFixtures({ company: f.company, employees: f.employees, commutes: f.commutes, seed: f.seed }, '2026-12-09T10:00:00+01:00');
@@ -105,7 +106,7 @@ group('Demo SA, daily round Thursday 10 December', () => {
   it('adds the days holders released and nobody rebooked to the round’s capacity', () => {
     const released = f.seed.releases.filter((r) => r.date === '2026-12-10' && r.carParkId === 'lhq-garage' && !r.rebookedBy && !r.undoneAt).length;
     // Plus the yearly and carpool spaces nobody holds that day (K1: unclaimed spaces go to the daily round).
-    const spare = spareFree(at15, ['lhq-garage'], '2026-12-10').reduce((a, x) => a + Math.min(x.free.am, x.free.pm), 0);
+    const spare = spareFree(at15, ['lhq-garage'], '2026-12-10').reduce((a, x) => a + Math.min(...Object.values(x.free)), 0);
     expect(res.capacity).toBe(daily.capacity + released + spare);
     const granted = res.tiers.reduce((a, t) => a + t.granted, 0);
     expect(granted).toBeGreaterThan(0);
@@ -124,15 +125,22 @@ group('Demo SA, December ledger and occupancy', () => {
 
   it('shows the Lausanne HQ garage on the demo day without negative free spaces', () => {
     const cells = occupancy('lhq-garage', '2026-12-09', '2026-12-11', ctx);
-    // 8 pools, 3 days, morning, afternoon and the full day.
-    expect(cells.length).toBe(8 * 3 * 3);
+    // 8 pools, 3 days, each time segment of the garage's slots (T6: early shift, full day, morning, afternoon) and the day.
+    const segs = gridFor(ctx, ['lhq-garage']).segs;
+    expect(segs).toEqual(['06:00-07:00', '07:00-13:00', '13:00-14:30', '14:30-19:00']);
+    expect(cells.length).toBe(8 * 3 * (segs.length + 1));
     for (const full of cells.filter((c) => c.part === 'full')) {
-      const halves = cells.filter((c) => c.poolId === full.poolId && c.date === full.date && c.part !== 'full');
-      expect(full.free).toBe(Math.min(...halves.map((h) => h.free)));
-      expect(full.granted + full.booked).toBe(Math.max(...halves.map((h) => h.granted + h.booked)));
+      const parts = cells.filter((c) => c.poolId === full.poolId && c.date === full.date && c.part !== 'full');
+      expect(full.free).toBe(Math.min(...parts.map((h) => h.free)));
+      // The day holds the figures of one segment, the car park's busiest.
+      expect(parts.some((h) => h.granted === full.granted && h.booked === full.booked && h.capacity === full.capacity)).toBe(true);
+    }
+    for (const date of ['2026-12-09', '2026-12-10', '2026-12-11']) {
+      const day = cells.filter((c) => c.date === date && c.part === 'full');
+      expect(day.reduce((a, c) => a + c.capacity, 0)).toBe(360);
     }
     expect(cells.every((c) => c.free >= 0 && c.granted + c.booked <= c.capacity + 1)).toBe(true);
-    const yearlyAm = cells.find((c) => c.poolId === 'lhq-garage-yearly' && c.date === '2026-12-10' && c.part === 'am')!;
+    const yearlyAm = cells.find((c) => c.poolId === 'lhq-garage-yearly' && c.date === '2026-12-10' && c.part === '07:00-13:00')!;
     expect(yearlyAm.released).toBeGreaterThan(0);
   });
 });

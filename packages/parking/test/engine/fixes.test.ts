@@ -60,8 +60,8 @@ group('releases by the half day', () => {
     const ctx = context({ people, grants: [permit('H')], releases: [fullRelease], bookings: full, now: '2026-12-11T16:00:00+01:00' });
     const am = runFirstCome(request('A', 'occasional', { id: 'RA', dates: ['2026-12-14'], part: 'am' }), ctx);
     expect(am.releases).toEqual([
-      { ...fullRelease, part: 'am', rebookedBy: 'B-RA-2026-12-14' },
-      { ...fullRelease, id: 'L1-pm', part: 'pm' },
+      { ...fullRelease, part: 'am', slotId: 'am', rebookedBy: 'B-RA-2026-12-14' },
+      { ...fullRelease, id: 'L1-pm', part: 'pm', slotId: 'pm' },
     ]);
     const pm = runFirstCome(request('B', 'occasional', { id: 'RB', dates: ['2026-12-14'], part: 'pm' }), { ...ctx, releases: am.releases!, bookings: [...full, ...am.bookings] });
     expect(pm.bookings[0]).toMatchObject({ status: 'granted', releaseId: 'L1-pm' });
@@ -182,9 +182,9 @@ group('rounds: pins, car parks, crews', () => {
 });
 
 group('ledger prices per unit', () => {
-  it('a yearly permit price is charged in twelfths; a half-day price per half day', () => {
+  it('a yearly permit price is charged in twelfths; a slot with its own price costs that (T6)', () => {
     const yearlyOffer: Offer = { ...offer('yearly'), price: { unit: 'year', chf: 1320 } };
-    const halfOffer: Offer = { ...offer('occasional'), price: { unit: 'halfDay', chf: 4 } };
+    const halfOffer: Offer = { ...offer('occasional'), price: { unit: 'day', chf: 10, bySlot: { am: 4 } } };
     const ctx = context({ people: [{ id: 'A' }], grants: [permit('A', { priceChf: 1320 })], bookings: [{ id: 'B', employeeId: 'A', carParkId: 'g', poolId: 'g-occasional', date: '2026-12-10', part: 'am', status: 'granted', createdAt: '2026-12-09T15:00:00+01:00' }] });
     const lines = ledgerForMonth('2026-12', { ...ctx, offers: ctx.offers.map((o) => (o.id === 'yearly' ? yearlyOffer : o.id === 'occasional' ? halfOffer : o)) }, [employee({ id: 'A' })]);
     expect(lines.map((l) => [l.kind, l.chf])).toEqual([
