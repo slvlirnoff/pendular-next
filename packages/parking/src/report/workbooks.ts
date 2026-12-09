@@ -79,8 +79,23 @@ export interface PayrollRow {
   net: number;
 }
 
+export interface VisitorChargeRow {
+  date: string;
+  part: string;
+  visitor: string;
+  hostId: string;
+  hostName: string;
+  costCentre: string;
+  carPark: string;
+  chf: number;
+}
+
 export interface FinanceSummary {
   lines: { kind: string; basis: string; month: number; yearToDate: number }[];
+  /** The month's ledger by cost centre and line, for the cost-centre sheet. */
+  costCentreLines?: { costCentre: string; kind: string; chf: number }[];
+  /** Visitor bookings charged to the host's cost centre this month. */
+  visitors?: VisitorChargeRow[];
   byCostCentre: { costCentre: string; month: number; yearToDate: number }[];
   byMonth: { month: string; revenue: number; cost: number }[];
 }
@@ -97,6 +112,23 @@ const KIND_NAMES: Record<string, string> = {
 };
 
 const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100;
+
+/** Cost centres: the month by line (visitor charges included) when known, and the year to date. */
+function costCentreSheet(f: FinanceSummary): Sheet {
+  const kinds = Object.keys(KIND_NAMES).filter((k) => f.costCentreLines?.some((l) => l.kind === k && l.chf !== 0));
+  const of = (cc: string, kind: string) => sum((f.costCentreLines ?? []).filter((l) => l.costCentre === cc && l.kind === kind).map((l) => l.chf));
+  return {
+    name: 'By cost centre',
+    columns: [
+      { header: 'Cost centre', type: 'text' },
+      ...kinds.map((k) => ({ header: KIND_NAMES[k]!, type: 'chf' as const })),
+      { header: 'Month', type: 'chf' },
+      { header: 'Year to date', type: 'chf' },
+    ],
+    rows: f.byCostCentre.map((c) => [c.costCentre, ...kinds.map((k) => of(c.costCentre, k)), c.month, c.yearToDate]),
+    footer: [['Total', ...kinds.map((k) => sum(f.byCostCentre.map((c) => of(c.costCentre, k)))), sum(f.byCostCentre.map((c) => c.month)), sum(f.byCostCentre.map((c) => c.yearToDate))]],
+  };
+}
 
 /** Payroll for a month (deductions and credits per person), with the finance summary when given. */
 export function payrollWorkbook(rows: PayrollRow[], meta: { month: string; generatedAt: string; company: string; finance?: FinanceSummary }): Uint8Array {
@@ -132,16 +164,7 @@ export function payrollWorkbook(rows: PayrollRow[], meta: { month: string; gener
         rows: f.lines.map((l) => [KIND_NAMES[l.kind] ?? l.kind, l.basis, l.month, l.yearToDate]),
         footer: [['Net', null, sum(f.lines.map((l) => l.month)), sum(f.lines.map((l) => l.yearToDate))]],
       },
-      {
-        name: 'By cost centre',
-        columns: [
-          { header: 'Cost centre', type: 'text' },
-          { header: 'Month', type: 'chf' },
-          { header: 'Year to date', type: 'chf' },
-        ],
-        rows: f.byCostCentre.map((c) => [c.costCentre, c.month, c.yearToDate]),
-        footer: [['Total', sum(f.byCostCentre.map((c) => c.month)), sum(f.byCostCentre.map((c) => c.yearToDate))]],
-      },
+      costCentreSheet(f),
       {
         name: 'By month',
         columns: [
@@ -154,6 +177,23 @@ export function payrollWorkbook(rows: PayrollRow[], meta: { month: string; gener
         footer: [['Year', sum(f.byMonth.map((m) => m.revenue)), sum(f.byMonth.map((m) => m.cost)), sum(f.byMonth.map((m) => m.revenue + m.cost))]],
       },
     );
+    if (f.visitors) {
+      sheets.push({
+        name: 'Visitors',
+        columns: [
+          { header: 'Date', type: 'date' },
+          { header: 'Slot', type: 'text' },
+          { header: 'Visitor', type: 'text' },
+          { header: 'Host', type: 'text' },
+          { header: 'Host ID', type: 'text' },
+          { header: 'Cost centre charged', type: 'text' },
+          { header: 'Car park', type: 'text' },
+          { header: 'Charge', type: 'chf' },
+        ],
+        rows: f.visitors.map((v) => [v.date, PART[v.part] ?? v.part, v.visitor, v.hostName, v.hostId, v.costCentre, v.carPark, v.chf]),
+        footer: [['Total', null, null, null, null, null, null, sum(f.visitors.map((v) => v.chf))]],
+      });
+    }
   }
   sheets.push({
     kind: 'notes',
@@ -165,6 +205,7 @@ export function payrollWorkbook(rows: PayrollRow[], meta: { month: string; gener
       ['Generated', meta.generatedAt],
       ['Signs', 'Positive amounts are deducted from pay (permit, occasional days); credits and subsidies are negative.'],
       ['Net', 'Permit fee + occasional days + release credit + subsidies, per person, in CHF.'],
+      ['Visitors', "Visitor parking is not deducted from anyone's pay: it is charged to the host's cost centre. See the Visitors sheet (one line a visit) and the Visitor charges column of By cost centre."],
       ['Source', 'Pendular ledger for the month (A8 Finance). The finance sheets match the Finance screen.'],
     ],
   });

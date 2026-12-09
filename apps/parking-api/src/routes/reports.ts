@@ -226,7 +226,18 @@ export const reportRoutes: Handlers = {
     const month = query.get('month') ?? svc.today().slice(0, 7);
     if (!MONTH.test(month)) badRequest('month is YYYY-MM');
     const rows = engine.payrollRows(svc.ledger(month)).map((r) => ({ ...r, name: svc.nameOf(svc.employee(r.employeeId)) }));
-    return payrollWorkbook(rows, { month, generatedAt: svc.now, company: svc.db.meta.company.name, finance: financeView(svc, month) });
+    const ledger = svc.ledger(month);
+    const parks = new Map(svc.db.all('carParks').map((c) => [c.id, c.name]));
+    const visitors = ledger
+      .filter((l) => l.kind === 'visitorCharge')
+      .map((l) => {
+        const b = l.ref ? svc.db.get('bookings', l.ref) : undefined;
+        const host = b ? svc.employee(b.employeeId) : undefined;
+        return { date: b?.date ?? (l.basis ?? '').slice(0, 10), part: b?.part ?? '', visitor: b?.visitor ?? '', hostId: host?.id ?? '', hostName: host ? svc.nameOf(host) : '', costCentre: l.costCentre, carPark: b ? (parks.get(b.carParkId) ?? b.carParkId) : '', chf: l.chf };
+      })
+      .sort((a, b) => a.date.localeCompare(b.date) || a.costCentre.localeCompare(b.costCentre));
+    const costCentreLines = ledger.map((l) => ({ costCentre: l.costCentre, kind: l.kind, chf: l.chf }));
+    return payrollWorkbook(rows, { month, generatedAt: svc.now, company: svc.db.meta.company.name, finance: { ...financeView(svc, month), costCentreLines, visitors } });
   },
 
   'GET /api/insights/:siteId': ({ svc, who, params }) => {

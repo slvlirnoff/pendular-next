@@ -40,7 +40,7 @@ describe('T10 exports as XLSX and the PDF report', () => {
     const f = await file('/api/exports/payroll.xlsx?month=2026-11');
     expect(f.type).toBe(XLSX);
     const { sheets } = readXlsx(f.bytes);
-    expect(sheets.map((s) => s.name)).toEqual(['Payroll 2026-11', 'Finance summary', 'By cost centre', 'By month', 'Notes']);
+    expect(sheets.map((s) => s.name)).toEqual(['Payroll 2026-11', 'Finance summary', 'By cost centre', 'By month', 'Visitors', 'Notes']);
     const pay = values(sheets[0]!);
     const body = pay.slice(1, -1);
     const csv = await (await app.request('/api/exports/payroll.csv?month=2026-11', { headers: DESK })).text();
@@ -53,6 +53,17 @@ describe('T10 exports as XLSX and the PDF report', () => {
     const fin = await json('/api/finance?month=2026-11');
     expect(values(sheets[1]!).at(-1)![2]).toBeCloseTo(fin.net.month, 1);
     expect(values(sheets[1]!).at(-1)![3]).toBeCloseTo(fin.net.yearToDate, 1);
+    // Visitors: charged to the host's cost centre, not to anyone's pay; totals match the finance line.
+    const visitorLine = fin.lines.find((l: { kind: string }) => l.kind === 'visitorCharge').month;
+    const vis = values(sheets[4]!);
+    expect(vis.length).toBeGreaterThan(2);
+    expect(vis.at(-1)!.at(-1)).toBeCloseTo(visitorLine, 1);
+    expect(vis.slice(1, -1).every((r) => typeof r[5] === 'string' && (r[5] as string).startsWith('CC-'))).toBe(true);
+    const cc = values(sheets[2]!);
+    const col = cc[0]!.indexOf('Visitor charges');
+    expect(col).toBeGreaterThan(0);
+    expect(cc.at(-1)![col]).toBeCloseTo(visitorLine, 1);
+    expect(cc.at(-1)!.at(-2)).toBeCloseTo(fin.net.month, 1);
     // CHF cells are numbers with the CHF format.
     expect(sheets[0]!.rows[1]![4]).toMatchObject({ t: 'n', s: 5 });
   });
