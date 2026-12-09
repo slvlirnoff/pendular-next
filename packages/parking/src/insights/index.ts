@@ -1,42 +1,102 @@
 /**
- * Insights and reports: signatures only, written by W7. Pure functions over employees, commute
- * records, grants and survey answers. Spec: "Commute insights", "Modal split, mode survey and
- * CO2 report".
+ * Insights and reports (W7): pure functions over employees, commute records, grants and survey
+ * answers. Spec: "Commute insights", "Modal split, mode survey and CO2 report". No I/O, no clock:
+ * pass `today` to count only the grants active that day.
+ *
+ * Thresholds that are guesses are settings: the company's (privacy, carpool, shuttle) in
+ * CompanySettings, the rest in InsightsOptions (DEFAULT_INSIGHTS_OPTIONS), passed as `options`.
  */
-import type { CarpoolCorridor, FinderResult, ModalSplitView, Scope3Row, ShuttleCandidate } from '../contract/dto.js';
-import type { CommuteRecord } from '../fixtures.js';
-import type { CompanySettings, Employee, FinderId, Grant, SurveyAnswer } from '../types.js';
-import { NotImplementedError } from '../process.js';
+import type { CarpoolCorridor, FinderResult, InsightsView, ModalSplitView, Scope3Row, SplitPart } from '../contract/dto.js';
+import type { EmployeeId, FinderId, SiteId } from '../types.js';
+import { homeCells, ratioBy, sitePeople, withinShares } from './aggregates.js';
+import { carpoolCrews, corridorsOf, type Crew } from './carpool.js';
+import { FINDER_IDS, finderPicks, finderResult } from './finders.js';
+import { modalSplitView } from './modalSplit.js';
+import { buildContext, type Context, type InsightsInput } from './people.js';
+import { scope3Csv as toCsv, scope3Rows } from './scope3.js';
+import { shuttleCandidates as shuttles } from './shuttle.js';
 
-export interface InsightsInput {
-  settings: CompanySettings;
-  employees: Employee[];
-  commutes: CommuteRecord[];
-  grants: Grant[];
-  survey: SurveyAnswer[];
+export type { InsightsInput, Allocated, Person } from './people.js';
+export { parkRailUsefulOf, shiftGapOf, startOf } from './people.js';
+export { DEFAULT_INSIGHTS_OPTIONS, type InsightsOptions } from './options.js';
+export { FINDER_IDS, FINDER_NAMES, finderCondition } from './finders.js';
+export { FACTORS_VERSION, factorFor } from './scope3.js';
+export type { Crew } from './carpool.js';
+
+function bySite(input: InsightsInput, siteId?: SiteId): InsightsInput {
+  return siteId ? { ...input, employees: input.employees.filter((e) => e.siteId === siteId) } : input;
 }
 
-/** TODO(W7) finders: bad PT, could switch, bike potential, Park and Rail, shift gap. */
-export function runFinder(_id: FinderId, _input: InsightsInput): FinderResult {
-  throw new NotImplementedError('runFinder (W7)');
+/** Members of potential carpool crews. */
+function crewSet(crews: Crew[]): Set<EmployeeId> {
+  return new Set(crews.flatMap((c) => c.members));
 }
 
-/** TODO(W7) carpool crews from simplified car routes, grouped by corridor. */
-export function carpoolCorridors(_input: InsightsInput): CarpoolCorridor[] {
-  throw new NotImplementedError('carpoolCorridors (W7)');
+/** Runs one finder. `siteId` narrows it to one site; `withIds: false` leaves the ids out. */
+export function runFinder(id: FinderId, input: InsightsInput, opts: { siteId?: SiteId; withIds?: boolean } = {}): FinderResult {
+  const ctx = buildContext(bySite(input, opts.siteId));
+  const crews = id === 'carpoolPotential' ? crewSet(carpoolCrews(ctx)) : undefined;
+  return finderResult(id, ctx, { withIds: opts.withIds, ...(crews ? { crewMembers: crews } : {}) });
 }
 
-/** TODO(W7) shuttle candidates: last mile from a station, feeder from a home area. */
-export function shuttleCandidates(_input: InsightsInput): ShuttleCandidate[] {
-  throw new NotImplementedError('shuttleCandidates (W7)');
+/** Potential carpool crews (each a list of employee ids, driver first). */
+export function carpoolCrewList(input: InsightsInput, siteId?: SiteId): Crew[] {
+  return carpoolCrews(buildContext(bySite(input, siteId)));
 }
 
-/** TODO(W7) allocated, modelled, declared (and observed) split; the gap; realistic potential. */
-export function modalSplit(_input: InsightsInput, _filter: { siteId?: string; department?: string }): ModalSplitView {
-  throw new NotImplementedError('modalSplit (W7)');
+/** Carpool crews grouped by corridor ("Echallens to Lausanne HQ, 11 people, 3 crews"). */
+export function carpoolCorridors(input: InsightsInput, siteId?: SiteId, opts: { withIds?: boolean } = {}): CarpoolCorridor[] {
+  const ctx = buildContext(bySite(input, siteId));
+  return corridorsOf(ctx, carpoolCrews(ctx), opts.withIds ?? true);
 }
 
-/** TODO(W7) GHG Protocol Scope 3 category 7, distance-based, mobitool factors. */
-export function scope3(_input: InsightsInput, _year: number): Scope3Row[] {
-  throw new NotImplementedError('scope3 (W7)');
+/** Shuttle candidates: last mile from a station, feeder from a home area. */
+export function shuttleCandidates(input: InsightsInput, siteId?: SiteId): ShuttleCandidateList {
+  return shuttles(buildContext(bySite(input, siteId)));
+}
+type ShuttleCandidateList = InsightsView['shuttles'];
+
+/** Everything the insights screen (A9) shows for one site, computed once. */
+export function insightsView(siteId: SiteId, input: InsightsInput, opts: { withIds?: boolean } = {}): InsightsView {
+  const ctx: Context = buildContext(bySite(input, siteId));
+  const people = sitePeople(ctx, siteId);
+  const th = ctx.settings.privacyThreshold;
+  const crews = carpoolCrews(ctx);
+  const members = crewSet(crews);
+  const picks = new Map(FINDER_IDS.map((id) => [id, new Set(finderPicks(id, ctx, members))]));
+  return {
+    siteId,
+    within: withinShares(people),
+    ptCarRatioByDepartment: ratioBy(people, (p) => p.employee.department, th).map((x) => ({ department: x.key, ratio: x.ratio, people: x.people })),
+    cells: homeCells(people, th, picks),
+    finders: FINDER_IDS.map((id) => finderResult(id, ctx, { withIds: opts.withIds, crewMembers: members })),
+    carpool: corridorsOf(ctx, crews, opts.withIds ?? true),
+    shuttles: shuttles(ctx),
+    provisional: false,
+  };
+}
+
+/** Mean PT/car ratio per site (spec, "Other metrics on the screen"). */
+export function ptCarRatioBySite(input: InsightsInput): { siteId: SiteId; ratio: number; people: number }[] {
+  const ctx = buildContext(input);
+  return ratioBy(ctx.people, (p) => p.employee.siteId, ctx.settings.privacyThreshold).map((x) => ({ siteId: x.key, ratio: x.ratio, people: x.people }));
+}
+
+/** Allocated, modelled, declared (and observed) split; the gap; realistic potential; extrapolation. */
+export function modalSplit(
+  input: InsightsInput,
+  filter: { siteId?: string; department?: string } = {},
+): ModalSplitView & { declaredExtrapolated: SplitPart[]; coverage: { surveyedPct: number; extrapolatedPct: number; modelledPct: number } } {
+  const ctx = buildContext(input);
+  return modalSplitView(ctx, filter, crewSet(carpoolCrews(ctx)));
+}
+
+/** GHG Protocol Scope 3 category 7 rows for a year, from survey answers up to that year. */
+export function scope3(input: InsightsInput, year: number): Scope3Row[] {
+  return scope3Rows(buildContext({ ...input, survey: input.survey.filter((a) => a.year <= year) }), year);
+}
+
+/** The Scope 3 rows as CSV, with the method and factor version in header lines. */
+export function scope3Csv(input: InsightsInput, year: number): string {
+  return toCsv(scope3(input, year), year);
 }

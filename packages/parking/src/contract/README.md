@@ -11,7 +11,8 @@ pull request titled `contract: …`; the thread that opens it tells the others w
 | `dto.ts` | Request and response types per screen |
 | `client.ts` | `createClient()`: the typed fetch client both apps use |
 | `fixtureApi.ts` | The contract answered from the fixtures: mock mode (`?mock=1`) and the API's fallback until W3 |
-| `../process.ts`, `../insights/` | Signatures of the engine (W2) and the insights compute (W7), throwing until written |
+| `../process.ts` | Signatures of the engine (W2), throwing until written |
+| `../insights/` | Insights compute (W7): finders, carpool crews, shuttles, modal split, Scope 3 rows. The A9 and A10 routes of the fixture API answer from it |
 
 ## Calling it
 
@@ -150,8 +151,8 @@ A route used by several screens is listed under each.
 
 | Route | What |
 |---|---|
-| `GET /api/modal-split` | Allocated, modelled, declared split; gap; survey status |
-| `GET /api/exports/scope3` | Scope 3 category 7 rows |
+| `GET /api/modal-split` | Allocated, modelled, declared split; gap; survey status; `declaredExtrapolated` and `coverage`. Labels are keys to translate: allocated `permit`, `carpoolPermit`, `ptSubsidy`, `bikeSubsidy`, `budget`, `none`; modelled and declared the survey's `MainMode` |
+| `GET /api/exports/scope3` | Scope 3 category 7 rows (`?year=`, default the demo year) |
 | `GET /api/exports/scope3.csv` | Scope 3 category 7 as CSV (XLSX later) |
 
 ### E1 Home

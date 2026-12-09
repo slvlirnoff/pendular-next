@@ -42,6 +42,7 @@ import type {
   SplitPart,
 } from './dto.js';
 import { DEMO_USER_HEADER } from './dto.js';
+import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { matchRoute, type RouteKey } from './routes.js';
 
 export interface FixtureRequest {
@@ -148,6 +149,18 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
   reset();
   const today = () => now.slice(0, 10);
   const nid = (p: string) => `${p}-M${String(++counter).padStart(4, '0')}`;
+  const insightsInput = (): InsightsInput => ({
+    settings: company.company.settings,
+    employees,
+    commutes: fx.commutes.records,
+    grants: state.grants,
+    survey: state.survey,
+    sites: company.sites,
+    offers: company.offers,
+    bookings: state.bookings,
+    releases: state.releases,
+    today: today(),
+  });
 
   const activeGrants = (empId: string, on: IsoDate = today()) => state.grants.filter((g) => g.employeeId === empId && g.from <= on && g.to >= on && !g.endedOn);
   const holdsPermit = (empId: string) => activeGrants(empId).some((g) => g.kind === 'permit' || g.kind === 'carpoolPermit');
@@ -159,12 +172,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       case 'ptMin': return r?.modes.pt?.minutes ?? null;
       case 'ptCarRatio': return r?.ptCarRatio ?? null;
       case 'ptChanges': return r?.modes.pt?.changes ?? null;
-      case 'parkRailExists': return !!r?.parkRail;
+      // Same meaning as the insights finders, so a saved finder picks the people its preview showed.
+      case 'parkRailExists': return parkRailUsefulOf(r ?? null);
       case 'bikeKm': return r?.modes.bike?.km ?? null;
       case 'ebikeMin': return r?.modes.ebike?.minutes ?? null;
       case 'bikeClimbM': return r?.bikeClimbM ?? null;
       case 'homeKm': return r?.homeKm ?? null;
-      case 'shiftGapMin': return r?.firstPtArrival && e.workPattern.shiftId ? toMin(r.firstPtArrival) - (toMin(e.workPattern.start) - 15) : 0;
+      case 'shiftGapMin': return shiftGapOf(r ?? null, startOf(e, company.sites));
       case 'segment': return r?.segment ?? null;
       case 'siteId': return e.siteId;
       case 'department': return e.department;
@@ -589,105 +603,27 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       return ['plate;date;carParkId', ...plates.map((p) => `${p};${date};${cp}`)].join('\n') + '\n';
     },
 
-    'GET /api/insights/:siteId': (c) => {
-      const site = c.params.siteId!;
-      const s = company.company.settings;
-      // People with a home on the map and a commute: an address that failed has neither in use.
-      const people = employees.filter((e) => e.siteId === site && commuteOf.has(e.id) && e.home.location);
-      const recs = people.map((e) => commuteOf.get(e.id)!);
-      const within = (m: 'pt' | 'bike' | 'car') => {
-        const mins = recs.map((r) => r.modes[m]?.minutes ?? 999);
-        const share = (lim: number) => pct(mins.filter((x) => x <= lim).length, mins.length);
-        return { m30: share(30), m45: share(45), m60: share(60) };
-      };
-      const depts = [...new Set(people.map((e) => e.department))];
-      const cellMap = new Map<number, { e: number; n: number; lat: number; lon: number; people: number; bySegment: Record<Segment, number>; permits: number }>();
-      for (const e of people) {
-        const r = commuteOf.get(e.id)!;
-        // Cells of 1 km for the map, so few are under the privacy threshold.
-        const loc = e.home.location!;
-        const key = Math.round(loc.lat * 90) * 1000 + Math.round(loc.lon * 65);
-        const cell = cellMap.get(key) ?? { e: 0, n: 0, lat: Math.round(loc.lat * 90) / 90, lon: Math.round(loc.lon * 65) / 65, people: 0, bySegment: { goodPt: 0, cycling: 0, noAlternative: 0 }, permits: 0 };
-        cell.people++;
-        cell.bySegment[r.segment]++;
-        if (holdsPermit(e.id)) cell.permits++;
-        cellMap.set(key, cell);
-      }
-      const finder = (id: FinderResult['id'], name: Localized, condition: Condition): FinderResult => {
-        const ids = people.filter((e) => roughEval(condition, fieldValue(e))).map((e) => e.id);
-        return { id, name, condition, count: ids.length, employeeIds: ids.length >= s.privacyThreshold ? ids : [] };
-      };
-      return {
-        siteId: site,
-        within: { pt: within('pt'), bike: within('bike'), car: within('car') },
-        ptCarRatioByDepartment: depts.map((d) => {
-          const rs = people.filter((e) => e.department === d).map((e) => commuteOf.get(e.id)!.ptCarRatio);
-          return { department: d, ratio: Math.round((rs.reduce((a, x) => a + x, 0) / rs.length) * 100) / 100, people: rs.length };
-        }),
-        cells: [...cellMap.values()].filter((x) => x.people >= s.privacyThreshold),
-        finders: [
-          finder('badPt', L('Bad PT', 'TP insuffisants'), { any: [{ field: 'ptCarRatio', op: 'gte', value: 2 }, { field: 'ptMin', op: 'gt', value: 60 }, { field: 'shiftGapMin', op: 'gt', value: 0 }] }),
-          finder('couldSwitch', L('Could switch to PT', 'Pourrait passer aux TP'), { all: [{ field: 'holdsPermit', op: 'isTrue' }, { field: 'ptCarRatio', op: 'lte', value: 1.3 }] }),
-          finder('bikePotential', L('Bike potential', 'Potentiel vélo'), { all: [{ field: 'bikeKm', op: 'lte', value: 15 }, { field: 'bikeClimbM', op: 'lt', value: 300 }] }),
-          finder('parkRail', L('Park and Rail', 'P+Rail'), { field: 'parkRailExists', op: 'isTrue' }),
-          finder('shiftGap', L('Shift gap', 'Horaire avant le premier TP'), { field: 'shiftGapMin', op: 'gt', value: 0 }),
-        ],
-        carpool: [],
-        shuttles: [],
-        provisional: true,
-      };
-    },
+    // A9 and A10 answer from the insights compute (W7) over the mock's current state.
+    'GET /api/insights/:siteId': (c) => insightsView(c.params.siteId!, insightsInput()),
     'GET /api/insights/:siteId/hectares': async (c) => fx.hectares(c.params.siteId!),
     'POST /api/insights/finders/:id/save': (c) => {
+      const fid = c.params.id as FinderResult['id'];
+      if (!FINDER_IDS.includes(fid)) notFound('finder');
       const id = nid('rule');
-      const rule = { id, name: c.body?.name ?? L(`Saved finder ${c.params.id}`), condition: { all: [] }, finderId: c.params.id as FinderResult['id'] };
-      if (c.body?.as === 'campaignList') return { campaign: { id, name: rule.name, employeeIds: [] } };
+      const name = c.body?.name ?? FINDER_NAMES[fid];
+      if (c.body?.as === 'campaignList') {
+        const siteId = c.query.get('siteId') ?? undefined;
+        const r = runFinder(fid, insightsInput(), siteId ? { siteId } : {});
+        return { campaign: { id, name, employeeIds: r.employeeIds } };
+      }
+      const rule = { id, name, condition: finderCondition(fid, DEFAULT_INSIGHTS_OPTIONS), finderId: fid };
       company.savedRules.push(rule);
       return { rule };
     },
 
-    'GET /api/modal-split': (c) => {
-      const site = c.query.get('siteId');
-      const dept = c.query.get('department');
-      const people = employees.filter((e) => (!site || site === 'all' || e.siteId === site) && (!dept || dept === 'all' || e.department === dept));
-      const count = (xs: string[]): SplitPart[] => {
-        const m = new Map<string, number>();
-        for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1);
-        return [...m.entries()].map(([label, n]) => ({ label, count: n, pct: pct(n, xs.length) }));
-      };
-      const allocated = people.map((e) => {
-        const g = activeGrants(e.id);
-        return g.some((x) => x.kind === 'permit') ? 'Parking permit' : g.some((x) => x.kind === 'carpoolPermit') ? 'Carpool permit' : g.some((x) => x.offerId === 'pt-subsidy') ? 'PT subsidy' : g.some((x) => x.offerId === 'bike-subsidy') ? 'Bike subsidy' : g.some((x) => x.kind === 'budget') ? 'Mobility budget' : 'None';
-      });
-      const modelled = people.filter((e) => commuteOf.has(e.id)).map((e) => {
-        const r = commuteOf.get(e.id)!;
-        return r.segment === 'goodPt' ? 'PT' : r.segment === 'cycling' ? 'Bike or e-bike' : 'Car';
-      });
-      const ids = new Set(people.map((e) => e.id));
-      const answers = state.survey.filter((a) => ids.has(a.employeeId));
-      const declared = answers.flatMap((a) => Object.values(a.week).filter((d) => d && d.main !== 'off').map((d) => d!.main as string));
-      const gap = people.filter((e) => {
-        const r = commuteOf.get(e.id);
-        const a = answers.find((x) => x.employeeId === e.id);
-        return r && a && r.ptCarRatio <= 1.3 && Object.values(a.week).filter((d) => d?.main === 'carAlone').length >= 3;
-      });
-      const sites = company.sites.map((s) => ({ siteId: s.id, staff: employees.filter((e) => e.siteId === s.id).length, responded: state.survey.filter((a) => empById.get(a.employeeId)?.siteId === s.id).length }));
-      const levers = ['ptSubsidy75', 'carpoolPartner', 'guaranteedRideHome', 'bikeParking', 'shuttle', 'flexibleStart'];
-      return {
-        siteId: site ?? 'all',
-        department: dept ?? 'all',
-        allocated: count(allocated),
-        modelled: count(modelled),
-        declared: count(declared),
-        gap: { count: gap.length, employeeIds: gap.map((e) => e.id), sentence: L(`${gap.length} people could take PT in under 1.3x their car time but declare driving`, `${gap.length} personnes pourraient prendre les TP en moins de 1,3 fois leur temps en voiture mais déclarent rouler`) },
-        survey: { responded: answers.length, staff: people.length, bySite: sites },
-        willingness: levers.map((lever) => ({ lever, yes: answers.filter((a) => a.willingness.some((w) => w.lever === lever && w.answer === 'yes')).length, maybe: answers.filter((a) => a.willingness.some((w) => w.lever === lever && w.answer === 'maybe')).length, realistic: 0 })),
-        trend: [{ year: 2024, carSharePct: 48 }, { year: 2025, carSharePct: 45 }, { year: 2026, carSharePct: 41 }],
-        provisional: true,
-      };
-    },
-    'GET /api/exports/scope3': () => [],
-    'GET /api/exports/scope3.csv': () => 'siteId;mode;personKm;days;tCO2e;method;coverage\n',
+    'GET /api/modal-split': (c) => modalSplit(insightsInput(), { siteId: c.query.get('siteId') ?? undefined, department: c.query.get('department') ?? undefined }),
+    'GET /api/exports/scope3': (c) => scope3(insightsInput(), Number(c.query.get('year') ?? Number(today().slice(0, 4)))),
+    'GET /api/exports/scope3.csv': (c) => scope3Csv(insightsInput(), Number(c.query.get('year') ?? Number(today().slice(0, 4)))),
 
     'GET /api/me/home': async (c) => {
       const e = me(c);

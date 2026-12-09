@@ -111,6 +111,12 @@ export interface CommuteRecord {
   carRoute: { coordinates: [number, number][]; km: number; minutes: number };
   /** Hectare of the home (LV95 corner key as Prism names it: e*100000+n in 100 m units). */
   hectare?: number;
+  /**
+   * The last leg of the PT trip to the site (from Prism's per-person PT route), for the
+   * last-mile shuttle finder: the stop it starts at, walk or vehicle, its minutes and, for a
+   * vehicle, how often it runs. Optional: synthetic records have none, W1 records it.
+   */
+  ptLastLeg?: { from: string; mode: 'walk' | 'bus' | 'tram' | 'metro' | 'rail'; minutes: number; headwayMin?: number } | null;
 }
 
 export interface CommutesFile extends FixtureHeader {
