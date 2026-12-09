@@ -95,3 +95,37 @@ describe('offers: windows and switches (T4)', () => {
     if (r.body.status === 'waitlisted') expect((await call('POST', `/api/me/requests/${r.body.id}/appeal`, 'E-0032', { text: 'Please reconsider my case.' })).status).toBe(409);
   });
 });
+
+describe('request cards: one reason, keep the context (R3)', () => {
+  it('a refused appeal keeps the decision that stands, without the reason in its sentence, and marks its documents read', async () => {
+    const call = client();
+    const before = (await call<MyRequest[]>('GET', '/api/me/requests', 'E-0004')).body.find((x) => x.request.id === 'R-01026')!.request;
+    expect(before.appeal?.outcome).toBeUndefined();
+    const res = await call('POST', '/api/desk/decide', DESK, { requestIds: ['R-01026'], decision: 'rejectAppeal', reason: 'Occasional days cover the early shifts' });
+    expect(res.status).toBe(200);
+    const after = (await call<MyRequest[]>('GET', '/api/me/requests', 'E-0004')).body.find((x) => x.request.id === 'R-01026')!.request;
+    expect(after).toMatchObject({ status: 'waitlisted', placement: { rank: before.placement!.rank } });
+    expect(after.decision).toMatchObject({ reason: 'Occasional days cover the early shifts', sentence: before.decision!.sentence });
+    expect(after.decision!.sentence.en).not.toContain('Occasional days');
+    // Read for the answer, not judged valid.
+    expect(after.proofs.every((p) => p.checkedAt && p.ok === undefined)).toBe(true);
+  });
+
+  it('a desk sentence never carries the typed reason', async () => {
+    const call = client();
+    const res = await call<{ updated: ParkingRequest[] }>('POST', '/api/desk/decide', DESK, { requestIds: ['R-01026'], decision: 'upholdAppeal', reason: 'Early shift confirmed by HR' });
+    const r = res.body.updated[0]!;
+    expect(r.decision!.reason).toBe('Early shift confirmed by HR');
+    expect(r.decision!.sentence.en).not.toContain('Early shift');
+  });
+
+  it('refuses an appeal on an offer that has none: a quota refusal is asked again (A5-02)', async () => {
+    const call = client();
+    const q = (await call<MyRequest[]>('GET', '/api/me/requests', 'E-0019')).body.find((x) => x.request.inbox.includes('quota'))!.request;
+    const res = await call<{ updated: ParkingRequest[] }>('POST', '/api/desk/decide', DESK, { requestIds: [q.id], decision: 'refuseDays', days: q.dates, reason: 'The garage is full those days' });
+    expect(res.body.updated[0]).toMatchObject({ status: 'refused', dates: [], decision: { sentence: { en: 'Not granted: over your monthly quota.' } } });
+    expect(res.body.updated[0]!.decision!.reason).toBe('The garage is full those days');
+    const appeal = await call('POST', `/api/me/requests/${q.id}/appeal`, 'E-0019', { text: 'I really need these two days.' });
+    expect(appeal.status).toBe(409);
+  });
+});

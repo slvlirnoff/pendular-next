@@ -1,6 +1,7 @@
 import type { Dicts } from '@pareto/parking-ui';
 import { STATUS_DICTS } from './i18n-status.js';
 import { CARPOOL_DICTS } from './i18n-carpool.js';
+import { CARD_DICTS } from './i18n-cards.js';
 
 /**
  * The employee front's words. Keys: m.tab.* tabs, m.<screen>.* screens, m.leg.* trip lines,
@@ -281,5 +282,5 @@ const it: Record<MeKey, string> = {
   'm.barrier.time': 'Tempo di viaggio', 'm.barrier.children': 'Figli', 'm.barrier.schedule': 'Orari di lavoro', 'm.barrier.comfort': 'Comfort', 'm.barrier.cost': 'Costo', 'm.barrier.health': 'Salute', 'm.barrier.weather': 'Meteo', 'm.barrier.other': 'Altro',
 };
 
-// Carpool cards (T3) and status words (T4) keep their words in their own files.
-export const DICTS: Dicts = { fr: { ...fr, ...CARPOOL_DICTS.fr, ...STATUS_DICTS.fr }, en: { ...en, ...CARPOOL_DICTS.en, ...STATUS_DICTS.en }, de: { ...de, ...CARPOOL_DICTS.de, ...STATUS_DICTS.de }, it: { ...it, ...CARPOOL_DICTS.it, ...STATUS_DICTS.it } };
+// Carpool cards (T3), status words (T4) and request cards (R3) keep their words in their own files.
+export const DICTS: Dicts = { fr: { ...fr, ...CARPOOL_DICTS.fr, ...STATUS_DICTS.fr, ...CARD_DICTS.fr }, en: { ...en, ...CARPOOL_DICTS.en, ...STATUS_DICTS.en, ...CARD_DICTS.en }, de: { ...de, ...CARPOOL_DICTS.de, ...STATUS_DICTS.de, ...CARD_DICTS.de }, it: { ...it, ...CARPOOL_DICTS.it, ...STATUS_DICTS.it, ...CARD_DICTS.it } };

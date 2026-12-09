@@ -43,6 +43,7 @@ export {
   finalPlacements,
   NOTE,
   placementSentence,
+  rankInTier,
   publishRound,
   releasedSlots,
   DESK_TIER_ID,
