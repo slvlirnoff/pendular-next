@@ -6,7 +6,7 @@ still `synth.ts`'s synthetic files, which `synth.ts` never overwrites once a fil
 
 | File | Made by | Status |
 |---|---|---|
-| `employees.json` | `staff.ts`, then `record.ts personas` | recorded |
+| `employees.json` | `staff.ts` (and `--far 80`), then `record.ts personas` | recorded |
 | `commutes.json` | `record.ts commutes`, then `record.ts personas` | recorded |
 | `trips/<persona>-<date>.json` | `record.ts trips` | recorded |
 | `pareto/<persona>.json` | `record.ts pareto` | recorded |
@@ -21,6 +21,7 @@ On a machine with the imported data (see `scripts/dev.sh` and `deploy/README.md`
 PATH="$PWD/data/build/venv/bin:$PATH" scripts/dev.sh           # MOTIS, Valhalla, the API
 pnpm tsx data/demo/synth.ts                                       # only if starting from scratch
 pnpm tsx data/demo/staff.ts                                       # homes to real addresses
+pnpm tsx data/demo/staff.ts --far 80                              # 80 city dwellers move to the Broye and the Gros-de-Vaud
 pnpm tsx data/demo/record.ts commutes --parallel 4                # about 30 min
 pnpm tsx data/demo/record.ts personas                             # each persona tells its story
 pnpm tsx data/demo/record.ts trips && pnpm tsx data/demo/record.ts pareto
@@ -65,6 +66,11 @@ redo it. `record.ts commutes --only E-0001,E-0002 --merge` records a few people 
   mobility) in Chavannes-près-Renens, 4.1 km out; Camille (early shift) in Chapelle-sur-Moudon,
   first PT arrival 06:36 for a 05:45 start; the carpool pair in Poliez-Pittet and Poliez-le-Grand,
   no PT alternative; Nina (cyclist) in Renens, 6 min by bike.
+- **Further out:** real PT around Lausanne is good, so 80 staff who lived in Lausanne, Renens,
+  Prilly or Pully moved to the Broye valley and the Gros-de-Vaud (Payerne, Moudon, Echallens and
+  villages around), 60 of them working at the HQ: 70 of the 80 have no PT alternative.
+- **Seed:** `synth.ts` makes `seed.json` on the recorded staff and commutes, so requests and
+  rounds fit the recorded figures.
 - **Addresses:** 13 staff have an address that failed geocoding and 65 a poor one, on purpose,
   for the desk's fix queue; the first have no commute record.
 - No real person's data: names are invented, homes are real residential buildings.

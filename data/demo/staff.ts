@@ -5,6 +5,7 @@
  * real residential building address. Writes the file back with "source": "recorded".
  *
  *   pnpm tsx data/demo/staff.ts [--seed 7] [--no-motis]
+ *   pnpm tsx data/demo/staff.ts --far 80       # then: record.ts commutes --only <the ids> --merge
  *
  * Addresses: swisstopo's official directory of building addresses (ADDRESSES_ZIP, default
  * data/raw/addresses-ch-2056.csv.zip from https://data.geo.admin.ch/ch.swisstopo.amtliches-
@@ -55,6 +56,8 @@ const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo
 const round = (p: { lat: number; lon: number }) => ({ lat: Math.round(p.lat * 1e6) / 1e6, lon: Math.round(p.lon * 1e6) / 1e6 });
 
 const input = JSON.parse(readFileSync(PATH, 'utf8')) as EmployeesFile;
+const FAR = Number(arg('far') ?? 0);
+if (FAR > 0) await moveFar(FAR);
 if (input.source !== 'synthetic') console.warn(`note: ${PATH} is already "${input.source}"; its homes are moved again from where they are`);
 
 // --- residential addresses around the synthetic homes ------------------------------------------
@@ -176,3 +179,42 @@ const out: EmployeesFile = {
 const text = serialize('employees.json', out);
 writeFileSync(PATH, text);
 console.log(`${input.employees.length} employees, ${moved.length} moved (median ${Math.round(moved[moved.length >> 1] ?? 0)} m, 95% under ${Math.round(moved[Math.floor(moved.length * 0.95)] ?? 0)} m), ${kept} kept; geocoding ${JSON.stringify(q)} -> ${PATH}`);
+
+/**
+ * --far N: N staff who live in Lausanne or Renens move out to the Broye valley and the
+ * Gros-de-Vaud, where PT to the sites is thin: real residential addresses there, drawn with the
+ * number of addresses of each municipality. Personas, carpool partners and the fix queue stay.
+ * Three in four of them work at the HQ. The ids moved are printed, to record them again.
+ */
+async function moveFar(count: number): Promise<never> {
+  const FAR_COMMUNES = new Set(['Moudon', 'Lucens', 'Payerne', 'Avenches', 'Valbroye', 'Corcelles-près-Payerne', 'Henniez', 'Echallens', 'Bercher', 'Montilliez', 'Bottens', 'Oulens-sous-Echallens', 'Penthéréaz', 'Fey', 'Montanaire', 'Jorat-Mézières', 'Hermenches', 'Chavannes-sur-Moudon', 'Syens', 'Rossenges', 'Bioley-Magnoux', 'Ogens', 'Boulens', 'Villars-le-Terroir', 'Poliez-Pittet', 'Assens', 'Bretigny-sur-Morrens', 'Corcelles-le-Jorat', 'Ropraz', 'Vucherens']);
+  const csv = execFileSync('python3', ['-I', '-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);sys.stdout.buffer.write(z.read(z.namelist()[0]))', ZIP], { maxBuffer: 1 << 30 }).toString('utf8').replace(/^\uFEFF/, '');
+  const lines = csv.split(/\r?\n/);
+  const h = lines[0]!.split(';');
+  const [cStr, cNum, cCat, cZip, cCom, cStat, cE, cN] = ['STN_LABEL', 'ADR_NUMBER', 'BDG_CATEGORY', 'ZIP_LABEL', 'COM_NAME', 'ADR_STATUS', 'ADR_EASTING', 'ADR_NORTHING'].map((c) => h.indexOf(c));
+  const pool: Addr[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const f = lines[i]!.split(';');
+    if (f.length < h.length || f[cStat!] !== 'real' || !['residential', 'partly_residential'].includes(f[cCat!]!) || !f[cNum!] || !FAR_COMMUNES.has(f[cCom!]!)) continue;
+    const z = f[cZip!]!;
+    pool.push({ street: f[cStr!]!, number: f[cNum!]!, zip: z.slice(0, 4), town: z.slice(5), e: Number(f[cE!]), n: Number(f[cN!]) });
+  }
+  const keep = new Set<string>(Object.values(input.personas));
+  for (const e of input.employees) for (const p of e.declared.carpoolPartnerIds ?? []) { keep.add(e.id); keep.add(p); }
+  const city = /^(Lausanne|Renens VD|Prilly|Pully)$/;
+  const movable = input.employees.filter((e) => !keep.has(e.id) && e.home.quality === 'exact' && city.test(e.home.town));
+  const hq = movable.filter((e) => e.siteId === 'lausanne-hq'), renens = movable.filter((e) => e.siteId === 'renens');
+  const pickN = <T>(xs: T[], k: number): T[] => { const c = [...xs]; const out: T[] = []; while (out.length < k && c.length) out.push(c.splice(Math.floor(rnd() * c.length), 1)[0]!); return out; };
+  const moved = [...pickN(hq, Math.round(count * 0.75)), ...pickN(renens, count - Math.round(count * 0.75))];
+  for (const emp of moved) {
+    const a = pool.splice(Math.floor(rnd() * pool.length), 1)[0]!;
+    emp.home = { address: `${a.street} ${a.number}`, postcode: a.zip, town: a.town, location: round(lv95ToWgs84(a.e, a.n)), quality: 'exact', geocoder: 'swisstopo' };
+  }
+  moved.sort((a, b) => a.id.localeCompare(b.id));
+  const out: EmployeesFile = { ...input, notes: `${input.notes ?? ''} ${moved.length} staff moved from the city to the Broye and the Gros-de-Vaud by staff.ts --far.`.trim() };
+  writeFileSync(PATH, serialize('employees.json', out));
+  const towns = moved.reduce<Record<string, number>>((m, e) => ((m[e.home.town] = (m[e.home.town] ?? 0) + 1), m), {});
+  console.log(`${moved.length} moved: ${JSON.stringify(towns)}`);
+  console.log(moved.map((e) => e.id).join(','));
+  process.exit(0);
+}
