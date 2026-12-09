@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkAddressBody, createFixtureApi, recheckAfterMove, type EmployeeDetail, type Inbox, type RequestDetail } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
+import { companyConfigOf } from '@pareto/parking';
 import type { AddressChangeRequest } from '@pareto/parking/types';
 import { createApp } from '../src/app.js';
 import { seedFileOf } from '../src/seed.js';
@@ -142,13 +143,13 @@ describe('address change helpers', () => {
   it('does not flag a request whose rules still pass, nor one already waiting on its address', () => {
     const e = fx.employees.employees.find((x) => x.id === INES)!;
     const commute = fx.commutes.records.find((r) => r.employeeId === INES)!;
-    const out = recheckAfterMove({ employee: e, commute, requests: [inesPermit, { ...inesPermit, id: 'X', inbox: ['addressFailed'] }], grants: [], offers: fx.company.offers, now: '2026-12-09T10:00:00+01:00', by: DESK });
+    const out = recheckAfterMove({ employee: e, commute, requests: [inesPermit, { ...inesPermit, id: 'X', inbox: ['addressFailed'] }], grants: [], offers: fx.company.offers, now: '2026-12-09T10:00:00+01:00', by: DESK, config: companyConfigOf(fx.company.company) });
     expect(out).toEqual([]);
   });
   it('flags nothing when the commute from the new home could not be computed', () => {
     const e = fx.employees.employees.find((x) => x.id === INES)!;
     const near = { ...e, home: { ...e.home, location: { lat: 46.52038, lon: 6.63472 } } };
-    const out = recheckAfterMove({ employee: near, commute: null, requests: [inesPermit], grants: [], offers: fx.company.offers, now: '2026-12-09T10:00:00+01:00', by: DESK });
+    const out = recheckAfterMove({ employee: near, commute: null, requests: [inesPermit], grants: [], offers: fx.company.offers, now: '2026-12-09T10:00:00+01:00', by: DESK, config: companyConfigOf(fx.company.company) });
     expect(out).toEqual([]);
   });
 });

@@ -6,7 +6,7 @@
  */
 import { moveHome } from '../domain/address.js';
 import { affectedOf, checkAddressBody, type AddressText, type EmployeeDetail, type EmployeeRow, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
-import type { AddressChangeRequest, Employee, GeocodeQuality, HomeAddress, LatLon, Segment, Weekday } from '@pareto/parking/types';
+import type { AddressChangeRequest, Employee, GeocodeQuality, HomeAddress, HrFieldKey, HrFieldMapping, LatLon, Segment, Weekday } from '@pareto/parking/types';
 import { type Service, HttpError, badRequest, notFound } from '../service.js';
 import { parseCsv } from '../util.js';
 import { commuteFor, forgetSaved, inBatches, refresh } from '../saved.js';
@@ -59,6 +59,17 @@ const GUESS: Record<string, UploadColumn> = {
   hiredon: 'hiredOn', entree: 'hiredOn', dateentree: 'hiredOn', eintritt: 'hiredOn', startdate: 'hiredOn',
   shift: 'shift', horaire: 'shift', schicht: 'shift',
 };
+
+/** Upload columns the HR mapping names, by normalised column name (C1). */
+const HR_TO_UPLOAD: Partial<Record<HrFieldKey, UploadColumn>> = { department: 'department', costCentre: 'costCentre', contractPct: 'contractPct', grade: 'grade', hiredOn: 'hiredOn', workPattern: 'shift' };
+export function hrColumns(map: Partial<Record<HrFieldKey, HrFieldMapping>>): Record<string, UploadColumn> {
+  const out: Record<string, UploadColumn> = {};
+  for (const [k, m] of Object.entries(map) as [HrFieldKey, HrFieldMapping][]) {
+    const col = HR_TO_UPLOAD[k];
+    if (col && m?.source === 'upload' && m.column) out[norm(m.column)] = col;
+  }
+  return out;
+}
 
 const WEEK: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
 
@@ -116,7 +127,9 @@ export const employeeRoutes: Handlers = {
     const table = parseCsv(body.csv);
     const head = table[0] ?? [];
     const mapping: Record<string, UploadColumn> = {};
-    for (const h of head) mapping[h] = body.mapping?.[h] ?? svc.db.meta.uploadMapping[h] ?? GUESS[norm(h)] ?? 'ignore';
+    // C1: the company's HR mapping (CompanyConfig.hrFields, source "upload") names its columns.
+    const fromConfig = hrColumns(svc.config.hrFields);
+    for (const h of head) mapping[h] = body.mapping?.[h] ?? svc.db.meta.uploadMapping[h] ?? fromConfig[norm(h)] ?? GUESS[norm(h)] ?? 'ignore';
     const col = (row: string[], c: UploadColumn) => {
       const i = head.findIndex((h) => mapping[h] === c);
       return i < 0 ? '' : (row[i] ?? '').trim();

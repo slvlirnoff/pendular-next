@@ -75,37 +75,30 @@ export interface DataFreshness {
 // ---------------------------------------------------------------------------------------------
 
 /** Every (guess) of the spec, as a setting with the demo's default (see data/demo/company.json). */
+/**
+ * Older home of the company values (before C1). Every value now lives in `Company.config`
+ * (`CompanyConfig`); these fields are only read, by `companyConfigOf`, from company files written
+ * before C1. New data leaves them out.
+ * @deprecated read `companyConfigOf(company)` instead.
+ */
 export interface CompanySettings {
-  /** Credit per released day, and whether it is paid only when someone rebooked the day (default false: paid on release). */
-  releaseCreditChf: Chf;
-  releaseCreditOnlyWhenRebooked: boolean;
-  /** PT subscription subsidy: share of the pass and yearly cap. */
-  ptSubsidyPct: number;
-  ptSubsidyCapChf: Chf;
-  /** Occasional days a month left open to holders of a PT subsidy or a mobility budget. */
-  occasionalDaysForSubsidyHolders: number;
-  /** Daily round: when requests close and the round runs, and until when leftovers are first come. */
-  dailyRoundAt: ClockTime;
-  leftoversUntil: ClockTime;
-  /** Days an employee has to accept a yearly permit before it goes to the waitlist. */
-  acceptWithinDays: number;
-  /** No yearly permit for homes under this distance or PT time (exclusion zone). */
-  exclusionZone: { maxKm: number; maxPtMin: number };
-  /** Maps and finder counts hide cells and groups with fewer people than this. */
-  privacyThreshold: number;
-  carpool: { maxDetourMin: number; maxDetourPct: number; arrivalWindowMin: number; crewMin: number; crewMax: number };
-  shuttle: { minPeople: number; windowMin: number; vehicleHourChf: Chf };
-  /** Yearly value of one space (permit revenue or rent), for "spaces it could free". */
-  spaceValuePerYearChf: Chf;
-  /** Desk can run a tiered round with a renewal tier and a department floor; both off by default. */
-  renewalTierDefault: boolean;
-  departmentFloorPctDefault: number | null;
-  /** Geocoder used after swisstopo and MOTIS ("pelias" only if confirmed). */
-  geocoders: ('swisstopo' | 'motis' | 'pelias')[];
-  /**
-   * The mobility survey must be answered before asking for any offer (T12). Absent = false.
-   * An offer can ask for it on its own with `Offer.requiresSurvey`.
-   */
+  releaseCreditChf?: Chf;
+  releaseCreditOnlyWhenRebooked?: boolean;
+  /** Was a fallback of the PT subsidy offer; the offer's `subsidy` is the one source now. */
+  ptSubsidyPct?: number;
+  ptSubsidyCapChf?: Chf;
+  occasionalDaysForSubsidyHolders?: number;
+  dailyRoundAt?: ClockTime;
+  leftoversUntil?: ClockTime;
+  acceptWithinDays?: number;
+  exclusionZone?: { maxKm: number; maxPtMin: number };
+  privacyThreshold?: number;
+  carpool?: { maxDetourMin: number; maxDetourPct: number; arrivalWindowMin: number; crewMin: number; crewMax: number };
+  shuttle?: { minPeople: number; windowMin: number; vehicleHourChf: Chf };
+  spaceValuePerYearChf?: Chf;
+  renewalTierDefault?: boolean;
+  departmentFloorPctDefault?: number | null;
+  geocoders?: ('swisstopo' | 'motis' | 'pelias')[];
   surveyRequiredForRequests?: boolean;
 }
 
@@ -118,13 +111,14 @@ export interface Company {
   currency: 'CHF';
   languages: Lang[];
   timezone: string;
-  settings: CompanySettings;
+  /** @deprecated before C1; `config` holds every value. */
+  settings?: CompanySettings;
   /** Slots bookable across the company (T6); a site or car park can override them. Absent = full, am, pm. */
   slotTypes?: SlotType[];
   /**
-   * The one company configuration (X0, C1 loads it, T16 edits it). Absent = derived from
-   * `settings` and the tool defaults by `companyConfigOf` (config.ts). Once C1 lands, the values
-   * here win over `settings`.
+   * The one company configuration (X0; C1 made it the only source, T16 edits it). Read it with
+   * `companyConfigOf` (config.ts), which fills what a company left out with the tool defaults and,
+   * for files written before C1, reads the older `settings`.
    */
   config?: CompanyConfig;
 }
@@ -444,6 +438,8 @@ export type AccessField =
   | 'ebikeMin'
   | 'bikeClimbM'
   | 'homeKm'
+  /** C1: home outside the company's exclusion zone (CompanyConfig.exclusionZone): farther than maxKm or more than maxPtMin by PT. */
+  | 'outsideExclusionZone'
   /** Minutes between the first PT arrival and the shift start; positive = PT arrives too late. */
   | 'shiftGapMin'
   | 'segment';
@@ -475,6 +471,7 @@ export const RULE_FIELDS: Record<RuleField, RuleFamily | 'holding'> = {
   ebikeMin: 'access',
   bikeClimbM: 'access',
   homeKm: 'access',
+  outsideExclusionZone: 'access',
   shiftGapMin: 'access',
   segment: 'access',
   siteId: 'corporate',
@@ -554,9 +551,11 @@ export interface OfferSubsidy {
   pct?: number;
   capChf?: Chf;
   fixedChf?: Chf;
-  per: 'year' | 'month' | 'purchase';
+  per: 'year' | 'month' | 'day' | 'purchase';
   /** "once per 3 years". */
   everyYears?: number;
+  /** C1: caps per purchased item ("CHF 300 for a bike"); the item not named uses `capChf`. */
+  itemCaps?: Partial<Record<ProofItem, Chf>>;
 }
 
 export interface OfferCalendar {
@@ -597,14 +596,17 @@ export interface Offer {
   roundPolicyId?: Id;
   active: boolean;
   /**
-   * Versions (T7): an offer is never edited once it has requests; a new version replaces it for
-   * new requests, while requests and grants keep the version they were made under. Absent = 1.
+   * Versions (T7): an offer is never edited once it has requests (texts and `active` aside); a new
+   * version replaces it for new requests from `validFrom`, while requests, grants and bookings keep
+   * the version they were made under. The offer keeps its id: every version is an `OfferVersion`
+   * record, and the offer itself is the version in force today. Absent = 1.
    */
   version?: number;
-  /** The offer this version replaces, and the one that replaced it (then `active` is false). */
+  /** Not used: versions keep the offer's id (T7). Kept so older data still reads. */
   replaces?: OfferId;
+  /** Not used, see `replaces`. */
   replacedBy?: OfferId;
-  /** From when the version takes new requests. */
+  /** From when the version takes new requests. Absent on version 1: since the offer exists. */
   validFrom?: IsoDate;
   /** The mobility survey must be answered before asking for this offer (T12). */
   requiresSurvey?: boolean;
@@ -613,6 +615,32 @@ export interface Offer {
   /** Proofs checked before the grant, or granted at once and spot-checked after (X0). Absent: `proofTimingOf()` in config.ts (bike invoice before, others after). */
   proofTiming?: 'before' | 'after';
 }
+
+/**
+ * One version of an offer (T7). Version 1 has no record until the offer gets a second version.
+ * The offer row is the version in force today; a version whose `validFrom` is still ahead is
+ * "scheduled" and takes over on that day (the demo clock moving past it).
+ */
+export interface OfferVersion {
+  /** "<offerId>@<version>" */
+  id: string;
+  offerId: OfferId;
+  version: number;
+  /** First day it takes new requests; absent on version 1 (since the offer exists). */
+  validFrom?: IsoDate;
+  createdAt?: IsoDateTime;
+  /** Desk user id. */
+  createdBy?: string;
+  /** What differs from the version before, by offer field. */
+  changes: OfferChange[];
+  /** Typos fixed in place (texts only), newest last. */
+  textFixes?: { at: IsoDateTime; by: string; fields: OfferChange[] }[];
+  /** The whole offer as it is in this version. */
+  offer: Offer;
+}
+
+/** Offer fields a version compares (T7). `name` and `description` are texts: fixed in place. */
+export type OfferChange = Exclude<keyof Offer, 'id' | 'version' | 'validFrom' | 'replaces' | 'replacedBy'>;
 
 /**
  * A quota on the request definition (X0, Cyprien Q1). `groupId` names a quota shared by several
@@ -916,6 +944,8 @@ export interface Grant {
   crewRole?: 'driver' | 'passenger';
   /** K0: what the assignment pass gave (which space features), for the employee card and the gate. */
   features?: SpaceFeature[];
+  /** The offer version of its request (T7): the ledger reads the price unit and subsidy from it. Absent = 1. */
+  offerVersion?: number;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1110,6 +1140,8 @@ export interface Booking {
   decidedAt?: IsoDateTime;
   /** On the waitlist: position, 1 first. */
   waitlistPosition?: number;
+  /** The offer version of its request (T7): the ledger prices the day with it. Absent = 1. */
+  offerVersion?: number;
 }
 
 export interface Release {
@@ -1302,6 +1334,8 @@ export interface CompanyConfig {
     maxDetourPct: number;
     arrivalWindowMin: number;
     departureWindowMin: number;
+    /** C1: a company cap on crew size (driver included); the driver's vehicle seats limit it too (K2). */
+    crewMax?: number;
   };
   tieBreak: TieBreak;
   renewalTier: { on: boolean; rankedBy: 'seniorityYears' | 'lottery' };
@@ -1311,7 +1345,12 @@ export interface CompanyConfig {
   acceptWithinDays: number;
   deskReviewWorkingDays: number;
   /** Public holidays: a Swiss canton ("VD") or none. Per site when sites are in several cantons. */
-  holidayCalendar: { canton: string | null; bySite?: Record<SiteId, string> };
+  holidayCalendar: {
+    canton: string | null;
+    bySite?: Record<SiteId, string>;
+    /** C1: the company's own closing days (bridge days, end of year), on top of the canton's holidays. */
+    closingDays?: IsoDate[];
+  };
   workdays: Weekday[];
   timezone: string;
   workingWeeksPerYear: number;
@@ -1321,13 +1360,21 @@ export interface CompanyConfig {
   /** Declared fields that count on the employee's word (the others wait for the desk). */
   trustedDeclarations: PersonalField[];
   /** Bad PT also when fewer departures than this reach the site in the arrival window. */
-  badPt: { minDeparturesInWindow: number };
+  badPt: {
+    minDeparturesInWindow: number;
+    /** C1 (from R4): a PT/car ratio from this value up reads "no usable PT". Tool default 5. */
+    noUsablePtRatio?: number;
+  };
   /** Occasional days a month left open to holders of a PT subsidy or a mobility budget. */
   occasionalDaysForSubsidyHolders: number;
   /** Quotas shared by several offers (Offer.quota.groupId). */
   quotaGroups: QuotaGroup[];
   /** Groups smaller than this are hidden outside the desk. */
   privacyThreshold: number;
+  /** C1: carpool matching and shuttle finder thresholds (the vehicle hour price is the company's). */
+  shuttle?: { minPeople: number; windowMin: number; vehicleHourChf: Chf };
+  /** C1: geocoders tried after swisstopo ("pelias" only if confirmed). */
+  geocoders?: ('swisstopo' | 'motis' | 'pelias')[];
   /** Ids the screens default to (no demo ids in code). */
   defaultSiteId?: SiteId;
   mainCarParkId?: CarParkId;

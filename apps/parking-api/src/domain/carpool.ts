@@ -29,7 +29,7 @@ export const pendingPartners = (r: ParkingRequest) => (r.carpool?.partners ?? []
 export function checkPartners(svc: Service, e: Employee, ids: unknown): void {
   if (ids === undefined) return;
   if (!Array.isArray(ids)) throw new HttpError(400, 'badRequest', 'carpoolPartnerIds is a list of employee ids');
-  const { crewMax } = svc.settings.carpool;
+  const crewMax = svc.config.carpool.crewMax ?? 4;
   if (new Set(ids).size !== ids.length) throw new HttpError(400, 'badRequest', 'A partner is listed twice');
   if (ids.length + 1 > crewMax) throw new HttpError(400, 'badRequest', `A crew is at most ${crewMax} people, you included`);
   for (const id of ids) {
@@ -40,7 +40,7 @@ export function checkPartners(svc: Service, e: Employee, ids: unknown): void {
 
 /** Decides a carpool request again after a partner answered: granted, still waiting, or refused. */
 export function decideCarpool(svc: Service, r: ParkingRequest, by: string): ParkingRequest {
-  const offer = svc.offer(r.offerId);
+  const offer = svc.offerOf(r);
   if (offer.process !== 'instant') return svc.db.put('requests', r);
   return svc.apply(engine.runInstant(r, svc.ctx([r])), by);
 }
@@ -101,7 +101,7 @@ export function remindPartners(svc: Service, r: ParkingRequest, by: string, part
 /** What a partner sees of a carpool request: the requester's name, the car park, the period, their share and what they give up. */
 export function invitationFor(svc: Service, r: ParkingRequest, me: EmployeeId): CarpoolInvitation {
   const p = r.carpool!.partners.find((x) => x.employeeId === me)!;
-  const offer = svc.offer(r.offerId);
+  const offer = svc.offerOf(r);
   const start = r.period?.from ?? svc.today();
   const crew = [r.employeeId, ...r.carpool!.partners.filter((x) => !x.declinedAt || x.employeeId === me).map((x) => x.employeeId)];
   const price = offer.price?.byCarPark?.[r.carParkId ?? ''] ?? offer.price?.chf;

@@ -35,8 +35,13 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
     sql: (['savedTrips', 'savedPareto'] as const).flatMap((c) => [`create table if not exists ${table(c)} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists ${table(c).replace('parking.', '')}_employee on ${table(c)} (employee_id)`]).join(';\n'),
   },
   {
+    // T7: offer versions (the whole offer per version).
+    id: '004_offer_versions',
+    sql: `create table if not exists ${table('offerVersions')} (id text primary key, employee_id text, doc jsonb not null)`,
+  },
+  {
     // T8: address changes asked by employees, approved or refused by the desk.
-    id: '004_address_changes',
+    id: '005_address_changes',
     sql: [`create table if not exists ${table('addressChanges')} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists address_changes_employee on ${table('addressChanges')} (employee_id)`].join(';\n'),
   },
 ];

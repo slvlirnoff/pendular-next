@@ -38,7 +38,7 @@ interface Candidate {
 
 function candidates(ctx: Context): Candidate[] {
   const out: Candidate[] = [];
-  const zoneKm = ctx.settings.exclusionZone?.maxKm ?? 0;
+  const zoneKm = ctx.config.exclusionZone?.maxKm ?? 0;
   for (const p of ctx.people) {
     const r = p.commute;
     const home = p.employee.home.location;
@@ -61,7 +61,7 @@ export function pickUp(a: { route: [number, number][]; km: number; minutes: numb
 }
 
 export function carpoolCrews(ctx: Context): Crew[] {
-  const c = ctx.settings.carpool;
+  const c = { ...ctx.config.carpool, crewMax: ctx.config.carpool.crewMax ?? 4 };
   const o = ctx.opts;
   const bySite = new Map<SiteId, Candidate[]>();
   for (const x of candidates(ctx)) bySite.set(x.p.employee.siteId, [...(bySite.get(x.p.employee.siteId) ?? []), x]);

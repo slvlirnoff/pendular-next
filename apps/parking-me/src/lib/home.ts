@@ -6,6 +6,8 @@
  */
 import type { CommuteView, DayHolding, HomeDay, ModeChip } from '@pareto/parking/contract';
 import type { TripsAnswer } from '@pareto/paths/types';
+import { workCalendar } from '@pareto/parking';
+import type { CompanyConfig } from '@pareto/parking/types';
 
 export type HomeMode = ModeChip['mode'];
 /** Pareto's yearly comparison, as the contract carries it. */
@@ -269,15 +271,12 @@ export interface HoldingText {
   strong: boolean;
 }
 
-export interface HoldSettings {
-  dailyRoundAt: string;
-  leftoversUntil: string;
-  releaseCreditChf: number;
-  releaseCreditOnlyWhenRebooked: boolean;
-}
+/** What the home sentences read from the company configuration (C1). */
+export type HoldSettings = Pick<CompanyConfig, 'dailyRoundAt' | 'leftoversUntil' | 'releaseCredit'> & Partial<Pick<CompanyConfig, 'workdays' | 'holidayCalendar'>>;
 
-/** The working day before a date, weekends skipped. */
-const dayBefore = (date: string): string => {
+/** The working day before a date: the company calendar (holidays too) when known, else weekends skipped. */
+const dayBefore = (date: string, s?: HoldSettings): string => {
+  if (s?.workdays && s.holidayCalendar) return workCalendar({ workdays: s.workdays, holidayCalendar: s.holidayCalendar }).previous(date);
   let ms = Date.parse(`${date}T12:00:00Z`) - 86400000;
   while ([0, 6].includes(new Date(ms).getUTCDay())) ms -= 86400000;
   return new Date(ms).toISOString().slice(0, 10);
@@ -297,9 +296,9 @@ export function holdingText(day: Pick<HomeDay, 'date' | 'holding' | 'actions'>, 
     case 'booking':
       return { ...base, main: h.space ? { key: 'm.hold.booking', params: { space: h.space, carPark } } : { key: 'm.hold.bookingNoNumber', params: { carPark } }, sub: [{ key: 'm.hold.bookingSub', params: {} }] };
     case 'released': {
-      const credit: HoldLine = { key: s.releaseCreditOnlyWhenRebooked ? 'm.hold.creditIfRebooked' : 'm.hold.credit', params: { chf: s.releaseCreditChf } };
+      const credit: HoldLine = { key: s.releaseCredit.onlyWhenRebooked ? 'm.hold.creditIfRebooked' : 'm.hold.credit', params: { chf: s.releaseCredit.chf } };
       const canTakeBack = day.actions.includes('undoRelease');
-      const until: HoldLine = day.date <= today ? { key: 'm.hold.takeBackToday', params: { time: s.leftoversUntil } } : { key: 'm.hold.takeBackUntil', params: { time: s.dailyRoundAt }, dates: [dayBefore(day.date)] };
+      const until: HoldLine = day.date <= today ? { key: 'm.hold.takeBackToday', params: { time: s.leftoversUntil } } : { key: 'm.hold.takeBackUntil', params: { time: s.dailyRoundAt }, dates: [dayBefore(day.date, s)] };
       return { ...base, main: { key: canTakeBack ? 'm.hold.releasedBefore' : 'm.hold.releasedAfter', params: {} }, sub: canTakeBack ? [until, credit] : [credit] };
     }
     case 'requested': {

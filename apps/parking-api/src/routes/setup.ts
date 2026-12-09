@@ -3,8 +3,37 @@ import type { CarParkInput, EligibilityCount } from '@pareto/parking/contract';
 import type { CarPark, Condition, Offer, OfferType, PersonaId, PoolCategory, ProcessKind, RuleField, SpacePool } from '@pareto/parking/types';
 import { RULE_FIELDS } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
-import { HttpError, badRequest, notFound, type Service } from '../service.js';
+import { HttpError, badRequest, conflict, notFound, type Service } from '../service.js';
 import type { Handlers } from './router.js';
+import { editInPlace, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
+import type { OfferVersionInfo } from '@pareto/parking/contract';
+
+/** Every offer's versions with how many requests and running grants each has (T7). */
+function versionInfos(svc: Service): OfferVersionInfo[] {
+  const records = svc.db.all('offerVersions');
+  const today = svc.today();
+  const reqs = new Map<string, number>();
+  const versionOfRequest = new Map<string, string>();
+  for (const r of svc.db.all('requests')) {
+    const k = versionId(r.offerId, r.offerVersion ?? 1);
+    reqs.set(k, (reqs.get(k) ?? 0) + 1);
+    versionOfRequest.set(r.id, k);
+  }
+  const grants = new Map<string, number>();
+  for (const g of svc.db.all('grants')) {
+    if ((g.endedOn ?? g.to) < today || (g.endedOn !== undefined && g.endedOn < g.from)) continue;
+    const k = g.offerVersion ? versionId(g.offerId, g.offerVersion) : (versionOfRequest.get(g.requestId) ?? versionId(g.offerId, 1));
+    grants.set(k, (grants.get(k) ?? 0) + 1);
+  }
+  const days = new Map<string, number>();
+  for (const b of svc.db.all('bookings')) {
+    const k = b.requestId ? versionOfRequest.get(b.requestId) : undefined;
+    if (k && b.status === 'granted' && b.date >= today) days.set(k, (days.get(k) ?? 0) + 1);
+  }
+  return svc.db.all('offers').flatMap((o) =>
+    versionsOf(o, records).map(({ offer, ...rec }) => ({ ...rec, status: versionStatus(rec, o), requests: reqs.get(rec.id) ?? 0, grants: grants.get(rec.id) ?? 0, days: days.get(rec.id) ?? 0, offer })),
+  );
+}
 
 const slug = (s: string) =>
   s
@@ -130,7 +159,7 @@ export const setupRoutes: Handlers = {
     return cp;
   },
 
-  'GET /api/offers': ({ svc }) => ({ offers: svc.db.all('offers'), exclusivityGroups: svc.db.all('exclusivityGroups'), savedRules: svc.db.all('savedRules') }),
+  'GET /api/offers': ({ svc }) => ({ offers: svc.db.all('offers'), exclusivityGroups: svc.db.all('exclusivityGroups'), savedRules: svc.db.all('savedRules'), versions: versionInfos(svc) }),
   'GET /api/offers/:id': ({ svc, params }) => svc.offer(params.id),
   'POST /api/offers': ({ svc, who, body }) => {
     svc.deskWrite(who);
@@ -140,9 +169,28 @@ export const setupRoutes: Handlers = {
     return svc.db.put('offers', checkOffer(svc, body, id));
   },
   'PUT /api/offers/:id': ({ svc, who, params, body }) => {
-    svc.deskWrite(who);
-    svc.offer(params.id);
-    return svc.db.put('offers', checkOffer(svc, body, params.id));
+    const by = svc.deskWrite(who);
+    const cur = svc.offer(params.id);
+    // T7: an offer with requests keeps its terms; only texts and open/closed change in place.
+    const next: Offer = { ...checkOffer(svc, body, params.id), ...(cur.version ? { version: cur.version } : {}), ...(cur.validFrom ? { validFrom: cur.validFrom } : {}) };
+    const used = svc.db.all('requests').some((r) => r.offerId === cur.id);
+    const res = editInPlace(cur, svc.db.all('offerVersions'), next, used, { now: svc.now, by });
+    if (res.blocked.length) conflict('versionNeeded', `This offer has requests: ${res.blocked.join(', ')} can only change in a new version (POST /api/offers/${cur.id}/versions)`);
+    if (res.record) svc.db.put('offerVersions', res.record);
+    return svc.db.put('offers', next);
+  },
+  'POST /api/offers/:id/versions': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who);
+    const cur = svc.offer(params.id);
+    const today = svc.today();
+    const validFrom = body?.validFrom ?? today;
+    const problem = validFromProblem(validFrom, today);
+    if (problem) badRequest(problem);
+    const made = makeVersion(cur, svc.db.all('offerVersions'), checkOffer(svc, body, cur.id), { validFrom, today, now: svc.now, by });
+    if (!made.changes.length) badRequest('Nothing changed from the version in force');
+    for (const r of made.put) svc.db.put('offerVersions', r);
+    if (made.inForce) svc.db.put('offers', made.offer);
+    return made.offer;
   },
   'POST /api/eligibility/count': ({ svc, who, body }) => {
     svc.deskRead(who);

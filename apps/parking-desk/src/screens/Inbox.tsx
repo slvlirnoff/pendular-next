@@ -75,7 +75,7 @@ export function Inbox() {
         return (
           <>
             <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-              <ScreenHead id="A1" title={t('d.inbox.title')} sub={`${fmtDateLong(inbox.today, lang)} · Lausanne HQ, Renens`} />
+              <ScreenHead id="A1" title={t('d.inbox.title')} sub={`${fmtDateLong(inbox.today, lang)}${company ? ` · ${company.sites.map((s) => s.name).join(', ')}` : ''}`} />
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <a className="pd-btn" href={href('occupancy')}>
                   {t('d.inbox.gate')}

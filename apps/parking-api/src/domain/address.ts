@@ -15,7 +15,7 @@ export type AfterAddress = 'round' | 'decide' | 'granted' | 'refused' | 'stays';
 
 /** Routes one request once its address is fixed; returns where it went. */
 function routeOne(svc: Service, x: ParkingRequest, event: RequestEvent | undefined, by: string): AfterAddress {
-  const offer = svc.offer(x.offerId);
+  const offer = svc.offerOf(x);
   const r: ParkingRequest = { ...x, inbox: x.inbox.filter((y) => y !== 'addressFailed'), history: event ? [...x.history, event] : x.history };
   if (r.status === 'granted' || r.status === 'refused' || r.status === 'waitlisted') {
     svc.db.put('requests', r);
@@ -74,7 +74,7 @@ export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by:
   if (rec) svc.db.put('commutes', rec);
   const waiting = svc.requestsOf(e.id).filter((r) => r.inbox.includes('addressFailed')).map((r) => r.id);
   const variant = afterAddressFix(svc, e.id, by, opts.focus, opts.event);
-  const flagged = recheckAfterMove({ employee: next, commute: rec, requests: svc.requestsOf(e.id), grants: svc.activeGrants(e.id), offers: svc.db.all('offers'), now: svc.now, by });
+  const flagged = recheckAfterMove({ employee: next, commute: rec, requests: svc.requestsOf(e.id), grants: svc.activeGrants(e.id), offers: svc.db.all('offers'), now: svc.now, by, config: svc.config, offerOf: (r) => svc.offerOf(r) });
   for (const r of flagged) svc.db.put('requests', r);
   const ids = new Set([...waiting, ...flagged.map((r) => r.id)]);
   return { variant, affects: { requestIds: [...ids], grantIds: svc.activeGrants(e.id).filter((g) => ids.has(g.requestId)).map((g) => g.id) } };

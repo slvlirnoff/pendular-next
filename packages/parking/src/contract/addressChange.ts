@@ -12,7 +12,7 @@
  *   R2's routing (the caller runs it).
  */
 import type { CommuteRecord } from '../fixtures.js';
-import type { Employee, Grant, IsoDate, Localized, Offer, ParkingRequest, RequestEvent } from '../types.js';
+import type { CompanyConfig, Employee, Grant, IsoDate, Localized, Offer, ParkingRequest, RequestEvent } from '../types.js';
 import { evaluate, subjectFor } from '../engine/rules.js';
 import type { AddressChangeBody } from './dto.js';
 
@@ -63,6 +63,8 @@ export interface RecheckInput {
   offers: Offer[];
   now: string;
   by: string;
+  /** The company configuration (C1): exclusion zone, trusted declarations, shift buffer. */
+  config: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin' | 'trustedDeclarations'>;
   /** The offer a request was made under (T7: its version); default the offer in force by id. */
   offerOf?: (r: ParkingRequest) => Offer | undefined;
 }
@@ -86,7 +88,7 @@ export function recheckAfterMove(x: RecheckInput): ParkingRequest[] {
     if (!offer) continue;
     // Its own grant does not count against it (exclusivity with itself).
     const grants = x.grants.filter((g) => g.requestId !== r.id);
-    const out1 = evaluate(offer.eligibility, subjectFor({ employee: x.employee, commute: x.commute, grants, request: r, offers: x.offers, requests: x.requests }));
+    const out1 = evaluate(offer.eligibility, subjectFor({ employee: x.employee, commute: x.commute, grants, request: r, offers: x.offers, requests: x.requests, config: x.config }));
     if (out1.pass || out1.needsCheck.length) continue;
     const sentence = movedSentence(out1.failing);
     const note: RequestEvent = { at: x.now, by: x.by, kind: 'note', status: r.status, text: sentence.en, sentence };

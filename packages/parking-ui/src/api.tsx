@@ -4,7 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createClient, type Api, type CallArgs, type ParkingClient, type RouteKey } from '@pareto/parking/contract';
-import { setFormatToday } from '@pareto/parking/format';
+import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import { isMockMode, mockFetch } from './mock.js';
 
 interface ApiValue {
@@ -43,6 +43,13 @@ export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser
         if (!live) return;
         setFormatToday(c.now);
         setDemoNow(c.now);
+      },
+      () => undefined,
+    );
+    // C1: the company's "no usable PT" ratio for every ratio shown.
+    client.call('GET /api/company/config', {}).then(
+      (c) => {
+        if (live) setNoUsablePtRatio(c.config.badPt.noUsablePtRatio);
       },
       () => undefined,
     );

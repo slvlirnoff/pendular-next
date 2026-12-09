@@ -125,7 +125,7 @@ describe('one current sentence per request', () => {
 });
 
 describe('Home and Book say pending days', () => {
-  const st = { dailyRoundAt: '15:00', leftoversUntil: '09:30', releaseCreditChf: 4, releaseCreditOnlyWhenRebooked: false };
+  const st = { dailyRoundAt: '15:00', leftoversUntil: '09:30', releaseCredit: { chf: 4, onlyWhenRebooked: false } };
   const day = (holding: HomeDay['holding'], actions: HomeDay['actions'] = []) => ({ date: '2026-12-10', holding, actions });
   it('asked, waitlisted, booked without a number, released before and after the round (A4-03, A6-01, S-04)', () => {
     expect(holdingText(day({ kind: 'requested', carParkId: 'lhq-garage', decidedAt: '2026-12-09T15:00:00+01:00' }), '2026-12-09', st, 'Garage').main).toEqual({ key: 'm.hold.requested', params: { carPark: 'Garage', time: '15:00' }, dates: ['2026-12-09'] });
