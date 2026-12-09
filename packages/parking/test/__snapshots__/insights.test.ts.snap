@@ -1,0 +1,684 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Demo SA > matches the snapshot 1`] = `
+{
+  "hq": {
+    "carpool": [
+      [
+        "Saint-Légier-La Chiésaz to Lausanne HQ",
+        80,
+        23,
+        57,
+      ],
+      [
+        "Yverdon-les-Bains to Lausanne HQ",
+        78,
+        22,
+        56,
+      ],
+      [
+        "Mézières (FR) to Lausanne HQ",
+        71,
+        20,
+        51,
+      ],
+      [
+        "Gland to Lausanne HQ",
+        68,
+        21,
+        47,
+      ],
+      [
+        "Monthey to Lausanne HQ",
+        56,
+        16,
+        40,
+      ],
+      [
+        "Cossonay to Lausanne HQ",
+        47,
+        15,
+        32,
+      ],
+      [
+        "Borex to Lausanne HQ",
+        20,
+        5,
+        15,
+      ],
+    ],
+    "cells": 59,
+    "finders": [
+      [
+        "badPt",
+        269,
+      ],
+      [
+        "couldSwitch",
+        1,
+      ],
+      [
+        "bikePotential",
+        682,
+      ],
+      [
+        "parkRail",
+        131,
+      ],
+      [
+        "shiftGap",
+        15,
+      ],
+      [
+        "carpoolPotential",
+        420,
+      ],
+    ],
+    "provisional": false,
+    "ptCarRatioByDepartment": [
+      {
+        "department": "Marketing",
+        "people": 69,
+        "ratio": 1.73,
+      },
+      {
+        "department": "R&D",
+        "people": 242,
+        "ratio": 1.72,
+      },
+      {
+        "department": "IT",
+        "people": 155,
+        "ratio": 1.71,
+      },
+      {
+        "department": "Operations",
+        "people": 138,
+        "ratio": 1.69,
+      },
+      {
+        "department": "Finance",
+        "people": 109,
+        "ratio": 1.68,
+      },
+      {
+        "department": "HR",
+        "people": 44,
+        "ratio": 1.66,
+      },
+      {
+        "department": "Legal",
+        "people": 46,
+        "ratio": 1.62,
+      },
+      {
+        "department": "Sales",
+        "people": 127,
+        "ratio": 1.62,
+      },
+    ],
+    "shuttles": [],
+    "siteId": "lausanne-hq",
+    "within": {
+      "bike": {
+        "m30": 59.5,
+        "m45": 67.9,
+        "m60": 72.7,
+      },
+      "car": {
+        "m30": 74,
+        "m45": 95.4,
+        "m60": 100,
+      },
+      "pt": {
+        "m30": 46.3,
+        "m45": 64.4,
+        "m60": 76.5,
+      },
+    },
+  },
+  "modalSplit": {
+    "allocated": [
+      {
+        "count": 300,
+        "label": "permit",
+        "pct": 25,
+      },
+      {
+        "count": 210,
+        "label": "ptSubsidy",
+        "pct": 17.5,
+      },
+      {
+        "count": 29,
+        "label": "bikeSubsidy",
+        "pct": 2.4,
+      },
+      {
+        "count": 40,
+        "label": "budget",
+        "pct": 3.3,
+      },
+      {
+        "count": 621,
+        "label": "none",
+        "pct": 51.7,
+      },
+    ],
+    "coverage": {
+      "extrapolatedPct": 52.5,
+      "modelledPct": 0,
+      "surveyedPct": 47.5,
+    },
+    "declared": [
+      {
+        "count": 946,
+        "label": "carAlone",
+        "pct": 41,
+      },
+      {
+        "count": 51,
+        "label": "carpool",
+        "pct": 2.2,
+      },
+      {
+        "count": 1072,
+        "label": "pt",
+        "pct": 46.4,
+      },
+      {
+        "count": 35,
+        "label": "ebike",
+        "pct": 1.5,
+      },
+      {
+        "count": 21,
+        "label": "bike",
+        "pct": 0.9,
+      },
+      {
+        "count": 185,
+        "label": "telework",
+        "pct": 8,
+      },
+    ],
+    "declaredExtrapolated": [
+      {
+        "count": 2035.6,
+        "label": "carAlone",
+        "pct": 41.5,
+      },
+      {
+        "count": 105,
+        "label": "carpool",
+        "pct": 2.1,
+      },
+      {
+        "count": 2232,
+        "label": "pt",
+        "pct": 45.5,
+      },
+      {
+        "count": 90,
+        "label": "ebike",
+        "pct": 1.8,
+      },
+      {
+        "count": 53.1,
+        "label": "bike",
+        "pct": 1.1,
+      },
+      {
+        "count": 393.2,
+        "label": "telework",
+        "pct": 8,
+      },
+    ],
+    "department": "all",
+    "gap": {
+      "count": 19,
+      "employeeIds": 19,
+      "sentence": {
+        "de": "19 Personen könnten den ÖV in weniger als dem 1.3-Fachen ihrer Autozeit nehmen, geben aber an, mit dem Auto zu fahren",
+        "en": "19 people could take PT in under 1.3× their car time but declare driving",
+        "fr": "19 personnes pourraient prendre les TP en moins de 1,3 fois leur temps en voiture mais déclarent rouler",
+        "it": "19 persone potrebbero prendere i TP in meno di 1,3 volte il tempo in auto ma dichiarano di guidare",
+      },
+    },
+    "modelled": [
+      {
+        "count": 193,
+        "label": "carAlone",
+        "pct": 16.2,
+      },
+      {
+        "count": 164,
+        "label": "parkRail",
+        "pct": 13.7,
+      },
+      {
+        "count": 477,
+        "label": "pt",
+        "pct": 39.9,
+      },
+      {
+        "count": 150,
+        "label": "bike",
+        "pct": 12.6,
+      },
+      {
+        "count": 210,
+        "label": "walk",
+        "pct": 17.6,
+      },
+    ],
+    "observed": {
+      "basis": "Permits not released and bookings, 2026-12-01 to 2026-12-18 (14 days); an upper bound, as a holder may not come without releasing",
+      "carSharePct": 30.9,
+    },
+    "provisional": false,
+    "siteId": "all",
+    "survey": {
+      "bySite": [
+        {
+          "responded": 440,
+          "siteId": "lausanne-hq",
+          "staff": 936,
+        },
+        {
+          "responded": 130,
+          "siteId": "renens",
+          "staff": 264,
+        },
+      ],
+      "responded": 570,
+      "staff": 1200,
+    },
+    "trend": [
+      {
+        "carSharePct": 43.2,
+        "year": 2026,
+      },
+    ],
+    "willingness": [
+      {
+        "lever": "ptSubsidy75",
+        "maybe": 148,
+        "realistic": 208,
+        "yes": 126,
+      },
+      {
+        "lever": "carpoolPartner",
+        "maybe": 171,
+        "realistic": 217,
+        "yes": 108,
+      },
+      {
+        "lever": "guaranteedRideHome",
+        "maybe": 176,
+        "realistic": 235,
+        "yes": 130,
+      },
+      {
+        "lever": "bikeParking",
+        "maybe": 173,
+        "realistic": 222,
+        "yes": 110,
+      },
+      {
+        "lever": "shuttle",
+        "maybe": 160,
+        "realistic": 216,
+        "yes": 119,
+      },
+      {
+        "lever": "flexibleStart",
+        "maybe": 156,
+        "realistic": 213,
+        "yes": 129,
+      },
+    ],
+  },
+  "renens": {
+    "carpool": [
+      [
+        "Arnex-sur-Orbe to Renens",
+        23,
+        9,
+        14,
+      ],
+      [
+        "Bulle to Renens",
+        21,
+        7,
+        14,
+      ],
+      [
+        "La Tour-de-Peilz to Renens",
+        17,
+        6,
+        11,
+      ],
+      [
+        "Ballaigues to Renens",
+        15,
+        5,
+        10,
+      ],
+      [
+        "Nyon to Renens",
+        9,
+        3,
+        6,
+      ],
+      [
+        "Ursy to Renens",
+        6,
+        2,
+        4,
+      ],
+      [
+        "Le Chenit to Renens",
+        3,
+        1,
+        2,
+      ],
+    ],
+    "cells": 18,
+    "finders": [
+      [
+        "badPt",
+        118,
+      ],
+      [
+        "couldSwitch",
+        0,
+      ],
+      [
+        "bikePotential",
+        207,
+      ],
+      [
+        "parkRail",
+        33,
+      ],
+      [
+        "shiftGap",
+        79,
+      ],
+      [
+        "carpoolPotential",
+        94,
+      ],
+    ],
+    "provisional": false,
+    "ptCarRatioByDepartment": [
+      {
+        "department": "Operations",
+        "people": 73,
+        "ratio": 1.8,
+      },
+      {
+        "department": "Sales",
+        "people": 39,
+        "ratio": 1.7,
+      },
+      {
+        "department": "Logistics",
+        "people": 151,
+        "ratio": 1.65,
+      },
+    ],
+    "shuttles": [
+      {
+        "id": "renens-feeder-renens-0430",
+        "kind": "feeder",
+        "name": "Renens area to Renens, 04:30 to 05:00",
+        "people": 33,
+        "spacesFreed": 4,
+        "window": {
+          "from": "04:30",
+          "to": "05:00",
+        },
+        "yearlyCostChf": 112900,
+      },
+    ],
+    "siteId": "renens",
+    "within": {
+      "bike": {
+        "m30": 61.6,
+        "m45": 71.5,
+        "m60": 77.2,
+      },
+      "car": {
+        "m30": 77.6,
+        "m45": 97,
+        "m60": 100,
+      },
+      "pt": {
+        "m30": 44.1,
+        "m45": 66.9,
+        "m60": 78.3,
+      },
+    },
+  },
+  "scope3": [
+    {
+      "coverage": {
+        "extrapolatedPct": 54.6,
+        "modelledPct": 0,
+        "surveyedPct": 45.4,
+      },
+      "days": 71847,
+      "factor": {
+        "gPerPkm": 285.25,
+        "key": "car",
+        "version": "mobitool-Faktoren v3.1 (2025-04-08)",
+      },
+      "method": "distance-based",
+      "mode": "car",
+      "personKm": 1908615,
+      "siteId": "lausanne-hq",
+      "tCo2e": 544.42,
+    },
+    {
+      "coverage": {
+        "extrapolatedPct": 57,
+        "modelledPct": 0,
+        "surveyedPct": 43,
+      },
+      "days": 3273,
+      "factor": {
+        "gPerPkm": 149.14,
+        "key": "car/2",
+        "version": "mobitool-Faktoren v3.1 (2025-04-08)",
+      },
+      "method": "distance-based",
+      "mode": "carpool",
+      "personKm": 191258,
+      "siteId": "lausanne-hq",
+      "tCo2e": 28.52,
+    },
+    {
+      "coverage": {
+        "extrapolatedPct": 52.7,
+        "modelledPct": 0,
+        "surveyedPct": 47.3,
+      },
+      "days": 76059,
+      "factor": {
+        "gPerPkm": 33.19,
+        "key": "rail_regional 80% + bus_city 20%",
+        "version": "mobitool-Faktoren v3.1 (2025-04-08)",
+      },
+      "method": "distance-based",
+      "mode": "pt",
+      "personKm": 1280988,
+      "siteId": "lausanne-hq",
+      "tCo2e": 42.52,
+    },
+    {
+      "coverage": {
+        "extrapolatedPct": 52.6,
+        "modelledPct": 0,
+        "surveyedPct": 47.4,
+      },
+      "days": 2228,
+      "factor": {
+        "gPerPkm": 11.33,
+        "key": "ebike",
+        "version": "mobitool-Faktoren v3.1 (2025-04-08)",
+      },
+      "method": "distance-based",
+      "mode": "ebike",
+      "personKm": 15880,
+      "siteId": "lausanne-hq",
+      "tCo2e": 0.18,
+    },
+    {
+      "coverage": {
+        "extrapolatedPct": 52.6,
+        "modelledPct": 0,
+        "surveyedPct": 47.4,
+      },
+      "days": 1393,
+      "factor": {
+        "gPerPkm": 5.58,
+        "key": "bike",
+        "version": "mobitool-Faktoren v3.1 (2025-04-08)",
+      },
+      "method": "distance-based",
+      "mode": "bike",
+      "personKm": 11122,
+      "siteId": "lausanne-hq",
+      "tCo2e": 0.06,
+    },
+    {
+      "coverage": {
+        "extrapolatedPct": 53.7,
+        "modelledPct": 0,
+        "surveyedPct": 46.3,
+      },
+      "days": 13675,
+      "factor": {
+        "gPerPkm": 0,
+        "key": "none",
+        "version": "mobitool-Faktoren v3.1 (2025-04-08)",
+      },
+      "method": "distance-based",
+      "mode": "telework",
+      "personKm": 0,
+      "siteId": "lausanne-hq",
+      "tCo2e": 0,
+    },
+    {
+      "coverage": {
+        "extrapolatedPct": 49.3,
+        "modelledPct": 0,
+        "surveyedPct": 50.7,
+      },
+      "days": 17722,
+      "factor": {
+        "gPerPkm": 267.46,
+        "key": "car",
+        "version": "mobitool-Faktoren v3.1 (2025-04-08)",
+      },
+      "method": "distance-based",
+      "mode": "car",
+      "personKm": 481935,
+      "siteId": "renens",
+      "tCo2e": 128.9,
+    },
+    {
+      "coverage": {
+        "extrapolatedPct": 38,
+        "modelledPct": 0,
+        "surveyedPct": 62,
+      },
+      "days": 1348,
+      "factor": {
+        "gPerPkm": 149.14,
+        "key": "car/2",
+        "version": "mobitool-Faktoren v3.1 (2025-04-08)",
+      },
+      "method": "distance-based",
+      "mode": "carpool",
+      "personKm": 58048,
+      "siteId": "renens",
+      "tCo2e": 8.66,
+    },
+    {
+      "coverage": {
+        "extrapolatedPct": 49.5,
+        "modelledPct": 0,
+        "surveyedPct": 50.5,
+      },
+      "days": 22147,
+      "factor": {
+        "gPerPkm": 33.19,
+        "key": "rail_regional 80% + bus_city 20%",
+        "version": "mobitool-Faktoren v3.1 (2025-04-08)",
+      },
+      "method": "distance-based",
+      "mode": "pt",
+      "personKm": 309750,
+      "siteId": "renens",
+      "tCo2e": 10.28,
+    },
+    {
+      "coverage": {
+        "extrapolatedPct": 72.1,
+        "modelledPct": 0,
+        "surveyedPct": 27.9,
+      },
+      "days": 1733,
+      "factor": {
+        "gPerPkm": 11.33,
+        "key": "ebike",
+        "version": "mobitool-Faktoren v3.1 (2025-04-08)",
+      },
+      "method": "distance-based",
+      "mode": "ebike",
+      "personKm": 15755,
+      "siteId": "renens",
+      "tCo2e": 0.18,
+    },
+    {
+      "coverage": {
+        "extrapolatedPct": 72.1,
+        "modelledPct": 0,
+        "surveyedPct": 27.9,
+      },
+      "days": 945,
+      "factor": {
+        "gPerPkm": 5.58,
+        "key": "bike",
+        "version": "mobitool-Faktoren v3.1 (2025-04-08)",
+      },
+      "method": "distance-based",
+      "mode": "bike",
+      "personKm": 8487,
+      "siteId": "renens",
+      "tCo2e": 0.05,
+    },
+    {
+      "coverage": {
+        "extrapolatedPct": 50.2,
+        "modelledPct": 0,
+        "surveyedPct": 49.8,
+      },
+      "days": 3625,
+      "factor": {
+        "gPerPkm": 0,
+        "key": "none",
+        "version": "mobitool-Faktoren v3.1 (2025-04-08)",
+      },
+      "method": "distance-based",
+      "mode": "telework",
+      "personKm": 0,
+      "siteId": "renens",
+      "tCo2e": 0,
+    },
+  ],
+}
+`;
