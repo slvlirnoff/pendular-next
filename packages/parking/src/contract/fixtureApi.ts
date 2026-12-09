@@ -54,10 +54,11 @@ import type {
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
-import { actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
+import { DECIDED, actionRefusal, isAppealable, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, addressOfLabel, type PinWithLabel } from './deskTask.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { crewShares } from '../engine/common.js';
+import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
 import { companyConfigOf, quotaRuleOf } from '../config.js';
@@ -563,7 +564,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       };
       const takeBack = (r: ParkingRequest) => {
         // Taken back from today: the last day held is yesterday (endedOn is inclusive).
-        state.grants.filter((g) => g.requestId === r.id && grantRunsOn(g, today())).forEach((g) => (g.endedOn = addDays(g.from > today() ? g.from : today(), -1)));
+        // A subsidy or a budget ends today, never before it started (R2, A9-04); a space still ends yesterday.
+        state.grants.filter((g) => g.requestId === r.id && (grantRunsOn(g, today()) || g.from > today())).forEach((g) => (g.endedOn = g.kind === 'permit' || g.kind === 'carpoolPermit' ? addDays(g.from > today() ? g.from : today(), -1) : lastDayHeld(g, today())));
         state.bookings.filter((x) => x.requestId === r.id && x.date >= today()).forEach((x) => (x.status = 'cancelled'));
       };
       const decide = (r: ParkingRequest, outcome: 'granted' | 'refused' | 'waitlisted', sentence: Localized) => {
@@ -594,9 +596,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         let text: TextRef = doneText(a);
         let logged = false;
         switch (a) {
-          case 'grant': check(r, true); r.inbox = []; give(r); decide(r, 'granted', reason ? L(`Granted: ${reason}`, `Accordé : ${reason}`) : L('Granted by the mobility desk.', 'Accordé par le bureau de la mobilité.')); break;
-          case 'refuse': check(r, false); r.inbox = []; decide(r, 'refused', L(`Not granted: ${reason}`, `Pas accordé : ${reason}`)); takeBack(r); break;
-          case 'waitlist': r.inbox = []; decide(r, 'waitlisted', reason ? L(`On the waitlist: ${reason}`, `En liste d’attente : ${reason}`) : L('On the waitlist.', 'En liste d’attente.')); break;
+          case 'grant': check(r, true); r.inbox = []; give(r); decide(r, 'granted', DECIDED.granted); break;
+          case 'refuse': check(r, false); r.inbox = []; decide(r, 'refused', refusedSentence(r, a, today())); takeBack(r); break;
+          case 'waitlist': r.inbox = []; decide(r, 'waitlisted', DECIDED.waitlisted); break;
           case 'askDocument':
             if (r.status !== 'granted') r.status = 'needsCheck';
             if (!r.inbox.includes('proofToCheck') && !r.inbox.includes('spotCheck')) r.inbox = [...r.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck'];
@@ -609,7 +611,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
             if (v === 'decide' && !isPermitOffer(o)) {
               r.inbox = [];
               give(r);
-              decide(r, 'granted', L('Granted: your document is checked.', 'Accordé : votre justificatif est vérifié.'));
+              decide(r, 'granted', DECIDED.grantedProofOk);
               text = doneText(a, 'granted');
             } else text = doneText(a, v);
             break;
@@ -623,16 +625,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
               text = doneText(a, 'round');
             } else {
               r.inbox = [];
-              decide(r, 'refused', L(`Not granted: ${reason}`, `Pas accordé : ${reason}`));
+              decide(r, 'refused', refusedSentence(r, a));
               takeBack(r);
               text = doneText(a, 'refused');
             }
             break;
           }
           case 'receiptOk': check(r, true); drop('spotCheck'); break;
-          case 'withdraw': check(r, false); r.inbox = []; decide(r, 'refused', L(`Not granted: ${reason}`, `Pas accordé : ${reason}`)); takeBack(r); break;
+          case 'withdraw': check(r, false); r.inbox = []; decide(r, 'refused', refusedSentence(r, a, today())); takeBack(r); break;
           case 'upholdAppeal': {
             if (r.appeal) Object.assign(r.appeal, { outcome: 'upheld', decidedAt: now });
+            check(r, true);
             drop('appeal');
             if (holds(r)) {
               r.status = 'granted';
@@ -641,7 +644,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
             }
             if (!isPermitOffer(o)) {
               give(r);
-              decide(r, 'granted', L('Granted on appeal.', 'Accordé sur recours.'));
+              decide(r, 'granted', DECIDED.grantedOnAppeal);
               text = doneText(a, 'granted');
               break;
             }
@@ -653,10 +656,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
             if (res.poolId && cap.carParkId) {
               const cpName = company.carParks.find((x) => x.id === cap.carParkId)?.name ?? cap.carParkId;
               state.grants.push({ id: `G-${r.id}-appeal`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind: 'permit', carParkId: cap.carParkId, poolId: res.poolId, from, to: p.to });
-              decide(r, 'granted', L(`Granted on appeal: a reserve space at ${cpName}.`, `Accordé sur recours : une place de réserve à ${cpName}.`));
+              decide(r, 'granted', DECIDED.reserve(cpName));
               text = doneText(a, 'reserve', { carPark: cpName });
             } else {
-              const sentence = L('Appeal upheld: no reserve space is free, you are first on the waitlist.', 'Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.');
+              const sentence = DECIDED.appealTop;
               const top = topOfWaitlist(r, state.requests, sentence);
               for (const x of top.shifted) Object.assign(state.requests.find((y) => y.id === x.id)!, x);
               const ri = state.rounds.findIndex((x) => x.id === r.roundId);
@@ -669,11 +672,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
           }
           case 'rejectAppeal': {
             if (r.appeal) Object.assign(r.appeal, { outcome: 'rejected', decidedAt: now });
+            // Read, not judged valid (as the API).
+            r.proofs = r.proofs.map((p) => (p.checkedAt ? p : { ...p, checkedAt: now, checkedBy: by }));
             drop('appeal');
             const round = r.roundId ? state.rounds.find((x) => x.id === r.roundId) : undefined;
             const st = statusAfterRejectedAppeal(r, holds(r), !!round && round.status !== 'published');
             if (st === 'submitted') r.status = st;
-            else decide(r, st, L(`Appeal not upheld: ${reason}`, `Recours rejeté : ${reason}`));
+            else decide(r, st, DECIDED.stands(r));
             break;
           }
           case 'allowOverQuota':
@@ -691,13 +696,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
             if (open.length) text = doneText(a, 'partly', { n: days.length, left: open.length });
             else if (!allowed.length) {
               r.inbox = [];
-              decide(r, 'refused', L(`Not granted: ${reason ?? 'over the monthly quota'}`, `Pas accordé : ${reason ?? 'au-delà du quota mensuel'}`));
-              if (!r.decision!.reason) r.decision!.reason = 'over the monthly quota';
+              decide(r, 'refused', DECIDED.overQuota);
               text = doneText(a, 'refused', { n: days.length });
             } else {
               drop('quota');
-              const also = refusedDays.length ? [` Refused: ${refusedDays.join(', ')}.`, ` Refusé : ${refusedDays.join(', ')}.`] : ['', ''];
-              decide(r, 'granted', L(`Granted: ${allowed.join(', ')}.${also[0]}`, `Accordé : ${allowed.join(', ')}.${also[1]}`));
+              decide(r, 'granted', refusedDays.length ? DECIDED.daysSome(allowed, refusedDays) : DECIDED.days(allowed));
               text = doneText(a, undefined, { n: days.length });
             }
             r.history[r.history.length - 1]!.status = r.status;
@@ -717,11 +720,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
           }
           case 'fixAddress': {
             const e = empById.get(r.employeeId)!;
-            e.home = { ...e.home, location: b.location!, quality: 'exact', geocoder: 'desk' };
-            let v: 'round' | 'decide' | 'stays' = 'stays';
+            const pin = b.location as PinWithLabel;
+            e.home = { ...e.home, ...(addressOfLabel(pin.label) ?? {}), location: { lat: pin.lat, lon: pin.lon }, quality: 'exact', geocoder: 'desk' };
+            let v: string = 'stays';
+            // Every request waiting on the address goes where its offer says (R2): a yearly permit back to its round, original date kept.
             for (const x of state.requests.filter((y) => y.employeeId === e.id && y.inbox.includes('addressFailed'))) {
-              x.inbox = x.inbox.filter((y) => y !== 'addressFailed');
-              const s = settle(x);
+              x.inbox = x.inbox.filter((y) => y !== 'addressFailed' && y !== 'manualProcess');
+              const back = offerById.get(x.offerId)?.process === 'tieredRound' && !['granted', 'refused', 'waitlisted'].includes(x.status) ? backToRound(x, state.rounds) : null;
+              const s = back ? (Object.assign(x, back), back.inbox.length ? 'stays' : 'round') : settle(x);
               if (x.id === r.id) v = s;
             }
             text = doneText(a, v);
@@ -1177,26 +1183,39 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
           if (o.process === 'instant') held.endedOn = switchFrom.endsOn;
         }
       }
+      // The same routing as the API (R2): where the request goes decides its status and inbox.
+      const route = routeOf(o);
+      const proofsIn = ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id));
+      const routed: Pick<ParkingRequest, 'status' | 'inbox'> & { dueOn?: IsoDate } =
+        route === 'partners' ? { status: 'needsCheck', inbox: ['carpoolPartner'] }
+        : route === 'instant' || route === 'instantSpotCheck' ? { status: 'granted', inbox: [] }
+        : route === 'deskChecksFirst' ? { status: 'needsCheck', inbox: ['proofToCheck'], dueOn: [1, 2, 3, 4, 5].reduce((d) => nextWorkingDay(d), today()) }
+        : route === 'deskReview' ? { status: 'needsCheck', inbox: proofsIn.length ? ['manualProcess', 'proofToCheck'] : ['manualProcess'], dueOn: [1, 2, 3, 4, 5].reduce((d) => nextWorkingDay(d), today()) }
+        : { status: 'submitted', inbox: proofsIn.length ? ['proofToCheck'] : [] };
+      // A bike subsidy covers three years from the invoice date (A9-02).
+      const inv = o.type === 'bikeSubsidy' ? invoiceOf(proofsIn) : undefined;
+      const period = o.type === 'bikeSubsidy' ? oneOffPeriod(o, inv?.documentDate, today()) : c.body.period;
       const r: ParkingRequest = {
         id: nid('R'),
         employeeId: e.id,
         offerId: o.id,
-        status: o.type === 'carpool' ? 'needsCheck' : o.process === 'instant' ? 'granted' : o.process === 'deskReview' ? 'needsCheck' : 'submitted',
+        status: routed.status,
+        ...(routed.dueOn ? { dueOn: routed.dueOn } : {}),
         createdAt: now,
-        ...(c.body.period ? { period: c.body.period } : {}),
+        ...(period ? { period } : {}),
         ...(c.body.dates ? { dates: c.body.dates } : {}),
         ...(c.body.part ? { part: c.body.part } : {}),
         ...(c.body.slotId ? { slotId: c.body.slotId } : {}),
         ...(c.body.carParkId ? { carParkId: c.body.carParkId } : {}),
         offerVersion: o.version ?? 1,
         declared: c.body.declared ?? {},
-        proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)),
+        proofs: proofsIn,
         ...(c.body.carpoolPartnerIds ? { carpool: { partners: c.body.carpoolPartnerIds.map((id: string) => ({ employeeId: id, confirmed: false })) } } : {}),
         ...(c.body.plate ? { plate: c.body.plate } : {}),
         ...(c.body.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
         ...(switchFrom ? { switchFrom } : {}),
         ...(late && o.process === 'tieredRound' ? { late: true, status: 'waitlisted' as const } : {}),
-        inbox: o.type === 'carpool' ? ['carpoolPartner'] : o.process === 'deskReview' || (c.body.proofs?.length ?? 0) > 0 ? ['proofToCheck'] : [],
+        inbox: routed.inbox,
         history: [{ at: now, by: e.id, kind: 'submitted' }],
       };
       state.requests.push(r);
@@ -1370,6 +1389,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const r = reqById(c.params.id!);
       if (r.employeeId !== e.id) notFound(`request ${r.id}`);
       if (r.dates?.length) throw new HttpError(409, 'notAppealable', 'A day request cannot be appealed: book another day');
+      if (!isAppealable(offerById.get(r.offerId)!)) throw new HttpError(409, 'notAppealable', 'This offer has no appeal: ask again instead');
       if (r.late || (r.placement?.tierId === null && r.placement.key === '–')) throw new HttpError(409, 'notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
       r.appeal = { at: now, text: c.body.text, proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)) };
       r.status = 'needsCheck';

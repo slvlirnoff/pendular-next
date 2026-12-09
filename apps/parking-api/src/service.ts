@@ -28,6 +28,7 @@ import type { Store } from './store/store.js';
 import type { FileBlobs } from './files/blobs.js';
 import type { CommuteSource, Geocoder } from './sources.js';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
+import { lastDayHeld } from '@pareto/parking';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay } from './util.js';
 
 export class HttpError extends Error {
@@ -265,11 +266,14 @@ export class Service {
   }
 
   /** Gives back what a request holds from today: permits end, future days are cancelled, waitlists move up. */
-  takeBack(r: ParkingRequest): void {
+  takeBack(r: ParkingRequest, opts: { byDesk?: boolean } = {}): void {
     const today = this.today();
     for (const g of this.grantsOf(r.employeeId).filter((x) => x.requestId === r.id && !x.endedOn && x.to >= today)) {
       // Given back from today: the last day held is yesterday (never, for a grant not started yet).
-      this.db.put('grants', { ...g, endedOn: addDays(g.from > today ? g.from : today, -1) });
+      // Withdrawn by the desk, a subsidy or a budget ends today, never before it started (R2, A9-04);
+      // a space is handed to the waitlist today, so it still ends yesterday.
+      const endedOn = opts.byDesk && !isPermitGrant(g) ? lastDayHeld(g, today) : addDays(g.from > today ? g.from : today, -1);
+      this.db.put('grants', { ...g, endedOn });
       if (isPermitGrant(g) && g.carParkId) this.promote({ carParkId: g.carParkId, ...(g.poolId ? { poolId: g.poolId } : {}) });
     }
     for (const b of this.bookingsOf(r.employeeId).filter((x) => x.requestId === r.id && x.date >= today && x.status !== 'cancelled')) {

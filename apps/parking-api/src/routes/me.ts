@@ -1,5 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
-import { offerWindow, splitOverQuota } from '@pareto/parking/contract';
+import { isAppealable, offerWindow, splitOverQuota } from '@pareto/parking/contract';
 import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, DayPart, Employee, EmployeeId, IsoDate, MainMode, Offer, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -215,6 +215,8 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
   if (b.carParkId && !offer.carParkIds.includes(b.carParkId)) badRequest(`${b.carParkId} is not a car park of this offer`);
   if (b.part && !PARTS.includes(b.part)) badRequest('part is full, am, pm or shift');
   checkPartners(svc, e, b.carpoolPartnerIds);
+  // A bike subsidy covers `everyYears` years from the invoice date, not the day it is asked (R2, A9-02).
+  if (offer.type === 'bikeSubsidy') b = { ...b, period: engine.oneOffPeriod(offer, engine.invoiceOf(b.proofs ?? [])?.documentDate, svc.today()) };
   if (offer.type === 'carpool' && !b.carpoolPartnerIds?.length) badRequest('A carpool request needs at least one partner');
   // One live request per offer and period: a 2026 waitlist place does not block asking for 2027.
   const nextYear = Number(svc.today().slice(0, 4)) + 1;
@@ -279,7 +281,8 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
     }
     return svc.db.put('requests', { ...base, roundId: round.id, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
   }
-  const res = offer.process === 'instant' ? engine.runInstant(r, svc.ctx([r])) : offer.process === 'firstCome' ? engine.runFirstCome(r, svc.ctx([r])) : engine.runDeskReview(r, svc.ctx([r]));
+  // One routing function (R2): instant, instant with a spot check, the desk checking the document first, desk review, first come.
+  const res = engine.runRoute(r, svc.ctx([r]));
   return svc.apply(res, e.id);
 }
 
@@ -598,6 +601,7 @@ export const meRoutes: Handlers = {
     if (r.appeal) conflict('alreadyAppealed', 'A request can be appealed once');
     // An appeal is against a published decision on a period: not a day, nor a late request (end of the waitlist by rule).
     if (r.dates?.length) conflict('notAppealable', 'A day request cannot be appealed: book another day');
+    if (!isAppealable(svc.offer(r.offerId))) conflict('notAppealable', 'This offer has no appeal: ask again instead');
     if (isLate(r)) conflict('notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
     const proofs = proofsFrom(svc, e, body.proofs, (i) => `${r.id}-A${i + 1}`);
     return svc.db.put('requests', { ...r, appeal: { at: svc.now, text: body.text.trim(), proofs }, proofs: [...r.proofs, ...proofs], status: 'needsCheck', inbox: ['appeal'], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: 'needsCheck' }] });
