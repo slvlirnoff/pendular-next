@@ -36,7 +36,7 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
   },
   {
     // T18: messages on a request (no employee id on the document: the request names the person).
-    id: '006_messages',
+    id: '007_messages',
     sql: ['create table if not exists parking.messages (id text primary key, employee_id text, doc jsonb not null)', 'create index if not exists messages_employee on parking.messages (employee_id)'].join(';\n'),
   },
 ];
