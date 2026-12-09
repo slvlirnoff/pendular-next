@@ -4,7 +4,8 @@
  * (subsidy, release credit). Permits and subsidies are prorated by the days they run in the month.
  */
 import type { Employee, IsoMonth, LedgerKind, LedgerLine, Offer, OfferType, PayrollRow } from '../types.js';
-import { chf, isPermit, offerFor, partsOf } from './common.js';
+import { chf, isPermit, offerFor } from './common.js';
+import { priceOf, slotFor, slotWithin, weightOf } from './slots.js';
 import type { ProcessContext } from './context.js';
 import { daysInMonth, firstOfMonth, lastOfMonth, monthOf, overlapDays } from './dates.js';
 import { fmtChf } from '../format.js';
@@ -14,10 +15,6 @@ const SUBSIDY_KIND: Partial<Record<OfferType, LedgerKind>> = {
   bikeSubsidy: 'bikeSubsidy',
   mobilityBudget: 'mobilityBudget',
 };
-
-function dayShare(parts: number): number {
-  return parts === 2 ? 1 : 0.5;
-}
 
 /**
  * Ledger lines of a month: permit fees (prorated), occasional days and half days, visitor days
@@ -78,10 +75,9 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
     if (isVisitor && billing === 'notTracked') continue;
     const base = isVisitor ? visitor : occasional;
     const offer = base ? offerFor(ctx, { offerId: base.id, offerVersion: versionOf(b) }) : undefined;
-    const price = isVisitor && billing === 'free' ? 0 : (offer?.price?.byCarPark?.[b.carParkId] ?? offer?.price?.chf ?? 0);
-    // A price per half day counts each half booked; a price per day is halved for a half day.
-    const halves = partsOf(b.part).length;
-    const amount = chf(offer?.price?.unit === 'halfDay' ? price * halves : price * dayShare(halves));
+    // T6: the slot's own price, else the day price times the slot's weight (a half day 0.5).
+    const slot = slotFor(ctx.config, b);
+    const amount = isVisitor && billing === 'free' ? 0 : chf(priceOf(offer, b.carParkId, slot) ?? 0);
     if (amount === 0 && !(isVisitor && billing === 'free')) continue;
     lines.push({
       month,
@@ -90,7 +86,7 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
       ...(isVisitor ? {} : { employeeId: b.employeeId }),
       costCentre: cc(b.employeeId),
       ref: b.id,
-      basis: `${b.date} ${b.part}${isVisitor && billing === 'free' ? ', free' : ''}`,
+      basis: `${b.date} ${slot.label.en ?? slot.id}${isVisitor && billing === 'free' ? ', free' : ''}`,
     });
   }
 
@@ -100,13 +96,14 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
     if (monthOf(r.date) !== month || r.undoneAt) continue;
     const onlyRebooked = ctx.config.releaseCredit.onlyWhenRebooked;
     if (onlyRebooked && !r.rebookedBy) continue;
-    // Credited for the half days actually reused when the credit depends on a rebooking.
+    // T6: credit times the weight of the slot released; when the credit depends on a rebooking,
+    // of what was reused (the booking's slot when it lies inside the release).
     const reb = r.rebookedBy ? bookingById.get(r.rebookedBy) : undefined;
-    const halves = onlyRebooked && reb ? partsOf(r.part).filter((p) => partsOf(reb.part).includes(p)).length : partsOf(r.part).length;
-    if (halves === 0) continue;
-    const amount = chf(credit * dayShare(halves));
+    const weight = onlyRebooked && reb && slotWithin(ctx.config, reb, r) ? Math.min(weightOf(ctx.config, reb), weightOf(ctx.config, r)) : weightOf(ctx.config, r);
+    const amount = chf(credit * weight);
     if (amount === 0) continue;
-    lines.push({ month, kind: 'releaseCredit', chf: -amount, employeeId: r.employeeId, costCentre: cc(r.employeeId), ref: r.id, basis: `${r.date} ${r.part}${r.rebookedBy ? ', rebooked' : ''}` });
+    const label = slotFor(ctx.config, r);
+    lines.push({ month, kind: 'releaseCredit', chf: -amount, employeeId: r.employeeId, costCentre: cc(r.employeeId), ref: r.id, basis: `${r.date} ${label.label.en ?? label.id}${r.rebookedBy ? ', rebooked' : ''}` });
   }
   return lines;
 }

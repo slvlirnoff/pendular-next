@@ -8,7 +8,7 @@ import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, FINDER_IDS, FINDER_NAMES, f
 import { type Service, badRequest, isPermitGrant, notFound, dateParam, yearParam } from '../service.js';
 import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
-import { fmtChf } from '@pareto/parking';
+import { fmtChf, fullSlot, slotFor, slotWithin } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
@@ -21,15 +21,17 @@ type GateRowTimed = GateRow & { arrival: string | null; leaves: string | null };
  * the same person for the same slot (B11-01, duplicate rows) is not listed twice.
  */
 function gate(svc: Service, carParkId: string, date: string): GateRowTimed[] {
-  const releasedGrants = new Set(svc.db.all('releases').filter((r) => r.date === date && r.carParkId === carParkId && !r.undoneAt && r.part === 'full').map((r) => r.grantId));
+  // A permit released for its whole day is off the list (a partial release keeps the holder for the rest, T6).
+  const full = fullSlot(svc.config);
+  const releasedGrants = new Set(svc.db.all('releases').filter((r) => r.date === date && r.carParkId === carParkId && !r.undoneAt && slotWithin(svc.config, { slotId: full.id }, r)).map((r) => r.grantId));
   const pools = new Map(svc.db.all('pools').map((p) => [p.id, p]));
   const plateOf = (emp: string, requestId?: string) => (requestId ? svc.db.get('requests', requestId)?.plate : undefined) ?? svc.employee(emp).declared.plates?.[0] ?? null;
   const cp = svc.db.get('carParks', carParkId);
   const site = cp ? svc.db.meta.sites.find((s) => s.id === cp.siteId) : undefined;
-  const slots = cp?.slotTypes ?? site?.slotTypes ?? svc.db.meta.company.slotTypes ?? [];
   const times = (e: Employee, part: DayPart, slotId?: string): { arrival: string | null; leaves: string | null } => {
-    const slot = slotId ? slots.find((x) => x.id === slotId) : undefined;
-    if (slot && slot.kind !== 'full') return { arrival: slot.from, leaves: slot.to };
+    // T6: a booked slot other than the full day gives its own times.
+    const slot = slotId ? slotFor(svc.config, { slotId }) : undefined;
+    if (slot && slot.id !== full.id) return { arrival: slot.from, leaves: slot.to };
     const start = startOf(e, svc.db.meta.sites);
     const shift = e.workPattern.shiftId ? site?.shifts.find((x) => x.id === e.workPattern.shiftId) : undefined;
     const end = shift?.end ?? e.workPattern.end;
@@ -339,23 +341,22 @@ function parkingStats(svc: Service, year: number, siteId?: string): ParkingStats
   const permitsNow = svc.db.all('grants').filter((g) => isPermitGrant(g) && activeOn(g, to));
   const weekday = new Map<Weekday, { used: number; cap: number }>();
   const byCarPark = parks.map((cp) => {
-    // Per working day: spaces held or booked over spaces, the busier half day.
-    const perDay = new Map<string, { am: [number, number]; pm: [number, number] }>();
+    // Per working day and time segment (T6): spaces held or booked over spaces; the day is its busiest segment.
+    const perDay = new Map<string, Map<string, [number, number]>>();
     for (const c of from <= to ? engine.occupancy(cp.id, from, to, svc.ctx()) : []) {
-      if (!svc.holidays.isWorkingDay(c.date)) continue;
-      const d = perDay.get(c.date) ?? { am: [0, 0], pm: [0, 0] };
-      // A shift counts in the half day it mostly falls in (guess: the morning).
-      const parts: ('am' | 'pm')[] = c.part === 'full' ? ['am', 'pm'] : c.part === 'pm' ? ['pm'] : ['am'];
-      for (const p of parts) {
-        d[p][0] += c.granted + c.booked;
-        d[p][1] += c.capacity;
-      }
+      if (!svc.holidays.isWorkingDay(c.date) || c.part === 'full') continue;
+      const d = perDay.get(c.date) ?? new Map<string, [number, number]>();
+      const x = d.get(c.part) ?? [0, 0];
+      x[0] += c.granted + c.booked;
+      x[1] += c.capacity;
+      d.set(c.part, x);
       perDay.set(c.date, d);
     }
     const shares: number[] = [];
     for (const [date, d] of perDay) {
-      const used = Math.max(d.am[0], d.pm[0]);
-      const cap = Math.max(d.am[1], d.pm[1]) || cp.totalSpaces;
+      const segs = [...d.values()];
+      const used = Math.max(0, ...segs.map((x) => x[0]));
+      const cap = Math.max(0, ...segs.map((x) => x[1])) || cp.totalSpaces;
       shares.push(used / cap);
       const wd = WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()]!;
       const w = weekday.get(wd) ?? { used: 0, cap: 0 };

@@ -100,7 +100,7 @@ describe('seed: a year of history', () => {
     expect(fin.body.holders.find((h: { kind: string }) => h.kind === 'PT subsidy').changeYear).toBeGreaterThan(0);
 
     const july = await call('GET', '/api/occupancy?carParkId=lhq-garage&from=2026-07-06&to=2026-07-10');
-    const yearly = july.body.cells.filter((c: { poolId: string; part?: string }) => c.poolId === 'lhq-garage-yearly' && c.part === 'am');
+    const yearly = july.body.cells.filter((c: { poolId: string; part?: string }) => c.poolId === 'lhq-garage-yearly' && c.part === '07:00-13:00');
     expect(yearly).toHaveLength(5);
     // A released space counts once (R4): released in the yearly pool, lent to the occasional pool.
     expect(yearly.every((c: { released: number; booked: number }) => c.released > 30 && c.booked === 0)).toBe(true);
@@ -109,7 +109,7 @@ describe('seed: a year of history', () => {
     // The pools' capacities still add up to the car park's spaces, every half day.
     const company = (await call('GET', '/api/company')).body as { pools: { carParkId: string; spaces: number }[] };
     const spaces = company.pools.filter((p) => p.carParkId === 'lhq-garage').reduce((a, p) => a + p.spaces, 0);
-    const am = cells.filter((x) => x.part === 'am' && x.date === '2026-07-06').reduce((a, x) => a + x.capacity, 0);
+    const am = cells.filter((x) => x.part === '07:00-13:00' && x.date === '2026-07-06').reduce((a, x) => a + x.capacity, 0);
     expect(am).toBe(spaces);
   });
 
@@ -179,7 +179,7 @@ describe('daily round and the demo clock', () => {
     const rel = await call<Release[]>('POST', '/api/me/releases', 'E-0002', { dates: ['2026-12-10'], part: 'full' });
     expect(rel.status).toBe(200);
     const released = (await call<{ releases?: unknown }>('GET', '/api/occupancy?carParkId=lhq-garage&from=2026-12-10&to=2026-12-10')).body as any;
-    expect(released.cells.find((c: { poolId: string }) => c.poolId === 'lhq-garage-yearly').released).toBeGreaterThan(0);
+    expect(released.cells.find((c: { poolId: string; part: string }) => c.poolId === 'lhq-garage-yearly' && c.part === 'full').released).toBeGreaterThan(0);
     if (waiting) {
       const theirs = await call<Booking[]>('GET', `/api/employees/${waiting.employeeId}`);
       expect(theirs.status).toBe(200);

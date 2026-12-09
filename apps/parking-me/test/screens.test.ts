@@ -75,7 +75,7 @@ describe('E4 book and release', () => {
     expect(quotaLeft({ quota: { perMonth: null, used: 2 } }, 3)).toBeNull();
     expect(shiftMonth('2026-12', 1)).toBe('2027-01');
     expect(shiftMonth('2027-01', -1)).toBe('2026-12');
-    expect(bookingChf(3, 8, 'am')).toBe(12);
+    expect(bookingChf(3, 4)).toBe(12);
   });
 
   it('groups a selection by mode: a released day is booked in booking mode, taken back in release mode', () => {

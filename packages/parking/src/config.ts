@@ -5,14 +5,39 @@
  * filled in for what a company left out; for a company file written before C1 it derives the
  * configuration from the older `company.settings`. Pure TS, no I/O.
  */
-import type { AppealOutcome, Company, CompanyConfig, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RuleField, SlotType, SpacePool } from './types.js';
+import { slotListProblems } from './engine/slots.js';
+import type { AppealOutcome, CarParkId, Site, Company, CompanyConfig, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RuleField, SlotType, SpacePool } from './types.js';
 
 /** Slots when a company names none: full day, morning, afternoon. */
 export const DEFAULT_SLOT_TYPES: SlotType[] = [
-  { id: 'full', kind: 'full', from: '07:00', to: '19:00', label: { fr: 'Journée', en: 'Full day', de: 'Ganzer Tag', it: 'Giornata intera' } },
-  { id: 'am', kind: 'am', from: '07:00', to: '13:00', label: { fr: 'Matin', en: 'Morning', de: 'Vormittag', it: 'Mattina' } },
-  { id: 'pm', kind: 'pm', from: '13:00', to: '19:00', label: { fr: 'Après-midi', en: 'Afternoon', de: 'Nachmittag', it: 'Pomeriggio' } },
+  { id: 'full', from: '07:00', to: '19:00', weight: 1, label: { fr: 'Journée', en: 'Full day', de: 'Ganzer Tag', it: 'Giornata intera' } },
+  { id: 'am', from: '07:00', to: '13:00', weight: 0.5, label: { fr: 'Matin', en: 'Morning', de: 'Vormittag', it: 'Mattina' } },
+  { id: 'pm', from: '13:00', to: '19:00', weight: 0.5, label: { fr: 'Après-midi', en: 'Afternoon', de: 'Nachmittag', it: 'Pomeriggio' } },
 ];
+
+/**
+ * Shift slots made from a site's shifts (T6): same id and hours, weight 1, limited to the car
+ * parks given. Onboarding (T16) and the demo generator use it; the company list keeps the result.
+ */
+export function shiftSlotsOf(sites: Pick<Site, 'shifts'>[], carParkIdsOf: (shiftId: string) => CarParkId[] | undefined = () => undefined): SlotType[] {
+  const out = new Map<string, SlotType>();
+  for (const site of sites)
+    for (const sh of site.shifts) {
+      if (out.has(sh.id)) continue;
+      const cps = carParkIdsOf(sh.id);
+      const name = sh.name as Partial<Record<'fr' | 'en' | 'de' | 'it', string>>;
+      out.set(sh.id, {
+        id: sh.id,
+        from: sh.start,
+        to: sh.end,
+        weight: 1,
+        shiftId: sh.id,
+        label: { fr: `Horaire ${(name.fr ?? sh.id).toLowerCase()}`, en: `${name.en ?? sh.id} shift`, de: `${name.de ?? name.en ?? sh.id}schicht`, it: `Turno ${(name.it ?? name.en ?? sh.id).toLowerCase()}` },
+        ...(cps ? { carParkIds: cps } : {}),
+      });
+    }
+  return [...out.values()];
+}
 
 /** Tool defaults: what a company gets when onboarding leaves a value out. */
 export const TOOL_DEFAULTS = {
@@ -33,6 +58,7 @@ export const TOOL_DEFAULTS = {
   visitor: { billing: 'hostCostCentre' },
   reducedMobility: { source: 'declaredProof', dedicatedSpaces: true },
   timezone: 'Europe/Zurich',
+  release: { partial: true, splitOnRebook: true },
 } as const;
 
 /** Where each value of a configuration comes from, for the desk's read-only page (C1). */
@@ -61,6 +87,9 @@ function withDefaults(c: CompanyConfig): CompanyConfig {
     holidayCalendar: { ...c.holidayCalendar },
     shuttle: c.shuttle ?? { ...TOOL_DEFAULTS.shuttle },
     geocoders: c.geocoders ?? [...TOOL_DEFAULTS.geocoders],
+    slotTypes: c.slotTypes?.length ? c.slotTypes.map((x) => ({ ...x, weight: typeof x.weight === 'number' && x.weight > 0 ? x.weight : 1 })) : DEFAULT_SLOT_TYPES,
+    release: { ...TOOL_DEFAULTS.release, ...c.release },
+    shiftSlotsOpenToAll: c.shiftSlotsOpenToAll ?? false,
   };
 }
 
@@ -71,7 +100,8 @@ function fromSettings(company: Company): CompanyConfig {
     exclusionZone: { ...(s.exclusionZone ?? { maxKm: 0, maxPtMin: 0 }) },
     reducedMobility: { ...t.reducedMobility },
     hrFields: {},
-    slotTypes: company.slotTypes ?? DEFAULT_SLOT_TYPES,
+    slotTypes: DEFAULT_SLOT_TYPES,
+    release: { partial: true, splitOnRebook: true },
     visitor: { ...t.visitor },
     releaseCredit: { chf: s.releaseCreditChf ?? 0, onlyWhenRebooked: s.releaseCreditOnlyWhenRebooked ?? false },
     carpool: {
@@ -139,7 +169,8 @@ export function companyConfigProblems(c: CompanyConfig): string[] {
   if (c.carpool && c.carpool.discountPct === undefined && c.carpool.driverPriceChf === undefined) out.push('carpool needs discountPct or driverPriceChf');
   if (!['lottery', 'seniority'].includes(c.tieBreak)) out.push('tieBreak must be lottery or seniority');
   if (!Array.isArray(c.workdays) || c.workdays.length === 0) out.push('workdays must name at least one day');
-  if (!Array.isArray(c.slotTypes) || c.slotTypes.length === 0) out.push('slotTypes must name at least one slot');
+  out.push(...slotListProblems(c.slotTypes));
+  if (c.release !== undefined && (typeof c.release?.partial !== 'boolean' || typeof c.release?.splitOnRebook !== 'boolean')) out.push('release needs partial and splitOnRebook, true or false');
   if (!(c.deskReviewWorkingDays >= 1)) out.push('deskReviewWorkingDays must be 1 or more');
   if (!Array.isArray(c.quotaGroups)) out.push('quotaGroups must be a list');
   return out;

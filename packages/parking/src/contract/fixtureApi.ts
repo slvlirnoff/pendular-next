@@ -71,6 +71,8 @@ import type { ProcessContext, ProcessResult } from '../engine/context.js';
 import type { CarpoolCrew } from '../types.js';
 import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js';
 import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
+import { bookableSlots, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotWithin, type SlotRef } from '../engine/slots.js';
+import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
 import { appealOf, companyConfigOf, offerOfType, offersWithConfig, quotaRuleOf } from '../config.js';
@@ -390,7 +392,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   };
   const occupancyCells = (carParkId: string, from: IsoDate, to: IsoDate): OccupancyCell[] => engineOccupancy(carParkId, from, to, occCtx());
   /** Spaces left to book: the same count on the desk's quota card and the employee's Book screen. */
-  const spacesLeft = (carParkIds: string[], date: IsoDate, part: DayPart = 'full') => freeSpaces(carParkIds, date, part, occCtx());
+  const spacesLeft = (carParkIds: string[], date: IsoDate, slot: SlotRef = {}) => freeSpaces(carParkIds, date, slot, occCtx());
 
   // --- inbox ----------------------------------------------------------------------------------
   const why = (r: ParkingRequest): string => {
@@ -487,7 +489,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       expectedActions: i.expectedActions,
       whatToCheck: i.whatToCheck,
       asked: i.asked,
-      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaRuleOf(o, companyConfigOf(company.company)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r.part ?? 'full') })) } : {}),
+      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaRuleOf(o, companyConfigOf(company.company)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r) })) } : {}),
       ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(r) } : {}),
     };
   };
@@ -741,7 +743,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           for (const d of days ?? r.dates!) {
             const pending = state.bookings.find((x) => x.requestId === r.id && x.date === d);
             if (pending) pending.status = 'granted';
-            else state.bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: cp ?? carParkFor(empById.get(r.employeeId)?.siteId), date: d, part: r.part ?? 'full', status: 'granted', requestId: r.id, createdAt: now, poolId: `${cp}-occasional` });
+            else state.bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: cp ?? carParkFor(empById.get(r.employeeId)?.siteId), date: d, ...slotFields(config(), slotIdOf(r)), status: 'granted', requestId: r.id, createdAt: now, poolId: `${cp}-occasional` });
           }
           return;
         }
@@ -1459,16 +1461,21 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const month = c.query.get('month') ?? today().slice(0, 7);
       const permit = activeGrants(e.id).find((g) => g.kind === 'permit');
       const cp = c.query.get('carParkId') ?? permit?.carParkId ?? carParkFor(e.siteId);
+      // T6, as the API: the slots this person can book here and the spaces left per slot.
+      const cpRow = company.carParks.find((x) => x.id === cp);
+      const { slots, view } = calendarSlots(config(), offerOfType(company.offers, 'occasional'), cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e);
       const days: CalendarDay[] = [];
       for (let d = `${month}-01`; d.startsWith(month); d = addDays(d, 1)) {
         const closed = isWeekend(d);
-        const left = closed || d < today() ? 0 : spacesLeft([cp], d);
+        const open = !(closed || d < today());
+        const perSlot = open ? leftOnDay(cp, d, slots, occCtx()) : undefined;
+        const left = perSlot?.left ?? 0;
         const rel = permit && state.releases.find((r) => r.grantId === permit.id && r.date === d && !r.undoneAt);
         const bk = state.bookings.find((b) => b.employeeId === e.id && b.date === d && b.status === 'granted' && !b.visitor);
         const asked = state.bookings.find((b) => b.employeeId === e.id && b.date === d && (b.status === 'requested' || b.status === 'waitlisted') && !b.visitor);
         days.push({
           date: d,
-          book: { state: closed ? 'closed' : d < today() ? 'past' : left > 0 ? 'free' : 'waitlist', left },
+          book: { state: closed ? 'closed' : d < today() ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(perSlot ? { leftBySlot: perSlot.leftBySlot } : {}) },
           mine: rel
             ? { state: 'released', releaseId: rel.id }
             : bk
@@ -1485,10 +1492,16 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const occRule = offerOfType(company.offers, 'occasional') ? quotaRuleOf(offerOfType(company.offers, 'occasional')!, config()) : undefined;
       const qUsed = quotaUsed(e.id, month);
       const qPer = occRule?.perMonth ?? null;
-      return { month, carParkId: cp, days, quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}) }, releaseCredit: { ...config().releaseCredit } };
+      return { month, carParkId: cp, days, quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}) }, releaseCredit: { ...config().releaseCredit }, ...view };
     },
     'POST /api/me/bookings': (c) => {
       const e = me(c);
+      // T6, as the API: the slot asked for (or the older part), only one the person can book there.
+      const cpRow = company.carParks.find((x) => x.id === c.body.carParkId);
+      const slotOffer = offerOfType(company.offers, c.body.visitor ? 'visitor' : 'occasional');
+      const slotId = c.body.slotId ?? slotIdOf(c.body);
+      if (!bookableSlots(config(), slotOffer, cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e).some((x) => x.id === slotId)) throw new HttpError(400, 'badRequest', `The slot ${slotId} is not sold at ${c.body.carParkId}`);
+      const fields = slotFields(config(), slotId);
       // R1, as the API: days over the monthly quota follow the offer's policy (strict: refused; desk approval: one Quota request).
       let asked = c.body.dates as string[];
       const over: string[] = [];
@@ -1509,12 +1522,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const deskOut: Booking[] = [];
       if (over.length && occ) {
         const id = nid('R');
-        const r: ParkingRequest = { id, employeeId: e.id, offerId: occ.id, status: 'needsCheck', createdAt: now, dates: over, part: c.body.part, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: ['quota'], dueOn: over[0]!, history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }], decision: { at: now, by: 'system', outcome: 'needsCheck', sentence: L(`Over your ${perMonth} days this month: the mobility desk decides.`, `Au-delà de vos ${perMonth} jours ce mois : le bureau de la mobilité décide.`) } };
+        const r: ParkingRequest = { id, employeeId: e.id, offerId: occ.id, status: 'needsCheck', createdAt: now, dates: over, ...fields, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: ['quota'], dueOn: over[0]!, history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }], decision: { at: now, by: 'system', outcome: 'needsCheck', sentence: L(`Over your ${perMonth} days this month: the mobility desk decides.`, `Au-delà de vos ${perMonth} jours ce mois : le bureau de la mobilité décide.`) } };
         state.requests.push(r);
-        for (const date of over) deskOut.push({ id: nid('B'), employeeId: e.id, carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-occasional`, date, part: c.body.part, status: 'requested', requestId: id, createdAt: now });
+        for (const date of over) deskOut.push({ id: nid('B'), employeeId: e.id, carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-occasional`, date, ...fields, status: 'requested', requestId: id, createdAt: now });
         state.bookings.push(...deskOut);
       }
-      const out: Booking[] = asked.map((date) => ({ id: nid('B'), employeeId: e.id, ...(c.body.visitor ? { visitor: c.body.visitor } : {}), carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-${c.body.visitor ? 'visitor' : 'occasional'}`, date, part: c.body.part, ...(c.body.slotId ? { slotId: c.body.slotId } : {}), status: 'requested', createdAt: now, decidedAt: dailyRunAt(date) }));
+      const out: Booking[] = asked.map((date) => ({ id: nid('B'), employeeId: e.id, ...(c.body.visitor ? { visitor: c.body.visitor } : {}), carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-${c.body.visitor ? 'visitor' : 'occasional'}`, date, ...fields, status: 'requested', createdAt: now, decidedAt: dailyRunAt(date) }));
       state.bookings.push(...out);
       return [...out, ...deskOut];
     },
@@ -1525,14 +1538,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       b.status = 'cancelled';
       // A4-08, as the API: a granted day goes to the first person waiting for it (the part fits), shown on the round.
       if (was === 'granted' && b.date >= today()) {
-        const fits = (p: Booking['part'] | undefined) => (b.part === 'full' || (p ?? 'full') === b.part);
+        // T6: the waiting request's slot lies inside the freed one.
         const next = state.requests
-          .filter((r) => r.status === 'waitlisted' && r.dates?.includes(b.date) && (!r.carParkId || r.carParkId === b.carParkId) && fits(r.part))
+          .filter((r) => r.status === 'waitlisted' && r.dates?.includes(b.date) && (!r.carParkId || r.carParkId === b.carParkId) && slotWithin(config(), r, b))
           .sort((x, y) => (x.placement?.rank ?? 1e9) - (y.placement?.rank ?? 1e9) || x.createdAt.localeCompare(y.createdAt))[0];
         if (next) {
           const pending = state.bookings.find((x) => x.requestId === next.id && x.date === b.date && x.status !== 'cancelled');
           if (pending) pending.status = 'granted';
-          else state.bookings.push({ id: `B-${next.id}-${b.date}`, employeeId: next.employeeId, carParkId: b.carParkId, date: b.date, part: next.part ?? 'full', status: 'granted', requestId: next.id, createdAt: now, ...(b.poolId ? { poolId: b.poolId } : {}) });
+          else state.bookings.push({ id: `B-${next.id}-${b.date}`, employeeId: next.employeeId, carParkId: b.carParkId, date: b.date, ...slotFields(config(), slotIdOf(next)), status: 'granted', requestId: next.id, createdAt: now, ...(b.poolId ? { poolId: b.poolId } : {}) });
           next.status = 'granted';
           next.decision = { at: now, by: 'system', outcome: 'granted', sentence: L('A space came free: granted from the waitlist.', 'Une place s’est libérée : accordée depuis la liste d’attente.') };
           const ri = state.rounds.findIndex((x) => x.id === next.roundId);
@@ -1544,7 +1557,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'POST /api/me/releases': (c) => {
       const e = me(c);
       const permit = activeGrants(e.id).find((g) => g.kind === 'permit') ?? notFound('permit');
-      const out: Release[] = (c.body.dates as string[]).map((date) => ({ id: nid('L'), grantId: permit.id, employeeId: e.id, carParkId: permit.carParkId!, date, part: c.body.part, createdAt: now }));
+      // T6, as the API: one slot only when the company allows partial releases.
+      const slotId = c.body.slotId ?? slotIdOf(c.body);
+      if (slotId !== fullSlot(config()).id && !releaseRulesOf(config()).partial) throw new HttpError(409, 'partialRelease', 'Your company releases whole days only');
+      const fields = slotFields(config(), slotId);
+      const out: Release[] = (c.body.dates as string[]).map((date) => ({ id: nid('L'), grantId: permit.id, employeeId: e.id, carParkId: permit.carParkId!, date, ...fields, createdAt: now }));
       state.releases.push(...out);
       return out;
     },

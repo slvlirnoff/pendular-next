@@ -1,5 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
-import { appealStillOpen, isAppealable, offerWindow, splitOverQuota } from '@pareto/parking/contract';
+import { appealStillOpen, calendarSlots, isAppealable, leftOnDay, offerWindow, splitOverQuota } from '@pareto/parking/contract';
 import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, DayPart, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -10,10 +10,28 @@ import { commuteFor, paretoFor, tripsFor } from '../saved.js';
 import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
 import { carpool } from '../domain/carpool.js';
-import { fmtChf } from '@pareto/parking';
+import { bookableSlots, companySlots, fmtChf, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotsOverlap } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
+
+/** A booking's slot: its id and the older day part derived from it (T6). */
+type SlotPick = { slotId: string; part: DayPart };
+
+/** T6: the slot asked for (`slotId`, else the older `part`), checked against what the person can book there (400 when not sold). */
+function pickSlot(svc: Service, e: Employee, offer: Offer, carParkId: string, b: { slotId?: string; part?: DayPart }): SlotPick {
+  if (b.part !== undefined && !PARTS.includes(b.part)) badRequest('part is full, am, pm or shift');
+  const id = b.slotId ?? slotIdOf(b);
+  if (!bookableHere(svc, e, offer, carParkId).some((s) => s.id === id)) badRequest(`The slot ${id} is not sold at ${carParkId}`);
+  return slotFields(svc.config, id);
+}
+
+/** The slots a person can book with an offer at a car park, in the order the app shows them (T6). */
+function bookableHere(svc: Service, e: Employee, offer: Offer, carParkId: string) {
+  const cp = svc.db.get('carParks', carParkId);
+  const site = cp ? svc.db.meta.sites.find((s) => s.id === cp.siteId) : undefined;
+  return bookableSlots(svc.config, offer, cp, site, e);
+}
 /** The survey window (guess: early November to mid December). */
 const surveyOpen = (year: number) => ({ from: `${year}-11-03`, to: `${year}-12-19` });
 
@@ -128,6 +146,7 @@ function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBod
     ...(b.period ? { period: b.period } : {}),
     ...(b.dates ? { dates: b.dates } : {}),
     ...(b.part ? { part: b.part } : {}),
+    ...(b.slotId ? { slotId: b.slotId } : {}),
     ...(b.carParkId ? { carParkId: b.carParkId } : {}),
     declared: b.declared ?? {},
     proofs: proofsFrom(svc, e, b.proofs, (i) => `${id}-P${i + 1}`),
@@ -143,7 +162,7 @@ function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBod
  * it follow the offer's policy: `strict` refuses the whole save (409 overQuota) before anything is
  * made; `deskApproval` (the default, no maximum) puts them in one Quota request for the desk.
  */
-function bookDays(svc: Service, e: Employee, offer: Offer, carParkId: string, dates: IsoDate[], part: DayPart): { request: ParkingRequest; booking: Booking | null }[] {
+function bookDays(svc: Service, e: Employee, offer: Offer, carParkId: string, dates: IsoDate[], slot: SlotPick): { request: ParkingRequest; booking: Booking | null }[] {
   const within: IsoDate[] = [];
   const over: IsoDate[] = [];
   let limit: number | null = null;
@@ -157,19 +176,19 @@ function bookDays(svc: Service, e: Employee, offer: Offer, carParkId: string, da
     over.push(...s.over);
   }
   if (over.length && policy === 'strict') conflict('overQuota', `Over your ${limit} days this month: ${over.join(', ')} cannot be asked for this offer`);
-  const out = within.map((d) => bookDay(svc, e, offer, carParkId, d, part));
-  if (over.length) out.push(...askDesk(svc, e, offer, carParkId, over, part, limit ?? 0));
+  const out = within.map((d) => bookDay(svc, e, offer, carParkId, d, slot));
+  if (over.length) out.push(...askDesk(svc, e, offer, carParkId, over, slot, limit ?? 0));
   return out;
 }
 
 /** Days over the quota: one Quota request for the desk, with a pending booking per day so the calendar shows them as asked. */
-function askDesk(svc: Service, e: Employee, offer: Offer, carParkId: string, dates: IsoDate[], part: DayPart, perMonth: number): { request: ParkingRequest; booking: Booking | null }[] {
-  const r = newRequest(svc, e, offer, { offerId: offer.id, dates, part, carParkId });
+function askDesk(svc: Service, e: Employee, offer: Offer, carParkId: string, dates: IsoDate[], slot: SlotPick, perMonth: number): { request: ParkingRequest; booking: Booking | null }[] {
+  const r = newRequest(svc, e, offer, { offerId: offer.id, dates, ...slot, carParkId });
   const sentence = L(`Over your ${perMonth} days this month: the mobility desk decides.`, `Au-delà de vos ${perMonth} jours ce mois : le bureau de la mobilité décide.`);
   svc.db.put('requests', { ...r, status: 'needsCheck', inbox: ['quota'], dueOn: dates[0]!, decision: { at: svc.now, by: 'system', outcome: 'needsCheck', sentence } });
   const request = svc.request(r.id);
   return dates.map((date) => {
-    const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, part, status: 'requested', requestId: r.id, createdAt: svc.now };
+    const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, ...slot, status: 'requested', requestId: r.id, createdAt: svc.now };
     svc.db.put('bookings', svc.withVersion(booking));
     return { request, booking };
   });
@@ -179,12 +198,12 @@ function askDesk(svc: Service, e: Employee, offer: Offer, carParkId: string, dat
  * One day of occasional parking within the quota: before that day's round runs, the request waits
  * for it (with a pending booking so the calendar shows it); after, first come first served.
  */
-function bookDay(svc: Service, e: Employee, offer: Offer, carParkId: string, date: IsoDate, part: DayPart): { request: ParkingRequest; booking: Booking | null } {
-  const r = newRequest(svc, e, offer, { offerId: offer.id, dates: [date], part, carParkId });
+function bookDay(svc: Service, e: Employee, offer: Offer, carParkId: string, date: IsoDate, slot: SlotPick): { request: ParkingRequest; booking: Booking | null } {
+  const r = newRequest(svc, e, offer, { offerId: offer.id, dates: [date], ...slot, carParkId });
   if (!svc.dailyRoundRan(date, carParkId) && svc.dailyCarParks().includes(carParkId)) {
     const round = svc.dailyRound(date, carParkId);
     svc.db.put('requests', { ...r, roundId: round.id });
-    const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, part, status: 'requested', requestId: r.id, roundId: round.id, createdAt: svc.now };
+    const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, ...slot, status: 'requested', requestId: r.id, roundId: round.id, createdAt: svc.now };
     svc.db.put('bookings', svc.withVersion(booking));
     return { request: svc.request(r.id), booking };
   }
@@ -215,7 +234,6 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
   if (!offer.active) conflict('inactive', 'This offer is closed');
   if (!offer.siteIds.includes(e.siteId)) conflict('otherSite', 'This offer is not for your site');
   if (b.carParkId && !offer.carParkIds.includes(b.carParkId)) badRequest(`${b.carParkId} is not a car park of this offer`);
-  if (b.part && !PARTS.includes(b.part)) badRequest('part is full, am, pm or shift');
   // K2: passengers are invited from the driver's carpool matches (opted-in colleagues), never picked from the staff list.
   if (b.carpoolPartnerIds?.length) badRequest('Carpool passengers are invited from your carpool matches (POST /api/me/carpool/crew/invite)');
   // A bike subsidy covers `everyYears` years from the invoice date, not the day it is asked (R2, A9-02).
@@ -254,9 +272,10 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
   if (offer.type === 'occasional' || offer.type === 'visitor') {
     const dates = checkDates(svc, b.dates);
     const carParkId = b.carParkId ?? offer.carParkIds.find((cp) => svc.db.get('carParks', cp)?.siteId === e.siteId) ?? offer.carParkIds[0]!;
-    if (offer.type === 'visitor') return visitorRequest(svc, e, offer, { carParkId, dates, part: b.part ?? 'full', visitor: 'visitor' }).request;
+    const slot = pickSlot(svc, e, offer, carParkId, b);
+    if (offer.type === 'visitor') return visitorRequest(svc, e, offer, { carParkId, dates, slot, visitor: 'visitor' }).request;
     checkDaysFree(svc, e, dates);
-    return bookDays(svc, e, offer, carParkId, dates, b.part ?? 'full')[0]!.request;
+    return bookDays(svc, e, offer, carParkId, dates, slot)[0]!.request;
   }
 
   const r: ParkingRequest = { ...newRequest(svc, e, offer, b), ...(switchFrom ? { switchFrom } : {}) };
@@ -290,8 +309,8 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
   return svc.apply(res, e.id);
 }
 
-function visitorRequest(svc: Service, e: Employee, offer: Offer, b: { carParkId: string; dates: IsoDate[]; part: DayPart; visitor: string }): { request: ParkingRequest; bookings: Booking[] } {
-  const r = newRequest(svc, e, offer, { offerId: offer.id, dates: b.dates, part: b.part, carParkId: b.carParkId });
+function visitorRequest(svc: Service, e: Employee, offer: Offer, b: { carParkId: string; dates: IsoDate[]; slot: SlotPick; visitor: string }): { request: ParkingRequest; bookings: Booking[] } {
+  const r = newRequest(svc, e, offer, { offerId: offer.id, dates: b.dates, ...b.slot, carParkId: b.carParkId });
   const res = engine.runFirstCome(r, svc.ctx([r]));
   const bookings = res.bookings.map((x) => ({ ...x, visitor: b.visitor }));
   const request = svc.apply({ ...res, bookings });
@@ -499,20 +518,23 @@ export const meRoutes: Handlers = {
     const ctx = svc.ctx();
     const releases = svc.db.all('releases').filter((r) => r.employeeId === e.id && !r.undoneAt);
     const mine = svc.bookingsOf(e.id).filter((b) => !b.visitor && b.status === 'granted');
+    // T6: the slots this person can book here, with the occasional offer's price for each.
+    const occasional = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active);
+    const cpRow = svc.db.get('carParks', carParkId);
+    const { slots, view } = calendarSlots(svc.config, occasional, cpRow, cpRow ? svc.db.meta.sites.find((s) => s.id === cpRow.siteId) : undefined, e);
     const out: CalendarDay[] = [];
     for (const d of days(firstOfMonth(month), lastOfMonth(month))) {
       const closed = !isWorkingDay(d, svc.holidays);
       let left = 0;
-      if (!closed && d >= today) {
-        left = dailyCapacity(d, [carParkId], ctx);
-      }
+      let leftBySlot: Record<string, number> | undefined;
+      if (!closed && d >= today) ({ left, leftBySlot } = leftOnDay(carParkId, d, slots, ctx));
       const permit = permits.find((g) => activeOn(g, d));
       const rel = permit && releases.find((r) => r.grantId === permit.id && r.date === d);
       const bk = mine.find((b) => b.date === d);
       const asked = bk || rel || closed ? null : pendingOn(svc, e, d);
       out.push({
         date: d,
-        book: { state: closed ? 'closed' : d < today ? 'past' : left > 0 ? 'free' : 'waitlist', left },
+        book: { state: closed ? 'closed' : d < today ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(leftBySlot ? { leftBySlot } : {}) },
         mine: rel
           ? { state: 'released', releaseId: rel.id }
           : bk
@@ -525,24 +547,24 @@ export const meRoutes: Handlers = {
       });
     }
     const q = svc.quota(e.id, month);
-    return { month, carParkId, days: out, quota: { perMonth: q.perMonth, used: q.used }, quotaStatus: { month, perMonth: q.perMonth, used: q.used, overQuota: q.overQuota, ...(q.groupId ? { groupId: q.groupId } : {}) }, releaseCredit: { ...svc.config.releaseCredit } };
+    return { month, carParkId, days: out, quota: { perMonth: q.perMonth, used: q.used }, quotaStatus: { month, perMonth: q.perMonth, used: q.used, overQuota: q.overQuota, ...(q.groupId ? { groupId: q.groupId } : {}) }, releaseCredit: { ...svc.config.releaseCredit }, ...view };
   },
 
   'POST /api/me/bookings': ({ svc, who, body }) => {
     const e = svc.employeeOf(who);
     if (!body?.carParkId || !svc.db.get('carParks', body.carParkId)) badRequest('carParkId must be a known car park');
-    if (!PARTS.includes(body.part)) badRequest('part is full, am, pm or shift');
     const dates = checkDates(svc, body.dates);
     if (body.visitor !== undefined) {
       const visitor = visitorName(body.visitor);
       const offer = svc.db.all('offers').find((o) => o.type === 'visitor' && o.active) ?? notFound('visitor offer');
       if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Visitor spaces are not offered at ${body.carParkId}`);
-      return visitorRequest(svc, e, offer, { carParkId: body.carParkId, dates, part: body.part, visitor }).bookings;
+      return visitorRequest(svc, e, offer, { carParkId: body.carParkId, dates, slot: pickSlot(svc, e, offer, body.carParkId, body), visitor }).bookings;
     }
     const offer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active) ?? notFound('occasional offer');
     if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Occasional days are not offered at ${body.carParkId}`);
+    const slot = pickSlot(svc, e, offer, body.carParkId, body);
     checkDaysFree(svc, e, dates);
-    return bookDays(svc, e, offer, body.carParkId, dates, body.part).flatMap((x) => (x.booking ? [x.booking] : []));
+    return bookDays(svc, e, offer, body.carParkId, dates, slot).flatMap((x) => (x.booking ? [x.booking] : []));
   },
   'DELETE /api/me/bookings/:id': ({ svc, who, params }) => {
     const e = svc.employeeOf(who);
@@ -562,26 +584,32 @@ export const meRoutes: Handlers = {
     }
     const r = b.requestId ? svc.db.get('requests', b.requestId) : undefined;
     if (r && isLive(r) || (r && r.status === 'granted' && (r.dates?.length ?? 0) <= 1)) svc.db.put('requests', { ...r, status: 'cancelled', inbox: [], history: [...r.history, { at: svc.now, by: e.id, kind: 'cancelled', status: 'cancelled' }] });
-    if (was === 'granted') svc.promote({ carParkId: b.carParkId, date: b.date, part: b.part });
+    if (was === 'granted') svc.promote({ carParkId: b.carParkId, date: b.date, part: b.part, slotId: slotIdOf(b) });
     return next;
   },
 
   'POST /api/me/releases': ({ svc, who, body }) => {
     const e = svc.employeeOf(who);
-    if (!PARTS.includes(body?.part)) badRequest('part is full, am or pm');
+    if (body?.part !== undefined && !PARTS.includes(body.part)) badRequest('part is full, am or pm');
     const dates = checkDates(svc, body.dates);
+    // T6: the full day, or one slot when the company allows partial releases (409 when it does not).
+    const full = fullSlot(svc.config);
+    const slotId = body.slotId ?? slotIdOf(body);
+    if (!companySlots(svc.config).some((s) => s.id === slotId)) badRequest(`Unknown slot ${slotId}`);
+    if (slotId !== full.id && !releaseRulesOf(svc.config).partial) conflict('partialRelease', 'Your company releases whole days only');
+    const fields = slotFields(svc.config, slotId);
     const out: Release[] = [];
     for (const d of dates) {
       const permit = svc.activeGrants(e.id, d).find(isPermitGrant);
       if (!permit?.carParkId) conflict('noPermit', `You hold no space on ${d}`);
-      if (svc.db.all('releases').some((r) => r.grantId === permit!.id && r.date === d && !r.undoneAt)) conflict('alreadyReleased', `Already released on ${d}`);
+      if (svc.db.all('releases').some((r) => r.grantId === permit!.id && r.date === d && !r.undoneAt && slotsOverlap(svc.config, r, fields))) conflict('alreadyReleased', `Already released on ${d}`);
     }
     for (const d of dates) {
       const permit = svc.activeGrants(e.id, d).find(isPermitGrant)!;
-      const rel: Release = { id: svc.db.nextId('L-W'), grantId: permit.id, employeeId: e.id, carParkId: permit.carParkId!, date: d, part: body.part, createdAt: svc.now };
+      const rel: Release = { id: svc.db.nextId('L-W'), grantId: permit.id, employeeId: e.id, carParkId: permit.carParkId!, date: d, ...fields, createdAt: svc.now };
       svc.db.put('releases', rel);
       // Once the day's round has run, the space goes to whoever waits for that day.
-      if (svc.dailyRoundRan(d, rel.carParkId)) svc.promote({ carParkId: rel.carParkId, date: d, part: rel.part });
+      if (svc.dailyRoundRan(d, rel.carParkId)) svc.promote({ carParkId: rel.carParkId, date: d, ...fields });
       out.push(svc.db.get('releases', rel.id)!);
     }
     return out;

@@ -113,8 +113,6 @@ export interface Company {
   timezone: string;
   /** @deprecated before C1; `config` holds every value. */
   settings?: CompanySettings;
-  /** Slots bookable across the company (T6); a site or car park can override them. Absent = full, am, pm. */
-  slotTypes?: SlotType[];
   /**
    * The one company configuration (X0; C1 made it the only source, T16 edits it). Read it with
    * `companyConfigOf` (config.ts), which fills what a company left out with the tool defaults and,
@@ -124,15 +122,22 @@ export interface Company {
 }
 
 /**
- * A bookable slot of a day (T6): full day, morning, afternoon or a shift, configured per company
- * and overridden per site or car park. `kind` maps it onto the older `DayPart`.
+ * A bookable slot of a day (T6): a named time window from the company's one slot list
+ * (`CompanyConfig.slotTypes`). Capacity is counted in the time segments between slot edges, so a
+ * night-shift booking and an afternoon booking can share one space.
  */
 export interface SlotType {
   id: SlotTypeId;
-  kind: 'full' | 'am' | 'pm' | 'shift';
-  from: ClockTime;
-  to: ClockTime;
   label: Localized;
+  from: ClockTime;
+  /** `to <= from`: the slot ends the next day (night shift); it is booked on its start date. */
+  to: ClockTime;
+  /** What it counts against the monthly quota and the release credit: full day 1, half day 0.5. */
+  weight: number;
+  /** Made from a site shift (`Site.shifts`, same id and hours): shown to that shift's workers only, unless `CompanyConfig.shiftSlotsOpenToAll`. */
+  shiftId?: Id;
+  /** Car parks that sell it; absent = every car park whose access hours cover it. */
+  carParkIds?: CarParkId[];
 }
 
 export interface Shift {
@@ -153,8 +158,6 @@ export interface Site {
   /** The arrival window commutes are computed for (Prism and Pareto). */
   arrivalWindow: TimeWindow;
   shifts: Shift[];
-  /** Overrides the company's slots for this site (T6). */
-  slotTypes?: SlotType[];
 }
 
 export type CarParkKind = 'owned' | 'rented' | 'external';
@@ -172,8 +175,6 @@ export interface CarPark {
   walkToSiteMin: number;
   /** Shown on the setup card ("Released yearly spaces join the occasional pool for that day."). */
   notes?: string;
-  /** Overrides the site's slots for this car park (T6). */
-  slotTypes?: SlotType[];
 }
 
 export type PoolCategory =
@@ -538,13 +539,15 @@ export type OfferType =
 /** The four allocation processes (spec, "Allocation processes and calendar"). */
 export type ProcessKind = 'instant' | 'firstCome' | 'tieredRound' | 'deskReview';
 
-export type PriceUnit = 'month' | 'day' | 'halfDay' | 'year' | 'oneOff' | 'free';
+export type PriceUnit = 'month' | 'day' | 'year' | 'oneOff' | 'free';
 
 export interface OfferPrice {
   unit: PriceUnit;
   chf: Chf;
   /** Per car park when it differs ("CHF 80 to 150 per month, by car park"). */
   byCarPark?: Record<CarParkId, Chf>;
+  /** Per slot (T6), when a slot does not cost the day price x its weight (a cheaper evening). */
+  bySlot?: Record<SlotTypeId, Chf>;
   /** Half price, free, or charged to the host's cost centre. */
   note?: Localized;
 }
@@ -566,7 +569,7 @@ export interface OfferCalendar {
   opensOn?: IsoDate;
   closesOn?: IsoDate;
   runsOn?: IsoDate;
-  period: 'calendarYear' | 'anniversary' | 'month' | 'day' | 'halfDay' | 'shift' | 'oneOff';
+  period: 'calendarYear' | 'anniversary' | 'month' | 'day' | 'oneOff';
   /** Monthly permits: day of the month requests open for the next month. */
   opensDayOfMonth?: number;
   /** Daily round: closes and runs at this time the working day before. */
@@ -583,6 +586,8 @@ export interface Offer {
   description: Localized;
   siteIds: SiteId[];
   carParkIds: CarParkId[];
+  /** Slots it sells (T6); absent = the car park's non-shift slots, plus shift slots for that shift's workers. */
+  slotIds?: SlotTypeId[];
   /** All must hold; null = everyone. */
   eligibility: Condition | null;
   exclusivityGroupId?: Id;
@@ -710,6 +715,10 @@ export type RequestStatus = 'draft' | 'submitted' | 'needsCheck' | 'waitlisted' 
  */
 export type InboxReason = 'manualProcess' | 'proofToCheck' | 'tieAtCutOff' | 'addressFailed' | 'addressChange' | 'appeal' | 'carpoolPartner' | 'quota' | 'spotCheck';
 
+/**
+ * @deprecated T6: kept one release as a label derived from the slot (`partOfSlot`), for exports
+ * and older screens. The engine reads `slotId`.
+ */
 export type DayPart = 'full' | 'am' | 'pm' | 'shift';
 
 /** What a receipt or an invoice is for (T11). */
@@ -1167,7 +1176,11 @@ export interface OccupancyCell {
   carParkId: CarParkId;
   poolId: PoolId;
   date: IsoDate;
-  part: DayPart;
+  /**
+   * `full` = the day (the busiest segment's figures, free = free all day); else a time segment
+   * of the car park's day, "07:00-13:00" (T6: cut at every slot edge).
+   */
+  part: string;
   capacity: number;
   /** Held by a permit on that day (not released). */
   granted: number;
@@ -1315,8 +1328,15 @@ export interface CompanyConfig {
   reducedMobility: { source: 'hr' | 'declaredProof' | 'both'; dedicatedSpaces: boolean };
   /** Mapping of HR fields; absent key = not available. */
   hrFields: Partial<Record<HrFieldKey, HrFieldMapping>>;
-  /** Slots bookable across the company (sites and car parks can override). */
+  /** The company's one slot list (T6); a `full` slot always exists. Car parks sell the slots their access hours cover (`SlotType.carParkIds` narrows it). */
   slotTypes: SlotType[];
+  /**
+   * Releases by slot (T6): `partial` lets a holder release one slot of a day (a morning);
+   * `splitOnRebook` lets a released full day be handed out slot by slot, else only to a full-day booking.
+   */
+  release?: { partial: boolean; splitOnRebook: boolean };
+  /** Shift slots bookable by anyone, not only that shift's workers (T6, Q5). Default off. */
+  shiftSlotsOpenToAll?: boolean;
   /** Visitor days: charged to the host's cost centre, free, or not tracked. */
   visitor: { billing: 'hostCostCentre' | 'free' | 'notTracked' };
   /** Credit per released day; paid on release unless `onlyWhenRebooked`. */

@@ -40,7 +40,7 @@ group('ledger', () => {
       ['S', 4],
       ['O', 4],
     ]);
-    expect(of('visitorCharge')).toEqual([{ month: '2026-12', kind: 'visitorCharge', chf: 8, costCentre: 'CC-1', ref: 'B4', basis: '2026-12-10 full' }]);
+    expect(of('visitorCharge')).toEqual([{ month: '2026-12', kind: 'visitorCharge', chf: 8, costCentre: 'CC-1', ref: 'B4', basis: '2026-12-10 Full day' }]);
   });
 
   it('credits every released day, rebooked or not, half for a half day', () => {
@@ -83,25 +83,25 @@ group('occupancy', () => {
     // Yearly pool: H and O... O starts on the 17th, so only H holds, and H released the day; S rebooked it.
     // A released space counts once (R4): released in the yearly pool, which lends it to the
     // occasional pool for the day; S's booking on it counts there.
-    expect(cell('g-yearly', 'am')).toMatchObject({ capacity: 299, granted: 0, booked: 0, released: 1, free: 299 });
-    expect(cell('g-occasional', 'am')).toMatchObject({ capacity: 4, booked: 1, free: 3 });
-    expect(cell('g-occasional', 'pm')).toMatchObject({ capacity: 4, booked: 2, free: 2 });
-    expect(cell('g-visitor', 'pm')).toMatchObject({ booked: 1, free: 1 });
+    expect(cell('g-yearly', '07:00-13:00')).toMatchObject({ capacity: 299, granted: 0, booked: 0, released: 1, free: 299 });
+    expect(cell('g-occasional', '07:00-13:00')).toMatchObject({ capacity: 4, booked: 1, free: 3 });
+    expect(cell('g-occasional', '13:00-19:00')).toMatchObject({ capacity: 4, booked: 2, free: 2 });
+    expect(cell('g-visitor', '13:00-19:00')).toMatchObject({ booked: 1, free: 1 });
     for (const c of cells) expect(c.granted + c.booked, `${c.poolId} ${c.part}`).toBeLessThanOrEqual(c.capacity);
     const later = occupancy('g', '2026-12-14', '2026-12-14', ctx);
-    expect(later.find((c) => c.poolId === 'g-yearly' && c.part === 'am')).toMatchObject({ granted: 0, released: 1, booked: 0 });
-    expect(later.find((c) => c.poolId === 'g-occasional' && c.part === 'am')).toMatchObject({ capacity: 4, booked: 1 });
-    expect(later.find((c) => c.poolId === 'g-yearly' && c.part === 'pm')).toMatchObject({ granted: 1, released: 0, booked: 0 });
+    expect(later.find((c) => c.poolId === 'g-yearly' && c.part === '07:00-13:00')).toMatchObject({ granted: 0, released: 1, booked: 0 });
+    expect(later.find((c) => c.poolId === 'g-occasional' && c.part === '07:00-13:00')).toMatchObject({ capacity: 4, booked: 1 });
+    expect(later.find((c) => c.poolId === 'g-yearly' && c.part === '13:00-19:00')).toMatchObject({ granted: 1, released: 0, booked: 0 });
   });
 
   it('one count of spaces left (R4): pools plus open releases; the pools alone go first', () => {
     // 11 Dec: H released the full day, nobody rebooked it; the occasional pool (3) is empty.
-    expect(freeSpaces(['g'], '2026-12-11', 'full', ctx)).toBe(4);
-    expect(poolFreeSpaces(['g'], '2026-12-11', 'full', ctx)).toBe(3);
+    expect(freeSpaces(['g'], '2026-12-11', { slotId: 'full' }, ctx)).toBe(4);
+    expect(poolFreeSpaces(['g'], '2026-12-11', { slotId: 'full' }, ctx)).toBe(3);
     // 10 Dec: the release is rebooked by S; S also booked a pool space in the afternoon.
-    expect(freeSpaces(['g'], '2026-12-10', 'am', ctx)).toBe(3);
-    expect(freeSpaces(['g'], '2026-12-10', 'full', ctx)).toBe(2);
-    expect(poolFreeSpaces(['g'], '2026-12-10', 'pm', ctx)).toBe(2);
+    expect(freeSpaces(['g'], '2026-12-10', { slotId: 'am' }, ctx)).toBe(3);
+    expect(freeSpaces(['g'], '2026-12-10', { slotId: 'full' }, ctx)).toBe(2);
+    expect(poolFreeSpaces(['g'], '2026-12-10', { slotId: 'pm' }, ctx)).toBe(2);
   });
 
   it('counts a carpool crew’s space once', () => {

@@ -877,7 +877,13 @@ export interface CarpoolInvitation {
 export interface CalendarDay {
   date: IsoDate;
   /** For booking: spaces left, or waitlist, or closed (weekend, holiday). */
-  book: { state: 'free' | 'waitlist' | 'closed' | 'past'; left: number };
+  book: {
+    state: 'free' | 'waitlist' | 'closed' | 'past';
+    /** Spaces left for the full day. */
+    left: number;
+    /** T6: spaces left per slot the person can book (`CalendarView.slots`). */
+    leftBySlot?: Record<SlotTypeId, number>;
+  };
   /**
    * For a permit holder: their space that day. `requested`: asked, decided by the daily round at
    * `decidedAt`; `waitlisted`: on the day's waitlist at `position` (T4).
@@ -894,19 +900,41 @@ export interface CalendarView {
   releaseCredit: { chf: Chf; onlyWhenRebooked: boolean };
   /** X0: the full quota status (strict or desk approval, shared group, granted increase). */
   quotaStatus?: QuotaStatus;
+  /** T6: the slots this person can book at the car park, in the order to show them (their own shift first), with the price. */
+  slots?: BookableSlot[];
+  /** T6: the company's release rules: `partial` lets a holder release one slot of a day (`releaseSlots`). */
+  release?: { partial: boolean; splitOnRebook: boolean; releaseSlots: BookableSlot[] };
+}
+
+/** A slot as the Book screen shows it (T6). */
+export interface BookableSlot {
+  id: SlotTypeId;
+  label: Localized;
+  from: string;
+  to: string;
+  /** What it counts against the quota and the release credit (full day 1). */
+  weight: number;
+  /** Price of a day in this slot with the occasional offer; absent when free or not sold. */
+  chf?: Chf;
+  /** Made from a site shift. */
+  shiftId?: string;
 }
 
 export interface BookBody {
   carParkId: string;
   dates: IsoDate[];
-  part: DayPart;
+  /** @deprecated T6: send `slotId`; `part` is read as the full, morning or afternoon slot. */
+  part?: DayPart;
+  /** The slot booked (T6); absent = the full day. */
   slotId?: SlotTypeId;
   visitor?: string;
 }
 
 export interface ReleaseBody {
   dates: IsoDate[];
-  part: DayPart;
+  /** @deprecated T6: send `slotId`. */
+  part?: DayPart;
+  /** The slot released (T6); absent = the full day. One slot only when `CompanyConfig.release.partial`. */
   slotId?: SlotTypeId;
 }
 

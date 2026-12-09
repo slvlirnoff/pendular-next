@@ -330,7 +330,7 @@ export class Service {
     }
     for (const b of this.bookingsOf(r.employeeId).filter((x) => x.requestId === r.id && x.date >= today && x.status !== 'cancelled')) {
       this.db.put('bookings', { ...b, status: 'cancelled' });
-      if (b.status === 'granted') this.promote({ carParkId: b.carParkId, date: b.date, part: b.part });
+      if (b.status === 'granted') this.promote({ carParkId: b.carParkId, date: b.date, part: b.part, ...(b.slotId ? { slotId: b.slotId } : {}) });
     }
   }
 
@@ -354,7 +354,7 @@ export class Service {
   }
 
   /** A space came free on a day or for a period: the first person waiting gets it. */
-  promote(freed: { carParkId: string; poolId?: string; date?: IsoDate; part?: Booking['part'] }): void {
+  promote(freed: { carParkId: string; poolId?: string; date?: IsoDate; part?: Booking['part']; slotId?: string }): void {
     const requests = this.db.all('requests').filter((r) => r.status === 'waitlisted');
     const res = engine.promoteWaitlist(freed, requests, this.ctx(requests));
     if (!res) return;
