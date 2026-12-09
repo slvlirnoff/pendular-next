@@ -7,7 +7,7 @@
  * sentences the API wrote come as `Localized`.
  */
 import { isAppealable, type MyRequest } from '@pareto/parking/contract';
-import { proofTimingOf, type Grant, type Localized, type Offer, type ParkingRequest, type RequestStatus } from '@pareto/parking';
+import { proofTimingOf, routeOf, type Grant, type Localized, type Offer, type ParkingRequest, type RequestStatus } from '@pareto/parking';
 
 export interface Line {
   key: string;
@@ -139,9 +139,14 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
     case 'needsCheck':
       if (q.appeal && !q.appeal.outcome) main = due ? { key: 'm.rq.appealPending', dates: [q.appeal.at, due] } : { key: 'm.rq.appealPendingNoDate', dates: [q.appeal.at] };
       else if (q.inbox.includes('quota') && decided) main = decided;
-      else if (checking) main = due ? { key: 'm.rq.proofsChecking', dates: [due] } : { key: 'm.rq.proofsCheckingNoDate' };
-      else if (q.carpool?.partners.some((p) => !p.confirmed)) main = { key: 'm.rq.waitPartners' };
-      else main = due ? { key: 'm.rq.deskChecks', dates: [due] } : { key: 'm.rq.deskChecksNoDate' };
+      else {
+        // Where it waits, from the same routing as the form and the confirmation (R2).
+        const route = c.offer ? routeOf(c.offer, q) : checking ? 'deskChecksFirst' : q.carpool?.partners.some((p) => !p.confirmed) ? 'partners' : 'deskReview';
+        if (route === 'partners') main = { key: 'm.rq.waitPartners' };
+        else if (route === 'deskChecksFirst' || checking) main = due ? { key: 'm.rq.proofsChecking', dates: [due] } : { key: 'm.rq.proofsCheckingNoDate' };
+        else main = due ? { key: 'm.rq.deskChecks', dates: [due] } : { key: 'm.rq.deskChecksNoDate' };
+        if (route === 'deskChecksFirst') next = { key: 'm.route.deskChecksFirst' };
+      }
       break;
     case 'submitted':
       if (daily) main = { key: 'm.rq.askedDay', params: { time: c.offer?.calendar.runsAt ?? '15:00' }, dates: [dayBefore(days[0]!)] };

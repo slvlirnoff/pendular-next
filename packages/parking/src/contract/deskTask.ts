@@ -10,7 +10,7 @@
  *   desk.done.<action>[.<v>]    the Saved message of a decision (variants: round, decide, granted, refused, reserve, waitlist, held, partly)
  *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | lateRequest
  */
-import type { DeskAction, Grant, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
+import type { DeskAction, Grant, HomeAddress, LatLon, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { INBOX_GROUPS } from '../types.js';
 import { appealOf } from '../config.js';
 import type { AskedSummary } from './dto.js';
@@ -238,8 +238,22 @@ export const DECIDED = {
   stands: (r: ParkingRequest): Localized => r.decision?.sentence ?? { en: 'The decision stands.', fr: 'La décision est maintenue.', de: 'Der Entscheid bleibt.', it: 'La decisione resta valida.' },
 } satisfies Record<string, Localized | ((...a: never[]) => Localized)>;
 
-/** Refusing something the person already holds withdraws it; anything else is not granted. */
-export const refusedSentence = (r: ParkingRequest, action: DeskAction): Localized => (action === 'withdraw' || r.status === 'granted' ? DECIDED.withdrawn : DECIDED.refused);
+/** Refusing something the person already holds withdraws it, dated with the day it ends (R2, A9-04) when given; anything else is not granted. */
+export const refusedSentence = (r: ParkingRequest, action: DeskAction, on?: string): Localized => (action === 'withdraw' || r.status === 'granted' ? (on ? DECIDED.withdrawnOn(on) : DECIDED.withdrawn) : DECIDED.refused);
 
 /** Whether a refusal or waitlist of this offer can be appealed (R3): `offer.appeal` (X0), else the default by type in `appealOf`. */
 export const isAppealable = (o: Pick<Offer, 'type' | 'appeal'>): boolean => appealOf(o).allowed;
+
+/** A pin from the desk's address search may carry the label of the address picked ("Rue de Bourg 27, 1003 Lausanne"). */
+export type PinWithLabel = LatLon & { label?: string };
+
+/**
+ * The street, number, postcode and town of a picked label, so saving the pin keeps the full
+ * address (R2, B2-03: the house number was dropped). Null when the label is not a street address.
+ * X0 may make it an explicit `DecideBody.address`.
+ */
+export function addressOfLabel(label: string | undefined): Pick<HomeAddress, 'address' | 'postcode' | 'town'> | null {
+  const m = label?.trim().match(/^(.+?),\s*(\d{4})\s+(.+)$/);
+  if (!m) return null;
+  return { address: m[1]!.trim(), postcode: m[2]!, town: m[3]!.trim() };
+}

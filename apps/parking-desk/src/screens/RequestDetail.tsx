@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { DeskAction, DocumentKind, Employee, LatLon, Proof, Site } from '@pareto/parking';
-import { isPermitOffer, type RequestDetail as Detail } from '@pareto/parking/contract';
+import { isPermitOffer, type PinWithLabel, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
 import { DataAge, formatChf, href, Show, StatusChip, useApi, useI18n, useRoute } from '@pareto/parking-ui';
@@ -540,7 +540,8 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const [reason, setReason] = useState('');
   const [doc, setDoc] = useState<DocumentKind>(d.offer.documents[0] ?? 'other');
   const [days, setDays] = useState<Set<string>>(new Set(d.task?.quotaDays?.map((q) => q.date) ?? []));
-  const [pin, setPin] = useState<LatLon | null>(d.employee.home.location ?? null);
+  // The label of an address picked in the search goes with the pin, so the house number is kept (R2, B2-03).
+  const [pin, setPin] = useState<PinWithLabel | null>(d.employee.home.location ?? null);
   const r = d.request;
   const task = d.task;
   const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
@@ -659,8 +660,8 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           {expected.includes('fixAddress') ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span className="pd-k">{t('d.task.pin')}</span>
-              <AddressSearch label={t('d.addr.search')} value={`${d.employee.home.address}, ${d.employee.home.postcode} ${d.employee.home.town}`} onPick={(h) => setPin({ lat: h.lat, lon: h.lon })} />
-              <PinMap at={d.employee.home.location ?? fallback} value={pin} onMove={setPin} />
+              <AddressSearch label={t('d.addr.search')} value={`${d.employee.home.address}, ${d.employee.home.postcode} ${d.employee.home.town}`} onPick={(h) => setPin({ lat: h.lat, lon: h.lon, ...(h.kind === 'address' ? { label: h.label } : {}) })} />
+              <PinMap at={d.employee.home.location ?? fallback} value={pin} onMove={(p) => setPin({ ...pin, lat: p.lat, lon: p.lon })} />
               <span>{button('fixAddress', true, pin ? { location: pin } : {}, !pin)}</span>
             </div>
           ) : null}

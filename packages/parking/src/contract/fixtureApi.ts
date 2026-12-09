@@ -53,10 +53,11 @@ import type {
   StoredFile,
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
-import { DECIDED, actionRefusal, isAppealable, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
+import { DECIDED, actionRefusal, isAppealable, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, addressOfLabel, type PinWithLabel } from './deskTask.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { crewShares } from '../engine/common.js';
+import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
 import { companyConfigOf } from '../config.js';
@@ -561,7 +562,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       };
       const takeBack = (r: ParkingRequest) => {
         // Taken back from today: the last day held is yesterday (endedOn is inclusive).
-        state.grants.filter((g) => g.requestId === r.id && grantRunsOn(g, today())).forEach((g) => (g.endedOn = addDays(g.from > today() ? g.from : today(), -1)));
+        // A subsidy or a budget ends today, never before it started (R2, A9-04); a space still ends yesterday.
+        state.grants.filter((g) => g.requestId === r.id && (grantRunsOn(g, today()) || g.from > today())).forEach((g) => (g.endedOn = g.kind === 'permit' || g.kind === 'carpoolPermit' ? addDays(g.from > today() ? g.from : today(), -1) : lastDayHeld(g, today())));
         state.bookings.filter((x) => x.requestId === r.id && x.date >= today()).forEach((x) => (x.status = 'cancelled'));
       };
       const decide = (r: ParkingRequest, outcome: 'granted' | 'refused' | 'waitlisted', sentence: Localized) => {
@@ -592,7 +594,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         let text: TextRef = doneText(a);
         switch (a) {
           case 'grant': check(r, true); r.inbox = []; give(r); decide(r, 'granted', DECIDED.granted); break;
-          case 'refuse': check(r, false); r.inbox = []; decide(r, 'refused', refusedSentence(r, a)); takeBack(r); break;
+          case 'refuse': check(r, false); r.inbox = []; decide(r, 'refused', refusedSentence(r, a, today())); takeBack(r); break;
           case 'waitlist': r.inbox = []; decide(r, 'waitlisted', DECIDED.waitlisted); break;
           case 'askDocument':
             if (r.status !== 'granted') r.status = 'needsCheck';
@@ -627,7 +629,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
             break;
           }
           case 'receiptOk': check(r, true); drop('spotCheck'); break;
-          case 'withdraw': check(r, false); r.inbox = []; decide(r, 'refused', refusedSentence(r, a)); takeBack(r); break;
+          case 'withdraw': check(r, false); r.inbox = []; decide(r, 'refused', refusedSentence(r, a, today())); takeBack(r); break;
           case 'upholdAppeal': {
             if (r.appeal) Object.assign(r.appeal, { outcome: 'upheld', decidedAt: now });
             check(r, true);
@@ -711,11 +713,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
           }
           case 'fixAddress': {
             const e = empById.get(r.employeeId)!;
-            e.home = { ...e.home, location: b.location!, quality: 'exact', geocoder: 'desk' };
-            let v: 'round' | 'decide' | 'stays' = 'stays';
+            const pin = b.location as PinWithLabel;
+            e.home = { ...e.home, ...(addressOfLabel(pin.label) ?? {}), location: { lat: pin.lat, lon: pin.lon }, quality: 'exact', geocoder: 'desk' };
+            let v: string = 'stays';
+            // Every request waiting on the address goes where its offer says (R2): a yearly permit back to its round, original date kept.
             for (const x of state.requests.filter((y) => y.employeeId === e.id && y.inbox.includes('addressFailed'))) {
-              x.inbox = x.inbox.filter((y) => y !== 'addressFailed');
-              const s = settle(x);
+              x.inbox = x.inbox.filter((y) => y !== 'addressFailed' && y !== 'manualProcess');
+              const back = offerById.get(x.offerId)?.process === 'tieredRound' && !['granted', 'refused', 'waitlisted'].includes(x.status) ? backToRound(x, state.rounds) : null;
+              const s = back ? (Object.assign(x, back), back.inbox.length ? 'stays' : 'round') : settle(x);
               if (x.id === r.id) v = s;
             }
             text = doneText(a, v);
@@ -1171,26 +1176,39 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
           if (o.process === 'instant') held.endedOn = switchFrom.endsOn;
         }
       }
+      // The same routing as the API (R2): where the request goes decides its status and inbox.
+      const route = routeOf(o);
+      const proofsIn = ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id));
+      const routed: Pick<ParkingRequest, 'status' | 'inbox'> & { dueOn?: IsoDate } =
+        route === 'partners' ? { status: 'needsCheck', inbox: ['carpoolPartner'] }
+        : route === 'instant' || route === 'instantSpotCheck' ? { status: 'granted', inbox: [] }
+        : route === 'deskChecksFirst' ? { status: 'needsCheck', inbox: ['proofToCheck'], dueOn: [1, 2, 3, 4, 5].reduce((d) => nextWorkingDay(d), today()) }
+        : route === 'deskReview' ? { status: 'needsCheck', inbox: proofsIn.length ? ['manualProcess', 'proofToCheck'] : ['manualProcess'], dueOn: [1, 2, 3, 4, 5].reduce((d) => nextWorkingDay(d), today()) }
+        : { status: 'submitted', inbox: proofsIn.length ? ['proofToCheck'] : [] };
+      // A bike subsidy covers three years from the invoice date (A9-02).
+      const inv = o.type === 'bikeSubsidy' ? invoiceOf(proofsIn) : undefined;
+      const period = o.type === 'bikeSubsidy' ? oneOffPeriod(o, inv?.documentDate, today()) : c.body.period;
       const r: ParkingRequest = {
         id: nid('R'),
         employeeId: e.id,
         offerId: o.id,
-        status: o.type === 'carpool' ? 'needsCheck' : o.process === 'instant' ? 'granted' : o.process === 'deskReview' ? 'needsCheck' : 'submitted',
+        status: routed.status,
+        ...(routed.dueOn ? { dueOn: routed.dueOn } : {}),
         createdAt: now,
-        ...(c.body.period ? { period: c.body.period } : {}),
+        ...(period ? { period } : {}),
         ...(c.body.dates ? { dates: c.body.dates } : {}),
         ...(c.body.part ? { part: c.body.part } : {}),
         ...(c.body.slotId ? { slotId: c.body.slotId } : {}),
         ...(c.body.carParkId ? { carParkId: c.body.carParkId } : {}),
         offerVersion: o.version ?? 1,
         declared: c.body.declared ?? {},
-        proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)),
+        proofs: proofsIn,
         ...(c.body.carpoolPartnerIds ? { carpool: { partners: c.body.carpoolPartnerIds.map((id: string) => ({ employeeId: id, confirmed: false })) } } : {}),
         ...(c.body.plate ? { plate: c.body.plate } : {}),
         ...(c.body.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
         ...(switchFrom ? { switchFrom } : {}),
         ...(late && o.process === 'tieredRound' ? { late: true, status: 'waitlisted' as const } : {}),
-        inbox: o.type === 'carpool' ? ['carpoolPartner'] : o.process === 'deskReview' || (c.body.proofs?.length ?? 0) > 0 ? ['proofToCheck'] : [],
+        inbox: routed.inbox,
         history: [{ at: now, by: e.id, kind: 'submitted' }],
       };
       state.requests.push(r);
