@@ -13,11 +13,14 @@ import type {
   ParkingRequest,
   PoolCategory,
   RequestEvent,
+  Release,
   RequestStatus,
   SpacePool,
 } from '../types.js';
+import type { Booking } from '../types.js';
 import type { ProcessContext, RuleSubject } from './context.js';
-import { addDays, at, dateOf, isWeekend, lastOfMonth, monthOf } from './dates.js';
+import { addDays, addYears, at, dateOf, isWeekend, lastOfMonth, monthOf } from './dates.js';
+import { exclusivityConflicts } from './rules.js';
 
 export type Part = 'am' | 'pm';
 
@@ -61,6 +64,12 @@ export function priceFor(offer: Offer, carParkId?: CarParkId): number | undefine
 /** The subject with the request attached, so its declared fields and partners count. */
 export function subjectWith(ctx: ProcessContext, request: ParkingRequest): RuleSubject {
   const s = ctx.subject(request.employeeId);
+  // A disability card the desk checked on this request counts, unless the desk ruled on the
+  // field directly.
+  const card = request.proofs.find((p) => p.kind === 'disabilityCard' && p.checkedAt);
+  if (card && s.checked.reducedMobility === undefined) {
+    return { ...s, request, checked: { ...s.checked, reducedMobility: card.ok === true } };
+  }
   return { ...s, request };
 }
 
@@ -68,12 +77,13 @@ export function subjectWith(ctx: ProcessContext, request: ParkingRequest): RuleS
 export function defaultPeriod(offer: Offer, today: IsoDate): { from: IsoDate; to: IsoDate } {
   switch (offer.calendar.period) {
     case 'calendarYear':
-    case 'anniversary':
       return { from: today, to: `${today.slice(0, 4)}-12-31` };
+    case 'anniversary':
+      return { from: today, to: addDays(addYears(today, 1), -1) };
     case 'month':
       return { from: today, to: lastOfMonth(monthOf(today)) };
     case 'oneOff':
-      return { from: today, to: addDays(today, 365 * (offer.subsidy?.everyYears ?? 1) - 1) };
+      return { from: today, to: addDays(addYears(today, offer.subsidy?.everyYears ?? 1), -1) };
     default:
       return { from: today, to: today };
   }
@@ -123,4 +133,76 @@ export function today(ctx: ProcessContext): IsoDate {
 /** Round to 5 centimes, the way Swiss amounts are paid. */
 export function chf(x: number): number {
   return Math.round(x * 20) / 20;
+}
+
+/**
+ * Reuse the half days `part` of a released space for a booking: the release comes back with the
+ * part that was rebooked, and a new release for the half day still free, if any, so the credit
+ * matches what was reused and the other half stays bookable.
+ */
+export function consumeRelease(rel: Release, part: DayPart, bookingId: string): Release[] {
+  const used = partsOf(part);
+  const rest = partsOf(rel.part).filter((p) => !used.includes(p));
+  const { rebookedBy: _r, ...free } = rel;
+  const taken: Release = { ...free, part: rest.length === 0 ? rel.part : used[0]!, rebookedBy: bookingId };
+  return rest.length ? [taken, { ...free, id: `${rel.id}-${rest[0]}`, part: rest[0]! }] : [taken];
+}
+
+/** A free release whose half days cover `part`. */
+export function releaseFits(rel: Release, part: DayPart): boolean {
+  return !rel.undoneAt && !rel.rebookedBy && partsOf(part).every((p) => partsOf(rel.part).includes(p));
+}
+
+/** Monthly occasional quota for a person: the offer's, lower for PT subsidy or budget holders. */
+export function quotaFor(offer: Offer, ctx: ProcessContext, employeeId: string): number | undefined {
+  if (offer.type !== 'occasional') return undefined;
+  const s = ctx.subject(employeeId);
+  const holder = s.holdings
+    ? !!(s.holdings.holdsPtSubsidy || s.holdings.holdsBudget)
+    : s.grants.some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && /pt/i.test(g.offerId)));
+  const base = offer.quota?.perMonth;
+  if (!holder) return base;
+  return Math.min(base ?? Number.POSITIVE_INFINITY, ctx.settings.occasionalDaysForSubsidyHolders);
+}
+
+/**
+ * Days of the person's own occasional parking in a month (a half day counts a half), not visitor
+ * days they host, not cancelled ones.
+ */
+export function quotaUsed(ctx: ProcessContext, employeeId: string, month: string, extra: Booking[] = []): number {
+  const visitorPools = new Set(ctx.pools.filter((p) => p.category === 'visitor').map((p) => p.id));
+  return [...ctx.bookings, ...extra]
+    .filter((b) => b.employeeId === employeeId && monthOf(b.date) === month && (b.status === 'granted' || b.status === 'noShow'))
+    .filter((b) => !b.visitor && !(b.poolId && visitorPools.has(b.poolId)))
+    .reduce((a, b) => a + partsOf(b.part).length / 2, 0);
+}
+
+/** Whether a booking of `part` on `date` stays within the person's quota. */
+export function withinQuota(offer: Offer, ctx: ProcessContext, employeeId: string, date: IsoDate, part: DayPart | undefined, extra: Booking[] = []): boolean {
+  const q = quotaFor(offer, ctx, employeeId);
+  if (q === undefined) return true;
+  return quotaUsed(ctx, employeeId, monthOf(date), extra) + partsOf(part).length / 2 <= q;
+}
+
+/**
+ * The grants a person gives up by taking `offer` from `from`: "one of" group conflicts end the
+ * day before (a grant not started yet ends before it starts, so it never runs). "Not in the same
+ * month" conflicts end nothing: `sameMonthConflicts` refuses the request instead.
+ */
+export function giveUp(employeeId: string, offer: Offer, from: IsoDate, to: IsoDate, ctx: ProcessContext): Grant[] {
+  const groups = (ctx.groups ?? []).filter((g) => g.rule === 'oneOf');
+  if (!groups.length) return [];
+  const mine = ctx.grants.filter((g) => g.employeeId === employeeId && (g.endedOn ?? g.to) >= from);
+  const end = addDays(from, -1);
+  return exclusivityConflicts(offer, groups, mine, [], { from, to }, ctx.offers)
+    .filter((c) => c.grantId)
+    .map((c) => ({ ...mine.find((g) => g.id === c.grantId)!, endedOn: end }));
+}
+
+/** "Not in the same month" conflicts with what the person holds, with their sentences. */
+export function sameMonthConflicts(employeeId: string, offer: Offer, from: IsoDate, to: IsoDate, ctx: ProcessContext): Localized[] {
+  const groups = (ctx.groups ?? []).filter((g) => g.rule === 'notSameMonth');
+  if (!groups.length) return [];
+  const mine = ctx.grants.filter((g) => g.employeeId === employeeId);
+  return exclusivityConflicts(offer, groups, mine, [], { from, to }, ctx.offers).map((c) => c.sentence);
 }

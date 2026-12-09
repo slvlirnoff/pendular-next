@@ -37,7 +37,7 @@ group('instant', () => {
     const ctx = context({ people: [{ id: 'A', ebikeMin: 30 }, { id: 'FAR', ebikeMin: 80 }], grants: [old] });
     const out = runInstant(request('A', 'bike'), ctx);
     expect(out.request.status).toBe('refused');
-    expect(out.request.decision!.sentence.en).toBe('Not eligible: already granted on 2025-03-01, again from 2028-02-29.');
+    expect(out.request.decision!.sentence.en).toBe('Not eligible: already granted on 2025-03-01, again from 2028-03-01.');
     const far = runInstant(request('FAR', 'bike'), ctx);
     expect(far.request.decision!.sentence.en).toBe('Not eligible: E-bike time at most 45 min (you: 80 min).');
   });

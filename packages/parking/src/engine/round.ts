@@ -33,7 +33,24 @@ import type {
   TierResult,
   WeightedScore,
 } from '../types.js';
-import { chf, decide, generalCategory, isPermit, offerOf, type Part, partsOf, poolsOf, priceFor, subjectWith, today } from './common.js';
+import {
+  chf,
+  consumeRelease,
+  decide,
+  generalCategory,
+  giveUp,
+  isPermit,
+  offerOf,
+  type Part,
+  partsOf,
+  poolsOf,
+  priceFor,
+  quotaFor,
+  releaseFits,
+  subjectWith,
+  today,
+  withinQuota,
+} from './common.js';
 import type { ProcessContext, ProcessResult, RuleSubject } from './context.js';
 import { addDays } from './dates.js';
 import { lotteryNumber } from './lottery.js';
@@ -54,6 +71,9 @@ export const NOTE = {
 
 /** The id of the optional renewal tier the engine puts above the desk's tiers. */
 export const RENEWAL_TIER_ID = 'renewal';
+
+/** The id of the list of people the desk pinned in or moved who sit in no tier. */
+export const DESK_TIER_ID = 'desk';
 
 const RENEWAL_TIER_NAME = L('Renouvellement', 'Renewal', 'Erneuerung', 'Rinnovo');
 
@@ -260,6 +280,12 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
     return b;
   };
   const fits = (parts: Part[], poolId: PoolId) => parts.every((p) => slotsOf(poolId)[p] > 0);
+  // Pools in the car parks the people asked for (any car park when they did not say).
+  const allowedPools = (poolIds: PoolId[], members: Cand[]): PoolId[] => {
+    const asked = new Set(members.map((m) => m.request.carParkId).filter((x): x is string => !!x));
+    if (asked.size === 0) return poolIds;
+    return poolIds.filter((id) => asked.has(poolById.get(id)?.carParkId ?? ''));
+  };
   const take = (parts: Part[], poolId: PoolId) => {
     for (const p of parts) slotsOf(poolId)[p] -= 1;
   };
@@ -299,15 +325,28 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
   const state = new Map<EmployeeId, State>(cands.map((c) => [c.employeeId, { granted: false, placements: [], firstTier: null, firstRank: 0, locked: false }]));
   const st = (c: Cand) => state.get(c.employeeId)!;
 
-  // Pins in take their space before any tier; moves are granted elsewhere without using capacity.
+  // Pins in take their space before any tier (a crew takes one space, however many members are
+  // pinned); moves are granted elsewhere without using capacity.
+  const pinnedCrewPool = new Map<string, PoolId | undefined>();
   for (const c of cands) {
     const ov = c.override;
     if (!ov) continue;
     const s = st(c);
     if (ov.action === 'pinIn') {
+      if (c.crewKey && pinnedCrewPool.has(c.crewKey)) {
+        const shared = pinnedCrewPool.get(c.crewKey);
+        if (shared) {
+          s.poolId = shared;
+          s.carParkId = poolById.get(shared)?.carParkId;
+        }
+        s.granted = true;
+        s.locked = true;
+        continue;
+      }
       const tier = c.tiers.length ? tiers[c.tiers[0]!]! : null;
-      const pools = tier ? tier.poolIds : generalPools.map((p) => p.id);
+      const pools = allowedPools(tier ? tier.poolIds : generalPools.map((p) => p.id), [c]);
       const pool = pools.find((p) => fits(c.parts, p)) ?? pools[0] ?? generalPools[0]?.id;
+      if (c.crewKey) pinnedCrewPool.set(c.crewKey, pool);
       if (pool) {
         take(c.parts, pool);
         used(pool);
@@ -352,21 +391,22 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
 
     sorted.forEach((u, i) => {
       const rank = i + 1;
-      const lead = u.members[0]!;
-      const locked = u.members.every((m) => st(m).locked);
+      // A unit with a pinned or moved member keeps the space reserved for it before the tiers.
+      const lockedBy = u.members.find((m) => st(m).locked);
       let granted = false;
       let poolId: PoolId | undefined;
       let note: string | undefined;
-      if (locked) {
+      if (lockedBy) {
         granted = true;
-        poolId = st(lead).poolId;
-        note = lead.override?.action === 'moveCarPark' ? NOTE.moved : NOTE.pinnedIn;
+        poolId = st(lockedBy).poolId;
+        note = lockedBy.override?.action === 'moveCarPark' ? NOTE.moved : NOTE.pinnedIn;
         grantedUnits++;
       } else if (tier.grantAll || grantedUnits < capLimit) {
         const parts = u.members.reduce<Part[]>((acc, m) => [...new Set([...acc, ...m.parts])], []);
-        poolId = tier.poolIds.find((p) => fits(parts, p));
+        const pools = allowedPools(tier.poolIds, u.members);
+        poolId = pools.find((p) => fits(parts, p));
         if (!poolId && tier.grantAll) {
-          poolId = tier.poolIds[0];
+          poolId = pools[0] ?? tier.poolIds[0];
           note = NOTE.overCapacity;
         }
         if (poolId) {
@@ -395,7 +435,8 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
         };
         if (granted && poolId) {
           p.poolId = poolId;
-          p.carParkId = m.override?.action === 'moveCarPark' && m.override.carParkId ? m.override.carParkId : poolById.get(poolId)?.carParkId;
+          const moved = (lockedBy ?? m).override;
+          p.carParkId = moved?.action === 'moveCarPark' && moved.carParkId ? moved.carParkId : poolById.get(poolId)?.carParkId;
         } else if (granted && s.carParkId) p.carParkId = s.carParkId;
         const fell = s.placements.map((x) => x.tierId!).filter(Boolean);
         if (fell.length) p.fellFrom = fell;
@@ -436,6 +477,28 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
   const floorPct = round.policy.departmentFloorPct;
   if (floorPct !== null && floorPct > 0) applyDepartmentFloor(cands, state, tiers, tierResults, floorPct);
 
+  // People in no tier whom the desk pinned in or moved: granted, listed apart.
+  const deskPlaced = noTier.filter((c) => st(c).locked);
+  if (deskPlaced.length) {
+    const placements: Placement[] = deskPlaced.map((c, i) => {
+      const s = st(c);
+      return {
+        employeeId: c.employeeId,
+        requestId: c.request.id,
+        tierId: DESK_TIER_ID,
+        rank: i + 1,
+        key: '–',
+        granted: true,
+        ...(s.poolId ? { poolId: s.poolId } : {}),
+        ...(s.carParkId ? { carParkId: s.carParkId } : {}),
+        note: c.override?.action === 'moveCarPark' ? NOTE.moved : NOTE.pinnedIn,
+        sentence: { fr: '' },
+      };
+    });
+    tierResults.push({ tierId: DESK_TIER_ID, candidates: placements.length, granted: placements.length, cutOffRank: null, placements });
+  }
+  const unplaced = noTier.filter((c) => !st(c).locked);
+
   // The final waitlist: tier by tier in the order people first sat, then people in no tier.
   const waitlist: Placement[] = [];
   const notGranted = cands.filter((c) => !st(c).granted && c.override?.action !== 'pinOut' && c.tiers.length > 0);
@@ -457,7 +520,7 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
   }
   const wlTier: Tier = { id: 'waitlist', name: L('Liste d’attente', 'Waitlist', 'Warteliste', 'Lista d’attesa'), who: { all: [] }, rankedBy: round.policy.waitlistRankedBy, poolIds: [], ifNotGranted: 'waitlist' };
   const { sorted: wlSorted, draws: wlDraws } = rankUnits(
-    noTier.map((c) => ({ members: [c], crew: false, keys: [], lottery: 0 })),
+    unplaced.map((c) => ({ members: [c], crew: false, keys: [], lottery: 0 })),
     wlTier,
     seed,
   );
@@ -507,7 +570,7 @@ function applyDepartmentFloor(cands: Cand[], state: Map<EmployeeId, State>, tier
   };
   for (let guard = 0; guard < cands.length; guard++) {
     const short = depts.find((d) => grantedIn(d) < floor && cands.some((c) => dept(c) === d && !st(c).granted && c.tiers.length > 0 && c.override?.action !== 'pinOut'));
-    if (!short) return;
+    if (!short) break;
     const promote = cands
       .filter((c) => dept(c) === short && !st(c).granted && c.tiers.length > 0 && c.override?.action !== 'pinOut')
       .sort((a, b) => st(a).firstTier! - st(b).firstTier! || st(a).firstRank - st(b).firstRank)[0]!;
@@ -515,7 +578,7 @@ function applyDepartmentFloor(cands: Cand[], state: Map<EmployeeId, State>, tier
       .filter((c) => dept(c) !== short && grantedIn(dept(c)) > floor && movable(c))
       .map((c) => ({ c, p: st(c).placements.find((x) => x.granted)! }))
       .sort((a, b) => tierIdx(b.p) - tierIdx(a.p) || b.p.rank - a.p.rank)[0];
-    if (!donor) return;
+    if (!donor) break;
     const ds = st(donor.c);
     donor.p.granted = false;
     donor.p.note = donor.p.note ? `${donor.p.note}; ${NOTE.floorOut}` : NOTE.floorOut;
@@ -630,6 +693,9 @@ export function placementSentence(placement: Placement, round: Round, commute: C
     });
   }
 
+  if (placement.tierId === DESK_TIER_ID) {
+    return each((l) => `${T.granted[l]}: ${note.includes(NOTE.moved) ? T.moved[l] : T.byDesk[l]}.`);
+  }
   const n = placement.tierId === RENEWAL_TIER_ID ? null : tierNumber(round, placement.tierId);
   const cut = tierRes(placement.tierId)?.cutOffRank ?? null;
   if (!placement.granted) {
@@ -690,14 +756,22 @@ export function releasedSlots(ctx: ProcessContext, carParkIds: string[], date: I
  * that day and nobody rebooked yet. Leftovers go first come first served (`runFirstCome`) until 09:00 on the day.
  */
 export function runDailyRound(date: IsoDate, round: Round, requests: ParkingRequest[], ctx: ProcessContext): RoundResult {
-  const closes = Date.parse(round.closesAt);
-  const forDay = requests.filter((r) => (r.dates ?? []).includes(date) && Date.parse(r.createdAt) <= closes);
+  const offer = offerOf(ctx, round.offerId);
+  // The monthly quota (lower for subsidy holders), not counting this round's own earlier bookings.
+  const quotaCtx = { ...ctx, bookings: ctx.bookings.filter((b) => b.roundId !== round.id) };
+  const forDay = dailyRequests(date, round, requests).filter((r) => withinQuota(offer, quotaCtx, r.employeeId, date, r.part));
   const capacity: Slots = { am: round.capacity, pm: round.capacity };
   const rel = releasedSlots(ctx, round.carParkIds, date);
   capacity.am = Math.max(0, capacity.am + rel.am);
   capacity.pm = Math.max(0, capacity.pm + rel.pm);
   const dayRound: Round = { ...round, covers: { from: date, to: date } };
   return withSentences(dayRound, allocate(dayRound, forDay, ctx, { capacity }), ctx);
+}
+
+/** Requests for a day made before the daily round closed; later ones go first come first served. */
+function dailyRequests(date: IsoDate, round: Round, requests: ParkingRequest[]): ParkingRequest[] {
+  const closes = Date.parse(round.closesAt);
+  return requests.filter((r) => (r.dates ?? []).includes(date) && Date.parse(r.createdAt) <= closes);
 }
 
 /** One placement per employee: where the round left them (granted, or on the waitlist). */
@@ -719,24 +793,21 @@ const REFUSED = L('Refusé', 'Refused', 'Abgelehnt', 'Rifiutato');
 export function publishRound(round: Round, requests: ParkingRequest[], ctx: ProcessContext): ProcessResult[] {
   const offer = offerOf(ctx, round.offerId);
   const daily = round.kind === 'daily';
-  const result = round.result ?? (daily ? runDailyRound(round.covers.from, round, requests, ctx) : runTieredRound(round, requests, ctx));
+  const date = round.covers.from;
+  const result = round.result ?? (daily ? runDailyRound(date, round, requests, ctx) : runTieredRound(round, requests, ctx));
   const finals = finalPlacements(result);
   const now = ctx.now;
   const day = today(ctx);
   const poolById = new Map(ctx.pools.map((p) => [p.id, p]));
-  const takenSpaces = new Set(ctx.grants.filter((g) => g.space && g.to >= round.covers.from && (g.endedOn ?? g.to) >= round.covers.from && g.from <= round.covers.to).map((g) => `${g.poolId}|${g.space}`));
+  const takenSpaces = new Set(ctx.grants.filter((g) => g.space && (g.endedOn ?? g.to) >= round.covers.from && g.from <= round.covers.to).map((g) => `${g.poolId}|${g.space}`));
   const carpoolOffer = ctx.offers.find((o) => o.type === 'carpool');
-  const freeReleases = ctx.releases.filter((r) => r.date === round.covers.from && !r.undoneAt && !r.rebookedBy && round.carParkIds.includes(r.carParkId));
-  const releasesOut: Release[] = [];
-  const crews = new Map<string, EmployeeId[]>();
-  for (const r of requests) {
-    const k = crewKeyOf(r);
-    if (k) crews.set(r.employeeId, k.split('+'));
-  }
+  // Released spaces of the day, as the bookings leave them (a half reused, the other half free).
+  const freeReleases = ctx.releases.filter((r) => r.date === date && !r.undoneAt && !r.rebookedBy && round.carParkIds.includes(r.carParkId));
   const crewSpace = new Map<string, string>();
 
   const out: ProcessResult[] = [];
-  const decided = daily ? requests.filter((r) => (r.dates ?? []).includes(round.covers.from)) : requests;
+  const decided = daily ? dailyRequests(date, round, requests) : requests;
+  const quotaCtx = daily ? { ...ctx, bookings: ctx.bookings.filter((b) => b.roundId !== round.id) } : ctx;
   for (const r of roundRequests(round, decided)) {
     const p = finals.get(r.employeeId);
     const base = { ...r, roundId: round.id };
@@ -744,6 +815,9 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       const ev = evaluate(offer.eligibility, subjectWith(ctx, r));
       if (ev.needsCheck.length) {
         out.push({ request: decide(base, now, 'needsCheck', ev.failing[0] ?? REFUSED, { inbox: [...new Set([...r.inbox, 'proofToCheck' as const])] }), grants: [], bookings: [] });
+      } else if (ev.pass && daily && !withinQuota(offer, quotaCtx, r.employeeId, date, r.part)) {
+        const q = quotaFor(offer, quotaCtx, r.employeeId) ?? 0;
+        out.push({ request: decide(base, now, 'refused', each((l) => `${REFUSED[l]}: ${QUOTA_REACHED[l](q)}.`)), grants: [], bookings: [] });
       } else {
         const why = ev.failing.length ? each((l) => `${REFUSED[l]}: ${ev.failing.map((f) => f[l] ?? f.fr).join('; ')}.`) : REFUSED;
         out.push({ request: decide(base, now, 'refused', why), grants: [], bookings: [] });
@@ -759,62 +833,74 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
     const carParkId = p.carParkId ?? pool?.carParkId;
     if (daily) {
       const part = r.part ?? 'full';
-      const rel = freeReleases.find((x) => partsOf(part).every((q) => partsOf(x.part).includes(q)));
+      const id = `B-${round.id}-${r.employeeId}`;
+      const rel = pool?.category === generalCategory(offer.type) ? freeReleases.find((x) => releaseFits(x, part) && (!carParkId || x.carParkId === carParkId)) : undefined;
       const booking: Booking = {
-        id: `B-${round.id}-${r.employeeId}`,
+        id,
         employeeId: r.employeeId,
         carParkId: rel?.carParkId ?? carParkId ?? round.carParkIds[0]!,
-        date: round.covers.from,
+        date,
         part,
         status: 'granted',
         requestId: r.id,
         roundId: round.id,
         createdAt: now,
         ...(p.poolId ? { poolId: p.poolId } : {}),
+        ...(rel ? { releaseId: rel.id } : {}),
       };
-      if (rel && pool?.category === generalCategory(offer.type)) {
-        booking.releaseId = rel.id;
-        freeReleases.splice(freeReleases.indexOf(rel), 1);
-        releasesOut.push({ ...rel, rebookedBy: booking.id });
+      let releases: Release[] = [];
+      if (rel) {
+        releases = consumeRelease(rel, part, id);
+        freeReleases.splice(freeReleases.indexOf(rel), 1, ...releases.filter((x) => !x.rebookedBy));
       }
-      out.push({ request: decide(base, now, 'granted', p.sentence, { placement: p, inbox }), grants: [], bookings: [booking], releases: [] });
+      out.push({ request: decide(base, now, 'granted', p.sentence, { placement: p, inbox }), grants: [], bookings: [booking], releases });
       continue;
     }
-    const crew = crews.get(r.employeeId);
-    const crewKey = crew?.join('+');
-    let space = crewKey ? crewSpace.get(crewKey) : undefined;
+    // A crew is one the round grouped (same tier, one unit), not just partners who declared it.
+    const grouped = /(^|; )crew /.test(p.note ?? '');
+    const crew = grouped ? crewKeyOf(r)?.split('+') : undefined;
+    const shareKey = crew ? `${p.tierId}|${p.poolId}|${crew.join('+')}` : undefined;
+    let space = shareKey ? crewSpace.get(shareKey) : undefined;
     if (!space && pool?.namedSpaces) {
-      space = pool.namedSpaces.find((s) => !takenSpaces.has(`${pool.id}|${s}`));
+      space = pool.namedSpaces.find((x) => !takenSpaces.has(`${pool.id}|${x}`));
       if (space) {
         takenSpaces.add(`${pool.id}|${space}`);
-        if (crewKey) crewSpace.set(crewKey, space);
+        if (shareKey) crewSpace.set(shareKey, space);
       }
     }
-    const isCrew = !!crew && (pool?.category === 'carpool' || (p.note ?? '').includes('crew'));
-    const price = isCrew && carpoolOffer ? priceFor(carpoolOffer, carParkId) : priceFor(offer, carParkId);
+    const price = crew && carpoolOffer ? priceFor(carpoolOffer, carParkId) : priceFor(offer, carParkId);
     const grant: Grant = {
       id: `G-${round.id}-${r.employeeId}`,
       requestId: r.id,
       employeeId: r.employeeId,
       offerId: round.offerId,
-      kind: isCrew ? 'carpoolPermit' : 'permit',
+      kind: crew ? 'carpoolPermit' : 'permit',
       from: round.covers.from,
       to: round.covers.to,
       ...(carParkId ? { carParkId } : {}),
       ...(p.poolId ? { poolId: p.poolId } : {}),
       ...(space ? { space } : {}),
       ...(price !== undefined ? { priceChf: chf(price) } : {}),
-      ...(isCrew ? { crew } : {}),
+      ...(crew ? { crew } : {}),
     };
     const dueOn = round.kind === 'yearly' ? addDays(day, ctx.settings.acceptWithinDays) : undefined;
-    out.push({ request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }), grants: [grant], bookings: [] });
-  }
-  if (releasesOut.length) {
-    const last = out.find((x) => x.releases);
-    if (last) last.releases = releasesOut;
+    const ended = giveUp(r.employeeId, offer, round.covers.from, round.covers.to, ctx);
+    out.push({
+      request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }),
+      grants: [grant],
+      bookings: [],
+      ...(ended.length ? { ended } : {}),
+    });
   }
   return out;
 }
+
+const QUOTA_REACHED = {
+  fr: (n: number) => `quota de ${n} jours par mois atteint`,
+  en: (n: number) => `quota of ${n} days a month reached`,
+  de: (n: number) => `Kontingent von ${n} Tagen pro Monat erreicht`,
+  it: (n: number) => `quota di ${n} giorni al mese raggiunta`,
+};
 
 const DIFF = {
   none: L('Aucun changement.', 'No change.', 'Keine Änderung.', 'Nessun cambiamento.'),

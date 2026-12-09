@@ -38,7 +38,9 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
     const offer = offers.get(g.offerId);
     if (isPermit(g)) {
       if (n === 0 || !g.priceChf) continue;
-      const amount = chf((g.priceChf * n) / days);
+      // priceChf is per unit of the offer's price: a yearly price is paid in twelfths.
+      const monthly = offer?.price?.unit === 'year' ? g.priceChf / 12 : g.priceChf;
+      const amount = chf((monthly * n) / days);
       if (amount !== 0) lines.push({ month, kind: 'permitFee', chf: amount, employeeId: g.employeeId, costCentre: cc(g.employeeId), ref: g.id, basis: n === days ? 'month' : `${n}/${days} days` });
       continue;
     }
@@ -68,8 +70,9 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
     const isVisitor = !!b.visitor || (b.poolId !== undefined && poolCat.get(b.poolId) === 'visitor');
     const offer = isVisitor ? visitor : occasional;
     const price = offer?.price?.byCarPark?.[b.carParkId] ?? offer?.price?.chf ?? 0;
-    const share = dayShare(partsOf(b.part).length);
-    const amount = chf(price * share);
+    // A price per half day counts each half booked; a price per day is halved for a half day.
+    const halves = partsOf(b.part).length;
+    const amount = chf(offer?.price?.unit === 'halfDay' ? price * halves : price * dayShare(halves));
     if (amount === 0) continue;
     lines.push({
       month,
@@ -83,10 +86,16 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
   }
 
   const credit = ctx.settings.releaseCreditChf;
+  const bookingById = new Map(ctx.bookings.map((b) => [b.id, b]));
   for (const r of ctx.releases) {
     if (monthOf(r.date) !== month || r.undoneAt) continue;
-    if (ctx.settings.releaseCreditOnlyWhenRebooked && !r.rebookedBy) continue;
-    const amount = chf(credit * dayShare(partsOf(r.part).length));
+    const onlyRebooked = ctx.settings.releaseCreditOnlyWhenRebooked;
+    if (onlyRebooked && !r.rebookedBy) continue;
+    // Credited for the half days actually reused when the credit depends on a rebooking.
+    const reb = r.rebookedBy ? bookingById.get(r.rebookedBy) : undefined;
+    const halves = onlyRebooked && reb ? partsOf(r.part).filter((p) => partsOf(reb.part).includes(p)).length : partsOf(r.part).length;
+    if (halves === 0) continue;
+    const amount = chf(credit * dayShare(halves));
     if (amount === 0) continue;
     lines.push({ month, kind: 'releaseCredit', chf: -amount, employeeId: r.employeeId, costCentre: cc(r.employeeId), ref: r.id, basis: `${r.date} ${r.part}${r.rebookedBy ? ', rebooked' : ''}` });
   }

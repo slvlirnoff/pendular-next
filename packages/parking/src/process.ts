@@ -44,6 +44,7 @@ export {
   placementSentence,
   publishRound,
   releasedSlots,
+  DESK_TIER_ID,
   RENEWAL_TIER_ID,
   roundRequests,
   runDailyRound,
@@ -54,4 +55,5 @@ export {
 export { ledgerForMonth, payrollCsv, payrollRows } from './engine/ledger.js';
 export { freeIn, occupancy } from './engine/occupancy.js';
 export { lotteryNumber } from './engine/lottery.js';
+export { consumeRelease, quotaFor, quotaUsed, withinQuota } from './engine/common.js';
 export { contextFromFixtures, type FixtureState } from './engine/fixtureContext.js';

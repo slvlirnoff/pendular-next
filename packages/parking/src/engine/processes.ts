@@ -7,6 +7,12 @@ import type { Booking, DayPart, Grant, InboxReason, IsoDate, Lang, Localized, Of
 import {
   activeOn,
   chf,
+  consumeRelease,
+  giveUp,
+  quotaFor,
+  releaseFits,
+  sameMonthConflicts,
+  withinQuota,
   dailyRoundAt,
   decide,
   defaultPeriod,
@@ -21,9 +27,9 @@ import {
   today,
 } from './common.js';
 import type { ProcessContext, ProcessResult } from './context.js';
-import { addDays, at, isWeekend, monthOf, nextWorkingDay, offsetOf } from './dates.js';
+import { addYears, at, eachDate, isWeekend, nextWorkingDay, offsetOf } from './dates.js';
 import { freeIn, occupancy } from './occupancy.js';
-import { evaluate, exclusivityConflicts } from './rules.js';
+import { evaluate } from './rules.js';
 import { each, L, num } from './text.js';
 
 const NOT_ELIGIBLE = L('Pas accessible', 'Not eligible', 'Nicht berechtigt', 'Non ammesso');
@@ -41,7 +47,7 @@ const PARTNER = L(
 );
 
 function refusedFor(failing: Localized[]): Localized {
-  return each((l) => `${NOT_ELIGIBLE[l]}: ${failing.map((f) => f[l] ?? f.fr).join('; ')}.`);
+  return each((l) => `${NOT_ELIGIBLE[l]}: ${failing.map((f) => (f[l] ?? f.fr).replace(/\.$/, '')).join('; ')}.`);
 }
 
 /**
@@ -64,20 +70,15 @@ function gate(request: ParkingRequest, offer: Offer, ctx: ProcessContext): Proce
   return { request: decide(request, ctx.now, 'refused', refusedFor(ev.failing)), grants: [], bookings: [] };
 }
 
-function periodOf(request: ParkingRequest, offer: Offer, ctx: ProcessContext): { from: IsoDate; to: IsoDate } {
-  return request.period ?? defaultPeriod(offer, today(ctx));
+/** Refuses a request that would hold two offers of a "not in the same month" group at once. */
+function sameMonth(request: ParkingRequest, offer: Offer, from: IsoDate, to: IsoDate, ctx: ProcessContext): ProcessResult | null {
+  const clash = sameMonthConflicts(request.employeeId, offer, from, to, ctx);
+  if (!clash.length) return null;
+  return { request: decide(request, ctx.now, 'refused', refusedFor(clash)), grants: [], bookings: [] };
 }
 
-/** Ends the grants the employee gives up in the offer's exclusivity groups, the day before. */
-function giveUp(request: ParkingRequest, offer: Offer, from: IsoDate, to: IsoDate, ctx: ProcessContext): Grant[] {
-  if (!ctx.groups?.length) return [];
-  const mine = ctx.grants.filter((g) => g.employeeId === request.employeeId && (g.endedOn ?? g.to) >= from);
-  const conflicts = exclusivityConflicts(offer, ctx.groups, mine, [], { from, to }, ctx.offers);
-  const end = addDays(from, -1);
-  return conflicts
-    .filter((c) => c.grantId)
-    .map((c) => mine.find((g) => g.id === c.grantId)!)
-    .map((g) => ({ ...g, endedOn: end < g.from ? g.from : end }));
+function periodOf(request: ParkingRequest, offer: Offer, ctx: ProcessContext): { from: IsoDate; to: IsoDate } {
+  return request.period ?? defaultPeriod(offer, today(ctx));
 }
 
 const GRANTED = L('Accordé', 'Granted', 'Erteilt', 'Concesso');
@@ -99,12 +100,13 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
   const blocked = gate(request, offer, ctx);
   if (blocked) return blocked;
   const now = ctx.now;
-  const day = today(ctx);
   const s = ctx.subject(request.employeeId);
 
   if (offer.type === 'release') return release(request, offer, ctx);
 
   const { from, to } = periodOf(request, offer, ctx);
+  const clash = sameMonth(request, offer, from, to, ctx);
+  if (clash) return clash;
   const missingProof = offer.documents.some((d) => !request.proofs.some((p) => p.kind === d));
   const inbox: InboxReason[] = missingProof ? [...new Set([...request.inbox, 'spotCheck' as const])] : request.inbox;
   const base = { id: `G-${request.id}`, requestId: request.id, employeeId: request.employeeId, offerId: offer.id, from, to };
@@ -128,10 +130,9 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
     }
     case 'bikeSubsidy': {
       const every = offer.subsidy?.everyYears ?? 0;
-      const since = addDays(day, -365 * every);
-      const recent = ctx.grants.find((g) => g.employeeId === request.employeeId && g.offerId === offer.id && g.from > since);
+      const recent = ctx.grants.find((g) => g.employeeId === request.employeeId && g.offerId === offer.id && addYears(g.from, every) > from);
       if (recent) {
-        const again = addDays(recent.from, 365 * every);
+        const again = addYears(recent.from, every);
         const why = each((l) => `${NOT_ELIGIBLE[l]}: ${{ fr: `déjà accordé le ${recent.from}, à nouveau dès le ${again}`, en: `already granted on ${recent.from}, again from ${again}`, de: `bereits am ${recent.from} erteilt, wieder ab ${again}`, it: `già concesso il ${recent.from}, di nuovo dal ${again}` }[l]}.`);
         return { request: decide(request, now, 'refused', why), grants: [], bookings: [] };
       }
@@ -161,7 +162,7 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
       };
     }
   }
-  const ended = giveUp(request, offer, from, to, ctx);
+  const ended = giveUp(request.employeeId, offer, from, to, ctx);
   return { request: decide(request, now, 'granted', grantSentence(offer, extra), { inbox }), grants: [grant], bookings: [], ...(ended.length ? { ended } : {}) };
 }
 
@@ -187,7 +188,10 @@ function release(request: ParkingRequest, offer: Offer, ctx: ProcessContext): Pr
       late.push(d);
       continue;
     }
-    const taken = ctx.releases.some((r) => r.grantId === g.id && r.date === d && !r.undoneAt && partsOf(r.part).some((p) => partsOf(part).includes(p)));
+    // A crew shares one space: a release by any member of the crew counts for all of them.
+    const crewKey = g.crew?.length ? [...g.crew].sort().join('+') : null;
+    const sameSpace = new Set(crewKey ? ctx.grants.filter((x) => x.crew?.length && [...x.crew].sort().join('+') === crewKey).map((x) => x.id) : [g.id]);
+    const taken = ctx.releases.some((r) => sameSpace.has(r.grantId) && r.date === d && !r.undoneAt && partsOf(r.part).some((p) => partsOf(part).includes(p)));
     if (taken) continue;
     out.push({ id: `L-${request.id}-${d}`, grantId: g.id, employeeId: request.employeeId, carParkId: g.carParkId ?? offer.carParkIds[0]!, date: d, part, createdAt: ctx.now });
   }
@@ -215,6 +219,12 @@ const WAIT_ROUND = L(
   'Ihr Gesuch wartet auf die tägliche Runde um 15 Uhr.',
   'La sua richiesta attende il turno giornaliero delle 15.',
 );
+const LEFTOVERS_CLOSED = {
+  fr: (d: string) => `les places restantes du ${d} ne sont plus ouvertes`,
+  en: (d: string) => `leftover spaces for ${d} are closed`,
+  de: (d: string) => `die Restplätze für den ${d} sind geschlossen`,
+  it: (d: string) => `i posti rimasti del ${d} non sono più aperti`,
+};
 const QUOTA = {
   fr: (n: number) => `quota de ${n} jours par mois atteint`,
   en: (n: number) => `quota of ${n} days a month reached`,
@@ -236,17 +246,29 @@ export function runFirstCome(request: ParkingRequest, ctx: ProcessContext): Proc
   if (request.dates?.length) return firstComeDays(request, offer, ctx);
 
   const { from, to } = periodOf(request, offer, ctx);
+  const clash = sameMonth(request, offer, from, to, ctx);
+  if (clash) return clash;
   const carParks = request.carParkId ? [request.carParkId] : offer.carParkIds;
   const pools = poolsOf(ctx, carParks, generalCategory(offer.type));
   for (const pool of pools) {
-    const held = new Set(ctx.grants.filter((g) => isPermit(g) && g.poolId === pool.id && g.from <= to && (g.endedOn ?? g.to) >= from).map((g) => (g.crew?.length ? g.crew.join('+') : g.id)));
-    if (held.size >= pool.spaces) continue;
+    if (peakHeld(pool.id, from, to, ctx) >= pool.spaces) continue;
     const price = priceFor(offer, pool.carParkId);
     const grant: Grant = { id: `G-${request.id}`, requestId: request.id, employeeId: request.employeeId, offerId: offer.id, kind: 'permit', carParkId: pool.carParkId, poolId: pool.id, from, to, ...(price !== undefined ? { priceChf: price } : {}) };
-    const ended = giveUp(request, offer, from, to, ctx);
+    const ended = giveUp(request.employeeId, offer, from, to, ctx);
     return { request: decide(request, ctx.now, 'granted', grantSentence(offer, null)), grants: [grant], bookings: [], ...(ended.length ? { ended } : {}) };
   }
   return { request: decide(request, ctx.now, 'waitlisted', FULL), grants: [], bookings: [] };
+}
+
+/** The most permits held on any one day of [from, to] in a pool (a crew counts once). */
+function peakHeld(poolId: string, from: IsoDate, to: IsoDate, ctx: ProcessContext): number {
+  const permits = ctx.grants.filter((g) => isPermit(g) && g.poolId === poolId && g.from <= to && (g.endedOn ?? g.to) >= from);
+  let peak = 0;
+  for (const d of eachDate(from, to)) {
+    const held = new Set(permits.filter((g) => activeOn(g, d)).map((g) => (g.crew?.length ? [...g.crew].sort().join('+') : g.id)));
+    peak = Math.max(peak, held.size);
+  }
+  return peak;
 }
 
 const FULL = L(
@@ -261,16 +283,14 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
   const parts = partsOf(part);
   const offset = offsetOf(ctx.now);
   const nowMs = Date.parse(ctx.now);
-  const s = ctx.subject(request.employeeId);
-  const holdsSubsidy = s.holdings?.holdsPtSubsidy || s.holdings?.holdsBudget || s.grants.some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && /pt/i.test(g.offerId)));
-  const quota = offer.type === 'occasional' ? (holdsSubsidy ? Math.min(offer.quota?.perMonth ?? Infinity, ctx.settings.occasionalDaysForSubsidyHolders) : offer.quota?.perMonth) : undefined;
+  const quota = quotaFor(offer, ctx, request.employeeId);
   const category = generalCategory(offer.type);
   const carParks = request.carParkId ? [request.carParkId] : offer.carParkIds;
   const bookings: Booking[] = [];
-  const releasesUsed: Release[] = [];
-  const usedThisMonth = new Map<string, number>();
-  const mine = ctx.bookings.filter((b) => b.employeeId === request.employeeId && (b.status === 'granted' || b.status === 'noShow'));
-  const reasons: string[] = [];
+  // Releases as this request leaves them: reused halves marked, the other halves free again.
+  const releases = new Map<string, Release>(ctx.releases.map((r) => [r.id, r]));
+  const changed = new Map<string, Release>();
+  const reasons: Localized[] = [];
   let waiting = false;
 
   for (const d of request.dates ?? []) {
@@ -280,29 +300,25 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
         continue;
       }
       if (Date.parse(at(d, ctx.settings.leftoversUntil, offset)) < nowMs) {
-        reasons.push(d);
+        reasons.push(each((l) => LEFTOVERS_CLOSED[l](d)));
         continue;
       }
     }
-    if (quota !== undefined) {
-      const m = monthOf(d);
-      const used = (usedThisMonth.get(m) ?? mine.filter((b) => monthOf(b.date) === m).reduce((a, b) => a + partsOf(b.part).length / 2, 0)) + parts.length / 2;
-      if (used > quota) {
-        reasons.push(`${d} (${QUOTA.en(quota)})`);
-        continue;
-      }
-      usedThisMonth.set(m, used);
+    if (quota !== undefined && !withinQuota(offer, ctx, request.employeeId, d, part, bookings.filter((b) => b.status === 'granted'))) {
+      reasons.push(each((l) => `${d}: ${QUOTA[l](quota)}`));
+      continue;
     }
     const id = `B-${request.id}-${d}`;
     let placed: Booking | null = null;
     // Released permit spaces first (the holder earns the credit), then the offer's pools.
     if (offer.type === 'occasional') {
-      const rel = ctx.releases.find(
-        (r) => r.date === d && carParks.includes(r.carParkId) && !r.undoneAt && !r.rebookedBy && !releasesUsed.some((u) => u.id === r.id) && parts.every((p) => partsOf(r.part).includes(p)),
-      );
+      const rel = [...releases.values()].find((r) => r.date === d && carParks.includes(r.carParkId) && releaseFits(r, part));
       if (rel) {
         placed = { id, employeeId: request.employeeId, carParkId: rel.carParkId, date: d, part, status: 'granted', requestId: request.id, createdAt: ctx.now, releaseId: rel.id };
-        releasesUsed.push({ ...rel, rebookedBy: id });
+        for (const x of consumeRelease(rel, part, id)) {
+          releases.set(x.id, x);
+          changed.set(x.id, x);
+        }
       }
     }
     if (!placed) {
@@ -327,7 +343,7 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
   const wait = bookings.filter((b) => b.status === 'waitlisted');
   if (bookings.length === 0) {
     if (waiting) return { request: { ...request, status: 'submitted', history: [...request.history, { at: ctx.now, by: 'system', kind: 'note', text: WAIT_ROUND.en }] }, grants: [], bookings: [] };
-    const why = refusedFor([{ fr: reasons.join(', '), en: reasons.join(', ') }]);
+    const why = refusedFor(reasons);
     return { request: decide(request, ctx.now, 'refused', why), grants: [], bookings: [] };
   }
   const days = (b: Booking[]) => b.map((x) => x.date).join(', ');
@@ -338,7 +354,7 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
         ? FULL
         : each((l) => `${GRANTED[l]}: ${days(granted)}. ${FULL[l]} (${days(wait)})`);
   const status = granted.length ? 'granted' : 'waitlisted';
-  return { request: decide(request, ctx.now, status, sentence), grants: [], bookings, releases: releasesUsed };
+  return { request: decide(request, ctx.now, status, sentence), grants: [], bookings, releases: [...changed.values()] };
 }
 
 // --- Desk review --------------------------------------------------------------------------------
@@ -413,9 +429,13 @@ export function promoteWaitlist(
       if (!(r.dates ?? []).includes(freed.date)) continue;
       const parts = partsOf(r.part);
       if (!parts.every((p) => freeParts.includes(p))) continue;
-      const pool = freed.poolId ?? poolsOf(ctx, [freed.carParkId], generalCategory(offer.type))[0]?.id;
+      if (!withinQuota(offer, ctx, r.employeeId, freed.date, r.part)) continue;
+      const id = `B-${r.id}-${freed.date}`;
+      // A released day: link the booking to the release so its holder earns the credit.
+      const rel = ctx.releases.find((x) => x.date === freed.date && x.carParkId === freed.carParkId && releaseFits(x, r.part ?? 'full'));
+      const pool = rel ? undefined : (freed.poolId ?? poolsOf(ctx, [freed.carParkId], generalCategory(offer.type))[0]?.id);
       const booking: Booking = {
-        id: `B-${r.id}-${freed.date}`,
+        id,
         employeeId: r.employeeId,
         carParkId: freed.carParkId,
         date: freed.date,
@@ -424,8 +444,9 @@ export function promoteWaitlist(
         requestId: r.id,
         createdAt: ctx.now,
         ...(pool ? { poolId: pool } : {}),
+        ...(rel ? { releaseId: rel.id } : {}),
       };
-      return { request: decide(r, ctx.now, 'granted', PROMOTED), grants: [], bookings: [booking] };
+      return { request: decide(r, ctx.now, 'granted', PROMOTED), grants: [], bookings: [booking], releases: rel ? consumeRelease(rel, booking.part, id) : [] };
     }
     if (offer.type !== 'yearlyPermit' && offer.type !== 'monthlyPermit') continue;
     const period = periodOf(r, offer, ctx);
@@ -445,7 +466,7 @@ export function promoteWaitlist(
       ...(pool ? { poolId: pool } : {}),
       ...(price !== undefined ? { priceChf: chf(price) } : {}),
     };
-    const ended = giveUp(r, offer, from, period.to, ctx);
+    const ended = giveUp(r.employeeId, offer, from, period.to, ctx);
     return { request: decide(r, ctx.now, 'granted', PROMOTED), grants: [grant], bookings: [], ...(ended.length ? { ended } : {}) };
   }
   return null;

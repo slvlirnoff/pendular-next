@@ -42,6 +42,11 @@ export function addDays(d: IsoDate, n: number): IsoDate {
   return fromUtc(utc(d) + n * 86_400_000);
 }
 
+/** The same day n calendar years later (29 February falls on 1 March when the year has none). */
+export function addYears(d: IsoDate, n: number): IsoDate {
+  return fromUtc(Date.UTC(Number(d.slice(0, 4)) + n, Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))));
+}
+
 /** Whole days from a to b (b − a). */
 export function daysBetween(a: IsoDate, b: IsoDate): number {
   return Math.round((utc(b) - utc(a)) / 86_400_000);
