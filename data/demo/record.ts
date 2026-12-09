@@ -6,6 +6,7 @@
  *   pnpm tsx data/demo/record.ts personas     # after commutes: each persona's story holds
  *   pnpm tsx data/demo/record.ts trips        # Paths trips of the six personas on the demo dates
  *   pnpm tsx data/demo/record.ts pareto       # Pareto comparisons of the six personas
+ *   pnpm tsx data/demo/record.ts hectares     # Prism's field of each site [--radius 15]
  *
  * commutes: one Pareto comparison per employee (POST /api/compare on API_URL, default
  * http://127.0.0.1:8787), home to their site, arriving in their own window (the 30 minutes before
@@ -27,7 +28,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { wgs84ToLv95 } from '../../packages/reach/src/geo.js';
-import type { CommuteMode, CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, ModeFigures, ParetoFile, TripFile } from '../../packages/parking/src/fixtures.js';
+import { decodeEvent } from '../../packages/reach/src/wire.js';
+import { UNREACHED, type Field } from '../../packages/reach/src/types.js';
+import type { CommuteMode, CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, HectaresFile, ModeFigures, ParetoFile, TripFile } from '../../packages/parking/src/fixtures.js';
 import { DEMO_DATES } from '../../packages/parking/src/fixtures.js';
 import type { Employee, LatLon } from '../../packages/parking/src/types.js';
 import { serialize } from './synth.js';
@@ -460,9 +463,74 @@ async function pareto(): Promise<void> {
   }
 }
 
+// --- Prism's field of each site, cut to what the insights map shows ---------------------------------
+const HECTARE_RADIUS_KM = Number(arg('radius') ?? 15);
+
+/**
+ * Prism (POST /api/prisme/field) for each site, weekday, arriving in the site's window: every
+ * inhabited hectare within HECTARE_RADIUS_KM with its door-to-door minutes by PT, car, bike, e-bike
+ * and P+Rail (-1 = not reached), its fare zones and yearly pass. Car minutes count 3 minutes from
+ * the company car park instead of Prism's time to park, as in commutes.json. Parks: the station car
+ * parks the field uses, with the minutes they save over PT from the door (median over the hectares
+ * that use them).
+ */
+async function hectares(): Promise<void> {
+  for (const site of company.sites) {
+    const t0 = Date.now();
+    const r = await fetch(`${API}/api/prisme/field`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lat: site.location.lat, lon: site.location.lon, dir: 'to', day: 'weekday', from: site.arrivalWindow.from, to: site.arrivalWindow.to }) });
+    if (!r.ok) throw new Error(`prisme ${r.status} ${await r.text()}`);
+    let field: Field | null = null;
+    for (const line of (await r.text()).split('\n')) {
+      if (!line.trim()) continue;
+      const ev = decodeEvent(line);
+      if (ev.t === 'error') throw new Error(`prisme: ${ev.message}`);
+      if (ev.t === 'field') field = ev.field;
+    }
+    if (!field) throw new Error('prisme: no field');
+    const m = field.meta;
+    const t = (v: number) => (v === UNREACHED ? -1 : v);
+    const keep: number[] = [];
+    for (let i = 0; i < field.n; i++) {
+      const e = m.e0 + (field.x[i]! + 0.5) * m.cellM, n = m.n0 + (field.y[i]! + 0.5) * m.cellM;
+      if (field.res[i]! > 0 && Math.hypot(e - m.site.e, n - m.site.n) <= HECTARE_RADIUS_KM * 1000) keep.push(i);
+    }
+    const saves = new Map<number, number[]>();
+    for (const i of keep) if (field.railAt[i]! !== 255 && field.rail[i]! !== UNREACHED) {
+      const gain = (field.pt[i]! === UNREACHED ? 120 : field.pt[i]!) - field.rail[i]!;
+      saves.set(field.railAt[i]!, [...(saves.get(field.railAt[i]!) ?? []), gain]);
+    }
+    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1]!;
+    const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const file: HectaresFile = {
+      ...header('data/demo/record.ts hectares', `Prism field on the live stack, ${m.date} (weekday), arriving ${m.from} to ${m.to}; car with ${OWN_SPACE_MIN} min from the company car park instead of Prism's ${m.parkMin} min to park. Pass prices: ${m.zones?.label ?? 'no fare network'}.`),
+      siteId: site.id,
+      arrivalWindow: site.arrivalWindow,
+      cellM: 100,
+      radiusKm: HECTARE_RADIUS_KM,
+      e: keep.map((i) => m.e0 + (field.x[i]! + 0.5) * m.cellM),
+      n: keep.map((i) => m.n0 + (field.y[i]! + 0.5) * m.cellM),
+      residents: keep.map((i) => field.res[i]!),
+      pt: keep.map((i) => t(field.pt[i]!)),
+      car: keep.map((i) => (field.car[i]! === UNREACHED ? -1 : Math.max(1, field.car[i]! - m.parkMin + OWN_SPACE_MIN))),
+      bike: keep.map((i) => t(field.bike[i]!)),
+      ebike: keep.map((i) => t(field.ebike[i]!)),
+      parkRail: keep.map((i) => t(field.rail[i]!)),
+      zones: keep.map((i) => (field.zones[i]! === UNREACHED ? -1 : field.zones[i]!)),
+      passChf: keep.map((i) => (field.zones[i]! === UNREACHED || field.zones[i]! === 0 ? -1 : (m.zones?.yearly[field.zones[i]!] ?? -1))),
+      parks: [...saves.entries()].sort(([a], [b]) => a - b).map(([at, gains]) => {
+        const p = field.railParks[at]!;
+        return { id: `prail-${slug(p.name)}`, name: p.name, lat: p.lat, lon: p.lon, kind: 'parkRail' as const, ...(p.capacity != null ? { spaces: p.capacity } : {}), savesMin: Math.max(0, median(gains)) };
+      }),
+    };
+    writeFileSync(resolve(HERE, `hectares-${site.id}.json`), JSON.stringify(file) + '\n');
+    console.log(`hectares-${site.id}.json: ${keep.length} hectares, ${file.parks.length} station car parks, ${Math.round((Date.now() - t0) / 1000)} s`);
+  }
+}
+
 const cmd = process.argv[2];
 if (cmd === 'commutes') await commutes();
 else if (cmd === 'personas') await personas();
 else if (cmd === 'trips') await trips();
 else if (cmd === 'pareto') await pareto();
+else if (cmd === 'hectares') await hectares();
 else { console.error('usage: pnpm tsx data/demo/record.ts commutes [--parallel 3] [--only E-0001,...]'); process.exit(2); }

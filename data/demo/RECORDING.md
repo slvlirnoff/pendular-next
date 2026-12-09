@@ -10,7 +10,7 @@ still `synth.ts`'s synthetic files, which `synth.ts` never overwrites once a fil
 | `commutes.json` | `record.ts commutes`, then `record.ts personas` | recorded |
 | `trips/<persona>-<date>.json` | `record.ts trips` | recorded |
 | `pareto/<persona>.json` | `record.ts pareto` | recorded |
-| `hectares-<site>.json` | | synthetic, to be recorded |
+| `hectares-<site>.json` | `record.ts hectares` | recorded |
 | `company.json`, `seed.json` | `synth.ts` | synthetic by design |
 
 ## Redo it in one go
@@ -24,6 +24,7 @@ pnpm tsx data/demo/staff.ts                                       # homes to rea
 pnpm tsx data/demo/record.ts commutes --parallel 4                # about 30 min
 pnpm tsx data/demo/record.ts personas                             # each persona tells its story
 pnpm tsx data/demo/record.ts trips && pnpm tsx data/demo/record.ts pareto
+pnpm tsx data/demo/record.ts hectares                             # Prism, both sites, under a minute
 pnpm vitest run packages/parking -u                               # the insights snapshot follows
 ```
 
@@ -49,6 +50,9 @@ redo it. `record.ts commutes --only E-0001,E-0002 --merge` records a few people 
   Demo SA's drivers park in the company car park, so that is replaced by 3 minutes to the door, in
   `commutes.json` and in the car options of `pareto/*.json`. Parking at work costs nothing in the
   figures: what it costs is what the demo decides.
+- **Hectares:** Prism's field for each site, weekday, arriving 07:30 to 08:00, every inhabited
+  hectare within 15 km; car minutes adjusted like the commutes. Station car parks with the
+  minutes they save over PT from the door (median of the hectares that use them).
 - **Arrival window:** each person's own: the 30 minutes before they start, 15 minutes earlier for
   shift staff (as `synth.ts`).
 - **PT last mile** (`ptLastLeg`): after the last train of the fastest PT option, from the station
