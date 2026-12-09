@@ -6,7 +6,7 @@ const full = (t) => `${t.id} · ${t.title}\n\n${COMMON}\n\nYou own: ${t.area}.${
 const inputs = [
   ['Slot types (shift, half day, full day) per company', 'T6'], ['Offer versions instead of edits', 'T7'], ['Address change needs desk approval', 'T8'], ['Address update forces a data refresh', 'T8, T9'],
   ['Missing saved Pareto/Paths data: fetch and refresh', 'T9'], ['Exports in XLSX', 'T10'], ['CO2 report as a PDF (mobitool full life cycle, direct-only too)', 'T10'], ['Survey mandatory before any request', 'T12'],
-  ['Leavers and mid-year joiners', 'T13'], ['Privacy between employees', 'T14'], ['Company onboarding flows', 'T16'], ['Inbox and request review unclear', 'T1'], ['Carpool partner cannot accept; grant on first partner, add later', 'T3; redesign K0–K5 (T19 pointer)'],
+  ['Leavers and mid-year joiners', 'T13'], ['Privacy between employees', 'T14'], ['Company onboarding flows', 'T16'], ['Inbox and request review unclear', 'T1'], ['Carpool partner cannot accept; grant on first partner, add later', 'T3, T19'],
   ['Messages between desk and employee on a request', 'T18'],
 ];
 const card = (t) => `<article class="task" id="${t.id}">
