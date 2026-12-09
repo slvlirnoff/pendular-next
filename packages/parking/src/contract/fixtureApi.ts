@@ -8,6 +8,7 @@
  * running in the browser on the memory store.
  */
 import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
+import { MAX_PROOF_BYTES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, toBase64, withSampleFile } from '../proofs.js';
 import type {
   AddressChangeRequest,
   Booking,
@@ -157,6 +158,15 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     offerById.clear();
     for (const o of company.offers) offerById.set(o.id, o);
     state = clone(fx.seed);
+    // T11: seeded proofs open a sample PDF; in mock mode the file is a data: URL, there is no server.
+    const sampleUrl = (r: ParkingRequest) => (p: Proof) => {
+      const e = empById.get(r.employeeId);
+      return e ? withSampleFile(p, () => `data:application/pdf;base64,${toBase64(samplePdf({ proof: p, employee: e, ...(r.period ? { period: r.period } : {}) }))}`) : p;
+    };
+    for (const r of state.requests) {
+      r.proofs = r.proofs.map(sampleUrl(r));
+      if (r.appeal) r.appeal.proofs = r.appeal.proofs.map(sampleUrl(r));
+    }
     addressChanges = clone(fx.seed.addressChanges ?? []);
     files = [];
     now = `${company.demoToday}T10:00:00+01:00`;
@@ -508,6 +518,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const e = empById.get(r.employeeId)!;
       const task = deskTask(r);
       return { request: r, employee: e, offer: offerById.get(r.offerId)!, commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id), placement: r.placement ?? null, related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
+    },
+    'PUT /api/requests/:id/proofs/:proofId': (c) => {
+      const r = reqById(c.params.id!);
+      const problem = proofFactsProblem(c.body);
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      const pid = c.params.proofId;
+      if (![...r.proofs, ...(r.appeal?.proofs ?? [])].some((p) => p.id === pid)) throw new HttpError(404, 'notFound', `Proof ${pid} not found`);
+      const fix = (p: Proof) => (p.id === pid ? applyProofFacts(p, c.body) : p);
+      r.proofs = r.proofs.map(fix);
+      if (r.appeal) r.appeal.proofs = r.appeal.proofs.map(fix);
+      return r;
     },
     'GET /api/employees/:id/trips': async (c) => {
       const p = personaOf(c.params.id!);
@@ -942,10 +963,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const b = c.body ?? {};
       if (!b.fileName || !b.dataBase64) throw new HttpError(400, 'badRequest', 'fileName and dataBase64 are required');
       if (!['application/pdf', 'image/jpeg', 'image/png'].includes(b.mimeType)) throw new HttpError(415, 'badType', 'PDF, JPG or PNG only');
-      const sizeBytes = Math.floor((String(b.dataBase64).length * 3) / 4);
-      if (sizeBytes > 5 * 1024 * 1024) throw new HttpError(413, 'tooLarge', 'Files are limited to 5 MB');
+      const sizeBytes = base64Size(String(b.dataBase64));
+      if (sizeBytes > MAX_PROOF_BYTES) throw new HttpError(413, 'tooLarge', 'Files are limited to 5 MB');
+      const bytes = fromBase64(String(b.dataBase64));
+      if (!bytes || sniffMime(bytes) !== b.mimeType) throw new HttpError(415, 'badType', 'The file is not the PDF, JPG or PNG it says it is');
       const fileId = nid(`F-${e.id}`);
-      const f: StoredFile = { fileId, fileName: b.fileName, mimeType: b.mimeType, sizeBytes, fileUrl: `/api/files/${fileId}`, uploadedAt: now };
+      // No server in mock mode: the file travels as a data: URL.
+      const f: StoredFile = { fileId, fileName: b.fileName, mimeType: b.mimeType, sizeBytes, fileUrl: `data:${b.mimeType};base64,${toBase64(bytes)}`, uploadedAt: now };
       files.push(f);
       return f;
     },

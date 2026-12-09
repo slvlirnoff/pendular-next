@@ -18,6 +18,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const fill = path
     .replace(':id', key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') ? ines : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : req.id)
     .replace(':employeeId', ines)
+    .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq');
   const q: Partial<Record<RouteKey, string>> = {
     'GET /api/employees/:id/trips': '?date=2026-12-09',
@@ -51,6 +52,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/offers/:id/versions': { ...offer, id: undefined },
     'POST /api/employees/refresh': { employeeIds: [ines] },
     'POST /api/files': { fileName: 'card.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQK' },
+    'PUT /api/requests/:id/proofs/:proofId': { amountChf: 120, documentDate: '2026-12-01' },
     'POST /api/me/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';

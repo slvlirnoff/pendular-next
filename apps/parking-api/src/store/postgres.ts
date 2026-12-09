@@ -24,6 +24,11 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
       ]),
     ].join(';\n'),
   },
+  {
+    // T11: uploaded proof files (the records; the bytes stay on the API's disk).
+    id: '002_files',
+    sql: ['create table if not exists parking.files (id text primary key, employee_id text, doc jsonb not null)', 'create index if not exists files_employee on parking.files (employee_id)'].join(';\n'),
+  },
 ];
 
 export async function migrate(pool: pg.Pool): Promise<string[]> {

@@ -5,6 +5,7 @@ import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound, dateParam } from '../service.js';
 import { L, addDays, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay } from '../util.js';
 import type { Handlers } from './router.js';
+import { proofsFrom } from './files.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
@@ -73,7 +74,7 @@ function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBod
     ...(b.part ? { part: b.part } : {}),
     ...(b.carParkId ? { carParkId: b.carParkId } : {}),
     declared: b.declared ?? {},
-    proofs: (b.proofs ?? []).map((p, i) => ({ id: `${id}-P${i + 1}`, kind: p.kind, fileName: p.fileName, uploadedAt: svc.now })),
+    proofs: proofsFrom(svc, e, b.proofs, (i) => `${id}-P${i + 1}`),
     ...(b.carpoolPartnerIds?.length ? { carpool: { partners: b.carpoolPartnerIds.map((x) => ({ employeeId: x, confirmed: false })) } } : {}),
     ...(b.plate ? { plate: b.plate } : {}),
     inbox: [],
@@ -438,7 +439,7 @@ export const meRoutes: Handlers = {
     if (!body?.text?.trim()) badRequest('Say why: the desk reads it');
     if (r.status !== 'refused' && r.status !== 'waitlisted') conflict('notDecided', 'Only a refusal or a waitlist can be appealed');
     if (r.appeal) conflict('alreadyAppealed', 'A request can be appealed once');
-    const proofs = (body.proofs ?? []).map((p, i) => ({ id: `${r.id}-A${i + 1}`, kind: p.kind, fileName: p.fileName, uploadedAt: svc.now }));
+    const proofs = proofsFrom(svc, e, body.proofs, (i) => `${r.id}-A${i + 1}`);
     return svc.db.put('requests', { ...r, appeal: { at: svc.now, text: body.text.trim(), proofs }, proofs: [...r.proofs, ...proofs], status: 'needsCheck', inbox: ['appeal'], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: 'needsCheck' }] });
   },
   'POST /api/me/requests/:id/cancel': ({ svc, who, params }) => {

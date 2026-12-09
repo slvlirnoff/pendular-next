@@ -17,6 +17,9 @@ import type { Booking, Employee, Grant, IsoDate, ParkingRequest, Release, Round,
 import { COLLECTIONS, type Snapshot } from './state.js';
 import { L, addDays, at, clone, days, isWorkingDay, nextWorkingDay, previousWorkingDay, rng, vaudHolidays } from './util.js';
 import { evaluate, placementSentence } from '@pareto/parking';
+import { withSampleFile } from '@pareto/parking/proofs';
+
+const sampleFileUrl = (fileId: string) => `/api/files/${fileId}`;
 
 export const SEED_GENERATOR = 'apps/parking-api/src/seed.ts v1';
 const VISITORS = ['M. Laurent (supplier)', 'Mme Keller (auditor)', 'Dr Weber', 'J. Silva (candidate)', 'A. Moreau (client)', 'K. Brunner', 'S. Rossi (consultant)', 'P. Dubois'];
@@ -265,6 +268,11 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.bookings = bookings;
   coll.releases = releases;
   coll.survey = s.survey;
+  // T11: seeded proofs open a sample PDF (made on the fly by GET /api/files/:id).
+  for (const r of requests) {
+    r.proofs = r.proofs.map((p) => withSampleFile(p, sampleFileUrl));
+    if (r.appeal) r.appeal = { ...r.appeal, proofs: r.appeal.proofs.map((p) => withSampleFile(p, sampleFileUrl)) };
+  }
   return snapshot;
 }
 

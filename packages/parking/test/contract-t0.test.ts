@@ -124,7 +124,8 @@ describe('proofs and appeals (T0 item 10)', () => {
     const api = createFixtureApi(fx);
     const nina = fx.employees.personas.cyclist;
     const f = await call<{ fileId: string; fileUrl: string }>(api, 'POST', '/api/files', as(nina), { fileName: 'invoice.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQK' });
-    expect(f.body.fileUrl).toBe(`/api/files/${f.body.fileId}`);
+    // Mock mode has no server: the file comes back as a data: URL the viewer opens directly.
+    expect(f.body.fileUrl).toBe('data:application/pdf;base64,JVBERi0xLjQK');
     const bad = await call(api, 'POST', '/api/files', as(nina), { fileName: 'x.exe', mimeType: 'application/x-msdownload', dataBase64: 'AA==' });
     expect(bad.status).toBe(415);
     const r = await call<ParkingRequest>(api, 'POST', '/api/me/requests', as(nina), { offerId: 'bike-subsidy', proofs: [{ kind: 'bikeInvoice', fileName: 'invoice.pdf', fileId: f.body.fileId, amountChf: 3200, documentDate: '2026-11-28', item: 'ebike' }] });
