@@ -512,7 +512,7 @@ export class Service {
     return prepublishCheck(round, this.db.all('requests'), (id) => {
       const e = this.db.get('employees', id);
       return e ? this.nameOf(e) : id;
-    }, result);
+    }, result, this.db.all('crews'));
   }
 
   /**

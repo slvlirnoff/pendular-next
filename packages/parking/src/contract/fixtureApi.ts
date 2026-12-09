@@ -431,7 +431,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       ...(r.dueOn ? { dueOn: r.dueOn } : {}),
       expectedActions: expectedActions(r.inbox),
       whatToCheck: whatToCheck(r.inbox),
-      asked: askedOf(r, o, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id), amountOf(r, o)),
+      asked: askedOf(r, o, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id), amountOf(r, o), r.crewId ? crews.find((c) => c.id === r.crewId) : undefined),
       groups: groupsOf(r.inbox),
     };
   };
@@ -1067,13 +1067,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/rounds/:id/prepublish': (c) => {
       // Same rules as the API (prepublish.ts); the mock has no engine, so it reads the stored result.
       const r = roundById(c.params.id!);
-      return prepublishCheck(r, state.requests, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id));
+      return prepublishCheck(r, state.requests, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id), r.result, crews);
     },
     'POST /api/rounds/:id/publish': (c) => {
       const r = roundById(c.params.id!);
       if (r.status === 'published') throw new HttpError(409, 'published', 'The round is already published');
       if (r.kind === 'daily') throw new HttpError(409, 'dailyByClock', 'A daily round is published by the clock at its run time');
-      const check = prepublishCheck(r, state.requests, (id) => id);
+      const check = prepublishCheck(r, state.requests, (id) => id, r.result, crews);
       if (!check.clear && !c.body?.confirmOpenItems) throw new HttpError(409, 'openItems', `${check.items.length} open item(s): confirm to publish anyway`);
       // The mock has no engine, so it publishes the stored result (it cannot re-run a simulation):
       // an id that names another result is refused like the API would.
