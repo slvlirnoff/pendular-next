@@ -132,7 +132,8 @@ describe('seed: a year of history', () => {
     const lea2027 = () => lea.body.find((x: { request: ParkingRequest }) => x.request.roundId === 'round-yearly-2027-lhq');
     expect(lea2027().request.status).toBe('submitted');
     expect(lea2027().request.placement).toBeUndefined();
-    expect((await call('POST', '/api/rounds/round-yearly-2027-lhq/publish', DESK)).status).toBe(200);
+    const sim = await call('POST', '/api/rounds/round-yearly-2027-lhq/simulate', DESK, {});
+    expect((await call('POST', '/api/rounds/round-yearly-2027-lhq/publish', DESK, { simulationId: sim.body.simulationId, confirmOpenItems: true })).status).toBe(200);
     const after = await call('GET', '/api/me/requests', 'E-0002');
     const published = after.body.find((x: { request: ParkingRequest }) => x.request.roundId === 'round-yearly-2027-lhq');
     expect(published.request.status).toBe('waitlisted');
@@ -223,7 +224,9 @@ describe('yearly round', () => {
     const cmp = await call('GET', '/api/rounds/round-yearly-2027-lhq/compare?with=previous');
     expect(cmp.body.changed.some((c: { employeeId: string }) => c.employeeId === out.employeeId)).toBe(true);
 
-    const pub = await call<Round>('POST', '/api/rounds/round-yearly-2027-lhq/publish');
+    // Open items (appeals, a pending carpool, a late request) need an explicit confirm.
+    expect((await call('POST', '/api/rounds/round-yearly-2027-lhq/publish', DESK, { simulationId: again.body.result!.simulationId })).body.error).toBe('openItems');
+    const pub = await call<Round>('POST', '/api/rounds/round-yearly-2027-lhq/publish', DESK, { simulationId: again.body.result!.simulationId, confirmOpenItems: true });
     expect(pub.body.status).toBe('published');
     const grants = await call<Grant[]>('GET', '/api/me/grants', out.employeeId);
     expect(grants.body.some((g) => g.from === '2027-01-01' && g.kind === 'permit')).toBe(true);
