@@ -27,9 +27,9 @@ const FEATURED: SpacePool[] = [
   { id: 'h-yearly', carParkId: 'h', category: 'yearly', purpose: 'yearly', spaces: 3 },
 ];
 
-const ctxWithPools = (w: World, pools: SpacePool[] = FEATURED, config?: Partial<NonNullable<ProcessContext['config']>>) => {
+const ctxWithPools = (w: World, pools: SpacePool[] = FEATURED, config?: Partial<ProcessContext['config']>) => {
   const ctx = { ...context(w), pools };
-  if (config) ctx.config = { tieBreak: 'lottery', reducedMobility: { source: 'declaredProof', dedicatedSpaces: true }, ...config };
+  if (config) ctx.config = { ...ctx.config, ...config };
   return ctx;
 };
 const ctxWith = ctxWithPools;

@@ -4,6 +4,7 @@
  */
 import type { CommuteRecord } from '../../src/fixtures.js';
 import { subjectFor, type ProcessContext } from '../../src/process.js';
+import { companyConfigOf } from '../../src/config.js';
 import type {
   Booking,
   CompanySettings,
@@ -12,6 +13,7 @@ import type {
   Grant,
   Offer,
   ParkingRequest,
+  CompanyConfig,
   Release,
   Round,
   RoundPolicy,
@@ -37,6 +39,9 @@ export const SETTINGS: CompanySettings = {
   departmentFloorPctDefault: null,
   geocoders: ['swisstopo', 'motis'],
 };
+
+/** The configuration these tests run on (C1): the settings above through companyConfigOf, no canton holidays. */
+export const CONFIG: CompanyConfig = companyConfigOf({ id: 'test', name: 'Test SA', legalEntities: [], fiscalYearStartMonth: 1, currency: 'CHF', languages: ['fr', 'en'], timezone: 'Europe/Zurich', settings: SETTINGS });
 
 export interface Person {
   id: string;
@@ -268,7 +273,7 @@ export function context(w: World): ProcessContext {
   const emps = new Map(w.people.map((p) => [p.id, { e: employee(p), c: commute(p) }]));
   const ctx: ProcessContext = {
     now: w.now ?? '2026-12-09T10:00:00+01:00',
-    settings: SETTINGS,
+    config: CONFIG,
     offers: OFFERS,
     carParks: [
       { id: 'g', siteId: 'hq', name: 'Garage', address: '', location: { lat: 46.5, lon: 6.6 }, kind: 'owned', accessHours: '24h', totalSpaces: 308, walkToSiteMin: 2 },
@@ -282,7 +287,7 @@ export function context(w: World): ProcessContext {
     subject(id) {
       const x = emps.get(id);
       if (!x) throw new Error(id);
-      return subjectFor({ employee: x.e, commute: x.c, grants: ctx.grants.filter((g) => g.employeeId === id), offers: OFFERS, checked: w.checked?.[id] ?? {} });
+      return subjectFor({ employee: x.e, commute: x.c, grants: ctx.grants.filter((g) => g.employeeId === id), offers: OFFERS, config: CONFIG, checked: w.checked?.[id] ?? {} });
     },
   };
   return ctx;

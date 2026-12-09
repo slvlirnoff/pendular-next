@@ -1,5 +1,6 @@
-/** Small helpers: dates in the site's time zone (Europe/Zurich), texts, a seeded random, CSV. */
+/** Small helpers: dates in the company's time zone (CompanyConfig.timezone, C1), texts, a seeded random, CSV. */
 import type { ClockTime, IsoDate, IsoDateTime, IsoMonth, Localized } from '@pareto/parking/types';
+import { tzOffset, type WorkCalendar } from '@pareto/parking';
 
 export const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
@@ -23,19 +24,25 @@ export const weekday = (date: IsoDate) => new Date(`${date}T12:00:00Z`).getUTCDa
 export const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 export const isWeekend = (date: IsoDate) => weekday(date) === 0 || weekday(date) === 6;
 
-export function isWorkingDay(date: IsoDate, holidays: IsoDate[]): boolean {
-  return !isWeekend(date) && !holidays.includes(date);
+/** Working days: a list of holidays on Mon-Fri, or the company calendar (C1: workdays, canton holidays, closing days). */
+export type Days = IsoDate[] | WorkCalendar;
+
+export function isWorkingDay(date: IsoDate, cal: Days): boolean {
+  if (!Array.isArray(cal)) return cal.isWorkingDay(date);
+  return !isWeekend(date) && !cal.includes(date);
 }
 
-export function nextWorkingDay(date: IsoDate, holidays: IsoDate[]): IsoDate {
+export function nextWorkingDay(date: IsoDate, cal: Days): IsoDate {
+  if (!Array.isArray(cal)) return cal.next(date);
   let d = addDays(date, 1);
-  while (!isWorkingDay(d, holidays)) d = addDays(d, 1);
+  while (!isWorkingDay(d, cal)) d = addDays(d, 1);
   return d;
 }
 
-export function previousWorkingDay(date: IsoDate, holidays: IsoDate[]): IsoDate {
+export function previousWorkingDay(date: IsoDate, cal: Days): IsoDate {
+  if (!Array.isArray(cal)) return cal.previous(date);
   let d = addDays(date, -1);
-  while (!isWorkingDay(d, holidays)) d = addDays(d, -1);
+  while (!isWorkingDay(d, cal)) d = addDays(d, -1);
   return d;
 }
 
@@ -55,23 +62,20 @@ export function addMonths(m: IsoMonth, n: number): IsoMonth {
   return d.toISOString().slice(0, 7);
 }
 
-/** Last Sunday of a month (UTC date). */
-function lastSunday(year: number, month1: number): number {
-  const d = new Date(Date.UTC(year, month1, 0));
-  return d.getUTCDate() - d.getUTCDay();
+let zone = 'Europe/Zurich';
+/** The company's time zone (C1): the service sets it from `CompanyConfig.timezone` when it loads. */
+export function setTimeZone(tz: string): void {
+  if (tz) zone = tz;
+}
+export const timeZone = () => zone;
+
+/** The company time zone's offset on a local date and time: "+01:00", "+02:00" in Zurich. */
+export function zoneOffset(date: IsoDate, time: ClockTime = '12:00'): string {
+  return tzOffset(date, time, zone);
 }
 
-/** Europe/Zurich offset on a local date: +02:00 from the last Sunday of March to the last Sunday of October. */
-export function zurichOffset(date: IsoDate): '+01:00' | '+02:00' {
-  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  const start = lastSunday(y, 3);
-  const end = lastSunday(y, 10);
-  const summer = (m > 3 && m < 10) || (m === 3 && d >= start) || (m === 10 && d < end);
-  return summer ? '+02:00' : '+01:00';
-}
-
-/** "2026-12-09" + "15:00" → "2026-12-09T15:00:00+01:00". */
-export const at = (date: IsoDate, time: ClockTime): IsoDateTime => `${date}T${time}:00${zurichOffset(date)}`;
+/** "2026-12-09" + "15:00" → "2026-12-09T15:00:00+01:00" in the company's time zone. */
+export const at = (date: IsoDate, time: ClockTime): IsoDateTime => `${date}T${time}:00${zoneOffset(date, time)}`;
 
 /** Milliseconds since the epoch of an ISO date time with offset. */
 export const ms = (t: IsoDateTime) => Date.parse(t);
@@ -99,44 +103,6 @@ export function dayName(date: IsoDate): Localized {
   return L(`${DAYS_EN[w]} ${d} ${MONTHS_EN[m]}`, `${DAYS_FR[w]} ${d} ${MONTHS_FR[m]}`, `${DAYS_DE[w]}, ${d}. ${MONTHS_DE[m]}`, `${DAYS_IT[w]} ${d} ${MONTHS_IT[m]}`);
 }
 
-/**
- * Public holidays of the canton of Vaud that fall on a working day, for a year (guess: the demo
- * company follows Vaud). Easter by the anonymous Gregorian algorithm.
- */
-export function vaudHolidays(year: number): IsoDate[] {
-  const a = year % 19;
-  const b = Math.floor(year / 100);
-  const c = year % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31);
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
-  const easter = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  // Jeûne fédéral (Vaud): the Monday after the third Sunday of September.
-  let sept = `${year}-09-01`;
-  while (weekday(sept) !== 0) sept = addDays(sept, 1);
-  const jeune = addDays(sept, 15);
-  return [
-    `${year}-01-01`,
-    `${year}-01-02`,
-    addDays(easter, -2),
-    addDays(easter, 1),
-    addDays(easter, 39),
-    addDays(easter, 50),
-    `${year}-08-01`,
-    jeune,
-    `${year}-12-25`,
-  ]
-    .filter((x) => !isWeekend(x))
-    .sort();
-}
 
 // --- seeded random -----------------------------------------------------------------------------
 

@@ -29,12 +29,11 @@ export function contextFromFixtures(f: FixtureState, now: IsoDateTime): ProcessC
   const cache = new Map<EmployeeId, RuleSubject>();
   const ctx: ProcessContext = {
     now,
-    settings: f.company.company.settings,
+    config: companyConfigOf(f.company.company),
     offers: f.company.offers,
     carParks: f.company.carParks,
     pools: f.company.pools,
     groups: f.company.exclusivityGroups,
-    config: companyConfigOf(f.company.company),
     grants: f.seed.grants,
     bookings: f.seed.bookings,
     releases: f.seed.releases,
@@ -48,6 +47,7 @@ export function contextFromFixtures(f: FixtureState, now: IsoDateTime): ProcessC
         commute: commutes.get(`${id}|${employee.siteId}`) ?? null,
         grants: ctx.grants.filter((g) => g.employeeId === id && activeOn(g, day)),
         offers: ctx.offers,
+        config: ctx.config,
       });
       cache.set(id, s);
       return s;

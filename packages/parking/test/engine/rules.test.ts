@@ -1,7 +1,7 @@
 import { describe as group, expect, it } from 'vitest';
 import { countPassing, describe, evaluate, exclusivityConflicts, fieldValue, shiftGap, subjectFor } from '../../src/process.js';
 import type { Grant } from '../../src/types.js';
-import { commute, context, employee, GROUPS, OFFERS, request } from './build.js';
+import { commute, CONFIG, context, employee, GROUPS, OFFERS, request } from './build.js';
 
 const offer = (id: string) => OFFERS.find((o) => o.id === id)!;
 
@@ -38,13 +38,13 @@ group('fieldValue', () => {
     const card = { id: 'P', kind: 'disabilityCard' as const, fileName: 'carte.jpg', uploadedAt: '2026-10-01T09:00:00+01:00', checkedAt: '2026-11-05T09:30:00+01:00', checkedBy: 'desk-mobility', ok: true };
     const earlier = { ...request('S', 'yearly-permit', { id: 'R1' }), proofs: [card] };
     const now = { ...request('S', 'yearly-permit', { id: 'R2' }), declared: { reducedMobility: false } };
-    const s = subjectFor({ employee: employee(p), commute: commute(p), grants: [], request: now, requests: [earlier, now] });
+    const s = subjectFor({ employee: employee(p), commute: commute(p), grants: [], config: CONFIG, request: now, requests: [earlier, now] });
     expect(fieldValue('reducedMobility', s)).toBe(true);
     // Without the earlier card the unticked box counts as not declared.
-    expect(fieldValue('reducedMobility', subjectFor({ employee: employee(p), commute: commute(p), grants: [], request: now, requests: [now] }))).toBe(false);
+    expect(fieldValue('reducedMobility', subjectFor({ employee: employee(p), commute: commute(p), grants: [], config: CONFIG, request: now, requests: [now] }))).toBe(false);
     // A card the desk refused does not count.
     const refused = { ...earlier, proofs: [{ ...card, ok: false }] };
-    expect(fieldValue('reducedMobility', subjectFor({ employee: employee(p), commute: commute(p), grants: [], request: now, requests: [refused, now] }))).toBe(false);
+    expect(fieldValue('reducedMobility', subjectFor({ employee: employee(p), commute: commute(p), grants: [], config: CONFIG, request: now, requests: [refused, now] }))).toBe(false);
   });
 
   it('takes dependants on trust (spot-checked later)', () => {

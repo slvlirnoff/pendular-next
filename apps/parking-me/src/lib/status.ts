@@ -6,7 +6,7 @@
  * decision that used them, and the actions the offer allows. Words are translator keys;
  * sentences the API wrote come as `Localized`.
  */
-import { isAppealable, type MyRequest } from '@pareto/parking/contract';
+import { appealStillOpen, isAppealable, type MyRequest } from '@pareto/parking/contract';
 import { proofTimingOf, routeOf, type Grant, type Localized, type Offer, type ParkingRequest, type RequestStatus } from '@pareto/parking';
 
 export interface Line {
@@ -186,7 +186,9 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
 
   const published = !!q.decision || !!q.placement;
   const appealable = !!c.offer && isAppealable(c.offer);
-  const canAppeal = (q.status === 'refused' || q.status === 'waitlisted') && !q.appeal && !daily && !isLate(q) && published && appealable;
+  // C2: an offer may close appeals some days after the decision (`appeal.withinDays`).
+  const appealTimeOpen = !c.offer || appealStillOpen(c.offer, q, c.today);
+  const canAppeal = (q.status === 'refused' || q.status === 'waitlisted') && !q.appeal && !daily && !isLate(q) && published && appealable && appealTimeOpen;
   const askAgain = q.status === 'refused' && !appealable ? (daily || c.offer?.type === 'occasional' ? 'book' : 'offer') : undefined;
   const cancel = OPEN.has(q.status) ? 'request' : q.status === 'granted' && daily && days.some((d) => d >= c.today) ? 'booking' : undefined;
   const period = periodLine(q, c);

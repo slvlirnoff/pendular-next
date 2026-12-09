@@ -10,6 +10,7 @@ export const REPORT_SCREENS: Record<string, (p: { rest: string[] }) => ReactNode
   occupancy: () => <Occupancy />,
   finance: () => <Finance />,
   // Keyed by site, so a switch of site makes a fresh map.
-  insights: ({ rest }) => <Insights key={rest[0] ?? 'lausanne-hq'} siteId={rest[0] ?? 'lausanne-hq'} />,
+  // No site in the path: Insights takes the configuration's default site, else the first (C1).
+  insights: ({ rest }) => <Insights key={rest[0] ?? ''} siteId={rest[0] ?? ''} />,
   'modal-split': () => <ModalSplit />,
 };

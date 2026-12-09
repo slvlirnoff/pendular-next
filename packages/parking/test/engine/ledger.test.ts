@@ -1,7 +1,7 @@
 import { describe as group, expect, it } from 'vitest';
 import { freeSpaces, ledgerForMonth, occupancy, payrollCsv, payrollRows, poolFreeSpaces } from '../../src/process.js';
 import type { Booking, Grant, Release } from '../../src/types.js';
-import { context, employee, SETTINGS } from './build.js';
+import { CONFIG, context, employee } from './build.js';
 
 const people = [{ id: 'H', costCentre: 'CC-1' }, { id: 'O', costCentre: 'CC-2' }, { id: 'S', costCentre: 'CC-1' }];
 const permit: Grant = { id: 'GH', requestId: 'RH', employeeId: 'H', offerId: 'yearly', kind: 'permit', carParkId: 'g', poolId: 'g-yearly', from: '2026-01-01', to: '2026-12-31', priceChf: 110 };
@@ -52,7 +52,7 @@ group('ledger', () => {
   });
 
   it('credits only rebooked days when the company sets it so', () => {
-    const onlyRebooked = ledgerForMonth('2026-12', { ...ctx, settings: { ...SETTINGS, releaseCreditOnlyWhenRebooked: true } }, emps);
+    const onlyRebooked = ledgerForMonth('2026-12', { ...ctx, config: { ...CONFIG, releaseCredit: { ...CONFIG.releaseCredit, onlyWhenRebooked: true } } }, emps);
     expect(onlyRebooked.filter((l) => l.kind === 'releaseCredit').map((l) => [l.ref, l.chf])).toEqual([
       ['L1', -4],
       ['L3', -2],

@@ -19,6 +19,7 @@ import type {
   IsoDate,
   Lang,
   Localized,
+  Offer,
   ParkingRequest,
   Placement,
   PoolId,
@@ -46,6 +47,7 @@ import {
   generalCategory,
   giveUp,
   isPermit,
+  offerFor,
   offerOf,
   type Part,
   partsOf,
@@ -451,7 +453,8 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
   for (const r of roundRequests(round, requests, carParkIds)) {
     const subject = subjectWith(ctx, r);
     const needs = needsOf(subject, r, ctx.config);
-    const elig = evaluate(offer.eligibility, subject);
+    // T7: decided under the rules of the version the request was made under.
+    const elig = evaluate(versionFor(ctx, offer, r).eligibility, subject);
     if (!elig.pass) {
       // A desk pin-in is a deliberate exception: honour it, in the desk list, and say so.
       // (Edge case: an ineligible pinned person's carpool partner ranks alone in the tiers, so
@@ -1245,7 +1248,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
     const p = finals.get(r.employeeId);
     const base = { ...r, roundId: round.id };
     if (!p) {
-      const ev = evaluate(offer.eligibility, subjectWith(ctx, r));
+      const ev = evaluate(versionFor(ctx, offer, r).eligibility, subjectWith(ctx, r));
       if (ev.needsCheck.length) {
         out.push({ request: decide(base, now, 'needsCheck', ev.failing[0] ?? REFUSED, { inbox: [...new Set([...r.inbox, 'proofToCheck' as const])] }), grants: [], bookings: [] });
       } else if (ev.pass && daily && !withinQuota(offer, quotaCtx, r.employeeId, date, r.part)) {
@@ -1323,7 +1326,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
         if (shareKey) crewSpace.set(shareKey, space);
       }
     }
-    const price = crew && carpoolOffer ? priceFor(carpoolOffer, carParkId) : priceFor(offer, carParkId);
+    const price = crew && carpoolOffer ? priceFor(carpoolOffer, carParkId) : priceFor(versionFor(ctx, offer, r), carParkId);
     const grant: Grant = {
       id: `G-${round.id}-${r.employeeId}`,
       requestId: r.id,
@@ -1340,7 +1343,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       ...(crew ? { crew, ...(price !== undefined ? { crewShares: crewShares(crew, price) } : {}) } : {}),
       ...(p.assigned?.features.length ? { features: [...p.assigned.features] } : {}),
     };
-    const dueOn = round.kind === 'yearly' ? addDays(day, ctx.settings.acceptWithinDays) : undefined;
+    const dueOn = round.kind === 'yearly' ? addDays(day, ctx.config.acceptWithinDays) : undefined;
     const ended = giveUp(r.employeeId, offer, round.covers.from, round.covers.to, ctx);
     out.push({
       request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }),
@@ -1399,3 +1402,8 @@ export function diffResults(before: RoundResult, after: RoundResult): RoundDiff 
   return { changed, summary };
 }
 
+
+/** The round's offer as it was in the version of the request (T7); another offer's request (a crew) keeps the round's. */
+function versionFor(ctx: ProcessContext, offer: Offer, r: ParkingRequest): Offer {
+  return r.offerId === offer.id ? offerFor(ctx, r) : offer;
+}

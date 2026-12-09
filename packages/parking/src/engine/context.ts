@@ -7,7 +7,6 @@ import type {
   Booking,
   CarPark,
   CompanyConfig,
-  CompanySettings,
   Employee,
   EmployeeId,
   ExclusivityGroup,
@@ -16,6 +15,7 @@ import type {
   IsoDateTime,
   Localized,
   Offer,
+  OfferVersion,
   ParkingRequest,
   Release,
   RuleField,
@@ -42,6 +42,8 @@ export interface RuleSubject {
    * count whatever the new request's form says, so an offer card and a submit read the same.
    */
   onFile?: { reducedMobility?: boolean };
+  /** C1: the company values rules read (exclusion zone, shift buffer). Required, so a caller that forgets it does not compile. */
+  config: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin'>;
 }
 
 export interface RuleOutcome {
@@ -54,8 +56,13 @@ export interface RuleOutcome {
 
 export interface ProcessContext {
   now: IsoDateTime;
-  settings: CompanySettings;
+  /** The company configuration (C1): `companyConfigOf(company)`. */
+  config: CompanyConfig;
   offers: Offer[];
+  /** Older (and scheduled) offer versions (T7): a request is decided under its own `offerVersion`. */
+  offerVersions?: OfferVersion[];
+  /** The offer version of a request (T7): the ledger prices a grant or booking that has none with it. */
+  requestVersion?(requestId: string): number | undefined;
   carParks: CarPark[];
   pools: SpacePool[];
   grants: Grant[];
@@ -63,11 +70,6 @@ export interface ProcessContext {
   releases: Release[];
   /** Exclusivity groups: when given, a granted offer ends what the employee gives up. */
   groups?: ExclusivityGroup[];
-  /**
-   * The company configuration (X0), when the caller has it: the tie-break (seeded lottery by
-   * default, seniority as an option) and where reduced mobility comes from (K1). Absent = tool defaults.
-   */
-  config?: Pick<CompanyConfig, 'tieBreak' | 'reducedMobility'>;
   subject(employeeId: EmployeeId): RuleSubject;
 }
 
