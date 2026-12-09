@@ -41,8 +41,8 @@ export interface RuleSubject {
    * count whatever the new request's form says, so an offer card and a submit read the same.
    */
   onFile?: { reducedMobility?: boolean };
-  /** C1: the company values rules read (exclusion zone, shift buffer). Absent = tool defaults; the exclusion zone is then unknown. */
-  config?: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin'>;
+  /** C1: the company values rules read (exclusion zone, shift buffer). Required, so a caller that forgets it does not compile. */
+  config: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin'>;
 }
 
 export interface RuleOutcome {

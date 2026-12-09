@@ -60,8 +60,11 @@ export function subjectFor(args: {
   /** Checks recorded elsewhere (the desk ticked a field); they win over the defaults. */
   checked?: Partial<Record<RuleField, boolean>>;
   onTrust?: PersonalField[];
-  /** C1: the company configuration; its trusted declarations, exclusion zone and shift buffer. */
-  config?: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin' | 'trustedDeclarations'>;
+  /**
+   * C1: the company configuration; its trusted declarations, exclusion zone and shift buffer.
+   * Required: without it the exclusion zone rule could not be checked and would fail quietly.
+   */
+  config: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin' | 'trustedDeclarations'>;
   /**
    * The person's other requests: a disability card the desk marked valid on one of them counts
    * for every later request (A1-01: the offer card said "Eligible", the submit refused).
@@ -70,7 +73,7 @@ export function subjectFor(args: {
 }): RuleSubject {
   const { employee, commute, grants, request, offers } = args;
   const checked: Partial<Record<RuleField, boolean>> = {};
-  for (const f of args.onTrust ?? args.config?.trustedDeclarations ?? DECLARED_ON_TRUST) checked[f] = true;
+  for (const f of args.onTrust ?? args.config.trustedDeclarations) checked[f] = true;
   const cardOnFile = (args.requests ?? [])
     .filter((r) => r.id !== request?.id)
     .flatMap((r) => r.proofs)
@@ -79,8 +82,10 @@ export function subjectFor(args: {
   const card = request?.proofs.find((p) => p.kind === 'disabilityCard' && p.checkedAt);
   if (card) checked.reducedMobility = card.ok === true || cardOnFile;
   Object.assign(checked, args.checked ?? {});
-  const subject: RuleSubject = { employee, commute, grants, checked };
-  if (args.config) subject.config = { exclusionZone: args.config.exclusionZone, shiftArrivalBufferMin: args.config.shiftArrivalBufferMin };
+  const subject: RuleSubject = {
+    employee, commute, grants, checked,
+    config: { exclusionZone: args.config.exclusionZone, shiftArrivalBufferMin: args.config.shiftArrivalBufferMin },
+  };
   if (cardOnFile) subject.onFile = { reducedMobility: true };
   if (request) subject.request = request;
   if (offers) {
@@ -151,9 +156,9 @@ function rawValue(field: RuleField, s: RuleSubject): FieldValue {
     case 'homeKm':
       return c ? c.homeKm : null;
     case 'outsideExclusionZone':
-      return outsideZone(c, s.config?.exclusionZone);
+      return outsideZone(c, s.config.exclusionZone);
     case 'shiftGapMin':
-      return shiftGap(e, c, s.config?.shiftArrivalBufferMin);
+      return shiftGap(e, c, s.config.shiftArrivalBufferMin);
     case 'segment':
       return c ? c.segment : null;
     case 'siteId':
@@ -345,7 +350,7 @@ const YOURS: Record<Lang, string> = { fr: 'vous', en: 'you', de: 'Sie', it: 'lei
 
 /** "2.1 km and 18 min by PT; zone: up to 3 km and 25 min" for the exclusion zone rule. */
 function zoneFigures(s: RuleSubject): Localized | null {
-  const z = s.config?.exclusionZone;
+  const z = s.config.exclusionZone;
   const c = s.commute;
   if (!z || !c) return null;
   const pt = c.modes.pt?.minutes;

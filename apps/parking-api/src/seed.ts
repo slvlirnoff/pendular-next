@@ -66,7 +66,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
 
   let n = 0;
   const id = (p: string) => `${p}-H${String(++n).padStart(5, '0')}`;
-  const subject = (e: Employee): RuleSubject => ({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: [], checked: {} });
+  const subject = (e: Employee): RuleSubject => ({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: [], checked: {}, config: { exclusionZone: config.exclusionZone, shiftArrivalBufferMin: config.shiftArrivalBufferMin } });
 
   // --- the 2026 yearly round, published ---------------------------------------------------------
   const policy2027 = rounds.find((r) => r.kind === 'yearly')?.policy ?? c.roundPolicies[0]!;

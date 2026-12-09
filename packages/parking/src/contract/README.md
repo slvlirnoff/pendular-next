@@ -146,7 +146,10 @@ before C1. What moved and where it is read:
 - Offers are looked up by type (`offerOfType`), never by a demo id. The PT subsidy's share and cap
   live only on its offer; the bike's per-item caps in `Offer.subsidy.itemCaps`.
 - Values the configuration owns are put on served offers by `offersWithConfig` (daily round time
-  on the occasional offer, release credit on the release offer); they are not stored on offers.
+  on the occasional offer, release credit on the release offer). They are not in the company file's
+  offers, but the API stores the served copy at seed. A config change (T16 `PUT /api/company/config`)
+  must re-run `offersWithConfig` and rewrite the stored offers in place, not as a new offer version.
+- `subjectFor` and `RuleSubject` require `config`: without it the exclusion zone cannot be checked.
 - `visitor.billing`: `hostCostCentre` (a ledger line to the host's cost centre), `free` (a CHF 0
   line), `notTracked` (no line).
 - HR fields: `hiddenRuleFields(config)` hides rule fields whose HR data the company lacks
