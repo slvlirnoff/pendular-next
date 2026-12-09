@@ -139,3 +139,14 @@ cannot); `synth.ts` adds pool features, needs and wishes, and the crew.
 - New, for K4: HQ garage setup shows the features above; the round's assignment lists the EV wishes
   (44 for 12 + 2 EV spaces) and the desk's crews list shows CREW-0001.
 
+
+### Follow-ups after K1 and K2 merge
+
+- One yearly round per site: give `round-yearly-2027-lhq` a `siteId` and name tiers by `poolPurposes`
+  instead of pool ids (K1 asked for it).
+- Fold the `reducedMobility` and `ev` pools into `features` of the yearly pool ("240 of which 8
+  accessible and 12 EV") once K1's assignment pass reads features; totals stay the same.
+- `lhq-garage-ev` has `unusedGoesTo: { ev: 'daily' }`, so EV spaces nobody holds join the daily
+  round (with K1, 62 to 74 daily spaces at HQ on 10 Dec). To confirm with Cyprien.
+- Vehicles and carpool profiles live in the recorded `employees.json` (written by `profiles.ts`);
+  a separate `profiles.json` merged at load would keep recorded files untouched. To decide with Cyprien.
