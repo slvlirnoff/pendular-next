@@ -114,7 +114,7 @@ export const FR: Dict = {
   'd.employees.quality': 'Qualité du géocodage', 'd.employees.chain': 'Chaîne : swisstopo, puis Pelias (adresses suisses), puis MOTIS.', 'd.employees.peliasGuess': 'hypothèse : Pelias en deuxième source',
   'd.employees.segments': 'Segments de trajet', 'd.employees.noCommute': 'Pas encore de trajet', 'd.employees.prismNote': 'D’un calcul multipoint de Prism, horaire 2027.',
   'd.qualityLong.exact': 'Numéro trouvé', 'd.qualityLong.street': 'Rue trouvée', 'd.qualityLong.locality': 'Localité seule', 'd.qualityLong.failed': 'Introuvable',
-  'd.segmentLong.goodPt': 'bons TP : moins de 1,3× la voiture', 'd.segmentLong.cycling': 'vélo : vélo ou VAE en moins de 30 min', 'd.segmentLong.noAlternative': 'sans alternative',
+  'd.segmentLong.goodPt': 'bons TP : moins de 1,6× la voiture et 50 min', 'd.segmentLong.cycling': 'vélo : 8 km au plus à vélo, moins de 200 m de montée', 'd.segmentLong.noAlternative': 'sans alternative',
   'd.employees.fix': 'Adresses à corriger', 'd.employees.fixHint': 'Déplacez l’épingle ; le trajet est recalculé', 'd.employees.inFile': 'Adresse du fichier', 'd.employees.match': 'Meilleure correspondance', 'd.employees.qualityCol': 'Qualité',
   'd.employees.none': 'aucune', 'd.employees.fixMap': 'Corriger sur la carte', 'd.employees.noFix': 'Toutes les adresses sont trouvées à la rue ou mieux.', 'd.employees.dragPin': 'Cherchez l’adresse, puis déplacez l’épingle ou cliquez sur la carte si besoin.',
   'd.employees.savePin': 'Enregistrer l’emplacement', 'd.employees.rerun': 'Le trajet est recalculé pour cette adresse.',
