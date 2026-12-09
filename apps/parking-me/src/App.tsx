@@ -24,7 +24,10 @@ const SCREENS: Record<string, () => ReactNode> = {
   survey: () => <Survey />,
 };
 
-/** The demo's role switcher: the six personas first, then a few others. */
+/**
+ * The demo's role switcher: the six personas first, then a few others. Demo only (T14): it lists
+ * colleagues' names, which no employee screen does; a real deployment signs people in instead.
+ */
 function PersonaSwitch() {
   const { user, setUser } = useApi();
   const { t } = useI18n();
@@ -32,13 +35,15 @@ function PersonaSwitch() {
   return (
     <Show res={users}>
       {(u) => (
-        <select className="pd-select" aria-label={t('m.persona')} value={user} onChange={(e) => setUser(e.target.value)} style={{ maxWidth: 190 }}>
-          {u.employees.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.name}
-              {e.persona ? ` · ${e.persona}` : ''}
-            </option>
-          ))}
+        <select className="pd-select" aria-label={t('m.persona')} title={t('m.personaDemoOnly')} value={user} onChange={(e) => setUser(e.target.value)} style={{ maxWidth: 190 }}>
+          <optgroup label={t('m.personaDemoOnly')}>
+            {u.employees.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+                {e.persona ? ` · ${e.persona}` : ''}
+              </option>
+            ))}
+          </optgroup>
         </select>
       )}
     </Show>

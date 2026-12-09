@@ -84,6 +84,7 @@ import { buildReportData } from '../report/data.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
+import { forEmployee } from './privacy.js';
 
 export interface FixtureRequest {
   method: string;
@@ -1764,7 +1765,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!fn) return json(501, { error: 'notImplemented', message: `${m.route.key} has no fixture answer` });
       const headers = Object.fromEntries(Object.entries(req.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
       try {
-        const body = await fn({ params: m.params, query: u.searchParams, body: req.body, user: headers[DEMO_USER_HEADER.toLowerCase()] ?? null });
+        const user = headers[DEMO_USER_HEADER.toLowerCase()] ?? null;
+        const out = await fn({ params: m.params, query: u.searchParams, body: req.body, user });
+        // T14, as the API: an employee never sees which desk user did something, nor the desk's task card.
+        const deskIds = new Set(company.deskUsers.map((d) => d.id));
+        const body = user && !deskIds.has(user) && !m.route.path.startsWith('/api/demo/') && !binaryType(m.route.path) ? forEmployee(out, deskIds) : out;
         if (m.route.path.endsWith('.csv')) return { status: 200, contentType: 'text/csv', body };
         const bin = binaryType(m.route.path);
         if (bin) return { status: 200, contentType: bin, body };
