@@ -3,8 +3,8 @@
  * wave B/C task writes the real handler in its own routes file; app.ts spreads these first, so a
  * handler there replaces the one here without touching this file. Delete an entry once replaced.
  *
- *   X0 (see PENDING_ROUTES in the contract): company config (C1, T16), carpool nudge (K4), messages
- *   on a request (T18), quota increase (C1). Reads answer from the data (the config is stored on
+ *   X0 (see PENDING_ROUTES in the contract): company config (C1, T16), carpool nudge (K4), quota
+ *   increase (C1); messages on a request (T18) are in messages.ts. Reads answer from the data (the config is stored on
  *   the company since C1); writes answer 501 naming the task.
  */
 import { companyConfigOf } from '@pareto/parking';
@@ -22,14 +22,6 @@ export const stubRoutes: Handlers = {
   'GET /api/company/config': ({ svc }) => ({ config: companyConfigOf(svc.db.meta.company), source: svc.db.meta.company.config ? 'company' : 'derived' }),
   'PUT /api/company/config': ({ svc, who }) => (svc.deskWrite(who), pending('PUT /api/company/config')),
   'POST /api/desk/carpool/nudge': ({ svc, who }) => (svc.deskWrite(who), pending('POST /api/desk/carpool/nudge')),
-  'GET /api/requests/:id/messages': ({ svc, who, params }) => {
-    const r = svc.request(params.id);
-    svc.selfOrDesk(who, r.employeeId);
-    return { requestId: r.id, messages: [], waitingOn: r.waitingOn ?? null, unread: 0 };
-  },
-  'POST /api/requests/:id/messages': ({ svc, who, params }) => (svc.selfOrDesk(who, svc.request(params.id).employeeId), pending('POST /api/requests/:id/messages')),
-  'POST /api/requests/:id/messages/:mid/answer': ({ svc, who, params }) => (svc.selfOrDesk(who, svc.request(params.id).employeeId), pending('POST /api/requests/:id/messages/:mid/answer')),
-  'POST /api/requests/:id/messages/read': ({ svc, who, params }) => (svc.selfOrDesk(who, svc.request(params.id).employeeId), pending('POST /api/requests/:id/messages/read')),
   'POST /api/me/quota-increase': ({ svc, who }) => (svc.employeeOf(who), pending('POST /api/me/quota-increase')),
 };
 

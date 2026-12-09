@@ -16,6 +16,7 @@ import { historyText, keyText, noteText } from '../lib/words.js';
 import { DocSelect, ReasonPill } from './Inbox.js';
 import { ProofViewer } from '../components/ProofViewer.js';
 import { PtConnections } from '../components/PtConnections.js';
+import { DeskMessages } from '../components/DeskMessages.js';
 import { fmtRatio } from '@pareto/parking';
 
 const MODES: CommuteMode[] = ['car', 'pt', 'parkRail', 'ebike', 'bike', 'walk'];
@@ -89,6 +90,7 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
       </header>
 
       <TaskCard d={d} carParkName={carPark?.name} inOpenRound={inOpenRound} saved={saved} onSaved={onSaved} />
+      <DeskMessages d={d} />
 
       <div className="dk-split">
         <div style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>

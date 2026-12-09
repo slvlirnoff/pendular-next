@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import type { MyRequest, ProofInput } from '@pareto/parking/contract';
 import type { Grant, Offer } from '@pareto/parking';
-import { href, Show, StatusChip, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, Show, StatusChip, UnreadBadge, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
 import { requestStatus } from '../lib/status.js';
 import { fmtDay, useAct, useSay } from '../lib/ui.js';
 import { CarpoolCrew, CarpoolInvitations } from './Carpool.js';
 import { Attachments } from '../lib/upload.js';
+import { RequestMessages } from './RequestMessages.js';
 
 /**
  * E5: my requests, newest first. Each card is built from one model (R3, lib/status.ts): the
@@ -72,6 +73,9 @@ function RequestCard({ r, all, offer, grants, today, now, onDone }: { r: MyReque
   const [text, setText] = useState('');
   const { busy, error, run } = useAct();
   const q = r.request;
+  // T18: the thread opens by itself when the desk wrote something new or waits on an answer.
+  const [talk, setTalk] = useState<boolean | null>(null);
+  const showTalk = talk ?? ((r.unread ?? 0) > 0 || r.waitingOn === 'employee');
   const s = requestStatus(r, { today, ...(offer ? { offer } : {}), grants, offerOfRequest: (id) => all.find((x) => x.request.id === id)?.offer.name });
   const endedOn = endedEarly(grants, r);
   const long = { day: 'numeric', month: 'short', year: 'numeric' } as const;
@@ -95,7 +99,11 @@ function RequestCard({ r, all, offer, grants, today, now, onDone }: { r: MyReque
     <section className="pd-card me-stack" aria-label={offerName}>
       <div className="me-opt-head">
         <b>{offerName}</b>
-        <StatusChip status={s.status} label={t(`m.reqStatus.${s.status}`)} />
+        <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <UnreadBadge n={r.unread} label={t('m.msg.tabUnread', { n: r.unread ?? 0 })} />
+          {r.waitingOn === 'employee' ? <WaitingPill side="employee" viewer="employee" /> : null}
+          <StatusChip status={s.status} label={t(`m.reqStatus.${s.status}`)} />
+        </span>
       </div>
       <span className="pd-k">{[t('m.req.sent', { date: fmtDay(q.createdAt.slice(0, 10), lang, long) }), when, part].filter(Boolean).join(' · ')}</span>
       <span className="me-req-now">{say(s.main)}</span>
@@ -201,8 +209,14 @@ function RequestCard({ r, all, offer, grants, today, now, onDone }: { r: MyReque
               {t(s.cancel === 'booking' ? 'm.rq.cancelBooking' : 'm.req.cancel')}
             </button>
           ) : null}
+          {q.status !== 'cancelled' || showTalk ? (
+            <button className="pd-btn" aria-expanded={showTalk} onClick={() => setTalk(!showTalk)}>
+              {showTalk ? t('m.msg.hide') : t('m.msg.write')}
+            </button>
+          ) : null}
         </div>
       )}
+      {showTalk ? <RequestMessages r={r} onDone={onDone} /> : null}
       {error ? <span className="pd-error">{error}</span> : null}
     </section>
   );

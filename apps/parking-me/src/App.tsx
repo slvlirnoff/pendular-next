@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { href, LangSwitch, MockBanner, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
+import { href, LangSwitch, MockBanner, Show, UnreadBadge, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { Home } from './screens/Home.js';
 import { Commute } from './screens/Commute.js';
 import { Offers } from './screens/Offers.js';
@@ -45,6 +45,19 @@ function PersonaSwitch() {
   );
 }
 
+/** T18: unread desk messages across my requests, on the Requests tab. */
+function RequestsBadge() {
+  const { t } = useI18n();
+  const res = useRoute('GET /api/me/requests', {});
+  const n = res.state === 'ok' ? res.data.reduce((a, r) => a + (r.unread ?? 0), 0) : 0;
+  return n ? (
+    <>
+      {' '}
+      <UnreadBadge n={n} label={t('m.msg.tabUnread', { n })} />
+    </>
+  ) : null;
+}
+
 export function App() {
   const [first = 'home'] = useHashPath();
   const { t } = useI18n();
@@ -63,6 +76,7 @@ export function App() {
         {TABS.map((tab) => (
           <a key={tab.path} href={href(tab.path)} aria-current={tab.path === first ? 'page' : undefined}>
             {t(tab.key)}
+            {tab.path === 'requests' ? <RequestsBadge /> : null}
           </a>
         ))}
       </nav>

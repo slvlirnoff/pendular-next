@@ -56,6 +56,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/employees/refresh': { employeeIds: [ines] },
     'POST /api/files': { fileName: 'card.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQK' },
     'PUT /api/requests/:id/proofs/:proofId': { amountChf: 120, documentDate: '2026-12-01' },
+    'POST /api/requests/:id/messages': { kind: 'clarify', body: 'Is your shift still 06:00?' },
+    'POST /api/requests/:id/messages/:mid/answer': { answer: 'declined' },
     'POST /api/me/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' },
     'PUT /api/me/carpool/profile': { optedIn: false },
     'POST /api/me/carpool/crew/invite': { email: 'nina.graf@demo-sa.ch' },
@@ -131,6 +133,15 @@ describe('contract', () => {
       if (r.key === 'POST /api/me/carpool/crew/invite') {
         // Only an opted-in colleague of the site can be invited: Nina Graf opts in as a passenger first.
         await api.handle({ method: 'PUT', url: '/api/me/carpool/profile', headers: { 'X-Demo-User': 'E-0031' }, body: { optedIn: true, role: 'passenger', days: ['mon'], arrive: { from: '08:00', to: '08:30' }, depart: { from: '17:00', to: '17:30' }, pickUp: { kind: 'home' } } });
+      }
+      if (r.key === 'POST /api/requests/:id/messages/:mid/answer') {
+        // T18: a space the desk offered on a request still open (the appeal's was cancelled above), answered by its owner.
+        const open = fx.seed.requests.find((x) => x.employeeId === fx.employees.personas.reducedMobility && x.inbox.includes('proofToCheck'))!;
+        const id = open.id;
+        s.url = `/api/requests/${id}/messages/:mid/answer`;
+        const m = await api.handle({ method: 'POST', url: `/api/requests/${id}/messages`, headers: desk, body: { kind: 'offerSpace', body: '', proposal: { carParkId: 'renens-lot' } } });
+        s.url = s.url.replace(':mid', (m.body as { id: string }).id);
+        s.headers = persona('reducedMobility');
       }
       const res = await api.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
       if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]!.id;

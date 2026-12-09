@@ -1,0 +1,155 @@
+/**
+ * T18: the messages of a request on A2, with the desk's composer: a message, a question, a
+ * document to send (the employee answers with it), or a space to offer (car park, space, a period
+ * or days; the employee accepts or declines, accepting grants it).
+ */
+import { useState } from 'react';
+import type { DocumentKind, RequestMessage } from '@pareto/parking';
+import type { MessageBody, RequestDetail as Detail } from '@pareto/parking/contract';
+import { RequestThread, useI18n, useRoute } from '@pareto/parking-ui';
+import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
+import { fmtDate } from '../lib/format.js';
+import { DocSelect } from '../screens/Inbox.js';
+
+type Kind = RequestMessage['kind'];
+const KINDS: Kind[] = ['clarify', 'askDocument', 'offerSpace', 'text'];
+
+/** Days typed as "2026-12-14, 2026-12-15": the valid ones, sorted. */
+export function parseDays(s: string): string[] {
+  return [...new Set(s.split(/[\s,;]+/).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)))].sort();
+}
+
+/** The body the composer sends. */
+export function messageBody(kind: Kind, text: string, doc: DocumentKind, offer: { carParkId: string; spaceId: string; from: string; to: string; days: string }): MessageBody {
+  const body = text.trim();
+  if (kind === 'askDocument') return { kind, body, document: doc };
+  if (kind === 'offerSpace') {
+    const days = parseDays(offer.days);
+    return {
+      kind,
+      body,
+      proposal: {
+        carParkId: offer.carParkId,
+        ...(offer.spaceId.trim() ? { spaceId: offer.spaceId.trim() } : {}),
+        ...(days.length ? { dates: days } : offer.from && offer.to ? { period: { from: offer.from, to: offer.to } } : {}),
+      },
+    };
+  }
+  return { kind, body };
+}
+
+export function DeskMessages({ d }: { d: Detail }) {
+  const { t, lang } = useI18n();
+  const company = useCompany();
+  const names = useNames();
+  const me = useRoute('GET /api/me', {});
+  const readOnly = useReadOnly();
+  const roWhy = useRoWhy();
+  const { run, busy, error } = useAction();
+  const r = d.request;
+  const first = d.employee.firstName;
+  const users = useRoute('GET /api/demo/users', {});
+  const deskNames: Record<string, string> = users.state === 'ok' ? Object.fromEntries(users.data.desk.map((u) => [u.id, u.name])) : {};
+  const myId = me.state === 'ok' && me.data.kind === 'desk' ? me.data.user.id : '';
+  const carParks = (company?.carParks ?? []).filter((c) => c.siteId === d.employee.siteId || d.offer.carParkIds.includes(c.id));
+  const [kind, setKind] = useState<Kind>('clarify');
+  const [text, setText] = useState('');
+  const [doc, setDoc] = useState<DocumentKind>(d.offer.documents[0] ?? 'other');
+  const [offer, setOffer] = useState({ carParkId: r.carParkId ?? d.offer.carParkIds[0] ?? carParks[0]?.id ?? '', spaceId: '', from: r.period?.from ?? '', to: r.period?.to ?? '', days: r.dates?.join(', ') ?? '' });
+  const [sent, setSent] = useState(false);
+  const needsText = kind === 'text' || kind === 'clarify';
+  const canSend = !busy && !readOnly && (!needsText || !!text.trim()) && (kind !== 'offerSpace' || !!offer.carParkId);
+  const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
+
+  const send = async () => {
+    const res = await run('POST /api/requests/:id/messages', { params: { id: r.id }, body: messageBody(kind, text, doc, offer) });
+    if (res) {
+      setText('');
+      setSent(true);
+    }
+  };
+
+  return (
+    <div id="messages">
+      <RequestThread
+        requestId={r.id}
+        viewer="desk"
+        authorName={(by) => (by === myId ? t('c.msg.you') : deskNames[by] ?? names[by] ?? (by === d.employee.id ? `${d.employee.firstName} ${d.employee.lastName}` : by))}
+        carParkName={cpName}
+        fmtDay={(x) => fmtDate(x, lang)}
+        canMark={!readOnly}
+      >
+        <form
+          className="dk-msg-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (canSend) void send();
+          }}
+        >
+          <b>{t('d.msg.write', { name: first })}</b>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label={t('d.msg.kind')}>
+            {KINDS.map((k) => (
+              <button key={k} type="button" className="dk-chip" aria-pressed={kind === k} onClick={() => (setKind(k), setSent(false))} disabled={readOnly}>
+                {t(`d.msg.kind.${k}`)}
+              </button>
+            ))}
+          </div>
+          {kind === 'askDocument' ? (
+            <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <DocSelect value={doc} onChange={setDoc} disabled={readOnly} />
+              <span className="pd-k">{t('d.msg.askHint', { name: first })}</span>
+            </span>
+          ) : null}
+          {kind === 'offerSpace' ? (
+            <div className="dk-msg-offer">
+              <label>
+                <span className="pd-k">{t('d.msg.carPark')}</span>
+                <select className="pd-select" value={offer.carParkId} onChange={(e) => setOffer({ ...offer, carParkId: e.target.value })} disabled={readOnly}>
+                  {carParks.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="pd-k">{t('d.msg.space')}</span>
+                <input className="dk-input" value={offer.spaceId} onChange={(e) => setOffer({ ...offer, spaceId: e.target.value })} placeholder="-1/42" disabled={readOnly} style={{ width: 90 }} />
+              </label>
+              <label>
+                <span className="pd-k">{t('d.msg.from')}</span>
+                <input className="dk-input" type="date" value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })} disabled={readOnly} />
+              </label>
+              <label>
+                <span className="pd-k">{t('d.msg.to')}</span>
+                <input className="dk-input" type="date" value={offer.to} onChange={(e) => setOffer({ ...offer, to: e.target.value })} disabled={readOnly} />
+              </label>
+              <label style={{ flexBasis: '100%' }}>
+                <span className="pd-k">{t('d.msg.days')}</span>
+                <input className="dk-input" value={offer.days} onChange={(e) => setOffer({ ...offer, days: e.target.value })} disabled={readOnly} />
+              </label>
+              <span className="pd-k" style={{ flexBasis: '100%' }}>
+                {t('d.msg.offerHint', { name: first })}
+              </span>
+            </div>
+          ) : null}
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span className="pd-k">{t('d.msg.body', { name: first })}</span>
+            <textarea className="dk-input" rows={2} value={text} placeholder={roWhy ?? t(`d.msg.bodyPh.${kind}`)} title={roWhy} onChange={(e) => (setText(e.target.value), setSent(false))} disabled={readOnly} />
+          </label>
+          <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button type="submit" className="pd-btn pri" disabled={!canSend} title={roWhy}>
+              {t('d.msg.send')}
+            </button>
+            {sent ? (
+              <span role="status" className="pd-k">
+                {t('d.msg.sent', { name: first })}
+              </span>
+            ) : null}
+          </span>
+          {error ? <p className="pd-error">{error}</p> : null}
+        </form>
+      </RequestThread>
+    </div>
+  );
+}

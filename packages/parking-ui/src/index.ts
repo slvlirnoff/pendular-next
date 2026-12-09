@@ -9,3 +9,5 @@ export * from './components/CommuteBars.js';
 export * from './components/Shell.js';
 export * from './components/DataAge.js';
 export * from './geosearch.js';
+export * from './components/RequestThread.js';
+export { MESSAGE_WORDS } from './i18n-messages.js';

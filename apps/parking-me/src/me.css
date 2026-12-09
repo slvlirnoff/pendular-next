@@ -90,3 +90,6 @@
 
 /* T11 proof upload: what was sent */
 .me-up-ok { color: var(--success); }
+
+/* T18: the desk wrote */
+.me-msg-note { display: flex; gap: 10px; align-items: center; text-decoration: none; color: inherit; border-left: 4px solid var(--signal); }
