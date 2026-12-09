@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createClient, createFixtureApi, fixtureFetch, matchRoute, ROUTES, type RouteKey } from '../src/contract/index.js';
+import { createClient, createFixtureApi, fixtureFetch, matchRoute, PENDING_ROUTES, ROUTES, type RouteKey } from '../src/contract/index.js';
+import { appealOf, companyConfigOf, poolPurposeOf, proofTimingOf, quotaRuleOf } from '../src/config.js';
 import { DEMO_DATES, PERSONAS } from '../src/fixtures.js';
 import { loadFixtures } from '../src/node/loadFixtures.js';
 
@@ -128,6 +129,12 @@ describe('contract', () => {
         expect(res.status).toBe(501);
         continue;
       }
+      // X0: writes whose task has not landed answer 501 naming it.
+      if (PENDING_ROUTES[r.key] && r.method !== 'GET') {
+        expect(res.status, r.key).toBe(501);
+        expect((res.body as { message: string }).message).toContain(PENDING_ROUTES[r.key]!);
+        continue;
+      }
       expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
     }
   });
@@ -154,6 +161,50 @@ describe('contract', () => {
     expect(home.days[0]!.holding.kind).toBe('released');
     expect(home.days[1]!.holding.kind).toBe('space');
     await expect(client.call('GET /api/requests/:id', { params: { id: 'nope' } })).rejects.toThrow(/404/);
+  });
+});
+
+describe('X0 contract', () => {
+  it('derives a complete company configuration from the settings', async () => {
+    const cfg = companyConfigOf(fx.company.company);
+    const s = fx.company.company.settings;
+    expect(cfg.exclusionZone).toEqual(s.exclusionZone);
+    expect(cfg.releaseCredit).toEqual({ chf: s.releaseCreditChf, onlyWhenRebooked: s.releaseCreditOnlyWhenRebooked });
+    expect(cfg.tieBreak).toBe('lottery');
+    expect(cfg.carpool.graceDays).toBe(30);
+    expect(cfg.slotTypes.length).toBeGreaterThan(0);
+    const res = await createFixtureApi(fx).handle({ method: 'GET', url: '/api/company/config', headers: desk });
+    expect(res.body).toEqual({ config: cfg, source: 'derived' });
+  });
+
+  it('reads pool purposes from the older categories', () => {
+    expect(poolPurposeOf({ id: 'p', carParkId: 'c', category: 'ev', spaces: 3 })).toBe('yearly');
+    expect(poolPurposeOf({ id: 'p', carParkId: 'c', category: 'visitor', spaces: 3 })).toBe('visitor');
+    expect(poolPurposeOf({ id: 'p', carParkId: 'c', category: 'ev', spaces: 3, purpose: 'occasional' })).toBe('occasional');
+  });
+
+  it('applies a quota group before the offer, desk approval by default', () => {
+    const groups = [{ id: 'days', name: { fr: 'Jours' }, perMonth: 8, overQuota: 'strict' as const }];
+    expect(quotaRuleOf({ id: 'occ', quota: { perMonth: 4, groupId: 'days' } }, { quotaGroups: groups })).toMatchObject({ perMonth: 8, overQuota: 'strict', countKey: 'days', source: 'group' });
+    expect(quotaRuleOf({ id: 'occ', quota: { perMonth: 4 } }, { quotaGroups: groups })).toMatchObject({ perMonth: 4, overQuota: 'deskApproval', countKey: 'occ', source: 'offer' });
+    expect(quotaRuleOf({ id: 'occ', quota: { perMonth: 4, groupId: 'other' } }, { quotaGroups: groups })).toMatchObject({ perMonth: 4, countKey: 'other', source: 'offer' });
+    expect(quotaRuleOf({ id: 'v' }, null)).toMatchObject({ perMonth: null, source: 'none', overQuota: 'deskApproval' });
+  });
+
+  it('gives appeal and proof-timing defaults by offer type', () => {
+    expect(appealOf({ type: 'yearlyPermit' })).toEqual({ allowed: true, onUphold: 'reserveSpace' });
+    expect(appealOf({ type: 'ptSubsidy' })).toEqual({ allowed: true, onUphold: 'subsidy' });
+    expect(appealOf({ type: 'occasional' }).allowed).toBe(false);
+    expect(appealOf({ type: 'occasional', appeal: { allowed: true, onUphold: 'topOfWaitlist' } }).onUphold).toBe('topOfWaitlist');
+    expect(proofTimingOf({ documents: ['bikeInvoice'] })).toBe('before');
+    expect(proofTimingOf({ documents: ['ptReceipt'] })).toBe('after');
+    expect(proofTimingOf({ documents: ['bikeInvoice'], proofTiming: 'after' })).toBe('after');
+  });
+
+  it('matches the message routes apart', () => {
+    expect(matchRoute('POST', '/api/requests/R-1/messages/read')?.route.key).toBe('POST /api/requests/:id/messages/read');
+    expect(matchRoute('POST', '/api/requests/R-1/messages/M-2/answer')?.params).toEqual({ id: 'R-1', mid: 'M-2' });
+    expect(matchRoute('GET', '/api/requests/R-1/messages')?.route.key).toBe('GET /api/requests/:id/messages');
   });
 });
 

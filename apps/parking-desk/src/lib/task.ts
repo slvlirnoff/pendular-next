@@ -4,7 +4,7 @@
  * and the order of the evidence cards per reason.
  */
 import type { DeskAction, InboxReason, Lang, TextRef } from '@pareto/parking';
-import { ACTIONS_NEEDING_REASON, sharedActions, type AskedSummary, type DeskTask, type InboxItem } from '@pareto/parking/contract';
+import { ACTIONS_NEEDING_REASON, DECIDED, isPermitOffer, sharedActions, type AskedSummary, type DeskTask, type InboxItem, type RequestDetail } from '@pareto/parking/contract';
 import type { T } from '@pareto/parking-ui';
 import { fmtDate } from './format.js';
 
@@ -19,6 +19,10 @@ export function tr(t: T, ref: TextRef | undefined): string {
 export const OTHER_DECISIONS: DeskAction[] = ['grant', 'refuse', 'waitlist', 'askDocument'];
 
 export const needsReason = (a: DeskAction) => ACTIONS_NEEDING_REASON.includes(a);
+
+/** Decisions that ask "Are you sure?" with what follows before they are sent (R5: both appeal outcomes). */
+export const CONFIRM_ACTIONS: DeskAction[] = ['upholdAppeal', 'rejectAppeal'];
+export const needsConfirm = (a: DeskAction) => CONFIRM_ACTIONS.includes(a);
 
 /** Actions that take something only a single page can give (a pin, days picked one by one). */
 const SINGLE_ONLY: DeskAction[] = ['fixAddress'];
@@ -103,4 +107,14 @@ export function cardOrder(reason: InboxReason | undefined): CardId[] {
     default:
       return ['evidence', 'pareto', 'paths', 'placement', 'proofs', 'appeal'];
   }
+}
+
+/**
+ * The status sentence the employee will read after an appeal decision: the same DECIDED words
+ * the API writes (R3), so the confirm (R5, A1-09) shows exactly what follows.
+ */
+export function appealSentence(a: DeskAction, d: Pick<RequestDetail, 'request' | 'offer'>, reserveFree: number, carParkName?: string) {
+  if (a === 'rejectAppeal') return DECIDED.stands(d.request);
+  if (!isPermitOffer(d.offer)) return DECIDED.grantedOnAppeal;
+  return reserveFree > 0 && carParkName ? DECIDED.reserve(carParkName) : DECIDED.appealTop;
 }

@@ -12,6 +12,7 @@
     "./fixtures": "./src/fixtures.ts",
     "./insights": "./src/insights/index.ts",
     "./proofs": "./src/proofs.ts",
+    "./format": "./src/format.ts",
     "./node": "./src/node/loadFixtures.ts",
     "./report": "./src/report/index.ts",
     "./report/pdf": "./src/report/pdf.ts"

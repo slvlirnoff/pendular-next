@@ -35,7 +35,8 @@ export {
 
 // Processes
 export { crewShares } from './engine/common.js';
-export { DESK_REVIEW_WORKING_DAYS, carpoolCrew, promoteWaitlist, runDeskReview, runFirstCome, runInstant } from './engine/processes.js';
+export { DESK_REVIEW_WORKING_DAYS, carpoolCrew, promoteWaitlist, runCheckFirst, runDeskReview, runFirstCome, runInstant, runRoute } from './engine/processes.js';
+export { BIKE_ITEM_CAP, backToRound, invoiceOf, itemCapOf, lastDayHeld, oneOffPeriod, roundOf, routeOf, type ProofTiming, type RouteKind } from './engine/routing.js';
 
 // Tiered rounds, daily round, publish, what-if
 export {
@@ -45,6 +46,7 @@ export {
   noteParts,
   type NotePart,
   placementSentence,
+  rankInTier,
   publishRound,
   releasedSlots,
   DESK_TIER_ID,
@@ -56,7 +58,7 @@ export {
 
 // Ledger and occupancy
 export { ledgerForMonth, payrollCsv, payrollRows } from './engine/ledger.js';
-export { freeIn, occupancy } from './engine/occupancy.js';
+export { freeIn, freeSpaces, occupancy, openReleases, poolFreeSpaces } from './engine/occupancy.js';
 export { lotteryNumber } from './engine/lottery.js';
 export { consumeRelease, quotaFor, quotaUsed, withinQuota } from './engine/common.js';
 export { contextFromFixtures, type FixtureState } from './engine/fixtureContext.js';

@@ -10,7 +10,7 @@ export const DE: Dict = {
 
   'd.inbox.gate': 'Heutige Einfahrtsliste', 'd.inbox.openRound': 'Tägliche Runde öffnen ({time})', 'd.inbox.occSub': '{used} von {cap, plural, one {# Platz} other {# Plätzen}}, {n} freigegeben und neu vergeben',
   'd.inbox.needCheck': '{n} zu prüfen', 'd.inbox.waiting': '{n, plural, one {# wartet auf eine Runde} other {# warten auf eine Runde}}', 'd.inbox.forN': '{a} für {b}', 'd.inbox.runsAt': 'Anträge für freie Plätze, Runde heute {time}',
-  'd.inbox.grantedN': '{n} vergeben', 'd.inbox.yearlySub': '{w} auf der Warteliste · {a, plural, one {# Einsprache offen} other {# Einsprachen offen}}', 'd.inbox.filter': 'Anzeigen', 'd.inbox.bulk': 'Gewählte Anträge entscheiden',
+  'd.inbox.grantedN': '{n} vergeben', 'd.inbox.yearlySub': '{w} auf der Warteliste · {a, plural, one {# Rekurs offen} other {# Rekurse offen}}', 'd.inbox.filter': 'Anzeigen', 'd.inbox.bulk': 'Gewählte Anträge entscheiden',
   'd.inbox.picked': '{n} gewählt', 'd.inbox.reason': 'Begründung für die Mitarbeitenden', 'd.inbox.reasonPh': 'Begründung, die die Mitarbeitenden lesen (zum Ablehnen nötig)',
   'd.inbox.apply': '{decision}: {n}', 'd.inbox.done': '{n, plural, one {# Antrag} other {# Anträge}}: {decision}.', 'd.inbox.rejected': '{n, plural, one {# konnte nicht bearbeitet werden.} other {# konnten nicht bearbeitet werden.}}', 'd.inbox.pickAll': 'Alle angezeigten wählen',
   'd.inbox.pick': '{name} wählen', 'd.inbox.review': 'Prüfen', 'd.inbox.empty': 'Hier ist nichts zu tun.', 'd.inbox.doc': 'Anzufordernder Beleg',

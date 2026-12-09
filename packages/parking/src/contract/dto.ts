@@ -56,6 +56,18 @@ import type {
   SurveyAnswer,
   TextRef,
   Tier,
+  CarpoolCrew,
+  CarpoolProfile,
+  CarpoolRole,
+  CompanyConfig,
+  CrewPassenger,
+  QuotaGroup,
+  QuotaGroupId,
+  RequestMessage,
+  RequestNeeds,
+  RequestWishes,
+  SpaceFeature,
+  Weekday,
 } from '../types.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -147,6 +159,9 @@ export interface InboxItem {
   asked: AskedSummary;
   /** Filter chips the item counts in. */
   groups: InboxGroup[];
+  /** X0 (T18): messages from the employee the desk has not read, and who answers next. */
+  unread?: number;
+  waitingOn?: 'desk' | 'employee' | null;
 }
 
 export interface Inbox {
@@ -155,6 +170,8 @@ export interface Inbox {
   items: InboxItem[];
   /** Items per filter chip. */
   groups: Record<InboxGroup, number>;
+  /** X0 (T18): unread employee messages across all requests. */
+  unreadMessages?: number;
 }
 
 /** The older four decisions; still accepted. */
@@ -188,6 +205,12 @@ export interface QuotaDay {
   used: number;
   limit: number;
   free: number;
+  /** R1: the day's own state; only waiting days can be ticked and decided. */
+  state?: 'waiting' | 'allowed' | 'refused' | 'cancelled';
+  /** Who decided it (desk user id) and when, and the refusal reason. */
+  by?: string;
+  at?: IsoDateTime;
+  reason?: string;
 }
 
 /** The task card on A2 (T1): the inbox item's task with the figures to decide it. */
@@ -274,6 +297,11 @@ export interface PrepublishCheck {
   counts: Record<PrepublishItem['kind'], number>;
   /** Who is told on publish: granted, waitlisted, refused. */
   notifies: { granted: number; waitlisted: number; refused: number };
+  /**
+   * K0 (K1 fills it): what the assignment pass could not meet. Not items to clear: the desk may
+   * mark more spaces accessible or EV, or publish as is.
+   */
+  assignment?: { accessibleOverflow: number; evList: number; text: TextRef[] };
 }
 
 /**
@@ -304,6 +332,8 @@ export interface OffersView {
   offers: Offer[];
   exclusivityGroups: ExclusivityGroup[];
   savedRules: SavedRule[];
+  /** X0: quotas shared by several offers (`Offer.quota.groupId`), from the company configuration. */
+  quotaGroups?: QuotaGroup[];
 }
 
 /** How many employees pass each rule, and all of them together ("1,214 employees · 443 eligible"). */
@@ -372,9 +402,15 @@ export interface RefreshBody {
 
 export interface RefreshResult {
   employeeId: EmployeeId;
-  refreshed: { what: RefreshWhat; date?: IsoDate; fetchedAt: IsoDateTime; source: 'saved' | 'live' }[];
+  /**
+   * `changed` (X0, for R5): false when the fetched answer equals the one saved before, true when
+   * it differs or nothing was saved. Absent = not compared (older API).
+   */
+  refreshed: { what: RefreshWhat; date?: IsoDate; fetchedAt: IsoDateTime; source: 'saved' | 'live'; changed?: boolean }[];
   /** Not fetched, and why ("offline": no network in mock mode). */
   unavailable: { what: RefreshWhat; date?: IsoDate; why: 'offline' | 'noAddress' | 'error'; message?: string }[];
+  /** X0: true when any refreshed item changed; false when all were compared and unchanged. Absent = not compared. */
+  changed?: boolean;
 }
 
 export interface RefreshManyBody extends RefreshBody {
@@ -460,6 +496,8 @@ export interface GateRow {
   visitor?: string;
   why: 'permit' | 'booking' | 'visitor' | 'carpool' | 'reducedMobility';
   space?: string;
+  /** K0: features of the space (EV, accessible…). */
+  features?: SpaceFeature[];
   part: DayPart;
 }
 
@@ -662,6 +700,10 @@ export interface HomeView {
   employee: { id: EmployeeId; firstName: string; siteId: SiteId };
   arriveBy: ClockTime;
   days: HomeDay[];
+  /** X0 (T18): desk messages not read yet, across the person's requests. */
+  unreadMessages?: number;
+  /** X0 (T18): requests waiting on the person (a document, an answer to an offered space). */
+  waitingOnMe?: string[];
 }
 
 export interface OfferEffect {
@@ -698,6 +740,8 @@ export interface MyOffer {
   window?: { open: boolean; opensOn?: IsoDate; closesOn?: IsoDate; whenClosed?: 'waitlistEnd' | 'nextRound' | 'refused' };
   /** The survey must be answered first (T12). */
   surveyRequired?: boolean;
+  /** X0: the quota that applies this month (the offer's or its group's) and what happens over it. */
+  quota?: QuotaStatus;
   /** Earliest start date the employee can pick, for a switch. */
   earliestStart?: IsoDate;
   /** "yearly round closes 31 Oct". */
@@ -717,6 +761,17 @@ export interface ProofInput {
   coversPeriod?: { from: IsoDate; to: IsoDate };
 }
 
+/** X0: a quota as one employee sees it for a month. `perMonth` includes a granted increase. */
+export interface QuotaStatus {
+  month: IsoMonth;
+  perMonth: number | null;
+  used: number;
+  groupId?: QuotaGroupId;
+  overQuota: 'strict' | 'deskApproval';
+  /** A granted increase running this month. */
+  increase?: { perMonth: number; until: IsoDate; requestId: string };
+}
+
 export interface CreateRequestBody {
   offerId: string;
   /** For a switch, `period.from` is the start date picked; what it gives up ends the day before. */
@@ -731,6 +786,19 @@ export interface CreateRequestBody {
   plate?: string;
   /** The "I understand" tick for what the request gives up. */
   acknowledgedGivesUp?: boolean;
+  /** K0: needs (reduced mobility, motorbike) and wishes (EV charging, car parks in order). */
+  needs?: RequestNeeds;
+  wishes?: RequestWishes;
+}
+
+/** POST /api/me/quota-increase (X0): ask for a higher monthly quota for a period; the desk decides (inbox reason `quota`). */
+export interface QuotaIncreaseBody {
+  /** The offer whose quota, or the shared group; one of the two. */
+  offerId?: string;
+  groupId?: QuotaGroupId;
+  askedPerMonth: number;
+  period: { from: IsoDate; to: IsoDate };
+  reason: string;
 }
 
 /** POST /api/files: a file as base64 in JSON (T11). Max 5 MB; PDF, JPG, PNG. */
@@ -799,6 +867,8 @@ export interface CalendarView {
   quota: { perMonth: number | null; used: number };
   /** Credit per released day, and whether it needs a rebooking. */
   releaseCredit: { chf: Chf; onlyWhenRebooked: boolean };
+  /** X0: the full quota status (strict or desk approval, shared group, granted increase). */
+  quotaStatus?: QuotaStatus;
 }
 
 export interface BookBody {
@@ -822,6 +892,9 @@ export interface MyRequest {
   rank?: Localized;
   /** After a refusal: occasional days, PT subsidy, carpool. */
   nextBest: { offerId: string; sentence: Localized }[];
+  /** X0 (T18): desk messages not read yet, and who answers next. */
+  unread?: number;
+  waitingOn?: 'desk' | 'employee' | null;
 }
 
 export interface AppealBody {
@@ -847,6 +920,130 @@ export interface SurveyView {
 }
 
 export type SurveyBody = Omit<SurveyAnswer, 'employeeId' | 'submittedAt' | 'year'>;
+
+// ---------------------------------------------------------------------------------------------
+// Company configuration (X0; C1 fills, T16 edits)
+// ---------------------------------------------------------------------------------------------
+
+/** GET /api/company/config. `derived` = built from the older settings and tool defaults (until C1). */
+export interface CompanyConfigView {
+  config: CompanyConfig;
+  source: 'company' | 'derived';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Carpool (K0; K2 fills the API, K3 the employee app, K4 the desk)
+// ---------------------------------------------------------------------------------------------
+
+/** PUT /api/me/carpool/profile. `optedIn: false` removes the person from every match at once. */
+export type CarpoolProfileBody = Omit<CarpoolProfile, 'updatedAt'>;
+
+/**
+ * One colleague who fits, as an employee sees them (privacy: first name and initial, area,
+ * never the address or the employee id). `matchId` is opaque and only good for an invite.
+ */
+export interface CarpoolMatch {
+  matchId: string;
+  /** "Léo B." */
+  displayName: string;
+  /** Commune or corridor name ("Echallens", "Gros-de-Vaud corridor"). */
+  area: string;
+  /** Their role towards me: a driver whose route passes me, or a passenger on my way. */
+  role: Exclude<CarpoolRole, 'either'>;
+  /** Detour the driver makes for the pick-up. */
+  detourMin: number;
+  detourPct: number;
+  /** Gap between both arrival and both departure windows, minutes (0 = overlap). */
+  arriveGapMin: number;
+  departGapMin: number;
+  fit: 'good' | 'ok';
+  daysInCommon: Weekday[];
+  /** Already invited by me, or in my crew. */
+  state?: 'invited' | 'inCrew';
+}
+
+/** POST /api/me/carpool/crew/invite: a match, or a colleague's work email (only works if they opted in). */
+export interface CrewInviteBody {
+  matchId?: string;
+  email?: string;
+}
+
+/**
+ * GET /api/me/carpool/crew: the crew I drive or ride in. Names appear once both sides accepted
+ * contact (a confirmed passenger and the driver); an invited colleague shows as `displayName`.
+ */
+export interface MyCrew {
+  crew: Pick<CarpoolCrew, 'id' | 'status' | 'seats' | 'graceUntil' | 'plate' | 'permitRequestId' | 'grantId'>;
+  me: 'driver' | 'passenger';
+  driver: { name: string };
+  passengers: { displayName: string; name?: string; state: CrewPassenger['state']; joinedOn?: IsoDate; isMe?: boolean }[];
+  /** What the driver pays a month (carpool rate, or standard after the grace period). Passengers pay nothing. */
+  driverPriceChf?: Chf;
+  /** For a passenger: occasional days a month and rides home left this year. */
+  passengerPerks?: { occasionalDaysPerMonth: number; rideHomeLeft: number };
+  /** Seats left for invites (seats - confirmed - invited). */
+  seatsLeft: number;
+}
+
+/** POST /api/me/carpool/crew/leave: a passenger leaves, or the driver removes a passenger (`passengerDisplayName` from MyCrew). */
+export interface CrewLeaveBody {
+  /** The driver names who to remove; a passenger sends nothing. */
+  passengerDisplayName?: string;
+  /** Last day in the crew; absent = today. */
+  lastDay?: IsoDate;
+}
+
+/** GET /api/desk/carpool/crews: every crew with names (the desk sees everything). */
+export interface DeskCrewRow {
+  crew: CarpoolCrew;
+  driver: { id: EmployeeId; name: string };
+  passengers: { id: EmployeeId; name: string; state: CrewPassenger['state'] }[];
+  /** Passengers outside the exclusion zone who would otherwise need a space. */
+  spacesFreed: number;
+}
+
+/** POST /api/desk/carpool/nudge: ask the people of an insights corridor to opt in. Nobody's name is shown to the others. */
+export interface CarpoolNudgeBody {
+  siteId: SiteId;
+  corridorId: string;
+  /** Message text; absent = the default invitation. */
+  text?: Localized;
+}
+
+export interface CarpoolNudgeResult {
+  sent: number;
+  /** Already opted in, not messaged again. */
+  alreadyIn: number;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Messages on a request (X0; T18 fills)
+// ---------------------------------------------------------------------------------------------
+
+/** POST /api/requests/:id/messages: the desk or the request's owner writes. */
+export interface MessageBody {
+  kind: RequestMessage['kind'];
+  body: string;
+  attachments?: ProofInput[];
+  /** For `askDocument` (desk only). */
+  document?: DocumentKind;
+  /** For `offerSpace` (desk only). */
+  proposal?: RequestMessage['proposal'];
+}
+
+/** POST /api/requests/:id/messages/:mid/answer: the employee accepts or declines an offered space. */
+export interface MessageAnswerBody {
+  answer: 'accepted' | 'declined';
+}
+
+/** GET /api/requests/:id/messages: the thread, oldest first, and who answers next. */
+export interface MessageThread {
+  requestId: string;
+  messages: RequestMessage[];
+  waitingOn: 'desk' | 'employee' | null;
+  /** Unread for the caller. */
+  unread: number;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Shared

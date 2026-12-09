@@ -7,7 +7,7 @@ describe('rules in plain words', () => {
     expect(ruleSentence({ field: 'ptCarRatio', op: 'gte', value: 1.3 }, 'en')).toBe('PT/car time ratio at least 1.3');
     expect(ruleSentence({ field: 'homeKm', op: 'gt', value: 3 }, 'en')).toBe('home to site, straight line over 3 km');
     expect(ruleSentence({ field: 'contractPct', op: 'gte', value: 40 }, 'fr')).toBe('taux d’activité au moins 40%');
-    expect(ruleSentence({ field: 'ptCarRatio', op: 'gte', value: 1.3 }, 'fr')).toBe('rapport de temps TP/voiture au moins 1,3');
+    expect(ruleSentence({ field: 'ptCarRatio', op: 'gte', value: 1.3 }, 'fr')).toBe('rapport de temps TP/voiture au moins 1.3') // one number format in every language (R4);
     expect(ruleSentence({ field: 'companyCar', op: 'isFalse' }, 'en')).toBe('not: has a company car');
     expect(ruleSentence({ field: 'ptCarRatio', op: 'between', value: [1.5, 2] }, 'de')).toBe('Zeitverhältnis ÖV/Auto zwischen 1.5 und 2');
   });

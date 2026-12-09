@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CalendarView, CompanySetup } from '@pareto/parking/contract';
 import type { Offer } from '@pareto/parking';
-import { ApiCallError } from '@pareto/parking/contract';
+import { ApiCallError, overQuotaPolicy } from '@pareto/parking/contract';
 import { formatChf, href, Show, spaceLabel, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
 import type { Booking } from '@pareto/parking';
 import { bookingChf, CANCELLABLE, dayCell, groupSelection, quotaLeft, saveLabel, shiftMonth, toggle, weeks, type BookMode } from '../lib/calendar.js';
@@ -117,6 +117,10 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
   // A cancelled booking frees its day of the quota for a new one in the same save.
   // Only a granted day counts against the quota; cancelling an asked day frees nothing (T4).
   const left = quotaLeft(c, sets.book.length - sets.cancel.filter((d) => byDate.get(d)?.mine.state === 'booked').length);
+  // R1: days over the quota follow the offer's policy. Desk approval (default): the button stays on and the extra days go to the desk.
+  const over = left != null && left < 0 ? Math.min(-left, sets.book.length) : 0;
+  const within = sets.book.length - over;
+  const strict = over > 0 && (c.quotaStatus?.overQuota ?? overQuotaPolicy(occasional)) === 'strict';
   const [confirming, setConfirming] = useState(false);
   const time = occasional?.calendar.runsAt ?? '15:00';
   const days = (ds: string[]) => ds.map((d) => sayDay(d, lang)).join(', ');
@@ -155,7 +159,11 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
         if (sets.cancel.length) out.push(t('m.book.doneCancelled', { days: days(sets.cancel) }));
         const by = (st: Booking['status']) => booked.filter((b) => b.status === st);
         if (by('granted').length) out.push(t('m.book.doneBooked', { days: by('granted').map((b) => `${sayDay(b.date, lang)}${b.space ? ` (${t('m.book.spaceN', { space: spaceLabel(b.space, lang) })})` : ''}`).join(', ') }));
-        if (by('requested').length) out.push(t('m.book.doneAsked', { days: days(by('requested').map((b) => b.date)), time, d0: sayDay(dayBefore(by('requested')[0]!.date), lang) }));
+        // Asked days wait for the daily round; days over the quota (no round) wait for the desk.
+        const toDesk = by('requested').filter((b) => !b.roundId && b.requestId);
+        const toRound = by('requested').filter((b) => !toDesk.includes(b));
+        if (toRound.length) out.push(t('m.book.doneAsked', { days: days(toRound.map((b) => b.date)), time, d0: sayDay(dayBefore(toRound[0]!.date), lang) }));
+        if (toDesk.length) out.push(t('m.book.doneDesk', { days: days(toDesk.map((b) => b.date)) }));
         if (by('waitlisted').length) out.push(t('m.book.doneWaitlisted', { days: days(by('waitlisted').map((b) => b.date)) }));
         onDone(out.join(' ') || t('m.book.saved'));
         setConfirming(false);
@@ -231,7 +239,13 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
               ? t('m.book.noQuota')
               : t('m.book.quota', { left: Math.max(0, left), total: c.quota.perMonth ?? 0 })}
         </span>
-        {left != null && left < 0 ? <span className="pd-error">{t('m.book.overQuota')}</span> : null}
+        {strict ? (
+          <span className="pd-error">{t('m.book.overQuotaStrict', { total: c.quota.perMonth ?? 0 })}</span>
+        ) : over > 0 ? (
+          <span className="pd-k" role="note">
+            {within > 0 ? t('m.book.splitDesk', { within, over }) : t('m.book.allDesk', { total: c.quota.perMonth ?? 0 })}
+          </span>
+        ) : null}
         {error ? <span className="pd-error">{error}</span> : null}
         {confirming ? (
           <div className="me-confirm" role="alertdialog" aria-label={t('m.rq.confirmTitle')}>
@@ -246,8 +260,8 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
             </div>
           </div>
         ) : (
-          <button className="pd-btn pri" disabled={busy || sel.length === 0 || (left != null && left < 0)} onClick={() => void save()}>
-            {t(label.key, { n: label.n })}
+          <button className="pd-btn pri" disabled={busy || sel.length === 0 || strict} onClick={() => void save()}>
+            {label.key.startsWith('m.book.saveBook') && over > 0 && within === 0 ? t(over === 1 ? 'm.book.askDesk1' : 'm.book.askDesk', { n: over }) : t(label.key, { n: label.n })}
           </button>
         )}
       </section>

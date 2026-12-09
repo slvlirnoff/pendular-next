@@ -10,9 +10,11 @@
  *   desk.done.<action>[.<v>]    the Saved message of a decision (variants: round, decide, granted, refused, reserve, waitlist, held, partly)
  *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | lateRequest
  */
-import type { DeskAction, Grant, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
+import type { Booking, DeskAction, Grant, HomeAddress, LatLon, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { INBOX_GROUPS } from '../types.js';
+import { appealOf } from '../config.js';
 import type { AskedSummary } from './dto.js';
+import { quotaDaysRefusal } from './quota.js';
 
 /** The actions that fit one reason, the usual one first. */
 export const ACTIONS_BY_REASON: Record<InboxReason, DeskAction[]> = {
@@ -134,7 +136,7 @@ export const REASON_OF_ACTION: Partial<Record<DeskAction, InboxReason>> = {
 };
 
 /** Why a desk action cannot apply to a request, or null when it can. Same answer in both APIs. */
-export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { reason?: string; days?: string[]; location?: { lat: number; lon: number } }): string | null {
+export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { reason?: string; days?: string[]; location?: { lat: number; lon: number } }, bookings?: Booking[]): string | null {
   if (r.status === 'cancelled' || r.status === 'expired') return `The request is ${r.status}`;
   if (ACTIONS_NEEDING_REASON.includes(action) && !body.reason?.trim()) return `${action} needs a reason the employee reads`;
   const needs = REASON_OF_ACTION[action];
@@ -143,6 +145,11 @@ export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { rea
   // The desk never confirms for a partner (B2-04): the crew is granted once every partner said yes.
   if (action === 'grant' && r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt)) return 'Carpool partners have not confirmed yet: only they can confirm. Remind them instead.';
   if ((action === 'allowOverQuota' || action === 'refuseDays') && body.days?.some((d) => !(r.dates ?? []).includes(d))) return 'days must be days of the request';
+  // R1: a day is decided once (A5-02); withdraw a granted day through Withdraw.
+  if ((action === 'allowOverQuota' || action === 'refuseDays') && bookings) {
+    const why = quotaDaysRefusal(r, bookings, body.days);
+    if (why) return why;
+  }
   if (action === 'fixAddress' && !(body.location && body.location.lat >= 45.7 && body.location.lat <= 47.9 && body.location.lon >= 5.9 && body.location.lon <= 10.6)) return 'fixAddress needs a location in Switzerland, { lat, lon }';
   return null;
 }
@@ -209,4 +216,53 @@ export function statusAfterRejectedAppeal(r: ParkingRequest, holds: boolean, rou
   if (roundOpen) return 'submitted';
   if (r.placement) return r.placement.granted ? 'granted' : 'waitlisted';
   return 'refused';
+}
+
+/**
+ * The status sentence of a desk decision (R3). It never carries the desk's reason: the reason
+ * is `decision.reason`, shown once on the card as "The desk wrote: …". The API and the mock
+ * use the same words.
+ */
+export const DECIDED = {
+  granted: { en: 'Granted by the mobility desk.', fr: 'Accordé par le bureau de la mobilité.', de: 'Vom Mobilitätsbüro erteilt.', it: 'Concesso dall’ufficio mobilità.' },
+  grantedProofOk: { en: 'Granted: your document is checked.', fr: 'Accordé : votre justificatif est vérifié.', de: 'Erteilt: Ihr Nachweis ist geprüft.', it: 'Concesso: il suo documento è verificato.' },
+  refused: { en: 'Not granted by the mobility desk.', fr: 'Pas accordé par le bureau de la mobilité.', de: 'Vom Mobilitätsbüro nicht erteilt.', it: 'Non concesso dall’ufficio mobilità.' },
+  withdrawn: { en: 'Withdrawn by the mobility desk.', fr: 'Retiré par le bureau de la mobilité.', de: 'Vom Mobilitätsbüro zurückgezogen.', it: 'Ritirato dall’ufficio mobilità.' },
+  /** Something held, taken back from a day (R2 picks the day: today or the desk's date, never before the request). The screens write the ISO date in the page's language. */
+  withdrawnOn: (on: string): Localized => ({ en: `Withdrawn on ${on}.`, fr: `Retiré le ${on}.`, de: `Zurückgezogen am ${on}.`, it: `Ritirato il ${on}.` }),
+  overQuota: { en: 'Not granted: over your monthly quota.', fr: 'Pas accordé : au-delà de votre quota mensuel.', de: 'Nicht erteilt: über Ihrem Monatskontingent.', it: 'Non concesso: oltre la sua quota mensile.' },
+  waitlisted: { en: 'On the waitlist.', fr: 'En liste d’attente.', de: 'Auf der Warteliste.', it: 'In lista d’attesa.' },
+  grantedOnAppeal: { en: 'Granted on appeal.', fr: 'Accordé sur recours.', de: 'Auf Einsprache hin erteilt.', it: 'Concesso su ricorso.' },
+  appealTop: {
+    en: 'Appeal upheld: no reserve space is free, you are first on the waitlist.',
+    fr: 'Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.',
+    de: 'Einsprache gutgeheissen: kein Reserveplatz frei, Sie sind zuoberst auf der Warteliste.',
+    it: 'Ricorso accolto: nessun posto di riserva libero, è in cima alla lista d’attesa.',
+  },
+  reserve: (carPark: string): Localized => ({ en: `Granted on appeal: a reserve space at ${carPark}.`, fr: `Accordé sur recours : une place de réserve à ${carPark}.`, de: `Auf Einsprache hin erteilt: ein Reserveplatz in ${carPark}.`, it: `Concesso su ricorso: un posto di riserva a ${carPark}.` }),
+  /** R1: a quota request with some days allowed and some refused. */
+  daysSome: (allowed: string[], refused: string[]): Localized => ({ en: `Granted: ${allowed.join(', ')}. Not granted: ${refused.join(', ')}.`, fr: `Accordé : ${allowed.join(', ')}. Pas accordé : ${refused.join(', ')}.`, de: `Erteilt: ${allowed.join(', ')}. Nicht erteilt: ${refused.join(', ')}.`, it: `Concesso: ${allowed.join(', ')}. Non concesso: ${refused.join(', ')}.` }),
+  days: (dates: string[]): Localized => ({ en: `Granted: ${dates.join(', ')}.`, fr: `Accordé : ${dates.join(', ')}.`, de: `Erteilt: ${dates.join(', ')}.`, it: `Concesso: ${dates.join(', ')}.` }),
+  /** The decision appealed against stands: its own sentence, else a plain one. */
+  stands: (r: ParkingRequest): Localized => r.decision?.sentence ?? { en: 'The decision stands.', fr: 'La décision est maintenue.', de: 'Der Entscheid bleibt.', it: 'La decisione resta valida.' },
+} satisfies Record<string, Localized | ((...a: never[]) => Localized)>;
+
+/** Refusing something the person already holds withdraws it, dated with the day it ends (R2, A9-04) when given; anything else is not granted. */
+export const refusedSentence = (r: ParkingRequest, action: DeskAction, on?: string): Localized => (action === 'withdraw' || r.status === 'granted' ? (on ? DECIDED.withdrawnOn(on) : DECIDED.withdrawn) : DECIDED.refused);
+
+/** Whether a refusal or waitlist of this offer can be appealed (R3): `offer.appeal` (X0), else the default by type in `appealOf`. */
+export const isAppealable = (o: Pick<Offer, 'type' | 'appeal'>): boolean => appealOf(o).allowed;
+
+/** A pin from the desk's address search may carry the label of the address picked ("Rue de Bourg 27, 1003 Lausanne"). */
+export type PinWithLabel = LatLon & { label?: string };
+
+/**
+ * The street, number, postcode and town of a picked label, so saving the pin keeps the full
+ * address (R2, B2-03: the house number was dropped). Null when the label is not a street address.
+ * X0 may make it an explicit `DecideBody.address`.
+ */
+export function addressOfLabel(label: string | undefined): Pick<HomeAddress, 'address' | 'postcode' | 'town'> | null {
+  const m = label?.trim().match(/^(.+?),\s*(\d{4})\s+(.+)$/);
+  if (!m) return null;
+  return { address: m[1]!.trim(), postcode: m[2]!, town: m[3]!.trim() };
 }

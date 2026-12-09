@@ -1,5 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
-import { offerWindow } from '@pareto/parking/contract';
+import { isAppealable, offerWindow, splitOverQuota } from '@pareto/parking/contract';
 import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, DayPart, Employee, EmployeeId, IsoDate, MainMode, Offer, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -9,6 +9,7 @@ import type { Handlers } from './router.js';
 import { commuteFor, paretoFor, tripsFor } from '../saved.js';
 import { proofsFrom } from './files.js';
 import { checkPartners, confirmCarpool, declineCarpool, invitationsOf, remindPartners } from '../domain/carpool.js';
+import { fmtChf } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
@@ -137,20 +138,48 @@ function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBod
 }
 
 /**
- * One day of occasional parking: before that day's round runs, the request waits for it (with a
- * pending booking so the calendar shows it); after, first come first served.
+ * Days of occasional parking (R1). Days within the quota go one by one (`bookDay`); the days over
+ * it follow the offer's policy: `strict` refuses the whole save (409 overQuota) before anything is
+ * made; `deskApproval` (the default, no maximum) puts them in one Quota request for the desk.
+ */
+function bookDays(svc: Service, e: Employee, offer: Offer, carParkId: string, dates: IsoDate[], part: DayPart): { request: ParkingRequest; booking: Booking | null }[] {
+  const within: IsoDate[] = [];
+  const over: IsoDate[] = [];
+  let limit: number | null = null;
+  let policy: 'strict' | 'deskApproval' = 'deskApproval';
+  for (const month of [...new Set(dates.map((d) => d.slice(0, 7)))].sort()) {
+    const q = svc.quota(e.id, month, offer.id);
+    if (q.perMonth !== null) limit = q.perMonth;
+    policy = q.overQuota;
+    const s = splitOverQuota(dates.filter((d) => d.slice(0, 7) === month), q.perMonth === null ? null : q.perMonth - q.used);
+    within.push(...s.within);
+    over.push(...s.over);
+  }
+  if (over.length && policy === 'strict') conflict('overQuota', `Over your ${limit} days this month: ${over.join(', ')} cannot be asked for this offer`);
+  const out = within.map((d) => bookDay(svc, e, offer, carParkId, d, part));
+  if (over.length) out.push(...askDesk(svc, e, offer, carParkId, over, part, limit ?? 0));
+  return out;
+}
+
+/** Days over the quota: one Quota request for the desk, with a pending booking per day so the calendar shows them as asked. */
+function askDesk(svc: Service, e: Employee, offer: Offer, carParkId: string, dates: IsoDate[], part: DayPart, perMonth: number): { request: ParkingRequest; booking: Booking | null }[] {
+  const r = newRequest(svc, e, offer, { offerId: offer.id, dates, part, carParkId });
+  const sentence = L(`Over your ${perMonth} days this month: the mobility desk decides.`, `Au-delà de vos ${perMonth} jours ce mois : le bureau de la mobilité décide.`);
+  svc.db.put('requests', { ...r, status: 'needsCheck', inbox: ['quota'], dueOn: dates[0]!, decision: { at: svc.now, by: 'system', outcome: 'needsCheck', sentence } });
+  const request = svc.request(r.id);
+  return dates.map((date) => {
+    const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, part, status: 'requested', requestId: r.id, createdAt: svc.now };
+    svc.db.put('bookings', booking);
+    return { request, booking };
+  });
+}
+
+/**
+ * One day of occasional parking within the quota: before that day's round runs, the request waits
+ * for it (with a pending booking so the calendar shows it); after, first come first served.
  */
 function bookDay(svc: Service, e: Employee, offer: Offer, carParkId: string, date: IsoDate, part: DayPart): { request: ParkingRequest; booking: Booking | null } {
   const r = newRequest(svc, e, offer, { offerId: offer.id, dates: [date], part, carParkId });
-  const q = svc.quota(e.id, date.slice(0, 7));
-  if (q.perMonth !== null && q.used >= q.perMonth) {
-    const sentence = L(`Over your ${q.perMonth} days this month: the mobility desk decides.`, `Au-delà de vos ${q.perMonth} jours ce mois : le bureau de la mobilité décide.`, `Über Ihren ${q.perMonth} Tagen diesen Monat: Das Mobilitätsbüro entscheidet.`, `Oltre i suoi ${q.perMonth} giorni questo mese: decide l’ufficio mobilità.`);
-    svc.db.put('requests', { ...r, status: 'needsCheck', inbox: ['quota'], dueOn: date, decision: { at: svc.now, by: 'system', outcome: 'needsCheck', sentence } });
-    // A pending booking, so the calendar shows the day and the employee can withdraw it.
-    const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, part, status: 'requested', requestId: r.id, createdAt: svc.now };
-    svc.db.put('bookings', booking);
-    return { request: svc.request(r.id), booking };
-  }
   if (!svc.dailyRoundRan(date, carParkId) && svc.dailyCarParks().includes(carParkId)) {
     const round = svc.dailyRound(date, carParkId);
     svc.db.put('requests', { ...r, roundId: round.id });
@@ -187,6 +216,8 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
   if (b.carParkId && !offer.carParkIds.includes(b.carParkId)) badRequest(`${b.carParkId} is not a car park of this offer`);
   if (b.part && !PARTS.includes(b.part)) badRequest('part is full, am, pm or shift');
   checkPartners(svc, e, b.carpoolPartnerIds);
+  // A bike subsidy covers `everyYears` years from the invoice date, not the day it is asked (R2, A9-02).
+  if (offer.type === 'bikeSubsidy') b = { ...b, period: engine.oneOffPeriod(offer, engine.invoiceOf(b.proofs ?? [])?.documentDate, svc.today()) };
   if (offer.type === 'carpool' && !b.carpoolPartnerIds?.length) badRequest('A carpool request needs at least one partner');
   // One live request per offer and period: a 2026 waitlist place does not block asking for 2027.
   const nextYear = Number(svc.today().slice(0, 4)) + 1;
@@ -224,7 +255,7 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
     const carParkId = b.carParkId ?? offer.carParkIds.find((cp) => svc.db.get('carParks', cp)?.siteId === e.siteId) ?? offer.carParkIds[0]!;
     if (offer.type === 'visitor') return visitorRequest(svc, e, offer, { carParkId, dates, part: b.part ?? 'full', visitor: 'visitor' }).request;
     checkDaysFree(svc, e, dates);
-    return dates.map((d) => bookDay(svc, e, offer, carParkId, d, b.part ?? 'full').request)[0]!;
+    return bookDays(svc, e, offer, carParkId, dates, b.part ?? 'full')[0]!.request;
   }
 
   const r: ParkingRequest = { ...newRequest(svc, e, offer, b), ...(switchFrom ? { switchFrom } : {}) };
@@ -251,7 +282,8 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
     }
     return svc.db.put('requests', { ...base, roundId: round.id, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
   }
-  const res = offer.process === 'instant' ? engine.runInstant(r, svc.ctx([r])) : offer.process === 'firstCome' ? engine.runFirstCome(r, svc.ctx([r])) : engine.runDeskReview(r, svc.ctx([r]));
+  // One routing function (R2): instant, instant with a spot check, the desk checking the document first, desk review, first come.
+  const res = engine.runRoute(r, svc.ctx([r]));
   return svc.apply(res, e.id);
 }
 
@@ -282,15 +314,15 @@ function priceLine(o: Offer): ReturnType<typeof L> | undefined {
     const range = o.price.byCarPark ? Object.values(o.price.byCarPark) : [o.price.chf];
     const lo = Math.min(...range);
     const hi = Math.max(...range);
-    const amount = lo === hi ? `CHF ${lo}` : `CHF ${lo} to ${hi}`;
+    const amount = lo === hi ? `${fmtChf(lo)}` : `${fmtChf(lo)} to ${fmtChf(hi)}`;
     const unit = { month: ['a month', 'par mois', 'pro Monat', 'al mese'], day: ['a day', 'par jour', 'pro Tag', 'al giorno'], halfDay: ['a half day', 'par demi-journée', 'pro halben Tag', 'per mezza giornata'], year: ['a year', 'par an', 'pro Jahr', 'all’anno'], oneOff: ['once', 'une fois', 'einmalig', 'una tantum'], free: ['', '', '', ''] }[o.price.unit];
     return L(`${amount} ${unit[0]}`, `${amount.replace(' to ', ' à ')} ${unit[1]}`, `${amount.replace(' to ', ' bis ')} ${unit[2]}`, `${amount.replace(' to ', ' a ')} ${unit[3]}`);
   }
   if (o.subsidy) {
     const s = o.subsidy;
-    if (s.pct) return L(`${s.pct}% paid, up to CHF ${s.capChf}`, `${s.pct} % pris en charge, jusqu’à CHF ${s.capChf}`, `${s.pct} % übernommen, bis CHF ${s.capChf}`, `${s.pct}% pagato, fino a CHF ${s.capChf}`);
-    if (s.fixedChf) return L(`CHF ${s.fixedChf} ${s.per === 'year' ? 'a year' : s.per === 'month' ? 'a month' : ''}`.trim(), `CHF ${s.fixedChf} ${s.per === 'year' ? 'par an' : s.per === 'month' ? 'par mois' : ''}`.trim(), `CHF ${s.fixedChf} ${s.per === 'year' ? 'pro Jahr' : s.per === 'month' ? 'pro Monat' : ''}`.trim(), `CHF ${s.fixedChf} ${s.per === 'year' ? 'all’anno' : s.per === 'month' ? 'al mese' : ''}`.trim());
-    if (s.capChf) return L(`Up to CHF ${s.capChf}${s.everyYears ? `, once every ${s.everyYears} years` : ''}`, `Jusqu’à CHF ${s.capChf}${s.everyYears ? `, une fois tous les ${s.everyYears} ans` : ''}`, `Bis CHF ${s.capChf}${s.everyYears ? `, einmal alle ${s.everyYears} Jahre` : ''}`, `Fino a CHF ${s.capChf}${s.everyYears ? `, una volta ogni ${s.everyYears} anni` : ''}`);
+    if (s.pct) return L(`${s.pct}% paid, up to ${fmtChf(s.capChf!)}`, `${s.pct} % pris en charge, jusqu’à ${fmtChf(s.capChf!)}`, `${s.pct} % übernommen, bis ${fmtChf(s.capChf!)}`, `${s.pct}% pagato, fino a ${fmtChf(s.capChf!)}`);
+    if (s.fixedChf) return L(`${fmtChf(s.fixedChf)} ${s.per === 'year' ? 'a year' : s.per === 'month' ? 'a month' : ''}`.trim(), `${fmtChf(s.fixedChf)} ${s.per === 'year' ? 'par an' : s.per === 'month' ? 'par mois' : ''}`.trim(), `${fmtChf(s.fixedChf)} ${s.per === 'year' ? 'pro Jahr' : s.per === 'month' ? 'pro Monat' : ''}`.trim(), `${fmtChf(s.fixedChf)} ${s.per === 'year' ? 'all’anno' : s.per === 'month' ? 'al mese' : ''}`.trim());
+    if (s.capChf) return L(`Up to ${fmtChf(s.capChf)}${s.everyYears ? `, once every ${s.everyYears} years` : ''}`, `Jusqu’à ${fmtChf(s.capChf)}${s.everyYears ? `, une fois tous les ${s.everyYears} ans` : ''}`, `Bis ${fmtChf(s.capChf)}${s.everyYears ? `, einmal alle ${s.everyYears} Jahre` : ''}`, `Fino a ${fmtChf(s.capChf)}${s.everyYears ? `, una volta ogni ${s.everyYears} anni` : ''}`);
   }
   return undefined;
 }
@@ -353,13 +385,13 @@ export const meRoutes: Handlers = {
     const pass = r?.modes.pt?.yearlyChf ?? 0;
     const sub = Math.min(s.ptSubsidyCapChf, Math.round((pass * s.ptSubsidyPct) / 100));
     const effects: OfferEffect[] = [];
-    if (r?.modes.pt) effects.push({ offerId: 'pt-subsidy', sentence: L(`With the PT subsidy your pass costs CHF ${pass - sub} a year instead of ${pass}.`, `Avec la subvention TP, votre abonnement coûte CHF ${pass - sub} par an au lieu de ${pass}.`, `Mit dem ÖV-Beitrag kostet Ihr Abo CHF ${pass - sub} pro Jahr statt ${pass}.`, `Con il contributo TP il suo abbonamento costa CHF ${pass - sub} all’anno invece di ${pass}.`), yearlyChfBefore: pass, yearlyChfAfter: pass - sub });
+    if (r?.modes.pt) effects.push({ offerId: 'pt-subsidy', sentence: L(`With the PT subsidy your pass costs ${fmtChf(pass - sub)} a year instead of ${fmtChf(pass)}.`, `Avec la subvention TP, votre abonnement coûte ${fmtChf(pass - sub)} par an au lieu de ${fmtChf(pass)}.`, `Mit dem ÖV-Beitrag kostet Ihr Abo ${fmtChf(pass - sub)} pro Jahr statt ${fmtChf(pass)}.`, `Con il contributo TP il suo abbonamento costa ${fmtChf(pass - sub)} all’anno invece di ${fmtChf(pass)}.`), yearlyChfBefore: pass, yearlyChfAfter: pass - sub });
     const car = r?.modes.car?.yearlyChf;
     const budget = svc.db.get('offers', 'mobility-budget')?.subsidy?.fixedChf;
-    if (car && budget) effects.push({ offerId: 'mobility-budget', sentence: L(`The mobility budget pays CHF ${budget} a year towards any mode.`, `Le budget mobilité verse CHF ${budget} par an, pour le mode de votre choix.`, `Das Mobilitätsbudget zahlt CHF ${budget} pro Jahr, für jedes Verkehrsmittel.`, `Il budget di mobilità versa CHF ${budget} all’anno, per qualsiasi mezzo.`), yearlyChfBefore: car, yearlyChfAfter: car - budget });
+    if (car && budget) effects.push({ offerId: 'mobility-budget', sentence: L(`The mobility budget pays ${fmtChf(budget)} a year towards any mode.`, `Le budget mobilité verse ${fmtChf(budget)} par an, pour le mode de votre choix.`, `Das Mobilitätsbudget zahlt ${fmtChf(budget)} pro Jahr, für jedes Verkehrsmittel.`, `Il budget di mobilità versa ${fmtChf(budget)} all’anno, per qualsiasi mezzo.`), yearlyChfBefore: car, yearlyChfAfter: car - budget });
     const carpool = svc.db.get('offers', 'carpool')?.price?.chf;
     const permit = held.find((g) => g.kind === 'permit');
-    if (car && carpool && permit?.priceChf) effects.push({ offerId: 'carpool', sentence: L(`Carpooling halves the permit: CHF ${carpool} a month instead of ${permit.priceChf}, plus shared fuel.`, `Le covoiturage divise le macaron par deux : CHF ${carpool} par mois au lieu de ${permit.priceChf}, et l’essence partagée.`, `Eine Fahrgemeinschaft halbiert die Bewilligung: CHF ${carpool} pro Monat statt ${permit.priceChf}, dazu geteiltes Benzin.`, `Il car pooling dimezza il permesso: CHF ${carpool} al mese invece di ${permit.priceChf}, più la benzina condivisa.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
+    if (car && carpool && permit?.priceChf) effects.push({ offerId: 'carpool', sentence: L(`Carpooling halves the permit: ${fmtChf(carpool)} a month instead of ${fmtChf(permit.priceChf)}, plus shared fuel.`, `Le covoiturage divise le macaron par deux : ${fmtChf(carpool)} par mois au lieu de ${fmtChf(permit.priceChf)}, et l’essence partagée.`, `Eine Fahrgemeinschaft halbiert die Bewilligung: ${fmtChf(carpool)} pro Monat statt ${fmtChf(permit.priceChf)}, dazu geteiltes Benzin.`, `Il car pooling dimezza il permesso: ${fmtChf(carpool)} al mese invece di ${fmtChf(permit.priceChf)}, più la benzina condivisa.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
     return {
       employee: { id: e.id, home: e.home, siteId: e.siteId },
       record: r,
@@ -474,7 +506,8 @@ export const meRoutes: Handlers = {
                 : { state: 'none' },
       });
     }
-    return { month, carParkId, days: out, quota: svc.quota(e.id, month), releaseCredit: { chf: svc.settings.releaseCreditChf, onlyWhenRebooked: svc.settings.releaseCreditOnlyWhenRebooked } };
+    const q = svc.quota(e.id, month);
+    return { month, carParkId, days: out, quota: { perMonth: q.perMonth, used: q.used }, quotaStatus: { month, perMonth: q.perMonth, used: q.used, overQuota: q.overQuota, ...(q.groupId ? { groupId: q.groupId } : {}) }, releaseCredit: { chf: svc.settings.releaseCreditChf, onlyWhenRebooked: svc.settings.releaseCreditOnlyWhenRebooked } };
   },
 
   'POST /api/me/bookings': ({ svc, who, body }) => {
@@ -491,12 +524,7 @@ export const meRoutes: Handlers = {
     const offer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active) ?? notFound('occasional offer');
     if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Occasional days are not offered at ${body.carParkId}`);
     checkDaysFree(svc, e, dates);
-    const out: Booking[] = [];
-    for (const d of dates) {
-      const { booking } = bookDay(svc, e, offer, body.carParkId, d, body.part);
-      if (booking) out.push(booking);
-    }
-    return out;
+    return bookDays(svc, e, offer, body.carParkId, dates, body.part).flatMap((x) => (x.booking ? [x.booking] : []));
   },
   'DELETE /api/me/bookings/:id': ({ svc, who, params }) => {
     const e = svc.employeeOf(who);
@@ -516,7 +544,7 @@ export const meRoutes: Handlers = {
     }
     const r = b.requestId ? svc.db.get('requests', b.requestId) : undefined;
     if (r && isLive(r) || (r && r.status === 'granted' && (r.dates?.length ?? 0) <= 1)) svc.db.put('requests', { ...r, status: 'cancelled', inbox: [], history: [...r.history, { at: svc.now, by: e.id, kind: 'cancelled', status: 'cancelled' }] });
-    if (was === 'granted') svc.promote({ carParkId: b.carParkId, date: b.date });
+    if (was === 'granted') svc.promote({ carParkId: b.carParkId, date: b.date, part: b.part });
     return next;
   },
 
@@ -535,7 +563,7 @@ export const meRoutes: Handlers = {
       const rel: Release = { id: svc.db.nextId('L-W'), grantId: permit.id, employeeId: e.id, carParkId: permit.carParkId!, date: d, part: body.part, createdAt: svc.now };
       svc.db.put('releases', rel);
       // Once the day's round has run, the space goes to whoever waits for that day.
-      if (svc.dailyRoundRan(d, rel.carParkId)) svc.promote({ carParkId: rel.carParkId, date: d });
+      if (svc.dailyRoundRan(d, rel.carParkId)) svc.promote({ carParkId: rel.carParkId, date: d, part: rel.part });
       out.push(svc.db.get('releases', rel.id)!);
     }
     return out;
@@ -574,6 +602,7 @@ export const meRoutes: Handlers = {
     if (r.appeal) conflict('alreadyAppealed', 'A request can be appealed once');
     // An appeal is against a published decision on a period: not a day, nor a late request (end of the waitlist by rule).
     if (r.dates?.length) conflict('notAppealable', 'A day request cannot be appealed: book another day');
+    if (!isAppealable(svc.offer(r.offerId))) conflict('notAppealable', 'This offer has no appeal: ask again instead');
     if (isLate(r)) conflict('notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
     const proofs = proofsFrom(svc, e, body.proofs, (i) => `${r.id}-A${i + 1}`);
     return svc.db.put('requests', { ...r, appeal: { at: svc.now, text: body.text.trim(), proofs }, proofs: [...r.proofs, ...proofs], status: 'needsCheck', inbox: ['appeal'], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: 'needsCheck' }] });

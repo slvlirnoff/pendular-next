@@ -3,7 +3,9 @@ import type { DeskAction, DocumentKind, InboxGroup, InboxReason, TextRef } from 
 import type { InboxItem } from '@pareto/parking/contract';
 import { cutAtWord, formatChf, href, ScreenHead, Show, Stat, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly } from '../lib/data.js';
+import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { askedLine, bulkActions, dueState, needsReason, tr } from '../lib/task.js';
+import { refusalText } from '../lib/words.js';
 import { fmtDate, fmtDateLong, fmtNum, fmtTime } from '../lib/format.js';
 
 export const REASON_LOOK: Record<InboxReason, [string, string]> = {
@@ -61,7 +63,7 @@ export function Inbox() {
           if (r) {
             setDone([
               t('d.inbox.saved', { n: r.updated.length, action: t(`d.act.${bulk}`) }),
-              ...r.rejected.map((x) => t('d.inbox.couldNot', { name: nameOf(x.requestId), why: x.why })),
+              ...r.rejected.map((x) => t('d.inbox.couldNot', { name: nameOf(x.requestId), why: refusalText(x.why, t) })),
             ]);
             setPicked(new Set());
             setBulk(null);
@@ -108,6 +110,7 @@ export function Inbox() {
                 <h2 id="needs">
                   {t('d.inbox.needs')} <span className="pd-k">{inbox.items.length}</span>
                 </h2>
+                <ReadOnlyNote />
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label={t('d.inbox.filter')}>
                   <button type="button" className="dk-chip" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
                     {t('d.filter.all')} <span className="pd-k">{inbox.items.length}</span>
@@ -142,7 +145,17 @@ export function Inbox() {
                       <b>{t('d.inbox.confirm', { action: t(`d.act.${bulk}`), n: pickedItems.length })}</b>
                       <span>{pickedItems.map((i) => i.employee.name).join(', ')}</span>
                       {needsReason(bulk) ? (
-                        <input className="dk-input" aria-label={t('d.inbox.reason')} placeholder={t('d.inbox.reasonPh')} value={reason} onChange={(e) => setReason(e.target.value)} required />
+                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <span className="pd-k">{t('d.bulk.reasonLabel', { n: pickedItems.length })}</span>
+                          <textarea className="dk-input" rows={2} placeholder={t('d.bulk.reasonPh', { action: t(`d.act.${bulk}`) })} value={reason} onChange={(e) => setReason(e.target.value)} required />
+                        </label>
+                      ) : null}
+                      {needsReason(bulk) && reason.trim() ? (
+                        <span className="dk-note" style={{ margin: 0 }}>
+                          {t('d.bulk.eachReads', { names: pickedItems.map((i) => i.employee.name).join(', ') })} <q>{reason.trim()}</q>
+                        </span>
+                      ) : needsReason(bulk) ? (
+                        <span className="pd-k">{t('d.bulk.reasonFirst')}</span>
                       ) : null}
                       <span style={{ display: 'flex', gap: 8 }}>
                         <button type="submit" className="pd-btn pri" disabled={busy || (needsReason(bulk) && !reason.trim())}>
@@ -262,10 +275,10 @@ export function Inbox() {
 
 export const DOC_KINDS: DocumentKind[] = ['disabilityCard', 'ptReceipt', 'bikeInvoice', 'shiftSchedule', 'other'];
 
-export function DocSelect({ value, onChange }: { value: DocumentKind; onChange(d: DocumentKind): void }) {
+export function DocSelect({ value, onChange, disabled }: { value: DocumentKind; onChange(d: DocumentKind): void; disabled?: boolean }) {
   const { t } = useI18n();
   return (
-    <select className="pd-select" aria-label={t('d.inbox.doc')} value={value} onChange={(e) => onChange(e.target.value as DocumentKind)}>
+    <select className="pd-select" aria-label={t('d.inbox.doc')} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as DocumentKind)}>
       {DOC_KINDS.map((d) => (
         <option key={d} value={d}>
           {t(`d.doc.${d}`)}

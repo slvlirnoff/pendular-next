@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import type { DeskAction, DocumentKind, Employee, LatLon, Proof, Site } from '@pareto/parking';
-import { isPermitOffer, type RequestDetail as Detail } from '@pareto/parking/contract';
+import { isPermitOffer, type PinWithLabel, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
 import { DataAge, formatChf, href, Show, StatusChip, useApi, useI18n, useRoute } from '@pareto/parking-ui';
-import { useAction, useCompany, useNames, useReadOnly } from '../lib/data.js';
+import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
+import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
-import { actionHint, askedLine, cardOrder, needsReason, OTHER_DECISIONS, tr, type ActionContext, type CardId } from '../lib/task.js';
+import { actionHint, appealSentence, askedLine, cardOrder, needsConfirm, needsReason, OTHER_DECISIONS, tr, type ActionContext, type CardId } from '../lib/task.js';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { PinMap } from '../components/DeskMap.js';
 import { fieldLabel } from '../lib/rules.js';
@@ -14,6 +15,7 @@ import { arriveBy, pathsLink } from '../lib/paths.js';
 import { historyText, keyText, noteText } from '../lib/words.js';
 import { DocSelect, ReasonPill } from './Inbox.js';
 import { ProofViewer } from '../components/ProofViewer.js';
+import { fmtRatio } from '@pareto/parking';
 
 const MODES: CommuteMode[] = ['car', 'pt', 'parkRail', 'ebike', 'bike', 'walk'];
 
@@ -280,7 +282,7 @@ function Evidence({ d, site }: { d: Detail; site: Site | undefined }) {
       </div>
       <div className="dk-facts">
         <span>
-          {fieldLabel('ptCarRatio', lang)} <b>{fmtNum(c.ptCarRatio, lang, 2)}</b>
+          {fieldLabel('ptCarRatio', lang)} <b>{fmtRatio(c.ptCarRatio, lang, 2)}</b>
         </span>
         <span>
           {fieldLabel('homeKm', lang)} <b>{fmtNum(c.homeKm, lang, 1)} km</b>
@@ -300,6 +302,7 @@ function Evidence({ d, site }: { d: Detail; site: Site | undefined }) {
 
 /** Pareto's yearly comparison for the person, when there is one (personas). */
 function ParetoCard({ employeeId }: { employeeId: string }) {
+  const roWhy = useRoWhy();
   const { t, lang } = useI18n();
   const res = useRoute('GET /api/employees/:id/pareto', { params: { id: employeeId } });
   if (res.state !== 'ok') return null;
@@ -316,7 +319,7 @@ function ParetoCard({ employeeId }: { employeeId: string }) {
     return (
       <section className="pd-card">
         {head}
-        <DataAge employeeId={employeeId} what={['pareto']} data={null} />
+        <DataAge employeeId={employeeId} what={['pareto']} data={null} disabledWhy={roWhy} />
       </section>
     );
   const p = res.data;
@@ -324,7 +327,7 @@ function ParetoCard({ employeeId }: { employeeId: string }) {
   return (
     <section className="pd-card">
       {head}
-      <DataAge employeeId={employeeId} what={['pareto']} data={p} style={{ marginBottom: 8 }} />
+      <DataAge employeeId={employeeId} what={['pareto']} data={p} style={{ marginBottom: 8 }} disabledWhy={roWhy} />
       <div style={{ overflowX: 'auto' }}>
         <table className="pd-table">
           <thead>
@@ -368,6 +371,7 @@ function ParetoCard({ employeeId }: { employeeId: string }) {
 
 /** Paths trips on a chosen date, arriving by the person's start; a link opens the full trip in Paths. */
 function PathsCheck({ e, site }: { e: Employee; site: Site | undefined }) {
+  const roWhy = useRoWhy();
   const { t, lang } = useI18n();
   const [date, setDate] = useState(DEMO_DATES[1]!);
   const arrive = arriveBy(e, site);
@@ -394,11 +398,11 @@ function PathsCheck({ e, site }: { e: Employee; site: Site | undefined }) {
           !a || a.trips.length === 0 ? (
             <>
               {a ? <p className="pd-k" style={{ marginBottom: 4 }}>{t('d.request.noTripsFound', { date: fmtDate(date, lang) })}</p> : null}
-              <DataAge employeeId={e.id} what={['trips']} dates={[date]} data={a} />
+              <DataAge employeeId={e.id} what={['trips']} dates={[date]} data={a} disabledWhy={roWhy} />
             </>
           ) : (
             <>
-            <DataAge employeeId={e.id} what={['trips']} dates={[date]} data={a} style={{ margin: '6px 0' }} />
+            <DataAge employeeId={e.id} what={['trips']} dates={[date]} data={a} style={{ margin: '6px 0' }} disabledWhy={roWhy} />
             <ul className="dk-trips">
               {a.trips.slice(0, 4).map((trip) => {
                 const late = toMin(fmtTime(trip.arrival, 'fr')) > toMin(arrive);
@@ -536,19 +540,28 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const { t, l, lang } = useI18n();
   const company = useCompany();
   const readOnly = useReadOnly();
+  const roWhy = useRoWhy();
   const inbox = useRoute('GET /api/desk/inbox', {});
   const { run, busy, error } = useAction();
   const [reason, setReason] = useState('');
   const [doc, setDoc] = useState<DocumentKind>(d.offer.documents[0] ?? 'other');
-  const [days, setDays] = useState<Set<string>>(new Set(d.task?.quotaDays?.map((q) => q.date) ?? []));
-  const [pin, setPin] = useState<LatLon | null>(d.employee.home.location ?? null);
+  // R1: only waiting days can be ticked; a decided day keeps its decision (A5-02).
+  const waitingDays = new Set((d.task?.quotaDays ?? []).filter((q) => (q.state ?? 'waiting') === 'waiting').map((q) => q.date));
+  const [ticked, setDays] = useState<Set<string>>(waitingDays);
+  const days = new Set([...ticked].filter((x) => waitingDays.has(x)));
+  // The label of an address picked in the search goes with the pin, so the house number is kept (R2, B2-03).
+  const [pin, setPin] = useState<PinWithLabel | null>(d.employee.home.location ?? null);
   const r = d.request;
   const task = d.task;
   const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
   const ctx: ActionContext = { inOpenRound, permitOffer: isPermitOffer(d.offer), ...(task ? { task } : {}), ...(carParkName ? { carParkName } : task?.appealCapacity?.carParkId ? { carParkName: cpName(task.appealCapacity.carParkId) } : {}) };
   const next = inbox.state === 'ok' ? inbox.data.items.find((i) => i.requestId !== r.id) : undefined;
 
+  /** Appeal decisions wait for a second click (R5, A1-09): what the employee reads and what follows. */
+  const [confirming, setConfirming] = useState<{ a: DeskAction; extra: { days?: string[]; location?: LatLon } } | null>(null);
+  const ask = (a: DeskAction, extra: { days?: string[]; location?: LatLon } = {}) => (needsConfirm(a) ? setConfirming({ a, extra }) : decide(a, extra));
   const decide = async (decision: DeskAction, extra: { days?: string[]; location?: LatLon } = {}) => {
+    setConfirming(null);
     const res = await run('POST /api/desk/decide', { body: { requestIds: [r.id], decision, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(decision === 'askDocument' ? { document: doc } : {}), ...extra } });
     if (res) {
       onSaved([...(res.done ?? []).map((x) => tr(t, x.text)), ...res.rejected.map((x) => x.why)]);
@@ -561,8 +574,8 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
     return (
       <span key={a} style={{ display: 'inline-flex', flexDirection: 'column', gap: 2, maxWidth: 260 }}>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          {a === 'askDocument' ? <DocSelect value={doc} onChange={setDoc} /> : null}
-          <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={blocked ? t('d.request.needReason') : undefined} onClick={() => void decide(a, extra)}>
+          {a === 'askDocument' ? <DocSelect value={doc} onChange={setDoc} disabled={readOnly} /> : null}
+          <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={roWhy ?? (blocked ? t('d.request.needReason') : undefined)} onClick={() => void ask(a, extra)}>
             {a === 'grant' && carParkName ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
           </button>
         </span>
@@ -581,7 +594,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const reasonBox = (
     <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span className="pd-k">{t('d.task.reason', { name: d.employee.firstName })}</span>
-      <textarea className="dk-input" rows={2} value={reason} placeholder={t('d.request.reasonPh')} onChange={(e) => setReason(e.target.value)} disabled={readOnly} />
+      <textarea className="dk-input" rows={2} value={reason} placeholder={roWhy ?? t('d.request.reasonPh')} title={roWhy} onChange={(e) => setReason(e.target.value)} disabled={readOnly} />
     </label>
   );
   const fallback = company?.sites.find((s) => s.id === d.employee.siteId)?.location ?? { lat: 46.52, lon: 6.63 };
@@ -589,6 +602,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderLeft: task ? '4px solid var(--accent)' : undefined }} aria-labelledby="task">
       <h2 id="task">{task ? t('d.task.title', { reason: task.reasons.map((x) => t(`d.reason.${x}`)).join(', ') }) : t('d.task.decision')}</h2>
+      <ReadOnlyNote />
       {task ? (
         <>
           <div className="dk-dl">
@@ -618,6 +632,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
                   <tr>
                     <th style={{ width: 32 }} />
                     <th>{t('d.task.quotaDay')}</th>
+                    <th>{t('d.task.quotaState')}</th>
                     <th className="num">{t('d.task.quotaUsed')}</th>
                     <th className="num">{t('d.task.quotaFree')}</th>
                   </tr>
@@ -626,19 +641,24 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
                   {task.quotaDays.map((q) => (
                     <tr key={q.date}>
                       <td>
-                        <input
-                          type="checkbox"
-                          aria-label={t('d.task.quotaPick', { date: fmtDate(q.date, lang) })}
-                          checked={days.has(q.date)}
-                          onChange={(e) => {
-                            const n = new Set(days);
-                            if (e.target.checked) n.add(q.date);
-                            else n.delete(q.date);
-                            setDays(n);
-                          }}
-                        />
+                        {waitingDays.has(q.date) ? (
+                          <input
+                            type="checkbox"
+                            aria-label={t('d.task.quotaPick', { date: fmtDate(q.date, lang) })}
+                            checked={days.has(q.date)}
+                            onChange={(e) => {
+                              const n = new Set(days);
+                              if (e.target.checked) n.add(q.date);
+                              else n.delete(q.date);
+                              setDays(n);
+                            }}
+                          />
+                        ) : null}
                       </td>
                       <td>{fmtDateLong(q.date, lang)}</td>
+                      <td>
+                        <QuotaDayState q={q} />
+                      </td>
                       <td className="num" style={q.used >= q.limit ? { color: 'var(--signal)', fontWeight: 600 } : undefined}>
                         {q.used} / {q.limit}
                       </td>
@@ -655,13 +675,14 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
                 {button('refuseDays', false, { days: [...days] }, days.size === 0)}
                 {days.size === 0 ? <span className="pd-k">{t('d.task.quotaNone')}</span> : null}
               </span>
+              {waitingDays.size < task.quotaDays.length ? <span className="pd-k">{t('d.task.quotaOnlyWaiting')}</span> : null}
             </div>
           ) : null}
           {expected.includes('fixAddress') ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span className="pd-k">{t('d.task.pin')}</span>
-              <AddressSearch label={t('d.addr.search')} value={`${d.employee.home.address}, ${d.employee.home.postcode} ${d.employee.home.town}`} onPick={(h) => setPin({ lat: h.lat, lon: h.lon })} />
-              <PinMap at={d.employee.home.location ?? fallback} value={pin} onMove={setPin} />
+              <AddressSearch label={t('d.addr.search')} value={`${d.employee.home.address}, ${d.employee.home.postcode} ${d.employee.home.town}`} onPick={(h) => setPin({ lat: h.lat, lon: h.lon, ...(h.kind === 'address' ? { label: h.label } : {}) })} />
+              <PinMap at={d.employee.home.location ?? fallback} value={pin} onMove={(p) => setPin({ ...pin, lat: p.lat, lon: p.lon })} />
               <span>{button('fixAddress', true, pin ? { location: pin } : {}, !pin)}</span>
             </div>
           ) : null}
@@ -690,7 +711,33 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>{other.map((a) => button(a, false))}</div>
         </div>
       </details>
-      {readOnly ? <span className="pd-k">{t('d.readOnly')}</span> : null}
+
+      {confirming ? (
+        <div className="dk-note" role="alertdialog" aria-labelledby="confirm-q" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderLeft: '4px solid var(--accent)' }}>
+          <b id="confirm-q">{t(`d.confirm.${confirming.a}`, { name: d.employee.firstName })}</b>
+          {(() => {
+            const h = actionHint(confirming.a, ctx);
+            return h ? <span>{t(h.key, h.params)}</span> : null;
+          })()}
+          <span>
+            {t('d.confirm.reads', { name: d.employee.firstName })} <q>{l(appealSentence(confirming.a, d, task?.appealCapacity?.reserveFree ?? 0, ctx.carParkName))}</q>
+            {reason.trim() ? (
+              <>
+                {' '}
+                {t('d.confirm.wrote')} <q>{reason.trim()}</q>
+              </>
+            ) : null}
+          </span>
+          <span style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="pd-btn pri" disabled={busy || readOnly} onClick={() => void decide(confirming.a, confirming.extra)}>
+              {t(`d.confirm.${confirming.a}.yes`)}
+            </button>
+            <button type="button" className="pd-btn" onClick={() => setConfirming(null)}>
+              {t('d.confirm.back')}
+            </button>
+          </span>
+        </div>
+      ) : null}
       {saved ? (
         <div className="dk-note" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <b>{t('d.saved')}</b>
@@ -708,3 +755,20 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
     </section>
   );
 }
+
+/** R1: one quota day's decision, with who and when once decided. */
+function QuotaDayState({ q }: { q: NonNullable<NonNullable<Detail['task']>['quotaDays']>[number] }) {
+  const { t, lang } = useI18n();
+  const deskNames = useDeskNames();
+  const state = q.state ?? 'waiting';
+  const by = q.by ? (deskNames[q.by] ?? q.by) : undefined;
+  const color = state === 'allowed' ? 'var(--accent)' : state === 'refused' ? 'var(--signal)' : undefined;
+  return (
+    <span style={{ display: 'flex', flexDirection: 'column' }}>
+      <b style={color ? { color } : undefined}>{t(`d.task.quota.${state}`)}</b>
+      {by && q.at ? <span className="pd-k">{t('d.task.quota.byWhen', { by, when: fmtDateTime(q.at, lang) })}</span> : null}
+      {q.reason ? <span className="pd-k">{q.reason}</span> : null}
+    </span>
+  );
+}
+

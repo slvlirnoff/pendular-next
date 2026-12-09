@@ -1,5 +1,5 @@
 /** A3 allocation rounds: list, policy, simulate, overrides, compare, run, pre-publish check, publish (T2). */
-import type { RoundSummary } from '@pareto/parking/contract';
+import { stillWaiting, type RoundSummary } from '@pareto/parking/contract';
 import type { Round, RoundOverride } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
 import { badRequest, conflict } from '../service.js';
@@ -30,7 +30,7 @@ export const roundRoutes: Handlers = {
         capacity: r.capacity,
         requests: svc.roundRequests(r).length,
         granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null,
-        waitlisted: r.result ? r.result.waitlist.length : null,
+        waitlisted: r.result ? stillWaiting(r.result.waitlist) : null,
       }));
   },
   'GET /api/rounds/:id': ({ svc, who, params }) => {

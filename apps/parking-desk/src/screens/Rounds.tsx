@@ -1,12 +1,13 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import type { Placement, Round, RoundDiff, RoundOverride, RoundPolicy, Tier, TierResult } from '@pareto/parking';
-import { outcomeCounts, type EligibilityCount, type PrepublishCheck, type PrepublishItem, type RoundSummary, type Simulation } from '@pareto/parking/contract';
+import type { Placement, Round, RoundDiff, RoundOverride, RoundPolicy, SavedRule, Tier, TierResult } from '@pareto/parking';
+import { outcomeCounts, stillWaiting, type EligibilityCount, type PrepublishCheck, type PrepublishItem, type RoundSummary, type Simulation } from '@pareto/parking/contract';
 import { href, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { TierEditor } from '../components/TierEditor.js';
-import { useAction, useCompany, poolNamer, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
+import { useAction, useCompany, poolNamer, useReadOnly, useRoWhy, useRuleEnums, useStaff } from '../lib/data.js';
+import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateTime, fmtNum } from '../lib/format.js';
 import { conditionSentence, fieldLabel, rankSentence } from '../lib/rules.js';
-import { capSentence, visibleRanks } from '../lib/tiers.js';
+import { capSentence, shadowWords, visibleRanks } from '../lib/tiers.js';
 import { keyText, noteText } from '../lib/words.js';
 
 /** Tier colours in the "where the spaces go" bar: one blue family, darkest first. */
@@ -98,6 +99,7 @@ function RoundBody({ round }: { round: Round }) {
   const names = useAllNames();
   const enums = useRuleEnums(company, departments);
   const readOnly = useReadOnly();
+  const roWhy = useRoWhy();
   const { run, busy, error } = useAction();
   const poolName = poolNamer(company, (c) => t(`d.pool.${c}`));
   const [sim, setSim] = useState<Simulation | null>(null);
@@ -108,6 +110,8 @@ function RoundBody({ round }: { round: Round }) {
   const [compare, setCompare] = useState<RoundDiff | null>(null);
   const [check, setCheck] = useState<PrepublishCheck | null>(null);
   const [anyway, setAnyway] = useState(false);
+  /** The answer to "Save tiers" (R5, B3-04): what was saved and what to do next. */
+  const [savedNote, setSavedNote] = useState<string | null>(null);
   const published = round.status === 'published';
   const daily = round.kind === 'daily';
   useEffect(() => {
@@ -125,11 +129,16 @@ function RoundBody({ round }: { round: Round }) {
   const policy = editing ? draft : shown.policy;
   const pools = company?.pools.filter((p) => round.carParkIds.includes(p.carParkId)) ?? [];
   const carParks = company?.carParks.filter((c) => round.carParkIds.includes(c.id)) ?? [];
-  const requests = result ? result.tiers.reduce((a, x) => a + x.candidates, 0) : null;
+  // The same count as the round list (R4, A1-04): every request in the round, late ones included.
+  const summaries = useRoute('GET /api/rounds', {});
+  const requests = summaries.state === 'ok' ? (summaries.data.find((x) => x.id === round.id)?.requests ?? null) : null;
   const granted = result ? result.tiers.reduce((a, x) => a + x.granted, 0) : 0;
   const ownPoolIds = new Set(Object.keys(result?.ownPools ?? {}));
   const offersRes = useRoute('GET /api/offers', {});
-  const tierCounts = useTierCounts(draft, editing, [...new Set(carParks.map((c) => (c as { siteId?: string }).siteId).filter((x): x is string => !!x))]);
+  const siteIds = [...new Set(carParks.map((c) => (c as { siteId?: string }).siteId).filter((x): x is string => !!x))];
+  const tierCounts = useTierCounts(draft, editing, siteIds);
+  const savedRules = offersRes.state === 'ok' ? offersRes.data.savedRules : [];
+  const savedRuleCounts = useSavedRuleCounts(savedRules, editing, siteIds);
   const ownGranted = Object.values(result?.ownPools ?? {}).reduce((a, n) => a + n, 0);
 
   const simulate = async (body: { capacity?: number; policy?: RoundPolicy }) => {
@@ -205,13 +214,32 @@ function RoundBody({ round }: { round: Round }) {
             {t('d.rounds.compare')}
           </button>
           {published || daily || check ? null : (
-            <button type="button" className="pd-btn pri" disabled={busy || readOnly} onClick={preparePublish}>
+            <button type="button" className="pd-btn pri" disabled={busy || readOnly} title={roWhy} onClick={preparePublish}>
               {t('d.rounds.publish')}
             </button>
           )}
+          <ReadOnlyNote style={{ flexBasis: '100%', textAlign: 'right' }} />
         </div>
       </header>
       {error ? <p className="pd-error">{error}</p> : null}
+      {savedNote && !published ? (
+        <section className="pd-card dk-note" role="status" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', borderLeft: '4px solid var(--success)' }}>
+          <b>{savedNote}</b>
+          <button
+            type="button"
+            className="pd-btn"
+            disabled={busy}
+            onClick={async () => {
+              if (await simulate({ capacity })) setSavedNote(null);
+            }}
+          >
+            {t('d.rounds.simTiers')}
+          </button>
+          <button type="button" className="pd-btn dk-link" onClick={() => setSavedNote(null)}>
+            {t('d.close')}
+          </button>
+        </section>
+      ) : null}
 
       {published ? (
         <section className="pd-card dk-note" role="status" style={{ borderLeft: '4px solid var(--success)' }}>
@@ -261,7 +289,10 @@ function RoundBody({ round }: { round: Round }) {
                 disabled={busy || readOnly}
                 onClick={async () => {
                   const r = await run('PUT /api/rounds/:id/policy', { params: { id: round.id }, body: draft });
-                  if (r) setEditing(false);
+                  if (r) {
+                    setEditing(false);
+                    setSavedNote(t('d.rounds.tiersSaved', { n: r.policy.tiers.length }));
+                  }
                 }}
               >
                 {t('d.rounds.saveTiers')}
@@ -271,7 +302,7 @@ function RoundBody({ round }: { round: Round }) {
               </button>
             </span>
           </div>
-          <TierEditor policy={draft} onChange={setDraft} pools={pools} poolName={poolName} enums={enums} counts={tierCounts} savedRules={offersRes.state === 'ok' ? offersRes.data.savedRules : []} />
+          <TierEditor policy={draft} onChange={setDraft} pools={pools} poolName={poolName} enums={enums} counts={tierCounts} savedRules={savedRules} savedRuleCounts={savedRuleCounts} />
         </section>
       ) : null}
 
@@ -308,7 +339,7 @@ function RoundBody({ round }: { round: Round }) {
               <br />
               <span className="pd-k">{t('d.rounds.waitlistWho')}</span>
             </span>
-            <span style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{result ? t('d.rounds.people', { n: result.waitlist.length }) : '–'}</span>
+            <span style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{result ? t('d.rounds.people', { n: stillWaiting(result.waitlist) }) : '–'}</span>
           </button>
           {result?.late?.length ? (
             <button type="button" className="dk-tier-pick" aria-pressed={sel === policy.tiers.length + 1} onClick={() => setSel(policy.tiers.length + 1)}>
@@ -343,6 +374,7 @@ function RoundBody({ round }: { round: Round }) {
             const k = policy.tiers.findIndex((x) => x.id === tid);
             return k < 0 ? tid : `${k + 1}. ${l(policy.tiers[k]!.name)}`;
           }}
+          shadow={shadowWords(policy, sel, l, t)}
         />
       </div>
 
@@ -378,7 +410,7 @@ function SpacesBar({ result, policy, ownPoolIds, ownGranted, poolName, released 
         <b>{t('d.rounds.whereGo', { n: fmtNum(result.capacity, lang) })}</b>
         <span className="pd-k">
           {released ? `${t('d.rounds.releasedNote', { pool: fmtNum(result.capacity - released, lang), n: released })} · ` : ''}
-          {t('d.rounds.waitNote', { n: result.waitlist.length })}
+          {t('d.rounds.waitNote', { n: stillWaiting(result.waitlist) })}
           {result.late?.length ? ` · ${t('d.rounds.lateNote', { n: result.late.length })}` : ''}
           {ownGranted ? ` · ${t('d.rounds.ownPools', { n: ownGranted, pools: [...ownPoolIds].map(poolName).join(', ') })}` : ''}
         </span>
@@ -422,7 +454,10 @@ function TierDetail({
   tierName,
   late,
   pools,
+  shadow,
 }: {
+  /** "Nobody reaches this tier" when an earlier tier takes everyone (R5). */
+  shadow?: string | null;
   late?: boolean;
   pools: { id: string; carParkId: string }[];
   round: Round;
@@ -479,10 +514,15 @@ function TierDetail({
           <span>{rankSentence(round.policy.waitlistRankedBy, lang)}</span>
         </div>
       )}
-      {tier && result && result.granted === 0 ? <p className="dk-note pd-k" style={{ margin: 0 }}>{emptyTierWhy(tier, result, t)}</p> : null}
+      {tier && shadow ? (
+        <p className="dk-note" role="note" style={{ margin: 0, borderLeft: '4px solid var(--signal)' }}>
+          {shadow}
+        </p>
+      ) : null}
+      {tier && result && result.granted === 0 && !shadow ? <p className="dk-note pd-k" style={{ margin: 0 }}>{emptyTierWhy(tier, result, t)}</p> : null}
       {error ? <p className="pd-error">{error}</p> : null}
       {rows.length === 0 ? (
-        tier && result && result.granted === 0 ? null : <p className="pd-k">{tier && !result ? emptyTierWhy(tier, null, t) : t('d.rounds.nobody')}</p>
+        tier && ((result && result.granted === 0) || shadow) ? null : <p className="pd-k">{tier && !result ? emptyTierWhy(tier, null, t) : t('d.rounds.nobody')}</p>
       ) : (
         <div style={{ overflowX: 'auto' }}>
           <table className="pd-table">
@@ -625,9 +665,9 @@ function TierDetail({
             ? t('d.rounds.waitFoot')
             : result?.cutOffRank
               ? t('d.rounds.cutFoot', { rank: result.cutOffRank, n: result.candidates - result.granted })
-              : result && result.granted === result.candidates
+              : result && result.candidates > 0 && result.granted === result.candidates
                 ? t('d.rounds.allFoot')
-                : result && result.granted === 0
+                : result && result.candidates > 0 && result.granted === 0
                   ? t('d.rounds.noneFoot')
                   : ''}
         </span>
@@ -832,6 +872,25 @@ function PublishCheck({
       </span>
     </section>
   );
+}
+
+/** How many people each saved rule matches now, for the tier editor's picker (R5). */
+function useSavedRuleCounts(rules: SavedRule[], on: boolean, siteIds?: string[]): Record<string, number | null> {
+  const { client } = useApi();
+  const [counts, setCounts] = useState<Record<string, number | null>>({});
+  const key = JSON.stringify([rules.map((r) => r.id), siteIds ?? []]);
+  useEffect(() => {
+    if (!on || !rules.length) return;
+    let live = true;
+    Promise.all(rules.map((r) => client.call('POST /api/eligibility/count', { body: { condition: r.condition, ...(siteIds?.length ? { siteIds } : {}) } }).then((c) => c.eligible, () => null))).then(
+      (ns) => live && setCounts(Object.fromEntries(rules.map((r, i) => [r.id, ns[i] ?? null]))),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, client, on]);
+  return counts;
 }
 
 /** Live "n pass" per tier and per rule (B3-04): asks the API again 400 ms after the last edit. */

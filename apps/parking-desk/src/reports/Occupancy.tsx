@@ -59,7 +59,7 @@ function OccupancyView({ today, carParks, pools }: { today: string; carParks: { 
       <Show res={res}>{(v) => <Grid cells={v.cells} pools={pools.filter((p) => p.carParkId === carParkId)} view={view} part={part} today={today} fmtDay={fmtDay} />}</Show>
 
       <div className="rp-row">
-        <Gate carParkId={carParkId} date={today} fmtDay={fmtDay} />
+        <Gate carParkId={carParkId} today={today} fmtDay={fmtDay} />
         <section className="pd-card rp-side">
           <CardHead title={t('r.occ.last4')} />
           <Show res={last4}>
@@ -202,19 +202,34 @@ function Grid({
   );
 }
 
-function Gate({ carParkId, date, fmtDay }: { carParkId: string; date: string; fmtDay(d: string, o: Intl.DateTimeFormatOptions): string }) {
+/** The days a guard or reception can prepare: today and the next 7 working days' calendar (R5). */
+export function gateDays(today: string, ahead = 7): string[] {
+  return Array.from({ length: ahead + 1 }, (_, i) => addDays(today, i));
+}
+
+function Gate({ carParkId, today, fmtDay }: { carParkId: string; today: string; fmtDay(d: string, o: Intl.DateTimeFormatOptions): string }) {
   const { t } = useRt();
   const [q, setQ] = useState('');
+  const [date, setDate] = useState(today);
   const res = useRoute('GET /api/occupancy/gate', { query: { carParkId, date } });
   return (
     <section className="pd-card rp-main" style={{ padding: 0 }}>
       <div className="rp-cardhead" style={{ padding: '14px 16px 8px' }}>
         <h2>{t('r.occ.gate', { date: fmtDay(date, { weekday: 'long', day: 'numeric', month: 'long' }) })}</h2>
+        <select className="pd-select" aria-label={t('d.gate.day')} value={date} onChange={(e) => setDate(e.target.value)}>
+          {gateDays(today).map((d) => (
+            <option key={d} value={d}>
+              {d === today ? `${t('d.gate.today')} · ` : ''}
+              {fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' })}
+            </option>
+          ))}
+        </select>
         <input className="pd-select" type="search" placeholder={t('r.occ.filter')} aria-label={t('r.occ.filter')} value={q} onChange={(e) => setQ(e.target.value)} />
         <FileButton
           route="GET /api/exports/access.xlsx"
-          args={{ query: { carParkId, date } }}
-          file={`access-${carParkId}-${date}.xlsx`}
+          args={{ query: { date } }}
+          file={`access-${date}.xlsx`}
+          title={t('d.gate.exportTitle')}
           csv={{ route: 'GET /api/exports/access.csv', args: { query: { carParkId, date } }, file: `access-${carParkId}-${date}.csv` }}
         >
           {t('r.occ.gateExport')}

@@ -16,7 +16,7 @@ import type { Fixtures } from '@pareto/parking/fixtures';
 import type { Booking, Employee, Grant, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
 import { COLLECTIONS, type Snapshot } from './state.js';
 import { L, addDays, at, clone, days, isWorkingDay, nextWorkingDay, previousWorkingDay, rng, vaudHolidays } from './util.js';
-import { evaluate, placementSentence } from '@pareto/parking';
+import { evaluate, placementSentence, rankInTier } from '@pareto/parking';
 import { withSampleFile } from '@pareto/parking/proofs';
 
 const sampleFileUrl = (fileId: string) => `/api/files/${fileId}`;
@@ -88,7 +88,21 @@ export function buildSeed(fx: Fixtures): Snapshot {
     const tr = tiers[ti] ?? last;
     tr.placements.push({ employeeId: e.id, requestId: g.requestId, tierId: tr.tierId, rank: tr.placements.length + 1, key: commuteOf.get(e.id)?.ptCarRatio ?? '–', granted: true, poolId: g.poolId!, carParkId: 'lhq-garage', sentence: L('', '') });
   }
+  // Ranked inside each tier as the round ranks (keys, score, lottery), not in seed order (run 2, A1-06).
+  const reqById = new Map(requests.map((r) => [r.id, r]));
   for (const t of tiers) {
+    const tier = round2026.policy.tiers.find((x) => x.id === t.tierId)!;
+    const people = t.placements.flatMap((p) => {
+      const request = reqById.get(p.requestId);
+      return request ? [{ request, subject: subject(empById.get(p.employeeId)!) }] : [];
+    });
+    const ranked = new Map(rankInTier(tier, people, year).map((x) => [x.requestId, x]));
+    t.placements = t.placements
+      .map((p) => {
+        const x = ranked.get(p.requestId);
+        return x ? { ...p, rank: x.rank, key: x.key, ...(x.score ? { score: x.score } : {}) } : p;
+      })
+      .sort((a, b) => a.rank - b.rank);
     t.candidates = t.placements.length;
     t.granted = t.placements.length;
   }
@@ -126,7 +140,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
       roundId: round2026.id,
       placement: p,
       inbox: [],
-      appeal: { at: at(`${year - 1}-12-0${2 + i}`, '18:10'), text: appealTexts[i]!, proofs: [] },
+      appeal: { at: at(`${year - 1}-12-0${2 + i}`, '18:10'), text: appealTexts[i]!, proofs: [], outcome: granted ? 'upheld' : 'rejected', decidedAt },
       decision: { at: decidedAt, by: 'desk-mobility', outcome: granted ? 'granted' : 'waitlisted', reason: granted ? 'Childcare constraint checked' : 'Occasional days cover it', sentence },
       history: [
         { at: at(`${year - 1}-10-${String(10 + i).padStart(2, '0')}`, '09:00'), by: e.id, kind: 'submitted', status: 'submitted' },
@@ -142,6 +156,8 @@ export function buildSeed(fx: Fixtures): Snapshot {
     result2026.waitlist.push(r.placement!);
   }
   for (const p of [...tiers.flatMap((t) => t.placements), ...result2026.waitlist]) p.sentence = placementSentence(p, round2026, commuteOf.get(p.employeeId) ?? null);
+  // A refused appeal leaves the decision as it stood: the waitlist sentence; the desk's words are its reason (R3).
+  for (const r of requests) if (r.id.startsWith('R-H-APPEAL-') && r.status === 'waitlisted' && r.placement && r.decision) r.decision = { ...r.decision, sentence: r.placement.sentence };
   const placementOf = new Map(tiers.flatMap((t) => t.placements).map((p) => [p.requestId, p]));
   for (const r of requests) {
     const p = placementOf.get(r.id);
@@ -283,3 +299,12 @@ export function buildSeed(fx: Fixtures): Snapshot {
   return snapshot;
 }
 
+
+/**
+ * The same starting state as a SeedFile, for the fixture API (mock mode, R4): with the year of
+ * history the API seeds, the browser shows the API's occupancy, quotas and first-screen numbers.
+ */
+export function seedFileOf(fx: Fixtures): Fixtures['seed'] {
+  const c = buildSeed(fx).collections;
+  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey };
+}

@@ -86,3 +86,15 @@ describe('engine notes and history', () => {
     expect(keyText('2.21', 'en')).toBe('2.21');
   });
 });
+
+describe('bulk refusals', () => {
+  it('turns the API reasons into the desk language', async () => {
+    const { refusalText } = await import('../src/lib/words.js');
+    const fr = translator('fr', DESK);
+    for (const why of ['The request is cancelled', 'refuse needs a reason the employee reads', 'grant answers appeal, which this request is not waiting for', 'Already granted', 'No such request', 'dayDecided: 2026-12-10 is already granted']) {
+      const out = refusalText(why, fr);
+      expect(out, why).not.toBe(why);
+      expect(out, why).not.toMatch(/\b(the|needs|answers|already|request|which)\b|d\.(status|reason)\./i);
+    }
+  });
+});

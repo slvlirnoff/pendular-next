@@ -7,6 +7,7 @@ import type { Employee, IsoMonth, LedgerKind, LedgerLine, Offer, OfferType, Payr
 import { chf, isPermit, partsOf } from './common.js';
 import type { ProcessContext } from './context.js';
 import { daysInMonth, firstOfMonth, lastOfMonth, monthOf, overlapDays } from './dates.js';
+import { fmtChf } from '../format.js';
 
 const SUBSIDY_KIND: Partial<Record<OfferType, LedgerKind>> = {
   ptSubsidy: 'ptSubsidy',
@@ -57,7 +58,7 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
       if (n === 0) continue;
       const monthly = per === 'year' ? g.subsidyChf / 12 : g.subsidyChf;
       amount = (monthly * n) / days;
-      basis = per === 'year' ? `CHF ${g.subsidyChf} a year` : `CHF ${g.subsidyChf} a month`;
+      basis = per === 'year' ? `${fmtChf(g.subsidyChf)} a year` : `${fmtChf(g.subsidyChf)} a month`;
     }
     lines.push({ month, kind, chf: -chf(amount), employeeId: g.employeeId, costCentre: cc(g.employeeId), ref: g.id, basis });
   }

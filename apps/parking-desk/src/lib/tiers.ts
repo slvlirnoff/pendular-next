@@ -2,7 +2,7 @@
  * The tier editor's steps on a round policy (A3), and a tier in one plain sentence. The order of
  * the tiers is the order of the round: the engine (W2) reads it as it is saved.
  */
-import type { Lang, RankKey, RoundPolicy, Tier } from '@pareto/parking';
+import type { Condition, Lang, Localized, RankKey, RoundPolicy, Tier } from '@pareto/parking';
 import { conditionSentence, move, rankSentence, removeAt, replaceAt, ruleWords } from './rules.js';
 import { plurals } from '@pareto/parking-ui';
 
@@ -83,4 +83,29 @@ export function visibleRanks(n: number, cutOff: number | null, all: boolean): nu
   if (cutOff !== null) for (let i = Math.max(0, cutOff - ROW_WINDOW); i < Math.min(n, cutOff + ROW_WINDOW); i++) keep.add(i);
   for (let i = Math.max(0, n - 3); i < n; i++) keep.add(i);
   return [...keep].sort((a, b) => a - b);
+}
+
+/** A "who" with no rule left: everyone in the round meets it. */
+export function isEveryone(c: Condition): boolean {
+  return 'all' in c && c.all.every(isEveryone);
+}
+
+/**
+ * The first tier before tier `i` whose "who" is everyone (R5, B3-04). People enter the round at the
+ * first tier they meet, so everyone enters there: tier `i` gets nobody when that tier grants all or
+ * sends the rest to the waitlist, else only the people it could not place.
+ */
+export function shadowedBy(policy: RoundPolicy, i: number): { index: number; nobody: boolean } | null {
+  for (let j = 0; j < Math.min(i, policy.tiers.length); j++) {
+    const x = policy.tiers[j]!;
+    if (isEveryone(x.who)) return { index: j, nobody: !!x.grantAll || x.ifNotGranted === 'waitlist' };
+  }
+  return null;
+}
+
+/** The warning for a tier placed after an "Everyone" tier, or null (keys d.tiers.shadow*). */
+export function shadowWords(policy: RoundPolicy, i: number, l: (x: Localized) => string, t: (k: string, v?: Record<string, string | number>) => string): string | null {
+  const s = i < policy.tiers.length ? shadowedBy(policy, i) : null;
+  if (!s) return null;
+  return t(s.nobody ? 'd.tiers.shadowNobody' : 'd.tiers.shadowRest', { n: s.index + 1, name: l(policy.tiers[s.index]!.name) });
 }

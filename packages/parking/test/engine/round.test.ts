@@ -56,7 +56,7 @@ group('tiered round, the spec’s worked example', () => {
   it('gives the granted a sentence a person can check', () => {
     const p = result.tiers[3]!.placements[11]!;
     expect(p.granted).toBe(true);
-    expect(p.key).toBe('3.99');
+    expect(p.key).toBe('3.99×');
     expect(p.sentence.en).toBe('Granted: your PT trip takes 80 min vs 20 by car (ratio 4.0). Tier 4, rank 12, cut-off rank 184.');
   });
 
