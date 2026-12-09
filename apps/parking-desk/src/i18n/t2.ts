@@ -3,6 +3,7 @@ import type { Dicts } from '@pareto/parking-ui';
 /** T2 (rounds: publish what you see): pre-publish check, late requests, daily rounds, clock labels. */
 export const T2: Dicts = {
   fr: {
+    'd.tiers.savedRule': 'Ajouter une règle enregistrée…',
     'd.rounds.firstRun': 'Rien à comparer : le tour n’a pas encore tourné. Cette simulation sert de base.',
     'd.rounds.publish': 'Publier…',
     'd.rounds.publishYes': 'Publier et informer ({n} accordés)',
@@ -54,6 +55,7 @@ export const T2: Dicts = {
     'd.clockRan': '{n} tour(s) ont tourné (un par parking)',
   },
   en: {
+    'd.tiers.savedRule': 'Add a saved rule…',
     'd.rounds.firstRun': 'Nothing to compare with: the round has not run yet. This simulation is the baseline.',
     'd.rounds.publish': 'Publish…',
     'd.rounds.publishYes': 'Publish and notify ({n} granted)',
@@ -105,6 +107,7 @@ export const T2: Dicts = {
     'd.clockRan': '{n} round(s) ran (one per car park)',
   },
   de: {
+    'd.tiers.savedRule': 'Gespeicherte Regel hinzufügen…',
     'd.rounds.firstRun': 'Nichts zu vergleichen: Die Runde ist noch nicht gelaufen. Diese Simulation ist die Basis.',
     'd.rounds.publish': 'Veröffentlichen…',
     'd.rounds.publishYes': 'Veröffentlichen und informieren ({n} bewilligt)',
@@ -156,6 +159,7 @@ export const T2: Dicts = {
     'd.clockRan': '{n} Runde(n) gelaufen (eine pro Parking)',
   },
   it: {
+    'd.tiers.savedRule': 'Aggiungi una regola salvata…',
     'd.rounds.firstRun': 'Niente da confrontare: il turno non è ancora stato eseguito. Questa simulazione è la base.',
     'd.rounds.publish': 'Pubblica…',
     'd.rounds.publishYes': 'Pubblica e informa ({n} assegnati)',

@@ -127,6 +127,7 @@ function RoundBody({ round }: { round: Round }) {
   const requests = result ? result.tiers.reduce((a, x) => a + x.candidates, 0) : null;
   const granted = result ? result.tiers.reduce((a, x) => a + x.granted, 0) : 0;
   const ownPoolIds = new Set(Object.keys(result?.ownPools ?? {}));
+  const offersRes = useRoute('GET /api/offers', {});
   const tierCounts = useTierCounts(draft, editing, [...new Set(carParks.map((c) => (c as { siteId?: string }).siteId).filter((x): x is string => !!x))]);
   const ownGranted = Object.values(result?.ownPools ?? {}).reduce((a, n) => a + n, 0);
 
@@ -269,7 +270,7 @@ function RoundBody({ round }: { round: Round }) {
               </button>
             </span>
           </div>
-          <TierEditor policy={draft} onChange={setDraft} pools={pools} poolName={poolName} enums={enums} counts={tierCounts} />
+          <TierEditor policy={draft} onChange={setDraft} pools={pools} poolName={poolName} enums={enums} counts={tierCounts} savedRules={offersRes.state === 'ok' ? offersRes.data.savedRules : []} />
         </section>
       ) : null}
 

@@ -1,4 +1,4 @@
-import type { RankKey, RoundPolicy, SpacePool, Tier } from '@pareto/parking';
+import type { Condition, RankKey, RoundPolicy, SavedRule, SpacePool, Tier } from '@pareto/parking';
 import type { EligibilityCount } from '@pareto/parking/contract';
 import { useI18n } from '@pareto/parking-ui';
 import { fmtNum } from '../lib/format.js';
@@ -21,7 +21,10 @@ export function TierEditor({
   enums,
   readOnly,
   counts = [],
+  savedRules = [],
 }: {
+  /** Rules saved from Insights ("Save as a rule"), offered as a ready-made "who". */
+  savedRules?: SavedRule[];
   /** Per tier: how many employees pass its rules, and each rule (the round screen asks the API). */
   counts?: (EligibilityCount | null)[];
   policy: RoundPolicy;
@@ -77,7 +80,28 @@ export function TierEditor({
             {readOnly ? null : (
               <div className="dk-form">
                 <span className="pd-k">{t('d.tiers.who')}</span>
-                <RulesBuilder value={tier.who} onChange={(c) => set({ who: c ?? { all: [] } })} enums={enums} label={t('d.tiers.who')} {...(counts[i] ? { counts: counts[i]!.perRule } : {})} />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <RulesBuilder value={tier.who} onChange={(c) => set({ who: c ?? { all: [] } })} enums={enums} label={t('d.tiers.who')} {...(counts[i] ? { counts: counts[i]!.perRule } : {})} />
+                  {savedRules.length ? (
+                    <select
+                      className="pd-select"
+                      style={{ alignSelf: 'flex-start' }}
+                      aria-label={t('d.tiers.savedRule')}
+                      value=""
+                      onChange={(e) => {
+                        const r = savedRules.find((x) => x.id === e.target.value);
+                        if (r) set({ who: withRule(tier.who, r.condition) });
+                      }}
+                    >
+                      <option value="">{t('d.tiers.savedRule')}</option>
+                      {savedRules.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {l(r.name)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                </div>
 
                 <span className="pd-k">{t('d.tiers.ranked')}</span>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -171,3 +195,9 @@ export function TierEditor({
   );
 }
 
+
+/** A tier's "who" with one more rule that must also hold. */
+export function withRule(who: Condition, rule: Condition): Condition {
+  const rows = 'all' in who ? who.all : [who];
+  return { all: [...rows, ...('all' in rule ? rule.all : [rule])] };
+}
