@@ -520,15 +520,15 @@ exports[`Demo SA > matches the snapshot 1`] = `
       },
       "days": 71980,
       "factor": {
-        "gPerPkm": 285.25,
+        "gPerPkm": 285.26,
         "key": "car",
         "version": "mobitool-Faktoren v3.1 (2025-04-08)",
       },
       "method": "distance-based",
       "mode": "car",
-      "personKm": 1908734,
+      "personKm": 1910250,
       "siteId": "lausanne-hq",
-      "tCo2e": 544.46,
+      "tCo2e": 544.91,
     },
     {
       "coverage": {
@@ -562,9 +562,9 @@ exports[`Demo SA > matches the snapshot 1`] = `
       },
       "method": "distance-based",
       "mode": "pt",
-      "personKm": 1253173,
+      "personKm": 1252888,
       "siteId": "lausanne-hq",
-      "tCo2e": 41.6,
+      "tCo2e": 41.59,
     },
     {
       "coverage": {

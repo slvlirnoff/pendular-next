@@ -4,6 +4,8 @@
  *
  *   pnpm tsx data/demo/record.ts commutes [--parallel 3] [--only E-0001,E-0002 [--merge]]
  *   pnpm tsx data/demo/record.ts personas     # after commutes: each persona's story holds
+ *   pnpm tsx data/demo/record.ts trips        # Paths trips of the six personas on the demo dates
+ *   pnpm tsx data/demo/record.ts pareto       # Pareto comparisons of the six personas
  *
  * commutes: one Pareto comparison per employee (POST /api/compare on API_URL, default
  * http://127.0.0.1:8787), home to their site, arriving in their own window (the 30 minutes before
@@ -22,10 +24,11 @@
  * Needs the stack of scripts/dev.sh running (MOTIS, Valhalla, the API). About 3 s a person;
  * 1,200 people take about 20 minutes with --parallel 3.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { wgs84ToLv95 } from '../../packages/reach/src/geo.js';
-import type { CommuteMode, CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, ModeFigures } from '../../packages/parking/src/fixtures.js';
+import type { CommuteMode, CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, ModeFigures, ParetoFile, TripFile } from '../../packages/parking/src/fixtures.js';
+import { DEMO_DATES } from '../../packages/parking/src/fixtures.js';
 import type { Employee, LatLon } from '../../packages/parking/src/types.js';
 import { serialize } from './synth.js';
 
@@ -198,18 +201,23 @@ async function lastLeg(o: Option, to: LatLon, date: string, by: string): Promise
 let refDate = '2027-01-19';
 let dataStamp: Record<string, string> = {};
 
+function compareRequest(emp: Employee): unknown {
+  const site = siteOf.get(emp.siteId)!;
+  return {
+    home: { ...emp.home.location!, label: `${emp.home.address}, ${emp.home.town}` },
+    work: { ...site.location, label: site.name ?? site.id },
+    arrival: arrivalOf(emp),
+    pattern: { weekdays: emp.workPattern.weekdays },
+    traveller: { ageGroup: 'adult', vaudResident: vaud(emp.home.postcode) },
+    car: { costPerKm: 0.74, parkingAtWorkPerMonth: 0 },
+  };
+}
+
 async function recordOne(emp: Employee): Promise<CommuteRecord> {
   const site = siteOf.get(emp.siteId)!;
   const home = emp.home.location!;
   const arrival = arrivalOf(emp);
-  const cmp = await post<Compare>(`${API}/api/compare`, {
-    home: { ...home, label: `${emp.home.address}, ${emp.home.town}` },
-    work: { ...site.location, label: site.name ?? site.id },
-    arrival,
-    pattern: { weekdays: emp.workPattern.weekdays },
-    traveller: { ageGroup: 'adult', vaudResident: vaud(emp.home.postcode) },
-    car: { costPerKm: 0.74, parkingAtWorkPerMonth: 0 },
-  });
+  const cmp = await post<Compare>(`${API}/api/compare`, compareRequest(emp));
   refDate = cmp.stamp.rules.referenceDate;
   dataStamp = cmp.stamp.data;
 
@@ -306,7 +314,7 @@ type Story = (r: CommuteRecord, e: Employee) => boolean;
 const shiftGap = (r: CommuteRecord, e: Employee): number => (r.firstPtArrival ? toMin(r.firstPtArrival) - (toMin(e.workPattern.start) - 15) : 999);
 /** What each persona has to show (spec, demo story), against the demo offers of company.json. */
 const STORIES: Record<string, { says: string; ok: Story }> = {
-  badPt: { says: 'out of town (8 km or more), PT at least 1.8 times the car (or none), car 40 min or less', ok: (r) => r.homeKm >= 8 && (r.modes.pt == null || r.ptCarRatio >= 1.8) && (r.modes.car?.minutes ?? 99) <= 40 },
+  badPt: { says: 'out of town (8 km or more), PT at least 1.6 times the car, car 40 min or less', ok: (r) => r.homeKm >= 8 && r.modes.pt != null && r.ptCarRatio >= 1.6 && (r.modes.car?.minutes ?? 99) <= 40 },
   // Refused a permit (PT under 1.3 times the car), takes the PT subsidy: the finder "could switch" lists her.
   couldSwitch: { says: '5 km or more, PT under 1.3 times the car, 45 min or less, at most one change', ok: (r) => r.homeKm >= 5 && r.ptCarRatio < 1.3 && (r.modes.pt?.minutes ?? 99) <= 45 && (r.modes.pt?.changes ?? 9) <= 1 },
   reducedMobility: { says: 'well outside the permit\'s 3 km zone: 4 to 15 km', ok: (r) => r.homeKm >= 4 && r.homeKm <= 15 },
@@ -321,6 +329,17 @@ const STORIES: Record<string, { says: string; ok: Story }> = {
  * figures do (same site, same hours, an exact address), and the colleague takes theirs: nobody
  * changes name, id or job, only where two people live. Both are recorded again.
  */
+/** Paths finds PT trips from this home for the person's hours (the employee app shows them). */
+async function pathsFinds(home: Employee, as: Employee = home): Promise<boolean> {
+  const site = siteOf.get(as.siteId)!;
+  const l = home.home.location!;
+  const by = arrivalOf(as).to;
+  const q = new URLSearchParams({ from: `${l.lat},${l.lon}`, to: `${site.location.lat},${site.location.lon}`, time: `${DEMO_DATES[0]}T${by}`, arr: '1' });
+  const r = await fetch(`${API}/api/paths/trips?${q}`);
+  const first = await fetch(`${API}/api/paths/trips?${new URLSearchParams({ ...Object.fromEntries(q), time: `${DEMO_DATES[0]}T04:00`, arr: '0' })}`);
+  return r.ok && first.ok && ((await r.json()) as { trips: unknown[] }).trips.length + ((await first.json()) as { trips: unknown[] }).trips.length > 0;
+}
+
 const far = (a: Employee, b: Employee): number => (a.home.location && b.home.location ? km(a.home.location, b.home.location) : 999);
 
 /**
@@ -360,13 +379,15 @@ async function personas(): Promise<void> {
     const emp = byId.get(id)!;
     const story = STORIES[persona]!;
     const r = rec.get(id);
-    if (r && story.ok(r, emp)) { console.log(`${persona} ${id}: holds (${story.says})`); continue; }
+    if (r && story.ok(r, emp) && (await pathsFinds(emp))) { console.log(`${persona} ${id}: holds (${story.says})`); continue; }
     if (persona === 'carpool') { changed = (await carpoolPair(emp, story, rec, byId, taken)) || changed; continue; }
     const same = (x: Employee) => x.siteId === emp.siteId && x.workPattern.start === emp.workPattern.start && (x.workPattern.shiftId ?? '') === (emp.workPattern.shiftId ?? '');
-    const cand = staff.employees
+    const fits = staff.employees
       .filter((x) => !taken.has(x.id) && x.home.quality === 'exact' && same(x) && rec.has(x.id) && story.ok(rec.get(x.id)!, emp))
       // The nearest such home to the persona's own: the mockups' geography stays.
-      .sort((a, b) => far(a, emp) - far(b, emp))[0];
+      .sort((a, b) => far(a, emp) - far(b, emp));
+    let cand: Employee | undefined;
+    for (const x of fits.slice(0, 60)) if (await pathsFinds(x, emp)) { cand = x; break; }
     if (!cand) { console.log(`${persona} ${id}: does NOT hold and no colleague fits (${story.says})`); continue; }
     console.log(`${persona} ${id}: moves from ${emp.home.address}, ${emp.home.town} to ${cand.home.address}, ${cand.home.town} (from ${cand.id}, who moves the other way)`);
     [emp.home, cand.home] = [cand.home, emp.home];
@@ -381,7 +402,67 @@ async function personas(): Promise<void> {
   console.log('commutes.json and employees.json written');
 }
 
+// --- the personas' trips (Paths) and comparisons (Pareto) ----------------------------------------
+const header = (generator: string, notes: string) => ({ source: 'recorded' as const, generatedAt: new Date().toISOString(), generator, notes });
+
+/**
+ * Paths, home to site, on the demo dates: arriving by the end of the person's window. When no PT
+ * gets there in time (the early shift), the first trips of the morning instead, from 04:00: what
+ * the person would really see, and the same first arrival as the commute record.
+ */
+async function trips(): Promise<void> {
+  mkdirSync(resolve(HERE, 'trips'), { recursive: true });
+  for (const [persona, id] of Object.entries(staff.personas)) {
+    const emp = staff.employees.find((e) => e.id === id)!;
+    const site = siteOf.get(emp.siteId)!;
+    const from = emp.home.location!;
+    const by = arrivalOf(emp).to;
+    for (const date of DEMO_DATES) {
+      const ask = async (time: string, arriveBy: boolean) => {
+        const q = new URLSearchParams({ from: `${from.lat},${from.lon}`, to: `${site.location.lat},${site.location.lon}`, time: `${date}T${time}`, lang: emp.language, ...(arriveBy ? { arr: '1' } : {}) });
+        const r = await fetch(`${API}/api/paths/trips?${q}`);
+        if (!r.ok) throw new Error(`paths ${r.status} ${await r.text()}`);
+        return { query: { from, to: site.location, time: `${date}T${time}`, arriveBy }, answer: (await r.json()) as TripFile['answer'] };
+      };
+      let got = await ask(by, true);
+      const sameDay = (got.answer.trips as { departure: string }[]).filter((t) => t.departure.slice(0, 10) === date || new Date(t.departure).getTime() > new Date(`${date}T00:00:00+01:00`).getTime());
+      let note = `Paths on the live stack, arriving by ${by}.`;
+      if (sameDay.length === 0) {
+        got = await ask('04:00', false);
+        note = `Paths on the live stack: no PT arrives by ${by}; the first trips of the morning, from 04:00.`;
+      }
+      const file: TripFile = { ...header('data/demo/record.ts trips', note), persona: persona as TripFile['persona'], employeeId: id, date, ...got };
+      writeFileSync(resolve(HERE, `trips/${persona}-${date}.json`), JSON.stringify(file, null, 2) + '\n');
+      console.log(`trips/${persona}-${date}.json: ${(got.answer.trips as unknown[]).length} trips; ${note}`);
+    }
+  }
+}
+
+/** Pareto's comparison for each persona, as the commute record was made (car in the company car park). */
+async function pareto(): Promise<void> {
+  mkdirSync(resolve(HERE, 'pareto'), { recursive: true });
+  for (const [persona, id] of Object.entries(staff.personas)) {
+    const emp = staff.employees.find((e) => e.id === id)!;
+    const result = await post<Compare & { options: (Option & { itinerary: { durationMin: number } })[] }>(`${API}/api/compare`, compareRequest(emp));
+    const search = result.stamp.car.parkingMin;
+    for (const o of result.options) if (o.kind === 'car') {
+      o.durationMin = Math.max(1, o.durationMin - search + OWN_SPACE_MIN);
+      o.itinerary.durationMin = o.durationMin;
+    }
+    const file: ParetoFile = {
+      ...header('data/demo/record.ts pareto', `Pareto on the live stack. Car: ${OWN_SPACE_MIN} min from the company car park to the door instead of Pareto's ${search} min search, as in commutes.json.`),
+      persona: persona as ParetoFile['persona'],
+      employeeId: id,
+      result: result as unknown as ParetoFile['result'],
+    };
+    writeFileSync(resolve(HERE, `pareto/${persona}.json`), JSON.stringify(file, null, 2) + '\n');
+    console.log(`pareto/${persona}.json: ${result.options.length} options`);
+  }
+}
+
 const cmd = process.argv[2];
 if (cmd === 'commutes') await commutes();
 else if (cmd === 'personas') await personas();
+else if (cmd === 'trips') await trips();
+else if (cmd === 'pareto') await pareto();
 else { console.error('usage: pnpm tsx data/demo/record.ts commutes [--parallel 3] [--only E-0001,...]'); process.exit(2); }
