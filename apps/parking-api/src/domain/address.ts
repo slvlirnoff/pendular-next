@@ -12,7 +12,7 @@ export type AfterAddress = 'round' | 'decide' | 'granted' | 'refused' | 'stays';
 
 /** Routes one request once its address is fixed; returns where it went. */
 function routeOne(svc: Service, x: ParkingRequest, event: RequestEvent | undefined, by: string): AfterAddress {
-  const offer = svc.offer(x.offerId);
+  const offer = svc.offerOf(x);
   const r: ParkingRequest = { ...x, inbox: x.inbox.filter((y) => y !== 'addressFailed'), history: event ? [...x.history, event] : x.history };
   if (r.status === 'granted' || r.status === 'refused' || r.status === 'waitlisted') {
     svc.db.put('requests', r);

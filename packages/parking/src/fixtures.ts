@@ -149,6 +149,12 @@ export interface CommuteRecord {
    * vehicle, how often it runs. Optional: synthetic records have none, W1 records it.
    */
   ptLastLeg?: { from: string; mode: 'walk' | 'bus' | 'tram' | 'metro' | 'rail'; minutes: number; headwayMin?: number } | null;
+  /**
+   * PT arrivals at the site around the arrival window, local clock times (C2), from a Paths
+   * "arrive by" search over the window (record.ts `pt-arrivals`). Absent: not recorded yet, the
+   * count is estimated from `ptLastLeg.headwayMin` (see `ptConnectionsOf`).
+   */
+  ptArrivals?: ClockTime[];
   /** When the figures were fetched and whether from the saved recording or live (T9). Absent = saved with the fixtures. */
   fetchedAt?: IsoDateTime;
   source?: 'saved' | 'live';

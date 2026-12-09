@@ -70,14 +70,11 @@ export function backToRound(r: ParkingRequest, rounds: Round[]): ParkingRequest 
 }
 
 /**
- * Per item caps of the bike subsidy, from its description ("CHF 300 for a bike, 600 for an
- * e-bike"); the offer data only has the overall cap. A guess until offers carry per-item caps.
+ * The cap of a subsidy for an item (bike, e-bike): the offer's `subsidy.itemCaps` (C1, "CHF 300
+ * for a bike"), else its overall cap.
  */
-export const BIKE_ITEM_CAP: Partial<Record<ProofItem, number>> = { bike: 300 };
-
-/** The cap of a subsidy for an item (bike, e-bike), else the offer's cap. */
 export function itemCapOf(offer: Pick<Offer, 'type' | 'subsidy'>, item: ProofItem | undefined): number | undefined {
-  const own = offer.type === 'bikeSubsidy' && item ? BIKE_ITEM_CAP[item] : undefined;
+  const own = item ? offer.subsidy?.itemCaps?.[item] : undefined;
   return own ?? offer.subsidy?.capChf;
 }
 

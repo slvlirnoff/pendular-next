@@ -36,7 +36,7 @@ export {
 // Processes
 export { crewShares } from './engine/common.js';
 export { DESK_REVIEW_WORKING_DAYS, carpoolCrew, promoteWaitlist, runCheckFirst, runDeskReview, runFirstCome, runInstant, runRoute } from './engine/processes.js';
-export { BIKE_ITEM_CAP, backToRound, invoiceOf, itemCapOf, lastDayHeld, oneOffPeriod, roundOf, routeOf, type ProofTiming, type RouteKind } from './engine/routing.js';
+export { backToRound, invoiceOf, itemCapOf, lastDayHeld, oneOffPeriod, roundOf, routeOf, type ProofTiming, type RouteKind } from './engine/routing.js';
 
 // Tiered rounds, daily round, publish, what-if
 export {
@@ -54,11 +54,29 @@ export {
   roundRequests,
   runDailyRound,
   runTieredRound,
+  withTieBreak,
 } from './engine/round.js';
 
 // Ledger and occupancy
 export { ledgerForMonth, payrollCsv, payrollRows } from './engine/ledger.js';
 export { freeIn, freeSpaces, occupancy, openReleases, poolFreeSpaces } from './engine/occupancy.js';
 export { lotteryNumber } from './engine/lottery.js';
+export {
+  DEFAULT_UNUSED_GOES_TO,
+  featuredFree,
+  featuresOf,
+  needsOf,
+  reducedMobilityOf,
+  roundCarParkIds,
+  seedForRound,
+  slotsOf,
+  spareFree,
+  type SpareFree,
+  tierPurposes,
+  unusedGoesTo,
+  type FeaturedFree,
+  type SpaceNeeds,
+  type SpaceSlot,
+} from './engine/spaces.js';
 export { consumeRelease, quotaFor, quotaUsed, withinQuota } from './engine/common.js';
 export { contextFromFixtures, type FixtureState } from './engine/fixtureContext.js';

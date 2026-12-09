@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CompanySettings, FinderId, Site } from '@pareto/parking';
+import { companyConfigOf, type CompanyConfig, type FinderId, type Site } from '@pareto/parking';
 import type { InsightsView, SaveFinderBody } from '@pareto/parking/contract';
 import { formatChf, href, ScreenHead, Show, useApi, useRoute } from '@pareto/parking-ui';
 import { useReadOnly } from '../lib/data.js';
@@ -19,12 +19,12 @@ function finderFromHash(): FinderId | null {
 /** A9: where the staff live against Prism's reach of the site, the finders, carpool and shuttles. */
 export function Insights({ siteId }: { siteId: string }) {
   const company = useRoute('GET /api/company', {});
-  return <Show res={company}>{(co) => <InsightsScreen siteId={siteId} sites={co.sites} settings={co.company.settings} />}</Show>;
+  return <Show res={company}>{(co) => <InsightsScreen siteId={siteId} sites={co.sites} settings={companyConfigOf(co.company)} />}</Show>;
 }
 
-function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Site[]; settings: CompanySettings }) {
+function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Site[]; settings: CompanyConfig }) {
   const { t, l } = useRt();
-  const site = sites.find((s) => s.id === siteId) ?? sites[0]!;
+  const site = sites.find((s) => s.id === siteId) ?? sites.find((s) => s.id === settings.defaultSiteId) ?? sites[0]!;
   const res = useRoute('GET /api/insights/:siteId', { params: { siteId: site.id } });
   const hect = useRoute('GET /api/insights/:siteId/hectares', { params: { siteId: site.id } });
   const [finder, setFinder] = useState<FinderId | null>(finderFromHash);
@@ -65,7 +65,7 @@ function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Si
                     onClick={() => setFinder(f.id)}
                     name={f.name}
                     count={f.count}
-                    rule={t(`r.finder.${f.id}`) === `r.finder.${f.id}` ? ruleText(f.condition) : t(`r.finder.${f.id}`)}
+                    rule={t(`r.finder.${f.id}`) === `r.finder.${f.id}` ? ruleText(f.condition) : t(`r.finder.${f.id}`, { n: connectionsMin(f.condition) ?? 2 })}
                   />
                 ))}
               </section>
@@ -115,6 +115,17 @@ function FinderButton({ active, onClick, name, count, rule }: { active: boolean;
       {rule ? <span className="pd-k">{rule}</span> : null}
     </button>
   );
+}
+
+/** The bad-PT connection minimum of a finder's condition (C2: the company's configured value). */
+function connectionsMin(c: unknown): number | undefined {
+  const o = c as { any?: unknown[]; all?: unknown[]; field?: string; value?: unknown };
+  if (o.field === 'ptConnections' && typeof o.value === 'number') return o.value;
+  for (const x of [...(o.any ?? []), ...(o.all ?? [])]) {
+    const n = connectionsMin(x);
+    if (n !== undefined) return n;
+  }
+  return undefined;
 }
 
 /** A finder's condition in short words ("ptCarRatio ≥ 2 or ptMin > 60"). */
@@ -186,7 +197,7 @@ function LayerLegend({ layer }: { layer: Exclude<PrismLayer, 'none'> }) {
   );
 }
 
-function Carpool({ v, settings }: { v: InsightsView; settings: CompanySettings }) {
+function Carpool({ v, settings }: { v: InsightsView; settings: CompanyConfig }) {
   const { t } = useRt();
   const crews = v.carpool.reduce((a, c) => a + c.crews.length, 0);
   const freed = v.carpool.reduce((a, c) => a + c.spacesFreed, 0);
@@ -213,12 +224,12 @@ function Carpool({ v, settings }: { v: InsightsView; settings: CompanySettings }
   );
 }
 
-function Shuttles({ v, settings }: { v: InsightsView; settings: CompanySettings }) {
+function Shuttles({ v, settings }: { v: InsightsView; settings: CompanyConfig }) {
   const { t, lang } = useRt();
   return (
     <section className="pd-card rp-list">
       <CardHead title={t('r.ins.shuttles')} />
-      <span className="pd-k">{t('r.ins.shuttlesSub', { n: settings.shuttle.minPeople, win: settings.shuttle.windowMin })}</span>
+      <span className="pd-k">{t('r.ins.shuttlesSub', { n: settings.shuttle?.minPeople ?? 0, win: settings.shuttle?.windowMin ?? 0 })}</span>
       {v.shuttles.length === 0 ? <p className="pd-k rp-empty">{t('r.ins.empty')}</p> : null}
       {v.shuttles.map((s) => (
         <div key={s.id} className="rp-li">

@@ -13,7 +13,8 @@ import {
   type InsightsInput,
 } from '../src/insights/index.js';
 import { loadFixtures } from '../src/node/loadFixtures.js';
-import type { CompanySettings, Employee, Grant, Site, SurveyAnswer } from '../src/types.js';
+import { companyConfigOf } from '../src/config.js';
+import type { CompanyConfig, CompanySettings, Employee, Grant, Site, SurveyAnswer } from '../src/types.js';
 
 // --- Hand-written cases -------------------------------------------------------------------------
 
@@ -37,6 +38,8 @@ const settings: CompanySettings = {
   departmentFloorPctDefault: null,
   geocoders: ['swisstopo'],
 };
+/** The configuration the hand-written cases run on (C1). */
+const config: CompanyConfig = companyConfigOf({ id: 't', name: 'T', legalEntities: [], fiscalYearStartMonth: 1, currency: 'CHF', languages: ['fr'], timezone: 'Europe/Zurich', settings });
 
 const sites: Site[] = [
   {
@@ -97,7 +100,7 @@ function rec(employeeId: string, home: { lat: number; lon: number }, o: { pt: nu
 const permit = (employeeId: string): Grant => ({ id: `G-${employeeId}`, requestId: 'R', employeeId, offerId: 'yearly-permit', kind: 'permit', from: '2026-01-01', to: '2026-12-31' });
 
 function input(employees: Employee[], commutes: CommuteRecord[], grants: Grant[] = [], survey: SurveyAnswer[] = []): InsightsInput {
-  return { settings, employees, commutes, grants, survey, sites, today: '2026-12-09' };
+  return { config, employees, commutes, grants, survey, sites, today: '2026-12-09' };
 }
 
 // A point due north of the site, d km away.
@@ -144,14 +147,14 @@ describe('finders', () => {
   });
 
   it('finder conditions are saveable rules with the option thresholds', () => {
-    const r = runFinder('badPt', { ...inp, options: { badPt: { ptCarRatio: 3, ptMin: 90 } } });
-    expect(r.condition).toEqual({ any: [{ field: 'ptCarRatio', op: 'gte', value: 3 }, { field: 'ptMin', op: 'gt', value: 90 }, { field: 'shiftGapMin', op: 'gt', value: 0 }] });
+    const r = runFinder('badPt', { ...inp, options: { badPt: { ptCarRatio: 3, ptMin: 90, minConnections: 2 } } });
+    expect(r.condition).toEqual({ any: [{ field: 'ptCarRatio', op: 'gte', value: 3 }, { field: 'ptMin', op: 'gt', value: 90 }, { field: 'shiftGapMin', op: 'gt', value: 0 }, { field: 'ptConnections', op: 'lt', value: 2 }] });
     expect(r.employeeIds).toEqual(['C']);
   });
 
   it('hides ids when the caller may not see them, and small groups when shared', () => {
     expect(runFinder('badPt', inp, { withIds: false }).employeeIds).toEqual([]);
-    const shared = runFinder('badPt', { ...inp, audience: 'shared', settings: { ...settings, privacyThreshold: 3 } });
+    const shared = runFinder('badPt', { ...inp, audience: 'shared', config: { ...config, privacyThreshold: 3 } });
     expect(shared).toMatchObject({ count: 2, employeeIds: [] });
   });
 });
@@ -169,7 +172,7 @@ describe('carpool', () => {
   });
 
   it('respects the crew size', () => {
-    const crews = carpoolCrewList({ ...inp, settings: { ...settings, carpool: { ...settings.carpool, crewMax: 2 } } });
+    const crews = carpoolCrewList({ ...inp, config: { ...config, carpool: { ...config.carpool, crewMax: 2 } } });
     expect(crews.map((c) => c.members)).toEqual([['F', 'M']]);
   });
 
@@ -187,8 +190,8 @@ describe('carpool', () => {
   it('hides crew members from a caller without ids, or under the threshold, and keeps the counts', () => {
     const hidden = insightsView('hq', inp, { withIds: false }).carpool[0]!;
     expect(hidden).toMatchObject({ people: 3, crews: [[]], spacesFreed: 2 });
-    expect(insightsView('hq', { ...inp, settings: { ...settings, privacyThreshold: 4 } }).carpool[0]!.crews).toEqual([['F', 'M', 'N']]); // desk
-    const small = insightsView('hq', { ...inp, audience: 'shared', settings: { ...settings, privacyThreshold: 4 } }).carpool[0]!;
+    expect(insightsView('hq', { ...inp, config: { ...config, privacyThreshold: 4 } }).carpool[0]!.crews).toEqual([['F', 'M', 'N']]); // desk
+    const small = insightsView('hq', { ...inp, audience: 'shared', config: { ...config, privacyThreshold: 4 } }).carpool[0]!;
     expect(small.crews).toEqual([[]]);
   });
 
@@ -197,8 +200,8 @@ describe('carpool', () => {
     const all = [...people, near];
     const withNear = input(all, [...recs, rec('Z', near.home.location!, { pt: 15, car: 6, km: 2 })], all.map((p) => permit(p.id)));
     // Without a zone Z rides along (on the way, last pick-up); with the 3 km zone Z does not.
-    expect(carpoolCrewList({ ...withNear, settings: { ...settings, exclusionZone: { maxKm: 0, maxPtMin: 0 } } }).flatMap((c) => c.members)).toContain('Z');
-    const crews = carpoolCrewList({ ...withNear, settings: { ...settings, exclusionZone: { maxKm: 3, maxPtMin: 25 } } });
+    expect(carpoolCrewList({ ...withNear, config: { ...config, exclusionZone: { maxKm: 0, maxPtMin: 0 } } }).flatMap((c) => c.members)).toContain('Z');
+    const crews = carpoolCrewList({ ...withNear, config: { ...config, exclusionZone: { maxKm: 3, maxPtMin: 25 } } });
     expect(crews.flatMap((c) => c.members)).not.toContain('Z');
   });
 
@@ -225,7 +228,7 @@ describe('shuttles', () => {
   });
 
   it('needs the minimum number of people', () => {
-    const out = shuttleCandidates({ ...input(people, recs), settings: { ...settings, shuttle: { ...settings.shuttle, minPeople: 5 } } });
+    const out = shuttleCandidates({ ...input(people, recs), config: { ...config, shuttle: { ...config.shuttle!, minPeople: 5 } } });
     expect(out).toEqual([]);
   });
 });
@@ -277,7 +280,7 @@ describe('modal split', () => {
   });
 
   it('lists the modelled-vs-declared gap', () => {
-    const m = modalSplit({ ...inp, settings: { ...settings, privacyThreshold: 1 } });
+    const m = modalSplit({ ...inp, config: { ...config, privacyThreshold: 1 } });
     expect(m.gap.count).toBe(1);
     expect(m.gap.employeeIds).toEqual(['A']);
     expect(m.gap.sentence.en).toBe('1 people could take PT in under 1.3× their car time but declare driving');
@@ -289,14 +292,14 @@ describe('modal split', () => {
   });
 
   it('extrapolates to people who did not answer, from similar people', () => {
-    const m = modalSplit({ ...inp, settings: { ...settings, privacyThreshold: 1 } });
+    const m = modalSplit({ ...inp, config: { ...config, privacyThreshold: 1 } });
     // D (no permit, noAlternative) takes the shares of B, the only non-permit answer at the site... after the segment stratum (none) fails.
     expect(m.coverage).toEqual({ surveyedPct: 75, extrapolatedPct: 25, modelledPct: 0 });
     expect(m.declaredExtrapolated.find((p) => p.label === 'pt')!.count).toBe(8);
   });
 
   it('falls back to the modelled mode when nobody answered, whatever the threshold', () => {
-    const m = modalSplit({ ...inp, survey: [], settings: { ...settings, privacyThreshold: 0 } });
+    const m = modalSplit({ ...inp, survey: [], config: { ...config, privacyThreshold: 0 } });
     expect(m.coverage).toEqual({ surveyedPct: 0, extrapolatedPct: 0, modelledPct: 100 });
   });
 
@@ -375,7 +378,7 @@ describe('scope 3 category 7', () => {
 describe('Demo SA', () => {
   const fx = loadFixtures();
   const demo: InsightsInput = {
-    settings: fx.company.company.settings,
+    config: companyConfigOf(fx.company.company),
     employees: fx.employees.employees,
     commutes: fx.commutes.records,
     grants: fx.seed.grants,
@@ -387,7 +390,7 @@ describe('Demo SA', () => {
     today: fx.company.demoToday,
   };
   const P = fx.employees.personas;
-  const all = { ...demo, settings: { ...demo.settings, privacyThreshold: 0 } };
+  const all = { ...demo, config: { ...demo.config, privacyThreshold: 0 } };
 
   it('puts each persona in the finder their story needs', () => {
     expect(runFinder('badPt', all).employeeIds).toContain(P.badPt);

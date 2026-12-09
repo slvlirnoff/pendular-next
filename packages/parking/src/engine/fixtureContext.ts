@@ -4,6 +4,7 @@
  */
 import type { CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, SeedFile } from '../fixtures.js';
 import type { Employee, EmployeeId, IsoDate, IsoDateTime } from '../types.js';
+import { companyConfigOf } from '../config.js';
 import { activeOn } from './common.js';
 import type { ProcessContext, RuleSubject } from './context.js';
 import { dateOf } from './dates.js';
@@ -28,7 +29,7 @@ export function contextFromFixtures(f: FixtureState, now: IsoDateTime): ProcessC
   const cache = new Map<EmployeeId, RuleSubject>();
   const ctx: ProcessContext = {
     now,
-    settings: f.company.company.settings,
+    config: companyConfigOf(f.company.company),
     offers: f.company.offers,
     carParks: f.company.carParks,
     pools: f.company.pools,
@@ -46,6 +47,7 @@ export function contextFromFixtures(f: FixtureState, now: IsoDateTime): ProcessC
         commute: commutes.get(`${id}|${employee.siteId}`) ?? null,
         grants: ctx.grants.filter((g) => g.employeeId === id && activeOn(g, day)),
         offers: ctx.offers,
+        config: ctx.config,
       });
       cache.set(id, s);
       return s;
