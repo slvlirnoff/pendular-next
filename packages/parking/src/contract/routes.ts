@@ -57,6 +57,8 @@ import type {
   Inbox,
   InsightsView,
   LocationBody,
+  LeaveBody,
+  LeaveResult,
   Me,
   ModalSplitView,
   MyOffer,
@@ -160,6 +162,7 @@ export interface Api {
   'POST /api/employees/upload': R<never, never, UploadBody, UploadResult>;
   'GET /api/geocode/queue': R<never, never, never, FixQueueItem[]>;
   'PUT /api/employees/:id/location': R<P<'id'>, never, LocationBody, EmployeeDetail>;
+  'POST /api/employees/:id/leave': R<P<'id'>, never, LeaveBody, LeaveResult>;
   'POST /api/employees/:id/refresh': R<P<'id'>, never, RefreshBody | undefined, RefreshResult>;
   'POST /api/employees/refresh': R<never, never, RefreshManyBody, RefreshResult[]>;
 
@@ -303,6 +306,7 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/employees/upload', ['A6'], 'CSV upload with column mapping; geocodes'),
   route('GET /api/geocode/queue', ['A6'], 'Addresses below street level, to fix'),
   route('PUT /api/employees/:id/location', ['A6'], 'Move the pin; recomputes the commute'),
+  route('POST /api/employees/:id/leave', ['A6'], 'Set a last working day (T13): grants end, requests close, freed spaces go down the waitlist'),
   route('POST /api/employees/:id/refresh', ['A2', 'A6', 'E1', 'E2'], 'Fetch commute, Pareto and Paths data again (or when missing)'),
   route('POST /api/employees/refresh', ['A6'], 'Refresh several employees'),
   route('GET /api/occupancy', ['A7', 'A1'], 'Per pool and day or half day: granted, booked, released, free'),

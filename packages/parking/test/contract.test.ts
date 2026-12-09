@@ -44,6 +44,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/eligibility/count': { condition: offer.eligibility },
     'POST /api/employees/upload': { csv: 'id;name\nE-9;X', dryRun: true },
     'PUT /api/employees/:id/location': { location: { lat: 46.6, lon: 6.6 } },
+    'POST /api/employees/:id/leave': { lastDay: '2027-02-26', dryRun: true },
     'POST /api/finance/whatif': { spacesPct: -20 },
     'POST /api/insights/finders/:id/save': { as: 'tierRule' },
     'POST /api/me/requests': { offerId: 'pt-subsidy', proofs: [{ kind: 'ptReceipt', fileName: 'a.pdf' }] },

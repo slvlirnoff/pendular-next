@@ -102,6 +102,28 @@ export function withProfiles(file: EmployeesFile, profiles: ProfilesFile | null 
   };
 }
 
+/**
+ * data/demo/employment.json (T13): HR's first and last working days for joiners and leavers, kept
+ * apart from the recorded staff list. The loaders merge it into `Employee.employment` with
+ * `withEmployment`. `story` says why the demo picked the person (for the scenario script).
+ */
+export interface EmploymentFile extends FixtureHeader {
+  employment: { employeeId: EmployeeId; from?: IsoDate; to?: IsoDate; story?: string }[];
+}
+
+/** The staff list with joiners' and leavers' dates; absent file = unchanged. */
+export function withEmployment(file: EmployeesFile, employment: EmploymentFile | null | undefined): EmployeesFile {
+  if (!employment) return file;
+  const by = new Map(employment.employment.map((x) => [x.employeeId, x]));
+  return {
+    ...file,
+    employees: file.employees.map((e) => {
+      const x = by.get(e.id);
+      return x ? { ...e, employment: { ...(x.from ? { from: x.from } : {}), ...(x.to ? { to: x.to } : {}) } } : e;
+    }),
+  };
+}
+
 /** Ways to commute a commute record has figures for. */
 export type CommuteMode = 'pt' | 'car' | 'bike' | 'ebike' | 'parkRail' | 'walk';
 

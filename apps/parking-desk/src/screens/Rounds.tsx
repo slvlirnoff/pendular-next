@@ -812,7 +812,7 @@ function PublishCheck({
   onPublish(): void;
   onCancel(): void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   // Granted and waitlisted from the result on screen (a simulation can differ from the stored run); refused from the check.
   const shownCounts = outcomeCounts(result, []);
   const told = { granted: shownCounts.granted, waitlisted: shownCounts.waitlisted, refused: check.notifies.refused };
@@ -851,6 +851,23 @@ function PublishCheck({
           ))}
         </>
       )}
+      {check.leavers?.length ? (
+        <div>
+          <b>
+            {t('d.leave.inRound', { n: check.leavers.length })}
+          </b>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+            {check.leavers.map((x) => (
+              <li key={x.requestId}>
+                <a href={href('requests', x.requestId)} style={{ fontWeight: 600 }}>
+                  {names[x.employee.id] ?? x.employee.name}
+                </a>{' '}
+                <span className="pd-k">· {t('d.leave.lastDay', { day: fmtDate(x.lastDay, lang, 0) })}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className="dk-dl">
         <span className="pd-k">{t('d.rounds.told')}</span>
         <span>{t('d.rounds.toldCounts', told)}</span>
