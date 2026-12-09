@@ -145,4 +145,10 @@ describe('address change helpers', () => {
     const out = recheckAfterMove({ employee: e, commute, requests: [inesPermit, { ...inesPermit, id: 'X', inbox: ['addressFailed'] }], grants: [], offers: fx.company.offers, now: '2026-12-09T10:00:00+01:00', by: DESK });
     expect(out).toEqual([]);
   });
+  it('flags nothing when the commute from the new home could not be computed', () => {
+    const e = fx.employees.employees.find((x) => x.id === INES)!;
+    const near = { ...e, home: { ...e.home, location: { lat: 46.52038, lon: 6.63472 } } };
+    const out = recheckAfterMove({ employee: near, commute: null, requests: [inesPermit], grants: [], offers: fx.company.offers, now: '2026-12-09T10:00:00+01:00', by: DESK });
+    expect(out).toEqual([]);
+  });
 });

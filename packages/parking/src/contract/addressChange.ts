@@ -63,20 +63,26 @@ export interface RecheckInput {
   offers: Offer[];
   now: string;
   by: string;
+  /** The offer a request was made under (T7: its version); default the offer in force by id. */
+  offerOf?: (r: ParkingRequest) => Offer | undefined;
 }
 
 /**
  * The person's open and granted requests whose offer's rules fail from the new home, each with
  * `addressChange` in its inbox and a history note; unchanged ones are not returned. A rule that
  * only needs a check (a declared field) does not count: it was already the case before the move.
+ * Without a commute, nothing is returned (a failed lookup must not send every permit to the desk).
  */
 export function recheckAfterMove(x: RecheckInput): ParkingRequest[] {
+  // No commute from the new home (the source failed): the rules cannot be read, so nothing is
+  // flagged; Refresh or a later view computes it, and the desk sees the change in the person's data.
+  if (!x.commute) return [];
   const offerById = new Map(x.offers.map((o) => [o.id, o]));
   const out: ParkingRequest[] = [];
   for (const r of x.requests) {
     if (!(OPEN.has(r.status) || r.status === 'granted')) continue;
     if (r.inbox.includes('addressFailed') || r.inbox.includes('addressChange')) continue;
-    const offer = offerById.get(r.offerId);
+    const offer = x.offerOf ? x.offerOf(r) : offerById.get(r.offerId);
     if (!offer) continue;
     // Its own grant does not count against it (exclusivity with itself).
     const grants = x.grants.filter((g) => g.requestId !== r.id);
