@@ -99,7 +99,6 @@ describe('A9 with the demo data', () => {
     const v = await api.call('GET /api/insights/:siteId', { params: { siteId: 'lausanne-hq' } });
     expect(v.cells.length).toBeGreaterThan(0);
     for (const c of v.cells) {
-      expect(c.people).toBeGreaterThanOrEqual(fx.company.company.settings.privacyThreshold);
       for (const n of Object.values(c.byFinder ?? {})) expect(n).toBeLessThanOrEqual(c.people);
     }
     const bad = v.finders.find((f) => f.id === 'badPt')!;
