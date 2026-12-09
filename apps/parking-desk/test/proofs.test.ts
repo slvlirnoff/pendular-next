@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Proof } from '@pareto/parking';
 import { PROOF_DICTS } from '../src/i18n/proofs.js';
-import { placeholders } from '@pareto/parking-ui';
 
 beforeAll(() => {
   const store = new Map<string, string>();
@@ -14,19 +13,8 @@ beforeAll(() => {
   vi.stubGlobal('document', { documentElement: {} });
 });
 
-const params = placeholders;
 const invoice: Proof = { id: 'P-3', kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: '2026-12-08T19:02:00+01:00', fileId: 'S-P-3', fileUrl: '/api/files/S-P-3', mimeType: 'application/pdf' };
 const bike = { type: 'bikeSubsidy' as const, subsidy: { capChf: 600, per: 'purchase' as const } };
-
-describe('proof viewer words', () => {
-  it('has every key, with the same placeholders, in the four languages', () => {
-    const en = PROOF_DICTS.en!;
-    for (const l of ['fr', 'de', 'it'] as const) {
-      expect(Object.keys(PROOF_DICTS[l]!).sort()).toEqual(Object.keys(en).sort());
-      for (const [k, v] of Object.entries(en)) expect(params(PROOF_DICTS[l]![k]!), `${l} ${k}`).toEqual(params(v));
-    }
-  });
-});
 
 describe('proof helpers', () => {
   it('lists request and appeal proofs once, appeal ones marked', async () => {

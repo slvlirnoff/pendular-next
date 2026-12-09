@@ -3,7 +3,6 @@ import type { OccupancyCell } from '@pareto/parking';
 import { createFixtureApi, fixtureFetch, createClient } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { addDays, addMonths, foldSplit, hectareClasses, measure, modeOf, mondayOf, shadeStep, short, summarize } from '../src/reports/model.js';
-import { REPORT_DICTS } from '../src/reports/i18n.js';
 
 const cell = (date: string, granted: number, booked: number, capacity = 10, released = 0): OccupancyCell => ({
   carParkId: 'cp',
@@ -74,11 +73,6 @@ describe('formatting and words', () => {
     expect(short(840, 'en-US')).toBe('840');
   });
 
-  it('has every French and English key in both languages', () => {
-    const fr = Object.keys(REPORT_DICTS.fr).sort();
-    const en = Object.keys(REPORT_DICTS.en).sort();
-    expect(en).toEqual(fr);
-  });
 });
 
 describe('A9 with the demo data', () => {

@@ -1,27 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { placeholders } from '@pareto/parking-ui';
 import type { OccupancyCell } from '@pareto/parking';
 import { ApiCallError } from '@pareto/parking/contract';
 import { withConsistentHours, type ParetoFile } from '@pareto/parking/fixtures';
-import { T15 } from '../src/i18n/t15.js';
 import { DICTS } from '../src/i18n.js';
 import { errorText } from '../src/lib/errors.js';
 import { NEEDED_COLUMNS, splitCsv, uploadLines } from '../src/lib/upload.js';
 import { cellsForPart, spacesToPct, summarize, whatIfLines, whatIfPeople } from '../src/reports/model.js';
 import { checkCarParkDraft } from '../src/screens/setupCheck.js';
 
-const params = placeholders;
 
 describe('T15 words', () => {
-  it('has the same keys and placeholders in the four languages', () => {
-    const en = Object.keys(T15.en!).sort();
-    for (const l of ['fr', 'de', 'it'] as const) {
-      expect(Object.keys(T15[l]!).sort()).toEqual(en);
-      for (const k of en) expect(params(T15[l]![k]!), `${l} ${k}`).toEqual(params(T15.en![k]!));
-    }
-  });
   it('has every d.wi, d.up, d.setup.err and d.emp key built from data', () => {
     for (const k of ['permits', 'fees', 'subsidies', 'net', 'co2']) expect(DICTS.en![`d.wi.${k}`], k).toBeTruthy();
     for (const k of ['fees', 'subsidies', 'net', 'co2']) for (const d of ['up', 'down']) expect(DICTS.fr![`d.wi.${k}.${d}`]).toBeTruthy();

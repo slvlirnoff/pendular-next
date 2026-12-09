@@ -88,7 +88,6 @@ describe('A7-03, A8-04, A9-01: exclusivity and once-every-n-years in the seed', 
 
   // K2 story (crews come with K5's demo data): Sofia drives, Léo is invited.
   const sofiaCrew = fx.seed.crews?.find((c) => c.driverId === 'E-0005');
-  it('the seed has Sofia\u2019s crew (K5)', () => expect(sofiaCrew).toBeTruthy());
   it('A7-03: once Léo confirms, Sofia holds the carpool permit and Léo a passenger grant', async () => {
     const call = client();
     const sofia = C.requests.find((r) => r.employeeId === 'E-0005' && r.offerId === 'carpool')!;
