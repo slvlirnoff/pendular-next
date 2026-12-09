@@ -1,0 +1,1423 @@
+/**
+ * Synthetic demo data for Pendular: writes every file of data/demo/ in the shapes of
+ * packages/parking/src/fixtures.ts, deterministically (same seed, same files).
+ *
+ *   pnpm tsx data/demo/synth.ts            # all files, 1,200 employees
+ *   pnpm tsx data/demo/synth.ts --check    # generate in memory, compare with the files on disk
+ *
+ * Homes are sampled on the hectares where people working in Lausanne and Renens live (BFS
+ * commuter flows, packages/reach/data/commuters.json). Every commute figure is a model of
+ * straight-line distance and plausible speeds, not routing: the environment thread (W1)
+ * replaces the files with recordings of the same shape. Six personas have hand-set homes and
+ * figures that match the mockups.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PARETO_RULES } from '../../packages/engine/src/rules.js';
+import type { CommuteOption, CompareResult, Itinerary, Leg, LegMode, OptionKind } from '../../packages/engine/src/types.js';
+import type { Trip, TripLeg, TripsAnswer } from '../../packages/paths/src/types.js';
+import { createCommuting, type CommuterFile } from '../../packages/reach/src/commuters.js';
+import { lv95ToWgs84, wgs84ToLv95 } from '../../packages/reach/src/geo.js';
+import { loadGrid, type Grid } from '../../packages/reach/src/grid.js';
+import type {
+  CommuteMode,
+  CommuteRecord,
+  CommutesFile,
+  CompanyFile,
+  EmployeesFile,
+  FixtureHeader,
+  HectaresFile,
+  ModeFigures,
+  ParetoFile,
+  SeedFile,
+  TripFile,
+} from '../../packages/parking/src/fixtures.js';
+import { DEMO_DATES, PERSONAS } from '../../packages/parking/src/fixtures.js';
+import type {
+  Booking,
+  Condition,
+  Employee,
+  Grant,
+  LatLon,
+  Lang,
+  Offer,
+  ParkingRequest,
+  PersonaId,
+  Placement,
+  Release,
+  Round,
+  RoundPolicy,
+  SpacePool,
+  SurveyAnswer,
+  TierResult,
+  Weekday,
+} from '../../packages/parking/src/types.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const VERSION = 'data/demo/synth.ts v1';
+/** Fixed, so the files do not change from one run to the next. */
+const GENERATED_AT = '2026-12-09T09:00:00+01:00';
+const TODAY = '2026-12-09';
+const header = (notes?: string): FixtureHeader => ({ source: 'synthetic', generatedAt: GENERATED_AT, generator: VERSION, ...(notes ? { notes } : {}) });
+
+// ---------------------------------------------------------------------------------------------
+// Random numbers, small helpers
+// ---------------------------------------------------------------------------------------------
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A stable number in [0, 1) for a string (FNV-1a). */
+function hash01(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0) / 4294967296;
+}
+
+const r1 = (x: number) => Math.round(x * 10) / 10;
+const r2 = (x: number) => Math.round(x * 100) / 100;
+const r5 = (x: number) => Math.round(x * 1e5) / 1e5;
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+const hhmm = (min: number) => `${pad(Math.floor((((min % 1440) + 1440) % 1440) / 60))}:${pad(Math.round(((min % 60) + 60) % 60) % 60)}`;
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const eid = (i: number) => `E-${pad(i, 4)}`;
+
+function km(a: LatLon, b: LatLon): number {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLon = ((b.lon - a.lon) * Math.PI) / 180;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+
+function pick<T>(rnd: () => number, xs: readonly T[]): T {
+  return xs[Math.floor(rnd() * xs.length)]!;
+}
+
+/** Working days (Mon to Fri) between two dates, inclusive. */
+function workingDays(from: string, to: string): string[] {
+  const out: string[] = [];
+  const d = new Date(`${from}T12:00:00Z`);
+  const end = new Date(`${to}T12:00:00Z`);
+  while (d <= end) {
+    const wd = d.getUTCDay();
+    if (wd >= 1 && wd <= 5) out.push(d.toISOString().slice(0, 10));
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The company: Demo SA (spec "Suggested demo scope", mockups v0.2)
+// ---------------------------------------------------------------------------------------------
+
+const SITES = {
+  'lausanne-hq': { lat: 46.5186, lon: 6.6297, elev: 455, egressMin: 6 },
+  renens: { lat: 46.5372, lon: 6.5803, elev: 410, egressMin: 6 },
+} as const;
+type SiteKey = keyof typeof SITES;
+
+const WEEK: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
+
+function companyFile(): CompanyFile {
+  const pools: SpacePool[] = [];
+  const pool = (carParkId: string, category: SpacePool['category'], spaces: number) => pools.push({ id: `${carParkId}-${category}`, carParkId, category, spaces });
+  pool('lhq-garage', 'yearly', 240);
+  pool('lhq-garage', 'occasional', 50);
+  pool('lhq-garage', 'visitor', 20);
+  pool('lhq-garage', 'carpool', 16);
+  pool('lhq-garage', 'reducedMobility', 8);
+  pool('lhq-garage', 'ev', 12);
+  pool('lhq-garage', 'motorbike', 10);
+  pool('lhq-garage', 'reserve', 4);
+  pool('renens-lot', 'yearly', 40);
+  pool('renens-lot', 'occasional', 18);
+  pool('renens-lot', 'visitor', 6);
+  pool('renens-lot', 'reducedMobility', 2);
+  pool('renens-lot', 'reserve', 4);
+  pool('prail-renens', 'yearly', 20);
+  pool('centre-public', 'occasional', 20);
+
+  const permitGroup = 'main-commute-benefit';
+  const sites = ['lausanne-hq', 'renens'];
+  const offer = (o: Omit<Offer, 'siteIds' | 'active' | 'documents' | 'declaredFields'> & Partial<Pick<Offer, 'documents' | 'declaredFields' | 'siteIds'>>): Offer => ({
+    siteIds: sites,
+    active: true,
+    documents: [],
+    declaredFields: [],
+    ...o,
+  });
+  const permitEligibility: Condition = {
+    all: [
+      { any: [{ field: 'homeKm', op: 'gt', value: 3 }, { field: 'ptMin', op: 'gt', value: 25 }] },
+      { any: [{ field: 'ptCarRatio', op: 'gte', value: 1.3 }, { field: 'shiftGapMin', op: 'gt', value: 0 }, { field: 'reducedMobility', op: 'isTrue' }] },
+      { field: 'contractPct', op: 'gte', value: 40 },
+      { field: 'companyCar', op: 'isFalse' },
+    ],
+  };
+  const offers: Offer[] = [
+    offer({
+      id: 'yearly-permit',
+      type: 'yearlyPermit',
+      name: { fr: 'Abonnement de parking annuel', en: 'Yearly parking permit', de: 'Jahresparkbewilligung', it: 'Permesso di parcheggio annuale' },
+      description: {
+        fr: "Une place au garage de l'entreprise pour 2027. Attribuée par paliers : plus votre trajet sans voiture est long, plus vous passez tôt. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour réattribué.",
+        en: "A space in the company garage for 2027. Granted in tiers: the longer your trip without a car, the earlier your tier. Release it on days you don't need it and get CHF 4 back per day rebooked.",
+      },
+      carParkIds: ['lhq-garage', 'renens-lot', 'prail-renens'],
+      eligibility: permitEligibility,
+      exclusivityGroupId: permitGroup,
+      price: { unit: 'month', chf: 110, byCarPark: { 'lhq-garage': 110, 'renens-lot': 80, 'prail-renens': 95 } },
+      process: 'tieredRound',
+      calendar: { period: 'calendarYear', opensOn: '2026-10-01', closesOn: '2026-10-31', runsOn: '2026-11-15' },
+      declaredFields: ['hasPlate', 'dependants', 'reducedMobility'],
+      roundPolicyId: 'policy-yearly-2027',
+    }),
+    offer({
+      id: 'monthly-permit',
+      type: 'monthlyPermit',
+      name: { fr: 'Abonnement de parking mensuel', en: 'Monthly parking permit' },
+      description: { fr: 'Une place pour un mois civil, premier arrivé premier servi.', en: 'A space for one calendar month, first come first served.' },
+      carParkIds: ['lhq-garage', 'renens-lot'],
+      eligibility: { all: [{ field: 'homeKm', op: 'gt', value: 3 }] },
+      exclusivityGroupId: 'month-benefit',
+      price: { unit: 'month', chf: 120 },
+      process: 'firstCome',
+      calendar: { period: 'month', opensDayOfMonth: 15 },
+      declaredFields: ['hasPlate'],
+    }),
+    offer({
+      id: 'occasional',
+      type: 'occasional',
+      name: { fr: 'Parking occasionnel', en: 'Occasional parking', de: 'Gelegentliches Parkieren', it: 'Parcheggio occasionale' },
+      description: { fr: 'Un jour ou une demi-journée. Tour de 15 h la veille, puis premier arrivé premier servi.', en: 'A day or half a day. Round at 15:00 the day before, then first come first served.' },
+      carParkIds: ['lhq-garage', 'renens-lot', 'centre-public'],
+      eligibility: null,
+      price: { unit: 'day', chf: 8, note: { fr: 'CHF 4 la demi-journée', en: 'CHF 4 a half day' } },
+      process: 'tieredRound',
+      calendar: { period: 'day', runsAt: '15:00' },
+      quota: { perMonth: 8 },
+      declaredFields: ['hasPlate'],
+      roundPolicyId: 'policy-daily',
+    }),
+    offer({
+      id: 'carpool',
+      type: 'carpool',
+      name: { fr: 'Place covoiturage', en: 'Carpool space' },
+      description: { fr: 'Une place réservée à moitié prix, partagée par 2 à 4 collègues. Accordée quand tous confirment.', en: 'A reserved space at half price, shared by 2 to 4 colleagues. Granted when all confirm.' },
+      carParkIds: ['lhq-garage'],
+      eligibility: { all: [{ field: 'carpoolConfirmed', op: 'isTrue' }] },
+      exclusivityGroupId: permitGroup,
+      price: { unit: 'month', chf: 55, note: { fr: 'Moitié prix, partagé', en: 'Half price, shared' } },
+      process: 'instant',
+      calendar: { period: 'calendarYear' },
+      declaredFields: ['carpoolConfirmed', 'hasPlate'],
+    }),
+    offer({
+      id: 'visitor',
+      type: 'visitor',
+      name: { fr: 'Place visiteur', en: 'Visitor space' },
+      description: { fr: "Réservée par l'hôte, facturée à son centre de coûts.", en: "Booked by the host, charged to the host's cost centre." },
+      carParkIds: ['lhq-garage', 'renens-lot'],
+      eligibility: null,
+      price: { unit: 'day', chf: 8, note: { fr: "Centre de coûts de l'hôte", en: "Host's cost centre" } },
+      process: 'firstCome',
+      calendar: { period: 'day' },
+    }),
+    offer({
+      id: 'release',
+      type: 'release',
+      name: { fr: 'Libérer ma place', en: 'Release my space', de: 'Meinen Platz freigeben', it: 'Liberare il mio posto' },
+      description: { fr: 'Libérez votre place des jours choisis. CHF 4 par jour réattribué.', en: 'Release your space on chosen days. CHF 4 per day rebooked.' },
+      carParkIds: ['lhq-garage', 'renens-lot'],
+      eligibility: { all: [{ field: 'holdsPermit', op: 'isTrue' }] },
+      price: { unit: 'free', chf: 0 },
+      subsidy: { fixedChf: 4, per: 'month' },
+      process: 'instant',
+      calendar: { period: 'day' },
+    }),
+    offer({
+      id: 'pt-subsidy',
+      type: 'ptSubsidy',
+      name: { fr: 'Subvention abonnement TP', en: 'PT subscription subsidy', de: 'ÖV-Abo-Beitrag', it: 'Sussidio abbonamento TP' },
+      description: { fr: "50 % de votre abonnement, jusqu'à CHF 600 par an. Accordée de suite, contrôlée par sondage.", en: '50% of your pass, up to CHF 600 a year. Granted at once, spot-checked.' },
+      carParkIds: [],
+      eligibility: null,
+      exclusivityGroupId: permitGroup,
+      subsidy: { pct: 50, capChf: 600, per: 'year' },
+      process: 'instant',
+      calendar: { period: 'calendarYear' },
+      documents: ['ptReceipt'],
+    }),
+    offer({
+      id: 'bike-subsidy',
+      type: 'bikeSubsidy',
+      name: { fr: 'Subvention vélo ou vélo électrique', en: 'Bike or e-bike subsidy' },
+      description: { fr: "CHF 300 pour un vélo, 600 pour un vélo électrique, une fois tous les 3 ans.", en: 'CHF 300 for a bike, 600 for an e-bike, once every 3 years.' },
+      carParkIds: [],
+      eligibility: { all: [{ field: 'ebikeMin', op: 'lte', value: 45 }] },
+      subsidy: { capChf: 600, per: 'purchase', everyYears: 3 },
+      process: 'instant',
+      calendar: { period: 'oneOff' },
+      documents: ['bikeInvoice'],
+    }),
+    offer({
+      id: 'mobility-budget',
+      type: 'mobilityBudget',
+      name: { fr: 'Budget mobilité', en: 'Mobility budget' },
+      description: { fr: "CHF 1'000 par an si vous ne tenez pas de place.", en: 'CHF 1,000 a year if you hold no space.' },
+      carParkIds: [],
+      eligibility: { all: [{ field: 'holdsPermit', op: 'isFalse' }] },
+      exclusivityGroupId: permitGroup,
+      subsidy: { fixedChf: 1000, per: 'year' },
+      process: 'instant',
+      calendar: { period: 'calendarYear' },
+    }),
+  ];
+
+  const policy: RoundPolicy = {
+    id: 'policy-yearly-2027',
+    name: { fr: 'Paliers 2027, Lausanne HQ', en: 'Tiers 2027, Lausanne HQ' },
+    tiers: [
+      {
+        id: 't1-reduced',
+        name: { fr: 'Mobilité réduite', en: 'Reduced mobility' },
+        who: { field: 'reducedMobility', op: 'isTrue' },
+        rankedBy: [{ field: 'requestedAt', dir: 'asc' }],
+        poolIds: ['lhq-garage-reducedMobility', 'lhq-garage-yearly'],
+        ifNotGranted: 'nextTier',
+        grantAll: true,
+      },
+      {
+        id: 't2-shift',
+        name: { fr: 'Horaire avant le premier TP utile', en: 'Shift before first useful PT' },
+        who: { field: 'shiftGapMin', op: 'gt', value: 0 },
+        rankedBy: [{ field: 'shiftGapMin', dir: 'desc' }, { field: 'seniorityYears', dir: 'desc' }],
+        poolIds: ['lhq-garage-yearly'],
+        ifNotGranted: 'nextTier',
+      },
+      {
+        id: 't3-carpool',
+        name: { fr: 'Équipages de covoiturage', en: 'Carpool crews' },
+        who: { field: 'carpoolConfirmed', op: 'isTrue' },
+        rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }],
+        cap: { crews: 20 },
+        poolIds: ['lhq-garage-carpool', 'lhq-garage-yearly'],
+        ifNotGranted: 'nextTier',
+      },
+      {
+        id: 't4-no-pt',
+        name: { fr: 'Pas de vraie alternative TP', en: 'No real PT alternative' },
+        who: { any: [{ field: 'ptCarRatio', op: 'gte', value: 2 }, { field: 'ptMin', op: 'gt', value: 60 }] },
+        rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }, { field: 'seniorityYears', dir: 'desc' }],
+        poolIds: ['lhq-garage-yearly'],
+        ifNotGranted: 'nextTier',
+      },
+      {
+        id: 't5-dependants',
+        name: { fr: 'TP faibles avec enfants', en: 'Weak PT with dependants' },
+        who: { all: [{ field: 'ptCarRatio', op: 'between', value: [1.5, 2] }, { field: 'dependants', op: 'gt', value: 0 }] },
+        rankedBy: [{ field: 'ptMin', dir: 'desc' }],
+        poolIds: ['lhq-garage-yearly'],
+        ifNotGranted: 'waitlist',
+      },
+    ],
+    waitlistRankedBy: [{ field: 'ptCarRatio', dir: 'desc' }],
+    renewalTier: false,
+    departmentFloorPct: null,
+    lotterySeed: 2027,
+  };
+  const daily: RoundPolicy = {
+    id: 'policy-daily',
+    name: { fr: 'Tour quotidien', en: 'Daily round' },
+    tiers: [
+      { id: 'd1-reduced', name: { fr: 'Mobilité réduite', en: 'Reduced mobility' }, who: { field: 'reducedMobility', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-reducedMobility', 'lhq-garage-occasional'], ifNotGranted: 'nextTier', grantAll: true },
+      { id: 'd3-carpool', name: { fr: 'Covoiturage', en: 'Carpool' }, who: { field: 'carpoolConfirmed', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier' },
+      { id: 'd4-shift', name: { fr: 'Personnel en horaires', en: 'Shift staff' }, who: { field: 'shiftWork', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier' },
+      { id: 'd5-others', name: { fr: 'Les autres', en: 'Everyone else' }, who: { all: [] }, rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'waitlist' },
+    ],
+    waitlistRankedBy: [{ field: 'requestedAt', dir: 'asc' }],
+    renewalTier: false,
+    departmentFloorPct: null,
+    lotterySeed: 15,
+  };
+
+  return {
+    ...header('Demo SA as in the spec and mockups v0.2. Prices, tiers and settings are guesses.'),
+    company: {
+      id: 'demo-sa',
+      name: 'Demo SA',
+      legalEntities: ['Demo SA', 'Demo Logistique Sàrl'],
+      fiscalYearStartMonth: 1,
+      currency: 'CHF',
+      languages: ['fr', 'en', 'de', 'it'],
+      timezone: 'Europe/Zurich',
+      settings: {
+        releaseCreditChf: 4,
+        releaseCreditOnlyWhenRebooked: true,
+        ptSubsidyPct: 50,
+        ptSubsidyCapChf: 600,
+        occasionalDaysForSubsidyHolders: 4,
+        dailyRoundAt: '15:00',
+        leftoversUntil: '09:00',
+        acceptWithinDays: 7,
+        exclusionZone: { maxKm: 3, maxPtMin: 25 },
+        privacyThreshold: 5,
+        carpool: { maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, crewMin: 2, crewMax: 4 },
+        shuttle: { minPeople: 15, windowMin: 30, vehicleHourChf: 95 },
+        spaceValuePerYearChf: 1320,
+        renewalTierDefault: false,
+        departmentFloorPctDefault: null,
+        geocoders: ['swisstopo', 'motis'],
+      },
+    },
+    sites: [
+      {
+        id: 'lausanne-hq',
+        name: 'Lausanne HQ',
+        address: 'Avenue de la Gare 10, 1003 Lausanne',
+        location: { lat: SITES['lausanne-hq'].lat, lon: SITES['lausanne-hq'].lon },
+        openingHours: { from: '06:00', to: '21:00' },
+        arrivalWindow: { from: '07:30', to: '08:00' },
+        shifts: [
+          { id: 'early', name: { fr: 'Tôt', en: 'Early' }, start: '06:00', end: '14:30', weekdays: WEEK },
+        ],
+      },
+      {
+        id: 'renens',
+        name: 'Renens',
+        address: 'Rue du Simplon 5, 1020 Renens',
+        location: { lat: SITES.renens.lat, lon: SITES.renens.lon },
+        openingHours: { from: '04:00', to: '23:30' },
+        arrivalWindow: { from: '07:30', to: '08:00' },
+        shifts: [
+          { id: 'night', name: { fr: 'Nuit', en: 'Night' }, start: '04:30', end: '13:00', weekdays: WEEK },
+          { id: 'early', name: { fr: 'Tôt', en: 'Early' }, start: '06:00', end: '14:30', weekdays: WEEK },
+          { id: 'late', name: { fr: 'Tard', en: 'Late' }, start: '14:00', end: '22:30', weekdays: WEEK },
+        ],
+      },
+    ],
+    carParks: [
+      { id: 'lhq-garage', siteId: 'lausanne-hq', name: 'Lausanne HQ garage', address: 'Avenue de la Gare 10, Lausanne, levels -1 and -2', location: { lat: 46.5184, lon: 6.6293 }, kind: 'owned', accessHours: { from: '05:00', to: '23:00' }, totalSpaces: 360, walkToSiteMin: 1, notes: 'Released yearly spaces join the occasional pool for that day. Reserve is held by the desk for new hires and emergencies.' },
+      { id: 'renens-lot', siteId: 'renens', name: 'Renens surface lot', address: 'Rue du Simplon 5, Renens', location: { lat: 46.5369, lon: 6.5808 }, kind: 'owned', accessHours: '24h', totalSpaces: 70, walkToSiteMin: 1, notes: 'Shift staff (Logistics) have priority on the daily round.' },
+      { id: 'prail-renens', siteId: 'renens', name: 'Park and Rail Renens', address: 'SBB car park, Renens station', location: { lat: 46.5368, lon: 6.5786 }, kind: 'rented', accessHours: '24h', totalSpaces: 20, walkToSiteMin: 4, notes: 'Monthly SBB permits held by the company, re-assigned in the yearly round.' },
+      { id: 'centre-public', siteId: 'lausanne-hq', name: 'Parking du Centre (public)', address: 'Rue Centrale 3, Lausanne', location: { lat: 46.5207, lon: 6.6325 }, kind: 'external', accessHours: '24h', totalSpaces: 20, walkToSiteMin: 6, notes: 'Day tickets bought by the company, 20 a day.' },
+    ],
+    pools,
+    offers,
+    exclusivityGroups: [
+      {
+        id: permitGroup,
+        name: { fr: 'Avantage mobilité principal', en: 'Main commute benefit' },
+        rule: 'oneOf',
+        offerIds: ['yearly-permit', 'carpool', 'pt-subsidy', 'mobility-budget'],
+        exception: { fr: 'Le parking occasionnel reste ouvert, 4 jours par mois.', en: 'Occasional parking stays open, up to 4 days a month.' },
+      },
+      { id: 'month-benefit', name: { fr: 'Avantage du mois', en: 'Monthly benefit' }, rule: 'notSameMonth', offerIds: ['monthly-permit', 'pt-subsidy'] },
+    ],
+    roundPolicies: [policy, daily],
+    savedRules: [],
+    deskUsers: [
+      { id: 'desk-mobility', name: 'Claire Dubois', role: 'mobilityManager', readOnly: false },
+      { id: 'desk-hr', name: 'Martin Steiner', role: 'hr', readOnly: true },
+      { id: 'desk-finance', name: 'Paola Rossi', role: 'finance', readOnly: true },
+    ],
+    demoToday: TODAY,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Names, departments, addresses
+// ---------------------------------------------------------------------------------------------
+
+const FIRST: Record<Lang, string[]> = {
+  fr: ['Camille', 'Léa', 'Chloé', 'Manon', 'Julie', 'Sarah', 'Laura', 'Emma', 'Céline', 'Aline', 'Mélanie', 'Nadia', 'Sophie', 'Valérie', 'Isabelle', 'Nathalie', 'Elodie', 'Margaux', 'Lucie', 'Inès', 'Luc', 'Thomas', 'Hugo', 'Paul', 'Nicolas', 'Julien', 'Mathieu', 'Olivier', 'Pierre', 'David', 'Daniel', 'Antoine', 'Yann', 'Romain', 'Sébastien', 'Christophe', 'Guillaume', 'Jérôme', 'Loïc', 'Maxime'],
+  de: ['Nina', 'Anna', 'Lena', 'Sandra', 'Katrin', 'Petra', 'Jonas', 'Lukas', 'Martin', 'Stefan', 'Andreas', 'Reto', 'Urs', 'Beat', 'Simon', 'Fabian'],
+  it: ['Marco', 'Elena', 'Giulia', 'Francesca', 'Luca', 'Matteo', 'Paola', 'Davide', 'Sara', 'Alessandro'],
+  en: ['Emily', 'James', 'Olivia', 'Daniel', 'Sophie', 'Ryan', 'Hannah', 'Michael'],
+};
+const LAST: Record<Lang, string[]> = {
+  fr: ['Favre', 'Rochat', 'Morel', 'Girard', 'Python', 'Duc', 'Rey', 'Perret', 'Monod', 'Sauthier', 'Bovet', 'Barbey', 'Chappuis', 'Jaquier', 'Cuendet', 'Pittet', 'Gay', 'Bonvin', 'Dupuis', 'Mercier', 'Rossier', 'Blanc', 'Bolomey', 'Vuilleumier', 'Golay', 'Rapin', 'Thévenaz', 'Cornaz', 'Pasche', 'Devaud', 'Martin', 'Ducret', 'Rouge', 'Mottier', 'Gilliéron', 'Despland'],
+  de: ['Keller', 'Weber', 'Meier', 'Müller', 'Schmid', 'Steiner', 'Brunner', 'Baumann', 'Fischer', 'Huber', 'Zimmermann', 'Graf'],
+  it: ['Bianchi', 'Rossi', 'Costa', 'Lopes', 'Ferrari', 'Romano', 'Galli', 'Martins', 'Pereira', 'Rodrigues'],
+  en: ['Smith', 'Taylor', 'Brown', 'Walker', 'Wilson', 'Clarke'],
+};
+const STREETS = ['Chemin des Vergers', 'Route de Lausanne', 'Rue du Bourg', 'Avenue de la Gare', 'Chemin du Levant', 'Rue de la Poste', 'Chemin des Fleurs', 'Route de Bercher', 'Chemin de la Forêt', 'Rue Centrale', 'Avenue des Alpes', 'Chemin du Stand', 'Rue du Collège', 'Route du Jorat', 'Chemin des Pâquerettes', 'Avenue de Morges', 'Rue de Genève', 'Chemin de Bellevue', 'Rue des Moulins', 'Chemin du Crêt'];
+const POSTCODES: Record<string, string> = {
+  Lausanne: '1004', 'Renens (VD)': '1020', Prilly: '1008', Pully: '1009', Morges: '1110', Ecublens: '1024', Crissier: '1023', Bussigny: '1030', Lutry: '1095', Epalinges: '1066',
+  'Le Mont-sur-Lausanne': '1052', Echallens: '1040', 'Chavannes-près-Renens': '1022', Yverdon: '1400', 'Yverdon-les-Bains': '1400', Vevey: '1800', Montreux: '1820', Cossonay: '1304', Moudon: '1510', Nyon: '1260',
+};
+const DEPTS_HQ = ['Finance', 'HR', 'IT', 'R&D', 'Sales', 'Marketing', 'Legal', 'Operations'];
+const DEPT_WEIGHTS_HQ = [0.12, 0.07, 0.16, 0.25, 0.14, 0.08, 0.04, 0.14];
+const CC: Record<string, string> = { Finance: 'CC-110', HR: 'CC-120', IT: 'CC-210', 'R&D': 'CC-410', Sales: 'CC-510', Marketing: 'CC-520', Legal: 'CC-130', Operations: 'CC-610', Logistics: 'CC-710' };
+const RAIL_TOWNS = new Set(['Lausanne', 'Renens (VD)', 'Prilly', 'Pully', 'Morges', 'Lutry', 'Bussigny', 'Ecublens', 'Echallens', 'Cheseaux-sur-Lausanne', 'Cossonay', 'Moudon', 'Yverdon-les-Bains', 'Vevey', 'Montreux', 'Nyon', 'Rolle', 'Puidoux', 'Palézieux', 'Chavannes-près-Renens', 'Epalinges', 'Bercher', 'Assens', 'Romanel-sur-Lausanne', 'Etagnières', 'Bretigny-sur-Morrens', 'Allaman', 'Gland', 'Aigle', 'Bex', 'Saint-Prex', 'Aubonne', 'Chexbres', 'Romont (FR)', 'Fribourg', 'Genève', 'Payerne', 'Lucens', 'Bulle', 'Villeneuve (VD)', 'Corseaux']);
+const STATIONS: { name: string; lat: number; lon: number }[] = [
+  { name: 'Echallens', lat: 46.6395, lon: 6.6339 },
+  { name: 'Cheseaux', lat: 46.5869, lon: 6.6054 },
+  { name: 'Cossonay-Penthalaz', lat: 46.6155, lon: 6.5079 },
+  { name: 'Morges', lat: 46.5108, lon: 6.4946 },
+  { name: 'Lutry', lat: 46.5022, lon: 6.6853 },
+  { name: 'Palézieux', lat: 46.5434, lon: 6.8370 },
+  { name: 'Moudon', lat: 46.6676, lon: 6.7980 },
+  { name: 'Bussigny', lat: 46.5517, lon: 6.5543 },
+  { name: 'Puidoux-Chexbres', lat: 46.4923, lon: 6.7698 },
+  { name: 'Yverdon-les-Bains', lat: 46.7816, lon: 6.6409 },
+  { name: 'Allaman', lat: 46.4720, lon: 6.4026 },
+  { name: 'Vevey', lat: 46.4628, lon: 6.8434 },
+];
+
+// ---------------------------------------------------------------------------------------------
+// The commute model (straight line and plausible speeds; W1 replaces it with recordings)
+// ---------------------------------------------------------------------------------------------
+
+interface Place extends LatLon {
+  town: string;
+  /** Town has a rail or metro station (or a fast bus to one). */
+  rail: boolean;
+  /** Stable noise per place, 0..1. */
+  noise: number;
+}
+
+function elevationOf(p: LatLon, noise: number): number {
+  const { n, e } = wgs84ToLv95(p.lat, p.lon);
+  // Lausanne rises from the lake (372 m) to the Jorat (~900 m): a rough slope to the north.
+  const base = 400 + Math.max(0, n - 1151500) * 0.014 + Math.max(0, e - 2540000) * 0.002;
+  return clamp(base + (noise - 0.5) * 80, 372, 950);
+}
+
+const yearlyDays = (contractPct: number) => Math.round(220 * (contractPct / 100));
+const passChf = (zones: number) => Math.min(760 + (zones - 2) * 230, 2950);
+const zonesFor = (d: number) => clamp(Math.ceil(d / 4.5) + 1, 2, 12);
+
+interface ModelOut {
+  record: Omit<CommuteRecord, 'employeeId'>;
+  zones: number;
+  ptLegs: { mode: LegMode; min: number; from: string; to: string; line?: string }[];
+}
+
+function commuteModel(home: Place, siteId: SiteKey, contractPct: number, arrival: { from: string; to: string }): ModelOut {
+  const site = SITES[siteId];
+  const d = Math.max(0.3, km(home, site));
+  const days = yearlyDays(contractPct);
+  const roadKm = d * 1.3 + 0.4;
+  const carSpeed = d < 3 ? 20 : d < 10 ? 34 : d < 25 ? 52 : 70;
+  // Getting to the car, traffic lights, the garage ramp and the walk to the door: 10 min.
+  const carMin = Math.round(6 + (roadKm / carSpeed) * 60 + 4);
+  const n = home.noise;
+
+  // Public transport: a feeder (walk or bus), a main line, the walk to the door.
+  const ptLegs: ModelOut['ptLegs'] = [];
+  let ptMin: number;
+  let changes: number;
+  if (d < 2.2) {
+    const bus = Math.round(5 + d * 4);
+    ptMin = Math.round(6 + bus + 3 + site.egressMin * 0.5);
+    changes = 0;
+    ptLegs.push({ mode: 'walk', min: 6, from: 'Home', to: `${home.town}, arrêt` }, { mode: 'bus', min: bus, from: `${home.town}, arrêt`, to: 'Lausanne, gare', line: String(1 + Math.floor(n * 20)) });
+  } else {
+    const feeder = home.rail ? Math.round(6 + n * 6) : Math.round(10 + n * 12);
+    const lineSpeed = home.rail ? (d > 12 ? 62 : 42) : 26;
+    const main = Math.round(((d * 1.2) / lineSpeed) * 60 + 2);
+    changes = home.rail ? (d < 8 ? 0 : 1) : d < 8 ? 1 : 2;
+    const wait = Math.round(4 + n * 6 + changes * 5);
+    ptMin = feeder + main + wait + site.egressMin;
+    if (home.rail) ptLegs.push({ mode: 'walk', min: feeder, from: 'Home', to: `${home.town}, gare` });
+    else ptLegs.push({ mode: 'walk', min: 4, from: 'Home', to: `${home.town}, poste` }, { mode: 'bus', min: feeder, from: `${home.town}, poste`, to: `${nearestStation(home).name}, gare`, line: String(400 + Math.floor(n * 90)) });
+    ptLegs.push({ mode: 'rail', min: main, from: home.rail ? `${home.town}, gare` : `${nearestStation(home).name}, gare`, to: siteId === 'renens' ? 'Renens VD' : 'Lausanne', line: d > 12 ? 'RE' : 'S' + (1 + Math.floor(n * 9)) });
+  }
+  ptLegs.push({ mode: 'walk', min: site.egressMin, from: siteId === 'renens' ? 'Renens VD' : 'Lausanne', to: siteId === 'renens' ? 'Renens site' : 'Lausanne HQ' });
+  const ptRatio = r2(ptMin / carMin);
+
+  const bikeKm = r1(d * 1.25);
+  const elevHome = elevationOf(home, n);
+  const climb = Math.round(Math.max(0, site.elev - elevHome) + 15 + n * 25);
+  const climbHome = Math.round(Math.max(0, elevHome - site.elev) + 15 + n * 25);
+  const bikeMin = Math.round((bikeKm / 15) * 60 + 3 + climb / 25);
+  const ebikeMin = Math.round((bikeKm / 21) * 60 + 3 + climb / 60);
+  const walkMin = Math.round((bikeKm / 4.6) * 60);
+
+  const zones = zonesFor(d);
+  const pass = passChf(zones);
+  const trips = days * 2;
+  const fig = (minutes: number, ch: number, k: number, chf: number, co2: number): ModeFigures => ({ minutes, changes: ch, km: r1(k), yearlyChf: Math.round(chf), co2KgPerYear: Math.round(co2) });
+  const modes: Record<CommuteMode, ModeFigures | null> = {
+    pt: fig(ptMin, changes, roadKm * 1.05, pass, roadKm * 1.05 * trips * (home.rail ? 0.025 : 0.07)),
+    car: fig(carMin, 0, roadKm, roadKm * trips * 0.7 + 1320, roadKm * trips * 0.298),
+    bike: bikeKm <= 25 ? fig(bikeMin, 0, bikeKm, bikeKm * trips * 0.1, bikeKm * trips * 0.0056) : null,
+    ebike: bikeKm <= 35 ? fig(ebikeMin, 0, bikeKm, bikeKm * trips * 0.15 + 120, bikeKm * trips * 0.0113) : null,
+    parkRail: null,
+    walk: walkMin <= 45 ? fig(walkMin, 0, bikeKm * 0.9, 0, 0) : null,
+  };
+
+  let parkRail: CommuteRecord['parkRail'] = null;
+  const st = nearestStation(home);
+  const toSt = km(home, st);
+  if (!home.rail && d > 7 && toSt < 14 && toSt > 1) {
+    const drive = Math.round(3 + ((toSt * 1.3) / 40) * 60);
+    const rail = Math.round(((km(st, site) * 1.15) / 55) * 60 + 2);
+    const total = drive + 5 + rail + 4 + site.egressMin;
+    if (total < ptMin) {
+      const driveKm = toSt * 1.3;
+      modes.parkRail = fig(total, 0, driveKm + km(st, site) * 1.15, passChf(zonesFor(km(st, site))) + driveKm * trips * 0.7 + 600, driveKm * trips * 0.298 + km(st, site) * trips * 0.009);
+      parkRail = { station: st.name, driveMin: drive, location: { lat: st.lat, lon: st.lon } };
+    }
+  }
+
+  const firstPt = home.rail ? 320 + d * 0.8 + n * 20 : 345 + d * 1.6 + n * 35;
+  const firstPtArrival = hhmm(Math.round(clamp(firstPt, 300, 440)));
+
+  const segment: CommuteRecord['segment'] = ptRatio < 1.6 && ptMin <= 50 ? 'goodPt' : bikeKm <= 8 && climb < 200 ? 'cycling' : 'noAlternative';
+
+  // Simplified car route: a gentle curve from home to site, under 12 points.
+  const coords: [number, number][] = [];
+  const steps = clamp(Math.round(d / 2) + 2, 3, 11);
+  const bend = (n - 0.5) * 0.15;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const lat = home.lat + (site.lat - home.lat) * t + Math.sin(Math.PI * t) * bend * (site.lon - home.lon);
+    const lon = home.lon + (site.lon - home.lon) * t - Math.sin(Math.PI * t) * bend * (site.lat - home.lat);
+    coords.push([r5(lon), r5(lat)]);
+  }
+  const { e, n: north } = wgs84ToLv95(home.lat, home.lon);
+
+  return {
+    zones,
+    ptLegs,
+    record: {
+      siteId,
+      arrivalWindow: arrival,
+      homeKm: r1(d),
+      modes,
+      ptCarRatio: ptRatio,
+      segment,
+      firstPtArrival,
+      bikeClimbM: climb,
+      bikeClimbHomeM: climbHome,
+      parkRail,
+      carRoute: { coordinates: coords, km: r1(roadKm), minutes: carMin - 4 },
+      hectare: Math.floor(e / 100) * 100000 + Math.floor(north / 100),
+    },
+  };
+}
+
+function nearestStation(p: LatLon): { name: string; lat: number; lon: number } {
+  let best = STATIONS[0]!;
+  let bd = Infinity;
+  for (const s of STATIONS) {
+    const dd = km(p, s);
+    if (dd < bd) {
+      bd = dd;
+      best = s;
+    }
+  }
+  return best;
+}
+
+/** Puts a persona's numbers on a model record (they match the mockups). */
+function setFigures(rec: Omit<CommuteRecord, 'employeeId'>, f: Partial<Record<CommuteMode, Partial<ModeFigures>>>, extra: Partial<CommuteRecord> = {}): void {
+  for (const [m, v] of Object.entries(f) as [CommuteMode, Partial<ModeFigures>][]) {
+    const cur = rec.modes[m];
+    rec.modes[m] = { minutes: 0, changes: 0, km: 0, yearlyChf: 0, co2KgPerYear: 0, ...(cur ?? {}), ...v };
+  }
+  rec.ptCarRatio = r2(rec.modes.pt!.minutes / rec.modes.car!.minutes);
+  Object.assign(rec, extra);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Employees
+// ---------------------------------------------------------------------------------------------
+
+interface Persona {
+  persona: PersonaId | null;
+  first: string;
+  last: string;
+  lang: Lang;
+  site: SiteKey;
+  dept: string;
+  home: { address: string; postcode: string; town: string; lat: number; lon: number; rail: boolean };
+  contractPct: number;
+  seniority: number;
+  shift?: 'early' | 'night';
+  declared: Employee['declared'];
+}
+
+const PERSONA_PEOPLE: Persona[] = [
+  { persona: 'badPt', first: 'Ines', last: 'Bovet', lang: 'fr', site: 'lausanne-hq', dept: 'R&D', home: { address: 'Route de Bercher 12', postcode: '1040', town: 'Villars-le-Terroir', lat: 46.6487, lon: 6.6407, rail: false }, contractPct: 80, seniority: 6, declared: { dependants: 2, plates: ['VD 482 117'] } },
+  { persona: 'couldSwitch', first: 'Léa', last: 'Favre', lang: 'fr', site: 'lausanne-hq', dept: 'HR', home: { address: 'Avenue de Marcelin 8', postcode: '1110', town: 'Morges', lat: 46.5121, lon: 6.4962, rail: true }, contractPct: 100, seniority: 9, declared: { plates: ['VD 230 541'] } },
+  { persona: 'reducedMobility', first: 'Marco', last: 'Bianchi', lang: 'it', site: 'lausanne-hq', dept: 'IT', home: { address: 'Chemin de Montelly 20', postcode: '1007', town: 'Lausanne', lat: 46.5165, lon: 6.6098, rail: true }, contractPct: 100, seniority: 4, declared: { reducedMobility: true, plates: ['VD 118 902'] } },
+  { persona: 'earlyShift', first: 'Camille', last: 'Rochat', lang: 'fr', site: 'lausanne-hq', dept: 'Finance', home: { address: 'Chemin des Vergers 4', postcode: '1063', town: 'Chapelle-sur-Moudon', lat: 46.6697, lon: 6.7341, rail: false }, contractPct: 100, seniority: 12, shift: 'early', declared: { plates: ['VD 123 456'] } },
+  { persona: 'carpool', first: 'Sofia', last: 'Martins', lang: 'fr', site: 'lausanne-hq', dept: 'R&D', home: { address: 'Rue du Bourg 5', postcode: '1040', town: 'Echallens', lat: 46.6418, lon: 6.6325, rail: false }, contractPct: 100, seniority: 5, declared: { carpoolPartnerIds: ['E-0006'], plates: ['VD 771 204'] } },
+  { persona: null, first: 'Léo', last: 'Barbey', lang: 'fr', site: 'lausanne-hq', dept: 'IT', home: { address: 'Chemin du Levant 11', postcode: '1040', town: 'Echallens', lat: 46.6372, lon: 6.6372, rail: false }, contractPct: 100, seniority: 3, declared: { carpoolPartnerIds: ['E-0005'], plates: ['VD 655 310'] } },
+  { persona: 'cyclist', first: 'Nina', last: 'Keller', lang: 'de', site: 'renens', dept: 'Sales', home: { address: 'Avenue du Château 12', postcode: '1008', town: 'Prilly', lat: 46.5331, lon: 6.6043, rail: true }, contractPct: 80, seniority: 2, declared: {} },
+];
+
+/** Names of the mockups, given to the next employees so the screens read the same. */
+const MOCKUP_NAMES: [string, string, Lang][] = [
+  ['Luc', 'Favre', 'fr'], ['Sara', 'Lopes', 'it'], ['Anne', 'Sauthier', 'fr'], ['Thomas', 'Girard', 'fr'], ['Aline', 'Python', 'fr'], ['Mélanie', 'Duc', 'fr'],
+  ['Hugo', 'Rey', 'fr'], ['Elena', 'Costa', 'it'], ['Nadia', 'Perret', 'fr'], ['Paul', 'Monod', 'fr'], ['Jonas', 'Weber', 'de'], ['Daniel', 'Morel', 'fr'], ['Marta', 'Pereira', 'it'],
+];
+
+const ascii = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+
+interface Sampler {
+  sample(rnd: () => number): { lat: number; lon: number; town: string; rail: boolean; noise: number };
+}
+
+function commuterSampler(grid: Grid, file: CommuterFile, communeName: string, site: LatLon, maxKm: number): Sampler {
+  const commuting = createCommuting(file, grid);
+  const k = file.names.indexOf(communeName);
+  if (k < 0) throw new Error(`no commune ${communeName}`);
+  let cell = -1;
+  for (let c = 0; c < grid.count; c++)
+    if (commuting.communeOf[c] === k) {
+      cell = c;
+      break;
+    }
+  const site95 = wgs84ToLv95(site.lat, site.lon);
+  const to = commuting.to(cell)!;
+  const cells: number[] = [];
+  const cum: number[] = [];
+  let total = 0;
+  for (let c = 0; c < grid.count; c++) {
+    const w = to.perCell[c]!;
+    if (!w) continue;
+    if (Math.hypot(grid.e[c]! - site95.e, grid.n[c]! - site95.n) > maxKm * 1000) continue;
+    total += w;
+    cells.push(c);
+    cum.push(total);
+  }
+  return {
+    sample(rnd) {
+      const x = rnd() * total;
+      let lo = 0;
+      let hi = cum.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cum[mid]! < x) lo = mid + 1;
+        else hi = mid;
+      }
+      const c = cells[lo]!;
+      const p = lv95ToWgs84(grid.e[c]! + (rnd() - 0.5) * 80, grid.n[c]! + (rnd() - 0.5) * 80);
+      const ci = commuting.communeOf[c]!;
+      const town = ci >= 0 ? file.names[ci]! : 'Lausanne';
+      return { lat: r5(p.lat), lon: r5(p.lon), town, rail: RAIL_TOWNS.has(town) || hash01(town) < 0.08, noise: hash01(`${c}`) };
+    },
+  };
+}
+
+interface People {
+  employees: Employee[];
+  places: Map<string, Place>;
+  personas: Record<PersonaId, string>;
+}
+
+function makeEmployees(count: number, seed: number, grid: Grid, commuters: CommuterFile): People {
+  const rnd = mulberry32(seed);
+  const samplers: Record<SiteKey, Sampler> = {
+    'lausanne-hq': commuterSampler(grid, commuters, 'Lausanne', SITES['lausanne-hq'], 40),
+    renens: commuterSampler(grid, commuters, 'Renens (VD)', SITES.renens, 40),
+  };
+  const employees: Employee[] = [];
+  const places = new Map<string, Place>();
+  const usedEmails = new Set<string>();
+  const email = (f: string, l: string) => {
+    let base = `${ascii(f)}.${ascii(l)}`;
+    let e = `${base}@demo-sa.ch`;
+    for (let i = 2; usedEmails.has(e); i++) e = `${base}${i}@demo-sa.ch`;
+    usedEmails.add(e);
+    return e;
+  };
+  const hired = (years: number, i: number) => `${2026 - years}-${pad(1 + (i % 12))}-01`;
+  const personas = {} as Record<PersonaId, string>;
+
+  for (let i = 1; i <= count; i++) {
+    const id = eid(i);
+    const pp = PERSONA_PEOPLE[i - 1];
+    if (pp) {
+      if (pp.persona) personas[pp.persona] = id;
+      const shiftWork = !!pp.shift;
+      employees.push({
+        id,
+        firstName: pp.first,
+        lastName: pp.last,
+        email: email(pp.first, pp.last),
+        language: pp.lang,
+        siteId: pp.site,
+        department: pp.dept,
+        costCentre: CC[pp.dept]!,
+        contractPct: pp.contractPct,
+        workPattern: { weekdays: pp.contractPct === 100 ? WEEK : ['mon', 'tue', 'thu', 'fri'], start: pp.shift === 'early' ? '06:00' : '08:00', end: pp.shift === 'early' ? '14:30' : '17:00', ...(pp.shift ? { shiftId: pp.shift } : {}) },
+        home: { address: pp.home.address, postcode: pp.home.postcode, town: pp.home.town, location: { lat: pp.home.lat, lon: pp.home.lon }, quality: 'exact', geocoder: 'synthetic' },
+        hr: { grade: `G${6 + (i % 4)}`, seniorityYears: pp.seniority, hiredOn: hired(pp.seniority, i), onCall: false, shiftWork, companyCar: false },
+        declared: pp.declared,
+        ...(pp.persona ? { persona: pp.persona } : {}),
+      });
+      places.set(id, { lat: pp.home.lat, lon: pp.home.lon, town: pp.home.town, rail: pp.home.rail, noise: hash01(id) });
+      continue;
+    }
+    const site: SiteKey = rnd() < 0.79 ? 'lausanne-hq' : 'renens';
+    const mock = MOCKUP_NAMES[i - PERSONA_PEOPLE.length - 1];
+    let lang: Lang = rnd() < 0.76 ? 'fr' : rnd() < 0.5 ? 'de' : rnd() < 0.6 ? 'it' : 'en';
+    let first = pick(rnd, FIRST[lang]);
+    let last = pick(rnd, LAST[lang]);
+    if (mock) [first, last, lang] = mock;
+    let dept: string;
+    if (site === 'renens') dept = rnd() < 0.6 ? 'Logistics' : rnd() < 0.6 ? 'Operations' : 'Sales';
+    else {
+      const x = rnd();
+      let acc = 0;
+      dept = DEPTS_HQ[DEPTS_HQ.length - 1]!;
+      for (let k = 0; k < DEPTS_HQ.length; k++) {
+        acc += DEPT_WEIGHTS_HQ[k]!;
+        if (x < acc) {
+          dept = DEPTS_HQ[k]!;
+          break;
+        }
+      }
+    }
+    if (mock && first === 'Jonas') dept = 'Logistics';
+    if (mock && first === 'Daniel') dept = 'Operations';
+    const contractPct = pick(rnd, [100, 100, 100, 100, 100, 100, 80, 80, 80, 60, 50, 40]);
+    const days: Weekday[] = contractPct >= 100 ? WEEK : contractPct >= 80 ? WEEK.filter((d) => d !== (rnd() < 0.5 ? 'wed' : 'fri')) : contractPct >= 60 ? ['mon', 'tue', 'thu'] : ['tue', 'wed'];
+    const shift: 'early' | 'late' | 'night' | undefined =
+      dept === 'Logistics' ? pick(rnd, ['early', 'early', 'late', 'night'] as const) : dept === 'Operations' && rnd() < 0.3 ? 'early' : mock && first === 'Luc' ? 'night' : undefined;
+    const startOffice = pick(rnd, ['07:30', '08:00', '08:00', '08:30', '09:00']);
+    const start = shift === 'early' ? '06:00' : shift === 'late' ? '14:00' : shift === 'night' ? '04:30' : startOffice;
+    const end = shift === 'early' ? '14:30' : shift === 'late' ? '22:30' : shift === 'night' ? '13:00' : hhmm(toMin(startOffice) + 540);
+    const seniority = Math.floor(Math.pow(rnd(), 1.6) * 30);
+    const h = samplers[site].sample(rnd);
+    const q = rnd();
+    const quality = i === 158 || i === 890 ? 'failed' : i === 412 || i === 1103 || i === 631 ? 'locality' : q < 0.93 ? 'exact' : q < 0.985 ? 'street' : q < 0.995 ? 'locality' : 'failed';
+    const town = h.town.replace(' (VD)', '');
+    const number = 1 + Math.floor(rnd() * 40);
+    const address = quality === 'locality' ? `${pick(rnd, STREETS)}, ${town}` : quality === 'failed' ? (rnd() < 0.5 ? `c/o ${pick(rnd, LAST.fr)}, ${pick(rnd, STREETS)} ${number}` : `${pick(rnd, STREETS)} ${number}`) : `${pick(rnd, STREETS)} ${number}`;
+    const plates = rnd() < 0.72 ? [`VD ${100 + Math.floor(rnd() * 899)} ${100 + Math.floor(rnd() * 899)}`] : undefined;
+    const dependants = rnd() < 0.3 ? 1 + Math.floor(rnd() * 3) : undefined;
+    const reduced = rnd() < 0.008 || (mock && first === 'Anne') ? true : undefined;
+    employees.push({
+      id,
+      firstName: first,
+      lastName: last,
+      email: email(first, last),
+      language: lang,
+      siteId: site,
+      department: dept,
+      costCentre: CC[dept]!,
+      contractPct,
+      workPattern: { weekdays: days, start, end, ...(shift ? { shiftId: shift } : {}) },
+      home: {
+        address,
+        postcode: quality === 'failed' ? '' : (POSTCODES[h.town] ?? ''),
+        town: quality === 'failed' && rnd() < 0.5 ? '' : town,
+        ...(quality === 'failed' ? {} : { location: { lat: h.lat, lon: h.lon } }),
+        quality,
+        geocoder: 'synthetic',
+      },
+      hr: { grade: `G${3 + Math.floor(rnd() * 10)}`, seniorityYears: seniority, hiredOn: hired(seniority, i), onCall: dept === 'IT' && rnd() < 0.15, shiftWork: !!shift, companyCar: dept === 'Sales' && rnd() < 0.12 },
+      declared: { ...(dependants ? { dependants } : {}), ...(plates ? { plates } : {}), ...(reduced ? { reducedMobility: true } : {}) },
+    });
+    if (quality !== 'failed') places.set(id, { lat: h.lat, lon: h.lon, town: h.town, rail: h.rail, noise: h.noise });
+  }
+  return { employees, places, personas };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Commutes, hectares, trips, comparisons
+// ---------------------------------------------------------------------------------------------
+
+function arrivalOf(emp: Employee): { from: string; to: string } {
+  const s = toMin(emp.workPattern.start);
+  // Shift staff must be on site 15 minutes before the start (changing room).
+  const by = emp.workPattern.shiftId ? s - 15 : s;
+  return { from: hhmm(by - 30), to: hhmm(by) };
+}
+
+function makeCommutes(people: People): { records: CommuteRecord[]; models: Map<string, ModelOut> } {
+  const records: CommuteRecord[] = [];
+  const models = new Map<string, ModelOut>();
+  for (const emp of people.employees) {
+    const place = people.places.get(emp.id);
+    if (!place) continue;
+    const m = commuteModel(place, emp.siteId as SiteKey, emp.contractPct, arrivalOf(emp));
+    const rec = m.record;
+    switch (emp.persona) {
+      case 'badPt':
+        setFigures(rec, { pt: { minutes: 74, changes: 1, yearlyChf: 1480 }, car: { minutes: 26 }, ebike: { minutes: 58 }, parkRail: { minutes: 52 } }, { segment: 'noAlternative', bikeClimbHomeM: 340, firstPtArrival: '06:40' });
+        rec.parkRail = { station: 'Echallens', driveMin: 12, location: { lat: 46.6395, lon: 6.6339 } };
+        break;
+      case 'couldSwitch':
+        setFigures(rec, { pt: { minutes: 27, changes: 0 }, car: { minutes: 24 } }, { segment: 'goodPt', firstPtArrival: '05:31' });
+        break;
+      case 'earlyShift':
+        setFigures(rec, { pt: { minutes: 52, changes: 2 }, car: { minutes: 28 } }, { segment: 'goodPt', firstPtArrival: '06:41' });
+        break;
+      case 'carpool':
+        setFigures(rec, { pt: { minutes: 58, changes: 1 }, car: { minutes: 25 } }, { segment: 'noAlternative' });
+        break;
+      case 'cyclist':
+        setFigures(rec, { bike: { minutes: 14 }, ebike: { minutes: 11 } }, { segment: 'cycling' });
+        break;
+    }
+    records.push({ employeeId: emp.id, ...rec });
+    models.set(emp.id, m);
+  }
+  return { records, models };
+}
+
+function makeHectares(grid: Grid, siteId: SiteKey, radiusKm: number): HectaresFile {
+  const site = SITES[siteId];
+  const s95 = wgs84ToLv95(site.lat, site.lon);
+  const out: HectaresFile = {
+    ...header('Synthetic: same commute model as commutes.json applied to each inhabited hectare. W1 replaces it with a Prism field.'),
+    siteId,
+    arrivalWindow: { from: '07:30', to: '08:00' },
+    cellM: 100,
+    radiusKm,
+    e: [],
+    n: [],
+    residents: [],
+    pt: [],
+    car: [],
+    bike: [],
+    ebike: [],
+    parkRail: [],
+    zones: [],
+    passChf: [],
+    parks: STATIONS.filter((s) => km(s, site) < radiusKm).map((s, i) => ({ id: `prail-${ascii(s.name)}`, name: `P+Rail ${s.name}`, lat: s.lat, lon: s.lon, kind: 'parkRail' as const, spaces: 20 + ((i * 37) % 120), savesMin: 5 + ((i * 7) % 15) })),
+  };
+  for (let c = 0; c < grid.count; c++) {
+    if (!grid.res[c]) continue;
+    const de = grid.e[c]! - s95.e;
+    const dn = grid.n[c]! - s95.n;
+    if (de * de + dn * dn > radiusKm * radiusKm * 1e6) continue;
+    const p = lv95ToWgs84(grid.e[c]!, grid.n[c]!);
+    const noise = hash01(`${c}`);
+    // Rail access for a hectare: near one of the stations, or in the city.
+    const st = nearestStation(p);
+    const rail = km(p, st) < 1.5 || Math.hypot(de, dn) < 4000 || noise < 0.15;
+    const m = commuteModel({ ...p, town: '', rail, noise }, siteId, 100, { from: '07:30', to: '08:00' });
+    out.e.push(Math.round(grid.e[c]!));
+    out.n.push(Math.round(grid.n[c]!));
+    out.residents.push(grid.res[c]!);
+    out.pt.push(m.record.modes.pt!.minutes);
+    out.car.push(m.record.modes.car!.minutes);
+    out.bike.push(m.record.modes.bike?.minutes ?? -1);
+    out.ebike.push(m.record.modes.ebike?.minutes ?? -1);
+    out.parkRail.push(m.record.modes.parkRail?.minutes ?? -1);
+    out.zones.push(m.zones);
+    out.passChf.push(passChf(m.zones));
+  }
+  return out;
+}
+
+const iso = (date: string, min: number) => `${date}T${hhmm(min)}:00+01:00`;
+
+function tripFrom(date: string, startMin: number, legs: { mode: LegMode; min: number; from: string; to: string; line?: string }[], fromLL: LatLon, toLL: LatLon, id: string, delayMin = 0): Trip {
+  let t = startMin;
+  const out: TripLeg[] = [];
+  const n = legs.length;
+  legs.forEach((l, i) => {
+    const a = { lat: r5(fromLL.lat + ((toLL.lat - fromLL.lat) * i) / n), lon: r5(fromLL.lon + ((toLL.lon - fromLL.lon) * i) / n) };
+    const b = { lat: r5(fromLL.lat + ((toLL.lat - fromLL.lat) * (i + 1)) / n), lon: r5(fromLL.lon + ((toLL.lon - fromLL.lon) * (i + 1)) / n) };
+    const transit = l.mode !== 'walk' && l.mode !== 'car' && l.mode !== 'bike' && l.mode !== 'ebike';
+    const delay = transit && l.mode === 'rail' ? delayMin : 0;
+    out.push({
+      mode: l.mode,
+      from: { name: l.from, ...a, ...(transit ? { platform: l.mode === 'rail' ? String(1 + (i % 4)) : 'A' } : {}) },
+      to: { name: l.to, ...b },
+      departure: iso(date, t + delay),
+      arrival: iso(date, t + l.min + delay),
+      scheduledDeparture: iso(date, t),
+      scheduledArrival: iso(date, t + l.min),
+      durationMin: l.min,
+      distanceM: Math.round(km(a, b) * 1000),
+      realTime: transit,
+      ...(l.line ? { line: { name: l.line, category: l.mode === 'rail' ? l.line.replace(/\d+/g, '') || 'S' : 'B', operator: l.mode === 'rail' ? 'SBB' : 'tl' } } : {}),
+      ...(transit && l.mode === 'rail' ? { occupancy: 'low' as const } : {}),
+      ...(l.mode === 'car' ? { geometry: [[fromLL.lon, fromLL.lat], [toLL.lon, toLL.lat]] as [number, number][] } : {}),
+    });
+    t += l.min;
+  });
+  const dur = t - startMin;
+  return { id, departure: out[0]!.departure, arrival: out[out.length - 1]!.arrival, durationMin: dur, changes: Math.max(0, out.filter((l) => l.mode !== 'walk' && l.mode !== 'car').length - 1), legs: out };
+}
+
+function makeTrip(emp: Employee, rec: CommuteRecord, model: ModelOut, persona: PersonaId, date: string, companyFile: CompanyFile): TripFile {
+  const site = companyFile.sites.find((s) => s.id === emp.siteId)!;
+  const home = emp.home.location!;
+  const by = toMin(rec.arrivalWindow.to);
+  // Scale the model's legs so they add up to the record's PT time.
+  const total = model.ptLegs.reduce((s, l) => s + l.min, 0);
+  const k = rec.modes.pt!.minutes / total;
+  const legs = model.ptLegs.map((l) => ({ ...l, min: Math.max(1, Math.round(l.min * k)) }));
+  const ptDur = legs.reduce((s, l) => s + l.min, 0);
+  const trips = [0, 1, 2].map((j) => tripFrom(date, by - ptDur - 2 - (2 - j) * 30, legs, home, site.location, `${emp.id}-${date}-pt-${j}`, date === '2026-12-09' && j === 2 ? 2 : 0));
+  const car = tripFrom(date, by - rec.modes.car!.minutes - 4, [{ mode: 'car', min: rec.modes.car!.minutes, from: emp.home.address, to: site.name }], home, site.location, `${emp.id}-${date}-car`);
+  const answer: TripsAnswer = { now: `${date}T06:00:00+01:00`, trips, direct: [car] };
+  return { ...header('Synthetic trip: model legs, not a timetable.'), persona, employeeId: emp.id, date, query: { from: home, to: site.location, time: `${date}T${rec.arrivalWindow.to}`, arriveBy: true }, answer };
+}
+
+function makePareto(emp: Employee, rec: CommuteRecord, model: ModelOut, persona: PersonaId, companyFile: CompanyFile): ParetoFile {
+  const site = companyFile.sites.find((s) => s.id === emp.siteId)!;
+  const home = emp.home.location!;
+  const days = yearlyDays(emp.contractPct);
+  const kinds: [CommuteMode, OptionKind, string][] = [
+    ['pt', 'transit', `${emp.home.town} → ${site.name}`],
+    ['car', 'car', `By car to ${site.name}`],
+    ['parkRail', 'parkRail', `P+Rail ${rec.parkRail?.station ?? ''}`],
+    ['ebike', 'ebike', 'E-bike'],
+    ['bike', 'bike', 'Bike'],
+    ['walk', 'walk', 'On foot'],
+  ];
+  const carCo2 = rec.modes.car!.co2KgPerYear;
+  const options: CommuteOption[] = [];
+  for (const [mode, kind, title] of kinds) {
+    const f = rec.modes[mode];
+    if (!f) continue;
+    const by = toMin(rec.arrivalWindow.to);
+    const legsIn = mode === 'pt' ? model.ptLegs : [{ mode: (mode === 'parkRail' ? 'car' : mode === 'ebike' ? 'ebike' : mode) as LegMode, min: f.minutes, from: emp.home.address, to: site.name }];
+    const trip = tripFrom(GENERATED_AT.slice(0, 10), by - f.minutes, legsIn, home, site.location, `p-${mode}`);
+    const legs: Leg[] = trip.legs.map((l) => ({ mode: l.mode, from: { name: l.from.name, lat: l.from.lat, lon: l.from.lon }, to: { name: l.to.name, lat: l.to.lat, lon: l.to.lon }, departure: l.departure, arrival: l.arrival, durationMin: l.durationMin, distanceM: l.distanceM, ...(l.line ? { line: l.line } : {}) }));
+    const itinerary: Itinerary = { departure: trip.departure, arrival: trip.arrival, durationMin: f.minutes, changes: f.changes, legs };
+    const isPt = mode === 'pt' || mode === 'parkRail';
+    const passY = mode === 'pt' ? f.yearlyChf : mode === 'parkRail' ? passChf(zonesFor(km(rec.parkRail!.location, site.location))) : 0;
+    options.push({
+      id: `opt-${mode}`,
+      kind,
+      title,
+      itinerary,
+      durationMin: f.minutes,
+      changes: f.changes,
+      ...(isPt ? { departuresInWindow: 2 + Math.round(model.record.homeKm < 10 ? 4 : 1) } : {}),
+      ticketGroup: `${kind}||`,
+      kmByMode: { [mode === 'pt' ? 'rail' : mode === 'parkRail' ? 'car' : mode]: f.km },
+      cost: {
+        yearly: f.yearlyChf,
+        products: isPt ? [{ kind: 'zonePassYearly', yearly: passY, components: [{ key: 'mobilis.annual', params: { zones: model.zones }, yearly: passY, provenance: 'estimated' }], provenance: 'estimated', network: 'Mobilis' }] : [],
+        extras: f.yearlyChf - passY > 0 ? [{ key: mode === 'car' ? 'car.running' : mode === 'parkRail' ? 'parking.prail.year' : 'bike.running', yearly: Math.round(f.yearlyChf - passY), provenance: 'estimated' }] : [],
+        provenance: 'estimated',
+      },
+      co2KgPerYear: f.co2KgPerYear,
+      ...(mode !== 'car' ? { co2SavedKgPerYear: carCo2 - f.co2KgPerYear } : {}),
+      hoursPerYear: Math.round((f.minutes * 2 * days) / 60),
+      ...(mode === 'parkRail' && rec.parkRail ? { access: { id: `prail-${ascii(rec.parkRail.station)}`, name: rec.parkRail.station, kind: 'parkRail', ...rec.parkRail.location } } : {}),
+    });
+  }
+  const by = (f: (o: CommuteOption) => number) => options.slice().sort((a, b) => f(a) - f(b))[0]!.id;
+  const result: CompareResult = {
+    options,
+    leftOut: [],
+    verdict: { cheapest: by((o) => o.cost.yearly), fastest: by((o) => o.durationMin), greenest: by((o) => o.co2KgPerYear), costPerHourSaved: {} },
+    stamp: { generatedAt: GENERATED_AT, data: { engine: VERSION }, rules: PARETO_RULES, tripsPerYear: days * 2, workingDaysPerYear: days },
+  };
+  return { ...header('Synthetic comparison: model figures, not the engine.'), persona, employeeId: emp.id, result };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Seed: grants, the 2027 round, inbox requests, bookings, releases, survey
+// ---------------------------------------------------------------------------------------------
+
+function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile, seed: number): SeedFile {
+  const rnd = mulberry32(seed + 1);
+  const byId = new Map(people.employees.map((e) => [e.id, e]));
+  const rec = new Map(records.map((r) => [r.employeeId, r]));
+  const P = people.personas;
+  const grants: Grant[] = [];
+  const requests: ParkingRequest[] = [];
+  let gN = 0;
+  let rN = 0;
+  const gid = () => `G-${pad(++gN, 5)}`;
+  const rid = () => `R-${pad(++rN, 5)}`;
+  const at = (date: string, time = '09:00') => `${date}T${time}:00+01:00`;
+  const req = (r: Omit<ParkingRequest, 'id' | 'declared' | 'proofs' | 'inbox' | 'history'> & Partial<ParkingRequest>): ParkingRequest => {
+    const full: ParkingRequest = { id: rid(), declared: {}, proofs: [], inbox: [], history: [{ at: r.createdAt, by: r.employeeId, kind: 'created', status: r.status }], ...r };
+    requests.push(full);
+    return full;
+  };
+  const shiftGap = (e: Employee, r: CommuteRecord) => (r.firstPtArrival && e.workPattern.shiftId ? toMin(r.firstPtArrival) - (toMin(e.workPattern.start) - 15) : 0);
+
+  // 2026 holders: yearly permits by PT/car ratio per car park, then subsidies and budgets.
+  const holders = new Set<string>();
+  const permit2026 = (e: Employee, carParkId: string, poolId: string, space?: string) => {
+    const r = req({ employeeId: e.id, offerId: 'yearly-permit', status: 'granted', createdAt: at('2025-10-12'), period: { from: '2026-01-01', to: '2026-12-31' }, carParkId });
+    grants.push({ id: gid(), requestId: r.id, employeeId: e.id, offerId: 'yearly-permit', kind: 'permit', carParkId, poolId, ...(space ? { space } : {}), from: '2026-01-01', to: '2026-12-31', priceChf: company.offers[0]!.price!.byCarPark![carParkId] });
+    holders.add(e.id);
+  };
+  const ranked = (siteId: string) =>
+    people.employees
+      .filter((e) => e.siteId === siteId && rec.has(e.id) && !e.hr.companyCar && e.declared.plates && rec.get(e.id)!.homeKm > 3)
+      .sort((a, b) => rec.get(b.id)!.ptCarRatio + shiftGap(b, rec.get(b.id)!) / 30 - (rec.get(a.id)!.ptCarRatio + shiftGap(a, rec.get(a.id)!) / 30));
+  for (const id of [P.badPt, P.couldSwitch, P.earlyShift]) permit2026(byId.get(id)!, 'lhq-garage', 'lhq-garage-yearly', id === P.badPt ? '-2/105' : undefined);
+  permit2026(byId.get(P.reducedMobility)!, 'lhq-garage', 'lhq-garage-reducedMobility', '-1/003');
+  for (const e of ranked('lausanne-hq')) {
+    if ([...holders].filter((h) => byId.get(h)!.siteId === 'lausanne-hq').length >= 240) break;
+    if (!holders.has(e.id) && e.id !== 'E-0005' && e.id !== 'E-0006') permit2026(e, 'lhq-garage', e.declared.reducedMobility ? 'lhq-garage-reducedMobility' : 'lhq-garage-yearly');
+  }
+  let ren = 0;
+  for (const e of ranked('renens')) {
+    if (ren >= 60) break;
+    if (holders.has(e.id)) continue;
+    permit2026(e, ren < 40 ? 'renens-lot' : 'prail-renens', ren < 40 ? 'renens-lot-yearly' : 'prail-renens-yearly');
+    ren++;
+  }
+  // PT subsidies for people with good PT and no permit; budgets; bike subsidies.
+  let pt = 0;
+  let budget = 0;
+  let bike = 0;
+  for (const e of people.employees) {
+    const r = rec.get(e.id);
+    if (!r || holders.has(e.id) || e.persona === 'carpool' || e.id === 'E-0006') continue;
+    if (e.persona === 'cyclist' || (r.segment === 'cycling' && bike < 150 && rnd() < 0.4)) {
+      const q = req({ employeeId: e.id, offerId: 'bike-subsidy', status: 'granted', createdAt: at('2025-04-02') });
+      grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'bike-subsidy', kind: 'subsidy', from: '2025-04-02', to: '2028-04-01', subsidyChf: 600 });
+      bike++;
+      continue;
+    }
+    if (r.segment === 'goodPt' && pt < 210 && rnd() < 0.5) {
+      const q = req({ employeeId: e.id, offerId: 'pt-subsidy', status: 'granted', createdAt: at('2025-12-04') });
+      grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'pt-subsidy', kind: 'subsidy', from: '2026-01-01', to: '2026-12-31', subsidyChf: Math.min(600, Math.round(r.modes.pt!.yearlyChf / 2)) });
+      pt++;
+    } else if (budget < 40 && rnd() < 0.08) {
+      const q = req({ employeeId: e.id, offerId: 'mobility-budget', status: 'granted', createdAt: at('2025-11-20') });
+      grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'mobility-budget', kind: 'budget', from: '2026-01-01', to: '2026-12-31', subsidyChf: 1000 });
+      budget++;
+    }
+  }
+
+  // The yearly round 2027 at Lausanne HQ: requests from eligible people, a naive tier pass so the
+  // screens have a result (W2 writes the real one; this is not it).
+  const policy = company.roundPolicies[0]!;
+  const round: Round = {
+    id: 'round-yearly-2027-lhq',
+    kind: 'yearly',
+    offerId: 'yearly-permit',
+    name: { fr: 'Abonnements annuels 2027, garage Lausanne HQ', en: 'Yearly permits 2027, Lausanne HQ garage' },
+    carParkIds: ['lhq-garage'],
+    opensAt: at('2026-10-01', '00:00'),
+    closesAt: at('2026-10-31', '23:59'),
+    runsAt: at('2026-11-15', '06:00'),
+    covers: { from: '2027-01-01', to: '2027-12-31' },
+    status: 'simulated',
+    policy,
+    capacity: 240,
+    overrides: [],
+  };
+  const candidates = people.employees.filter((e) => {
+    const r = rec.get(e.id);
+    if (!r || e.siteId !== 'lausanne-hq' || e.hr.companyCar) return false;
+    if (e.persona === 'couldSwitch' || e.persona === 'reducedMobility') return true;
+    return (r.homeKm > 3 || r.modes.pt!.minutes > 25) && (r.ptCarRatio >= 1.3 || shiftGap(e, r) > 0 || !!e.declared.reducedMobility);
+  });
+  const roundReqs = new Map<string, ParkingRequest>();
+  for (const e of candidates) {
+    const crew = e.declared.carpoolPartnerIds;
+    roundReqs.set(e.id, req({ employeeId: e.id, offerId: 'yearly-permit', status: 'submitted', createdAt: at(`2026-10-${pad(1 + Math.floor(rnd() * 30))}`, '10:15'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', roundId: round.id, declared: e.declared, ...(crew ? { carpool: { partners: crew.map((p) => ({ employeeId: p, confirmed: true })) } } : {}), ...(e.declared.plates ? { plate: e.declared.plates[0] } : {}) }));
+  }
+  const tierOf = (e: Employee, r: CommuteRecord): number => {
+    if (e.declared.reducedMobility) return 0;
+    if (shiftGap(e, r) > 0 && e.persona !== 'earlyShift') return 1;
+    if (e.declared.carpoolPartnerIds?.length) return 2;
+    if (r.ptCarRatio >= 2 || r.modes.pt!.minutes > 60) return 3;
+    if (r.ptCarRatio >= 1.5 && r.ptCarRatio < 2 && (e.declared.dependants ?? 0) > 0) return 4;
+    return -1;
+  };
+  const keyOf = (t: number, e: Employee, r: CommuteRecord): number => (t === 1 ? shiftGap(e, r) : t === 4 ? r.modes.pt!.minutes : r.ptCarRatio);
+  const groups: Employee[][] = policy.tiers.map(() => []);
+  const waitlist: Employee[] = [];
+  for (const e of candidates) {
+    const t = tierOf(e, rec.get(e.id)!);
+    if (t < 0) waitlist.push(e);
+    else groups[t]!.push(e);
+  }
+  let left = round.capacity;
+  const tiers: TierResult[] = [];
+  const placements = new Map<string, Placement>();
+  const sentence = (en: string, fr: string) => ({ en, fr });
+  groups.forEach((g, t) => {
+    const tier = policy.tiers[t]!;
+    g.sort((a, b) => keyOf(t, b, rec.get(b.id)!) - keyOf(t, a, rec.get(a.id)!) || b.hr.seniorityYears - a.hr.seniorityYears);
+    let granted = 0;
+    const ps: Placement[] = g.map((e, i) => {
+      const own = t === 0;
+      const ok = own || left > 0;
+      if (ok) {
+        granted++;
+        if (!own) left--;
+      }
+      const r = rec.get(e.id)!;
+      const k = keyOf(t, e, r);
+      const p: Placement = {
+        employeeId: e.id,
+        requestId: roundReqs.get(e.id)!.id,
+        tierId: tier.id,
+        rank: i + 1,
+        key: t === 1 || t === 4 ? `${k} min` : t === 0 ? 'card checked' : r2(k).toFixed(2),
+        granted: ok,
+        ...(ok ? { poolId: own ? 'lhq-garage-reducedMobility' : t === 2 ? 'lhq-garage-carpool' : 'lhq-garage-yearly', carParkId: 'lhq-garage' } : {}),
+        sentence: ok
+          ? sentence(`Granted: by PT you need ${r.modes.pt!.minutes} min vs ${r.modes.car!.minutes} by car (ratio ${r.ptCarRatio.toFixed(1)}). Tier ${t + 1}, rank ${i + 1}.`, `Accordé : en TP il vous faut ${r.modes.pt!.minutes} min contre ${r.modes.car!.minutes} en voiture (rapport ${r.ptCarRatio.toFixed(1)}). Palier ${t + 1}, rang ${i + 1}.`)
+          : sentence(`You are in tier ${t + 1}, rank ${i + 1}; the spaces ran out in this tier.`, `Vous êtes au palier ${t + 1}, rang ${i + 1} ; les places ont manqué dans ce palier.`),
+      };
+      placements.set(e.id, p);
+      return p;
+    });
+    const lastGranted = ps.filter((p) => p.granted).length;
+    tiers.push({ tierId: tier.id, candidates: g.length, granted, cutOffRank: lastGranted > 0 && lastGranted < g.length ? lastGranted : null, placements: ps });
+  });
+  // Cut-off sentence on the not granted of the tier where spaces ran out.
+  for (const tr of tiers)
+    if (tr.cutOffRank !== null)
+      for (const p of tr.placements)
+        if (!p.granted) {
+          const n = policy.tiers.findIndex((x) => x.id === tr.tierId) + 1;
+          p.sentence = sentence(`You are in tier ${n}, rank ${p.rank}, the cut-off was rank ${tr.cutOffRank}.`, `Vous êtes au palier ${n}, rang ${p.rank}, la limite était le rang ${tr.cutOffRank}.`);
+        }
+  const notGranted = [...tiers.flatMap((t) => t.placements.filter((p) => !p.granted).map((p) => byId.get(p.employeeId)!)), ...waitlist.sort((a, b) => rec.get(b.id)!.ptCarRatio - rec.get(a.id)!.ptCarRatio)];
+  const wl: Placement[] = notGranted.map((e, i) => {
+    const p = placements.get(e.id);
+    const w: Placement = {
+      employeeId: e.id,
+      requestId: roundReqs.get(e.id)!.id,
+      tierId: null,
+      rank: i + 1,
+      key: p ? `tier ${policy.tiers.findIndex((x) => x.id === p.tierId) + 1}` : rec.get(e.id)!.ptCarRatio.toFixed(2),
+      granted: false,
+      sentence: sentence(`You are number ${i + 1} on the waitlist.`, `Vous êtes numéro ${i + 1} sur la liste d'attente.`),
+      ...(p?.tierId ? { fellFrom: [p.tierId] } : {}),
+    };
+    if (!p) placements.set(e.id, w);
+    return w;
+  });
+  round.result = {
+    roundId: round.id,
+    ranAt: at('2026-11-15', '06:00'),
+    capacity: round.capacity,
+    ownPools: { 'lhq-garage-reducedMobility': tiers[0]!.granted },
+    tiers,
+    waitlist: wl,
+    lottery: { seed: policy.lotterySeed, draws: [] },
+  };
+  for (const [empId, r] of roundReqs) {
+    const p = placements.get(empId);
+    if (!p) continue;
+    r.placement = p;
+    r.status = p.granted ? 'granted' : 'waitlisted';
+    r.history.push({ at: round.result.ranAt, by: 'system', kind: 'placed', status: r.status, text: p.sentence.en });
+  }
+
+  // Inbox: the cards of the mockup (A1), on the personas and the mockup names.
+  const named = (first: string, last: string) => people.employees.find((e) => e.firstName === first && e.lastName === last);
+  const camille = roundReqs.get(P.earlyShift);
+  if (camille) {
+    camille.status = 'needsCheck';
+    camille.inbox = ['appeal'];
+    camille.dueOn = '2026-12-12';
+    camille.appeal = { at: at('2026-12-02', '18:40'), text: 'My shift starts at 06:00 and I must be in the changing room at 05:45. The first bus from my village reaches Moudon at 05:52, so I cannot take public transport.', proofs: [{ id: 'P-1', kind: 'shiftSchedule', fileName: 'shift_schedule_2027.pdf', uploadedAt: at('2026-12-02', '18:40') }] };
+    camille.history.push({ at: camille.appeal.at, by: P.earlyShift, kind: 'appealed', status: 'needsCheck' });
+  }
+  req({ employeeId: P.reducedMobility, offerId: 'yearly-permit', status: 'needsCheck', createdAt: at('2026-12-01', '11:05'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', declared: { reducedMobility: true }, proofs: [{ id: 'P-2', kind: 'disabilityCard', fileName: 'carte_handicap.jpg', uploadedAt: at('2026-12-01', '11:05') }], inbox: ['proofToCheck'], dueOn: '2026-12-10' });
+  const jonas = named('Jonas', 'Weber');
+  if (jonas) req({ employeeId: jonas.id, offerId: 'yearly-permit', status: 'needsCheck', createdAt: at('2026-12-03'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'renens-lot', inbox: ['addressFailed'], dueOn: '2026-12-11' });
+  req({ employeeId: P.carpool, offerId: 'carpool', status: 'needsCheck', createdAt: at('2026-12-05', '08:20'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', carpool: { partners: [{ employeeId: 'E-0006', confirmed: false }] }, inbox: ['carpoolPartner'], dueOn: '2026-12-19', plate: 'VD 771 204' });
+  req({ employeeId: P.cyclist, offerId: 'bike-subsidy', status: 'needsCheck', createdAt: at('2026-12-08', '19:02'), proofs: [{ id: 'P-3', kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: at('2026-12-08', '19:02') }], inbox: ['proofToCheck'], dueOn: '2026-12-16' });
+  const daniel = named('Daniel', 'Morel');
+  if (daniel) req({ employeeId: daniel.id, offerId: 'occasional', status: 'needsCheck', createdAt: at('2026-12-08', '16:30'), dates: ['2026-12-10', '2026-12-11', '2026-12-12'], part: 'full', carParkId: 'renens-lot', inbox: ['quota'], dueOn: '2026-12-10' });
+  const spot = people.employees.filter((e) => grants.some((g) => g.employeeId === e.id && g.offerId === 'pt-subsidy')).slice(0, 3);
+  for (const e of spot) req({ employeeId: e.id, offerId: 'pt-subsidy', status: 'granted', createdAt: at('2026-12-06'), period: { from: '2027-01-01', to: '2027-12-31' }, proofs: [{ id: `P-${e.id}`, kind: 'ptReceipt', fileName: 'abonnement_2027.pdf', uploadedAt: at('2026-12-06') }], inbox: ['spotCheck'], dueOn: '2026-12-15' });
+  // Ties at the cut-off of tier 4.
+  const t4 = tiers[3];
+  if (t4 && t4.cutOffRank) for (const p of t4.placements.filter((p) => Math.abs(p.rank - t4.cutOffRank!) <= 1).slice(0, 2)) {
+    const r = requests.find((q) => q.id === p.requestId)!;
+    r.inbox = ['tieAtCutOff'];
+    r.dueOn = '2026-12-12';
+  }
+
+  // Daily round for tomorrow: occasional requests collect until 15:00.
+  const daily: Round = {
+    id: 'round-daily-2026-12-10',
+    kind: 'daily',
+    offerId: 'occasional',
+    name: { fr: 'Tour quotidien, mercredi 10 décembre', en: 'Daily round, Wed 10 Dec' },
+    carParkIds: ['lhq-garage'],
+    opensAt: at('2026-12-01', '00:00'),
+    closesAt: at('2026-12-09', '15:00'),
+    runsAt: at('2026-12-09', '15:00'),
+    covers: { from: '2026-12-10', to: '2026-12-10' },
+    status: 'open',
+    policy: company.roundPolicies[1]!,
+    capacity: 22,
+    overrides: [],
+  };
+  const nonHolders = people.employees.filter((e) => e.siteId === 'lausanne-hq' && !holders.has(e.id) && e.declared.plates && rec.has(e.id));
+  for (let i = 0; i < 38; i++) {
+    const e = nonHolders[(i * 7) % nonHolders.length]!;
+    req({ employeeId: e.id, offerId: 'occasional', status: 'submitted', createdAt: at(`2026-12-0${1 + (i % 9)}`, `1${i % 10}:${pad((i * 13) % 60)}`), dates: ['2026-12-10'], part: i % 6 === 0 ? 'am' : 'full', carParkId: 'lhq-garage', roundId: daily.id });
+  }
+
+  // Bookings and releases: working days of December up to the 19th.
+  const bookings: Booking[] = [];
+  const releases: Release[] = [];
+  let bN = 0;
+  let lN = 0;
+  const permitGrants = grants.filter((g) => g.kind === 'permit');
+  for (const date of workingDays('2026-12-01', '2026-12-19')) {
+    const past = date < TODAY;
+    const rel: Release[] = [];
+    for (const g of permitGrants) {
+      const persona = byId.get(g.employeeId)!.persona;
+      const releasesToday = persona === 'badPt' ? date === '2026-12-09' || date === '2026-12-17' : persona ? false : hash01(`${g.id}${date}`) < 0.07;
+      if (!releasesToday) continue;
+      const r: Release = { id: `L-${pad(++lN, 5)}`, grantId: g.id, employeeId: g.employeeId, carParkId: g.carParkId!, date, part: 'full', createdAt: at(date === '2026-12-09' ? '2026-12-08' : date, '18:00') };
+      releases.push(r);
+      rel.push(r);
+    }
+    for (const [carParkId, n, pool] of [['lhq-garage', date <= '2026-12-10' ? 50 : 30 + Math.floor(hash01(date) * 15), 'lhq-garage-occasional'], ['renens-lot', 14, 'renens-lot-occasional']] as const) {
+      const site = carParkId === 'lhq-garage' ? 'lausanne-hq' : 'renens';
+      const pool2 = people.employees.filter((e) => e.siteId === site && !holders.has(e.id) && e.declared.plates && rec.has(e.id));
+      const relHere = rel.filter((r) => r.carParkId === carParkId);
+      const total = n + Math.round(relHere.length * (past ? 0.8 : 0.5));
+      for (let i = 0; i < total && i < pool2.length; i++) {
+        const e = pool2[Math.floor(hash01(`${date}${carParkId}${i}`) * pool2.length)]!;
+        const reuse = i >= n ? relHere[i - n] : undefined;
+        const b: Booking = { id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId, poolId: reuse ? `${carParkId}-yearly` : pool, date, part: i % 9 === 0 ? 'am' : 'full', status: 'granted', createdAt: at(date, '07:00'), ...(reuse ? { releaseId: reuse.id } : {}) };
+        bookings.push(b);
+        if (reuse) reuse.rebookedBy = b.id;
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      const host = people.employees[(i * 31 + date.charCodeAt(9)) % people.employees.length]!;
+      bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: host.id, visitor: `Visitor ${i + 1}`, carParkId: host.siteId === 'renens' ? 'renens-lot' : 'lhq-garage', poolId: host.siteId === 'renens' ? 'renens-lot-visitor' : 'lhq-garage-visitor', date, part: 'full', status: 'granted', createdAt: at(date, '08:00') });
+    }
+  }
+  // The persona with bad PT drives tomorrow; the persona at Renens books an occasional day on the 3rd.
+  const nina = byId.get(P.cyclist)!;
+  bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: nina.id, carParkId: 'renens-lot', poolId: 'renens-lot-occasional', date: '2026-12-03', part: 'full', status: 'granted', space: 'P-12', createdAt: at('2026-12-02', '15:05') });
+
+  // Survey 2026: about 45% answered.
+  const survey: SurveyAnswer[] = [];
+  for (const e of people.employees) {
+    const r = rec.get(e.id);
+    if (!r || hash01(`survey${e.id}`) > 0.45) continue;
+    const holds = holders.has(e.id);
+    const main = (d: Weekday): SurveyAnswer['week'][Weekday] => {
+      const x = hash01(`${e.id}${d}`);
+      if (!e.workPattern.weekdays.includes(d)) return { main: 'off' };
+      if (x < 0.08) return { main: 'telework' };
+      if (holds) return x < 0.85 ? { main: 'carAlone' } : { main: 'pt' };
+      if (r.segment === 'cycling') return x < 0.6 ? { main: x < 0.3 ? 'bike' : 'ebike' } : { main: 'pt' };
+      if (r.segment === 'goodPt') return x < 0.7 ? { main: 'pt' } : { main: 'carAlone' };
+      return x < 0.5 ? { main: 'carAlone' } : x < 0.65 ? { main: 'carpool' } : { main: 'pt' };
+    };
+    const week = Object.fromEntries(WEEK.map((d) => [d, main(d)])) as SurveyAnswer['week'];
+    const alt = r.segment === 'cycling' ? 'ebike' : 'pt';
+    survey.push({
+      employeeId: e.id,
+      year: 2026,
+      submittedAt: at(`2026-11-${pad(3 + Math.floor(hash01(`s${e.id}`) * 20))}`, '12:30'),
+      week,
+      ...(holds ? { car: { fuel: hash01(`f${e.id}`) < 0.2 ? 'electric' : 'petrol', occupants: 1 } } : {}),
+      satisfaction: (1 + Math.floor(hash01(`sat${e.id}`) * 5)) as SurveyAnswer['satisfaction'],
+      willingness: (['ptSubsidy75', 'carpoolPartner', 'guaranteedRideHome', 'bikeParking', 'shuttle', 'flexibleStart'] as const).map((lever) => {
+        const x = hash01(`${e.id}${lever}`);
+        return { alternative: alt, lever, answer: x < 0.22 ? 'yes' : x < 0.5 ? 'maybe' : 'no' };
+      }),
+      ...(hash01(`b${e.id}`) < 0.5 ? { mainBarrier: { choice: pick(mulberry32(e.id.charCodeAt(5)), ['Too long', 'Children', 'Shift times', 'Comfort', 'Cost']) } } : {}),
+    });
+  }
+
+  return { ...header('Light starting state for mock mode. The round result is a naive tier pass, not the allocation engine.'), requests, grants, rounds: [round, daily], bookings, releases, survey };
+}
+
+// ---------------------------------------------------------------------------------------------
+// All files
+// ---------------------------------------------------------------------------------------------
+
+export interface GenerateOptions {
+  employees?: number;
+  seed?: number;
+  /** Hectares within this distance of each site. */
+  hectareRadiusKm?: number;
+}
+
+export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
+  const count = opts.employees ?? 1200;
+  const seed = opts.seed ?? 20261209;
+  const grid = loadGrid();
+  const commuters = JSON.parse(readFileSync(fileURLToPath(new URL('../../packages/reach/data/commuters.json', import.meta.url)), 'utf8')) as CommuterFile;
+  const company = companyFile();
+  const people = makeEmployees(count, seed, grid, commuters);
+  const { records, models } = makeCommutes(people);
+  const employees: EmployeesFile = { ...header('Invented names; homes sampled on BFS commuter hectares (2020) toward Lausanne and Renens; addresses invented.'), companyId: company.company.id, employees: people.employees, personas: people.personas };
+  const commutes: CommutesFile = { ...header('Model of straight-line distance and plausible speeds, not routing. W1 replaces it with Prism and Pareto figures.'), timetableYear: 2027, referenceDate: '2027-01-19', records };
+  const files: Record<string, unknown> = {
+    'company.json': company,
+    'employees.json': employees,
+    'commutes.json': commutes,
+    'seed.json': makeSeed(people, records, company, seed),
+  };
+  for (const s of ['lausanne-hq', 'renens'] as const) files[`hectares-${s}.json`] = makeHectares(grid, s, opts.hectareRadiusKm ?? 15);
+  for (const persona of PERSONAS) {
+    const id = people.personas[persona];
+    const emp = people.employees.find((e) => e.id === id)!;
+    const rec = records.find((r) => r.employeeId === id)!;
+    const model = models.get(id)!;
+    for (const date of DEMO_DATES) files[`trips/${persona}-${date}.json`] = makeTrip(emp, rec, model, persona, date, company);
+    files[`pareto/${persona}.json`] = makePareto(emp, rec, model, persona, company);
+  }
+  return files;
+}
+
+/** Compact JSON for big files (one record per line), indented for small ones. */
+export function serialize(name: string, data: unknown): string {
+  if (name === 'employees.json' || name === 'commutes.json' || name === 'seed.json') {
+    const obj = data as Record<string, unknown>;
+    const parts = Object.entries(obj).map(([k, v]) => (Array.isArray(v) ? `  ${JSON.stringify(k)}: [\n${v.map((x) => '    ' + JSON.stringify(x)).join(',\n')}\n  ]` : `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`));
+    return `{\n${parts.join(',\n')}\n}\n`;
+  }
+  if (name.startsWith('hectares-')) return JSON.stringify(data) + '\n';
+  return JSON.stringify(data, null, 2) + '\n';
+}
+
+function main(): void {
+  const check = process.argv.includes('--check');
+  const files = generate();
+  let diff = 0;
+  for (const [name, data] of Object.entries(files)) {
+    const path = join(HERE, name);
+    const text = serialize(name, data);
+    if (check) {
+      if (!existsSync(path) || readFileSync(path, 'utf8') !== text) {
+        console.log(`differs: ${name}`);
+        diff++;
+      }
+      continue;
+    }
+    // A recorded file is never overwritten by synthetic data.
+    if (existsSync(path)) {
+      const head = readFileSync(path, 'utf8').slice(0, 200);
+      if (head.includes('"source": "recorded"') || head.includes('"source":"recorded"')) {
+        console.log(`kept (recorded): ${name}`);
+        continue;
+      }
+    }
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+    console.log(`${name}: ${(text.length / 1024).toFixed(0)} KB`);
+  }
+  if (check && diff) process.exit(1);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

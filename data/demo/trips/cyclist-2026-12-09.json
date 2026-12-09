@@ -1,0 +1,292 @@
+{
+  "source": "synthetic",
+  "generatedAt": "2026-12-09T09:00:00+01:00",
+  "generator": "data/demo/synth.ts v1",
+  "notes": "Synthetic trip: model legs, not a timetable.",
+  "persona": "cyclist",
+  "employeeId": "E-0007",
+  "date": "2026-12-09",
+  "query": {
+    "from": {
+      "lat": 46.5331,
+      "lon": 6.6043
+    },
+    "to": {
+      "lat": 46.5372,
+      "lon": 6.5803
+    },
+    "time": "2026-12-09T08:00",
+    "arriveBy": true
+  },
+  "answer": {
+    "now": "2026-12-09T06:00:00+01:00",
+    "trips": [
+      {
+        "id": "E-0007-2026-12-09-pt-0",
+        "departure": "2026-12-09T06:33:00+01:00",
+        "arrival": "2026-12-09T06:58:00+01:00",
+        "durationMin": 25,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.5331,
+              "lon": 6.6043
+            },
+            "to": {
+              "name": "Prilly, arrêt",
+              "lat": 46.53447,
+              "lon": 6.5963
+            },
+            "departure": "2026-12-09T06:33:00+01:00",
+            "arrival": "2026-12-09T06:39:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:33:00+01:00",
+            "scheduledArrival": "2026-12-09T06:39:00+01:00",
+            "durationMin": 6,
+            "distanceM": 631,
+            "realTime": false
+          },
+          {
+            "mode": "bus",
+            "from": {
+              "name": "Prilly, arrêt",
+              "lat": 46.53447,
+              "lon": 6.5963,
+              "platform": "A"
+            },
+            "to": {
+              "name": "Lausanne, gare",
+              "lat": 46.53583,
+              "lon": 6.5883
+            },
+            "departure": "2026-12-09T06:39:00+01:00",
+            "arrival": "2026-12-09T06:52:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:39:00+01:00",
+            "scheduledArrival": "2026-12-09T06:52:00+01:00",
+            "durationMin": 13,
+            "distanceM": 630,
+            "realTime": true,
+            "line": {
+              "name": "1",
+              "category": "B",
+              "operator": "tl"
+            }
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Renens VD",
+              "lat": 46.53583,
+              "lon": 6.5883
+            },
+            "to": {
+              "name": "Renens site",
+              "lat": 46.5372,
+              "lon": 6.5803
+            },
+            "departure": "2026-12-09T06:52:00+01:00",
+            "arrival": "2026-12-09T06:58:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:52:00+01:00",
+            "scheduledArrival": "2026-12-09T06:58:00+01:00",
+            "durationMin": 6,
+            "distanceM": 631,
+            "realTime": false
+          }
+        ]
+      },
+      {
+        "id": "E-0007-2026-12-09-pt-1",
+        "departure": "2026-12-09T07:03:00+01:00",
+        "arrival": "2026-12-09T07:28:00+01:00",
+        "durationMin": 25,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.5331,
+              "lon": 6.6043
+            },
+            "to": {
+              "name": "Prilly, arrêt",
+              "lat": 46.53447,
+              "lon": 6.5963
+            },
+            "departure": "2026-12-09T07:03:00+01:00",
+            "arrival": "2026-12-09T07:09:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:03:00+01:00",
+            "scheduledArrival": "2026-12-09T07:09:00+01:00",
+            "durationMin": 6,
+            "distanceM": 631,
+            "realTime": false
+          },
+          {
+            "mode": "bus",
+            "from": {
+              "name": "Prilly, arrêt",
+              "lat": 46.53447,
+              "lon": 6.5963,
+              "platform": "A"
+            },
+            "to": {
+              "name": "Lausanne, gare",
+              "lat": 46.53583,
+              "lon": 6.5883
+            },
+            "departure": "2026-12-09T07:09:00+01:00",
+            "arrival": "2026-12-09T07:22:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:09:00+01:00",
+            "scheduledArrival": "2026-12-09T07:22:00+01:00",
+            "durationMin": 13,
+            "distanceM": 630,
+            "realTime": true,
+            "line": {
+              "name": "1",
+              "category": "B",
+              "operator": "tl"
+            }
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Renens VD",
+              "lat": 46.53583,
+              "lon": 6.5883
+            },
+            "to": {
+              "name": "Renens site",
+              "lat": 46.5372,
+              "lon": 6.5803
+            },
+            "departure": "2026-12-09T07:22:00+01:00",
+            "arrival": "2026-12-09T07:28:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:22:00+01:00",
+            "scheduledArrival": "2026-12-09T07:28:00+01:00",
+            "durationMin": 6,
+            "distanceM": 631,
+            "realTime": false
+          }
+        ]
+      },
+      {
+        "id": "E-0007-2026-12-09-pt-2",
+        "departure": "2026-12-09T07:33:00+01:00",
+        "arrival": "2026-12-09T07:58:00+01:00",
+        "durationMin": 25,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.5331,
+              "lon": 6.6043
+            },
+            "to": {
+              "name": "Prilly, arrêt",
+              "lat": 46.53447,
+              "lon": 6.5963
+            },
+            "departure": "2026-12-09T07:33:00+01:00",
+            "arrival": "2026-12-09T07:39:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:33:00+01:00",
+            "scheduledArrival": "2026-12-09T07:39:00+01:00",
+            "durationMin": 6,
+            "distanceM": 631,
+            "realTime": false
+          },
+          {
+            "mode": "bus",
+            "from": {
+              "name": "Prilly, arrêt",
+              "lat": 46.53447,
+              "lon": 6.5963,
+              "platform": "A"
+            },
+            "to": {
+              "name": "Lausanne, gare",
+              "lat": 46.53583,
+              "lon": 6.5883
+            },
+            "departure": "2026-12-09T07:39:00+01:00",
+            "arrival": "2026-12-09T07:52:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:39:00+01:00",
+            "scheduledArrival": "2026-12-09T07:52:00+01:00",
+            "durationMin": 13,
+            "distanceM": 630,
+            "realTime": true,
+            "line": {
+              "name": "1",
+              "category": "B",
+              "operator": "tl"
+            }
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Renens VD",
+              "lat": 46.53583,
+              "lon": 6.5883
+            },
+            "to": {
+              "name": "Renens site",
+              "lat": 46.5372,
+              "lon": 6.5803
+            },
+            "departure": "2026-12-09T07:52:00+01:00",
+            "arrival": "2026-12-09T07:58:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:52:00+01:00",
+            "scheduledArrival": "2026-12-09T07:58:00+01:00",
+            "durationMin": 6,
+            "distanceM": 631,
+            "realTime": false
+          }
+        ]
+      }
+    ],
+    "direct": [
+      {
+        "id": "E-0007-2026-12-09-car",
+        "departure": "2026-12-09T07:37:00+01:00",
+        "arrival": "2026-12-09T07:56:00+01:00",
+        "durationMin": 19,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "car",
+            "from": {
+              "name": "Avenue du Château 12",
+              "lat": 46.5331,
+              "lon": 6.6043
+            },
+            "to": {
+              "name": "Renens",
+              "lat": 46.5372,
+              "lon": 6.5803
+            },
+            "departure": "2026-12-09T07:37:00+01:00",
+            "arrival": "2026-12-09T07:56:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:37:00+01:00",
+            "scheduledArrival": "2026-12-09T07:56:00+01:00",
+            "durationMin": 19,
+            "distanceM": 1892,
+            "realTime": false,
+            "geometry": [
+              [
+                6.6043,
+                46.5331
+              ],
+              [
+                6.5803,
+                46.5372
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

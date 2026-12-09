@@ -180,6 +180,15 @@ importers:
 
   packages/engine: {}
 
+  packages/parking:
+    dependencies:
+      '@pareto/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@pareto/paths':
+        specifier: workspace:*
+        version: link:../paths
+
   packages/paths:
     dependencies:
       '@pareto/engine':

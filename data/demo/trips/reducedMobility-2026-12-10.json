@@ -1,0 +1,292 @@
+{
+  "source": "synthetic",
+  "generatedAt": "2026-12-09T09:00:00+01:00",
+  "generator": "data/demo/synth.ts v1",
+  "notes": "Synthetic trip: model legs, not a timetable.",
+  "persona": "reducedMobility",
+  "employeeId": "E-0003",
+  "date": "2026-12-10",
+  "query": {
+    "from": {
+      "lat": 46.5165,
+      "lon": 6.6098
+    },
+    "to": {
+      "lat": 46.5186,
+      "lon": 6.6297
+    },
+    "time": "2026-12-10T08:00",
+    "arriveBy": true
+  },
+  "answer": {
+    "now": "2026-12-10T06:00:00+01:00",
+    "trips": [
+      {
+        "id": "E-0003-2026-12-10-pt-0",
+        "departure": "2026-12-10T06:35:00+01:00",
+        "arrival": "2026-12-10T06:58:00+01:00",
+        "durationMin": 23,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.5165,
+              "lon": 6.6098
+            },
+            "to": {
+              "name": "Lausanne, arrêt",
+              "lat": 46.5172,
+              "lon": 6.61643
+            },
+            "departure": "2026-12-10T06:35:00+01:00",
+            "arrival": "2026-12-10T06:41:00+01:00",
+            "scheduledDeparture": "2026-12-10T06:35:00+01:00",
+            "scheduledArrival": "2026-12-10T06:41:00+01:00",
+            "durationMin": 6,
+            "distanceM": 513,
+            "realTime": false
+          },
+          {
+            "mode": "bus",
+            "from": {
+              "name": "Lausanne, arrêt",
+              "lat": 46.5172,
+              "lon": 6.61643,
+              "platform": "A"
+            },
+            "to": {
+              "name": "Lausanne, gare",
+              "lat": 46.5179,
+              "lon": 6.62307
+            },
+            "departure": "2026-12-10T06:41:00+01:00",
+            "arrival": "2026-12-10T06:52:00+01:00",
+            "scheduledDeparture": "2026-12-10T06:41:00+01:00",
+            "scheduledArrival": "2026-12-10T06:52:00+01:00",
+            "durationMin": 11,
+            "distanceM": 514,
+            "realTime": true,
+            "line": {
+              "name": "2",
+              "category": "B",
+              "operator": "tl"
+            }
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Lausanne",
+              "lat": 46.5179,
+              "lon": 6.62307
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-10T06:52:00+01:00",
+            "arrival": "2026-12-10T06:58:00+01:00",
+            "scheduledDeparture": "2026-12-10T06:52:00+01:00",
+            "scheduledArrival": "2026-12-10T06:58:00+01:00",
+            "durationMin": 6,
+            "distanceM": 513,
+            "realTime": false
+          }
+        ]
+      },
+      {
+        "id": "E-0003-2026-12-10-pt-1",
+        "departure": "2026-12-10T07:05:00+01:00",
+        "arrival": "2026-12-10T07:28:00+01:00",
+        "durationMin": 23,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.5165,
+              "lon": 6.6098
+            },
+            "to": {
+              "name": "Lausanne, arrêt",
+              "lat": 46.5172,
+              "lon": 6.61643
+            },
+            "departure": "2026-12-10T07:05:00+01:00",
+            "arrival": "2026-12-10T07:11:00+01:00",
+            "scheduledDeparture": "2026-12-10T07:05:00+01:00",
+            "scheduledArrival": "2026-12-10T07:11:00+01:00",
+            "durationMin": 6,
+            "distanceM": 513,
+            "realTime": false
+          },
+          {
+            "mode": "bus",
+            "from": {
+              "name": "Lausanne, arrêt",
+              "lat": 46.5172,
+              "lon": 6.61643,
+              "platform": "A"
+            },
+            "to": {
+              "name": "Lausanne, gare",
+              "lat": 46.5179,
+              "lon": 6.62307
+            },
+            "departure": "2026-12-10T07:11:00+01:00",
+            "arrival": "2026-12-10T07:22:00+01:00",
+            "scheduledDeparture": "2026-12-10T07:11:00+01:00",
+            "scheduledArrival": "2026-12-10T07:22:00+01:00",
+            "durationMin": 11,
+            "distanceM": 514,
+            "realTime": true,
+            "line": {
+              "name": "2",
+              "category": "B",
+              "operator": "tl"
+            }
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Lausanne",
+              "lat": 46.5179,
+              "lon": 6.62307
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-10T07:22:00+01:00",
+            "arrival": "2026-12-10T07:28:00+01:00",
+            "scheduledDeparture": "2026-12-10T07:22:00+01:00",
+            "scheduledArrival": "2026-12-10T07:28:00+01:00",
+            "durationMin": 6,
+            "distanceM": 513,
+            "realTime": false
+          }
+        ]
+      },
+      {
+        "id": "E-0003-2026-12-10-pt-2",
+        "departure": "2026-12-10T07:35:00+01:00",
+        "arrival": "2026-12-10T07:58:00+01:00",
+        "durationMin": 23,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.5165,
+              "lon": 6.6098
+            },
+            "to": {
+              "name": "Lausanne, arrêt",
+              "lat": 46.5172,
+              "lon": 6.61643
+            },
+            "departure": "2026-12-10T07:35:00+01:00",
+            "arrival": "2026-12-10T07:41:00+01:00",
+            "scheduledDeparture": "2026-12-10T07:35:00+01:00",
+            "scheduledArrival": "2026-12-10T07:41:00+01:00",
+            "durationMin": 6,
+            "distanceM": 513,
+            "realTime": false
+          },
+          {
+            "mode": "bus",
+            "from": {
+              "name": "Lausanne, arrêt",
+              "lat": 46.5172,
+              "lon": 6.61643,
+              "platform": "A"
+            },
+            "to": {
+              "name": "Lausanne, gare",
+              "lat": 46.5179,
+              "lon": 6.62307
+            },
+            "departure": "2026-12-10T07:41:00+01:00",
+            "arrival": "2026-12-10T07:52:00+01:00",
+            "scheduledDeparture": "2026-12-10T07:41:00+01:00",
+            "scheduledArrival": "2026-12-10T07:52:00+01:00",
+            "durationMin": 11,
+            "distanceM": 514,
+            "realTime": true,
+            "line": {
+              "name": "2",
+              "category": "B",
+              "operator": "tl"
+            }
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Lausanne",
+              "lat": 46.5179,
+              "lon": 6.62307
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-10T07:52:00+01:00",
+            "arrival": "2026-12-10T07:58:00+01:00",
+            "scheduledDeparture": "2026-12-10T07:52:00+01:00",
+            "scheduledArrival": "2026-12-10T07:58:00+01:00",
+            "durationMin": 6,
+            "distanceM": 513,
+            "realTime": false
+          }
+        ]
+      }
+    ],
+    "direct": [
+      {
+        "id": "E-0003-2026-12-10-car",
+        "departure": "2026-12-10T07:39:00+01:00",
+        "arrival": "2026-12-10T07:56:00+01:00",
+        "durationMin": 17,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "car",
+            "from": {
+              "name": "Chemin de Montelly 20",
+              "lat": 46.5165,
+              "lon": 6.6098
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-10T07:39:00+01:00",
+            "arrival": "2026-12-10T07:56:00+01:00",
+            "scheduledDeparture": "2026-12-10T07:39:00+01:00",
+            "scheduledArrival": "2026-12-10T07:56:00+01:00",
+            "durationMin": 17,
+            "distanceM": 1540,
+            "realTime": false,
+            "geometry": [
+              [
+                6.6098,
+                46.5165
+              ],
+              [
+                6.6297,
+                46.5186
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,373 @@
+{
+  "source": "synthetic",
+  "generatedAt": "2026-12-09T09:00:00+01:00",
+  "generator": "data/demo/synth.ts v1",
+  "notes": "Synthetic trip: model legs, not a timetable.",
+  "persona": "carpool",
+  "employeeId": "E-0005",
+  "date": "2026-12-10",
+  "query": {
+    "from": {
+      "lat": 46.6418,
+      "lon": 6.6325
+    },
+    "to": {
+      "lat": 46.5186,
+      "lon": 6.6297
+    },
+    "time": "2026-12-10T08:00",
+    "arriveBy": true
+  },
+  "answer": {
+    "now": "2026-12-10T06:00:00+01:00",
+    "trips": [
+      {
+        "id": "E-0005-2026-12-10-pt-0",
+        "departure": "2026-12-10T05:59:00+01:00",
+        "arrival": "2026-12-10T06:58:00+01:00",
+        "durationMin": 59,
+        "changes": 1,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.6418,
+              "lon": 6.6325
+            },
+            "to": {
+              "name": "Echallens, poste",
+              "lat": 46.611,
+              "lon": 6.6318
+            },
+            "departure": "2026-12-10T05:59:00+01:00",
+            "arrival": "2026-12-10T06:03:00+01:00",
+            "scheduledDeparture": "2026-12-10T05:59:00+01:00",
+            "scheduledArrival": "2026-12-10T06:03:00+01:00",
+            "durationMin": 4,
+            "distanceM": 3425,
+            "realTime": false
+          },
+          {
+            "mode": "bus",
+            "from": {
+              "name": "Echallens, poste",
+              "lat": 46.611,
+              "lon": 6.6318,
+              "platform": "A"
+            },
+            "to": {
+              "name": "Echallens, gare",
+              "lat": 46.5802,
+              "lon": 6.6311
+            },
+            "departure": "2026-12-10T06:03:00+01:00",
+            "arrival": "2026-12-10T06:13:00+01:00",
+            "scheduledDeparture": "2026-12-10T06:03:00+01:00",
+            "scheduledArrival": "2026-12-10T06:13:00+01:00",
+            "durationMin": 10,
+            "distanceM": 3425,
+            "realTime": true,
+            "line": {
+              "name": "402",
+              "category": "B",
+              "operator": "tl"
+            }
+          },
+          {
+            "mode": "rail",
+            "from": {
+              "name": "Echallens, gare",
+              "lat": 46.5802,
+              "lon": 6.6311,
+              "platform": "3"
+            },
+            "to": {
+              "name": "Lausanne",
+              "lat": 46.5494,
+              "lon": 6.6304
+            },
+            "departure": "2026-12-10T06:13:00+01:00",
+            "arrival": "2026-12-10T06:52:00+01:00",
+            "scheduledDeparture": "2026-12-10T06:13:00+01:00",
+            "scheduledArrival": "2026-12-10T06:52:00+01:00",
+            "durationMin": 39,
+            "distanceM": 3425,
+            "realTime": true,
+            "line": {
+              "name": "RE",
+              "category": "RE",
+              "operator": "SBB"
+            },
+            "occupancy": "low"
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Lausanne",
+              "lat": 46.5494,
+              "lon": 6.6304
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-10T06:52:00+01:00",
+            "arrival": "2026-12-10T06:58:00+01:00",
+            "scheduledDeparture": "2026-12-10T06:52:00+01:00",
+            "scheduledArrival": "2026-12-10T06:58:00+01:00",
+            "durationMin": 6,
+            "distanceM": 3425,
+            "realTime": false
+          }
+        ]
+      },
+      {
+        "id": "E-0005-2026-12-10-pt-1",
+        "departure": "2026-12-10T06:29:00+01:00",
+        "arrival": "2026-12-10T07:28:00+01:00",
+        "durationMin": 59,
+        "changes": 1,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.6418,
+              "lon": 6.6325
+            },
+            "to": {
+              "name": "Echallens, poste",
+              "lat": 46.611,
+              "lon": 6.6318
+            },
+            "departure": "2026-12-10T06:29:00+01:00",
+            "arrival": "2026-12-10T06:33:00+01:00",
+            "scheduledDeparture": "2026-12-10T06:29:00+01:00",
+            "scheduledArrival": "2026-12-10T06:33:00+01:00",
+            "durationMin": 4,
+            "distanceM": 3425,
+            "realTime": false
+          },
+          {
+            "mode": "bus",
+            "from": {
+              "name": "Echallens, poste",
+              "lat": 46.611,
+              "lon": 6.6318,
+              "platform": "A"
+            },
+            "to": {
+              "name": "Echallens, gare",
+              "lat": 46.5802,
+              "lon": 6.6311
+            },
+            "departure": "2026-12-10T06:33:00+01:00",
+            "arrival": "2026-12-10T06:43:00+01:00",
+            "scheduledDeparture": "2026-12-10T06:33:00+01:00",
+            "scheduledArrival": "2026-12-10T06:43:00+01:00",
+            "durationMin": 10,
+            "distanceM": 3425,
+            "realTime": true,
+            "line": {
+              "name": "402",
+              "category": "B",
+              "operator": "tl"
+            }
+          },
+          {
+            "mode": "rail",
+            "from": {
+              "name": "Echallens, gare",
+              "lat": 46.5802,
+              "lon": 6.6311,
+              "platform": "3"
+            },
+            "to": {
+              "name": "Lausanne",
+              "lat": 46.5494,
+              "lon": 6.6304
+            },
+            "departure": "2026-12-10T06:43:00+01:00",
+            "arrival": "2026-12-10T07:22:00+01:00",
+            "scheduledDeparture": "2026-12-10T06:43:00+01:00",
+            "scheduledArrival": "2026-12-10T07:22:00+01:00",
+            "durationMin": 39,
+            "distanceM": 3425,
+            "realTime": true,
+            "line": {
+              "name": "RE",
+              "category": "RE",
+              "operator": "SBB"
+            },
+            "occupancy": "low"
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Lausanne",
+              "lat": 46.5494,
+              "lon": 6.6304
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-10T07:22:00+01:00",
+            "arrival": "2026-12-10T07:28:00+01:00",
+            "scheduledDeparture": "2026-12-10T07:22:00+01:00",
+            "scheduledArrival": "2026-12-10T07:28:00+01:00",
+            "durationMin": 6,
+            "distanceM": 3425,
+            "realTime": false
+          }
+        ]
+      },
+      {
+        "id": "E-0005-2026-12-10-pt-2",
+        "departure": "2026-12-10T06:59:00+01:00",
+        "arrival": "2026-12-10T07:58:00+01:00",
+        "durationMin": 59,
+        "changes": 1,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.6418,
+              "lon": 6.6325
+            },
+            "to": {
+              "name": "Echallens, poste",
+              "lat": 46.611,
+              "lon": 6.6318
+            },
+            "departure": "2026-12-10T06:59:00+01:00",
+            "arrival": "2026-12-10T07:03:00+01:00",
+            "scheduledDeparture": "2026-12-10T06:59:00+01:00",
+            "scheduledArrival": "2026-12-10T07:03:00+01:00",
+            "durationMin": 4,
+            "distanceM": 3425,
+            "realTime": false
+          },
+          {
+            "mode": "bus",
+            "from": {
+              "name": "Echallens, poste",
+              "lat": 46.611,
+              "lon": 6.6318,
+              "platform": "A"
+            },
+            "to": {
+              "name": "Echallens, gare",
+              "lat": 46.5802,
+              "lon": 6.6311
+            },
+            "departure": "2026-12-10T07:03:00+01:00",
+            "arrival": "2026-12-10T07:13:00+01:00",
+            "scheduledDeparture": "2026-12-10T07:03:00+01:00",
+            "scheduledArrival": "2026-12-10T07:13:00+01:00",
+            "durationMin": 10,
+            "distanceM": 3425,
+            "realTime": true,
+            "line": {
+              "name": "402",
+              "category": "B",
+              "operator": "tl"
+            }
+          },
+          {
+            "mode": "rail",
+            "from": {
+              "name": "Echallens, gare",
+              "lat": 46.5802,
+              "lon": 6.6311,
+              "platform": "3"
+            },
+            "to": {
+              "name": "Lausanne",
+              "lat": 46.5494,
+              "lon": 6.6304
+            },
+            "departure": "2026-12-10T07:13:00+01:00",
+            "arrival": "2026-12-10T07:52:00+01:00",
+            "scheduledDeparture": "2026-12-10T07:13:00+01:00",
+            "scheduledArrival": "2026-12-10T07:52:00+01:00",
+            "durationMin": 39,
+            "distanceM": 3425,
+            "realTime": true,
+            "line": {
+              "name": "RE",
+              "category": "RE",
+              "operator": "SBB"
+            },
+            "occupancy": "low"
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Lausanne",
+              "lat": 46.5494,
+              "lon": 6.6304
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-10T07:52:00+01:00",
+            "arrival": "2026-12-10T07:58:00+01:00",
+            "scheduledDeparture": "2026-12-10T07:52:00+01:00",
+            "scheduledArrival": "2026-12-10T07:58:00+01:00",
+            "durationMin": 6,
+            "distanceM": 3425,
+            "realTime": false
+          }
+        ]
+      }
+    ],
+    "direct": [
+      {
+        "id": "E-0005-2026-12-10-car",
+        "departure": "2026-12-10T07:31:00+01:00",
+        "arrival": "2026-12-10T07:56:00+01:00",
+        "durationMin": 25,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "car",
+            "from": {
+              "name": "Rue du Bourg 5",
+              "lat": 46.6418,
+              "lon": 6.6325
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-10T07:31:00+01:00",
+            "arrival": "2026-12-10T07:56:00+01:00",
+            "scheduledDeparture": "2026-12-10T07:31:00+01:00",
+            "scheduledArrival": "2026-12-10T07:56:00+01:00",
+            "durationMin": 25,
+            "distanceM": 13701,
+            "realTime": false,
+            "geometry": [
+              [
+                6.6325,
+                46.6418
+              ],
+              [
+                6.6297,
+                46.5186
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

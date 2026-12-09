@@ -1,0 +1,295 @@
+{
+  "source": "synthetic",
+  "generatedAt": "2026-12-09T09:00:00+01:00",
+  "generator": "data/demo/synth.ts v1",
+  "notes": "Synthetic trip: model legs, not a timetable.",
+  "persona": "couldSwitch",
+  "employeeId": "E-0002",
+  "date": "2026-12-09",
+  "query": {
+    "from": {
+      "lat": 46.5121,
+      "lon": 6.4962
+    },
+    "to": {
+      "lat": 46.5186,
+      "lon": 6.6297
+    },
+    "time": "2026-12-09T08:00",
+    "arriveBy": true
+  },
+  "answer": {
+    "now": "2026-12-09T06:00:00+01:00",
+    "trips": [
+      {
+        "id": "E-0002-2026-12-09-pt-0",
+        "departure": "2026-12-09T06:31:00+01:00",
+        "arrival": "2026-12-09T06:58:00+01:00",
+        "durationMin": 27,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.5121,
+              "lon": 6.4962
+            },
+            "to": {
+              "name": "Morges, gare",
+              "lat": 46.51427,
+              "lon": 6.5407
+            },
+            "departure": "2026-12-09T06:31:00+01:00",
+            "arrival": "2026-12-09T06:36:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:31:00+01:00",
+            "scheduledArrival": "2026-12-09T06:36:00+01:00",
+            "durationMin": 5,
+            "distanceM": 3414,
+            "realTime": false
+          },
+          {
+            "mode": "rail",
+            "from": {
+              "name": "Morges, gare",
+              "lat": 46.51427,
+              "lon": 6.5407,
+              "platform": "2"
+            },
+            "to": {
+              "name": "Lausanne",
+              "lat": 46.51643,
+              "lon": 6.5852
+            },
+            "departure": "2026-12-09T06:36:00+01:00",
+            "arrival": "2026-12-09T06:53:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:36:00+01:00",
+            "scheduledArrival": "2026-12-09T06:53:00+01:00",
+            "durationMin": 17,
+            "distanceM": 3414,
+            "realTime": true,
+            "line": {
+              "name": "S1",
+              "category": "S",
+              "operator": "SBB"
+            },
+            "occupancy": "low"
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Lausanne",
+              "lat": 46.51643,
+              "lon": 6.5852
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-09T06:53:00+01:00",
+            "arrival": "2026-12-09T06:58:00+01:00",
+            "scheduledDeparture": "2026-12-09T06:53:00+01:00",
+            "scheduledArrival": "2026-12-09T06:58:00+01:00",
+            "durationMin": 5,
+            "distanceM": 3414,
+            "realTime": false
+          }
+        ]
+      },
+      {
+        "id": "E-0002-2026-12-09-pt-1",
+        "departure": "2026-12-09T07:01:00+01:00",
+        "arrival": "2026-12-09T07:28:00+01:00",
+        "durationMin": 27,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.5121,
+              "lon": 6.4962
+            },
+            "to": {
+              "name": "Morges, gare",
+              "lat": 46.51427,
+              "lon": 6.5407
+            },
+            "departure": "2026-12-09T07:01:00+01:00",
+            "arrival": "2026-12-09T07:06:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:01:00+01:00",
+            "scheduledArrival": "2026-12-09T07:06:00+01:00",
+            "durationMin": 5,
+            "distanceM": 3414,
+            "realTime": false
+          },
+          {
+            "mode": "rail",
+            "from": {
+              "name": "Morges, gare",
+              "lat": 46.51427,
+              "lon": 6.5407,
+              "platform": "2"
+            },
+            "to": {
+              "name": "Lausanne",
+              "lat": 46.51643,
+              "lon": 6.5852
+            },
+            "departure": "2026-12-09T07:06:00+01:00",
+            "arrival": "2026-12-09T07:23:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:06:00+01:00",
+            "scheduledArrival": "2026-12-09T07:23:00+01:00",
+            "durationMin": 17,
+            "distanceM": 3414,
+            "realTime": true,
+            "line": {
+              "name": "S1",
+              "category": "S",
+              "operator": "SBB"
+            },
+            "occupancy": "low"
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Lausanne",
+              "lat": 46.51643,
+              "lon": 6.5852
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-09T07:23:00+01:00",
+            "arrival": "2026-12-09T07:28:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:23:00+01:00",
+            "scheduledArrival": "2026-12-09T07:28:00+01:00",
+            "durationMin": 5,
+            "distanceM": 3414,
+            "realTime": false
+          }
+        ]
+      },
+      {
+        "id": "E-0002-2026-12-09-pt-2",
+        "departure": "2026-12-09T07:31:00+01:00",
+        "arrival": "2026-12-09T07:58:00+01:00",
+        "durationMin": 27,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Home",
+              "lat": 46.5121,
+              "lon": 6.4962
+            },
+            "to": {
+              "name": "Morges, gare",
+              "lat": 46.51427,
+              "lon": 6.5407
+            },
+            "departure": "2026-12-09T07:31:00+01:00",
+            "arrival": "2026-12-09T07:36:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:31:00+01:00",
+            "scheduledArrival": "2026-12-09T07:36:00+01:00",
+            "durationMin": 5,
+            "distanceM": 3414,
+            "realTime": false
+          },
+          {
+            "mode": "rail",
+            "from": {
+              "name": "Morges, gare",
+              "lat": 46.51427,
+              "lon": 6.5407,
+              "platform": "2"
+            },
+            "to": {
+              "name": "Lausanne",
+              "lat": 46.51643,
+              "lon": 6.5852
+            },
+            "departure": "2026-12-09T07:38:00+01:00",
+            "arrival": "2026-12-09T07:55:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:36:00+01:00",
+            "scheduledArrival": "2026-12-09T07:53:00+01:00",
+            "durationMin": 17,
+            "distanceM": 3414,
+            "realTime": true,
+            "line": {
+              "name": "S1",
+              "category": "S",
+              "operator": "SBB"
+            },
+            "occupancy": "low"
+          },
+          {
+            "mode": "walk",
+            "from": {
+              "name": "Lausanne",
+              "lat": 46.51643,
+              "lon": 6.5852
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-09T07:53:00+01:00",
+            "arrival": "2026-12-09T07:58:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:53:00+01:00",
+            "scheduledArrival": "2026-12-09T07:58:00+01:00",
+            "durationMin": 5,
+            "distanceM": 3414,
+            "realTime": false
+          }
+        ]
+      }
+    ],
+    "direct": [
+      {
+        "id": "E-0002-2026-12-09-car",
+        "departure": "2026-12-09T07:32:00+01:00",
+        "arrival": "2026-12-09T07:56:00+01:00",
+        "durationMin": 24,
+        "changes": 0,
+        "legs": [
+          {
+            "mode": "car",
+            "from": {
+              "name": "Avenue de Marcelin 8",
+              "lat": 46.5121,
+              "lon": 6.4962
+            },
+            "to": {
+              "name": "Lausanne HQ",
+              "lat": 46.5186,
+              "lon": 6.6297
+            },
+            "departure": "2026-12-09T07:32:00+01:00",
+            "arrival": "2026-12-09T07:56:00+01:00",
+            "scheduledDeparture": "2026-12-09T07:32:00+01:00",
+            "scheduledArrival": "2026-12-09T07:56:00+01:00",
+            "durationMin": 24,
+            "distanceM": 10241,
+            "realTime": false,
+            "geometry": [
+              [
+                6.4962,
+                46.5121
+              ],
+              [
+                6.6297,
+                46.5186
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

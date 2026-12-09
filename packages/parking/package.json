@@ -10,7 +10,8 @@
     "./types": "./src/types.ts",
     "./contract": "./src/contract/index.ts",
     "./fixtures": "./src/fixtures.ts",
-    "./insights": "./src/insights/index.ts"
+    "./insights": "./src/insights/index.ts",
+    "./node": "./src/node/loadFixtures.ts"
   },
   "dependencies": {
     "@pareto/engine": "workspace:*",

@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { createClient, createFixtureApi, fixtureFetch, matchRoute, ROUTES, type RouteKey } from '../src/contract/index.js';
+import { DEMO_DATES, PERSONAS } from '../src/fixtures.js';
+import { loadFixtures } from '../src/node/loadFixtures.js';
+
+const fx = loadFixtures();
+const desk = { 'X-Demo-User': 'desk-mobility' };
+const persona = (p: keyof typeof fx.employees.personas) => ({ 'X-Demo-User': fx.employees.personas[p] });
+
+/** Concrete paths and bodies for every route, from the seeded data. */
+function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<string, string> } {
+  const req = fx.seed.requests.find((r) => r.inbox.includes('appeal'))!;
+  const round = fx.seed.rounds[0]!;
+  const offer = fx.company.offers[0]!;
+  const cp = fx.company.carParks[0]!;
+  const ines = fx.employees.personas.badPt;
+  const [, path] = key.split(' ') as [string, string];
+  const fill = path
+    .replace(':id', key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') ? ines : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : req.id)
+    .replace(':employeeId', ines)
+    .replace(':siteId', 'lausanne-hq');
+  const q: Partial<Record<RouteKey, string>> = {
+    'GET /api/employees/:id/trips': '?date=2026-12-09',
+    'GET /api/occupancy': '?carParkId=lhq-garage&from=2026-12-08&to=2026-12-12',
+    'GET /api/occupancy/gate': '?carParkId=lhq-garage&date=2026-12-09',
+    'GET /api/me/calendar': '?month=2026-12',
+    'GET /api/exports/payroll.csv': '?month=2026-12',
+    'POST /api/insights/finders/:id/save': '?siteId=lausanne-hq',
+  };
+  const bodies: Partial<Record<RouteKey, unknown>> = {
+    'POST /api/demo/clock': { now: '2026-12-09T15:00:00+01:00' },
+    'POST /api/carparks': { ...cp, pools: [] },
+    'PUT /api/carparks/:id': { ...cp, pools: [{ category: 'yearly', spaces: 10 }] },
+    'POST /api/desk/decide': { requestIds: [req.id], decision: 'grant', reason: 'ok' },
+    'PUT /api/rounds/:id/policy': round.policy,
+    'POST /api/rounds/:id/simulate': { capacity: 192 },
+    'POST /api/rounds/:id/overrides': { employeeId: ines, action: 'pinIn', reason: 'test' },
+    'POST /api/offers': { ...offer, id: undefined },
+    'PUT /api/offers/:id': offer,
+    'POST /api/eligibility/count': { condition: offer.eligibility },
+    'POST /api/employees/upload': { csv: 'id;name\nE-9;X', dryRun: true },
+    'PUT /api/employees/:id/location': { location: { lat: 46.6, lon: 6.6 } },
+    'POST /api/finance/whatif': { spacesPct: -20 },
+    'POST /api/insights/finders/:id/save': { as: 'tierRule' },
+    'POST /api/me/requests': { offerId: 'pt-subsidy', proofs: [{ kind: 'ptReceipt', fileName: 'a.pdf' }] },
+    'POST /api/me/bookings': { carParkId: 'lhq-garage', dates: ['2026-12-15'], part: 'full' },
+    'POST /api/me/releases': { dates: ['2026-12-18'], part: 'full' },
+    'POST /api/me/requests/:id/appeal': { text: 'please' },
+    'PUT /api/me/survey': { week: {}, satisfaction: 3, willingness: [] },
+  };
+  const meRoute = path.startsWith('/api/me/');
+  const who = key === 'POST /api/me/requests/:id/confirm-carpool' ? { 'X-Demo-User': 'E-0006' } : key.includes('/appeal') || key.includes('/cancel') ? persona('earlyShift') : meRoute ? persona('badPt') : desk;
+  const carpoolReq = fx.seed.requests.find((r) => r.offerId === 'carpool' && r.carpool)!;
+  const url = key === 'POST /api/me/requests/:id/confirm-carpool' ? path.replace(':id', carpoolReq.id) : fill;
+  return { url: url + (q[key] ?? ''), body: bodies[key], headers: who };
+}
+
+describe('fixtures', () => {
+  it('has the company, 1,200 employees and their commutes', () => {
+    expect(fx.company.company.name).toBe('Demo SA');
+    expect(fx.company.sites.map((s) => s.id)).toEqual(['lausanne-hq', 'renens']);
+    expect(fx.employees.employees).toHaveLength(1200);
+    const located = fx.employees.employees.filter((e) => e.home.location);
+    const withCommute = new Set(fx.commutes.records.map((r) => r.employeeId));
+    for (const e of located) expect(withCommute.has(e.id)).toBe(true);
+    for (const f of [fx.company, fx.employees, fx.commutes, fx.seed]) expect(['synthetic', 'recorded']).toContain(f.source);
+  });
+
+  it('pools add up to the car parks', () => {
+    for (const cp of fx.company.carParks) {
+      const sum = fx.company.pools.filter((p) => p.carParkId === cp.id).reduce((a, p) => a + p.spaces, 0);
+      expect(sum).toBe(cp.totalSpaces);
+    }
+  });
+
+  it('has trips and a comparison for every persona', async () => {
+    for (const p of PERSONAS) {
+      expect(fx.employees.personas[p]).toBeTruthy();
+      expect((await fx.pareto(p))?.result.options.length).toBeGreaterThan(1);
+      for (const d of DEMO_DATES) expect((await fx.trip(p, d))?.answer.trips.length).toBeGreaterThan(0);
+    }
+    expect(await fx.hectares('lausanne-hq')).not.toBeNull();
+  });
+
+  it('the 2027 round has a cut-off inside a tier', () => {
+    const r = fx.seed.rounds.find((x) => x.kind === 'yearly')!.result!;
+    expect(r.tiers.some((t) => t.cutOffRank !== null)).toBe(true);
+  });
+});
+
+describe('contract', () => {
+  it('matches paths to routes', () => {
+    expect(matchRoute('GET', '/api/rounds/abc')?.route.key).toBe('GET /api/rounds/:id');
+    expect(matchRoute('GET', '/api/insights/renens/hectares')?.params).toEqual({ siteId: 'renens' });
+    expect(matchRoute('GET', '/api/exports/payroll.csv')?.route.key).toBe('GET /api/exports/payroll.csv');
+    expect(matchRoute('GET', '/api/nope')).toBeNull();
+  });
+
+  it('the fixture API answers every route of the contract', async () => {
+    const api = createFixtureApi(fx);
+    expect(new Set(api.routes)).toEqual(new Set(ROUTES.map((r) => r.key)));
+    for (const r of ROUTES) {
+      const s = sample(r.key);
+      const res = await api.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
+      expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
+    }
+  });
+
+  it('the typed client works over the fixture API', async () => {
+    const client = createClient({ user: 'desk-mobility', fetch: fixtureFetch(createFixtureApi(fx)) });
+    const inbox = await client.call('GET /api/desk/inbox', {});
+    expect(inbox.items.length).toBeGreaterThan(5);
+    expect(inbox.items.some((i) => i.reasons.includes('appeal'))).toBe(true);
+    client.setUser(fx.employees.personas.badPt);
+    const home = await client.call('GET /api/me/home', {});
+    expect(home.days[0]!.holding.kind).toBe('released');
+    expect(home.days[1]!.holding.kind).toBe('space');
+    await expect(client.call('GET /api/requests/:id', { params: { id: 'nope' } })).rejects.toThrow(/404/);
+  });
+});

@@ -1,0 +1,627 @@
+/**
+ * What the HTTP API sends and receives, beyond the domain types themselves. One response type per
+ * screen where a screen needs a view the domain objects do not give directly.
+ */
+import type { CompareResult } from '@pareto/engine/types';
+import type { TripsAnswer } from '@pareto/paths/types';
+import type { CommuteMode, CommuteRecord, HectaresFile } from '../fixtures.js';
+import type {
+  Booking,
+  CarPark,
+  Chf,
+  ClockTime,
+  Company,
+  Condition,
+  DayPart,
+  DeclaredFields,
+  DeskUser,
+  DocumentKind,
+  Employee,
+  EmployeeId,
+  ExclusivityGroup,
+  FinderId,
+  GeocodeQuality,
+  Grant,
+  InboxReason,
+  IsoDate,
+  IsoDateTime,
+  IsoMonth,
+  LatLon,
+  LedgerKind,
+  Localized,
+  MainMode,
+  Offer,
+  OccupancyCell,
+  ParkingRequest,
+  PersonaId,
+  Placement,
+  PoolCategory,
+  Release,
+  Round,
+  RoundDiff,
+  RoundOverride,
+  RoundPolicy,
+  SavedRule,
+  Segment,
+  Site,
+  SiteId,
+  SpacePool,
+  SurveyAnswer,
+  Tier,
+} from '../types.js';
+
+// ---------------------------------------------------------------------------------------------
+// Demo identity and clock
+// ---------------------------------------------------------------------------------------------
+
+/** Who the request is from: the X-Demo-User header holds a desk user id or an employee id. */
+export const DEMO_USER_HEADER = 'X-Demo-User';
+
+export type Me =
+  | { kind: 'desk'; user: DeskUser }
+  | { kind: 'employee'; employee: Employee };
+
+export interface DemoUsers {
+  desk: DeskUser[];
+  /** The six personas first, then a few others for the switcher. */
+  employees: { id: EmployeeId; name: string; persona?: PersonaId; siteId: SiteId; department: string }[];
+}
+
+export interface DemoClock {
+  /** The demo's "now", local time with offset. */
+  now: IsoDateTime;
+  /** Rounds that ran because the clock moved past their time. */
+  ran?: string[];
+}
+
+export interface Health {
+  ok: true;
+  service: 'parking-api';
+  version: string;
+  /** Where the data comes from: fixtures (mock), memory store, or Postgres. */
+  store: 'fixtures' | 'memory' | 'postgres';
+  dataSource: 'synthetic' | 'recorded' | 'mixed';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Company and setup (A4)
+// ---------------------------------------------------------------------------------------------
+
+export interface CompanySetup {
+  company: Company;
+  sites: Site[];
+  carParks: CarPark[];
+  pools: SpacePool[];
+}
+
+export type CarParkInput = Omit<CarPark, 'id'> & { pools: Omit<SpacePool, 'id' | 'carParkId'>[] };
+
+// ---------------------------------------------------------------------------------------------
+// A1 inbox
+// ---------------------------------------------------------------------------------------------
+
+export interface InboxStats {
+  /** Today at the main site. */
+  occupancyToday: { siteId: SiteId; used: number; capacity: number; releasedRebooked: number };
+  openRequests: { total: number; needCheck: number; waitingForRound: number };
+  nextRound: { roundId: string; name: Localized; runsAt: IsoDateTime; requests: number; spaces: number } | null;
+  yearly: { roundId: string; name: Localized; granted: number; waitlisted: number; appealsOpen: number } | null;
+}
+
+export interface InboxItem {
+  requestId: string;
+  employee: { id: EmployeeId; name: string; department: string; siteId: SiteId };
+  offer: { id: string; name: Localized };
+  reasons: InboxReason[];
+  /** "Says her shift starts at 05:30, before the first useful train". */
+  why: string;
+  /** Score or rank against the cut-off, as shown ("58 (cut-off 61)"), or a process word. */
+  standing: string;
+  dueOn?: IsoDate;
+}
+
+export interface Inbox {
+  today: IsoDate;
+  stats: InboxStats;
+  items: InboxItem[];
+}
+
+export type DeskDecision = 'grant' | 'refuse' | 'askDocument' | 'waitlist';
+
+export interface DecideBody {
+  requestIds: string[];
+  decision: DeskDecision;
+  reason?: string;
+  /** For askDocument. */
+  document?: DocumentKind;
+}
+
+export interface DecideResult {
+  updated: ParkingRequest[];
+  /** Requests that could not take the decision, with why. */
+  rejected: { requestId: string; why: string }[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// A2 request detail
+// ---------------------------------------------------------------------------------------------
+
+export interface RequestDetail {
+  request: ParkingRequest;
+  employee: Employee;
+  offer: Offer;
+  commute: CommuteRecord | null;
+  /** What the person holds now (permit 2026, subsidy). */
+  holdings: Grant[];
+  /** The round placement, when the request was in one. */
+  placement: Placement | null;
+  /** Other requests of the same person. */
+  related: ParkingRequest[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// A3 rounds
+// ---------------------------------------------------------------------------------------------
+
+export interface RoundSummary {
+  id: string;
+  kind: Round['kind'];
+  name: Localized;
+  status: Round['status'];
+  runsAt: IsoDateTime;
+  covers: Round['covers'];
+  capacity: number;
+  requests: number;
+  granted: number | null;
+  waitlisted: number | null;
+}
+
+export interface SimulateBody {
+  /** Try another capacity or another tier order without saving them. */
+  capacity?: number;
+  policy?: RoundPolicy;
+  overrides?: RoundOverride[];
+}
+
+export interface Simulation {
+  round: Round;
+  /** Against the round's current result, or the previous simulation. */
+  diff: RoundDiff | null;
+}
+
+export interface OverrideBody {
+  employeeId: EmployeeId;
+  action: RoundOverride['action'];
+  carParkId?: string;
+  reason: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A5 offers
+// ---------------------------------------------------------------------------------------------
+
+export interface OffersView {
+  offers: Offer[];
+  exclusivityGroups: ExclusivityGroup[];
+  savedRules: SavedRule[];
+}
+
+/** How many employees pass each rule, and all of them together ("1,214 employees · 443 eligible"). */
+export interface EligibilityCount {
+  employees: number;
+  eligible: number;
+  /** Per top-level rule, in order; null for declared fields nobody can know yet. */
+  perRule: (number | null)[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// A6 employees
+// ---------------------------------------------------------------------------------------------
+
+export interface EmployeeListQuery {
+  siteId?: SiteId;
+  segment?: Segment;
+  quality?: GeocodeQuality;
+  department?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface EmployeeRow {
+  id: EmployeeId;
+  name: string;
+  siteId: SiteId;
+  department: string;
+  town: string;
+  quality: GeocodeQuality;
+  segment: Segment | null;
+  ptMin: number | null;
+  carMin: number | null;
+  ptCarRatio: number | null;
+  holds: Grant['kind'][];
+}
+
+export interface EmployeeList {
+  total: number;
+  page: number;
+  pageSize: number;
+  rows: EmployeeRow[];
+  /** Counts for the filter chips. */
+  bySegment: Record<Segment, number>;
+  byQuality: Record<GeocodeQuality, number>;
+}
+
+export interface EmployeeDetail {
+  employee: Employee;
+  commutes: CommuteRecord[];
+  grants: Grant[];
+  requests: ParkingRequest[];
+}
+
+/** CSV columns the desk maps once ("Map columns, saved for next upload"). */
+export type UploadColumn =
+  | 'id'
+  | 'firstName'
+  | 'lastName'
+  | 'email'
+  | 'site'
+  | 'department'
+  | 'costCentre'
+  | 'address'
+  | 'postcode'
+  | 'town'
+  | 'contractPct'
+  | 'grade'
+  | 'hiredOn'
+  | 'shift'
+  | 'ignore';
+
+export interface UploadBody {
+  csv: string;
+  /** CSV header to column; the saved mapping when absent. */
+  mapping?: Record<string, UploadColumn>;
+  /** Only check and report, store nothing. */
+  dryRun?: boolean;
+}
+
+export interface UploadResult {
+  rows: number;
+  added: number;
+  updated: number;
+  geocoded: Record<GeocodeQuality, number>;
+  errors: { line: number; message: string }[];
+  mapping: Record<string, UploadColumn>;
+}
+
+export interface FixQueueItem {
+  employeeId: EmployeeId;
+  address: string;
+  matched: string | null;
+  quality: GeocodeQuality;
+  location?: LatLon;
+}
+
+export interface LocationBody {
+  location: LatLon;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A7 occupancy
+// ---------------------------------------------------------------------------------------------
+
+export interface OccupancyQuery {
+  carParkId: string;
+  from: IsoDate;
+  to: IsoDate;
+}
+
+export interface OccupancyView {
+  carParkId: string;
+  from: IsoDate;
+  to: IsoDate;
+  cells: OccupancyCell[];
+}
+
+export interface GateRow {
+  plate: string | null;
+  employeeId: EmployeeId;
+  name: string;
+  visitor?: string;
+  why: 'permit' | 'booking' | 'visitor' | 'carpool' | 'reducedMobility';
+  space?: string;
+  part: DayPart;
+}
+
+export interface GateList {
+  carParkId: string;
+  date: IsoDate;
+  rows: GateRow[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// A8 finance
+// ---------------------------------------------------------------------------------------------
+
+export interface FinanceLine {
+  kind: LedgerKind;
+  basis: string;
+  month: Chf;
+  yearToDate: Chf;
+  budget?: Chf;
+}
+
+export interface FinanceView {
+  year: number;
+  month: IsoMonth;
+  lines: FinanceLine[];
+  net: { month: Chf; yearToDate: Chf; budget?: Chf };
+  byCostCentre: { costCentre: string; month: Chf; yearToDate: Chf }[];
+  byMonth: { month: IsoMonth; revenue: Chf; cost: Chf }[];
+  /** Holders by benefit and change over the year ("PT subsidy 210, +34"). */
+  holders: { kind: string; count: number; changeYear: number }[];
+}
+
+export interface WhatIfBody {
+  /** Fewer or more spaces in the general pool, in % (−20 = 20% fewer). */
+  spacesPct?: number;
+  permitPriceChf?: Chf;
+  ptSubsidyPct?: number;
+  ptSubsidyCapChf?: Chf;
+}
+
+export interface WhatIfResult {
+  /** People who would lose or gain a permit. */
+  permitsLost: number;
+  permitsGained: number;
+  revenueChangeChf: Chf;
+  costChangeChf: Chf;
+  co2ChangeT: number;
+  people: { employeeId: EmployeeId; change: 'losesPermit' | 'gainsPermit' | 'takesSubsidy' }[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// A9 insights (numbers computed by src/insights, W7)
+// ---------------------------------------------------------------------------------------------
+
+export interface FinderResult {
+  id: FinderId;
+  name: Localized;
+  /** The rule it stands for; saved as a tier rule or an eligibility rule. */
+  condition: Condition;
+  count: number;
+  /** Ids only when the caller may see them (the desk); under the privacy threshold: empty. */
+  employeeIds: EmployeeId[];
+}
+
+export interface CarpoolCorridor {
+  id: string;
+  /** "Echallens to Lausanne HQ". */
+  name: string;
+  people: number;
+  crews: EmployeeId[][];
+  spacesFreed: number;
+}
+
+export interface ShuttleCandidate {
+  id: string;
+  kind: 'lastMile' | 'feeder';
+  /** "Renens station to site, 07:30 to 08:00". */
+  name: string;
+  window: { from: ClockTime; to: ClockTime };
+  people: number;
+  yearlyCostChf: Chf;
+  spacesFreed: number;
+}
+
+export interface InsightsView {
+  siteId: SiteId;
+  /** Share of staff within 30, 45, 60 min by mode (Prism). */
+  within: Record<'pt' | 'bike' | 'car', { m30: number; m45: number; m60: number }>;
+  ptCarRatioByDepartment: { department: string; ratio: number; people: number }[];
+  /** Homes per hectare by segment, cells under the privacy threshold left out. */
+  cells: { e: number; n: number; lat: number; lon: number; people: number; bySegment: Record<Segment, number>; permits: number }[];
+  finders: FinderResult[];
+  carpool: CarpoolCorridor[];
+  shuttles: ShuttleCandidate[];
+  /** True until the insights compute (W7) is in: carpool and shuttles are then empty. */
+  provisional: boolean;
+}
+
+export interface SaveFinderBody {
+  as: 'tierRule' | 'eligibilityRule' | 'campaignList';
+  name?: Localized;
+}
+
+export interface SaveFinderResult {
+  rule?: SavedRule;
+  campaign?: { id: string; name: Localized; employeeIds: EmployeeId[] };
+}
+
+// ---------------------------------------------------------------------------------------------
+// A10 modal split and CO2
+// ---------------------------------------------------------------------------------------------
+
+export interface SplitPart {
+  label: string;
+  /** Share in % of the people counted. */
+  pct: number;
+  count: number;
+}
+
+export interface ModalSplitView {
+  siteId: SiteId | 'all';
+  department: string | 'all';
+  allocated: SplitPart[];
+  modelled: SplitPart[];
+  declared: SplitPart[];
+  observed?: { carSharePct: number; basis: string };
+  /** "212 people could take PT in under 1.3x their car time but declare driving". */
+  gap: { count: number; employeeIds: EmployeeId[]; sentence: Localized };
+  survey: { responded: number; staff: number; bySite: { siteId: SiteId; responded: number; staff: number }[] };
+  willingness: { lever: string; yes: number; maybe: number; realistic: number }[];
+  trend: { year: number; carSharePct: number }[];
+  provisional: boolean;
+}
+
+/** One row of the Scope 3 category 7 table (W7 computes, the API writes XLSX and CSV). */
+export interface Scope3Row {
+  siteId: SiteId;
+  mode: CommuteMode | 'carpool' | 'telework';
+  personKm: number;
+  days: number;
+  tCo2e: number;
+  method: 'distance-based';
+  coverage: { surveyedPct: number; modelledPct: number; extrapolatedPct: number };
+  factor: { key: string; gPerPkm: number; version: string };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Employee front (E1 to E6)
+// ---------------------------------------------------------------------------------------------
+
+/** What the person holds on a day: decides which trip E1 shows. */
+export type DayHolding =
+  | { kind: 'space'; carParkId: string; space?: string; grantId: string }
+  | { kind: 'released'; grantId: string; releaseId: string }
+  | { kind: 'booking'; carParkId: string; space?: string; bookingId: string }
+  | { kind: 'ptSubsidy'; grantId: string }
+  | { kind: 'none' };
+
+export interface ModeChip {
+  mode: 'car' | 'pt' | 'parkRide' | 'ebike' | 'bike';
+  /** That day's price for the person ("CHF 8 occasional day", "included in pass"). */
+  priceChf: Chf | null;
+  minutes: number | null;
+  available: boolean;
+}
+
+export interface HomeDay {
+  date: IsoDate;
+  holding: DayHolding;
+  /** The Paths answer for the trip matching the holding. */
+  trip: TripsAnswer | null;
+  chips: ModeChip[];
+  actions: ('release' | 'undoRelease' | 'book' | 'cancelBooking')[];
+}
+
+export interface HomeView {
+  employee: { id: EmployeeId; firstName: string; siteId: SiteId };
+  arriveBy: ClockTime;
+  days: HomeDay[];
+}
+
+export interface OfferEffect {
+  offerId: string;
+  /** "With the PT subsidy your pass costs CHF 540 instead of 1,080." */
+  sentence: Localized;
+  yearlyChfBefore: Chf;
+  yearlyChfAfter: Chf;
+}
+
+export interface CommuteView {
+  employee: { id: EmployeeId; home: Employee['home']; siteId: SiteId };
+  record: CommuteRecord | null;
+  pareto: CompareResult | null;
+  /** The mode they use now (from grants or survey). */
+  current: CommuteMode | 'carpool' | null;
+  effects: OfferEffect[];
+}
+
+export type OfferStatusForMe = 'held' | 'eligible' | 'notEligible' | 'requested';
+
+export interface MyOffer {
+  offer: Offer;
+  status: OfferStatusForMe;
+  /** Why not eligible, one sentence per failing rule. */
+  reasons: Localized[];
+  /** What asking for it gives up in the same exclusivity group. */
+  givesUp: { offerId: string; sentence: Localized }[];
+  /** "yearly round closes 31 Oct". */
+  dates?: Localized;
+  priceLine?: Localized;
+}
+
+export interface CreateRequestBody {
+  offerId: string;
+  period?: { from: IsoDate; to: IsoDate };
+  dates?: IsoDate[];
+  part?: DayPart;
+  carParkId?: string;
+  declared?: DeclaredFields;
+  /** Proof uploads: names only in the demo store. */
+  proofs?: { kind: DocumentKind; fileName: string }[];
+  carpoolPartnerIds?: EmployeeId[];
+  plate?: string;
+}
+
+export interface CalendarDay {
+  date: IsoDate;
+  /** For booking: spaces left, or waitlist, or closed (weekend, holiday). */
+  book: { state: 'free' | 'waitlist' | 'closed' | 'past'; left: number };
+  /** For a permit holder: their space that day. */
+  mine: { state: 'mySpace' | 'released' | 'booked' | 'none'; releaseId?: string; bookingId?: string };
+}
+
+export interface CalendarView {
+  month: IsoMonth;
+  carParkId: string;
+  days: CalendarDay[];
+  quota: { perMonth: number | null; used: number };
+  /** Credit per released day, and whether it needs a rebooking. */
+  releaseCredit: { chf: Chf; onlyWhenRebooked: boolean };
+}
+
+export interface BookBody {
+  carParkId: string;
+  dates: IsoDate[];
+  part: DayPart;
+  visitor?: string;
+}
+
+export interface ReleaseBody {
+  dates: IsoDate[];
+  part: DayPart;
+}
+
+export interface MyRequest {
+  request: ParkingRequest;
+  offer: { id: string; name: Localized };
+  /** "tier 5, rank 2 on the waitlist". */
+  rank?: Localized;
+  /** After a refusal: occasional days, PT subsidy, carpool. */
+  nextBest: { offerId: string; sentence: Localized }[];
+}
+
+export interface AppealBody {
+  text: string;
+  proofs?: { kind: DocumentKind; fileName: string }[];
+}
+
+export interface SurveyView {
+  year: number;
+  open: { from: IsoDate; to: IsoDate };
+  answer: SurveyAnswer | null;
+  /** Alternatives computed as realistic for this person, and why ("74 min for you, vs 26 by car"). */
+  alternatives: { mode: MainMode; why: Localized }[];
+  levers: { id: string; text: Localized }[];
+}
+
+export type SurveyBody = Omit<SurveyAnswer, 'employeeId' | 'submittedAt' | 'year'>;
+
+// ---------------------------------------------------------------------------------------------
+// Shared
+// ---------------------------------------------------------------------------------------------
+
+export interface ApiError {
+  error: string;
+  message: string;
+}
+
+/** Desk-wide lists that several screens filter. */
+export interface PoolTotals {
+  category: PoolCategory;
+  spaces: number;
+}
+
+export type { Booking, Release, Tier };

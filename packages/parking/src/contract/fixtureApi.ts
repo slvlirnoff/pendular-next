@@ -1,0 +1,913 @@
+/**
+ * The contract answered from the demo fixtures, with no server: mock mode (?mock=1) in the
+ * browser, and the parking API's fallback until the real store and engine land (W3, W2).
+ *
+ * State lives in memory, starts from data/demo/seed.json, and is lost on reload. Figures that
+ * need the allocation engine or the insights compute are rough stand-ins, flagged
+ * `provisional` where the contract has the flag. W3 replaces this with the real Hono app
+ * running in the browser on the memory store.
+ */
+import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
+import type {
+  Booking,
+  Condition,
+  Employee,
+  Grant,
+  GeocodeQuality,
+  InboxReason,
+  IsoDate,
+  LedgerKind,
+  Localized,
+  OccupancyCell,
+  Offer,
+  ParkingRequest,
+  PersonaId,
+  Placement,
+  Release,
+  Round,
+  RuleField,
+  Segment,
+} from '../types.js';
+import type {
+  CalendarDay,
+  DayHolding,
+  DecideBody,
+  EmployeeRow,
+  FinanceLine,
+  FinderResult,
+  HomeDay,
+  InboxItem,
+  ModeChip,
+  MyOffer,
+  SplitPart,
+} from './dto.js';
+import { DEMO_USER_HEADER } from './dto.js';
+import { matchRoute, type RouteKey } from './routes.js';
+
+export interface FixtureRequest {
+  method: string;
+  /** Path with query string, e.g. "/api/occupancy?carParkId=lhq-garage&from=…". */
+  url: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+}
+
+export interface FixtureResponse {
+  status: number;
+  contentType: 'application/json' | 'text/csv';
+  body: unknown;
+}
+
+type Ctx = { params: Record<string, string>; query: URLSearchParams; body: any; user: string | null };
+type Handler = (c: Ctx) => unknown | Promise<unknown>;
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const notFound = (what: string): never => {
+  throw new HttpError(404, 'notFound', `${what} not found`);
+};
+
+const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+const L = (en: string, fr?: string): Localized => ({ fr: fr ?? en, en });
+const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : 0);
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+function addDays(date: IsoDate, n: number): IsoDate {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+const isWeekend = (date: IsoDate) => {
+  const wd = new Date(`${date}T12:00:00Z`).getUTCDay();
+  return wd === 0 || wd === 6;
+};
+function nextWorkingDay(date: IsoDate): IsoDate {
+  let d = addDays(date, 1);
+  while (isWeekend(d)) d = addDays(d, 1);
+  return d;
+}
+
+/** Rough rule check for mock mode only; W2's `evaluate` replaces it. */
+function roughEval(c: Condition | null, v: (f: RuleField) => unknown): boolean {
+  if (!c) return true;
+  if ('all' in c) return c.all.every((x) => roughEval(x, v));
+  if ('any' in c) return c.any.some((x) => roughEval(x, v));
+  if ('not' in c) return !roughEval(c.not, v);
+  const x = v(c.field);
+  if (x === null || x === undefined) return false;
+  const val = c.value;
+  switch (c.op) {
+    case 'lt': return (x as number) < (val as number);
+    case 'lte': return (x as number) <= (val as number);
+    case 'gt': return (x as number) > (val as number);
+    case 'gte': return (x as number) >= (val as number);
+    case 'eq': return x === val;
+    case 'neq': return x !== val;
+    case 'in': return (val as unknown[]).includes(x);
+    case 'notIn': return !(val as unknown[]).includes(x);
+    case 'between': return (x as number) >= (val as number[])[0]! && (x as number) <= (val as number[])[1]!;
+    case 'isTrue': return x === true;
+    case 'isFalse': return x === false;
+  }
+}
+
+export interface FixtureApi {
+  handle(req: FixtureRequest): Promise<FixtureResponse>;
+  /** Routes this answers (all of them). */
+  routes: RouteKey[];
+}
+
+export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}): FixtureApi {
+  let company = clone(fx.company);
+  const employees = clone(fx.employees.employees);
+  const empById = new Map(employees.map((e) => [e.id, e]));
+  const commuteOf = new Map<string, CommuteRecord>(fx.commutes.records.map((r) => [r.employeeId, r]));
+  const personaOf = (id: string): PersonaId | undefined => empById.get(id)?.persona;
+  const nameOf = (e: Employee) => `${e.firstName} ${e.lastName}`;
+  const offerById = new Map<string, Offer>();
+
+  let state: SeedFile;
+  let now: string;
+  let counter = 0;
+  const reset = () => {
+    company = clone(fx.company);
+    offerById.clear();
+    for (const o of company.offers) offerById.set(o.id, o);
+    state = clone(fx.seed);
+    now = `${company.demoToday}T10:00:00+01:00`;
+    counter = 0;
+  };
+  reset();
+  const today = () => now.slice(0, 10);
+  const nid = (p: string) => `${p}-M${String(++counter).padStart(4, '0')}`;
+
+  const activeGrants = (empId: string, on: IsoDate = today()) => state.grants.filter((g) => g.employeeId === empId && g.from <= on && g.to >= on && !g.endedOn);
+  const holdsPermit = (empId: string) => activeGrants(empId).some((g) => g.kind === 'permit' || g.kind === 'carpoolPermit');
+
+  const fieldValue = (e: Employee) => (f: RuleField): unknown => {
+    const r = commuteOf.get(e.id);
+    switch (f) {
+      case 'carMin': return r?.modes.car?.minutes ?? null;
+      case 'ptMin': return r?.modes.pt?.minutes ?? null;
+      case 'ptCarRatio': return r?.ptCarRatio ?? null;
+      case 'ptChanges': return r?.modes.pt?.changes ?? null;
+      case 'parkRailExists': return !!r?.parkRail;
+      case 'bikeKm': return r?.modes.bike?.km ?? null;
+      case 'ebikeMin': return r?.modes.ebike?.minutes ?? null;
+      case 'bikeClimbM': return r?.bikeClimbM ?? null;
+      case 'homeKm': return r?.homeKm ?? null;
+      case 'shiftGapMin': return r?.firstPtArrival && e.workPattern.shiftId ? toMin(r.firstPtArrival) - (toMin(e.workPattern.start) - 15) : 0;
+      case 'segment': return r?.segment ?? null;
+      case 'siteId': return e.siteId;
+      case 'department': return e.department;
+      case 'grade': return e.hr.grade;
+      case 'seniorityYears': return e.hr.seniorityYears;
+      case 'contractPct': return e.contractPct;
+      case 'onCall': return e.hr.onCall;
+      case 'shiftWork': return e.hr.shiftWork;
+      case 'companyCar': return e.hr.companyCar;
+      case 'reducedMobility': return !!e.declared.reducedMobility;
+      case 'dependants': return e.declared.dependants ?? 0;
+      case 'carpoolConfirmed': return !!e.declared.carpoolPartnerIds?.length;
+      case 'businessCarUse': return !!e.declared.businessCarUse;
+      case 'hasPlate': return !!e.declared.plates?.length;
+      case 'holdsPermit': return holdsPermit(e.id);
+      case 'holdsPtSubsidy': return activeGrants(e.id).some((g) => g.offerId === 'pt-subsidy');
+      case 'holdsBudget': return activeGrants(e.id).some((g) => g.kind === 'budget');
+    }
+  };
+  const eligible = (o: Offer, e: Employee) => o.siteIds.includes(e.siteId) && roughEval(o.eligibility, fieldValue(e));
+
+  const me = (c: Ctx): Employee => {
+    const e = c.user ? empById.get(c.user) : undefined;
+    if (!e) throw new HttpError(401, 'notAnEmployee', `${DEMO_USER_HEADER} must name an employee for /api/me routes`);
+    return e;
+  };
+  const reqById = (id: string) => state.requests.find((r) => r.id === id) ?? notFound(`request ${id}`);
+  const roundById = (id: string) => state.rounds.find((r) => r.id === id) ?? notFound(`round ${id}`);
+
+  // --- occupancy (rough: per pool, full day; W2 writes the real one) ---------------------------
+  const occupancyCells = (carParkId: string, from: IsoDate, to: IsoDate): OccupancyCell[] => {
+    const pools = company.pools.filter((p) => p.carParkId === carParkId);
+    const cells: OccupancyCell[] = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+      if (isWeekend(d)) continue;
+      for (const p of pools) {
+        const granted = state.grants.filter((g) => g.poolId === p.id && g.from <= d && g.to >= d && !g.endedOn).length;
+        const released = state.releases.filter((r) => r.carParkId === carParkId && r.date === d && !r.undoneAt && state.grants.find((g) => g.id === r.grantId)?.poolId === p.id).length;
+        const booked = state.bookings.filter((b) => b.poolId === p.id && b.date === d && b.status === 'granted').length;
+        const capacity = p.spaces;
+        cells.push({ carParkId, poolId: p.id, date: d, part: 'full', capacity, granted: Math.min(granted, capacity) - released, booked, released, free: Math.max(0, capacity - (Math.min(granted, capacity) - released) - booked) });
+      }
+    }
+    return cells;
+  };
+
+  // --- inbox ----------------------------------------------------------------------------------
+  const why = (r: ParkingRequest): string => {
+    const e = empById.get(r.employeeId)!;
+    const reason = r.inbox[0];
+    switch (reason) {
+      case 'appeal': return `Appeal: ${r.appeal?.text.slice(0, 90) ?? ''}`;
+      case 'proofToCheck': return `${r.proofs.map((p) => p.fileName).join(', ')} uploaded`;
+      case 'addressFailed': return `Address matched only to the ${e.home.quality === 'failed' ? 'nothing' : 'locality'} (${e.home.town || e.home.address})`;
+      case 'carpoolPartner': return `${r.carpool?.partners.filter((p) => p.confirmed).length ?? 0} of ${r.carpool?.partners.length ?? 0} partners confirmed`;
+      case 'quota': return `Would go over the monthly quota of occasional days`;
+      case 'spotCheck': return 'Granted instantly, random check of the receipt';
+      case 'tieAtCutOff': return 'Tie at the cut-off of its tier';
+      default: return 'Needs a decision';
+    }
+  };
+  const standing = (r: ParkingRequest): string => {
+    if (r.placement) return r.placement.tierId ? `tier ${r.placement.tierId.slice(1, 2)}, rank ${r.placement.rank}` : `waitlist ${r.placement.rank}`;
+    const o = offerById.get(r.offerId)!;
+    return o.process === 'instant' ? 'instant' : o.process === 'firstCome' ? 'first come' : 'pending';
+  };
+
+  // --- finance (rough monthly figures from grants and bookings) --------------------------------
+  const financeLines = (month: string): FinanceLine[] => {
+    const s = company.company.settings;
+    const permits = state.grants.filter((g) => g.kind === 'permit' && g.from.slice(0, 7) <= month && g.to.slice(0, 7) >= month);
+    const permitM = permits.reduce((a, g) => a + (g.priceChf ?? 0), 0);
+    const occ = state.bookings.filter((b) => b.date.startsWith(month) && b.status === 'granted' && !b.visitor);
+    const occM = occ.reduce((a, b) => a + (b.part === 'full' ? 8 : 4), 0);
+    const vis = state.bookings.filter((b) => b.date.startsWith(month) && b.visitor).length * 8;
+    const pt = state.grants.filter((g) => g.offerId === 'pt-subsidy' && g.from.slice(0, 7) <= month && g.to.slice(0, 7) >= month);
+    const ptM = Math.round(pt.reduce((a, g) => a + (g.subsidyChf ?? 0), 0) / 12);
+    const budget = state.grants.filter((g) => g.kind === 'budget').length;
+    const rel = state.releases.filter((r) => r.date.startsWith(month) && !r.undoneAt && (!s.releaseCreditOnlyWhenRebooked || r.rebookedBy));
+    const line = (kind: LedgerKind, basis: string, m: number): FinanceLine => ({ kind, basis, month: Math.round(m), yearToDate: Math.round(m * 11.2) });
+    return [
+      line('permitFee', `${permits.length} permits`, permitM),
+      line('occasionalFee', `${occ.length} days at CHF 8, half days at 4`, occM),
+      line('visitorCharge', `${vis / 8} visits`, vis),
+      line('ptSubsidy', `${pt.length} people, ${s.ptSubsidyPct}% of pass`, -ptM),
+      line('bikeSubsidy', 'purchases this month', -600 * 3),
+      line('mobilityBudget', `${budget} people, CHF 1,000 a year`, -Math.round((budget * 1000) / 12)),
+      line('releaseCredit', `${rel.length} rebooked days at CHF ${s.releaseCreditChf}`, -rel.length * s.releaseCreditChf),
+      line('rentedSpaces', '20 SBB permits', -1800),
+    ];
+  };
+
+  // --- E1 home --------------------------------------------------------------------------------
+  const holdingOn = (e: Employee, date: IsoDate): DayHolding => {
+    const g = activeGrants(e.id, date);
+    const permit = g.find((x) => x.kind === 'permit' || x.kind === 'carpoolPermit');
+    if (permit) {
+      const rel = state.releases.find((r) => r.grantId === permit.id && r.date === date && !r.undoneAt);
+      if (rel) return { kind: 'released', grantId: permit.id, releaseId: rel.id };
+      return { kind: 'space', carParkId: permit.carParkId!, ...(permit.space ? { space: permit.space } : {}), grantId: permit.id };
+    }
+    const b = state.bookings.find((x) => x.employeeId === e.id && x.date === date && x.status === 'granted' && !x.visitor);
+    if (b) return { kind: 'booking', carParkId: b.carParkId, ...(b.space ? { space: b.space } : {}), bookingId: b.id };
+    const pt = g.find((x) => x.offerId === 'pt-subsidy');
+    if (pt) return { kind: 'ptSubsidy', grantId: pt.id };
+    return { kind: 'none' };
+  };
+
+  const h: Partial<Record<RouteKey, Handler>> = {
+    'GET /api/health': () => ({ ok: true, service: 'parking-api', version: '0.1.0', store: opts.store ?? 'fixtures', dataSource: [fx.company.source, fx.employees.source, fx.commutes.source].every((s) => s === 'synthetic') ? 'synthetic' : [fx.company.source, fx.employees.source, fx.commutes.source].every((s) => s === 'recorded') ? 'recorded' : 'mixed' }),
+    'GET /api/demo/users': () => {
+      const personas = Object.entries(fx.employees.personas).map(([p, id]) => ({ p, e: empById.get(id)! }));
+      const others = employees.filter((e) => !e.persona).slice(0, 12);
+      return {
+        desk: company.deskUsers,
+        employees: [...personas.map(({ p, e }) => ({ id: e.id, name: nameOf(e), persona: p as PersonaId, siteId: e.siteId, department: e.department })), ...others.map((e) => ({ id: e.id, name: nameOf(e), siteId: e.siteId, department: e.department }))],
+      };
+    },
+    'GET /api/demo/clock': () => ({ now }),
+    'POST /api/demo/clock': (c) => {
+      if (typeof c.body?.now !== 'string') throw new HttpError(400, 'badRequest', 'now is required');
+      now = c.body.now;
+      return { now, ran: [] };
+    },
+    'POST /api/demo/reset': () => {
+      reset();
+      return { ok: true };
+    },
+    'GET /api/me': (c) => {
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (d) return { kind: 'desk', user: d };
+      return { kind: 'employee', employee: me(c) };
+    },
+
+    'GET /api/company': () => ({ company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools }),
+    'POST /api/carparks': (c) => {
+      const id = nid('cp');
+      const { pools, ...cp } = c.body;
+      company.carParks.push({ ...cp, id });
+      for (const p of pools ?? []) company.pools.push({ ...p, id: `${id}-${p.category}`, carParkId: id });
+      return company.carParks.at(-1);
+    },
+    'PUT /api/carparks/:id': (c) => {
+      const i = company.carParks.findIndex((x) => x.id === c.params.id);
+      if (i < 0) notFound(`car park ${c.params.id}`);
+      const { pools, ...cp } = c.body;
+      company.carParks[i] = { ...cp, id: c.params.id! };
+      if (pools) {
+        for (let k = company.pools.length - 1; k >= 0; k--) if (company.pools[k]!.carParkId === c.params.id) company.pools.splice(k, 1);
+        for (const p of pools) company.pools.push({ ...p, id: `${c.params.id}-${p.category}`, carParkId: c.params.id! });
+      }
+      return company.carParks[i];
+    },
+
+    'GET /api/desk/inbox': () => {
+      const open = state.requests.filter((r) => r.status === 'needsCheck' || r.status === 'submitted' || (r.inbox.length > 0 && r.status !== 'refused'));
+      const items: InboxItem[] = state.requests
+        .filter((r) => r.inbox.length > 0 && r.status !== 'refused' && r.status !== 'cancelled')
+        .sort((a, b) => (a.dueOn ?? '9').localeCompare(b.dueOn ?? '9'))
+        .map((r) => {
+          const e = empById.get(r.employeeId)!;
+          return { requestId: r.id, employee: { id: e.id, name: nameOf(e), department: e.department, siteId: e.siteId }, offer: { id: r.offerId, name: offerById.get(r.offerId)!.name }, reasons: r.inbox, why: why(r), standing: standing(r), ...(r.dueOn ? { dueOn: r.dueOn } : {}) };
+        });
+      const occ = occupancyCells('lhq-garage', today(), today());
+      const cap = occ.reduce((a, x) => a + x.capacity, 0);
+      const used = occ.reduce((a, x) => a + x.granted + x.booked, 0);
+      const daily = state.rounds.find((r) => r.kind === 'daily' && r.status === 'open');
+      const yearly = state.rounds.find((r) => r.kind === 'yearly');
+      return {
+        today: today(),
+        stats: {
+          occupancyToday: { siteId: 'lausanne-hq', used, capacity: cap, releasedRebooked: state.releases.filter((r) => r.date === today() && r.rebookedBy).length },
+          openRequests: { total: open.length, needCheck: items.length, waitingForRound: state.requests.filter((r) => r.status === 'submitted' && r.roundId).length },
+          nextRound: daily ? { roundId: daily.id, name: daily.name, runsAt: daily.runsAt, requests: state.requests.filter((r) => r.roundId === daily.id).length, spaces: daily.capacity } : null,
+          yearly: yearly ? { roundId: yearly.id, name: yearly.name, granted: yearly.result?.tiers.reduce((a, t) => a + t.granted, 0) ?? 0, waitlisted: yearly.result?.waitlist.length ?? 0, appealsOpen: state.requests.filter((r) => r.appeal && r.status === 'needsCheck').length } : null,
+        },
+        items,
+      };
+    },
+    'POST /api/desk/decide': (c) => {
+      const b = c.body as DecideBody;
+      const updated: ParkingRequest[] = [];
+      for (const id of b.requestIds) {
+        const r = reqById(id);
+        const outcome = b.decision === 'grant' ? 'granted' : b.decision === 'refuse' ? 'refused' : b.decision === 'waitlist' ? 'waitlisted' : 'needsCheck';
+        r.status = outcome;
+        r.inbox = b.decision === 'askDocument' ? (['proofToCheck'] as InboxReason[]) : [];
+        r.decision = { at: now, by: c.user ?? 'desk', outcome, ...(b.reason ? { reason: b.reason } : {}), sentence: L(b.reason ?? `Decision: ${outcome}`) };
+        r.history.push({ at: now, by: c.user ?? 'desk', kind: 'decided', status: outcome, ...(b.reason ? { text: b.reason } : {}) });
+        updated.push(r);
+      }
+      return { updated, rejected: [] };
+    },
+    'GET /api/requests/:id': (c) => {
+      const r = reqById(c.params.id!);
+      const e = empById.get(r.employeeId)!;
+      return { request: r, employee: e, offer: offerById.get(r.offerId)!, commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id), placement: r.placement ?? null, related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id) };
+    },
+    'GET /api/employees/:id/trips': async (c) => {
+      const p = personaOf(c.params.id!);
+      if (!p) return null;
+      const f = await fx.trip(p, c.query.get('date') ?? today());
+      return f?.answer ?? null;
+    },
+    'GET /api/employees/:id/pareto': async (c) => {
+      const p = personaOf(c.params.id!);
+      if (!p) return null;
+      return (await fx.pareto(p))?.result ?? null;
+    },
+
+    'GET /api/rounds': (c) =>
+      state.rounds
+        .filter((r) => !c.query.get('kind') || r.kind === c.query.get('kind'))
+        .map((r) => ({ id: r.id, kind: r.kind, name: r.name, status: r.status, runsAt: r.runsAt, covers: r.covers, capacity: r.capacity, requests: state.requests.filter((q) => q.roundId === r.id).length, granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null, waitlisted: r.result ? r.result.waitlist.length : null })),
+    'GET /api/rounds/:id': (c) => roundById(c.params.id!),
+    'PUT /api/rounds/:id/policy': (c) => {
+      const r = roundById(c.params.id!);
+      r.policy = c.body;
+      return r;
+    },
+    'POST /api/rounds/:id/simulate': (c) => {
+      // Without the engine (W2) a simulation only re-cuts the stored result at the new capacity.
+      const r = clone(roundById(c.params.id!));
+      if (c.body?.capacity && r.result) {
+        let left = c.body.capacity as number;
+        let changed = 0;
+        for (const t of r.result.tiers) {
+          let g = 0;
+          for (const p of t.placements) {
+            const own = t.tierId === r.policy.tiers[0]?.id;
+            const ok = own || left > 0;
+            if (ok !== p.granted) changed++;
+            p.granted = ok;
+            if (ok) {
+              g++;
+              if (!own) left--;
+            }
+          }
+          t.granted = g;
+          t.cutOffRank = g > 0 && g < t.placements.length ? g : null;
+        }
+        r.capacity = c.body.capacity;
+        r.result.capacity = c.body.capacity;
+        return { round: r, diff: { changed: [], summary: L(`${changed} people change (rough cut without the allocation engine)`) } };
+      }
+      return { round: r, diff: null };
+    },
+    'POST /api/rounds/:id/overrides': (c) => {
+      const r = roundById(c.params.id!);
+      r.overrides = r.overrides.filter((o) => o.employeeId !== c.body.employeeId);
+      r.overrides.push({ ...c.body, by: c.user ?? 'desk', at: now });
+      return r;
+    },
+    'DELETE /api/rounds/:id/overrides/:employeeId': (c) => {
+      const r = roundById(c.params.id!);
+      r.overrides = r.overrides.filter((o) => o.employeeId !== c.params.employeeId);
+      return r;
+    },
+    'GET /api/rounds/:id/compare': () => ({ changed: [], summary: L('No other result to compare with yet') }),
+    'POST /api/rounds/:id/run': (c) => {
+      const r = roundById(c.params.id!);
+      if (r.status === 'published') throw new HttpError(409, 'published', 'A published round cannot run again');
+      r.status = 'simulated';
+      return r;
+    },
+    'POST /api/rounds/:id/publish': (c) => {
+      const r = roundById(c.params.id!);
+      r.status = 'published';
+      r.publishedAt = now;
+      return r;
+    },
+
+    'GET /api/offers': () => ({ offers: company.offers, exclusivityGroups: company.exclusivityGroups, savedRules: company.savedRules }),
+    'GET /api/offers/:id': (c) => offerById.get(c.params.id!) ?? notFound(`offer ${c.params.id}`),
+    'POST /api/offers': (c) => {
+      const o: Offer = { ...c.body, id: nid('offer') };
+      company.offers.push(o);
+      offerById.set(o.id, o);
+      return o;
+    },
+    'PUT /api/offers/:id': (c) => {
+      const i = company.offers.findIndex((o) => o.id === c.params.id);
+      if (i < 0) notFound(`offer ${c.params.id}`);
+      const o: Offer = { ...c.body, id: c.params.id! };
+      company.offers[i] = o;
+      offerById.set(o.id, o);
+      return o;
+    },
+    'POST /api/eligibility/count': (c) => {
+      const cond = c.body?.condition as Condition | null;
+      const sites = c.body?.siteIds as string[] | undefined;
+      const pool = employees.filter((e) => !sites || sites.includes(e.siteId));
+      const top: Condition[] = !cond ? [] : 'all' in cond ? cond.all : [cond];
+      const personal = (x: Condition) => 'field' in x && ['reducedMobility', 'dependants', 'carpoolConfirmed', 'businessCarUse', 'hasPlate'].includes(x.field);
+      return {
+        employees: pool.length,
+        eligible: pool.filter((e) => roughEval(cond, fieldValue(e))).length,
+        perRule: top.map((x) => (personal(x) ? null : pool.filter((e) => roughEval(x, fieldValue(e))).length)),
+      };
+    },
+
+    'GET /api/employees': (c) => {
+      const q = c.query;
+      const page = Number(q.get('page') ?? 1);
+      const size = Number(q.get('pageSize') ?? 50);
+      const text = (q.get('q') ?? '').toLowerCase();
+      const rows: EmployeeRow[] = employees
+        .filter((e) => (!q.get('siteId') || e.siteId === q.get('siteId')) && (!q.get('department') || e.department === q.get('department')) && (!q.get('quality') || e.home.quality === q.get('quality')))
+        .filter((e) => !q.get('segment') || commuteOf.get(e.id)?.segment === q.get('segment'))
+        .filter((e) => !text || `${nameOf(e)} ${e.id} ${e.home.town}`.toLowerCase().includes(text))
+        .map((e) => {
+          const r = commuteOf.get(e.id);
+          return { id: e.id, name: nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: activeGrants(e.id).map((g) => g.kind) };
+        });
+      const bySegment = { goodPt: 0, cycling: 0, noAlternative: 0 } as Record<Segment, number>;
+      const byQuality = { exact: 0, street: 0, locality: 0, failed: 0 } as Record<GeocodeQuality, number>;
+      for (const r of rows) {
+        if (r.segment) bySegment[r.segment]++;
+        byQuality[r.quality]++;
+      }
+      return { total: rows.length, page, pageSize: size, rows: rows.slice((page - 1) * size, page * size), bySegment, byQuality };
+    },
+    'GET /api/employees/:id': (c) => {
+      const e = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
+      const r = commuteOf.get(e.id);
+      return { employee: e, commutes: r ? [r] : [], grants: state.grants.filter((g) => g.employeeId === e.id), requests: state.requests.filter((q) => q.employeeId === e.id) };
+    },
+    'POST /api/employees/upload': (c) => {
+      const lines = String(c.body?.csv ?? '').trim().split(/\r?\n/);
+      const head = (lines[0] ?? '').split(/[;,]/);
+      const mapping = c.body?.mapping ?? Object.fromEntries(head.map((h) => [h, 'ignore']));
+      return { rows: Math.max(0, lines.length - 1), added: 0, updated: 0, geocoded: { exact: 0, street: 0, locality: 0, failed: 0 }, errors: [{ line: 0, message: 'Mock mode: upload is checked, not stored. The parking API (W3) stores it.' }], mapping };
+    },
+    'GET /api/geocode/queue': () =>
+      employees
+        .filter((e) => e.home.quality === 'locality' || e.home.quality === 'failed')
+        .map((e) => ({ employeeId: e.id, address: [e.home.address, e.home.postcode, e.home.town].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : e.home.town, quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}) })),
+    'PUT /api/employees/:id/location': (c) => {
+      const e = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
+      e.home = { ...e.home, location: c.body.location, quality: 'exact', geocoder: 'desk' };
+      const r = commuteOf.get(e.id);
+      return { employee: e, commutes: r ? [r] : [], grants: state.grants.filter((g) => g.employeeId === e.id), requests: state.requests.filter((q) => q.employeeId === e.id) };
+    },
+
+    'GET /api/occupancy': (c) => {
+      const cp = c.query.get('carParkId') ?? 'lhq-garage';
+      const from = c.query.get('from') ?? today();
+      const to = c.query.get('to') ?? addDays(from, 4);
+      return { carParkId: cp, from, to, cells: occupancyCells(cp, from, to) };
+    },
+    'GET /api/occupancy/gate': (c) => {
+      const cp = c.query.get('carParkId') ?? 'lhq-garage';
+      const date = c.query.get('date') ?? today();
+      const rows = [
+        ...state.grants
+          .filter((g) => g.carParkId === cp && g.kind === 'permit' && g.from <= date && g.to >= date && !state.releases.some((r) => r.grantId === g.id && r.date === date && !r.undoneAt))
+          .map((g) => {
+            const e = empById.get(g.employeeId)!;
+            return { plate: e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why: (g.poolId?.endsWith('reducedMobility') ? 'reducedMobility' : 'permit') as 'permit', ...(g.space ? { space: g.space } : {}), part: 'full' as const };
+          }),
+        ...state.bookings
+          .filter((b) => b.carParkId === cp && b.date === date && b.status === 'granted')
+          .map((b) => {
+            const e = empById.get(b.employeeId)!;
+            return { plate: b.visitor ? null : (e.declared.plates?.[0] ?? null), employeeId: e.id, name: nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: (b.visitor ? 'visitor' : 'booking') as 'booking', ...(b.space ? { space: b.space } : {}), part: b.part };
+          }),
+      ];
+      return { carParkId: cp, date, rows };
+    },
+
+    'GET /api/finance': (c) => {
+      const month = c.query.get('month') ?? today().slice(0, 7);
+      const lines = financeLines(month);
+      const net = lines.reduce((a, l) => a + l.month, 0);
+      const ccs = [...new Set(employees.map((e) => e.costCentre))].sort();
+      const byCc = ccs.map((cc) => {
+        const ids = new Set(employees.filter((e) => e.costCentre === cc).map((e) => e.id));
+        const m = state.grants.filter((g) => ids.has(g.employeeId) && g.kind === 'permit').reduce((a, g) => a + (g.priceChf ?? 0), 0) - state.grants.filter((g) => ids.has(g.employeeId) && g.offerId === 'pt-subsidy').reduce((a, g) => a + (g.subsidyChf ?? 0) / 12, 0);
+        return { costCentre: cc, month: Math.round(m), yearToDate: Math.round(m * 11.2) };
+      });
+      const kinds: [string, (g: Grant) => boolean][] = [
+        ['Yearly permit (car)', (g) => g.kind === 'permit'],
+        ['PT subsidy', (g) => g.offerId === 'pt-subsidy'],
+        ['Carpool permit', (g) => g.kind === 'carpoolPermit'],
+        ['Bike subsidy (3 years)', (g) => g.offerId === 'bike-subsidy'],
+        ['Mobility budget', (g) => g.kind === 'budget'],
+      ];
+      return {
+        year: Number(month.slice(0, 4)),
+        month,
+        lines,
+        net: { month: net, yearToDate: Math.round(net * 11.2) },
+        byCostCentre: byCc,
+        byMonth: Array.from({ length: 12 }, (_, i) => {
+          const m = `${month.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`;
+          const ls = financeLines(m);
+          return { month: m, revenue: ls.filter((l) => l.month > 0).reduce((a, l) => a + l.month, 0), cost: ls.filter((l) => l.month < 0).reduce((a, l) => a + l.month, 0) };
+        }),
+        holders: kinds.map(([kind, f]) => ({ kind, count: state.grants.filter((g) => f(g) && !g.endedOn).length, changeYear: 0 })),
+      };
+    },
+    'POST /api/finance/whatif': (c) => {
+      const lost = c.body?.spacesPct ? Math.round((240 * -c.body.spacesPct) / 100) : 0;
+      return { permitsLost: Math.max(0, lost), permitsGained: Math.max(0, -lost), revenueChangeChf: -lost * 1320, costChangeChf: 0, co2ChangeT: -Math.round(lost * 1.1 * 10) / 10, people: [] };
+    },
+    'GET /api/exports/payroll.csv': (c) => {
+      const month = c.query.get('month') ?? today().slice(0, 7);
+      const rows = ['month;employeeId;costCentre;permitFee;occasionalFee;releaseCredit;subsidies;net'];
+      for (const e of employees) {
+        const permit = state.grants.filter((g) => g.employeeId === e.id && g.kind === 'permit' && g.from.slice(0, 7) <= month && g.to.slice(0, 7) >= month).reduce((a, g) => a + (g.priceChf ?? 0), 0);
+        const occ = state.bookings.filter((b) => b.employeeId === e.id && b.date.startsWith(month) && !b.visitor && b.status === 'granted').reduce((a, b) => a + (b.part === 'full' ? 8 : 4), 0);
+        const credit = state.releases.filter((r) => r.employeeId === e.id && r.date.startsWith(month) && r.rebookedBy && !r.undoneAt).length * company.company.settings.releaseCreditChf;
+        const sub = Math.round(state.grants.filter((g) => g.employeeId === e.id && g.kind === 'subsidy' && g.offerId === 'pt-subsidy').reduce((a, g) => a + (g.subsidyChf ?? 0) / 12, 0));
+        if (permit || occ || credit || sub) rows.push([month, e.id, e.costCentre, permit, occ, -credit, -sub, permit + occ - credit - sub].join(';'));
+      }
+      return rows.join('\n') + '\n';
+    },
+    'GET /api/exports/access.csv': (c) => {
+      const cp = c.query.get('carParkId') ?? 'lhq-garage';
+      const date = c.query.get('date') ?? today();
+      const plates = state.grants.filter((g) => g.carParkId === cp && g.kind === 'permit' && g.from <= date && g.to >= date).map((g) => empById.get(g.employeeId)!.declared.plates?.[0]).filter(Boolean);
+      return ['plate;date;carParkId', ...plates.map((p) => `${p};${date};${cp}`)].join('\n') + '\n';
+    },
+
+    'GET /api/insights/:siteId': (c) => {
+      const site = c.params.siteId!;
+      const s = company.company.settings;
+      const people = employees.filter((e) => e.siteId === site && commuteOf.has(e.id));
+      const recs = people.map((e) => commuteOf.get(e.id)!);
+      const within = (m: 'pt' | 'bike' | 'car') => {
+        const mins = recs.map((r) => r.modes[m]?.minutes ?? 999);
+        const share = (lim: number) => pct(mins.filter((x) => x <= lim).length, mins.length);
+        return { m30: share(30), m45: share(45), m60: share(60) };
+      };
+      const depts = [...new Set(people.map((e) => e.department))];
+      const cellMap = new Map<number, { e: number; n: number; lat: number; lon: number; people: number; bySegment: Record<Segment, number>; permits: number }>();
+      for (const e of people) {
+        const r = commuteOf.get(e.id)!;
+        // Cells of 1 km for the map, so few are under the privacy threshold.
+        const loc = e.home.location!;
+        const key = Math.round(loc.lat * 90) * 1000 + Math.round(loc.lon * 65);
+        const cell = cellMap.get(key) ?? { e: 0, n: 0, lat: Math.round(loc.lat * 90) / 90, lon: Math.round(loc.lon * 65) / 65, people: 0, bySegment: { goodPt: 0, cycling: 0, noAlternative: 0 }, permits: 0 };
+        cell.people++;
+        cell.bySegment[r.segment]++;
+        if (holdsPermit(e.id)) cell.permits++;
+        cellMap.set(key, cell);
+      }
+      const finder = (id: FinderResult['id'], name: Localized, condition: Condition): FinderResult => {
+        const ids = people.filter((e) => roughEval(condition, fieldValue(e))).map((e) => e.id);
+        return { id, name, condition, count: ids.length, employeeIds: ids.length >= s.privacyThreshold ? ids : [] };
+      };
+      return {
+        siteId: site,
+        within: { pt: within('pt'), bike: within('bike'), car: within('car') },
+        ptCarRatioByDepartment: depts.map((d) => {
+          const rs = people.filter((e) => e.department === d).map((e) => commuteOf.get(e.id)!.ptCarRatio);
+          return { department: d, ratio: Math.round((rs.reduce((a, x) => a + x, 0) / rs.length) * 100) / 100, people: rs.length };
+        }),
+        cells: [...cellMap.values()].filter((x) => x.people >= s.privacyThreshold),
+        finders: [
+          finder('badPt', L('Bad PT', 'TP insuffisants'), { any: [{ field: 'ptCarRatio', op: 'gte', value: 2 }, { field: 'ptMin', op: 'gt', value: 60 }, { field: 'shiftGapMin', op: 'gt', value: 0 }] }),
+          finder('couldSwitch', L('Could switch to PT', 'Pourrait passer aux TP'), { all: [{ field: 'holdsPermit', op: 'isTrue' }, { field: 'ptCarRatio', op: 'lte', value: 1.3 }] }),
+          finder('bikePotential', L('Bike potential', 'Potentiel vélo'), { all: [{ field: 'bikeKm', op: 'lte', value: 15 }, { field: 'bikeClimbM', op: 'lt', value: 300 }] }),
+          finder('parkRail', L('Park and Rail', 'P+Rail'), { field: 'parkRailExists', op: 'isTrue' }),
+          finder('shiftGap', L('Shift gap', 'Horaire avant le premier TP'), { field: 'shiftGapMin', op: 'gt', value: 0 }),
+        ],
+        carpool: [],
+        shuttles: [],
+        provisional: true,
+      };
+    },
+    'GET /api/insights/:siteId/hectares': async (c) => fx.hectares(c.params.siteId!),
+    'POST /api/insights/finders/:id/save': (c) => {
+      const id = nid('rule');
+      const rule = { id, name: c.body?.name ?? L(`Saved finder ${c.params.id}`), condition: { all: [] }, finderId: c.params.id as FinderResult['id'] };
+      if (c.body?.as === 'campaignList') return { campaign: { id, name: rule.name, employeeIds: [] } };
+      company.savedRules.push(rule);
+      return { rule };
+    },
+
+    'GET /api/modal-split': (c) => {
+      const site = c.query.get('siteId');
+      const dept = c.query.get('department');
+      const people = employees.filter((e) => (!site || site === 'all' || e.siteId === site) && (!dept || dept === 'all' || e.department === dept));
+      const count = (xs: string[]): SplitPart[] => {
+        const m = new Map<string, number>();
+        for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1);
+        return [...m.entries()].map(([label, n]) => ({ label, count: n, pct: pct(n, xs.length) }));
+      };
+      const allocated = people.map((e) => {
+        const g = activeGrants(e.id);
+        return g.some((x) => x.kind === 'permit') ? 'Parking permit' : g.some((x) => x.kind === 'carpoolPermit') ? 'Carpool permit' : g.some((x) => x.offerId === 'pt-subsidy') ? 'PT subsidy' : g.some((x) => x.offerId === 'bike-subsidy') ? 'Bike subsidy' : g.some((x) => x.kind === 'budget') ? 'Mobility budget' : 'None';
+      });
+      const modelled = people.filter((e) => commuteOf.has(e.id)).map((e) => {
+        const r = commuteOf.get(e.id)!;
+        return r.segment === 'goodPt' ? 'PT' : r.segment === 'cycling' ? 'Bike or e-bike' : 'Car';
+      });
+      const ids = new Set(people.map((e) => e.id));
+      const answers = state.survey.filter((a) => ids.has(a.employeeId));
+      const declared = answers.flatMap((a) => Object.values(a.week).filter((d) => d && d.main !== 'off').map((d) => d!.main as string));
+      const gap = people.filter((e) => {
+        const r = commuteOf.get(e.id);
+        const a = answers.find((x) => x.employeeId === e.id);
+        return r && a && r.ptCarRatio <= 1.3 && Object.values(a.week).filter((d) => d?.main === 'carAlone').length >= 3;
+      });
+      const sites = company.sites.map((s) => ({ siteId: s.id, staff: employees.filter((e) => e.siteId === s.id).length, responded: state.survey.filter((a) => empById.get(a.employeeId)?.siteId === s.id).length }));
+      const levers = ['ptSubsidy75', 'carpoolPartner', 'guaranteedRideHome', 'bikeParking', 'shuttle', 'flexibleStart'];
+      return {
+        siteId: site ?? 'all',
+        department: dept ?? 'all',
+        allocated: count(allocated),
+        modelled: count(modelled),
+        declared: count(declared),
+        gap: { count: gap.length, employeeIds: gap.map((e) => e.id), sentence: L(`${gap.length} people could take PT in under 1.3x their car time but declare driving`, `${gap.length} personnes pourraient prendre les TP en moins de 1,3 fois leur temps en voiture mais déclarent rouler`) },
+        survey: { responded: answers.length, staff: people.length, bySite: sites },
+        willingness: levers.map((lever) => ({ lever, yes: answers.filter((a) => a.willingness.some((w) => w.lever === lever && w.answer === 'yes')).length, maybe: answers.filter((a) => a.willingness.some((w) => w.lever === lever && w.answer === 'maybe')).length, realistic: 0 })),
+        trend: [{ year: 2024, carSharePct: 48 }, { year: 2025, carSharePct: 45 }, { year: 2026, carSharePct: 41 }],
+        provisional: true,
+      };
+    },
+    'GET /api/exports/scope3': () => [],
+    'GET /api/exports/scope3.csv': () => 'siteId;mode;personKm;days;tCO2e;method;coverage\n',
+
+    'GET /api/me/home': async (c) => {
+      const e = me(c);
+      const from = c.query.get('from') ?? today();
+      const n = Number(c.query.get('days') ?? 2);
+      const r = commuteOf.get(e.id);
+      const days: HomeDay[] = [];
+      let d = isWeekend(from) ? nextWorkingDay(from) : from;
+      for (let i = 0; i < n; i++) {
+        const holding = holdingOn(e, d);
+        const p = e.persona;
+        const trip = p ? ((await fx.trip(p, d))?.answer ?? null) : null;
+        const shown = trip && (holding.kind === 'space' || holding.kind === 'booking') ? { ...trip, trips: [] } : trip && { ...trip, direct: [] };
+        const chips: ModeChip[] = [
+          { mode: 'car', priceChf: holding.kind === 'space' ? 0 : 8, minutes: r?.modes.car?.minutes ?? null, available: holding.kind !== 'released' },
+          { mode: 'pt', priceChf: holding.kind === 'ptSubsidy' ? 0 : null, minutes: r?.modes.pt?.minutes ?? null, available: true },
+          { mode: 'parkRide', priceChf: r?.parkRail ? 5 : null, minutes: r?.modes.parkRail?.minutes ?? null, available: !!r?.parkRail },
+          { mode: 'ebike', priceChf: 0, minutes: r?.modes.ebike?.minutes ?? null, available: !!r?.modes.ebike },
+        ];
+        days.push({ date: d, holding, trip: shown, chips, actions: holding.kind === 'space' ? ['release'] : holding.kind === 'released' ? ['undoRelease', 'book'] : holding.kind === 'booking' ? ['cancelBooking'] : ['book'] });
+        d = nextWorkingDay(d);
+      }
+      const site = company.sites.find((s) => s.id === e.siteId)!;
+      return { employee: { id: e.id, firstName: e.firstName, siteId: e.siteId }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days };
+    },
+    'GET /api/me/commute': async (c) => {
+      const e = me(c);
+      const r = commuteOf.get(e.id) ?? null;
+      const pareto = e.persona ? ((await fx.pareto(e.persona))?.result ?? null) : null;
+      const s = company.company.settings;
+      const pass = r?.modes.pt?.yearlyChf ?? 0;
+      const sub = Math.min(s.ptSubsidyCapChf, Math.round((pass * s.ptSubsidyPct) / 100));
+      return {
+        employee: { id: e.id, home: e.home, siteId: e.siteId },
+        record: r,
+        pareto,
+        current: holdsPermit(e.id) ? 'car' : activeGrants(e.id).some((g) => g.offerId === 'pt-subsidy') ? 'pt' : null,
+        effects: r ? [{ offerId: 'pt-subsidy', sentence: L(`With the PT subsidy your pass costs CHF ${pass - sub} instead of ${pass}.`, `Avec la subvention TP, votre abonnement coûte CHF ${pass - sub} au lieu de ${pass}.`), yearlyChfBefore: pass, yearlyChfAfter: pass - sub }] : [],
+      };
+    },
+    'GET /api/me/offers': (c) => {
+      const e = me(c);
+      const held = new Set(activeGrants(e.id).map((g) => g.offerId));
+      const asked = new Set(state.requests.filter((r) => r.employeeId === e.id && ['submitted', 'needsCheck', 'waitlisted'].includes(r.status)).map((r) => r.offerId));
+      const group = company.exclusivityGroups[0]!;
+      return company.offers.filter((o) => o.active).map((o): MyOffer => {
+        const ok = eligible(o, e);
+        const status = held.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ok ? 'eligible' : 'notEligible';
+        const givesUp = group.offerIds.includes(o.id) ? group.offerIds.filter((x) => x !== o.id && held.has(x)).map((x) => ({ offerId: x, sentence: L(`You give up: ${offerById.get(x)!.name.en}`, `Vous renoncez à : ${offerById.get(x)!.name.fr}`) })) : [];
+        return { offer: o, status, reasons: ok ? [] : [L('You do not meet the rules of this offer (details from the allocation engine, W2).')], givesUp };
+      });
+    },
+    'POST /api/me/requests': (c) => {
+      const e = me(c);
+      const o = offerById.get(c.body.offerId) ?? notFound(`offer ${c.body.offerId}`);
+      const r: ParkingRequest = {
+        id: nid('R'),
+        employeeId: e.id,
+        offerId: o.id,
+        status: o.process === 'instant' ? 'granted' : o.process === 'deskReview' ? 'needsCheck' : 'submitted',
+        createdAt: now,
+        ...(c.body.period ? { period: c.body.period } : {}),
+        ...(c.body.dates ? { dates: c.body.dates } : {}),
+        ...(c.body.part ? { part: c.body.part } : {}),
+        ...(c.body.carParkId ? { carParkId: c.body.carParkId } : {}),
+        declared: c.body.declared ?? {},
+        proofs: (c.body.proofs ?? []).map((p: { kind: string; fileName: string }, i: number) => ({ id: `${nid('P')}-${i}`, kind: p.kind, fileName: p.fileName, uploadedAt: now })),
+        ...(c.body.carpoolPartnerIds ? { carpool: { partners: c.body.carpoolPartnerIds.map((id: string) => ({ employeeId: id, confirmed: false })) } } : {}),
+        ...(c.body.plate ? { plate: c.body.plate } : {}),
+        inbox: o.process === 'deskReview' || (c.body.proofs?.length ?? 0) > 0 ? ['proofToCheck'] : [],
+        history: [{ at: now, by: e.id, kind: 'submitted' }],
+      };
+      state.requests.push(r);
+      return r;
+    },
+    'POST /api/me/requests/:id/confirm-carpool': (c) => {
+      const e = me(c);
+      const r = reqById(c.params.id!);
+      const p = r.carpool?.partners.find((x) => x.employeeId === e.id) ?? notFound('partner');
+      p.confirmed = true;
+      r.history.push({ at: now, by: e.id, kind: 'partnerConfirmed' });
+      return r;
+    },
+    'GET /api/me/calendar': (c) => {
+      const e = me(c);
+      const month = c.query.get('month') ?? today().slice(0, 7);
+      const permit = activeGrants(e.id).find((g) => g.kind === 'permit');
+      const cp = c.query.get('carParkId') ?? permit?.carParkId ?? (e.siteId === 'renens' ? 'renens-lot' : 'lhq-garage');
+      const days: CalendarDay[] = [];
+      for (let d = `${month}-01`; d.startsWith(month); d = addDays(d, 1)) {
+        const closed = isWeekend(d);
+        const occ = closed ? [] : occupancyCells(cp, d, d).filter((x) => x.poolId.endsWith('occasional'));
+        const left = occ.reduce((a, x) => a + x.free, 0) + (closed ? 0 : state.releases.filter((r) => r.carParkId === cp && r.date === d && !r.rebookedBy && !r.undoneAt).length);
+        const rel = permit && state.releases.find((r) => r.grantId === permit.id && r.date === d && !r.undoneAt);
+        const bk = state.bookings.find((b) => b.employeeId === e.id && b.date === d && b.status === 'granted' && !b.visitor);
+        days.push({
+          date: d,
+          book: { state: closed ? 'closed' : d < today() ? 'past' : left > 0 ? 'free' : 'waitlist', left },
+          mine: rel ? { state: 'released', releaseId: rel.id } : bk ? { state: 'booked', bookingId: bk.id } : permit && !closed ? { state: 'mySpace' } : { state: 'none' },
+        });
+      }
+      const used = state.bookings.filter((b) => b.employeeId === e.id && b.date.startsWith(month) && b.status === 'granted' && !b.visitor).length;
+      return { month, carParkId: cp, days, quota: { perMonth: offerById.get('occasional')?.quota?.perMonth ?? null, used }, releaseCredit: { chf: company.company.settings.releaseCreditChf, onlyWhenRebooked: company.company.settings.releaseCreditOnlyWhenRebooked } };
+    },
+    'POST /api/me/bookings': (c) => {
+      const e = me(c);
+      const out: Booking[] = (c.body.dates as string[]).map((date) => ({ id: nid('B'), employeeId: e.id, ...(c.body.visitor ? { visitor: c.body.visitor } : {}), carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-${c.body.visitor ? 'visitor' : 'occasional'}`, date, part: c.body.part, status: 'requested', createdAt: now }));
+      state.bookings.push(...out);
+      return out;
+    },
+    'DELETE /api/me/bookings/:id': (c) => {
+      const e = me(c);
+      const b = state.bookings.find((x) => x.id === c.params.id && x.employeeId === e.id) ?? notFound(`booking ${c.params.id}`);
+      b.status = 'cancelled';
+      return b;
+    },
+    'POST /api/me/releases': (c) => {
+      const e = me(c);
+      const permit = activeGrants(e.id).find((g) => g.kind === 'permit') ?? notFound('permit');
+      const out: Release[] = (c.body.dates as string[]).map((date) => ({ id: nid('L'), grantId: permit.id, employeeId: e.id, carParkId: permit.carParkId!, date, part: c.body.part, createdAt: now }));
+      state.releases.push(...out);
+      return out;
+    },
+    'DELETE /api/me/releases/:id': (c) => {
+      const e = me(c);
+      const r = state.releases.find((x) => x.id === c.params.id && x.employeeId === e.id) ?? notFound(`release ${c.params.id}`);
+      if (r.rebookedBy) throw new HttpError(409, 'rebooked', 'The day was already given to someone else');
+      r.undoneAt = now;
+      return r;
+    },
+    'GET /api/me/grants': (c) => state.grants.filter((g) => g.employeeId === me(c).id),
+    'GET /api/me/requests': (c) => {
+      const e = me(c);
+      return state.requests
+        .filter((r) => r.employeeId === e.id && r.createdAt >= '2026-01-01')
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((r) => ({
+          request: r,
+          offer: { id: r.offerId, name: offerById.get(r.offerId)!.name },
+          ...(r.placement ? { rank: r.placement.sentence } : {}),
+          nextBest: r.status === 'refused' || r.status === 'waitlisted' ? [{ offerId: 'occasional', sentence: L('Book occasional days') }, { offerId: 'pt-subsidy', sentence: L('Ask for the PT subsidy') }, { offerId: 'carpool', sentence: L('Find carpool partners') }] : [],
+        }));
+    },
+    'POST /api/me/requests/:id/appeal': (c) => {
+      const e = me(c);
+      const r = reqById(c.params.id!);
+      if (r.employeeId !== e.id) notFound(`request ${r.id}`);
+      r.appeal = { at: now, text: c.body.text, proofs: [] };
+      r.status = 'needsCheck';
+      r.inbox = ['appeal'];
+      r.history.push({ at: now, by: e.id, kind: 'appealed', status: 'needsCheck' });
+      return r;
+    },
+    'POST /api/me/requests/:id/cancel': (c) => {
+      const e = me(c);
+      const r = reqById(c.params.id!);
+      if (r.employeeId !== e.id) notFound(`request ${r.id}`);
+      r.status = 'cancelled';
+      r.inbox = [];
+      r.history.push({ at: now, by: e.id, kind: 'cancelled', status: 'cancelled' });
+      return r;
+    },
+    'GET /api/me/survey': (c) => {
+      const e = me(c);
+      const r = commuteOf.get(e.id);
+      const alt: { mode: 'pt' | 'ebike' | 'carpool'; why: Localized }[] = [];
+      if (r?.modes.pt) alt.push({ mode: 'pt', why: L(`It takes ${r.modes.pt.minutes} min for you, vs ${r.modes.car?.minutes} by car`, `Il vous faut ${r.modes.pt.minutes} min, contre ${r.modes.car?.minutes} en voiture`) });
+      if (r?.modes.ebike && r.modes.ebike.minutes <= 45) alt.push({ mode: 'ebike', why: L(`${r.modes.ebike.minutes} min by e-bike`) });
+      return {
+        year: 2026,
+        open: { from: '2026-11-03', to: '2026-12-19' },
+        answer: state.survey.find((a) => a.employeeId === e.id) ?? null,
+        alternatives: alt,
+        levers: [
+          { id: 'ptSubsidy75', text: L('the PT subsidy covered 75% of the pass') },
+          { id: 'carpoolPartner', text: L('a carpool partner were found for me') },
+          { id: 'guaranteedRideHome', text: L('a guaranteed ride home existed for late shifts') },
+          { id: 'bikeParking', text: L('there were secure bike parking and showers') },
+          { id: 'shuttle', text: L('a shuttle ran from my station at shift times') },
+          { id: 'flexibleStart', text: L('I could start 30 min later') },
+        ],
+      };
+    },
+    'PUT /api/me/survey': (c) => {
+      const e = me(c);
+      const a = { ...c.body, employeeId: e.id, year: 2026, submittedAt: now };
+      state.survey = state.survey.filter((x) => x.employeeId !== e.id);
+      state.survey.push(a);
+      return a;
+    },
+  };
+
+  return {
+    routes: Object.keys(h) as RouteKey[],
+    async handle(req) {
+      const u = new URL(req.url, 'http://mock');
+      const m = matchRoute(req.method.toUpperCase(), u.pathname);
+      const json = (status: number, body: unknown): FixtureResponse => ({ status, contentType: 'application/json', body });
+      if (!m) return json(404, { error: 'noRoute', message: `${req.method} ${u.pathname} is not in the contract` });
+      const fn = h[m.route.key];
+      if (!fn) return json(501, { error: 'notImplemented', message: `${m.route.key} has no fixture answer` });
+      const headers = Object.fromEntries(Object.entries(req.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+      try {
+        const body = await fn({ params: m.params, query: u.searchParams, body: req.body, user: headers[DEMO_USER_HEADER.toLowerCase()] ?? null });
+        if (m.route.path.endsWith('.csv')) return { status: 200, contentType: 'text/csv', body };
+        return json(200, body);
+      } catch (err) {
+        if (err instanceof HttpError) return json(err.status, { error: err.code, message: err.message });
+        return json(500, { error: 'internal', message: err instanceof Error ? err.message : String(err) });
+      }
+    },
+  };
+}
+
+/** A fetch for the typed client that answers from a fixture API (mock mode). */
+export function fixtureFetch(api: FixtureApi) {
+  return async (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
+    const res = await api.handle({ method: init.method, url, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined });
+    const text = res.contentType === 'text/csv' ? String(res.body) : JSON.stringify(res.body);
+    return { ok: res.status < 400, status: res.status, headers: { get: (n: string) => (n.toLowerCase() === 'content-type' ? res.contentType : null) }, text: async () => text };
+  };
+}
+
+export type { Placement, Round };
