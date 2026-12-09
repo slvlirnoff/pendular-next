@@ -40,8 +40,13 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
     sql: `create table if not exists ${table('offerVersions')} (id text primary key, employee_id text, doc jsonb not null)`,
   },
   {
+    // K2: carpool crews (driver, vehicle, passengers and their answers).
+    id: '005_crews',
+    sql: [`create table if not exists ${table('crews')} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists crews_employee on ${table('crews')} (employee_id)`].join(';\n'),
+  },
+  {
     // T8: address changes asked by employees, approved or refused by the desk.
-    id: '005_address_changes',
+    id: '006_address_changes',
     sql: [`create table if not exists ${table('addressChanges')} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists address_changes_employee on ${table('addressChanges')} (employee_id)`].join(';\n'),
   },
 ];

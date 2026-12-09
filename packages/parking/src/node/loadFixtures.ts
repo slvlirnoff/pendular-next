@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withConsistentHours, type Fixtures, type HectaresFile, type ParetoFile, type TripFile } from '../fixtures.js';
+import { withConsistentHours, withProfiles, type EmployeesFile, type Fixtures, type HectaresFile, type ParetoFile, type ProfilesFile, type TripFile } from '../fixtures.js';
 
 export const DEMO_DIR = fileURLToPath(new URL('../../../../data/demo/', import.meta.url));
 
@@ -24,7 +24,8 @@ export function loadFixtures(dir: string = DEMO_DIR): Fixtures {
   };
   return {
     company: need('company.json'),
-    employees: need('employees.json'),
+    // The HR staff list with what each person declared (profiles.json, K5).
+    employees: withProfiles(need<EmployeesFile>('employees.json'), read<ProfilesFile>(dir, 'profiles.json')),
     commutes: need('commutes.json'),
     seed: need('seed.json'),
     hectares: async (siteId) => (SAFE.test(siteId) ? read<HectaresFile>(dir, `hectares-${siteId}.json`) : null),

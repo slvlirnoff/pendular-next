@@ -110,18 +110,6 @@ describe.each([
     expect(r.status).toBe('waitlisted');
   });
 
-  it('never confirms carpool partners: grant is refused, remind is the task', async () => {
-    const call = make();
-    expect((await decide(call, { requestIds: [SOFIA_CARPOOL], decision: 'grant' })).rejected[0]!.why).toMatch(/partners/);
-    const d = await decide(call, { requestIds: [SOFIA_CARPOOL], decision: 'remindPartner' });
-    const r = d.updated[0]!;
-    expect(r.carpool!.partners.every((p) => p.confirmed || p.remindedAt)).toBe(true);
-    expect(r.carpool!.partners.some((p) => p.confirmed)).toBe(false);
-    expect(await inboxIds(call)).toContain(SOFIA_CARPOOL);
-    // One reminder per partner every 24 h, whoever sends it (T3).
-    expect((await decide(call, { requestIds: [SOFIA_CARPOOL], decision: 'remindPartner' })).rejected[0]!.why).toMatch(/24 hours/);
-  });
-
   it('decides quota days one by one', async () => {
     const call = make();
     const t = (await request(call, DANIEL_QUOTA)).task!;
@@ -260,5 +248,58 @@ describe.each([
     expect(quotaReqs).toHaveLength(1);
     const t = (await request(call, quotaReqs[0]!.requestId)).task!;
     expect(t.quotaDays!.map((x) => x.date)).toEqual([days.at(-1)]);
+  });
+});
+
+// C2: what an upheld appeal gives follows the offer (Offer.appeal.onUphold), the same in the API and the mock.
+const withUphold = (onUphold: 'grant' | 'reserveSpace' | 'topOfWaitlist' | 'subsidy') => {
+  const offerId = fx.seed.requests.find((r) => r.id === CAMILLE_APPEAL)!.offerId;
+  // A shallow copy: the fixtures carry functions (hectare loaders) that cannot be cloned; only the offers change.
+  return { ...fx, company: { ...fx.company, offers: fx.company.offers.map((o) => (o.id === offerId ? { ...o, appeal: { allowed: true, onUphold } } : o)) } } as typeof fx;
+};
+const realOf = (f: typeof fx): Call => {
+  const app = createApp(f);
+  return async (method, path, body, as = DESK) => {
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': as }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+};
+const mockOf = (f: typeof fx): Call => {
+  const api = createFixtureApi(f);
+  return async (method, path, body, as = DESK) => {
+    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': as }, ...(body !== undefined ? { body } : {}) });
+    return { status: res.status, body: res.body as any };
+  };
+};
+
+describe.each([
+  ['parking API', realOf],
+  ['fixture API (mock mode)', mockOf],
+])('C2 generic appeals on the %s', (_name, make) => {
+  it('topOfWaitlist: first on the waitlist even with reserve spaces free', async () => {
+    const call = make(withUphold('topOfWaitlist'));
+    expect((await request(call, CAMILLE_APPEAL)).task?.appealCapacity?.reserveFree).toBeGreaterThan(0);
+    const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal' });
+    expect(d.done?.[0]?.text.key).toBe('desk.done.upholdAppeal.waitlistTop');
+    const r = (await request(call, CAMILLE_APPEAL)).request;
+    expect(r.status).toBe('waitlisted');
+    expect(r.placement?.rank).toBe(1);
+    expect(r.decision?.sentence.en).toBe('Appeal upheld: you are first on the waitlist.');
+    expect(r.appeal?.outcome).toBe('upheld');
+  });
+
+  it('grant: the offer itself is granted', async () => {
+    const call = make(withUphold('grant'));
+    const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal' });
+    expect(d.done?.[0]?.text.key).toBe('desk.done.upholdAppeal.granted');
+    const after = await request(call, CAMILLE_APPEAL);
+    expect(after.request.status).toBe('granted');
+    expect(after.request.decision?.sentence.en).toBe('Granted on appeal.');
+  });
+
+  it('reserveSpace stays the default for a permit', async () => {
+    const call = make(withUphold('reserveSpace'));
+    const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal' });
+    expect(d.done?.[0]?.text.key).toBe('desk.done.upholdAppeal.reserve');
   });
 });

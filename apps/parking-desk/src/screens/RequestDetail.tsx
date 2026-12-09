@@ -15,6 +15,7 @@ import { arriveBy, pathsLink } from '../lib/paths.js';
 import { historyText, keyText, noteText } from '../lib/words.js';
 import { DocSelect, ReasonPill } from './Inbox.js';
 import { ProofViewer } from '../components/ProofViewer.js';
+import { PtConnections } from '../components/PtConnections.js';
 import { fmtRatio } from '@pareto/parking';
 
 const MODES: CommuteMode[] = ['car', 'pt', 'parkRail', 'ebike', 'bike', 'walk'];
@@ -290,6 +291,7 @@ function Evidence({ d, site }: { d: Detail; site: Site | undefined }) {
         <span>
           {t('d.request.segment')} <b>{t(`d.segment.${c.segment}`)}</b>
         </span>
+        <PtConnections commute={c} />
         {e.workPattern.shiftId && c.firstPtArrival ? (
           <span style={ptLate ? { color: 'var(--signal)' } : undefined}>
             {t('d.request.shiftGap', { start: e.workPattern.start, first: c.firstPtArrival })}
@@ -555,7 +557,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const r = d.request;
   const task = d.task;
   const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
-  const ctx: ActionContext = { inOpenRound, permitOffer: isPermitOffer(d.offer), ...(task ? { task } : {}), ...(carParkName ? { carParkName } : task?.appealCapacity?.carParkId ? { carParkName: cpName(task.appealCapacity.carParkId) } : {}) };
+  const ctx: ActionContext = { inOpenRound, permitOffer: isPermitOffer(d.offer), offer: d.offer, ...(task ? { task } : {}), ...(carParkName ? { carParkName } : task?.appealCapacity?.carParkId ? { carParkName: cpName(task.appealCapacity.carParkId) } : {}) };
   const next = inbox.state === 'ok' ? inbox.data.items.find((i) => i.requestId !== r.id) : undefined;
 
   /** Appeal decisions wait for a second click (R5, A1-09): what the employee reads and what follows. */
@@ -623,7 +625,11 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           </div>
           {task.appealCapacity ? (
             <p className="dk-note" style={{ margin: 0 }}>
-              {t('d.task.appealCap', { n: task.appealCapacity.reserveFree, carPark: task.appealCapacity.carParkId ? cpName(task.appealCapacity.carParkId) : '–', w: task.appealCapacity.waitlistLength })}
+              {/* C2: what upholding gives follows the offer, with its figures (reserve spaces free, waitlist place). */}
+              {(() => {
+                const h = actionHint('upholdAppeal', ctx);
+                return h ? <b>{t('d.task.upholdGives', { what: t(h.key, h.params) })}</b> : null;
+              })()}
             </p>
           ) : null}
           {viewerInTask(d) ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} /> : null}
@@ -725,7 +731,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
             return h ? <span>{t(h.key, h.params)}</span> : null;
           })()}
           <span>
-            {t('d.confirm.reads', { name: d.employee.firstName })} <q>{l(appealSentence(confirming.a, d, task?.appealCapacity?.reserveFree ?? 0, ctx.carParkName))}</q>
+            {t('d.confirm.reads', { name: d.employee.firstName })} <q>{l(appealSentence(confirming.a, d, task?.appealCapacity?.reserveFree ?? 0, ctx.carParkName, task?.appealCapacity?.carParkId))}</q>
             {reason.trim() ? (
               <>
                 {' '}

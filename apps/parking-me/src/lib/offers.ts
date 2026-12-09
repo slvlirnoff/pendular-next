@@ -43,7 +43,6 @@ export interface RequestForm {
   plate: string;
   dependants: number;
   reducedMobility: boolean;
-  partners: string[];
   /** Proofs uploaded (POST /api/files): kind, name and the stored file id. */
   proofs: ProofInput[];
   /** Read the exclusivity note ("you give up your permit"). */
@@ -67,7 +66,6 @@ export const emptyForm = (o: Offer, today: string): RequestForm => ({
   plate: '',
   dependants: 0,
   reducedMobility: false,
-  partners: [],
   proofs: [],
   understood: false,
   visitor: '',
@@ -133,7 +131,6 @@ export function missing(m: MyOffer, f: RequestForm, giving: GiveUp[] = givesUpFr
   const out: string[] = [];
   if (o.carParkIds.length > 1 && !f.carParkId) out.push('m.form.miss.carPark');
   if (o.declaredFields.includes('hasPlate') && !/^[A-Z]{2}\d{1,6}$/i.test(f.plate.replace(/\s+/g, ''))) out.push('m.form.miss.plate');
-  if (o.declaredFields.includes('carpoolConfirmed') && f.partners.length === 0) out.push('m.form.miss.partners');
   for (const d of documentsAsked(o, f)) if (!f.proofs.some((p) => p.kind === d)) out.push(`m.form.miss.doc.${d}`);
   if (canPickStart(o) && m.earliestStart && !(f.start >= m.earliestStart)) out.push('m.form.miss.start');
   if (needsTick(m, giving) && !f.understood) out.push('m.form.miss.understood');
@@ -158,14 +155,12 @@ export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRe
   if (o.declaredFields.includes('dependants')) declared.dependants = f.dependants;
   if (o.declaredFields.includes('reducedMobility')) declared.reducedMobility = f.reducedMobility;
   if (o.declaredFields.includes('hasPlate') && f.plate.trim()) declared.plates = [normalPlate(f.plate)];
-  if (f.partners.length) declared.carpoolPartnerIds = f.partners;
   return {
     offerId: o.id,
     ...(period ? { period } : {}),
     ...(o.carParkIds.length ? { carParkId: f.carParkId || o.carParkIds[0]! } : {}),
     declared,
     ...(proofs.length ? { proofs } : {}),
-    ...(f.partners.length ? { carpoolPartnerIds: f.partners } : {}),
     ...(f.plate.trim() ? { plate: normalPlate(f.plate) } : {}),
     ...(f.understood ? { acknowledgedGivesUp: true } : {}),
   };

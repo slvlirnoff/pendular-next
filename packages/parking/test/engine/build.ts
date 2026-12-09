@@ -7,6 +7,7 @@ import { subjectFor, type ProcessContext } from '../../src/process.js';
 import { companyConfigOf } from '../../src/config.js';
 import type {
   Booking,
+  CarpoolCrew,
   CompanySettings,
   Employee,
   ExclusivityGroup,
@@ -56,6 +57,9 @@ export interface Person {
   pass?: number;
   ebikeMin?: number;
   costCentre?: string;
+  vehicles?: Employee['vehicles'];
+  /** HR's reduced-mobility flag (a company that maps it, K1). */
+  hrReducedMobility?: boolean;
 }
 
 export function employee(p: Person): Employee {
@@ -71,8 +75,9 @@ export function employee(p: Person): Employee {
     contractPct: 100,
     workPattern: { weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'], start: p.shift?.start ?? '08:00', end: '17:00', ...(p.shift ? { shiftId: 'early' } : {}) },
     home: { address: 'Rue 1', postcode: '1000', town: 'Lausanne', quality: 'exact' },
-    hr: { grade: 'B', seniorityYears: p.seniority ?? 1, hiredOn: '2020-01-01', onCall: false, shiftWork: !!p.shift, companyCar: false },
+    hr: { grade: 'B', seniorityYears: p.seniority ?? 1, hiredOn: '2020-01-01', onCall: false, shiftWork: !!p.shift, companyCar: false, ...(p.hrReducedMobility !== undefined ? { reducedMobility: p.hrReducedMobility } : {}) },
     declared: p.declared ?? {},
+    ...(p.vehicles ? { vehicles: p.vehicles } : {}),
   };
 }
 
@@ -102,6 +107,9 @@ export const POOLS: SpacePool[] = [
   { id: 'g-reduced', carParkId: 'g', category: 'reducedMobility', spaces: 2 },
   { id: 'h-yearly', carParkId: 'h', category: 'yearly', spaces: 10 },
 ];
+
+/** The same pools with every yearly and carpool space held: a daily round gets no spare spaces from them (K1). */
+export const POOLS_ALL_HELD: SpacePool[] = POOLS.map((p) => (p.category === 'yearly' || p.category === 'carpool' ? { ...p, spaces: 0 } : p));
 
 const t = (fr: string) => ({ fr, en: fr });
 
@@ -176,10 +184,10 @@ export const OFFERS: Offer[] = [
     description: t(''),
     siteIds: ['hq'],
     carParkIds: ['g'],
-    eligibility: { all: [{ field: 'carpoolConfirmed', op: 'isTrue' }] },
+    eligibility: { all: [{ field: 'homeKm', op: 'gt', value: 3 }, { field: 'carpoolConfirmed', op: 'isTrue' }] },
     exclusivityGroupId: 'main',
     price: { unit: 'month', chf: 55 },
-    process: 'instant',
+    process: 'firstCome',
     calendar: { period: 'calendarYear' },
     documents: [],
     declaredFields: ['carpoolConfirmed'],
@@ -258,6 +266,10 @@ export interface World {
   bookings?: Booking[];
   releases?: Release[];
   now?: string;
+  /** Carpool crews (K2). */
+  crews?: CarpoolCrew[];
+  /** Exclusivity groups instead of GROUPS. */
+  groups?: ExclusivityGroup[];
   /** Checked declared fields per employee. */
   checked?: Record<string, Partial<Record<string, boolean>>>;
 }
@@ -273,7 +285,8 @@ export function context(w: World): ProcessContext {
       { id: 'h', siteId: 'hq', name: 'Annex', address: '', location: { lat: 46.5, lon: 6.6 }, kind: 'rented', accessHours: '24h', totalSpaces: 10, walkToSiteMin: 6 },
     ],
     pools: POOLS,
-    groups: GROUPS,
+    groups: w.groups ?? GROUPS,
+    crews: w.crews ?? [],
     grants: w.grants ?? [],
     bookings: w.bookings ?? [],
     releases: w.releases ?? [],

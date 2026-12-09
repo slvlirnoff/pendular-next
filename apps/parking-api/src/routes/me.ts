@@ -1,5 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
-import { isAppealable, offerWindow, splitOverQuota } from '@pareto/parking/contract';
+import { appealStillOpen, isAppealable, offerWindow, splitOverQuota } from '@pareto/parking/contract';
 import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, DayPart, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -8,7 +8,7 @@ import { L, addDays, at, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, next
 import type { Handlers } from './router.js';
 import { commuteFor, paretoFor, tripsFor } from '../saved.js';
 import { proofsFrom } from './files.js';
-import { checkPartners, confirmCarpool, declineCarpool, invitationsOf, remindPartners } from '../domain/carpool.js';
+import { carpool } from '../domain/carpool.js';
 import { fmtChf } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -95,8 +95,8 @@ const isLate = (r: ParkingRequest) => !!r.late || (r.placement?.tierId === null 
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 /**
- * What a carpool partner sees of a colleague's request: the offer, its status and the crew, not
- * the requester's declared fields, proofs, plate, placement or history (privacy between employees).
+ * What a carpool passenger sees of the driver's request: the offer and its status, not the
+ * driver's declared fields, proofs, plate, placement or history (privacy between employees).
  */
 function partnerView(r: ParkingRequest, me: EmployeeId): ParkingRequest {
   return {
@@ -107,7 +107,6 @@ function partnerView(r: ParkingRequest, me: EmployeeId): ParkingRequest {
     createdAt: r.createdAt,
     ...(r.period ? { period: r.period } : {}),
     ...(r.carParkId ? { carParkId: r.carParkId } : {}),
-    ...(r.carpool ? { carpool: r.carpool } : {}),
     declared: {},
     proofs: [],
     inbox: [],
@@ -131,7 +130,6 @@ function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBod
     ...(b.carParkId ? { carParkId: b.carParkId } : {}),
     declared: b.declared ?? {},
     proofs: proofsFrom(svc, e, b.proofs, (i) => `${id}-P${i + 1}`),
-    ...(b.carpoolPartnerIds?.length ? { carpool: { partners: b.carpoolPartnerIds.map((x) => ({ employeeId: x, confirmed: false })) } } : {}),
     ...(b.plate ? { plate: b.plate } : {}),
     ...(b.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
     inbox: [],
@@ -217,10 +215,10 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
   if (!offer.siteIds.includes(e.siteId)) conflict('otherSite', 'This offer is not for your site');
   if (b.carParkId && !offer.carParkIds.includes(b.carParkId)) badRequest(`${b.carParkId} is not a car park of this offer`);
   if (b.part && !PARTS.includes(b.part)) badRequest('part is full, am, pm or shift');
-  checkPartners(svc, e, b.carpoolPartnerIds);
+  // K2: passengers are invited from the driver's carpool matches (opted-in colleagues), never picked from the staff list.
+  if (b.carpoolPartnerIds?.length) badRequest('Carpool passengers are invited from your carpool matches (POST /api/me/carpool/crew/invite)');
   // A bike subsidy covers `everyYears` years from the invoice date, not the day it is asked (R2, A9-02).
   if (offer.type === 'bikeSubsidy') b = { ...b, period: engine.oneOffPeriod(offer, engine.invoiceOf(b.proofs ?? [])?.documentDate, svc.today()) };
-  if (offer.type === 'carpool' && !b.carpoolPartnerIds?.length) badRequest('A carpool request needs at least one partner');
   // One live request per offer and period: a 2026 waitlist place does not block asking for 2027.
   const nextYear = Number(svc.today().slice(0, 4)) + 1;
   const asked = b.period ?? (offer.process === 'tieredRound' && offer.calendar.period === 'calendarYear' ? { from: `${nextYear}-01-01`, to: `${nextYear}-12-31` } : null);
@@ -261,6 +259,8 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
   }
 
   const r: ParkingRequest = { ...newRequest(svc, e, offer, b), ...(switchFrom ? { switchFrom } : {}) };
+  // K2: the driver's carpool permit starts a crew; it is granted once one passenger confirms.
+  if (offer.type === 'carpool') return carpool(svc).askPermit(e, r);
   if (offer.process === 'tieredRound') {
     // The yearly round of the period asked, at the car park asked (the next calendar year by default).
     const year = Number(svc.today().slice(0, 4)) + 1;
@@ -462,22 +462,28 @@ export const meRoutes: Handlers = {
     return createRequest(svc, e, body);
   },
 
-  // Carpool (T3): partners confirm or decline in their own app; the requester reminds them.
-  'GET /api/me/carpool-invitations': ({ svc, who }) => invitationsOf(svc, svc.employeeOf(who).id),
+  // Carpool (K2): the driver invites opted-in colleagues; a passenger confirms or declines in their own app.
+  'GET /api/me/carpool-invitations': ({ svc, who }) => carpool(svc).invitations(svc.employeeOf(who)),
   'POST /api/me/requests/:id/confirm-carpool': ({ svc, who, params }) => {
     const e = svc.employeeOf(who);
-    return partnerView(confirmCarpool(svc, params.id, e.id), e.id);
+    return partnerView(carpool(svc).answer(e, params.id, true), e.id);
   },
   'POST /api/me/requests/:id/decline-carpool': ({ svc, who, params }) => {
     const e = svc.employeeOf(who);
-    return partnerView(declineCarpool(svc, params.id, e.id), e.id);
+    return partnerView(carpool(svc).answer(e, params.id, false), e.id);
   },
   'POST /api/me/requests/:id/remind-carpool': ({ svc, who, params, body }) => {
     const e = svc.employeeOf(who);
     const r = svc.request(params.id);
     if (r.employeeId !== e.id) notFound(`request ${params.id}`);
-    return remindPartners(svc, r, e.id, typeof body?.partnerId === 'string' ? body.partnerId : undefined);
+    return carpool(svc).remind(r, e.id, typeof body?.partnerId === 'string' ? body.partnerId : undefined);
   },
+  'GET /api/me/carpool/profile': ({ svc, who }) => carpool(svc).profile(svc.employeeOf(who)),
+  'PUT /api/me/carpool/profile': ({ svc, who, body }) => carpool(svc).saveProfile(svc.employeeOf(who), body),
+  'GET /api/me/carpool/matches': ({ svc, who }) => carpool(svc).matches(svc.employeeOf(who)),
+  'GET /api/me/carpool/crew': ({ svc, who }) => carpool(svc).myCrew(svc.employeeOf(who)),
+  'POST /api/me/carpool/crew/invite': ({ svc, who, body }) => carpool(svc).invite(svc.employeeOf(who), body),
+  'POST /api/me/carpool/crew/leave': ({ svc, who, body }) => carpool(svc).leave(svc.employeeOf(who), body),
 
   'GET /api/me/calendar': ({ svc, who, query }) => {
     const e = svc.employeeOf(who);
@@ -613,6 +619,7 @@ export const meRoutes: Handlers = {
     if (r.dates?.length) conflict('notAppealable', 'A day request cannot be appealed: book another day');
     if (!isAppealable(svc.offerOf(r))) conflict('notAppealable', 'This offer has no appeal: ask again instead');
     if (isLate(r)) conflict('notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
+    if (!appealStillOpen(svc.offerOf(r), r, svc.today())) conflict('appealClosed', 'The time to appeal this decision is over');
     const proofs = proofsFrom(svc, e, body.proofs, (i) => `${r.id}-A${i + 1}`);
     return svc.db.put('requests', { ...r, appeal: { at: svc.now, text: body.text.trim(), proofs }, proofs: [...r.proofs, ...proofs], status: 'needsCheck', inbox: ['appeal'], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: 'needsCheck' }] });
   },

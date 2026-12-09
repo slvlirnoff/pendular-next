@@ -1,7 +1,7 @@
 import { describe as group, expect, it } from 'vitest';
 import { DESK_TIER_ID, diffResults, finalPlacements, NOTE, publishRound, runDailyRound, runTieredRound } from '../../src/process.js';
 import type { Grant, ParkingRequest, Release } from '../../src/types.js';
-import { context, type Person, request, round, tier } from './build.js';
+import { context, type Person, POOLS_ALL_HELD, request, round, tier } from './build.js';
 
 /** n people with distinct ratios, best first: id P001 has the highest ratio. */
 function crowd(prefix: string, n: number, top: number, extra: Partial<Person> = {}): Person[] {
@@ -109,12 +109,13 @@ group('tiered round, mechanics', () => {
   });
 
   it('a "grant everyone" tier grants over capacity, and says so', () => {
-    const people = crowd('R', 2, 2, { declared: { reducedMobility: true } });
+    // The 2 spaces of the older reduced-mobility pool, then 1 in the general capacity, then over.
+    const people = crowd('R', 4, 2, { declared: { reducedMobility: true } });
     const ctx = context({ people, checked: Object.fromEntries(people.map((p) => [p.id, { reducedMobility: true }])) });
     const t1 = tier('t1', { who: { field: 'reducedMobility', op: 'isTrue' }, poolIds: ['g-yearly'], grantAll: true });
     const res = runTieredRound(round([t1], { capacity: 1 }), people.map((p) => request(p.id, 'yearly')), ctx);
-    expect(res.tiers[0]!.granted).toBe(2);
-    expect(res.tiers[0]!.placements[1]!.note).toBe(NOTE.overCapacity);
+    expect(res.tiers[0]!.granted).toBe(4);
+    expect(res.tiers[0]!.placements.map((p) => p.note ?? null)).toEqual([null, null, null, NOTE.overCapacity]);
   });
 
   it('notes who would sit higher once a declared field is checked', () => {
@@ -170,28 +171,6 @@ group('tiered round, mechanics', () => {
     expect(first!.score).toEqual({ total: 83.3, parts: [{ field: 'ptCarRatio', points: 33.3, max: 50 }, { field: 'seniorityYears', points: 50, max: 50 }] });
     expect(first!.sentence.en).toContain('Tier 1, rank 1, score 83.3');
     expect(second!.sentence.en).toBe('You are in tier 1, rank 2, the cut-off was rank 1, score 50.');
-  });
-
-  it('carpool crews take one space together and are capped in crews', () => {
-    const people = [{ id: 'S', ratio: 2 }, { id: 'L', ratio: 2.4 }, { id: 'X', ratio: 2.2 }, { id: 'Y', ratio: 2.1 }];
-    const crew = (a: string, b: string) => request(a, 'yearly', { carpool: { partners: [{ employeeId: b, confirmed: true }] } });
-    const reqs = [crew('S', 'L'), crew('L', 'S'), crew('X', 'Y'), crew('Y', 'X')];
-    const t3 = tier('t3', { who: { field: 'carpoolConfirmed', op: 'isTrue' }, poolIds: ['g-carpool', 'g-yearly'], cap: { crews: 1 } });
-    const res = runTieredRound(round([t3, tier('t4')], { capacity: 5 }), reqs, context({ people }));
-    const t = res.tiers[0]!;
-    expect(t.placements.map((p) => [p.employeeId, p.rank, p.granted, p.poolId ?? null])).toEqual([
-      ['L', 1, true, 'g-carpool'],
-      ['S', 1, true, 'g-carpool'],
-      ['X', 2, false, null],
-      ['Y', 2, false, null],
-    ]);
-    expect(t.placements[0]!.note).toBe('crew L + S');
-    // The other crew falls to the next tier together and shares one space there (granted counts people).
-    expect(res.tiers[1]!.placements.map((p) => [p.employeeId, p.rank, p.granted])).toEqual([
-      ['X', 1, true],
-      ['Y', 1, true],
-    ]);
-    expect(res.ownPools).toEqual({ 'g-carpool': 1 });
   });
 
   it('pin in, pin out and move car park', () => {
@@ -309,20 +288,6 @@ group('publish', () => {
     expect(by.NEAR!.request.decision!.sentence.en).toBe('Refused: Distance from home over 3 km (you: 1 km).');
   });
 
-  it('gives a crew one named space, the carpool price split evenly', () => {
-    const people = [{ id: 'S', ratio: 2 }, { id: 'L', ratio: 2.4 }];
-    const crew = (a: string, b: string) => request(a, 'yearly', { carpool: { partners: [{ employeeId: b, confirmed: true }] } });
-    const reqs = [crew('S', 'L'), crew('L', 'S')];
-    const ctx = context({ people });
-    const out = publishRound(round([tier('t1', { poolIds: ['g-yearly'] })]), reqs, ctx);
-    const g = out.flatMap((x) => x.grants);
-    expect(g.map((x) => [x.employeeId, x.kind, x.space, x.priceChf, x.crew])).toEqual([
-      ['S', 'carpoolPermit', '-1/001', 27.5, ['L', 'S']],
-      ['L', 'carpoolPermit', '-1/001', 27.5, ['L', 'S']],
-    ]);
-    expect(g[0]!.crewShares).toEqual([{ employeeId: 'L', priceShareChf: 27.5 }, { employeeId: 'S', priceShareChf: 27.5 }]);
-  });
-
   it('flags a tie at the cut-off in the inbox', () => {
     const people = [{ id: 'A', ratio: 2 }, { id: 'B', ratio: 2 }];
     const reqs = people.map((p) => request(p.id, 'yearly'));
@@ -347,7 +312,7 @@ group('daily round', () => {
   const reqs = [day('F1', 'full'), day('F2', 'full'), day('AM', 'am'), day('PM', 'pm'), day('LATE', 'full', '2026-12-09T15:30:00+01:00')];
 
   it('counts released days as capacity, fits half days, and ignores requests made after the round closed', () => {
-    const ctx = context({ people, grants: [permit], releases: [release], now: '2026-12-09T15:00:00+01:00' });
+    const ctx = { ...context({ people, grants: [permit], releases: [release], now: '2026-12-09T15:00:00+01:00' }), pools: POOLS_ALL_HELD };
     const res = runDailyRound(date, r, reqs, ctx);
     // am: 1 + 1 released = 2; pm: 1. F1 takes am+pm, F2 does not fit pm, AM takes the second am.
     expect(res.tiers[1]!.placements.map((p) => [p.employeeId, p.granted])).toEqual([
@@ -360,7 +325,7 @@ group('daily round', () => {
   });
 
   it('publishes bookings: the round’s spaces first, the released space last', () => {
-    const ctx = context({ people, grants: [permit], releases: [release], now: '2026-12-09T15:00:00+01:00' });
+    const ctx = { ...context({ people, grants: [permit], releases: [release], now: '2026-12-09T15:00:00+01:00' }), pools: POOLS_ALL_HELD };
     const out = publishRound({ ...r, result: runDailyRound(date, r, reqs, ctx) }, reqs, ctx);
     const bookings = out.flatMap((x) => x.bookings);
     expect(bookings.map((b) => [b.employeeId, b.part, b.releaseId ?? null])).toEqual([

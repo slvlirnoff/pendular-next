@@ -8,6 +8,7 @@ import { useAction, useCompany, useReadOnly, useRoWhy, useStaff } from '../lib/d
 import { fmtDate, fmtNum } from '../lib/format.js';
 import { guessColumn, NEEDED_COLUMNS, uploadLines } from '../lib/upload.js';
 import { fmtRatio } from '@pareto/parking';
+import { PtConnections } from '../components/PtConnections.js';
 
 const QUALITIES: GeocodeQuality[] = ['exact', 'street', 'locality', 'failed'];
 const QUALITY_COLOUR: Record<GeocodeQuality, string> = { exact: 'var(--accent)', street: 'var(--seq-2, #7CA3D6)', locality: 'var(--signal)', failed: '#C98A62' };
@@ -496,6 +497,11 @@ function EmployeePanel({ id }: { id: string }) {
               ) : (
                 <p className="pd-k">{t('d.request.noCommute')}</p>
               )}
+              {c ? (
+                <p className="pd-k" style={{ margin: '6px 0 0' }}>
+                  <PtConnections commute={c} />
+                </p>
+              ) : null}
             </div>
             <div style={{ flex: '1 1 260px' }}>
               <b>{t('d.request.holds')}</b>

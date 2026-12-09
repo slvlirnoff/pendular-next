@@ -11,6 +11,7 @@ import type { UploadColumn } from '@pareto/parking/contract';
 import type {
   AddressChangeRequest,
   Booking,
+  CarpoolCrew,
   CarPark,
   Company,
   DeskUser,
@@ -106,6 +107,8 @@ export interface Collections {
   savedTrips: SavedTrip;
   savedPareto: SavedPareto;
   files: FileRecord;
+  /** Carpool crews (K2). */
+  crews: CarpoolCrew;
   /** Address changes asked by employees (T8). */
   addressChanges: AddressChangeRequest;
 }
@@ -133,6 +136,7 @@ export const COLLECTIONS: CollectionName[] = [
   'savedTrips',
   'savedPareto',
   'files',
+  'crews',
   'addressChanges',
 ];
 

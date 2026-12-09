@@ -12,6 +12,7 @@ still `synth.ts`'s synthetic files, which `synth.ts` never overwrites once a fil
 | `pareto/<persona>.json` | `record.ts pareto` | recorded |
 | `hectares-<site>.json` | `record.ts hectares` | recorded |
 | `company.json`, `seed.json` | `synth.ts` | synthetic by design |
+| `profiles.json` | `synth.ts` with `profiles.ts`, on the recorded staff and car routes | synthetic: declared, not recorded (K5) |
 
 ## Redo it in one go
 
@@ -26,6 +27,7 @@ pnpm tsx data/demo/record.ts commutes --parallel 4                # about 30 min
 pnpm tsx data/demo/record.ts personas                             # each persona tells its story
 pnpm tsx data/demo/record.ts trips && pnpm tsx data/demo/record.ts pareto
 pnpm tsx data/demo/record.ts hectares                             # Prism, both sites, under a minute
+pnpm demo:synth                                                   # seed.json and profiles.json (K5) on the new staff
 pnpm vitest run packages/parking -u                               # the insights snapshot follows
 ```
 
@@ -73,4 +75,6 @@ redo it. `record.ts commutes --only E-0001,E-0002 --merge` records a few people 
   rounds fit the recorded figures.
 - **Addresses:** 13 staff have an address that failed geocoding and 65 a poor one, on purpose,
   for the desk's fix queue; the first have no commute record.
+- **Declared fields (K5):** vehicles and carpool profiles are what employees declare, not what the
+  stack records: they are in `profiles.json`, never in the recorded `employees.json`.
 - No real person's data: names are invented, homes are real residential buildings.

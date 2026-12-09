@@ -442,6 +442,8 @@ export type AccessField =
   | 'outsideExclusionZone'
   /** Minutes between the first PT arrival and the shift start; positive = PT arrives too late. */
   | 'shiftGapMin'
+  /** PT connections reaching the site in the arrival window (at least 60 min), C2; see `ptConnectionsOf`. */
+  | 'ptConnections'
   | 'segment';
 
 export type CorporateField =
@@ -473,6 +475,7 @@ export const RULE_FIELDS: Record<RuleField, RuleFamily | 'holding'> = {
   homeKm: 'access',
   outsideExclusionZone: 'access',
   shiftGapMin: 'access',
+  ptConnections: 'access',
   segment: 'access',
   siteId: 'corporate',
   department: 'corporate',

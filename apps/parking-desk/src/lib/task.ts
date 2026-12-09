@@ -3,8 +3,8 @@
  * summary of what was asked, which actions a page or a bulk bar offers, the hint on each button,
  * and the order of the evidence cards per reason.
  */
-import type { DeskAction, InboxReason, Lang, TextRef } from '@pareto/parking';
-import { ACTIONS_NEEDING_REASON, DECIDED, isPermitOffer, sharedActions, type AskedSummary, type DeskTask, type InboxItem, type RequestDetail } from '@pareto/parking/contract';
+import { appealOf, type DeskAction, type InboxReason, type Lang, type Offer, type TextRef } from '@pareto/parking';
+import { ACTIONS_NEEDING_REASON, DECIDED, sharedActions, upholdOutcomeOf, upholdSentence, type AskedSummary, type DeskTask, type InboxItem, type RequestDetail } from '@pareto/parking/contract';
 import type { T } from '@pareto/parking-ui';
 import { fmtDate } from './format.js';
 
@@ -56,6 +56,8 @@ export interface ActionContext {
   permitOffer: boolean;
   task?: Pick<DeskTask, 'appealCapacity' | 'asked'>;
   carParkName?: string;
+  /** The offer asked for: what upholding an appeal gives follows it (C2). */
+  offer?: Pick<Offer, 'type' | 'appeal'>;
 }
 
 /** The line under a button that says what it does here (a key and its params). */
@@ -66,10 +68,14 @@ export function actionHint(a: DeskAction, c: ActionContext): { key: string; para
     case 'proofInvalid':
       return { key: c.inOpenRound ? 'd.actHint.proofInvalid.round' : 'd.actHint.proofInvalid.refuse' };
     case 'upholdAppeal': {
-      if (!c.permitOffer) return { key: 'd.actHint.upholdAppeal.grant' };
+      // C2: the outcome follows the offer (Offer.appeal.onUphold), resolved against free reserve spaces.
       const cap = c.task?.appealCapacity;
-      if (cap && cap.reserveFree > 0) return { key: 'd.actHint.upholdAppeal.reserve', params: { n: cap.reserveFree, carPark: c.carParkName ?? cap.carParkId ?? '' } };
-      return { key: 'd.actHint.upholdAppeal.waitlist', params: { n: (cap?.waitlistLength ?? 0) + 1 } };
+      const outcome = c.offer ? upholdOutcomeOf(c.offer, cap) : c.permitOffer ? (cap && cap.reserveFree > 0 ? 'reserve' : 'waitlistTop') : 'grant';
+      if (outcome === 'grant') return { key: 'd.actHint.upholdAppeal.grant' };
+      if (outcome === 'subsidy') return { key: 'd.actHint.upholdAppeal.subsidy' };
+      if (outcome === 'reserve' && cap) return { key: 'd.actHint.upholdAppeal.reserve', params: { n: cap.reserveFree, carPark: c.carParkName ?? cap.carParkId ?? '' } };
+      const onlyTop = !!c.offer && appealOf(c.offer).onUphold === 'topOfWaitlist';
+      return { key: onlyTop ? 'd.actHint.upholdAppeal.waitlistTop' : 'd.actHint.upholdAppeal.waitlist', params: { n: (cap?.waitlistLength ?? 0) + 1 } };
     }
     case 'remindPartner': {
       const waiting = c.task?.asked.partners?.filter((p) => !p.confirmed && !p.declined) ?? [];
@@ -114,8 +120,8 @@ export function cardOrder(reason: InboxReason | undefined): CardId[] {
  * The status sentence the employee will read after an appeal decision: the same DECIDED words
  * the API writes (R3), so the confirm (R5, A1-09) shows exactly what follows.
  */
-export function appealSentence(a: DeskAction, d: Pick<RequestDetail, 'request' | 'offer'>, reserveFree: number, carParkName?: string) {
+export function appealSentence(a: DeskAction, d: Pick<RequestDetail, 'request' | 'offer'>, reserveFree: number, carParkName?: string, carParkId?: string) {
   if (a === 'rejectAppeal') return DECIDED.stands(d.request);
-  if (!isPermitOffer(d.offer)) return DECIDED.grantedOnAppeal;
-  return reserveFree > 0 && carParkName ? DECIDED.reserve(carParkName) : DECIDED.appealTop;
+  const outcome = upholdOutcomeOf(d.offer, { reserveFree, ...(carParkId ?? carParkName ? { carParkId: carParkId ?? carParkName } : {}) });
+  return upholdSentence(outcome, d.offer, carParkName);
 }

@@ -34,9 +34,38 @@ export {
 } from './engine/rules.js';
 
 // Processes
-export { crewShares } from './engine/common.js';
-export { DESK_REVIEW_WORKING_DAYS, carpoolCrew, promoteWaitlist, runCheckFirst, runDeskReview, runFirstCome, runInstant, runRoute } from './engine/processes.js';
+export { DESK_REVIEW_WORKING_DAYS, runCarpool, promoteWaitlist, runCheckFirst, runDeskReview, runFirstCome, runInstant, runRoute } from './engine/processes.js';
 export { backToRound, invoiceOf, itemCapOf, lastDayHeld, oneOffPeriod, roundOf, routeOf, type ProofTiming, type RouteKind } from './engine/routing.js';
+
+// Carpool (K2): driver-led crews
+export {
+  aboard,
+  carpoolConfigOf,
+  crewGrants,
+  grantCrew,
+  crewOf,
+  crewStatusOn,
+  deskCrewRow,
+  displayNameOf,
+  driverRateChf,
+  driverVehicle,
+  holdingSeat,
+  isLiveCrew,
+  joinGranted,
+  leaveCrew,
+  matchesOf,
+  matchIdOf,
+  matchTarget,
+  myCrewView,
+  passengerGivesUp,
+  passengerSeatsOf,
+  profileProblems,
+  settleCrew,
+  spacesFreedOf,
+  standardOfferFor,
+  type CarpoolConfig,
+  type MatchWorld,
+} from './engine/carpool.js';
 
 // Tiered rounds, daily round, publish, what-if
 export {
@@ -54,11 +83,29 @@ export {
   roundRequests,
   runDailyRound,
   runTieredRound,
+  withTieBreak,
 } from './engine/round.js';
 
 // Ledger and occupancy
 export { ledgerForMonth, payrollCsv, payrollRows } from './engine/ledger.js';
 export { freeIn, freeSpaces, occupancy, openReleases, poolFreeSpaces } from './engine/occupancy.js';
 export { lotteryNumber } from './engine/lottery.js';
+export {
+  DEFAULT_UNUSED_GOES_TO,
+  featuredFree,
+  featuresOf,
+  needsOf,
+  reducedMobilityOf,
+  roundCarParkIds,
+  seedForRound,
+  slotsOf,
+  spareFree,
+  type SpareFree,
+  tierPurposes,
+  unusedGoesTo,
+  type FeaturedFree,
+  type SpaceNeeds,
+  type SpaceSlot,
+} from './engine/spaces.js';
 export { consumeRelease, quotaFor, quotaUsed, withinQuota } from './engine/common.js';
 export { contextFromFixtures, type FixtureState } from './engine/fixtureContext.js';

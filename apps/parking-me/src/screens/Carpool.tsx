@@ -68,20 +68,19 @@ function InvitationCard({ inv, carPark }: { inv: CarpoolInvitation; carPark: str
   );
 }
 
-/** The requester's crew on their request card: each partner's answer, and a reminder button. */
-export function CarpoolCrew({ r, nameOf, now }: { r: ParkingRequest; nameOf(id: string): string; now: string }) {
-  const { t, lang } = useI18n();
+/** The driver's crew on their carpool request card (K2): each passenger's answer, and a reminder button. */
+export function CarpoolCrew({ r }: { r: ParkingRequest }) {
+  const { t } = useI18n();
   const { busy, error, run } = useAct();
-  const rows = crewRows(r);
-  const remind = remindState(r, now);
+  const res = useRoute('GET /api/me/carpool/crew', {});
+  const crew = res.state === 'ok' && res.data?.crew.permitRequestId === r.id ? res.data : null;
+  const rows = crewRows(crew);
+  const remind = remindState(r, crew);
   return (
     <div className="me-stack">
       <ul className="me-ul">
         {rows.map((p) => (
-          <li key={p.employeeId}>
-            {t(`m.cp.partner.${p.state}`, { name: nameOf(p.employeeId) })}
-            {p.state === 'waiting' && p.remindedAt ? <span className="pd-k"> · {t('m.cp.reminded', { date: fmtDay(p.remindedAt.slice(0, 10), lang) })}</span> : null}
-          </li>
+          <li key={p.name}>{t(`m.cp.partner.${p.state}`, { name: p.name })}</li>
         ))}
       </ul>
       {remind.can ? (
@@ -91,8 +90,6 @@ export function CarpoolCrew({ r, nameOf, now }: { r: ParkingRequest; nameOf(id: 
           </button>
           <span className="pd-k">{t('m.cp.remindHelp')}</span>
         </div>
-      ) : remind.nextAt ? (
-        <span className="pd-k">{t('m.cp.remindLater', { date: fmtDay(remind.nextAt.slice(0, 10), lang) })}</span>
       ) : null}
       {error ? <span className="pd-error">{error}</span> : null}
     </div>
