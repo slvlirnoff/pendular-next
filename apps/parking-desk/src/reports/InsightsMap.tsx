@@ -2,7 +2,7 @@
  * The A9 map: MapLibre with the PathWorks base map, Prism's hectares for the site drawn by the
  * hectare layer (copied from Prism into @pareto/parking-ui/map), and the homes of the staff grouped
  * in cells (groups under the privacy threshold never reach the browser), coloured by segment and
- * faded when outside the selected finder.
+ * faded when outside the selected finder. Groups are drawn as dots sized by their people.
  */
 import { useEffect, useRef, useState } from 'react';
 import maplibregl, { type GeoJSONSource, type Map as MlMap } from 'maplibre-gl';
@@ -71,8 +71,20 @@ export function InsightsMap({ site, cells, finder, hectares, layer }: Props) {
       m.addLayer(hl.current, under);
       hl.current.setPalette(PALETTE);
       m.addSource('homes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      m.addLayer({ id: 'homes', type: 'fill', source: 'homes', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'op'] } });
-      m.addLayer({ id: 'homes-line', type: 'line', source: 'homes', paint: { 'line-color': '#ffffff', 'line-width': 1, 'line-opacity': ['get', 'op'] } });
+      // One dot per group of homes, its area in proportion to the people in it (the group stays a group: no exact home is shown).
+      m.addLayer({
+        id: 'homes',
+        type: 'circle',
+        source: 'homes',
+        paint: {
+          'circle-color': ['get', 'color'],
+          'circle-opacity': ['get', 'op'],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, ['*', 1.1, ['sqrt', ['get', 'n']]], 11, ['*', 2.2, ['sqrt', ['get', 'n']]], 14, ['*', 4, ['sqrt', ['get', 'n']]]],
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 1.5,
+          'circle-stroke-opacity': ['get', 'op'],
+        },
+      });
       m.addSource('parks', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       m.addLayer({ id: 'parks', type: 'circle', source: 'parks', paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#14171a', 'circle-stroke-width': 2 } });
       const sitePoint = { type: 'Feature' as const, properties: { name: site.name }, geometry: { type: 'Point' as const, coordinates: [site.location.lon, site.location.lat] } };
@@ -111,39 +123,28 @@ export function InsightsMap({ site, cells, finder, hectares, layer }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [site.location.lat, site.location.lon]);
 
-  // Homes: one square per cell (the API groups by about 1 km: 1/90° of latitude, 1/65° of longitude).
+  // Homes: one dot per group of the API (about 1 km, or sizeM from the insights compute), sized by its people.
   useEffect(() => {
     const m = map.current;
     if (!ready || !m) return;
     const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-    const features = cells.map((c) => {
-      const seg = dominant(c);
-      const inF = finder ? (c.byFinder?.[finder] ?? 0) : c.people;
-      // Half the side: from sizeM when the API gives it (W7), else the fixture API's 1/90° by 1/65° cells.
-      const size = (c as { sizeM?: number }).sizeM;
-      const dy = size ? size / 2 / 111_320 : 1 / 180;
-      const dx = size ? size / 2 / (111_320 * Math.cos((c.lat * Math.PI) / 180)) : 1 / 130;
-      const tip =
-        `<b>${esc(tr.current('r.ins.cell', { people: c.people, seg: tr.current(`r.seg.${seg}`), permits: c.permits }))}</b>` +
-        `<div>${(Object.keys(SEGMENT_COLOR) as Segment[]).map((s) => `${esc(tr.current(`r.seg.${s}`))} ${c.bySegment[s]}`).join(' · ')}</div>` +
-        (finder && c.byFinder ? `<div>${esc(tr.current('r.ins.inFinder', { n: inF }))}</div>` : '');
-      return {
-        type: 'Feature' as const,
-        properties: { color: SEGMENT_COLOR[seg], op: !finder || !c.byFinder || inF > 0 ? 0.85 : 0.15, tip },
-        geometry: {
-          type: 'Polygon' as const,
-          coordinates: [
-            [
-              [c.lon - dx, c.lat - dy],
-              [c.lon + dx, c.lat - dy],
-              [c.lon + dx, c.lat + dy],
-              [c.lon - dx, c.lat + dy],
-              [c.lon - dx, c.lat - dy],
-            ],
-          ],
-        },
-      };
-    });
+    const features = [...cells]
+      .sort((a, b) => b.people - a.people)
+      .map((c) => {
+        const seg = dominant(c);
+        const inF = finder ? (c.byFinder?.[finder] ?? 0) : c.people;
+        const shown = !finder || !c.byFinder || inF > 0;
+        const tip =
+          `<b>${esc(tr.current('r.ins.cell', { people: c.people, seg: tr.current(`r.seg.${seg}`), permits: c.permits }))}</b>` +
+          `<div>${(Object.keys(SEGMENT_COLOR) as Segment[]).map((s) => `${esc(tr.current(`r.seg.${s}`))} ${c.bySegment[s]}`).join(' · ')}</div>` +
+          (finder && c.byFinder ? `<div>${esc(tr.current('r.ins.inFinder', { n: inF }))}</div>` : '');
+        return {
+          type: 'Feature' as const,
+          // Inside a finder the dot counts the finder's people; outside, it stays the group's size, faded.
+          properties: { color: SEGMENT_COLOR[seg], op: shown ? 0.9 : 0.15, n: shown && finder && c.byFinder ? inF : c.people, tip },
+          geometry: { type: 'Point' as const, coordinates: [c.lon, c.lat] },
+        };
+      });
     (m.getSource('homes') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features });
   }, [ready, cells, finder]);
 
