@@ -123,7 +123,7 @@ export const EN: Dict = {
   'd.qualityLong.exact': 'House number match', 'd.qualityLong.street': 'Street match', 'd.qualityLong.locality': 'Locality only', 'd.qualityLong.failed': 'Not found',
   'd.segmentLong.goodPt': 'good PT: within 1.3× car', 'd.segmentLong.cycling': 'cycling: bike or e-bike under 30 min', 'd.segmentLong.noAlternative': 'no alternative',
   'd.employees.fix': 'Addresses to fix', 'd.employees.fixHint': 'Move the pin; the commute runs again', 'd.employees.inFile': 'Address in file', 'd.employees.match': 'Best match', 'd.employees.qualityCol': 'Quality',
-  'd.employees.none': 'none', 'd.employees.fixMap': 'Fix on map', 'd.employees.noFix': 'Every address is matched to the street or better.', 'd.employees.dragPin': 'Drag the pin to the home, or click the map.',
+  'd.employees.none': 'none', 'd.employees.fixMap': 'Fix on map', 'd.employees.noFix': 'Every address is matched to the street or better.', 'd.employees.dragPin': 'Search the address, then drag the pin or click the map if it needs a nudge.',
   'd.employees.savePin': 'Save location', 'd.employees.rerun': 'The commute is computed again for this address.',
   'd.employees.pickFile': 'CSV file (semicolon or comma)', 'd.employees.paste': 'Or paste the CSV', 'd.employees.mapping': 'Column mapping (guessed; saved for the next upload)',
   'd.employees.missing': 'Map these columns: {cols}', 'd.employees.check': 'Check only', 'd.employees.send': 'Upload and geocode',
@@ -133,4 +133,5 @@ export const EN: Dict = {
   'd.grant.permit': 'permit', 'd.grant.booking': 'booking', 'd.grant.subsidy': 'subsidy', 'd.grant.budget': 'budget', 'd.grant.carpoolPermit': 'carpool',
   'd.col.town': 'Town', 'd.col.id': 'Id', 'd.col.firstName': 'First name', 'd.col.lastName': 'Last name', 'd.col.email': 'E-mail', 'd.col.site': 'Site', 'd.col.department': 'Department',
   'd.col.costCentre': 'Cost centre', 'd.col.address': 'Address', 'd.col.postcode': 'Postcode', 'd.col.contractPct': 'Contract %', 'd.col.grade': 'Grade', 'd.col.hiredOn': 'Hired on', 'd.col.shift': 'Shift', 'd.col.ignore': 'Leave out',
+  'd.addr.placeholder': 'Type an address, e.g. Rue de Bourg 27, Lausanne', 'd.addr.none': 'No Swiss address matches. Try the street and town.', 'd.addr.offline': 'Address search is not reachable. Drag the pin on the map instead.', 'd.addr.kind.postcode': 'postcode', 'd.addr.kind.town': 'municipality', 'd.addr.search': 'Find the address', 'd.addr.source': 'Addresses from the swisstopo register',
 };

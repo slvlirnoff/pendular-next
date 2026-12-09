@@ -3,6 +3,7 @@ import type { CarPark, CarParkKind, PoolCategory, SpacePool } from '@pareto/park
 import type { CarParkInput, CompanySetup } from '@pareto/parking/contract';
 import { ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { CarParkMap, type MapPoint } from '../components/DeskMap.js';
+import { AddressSearch } from '../components/AddressSearch.js';
 import { useAction, useReadOnly } from '../lib/data.js';
 import { fmtNum } from '../lib/format.js';
 
@@ -124,7 +125,7 @@ function CarParkCard({ c, park, selected, onSelect, onEdit }: { c: CompanySetup;
 type PoolDraft = Omit<SpacePool, 'id' | 'carParkId'>;
 
 function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onDone(): void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { run, busy, error } = useAction();
   const site0 = c.sites[0]!;
   const [f, setF] = useState<Omit<CarPark, 'id'>>(
@@ -177,18 +178,12 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
             ))}
           </select>
         </label>
-        <label className="dk-field" style={{ gridColumn: '1 / -1' }}>
-          <span className="pd-k">{t('d.setup.address')}</span>
-          <input className="dk-input" value={f.address} onChange={(e) => set('address', e.target.value)} />
-        </label>
-        <label className="dk-field">
-          <span className="pd-k">{t('d.setup.lat')}</span>
-          <input className="dk-input" type="number" step="0.0001" value={f.location.lat} onChange={(e) => set('location', { ...f.location, lat: Number(e.target.value) })} />
-        </label>
-        <label className="dk-field">
-          <span className="pd-k">{t('d.setup.lon')}</span>
-          <input className="dk-input" type="number" step="0.0001" value={f.location.lon} onChange={(e) => set('location', { ...f.location, lon: Number(e.target.value) })} />
-        </label>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <AddressSearch label={t('d.setup.address')} value={f.address} onText={(v) => set('address', v)} onPick={(h) => setF((x) => ({ ...x, address: h.label, location: { lat: h.lat, lon: h.lon } }))} />
+          <span className="pd-k">
+            {fmtNum(f.location.lat, lang, 5)}, {fmtNum(f.location.lon, lang, 5)} · {t('d.addr.source')}
+          </span>
+        </div>
         <label className="dk-field">
           <span className="pd-k">{t('d.setup.kind')}</span>
           <select className="pd-select" value={f.kind} onChange={(e) => set('kind', e.target.value as CarParkKind)}>

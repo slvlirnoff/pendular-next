@@ -116,7 +116,7 @@ export const DE: Dict = {
   'd.qualityLong.exact': 'Hausnummer gefunden', 'd.qualityLong.street': 'Strasse gefunden', 'd.qualityLong.locality': 'Nur Ort', 'd.qualityLong.failed': 'Nicht gefunden',
   'd.segmentLong.goodPt': 'guter ÖV: unter 1,3× Auto', 'd.segmentLong.cycling': 'Velo: Velo oder E-Bike unter 30 Min.', 'd.segmentLong.noAlternative': 'keine Alternative',
   'd.employees.fix': 'Zu korrigierende Adressen', 'd.employees.fixHint': 'Nadel verschieben; der Arbeitsweg wird neu berechnet', 'd.employees.inFile': 'Adresse in der Datei', 'd.employees.match': 'Beste Übereinstimmung', 'd.employees.qualityCol': 'Qualität',
-  'd.employees.none': 'keine', 'd.employees.fixMap': 'Auf der Karte korrigieren', 'd.employees.noFix': 'Alle Adressen sind mindestens auf Strassenebene gefunden.', 'd.employees.dragPin': 'Nadel zum Wohnort ziehen oder auf die Karte klicken.',
+  'd.employees.none': 'keine', 'd.employees.fixMap': 'Auf der Karte korrigieren', 'd.employees.noFix': 'Alle Adressen sind mindestens auf Strassenebene gefunden.', 'd.employees.dragPin': 'Suchen Sie die Adresse, dann ziehen Sie die Nadel oder klicken Sie auf die Karte, falls nötig.',
   'd.employees.savePin': 'Ort speichern', 'd.employees.rerun': 'Der Arbeitsweg wird für diese Adresse neu berechnet.',
   'd.employees.pickFile': 'CSV-Datei (Strichpunkt oder Komma)', 'd.employees.paste': 'Oder CSV einfügen', 'd.employees.mapping': 'Spalten (erraten; für den nächsten Upload gespeichert)',
   'd.employees.missing': 'Diese Spalten zuordnen: {cols}', 'd.employees.check': 'Nur prüfen', 'd.employees.send': 'Hochladen und geokodieren',
@@ -126,4 +126,5 @@ export const DE: Dict = {
   'd.grant.permit': 'Bewilligung', 'd.grant.booking': 'Buchung', 'd.grant.subsidy': 'Beitrag', 'd.grant.budget': 'Budget', 'd.grant.carpoolPermit': 'Fahrgemeinschaft',
   'd.col.town': 'Ort', 'd.col.id': 'ID', 'd.col.firstName': 'Vorname', 'd.col.lastName': 'Nachname', 'd.col.email': 'E-Mail', 'd.col.site': 'Standort', 'd.col.department': 'Abteilung',
   'd.col.costCentre': 'Kostenstelle', 'd.col.address': 'Adresse', 'd.col.postcode': 'PLZ', 'd.col.contractPct': 'Pensum %', 'd.col.grade': 'Stufe', 'd.col.hiredOn': 'Eintritt', 'd.col.shift': 'Schicht', 'd.col.ignore': 'Weglassen',
+  'd.addr.placeholder': 'Adresse eingeben, z. B. Bahnhofstrasse 10, Zürich', 'd.addr.none': 'Keine Schweizer Adresse passt. Versuchen Sie Strasse und Ort.', 'd.addr.offline': 'Die Adresssuche ist nicht erreichbar. Ziehen Sie stattdessen die Nadel auf der Karte.', 'd.addr.kind.postcode': 'PLZ', 'd.addr.kind.town': 'Gemeinde', 'd.addr.search': 'Adresse finden', 'd.addr.source': 'Adressen aus dem swisstopo-Verzeichnis',
 };

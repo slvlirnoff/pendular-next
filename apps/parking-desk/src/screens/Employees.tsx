@@ -3,6 +3,7 @@ import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
 import type { EmployeeList, FixQueueItem, UploadColumn, UploadResult } from '@pareto/parking/contract';
 import { formatChf, href, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
+import { AddressSearch } from '../components/AddressSearch.js';
 import { useAction, useCompany, useReadOnly } from '../lib/data.js';
 import { fmtNum } from '../lib/format.js';
 import { guessColumn } from '../lib/upload.js';
@@ -182,20 +183,14 @@ function FixRow({ f, open, readOnly, onOpen, pin, setPin, fallback, busy, onSave
           <td colSpan={5} style={{ background: 'var(--bg-alt)' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span className="pd-k">{t('d.employees.dragPin')}</span>
+              <AddressSearch key={`a-${f.employeeId}`} label={t('d.addr.search')} value={f.address} onPick={(h) => setPin({ lat: h.lat, lon: h.lon })} />
               <PinMap key={f.employeeId} at={f.location ?? fallback} value={pin} onMove={setPin} />
               <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <label className="pd-k" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                  {t('d.setup.lat')}
-                  <input className="dk-input" style={{ width: 110 }} type="number" step="0.00001" value={pin?.lat ?? ''} onChange={(e) => e.target.value && setPin({ lat: Number(e.target.value), lon: (pin ?? fallback).lon })} />
-                </label>
-                <label className="pd-k" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                  {t('d.setup.lon')}
-                  <input className="dk-input" style={{ width: 110 }} type="number" step="0.00001" value={pin?.lon ?? ''} onChange={(e) => e.target.value && setPin({ lat: (pin ?? fallback).lat, lon: Number(e.target.value) })} />
-                </label>
                 <button type="button" className="pd-btn pri" disabled={busy || !pin} onClick={onSave}>
                   {t('d.employees.savePin')}
                 </button>
                 <span className="pd-k">{t('d.employees.rerun')}</span>
+                <span className="pd-k">{t('d.addr.source')}</span>
               </span>
             </div>
           </td>

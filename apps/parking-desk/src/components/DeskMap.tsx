@@ -82,7 +82,7 @@ export function PinMap({ at, value, onMove, height = 260 }: { at: LatLon; value?
   const pin = useRef<Marker | null>(null);
   const move = useRef(onMove);
   move.current = onMove;
-  // Typed coordinates (keyboard) move the pin too.
+  // A picked address (keyboard) moves the pin too.
   useEffect(() => {
     if (value && pin.current) pin.current.setLngLat([value.lon, value.lat]);
   }, [value]);

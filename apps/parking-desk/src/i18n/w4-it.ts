@@ -116,7 +116,7 @@ export const IT: Dict = {
   'd.qualityLong.exact': 'Numero civico trovato', 'd.qualityLong.street': 'Via trovata', 'd.qualityLong.locality': 'Solo località', 'd.qualityLong.failed': 'Non trovato',
   'd.segmentLong.goodPt': 'buoni TP: entro 1,3× l’auto', 'd.segmentLong.cycling': 'bici: bici o e-bike sotto i 30 min', 'd.segmentLong.noAlternative': 'senza alternativa',
   'd.employees.fix': 'Indirizzi da correggere', 'd.employees.fixHint': 'Sposta lo spillo; il tragitto si ricalcola', 'd.employees.inFile': 'Indirizzo nel file', 'd.employees.match': 'Miglior corrispondenza', 'd.employees.qualityCol': 'Qualità',
-  'd.employees.none': 'nessuna', 'd.employees.fixMap': 'Correggi sulla mappa', 'd.employees.noFix': 'Tutti gli indirizzi sono trovati almeno a livello di via.', 'd.employees.dragPin': 'Trascina lo spillo sul domicilio, o clicca sulla mappa.',
+  'd.employees.none': 'nessuna', 'd.employees.fixMap': 'Correggi sulla mappa', 'd.employees.noFix': 'Tutti gli indirizzi sono trovati almeno a livello di via.', 'd.employees.dragPin': 'Cerchi l’indirizzo, poi sposti lo spillo o clicchi sulla mappa se serve.',
   'd.employees.savePin': 'Salva la posizione', 'd.employees.rerun': 'Il tragitto viene ricalcolato per questo indirizzo.',
   'd.employees.pickFile': 'File CSV (punto e virgola o virgola)', 'd.employees.paste': 'O incolla il CSV', 'd.employees.mapping': 'Colonne (indovinate; salvate per il prossimo caricamento)',
   'd.employees.missing': 'Associa queste colonne: {cols}', 'd.employees.check': 'Solo verificare', 'd.employees.send': 'Carica e geocodifica',
@@ -126,4 +126,5 @@ export const IT: Dict = {
   'd.grant.permit': 'permesso', 'd.grant.booking': 'prenotazione', 'd.grant.subsidy': 'sussidio', 'd.grant.budget': 'budget', 'd.grant.carpoolPermit': 'car pooling',
   'd.col.town': 'Località', 'd.col.id': 'Id', 'd.col.firstName': 'Nome', 'd.col.lastName': 'Cognome', 'd.col.email': 'E-mail', 'd.col.site': 'Sede', 'd.col.department': 'Reparto',
   'd.col.costCentre': 'Centro di costo', 'd.col.address': 'Indirizzo', 'd.col.postcode': 'NPA', 'd.col.contractPct': 'Grado %', 'd.col.grade': 'Classe', 'd.col.hiredOn': 'Data d’assunzione', 'd.col.shift': 'Turno', 'd.col.ignore': 'Ignora',
+  'd.addr.placeholder': 'Digitare un indirizzo, p. es. Via Nassa 5, Lugano', 'd.addr.none': 'Nessun indirizzo svizzero corrisponde. Provi via e località.', 'd.addr.offline': 'La ricerca di indirizzi non è raggiungibile. Sposti invece lo spillo sulla mappa.', 'd.addr.kind.postcode': 'NPA', 'd.addr.kind.town': 'comune', 'd.addr.search': 'Trovare l’indirizzo', 'd.addr.source': 'Indirizzi dal registro swisstopo',
 };

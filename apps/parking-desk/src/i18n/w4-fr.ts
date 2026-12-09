@@ -116,7 +116,7 @@ export const FR: Dict = {
   'd.qualityLong.exact': 'Numéro trouvé', 'd.qualityLong.street': 'Rue trouvée', 'd.qualityLong.locality': 'Localité seule', 'd.qualityLong.failed': 'Introuvable',
   'd.segmentLong.goodPt': 'bons TP : moins de 1,3× la voiture', 'd.segmentLong.cycling': 'vélo : vélo ou VAE en moins de 30 min', 'd.segmentLong.noAlternative': 'sans alternative',
   'd.employees.fix': 'Adresses à corriger', 'd.employees.fixHint': 'Déplacez l’épingle ; le trajet est recalculé', 'd.employees.inFile': 'Adresse du fichier', 'd.employees.match': 'Meilleure correspondance', 'd.employees.qualityCol': 'Qualité',
-  'd.employees.none': 'aucune', 'd.employees.fixMap': 'Corriger sur la carte', 'd.employees.noFix': 'Toutes les adresses sont trouvées à la rue ou mieux.', 'd.employees.dragPin': 'Glissez l’épingle sur le domicile, ou cliquez sur la carte.',
+  'd.employees.none': 'aucune', 'd.employees.fixMap': 'Corriger sur la carte', 'd.employees.noFix': 'Toutes les adresses sont trouvées à la rue ou mieux.', 'd.employees.dragPin': 'Cherchez l’adresse, puis déplacez l’épingle ou cliquez sur la carte si besoin.',
   'd.employees.savePin': 'Enregistrer l’emplacement', 'd.employees.rerun': 'Le trajet est recalculé pour cette adresse.',
   'd.employees.pickFile': 'Fichier CSV (point-virgule ou virgule)', 'd.employees.paste': 'Ou collez le CSV', 'd.employees.mapping': 'Colonnes (devinées ; gardées pour le prochain chargement)',
   'd.employees.missing': 'Associez ces colonnes : {cols}', 'd.employees.check': 'Vérifier seulement', 'd.employees.send': 'Charger et géocoder',
@@ -126,4 +126,5 @@ export const FR: Dict = {
   'd.grant.permit': 'abonnement', 'd.grant.booking': 'réservation', 'd.grant.subsidy': 'subvention', 'd.grant.budget': 'budget', 'd.grant.carpoolPermit': 'covoiturage',
   'd.col.town': 'Localité', 'd.col.id': 'Id', 'd.col.firstName': 'Prénom', 'd.col.lastName': 'Nom', 'd.col.email': 'E-mail', 'd.col.site': 'Site', 'd.col.department': 'Département',
   'd.col.costCentre': 'Centre de coût', 'd.col.address': 'Adresse', 'd.col.postcode': 'NPA', 'd.col.contractPct': 'Taux %', 'd.col.grade': 'Classe', 'd.col.hiredOn': 'Date d’entrée', 'd.col.shift': 'Horaire', 'd.col.ignore': 'Ignorer',
+  'd.addr.placeholder': 'Saisir une adresse, p. ex. Rue de Bourg 27, Lausanne', 'd.addr.none': 'Aucune adresse suisse ne correspond. Essayez la rue et la localité.', 'd.addr.offline': 'La recherche d’adresse est injoignable. Déplacez plutôt l’épingle sur la carte.', 'd.addr.kind.postcode': 'NPA', 'd.addr.kind.town': 'commune', 'd.addr.search': 'Trouver l’adresse', 'd.addr.source': 'Adresses du registre swisstopo',
 };
