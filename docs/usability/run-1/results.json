@@ -1,0 +1,1252 @@
+{
+ "run": "run-1",
+ "commit": "bb7dbf3 (parking/main 8232ae7 + docs/usability)",
+ "dataSource": "mixed (company synthetic; employees, commutes, trips, pareto, hectares recorded)",
+ "startedAt": "2026-12-09T15:00:00+01:00",
+ "finishedAt": "2026-12-09T15:35:00+01:00",
+ "tester": "Claude on Cyprien's WSL, Playwright 1.49.1 + Chromium 1148, timezone Europe/Zurich",
+ "resets": [
+  "before A3 (A1-05 publish had closed Camille's appeal and Sofia's carpool)",
+  "before B1",
+  "after B1-02 (bulk actions applied without confirmation)"
+ ],
+ "steps": [
+  {
+   "id": "S-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "na",
+   "I": "na",
+   "B": "na",
+   "note": "Stack up on commit bb7dbf3 (parking/main 8232ae7 + this scenario). /api/health: store memory, dataSource \"mixed\" (company.json is synthetic; employees and commutes are recorded). Stale Vite servers from an earlier run kept the ports at first and served a broken app (blank page, 500 on Offers). A clean restart fixed it.",
+   "shots": []
+  },
+  {
+   "id": "S-02",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Reset works. The inbox lists 9 items, not 10: Marco (proof), Daniel (quota), Jonas (address), Camille (appeal), Anne, Aline and Elena (spot checks), Nina (proof), Sofia (partner). The desk shows 'Demo clock: 9 Dec, 10:00'. The employee app shows only 'Today, Wed, 9 Dec', with no time and no clock controls.",
+   "shots": [
+    "S-02_1_arrive.png",
+    "S-02_3_after.png"
+   ]
+  },
+  {
+   "id": "S-03",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "?as= wins on load and the persona menu switches without a reload. desk-hr looks exactly like the mobility manager's inbox: same Review buttons, no read-only banner. Read-only only shows on A2, where the decision buttons are disabled. The employee header names the person only in the persona dropdown.",
+   "shots": [
+    "S-03_1_arrive.png",
+    "S-03_3_after.png",
+    "S-03_4_desk-hr.png"
+   ]
+  },
+  {
+   "id": "S-04",
+   "result": "partial",
+   "D": "ok",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "Times are local on this commit. Ines on 10 Dec shows 06:31 to 07:35 (stored 05:31Z to 06:35Z). The earlier '06:35 vs needed by 08:00' was the pre-PR 14 app showing UTC as local; it is fixed. Still wrong: 'Walk to END' and 'Arrive at END'. Paths names coordinate endpoints START and END, and the app shows them raw instead of 'Lausanne HQ'. The car chip says 38 min while the trip below reads 07:01 to 07:52, 50 min (Pareto typical time vs Paths leg). Léa's Home reads 'Matches this day: your space .' with the space number missing.",
+   "shots": [
+    "S-04_1_arrive.png"
+   ],
+   "T": "ok on this commit (06:31 to 07:35 for a 05:31Z to 06:35Z trip); 'END' label wrong"
+  },
+  {
+   "id": "A1-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "With Sara Lopes (E-0009, lives 0.7 km away): Offers says 'Eligible', but Send is refused at once by the 3 km rule. Eligibility on the card and on submit disagree. Sara also already holds a 2027 permit ('Tier 1, rank 3' in the seed) and can ask again, with no duplicate guard. Her 2026 card shows Refused, 'Appeal refused', 'waitlist position 2' and 'Appeal sent 3 Dec, the desk answers within 5 working days' all at once. Redone with Mélanie Duc (E-0032). The card gives dates twice ('requests close on 2026-10-31' as ISO, then 'requests close 31 October'). It never says the window is closed or that asking now puts you at the end of the waitlist. 'Allocation round' is not explained.",
+   "shots": [
+    "A1-01_1_arrive.png",
+    "A1-01_3_after.png",
+    "A1-01_4_sara-card.png",
+    "A1-01_4_sara-offers.png"
+   ]
+  },
+  {
+   "id": "A1-02",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "There is no 'I understand' tick on the yearly form; the only checkbox is 'I have reduced mobility'. The button reads 'Send the request', and the hint under it says 'Decided in the allocation round; you will see your rank and why'. The confirmation says only 'you are on the waitlist', with no rank; the rank (129) is on Requests.",
+   "shots": [
+    "A1-02_1_arrive.png",
+    "A1-02_2_before.png",
+    "A1-02_3_after.png",
+    "A1-02_4_sara-filled.png",
+    "A1-02_4_sara-form.png",
+    "A1-02_4_sara-refused.png"
+   ]
+  },
+  {
+   "id": "A1-03",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "ok",
+   "note": "Card: Waitlist, 'The round has run: you are number 129 on the waitlist', four chips (occasional, carpool, PT subsidy, mobility budget) linking to the right pages, plus Appeal and Cancel. Nothing says what happens next, for example that a permit may come back during the year. Appeal is offered on a late request.",
+   "shots": [
+    "A1-03_1_arrive.png",
+    "A1-03_4_sara-requests.png"
+   ]
+  },
+  {
+   "id": "A1-04",
+   "result": "fail",
+   "D": "issue",
+   "F": "issue",
+   "I": "issue",
+   "B": "na",
+   "note": "The round is 'Draft, not published'; its waitlist shows 128 people and Mélanie's late request is not listed anywhere. After Simulate, the diff says 'Mélanie Duc: not in -> granted, rank 149': the late request is ranked with the on-time ones and jumps the queue.",
+   "shots": [
+    "A1-04_1_arrive.png",
+    "A1-04_4_waitlist.png"
+   ]
+  },
+  {
+   "id": "A1-05",
+   "result": "fail",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "Confirmation: 'Publish 247 permits and send the decisions?'. It says neither that this cannot be undone nor who is told. The number matches the tier table (5+10+2+63+5+162). Publish applied the stored 15 Nov run, not the simulation on screen: Mélanie then went to 'refused', not waitlisted. Side effects nobody asked for: Camille's open appeal was closed as 'Granted. Tier 2, rank 5' by 'system' and left the inbox. Sofia's pending carpool request was cancelled ('Replaced by R-00611'), and her card says 'You cancelled it.' Léo shows as 'confirmed' although he never confirmed. The inbox tile then reads 247 granted, 128 waitlisted, 0 appeals.",
+   "shots": [
+    "A1-05_1_arrive.png",
+    "A1-05_2_before.png",
+    "A1-05_3_after.png",
+    "A1-05_4_camille-after-publish.png",
+    "A1-05_4_inbox-tile.png",
+    "A1-05_4_sofia-after-publish.png"
+   ]
+  },
+  {
+   "id": "A1-06",
+   "result": "partial",
+   "D": "ok",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "Léa: Waitlist, 'You are in tier 6, rank 282, the cut-off was rank 162. You are on the waitlist, position 120.' There are no score parts, so 'why rank 282' is unanswered. The PT subsidy chip is there. No other employee is named. Her 2026 card reads 'Granted: your PT trip takes 24 min vs 29 by car (ratio 0.8)', a reason that argues against the grant.",
+   "shots": [
+    "A1-06_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A1-07",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "The appeal box explains what helps ('a new shift, a medical reason, or a mistake in your commute'). There is no attachment field. Banner: 'Appeal sent Wed, 9 Dec. The desk answers within 5 working days.' Status becomes Desk check, and the Appeal button is gone.",
+   "shots": [
+    "A1-07_1_arrive.png",
+    "A1-07_2_before.png",
+    "A1-07_3_after.png"
+   ]
+  },
+  {
+   "id": "A1-08",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "The Appeals chip finds Léa. The page shows the appeal text, evidence, Pareto, Paths and placement ('Waitlist, rank 120 · Ranked on 32.8 · fell from Everyone else'). The header repeats the employee sentence instead of saying 'Appeal against rank 282 in tier 6'. Permits left or capacity are not shown. 'Grant, Lausanne HQ garage' does not say it grants above capacity or from which pool. 'Waitlist' on someone already waitlisted reads as 'keep', but that is not said. Pareto hours per year look inconsistent: car 29 min gives 314 h, PT 24 min gives 184 h.",
+   "shots": [
+    "A1-08_1_arrive.png",
+    "A1-08_3_after.png"
+   ],
+   "T": "ok: Paths 06:41 to 07:04 etc., local"
+  },
+  {
+   "id": "A1-09",
+   "result": "fail",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "ok",
+   "note": "No reason is needed for Waitlist (correct), and Léa leaves the inbox. But there is no 'Saved' message on the desk, and the history says 'by desk-mobility' (a raw id). Léa's card shows 'On the waitlist.' and NOT the reason the desk wrote. It still says 'Appeal sent Wed, 9 Dec. The desk answers within 5 working days.' after the desk has answered.",
+   "shots": [
+    "A1-09_1_arrive.png",
+    "A1-09_2_before.png",
+    "A1-09_3_after.png",
+    "A1-09_4_inbox.png",
+    "A1-09_4_lea-card.png"
+   ]
+  },
+  {
+   "id": "A2-01",
+   "result": "fail",
+   "D": "issue",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "Marco's card shows only 'Waitlist, tier 6, rank 288' and the chips. Nothing says his disability card was received or is being checked. (A1-05 was run before a reset; A2 ran on the published state, A3 onwards after a reset.)",
+   "shots": [
+    "A2-01_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A2-02",
+   "result": "fail",
+   "D": "issue",
+   "F": "issue",
+   "I": "issue",
+   "B": "issue",
+   "note": "The proof reads 'Disability parking card: carte_handicap.jpg 10 Nov to check' and cannot be opened. There is no 'proof valid' action. The placement card says 'would sit in a higher tier once the desk checks a declared field', without naming tier 1 or reduced mobility. The only actions are Grant (a permit outside the round), Refuse, Waitlist and Ask for a document.",
+   "shots": [
+    "A2-02_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A2-03",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "Grant gives 'Granted by the mobility desk' and a permit in the reduced-mobility pool. The round did not change (still 128 waitlisted, 6 from own pools), so the round and the grant disagree. Marco's card says Granted, with the old 'tier 6, rank 288… waitlist position 126' sentence still under it.",
+   "shots": [
+    "A2-03_2_before.png",
+    "A2-03_3_after.png",
+    "A2-03_4_marco.png",
+    "A2-03_4_round.png"
+   ]
+  },
+  {
+   "id": "A3-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "Seed contradiction: Camille is already 'Granted. Tier 2, rank 5' and is appealing anyway. Evidence: arrive by 05:45 (window 05:15 to 05:45), 'Shift at 06:00, first PT arrival 06:36'. Paths lists trips with 'too late' tags. The date picker is clear: 'No recorded trip for this date. Recorded dates: 9 Dec, 10 Dec'. Her appeal text (first bus reaches Moudon at 05:52) does not match the recorded data. 'PT/car time ratio 9.99' is a sentinel value shown as a number.",
+   "shots": [
+    "A3-01_1_arrive.png",
+    "A3-01_4_date-14dec-not-recorded.png",
+    "A3-01_4_date-9dec.png"
+   ],
+   "T": "ok: 05:35 to 06:37, 06:05 to 07:06 local; first arrival 06:36 matches the recording"
+  },
+  {
+   "id": "A3-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "'Grant, Lausanne HQ garage' names the right car park. Saved as 'Granted: Granted on appeal: …' (the word is doubled).",
+   "shots": [
+    "A3-02_2_before.png",
+    "A3-02_3_after.png"
+   ]
+  },
+  {
+   "id": "A3-03",
+   "result": "partial",
+   "D": "ok",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "The card stacks 'Granted: Granted on appeal: no PT reaches the site before your 06:00 shift.', then 'Granted. Tier 2, rank 5.', then 'Appeal sent Wed, 2 Dec. The desk answers within 5 working days.'",
+   "shots": [
+    "A3-03_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A4-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Sofia's 10 Dec (asked in the seed) shows '6 left', not 'asked'. The price only appears after picking a day ('1 days selected · CHF 4'). The quota line '6 of 8 days left this month' is visible.",
+   "shots": [
+    "A4-01_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A4-02",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "Morning picked; no Shift option. After Save the screen shows 'Loading…' with no confirmation. The day then shows 'booked' although it is only waiting for the round. The half-day price shows (CHF 4, '1 days' grammar).",
+   "shots": [
+    "A4-02_2_before.png",
+    "A4-02_3_after.png",
+    "A4-02_4_book-after-reload.png"
+   ]
+  },
+  {
+   "id": "A4-03",
+   "result": "fail",
+   "D": "issue",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "Home Tomorrow says 'No parking space this day', with no pending or requested state. The trip is labelled 'Bus and train' though it is bus only (670, 60), and ends at 'Arrive at END'.",
+   "shots": [
+    "A4-03_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A4-04",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "Daily round, Thu 10 Dec, 'Open', 'This round has not run yet'. Simulating with 21 spaces shows 'Where the 27 spaces go' (Shift staff 3, Everyone else 24); 27 vs 21 is not explained (releases?). A Publish results button is offered on a daily round that the clock publishes.",
+   "shots": [
+    "A4-04_1_arrive.png",
+    "A4-04_3_after.png"
+   ]
+  },
+  {
+   "id": "A4-05",
+   "result": "partial",
+   "D": "ok",
+   "F": "issue",
+   "I": "ok",
+   "B": "issue",
+   "note": "Clock goes to 15:05 and the banner says '2 round(s) ran' (both car parks, not said). Nothing tells you the button moves the demo clock.",
+   "shots": [
+    "A4-05_3_after.png"
+   ]
+  },
+  {
+   "id": "A4-06",
+   "result": "partial",
+   "D": "issue",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "Sofia, 10 Dec: Waitlist, 'tier 4, rank 4, the cut-off was rank 3, waitlist position 1', while the round shows 24 granted in tier 4. Her card offers 'Appeal' and 'Take the mobility budget instead' on a one-day booking, although she holds a 2027 permit.",
+   "shots": [
+    "A4-06_1_arrive.png",
+    "A4-06_4_home-tomorrow.png"
+   ]
+  },
+  {
+   "id": "A4-07",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "Next working day (10 Dec, 07:30), then Run today's round: 11 Dec granted, 'Tier 4, rank 1'. The card does not say Morning.",
+   "shots": [
+    "A4-07_2_before.png",
+    "A4-07_3_after.png",
+    "A4-07_4_sofia-requests.png"
+   ]
+  },
+  {
+   "id": "A4-08",
+   "result": "partial",
+   "D": "issue",
+   "F": "issue",
+   "I": "issue",
+   "B": "issue",
+   "note": "Cancelling means tapping the day (now labelled 'cancel') and pressing 'Save (1)': the button never says cancel, there is no confirmation, and no message after. The card becomes 'Cancelled' while keeping the old 'Granted: …' sentence. Not reachable from Home. Nobody was waiting, so no promotion could be tested.",
+   "shots": [
+    "A4-08_1_arrive.png",
+    "A4-08_2_before.png",
+    "A4-08_3_after.png",
+    "A4-08_4_requests.png"
+   ]
+  },
+  {
+   "id": "A5-01",
+   "result": "fail",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "7 days picked with 1 left: no warning appears. All 7 are saved as separate 'Waiting for the round' requests, and none goes to the desk as Quota. Note that the clock was 10 Dec after A4.",
+   "shots": [
+    "A5-01_1_arrive.png",
+    "A5-01_2_before.png",
+    "A5-01_3_after.png",
+    "A5-01_4_requests.png"
+   ]
+  },
+  {
+   "id": "A5-02",
+   "result": "fail",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "Daniel's seeded request: Days '10 Dec, 11 Dec, 12 Dec' (12 Dec 2026 is a Saturday). Car park 'Renens surface lot' although he works at Lausanne HQ. No quota used or limit, no occupancy of those days. 'Other requests' lists 7 bare 'Occasional parking · Submitted 10 Dec'. Grant does not say it goes over the quota.",
+   "shots": [
+    "A5-02_1_arrive.png",
+    "A5-02_4_inbox-after-daniel.png"
+   ]
+  },
+  {
+   "id": "A6-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "ok",
+   "note": "Clock was 10 Dec 15:05, so I released Fri 11 Dec, after the 11 Dec round had run. The card still says 'It goes to a colleague in the round'. The CHF 4 credit is not shown when releasing. After release, Home jumps back to the Today tab.",
+   "shots": [
+    "A6-01_1_arrive.png",
+    "A6-01_2_before.png",
+    "A6-01_3_after.png",
+    "A6-01_4_tomorrow-released.png"
+   ]
+  },
+  {
+   "id": "A6-02",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Clear help: 'Tap a day to release it, tap a released day to take it back. You can take it back until the 15:00 round.' The count '5 days released in December 2026' already includes unsaved picks. 'Saved.' shows. No half-day release.",
+   "shots": [
+    "A6-02_1_arrive.png",
+    "A6-02_2_before.png",
+    "A6-02_3_after.png",
+    "A6-02_4_three-picked.png"
+   ]
+  },
+  {
+   "id": "A6-03",
+   "result": "partial",
+   "D": "ok",
+   "F": "issue",
+   "I": "na",
+   "B": "ok",
+   "note": "'Run today's round' says 'No round was due' (it had run already). Fine, but the button sits there with no hint of the time.",
+   "shots": [
+    "A6-03_3_after.png"
+   ]
+  },
+  {
+   "id": "A6-04",
+   "result": "blocked",
+   "D": "na",
+   "F": "na",
+   "I": "na",
+   "B": "na",
+   "note": "No rebooking could happen (the round for 11 Dec had already run). No colleague is named.",
+   "shots": [
+    "A6-04_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A6-05",
+   "result": "fail",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "The Occupancy grid shows the pool names only, with no day cells. The API returns 80 cells for the week, all am/pm, so the default 'Full day' view probably finds no 'full' cells. 'Last 4 weeks' shows 0%. The inbox tile says 82%, 12 released and rebooked. The gate list works.",
+   "shots": [
+    "A6-05_1_arrive.png",
+    "A6-05_4_inbox-tile.png"
+   ]
+  },
+  {
+   "id": "A7-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "na",
+   "I": "ok",
+   "B": "na",
+   "note": "'Desk check · The desk checks it within 5 working days · Waiting for Léo Barbey to confirm.' It does not say how Léo is told, and there is no way to remind him.",
+   "shots": [
+    "A7-01_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A7-02",
+   "result": "fail",
+   "D": "issue",
+   "F": "issue",
+   "I": "issue",
+   "B": "na",
+   "note": "Léo sees nothing on Home, Offers or Requests. His Requests shows his own 2027 permit 'Tier 3, rank 1. Sofia Martins confirmed.' (the seed already put the pair in the carpool tier). The Carpool offer shows Léo as Eligible.",
+   "shots": [
+    "A7-02_1_arrive.png",
+    "A7-02_3_after.png",
+    "A7-02_4_leo-carpool-offer.png",
+    "A7-02_4_leo-offers.png"
+   ]
+  },
+  {
+   "id": "A7-03",
+   "result": "partial",
+   "D": "ok",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "Workaround curl OK: Sofia 'Granted: Carpool space. Léo Barbey confirmed.' Léo holds nothing new. Sofia now holds both a granted carpool space and a granted 2027 yearly permit (exclusivity broken). Home does not show it, because it starts 1 Jan.",
+   "shots": [
+    "A7-03_3_after.png",
+    "A7-03_4_leo-requests.png",
+    "A7-03_4_sofia-home.png"
+   ]
+  },
+  {
+   "id": "A7-04",
+   "result": "blocked",
+   "D": "issue",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "Luc: 'Not eligible · Why you cannot ask for it: Confirmed carpool: yes · You would give up: yearly-permit'. Every employee E-0007 to E-0025 gets the same. The offer requires a confirmed carpool before you can ask for a carpool, so it is circular. 'yearly-permit' is a raw id.",
+   "shots": [
+    "A7-04_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A7-05",
+   "result": "blocked",
+   "D": "na",
+   "F": "na",
+   "I": "na",
+   "B": "na",
+   "note": "No new partner request could be made (see A7-04). The Partner row for Sofia is assessed in B2-04.",
+   "shots": []
+  },
+  {
+   "id": "A8-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Compare by time, cost and CO2 works. 'With the PT subsidy your pass costs CHF 705 a year instead of 1305. See the offer'. Hours per year are shown.",
+   "shots": [
+    "A8-01_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A8-02",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "ok",
+   "note": "'You would give up: yearly-permit' and 'I understand: You would give up: yearly-permit' use the raw id. No date says when the permit ends. 'Granted at once if the rules fit; the desk may check later' is clear. Result: 'granted at once. It may be checked later.'",
+   "shots": [
+    "A8-02_1_arrive.png",
+    "A8-02_2_before.png",
+    "A8-02_3_after.png",
+    "A8-02_4_form.png"
+   ]
+  },
+  {
+   "id": "A8-03",
+   "result": "partial",
+   "D": "issue",
+   "F": "na",
+   "I": "issue",
+   "B": "na",
+   "note": "Her 2027 waitlist request is now 'Cancelled', still with the rank sentence and no reason why. The 2026 space stays (correct, the subsidy starts 2027), but nothing explains that to her.",
+   "shots": [
+    "A8-03_1_arrive.png",
+    "A8-03_3_after.png",
+    "A8-03_4_book.png"
+   ]
+  },
+  {
+   "id": "A8-04",
+   "result": "fail",
+   "D": "issue",
+   "F": "issue",
+   "I": "issue",
+   "B": "issue",
+   "note": "There is no Spot-check chip; spot checks count under Proofs. Anne's page shows only the receipt name, with no amount or period. It also shows 'Reduced mobility yes, Dependants 3' on a PT subsidy. Anne holds the PT subsidy and a 2027 yearly permit (exclusivity broken in the seed). The main button 'Grant' on an already granted subsidy does not read as 'receipt OK'.",
+   "shots": [
+    "A8-04_1_arrive.png",
+    "A8-04_3_after.png",
+    "A8-04_4_anne.png"
+   ]
+  },
+  {
+   "id": "A8-05",
+   "result": "fail",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "The bulk bar shows Grant, Refuse, Ask for a document, Waitlist. 'granted: 2' appears, but Aline and Elena stay in the inbox (the API inbox too).",
+   "shots": [
+    "A8-05_2_before.png",
+    "A8-05_3_after.png"
+   ]
+  },
+  {
+   "id": "A9-01",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "'Desk check · The desk checks it within 5 working days'. Nina already holds a bike subsidy (granted 2 Apr 2025, 'until 1 Apr') and could ask again, so once-in-3-years is not enforced.",
+   "shots": [
+    "A9-01_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A9-02",
+   "result": "blocked",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Camille is not eligible: 'E-bike time at most 45 min (you: 58 min)'. Cap and 'once every 3 years' are shown. The period reads 'For 10 Dec 2026 to 10 Dec 2026'.",
+   "shots": [
+    "A9-02_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A9-03",
+   "result": "fail",
+   "D": "issue",
+   "F": "na",
+   "I": "issue",
+   "B": "issue",
+   "note": "Only 'Bike invoice: facture_velo.pdf 8 Dec to check'. No amount, invoice date, bike or e-bike type, or amount to pay. The commute evidence table takes most of the page.",
+   "shots": [
+    "A9-03_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A9-04",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "ok",
+   "note": "Refuse is disabled until a reason is written; no hint text explains why. Nina's card then reads 'Not granted: <reason>'.",
+   "shots": [
+    "A9-04_1_arrive.png",
+    "A9-04_2_before.png",
+    "A9-04_3_after.png",
+    "A9-04_4_nina-card.png"
+   ]
+  },
+  {
+   "id": "A10-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "issue",
+   "I": "ok",
+   "B": "ok",
+   "note": "'Space asked for M. Dupont on Thu, 10 Dec.' It does appear in Requests, as 'Visitor space · Granted: 2026-12-10.' (ISO date), with no cancel. No plate or arrival time is asked.",
+   "shots": [
+    "A10-01_1_arrive.png",
+    "A10-01_2_before.png",
+    "A10-01_3_after.png",
+    "A10-01_4_requests.png"
+   ]
+  },
+  {
+   "id": "A10-02",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Gate list search finds 'M. Dupont · Visitor of Ines Bovet' ('1 vehicles expected'). The CSV row has no plate and no time. The CSV holds duplicate rows (Aline Favre twice).",
+   "shots": [
+    "A10-02_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A11-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Mobility budget is granted at once, and the exclusivity line is shown. Money formats mix 'CHF 1,000' and 'CHF 1’000'.",
+   "shots": [
+    "A11-01_1_arrive.png",
+    "A11-01_2_before.png",
+    "A11-01_3_after.png"
+   ]
+  },
+  {
+   "id": "A11-02",
+   "result": "fail",
+   "D": "issue",
+   "F": "na",
+   "I": "issue",
+   "B": "issue",
+   "note": "Monthly permit: nothing says requests open on 15 Dec for January. Ask is enabled. Period 1 to 31 Jan 2027.",
+   "shots": [
+    "A11-02_1_arrive.png"
+   ]
+  },
+  {
+   "id": "A11-03",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "issue",
+   "note": "Cancel happens at once with no confirmation. The card shows 'Cancelled' and keeps 'you are number 129 on the waitlist'. (The A1-02 request was lost in the reset, so I re-created it.)",
+   "shots": [
+    "A11-03_1_arrive.png",
+    "A11-03_3_after.png"
+   ]
+  },
+  {
+   "id": "A11-04",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "ok",
+   "note": "4 pages; page 3 must be fully answered before Next. Thanks page. Survey coverage went from 568 to 569 answers (47.3% to 47.4%). Ines is asked about 'a guaranteed ride home for late shifts' although she does not work shifts. 'We ask because It takes 61 min…' has a stray capital.",
+   "shots": [
+    "A11-04_1_arrive.png",
+    "A11-04_2_before.png",
+    "A11-04_3_after.png",
+    "A11-04_4_page2.png",
+    "A11-04_4_page3.png",
+    "A11-04_4_page4.png"
+   ]
+  },
+  {
+   "id": "B1-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "Tiles: 80% occupancy '575 of 720 spaces', but Parking setup says 470 spaces and mock mode says 360. Chips Appeals, Proofs, Addresses, Quotas: no Spot-check or Partner chip. The Request column shows only the offer name. In FR, DE and IT the Why and Standing texts stay English ('carte_handicap.jpg uploaded', 'waitlist 126', 'pending', 'instant', 'Granted instantly, random check of the receipt'). Due dates are not highlighted when close.",
+   "shots": [
+    "B1-01_1_arrive.png",
+    "B1-01_4_chip-addresses.png",
+    "B1-01_4_chip-appeals.png",
+    "B1-01_4_chip-proofs.png",
+    "B1-01_4_chip-quotas.png",
+    "B1-01_4_fr.png"
+   ]
+  },
+  {
+   "id": "B1-02",
+   "result": "fail",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "The bulk buttons act at once, with no confirmation. Ticking Marco and Jonas and pressing Refuse gave 'refused: 2' with no reason asked (the single page requires one). Then Ask for a document gave 'document asked: 2', then Waitlist gave 'waitlisted: 2'. You cannot 'open without applying'. I reset before B2.",
+   "shots": [
+    "B1-02_1_arrive.png",
+    "B1-02_4_bulk-ask.png",
+    "B1-02_4_bulk-refuse.png",
+    "B1-02_4_bulk-waitlist.png"
+   ]
+  },
+  {
+   "id": "B2-01",
+   "result": "fail",
+   "D": "issue",
+   "F": "issue",
+   "I": "issue",
+   "B": "issue",
+   "note": "Marco proof: there is no way to say 'proof OK' without granting. The card cannot be opened. The actions offered are Grant, Lausanne HQ garage / Refuse / Waitlist / Ask for a document.",
+   "shots": [
+    "B2-01_1_arrive.png"
+   ]
+  },
+  {
+   "id": "B2-02",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "Camille appeal: she is already granted, so 'uphold' has no meaning. 'Grant' as 'uphold' is not explained, and no capacity left is shown.",
+   "shots": [
+    "B2-02_1_arrive.png"
+   ]
+  },
+  {
+   "id": "B2-03",
+   "result": "fail",
+   "D": "issue",
+   "F": "issue",
+   "I": "issue",
+   "B": "issue",
+   "note": "Jonas address: no link to fix the address. His geocoding quality is 'exact', so he is not in 'Addresses to fix'. He works at Lausanne HQ and asks for the Renens lot; 'Grant, Renens surface lot' makes no sense here. He already has a granted 2027 permit (Other requests).",
+   "shots": [
+    "B2-03_1_arrive.png"
+   ]
+  },
+  {
+   "id": "B2-04",
+   "result": "fail",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "Sofia partner: 'Carpool partners: Léo Barbey (not confirmed)' is shown. The only actions are Grant (which marks the partner confirmed on Léo's behalf), Refuse, Waitlist and Ask. There is no wait or remind.",
+   "shots": [
+    "B2-04_1_arrive.png"
+   ]
+  },
+  {
+   "id": "B2-05",
+   "result": "fail",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "Daniel quota: no quota used or limit, and no free spaces per day.",
+   "shots": [
+    "B2-05_1_arrive.png"
+   ]
+  },
+  {
+   "id": "B2-06",
+   "result": "fail",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "Anne spot check: the buttons are 'Grant' on an already granted subsidy, plus Refuse, Waitlist and Ask. No receipt amount or period.",
+   "shots": [
+    "B2-06_1_arrive.png"
+   ]
+  },
+  {
+   "id": "B2-07",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "'Other requests' is a bare list (offer, status, date), with no dates asked, sentence or reason. The employee detail in B6 has the same problem.",
+   "shots": [
+    "B2-07_1_arrive.png"
+   ]
+  },
+  {
+   "id": "B2-08",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "ok",
+   "note": "As desk-hr and as desk-finance, Grant is disabled. There is no 'read only' note on the page, apart from the menu label.",
+   "shots": [
+    "B2-08_4_desk-finance.png",
+    "B2-08_4_desk-hr.png"
+   ]
+  },
+  {
+   "id": "B3-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Round list: Yearly 2027 LHQ 'Draft, not published', 240 spaces, 423 requests, 247 granted, 128 waitlisted, but the round page says 375 requests. Also Yearly 2026 and two daily rounds (LHQ, Renens).",
+   "shots": [
+    "B3-01_1_arrive.png"
+   ]
+  },
+  {
+   "id": "B3-02",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "issue",
+   "note": "20% fewer (192) then Simulate shows 'Simulation shown, not saved', 176 waitlisted. Compare then says 'Nothing to compare with yet', so the diff only appears after a second simulation.",
+   "shots": [
+    "B3-02_1_arrive.png",
+    "B3-02_3_after.png",
+    "B3-02_4_compare.png"
+   ]
+  },
+  {
+   "id": "B3-03",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "Each tier shows its rule, pools and ranked list. Ranks show 'E-1127' ids for some people and names for others. 'Move to Lausanne HQ garage' is offered for the car park they are already in. The waitlist row says 'fell from 6. Everyone else…'. Rank 163 out is explained only by the score (49.5 vs 49.7), with no score parts.",
+   "shots": [
+    "B3-03_4_tier1.png",
+    "B3-03_4_tier2.png",
+    "B3-03_4_tier3.png",
+    "B3-03_4_tier4.png",
+    "B3-03_4_tier5.png",
+    "B3-03_4_tier6.png",
+    "B3-03_4_tier7.png"
+   ]
+  },
+  {
+   "id": "B3-04",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "issue",
+   "note": "The editor is rich, with a plain-language summary for each tier. 'Add tier' pre-fills 'PT/car time ratio at least 1.5', which I had to add to rather than replace. There is no live 'n pass' count for each rule. After 'Simulate with these tiers' and Save, Night shift shows '–' (nobody placed), while 49 people work shifts (B5-03).",
+   "shots": [
+    "B3-04_1_arrive.png",
+    "B3-04_2_before.png",
+    "B3-04_3_after.png",
+    "B3-04_4_simulated.png"
+   ]
+  },
+  {
+   "id": "B3-05",
+   "result": "partial",
+   "D": "ok",
+   "F": "issue",
+   "I": "ok",
+   "B": "ok",
+   "note": "Overrides sit in an 'Override…' dropdown on each row, then a Reason field and 'Keep override'. The 'Desk overrides' list shows who, what, reason, by and Remove. A second override for the same person silently replaces the first (Loïc's Pin in became Move car park). Remove works.",
+   "shots": [
+    "B3-05_1_arrive.png",
+    "B3-05_3_after.png",
+    "B3-05_4_move-before.png",
+    "B3-05_4_pin-in-before.png",
+    "B3-05_4_pin-in.png",
+    "B3-05_4_pin-out-before.png",
+    "B3-05_4_removed.png"
+   ]
+  },
+  {
+   "id": "B3-06",
+   "result": "partial",
+   "D": "ok",
+   "F": "na",
+   "I": "ok",
+   "B": "issue",
+   "note": "Confirmation 'Publish 247 permits and send the decisions?' (no undo warning), then Published. Edit tiers then just disappears, with no message saying a published round cannot change.",
+   "shots": [
+    "B3-06_2_before.png",
+    "B3-06_3_after.png"
+   ]
+  },
+  {
+   "id": "B3-07",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "issue",
+   "note": "Daily round: same screen; Simulate shows 'Where the 28 spaces go' with 22 spaces today; the extra spaces are not explained. A Publish button is offered.",
+   "shots": [
+    "B3-07_1_arrive.png",
+    "B3-07_3_after.png"
+   ]
+  },
+  {
+   "id": "B4-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "2 sites, 4 car parks, 470 spaces, pool colour bars, hours, walk minutes. The 'Pools add up to a, the car park has b' warning appears when they differ.",
+   "shots": [
+    "B4-01_1_arrive.png"
+   ]
+  },
+  {
+   "id": "B4-02",
+   "result": "partial",
+   "D": "ok",
+   "F": "issue",
+   "I": "ok",
+   "B": "issue",
+   "note": "The pool fields are all labelled 'Spaces' with no pool name next to the box, and I first changed the wrong pools. Over-capacity shows a raw error: 'Error: PUT /api/carparks/:id: 400 badRequest: The pools hold 361 spaces…'. The reserve is only 4, so −5 is impossible; I did +4/−4 and closes 21:00, and it saved. There is no 'Saved' message.",
+   "shots": [
+    "B4-02_1_arrive.png",
+    "B4-02_2_before.png",
+    "B4-02_3_after.png",
+    "B4-02_4_error-361.png",
+    "B4-02_4_reserve-minus1.png"
+   ]
+  },
+  {
+   "id": "B4-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Address search suggests the swisstopo address and sets the coordinates. Saved: '5 car parks · 490 spaces'. The pin drag fallback was not needed. The time inputs show 12-hour AM/PM in the EN UI.",
+   "shots": [
+    "B4-03_1_arrive.png",
+    "B4-03_2_before.png",
+    "B4-03_3_after.png",
+    "B4-03_4_address-search.png"
+   ]
+  },
+  {
+   "id": "B5-01",
+   "result": "partial",
+   "D": "ok",
+   "F": "issue",
+   "I": "ok",
+   "B": "na",
+   "note": "All sections are present: kind, process, sites, car parks, eligibility ('1’200 employees · 745 eligible'), fields, documents, price, exclusivity, texts. 'The tiers of this offer are edited on its round' is plain text, not a link.",
+   "shots": [
+    "B5-01_1_arrive.png"
+   ]
+  },
+  {
+   "id": "B5-02",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Day price 9 and 6 days a month saved. The employee Book shows 'CHF 9' and 'of 6 days', and the offer card says 'CHF 9 a day … up to 6 days a month'. No 'Saved' message. The number inputs have no labels.",
+   "shots": [
+    "B5-02_1_arrive.png",
+    "B5-02_2_before.png",
+    "B5-02_3_after.png",
+    "B5-02_4_employee-book.png"
+   ]
+  },
+  {
+   "id": "B5-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Night shift parking: desk review, LHQ garage, rule 'works shifts', shift schedule document, open to employees. The eligible count updates live (936 to 49). Jonas (shift) is eligible; Ines is not ('Shift work: yes'). Denominators differ: 936 employees here, 1’200 on the yearly offer.",
+   "shots": [
+    "B5-03_1_arrive.png",
+    "B5-03_2_before.png",
+    "B5-03_3_after.png"
+   ]
+  },
+  {
+   "id": "B5-04",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Switching off hides Visitor space from Ines; switching back on shows it again.",
+   "shots": [
+    "B5-04_1_arrive.png",
+    "B5-04_2_before.png",
+    "B5-04_3_after.png",
+    "B5-04_4_off-employee.png"
+   ]
+  },
+  {
+   "id": "B6-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Counts per quality and segment, search (Favre gives 6), site and quality filters, paging. Clicking a name opens an inline detail (address, options, holds, requests with ISO dates). The segment label says 'good PT: within 1.3× car', but the data rule is ratio under 1.6 and PT under 50 min (Ines 1.61 shows 'no alternative'). Luc (Lausanne) has PT '–' and ratio 9.99.",
+   "shots": [
+    "B6-01_1_arrive.png",
+    "B6-01_4_employee-detail.png",
+    "B6-01_4_search-favre.png"
+   ]
+  },
+  {
+   "id": "B6-02",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "issue",
+   "B": "ok",
+   "note": "Pasting the CSV shows a guessed mapping as long dropdown lists. 'Check only' showed no visible line result. Upload: '3 rows · 3 added · 0 updated'; E-9003 lands in Addresses to fix.",
+   "shots": [
+    "B6-02_1_arrive.png",
+    "B6-02_2_before.png",
+    "B6-02_3_after.png",
+    "B6-02_4_mapping.png"
+   ]
+  },
+  {
+   "id": "B6-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "Fix on map, drag the pin, Save location: E-0020 leaves the list and the commute is recomputed (PT 28, car 23, ratio 1.22, good PT). There is no explicit confirmation line.",
+   "shots": [
+    "B6-03_1_arrive.png",
+    "B6-03_2_before.png",
+    "B6-03_3_after.png"
+   ]
+  },
+  {
+   "id": "B7-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "The grid is empty here too (see A6-05). Week arrows work. Plate search 'VD 118' finds Marco. Access CSV: semicolons, UTF-8 BOM, ISO dates, accents fine, no time column, duplicate rows.",
+   "shots": [
+    "B7-01_1_arrive.png",
+    "B7-01_4_morning.png",
+    "B7-01_4_next-week.png",
+    "B7-01_4_plate-search.png"
+   ]
+  },
+  {
+   "id": "B8-01",
+   "result": "partial",
+   "D": "issue",
+   "F": "ok",
+   "I": "issue",
+   "B": "na",
+   "note": "Revenue and costs by line and month. The what-if levers are '% of yearly pool' and 'price', not '20 fewer spaces'. The result shows 'Permits lost 24, Revenue +CHF 22’800, Cost −CHF 26’066' (sign unclear), with no list of who is affected. 'Nothing is saved' is stated. The ledger says 301 permits, against a 240-space yearly pool. Payroll CSV downloads.",
+   "shots": [
+    "B8-01_1_arrive.png",
+    "B8-01_2_before.png",
+    "B8-01_3_after.png",
+    "B8-01_4_whatif-open.png"
+   ]
+  },
+  {
+   "id": "B9-01",
+   "result": "partial",
+   "D": "ok",
+   "F": "issue",
+   "I": "ok",
+   "B": "na",
+   "note": "Map, sites and layers work. Finders show counts (Bad PT 224, carpool 369, crews by corridor). Save finder as tier rule shows 'Saved: Bad PT', but I could not find it in the offer rule fields, and the round editor was locked (published).",
+   "shots": [
+    "B9-01_1_arrive.png",
+    "B9-01_2_before.png",
+    "B9-01_3_after.png",
+    "B9-01_4_finder-bad.png",
+    "B9-01_4_finder-carpool.png",
+    "B9-01_4_layer-ratio.png",
+    "B9-01_4_renens.png"
+   ]
+  },
+  {
+   "id": "B10-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "Allocated, modelled and declared are labelled (no raw keys), with survey coverage per site. The Scope 3 CSV has a header comment with the factors, one row per site and mode, and 15 lines. XLSX is not built (known).",
+   "shots": [
+    "B10-01_1_arrive.png"
+   ]
+  },
+  {
+   "id": "B11-01",
+   "result": "partial",
+   "D": "ok",
+   "F": "na",
+   "I": "ok",
+   "B": "na",
+   "note": "All 3 CSVs: semicolons, UTF-8 with BOM, accents OK, ISO dates. The access CSV has duplicate rows and no times.",
+   "shots": []
+  },
+  {
+   "id": "C-01",
+   "result": "pass",
+   "D": "ok",
+   "F": "na",
+   "I": "na",
+   "B": "na",
+   "note": "On employee screens, other people are named only as the chosen carpool partner ('Waiting for Léo Barbey', 'Sofia Martins confirmed'). There are no names on waitlists, releases or gate info. The persona menu lists staff, but that is a demo control.",
+   "shots": []
+  },
+  {
+   "id": "C-02",
+   "result": "partial",
+   "D": "issue",
+   "F": "na",
+   "I": "ok",
+   "B": "na",
+   "note": "No raw keys on Home, Requests, Offers, Inbox, A2 or Rounds in FR, DE or IT. The inbox Why and Standing texts and the A2 placement sentence ('You are in tier…') stay English in all three.",
+   "shots": [
+    "C-02_4_de-a2.png",
+    "C-02_4_de-inbox.png",
+    "C-02_4_fr-a2.png",
+    "C-02_4_fr-home.png",
+    "C-02_4_fr-inbox.png",
+    "C-02_4_fr-offers.png",
+    "C-02_4_fr-requests.png",
+    "C-02_4_fr-rounds.png",
+    "C-02_4_it-a2.png",
+    "C-02_4_it-inbox.png"
+   ]
+  },
+  {
+   "id": "C-03",
+   "result": "pass",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "ok",
+   "note": "No horizontal page overflow on the desk at 1280 and 1024, or on employee Home and Book at 390. The A2 evidence tables are wider than the column and scroll.",
+   "shots": [
+    "C-03_4_desk1024-a2.png",
+    "C-03_4_desk1024-inbox.png",
+    "C-03_4_desk1280-a2.png",
+    "C-03_4_desk1280-inbox.png",
+    "C-03_4_me390-book.png",
+    "C-03_4_me390-home.png"
+   ]
+  },
+  {
+   "id": "C-04",
+   "result": "partial",
+   "D": "ok",
+   "F": "ok",
+   "I": "ok",
+   "B": "na",
+   "note": "?mock=1 shows the banner 'Demo mode: made-up data, in the browser' on both apps. The mock inbox works, with different figures (81%, 290 of 360 spaces).",
+   "shots": [
+    "C-04_4_desk-mock-inbox.png",
+    "C-04_4_me-mock-home.png"
+   ]
+  }
+ ],
+ "top5": [
+  "Desk actions do not match the task: every inbox reason gets the same Grant/Refuse/Waitlist/Ask. A proof cannot be marked valid, a spot check is 'Grant' on something already granted, an address cannot be fixed from the request, and a partner can be 'confirmed' by the desk. Bulk buttons apply at once, Refuse included, with no reason and no confirmation (B1-02, B2-*, A2-02, A8-04).",
+  "Publishing the yearly round has hidden side effects and ignores the simulation: it closed Camille's appeal as granted, cancelled Sofia's carpool ('You cancelled it'), refused the late request, and published the stored 15 Nov run instead of the simulation on screen. A simulation also lets a late request jump the queue (A1-04, A1-05).",
+  "Employees do not see what the desk decided or what is pending: the desk's waitlist reason is not shown, 'desk answers within 5 days' stays after the answer, old sentences remain on Granted and Cancelled cards, Marco never sees his proof being checked, Home has no 'requested' state, and a booking waiting for the round shows as 'booked' (A1-09, A2-01, A3-03, A4-02, A4-03).",
+  "Carpool cannot work end to end: the partner has no screen, and the offer is circular ('Not eligible: Confirmed carpool: yes') for every employee. The seed also gives the pair a carpool-tier permit and a carpool space at once (A7-*).",
+  "Data and rule inconsistencies undermine trust: 'Eligible' then refused, duplicate and overlapping grants (permit plus subsidy, two bike subsidies), quotas not enforced, a quota request on a Saturday, the occupancy grid empty, 720 vs 470 vs 360 spaces, 'Arrive at END', ratio '9.99', raw ids like 'yearly-permit' (A1-01, A5, A6-05, A8-04, A9-01, S-04)."
+ ]
+}
