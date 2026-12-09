@@ -667,7 +667,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
           }
           case 'rejectAppeal': {
             if (r.appeal) Object.assign(r.appeal, { outcome: 'rejected', decidedAt: now });
-            check(r, true);
+            // Read, not judged valid (as the API).
+            r.proofs = r.proofs.map((p) => (p.checkedAt ? p : { ...p, checkedAt: now, checkedBy: by }));
             drop('appeal');
             const round = r.roundId ? state.rounds.find((x) => x.id === r.roundId) : undefined;
             const st = statusAfterRejectedAppeal(r, holds(r), !!round && round.status !== 'published');

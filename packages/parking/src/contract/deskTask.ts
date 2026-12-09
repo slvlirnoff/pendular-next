@@ -12,6 +12,7 @@
  */
 import type { DeskAction, Grant, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { INBOX_GROUPS } from '../types.js';
+import { appealOf } from '../config.js';
 import type { AskedSummary } from './dto.js';
 
 /** The actions that fit one reason, the usual one first. */
@@ -216,25 +217,29 @@ export function statusAfterRejectedAppeal(r: ParkingRequest, holds: boolean, rou
  * use the same words.
  */
 export const DECIDED = {
-  granted: { en: 'Granted by the mobility desk.', fr: 'Accordé par le bureau de la mobilité.' },
-  grantedProofOk: { en: 'Granted: your document is checked.', fr: 'Accordé : votre justificatif est vérifié.' },
-  refused: { en: 'Not granted by the mobility desk.', fr: 'Pas accordé par le bureau de la mobilité.' },
-  withdrawn: { en: 'Withdrawn by the mobility desk.', fr: 'Retiré par le bureau de la mobilité.' },
-  overQuota: { en: 'Not granted: over your monthly quota.', fr: 'Pas accordé : au-delà de votre quota mensuel.' },
-  waitlisted: { en: 'On the waitlist.', fr: 'En liste d’attente.' },
-  grantedOnAppeal: { en: 'Granted on appeal.', fr: 'Accordé sur recours.' },
-  appealTop: { en: 'Appeal upheld: no reserve space is free, you are first on the waitlist.', fr: 'Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.' },
-  reserve: (carPark: string): Localized => ({ en: `Granted on appeal: a reserve space at ${carPark}.`, fr: `Accordé sur recours : une place de réserve à ${carPark}.` }),
-  days: (dates: string[]): Localized => ({ en: `Granted: ${dates.join(', ')}.`, fr: `Accordé : ${dates.join(', ')}.` }),
+  granted: { en: 'Granted by the mobility desk.', fr: 'Accordé par le bureau de la mobilité.', de: 'Vom Mobilitätsbüro erteilt.', it: 'Concesso dall’ufficio mobilità.' },
+  grantedProofOk: { en: 'Granted: your document is checked.', fr: 'Accordé : votre justificatif est vérifié.', de: 'Erteilt: Ihr Nachweis ist geprüft.', it: 'Concesso: il suo documento è verificato.' },
+  refused: { en: 'Not granted by the mobility desk.', fr: 'Pas accordé par le bureau de la mobilité.', de: 'Vom Mobilitätsbüro nicht erteilt.', it: 'Non concesso dall’ufficio mobilità.' },
+  withdrawn: { en: 'Withdrawn by the mobility desk.', fr: 'Retiré par le bureau de la mobilité.', de: 'Vom Mobilitätsbüro zurückgezogen.', it: 'Ritirato dall’ufficio mobilità.' },
+  /** Something held, taken back from a day (R2 picks the day: today or the desk's date, never before the request). The screens write the ISO date in the page's language. */
+  withdrawnOn: (on: string): Localized => ({ en: `Withdrawn on ${on}.`, fr: `Retiré le ${on}.`, de: `Zurückgezogen am ${on}.`, it: `Ritirato il ${on}.` }),
+  overQuota: { en: 'Not granted: over your monthly quota.', fr: 'Pas accordé : au-delà de votre quota mensuel.', de: 'Nicht erteilt: über Ihrem Monatskontingent.', it: 'Non concesso: oltre la sua quota mensile.' },
+  waitlisted: { en: 'On the waitlist.', fr: 'En liste d’attente.', de: 'Auf der Warteliste.', it: 'In lista d’attesa.' },
+  grantedOnAppeal: { en: 'Granted on appeal.', fr: 'Accordé sur recours.', de: 'Auf Einsprache hin erteilt.', it: 'Concesso su ricorso.' },
+  appealTop: {
+    en: 'Appeal upheld: no reserve space is free, you are first on the waitlist.',
+    fr: 'Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.',
+    de: 'Einsprache gutgeheissen: kein Reserveplatz frei, Sie sind zuoberst auf der Warteliste.',
+    it: 'Ricorso accolto: nessun posto di riserva libero, è primo/a in lista d’attesa.',
+  },
+  reserve: (carPark: string): Localized => ({ en: `Granted on appeal: a reserve space at ${carPark}.`, fr: `Accordé sur recours : une place de réserve à ${carPark}.`, de: `Auf Einsprache hin erteilt: ein Reserveplatz in ${carPark}.`, it: `Concesso su ricorso: un posto di riserva a ${carPark}.` }),
+  days: (dates: string[]): Localized => ({ en: `Granted: ${dates.join(', ')}.`, fr: `Accordé : ${dates.join(', ')}.`, de: `Erteilt: ${dates.join(', ')}.`, it: `Concesso: ${dates.join(', ')}.` }),
   /** The decision appealed against stands: its own sentence, else a plain one. */
-  stands: (r: ParkingRequest): Localized => r.decision?.sentence ?? { en: 'The decision stands.', fr: 'La décision est maintenue.' },
+  stands: (r: ParkingRequest): Localized => r.decision?.sentence ?? { en: 'The decision stands.', fr: 'La décision est maintenue.', de: 'Der Entscheid bleibt.', it: 'La decisione resta valida.' },
 } satisfies Record<string, Localized | ((...a: never[]) => Localized)>;
 
 /** Refusing something the person already holds withdraws it; anything else is not granted. */
 export const refusedSentence = (r: ParkingRequest, action: DeskAction): Localized => (action === 'withdraw' || r.status === 'granted' ? DECIDED.withdrawn : DECIDED.refused);
 
-/**
- * Offers whose refusal or waitlist can be appealed (R3): permits and subsidies. A refused day,
- * a quota or a carpool decline is asked again instead. X0 moves this onto the offer (`Offer.appeal`).
- */
-export const isAppealable = (o: Pick<Offer, 'type'>): boolean => ['yearlyPermit', 'monthlyPermit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'].includes(o.type);
+/** Whether a refusal or waitlist of this offer can be appealed (R3): `offer.appeal` (X0), else the default by type in `appealOf`. */
+export const isAppealable = (o: Pick<Offer, 'type' | 'appeal'>): boolean => appealOf(o).allowed;

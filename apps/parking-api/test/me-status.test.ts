@@ -97,7 +97,7 @@ describe('offers: windows and switches (T4)', () => {
 });
 
 describe('request cards: one reason, keep the context (R3)', () => {
-  it('a refused appeal keeps the decision that stands, without the reason in its sentence, and checks its documents', async () => {
+  it('a refused appeal keeps the decision that stands, without the reason in its sentence, and marks its documents read', async () => {
     const call = client();
     const before = (await call<MyRequest[]>('GET', '/api/me/requests', 'E-0004')).body.find((x) => x.request.id === 'R-01026')!.request;
     expect(before.appeal?.outcome).toBeUndefined();
@@ -107,7 +107,8 @@ describe('request cards: one reason, keep the context (R3)', () => {
     expect(after).toMatchObject({ status: 'waitlisted', placement: { rank: before.placement!.rank } });
     expect(after.decision).toMatchObject({ reason: 'Occasional days cover the early shifts', sentence: before.decision!.sentence });
     expect(after.decision!.sentence.en).not.toContain('Occasional days');
-    expect(after.proofs.every((p) => p.checkedAt && p.ok === true)).toBe(true);
+    // Read for the answer, not judged valid.
+    expect(after.proofs.every((p) => p.checkedAt && p.ok === undefined)).toBe(true);
   });
 
   it('a desk sentence never carries the typed reason', async () => {

@@ -133,6 +133,9 @@ function refuseNow(svc: Service, r: ParkingRequest, by: string, reason: string |
   svc.takeBack(next);
 }
 
+/** Documents the desk read for an answer without judging them (a rejected appeal): checked, no verdict. */
+const readBy = (r: ParkingRequest, svc: Service, by: string) => r.proofs.map((p) => (p.checkedAt ? p : { ...p, checkedAt: svc.now, checkedBy: by }));
+
 const checked = (r: ParkingRequest, svc: Service, by: string, ok: boolean, note?: string) => r.proofs.map((p) => (p.checkedAt && p.ok !== undefined ? p : { ...p, checkedAt: svc.now, checkedBy: by, ok, ...(note && !ok ? { checkNote: note } : {}) }));
 
 /** Applies one desk action to one request (already checked by `actionRefusal`); returns the Saved message. */
@@ -226,7 +229,8 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
       const status = statusAfterRejectedAppeal(r, holdsFrom(svc, r), !!round && round.status !== 'published');
       // The sentence of the decision that stands; the desk's answer is the reason, shown once (R3).
       const decision = status === 'submitted' ? r.decision : { at: svc.now, by, outcome: status, reason: reason!, sentence: DECIDED.stands(r) };
-      svc.db.put('requests', { ...r, ...(appeal ? { appeal } : {}), proofs: checked(r, svc, by, true), status, inbox: drop('appeal'), ...(decision ? { decision } : {}), history: [...r.history, event(svc, by, action, status, reason)] });
+      // Its documents were read, not judged valid: they show as "read by the desk" (R3 review).
+      svc.db.put('requests', { ...r, ...(appeal ? { appeal } : {}), proofs: readBy(r, svc, by), status, inbox: drop('appeal'), ...(decision ? { decision } : {}), history: [...r.history, event(svc, by, action, status, reason)] });
       return doneText(action, undefined, undefined, 'Appeal rejected: the decision stands');
     }
     case 'allowOverQuota':

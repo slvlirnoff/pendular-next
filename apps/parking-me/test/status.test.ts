@@ -59,10 +59,17 @@ describe('one current sentence per request', () => {
 
   it('documents the decision did not use are no longer "being checked"; a refused one does not repeat the reason (R3, A9-04)', () => {
     const proofs = [{ id: 'P1', kind: 'bikeInvoice' as const, fileName: 'f.pdf', uploadedAt: '2026-12-01T10:00:00+01:00' }];
-    const granted = req({ offerId: 'pt-subsidy', status: 'granted', proofs, decision: { at: 'x', by: 'system', outcome: 'granted', sentence: name } });
-    expect(requestStatus(mine(granted), ctx('pt-subsidy')).proofs[0]!.state).toBe('notNeeded');
-    // A spot check still running keeps it "being checked".
-    expect(requestStatus(mine({ ...granted, inbox: ['spotCheck'] }), ctx('pt-subsidy')).proofs[0]!.state).toBe('received');
+    // Proofs checked before the grant (bike invoice): a decided request no longer needs an unchecked one.
+    const bike = req({ offerId: 'bike-subsidy', status: 'granted', proofs, decision: { at: 'x', by: 'system', outcome: 'granted', sentence: name } });
+    expect(requestStatus(mine(bike), ctx('bike-subsidy')).proofs[0]!.state).toBe('notNeeded');
+    // A PT receipt after an instant grant can still be spot-checked: "being checked", with or without a check open.
+    const pt = { ...bike, offerId: 'pt-subsidy' };
+    expect(requestStatus(mine(pt), ctx('pt-subsidy')).proofs[0]!.state).toBe('received');
+    expect(requestStatus(mine({ ...pt, inbox: ['spotCheck'] }), ctx('pt-subsidy')).proofs[0]!.state).toBe('received');
+    // Decided by the desk: no longer needed.
+    expect(requestStatus(mine({ ...pt, decision: { ...pt.decision!, by: 'desk-mobility' } }), ctx('pt-subsidy')).proofs[0]!.state).toBe('notNeeded');
+    // Read for a rejected appeal, no verdict.
+    expect(requestStatus(mine({ ...pt, proofs: [{ ...proofs[0]!, checkedAt: '2026-12-10T09:00:00+01:00' }] }), ctx('pt-subsidy')).proofs[0]!.state).toBe('read');
     const refused = req({ offerId: 'bike-subsidy', status: 'refused', proofs: [{ ...proofs[0]!, ok: false, checkNote: 'Car rack' }], decision: { at: 'x', by: 'desk-mobility', outcome: 'refused', reason: 'Car rack', sentence: { fr: 'x', en: 'Not granted by the mobility desk.' } } });
     const s = requestStatus(mine(refused), ctx('bike-subsidy'));
     expect(s.reason).toBe('Car rack');

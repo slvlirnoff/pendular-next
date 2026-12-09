@@ -7,7 +7,7 @@
  * sentences the API wrote come as `Localized`.
  */
 import { isAppealable, type MyRequest } from '@pareto/parking/contract';
-import type { Grant, Localized, Offer, ParkingRequest, RequestStatus } from '@pareto/parking';
+import { proofTimingOf, type Grant, type Localized, type Offer, type ParkingRequest, type RequestStatus } from '@pareto/parking';
 
 export interface Line {
   key: string;
@@ -26,8 +26,8 @@ export interface ProofState {
   kind: string;
   fileName: string;
   uploadedAt: string;
-  /** received: still being checked; ok: checked; notOk: not valid (note = why); notNeeded: the request was decided without it. */
-  state: 'received' | 'ok' | 'notOk' | 'notNeeded';
+  /** received: still being checked; ok: checked; notOk: not valid (note = why); read: read for an answer, no verdict (rejected appeal); notNeeded: decided without it. */
+  state: 'received' | 'ok' | 'notOk' | 'read' | 'notNeeded';
   note?: string;
 }
 
@@ -109,8 +109,11 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
   const status = underlying(q);
   // Still deciding: an open request, an open appeal, or a check of something granted (spot check).
   const deciding = q.status === 'submitted' || q.status === 'needsCheck' || q.inbox.length > 0;
+  // "Not needed any more" only where proofs come before the grant, or the desk decided: a receipt
+  // checked after an instant grant (PT pass) can still be spot-checked (R3 review).
+  const settled = !deciding && (!c.offer || proofTimingOf(c.offer) === 'before' || (!!q.decision && q.decision.by !== 'system'));
   const proofs: ProofState[] = q.proofs.map((p) => {
-    const state: ProofState['state'] = p.ok === true ? 'ok' : p.ok === false ? 'notOk' : deciding ? 'received' : 'notNeeded';
+    const state: ProofState['state'] = p.ok === true ? 'ok' : p.ok === false ? 'notOk' : p.checkedAt ? 'read' : settled ? 'notNeeded' : 'received';
     // The desk's reason is shown once, on the card: not again on the document it refused.
     const note = p.checkNote && p.checkNote.trim() !== reason ? p.checkNote : undefined;
     return { id: p.id, kind: p.kind, fileName: p.fileName, uploadedAt: p.uploadedAt, state, ...(note ? { note } : {}) };

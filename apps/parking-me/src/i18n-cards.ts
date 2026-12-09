@@ -3,6 +3,7 @@
  * where an offer has no appeal, and the bike subsidy's period. Merged into DICTS by i18n.ts.
  */
 const en = {
+  'm.rq.proof.read': 'read by the desk',
   'm.rq.proof.notNeeded': 'not needed any more',
   'm.rq.askAgain': 'Ask again',
   'm.rq.bikeFirst': 'Your first bike subsidy in this {years}-year period.',
@@ -12,6 +13,7 @@ const en = {
 type Key = keyof typeof en;
 
 const fr: Record<Key, string> = {
+  'm.rq.proof.read': 'lu par le bureau',
   'm.rq.proof.notNeeded': 'n’est plus nécessaire',
   'm.rq.askAgain': 'Redemander',
   'm.rq.bikeFirst': 'Votre première subvention vélo de cette période de {years} ans.',
@@ -19,6 +21,7 @@ const fr: Record<Key, string> = {
 };
 
 const de: Record<Key, string> = {
+  'm.rq.proof.read': 'vom Büro gelesen',
   'm.rq.proof.notNeeded': 'nicht mehr nötig',
   'm.rq.askAgain': 'Neu anfragen',
   'm.rq.bikeFirst': 'Ihr erster Velobeitrag in dieser {years}-Jahres-Periode.',
@@ -26,6 +29,7 @@ const de: Record<Key, string> = {
 };
 
 const it: Record<Key, string> = {
+  'm.rq.proof.read': 'letto dall’ufficio',
   'm.rq.proof.notNeeded': 'non più necessario',
   'm.rq.askAgain': 'Richiedi di nuovo',
   'm.rq.bikeFirst': 'Il suo primo sussidio bici in questo periodo di {years} anni.',
