@@ -59,7 +59,8 @@ import { DEMO_USER_HEADER } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { crewShares } from '../engine/common.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
-import { binaryType, matchRoute, type RouteKey } from './routes.js';
+import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
+import { companyConfigOf } from '../config.js';
 import { homeLabel, nameTripEnds } from '../trips.js';
 import { buildReportData } from '../report/data.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollRow } from '../report/workbooks.js';
@@ -1426,7 +1427,24 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       state.survey.push(a);
       return a;
     },
+
+    // X0: company configuration, carpool and messages. Reads answer from the data; writes wait
+    // for the task in PENDING_ROUTES (501 below), like the API's stubs.
+    'GET /api/company/config': () => ({ config: companyConfigOf(company.company), source: company.company.config ? 'company' : 'derived' }),
+    'GET /api/me/carpool/profile': (c) => me(c).carpool ?? null,
+    'GET /api/me/carpool/matches': (c) => (me(c), []),
+    'GET /api/me/carpool/crew': (c) => (me(c), null),
+    'GET /api/desk/carpool/crews': () => [],
+    'GET /api/requests/:id/messages': (c) => {
+      const r = state.requests.find((x) => x.id === c.params.id) ?? notFound(`request ${c.params.id}`);
+      return { requestId: r.id, messages: [], waitingOn: r.waitingOn ?? null, unread: 0 };
+    },
   };
+  for (const [key, task] of Object.entries(PENDING_ROUTES) as [RouteKey, string][]) {
+    h[key] ??= () => {
+      throw new HttpError(501, 'notImplemented', `${key} comes with ${task}`);
+    };
+  }
 
   return {
     routes: Object.keys(h) as RouteKey[],

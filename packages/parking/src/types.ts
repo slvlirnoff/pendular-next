@@ -46,6 +46,12 @@ export type DeskUserId = Id;
 export type SlotTypeId = Id;
 export type AddressChangeId = Id;
 export type FileId = Id;
+/** Carpool crew (K0). */
+export type CrewId = Id;
+/** A message on a request (X0, filled by T18). */
+export type MessageId = Id;
+/** A monthly quota shared by several offers (X0). */
+export type QuotaGroupId = Id;
 
 /**
  * A text the screen translates: an i18n key and its parameters, e.g.
@@ -115,6 +121,12 @@ export interface Company {
   settings: CompanySettings;
   /** Slots bookable across the company (T6); a site or car park can override them. Absent = full, am, pm. */
   slotTypes?: SlotType[];
+  /**
+   * The one company configuration (X0, C1 loads it, T16 edits it). Absent = derived from
+   * `settings` and the tool defaults by `companyConfigOf` (config.ts). Once C1 lands, the values
+   * here win over `settings`.
+   */
+  config?: CompanyConfig;
 }
 
 /**
@@ -181,6 +193,29 @@ export type PoolCategory =
   | 'bike'
   | 'reserve';
 
+/**
+ * What a pool is for (K0). `category` mixes purpose and kind of space; `purpose` keeps the purpose
+ * only, and what the spaces are goes in `features`. Absent = read from `category` by
+ * `poolPurposeOf` (config.ts).
+ */
+export type PoolPurpose = 'yearly' | 'occasional' | 'visitor' | 'reserve' | 'carpool';
+
+/** What a space is (K0), independent of who it is for. One space can have several. */
+export type SpaceFeature = 'ev' | 'accessible' | 'motorbike' | 'wide' | 'covered';
+
+/** How many spaces of a pool have a feature (K0). Counts may overlap: an accessible space with a charger counts in both. */
+export interface PoolFeatureCount {
+  feature: SpaceFeature;
+  spaces: number;
+  /** Charger power, for `ev`. */
+  kw?: number;
+  /** Which named spaces have it, when the pool names them. */
+  namedSpaces?: string[];
+}
+
+/** What happens to featured spaces nobody holds (K0): stay free, bookable in the daily round, or join the general pool. */
+export type UnusedGoesTo = 'keep' | 'daily' | 'general';
+
 export interface SpacePool {
   id: PoolId;
   carParkId: CarParkId;
@@ -188,6 +223,19 @@ export interface SpacePool {
   spaces: number;
   /** Named spaces ("-2/105") when the pool has them. */
   namedSpaces?: string[];
+  /** K0: the purpose alone. Absent = from `category`. */
+  purpose?: PoolPurpose;
+  /** K0: what its spaces are ("240 of which 8 accessible and 12 EV"). */
+  features?: PoolFeatureCount[];
+  /** K0: only people passing this may hold or book it (e.g. reduced mobility checked). */
+  restrictedTo?: Condition;
+  /**
+   * K0: per feature, what happens to its spaces nobody holds after the round. Default:
+   * accessible = keep (bookable daily by people with the need, see `dailyFirst`), ev = daily.
+   */
+  unusedGoesTo?: Partial<Record<SpaceFeature, UnusedGoesTo>>;
+  /** K0: in the daily round, people passing this get the pool's featured spaces first (EV drivers, reduced mobility). */
+  dailyFirst?: Partial<Record<SpaceFeature, Condition>>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -254,6 +302,13 @@ export interface Employee {
   declared: DeclaredFields;
   persona?: PersonaId;
   /**
+   * Declared vehicles (K0); replaces `declared.plates`, which stays for older data. The kind is
+   * declared and spot-checked like other declared fields; `seats` caps a carpool crew (seats - 1 passengers).
+   */
+  vehicles?: Vehicle[];
+  /** Carpool opt-in (K0); absent = not open to carpooling, never listed to anyone. */
+  carpool?: CarpoolProfile;
+  /**
    * Employment dates (T13): a joiner starts mid-year, a leaver has `to`. Absent = employed for
    * the whole demo period. Grants and requests end with `to`.
    */
@@ -281,6 +336,90 @@ export interface AddressChangeRequest {
   fixedLocation?: LatLon;
   /** Requests and grants whose rules may change with the new address, for the desk to see. */
   affects?: { requestIds: RequestId[]; grantIds: GrantId[] };
+}
+
+export type VehicleKind = 'car' | 'ev' | 'phev' | 'motorbike';
+
+export interface Vehicle {
+  plate: string;
+  kind: VehicleKind;
+  /** Seats including the driver; absent = 5 for a car, 2 for a motorbike. */
+  seats?: number;
+  /** Set when the desk checked the registration. */
+  checkedAt?: IsoDateTime;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Carpool (K0): opt-in profile, driver-led crew
+// ---------------------------------------------------------------------------------------------
+
+export type CarpoolRole = 'driver' | 'passenger' | 'either';
+
+/** Where a passenger is picked up. The location is never shown to other employees. */
+export interface PickUpPoint {
+  kind: 'home' | 'station' | 'parkRide' | 'other';
+  /** "Gare d'Echallens" for a station or P+R; absent for home. */
+  name?: string;
+  location?: LatLon;
+}
+
+/**
+ * "I'm open to carpooling" (K0, K2 uses it, K3 edits it). Off by default; turning it off removes
+ * the person from every match at once. Only opted-in colleagues of the same site see each other.
+ */
+export interface CarpoolProfile {
+  optedIn: boolean;
+  role: CarpoolRole;
+  /** Seats offered to passengers, for a driver; at most the vehicle's seats - 1. */
+  seatsOffered?: number;
+  /** Plate of the vehicle used as a driver (one of `Employee.vehicles`). */
+  plate?: string;
+  days: Weekday[];
+  /** Prefilled from the HR work pattern. */
+  arrive: TimeWindow;
+  depart: TimeWindow;
+  pickUp: PickUpPoint;
+  updatedAt: IsoDateTime;
+}
+
+/** A passenger in a crew (K0). */
+export interface CrewPassenger {
+  employeeId: EmployeeId;
+  state: 'invited' | 'confirmed' | 'declined' | 'left' | 'removed';
+  invitedAt: IsoDateTime;
+  /** From the match list, or by work email (only if the colleague opted in). */
+  invitedVia: 'match' | 'email';
+  answeredAt?: IsoDateTime;
+  /** First day in the crew; the passenger's own permit ends the day before. */
+  joinedOn?: IsoDate;
+  /** Last day in the crew. */
+  leftOn?: IsoDate;
+  /** The passenger grant, once joined. */
+  grantId?: GrantId;
+  remindedAt?: IsoDateTime;
+}
+
+/**
+ * A driver-led crew (K0, K2 runs it). The driver holds one carpool permit at the carpool rate;
+ * passengers hold a passenger grant (no space). Granted once one passenger confirms; others
+ * join later, up to the vehicle's seats - 1. When every passenger has left, `graceUntil` = +N days
+ * (CompanyConfig.carpool.graceDays); after it the permit runs at the standard price.
+ */
+export interface CarpoolCrew {
+  id: CrewId;
+  driverId: EmployeeId;
+  siteId: SiteId;
+  /** The driver's carpool permit request, and its grant once granted. */
+  permitRequestId: RequestId;
+  grantId?: GrantId;
+  plate?: string;
+  /** Passenger seats: vehicle seats - 1. */
+  seats: number;
+  passengers: CrewPassenger[];
+  status: 'forming' | 'active' | 'grace' | 'standardPrice' | 'ended';
+  createdAt: IsoDateTime;
+  graceUntil?: IsoDate;
+  endedOn?: IsoDate;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -445,8 +584,8 @@ export interface Offer {
   subsidy?: OfferSubsidy;
   process: ProcessKind;
   calendar: OfferCalendar;
-  /** Occasional days per month and person, per period. */
-  quota?: { perMonth?: number; perYear?: number };
+  /** Occasional days per month and person, per period; see `OfferQuota` (X0). */
+  quota?: OfferQuota;
   documents: DocumentKind[];
   /** Fields the request form asks for. */
   declaredFields: PersonalField[];
@@ -465,7 +604,47 @@ export interface Offer {
   validFrom?: IsoDate;
   /** The mobility survey must be answered before asking for this offer (T12). */
   requiresSurvey?: boolean;
+  /** Whether a published decision can be appealed, and what upholding it gives (X0, C2 builds it). Absent: `appealOf()` in config.ts (default by offer type). */
+  appeal?: OfferAppeal;
+  /** Proofs checked before the grant, or granted at once and spot-checked after (X0). Absent: `proofTimingOf()` in config.ts (bike invoice before, others after). */
+  proofTiming?: 'before' | 'after';
 }
+
+/**
+ * A quota on the request definition (X0, Cyprien Q1). `groupId` names a quota shared by several
+ * offers (then the group's limits apply, see `QuotaGroup`). Over the limit: `strict` = the days
+ * cannot be asked for; `deskApproval` = they go to the desk as a quota task, no maximum.
+ * Absent `overQuota` = deskApproval. When `groupId` names a configured `QuotaGroup`, the group's
+ * limits and policy apply, not these: read it with `quotaRuleOf()` (config.ts). An employee can
+ * also ask for a higher quota (`QuotaIncrease`).
+ */
+export interface OfferQuota {
+  perMonth?: number;
+  perYear?: number;
+  groupId?: QuotaGroupId;
+  overQuota?: 'strict' | 'deskApproval';
+}
+
+/** One quota shared by several offers (X0), e.g. occasional days across all car parks. */
+export interface QuotaGroup {
+  id: QuotaGroupId;
+  name: Localized;
+  perMonth?: number;
+  perYear?: number;
+  overQuota: 'strict' | 'deskApproval';
+}
+
+/** What an upheld appeal gives (X0): the offer itself, a reserve space else top of the waitlist, the subsidy, or top of the waitlist. */
+export type AppealOutcome = 'grant' | 'reserveSpace' | 'topOfWaitlist' | 'subsidy';
+
+export interface OfferAppeal {
+  allowed: boolean;
+  onUphold: AppealOutcome;
+  /** Days after the decision an appeal is accepted. Absent = no limit. */
+  withinDays?: number;
+}
+
+export type ExclusivityRole = 'carpoolPassenger' | 'carpoolDriver';
 
 export interface ExclusivityGroup {
   id: Id;
@@ -473,6 +652,11 @@ export interface ExclusivityGroup {
   /** "one of" the offers, or "not together in the same month". */
   rule: 'oneOf' | 'notSameMonth';
   offerIds: OfferId[];
+  /**
+   * Roles that count as holding an offer of the group (X0). "carpoolPassenger" in the PT
+   * subsidy's group means a passenger cannot also take the subsidy; absent = allowed (Cyprien, Q5).
+   */
+  roles?: ExclusivityRole[];
   /** What stays open anyway ("occasional parking up to 4 days a month"). */
   exception?: Localized;
 }
@@ -610,6 +794,19 @@ export interface ParkingRequest {
   declared: DeclaredFields;
   proofs: Proof[];
   carpool?: { partners: CarpoolPartner[] };
+  /** K0: the carpool crew this request is the driver's permit for. */
+  crewId?: CrewId;
+  /** K0: needs decide who and where (desk-checked or from the vehicle); wishes only steer which space. */
+  needs?: RequestNeeds;
+  wishes?: RequestWishes;
+  /**
+   * X0: what the request asks for. Absent = 'offer' (the offer itself). 'quotaIncrease' = a higher
+   * monthly quota for a period, decided by the desk (inbox reason `quota`); details in `quotaIncrease`.
+   */
+  kind?: 'offer' | 'quotaIncrease';
+  quotaIncrease?: QuotaIncrease;
+  /** X0 (T18): who has to answer next in the request's messages. Absent or null = nobody. */
+  waitingOn?: 'desk' | 'employee' | null;
   /**
    * A switch from something the person holds (T4, T5): that grant ends the day before
    * `period.from`, once this request is granted.
@@ -633,6 +830,35 @@ export interface ParkingRequest {
    */
   appeal?: { at: IsoDateTime; text: string; proofs: Proof[]; outcome?: 'upheld' | 'rejected'; decidedAt?: IsoDateTime };
   history: RequestEvent[];
+}
+
+/** K0: what decides whether and where a person parks. */
+export interface RequestNeeds {
+  /** Desk-checked (or from HR, per CompanyConfig.reducedMobility.source): reduced-mobility tier and an accessible space. */
+  reducedMobility?: boolean;
+  /** From the vehicle kind: the motorbike offer, not the car round. */
+  motorbike?: boolean;
+}
+
+/** K0: steer which space a granted person gets, never whether they get one. */
+export interface RequestWishes {
+  /** Shown only with an EV or PHEV: an EV space if one is left at their rank, else the EV list. */
+  ev?: boolean;
+  /** Car parks in order of preference; the first with room at their rank. */
+  carParkPrefs?: CarParkId[];
+}
+
+/** X0: an employee asks for a higher quota for a period (Cyprien Q1). */
+export interface QuotaIncrease {
+  /** The offer's quota, or the shared group's. */
+  offerId?: OfferId;
+  groupId?: QuotaGroupId;
+  currentPerMonth: number;
+  askedPerMonth: number;
+  period: { from: IsoDate; to: IsoDate };
+  reason: string;
+  /** What the desk granted, when it gave less than asked. */
+  grantedPerMonth?: number;
 }
 
 export type GrantKind = 'permit' | 'booking' | 'subsidy' | 'budget' | 'carpoolPermit';
@@ -665,6 +891,12 @@ export interface Grant {
   slotId?: SlotTypeId;
   /** Ended early (returned permit, switched benefit): the last day it runs, inclusive. Before `from`: it never runs. */
   endedOn?: IsoDate;
+  /** K0: the crew a carpool permit (driver) or passenger grant belongs to. */
+  crewId?: CrewId;
+  /** K0: 'driver' on the carpool permit, 'passenger' on a passenger grant (kind 'carpoolPermit', no space, no price). */
+  crewRole?: 'driver' | 'passenger';
+  /** K0: what the assignment pass gave (which space features), for the employee card and the gate. */
+  features?: SpaceFeature[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -694,6 +926,8 @@ export interface Tier {
   cap?: { spaces?: number; crews?: number; pct?: number };
   /** Pools it draws from, in order ("reduced mobility pool, then general"). */
   poolIds: PoolId[];
+  /** K0: pool purposes it draws from, in order, on every car park of the round's site; replaces `poolIds` once K1 lands. */
+  poolPurposes?: PoolPurpose[];
   ifNotGranted: 'nextTier' | 'waitlist';
   /** Everyone in it is granted without ranking (reduced mobility). */
   grantAll?: boolean;
@@ -710,7 +944,12 @@ export interface RoundPolicy {
   /** Each department gets at least this % of granted permits (guess: off). */
   departmentFloorPct: number | null;
   lotterySeed: number;
+  /** X0: how ties are broken. Absent = CompanyConfig.tieBreak (default seeded lottery). */
+  tieBreak?: TieBreak;
 }
+
+/** Seeded lottery by default; seniority only as a company option (Cyprien). */
+export type TieBreak = 'lottery' | 'seniority';
 
 export type RoundKind = 'yearly' | 'monthly' | 'daily';
 export type RoundStatus = 'open' | 'closed' | 'simulated' | 'published';
@@ -721,6 +960,8 @@ export interface Round {
   offerId: OfferId;
   name: Localized;
   carParkIds: CarParkId[];
+  /** K0: one yearly round per site covering all its car parks. */
+  siteId?: SiteId;
   opensAt: IsoDateTime;
   closesAt: IsoDateTime;
   runsAt: IsoDateTime;
@@ -766,6 +1007,22 @@ export interface Placement {
   /** "You are in tier 4, rank 191, the cut-off was rank 184." */
   sentence: Localized;
   score?: { total: number; parts: { field: RuleField; points: number; max: number }[] };
+  /** K0: what the assignment pass gave a granted person. */
+  assigned?: SpaceAssignment;
+}
+
+/** K0: which space a granted person got, and how their needs and wishes fared. */
+export interface SpaceAssignment {
+  carParkId: CarParkId;
+  poolId: PoolId;
+  space?: string;
+  features: SpaceFeature[];
+  /** 1 = first preferred car park; absent when they named none. */
+  prefRank?: number;
+  /** EV wish: got an EV space, or a standard space and a place on the EV list. */
+  ev?: 'met' | 'listed';
+  /** Reduced-mobility need on a standard space (accessible supply ran out). */
+  accessibleOverflow?: boolean;
 }
 
 export interface TierResult {
@@ -791,6 +1048,13 @@ export interface RoundResult {
   late?: Placement[];
   /** Id of the simulation this result is (T2): publish names it so it applies what the desk saw. */
   simulationId?: string;
+  /** K0: overflow of the assignment pass, for the pre-publish check. */
+  assignment?: {
+    /** Reduced-mobility holders on standard spaces. */
+    accessibleOverflow: EmployeeId[];
+    /** EV wishes on a standard space, in round order (the EV list). */
+    evList: EmployeeId[];
+  };
 }
 
 /** Two results of the same round compared: "moving carpool above shift workers changes 9 people". */
@@ -939,4 +1203,113 @@ export interface DeskUser {
   role: DeskRole;
   /** HR and finance read only (guess). */
   readOnly: boolean;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Messages on a request (X0, T18 builds them)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * One message on a request, between the desk and the employee who made it. `askDocument` asks for
+ * a proof (answered by sending one), `offerSpace` proposes something else (answered accepted or
+ * declined), `clarify` asks a question, `text` is a plain note.
+ */
+export interface RequestMessage {
+  id: MessageId;
+  requestId: RequestId;
+  from: 'desk' | 'employee';
+  /** Desk user or employee id. */
+  by: string;
+  at: IsoDateTime;
+  kind: 'text' | 'askDocument' | 'offerSpace' | 'clarify';
+  body: string;
+  /** Documents sent with it (stored files, as proofs). */
+  attachments?: Proof[];
+  /** For `askDocument`: the kind of document asked for. */
+  document?: DocumentKind;
+  /** For `offerSpace`: what the desk proposes. */
+  proposal?: { carParkId: CarParkId; spaceId?: string; dates?: IsoDate[]; period?: { from: IsoDate; to: IsoDate } };
+  /** The employee's answer to `offerSpace` (or `askDocument` once a document came). */
+  answer?: 'accepted' | 'declined';
+  answeredAt?: IsoDateTime;
+  /** When the other side read it. */
+  readAt?: IsoDateTime;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Company configuration (X0; C1 loads it, T16 makes it editable)
+// ---------------------------------------------------------------------------------------------
+
+/** HR fields a company maps at onboarding; a field it lacks is hidden from rules. */
+export type HrFieldKey = keyof HrFields | 'department' | 'costCentre' | 'contractPct' | 'workPattern' | 'reducedMobility';
+
+export interface HrFieldMapping {
+  /** Where the value comes from: an upload column, an LDAP attribute, or not available. */
+  source: 'upload' | 'ldap' | 'hrExport' | 'none';
+  /** Column or attribute name. */
+  column?: string;
+}
+
+/**
+ * One object holding every company-specific rule of the rules review (scope "company" or "tool
+ * default"). Offers, tiers and exclusivity groups stay as their own lists. Money in CHF, times local.
+ */
+export interface CompanyConfig {
+  /** No yearly permit for homes under this distance or PT time. */
+  exclusionZone: { maxKm: number; maxPtMin: number };
+  /** How reduced mobility is known (HR field, or declared with a proof the desk checks) and whether it has dedicated spaces. */
+  reducedMobility: { source: 'hr' | 'declaredProof' | 'both'; dedicatedSpaces: boolean };
+  /** Mapping of HR fields; absent key = not available. */
+  hrFields: Partial<Record<HrFieldKey, HrFieldMapping>>;
+  /** Slots bookable across the company (sites and car parks can override). */
+  slotTypes: SlotType[];
+  /** Visitor days: charged to the host's cost centre, free, or not tracked. */
+  visitor: { billing: 'hostCostCentre' | 'free' | 'notTracked' };
+  /** Credit per released day; paid on release unless `onlyWhenRebooked`. */
+  releaseCredit: { chf: Chf; onlyWhenRebooked: boolean };
+  carpool: {
+    /** Crew size counting the driver; the maximum follows the driver's vehicle seats. */
+    crewMin: number;
+    /** The driver's rate: a discount on the standard permit, or a fixed monthly price. */
+    discountPct?: number;
+    driverPriceChf?: Chf;
+    /** Days a driver left alone keeps the carpool rate. */
+    graceDays: number;
+    /** Occasional days a month for passengers. */
+    passengerOccasionalDays: number;
+    /** Guaranteed rides home a year for passengers (taxi or PT refund). */
+    rideHomePerYear: number;
+    maxDetourMin: number;
+    maxDetourPct: number;
+    arrivalWindowMin: number;
+    departureWindowMin: number;
+  };
+  tieBreak: TieBreak;
+  renewalTier: { on: boolean; rankedBy: 'seniorityYears' | 'lottery' };
+  departmentFloorPct: number | null;
+  dailyRoundAt: ClockTime;
+  leftoversUntil: ClockTime;
+  acceptWithinDays: number;
+  deskReviewWorkingDays: number;
+  /** Public holidays: a Swiss canton ("VD") or none. Per site when sites are in several cantons. */
+  holidayCalendar: { canton: string | null; bySite?: Record<SiteId, string> };
+  workdays: Weekday[];
+  timezone: string;
+  workingWeeksPerYear: number;
+  spaceValuePerYearChf: Chf;
+  surveyRequired: boolean;
+  shiftArrivalBufferMin: number;
+  /** Declared fields that count on the employee's word (the others wait for the desk). */
+  trustedDeclarations: PersonalField[];
+  /** Bad PT also when fewer departures than this reach the site in the arrival window. */
+  badPt: { minDeparturesInWindow: number };
+  /** Occasional days a month left open to holders of a PT subsidy or a mobility budget. */
+  occasionalDaysForSubsidyHolders: number;
+  /** Quotas shared by several offers (Offer.quota.groupId). */
+  quotaGroups: QuotaGroup[];
+  /** Groups smaller than this are hidden outside the desk. */
+  privacyThreshold: number;
+  /** Ids the screens default to (no demo ids in code). */
+  defaultSiteId?: SiteId;
+  mainCarParkId?: CarParkId;
 }
