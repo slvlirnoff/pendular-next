@@ -53,14 +53,14 @@ import type {
   StoredFile,
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
-import { overQuotaPolicy, quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
+import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { crewShares } from '../engine/common.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { companyConfigOf } from '../config.js';
+import { companyConfigOf, quotaRuleOf } from '../config.js';
 import { homeLabel, nameTripEnds } from '../trips.js';
 import { buildReportData } from '../report/data.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollRow } from '../report/workbooks.js';
@@ -331,7 +331,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       expectedActions: i.expectedActions,
       whatToCheck: i.whatToCheck,
       asked: i.asked,
-      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: o.quota?.perMonth ?? offerById.get('occasional')?.quota?.perMonth ?? 0, free: (r.carParkId ? [r.carParkId] : o.carParkIds).reduce((a, cp) => a + occupancyCells(cp, d, d).filter((x) => x.poolId.endsWith('occasional')).reduce((b, x) => b + x.free, 0), 0) })) } : {}),
+      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaRuleOf(o, companyConfigOf(company.company)).perMonth ?? 0, free: (r.carParkId ? [r.carParkId] : o.carParkIds).reduce((a, cp) => a + occupancyCells(cp, d, d).filter((x) => x.poolId.endsWith('occasional')).reduce((b, x) => b + x.free, 0), 0) })) } : {}),
       ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(r) } : {}),
     };
   };
@@ -1279,7 +1279,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
                     : { state: 'none' },
         });
       }
-      return { month, carParkId: cp, days, quota: { perMonth: offerById.get('occasional')?.quota?.perMonth ?? null, used: quotaUsed(e.id, month) }, releaseCredit: { chf: company.company.settings.releaseCreditChf, onlyWhenRebooked: company.company.settings.releaseCreditOnlyWhenRebooked } };
+      const occRule = offerById.get('occasional') ? quotaRuleOf(offerById.get('occasional')!, companyConfigOf(company.company)) : undefined;
+      const qUsed = quotaUsed(e.id, month);
+      const qPer = occRule?.perMonth ?? null;
+      return { month, carParkId: cp, days, quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}) }, releaseCredit: { chf: company.company.settings.releaseCreditChf, onlyWhenRebooked: company.company.settings.releaseCreditOnlyWhenRebooked } };
     },
     'POST /api/me/bookings': (c) => {
       const e = me(c);
@@ -1287,7 +1290,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       let asked = c.body.dates as string[];
       const over: string[] = [];
       const occ = offerById.get('occasional');
-      const perMonth = occ?.quota?.perMonth ?? null;
+      // X0: a configured quota group wins over the offer's own quota.
+      const rule = occ ? quotaRuleOf(occ, companyConfigOf(company.company)) : undefined;
+      const perMonth = rule?.perMonth ?? null;
       if (!c.body.visitor && perMonth !== null && occ) {
         const within: string[] = [];
         for (const month of [...new Set(asked.map((d) => d.slice(0, 7)))].sort()) {
@@ -1295,7 +1300,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
           within.push(...s.within);
           over.push(...s.over);
         }
-        if (over.length && overQuotaPolicy(occ) === 'strict') throw new HttpError(409, 'overQuota', `Over your ${perMonth} days this month: ${over.join(', ')} cannot be asked for this offer`);
+        if (over.length && rule?.overQuota === 'strict') throw new HttpError(409, 'overQuota', `Over your ${perMonth} days this month: ${over.join(', ')} cannot be asked for this offer`);
         asked = within;
       }
       const deskOut: Booking[] = [];

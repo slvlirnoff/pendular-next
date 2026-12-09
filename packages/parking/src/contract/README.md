@@ -85,11 +85,11 @@ keeps every asked day in `dates`; `quotaDayStates()` gives each its own state (`
 `allowOverQuota` / `refuseDays` take waiting days only (no `days` = every waiting day); a decided
 day is rejected with `dayDecided: <date> is already <state>` (take an allowed day back through
 `withdraw`). `POST /api/me/bookings` splits a save per month: days within what is left go to the
-round as before; days over it follow `overQuotaPolicy(offer)`: `deskApproval` (default, no
-maximum) makes one Quota request with a pending booking per day (no `roundId`), `strict` answers
-409 `overQuota` before anything is made. Counting is per offer or per `quotaGroupOf(offer)`. The
-policy and group are read loosely from `Offer.quota.overQuota` / `quota.groupId` until X0 types
-them. A day freed after the daily round goes to the first waiting person whose part fits;
+round as before; days over it follow `quotaRuleOf(offer, config).overQuota` (X0: a configured
+quota group wins over the offer's own quota): `deskApproval` (default, no maximum) makes one Quota
+request with a pending booking per day (no `roundId`), `strict` answers 409 `overQuota` before
+anything is made. Days are counted under `countKey` (the group, else the offer).
+`CalendarView.quotaStatus` carries the policy to Book. A day freed after the daily round goes to the first waiting person whose part fits;
 `roundWithPromoted()` marks their waitlist line granted, and `stillWaiting()` counts the rest.
 
 Appeals: `ParkingRequest.appeal.outcome` (`upheld`, `rejected`) and `decidedAt`. Upholding gives a

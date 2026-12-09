@@ -1,5 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
-import { offerWindow, overQuotaPolicy, splitOverQuota } from '@pareto/parking/contract';
+import { offerWindow, splitOverQuota } from '@pareto/parking/contract';
 import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, DayPart, Employee, EmployeeId, IsoDate, MainMode, Offer, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -145,14 +145,16 @@ function bookDays(svc: Service, e: Employee, offer: Offer, carParkId: string, da
   const within: IsoDate[] = [];
   const over: IsoDate[] = [];
   let limit: number | null = null;
+  let policy: 'strict' | 'deskApproval' = 'deskApproval';
   for (const month of [...new Set(dates.map((d) => d.slice(0, 7)))].sort()) {
     const q = svc.quota(e.id, month, offer.id);
     if (q.perMonth !== null) limit = q.perMonth;
+    policy = q.overQuota;
     const s = splitOverQuota(dates.filter((d) => d.slice(0, 7) === month), q.perMonth === null ? null : q.perMonth - q.used);
     within.push(...s.within);
     over.push(...s.over);
   }
-  if (over.length && overQuotaPolicy(offer) === 'strict') conflict('overQuota', `Over your ${limit} days this month: ${over.join(', ')} cannot be asked for this offer`);
+  if (over.length && policy === 'strict') conflict('overQuota', `Over your ${limit} days this month: ${over.join(', ')} cannot be asked for this offer`);
   const out = within.map((d) => bookDay(svc, e, offer, carParkId, d, part));
   if (over.length) out.push(...askDesk(svc, e, offer, carParkId, over, part, limit ?? 0));
   return out;
@@ -500,7 +502,8 @@ export const meRoutes: Handlers = {
                 : { state: 'none' },
       });
     }
-    return { month, carParkId, days: out, quota: svc.quota(e.id, month), releaseCredit: { chf: svc.settings.releaseCreditChf, onlyWhenRebooked: svc.settings.releaseCreditOnlyWhenRebooked } };
+    const q = svc.quota(e.id, month);
+    return { month, carParkId, days: out, quota: { perMonth: q.perMonth, used: q.used }, quotaStatus: { month, perMonth: q.perMonth, used: q.used, overQuota: q.overQuota, ...(q.groupId ? { groupId: q.groupId } : {}) }, releaseCredit: { chf: svc.settings.releaseCreditChf, onlyWhenRebooked: svc.settings.releaseCreditOnlyWhenRebooked } };
   },
 
   'POST /api/me/bookings': ({ svc, who, body }) => {

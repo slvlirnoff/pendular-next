@@ -3,7 +3,7 @@
  * (applying a process result, daily rounds, running and publishing rounds, the demo clock).
  * No HTTP here and no Node API.
  */
-import type { ProcessContext, ProcessResult, RuleSubject } from '@pareto/parking';
+import { companyConfigOf, quotaRuleOf, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type {
   Booking,
@@ -21,7 +21,7 @@ import type {
   RoundResult,
   RuleField,
 } from '@pareto/parking/types';
-import { DEMO_USER_HEADER, prepublishCheck, quotaGroupOf, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody } from '@pareto/parking/contract';
+import { DEMO_USER_HEADER, prepublishCheck, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody } from '@pareto/parking/contract';
 import { Db } from './state.js';
 import { buildSeed } from './seed.js';
 import type { Store } from './store/store.js';
@@ -495,15 +495,18 @@ export class Service {
    * Requests of a person this month for days of an offer (the occasional one by default), and the
    * quota that applies. R1: counted per offer, or per quota group when offers share one.
    */
-  quota(emp: EmployeeId, month: string, offerId?: string): { perMonth: number | null; used: number } {
+  quota(emp: EmployeeId, month: string, offerId?: string): { perMonth: number | null; used: number; overQuota: QuotaRule['overQuota']; groupId?: string } {
     const offers = this.db.all('offers');
     const occ = offers.find((o) => o.type === 'occasional');
     const offer = (offerId ? offers.find((o) => o.id === offerId) : undefined) ?? occ;
+    const config = companyConfigOf(this.db.meta.company);
+    // X0: a configured quota group wins over the offer's own quota (quotaRuleOf).
+    const rule = offer ? quotaRuleOf(offer, config) : undefined;
     const holdsSubsidy = this.activeGrants(emp).some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && g.offerId.startsWith('pt')));
-    const own = offer?.quota?.perMonth ?? null;
+    const own = rule?.perMonth ?? null;
     const perMonth = holdsSubsidy && offer?.type === 'occasional' ? this.settings.occasionalDaysForSubsidyHolders : own;
-    const group = offer ? quotaGroupOf(offer) : undefined;
-    const groupOf = new Map(offers.map((o) => [o.id, quotaGroupOf(o)]));
+    const group = rule?.countKey;
+    const groupOf = new Map(offers.map((o) => [o.id, quotaRuleOf(o, config).countKey]));
     // A booking counts for the offer of its request; a booking without one (seeded days) is an occasional day.
     const inGroup = (b: Booking) => {
       const via = b.requestId ? this.db.get('requests', b.requestId)?.offerId : occ?.id;
@@ -511,7 +514,7 @@ export class Service {
     };
     // Granted days and days waiting for a round; days already over the quota wait for the desk and do not count twice.
     const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).length;
-    return { perMonth, used };
+    return { perMonth, used, overQuota: rule?.overQuota ?? 'deskApproval', ...(rule?.source === 'group' ? { groupId: rule.countKey } : {}) };
   }
 }
 

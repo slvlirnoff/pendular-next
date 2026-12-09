@@ -120,7 +120,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
   // R1: days over the quota follow the offer's policy. Desk approval (default): the button stays on and the extra days go to the desk.
   const over = left != null && left < 0 ? Math.min(-left, sets.book.length) : 0;
   const within = sets.book.length - over;
-  const strict = over > 0 && overQuotaPolicy(occasional) === 'strict';
+  const strict = over > 0 && (c.quotaStatus?.overQuota ?? overQuotaPolicy(occasional)) === 'strict';
   const [confirming, setConfirming] = useState(false);
   const time = occasional?.calendar.runsAt ?? '15:00';
   const days = (ds: string[]) => ds.map((d) => sayDay(d, lang)).join(', ');

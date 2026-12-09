@@ -2,26 +2,22 @@
  * R1: occasional days over the monthly quota. Shared by the parking API, the fixture API
  * (`?mock=1`) and both apps, so a day is decided once and both sides say the same.
  */
-import type { Booking, DeskAction, IsoDate, IsoDateTime, Offer, ParkingRequest, Placement, Round } from '../types.js';
+import type { Booking, CompanyConfig, DeskAction, IsoDate, IsoDateTime, Offer, ParkingRequest, Placement, Round } from '../types.js';
+import { quotaRuleOf, type QuotaRule } from '../config.js';
 
 /**
- * What happens to days over the quota, set on the offer (the request definition, Cyprien Q1):
- * `strict` refuses them; `deskApproval` sends them to the desk, with no maximum. X0 adds
- * `Offer.quota.overQuota` to the contract; until then it is read loosely, desk approval by default.
+ * What happens to days over the quota, from `quotaRuleOf` (config.ts, X0): a configured quota group
+ * wins over the offer's own `quota`; `strict` refuses the extra days, `deskApproval` (default, no
+ * maximum) sends them to the desk.
  */
-export type OverQuotaPolicy = 'strict' | 'deskApproval';
-export function overQuotaPolicy(offer: Pick<Offer, 'quota'> | undefined): OverQuotaPolicy {
-  const q = offer?.quota as { overQuota?: unknown } | undefined;
-  return q?.overQuota === 'strict' ? 'strict' : 'deskApproval';
+export type OverQuotaPolicy = QuotaRule['overQuota'];
+export function overQuotaPolicy(offer: Pick<Offer, 'id' | 'quota'> | undefined, config?: Pick<CompanyConfig, 'quotaGroups'> | null): OverQuotaPolicy {
+  return offer ? quotaRuleOf(offer, config).overQuota : 'deskApproval';
 }
 
-/**
- * The quota group of an offer: offers with the same `quota.groupId` (X0) share one count, others
- * count on their own (quotas may differ per request type: full day, half day, visitor…).
- */
-export function quotaGroupOf(offer: Pick<Offer, 'id' | 'quota'>): string {
-  const g = (offer.quota as { groupId?: unknown } | undefined)?.groupId;
-  return typeof g === 'string' && g ? g : offer.id;
+/** What days of an offer are counted under: its quota group, else the offer itself (`quotaRuleOf().countKey`). */
+export function quotaGroupOf(offer: Pick<Offer, 'id' | 'quota'>, config?: Pick<CompanyConfig, 'quotaGroups'> | null): string {
+  return quotaRuleOf(offer, config).countKey;
 }
 
 /** Days within what is left and days over it, in date order; `left` null = no quota. */
