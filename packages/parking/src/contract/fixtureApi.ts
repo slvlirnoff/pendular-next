@@ -796,7 +796,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     },
     'GET /api/exports/payroll.xlsx': (c) => {
       const month = c.query.get('month') ?? today().slice(0, 7);
-      return payrollWorkbook(payrollRows(month), { month, generatedAt: now, company: company.company.name });
+      return payrollWorkbook(payrollRows(month), { month, generatedAt: now, company: company.company.name, mock: true });
     },
     'GET /api/exports/access.csv': (c) => {
       const cp = c.query.get('carParkId') ?? 'lhq-garage';
@@ -811,7 +811,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const rows: AccessRow[] = [];
       for (const cp of company.carParks.filter((x) => cpq === 'all' || x.id === cpq)) {
         const seen = new Set<string>();
-        for (const g of state.grants.filter((g) => g.carParkId === cp.id && (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.from <= date && g.to >= date && !g.endedOn)) {
+        for (const g of state.grants.filter((g) => g.carParkId === cp.id && (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.from <= date && date <= (g.endedOn ?? g.to))) {
           const e = empById.get(g.employeeId)!;
           if (seen.has(e.id)) continue;
           seen.add(e.id);

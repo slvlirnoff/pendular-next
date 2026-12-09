@@ -131,7 +131,7 @@ function costCentreSheet(f: FinanceSummary): Sheet {
 }
 
 /** Payroll for a month (deductions and credits per person), with the finance summary when given. */
-export function payrollWorkbook(rows: PayrollRow[], meta: { month: string; generatedAt: string; company: string; finance?: FinanceSummary }): Uint8Array {
+export function payrollWorkbook(rows: PayrollRow[], meta: { month: string; generatedAt: string; company: string; finance?: FinanceSummary; mock?: boolean }): Uint8Array {
   const sheets: Sheet[] = [
     {
       name: `Payroll ${meta.month}`,
@@ -198,8 +198,9 @@ export function payrollWorkbook(rows: PayrollRow[], meta: { month: string; gener
   sheets.push({
     kind: 'notes',
     name: 'Notes',
-    title: `Payroll export, ${meta.month}`,
+    title: `Payroll export, ${meta.month}${meta.mock ? ' (mock data)' : ''}`,
     lines: [
+      ...(meta.mock ? [['Mock data', 'Made in mock mode (?mock=1) with fixed prices (CHF 8 a day, 4 a half day) and a simplified PT subsidy: the figures differ from the parking API, which reads the ledger.'] as [string, string]] : []),
       ['Company', meta.company],
       ['Month', meta.month],
       ['Generated', meta.generatedAt],

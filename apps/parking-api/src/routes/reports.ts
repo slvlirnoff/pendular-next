@@ -1,7 +1,6 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
 import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
 import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type ReportData } from '@pareto/parking/report';
-import { renderReportPdf } from '@pareto/parking/report/pdf';
 import type { InsightsInput } from '@pareto/parking/insights';
 import type { DayPart, Employee, FinderId, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
 import { activeOn, engine } from '../domain/engine.js';
@@ -288,6 +287,8 @@ export const reportRoutes: Handlers = {
   'GET /api/exports/report.pdf': async ({ svc, who, query }) => {
     svc.deskRead(who);
     const year = yearParam(query, Number(svc.today().slice(0, 4)));
+    // Node only (pdfkit, fonts on disk): imported here so the app graph stays free of Node APIs.
+    const { renderReportPdf } = await import('@pareto/parking/report/pdf');
     return (await renderReportPdf(reportData(svc, year, query.get('siteId') ?? undefined, true))).bytes;
   },
 };
