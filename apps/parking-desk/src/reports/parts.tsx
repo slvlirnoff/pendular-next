@@ -67,7 +67,7 @@ export function StackBar({ parts, label }: { parts: FoldedPart[]; label: string 
           <span
             key={p.mode}
             tabIndex={0}
-            style={{ flexGrow: p.pct, background: MODE_COLOR[p.mode] }}
+            style={{ flex: `${p.pct} 1 0`, background: MODE_COLOR[p.mode] }}
             {...on(
               <>
                 <b>{t(`r.mode.${p.mode}`)}</b>: {p.pct}% · {t('r.people', { n: p.count })}

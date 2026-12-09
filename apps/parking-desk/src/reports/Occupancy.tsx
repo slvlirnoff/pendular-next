@@ -22,7 +22,7 @@ function OccupancyView({ today, carParks, pools }: { today: string; carParks: { 
   const [view, setView] = useState<OccupancyMeasure>('used');
   const [part, setPart] = useState<DayPart>('full');
   const res = useRoute('GET /api/occupancy', { query: { carParkId, from: week, to: addDays(week, 4) } });
-  const last4 = useRoute('GET /api/occupancy', { query: { carParkId, from: addDays(mondayOf(today), -28), to: addDays(today, -1) } });
+  const last4 = useRoute('GET /api/occupancy', { query: { carParkId, from: addDays(today, -28), to: addDays(today, -1) } });
   const cp = carParks.find((x) => x.id === carParkId);
   const fmtDay = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00Z`).toLocaleDateString(LOCALE[lang], { timeZone: 'UTC', ...o });
 

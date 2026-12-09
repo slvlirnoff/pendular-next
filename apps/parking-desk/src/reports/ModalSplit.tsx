@@ -226,7 +226,7 @@ function Willingness({ v }: { v: ModalSplitView }) {
                   <td className="num">{w.yes}</td>
                   <td className="num">{w.maybe}</td>
                   <td className="num">
-                    <b>{realistic ? w.realistic : '–'}</b>
+                    <b>{v.provisional && !realistic ? '–' : w.realistic}</b>
                   </td>
                 </tr>
               ))}

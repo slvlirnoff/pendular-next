@@ -135,7 +135,7 @@ function SaveButtons({ siteId, finder, k }: { siteId: string; finder: InsightsVi
     if (!finder) return;
     try {
       const r = await client.call('POST /api/insights/finders/:id/save', { params: { id: finder.id }, query: { siteId }, body: { as, name: finder.name } });
-      setMsg(r.campaign ? t('r.ins.campaign', { n: r.campaign.employeeIds.length || finder.employeeIds.length }) : t('r.ins.saved', { name: l(r.rule?.name) }));
+      setMsg(r.campaign ? t('r.ins.campaign', { n: r.campaign.employeeIds.length }) : t('r.ins.saved', { name: l(r.rule?.name) }));
     } catch (e) {
       setMsg((e as Error).message);
     }

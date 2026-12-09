@@ -20,7 +20,7 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
   const [whatIf, setWhatIf] = useState(false);
   const res = useRoute('GET /api/finance', { query: { month } });
   const monthName = (m: string, o: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric' }) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString(LOCALE[lang], { timeZone: 'UTC', ...o });
-  const months = Array.from({ length: Number(thisMonth.slice(5, 7)) }, (_, i) => `${thisMonth.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`).reverse();
+  const months = Array.from({ length: 12 }, (_, i) => `${thisMonth.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`).reverse();
 
   return (
     <>

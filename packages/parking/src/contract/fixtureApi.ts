@@ -609,7 +609,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         // Cells of 1 km for the map, so few are under the privacy threshold.
         const loc = e.home.location!;
         const key = cellKey(e);
-        const cell = cellMap.get(key) ?? { e: 0, n: 0, lat: Math.round(loc.lat * 90) / 90, lon: Math.round(loc.lon * 65) / 65, people: 0, bySegment: { goodPt: 0, cycling: 0, noAlternative: 0 }, permits: 0 };
+        const cell = cellMap.get(key) ?? { e: 0, n: 0, lat: Math.round(loc.lat * 90) / 90, lon: Math.round(loc.lon * 65) / 65, people: 0, bySegment: { goodPt: 0, cycling: 0, noAlternative: 0 }, permits: 0, byFinder: {} };
         cell.people++;
         cell.bySegment[r.segment]++;
         if (holdsPermit(e.id)) cell.permits++;

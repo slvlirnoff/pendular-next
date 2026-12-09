@@ -50,7 +50,7 @@
 .rp-vname { font-weight: 600; font-size: 13.5px; }
 .rp-stack-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .rp-stack { display: flex; height: 22px; gap: 2px; border-radius: 4px; overflow: hidden; }
-.rp-stack > span { display: flex; align-items: center; justify-content: center; min-width: 2px; outline-offset: -2px; }
+.rp-stack > span { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; outline-offset: -2px; }
 .rp-stack > span i { font-style: normal; font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 0 2px rgba(0, 0, 0, 0.35); }
 .rp-gap { background: var(--signal-tint); color: var(--signal); border-radius: var(--r-md); padding: 10px 12px; font-size: 13px; }
 .rp-gap a { color: inherit; font-weight: 600; }
