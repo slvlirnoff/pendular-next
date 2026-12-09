@@ -382,3 +382,15 @@ Writes marked with a task are in `PENDING_ROUTES` until that task lands.
 | `POST /api/requests/:id/messages/:mid/answer` | Accept or decline an offered space | T18 |
 | `POST /api/requests/:id/messages/read` | Mark read for the caller | T18 |
 | `POST /api/me/quota-increase` | Ask for a higher monthly quota for a period | C1 |
+
+## Privacy between employees (T14, 9 Dec 2026)
+
+An employee never sees another employee's name, id, e-mail, plate or home address, nor which desk user
+did something. Both the API (`app.ts`) and the fixture API run every answer to an employee through
+`forEmployee` (`contract/privacy.ts`): any desk user id reads `"desk"` (`DESK_AUTHOR`, shown
+"Mobility desk"), and the desk task card (`RequestDetail.task`) is left out. Carpool is the one
+opt-in: who invited you, or whom you invited, shows by first name and initial; full names once
+both accepted. The desk keeps full names (no min-5 aggregation). `GET /api/demo/users` (the role
+switcher) is demo only. `apps/parking-api/test/privacy-t14.test.ts` walks every employee GET as each
+persona and crew member, before and after a day of activity, on the API and the mock. Not
+covered: what the desk types in free text (reasons, messages).

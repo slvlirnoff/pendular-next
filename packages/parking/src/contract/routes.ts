@@ -266,7 +266,7 @@ const route = (key: RouteKey, screens: Screen[], summary: string): RouteInfo => 
 /** The same routes at run time, in the order of `Api`. */
 export const ROUTES: RouteInfo[] = [
   route('GET /api/health', ['shell'], 'Service, store and data source'),
-  route('GET /api/demo/users', ['shell'], 'Desk users and employees for the role switcher'),
+  route('GET /api/demo/users', ['shell'], 'Desk users and employees for the role switcher (demo only: lists names, T14)'),
   route('GET /api/demo/clock', ['shell'], "The demo's now"),
   route('POST /api/demo/clock', ['shell'], 'Move the demo clock; runs rounds whose time passed'),
   route('POST /api/demo/reset', ['shell'], 'Back to the seeded state'),
