@@ -1,0 +1,96 @@
+# Pendular (parking work) — agent guide
+
+Pendular = the corporate **parking management** tool built in this repo. The rest of the repo is
+the existing PathWorks products it reuses (code says "Pareto"; DB user `pendular` is incidental):
+
+| Product | Folder | Role for parking |
+|---|---|---|
+| Paths | `apps/paths`, `packages/paths` | Routing: a trip for a given date/time (employee home, desk zoom on a date) |
+| Pareto | `apps/api`, `apps/web(-next)`, `packages/engine` | Yearly cost per commuter (employee commute view, desk zoom on a person) |
+| Prism | `apps/prisme`, `packages/reach` | Multipoint analysis: all staff vs a site, per hectare (desk insights) |
+| ~~Plural~~ | `apps/analytics` | Dropped experiment. Do not use or build on it. |
+
+## Where parking work lives
+
+| Path | What |
+|---|---|
+| `packages/parking` | Domain types, contract, engine (W2), insights (W7), fixtures. See its CLAUDE.md |
+| `packages/parking-ui` | Shared React: `ApiProvider`/`useRoute`, i18n, Shell, map, mock mode |
+| `apps/parking-api` | Hono API on :8789 (memory store, or Postgres). See its CLAUDE.md |
+| `apps/parking-desk` | Mobility desk (admin) on :5177, screens A1–A10 |
+| `apps/parking-me` | Employee app on :5178, screens E1–E6 |
+| `data/demo` | Demo fixtures (JSON) + `synth.ts`, `staff.ts`, `record.ts`. See `data/demo/README.md`, `RECORDING.md` |
+| `scripts/dev-parking.sh` | What `pnpm dev:parking` runs |
+
+**Source of truth: `packages/parking/src/contract/README.md`** (types, every route by screen,
+demo identity, personas). Read it before anything else. Contract changes go in a small PR
+titled `contract: …`, additive/optional fields preferred.
+
+## Commands (repo root, Node 22, pnpm 10)
+
+```sh
+pnpm install
+pnpm dev:parking                 # API :8789 + desk :5177 + employee :5178 (runs demo:synth if data missing)
+pnpm demo:synth                  # regenerate synthetic data/demo files (skips files marked "recorded")
+pnpm vitest run packages/parking apps/parking-api apps/parking-desk apps/parking-me   # parking tests (~10 s)
+pnpm vitest run packages/parking -u                                                    # update the insights snapshot
+tsc -p packages/parking && tsc -p packages/parking-ui && tsc -p apps/parking-api \
+  && pnpm --filter @pareto/parking-desk typecheck && pnpm --filter @pareto/parking-me typecheck   # parking typecheck
+pnpm test / pnpm typecheck       # whole repo
+```
+
+URL flags (both sites): `?mock=1` answers every route in the browser from the fixtures, no API
+(`?mock=0` off; sticks for the session). `?as=desk-mobility` (also `desk-hr`, `desk-finance`,
+read only) or `?as=E-0001` picks the demo user (sent as `X-Demo-User`; no sign-in).
+Desk routes are hash routes (`#inbox`, `#rounds`, …).
+
+Env (API): `PARKING_API_PORT`, `PARKING_API_HOST`, `PARKING_DEMO_DIR`, `PARKING_DATABASE_URL`
+(Postgres store; `apps/parking-api/test/postgres.test.ts` is skipped without it).
+
+**Only Cyprien's WSL machine runs MOTIS/Valhalla/keys** (`/home/cyprien/code/pendular-next`).
+Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `data/demo` and `?mock=1`.
+
+## Branches
+
+- Default branch is `ccr-391aeaa5-xngkwf`. There is **no `main`**; never target it.
+- Parking integration branch: `parking/main`. Branch from it, open the PR into it.
+- Stay in the files your task owns; say in the PR if you had to touch another task's area.
+
+## Demo data
+
+- Every `data/demo/*.json` has a header `source: "synthetic" | "recorded"`. **Never overwrite or
+  hand-edit a recorded file**; `company.json` and `seed.json` are synthetic by design (edit `synth.ts`,
+  not the JSON: a test checks synthetic files match the generator).
+- Demo "today" = Wed 9 Dec 2026 (`GET /api/demo/clock`). Mockups saying Tuesday are wrong.
+- Times in Paths trips (`data/demo/trips/*`) are UTC (`…Z`); always show them in Europe/Zurich.
+- Personas (stories in the contract README): E-0001 Ines (bad PT, permit, released today),
+  E-0002 Léa (could switch, waitlisted, PT subsidy story), E-0003 Marco (reduced mobility),
+  E-0004 Camille (early shift, appeal), E-0005 Sofia + E-0006 Léo (carpool), E-0007 Nina (cyclist).
+  Recorded homes can differ from the README's towns (personas were swapped to fit their story).
+
+## Domain rules (decided by Cyprien)
+
+- Allocation rounds are **tiers** set by the desk: need tiers (e.g. reduced mobility) are
+  guaranteed first, then an open tier ranked by alternatives / PT ratio. Weighted score only inside a tier.
+- Offer → request → round → grant. Permit / PT subsidy / mobility budget are one exclusivity group.
+- Carpool crew shares **one** space, price split evenly; their own permits end.
+- Publish applies the **confirmed simulation**, never touches appeals; a pre-publish check lists
+  open appeals, pending carpools, proofs, late requests. Appeals only follow a published decision;
+  upheld appeal = reserve a space, else top of the waitlist.
+- Late requests go to the **end of the waitlist**.
+- Switch date (e.g. permit → PT subsidy) is any date the employee picks; the permit ends the day before.
+- Privacy: the desk sees everything (no min-5 aggregation). Employees never see another employee's
+  name or data unless that person opted in (e.g. carpool).
+
+## i18n
+
+FR, EN, DE, IT, **French is the fallback** (`packages/parking-ui/src/i18n.tsx`). Every new key in
+all four; the `i18n.test.ts` of each app checks completeness. Desk: `apps/parking-desk/src/i18n*`
+(+ `reports/i18n.ts`); employee: `apps/parking-me/src/i18n.ts`.
+
+## Pointers
+
+- Spec v0.1: https://claude.ai/artifact/YCQXQ3ovo5stsGsHzi3yiL · mockups v0.2 (approved): project files `specs/mockups-v0.2/`
+- Implementation plan (W0–W8): https://claude.ai/artifact/Bf9hfTEDjwcgSxsxpZdPTz
+- Usability fix plan (T0–T17): https://claude.ai/artifact/GekQ8DCkPcXPKebVutRqD2, source `docs/usability/plan/` on branch `claude/project-thread-rknrto`
+- Run 1 results: `docs/usability/run-1/` on branch `claude/usability-run-1`
