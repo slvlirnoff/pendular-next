@@ -34,6 +34,16 @@ const stamp = (): IsoDateTime => new Date().toISOString();
 /** Outside the API's request loop (tests, scripts): write at once. */
 const direct: Saver = async (writes) => writes();
 
+/** Same data, whatever key order or fetch stamp (R5: a list refresh counts "unchanged"). */
+export function sameData(a: unknown, b: unknown): boolean {
+  const norm = (x: unknown): unknown =>
+    Array.isArray(x) ? x.map(norm) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x as object).filter((k) => k !== 'fetchedAt' && k !== 'source').sort().map((k) => [k, norm((x as Record<string, unknown>)[k])])) : x;
+  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+}
+
+/** Filled by a fetch: whether the answer differs from what was saved before (nothing saved = changed). */
+type Compare = { changed?: boolean };
+
 const ends = (svc: Service, e: Employee) => ({ from: homeLabel(e.home), to: svc.site(e.siteId).name });
 
 /** Saved for this site and this home (any move of the pin, by any route, makes it stale). */
@@ -48,25 +58,37 @@ function recordedHomeHolds(svc: Service, e: Employee): boolean {
   return !!a && !!b && a.lat === b.lat && a.lon === b.lon && was?.siteId === e.siteId;
 }
 
-async function fetchTrips(svc: Service, e: Employee, date: IsoDate, save: Saver): Promise<FreshTrips | null> {
+async function fetchTrips(svc: Service, e: Employee, date: IsoDate, save: Saver, cmp?: Compare): Promise<FreshTrips | null> {
   const answer = await svc.opts.commutes.trips(e, svc.site(e.siteId), date);
   if (!answer) return null;
+  if (cmp) {
+    const was = svc.db.get('savedTrips', `${e.id}@${date}`);
+    cmp.changed = !(was && fits(was, e) && sameData(was.answer, answer));
+  }
   const fetchedAt = stamp();
   await save(() => svc.db.put('savedTrips', { id: `${e.id}@${date}`, employeeId: e.id, siteId: e.siteId, date, answer, fetchedAt, ...(e.home.location ? { from: e.home.location } : {}) }));
   return { ...nameTripEnds(answer, ends(svc, e)), fetchedAt, source: 'live' };
 }
 
-async function fetchPareto(svc: Service, e: Employee, save: Saver): Promise<FreshPareto | null> {
+async function fetchPareto(svc: Service, e: Employee, save: Saver, cmp?: Compare): Promise<FreshPareto | null> {
   const result = await svc.opts.commutes.pareto(e, svc.site(e.siteId));
   if (!result) return null;
+  if (cmp) {
+    const was = svc.db.get('savedPareto', e.id);
+    cmp.changed = !(was && fits(was, e) && sameData(was.result, result));
+  }
   const fetchedAt = stamp();
   await save(() => svc.db.put('savedPareto', { id: e.id, employeeId: e.id, siteId: e.siteId, result, fetchedAt, ...(e.home.location ? { from: e.home.location } : {}) }));
   return { ...result, fetchedAt, source: 'live' };
 }
 
-async function fetchCommute(svc: Service, e: Employee, save: Saver): Promise<CommuteRecord | null> {
+async function fetchCommute(svc: Service, e: Employee, save: Saver, cmp?: Compare): Promise<CommuteRecord | null> {
   const rec = await svc.opts.commutes.forEmployee(e, svc.site(e.siteId));
   if (!rec) return null;
+  if (cmp) {
+    const was = svc.commuteOf(e);
+    cmp.changed = !(was && sameData(was, rec));
+  }
   const out: CommuteRecord = { ...rec, fetchedAt: stamp(), source: svc.opts.commutes.kind === 'live' ? 'live' : 'saved' };
   await save(() => svc.db.put('commutes', out));
   return out;
@@ -147,14 +169,16 @@ export async function refresh(svc: Service, employeeId: string, body: RefreshBod
       continue;
     }
     try {
-      const got = it.what === 'commute' ? await fetchCommute(svc, e, save) : it.what === 'pareto' ? await fetchPareto(svc, e, save) : await fetchTrips(svc, e, it.date!, save);
-      if (got) out.refreshed.push({ what: it.what, ...at, fetchedAt: got.fetchedAt!, source: 'live' });
+      const cmp: Compare = {};
+      const got = it.what === 'commute' ? await fetchCommute(svc, e, save, cmp) : it.what === 'pareto' ? await fetchPareto(svc, e, save, cmp) : await fetchTrips(svc, e, it.date!, save, cmp);
+      if (got) out.refreshed.push({ what: it.what, ...at, fetchedAt: got.fetchedAt!, source: 'live', changed: cmp.changed !== false });
       else out.unavailable.push({ what: it.what, ...at, why: 'error', message: it.what === 'trips' ? 'Paths found no trip' : 'No answer' });
     } catch (err) {
       if (!(err instanceof SourceUnavailable)) throw err;
       out.unavailable.push({ what: it.what, ...at, why: err.why, message: err.message });
     }
   }
+  if (out.refreshed.length) out.changed = out.refreshed.some((x) => x.changed !== false);
   return out;
 }
 

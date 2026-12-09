@@ -47,7 +47,7 @@ function unavailableText(u: RefreshResult['unavailable'][number], t: T): string 
   return t('c.data.error', { message: u.message ?? '' });
 }
 
-/** A list refresh per person (R5, B6-01): fetched again, answered from saved data, or failed and why. */
+/** A list refresh per person (R5, B6-01): changed, fetched but the same as saved (or answered from saved data), or failed and why. */
 export interface RefreshReport {
   updated: string[];
   unchanged: string[];
@@ -57,7 +57,9 @@ export interface RefreshReport {
 export function refreshReport(results: RefreshResult[], t: T): RefreshReport {
   const out: RefreshReport = { updated: [], unchanged: [], failed: [] };
   for (const r of results) {
-    if (r.refreshed.some((x) => x.source === 'live')) out.updated.push(r.employeeId);
+    // X0: `changed` false = fetched again, same as saved; absent (older API) = counted as updated.
+    const changed = r.changed ?? r.refreshed.some((x) => x.source === 'live' && x.changed !== false);
+    if (r.refreshed.length && changed) out.updated.push(r.employeeId);
     else if (r.refreshed.length === 0 && r.unavailable.length) out.failed.push({ employeeId: r.employeeId, why: unavailableText(r.unavailable[0]!, t) });
     else out.unchanged.push(r.employeeId);
   }

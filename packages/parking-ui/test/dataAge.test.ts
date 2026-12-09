@@ -45,5 +45,8 @@ describe('list refresh report (R5, B6-01)', () => {
       { employeeId: 'E-4', why: 'Could not fetch: timeout' },
     ]);
     expect(t('c.data.report', { u: 1, s: 1, f: 2 })).toBe('1 updated · 1 unchanged · 2 failed');
+    // X0: fetched again but the same as saved counts as unchanged.
+    expect(refreshReport([{ employeeId: 'E-5', refreshed: [{ what: 'pareto', fetchedAt: 'x', source: 'live', changed: false }], unavailable: [], changed: false }], t).unchanged).toEqual(['E-5']);
+    expect(refreshReport([{ employeeId: 'E-6', refreshed: [{ what: 'pareto', fetchedAt: 'x', source: 'live', changed: true }], unavailable: [], changed: true }], t).updated).toEqual(['E-6']);
   });
 });
