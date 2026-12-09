@@ -78,6 +78,7 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
+import { PENDING_GET_NEEDS, PENDING_GETS, type PendingCtx, type PendingGetKey } from './daily.js';
 import { appealOf, companyConfigOf, offerOfType, offersWithConfig, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
@@ -1944,8 +1945,33 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return round;
     },
   };
+  // Pending routes: GETs answer the empty view of PENDING_GETS (D0), writes 501 naming the task.
+  const deskOrThrow = (c: Ctx, write: boolean) => {
+    const d = company.deskUsers.find((u) => u.id === c.user);
+    if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+    if (write && d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+  };
   for (const [key, task] of Object.entries(PENDING_ROUTES) as [RouteKey, string][]) {
-    h[key] ??= () => {
+    if (key in PENDING_GETS) {
+      const k = key as PendingGetKey;
+      h[key] ??= (c) => {
+        const need = PENDING_GET_NEEDS[k];
+        const ctx: PendingCtx = { params: c.params, query: c.query, today: today(), deskUsers: company.deskUsers };
+        if (need.who === 'desk') deskOrThrow(c, false);
+        if (need.employee === 'caller') ctx.employee = me(c);
+        if (need.employee === 'param') ctx.employee = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
+        if (need.grant) {
+          ctx.grant = state.grants.find((g) => g.id === c.params.id) ?? notFound(`grant ${c.params.id}`);
+          ctx.employee = empById.get(ctx.grant.employeeId);
+        }
+        if (ctx.employee) ctx.siteName = company.sites.find((x) => x.id === ctx.employee!.siteId)?.name;
+        return PENDING_GETS[k](ctx);
+      };
+      continue;
+    }
+    h[key] ??= (c) => {
+      if (key.split(' ')[1]!.startsWith('/api/me/')) me(c);
+      else deskOrThrow(c, true);
       throw new HttpError(501, 'notImplemented', `${key} comes with ${task}`);
     };
   }

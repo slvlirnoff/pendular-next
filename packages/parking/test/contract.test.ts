@@ -18,10 +18,12 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const ines = fx.employees.personas.badPt;
   const [, path] = key.split(' ') as [string, string];
   const fill = path
-    .replace(':id', key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') ? ines : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : req.id)
+    .replace(':id', key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : req.id)
     .replace(':employeeId', ines)
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
-    .replace(':siteId', 'lausanne-hq');
+    .replace(':siteId', 'lausanne-hq')
+    .replace(':month', '2026-12')
+    .replace(':year', '2026');
   const q: Partial<Record<RouteKey, string>> = {
     'GET /api/employees/:id/trips': '?date=2026-12-09',
     'GET /api/occupancy': '?carParkId=lhq-garage&from=2026-12-08&to=2026-12-12',

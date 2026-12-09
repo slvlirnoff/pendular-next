@@ -9,6 +9,13 @@ import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteRecord } from '@pareto/parking/fixtures';
 import type { UploadColumn } from '@pareto/parking/contract';
 import type {
+  Closure,
+  Contact,
+  DeskThreadMessage,
+  Incident,
+  Notification,
+  OutboxEmail,
+  PayrollMonth,
   AddressChangeRequest,
   Booking,
   CarpoolCrew,
@@ -114,6 +121,19 @@ export interface Collections {
   addressChanges: AddressChangeRequest;
   /** Messages on requests (T18). */
   messages: RequestMessage;
+  /** D0: empty until their task fills them. Logged calls and e-mails (P2). */
+  contacts: Contact;
+  /** D0 (P5): news per employee, and the e-mails the tool would send. */
+  notifications: Notification;
+  outbox: OutboxEmail;
+  /** D0 (P6): car park closures with dates. */
+  closures: Closure;
+  /** D0 (P7): payroll months, keyed by month ("2026-12"). */
+  payrollMonths: PayrollMonth;
+  /** D0 (P8): incidents logged by reception or the desk. */
+  incidents: Incident;
+  /** D0 (P9): general desk threads, one message per document. */
+  deskThread: DeskThreadMessage;
 }
 
 export type CollectionName = keyof Collections;
@@ -142,6 +162,13 @@ export const COLLECTIONS: CollectionName[] = [
   'crews',
   'addressChanges',
   'messages',
+  'contacts',
+  'notifications',
+  'outbox',
+  'closures',
+  'payrollMonths',
+  'incidents',
+  'deskThread',
 ];
 
 /** The key of a document in its collection. */
@@ -154,6 +181,7 @@ export function docId<K extends CollectionName>(coll: K, doc: Collections[K]): s
     const a = doc as SurveyAnswer;
     return `${a.employeeId}@${a.year}`;
   }
+  if (coll === 'payrollMonths') return (doc as PayrollMonth).month;
   return (doc as { id: string }).id;
 }
 

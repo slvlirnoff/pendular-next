@@ -1,16 +1,45 @@
 /**
- * Routes whose real handler comes with a later task: writes answer 501 naming the task (see
- * PENDING_ROUTES in the contract). app.ts spreads these first, so a real handler elsewhere
- * replaces the stub; delete the entry (here and in PENDING_ROUTES) once replaced.
+ * Routes whose real handler comes with a later task (see PENDING_ROUTES in the contract). GETs
+ * answer the empty view of `PENDING_GETS` (contract/daily.ts); writes check who calls, then answer
+ * 501 naming the task. app.ts spreads these first, so a real handler elsewhere replaces the stub;
+ * delete the entry in PENDING_ROUTES (and PENDING_GETS for a GET) once replaced.
  */
-import { PENDING_ROUTES } from '@pareto/parking/contract';
-import { HttpError } from '../service.js';
-import type { Handlers } from './router.js';
+import { PENDING_GET_NEEDS, PENDING_GETS, PENDING_ROUTES, type PendingCtx, type PendingGetKey, type RouteKey } from '@pareto/parking/contract';
+import { HttpError, type Service, type Who } from '../service.js';
+import type { Call, Handlers } from './router.js';
 
-function pending(key: keyof typeof PENDING_ROUTES): never {
+function pending(key: RouteKey): never {
   throw new HttpError(501, 'notImplemented', `${key} comes with ${PENDING_ROUTES[key] ?? 'a later task'}`);
 }
 
-export const stubRoutes: Handlers = {
-  'POST /api/me/quota-increase': ({ svc, who }) => (svc.employeeOf(who), pending('POST /api/me/quota-increase')),
-};
+function pendingGet(key: PendingGetKey, c: Call<RouteKey>): unknown {
+  const need = PENDING_GET_NEEDS[key];
+  const params = (c.params ?? {}) as Record<string, string>;
+  const ctx: PendingCtx = { params, query: c.query, today: c.svc.today(), deskUsers: c.svc.db.meta.deskUsers };
+  if (need.who === 'desk') c.svc.deskRead(c.who);
+  if (need.employee === 'caller') ctx.employee = c.svc.employeeOf(c.who);
+  if (need.employee === 'param') ctx.employee = c.svc.employee(params.id!);
+  if (need.grant) {
+    const g = c.svc.db.get('grants', params.id!);
+    if (!g) throw new HttpError(404, 'notFound', `grant ${params.id}`);
+    ctx.grant = g;
+    ctx.employee = c.svc.employee(g.employeeId);
+  }
+  if (ctx.employee) ctx.siteName = c.svc.db.meta.sites.find((s) => s.id === ctx.employee!.siteId)?.name;
+  return PENDING_GETS[key](ctx);
+}
+
+/** A pending write: an employee route needs an employee, a desk route a desk user who may write. */
+function pendingWrite(key: RouteKey, svc: Service, who: Who): never {
+  const path = key.split(' ')[1]!;
+  if (path.startsWith('/api/me/')) svc.employeeOf(who);
+  else svc.deskWrite(who);
+  return pending(key);
+}
+
+export const stubRoutes: Handlers = Object.fromEntries(
+  (Object.keys(PENDING_ROUTES) as RouteKey[]).map((key) => [
+    key,
+    key.startsWith('GET ') ? (c: Call<RouteKey>) => pendingGet(key as PendingGetKey, c) : ({ svc, who }: Call<RouteKey>) => pendingWrite(key, svc, who),
+  ]),
+) as Handlers;

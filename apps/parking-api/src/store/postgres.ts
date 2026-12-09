@@ -54,6 +54,14 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
     id: '007_messages',
     sql: ['create table if not exists parking.messages (id text primary key, employee_id text, doc jsonb not null)', 'create index if not exists messages_employee on parking.messages (employee_id)'].join(';\n'),
   },
+  {
+    // D0: collections of the daily-task screens (P2 contacts, P5 notifications and outbox, P6 closures,
+    // P7 payroll months, P8 incidents, P9 desk threads), made once here so the P tasks add no migration.
+    id: '008_daily_tasks',
+    sql: (['contacts', 'notifications', 'outbox', 'closures', 'payrollMonths', 'incidents', 'deskThread'] as const)
+      .flatMap((c) => [`create table if not exists ${table(c)} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists ${table(c).replace('parking.', '')}_employee on ${table(c)} (employee_id)`])
+      .join(';\n'),
+  },
 ];
 
 export async function migrate(pool: pg.Pool): Promise<string[]> {
