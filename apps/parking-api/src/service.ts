@@ -24,6 +24,7 @@ import type {
 import { DEMO_USER_HEADER, prepublishCheck, roundEntrants, type PrepublishCheck, type PublishBody } from '@pareto/parking/contract';
 import { Db } from './state.js';
 import { buildSeed } from './seed.js';
+import { setFormatToday } from '@pareto/parking/format';
 import type { Store } from './store/store.js';
 import type { FileBlobs } from './files/blobs.js';
 import type { CommuteSource, Geocoder } from './sources.js';
@@ -104,6 +105,9 @@ export class Service {
   }
 
   get now() {
+    // Formats (engine sentences, PDF, exports) add a date's year against the demo clock, not the
+    // real date (R4): every request reads the clock, so they follow it when it moves or resets.
+    setFormatToday(this.db.meta.now);
     return this.db.meta.now;
   }
   today(): IsoDate {

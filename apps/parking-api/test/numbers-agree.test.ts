@@ -104,3 +104,14 @@ describe('what-if: who is affected (R4, B8-01)', () => {
     for (const p of r.people) expect(names.get(p.employeeId), p.employeeId).toBeTruthy();
   });
 });
+
+describe('server formats follow the demo clock (R4)', () => {
+  it('a date in the demo year has no year, whatever the real date', async () => {
+    const { fmtDate } = await import('@pareto/parking/format');
+    const api = realApi();
+    await api('/api/demo/clock', 'desk-mobility', 'POST', { now: '2031-03-02T10:00:00+01:00' });
+    await api('/api/demo/clock');
+    expect(fmtDate('2031-03-05', 'en')).toBe('5 Mar');
+    expect(fmtDate('2026-12-09', 'en')).toBe('9 Dec 2026');
+  });
+});
