@@ -134,10 +134,6 @@ export interface InboxItem {
   employee: { id: EmployeeId; name: string; department: string; siteId: SiteId };
   offer: { id: string; name: Localized };
   reasons: InboxReason[];
-  /** @deprecated English only; use `whyText`. "Says her shift starts at 05:30, before the first useful train". */
-  why: string;
-  /** @deprecated English only; use `standingText`. Score or rank against the cut-off ("58 (cut-off 61)"), or a process word. */
-  standing: string;
   /** Why it is here, to translate (keys `inbox.why.<reason>`). */
   whyText: TextRef;
   /** Rank against the cut-off or the process, to translate (keys `inbox.standing.*`). */
@@ -181,7 +177,7 @@ export interface DecideResult {
   updated: ParkingRequest[];
   /** Requests that could not take the decision, with why. */
   rejected: { requestId: string; why: string }[];
-  /** What happened, per request, for the "Saved" message ("Granted from the reserve pool"). */
+  /** What happened, per request, for the "Saved" message ("Granted from the reserve pool"): keys `desk.done.<action>[.<variant>]`. */
   done?: { requestId: string; action: DeskAction; text: TextRef }[];
 }
 

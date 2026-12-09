@@ -6,10 +6,11 @@
  * Texts are i18n keys (`TextRef`), translated by the screen:
  *   inbox.why.<reason>          params per reason, see `whyText`
  *   inbox.check.<reason>.<n>    one line of the checklist, n from 1
- *   inbox.standing.<kind>       tier | waitlist | instant | firstCome | deskReview | pending
+ *   inbox.standing.<kind>       tier | tierCut | waitlist | instant | firstCome | deskReview | pending
+ *   desk.done.<action>[.<v>]    the Saved message of a decision (variants: round, decide, granted, refused, reserve, waitlist, held, partly)
  *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | lateRequest
  */
-import type { DeskAction, InboxGroup, InboxReason, Offer, ParkingRequest, TextRef } from '../types.js';
+import type { DeskAction, Grant, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Round, SpacePool, TextRef } from '../types.js';
 import { INBOX_GROUPS } from '../types.js';
 import type { AskedSummary } from './dto.js';
 
@@ -93,9 +94,10 @@ export function whyText(r: ParkingRequest, fallback: string): TextRef {
 
 /** Rank against the cut-off, or the process, as a key. */
 export function standingText(r: ParkingRequest, offer: Offer | undefined, fallback: string, place?: { tier?: number; rank: number; cutOff?: number | null; waitlist?: boolean }): TextRef {
-  if (place) return place.waitlist ? { key: 'inbox.standing.waitlist', params: { rank: place.rank }, fallback } : { key: 'inbox.standing.tier', params: { tier: place.tier ?? 0, rank: place.rank, ...(place.cutOff ? { cutOff: place.cutOff } : {}) }, fallback };
+  if (place?.waitlist) return { key: 'inbox.standing.waitlist', params: { rank: place.rank }, fallback: fallback || `waitlist ${place.rank}` };
+  if (place) return { key: place.cutOff ? 'inbox.standing.tierCut' : 'inbox.standing.tier', params: { tier: place.tier ?? 0, rank: place.rank, ...(place.cutOff ? { cutOff: place.cutOff } : {}) }, fallback: fallback || `tier ${place.tier ?? 0}, rank ${place.rank}${place.cutOff ? ` (cut-off ${place.cutOff})` : ''}` };
   const kind = offer?.process === 'instant' ? 'instant' : offer?.process === 'firstCome' ? 'firstCome' : offer?.process === 'deskReview' ? 'deskReview' : 'pending';
-  return { key: `inbox.standing.${kind}`, fallback };
+  return { key: `inbox.standing.${kind}`, fallback: fallback || { instant: 'instant', firstCome: 'first come', deskReview: 'desk review', pending: 'pending' }[kind] };
 }
 
 /** What was asked, in one line: offer type, dates or period, car park, amount, partners. */
@@ -112,4 +114,88 @@ export function askedOf(r: ParkingRequest, offer: Offer, nameOf: (id: string) =>
     ...(amount !== undefined ? { amountChf: amount } : {}),
     ...(r.carpool ? { partners: r.carpool.partners.map((p) => ({ employeeId: p.employeeId, name: nameOf(p.employeeId), confirmed: p.confirmed, declined: !!p.declinedAt })) } : {}),
   };
+}
+
+// --- T1: decisions ------------------------------------------------------------------------------
+
+/** The inbox reason a task verb answers; the four older decisions fit any request. */
+export const REASON_OF_ACTION: Partial<Record<DeskAction, InboxReason>> = {
+  proofValid: 'proofToCheck',
+  proofInvalid: 'proofToCheck',
+  receiptOk: 'spotCheck',
+  withdraw: 'spotCheck',
+  upholdAppeal: 'appeal',
+  rejectAppeal: 'appeal',
+  allowOverQuota: 'quota',
+  refuseDays: 'quota',
+  remindPartner: 'carpoolPartner',
+  fixAddress: 'addressFailed',
+};
+
+/** Why a desk action cannot apply to a request, or null when it can. Same answer in both APIs. */
+export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { reason?: string; days?: string[]; location?: { lat: number; lon: number } }): string | null {
+  if (r.status === 'cancelled' || r.status === 'expired') return `The request is ${r.status}`;
+  if (ACTIONS_NEEDING_REASON.includes(action) && !body.reason?.trim()) return `${action} needs a reason the employee reads`;
+  const needs = REASON_OF_ACTION[action];
+  if (needs && !r.inbox.includes(needs)) return `${action} answers ${needs}, which this request is not waiting for`;
+  if (action === 'grant' && r.status === 'granted' && !r.inbox.length) return 'Already granted';
+  // The desk never confirms for a partner (B2-04): the crew is granted once every partner said yes.
+  if (action === 'grant' && r.carpool?.partners.some((p) => !p.confirmed)) return 'The carpool partners have not all confirmed; remind them, or refuse';
+  if ((action === 'allowOverQuota' || action === 'refuseDays') && body.days?.some((d) => !(r.dates ?? []).includes(d))) return 'days must be days of the request';
+  if (action === 'fixAddress' && !(body.location && body.location.lat >= 45.7 && body.location.lat <= 47.9 && body.location.lon >= 5.9 && body.location.lon <= 10.6)) return 'fixAddress needs a location in Switzerland, { lat, lon }';
+  return null;
+}
+
+/** Free spaces of the reserve pools (of one car park, or all) on a day: what upholding an appeal can give. */
+export function reserveFree(pools: SpacePool[], grants: Grant[], on: string, carParkId?: string): { free: number; poolId?: string } {
+  let free = 0;
+  let poolId: string | undefined;
+  for (const p of pools.filter((x) => x.category === 'reserve' && (!carParkId || x.carParkId === carParkId))) {
+    const used = grants.filter((g) => g.poolId === p.id && g.from <= on && on <= (g.endedOn ?? g.to)).length;
+    const left = Math.max(0, p.spaces - used);
+    if (left > 0 && !poolId) poolId = p.id;
+    free += left;
+  }
+  return poolId ? { free, poolId } : { free };
+}
+
+/** Where a request stands in its round: tier number (1-based) and rank against the cut-off, or its waitlist rank. */
+export function placeOf(r: ParkingRequest, round: Round | undefined): { tier?: number; rank: number; cutOff?: number | null; waitlist?: boolean } | undefined {
+  const p = r.placement;
+  if (!p) return undefined;
+  if (p.tierId === null) return { rank: p.rank, waitlist: true };
+  const ti = round?.policy.tiers.findIndex((t) => t.id === p.tierId) ?? -1;
+  const cut = round?.result?.tiers.find((t) => t.tierId === p.tierId)?.cutOffRank ?? null;
+  return { tier: ti >= 0 ? ti + 1 : 0, rank: p.rank, cutOff: cut };
+}
+
+/** Moves a request to the top of its waitlist (an upheld appeal with no reserve space): everyone else moves down one. */
+export function topOfWaitlist(r: ParkingRequest, others: ParkingRequest[], sentence: Localized): { request: ParkingRequest; shifted: ParkingRequest[] } {
+  const sameQueue = (x: ParkingRequest) => x.id !== r.id && x.status === 'waitlisted' && x.placement?.tierId === null && (r.roundId ? x.roundId === r.roundId : x.offerId === r.offerId && x.carParkId === r.carParkId);
+  const shifted = others.filter(sameQueue).map((x) => ({ ...x, placement: { ...x.placement!, rank: x.placement!.rank + 1 } }));
+  const base = r.placement ?? { employeeId: r.employeeId, requestId: r.id, key: '–', granted: false, rank: 1, tierId: null, sentence };
+  const placement = { ...base, tierId: null, rank: 1, granted: false, note: 'top of the waitlist on appeal', sentence, ...(r.placement?.tierId ? { fellFrom: [...(r.placement.fellFrom ?? []), r.placement.tierId] } : {}) };
+  return { request: { ...r, status: 'waitlisted', placement }, shifted };
+}
+
+/** The Saved message of one decision, as a key: `desk.done.<action>[.<variant>]`. */
+export function doneText(action: DeskAction, variant?: string, params?: Record<string, string | number>, fallback?: string): TextRef {
+  return { key: `desk.done.${action}${variant ? `.${variant}` : ''}`, ...(params ? { params } : {}), fallback: fallback ?? `Saved: ${action}` };
+}
+
+/** Permit offers: an upheld appeal gives a reserve space or the top of the waitlist; other offers are granted. */
+export const isPermitOffer = (o: Offer) => o.type === 'yearlyPermit' || o.type === 'monthlyPermit';
+
+/**
+ * Where a request goes when its appeal is rejected: the decision appealed against stands. Granted
+ * if it holds something; else the outcome of its last decision; else back to its open round; else
+ * what the round placement says, refused without one.
+ */
+export function statusAfterRejectedAppeal(r: ParkingRequest, holds: boolean, roundOpen: boolean): 'granted' | 'refused' | 'waitlisted' | 'submitted' {
+  if (holds) return 'granted';
+  const o = r.decision?.outcome;
+  if (o === 'granted' || o === 'refused' || o === 'waitlisted') return o;
+  if (roundOpen) return 'submitted';
+  if (r.placement) return r.placement.granted ? 'granted' : 'waitlisted';
+  return 'refused';
 }
