@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from 'vitest';
-import { diffResults, finalPlacements, NOTE, publishRound, runDailyRound, runTieredRound } from '../../src/process.js';
+import { DESK_TIER_ID, diffResults, finalPlacements, NOTE, publishRound, runDailyRound, runTieredRound } from '../../src/process.js';
 import type { Grant, ParkingRequest, Release } from '../../src/types.js';
 import { context, type Person, request, round, tier } from './build.js';
 
@@ -215,6 +215,23 @@ group('tiered round, mechanics', () => {
     // The pin took one of the two spaces; the move took none: P002 is the only one ranked in.
     expect(f.get('P002')!.granted).toBe(true);
     expect(f.get('P003')!.granted).toBe(false);
+  });
+
+  it('a pin in overrides eligibility: granted in the desk list, with a note saying so', () => {
+    const people = [...crowd('P', 3, 3), { id: 'N001', ratio: 3, homeKm: 1 }];
+    const ctx = context({ people });
+    const by = { reason: 'medical, card pending', by: 'desk-mobility', at: '2026-11-14T10:00:00+01:00' };
+    const reqs = people.map((p) => request(p.id, 'yearly'));
+    // Without the pin, N001 (1 km from work) is not eligible and is not placed at all.
+    expect(finalPlacements(runTieredRound(round([tier('t1')], { capacity: 2 }), reqs, ctx)).has('N001')).toBe(false);
+    const res = runTieredRound(round([tier('t1')], { capacity: 2, overrides: [{ employeeId: 'N001', action: 'pinIn', ...by }] }), reqs, ctx);
+    const desk = res.tiers.find((t) => t.tierId === DESK_TIER_ID)!;
+    expect(desk.placements).toHaveLength(1);
+    expect(desk.placements[0]).toMatchObject({ employeeId: 'N001', granted: true });
+    expect(desk.placements[0]!.note).toContain(NOTE.ineligible);
+    expect(desk.placements[0]!.sentence.en).toBe('Granted: granted by the mobility desk.');
+    // The pin used one of the two spaces.
+    expect(res.tiers[0]!.granted).toBe(1);
   });
 
   it('renewal tier (off by default): holders who still meet a tier keep their permit', () => {

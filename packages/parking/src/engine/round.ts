@@ -67,6 +67,7 @@ export const NOTE = {
   floorIn: 'granted by the department floor',
   floorOut: 'gave way to the department floor',
   onceChecked: 'would sit in a higher tier once the desk checks a declared field',
+  ineligible: 'not eligible for the offer, granted as a desk exception',
 } as const;
 
 /** The id of the optional renewal tier the engine puts above the desk's tiers. */
@@ -91,6 +92,8 @@ interface Cand {
   override?: RoundOverride;
   parts: Part[];
   crewKey: string | null;
+  /** Not eligible for the offer, kept only because the desk pinned them in. */
+  ineligible?: boolean;
 }
 
 interface Unit {
@@ -298,7 +301,14 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
   const cands: Cand[] = [];
   for (const r of roundRequests(round, requests)) {
     const subject = subjectWith(ctx, r);
-    if (!evaluate(offer.eligibility, subject).pass) continue;
+    if (!evaluate(offer.eligibility, subject).pass) {
+      // A desk pin-in is a deliberate exception: honour it, in the desk list, and say so.
+      const ov = overrides.get(r.employeeId);
+      if (ov?.action === 'pinIn') {
+        cands.push({ request: r, employeeId: r.employeeId, subject, tiers: [], wouldTier: null, override: ov, parts: partsOf(r.part), crewKey: crewKeyOf(r), ineligible: true });
+      }
+      continue;
+    }
     const qualifies: number[] = [];
     let would: number | null = null;
     tiers.forEach((t, i) => {
@@ -491,7 +501,7 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
         granted: true,
         ...(s.poolId ? { poolId: s.poolId } : {}),
         ...(s.carParkId ? { carParkId: s.carParkId } : {}),
-        note: c.override?.action === 'moveCarPark' ? NOTE.moved : NOTE.pinnedIn,
+        note: c.override?.action === 'moveCarPark' ? NOTE.moved : c.ineligible ? `${NOTE.pinnedIn}; ${NOTE.ineligible}` : NOTE.pinnedIn,
         sentence: { fr: '' },
       };
     });
