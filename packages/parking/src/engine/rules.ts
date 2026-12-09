@@ -57,14 +57,25 @@ export function subjectFor(args: {
   /** Checks recorded elsewhere (the desk ticked a field); they win over the defaults. */
   checked?: Partial<Record<RuleField, boolean>>;
   onTrust?: PersonalField[];
+  /**
+   * The person's other requests: a disability card the desk marked valid on one of them counts
+   * for every later request (A1-01: the offer card said "Eligible", the submit refused).
+   */
+  requests?: ParkingRequest[];
 }): RuleSubject {
   const { employee, commute, grants, request, offers } = args;
   const checked: Partial<Record<RuleField, boolean>> = {};
   for (const f of args.onTrust ?? DECLARED_ON_TRUST) checked[f] = true;
+  const cardOnFile = (args.requests ?? [])
+    .filter((r) => r.id !== request?.id)
+    .flatMap((r) => r.proofs)
+    .some((p) => p.kind === 'disabilityCard' && p.checkedAt && p.ok === true);
+  if (cardOnFile) checked.reducedMobility = true;
   const card = request?.proofs.find((p) => p.kind === 'disabilityCard' && p.checkedAt);
-  if (card) checked.reducedMobility = card.ok === true;
+  if (card) checked.reducedMobility = card.ok === true || cardOnFile;
   Object.assign(checked, args.checked ?? {});
   const subject: RuleSubject = { employee, commute, grants, checked };
+  if (cardOnFile) subject.onFile = { reducedMobility: true };
   if (request) subject.request = request;
   if (offers) {
     const type = new Map<string, OfferType>(offers.map((o) => [o.id, o.type]));
@@ -79,7 +90,7 @@ export function subjectFor(args: {
 }
 
 function declared(s: RuleSubject): DeclaredFields {
-  return { ...s.employee.declared, ...(s.request?.declared ?? {}) };
+  return { ...s.employee.declared, ...(s.request?.declared ?? {}), ...(s.onFile?.reducedMobility ? { reducedMobility: true } : {}) };
 }
 
 function carpoolPartners(s: RuleSubject): { employeeId: string; confirmed: boolean }[] {
