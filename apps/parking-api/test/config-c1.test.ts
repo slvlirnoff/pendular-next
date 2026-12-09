@@ -65,3 +65,14 @@ describe('C1: one company configuration', () => {
     expect(svc.db.all('offers').find((o) => o.type === 'occasional')!.calendar.runsAt).toBe('14:00');
   });
 });
+
+describe('C1: HR mapping read by the employee upload', () => {
+  it('maps a column the configuration names, before guessing', async () => {
+    const f = withConfig((c) => ({ ...c, hrFields: { ...c.hrFields, department: { source: 'upload', column: 'Org unit' } } }));
+    const p = await openApp(f);
+    const csv = 'id,site,address,town,Org unit\nE-9001,lausanne-hq,Rue 1,Lausanne,Finance';
+    const res = await p.app.request('/api/employees/upload', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Demo-User': 'desk-mobility' }, body: JSON.stringify({ csv, dryRun: true }) });
+    const body = (await res.json()) as { mapping: Record<string, string> };
+    expect(body.mapping['Org unit']).toBe('department');
+  });
+});
