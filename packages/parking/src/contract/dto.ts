@@ -420,7 +420,19 @@ export interface InsightsView {
   within: Record<'pt' | 'bike' | 'car', { m30: number; m45: number; m60: number }>;
   ptCarRatioByDepartment: { department: string; ratio: number; people: number }[];
   /** Homes per hectare by segment, cells under the privacy threshold left out. */
-  cells: { e: number; n: number; lat: number; lon: number; people: number; bySegment: Record<Segment, number>; permits: number; /** Side of the square in metres: 100 (hectare), or 1000 or 5000 when small cells were merged. */ sizeM?: number }[];
+  cells: {
+    e: number;
+    n: number;
+    lat: number;
+    lon: number;
+    people: number;
+    bySegment: Record<Segment, number>;
+    permits: number;
+    /** People of the cell each finder picks, so the map can show where a finder's people live. Optional: added for A9. */
+    byFinder?: Partial<Record<FinderId, number>>;
+    /** Side of the square in metres: 100 (hectare), or 1000 or 5000 when small cells were merged. */
+    sizeM?: number;
+  }[];
   finders: FinderResult[];
   carpool: CarpoolCorridor[];
   shuttles: ShuttleCandidate[];

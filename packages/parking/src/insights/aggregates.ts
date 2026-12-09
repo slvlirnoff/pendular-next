@@ -3,7 +3,7 @@
  * mode, PT/car ratio per department and site, and homes per hectare with a privacy threshold.
  */
 import type { InsightsView } from '../contract/dto.js';
-import type { Segment } from '../types.js';
+import type { EmployeeId, FinderId, Segment } from '../types.js';
 import { hectareCentre, lv95ToWgs84, pct, round } from './geo.js';
 import type { Context, Person } from './people.js';
 
@@ -32,9 +32,10 @@ type Cell = InsightsView['cells'][number];
 /**
  * Homes per hectare by segment. A hectare under the privacy threshold is merged into its square
  * kilometre, and that into its 5 km square; what is still under the threshold is hidden.
- * Cells are keyed and placed at the centre of the square they end up as.
+ * Cells are keyed and placed at the centre of the square they end up as. `byFinder` counts the
+ * cell's people each finder picks (the cell is already over the threshold, so counts are safe to show).
  */
-export function homeCells(people: Person[], threshold: number): Cell[] {
+export function homeCells(people: Person[], threshold: number, finders: Map<FinderId, Set<EmployeeId>> = new Map()): Cell[] {
   interface Acc { e: number; n: number; size: number; people: Person[] }
   const keyOf = (e: number, n: number, size: number) => `${size}|${Math.floor(e / size)}|${Math.floor(n / size)}`;
   const level = (list: Acc[], size: number): Map<string, Acc> => {
@@ -65,8 +66,13 @@ export function homeCells(people: Person[], threshold: number): Cell[] {
     .map((a) => {
       const bySegment: Record<Segment, number> = { goodPt: 0, cycling: 0, noAlternative: 0 };
       for (const p of a.people) bySegment[p.commute!.segment]++;
+      const byFinder: Partial<Record<FinderId, number>> = {};
+      for (const [id, ids] of finders) {
+        const n = a.people.filter((p) => ids.has(p.employee.id)).length;
+        if (n) byFinder[id] = n;
+      }
       const { lat, lon } = lv95ToWgs84(a.e, a.n);
-      return { e: a.e, n: a.n, lat: round(lat, 5), lon: round(lon, 5), people: a.people.length, bySegment, permits: a.people.filter((p) => p.holdsPermit).length, sizeM: a.size };
+      return { e: a.e, n: a.n, lat: round(lat, 5), lon: round(lon, 5), people: a.people.length, bySegment, permits: a.people.filter((p) => p.holdsPermit).length, byFinder, sizeM: a.size };
     })
     .sort((a, b) => a.e - b.e || a.n - b.n);
 }

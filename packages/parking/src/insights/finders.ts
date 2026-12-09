@@ -88,12 +88,15 @@ export function matches(c: Condition, p: Person, o: InsightsOptions): boolean {
  * carpool crew (carpoolPotential only). Ids are left out under the privacy threshold, or when
  * the caller may not see them.
  */
+export function finderPicks(id: FinderId, ctx: Context, crewMembers?: Set<EmployeeId>): EmployeeId[] {
+  if (id === 'carpoolPotential') return ctx.people.filter((p) => crewMembers?.has(p.employee.id)).map((p) => p.employee.id);
+  const condition = finderCondition(id, ctx.opts);
+  return ctx.people.filter((p) => matches(condition, p, ctx.opts)).map((p) => p.employee.id);
+}
+
 export function finderResult(id: FinderId, ctx: Context, opts: { withIds?: boolean; crewMembers?: Set<EmployeeId> } = {}): FinderResult {
   const condition = finderCondition(id, ctx.opts);
-  const ids =
-    id === 'carpoolPotential'
-      ? ctx.people.filter((p) => opts.crewMembers?.has(p.employee.id)).map((p) => p.employee.id)
-      : ctx.people.filter((p) => matches(condition, p, ctx.opts)).map((p) => p.employee.id);
+  const ids = finderPicks(id, ctx, opts.crewMembers);
   const show = (opts.withIds ?? true) && ids.length >= ctx.settings.privacyThreshold;
   return { id, name: FINDER_NAMES[id], condition, count: ids.length, employeeIds: show ? ids : [] };
 }

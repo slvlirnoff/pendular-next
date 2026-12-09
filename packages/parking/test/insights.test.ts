@@ -217,7 +217,7 @@ describe('aggregates', () => {
     const v = insightsView('hq', input(people, recs));
     expect(v.within.pt).toEqual({ m30: 33.3, m45: 33.3, m60: 66.7 });
     expect(v.cells).toHaveLength(1);
-    expect(v.cells[0]).toMatchObject({ people: 2, bySegment: { goodPt: 2, cycling: 0, noAlternative: 0 }, sizeM: 100, e: 2538050, n: 1160050 });
+    expect(v.cells[0]).toMatchObject({ people: 2, bySegment: { goodPt: 2, cycling: 0, noAlternative: 0 }, sizeM: 100, byFinder: expect.objectContaining({ badPt: 2 }), e: 2538050, n: 1160050 });
   });
 });
 

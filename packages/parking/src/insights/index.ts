@@ -10,7 +10,7 @@ import type { CarpoolCorridor, FinderResult, InsightsView, ModalSplitView, Scope
 import type { EmployeeId, FinderId, SiteId } from '../types.js';
 import { homeCells, ratioBy, sitePeople, withinShares } from './aggregates.js';
 import { carpoolCrews, corridorsOf, type Crew } from './carpool.js';
-import { FINDER_IDS, finderResult } from './finders.js';
+import { FINDER_IDS, finderPicks, finderResult } from './finders.js';
 import { modalSplitView } from './modalSplit.js';
 import { buildContext, type Context, type InsightsInput } from './people.js';
 import { scope3Csv as toCsv, scope3Rows } from './scope3.js';
@@ -62,11 +62,12 @@ export function insightsView(siteId: SiteId, input: InsightsInput, opts: { withI
   const th = ctx.settings.privacyThreshold;
   const crews = carpoolCrews(ctx);
   const members = crewSet(crews);
+  const picks = new Map(FINDER_IDS.map((id) => [id, new Set(finderPicks(id, ctx, members))]));
   return {
     siteId,
     within: withinShares(people),
     ptCarRatioByDepartment: ratioBy(people, (p) => p.employee.department, th).map((x) => ({ department: x.key, ratio: x.ratio, people: x.people })),
-    cells: homeCells(people, th),
+    cells: homeCells(people, th, picks),
     finders: FINDER_IDS.map((id) => finderResult(id, ctx, { withIds: opts.withIds, crewMembers: members })),
     carpool: corridorsOf(ctx, crews),
     shuttles: shuttles(ctx),
