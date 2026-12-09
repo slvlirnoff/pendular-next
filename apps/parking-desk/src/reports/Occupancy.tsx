@@ -1,49 +1,255 @@
-import { ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { useMemo, useState } from 'react';
+import type { DayPart, OccupancyCell } from '@pareto/parking';
+import type { GateRow } from '@pareto/parking/contract';
+import { ScreenHead, Show, useRoute } from '@pareto/parking-ui';
+import { LOCALE, useRt } from './i18n.js';
+import { addDays, BLUE_RAMP, measure, mondayOf, shadeStep, summarize, type OccupancyMeasure } from './model.js';
+import { CardHead, CsvButton, Field, Toggle, useTip } from './parts.js';
 
-/** A7: per pool and day, used vs capacity. W5 builds the calendar by half day and the gate list. */
+/** A7: per car park and pool, used, released and free by day and half day; the gate list for the day. */
 export function Occupancy() {
-  const { t } = useI18n();
-  const res = useRoute('GET /api/occupancy', { query: { carParkId: 'lhq-garage', from: '2026-12-07', to: '2026-12-11' } });
+  const clock = useRoute('GET /api/demo/clock', {});
+  const company = useRoute('GET /api/company', {});
+  return <Show res={clock}>{(c) => <Show res={company}>{(co) => <OccupancyView today={c.now.slice(0, 10)} carParks={co.carParks} pools={co.pools} />}</Show>}</Show>;
+}
+
+type Pools = { id: string; carParkId: string; category: string; spaces: number }[];
+
+function OccupancyView({ today, carParks, pools }: { today: string; carParks: { id: string; name: string }[]; pools: Pools }) {
+  const { t, lang } = useRt();
+  const [carParkId, setCarPark] = useState(carParks[0]?.id ?? '');
+  const [week, setWeek] = useState(mondayOf(today));
+  const [view, setView] = useState<OccupancyMeasure>('used');
+  const [part, setPart] = useState<DayPart>('full');
+  const res = useRoute('GET /api/occupancy', { query: { carParkId, from: week, to: addDays(week, 4) } });
+  const last4 = useRoute('GET /api/occupancy', { query: { carParkId, from: addDays(mondayOf(today), -28), to: addDays(today, -1) } });
+  const cp = carParks.find((x) => x.id === carParkId);
+  const fmtDay = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00Z`).toLocaleDateString(LOCALE[lang], { timeZone: 'UTC', ...o });
+
   return (
-    <Show res={res}>
-      {(v) => {
-        const days = [...new Set(v.cells.map((c) => c.date))];
-        const pools = [...new Set(v.cells.map((c) => c.poolId))];
-        return (
-          <>
-            <ScreenHead id="A7" title={t('d.occupancy.title')} sub={`${v.carParkId} · ${v.from} to ${v.to}`} owner="W5" />
-            <section className="pd-card" style={{ padding: 0 }}>
-              <table className="pd-table">
-                <thead>
-                  <tr>
-                    <th>Pool</th>
-                    {days.map((d) => (
-                      <th key={d} className="num">
-                        {d.slice(5)}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {pools.map((p) => (
-                    <tr key={p}>
-                      <td>{p}</td>
-                      {days.map((d) => {
-                        const c = v.cells.find((x) => x.poolId === p && x.date === d)!;
-                        return (
-                          <td key={d} className="num">
-                            {c.granted + c.booked} / {c.capacity}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          </>
-        );
-      }}
-    </Show>
+    <>
+      <div className="rp-head">
+        <ScreenHead id="A7" title={t('d.occupancy.title')} sub={t('r.occ.sub', { carPark: cp?.name ?? carParkId, week: fmtDay(week, { day: 'numeric', month: 'long', year: 'numeric' }) })} />
+        <div className="rp-filters">
+          <Field label={t('r.occ.carPark')}>
+            <select className="pd-select" value={carParkId} onChange={(e) => setCarPark(e.target.value)}>
+              {carParks.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <span className="rp-weeknav">
+            <button type="button" className="pd-btn" aria-label={t('r.occ.prev')} title={t('r.occ.prev')} onClick={() => setWeek(addDays(week, -7))}>
+              ‹
+            </button>
+            <button type="button" className="pd-btn" onClick={() => setWeek(mondayOf(today))} disabled={week === mondayOf(today)}>
+              {t('r.occ.today')}
+            </button>
+            <button type="button" className="pd-btn" aria-label={t('r.occ.next')} title={t('r.occ.next')} onClick={() => setWeek(addDays(week, 7))}>
+              ›
+            </button>
+          </span>
+          <Toggle<OccupancyMeasure> label={t('r.occ.pool')} value={view} onChange={setView} options={(['used', 'released', 'free'] as const).map((v) => ({ v, label: t(`r.occ.${v}`) }))} />
+          <Toggle<DayPart> label={t('r.part.full')} value={part} onChange={setPart} options={(['full', 'am', 'pm'] as const).map((v) => ({ v, label: t(`r.part.${v}`) }))} />
+        </div>
+      </div>
+
+      <Show res={res}>{(v) => <Grid cells={v.cells} pools={pools.filter((p) => p.carParkId === carParkId)} view={view} part={part} today={today} fmtDay={fmtDay} />}</Show>
+
+      <div className="rp-row">
+        <Gate carParkId={carParkId} date={today} fmtDay={fmtDay} />
+        <section className="pd-card rp-side">
+          <CardHead title={t('r.occ.last4')} />
+          <Show res={last4}>
+            {(v) => {
+              const s = summarize(v.cells);
+              return (
+                <dl className="rp-dl">
+                  <dt>{t('r.occ.avg')}</dt>
+                  <dd>{s.avgPct}%</dd>
+                  <dt>{t('r.occ.peak')}</dt>
+                  <dd>{s.peak ? `${fmtDay(s.peak.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${s.peak.pct}%` : '–'}</dd>
+                  <dt>{t('r.occ.releasedDays')}</dt>
+                  <dd>{s.released}</dd>
+                  <dt>{t('r.occ.fullDays')}</dt>
+                  <dd>{s.fullDays}</dd>
+                </dl>
+              );
+            }}
+          </Show>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Grid({
+  cells,
+  pools,
+  view,
+  part,
+  today,
+  fmtDay,
+}: {
+  cells: OccupancyCell[];
+  pools: Pools;
+  view: OccupancyMeasure;
+  part: DayPart;
+  today: string;
+  fmtDay(d: string, o: Intl.DateTimeFormatOptions): string;
+}) {
+  const { t } = useRt();
+  const { tip, on } = useTip();
+  const hasHalf = cells.some((c) => c.part !== 'full');
+  // Until the engine gives half days, the full day stands for both.
+  const shown = cells.filter((c) => c.part === (hasHalf ? part : 'full'));
+  const days = [...new Set(shown.map((c) => c.date))].sort();
+  const totals = days.map((d) => {
+    const cs = shown.filter((c) => c.date === d);
+    return { used: cs.reduce((a, c) => a + measure(c, view), 0), cap: cs.reduce((a, c) => a + c.capacity, 0) };
+  });
+  return (
+    <section className="pd-card" style={{ padding: 0, overflow: 'hidden' }}>
+      <div style={{ overflowX: 'auto' }}>
+        <table className="pd-table rp-heat">
+          <thead>
+            <tr>
+              <th>{t('r.occ.pool')}</th>
+              {days.map((d) => (
+                <th key={d} className="num" aria-current={d === today ? 'date' : undefined}>
+                  {fmtDay(d, { weekday: 'short', day: 'numeric' })}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {pools.map((p) => (
+              <tr key={p.id}>
+                <td className="rp-pool">
+                  {t(`r.pool.${p.category}`)} <span className="pd-k">({p.spaces})</span>
+                </td>
+                {days.map((d) => {
+                  const c = shown.find((x) => x.poolId === p.id && x.date === d);
+                  if (!c)
+                    return (
+                      <td key={d} className="num">
+                        –
+                      </td>
+                    );
+                  const val = measure(c, view);
+                  const step = view === 'used' && c.capacity ? shadeStep(val / c.capacity) : -1;
+                  const text = t('r.occ.cell', {
+                    pool: t(`r.pool.${p.category}`),
+                    date: fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }),
+                    used: c.granted + c.booked,
+                    cap: c.capacity,
+                    granted: c.granted,
+                    booked: c.booked,
+                    released: c.released,
+                    free: c.free,
+                  });
+                  return (
+                    <td
+                      key={d}
+                      className="num rp-cell"
+                      tabIndex={0}
+                      aria-label={text}
+                      style={step >= 0 ? { background: BLUE_RAMP[step], color: step >= 4 ? '#fff' : undefined } : undefined}
+                      {...on(text)}
+                    >
+                      {val}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+            <tr className="rp-total">
+              <td>{t('r.occ.all')}</td>
+              {totals.map((x, i) => (
+                <td key={days[i]} className="num">
+                  {x.used} <span className="pd-k">/ {x.cap}</span>
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="rp-foot pd-k">
+        {t(`r.occ.note.${view}`)}
+        {!hasHalf && part !== 'full' ? <> · {t('r.occ.noHalf')}</> : null}
+        {view === 'used' ? (
+          <span className="rp-ramp" aria-hidden="true">
+            {['<60%', '60%', '70%', '85%', '97%'].map((l, i) => (
+              <span key={l}>
+                <span className="rp-sw" style={{ background: i === 0 ? '#fff' : BLUE_RAMP[[1, 2, 4, 5][i - 1]!], border: '1px solid var(--border)' }} />
+                {l}
+              </span>
+            ))}
+          </span>
+        ) : null}
+      </div>
+      {tip}
+    </section>
+  );
+}
+
+function Gate({ carParkId, date, fmtDay }: { carParkId: string; date: string; fmtDay(d: string, o: Intl.DateTimeFormatOptions): string }) {
+  const { t } = useRt();
+  const [q, setQ] = useState('');
+  const res = useRoute('GET /api/occupancy/gate', { query: { carParkId, date } });
+  return (
+    <section className="pd-card rp-main" style={{ padding: 0 }}>
+      <div className="rp-cardhead" style={{ padding: '14px 16px 8px' }}>
+        <h2>{t('r.occ.gate', { date: fmtDay(date, { weekday: 'long', day: 'numeric', month: 'long' }) })}</h2>
+        <input className="pd-select" type="search" placeholder={t('r.occ.filter')} aria-label={t('r.occ.filter')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <CsvButton route="GET /api/exports/access.csv" args={{ query: { carParkId, date } }} file={`access-${carParkId}-${date}.csv`}>
+          {t('r.occ.gateExport')}
+        </CsvButton>
+      </div>
+      <Show res={res}>{(g) => <GateTable rows={g.rows} q={q} />}</Show>
+    </section>
+  );
+}
+
+const WHY_ORDER: GateRow['why'][] = ['reducedMobility', 'visitor', 'booking', 'carpool', 'permit'];
+
+function GateTable({ rows, q }: { rows: GateRow[]; q: string }) {
+  const { t } = useRt();
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return rows
+      .filter((r) => !s || `${r.name} ${r.plate ?? ''} ${r.visitor ?? ''} ${r.space ?? ''}`.toLowerCase().includes(s))
+      .sort((a, b) => WHY_ORDER.indexOf(a.why) - WHY_ORDER.indexOf(b.why) || (a.space ?? 'zz').localeCompare(b.space ?? 'zz') || a.name.localeCompare(b.name));
+  }, [rows, q]);
+  return (
+    <>
+      <div className="rp-scroll">
+        <table className="pd-table">
+          <thead>
+            <tr>
+              <th>{t('r.occ.space')}</th>
+              <th>{t('r.occ.who')}</th>
+              <th>{t('r.occ.plate')}</th>
+              <th>{t('r.occ.why')}</th>
+              <th>{t('r.occ.when')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r, i) => (
+              <tr key={`${r.employeeId}-${r.why}-${i}`}>
+                <td>{r.space ?? '–'}</td>
+                <td>{r.visitor ? `${r.visitor} · ${t('r.occ.visitorOf', { name: r.name })}` : r.name}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{r.plate ?? '–'}</td>
+                <td>{t(`r.why.${r.why}`)}</td>
+                <td>{t(`r.part.${r.part}`)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="rp-foot pd-k">{t('r.occ.rows', { n: shown.length })}</div>
+    </>
   );
 }

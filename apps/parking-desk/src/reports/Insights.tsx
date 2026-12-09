@@ -1,22 +1,268 @@
-import { ScreenHead, Show, Stat, useI18n, useRoute } from '@pareto/parking-ui';
+import { useState } from 'react';
+import type { CompanySettings, FinderId, Site } from '@pareto/parking';
+import type { InsightsView, SaveFinderBody } from '@pareto/parking/contract';
+import { formatChf, href, ScreenHead, Show, useApi, useRoute } from '@pareto/parking-ui';
+import { useRt } from './i18n.js';
+import { InsightsMap } from './InsightsMap.js';
+import { BLUE_RAMP, LAYER_BOUNDS, SEGMENT_COLOR, type PrismLayer } from './model.js';
+import { CardHead, Field, Swatch, Toggle } from './parts.js';
 
-/** A9: finders and reach shares. W5 builds the MapLibre map with Prism's hectare layers, carpool and shuttle cards. */
+/** The finder asked for in the address ("#/insights/lausanne-hq?finder=couldSwitch"), from A10's gap link. */
+function finderFromHash(): FinderId | null {
+  const q = location.hash.split('?')[1];
+  return (q ? (new URLSearchParams(q).get('finder') as FinderId | null) : null) ?? null;
+}
+
+/** A9: where the staff live against Prism's reach of the site, the finders, carpool and shuttles. */
 export function Insights({ siteId }: { siteId: string }) {
-  const { t, l } = useI18n();
-  const res = useRoute('GET /api/insights/:siteId', { params: { siteId } });
+  const company = useRoute('GET /api/company', {});
+  return <Show res={company}>{(co) => <InsightsScreen siteId={siteId} sites={co.sites} settings={co.company.settings} />}</Show>;
+}
+
+function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Site[]; settings: CompanySettings }) {
+  const { t, l } = useRt();
+  const site = sites.find((s) => s.id === siteId) ?? sites[0]!;
+  const res = useRoute('GET /api/insights/:siteId', { params: { siteId: site.id } });
+  const hect = useRoute('GET /api/insights/:siteId/hectares', { params: { siteId: site.id } });
+  const [finder, setFinder] = useState<FinderId | null>(finderFromHash);
+  const [layer, setLayer] = useState<PrismLayer>('pt');
+  const k = settings.privacyThreshold;
   return (
     <Show res={res}>
-      {(v) => (
-        <>
-          <ScreenHead id="A9" title={t('d.insights.title')} sub={`${siteId} · PT within 45 min: ${v.within.pt.m45}% · ${v.cells.length} map cells`} owner="W5" />
-          <div className="pd-stats">
-            {v.finders.map((f) => (
-              <Stat key={f.id} label={l(f.name)} value={f.count} />
-            ))}
-          </div>
-          {v.provisional ? <p className="pd-banner">Carpool crews and shuttles come with the insights compute (W7).</p> : null}
-        </>
-      )}
+      {(v) => {
+        const sel = v.finders.find((f) => f.id === finder) ?? null;
+        const onMap = v.cells.reduce((a, c) => a + c.people, 0);
+        return (
+          <>
+            <div className="rp-head">
+              <ScreenHead id="A9" title={t('d.insights.title')} sub={t('r.ins.sub', { site: site.name, n: onMap, k })} />
+              <div className="rp-filters">
+                <Field label={t('r.site')}>
+                  <select className="pd-select" value={site.id} onChange={(e) => (location.hash = href('insights', e.target.value))}>
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <SaveButtons siteId={site.id} finder={sel} k={k} />
+              </div>
+            </div>
+            {v.provisional ? <p className="pd-banner">{t('r.provisional')}</p> : null}
+
+            <div className="rp-row">
+              <section className="pd-card rp-finders" aria-label={t('r.ins.finders')}>
+                <h2>{t('r.ins.finders')}</h2>
+                <FinderButton active={finder === null} onClick={() => setFinder(null)} name={t('r.ins.mapAll')} count={onMap} />
+                {v.finders.map((f) => (
+                  <FinderButton
+                    key={f.id}
+                    active={finder === f.id}
+                    onClick={() => setFinder(f.id)}
+                    name={f.name}
+                    count={f.count}
+                    rule={t(`r.finder.${f.id}`) === `r.finder.${f.id}` ? ruleText(f.condition) : t(`r.finder.${f.id}`)}
+                  />
+                ))}
+              </section>
+              <section className="pd-card rp-mapcard">
+                <div className="rp-cardhead">
+                  <h2>{sel ? t('r.ins.mapTitle', { finder: l(sel.name), n: sel.count }) : t('r.ins.mapAll')}</h2>
+                  <Toggle<PrismLayer>
+                    label={t('r.ins.layer')}
+                    value={layer}
+                    onChange={setLayer}
+                    options={(['none', 'pt', 'ratio', 'parkRail', 'ebike'] as const).map((x) => ({ v: x, label: t(`r.ins.layer.${x}`) }))}
+                  />
+                </div>
+                <Show res={hect}>{(h) => <InsightsMap site={site} cells={v.cells} finder={finder} hectares={h} layer={layer} />}</Show>
+                <div className="rp-legend">
+                  {(Object.keys(SEGMENT_COLOR) as (keyof typeof SEGMENT_COLOR)[]).map((s) => (
+                    <Swatch key={s} color={SEGMENT_COLOR[s]}>
+                      {t(`r.seg.${s}`)}
+                    </Swatch>
+                  ))}
+                  {finder ? <span className="pd-k">{t('r.ins.faded')}</span> : null}
+                  {layer !== 'none' ? <LayerLegend layer={layer} /> : null}
+                </div>
+              </section>
+            </div>
+
+            <div className="rp-grid3">
+              <Carpool v={v} settings={settings} />
+              <Shuttles v={v} settings={settings} />
+              <Reach v={v} k={k} />
+            </div>
+          </>
+        );
+      }}
     </Show>
+  );
+}
+
+function FinderButton({ active, onClick, name, count, rule }: { active: boolean; onClick(): void; name: string | { fr: string }; count: number; rule?: string }) {
+  const { l } = useRt();
+  return (
+    <button type="button" className="rp-finder" aria-pressed={active} onClick={onClick}>
+      <span className="rp-finder-top">
+        <span>{typeof name === 'string' ? name : l(name as never)}</span>
+        <b>{count}</b>
+      </span>
+      {rule ? <span className="pd-k">{rule}</span> : null}
+    </button>
+  );
+}
+
+/** A finder's condition in short words ("ptCarRatio ≥ 2 or ptMin > 60"). */
+function ruleText(c: unknown): string {
+  const ops: Record<string, string> = { gte: '≥', gt: '>', lte: '≤', lt: '<', eq: '=', isTrue: '', isFalse: 'no' };
+  const go = (x: unknown): string => {
+    const o = x as { all?: unknown[]; any?: unknown[]; field?: string; op?: string; value?: unknown };
+    if (o.all) return o.all.map(go).join(' and ');
+    if (o.any) return o.any.map(go).join(' or ');
+    if (o.field) return `${o.op === 'isFalse' ? 'not ' : ''}${o.field}${o.op && ops[o.op] ? ` ${ops[o.op]} ${String(o.value ?? '')}` : ''}`.trim();
+    return '';
+  };
+  return go(c);
+}
+
+function SaveButtons({ siteId, finder, k }: { siteId: string; finder: InsightsView['finders'][number] | null; k: number }) {
+  const { t, l } = useRt();
+  const { client } = useApi();
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = async (as: SaveFinderBody['as']) => {
+    if (!finder) return;
+    try {
+      const r = await client.call('POST /api/insights/finders/:id/save', { params: { id: finder.id }, query: { siteId }, body: { as, name: finder.name } });
+      setMsg(r.campaign ? t('r.ins.campaign', { n: r.campaign.employeeIds.length || finder.employeeIds.length }) : t('r.ins.saved', { name: l(r.rule?.name) }));
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  const hidden = finder && finder.employeeIds.length === 0 && finder.count > 0;
+  return (
+    <span className="rp-save">
+      <button type="button" className="pd-btn" disabled={!finder} onClick={() => save('tierRule')}>
+        {t('r.ins.saveTier')}
+      </button>
+      <button type="button" className="pd-btn pri" disabled={!finder || !!hidden || finder.count === 0} title={hidden ? t('r.ins.hidden', { k }) : undefined} onClick={() => save('campaignList')}>
+        {t('r.ins.saveCampaign', { n: finder?.employeeIds.length ?? 0 })}
+      </button>
+      {msg ? (
+        <span className="pd-k" role="status">
+          {msg}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function LayerLegend({ layer }: { layer: Exclude<PrismLayer, 'none'> }) {
+  const b = LAYER_BOUNDS[layer];
+  const unit = layer === 'ratio' ? '×' : ' min';
+  return (
+    <span className="rp-ramp">
+      {b.map((x, i) => (
+        <span key={i}>
+          <span className="rp-sw" style={{ background: BLUE_RAMP[i + 1], opacity: 0.6 }} />
+          {x === Infinity ? `> ${b[i - 1]}${unit}` : `≤ ${x}${unit}`}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Carpool({ v, settings }: { v: InsightsView; settings: CompanySettings }) {
+  const { t } = useRt();
+  const crews = v.carpool.reduce((a, c) => a + c.crews.length, 0);
+  const freed = v.carpool.reduce((a, c) => a + c.spacesFreed, 0);
+  return (
+    <section className="pd-card rp-list">
+      <CardHead title={v.carpool.length ? `${t('r.ins.carpool')}: ${t('r.ins.crews', { n: crews })}, ${t('r.ins.freed', { n: freed })}` : t('r.ins.carpool')} />
+      <span className="pd-k">{t('r.ins.carpoolSub', { min: settings.carpool.maxDetourMin, pct: settings.carpool.maxDetourPct, win: settings.carpool.arrivalWindowMin })}</span>
+      {v.carpool.length === 0 ? <p className="pd-k rp-empty">{t('r.ins.empty')}</p> : null}
+      {v.carpool.map((c) => (
+        <div key={c.id} className="rp-li">
+          <span>{c.name}</span>
+          <b>{t('r.ins.crews', { n: c.crews.length })}</b>
+          <span className="pd-k">
+            {t('r.people', { n: c.people })} · {t('r.ins.freed', { n: c.spacesFreed })}
+          </span>
+        </div>
+      ))}
+      {v.carpool.length ? (
+        <button type="button" className="pd-btn" style={{ alignSelf: 'flex-start' }} disabled title="E3 carpool invitations (W6)">
+          {t('r.ins.invite')}
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+function Shuttles({ v, settings }: { v: InsightsView; settings: CompanySettings }) {
+  const { t, lang } = useRt();
+  return (
+    <section className="pd-card rp-list">
+      <CardHead title={t('r.ins.shuttles')} />
+      <span className="pd-k">{t('r.ins.shuttlesSub', { n: settings.shuttle.minPeople, win: settings.shuttle.windowMin })}</span>
+      {v.shuttles.length === 0 ? <p className="pd-k rp-empty">{t('r.ins.empty')}</p> : null}
+      {v.shuttles.map((s) => (
+        <div key={s.id} className="rp-li">
+          <span>
+            <b>{s.name}</b>
+          </span>
+          <span>{t('r.people', { n: s.people })}</span>
+          <span className="pd-k">
+            {t(`r.ins.shuttle.${s.kind}`)}, {s.window.from} to {s.window.to} · {t('r.ins.perYear', { chf: formatChf(s.yearlyCostChf, lang) })} · {t('r.ins.freed', { n: s.spacesFreed })}
+          </span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Reach({ v, k }: { v: InsightsView; k: number }) {
+  const { t } = useRt();
+  const shown = v.ptCarRatioByDepartment.filter((d) => d.people >= k).sort((a, b) => b.ratio - a.ratio);
+  const hidden = v.ptCarRatioByDepartment.length - shown.length;
+  const max = Math.max(2, ...shown.map((d) => d.ratio));
+  return (
+    <section className="pd-card rp-list">
+      <CardHead title={t('r.ins.reach')} note={t('r.ins.reachSub')} />
+      <table className="pd-table rp-compact">
+        <thead>
+          <tr>
+            <th />
+            <th className="num">30 min</th>
+            <th className="num">45 min</th>
+            <th className="num">60 min</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(['pt', 'bike', 'car'] as const).map((m) => (
+            <tr key={m}>
+              <td>{t(m === 'bike' ? 'r.seg.cycling' : `r.mode.${m}`)}</td>
+              <td className="num">{Math.round(v.within[m].m30)}%</td>
+              <td className="num">{Math.round(v.within[m].m45)}%</td>
+              <td className="num">{Math.round(v.within[m].m60)}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3 className="rp-h3">{t('r.ins.ratioByDept')}</h3>
+      <div className="rp-bars">
+        {shown.map((d) => (
+          <div key={d.department} className="rp-barrow" title={t('r.people', { n: d.people })}>
+            <span>{d.department}</span>
+            <span className="pd-bar">
+              <span style={{ width: `${(d.ratio / max) * 100}%`, background: 'var(--accent)' }} />
+            </span>
+            <span className="num">{d.ratio.toFixed(2)}×</span>
+          </div>
+        ))}
+      </div>
+      {hidden ? <span className="pd-k">{t('r.ins.ratioHidden', { n: hidden, k })}</span> : null}
+    </section>
   );
 }
