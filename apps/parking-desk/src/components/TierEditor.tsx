@@ -1,5 +1,7 @@
 import type { RankKey, RoundPolicy, SpacePool, Tier } from '@pareto/parking';
+import type { EligibilityCount } from '@pareto/parking/contract';
 import { useI18n } from '@pareto/parking-ui';
+import { fmtNum } from '../lib/format.js';
 import { FIELDS_BY_FAMILY, FIELD_META, fieldLabel, ruleWords } from '../lib/rules.js';
 import { addTier, moveTier, newTier, removeTier, replaceTier, setCap, setRank, tierSentences, updateTier } from '../lib/tiers.js';
 import { RulesBuilder, type EnumOptions } from './RulesBuilder.js';
@@ -18,7 +20,10 @@ export function TierEditor({
   poolName,
   enums,
   readOnly,
+  counts = [],
 }: {
+  /** Per tier: how many employees pass its rules, and each rule (the round screen asks the API). */
+  counts?: (EligibilityCount | null)[];
   policy: RoundPolicy;
   onChange(p: RoundPolicy): void;
   pools: SpacePool[];
@@ -45,6 +50,11 @@ export function TierEditor({
               ) : (
                 <input className="dk-input" style={{ flex: '1 1 220px', fontWeight: 600 }} aria-label={t('d.tiers.name')} value={tier.name[lang] ?? tier.name.fr} onChange={(e) => set({ name: { ...tier.name, [lang]: e.target.value, fr: lang === 'fr' || !tier.name.fr ? e.target.value : tier.name.fr } })} />
               )}
+              {counts[i] ? (
+                <span className="pd-k" title={t('d.tiers.passTitle')} style={{ fontWeight: 600 }}>
+                  {t('d.tiers.passAll', { n: fmtNum(counts[i]!.eligible, lang), of: fmtNum(counts[i]!.employees, lang) })}
+                </span>
+              ) : null}
               {readOnly ? null : (
                 <span style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
                   <button type="button" className="pd-btn dk-icon" aria-label={t('d.tiers.up')} title={t('d.tiers.up')} disabled={i === 0} onClick={() => onChange(moveTier(policy, i, -1))}>
@@ -67,7 +77,7 @@ export function TierEditor({
             {readOnly ? null : (
               <div className="dk-form">
                 <span className="pd-k">{t('d.tiers.who')}</span>
-                <RulesBuilder value={tier.who} onChange={(c) => set({ who: c ?? { all: [] } })} enums={enums} label={t('d.tiers.who')} />
+                <RulesBuilder value={tier.who} onChange={(c) => set({ who: c ?? { all: [] } })} enums={enums} label={t('d.tiers.who')} {...(counts[i] ? { counts: counts[i]!.perRule } : {})} />
 
                 <span className="pd-k">{t('d.tiers.ranked')}</span>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -160,3 +170,4 @@ export function TierEditor({
     </div>
   );
 }
+

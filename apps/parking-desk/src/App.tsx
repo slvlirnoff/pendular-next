@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { href, LangSwitch, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { useAction } from './lib/data.js';
-import { fmtDateTime } from './lib/format.js';
+import { fmtDate, fmtDateTime } from './lib/format.js';
 import { Inbox } from './screens/Inbox.js';
 import { RequestDetail } from './screens/RequestDetail.js';
 import { Rounds } from './screens/Rounds.js';
@@ -102,7 +102,7 @@ function Clock() {
                 {t('d.clockRound')}
               </button>
               <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => move(at(next.toISOString().slice(0, 10), '07:30'))}>
-                {t('d.clockNext')}
+                {t('d.clockNext', { day: fmtDate(next.toISOString().slice(0, 10), lang, 0) })}
               </button>
               <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => run('POST /api/demo/reset', {}).then(() => setRan(null))}>
                 {t('d.clockReset')}

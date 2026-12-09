@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Placement, Round, RoundDiff, RoundOverride, RoundPolicy, Tier, TierResult } from '@pareto/parking';
-import type { RoundSummary, Simulation } from '@pareto/parking/contract';
-import { href, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { outcomeCounts, type EligibilityCount, type PrepublishCheck, type PrepublishItem, type RoundSummary, type Simulation } from '@pareto/parking/contract';
+import { href, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { TierEditor } from '../components/TierEditor.js';
 import { useAction, useCompany, poolNamer, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtDate, fmtDateTime, fmtNum } from '../lib/format.js';
-import { conditionSentence, rankSentence } from '../lib/rules.js';
+import { conditionSentence, fieldLabel, rankSentence } from '../lib/rules.js';
 import { capSentence, visibleRanks } from '../lib/tiers.js';
 
 /** Tier colours in the "where the spaces go" bar: one blue family, darkest first. */
@@ -93,7 +93,8 @@ function RoundView({ id }: { id: string }) {
 function RoundBody({ round }: { round: Round }) {
   const { t, l, lang } = useI18n();
   const company = useCompany();
-  const { names, departments } = useStaff();
+  const { departments } = useStaff();
+  const names = useAllNames();
   const enums = useRuleEnums(company, departments);
   const readOnly = useReadOnly();
   const { run, busy, error } = useAction();
@@ -104,12 +105,19 @@ function RoundBody({ round }: { round: Round }) {
   const [draft, setDraft] = useState<RoundPolicy>(round.policy);
   const [sel, setSel] = useState<number>(() => Math.max(0, round.result?.tiers.findIndex((x) => x.cutOffRank !== null) ?? 0));
   const [compare, setCompare] = useState<RoundDiff | null>(null);
-  const [confirm, setConfirm] = useState(false);
+  const [check, setCheck] = useState<PrepublishCheck | null>(null);
+  const [anyway, setAnyway] = useState(false);
+  const published = round.status === 'published';
+  const daily = round.kind === 'daily';
   useEffect(() => {
     if (!editing) setDraft(round.policy);
   }, [round.policy, editing]);
   // The round changed on the server (tiers saved, override, publish): the simulation shown is stale.
-  useEffect(() => setSim(null), [round]);
+  useEffect(() => {
+    setSim(null);
+    setCheck(null);
+    if (round.status === 'published') setEditing(false);
+  }, [round]);
 
   const shown: Round = sim?.round ?? round;
   const result = shown.result;
@@ -119,13 +127,37 @@ function RoundBody({ round }: { round: Round }) {
   const requests = result ? result.tiers.reduce((a, x) => a + x.candidates, 0) : null;
   const granted = result ? result.tiers.reduce((a, x) => a + x.granted, 0) : 0;
   const ownPoolIds = new Set(Object.keys(result?.ownPools ?? {}));
+  const tierCounts = useTierCounts(draft, editing, [...new Set(carParks.map((c) => (c as { siteId?: string }).siteId).filter((x): x is string => !!x))]);
   const ownGranted = Object.values(result?.ownPools ?? {}).reduce((a, n) => a + n, 0);
 
   const simulate = async (body: { capacity?: number; policy?: RoundPolicy }) => {
     const s = await run('POST /api/rounds/:id/simulate', { params: { id: round.id }, body: { ...body, overrides: round.overrides } }, { refresh: false });
     if (s) {
       setSim(s);
-      setCompare(s.diff);
+      setCompare(s.diff ?? { changed: [], summary: { fr: t('d.rounds.firstRun'), en: t('d.rounds.firstRun') } });
+    }
+    return s;
+  };
+  /** Publish step 1: the result on screen must name a simulation (an old stored run is run again), then the check. */
+  const preparePublish = async () => {
+    setAnyway(false);
+    if (!result?.simulationId) {
+      const s = await simulate({ capacity: shown.capacity, ...(editing ? { policy: draft } : {}) });
+      if (!s) return;
+    }
+    const c = await run('GET /api/rounds/:id/prepublish', { params: { id: round.id } }, { refresh: false });
+    if (c) setCheck(c);
+  };
+  const publish = async () => {
+    const target = sim?.round ?? round;
+    const r = await run('POST /api/rounds/:id/publish', {
+      params: { id: round.id },
+      body: { simulationId: target.result!.simulationId!, capacity: target.capacity, policy: target.policy, overrides: target.overrides, confirmOpenItems: anyway },
+    });
+    if (r) {
+      setCheck(null);
+      setSim(null);
+      setCompare(null);
     }
   };
   const capacity = Number(capInput) || round.capacity;
@@ -162,39 +194,33 @@ function RoundBody({ round }: { round: Round }) {
             className="pd-btn"
             disabled={busy}
             onClick={async () => {
-              const d = await run('GET /api/rounds/:id/compare', { params: { id: round.id }, query: { with: round.status === 'published' ? 'published' : 'previous' } }, { refresh: false });
+              // A simulation on screen compares with the stored run (B3-02); otherwise the run before it, or last year once published.
+              if (sim) return setCompare(sim.diff ?? { changed: [], summary: { fr: t('d.rounds.firstRun'), en: t('d.rounds.firstRun') } });
+              const d = await run('GET /api/rounds/:id/compare', { params: { id: round.id }, query: { with: published ? 'published' : 'previous' } }, { refresh: false });
               if (d) setCompare(d);
             }}
           >
             {t('d.rounds.compare')}
           </button>
-          {round.status === 'published' ? null : confirm ? (
-            <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <span className="pd-k">{t('d.rounds.publishSure', { n: granted })}</span>
-              <button
-                type="button"
-                className="pd-btn pri"
-                disabled={busy || readOnly}
-                onClick={async () => {
-                  await run('POST /api/rounds/:id/publish', { params: { id: round.id } });
-                  setConfirm(false);
-                  setSim(null);
-                }}
-              >
-                {t('d.rounds.publishYes')}
-              </button>
-              <button type="button" className="pd-btn" onClick={() => setConfirm(false)}>
-                {t('d.cancel')}
-              </button>
-            </span>
-          ) : (
-            <button type="button" className="pd-btn pri" disabled={busy || readOnly || !result} onClick={() => setConfirm(true)}>
+          {published || daily || check ? null : (
+            <button type="button" className="pd-btn pri" disabled={busy || readOnly} onClick={preparePublish}>
               {t('d.rounds.publish')}
             </button>
           )}
         </div>
       </header>
       {error ? <p className="pd-error">{error}</p> : null}
+
+      {published ? (
+        <section className="pd-card dk-note" role="status" style={{ borderLeft: '4px solid var(--success)' }}>
+          <b>{t('d.rounds.publishedBanner', { at: round.publishedAt ? fmtDateTime(round.publishedAt, lang) : '–' })}</b>
+          <div className="pd-k">{t(daily ? 'd.rounds.publishedDaily' : 'd.rounds.publishedNote')}</div>
+        </section>
+      ) : null}
+      {daily ? <DailyInfo round={round} shown={shown} /> : null}
+      {check && !published ? (
+        <PublishCheck check={check} result={result} names={names} anyway={anyway} setAnyway={setAnyway} busy={busy || readOnly} onPublish={publish} onCancel={() => setCheck(null)} simulated={!!sim} />
+      ) : null}
 
       {compare ? (
         <section className="pd-card dk-note" aria-live="polite">
@@ -217,7 +243,7 @@ function RoundBody({ round }: { round: Round }) {
         </section>
       ) : null}
 
-      {result ? <SpacesBar result={result} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} /> : <p className="pd-k">{t('d.rounds.noResult')}</p>}
+      {result ? <SpacesBar result={result} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily ? Math.max(0, result.capacity - shown.capacity) : 0} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
 
       {editing ? (
         <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -243,7 +269,7 @@ function RoundBody({ round }: { round: Round }) {
               </button>
             </span>
           </div>
-          <TierEditor policy={draft} onChange={setDraft} pools={pools} poolName={poolName} enums={enums} />
+          <TierEditor policy={draft} onChange={setDraft} pools={pools} poolName={poolName} enums={enums} counts={tierCounts} />
         </section>
       ) : null}
 
@@ -251,7 +277,7 @@ function RoundBody({ round }: { round: Round }) {
         <section className="pd-card" style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: 6 }} aria-label={t('d.rounds.tiers')}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
             <h2>{t('d.rounds.tiers')}</h2>
-            {editing || readOnly || round.status === 'published' ? null : (
+            {editing || readOnly || published ? null : (
               <button type="button" className="pd-btn" onClick={() => setEditing(true)}>
                 {t('d.rounds.editTiers')}
               </button>
@@ -267,7 +293,9 @@ function RoundBody({ round }: { round: Round }) {
                   <br />
                   <span className="pd-k">{conditionSentence(tier.who, lang, enumNames(enums))}</span>
                 </span>
-                <span style={{ whiteSpace: 'nowrap', fontWeight: 600, color: tr?.cutOffRank ? 'var(--accent)' : undefined }}>{tr ? t('d.rounds.ofN', { a: tr.granted, b: tr.candidates }) : '–'}</span>
+                <span style={{ whiteSpace: 'nowrap', fontWeight: 600, color: tr?.cutOffRank ? 'var(--accent)' : undefined }} title={result && (!tr || tr.granted === 0) ? emptyTierWhy(tier, tr ?? null, t) : undefined}>
+                  {tr ? t('d.rounds.ofN', { a: tr.granted, b: tr.candidates }) : result ? t('d.rounds.ofN', { a: 0, b: 0 }) : '–'}
+                </span>
               </button>
             );
           })}
@@ -280,6 +308,17 @@ function RoundBody({ round }: { round: Round }) {
             </span>
             <span style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{result ? t('d.rounds.people', { n: result.waitlist.length }) : '–'}</span>
           </button>
+          {result?.late?.length ? (
+            <button type="button" className="dk-tier-pick" aria-pressed={sel === policy.tiers.length + 1} onClick={() => setSel(policy.tiers.length + 1)}>
+              <span className="dk-num-badge">+</span>
+              <span style={{ flex: 1 }}>
+                <b>{t('d.rounds.late')}</b>
+                <br />
+                <span className="pd-k">{t('d.rounds.lateWho')}</span>
+              </span>
+              <span style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{t('d.rounds.people', { n: result.late.length })}</span>
+            </button>
+          ) : null}
           <span className="pd-k" style={{ marginTop: 6 }}>
             {t('d.rounds.fallNote')}
           </span>
@@ -290,11 +329,13 @@ function RoundBody({ round }: { round: Round }) {
           tier={policy.tiers[sel] ?? null}
           index={sel}
           result={sel < policy.tiers.length ? (result?.tiers.find((x) => x.tierId === policy.tiers[sel]?.id) ?? null) : null}
-          waitlist={sel >= policy.tiers.length ? (result?.waitlist ?? []) : null}
+          waitlist={sel > policy.tiers.length ? (result?.late ?? []) : sel === policy.tiers.length ? (result?.waitlist ?? []) : null}
+          late={sel > policy.tiers.length}
           names={names}
           poolName={poolName}
           carParks={carParks}
-          readOnly={readOnly || round.status === 'published'}
+          readOnly={readOnly || published}
+          pools={pools}
           enumNames={enumNames(enums)}
           tierName={(tid) => {
             const k = policy.tiers.findIndex((x) => x.id === tid);
@@ -303,7 +344,7 @@ function RoundBody({ round }: { round: Round }) {
         />
       </div>
 
-      <Overrides round={round} names={names} readOnly={readOnly || round.status === 'published'} />
+      <Overrides round={round} names={names} readOnly={readOnly || published} />
     </>
   );
 }
@@ -318,7 +359,7 @@ function placementWords(p: Placement | null, t: (k: string, v?: Record<string, s
 }
 
 /** "Where the N spaces go": granted per tier from the round's capacity, then what is left. */
-function SpacesBar({ result, policy, ownPoolIds, ownGranted, poolName }: { result: NonNullable<Round['result']>; policy: RoundPolicy; ownPoolIds: Set<string>; ownGranted: number; poolName(id: string): string }) {
+function SpacesBar({ result, policy, ownPoolIds, ownGranted, poolName, released }: { result: NonNullable<Round['result']>; policy: RoundPolicy; ownPoolIds: Set<string>; ownGranted: number; poolName(id: string): string; released: number }) {
   const { t, l, lang } = useI18n();
   const parts = result.tiers
     .map((tr) => {
@@ -334,7 +375,9 @@ function SpacesBar({ result, policy, ownPoolIds, ownGranted, poolName }: { resul
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <b>{t('d.rounds.whereGo', { n: fmtNum(result.capacity, lang) })}</b>
         <span className="pd-k">
+          {released ? `${t('d.rounds.releasedNote', { pool: fmtNum(result.capacity - released, lang), n: released })} · ` : ''}
           {t('d.rounds.waitNote', { n: result.waitlist.length })}
+          {result.late?.length ? ` · ${t('d.rounds.lateNote', { n: result.late.length })}` : ''}
           {ownGranted ? ` · ${t('d.rounds.ownPools', { n: ownGranted, pools: [...ownPoolIds].map(poolName).join(', ') })}` : ''}
         </span>
       </div>
@@ -375,7 +418,11 @@ function TierDetail({
   readOnly,
   enumNames: en,
   tierName,
+  late,
+  pools,
 }: {
+  late?: boolean;
+  pools: { id: string; carParkId: string }[];
   round: Round;
   tier: Tier | null;
   index: number;
@@ -397,12 +444,16 @@ function TierDetail({
   const cutOff = result?.cutOffRank ?? null;
   const shownIdx = useMemo(() => visibleRanks(rows.length, cutOff, all), [rows.length, cutOff, all]);
   const overrideOf = new Map(round.overrides.map((o) => [o.employeeId, o]));
+  const poolCarPark = new Map(pools.map((p) => [p.id, p.carParkId]));
+  const carParkOf = (p: Placement) => p.carParkId ?? (p.poolId ? poolCarPark.get(p.poolId) : undefined);
+  const [open, setOpen] = useState<string | null>(null);
+  const replacing = pending ? overrideOf.get(pending.employeeId) : undefined;
   const keyCol = waitlist ? t('d.rounds.from') : tier?.grantAll ? t('d.rounds.key') : tier?.rankedBy[0] ? rankSentence([tier.rankedBy[0]], lang).split(';')[0]!.split(',')[0]! : t('d.rounds.key');
 
   return (
     <section className="pd-card" style={{ flex: '2 1 460px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }} aria-label={t('d.rounds.tierDetail')}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <h2>{tier ? `${index + 1} · ${l(tier.name)}` : t('d.rounds.waitlist')}</h2>
+        <h2>{tier ? `${index + 1} · ${l(tier.name)}` : late ? t('d.rounds.late') : t('d.rounds.waitlist')}</h2>
         <span className="pd-k">{result ? t('d.rounds.ofN', { a: result.granted, b: result.candidates }) : waitlist ? t('d.rounds.people', { n: waitlist.length }) : ''}</span>
       </div>
       {tier ? (
@@ -416,15 +467,20 @@ function TierDetail({
           <span className="pd-k">{t('d.tiers.pools')}</span>
           <span>{tier.poolIds.map(poolName).join(' → ') || '–'}</span>
         </div>
+      ) : late ? (
+        <p className="pd-k" style={{ margin: 0 }}>
+          {t('d.rounds.lateExplain', { closes: fmtDateTime(round.closesAt, lang) })}
+        </p>
       ) : (
         <div className="dk-dl">
           <span className="pd-k">{t('d.tiers.ranked')}</span>
           <span>{rankSentence(round.policy.waitlistRankedBy, lang)}</span>
         </div>
       )}
+      {tier && result && result.granted === 0 ? <p className="dk-note pd-k" style={{ margin: 0 }}>{emptyTierWhy(tier, result, t)}</p> : null}
       {error ? <p className="pd-error">{error}</p> : null}
       {rows.length === 0 ? (
-        <p className="pd-k">{t('d.rounds.nobody')}</p>
+        tier && result && result.granted === 0 ? null : <p className="pd-k">{tier && !result ? emptyTierWhy(tier, null, t) : t('d.rounds.nobody')}</p>
       ) : (
         <div style={{ overflowX: 'auto' }}>
           <table className="pd-table">
@@ -464,7 +520,19 @@ function TierDetail({
                           {names[p.employeeId] ?? p.employeeId}
                         </a>
                       </td>
-                      <td>{waitlist ? (p.tierId ? tierName(p.tierId) : '–') : String(p.key)}</td>
+                      <td>
+                        {late ? (
+                          fmtDateTime(String(p.key), lang)
+                        ) : waitlist ? (
+                          p.tierId ? tierName(p.tierId) : '–'
+                        ) : p.score ? (
+                          <button type="button" className="pd-btn dk-link" aria-expanded={open === p.employeeId} title={scoreTitle(p, lang)} onClick={() => setOpen(open === p.employeeId ? null : p.employeeId)}>
+                            {String(p.key)} ▾
+                          </button>
+                        ) : (
+                          String(p.key)
+                        )}
+                      </td>
                       <td>
                         <span className="pd-pill" style={p.granted ? { background: 'var(--accent-tint)', color: 'var(--accent)' } : { background: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
                           {p.granted ? t('d.rounds.grantedPill') : t('d.rounds.notGrantedPill')}
@@ -475,7 +543,7 @@ function TierDetail({
                           </span>
                         ) : null}
                       </td>
-                      <td className="pd-k">{[p.note, p.fellFrom?.length ? t('d.rounds.fellFrom', { tiers: p.fellFrom.map(tierName).join(', ') }) : ''].filter(Boolean).join(' · ')}</td>
+                      <td className="pd-k">{[p.note === 'late' ? t('d.rounds.lateTag') : p.note, p.fellFrom?.length ? t('d.rounds.fellFrom', { tiers: p.fellFrom.map(tierName).join(', ') }) : ''].filter(Boolean).join(' · ')}</td>
                       {readOnly ? null : (
                         <td style={{ whiteSpace: 'nowrap' }}>
                           <select
@@ -492,8 +560,10 @@ function TierDetail({
                             <option value="">{t('d.rounds.override')}</option>
                             {p.granted ? null : <option value="pinIn">{t('d.override.pinIn')}</option>}
                             {p.granted ? <option value="pinOut">{t('d.override.pinOut')}</option> : null}
-                            {carParks
-                              .filter((c) => c.id !== p.carParkId)
+                            {carParks.length < 2
+                              ? null
+                              : carParks
+                              .filter((c) => c.id !== carParkOf(p))
                               .map((c) => (
                                 <option key={c.id} value={`moveCarPark:${c.id}`}>
                                   {t('d.override.moveTo', { name: c.name })}
@@ -503,6 +573,13 @@ function TierDetail({
                         </td>
                       )}
                     </tr>
+                    {open === p.employeeId && p.score ? (
+                      <tr>
+                        <td colSpan={6} style={{ background: 'var(--bg-alt)' }}>
+                          <ScoreParts p={p} />
+                        </td>
+                      </tr>
+                    ) : null}
                     {isPending ? (
                       <tr>
                         <td colSpan={6} style={{ background: 'var(--bg-alt)' }}>
@@ -515,9 +592,14 @@ function TierDetail({
                             }}
                           >
                             <b>{t(`d.override.${pending.action}`)}</b>
+                            {replacing ? (
+                              <span className="pd-k" role="alert" style={{ flexBasis: '100%', color: 'var(--signal)' }}>
+                                {t('d.rounds.replaces', { what: t(`d.override.${replacing.action}`), reason: replacing.reason })}
+                              </span>
+                            ) : null}
                             <input className="dk-input" style={{ flex: '1 1 260px' }} required aria-label={t('d.rounds.reason')} placeholder={t('d.rounds.reasonPh')} value={reason} onChange={(e) => setReason(e.target.value)} />
                             <button type="submit" className="pd-btn pri" disabled={busy || !reason.trim()}>
-                              {t('d.rounds.keep')}
+                              {replacing ? t('d.rounds.replaceKeep') : t('d.rounds.keep')}
                             </button>
                             <button type="button" className="pd-btn" onClick={() => setPending(null)}>
                               {t('d.cancel')}
@@ -535,7 +617,9 @@ function TierDetail({
       )}
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <span className="pd-k">
-          {waitlist
+          {late
+            ? t('d.rounds.lateFoot')
+            : waitlist
             ? t('d.rounds.waitFoot')
             : result?.cutOffRank
               ? t('d.rounds.cutFoot', { rank: result.cutOffRank, n: result.candidates - result.granted })
@@ -588,4 +672,184 @@ function Overrides({ round, names, readOnly }: { round: Round; names: Record<str
       </table>
     </section>
   );
+}
+
+/**
+ * Every employee's name (B3-03: some ranks showed ids). The list route answers 500 rows a page,
+ * so this reads every page once.
+ */
+function useAllNames(): Record<string, string> {
+  const { client, version } = useApi();
+  const [names, setNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const out: Record<string, string> = {};
+      for (let page = 1; page < 50; page++) {
+        const res = await client.call('GET /api/employees', { query: { pageSize: 500, page } }).catch(() => null);
+        if (!res) break;
+        for (const r of res.rows) out[r.id] = r.name;
+        if (res.rows.length < res.pageSize || Object.keys(out).length >= res.total) break;
+      }
+      if (live) setNames(out);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [client, version]);
+  return names;
+}
+
+type TFn = (k: string, v?: Record<string, string | number>) => string;
+
+/** Why a tier placed nobody (B3-04). */
+function emptyTierWhy(tier: Tier, tr: TierResult | null, t: TFn): string {
+  if (tier.poolIds.length === 0) return t('d.rounds.whyNoPool');
+  if (!tr || tr.candidates === 0) return t('d.rounds.whyNoOne');
+  return t('d.rounds.whyNoSpace', { n: tr.candidates });
+}
+
+function scoreTitle(p: Placement, lang: Parameters<typeof fieldLabel>[1]): string {
+  return (p.score?.parts ?? []).map((x) => `${fieldLabel(x.field, lang)}: ${fmtNum(x.points, lang)} / ${fmtNum(x.max, lang)}`).join('\n');
+}
+
+/** The parts of a weighted score, so a cut-off by 0.2 points can be explained (B3-03). */
+function ScoreParts({ p }: { p: Placement }) {
+  const { t, lang } = useI18n();
+  if (!p.score) return null;
+  return (
+    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+      <b>{t('d.rounds.scoreTotal', { n: fmtNum(p.score.total, lang) })}</b>
+      {p.score.parts.map((x) => (
+        <span key={x.field} className="pd-k">
+          {fieldLabel(x.field, lang)}: <b style={{ color: 'var(--text)' }}>{fmtNum(x.points, lang)}</b> / {fmtNum(x.max, lang)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** A daily round: the day it covers, when the clock runs it, where its spaces come from (A4-04, B3-07). */
+function DailyInfo({ round, shown }: { round: Round; shown: Round }) {
+  const { t, lang } = useI18n();
+  const released = shown.result ? Math.max(0, shown.result.capacity - shown.capacity) : null;
+  return (
+    <section className="pd-card dk-note" aria-label={t('d.rounds.dailyTitle')}>
+      <b>{t('d.rounds.dailyCovers', { day: fmtDate(round.covers.from, lang, 0) })}</b>
+      <div className="pd-k">
+        {round.status === 'published' ? t('d.rounds.dailyRan', { at: fmtDateTime(round.runsAt, lang) }) : t('d.rounds.dailyRuns', { at: fmtDateTime(round.runsAt, lang) })}
+      </div>
+      <div className="pd-k">
+        {released === null ? t('d.rounds.dailySpacesBefore', { pool: shown.capacity }) : t('d.rounds.dailySpaces', { pool: shown.capacity, n: released, total: shown.capacity + released })}
+      </div>
+    </section>
+  );
+}
+
+const KIND_ORDER: PrepublishItem['kind'][] = ['openAppeal', 'carpoolPending', 'proofToCheck', 'lateRequest'];
+
+/** Publish step 2 (A1-05, B3-06): what to clear first, who is told, and that it cannot be undone. */
+function PublishCheck({
+  check,
+  result,
+  names,
+  anyway,
+  setAnyway,
+  busy,
+  simulated,
+  onPublish,
+  onCancel,
+}: {
+  check: PrepublishCheck;
+  result: Round['result'];
+  names: Record<string, string>;
+  anyway: boolean;
+  setAnyway(v: boolean): void;
+  busy: boolean;
+  simulated: boolean;
+  onPublish(): void;
+  onCancel(): void;
+}) {
+  const { t } = useI18n();
+  // Granted and waitlisted from the result on screen (a simulation can differ from the stored run); refused from the check.
+  const shownCounts = outcomeCounts(result, []);
+  const told = { granted: shownCounts.granted, waitlisted: shownCounts.waitlisted, refused: check.notifies.refused };
+  const open = check.items.length;
+  return (
+    <section className="pd-card" aria-label={t('d.rounds.checkTitle')} style={{ display: 'flex', flexDirection: 'column', gap: 10, borderLeft: `4px solid ${open ? 'var(--signal)' : 'var(--success)'}` }}>
+      <h2>{t('d.rounds.checkTitle')}</h2>
+      <p className="pd-k" style={{ margin: 0 }}>
+        {simulated ? t('d.rounds.checkSim') : t('d.rounds.checkStored')}
+      </p>
+      {open === 0 ? (
+        <p style={{ margin: 0 }}>{t('d.rounds.checkClear')}</p>
+      ) : (
+        <>
+          <p style={{ margin: 0 }}>{t('d.rounds.checkOpen', { n: open })}</p>
+          {KIND_ORDER.filter((k) => check.counts[k] > 0).map((k) => (
+            <div key={k}>
+              <b>
+                {t(`d.rounds.check.${k}`)} ({check.counts[k]})
+              </b>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                {check.items
+                  .filter((i) => i.kind === k)
+                  .map((i) => (
+                    <li key={i.kind + i.requestId}>
+                      <a href={href('requests', i.requestId)} style={{ fontWeight: 600 }}>
+                        {names[i.employee.id] ?? i.employee.name}
+                      </a>{' '}
+                      <span className="pd-k">
+                        · {i.requestId} · {t(i.text.key, i.text.params)}
+                      </span>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))}
+        </>
+      )}
+      <div className="dk-dl">
+        <span className="pd-k">{t('d.rounds.told')}</span>
+        <span>{t('d.rounds.toldCounts', told)}</span>
+      </div>
+      <p style={{ margin: 0, fontWeight: 600 }}>{t('d.rounds.noUndo')}</p>
+      {open ? (
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" checked={anyway} onChange={(e) => setAnyway(e.target.checked)} />
+          {t('d.rounds.anyway', { n: open })}
+        </label>
+      ) : null}
+      <span style={{ display: 'flex', gap: 8 }}>
+        <button type="button" className="pd-btn pri" disabled={busy || (open > 0 && !anyway)} onClick={onPublish}>
+          {t('d.rounds.publishYes', { n: told.granted })}
+        </button>
+        <button type="button" className="pd-btn" onClick={onCancel}>
+          {t('d.cancel')}
+        </button>
+      </span>
+    </section>
+  );
+}
+
+/** Live "n pass" per tier and per rule (B3-04): asks the API again 400 ms after the last edit. */
+function useTierCounts(policy: RoundPolicy, on: boolean, siteIds?: string[]): (EligibilityCount | null)[] {
+  const { client } = useApi();
+  const [counts, setCounts] = useState<(EligibilityCount | null)[]>([]);
+  const key = JSON.stringify([policy.tiers.map((x) => x.who), siteIds ?? []]);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      Promise.all(
+        policy.tiers.map((x) => client.call('POST /api/eligibility/count', { body: { condition: x.who, ...(siteIds?.length ? { siteIds } : {}) } }).catch(() => null)),
+      ).then((r) => live && setCounts(r));
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, client, on]);
+  return counts;
 }

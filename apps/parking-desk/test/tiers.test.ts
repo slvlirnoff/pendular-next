@@ -20,6 +20,8 @@ describe('tier editor steps', () => {
     const t = newTier(policy, 'New tier', 'gen');
     expect(t.id).toBe('tier-3');
     expect(t.poolIds).toEqual(['gen']);
+    expect(t.who).toEqual({ all: [] });
+    expect(t.rankedBy).toEqual([]);
     expect(addTier(policy, t).tiers.map((x) => x.id)).toEqual(['t1', 't2', 'tier-3']);
   });
 
