@@ -9,7 +9,8 @@ optional `notes`. Fields added later are optional.
 | File | Type | What |
 |---|---|---|
 | `company.json` | `CompanyFile` | Demo SA: company and settings, 2 sites, car parks, pools, the 9 offers, exclusivity group, tier policy, desk users, demo "today" |
-| `employees.json` | `EmployeesFile` | 1,200 staff, geocoded, plus `personas` (persona id to employee id); `vehicles` and `carpool` profiles from `profiles.ts` (K5) |
+| `employees.json` | `EmployeesFile` | 1,200 staff, geocoded, plus `personas` (persona id to employee id) |
+| `profiles.json` | `ProfilesFile` | What employees declare (K5): vehicles and carpool profiles, merged into `Employee.vehicles` / `Employee.carpool` by the loaders (`withProfiles`) |
 | `commutes.json` | `CommutesFile` | One `CommuteRecord` per employee and site |
 | `hectares-<siteId>.json` | `HectaresFile` | Prism layers for one site, columnar |
 | `trips/<persona>-<date>.json` | `TripFile` | A Paths `TripsAnswer`, home to site, arriving by the window start |
@@ -95,8 +96,10 @@ to `synth.ts` or `apps/parking-api/src/seed.ts` that breaks one fails the tests:
 
 ## Space types and carpool (K5)
 
-`profiles.ts` adds the K0 fields employees declare to `employees.json` (recorded, so `synth.ts`
-cannot); `synth.ts` adds pool features, needs and wishes, and the crew.
+What employees declare (vehicles, carpool opt-in) is a model of its own, apart from the HR staff
+list: `synth.ts` writes `profiles.json` with `profiles.ts` on the staff and car routes on disk, and
+`loadFixtures` and the browser mock merge it into each `Employee` (`withProfiles` in
+`packages/parking/src/fixtures.ts`). `synth.ts` also adds pool features, needs and wishes, and the crew.
 
 - **Vehicles:** one per declared plate: 75 EV, 48 plug-in hybrid, the rest cars; 11 motorbikes
   (riders with no car, and a few drivers who also ride). Personas drive cars. Margaux Rey (E-0271,
@@ -147,6 +150,5 @@ cannot); `synth.ts` adds pool features, needs and wishes, and the crew.
 - Fold the `reducedMobility` and `ev` pools into `features` of the yearly pool ("240 of which 8
   accessible and 12 EV") once K1's assignment pass reads features; totals stay the same.
 - `lhq-garage-ev` has `unusedGoesTo: { ev: 'daily' }`, so EV spaces nobody holds join the daily
-  round (with K1, 62 to 74 daily spaces at HQ on 10 Dec). To confirm with Cyprien.
-- Vehicles and carpool profiles live in the recorded `employees.json` (written by `profiles.ts`);
-  a separate `profiles.json` merged at load would keep recorded files untouched. To decide with Cyprien.
+  round (with K1, 62 to 74 daily spaces at HQ on 10 Dec): confirmed by Cyprien (9 Dec), who wants
+  the same for unused carpool spaces and anything not asked for by the daily round time (K1).

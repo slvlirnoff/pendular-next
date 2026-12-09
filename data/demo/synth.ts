@@ -33,8 +33,8 @@ import type {
   SeedFile,
   TripFile,
 } from '../../packages/parking/src/fixtures.js';
-import { DEMO_DATES, PERSONAS } from '../../packages/parking/src/fixtures.js';
-import { carpoolPlan, declareProfiles } from './profiles.js';
+import { DEMO_DATES, PERSONAS, withProfiles, type ProfilesFile } from '../../packages/parking/src/fixtures.js';
+import { carpoolPlan, declaredProfiles } from './profiles.js';
 import { contextFromFixtures, evaluate, NOTE, runTieredRound, subjectFor } from '../../packages/parking/src/process.js';
 import type {
   Booking,
@@ -1491,8 +1491,6 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
   const company = companyFile();
   const people = makeEmployees(count, seed, grid, commuters);
   const { records, models } = makeCommutes(people);
-  // K5: vehicles and carpool profiles, the same pass profiles.ts runs on the recorded staff.
-  people.employees = declareProfiles({ ...header(), companyId: company.company.id, employees: people.employees, personas: people.personas }, records).employees;
   const employees: EmployeesFile = { ...header('Invented names; homes sampled on BFS commuter hectares (2020) toward Lausanne and Renens; addresses invented.'), companyId: company.company.id, employees: people.employees, personas: people.personas };
   const commutes: CommutesFile = { ...header('Model of straight-line distance and plausible speeds, not routing. W1 replaces it with Prism and Pareto figures.'), timetableYear: 2027, referenceDate: '2027-01-19', records };
   const recorded = <T,>(name: string): T | null => {
@@ -1503,13 +1501,19 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
   };
   const recordedEmployees = opts.useRecorded === false ? null : recorded<EmployeesFile>('employees.json');
   const recordedCommutes = opts.useRecorded === false ? null : recorded<CommutesFile>('commutes.json');
+  // K5: what employees declare (vehicles, carpool opt-in), made on the staff and car routes the
+  // seed uses; a file of its own, so the recorded staff list stays as recorded.
+  const staff = recordedEmployees ? { ...people, employees: recordedEmployees.employees, personas: recordedEmployees.personas } : people;
+  const staffRecords = recordedCommutes?.records ?? records;
+  const profiles: ProfilesFile = { ...header('Declared by employees (K5): vehicles and carpool opt-in profiles, made by data/demo/profiles.ts on the staff and car routes on disk.'), profiles: declaredProfiles(staff.employees, staffRecords) };
   const files: Record<string, unknown> = {
     'company.json': company,
     'employees.json': employees,
     'commutes.json': commutes,
     // Once the staff and commutes are recorded (data/demo/record.ts), the seed is made on them,
     // so requests, grants and the round fit the recorded figures.
-    'seed.json': makeSeed(recordedEmployees ? { ...people, employees: recordedEmployees.employees, personas: recordedEmployees.personas } : people, recordedCommutes?.records ?? records, company, seed),
+    'seed.json': makeSeed({ ...staff, employees: withProfiles({ ...employees, employees: staff.employees }, profiles).employees }, staffRecords, company, seed),
+    'profiles.json': profiles,
   };
   for (const s of ['lausanne-hq', 'renens'] as const) files[`hectares-${s}.json`] = makeHectares(grid, s, opts.hectareRadiusKm ?? 15);
   for (const persona of PERSONAS) {
@@ -1525,7 +1529,7 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
 
 /** Compact JSON for big files (one record per line), indented for small ones. */
 export function serialize(name: string, data: unknown): string {
-  if (name === 'employees.json' || name === 'commutes.json' || name === 'seed.json') {
+  if (name === 'employees.json' || name === 'commutes.json' || name === 'seed.json' || name === 'profiles.json') {
     const obj = data as Record<string, unknown>;
     const parts = Object.entries(obj).map(([k, v]) => (Array.isArray(v) ? `  ${JSON.stringify(k)}: [\n${v.map((x) => '    ' + JSON.stringify(x)).join(',\n')}\n  ]` : `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`));
     return `{\n${parts.join(',\n')}\n}\n`;

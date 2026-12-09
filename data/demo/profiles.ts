@@ -1,9 +1,9 @@
 /**
  * Declared vehicles and carpool profiles for the demo staff (fix plan 2, task K5).
  *
- * `employees.json` is a recorded file (staff.ts, record.ts), which `synth.ts` never overwrites,
- * so the K0 fields that are declared by employees, not recorded, are added here in a separate,
- * deterministic pass:
+ * Employees declare these themselves; the HR staff list (`employees.json`, recorded) does not hold
+ * them. `synth.ts` writes them to `profiles.json` (synthetic), made from the staff and commutes on
+ * disk, and the loaders merge them into `Employee.vehicles` and `Employee.carpool`:
  *
  * - `vehicles`: one per declared plate (kind car, EV or plug-in hybrid), a few motorbikes (riders
  *   with no car, and a few car drivers who also ride), one 7-seat car. `declared.plates` stays.
@@ -12,19 +12,12 @@
  *   and departure within the window) finds matches: the Gros-de-Vaud (Echallens, Poliez) and
  *   La Côte (Morges, Rolle, Gland). Sofia (E-0005) drives Léo (E-0006) and one more passenger.
  *
- * `pnpm tsx data/demo/profiles.ts` rewrites `employees.json` in place (keeping its header);
- * `synth.ts` applies the same pass to synthetic staff. The pass recomputes from scratch, so running
- * it twice changes nothing (a test checks the file on disk is a fixed point).
+ * Deterministic (hashes of ids, no random stream), so `pnpm demo:synth` writes the same file.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import type { CommuteRecord, CommutesFile, EmployeesFile } from '../../packages/parking/src/fixtures.js';
+import type { CommuteRecord, EmployeeProfile } from '../../packages/parking/src/fixtures.js';
 import { pickUp } from '../../packages/parking/src/insights/carpool.js';
 import { bearing } from '../../packages/parking/src/insights/geo.js';
 import type { CarpoolProfile, Employee, EmployeeId, LatLon, Vehicle, VehicleKind } from '../../packages/parking/src/types.js';
-
-const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** Lausanne HQ, where both corridors lead. */
 const HQ: LatLon = { lat: 46.5186, lon: 6.6297 };
@@ -224,34 +217,16 @@ function profileOf(e: Employee, plan: CarpoolPlan, vehicles: Vehicle[] | undefin
   };
 }
 
-/** Vehicles for everyone, carpool profiles for the opted-in. Pure; ignores what is already there. */
-export function declareProfiles(file: EmployeesFile, records: CommuteRecord[]): EmployeesFile {
-  const base = file.employees.map(({ vehicles: _v, carpool: _c, ...e }) => e as Employee);
+/** Vehicles for everyone with one, carpool profiles for the opted-in. Pure; ignores what is already there. */
+export function declaredProfiles(employees: Employee[], records: CommuteRecord[]): EmployeeProfile[] {
+  const base = employees.map(({ vehicles: _v, carpool: _c, ...e }) => e as Employee);
   const plan = carpoolPlan(base, records);
-  const employees = base.map((e) => {
+  const out: EmployeeProfile[] = [];
+  for (const e of base) {
     let vehicles = vehiclesOf(e);
     if (e.id === plan.sevenSeater && vehicles) vehicles = vehicles.map((v, i) => (i === 0 ? { ...v, kind: 'car' as const, seats: 7 } : v));
     const carpool = profileOf(e, plan, vehicles);
-    return { ...e, ...(vehicles ? { vehicles } : {}), ...(carpool ? { carpool } : {}) };
-  });
-  return { ...file, employees };
+    if (vehicles || carpool) out.push({ employeeId: e.id, ...(vehicles ? { vehicles } : {}), ...(carpool ? { carpool } : {}) });
+  }
+  return out;
 }
-
-function main(): void {
-  const path = join(HERE, 'employees.json');
-  const file = JSON.parse(readFileSync(path, 'utf8')) as EmployeesFile;
-  const commutes = JSON.parse(readFileSync(join(HERE, 'commutes.json'), 'utf8')) as CommutesFile;
-  const out = declareProfiles(file, commutes.records);
-  const note = 'Vehicles and carpool profiles declared by data/demo/profiles.ts (K5).';
-  if (!out.notes?.includes(note)) out.notes = `${out.notes ?? ''} ${note}`.trim();
-  // serialize() lives in synth.ts; imported lazily so synth.ts can import this file.
-  void import('./synth.js').then(({ serialize }) => {
-    writeFileSync(path, serialize('employees.json', out));
-    const plan = carpoolPlan(file.employees, commutes.records);
-    const n = out.employees.filter((e) => e.carpool?.optedIn).length;
-    const kinds = out.employees.flatMap((e) => e.vehicles ?? []).reduce<Record<string, number>>((m, v) => ((m[v.kind] = (m[v.kind] ?? 0) + 1), m), {});
-    console.log(`employees.json: ${n} opted in (${plan.drivers.length} drivers), Sofia's crew ${plan.sofiaCrew.join(', ')}, 7 seats ${plan.sevenSeater}; vehicles ${JSON.stringify(kinds)}`);
-  });
-}
-
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

@@ -10,6 +10,7 @@ import type { TripsAnswer } from '@pareto/paths/types';
 import type {
   AddressChangeRequest,
   CarpoolCrew,
+  CarpoolProfile,
   Booking,
   CarPark,
   ClockTime,
@@ -35,6 +36,7 @@ import type {
   SpacePool,
   SurveyAnswer,
   TimeWindow,
+  Vehicle,
 } from './types.js';
 
 /** "synthetic": made up by data/demo/synth.ts; "recorded": from the live stack (W1). */
@@ -70,6 +72,34 @@ export interface EmployeesFile extends FixtureHeader {
   employees: Employee[];
   /** The six personas, by the role they play in the demo story. */
   personas: Record<PersonaId, EmployeeId>;
+}
+
+/**
+ * data/demo/profiles.json (K5): what employees declare about how they travel (vehicles, carpool
+ * opt-in), kept apart from the HR staff list, which is uploaded (or recorded) as a whole. The
+ * loaders merge it into `Employee.vehicles` and `Employee.carpool` with `withProfiles`.
+ */
+export interface EmployeeProfile {
+  employeeId: EmployeeId;
+  vehicles?: Vehicle[];
+  carpool?: CarpoolProfile;
+}
+
+export interface ProfilesFile extends FixtureHeader {
+  profiles: EmployeeProfile[];
+}
+
+/** The staff list with each person's declared profile; absent file = unchanged. */
+export function withProfiles(file: EmployeesFile, profiles: ProfilesFile | null | undefined): EmployeesFile {
+  if (!profiles) return file;
+  const by = new Map(profiles.profiles.map((p) => [p.employeeId, p]));
+  return {
+    ...file,
+    employees: file.employees.map((e) => {
+      const p = by.get(e.id);
+      return p ? { ...e, ...(p.vehicles ? { vehicles: p.vehicles } : {}), ...(p.carpool ? { carpool: p.carpool } : {}) } : e;
+    }),
+  };
 }
 
 /** Ways to commute a commute record has figures for. */

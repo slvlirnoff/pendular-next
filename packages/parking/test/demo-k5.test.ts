@@ -4,8 +4,11 @@
  * needs and wishes on the 2027 requests.
  */
 import { describe, expect, it } from 'vitest';
-import { carpoolPlan, declareProfiles, isMatch, LEO, SOFIA } from '../../../data/demo/profiles.js';
-import { loadFixtures } from '../src/node/loadFixtures.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { carpoolPlan, isMatch, LEO, SOFIA } from '../../../data/demo/profiles.js';
+import type { EmployeesFile, ProfilesFile } from '../src/fixtures.js';
+import { DEMO_DIR, loadFixtures } from '../src/node/loadFixtures.js';
 import type { Employee } from '../src/types.js';
 
 const fx = loadFixtures();
@@ -18,9 +21,12 @@ const drivers = opted.filter((e) => e.carpool!.role !== 'passenger' && e.carpool
 const pair = (e: Employee) => ({ e, r: rec.get(e.id)! });
 
 describe('K5 vehicles', () => {
-  it('employees.json is what profiles.ts writes (pnpm tsx data/demo/profiles.ts)', () => {
-    const again = declareProfiles(fx.employees, fx.commutes.records);
-    expect(JSON.stringify(again.employees)).toBe(JSON.stringify(staff));
+  it('live in profiles.json, apart from the recorded staff list, and the loader merges them', () => {
+    const raw = JSON.parse(readFileSync(join(DEMO_DIR, 'employees.json'), 'utf8')) as EmployeesFile;
+    expect(raw.employees.some((e) => e.vehicles || e.carpool)).toBe(false);
+    const file = JSON.parse(readFileSync(join(DEMO_DIR, 'profiles.json'), 'utf8')) as ProfilesFile;
+    expect(file.source).toBe('synthetic');
+    for (const p of file.profiles) expect(byId.get(p.employeeId)).toMatchObject({ ...(p.vehicles ? { vehicles: p.vehicles } : {}), ...(p.carpool ? { carpool: p.carpool } : {}) });
   });
 
   it('every declared plate is a vehicle, with EVs, plug-in hybrids, a few motorbikes and one 7-seater', () => {
