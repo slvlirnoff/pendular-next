@@ -3,6 +3,7 @@ import { DE } from './i18n/w4-de.js';
 import { EN } from './i18n/w4-en.js';
 import { FR } from './i18n/w4-fr.js';
 import { IT } from './i18n/w4-it.js';
+import { T15 } from './i18n/t15.js';
 
 /** The desk's words. Keys: d.nav.* menu, d.<screen>.* screens. French first, then EN, DE, IT. */
 const BASE: Dicts = {
@@ -40,10 +41,10 @@ const BASE: Dicts = {
   },
 };
 
-/** The shell's words above, then the screens A1 to A6 (src/i18n/w4-*.ts). */
+/** The shell's words above, then the screens A1 to A6 (src/i18n/w4-*.ts), then the T15 polish (src/i18n/t15.ts). */
 export const DICTS: Dicts = {
-  fr: { ...BASE.fr, ...FR },
-  en: { ...BASE.en, ...EN },
-  de: { ...BASE.de, ...DE },
-  it: { ...BASE.it, ...IT },
+  fr: { ...BASE.fr, ...FR, ...T15.fr },
+  en: { ...BASE.en, ...EN, ...T15.en },
+  de: { ...BASE.de, ...DE, ...T15.de },
+  it: { ...BASE.it, ...IT, ...T15.it },
 };

@@ -71,7 +71,7 @@ const vaud = (pc: string): boolean => {
 // --- the comparison, as the API answers it -----------------------------------------------------
 interface Leg { mode: string; from: { name: string; lat: number; lon: number; stopId?: string }; to: { name: string; lat: number; lon: number; stopId?: string }; departure: string; arrival: string; durationMin: number; distanceM?: number; line?: { name: string }; geometry?: [number, number][] }
 interface Option { kind: string; title: string; durationMin: number; changes: number; kmByMode: Record<string, number>; cost: { yearly: number }; co2KgPerYear: number; itinerary: { legs: Leg[] } }
-interface Compare { options: Option[]; leftOut: { kind: string; code: string; durationMin?: number }[]; stamp: { rules: { referenceDate: string }; data: Record<string, string>; car: { parkingMin: number } } }
+interface Compare { options: Option[]; leftOut: { kind: string; code: string; durationMin?: number }[]; stamp: { rules: { referenceDate: string }; data: Record<string, string>; car: { parkingMin: number }; tripsPerYear: number } }
 
 async function post<T>(url: string, body: unknown): Promise<T> {
   for (let attempt = 0; ; attempt++) {
@@ -451,6 +451,8 @@ async function pareto(): Promise<void> {
     for (const o of result.options) if (o.kind === 'car') {
       o.durationMin = Math.max(1, o.durationMin - search + OWN_SPACE_MIN);
       o.itinerary.durationMin = o.durationMin;
+      // Pareto's hours came from its own minutes: count them again from the new ones.
+      (o as Option & { hoursPerYear?: number }).hoursPerYear = Math.round((o.durationMin * result.stamp.tripsPerYear) / 60);
     }
     const file: ParetoFile = {
       ...header('data/demo/record.ts pareto', `Pareto on the live stack. Car: ${OWN_SPACE_MIN} min from the company car park to the door instead of Pareto's ${search} min search, as in commutes.json.`),

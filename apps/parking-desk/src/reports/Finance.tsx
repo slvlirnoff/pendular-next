@@ -2,7 +2,9 @@ import { useState } from 'react';
 import type { FinanceView, WhatIfBody, WhatIfResult } from '@pareto/parking/contract';
 import { formatChf, Money, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
-import { short } from './model.js';
+import { useNames } from '../lib/data.js';
+import { errorText } from '../lib/errors.js';
+import { short, spacesToPct, whatIfLines, whatIfPeople, type WhatIfLine } from './model.js';
 import { CardHead, CsvButton, Field, Swatch, useTip } from './parts.js';
 
 const REVENUE = '#1d4ed8';
@@ -264,51 +266,85 @@ function niceStep(max: number): number {
 function WhatIf() {
   const { t, lang } = useRt();
   const { client } = useApi();
-  const [body, setBody] = useState<WhatIfBody>({});
+  const names = useNames();
+  const [spaces, setSpaces] = useState('');
+  const [price, setPrice] = useState('');
+  const [ptPct, setPtPct] = useState('');
+  const [ptCap, setPtCap] = useState('');
   const [res, setRes] = useState<WhatIfResult | null>(null);
+  const [asked, setAsked] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
-  const num = (k: keyof WhatIfBody) => (
-    <input
-      className="pd-select"
-      type="number"
-      value={body[k] ?? ''}
-      onChange={(e) => {
-        const v = e.target.value;
-        const next = { ...body };
-        if (v === '') delete next[k];
-        else next[k] = Number(v);
-        setBody(next);
-      }}
-      style={{ width: 110 }}
-    />
+  const [busy, setBusy] = useState(false);
+  const field = (label: string, hint: string, v: string, set: (v: string) => void, placeholder: string) => (
+    <Field label={label}>
+      <input className="pd-select" type="number" value={v} placeholder={placeholder} title={hint} onChange={(e) => set(e.target.value)} style={{ width: 120 }} />
+    </Field>
   );
+  const run = async () => {
+    setErr(null);
+    setBusy(true);
+    try {
+      const body: WhatIfBody = {};
+      const levers: string[] = [];
+      if (spaces !== '' && Number(spaces) !== 0) {
+        // The API counts in % of the permits held today: ask it for that base once.
+        const base = (await client.call('POST /api/finance/whatif', { body: { spacesPct: -100 } })).permitsLost;
+        body.spacesPct = spacesToPct(Number(spaces), base);
+        levers.push(t(Number(spaces) < 0 ? 'd.wi.askFewer' : 'd.wi.askMore', { n: Math.abs(Number(spaces)) }));
+      }
+      if (price !== '') {
+        body.permitPriceChf = Number(price);
+        levers.push(t('d.wi.askPrice', { chf: formatChf(Number(price), lang) }));
+      }
+      if (ptPct !== '') {
+        body.ptSubsidyPct = Number(ptPct);
+        levers.push(t('d.wi.askPtPct', { n: Number(ptPct) }));
+      }
+      if (ptCap !== '') {
+        body.ptSubsidyCapChf = Number(ptCap);
+        levers.push(t('d.wi.askPtCap', { chf: formatChf(Number(ptCap), lang) }));
+      }
+      setAsked(levers);
+      setRes(await client.call('POST /api/finance/whatif', { body }));
+    } catch (x) {
+      setErr(errorText(x));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const lines = res ? whatIfLines(res) : [];
+  const people = res ? whatIfPeople(res.people) : [];
+  const show = (l: WhatIfLine) => {
+    if (l.key === 'permits') return l.value === 0 ? t('d.wi.permitsSame') : t(l.value < 0 ? 'd.wi.permitsFewer' : 'd.wi.permitsMore', { n: Math.abs(l.value) });
+    if (l.key === 'co2') return l.value === 0 ? '±0 t' : `${l.value > 0 ? '+' : '−'}${Math.abs(l.value)} t`;
+    return formatChf(l.value, lang, { sign: true });
+  };
+  const sub = (l: WhatIfLine) => (l.key === 'permits' ? '' : l.value === 0 ? t('d.wi.noChange') : t(`d.wi.${l.key}.${l.value > 0 ? 'up' : 'down'}`));
   return (
     <section className="pd-card rp-whatif">
       <CardHead title={t('r.fin.whatif')} note={t('r.fin.wi.hint')} />
       <form
         className="rp-filters"
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          setErr(null);
-          try {
-            setRes(await client.call('POST /api/finance/whatif', { body }));
-          } catch (x) {
-            setErr((x as Error).message);
-          }
+          void run();
         }}
       >
-        <Field label={t('r.fin.wi.spaces')}>{num('spacesPct')}</Field>
-        <Field label={t('r.fin.wi.price')}>{num('permitPriceChf')}</Field>
-        <Field label={t('r.fin.wi.ptPct')}>{num('ptSubsidyPct')}</Field>
-        <Field label={t('r.fin.wi.ptCap')}>{num('ptSubsidyCapChf')}</Field>
-        <button type="submit" className="pd-btn pri">
+        {field(t('d.wi.spaces'), t('d.wi.spacesHint'), spaces, setSpaces, '-20')}
+        {field(t('d.wi.price'), '', price, setPrice, '110')}
+        {field(t('d.wi.ptPct'), '', ptPct, setPtPct, '50')}
+        {field(t('d.wi.ptCap'), '', ptCap, setPtCap, '600')}
+        <button type="submit" className="pd-btn pri" disabled={busy || (spaces === '' && price === '' && ptPct === '' && ptCap === '')}>
           {t('r.fin.wi.run')}
         </button>
         <button
           type="button"
           className="pd-btn"
           onClick={() => {
-            setBody({});
+            setSpaces('');
+            setPrice('');
+            setPtPct('');
+            setPtCap('');
             setRes(null);
           }}
         >
@@ -317,13 +353,35 @@ function WhatIf() {
       </form>
       {err ? <p className="pd-error">{err}</p> : null}
       {res ? (
-        <div className="pd-stats">
-          <Stat label={t('r.fin.wi.lost')} value={res.permitsLost} />
-          <Stat label={t('r.fin.wi.gained')} value={res.permitsGained} />
-          <Stat label={t('r.fin.wi.revenue')} value={formatChf(res.revenueChangeChf, lang, { sign: true })} />
-          <Stat label={t('r.fin.wi.cost')} value={formatChf(res.costChangeChf, lang, { sign: true })} />
-          <Stat label={t('r.fin.wi.co2')} value={`${res.co2ChangeT > 0 ? '+' : res.co2ChangeT < 0 ? '−' : ''}${Math.abs(res.co2ChangeT)} t`} />
-        </div>
+        <>
+          <p className="pd-k" style={{ margin: '4px 0 8px' }}>
+            {t('d.wi.if', { levers: asked.join(', ') })}
+          </p>
+          <div className="pd-stats">
+            {lines.map((l) => (
+              <Stat key={l.key} label={t(`d.wi.${l.key}`)} value={<span style={{ color: l.tone === 'bad' ? 'var(--signal)' : l.tone === 'good' ? 'var(--accent)' : undefined }}>{show(l)}</span>} sub={sub(l)} />
+            ))}
+          </div>
+          <h3 style={{ margin: '14px 0 6px', fontSize: 14 }}>{t('d.wi.who', { n: people.length })}</h3>
+          {people.length === 0 ? (
+            <p className="pd-k">{res.permitsLost || res.permitsGained ? t('d.wi.noList') : t('d.wi.nobody')}</p>
+          ) : (
+            <div className="rp-scroll" style={{ maxHeight: 260 }}>
+              <table className="pd-table">
+                <tbody>
+                  {people.map((p) => (
+                    <tr key={p.employeeId}>
+                      <td>
+                        {names[p.employeeId] ?? p.employeeId} <span className="pd-k">{p.employeeId}</span>
+                      </td>
+                      <td>{p.changes.map((c) => t(`d.wi.change.${c}`)).join(', ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       ) : null}
     </section>
   );

@@ -3,7 +3,7 @@
  * behind the same typed client. Turned on with ?mock=1 (kept for the session).
  */
 import { createFixtureApi, fixtureFetch, type FetchLike } from '@pareto/parking/contract';
-import type { CompanyFile, CommutesFile, EmployeesFile, Fixtures, HectaresFile, ParetoFile, SeedFile, TripFile } from '@pareto/parking/fixtures';
+import { withConsistentHours, type CompanyFile, type CommutesFile, type EmployeesFile, type Fixtures, type HectaresFile, type ParetoFile, type SeedFile, type TripFile } from '@pareto/parking/fixtures';
 
 export function isMockMode(): boolean {
   const q = new URLSearchParams(location.search).get('mock');
@@ -34,7 +34,10 @@ export async function loadBrowserFixtures(): Promise<Fixtures> {
     seed: seed.default as unknown as SeedFile,
     hectares: (siteId) => json<HectaresFile>(import(`../../../data/demo/hectares-${siteId}.json`)),
     trip: (persona, date) => json<TripFile>(import(`../../../data/demo/trips/${persona}-${date}.json`)),
-    pareto: (persona) => json<ParetoFile>(import(`../../../data/demo/pareto/${persona}.json`)),
+    pareto: async (persona) => {
+      const f = await json<ParetoFile>(import(`../../../data/demo/pareto/${persona}.json`));
+      return f ? withConsistentHours(f) : null;
+    },
   };
 }
 

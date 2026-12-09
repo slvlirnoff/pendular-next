@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { href, LangSwitch, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { useAction } from './lib/data.js';
+import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
 import { fmtDateTime } from './lib/format.js';
 import { Inbox } from './screens/Inbox.js';
 import { RequestDetail } from './screens/RequestDetail.js';
@@ -160,7 +161,10 @@ export function App() {
           </span>
         </div>
       </nav>
-      <main className="desk-main">{screen({ rest })}</main>
+      <main className="desk-main">
+        <ReadOnlyBanner />
+        {screen({ rest })}
+      </main>
     </div>
   );
 }

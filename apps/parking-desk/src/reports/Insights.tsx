@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { CompanySettings, FinderId, Site } from '@pareto/parking';
 import type { InsightsView, SaveFinderBody } from '@pareto/parking/contract';
 import { formatChf, href, ScreenHead, Show, useApi, useRoute } from '@pareto/parking-ui';
+import { useReadOnly } from '../lib/data.js';
+import { errorText } from '../lib/errors.js';
 import { useRt } from './i18n.js';
 import { InsightsMap } from './InsightsMap.js';
 import { BLUE_RAMP, LAYER_BOUNDS, SEGMENT_COLOR, type PrismLayer } from './model.js';
@@ -129,29 +131,39 @@ function ruleText(c: unknown): string {
 
 function SaveButtons({ siteId, finder, k }: { siteId: string; finder: InsightsView['finders'][number] | null; k: number }) {
   const { t, l } = useRt();
-  const { client } = useApi();
-  const [msg, setMsg] = useState<string | null>(null);
+  const { client, refresh } = useApi();
+  const readOnly = useReadOnly();
+  const [msg, setMsg] = useState<{ kind: 'rule' | 'campaign' | 'error'; text: string } | null>(null);
   const save = async (as: SaveFinderBody['as']) => {
     if (!finder) return;
     try {
       const r = await client.call('POST /api/insights/finders/:id/save', { params: { id: finder.id }, query: { siteId }, body: { as, name: finder.name } });
-      setMsg(r.campaign ? t('r.ins.campaign', { n: r.campaign.employeeIds.length }) : t('r.ins.saved', { name: l(r.rule?.name) }));
+      refresh();
+      setMsg(r.campaign ? { kind: 'campaign', text: t('d.ins.campaignSaved', { name: l(r.campaign.name), n: r.campaign.employeeIds.length }) } : { kind: 'rule', text: t('d.ins.ruleSaved', { name: l(r.rule?.name) }) });
     } catch (e) {
-      setMsg((e as Error).message);
+      setMsg({ kind: 'error', text: errorText(e) });
     }
   };
   const hidden = finder && finder.employeeIds.length === 0 && finder.count > 0;
+  const why = readOnly ? t('d.ro.action') : !finder ? t('d.ins.pickFinder') : undefined;
   return (
     <span className="rp-save">
-      <button type="button" className="pd-btn" disabled={!finder} onClick={() => save('tierRule')}>
-        {t('r.ins.saveTier')}
+      <button type="button" className="pd-btn" disabled={!finder || readOnly} title={why} onClick={() => save('tierRule')}>
+        {t('d.ins.saveRule')}
       </button>
-      <button type="button" className="pd-btn pri" disabled={!finder || !!hidden || finder.count === 0} title={hidden ? t('r.ins.hidden', { k }) : undefined} onClick={() => save('campaignList')}>
+      <button type="button" className="pd-btn pri" disabled={!finder || readOnly || !!hidden || finder.count === 0} title={why ?? (hidden ? t('r.ins.hidden', { k }) : undefined)} onClick={() => save('campaignList')}>
         {t('r.ins.saveCampaign', { n: finder?.employeeIds.length ?? 0 })}
       </button>
+      {why && !msg ? <span className="pd-k">{why}</span> : null}
       {msg ? (
-        <span className="pd-k" role="status">
-          {msg}
+        <span className={msg.kind === 'error' ? 'pd-error' : 'pd-k'} role="status">
+          {msg.text}
+          {msg.kind === 'rule' ? (
+            <>
+              {' '}
+              <a href={href('offers')}>{t('d.ins.openOffers')}</a>
+            </>
+          ) : null}
         </span>
       ) : null}
     </span>

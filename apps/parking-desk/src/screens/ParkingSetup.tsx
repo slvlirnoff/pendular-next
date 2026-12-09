@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import type { CarPark, CarParkKind, PoolCategory, SpacePool } from '@pareto/parking';
 import type { CarParkInput, CompanySetup } from '@pareto/parking/contract';
-import { ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { CarParkMap, type MapPoint } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
-import { useAction, useReadOnly } from '../lib/data.js';
+import { useReadOnly } from '../lib/data.js';
+import { errorText } from '../lib/errors.js';
 import { fmtNum } from '../lib/format.js';
+import { checkCarParkDraft } from './setupCheck.js';
 
 export const POOL_ORDER: PoolCategory[] = ['yearly', 'occasional', 'visitor', 'carpool', 'reducedMobility', 'ev', 'motorbike', 'bike', 'reserve'];
 export const POOL_COLOUR: Record<PoolCategory, string> = {
@@ -23,14 +25,24 @@ export const POOL_COLOUR: Record<PoolCategory, string> = {
 /** A4: sites and car parks on a map, each car park's pools, and a form to add or change one. */
 export function ParkingSetup() {
   const res = useRoute('GET /api/company', {});
-  return <Show res={res}>{(c) => <SetupBody c={c} />}</Show>;
+  // Kept above the reload: saving reloads the company, which mounts SetupBody again.
+  const [saved, setSaved] = useState<string | null>(null);
+  return <Show res={res}>{(c) => <SetupBody c={c} saved={saved} setSaved={setSaved} />}</Show>;
 }
 
-function SetupBody({ c }: { c: CompanySetup }) {
+function SetupBody({ c, saved, setSaved }: { c: CompanySetup; saved: string | null; setSaved(name: string | null): void }) {
   const { t } = useI18n();
   const readOnly = useReadOnly();
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
+  const edit = (id: string | 'new' | null) => {
+    setEditing(id);
+    setSaved(null);
+  };
+  const done = (name?: string) => {
+    setEditing(null);
+    setSaved(name ?? null);
+  };
   const total = c.carParks.reduce((a, p) => a + p.totalSpaces, 0);
   const points = useMemo<MapPoint[]>(
     () => [...c.sites.map((s) => ({ id: s.id, location: s.location, label: s.name, kind: 'site' as const })), ...c.carParks.map((p) => ({ id: p.id, location: p.location, label: `${p.name}, ${p.totalSpaces}`, kind: 'carPark' as const }))],
@@ -40,8 +52,10 @@ function SetupBody({ c }: { c: CompanySetup }) {
     <>
       <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <ScreenHead id="A4" title={t('d.setup.title')} sub={t('d.setup.sub', { sites: c.sites.length, parks: c.carParks.length, spaces: total })} />
-        {readOnly ? null : (
-          <button type="button" className="pd-btn pri" onClick={() => setEditing('new')}>
+        {readOnly ? (
+          <span className="pd-k">{t('d.ro.setup')}</span>
+        ) : (
+          <button type="button" className="pd-btn pri" onClick={() => edit('new')}>
             {t('d.setup.add')}
           </button>
         )}
@@ -62,12 +76,17 @@ function SetupBody({ c }: { c: CompanySetup }) {
           </div>
         </div>
         <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {editing === 'new' ? <CarParkForm c={c} onDone={() => setEditing(null)} /> : null}
+          {saved ? (
+            <p className="dk-note dk-ok" role="status">
+              {t('d.setup.saved', { name: saved })}
+            </p>
+          ) : null}
+          {editing === 'new' ? <CarParkForm c={c} onDone={done} /> : null}
           {c.carParks.map((p) =>
             editing === p.id ? (
-              <CarParkForm key={p.id} c={c} park={p} onDone={() => setEditing(null)} />
+              <CarParkForm key={p.id} c={c} park={p} onDone={done} />
             ) : (
-              <CarParkCard key={p.id} c={c} park={p} selected={selected === p.id} onSelect={() => setSelected(p.id)} onEdit={readOnly ? undefined : () => setEditing(p.id)} />
+              <CarParkCard key={p.id} c={c} park={p} selected={selected === p.id} onSelect={() => setSelected(p.id)} onEdit={readOnly ? undefined : () => edit(p.id)} />
             ),
           )}
         </div>
@@ -124,9 +143,12 @@ function CarParkCard({ c, park, selected, onSelect, onEdit }: { c: CompanySetup;
 
 type PoolDraft = Omit<SpacePool, 'id' | 'carParkId'>;
 
-function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onDone(): void }) {
+function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onDone(savedName?: string): void }) {
   const { t, lang } = useI18n();
-  const { run, busy, error } = useAction();
+  const { client, refresh } = useApi();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
   const site0 = c.sites[0]!;
   const [f, setF] = useState<Omit<CarPark, 'id'>>(
     () =>
@@ -142,15 +164,31 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
       },
   );
   const [pools, setPools] = useState<PoolDraft[]>(() => c.pools.filter((p) => p.carParkId === park?.id).map(({ category, spaces, namedSpaces }) => ({ category, spaces, ...(namedSpaces ? { namedSpaces } : {}) })));
-  const inPools = pools.reduce((a, p) => a + p.spaces, 0);
+  /** Pools the car park had when the form opened: their kind is shown as text, not a picker. */
+  const [saved] = useState(() => new Set(c.pools.filter((p) => p.carParkId === park?.id).map((p) => p.category)));
+  const inPools = pools.reduce((a, p) => a + (Number.isFinite(p.spaces) ? p.spaces : 0), 0);
   /** One pool per category: the API names pools by car park and category. */
   const unused = POOL_ORDER.find((k) => !pools.some((p) => p.category === k));
   const set = <K extends keyof Omit<CarPark, 'id'>>(k: K, v: Omit<CarPark, 'id'>[K]) => setF((x) => ({ ...x, [k]: v }));
+  const problems = checkCarParkDraft({ name: f.name, totalSpaces: f.totalSpaces, pools });
+  const poolProblem = (k: PoolCategory) => problems.find((p) => p.pool === k);
   const save = async () => {
+    setTried(true);
+    setError(null);
+    if (problems.length) return;
     const { id: _id, ...rest } = { ...(f as CarPark) };
     const body: CarParkInput = { ...rest, totalSpaces: f.totalSpaces || inPools, pools };
-    const r = park ? await run('PUT /api/carparks/:id', { params: { id: park.id }, body }) : await run('POST /api/carparks', { body });
-    if (r) onDone();
+    setBusy(true);
+    try {
+      if (park) await client.call('PUT /api/carparks/:id', { params: { id: park.id }, body });
+      else await client.call('POST /api/carparks', { body });
+      refresh();
+      onDone(f.name);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <form
@@ -223,22 +261,41 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
       </div>
       <fieldset className="dk-fieldset">
         <legend className="pd-k">{t('d.setup.pools', { n: inPools })}</legend>
-        {pools.map((p, i) => (
-          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span className="dk-swatch" style={{ background: POOL_COLOUR[p.category] }} />
-            <select className="pd-select" aria-label={t('d.setup.poolKind')} value={p.category} onChange={(e) => setPools(pools.map((x, j) => (j === i ? { ...x, category: e.target.value as PoolCategory } : x)))}>
-              {POOL_ORDER.filter((k) => k === p.category || !pools.some((x) => x.category === k)).map((k) => (
-                <option key={k} value={k}>
-                  {t(`d.pool.${k}`)}
-                </option>
-              ))}
-            </select>
-            <input className="dk-input dk-num" type="number" min={0} aria-label={t('d.setup.poolSpaces')} value={p.spaces} onChange={(e) => setPools(pools.map((x, j) => (j === i ? { ...x, spaces: Number(e.target.value) } : x)))} />
-            <button type="button" className="pd-btn dk-icon" aria-label={t('d.rules.remove')} onClick={() => setPools(pools.filter((_, j) => j !== i))}>
-              ×
-            </button>
-          </div>
-        ))}
+        {pools.map((p, i) => {
+          const name = t(`d.pool.${p.category}`);
+          const bad = poolProblem(p.category);
+          return (
+            <div key={i} className="dk-pool-row">
+              <span className="dk-swatch" style={{ background: POOL_COLOUR[p.category] }} />
+              {saved.has(p.category) ? (
+                <span className="dk-pool-name">{name}</span>
+              ) : (
+                <select className="pd-select dk-pool-name" aria-label={t('d.setup.poolKind')} value={p.category} onChange={(e) => setPools(pools.map((x, j) => (j === i ? { ...x, category: e.target.value as PoolCategory } : x)))}>
+                  {POOL_ORDER.filter((k) => k === p.category || !pools.some((x) => x.category === k)).map((k) => (
+                    <option key={k} value={k}>
+                      {t(`d.pool.${k}`)}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                className="dk-input dk-num"
+                type="number"
+                min={0}
+                step={1}
+                aria-label={t('d.setup.poolSpacesOf', { pool: name })}
+                aria-invalid={bad ? true : undefined}
+                value={Number.isNaN(p.spaces) ? '' : p.spaces}
+                onChange={(e) => setPools(pools.map((x, j) => (j === i ? { ...x, spaces: e.target.value === '' ? NaN : Number(e.target.value) } : x)))}
+              />
+              <span className="pd-k">{t('d.setup.spacesUnit')}</span>
+              <button type="button" className="pd-btn dk-icon" aria-label={t('d.setup.removePool', { pool: name })} title={t('d.setup.removePool', { pool: name })} onClick={() => setPools(pools.filter((_, j) => j !== i))}>
+                ×
+              </button>
+              {bad && tried ? <span className="pd-error">{t(bad.key, { pool: name })}</span> : null}
+            </div>
+          );
+        })}
         <button
           type="button"
           className="pd-btn dk-link"
@@ -247,14 +304,23 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
         >
           {t('d.setup.addPool')}
         </button>
-        {f.totalSpaces && inPools !== f.totalSpaces ? <span className="pd-error">{t('d.setup.mismatch', { a: inPools, b: f.totalSpaces })}</span> : null}
+        {f.totalSpaces && inPools < f.totalSpaces ? <span className="pd-k">{t('d.setup.unpooled', { n: f.totalSpaces - inPools })}</span> : null}
       </fieldset>
-      {error ? <p className="pd-error">{error}</p> : null}
+      {problems.filter((p) => !p.pool).map((p) => (
+        <p key={p.key} className="pd-error" role="alert">
+          {t(p.key, p.params ?? {})}
+        </p>
+      ))}
+      {error ? (
+        <p className="pd-error" role="alert">
+          {t('d.setup.notSaved', { message: error })}
+        </p>
+      ) : null}
       <div style={{ display: 'flex', gap: 8 }}>
         <button type="submit" className="pd-btn pri" disabled={busy}>
           {t('d.save')}
         </button>
-        <button type="button" className="pd-btn" onClick={onDone}>
+        <button type="button" className="pd-btn" onClick={() => onDone()}>
           {t('d.cancel')}
         </button>
       </div>
