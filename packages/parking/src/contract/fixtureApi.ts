@@ -58,7 +58,9 @@ import type {
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
-import { DECIDED, actionRefusal, appealStillOpen, isAppealable, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, addressOfLabel, type PinWithLabel } from './deskTask.js';
+import { DECIDED, actionRefusal, appealStillOpen, isAppealable, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
+import { affectedOf, checkAddressBody, recheckAfterMove } from './addressChange.js';
+import { haversineKm } from '../insights/geo.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { carpoolOps } from './carpool.js';
@@ -73,7 +75,7 @@ import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.
 import { appealOf, companyConfigOf, offerOfType, offersWithConfig, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
-import { dueVersion, editInPlace, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
+import { dueVersion, editInPlace, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
@@ -205,7 +207,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       r.proofs = r.proofs.map(sampleUrl(r));
       if (r.appeal) r.appeal.proofs = r.appeal.proofs.map(sampleUrl(r));
     }
-    addressChanges = clone(fx.seed.addressChanges ?? []);
+    addressChanges = clone(state.addressChanges ?? []);
     crews = clone(state.crews ?? []);
     files = [];
     offerVersions = [];
@@ -254,6 +256,42 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const payrollRows = (month: string): PayrollRow[] => enginePayrollRows(ledgerForMonth(month, occCtx(), employees));
 
   const activeGrants = (empId: string, on: IsoDate = today()) => state.grants.filter((g) => g.employeeId === empId && g.from <= on && on <= (g.endedOn ?? g.to));
+  /**
+   * After a new home is saved (approved address change, or a pin moved): requests waiting on the
+   * address go where their offer says (R2), the others are checked again from the new home (T8,
+   * `recheckAfterMove`). Returns what went to the desk, as the API does.
+   */
+  const moved = (e: Employee, by: string): { requestIds: string[]; grantIds: string[] } => {
+    // The commute from the new home, as the API's recorded source: the nearest colleague's to the same site.
+    const loc = e.home.location;
+    const site = company.sites.find((x) => x.id === e.siteId);
+    if (loc && site) {
+      let best: { id: string; d: number } | null = null;
+      for (const h of fx.employees.employees) {
+        if (h.siteId !== e.siteId || h.id === e.id || !h.home.location || !fx.commutes.records.some((r) => r.employeeId === h.id)) continue;
+        const d = haversineKm(h.home.location, loc);
+        if (!best || d < best.d) best = { id: h.id, d };
+      }
+      const near = best && fx.commutes.records.find((r) => r.employeeId === best!.id && r.siteId === e.siteId);
+      if (near) commuteOf.set(e.id, { ...clone(near), employeeId: e.id, homeKm: Math.round(haversineKm(loc, site.location) * 10) / 10 });
+    }
+    const mine = state.requests.filter((r) => r.employeeId === e.id);
+    const waiting = mine.filter((r) => r.inbox.includes('addressFailed'));
+    for (const x of waiting) {
+      x.inbox = x.inbox.filter((y) => y !== 'addressFailed' && y !== 'manualProcess');
+      const back = offerById.get(x.offerId)?.process === 'tieredRound' && !['granted', 'refused', 'waitlisted'].includes(x.status) ? backToRound(x, state.rounds) : null;
+      if (back) Object.assign(x, back);
+      else if (!x.inbox.length && !['granted', 'refused', 'waitlisted'].includes(x.status)) {
+        const round = x.roundId ? state.rounds.find((y) => y.id === x.roundId) : undefined;
+        if (round && round.status !== 'published') x.status = 'submitted';
+        else Object.assign(x, { status: 'needsCheck', inbox: ['manualProcess'] });
+      }
+    }
+    const flagged = recheckAfterMove({ employee: e, commute: commuteOf.get(e.id) ?? null, requests: mine, grants: activeGrants(e.id), offers: [...offerById.values()], now, by, config: config(), offerOf: (r) => { const o = offerById.get(r.offerId); return o ? offerAt(o, offerVersions, r.offerVersion) : undefined; } });
+    for (const f of flagged) Object.assign(mine.find((r) => r.id === f.id)!, f);
+    const ids = new Set([...waiting, ...flagged].map((r) => r.id));
+    return { requestIds: [...ids], grantIds: state.grants.filter((g) => ids.has(g.requestId) && grantRunsOn(g, today())).map((g) => g.id) };
+  };
   const holdsPermit = (empId: string) => activeGrants(empId).some((g) => g.kind === 'permit' || g.kind === 'carpoolPermit');
 
   const fieldValue = (e: Employee) => (f: RuleField): unknown => {
@@ -740,6 +778,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             break;
           }
           case 'receiptOk': check(r, true); drop('spotCheck'); break;
+          case 'keepAfterMove': drop('addressChange'); if (!r.inbox.length && r.status === 'needsCheck') r.status = 'submitted'; break;
           case 'withdraw': check(r, false); r.inbox = []; decide(r, 'refused', refusedSentence(r, a, today())); takeBack(r); break;
           case 'upholdAppeal': {
             if (r.appeal) Object.assign(r.appeal, { outcome: 'upheld', decidedAt: now });
@@ -828,8 +867,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           }
           case 'fixAddress': {
             const e = empById.get(r.employeeId)!;
-            const pin = b.location as PinWithLabel;
-            e.home = { ...e.home, ...(addressOfLabel(pin.label) ?? {}), location: { lat: pin.lat, lon: pin.lon }, quality: 'exact', geocoder: 'desk' };
+            e.home = { ...e.home, ...(b.address ?? {}), location: { lat: b.location!.lat, lon: b.location!.lon }, quality: 'exact', geocoder: 'desk' };
             let v: string = 'stays';
             // Every request waiting on the address goes where its offer says (R2): a yearly permit back to its round, original date kept.
             for (const x of state.requests.filter((y) => y.employeeId === e.id && y.inbox.includes('addressFailed'))) {
@@ -886,16 +924,26 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'GET /api/desk/address-changes': (c) => addressChanges.filter((a) => !c.query.get('status') || a.status === c.query.get('status')),
     'POST /api/desk/address-changes/:id/decide': (c) => {
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
       const a = addressChanges.find((x) => x.id === c.params.id) ?? notFound(`address change ${c.params.id}`);
       if (a.status !== 'pending') throw new HttpError(409, 'decided', `The address change is ${a.status}`);
-      a.status = c.body?.approve ? 'approved' : 'refused';
+      const approve = c.body?.approve === true;
+      const why = c.body?.reason?.trim();
+      if (!approve && !why) throw new HttpError(400, 'badRequest', 'Refusing needs a reason the employee reads');
+      const loc = c.body?.location;
+      if (approve && !loc && !a.requested.location) throw new HttpError(400, 'badRequest', 'The new address has no point on the map: place the pin (location) to approve');
+      a.status = approve ? 'approved' : 'refused';
       a.decidedAt = now;
       a.decidedBy = c.user ?? 'desk';
-      if (c.body?.reason) a.reason = c.body.reason;
-      if (c.body?.location) a.fixedLocation = c.body.location;
-      if (a.status === 'approved') {
+      if (why) a.reason = why;
+      if (loc) a.fixedLocation = loc;
+      if (approve) {
         const e = empById.get(a.employeeId)!;
-        e.home = { ...a.requested, ...(c.body?.location ? { location: c.body.location, quality: 'exact' as const, geocoder: 'desk' as const } : {}) };
+        // Mock mode keeps the commute figures as they are (no network); the rules see the new point.
+        e.home = { ...a.requested, ...(c.body?.address ?? {}), ...(loc ? { location: loc, quality: 'exact' as const, geocoder: 'desk' as const } : {}) };
+        a.affects = moved(e, a.decidedBy);
       }
       return a;
     },
@@ -1058,7 +1106,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/employees/:id': (c) => {
       const e = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
       const r = commuteOf.get(e.id);
-      return { employee: e, commutes: r ? [r] : [], grants: state.grants.filter((g) => g.employeeId === e.id), requests: state.requests.filter((q) => q.employeeId === e.id) };
+      return { employee: e, commutes: r ? [r] : [], grants: state.grants.filter((g) => g.employeeId === e.id), requests: state.requests.filter((q) => q.employeeId === e.id), addressChanges: addressChanges.filter((a) => a.employeeId === e.id) };
     },
     'POST /api/employees/upload': (c) => {
       const lines = String(c.body?.csv ?? '').trim().split(/\r?\n/);
@@ -1072,9 +1120,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         .map((e) => ({ employeeId: e.id, address: [e.home.address, e.home.postcode, e.home.town].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : e.home.town, quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}) })),
     'PUT /api/employees/:id/location': (c) => {
       const e = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
-      e.home = { ...e.home, location: c.body.location, quality: 'exact', geocoder: 'desk' };
+      e.home = { ...e.home, ...(c.body.address ?? {}), location: c.body.location, quality: 'exact', geocoder: 'desk' };
+      moved(e, c.user ?? 'desk');
       const r = commuteOf.get(e.id);
-      return { employee: e, commutes: r ? [r] : [], grants: state.grants.filter((g) => g.employeeId === e.id), requests: state.requests.filter((q) => q.employeeId === e.id) };
+      return { employee: e, commutes: r ? [r] : [], grants: state.grants.filter((g) => g.employeeId === e.id), requests: state.requests.filter((q) => q.employeeId === e.id), addressChanges: addressChanges.filter((a) => a.employeeId === e.id) };
     },
 
     'POST /api/employees/:id/refresh': (c) => {
@@ -1497,17 +1546,20 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/address': (c) => addressChanges.filter((a) => a.employeeId === me(c).id),
     'POST /api/me/address': (c) => {
       const e = me(c);
-      if (!c.body?.address || !c.body?.town || !c.body?.effectiveOn) throw new HttpError(400, 'badRequest', 'address, town and effectiveOn are required');
+      const bad = checkAddressBody(c.body, today());
+      if (bad) throw new HttpError(400, 'badRequest', bad);
+      // A new ask replaces one still waiting.
+      for (const x of addressChanges.filter((y) => y.employeeId === e.id && y.status === 'pending')) x.status = 'cancelled';
       const a: AddressChangeRequest = {
         id: nid('AC'),
         employeeId: e.id,
         createdAt: now,
         current: clone(e.home),
         // Mock mode does not geocode: the desk places the pin when approving.
-        requested: { address: c.body.address, postcode: c.body.postcode ?? '', town: c.body.town, quality: 'failed' },
+        requested: { address: c.body.address.trim(), postcode: (c.body.postcode ?? '').trim(), town: c.body.town.trim(), quality: 'failed' },
         effectiveOn: c.body.effectiveOn,
         status: 'pending',
-        affects: { requestIds: state.requests.filter((r) => r.employeeId === e.id && ['submitted', 'needsCheck', 'waitlisted'].includes(r.status)).map((r) => r.id), grantIds: activeGrants(e.id).map((g) => g.id) },
+        affects: affectedOf(state.requests.filter((r) => r.employeeId === e.id), state.grants.filter((g) => g.employeeId === e.id), today()),
       };
       addressChanges.push(a);
       return a;

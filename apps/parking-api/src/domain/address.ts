@@ -3,9 +3,12 @@
  * says, through the engine's routing (`routeOf`, `backToRound`, `runRoute`). A yearly permit goes
  * back to its round with its original submission date (not late), out of the inbox.
  */
-import type { ParkingRequest, RequestEvent } from '@pareto/parking/types';
+import type { Employee, HomeAddress, ParkingRequest, RequestEvent } from '@pareto/parking/types';
+import { recheckAfterMove } from '@pareto/parking/contract';
 import { engine } from './engine.js';
 import type { Service } from '../service.js';
+import { forgetSaved } from '../saved.js';
+import { SourceUnavailable } from '../sources.js';
 import { L } from '../util.js';
 
 export type AfterAddress = 'round' | 'decide' | 'granted' | 'refused' | 'stays';
@@ -52,4 +55,27 @@ export function afterAddressFix(svc: Service, employeeId: string, by: string, fo
     if (x.id === focus) out = v;
   }
   return out;
+}
+
+/**
+ * A new home for the person (T8): an approved address change, a pin moved on A6 or fixAddress.
+ * Saves it, forgets the Paths trips and Pareto comparison asked from the old home (T9, fetched
+ * again on the next view), computes the commute again (a commute that cannot be computed is
+ * dropped, not kept from the old home: B6-03), routes the requests waiting on the address (R2),
+ * and sends to the desk the open and granted requests whose rules no longer pass (a notice, not
+ * a withdrawal). Returns where `focus` went and what went to the desk.
+ */
+export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by: string, opts: { focus?: string; event?: RequestEvent } = {}): Promise<{ variant: AfterAddress; affects: { requestIds: string[]; grantIds: string[] } }> {
+  const next: Employee = { ...e, home };
+  svc.db.put('employees', next);
+  forgetSaved(svc, e.id);
+  const rec = home.location ? await svc.opts.commutes.forEmployee(next, svc.site(next.siteId)).catch((err: unknown) => (err instanceof SourceUnavailable ? null : Promise.reject(err))) : null;
+  for (const r of svc.db.all('commutes').filter((x) => x.employeeId === e.id)) svc.db.remove('commutes', `${r.employeeId}@${r.siteId}`);
+  if (rec) svc.db.put('commutes', rec);
+  const waiting = svc.requestsOf(e.id).filter((r) => r.inbox.includes('addressFailed')).map((r) => r.id);
+  const variant = afterAddressFix(svc, e.id, by, opts.focus, opts.event);
+  const flagged = recheckAfterMove({ employee: next, commute: rec, requests: svc.requestsOf(e.id), grants: svc.activeGrants(e.id), offers: svc.db.all('offers'), now: svc.now, by, config: svc.config, offerOf: (r) => svc.offerOf(r) });
+  for (const r of flagged) svc.db.put('requests', r);
+  const ids = new Set([...waiting, ...flagged.map((r) => r.id)]);
+  return { variant, affects: { requestIds: [...ids], grantIds: svc.activeGrants(e.id).filter((g) => ids.has(g.requestId)).map((g) => g.id) } };
 }

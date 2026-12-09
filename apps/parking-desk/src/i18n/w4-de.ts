@@ -17,7 +17,7 @@ export const DE: Dict = {
   'd.filter.all': 'Alle', 'd.filter.appeals': 'Einsprachen', 'd.filter.proofs': 'Belege', 'd.filter.addresses': 'Adressen', 'd.filter.quotas': 'Kontingente', 'd.filter.rounds': 'Gleichstände',
   'd.decide.grant': 'Bewilligen', 'd.decide.refuse': 'Ablehnen', 'd.decide.askDocument': 'Beleg anfordern', 'd.decide.waitlist': 'Warteliste',
   'd.decision.grant': 'bewilligt', 'd.decision.refuse': 'abgelehnt', 'd.decision.askDocument': 'Beleg angefordert', 'd.decision.waitlist': 'auf der Warteliste',
-  'd.reason.manualProcess': 'Prüfung durch das Büro', 'd.reason.proofToCheck': 'Beleg prüfen', 'd.reason.tieAtCutOff': 'Gleichstand an der Grenze', 'd.reason.addressFailed': 'Adresse',
+  'd.reason.manualProcess': 'Prüfung durch das Büro', 'd.reason.proofToCheck': 'Beleg prüfen', 'd.reason.tieAtCutOff': 'Gleichstand an der Grenze', 'd.reason.addressFailed': 'Adresse', 'd.reason.addressChange': 'Umzug',
   'd.reason.appeal': 'Einsprache', 'd.reason.carpoolPartner': 'Partner', 'd.reason.quota': 'Kontingent', 'd.reason.spotCheck': 'Stichprobe',
   'd.doc.disabilityCard': 'Behindertenparkkarte', 'd.doc.ptReceipt': 'Quittung ÖV-Abo', 'd.doc.bikeInvoice': 'Velorechnung', 'd.doc.shiftSchedule': 'Schichtplan', 'd.doc.other': 'Anderer Beleg',
   'd.status.draft': 'Entwurf', 'd.status.submitted': 'Eingereicht', 'd.status.needsCheck': 'Zu prüfen', 'd.status.waitlisted': 'Warteliste', 'd.status.granted': 'Bewilligt',

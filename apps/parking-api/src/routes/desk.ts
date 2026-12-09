@@ -5,11 +5,9 @@ import { dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays, monthOf } from '../util.js';
 import type { Handlers } from './router.js';
-import { forgetSaved } from '../saved.js';
 import { paretoFor, tripsFor } from '../saved.js';
-import { addressOfLabel, type PinWithLabel } from '@pareto/parking/contract';
 import { carpool, pendingPassengers } from '../domain/carpool.js';
-import { afterAddressFix } from '../domain/address.js';
+import { moveHome } from '../domain/address.js';
 import { appealOf } from '@pareto/parking';
 
 const DOC: Record<DocumentKind, [string, string]> = {
@@ -25,6 +23,7 @@ function why(svc: Service, r: ParkingRequest): string {
   switch (r.inbox[0]) {
     case 'appeal': return `Appeal: ${r.appeal?.text.slice(0, 110) ?? ''}`;
     case 'proofToCheck': return r.proofs.length ? `${r.proofs.map((p) => p.fileName).join(', ')} uploaded` : 'Waiting for a document';
+    case 'addressChange': return 'The new address no longer meets the offer’s rules';
     case 'addressFailed': return `Address matched only to ${e.home.quality === 'failed' ? 'nothing' : 'the locality'} (${e.home.town || e.home.address})`;
     case 'carpoolPartner': {
       const crew = r.crewId ? svc.db.get('crews', r.crewId) : undefined;
@@ -80,7 +79,7 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
   return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind, from: period.from > today ? period.from : today, to: offer.type === 'bikeSubsidy' ? addDays(today, 365 * 3 - 1) : period.to, ...(offer.subsidy?.fixedChf ?? offer.subsidy?.capChf ? { subsidyChf: offer.subsidy?.fixedChf ?? offer.subsidy?.capChf } : {}) }], bookings: [] };
 }
 
-const ALL_ACTIONS: DeskAction[] = ['grant', 'refuse', 'waitlist', 'askDocument', 'proofValid', 'proofInvalid', 'receiptOk', 'withdraw', 'upholdAppeal', 'rejectAppeal', 'allowOverQuota', 'refuseDays', 'remindPartner', 'fixAddress'];
+const ALL_ACTIONS: DeskAction[] = ['grant', 'refuse', 'waitlist', 'askDocument', 'proofValid', 'proofInvalid', 'receiptOk', 'withdraw', 'upholdAppeal', 'rejectAppeal', 'allowOverQuota', 'refuseDays', 'remindPartner', 'fixAddress', 'keepAfterMove'];
 
 const nameOfId = (svc: Service, id: string) => {
   const x = svc.db.get('employees', id);
@@ -201,6 +200,12 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
       refuseNow(svc, r, by, reason!, action, { proofs });
       return doneText(action, 'refused', undefined, 'Proof not valid: refused');
     }
+    case 'keepAfterMove': {
+      // T8: the desk read the note after the move and keeps the request or permit as it is.
+      const left = drop('addressChange');
+      svc.db.put('requests', { ...r, inbox: left, history: [...r.history, event(svc, by, action, r.status, reason)] });
+      return doneText(action, undefined, undefined, 'Kept as it is after the move');
+    }
     case 'receiptOk':
       svc.db.put('requests', { ...r, proofs: checked(r, svc, by, true), inbox: drop('spotCheck'), history: [...r.history, event(svc, by, action, r.status, reason)] });
       return doneText(action, undefined, undefined, 'Receipt OK: the subsidy stays');
@@ -298,17 +303,11 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
     }
     case 'fixAddress': {
       const e = svc.employee(r.employeeId);
-      // Keep the full address picked in the search (street and number), not only the pin (B2-03).
-      const pin = body.location as PinWithLabel;
-      const picked = addressOfLabel(pin.label);
-      const next: Employee = { ...e, home: { ...e.home, ...(picked ?? {}), location: { lat: pin.lat, lon: pin.lon }, quality: 'exact', geocoder: 'desk' } };
-      svc.db.put('employees', next);
-      // Saved Paths trips and the Pareto comparison were asked from the old home (T9); as A6's pin move does.
-      forgetSaved(svc, e.id);
-      const rec = await svc.opts.commutes.forEmployee(next, svc.site(next.siteId));
-      if (rec) svc.db.put('commutes', rec);
-      // Every request of the person waiting on the address goes where its offer says (R2).
-      const variant = afterAddressFix(svc, e.id, by, r.id, event(svc, by, action, undefined, reason));
+      // The address picked in the search goes with the pin, so the house number is kept (B2-03, T8).
+      const pin = body.location!;
+      const text = body.address?.address?.trim() && body.address.town?.trim() ? { address: body.address.address.trim(), postcode: (body.address.postcode ?? '').trim(), town: body.address.town.trim() } : {};
+      // Saved trips forgotten, commute again, every request waiting on the address routed (R2), the others re-checked (T8).
+      const { variant } = await moveHome(svc, e, { ...e.home, ...text, location: { lat: pin.lat, lon: pin.lon }, quality: 'exact', geocoder: 'desk' }, by, { focus: r.id, event: event(svc, by, action, undefined, reason) });
       const fallback = { round: 'Address fixed: the request waits for its round', decide: 'Address fixed: decide the request now', granted: 'Address fixed: granted', refused: 'Address fixed: no longer eligible, refused', stays: 'Address fixed' }[variant];
       return doneText(action, variant, undefined, fallback);
     }

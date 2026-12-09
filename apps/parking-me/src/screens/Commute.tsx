@@ -4,6 +4,7 @@ import { DataAge, formatChf, href, Show, useI18n, useRoute } from '@pareto/parki
 import { barShare, commuteRows, sortRows, type CommuteRow, type Measure } from '../lib/commute.js';
 import { paretoHref } from '../lib/home.js';
 import { Chip, fmtNum } from '../lib/ui.js';
+import { AddressCard } from './Address.js';
 
 /**
  * E2: Pareto's yearly results for the person: each way side by side by door-to-door time, yearly
@@ -83,6 +84,7 @@ function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; locati
           </section>
         ))}
       </div>
+      <AddressCard home={c.employee.home} />
       <p className="pd-k" style={{ fontSize: 11.5 }}>
         {t('m.commute.foot')} {pareto ? <a href={pareto} target="_blank" rel="noreferrer">{t('m.commute.openPareto')}</a> : null} · <a href={href('home')}>{t('m.commute.today')}</a>
       </p>
