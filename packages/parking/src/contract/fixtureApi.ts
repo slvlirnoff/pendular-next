@@ -323,6 +323,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     now,
     settings: company.company.settings,
     offers: company.offers,
+    offerVersions,
+    requestVersion: (id) => state.requests.find((r) => r.id === id)?.offerVersion,
     carParks: company.carParks,
     pools: company.pools,
     groups: company.exclusivityGroups,

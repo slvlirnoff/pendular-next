@@ -171,7 +171,7 @@ function askDesk(svc: Service, e: Employee, offer: Offer, carParkId: string, dat
   const request = svc.request(r.id);
   return dates.map((date) => {
     const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, part, status: 'requested', requestId: r.id, createdAt: svc.now };
-    svc.db.put('bookings', booking);
+    svc.db.put('bookings', svc.withVersion(booking));
     return { request, booking };
   });
 }
@@ -186,7 +186,7 @@ function bookDay(svc: Service, e: Employee, offer: Offer, carParkId: string, dat
     const round = svc.dailyRound(date, carParkId);
     svc.db.put('requests', { ...r, roundId: round.id });
     const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, part, status: 'requested', requestId: r.id, roundId: round.id, createdAt: svc.now };
-    svc.db.put('bookings', booking);
+    svc.db.put('bookings', svc.withVersion(booking));
     return { request: svc.request(r.id), booking };
   }
   const res = engine.runFirstCome(r, svc.ctx([r]));

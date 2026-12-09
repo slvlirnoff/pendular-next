@@ -167,6 +167,12 @@ export class Service {
   offerOf(x: { offerId: string; offerVersion?: number }): Offer {
     return offerAt(this.offer(x.offerId), this.db.all('offerVersions'), x.offerVersion);
   }
+  /** T7: a new grant or booking carries its request's offer version (absent when 1). */
+  withVersion<T extends { requestId?: string; offerVersion?: number }>(x: T): T {
+    if (x.offerVersion !== undefined || !x.requestId) return x;
+    const v = this.db.get('requests', x.requestId)?.offerVersion;
+    return v && v !== 1 ? { ...x, offerVersion: v } : x;
+  }
   /** Scheduled offer versions whose first day has come take over (T7). Returns the offers changed. */
   promoteOfferVersions(): string[] {
     const today = this.today();
@@ -226,6 +232,7 @@ export class Service {
       settings: this.settings,
       offers: this.db.all('offers'),
       offerVersions: this.db.all('offerVersions'),
+      requestVersion: (id) => this.db.get('requests', id)?.offerVersion,
       carParks: this.db.all('carParks'),
       pools: this.db.all('pools'),
       grants: this.db.all('grants'),
@@ -244,14 +251,7 @@ export class Service {
     }
     let lines = this.ledgerCache.get(month);
     if (!lines) {
-      // T7: grants and bookings are charged under their request's offer version.
-      const versionOfRequest = (id: string | undefined) => (id ? this.db.get('requests', id)?.offerVersion : undefined);
-      const stamp = <T extends { requestId?: string; offerVersion?: number }>(x: T): T => {
-        const v = x.offerVersion ?? versionOfRequest(x.requestId);
-        return v && v !== x.offerVersion ? { ...x, offerVersion: v } : x;
-      };
-      const ctx = this.ctx();
-      lines = engine.ledgerForMonth(month, { ...ctx, grants: ctx.grants.map(stamp), bookings: ctx.bookings.map(stamp) }, this.db.all('employees'));
+      lines = engine.ledgerForMonth(month, this.ctx(), this.db.all('employees'));
       this.ledgerCache.set(month, lines);
     }
     return lines;
@@ -287,7 +287,7 @@ export class Service {
           if (other && isLive(other) && !opts.keepOtherRequests) this.db.put('requests', { ...other, status: 'cancelled', inbox: [], history: [...other.history, { at: this.now, by, kind: 'cancelled', status: 'cancelled', text: `Replaced by ${r.id}`, say: { key: 'replacedBy', params: { id: r.id } } }] });
         }
       }
-      this.db.put('grants', g);
+      this.db.put('grants', this.withVersion(g));
     }
     for (const g of res.ended ?? []) this.db.put('grants', g);
     for (const rel of res.releases ?? []) this.db.put('releases', rel);
@@ -322,6 +322,7 @@ export class Service {
         if (pending.id !== b.id) this.db.remove('bookings', b.id);
       }
     }
+    booking = this.withVersion(booking);
     this.db.put('bookings', booking);
     if (booking.releaseId && booking.status === 'granted') {
       const rel = this.db.get('releases', booking.releaseId);

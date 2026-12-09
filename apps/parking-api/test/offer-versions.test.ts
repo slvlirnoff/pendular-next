@@ -78,6 +78,8 @@ describe('T7: offer versions', () => {
     if (b.status !== 'granted') expect((await call('POST', '/api/desk/decide', DESK, { requestIds: [b.requestId], decision: 'grant' })).status).toBe(200);
     const day = svc.bookingsOf('E-0030').find((x) => x.requestId === b.requestId && x.status === 'granted')!;
     expect(day).toBeTruthy();
+    // Stamped at creation, so the ledger never needs the request to price it.
+    expect(day.offerVersion).toBe(2);
     expect(svc.ledger(month).find((l) => l.kind === 'occasionalFee' && l.ref === day.id)?.chf).toBe(10);
 
     const v = versionsOf((await call<OffersView>('GET', '/api/offers', DESK)).body, 'occasional');
