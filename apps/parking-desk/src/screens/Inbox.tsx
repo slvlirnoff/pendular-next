@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import type { DeskAction, DocumentKind, InboxGroup, InboxReason } from '@pareto/parking';
+import type { DeskAction, DocumentKind, InboxGroup, InboxReason, TextRef } from '@pareto/parking';
 import type { InboxItem } from '@pareto/parking/contract';
-import { formatChf, href, ScreenHead, Show, Stat, useI18n, useRoute } from '@pareto/parking-ui';
+import { cutAtWord, formatChf, href, ScreenHead, Show, Stat, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly } from '../lib/data.js';
 import { askedLine, bulkActions, dueState, needsReason, tr } from '../lib/task.js';
 import { fmtDate, fmtDateLong, fmtNum, fmtTime } from '../lib/format.js';
@@ -223,9 +223,7 @@ export function Inbox() {
                                 <ReasonPill key={r} reason={r} />
                               ))}
                             </span>
-                            <div className="pd-k" style={{ marginTop: 4 }}>
-                              {tr(t, i.whyText)}
-                            </div>
+                            <WhyText text={i.whyText} />
                           </td>
                           <td>{tr(t, i.standingText)}</td>
                           <td style={{ whiteSpace: 'nowrap' }}>
@@ -274,5 +272,27 @@ export function DocSelect({ value, onChange }: { value: DocumentKind; onChange(d
         </option>
       ))}
     </select>
+  );
+}
+
+/** Why a request is here; a long appeal text is cut at a word, with "more" to read it all (R6). */
+function WhyText({ text }: { text: TextRef }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const excerpt = typeof text.params?.excerpt === 'string' ? text.params.excerpt : '';
+  const short = cutAtWord(excerpt, 110);
+  const shown = short.cut && !open ? { ...text, params: { ...text.params, excerpt: short.text } } : text;
+  return (
+    <div className="pd-k" style={{ marginTop: 4 }}>
+      {tr(t, shown)}
+      {short.cut ? (
+        <>
+          {' '}
+          <button type="button" className="pd-btn dk-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {t(open ? 'd.less' : 'd.more')}
+          </button>
+        </>
+      ) : null}
+    </div>
   );
 }

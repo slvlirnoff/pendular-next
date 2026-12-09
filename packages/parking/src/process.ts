@@ -42,6 +42,8 @@ export {
   diffResults,
   finalPlacements,
   NOTE,
+  noteParts,
+  type NotePart,
   placementSentence,
   publishRound,
   releasedSlots,

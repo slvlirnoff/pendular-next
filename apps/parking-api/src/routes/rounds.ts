@@ -6,7 +6,7 @@ import { badRequest, conflict } from '../service.js';
 import { L, clone } from '../util.js';
 import type { Handlers } from './router.js';
 
-const noDiff = () => ({ changed: [], summary: L('Nothing to compare with yet', 'Rien à comparer pour l’instant') });
+const noDiff = () => ({ changed: [], summary: L('Nothing to compare with yet', 'Rien à comparer pour l’instant', 'Noch nichts zum Vergleichen', 'Ancora nulla da confrontare') });
 const editable = (r: Round) => {
   if (r.status === 'published') conflict('published', 'A published round cannot change');
 };

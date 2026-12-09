@@ -7,6 +7,7 @@ import { PROOF_DICTS } from './i18n/proofs.js';
 import { T1 } from './i18n/t1.js';
 import { T2 } from './i18n/t2.js';
 import { T15 } from './i18n/t15.js';
+import { R6 } from './i18n/r6.js';
 
 /** The desk's words. Keys: d.nav.* menu, d.<screen>.* screens. French first, then EN, DE, IT. */
 const BASE: Dicts = {
@@ -44,10 +45,10 @@ const BASE: Dicts = {
   },
 };
 
-/** The shell's words above, then the screens A1 to A6 (src/i18n/w4-*.ts), then the T1 task words (src/i18n/t1.ts) and T2 round words (src/i18n/t2.ts), then the T15 polish (src/i18n/t15.ts). */
+/** The shell's words above, then the screens A1 to A6 (src/i18n/w4-*.ts), then the T1 task words (src/i18n/t1.ts) and T2 round words (src/i18n/t2.ts), then the T15 polish (src/i18n/t15.ts), then the R6 notes and history words (src/i18n/r6.ts). */
 export const DICTS: Dicts = {
-  fr: { ...BASE.fr, ...FR, ...T1.fr, ...T2.fr, ...PROOF_DICTS.fr, ...T15.fr },
-  en: { ...BASE.en, ...EN, ...T1.en, ...T2.en, ...PROOF_DICTS.en, ...T15.en },
-  de: { ...BASE.de, ...DE, ...T1.de, ...T2.de, ...PROOF_DICTS.de, ...T15.de },
-  it: { ...BASE.it, ...IT, ...T1.it, ...T2.it, ...PROOF_DICTS.it, ...T15.it },
+  fr: { ...BASE.fr, ...FR, ...T1.fr, ...T2.fr, ...PROOF_DICTS.fr, ...T15.fr, ...R6.fr },
+  en: { ...BASE.en, ...EN, ...T1.en, ...T2.en, ...PROOF_DICTS.en, ...T15.en, ...R6.en },
+  de: { ...BASE.de, ...DE, ...T1.de, ...T2.de, ...PROOF_DICTS.de, ...T15.de, ...R6.de },
+  it: { ...BASE.it, ...IT, ...T1.it, ...T2.it, ...PROOF_DICTS.it, ...T15.it, ...R6.it },
 };

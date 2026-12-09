@@ -253,7 +253,7 @@ export class Service {
           if (old && !old.endedOn) this.db.put('grants', { ...old, endedOn: addDays(g.from, -1) });
           const other = c.requestId ? this.db.get('requests', c.requestId) : undefined;
           // Publishing a round never cancels anything else (a pending carpool, a subsidy request): the desk sees both.
-          if (other && isLive(other) && !opts.keepOtherRequests) this.db.put('requests', { ...other, status: 'cancelled', inbox: [], history: [...other.history, { at: this.now, by, kind: 'cancelled', status: 'cancelled', text: `Replaced by ${r.id}` }] });
+          if (other && isLive(other) && !opts.keepOtherRequests) this.db.put('requests', { ...other, status: 'cancelled', inbox: [], history: [...other.history, { at: this.now, by, kind: 'cancelled', status: 'cancelled', text: `Replaced by ${r.id}`, say: { key: 'replacedBy', params: { id: r.id } } }] });
         }
       }
       this.db.put('grants', g);
@@ -334,7 +334,7 @@ export class Service {
       id,
       kind: 'daily',
       offerId: occ.id,
-      name: L(`Daily round, ${dayName(date).en}${carParkId === 'lhq-garage' ? '' : ` (${cp?.name ?? carParkId})`}`, `Tour quotidien, ${dayName(date).fr}${carParkId === 'lhq-garage' ? '' : ` (${cp?.name ?? carParkId})`}`),
+      name: L(`Daily round, ${dayName(date).en}${carParkId === 'lhq-garage' ? '' : ` (${cp?.name ?? carParkId})`}`, `Tour quotidien, ${dayName(date).fr}${carParkId === 'lhq-garage' ? '' : ` (${cp?.name ?? carParkId})`}`, `Tägliche Runde, ${dayName(date).de ?? dayName(date).fr}${carParkId === 'lhq-garage' ? '' : ` (${cp?.name ?? carParkId})`}`, `Turno giornaliero, ${dayName(date).it ?? dayName(date).fr}${carParkId === 'lhq-garage' ? '' : ` (${cp?.name ?? carParkId})`}`),
       carParkIds: [carParkId],
       opensAt: at(addDays(date, -30), '00:00'),
       closesAt: runsAt,
@@ -456,7 +456,7 @@ export class Service {
     for (const res of engine.publishRound(toPublish, reqs, this.ctx(reqs))) this.apply(res, 'system', { keepOtherRequests: true });
     for (const r of duplicates) {
       const sentence = DUPLICATE_LATE;
-      this.db.put('requests', { ...r, roundId: ran.id, status: 'refused', inbox: [], decision: { at: this.now, by: 'system', outcome: 'refused', sentence }, history: [...r.history, { at: this.now, by: 'system', kind: 'decided', status: 'refused', text: sentence.en }] });
+      this.db.put('requests', { ...r, roundId: ran.id, status: 'refused', inbox: [], decision: { at: this.now, by: 'system', outcome: 'refused', sentence }, history: [...r.history, { at: this.now, by: 'system', kind: 'decided', status: 'refused', text: sentence.en, sentence }] });
     }
     this.db.put('roundHistory', { id: round.id, previous: round.result ?? null });
     return this.db.put('rounds', { ...ran, status: 'published', publishedAt: this.now });

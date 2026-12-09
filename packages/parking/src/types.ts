@@ -571,8 +571,16 @@ export interface RequestEvent {
   /** The desk action taken, when `kind` is decided (T1). */
   action?: DeskAction;
   status?: RequestStatus;
+  /** English text, for exports and older records; the apps show `say` or `sentence` first (R6). */
   text?: string;
+  /** A history line the apps translate: key under d.hist.* with its params (R6). */
+  say?: { key: HistoryKey; params?: Record<string, string | number> };
+  /** A sentence already written in every language (the decision the employee reads, rule reasons). */
+  sentence?: Localized;
 }
+
+/** History lines the API writes as keys (desk words d.hist.*). */
+export type HistoryKey = 'replacedBy' | 'askedFor' | 'reminded' | 'proofChecked' | 'proofCleared';
 
 export interface Decision {
   at: IsoDateTime;

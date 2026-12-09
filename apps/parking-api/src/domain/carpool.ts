@@ -95,7 +95,7 @@ export function remindPartners(svc: Service, r: ParkingRequest, by: string, part
   }
   const ids = new Set(due.map((p) => p.employeeId));
   const partners = r.carpool!.partners.map((x) => (ids.has(x.employeeId) ? { ...x, remindedAt: svc.now } : x));
-  return svc.db.put('requests', { ...r, carpool: { partners }, history: [...r.history, { at: svc.now, by, kind: 'reminded', text: `Reminded ${[...ids].map((x) => nameOf(svc, x)).join(', ')}` }] });
+  return svc.db.put('requests', { ...r, carpool: { partners }, history: [...r.history, { at: svc.now, by, kind: 'reminded', text: `Reminded ${[...ids].map((x) => nameOf(svc, x)).join(', ')}`, say: { key: 'reminded', params: { names: [...ids].map((x) => nameOf(svc, x)).join(', ') } } }] });
 }
 
 /** What a partner sees of a carpool request: the requester's name, the car park, the period, their share and what they give up. */

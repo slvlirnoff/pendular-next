@@ -11,6 +11,7 @@ import { AddressSearch } from '../components/AddressSearch.js';
 import { PinMap } from '../components/DeskMap.js';
 import { fieldLabel } from '../lib/rules.js';
 import { arriveBy, pathsLink } from '../lib/paths.js';
+import { historyText, keyText, noteText } from '../lib/words.js';
 import { DocSelect, ReasonPill } from './Inbox.js';
 import { ProofViewer } from '../components/ProofViewer.js';
 
@@ -449,7 +450,7 @@ function PlacementCard({ d, roundId }: { d: Detail; roundId: string }) {
       <p style={{ margin: '0 0 8px' }}>{l(p.sentence)}</p>
       <div className="dk-facts">
         <span>
-          {t('d.request.key')} <b>{String(p.key)}</b>
+          {t('d.request.key')} <b>{keyText(p.key, lang)}</b>
         </span>
         {tr?.cutOffRank ? (
           <span>
@@ -457,7 +458,7 @@ function PlacementCard({ d, roundId }: { d: Detail; roundId: string }) {
           </span>
         ) : null}
         {p.fellFrom?.length ? <span>{t('d.rounds.fellFrom', { tiers: p.fellFrom.map((id) => l(tiers.find((x) => x.id === id)?.name) || id).join(', ') })}</span> : null}
-        {p.note ? <span>{p.note}</span> : null}
+        {p.note ? <span>{noteText(p.note, t)}</span> : null}
         {d.request.roundId ? <a href={href('rounds', d.request.roundId)}>{t('d.request.openRound')}</a> : null}
       </div>
       {p.score ? (
@@ -491,7 +492,7 @@ function History({ d, names, deskNames, offerName }: { d: Detail; names: Record<
           <li key={i}>
             <span className="pd-k">{fmtDateTime(h.at, lang)}</span> {h.action ? t(`d.act.${h.action}`) : t(`d.event.${h.kind}`)}
             {h.status ? ` (${t(`d.status.${h.status}`)})` : ''} · {who(h.by)}
-            {h.text ? <div className="pd-k">{h.text}</div> : null}
+            {historyText(h, t, l) ? <div className="pd-k">{historyText(h, t, l)}</div> : null}
           </li>
         ))}
       </ol>

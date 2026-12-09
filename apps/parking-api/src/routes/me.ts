@@ -144,7 +144,7 @@ function bookDay(svc: Service, e: Employee, offer: Offer, carParkId: string, dat
   const r = newRequest(svc, e, offer, { offerId: offer.id, dates: [date], part, carParkId });
   const q = svc.quota(e.id, date.slice(0, 7));
   if (q.perMonth !== null && q.used >= q.perMonth) {
-    const sentence = L(`Over your ${q.perMonth} days this month: the mobility desk decides.`, `Au-delà de vos ${q.perMonth} jours ce mois : le bureau de la mobilité décide.`);
+    const sentence = L(`Over your ${q.perMonth} days this month: the mobility desk decides.`, `Au-delà de vos ${q.perMonth} jours ce mois : le bureau de la mobilité décide.`, `Über Ihren ${q.perMonth} Tagen diesen Monat: Das Mobilitätsbüro entscheidet.`, `Oltre i suoi ${q.perMonth} giorni questo mese: decide l’ufficio mobilità.`);
     svc.db.put('requests', { ...r, status: 'needsCheck', inbox: ['quota'], dueOn: date, decision: { at: svc.now, by: 'system', outcome: 'needsCheck', sentence } });
     // A pending booking, so the calendar shows the day and the employee can withdraw it.
     const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, part, status: 'requested', requestId: r.id, createdAt: svc.now };
@@ -238,7 +238,7 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
     const subject = svc.subject(e.id, base);
     const rules = engine.evaluate(offer.eligibility, subject);
     if (!rules.pass && !rules.needsCheck.length) {
-      const sentence = L(`Not granted: ${rules.failing.map((f) => f.en ?? f.fr).join('; ')}.`, `Pas accordé : ${rules.failing.map((f) => f.fr).join(' ; ')}.`);
+      const sentence = L(`Not granted: ${rules.failing.map((f) => f.en ?? f.fr).join('; ')}.`, `Pas accordé : ${rules.failing.map((f) => f.fr).join(' ; ')}.`, `Nicht bewilligt: ${rules.failing.map((f) => f.de ?? f.fr).join('; ')}.`, `Non concesso: ${rules.failing.map((f) => f.it ?? f.fr).join('; ')}.`);
       return svc.db.put('requests', { ...base, status: 'refused', decision: { at: svc.now, by: 'system', outcome: 'refused', sentence } });
     }
     const inbox: ParkingRequest['inbox'] = rules.needsCheck.length || base.proofs.length ? ['proofToCheck'] : [];
@@ -246,7 +246,7 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
     if (round.status === 'published' || ms(svc.now) > ms(round.closesAt)) {
       // Late: straight to the end of the waitlist, promoted when a permit comes back.
       const rank = (round.result?.waitlist.length ?? 0) + svc.roundRequests(round).filter((x) => x.status === 'waitlisted' && !x.placement).length + 1;
-      const sentence = L(`The round has run: you are number ${rank} on the waitlist.`, `Le tour a eu lieu : vous êtes numéro ${rank} sur la liste d’attente.`);
+      const sentence = L(`The round has run: you are number ${rank} on the waitlist.`, `Le tour a eu lieu : vous êtes numéro ${rank} sur la liste d’attente.`, `Die Runde ist gelaufen: Sie sind Nummer ${rank} auf der Warteliste.`, `Il turno è stato eseguito: è il numero ${rank} in lista d’attesa.`);
       return svc.db.put('requests', { ...base, roundId: round.id, late: true, status: inbox.length ? 'needsCheck' : 'waitlisted', inbox, placement: { employeeId: e.id, requestId: base.id, tierId: null, rank, key: '–', granted: false, carParkId, sentence }, decision: { at: svc.now, by: 'system', outcome: 'waitlisted', sentence } });
     }
     return svc.db.put('requests', { ...base, roundId: round.id, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
@@ -266,10 +266,10 @@ function visitorRequest(svc: Service, e: Employee, offer: Offer, b: { carParkId:
 function nextBest(svc: Service, e: Employee): MyRequest['nextBest'] {
   const s = svc.subject(e.id);
   const picks: [string, ReturnType<typeof L>][] = [
-    ['occasional', L('Book occasional days when you need the car', 'Réservez des jours occasionnels quand vous avez besoin de la voiture')],
-    ['carpool', L('Find carpool partners: a crew gets its own pool', 'Trouvez des partenaires de covoiturage : les équipages ont leurs places')],
-    ['pt-subsidy', L('Ask for the PT subsidy', 'Demandez la subvention TP')],
-    ['mobility-budget', L('Take the mobility budget instead', 'Prenez plutôt le budget mobilité')],
+    ['occasional', L('Book occasional days when you need the car', 'Réservez des jours occasionnels quand vous avez besoin de la voiture', 'Buchen Sie gelegentliche Tage, wenn Sie das Auto brauchen', 'Prenoti giorni occasionali quando le serve l’auto')],
+    ['carpool', L('Find carpool partners: a crew gets its own pool', 'Trouvez des partenaires de covoiturage : les équipages ont leurs places', 'Finden Sie Fahrgemeinschafts-Partner: Fahrgemeinschaften haben eigene Plätze', 'Trovi partner di car pooling: gli equipaggi hanno i loro posti')],
+    ['pt-subsidy', L('Ask for the PT subsidy', 'Demandez la subvention TP', 'Beantragen Sie den ÖV-Beitrag', 'Chieda il contributo TP')],
+    ['mobility-budget', L('Take the mobility budget instead', 'Prenez plutôt le budget mobilité', 'Nehmen Sie stattdessen das Mobilitätsbudget', 'Prenda invece il budget di mobilità')],
   ];
   return picks.filter(([id]) => {
     const o = svc.db.get('offers', id);
@@ -283,14 +283,14 @@ function priceLine(o: Offer): ReturnType<typeof L> | undefined {
     const lo = Math.min(...range);
     const hi = Math.max(...range);
     const amount = lo === hi ? `CHF ${lo}` : `CHF ${lo} to ${hi}`;
-    const unit = { month: ['a month', 'par mois'], day: ['a day', 'par jour'], halfDay: ['a half day', 'par demi-journée'], year: ['a year', 'par an'], oneOff: ['once', 'une fois'], free: ['', ''] }[o.price.unit];
-    return L(`${amount} ${unit[0]}`, `${amount.replace(' to ', ' à ')} ${unit[1]}`);
+    const unit = { month: ['a month', 'par mois', 'pro Monat', 'al mese'], day: ['a day', 'par jour', 'pro Tag', 'al giorno'], halfDay: ['a half day', 'par demi-journée', 'pro halben Tag', 'per mezza giornata'], year: ['a year', 'par an', 'pro Jahr', 'all’anno'], oneOff: ['once', 'une fois', 'einmalig', 'una tantum'], free: ['', '', '', ''] }[o.price.unit];
+    return L(`${amount} ${unit[0]}`, `${amount.replace(' to ', ' à ')} ${unit[1]}`, `${amount.replace(' to ', ' bis ')} ${unit[2]}`, `${amount.replace(' to ', ' a ')} ${unit[3]}`);
   }
   if (o.subsidy) {
     const s = o.subsidy;
-    if (s.pct) return L(`${s.pct}% paid, up to CHF ${s.capChf}`, `${s.pct} % pris en charge, jusqu’à CHF ${s.capChf}`);
-    if (s.fixedChf) return L(`CHF ${s.fixedChf} ${s.per === 'year' ? 'a year' : s.per === 'month' ? 'a month' : ''}`.trim(), `CHF ${s.fixedChf} ${s.per === 'year' ? 'par an' : s.per === 'month' ? 'par mois' : ''}`.trim());
-    if (s.capChf) return L(`Up to CHF ${s.capChf}${s.everyYears ? `, once every ${s.everyYears} years` : ''}`, `Jusqu’à CHF ${s.capChf}${s.everyYears ? `, une fois tous les ${s.everyYears} ans` : ''}`);
+    if (s.pct) return L(`${s.pct}% paid, up to CHF ${s.capChf}`, `${s.pct} % pris en charge, jusqu’à CHF ${s.capChf}`, `${s.pct} % übernommen, bis CHF ${s.capChf}`, `${s.pct}% pagato, fino a CHF ${s.capChf}`);
+    if (s.fixedChf) return L(`CHF ${s.fixedChf} ${s.per === 'year' ? 'a year' : s.per === 'month' ? 'a month' : ''}`.trim(), `CHF ${s.fixedChf} ${s.per === 'year' ? 'par an' : s.per === 'month' ? 'par mois' : ''}`.trim(), `CHF ${s.fixedChf} ${s.per === 'year' ? 'pro Jahr' : s.per === 'month' ? 'pro Monat' : ''}`.trim(), `CHF ${s.fixedChf} ${s.per === 'year' ? 'all’anno' : s.per === 'month' ? 'al mese' : ''}`.trim());
+    if (s.capChf) return L(`Up to CHF ${s.capChf}${s.everyYears ? `, once every ${s.everyYears} years` : ''}`, `Jusqu’à CHF ${s.capChf}${s.everyYears ? `, une fois tous les ${s.everyYears} ans` : ''}`, `Bis CHF ${s.capChf}${s.everyYears ? `, einmal alle ${s.everyYears} Jahre` : ''}`, `Fino a CHF ${s.capChf}${s.everyYears ? `, una volta ogni ${s.everyYears} anni` : ''}`);
   }
   return undefined;
 }
@@ -353,13 +353,13 @@ export const meRoutes: Handlers = {
     const pass = r?.modes.pt?.yearlyChf ?? 0;
     const sub = Math.min(s.ptSubsidyCapChf, Math.round((pass * s.ptSubsidyPct) / 100));
     const effects: OfferEffect[] = [];
-    if (r?.modes.pt) effects.push({ offerId: 'pt-subsidy', sentence: L(`With the PT subsidy your pass costs CHF ${pass - sub} a year instead of ${pass}.`, `Avec la subvention TP, votre abonnement coûte CHF ${pass - sub} par an au lieu de ${pass}.`), yearlyChfBefore: pass, yearlyChfAfter: pass - sub });
+    if (r?.modes.pt) effects.push({ offerId: 'pt-subsidy', sentence: L(`With the PT subsidy your pass costs CHF ${pass - sub} a year instead of ${pass}.`, `Avec la subvention TP, votre abonnement coûte CHF ${pass - sub} par an au lieu de ${pass}.`, `Mit dem ÖV-Beitrag kostet Ihr Abo CHF ${pass - sub} pro Jahr statt ${pass}.`, `Con il contributo TP il suo abbonamento costa CHF ${pass - sub} all’anno invece di ${pass}.`), yearlyChfBefore: pass, yearlyChfAfter: pass - sub });
     const car = r?.modes.car?.yearlyChf;
     const budget = svc.db.get('offers', 'mobility-budget')?.subsidy?.fixedChf;
-    if (car && budget) effects.push({ offerId: 'mobility-budget', sentence: L(`The mobility budget pays CHF ${budget} a year towards any mode.`, `Le budget mobilité verse CHF ${budget} par an, pour le mode de votre choix.`), yearlyChfBefore: car, yearlyChfAfter: car - budget });
+    if (car && budget) effects.push({ offerId: 'mobility-budget', sentence: L(`The mobility budget pays CHF ${budget} a year towards any mode.`, `Le budget mobilité verse CHF ${budget} par an, pour le mode de votre choix.`, `Das Mobilitätsbudget zahlt CHF ${budget} pro Jahr, für jedes Verkehrsmittel.`, `Il budget di mobilità versa CHF ${budget} all’anno, per qualsiasi mezzo.`), yearlyChfBefore: car, yearlyChfAfter: car - budget });
     const carpool = svc.db.get('offers', 'carpool')?.price?.chf;
     const permit = held.find((g) => g.kind === 'permit');
-    if (car && carpool && permit?.priceChf) effects.push({ offerId: 'carpool', sentence: L(`Carpooling halves the permit: CHF ${carpool} a month instead of ${permit.priceChf}, plus shared fuel.`, `Le covoiturage divise le macaron par deux : CHF ${carpool} par mois au lieu de ${permit.priceChf}, et l’essence partagée.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
+    if (car && carpool && permit?.priceChf) effects.push({ offerId: 'carpool', sentence: L(`Carpooling halves the permit: CHF ${carpool} a month instead of ${permit.priceChf}, plus shared fuel.`, `Le covoiturage divise le macaron par deux : CHF ${carpool} par mois au lieu de ${permit.priceChf}, et l’essence partagée.`, `Eine Fahrgemeinschaft halbiert die Bewilligung: CHF ${carpool} pro Monat statt ${permit.priceChf}, dazu geteiltes Benzin.`, `Il car pooling dimezza il permesso: CHF ${carpool} al mese invece di ${permit.priceChf}, più la benzina condivisa.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
     return {
       employee: { id: e.id, home: e.home, siteId: e.siteId },
       record: r,
@@ -593,22 +593,22 @@ export const meRoutes: Handlers = {
     const r = svc.commuteOf(e);
     const alt: { mode: MainMode; why: ReturnType<typeof L> }[] = [];
     const car = r?.modes.car?.minutes;
-    if (r?.modes.pt && r.modes.pt.minutes <= Math.max(60, (car ?? 0) * 2)) alt.push({ mode: 'pt', why: L(`It takes ${r.modes.pt.minutes} min for you, vs ${car ?? '–'} by car`, `Il vous faut ${r.modes.pt.minutes} min, contre ${car ?? '–'} en voiture`) });
-    if (r?.parkRail && r.modes.parkRail) alt.push({ mode: 'parkRail', why: L(`${r.modes.parkRail.minutes} min with P+Rail at ${r.parkRail.station}`, `${r.modes.parkRail.minutes} min avec P+Rail à ${r.parkRail.station}`) });
-    if (r?.modes.ebike && r.modes.ebike.minutes <= 45) alt.push({ mode: 'ebike', why: L(`${r.modes.ebike.minutes} min by e-bike`, `${r.modes.ebike.minutes} min en vélo électrique`) });
-    if (r && r.segment === 'noAlternative') alt.push({ mode: 'carpool', why: L('Colleagues live along your way', 'Des collègues habitent sur votre trajet') });
+    if (r?.modes.pt && r.modes.pt.minutes <= Math.max(60, (car ?? 0) * 2)) alt.push({ mode: 'pt', why: L(`It takes ${r.modes.pt.minutes} min for you, vs ${car ?? '–'} by car`, `Il vous faut ${r.modes.pt.minutes} min, contre ${car ?? '–'} en voiture`, `Sie brauchen ${r.modes.pt.minutes} Min., gegenüber ${car ?? '–'} mit dem Auto`, `Le servono ${r.modes.pt.minutes} min, contro ${car ?? '–'} in auto`) });
+    if (r?.parkRail && r.modes.parkRail) alt.push({ mode: 'parkRail', why: L(`${r.modes.parkRail.minutes} min with P+Rail at ${r.parkRail.station}`, `${r.modes.parkRail.minutes} min avec P+Rail à ${r.parkRail.station}`, `${r.modes.parkRail.minutes} Min. mit P+Rail in ${r.parkRail.station}`, `${r.modes.parkRail.minutes} min con P+Rail a ${r.parkRail.station}`) });
+    if (r?.modes.ebike && r.modes.ebike.minutes <= 45) alt.push({ mode: 'ebike', why: L(`${r.modes.ebike.minutes} min by e-bike`, `${r.modes.ebike.minutes} min en vélo électrique`, `${r.modes.ebike.minutes} Min. mit dem E-Bike`, `${r.modes.ebike.minutes} min in e-bike`) });
+    if (r && r.segment === 'noAlternative') alt.push({ mode: 'carpool', why: L('Colleagues live along your way', 'Des collègues habitent sur votre trajet', 'Kolleginnen und Kollegen wohnen an Ihrem Weg', 'Dei colleghi abitano lungo il suo tragitto') });
     return {
       year,
       open: surveyOpen(year),
       answer: svc.db.get('survey', `${e.id}@${year}`) ?? null,
       alternatives: alt,
       levers: [
-        { id: 'ptSubsidy75', text: L('the PT subsidy covered 75% of the pass', 'la subvention TP couvrait 75 % de l’abonnement') },
-        { id: 'carpoolPartner', text: L('a carpool partner were found for me', 'on me trouvait un partenaire de covoiturage') },
-        { id: 'guaranteedRideHome', text: L('a guaranteed ride home existed for late shifts', 'un retour garanti existait pour les horaires tardifs') },
-        { id: 'bikeParking', text: L('there were secure bike parking and showers', 'il y avait un parking vélo sûr et des douches') },
-        { id: 'shuttle', text: L('a shuttle ran from my station at shift times', 'une navette partait de ma gare aux heures de service') },
-        { id: 'flexibleStart', text: L('I could start 30 min later', 'je pouvais commencer 30 min plus tard') },
+        { id: 'ptSubsidy75', text: L('the PT subsidy covered 75% of the pass', 'la subvention TP couvrait 75 % de l’abonnement', 'der ÖV-Beitrag 75 % des Abos decken würde', 'il contributo TP coprisse il 75% dell’abbonamento') },
+        { id: 'carpoolPartner', text: L('a carpool partner were found for me', 'on me trouvait un partenaire de covoiturage', 'sich ein Fahrgemeinschafts-Partner für mich fände', 'mi si trovasse un partner di car pooling') },
+        { id: 'guaranteedRideHome', text: L('a guaranteed ride home existed for late shifts', 'un retour garanti existait pour les horaires tardifs', 'es eine garantierte Heimfahrt bei späten Schichten gäbe', 'esistesse un rientro garantito per i turni serali') },
+        { id: 'bikeParking', text: L('there were secure bike parking and showers', 'il y avait un parking vélo sûr et des douches', 'es sichere Veloabstellplätze und Duschen gäbe', 'ci fossero parcheggi bici sicuri e docce') },
+        { id: 'shuttle', text: L('a shuttle ran from my station at shift times', 'une navette partait de ma gare aux heures de service', 'ein Shuttle zu Schichtzeiten ab meinem Bahnhof führe', 'una navetta partisse dalla mia stazione agli orari dei turni') },
+        { id: 'flexibleStart', text: L('I could start 30 min later', 'je pouvais commencer 30 min plus tard', 'ich 30 Min. später anfangen könnte', 'potessi iniziare 30 min più tardi') },
       ],
     };
   },

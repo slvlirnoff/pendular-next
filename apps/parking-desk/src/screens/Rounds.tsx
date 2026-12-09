@@ -7,6 +7,7 @@ import { useAction, useCompany, poolNamer, useReadOnly, useRuleEnums, useStaff }
 import { fmtDate, fmtDateTime, fmtNum } from '../lib/format.js';
 import { conditionSentence, fieldLabel, rankSentence } from '../lib/rules.js';
 import { capSentence, visibleRanks } from '../lib/tiers.js';
+import { keyText, noteText } from '../lib/words.js';
 
 /** Tier colours in the "where the spaces go" bar: one blue family, darkest first. */
 const TIER_COLOURS = ['#1D4ED8', '#3B87E8', '#7CA3D6', '#41618B', '#A9C1E8', '#2B5BB8'];
@@ -528,10 +529,10 @@ function TierDetail({
                           p.tierId ? tierName(p.tierId) : '–'
                         ) : p.score ? (
                           <button type="button" className="pd-btn dk-link" aria-expanded={open === p.employeeId} title={scoreTitle(p, lang)} onClick={() => setOpen(open === p.employeeId ? null : p.employeeId)}>
-                            {String(p.key)} ▾
+                            {keyText(p.key, lang)} ▾
                           </button>
                         ) : (
-                          String(p.key)
+                          keyText(p.key, lang)
                         )}
                       </td>
                       <td>
@@ -544,7 +545,7 @@ function TierDetail({
                           </span>
                         ) : null}
                       </td>
-                      <td className="pd-k">{[p.note === 'late' ? t('d.rounds.lateTag') : p.note, p.fellFrom?.length ? t('d.rounds.fellFrom', { tiers: p.fellFrom.map(tierName).join(', ') }) : ''].filter(Boolean).join(' · ')}</td>
+                      <td className="pd-k">{[p.note === 'late' ? t('d.rounds.lateTag') : noteText(p.note, t, names), p.fellFrom?.length ? t('d.rounds.fellFrom', { tiers: p.fellFrom.map(tierName).join(', ') }) : ''].filter(Boolean).join(' · ')}</td>
                       {readOnly ? null : (
                         <td style={{ whiteSpace: 'nowrap' }}>
                           <select

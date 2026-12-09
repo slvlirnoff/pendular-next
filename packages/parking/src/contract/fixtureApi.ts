@@ -96,7 +96,7 @@ const notFound = (what: string): never => {
 };
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
-const L = (en: string, fr?: string): Localized => ({ fr: fr ?? en, en });
+const L = (en: string, fr?: string, de?: string, it?: string): Localized => ({ fr: fr ?? en, en, ...(de !== undefined ? { de } : {}), ...(it !== undefined ? { it } : {}) });
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : 0);
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
@@ -373,7 +373,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     if (!partners.length) {
       r.status = 'refused';
       r.inbox = [];
-      r.decision = { at: now, by: 'system', outcome: 'refused', sentence: L('No carpool space: a partner declined and the crew is too small. You can ask again with someone else.') };
+      r.decision = { at: now, by: 'system', outcome: 'refused', sentence: L('No carpool space: a partner declined and the crew is too small. You can ask again with someone else.', 'Pas de place de covoiturage : un partenaire a refusé et l’équipage est trop petit. Vous pouvez redemander avec quelqu’un d’autre.', 'Kein Fahrgemeinschaftsplatz: Ein Partner hat abgelehnt und die Gruppe ist zu klein. Sie können es mit jemand anderem erneut beantragen.', 'Nessun posto car pooling: un partner ha rifiutato e l’equipaggio è troppo piccolo. Può chiedere di nuovo con qualcun altro.') };
       return;
     }
     if (partners.some((p) => !p.confirmed)) return;
@@ -386,7 +386,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     state.grants.push({ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind: 'carpoolPermit', carParkId: r.carParkId ?? o.carParkIds[0]!, from, to: r.period?.to ?? `${from.slice(0, 4)}-12-31`, priceChf: price, crew, crewShares: shares });
     r.status = 'granted';
     r.inbox = [];
-    r.decision = { at: now, by: 'system', outcome: 'granted', sentence: L(`Granted: one space shared by ${crew.length}, CHF ${shares[0]!.priceShareChf.toFixed(2)} a month each.`) };
+    r.decision = { at: now, by: 'system', outcome: 'granted', sentence: L(`Granted: one space shared by ${crew.length}, CHF ${shares[0]!.priceShareChf.toFixed(2)} a month each.`, `Accordé : une place partagée par ${crew.length}, CHF ${shares[0]!.priceShareChf.toFixed(2)} par mois chacun.`, `Bewilligt: ein Platz für ${crew.length}, je CHF ${shares[0]!.priceShareChf.toFixed(2)} pro Monat.`, `Concesso: un posto condiviso da ${crew.length}, CHF ${shares[0]!.priceShareChf.toFixed(2)} al mese ciascuno.`) };
   };
   const invitationOf = (r: ParkingRequest, partnerId: string): CarpoolInvitation => {
     const from = empById.get(r.employeeId)!;
@@ -590,9 +590,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         const drop = (x: InboxReason) => (r.inbox = r.inbox.filter((y) => y !== x));
         let text: TextRef = doneText(a);
         switch (a) {
-          case 'grant': check(r, true); r.inbox = []; give(r); decide(r, 'granted', reason ? L(`Granted: ${reason}`, `Accordé : ${reason}`) : L('Granted by the mobility desk.', 'Accordé par le bureau de la mobilité.')); break;
-          case 'refuse': check(r, false); r.inbox = []; decide(r, 'refused', L(`Not granted: ${reason}`, `Pas accordé : ${reason}`)); takeBack(r); break;
-          case 'waitlist': r.inbox = []; decide(r, 'waitlisted', reason ? L(`On the waitlist: ${reason}`, `En liste d’attente : ${reason}`) : L('On the waitlist.', 'En liste d’attente.')); break;
+          case 'grant': check(r, true); r.inbox = []; give(r); decide(r, 'granted', reason ? L(`Granted: ${reason}`, `Accordé : ${reason}`, `Bewilligt: ${reason}`, `Concesso: ${reason}`) : L('Granted by the mobility desk.', 'Accordé par le bureau de la mobilité.', 'Vom Mobilitätsbüro bewilligt.', 'Concesso dall’ufficio mobilità.')); break;
+          case 'refuse': check(r, false); r.inbox = []; decide(r, 'refused', L(`Not granted: ${reason}`, `Pas accordé : ${reason}`, `Nicht bewilligt: ${reason}`, `Non concesso: ${reason}`)); takeBack(r); break;
+          case 'waitlist': r.inbox = []; decide(r, 'waitlisted', reason ? L(`On the waitlist: ${reason}`, `En liste d’attente : ${reason}`, `Auf der Warteliste: ${reason}`, `In lista d’attesa: ${reason}`) : L('On the waitlist.', 'En liste d’attente.', 'Auf der Warteliste.', 'In lista d’attesa.')); break;
           case 'askDocument':
             if (r.status !== 'granted') r.status = 'needsCheck';
             if (!r.inbox.includes('proofToCheck') && !r.inbox.includes('spotCheck')) r.inbox = [...r.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck'];
@@ -605,7 +605,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
             if (v === 'decide' && !isPermitOffer(o)) {
               r.inbox = [];
               give(r);
-              decide(r, 'granted', L('Granted: your document is checked.', 'Accordé : votre justificatif est vérifié.'));
+              decide(r, 'granted', L('Granted: your document is checked.', 'Accordé : votre justificatif est vérifié.', 'Bewilligt: Ihr Beleg ist geprüft.', 'Concesso: il suo giustificativo è verificato.'));
               text = doneText(a, 'granted');
             } else text = doneText(a, v);
             break;
@@ -619,14 +619,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
               text = doneText(a, 'round');
             } else {
               r.inbox = [];
-              decide(r, 'refused', L(`Not granted: ${reason}`, `Pas accordé : ${reason}`));
+              decide(r, 'refused', L(`Not granted: ${reason}`, `Pas accordé : ${reason}`, `Nicht bewilligt: ${reason}`, `Non concesso: ${reason}`));
               takeBack(r);
               text = doneText(a, 'refused');
             }
             break;
           }
           case 'receiptOk': check(r, true); drop('spotCheck'); break;
-          case 'withdraw': check(r, false); r.inbox = []; decide(r, 'refused', L(`Not granted: ${reason}`, `Pas accordé : ${reason}`)); takeBack(r); break;
+          case 'withdraw': check(r, false); r.inbox = []; decide(r, 'refused', L(`Not granted: ${reason}`, `Pas accordé : ${reason}`, `Nicht bewilligt: ${reason}`, `Non concesso: ${reason}`)); takeBack(r); break;
           case 'upholdAppeal': {
             if (r.appeal) Object.assign(r.appeal, { outcome: 'upheld', decidedAt: now });
             drop('appeal');
@@ -637,7 +637,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
             }
             if (!isPermitOffer(o)) {
               give(r);
-              decide(r, 'granted', L('Granted on appeal.', 'Accordé sur recours.'));
+              decide(r, 'granted', L('Granted on appeal.', 'Accordé sur recours.', 'Auf Einsprache bewilligt.', 'Concesso su ricorso.'));
               text = doneText(a, 'granted');
               break;
             }
@@ -649,10 +649,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
             if (res.poolId && cap.carParkId) {
               const cpName = company.carParks.find((x) => x.id === cap.carParkId)?.name ?? cap.carParkId;
               state.grants.push({ id: `G-${r.id}-appeal`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind: 'permit', carParkId: cap.carParkId, poolId: res.poolId, from, to: p.to });
-              decide(r, 'granted', L(`Granted on appeal: a reserve space at ${cpName}.`, `Accordé sur recours : une place de réserve à ${cpName}.`));
+              decide(r, 'granted', L(`Granted on appeal: a reserve space at ${cpName}.`, `Accordé sur recours : une place de réserve à ${cpName}.`, `Auf Einsprache bewilligt: ein Reserveplatz in ${cpName}.`, `Concesso su ricorso: un posto di riserva a ${cpName}.`));
               text = doneText(a, 'reserve', { carPark: cpName });
             } else {
-              const sentence = L('Appeal upheld: no reserve space is free, you are first on the waitlist.', 'Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.');
+              const sentence = L('Appeal upheld: no reserve space is free, you are first on the waitlist.', 'Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.', 'Einsprache gutgeheissen: Kein Reserveplatz ist frei, Sie stehen zuoberst auf der Warteliste.', 'Ricorso accolto: nessun posto di riserva libero, è il primo in lista d’attesa.');
               const top = topOfWaitlist(r, state.requests, sentence);
               for (const x of top.shifted) Object.assign(state.requests.find((y) => y.id === x.id)!, x);
               const ri = state.rounds.findIndex((x) => x.id === r.roundId);
@@ -669,7 +669,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
             const round = r.roundId ? state.rounds.find((x) => x.id === r.roundId) : undefined;
             const st = statusAfterRejectedAppeal(r, holds(r), !!round && round.status !== 'published');
             if (st === 'submitted') r.status = st;
-            else decide(r, st, L(`Appeal not upheld: ${reason}`, `Recours rejeté : ${reason}`));
+            else decide(r, st, L(`Appeal not upheld: ${reason}`, `Recours rejeté : ${reason}`, `Einsprache abgelehnt: ${reason}`, `Ricorso respinto: ${reason}`));
             break;
           }
           case 'allowOverQuota':
@@ -684,11 +684,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
             if (open.length) text = doneText(a, 'partly', { n: days.length, left: open.length });
             else if (!r.dates?.length) {
               r.inbox = [];
-              decide(r, 'refused', L(`Not granted: ${reason ?? 'over the monthly quota'}`, `Pas accordé : ${reason ?? 'au-delà du quota mensuel'}`));
+              decide(r, 'refused', L(`Not granted: ${reason ?? 'over the monthly quota'}`, `Pas accordé : ${reason ?? 'au-delà du quota mensuel'}`, `Nicht bewilligt: ${reason ?? 'über dem Monatskontingent'}`, `Non concesso: ${reason ?? 'oltre la quota mensile'}`));
               text = doneText(a, 'refused', { n: days.length });
             } else {
               drop('quota');
-              decide(r, 'granted', L(`Granted: ${r.dates.join(', ')}.`, `Accordé : ${r.dates.join(', ')}.`));
+              decide(r, 'granted', L(`Granted: ${r.dates.join(', ')}.`, `Accordé : ${r.dates.join(', ')}.`, `Bewilligt: ${r.dates.join(', ')}.`, `Concesso: ${r.dates.join(', ')}.`));
               text = doneText(a, undefined, { n: days.length });
             }
             break;
@@ -809,7 +809,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         }
         r.capacity = c.body.capacity;
         r.result.capacity = c.body.capacity;
-        return { round: r, diff: { changed: [], summary: L(`${changed} people change (rough cut without the allocation engine)`) } };
+        return { round: r, diff: { changed: [], summary: L(`${changed} people change`, `${changed} personnes changent`, `${changed} Personen ändern sich`, `${changed} persone cambiano`) } };
       }
       return { round: r, diff: null };
     },
@@ -824,7 +824,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       r.overrides = r.overrides.filter((o) => o.employeeId !== c.params.employeeId);
       return r;
     },
-    'GET /api/rounds/:id/compare': () => ({ changed: [], summary: L('No other result to compare with yet') }),
+    'GET /api/rounds/:id/compare': () => ({ changed: [], summary: L('No other result to compare with yet', 'Rien d’autre à comparer pour l’instant', 'Noch kein anderes Ergebnis zum Vergleichen', 'Ancora nessun altro risultato da confrontare') }),
     'POST /api/rounds/:id/run': (c) => {
       const r = roundById(c.params.id!);
       if (r.status === 'published') throw new HttpError(409, 'published', 'A published round cannot run again');
@@ -857,7 +857,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
           const p = ids.has(q.id) ? finals.get(q.id) : undefined;
           if (!p) return q;
           const status = p.granted ? 'granted' : 'waitlisted';
-          return { ...q, status, placement: p, decision: { at: now, by: 'system', outcome: status, sentence: p.sentence }, history: [...q.history, { at: now, by: 'system', kind: 'decided', status, text: p.sentence.en ?? p.sentence.fr }] };
+          return { ...q, status, placement: p, decision: { at: now, by: 'system', outcome: status, sentence: p.sentence }, history: [...q.history, { at: now, by: 'system', kind: 'decided', status, text: p.sentence.en ?? p.sentence.fr, sentence: p.sentence }] };
         });
       }
       r.status = 'published';
@@ -1119,7 +1119,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         record: r,
         pareto,
         current: holdsPermit(e.id) ? 'car' : activeGrants(e.id).some((g) => g.offerId === 'pt-subsidy') ? 'pt' : null,
-        effects: r ? [{ offerId: 'pt-subsidy', sentence: L(`With the PT subsidy your pass costs CHF ${pass - sub} instead of ${pass}.`, `Avec la subvention TP, votre abonnement coûte CHF ${pass - sub} au lieu de ${pass}.`), yearlyChfBefore: pass, yearlyChfAfter: pass - sub }] : [],
+        effects: r ? [{ offerId: 'pt-subsidy', sentence: L(`With the PT subsidy your pass costs CHF ${pass - sub} instead of ${pass}.`, `Avec la subvention TP, votre abonnement coûte CHF ${pass - sub} au lieu de ${pass}.`, `Mit dem ÖV-Beitrag kostet Ihr Abo CHF ${pass - sub} statt ${pass}.`, `Con il contributo TP il suo abbonamento costa CHF ${pass - sub} invece di ${pass}.`), yearlyChfBefore: pass, yearlyChfAfter: pass - sub }] : [],
       };
     },
     'GET /api/me/offers': (c) => {
@@ -1136,12 +1136,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
               .filter((x) => x !== o.id && held.has(x))
               .map((x) => {
                 const g = activeGrants(e.id).find((y) => y.offerId === x);
-                return { offerId: x, sentence: L(`You give up: ${offerById.get(x)!.name.en}`, `Vous renoncez à : ${offerById.get(x)!.name.fr}`), offerName: offerById.get(x)!.name, ...(g ? { grantId: g.id, endsOn: addDays(earliest, -1) } : {}) };
+                return { offerId: x, sentence: L(`You give up: ${offerById.get(x)!.name.en}`, `Vous renoncez à : ${offerById.get(x)!.name.fr}`, `Sie verzichten auf: ${offerById.get(x)!.name.de ?? offerById.get(x)!.name.fr}`, `Rinuncia a: ${offerById.get(x)!.name.it ?? offerById.get(x)!.name.fr}`), offerName: offerById.get(x)!.name, ...(g ? { grantId: g.id, endsOn: addDays(earliest, -1) } : {}) };
               })
           : [];
         const surveyRequired = !!(o.requiresSurvey || company.company.settings.surveyRequiredForRequests) && !state.survey.some((a) => a.employeeId === e.id);
         const window = offerWindow(o, today());
-        return { offer: o, status, reasons: ok ? [] : [L('You do not meet the rules of this offer (details from the allocation engine, W2).')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}) };
+        return { offer: o, status, reasons: ok ? [] : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}) };
       });
     },
     'POST /api/me/requests': (c) => {
@@ -1308,7 +1308,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
           request: r,
           offer: { id: r.offerId, name: offerById.get(r.offerId)!.name },
           ...(r.placement ? { rank: r.placement.sentence } : {}),
-          nextBest: r.status === 'refused' || r.status === 'waitlisted' ? [{ offerId: 'occasional', sentence: L('Book occasional days') }, { offerId: 'pt-subsidy', sentence: L('Ask for the PT subsidy') }, { offerId: 'carpool', sentence: L('Find carpool partners') }] : [],
+          nextBest: r.status === 'refused' || r.status === 'waitlisted' ? [{ offerId: 'occasional', sentence: L('Book occasional days', 'Réservez des jours occasionnels', 'Buchen Sie gelegentliche Tage', 'Prenoti giorni occasionali') }, { offerId: 'pt-subsidy', sentence: L('Ask for the PT subsidy', 'Demandez la subvention TP', 'Beantragen Sie den ÖV-Beitrag', 'Chieda il contributo TP') }, { offerId: 'carpool', sentence: L('Find carpool partners', 'Trouvez des partenaires de covoiturage', 'Finden Sie Fahrgemeinschafts-Partner', 'Trovi partner di car pooling') }] : [],
         }));
     },
     'POST /api/me/requests/:id/appeal': (c) => {
@@ -1354,20 +1354,20 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const e = me(c);
       const r = commuteOf.get(e.id);
       const alt: { mode: 'pt' | 'ebike' | 'carpool'; why: Localized }[] = [];
-      if (r?.modes.pt) alt.push({ mode: 'pt', why: L(`It takes ${r.modes.pt.minutes} min for you, vs ${r.modes.car?.minutes} by car`, `Il vous faut ${r.modes.pt.minutes} min, contre ${r.modes.car?.minutes} en voiture`) });
-      if (r?.modes.ebike && r.modes.ebike.minutes <= 45) alt.push({ mode: 'ebike', why: L(`${r.modes.ebike.minutes} min by e-bike`) });
+      if (r?.modes.pt) alt.push({ mode: 'pt', why: L(`It takes ${r.modes.pt.minutes} min for you, vs ${r.modes.car?.minutes} by car`, `Il vous faut ${r.modes.pt.minutes} min, contre ${r.modes.car?.minutes} en voiture`, `Sie brauchen ${r.modes.pt.minutes} Min., gegenüber ${r.modes.car?.minutes} mit dem Auto`, `Le servono ${r.modes.pt.minutes} min, contro ${r.modes.car?.minutes} in auto`) });
+      if (r?.modes.ebike && r.modes.ebike.minutes <= 45) alt.push({ mode: 'ebike', why: L(`${r.modes.ebike.minutes} min by e-bike`, `${r.modes.ebike.minutes} min en vélo électrique`, `${r.modes.ebike.minutes} Min. mit dem E-Bike`, `${r.modes.ebike.minutes} min in e-bike`) });
       return {
         year: 2026,
         open: { from: '2026-11-03', to: '2026-12-19' },
         answer: state.survey.find((a) => a.employeeId === e.id) ?? null,
         alternatives: alt,
         levers: [
-          { id: 'ptSubsidy75', text: L('the PT subsidy covered 75% of the pass') },
-          { id: 'carpoolPartner', text: L('a carpool partner were found for me') },
-          { id: 'guaranteedRideHome', text: L('a guaranteed ride home existed for late shifts') },
-          { id: 'bikeParking', text: L('there were secure bike parking and showers') },
-          { id: 'shuttle', text: L('a shuttle ran from my station at shift times') },
-          { id: 'flexibleStart', text: L('I could start 30 min later') },
+          { id: 'ptSubsidy75', text: L('the PT subsidy covered 75% of the pass', 'la subvention TP couvrait 75 % de l’abonnement', 'der ÖV-Beitrag 75 % des Abos decken würde', 'il contributo TP coprisse il 75% dell’abbonamento') },
+          { id: 'carpoolPartner', text: L('a carpool partner were found for me', 'on me trouvait un partenaire de covoiturage', 'sich ein Fahrgemeinschafts-Partner für mich fände', 'mi si trovasse un partner di car pooling') },
+          { id: 'guaranteedRideHome', text: L('a guaranteed ride home existed for late shifts', 'un retour garanti existait pour les horaires tardifs', 'es eine garantierte Heimfahrt bei späten Schichten gäbe', 'esistesse un rientro garantito per i turni serali') },
+          { id: 'bikeParking', text: L('there were secure bike parking and showers', 'il y avait un parking vélo sûr et des douches', 'es sichere Veloabstellplätze und Duschen gäbe', 'ci fossero parcheggi bici sicuri e docce') },
+          { id: 'shuttle', text: L('a shuttle ran from my station at shift times', 'une navette partait de ma gare aux heures de service', 'ein Shuttle zu Schichtzeiten ab meinem Bahnhof führe', 'una navetta partisse dalla mia stazione agli orari dei turni') },
+          { id: 'flexibleStart', text: L('I could start 30 min later', 'je pouvais commencer 30 min plus tard', 'ich 30 Min. später anfangen könnte', 'potessi iniziare 30 min più tardi') },
         ],
       };
     },

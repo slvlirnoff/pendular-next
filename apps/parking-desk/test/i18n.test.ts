@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { placeholders } from '@pareto/parking-ui';
 import { DE } from '../src/i18n/w4-de.js';
 import { EN } from '../src/i18n/w4-en.js';
 import { FR } from '../src/i18n/w4-fr.js';
@@ -14,7 +15,7 @@ const code = files(SRC)
   .filter((f) => W4.some((w) => f.includes(`/src/${w}`)))
   .map((f) => readFileSync(f, 'utf8'))
   .join('\n');
-const params = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+const params = placeholders;
 
 describe('desk words A1 to A6', () => {
   it('has the same keys in the four languages', () => {

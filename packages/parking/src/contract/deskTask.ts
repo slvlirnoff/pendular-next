@@ -83,7 +83,8 @@ export function countGroups(items: { groups: InboxGroup[] }[]): Record<InboxGrou
 export function whyText(r: ParkingRequest, fallback: string): TextRef {
   const reason = r.inbox[0] ?? 'manualProcess';
   const params: Record<string, string | number> = {};
-  if (reason === 'appeal') params.excerpt = r.appeal?.text.slice(0, 110) ?? '';
+  // The whole text: the desk cuts it at a word and offers "more" (R6).
+  if (reason === 'appeal') params.excerpt = r.appeal?.text.trim() ?? '';
   if (reason === 'proofToCheck') params.files = r.proofs.map((p) => p.fileName).join(', ');
   if (reason === 'carpoolPartner') {
     params.confirmed = r.carpool?.partners.filter((p) => p.confirmed).length ?? 0;

@@ -1234,7 +1234,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       proofs: [{ id: 'P-1', kind: 'shiftSchedule', fileName: 'planning_equipe_matin.pdf', uploadedAt: at('2026-12-02', '18:40') }],
     };
     r.proofs = [...r.appeal.proofs];
-    r.history.push({ at: r.decision.at, by: 'system', kind: 'placed', status: 'waitlisted', text: sentence.en }, { at: r.appeal.at, by: camilleEmp.id, kind: 'appealed', status: 'needsCheck' });
+    r.history.push({ at: r.decision.at, by: 'system', kind: 'placed', status: 'waitlisted', text: sentence.en, sentence }, { at: r.appeal.at, by: camilleEmp.id, kind: 'appealed', status: 'needsCheck' });
   }
   // Marco's card is not checked yet: the draft puts him on the waitlist with a note that he would
   // sit in tier 1 once checked; checking it on A2 and re-running moves him up.

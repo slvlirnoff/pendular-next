@@ -104,7 +104,7 @@ export const fileRoutes: Handlers = {
       ...r,
       proofs: r.proofs.map(fix),
       ...(r.appeal ? { appeal: { ...r.appeal, proofs: r.appeal.proofs.map(fix) } } : {}),
-      history: [...r.history, { at: svc.now, by, kind: 'note', status: r.status, text: `${p.fileName}: ${facts || 'cleared'}` }],
+      history: [...r.history, { at: svc.now, by, kind: 'note', status: r.status, text: `${p.fileName}: ${facts || 'cleared'}`, say: facts ? { key: 'proofChecked', params: { file: p.fileName, facts } } : { key: 'proofCleared', params: { file: p.fileName } } }],
     });
   },
 };

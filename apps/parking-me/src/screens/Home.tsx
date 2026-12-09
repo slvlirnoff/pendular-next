@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
-import { DataAge, type Freshness, formatChf, href, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataAge, type Freshness, formatChf, href, Show, spaceLabel, useI18n, useRoute } from '@pareto/parking-ui';
 import type { TripsAnswer } from '@pareto/paths/types';
 import { clock, dayName, heldMode, holdingText, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HoldLine, type HomeMode, type ShownTrip } from '../lib/home.js';
 import { Chip, fmtDay, sayDay, useAct } from '../lib/ui.js';
@@ -122,7 +122,7 @@ function Holding({ day, co, today }: { day: HomeDay; co: CompanySetup; today: st
   const cp = 'carParkId' in h ? (co.carParks.find((c) => c.id === h.carParkId)?.name ?? h.carParkId) : '';
   const st = co.company.settings;
   const x = holdingText(day, today, st, cp);
-  const say = (l: HoldLine) => t(l.key, { ...l.params, ...(typeof l.params.chf === 'number' ? { chf: formatChf(l.params.chf, lang) } : {}), ...Object.fromEntries((l.dates ?? []).map((d, i) => [`d${i}`, sayDay(d, lang)])) });
+  const say = (l: HoldLine) => t(l.key, { ...l.params, ...(l.params.space ? { space: spaceLabel(String(l.params.space), lang) } : {}), ...(typeof l.params.chf === 'number' ? { chf: formatChf(l.params.chf, lang) } : {}), ...Object.fromEntries((l.dates ?? []).map((d, i) => [`d${i}`, sayDay(d, lang)])) });
   return (
     <section className={`pd-card me-status${x.strong ? ' on' : ''}`}>
       <span>
@@ -148,7 +148,7 @@ function DayTrip({ employeeId, day, mode, arriveBy, answer, pareto, from, to }: 
   return (
     <section className="pd-card me-trip" aria-live="polite">
       {trip ? <TripView trip={trip} arriveBy={arriveBy} names={{ ...(from ? { home: from.name } : {}), ...(to ? { site: to.name } : {}) }} /> : <p className="pd-k">{t('m.trip.none')}</p>}
-      <div className="me-trip-note">{t(note.key, { ...note.params, chf: typeof note.params.chf === 'number' ? formatChf(note.params.chf, lang) : '' })}</div>
+      <div className="me-trip-note">{t(note.key, { ...note.params, ...(note.params.space ? { space: spaceLabel(String(note.params.space), lang) } : {}), chf: typeof note.params.chf === 'number' ? formatChf(note.params.chf, lang) : '' })}</div>
       <div className="me-trip-foot">
         <span className="pd-k">{trip?.source === 'pareto' ? t('m.trip.fromPareto') : t('m.trip.fromPaths')}</span>
         {paths ? (

@@ -127,7 +127,7 @@ function grantNow(svc: Service, r: ParkingRequest, by: string, sentence: Localiz
 }
 
 function refuseNow(svc: Service, r: ParkingRequest, by: string, reason: string, action: DeskAction, extra: Partial<ParkingRequest> = {}): void {
-  const next: ParkingRequest = { ...r, ...extra, status: 'refused', inbox: [], decision: { at: svc.now, by, outcome: 'refused', reason, sentence: L(`Not granted: ${reason}`, `Pas accordé : ${reason}`) }, history: [...r.history, event(svc, by, action, 'refused', reason)] };
+  const next: ParkingRequest = { ...r, ...extra, status: 'refused', inbox: [], decision: { at: svc.now, by, outcome: 'refused', reason, sentence: L(`Not granted: ${reason}`, `Pas accordé : ${reason}`, `Nicht bewilligt: ${reason}`, `Non concesso: ${reason}`) }, history: [...r.history, event(svc, by, action, 'refused', reason)] };
   svc.db.put('requests', next);
   svc.takeBack(next);
 }
@@ -142,17 +142,17 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
   switch (action) {
     case 'askDocument': {
       const d = DOC[body.document ?? 'other'];
-      svc.db.put('requests', { ...r, status: r.status === 'granted' ? 'granted' : 'needsCheck', inbox: r.inbox.includes('proofToCheck') || r.inbox.includes('spotCheck') ? r.inbox : [...r.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck'], history: [...r.history, { at: svc.now, by, kind: 'note', action, status: 'needsCheck', text: `Asked for: ${d[0]}${reason ? `. ${reason}` : ''}` }] });
+      svc.db.put('requests', { ...r, status: r.status === 'granted' ? 'granted' : 'needsCheck', inbox: r.inbox.includes('proofToCheck') || r.inbox.includes('spotCheck') ? r.inbox : [...r.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck'], history: [...r.history, { at: svc.now, by, kind: 'note', action, status: 'needsCheck', text: `Asked for: ${d[0]}${reason ? `. ${reason}` : ''}`, say: { key: 'askedFor', params: { document: body.document ?? 'other', reason: reason ?? '' } } }] });
       return doneText(action, undefined, { document: body.document ?? 'other' }, `Asked for a ${d[0]}`);
     }
     case 'grant':
-      grantNow(svc, { ...r, proofs: checked(r, svc, by, true), inbox: [] }, by, reason ? L(`Granted: ${reason}`, `Accordé : ${reason}`) : L('Granted by the mobility desk.', 'Accordé par le bureau de la mobilité.'), action, reason);
+      grantNow(svc, { ...r, proofs: checked(r, svc, by, true), inbox: [] }, by, reason ? L(`Granted: ${reason}`, `Accordé : ${reason}`, `Bewilligt: ${reason}`, `Concesso: ${reason}`) : L('Granted by the mobility desk.', 'Accordé par le bureau de la mobilité.', 'Vom Mobilitätsbüro bewilligt.', 'Concesso dall’ufficio mobilità.'), action, reason);
       return doneText(action, undefined, undefined, 'Granted');
     case 'refuse':
       refuseNow(svc, r, by, reason!, action, { proofs: checked(r, svc, by, false, reason) });
       return doneText(action, undefined, undefined, 'Refused; the employee reads your reason');
     case 'waitlist': {
-      const next: ParkingRequest = { ...r, status: 'waitlisted', inbox: [], decision: { at: svc.now, by, outcome: 'waitlisted', ...(reason ? { reason } : {}), sentence: reason ? L(`On the waitlist: ${reason}`, `En liste d’attente : ${reason}`) : L('On the waitlist.', 'En liste d’attente.') }, history: [...r.history, event(svc, by, action, 'waitlisted', reason)] };
+      const next: ParkingRequest = { ...r, status: 'waitlisted', inbox: [], decision: { at: svc.now, by, outcome: 'waitlisted', ...(reason ? { reason } : {}), sentence: reason ? L(`On the waitlist: ${reason}`, `En liste d’attente : ${reason}`, `Auf der Warteliste: ${reason}`, `In lista d’attesa: ${reason}`) : L('On the waitlist.', 'En liste d’attente.', 'Auf der Warteliste.', 'In lista d’attesa.') }, history: [...r.history, event(svc, by, action, 'waitlisted', reason)] };
       svc.db.put('requests', next);
       return doneText(action, undefined, undefined, 'On the waitlist');
     }
@@ -160,7 +160,7 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
       const s = settle(svc, { ...r, proofs: checked(r, svc, by, true), inbox: drop('proofToCheck'), history: [...r.history, event(svc, by, action, undefined, reason)] });
       // Outside a round, a valid proof is what an instant or desk-reviewed offer waited for (a bike invoice): it is granted.
       if (s.variant === 'decide' && !isPermitOffer(offer)) {
-        grantNow(svc, { ...s.request, inbox: [] }, by, L('Granted: your document is checked.', 'Accordé : votre justificatif est vérifié.'), action);
+        grantNow(svc, { ...s.request, inbox: [] }, by, L('Granted: your document is checked.', 'Accordé : votre justificatif est vérifié.', 'Bewilligt: Ihr Beleg ist geprüft.', 'Concesso: il suo giustificativo è verificato.'), action);
         return doneText(action, 'granted', undefined, 'Proof valid: granted');
       }
       svc.db.put('requests', s.request);
@@ -191,7 +191,7 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
         return doneText(action, 'held', undefined, 'Appeal upheld: the person already holds it');
       }
       if (!isPermitOffer(offer)) {
-        grantNow(svc, base, by, reason ? L(`Granted on appeal: ${reason}`, `Accordé sur recours : ${reason}`) : L('Granted on appeal.', 'Accordé sur recours.'), action, reason);
+        grantNow(svc, base, by, reason ? L(`Granted on appeal: ${reason}`, `Accordé sur recours : ${reason}`, `Auf Einsprache bewilligt: ${reason}`, `Concesso su ricorso: ${reason}`) : L('Granted on appeal.', 'Accordé sur recours.', 'Auf Einsprache bewilligt.', 'Concesso su ricorso.'), action, reason);
         return doneText(action, 'granted', undefined, 'Appeal upheld: granted');
       }
       // A permit: a reserve space if one is free, else the top of the waitlist (Cyprien, 9 Dec).
@@ -202,14 +202,14 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
       const res = reserveFree(svc.db.all('pools'), svc.db.all('grants'), from, cap.carParkId);
       if (res.poolId && cap.carParkId) {
         const cpName = svc.db.get('carParks', cap.carParkId)?.name ?? cap.carParkId;
-        const sentence = L(`Granted on appeal: a reserve space at ${cpName}.${reason ? ` ${reason}` : ''}`, `Accordé sur recours : une place de réserve à ${cpName}.${reason ? ` ${reason}` : ''}`);
+        const sentence = L(`Granted on appeal: a reserve space at ${cpName}.${reason ? ` ${reason}` : ''}`, `Accordé sur recours : une place de réserve à ${cpName}.${reason ? ` ${reason}` : ''}`, `Auf Einsprache bewilligt: ein Reserveplatz in ${cpName}.${reason ? ` ${reason}` : ''}`, `Concesso su ricorso: un posto di riserva a ${cpName}.${reason ? ` ${reason}` : ''}`);
         const price = offer.price ? offer.price.byCarPark?.[cap.carParkId] ?? offer.price.chf : undefined;
         const next: ParkingRequest = { ...base, status: 'granted', decision: { at: svc.now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, event(svc, by, action, 'granted', reason)] };
         const grant: Grant = { id: `G-${r.id}-appeal`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId: cap.carParkId, poolId: res.poolId, from, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) };
         svc.apply({ request: next, grants: [grant], bookings: [] }, by);
         return doneText(action, 'reserve', { carPark: cpName }, `Appeal upheld: a reserve space at ${cpName}`);
       }
-      const sentence = L(`Appeal upheld: no reserve space is free, you are first on the waitlist.${reason ? ` ${reason}` : ''}`, `Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.${reason ? ` ${reason}` : ''}`);
+      const sentence = L(`Appeal upheld: no reserve space is free, you are first on the waitlist.${reason ? ` ${reason}` : ''}`, `Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.${reason ? ` ${reason}` : ''}`, `Einsprache gutgeheissen: Kein Reserveplatz ist frei, Sie stehen zuoberst auf der Warteliste.${reason ? ` ${reason}` : ''}`, `Ricorso accolto: nessun posto di riserva libero, è il primo in lista d’attesa.${reason ? ` ${reason}` : ''}`);
       const top = topOfWaitlist(base, svc.db.all('requests'), sentence);
       for (const x of top.shifted) svc.db.put('requests', x);
       const round = r.roundId ? svc.db.get('rounds', r.roundId) : undefined;
@@ -222,7 +222,7 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
       // The decision appealed against stands.
       const round = r.roundId ? svc.db.get('rounds', r.roundId) : undefined;
       const status = statusAfterRejectedAppeal(r, holdsFrom(svc, r), !!round && round.status !== 'published');
-      const decision = status === 'submitted' ? r.decision : { at: svc.now, by, outcome: status, reason: reason!, sentence: L(`Appeal not upheld: ${reason}`, `Recours rejeté : ${reason}`) };
+      const decision = status === 'submitted' ? r.decision : { at: svc.now, by, outcome: status, reason: reason!, sentence: L(`Appeal not upheld: ${reason}`, `Recours rejeté : ${reason}`, `Einsprache abgelehnt: ${reason}`, `Ricorso respinto: ${reason}`) };
       svc.db.put('requests', { ...r, ...(appeal ? { appeal } : {}), status, inbox: drop('appeal'), ...(decision ? { decision } : {}), history: [...r.history, event(svc, by, action, status, reason)] });
       return doneText(action, undefined, undefined, 'Appeal rejected: the decision stands');
     }
@@ -254,7 +254,7 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
         refuseNow(svc, next, by, reason ?? 'over the monthly quota', action);
         return doneText(action, 'refused', { n: days.length }, 'Every day refused');
       }
-      const done: ParkingRequest = { ...next, status: 'granted', inbox: drop('quota'), decision: { at: svc.now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence: L(`Granted: ${dates.join(', ')}.`, `Accordé : ${dates.join(', ')}.`) } };
+      const done: ParkingRequest = { ...next, status: 'granted', inbox: drop('quota'), decision: { at: svc.now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence: L(`Granted: ${dates.join(', ')}.`, `Accordé : ${dates.join(', ')}.`, `Bewilligt: ${dates.join(', ')}.`, `Concesso: ${dates.join(', ')}.`) } };
       svc.db.put('requests', done);
       return doneText(action, undefined, { n: days.length }, `${days.length} day(s) decided`);
     }

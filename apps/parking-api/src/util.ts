@@ -4,7 +4,8 @@ import type { ClockTime, IsoDate, IsoDateTime, IsoMonth, Localized } from '@pare
 export const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
 /** A text in French (the fallback) and English; German and Italian fall back to French. */
-export const L = (en: string, fr: string): Localized => ({ fr, en });
+/** A text for the apps: English, French, then German and Italian (French shows when one is missing). */
+export const L = (en: string, fr: string, de?: string, it?: string): Localized => ({ fr, en, ...(de !== undefined ? { de } : {}), ...(it !== undefined ? { it } : {}) });
 
 export const round2 = (x: number) => Math.round(x * 100) / 100;
 export const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : 0);
@@ -85,13 +86,17 @@ const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'
 const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const DAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAYS_FR = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const DAYS_DE = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const DAYS_IT = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
+const MONTHS_DE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const MONTHS_IT = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
 /** "Thu 10 Dec" / "jeudi 10 décembre". */
 export function dayName(date: IsoDate): Localized {
   const d = Number(date.slice(8, 10));
   const m = Number(date.slice(5, 7)) - 1;
   const w = weekday(date);
-  return L(`${DAYS_EN[w]} ${d} ${MONTHS_EN[m]}`, `${DAYS_FR[w]} ${d} ${MONTHS_FR[m]}`);
+  return L(`${DAYS_EN[w]} ${d} ${MONTHS_EN[m]}`, `${DAYS_FR[w]} ${d} ${MONTHS_FR[m]}`, `${DAYS_DE[w]}, ${d}. ${MONTHS_DE[m]}`, `${DAYS_IT[w]} ${d} ${MONTHS_IT[m]}`);
 }
 
 /**

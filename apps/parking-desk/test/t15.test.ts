@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { placeholders } from '@pareto/parking-ui';
 import type { OccupancyCell } from '@pareto/parking';
 import { ApiCallError } from '@pareto/parking/contract';
 import { withConsistentHours, type ParetoFile } from '@pareto/parking/fixtures';
@@ -11,7 +12,7 @@ import { NEEDED_COLUMNS, splitCsv, uploadLines } from '../src/lib/upload.js';
 import { cellsForPart, spacesToPct, summarize, whatIfLines, whatIfPeople } from '../src/reports/model.js';
 import { checkCarParkDraft } from '../src/screens/setupCheck.js';
 
-const params = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+const params = placeholders;
 
 describe('T15 words', () => {
   it('has the same keys and placeholders in the four languages', () => {

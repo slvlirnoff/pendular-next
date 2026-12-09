@@ -1,4 +1,5 @@
 export * from './i18n.js';
+export * from './words.js';
 export * from './api.js';
 export * from './router.js';
 export { isMockMode, loadBrowserFixtures, mockFetch } from './mock.js';

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CalendarView, CompanySetup } from '@pareto/parking/contract';
 import type { Offer } from '@pareto/parking';
 import { ApiCallError } from '@pareto/parking/contract';
-import { formatChf, href, Show, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, href, Show, spaceLabel, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
 import type { Booking } from '@pareto/parking';
 import { bookingChf, CANCELLABLE, dayCell, groupSelection, quotaLeft, saveLabel, shiftMonth, toggle, weeks, type BookMode } from '../lib/calendar.js';
 import { dayBefore } from '../lib/status.js';
@@ -154,7 +154,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
         if (rebooked.length) out.push(t('m.book.alreadyRebooked', { days: days(rebooked) }));
         if (sets.cancel.length) out.push(t('m.book.doneCancelled', { days: days(sets.cancel) }));
         const by = (st: Booking['status']) => booked.filter((b) => b.status === st);
-        if (by('granted').length) out.push(t('m.book.doneBooked', { days: by('granted').map((b) => `${sayDay(b.date, lang)}${b.space ? ` (${t('m.book.spaceN', { space: b.space })})` : ''}`).join(', ') }));
+        if (by('granted').length) out.push(t('m.book.doneBooked', { days: by('granted').map((b) => `${sayDay(b.date, lang)}${b.space ? ` (${t('m.book.spaceN', { space: spaceLabel(b.space, lang) })})` : ''}`).join(', ') }));
         if (by('requested').length) out.push(t('m.book.doneAsked', { days: days(by('requested').map((b) => b.date)), time, d0: sayDay(dayBefore(by('requested')[0]!.date), lang) }));
         if (by('waitlisted').length) out.push(t('m.book.doneWaitlisted', { days: days(by('waitlisted').map((b) => b.date)) }));
         onDone(out.join(' ') || t('m.book.saved'));
