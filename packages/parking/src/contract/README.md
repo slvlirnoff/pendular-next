@@ -172,6 +172,7 @@ A route used by several screens is listed under each.
 | `GET /api/occupancy` | Per pool and day or half day: granted, booked, released, free |
 | `GET /api/occupancy/gate` | Today's list for the gate or reception |
 | `GET /api/exports/access.csv` | Access-control list CSV for a day |
+| `GET /api/exports/access.xlsx` | Access-control list XLSX for a day (T10): one sheet per car park (`carParkId`, default all), expected arrival and departure, one line a person and slot. Bytes: `client.download` |
 
 ### A8 Finance and reports
 
@@ -180,6 +181,7 @@ A route used by several screens is listed under each.
 | `GET /api/finance` | Revenue and cost by month and cost centre, holders |
 | `POST /api/finance/whatif` | Fewer spaces, new price, new subsidy |
 | `GET /api/exports/payroll.csv` | Payroll CSV for a month |
+| `GET /api/exports/payroll.xlsx` | Payroll XLSX for a month (T10), with the finance summary, cost centres and months |
 
 ### A9 Insights
 
@@ -195,7 +197,9 @@ A route used by several screens is listed under each.
 |---|---|
 | `GET /api/modal-split` | Allocated, modelled, declared split; gap; survey status; `declaredExtrapolated` and `coverage`. Labels are keys to translate: allocated `permit`, `carpoolPermit`, `ptSubsidy`, `bikeSubsidy`, `budget`, `none`; modelled and declared the survey's `MainMode` |
 | `GET /api/exports/scope3` | Scope 3 category 7 rows (`?year=`, default the demo year) |
-| `GET /api/exports/scope3.csv` | Scope 3 category 7 as CSV (XLSX later) |
+| `GET /api/exports/scope3.csv` | Scope 3 category 7 as CSV |
+| `GET /api/exports/scope3.xlsx` | Scope 3 category 7 as XLSX (T10): life cycle (headline) and direct-only rows, by mode, by site, factors, notes. `?year=&siteId=` |
+| `GET /api/exports/report.pdf` | Commuting and parking report, PDF (T10): 12 sections, a Vaud/Geneva mobility-plan diagnostic with a Scope 3 cat. 7 page. API only: the mock answers 501 |
 
 ### E1 Home
 

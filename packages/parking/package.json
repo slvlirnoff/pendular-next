@@ -11,10 +11,17 @@
     "./contract": "./src/contract/index.ts",
     "./fixtures": "./src/fixtures.ts",
     "./insights": "./src/insights/index.ts",
-    "./node": "./src/node/loadFixtures.ts"
+    "./node": "./src/node/loadFixtures.ts",
+    "./report": "./src/report/index.ts",
+    "./report/pdf": "./src/report/pdf.ts"
   },
   "dependencies": {
     "@pareto/engine": "workspace:*",
-    "@pareto/paths": "workspace:*"
+    "@pareto/paths": "workspace:*",
+    "fflate": "0.8.4",
+    "pdfkit": "^0.21.0"
+  },
+  "devDependencies": {
+    "@types/pdfkit": "^0.17.7"
   }
 }

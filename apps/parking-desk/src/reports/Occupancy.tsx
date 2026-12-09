@@ -4,7 +4,7 @@ import type { GateRow } from '@pareto/parking/contract';
 import { ScreenHead, Show, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
 import { addDays, BLUE_RAMP, measure, mondayOf, shadeStep, summarize, type OccupancyMeasure } from './model.js';
-import { CardHead, CsvButton, Field, Toggle, useTip } from './parts.js';
+import { CardHead, FileButton, Field, Toggle, useTip } from './parts.js';
 
 /** A7: per car park and pool, used, released and free by day and half day; the gate list for the day. */
 export function Occupancy() {
@@ -204,9 +204,14 @@ function Gate({ carParkId, date, fmtDay }: { carParkId: string; date: string; fm
       <div className="rp-cardhead" style={{ padding: '14px 16px 8px' }}>
         <h2>{t('r.occ.gate', { date: fmtDay(date, { weekday: 'long', day: 'numeric', month: 'long' }) })}</h2>
         <input className="pd-select" type="search" placeholder={t('r.occ.filter')} aria-label={t('r.occ.filter')} value={q} onChange={(e) => setQ(e.target.value)} />
-        <CsvButton route="GET /api/exports/access.csv" args={{ query: { carParkId, date } }} file={`access-${carParkId}-${date}.csv`}>
+        <FileButton
+          route="GET /api/exports/access.xlsx"
+          args={{ query: { carParkId, date } }}
+          file={`access-${carParkId}-${date}.xlsx`}
+          csv={{ route: 'GET /api/exports/access.csv', args: { query: { carParkId, date } }, file: `access-${carParkId}-${date}.csv` }}
+        >
           {t('r.occ.gateExport')}
-        </CsvButton>
+        </FileButton>
       </div>
       <Show res={res}>{(g) => <GateTable rows={g.rows} q={q} />}</Show>
     </section>

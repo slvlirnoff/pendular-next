@@ -21,6 +21,8 @@ export type FetchLike = (url: string, init: { method: string; headers: Record<st
   status: number;
   headers: { get(name: string): string | null };
   text(): Promise<string>;
+  /** For file routes (XLSX, PDF); fetch has it, the mock gives it. */
+  arrayBuffer?(): Promise<ArrayBuffer>;
 }>;
 
 export interface ClientOptions {
@@ -43,6 +45,8 @@ export class ApiCallError extends Error {
 
 export interface ParkingClient {
   call<K extends RouteKey>(key: K, args: CallArgs<K>): Promise<Api[K]['res']>;
+  /** A file route's bytes (XLSX, PDF, also CSV) and content type, for a download. */
+  download<K extends RouteKey>(key: K, args: CallArgs<K>): Promise<{ bytes: Uint8Array; contentType: string }>;
   setUser(user: string): void;
   readonly user: string | undefined;
 }
@@ -81,6 +85,21 @@ export function createClient(opts: ClientOptions = {}): ParkingClient {
       const isJson = (res.headers.get('content-type') ?? '').includes('json');
       if (!res.ok) throw new ApiCallError(res.status, isJson ? (JSON.parse(text) as ApiError) : text, key);
       return (isJson ? JSON.parse(text) : text) as never;
+    },
+    async download(key, args) {
+      const [method, path] = key.split(' ') as [string, string];
+      const a = args as { params?: Record<string, string>; query?: Record<string, unknown> };
+      const url = (opts.baseUrl ?? '') + fillPath(path, a.params) + buildQuery(a.query);
+      const headers: Record<string, string> = { accept: '*/*' };
+      if (user) headers[DEMO_USER_HEADER] = user;
+      const res = await f(url, { method, headers });
+      const contentType = res.headers.get('content-type') ?? 'application/octet-stream';
+      if (!res.ok) {
+        const text = await res.text();
+        throw new ApiCallError(res.status, contentType.includes('json') ? (JSON.parse(text) as ApiError) : text, key);
+      }
+      const bytes = res.arrayBuffer ? new Uint8Array(await res.arrayBuffer()) : new TextEncoder().encode(await res.text());
+      return { bytes, contentType };
     },
   };
 }

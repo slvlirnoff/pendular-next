@@ -55,7 +55,9 @@ import type {
 import { ACTIONS_NEEDING_REASON, askedOf, countGroups, expectedActions, groupsOf, standingText, whatToCheck, whyText } from './deskTask.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
-import { matchRoute, type RouteKey } from './routes.js';
+import { binaryType, matchRoute, type RouteKey } from './routes.js';
+import { buildReportData } from '../report/data.js';
+import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollRow } from '../report/workbooks.js';
 
 export interface FixtureRequest {
   method: string;
@@ -67,7 +69,8 @@ export interface FixtureRequest {
 
 export interface FixtureResponse {
   status: number;
-  contentType: 'application/json' | 'text/csv';
+  /** JSON, CSV, or file bytes (XLSX, PDF: `body` is a Uint8Array). */
+  contentType: string;
   body: unknown;
 }
 
@@ -177,6 +180,19 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     releases: state.releases,
     today: today(),
   });
+
+  /** Payroll lines of a month from the mock's state (simplified: CHF 8 a day, 4 a half day). */
+  const payrollRows = (month: string): PayrollRow[] => {
+    const out: PayrollRow[] = [];
+    for (const e of employees) {
+      const permit = state.grants.filter((g) => g.employeeId === e.id && g.kind === 'permit' && g.from.slice(0, 7) <= month && g.to.slice(0, 7) >= month).reduce((a, g) => a + (g.priceChf ?? 0), 0);
+      const occ = state.bookings.filter((b) => b.employeeId === e.id && b.date.startsWith(month) && !b.visitor && b.status === 'granted').reduce((a, b) => a + (b.part === 'full' ? 8 : 4), 0);
+      const credit = state.releases.filter((r) => r.employeeId === e.id && r.date.startsWith(month) && r.rebookedBy && !r.undoneAt).length * company.company.settings.releaseCreditChf;
+      const sub = Math.round(state.grants.filter((g) => g.employeeId === e.id && g.kind === 'subsidy' && g.offerId === 'pt-subsidy').reduce((a, g) => a + (g.subsidyChf ?? 0) / 12, 0));
+      if (permit || occ || credit || sub) out.push({ month, employeeId: e.id, costCentre: e.costCentre, permitFee: permit, occasionalFee: occ, releaseCredit: -credit, subsidies: -sub, net: permit + occ - credit - sub });
+    }
+    return out;
+  };
 
   const activeGrants = (empId: string, on: IsoDate = today()) => state.grants.filter((g) => g.employeeId === empId && g.from <= on && g.to >= on && !g.endedOn);
   const holdsPermit = (empId: string) => activeGrants(empId).some((g) => g.kind === 'permit' || g.kind === 'carpoolPermit');
@@ -775,20 +791,34 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     'GET /api/exports/payroll.csv': (c) => {
       const month = c.query.get('month') ?? today().slice(0, 7);
       const rows = ['month;employeeId;costCentre;permitFee;occasionalFee;releaseCredit;subsidies;net'];
-      for (const e of employees) {
-        const permit = state.grants.filter((g) => g.employeeId === e.id && g.kind === 'permit' && g.from.slice(0, 7) <= month && g.to.slice(0, 7) >= month).reduce((a, g) => a + (g.priceChf ?? 0), 0);
-        const occ = state.bookings.filter((b) => b.employeeId === e.id && b.date.startsWith(month) && !b.visitor && b.status === 'granted').reduce((a, b) => a + (b.part === 'full' ? 8 : 4), 0);
-        const credit = state.releases.filter((r) => r.employeeId === e.id && r.date.startsWith(month) && r.rebookedBy && !r.undoneAt).length * company.company.settings.releaseCreditChf;
-        const sub = Math.round(state.grants.filter((g) => g.employeeId === e.id && g.kind === 'subsidy' && g.offerId === 'pt-subsidy').reduce((a, g) => a + (g.subsidyChf ?? 0) / 12, 0));
-        if (permit || occ || credit || sub) rows.push([month, e.id, e.costCentre, permit, occ, -credit, -sub, permit + occ - credit - sub].join(';'));
-      }
+      for (const r of payrollRows(month)) rows.push([r.month, r.employeeId, r.costCentre, r.permitFee, r.occasionalFee, r.releaseCredit, r.subsidies, r.net].join(';'));
       return rows.join('\n') + '\n';
+    },
+    'GET /api/exports/payroll.xlsx': (c) => {
+      const month = c.query.get('month') ?? today().slice(0, 7);
+      return payrollWorkbook(payrollRows(month), { month, generatedAt: now, company: company.company.name });
     },
     'GET /api/exports/access.csv': (c) => {
       const cp = c.query.get('carParkId') ?? 'lhq-garage';
       const date = c.query.get('date') ?? today();
       const plates = state.grants.filter((g) => g.carParkId === cp && g.kind === 'permit' && g.from <= date && g.to >= date).map((g) => empById.get(g.employeeId)!.declared.plates?.[0]).filter(Boolean);
       return ['plate;date;carParkId', ...plates.map((p) => `${p};${date};${cp}`)].join('\n') + '\n';
+    },
+
+    'GET /api/exports/access.xlsx': (c) => {
+      const cpq = c.query.get('carParkId') ?? 'all';
+      const date = c.query.get('date') ?? today();
+      const rows: AccessRow[] = [];
+      for (const cp of company.carParks.filter((x) => cpq === 'all' || x.id === cpq)) {
+        const seen = new Set<string>();
+        for (const g of state.grants.filter((g) => g.carParkId === cp.id && (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.from <= date && g.to >= date && !g.endedOn)) {
+          const e = empById.get(g.employeeId)!;
+          if (seen.has(e.id)) continue;
+          seen.add(e.id);
+          rows.push({ date, carParkId: cp.id, carParkName: cp.name, plate: e.declared.plates?.[0] ?? null, arrival: startOf(e, company.sites), leaves: e.workPattern.end, part: 'full', why: g.kind === 'carpoolPermit' ? 'carpool' : 'permit', employeeId: e.id, name: nameOf(e) });
+        }
+      }
+      return accessWorkbook(rows, { date, generatedAt: now, company: company.company.name });
     },
 
     // A9 and A10 answer from the insights compute (W7) over the mock's current state.
@@ -812,6 +842,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     'GET /api/modal-split': (c) => modalSplit(insightsInput(), { siteId: c.query.get('siteId') ?? undefined, department: c.query.get('department') ?? undefined }),
     'GET /api/exports/scope3': (c) => scope3(insightsInput(), Number(c.query.get('year') ?? Number(today().slice(0, 4)))),
     'GET /api/exports/scope3.csv': (c) => scope3Csv(insightsInput(), Number(c.query.get('year') ?? Number(today().slice(0, 4)))),
+    'GET /api/exports/scope3.xlsx': (c) => {
+      const data = buildReportData({ insights: insightsInput(), company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools, year: Number(c.query.get('year') ?? Number(today().slice(0, 4))), today: today(), parking: null, ...(c.query.get('siteId') ? { siteId: c.query.get('siteId')! } : {}) });
+      return scope3Workbook(data, { generatedAt: now });
+    },
+    'GET /api/exports/report.pdf': () => {
+      throw new HttpError(501, 'notInMock', 'The PDF report is made by the parking API: turn mock mode off (?mock=0).');
+    },
 
     'GET /api/me/home': async (c) => {
       const e = me(c);
@@ -1100,6 +1137,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       try {
         const body = await fn({ params: m.params, query: u.searchParams, body: req.body, user: headers[DEMO_USER_HEADER.toLowerCase()] ?? null });
         if (m.route.path.endsWith('.csv')) return { status: 200, contentType: 'text/csv', body };
+        const bin = binaryType(m.route.path);
+        if (bin) return { status: 200, contentType: bin, body };
         return json(200, body);
       } catch (err) {
         if (err instanceof HttpError) return json(err.status, { error: err.code, message: err.message });
@@ -1113,8 +1152,15 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
 export function fixtureFetch(api: FixtureApi) {
   return async (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
     const res = await api.handle({ method: init.method, url, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined });
-    const text = res.contentType === 'text/csv' ? String(res.body) : JSON.stringify(res.body);
-    return { ok: res.status < 400, status: res.status, headers: { get: (n: string) => (n.toLowerCase() === 'content-type' ? res.contentType : null) }, text: async () => text };
+    const bytes = res.body instanceof Uint8Array ? res.body : null;
+    const text = bytes ? '' : res.contentType === 'text/csv' ? String(res.body) : JSON.stringify(res.body);
+    return {
+      ok: res.status < 400,
+      status: res.status,
+      headers: { get: (n: string) => (n.toLowerCase() === 'content-type' ? res.contentType : null) },
+      text: async () => (bytes ? new TextDecoder().decode(bytes) : text),
+      arrayBuffer: async () => (bytes ? (bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer) : new TextEncoder().encode(text).buffer as ArrayBuffer),
+    };
   };
 }
 

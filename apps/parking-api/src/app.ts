@@ -6,7 +6,7 @@
  * No Node API in this file or what it imports, except store/postgres.ts which only server.ts loads.
  */
 import { Hono, type Context } from 'hono';
-import { DEMO_USER_HEADER, ROUTES, type Health, type RouteKey } from '@pareto/parking/contract';
+import { binaryType, DEMO_USER_HEADER, ROUTES, type Health, type RouteKey } from '@pareto/parking/contract';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import { Db } from './state.js';
 import { HttpError, Service, type ServiceOptions } from './service.js';
@@ -104,6 +104,13 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           if (svc.db.hasChanges()) await store.apply(svc.db.pendingChanges());
           svc.db.commit();
           if (route.path.endsWith('.csv')) return c.body(String(out), 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${route.path.split('/').pop()}"` });
+          const bin = binaryType(route.path);
+          if (bin) {
+            // File name: the route's, with the query values ("scope3-2026.xlsx").
+            const [base, ext] = route.path.split('/').pop()!.split('.') as [string, string];
+            const tag = [...new URL(c.req.url).searchParams.values()].filter((v) => /^[\w-]{1,40}$/.test(v)).join('-');
+            return c.body(out as Uint8Array<ArrayBuffer>, 200, { 'content-type': bin, 'content-disposition': `attachment; filename="${tag ? `${base}-${tag}` : base}.${ext}"` });
+          }
           return c.json(out ?? null);
         } catch (err) {
           // A failed request leaves no half change behind, in memory or in the store.

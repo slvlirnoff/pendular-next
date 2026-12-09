@@ -35,3 +35,22 @@ Other rows available if wanted: coach diesel single deck 46.54, trolleybus (arti
 - **funicular**: no funicular row. Engine falls back to `cableway`.
 - **Bosch eBike Systems figure**: bosch-ebike.com returned HTTP 403 and the bosch-presse.de URLs 404, so nothing was fetched; a web-search snippet mentioned about 14 g/km life cycle, which was NOT used. The ebike value is the mobitool row instead.
 - KBOB / BAFU 2022 transport list: not fetched.
+
+## Direct-only factors (`co2-direct.json`)
+Read on 2026-12-09 from the same workbook (sheet `mobitool-Faktoren-v3.1`, GWP100a, pkm, cached
+values): column Z "direct" + column AA "direct (non-exhaust)", the tank-to-wheel share that the
+federal Exemplary Energy and Climate group reports. Car per vkm = (Z + AA) x load (column T, 1.6).
+
+| key | row | Z direct | AA non-exhaust | used |
+|---|---|---|---|---|
+| rail_long | 103 | 0.03 | 0 | 0.03 |
+| rail_regional | 101 | 0.11 | 0 | 0.11 |
+| tram | 18 | 0.37 | 0 | 0.37 |
+| bus_city | 20 | 94.49 | 0 | 94.49 |
+| boat | 105 | 123.65 | 0 | 123.65 |
+| cableway | 106 | 0 | 0 | 0 |
+| car (vkm) | 59 | 110.41 | 2.58 | 180.784 |
+| car_electric (vkm) | 90 | 0 | 0 | 0 |
+| bike, ebike, walk | 9, 10, 7 | 0 | 0 | 0 |
+
+The car's life-cycle factor (186.43 g/pkm) is 65% above its direct one (112.99 g/pkm).

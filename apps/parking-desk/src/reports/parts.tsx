@@ -1,8 +1,8 @@
 /** Small pieces the four report screens share: toggle, hover tip, stacked bar, legend, CSV button. */
 import { useCallback, useState, type ReactNode } from 'react';
 import { useApi } from '@pareto/parking-ui';
-import type { Api, CallArgs, RouteKey } from '@pareto/parking/contract';
-import { downloadText, MODE_COLOR, type FoldedPart } from './model.js';
+import type { CallArgs, RouteKey } from '@pareto/parking/contract';
+import { downloadBytes, downloadText, MODE_COLOR, type FoldedPart } from './model.js';
 import { useRt } from './i18n.js';
 
 /** A row of toggle buttons (one choice). */
@@ -101,32 +101,79 @@ export function Swatch({ color, children }: { color: string; children: ReactNode
   );
 }
 
-/** A button that calls a CSV route and saves the answer as a file. */
-export function CsvButton<K extends RouteKey>({ route, args, file, children, primary }: { route: K; args: CallArgs<K>; file: string; children: ReactNode; primary?: boolean }) {
+/**
+ * A button that downloads a file route (XLSX, PDF) and, when `csv` is given, a small secondary
+ * link to the same data as CSV (T10: XLSX first, CSV kept behind a secondary link).
+ */
+export function FileButton<K extends RouteKey, C extends RouteKey>({
+  route,
+  args,
+  file,
+  children,
+  primary,
+  disabled,
+  title,
+  csv,
+}: {
+  route: K;
+  args: CallArgs<K>;
+  file: string;
+  children: ReactNode;
+  primary?: boolean;
+  disabled?: boolean;
+  title?: string;
+  csv?: { route: C; args: CallArgs<C>; file: string };
+}) {
   const { client } = useApi();
+  const { t } = useRt();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const get = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await fn();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 2 }}>
-      <button
-        type="button"
-        className={`pd-btn${primary ? ' pri' : ''}`}
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          setErr(null);
-          try {
-            const text = (await client.call(route, args)) as Api[K]['res'];
-            downloadText(file, typeof text === 'string' ? text : JSON.stringify(text));
-          } catch (e) {
-            setErr((e as Error).message);
-          } finally {
-            setBusy(false);
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+        <button
+          type="button"
+          className={`pd-btn${primary ? ' pri' : ''}`}
+          disabled={busy || disabled}
+          title={title}
+          onClick={() =>
+            get(async () => {
+              const f = await client.download(route, args);
+              downloadBytes(file, f.bytes, f.contentType);
+            })
           }
-        }}
-      >
-        {children}
-      </button>
+        >
+          {children}
+        </button>
+        {csv ? (
+          <button
+            type="button"
+            className="pd-link pd-k"
+            style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
+            disabled={busy}
+            title={t('r.csvTitle')}
+            onClick={() =>
+              get(async () => {
+                const text = (await client.call(csv.route, csv.args)) as unknown;
+                downloadText(csv.file, typeof text === 'string' ? text : JSON.stringify(text));
+              })
+            }
+          >
+            {t('r.csv')}
+          </button>
+        ) : null}
+      </span>
       {err ? <span className="pd-error pd-k">{err}</span> : null}
     </span>
   );

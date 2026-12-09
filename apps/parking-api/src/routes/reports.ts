@@ -1,9 +1,11 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
-import type { FinanceLine, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
+import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
+import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type ReportData } from '@pareto/parking/report';
+import { renderReportPdf } from '@pareto/parking/report/pdf';
 import type { InsightsInput } from '@pareto/parking/insights';
-import type { FinderId, LedgerKind, Segment } from '@pareto/parking/types';
+import type { DayPart, Employee, FinderId, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
 import { activeOn, engine } from '../domain/engine.js';
-import { DEFAULT_INSIGHTS_OPTIONS, FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv } from '@pareto/parking/insights';
+import { DEFAULT_INSIGHTS_OPTIONS, FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, startOf } from '@pareto/parking/insights';
 import { type Service, badRequest, isPermitGrant, notFound, dateParam, yearParam } from '../service.js';
 import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
@@ -11,21 +13,51 @@ import type { Handlers } from './router.js';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
 
-function gate(svc: Service, carParkId: string, date: string): GateRow[] {
+/** A gate row with the expected times, for the access list workbook. */
+type GateRowTimed = GateRow & { arrival: string | null; leaves: string | null };
+
+/**
+ * Who may park on a day (A7 gate list). One row per person, plate and slot: a second booking of
+ * the same person for the same slot (B11-01, duplicate rows) is not listed twice.
+ */
+function gate(svc: Service, carParkId: string, date: string): GateRowTimed[] {
   const releasedGrants = new Set(svc.db.all('releases').filter((r) => r.date === date && r.carParkId === carParkId && !r.undoneAt && r.part === 'full').map((r) => r.grantId));
   const pools = new Map(svc.db.all('pools').map((p) => [p.id, p]));
   const plateOf = (emp: string, requestId?: string) => (requestId ? svc.db.get('requests', requestId)?.plate : undefined) ?? svc.employee(emp).declared.plates?.[0] ?? null;
-  const rows: GateRow[] = [];
+  const cp = svc.db.get('carParks', carParkId);
+  const site = cp ? svc.db.meta.sites.find((s) => s.id === cp.siteId) : undefined;
+  const slots = cp?.slotTypes ?? site?.slotTypes ?? svc.db.meta.company.slotTypes ?? [];
+  const times = (e: Employee, part: DayPart, slotId?: string): { arrival: string | null; leaves: string | null } => {
+    const slot = slotId ? slots.find((x) => x.id === slotId) : undefined;
+    if (slot && slot.kind !== 'full') return { arrival: slot.from, leaves: slot.to };
+    const start = startOf(e, svc.db.meta.sites);
+    const shift = e.workPattern.shiftId ? site?.shifts.find((x) => x.id === e.workPattern.shiftId) : undefined;
+    const end = shift?.end ?? e.workPattern.end;
+    if (part === 'am') return { arrival: start, leaves: '12:30' < end ? '12:30' : end };
+    if (part === 'pm') return { arrival: '12:30' > start ? '12:30' : start, leaves: end };
+    return { arrival: start, leaves: end };
+  };
+  const rows: GateRowTimed[] = [];
+  const seen = new Set<string>();
+  const push = (r: GateRowTimed) => {
+    const key = `${r.employeeId}|${r.visitor ?? ''}|${r.part}`;
+    // A full day covers both half days.
+    if (seen.has(key) || (!r.visitor && seen.has(`${r.employeeId}||full`))) return;
+    seen.add(key);
+    rows.push(r);
+  };
   for (const g of svc.db.all('grants')) {
     if (g.carParkId !== carParkId || !isPermitGrant(g) || !activeOn(g, date) || releasedGrants.has(g.id)) continue;
     const e = svc.employee(g.employeeId);
     const cat = g.poolId ? pools.get(g.poolId)?.category : undefined;
-    rows.push({ plate: plateOf(e.id, g.requestId), employeeId: e.id, name: svc.nameOf(e), why: g.kind === 'carpoolPermit' ? 'carpool' : cat === 'reducedMobility' ? 'reducedMobility' : 'permit', ...(g.space ? { space: g.space } : {}), part: g.part ?? 'full' });
+    const part = g.part ?? 'full';
+    push({ plate: plateOf(e.id, g.requestId), employeeId: e.id, name: svc.nameOf(e), why: g.kind === 'carpoolPermit' ? 'carpool' : cat === 'reducedMobility' ? 'reducedMobility' : 'permit', ...(g.space ? { space: g.space } : {}), part, ...times(e, part) });
   }
-  for (const b of svc.db.all('bookings')) {
-    if (b.carParkId !== carParkId || b.date !== date || b.status !== 'granted') continue;
+  // Full-day bookings first, so a half day of the same person is not listed again.
+  const bookings = svc.db.all('bookings').filter((b) => b.carParkId === carParkId && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1));
+  for (const b of bookings) {
     const e = svc.employee(b.employeeId);
-    rows.push({ plate: b.visitor ? null : plateOf(e.id, b.requestId), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part });
+    push({ plate: b.visitor ? null : plateOf(e.id, b.requestId), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: null, leaves: null } : times(e, b.part, b.slotId)) });
   }
   return rows.sort((a, b) => a.why.localeCompare(b.why) || a.name.localeCompare(b.name));
 }
@@ -47,6 +79,55 @@ function insightsInput(svc: Service): InsightsInput {
   };
 }
 
+/** A8 finance for a month: lines, cost centres, months, holders (also the payroll workbook's summary). */
+function financeView(svc: Service, month: string): FinanceView {
+  const year = Number(month.slice(0, 4));
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+  const upTo = months.filter((m) => m <= month);
+  const ledger = new Map(months.map((m) => [m, svc.ledger(m)]));
+  const sum = (ms: string[], f: (l: { kind: LedgerKind; chf: number; costCentre: string }) => boolean) => round2(ms.flatMap((m) => ledger.get(m)!).filter(f).reduce((a, l) => a + l.chf, 0));
+  const basis = (kind: LedgerKind) => {
+    const ls = ledger.get(month)!.filter((l) => l.kind === kind);
+    const people = new Set(ls.map((l) => l.employeeId)).size;
+    switch (kind) {
+      case 'permitFee': return `${people} permits`;
+      case 'occasionalFee': return `${ls.length} days and half days`;
+      case 'visitorCharge': return `${ls.length} visits`;
+      case 'releaseCredit': return `${ls.length} released days${svc.settings.releaseCreditOnlyWhenRebooked ? ', rebooked' : ''}, CHF ${svc.settings.releaseCreditChf}`;
+      case 'ptSubsidy': return `${people} people, ${svc.settings.ptSubsidyPct}% of the pass, cap CHF ${svc.settings.ptSubsidyCapChf}`;
+      case 'bikeSubsidy': return `${ls.length} purchases`;
+      case 'mobilityBudget': return `${people} people`;
+      case 'rentedSpaces': return ls.map((l) => l.basis).join(', ');
+    }
+  };
+  const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) }));
+  const ccs = [...new Set(months.flatMap((m) => ledger.get(m)!.map((l) => l.costCentre)))].sort();
+  const holdersAt = (d: string) => {
+    const g = svc.db.all('grants').filter((x) => activeOn(x, d));
+    const offerType = (id: string) => svc.db.get('offers', id)?.type;
+    return {
+      'Yearly permit (car)': g.filter((x) => x.kind === 'permit' && offerType(x.offerId) === 'yearlyPermit').length,
+      'Monthly permit': g.filter((x) => x.kind === 'permit' && offerType(x.offerId) === 'monthlyPermit').length,
+      'Carpool permit': g.filter((x) => x.kind === 'carpoolPermit').length,
+      'PT subsidy': g.filter((x) => offerType(x.offerId) === 'ptSubsidy').length,
+      'Bike subsidy (3 years)': g.filter((x) => offerType(x.offerId) === 'bikeSubsidy').length,
+      'Mobility budget': g.filter((x) => x.kind === 'budget').length,
+    } as Record<string, number>;
+  };
+  const end = lastOfMonth(month) < svc.today() ? lastOfMonth(month) : svc.today();
+  const now = holdersAt(end);
+  const start = holdersAt(`${year}-01-01`);
+  return {
+    year,
+    month,
+    lines,
+    net: { month: round2(lines.reduce((a, l) => a + l.month, 0)), yearToDate: round2(lines.reduce((a, l) => a + l.yearToDate, 0)) },
+    byCostCentre: ccs.map((cc) => ({ costCentre: cc, month: sum([month], (l) => l.costCentre === cc), yearToDate: sum(upTo, (l) => l.costCentre === cc) })),
+    byMonth: months.map((m) => ({ month: m, revenue: sum([m], (l) => l.chf > 0), cost: sum([m], (l) => l.chf < 0) })),
+    holders: Object.keys(now).map((kind) => ({ kind, count: now[kind]!, changeYear: now[kind]! - (start[kind] ?? 0) })),
+  };
+}
+
 export const reportRoutes: Handlers = {
   'GET /api/occupancy': ({ svc, who, query }) => {
     svc.deskRead(who);
@@ -63,65 +144,31 @@ export const reportRoutes: Handlers = {
     const carParkId = query.get('carParkId') ?? svc.db.all('carParks')[0]!.id;
     const date = dateParam(query, 'date', svc.today());
     if (!DATE.test(date)) badRequest('date is YYYY-MM-DD');
-    return { carParkId, date, rows: gate(svc, carParkId, date) };
+    return { carParkId, date, rows: gate(svc, carParkId, date).map(({ arrival: _a, leaves: _l, ...r }) => r) };
   },
   'GET /api/exports/access.csv': ({ svc, who, query }) => {
     svc.deskRead(who);
     const carParkId = query.get('carParkId') ?? svc.db.all('carParks')[0]!.id;
     const date = dateParam(query, 'date', svc.today());
     if (!DATE.test(date)) badRequest('date is YYYY-MM-DD');
-    return toCsv(['date', 'carParkId', 'plate', 'employeeId', 'name', 'visitor', 'why', 'space', 'part'], gate(svc, carParkId, date).map((r) => [date, carParkId, r.plate, r.employeeId, r.name, r.visitor, r.why, r.space, r.part]));
+    return toCsv(['date', 'carParkId', 'arrival', 'departure', 'plate', 'employeeId', 'name', 'visitor', 'why', 'space', 'part'], gate(svc, carParkId, date).map((r) => [date, carParkId, r.arrival, r.leaves, r.plate, r.employeeId, r.name, r.visitor, r.why, r.space, r.part]));
+  },
+  'GET /api/exports/access.xlsx': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    const which = query.get('carParkId') ?? 'all';
+    const date = dateParam(query, 'date', svc.today());
+    if (!DATE.test(date)) badRequest('date is YYYY-MM-DD');
+    const parks = svc.db.all('carParks').filter((c) => which === 'all' || c.id === which);
+    if (!parks.length) notFound(`car park ${which}`);
+    const rows: AccessRow[] = parks.flatMap((cp) => gate(svc, cp.id, date).map((r) => ({ date, carParkId: cp.id, carParkName: cp.name, plate: r.plate, arrival: r.arrival, leaves: r.leaves, part: r.part, space: r.space ?? null, why: r.why, employeeId: r.employeeId, name: r.name, visitor: r.visitor ?? null })));
+    return accessWorkbook(rows, { date, generatedAt: svc.now, company: svc.db.meta.company.name });
   },
 
   'GET /api/finance': ({ svc, who, query }) => {
     svc.deskRead(who);
     const month = query.get('month') ?? (query.get('year') ? `${query.get('year')}-12` : svc.today().slice(0, 7));
     if (!MONTH.test(month)) badRequest('month is YYYY-MM');
-    const year = Number(month.slice(0, 4));
-    const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
-    const upTo = months.filter((m) => m <= month);
-    const ledger = new Map(months.map((m) => [m, svc.ledger(m)]));
-    const sum = (ms: string[], f: (l: { kind: LedgerKind; chf: number; costCentre: string }) => boolean) => round2(ms.flatMap((m) => ledger.get(m)!).filter(f).reduce((a, l) => a + l.chf, 0));
-    const basis = (kind: LedgerKind) => {
-      const ls = ledger.get(month)!.filter((l) => l.kind === kind);
-      const people = new Set(ls.map((l) => l.employeeId)).size;
-      switch (kind) {
-        case 'permitFee': return `${people} permits`;
-        case 'occasionalFee': return `${ls.length} days and half days`;
-        case 'visitorCharge': return `${ls.length} visits`;
-        case 'releaseCredit': return `${ls.length} released days${svc.settings.releaseCreditOnlyWhenRebooked ? ', rebooked' : ''}, CHF ${svc.settings.releaseCreditChf}`;
-        case 'ptSubsidy': return `${people} people, ${svc.settings.ptSubsidyPct}% of the pass, cap CHF ${svc.settings.ptSubsidyCapChf}`;
-        case 'bikeSubsidy': return `${ls.length} purchases`;
-        case 'mobilityBudget': return `${people} people`;
-        case 'rentedSpaces': return ls.map((l) => l.basis).join(', ');
-      }
-    };
-    const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) }));
-    const ccs = [...new Set(months.flatMap((m) => ledger.get(m)!.map((l) => l.costCentre)))].sort();
-    const holdersAt = (d: string) => {
-      const g = svc.db.all('grants').filter((x) => activeOn(x, d));
-      const offerType = (id: string) => svc.db.get('offers', id)?.type;
-      return {
-        'Yearly permit (car)': g.filter((x) => x.kind === 'permit' && offerType(x.offerId) === 'yearlyPermit').length,
-        'Monthly permit': g.filter((x) => x.kind === 'permit' && offerType(x.offerId) === 'monthlyPermit').length,
-        'Carpool permit': g.filter((x) => x.kind === 'carpoolPermit').length,
-        'PT subsidy': g.filter((x) => offerType(x.offerId) === 'ptSubsidy').length,
-        'Bike subsidy (3 years)': g.filter((x) => offerType(x.offerId) === 'bikeSubsidy').length,
-        'Mobility budget': g.filter((x) => x.kind === 'budget').length,
-      } as Record<string, number>;
-    };
-    const end = lastOfMonth(month) < svc.today() ? lastOfMonth(month) : svc.today();
-    const now = holdersAt(end);
-    const start = holdersAt(`${year}-01-01`);
-    return {
-      year,
-      month,
-      lines,
-      net: { month: round2(lines.reduce((a, l) => a + l.month, 0)), yearToDate: round2(lines.reduce((a, l) => a + l.yearToDate, 0)) },
-      byCostCentre: ccs.map((cc) => ({ costCentre: cc, month: sum([month], (l) => l.costCentre === cc), yearToDate: sum(upTo, (l) => l.costCentre === cc) })),
-      byMonth: months.map((m) => ({ month: m, revenue: sum([m], (l) => l.chf > 0), cost: sum([m], (l) => l.chf < 0) })),
-      holders: Object.keys(now).map((kind) => ({ kind, count: now[kind]!, changeYear: now[kind]! - (start[kind] ?? 0) })),
-    };
+    return financeView(svc, month);
   },
   'POST /api/finance/whatif': ({ svc, who, body }) => {
     svc.deskRead(who);
@@ -174,6 +221,14 @@ export const reportRoutes: Handlers = {
     return toCsv(['month', 'employeeId', 'costCentre', 'permitFee', 'occasionalFee', 'releaseCredit', 'subsidies', 'net'], rows.map((r) => [r.month, r.employeeId, r.costCentre, r.permitFee, r.occasionalFee, r.releaseCredit, r.subsidies, r.net]));
   },
 
+  'GET /api/exports/payroll.xlsx': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    const month = query.get('month') ?? svc.today().slice(0, 7);
+    if (!MONTH.test(month)) badRequest('month is YYYY-MM');
+    const rows = engine.payrollRows(svc.ledger(month)).map((r) => ({ ...r, name: svc.nameOf(svc.employee(r.employeeId)) }));
+    return payrollWorkbook(rows, { month, generatedAt: svc.now, company: svc.db.meta.company.name, finance: financeView(svc, month) });
+  },
+
   'GET /api/insights/:siteId': ({ svc, who, params }) => {
     svc.deskRead(who);
     const site = svc.site(params.siteId);
@@ -214,5 +269,108 @@ export const reportRoutes: Handlers = {
     svc.deskRead(who);
     return scope3Csv(insightsInput(svc), yearParam(query, Number(svc.today().slice(0, 4))));
   },
+  'GET /api/exports/scope3.xlsx': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    const year = yearParam(query, Number(svc.today().slice(0, 4)));
+    return scope3Workbook(reportData(svc, year, query.get('siteId') ?? undefined, false), { generatedAt: svc.now });
+  },
+  'GET /api/exports/report.pdf': async ({ svc, who, query }) => {
+    svc.deskRead(who);
+    const year = yearParam(query, Number(svc.today().slice(0, 4)));
+    return (await renderReportPdf(reportData(svc, year, query.get('siteId') ?? undefined, true))).bytes;
+  },
 };
+
+/** The report's figures: insights plus, for the PDF, the parking year from the engine. */
+export function reportData(svc: Service, year: number, siteId: string | undefined, withParking: boolean): ReportData {
+  if (siteId) svc.site(siteId);
+  return buildReportData({
+    insights: insightsInput(svc),
+    company: svc.db.meta.company,
+    sites: svc.db.meta.sites,
+    carParks: svc.db.all('carParks'),
+    pools: svc.db.all('pools'),
+    year,
+    today: svc.today(),
+    parking: withParking ? parkingStats(svc, year, siteId) : null,
+    ...(siteId ? { siteId } : {}),
+  });
+}
+
+const WEEKDAYS: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+/** Occupancy, permits, releases, waitlist and money of the year, for the report's parking section. */
+function parkingStats(svc: Service, year: number, siteId?: string): ParkingStats {
+  const today = svc.today();
+  const from = `${year}-01-01`;
+  const to = `${year}-12-31` < today ? `${year}-12-31` : today;
+  const parks = svc.db.all('carParks').filter((c) => !siteId || c.siteId === siteId);
+  const pools = new Map(svc.db.all('pools').map((p) => [p.id, p]));
+  const permitsNow = svc.db.all('grants').filter((g) => isPermitGrant(g) && activeOn(g, to));
+  const weekday = new Map<Weekday, { used: number; cap: number }>();
+  const byCarPark = parks.map((cp) => {
+    // Per working day: spaces held or booked over spaces, the busier half day.
+    const perDay = new Map<string, { am: [number, number]; pm: [number, number] }>();
+    for (const c of from <= to ? engine.occupancy(cp.id, from, to, svc.ctx()) : []) {
+      const wd = new Date(`${c.date}T12:00:00Z`).getUTCDay();
+      if (wd === 0 || wd === 6 || svc.holidays.includes(c.date)) continue;
+      const d = perDay.get(c.date) ?? { am: [0, 0], pm: [0, 0] };
+      // A shift counts in the half day it mostly falls in (guess: the morning).
+      const parts: ('am' | 'pm')[] = c.part === 'full' ? ['am', 'pm'] : c.part === 'pm' ? ['pm'] : ['am'];
+      for (const p of parts) {
+        d[p][0] += c.granted + c.booked;
+        d[p][1] += c.capacity;
+      }
+      perDay.set(c.date, d);
+    }
+    const shares: number[] = [];
+    for (const [date, d] of perDay) {
+      const used = Math.max(d.am[0], d.pm[0]);
+      const cap = Math.max(d.am[1], d.pm[1]) || cp.totalSpaces;
+      shares.push(used / cap);
+      const wd = WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()]!;
+      const w = weekday.get(wd) ?? { used: 0, cap: 0 };
+      w.used += used;
+      w.cap += cap;
+      weekday.set(wd, w);
+    }
+    return {
+      carParkId: cp.id,
+      name: cp.name,
+      siteId: cp.siteId,
+      kind: cp.kind,
+      spaces: cp.totalSpaces,
+      permits: permitsNow.filter((g) => g.carParkId === cp.id).length,
+      avgOccupancyPct: shares.length ? Math.round((shares.reduce((a, b) => a + b, 0) / shares.length) * 1000) / 10 : 0,
+      peakOccupancyPct: shares.length ? Math.round(Math.max(...shares) * 1000) / 10 : 0,
+    };
+  });
+  const parkIds = new Set(parks.map((c) => c.id));
+  const cats = new Map<string, number>();
+  for (const g of permitsNow) {
+    if (!parkIds.has(g.carParkId ?? '')) continue;
+    const cat = g.kind === 'carpoolPermit' ? 'carpool' : ((g.poolId ? pools.get(g.poolId)?.category : undefined) ?? 'other');
+    cats.set(cat, (cats.get(cat) ?? 0) + 1);
+  }
+  const releases = svc.db.all('releases').filter((r) => !r.undoneAt && r.date >= from && r.date <= to && parkIds.has(r.carParkId));
+  const fin = financeView(svc, to.slice(0, 7));
+  return {
+    byCarPark,
+    occupancyByWeekday: (['mon', 'tue', 'wed', 'thu', 'fri'] as Weekday[]).map((wd) => {
+      const w = weekday.get(wd);
+      return { weekday: wd, pct: w && w.cap ? Math.round((w.used / w.cap) * 1000) / 10 : 0 };
+    }),
+    permitsByCategory: [...cats.entries()].map(([category, count]) => ({ category: category as PoolCategory | 'other', count })).sort((a, b) => b.count - a.count),
+    releases: { released: releases.length, rebooked: releases.filter((r) => r.rebookedBy).length },
+    waitlist: svc.db.all('requests').filter((r) => r.status === 'waitlisted' && (!r.period || r.period.to >= today)).length,
+    finance: {
+      lines: fin.lines.map((l) => ({ kind: l.kind, chf: l.yearToDate })),
+      revenueChf: round2(fin.lines.filter((l) => l.yearToDate > 0).reduce((a, l) => a + l.yearToDate, 0)),
+      costChf: round2(fin.lines.filter((l) => l.yearToDate < 0).reduce((a, l) => a + l.yearToDate, 0)),
+      netChf: fin.net.yearToDate,
+    },
+    from,
+    to,
+  };
+}
 

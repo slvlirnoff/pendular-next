@@ -1,0 +1,384 @@
+/**
+ * The figures of the commuting and parking report (PDF) and of the Scope 3 workbook, computed once
+ * from the same data as the desk screens: the insights compute (A9, A10) for staff, modes and CO2,
+ * and parking figures (occupancy, releases, finance) that the caller computes with the engine and
+ * passes in. Pure: no I/O, no clock.
+ *
+ * Outline (research, 9 Dec 2026, https://claude.ai/artifact/382sdcCM8nCjZm31cUNzZw): a Vaud/Geneva
+ * mobility-plan diagnostic (scope, site access, modal split, distances, parking) with a GHG
+ * Protocol Scope 3 category 7 page, then shift potential, measures and the method.
+ */
+import type { ModalSplitView, Scope3Row, SplitPart } from '../contract/dto.js';
+import {
+  buildContext,
+  carpoolCorridors,
+  DIRECT_FACTORS_VERSION,
+  DEFAULT_INSIGHTS_OPTIONS,
+  FACTORS_VERSION,
+  factorValue,
+  insightsView,
+  modalSplit,
+  runFinder,
+  shuttleCandidates,
+  type InsightsInput,
+} from '../insights/index.js';
+import { daysByMode } from '../insights/modalSplit.js';
+import { scope3Rows } from '../insights/scope3.js';
+import type { CarPark, Company, EmployeeId, FinderId, IsoDate, MainMode, PoolCategory, Site, SpacePool, Weekday } from '../types.js';
+
+/** Parking figures for the year, from the engine (occupancy), releases, the waitlist and the ledger. */
+export interface ParkingStats {
+  byCarPark: { carParkId: string; name: string; siteId: string; kind: CarPark['kind']; spaces: number; permits: number; avgOccupancyPct: number; peakOccupancyPct: number }[];
+  /** Mean occupied share of spaces (held, booked) per weekday, working days of the year up to today. */
+  occupancyByWeekday: { weekday: Weekday; pct: number }[];
+  /** Active permits by the pool's category (tier families: yearly, reduced mobility, carpool...). */
+  permitsByCategory: { category: PoolCategory | 'other'; count: number }[];
+  releases: { released: number; rebooked: number };
+  waitlist: number;
+  /** Year to date, CHF; costs negative. */
+  finance: { lines: { kind: string; chf: number }[]; revenueChf: number; costChf: number; netChf: number };
+  /** First and last day the occupancy covers. */
+  from: IsoDate;
+  to: IsoDate;
+}
+
+export interface ReportInput {
+  insights: InsightsInput;
+  company: Company;
+  sites: Site[];
+  carParks: CarPark[];
+  pools: SpacePool[];
+  year: number;
+  today: IsoDate;
+  /** Null when the caller has no engine (mock mode): the parking section then says so. */
+  parking: ParkingStats | null;
+  /** Narrow the report to one site. */
+  siteId?: string;
+}
+
+export type ModeKey = Scope3Row['mode'];
+
+export interface SiteFigures {
+  siteId: string;
+  name: string;
+  address: string;
+  headcount: number;
+  fte: number;
+  withAddress: number;
+  surveyed: number;
+  spaces: number;
+  within: { pt: { m30: number; m45: number; m60: number }; bike: { m30: number; m45: number; m60: number }; car: { m30: number; m45: number; m60: number } };
+  ptCarRatio: number | null;
+  /** Hectare cells around the site: metres east and north of the site, people, main segment. */
+  cells: { dx: number; dy: number; people: number; segment: 'goodPt' | 'cycling' | 'noAlternative' }[];
+  declared: SplitPart[];
+  tCo2e: number;
+  tCo2eDirect: number;
+}
+
+export interface ReportData {
+  company: { name: string; legalEntities: string[] };
+  scopeName: string;
+  year: number;
+  today: IsoDate;
+  baseYear: number;
+  factorVersion: string;
+  directFactorVersion: string;
+  sites: SiteFigures[];
+  totals: { headcount: number; fte: number; withAddress: number; surveyed: number; extrapolated: number; spaces: number; commuters: number };
+  split: { allocated: SplitPart[]; modelled: SplitPart[]; declared: SplitPart[]; observedCarPct: number | null; observedBasis: string | null; trend: ModalSplitView['trend']; coverage: { surveyedPct: number; extrapolatedPct: number; modelledPct: number } };
+  carDriverPct: number;
+  /** Distance bands of the one-way road distance, people. */
+  distanceBands: { label: string; people: number }[];
+  medianKm: number;
+  meanKm: number;
+  /** People by days a week on site (declared or extrapolated). */
+  daysOnSite: { days: number; people: number }[];
+  teleworkPct: number;
+  co2: {
+    rows: Scope3Row[];
+    directRows: Scope3Row[];
+    total: number;
+    totalDirect: number;
+    byMode: { mode: ModeKey; t: number; tDirect: number; personKm: number }[];
+    perFte: number;
+    perCommuter: number;
+    /** Share of staff who cause 80% of the tonnes. */
+    top80StaffPct: number;
+    /** Share of tonnes from surveyed, extrapolated and modelled person figures. */
+    bySource: { surveyed: number; extrapolated: number; modelled: number };
+  };
+  parking: (ParkingStats & { spacesPer100Fte: number }) | null;
+  potential: {
+    finders: { id: FinderId; name: string; count: number }[];
+    couldSwitchT: number;
+    bikeT: number;
+    carpool: { corridors: number; crews: number; people: number; spacesFreed: number };
+    shuttles: { count: number; people: number; spacesFreed: number; yearlyCostChf: number };
+    willingness: ModalSplitView['willingness'];
+  };
+  measures: { id: string; name: string; holders: number; chfYear: number | null; note: string }[];
+  options: { workingWeeksPerYear: number; carpoolOccupants: number; ptMix: Record<string, number>; roadFactor: number };
+  factors: { key: string; label: string; basis: 'pkm' | 'vkm'; lifecycle: number; direct: number }[];
+}
+
+export const MODE_NAMES: Record<string, string> = {
+  car: 'Car (driver alone)',
+  carAlone: 'Car alone',
+  carpool: 'Carpool',
+  motorbike: 'Motorbike',
+  pt: 'Public transport',
+  parkRail: 'Park and Rail',
+  bike: 'Bike',
+  ebike: 'E-bike',
+  walk: 'Walk',
+  telework: 'Telework',
+  permit: 'Parking permit',
+  ptSubsidy: 'PT subsidy',
+  bikeSubsidy: 'Bike subsidy',
+  budget: 'Mobility budget',
+  none: 'No benefit',
+};
+
+const ORDER: ModeKey[] = ['car', 'carpool', 'parkRail', 'pt', 'ebike', 'bike', 'walk', 'telework'];
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+const FACTOR_LABELS: [string, string, 'pkm' | 'vkm'][] = [
+  ['car', 'Car, fleet average (per vehicle-km)', 'vkm'],
+  ['car_electric', 'Car, battery electric (per vehicle-km)', 'vkm'],
+  ['rail_regional', 'Train, regional and S-Bahn', 'pkm'],
+  ['rail_long', 'Train, long distance', 'pkm'],
+  ['bus_city', 'Bus, 13 m diesel (also regional bus)', 'pkm'],
+  ['tram', 'Tram (also metro)', 'pkm'],
+  ['ebike', 'E-bike up to 25 km/h', 'pkm'],
+  ['bike', 'Bike', 'pkm'],
+  ['walk', 'Walk', 'pkm'],
+];
+
+function emp(input: InsightsInput, siteId?: string): InsightsInput {
+  return siteId ? { ...input, employees: input.employees.filter((e) => e.siteId === siteId) } : input;
+}
+
+/** All the report's figures. */
+export function buildReportData(ri: ReportInput): ReportData {
+  const input: InsightsInput = { ...emp(ri.insights, ri.siteId), survey: ri.insights.survey.filter((a) => a.year <= ri.year) };
+  const sites = ri.sites.filter((s) => !ri.siteId || s.id === ri.siteId);
+  const ctx = buildContext(input);
+  const perPerson = new Map<EmployeeId, number>();
+  const rows = scope3Rows(ctx, ri.year, 'lifecycle', perPerson);
+  const directRows = scope3Rows(ctx, ri.year, 'direct');
+  const ms = modalSplit(input);
+  const surveyYear = Math.max(0, ...input.survey.map((a) => a.year));
+  const days = daysByMode(ctx, ctx.people, surveyYear || undefined);
+
+  const spacesOf = (siteId: string) => ri.carParks.filter((c) => c.siteId === siteId).reduce((a, c) => a + c.totalSpaces, 0);
+  const siteFigures: SiteFigures[] = sites.map((s) => {
+    const people = ctx.people.filter((p) => p.employee.siteId === s.id);
+    const view = insightsView(s.id, input);
+    const msSite = modalSplit(input, { siteId: s.id });
+    const ratios = people.map((p) => p.commute?.ptCarRatio).filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
+    const centre = view.cells.length ? siteLv95(s) : null;
+    return {
+      siteId: s.id,
+      name: s.name,
+      address: s.address,
+      headcount: people.length,
+      fte: r1(people.reduce((a, p) => a + p.employee.contractPct / 100, 0)),
+      withAddress: people.filter((p) => p.commute).length,
+      surveyed: people.filter((p) => days.get(p.employee.id)?.source === 'surveyed').length,
+      spaces: spacesOf(s.id),
+      within: view.within,
+      ptCarRatio: ratios.length ? r2(ratios.reduce((a, b) => a + b, 0) / ratios.length) : null,
+      cells: centre
+        ? view.cells.map((c) => {
+            const seg = (Object.entries(c.bySegment) as ['goodPt' | 'cycling' | 'noAlternative', number][]).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'goodPt';
+            return { dx: c.e - centre.e, dy: c.n - centre.n, people: c.people, segment: seg };
+          })
+        : [],
+      declared: msSite.declaredExtrapolated ?? msSite.declared,
+      tCo2e: r2(rows.filter((r) => r.siteId === s.id).reduce((a, r) => a + r.tCo2e, 0)),
+      tCo2eDirect: r2(directRows.filter((r) => r.siteId === s.id).reduce((a, r) => a + r.tCo2e, 0)),
+    };
+  });
+
+  const headcount = ctx.people.length;
+  const fte = r1(ctx.people.reduce((a, p) => a + p.employee.contractPct / 100, 0));
+  const total = r2(rows.reduce((a, r) => a + r.tCo2e, 0));
+  const totalDirect = r2(directRows.reduce((a, r) => a + r.tCo2e, 0));
+  const byMode = ORDER.map((mode) => ({
+    mode,
+    t: r2(rows.filter((r) => r.mode === mode).reduce((a, r) => a + r.tCo2e, 0)),
+    tDirect: r2(directRows.filter((r) => r.mode === mode).reduce((a, r) => a + r.tCo2e, 0)),
+    personKm: rows.filter((r) => r.mode === mode).reduce((a, r) => a + r.personKm, 0),
+  })).filter((m) => m.personKm > 0 || m.t > 0 || rows.some((r) => r.mode === m.mode));
+
+  // Who causes 80% of the tonnes.
+  const kgs = [...perPerson.values()].sort((a, b) => b - a);
+  const kgTotal = kgs.reduce((a, b) => a + b, 0);
+  let acc = 0;
+  let n80 = 0;
+  for (const k of kgs) {
+    if (acc >= kgTotal * 0.8) break;
+    acc += k;
+    n80++;
+  }
+  const bySource = { surveyed: 0, extrapolated: 0, modelled: 0 };
+  for (const [id, kg] of perPerson) bySource[days.get(id)?.source ?? 'modelled'] += kg;
+  const pctOf = (x: number) => (kgTotal > 0 ? r1((x / kgTotal) * 100) : 0);
+
+  // Distances: one-way road km (car), else straight line x road factor.
+  const kms = ctx.people.map((p) => p.commute?.modes.car?.km ?? (p.commute ? p.commute.homeKm * ctx.opts.roadFactor : null)).filter((x): x is number => x !== null);
+  const bands: [string, number][] = [['under 2 km', 2], ['2 to 5 km', 5], ['5 to 10 km', 10], ['10 to 20 km', 20], ['20 to 40 km', 40], ['40 km and more', Infinity]];
+  let lo = 0;
+  const distanceBands = bands.map(([label, hi]) => {
+    const people = kms.filter((k) => k >= lo && k < hi).length;
+    lo = hi;
+    return { label, people };
+  });
+  const sorted = [...kms].sort((a, b) => a - b);
+
+  // Days on site a week: every mode but telework and off.
+  const onSite = new Map<number, number>();
+  let teleDays = 0;
+  let allDays = 0;
+  for (const p of ctx.people) {
+    const x = days.get(p.employee.id);
+    if (!x) continue;
+    let d = 0;
+    for (const [m, v] of x.days as Map<MainMode, number>) {
+      if (m === 'off') continue;
+      allDays += v;
+      if (m === 'telework') teleDays += v;
+      else d += v;
+    }
+    const k = Math.min(5, Math.round(d));
+    onSite.set(k, (onSite.get(k) ?? 0) + 1);
+  }
+  const daysOnSite = [0, 1, 2, 3, 4, 5].map((d) => ({ days: d, people: onSite.get(d) ?? 0 }));
+
+  const declared = ms.declaredExtrapolated ?? ms.declared;
+  const carDriverPct = declared.find((s) => s.label === 'carAlone')?.pct ?? 0;
+  const spaces = siteFigures.reduce((a, s) => a + s.spaces, 0);
+  const commuters = ctx.people.filter((p) => (perPerson.get(p.employee.id) ?? 0) > 0 || (days.get(p.employee.id) && [...days.get(p.employee.id)!.days.keys()].some((m) => m !== 'telework' && m !== 'off'))).length;
+
+  // Shift potential.
+  const finderIds: FinderId[] = ['couldSwitch', 'badPt', 'bikePotential', 'parkRail', 'shiftGap', 'carpoolPotential'];
+  const finders = finderIds.map((id) => runFinder(id, input, { withIds: true }));
+  // Yearly kg saved if the people a finder picks moved their car days to the alternative: the
+  // record's yearly kg by car and by the alternative, times the share of their week driven alone.
+  const byId = new Map(ctx.people.map((p) => [p.employee.id, p]));
+  const kgDiff = (ids: EmployeeId[], to: 'pt' | 'ebike') =>
+    r1(
+      ids.reduce((a, id) => {
+        const p = byId.get(id);
+        const c = p?.commute;
+        const x = days.get(id);
+        if (!c || !x) return a;
+        const week = [...x.days.entries()].filter(([m]) => m !== 'off').reduce((s, [, v]) => s + v, 0);
+        const carShare = week > 0 ? (x.days.get('carAlone') ?? 0) / week : 0;
+        const alt = c.modes[to]?.co2KgPerYear ?? c.modes.pt?.co2KgPerYear ?? 0;
+        return a + Math.max(0, (c.modes.car?.co2KgPerYear ?? 0) - alt) * carShare;
+      }, 0) / 1000,
+    );
+  const corridors = carpoolCorridors(input, undefined, { withIds: true });
+  const shuttles = siteFigures.flatMap((s) => shuttleCandidates(input, s.siteId));
+
+  // Measures in place, from offers and active grants.
+  const active = input.grants.filter((g) => !g.endedOn && g.from <= ri.today && g.to >= ri.today);
+  const offerType = (id: string) => input.offers?.find((o) => o.id === id)?.type;
+  const fin = new Map((ri.parking?.finance.lines ?? []).map((l) => [l.kind, l.chf]));
+  const measures: ReportData['measures'] = [
+    { id: 'paidParking', name: 'Paid parking permits', holders: active.filter((g) => g.kind === 'permit').length, chfYear: fin.get('permitFee') ?? null, note: 'Allocated in tiers: need first, then an open tier ranked by alternatives' },
+    { id: 'carpool', name: 'Carpool permits (one space a crew, price split)', holders: active.filter((g) => g.kind === 'carpoolPermit').length, chfYear: null, note: 'Crews share one space' },
+    { id: 'ptSubsidy', name: 'PT subsidy', holders: active.filter((g) => offerType(g.offerId) === 'ptSubsidy').length, chfYear: fin.get('ptSubsidy') ?? null, note: `${ri.company.settings.ptSubsidyPct}% of the pass, cap CHF ${ri.company.settings.ptSubsidyCapChf}` },
+    { id: 'bikeSubsidy', name: 'Bike subsidy', holders: active.filter((g) => offerType(g.offerId) === 'bikeSubsidy').length, chfYear: fin.get('bikeSubsidy') ?? null, note: 'Purchase subsidy, 3 years' },
+    { id: 'mobilityBudget', name: 'Mobility budget', holders: active.filter((g) => g.kind === 'budget').length, chfYear: fin.get('mobilityBudget') ?? null, note: 'Instead of a permit' },
+    { id: 'releaseCredit', name: 'Credit for released spaces', holders: ri.parking?.releases.rebooked ?? 0, chfYear: fin.get('releaseCredit') ?? null, note: `CHF ${ri.company.settings.releaseCreditChf} a released day${ri.company.settings.releaseCreditOnlyWhenRebooked ? ' that someone rebooks' : ''}` },
+  ];
+
+  const fteAll = fte || 1;
+  return {
+    company: { name: ri.company.name, legalEntities: ri.company.legalEntities },
+    scopeName: ri.siteId ? (sites[0]?.name ?? ri.siteId) : 'All sites',
+    year: ri.year,
+    today: ri.today,
+    // No earlier year is in Pendular: the first reported year is the base year (guess, to confirm).
+    baseYear: Math.min(ri.year, ...(ms.trend.length ? ms.trend.map((t) => t.year) : [ri.year])),
+    factorVersion: FACTORS_VERSION,
+    directFactorVersion: DIRECT_FACTORS_VERSION,
+    sites: siteFigures,
+    totals: {
+      headcount,
+      fte,
+      withAddress: ctx.people.filter((p) => p.commute).length,
+      surveyed: ctx.people.filter((p) => days.get(p.employee.id)?.source === 'surveyed').length,
+      extrapolated: ctx.people.filter((p) => days.get(p.employee.id)?.source === 'extrapolated').length,
+      spaces,
+      commuters,
+    },
+    split: {
+      allocated: ms.allocated,
+      modelled: ms.modelled,
+      declared,
+      observedCarPct: ms.observed?.carSharePct ?? null,
+      observedBasis: ms.observed?.basis ?? null,
+      trend: ms.trend,
+      coverage: ms.coverage,
+    },
+    carDriverPct,
+    distanceBands,
+    medianKm: sorted.length ? r1(sorted[Math.floor(sorted.length / 2)]!) : 0,
+    meanKm: sorted.length ? r1(sorted.reduce((a, b) => a + b, 0) / sorted.length) : 0,
+    daysOnSite,
+    teleworkPct: allDays > 0 ? r1((teleDays / allDays) * 100) : 0,
+    co2: {
+      rows,
+      directRows,
+      total,
+      totalDirect,
+      byMode,
+      perFte: r2(total / fteAll),
+      perCommuter: commuters ? r2(total / commuters) : 0,
+      top80StaffPct: headcount ? r1((n80 / headcount) * 100) : 0,
+      bySource: { surveyed: pctOf(bySource.surveyed), extrapolated: pctOf(bySource.extrapolated), modelled: pctOf(bySource.modelled) },
+    },
+    parking: ri.parking ? { ...ri.parking, spacesPer100Fte: r1((spaces / fteAll) * 100) } : null,
+    potential: {
+      finders: finders.map((f) => ({ id: f.id, name: f.name.en ?? f.id, count: f.count })),
+      couldSwitchT: kgDiff(finders.find((f) => f.id === 'couldSwitch')!.employeeIds, 'pt'),
+      bikeT: kgDiff(finders.find((f) => f.id === 'bikePotential')!.employeeIds, 'ebike'),
+      carpool: {
+        corridors: corridors.length,
+        crews: corridors.reduce((a, c) => a + c.crews.length, 0),
+        people: corridors.reduce((a, c) => a + c.people, 0),
+        spacesFreed: corridors.reduce((a, c) => a + c.spacesFreed, 0),
+      },
+      shuttles: {
+        count: shuttles.length,
+        people: shuttles.reduce((a, s) => a + s.people, 0),
+        spacesFreed: shuttles.reduce((a, s) => a + s.spacesFreed, 0),
+        yearlyCostChf: shuttles.reduce((a, s) => a + s.yearlyCostChf, 0),
+      },
+      willingness: ms.willingness,
+    },
+    measures,
+    options: {
+      workingWeeksPerYear: ctx.opts.workingWeeksPerYear ?? DEFAULT_INSIGHTS_OPTIONS.workingWeeksPerYear,
+      carpoolOccupants: ctx.opts.carpoolOccupants,
+      ptMix: ctx.opts.ptMix,
+      roadFactor: ctx.opts.roadFactor,
+    },
+    factors: FACTOR_LABELS.map(([key, label, basis]) => ({ key, label, basis, lifecycle: r2(factorValue(key, 'lifecycle')), direct: r2(factorValue(key, 'direct')) })),
+  };
+}
+
+/** Swiss LV95 east and north of a site (approximate formulas of swisstopo), to place hectare cells. */
+export function siteLv95(s: { location: { lat: number; lon: number } }): { e: number; n: number } {
+  const phi = (s.location.lat * 3600 - 169028.66) / 10000;
+  const lam = (s.location.lon * 3600 - 26782.5) / 10000;
+  const e = 2600072.37 + 211455.93 * lam - 10938.51 * lam * phi - 0.36 * lam * phi * phi - 44.54 * lam ** 3;
+  const n = 1200147.07 + 308807.95 * phi + 3745.25 * lam * lam + 76.63 * phi * phi - 194.56 * lam * lam * phi + 119.79 * phi ** 3;
+  return { e, n };
+}

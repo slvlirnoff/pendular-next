@@ -3,7 +3,7 @@ import type { FinanceView, WhatIfBody, WhatIfResult } from '@pareto/parking/cont
 import { formatChf, Money, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
 import { short } from './model.js';
-import { CardHead, CsvButton, Field, Swatch, useTip } from './parts.js';
+import { CardHead, FileButton, Field, Swatch, useTip } from './parts.js';
 
 const REVENUE = '#1d4ed8';
 const COST = '#d98a3d';
@@ -39,9 +39,15 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
           <button type="button" className="pd-btn" aria-expanded={whatIf} onClick={() => setWhatIf(!whatIf)}>
             {t('r.fin.whatif')}
           </button>
-          <CsvButton primary route="GET /api/exports/payroll.csv" args={{ query: { month } }} file={`payroll-${month}.csv`}>
+          <FileButton
+            primary
+            route="GET /api/exports/payroll.xlsx"
+            args={{ query: { month } }}
+            file={`payroll-${month}.xlsx`}
+            csv={{ route: 'GET /api/exports/payroll.csv', args: { query: { month } }, file: `payroll-${month}.csv` }}
+          >
             {t('r.fin.payroll', { month: monthName(month, { month: 'short', year: 'numeric' }) })}
-          </CsvButton>
+          </FileButton>
         </div>
       </div>
       {whatIf ? <WhatIf /> : null}

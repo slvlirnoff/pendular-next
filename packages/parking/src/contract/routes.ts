@@ -154,6 +154,10 @@ export interface Api {
   'POST /api/finance/whatif': R<never, never, WhatIfBody, WhatIfResult>;
   'GET /api/exports/payroll.csv': R<never, { month: string }, never, string>;
   'GET /api/exports/access.csv': R<never, { carParkId: string; date: IsoDate }, never, string>;
+  /** XLSX bytes (T10). Read with `client.download`. `carParkId=all` (default): one sheet per car park. */
+  'GET /api/exports/access.xlsx': R<never, { carParkId?: string; date?: IsoDate }, never, Uint8Array>;
+  /** XLSX bytes (T10): payroll, finance summary, by cost centre, by month, notes. */
+  'GET /api/exports/payroll.xlsx': R<never, { month: string }, never, Uint8Array>;
 
   // A9 insights
   'GET /api/insights/:siteId': R<P<'siteId'>, never, never, InsightsView>;
@@ -164,6 +168,10 @@ export interface Api {
   'GET /api/modal-split': R<never, { siteId?: SiteId; department?: string } & Q, never, ModalSplitView>;
   'GET /api/exports/scope3': R<never, { year?: number } & Q, never, Scope3Row[]>;
   'GET /api/exports/scope3.csv': R<never, { year?: number } & Q, never, string>;
+  /** XLSX bytes (T10): life cycle and direct-only rows, by mode, by site, factors, notes. */
+  'GET /api/exports/scope3.xlsx': R<never, { year?: number; siteId?: SiteId } & Q, never, Uint8Array>;
+  /** PDF bytes (T10): the commuting and parking report, 12 sections. API only (not in mock mode). */
+  'GET /api/exports/report.pdf': R<never, { year?: number; siteId?: SiteId } & Q, never, Uint8Array>;
 
   // E1 home
   'GET /api/me/home': R<never, { from?: IsoDate; days?: number } & Q, never, HomeView>;
@@ -261,12 +269,16 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/finance/whatif', ['A8'], 'Fewer spaces, new price, new subsidy'),
   route('GET /api/exports/payroll.csv', ['A8'], 'Payroll CSV for a month'),
   route('GET /api/exports/access.csv', ['A7'], 'Access-control list CSV for a day'),
+  route('GET /api/exports/access.xlsx', ['A7'], 'Access-control list XLSX for a day, with expected arrival times'),
+  route('GET /api/exports/payroll.xlsx', ['A8'], 'Payroll XLSX for a month, with the finance summary'),
   route('GET /api/insights/:siteId', ['A9'], 'Map cells, reach shares, finders, carpool, shuttles'),
   route('GET /api/insights/:siteId/hectares', ['A9'], "Prism's layers for the site"),
   route('POST /api/insights/finders/:id/save', ['A9'], 'Save a finder as a tier rule, eligibility rule or campaign list'),
   route('GET /api/modal-split', ['A10'], 'Allocated, modelled, declared split; gap; survey status'),
   route('GET /api/exports/scope3', ['A10'], 'Scope 3 category 7 rows'),
-  route('GET /api/exports/scope3.csv', ['A10'], 'Scope 3 category 7 as CSV (XLSX later)'),
+  route('GET /api/exports/scope3.csv', ['A10'], 'Scope 3 category 7 as CSV'),
+  route('GET /api/exports/scope3.xlsx', ['A10'], 'Scope 3 category 7 as XLSX, life cycle and direct only'),
+  route('GET /api/exports/report.pdf', ['A10'], 'Commuting and parking report (PDF): mobility-plan diagnostic and Scope 3 cat. 7'),
   route('GET /api/me/home', ['E1'], "Today's and tomorrow's trip matching what the person holds"),
   route('GET /api/me/commute', ['E2'], 'Options side by side and what each offer changes'),
   route('GET /api/me/offers', ['E3'], 'Offers for me: held, eligible, not eligible with reasons'),
@@ -312,5 +324,12 @@ export function matchRoute(method: string, path: string): { route: RouteInfo; pa
     names.forEach((k, i) => (params[k] = decodeURIComponent(m[i + 1]!)));
     return { route: r, params };
   }
+  return null;
+}
+
+/** Content type of a route that answers with file bytes (T10), or null for JSON and CSV routes. */
+export function binaryType(path: string): string | null {
+  if (path.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (path.endsWith('.pdf')) return 'application/pdf';
   return null;
 }
