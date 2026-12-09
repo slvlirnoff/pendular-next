@@ -1,0 +1,248 @@
+/**
+ * K1: which space. Tiers decide who; the assignment pass decides which space (accessible, EV,
+ * car park wishes, any). Featured spaces nobody holds go to the daily round per `unusedGoesTo`;
+ * ties use the seeded lottery unless the company chose seniority.
+ */
+import { describe as group, expect, it } from 'vitest';
+import { prepublishCheck } from '../../src/contract/prepublish.js';
+import { finalPlacements, lotteryNumber, type ProcessContext, publishRound, runDailyRound, runTieredRound, seedForRound, tierPurposes } from '../../src/process.js';
+import type { Grant, ParkingRequest, Release, SpacePool } from '../../src/types.js';
+import { context, type Person, POOLS, request, round, tier, type World } from './build.js';
+
+/** HQ garage: 6 yearly spaces of which 2 accessible (kept) and 2 EV; annex: 3 yearly spaces. */
+const FEATURED: SpacePool[] = [
+  {
+    id: 'g-yearly',
+    carParkId: 'g',
+    category: 'yearly',
+    purpose: 'yearly',
+    spaces: 6,
+    namedSpaces: ['A1', 'A2', 'A3', 'A4', 'E1', 'E2'],
+    features: [
+      { feature: 'accessible', spaces: 2, namedSpaces: ['A3', 'A4'] },
+      { feature: 'ev', spaces: 2, kw: 11, namedSpaces: ['E1', 'E2'] },
+    ],
+  },
+  { id: 'g-occasional', carParkId: 'g', category: 'occasional', spaces: 2 },
+  { id: 'h-yearly', carParkId: 'h', category: 'yearly', purpose: 'yearly', spaces: 3 },
+];
+
+const ctxWith = (w: World, pools: SpacePool[] = FEATURED, config?: Partial<NonNullable<ProcessContext['config']>>) => {
+  const ctx = { ...context(w), pools };
+  if (config) ctx.config = { tieBreak: 'lottery', reducedMobility: { source: 'declaredProof', dedicatedSpaces: true }, ...config };
+  return ctx;
+};
+const rm = (id: string, ratio = 3): Person => ({ id, ratio, declared: { reducedMobility: true } });
+const checkedRm = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, { reducedMobility: true }]));
+const yearly = (id: string, extra: Partial<ParkingRequest> = {}) => request(id, 'yearly', { id: `R-${id}`, ...extra });
+const siteRound = (capacity: number, tiers = [tier('t1', { poolIds: [], poolPurposes: ['yearly'] })]) => round(tiers, { capacity, siteId: 'hq', carParkIds: [] });
+
+group('assignment pass (K1): which space, after who', () => {
+  it('gives accessible spaces to checked reduced mobility, EV spaces to EV wishes, then car park wishes, then any space', () => {
+    const people: Person[] = [rm('R1', 1.1), { id: 'EV1', ratio: 4 }, { id: 'H1', ratio: 3.5 }, { id: 'P1', ratio: 3 }, { id: 'P2', ratio: 2.9 }];
+    const ctx = ctxWith({ people, checked: checkedRm('R1') });
+    const reqs = [yearly('R1'), yearly('EV1', { wishes: { ev: true } }), yearly('H1', { wishes: { carParkPrefs: ['h', 'g'] } }), yearly('P1'), yearly('P2')];
+    const res = runTieredRound(siteRound(9), reqs, ctx);
+    const f = finalPlacements(res);
+    expect(f.get('R1')!.assigned).toMatchObject({ carParkId: 'g', features: ['accessible'], space: 'A3' });
+    expect(f.get('EV1')!.assigned).toMatchObject({ carParkId: 'g', features: ['ev'], ev: 'met' });
+    expect(f.get('H1')!.assigned).toMatchObject({ carParkId: 'h', poolId: 'h-yearly', prefRank: 1 });
+    // No wish: a standard space, in the round's car parks in order (the garage first).
+    expect(f.get('P1')!.assigned).toMatchObject({ carParkId: 'g', features: [], space: 'A1' });
+    expect(f.get('P2')!.assigned).toMatchObject({ carParkId: 'g', features: [], space: 'A2' });
+    expect(f.get('P2')!.carParkId).toBe('g');
+    expect(res.assignment).toEqual({ accessibleOverflow: [], evList: [] });
+  });
+
+  it('a wish never changes who is granted: same people with and without wishes', () => {
+    const people: Person[] = Array.from({ length: 12 }, (_, i) => ({ id: `P${i + 10}`, ratio: 4 - i * 0.1 }));
+    const plain = people.map((p) => yearly(p.id));
+    const wishing = people.map((p, i) => yearly(p.id, { wishes: { ev: i % 2 === 0, carParkPrefs: i % 3 === 0 ? ['h'] : [] } }));
+    const granted = (reqs: ParkingRequest[]) => [...finalPlacements(runTieredRound(siteRound(7), reqs, ctxWith({ people }))).values()].filter((p) => p.granted).map((p) => p.employeeId).sort();
+    expect(granted(wishing)).toEqual(granted(plain));
+  });
+
+  it('keeps accessible spaces for reduced mobility: a standard holder never takes one', () => {
+    // 6 + 3 spaces, 2 of them kept accessible; one reduced-mobility holder, capacity 9.
+    const people: Person[] = [rm('R1', 1), ...Array.from({ length: 9 }, (_, i) => ({ id: `P${i + 10}`, ratio: 4 - i * 0.1 }))];
+    const res = runTieredRound(siteRound(9), people.map((p) => yearly(p.id)), ctxWith({ people, checked: checkedRm('R1') }));
+    const granted = [...finalPlacements(res).values()].filter((p) => p.granted);
+    expect(granted).toHaveLength(8);
+    expect(granted.filter((p) => p.assigned!.features.includes('accessible')).map((p) => p.employeeId)).toEqual(['R1']);
+    expect(finalPlacements(res).get('P18')!.granted).toBe(false);
+  });
+
+  it('the pool says when accessible spaces join the general pool: then anyone may hold them', () => {
+    const pools = FEATURED.map((p) => (p.id === 'g-yearly' ? { ...p, unusedGoesTo: { accessible: 'general' as const } } : p));
+    const people: Person[] = Array.from({ length: 9 }, (_, i) => ({ id: `P${i + 10}`, ratio: 4 - i * 0.1 }));
+    const res = runTieredRound(siteRound(9), people.map((p) => yearly(p.id)), ctxWith({ people }, pools));
+    expect([...finalPlacements(res).values()].filter((p) => p.granted)).toHaveLength(9);
+  });
+
+  it('lists reduced mobility over the accessible supply and EV wishes over the EV supply for the pre-publish check', () => {
+    const people: Person[] = [rm('R1', 1.3), rm('R2', 1.2), rm('R3', 1.1), { id: 'E1', ratio: 4 }, { id: 'E2', ratio: 3.9 }, { id: 'E3', ratio: 3.8 }];
+    const ctx = ctxWith({ people, checked: checkedRm('R1', 'R2', 'R3') });
+    const tiers = [
+      tier('t1', { who: { field: 'reducedMobility', op: 'isTrue' }, poolIds: [], poolPurposes: ['yearly'], grantAll: true, rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }] }),
+      tier('t2', { poolIds: [], poolPurposes: ['yearly'] }),
+    ];
+    const reqs = [...['R1', 'R2', 'R3'].map((id) => yearly(id)), ...['E1', 'E2', 'E3'].map((id) => yearly(id, { wishes: { ev: true } }))];
+    const r = siteRound(9, tiers);
+    const res = runTieredRound(r, reqs, ctx);
+    const f = finalPlacements(res);
+    expect(res.assignment).toEqual({ accessibleOverflow: ['R3'], evList: ['E3'] });
+    expect(f.get('R3')!.assigned).toMatchObject({ accessibleOverflow: true, features: [] });
+    expect(f.get('E3')!.assigned).toMatchObject({ ev: 'listed' });
+    const check = prepublishCheck({ ...r, result: res }, reqs.map((x) => ({ ...x, roundId: r.id })), (id) => id);
+    expect(check.assignment).toMatchObject({ accessibleOverflow: 1, evList: 1 });
+    expect(check.assignment!.text.map((t) => t.key)).toEqual(['prepublish.accessibleOverflow', 'prepublish.evList']);
+    // Not an item to clear: the desk may publish as is.
+    expect(check.clear).toBe(true);
+  });
+
+  it('car park wishes in order: the first with room at their rank', () => {
+    const people: Person[] = Array.from({ length: 5 }, (_, i) => ({ id: `H${i + 1}`, ratio: 4 - i * 0.1 }));
+    const res = runTieredRound(siteRound(5), people.map((p) => yearly(p.id, { wishes: { carParkPrefs: ['h', 'g'] } })), ctxWith({ people }));
+    const at = [...finalPlacements(res).values()].map((p) => [p.employeeId, p.assigned!.carParkId, p.assigned!.prefRank]);
+    expect(at).toEqual([
+      ['H1', 'h', 1],
+      ['H2', 'h', 1],
+      ['H3', 'h', 1],
+      ['H4', 'g', 2],
+      ['H5', 'g', 2],
+    ]);
+  });
+
+  it('publishes the assigned space and its features on the grant', () => {
+    const people: Person[] = [{ id: 'EV1', ratio: 4 }];
+    const ctx = ctxWith({ people });
+    const reqs = [yearly('EV1', { wishes: { ev: true } })];
+    const r = siteRound(5);
+    const out = publishRound({ ...r, result: runTieredRound(r, reqs, ctx) }, reqs, ctx);
+    expect(out[0]!.grants[0]).toMatchObject({ poolId: 'g-yearly', space: 'E1', features: ['ev'], carParkId: 'g' });
+  });
+});
+
+group('one yearly round per site, tiers name purposes (K1)', () => {
+  it('a site round covers every car park of the site', () => {
+    const people: Person[] = Array.from({ length: 9 }, (_, i) => ({ id: `P${i + 10}`, ratio: 4 - i * 0.1 }));
+    const pools = FEATURED.map((p) => (p.id === 'g-yearly' ? { ...p, features: [] } : p));
+    const res = runTieredRound(siteRound(9), people.map((p) => yearly(p.id)), ctxWith({ people }, pools));
+    const byCp = [...finalPlacements(res).values()].reduce<Record<string, number>>((a, p) => ({ ...a, [p.carParkId!]: (a[p.carParkId!] ?? 0) + 1 }), {});
+    expect(byCp).toEqual({ g: 6, h: 3 });
+  });
+
+  it('reads purposes from older pool ids: a feature pool is a feature, not a purpose', () => {
+    expect(tierPurposes({ poolIds: ['g-reduced', 'g-yearly'] }, 'yearly', POOLS)).toEqual(['yearly']);
+    expect(tierPurposes({ poolIds: ['g-carpool', 'g-yearly'] }, 'yearly', POOLS)).toEqual(['carpool', 'yearly']);
+    expect(tierPurposes({ poolIds: ['g-reduced', 'g-occasional'] }, 'occasional', POOLS)).toEqual(['occasional']);
+    // Pool ids of another car park (a policy shared by several daily rounds) still name purposes.
+    expect(tierPurposes({ poolIds: ['other-occasional'] }, 'occasional', POOLS)).toEqual(['occasional']);
+    expect(tierPurposes({ poolIds: [], poolPurposes: ['carpool', 'yearly'] }, 'yearly', POOLS)).toEqual(['carpool', 'yearly']);
+  });
+});
+
+group('ties (K1)', () => {
+  const people: Person[] = [
+    { id: 'A', ratio: 2, seniority: 1 },
+    { id: 'B', ratio: 2, seniority: 9 },
+    { id: 'C', ratio: 2, seniority: 5 },
+  ];
+  const reqs = people.map((p) => yearly(p.id));
+  const r = round([tier('t1')], { capacity: 3 });
+
+  it('breaks ties with the seeded lottery by default, and logs the draw', () => {
+    const res = runTieredRound(r, reqs, ctxWith({ people }, POOLS));
+    const byLottery = ['A', 'B', 'C'].sort((x, y) => lotteryNumber(7, 't1', x) - lotteryNumber(7, 't1', y));
+    expect(res.tiers[0]!.placements.map((p) => p.employeeId)).toEqual(byLottery);
+    expect(res.lottery).toEqual({ seed: 7, draws: [{ tierId: 't1', employeeIds: byLottery }] });
+  });
+
+  it('seniority first when the company chose it, the lottery only after', () => {
+    const res = runTieredRound(r, reqs, ctxWith({ people }, POOLS, { tieBreak: 'seniority' }));
+    expect(res.tiers[0]!.placements.map((p) => p.employeeId)).toEqual(['B', 'C', 'A']);
+    expect(res.lottery.draws).toEqual([]);
+    // The round's own choice wins over the company's.
+    const own = runTieredRound({ ...r, policy: { ...r.policy, tieBreak: 'lottery' } }, reqs, ctxWith({ people }, POOLS, { tieBreak: 'seniority' }));
+    expect(own.lottery.draws).toHaveLength(1);
+  });
+
+  it('daily rounds get a seed of their own per day and car park', () => {
+    expect(seedForRound('round-daily-2026-12-10', 15)).toBe(seedForRound('round-daily-2026-12-10', 15));
+    expect(seedForRound('round-daily-2026-12-10', 15)).not.toBe(seedForRound('round-daily-2026-12-11', 15));
+  });
+});
+
+group('reduced mobility from the source the company names (K1)', () => {
+  const t1 = tier('t1', { who: { field: 'reducedMobility', op: 'isTrue' }, poolIds: [], poolPurposes: ['yearly'], grantAll: true, ifNotGranted: 'waitlist' });
+  const people: Person[] = [
+    { id: 'HR', ratio: 2, hrReducedMobility: true },
+    { id: 'DECL', ratio: 2, declared: { reducedMobility: true } },
+  ];
+  const run = (source: 'hr' | 'declaredProof' | 'both') =>
+    [...finalPlacements(runTieredRound(round([t1], { capacity: 5, siteId: 'hq', carParkIds: [] }), people.map((p) => yearly(p.id)), ctxWith({ people, checked: checkedRm('DECL') }, FEATURED, { reducedMobility: { source, dedicatedSpaces: true } }))).values()]
+      .filter((p) => p.granted)
+      .map((p) => [p.employeeId, p.assigned!.features.includes('accessible')]);
+
+  it('declared and checked by the desk (default)', () => expect(run('declaredProof')).toEqual([['DECL', true]]));
+  it('HR field only: a declaration counts for nothing', () => expect(run('hr')).toEqual([['HR', true]]));
+  it('either', () => expect(run('both').map((x) => x[0]).sort()).toEqual(['DECL', 'HR']));
+});
+
+group('daily round: featured spaces nobody holds (K1)', () => {
+  const date = '2026-12-10';
+  const r = round(
+    [tier('d1', { poolIds: ['g-occasional'], rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }] })],
+    {},
+    {},
+  );
+  const daily = { ...r, id: 'rd', kind: 'daily' as const, offerId: 'occasional', capacity: 1, carParkIds: ['g'], closesAt: '2026-12-09T15:00:00+01:00', covers: { from: date, to: date } };
+  const day = (id: string) => request(id, 'occasional', { id: `D-${id}`, dates: [date], part: 'full', createdAt: '2026-12-08T10:00:00+01:00', roundId: 'rd' });
+  // Holders of A3 (accessible) and E1 (EV); A4 and E2 nobody holds.
+  const holds = (id: string, emp: string, space: string, features: Grant['features']): Grant => ({ id, requestId: `R${id}`, employeeId: emp, offerId: 'yearly', kind: 'permit', carParkId: 'g', poolId: 'g-yearly', space, features, from: '2026-01-01', to: '2026-12-31' });
+  const grants = [holds('GA', 'HA', 'A3', ['accessible']), holds('GE', 'HE', 'E1', ['ev'])];
+
+  it('an unused EV space goes to EV drivers first, then to anyone; an accessible one only to reduced mobility (keep)', () => {
+    const people: Person[] = [{ id: 'TOP', ratio: 4 }, { id: 'NEXT', ratio: 3.5 }, { id: 'EVD', ratio: 1.2, vehicles: [{ plate: 'VD 1', kind: 'ev' }] }, { id: 'LAST', ratio: 1 }, { id: 'HA' }, { id: 'HE' }];
+    const ctx = ctxWith({ people, grants, now: '2026-12-09T15:00:00+01:00' });
+    const res = runDailyRound(date, daily, ['TOP', 'NEXT', 'EVD', 'LAST'].map(day), ctx);
+    const f = finalPlacements(res);
+    // TOP takes the one occasional space; EVD the free EV space although ranked lower than NEXT.
+    expect(f.get('TOP')).toMatchObject({ granted: true, poolId: 'g-occasional' });
+    expect(f.get('EVD')).toMatchObject({ granted: true, poolId: 'g-yearly', assigned: { features: ['ev'] } });
+    // The kept accessible space A4 stays free for reduced mobility; nothing left for the others.
+    expect(f.get('NEXT')!.granted).toBe(false);
+    expect(f.get('LAST')!.granted).toBe(false);
+  });
+
+  it('with no EV driver asking, the EV space goes to the next person on the list', () => {
+    const people: Person[] = [{ id: 'TOP', ratio: 4 }, { id: 'NEXT', ratio: 3.5 }, { id: 'LAST', ratio: 1 }, { id: 'HA' }, { id: 'HE' }];
+    const ctx = ctxWith({ people, grants, now: '2026-12-09T15:00:00+01:00' });
+    const res = runDailyRound(date, daily, ['TOP', 'NEXT', 'LAST'].map(day), ctx);
+    const f = finalPlacements(res);
+    expect(f.get('NEXT')).toMatchObject({ granted: true, assigned: { features: ['ev'] } });
+    expect(f.get('LAST')!.granted).toBe(false);
+    // The booking says it sits on a featured space, so the next day's count leaves it out.
+    const out = publishRound({ ...daily, result: res }, ['TOP', 'NEXT', 'LAST'].map(day), ctx);
+    expect(out.flatMap((x) => x.bookings).map((b) => [b.employeeId, b.poolId, b.id])).toEqual([
+      ['TOP', 'g-occasional', 'B-rd-TOP'],
+      ['NEXT', 'g-yearly', 'B-rd-NEXT~ev'],
+    ]);
+  });
+
+  it('a released accessible space goes to reduced mobility first', () => {
+    const people: Person[] = [{ id: 'TOP', ratio: 4 }, { id: 'NEXT', ratio: 3.5 }, rm('R1', 1), { id: 'HA' }, { id: 'HE' }];
+    // Both accessible spaces held; the holder of A3 releases tomorrow.
+    const all = [...grants, holds('GA2', 'HE', 'A4', ['accessible'])];
+    const release: Release = { id: 'L1', grantId: 'GA', employeeId: 'HA', carParkId: 'g', date, part: 'full', createdAt: '2026-12-08T18:00:00+01:00' };
+    const ctx = ctxWith({ people, grants: all, releases: [release], checked: checkedRm('R1'), now: '2026-12-09T15:00:00+01:00' });
+    const reqs = ['TOP', 'NEXT', 'R1'].map(day);
+    const res = runDailyRound(date, daily, reqs, ctx);
+    const f = finalPlacements(res);
+    expect(f.get('R1')).toMatchObject({ granted: true, assigned: { features: ['accessible'] } });
+    // The released accessible space did not add to everyone's capacity: NEXT gets the free EV space E2, not it.
+    expect(f.get('NEXT')).toMatchObject({ granted: true, assigned: { features: ['ev'] } });
+    const out = publishRound({ ...daily, result: res }, reqs, ctx);
+    expect(out.flatMap((x) => x.bookings).find((b) => b.employeeId === 'R1')).toMatchObject({ releaseId: 'L1', id: 'B-rd-R1~accessible' });
+  });
+});

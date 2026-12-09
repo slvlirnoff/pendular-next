@@ -109,12 +109,13 @@ group('tiered round, mechanics', () => {
   });
 
   it('a "grant everyone" tier grants over capacity, and says so', () => {
-    const people = crowd('R', 2, 2, { declared: { reducedMobility: true } });
+    // The 2 spaces of the older reduced-mobility pool, then 1 in the general capacity, then over.
+    const people = crowd('R', 4, 2, { declared: { reducedMobility: true } });
     const ctx = context({ people, checked: Object.fromEntries(people.map((p) => [p.id, { reducedMobility: true }])) });
     const t1 = tier('t1', { who: { field: 'reducedMobility', op: 'isTrue' }, poolIds: ['g-yearly'], grantAll: true });
     const res = runTieredRound(round([t1], { capacity: 1 }), people.map((p) => request(p.id, 'yearly')), ctx);
-    expect(res.tiers[0]!.granted).toBe(2);
-    expect(res.tiers[0]!.placements[1]!.note).toBe(NOTE.overCapacity);
+    expect(res.tiers[0]!.granted).toBe(4);
+    expect(res.tiers[0]!.placements.map((p) => p.note ?? null)).toEqual([null, null, null, NOTE.overCapacity]);
   });
 
   it('notes who would sit higher once a declared field is checked', () => {

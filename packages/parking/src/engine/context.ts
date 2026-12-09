@@ -6,6 +6,7 @@ import type { CommuteRecord } from '../fixtures.js';
 import type {
   Booking,
   CarPark,
+  CompanyConfig,
   CompanySettings,
   Employee,
   EmployeeId,
@@ -62,6 +63,11 @@ export interface ProcessContext {
   releases: Release[];
   /** Exclusivity groups: when given, a granted offer ends what the employee gives up. */
   groups?: ExclusivityGroup[];
+  /**
+   * The company configuration (X0), when the caller has it: the tie-break (seeded lottery by
+   * default, seniority as an option) and where reduced mobility comes from (K1). Absent = tool defaults.
+   */
+  config?: Pick<CompanyConfig, 'tieBreak' | 'reducedMobility'>;
   subject(employeeId: EmployeeId): RuleSubject;
 }
 

@@ -54,11 +54,27 @@ export {
   roundRequests,
   runDailyRound,
   runTieredRound,
+  withTieBreak,
 } from './engine/round.js';
 
 // Ledger and occupancy
 export { ledgerForMonth, payrollCsv, payrollRows } from './engine/ledger.js';
 export { freeIn, freeSpaces, occupancy, openReleases, poolFreeSpaces } from './engine/occupancy.js';
 export { lotteryNumber } from './engine/lottery.js';
+export {
+  DEFAULT_UNUSED_GOES_TO,
+  featuredFree,
+  featuresOf,
+  needsOf,
+  reducedMobilityOf,
+  roundCarParkIds,
+  seedForRound,
+  slotsOf,
+  tierPurposes,
+  unusedGoesTo,
+  type FeaturedFree,
+  type SpaceNeeds,
+  type SpaceSlot,
+} from './engine/spaces.js';
 export { consumeRelease, quotaFor, quotaUsed, withinQuota } from './engine/common.js';
 export { contextFromFixtures, type FixtureState } from './engine/fixtureContext.js';
