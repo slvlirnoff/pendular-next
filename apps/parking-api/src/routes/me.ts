@@ -6,6 +6,7 @@ import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound, dateParam } from '../service.js';
 import { L, addDays, at, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay, previousWorkingDay } from '../util.js';
 import type { Handlers } from './router.js';
+import { proofsFrom } from './files.js';
 import { checkPartners, confirmCarpool, declineCarpool, invitationsOf, remindPartners } from '../domain/carpool.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -125,7 +126,7 @@ function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBod
     ...(b.part ? { part: b.part } : {}),
     ...(b.carParkId ? { carParkId: b.carParkId } : {}),
     declared: b.declared ?? {},
-    proofs: (b.proofs ?? []).map((p, i) => ({ id: `${id}-P${i + 1}`, kind: p.kind, fileName: p.fileName, uploadedAt: svc.now })),
+    proofs: proofsFrom(svc, e, b.proofs, (i) => `${id}-P${i + 1}`),
     ...(b.carpoolPartnerIds?.length ? { carpool: { partners: b.carpoolPartnerIds.map((x) => ({ employeeId: x, confirmed: false })) } } : {}),
     ...(b.plate ? { plate: b.plate } : {}),
     ...(b.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
@@ -573,7 +574,7 @@ export const meRoutes: Handlers = {
     // An appeal is against a published decision on a period: not a day, nor a late request (end of the waitlist by rule).
     if (r.dates?.length) conflict('notAppealable', 'A day request cannot be appealed: book another day');
     if (isLate(r)) conflict('notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
-    const proofs = (body.proofs ?? []).map((p, i) => ({ id: `${r.id}-A${i + 1}`, kind: p.kind, fileName: p.fileName, uploadedAt: svc.now }));
+    const proofs = proofsFrom(svc, e, body.proofs, (i) => `${r.id}-A${i + 1}`);
     return svc.db.put('requests', { ...r, appeal: { at: svc.now, text: body.text.trim(), proofs }, proofs: [...r.proofs, ...proofs], status: 'needsCheck', inbox: ['appeal'], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: 'needsCheck' }] });
   },
   'POST /api/me/requests/:id/cancel': ({ svc, who, params }) => {

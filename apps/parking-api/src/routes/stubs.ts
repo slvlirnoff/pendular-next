@@ -6,7 +6,6 @@
  *   T7 setup.ts     POST /api/offers/:id/versions
  *   T8 me/desk      address changes
  *   T9 employees.ts refresh
- *   T11 files       POST /api/files
  */
 import type { RefreshResult, RefreshWhat } from '@pareto/parking/contract';
 import { HttpError, notFound, type Service } from '../service.js';
@@ -41,5 +40,4 @@ export const stubRoutes: Handlers = {
     return (body?.employeeIds ?? []).map((id) => notRefreshed(id, body?.what));
   },
 
-  'POST /api/files': ({ svc, who }) => (svc.employeeOf(who), later('T11', 'File upload')),
 };

@@ -739,6 +739,17 @@ export interface FileUploadBody {
   dataBase64: string;
 }
 
+/**
+ * PUT /api/requests/:id/proofs/:proofId (T11): what the desk read on the document, typed beside
+ * the preview. A field sent as null is cleared; a field left out is kept.
+ */
+export interface ProofFactsBody {
+  amountChf?: Chf | null;
+  documentDate?: IsoDate | null;
+  item?: ProofItem | null;
+  coversPeriod?: { from: IsoDate; to: IsoDate } | null;
+}
+
 export interface StoredFile {
   fileId: string;
   fileName: string;

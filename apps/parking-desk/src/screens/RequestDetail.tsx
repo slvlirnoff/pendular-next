@@ -3,7 +3,7 @@ import type { DeskAction, DocumentKind, Employee, LatLon, Proof, Site } from '@p
 import { isPermitOffer, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
-import { formatChf, href, Show, StatusChip, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, href, Show, StatusChip, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany, useNames, useReadOnly } from '../lib/data.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
 import { actionHint, askedLine, cardOrder, needsReason, OTHER_DECISIONS, tr, type ActionContext, type CardId } from '../lib/task.js';
@@ -12,6 +12,7 @@ import { PinMap } from '../components/DeskMap.js';
 import { fieldLabel } from '../lib/rules.js';
 import { arriveBy, pathsLink } from '../lib/paths.js';
 import { DocSelect, ReasonPill } from './Inbox.js';
+import { ProofViewer } from '../components/ProofViewer.js';
 
 const MODES: CommuteMode[] = ['car', 'pt', 'parkRail', 'ebike', 'bike', 'walk'];
 
@@ -139,14 +140,24 @@ function useDeskNames(): Record<string, string> {
   return res.state === 'ok' ? Object.fromEntries(res.data.desk.map((u) => [u.id, u.name])) : {};
 }
 
+/** The task card shows the full proof viewer (T11) when checking a document is the task. */
+function viewerInTask(d: Detail): boolean {
+  const reasons = d.task?.reasons ?? [];
+  const hasProofs = d.request.proofs.length > 0 || (d.request.appeal?.proofs.length ?? 0) > 0;
+  return hasProofs && (reasons.includes('proofToCheck') || reasons.includes('spotCheck') || reasons.includes('appeal'));
+}
+
 /** Proofs with what the desk checks: the file, the amount, the document's date and period. */
 function ProofList({ proofs }: { proofs: Proof[] }) {
   const { t, lang } = useI18n();
+  const { user } = useApi();
+  // A plain link sends no X-Demo-User header: the API takes the demo user from ?as= (T11).
+  const link = (u: string) => (u.startsWith('/api/') ? `${u}?as=${encodeURIComponent(user)}` : u);
   return (
     <ul style={{ margin: '8px 0 0', paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
       {proofs.map((p) => (
         <li key={p.id}>
-          {t(`d.doc.${p.kind}`)}: {p.fileUrl ? <a href={p.fileUrl} target="_blank" rel="noreferrer">{p.fileName}</a> : <span title={t('d.task.noFile')}>{p.fileName}</span>}{' '}
+          {t(`d.doc.${p.kind}`)}: {p.fileUrl ? <a href={link(p.fileUrl)} target="_blank" rel="noreferrer">{p.fileName}</a> : <span title={t('d.task.noFile')}>{p.fileName}</span>}{' '}
           <span className="pd-k">
             {[
               fmtDate(p.uploadedAt, lang),
@@ -182,7 +193,8 @@ function Declared({ d, names }: { d: Detail; names: Record<string, string> }) {
   if (dec.dependants !== undefined) rows.push([t('d.request.dependants'), String(dec.dependants)]);
   if (dec.businessCarUse !== undefined) rows.push([t('d.request.businessCar'), dec.businessCarUse ? t('d.yes') : t('d.no')]);
   if (r.carpool) rows.push([t('d.request.partners'), r.carpool.partners.map((p) => `${names[p.employeeId] ?? p.employeeId} ${p.confirmed ? '✓' : `(${t('d.request.notConfirmed')})`}`).join(', ')]);
-  if (rows.length === 0 && r.proofs.length === 0) return null;
+  const readOnly = useReadOnly();
+  if (rows.length === 0 && r.proofs.length === 0 && !r.appeal?.proofs.length) return null;
   return (
     <section className="pd-card">
       <h2 style={{ marginBottom: 10 }}>{t('d.request.declared')}</h2>
@@ -193,7 +205,7 @@ function Declared({ d, names }: { d: Detail; names: Record<string, string> }) {
           ))}
         </div>
       ) : null}
-      {r.proofs.length ? <ProofList proofs={r.proofs} /> : null}
+      {viewerInTask(d) ? (r.proofs.length ? <ProofList proofs={r.proofs} /> : null) : r.proofs.length || r.appeal?.proofs.length ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} /> : null}
     </section>
   );
 }
@@ -581,7 +593,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
               {t('d.task.appealCap', { n: task.appealCapacity.reserveFree, carPark: task.appealCapacity.carParkId ? cpName(task.appealCapacity.carParkId) : '–', w: task.appealCapacity.waitlistLength })}
             </p>
           ) : null}
-          {(task.reasons.includes('proofToCheck') || task.reasons.includes('spotCheck')) && r.proofs.length ? <ProofList proofs={r.proofs} /> : null}
+          {viewerInTask(d) ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} /> : null}
           {task.quotaDays?.length ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <table className="pd-table" style={{ maxWidth: 560 }}>

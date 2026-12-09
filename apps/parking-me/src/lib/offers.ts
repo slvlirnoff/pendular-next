@@ -2,7 +2,7 @@
  * E3 offers and the request form, without React: what the form asks for an offer, the period it
  * asks for, the price line, and what is still missing before sending.
  */
-import { offerWindow, type CreateRequestBody, type MyOffer } from '@pareto/parking/contract';
+import { offerWindow, type CreateRequestBody, type MyOffer, type ProofInput } from '@pareto/parking/contract';
 import type { DocumentKind, Grant, Localized, Offer } from '@pareto/parking';
 
 /** Where asking for an offer happens: the request form, or the book screen for days. */
@@ -43,8 +43,8 @@ export interface RequestForm {
   dependants: number;
   reducedMobility: boolean;
   partners: string[];
-  /** Proofs chosen: names only, the demo store keeps no files. */
-  proofs: { kind: DocumentKind; fileName: string }[];
+  /** Proofs uploaded (POST /api/files): kind, name and the stored file id. */
+  proofs: ProofInput[];
   /** Read the exclusivity note ("you give up your permit"). */
   understood: boolean;
   /** Visitor offer: the guest and the day. */

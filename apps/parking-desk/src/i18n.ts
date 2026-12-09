@@ -3,6 +3,7 @@ import { DE } from './i18n/w4-de.js';
 import { EN } from './i18n/w4-en.js';
 import { FR } from './i18n/w4-fr.js';
 import { IT } from './i18n/w4-it.js';
+import { PROOF_DICTS } from './i18n/proofs.js';
 import { T1 } from './i18n/t1.js';
 import { T2 } from './i18n/t2.js';
 
@@ -44,8 +45,8 @@ const BASE: Dicts = {
 
 /** The shell's words above, then the screens A1 to A6 (src/i18n/w4-*.ts), then the T1 task words (src/i18n/t1.ts) and T2 round words (src/i18n/t2.ts). */
 export const DICTS: Dicts = {
-  fr: { ...BASE.fr, ...FR, ...T1.fr, ...T2.fr },
-  en: { ...BASE.en, ...EN, ...T1.en, ...T2.en },
-  de: { ...BASE.de, ...DE, ...T1.de, ...T2.de },
-  it: { ...BASE.it, ...IT, ...T1.it, ...T2.it },
+  fr: { ...BASE.fr, ...FR, ...T1.fr, ...T2.fr, ...PROOF_DICTS.fr },
+  en: { ...BASE.en, ...EN, ...T1.en, ...T2.en, ...PROOF_DICTS.en },
+  de: { ...BASE.de, ...DE, ...T1.de, ...T2.de, ...PROOF_DICTS.de },
+  it: { ...BASE.it, ...IT, ...T1.it, ...T2.it, ...PROOF_DICTS.it },
 };

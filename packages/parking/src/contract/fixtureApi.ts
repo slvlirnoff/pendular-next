@@ -8,6 +8,7 @@
  * running in the browser on the memory store.
  */
 import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
+import { MAX_PROOF_BYTES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, toBase64, withSampleFile } from '../proofs.js';
 import type {
   AddressChangeRequest,
   Booking,
@@ -159,6 +160,15 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     offerById.clear();
     for (const o of company.offers) offerById.set(o.id, o);
     state = clone(fx.seed);
+    // T11: seeded proofs open a sample PDF; in mock mode the file is a data: URL, there is no server.
+    const sampleUrl = (r: ParkingRequest) => (p: Proof) => {
+      const e = empById.get(r.employeeId);
+      return e ? withSampleFile(p, () => `data:application/pdf;base64,${toBase64(samplePdf({ proof: p, employee: e, ...(r.period ? { period: r.period } : {}) }))}`) : p;
+    };
+    for (const r of state.requests) {
+      r.proofs = r.proofs.map(sampleUrl(r));
+      if (r.appeal) r.appeal.proofs = r.appeal.proofs.map(sampleUrl(r));
+    }
     addressChanges = clone(fx.seed.addressChanges ?? []);
     files = [];
     now = `${company.demoToday}T10:00:00+01:00`;
@@ -305,8 +315,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(r) } : {}),
     };
   };
-  const proofOf = (p: ProofInput, i: number): Proof => {
-    const f = p.fileId ? files.find((x) => x.fileId === p.fileId) : undefined;
+  const proofOf = (ownerId: string) => (p: ProofInput, i: number): Proof => {
+    // As the API: a request may only use the caller's own uploads (ids are F-<employee>-…).
+    const f = p.fileId?.startsWith(`F-${ownerId}-`) ? files.find((x) => x.fileId === p.fileId) : undefined;
+    if (p.fileId && !f) throw new HttpError(400, 'badRequest', `File ${p.fileId} is not one of your uploads`);
     return { id: `${nid('P')}-${i}`, kind: p.kind, fileName: p.fileName, uploadedAt: now, ...(f ? { fileId: f.fileId, fileUrl: f.fileUrl, mimeType: f.mimeType } : {}), ...(p.amountChf !== undefined ? { amountChf: p.amountChf } : {}), ...(p.documentDate ? { documentDate: p.documentDate } : {}), ...(p.item ? { item: p.item } : {}), ...(p.coversPeriod ? { coversPeriod: p.coversPeriod } : {}) };
   };
   // --- carpool (T3), the same rules as apps/parking-api/src/domain/carpool.ts ----------------------
@@ -700,6 +712,21 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const e = empById.get(r.employeeId)!;
       const task = deskTask(r);
       return { request: r, employee: e, offer: offerById.get(r.offerId)!, commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id), placement: r.placement ?? null, related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
+    },
+    'PUT /api/requests/:id/proofs/:proofId': (c) => {
+      // As the API (deskWrite): the mobility desk only; HR and finance read.
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const r = reqById(c.params.id!);
+      const problem = proofFactsProblem(c.body);
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      const pid = c.params.proofId;
+      if (![...r.proofs, ...(r.appeal?.proofs ?? [])].some((p) => p.id === pid)) throw new HttpError(404, 'notFound', `Proof ${pid} not found`);
+      const fix = (p: Proof) => (p.id === pid ? applyProofFacts(p, c.body) : p);
+      r.proofs = r.proofs.map(fix);
+      if (r.appeal) r.appeal.proofs = r.appeal.proofs.map(fix);
+      return r;
     },
     'GET /api/employees/:id/trips': async (c) => {
       const p = personaOf(c.params.id!);
@@ -1110,7 +1137,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         ...(c.body.carParkId ? { carParkId: c.body.carParkId } : {}),
         offerVersion: o.version ?? 1,
         declared: c.body.declared ?? {},
-        proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf),
+        proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)),
         ...(c.body.carpoolPartnerIds ? { carpool: { partners: c.body.carpoolPartnerIds.map((id: string) => ({ employeeId: id, confirmed: false })) } } : {}),
         ...(c.body.plate ? { plate: c.body.plate } : {}),
         ...(c.body.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
@@ -1160,10 +1187,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const b = c.body ?? {};
       if (!b.fileName || !b.dataBase64) throw new HttpError(400, 'badRequest', 'fileName and dataBase64 are required');
       if (!['application/pdf', 'image/jpeg', 'image/png'].includes(b.mimeType)) throw new HttpError(415, 'badType', 'PDF, JPG or PNG only');
-      const sizeBytes = Math.floor((String(b.dataBase64).length * 3) / 4);
-      if (sizeBytes > 5 * 1024 * 1024) throw new HttpError(413, 'tooLarge', 'Files are limited to 5 MB');
+      const sizeBytes = base64Size(String(b.dataBase64));
+      if (sizeBytes > MAX_PROOF_BYTES) throw new HttpError(413, 'tooLarge', 'Files are limited to 5 MB');
+      const bytes = fromBase64(String(b.dataBase64));
+      if (!bytes || sniffMime(bytes) !== b.mimeType) throw new HttpError(415, 'badType', 'The file is not the PDF, JPG or PNG it says it is');
       const fileId = nid(`F-${e.id}`);
-      const f: StoredFile = { fileId, fileName: b.fileName, mimeType: b.mimeType, sizeBytes, fileUrl: `/api/files/${fileId}`, uploadedAt: now };
+      // No server in mock mode: the file travels as a data: URL.
+      const f: StoredFile = { fileId, fileName: b.fileName, mimeType: b.mimeType, sizeBytes, fileUrl: `data:${b.mimeType};base64,${toBase64(bytes)}`, uploadedAt: now };
       files.push(f);
       return f;
     },
@@ -1244,7 +1274,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       if (r.employeeId !== e.id) notFound(`request ${r.id}`);
       if (r.dates?.length) throw new HttpError(409, 'notAppealable', 'A day request cannot be appealed: book another day');
       if (r.late || (r.placement?.tierId === null && r.placement.key === '–')) throw new HttpError(409, 'notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
-      r.appeal = { at: now, text: c.body.text, proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf) };
+      r.appeal = { at: now, text: c.body.text, proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)) };
       r.status = 'needsCheck';
       r.inbox = ['appeal'];
       r.history.push({ at: now, by: e.id, kind: 'appealed', status: 'needsCheck' });
