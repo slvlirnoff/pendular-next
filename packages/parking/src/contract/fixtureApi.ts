@@ -35,6 +35,7 @@ import type {
   EmployeeRow,
   FinanceLine,
   FinderResult,
+  InsightsView,
   HomeDay,
   InboxItem,
   ModeChip,
