@@ -2,7 +2,8 @@
  * Shuttle potential (spec, "Commute insights", Shuttle potential). Two cases, both among people
  * with bad PT, counted per arrival window of `shuttle.windowMin` minutes:
  *
- * - feeder: homes within `feederRadiusKm` (about 10 min by road) of each other;
+ * - feeder: homes within `feederRadiusKm` (about 10 min by road) of each other, as a group
+ *   around a centre home with every member within half that distance of it;
  * - last mile: the PT trip ends with a long walk or a rare bus from the same stop. Needs the
  *   optional `ptLastLeg` of the commute record (recorded by W1); synthetic records have none.
  *
@@ -76,7 +77,8 @@ export function shuttleCandidates(ctx: Context): ShuttleCandidate[] {
 
     // Feeder: greedy clusters around the home with the most bad-PT neighbours.
     const left = new Set(list);
-    const near = (a: LatLon, b: LatLon) => haversineKm(a, b) <= s.feederRadiusKm;
+    // Within half the radius of a centre home, so any two members are within the radius of each other.
+    const near = (a: LatLon, b: LatLon) => haversineKm(a, b) <= s.feederRadiusKm / 2;
     while (left.size >= min) {
       let best: Person | null = null;
       let bestN: Person[] = [];

@@ -62,6 +62,13 @@ export function carpoolCrews(ctx: Context): Crew[] {
   const o = ctx.opts;
   const bySite = new Map<SiteId, Candidate[]>();
   for (const x of candidates(ctx)) bySite.set(x.p.employee.siteId, [...(bySite.get(x.p.employee.siteId) ?? []), x]);
+  // Declared partners, both ways: a declaration by either side links them.
+  const partners = new Map<EmployeeId, Set<EmployeeId>>();
+  const link = (a: EmployeeId, b: EmployeeId) => partners.set(a, (partners.get(a) ?? new Set()).add(b));
+  for (const p of ctx.people) for (const q of p.employee.declared.carpoolPartnerIds ?? []) {
+    link(p.employee.id, q);
+    link(q, p.employee.id);
+  }
   const crews: Crew[] = [];
   for (const [siteId, list] of [...bySite.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     // Farthest drivers first: they pass the most homes on the way in.
@@ -73,14 +80,14 @@ export function carpoolCrews(ctx: Context): Crew[] {
       const options = sorted
         .filter((b) => b !== host && !taken.has(b.p.employee.id) && Math.abs(b.start - host.start) <= c.arrivalWindowMin)
         // People with declared partners ride with them, not in someone else's crew.
-        .filter((b) => !b.p.employee.declared.carpoolPartnerIds?.length)
+        .filter((b) => !partners.has(b.p.employee.id))
         // A pick-up nearer the site than the driver, so the colleague's own trip is not longer.
         .filter((b) => b.km <= host.km + 0.5 && haversineKm(b.home, b.site) <= haversineKm(host.home, host.site) + 0.5)
         .map((b) => ({ b, at: pickUp(host, b.home, o.roadFactor, o.carpoolDetourKmh) }))
         .filter((x): x is { b: Candidate; at: { min: number; along: number } } => !!x.at && x.at.min <= limit)
         .sort((x, y) => x.at.min - y.at.min || x.b.p.employee.id.localeCompare(y.b.p.employee.id));
       // Partners the driver already declared ride together whatever the detour.
-      const declared = new Set(host.p.employee.declared.carpoolPartnerIds ?? []);
+      const declared = partners.get(host.p.employee.id) ?? new Set<EmployeeId>();
       const crew: { b: Candidate; at: { min: number; along: number } }[] = [];
       let detour = 0;
       for (const b of sorted) {
@@ -108,7 +115,11 @@ export function carpoolCrews(ctx: Context): Crew[] {
 }
 
 /** Crews grouped by site and corridor, named after the town most of their drivers live in. */
-export function corridorsOf(ctx: Context, crews: Crew[]): CarpoolCorridor[] {
+/**
+ * Crew member lists are shown only to a caller who may see ids, and only for corridors with at
+ * least `privacyThreshold` people; otherwise each crew is an empty list (the count stays).
+ */
+export function corridorsOf(ctx: Context, crews: Crew[], withIds = true): CarpoolCorridor[] {
   const siteName = new Map((ctx.input.sites ?? []).map((s) => [s.id, s.name]));
   const groups = new Map<string, Crew[]>();
   for (const crew of crews) {
@@ -129,7 +140,7 @@ export function corridorsOf(ctx: Context, crews: Crew[]): CarpoolCorridor[] {
       id: `${siteId}-${SECTORS[Number(sector)]}`,
       name: `${town} to ${siteName.get(siteId) ?? siteId}`,
       people,
-      crews: list.map((x) => x.members),
+      crews: withIds && people >= ctx.settings.privacyThreshold ? list.map((x) => x.members) : list.map(() => []),
       spacesFreed: people - list.length,
     });
   }

@@ -178,6 +178,18 @@ describe('carpool', () => {
     expect(crews.map((c) => c.members)).toEqual([['M', 'N']]);
   });
 
+  it('keeps a one-sided declaration together too', () => {
+    const one = people.map((p) => (p.id === 'M' ? { ...p, declared: { carpoolPartnerIds: ['N'] } } : p));
+    expect(carpoolCrewList({ ...inp, employees: one }).map((c) => c.members)).toEqual([['M', 'N']]);
+  });
+
+  it('hides crew members from a caller without ids, or under the threshold, and keeps the counts', () => {
+    const hidden = insightsView('hq', inp, { withIds: false }).carpool[0]!;
+    expect(hidden).toMatchObject({ people: 3, crews: [[]], spacesFreed: 2 });
+    const small = insightsView('hq', { ...inp, settings: { ...settings, privacyThreshold: 4 } }).carpool[0]!;
+    expect(small.crews).toEqual([[]]);
+  });
+
   it('groups crews by corridor with the spaces they free', () => {
     const v = insightsView('hq', inp);
     expect(v.carpool).toEqual([{ id: 'hq-north', name: 'Town F to HQ', people: 3, crews: [['F', 'M', 'N']], spacesFreed: 2 }]);
@@ -268,6 +280,30 @@ describe('modal split', () => {
     // D (no permit, noAlternative) takes the shares of B, the only non-permit answer at the site... after the segment stratum (none) fails.
     expect(m.coverage).toEqual({ surveyedPct: 75, extrapolatedPct: 25, modelledPct: 0 });
     expect(m.declaredExtrapolated.find((p) => p.label === 'pt')!.count).toBe(8);
+  });
+
+  it('falls back to the modelled mode when nobody answered, whatever the threshold', () => {
+    const m = modalSplit({ ...inp, survey: [], settings: { ...settings, privacyThreshold: 0 } });
+    expect(m.coverage).toEqual({ surveyedPct: 0, extrapolatedPct: 0, modelledPct: 100 });
+  });
+
+  it('counts only the latest answer per person and year, and only this year for coverage', () => {
+    const fix = { ...survey[0]!, submittedAt: '2026-11-20T12:00:00+01:00', week: week({ main: 'pt' }) };
+    const old = { ...ans('D', week({ main: 'pt' })), year: 2025 };
+    const m = modalSplit({ ...inp, survey: [...survey, fix, old] });
+    expect(m.trend.find((t) => t.year === 2026)!.carSharePct).toBe(33.3); // C's 5 car days of 15 (A corrected to PT)
+    expect(m.survey.responded).toBe(3);
+    expect(m.coverage!.surveyedPct).toBe(75);
+  });
+
+  it('observed: a half-day release keeps the holder in, and each person counts once', () => {
+    const one = [emp('A', north(5))];
+    const r = [rec('A', north(5), { pt: 20, car: 18, km: 3 })];
+    const base = { ...input(one, r, [permit('A')]), bookings: [{ id: 'B1', employeeId: 'A', carParkId: 'p', date: '2026-12-07', part: 'am' as const, status: 'granted' as const, createdAt: '' }] };
+    const rel = (part: 'am' | 'pm' | 'full', id = part) => ({ id, grantId: 'G-A', employeeId: 'A', carParkId: 'p', date: '2026-12-07', part, createdAt: '' });
+    expect(modalSplit(base).observed!.carSharePct).toBe(100);
+    expect(modalSplit({ ...base, bookings: base.bookings.map((b) => ({ ...b, status: 'cancelled' as const })), releases: [rel('am')] }).observed!.carSharePct).toBe(100);
+    expect(modalSplit({ ...base, bookings: base.bookings.map((b) => ({ ...b, status: 'cancelled' as const })), releases: [rel('am'), rel('pm')] }).observed!.carSharePct).toBe(0);
   });
 
   it('filters by department', () => {

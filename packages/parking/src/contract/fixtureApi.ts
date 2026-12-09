@@ -42,7 +42,7 @@ import type {
   SplitPart,
 } from './dto.js';
 import { DEMO_USER_HEADER } from './dto.js';
-import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, type InsightsInput } from '../insights/index.js';
+import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { matchRoute, type RouteKey } from './routes.js';
 
 export interface FixtureRequest {
@@ -172,12 +172,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       case 'ptMin': return r?.modes.pt?.minutes ?? null;
       case 'ptCarRatio': return r?.ptCarRatio ?? null;
       case 'ptChanges': return r?.modes.pt?.changes ?? null;
-      case 'parkRailExists': return !!r?.parkRail;
+      // Same meaning as the insights finders, so a saved finder picks the people its preview showed.
+      case 'parkRailExists': return parkRailUsefulOf(r ?? null);
       case 'bikeKm': return r?.modes.bike?.km ?? null;
       case 'ebikeMin': return r?.modes.ebike?.minutes ?? null;
       case 'bikeClimbM': return r?.bikeClimbM ?? null;
       case 'homeKm': return r?.homeKm ?? null;
-      case 'shiftGapMin': return r?.firstPtArrival && e.workPattern.shiftId ? toMin(r.firstPtArrival) - (toMin(e.workPattern.start) - 15) : 0;
+      case 'shiftGapMin': return shiftGapOf(r ?? null, startOf(e, company.sites));
       case 'segment': return r?.segment ?? null;
       case 'siteId': return e.siteId;
       case 'department': return e.department;

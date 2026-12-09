@@ -103,7 +103,9 @@ const ORDER: RowMode[] = ['car', 'carpool', 'parkRail', 'pt', 'ebike', 'bike', '
  * (address not found) take their site's median one-way km per mode.
  */
 export function scope3Rows(ctx: Context, _year: number): Scope3Row[] {
-  const ext = daysByMode(ctx, ctx.people);
+  // The latest survey up to the report's year.
+  const surveyYear = Math.max(0, ...ctx.input.survey.map((a) => a.year));
+  const ext = daysByMode(ctx, ctx.people, surveyYear || undefined);
   const weeks = ctx.opts.workingWeeksPerYear;
   interface Acc { pkm: number; days: number; kg: number; src: { surveyed: number; extrapolated: number; modelled: number } }
   const rows = new Map<string, Acc>();

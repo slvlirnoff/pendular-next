@@ -17,6 +17,7 @@ import { scope3Csv as toCsv, scope3Rows } from './scope3.js';
 import { shuttleCandidates as shuttles } from './shuttle.js';
 
 export type { InsightsInput, Allocated, Person } from './people.js';
+export { parkRailUsefulOf, shiftGapOf, startOf } from './people.js';
 export { DEFAULT_INSIGHTS_OPTIONS, type InsightsOptions } from './options.js';
 export { FINDER_IDS, FINDER_NAMES, finderCondition } from './finders.js';
 export { FACTORS_VERSION, factorFor } from './scope3.js';
@@ -44,9 +45,9 @@ export function carpoolCrewList(input: InsightsInput, siteId?: SiteId): Crew[] {
 }
 
 /** Carpool crews grouped by corridor ("Echallens to Lausanne HQ, 11 people, 3 crews"). */
-export function carpoolCorridors(input: InsightsInput, siteId?: SiteId): CarpoolCorridor[] {
+export function carpoolCorridors(input: InsightsInput, siteId?: SiteId, opts: { withIds?: boolean } = {}): CarpoolCorridor[] {
   const ctx = buildContext(bySite(input, siteId));
-  return corridorsOf(ctx, carpoolCrews(ctx));
+  return corridorsOf(ctx, carpoolCrews(ctx), opts.withIds ?? true);
 }
 
 /** Shuttle candidates: last mile from a station, feeder from a home area. */
@@ -69,7 +70,7 @@ export function insightsView(siteId: SiteId, input: InsightsInput, opts: { withI
     ptCarRatioByDepartment: ratioBy(people, (p) => p.employee.department, th).map((x) => ({ department: x.key, ratio: x.ratio, people: x.people })),
     cells: homeCells(people, th, picks),
     finders: FINDER_IDS.map((id) => finderResult(id, ctx, { withIds: opts.withIds, crewMembers: members })),
-    carpool: corridorsOf(ctx, crews),
+    carpool: corridorsOf(ctx, crews, opts.withIds ?? true),
     shuttles: shuttles(ctx),
     provisional: false,
   };

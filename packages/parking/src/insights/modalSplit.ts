@@ -8,7 +8,7 @@
  * survey's `MainMode` (carAlone, carpool, pt, parkRail, bike, ebike, walk, motorbike, telework).
  */
 import type { ModalSplitView, SplitPart } from '../contract/dto.js';
-import type { EmployeeId, IsoDate, MainMode, SurveyLever, Weekday } from '../types.js';
+import type { DayPart, EmployeeId, Grant, IsoDate, MainMode, SurveyAnswer, SurveyLever, Weekday } from '../types.js';
 import { pct, round } from './geo.js';
 import { modelledMode, parkRailUseful, type Allocated, type Context, type Person } from './people.js';
 
@@ -31,9 +31,10 @@ const surveyDays = (p: Person) => Object.values(p.declaredDays).reduce((a, x) =>
  * Declared mode shares per person-day, extrapolated to everyone: a person who did not answer
  * takes the shares of those who did in the same site, segment and holding (permit or not), then
  * site and holding, then site, with at least `privacyThreshold` answers; else their modelled mode.
- * Returns, per person, days a week by mode and where the figure comes from.
+ * Returns, per person, days a week by mode and where the figure comes from. With `year`, only
+ * answers of that survey year count; older answers are treated as no answer.
  */
-export function daysByMode(ctx: Context, people: Person[]): Map<EmployeeId, { days: Map<MainMode, number>; source: 'surveyed' | 'extrapolated' | 'modelled' }> {
+export function daysByMode(ctx: Context, people: Person[], year?: number): Map<EmployeeId, { days: Map<MainMode, number>; source: 'surveyed' | 'extrapolated' | 'modelled' }> {
   const min = ctx.settings.privacyThreshold;
   const strata = new Map<string, Map<MainMode, number>>();
   const keys = (p: Person) => {
@@ -41,9 +42,10 @@ export function daysByMode(ctx: Context, people: Person[]): Map<EmployeeId, { da
     const h = p.holdsPermit ? 'permit' : 'other';
     return [`${s}|${p.commute?.segment ?? '-'}|${h}`, `${s}|${h}`, s];
   };
+  const counts = (p: Person) => !!p.answer && (year === undefined || p.answer.year === year) && surveyDays(p) > 0;
   const answered = new Map<string, number>();
   for (const p of ctx.people) {
-    if (!p.answer) continue;
+    if (!counts(p)) continue;
     for (const k of keys(p)) {
       const m = strata.get(k) ?? new Map<MainMode, number>();
       for (const [mode, n] of Object.entries(p.declaredDays) as [MainMode, number][]) add(m, mode, n);
@@ -53,16 +55,17 @@ export function daysByMode(ctx: Context, people: Person[]): Map<EmployeeId, { da
   }
   const out = new Map<EmployeeId, { days: Map<MainMode, number>; source: 'surveyed' | 'extrapolated' | 'modelled' }>();
   for (const p of people) {
-    if (p.answer && surveyDays(p) > 0) {
+    if (counts(p)) {
       out.set(p.employee.id, { days: new Map(Object.entries(p.declaredDays) as [MainMode, number][]), source: 'surveyed' });
       continue;
     }
     const week = p.employee.workPattern.weekdays.length || 5;
-    const k = keys(p).find((x) => (answered.get(x) ?? 0) >= min);
+    const total = (k: string) => [...(strata.get(k)?.values() ?? [])].reduce((a, x) => a + x, 0);
+    const k = keys(p).find((x) => (answered.get(x) ?? 0) >= Math.max(1, min) && total(x) > 0);
     if (k) {
       const m = strata.get(k)!;
-      const total = [...m.values()].reduce((a, x) => a + x, 0);
-      out.set(p.employee.id, { days: new Map([...m.entries()].map(([mode, n]) => [mode, (n / total) * week])), source: 'extrapolated' });
+      const t = total(k);
+      out.set(p.employee.id, { days: new Map([...m.entries()].map(([mode, n]) => [mode, (n / t) * week])), source: 'extrapolated' });
       continue;
     }
     const mode = modelledMode(p, ctx.opts) ?? 'carAlone';
@@ -87,26 +90,47 @@ export function realistic(p: Person, alt: MainMode, ctx: Context, crewMembers: S
   }
 }
 
-/** Car share of the observed days: permits in use (not released) and bookings, over staff due in. */
+/**
+ * Car share of the observed days: people with a permit valid that day and not fully released,
+ * or a granted booking, over staff due in. Each person counts once a day.
+ */
 function observed(ctx: Context, people: Person[]): ModalSplitView['observed'] {
-  const { bookings, releases } = ctx.input;
+  const { bookings, releases, grants } = ctx.input;
   if (!bookings?.length) return undefined;
   const ids = new Set(people.map((p) => p.employee.id));
   const dates = [...new Set(bookings.map((b) => b.date))].sort();
-  const wd: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as Weekday[];
+  const wd: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   const weekday = (d: IsoDate) => wd[new Date(`${d}T12:00:00Z`).getUTCDay()]!;
-  const released = new Set((releases ?? []).filter((r) => !r.undoneAt && ids.has(r.employeeId)).map((r) => `${r.employeeId}|${r.date}`));
+  // Every permit, not only today's: a permit since returned still counted on its days.
+  const permits = new Map<EmployeeId, Grant[]>();
+  for (const g of grants) if ((g.kind === 'permit' || g.kind === 'carpoolPermit') && ids.has(g.employeeId)) permits.set(g.employeeId, [...(permits.get(g.employeeId) ?? []), g]);
+  const releasedParts = new Map<string, Set<DayPart>>();
+  for (const r of releases ?? []) {
+    if (r.undoneAt || !ids.has(r.employeeId)) continue;
+    const k = `${r.employeeId}|${r.date}`;
+    releasedParts.set(k, (releasedParts.get(k) ?? new Set()).add(r.part));
+  }
+  // Released in full: the whole day, or every part the permit covers.
+  const fullyReleased = (g: Grant, d: IsoDate) => {
+    const rp = releasedParts.get(`${g.employeeId}|${d}`);
+    if (!rp) return false;
+    if (rp.has('full')) return true;
+    const covers = g.part && g.part !== 'full' ? [g.part] : ['am', 'pm'];
+    return covers.every((x) => rp.has(x as DayPart));
+  };
   let cars = 0;
   let due = 0;
   for (const d of dates) {
     const day = weekday(d);
     const dueToday = people.filter((p) => p.employee.workPattern.weekdays.includes(day));
     due += dueToday.length;
+    const inCar = new Set<EmployeeId>();
     for (const p of dueToday) {
-      const permit = p.grants.some((g) => (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.from <= d && g.to >= d);
-      if (permit && !released.has(`${p.employee.id}|${d}`)) cars++;
+      const valid = (permits.get(p.employee.id) ?? []).filter((g) => g.from <= d && g.to >= d && !(g.endedOn && g.endedOn <= d));
+      if (valid.some((g) => !fullyReleased(g, d))) inCar.add(p.employee.id);
     }
-    cars += bookings.filter((b) => b.date === d && b.status === 'granted' && !b.visitor && ids.has(b.employeeId)).length;
+    for (const b of bookings) if (b.date === d && b.status === 'granted' && !b.visitor && ids.has(b.employeeId)) inCar.add(b.employeeId);
+    cars += inCar.size;
   }
   if (!due) return undefined;
   return {
@@ -135,7 +159,7 @@ export function modalSplitView(ctx: Context, filter: { siteId?: string; departme
   const declared = new Map<MainMode, number>();
   for (const p of respondents) for (const [m, n] of Object.entries(p.declaredDays) as [MainMode, number][]) add(declared, m, n);
 
-  const ext = daysByMode(ctx, people);
+  const ext = daysByMode(ctx, people, year);
   const declaredExtrapolated = new Map<MainMode, number>();
   const src = { surveyed: 0, extrapolated: 0, modelled: 0 };
   for (const x of ext.values()) {
@@ -143,8 +167,9 @@ export function modalSplitView(ctx: Context, filter: { siteId?: string; departme
     src[x.source]++;
   }
 
-  const gapPeople = people.filter((p) => {
-    if (!p.commute || !p.answer || p.commute.ptCarRatio > ctx.opts.couldSwitchRatio) return false;
+  // The gap counts this year's answers only.
+  const gapPeople = respondents.filter((p) => {
+    if (!p.commute || p.commute.ptCarRatio > ctx.opts.couldSwitchRatio) return false;
     const worked = surveyDays(p) - (p.declaredDays.telework ?? 0);
     return worked > 0 && (p.declaredDays.carAlone ?? 0) * 2 >= worked;
   });
@@ -172,9 +197,16 @@ export function modalSplitView(ctx: Context, filter: { siteId?: string; departme
 
   // Trend: car share of declared days per survey year, after any history given.
   const ids = new Set(people.map((p) => p.employee.id));
-  const years = new Map<number, { car: number; all: number }>();
+  // One answer per person and year: the latest submitted.
+  const latest = new Map<string, SurveyAnswer>();
   for (const a of ctx.input.survey) {
     if (!ids.has(a.employeeId)) continue;
+    const k = `${a.employeeId}|${a.year}`;
+    const cur = latest.get(k);
+    if (!cur || a.submittedAt > cur.submittedAt) latest.set(k, a);
+  }
+  const years = new Map<number, { car: number; all: number }>();
+  for (const a of latest.values()) {
     const y = years.get(a.year) ?? { car: 0, all: 0 };
     for (const d of Object.values(a.week)) {
       if (!d || d.main === 'off') continue;

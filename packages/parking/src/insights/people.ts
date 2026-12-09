@@ -18,7 +18,7 @@ import type {
   Site,
   SurveyAnswer,
 } from '../types.js';
-import { withDefaults, type InsightsOptions } from './options.js';
+import { DEFAULT_INSIGHTS_OPTIONS, withDefaults, type InsightsOptions } from './options.js';
 
 export interface InsightsInput {
   settings: CompanySettings;
@@ -127,20 +127,32 @@ export function buildContext(input: InsightsInput): Context {
   return { input, settings: input.settings, opts, people, byId: new Map(people.map((p) => [p.employee.id, p])) };
 }
 
-/** Minutes between the first PT arrival and the start; positive = PT arrives too late. */
+/** Minutes between the first PT arrival and the start; positive = PT arrives too late. Null without a record. */
+export function shiftGapOf(commute: CommuteRecord | null, start: ClockTime): number | null {
+  if (!commute) return null;
+  if (!commute.firstPtArrival) return 24 * 60; // no PT at all in the morning
+  return minutesOf(commute.firstPtArrival) - minutesOf(start);
+}
+
 export function shiftGapMin(p: Person): number | null {
-  const first = p.commute?.firstPtArrival;
-  if (!p.commute) return null;
-  if (!first) return 24 * 60; // no PT at all in the morning
-  return minutesOf(first) - minutesOf(p.start);
+  return shiftGapOf(p.commute, p.start);
 }
 
 /** Park and Rail is useful: a short drive to the station and a train that beats PT by enough. */
-export function parkRailUseful(p: Person, o: InsightsOptions): boolean {
-  const r = p.commute;
+export function parkRailUsefulOf(r: CommuteRecord | null, o: InsightsOptions = DEFAULT_INSIGHTS_OPTIONS): boolean {
   if (!r?.parkRail || !r.modes.parkRail) return false;
   const pt = r.modes.pt?.minutes ?? Infinity;
   return r.parkRail.driveMin <= o.parkRail.maxDriveMin && r.modes.parkRail.minutes <= pt - o.parkRail.minSavingMin;
+}
+
+export function parkRailUseful(p: Person, o: InsightsOptions): boolean {
+  return parkRailUsefulOf(p.commute, o);
+}
+
+/** The start of the working day: the shift's start for shift workers, else the usual arrival. */
+export function startOf(e: Employee, sites?: Site[]): ClockTime {
+  const sh = e.workPattern.shiftId ? sites?.find((s) => s.id === e.siteId)?.shifts.find((x) => x.id === e.workPattern.shiftId) : undefined;
+  return sh?.start ?? e.workPattern.start;
 }
 
 /**
