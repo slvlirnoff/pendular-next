@@ -75,7 +75,8 @@ export const clockOf = (min: number): ClockTime => `${String(Math.floor(min / 60
 
 function isActive(g: Grant, today?: IsoDate): boolean {
   if (!today) return !g.endedOn;
-  return g.from <= today && g.to >= today && !(g.endedOn && g.endedOn <= today);
+  // endedOn is the last day the grant runs, inclusive.
+  return g.from <= today && today <= (g.endedOn ?? g.to);
 }
 
 export function allocatedOf(grants: Grant[], offers?: Map<string, Offer>): Allocated {

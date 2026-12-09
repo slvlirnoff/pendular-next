@@ -4,6 +4,7 @@ import type { Grant, Offer } from '@pareto/parking';
 import { href, Show, StatusChip, useI18n, useRoute } from '@pareto/parking-ui';
 import { requestStatus } from '../lib/status.js';
 import { fmtDay, useAct, useSay } from '../lib/ui.js';
+import { CarpoolCrew, CarpoolInvitations } from './Carpool.js';
 
 /**
  * E5: my requests, newest first. Each card says one current thing (T4): the decision replaces
@@ -17,6 +18,7 @@ export function Requests() {
   const users = useRoute('GET /api/demo/users', {});
   const offers = useRoute('GET /api/offers', {});
   const clock = useRoute('GET /api/demo/clock', {});
+  const now = clock.state === 'ok' ? clock.data.now : new Date().toISOString();
   const grants = useRoute('GET /api/me/grants', {});
   const [done, setDone] = useState<string | null>(null);
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
@@ -30,6 +32,7 @@ export function Requests() {
           <h1>{t('m.requests.title')}</h1>
         </div>
       </header>
+      <CarpoolInvitations />
       {done ? (
         <p role="status" className="pd-card me-ok">
           {done}
@@ -44,7 +47,7 @@ export function Requests() {
               </p>
             ) : null}
             {rs.map((r) => (
-              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} endedOn={grants.state === 'ok' ? endedEarly(grants.data, r) : undefined} today={today} nameOf={nameOf} onDone={setDone} />
+              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} endedOn={grants.state === 'ok' ? endedEarly(grants.data, r) : undefined} today={today} nameOf={nameOf} now={now} onDone={setDone} />
             ))}
           </>
         )}
@@ -59,7 +62,7 @@ function endedEarly(grants: Grant[], r: MyRequest): string | undefined {
   return g?.endedOn && g.endedOn < g.to ? g.endedOn : undefined;
 }
 
-function RequestCard({ r, all, offer, endedOn, today, nameOf, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; endedOn?: string; today: string; nameOf(id: string): string; onDone(text: string): void }) {
+function RequestCard({ r, all, offer, endedOn, today, nameOf, now, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; endedOn?: string; today: string; nameOf(id: string): string; now: string; onDone(text: string): void }) {
   const { t, l, lang } = useI18n();
   const say = useSay();
   const [appealing, setAppealing] = useState(false);
@@ -122,13 +125,7 @@ function RequestCard({ r, all, offer, endedOn, today, nameOf, onDone }: { r: MyR
           ))}
         </div>
       ) : null}
-      {q.carpool ? (
-        <ul className="me-ul">
-          {q.carpool.partners.map((p) => (
-            <li key={p.employeeId}>{t(p.confirmed ? 'm.req.partnerOk' : 'm.req.partnerWaiting', { name: nameOf(p.employeeId) })}</li>
-          ))}
-        </ul>
-      ) : null}
+      {q.carpool ? <CarpoolCrew r={q} nameOf={nameOf} now={now} /> : null}
       {r.nextBest.length ? (
         <div className="me-stack">
           <span className="pd-k">{t('m.req.nextBest')}</span>

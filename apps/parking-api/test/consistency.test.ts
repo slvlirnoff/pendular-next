@@ -231,3 +231,47 @@ describe('A6-05, B7-01: occupancy has full-day cells', () => {
     expect(new Set(lines).size).toBe(lines.length);
   });
 });
+
+describe('B8-01: permits counted per car park', () => {
+  it('says where the permits of the finance line are, each within its car park', async () => {
+    const call = client();
+    const fin = await call('GET', '/api/finance?month=2026-12');
+    const basis: string = fin.body.lines.find((l: { kind: string }) => l.kind === 'permitFee').basis;
+    const m = /^(\d+) permits \((.+)\)$/.exec(basis)!;
+    expect(m, basis).not.toBeNull();
+    const parts = m[2]!.split(', ').map((x) => { const i = x.lastIndexOf(' '); return { name: x.slice(0, i), n: Number(x.slice(i + 1)) }; });
+    expect(parts.reduce((a, p) => a + p.n, 0)).toBe(Number(m[1]));
+    for (const p of parts) {
+      const cp = C.carParks.find((c) => c.name === p.name)!;
+      const permitSpaces = C.pools.filter((x) => x.carParkId === cp.id && ['yearly', 'reducedMobility', 'reserve', 'carpool'].includes(x.category)).reduce((a, x) => a + x.spaces, 0);
+      expect(p.n, p.name).toBeLessThanOrEqual(permitSpaces);
+    }
+  });
+});
+
+describe('endedOn: the last day a grant runs, the same in the engine and the API', () => {
+  it('a switch to the PT subsidy ends the permit the day before, and both sides agree on that day', async () => {
+    const call = client();
+    const held = async (d: string) => (await call<{ cells: OccupancyCell[] }>('GET', `/api/occupancy?carParkId=lhq-garage&from=${d}&to=${d}`)).body.cells.find((c) => c.poolId === 'lhq-garage-yearly' && c.part === 'full')!.granted;
+    const before = { d11: await held('2026-12-11'), d14: await held('2026-12-14') };
+    const sub = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', period: { from: '2026-12-14', to: '2026-12-31' }, acknowledgedGivesUp: true });
+    expect(sub.body.status).toBe('granted');
+    const permit = (await call<Grant[]>('GET', '/api/me/grants', 'E-0002')).body.find((g) => g.offerId === 'yearly-permit' && g.from === '2026-01-01')!;
+    expect(permit.endedOn).toBe('2026-12-13');
+    const gate = async (d: string) => (await call<string>('GET', `/api/exports/access.csv?carParkId=lhq-garage&date=${d}`)).body.includes('E-0002');
+    expect(await gate('2026-12-11')).toBe(true);
+    expect(await gate('2026-12-14')).toBe(false);
+    // The engine's occupancy counts the same permit on the same days.
+    expect(await held('2026-12-11')).toBe(before.d11);
+    expect(await held('2026-12-14')).toBe(before.d14 - 1);
+  });
+
+  it('a permit given back today is not held today, and one not started yet never runs', async () => {
+    const call = client();
+    const lea = C.requests.find((r) => r.employeeId === 'E-0002' && r.offerId === 'yearly-permit' && r.status === 'granted')!;
+    await call('POST', `/api/me/requests/${lea.id}/cancel`, 'E-0002');
+    const g = (await call<Grant[]>('GET', '/api/me/grants', 'E-0002')).body.find((x) => x.requestId === lea.id)!;
+    expect(g.endedOn).toBe('2026-12-08');
+    expect((await call<string>('GET', `/api/exports/access.csv?carParkId=lhq-garage&date=${today}`)).body.includes('E-0002')).toBe(false);
+  });
+});

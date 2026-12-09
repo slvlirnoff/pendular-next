@@ -309,7 +309,7 @@ group('publish', () => {
     expect(by.NEAR!.request.decision!.sentence.en).toBe('Refused: Distance from home over 3 km (you: 1 km).');
   });
 
-  it('gives a crew one named space, at the carpool price', () => {
+  it('gives a crew one named space, the carpool price split evenly', () => {
     const people = [{ id: 'S', ratio: 2 }, { id: 'L', ratio: 2.4 }];
     const crew = (a: string, b: string) => request(a, 'yearly', { carpool: { partners: [{ employeeId: b, confirmed: true }] } });
     const reqs = [crew('S', 'L'), crew('L', 'S')];
@@ -317,9 +317,10 @@ group('publish', () => {
     const out = publishRound(round([tier('t1', { poolIds: ['g-yearly'] })]), reqs, ctx);
     const g = out.flatMap((x) => x.grants);
     expect(g.map((x) => [x.employeeId, x.kind, x.space, x.priceChf, x.crew])).toEqual([
-      ['S', 'carpoolPermit', '-1/001', 55, ['L', 'S']],
-      ['L', 'carpoolPermit', '-1/001', 55, ['L', 'S']],
+      ['S', 'carpoolPermit', '-1/001', 27.5, ['L', 'S']],
+      ['L', 'carpoolPermit', '-1/001', 27.5, ['L', 'S']],
     ]);
+    expect(g[0]!.crewShares).toEqual([{ employeeId: 'L', priceShareChf: 27.5 }, { employeeId: 'S', priceShareChf: 27.5 }]);
   });
 
   it('flags a tie at the cut-off in the inbox', () => {

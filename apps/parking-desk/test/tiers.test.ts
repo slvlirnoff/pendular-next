@@ -20,6 +20,8 @@ describe('tier editor steps', () => {
     const t = newTier(policy, 'New tier', 'gen');
     expect(t.id).toBe('tier-3');
     expect(t.poolIds).toEqual(['gen']);
+    expect(t.who).toEqual({ all: [] });
+    expect(t.rankedBy).toEqual([]);
     expect(addTier(policy, t).tiers.map((x) => x.id)).toEqual(['t1', 't2', 'tier-3']);
   });
 
@@ -68,5 +70,15 @@ describe('ranked list rows', () => {
     expect(rows.at(-1)).toBe(246);
     expect(rows.length).toBeLessThan(30);
     expect(visibleRanks(247, 223, true)).toHaveLength(247);
+  });
+});
+
+describe('saved rules in a tier', () => {
+  it('adds a saved rule to what the tier already asks', async () => {
+    const { withRule } = await import('../src/components/TierEditor.js');
+    const a = { field: 'ptCarRatio', op: 'gte', value: 2 } as const;
+    const b = { field: 'dependants', op: 'gt', value: 0 } as const;
+    expect(withRule({ all: [] }, a)).toEqual({ all: [a] });
+    expect(withRule(a, { all: [b] })).toEqual({ all: [a, b] });
   });
 });
