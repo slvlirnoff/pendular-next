@@ -1,29 +1,16 @@
 /**
- * Placeholders for the routes the T0 contract added, so every contract route answers. Each
- * wave B/C task writes the real handler in its own routes file; app.ts spreads these first, so a
- * handler there replaces the one here without touching this file. Delete an entry once replaced.
- *
- *   X0 (see PENDING_ROUTES in the contract): company config (C1, T16), quota
- *   increase (C1); messages on a request (T18) are in messages.ts. Reads answer from the data (the config is stored on
- *   the company since C1); writes answer 501 naming the task.
+ * Routes whose real handler comes with a later task: writes answer 501 naming the task (see
+ * PENDING_ROUTES in the contract). app.ts spreads these first, so a real handler elsewhere
+ * replaces the stub; delete the entry (here and in PENDING_ROUTES) once replaced.
  */
-import { companyConfigOf } from '@pareto/parking';
 import { PENDING_ROUTES } from '@pareto/parking/contract';
 import { HttpError } from '../service.js';
 import type { Handlers } from './router.js';
 
-const later = (task: string, what: string): never => {
-  throw new HttpError(501, 'notImplemented', `${what} comes with ${task}`);
-};
+function pending(key: keyof typeof PENDING_ROUTES): never {
+  throw new HttpError(501, 'notImplemented', `${key} comes with ${PENDING_ROUTES[key] ?? 'a later task'}`);
+}
 
 export const stubRoutes: Handlers = {
-
-  // X0
-  'GET /api/company/config': ({ svc }) => ({ config: companyConfigOf(svc.db.meta.company), source: svc.db.meta.company.config ? 'company' : 'derived' }),
-  // PUT /api/company/config: T16, routes/onboarding.ts.
   'POST /api/me/quota-increase': ({ svc, who }) => (svc.employeeOf(who), pending('POST /api/me/quota-increase')),
 };
-
-function pending(key: keyof typeof PENDING_ROUTES): never {
-  return later(PENDING_ROUTES[key] ?? 'a later task', key);
-}

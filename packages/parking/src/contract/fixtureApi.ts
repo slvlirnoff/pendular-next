@@ -1750,8 +1750,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return a;
     },
 
-    // X0: company configuration, carpool and messages. Reads answer from the data; writes wait
-    // for the task in PENDING_ROUTES (501 below), like the API's stubs.
+    // X0: company configuration and messages on a request.
     'GET /api/company/config': () => ({ config: companyConfigOf(company.company), source: company.company.config ? 'company' : 'derived' }),
     'GET /api/requests/:id/messages': (c) => {
       const { r, side } = threadRequest(c);

@@ -6,7 +6,7 @@
  * company rule), car parks and pools, offers and their exclusivity groups, tier policies and the
  * yearly round of each site, the HR field mapping and the staff upload.
  */
-import { companyConfigOf, companyConfigProblems, DEFAULT_SLOT_TYPES, hiddenRuleFields, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS } from '../config.js';
+import { companyConfigOf, companyConfigProblems, defaultConfig, DEFAULT_SLOT_TYPES, hiddenRuleFields, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS } from '../config.js';
 import { slotListProblems } from '../engine/slots.js';
 import type { CarPark, Company, CompanyConfig, Condition, ExclusivityGroup, HrFieldKey, Lang, Offer, RankKey, Round, RoundPolicy, RuleField, Site, SpacePool, Weekday } from '../types.js';
 import { RULE_FIELDS } from '../types.js';
@@ -52,7 +52,7 @@ export function newId(name: string, taken: (id: string) => boolean, fallback: st
 
 /** Every value of a configuration with nothing chosen yet: the tool defaults, no exclusion zone, no HR mapping. */
 export function defaultCompanyConfig(timezone: string = TOOL_DEFAULTS.timezone): CompanyConfig {
-  return { ...companyConfigOf({ id: '', name: '', legalEntities: [], fiscalYearStartMonth: 1, currency: 'CHF', languages: ['fr'], timezone, settings: {} }), slotTypes: DEFAULT_SLOT_TYPES.map((s) => ({ ...s, label: { ...s.label } })) };
+  return { ...defaultConfig(timezone), slotTypes: DEFAULT_SLOT_TYPES.map((s) => ({ ...s, label: { ...s.label } })) };
 }
 
 /** An empty company to onboard: a name, French, the tool's default configuration. */
@@ -286,7 +286,7 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
   {
     const p: OnboardingProblem[] = [];
     for (const t of configProblemsFor(config, { sites: x.sites, carParks: x.carParks })) p.push(P('fix', 'config', t, { text: t }));
-    if (!x.company.config) p.push(P('check', 'legacySettings', 'The configuration is read from older settings: save it once'));
+    if (!x.company.config) p.push(P('check', 'configNotSaved', 'Nothing saved yet: the tool defaults apply until you save the rules once'));
     if (config.exclusionZone.maxKm === 0 && config.exclusionZone.maxPtMin === 0) p.push(P('check', 'noExclusionZone', 'No exclusion zone: people living next door can ask for a permit'));
     const own = Object.keys(x.company.config ?? {}).length;
     step('rules', false, { set: own }, p);

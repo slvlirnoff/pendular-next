@@ -13,33 +13,25 @@ import {
   type InsightsInput,
 } from '../src/insights/index.js';
 import { loadFixtures } from '../src/node/loadFixtures.js';
-import { companyConfigOf } from '../src/config.js';
-import type { CompanyConfig, CompanySettings, Employee, Grant, Site, SurveyAnswer } from '../src/types.js';
+import { companyConfigOf, defaultConfig } from '../src/config.js';
+import type { CompanyConfig, Employee, Grant, Site, SurveyAnswer } from '../src/types.js';
 
 // --- Hand-written cases -------------------------------------------------------------------------
 
 const SITE = { lat: 46.5186, lon: 6.6297 };
 
-const settings: CompanySettings = {
-  releaseCreditChf: 4,
-  releaseCreditOnlyWhenRebooked: false,
-  ptSubsidyPct: 50,
-  ptSubsidyCapChf: 600,
+/** The configuration the hand-written cases run on (C1). */
+const config: CompanyConfig = {
+  ...defaultConfig('Europe/Zurich'),
+  releaseCredit: { chf: 4, onlyWhenRebooked: false },
   occasionalDaysForSubsidyHolders: 4,
-  dailyRoundAt: '15:00',
-  leftoversUntil: '09:00',
-  acceptWithinDays: 7,
   exclusionZone: { maxKm: 3, maxPtMin: 25 },
   privacyThreshold: 2,
-  carpool: { maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, crewMin: 2, crewMax: 4 },
+  carpool: { ...defaultConfig().carpool, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, crewMin: 2, crewMax: 4 },
   shuttle: { minPeople: 3, windowMin: 30, vehicleHourChf: 100 },
   spaceValuePerYearChf: 1320,
-  renewalTierDefault: false,
-  departmentFloorPctDefault: null,
   geocoders: ['swisstopo'],
 };
-/** The configuration the hand-written cases run on (C1). */
-const config: CompanyConfig = companyConfigOf({ id: 't', name: 'T', legalEntities: [], fiscalYearStartMonth: 1, currency: 'CHF', languages: ['fr'], timezone: 'Europe/Zurich', settings });
 
 const sites: Site[] = [
   {

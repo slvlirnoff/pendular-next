@@ -7,7 +7,7 @@
  *
  * Plain data only: no class, no Date (times are strings), so the same objects travel over HTTP,
  * sit in JSON fixtures and in the memory store. Every value marked (guess) in the spec is a
- * setting in `CompanySettings`, not a constant.
+ * setting in `CompanyConfig`, not a constant.
  */
 import type { LatLon, TimeWindow, Weekday } from '@pareto/engine/types';
 
@@ -69,33 +69,6 @@ export interface TextRef {
 // ---------------------------------------------------------------------------------------------
 
 /** Every (guess) of the spec, as a setting with the demo's default (see data/demo/company.json). */
-/**
- * Older home of the company values (before C1). Every value now lives in `Company.config`
- * (`CompanyConfig`); these fields are only read, by `companyConfigOf`, from company files written
- * before C1. New data leaves them out.
- * @deprecated read `companyConfigOf(company)` instead.
- */
-export interface CompanySettings {
-  releaseCreditChf?: Chf;
-  releaseCreditOnlyWhenRebooked?: boolean;
-  /** Was a fallback of the PT subsidy offer; the offer's `subsidy` is the one source now. */
-  ptSubsidyPct?: number;
-  ptSubsidyCapChf?: Chf;
-  occasionalDaysForSubsidyHolders?: number;
-  dailyRoundAt?: ClockTime;
-  leftoversUntil?: ClockTime;
-  acceptWithinDays?: number;
-  exclusionZone?: { maxKm: number; maxPtMin: number };
-  privacyThreshold?: number;
-  carpool?: { maxDetourMin: number; maxDetourPct: number; arrivalWindowMin: number; crewMin: number; crewMax: number };
-  shuttle?: { minPeople: number; windowMin: number; vehicleHourChf: Chf };
-  spaceValuePerYearChf?: Chf;
-  renewalTierDefault?: boolean;
-  departmentFloorPctDefault?: number | null;
-  geocoders?: ('swisstopo' | 'motis' | 'pelias')[];
-  surveyRequiredForRequests?: boolean;
-}
-
 export interface Company {
   id: CompanyId;
   name: string;
@@ -105,12 +78,9 @@ export interface Company {
   currency: 'CHF';
   languages: Lang[];
   timezone: string;
-  /** @deprecated before C1; `config` holds every value. */
-  settings?: CompanySettings;
   /**
    * The one company configuration (X0; C1 made it the only source, T16 edits it). Read it with
-   * `companyConfigOf` (config.ts), which fills what a company left out with the tool defaults and,
-   * for files written before C1, reads the older `settings`.
+   * `companyConfigOf` (config.ts), which fills what a company left out with the tool defaults.
    */
   config?: CompanyConfig;
 }

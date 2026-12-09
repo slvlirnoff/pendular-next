@@ -3,7 +3,6 @@ const en = {
   'm.cp.inviteTitle': 'Carpool invitation',
   'm.cp.invite': '{name} invites you to ride along in their carpool from {from}.',
   'm.cp.inviteNoDate': '{name} invites you to ride along in their carpool.',
-  'm.cp.share': 'Your share: {chf} a month (the price is split evenly in the crew).',
   'm.cp.oneSpace': 'The driver holds the carpool permit and parks the car; you ride along.',
   'm.cp.givesUp': 'Your {offer} ends on {date}, the day before.',
   'm.cp.givesUpNothing': 'You give up nothing you hold now.',
@@ -24,11 +23,8 @@ const en = {
   'm.cp.partner.confirmed': '{name} confirmed.',
   'm.cp.partner.declined': '{name} declined.',
   'm.cp.partner.waiting': 'Waiting for {name} to confirm.',
-  'm.cp.reminded': 'reminded {date}',
   'm.cp.remind': 'Remind',
   'm.cp.remindHelp': 'They get a reminder in the app, once a day at most.',
-  'm.cp.waitingPartners': 'Waiting for your partners: only they can confirm. The space is granted as soon as they all have.',
-  'm.cp.remindLater': 'Reminded. You can remind again from {date}.',
 };
 
 export type CarpoolKey = keyof typeof en;
@@ -37,7 +33,6 @@ const fr: Record<CarpoolKey, string> = {
   'm.cp.inviteTitle': 'Invitation au covoiturage',
   'm.cp.invite': '{name} vous invite à monter dans son covoiturage dès le {from}.',
   'm.cp.inviteNoDate': '{name} vous invite à monter dans son covoiturage.',
-  'm.cp.share': 'Votre part : {chf} par mois (le prix est partagé à parts égales dans l’équipage).',
   'm.cp.oneSpace': 'Le ou la conducteur·rice a le permis covoiturage et gare la voiture ; vous montez avec.',
   'm.cp.givesUp': 'Votre {offer} se termine le {date}, la veille.',
   'm.cp.givesUpNothing': 'Vous ne renoncez à rien de ce que vous avez.',
@@ -58,18 +53,14 @@ const fr: Record<CarpoolKey, string> = {
   'm.cp.partner.confirmed': '{name} a confirmé.',
   'm.cp.partner.declined': '{name} a refusé.',
   'm.cp.partner.waiting': 'En attente de la confirmation de {name}.',
-  'm.cp.reminded': 'relancé·e le {date}',
   'm.cp.remind': 'Relancer',
   'm.cp.remindHelp': 'Un rappel dans l’app, au plus une fois par jour.',
-  'm.cp.waitingPartners': 'En attente de vos partenaires : eux seuls peuvent confirmer. La place est accordée dès que tous l’ont fait.',
-  'm.cp.remindLater': 'Relance envoyée. Nouvelle relance possible dès le {date}.',
 };
 
 const de: Record<CarpoolKey, string> = {
   'm.cp.inviteTitle': 'Einladung zur Fahrgemeinschaft',
   'm.cp.invite': '{name} lädt Sie ab {from} zum Mitfahren in der Fahrgemeinschaft ein.',
   'm.cp.inviteNoDate': '{name} lädt Sie zum Mitfahren in der Fahrgemeinschaft ein.',
-  'm.cp.share': 'Ihr Anteil: {chf} pro Monat (der Preis wird gleichmässig geteilt).',
   'm.cp.oneSpace': 'Die fahrende Person hat die Bewilligung und parkiert das Auto; Sie fahren mit.',
   'm.cp.givesUp': 'Ihr {offer} endet am {date}, am Vortag.',
   'm.cp.givesUpNothing': 'Sie verzichten auf nichts, was Sie jetzt haben.',
@@ -90,18 +81,14 @@ const de: Record<CarpoolKey, string> = {
   'm.cp.partner.confirmed': '{name} hat bestätigt.',
   'm.cp.partner.declined': '{name} hat abgelehnt.',
   'm.cp.partner.waiting': 'Warten auf die Bestätigung von {name}.',
-  'm.cp.reminded': 'erinnert am {date}',
   'm.cp.remind': 'Erinnern',
   'm.cp.remindHelp': 'Eine Erinnerung in der App, höchstens einmal pro Tag.',
-  'm.cp.waitingPartners': 'Wartet auf Ihre Partner: nur sie können bestätigen. Der Platz wird erteilt, sobald alle bestätigt haben.',
-  'm.cp.remindLater': 'Erinnert. Wieder möglich ab {date}.',
 };
 
 const it: Record<CarpoolKey, string> = {
   'm.cp.inviteTitle': 'Invito al car pooling',
   'm.cp.invite': '{name} la invita a viaggiare nel suo car pooling dal {from}.',
   'm.cp.inviteNoDate': '{name} la invita a viaggiare nel suo car pooling.',
-  'm.cp.share': 'La sua parte: {chf} al mese (il prezzo è diviso in parti uguali).',
   'm.cp.oneSpace': 'Il conducente ha il permesso car pooling e parcheggia l’auto; lei viaggia con lui.',
   'm.cp.givesUp': 'Il suo {offer} termina il {date}, il giorno prima.',
   'm.cp.givesUpNothing': 'Non rinuncia a nulla di ciò che ha ora.',
@@ -122,11 +109,8 @@ const it: Record<CarpoolKey, string> = {
   'm.cp.partner.confirmed': '{name} ha confermato.',
   'm.cp.partner.declined': '{name} ha rifiutato.',
   'm.cp.partner.waiting': 'In attesa della conferma di {name}.',
-  'm.cp.reminded': 'sollecitato il {date}',
   'm.cp.remind': 'Sollecita',
   'm.cp.remindHelp': 'Un promemoria nell’app, al massimo una volta al giorno.',
-  'm.cp.waitingPartners': 'In attesa dei suoi partner: solo loro possono confermare. Il posto è concesso appena tutti hanno confermato.',
-  'm.cp.remindLater': 'Sollecitato. Di nuovo possibile dal {date}.',
 };
 
 export const CARPOOL_DICTS = { en, fr, de, it };

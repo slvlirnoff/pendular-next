@@ -6,10 +6,10 @@ import type { Lang, Localized } from '../types.js';
 
 export const LANGS: Lang[] = ['fr', 'en', 'de', 'it'];
 
-/** A text in the four languages, in the order fr, en, de, it. */
 /** A text present in every language (assignable to Localized). */
 export type Full = Record<Lang, string>;
 
+/** A text in the four languages, in the order fr, en, de, it. */
 export function L(fr: string, en: string, de: string, it: string): Full {
   return { fr, en, de, it };
 }

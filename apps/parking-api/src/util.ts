@@ -4,7 +4,6 @@ import { tzOffset, type WorkCalendar } from '@pareto/parking';
 
 export const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-/** A text in French (the fallback) and English; German and Italian fall back to French. */
 /** A text for the apps: English, French, then German and Italian (French shows when one is missing). */
 export const L = (en: string, fr: string, de?: string, it?: string): Localized => ({ fr, en, ...(de !== undefined ? { de } : {}), ...(it !== undefined ? { it } : {}) });
 

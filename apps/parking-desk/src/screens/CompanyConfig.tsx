@@ -58,7 +58,7 @@ function ConfigBody({ c }: { c: CompanySetup }) {
   const holidays = canton ? cantonHolidays(canton, year) : [];
   const cell = (k: keyof CompanyConfig): ReactNode => {
     const mine = rows.filter((r) => r.path === k || r.path.startsWith(`${k}.`));
-    const source = mine.every((r) => r.source === 'toolDefault') ? 'toolDefault' : mine.some((r) => r.source === 'legacySettings') ? 'legacySettings' : 'company';
+    const source = mine.every((r) => r.source === 'toolDefault') ? 'toolDefault' : 'company';
     return (
       <tr key={k}>
         <th scope="row" style={{ textAlign: 'left', fontWeight: 500 }}>

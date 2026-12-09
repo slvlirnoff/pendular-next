@@ -38,7 +38,7 @@ import { applyLeavers, employmentPlan } from './employment.js';
 import { leaverEffects } from '../../packages/parking/src/engine/employment.js';
 import type { EmploymentFile } from '../../packages/parking/src/fixtures.js';
 import { carpoolPlan, declaredProfiles } from './profiles.js';
-import { contextFromFixtures, evaluate, featuredFree, NOTE, runTieredRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
+import { contextFromFixtures, evaluate, featuredFree, NOTE, passengerSeatsOf, runTieredRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
 import { DEFAULT_SLOT_TYPES } from '../../packages/parking/src/config.js';
 import { toMin } from '../../packages/parking/src/engine/dates.js';
 import type {
@@ -142,6 +142,8 @@ const SITES = {
   renens: { lat: 46.5372, lon: 6.5803, elev: 410, egressMin: 6 },
 } as const;
 type SiteKey = keyof typeof SITES;
+/** The shifts each site runs (same as the sites in company.json). */
+const SITE_SHIFTS: Record<SiteKey, string[]> = { 'lausanne-hq': ['early'], renens: ['night', 'early', 'late'] };
 
 const WEEK: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
 
@@ -913,8 +915,10 @@ function makeEmployees(count: number, seed: number, grid: Grid, commuters: Commu
     if (mock && first === 'Daniel') dept = 'Operations';
     const contractPct = pick(rnd, [100, 100, 100, 100, 100, 100, 80, 80, 80, 60, 50, 40]);
     const days: Weekday[] = contractPct >= 100 ? WEEK : contractPct >= 80 ? WEEK.filter((d) => d !== (rnd() < 0.5 ? 'wed' : 'fri')) : contractPct >= 60 ? ['mon', 'tue', 'thu'] : ['tue', 'wed'];
-    const shift: 'early' | 'late' | 'night' | undefined =
+    const drawn: 'early' | 'late' | 'night' | undefined =
       dept === 'Logistics' ? pick(rnd, ['early', 'early', 'late', 'night'] as const) : dept === 'Operations' && rnd() < 0.3 ? 'early' : mock && first === 'Luc' ? 'night' : undefined;
+    // Only shifts the site runs (HQ: early only); the draw stays the same so the rest of the staff does not move.
+    const shift = drawn && !SITE_SHIFTS[site].includes(drawn) ? 'early' : drawn;
     const startOffice = pick(rnd, ['07:30', '08:00', '08:00', '08:30', '09:00']);
     const start = shift === 'early' ? '06:00' : shift === 'late' ? '14:00' : shift === 'night' ? '04:30' : startOffice;
     const end = shift === 'early' ? '14:30' : shift === 'late' ? '22:30' : shift === 'night' ? '13:00' : hhmm(toMin(startOffice) + 540);
@@ -1169,7 +1173,7 @@ function makePareto(emp: Employee, rec: CommuteRecord, model: ModelOut, persona:
  * waits in the inbox. The crew is granted as soon as one of them confirms (K2), which is the demo
  * moment (A7-03).
  */
-function sofiaCrewOf(request: ParkingRequest, passengers: EmployeeId[], byId: Map<EmployeeId, Employee>): CarpoolCrew[] {
+function sofiaCrewOf(request: ParkingRequest, passengers: EmployeeId[], byId: Map<EmployeeId, Employee>, config: CompanyConfig): CarpoolCrew[] {
   const sofia = byId.get(request.employeeId);
   if (!sofia) return [];
   const car = sofia.vehicles?.find((v) => v.kind !== 'motorbike');
@@ -1180,7 +1184,8 @@ function sofiaCrewOf(request: ParkingRequest, passengers: EmployeeId[], byId: Ma
       siteId: sofia.siteId,
       permitRequestId: request.id,
       plate: car?.plate ?? request.plate,
-      seats: (car?.seats ?? 5) - 1,
+      // What her profile offers (seatsOffered), within the car and the company's crew size, as the engine counts it.
+      seats: passengerSeatsOf(sofia, config.carpool),
       passengers: passengers.map((employeeId, i): CrewPassenger =>
         i === 0
           ? { employeeId, state: 'invited', invitedAt: '2026-12-05T08:20:00+01:00', invitedVia: 'email' }
@@ -1394,7 +1399,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   const addressCase = [named('Marta', 'Pereira'), ...people.employees].find((e): e is Employee => !!e && poor(e));
   if (addressCase) req({ employeeId: addressCase.id, offerId: 'yearly-permit', status: 'needsCheck', createdAt: at('2026-10-20', '12:10'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', declared: addressCase.declared, plate: addressCase.declared.plates![0], inbox: ['addressFailed'], dueOn: '2026-12-11' });
   req({ employeeId: P.carpool, offerId: 'carpool', status: 'needsCheck', createdAt: at('2026-12-05', '08:20'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', inbox: ['carpoolPartner'], dueOn: '2026-12-19', plate: 'VD 771 204', crewId: 'CREW-0001' });
-  const crews = sofiaCrewOf(requests.find((r) => r.crewId === 'CREW-0001')!, sofiaCrew, byId);
+  const crews = sofiaCrewOf(requests.find((r) => r.crewId === 'CREW-0001')!, sofiaCrew, byId, company.company.config!);
   req({ employeeId: P.cyclist, offerId: 'bike-subsidy', status: 'needsCheck', createdAt: at('2026-12-08', '19:02'), proofs: [{ id: 'P-3', kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: at('2026-12-08', '19:02') }], inbox: ['proofToCheck'], dueOn: '2026-12-16' });
   for (const e of spot) {
     const prev = grants.find((g) => g.employeeId === e.id && g.offerId === 'pt-subsidy')!;

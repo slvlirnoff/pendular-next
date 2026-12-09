@@ -4,7 +4,7 @@
  * pass `today` to count only the grants active that day.
  *
  * Thresholds that are guesses are settings: the company's (privacy, carpool, shuttle) in
- * CompanySettings, the rest in InsightsOptions (DEFAULT_INSIGHTS_OPTIONS), passed as `options`.
+ * CompanyConfig, the rest in InsightsOptions (DEFAULT_INSIGHTS_OPTIONS), passed as `options`.
  *
  * Privacy: by default the result is for the mobility desk and hides nothing (every hectare, every
  * id). Pass `audience: 'shared'` for anything shown outside the desk: groups under the company's

@@ -2,8 +2,8 @@
  * Company configuration (X0, C1): one object for every company-specific rule of the rules review.
  *
  * `company.config` is the one source (C1). `companyConfigOf` returns it with the tool defaults
- * filled in for what a company left out; for a company file written before C1 it derives the
- * configuration from the older `company.settings`. Pure TS, no I/O.
+ * filled in for what a company left out, or the tool defaults alone when nothing is saved yet.
+ * Pure TS, no I/O.
  */
 import { slotListProblems } from './engine/slots.js';
 import type { AppealOutcome, CarParkId, Site, Company, CompanyConfig, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RuleField, SlotType, SpacePool } from './types.js';
@@ -62,19 +62,19 @@ export const TOOL_DEFAULTS = {
 } as const;
 
 /** Where each value of a configuration comes from, for the desk's read-only page (C1). */
-export type ConfigSource = 'company' | 'toolDefault' | 'legacySettings';
+export type ConfigSource = 'company' | 'toolDefault';
 
 const CACHE = new WeakMap<Company, CompanyConfig>();
 
 /**
  * The company's configuration, always complete: `company.config` with the tool defaults filled in
- * for optional values it leaves out, else (files from before C1) derived from `company.settings`.
+ * for optional values it leaves out, else (nothing saved yet) the tool defaults (`defaultConfig`).
  * Cached per company object.
  */
 export function companyConfigOf(company: Company): CompanyConfig {
   const hit = CACHE.get(company);
   if (hit) return hit;
-  const out = company.config ? withDefaults(company.config) : fromSettings(company);
+  const out = company.config ? withDefaults(company.config) : defaultConfig(company.timezone);
   CACHE.set(company, out);
   return out;
 }
@@ -93,42 +93,39 @@ function withDefaults(c: CompanyConfig): CompanyConfig {
   };
 }
 
-function fromSettings(company: Company): CompanyConfig {
-  const s = company.settings ?? {};
+/** Every value at its tool default: a company that saved no configuration yet (onboarding starts here). */
+export function defaultConfig(timezone: string = TOOL_DEFAULTS.timezone): CompanyConfig {
   const t = TOOL_DEFAULTS;
   return {
-    exclusionZone: { ...(s.exclusionZone ?? { maxKm: 0, maxPtMin: 0 }) },
+    exclusionZone: { maxKm: 0, maxPtMin: 0 },
     reducedMobility: { ...t.reducedMobility },
     hrFields: {},
     slotTypes: DEFAULT_SLOT_TYPES,
     release: { partial: true, splitOnRebook: true },
     visitor: { ...t.visitor },
-    releaseCredit: { chf: s.releaseCreditChf ?? 0, onlyWhenRebooked: s.releaseCreditOnlyWhenRebooked ?? false },
-    carpool: {
-      ...t.carpool,
-      ...(s.carpool ? { crewMin: s.carpool.crewMin, crewMax: s.carpool.crewMax, maxDetourMin: s.carpool.maxDetourMin, maxDetourPct: s.carpool.maxDetourPct, arrivalWindowMin: s.carpool.arrivalWindowMin } : {}),
-    },
+    releaseCredit: { chf: 0, onlyWhenRebooked: false },
+    carpool: { ...t.carpool },
     tieBreak: t.tieBreak,
-    renewalTier: { on: s.renewalTierDefault ?? false, rankedBy: 'seniorityYears' },
-    departmentFloorPct: s.departmentFloorPctDefault ?? null,
-    dailyRoundAt: s.dailyRoundAt ?? t.dailyRoundAt,
-    leftoversUntil: s.leftoversUntil ?? t.leftoversUntil,
-    acceptWithinDays: s.acceptWithinDays ?? t.acceptWithinDays,
+    renewalTier: { on: false, rankedBy: 'seniorityYears' },
+    departmentFloorPct: null,
+    dailyRoundAt: t.dailyRoundAt,
+    leftoversUntil: t.leftoversUntil,
+    acceptWithinDays: t.acceptWithinDays,
     deskReviewWorkingDays: t.deskReviewWorkingDays,
     holidayCalendar: { canton: null },
     workdays: [...t.workdays],
-    timezone: company.timezone || t.timezone,
+    timezone: timezone || t.timezone,
     workingWeeksPerYear: t.workingWeeksPerYear,
-    spaceValuePerYearChf: s.spaceValuePerYearChf ?? 0,
-    surveyRequired: s.surveyRequiredForRequests ?? false,
+    spaceValuePerYearChf: 0,
+    surveyRequired: false,
     shiftArrivalBufferMin: t.shiftArrivalBufferMin,
     trustedDeclarations: [...t.trustedDeclarations],
     badPt: { ...t.badPt },
-    occasionalDaysForSubsidyHolders: s.occasionalDaysForSubsidyHolders ?? 0,
+    occasionalDaysForSubsidyHolders: 0,
     quotaGroups: [],
-    privacyThreshold: s.privacyThreshold ?? t.privacyThreshold,
-    shuttle: s.shuttle ? { ...s.shuttle } : { ...t.shuttle },
-    geocoders: s.geocoders ? [...s.geocoders] : [...t.geocoders],
+    privacyThreshold: t.privacyThreshold,
+    shuttle: { ...t.shuttle },
+    geocoders: [...t.geocoders],
   };
 }
 
@@ -145,7 +142,7 @@ export function configSources(company: Company): { path: string; value: unknown;
       for (const k of Object.keys(v)) walk((v as Record<string, unknown>)[k], mine && typeof mine === 'object' ? (mine as Record<string, unknown>)[k] : undefined, path ? `${path}.${k}` : k);
       return;
     }
-    rows.push({ path, value: v, source: !own ? 'legacySettings' : mine === undefined ? 'toolDefault' : 'company' });
+    rows.push({ path, value: v, source: own && mine !== undefined ? 'company' : 'toolDefault' });
   };
   walk(full, own, '');
   return rows;
