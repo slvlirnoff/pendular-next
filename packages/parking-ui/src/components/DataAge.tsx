@@ -46,14 +46,31 @@ export function refreshProblem(results: RefreshResult[], t: T): string | null {
 type State = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done'; problem: string | null } | { kind: 'failed'; message: string };
 
 /**
+ * The last outcome per refresh, kept outside the component: a successful refresh reloads the
+ * page's views, which can remount this component (the employee screens do), and "Updated." must
+ * survive that. Shown for OUTCOME_MS after the refresh.
+ */
+const OUTCOME_MS = 8000;
+const outcomes = new Map<string, { state: State; at: number }>();
+const recent = (key: string): State => {
+  const o = outcomes.get(key);
+  return o && Date.now() - o.at < OUTCOME_MS ? o.state : { kind: 'idle' };
+};
+
+/**
  * The age of `data` and a Refresh (or Fetch now) button. `employeeIds` with more than one id
  * refreshes the list (desk only).
  */
 export function DataAge({ employeeId, employeeIds, what, dates, data, label, style }: { employeeId?: string; employeeIds?: string[]; what: RefreshWhat[]; dates?: string[]; data: Freshness | null | undefined; /** Replaces the age line (a list has no one age). */ label?: string; style?: React.CSSProperties }) {
   const { client, mock, refresh } = useApi();
   const { t, lang } = useI18n();
-  const [state, setState] = useState<State>({ kind: 'idle' });
   const ids = employeeIds ?? (employeeId ? [employeeId] : []);
+  const key = `${ids.join(',')}|${what.join(',')}|${(dates ?? []).join(',')}`;
+  const [state, setLocal] = useState<State>(() => recent(key));
+  const setState = (s: State) => {
+    outcomes.set(key, { state: s, at: Date.now() });
+    setLocal(s);
+  };
   const run = async () => {
     setState({ kind: 'busy' });
     try {

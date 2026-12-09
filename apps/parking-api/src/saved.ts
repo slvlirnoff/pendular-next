@@ -3,7 +3,8 @@
  * fetched again on demand.
  *
  * Where an answer comes from, first found wins:
- *   1. the store (savedTrips, savedPareto, commutes): what an earlier live fetch kept;
+ *   1. the store (savedTrips, savedPareto, commutes): what an earlier live fetch kept, still
+ *      marked source "live" with its fetchedAt (the UI says "Fetched live <date>");
  *   2. the recorded fixtures (data/demo/trips, pareto: the six personas);
  *   3. the commute source, live when the API runs with PARKING_LIVE_API_URL; what it answers is
  *      kept in the store with fetchedAt.
@@ -66,7 +67,7 @@ async function fetchCommute(svc: Service, e: Employee): Promise<CommuteRecord | 
 /** Trips home to site on a date: saved, else recorded, else fetched live (and saved); null when none. */
 export async function tripsFor(svc: Service, e: Employee, date: IsoDate): Promise<FreshTrips | null> {
   const saved = svc.db.get('savedTrips', `${e.id}@${date}`);
-  if (saved && saved.siteId === e.siteId) return { ...nameTripEnds(saved.answer, ends(svc, e)), fetchedAt: saved.fetchedAt, source: 'saved' };
+  if (saved && saved.siteId === e.siteId) return { ...nameTripEnds(saved.answer, ends(svc, e)), fetchedAt: saved.fetchedAt, source: 'live' };
   if (e.persona && recordedHomeHolds(svc, e)) {
     const f = await svc.fx.trip(e.persona, date);
     if (f) return { ...nameTripEnds(f.answer, ends(svc, e)), fetchedAt: f.generatedAt, source: 'saved' };
@@ -83,7 +84,7 @@ export async function tripsFor(svc: Service, e: Employee, date: IsoDate): Promis
 /** Pareto's comparison: saved, else recorded, else fetched live (and saved); null when none. */
 export async function paretoFor(svc: Service, e: Employee): Promise<FreshPareto | null> {
   const saved = svc.db.get('savedPareto', e.id);
-  if (saved && saved.siteId === e.siteId) return { ...saved.result, fetchedAt: saved.fetchedAt, source: 'saved' };
+  if (saved && saved.siteId === e.siteId) return { ...saved.result, fetchedAt: saved.fetchedAt, source: 'live' };
   if (e.persona && recordedHomeHolds(svc, e)) {
     const f = await svc.fx.pareto(e.persona);
     if (f) return { ...f.result, fetchedAt: f.generatedAt, source: 'saved' };

@@ -143,7 +143,7 @@ function DetailBody({ d }: { d: Detail }) {
           <Evidence d={d} site={site} />
           <ParetoCard employeeId={e.id} />
           <PathsCheck e={e} site={site} />
-          <PlacementCard d={d} />
+          {d.placement && d.request.roundId ? <PlacementCard d={d} roundId={d.request.roundId} /> : null}
           <DecisionCard d={d} carParkName={carPark?.name} />
         </div>
       </div>
@@ -416,10 +416,10 @@ function PathsCheck({ e, site }: { e: Employee; site: Site | undefined }) {
 }
 
 /** Where the round put the request: tier, rank, the key it was ranked on, and the score parts if any. */
-function PlacementCard({ d }: { d: Detail }) {
+function PlacementCard({ d, roundId }: { d: Detail; roundId: string }) {
   const { t, l, lang } = useI18n();
   const p = d.placement;
-  const round = useRoute('GET /api/rounds/:id', { params: { id: d.request.roundId ?? '-' } });
+  const round = useRoute('GET /api/rounds/:id', { params: { id: roundId } });
   if (!p) return null;
   const tiers = round.state === 'ok' ? round.data.policy.tiers : [];
   const tierIdx = tiers.findIndex((x) => x.id === p.tierId);

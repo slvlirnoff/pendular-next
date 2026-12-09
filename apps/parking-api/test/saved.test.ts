@@ -101,13 +101,13 @@ describe('saved data (T9)', () => {
     expect(first.body.trips.length).toBeGreaterThan(0);
     expect(names(first.body)).not.toContain('END');
     const again = await call('GET', `/api/employees/${PLAIN}/trips?date=2026-12-10`);
-    expect(again.body.source).toBe('saved');
+    expect(again.body.source).toBe('live');
     expect(again.body.fetchedAt).toBe(first.body.fetchedAt);
     expect(calls.trips).toBe(1);
 
     const p = await call('GET', `/api/employees/${PLAIN}/pareto`);
     expect(p.body.source).toBe('live');
-    expect((await call('GET', `/api/employees/${PLAIN}/pareto`)).body.source).toBe('saved');
+    expect((await call('GET', `/api/employees/${PLAIN}/pareto`)).body.source).toBe('live');
     expect(calls.pareto).toBe(1);
 
     // The employee's own commute view gets the saved comparison.
