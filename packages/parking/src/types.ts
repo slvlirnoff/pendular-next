@@ -278,6 +278,10 @@ export interface Employee {
    * (engine/employment.ts). `from` is optional so a leaver can be set without a known start.
    */
   employment?: { from?: IsoDate; to?: IsoDate };
+  /** D0 (P8): internal phone number, the one contact detail reception sees (from HR). */
+  internalPhone?: string;
+  /** D0 (P5): how the person wants desk news by e-mail. Absent = `CompanyConfig.notifications.defaultEmail`. */
+  notify?: { email: EmailPreference };
 }
 
 /**
@@ -817,8 +821,12 @@ export interface ParkingRequest {
    * X0: what the request asks for. Absent = 'offer' (the offer itself). 'quotaIncrease' = a higher
    * monthly quota for a period, decided by the desk (inbox reason `quota`); details in `quotaIncrease`.
    */
-  kind?: 'offer' | 'quotaIncrease';
+  kind?: 'offer' | 'quotaIncrease' | 'suspension';
   quotaIncrease?: QuotaIncrease;
+  /** D0 (P9): kind 'suspension', a long leave on a held grant; granting it suspends the grant (P3 `suspend`). */
+  suspension?: { grantId: GrantId; from: IsoDate; to: IsoDate; reason: string };
+  /** D0 (P2): the desk made it for the person (from a call, an e-mail, at the desk). Skips the person's quota. */
+  madeBy?: MadeByDesk;
   /** X0 (T18): who has to answer next in the request's messages. Absent or null = nobody. */
   waitingOn?: 'desk' | 'employee' | null;
   /**
@@ -908,6 +916,18 @@ export interface Grant {
   features?: SpaceFeature[];
   /** The offer version of its request (T7): the ledger reads the price unit and subsidy from it. Absent = 1. */
   offerVersion?: number;
+  /** D0 (P3): the desk looks at it again on this date (M5 "Due this week"). */
+  reviewOn?: IsoDate;
+  /** D0 (P3): something the person must still send, by a date, and what happens if it never comes. */
+  condition?: GrantCondition;
+  /** D0 (P3): long leaves: no fee, the space goes to the occasional pool, the place is kept. */
+  suspensions?: GrantSuspension[];
+  /** D0 (P3): every change after the grant (vehicle, move, suspend, end, review), oldest first. */
+  changes?: GrantChange[];
+  /** D0 (P3): the plate the gate list shows for this grant, when it differs from the person's first vehicle. */
+  plate?: string;
+  /** D0 (P2, P3): granted by the desk outside a round or the inbox (from a contact). */
+  madeBy?: MadeByDesk;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -987,6 +1007,8 @@ export interface Round {
   /** The latest simulation or the published result. */
   result?: RoundResult;
   publishedAt?: IsoDateTime;
+  /** D0 (P5): announce, reminders, close, results and appeal window, with their messages. */
+  campaign?: RoundCampaign;
 }
 
 export interface RoundOverride {
@@ -1104,6 +1126,8 @@ export interface Booking {
   waitlistPosition?: number;
   /** The offer version of its request (T7): the ledger prices the day with it. Absent = 1. */
   offerVersion?: number;
+  /** D0 (P2): booked by the desk for the person (or their visitor). */
+  madeBy?: MadeByDesk;
 }
 
 export interface Release {
@@ -1120,6 +1144,8 @@ export interface Release {
   rebookedBy?: BookingId;
   /** The slot released (T6). */
   slotId?: SlotTypeId;
+  /** D0 (P2): released by the desk for the person. */
+  madeBy?: MadeByDesk;
 }
 
 export interface OccupancyCell {
@@ -1137,6 +1163,8 @@ export interface OccupancyCell {
   booked: number;
   released: number;
   free: number;
+  /** D0 (P6): spaces out that day by a closure (already taken off `capacity`). */
+  closed?: number;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1168,6 +1196,10 @@ export interface LedgerLine {
   ref?: Id;
   /** "20 days", "pass CHF 1,480". */
   basis?: string;
+  /** D0 (P7): the payroll wage type, from `CompanyConfig.payroll.wageCodes`. */
+  wageCode?: string;
+  /** D0 (P7): a correction of a closed month, decided after it closed. */
+  correctionOf?: IsoMonth;
 }
 
 /** One row of the payroll CSV: net per employee and month. */
@@ -1212,7 +1244,8 @@ export type Segment = 'goodPt' | 'cycling' | 'noAlternative';
 // Demo identity
 // ---------------------------------------------------------------------------------------------
 
-export type DeskRole = 'mobilityManager' | 'hr' | 'finance';
+/** D0 (P8): `reception` sees today's gate list and a plate lookup only (M9); `ROLE_ACCESS` in contract/daily.ts. */
+export type DeskRole = 'mobilityManager' | 'hr' | 'finance' | 'reception';
 
 export interface DeskUser {
   id: DeskUserId;
@@ -1220,6 +1253,11 @@ export interface DeskUser {
   role: DeskRole;
   /** HR and finance read only (guess). */
   readOnly: boolean;
+  /** D0 (P8): sign-in e-mail, for the users list. */
+  email?: string;
+  /** D0 (P8): sites and car parks the user works for (reception: the car parks of its gate). Absent = all. */
+  siteIds?: SiteId[];
+  carParkIds?: CarParkId[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1351,4 +1389,281 @@ export interface CompanyConfig {
   /** Ids the screens default to (no demo ids in code). */
   defaultSiteId?: SiteId;
   mainCarParkId?: CarParkId;
+  /** D0 (P6): what people who lose their space to a closure get when no other space is left, per day. */
+  closureCompensation?: { kind: 'ptDayPass' | 'credit' | 'none'; chfPerDay: Chf };
+  /** D0 (P7): wage types, cut-off and pay day, export layout of the payroll system. */
+  payroll?: PayrollConfig;
+  /** D0 (P5): e-mail defaults and the desk's answer time shown on "Ask the desk". */
+  notifications?: { defaultEmail: EmailPreference; digestAt?: ClockTime; deskAnswerWorkingDays: number };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Daily-task screens (D0, 9 Dec 2026): contacts, grant terms, notifications, closures, payroll,
+// reception, desk thread. Mockups M1-M10; tasks P1-P9 fill them (contract/README.md).
+// ---------------------------------------------------------------------------------------------
+
+export type ContactId = Id;
+export type NotificationId = Id;
+export type ClosureId = Id;
+export type IncidentId = Id;
+
+/** D0 (P2): something the desk did for the person, and from which contact. */
+export interface MadeByDesk {
+  deskUserId: DeskUserId;
+  at: IsoDateTime;
+  contactId?: ContactId;
+}
+
+/** D0 (P2): how the person reached the desk, or the desk reached them. */
+export type ContactChannel = 'phone' | 'email' | 'desk' | 'teams' | 'letter';
+
+/**
+ * D0 (P2): a call, e-mail or visit the desk logged (M3). Counted for the manager (desk load);
+ * files are private to the desk like proofs and join a request's proofs when one is made from it.
+ */
+export interface Contact {
+  id: ContactId;
+  employeeId: EmployeeId;
+  channel: ContactChannel;
+  direction: 'in' | 'out';
+  /** When it happened (received, called). */
+  at: IsoDateTime;
+  /** Who logged it, and when. */
+  by: DeskUserId;
+  loggedAt: IsoDateTime;
+  /** What they said, in the operator's words. */
+  summary: string;
+  files?: Proof[];
+  /** "Call back": open until `doneAt` (M5 "Calls to follow up"). */
+  followUp?: { on?: IsoDate; doneAt?: IsoDateTime; doneBy?: DeskUserId; note?: string };
+  /** What the desk made from it. */
+  requestIds?: RequestId[];
+  bookingIds?: BookingId[];
+  releaseIds?: ReleaseId[];
+}
+
+/** D0 (P3): a document the person must still send for a grant to stay (M4). */
+export interface GrantCondition {
+  document: DocumentKind;
+  /** What exactly, in the desk's words ("medical certificate with end date"). */
+  text?: string;
+  by: IsoDate;
+  /** If it does not come: remind only, remind then end the grant on `endOn`, or put it in the inbox. */
+  ifMissing: 'remind' | 'remindThenEnd' | 'askDesk';
+  endOn?: IsoDate;
+  /** The T18 `askDocument` message that carries it. */
+  messageId?: MessageId;
+  remindedAt?: IsoDateTime;
+  /** Set when the document came and the desk accepted it. */
+  metAt?: IsoDateTime;
+}
+
+/** D0 (P3): a long leave on a grant: no fee, space to the occasional pool, place kept. */
+export interface GrantSuspension {
+  from: IsoDate;
+  /** Last day away, inclusive. */
+  to: IsoDate;
+  reason: string;
+  at: IsoDateTime;
+  by: string;
+  /** The employee's suspension request (P9), when it came from one. */
+  requestId?: RequestId;
+}
+
+export type GrantActionKind = 'changeVehicle' | 'move' | 'suspend' | 'resume' | 'end' | 'review' | 'conditionMet' | 'terms';
+
+/** D0 (P3): one change to a grant after it was given, from a date. */
+export interface GrantChange {
+  at: IsoDateTime;
+  by: string;
+  action: GrantActionKind;
+  /** First day the change counts. */
+  from: IsoDate;
+  /** What changed, in words the person page and the employee read (keys `grant.change.<action>`). */
+  text: TextRef;
+  /** Values before the change (car park, space, plate, to…), for the history. */
+  before?: Record<string, string | number | null>;
+}
+
+/** D0 (P5): how a person gets desk news by e-mail. */
+export type EmailPreference = 'each' | 'digest' | 'off';
+
+export type NotificationKind =
+  | 'decision'
+  | 'waitlistOffer'
+  | 'deskMessage'
+  | 'condition'
+  | 'grantChange'
+  | 'campaign'
+  | 'reminder'
+  | 'closure'
+  | 'statement';
+
+/**
+ * D0 (P5): news for one employee: a card on Home (M10) and, per their preference, an e-mail with
+ * the same sentence in their language. Written in every language when made, like decisions.
+ */
+export interface Notification {
+  id: NotificationId;
+  employeeId: EmployeeId;
+  at: IsoDateTime;
+  kind: NotificationKind;
+  title: Localized;
+  body: Localized;
+  requestId?: RequestId;
+  grantId?: GrantId;
+  roundId?: RoundId;
+  closureId?: ClosureId;
+  /** The one thing to do, when there is one. */
+  action?: { kind: 'open' | 'sendDocument' | 'answerOffer' | 'appeal' | 'request' | 'statement'; requestId?: RequestId; label: Localized };
+  /** Set when an e-mail was written to the outbox (the demo sends nothing). */
+  emailedAt?: IsoDateTime;
+  readAt?: IsoDateTime;
+}
+
+/** D0 (P5): an e-mail the tool would send; the demo keeps it in an outbox the desk can read. */
+export interface OutboxEmail {
+  id: Id;
+  employeeId: EmployeeId;
+  to: string;
+  lang: Lang;
+  subject: string;
+  body: string;
+  at: IsoDateTime;
+  notificationId?: NotificationId;
+  roundId?: RoundId;
+  digest?: boolean;
+}
+
+export type CampaignStep = 'announce' | 'reminder' | 'close' | 'results' | 'appealsClose';
+export type CampaignOutcome = 'granted' | 'waitlisted' | 'refused' | 'otherOffer';
+
+/** D0 (P5): one dated step of a round's campaign (M6). */
+export interface CampaignDate {
+  id: Id;
+  step: CampaignStep;
+  on: IsoDate;
+  /** Reminders: everyone, or only people who have not asked yet. */
+  audience?: 'all' | 'notAsked';
+  sentAt?: IsoDateTime;
+  /** How many people it reached. */
+  reached?: number;
+}
+
+/** D0 (P5): the messages of a campaign, in every language. */
+export interface CampaignMessage {
+  subject: Localized;
+  body: Localized;
+}
+
+export interface RoundCampaign {
+  dates: CampaignDate[];
+  announce?: CampaignMessage;
+  reminder?: CampaignMessage;
+  /** One per outcome; `{firstName}`, `{place}`, `{appealUntil}` are filled per person. */
+  results?: Partial<Record<CampaignOutcome, CampaignMessage>>;
+  /** Days after results to appeal; feeds C2's `Offer.appeal.withinDays` when that is absent. */
+  appealWithinDays?: number;
+}
+
+/**
+ * D0 (P6): spaces out of a car park for dates (works, events, snow), or with no end (`to: null`,
+ * "what if we lose this car park"). Occupancy and the rounds read capacity less the closure.
+ */
+export interface Closure {
+  id: ClosureId;
+  carParkId: CarParkId;
+  /** Pools hit; absent = spread over the car park's pools. */
+  poolIds?: PoolId[];
+  spaces: number;
+  /** Of which with these features (EV, accessible…), so moves can follow K1 rules. */
+  features?: { feature: SpaceFeature; spaces: number }[];
+  namedSpaces?: string[];
+  from: IsoDate;
+  /** Last day closed, inclusive; null = no end. */
+  to: IsoDate | null;
+  /** Shown to the people hit. */
+  reason: Localized;
+  status: 'draft' | 'applied' | 'cancelled';
+  createdAt: IsoDateTime;
+  by: DeskUserId;
+  appliedAt?: IsoDateTime;
+  /** What each person hit gets, as applied. */
+  fixes?: ClosureFix[];
+}
+
+/** D0 (P6): what one person hit by a closure gets. */
+export interface ClosureFix {
+  employeeId: EmployeeId;
+  grantId?: GrantId;
+  bookingId?: BookingId;
+  dates: IsoDate[];
+  fix: 'move' | 'compensate' | 'cancel' | 'none';
+  to?: { carParkId: CarParkId; poolId?: PoolId; space?: string };
+  compensation?: { kind: 'ptDayPass' | 'credit'; chfPerDay: Chf };
+}
+
+/** D0 (P7): one payroll wage type ("5410 Parking permit"). */
+export interface WageCode {
+  code: string;
+  label: string;
+}
+
+/** D0 (P7): the company's payroll settings (onboarding). */
+export interface PayrollConfig {
+  /** Per ledger kind; `byOffer` wins for an offer that has its own. */
+  wageCodes: Partial<Record<LedgerKind, WageCode>>;
+  byOffer?: Record<OfferId, WageCode>;
+  /** Day of the month changes must be in by, and the payslip day. */
+  cutOffDay: number;
+  payDay: number;
+  /** Column layout of the export for the payroll system. */
+  layout: 'generic' | 'abacus' | 'sap' | 'swissSalary';
+}
+
+/** D0 (P7): a payroll month: open until HR closes it; a later decision is a correction next month. */
+export interface PayrollMonth {
+  month: IsoMonth;
+  status: 'open' | 'closed';
+  cutOffOn: IsoDate;
+  payOn: IsoDate;
+  closedAt?: IsoDateTime;
+  closedBy?: DeskUserId;
+  /** Totals frozen at close (CHF, company side as `LedgerLine`). */
+  frozen?: { lines: number; deductionsChf: Chf; allowancesChf: Chf };
+}
+
+/** D0 (P8): something reception or the desk noted at a car park (a car blocking the exit…). */
+export interface Incident {
+  id: IncidentId;
+  at: IsoDateTime;
+  by: DeskUserId;
+  carParkId: CarParkId;
+  plate: string;
+  /** Who the plate belongs to, when known; the incident joins their history (M2). */
+  employeeId?: EmployeeId;
+  kind: 'blocking' | 'noRight' | 'damage' | 'other';
+  text: string;
+}
+
+/** D0 (P9): what changed in the person's life ("Something changed?", M10). */
+export type LifeEventKind = 'moving' | 'newVehicle' | 'temporaryNeed' | 'longLeave' | 'carpool';
+
+/**
+ * D0 (P9): a message in the person's general thread with the desk ("Ask the desk"): the T18
+ * message rules, not tied to a request.
+ */
+export interface DeskThreadMessage {
+  id: MessageId;
+  employeeId: EmployeeId;
+  from: 'desk' | 'employee';
+  /** Desk user or employee id. */
+  by: string;
+  at: IsoDateTime;
+  body: string;
+  topic?: LifeEventKind | 'payment' | 'other';
+  attachments?: Proof[];
+  /** An employee message the desk answered (a desk message after it). */
+  answeredAt?: IsoDateTime;
+  readAt?: IsoDateTime;
 }

@@ -76,6 +76,8 @@ import type {
   SpaceFeature,
   Weekday,
 } from '../types.js';
+import type { DeskArea, DueItem, GrantPreview, GrantTerms, InboxTiles, LastContact, ThreadSummary, WaitingItem } from './daily.js';
+import type { Contact, Notification } from '../types.js';
 
 // ---------------------------------------------------------------------------------------------
 // Demo identity and clock
@@ -85,7 +87,8 @@ import type {
 export const DEMO_USER_HEADER = 'X-Demo-User';
 
 export type Me =
-  | { kind: 'desk'; user: DeskUser }
+  /** D0 (P8): `access` = the role's areas (`ROLE_ACCESS`), for the shell's nav. */
+  | { kind: 'desk'; user: DeskUser; access?: { see: DeskArea[]; write: DeskArea[] } }
   | { kind: 'employee'; employee: Employee };
 
 export interface DemoUsers {
@@ -170,6 +173,8 @@ export interface InboxItem {
   /** X0 (T18): messages from the employee the desk has not read, and who answers next. */
   unread?: number;
   waitingOn?: 'desk' | 'employee' | null;
+  /** D0 (P4): the last call, e-mail or message with the person (M5 "Last contact"). */
+  lastContact?: LastContact;
 }
 
 export interface Inbox {
@@ -180,6 +185,16 @@ export interface Inbox {
   groups: Record<InboxGroup, number>;
   /** X0 (T18): unread employee messages across all requests. */
   unreadMessages?: number;
+  /** D0 (P4): M5's tiles. */
+  tiles?: InboxTiles;
+  /** D0 (P4): requests waiting on the employee, oldest first. */
+  waiting?: WaitingItem[];
+  /** D0 (P4): conditions, reviews, grant ends and follow-ups due this week (from P3 terms, P2 contacts). */
+  due?: DueItem[];
+  /** D0 (P4): logged contacts with an open "call back". */
+  followUps?: Contact[];
+  /** D0 (P9 fills, P4 shows): desk threads waiting on the desk. */
+  threads?: ThreadSummary[];
 }
 
 /** The older four decisions; still accepted. */
@@ -199,6 +214,10 @@ export interface DecideBody {
   location?: LatLon;
   /** For fixAddress: the address picked in the search with the pin (street and number kept, B2-03; T8 replaces R2's pin label). */
   address?: AddressText;
+  /** D0 (P3): for grant (and upholdAppeal when it grants): car park, space, dates, review, condition (M4). */
+  terms?: GrantTerms;
+  /** D0 (P3): save nothing; `DecideResult.preview` says what each person would read. */
+  preview?: boolean;
 }
 
 /** Street with number, postcode and town, as typed or picked in the address search (T8). */
@@ -210,6 +229,8 @@ export interface DecideResult {
   rejected: { requestId: string; why: string }[];
   /** What happened, per request, for the "Saved" message ("Granted from the reserve pool"): keys `desk.done.<action>[.<variant>]`. */
   done?: { requestId: string; action: DeskAction; text: TextRef }[];
+  /** D0 (P3): with `DecideBody.preview`, nothing saved. */
+  preview?: GrantPreview[];
 }
 
 /** One day of a request over the monthly quota (T1): used against the limit, and room that day. */
@@ -788,6 +809,8 @@ export interface HomeView {
   unreadMessages?: number;
   /** X0 (T18): requests waiting on the person (a document, an answer to an offered space). */
   waitingOnMe?: string[];
+  /** D0 (P5): desk news on top of Home (unread first), same as GET /api/me/notifications. */
+  news?: Notification[];
 }
 
 export interface OfferEffect {

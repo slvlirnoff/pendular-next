@@ -412,7 +412,68 @@ Writes marked with a task are in `PENDING_ROUTES` until that task lands.
 | `POST /api/requests/:id/messages` | Write: text, ask a document, offer a space, clarify | T18 |
 | `POST /api/requests/:id/messages/:mid/answer` | Accept or decline an offered space | T18 |
 | `POST /api/requests/:id/messages/read` | Mark read for the caller | T18 |
-| `POST /api/me/quota-increase` | Ask for a higher monthly quota for a period | C1 |
+| `POST /api/me/quota-increase` | Ask for a higher monthly quota for a period (C1 left it; D0 hands it to P4) | P4 |
+
+## Daily-task screens (D0, 9 Dec 2026)
+
+One contract PR for the screen review of the daily tasks (mockups M1-M10, review page
+`reviews/daily-tasks/screens.html` in the project files). The desk starts from a person: find
+them, see what they see, act for them. Everything is additive and optional; nothing behaves
+differently yet. Every new route is in `PENDING_ROUTES` naming its task (P1-P9): GETs answer the
+empty view of `PENDING_GETS` (`contract/daily.ts`, shared by `apps/parking-api/src/routes/stubs.ts`
+and the fixture API) so screens can be built against the final shapes; writes check the caller
+then answer 501 `notImplemented`. A task writes its handler in its own routes file (API) and in the
+fixture API, then deletes its keys from `PENDING_ROUTES` and `PENDING_GETS`. DTOs are in
+`contract/daily.ts`, domain types at the end of `types.ts` ("Daily-task screens"). The API's
+store has the new collections already (`state.ts`, Postgres migration `008_daily_tasks`), empty:
+no P task adds a migration.
+
+Decided (Cyprien, 9 Dec): temporary medical parking is an offer the company configures (price,
+exclusivity, payroll as usual), not a desk-only grant. Requests made by the desk skip the
+person's quota.
+
+| Task | What | Types | Routes |
+|---|---|---|---|
+| P1 | Search (M1) and person page (M2, screen A13) | `SearchResult` (`PersonHit`, `RequestHit`, `SpaceHit`), `PersonView` (`PersonHolding`, `PersonWaiting`, `LastContact`, `PersonAction`), `PersonHistory`, `EmployeeAppView` | `GET /api/desk/search`, `GET /api/desk/people/:id`, `GET /api/desk/people/:id/history`, `GET /api/desk/people/:id/app` |
+| P2 | Contacts and acting on behalf (M3) | `Contact`, `ContactChannel`, `MadeByDesk` (`madeBy` on `ParkingRequest`, `Grant`, `Booking`, `Release`), `ContactBody`, `ContactUpdateBody`, `OnBehalf*Body`, `OnBehalfCheck` | `GET/POST /api/desk/contacts`, `PUT /api/desk/contacts/:id`, `GET /api/desk/people/:id/check`, `POST /api/desk/people/:id/requests`, `…/bookings`, `…/releases` |
+| P3 | Grant terms and grant actions (M4) | `DecideBody.terms` (`GrantTerms`) and `preview` → `DecideResult.preview` (`GrantPreview`); `Grant.reviewOn`, `condition` (`GrantCondition`), `suspensions`, `changes` (`GrantChange`), `plate`; `GrantActionBody`, `GrantActionResult`, `GrantDetail` | `GET /api/grants/:id`, `POST /api/grants/:id/actions` |
+| P4 | Inbox additions (M5) and the quota increase | `Inbox.tiles` (`InboxTiles`), `waiting` (`WaitingItem`), `due` (`DueItem`), `followUps`, `threads` (`ThreadSummary`, P9 fills); `InboxItem.lastContact`; `RemindBody`, `RemindResult` | `POST /api/desk/remind`, `POST /api/me/quota-increase` |
+| P5 | Notifications (M10) and round campaigns (M6) | `Notification`, `OutboxEmail`, `Employee.notify`, `CompanyConfig.notifications`, `HomeView.news`; `Round.campaign` (`RoundCampaign`, `CampaignDate`, `CampaignMessage`), `CampaignView`, `NotAskedSummary`, `CampaignPreview` | `GET /api/me/notifications`, `POST /api/me/notifications/read`, `GET/PUT /api/me/settings`, `GET /api/desk/outbox`, `GET/PUT /api/rounds/:id/campaign`, `POST /api/rounds/:id/campaign/remind` |
+| P6 | Closures with dates (M7) | `Closure`, `ClosureFix`, `OccupancyCell.closed`, `CompanyConfig.closureCompensation`; `ClosureBody`, `ClosureImpact`, `ClosureHit` | `GET/POST /api/closures`, `POST /api/closures/impact`, `PUT/DELETE /api/closures/:id` |
+| P7 | Payroll month close and statements (M8, M10) | `CompanyConfig.payroll` (`PayrollConfig`, `WageCode`), `PayrollMonth`, `LedgerLine.wageCode`, `correctionOf`; `PayrollMonthView`, `PayrollChange`, `PayrollYearRow`, `Statement`; payroll XLSX query `layout`, `changesOnly` | `GET /api/payroll/:month`, `POST /api/payroll/:month/close`, `GET /api/payroll/year/:year`, `GET /api/me/statement`, `GET /api/desk/people/:id/statement` |
+| P8 | Roles and reception (M9, screen A14) | `DeskRole` gains `reception`; `DeskUser.email`, `siteIds`, `carParkIds`; `ROLE_ACCESS` (`DeskArea`), `Me.access`; `Employee.internalPhone`; `Incident`; `PlateLookup`, `ReceptionList`, `IncidentBody` | `GET/PUT /api/desk-users`, `GET /api/reception/plate`, `GET /api/reception/today`, `GET/POST /api/reception/incidents` |
+| P9 | Life events and the desk thread (M10, screen E7) | `LifeEventKind`, `LifeEventOption`; `ParkingRequest.kind: 'suspension'` + `suspension`, `SuspensionBody`; `DeskThreadMessage`, `DeskThread`, `DeskThreadBody` | `GET /api/me/life-events`, `POST /api/me/suspensions`, `GET/POST /api/me/desk-thread`, `POST /api/me/desk-thread/read`, `GET/POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read` |
+
+Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk/people/:id`,
+`GET /api/desk/people/:id/history`, `GET /api/desk/people/:id/app`, `GET /api/desk/contacts`,
+`POST /api/desk/contacts`, `PUT /api/desk/contacts/:id`, `GET /api/desk/people/:id/check`,
+`POST /api/desk/people/:id/requests`, `POST /api/desk/people/:id/bookings`,
+`POST /api/desk/people/:id/releases`, `GET /api/grants/:id`, `POST /api/grants/:id/actions`,
+`POST /api/desk/remind`, `GET /api/me/notifications`, `POST /api/me/notifications/read`,
+`GET /api/me/settings`, `PUT /api/me/settings`, `GET /api/desk/outbox`,
+`GET /api/rounds/:id/campaign`, `PUT /api/rounds/:id/campaign`,
+`POST /api/rounds/:id/campaign/remind`, `GET /api/closures`, `POST /api/closures/impact`,
+`POST /api/closures`, `PUT /api/closures/:id`, `DELETE /api/closures/:id`,
+`GET /api/payroll/:month`, `POST /api/payroll/:month/close`, `GET /api/payroll/year/:year`,
+`GET /api/me/statement`, `GET /api/desk/people/:id/statement`, `GET /api/desk-users`,
+`PUT /api/desk-users`, `GET /api/reception/plate`, `GET /api/reception/today`,
+`GET /api/reception/incidents`, `POST /api/reception/incidents`, `GET /api/me/life-events`,
+`POST /api/me/suspensions`, `GET /api/me/desk-thread`, `POST /api/me/desk-thread`,
+`POST /api/me/desk-thread/read`, `GET /api/desk/people/:id/thread`,
+`POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`.
+
+Rules the tasks share:
+
+- **Privacy (T14) holds.** Reception (P8) sees name, department, internal phone, why allowed and
+  space; never commute, address, payroll or history. Employee answers still go through
+  `forEmployee`. Contact files are desk-only like proofs.
+- **One sentence everywhere.** The line on the person page, the home card, the e-mail and the
+  inbox say the same thing from the same `TextRef` / `Localized` (R6 wording rules).
+- **Dates are inclusive last days** (`to`, `lastDay`, `endedOn`, closure `to`), like T5's `endedOn`.
+- **Actions from a date.** Grant actions (P3), closures (P6) and suspensions (P9) change what
+  happens from a date; the ledger and the gate list read them; P7 shows the payroll effect.
+- **History.** Anything done for a person (P2 `madeBy`, P3 `changes`, P8 incidents, P9 thread) is
+  findable by P1's history; P1 reads collections that are empty until their task lands.
 
 ## Privacy between employees (T14, 9 Dec 2026)
 

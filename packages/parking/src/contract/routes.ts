@@ -109,6 +109,43 @@ import type {
   OnboardingView,
   SiteInput,
 } from './dto.js';
+import type { Closure, Contact, DeskUser, Incident, OutboxEmail, RoundCampaign } from '../types.js';
+import type {
+  CampaignRemindBody,
+  CampaignRemindResult,
+  CampaignView,
+  ClosureBody,
+  ClosureImpact,
+  ContactBody,
+  ContactUpdateBody,
+  DeskThread,
+  DeskThreadBody,
+  EmployeeAppView,
+  GrantActionBody,
+  GrantActionResult,
+  GrantDetail,
+  IncidentBody,
+  LifeEventOption,
+  MySettings,
+  NotificationList,
+  NotificationReadBody,
+  OnBehalfBookBody,
+  OnBehalfCheck,
+  OnBehalfReleaseBody,
+  OnBehalfRequestBody,
+  PayrollMonthView,
+  PayrollYearRow,
+  PersonHistory,
+  PersonView,
+  PlateLookup,
+  ReceptionList,
+  RemindBody,
+  RemindResult,
+  SearchResult,
+  Statement,
+  SuspensionBody,
+} from './daily.js';
+import type { DeskThreadMessage, PayrollMonth } from '../types.js';
 
 type P<K extends string> = Record<K, string>;
 type Q = Record<string, string | number | boolean | undefined>;
@@ -187,7 +224,7 @@ export interface Api {
   /** XLSX bytes (T10). Read with `client.download`. `carParkId=all` (default): one sheet per car park. */
   'GET /api/exports/access.xlsx': R<never, { carParkId?: string; date?: IsoDate }, never, Uint8Array>;
   /** XLSX bytes (T10): payroll, finance summary, by cost centre, by month, notes. */
-  'GET /api/exports/payroll.xlsx': R<never, { month: string }, never, Uint8Array>;
+  'GET /api/exports/payroll.xlsx': R<never, { month: string; layout?: 'generic' | 'abacus' | 'sap' | 'swissSalary'; changesOnly?: boolean }, never, Uint8Array>;
 
   // A9 insights
   'GET /api/insights/:siteId': R<P<'siteId'>, never, never, InsightsView>;
@@ -269,14 +306,79 @@ export interface Api {
   'POST /api/requests/:id/messages/:mid/answer': R<P<'id' | 'mid'>, never, MessageAnswerBody, RequestMessage>;
   'POST /api/requests/:id/messages/read': R<P<'id'>, never, never, MessageThread>;
 
-  // X0: quota increase (C1 fills)
+  // X0: quota increase (P4 fills, after C1 left it)
   'POST /api/me/quota-increase': R<never, never, QuotaIncreaseBody, ParkingRequest>;
+
+  // D0 / P1: desk search (M1) and person page (M2, screen A13)
+  'GET /api/desk/search': R<never, { q: string; limit?: number }, never, SearchResult>;
+  'GET /api/desk/people/:id': R<P<'id'>, never, never, PersonView>;
+  'GET /api/desk/people/:id/history': R<P<'id'>, { kind?: string; before?: string; limit?: number } & Q, never, PersonHistory>;
+  'GET /api/desk/people/:id/app': R<P<'id'>, never, never, EmployeeAppView>;
+
+  // D0 / P2: contacts (M3) and acting on behalf
+  'GET /api/desk/contacts': R<never, { employeeId?: string; open?: boolean } & Q, never, Contact[]>;
+  'POST /api/desk/contacts': R<never, never, ContactBody, Contact>;
+  'PUT /api/desk/contacts/:id': R<P<'id'>, never, ContactUpdateBody, Contact>;
+  'GET /api/desk/people/:id/check': R<P<'id'>, { offerId: string; from?: IsoDate; to?: IsoDate; carParkId?: string; feature?: string }, never, OnBehalfCheck>;
+  'POST /api/desk/people/:id/requests': R<P<'id'>, never, OnBehalfRequestBody, ParkingRequest>;
+  'POST /api/desk/people/:id/bookings': R<P<'id'>, never, OnBehalfBookBody, Booking[]>;
+  'POST /api/desk/people/:id/releases': R<P<'id'>, never, OnBehalfReleaseBody, Release[]>;
+
+  // D0 / P3: grant terms (DecideBody.terms) and grant actions (M4)
+  'GET /api/grants/:id': R<P<'id'>, never, never, GrantDetail>;
+  'POST /api/grants/:id/actions': R<P<'id'>, never, GrantActionBody, GrantActionResult>;
+
+  // D0 / P4: inbox additions (M5)
+  'POST /api/desk/remind': R<never, never, RemindBody, RemindResult>;
+
+  // D0 / P5: notifications (M10) and round campaigns (M6)
+  'GET /api/me/notifications': R<never, never, never, NotificationList>;
+  'POST /api/me/notifications/read': R<never, never, NotificationReadBody | undefined, NotificationList>;
+  'GET /api/me/settings': R<never, never, never, MySettings>;
+  'PUT /api/me/settings': R<never, never, Partial<MySettings>, MySettings>;
+  'GET /api/desk/outbox': R<never, { employeeId?: string; roundId?: string } & Q, never, OutboxEmail[]>;
+  'GET /api/rounds/:id/campaign': R<P<'id'>, never, never, CampaignView>;
+  'PUT /api/rounds/:id/campaign': R<P<'id'>, never, RoundCampaign, CampaignView>;
+  'POST /api/rounds/:id/campaign/remind': R<P<'id'>, never, CampaignRemindBody | undefined, CampaignRemindResult>;
+
+  // D0 / P6: closures with dates (M7)
+  'GET /api/closures': R<never, { carParkId?: string } & Q, never, Closure[]>;
+  'POST /api/closures/impact': R<never, never, ClosureBody, ClosureImpact>;
+  'POST /api/closures': R<never, never, ClosureBody, Closure>;
+  'PUT /api/closures/:id': R<P<'id'>, never, ClosureBody, Closure>;
+  'DELETE /api/closures/:id': R<P<'id'>, never, never, Closure>;
+
+  // D0 / P7: payroll month close (M8) and statements (M10)
+  'GET /api/payroll/:month': R<P<'month'>, never, never, PayrollMonthView>;
+  'POST /api/payroll/:month/close': R<P<'month'>, never, never, PayrollMonth>;
+  'GET /api/payroll/year/:year': R<P<'year'>, never, never, PayrollYearRow[]>;
+  'GET /api/me/statement': R<never, { year?: number } & Q, never, Statement>;
+  'GET /api/desk/people/:id/statement': R<P<'id'>, { year?: number } & Q, never, Statement>;
+
+  // D0 / P8: desk users and roles, reception (M9, screen A14)
+  'GET /api/desk-users': R<never, never, never, DeskUser[]>;
+  'PUT /api/desk-users': R<never, never, DeskUser[], DeskUser[]>;
+  'GET /api/reception/plate': R<never, { plate: string; carParkId?: string; date?: IsoDate }, never, PlateLookup>;
+  'GET /api/reception/today': R<never, { carParkId: string; date?: IsoDate }, never, ReceptionList>;
+  'GET /api/reception/incidents': R<never, { carParkId?: string; date?: IsoDate } & Q, never, Incident[]>;
+  'POST /api/reception/incidents': R<never, never, IncidentBody, Incident>;
+
+  // D0 / P9: life events and the desk thread (M10, screen E7)
+  'GET /api/me/life-events': R<never, never, never, LifeEventOption[]>;
+  'POST /api/me/suspensions': R<never, never, SuspensionBody, ParkingRequest>;
+  'GET /api/me/desk-thread': R<never, never, never, DeskThread>;
+  'POST /api/me/desk-thread': R<never, never, DeskThreadBody, DeskThreadMessage>;
+  'POST /api/me/desk-thread/read': R<never, never, never, DeskThread>;
+  'GET /api/desk/people/:id/thread': R<P<'id'>, never, never, DeskThread>;
+  'POST /api/desk/people/:id/thread': R<P<'id'>, never, DeskThreadBody, DeskThreadMessage>;
+  'POST /api/desk/people/:id/thread/read': R<P<'id'>, never, never, DeskThread>;
 }
 
 export type RouteKey = keyof Api;
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
-export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'shell';
+/** D0: A13 person page (M2), A14 reception (M9), E7 "Ask the desk" and life events (M10). */
+export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'A13' | 'A14' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'shell';
 
 export interface RouteInfo {
   key: RouteKey;
@@ -400,6 +502,52 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/requests/:id/messages/:mid/answer', ['E5'], 'Accept or decline a space the desk offered'),
   route('POST /api/requests/:id/messages/read', ['A2', 'E5'], 'Mark the thread read for the caller'),
   route('POST /api/me/quota-increase', ['E4', 'E5'], 'Ask for a higher monthly quota for a period; the desk decides'),
+  route('GET /api/desk/search', ['shell', 'A13'], 'One search: name, e-mail, employee id, plate, request id, space; a result line each'),
+  route('GET /api/desk/people/:id', ['A13'], 'Person page: holds, waits, one-line answer, commute, vehicles, year, actions'),
+  route('GET /api/desk/people/:id/history', ['A13'], 'One history: calls, e-mails, messages, decisions, payments, newest first'),
+  route('GET /api/desk/people/:id/app', ['A13'], "See their app: E1 to E5 as the person sees them, read only"),
+  route('GET /api/desk/contacts', ['A1', 'A13'], 'Logged calls and e-mails; open follow-ups'),
+  route('POST /api/desk/contacts', ['shell', 'A13'], 'Log a call, e-mail or visit, with files and a call-back date'),
+  route('PUT /api/desk/contacts/:id', ['A1', 'A13'], 'Edit a contact; close its follow-up'),
+  route('GET /api/desk/people/:id/check', ['A13'], 'Checks before acting for the person: eligibility, exclusivity, free spaces, quota'),
+  route('POST /api/desk/people/:id/requests', ['A13'], 'Make a request for the person (skips their quota), from a contact'),
+  route('POST /api/desk/people/:id/bookings', ['A13'], 'Book days or a visitor for the person'),
+  route('POST /api/desk/people/:id/releases', ['A13'], 'Release days for the person'),
+  route('GET /api/grants/:id', ['A13', 'A2'], 'A grant with its terms, changes and the actions open on it'),
+  route('POST /api/grants/:id/actions', ['A13', 'A2'], 'Change vehicle, move, suspend, resume, end early, review, condition met; dryRun says what changes'),
+  route('POST /api/desk/remind', ['A1'], 'Remind employees on requests waiting on them'),
+  route('GET /api/me/notifications', ['E1'], 'Desk news: decisions, offers, questions, conditions, campaign messages'),
+  route('POST /api/me/notifications/read', ['E1'], 'Mark news read (all, or the ids)'),
+  route('GET /api/me/settings', ['E1', 'E7'], 'My e-mail preference and language'),
+  route('PUT /api/me/settings', ['E1', 'E7'], 'Save my e-mail preference and language'),
+  route('GET /api/desk/outbox', ['A13', 'A3'], 'E-mails the tool would have sent (the demo sends none)'),
+  route('GET /api/rounds/:id/campaign', ['A3'], 'Campaign: dates, who has not asked, result messages per outcome'),
+  route('PUT /api/rounds/:id/campaign', ['A3'], 'Save the campaign dates and messages'),
+  route('POST /api/rounds/:id/campaign/remind', ['A3'], 'Remind people who have not asked (or the ids)'),
+  route('GET /api/closures', ['A4', 'A7'], 'Closures with dates, per car park'),
+  route('POST /api/closures/impact', ['A4'], 'What a closure does: capacity per day, who is hit, proposed fixes'),
+  route('POST /api/closures', ['A4'], 'Save a closure as a draft, or apply it and tell the people hit'),
+  route('PUT /api/closures/:id', ['A4'], 'Change a closure; apply it'),
+  route('DELETE /api/closures/:id', ['A4'], 'Cancel a closure'),
+  route('GET /api/payroll/:month', ['A8'], 'Payroll month: changes since last month with wage codes and why, corrections, totals'),
+  route('POST /api/payroll/:month/close', ['A8'], 'Close the month: lines freeze; later decisions become corrections'),
+  route('GET /api/payroll/year/:year', ['A8'], 'Yearly totals per person for the salary certificate'),
+  route('GET /api/me/statement', ['E5'], 'What I pay and receive, month by month'),
+  route('GET /api/desk/people/:id/statement', ['A13'], "The person's statement, as they see it"),
+  route('GET /api/desk-users', ['A12', 'shell'], 'Desk users and their roles'),
+  route('PUT /api/desk-users', ['A12'], 'Save desk users and roles (mobility manager only)'),
+  route('GET /api/reception/plate', ['A14'], "Plate lookup: name, department, internal phone, why allowed today, space; nothing else"),
+  route('GET /api/reception/today', ['A14'], "Today's gate list for one car park, visitors included"),
+  route('GET /api/reception/incidents', ['A14', 'A13'], 'Incidents logged at a car park'),
+  route('POST /api/reception/incidents', ['A14'], 'Log an incident (a car blocking the exit…); joins the person history'),
+  route('GET /api/me/life-events', ['E1', 'E7'], '"Something changed?": moving, new car, temporary need, long leave, carpool'),
+  route('POST /api/me/suspensions', ['E7', 'E5'], 'Ask to suspend a grant for a long leave; the desk decides'),
+  route('GET /api/me/desk-thread', ['E7'], 'My general thread with the desk'),
+  route('POST /api/me/desk-thread', ['E7'], 'Write to the desk, not about a request'),
+  route('POST /api/me/desk-thread/read', ['E7'], 'Mark the desk thread read'),
+  route('GET /api/desk/people/:id/thread', ['A13', 'A1'], "The person's general thread with the desk"),
+  route('POST /api/desk/people/:id/thread', ['A13'], 'Answer in the person thread'),
+  route('POST /api/desk/people/:id/thread/read', ['A13'], 'Mark the person thread read'),
 ];
 
 /**
@@ -408,7 +556,54 @@ export const ROUTES: RouteInfo[] = [
  * task. Delete an entry when its task lands.
  */
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
-  'POST /api/me/quota-increase': 'C1',
+  'POST /api/me/quota-increase': 'P4',
+  // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
+  'GET /api/desk/search': 'P1',
+  'GET /api/desk/people/:id': 'P1',
+  'GET /api/desk/people/:id/history': 'P1',
+  'GET /api/desk/people/:id/app': 'P1',
+  'GET /api/desk/contacts': 'P2',
+  'POST /api/desk/contacts': 'P2',
+  'PUT /api/desk/contacts/:id': 'P2',
+  'GET /api/desk/people/:id/check': 'P2',
+  'POST /api/desk/people/:id/requests': 'P2',
+  'POST /api/desk/people/:id/bookings': 'P2',
+  'POST /api/desk/people/:id/releases': 'P2',
+  'GET /api/grants/:id': 'P3',
+  'POST /api/grants/:id/actions': 'P3',
+  'POST /api/desk/remind': 'P4',
+  'GET /api/me/notifications': 'P5',
+  'POST /api/me/notifications/read': 'P5',
+  'GET /api/me/settings': 'P5',
+  'PUT /api/me/settings': 'P5',
+  'GET /api/desk/outbox': 'P5',
+  'GET /api/rounds/:id/campaign': 'P5',
+  'PUT /api/rounds/:id/campaign': 'P5',
+  'POST /api/rounds/:id/campaign/remind': 'P5',
+  'GET /api/closures': 'P6',
+  'POST /api/closures/impact': 'P6',
+  'POST /api/closures': 'P6',
+  'PUT /api/closures/:id': 'P6',
+  'DELETE /api/closures/:id': 'P6',
+  'GET /api/payroll/:month': 'P7',
+  'POST /api/payroll/:month/close': 'P7',
+  'GET /api/payroll/year/:year': 'P7',
+  'GET /api/me/statement': 'P7',
+  'GET /api/desk/people/:id/statement': 'P7',
+  'GET /api/desk-users': 'P8',
+  'PUT /api/desk-users': 'P8',
+  'GET /api/reception/plate': 'P8',
+  'GET /api/reception/today': 'P8',
+  'GET /api/reception/incidents': 'P8',
+  'POST /api/reception/incidents': 'P8',
+  'GET /api/me/life-events': 'P9',
+  'POST /api/me/suspensions': 'P9',
+  'GET /api/me/desk-thread': 'P9',
+  'POST /api/me/desk-thread': 'P9',
+  'POST /api/me/desk-thread/read': 'P9',
+  'GET /api/desk/people/:id/thread': 'P9',
+  'POST /api/desk/people/:id/thread': 'P9',
+  'POST /api/desk/people/:id/thread/read': 'P9',
 };
 
 /** Fills `:name` parts of a path. */
