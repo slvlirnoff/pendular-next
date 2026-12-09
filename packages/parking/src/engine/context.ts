@@ -1,0 +1,74 @@
+/**
+ * What the engine's functions take and give: the subject a rule reads, and the context and
+ * result of a process. Pure data; the caller (the parking API, mock mode, tests) builds them.
+ */
+import type { CommuteRecord } from '../fixtures.js';
+import type {
+  Booking,
+  CarPark,
+  CompanySettings,
+  Employee,
+  EmployeeId,
+  ExclusivityGroup,
+  Grant,
+  HoldingField,
+  IsoDateTime,
+  Localized,
+  Offer,
+  ParkingRequest,
+  Release,
+  RuleField,
+  SpacePool,
+} from '../types.js';
+
+/** Everything a rule can read about one employee at one site. */
+export interface RuleSubject {
+  employee: Employee;
+  commute: CommuteRecord | null;
+  /** Active grants (holdsPermit and friends). */
+  grants: Grant[];
+  /**
+   * Declared fields and whether the desk checked them: true counts, false was refused, absent is
+   * not checked yet and does not count (it sends the request to the desk). `subjectFor` fills it.
+   */
+  checked: Partial<Record<RuleField, boolean>>;
+  /** The request being decided, when there is one: its declared fields and carpool partners count. */
+  request?: ParkingRequest;
+  /** What the person holds, when the caller knows offer types; otherwise read from grant kinds. */
+  holdings?: Partial<Record<HoldingField, boolean>>;
+}
+
+export interface RuleOutcome {
+  pass: boolean;
+  /** One sentence per failing rule, for the employee ("your home is 2.1 km from the site"). */
+  failing: Localized[];
+  /** Fields the outcome depends on that are declared and not checked yet: goes to the desk. */
+  needsCheck: RuleField[];
+}
+
+export interface ProcessContext {
+  now: IsoDateTime;
+  settings: CompanySettings;
+  offers: Offer[];
+  carParks: CarPark[];
+  pools: SpacePool[];
+  grants: Grant[];
+  bookings: Booking[];
+  releases: Release[];
+  /** Exclusivity groups: when given, a granted offer ends what the employee gives up. */
+  groups?: ExclusivityGroup[];
+  subject(employeeId: EmployeeId): RuleSubject;
+}
+
+export interface ProcessResult {
+  /** The request with its new status, decision, placement and history. */
+  request: ParkingRequest;
+  /** New grants. */
+  grants: Grant[];
+  /** New bookings. */
+  bookings: Booking[];
+  /** Releases made by a release request. */
+  releases?: Release[];
+  /** Grants this one ends (the other offer of an exclusivity group), with `endedOn` set. */
+  ended?: Grant[];
+}
