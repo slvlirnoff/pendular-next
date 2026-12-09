@@ -14,7 +14,7 @@ PARKING_DATABASE_URL=postgres://parking:parking@localhost:5432/parking pnpm dev:
 | Stores | `src/store/` | `memoryStore()` (default, nothing kept across restarts) and `postgresStore(url)`: schema `parking`, one table per collection (id, employee_id, jsonb), migrations in `parking.migrations` at start |
 | Seed | `src/seed.ts` | data/demo + a year of history: the published 2026 round, releases, bookings and visitors on every working day from January to November (Vaud holidays closed), subsidies month by month, three appeals. Deterministic |
 | Sources | `src/sources.ts` | `Geocoder` and `CommuteSource` interfaces with recorded implementations (offline); W1 adds live ones |
-| Engine | `src/domain/engine.ts` | Calls W2's functions in packages/parking and falls back to the stand-ins in `src/domain/` while they throw `NotImplementedError`. Same for W7's insights (`src/domain/insights.ts`, views flagged `provisional`) |
+| Engine | `src/domain/engine.ts` | Thin wrapper over W2's engine in packages/parking (processes, rounds, ledger, occupancy) plus the daily capacity helpers. The insights, finders, modal split and Scope 3 routes call W7's `packages/parking/src/insights` directly |
 | Service | `src/service.ts` | Who is calling, applying process results (ending what a new grant replaces), daily rounds, run and publish, the demo clock |
 | Routes | `src/routes/` | One file per screen group, typed from `Api` |
 
@@ -35,5 +35,5 @@ back to it).
 
 ## Tests
 
-`pnpm test` runs the API and stand-in tests. The Postgres test runs when
+`pnpm test` runs the API tests. The Postgres test runs when
 `PARKING_TEST_DATABASE_URL` is set; it drops and rebuilds the `parking` schema of that database.
