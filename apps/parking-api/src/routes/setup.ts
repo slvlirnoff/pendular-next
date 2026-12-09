@@ -123,7 +123,7 @@ export const setupRoutes: Handlers = {
     const keep = new Set(pools.map((p) => `${cp.id}-${p.category}`));
     const drop = svc.db.all('pools').filter((x) => x.carParkId === cp.id && !keep.has(x.id));
     // Checked before any write.
-    for (const p of drop) if (svc.db.all('grants').some((g) => g.poolId === p.id && !g.endedOn && g.to >= svc.today())) badRequest(`Pool ${p.id} still has permits: move them before removing it`);
+    for (const p of drop) if (svc.db.all('grants').some((g) => g.poolId === p.id && (g.endedOn ?? g.to) >= svc.today())) badRequest(`Pool ${p.id} still has permits: move them before removing it`);
     svc.db.put('carParks', cp);
     for (const p of drop) svc.db.remove('pools', p.id);
     for (const p of pools) svc.db.put('pools', { ...p, id: `${cp.id}-${p.category}`, carParkId: cp.id } as SpacePool);

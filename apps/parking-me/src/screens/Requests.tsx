@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { MyRequest } from '@pareto/parking/contract';
 import { href, Show, StatusChip, useI18n, useRoute } from '@pareto/parking-ui';
 import { fmtDay, useAct } from '../lib/ui.js';
+import { CarpoolCrew, CarpoolInvitations } from './Carpool.js';
 
 /**
  * E5: my requests, newest first: status, the sentence the decision gives (one I can check), my
@@ -12,6 +13,8 @@ export function Requests() {
   const { t } = useI18n();
   const res = useRoute('GET /api/me/requests', {});
   const users = useRoute('GET /api/demo/users', {});
+  const clock = useRoute('GET /api/demo/clock', {});
+  const now = clock.state === 'ok' ? clock.data.now : new Date().toISOString();
   const nameOf = (id: string) => (users.state === 'ok' ? users.data.employees.find((e) => e.id === id)?.name : undefined) ?? t('m.req.colleague');
   return (
     <Show res={res}>
@@ -23,13 +26,14 @@ export function Requests() {
               <h1>{t('m.requests.title')}</h1>
             </div>
           </header>
+          <CarpoolInvitations />
           {rs.length === 0 ? (
             <p className="pd-k">
               {t('m.req.none')} <a href={href('offers')}>{t('m.req.seeOffers')}</a>
             </p>
           ) : null}
           {rs.map((r) => (
-            <RequestCard key={r.request.id} r={r} nameOf={nameOf} />
+            <RequestCard key={r.request.id} r={r} nameOf={nameOf} now={now} />
           ))}
         </>
       )}
@@ -39,7 +43,7 @@ export function Requests() {
 
 const OPEN = new Set(['submitted', 'needsCheck', 'waitlisted']);
 
-function RequestCard({ r, nameOf }: { r: MyRequest; nameOf(id: string): string }) {
+function RequestCard({ r, nameOf, now }: { r: MyRequest; nameOf(id: string): string; now: string }) {
   const { t, l, lang } = useI18n();
   const [appealing, setAppealing] = useState(false);
   const [text, setText] = useState('');
@@ -50,7 +54,8 @@ function RequestCard({ r, nameOf }: { r: MyRequest; nameOf(id: string): string }
     : q.dates?.length
       ? q.dates.map((d) => fmtDay(d, lang)).join(', ')
       : '';
-  const sentence = q.decision ? l(q.decision.sentence) : r.rank ? l(r.rank) : t(`m.req.waiting.${q.status}`);
+  // A carpool waiting for its partners waits for them, not for the desk (T3).
+  const sentence = q.decision ? l(q.decision.sentence) : r.rank ? l(r.rank) : q.inbox.includes('carpoolPartner') ? t('m.cp.waitingPartners') : t(`m.req.waiting.${q.status}`);
   const score = q.placement?.score;
   const canAppeal = (q.status === 'refused' || q.status === 'waitlisted') && !q.appeal;
   return (
@@ -77,13 +82,7 @@ function RequestCard({ r, nameOf }: { r: MyRequest; nameOf(id: string): string }
           ))}
         </div>
       ) : null}
-      {q.carpool ? (
-        <ul className="me-ul">
-          {q.carpool.partners.map((p) => (
-            <li key={p.employeeId}>{t(p.confirmed ? 'm.req.partnerOk' : 'm.req.partnerWaiting', { name: nameOf(p.employeeId) })}</li>
-          ))}
-        </ul>
-      ) : null}
+      {q.carpool ? <CarpoolCrew r={q} nameOf={nameOf} now={now} /> : null}
       {q.appeal ? <span className="pd-banner">{t('m.req.appealSent', { date: fmtDay(q.appeal.at.slice(0, 10), lang) })}</span> : null}
       {r.nextBest.length ? (
         <div className="me-stack">

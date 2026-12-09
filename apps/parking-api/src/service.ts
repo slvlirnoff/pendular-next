@@ -240,13 +240,14 @@ export class Service {
         const conflicts = people.flatMap((emp) => {
           const live = this.requestsOf(emp).filter((x) => x.id !== r.id && isLive(x));
           return [
-            ...engine.exclusivityConflicts(offer, groups, this.grantsOf(emp).filter((x) => x.id !== g.id && (x.endedOn ? x.endedOn > g.from : x.to >= g.from)), [], { from: g.from, to: g.to }),
+            ...engine.exclusivityConflicts(offer, groups, this.grantsOf(emp).filter((x) => x.id !== g.id && (x.endedOn ?? x.to) >= g.from), [], { from: g.from, to: g.to }),
             ...engine.exclusivityConflicts(offer, groups, [], live, { from: g.from, to: live.reduce((m, x) => (x.period?.to && x.period.to > m ? x.period.to : m), g.to) }),
           ];
         });
         for (const c of conflicts) {
           const old = c.grantId ? this.db.get('grants', c.grantId) : undefined;
-          if (old && !old.endedOn) this.db.put('grants', { ...old, endedOn: g.from > old.from ? g.from : old.from });
+          // The old grant runs until the day before the new one starts (never, if it had not started).
+          if (old && !old.endedOn) this.db.put('grants', { ...old, endedOn: addDays(g.from, -1) });
           const other = c.requestId ? this.db.get('requests', c.requestId) : undefined;
           // Publishing a round never cancels anything else (a pending carpool, a subsidy request): the desk sees both.
           if (other && isLive(other) && !opts.keepOtherRequests) this.db.put('requests', { ...other, status: 'cancelled', inbox: [], history: [...other.history, { at: this.now, by, kind: 'cancelled', status: 'cancelled', text: `Replaced by ${r.id}` }] });
@@ -264,7 +265,8 @@ export class Service {
   takeBack(r: ParkingRequest): void {
     const today = this.today();
     for (const g of this.grantsOf(r.employeeId).filter((x) => x.requestId === r.id && !x.endedOn && x.to >= today)) {
-      this.db.put('grants', { ...g, endedOn: g.from > today ? g.from : today });
+      // Given back from today: the last day held is yesterday (never, for a grant not started yet).
+      this.db.put('grants', { ...g, endedOn: addDays(g.from > today ? g.from : today, -1) });
       if (isPermitGrant(g) && g.carParkId) this.promote({ carParkId: g.carParkId, ...(g.poolId ? { poolId: g.poolId } : {}) });
     }
     for (const b of this.bookingsOf(r.employeeId).filter((x) => x.requestId === r.id && x.date >= today && x.status !== 'cancelled')) {
