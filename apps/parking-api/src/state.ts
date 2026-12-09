@@ -21,6 +21,7 @@ import type {
   IsoDateTime,
   Localized,
   Offer,
+  OfferVersion,
   ParkingRequest,
   Release,
   Round,
@@ -88,6 +89,8 @@ export interface Collections {
   carParks: CarPark;
   pools: SpacePool;
   offers: Offer;
+  /** T7: every version of an offer that has more than one (`<offerId>@<version>`). */
+  offerVersions: OfferVersion;
   exclusivityGroups: ExclusivityGroup;
   roundPolicies: RoundPolicy;
   savedRules: SavedRule;
@@ -112,6 +115,7 @@ export const COLLECTIONS: CollectionName[] = [
   'carParks',
   'pools',
   'offers',
+  'offerVersions',
   'exclusivityGroups',
   'roundPolicies',
   'savedRules',

@@ -51,7 +51,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/requests/:id/appeal': { text: 'please' },
     'PUT /api/me/survey': { week: {}, satisfaction: 3, willingness: [] },
     'POST /api/desk/address-changes/:id/decide': { approve: true, location: { lat: 46.6, lon: 6.6 } },
-    'POST /api/offers/:id/versions': { ...offer, id: undefined },
+    'POST /api/offers/:id/versions': { ...offer, id: undefined, description: { ...offer.description, en: 'Version 2' }, validFrom: '2027-01-01' },
     'POST /api/employees/refresh': { employeeIds: [ines] },
     'POST /api/files': { fileName: 'card.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQK' },
     'PUT /api/requests/:id/proofs/:proofId': { amountChf: 120, documentDate: '2026-12-01' },

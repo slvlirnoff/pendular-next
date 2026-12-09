@@ -592,14 +592,17 @@ export interface Offer {
   roundPolicyId?: Id;
   active: boolean;
   /**
-   * Versions (T7): an offer is never edited once it has requests; a new version replaces it for
-   * new requests, while requests and grants keep the version they were made under. Absent = 1.
+   * Versions (T7): an offer is never edited once it has requests (texts and `active` aside); a new
+   * version replaces it for new requests from `validFrom`, while requests, grants and bookings keep
+   * the version they were made under. The offer keeps its id: every version is an `OfferVersion`
+   * record, and the offer itself is the version in force today. Absent = 1.
    */
   version?: number;
-  /** The offer this version replaces, and the one that replaced it (then `active` is false). */
+  /** Not used: versions keep the offer's id (T7). Kept so older data still reads. */
   replaces?: OfferId;
+  /** Not used, see `replaces`. */
   replacedBy?: OfferId;
-  /** From when the version takes new requests. */
+  /** From when the version takes new requests. Absent on version 1: since the offer exists. */
   validFrom?: IsoDate;
   /** The mobility survey must be answered before asking for this offer (T12). */
   requiresSurvey?: boolean;
@@ -608,6 +611,32 @@ export interface Offer {
   /** Proofs checked before the grant, or granted at once and spot-checked after (X0). Absent: `proofTimingOf()` in config.ts (bike invoice before, others after). */
   proofTiming?: 'before' | 'after';
 }
+
+/**
+ * One version of an offer (T7). Version 1 has no record until the offer gets a second version.
+ * The offer row is the version in force today; a version whose `validFrom` is still ahead is
+ * "scheduled" and takes over on that day (the demo clock moving past it).
+ */
+export interface OfferVersion {
+  /** "<offerId>@<version>" */
+  id: string;
+  offerId: OfferId;
+  version: number;
+  /** First day it takes new requests; absent on version 1 (since the offer exists). */
+  validFrom?: IsoDate;
+  createdAt?: IsoDateTime;
+  /** Desk user id. */
+  createdBy?: string;
+  /** What differs from the version before, by offer field. */
+  changes: OfferChange[];
+  /** Typos fixed in place (texts only), newest last. */
+  textFixes?: { at: IsoDateTime; by: string; fields: OfferChange[] }[];
+  /** The whole offer as it is in this version. */
+  offer: Offer;
+}
+
+/** Offer fields a version compares (T7). `name` and `description` are texts: fixed in place. */
+export type OfferChange = Exclude<keyof Offer, 'id' | 'version' | 'validFrom' | 'replaces' | 'replacedBy'>;
 
 /**
  * A quota on the request definition (X0, Cyprien Q1). `groupId` names a quota shared by several
@@ -904,6 +933,8 @@ export interface Grant {
   crewRole?: 'driver' | 'passenger';
   /** K0: what the assignment pass gave (which space features), for the employee card and the gate. */
   features?: SpaceFeature[];
+  /** The offer version of its request (T7): the ledger reads the price unit and subsidy from it. Absent = 1. */
+  offerVersion?: number;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1098,6 +1129,8 @@ export interface Booking {
   decidedAt?: IsoDateTime;
   /** On the waitlist: position, 1 first. */
   waitlistPosition?: number;
+  /** The offer version of its request (T7): the ledger prices the day with it. Absent = 1. */
+  offerVersion?: number;
 }
 
 export interface Release {

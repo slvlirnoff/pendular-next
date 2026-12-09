@@ -15,6 +15,7 @@ import type {
   IsoDateTime,
   Localized,
   Offer,
+  OfferVersion,
   ParkingRequest,
   Release,
   RuleField,
@@ -58,6 +59,10 @@ export interface ProcessContext {
   /** The company configuration (C1): `companyConfigOf(company)`. */
   config: CompanyConfig;
   offers: Offer[];
+  /** Older (and scheduled) offer versions (T7): a request is decided under its own `offerVersion`. */
+  offerVersions?: OfferVersion[];
+  /** The offer version of a request (T7): the ledger prices a grant or booking that has none with it. */
+  requestVersion?(requestId: string): number | undefined;
   carParks: CarPark[];
   pools: SpacePool[];
   grants: Grant[];

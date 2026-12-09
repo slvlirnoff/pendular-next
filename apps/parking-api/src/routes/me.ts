@@ -123,6 +123,8 @@ function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBod
     offerId: offer.id,
     status: 'submitted',
     createdAt: svc.now,
+    // T7: kept for good; the request is decided and charged under this version.
+    offerVersion: offer.version ?? 1,
     ...(b.period ? { period: b.period } : {}),
     ...(b.dates ? { dates: b.dates } : {}),
     ...(b.part ? { part: b.part } : {}),
@@ -169,7 +171,7 @@ function askDesk(svc: Service, e: Employee, offer: Offer, carParkId: string, dat
   const request = svc.request(r.id);
   return dates.map((date) => {
     const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, part, status: 'requested', requestId: r.id, createdAt: svc.now };
-    svc.db.put('bookings', booking);
+    svc.db.put('bookings', svc.withVersion(booking));
     return { request, booking };
   });
 }
@@ -184,7 +186,7 @@ function bookDay(svc: Service, e: Employee, offer: Offer, carParkId: string, dat
     const round = svc.dailyRound(date, carParkId);
     svc.db.put('requests', { ...r, roundId: round.id });
     const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, part, status: 'requested', requestId: r.id, roundId: round.id, createdAt: svc.now };
-    svc.db.put('bookings', booking);
+    svc.db.put('bookings', svc.withVersion(booking));
     return { request: svc.request(r.id), booking };
   }
   const res = engine.runFirstCome(r, svc.ctx([r]));
@@ -595,7 +597,7 @@ export const meRoutes: Handlers = {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((r): MyRequest => ({
         request: r,
-        offer: { id: r.offerId, name: svc.offer(r.offerId).name },
+        offer: { id: r.offerId, name: svc.offerOf(r).name },
         ...(r.placement ? { rank: r.placement.sentence } : {}),
         nextBest: (r.status === 'refused' || r.status === 'waitlisted') && !r.dates?.length ? nextBest(svc, e) : [],
       }));
@@ -609,7 +611,7 @@ export const meRoutes: Handlers = {
     if (r.appeal) conflict('alreadyAppealed', 'A request can be appealed once');
     // An appeal is against a published decision on a period: not a day, nor a late request (end of the waitlist by rule).
     if (r.dates?.length) conflict('notAppealable', 'A day request cannot be appealed: book another day');
-    if (!isAppealable(svc.offer(r.offerId))) conflict('notAppealable', 'This offer has no appeal: ask again instead');
+    if (!isAppealable(svc.offerOf(r))) conflict('notAppealable', 'This offer has no appeal: ask again instead');
     if (isLate(r)) conflict('notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
     const proofs = proofsFrom(svc, e, body.proofs, (i) => `${r.id}-A${i + 1}`);
     return svc.db.put('requests', { ...r, appeal: { at: svc.now, text: body.text.trim(), proofs }, proofs: [...r.proofs, ...proofs], status: 'needsCheck', inbox: ['appeal'], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: 'needsCheck' }] });
