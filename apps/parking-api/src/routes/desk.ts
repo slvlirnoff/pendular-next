@@ -363,7 +363,7 @@ export const deskRoutes: Handlers = {
           groups: groupsOf(r.inbox),
         };
       });
-    const mainSite = site ?? svc.db.meta.sites[0]!.id;
+    const mainSite = site ?? svc.db.meta.sites[0]?.id ?? ''; // T16: a company being onboarded may have no site yet
     const carParks = svc.db.all('carParks').filter((c) => c.siteId === mainSite && c.kind === 'owned').map((c) => c.id);
     // Full-day cells only: the half days repeat the same spaces (360 spaces, not 720).
     const cells = carParks.flatMap((cp) => engine.occupancy(cp, today, today, svc.ctx())).filter((c) => c.part === 'full');

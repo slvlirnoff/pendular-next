@@ -7,14 +7,14 @@ import { PinMap } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { useAction, useCompany, useReadOnly, useRoWhy, useStaff } from '../lib/data.js';
 import { fmtDate, fmtNum } from '../lib/format.js';
-import { guessColumn, NEEDED_COLUMNS, uploadLines } from '../lib/upload.js';
-import { fmtRatio } from '@pareto/parking';
+import { columnFromHr, guessColumn, NEEDED_COLUMNS, uploadLines } from '../lib/upload.js';
+import { companyConfigOf, fmtRatio } from '@pareto/parking';
 import { PtConnections } from '../components/PtConnections.js';
 
 const QUALITIES: GeocodeQuality[] = ['exact', 'street', 'locality', 'failed'];
 const QUALITY_COLOUR: Record<GeocodeQuality, string> = { exact: 'var(--accent)', street: 'var(--seq-2, #7CA3D6)', locality: 'var(--signal)', failed: '#C98A62' };
 const SEGMENTS: Segment[] = ['goodPt', 'cycling', 'noAlternative'];
-const COLUMNS: UploadColumn[] = ['id', 'firstName', 'lastName', 'email', 'site', 'department', 'costCentre', 'address', 'postcode', 'town', 'contractPct', 'grade', 'hiredOn', 'leavesOn', 'shift', 'ignore'];
+const COLUMNS: UploadColumn[] = ['id', 'firstName', 'lastName', 'email', 'language', 'site', 'department', 'costCentre', 'address', 'postcode', 'town', 'contractPct', 'grade', 'hiredOn', 'leavesOn', 'shift', 'workdays', 'start', 'end', 'onCall', 'shiftWork', 'companyCar', 'reducedMobility', 'ignore'];
 const PAGE = 25;
 
 /** A6: the staff list: upload and map columns, geocoding quality, the addresses to fix, segments. */
@@ -213,7 +213,8 @@ function FixRow({ f, open, readOnly, onOpen, pin, setPin, setPicked, fallback, b
 }
 
 /** Upload: paste or pick a CSV, map its columns (guessed, then the desk's), check, then send. */
-function Upload({ onClose }: { onClose(): void }) {
+/** The staff upload (A6); the onboarding wizard (T16) shows it too. Columns start from the company's HR mapping. */
+export function Upload({ onClose }: { onClose(): void }) {
   const { t, lang } = useI18n();
   const [csv, setCsv] = useState('');
   const [mapping, setMapping] = useState<Record<string, UploadColumn>>({});
@@ -225,11 +226,13 @@ function Upload({ onClose }: { onClose(): void }) {
   const [leaveOn, setLeaveOn] = useState('');
   const { run, busy, error } = useAction();
   const { names } = useStaff();
+  const company = useCompany();
+  const hrFields = company ? companyConfigOf(company.company).hrFields : {};
   const head = (csv.split(/\r?\n/)[0] ?? '').split(/[;,]/).map((h) => h.trim()).filter(Boolean);
   const read = (text: string) => {
     setCsv(text);
     const h = (text.split(/\r?\n/)[0] ?? '').split(/[;,]/).map((x) => x.trim()).filter(Boolean);
-    setMapping(Object.fromEntries(h.map((x) => [x, guessColumn(x)])));
+    setMapping(Object.fromEntries(h.map((x) => [x, columnFromHr(x, hrFields) ?? guessColumn(x)])));
     setResult(null);
   };
   const send = async (dryRun: boolean) => {

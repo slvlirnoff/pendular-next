@@ -1,10 +1,31 @@
+import type { HrFieldKey, HrFieldMapping } from '@pareto/parking';
 import type { UploadColumn } from '@pareto/parking/contract';
+
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+const HR_TO_COLUMN: Partial<Record<HrFieldKey, UploadColumn>> = { department: 'department', costCentre: 'costCentre', contractPct: 'contractPct', grade: 'grade', hiredOn: 'hiredOn', seniorityYears: 'hiredOn', workPattern: 'shift', onCall: 'onCall', shiftWork: 'shiftWork', companyCar: 'companyCar', reducedMobility: 'reducedMobility' };
+
+/** The column a header is, from the company's HR mapping (T16, same rule as the API); null when it names none. */
+export function columnFromHr(header: string, hrFields: Partial<Record<HrFieldKey, HrFieldMapping>>): UploadColumn | null {
+  for (const [k, m] of Object.entries(hrFields) as [HrFieldKey, HrFieldMapping][]) {
+    const col = HR_TO_COLUMN[k];
+    if (col && m && m.source !== 'none' && m.column && norm(m.column) === norm(header)) return col;
+  }
+  return null;
+}
 
 /** Guess the column of a CSV header ("Prénom" → firstName), as a start for the mapping. */
 export function guessColumn(header: string): UploadColumn {
   const h = header.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
   const table: [RegExp, UploadColumn][] = [
     [/^(id|matricule|personalnummer|employeeid|hrid|pid)$/, 'id'],
+    [/^(language|langue|sprache|lingua)$/, 'language'],
+    [/^(workdays|jours|joursdetravail|arbeitstage|giorni)$/, 'workdays'],
+    [/^(start|debut|arrivee|beginn|inizio)$/, 'start'],
+    [/^(end|fin|depart|ende|fine)$/, 'end'],
+    [/(oncall|piquet|pikett|reperibil)/, 'onCall'],
+    [/(shiftwork|travailenequipe|schichtarbeit|turnista)/, 'shiftWork'],
+    [/(companycar|voituredeservice|firmenwagen|geschaftswagen|autoaziendale)/, 'companyCar'],
+    [/(reducedmobility|mobilitereduite|mobilitatridotta|gehbehindert)/, 'reducedMobility'],
     [/(first|prenom|vorname|^nome$)/, 'firstName'],
     [/(last|nomdefamille|^nom$|nachname|cognome|surname)/, 'lastName'],
     [/(mail)/, 'email'],

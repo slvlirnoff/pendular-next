@@ -19,7 +19,9 @@ function finderFromHash(): FinderId | null {
 /** A9: where the staff live against Prism's reach of the site, the finders, carpool and shuttles. */
 export function Insights({ siteId }: { siteId: string }) {
   const company = useRoute('GET /api/company', {});
-  return <Show res={company}>{(co) => <InsightsScreen siteId={siteId} sites={co.sites} settings={companyConfigOf(co.company)} />}</Show>;
+  const { t } = useRt();
+  // T16: a company being onboarded may have no site yet.
+  return <Show res={company}>{(co) => (co.sites.length ? <InsightsScreen siteId={siteId} sites={co.sites} settings={companyConfigOf(co.company)} /> : <ScreenHead id="A9" title={t('d.insights.title')} sub={t('d.onb.sitesFirstShort')} />)}</Show>;
 }
 
 function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Site[]; settings: CompanyConfig }) {

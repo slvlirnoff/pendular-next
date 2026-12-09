@@ -403,6 +403,8 @@ export class Service {
 
   dailyCarParks(): string[] {
     const occ = this.db.all('offers').find((o) => o.type === 'occasional' && o.process === 'tieredRound');
+    // T16: a company being onboarded may have the offer before its tier policy.
+    if (!occ || !(this.db.get('roundPolicies', occ.roundPolicyId ?? '') ?? this.db.all('roundPolicies').find((p) => p.id.includes('daily')))) return [];
     const pools = this.db.all('pools');
     return (occ?.carParkIds ?? []).filter((cp) => pools.some((p) => p.carParkId === cp && p.category === 'occasional') && this.db.get('carParks', cp)?.kind === 'owned');
   }
