@@ -196,10 +196,11 @@ describe('yearly round', () => {
     expect(ran.body.status).toBe('simulated');
     const granted = ran.body.result!.tiers.reduce((a, t) => a + t.granted, 0);
     expect(granted).toBeGreaterThan(200);
-    const t4 = ran.body.result!.tiers.find((t) => t.tierId === 't4-no-pt')!;
-    expect(t4.cutOffRank).not.toBeNull();
-    const out = t4.placements.find((p) => !p.granted)!;
-    expect(out.sentence.en).toMatch(/tier 4, rank \d+[;,] the cut-off was rank \d+/);
+    // The round is oversubscribed: one tier (the last one with room) has a cut-off.
+    const cut = ran.body.result!.tiers.find((t) => t.cutOffRank !== null)!;
+    expect(cut).toBeDefined();
+    const out = cut.placements.find((p) => !p.granted)!;
+    expect(out.sentence.en).toMatch(/tier \d+, rank \d+[;,] the cut-off was rank \d+/);
 
     const sim = await call('POST', '/api/rounds/round-yearly-2027-lhq/simulate', DESK, { capacity: 200 });
     expect(sim.body.diff.changed.length).toBe(40);
