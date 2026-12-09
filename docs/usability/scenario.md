@@ -1,424 +1,337 @@
-# Pendular usability scenarios (90 steps)
+# Pendular usability scenarios, run 2 (86 steps)
+
+Basis: parking/main after PRs 16 to 26 (contract T0, data T5, rounds T2, carpool T3, employee app T4, desk tasks T1, refresh T9, desk polish T15, proof files T11, XLSX and PDF T10). Run 1 results: https://claude.ai/artifact/KjTYUCF6Dz6odNTjefsQhb
 
 Checks on every step: D data shown, F findable, I intuitive, B button matches the step. Score ok/issue/na; step pass/partial/fail/blocked.
-Screenshots in ~/pendular-usability/run-1/shots/: <step>_1_arrive.png, <step>_2_before.png (just before any send/save), <step>_3_after.png, extras <step>_4_slug.png. Desk 1440x900, employee 390x844, full page.
+Screenshots in ~/pendular-usability/run-2/shots/: <step>_1_arrive.png, <step>_2_before.png (just before any send/save), <step>_3_after.png, extras <step>_4_slug.png. Desk 1440x900, employee 390x844, full page.
 Order: S, then A in order; reset before B and before C. Times: stored UTC, shown Europe/Zurich (UTC+1).
 
 ## Setup, before every part
-Run once before part A, and the reset again before parts B and C. Parts build on each other only inside a part.
+Pull only once PRs 22, 18, 21 and 26 are merged into parking/main (25 already is). Reset before parts A, B and C.
 
 - **S-01** · Terminal on WSL, /home/cyprien/code/pendular-next
-  - Do: git fetch && git checkout parking/main && git pull; pnpm install; pnpm dev:parking. Do not run pnpm demo:synth: it would replace the recorded data of PR 12.
-  - Expect: API on :8789, desk on :5177, employee app on :5178. GET http://localhost:8789/api/health answers with the store and data source.
-  - Check: Note the commit hash and the data source the health route reports, in the report header.
+  - Do: Stop any running dev servers (run 1 lost time to stale Vite servers). git fetch && git checkout parking/main && git pull; pnpm install; then PARKING_LIVE_API_URL=http://127.0.0.1:8787 pnpm dev:parking with the PathWorks API running, so T9 can fetch live data. Do not run pnpm demo:synth.
+  - Expect: API :8789, desk :5177, employee :5178. GET /api/health answers. Proof files are stored under apps/parking-api/.files/ (PARKING_FILES_DIR).
+  - Check: Note the parking/main commit and whether the live API is on (T9 steps depend on it).
 - **S-02** · Desk, http://localhost:5177/?as=desk-mobility#/inbox
-  - Do: In the left menu footer press Reset demo. Read the clock line.
-  - Expect: Clock shows Wed 9 Dec 2026, morning. Inbox lists 10 items: Marco (proof), Camille (appeal), Jonas (address), Sofia (partner), Nina (proof), Daniel (quota), Anne, and two more PT spot checks.
-  - Check: D: is the demo date obvious on both apps? The employee app has no clock: note it.
-  - Check: Record the inbox count and each row, so later parts can tell what changed.
+  - Do: Reset demo. Read the clock and the inbox.
+  - Expect: Clock Wed 9 Dec 2026 10:00. Inbox 9 items: Marco Bianchi (proof), Camille Rochat (appeal), Marta Pereira (address), Sofia Martins (partner), Nina Keller (proof), Anne Sauthier, Hugo Rey, Christophe Pittet (spot checks), Daniel Morel (quota, 11 and 14 Dec). Occupancy tile out of 360 spaces.
+  - Check: D: chips include Spot checks and Partners; Request column says what was asked.
 - **S-03** · Both apps
-  - Do: Open the employee app as E-0001 with the URL, then switch person with the persona menu. In the desk, switch to desk-hr and back.
-  - Expect: The ?as= value wins on load; the menu switches without reload; desk-hr and desk-finance are read only.
-  - Check: F: can a tester tell who they are on each screen?
+  - Do: Open the employee app as E-0001 via URL, switch persona; in the desk switch to desk-hr and desk-finance and back.
+  - Expect: A read-only banner on every desk screen for HR and finance (T15).
 - **S-04** · Both apps
-  - Do: Time check, keep it in mind for every step: recorded Paths and Pareto times are stored in UTC (Z). In December Lausanne is UTC+1.
-  - Expect: Every time on screen is local: a leg stored 06:12Z shows 07:12. Shift and round times (06:00, 15:00) are local.
-  - Check: Flag any time that is one hour off, with the screen and the stored value if you can see it in the network tab.
+  - Do: Time and labels check, keep in mind for every step.
+  - Expect: Times local (UTC+1). Trips end at home and site names, never START or END. Car chip minutes equal the trip shown.
+  - Check: Flag any time one hour off and any START/END label.
 
 ## Part A · each request type, end to end
-Employee asks, waits, the desk decides or a round runs, the employee reads the outcome, appeals, the desk reviews the appeal. Alternate the two apps as written.
+The order changed from run 1 so each step meets the state it needs: the proof check (A2) comes before publishing the yearly round (A1-05), and releases (A6) before the 15:00 round (A4).
 
-### A1 · Yearly permit: late request, round, appeal
+### A1 · Yearly permit: a late request
 
 
-- **A1-01** · Any employee whose Offers list shows Yearly permit as Eligible, e.g. one of the 12 non-persona names in the menu. http://localhost:5178/?as=E-0009#/offers
-  - Do: Open Offers, then Yearly permit. Read the whole card.
-  - Expect: Description, price per car park, "requests close 31 Oct, the round runs 15 Nov", the exclusivity note (one of permit, PT subsidy, budget).
-  - Check: D: does the card say the window is closed and that asking now puts you at the end of the waitlist?
-  - Check: I: is "Allocation round" explained in words a commuter understands?
-- **A1-02** · Same employee
-  - Do: Ask for it: car park, plate VD 123456, 1 dependant, tick "I understand". Screenshot the filled form, then Send.
-  - Expect: Confirmation; the request is waitlisted at once with "The round has run: you are number N on the waitlist."
-  - Check: B: does the send button say what will happen?
-  - Check: D: is the rank shown on the confirmation, or only later?
-- **A1-03** · Same employee, http://localhost:5178/?as=E-0009#/requests
-  - Do: Open Requests.
-  - Expect: Card: Waitlist, the sentence with the rank, "Other ways that work for you" chips, Appeal and Cancel buttons.
-  - Check: I: is it clear what happens next and when (a permit coming back)?
-  - Check: F: do the chips lead to the right offer pages?
+- **A1-01** · Mélanie Duc, http://localhost:5178/?as=E-0032#/offers/yearly-permit
+  - Do: Read the yearly permit card.
+  - Expect: "Closed on 31 Oct, the round ran 15 Nov, asking now puts you at the end of the waitlist"; one date format; "Allocation round" explained; price per car park.
+  - Check: I: would she understand she is late and what that means?
+- **A1-02** · Mélanie
+  - Do: Fill the form: car park, plate VD 123456, 1 dependant, tick "I understand". Screenshot, Send.
+  - Expect: Confirmation with her waitlist rank.
+  - Check: B: is the tick present and does Send say what happens?
+- **A1-03** · Mélanie, http://localhost:5178/?as=E-0032#/requests
+  - Do: Read the card.
+  - Expect: "End of the waitlist, you get a permit if one is given back"; no Appeal button (late request); Cancel present.
 - **A1-04** · Desk, http://localhost:5177/?as=desk-mobility#/rounds/round-yearly-2027-lhq
-  - Do: Open the yearly 2027 round. Look for the request made in A1-02.
-  - Expect: The round is "Draft, not published" with tiers, cut-offs and a waitlist.
-  - Check: D: can the desk see the late request anywhere (waitlist end, a "late" list)? If not, note it.
-- **A1-05** · Desk, same round
-  - Do: Simulate with the capacity shown, then Publish results, screenshot the confirmation line, then "Yes, publish".
-  - Expect: "Publish N permits and send the decisions?" then status Published; the Inbox yearly tile shows granted and waitlisted counts.
-  - Check: B: does Publish say who gets told, and that it cannot be undone?
-  - Check: D: are the numbers on the confirmation the same as in the tier table?
-- **A1-06** · Léa Favre, http://localhost:5178/?as=E-0002#/requests
-  - Do: Read the 2027 permit card.
-  - Expect: Waitlisted with her rank, the tier sentence, score parts if any, next best options (PT subsidy should be one: she can switch).
-  - Check: I: would Léa understand why she was not granted and what she can do?
-  - Check: Privacy: no other employee is named.
-- **A1-07** · Léa
-  - Do: Appeal: type "I now drop my child at the crèche in Morges at 07:30 and PT takes 70 min." Screenshot, then Send the appeal.
-  - Expect: Banner "Appeal sent … the desk answers within 5 working days"; status Desk check; no second Appeal button.
-  - Check: I: is the appeal box explained (what helps, attach a proof)? There is no file upload on the appeal form: note it.
-- **A1-08** · Desk, http://localhost:5177/?as=desk-mobility#/inbox
-  - Do: Find Léa in the inbox (Appeals filter), press Review.
-  - Expect: A2 page: appeal text, commute evidence, Pareto, Paths, placement (tier, rank, cut-off), history.
-  - Check: D: does the page say what is being decided (an appeal against rank N in tier X) and how many permits are left?
-  - Check: B: what does Grant do here: a permit over capacity, from which pool? Is that shown before pressing?
-  - Check: B: the Waitlist button when she is already waitlisted: does it mean "keep"?
-- **A1-09** · Desk
-  - Do: Keep her on the waitlist with a reason ("No change in tier: crèche drop-off counts in 2028 rules"). Screenshot, press Waitlist.
-  - Expect: "Saved: waitlisted." Inbox no longer lists her.
-  - Check: B: was a reason required? (only Refuse needs one)
-  - Check: Then as Léa: the reason is shown on her card.
+  - Do: Simulate; find Mélanie.
+  - Expect: She is in a "Late requests" list under the waitlist, never ranked among on-time requests. Request counts agree between list and page (371).
+  - Check: D: is the late list easy to find?
 
-### A2 · Reduced mobility: proof inside a round (seeded, Marco)
+### A2 · Reduced mobility proof, before publishing (Marco)
 
 
 - **A2-01** · Marco Bianchi, http://localhost:5178/?as=E-0003#/requests
   - Do: Read the 2027 permit card.
-  - Expect: Desk check, "the desk checks it within 5 working days".
-  - Check: D: does he see which document is being checked and that his card was received?
-- **A2-02** · Desk, inbox, Marco, Review
-  - Do: Read the page as an agent who must check a disability card.
-  - Expect: Expected design: open the card, mark it valid, the request stays in the round in tier 1 (reduced mobility).
-  - Check: D: can the card be opened? (Only the file name is stored.)
-  - Check: B: there is no "Proof valid" action: Grant gives a permit now, outside the round. Is that what an agent would expect?
-  - Check: D: does the placement card say he would be in tier 1 once the proof is valid?
+  - Expect: The disability card is listed as "received, being checked".
+- **A2-02** · Desk, inbox, Marco, open
+  - Do: Read the task card; open the card in the proof viewer (Open and Download too).
+  - Expect: Task card: what was asked, why it is here, what to check. Actions: "Proof valid (stays in the round)", "Proof not valid", "Ask again"; other decisions behind "Other decision". The sample PDF opens ("DEMO SAMPLE").
+  - Check: D: is the proof viewer inside or next to the task card?
+  - Check: B: does each action say what it does here?
 - **A2-03** · Desk
-  - Do: Press Grant (screenshot before). Then open the yearly round again.
-  - Expect: Marco granted at Lausanne HQ garage, reduced-mobility pool.
-  - Check: D: did the round counts or capacity change? Note any mismatch between round and grant.
+  - Do: Press "Proof valid". Then Simulate the 2027 round and find Marco.
+  - Expect: "Saved" with a link to the next item; Marco leaves the inbox; in the simulation he is in tier 1 (reduced mobility).
+  - Check: D: his card now says "checked".
 
-### A3 · Early shift appeal (seeded, Camille)
+### A1 (continued) · Publish and appeal
 
 
-- **A3-01** · Desk, inbox, Camille Rochat, Review
-  - Do: Read the appeal, the evidence table and the Paths card. Change the Paths date to another recorded date.
-  - Expect: Shift at 06:00, first PT arrival 06:41 highlighted; Paths trips listed with "too late" tags; Open in Paths link.
-  - Check: Time: are Paths times local? 06:41 must not show 05:41 or 07:41.
-  - Check: D: is "arrive by" 05:45 or 06:00, and does it match her appeal text?
-  - Check: F: is the date picker clear about which dates have recorded trips?
+- **A1-05** · Desk, http://localhost:5177/?as=desk-mobility#/rounds/round-yearly-2027-lhq
+  - Do: Simulate. Press Publish…, read "Before you publish", screenshot it. Then tick and "Publish anyway".
+  - Expect: The check lists Camille's open appeal (on the 2026 decision), Sofia's pending carpool and Mélanie's late request, each with a link; who is told; "cannot be undone". Publish applies the simulation on screen; Camille and Sofia are untouched; the round shows a read-only banner.
+  - Check: F: do the links let you clear items and come back?
+  - Check: Check after: Camille still in the inbox, Sofia's carpool still waiting.
+- **A1-06** · Léa Favre, http://localhost:5178/?as=E-0002#/requests
+  - Do: Read the 2027 card.
+  - Expect: Waitlisted with tier, rank and cut-off in one sentence; the old waiting text gone; other ways (PT subsidy) offered.
+  - Check: I: does she understand why?
+- **A1-07** · Léa
+  - Do: Appeal with text "I now drop my child at the crèche in Morges at 07:30" and attach a small PDF or photo. Screenshot, Send.
+  - Expect: "Appeal sent on 9 Dec, answer by …"; the file uploads with a sent state.
+- **A1-08** · Desk, inbox, Appeals chip, Léa
+  - Do: Read the task card; open her attachment.
+  - Expect: Appeal first among the evidence; actions "Uphold (reserve space at Lausanne HQ garage, n free, or first on the waitlist)" and "Reject".
+  - Check: D: capacity left shown?
+  - Check: Pareto hours per year consistent with minutes (fixed in T15).
+- **A1-09** · Desk
+  - Do: Reject with reason "No change in tier: crèche drop-off is not a criterion this year". Screenshot, confirm.
+  - Expect: "Saved"; next-item link; history names Claire Dubois. As Léa: "Appeal refused on 9 Dec" with the desk's reason; she keeps her waitlist place.
+
+### A3 · Early shift appeal on last year's waitlist (Camille)
+
+
+- **A3-01** · Desk, inbox, Camille Rochat
+  - Do: Read the task card, her appeal and shift schedule (proof viewer), the evidence and the Paths card for 9 and 10 Dec.
+  - Expect: She is number 4 on the published 2026 waitlist and appeals it; shift 06:00, first PT arrival 06:36; Paths card with "Saved … · Refresh" (T9).
+  - Check: Time: 06:36 local.
+  - Check: D: no ratio 9.99 shown as a number.
 - **A3-02** · Desk
-  - Do: Write "Granted on appeal: no PT reaches the site before your 06:00 shift." Screenshot, press "Grant, Lausanne HQ garage".
-  - Expect: Saved: granted; link back to the inbox.
-  - Check: B: the button names the car park: is that the right one for her?
+  - Do: Uphold with reason "No PT reaches the site before your 06:00 shift". Screenshot, confirm.
+  - Expect: A reserve space at the LHQ garage if one is free, else first on the 2026 waitlist; the button said which before pressing.
 - **A3-03** · Camille, http://localhost:5178/?as=E-0004#/requests
-  - Do: Read the 2027 permit card (Home only shows today and tomorrow, so the permit starting 1 Jan does not show there yet).
-  - Expect: "Granted: Granted on appeal: …" (the sentence may read twice "Granted").
-  - Check: I: the sentence reads well to her?
+  - Do: Read the cards (2026 appeal and 2027 request).
+  - Expect: One current sentence each: "Appeal accepted on 9 Dec" with the outcome; nothing stacked.
 
-### A4 · Occasional day, half day, the 15:00 round
-
-
-- **A4-01** · Sofia Martins, http://localhost:5178/?as=E-0005#/book
-  - Do: Book a day: look at Thu 10 Dec (already asked in the seed) and Fri 11 Dec.
-  - Expect: 10 Dec shows as asked or waitlist; 11 Dec bookable with spaces left; price per day; quota line.
-  - Check: D: is "asked, waiting for the 15:00 round" visible on the day?
-  - Check: D: are price and quota left shown before choosing?
-- **A4-02** · Sofia
-  - Do: Pick Fri 11 Dec, choose Morning. Screenshot, Save.
-  - Expect: "Asked. The 15:00 round decides; granted days show here."
-  - Check: F: is there a Shift choice? (Only Full, Morning, Afternoon exist: note it.)
-  - Check: D: half-day price shown?
-- **A4-03** · Sofia, http://localhost:5178/?as=E-0005#/home
-  - Do: Home: today and tomorrow cards.
-  - Expect: Tomorrow: no space yet, trip by bus and train, actions Book.
-  - Check: D: does Home show that a request for tomorrow is pending? (known contract gap: no "requested" state)
-- **A4-04** · Desk, http://localhost:5177/?as=desk-mobility#/inbox
-  - Do: Inbox tile "Open daily round (15:00)". Read the round, Simulate with one space fewer.
-  - Expect: Daily round for 10 Dec: requests vs spaces, need tiers then an open tier ranked by PT, released spaces counted.
-  - Check: D: does it say which day it covers and how many spaces come from releases?
-  - Check: B: should the desk publish a daily round by hand? Note what the screen suggests.
-- **A4-05** · Desk, nav footer
-  - Do: Press "Run today’s round".
-  - Expect: Clock 15:05, "1 round(s) ran".
-  - Check: F: is it clear the button moves the clock?
-- **A4-06** · Sofia, Requests and Home
-  - Do: Read the 10 Dec request.
-  - Expect: Granted with a space, or waitlisted with a rank and a sentence.
-  - Check: I: the sentence explains the rank (tier, PT time)?
-  - Check: Home tomorrow switches to the car trip when granted.
-- **A4-07** · Desk footer
-  - Do: Next working day (10 Dec 07:30), then Run today’s round.
-  - Expect: The 11 Dec round ran; Sofia’s morning decided.
-  - Check: As Sofia: is the half day shown as morning only?
-- **A4-08** · Sofia, Book
-  - Do: Cancel the granted 11 Dec morning. Screenshot before.
-  - Expect: Booking cancelled; next waitlisted person promoted.
-  - Check: B: is cancel reachable from Home too, and does it ask for confirmation?
-
-### A5 · Over the monthly quota
+### A5 · Over the monthly quota (Daniel)
 
 
 - **A5-01** · Daniel Morel, http://localhost:5178/?as=E-0019#/book
-  - Do: Book more days than "days left this month". Screenshot the warning, Save.
-  - Expect: "That is more than your days left this month." Days over quota go to the desk (Quota).
-  - Check: I: does he understand that the desk decides, and by when?
-- **A5-02** · Desk, inbox, Daniel (seeded, 10–12 Dec), Review
-  - Do: Decide as an agent.
-  - Expect: Expected: the page shows his quota (used / limit) and the occupancy of those days.
-  - Check: D: quota and free spaces per day shown? (not on A2 today)
-  - Check: Data: 12 Dec is a Saturday in the seed: note it.
-  - Check: B: Grant gives days over capacity: is that said?
+  - Do: He has used 7 of 8 days. Pick three more free days next week. Screenshot the warning, save.
+  - Expect: Warning that it is more than the days left; the extra days go to the desk as Quota; the calendar shows them as asked.
+- **A5-02** · Desk, inbox, Daniel
+  - Do: Read the task card.
+  - Expect: Days one by one with days used / limit and free spaces per day; allow or refuse each day.
+  - Check: B: allow one day, refuse another with a reason.
 
-### A6 · Release a day
+### A6 · Release a day (before the 15:00 round)
 
 
 - **A6-01** · Ines Bovet, http://localhost:5178/?as=E-0001#/home
-  - Do: Home. Today is released (seed). Tomorrow: press "Release Thu 10 Dec". Screenshot before.
-  - Expect: Tomorrow card: Released, "it goes to a colleague in the round", the credit (CHF 4 when rebooked).
-  - Check: D: credit rule shown at the moment of releasing?
+  - Do: Tomorrow (Thu 10 Dec): release. Screenshot before.
+  - Expect: "Take it back until 15:00 on Wed 9 Dec"; the release credit shown; Home stays on Tomorrow.
 - **A6-02** · Ines, http://localhost:5178/?as=E-0001#/book/release
-  - Do: Release mode: pick three days next week, then tap one again to take it back. Save.
-  - Expect: Count "n days released in December"; take back works before the round.
-  - Check: F: half-day release is not offered (API supports it): note it.
-- **A6-03** · Desk footer
-  - Do: Reset not needed. Run today’s round (if not run yet in this part).
-  - Expect: The 10 Dec space goes to a waiting colleague.
-- **A6-04** · Ines, Home
-  - Do: Read the 10 Dec card.
-  - Expect: "Take my space back" is gone once rebooked.
-  - Check: Privacy: the colleague who took it is not named anywhere (a mockup showed a name).
-- **A6-05** · Desk, http://localhost:5177/?as=desk-mobility#/occupancy
-  - Do: Read 10 Dec for the LHQ garage.
-  - Expect: Released and rebooked counts up; Inbox occupancy tile "n released and rebooked".
+  - Do: Release three days next week, take one back, save.
+  - Expect: Button says "Release 2 days"; a message says what happened.
+  - Check: F: half-day release still missing (T6): note it.
 
-### A7 · Carpool, including the partner
+### A4 · Occasional day and the 15:00 round
+
+
+- **A4-01** · Sofia Martins, http://localhost:5178/?as=E-0005#/book
+  - Do: Look at Thu 10 and Fri 11 Dec.
+  - Expect: Spaces left, price per day and half day shown before picking, quota left.
+- **A4-02** · Sofia
+  - Do: Pick Thu 10 Dec, Morning. Screenshot, "Ask for this day".
+  - Expect: Message: decided at 15:00 today; the day shows dashed "asked", never "booked".
+  - Check: F: no Shift option yet (T6).
+- **A4-03** · Sofia, http://localhost:5178/?as=E-0005#/home
+  - Do: Home, Tomorrow.
+  - Expect: "Asked, decided at 15:00 on Wed 9 December"; trip labelled Public transport with real stop names.
+- **A4-04** · Desk, inbox tile "Open daily round"
+  - Do: Read the daily round; Simulate.
+  - Expect: Day covered (Thu 10 Dec), "50 pool spaces + n released = …" (Ines's release counted), no Publish button, "the clock runs it at 15:00".
+- **A4-05** · Desk footer
+  - Do: Press the clock button that moves to 15:05.
+  - Expect: The button names the time; "n round(s) ran".
+- **A4-06** · Sofia, Requests and Home
+  - Do: Read the 10 Dec result.
+  - Expect: Granted (morning) or waitlisted with the same sentence as on the round page (hover); no Appeal on a day request.
+- **A4-08** · Sofia, Book
+  - Do: Cancel the 10 Dec booking if granted. Screenshot the confirmation.
+  - Expect: "Cancel this booking" with a confirm; message after; the space goes to the next waiting person.
+
+### A6 (continued) · After the round
+
+
+- **A6-04** · Ines, Home
+  - Do: Read 10 Dec.
+  - Expect: "Offered to colleagues"; no take-back once rebooked; no colleague named.
+- **A6-05** · Desk, http://localhost:5177/?as=desk-mobility#/occupancy
+  - Do: Read 10 Dec, full day and half days.
+  - Expect: Grid shows numbers (full day = busier half); released and rebooked counts.
+
+### A7 · Carpool (T3 rules; a redesign K0 to K5 will change pricing)
 
 
 - **A7-01** · Sofia, http://localhost:5178/?as=E-0005#/requests
-  - Do: Read the carpool request (seed).
-  - Expect: "Waiting for Léo Barbey to confirm."
-  - Check: D: does she know how Léo is told, and can she remind him?
+  - Do: Read the carpool request; press Remind.
+  - Expect: "Waiting for your partners"; Léo not answered; Remind works once per 24 h ("tooSoon" after).
 - **A7-02** · Léo Barbey, http://localhost:5178/?as=E-0006#/home
-  - Do: Look for the invitation on Home, Offers (Carpool space), Requests. Screenshot each.
-  - Expect: Expected by the spec: an invitation "Sofia asked you to carpool" with Confirm and Decline.
-  - Check: Known gap: no screen and no list route for "requests where I am a partner"; only POST confirm-carpool exists. Record where Léo looked first.
-- **A7-03** · Terminal (workaround, to test what follows)
-  - Do: curl -X POST -H "X-Demo-User: E-0006" http://localhost:8789/api/me/requests/R-01031/confirm-carpool
-  - Expect: All partners confirmed: the carpool permit is granted at once (instant process).
-  - Check: As Sofia: "Léo confirmed" and the permit shows on Home and Requests.
-  - Check: As Léo: does he hold anything now? Should he?
+  - Do: Home and Requests: find the invitation.
+  - Expect: Invitation card with Sofia's name, car park, period, his share, what he gives up and when; Confirm / Decline.
+  - Check: I: is it clear what confirming changes for him?
+- **A7-03** · Léo
+  - Do: Confirm. Screenshot before.
+  - Expect: One carpool permit for the crew, price split; each own permit or subsidy ends the day before. Sofia sees "Léo confirmed" and the grant.
+  - Check: Note: Cyprien's redesign drops the split (driver pays). Record what you see.
 - **A7-04** · Luc Favre, http://localhost:5178/?as=E-0008#/offers/carpool
-  - Do: New carpool request: add a partner from the picker, plate, tick. Screenshot, Send.
-  - Expect: Waiting for the partner; desk inbox gets a Partner row.
-  - Check: Privacy: the picker lists every colleague by name and department: acceptable for an opt-in feature?
-  - Check: I: "gives up" warning if Luc holds a permit.
-- **A7-05** · Desk, inbox, Luc (Partner), Review
-  - Do: Decide as an agent.
-  - Expect: Expected: wait or remind the partner, not grant.
-  - Check: B: Grant here marks the partners as confirmed for them (code): flag it.
-  - Check: D: partner status shown with ✓ / not confirmed.
+  - Do: Ask with one partner (any colleague), plate, tick. Then as that partner, Decline.
+  - Expect: The offer is open to everyone; after the decline Luc's request is refused "a partner declined… ask again with someone else".
+  - Check: Privacy: the partner sees only name, car park and period.
+- **A7-05** · Desk, a Partner item (make a new one as in A7-04 without answering)
+  - Do: Read the task card.
+  - Expect: "Remind the partners" only; Grant behind Other decision is refused while a partner has not answered.
 
-### A8 · PT subsidy, giving up the permit
+### A8 · Switch to the PT subsidy; PT spot checks
 
 
 - **A8-01** · Léa, http://localhost:5178/?as=E-0002#/commute
-  - Do: My commute: compare by time, cost, CO2; read the PT subsidy line.
-  - Expect: "With the PT subsidy your pass costs CHF X a year instead of Y"; link to the offer.
-  - Check: D: numbers match Pareto? Hours per year shown?
+  - Do: My commute: read the PT subsidy line and the data age line.
+  - Expect: "Saved … · Refresh" header (T9); the subsidy effect in CHF.
 - **A8-02** · Léa, http://localhost:5178/?as=E-0002#/offers/pt-subsidy
-  - Do: Read "Before you ask". Add a receipt file, tick. Screenshot, Send.
-  - Expect: Gives-up list names her yearly permit (and the 2027 waitlist place); "granted at once, may be checked later".
-  - Check: I: is the loss stated in plain words with dates (permit ends when)?
+  - Do: Pick "Start on" Mon 14 Dec, add a receipt file, tick. Screenshot, Send.
+  - Expect: "Your Yearly parking permit ends on Sun 13 December" on the form and the tick; offer names, no ids.
 - **A8-03** · Léa, Home, Book, Requests
-  - Do: Check what changed.
-  - Expect: Tomorrow shows PT pass, not her space; calendar no longer "my space"; the 2027 request ended or cancelled.
-  - Check: Note anything that still shows the permit.
-- **A8-04** · Desk, inbox, Spot-check filter (Anne Sauthier and two more)
-  - Do: Review one spot check.
-  - Expect: Expected action: receipt valid (keep) or not valid (take back).
-  - Check: B: the main button says Grant on an already granted subsidy: does that read as "receipt OK"?
-  - Check: D: can the receipt be opened? amount and period shown?
+  - Do: Check 11 Dec (still her space) and 14 Dec (PT pass).
+  - Expect: Permit card with its new end date; 2027 round request cancelled "you took the PT subsidy instead".
+- **A8-04** · Desk, inbox, Spot checks chip, Anne Sauthier
+  - Do: Open the receipt; type amount, date, PT pass, period; read "To pay".
+  - Expect: Actions "Receipt OK" / "Withdraw the subsidy"; to pay = 50 % capped at 600.
 - **A8-05** · Desk, inbox
-  - Do: Pick the remaining spot checks, bulk Grant. Screenshot the bulk bar.
-  - Expect: "n request(s): granted."
-  - Check: B: bulk offers the same four actions whatever the reasons picked.
+  - Do: Pick Hugo and Christophe, bulk. Screenshot the confirmation.
+  - Expect: Only shared actions (Receipt OK, Withdraw); confirmation lists the names; both leave the inbox.
 
-### A9 · Bike subsidy
+### A9 · Bike subsidy (Nina)
 
 
 - **A9-01** · Nina Keller, http://localhost:5178/?as=E-0007#/requests
-  - Do: Read the bike subsidy card (seed).
-  - Expect: Desk check.
-- **A9-02** · Camille, http://localhost:5178/?as=E-0004#/offers/bike-subsidy
-  - Do: Ask: add an invoice, Send.
-  - Expect: Instant or desk check; record which and the sentence.
-  - Check: D: cap and "once every N years" shown before asking.
-- **A9-03** · Desk, inbox, Nina, Review
-  - Do: Decide as an agent checking an invoice.
-  - Expect: Expected: invoice amount, date, bike or e-bike, amount to pay (capped).
-  - Check: D: none of these fields exist on A2, only the file name: note what the agent would need.
-  - Check: I: the commute evidence table dominates a subsidy page: relevant?
-- **A9-04** · Desk
-  - Do: Refuse without a reason, then with one.
-  - Expect: Refuse is disabled until a reason is written ("Write the reason first").
+  - Do: Read the card.
+  - Expect: First e-bike subsidy; invoice "received, being checked".
+- **A9-02** · An employee whose Offers shows Bike subsidy as Eligible (e-bike under 45 min)
+  - Do: Ask with a real invoice file (any small PDF or JPG).
+  - Expect: Upload shows sending then sent; the request goes to the desk.
+- **A9-03** · Desk, inbox, Nina
+  - Do: Open the invoice; type amount 2400, date, item e-bike.
+  - Expect: To pay CHF 600 (cap); actions Proof valid (grants the subsidy) / not valid / ask again; proof first among the evidence.
+- **A9-04** · Desk, the request from A9-02
+  - Do: "Proof not valid" without and with a reason.
+  - Expect: A reason is required; the employee sees it.
 
 ### A10 · Visitor
 
 
 - **A10-01** · Ines, http://localhost:5178/?as=E-0001#/offers/visitor
-  - Do: Name "M. Dupont", day Thu 10 Dec, car park. Screenshot, "Book for the visitor".
-  - Expect: "Space asked for M. Dupont on Thu 10 Dec."
-  - Check: F: where can Ines see or cancel it afterwards? (Calendar hides visitor bookings.)
+  - Do: Book for "M. Dupont" on Fri 11 Dec; then find it in Requests and cancel it (confirm).
+  - Expect: Listed with a formatted date and "Cancel the booking".
+  - Check: D: plate and arrival time still not asked (known).
 - **A10-02** · Desk, http://localhost:5177/?as=desk-mobility#/occupancy
-  - Do: Gate list for 10 Dec; search "Dupont"; export access CSV.
-  - Expect: "M. Dupont · visitor of Ines Bovet" with space; CSV row.
-  - Check: D: plate or arrival time asked anywhere? Reception would need them.
+  - Do: Book it again, then gate list 11 Dec; download the access list XLSX.
+  - Expect: "M. Dupont · Visitor of Ines Bovet"; XLSX sheet per car park with expected arrival and departure, no duplicate rows.
 
-### A11 · Mobility budget, monthly permit, cancel, survey
+### A11 · Budget, monthly permit, cancel, survey
 
 
 - **A11-01** · Any non-holder, Offers, Mobility budget
-  - Do: Read and ask.
-  - Expect: Instant grant; exclusivity with permit and PT subsidy stated.
+  - Do: Ask.
+  - Expect: Granted at once; one money format (CHF 1’000).
 - **A11-02** · Any employee, Offers, Monthly permit
-  - Do: Read the calendar line (opens on the 15th).
-  - Expect: Clear that requests open 15 Dec for January.
-  - Check: B: is the Ask button disabled before the 15th?
-- **A11-03** · Employee from A1-02, Requests
-  - Do: Cancel the waitlisted request. Screenshot before.
-  - Expect: Status Cancelled, no confirm step.
-  - Check: B: no confirmation before cancelling: note it.
+  - Do: Read.
+  - Expect: "Requests for January open on 15 Dec"; Ask disabled.
+- **A11-03** · Mélanie, Requests
+  - Do: Cancel her late request.
+  - Expect: Confirm first; card says "Cancelled by you".
 - **A11-04** · Ines, Home, survey tile
-  - Do: Answer the 4 steps, Send.
-  - Expect: Thanks page; desk Modal split survey coverage goes up by one.
-  - Check: I: "Would you go by … if …" questions make sense for her?
+  - Do: Answer and send.
+  - Expect: Thanks page; desk Modal split coverage +1.
+  - Check: Shift questions still shown to non-shift workers? (T12)
 
 ## Part B · every desk action
-Reset first. Signed in as Claire Dubois (desk-mobility) unless stated.
+Reset first. Claire Dubois (desk-mobility) unless stated.
 
-### B1 · Inbox triage
+### B1 · Inbox
 
 
 - **B1-01** · http://localhost:5177/?as=desk-mobility#/inbox
-  - Do: Read the four tiles and the table. Use each filter chip.
-  - Expect: Occupancy %, open requests (need a check, waiting for a round), next daily round, yearly round tile; chips with counts.
-  - Check: D: the Request column shows only the offer name: are dates, period, car park, amount needed to triage?
-  - Check: D: "Why" and "Standing" are English-only from the API: switch to FR and check.
-  - Check: I: sort by due date clear? overdue highlighted?
+  - Do: Read tiles and table; every chip; switch to FR.
+  - Expect: Occupancy out of 360; chips with Spot checks and Partners; Request column says what was asked; Why and Standing translated; due within 2 days highlighted.
 - **B1-02** · http://localhost:5177/?as=desk-mobility#/inbox
-  - Do: Tick two rows of different reasons; open each bulk action without applying.
-  - Expect: Bulk bar Grant, Refuse, Ask for a document, Waitlist; reason field; document select.
-  - Check: B: the same actions for any mix of reasons: which make sense?
+  - Do: Pick Marco and Marta, then Anne and Hugo; open the bulk bar each time; cancel.
+  - Expect: Mixed reasons offer only shared actions (maybe none); a refusal asks a reason; every bulk asks to confirm with names.
 
-### B2 · Request detail, one per reason
-For each row: open Review, screenshot the whole page, then answer the table on what the agent must do versus what the page offers.
+### B2 · Task card per reason
+Open each, screenshot the full page, do not decide unless stated.
 
-- **B2-01** · Proof to check: Marco (disability card)
-  - Do: Read, do not decide.
-  - Expect: Agent task: open the card, mark valid or ask again.
-  - Check: Offered: Grant, Refuse, Waitlist, Ask for a document. Is there a way to say "proof OK" without granting?
-- **B2-02** · Appeal: Camille
-  - Do: Read, do not decide.
-  - Expect: Agent task: uphold or reject with a reason.
-  - Check: Is "Uphold" = Grant obvious? Capacity left shown?
-- **B2-03** · Address: Jonas Weber (E-0018)
-  - Do: Read, then look for a way to fix the address.
-  - Expect: Agent task: fix the address in Employees, then the request goes on.
-  - Check: F: no link to the address fix; Jonas is not in "Addresses to fix" (his data quality is exact while the why text says locality).
-  - Check: B: Grant here makes no sense.
-- **B2-04** · Partner: Sofia
+- **B2-01** · Proof: Marco
   - Do: Read.
-  - Expect: Agent task: wait or remind.
-  - Check: B: Grant confirms the partner for him.
+  - Expect: Proof valid (stays in the round) / not valid / ask again; viewer opens the card.
+- **B2-02** · Appeal: Camille
+  - Do: Read.
+  - Expect: Uphold says reserve space or first on the waitlist, with n free.
+- **B2-03** · Address: Marta Pereira (E-0020)
+  - Do: Fix the address inside the request (search, pin), save.
+  - Expect: The request goes on; she leaves the inbox; her commute and Pareto refresh (T9).
+- **B2-04** · Partner: Sofia
+  - Do: Read; press Remind.
+  - Expect: Remind only; no confirm on the partner's behalf.
 - **B2-05** · Quota: Daniel
   - Do: Read.
-  - Expect: Agent task: allow the extra days or refuse.
-  - Check: D: quota and occupancy missing.
-- **B2-06** · Spot check: Anne Sauthier (E-0010)
+  - Expect: Per-day used/limit and free spaces.
+- **B2-06** · Spot check: Anne
   - Do: Read.
-  - Expect: Agent task: receipt valid or take the subsidy back.
-  - Check: B: Grant label.
-- **B2-07** · Any of the above
-  - Do: Scroll to History and "Other requests".
-  - Expect: Other requests: offer name, status, date, links.
-  - Check: D: the other requests do not show what was asked (dates, period, outcome sentence): is it enough?
-- **B2-08** · Same page as desk-hr, then desk-finance
-  - Do: Switch user in the footer.
-  - Expect: Buttons disabled; note "You are signed in read only".
+  - Expect: Receipt OK / Withdraw; receipt opens.
+- **B2-07** · Any
+  - Do: Other requests and History.
+  - Expect: Dates asked and outcome sentence; desk users by name.
+- **B2-08** · Same page as desk-hr and desk-finance
+  - Do: Switch user.
+  - Expect: Banner; actions off with a reason; proof values without inputs.
 
-### B3 · Rounds, tiers, simulate, publish, pin
+### B3 · Rounds
 
 
 - **B3-01** · http://localhost:5177/?as=desk-mobility#/rounds
-  - Do: Read the round list.
-  - Expect: Yearly 2027 LHQ (draft) and daily rounds with status, runs, covers, spaces, requests, granted, waitlisted.
+  - Do: Round list.
+  - Expect: Counts agree with each round page.
 - **B3-02** · http://localhost:5177/?as=desk-mobility#/rounds/round-yearly-2027-lhq
-  - Do: Capacity "20% fewer", Simulate; then Compare.
-  - Expect: "Simulation shown, not saved"; diff of who gains or loses.
-  - Check: D: is the diff readable (names, tier moves)?
-- **B3-03** · Same round
-  - Do: Click each tier on the left; read the ranked list, cut-off, "fell from" notes, the waitlist.
-  - Expect: Need tiers grant all; open tier ranked by PT time / ratio.
-  - Check: I: does a manager understand why rank 31 is out?
-- **B3-04** · Same round
-  - Do: Edit tiers: add a tier "Night shift" (who: shift work = yes), rank by home km, cap 5 spaces, move it to second. Screenshot, "Simulate with these tiers", then Save tiers.
-  - Expect: Rules builder with live "n pass" count; simulation reflects the new tier.
-  - Check: F: up/down, remove, cap and pools easy to find?
-  - Check: D: the pass count per rule visible.
-- **B3-05** · Same round
-  - Do: On a non-granted row: Override… Pin in, reason; on a granted row: Pin out; on another: Move car park. Then remove one.
-  - Expect: Desk overrides list with reasons, kept across simulations.
-  - Check: B: is the override menu discoverable on the row?
-- **B3-06** · Same round
-  - Do: Publish (screenshot the confirmation), then try Edit tiers again.
-  - Expect: Published; changes refused ("A published round cannot change").
-  - Check: B: is the refusal shown as a clear message?
-- **B3-07** · Daily round from the Inbox tile
-  - Do: Simulate, read; leave publishing to the clock.
-  - Expect: Same screen for a daily round.
-  - Check: D: day covered and released spaces shown?
+  - Do: 20% fewer, Simulate, Compare.
+  - Expect: Compare works after the first simulation (against the stored run).
+- **B3-03** · Same
+  - Do: Each tier; click a score.
+  - Expect: Names for everyone; score parts on click; no "move to" own car park.
+- **B3-04** · Same
+  - Do: Edit tiers: Add tier (empty), who = shift work, rank by home km, cap 5; add a saved rule from Insights; Simulate with these tiers; Save.
+  - Expect: Live "n of N meet the rule"; a tier that places nobody says why.
+- **B3-05** · Same
+  - Do: Override a row twice.
+  - Expect: Second override warns what it replaces ("Replace override").
+- **B3-06** · Same
+  - Do: Publish… and cancel at the check; then publish.
+  - Expect: Pre-publish check; then read-only banner.
+- **B3-07** · Daily round
+  - Do: Read.
+  - Expect: No Publish; spaces explained.
 
-### B4 · Parking setup
+### B4 to B6 · Setup, offers, employees
 
 
-- **B4-01** · http://localhost:5177/?as=desk-mobility#/setup
-  - Do: Read the four car parks and pool colours.
-  - Expect: 2 sites, 4 car parks, 470 spaces; pool bars; hours, walk minutes.
-  - Check: D: "Pools add up to a, the car park has b" warnings?
 - **B4-02** · http://localhost:5177/?as=desk-mobility#/setup
-  - Do: Edit LHQ garage: occasional pool +5, reserve −5, closes 21:00. Screenshot, Save.
-  - Expect: Saved; header and Occupancy reflect it.
+  - Do: Edit LHQ garage pools: put 10 too many, save; then a valid change.
+  - Expect: Pool names next to fields; a check in words; "Saved: Lausanne HQ garage".
 - **B4-03** · http://localhost:5177/?as=desk-mobility#/setup
-  - Do: Add car park: name, site Renens, address search, kind Rented, 20 spaces, one yearly pool.
-  - Expect: New card; it can be added to an offer in B5.
-  - Check: F: if the swisstopo search is unreachable, is the fallback (drag the pin) clear?
-
-### B5 · Offers and eligibility
-
-
+  - Do: Add a car park (Renens, rented, 20 spaces, one yearly pool).
+  - Expect: Saved; error texts in words.
 - **B5-01** · http://localhost:5177/?as=desk-mobility#/offers/yearly-permit
-  - Do: Read every section.
-  - Expect: Kind, process, sites, car parks, eligibility with "n employees · e eligible", form fields, documents, price and calendar, exclusivity, texts FR/EN/DE/IT.
-  - Check: I: "The tiers of this offer are edited on its round": link present?
+  - Do: Read; follow "Edit the tiers on the round".
+  - Expect: Link opens the round; saved rules listed with Add.
 - **B5-02** · http://localhost:5177/?as=desk-mobility#/offers/occasional
-  - Do: Change the day price to 9, quota to 6 days. Save.
-  - Expect: Employee Book screen shows CHF 9 and the new quota.
-- **B5-03** · http://localhost:5177/?as=desk-mobility#/offers
-  - Do: New offer: "Night shift parking", desk review, LHQ garage, eligibility shift work = yes, document shift schedule. Save, open to employees.
-  - Expect: Visible as eligible to shift workers only; a request lands in the inbox as Desk review.
-  - Check: D: eligible count updates as rules change.
-- **B5-04** · http://localhost:5177/?as=desk-mobility#/offers/visitor
-  - Do: Switch "Open to employees" off, Save; check the employee app; switch it back on.
-  - Expect: Offer disappears then returns.
-
-### B6 · Employees: upload and address fixing
-
-
+  - Do: Change the day price to 9, save; check Sofia's Book.
+  - Expect: Applies at once (offer versions are T7, not built): note the risk.
 - **B6-01** · http://localhost:5177/?as=desk-mobility#/employees
-  - Do: Read steps, geocoding quality, segments, staff table; search "Favre"; filter by site and quality; page.
-  - Expect: Counts per quality and segment; table with PT/car ratio and holdings.
-  - Check: F: can the desk open one employee (grants, requests)? Note if no detail exists.
+  - Do: Search, filters, open an employee; press Refresh for the page.
+  - Expect: Formatted dates, requests with outcomes; segment labels with the data rule; refresh result per person (T9).
 - **B6-02** · http://localhost:5177/?as=desk-mobility#/employees
-  - Do: Upload new list: paste the sample CSV below, check the guessed mapping, Check only, then Upload and geocode.
-  - Expect: Line errors, then "3 rows · n added · n updated"; the bad address goes to Addresses to fix.
-  - Check: I: mapping understandable? saved for next time?
+  - Do: Paste the CSV below; Check only; then Upload.
+  - Expect: "Nothing was saved" with a result per line; then "3 rows · 3 added"; E-9003 in Addresses to fix.
   - CSV:
 ```
 id;first_name;last_name;site;department;address;postcode;town;contract_pct
@@ -427,71 +340,64 @@ E-9002;Rita;Test;renens;Sales;Rue du Simplon 5;1020;Renens;80
 E-9003;Hugo;Test;lausanne-hq;IT;Chemin inconnu 99;1099;Nulle-Part;100
 ```
 - **B6-03** · http://localhost:5177/?as=desk-mobility#/employees
-  - Do: Addresses to fix: Fix on map for one row; search, drag the pin, Save location.
-  - Expect: Row leaves the list; "the commute is computed again".
-  - Check: D: does the new commute show (PT/car ratio) right after?
+  - Do: Fix E-9003 on the map.
+  - Expect: Leaves the list; commute computed; saved trips and Pareto forgotten and fetched again.
 
-### B7–B11 · Occupancy, finance, insights, modal split, exports
+### B7 to B11 · Reports and exports
 
 
 - **B7-01** · http://localhost:5177/?as=desk-mobility#/occupancy
-  - Do: Per pool and day or half day grid; change week; today’s gate list; search by plate; export access CSV.
-  - Expect: Granted, booked, released, free per cell; gate list with why (reduced mobility, visitor, booking, carpool, permit).
-  - Check: D: CSV columns, accents, times local.
+  - Do: Grid by full and half day, next week, gate list, plate search; access list XLSX and the CSV link.
+  - Expect: Numbers in every cell; XLSX with arrival and departure, one sheet per car park.
 - **B8-01** · http://localhost:5177/?as=desk-mobility#/finance
-  - Do: Read revenue and cost by month and cost centre; open What if: 20 fewer spaces, price +10, subsidy 60%; payroll CSV for December.
-  - Expect: What-if shows the change in CHF and who is affected.
-  - Check: I: is the what-if result clearly a simulation?
+  - Do: What if: −20 spaces, permit +10, PT subsidy 60 %; payroll XLSX for December.
+  - Expect: Signed results (fees in, subsidies out, net), CO2, who is affected; "301 permits (LHQ 241, Renens 40, P+Rail 20)".
 - **B9-01** · http://localhost:5177/?as=desk-mobility#/insights
-  - Do: Lausanne HQ then Renens; switch layers; open each finder (bad PT, carpool crews, shuttle); Save one finder as a tier rule.
-  - Expect: Map cells, reach shares, finders with counts; saved rule appears in the tier editor and offer rules.
-  - Check: F: where does the saved finder show up?
+  - Do: Finders; carpool corridors; Save a finder as a rule.
+  - Expect: Corridors named by direction and main places; "saved, see Offers" with a link.
 - **B10-01** · http://localhost:5177/?as=desk-mobility#/modal-split
-  - Do: Read allocated vs modelled vs declared, gap, survey coverage; export Scope 3 CSV for 2026.
-  - Expect: Labels translated (not raw keys); CSV rows per mode with km and CO2.
-  - Check: Known: XLSX export not built yet.
-- **B11-01** · All CSVs from B7, B8, B10
-  - Do: Open each in a spreadsheet.
-  - Expect: Separator, UTF-8 accents (é, ü), dates ISO, times local.
+  - Do: Download Scope 3 XLSX and the PDF report.
+  - Expect: XLSX with life-cycle and direct sheets, factors, notes; PDF of 13 pages, 12 sections, headline 872.7 t life cycle and 499.0 t direct on the demo data.
+  - Check: I: read the PDF as a sustainability manager: what is missing?
+- **B11-01** · All XLSX files
+  - Do: Open in a spreadsheet.
+  - Expect: Typed dates and CHF, frozen header with filter, a Notes sheet, no formulas, no duplicates.
 
 ## Part C · across both apps
 
 
 - **C-01** · Every employee screen
   - Do: List every place another employee is named.
-  - Expect: Only carpool partners the person chose. No names on waitlists, releases, gate info.
-  - Check: Privacy rule from Cyprien: employees never see other employees unless opted in.
+  - Expect: Only carpool partners and the invitation sender.
 - **C-02** · Both apps
-  - Do: Switch language to FR, DE, IT on Home, Offers, Inbox, A2, Rounds.
-  - Expect: No raw keys (d.xxx, m.xxx); API sentences translated.
-  - Check: Inbox why/standing and decision sentences come from the API in English or French only.
-- **C-03** · Employee app at 390 × 844, desk at 1280 and 1024
-  - Do: Resize and redo Home, Book, Inbox, A2.
-  - Expect: Nothing cut; tables scroll; buttons reachable.
+  - Do: FR, DE, IT on Home, Offers, Requests, Inbox, A2, Rounds, the pre-publish check.
+  - Expect: No raw keys, no English API texts.
+- **C-03** · Employee 390 px, desk 1280 and 1024
+  - Do: Home, Book, Inbox, A2 with the proof viewer.
+  - Expect: Nothing cut.
 - **C-04** · Both apps with ?mock=1
-  - Do: Open Inbox and Home in mock mode.
-  - Expect: Mock banner; same screens with fixture data.
-  - Check: Note any screen that breaks only in mock.
+  - Do: Inbox, A2, Home, Occupancy exports.
+  - Expect: Same rules as the API; PDF report disabled in mock mode; XLSX works.
+- **C-05** · Run 1 report
+  - Do: For each step id that exists in both runs, write improved, same or worse.
+  - Expect: A "vsRun1" value per step in results.json.
 
-## Known gaps from the code
+## Still open after these PRs
 
-- **Carpool partner cannot confirm**: No screen shows a partner the requests that name them, and no route lists them; only POST /api/me/requests/:id/confirm-carpool exists, called by nothing in the employee app. (apps/parking-api/src/routes/me.ts:300, apps/parking-me/src/screens/)
-- **The decision card ignores the step**: A2 shows Grant, Refuse, Waitlist, Ask for a document for every inbox reason. Proof inside a round: Grant gives a permit outside the round. Spot check: Grant on an already granted subsidy means "receipt OK". Address: nothing to grant, the fix is elsewhere. Partner: Grant marks the partners confirmed for them. (apps/parking-desk/src/screens/RequestDetail.tsx DecisionCard; apps/parking-api/src/routes/desk.ts deskGrant)
-- **Proofs cannot be opened**: Only file names are stored ("the demo store keeps no files"); the desk sees a name and a "to check" pill. (apps/parking-me/src/lib/offers.ts RequestForm.proofs)
-- **Waitlisting marks proofs as valid**: Any decision other than refuse sets ok on unchecked proofs, Waitlist included. (apps/parking-api/src/routes/desk.ts decide)
-- **The request itself is hard to see on A2**: Days, part and period sit inside the Employee card; no quota used/limit, no occupancy of the days, no subsidy amount; the commute table leads even for a bike invoice. (RequestDetail.tsx)
-- **"Other requests" is a bare list**: Offer name, status and date only, no dates asked, outcome sentence or reason. (RequestDetail.tsx History)
-- **Inbox texts are not translated**: "Why" and "Standing" are English strings built by the API. (apps/parking-api/src/routes/desk.ts why(), standing())
-- **Address item that cannot be fixed**: Seed request R-01030 (Jonas, E-0018) says "matched only to the locality" but his address quality is exact, so he is not in "Addresses to fix"; A2 has no link to the fix. (data/demo/seed.json; routes/employees.ts geocode/queue)
-- **Seed quota request on a Saturday**: R-01033 asks for 10, 11 and 12 Dec; 12 Dec 2026 is a Saturday. (data/demo/seed.json)
-- **No shift booking, no half-day release in the UI**: Book offers Full, Morning, Afternoon; releases are always sent as full days. The API supports shift and half-day releases. (apps/parking-me/src/screens/Book.tsx:98, :115)
-- **Pending day not shown on Home**: Home has no "requested" state for a day waiting for the round. (contract CalendarDay / HomeDay)
-- **Visitor bookings vanish for the host**: The calendar filters visitor bookings out; no other place lists them for the employee. (routes/me.ts calendar (mine filter))
-- **Appeal has no attachment and no confirm**: The appeal form sends text only (API takes proofs); Cancel has no confirmation step. (apps/parking-me/src/screens/Requests.tsx)
-- **Late yearly requests**: Asked after the window, they join the waitlist with no tier; check whether the round screen shows them. (routes/me.ts createRequest)
-- **Persona stories out of date**: README towns differ from recorded data (Ines St-Légier, Sofia Poliez-Pittet, Marco Chavannes, Nina Renens). (packages/parking/src/contract/README.md)
-- **Demo controls only on the desk**: Clock and reset live in the desk menu; the employee app has none. Scope 3 export is CSV only. (apps/parking-desk/src/App.tsx Clock)
+- **Slots (shift, half day) per car park**: Book has no shift slot and releases are full days only. (T6, not built)
+- **Offer edits apply at once**: Changing a live offer changes it for everyone; versions are planned. (T7, not built)
+- **Employee address change**: Only the desk moves a pin; the employee cannot ask. (T8, not built)
+- **Survey requirement and targeting**: No mandatory option; shift questions shown to everyone. (T12, not built)
+- **Leavers and joiners**: No seeded cases yet. (T13, not built)
+- **Messages on a request**: Desk and employee cannot write to each other. (T18, not built)
+- **Carpool pricing**: T3 splits the price; the redesign (K0 to K5) has the driver pay the discounted rate with a 30-day grace. (Redesign, pending)
+- **Visitor details**: No plate or arrival time asked for visitors. (not planned yet)
+- **No-PT sentinel**: ptCarRatio 9.99 still numeric in the data; screens should hide it. (contract change left open by T5)
+- **Report language**: PDF report in English with a glossary; FR and DE to follow. (T10 guess)
+- **Bike caps per item**: CHF 300 bike, 600 e-bike taken from the offer text. (T11 guess)
 
 ## results.json
 
-{ "run","commit","dataSource","startedAt","steps":[{"id","result","D","F","I","B","note","shots":[]}],"top5":[] }
+{ "run":"run-2","commit","dataSource","startedAt","steps":[{"id","result","D","F","I","B","note","shots":[],"vsRun1":"better|same|worse|new"}],"top5":[] }
+
+Commit to docs/usability/run-2/{shots,results.json} on your own branch (e.g. claude/usability-run-2).
