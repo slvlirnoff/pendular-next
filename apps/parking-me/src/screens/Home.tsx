@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
-import { formatChf, href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
-import { clock, dayName, heldMode, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HomeMode, type ShownTrip } from '../lib/home.js';
-import { Chip, fmtDay, useAct } from '../lib/ui.js';
+import { formatChf, href, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import type { TripsAnswer } from '@pareto/paths/types';
+import { clock, dayName, heldMode, holdingText, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HoldLine, type HomeMode, type ShownTrip } from '../lib/home.js';
+import { Chip, fmtDay, sayDay, useAct } from '../lib/ui.js';
 
 /**
  * E1: the trip for today or tomorrow that matches what the person holds that day (their space:
@@ -14,14 +15,38 @@ export function Home() {
   const commute = useRoute('GET /api/me/commute', {});
   const company = useRoute('GET /api/company', {});
   const clock = useRoute('GET /api/demo/clock', {});
+  // Kept here, above the reloads: an action on tomorrow stays on tomorrow (A6-01).
+  const [dayIx, setDayIx] = useState(0);
+  const [done, setDone] = useState<string | null>(null);
   return (
-    <Show res={res}>
-      {(h) => (
-        <Show res={company}>
-          {(co) => <HomeBody h={h} co={co} today={clock.state === 'ok' ? clock.data.now.slice(0, 10) : h.days[0]?.date ?? ''} pareto={commute.state === 'ok' ? commute.data.pareto : null} homeEnd={commute.state === 'ok' ? homeEnd(commute.data.employee.home) : null} />}
-        </Show>
-      )}
-    </Show>
+    <>
+      {done ? (
+        <p role="status" className="pd-card me-ok">
+          {done}
+        </p>
+      ) : null}
+      <Show res={res}>
+        {(h) => (
+          <Show res={company}>
+            {(co) => (
+              <HomeBody
+                h={h}
+                co={co}
+                today={clock.state === 'ok' ? clock.data.now.slice(0, 10) : (h.days[0]?.date ?? '')}
+                pareto={commute.state === 'ok' ? commute.data.pareto : null}
+                homeEnd={commute.state === 'ok' ? homeEnd(commute.data.employee.home) : null}
+                dayIx={dayIx}
+                setDayIx={(i) => {
+                  setDone(null);
+                  setDayIx(i);
+                }}
+                onDone={setDone}
+              />
+            )}
+          </Show>
+        )}
+      </Show>
+    </>
   );
 }
 
@@ -29,16 +54,19 @@ function homeEnd(h: { address: string; location?: { lat: number; lon: number } }
   return h.location ? { ...h.location, name: h.address } : null;
 }
 
-function HomeBody({ h, co, today, pareto, homeEnd }: { h: HomeView; co: CompanySetup; today: string; pareto: CompareResult | null; homeEnd: End | null }) {
+function HomeBody({ h, co, today, pareto, homeEnd, dayIx, setDayIx, onDone }: { h: HomeView; co: CompanySetup; today: string; pareto: CompareResult | null; homeEnd: End | null; dayIx: number; setDayIx(i: number): void; onDone(text: string): void }) {
   const { t, lang } = useI18n();
-  const [dayIx, setDayIx] = useState(0);
   const [modes, setModes] = useState<Record<string, HomeMode>>({});
   const day = h.days[Math.min(dayIx, h.days.length - 1)];
+  const trips = useRoute('GET /api/employees/:id/trips', { params: { id: h.employee.id }, query: { date: day?.date ?? today } });
   if (!day) return <p className="pd-k">{t('m.home.noDays')}</p>;
   const held = heldMode(day.holding);
   const mode = modes[day.date] ?? held;
   const site = co.sites.find((s) => s.id === h.employee.siteId);
   const siteEnd: End | null = site ? { ...site.location, name: site.name } : null;
+  const answer = trips.state === 'ok' ? trips.data : null;
+  // A chip says the minutes of the trip shown when tapped, so the two never disagree (S-04).
+  const minutesOf = (m: HomeMode, fallback: number | null) => tripFor(m, day.date, h.arriveBy, answer, pareto)?.durationMin ?? fallback;
   return (
     <>
       <header className="me-head">
@@ -54,19 +82,23 @@ function HomeBody({ h, co, today, pareto, homeEnd }: { h: HomeView; co: CompanyS
           </Chip>
         ))}
       </div>
-      <Holding day={day} co={co} />
+      <Holding day={day} co={co} today={today} />
       <div className="me-row me-scroll" role="group" aria-label={t('m.home.otherWays')}>
         {orderChips(day.chips, held).map((c) => (
           <Chip key={c.mode} on={c.mode === mode} onClick={() => setModes({ ...modes, [day.date]: c.mode })}>
             {c.mode === held ? '★ ' : ''}
             {t(`m.mode.${c.mode}`)}
-            {c.minutes != null ? <span className="me-chip-sub"> {t('m.leg.min', { n: c.minutes })}</span> : null}
+            {minutesOf(c.mode, c.minutes) != null ? <span className="me-chip-sub"> {t('m.leg.min', { n: minutesOf(c.mode, c.minutes)! })}</span> : null}
             {c.priceChf != null ? <span className="me-chip-sub"> · {c.priceChf === 0 ? t('m.chip.included') : formatChf(c.priceChf, lang)}</span> : null}
           </Chip>
         ))}
       </div>
-      <DayTrip key={`${day.date}-${mode}`} employeeId={h.employee.id} day={day} mode={mode} arriveBy={h.arriveBy} pareto={pareto} from={homeEnd} to={siteEnd} />
-      <QuickActions day={day} isToday={day.date <= today} />
+      {trips.state === 'loading' ? (
+        <section className="pd-card pd-k">{t('c.loading')}</section>
+      ) : (
+        <DayTrip key={`${day.date}-${mode}`} day={day} mode={mode} arriveBy={h.arriveBy} answer={answer} pareto={pareto} from={homeEnd} to={siteEnd} />
+      )}
+      <QuickActions day={day} isToday={day.date <= today} co={co} onDone={onDone} />
       <section className="me-grid2">
         <a className="pd-card me-tile" href={href('commute')}>
           <b>{t('m.home.yearTile')}</b>
@@ -82,39 +114,38 @@ function HomeBody({ h, co, today, pareto, homeEnd }: { h: HomeView; co: CompanyS
   );
 }
 
-function Holding({ day, co }: { day: HomeDay; co: CompanySetup }) {
-  const { t } = useI18n();
+function Holding({ day, co, today }: { day: HomeDay; co: CompanySetup; today: string }) {
+  const { t, lang } = useI18n();
   const h = day.holding;
-  const cp = 'carParkId' in h ? co.carParks.find((c) => c.id === h.carParkId)?.name ?? h.carParkId : '';
-  const space = 'space' in h && h.space ? h.space : '';
-  const text =
-    h.kind === 'space' ? t(space ? 'm.hold.space' : 'm.hold.spaceNoNumber', { space, carPark: cp })
-    : h.kind === 'booking' ? t('m.hold.booking', { space: space || '–', carPark: cp })
-    : h.kind === 'released' ? t('m.hold.released')
-    : h.kind === 'ptSubsidy' ? t('m.hold.ptSubsidy')
-    : t('m.hold.none');
-  const strong = h.kind === 'space' || h.kind === 'booking';
+  const cp = 'carParkId' in h ? (co.carParks.find((c) => c.id === h.carParkId)?.name ?? h.carParkId) : '';
+  const st = co.company.settings;
+  const x = holdingText(day, today, st, cp);
+  const say = (l: HoldLine) => t(l.key, { ...l.params, ...(typeof l.params.chf === 'number' ? { chf: formatChf(l.params.chf, lang) } : {}), ...Object.fromEntries((l.dates ?? []).map((d, i) => [`d${i}`, sayDay(d, lang)])) });
   return (
-    <section className={`pd-card me-status${strong ? ' on' : ''}`}>
-      <span>{text}</span>
-      <span className="pd-pill" style={{ background: strong ? 'var(--accent-tint)' : 'var(--bg-alt)', color: strong ? 'var(--accent)' : 'var(--text-muted)' }}>
-        {t(`m.holding.${h.kind}`)}
+    <section className={`pd-card me-status${x.strong ? ' on' : ''}`}>
+      <span>
+        {say(x.main)}
+        {x.sub.map((l) => (
+          <span key={l.key} className="me-status-sub">
+            {say(l)}
+          </span>
+        ))}
+      </span>
+      <span className="pd-pill" style={{ background: x.strong ? 'var(--accent-tint)' : 'var(--bg-alt)', color: x.strong ? 'var(--accent)' : 'var(--text-muted)' }}>
+        {t(`m.holding.${x.pill}`)}
       </span>
     </section>
   );
 }
 
-function DayTrip({ employeeId, day, mode, arriveBy, pareto, from, to }: { employeeId: string; day: HomeDay; mode: HomeMode; arriveBy: string; pareto: CompareResult | null; from: End | null; to: End | null }) {
+function DayTrip({ day, mode, arriveBy, answer, pareto, from, to }: { day: HomeDay; mode: HomeMode; arriveBy: string; answer: TripsAnswer | null; pareto: CompareResult | null; from: End | null; to: End | null }) {
   const { t, lang } = useI18n();
-  const res = useRoute('GET /api/employees/:id/trips', { params: { id: employeeId }, query: { date: day.date } });
-  if (res.state === 'loading') return <section className="pd-card pd-k">{t('c.loading')}</section>;
-  const answer = res.state === 'ok' ? res.data : null;
   const trip = tripFor(mode, day.date, arriveBy, answer, pareto);
   const note = matchNote(mode, day);
   const paths = from && to && pathsLinks(mode) ? pathsHref(lang, from, to, day.date, arriveBy, mode) : null;
   return (
     <section className="pd-card me-trip" aria-live="polite">
-      {trip ? <TripView trip={trip} arriveBy={arriveBy} /> : <p className="pd-k">{t('m.trip.none')}</p>}
+      {trip ? <TripView trip={trip} arriveBy={arriveBy} names={{ ...(from ? { home: from.name } : {}), ...(to ? { site: to.name } : {}) }} /> : <p className="pd-k">{t('m.trip.none')}</p>}
       <div className="me-trip-note">{t(note.key, { ...note.params, chf: typeof note.params.chf === 'number' ? formatChf(note.params.chf, lang) : '' })}</div>
       <div className="me-trip-foot">
         <span className="pd-k">{trip?.source === 'pareto' ? t('m.trip.fromPareto') : t('m.trip.fromPaths')}</span>
@@ -128,9 +159,9 @@ function DayTrip({ employeeId, day, mode, arriveBy, pareto, from, to }: { employ
   );
 }
 
-function TripView({ trip, arriveBy }: { trip: ShownTrip; arriveBy: string }) {
+function TripView({ trip, arriveBy, names }: { trip: ShownTrip; arriveBy: string; names: { home?: string; site?: string } }) {
   const { t } = useI18n();
-  const rows = legRows(trip, arriveBy);
+  const rows = legRows(trip, arriveBy, names);
   return (
     <>
       <div className="me-trip-head">
@@ -159,21 +190,39 @@ function TripView({ trip, arriveBy }: { trip: ShownTrip; arriveBy: string }) {
   );
 }
 
-/** Release today's or tomorrow's space, take a release back, book the day (not today: its round ran yesterday), or cancel a booking. */
-function QuickActions({ day, isToday }: { day: HomeDay; isToday: boolean }) {
+/**
+ * Release today's or tomorrow's space, take a release back, book the day (not today: its round ran
+ * yesterday), or cancel a booking or a day asked (after a confirm). Each says what happened.
+ */
+function QuickActions({ day, isToday, co, onDone }: { day: HomeDay; isToday: boolean; co: CompanySetup; onDone(text: string): void }) {
   const { t, lang } = useI18n();
   const { busy, error, run } = useAct();
+  const [confirming, setConfirming] = useState(false);
   const h = day.holding;
   const when = fmtDay(day.date, lang);
+  const st = co.company.settings;
+  const credit = formatChf(st.releaseCreditChf, lang);
+  const cancellable = h.kind === 'booking' || h.kind === 'requested' || h.kind === 'waitlisted';
+  const cancel = () =>
+    void run(
+      (c) =>
+        h.kind === 'booking' || ((h.kind === 'requested' || h.kind === 'waitlisted') && h.bookingId)
+          ? c.call('DELETE /api/me/bookings/:id', { params: { id: (h as { bookingId: string }).bookingId } })
+          : c.call('POST /api/me/requests/:id/cancel', { params: { id: (h as { requestId: string }).requestId } }),
+      () => {
+        setConfirming(false);
+        onDone(t(h.kind === 'booking' ? 'm.done.cancelBooking' : 'm.done.cancelAsk', { day: when }));
+      },
+    );
   return (
     <section className="me-actions">
       {day.actions.includes('release') ? (
-        <button className="pd-btn" disabled={busy} onClick={() => run((c) => c.call('POST /api/me/releases', { body: { dates: [day.date], part: 'full' } }))}>
+        <button className="pd-btn" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/releases', { body: { dates: [day.date], part: 'full' } }), () => onDone(t(st.releaseCreditOnlyWhenRebooked ? 'm.done.releaseIfRebooked' : 'm.done.release', { day: when, chf: credit })))}>
           {t('m.act.release', { day: when })}
         </button>
       ) : null}
       {day.actions.includes('undoRelease') && h.kind === 'released' ? (
-        <button className="pd-btn" disabled={busy} onClick={() => run((c) => c.call('DELETE /api/me/releases/:id', { params: { id: h.releaseId } }))}>
+        <button className="pd-btn" disabled={busy} onClick={() => void run((c) => c.call('DELETE /api/me/releases/:id', { params: { id: h.releaseId } }), () => onDone(t('m.done.undoRelease', { day: when })))}>
           {t('m.act.undoRelease')}
         </button>
       ) : null}
@@ -182,10 +231,24 @@ function QuickActions({ day, isToday }: { day: HomeDay; isToday: boolean }) {
           {t('m.act.book', { day: when })}
         </a>
       ) : null}
-      {day.actions.includes('cancelBooking') && h.kind === 'booking' ? (
-        <button className="pd-btn" disabled={busy} onClick={() => run((c) => c.call('DELETE /api/me/bookings/:id', { params: { id: h.bookingId } }))}>
-          {t('m.act.cancelBooking')}
-        </button>
+      {day.actions.includes('cancelBooking') && cancellable ? (
+        confirming ? (
+          <span className="me-confirm" role="alertdialog" aria-label={t('m.rq.confirmTitle')}>
+            <span>{t(h.kind === 'booking' ? 'm.act.confirmCancelBooking' : 'm.act.confirmCancelAsk', { day: when })}</span>
+            <span className="me-row">
+              <button className="pd-btn danger" disabled={busy} onClick={cancel}>
+                {t(h.kind === 'booking' ? 'm.rq.yesCancelBooking' : 'm.rq.yesCancel')}
+              </button>
+              <button className="pd-btn" disabled={busy} onClick={() => setConfirming(false)}>
+                {t('m.rq.keep')}
+              </button>
+            </span>
+          </span>
+        ) : (
+          <button className="pd-btn" disabled={busy} onClick={() => setConfirming(true)}>
+            {t(h.kind === 'booking' ? 'm.act.cancelBooking' : 'm.act.cancelAsk')}
+          </button>
+        )
       ) : null}
       <a className="pd-btn" href={href('book', 'release')}>
         {t('m.act.otherDays')}

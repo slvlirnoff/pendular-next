@@ -27,7 +27,7 @@ export function weeks(days: CalendarDay[]): (CalendarDay | null)[][] {
   return out;
 }
 
-export type DayLook = 'past' | 'closed' | 'mine' | 'released' | 'booked' | 'free' | 'waitlist' | 'none' | 'selected';
+export type DayLook = 'past' | 'closed' | 'mine' | 'released' | 'booked' | 'asked' | 'free' | 'waitlist' | 'none' | 'selected';
 
 export interface DayCell {
   look: DayLook;
@@ -51,6 +51,9 @@ export function dayCell(d: CalendarDay, mode: BookMode, today: string, selected:
     return { look: 'none', pickable: false, tag: { key: 'm.cal.noSpace' } };
   }
   if (d.mine.state === 'booked') return { look: 'booked', pickable: true, tag: { key: 'm.cal.booked' } };
+  // Asked and not decided yet, or on the day's waitlist (T4): never shown as booked; tap to cancel.
+  if (d.mine.state === 'requested') return { look: 'asked', pickable: true, tag: { key: 'm.cal.asked' } };
+  if (d.mine.state === 'waitlisted') return { look: 'waitlist', pickable: true, tag: d.mine.position ? { key: 'm.cal.waitlistPos', params: { n: d.mine.position } } : { key: 'm.cal.onWaitlist' } };
   if (d.mine.state === 'mySpace') return { look: 'mine', pickable: false, tag: { key: 'm.cal.mySpace' } };
   if (d.date === today) return { look: 'past', pickable: false, tag: { key: 'm.cal.roundRan' } };
   if (selected) return { look: 'selected', pickable: true, tag: { key: 'm.cal.toBook' } };
@@ -66,7 +69,21 @@ export function groupSelection(sel: string[], byDate: Map<string, CalendarDay>, 
   const st = (d: string) => byDate.get(d)?.mine.state;
   return mode === 'release'
     ? { release: sel.filter((d) => st(d) === 'mySpace'), undo: sel.filter((d) => st(d) === 'released'), book: [] as string[], cancel: [] as string[] }
-    : { release: [] as string[], undo: [] as string[], book: sel.filter((d) => st(d) === 'none' || st(d) === 'released'), cancel: sel.filter((d) => st(d) === 'booked') };
+    : { release: [] as string[], undo: [] as string[], book: sel.filter((d) => st(d) === 'none' || st(d) === 'released'), cancel: sel.filter((d) => CANCELLABLE.has(st(d) ?? '')) };
+}
+
+/** Days of mine that a tap in book mode cancels: booked, asked, or waiting on the waitlist. */
+export const CANCELLABLE = new Set(['booked', 'requested', 'waitlisted']);
+
+/** What the save button says: what the selection does when it does one thing, else "Save". */
+export function saveLabel(sets: ReturnType<typeof groupSelection>): { key: string; n: number } {
+  const n = sets.release.length + sets.undo.length + sets.book.length + sets.cancel.length;
+  const kinds = [sets.release, sets.undo, sets.book, sets.cancel].filter((x) => x.length).length;
+  if (kinds !== 1) return { key: 'm.book.save', n };
+  if (sets.cancel.length) return { key: n === 1 ? 'm.book.saveCancel1' : 'm.book.saveCancel', n };
+  if (sets.book.length) return { key: n === 1 ? 'm.book.saveBook1' : 'm.book.saveBook', n };
+  if (sets.release.length) return { key: n === 1 ? 'm.book.saveRelease1' : 'm.book.saveRelease', n };
+  return { key: n === 1 ? 'm.book.saveUndo1' : 'm.book.saveUndo', n };
 }
 
 /** Toggle a date in a selection, keeping it sorted. */

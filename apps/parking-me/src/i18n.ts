@@ -1,4 +1,5 @@
 import type { Dicts } from '@pareto/parking-ui';
+import { STATUS_DICTS } from './i18n-status.js';
 
 /**
  * The employee front's words. Keys: m.tab.* tabs, m.<screen>.* screens, m.leg.* trip lines,
@@ -13,13 +14,13 @@ const en = {
   'm.holding.space': 'Your space', 'm.holding.released': 'Released', 'm.holding.booking': 'Booked', 'm.holding.ptSubsidy': 'PT pass', 'm.holding.none': 'No space',
   'm.hold.space': 'Your space: {space}, {carPark}.', 'm.hold.spaceNoNumber': 'Your space in {carPark}.', 'm.hold.booking': 'Space {space} booked, {carPark}.', 'm.hold.released': 'You released your space for this day. It goes to a colleague in the round.', 'm.hold.ptSubsidy': 'Your PT pass is subsidised.', 'm.hold.none': 'No parking space this day.',
   'm.home.day': 'Day', 'm.home.otherWays': 'Other ways to go', 'm.home.noDays': 'No working day to show.', 'm.home.yearTile': 'My commute, per year', 'm.home.yearTileSub': 'cost, time and CO2 by option', 'm.home.surveySub': 'tell us how you travel', 'm.home.credit': 'Routes and live data by Paths. Yearly figures by Pareto.',
-  'm.mode.car': 'Car', 'm.mode.pt': 'Bus and train', 'm.mode.parkRide': 'Park and Ride', 'm.mode.ebike': 'E-bike', 'm.mode.bike': 'Bike',
+  'm.mode.car': 'Car', 'm.mode.pt': 'Public transport', 'm.mode.parkRide': 'Park and Ride', 'm.mode.ebike': 'E-bike', 'm.mode.bike': 'Bike',
   'm.chip.included': 'included',
   'm.leg.min': '{n} min', 'm.leg.km': '{n} km', 'm.leg.platform': 'platform {p}', 'm.leg.occ.low': 'low occupancy', 'm.leg.occ.medium': 'medium occupancy', 'm.leg.occ.high': 'high occupancy',
   'm.leg.ride': '{mode} {line} to {to}', 'm.leg.walk': 'Walk to {to}', 'm.leg.drive': 'Drive to {to}', 'm.leg.cycle': 'Ride to {to}', 'm.leg.arrive': 'Arrive at {to}', 'm.leg.neededBy': 'needed by {time}', 'm.leg.delay': '+{n} min', 'm.leg.cancelled': 'Cancelled',
   'm.legMode.rail': 'Train', 'm.legMode.bus': 'Bus', 'm.legMode.tram': 'Tram', 'm.legMode.metro': 'Metro', 'm.legMode.boat': 'Boat', 'm.legMode.funicular': 'Funicular', 'm.legMode.cableway': 'Cable car',
   'm.trip.change': '{n} change', 'm.trip.changes': '{n} changes', 'm.trip.none': 'No trip recorded for this way on this day.', 'm.trip.fromPaths': "This day's trip, by Paths", 'm.trip.fromPareto': 'Typical trip, by Pareto', 'm.trip.openPaths': 'Open in Paths',
-  'm.note.space': 'Matches this day: your space {space}. The plate opens the barrier.', 'm.note.booking': 'Matches this day: your booked space {space}.', 'm.note.released': 'Matches this day: you released your space.', 'm.note.ptSubsidy': 'Matches this day: your subsidised pass covers this trip.', 'm.note.none': 'Matches this day: no parking space, so bus and train.',
+  'm.note.space': 'Matches this day: your space {space}. The plate opens the barrier.', 'm.note.booking': 'Matches this day: your booked space {space}.', 'm.note.released': 'Matches this day: you released your space.', 'm.note.ptSubsidy': 'Matches this day: your subsidised pass covers this trip.', 'm.note.none': 'Matches this day: no parking space, so public transport.',
   'm.note.carReleased': 'You released your space: parking would cost {chf} if a space is free.', 'm.note.carNone': 'Parking costs {chf} a day if you book a space before the round.', 'm.note.ptWithSpace': 'Your space would stay empty unless you release it.', 'm.note.pt': 'Not covered by a pass: buy a ticket.', 'm.note.parkRide': 'Park and Ride: {chf} a day, plus the train.', 'm.note.parkRideNoPrice': 'Leave the car at the station, then the train.', 'm.note.bike': 'Free. Showers and secure bike parking on site.',
   'm.act.release': 'Release {day}', 'm.act.undoRelease': 'Take my space back', 'm.act.book': 'Book {day}', 'm.act.cancelBooking': 'Cancel the booking', 'm.act.otherDays': 'Other days',
   'm.commute.title': 'My commute', 'm.commute.to': 'Home to {site} · arrive by {time}', 'm.commute.from': 'From {address}', 'm.commute.compareBy': 'Compare by', 'm.commute.by.minutes': 'Time', 'm.commute.by.yearlyChf': 'Cost', 'm.commute.by.co2Kg': 'CO2',
@@ -83,7 +84,7 @@ const fr: Record<MeKey, string> = {
   'm.holding.space': 'Votre place', 'm.holding.released': 'Libérée', 'm.holding.booking': 'Réservée', 'm.holding.ptSubsidy': 'Abonnement TP', 'm.holding.none': 'Pas de place',
   'm.hold.space': 'Votre place : {space}, {carPark}.', 'm.hold.spaceNoNumber': 'Votre place au {carPark}.', 'm.hold.booking': 'Place {space} réservée, {carPark}.', 'm.hold.released': 'Vous avez libéré votre place ce jour-là. Elle va à un·e collègue lors de l’attribution.', 'm.hold.ptSubsidy': 'Votre abonnement TP est subventionné.', 'm.hold.none': 'Pas de place de parc ce jour-là.',
   'm.home.day': 'Jour', 'm.home.otherWays': 'Autres façons d’y aller', 'm.home.noDays': 'Aucun jour ouvré à afficher.', 'm.home.yearTile': 'Mon trajet, par année', 'm.home.yearTileSub': 'coût, temps et CO2 par option', 'm.home.surveySub': 'dites-nous comment vous venez', 'm.home.credit': 'Itinéraires et temps réel par Paths. Chiffres annuels par Pareto.',
-  'm.mode.car': 'Voiture', 'm.mode.pt': 'Bus et train', 'm.mode.parkRide': 'P+R', 'm.mode.ebike': 'Vélo électrique', 'm.mode.bike': 'Vélo',
+  'm.mode.car': 'Voiture', 'm.mode.pt': 'Transports publics', 'm.mode.parkRide': 'P+R', 'm.mode.ebike': 'Vélo électrique', 'm.mode.bike': 'Vélo',
   'm.chip.included': 'inclus',
   'm.leg.min': '{n} min', 'm.leg.km': '{n} km', 'm.leg.platform': 'voie {p}', 'm.leg.occ.low': 'peu occupé', 'm.leg.occ.medium': 'moyennement occupé', 'm.leg.occ.high': 'très occupé',
   'm.leg.ride': '{mode} {line} jusqu’à {to}', 'm.leg.walk': 'À pied jusqu’à {to}', 'm.leg.drive': 'En voiture jusqu’à {to}', 'm.leg.cycle': 'À vélo jusqu’à {to}', 'm.leg.arrive': 'Arrivée à {to}', 'm.leg.neededBy': 'attendu·e avant {time}', 'm.leg.delay': '+{n} min', 'm.leg.cancelled': 'Supprimé',
@@ -151,7 +152,7 @@ const de: Record<MeKey, string> = {
   'm.holding.space': 'Ihr Platz', 'm.holding.released': 'Freigegeben', 'm.holding.booking': 'Gebucht', 'm.holding.ptSubsidy': 'ÖV-Abo', 'm.holding.none': 'Kein Platz',
   'm.hold.space': 'Ihr Platz: {space}, {carPark}.', 'm.hold.spaceNoNumber': 'Ihr Platz in {carPark}.', 'm.hold.booking': 'Platz {space} gebucht, {carPark}.', 'm.hold.released': 'Sie haben Ihren Platz für diesen Tag freigegeben. Er geht in der Zuteilung an Kolleginnen oder Kollegen.', 'm.hold.ptSubsidy': 'Ihr ÖV-Abo wird unterstützt.', 'm.hold.none': 'An diesem Tag kein Parkplatz.',
   'm.home.day': 'Tag', 'm.home.otherWays': 'Andere Wege', 'm.home.noDays': 'Kein Arbeitstag anzuzeigen.', 'm.home.yearTile': 'Mein Arbeitsweg pro Jahr', 'm.home.yearTileSub': 'Kosten, Zeit und CO2 je Option', 'm.home.surveySub': 'sagen Sie uns, wie Sie kommen', 'm.home.credit': 'Verbindungen und Echtzeit von Paths. Jahreszahlen von Pareto.',
-  'm.mode.car': 'Auto', 'm.mode.pt': 'Bus und Bahn', 'm.mode.parkRide': 'P+R', 'm.mode.ebike': 'E-Bike', 'm.mode.bike': 'Velo',
+  'm.mode.car': 'Auto', 'm.mode.pt': 'ÖV', 'm.mode.parkRide': 'P+R', 'm.mode.ebike': 'E-Bike', 'm.mode.bike': 'Velo',
   'm.chip.included': 'inbegriffen',
   'm.leg.min': '{n} Min.', 'm.leg.km': '{n} km', 'm.leg.platform': 'Gleis {p}', 'm.leg.occ.low': 'wenig besetzt', 'm.leg.occ.medium': 'mittel besetzt', 'm.leg.occ.high': 'stark besetzt',
   'm.leg.ride': '{mode} {line} nach {to}', 'm.leg.walk': 'Zu Fuss nach {to}', 'm.leg.drive': 'Mit dem Auto nach {to}', 'm.leg.cycle': 'Mit dem Velo nach {to}', 'm.leg.arrive': 'Ankunft {to}', 'm.leg.neededBy': 'erwartet bis {time}', 'm.leg.delay': '+{n} Min.', 'm.leg.cancelled': 'Fällt aus',
@@ -219,7 +220,7 @@ const it: Record<MeKey, string> = {
   'm.holding.space': 'Il suo posto', 'm.holding.released': 'Liberato', 'm.holding.booking': 'Prenotato', 'm.holding.ptSubsidy': 'Abbonamento TP', 'm.holding.none': 'Nessun posto',
   'm.hold.space': 'Il suo posto: {space}, {carPark}.', 'm.hold.spaceNoNumber': 'Il suo posto in {carPark}.', 'm.hold.booking': 'Posto {space} prenotato, {carPark}.', 'm.hold.released': 'Ha liberato il suo posto per questo giorno. Va a un collega nell’assegnazione.', 'm.hold.ptSubsidy': 'Il suo abbonamento TP è sussidiato.', 'm.hold.none': 'Nessun posteggio questo giorno.',
   'm.home.day': 'Giorno', 'm.home.otherWays': 'Altri modi di andare', 'm.home.noDays': 'Nessun giorno lavorativo da mostrare.', 'm.home.yearTile': 'Il mio tragitto, all’anno', 'm.home.yearTileSub': 'costo, tempo e CO2 per opzione', 'm.home.surveySub': 'ci dica come viene', 'm.home.credit': 'Itinerari e tempo reale da Paths. Cifre annuali da Pareto.',
-  'm.mode.car': 'Auto', 'm.mode.pt': 'Bus e treno', 'm.mode.parkRide': 'P+R', 'm.mode.ebike': 'E-bike', 'm.mode.bike': 'Bici',
+  'm.mode.car': 'Auto', 'm.mode.pt': 'Trasporti pubblici', 'm.mode.parkRide': 'P+R', 'm.mode.ebike': 'E-bike', 'm.mode.bike': 'Bici',
   'm.chip.included': 'incluso',
   'm.leg.min': '{n} min', 'm.leg.km': '{n} km', 'm.leg.platform': 'binario {p}', 'm.leg.occ.low': 'poco occupato', 'm.leg.occ.medium': 'mediamente occupato', 'm.leg.occ.high': 'molto occupato',
   'm.leg.ride': '{mode} {line} fino a {to}', 'm.leg.walk': 'A piedi fino a {to}', 'm.leg.drive': 'In auto fino a {to}', 'm.leg.cycle': 'In bici fino a {to}', 'm.leg.arrive': 'Arrivo a {to}', 'm.leg.neededBy': 'atteso entro le {time}', 'm.leg.delay': '+{n} min', 'm.leg.cancelled': 'Soppresso',
@@ -279,4 +280,4 @@ const it: Record<MeKey, string> = {
   'm.barrier.time': 'Tempo di viaggio', 'm.barrier.children': 'Figli', 'm.barrier.schedule': 'Orari di lavoro', 'm.barrier.comfort': 'Comfort', 'm.barrier.cost': 'Costo', 'm.barrier.health': 'Salute', 'm.barrier.weather': 'Meteo', 'm.barrier.other': 'Altro',
 };
 
-export const DICTS: Dicts = { fr, en, de, it };
+export const DICTS: Dicts = { fr: { ...fr, ...STATUS_DICTS.fr }, en: { ...en, ...STATUS_DICTS.en }, de: { ...de, ...STATUS_DICTS.de }, it: { ...it, ...STATUS_DICTS.it } };
