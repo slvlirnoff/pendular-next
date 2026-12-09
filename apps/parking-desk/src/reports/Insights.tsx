@@ -92,7 +92,7 @@ function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Si
             <div className="rp-grid3">
               <Carpool v={v} settings={settings} />
               <Shuttles v={v} settings={settings} />
-              <Reach v={v} k={k} />
+              <Reach v={v} />
             </div>
           </>
         );
@@ -222,10 +222,9 @@ function Shuttles({ v, settings }: { v: InsightsView; settings: CompanySettings 
   );
 }
 
-function Reach({ v, k }: { v: InsightsView; k: number }) {
+function Reach({ v }: { v: InsightsView }) {
   const { t } = useRt();
-  const shown = v.ptCarRatioByDepartment.filter((d) => d.people >= k).sort((a, b) => b.ratio - a.ratio);
-  const hidden = v.ptCarRatioByDepartment.length - shown.length;
+  const shown = [...v.ptCarRatioByDepartment].sort((a, b) => b.ratio - a.ratio);
   const max = Math.max(2, ...shown.map((d) => d.ratio));
   return (
     <section className="pd-card rp-list">
@@ -262,7 +261,6 @@ function Reach({ v, k }: { v: InsightsView; k: number }) {
           </div>
         ))}
       </div>
-      {hidden ? <span className="pd-k">{t('r.ins.ratioHidden', { n: hidden, k })}</span> : null}
     </section>
   );
 }
