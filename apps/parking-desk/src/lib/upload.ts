@@ -21,3 +21,72 @@ export function guessColumn(header: string): UploadColumn {
   ];
   return table.find(([re]) => re.test(h))?.[1] ?? 'ignore';
 }
+
+/** Columns the API needs mapped before it reads any line. */
+export const NEEDED_COLUMNS: UploadColumn[] = ['id', 'site', 'address', 'town'];
+
+export interface UploadLine {
+  /** Line in the file, the header being line 1 (as the API counts). */
+  line: number;
+  id: string;
+  name: string;
+  outcome: 'added' | 'updated' | 'error';
+  message?: string;
+}
+
+/** Splits a CSV the way the API does: `;` or `,` (whichever the header has more of), quotes allowed. */
+export function splitCsv(text: string): string[][] {
+  const first = text.split(/\r?\n/, 1)[0] ?? '';
+  const sep = (first.match(/;/g)?.length ?? 0) >= (first.match(/,/g)?.length ?? 0) ? ';' : ',';
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === sep) {
+      row.push(cur);
+      cur = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur);
+      rows.push(row);
+      row = [];
+      cur = '';
+    } else cur += ch;
+  }
+  if (cur || row.length) {
+    row.push(cur);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((c) => c.trim()));
+}
+
+/**
+ * One result per data line of an upload: the API's error for that line, else added or updated
+ * (an id the staff list already has is an update).
+ */
+export function uploadLines(csv: string, mapping: Record<string, UploadColumn>, errors: { line: number; message: string }[], known: (id: string) => boolean): UploadLine[] {
+  const table = splitCsv(csv);
+  const head = table[0] ?? [];
+  const col = (row: string[], c: UploadColumn) => {
+    const i = head.findIndex((h) => mapping[h] === c);
+    return i < 0 ? '' : (row[i] ?? '').trim();
+  };
+  if (errors.some((e) => e.line <= 1)) return [];
+  return table.slice(1).map((row, i) => {
+    const line = i + 2;
+    const id = col(row, 'id');
+    const name = [col(row, 'firstName'), col(row, 'lastName')].filter(Boolean).join(' ');
+    const err = errors.find((e) => e.line === line);
+    if (err) return { line, id, name, outcome: 'error', message: err.message };
+    return { line, id, name, outcome: known(id) ? 'updated' : 'added' };
+  });
+}

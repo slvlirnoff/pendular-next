@@ -8,6 +8,7 @@
  * running in the browser on the memory store.
  */
 import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
+import { MAX_PROOF_BYTES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, toBase64, withSampleFile } from '../proofs.js';
 import type {
   AddressChangeRequest,
   Booking,
@@ -30,6 +31,7 @@ import type {
   Round,
   RuleField,
   Segment,
+  TextRef,
 } from '../types.js';
 import type {
   CalendarDay,
@@ -51,12 +53,13 @@ import type {
   StoredFile,
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
-import { ACTIONS_NEEDING_REASON, askedOf, countGroups, expectedActions, groupsOf, standingText, whatToCheck, whyText } from './deskTask.js';
+import { actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { crewShares } from '../engine/common.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { binaryType, matchRoute, type RouteKey } from './routes.js';
+import { homeLabel, nameTripEnds } from '../trips.js';
 import { buildReportData } from '../report/data.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollRow } from '../report/workbooks.js';
 
@@ -161,6 +164,15 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     offerById.clear();
     for (const o of company.offers) offerById.set(o.id, o);
     state = clone(fx.seed);
+    // T11: seeded proofs open a sample PDF; in mock mode the file is a data: URL, there is no server.
+    const sampleUrl = (r: ParkingRequest) => (p: Proof) => {
+      const e = empById.get(r.employeeId);
+      return e ? withSampleFile(p, () => `data:application/pdf;base64,${toBase64(samplePdf({ proof: p, employee: e, ...(r.period ? { period: r.period } : {}) }))}`) : p;
+    };
+    for (const r of state.requests) {
+      r.proofs = r.proofs.map(sampleUrl(r));
+      if (r.appeal) r.appeal.proofs = r.appeal.proofs.map(sampleUrl(r));
+    }
     addressChanges = clone(fx.seed.addressChanges ?? []);
     files = [];
     now = `${company.demoToday}T10:00:00+01:00`;
@@ -273,50 +285,57 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       default: return 'Needs a decision';
     }
   };
-  const standing = (r: ParkingRequest): string => {
-    if (r.placement) return r.placement.tierId ? `tier ${r.placement.tierId.slice(1, 2)}, rank ${r.placement.rank}` : `waitlist ${r.placement.rank}`;
-    const o = offerById.get(r.offerId)!;
-    return o.process === 'instant' ? 'instant' : o.process === 'firstCome' ? 'first come' : 'pending';
-  };
-
   const inboxItem = (r: ParkingRequest): InboxItem => {
     const e = empById.get(r.employeeId)!;
     const o = offerById.get(r.offerId)!;
-    const w = why(r);
-    const st = standing(r);
-    const place = r.placement ? (r.placement.tierId ? { tier: Number(r.placement.tierId.slice(1, 2)) || 0, rank: r.placement.rank } : { rank: r.placement.rank, waitlist: true }) : undefined;
+    const place = placeOf(r, r.roundId ? state.rounds.find((x) => x.id === r.roundId) : undefined);
     return {
       requestId: r.id,
       employee: { id: e.id, name: nameOf(e), department: e.department, siteId: e.siteId },
       offer: { id: r.offerId, name: o.name },
       reasons: r.inbox,
-      why: w,
-      standing: st,
-      whyText: whyText(r, w),
-      standingText: standingText(r, o, st, place),
+      whyText: whyText(r, why(r)),
+      standingText: standingText(r, o, '', place),
       ...(r.dueOn ? { dueOn: r.dueOn } : {}),
       expectedActions: expectedActions(r.inbox),
       whatToCheck: whatToCheck(r.inbox),
-      asked: askedOf(r, o, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id)),
+      asked: askedOf(r, o, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id), amountOf(r, o)),
       groups: groupsOf(r.inbox),
     };
   };
+  const amountOf = (r: ParkingRequest, o: Offer): number | undefined => {
+    const cp = r.carParkId ?? o.carParkIds[0];
+    const price = o.price ? (cp ? o.price.byCarPark?.[cp] : undefined) ?? o.price.chf : undefined;
+    const proof = r.proofs.find((p) => p.amountChf !== undefined)?.amountChf;
+    const subsidy = o.subsidy ? (o.subsidy.fixedChf ?? (proof !== undefined && o.subsidy.capChf !== undefined ? Math.min(proof, o.subsidy.capChf) : o.subsidy.capChf)) : undefined;
+    return proof ?? subsidy ?? price;
+  };
+  const appealCapacity = (r: ParkingRequest) => {
+    const o = offerById.get(r.offerId)!;
+    const carParkId = r.carParkId ?? r.placement?.carParkId ?? o.carParkIds[0];
+    const on = r.period?.from && r.period.from > today() ? r.period.from : today();
+    const waitlistLength = state.requests.filter((x) => x.status === 'waitlisted' && x.id !== r.id && (r.roundId ? x.roundId === r.roundId : x.offerId === r.offerId)).length;
+    return { reserveFree: reserveFree(company.pools, state.grants, on, carParkId).free, ...(carParkId ? { carParkId } : {}), waitlistLength };
+  };
+  const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || b.status === 'requested')).length;
   const deskTask = (r: ParkingRequest): DeskTask | undefined => {
     if (!r.inbox.length) return undefined;
     const i = inboxItem(r);
-    const yearly = state.rounds.find((x) => x.id === r.roundId);
+    const o = offerById.get(r.offerId)!;
     return {
       reasons: i.reasons,
       whyText: i.whyText,
       expectedActions: i.expectedActions,
       whatToCheck: i.whatToCheck,
       asked: i.asked,
-      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: r.dates.map((d) => ({ date: d, used: 0, limit: offerById.get('occasional')?.quota?.perMonth ?? 0, free: occupancyCells(r.carParkId ?? 'lhq-garage', d, d).filter((x) => x.poolId.endsWith('occasional')).reduce((a, x) => a + x.free, 0) })) } : {}),
-      ...(r.inbox.includes('appeal') ? { appealCapacity: { reserveFree: company.pools.filter((p) => p.category === 'reserve').reduce((a, p) => a + p.spaces, 0), waitlistLength: yearly?.result?.waitlist.length ?? 0 } } : {}),
+      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: r.dates.map((d) => ({ date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: o.quota?.perMonth ?? offerById.get('occasional')?.quota?.perMonth ?? 0, free: (r.carParkId ? [r.carParkId] : o.carParkIds).reduce((a, cp) => a + occupancyCells(cp, d, d).filter((x) => x.poolId.endsWith('occasional')).reduce((b, x) => b + x.free, 0), 0) })) } : {}),
+      ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(r) } : {}),
     };
   };
-  const proofOf = (p: ProofInput, i: number): Proof => {
-    const f = p.fileId ? files.find((x) => x.fileId === p.fileId) : undefined;
+  const proofOf = (ownerId: string) => (p: ProofInput, i: number): Proof => {
+    // As the API: a request may only use the caller's own uploads (ids are F-<employee>-…).
+    const f = p.fileId?.startsWith(`F-${ownerId}-`) ? files.find((x) => x.fileId === p.fileId) : undefined;
+    if (p.fileId && !f) throw new HttpError(400, 'badRequest', `File ${p.fileId} is not one of your uploads`);
     return { id: `${nid('P')}-${i}`, kind: p.kind, fileName: p.fileName, uploadedAt: now, ...(f ? { fileId: f.fileId, fileUrl: f.fileUrl, mimeType: f.mimeType } : {}), ...(p.amountChf !== undefined ? { amountChf: p.amountChf } : {}), ...(p.documentDate ? { documentDate: p.documentDate } : {}), ...(p.item ? { item: p.item } : {}), ...(p.coversPeriod ? { coversPeriod: p.coversPeriod } : {}) };
   };
   // --- carpool (T3), the same rules as apps/parking-api/src/domain/carpool.ts ----------------------
@@ -511,65 +530,197 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       };
     },
     'POST /api/desk/decide': (c) => {
-      // Rough stand-in for T1's semantics (see DeskAction): enough for mock screens to move on.
+      // Same semantics as the parking API (apps/parking-api/src/routes/desk.ts), on the fixture state.
       const b = c.body as DecideBody;
       const by = c.user ?? 'desk';
+      const a = b.decision;
+      const reason = b.reason?.trim();
       const updated: ParkingRequest[] = [];
       const rejected: { requestId: string; why: string }[] = [];
-      const done: { requestId: string; action: DeskAction; text: { key: string; fallback: string } }[] = [];
+      const done: { requestId: string; action: DeskAction; text: TextRef }[] = [];
+      const holds = (r: ParkingRequest) => state.grants.some((g) => g.requestId === r.id && grantRunsOn(g, today())) || state.bookings.some((x) => x.requestId === r.id && x.status === 'granted');
+      const check = (r: ParkingRequest, ok: boolean) => (r.proofs = r.proofs.map((p) => (p.checkedAt && p.ok !== undefined ? p : { ...p, checkedAt: now, checkedBy: by, ok, ...(!ok && reason ? { checkNote: reason } : {}) })));
+      const period = (r: ParkingRequest) => r.period ?? { from: today(), to: `${today().slice(0, 4)}-12-31` };
+      const give = (r: ParkingRequest, days?: string[]) => {
+        if (holds(r) && !days) return;
+        const o = offerById.get(r.offerId)!;
+        const cp = r.carParkId ?? o.carParkIds[0];
+        if (days ?? r.dates?.length) {
+          for (const d of days ?? r.dates!) {
+            const pending = state.bookings.find((x) => x.requestId === r.id && x.date === d);
+            if (pending) pending.status = 'granted';
+            else state.bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: cp ?? 'lhq-garage', date: d, part: r.part ?? 'full', status: 'granted', requestId: r.id, createdAt: now, poolId: `${cp}-occasional` });
+          }
+          return;
+        }
+        const p = period(r);
+        const from = p.from > today() ? p.from : today();
+        const kind: Grant['kind'] = isPermitOffer(o) ? 'permit' : o.type === 'mobilityBudget' ? 'budget' : o.type === 'carpool' ? 'carpoolPermit' : 'subsidy';
+        state.grants.push({ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind, ...(kind === 'permit' || kind === 'carpoolPermit' ? { carParkId: cp, poolId: `${cp}-yearly` } : {}), from, to: p.to });
+      };
+      const takeBack = (r: ParkingRequest) => {
+        // Taken back from today: the last day held is yesterday (endedOn is inclusive).
+        state.grants.filter((g) => g.requestId === r.id && grantRunsOn(g, today())).forEach((g) => (g.endedOn = addDays(g.from > today() ? g.from : today(), -1)));
+        state.bookings.filter((x) => x.requestId === r.id && x.date >= today()).forEach((x) => (x.status = 'cancelled'));
+      };
+      const decide = (r: ParkingRequest, outcome: 'granted' | 'refused' | 'waitlisted', sentence: Localized) => {
+        r.status = outcome;
+        r.decision = { at: now, by, outcome, ...(reason ? { reason } : {}), sentence };
+      };
+      const settle = (r: ParkingRequest): 'round' | 'decide' | 'stays' => {
+        if (r.inbox.length || ['granted', 'refused', 'waitlisted'].includes(r.status)) return 'stays';
+        const round = r.roundId ? state.rounds.find((x) => x.id === r.roundId) : undefined;
+        if (round && round.status !== 'published') return ((r.status = 'submitted'), 'round');
+        r.status = 'needsCheck';
+        r.inbox = ['manualProcess'];
+        return 'decide';
+      };
       for (const id of b.requestIds) {
-        const r = reqById(id);
-        const a = b.decision;
-        if (ACTIONS_NEEDING_REASON.includes(a) && !b.reason?.trim()) {
-          rejected.push({ requestId: id, why: `${a} needs a reason` });
+        const r = state.requests.find((x) => x.id === id);
+        if (!r) {
+          rejected.push({ requestId: id, why: 'No such request' });
           continue;
         }
+        const refusal = actionRefusal(r, a, b);
+        if (refusal) {
+          rejected.push({ requestId: id, why: refusal });
+          continue;
+        }
+        const o = offerById.get(r.offerId)!;
         const drop = (x: InboxReason) => (r.inbox = r.inbox.filter((y) => y !== x));
-        const decide = (outcome: 'granted' | 'refused' | 'waitlisted' | 'needsCheck') => {
-          r.status = outcome;
-          r.decision = { at: now, by, outcome, ...(b.reason ? { reason: b.reason } : {}), sentence: L(b.reason ?? `Decision: ${outcome}`) };
-        };
+        let text: TextRef = doneText(a);
         switch (a) {
-          case 'grant': decide('granted'); r.inbox = []; break;
-          case 'refuse': decide('refused'); r.inbox = []; break;
-          case 'waitlist': decide('waitlisted'); r.inbox = []; break;
-          case 'askDocument': decide('needsCheck'); r.inbox = ['proofToCheck']; break;
-          case 'proofValid':
-            r.proofs = r.proofs.map((p) => ({ ...p, checkedAt: now, checkedBy: by, ok: true }));
+          case 'grant': check(r, true); r.inbox = []; give(r); decide(r, 'granted', reason ? L(`Granted: ${reason}`, `Accordé : ${reason}`) : L('Granted by the mobility desk.', 'Accordé par le bureau de la mobilité.')); break;
+          case 'refuse': check(r, false); r.inbox = []; decide(r, 'refused', L(`Not granted: ${reason}`, `Pas accordé : ${reason}`)); takeBack(r); break;
+          case 'waitlist': r.inbox = []; decide(r, 'waitlisted', reason ? L(`On the waitlist: ${reason}`, `En liste d’attente : ${reason}`) : L('On the waitlist.', 'En liste d’attente.')); break;
+          case 'askDocument':
+            if (r.status !== 'granted') r.status = 'needsCheck';
+            if (!r.inbox.includes('proofToCheck') && !r.inbox.includes('spotCheck')) r.inbox = [...r.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck'];
+            text = doneText(a, undefined, { document: b.document ?? 'other' });
+            break;
+          case 'proofValid': {
+            check(r, true);
             drop('proofToCheck');
-            if (!r.roundId && r.status === 'needsCheck') decide('granted');
+            const v = settle(r);
+            if (v === 'decide' && !isPermitOffer(o)) {
+              r.inbox = [];
+              give(r);
+              decide(r, 'granted', L('Granted: your document is checked.', 'Accordé : votre justificatif est vérifié.'));
+              text = doneText(a, 'granted');
+            } else text = doneText(a, v);
             break;
-          case 'proofInvalid':
-            r.proofs = r.proofs.map((p) => ({ ...p, checkedAt: now, checkedBy: by, ok: false, checkNote: b.reason! }));
-            drop('proofToCheck');
-            decide('refused');
+          }
+          case 'proofInvalid': {
+            check(r, false);
+            const round = r.roundId ? state.rounds.find((x) => x.id === r.roundId) : undefined;
+            if (round && round.status !== 'published') {
+              drop('proofToCheck');
+              if (!r.inbox.length) r.status = 'submitted';
+              text = doneText(a, 'round');
+            } else {
+              r.inbox = [];
+              decide(r, 'refused', L(`Not granted: ${reason}`, `Pas accordé : ${reason}`));
+              takeBack(r);
+              text = doneText(a, 'refused');
+            }
             break;
-          case 'receiptOk': r.proofs = r.proofs.map((p) => ({ ...p, checkedAt: now, checkedBy: by, ok: true })); drop('spotCheck'); break;
-          case 'withdraw': drop('spotCheck'); decide('refused'); // Taken back from today: the last day held is yesterday (endedOn is inclusive).
-            state.grants.filter((g) => g.requestId === r.id && !g.endedOn).forEach((g) => (g.endedOn = addDays(g.from > today() ? g.from : today(), -1))); break;
-          case 'upholdAppeal': if (r.appeal) Object.assign(r.appeal, { outcome: 'upheld', decidedAt: now }); drop('appeal'); decide('granted'); break;
-          case 'rejectAppeal': if (r.appeal) Object.assign(r.appeal, { outcome: 'rejected', decidedAt: now }); drop('appeal'); decide(r.placement?.granted ? 'granted' : r.placement ? 'waitlisted' : 'refused'); break;
-          case 'allowOverQuota': drop('quota'); decide('granted'); break;
-          case 'refuseDays':
-            r.dates = (r.dates ?? []).filter((d) => !(b.days ?? r.dates ?? []).includes(d));
-            drop('quota');
-            if (!r.dates.length) decide('refused');
+          }
+          case 'receiptOk': check(r, true); drop('spotCheck'); break;
+          case 'withdraw': check(r, false); r.inbox = []; decide(r, 'refused', L(`Not granted: ${reason}`, `Pas accordé : ${reason}`)); takeBack(r); break;
+          case 'upholdAppeal': {
+            if (r.appeal) Object.assign(r.appeal, { outcome: 'upheld', decidedAt: now });
+            drop('appeal');
+            if (holds(r)) {
+              r.status = 'granted';
+              text = doneText(a, 'held');
+              break;
+            }
+            if (!isPermitOffer(o)) {
+              give(r);
+              decide(r, 'granted', L('Granted on appeal.', 'Accordé sur recours.'));
+              text = doneText(a, 'granted');
+              break;
+            }
+            // A reserve space if one is free, else the top of the waitlist (Cyprien, 9 Dec).
+            const cap = appealCapacity(r);
+            const p = period(r);
+            const from = p.from > today() ? p.from : today();
+            const res = reserveFree(company.pools, state.grants, from, cap.carParkId);
+            if (res.poolId && cap.carParkId) {
+              const cpName = company.carParks.find((x) => x.id === cap.carParkId)?.name ?? cap.carParkId;
+              state.grants.push({ id: `G-${r.id}-appeal`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind: 'permit', carParkId: cap.carParkId, poolId: res.poolId, from, to: p.to });
+              decide(r, 'granted', L(`Granted on appeal: a reserve space at ${cpName}.`, `Accordé sur recours : une place de réserve à ${cpName}.`));
+              text = doneText(a, 'reserve', { carPark: cpName });
+            } else {
+              const sentence = L('Appeal upheld: no reserve space is free, you are first on the waitlist.', 'Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.');
+              const top = topOfWaitlist(r, state.requests, sentence);
+              for (const x of top.shifted) Object.assign(state.requests.find((y) => y.id === x.id)!, x);
+              const ri = state.rounds.findIndex((x) => x.id === r.roundId);
+              if (ri >= 0) state.rounds[ri] = roundWaitlistWithTop(state.rounds[ri]!, top.request.placement!);
+              Object.assign(r, top.request);
+              decide(r, 'waitlisted', sentence);
+              text = doneText(a, 'waitlist');
+            }
             break;
-          case 'remindPartner': r.carpool?.partners.filter((p) => !p.confirmed && !p.declinedAt).forEach((p) => (p.remindedAt = now)); break;
-          case 'fixAddress': {
-            const e = empById.get(r.employeeId)!;
-            if (!b.location) {
-              rejected.push({ requestId: id, why: 'fixAddress needs a location' });
+          }
+          case 'rejectAppeal': {
+            if (r.appeal) Object.assign(r.appeal, { outcome: 'rejected', decidedAt: now });
+            drop('appeal');
+            const round = r.roundId ? state.rounds.find((x) => x.id === r.roundId) : undefined;
+            const st = statusAfterRejectedAppeal(r, holds(r), !!round && round.status !== 'published');
+            if (st === 'submitted') r.status = st;
+            else decide(r, st, L(`Appeal not upheld: ${reason}`, `Recours rejeté : ${reason}`));
+            break;
+          }
+          case 'allowOverQuota':
+          case 'refuseDays': {
+            const days = b.days?.length ? b.days : (r.dates ?? []);
+            if (a === 'refuseDays') {
+              r.dates = (r.dates ?? []).filter((d) => !days.includes(d));
+              state.bookings.filter((x) => x.requestId === r.id && days.includes(x.date)).forEach((x) => (x.status = 'cancelled'));
+            } else give(r, days);
+            const granted = new Set(state.bookings.filter((x) => x.requestId === r.id && x.status === 'granted').map((x) => x.date));
+            const open = (r.dates ?? []).filter((d) => !granted.has(d));
+            if (open.length) text = doneText(a, 'partly', { n: days.length, left: open.length });
+            else if (!r.dates?.length) {
+              r.inbox = [];
+              decide(r, 'refused', L(`Not granted: ${reason ?? 'over the monthly quota'}`, `Pas accordé : ${reason ?? 'au-delà du quota mensuel'}`));
+              text = doneText(a, 'refused', { n: days.length });
+            } else {
+              drop('quota');
+              decide(r, 'granted', L(`Granted: ${r.dates.join(', ')}.`, `Accordé : ${r.dates.join(', ')}.`));
+              text = doneText(a, undefined, { n: days.length });
+            }
+            break;
+          }
+          case 'remindPartner': {
+            // T3's rule: one reminder per partner every 24 h, whoever sends it.
+            const pending = r.carpool?.partners.filter((p) => !p.confirmed && !p.declinedAt) ?? [];
+            const waiting = pending.filter((p) => !p.remindedAt || Date.parse(now) - Date.parse(p.remindedAt) >= 24 * 3600_000);
+            if (!waiting.length) {
+              rejected.push({ requestId: id, why: pending.length ? 'Already reminded in the last 24 hours' : 'Every partner has already answered' });
               continue;
             }
-            e.home = { ...e.home, location: b.location, quality: 'exact', geocoder: 'desk' };
-            drop('addressFailed');
+            waiting.forEach((p) => (p.remindedAt = now));
+            text = doneText(a, undefined, { names: waiting.map((p) => (empById.get(p.employeeId) ? nameOf(empById.get(p.employeeId)!) : p.employeeId)).join(', ') });
+            break;
+          }
+          case 'fixAddress': {
+            const e = empById.get(r.employeeId)!;
+            e.home = { ...e.home, location: b.location!, quality: 'exact', geocoder: 'desk' };
+            let v: 'round' | 'decide' | 'stays' = 'stays';
+            for (const x of state.requests.filter((y) => y.employeeId === e.id && y.inbox.includes('addressFailed'))) {
+              x.inbox = x.inbox.filter((y) => y !== 'addressFailed');
+              const s = settle(x);
+              if (x.id === r.id) v = s;
+            }
+            text = doneText(a, v);
             break;
           }
         }
-        r.history.push({ at: now, by, kind: a === 'remindPartner' ? 'reminded' : 'decided', action: a, status: r.status, ...(b.reason ? { text: b.reason } : {}) });
+        r.history.push({ at: now, by, kind: a === 'remindPartner' ? 'reminded' : 'decided', action: a, status: r.status, ...(reason ? { text: reason } : {}) });
         updated.push(r);
-        done.push({ requestId: id, action: a, text: { key: `desk.done.${a}`, fallback: `Saved: ${a}` } });
+        done.push({ requestId: id, action: a, text });
       }
       return { updated, rejected, done };
     },
@@ -579,17 +730,35 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const task = deskTask(r);
       return { request: r, employee: e, offer: offerById.get(r.offerId)!, commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id), placement: r.placement ?? null, related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
     },
+    'PUT /api/requests/:id/proofs/:proofId': (c) => {
+      // As the API (deskWrite): the mobility desk only; HR and finance read.
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const r = reqById(c.params.id!);
+      const problem = proofFactsProblem(c.body);
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      const pid = c.params.proofId;
+      if (![...r.proofs, ...(r.appeal?.proofs ?? [])].some((p) => p.id === pid)) throw new HttpError(404, 'notFound', `Proof ${pid} not found`);
+      const fix = (p: Proof) => (p.id === pid ? applyProofFacts(p, c.body) : p);
+      r.proofs = r.proofs.map(fix);
+      if (r.appeal) r.appeal.proofs = r.appeal.proofs.map(fix);
+      return r;
+    },
     'GET /api/employees/:id/trips': async (c) => {
       const p = personaOf(c.params.id!);
       if (!p) return null;
       const f = await fx.trip(p, c.query.get('date') ?? today());
-      return f ? { ...f.answer, source: 'saved' } : null;
+      if (!f) return null;
+      const e = empById.get(c.params.id!)!;
+      const site = company.sites.find((s) => s.id === e.siteId);
+      return { ...nameTripEnds(f.answer, { from: homeLabel(e.home), to: site?.name ?? '' }), fetchedAt: f.generatedAt, source: 'saved' };
     },
     'GET /api/employees/:id/pareto': async (c) => {
       const p = personaOf(c.params.id!);
       if (!p) return null;
       const f = await fx.pareto(p);
-      return f ? { ...f.result, source: 'saved' } : null;
+      return f ? { ...f.result, fetchedAt: f.generatedAt, source: 'saved' } : null;
     },
     'GET /api/desk/address-changes': (c) => addressChanges.filter((a) => !c.query.get('status') || a.status === c.query.get('status')),
     'POST /api/desk/address-changes/:id/decide': (c) => {
@@ -922,7 +1091,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       for (let i = 0; i < n; i++) {
         const holding = holdingOn(e, d);
         const p = e.persona;
-        const trip = p ? ((await fx.trip(p, d))?.answer ?? null) : null;
+        const tf = p ? await fx.trip(p, d) : null;
+        const trip = tf ? { ...nameTripEnds(tf.answer, { from: homeLabel(e.home), to: company.sites.find((s) => s.id === e.siteId)?.name ?? '' }), fetchedAt: tf.generatedAt, source: 'saved' as const } : null;
         const shown = trip && (holding.kind === 'space' || holding.kind === 'booking') ? { ...trip, trips: [] } : trip && { ...trip, direct: [] };
         const chips: ModeChip[] = [
           { mode: 'car', priceChf: holding.kind === 'space' ? 0 : 8, minutes: r?.modes.car?.minutes ?? null, available: holding.kind !== 'released' },
@@ -939,7 +1109,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
     'GET /api/me/commute': async (c) => {
       const e = me(c);
       const r = commuteOf.get(e.id) ?? null;
-      const pareto = e.persona ? ((await fx.pareto(e.persona))?.result ?? null) : null;
+      const pf = e.persona ? await fx.pareto(e.persona) : null;
+      const pareto = pf ? { ...pf.result, fetchedAt: pf.generatedAt, source: 'saved' as const } : null;
       const s = company.company.settings;
       const pass = r?.modes.pt?.yearlyChf ?? 0;
       const sub = Math.min(s.ptSubsidyCapChf, Math.round((pass * s.ptSubsidyPct) / 100));
@@ -1009,7 +1180,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         ...(c.body.carParkId ? { carParkId: c.body.carParkId } : {}),
         offerVersion: o.version ?? 1,
         declared: c.body.declared ?? {},
-        proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf),
+        proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)),
         ...(c.body.carpoolPartnerIds ? { carpool: { partners: c.body.carpoolPartnerIds.map((id: string) => ({ employeeId: id, confirmed: false })) } } : {}),
         ...(c.body.plate ? { plate: c.body.plate } : {}),
         ...(c.body.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
@@ -1059,10 +1230,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const b = c.body ?? {};
       if (!b.fileName || !b.dataBase64) throw new HttpError(400, 'badRequest', 'fileName and dataBase64 are required');
       if (!['application/pdf', 'image/jpeg', 'image/png'].includes(b.mimeType)) throw new HttpError(415, 'badType', 'PDF, JPG or PNG only');
-      const sizeBytes = Math.floor((String(b.dataBase64).length * 3) / 4);
-      if (sizeBytes > 5 * 1024 * 1024) throw new HttpError(413, 'tooLarge', 'Files are limited to 5 MB');
+      const sizeBytes = base64Size(String(b.dataBase64));
+      if (sizeBytes > MAX_PROOF_BYTES) throw new HttpError(413, 'tooLarge', 'Files are limited to 5 MB');
+      const bytes = fromBase64(String(b.dataBase64));
+      if (!bytes || sniffMime(bytes) !== b.mimeType) throw new HttpError(415, 'badType', 'The file is not the PDF, JPG or PNG it says it is');
       const fileId = nid(`F-${e.id}`);
-      const f: StoredFile = { fileId, fileName: b.fileName, mimeType: b.mimeType, sizeBytes, fileUrl: `/api/files/${fileId}`, uploadedAt: now };
+      // No server in mock mode: the file travels as a data: URL.
+      const f: StoredFile = { fileId, fileName: b.fileName, mimeType: b.mimeType, sizeBytes, fileUrl: `data:${b.mimeType};base64,${toBase64(bytes)}`, uploadedAt: now };
       files.push(f);
       return f;
     },
@@ -1143,7 +1317,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       if (r.employeeId !== e.id) notFound(`request ${r.id}`);
       if (r.dates?.length) throw new HttpError(409, 'notAppealable', 'A day request cannot be appealed: book another day');
       if (r.late || (r.placement?.tierId === null && r.placement.key === '–')) throw new HttpError(409, 'notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
-      r.appeal = { at: now, text: c.body.text, proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf) };
+      r.appeal = { at: now, text: c.body.text, proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)) };
       r.status = 'needsCheck';
       r.inbox = ['appeal'];
       r.history.push({ at: now, by: e.id, kind: 'appealed', status: 'needsCheck' });

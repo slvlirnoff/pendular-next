@@ -3,8 +3,8 @@ import type { DayPart, OccupancyCell } from '@pareto/parking';
 import type { GateRow } from '@pareto/parking/contract';
 import { ScreenHead, Show, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
-import { addDays, BLUE_RAMP, measure, mondayOf, shadeStep, summarize, type OccupancyMeasure } from './model.js';
-import { CardHead, FileButton, Field, Toggle, useTip } from './parts.js';
+import { addDays, BLUE_RAMP, cellsForPart, measure, mondayOf, shadeStep, summarize, type OccupancyMeasure } from './model.js';
+import { CardHead, Field, FileButton, Toggle, useTip } from './parts.js';
 
 /** A7: per car park and pool, used, released and free by day and half day; the gate list for the day. */
 export function Occupancy() {
@@ -64,7 +64,7 @@ function OccupancyView({ today, carParks, pools }: { today: string; carParks: { 
           <CardHead title={t('r.occ.last4')} />
           <Show res={last4}>
             {(v) => {
-              const s = summarize(v.cells);
+              const s = summarize(cellsForPart(v.cells, 'full'));
               return (
                 <dl className="rp-dl">
                   <dt>{t('r.occ.avg')}</dt>
@@ -102,10 +102,16 @@ function Grid({
 }) {
   const { t } = useRt();
   const { tip, on } = useTip();
-  const hasHalf = cells.some((c) => c.part !== 'full');
-  // Until the engine gives half days, the full day stands for both.
-  const shown = cells.filter((c) => c.part === (hasHalf ? part : 'full'));
+  const shown = cellsForPart(cells, part);
   const days = [...new Set(shown.map((c) => c.date))].sort();
+  if (days.length === 0)
+    return (
+      <section className="pd-card">
+        <p className="pd-k" role="status">
+          {t('d.occ.noCells')}
+        </p>
+      </section>
+    );
   const totals = days.map((d) => {
     const cs = shown.filter((c) => c.date === d);
     return { used: cs.reduce((a, c) => a + measure(c, view), 0), cap: cs.reduce((a, c) => a + c.capacity, 0) };
@@ -178,7 +184,8 @@ function Grid({
       </div>
       <div className="rp-foot pd-k">
         {t(`r.occ.note.${view}`)}
-        {!hasHalf && part !== 'full' ? <> · {t('r.occ.noHalf')}</> : null}
+        {!cells.some((c) => c.part !== 'full') && part !== 'full' ? <> · {t('r.occ.noHalf')}</> : null}
+        {part === 'full' && !cells.some((c) => c.part === 'full') ? <> · {t('d.occ.folded')}</> : null}
         {view === 'used' ? (
           <span className="rp-ramp" aria-hidden="true">
             {['<60%', '60%', '70%', '85%', '97%'].map((l, i) => (

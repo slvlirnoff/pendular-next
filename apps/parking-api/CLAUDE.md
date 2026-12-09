@@ -6,3 +6,4 @@ Hono server answering the contract routes (`packages/parking/src/contract/routes
 - `src/domain/engine.ts` calls the engine in `@pareto/parking` · `src/store/` memory (default) and Postgres (schema `parking`)
 - Identity: header `X-Demo-User`; `/api/me/*` answers for that employee. `POST /api/demo/reset` reseeds.
 - Run alone: `pnpm dev:parking-api` · tests `pnpm vitest run apps/parking-api` (Postgres test skipped without `PARKING_DATABASE_URL`) · typecheck `tsc -p apps/parking-api`
+- Saved data (T9): `src/saved.ts` answers trips / Pareto / commutes from the store, else the recorded fixtures, else the live source (`src/live.ts`, on when `PARKING_LIVE_API_URL` is set), and keeps live answers with `fetchedAt`. `refresh(svc, id)` fetches again (T8 calls it after an address change). Trip ends START/END become the home and the site (`nameTripEnds` in `@pareto/parking`).

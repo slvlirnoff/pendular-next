@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind } from '@pareto/parking';
-import type { EligibilityCount, OffersView } from '@pareto/parking/contract';
+import type { EligibilityCount, OffersView, RoundSummary } from '@pareto/parking/contract';
 import { href, LANGS, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { RulesBuilder } from '../components/RulesBuilder.js';
 import { useAction, useCompany, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
@@ -19,6 +19,8 @@ export function Offers({ id }: { id?: string }) {
   const { t } = useI18n();
   const res = useRoute('GET /api/offers', {});
   const readOnly = useReadOnly();
+  // Kept above the reload: saving reloads the offers, which mounts the editor again.
+  const [savedId, setSavedId] = useState<string | null>(null);
   return (
     <>
       <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
@@ -35,7 +37,7 @@ export function Offers({ id }: { id?: string }) {
           return (
             <div className="dk-split">
               <OfferList v={v} current={id === 'new' ? 'new' : (current?.id ?? null)} />
-              <OfferEditor key={current?.id ?? 'new'} v={v} offer={current} readOnly={readOnly} />
+              <OfferEditor key={current?.id ?? 'new'} v={v} offer={current} readOnly={readOnly} justSaved={!!current && savedId === current.id} onSaved={setSavedId} />
             </div>
           );
         }}
@@ -103,14 +105,18 @@ function useEligibility(condition: Condition | null, siteIds: string[]): Eligibi
   return count;
 }
 
-function OfferEditor({ v, offer, readOnly }: { v: OffersView; offer: Offer | null; readOnly: boolean }) {
+function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView; offer: Offer | null; readOnly: boolean; justSaved: boolean; onSaved(id: string | null): void }) {
   const { t, l, lang } = useI18n();
   const company = useCompany();
   const { departments } = useStaff();
   const enums = useRuleEnums(company, departments);
   const { run, busy, error } = useAction();
   const [o, setO] = useState<Omit<Offer, 'id'> & { id?: string }>(() => offer ?? blankOffer(company?.sites.map((s) => s.id) ?? ['lausanne-hq']));
-  const [saved, setSaved] = useState(false);
+  const [saved, setSavedLocal] = useState(justSaved);
+  const setSaved = (x: boolean, id?: string) => {
+    setSavedLocal(x);
+    onSaved(x ? (id ?? null) : null);
+  };
   const [textLang, setTextLang] = useState<Lang>(lang);
   const count = useEligibility(o.eligibility, o.siteIds);
   const set = (patch: Partial<Offer>) => {
@@ -123,7 +129,7 @@ function OfferEditor({ v, offer, readOnly }: { v: OffersView; offer: Offer | nul
     const { id, ...body } = o;
     const r = id ? await run('PUT /api/offers/:id', { params: { id }, body: { ...body, id } as Offer }) : await run('POST /api/offers', { body });
     if (r) {
-      setSaved(true);
+      setSaved(true, r.id);
       if (!id) location.hash = href('offers', r.id);
     }
   };
@@ -201,26 +207,26 @@ function OfferEditor({ v, offer, readOnly }: { v: OffersView; offer: Offer | nul
             </span>
           </div>
           <RulesBuilder value={o.eligibility} onChange={(c) => set({ eligibility: c })} counts={count?.perRule} enums={enums} readOnly={readOnly} label={t('d.offers.eligibility')} />
-          {v.savedRules.length && !readOnly ? (
-            <label className="dk-field" style={{ maxWidth: 360 }}>
-              <span className="pd-k">{t('d.offers.savedRule')}</span>
-              <select
-                className="pd-select"
-                value=""
-                onChange={(e) => {
-                  const r = v.savedRules.find((x) => x.id === e.target.value);
-                  if (r) set({ eligibility: o.eligibility ? { all: ['all' in o.eligibility ? o.eligibility.all : [o.eligibility], [r.condition]].flat() } : r.condition });
-                }}
-              >
-                <option value="">{t('d.offers.pickRule')}</option>
-                {v.savedRules.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {l(r.name)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
+          <div className="dk-note" id="saved-rules" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <b>{t('d.offers.savedRules', { n: v.savedRules.length })}</b>
+            <span className="pd-k">{t('d.offers.savedRulesHint')}</span>
+            {v.savedRules.length === 0 ? <span className="pd-k">{t('d.offers.noSavedRules')}</span> : null}
+            {v.savedRules.map((r) => (
+              <span key={r.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span>{l(r.name)}</span>
+                {r.finderId ? <span className="pd-pill" style={{ background: 'var(--accent-tint)', color: 'var(--accent-dark)' }}>{t('d.offers.fromFinder')}</span> : null}
+                {readOnly ? null : (
+                  <button
+                    type="button"
+                    className="pd-btn dk-small"
+                    onClick={() => set({ eligibility: o.eligibility ? { all: ['all' in o.eligibility ? o.eligibility.all : [o.eligibility], [r.condition]].flat() } : r.condition })}
+                  >
+                    {t('d.offers.addRule')}
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
           <div className="dk-field">
             <span className="pd-k">{t('d.offers.declared')}</span>
             <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -300,11 +306,7 @@ function OfferEditor({ v, offer, readOnly }: { v: OffersView; offer: Offer | nul
                 {group.exception ? <div className="pd-k">{l(group.exception)}</div> : null}
               </div>
             ) : null}
-            {o.process === 'tieredRound' && o.roundPolicyId ? (
-              <a href={href('rounds')} className="pd-k">
-                {t('d.offers.tiersIn')}
-              </a>
-            ) : null}
+            {o.process === 'tieredRound' ? <RoundLink policyId={o.roundPolicyId} /> : null}
           </section>
         </div>
 
@@ -343,6 +345,45 @@ function OfferEditor({ v, offer, readOnly }: { v: OffersView; offer: Offer | nul
         </div>
       )}
     </form>
+  );
+}
+
+/** The round that runs this offer's tiers (same policy), as a link; the newest if there are several. */
+function RoundLink({ policyId }: { policyId: string | undefined }) {
+  const { t, l } = useI18n();
+  const { client } = useApi();
+  const [round, setRound] = useState<RoundSummary | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    if (!policyId) {
+      setRound(null);
+      return;
+    }
+    (async () => {
+      const list = await client.call('GET /api/rounds', {});
+      const mine: RoundSummary[] = [];
+      for (const r of [...list].sort((a, b) => b.runsAt.localeCompare(a.runsAt))) {
+        const full = await client.call('GET /api/rounds/:id', { params: { id: r.id } });
+        if (full.policy.id === policyId) mine.push(r);
+        if (mine.length) break;
+      }
+      if (live) setRound(mine[0] ?? null);
+    })().catch(() => live && setRound(null));
+    return () => {
+      live = false;
+    };
+  }, [client, policyId]);
+  if (round === undefined) return null;
+  if (!round)
+    return (
+      <span className="pd-k">
+        {t('d.offers.noRound')} <a href={href('rounds')}>{t('d.nav.rounds')}</a>
+      </span>
+    );
+  return (
+    <a href={href('rounds', round.id)} className="pd-btn" style={{ alignSelf: 'flex-start' }}>
+      {t('d.offers.editTiers', { round: l(round.name) })}
+    </a>
   );
 }
 

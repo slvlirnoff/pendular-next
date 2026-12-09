@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CommuteView } from '@pareto/parking/contract';
-import { formatChf, href, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataAge, formatChf, href, Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { barShare, commuteRows, sortRows, type CommuteRow, type Measure } from '../lib/commute.js';
 import { paretoHref } from '../lib/home.js';
 import { Chip, fmtNum } from '../lib/ui.js';
@@ -30,6 +30,7 @@ function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; locati
           <div className="pd-k">{site && window ? t('m.commute.to', { site: site.name, time: window.to }) : ''}</div>
           <h1>{t('m.commute.title')}</h1>
           <div className="pd-k">{t('m.commute.from', { address: `${c.employee.home.address}, ${c.employee.home.town}` })}</div>
+          <DataAge employeeId={c.employee.id} what={['commute', 'pareto']} data={c.pareto ?? c.record} style={{ marginTop: 4 }} />
         </div>
       </header>
       <div className="me-row" role="group" aria-label={t('m.commute.compareBy')}>

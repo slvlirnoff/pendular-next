@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import type { MyRequest } from '@pareto/parking/contract';
+import type { MyRequest, ProofInput } from '@pareto/parking/contract';
 import type { Grant, Offer } from '@pareto/parking';
 import { href, Show, StatusChip, useI18n, useRoute } from '@pareto/parking-ui';
 import { requestStatus } from '../lib/status.js';
 import { fmtDay, useAct, useSay } from '../lib/ui.js';
 import { CarpoolCrew, CarpoolInvitations } from './Carpool.js';
+import { Attachments } from '../lib/upload.js';
 
 /**
  * E5: my requests, newest first. Each card says one current thing (T4): the decision replaces
@@ -66,6 +67,7 @@ function RequestCard({ r, all, offer, endedOn, today, nameOf, now, onDone }: { r
   const { t, l, lang } = useI18n();
   const say = useSay();
   const [appealing, setAppealing] = useState(false);
+  const [files, setFiles] = useState<ProofInput[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [text, setText] = useState('');
   const { busy, error, run } = useAct();
@@ -145,7 +147,7 @@ function RequestCard({ r, all, offer, endedOn, today, nameOf, now, onDone }: { r
             e.preventDefault();
             if (text.trim().length < 10) return;
             void run(
-              (c) => c.call('POST /api/me/requests/:id/appeal', { params: { id: q.id }, body: { text: text.trim() } }),
+              (c) => c.call('POST /api/me/requests/:id/appeal', { params: { id: q.id }, body: { text: text.trim(), ...(files.length ? { proofs: files } : {}) } }),
               () => {
                 setAppealing(false);
                 onDone(t('m.rq.doneAppeal', { name: offerName }));
@@ -158,6 +160,7 @@ function RequestCard({ r, all, offer, endedOn, today, nameOf, now, onDone }: { r
             <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} />
             <small className="pd-k">{t('m.req.appealHelp')}</small>
           </label>
+          <Attachments kind="other" value={files} onChange={setFiles} />
           <div className="me-row">
             <button className="pd-btn pri" type="submit" disabled={busy || text.trim().length < 10}>
               {t('m.req.appealSend')}

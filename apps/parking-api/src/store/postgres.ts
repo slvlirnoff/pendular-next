@@ -24,6 +24,16 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
       ]),
     ].join(';\n'),
   },
+  {
+    // T11: uploaded proof files (the records; the bytes stay on the API's disk).
+    id: '002_files',
+    sql: ['create table if not exists parking.files (id text primary key, employee_id text, doc jsonb not null)', 'create index if not exists files_employee on parking.files (employee_id)'].join(';\n'),
+  },
+  {
+    // T9: Paths trips and Pareto comparisons fetched live, kept with when they were fetched.
+    id: '003_saved',
+    sql: (['savedTrips', 'savedPareto'] as const).flatMap((c) => [`create table if not exists ${table(c)} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists ${table(c).replace('parking.', '')}_employee on ${table(c)} (employee_id)`]).join(';\n'),
+  },
 ];
 
 export async function migrate(pool: pg.Pool): Promise<string[]> {

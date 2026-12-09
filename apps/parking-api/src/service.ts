@@ -25,6 +25,7 @@ import { DEMO_USER_HEADER, prepublishCheck, roundEntrants, type PrepublishCheck,
 import { Db } from './state.js';
 import { buildSeed } from './seed.js';
 import type { Store } from './store/store.js';
+import type { FileBlobs } from './files/blobs.js';
 import type { CommuteSource, Geocoder } from './sources.js';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay } from './util.js';
@@ -77,6 +78,8 @@ export interface ServiceOptions {
   store: Store;
   geocoder: Geocoder;
   commutes: CommuteSource;
+  /** Where proof files keep their bytes (T11): memory, or the disk in server.ts. */
+  files: FileBlobs;
 }
 
 export class Service {

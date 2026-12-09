@@ -145,11 +145,19 @@ describe('proofs and appeals (T0 item 10)', () => {
     const api = createFixtureApi(fx);
     const nina = fx.employees.personas.cyclist;
     const f = await call<{ fileId: string; fileUrl: string }>(api, 'POST', '/api/files', as(nina), { fileName: 'invoice.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQK' });
-    expect(f.body.fileUrl).toBe(`/api/files/${f.body.fileId}`);
+    // Mock mode has no server: the file comes back as a data: URL the viewer opens directly.
+    expect(f.body.fileUrl).toBe('data:application/pdf;base64,JVBERi0xLjQK');
     const bad = await call(api, 'POST', '/api/files', as(nina), { fileName: 'x.exe', mimeType: 'application/x-msdownload', dataBase64: 'AA==' });
     expect(bad.status).toBe(415);
     const r = await call<ParkingRequest>(api, 'POST', '/api/me/requests', as(nina), { offerId: 'bike-subsidy', proofs: [{ kind: 'bikeInvoice', fileName: 'invoice.pdf', fileId: f.body.fileId, amountChf: 3200, documentDate: '2026-11-28', item: 'ebike' }] });
     expect(r.body.proofs[0]).toMatchObject({ fileId: f.body.fileId, amountChf: 3200, item: 'ebike' });
+    // Someone else's upload is refused, as in the API; HR cannot type the facts.
+    const stolen = await call(api, 'POST', '/api/me/requests', as(fx.employees.personas.badPt), { offerId: 'bike-subsidy', proofs: [{ kind: 'bikeInvoice', fileName: 'x.pdf', fileId: f.body.fileId }] });
+    expect(stolen.status).toBe(400);
+    const pid = r.body.proofs[0]!.id;
+    expect((await call(api, 'PUT', `/api/requests/${r.body.id}/proofs/${pid}`, { 'X-Demo-User': 'desk-hr' }, { amountChf: 1 })).status).toBe(403);
+    expect((await call(api, 'PUT', `/api/requests/${r.body.id}/proofs/${pid}`, as(nina), { amountChf: 1 })).status).toBe(403);
+    expect((await call(api, 'PUT', `/api/requests/${r.body.id}/proofs/${pid}`, { 'X-Demo-User': 'desk-mobility' }, { amountChf: 1 })).status).toBe(200);
     const camille = fx.seed.requests.find((x) => x.inbox.includes('appeal'))!;
     const ap = await call<ParkingRequest>(api, 'POST', `/api/me/requests/${camille.id}/appeal`, as(camille.employeeId), { text: 'shift schedule attached', proofs: [{ kind: 'shiftSchedule', fileName: 'shifts.pdf' }] });
     expect(ap.body.appeal?.proofs).toHaveLength(1);

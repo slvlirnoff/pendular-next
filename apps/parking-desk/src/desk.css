@@ -59,3 +59,19 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .dk-addr-list li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; font-size: 13px; cursor: pointer; }
 .dk-addr-list li.on { background: var(--accent-tint); }
 .dk-addr-list li.dk-addr-note { cursor: default; color: var(--text-muted, inherit); }
+.dk-readonly { display: block; margin-bottom: 14px; font-size: 13px; color: var(--text); background: var(--signal-tint); border: 1px solid var(--signal); }
+.dk-ok { color: var(--accent-dark); font-weight: 600; }
+.dk-pool-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dk-pool-name { min-width: 170px; font-weight: 600; }
+
+/* T11 proof viewer */
+.dk-proofs { display: flex; flex-direction: column; gap: 12px; }
+.dk-proof { border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.dk-proof-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; font-size: 13px; }
+.dk-proof-body { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.dk-proof-frame { flex: 1 1 380px; min-width: 280px; height: 440px; border: 1px solid var(--border); border-radius: var(--r-sm, 6px); background: #fff; object-fit: contain; }
+.dk-proof-empty { flex: 1 1 380px; margin: 0; padding: 18px; border: 1px dashed var(--border); border-radius: var(--r-sm, 6px); font-size: 13px; color: var(--text-muted, inherit); }
+.dk-proof-facts { flex: 0 1 260px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.dk-proof-facts label { display: flex; flex-direction: column; gap: 3px; }
+.dk-proof-facts fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.dk-proof-pay { margin: 0; font-weight: 600; }

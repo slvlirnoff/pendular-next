@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Fixtures, HectaresFile, ParetoFile, TripFile } from '../fixtures.js';
+import { withConsistentHours, type Fixtures, type HectaresFile, type ParetoFile, type TripFile } from '../fixtures.js';
 
 export const DEMO_DIR = fileURLToPath(new URL('../../../../data/demo/', import.meta.url));
 
@@ -29,6 +29,9 @@ export function loadFixtures(dir: string = DEMO_DIR): Fixtures {
     seed: need('seed.json'),
     hectares: async (siteId) => (SAFE.test(siteId) ? read<HectaresFile>(dir, `hectares-${siteId}.json`) : null),
     trip: async (persona, date) => (SAFE.test(persona) && /^\d{4}-\d{2}-\d{2}$/.test(date) ? read<TripFile>(dir, `trips/${persona}-${date}.json`) : null),
-    pareto: async (persona) => (SAFE.test(persona) ? read<ParetoFile>(dir, `pareto/${persona}.json`) : null),
+    pareto: async (persona) => {
+      const f = SAFE.test(persona) ? await read<ParetoFile>(dir, `pareto/${persona}.json`) : null;
+      return f ? withConsistentHours(f) : null;
+    },
   };
 }

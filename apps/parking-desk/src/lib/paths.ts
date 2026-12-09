@@ -1,13 +1,16 @@
 import type { Employee, Site } from '@pareto/parking';
 import { toMin } from './format.js';
 
-/** When the person must be on site: shift start less 15 min to change, else the site's window end. */
+/**
+ * When the person must be on site: shift start less 15 min to change, else their own start (as
+ * the commute record's window and the employee app); the site's window end only when unknown.
+ */
 export function arriveBy(e: Employee, site: Site | undefined): string {
   if (e.workPattern.shiftId) {
     const m = toMin(e.workPattern.start) - 15;
     return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   }
-  return site?.arrivalWindow.to ?? '08:00';
+  return e.workPattern.start || site?.arrivalWindow.to || '08:00';
 }
 
 /** A Paths link for the trip home → site, arriving by a time on a date (the live Paths reads it). */

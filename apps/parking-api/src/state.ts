@@ -4,6 +4,8 @@
  *
  * Plain data only and no Node API, so the same state runs in the browser for mock mode.
  */
+import type { CompareResult } from '@pareto/engine/types';
+import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteRecord } from '@pareto/parking/fixtures';
 import type { UploadColumn } from '@pareto/parking/contract';
 import type {
@@ -30,6 +32,31 @@ import type {
   SurveyAnswer,
 } from '@pareto/parking/types';
 
+/** A Paths answer fetched live for a person and a date (T9), kept so the next view has it. */
+export interface SavedTrip {
+  /** "<employeeId>@<date>" */
+  id: string;
+  employeeId: EmployeeId;
+  siteId: string;
+  date: IsoDate;
+  answer: TripsAnswer;
+  fetchedAt: IsoDateTime;
+  /** The home it was asked from: a moved home makes it stale, whoever moved it. */
+  from?: { lat: number; lon: number };
+}
+
+/** Pareto's comparison fetched live for a person (T9). */
+export interface SavedPareto {
+  /** The employee id. */
+  id: string;
+  employeeId: EmployeeId;
+  siteId: string;
+  result: CompareResult;
+  fetchedAt: IsoDateTime;
+  /** The home it was asked from: a moved home makes it stale, whoever moved it. */
+  from?: { lat: number; lon: number };
+}
+
 export interface Campaign {
   id: string;
   name: Localized;
@@ -42,6 +69,16 @@ export interface Campaign {
 export interface RoundHistory {
   id: string;
   previous: RoundResult | null;
+}
+
+/** An uploaded proof file (T11): who owns it and what it is; the bytes are in the FileBlobs. */
+export interface FileRecord {
+  id: string;
+  employeeId: EmployeeId;
+  fileName: string;
+  mimeType: 'application/pdf' | 'image/jpeg' | 'image/png';
+  sizeBytes: number;
+  uploadedAt: IsoDateTime;
 }
 
 /** Every collection and the type of its documents. */
@@ -62,6 +99,9 @@ export interface Collections {
   survey: SurveyAnswer;
   campaigns: Campaign;
   roundHistory: RoundHistory;
+  savedTrips: SavedTrip;
+  savedPareto: SavedPareto;
+  files: FileRecord;
 }
 
 export type CollectionName = keyof Collections;
@@ -83,6 +123,9 @@ export const COLLECTIONS: CollectionName[] = [
   'survey',
   'campaigns',
   'roundHistory',
+  'savedTrips',
+  'savedPareto',
+  'files',
 ];
 
 /** The key of a document in its collection. */

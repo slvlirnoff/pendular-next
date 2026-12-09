@@ -135,10 +135,6 @@ export interface InboxItem {
   employee: { id: EmployeeId; name: string; department: string; siteId: SiteId };
   offer: { id: string; name: Localized };
   reasons: InboxReason[];
-  /** @deprecated English only; use `whyText`. "Says her shift starts at 05:30, before the first useful train". */
-  why: string;
-  /** @deprecated English only; use `standingText`. Score or rank against the cut-off ("58 (cut-off 61)"), or a process word. */
-  standing: string;
   /** Why it is here, to translate (keys `inbox.why.<reason>`). */
   whyText: TextRef;
   /** Rank against the cut-off or the process, to translate (keys `inbox.standing.*`). */
@@ -182,7 +178,7 @@ export interface DecideResult {
   updated: ParkingRequest[];
   /** Requests that could not take the decision, with why. */
   rejected: { requestId: string; why: string }[];
-  /** What happened, per request, for the "Saved" message ("Granted from the reserve pool"). */
+  /** What happened, per request, for the "Saved" message ("Granted from the reserve pool"): keys `desk.done.<action>[.<variant>]`. */
   done?: { requestId: string; action: DeskAction; text: TextRef }[];
 }
 
@@ -656,8 +652,8 @@ export interface ModeChip {
 export interface HomeDay {
   date: IsoDate;
   holding: DayHolding;
-  /** The Paths answer for the trip matching the holding. */
-  trip: TripsAnswer | null;
+  /** The Paths answer for the trip matching the holding; fetchedAt/source say how old it is (T9). */
+  trip: Fresh<TripsAnswer> | null;
   chips: ModeChip[];
   actions: ('release' | 'undoRelease' | 'book' | 'cancelBooking')[];
 }
@@ -679,7 +675,8 @@ export interface OfferEffect {
 export interface CommuteView {
   employee: { id: EmployeeId; home: Employee['home']; siteId: SiteId };
   record: CommuteRecord | null;
-  pareto: CompareResult | null;
+  /** Pareto's comparison; fetchedAt/source say how old it is (T9). */
+  pareto: Fresh<CompareResult> | null;
   /** The mode they use now (from grants or survey). */
   current: CommuteMode | 'carpool' | null;
   effects: OfferEffect[];
@@ -741,6 +738,17 @@ export interface FileUploadBody {
   fileName: string;
   mimeType: 'application/pdf' | 'image/jpeg' | 'image/png';
   dataBase64: string;
+}
+
+/**
+ * PUT /api/requests/:id/proofs/:proofId (T11): what the desk read on the document, typed beside
+ * the preview. A field sent as null is cleared; a field left out is kept.
+ */
+export interface ProofFactsBody {
+  amountChf?: Chf | null;
+  documentDate?: IsoDate | null;
+  item?: ProofItem | null;
+  coversPeriod?: { from: IsoDate; to: IsoDate } | null;
 }
 
 export interface StoredFile {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
-import { formatChf, href, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataAge, type Freshness, formatChf, href, Show, useI18n, useRoute } from '@pareto/parking-ui';
 import type { TripsAnswer } from '@pareto/paths/types';
 import { clock, dayName, heldMode, holdingText, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HoldLine, type HomeMode, type ShownTrip } from '../lib/home.js';
 import { Chip, fmtDay, sayDay, useAct } from '../lib/ui.js';
@@ -98,7 +98,7 @@ function HomeBody({ h, co, today, pareto, homeEnd, dayIx, setDayIx, onDone }: { 
       {trips.state === 'loading' ? (
         <section className="pd-card pd-k">{t('c.loading')}</section>
       ) : (
-        <DayTrip key={`${day.date}-${mode}`} day={day} mode={mode} arriveBy={h.arriveBy} answer={answer} pareto={pareto} from={homeEnd} to={siteEnd} />
+        <DayTrip key={`${day.date}-${mode}`} employeeId={h.employee.id} day={day} mode={mode} arriveBy={h.arriveBy} answer={answer} pareto={pareto} from={homeEnd} to={siteEnd} />
       )}
       <QuickActions day={day} isToday={day.date <= today} co={co} onDone={onDone} />
       <section className="me-grid2">
@@ -140,7 +140,7 @@ function Holding({ day, co, today }: { day: HomeDay; co: CompanySetup; today: st
   );
 }
 
-function DayTrip({ day, mode, arriveBy, answer, pareto, from, to }: { day: HomeDay; mode: HomeMode; arriveBy: string; answer: TripsAnswer | null; pareto: CompareResult | null; from: End | null; to: End | null }) {
+function DayTrip({ employeeId, day, mode, arriveBy, answer, pareto, from, to }: { employeeId: string; day: HomeDay; mode: HomeMode; arriveBy: string; answer: (TripsAnswer & Freshness) | null; pareto: (CompareResult & Freshness) | null; from: End | null; to: End | null }) {
   const { t, lang } = useI18n();
   const trip = tripFor(mode, day.date, arriveBy, answer, pareto);
   const note = matchNote(mode, day);
@@ -157,6 +157,7 @@ function DayTrip({ day, mode, arriveBy, answer, pareto, from, to }: { day: HomeD
           </a>
         ) : null}
       </div>
+      {trip?.source === 'pareto' ? <DataAge employeeId={employeeId} what={['pareto']} data={pareto} style={{ marginTop: 6 }} /> : <DataAge employeeId={employeeId} what={['trips']} dates={[day.date]} data={answer} style={{ marginTop: 6 }} />}
     </section>
   );
 }
