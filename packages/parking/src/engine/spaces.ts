@@ -25,7 +25,8 @@ import type {
   Tier,
   UnusedGoesTo,
 } from '../types.js';
-import { activeOn, isPermit, type Part, partsOf } from './common.js';
+import { activeOn, isPermit } from './common.js';
+import { type Counts, coverOn, floorAt0, gridFor, mayTouch, total, uniform } from './slots.js';
 import type { ProcessContext, RuleSubject } from './context.js';
 import { hash32 } from './lottery.js';
 import { passes } from './rules.js';
@@ -205,12 +206,12 @@ export function dailyFirstFor(pool: SpacePool, feature: SpaceFeature, s: RuleSub
 
 // --- Daily round: featured spaces nobody holds that day -------------------------------------------
 
-/** Featured spaces free on a day in one pool, per half day, and whether anyone may book them after the people with the need. */
+/** Featured spaces free on a day in one pool, per time segment of the round's car parks (T6), and whether anyone may book them after the people with the need. */
 export interface FeaturedFree {
   poolId: PoolId;
   carParkId: CarParkId;
   feature: SpaceFeature;
-  free: Record<Part, number>;
+  free: Counts;
   /** After people with the need: anyone (unusedGoesTo daily or general), or nobody (keep). */
   openToAll: boolean;
   /** Spaces freed by a holder's release (they come back to people with the need first, R4). */
@@ -228,25 +229,24 @@ export interface FeaturedFree {
 export function featuredFree(ctx: ProcessContext, carParkIds: CarParkId[], date: IsoDate, features: SpaceFeature[] = ['accessible', 'ev']): FeaturedFree[] {
   const out: FeaturedFree[] = [];
   const pools = ctx.pools.filter((p) => carParkIds.includes(p.carParkId) && carPool(p));
+  const grid = gridFor(ctx, carParkIds);
   for (const pool of pools) {
     for (const fc of featuresOf(pool)) {
       if (!features.includes(fc.feature)) continue;
       const legacy = legacyFeatureOf(pool) === fc.feature;
       const holders = ctx.grants.filter((g) => isPermit(g) && g.poolId === pool.id && activeOn(g, date) && (legacy || (g.features ?? []).includes(fc.feature)));
-      const free: Record<Part, number> = { am: fc.spaces, pm: fc.spaces };
-      for (const p of ['am', 'pm'] as Part[]) free[p] -= holders.length;
+      const free: Counts = uniform(grid, fc.spaces - holders.length);
       // Bookings on the pool that are not a reuse of a release sit on a featured space (a daily round gave it).
       for (const b of ctx.bookings) {
-        if (b.date !== date || b.poolId !== pool.id || b.releaseId || (b.status !== 'granted' && b.status !== 'noShow')) continue;
+        if (!mayTouch(b.date, date) || b.poolId !== pool.id || b.releaseId || (b.status !== 'granted' && b.status !== 'noShow')) continue;
         if (!legacy && !b.id.endsWith(featuredBookingMark(fc.feature))) continue;
-        for (const p of partsOf(b.part)) free[p] -= 1;
+        for (const p of coverOn(ctx.config, grid, b, date)) free[p] = (free[p] ?? 0) - 1;
       }
       const holderIds = new Set(holders.map((g) => g.id));
       const released = ctx.releases.filter((r) => r.date === date && !r.undoneAt && !r.rebookedBy && holderIds.has(r.grantId));
-      for (const r of released) for (const p of partsOf(r.part)) free[p] += 1;
-      free.am = Math.max(0, free.am);
-      free.pm = Math.max(0, free.pm);
-      if (free.am + free.pm === 0) continue;
+      for (const r of released) for (const p of coverOn(ctx.config, grid, r, date)) free[p] = (free[p] ?? 0) + 1;
+      floorAt0(free);
+      if (total(free) === 0) continue;
       out.push({ poolId: pool.id, carParkId: pool.carParkId, feature: fc.feature, free, openToAll: unusedGoesTo(pool, fc.feature) !== 'keep', releaseIds: released.map((r) => r.id) });
     }
   }
@@ -265,11 +265,11 @@ export function featuredReleaseIds(ctx: ProcessContext, carParkIds: CarParkId[],
 
 // --- Daily round: other spaces nobody holds that day ------------------------------------------------
 
-/** Standard spaces of a yearly or carpool pool nobody holds or booked on a day, per half day. */
+/** Standard spaces of a yearly or carpool pool nobody holds or booked on a day, per time segment (T6). */
 export interface SpareFree {
   poolId: PoolId;
   carParkId: CarParkId;
-  free: Record<Part, number>;
+  free: Counts;
 }
 
 /**
@@ -283,6 +283,7 @@ export function spareFree(ctx: ProcessContext, carParkIds: CarParkId[], date: Is
   const out: SpareFree[] = [];
   const pools = ctx.pools.filter((p) => carParkIds.includes(p.carParkId) && carPool(p) && !legacyFeatureOf(p) && ['yearly', 'carpool'].includes(poolPurposeOf(p)));
   const marks = (['accessible', 'ev'] as SpaceFeature[]).map(featuredBookingMark);
+  const grid = gridFor(ctx, carParkIds);
   for (const pool of pools) {
     const featuredCount = featuresOf(pool)
       .filter((f) => f.feature === 'accessible' || f.feature === 'ev' || f.feature === 'motorbike')
@@ -298,15 +299,14 @@ export function spareFree(ctx: ProcessContext, carParkIds: CarParkId[], date: Is
     );
     // A crew shares one space.
     const spaces = new Set(held.map((g) => (g.crew?.length ? [...g.crew].sort().join('+') : g.id))).size;
-    const free: Record<Part, number> = { am: standard - spaces, pm: standard - spaces };
+    const free: Counts = uniform(grid, standard - spaces);
     for (const b of ctx.bookings) {
-      if (b.date !== date || b.poolId !== pool.id || b.releaseId || (b.status !== 'granted' && b.status !== 'noShow')) continue;
+      if (!mayTouch(b.date, date) || b.poolId !== pool.id || b.releaseId || (b.status !== 'granted' && b.status !== 'noShow')) continue;
       if (marks.some((m) => b.id.endsWith(m))) continue;
-      for (const p of partsOf(b.part)) free[p] -= 1;
+      for (const p of coverOn(ctx.config, grid, b, date)) free[p] = (free[p] ?? 0) - 1;
     }
-    free.am = Math.max(0, free.am);
-    free.pm = Math.max(0, free.pm);
-    if (free.am + free.pm > 0) out.push({ poolId: pool.id, carParkId: pool.carParkId, free });
+    floorAt0(free);
+    if (total(free) > 0) out.push({ poolId: pool.id, carParkId: pool.carParkId, free });
   }
   return out;
 }

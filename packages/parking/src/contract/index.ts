@@ -12,3 +12,4 @@ export * from './messages.js';
 export { forEmployee } from './privacy.js';
 export * from './vehicles.js';
 export * from './carpoolNudge.js';
+export * from './slotsView.js';

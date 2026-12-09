@@ -104,4 +104,5 @@ export function shiftMonth(m: string, by: number): string {
 }
 
 /** Price of a booking selection: per day, or half for a half day. */
-export const bookingChf = (days: number, perDay: number, part: 'full' | 'am' | 'pm'): number => days * (part === 'full' ? perDay : perDay / 2);
+/** What booking some days of a slot costs (T6: the slot's own price a day). */
+export const bookingChf = (days: number, slotChf: number): number => days * slotChf;

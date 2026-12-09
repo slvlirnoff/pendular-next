@@ -11,8 +11,8 @@ import { DOC_KINDS } from './Inbox.js';
 
 const TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 const PROCESSES: ProcessKind[] = ['tieredRound', 'instant', 'firstCome', 'deskReview'];
-const UNITS: PriceUnit[] = ['month', 'day', 'halfDay', 'year', 'oneOff', 'free'];
-const PERIODS: OfferCalendar['period'][] = ['calendarYear', 'anniversary', 'month', 'day', 'halfDay', 'shift', 'oneOff'];
+const UNITS: PriceUnit[] = ['month', 'day', 'year', 'oneOff', 'free'];
+const PERIODS: OfferCalendar['period'][] = ['calendarYear', 'anniversary', 'month', 'day', 'oneOff'];
 const DECLARED: PersonalField[] = ['reducedMobility', 'dependants', 'carpoolConfirmed', 'businessCarUse', 'hasPlate'];
 
 /** A5: offers on the left; the one picked in the editor (eligibility rules, exclusivity, price, process, calendar, texts). */

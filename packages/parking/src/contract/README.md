@@ -59,7 +59,7 @@ for writes that need the task.
 | 1 | Desk verbs per inbox reason: `DeskAction` (`grant`, `refuse`, `waitlist`, `askDocument`, `proofValid`, `proofInvalid`, `receiptOk`, `withdraw`, `upholdAppeal`, `rejectAppeal`, `allowOverQuota`, `refuseDays`, `remindPartner`, `fixAddress`). `DecideBody.decision` takes any of them, plus `days` and `location`; a reason is required for `ACTIONS_NEEDING_REASON`. `InboxItem` gets `expectedActions`, `whatToCheck`, `asked`, `groups`, `whyText` and `standingText` (i18n keys + params; `why`/`standing` English strings are deprecated). `Inbox.groups` counts the filter chips `INBOX_GROUPS` (incl. `spotCheck`, `carpoolPartner`). `RequestDetail.task` is the A2 task card (`quotaDays`, `appealCapacity`). `DecideResult.done` feeds the Saved message | types, dto, deskTask | T1 |
 | 2 | Carpool partner side: `CarpoolInvitation`, `CarpoolPartner` (`confirmedAt`, `declinedAt`, `remindedAt`) | routes below | T3 |
 | 3 | Pending days: `CalendarDay.mine.state` and `DayHolding.kind` add `requested` (decided at `decidedAt`) and `waitlisted` (`position`); `Booking.decidedAt`, `waitlistPosition` | dto, types | T4 |
-| 4 | Slots: `SlotType { id, kind: full/am/pm/shift, from, to, label }` on `Company`, `Site`, `CarPark` (most specific wins); `slotId` on booking, release, request, grant, book/release/request bodies; `part` stays as the slot's kind | types | T6 |
+| 4 | Slots (T6 built it): one list `CompanyConfig.slotTypes`, `SlotType { id, label, from, to (to <= from = ends next day), weight, shiftId?, carParkIds? }` (`full` always exists); `CompanyConfig.release { partial, splitOnRebook }`, `shiftSlotsOpenToAll`; `Offer.slotIds`, `OfferPrice.bySlot` (else day price x weight). Capacity is counted per time segment between slot edges (`engine/slots.ts`); occupancy cells are per segment (`part: "07:00-13:00"`) plus the day (`part: 'full'`, the car park's busiest segment). `slotId` on new bookings and releases; `part` stays as a derived label. `CalendarView.slots`, `release`, `book.leftBySlot` feed the Book screen. Company/site/car park `slotTypes`, `SlotType.kind`, price unit and periods `halfDay`/`shift` are gone | types, `engine/slots.ts`, `contract/slotsView.ts` | T6 |
 | 5 | Offer versions: the offer keeps its id; `Offer.version`, `validFrom`; every version is an `OfferVersion` record (`changes`, `textFixes`, the whole offer), `OffersView.versions` (`OfferVersionInfo`: status past/current/scheduled, requests, grants, days); `ParkingRequest.offerVersion` (set at creation), `Grant`/`Booking.offerVersion` (derived from the request when absent). `replaces`/`replacedBy` unused. Helpers in `offerVersions.ts`; engine `offerFor(ctx, request)`, API `svc.offerOf(request)` | types, dto, route below | T7 |
 | 6 | Address change: `AddressChangeRequest` (employee asks, desk approves, then refresh). T8 adds: inbox reason `addressChange` (in group `address`) and verb `keepAfterMove` (or `refuse`) for a request or permit whose rules fail from the new home (a notice, never an instant withdrawal); `AddressText` sent as `DecideBody.address`, `LocationBody.address`, `AddressChangeDecideBody.address` with a pin (replaces R2's label on the pin); shared helpers in `contract/addressChange.ts` (`checkAddressBody`, `affectedOf`, `recheckAfterMove`) | types, dto, addressChange | T8 |
 | 7 | `Employee.employment { from?, to? }` for joiners and leavers (first and last working day). Leaver effects in `engine/employment.ts` (`leaverEffects`: grants end, later bookings cancelled, requests closed or shortened, freed spaces promoted from the day after via `promoteWaitlist(freed.from)`). `POST /api/employees/:id/leave` (`LeaveBody`, `LeaveResult`); upload `fullList`, `missingLeaveOn`, column `leavesOn`, `UploadResult.diff`; `EmployeeRow.employment`, `HomeView.employee.employment`, `SurveyView.invitation`, `PrepublishCheck.leavers`; data in `data/demo/employment.json` | types, dto, routes | T13 |
@@ -196,7 +196,7 @@ A route used by several screens is listed under each.
 | `GET /api/desk/inbox` | Today's numbers and the requests that need a person |
 | `POST /api/desk/decide` | Grant, refuse, ask for a document, waitlist, or a task verb (`DeskAction`); one or many |
 | `GET /api/rounds` | Scheduled and past rounds |
-| `GET /api/occupancy` | Per pool and day or half day: granted, booked, released, free |
+| `GET /api/occupancy` | Per pool, day and time segment (T6) plus the day's busiest segment: granted, booked, released, free |
 | `GET /api/desk/address-changes` | Address changes asked by employees |
 | `POST /api/desk/address-changes/:id/decide` | Approve or refuse an address change; approving refreshes the commute |
 
@@ -267,7 +267,7 @@ A route used by several screens is listed under each.
 
 | Route | What |
 |---|---|
-| `GET /api/occupancy` | Per pool and day or half day: granted, booked, released, free |
+| `GET /api/occupancy` | Per pool, day and time segment (T6) plus the day's busiest segment: granted, booked, released, free |
 | `GET /api/occupancy/gate` | Today's list for the gate or reception |
 | `GET /api/exports/access.csv` | Access-control list CSV for a day |
 | `GET /api/exports/access.xlsx` | Access-control list XLSX for a day (T10): one sheet per car park (`carParkId`, default all), expected arrival and departure, one line a person and slot. Bytes: `client.download` |

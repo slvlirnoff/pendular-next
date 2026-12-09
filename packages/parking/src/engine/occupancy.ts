@@ -1,41 +1,45 @@
 /**
- * Occupancy per car park, pool, day and half day (spec, A7): granted (held by a permit and not
+ * Occupancy per car park, pool, day and time segment (spec, A7; T6): granted (held by a permit and not
  * released), booked, released, free.
  *
  * A released space counts once (R4): the permit pool shows it as released (not used, not free),
- * and it moves into the car park's occasional pool for that half day, whose capacity grows by it.
+ * and it moves into the car park's occasional pool for those segments, whose capacity grows by it.
  * A booking on a released space counts as booked in the occasional pool. So in every cell
  * granted + booked <= capacity, and the car park's capacities add up to its spaces.
  * `freeSpaces()` is the one count of spaces left to book, used by the desk occupancy, the daily
  * round, the desk's quota card and the employee's Book screen.
  */
 import type { Booking, Grant, IsoDate, OccupancyCell, SpacePool } from '../types.js';
-import type { DayPart } from '../types.js';
-import { activeOn, isPermit, type Part, partsOf } from './common.js';
+import { activeOn, isPermit } from './common.js';
 import type { ProcessContext } from './context.js';
 import { eachDate } from './dates.js';
+import { bump as add, type Counts, coverOn, dayBefore, gridFor, leastOf, mayTouch, type Seg, type SlotRef, segsOf, slotFor } from './slots.js';
 
 function crewKey(g: Grant): string {
   return g.crew?.length ? [...g.crew].sort().join('+') : g.id;
 }
 
 /**
- * Cells for every pool of the car park, every date from `from` to `to`: each half day (am, pm),
- * where a full-day booking or release counts in both, then the full day. A full-day cell holds
- * the busier half of each figure (a space used in the morning only is still used that day), so
- * its free count is the spaces free all day. Sum `part: 'full'` cells for a day's totals: summing
- * every cell counts each space three times.
+ * Cells for every pool of the car park, every date from `from` to `to`: one per time segment of
+ * the car park's day (T6: cut at every edge of the slots it sells; `part` is the segment,
+ * "07:00-13:00"), where a booking or release counts in each segment its slot covers and a permit
+ * in all; then the day (`part: 'full'`), which holds the figures of the car park's busiest
+ * segment (a space used in the morning only is still used that day; one segment for all pools so
+ * capacities add up), and the spaces free all day. Sum
+ * `part: 'full'` cells for a day's totals: summing every cell counts a space once per segment.
  */
 export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: ProcessContext): OccupancyCell[] {
   const pools = ctx.pools.filter((p) => p.carParkId === carParkId);
   if (pools.length === 0) return [];
+  const grid = gridFor(ctx, [carParkId]);
+  const cfg = ctx.config;
   const byCategory = (c: SpacePool['category']) => pools.find((p) => p.category === c);
   const fallbackPermit = byCategory('yearly') ?? pools[0]!;
   const fallbackBooking = byCategory('occasional') ?? fallbackPermit;
   const grantById = new Map(ctx.grants.map((g) => [g.id, g]));
   const permitPool = (g: Grant) => (g.poolId && pools.some((p) => p.id === g.poolId) ? g.poolId : fallbackPermit.id);
   const permits = ctx.grants.filter((g) => isPermit(g) && (g.carParkId === carParkId || pools.some((p) => p.id === g.poolId)));
-  const releases = ctx.releases.filter((r) => r.carParkId === carParkId && !r.undoneAt);
+  const releases = ctx.releases.filter((r) => r.carParkId === carParkId && !r.undoneAt && r.date <= to && r.date >= prevDay(from));
   const releaseById = new Map(ctx.releases.map((r) => [r.id, r]));
   // Released spaces go to the occasional pool (the receiver); with none, they stay in their pool.
   const receiver = byCategory('occasional');
@@ -43,52 +47,67 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
     const g = grantById.get(r.grantId);
     return g ? permitPool(g) : fallbackPermit.id;
   };
+  const rebookedRel = new Map<string, string>();
+  for (const r of ctx.releases) if (r.rebookedBy) rebookedRel.set(r.rebookedBy, r.id);
   const bookingPool = (b: Booking): string => {
-    const relId = b.releaseId ?? ctx.releases.find((r) => r.rebookedBy === b.id)?.id;
+    const relId = b.releaseId ?? rebookedRel.get(b.id);
     const rel = relId ? releaseById.get(relId) : undefined;
     if (rel) return receiver?.id ?? releasePool(rel);
     return b.poolId && pools.some((p) => p.id === b.poolId) ? b.poolId : fallbackBooking.id;
   };
-  const bookings = ctx.bookings.filter((b) => b.carParkId === carParkId && (b.status === 'granted' || b.status === 'noShow'));
+  const bookings = ctx.bookings.filter((b) => b.carParkId === carParkId && (b.status === 'granted' || b.status === 'noShow') && b.date <= to && b.date >= prevDay(from));
 
+  // By date, so each day reads its own and the day before's (a slot ending the next day) only.
+  const byDate = <T extends { date: IsoDate }>(xs: T[]) => {
+    const m = new Map<IsoDate, T[]>();
+    for (const x of xs) {
+      const l = m.get(x.date);
+      if (l) l.push(x);
+      else m.set(x.date, [x]);
+    }
+    return (d: IsoDate) => [...(m.get(dayBefore(d)) ?? []), ...(m.get(d) ?? [])];
+  };
+  const releasesOn = byDate(releases);
+  const bookingsOn = byDate(bookings);
   const cells: OccupancyCell[] = [];
   for (const date of eachDate(from, to)) {
-    const held = new Map<string, Map<Part, Set<string>>>();
-    const released = new Map<string, Record<Part, number>>();
-    const booked = new Map<string, Record<Part, number>>();
-    // Released spaces moved into a pool (the occasional one) for that half day.
-    const movedIn = new Map<string, Record<Part, number>>();
-    const bump = (m: Map<string, Record<Part, number>>, pool: string, parts: Part[]) => {
-      const x = m.get(pool) ?? { am: 0, pm: 0 };
-      for (const p of parts) x[p] += 1;
-      m.set(pool, x);
-    };
-    const releasedGrantParts = new Map<string, Set<Part>>();
-    for (const r of releases) {
-      if (r.date !== date) continue;
+    const held = new Map<string, Map<Seg, Set<string>>>();
+    const released = new Map<string, Counts>();
+    const booked = new Map<string, Counts>();
+    // Released spaces moved into a pool (the occasional one) for those segments.
+    const movedIn = new Map<string, Counts>();
+    const bumpIn = (m: Map<string, Counts>, pool: string, segs: Seg[]) => m.set(pool, add(m.get(pool) ?? {}, segs));
+    const releasedGrantSegs = new Map<string, Set<Seg>>();
+    for (const r of releasesOn(date)) {
+      const segs = coverOn(cfg, grid, r, date);
+      if (!segs.length) continue;
       const pool = releasePool(r);
-      bump(released, pool, partsOf(r.part));
-      if (receiver && receiver.id !== pool) bump(movedIn, receiver.id, partsOf(r.part));
-      const s = releasedGrantParts.get(r.grantId) ?? new Set<Part>();
-      for (const p of partsOf(r.part)) s.add(p);
-      releasedGrantParts.set(r.grantId, s);
+      bumpIn(released, pool, segs);
+      if (receiver && receiver.id !== pool) bumpIn(movedIn, receiver.id, segs);
+      const s = releasedGrantSegs.get(r.grantId) ?? new Set<Seg>();
+      for (const p of segs) s.add(p);
+      releasedGrantSegs.set(r.grantId, s);
     }
     for (const g of permits) {
       if (!activeOn(g, date)) continue;
       const pool = permitPool(g);
-      const m = held.get(pool) ?? new Map<Part, Set<string>>();
-      for (const p of ['am', 'pm'] as Part[]) {
-        if (releasedGrantParts.get(g.id)?.has(p)) continue;
+      const m = held.get(pool) ?? new Map<Seg, Set<string>>();
+      for (const p of grid.segs) {
+        if (releasedGrantSegs.get(g.id)?.has(p)) continue;
         const s = m.get(p) ?? new Set<string>();
         s.add(crewKey(g));
         m.set(p, s);
       }
       held.set(pool, m);
     }
-    for (const b of bookings) if (b.date === date) bump(booked, bookingPool(b), partsOf(b.part));
+    for (const b of bookingsOn(date)) {
+      const segs = coverOn(cfg, grid, b, date);
+      if (segs.length) bumpIn(booked, bookingPool(b), segs);
+    }
+    const byPool: OccupancyCell[][] = [];
     for (const pool of pools) {
-      const halves: OccupancyCell[] = [];
-      for (const part of ['am', 'pm'] as Part[]) {
+      const parts: OccupancyCell[] = [];
+      for (const part of grid.segs) {
         const granted = held.get(pool.id)?.get(part)?.size ?? 0;
         const bk = booked.get(pool.id)?.[part] ?? 0;
         const rel = released.get(pool.id)?.[part] ?? 0;
@@ -96,7 +115,7 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
         // Released spaces leave a pool that has a receiver, and join the receiver.
         const out = receiver && receiver.id !== pool.id ? rel : 0;
         const capacity = Math.max(0, pool.spaces - out + inn);
-        halves.push({
+        parts.push({
           carParkId,
           poolId: pool.id,
           date,
@@ -108,76 +127,108 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
           free: Math.max(0, capacity - granted - bk),
         });
       }
-      const [am, pm] = halves as [OccupancyCell, OccupancyCell];
-      // The busier half: used = granted + booked of that half, so the figures add up to it.
-      const busy = am.granted + am.booked >= pm.granted + pm.booked ? am : pm;
-      cells.push(...halves, {
-        carParkId,
-        poolId: pool.id,
-        date,
+      byPool.push(parts);
+    }
+    // The day is the car park's busiest segment (most spaces held or booked over all pools), the
+    // same segment for every pool so the day's capacities still add up to the car park's spaces.
+    const usedIn = (i: number) => byPool.reduce((a, ps) => a + ps[i]!.granted + ps[i]!.booked, 0);
+    let busiest = 0;
+    for (let i = 1; i < grid.segs.length; i++) if (usedIn(i) > usedIn(busiest)) busiest = i;
+    for (const parts of byPool) {
+      const busy = parts[busiest]!;
+      cells.push(...parts, {
+        ...busy,
         part: 'full',
-        capacity: busy.capacity,
-        granted: busy.granted,
-        booked: busy.booked,
-        released: Math.max(am.released, pm.released),
-        free: Math.min(am.free, pm.free),
+        released: Math.max(...parts.map((c) => c.released)),
+        free: Math.min(...parts.map((c) => c.free)),
       });
     }
   }
   return cells;
 }
 
-/** Free spaces of a pool on a date for a day part (the smaller of its half days). */
-export function freeIn(cells: OccupancyCell[], poolId: string, date: IsoDate, parts: Part[]): number {
-  return Math.min(...parts.map((p) => cells.find((c) => c.poolId === poolId && c.date === date && c.part === p)?.free ?? 0));
+const prevDay = dayBefore;
+
+/** Free spaces of a pool on a date over some segments (the fewest of them). */
+export function freeIn(cells: OccupancyCell[], poolId: string, date: IsoDate, segs: Seg[]): number {
+  return segs.length ? Math.min(...segs.map((p) => cells.find((c) => c.poolId === poolId && c.date === date && c.part === p)?.free ?? 0)) : 0;
 }
 
 /**
- * Released spaces of a car park on a date not rebooked yet, per half day (they sit in the
- * occasional pool's capacity until booked).
+ * The cell of a pool and date for a slot (T6): the segment of the slot with the fewest free
+ * spaces; `undefined` slot = the day (the busiest segment).
  */
-export function openReleases(carParkId: string, date: IsoDate, ctx: ProcessContext): Record<Part, number> {
-  const s: Record<Part, number> = { am: 0, pm: 0 };
+export function slotCell(cells: OccupancyCell[], poolId: string, date: IsoDate, segs: Seg[] | undefined): OccupancyCell | undefined {
+  const mine = cells.filter((c) => c.poolId === poolId && c.date === date);
+  if (!segs) return mine.find((c) => c.part === 'full');
+  const inSlot = mine.filter((c) => segs.includes(c.part));
+  return inSlot.length ? inSlot.reduce((a, c) => (c.free < a.free ? c : a)) : mine.find((c) => c.part === 'full');
+}
+
+/**
+ * Released spaces of a car park on a date not rebooked yet, per segment of its day (they sit in
+ * the occasional pool's capacity until booked).
+ */
+export function openReleases(carParkId: string, date: IsoDate, ctx: ProcessContext): Counts {
+  const grid = gridFor(ctx, [carParkId]);
+  const s: Counts = {};
+  for (const p of grid.segs) s[p] = 0;
   for (const r of ctx.releases) {
-    if (r.carParkId !== carParkId || r.date !== date || r.undoneAt || r.rebookedBy) continue;
-    for (const p of partsOf(r.part)) s[p] += 1;
+    if (r.carParkId !== carParkId || !mayTouch(r.date, date) || r.undoneAt || r.rebookedBy) continue;
+    add(s, coverOn(ctx.config, grid, r, date));
   }
   return s;
 }
 
 /**
- * Spaces left to book at these car parks on a date for a day part (R4): the occasional pools'
- * free spaces, released spaces included. A car park with no occasional pool offers its open
- * releases. One count for the desk (occupancy, quota card, round page) and the employee (Book).
+ * Spaces left to book at these car parks on a date for a slot (R4, T6): the occasional pools'
+ * free spaces, released spaces included, in the slot's tightest segment, summed over the car
+ * parks. A car park with no occasional pool offers its open releases. One count for the desk
+ * (occupancy, quota card, round page) and the employee (Book).
  */
-export function freeSpaces(carParkIds: string[], date: IsoDate, part: DayPart, ctx: ProcessContext): number {
-  return sumParts(carParkIds, date, part, ctx, false);
+export function freeSpaces(carParkIds: string[], date: IsoDate, slot: SlotRef, ctx: ProcessContext): number {
+  return sumSlot(carParkIds, date, slot, ctx, false);
 }
 
 /**
  * The occasional pools' own spaces left, released spaces left out: what a daily round hands
  * out before it uses released spaces (they go last, PR 28). `freeSpaces` minus open releases.
  */
-export function poolFreeSpaces(carParkIds: string[], date: IsoDate, part: DayPart, ctx: ProcessContext): number {
-  return sumParts(carParkIds, date, part, ctx, true);
+export function poolFreeSpaces(carParkIds: string[], date: IsoDate, slot: SlotRef, ctx: ProcessContext): number {
+  return sumSlot(carParkIds, date, slot, ctx, true);
 }
 
-function sumParts(carParkIds: string[], date: IsoDate, part: DayPart, ctx: ProcessContext, poolOnly: boolean): number {
-  const halves = partsOf(part) as Part[];
-  const per: Record<Part, number> = { am: 0, pm: 0 };
+/** `freeSpaces` for several slots of one car park and date at once (one occupancy pass): the Book screen's chips (T6). */
+export function freeBySlot(carParkId: string, date: IsoDate, slots: SlotRef[], ctx: ProcessContext): number[] {
+  const grid = gridFor(ctx, [carParkId]);
+  const occ = ctx.pools.filter((p) => p.carParkId === carParkId && p.category === 'occasional');
+  const open = openReleases(carParkId, date, ctx);
+  const cells = occ.length ? occupancy(carParkId, date, date, ctx) : [];
+  const per: Counts = {};
+  for (const h of grid.segs) per[h] = occ.length ? occ.reduce((k, p) => k + (cells.find((c) => c.poolId === p.id && c.part === h)?.free ?? 0), 0) : (open[h] ?? 0);
+  return slots.map((x) => leastOf(per, segsOf(grid, slotFor(ctx.config, x))));
+}
+
+function sumSlot(carParkIds: string[], date: IsoDate, slot: SlotRef, ctx: ProcessContext, poolOnly: boolean): number {
+  const s = slotFor(ctx.config, slot);
+  let n = 0;
   for (const cp of carParkIds) {
+    const grid = gridFor(ctx, [cp]);
+    const segs = segsOf(grid, s);
     const occ = ctx.pools.filter((p) => p.carParkId === cp && p.category === 'occasional');
     const open = openReleases(cp, date, ctx);
     if (occ.length === 0) {
-      if (!poolOnly) for (const h of halves) per[h] += open[h];
+      if (!poolOnly) n += leastOf(open, segs);
       continue;
     }
     const cells = occupancy(cp, date, date, ctx);
-    for (const h of halves) {
-      let n = 0;
-      for (const p of occ) n += cells.find((c) => c.poolId === p.id && c.part === h)?.free ?? 0;
-      per[h] += poolOnly ? Math.max(0, n - open[h]) : n;
+    const per: Counts = {};
+    for (const h of segs) {
+      let k = 0;
+      for (const p of occ) k += cells.find((c) => c.poolId === p.id && c.part === h)?.free ?? 0;
+      per[h] = poolOnly ? Math.max(0, k - (open[h] ?? 0)) : k;
     }
+    n += leastOf(per, segs);
   }
-  return Math.min(...halves.map((h) => per[h]));
+  return n;
 }

@@ -38,7 +38,7 @@ import { applyLeavers, employmentPlan } from './employment.js';
 import { leaverEffects } from '../../packages/parking/src/engine/employment.js';
 import type { EmploymentFile } from '../../packages/parking/src/fixtures.js';
 import { carpoolPlan, declaredProfiles } from './profiles.js';
-import { contextFromFixtures, evaluate, featuredFree, NOTE, runTieredRound, spareFree, subjectFor } from '../../packages/parking/src/process.js';
+import { contextFromFixtures, evaluate, featuredFree, NOTE, runTieredRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
 import { DEFAULT_SLOT_TYPES } from '../../packages/parking/src/config.js';
 import type {
   Booking,
@@ -165,7 +165,16 @@ export const DEMO_CONFIG: CompanyConfig = {
     shiftWork: { source: 'hrExport', column: 'shift_work' },
     companyCar: { source: 'hrExport', column: 'company_car' },
   },
-  slotTypes: DEFAULT_SLOT_TYPES,
+  // T6: one slot list. Shift slots mirror the sites' shifts (same id and hours, see companyFile);
+  // the late and night shifts only run at Renens. A slot costs the day price times its weight.
+  slotTypes: [
+    ...DEFAULT_SLOT_TYPES,
+    { id: 'early', from: '06:00', to: '14:30', weight: 1, shiftId: 'early', label: { fr: 'Horaire tôt', en: 'Early shift', de: 'Frühschicht', it: 'Turno del mattino' } },
+    { id: 'late', from: '14:00', to: '22:30', weight: 1, shiftId: 'late', carParkIds: ['renens-lot', 'prail-renens'], label: { fr: 'Horaire tard', en: 'Late shift', de: 'Spätschicht', it: 'Turno pomeridiano' } },
+    { id: 'night', from: '04:30', to: '13:00', weight: 1, shiftId: 'night', carParkIds: ['renens-lot', 'prail-renens'], label: { fr: 'Horaire de nuit', en: 'Night shift', de: 'Nachtschicht', it: 'Turno di notte' } },
+  ],
+  release: { partial: true, splitOnRebook: true },
+  shiftSlotsOpenToAll: false,
   visitor: { billing: 'hostCostCentre' },
   releaseCredit: { chf: 4, onlyWhenRebooked: false },
   carpool: { crewMin: 2, discountPct: 50, graceDays: 30, passengerOccasionalDays: 6, rideHomePerYear: 4, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 },
@@ -1448,6 +1457,30 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: host.id, visitor: `Visitor ${i + 1}`, carParkId: host.siteId === 'renens' ? 'renens-lot' : 'lhq-garage', poolId: host.siteId === 'renens' ? 'renens-lot-visitor' : 'lhq-garage-visitor', date, part: 'full', status: 'granted', createdAt: at(addDay(date, -3), '08:00') });
     }
   }
+  // T6: Renens shift workers book their shift slot (8 and 9 Dec). On each day a night-shift booking
+  // (04:30 to 13:00) and an afternoon booking (13:00 to 19:00) share space P-14, and a late-shift
+  // booking (14:00 to 22:30) shares P-15 with a morning one: one space, two people (run 3).
+  {
+    const booked = (e: Employee, d: string) => bookings.some((b) => b.employeeId === e.id && b.date === d && b.status !== 'cancelled');
+    const free = (d: string, pick: (e: Employee) => boolean, n: number) =>
+      people.employees.filter((e) => e.siteId === 'renens' && !holders.has(e.id) && e.declared.plates && rec.has(e.id) && pick(e) && !booked(e, d)).slice(0, n);
+    for (const date of ['2026-12-08', TODAY]) {
+      const shift = (id: string) => (e: Employee) => e.workPattern.shiftId === id;
+      const day = (e: Employee) => !e.workPattern.shiftId;
+      const [night] = free(date, shift('night'), 1);
+      const [late] = free(date, shift('late'), 1);
+      const [early] = free(date, shift('early'), 1);
+      const [pm, am] = free(date, day, 2);
+      const add = (e: Employee | undefined, slotId: string, part: Booking['part'], space?: string) => {
+        if (e) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: 'renens-lot', poolId: 'renens-lot-occasional', date, part, slotId, status: 'granted', ...(space ? { space } : {}), createdAt: at(addDay(date, -1), '16:10') });
+      };
+      add(night, 'night', 'shift', 'P-14');
+      add(pm, 'pm', 'pm', 'P-14');
+      add(late, 'late', 'shift', 'P-15');
+      add(am, 'am', 'am', 'P-15');
+      add(early, 'early', 'shift');
+    }
+  }
   // The persona with bad PT drives tomorrow; the persona at Renens books an occasional day on the 3rd.
   const nina = byId.get(P.cyclist)!;
   bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: nina.id, carParkId: 'renens-lot', poolId: 'renens-lot-occasional', date: '2026-12-03', part: 'full', status: 'granted', space: 'P-12', createdAt: at('2026-12-02', '15:05') });
@@ -1480,12 +1513,12 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     return r;
   };
   // The round also hands out yearly, carpool and EV spaces nobody holds tomorrow (K1); ask for those too.
-  const spaceCtx = { pools: company.pools, grants, bookings, releases } as unknown as Parameters<typeof spareFree>[0];
+  const spaceCtx = { pools: company.pools, grants, bookings, releases, config: DEMO_CONFIG, carParks: company.carParks } as unknown as Parameters<typeof spareFree>[0];
   const unclaimed =
-    spareFree(spaceCtx, ['lhq-garage'], tomorrow).reduce((a, x) => a + Math.min(x.free.am, x.free.pm), 0) +
+    spareFree(spaceCtx, ['lhq-garage'], tomorrow).reduce((a, x) => a + Math.min(...Object.values(x.free)), 0) +
     featuredFree(spaceCtx, ['lhq-garage'], tomorrow)
       .filter((x) => x.openToAll)
-      .reduce((a, x) => a + Math.min(x.free.am, x.free.pm), 0);
+      .reduce((a, x) => a + Math.min(...Object.values(x.free)), 0);
   const askers: Employee[] = [];
   for (let i = 0; askers.length < Math.min(daily.capacity + releasedTomorrow + unclaimed + 16, asking.length); i++) {
     const e = asking[(i * 7) % asking.length]!;
@@ -1532,6 +1565,9 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     });
   }
 
+  // T6: every booking, release and day request names its slot (the older `part` stays as its label).
+  for (const x of [...bookings, ...releases]) x.slotId ??= slotIdOf(x);
+  for (const r of requests) if (r.dates?.length && !r.slotId) r.slotId = slotIdOf(r);
   return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey, crews };
 }
 

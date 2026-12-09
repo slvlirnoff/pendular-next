@@ -8,7 +8,7 @@ import type { Handlers } from './router.js';
 import { paretoFor, tripsFor } from '../saved.js';
 import { carpool, pendingPassengers } from '../domain/carpool.js';
 import { moveHome } from '../domain/address.js';
-import { appealOf } from '@pareto/parking';
+import { appealOf, slotFields, slotIdOf } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
 import { lastEmployeeText } from '@pareto/parking/contract';
 
@@ -114,7 +114,7 @@ function quotaDays(svc: Service, r: ParkingRequest): QuotaDay[] {
   // R4: free = the employee's Book count (pools plus open releases).
   return quotaDayStates(r, svc.bookingsOf(r.employeeId)).map(({ date, ...d }) => {
     const q = svc.quota(r.employeeId, monthOf(date), r.offerId);
-    return { date, used: q.used, limit: q.perMonth ?? 0, free: dailyCapacity(date, cps, ctx, r.part ?? 'full'), ...d };
+    return { date, used: q.used, limit: q.perMonth ?? 0, free: dailyCapacity(date, cps, ctx, r), ...d };
   });
 }
 
@@ -281,7 +281,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
         const pool = svc.db.all('pools').find((p) => p.carParkId === cp && p.category === 'occasional')?.id;
         for (const date of days) {
           const pending = svc.bookingsOf(r.employeeId).find((b) => b.requestId === r.id && b.date === date && b.status !== 'cancelled');
-          svc.saveBooking({ ...(pending ?? { id: `B-${r.id}-${date}`, employeeId: r.employeeId, carParkId: cp, date, part: r.part ?? 'full', requestId: r.id, createdAt: svc.now }), status: 'granted', ...(pool ? { poolId: pool } : {}) });
+          svc.saveBooking({ ...(pending ?? { id: `B-${r.id}-${date}`, employeeId: r.employeeId, carParkId: cp, date, ...slotFields(svc.config, slotIdOf(r)), requestId: r.id, createdAt: svc.now }), status: 'granted', ...(pool ? { poolId: pool } : {}) });
         }
       }
       const states = quotaDayStates(next, svc.bookingsOf(r.employeeId));

@@ -3,8 +3,8 @@
  * in packages/parking, plus two small helpers on top of them.
  */
 import * as W2 from '@pareto/parking';
-import { freeSpaces, poolFreeSpaces, type ProcessContext } from '@pareto/parking';
-import type { DayPart, Grant, IsoDate } from '@pareto/parking/types';
+import { freeSpaces, poolFreeSpaces, type ProcessContext, type SlotRef } from '@pareto/parking';
+import type { Grant, IsoDate } from '@pareto/parking/types';
 
 export const engine = {
   evaluate: W2.evaluate,
@@ -44,14 +44,14 @@ export const engine = {
 export const activeOn = (g: Grant, d: IsoDate) => g.from <= d && d <= (g.endedOn ?? g.to);
 
 /**
- * The occasional pools' own spaces nobody booked on a day at these car parks (both halves),
+ * The occasional pools' own spaces nobody booked on a day at these car parks (the whole day),
  * released spaces left out: a daily round's `capacity` (released spaces are added by the round, last).
  */
 export function occasionalFree(date: IsoDate, carParkIds: string[], ctx: ProcessContext): number {
-  return poolFreeSpaces(carParkIds, date, 'full', ctx);
+  return poolFreeSpaces(carParkIds, date, {}, ctx);
 }
 
 /** Spaces left to book (pools and open releases): the one count the desk and the employee see (R4). */
-export function dailyCapacity(date: IsoDate, carParkIds: string[], ctx: ProcessContext, part: DayPart = 'full'): number {
-  return freeSpaces(carParkIds, date, part, ctx);
+export function dailyCapacity(date: IsoDate, carParkIds: string[], ctx: ProcessContext, slot: SlotRef = {}): number {
+  return freeSpaces(carParkIds, date, slot, ctx);
 }
