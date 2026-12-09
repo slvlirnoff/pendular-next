@@ -34,7 +34,7 @@ Open a "contract:" PR that adds, without behaviour changes (fixture API answers 
 8. CompanySettings.surveyRequiredForRequests: boolean.
 11. GET /api/rounds/:id/prepublish: the pre-publish check (open appeals of people in the round, carpool confirmations pending, proofs to check, late requests), each with a link to the request.
 12. Switch requests (e.g. permit to PT subsidy) carry a start date the employee picks (period.from); the conflicting grant ends the day before.
-13. Carpool crew grant: one shared space, partners[], priceShare per partner.
+13. Carpool: follow the carpool redesign (K0–K5), not a price split.
 9. CommuteRecord / Pareto / trip answers: fetchedAt, source (saved|live), and POST /api/employees/:id/refresh.
 10. Proof gets fileUrl?, amountChf?, documentDate?; appeal accepts proofs from the app.
 Update README tables. Tests: typecheck, fixtureApi answers every new route.
@@ -182,7 +182,7 @@ Make carpool work for both people. Owned: new apps/parking-me/src/screens/Carpoo
 - Partner: an invitation card on Home and Requests ("Sofia asked you to share a carpool space from 1 Jan"), with Confirm / Decline, what it changes for them (gives up their own permit? cost split), and status after.
 - Requester: sees each partner's status, can remind (rate-limited) and withdraw.
 - Desk: Partner reason offers "Remind" only (T1 owns the buttons; you provide POST remind).
-- When all confirm: the crew gets one shared space, the price split evenly between partners; each partner's own permit ends the day before the carpool starts (T5 engine exclusivity), and both are told.
+- When a partner confirms: grant per the carpool redesign (K0–K5, https://claude.ai/artifact/CV6AAJF17GekUuXad9S8Bs), which supersedes this task's rules.
 - Privacy: partner sees requester's name, car park and period only.
 Tests for invitation listing, confirm, decline, exclusivity. Acceptance: A7-01..05 pass without the curl workaround.
 ```
@@ -478,27 +478,22 @@ Add a message thread to every request. Owned: RequestMessage type and routes (sm
 Tests for status changes and access. Acceptance: desk asks Nina for a clearer invoice, she uploads one, the item returns to the desk with the new file.
 ```
 
-### T19 · P1 · Carpool: grant on the first partner, add partners later
-Cyprien: a carpool is granted as soon as one partner accepts; the others are not needed, and partners can be added later.
+### T19 · P1 · Carpool redesign: moved to its own plan (K0–K5)
+Carpool is being redesigned in the thread "Review space types and carpool design". K2 there covers granting on the first partner. The driver picks the passengers and pays the discounted rate, with 30 days of grace when left alone; there is no cost split.
 
-Owns: carpool parts of routes/me.ts and engine, Carpool screen (T3 files)
-Waits for: T3
+Owns: see https://claude.ai/artifact/CV6AAJF17GekUuXad9S8Bs
+Waits for: nothing
 From:
-- Cyprien, 9 Dec, after reading the reviews
+- Cyprien, 9 Dec: grant on the first partner, add partners later
 
 ```
-T19 · Carpool: grant on the first partner, add partners later
+T19 · Carpool redesign: moved to its own plan (K0–K5)
 
 Repo slvlirnoff/pendular-next, base branch parking/main; open your PR into parking/main. Read packages/parking/src/contract/README.md first. Contract types change only through the T0 "contract:" PR; if you need more, add it there or say so in your PR. Run report with screenshots per step: https://claude.ai/artifact/KjTYUCF6Dz6odNTjefsQhb (results also in docs/usability/run-1/results.json on branch claude/usability-run-1). Keep EN/FR/DE/IT keys complete. Add tests next to the code you change. Do not touch files owned by another task except where the task says so.
 
-You own: carpool parts of routes/me.ts and engine, Carpool screen (T3 files). Wait for: T3.
+You own: see https://claude.ai/artifact/CV6AAJF17GekUuXad9S8Bs.
 
-Change the carpool rule built in T3. Owned: T3's carpool files and the carpool rule in the engine.
-- Grant the crew space as soon as one invited partner confirms; others stay "invited" and join when they confirm.
-- The requester (and any confirmed member) can invite more partners later from the carpool card; a partner can leave; if the last partner leaves, the space goes back to a normal request state with a sentence and the desk is told.
-- Price split recomputes when members change (evenly among confirmed members), effective the next month; each joining member's own permit ends the day before they join.
-- Desk A2 shows members with dates joined and left.
-Tests for join, add, leave, price split.
+Do not dispatch from this plan. Use the carpool redesign tasks K0 to K5: https://claude.ai/artifact/CV6AAJF17GekUuXad9S8Bs. Where T3 or T14 here disagree with it (price split, shared space), the redesign wins.
 ```
 
 ### T14 · P2 · Privacy pass
