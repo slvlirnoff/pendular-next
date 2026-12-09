@@ -114,7 +114,7 @@ export const DE: Dict = {
   'd.employees.quality': 'Qualität der Geokodierung', 'd.employees.chain': 'Kette: swisstopo, dann Pelias (Schweizer Adressen), dann MOTIS.', 'd.employees.peliasGuess': 'Annahme: Pelias als zweite Quelle',
   'd.employees.segments': 'Pendelsegmente', 'd.employees.noCommute': 'Noch kein Arbeitsweg', 'd.employees.prismNote': 'Aus einer Prism-Mehrpunktberechnung, Fahrplan 2027.',
   'd.qualityLong.exact': 'Hausnummer gefunden', 'd.qualityLong.street': 'Strasse gefunden', 'd.qualityLong.locality': 'Nur Ort', 'd.qualityLong.failed': 'Nicht gefunden',
-  'd.segmentLong.goodPt': 'guter ÖV: unter 1,3× Auto', 'd.segmentLong.cycling': 'Velo: Velo oder E-Bike unter 30 Min.', 'd.segmentLong.noAlternative': 'keine Alternative',
+  'd.segmentLong.goodPt': 'guter ÖV: unter 1,6× Auto und 50 Min.', 'd.segmentLong.cycling': 'Velo: höchstens 8 km mit dem Velo, unter 200 m Steigung', 'd.segmentLong.noAlternative': 'keine Alternative',
   'd.employees.fix': 'Zu korrigierende Adressen', 'd.employees.fixHint': 'Nadel verschieben; der Arbeitsweg wird neu berechnet', 'd.employees.inFile': 'Adresse in der Datei', 'd.employees.match': 'Beste Übereinstimmung', 'd.employees.qualityCol': 'Qualität',
   'd.employees.none': 'keine', 'd.employees.fixMap': 'Auf der Karte korrigieren', 'd.employees.noFix': 'Alle Adressen sind mindestens auf Strassenebene gefunden.', 'd.employees.dragPin': 'Suchen Sie die Adresse, dann ziehen Sie die Nadel oder klicken Sie auf die Karte, falls nötig.',
   'd.employees.savePin': 'Ort speichern', 'd.employees.rerun': 'Der Arbeitsweg wird für diese Adresse neu berechnet.',
