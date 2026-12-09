@@ -5,6 +5,7 @@
  */
 import type { IsoDate, Offer, ParkingRequest, Proof, ProofItem, Round } from '../types.js';
 import { addDays, addYears } from './dates.js';
+import { proofTimingOf } from '../config.js';
 
 /**
  * Where a request goes, or where it stands while open:
@@ -18,17 +19,8 @@ import { addDays, addYears } from './dates.js';
  */
 export type RouteKind = 'round' | 'lateWaitlist' | 'firstCome' | 'instant' | 'instantSpotCheck' | 'deskChecksFirst' | 'deskReview' | 'partners';
 
-/** Whether the desk checks an offer's documents before granting, or spot-checks them after. */
-export type ProofTiming = 'before' | 'after';
-
-/**
- * The offer's proof timing. X0 adds `Offer.proofTiming`; until then: a bike invoice is checked
- * before granting (one-off, amounts vary; Cyprien, Q2), other documents (PT receipt) after.
- */
-export function proofTimingOf(offer: Pick<Offer, 'documents'> & { proofTiming?: ProofTiming }): ProofTiming {
-  if (offer.proofTiming === 'before' || offer.proofTiming === 'after') return offer.proofTiming;
-  return offer.documents.includes('bikeInvoice') ? 'before' : 'after';
-}
+/** Whether the desk checks an offer's documents before granting, or spot-checks them after (`Offer.proofTiming`, X0). */
+export type ProofTiming = NonNullable<Offer['proofTiming']>;
 
 type RouteState = Pick<ParkingRequest, 'status' | 'inbox'> & Partial<Pick<ParkingRequest, 'late' | 'carpool' | 'roundId'>>;
 
@@ -36,7 +28,7 @@ type RouteState = Pick<ParkingRequest, 'status' | 'inbox'> & Partial<Pick<Parkin
  * Where a request for this offer goes. Without a request: what the form promises. With one: where
  * it stands now (an open request waiting on partners, a document or the desk).
  */
-export function routeOf(offer: Pick<Offer, 'type' | 'process' | 'documents'> & { proofTiming?: ProofTiming }, r?: RouteState): RouteKind {
+export function routeOf(offer: Pick<Offer, 'type' | 'process' | 'documents' | 'proofTiming'>, r?: RouteState): RouteKind {
   if (r) {
     if (r.inbox.includes('carpoolPartner') || r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt)) return 'partners';
     if (offer.process !== 'tieredRound' && (r.inbox.includes('proofToCheck') || r.inbox.includes('addressFailed'))) return 'deskChecksFirst';

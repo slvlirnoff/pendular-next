@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addressOfLabel } from '../../src/contract/index.js';
-import { backToRound, lastDayHeld, oneOffPeriod, proofTimingOf, routeOf } from '../../src/process.js';
+import { backToRound, lastDayHeld, oneOffPeriod, routeOf } from '../../src/process.js';
+import { proofTimingOf } from '../../src/config.js';
 import type { Offer, ParkingRequest, Round } from '../../src/types.js';
 
 const offer = (o: Partial<Offer>) => ({ type: 'ptSubsidy', process: 'instant', documents: [], ...o }) as Pick<Offer, 'type' | 'process' | 'documents'>;
@@ -25,6 +26,7 @@ describe('routeOf (R2)', () => {
   it('X0 proofTiming wins over the default', () => {
     expect(proofTimingOf({ documents: ['ptReceipt'], proofTiming: 'before' })).toBe('before');
     expect(proofTimingOf({ documents: ['bikeInvoice'] })).toBe('before');
+    expect(routeOf(offer({ type: 'bikeSubsidy', documents: ['bikeInvoice'], proofTiming: 'after' } as Partial<Offer>))).toBe('instantSpotCheck');
   });
 });
 
