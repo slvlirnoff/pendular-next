@@ -7,6 +7,7 @@ import { loadFixtures } from '../../src/node/loadFixtures.js';
 import {
   contextFromFixtures,
   diffResults,
+  NOTE,
   finalPlacements,
   ledgerForMonth,
   occupancy,
@@ -50,18 +51,31 @@ group('Demo SA, yearly round 2027', () => {
 
   it('tells the personas their story', () => {
     expect(finals.get(P.badPt)).toMatchObject({ tierId: 't4-no-pt', granted: true });
-    expect(finals.get(P.badPt)!.sentence.en).toMatch(/^Granted: your PT trip takes 74 min vs 26 by car \(ratio 2\.9\)\. Tier 4, rank \d+, cut-off rank \d+\.$/);
+    expect(finals.get(P.badPt)!.sentence.en).toMatch(/^Granted: your PT trip takes \d+ min vs \d+ by car \(ratio \d\.\d\)\. Tier 4, rank \d+\.$/);
     expect(finals.get(P.earlyShift)).toMatchObject({ tierId: 't2-shift', granted: true });
     // The carpool pair shares one carpool space.
     expect(finals.get(P.carpool)).toMatchObject({ tierId: 't3-carpool', granted: true, poolId: 'lhq-garage-carpool' });
     expect(res.ownPools['lhq-garage-carpool']).toBe(1);
+    // Léa has a good PT alternative: open tier, below the cut-off (she then takes the PT subsidy).
+    expect(finals.get(P.couldSwitch)).toMatchObject({ tierId: null, granted: false, fellFrom: ['t6-open'] });
+    expect(finals.get(P.couldSwitch)!.sentence.en).toMatch(/^You are in tier 6, rank \d+, the cut-off was rank \d+\./);
+    // Marco's disability card is not checked yet: open tier, flagged for the desk.
+    expect(finals.get(P.reducedMobility)!.note).toContain(NOTE.onceChecked);
   });
 
-  it('cuts tier 4 and leaves tier 5 waiting', () => {
-    const t4 = res.tiers.find((t) => t.tierId === 't4-no-pt')!;
-    expect(t4.cutOffRank).toBe(t4.granted);
-    expect(t4.placements[t4.cutOffRank!]!.sentence.en).toBe(`You are in tier 4, rank ${t4.cutOffRank! + 1}, the cut-off was rank ${t4.cutOffRank}.`);
-    expect(res.tiers.find((t) => t.tierId === 't5-dependants')!.granted).toBe(0);
+  it('grants everyone who needs a space, then cuts the open tier at mid-rank', () => {
+    // Need tiers grant everyone by policy, not only because the capacity is large enough today.
+    for (const id of ['t1-reduced', 't2-shift', 't4-no-pt', 't5-dependants']) expect(yearly.policy.tiers.find((t) => t.id === id)!.grantAll, id).toBe(true);
+    const need = res.tiers.filter((t) => t.tierId !== 't6-open');
+    for (const t of need) expect(t.granted, t.tierId).toBe(t.candidates);
+    const open = res.tiers.find((t) => t.tierId === 't6-open')!;
+    expect(open.cutOffRank).toBe(open.granted);
+    expect(open.granted).toBeGreaterThan(open.candidates / 3);
+    expect(open.granted).toBeLessThan(open.candidates);
+    expect(open.placements[open.cutOffRank!]!.sentence.en).toMatch(new RegExp(`^You are in tier 6, rank ${open.cutOffRank! + 1}, the cut-off was rank ${open.cutOffRank}, score [\\d.]+\\.$`));
+    // The open tier ranks by score: the better your alternatives, the lower you sit.
+    const scores = open.placements.map((p) => p.score!.total);
+    expect([...scores].sort((x, y) => y - x)).toEqual(scores);
   });
 
   it('what if: 20 fewer spaces', () => {

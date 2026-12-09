@@ -337,8 +337,8 @@
         "it": "Permesso di parcheggio annuale"
       },
       "description": {
-        "fr": "Une place au garage de l'entreprise pour 2027. Attribuée par paliers : plus votre trajet sans voiture est long, plus vous passez tôt. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour réattribué.",
-        "en": "A space in the company garage for 2027. Granted in tiers: the longer your trip without a car, the earlier your tier. Release it on days you don't need it and get CHF 4 back per day rebooked."
+        "fr": "Une place au garage de l'entreprise pour 2027. Ouvert à tous hors du périmètre de 3 km. Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour réattribué.",
+        "en": "A space in the company garage for 2027. Open to everyone outside the 3 km zone. People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day rebooked."
       },
       "carParkIds": [
         "lhq-garage",
@@ -358,20 +358,6 @@
                 "field": "ptMin",
                 "op": "gt",
                 "value": 25
-              }
-            ]
-          },
-          {
-            "any": [
-              {
-                "field": "ptCarRatio",
-                "op": "gte",
-                "value": 1.3
-              },
-              {
-                "field": "shiftGapMin",
-                "op": "gt",
-                "value": 0
               },
               {
                 "field": "reducedMobility",
@@ -826,7 +812,8 @@
           "poolIds": [
             "lhq-garage-yearly"
           ],
-          "ifNotGranted": "nextTier"
+          "ifNotGranted": "nextTier",
+          "grantAll": true
         },
         {
           "id": "t3-carpool",
@@ -886,7 +873,8 @@
           "poolIds": [
             "lhq-garage-yearly"
           ],
-          "ifNotGranted": "nextTier"
+          "ifNotGranted": "nextTier",
+          "grantAll": true
         },
         {
           "id": "t5-dependants",
@@ -917,6 +905,55 @@
               "dir": "desc"
             }
           ],
+          "poolIds": [
+            "lhq-garage-yearly"
+          ],
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "t6-open",
+          "name": {
+            "fr": "Tous les autres, selon leurs alternatives",
+            "en": "Everyone else, by their alternatives",
+            "de": "Alle anderen, nach ihren Alternativen",
+            "it": "Tutti gli altri, secondo le alternative"
+          },
+          "who": {
+            "all": []
+          },
+          "rankedBy": [
+            {
+              "field": "score",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "score": {
+            "parts": [
+              {
+                "field": "ptCarRatio",
+                "weight": 50,
+                "full": 2,
+                "dir": "desc"
+              },
+              {
+                "field": "ptMin",
+                "weight": 30,
+                "full": 60,
+                "dir": "desc"
+              },
+              {
+                "field": "ptChanges",
+                "weight": 20,
+                "full": 2,
+                "dir": "desc"
+              }
+            ]
+          },
           "poolIds": [
             "lhq-garage-yearly"
           ],
