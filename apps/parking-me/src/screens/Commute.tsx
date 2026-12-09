@@ -5,6 +5,7 @@ import { barShare, commuteRows, sortRows, type CommuteRow, type Measure } from '
 import { paretoHref } from '../lib/home.js';
 import { Chip, fmtNum } from '../lib/ui.js';
 import { AddressCard } from './Address.js';
+import { CarpoolProfileCard, VehiclesCard } from './CarpoolProfile.js';
 
 /**
  * E2: Pareto's yearly results for the person: each way side by side by door-to-door time, yearly
@@ -85,6 +86,8 @@ function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; locati
         ))}
       </div>
       <AddressCard home={c.employee.home} />
+      <VehiclesCard />
+      <CarpoolProfileCard arrive={window} firstName={c.employee.firstName ?? ''} lastName={c.employee.lastName ?? ''} town={c.employee.home.town} />
       <p className="pd-k" style={{ fontSize: 11.5 }}>
         {t('m.commute.foot')} {pareto ? <a href={pareto} target="_blank" rel="noreferrer">{t('m.commute.openPareto')}</a> : null} · <a href={href('home')}>{t('m.commute.today')}</a>
       </p>

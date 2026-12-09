@@ -10,6 +10,7 @@ optional `notes`. Fields added later are optional.
 |---|---|---|
 | `company.json` | `CompanyFile` | Demo SA: company and settings, 2 sites, car parks, pools, the 9 offers, exclusivity group, tier policy, desk users, demo "today" |
 | `employees.json` | `EmployeesFile` | 1,200 staff, geocoded, plus `personas` (persona id to employee id) |
+| `employment.json` | `EmploymentFile` | HR first and last working days (T13): three leavers and three joiners, merged into `Employee.employment` by the loaders (`withEmployment`) |
 | `profiles.json` | `ProfilesFile` | What employees declare (K5): vehicles and carpool profiles, merged into `Employee.vehicles` / `Employee.carpool` by the loaders (`withProfiles`) |
 | `commutes.json` | `CommutesFile` | One `CommuteRecord` per employee and site |
 | `hectares-<siteId>.json` | `HectaresFile` | Prism layers for one site, columnar |
@@ -142,6 +143,39 @@ list: `synth.ts` writes `profiles.json` with `profiles.ts` on the staff and car 
 - New, for K4: HQ garage setup shows the features above; the round's assignment lists the EV wishes
   (44 for 12 + 2 EV spaces) and the desk's crews list shows CREW-0001.
 
+
+## Leavers and joiners (T13)
+
+HR dates are not in the recorded staff list: `synth.ts` writes `employment.json` with
+`employment.ts`, picked on the seed (hashes of ids, never E-0001 to E-0020), and applies each last
+day to the seed with the engine's `leaverEffects` (the same function the API and the mock run;
+the 2027 draft round runs without the closed request).
+
+| Who | Dates | In the seed |
+|---|---|---|
+| Léa Thévenaz (E-0157, Corcelles-le-Jorat) | leaves Fri 18 Dec 2026 | 2026 permit at the HQ garage ends 18 Dec (fee 18/31 in December); her 2027 request is closed ("Closed: your last working day is…"); no 2026 waitlist, so her space goes to the daily rounds from 21 Dec (K1) |
+| Margaux Despland (E-0152, Puidoux) | leaves Fri 29 Jan 2027 | on the 2027 draft waitlist; her request is cut to 1–29 Jan; the pre-publish check lists her under "people leaving during the period" |
+| Loïc Favre (E-0047, Lausanne) | leaves Thu 17 Dec 2026 | 2026 PT subsidy ends 17 Dec: December payroll pays 17/31 of a month (basis "…, 17/31 days") |
+| Julie Perret (E-0655, Echarlens, 37 km) | starts Mon 4 Jan 2027 | nothing yet; a permit request now is late: starts 4 Jan, end of the 2027 waitlist (number 130) |
+| Léa Rossier (E-0612, Bussigny, good PT) | starts Mon 11 Jan 2027 | nothing yet; the PT subsidy runs from 11 Jan; days before 11 Jan cannot be booked (409 notEmployed) |
+| Nadia Morel (E-0745, Moudon) | starts Mon 18 Jan 2027 | nothing yet; invited to the survey until 17 Feb 2027 |
+
+### Usability script steps (run 3)
+
+- T13-01 (desk, A6 Staff): chips "Joining" (3) and "Leaving" (3); each row shows "Starts 4 Jan" /
+  "Leaves 18 Dec". Léa Thévenaz's panel: permit "ended 18 Dec", 2027 request closed.
+- T13-02 (desk, A3 2027 round): Publish… The check lists Margaux Despland under people leaving
+  during the period (last day 29 Jan). Publish.
+- T13-03 (desk, A6 Staff): open a 2027 permit holder (not a story person), Last working day =
+  26 Feb 2027, "See what changes" (permit ends, space at the HQ garage free from 27 Feb), then
+  "Set the last day": the first on the 2027 waitlist gets the space from 27 Feb (link to the request).
+- T13-04 (employee, `?as=` the promoted person): Requests shows "A space comes free: it is yours
+  from Sat 27 Feb 2027", no name of the leaver.
+- T13-05 (employee, `?as=E-0655` Julie Perret): Home says her first day; Offers, yearly permit:
+  the request is late, number 130 on the waitlist, from 4 Jan. Survey: welcome survey, open until 3 Feb.
+- T13-06 (desk, A6 Upload): paste the staff list without one person, tick "whole staff list", last
+  day 15 Jan, Check: "Nobody joins, 1 leaves" with what they hold; Send applies it.
+- T13-07 (desk, A8 Finance, December): Loïc Favre's PT subsidy line reads "…, 17/31 days".
 
 ### Follow-ups after K1 and K2 merge
 

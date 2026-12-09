@@ -26,6 +26,7 @@ import type {
   SurveyAnswer,
   CarpoolProfile,
   CompanyConfig,
+  Vehicle,
   RequestMessage,
 } from '../types.js';
 import type {
@@ -57,6 +58,8 @@ import type {
   Inbox,
   InsightsView,
   LocationBody,
+  LeaveBody,
+  LeaveResult,
   Me,
   ModalSplitView,
   MyOffer,
@@ -90,6 +93,7 @@ import type {
   CarpoolProfileBody,
   CompanyConfigView,
   CrewInviteBody,
+  VehiclesBody,
   CrewLeaveBody,
   DeskCrewRow,
   MessageAnswerBody,
@@ -160,6 +164,7 @@ export interface Api {
   'POST /api/employees/upload': R<never, never, UploadBody, UploadResult>;
   'GET /api/geocode/queue': R<never, never, never, FixQueueItem[]>;
   'PUT /api/employees/:id/location': R<P<'id'>, never, LocationBody, EmployeeDetail>;
+  'POST /api/employees/:id/leave': R<P<'id'>, never, LeaveBody, LeaveResult>;
   'POST /api/employees/:id/refresh': R<P<'id'>, never, RefreshBody | undefined, RefreshResult>;
   'POST /api/employees/refresh': R<never, never, RefreshManyBody, RefreshResult[]>;
 
@@ -226,6 +231,9 @@ export interface Api {
   'PUT /api/company/config': R<never, never, CompanyConfig, CompanyConfigView>;
 
   // X0 / K0: carpool, driver-led crews (K2 fills)
+  // K3: declared vehicles (plate + kind), edited on My commute
+  'GET /api/me/vehicles': R<never, never, never, Vehicle[]>;
+  'PUT /api/me/vehicles': R<never, never, VehiclesBody, Vehicle[]>;
   'GET /api/me/carpool/profile': R<never, never, never, CarpoolProfile | null>;
   'PUT /api/me/carpool/profile': R<never, never, CarpoolProfileBody, CarpoolProfile>;
   'GET /api/me/carpool/matches': R<never, never, never, CarpoolMatch[]>;
@@ -266,7 +274,7 @@ const route = (key: RouteKey, screens: Screen[], summary: string): RouteInfo => 
 /** The same routes at run time, in the order of `Api`. */
 export const ROUTES: RouteInfo[] = [
   route('GET /api/health', ['shell'], 'Service, store and data source'),
-  route('GET /api/demo/users', ['shell'], 'Desk users and employees for the role switcher'),
+  route('GET /api/demo/users', ['shell'], 'Desk users and employees for the role switcher (demo only: lists names, T14)'),
   route('GET /api/demo/clock', ['shell'], "The demo's now"),
   route('POST /api/demo/clock', ['shell'], 'Move the demo clock; runs rounds whose time passed'),
   route('POST /api/demo/reset', ['shell'], 'Back to the seeded state'),
@@ -303,6 +311,7 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/employees/upload', ['A6'], 'CSV upload with column mapping; geocodes'),
   route('GET /api/geocode/queue', ['A6'], 'Addresses below street level, to fix'),
   route('PUT /api/employees/:id/location', ['A6'], 'Move the pin; recomputes the commute'),
+  route('POST /api/employees/:id/leave', ['A6'], 'Set a last working day (T13): grants end, requests close, freed spaces go down the waitlist'),
   route('POST /api/employees/:id/refresh', ['A2', 'A6', 'E1', 'E2'], 'Fetch commute, Pareto and Paths data again (or when missing)'),
   route('POST /api/employees/refresh', ['A6'], 'Refresh several employees'),
   route('GET /api/occupancy', ['A7', 'A1'], 'Per pool and day or half day: granted, booked, released, free'),
@@ -345,6 +354,8 @@ export const ROUTES: RouteInfo[] = [
   route('PUT /api/me/survey', ['E6'], 'Save my answers'),
   route('GET /api/company/config', ['A4', 'shell'], 'The company configuration: every company rule in one object'),
   route('PUT /api/company/config', ['A4'], 'Save the company configuration (onboarding, T16)'),
+  route('GET /api/me/vehicles', ['E2', 'E3'], 'My declared vehicles: plate, kind (car, EV, plug-in hybrid, motorbike), seats'),
+  route('PUT /api/me/vehicles', ['E2'], 'Save my vehicles; a changed one is unchecked again'),
   route('GET /api/me/carpool/profile', ['E2'], 'My carpool opt-in profile, or null'),
   route('PUT /api/me/carpool/profile', ['E2'], 'Opt in or out of carpooling, role, days, windows, pick-up'),
   route('GET /api/me/carpool/matches', ['E2', 'E3'], 'Opted-in colleagues who fit my route and times (first name + initial, area)'),
@@ -368,7 +379,6 @@ export const ROUTES: RouteInfo[] = [
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   'PUT /api/company/config': 'T16',
   'POST /api/me/quota-increase': 'C1',
-  'POST /api/desk/carpool/nudge': 'K4',
 };
 
 /** Fills `:name` parts of a path. */

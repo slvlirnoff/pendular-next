@@ -8,6 +8,8 @@ import { useReadOnly } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
 import { fmtNum } from '../lib/format.js';
 import { checkCarParkDraft } from './setupCheck.js';
+import { PoolFeatures, PoolFeaturesEditor } from '../components/PoolFeatures.js';
+import { featureProblems } from '../lib/spaces.js';
 
 export const POOL_ORDER: PoolCategory[] = ['yearly', 'occasional', 'visitor', 'carpool', 'reducedMobility', 'ev', 'motorbike', 'bike', 'reserve'];
 export const POOL_COLOUR: Record<PoolCategory, string> = {
@@ -135,6 +137,7 @@ function CarParkCard({ c, park, selected, onSelect, onEdit }: { c: CompanySetup;
           </span>
         ))}
       </div>
+      <PoolFeatures pools={pools} />
       {inPools !== park.totalSpaces ? <span className="pd-error">{t('d.setup.mismatch', { a: inPools, b: park.totalSpaces })}</span> : null}
       {park.notes ? <div className="pd-k">{park.notes}</div> : null}
     </section>
@@ -163,7 +166,9 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
         walkToSiteMin: 2,
       },
   );
-  const [pools, setPools] = useState<PoolDraft[]>(() => c.pools.filter((p) => p.carParkId === park?.id).map(({ category, spaces, namedSpaces }) => ({ category, spaces, ...(namedSpaces ? { namedSpaces } : {}) })));
+  // K4: purpose, features, restrictedTo, unusedGoesTo and dailyFirst travel with the pool (they were dropped on save before).
+  const [pools, setPools] = useState<PoolDraft[]>(() => c.pools.filter((p) => p.carParkId === park?.id).map(({ id: _id, carParkId: _cp, ...rest }) => rest));
+  const [featuresOpen, setFeaturesOpen] = useState<number | null>(null);
   /** Pools the car park had when the form opened: their kind is shown as text, not a picker. */
   const [saved] = useState(() => new Set(c.pools.filter((p) => p.carParkId === park?.id).map((p) => p.category)));
   const inPools = pools.reduce((a, p) => a + (Number.isFinite(p.spaces) ? p.spaces : 0), 0);
@@ -171,11 +176,12 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
   const unused = POOL_ORDER.find((k) => !pools.some((p) => p.category === k));
   const set = <K extends keyof Omit<CarPark, 'id'>>(k: K, v: Omit<CarPark, 'id'>[K]) => setF((x) => ({ ...x, [k]: v }));
   const problems = checkCarParkDraft({ name: f.name, totalSpaces: f.totalSpaces, pools });
+  const featureBad = pools.some((p) => featureProblems(p).length > 0);
   const poolProblem = (k: PoolCategory) => problems.find((p) => p.pool === k);
   const save = async () => {
     setTried(true);
     setError(null);
-    if (problems.length) return;
+    if (problems.length || featureBad) return;
     const { id: _id, ...rest } = { ...(f as CarPark) };
     const body: CarParkInput = { ...rest, totalSpaces: f.totalSpaces || inPools, pools };
     setBusy(true);
@@ -289,10 +295,16 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
                 onChange={(e) => setPools(pools.map((x, j) => (j === i ? { ...x, spaces: e.target.value === '' ? NaN : Number(e.target.value) } : x)))}
               />
               <span className="pd-k">{t('d.setup.spacesUnit')}</span>
+              <button type="button" className="pd-btn dk-link" aria-expanded={featuresOpen === i} onClick={() => setFeaturesOpen(featuresOpen === i ? null : i)}>
+                {t('d.k4.editFeatures', { n: (p.features ?? []).length })}
+              </button>
               <button type="button" className="pd-btn dk-icon" aria-label={t('d.setup.removePool', { pool: name })} title={t('d.setup.removePool', { pool: name })} onClick={() => setPools(pools.filter((_, j) => j !== i))}>
                 ×
               </button>
               {bad && tried ? <span className="pd-error">{t(bad.key, { pool: name })}</span> : null}
+              {featuresOpen === i || featureProblems(p).length ? (
+                <PoolFeaturesEditor pool={p} poolName={name} onChange={(next) => setPools(pools.map((x, j) => (j === i ? next : x)))} />
+              ) : null}
             </div>
           );
         })}

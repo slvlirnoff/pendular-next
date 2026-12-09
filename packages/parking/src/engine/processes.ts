@@ -35,6 +35,7 @@ import { evaluate } from './rules.js';
 import { each, L, num } from './text.js';
 import { fmtChf } from '../format.js';
 import { invoiceOf, itemCapOf, oneOffPeriod, routeOf } from './routing.js';
+import { promotedFromSentence } from './employment.js';
 import { fullSlot, gridFor, releaseRulesOf, segsOf, slotFields, slotFor, slotIdOf, slotsOverlap, slotWithin } from './slots.js';
 
 const NOT_ELIGIBLE = L('Pas accessible', 'Not eligible', 'Nicht berechtigt', 'Non ammesso');
@@ -545,11 +546,12 @@ const PROMOTED = L(
  * Waitlist promotion when a space frees. With a date (a day released, a booking cancelled): the
  * first waitlisted request for that day and car park whose half days fit gets a booking. Without
  * (a permit returned): the first waitlisted permit request for the car park, in the round's
- * waitlist order, gets a permit from today to the end of its period. Requests that are no longer
- * eligible are skipped. Returns null when nobody is waiting.
+ * waitlist order, gets a permit from today (or `freed.from`, the day after a leaver's last day,
+ * T13) to the end of its period. Requests that are no longer eligible are skipped. Returns null
+ * when nobody is waiting.
  */
 export function promoteWaitlist(
-  freed: { carParkId: string; poolId?: string; date?: IsoDate; part?: DayPart; slotId?: string },
+  freed: { carParkId: string; poolId?: string; date?: IsoDate; part?: DayPart; from?: IsoDate; slotId?: string },
   requests: ParkingRequest[],
   ctx: ProcessContext,
 ): ProcessResult | null {
@@ -586,7 +588,8 @@ export function promoteWaitlist(
     if (offer.type === 'carpool') {
       // A waiting crew takes the freed space with its passengers (K2), from today at the earliest.
       const period = periodOf(r, offer, ctx);
-      const from = period.from > day ? period.from : day;
+      // From today at the earliest, or the day after a leaver's last day (T13).
+      const from = [period.from, day, freed.from ?? day].sort().at(-1)!;
       const crew = r.crewId ? ctx.crews?.find((c) => c.id === r.crewId) : undefined;
       if (!crew || !aboard(crew).length || from > period.to) continue;
       const pool = freed.poolId ?? poolsOf(ctx, [freed.carParkId], 'carpool')[0]?.id ?? poolsOf(ctx, [freed.carParkId], 'yearly')[0]?.id;
@@ -595,7 +598,7 @@ export function promoteWaitlist(
     }
     if (offer.type !== 'yearlyPermit' && offer.type !== 'monthlyPermit') continue;
     const period = periodOf(r, offer, ctx);
-    const from = period.from > day ? period.from : day;
+    const from = [period.from, day, freed.from ?? day].sort().at(-1)!;
     if (from > period.to) continue;
     const pool = freed.poolId ?? poolsOf(ctx, [freed.carParkId], 'yearly')[0]?.id;
     const price = priceFor(offer, freed.carParkId);
@@ -612,7 +615,7 @@ export function promoteWaitlist(
       ...(price !== undefined ? { priceChf: chf(price) } : {}),
     };
     const ended = giveUp(r.employeeId, offer, from, period.to, ctx);
-    return { request: decide(r, ctx.now, 'granted', PROMOTED), grants: [grant], bookings: [], ...(ended.length ? { ended } : {}) };
+    return { request: decide(r, ctx.now, 'granted', from > day ? promotedFromSentence(from) : PROMOTED), grants: [grant], bookings: [], ...(ended.length ? { ended } : {}) };
   }
   return null;
 }

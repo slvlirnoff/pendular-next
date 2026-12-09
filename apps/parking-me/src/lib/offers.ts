@@ -4,7 +4,7 @@
  */
 import { offerWindow, type CreateRequestBody, type MyOffer, type ProofInput } from '@pareto/parking/contract';
 import { itemCapOf, oneOffPeriod } from '@pareto/parking';
-import type { DocumentKind, Grant, Localized, Offer, ProofItem } from '@pareto/parking';
+import type { DocumentKind, Grant, Localized, Offer, ProofItem, Vehicle } from '@pareto/parking';
 
 /** Where asking for an offer happens: the request form, or the book screen for days. */
 export type AskWhere = 'form' | 'book' | 'release' | 'none';
@@ -55,7 +55,30 @@ export interface RequestForm {
   /** Bike subsidy (R2): what was bought (its cap) and the invoice date (the 3 years run from it). */
   item: '' | 'bike' | 'ebike';
   invoiceDate: string;
+  /** K3: EV charging wish (asked only with an EV or plug-in hybrid declared). */
+  ev: boolean;
+  /** K3: the offer's car parks in order of preference (a permit with several car parks). */
+  carParkPrefs: string[];
 }
+
+/** K3: permits steer which space with wishes; a round or first come assigns from them. */
+export const asksWishes = (o: Offer): boolean => o.type === 'yearlyPermit' || o.type === 'monthlyPermit' || o.type === 'carpool';
+
+/** Whether the form ranks car parks instead of picking one. */
+export const ranksCarParks = (o: Offer): boolean => asksWishes(o) && o.carParkIds.length > 1;
+
+/** Moves a car park one place up (-1) or down (+1) in the preference list. */
+export function moveCarPark(prefs: string[], id: string, by: -1 | 1): string[] {
+  const i = prefs.indexOf(id);
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= prefs.length) return prefs;
+  const out = [...prefs];
+  [out[i], out[j]] = [out[j]!, out[i]!];
+  return out;
+}
+
+/** The EV wish shows only with an EV or plug-in hybrid declared. */
+export const showsEvWish = (o: Offer, vehicles: Pick<Vehicle, 'kind'>[]): boolean => asksWishes(o) && vehicles.some((v) => v.kind === 'ev' || v.kind === 'phev');
 
 /** The items a bike subsidy asks about, with the cap of each. */
 export const bikeItems = (o: Offer): { item: 'bike' | 'ebike'; cap: number | undefined }[] =>
@@ -73,7 +96,12 @@ export const emptyForm = (o: Offer, today: string): RequestForm => ({
   start: defaultPeriod(o, today)?.from ?? today,
   item: '',
   invoiceDate: today,
+  ev: false,
+  carParkPrefs: [...o.carParkIds],
 });
+
+/** The plate a form starts with: the first declared car (K3), so nobody types it twice. */
+export const firstPlate = (vehicles: Pick<Vehicle, 'plate' | 'kind'>[]): string => vehicles.find((v) => v.kind !== 'motorbike')?.plate ?? vehicles[0]?.plate ?? '';
 
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
@@ -129,7 +157,7 @@ export function documentsAsked(o: Offer, f: Pick<RequestForm, 'reducedMobility'>
 export function missing(m: MyOffer, f: RequestForm, giving: GiveUp[] = givesUpFrom(m, [], f.start)): string[] {
   const o = m.offer;
   const out: string[] = [];
-  if (o.carParkIds.length > 1 && !f.carParkId) out.push('m.form.miss.carPark');
+  if (o.carParkIds.length > 1 && !f.carParkId && !ranksCarParks(o)) out.push('m.form.miss.carPark');
   if (o.declaredFields.includes('hasPlate') && !/^[A-Z]{2}\d{1,6}$/i.test(f.plate.replace(/\s+/g, ''))) out.push('m.form.miss.plate');
   for (const d of documentsAsked(o, f)) if (!f.proofs.some((p) => p.kind === d)) out.push(`m.form.miss.doc.${d}`);
   if (canPickStart(o) && m.earliestStart && !(f.start >= m.earliestStart)) out.push('m.form.miss.start');
@@ -155,10 +183,19 @@ export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRe
   if (o.declaredFields.includes('dependants')) declared.dependants = f.dependants;
   if (o.declaredFields.includes('reducedMobility')) declared.reducedMobility = f.reducedMobility;
   if (o.declaredFields.includes('hasPlate') && f.plate.trim()) declared.plates = [normalPlate(f.plate)];
+  // K3: a ranked list asks for its first car park; the round assigns down the list (K1).
+  const ranked = ranksCarParks(o) && f.carParkPrefs.length ? f.carParkPrefs : null;
+  const wishes: NonNullable<CreateRequestBody['wishes']> = {
+    ...(asksWishes(o) && f.ev ? { ev: true } : {}),
+    ...(ranked ? { carParkPrefs: ranked } : {}),
+  };
+  const needs = o.declaredFields.includes('reducedMobility') && f.reducedMobility ? { reducedMobility: true } : null;
   return {
     offerId: o.id,
     ...(period ? { period } : {}),
-    ...(o.carParkIds.length ? { carParkId: f.carParkId || o.carParkIds[0]! } : {}),
+    ...(o.carParkIds.length ? { carParkId: ranked ? ranked[0]! : f.carParkId || o.carParkIds[0]! } : {}),
+    ...(Object.keys(wishes).length ? { wishes } : {}),
+    ...(needs ? { needs } : {}),
     declared,
     ...(proofs.length ? { proofs } : {}),
     ...(f.plate.trim() ? { plate: normalPlate(f.plate) } : {}),

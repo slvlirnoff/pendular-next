@@ -82,7 +82,8 @@ describe('TierEditor', () => {
     expect(html.indexOf('value="Reduced mobility"')).toBeLessThan(html.indexOf('value="No real PT alternative"'));
     expect(s).toContain('Who: PT/car time ratio at least 2 or PT door to door over 60 min.');
     expect(s).toContain('Ranked by PT/car time ratio, highest first; then seniority, highest first; then a logged lottery.');
-    expect(s).toContain('Takes spaces from Reduced mobility (8), then Yearly (240), no cap.');
+    // K4: tiers draw by purpose; the older reduced-mobility pool is a feature of the yearly spaces (K1), so the accessible space comes from the assignment pass.
+    expect(s).toContain('Takes spaces from yearly spaces, no cap.');
     expect(s).toContain('If not granted: goes to the waitlist.');
     expect(s).toContain('Add tier');
   });

@@ -44,6 +44,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/eligibility/count': { condition: offer.eligibility },
     'POST /api/employees/upload': { csv: 'id;name\nE-9;X', dryRun: true },
     'PUT /api/employees/:id/location': { location: { lat: 46.6, lon: 6.6 } },
+    'POST /api/employees/:id/leave': { lastDay: '2027-02-26', dryRun: true },
     'POST /api/finance/whatif': { spacesPct: -20 },
     'POST /api/insights/finders/:id/save': { as: 'tierRule' },
     'POST /api/me/requests': { offerId: 'pt-subsidy', proofs: [{ kind: 'ptReceipt', fileName: 'a.pdf' }] },
@@ -51,6 +52,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/releases': { dates: ['2026-12-18'], part: 'full' },
     'POST /api/me/requests/:id/appeal': { text: 'please' },
     'PUT /api/me/survey': { week: {}, satisfaction: 3, willingness: [] },
+    'PUT /api/me/vehicles': { vehicles: [{ plate: 'VD 482 117', kind: 'car' }] },
     'POST /api/desk/address-changes/:id/decide': { approve: true, location: { lat: 46.6, lon: 6.6 } },
     'POST /api/offers/:id/versions': { ...offer, id: undefined, description: { ...offer.description, en: 'Version 2' }, validFrom: '2027-01-01' },
     'POST /api/employees/refresh': { employeeIds: [ines] },
@@ -133,6 +135,12 @@ describe('contract', () => {
       if (r.key === 'POST /api/me/carpool/crew/invite') {
         // Only an opted-in colleague of the site can be invited: Nina Graf opts in as a passenger first.
         await api.handle({ method: 'PUT', url: '/api/me/carpool/profile', headers: { 'X-Demo-User': 'E-0031' }, body: { optedIn: true, role: 'passenger', days: ['mon'], arrive: { from: '08:00', to: '08:30' }, depart: { from: '17:00', to: '17:30' }, pickUp: { kind: 'home' } } });
+      }
+      if (r.key === 'POST /api/desk/carpool/nudge') {
+        // K4: a corridor of the insights view, asked to opt in.
+        const v = await api.handle({ method: 'GET', url: '/api/insights/lausanne-hq', headers: desk, body: undefined });
+        s.body = { siteId: 'lausanne-hq', corridorId: (v.body as { carpool: { id: string }[] }).carpool[0]!.id };
+        s.headers = desk;
       }
       if (r.key === 'POST /api/requests/:id/messages/:mid/answer') {
         // T18: a space the desk offered on a request still open (the appeal's was cancelled above), answered by its owner.

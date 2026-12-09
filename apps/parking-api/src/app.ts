@@ -6,7 +6,7 @@
  * No Node API in this file or what it imports, except store/postgres.ts which only server.ts loads.
  */
 import { Hono, type Context } from 'hono';
-import { binaryType, DEMO_USER_HEADER, ROUTES, type Health, type RouteKey } from '@pareto/parking/contract';
+import { binaryType, DEMO_USER_HEADER, forEmployee, ROUTES, type Health, type RouteKey } from '@pareto/parking/contract';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import { Db } from './state.js';
 import { HttpError, Service, type ServiceOptions } from './service.js';
@@ -153,6 +153,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
             const tag = [...new URL(c.req.url).searchParams.values()].filter((v) => /^[\w-]{1,40}$/.test(v)).join('-');
             return c.body(out as Uint8Array<ArrayBuffer>, 200, { 'content-type': bin, 'content-disposition': `attachment; filename="${tag ? `${base}-${tag}` : base}.${ext}"` });
           }
+          // T14: an employee never sees which desk user did something, nor the desk's task card.
+          if (who.kind === 'employee' && !route.path.startsWith('/api/demo/')) return c.json(forEmployee(out ?? null, new Set(svc.db.meta.deskUsers.map((u) => u.id))));
           return c.json(out ?? null);
         } catch (err) {
           // A failed request leaves no half change behind, in memory or in the store.
