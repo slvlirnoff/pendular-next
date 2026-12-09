@@ -1,0 +1,20 @@
+# STATUS_ADDRESS is a bare domain (status.example.ch) -> automatic Let's Encrypt certificate,
+# or "localhost" (default) -> Caddy's own local CA. Set it in .env.
+{$STATUS_ADDRESS:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	reverse_proxy gatus:8080
+
+	log {
+		output stdout
+		format console
+	}
+}

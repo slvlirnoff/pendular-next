@@ -3,6 +3,7 @@ import type { Itinerary, Leg, Place } from '@pareto/engine/types';
 import { TRANSIT_MODES } from '@pareto/engine/types';
 import { useI18n } from '../i18n/index.js';
 import { fetchConnections, type ConnectionsQuery } from '../lib/api.js';
+import { track } from '../lib/track.js';
 import { chf, duration, hhmm } from '../lib/format.js';
 import { changeStopsOf, optionName } from '../lib/names.js';
 import { afterPaint, reveal } from '../lib/motion.js';
@@ -84,6 +85,7 @@ export function Planner(props: { group: TicketGroup; home: Place; work: Place; a
       .then((r) => {
         const its = access ? r.itineraries.map((it) => withAccess(it, route.itinerary, dir)) : r.itineraries;
         setFound({ status: 'done', its, within: r.within });
+        track('timetable', { direction: dir, within: r.within, found: its.length });
         setChosen(its.length ? 0 : null);
       })
       .catch((e: unknown) => {

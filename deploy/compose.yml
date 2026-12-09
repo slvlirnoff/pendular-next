@@ -1,8 +1,45 @@
-# Pareto on one VM:  caddy (TLS) -> app (site + API) -> motis (routing).
+# Pareto on one VM:  caddy (TLS) -> app (site + API) -> motis (routing);
+# otd (the opentransportdata.swiss gateway) feeds motis real time and app occupancy, formation, prices.
 # Run from this directory:  docker compose up -d      (see README.md)
 name: pareto
 
 services:
+  # Holds the opentransportdata.swiss keys (from .env): real time for MOTIS (which asks it each
+  # minute, http://otd:8090/gtfs-rt/…, see update-data.sh), occupancy forecast, train formation and
+  # prices for the app. Without keys it serves empty feeds and no formation or price.
+  otd:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.otd
+    image: pareto-otd:local
+    restart: unless-stopped
+    expose: ["8090"]
+    environment:
+      GTFS_RT_TOKEN: ${GTFS_RT_TOKEN:-}
+      GTFS_SA_TOKEN: ${GTFS_SA_TOKEN:-}
+      FORMATION_SERVICE_TOKEN: ${FORMATION_SERVICE_TOKEN:-}
+      OJP_FARE_TOKEN: ${OJP_FARE_TOKEN:-}
+    # ~320 MB in use: two real-time feeds (10 + 3 MB, each in two timetable years) and up to four
+    # days of the occupancy forecast indexed.
+    mem_limit: 512m
+    memswap_limit: 512m
+    volumes:
+      # trip-ids.tsv of the data release (journey ids of the service alerts), read only.
+      - type: bind
+        source: ${DATA_DIR:-./data}/current
+        target: /data
+        read_only: true
+        bind: { create_host_path: false }
+      # The occupancy forecast (136 MB), downloaded by the service itself once a day.
+      - otd_cache:/cache
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: &logging
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
   motis:
     build:
       context: ..
@@ -13,8 +50,10 @@ services:
     restart: unless-stopped
     # Internal only: no ports are published, only the app reaches it.
     expose: ["8080"]
-    mem_limit: 1536m        # measured ~0.8 GB resident for the Swiss dataset
-    memswap_limit: 1536m
+    # Measured for the Swiss dataset: ~1.0 GB of its own memory with one timetable year, ~1.5 GB
+    # while two are loaded side by side (December, see data/motis/config.yml).
+    mem_limit: 2g
+    memswap_limit: 2g
     volumes:
       - type: bind
         source: ${DATA_DIR:-./data}/current/motis
@@ -29,21 +68,31 @@ services:
       start_period: 120s
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
-    logging: &logging
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
+    logging: *logging
 
   app:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.app
+      args:
+        # Paths on its own host links to Pareto: https://<SITE_ADDRESS>
+        VITE_PARETO_URL: ${PARETO_URL:-}
     image: pareto-app:local
     restart: unless-stopped
     depends_on:
       motis: { condition: service_healthy }
     environment:
       MOTIS_URL: http://motis:8080
+      # Occupancy, train formation and prices for Paths; without it, Paths shows none of them.
+      OTD_URL: http://otd:8090
+      # Paths at the root of a host of its own (empty: only under /paths/ of SITE_ADDRESS).
+      PATHS_HOST: ${PATHS_ADDRESS:-}
+      # Prism likewise (only with compose.prisme.yml, which turns Prism on).
+      PRISME_HOST: ${PRISME_ADDRESS:-}
       PARKING_PATH: /data/parking.json
+      # Prism (/prisme/) needs a Valhalla service with the rush-hour speeds and the prepared
+      # drives to the car parks: compose.prisme.yml adds them and turns this on.
+      VALHALLA_URL: "off"
       PORT: "8787"
       # ZONES_PATH is left at its default: the zone table is part of the image (packages/engine/data).
     expose: ["8787"]
@@ -71,11 +120,69 @@ services:
       - "443:443/udp"
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+      PATHS_ADDRESS: ${PATHS_ADDRESS:-paths.localhost}
+      PRISME_ADDRESS: ${PRISME_ADDRESS:-prisme.localhost}
+      # Prism's former host, sent on to PRISME_ADDRESS (Caddyfile).
+      PRISME_OLD_ADDRESS: ${PRISME_OLD_ADDRESS:-prisme-old.localhost}
+      # The dashboard of the usage statistics (umami below; setup-stats.sh).
+      STATS_ADDRESS: ${STATS_ADDRESS:-stats.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The runs of update-data.sh, for the page at /pipeline/ (deploy/pipeline).
+      - ${DATA_DIR:-./data}/pipeline:/srv/pipeline:ro
       - caddy_data:/data        # certificates: worth keeping, otherwise re-issued (rate limits)
       - caddy_config:/config
     mem_limit: 128m
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  # Usage statistics (README, "Usage statistics"): Umami counts the pages opened and what is done
+  # on them (apps/web/src/lib/track.ts), with no cookie and nothing about a place. Off unless the
+  # "stats" profile is on: ./setup-stats.sh turns it on, creates the secrets and the three sites.
+  # The sites post to /_s/api/send on their own host (Caddyfile); the dashboard is STATS_ADDRESS.
+  umami:
+    profiles: ["stats"]
+    image: ghcr.io/umami-software/umami:3.5.1
+    restart: unless-stopped
+    depends_on:
+      umami-db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:-}@umami-db:5432/umami
+      # Signs the logins of the dashboard; Umami does not start without it.
+      APP_SECRET: ${UMAMI_APP_SECRET:-}
+      # The visitor's address as Caddy saw it, whatever the request claims (Caddyfile).
+      CLIENT_IP_HEADER: x-stats-client
+      DISABLE_TELEMETRY: "1"
+      DISABLE_UPDATES: "1"
+    expose: ["3000"]
+    init: true
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/heartbeat"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    mem_limit: 768m
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+
+  umami-db:
+    profiles: ["stats"]
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD:-}
+    volumes:
+      - umami_db:/var/lib/postgresql/data   # the statistics themselves: back it up to keep them
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
     security_opt: ["no-new-privileges:true"]
     logging: *logging
 
@@ -92,9 +199,12 @@ services:
     network_mode: bridge
     environment:   # optional overrides of the fetch.sh defaults (empty = default)
       GTFS_URL: ${GTFS_URL:-}
+      GTFS_PREVIOUS_URL: ${GTFS_PREVIOUS_URL:-}
       OSM_URL: ${OSM_URL:-}
       PARKING_URL: ${PARKING_URL:-}
 
 volumes:
   caddy_data:
   caddy_config:
+  otd_cache:
+  umami_db:

@@ -1,0 +1,64 @@
+# Optional overlay: Prism (the reach of a work site, /prisme/). It adds Valhalla, which gives the
+# times by car at rush hour, by bike and on foot, and turns Prism on in the app. The default stack (compose.yml alone)
+# is unchanged and has no Prism.
+#
+#   docker compose -f compose.yml -f compose.prisme.yml up -d
+#   or, once and for all, in .env:  COMPOSE_FILE=compose.yml:compose.prisme.yml
+#   (with the MOTIS fork too:       COMPOSE_FILE=compose.yml:compose.motis-fork.yml:compose.prisme.yml)
+#
+# Run update-data.sh after turning it on and before `up`: with this overlay it also builds the
+# road tiles with the rush-hour speeds and the slopes (valhalla/), the drives to the car parks
+# (prisme-drives.json) and the walks to the stops (prisme-walks.bin) into the data release. See README.md, "Optional: Prism".
+services:
+  # A Prism computation asks MOTIS for about a hundred searches: with the two timetable years
+  # of December loaded it went past 2 GB and was killed (it then also asked MOTIS for the bike).
+  motis:
+    mem_limit: ${MOTIS_MEM:-4g}
+    memswap_limit: ${MOTIS_MEM:-4g}
+
+  valhalla:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.valhalla
+      args:
+        VALHALLA_VERSION: ${VALHALLA_VERSION:-3.9.3}
+    image: pareto-valhalla:local
+    restart: unless-stopped
+    # Internal only: the app reaches it.
+    expose: ["8002"]
+    environment:
+      # One computation asks for four searches from the site (car, walk, bike, e-bike); two can run at once (apps/api/src/prisme.ts).
+      VALHALLA_THREADS: ${VALHALLA_THREADS:-2}
+    # The car's answer is every road section reached within two hours: 200 to 300 MB a
+    # computation around a city. Measured over 30 computations across the country, half of them
+    # two at once: 1.9 to 2.0 GB of its own, not growing, and 5.8 GB at the peak with the tiles
+    # mapped from the disk (2.2 GB, given back under pressure). Matrices of thousands of places
+    # are what made it grow (7 GB in trials): nothing asks for one any more.
+    mem_limit: ${VALHALLA_MEM:-6g}
+    memswap_limit: ${VALHALLA_MEM:-6g}
+    volumes:
+      - type: bind
+        source: ${DATA_DIR:-./data}/current
+        target: /data
+        read_only: true
+        bind: { create_host_path: false }
+    read_only: true
+    # The parts of the service talk through sockets in /tmp.
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  app:
+    depends_on:
+      valhalla: { condition: service_healthy }
+    environment:
+      VALHALLA_URL: http://valhalla:8002
+      PRISME_DRIVES_PATH: /data/prisme-drives.json
+      PRISME_WALKS_PATH: /data/prisme-walks.bin
+    # The grid of Switzerland's inhabited hectares, the walks to the stops, the road sections of
+    # the computations running and the last twelve fields (up to 12 MB each on the wire): 1.6 GB
+    # at the peak with two at once.
+    mem_limit: ${APP_MEM:-3g}

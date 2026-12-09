@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1
+# Valhalla, the car routing behind Prism (optional, see compose.prisme.yml): the programs of the
+# project's own image, from a PINNED release. The same image builds the road tiles
+# (update-data.sh runs data/scripts/build-valhalla.sh in it) and serves them, so tiles are always
+# written and read by the same version. Bump VALHALLA_VERSION deliberately: the script that
+# writes the rush-hour speeds (data/scripts/valhalla-jam.py) reads the tile files itself and
+# stops if their layout changed.
+ARG VALHALLA_VERSION=3.9.3
+FROM ghcr.io/valhalla/valhalla:${VALHALLA_VERSION}
+# numpy for valhalla-jam.py (already there as a dependency of the image's own tools; named here
+# so that it stays).
+RUN apt-get update && apt-get install -y --no-install-recommends python3-numpy curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10002 --home-dir /nonexistent --shell /usr/sbin/nologin valhalla \
+    && python3 -c "import numpy"
+USER valhalla
+# The data release is mounted at /data: valhalla/valhalla.json and valhalla/tiles/.
+WORKDIR /data
+ENV VALHALLA_THREADS=2
+EXPOSE 8002
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
+  CMD curl -fsS http://127.0.0.1:8002/status >/dev/null || exit 1
+CMD ["sh", "-c", "exec valhalla_service /data/valhalla/valhalla.json \"$VALHALLA_THREADS\""]

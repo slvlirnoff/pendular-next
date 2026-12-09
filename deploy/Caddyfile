@@ -1,6 +1,107 @@
 # SITE_ADDRESS is a bare domain (e.g. pareto.example.ch) -> automatic Let's Encrypt certificate,
 # or "localhost" (default) -> Caddy's own local CA. Set it in .env.
+# The site, its headers and the proxy to the app; the argument: who may ask for the position.
+(site) {
+	# Caddy's own list of types to compress leaves out NDJSON: Prism's field (several MB, a seventh
+	# of it compressed) is NDJSON. Naming a list replaces Caddy's, so the other types are named too.
+	# A stream is still sent as it comes: the encoder flushes with the proxy.
+	encode zstd gzip {
+		match {
+			header Content-Type text/*
+			header Content-Type application/json*
+			header Content-Type application/x-ndjson*
+			header Content-Type application/geo+json*
+			header Content-Type application/manifest+json*
+			header Content-Type application/javascript*
+			header Content-Type application/xml*
+			header Content-Type application/xhtml+xml*
+			header Content-Type application/wasm*
+			header Content-Type image/svg+xml*
+			header Content-Type font/*
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Permissions-Policy "geolocation={args[0]}, camera=(), microphone=()"
+		# Everything is served from this origin except the base map (tiles, fonts, sprites from OpenFreeMap,
+		# fetched by MapLibre); MapLibre needs blob: workers, React sets inline styles.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org; font-src 'self' data:; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; child-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	# Usage statistics (apps/web/src/lib/track.ts): the sites post what is done on them here, on
+	# their own host, and Caddy hands it to Umami (compose.yml, profile "stats"). Without Umami
+	# this answers 502 and the page stops sending.
+	@stats {
+		method POST
+		path /_s/api/send
+	}
+	handle @stats {
+		request_body {
+			max_size 16KB
+		}
+		rewrite * /api/send
+		reverse_proxy umami:3000 {
+			# The visitor's address as seen here, whatever the request claims (CLIENT_IP_HEADER).
+			header_up X-Stats-Client {remote_host}
+		}
+	}
+
+	# The data pipeline's page (deploy/pipeline): every run of update-data.sh, stage by stage, with
+	# its logs. Plain files that the update writes into $DATA_DIR/pipeline; nothing there before
+	# the first run.
+	redir /pipeline /pipeline/
+	handle_path /pipeline/* {
+		root * /srv/pipeline
+		header Cache-Control "no-cache"
+		file_server
+	}
+
+	handle {
+		reverse_proxy app:8787 {
+			# Route computations can take a while; MOTIS itself times out at 90 s.
+			transport http {
+				response_header_timeout 100s
+			}
+		}
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
+
 {$SITE_ADDRESS:localhost} {
+	import site ()
+}
+
+# Paths, the trip planner, at the root of a host of its own (PATHS_ADDRESS, e.g.
+# paths.example.ch; DNS to this VM). The app serves it there (PATHS_HOST in compose.yml).
+{$PATHS_ADDRESS:paths.localhost} {
+	# "My position": the planner asks the browser for it.
+	import site (self)
+}
+
+# Prism, the reach of a work site, at the root of a host of its own (PRISME_ADDRESS, e.g.
+# prism.example.ch; DNS to this VM; Prism on: compose.prisme.yml). Served by the app (PRISME_HOST).
+{$PRISME_ADDRESS:prisme.localhost} {
+	import site ()
+}
+
+# Its former host (PRISME_OLD_ADDRESS, e.g. prisme.example.ch, when it was called Prisme): every
+# address there sends on to the same one on the new host, for good (308 keeps the method).
+{$PRISME_OLD_ADDRESS:prisme-old.localhost} {
+	redir https://{$PRISME_ADDRESS}{uri} 308
+}
+
+# The dashboard of the usage statistics (STATS_ADDRESS, e.g. stats.example.ch; DNS to this VM):
+# Umami, behind its own login. Without the "stats" profile there is nothing behind it (502).
+{$STATS_ADDRESS:stats.localhost} {
 	encode zstd gzip
 
 	header {
@@ -8,18 +109,12 @@
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		X-Frame-Options "DENY"
-		Permissions-Policy "geolocation=(), camera=(), microphone=()"
-		# Everything is served from this origin except the base map (tiles, fonts, sprites from OpenFreeMap,
-		# fetched by MapLibre); MapLibre needs blob: workers, React sets inline styles.
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org; font-src 'self' data:; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; child-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		X-Robots-Tag "noindex, nofollow"
 		-Server
 	}
 
-	reverse_proxy app:8787 {
-		# Route computations can take a while; MOTIS itself times out at 90 s.
-		transport http {
-			response_header_timeout 100s
-		}
+	reverse_proxy umami:3000 {
+		header_up X-Stats-Client {remote_host}
 	}
 
 	log {

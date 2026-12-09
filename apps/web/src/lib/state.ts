@@ -104,3 +104,20 @@ export function toRequest(s: SearchState): CommuteRequest | null {
     bike: s.carCost === 'running' ? { costPerKm: 0.03, ebikeCostPerKm: 0.09 } : undefined,
   };
 }
+
+/**
+ * What the usage statistics keep of a search (lib/track.ts): its settings, as on the form.
+ * Nothing of its places, and no amount typed in.
+ */
+export function searchStats(s: SearchState): Record<string, string | number | boolean> {
+  return {
+    days: s.weekdays.length,
+    weekend: s.weekdays.includes('sat') || s.weekdays.includes('sun'),
+    arrival: `${s.from}-${s.to}`,
+    age: s.ageGroup,
+    halfFare: s.halfFare,
+    firstClass: s.firstClass,
+    vaudResident: s.vaudResident,
+    carCost: s.carCost,
+  };
+}

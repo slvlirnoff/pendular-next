@@ -1,0 +1,106 @@
+<!doctype html>
+<!--
+  The page of the data pipeline: every run of deploy/update-data.sh, good or not, stage by stage,
+  with what each stage made and what it printed. A static page: update-data.sh copies it beside
+  the runs it writes ($DATA_DIR/pipeline) and Caddy serves that directory at /pipeline/.
+  It reads runs.json, then runs/<run>/events.jsonl and runs/<run>/logs/*.txt (pipeline.js).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Data pipeline</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --ink: #1c1d1f; --soft: #62666d; --line: #e2e0da; --wash: #efeee9;
+    --ok: #1f7a4d; --ok-wash: #e2f3ea; --bad: #b3261e; --bad-wash: #fbe6e4; --run: #1d5fb8; --run-wash: #e3edfb;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16171a; --card: #1f2124; --ink: #ececec; --soft: #a0a4ab; --line: #33363b; --wash: #26282c;
+      --ok: #5fcf95; --ok-wash: #173326; --bad: #ff8a80; --bad-wash: #40201d; --run: #86b6ff; --run-wash: #1b2c47;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  body { margin: 0; }
+  header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 18px 28px 14px; border-bottom: 1px solid var(--line); background: var(--card); }
+  header.top h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  header.top p { margin: 0; color: var(--soft); }
+  header.top .right { margin-left: auto; color: var(--soft); font-size: 13px; }
+  .layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: calc(100vh - 62px); }
+  nav { border-right: 1px solid var(--line); padding: 14px 10px 40px; position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; }
+  nav h2, section h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--soft); font-weight: 600; margin: 6px 10px 8px; }
+  nav a { display: grid; grid-template-columns: 12px 1fr auto; gap: 2px 9px; align-items: center; padding: 8px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
+  nav a:hover { background: var(--wash); }
+  nav a.on { background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+  nav a .when { font-variant-numeric: tabular-nums; font-weight: 550; }
+  nav a .took { color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+  nav a .what { grid-column: 2 / 4; color: var(--soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--soft); }
+  .dot.ok { background: var(--ok); } .dot.failed { background: var(--bad); }
+  .dot.running { background: var(--run); animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+  main { padding: 22px 28px 80px; max-width: 1240px; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--wash); color: var(--soft); }
+  .pill.ok { background: var(--ok-wash); color: var(--ok); } .pill.failed { background: var(--bad-wash); color: var(--bad); }
+  .pill.running { background: var(--run-wash); color: var(--run); } .pill.live { background: var(--ink); color: var(--bg); }
+  .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .head h2 { font-size: 26px; margin: 0; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .meta { color: var(--soft); margin: 6px 0 0; }
+  .why { margin: 14px 0 0; padding: 10px 14px; border-radius: 8px; background: var(--bad-wash); color: var(--bad); font-weight: 550; }
+  .rail { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 8px; position: sticky; top: 0; z-index: 5; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .rail a { display: flex; flex-direction: column; gap: 1px; min-width: 92px; padding: 7px 11px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--soft); color: inherit; text-decoration: none; font-size: 13px; }
+  .rail a.ok { border-top-color: var(--ok); } .rail a.failed { border-top-color: var(--bad); background: var(--bad-wash); }
+  .rail a.running { border-top-color: var(--run); background: var(--run-wash); }
+  .rail a b { font-weight: 600; } .rail a span { color: var(--soft); font-variant-numeric: tabular-nums; }
+  section.stage { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin-top: 16px; padding: 16px 18px 14px; scroll-margin-top: calc(var(--rail, 80px) + 12px); }
+  section.stage.failed { border-color: var(--bad); }
+  section.stage > header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  section.stage > header h3 { font-size: 17px; margin: 0; font-weight: 620; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  section.stage > header .time { margin-left: auto; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .numbers { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 12px 0 2px; }
+  .numbers div b { display: block; font-size: 22px; font-weight: 620; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .numbers div span { color: var(--soft); font-size: 13px; }
+  .scroll { overflow-x: auto; margin-top: 12px; }
+  table { border-collapse: collapse; font-size: 13.5px; }
+  table.files { width: 100%; }
+  caption { text-align: left; color: var(--soft); font-size: 13px; padding-bottom: 4px; }
+  th { text-align: left; font-weight: 600; color: var(--soft); font-size: 12px; white-space: nowrap; }
+  th, td { padding: 5px 28px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.f { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+  td.sha { font-family: var(--mono); font-size: 12px; color: var(--soft); white-space: nowrap; cursor: copy; }
+  td.from { color: var(--soft); }
+  table:not(.files) td { white-space: nowrap; }
+  .logs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  button { font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 7px; border: 1px solid var(--line); background: var(--wash); color: inherit; cursor: pointer; }
+  button:hover { border-color: var(--soft); } button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .log { margin-top: 10px; }
+  .log p { margin: 0 0 4px; color: var(--soft); font-size: 13px; }
+  pre { margin: 0; padding: 12px 14px; border-radius: 8px; background: #17181b; color: #e4e4e0; font: 12.5px/1.5 var(--mono); max-height: 520px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .empty { color: var(--soft); padding: 40px 0; }
+  a.plain { color: inherit; }
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); max-height: 240px; overflow: auto; }
+    main { padding: 18px 16px 60px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Data pipeline</h1>
+  <p id="served">Data updates for Pareto, Paths and Prism.</p>
+  <span class="right" id="read"></span>
+</header>
+<div class="layout">
+  <nav><h2>Runs</h2><div id="runs"></div></nav>
+  <main id="run"><p class="empty">Loading…</p></main>
+</div>
+<script src="pipeline.js"></script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
-# Pareto app: builds the site and its redesign, runs the API (which also serves both: the site
-# at /, the redesign at /next/) on :8787.
+# Pareto app: builds the site, its redesign, Paths and Prism, runs the API (which also serves
+# them: the site at /, the redesign at /next/, Paths at /paths/, Prism at /prisme/ when the API is
+# given a Valhalla, see compose.yml) on :8787.
 # Build context: the repository root (docker compose does this, see compose.yml).
 
 FROM node:22-bookworm-slim AS base
@@ -14,17 +15,36 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/web-next/package.json apps/web-next/
+COPY apps/paths/package.json apps/paths/
+COPY apps/prisme/package.json apps/prisme/
 COPY packages/engine/package.json packages/engine/
+COPY packages/paths/package.json packages/paths/
+COPY packages/reach/package.json packages/reach/
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 
-# --- build the site, and the redesign that reuses parts of it ---
+# --- build the site, and the redesign and Paths that reuse parts of it ---
 FROM deps AS build
+# What an installation of Paths sets (see the README, "Paths"); empty = the defaults.
+ARG VITE_PATHS_BOUNDS=""
+ARG VITE_PATHS_TICKET_URL=""
+ARG VITE_PATHS_PLANNER_URL=""
+# Paths on a host of its own (PATHS_HOST) links to Pareto there: https://pareto.example.ch
+ARG VITE_PARETO_URL=""
 COPY tsconfig.base.json ./
 COPY packages/engine packages/engine
+COPY packages/paths packages/paths
+COPY packages/reach packages/reach
 COPY apps/web apps/web
 COPY apps/web-next apps/web-next
-RUN pnpm --filter @pareto/web build && pnpm --filter @pareto/web-next build
+COPY apps/paths apps/paths
+COPY apps/prisme apps/prisme
+RUN pnpm --filter @pareto/web build && pnpm --filter @pareto/web-next build && pnpm --filter @pareto/prisme-web build \
+    && PRISME_BASE=/ PRISME_OUT_DIR=dist-root pnpm --filter @pareto/prisme-web build \
+    && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" \
+       pnpm --filter @pareto/paths-web build \
+    && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" \
+       VITE_PARETO_URL="$VITE_PARETO_URL" PATHS_BASE=/ PATHS_OUT_DIR=dist-root pnpm --filter @pareto/paths-web build
 
 # --- runtime: API sources run with tsx (the engine has no build step) ---
 FROM base AS runtime
@@ -33,19 +53,28 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/web-next/package.json apps/web-next/
+COPY apps/paths/package.json apps/paths/
 COPY packages/engine/package.json packages/engine/
+COPY packages/paths/package.json packages/paths/
+COPY packages/reach/package.json packages/reach/
 # Root dev dependencies are kept on purpose: tsx (declared there) is what runs the API.
 # The web workspace's own dependencies (react, vite...) are left out.
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     NODE_ENV=development pnpm install --frozen-lockfile --filter "@pareto/api..." --filter "."
 COPY tsconfig.base.json ./
 COPY packages/engine packages/engine
+COPY packages/paths packages/paths
+COPY packages/reach packages/reach
 COPY apps/api apps/api
 COPY --from=build /app/apps/web/dist apps/web/dist
 COPY --from=build /app/apps/web-next/dist apps/web-next/dist
+COPY --from=build /app/apps/paths/dist apps/paths/dist
+COPY --from=build /app/apps/paths/dist-root apps/paths/dist-root
+COPY --from=build /app/apps/prisme/dist apps/prisme/dist
+COPY --from=build /app/apps/prisme/dist-root apps/prisme/dist-root
 
 USER node
-# server.ts serves '../web/dist' and '../web-next/dist' relative to the working directory, so the cwd must be apps/api.
+# server.ts serves '../web/dist', '../web-next/dist', '../paths/dist' and '../prisme/dist' relative to the working directory, so the cwd must be apps/api.
 WORKDIR /app/apps/api
 ENV PORT=8787
 EXPOSE 8787

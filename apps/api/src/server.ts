@@ -2,17 +2,23 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { compare, connections, type CommuteRequest, type ConnectionsRequest } from '@pareto/engine';
+import { caching } from './caching.js';
 import { buildDeps, readConfig } from './deps.js';
+import { healthRoutes } from './health.js';
 import { httpGet } from './httpGet.js';
+import { pathsRoutes } from './paths.js';
+import { loadReachDeps, prismeRoutes } from './prisme.js';
 import { parseConnections, parseRequest } from './validate.js';
 
 const cfg = readConfig();
 const deps = buildDeps(cfg);
 const app = new Hono();
+// Pages asked again at every load, built files kept (caching.ts): an update shows without a forced refresh.
+app.use('*', caching);
 
-app.get('/api/health', (c) =>
-  c.json({ ok: true, parkRail: deps.parkRail.length, bikeParking: deps.bikeParking.length, cityParkRide: deps.cityParkRide.length }),
-);
+// How the installation is doing, one address per question (health.ts): the app itself here,
+// then /services, /data, /realtime and /sources.
+app.route('/api/health', healthRoutes(cfg, deps));
 
 /** Place search: stops, addresses and places from the routing engine's own geocoder. */
 app.get('/api/places', async (c) => {
@@ -72,6 +78,50 @@ app.post('/api/connections', async (c) => {
     return c.json({ error: 'search failed' }, 502);
   }
 });
+
+// Paths, the trip planner on a map (apps/paths): its API, and the built site under /paths/.
+app.route('/api/paths', pathsRoutes(cfg, deps));
+// …and at the root of a host of its own (PATHS_HOST, e.g. paths.example.ch): the build made for
+// it (dist-root). Its API stays /api/paths on that host too.
+/** Serves a site's root build (dist-root) to every request for `host` outside /api/. */
+function ownHost(host: string | undefined, dir: string): void {
+  if (!host) return;
+  const own = new Hono();
+  const root = { root: dir };
+  own.use('/*', serveStatic(root));
+  own.get('/:lang{fr|de|it|en}/*', serveStatic({ ...root, path: 'index.html' }));
+  own.get('/:lang{fr|de|it|en}', serveStatic({ ...root, path: 'index.html' }));
+  own.get('/', (c) => c.redirect('/fr/'));
+  app.use('*', async (c, next) => {
+    const asked = (c.req.header('host') ?? '').toLowerCase().replace(/:\d+$/, '');
+    if (asked !== host || c.req.path.startsWith('/api/')) return next();
+    return own.fetch(c.req.raw);
+  });
+}
+ownHost(process.env.PATHS_HOST?.toLowerCase(), '../paths/dist-root');
+const pathsSite = { root: '../paths/dist' };
+app.use('/paths/*', serveStatic({ ...pathsSite, rewriteRequestPath: (path) => path.replace(/^\/paths/, '') }));
+app.get('/paths/:lang{fr|de|it|en}/*', serveStatic({ ...pathsSite, path: 'index.html' }));
+app.get('/paths/:lang{fr|de|it|en}', serveStatic({ ...pathsSite, path: 'index.html' }));
+app.get('/paths', (c) => c.redirect('/paths/'));
+
+// Prism, the reach of a site (apps/prisme): its API, and the built site under /prisme/. Its
+// data is read at the first computation. It needs Valhalla for the car: without one
+// (VALHALLA_URL=off) there is no Prism.
+const valhallaUrl = cfg.valhallaUrl;
+if (valhallaUrl) {
+  app.route(
+    '/api/prisme',
+    prismeRoutes(cfg, () => loadReachDeps({ ...cfg, valhallaUrl, drivesPath: cfg.prismeDrivesPath, walksPath: cfg.prismeWalksPath }, (at) => deps.parkingAt?.(at).minutes ?? 5)),
+  );
+  const prismeSite = { root: '../prisme/dist' };
+  app.use('/prisme/*', serveStatic({ ...prismeSite, rewriteRequestPath: (path) => path.replace(/^\/prisme/, '') }));
+  app.get('/prisme/:lang{fr|de|it|en}/*', serveStatic({ ...prismeSite, path: 'index.html' }));
+  app.get('/prisme/:lang{fr|de|it|en}', serveStatic({ ...prismeSite, path: 'index.html' }));
+  app.get('/prisme', (c) => c.redirect('/prisme/'));
+  // …and at the root of a host of its own (PRISME_HOST, e.g. prisme.example.ch), like Paths.
+  ownHost(process.env.PRISME_HOST?.toLowerCase(), '../prisme/dist-root');
+}
 
 // The redesigned site (apps/web-next), when built, beside the current one: /next/fr/… It takes
 // its pictograms, fonts and map style from the current site at the root.

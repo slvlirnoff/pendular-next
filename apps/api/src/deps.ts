@@ -31,16 +31,30 @@ const PARKING_SOURCE = 'https://opentransportdata.swiss/en/dataset/bike-and-car-
 
 export interface Config {
   motisUrl: string;
+  /** apps/otd-gateway: occupancy, train formation and prices for Paths. OTD_URL=off: none. */
+  otdUrl?: string;
   parkingPath: string;
   zonesPath: string;
+  /**
+   * Prism: Valhalla with the rush-hour speeds and the slopes, the prepared drives to the car
+   * parks and the prepared walks to the stops.
+   * VALHALLA_URL=off: no Prism (neither its API nor its site).
+   */
+  valhallaUrl?: string;
+  prismeDrivesPath: string;
+  prismeWalksPath: string;
   port: number;
 }
 
 export function readConfig(env = process.env): Config {
   return {
     motisUrl: env.MOTIS_URL ?? 'http://127.0.0.1:8080',
+    ...(env.OTD_URL === 'off' ? {} : { otdUrl: env.OTD_URL ?? 'http://127.0.0.1:8090' }),
     parkingPath: env.PARKING_PATH ?? resolve(ROOT, 'data/build/parking.json'),
     zonesPath: env.ZONES_PATH ?? resolve(ROOT, 'packages/engine/data/zones/mobilis-stops.json'),
+    ...(env.VALHALLA_URL === 'off' ? {} : { valhallaUrl: env.VALHALLA_URL ?? 'http://127.0.0.1:8002' }),
+    prismeDrivesPath: env.PRISME_DRIVES_PATH ?? resolve(ROOT, 'data/build/prisme-drives.json'),
+    prismeWalksPath: env.PRISME_WALKS_PATH ?? resolve(ROOT, 'data/build/prisme-walks.bin'),
     port: Number(env.PORT ?? 8787),
   };
 }

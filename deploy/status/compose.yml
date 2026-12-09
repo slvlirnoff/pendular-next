@@ -1,0 +1,59 @@
+# The status page, on a machine of its own: caddy (TLS) -> gatus. See README.md here.
+#   docker compose up -d
+name: status
+
+services:
+  gatus:
+    image: ghcr.io/twin/gatus:v5.38.0
+    restart: unless-stopped
+    expose: ["8080"]
+    environment:
+      # Read by config.yaml (${…}).
+      STATUS_TITLE: ${STATUS_TITLE:-Pareto, Paths and Prism}
+      PARETO_URL: ${PARETO_URL:?set PARETO_URL in .env (https://pareto.example.ch)}
+      PATHS_URL: ${PATHS_URL:?set PATHS_URL in .env}
+      PRISME_URL: ${PRISME_URL:?set PRISME_URL in .env}
+      STATS_URL: ${STATS_URL:?set STATS_URL in .env}
+      STATUS_PUSH_TOKEN: ${STATUS_PUSH_TOKEN:?set STATUS_PUSH_TOKEN in .env (openssl rand -hex 24)}
+      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:?set TELEGRAM_TOKEN in .env (the token of the bot)}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:?set TELEGRAM_CHAT_ID in .env (the chat the bot writes to)}
+      # Optional: alerts by e-mail too.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+    volumes:
+      # The folder, not the file: a change of config.yaml is then seen and read again.
+      - ./config:/config:ro
+      - gatus_data:/data          # the history shown on the page
+    mem_limit: 256m
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: &logging
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on: [gatus]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      STATUS_ADDRESS: ${STATUS_ADDRESS:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data          # certificates
+      - caddy_config:/config
+    mem_limit: 128m
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+volumes:
+  gatus_data:
+  caddy_data:
+  caddy_config:

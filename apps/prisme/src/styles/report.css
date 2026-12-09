@@ -1,0 +1,80 @@
+/* The report: A4 sheets in the house style of PathWorks Tech, seen on the screen before they are
+   printed. On paper only the sheets remain. */
+.exports { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: 14px; color: var(--text-muted); }
+.exports .link { padding: 0; }
+.exports .link:disabled { color: var(--text-subtle); cursor: default; text-decoration: none; }
+.exports .note, .exports .error { flex: 1 0 100%; }
+.veil { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: var(--bg); color: var(--text-muted); font-weight: 600; }
+
+.report-view { position: fixed; inset: 0; z-index: 60; overflow: auto; padding: 80px 16px 40px; background: #59616c; }
+.report-bar { position: fixed; z-index: 1; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 20px; min-height: 60px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border-strong); }
+.report-bar .note { color: var(--text-muted); }
+.sheets { display: grid; gap: 24px; justify-content: center; }
+.sheet { position: relative; width: 210mm; height: 297mm; overflow: hidden; background: #fff; color: var(--text); font-size: 13px; line-height: 1.45; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35); pointer-events: none; }
+
+/* --- cover ------------------------------------------------------------------------------------ */
+.lattice { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.cover-title { position: absolute; top: 148mm; right: 25mm; left: 62mm; text-align: right; }
+.cover-title h1 { font-size: 40px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+.cover-sub { margin-top: 10px; font-size: 15px; color: var(--text-muted); }
+.cover-sub + .cover-sub { margin-top: 2px; }
+.wordmark { font-weight: 800; }
+.wordmark b { font-weight: 800; color: var(--accent); }
+.cover-title .wordmark { margin-top: 30px; font-size: 19px; }
+.cover-title .wordmark b { font-size: 23px; }
+.cover-date { position: absolute; left: 25mm; bottom: 14mm; font-size: 13px; color: var(--text-muted); }
+.cover-url { position: absolute; right: 25mm; bottom: 14mm; font-size: 14px; color: var(--accent); }
+
+/* --- inner pages ------------------------------------------------------------------------------ */
+.rep-head, .rep-foot { position: absolute; left: 20mm; right: 20mm; display: flex; justify-content: space-between; gap: 16px; font-size: 10.5px; color: var(--text-subtle); }
+.rep-head { top: 11mm; }
+.rep-head .wordmark { color: var(--text); }
+.rep-foot { bottom: 10mm; padding-top: 5px; border-top: 1px solid var(--border-strong); }
+.rep-body { position: absolute; top: 24mm; bottom: 20mm; left: 20mm; right: 20mm; display: grid; gap: 10px; align-content: start; }
+.rep-body h2 { font-size: 23px; font-weight: 700; color: var(--accent); }
+.rep-body h3 { margin-top: 4px; font-size: 14.5px; font-weight: 700; color: var(--accent); }
+.rep-lead { font-size: 15.5px; line-height: 1.4; color: var(--text-muted); }
+.rep-lead b { color: var(--text); }
+.rep-callout { padding: 8px 12px; background: var(--accent-tint); font-size: 12.5px; display: grid; gap: 5px; }
+.rep-callout dl { margin: 0; display: grid; gap: 2px; }
+.rep-callout dl > div { display: grid; grid-template-columns: 40mm minmax(0, 1fr); gap: 0 10px; }
+.rep-callout dt { font-weight: 600; color: var(--accent); }
+.rep-callout dd { margin: 0; font-weight: 600; }
+.rep-callout p { color: var(--text-muted); }
+.rep-note { font-size: 12px; color: var(--text-subtle); }
+.rep-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 9mm; align-items: start; }
+.rep-cols.wide-left { grid-template-columns: minmax(0, 100mm) minmax(0, 1fr); }
+.rep-cols > div { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.rep-facts, .rep-table { font-size: 12.5px; }
+.rep-facts { margin: 0; }
+.rep-facts.two { columns: 2; column-gap: 9mm; }
+.rep-facts > div { display: grid; grid-template-columns: 34% minmax(0, 1fr); gap: 0 10px; padding: 3.5px 0; border-bottom: 1px solid var(--border); break-inside: avoid; }
+.rep-facts.two > div { grid-template-columns: 46% minmax(0, 1fr); }
+.rep-facts dt { font-weight: 600; color: var(--text-muted); }
+.rep-facts dd { margin: 0; }
+.rep-table th, .rep-table td { padding: 3.5px 6px 3.5px 0; }
+.rep-table td:first-child { white-space: nowrap; }
+.rep-table th { white-space: normal; vertical-align: bottom; }
+.rep-table { width: 100%; table-layout: auto; }
+.rep-table .sw { margin-right: 4px; vertical-align: -1px; }
+.rep-link { font-size: 11px; color: var(--text-muted); overflow-wrap: anywhere; }
+.rep-map { display: grid; gap: 6px; }
+.rep-map img { display: block; width: 100%; height: 100mm; object-fit: cover; border: 1px solid var(--border-strong); border-radius: 3px; }
+.rep-map figcaption { font-size: 10.5px; color: var(--text-subtle); }
+/* The page's own pieces, at rest on paper. */
+.sheet .legend { position: static; max-width: none; padding: 0; border: 0; box-shadow: none; font-size: 12px; }
+.sheet .chart { padding-top: 0; border-top: 0; }
+.sheet .chart h3 { font-size: 14.5px; font-weight: 700; }
+.sheet .ways { font-size: 13px; }
+.sheet .rows .r.is-picked, .sheet .stat.is-picked, .sheet .parks .r.is-picked { box-shadow: none; }
+
+@media print {
+  @page { size: A4; margin: 0; }
+  html.has-report, html.has-report body { height: auto; background: #fff; }
+  html.has-report #root, html.has-report .report-bar, html.has-report .tip { display: none !important; }
+  html.has-report .report-view { position: static; overflow: visible; padding: 0; background: none; }
+  html.has-report .sheets { display: block; }
+  html.has-report .sheet { box-shadow: none; break-after: page; break-inside: avoid; }
+  html.has-report .sheet:last-child { break-after: auto; }
+  html.has-report * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
