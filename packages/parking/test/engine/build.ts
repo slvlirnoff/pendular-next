@@ -57,6 +57,9 @@ export interface Person {
   pass?: number;
   ebikeMin?: number;
   costCentre?: string;
+  vehicles?: Employee['vehicles'];
+  /** HR's reduced-mobility flag (a company that maps it, K1). */
+  hrReducedMobility?: boolean;
 }
 
 export function employee(p: Person): Employee {
@@ -72,8 +75,9 @@ export function employee(p: Person): Employee {
     contractPct: 100,
     workPattern: { weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'], start: p.shift?.start ?? '08:00', end: '17:00', ...(p.shift ? { shiftId: 'early' } : {}) },
     home: { address: 'Rue 1', postcode: '1000', town: 'Lausanne', quality: 'exact' },
-    hr: { grade: 'B', seniorityYears: p.seniority ?? 1, hiredOn: '2020-01-01', onCall: false, shiftWork: !!p.shift, companyCar: false },
+    hr: { grade: 'B', seniorityYears: p.seniority ?? 1, hiredOn: '2020-01-01', onCall: false, shiftWork: !!p.shift, companyCar: false, ...(p.hrReducedMobility !== undefined ? { reducedMobility: p.hrReducedMobility } : {}) },
     declared: p.declared ?? {},
+    ...(p.vehicles ? { vehicles: p.vehicles } : {}),
   };
 }
 
@@ -103,6 +107,9 @@ export const POOLS: SpacePool[] = [
   { id: 'g-reduced', carParkId: 'g', category: 'reducedMobility', spaces: 2 },
   { id: 'h-yearly', carParkId: 'h', category: 'yearly', spaces: 10 },
 ];
+
+/** The same pools with every yearly and carpool space held: a daily round gets no spare spaces from them (K1). */
+export const POOLS_ALL_HELD: SpacePool[] = POOLS.map((p) => (p.category === 'yearly' || p.category === 'carpool' ? { ...p, spaces: 0 } : p));
 
 const t = (fr: string) => ({ fr, en: fr });
 

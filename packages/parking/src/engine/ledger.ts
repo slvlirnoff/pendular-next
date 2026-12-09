@@ -4,7 +4,7 @@
  * (subsidy, release credit). Permits and subsidies are prorated by the days they run in the month.
  */
 import type { Employee, IsoMonth, LedgerKind, LedgerLine, Offer, OfferType, PayrollRow } from '../types.js';
-import { chf, isPermit, partsOf } from './common.js';
+import { chf, isPermit, offerFor, partsOf } from './common.js';
 import type { ProcessContext } from './context.js';
 import { daysInMonth, firstOfMonth, lastOfMonth, monthOf, overlapDays } from './dates.js';
 import { fmtChf } from '../format.js';
@@ -30,13 +30,16 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
   const days = daysInMonth(month);
   const emp = new Map(employees.map((e) => [e.id, e]));
   const offers = new Map<string, Offer>(ctx.offers.map((o) => [o.id, o]));
+  // T7: a grant or booking carries its version, else its request's (the same in the API and mock mode).
+  const versionOf = (x: { offerVersion?: number; requestId?: string }) => x.offerVersion ?? (x.requestId ? ctx.requestVersion?.(x.requestId) : undefined);
   const cc = (id: string) => emp.get(id)?.costCentre ?? 'unknown';
   const lines: LedgerLine[] = [];
 
   for (const g of ctx.grants) {
     const end = g.endedOn ?? g.to;
     const n = overlapDays(g.from, end, first, last);
-    const offer = offers.get(g.offerId);
+    // T7: the unit and subsidy of the version the grant was made under.
+    const offer = offers.has(g.offerId) ? offerFor(ctx, { offerId: g.offerId, offerVersion: versionOf(g) }) : undefined;
     if (isPermit(g)) {
       if (n === 0 || !g.priceChf) continue;
       // priceChf is per unit of the offer's price: a yearly price is paid in twelfths.
@@ -73,7 +76,8 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
     // CHF 0 so the day still shows), or not tracked (no line).
     const billing = ctx.config.visitor.billing;
     if (isVisitor && billing === 'notTracked') continue;
-    const offer = isVisitor ? visitor : occasional;
+    const base = isVisitor ? visitor : occasional;
+    const offer = base ? offerFor(ctx, { offerId: base.id, offerVersion: versionOf(b) }) : undefined;
     const price = isVisitor && billing === 'free' ? 0 : (offer?.price?.byCarPark?.[b.carParkId] ?? offer?.price?.chf ?? 0);
     // A price per half day counts each half booked; a price per day is halved for a half day.
     const halves = partsOf(b.part).length;

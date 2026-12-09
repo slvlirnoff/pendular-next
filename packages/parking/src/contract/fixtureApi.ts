@@ -24,6 +24,7 @@ import type {
   Localized,
   OccupancyCell,
   Offer,
+  OfferVersion,
   ParkingRequest,
   PersonaId,
   Placement,
@@ -49,6 +50,7 @@ import type {
   InboxItem,
   ModeChip,
   MyOffer,
+  OfferVersionInfo,
   ProofInput,
   RefreshResult,
   SplitPart,
@@ -56,7 +58,7 @@ import type {
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
-import { DECIDED, actionRefusal, isAppealable, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, addressOfLabel, type PinWithLabel } from './deskTask.js';
+import { DECIDED, actionRefusal, appealStillOpen, isAppealable, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, addressOfLabel, type PinWithLabel } from './deskTask.js';
 import { DEMO_USER_HEADER } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { carpoolOps } from './carpool.js';
@@ -66,11 +68,13 @@ import type { ProcessContext, ProcessResult } from '../engine/context.js';
 import type { CarpoolCrew } from '../types.js';
 import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js';
 import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
-import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
+import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { companyConfigOf, offerOfType, offersWithConfig, quotaRuleOf } from '../config.js';
+import { appealOf, companyConfigOf, offerOfType, offersWithConfig, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
+import { dueVersion, editInPlace, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
+import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollRow } from '../report/workbooks.js';
@@ -183,6 +187,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let addressChanges: AddressChangeRequest[] = [];
   let files: StoredFile[] = [];
   let crews: CarpoolCrew[] = [];
+  let offerVersions: OfferVersion[] = [];
   const reset = () => {
     company = clone(fx.company);
     // Offers as the screens read them: the round time and release credit come from the configuration (C1).
@@ -203,12 +208,35 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     addressChanges = clone(fx.seed.addressChanges ?? []);
     crews = clone((state as { crews?: CarpoolCrew[] }).crews ?? []);
     files = [];
+    offerVersions = [];
     now = atLocal(company.demoToday, '10:00');
     counter = 0;
   };
   reset();
   const today = () => now.slice(0, 10);
   const nid = (p: string) => `${p}-M${String(++counter).padStart(4, '0')}`;
+  // T7: offer versions (records), the offer row being the version in force.
+  const putVersion = (r: OfferVersion) => {
+    offerVersions = [...offerVersions.filter((x) => x.id !== r.id), r];
+  };
+  const putOffer = (o: Offer) => {
+    company.offers = company.offers.map((x) => (x.id === o.id ? o : x));
+    offerById.set(o.id, o);
+  };
+  const promoteVersions = () => {
+    for (const o of company.offers) {
+      const due = dueVersion(o, offerVersions, today());
+      if (due) putOffer(due.offer);
+    }
+  };
+  const versionInfos = (): OfferVersionInfo[] => {
+    const reqVersion = new Map(state.requests.map((r) => [r.id, versionId(r.offerId, r.offerVersion ?? 1)]));
+    const count = (keys: string[]) => keys.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map<string, number>());
+    const reqs = count([...reqVersion.values()]);
+    const grants = count(state.grants.filter((g) => (g.endedOn ?? g.to) >= today() && !(g.endedOn !== undefined && g.endedOn < g.from)).map((g) => (g.offerVersion ? versionId(g.offerId, g.offerVersion) : (reqVersion.get(g.requestId) ?? versionId(g.offerId, 1)))));
+    const days = count(state.bookings.filter((b) => b.status === 'granted' && b.date >= today() && b.requestId && reqVersion.has(b.requestId)).map((b) => reqVersion.get(b.requestId!)!));
+    return company.offers.flatMap((o) => versionsOf(o, offerVersions).map(({ offer, ...rec }) => ({ ...rec, status: versionStatus(rec, o), requests: reqs.get(rec.id) ?? 0, grants: grants.get(rec.id) ?? 0, days: days.get(rec.id) ?? 0, offer })));
+  };
   const insightsInput = (): InsightsInput => ({
     config: config(),
     employees,
@@ -242,6 +270,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       case 'bikeClimbM': return r?.bikeClimbM ?? null;
       case 'homeKm': return r?.homeKm ?? null;
       case 'shiftGapMin': return shiftGapOf(r ?? null, startOf(e, company.sites));
+      case 'ptConnections': return ptConnectionsOf(r ?? null)?.count ?? null;
       case 'segment': return r?.segment ?? null;
       case 'siteId': return e.siteId;
       case 'department': return e.department;
@@ -298,10 +327,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
 
   // --- occupancy: the engine's own count (R4), so mock mode shows the API's figures ----------
   /** Enough of a ProcessContext for occupancy and freeSpaces (no rule subjects). */
-  const occCtx = (): ProcessContext => ({
+  const occCtx = (): ProcessContext => {
+    let versionOfRequest: Map<string, number | undefined> | null = null;
+    return {
     now,
     config: config(),
     offers: company.offers,
+    offerVersions,
+    requestVersion: (id) => (versionOfRequest ??= new Map(state.requests.map((r) => [r.id, r.offerVersion]))).get(id),
     carParks: company.carParks,
     pools: company.pools,
     groups: company.exclusivityGroups,
@@ -311,7 +344,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     subject: () => {
       throw new Error('mock occupancy has no rule subjects');
     },
-  });
+    };
+  };
   const occupancyCells = (carParkId: string, from: IsoDate, to: IsoDate): OccupancyCell[] => engineOccupancy(carParkId, from, to, occCtx());
   /** Spaces left to book: the same count on the desk's quota card and the employee's Book screen. */
   const spacesLeft = (carParkIds: string[], date: IsoDate, part: DayPart = 'full') => freeSpaces(carParkIds, date, part, occCtx());
@@ -539,6 +573,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (typeof c.body?.now !== 'string') throw new HttpError(400, 'badRequest', 'now is required');
       now = c.body.now;
       carpool.settle();
+      promoteVersions();
       return { now, ran: [] };
     },
     'POST /api/demo/reset': () => {
@@ -715,31 +750,30 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
               text = doneText(a, 'held');
               break;
             }
-            if (!isPermitOffer(o)) {
-              give(r);
-              decide(r, 'granted', DECIDED.grantedOnAppeal);
-              text = doneText(a, 'granted');
-              break;
-            }
-            // A reserve space if one is free, else the top of the waitlist (Cyprien, 9 Dec).
+            // What upholding gives follows the offer (C2), as the API.
             const cap = appealCapacity(r);
             const p = period(r);
             const from = p.from > today() ? p.from : today();
             const res = reserveFree(company.pools, state.grants, from, cap.carParkId);
-            if (res.poolId && cap.carParkId) {
+            const outcome = upholdOutcomeOf(o, { reserveFree: res.poolId ? res.free : 0, ...(cap.carParkId ? { carParkId: cap.carParkId } : {}) });
+            if (outcome === 'grant' || outcome === 'subsidy') {
+              give(r);
+              decide(r, 'granted', upholdSentence(outcome, o));
+              text = doneText(a, outcome === 'subsidy' ? 'subsidy' : 'granted');
+            } else if (outcome === 'reserve' && res.poolId && cap.carParkId) {
               const cpName = company.carParks.find((x) => x.id === cap.carParkId)?.name ?? cap.carParkId;
               state.grants.push({ id: `G-${r.id}-appeal`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind: 'permit', carParkId: cap.carParkId, poolId: res.poolId, from, to: p.to });
-              decide(r, 'granted', DECIDED.reserve(cpName));
+              decide(r, 'granted', upholdSentence(outcome, o, cpName));
               text = doneText(a, 'reserve', { carPark: cpName });
             } else {
-              const sentence = DECIDED.appealTop;
+              const sentence = upholdSentence('waitlistTop', o);
               const top = topOfWaitlist(r, state.requests, sentence);
               for (const x of top.shifted) Object.assign(state.requests.find((y) => y.id === x.id)!, x);
               const ri = state.rounds.findIndex((x) => x.id === r.roundId);
               if (ri >= 0) state.rounds[ri] = roundWaitlistWithTop(state.rounds[ri]!, top.request.placement!);
               Object.assign(r, top.request);
               decide(r, 'waitlisted', sentence);
-              text = doneText(a, 'waitlist');
+              text = doneText(a, appealOf(o).onUphold === 'reserveSpace' ? 'waitlist' : 'waitlistTop');
             }
             break;
           }
@@ -955,7 +989,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return r;
     },
 
-    'GET /api/offers': () => ({ offers: company.offers, exclusivityGroups: company.exclusivityGroups, savedRules: company.savedRules }),
+    'GET /api/offers': () => ({ offers: company.offers, exclusivityGroups: company.exclusivityGroups, savedRules: company.savedRules, versions: versionInfos() }),
     'GET /api/offers/:id': (c) => offerById.get(c.params.id!) ?? notFound(`offer ${c.params.id}`),
     'POST /api/offers': (c) => {
       const o: Offer = { ...c.body, id: nid('offer') };
@@ -966,19 +1000,26 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'PUT /api/offers/:id': (c) => {
       const i = company.offers.findIndex((o) => o.id === c.params.id);
       if (i < 0) notFound(`offer ${c.params.id}`);
-      const o: Offer = { ...c.body, id: c.params.id! };
+      const cur = company.offers[i]!;
+      const o: Offer = { ...c.body, id: cur.id, ...(cur.version ? { version: cur.version } : {}), ...(cur.validFrom ? { validFrom: cur.validFrom } : {}) };
+      // T7: same rule as the API: terms of an offer with requests change only in a new version.
+      const res = editInPlace(cur, offerVersions, o, state.requests.some((r) => r.offerId === cur.id), { now, by: c.user ?? 'desk' });
+      if (res.blocked.length) throw new HttpError(409, 'versionNeeded', `This offer has requests: ${res.blocked.join(', ')} can only change in a new version (POST /api/offers/${cur.id}/versions)`);
+      if (res.record) putVersion(res.record);
       company.offers[i] = o;
       offerById.set(o.id, o);
       return o;
     },
     'POST /api/offers/:id/versions': (c) => {
-      const old = offerById.get(c.params.id!) ?? notFound(`offer ${c.params.id}`);
-      const o: Offer = { ...c.body, id: nid(old.id.replace(/-v\d+$/, '') + '-v'), version: (old.version ?? 1) + 1, replaces: old.id, active: true };
-      old.replacedBy = o.id;
-      old.active = false;
-      company.offers.push(o);
-      offerById.set(o.id, o);
-      return o;
+      const cur = offerById.get(c.params.id!) ?? notFound(`offer ${c.params.id}`);
+      const validFrom = c.body?.validFrom ?? today();
+      const problem = validFromProblem(validFrom, today());
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      const made = makeVersion(cur, offerVersions, { ...c.body, id: cur.id } as Offer, { validFrom, today: today(), now, by: c.user ?? 'desk' });
+      if (!made.changes.length) throw new HttpError(400, 'badRequest', 'Nothing changed from the version in force');
+      for (const r of made.put) putVersion(r);
+      if (made.inForce) putOffer(made.offer);
+      return made.offer;
     },
     'POST /api/eligibility/count': (c) => {
       const cond = c.body?.condition as Condition | null;
@@ -1134,7 +1175,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const r = runFinder(fid, insightsInput(), siteId ? { siteId } : {});
         return { campaign: { id, name, employeeIds: r.employeeIds } };
       }
-      const rule = { id, name, condition: finderCondition(fid, DEFAULT_INSIGHTS_OPTIONS), finderId: fid };
+      const rule = { id, name, condition: finderCondition(fid, optionsForConfig(config())), finderId: fid };
       company.savedRules.push(rule);
       return { rule };
     },
@@ -1437,6 +1478,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (r.dates?.length) throw new HttpError(409, 'notAppealable', 'A day request cannot be appealed: book another day');
       if (!isAppealable(offerById.get(r.offerId)!)) throw new HttpError(409, 'notAppealable', 'This offer has no appeal: ask again instead');
       if (r.late || (r.placement?.tierId === null && r.placement.key === '–')) throw new HttpError(409, 'notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
+      if (!appealStillOpen(offerById.get(r.offerId)!, r, today())) throw new HttpError(409, 'appealClosed', 'The time to appeal this decision is over');
       r.appeal = { at: now, text: c.body.text, proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)) };
       r.status = 'needsCheck';
       r.inbox = ['appeal'];

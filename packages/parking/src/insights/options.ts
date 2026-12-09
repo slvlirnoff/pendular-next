@@ -3,9 +3,15 @@
  * default, never a constant in the code. Company-wide ones (privacy, carpool, shuttle, space
  * value) live in CompanySettings; the rest are here and can be passed per call.
  */
+import { TOOL_DEFAULTS } from '../config.js';
+
 export interface InsightsOptions {
-  /** Bad PT: PT/car ratio at least this, or PT over this many minutes, or PT arrives after the start. */
-  badPt: { ptCarRatio: number; ptMin: number };
+  /**
+   * Bad PT: PT/car ratio at least this, or PT over this many minutes, or PT arrives after the
+   * start, or fewer than `minConnections` PT connections reach the site in the arrival window
+   * (C2; the company's `CompanyConfig.badPt.minDeparturesInWindow` when `InsightsInput.config` is given).
+   */
+  badPt: { ptCarRatio: number; ptMin: number; minConnections: number };
   /** Could switch: holds a permit and PT/car ratio at most this. Also the modelled-vs-declared gap. */
   couldSwitchRatio: number;
   /** Bike potential: under bikeKm by bike or ebikeKm by e-bike, climb under climbM. */
@@ -36,7 +42,7 @@ export interface InsightsOptions {
 }
 
 export const DEFAULT_INSIGHTS_OPTIONS: InsightsOptions = {
-  badPt: { ptCarRatio: 2, ptMin: 60 },
+  badPt: { ptCarRatio: 2, ptMin: 60, minConnections: TOOL_DEFAULTS.badPt.minDeparturesInWindow },
   couldSwitchRatio: 1.3,
   bike: { bikeKm: 8, ebikeKm: 15, climbM: 300 },
   parkRail: { maxDriveMin: 15, minSavingMin: 5 },
@@ -53,4 +59,11 @@ export const DEFAULT_INSIGHTS_OPTIONS: InsightsOptions = {
 
 export function withDefaults(o?: Partial<InsightsOptions>): InsightsOptions {
   return { ...DEFAULT_INSIGHTS_OPTIONS, ...(o ?? {}) };
+}
+
+/** The options with the company's configured values (C2: bad-PT connections in the window). */
+export function optionsForConfig(config: { badPt?: { minDeparturesInWindow: number } } | null | undefined, o?: Partial<InsightsOptions>): InsightsOptions {
+  const base = withDefaults(o);
+  const n = config?.badPt?.minDeparturesInWindow;
+  return n === undefined ? base : { ...base, badPt: { ...base.badPt, minConnections: n } };
 }

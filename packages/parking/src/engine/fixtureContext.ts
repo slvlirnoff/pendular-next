@@ -2,9 +2,9 @@
  * A ProcessContext built from the demo data (data/demo/ shapes), for tests, mock mode and the
  * parking API's memory store. Pure: give it the loaded files.
  */
-import { companyConfigOf } from '../config.js';
 import type { CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, SeedFile } from '../fixtures.js';
 import type { Employee, EmployeeId, IsoDate, IsoDateTime } from '../types.js';
+import { companyConfigOf } from '../config.js';
 import { activeOn } from './common.js';
 import type { ProcessContext, RuleSubject } from './context.js';
 import { dateOf } from './dates.js';

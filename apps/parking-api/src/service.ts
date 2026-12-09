@@ -3,7 +3,7 @@
  * (applying a process result, daily rounds, running and publishing rounds, the demo clock).
  * No HTTP here and no Node API.
  */
-import { companyConfigOf, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject } from '@pareto/parking';
+import { companyConfigOf, dueVersion, offerAt, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type {
   Booking,
@@ -184,6 +184,30 @@ export class Service {
   offer(id: string): Offer {
     return this.db.get('offers', id) ?? notFound(`offer ${id}`);
   }
+  /** The offer as it was in the version a request (or grant, booking) was made under (T7). */
+  offerOf(x: { offerId: string; offerVersion?: number }): Offer {
+    return offerAt(this.offer(x.offerId), this.db.all('offerVersions'), x.offerVersion);
+  }
+  /** T7: a new grant or booking carries its request's offer version (absent when 1). */
+  withVersion<T extends { requestId?: string; offerVersion?: number }>(x: T): T {
+    if (x.offerVersion !== undefined || !x.requestId) return x;
+    const v = this.db.get('requests', x.requestId)?.offerVersion;
+    return v && v !== 1 ? { ...x, offerVersion: v } : x;
+  }
+  /** Scheduled offer versions whose first day has come take over (T7). Returns the offers changed. */
+  promoteOfferVersions(): string[] {
+    const today = this.today();
+    const records = this.db.all('offerVersions');
+    const out: string[] = [];
+    for (const o of this.db.all('offers')) {
+      const due = dueVersion(o, records, today);
+      if (due) {
+        this.db.put('offers', due.offer);
+        out.push(o.id);
+      }
+    }
+    return out;
+  }
   request(id: string): ParkingRequest {
     return this.db.get('requests', id) ?? notFound(`request ${id}`);
   }
@@ -228,6 +252,8 @@ export class Service {
       now: this.now,
       config: this.config,
       offers: this.db.all('offers'),
+      offerVersions: this.db.all('offerVersions'),
+      requestVersion: (id) => this.db.get('requests', id)?.offerVersion,
       carParks: this.db.all('carParks'),
       pools: this.db.all('pools'),
       grants: this.db.all('grants'),
@@ -282,7 +308,7 @@ export class Service {
           if (other && isLive(other) && !opts.keepOtherRequests) this.db.put('requests', { ...other, status: 'cancelled', inbox: [], history: [...other.history, { at: this.now, by, kind: 'cancelled', status: 'cancelled', text: `Replaced by ${r.id}`, say: { key: 'replacedBy', params: { id: r.id } } }] });
         }
       }
-      this.db.put('grants', g);
+      this.db.put('grants', this.withVersion(g));
     }
     for (const g of res.ended ?? []) this.db.put('grants', g);
     for (const c of res.crews ?? []) this.db.put('crews', c);
@@ -318,6 +344,7 @@ export class Service {
         if (pending.id !== b.id) this.db.remove('bookings', b.id);
       }
     }
+    booking = this.withVersion(booking);
     this.db.put('bookings', booking);
     if (booking.releaseId && booking.status === 'granted') {
       const rel = this.db.get('releases', booking.releaseId);
@@ -357,9 +384,9 @@ export class Service {
     if (have) return have;
     const occ = this.db.all('offers').find((o) => o.type === 'occasional')!;
     const base = this.db.get('roundPolicies', occ.roundPolicyId ?? '') ?? this.db.all('roundPolicies').find((p) => p.id.includes('daily'))!;
-    const poolIds = new Set(this.db.all('pools').filter((p) => p.carParkId === carParkId).map((p) => p.id));
-    const policy = clone(base);
-    for (const t of policy.tiers) t.poolIds = t.poolIds.map((p) => p.replace(/^.*-(occasional|reducedMobility|carpool|yearly|visitor|reserve|ev|motorbike)$/, `${carParkId}-$1`)).filter((p) => poolIds.has(p));
+    // Tiers draw from pool purposes on the round's car park (K1): no pool ids to rewrite per car park.
+    // Each day and car park draws its own lottery, from a seed stored on the round.
+    const policy = { ...clone(base), lotterySeed: engine.seedForRound(id, base.lotterySeed) };
     const runDay = previousWorkingDay(date, this.holidays);
     const runsAt = at(runDay, this.config.dailyRoundAt);
     const cp = this.db.get('carParks', carParkId);
@@ -503,6 +530,8 @@ export class Service {
     this.db.meta.now = now;
     this.db.touchMeta();
     const ran: string[] = [];
+    // T7: a scheduled offer version takes over on its first day, before that day's rounds run.
+    this.promoteOfferVersions();
     // The rounds of every working day the clock passes exist, then the due ones run in order.
     const next = nextWorkingDay(localDate(now), this.holidays);
     for (const cp of this.dailyCarParks()) {

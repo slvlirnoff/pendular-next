@@ -1,6 +1,7 @@
 /**
  * Lookups the processes share: offers, pools, prices, periods, request bookkeeping.
  */
+import { offerAt } from '../offerVersions.js';
 import type {
   CarParkId,
   DayPart,
@@ -37,6 +38,12 @@ export function offerOf(ctx: ProcessContext, offerId: string): Offer {
   return o;
 }
 
+/** The offer as it was in the version a request (or grant, booking) was made under (T7). */
+export function offerFor(ctx: Pick<ProcessContext, 'offers' | 'offerVersions'>, x: { offerId: string; offerVersion?: number }): Offer {
+  const cur = offerOf(ctx as ProcessContext, x.offerId);
+  return offerAt(cur, ctx.offerVersions ?? [], x.offerVersion);
+}
+
 /** The pool category an offer hands out by default. */
 export function generalCategory(type: OfferType): PoolCategory {
   switch (type) {
@@ -65,7 +72,7 @@ export function priceFor(offer: Offer, carParkId?: CarParkId): number | undefine
 
 /** The subject with the request attached, so its declared fields and partners count. */
 export function subjectWith(ctx: ProcessContext, request: ParkingRequest): RuleSubject {
-  const s = ctx.subject(request.employeeId);
+  const s = withReducedMobilitySource(ctx, ctx.subject(request.employeeId));
   // A disability card the desk checked on this request counts, unless the desk ruled on the
   // field directly.
   const card = request.proofs.find((p) => p.kind === 'disabilityCard' && p.checkedAt);
@@ -75,6 +82,19 @@ export function subjectWith(ctx: ProcessContext, request: ParkingRequest): RuleS
   }
   const crew = request.crewId ? ctx.crews?.find((c) => c.id === request.crewId) : undefined;
   return { ...s, request, ...(crew ? { crew } : {}) };
+}
+
+/**
+ * Reduced mobility from the source the company names (K1, `CompanyConfig.reducedMobility.source`):
+ * with `hr`, HR's flag decides and a declaration counts for nothing; with `both`, HR's flag counts
+ * as checked and a checked declaration still counts; `declaredProof` (default) leaves the desk's check.
+ */
+export function withReducedMobilitySource(ctx: Pick<ProcessContext, 'config'>, s: RuleSubject): RuleSubject {
+  const source = ctx.config?.reducedMobility.source;
+  if (!source || source === 'declaredProof') return s;
+  const hr = (s.employee.hr as { reducedMobility?: unknown }).reducedMobility === true;
+  if (source === 'both' && !hr) return s;
+  return { ...s, checked: { ...s.checked, reducedMobility: hr }, ...(hr ? { onFile: { ...s.onFile, reducedMobility: true } } : {}) };
 }
 
 /** The period a grant covers when the request does not say. */

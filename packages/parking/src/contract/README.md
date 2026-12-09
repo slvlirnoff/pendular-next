@@ -60,7 +60,7 @@ for writes that need the task.
 | 2 | Carpool partner side: `CarpoolInvitation`, `CarpoolPartner` (`confirmedAt`, `declinedAt`, `remindedAt`) | routes below | T3 |
 | 3 | Pending days: `CalendarDay.mine.state` and `DayHolding.kind` add `requested` (decided at `decidedAt`) and `waitlisted` (`position`); `Booking.decidedAt`, `waitlistPosition` | dto, types | T4 |
 | 4 | Slots: `SlotType { id, kind: full/am/pm/shift, from, to, label }` on `Company`, `Site`, `CarPark` (most specific wins); `slotId` on booking, release, request, grant, book/release/request bodies; `part` stays as the slot's kind | types | T6 |
-| 5 | Offer versions: `Offer.version`, `replaces`, `replacedBy`, `validFrom`; `ParkingRequest.offerVersion` | types, route below | T7 |
+| 5 | Offer versions: the offer keeps its id; `Offer.version`, `validFrom`; every version is an `OfferVersion` record (`changes`, `textFixes`, the whole offer), `OffersView.versions` (`OfferVersionInfo`: status past/current/scheduled, requests, grants, days); `ParkingRequest.offerVersion` (set at creation), `Grant`/`Booking.offerVersion` (derived from the request when absent). `replaces`/`replacedBy` unused. Helpers in `offerVersions.ts`; engine `offerFor(ctx, request)`, API `svc.offerOf(request)` | types, dto, route below | T7 |
 | 6 | Address change: `AddressChangeRequest` (employee asks, desk approves, then refresh) | routes below | T8 |
 | 7 | `Employee.employment { from, to? }` for joiners and leavers | types | T13 |
 | 8 | Survey: `CompanySettings.surveyRequiredForRequests`, `Offer.requiresSurvey`, `MyOffer.surveyRequired` | types, dto | T12 |
@@ -225,11 +225,11 @@ A route used by several screens is listed under each.
 
 | Route | What |
 |---|---|
-| `GET /api/offers` | Offers, exclusivity groups, saved rules |
+| `GET /api/offers` | Offers (the version in force), exclusivity groups, saved rules, every version with its counts (T7) |
 | `GET /api/offers/:id` | One offer |
 | `POST /api/offers` | New offer |
-| `PUT /api/offers/:id` | Save an offer |
-| `POST /api/offers/:id/versions` | New version of an offer; replaces it for new requests |
+| `PUT /api/offers/:id` | Save an offer in place: any change while nobody asked for it, else only texts (noted as a text fix) and open/closed; other changes answer 409 `versionNeeded` (T7) |
+| `POST /api/offers/:id/versions` | New version from `validFrom` (today or later, default today) for new requests; same id, version n+1; a version still waiting for its date is replaced; the demo clock passing `validFrom` puts it in force (T7) |
 | `POST /api/eligibility/count` | How many employees pass a condition, per rule |
 
 ### A6 Employees
@@ -307,7 +307,7 @@ A route used by several screens is listed under each.
 
 | Route | What |
 |---|---|
-| `GET /api/offers` | Offers, exclusivity groups, saved rules |
+| `GET /api/offers` | Offers (the version in force), exclusivity groups, saved rules, every version with its counts (T7) |
 | `GET /api/me/offers` | Offers for me: held, eligible, not eligible with reasons |
 | `POST /api/me/requests` | Ask for an offer |
 | `POST /api/me/requests/:id/confirm-carpool` | Confirm as a carpool partner |

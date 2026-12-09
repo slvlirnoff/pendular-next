@@ -4,7 +4,7 @@ import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type 
 import type { InsightsInput } from '@pareto/parking/insights';
 import type { DayPart, Employee, FinderId, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
 import { activeOn, engine } from '../domain/engine.js';
-import { DEFAULT_INSIGHTS_OPTIONS, FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, startOf } from '@pareto/parking/insights';
+import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, startOf } from '@pareto/parking/insights';
 import { type Service, badRequest, isPermitGrant, notFound, dateParam, yearParam } from '../service.js';
 import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
@@ -278,7 +278,7 @@ export const reportRoutes: Handlers = {
       svc.db.put('campaigns', campaign);
       return { campaign: { id: campaign.id, name, employeeIds: campaign.employeeIds } };
     }
-    const rule = { id: svc.db.nextId('rule-'), name, condition: finderCondition(id, DEFAULT_INSIGHTS_OPTIONS), finderId: id };
+    const rule = { id: svc.db.nextId('rule-'), name, condition: finderCondition(id, optionsForConfig(svc.config)), finderId: id };
     svc.db.put('savedRules', rule);
     return { rule };
   },

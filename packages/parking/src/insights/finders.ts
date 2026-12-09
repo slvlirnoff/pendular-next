@@ -30,6 +30,8 @@ export function finderCondition(id: FinderId, o: InsightsOptions): Condition {
           { field: 'ptCarRatio', op: 'gte', value: o.badPt.ptCarRatio },
           { field: 'ptMin', op: 'gt', value: o.badPt.ptMin },
           { field: 'shiftGapMin', op: 'gt', value: 0 },
+          // C2: few connections in the arrival window is bad PT even when the ratio is fine.
+          { field: 'ptConnections', op: 'lt', value: o.badPt.minConnections },
         ],
       };
     case 'couldSwitch':

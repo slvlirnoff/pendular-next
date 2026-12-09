@@ -46,7 +46,7 @@ export const CHECK_LINES: Record<InboxReason, number> = {
 const CHECK_FALLBACK: Record<InboxReason, string[]> = {
   proofToCheck: ['The document is readable and in the person’s name', 'It is valid on the dates asked', 'It proves what the request declares'],
   spotCheck: ['The receipt is in the person’s name', 'Amount and period match the subsidy paid', 'The pass is valid now'],
-  appeal: ['What the appeal says that the decision did not know', 'Proofs attached to the appeal', 'Free reserve spaces, else the waitlist'],
+  appeal: ['What the appeal says that the decision did not know', 'Proofs attached to the appeal', 'What upholding gives for this offer (under Uphold)'],
   addressFailed: ['Where the address really is', 'Move the pin, the commute is computed again'],
   carpoolPartner: ['Partners who have not answered', 'Remind them; only they can confirm'],
   quota: ['Days over the monthly quota', 'Free spaces on each day'],
@@ -201,8 +201,67 @@ export function doneText(action: DeskAction, variant?: string, params?: Record<s
   return { key: `desk.done.${action}${variant ? `.${variant}` : ''}`, ...(params ? { params } : {}), fallback: fallback ?? `Saved: ${action}` };
 }
 
-/** Permit offers: an upheld appeal gives a reserve space or the top of the waitlist; other offers are granted. */
-export const isPermitOffer = (o: Offer) => o.type === 'yearlyPermit' || o.type === 'monthlyPermit';
+/** Permit offers: a space in a car park (a grant takes a space of a pool). */
+export const isPermitOffer = (o: Pick<Offer, 'type'>) => o.type === 'yearlyPermit' || o.type === 'monthlyPermit';
+
+/**
+ * What upholding an appeal does here (C2): the offer's `appeal.onUphold` (X0, default by type in
+ * `appealOf`), resolved against what is free now. One rule for the API, the mock and the desk card.
+ * - `grant`: the offer is granted (a permit takes a space of its own pools);
+ * - `subsidy`: the subsidy (or budget) of the offer is granted; on a permit offer, which has no
+ *   subsidy of its own, it is the grant;
+ * - `reserve`: a reserve space of the request's car park, when one is free;
+ * - `waitlistTop`: first on the waitlist (`topOfWaitlist`, or `reserveSpace` with no reserve free).
+ */
+export type UpholdOutcome = 'grant' | 'subsidy' | 'reserve' | 'waitlistTop';
+
+export function upholdOutcomeOf(offer: Pick<Offer, 'type' | 'appeal'>, cap?: { reserveFree: number; carParkId?: string }): UpholdOutcome {
+  switch (appealOf(offer).onUphold) {
+    case 'grant':
+      return 'grant';
+    case 'subsidy':
+      return isPermitOffer(offer) ? 'grant' : 'subsidy';
+    case 'topOfWaitlist':
+      return 'waitlistTop';
+    case 'reserveSpace':
+      return cap && cap.reserveFree > 0 && cap.carParkId ? 'reserve' : 'waitlistTop';
+  }
+}
+
+/** The status sentence the employee reads after an upheld appeal, per outcome. */
+export function upholdSentence(outcome: UpholdOutcome, offer: Pick<Offer, 'type' | 'appeal'>, carParkName?: string): Localized {
+  switch (outcome) {
+    case 'grant':
+      return DECIDED.grantedOnAppeal;
+    case 'subsidy':
+      return DECIDED.subsidyOnAppeal;
+    case 'reserve':
+      return carParkName ? DECIDED.reserve(carParkName) : DECIDED.grantedOnAppeal;
+    case 'waitlistTop':
+      // "no reserve space is free" only when a reserve space was what the offer gives.
+      return appealOf(offer).onUphold === 'reserveSpace' ? DECIDED.appealTop : DECIDED.appealTopOnly;
+  }
+}
+
+/** The day a request's appealable decision was published: the desk's decision, else its round placement. */
+export function decidedOn(r: Pick<ParkingRequest, 'decision' | 'history'>): string | undefined {
+  if (r.decision?.at) return r.decision.at.slice(0, 10);
+  const e = [...r.history].reverse().find((x) => x.kind === 'decided' || x.kind === 'placed');
+  return e?.at.slice(0, 10);
+}
+
+/**
+ * Whether the appeal time of the offer is still open on `today` (C2): `appeal.withinDays` after the
+ * decision; no limit when absent. The API, the mock and the employee app use it.
+ */
+export function appealStillOpen(offer: Pick<Offer, 'type' | 'appeal'>, r: Pick<ParkingRequest, 'decision' | 'history'>, today: string): boolean {
+  const within = appealOf(offer).withinDays;
+  if (within === undefined) return true;
+  const on = decidedOn(r);
+  if (!on) return true;
+  const last = new Date(Date.parse(`${on}T12:00:00Z`) + within * 86_400_000).toISOString().slice(0, 10);
+  return today <= last;
+}
 
 /**
  * Where a request goes when its appeal is rejected: the decision appealed against stands. Granted
@@ -239,6 +298,13 @@ export const DECIDED = {
     de: 'Einsprache gutgeheissen: kein Reserveplatz frei, Sie sind zuoberst auf der Warteliste.',
     it: 'Ricorso accolto: nessun posto di riserva libero, è in cima alla lista d’attesa.',
   },
+  appealTopOnly: {
+    en: 'Appeal upheld: you are first on the waitlist.',
+    fr: 'Recours admis : vous êtes premier·ère en liste d’attente.',
+    de: 'Einsprache gutgeheissen: Sie sind zuoberst auf der Warteliste.',
+    it: 'Ricorso accolto: è in cima alla lista d’attesa.',
+  },
+  subsidyOnAppeal: { en: 'Appeal upheld: the subsidy is granted.', fr: 'Recours admis : la subvention est accordée.', de: 'Einsprache gutgeheissen: der Beitrag wird gewährt.', it: 'Ricorso accolto: il sussidio è concesso.' },
   reserve: (carPark: string): Localized => ({ en: `Granted on appeal: a reserve space at ${carPark}.`, fr: `Accordé sur recours : une place de réserve à ${carPark}.`, de: `Auf Einsprache hin erteilt: ein Reserveplatz in ${carPark}.`, it: `Concesso su ricorso: un posto di riserva a ${carPark}.` }),
   /** R1: a quota request with some days allowed and some refused. */
   daysSome: (allowed: string[], refused: string[]): Localized => ({ en: `Granted: ${allowed.join(', ')}. Not granted: ${refused.join(', ')}.`, fr: `Accordé : ${allowed.join(', ')}. Pas accordé : ${refused.join(', ')}.`, de: `Erteilt: ${allowed.join(', ')}. Nicht erteilt: ${refused.join(', ')}.`, it: `Concesso: ${allowed.join(', ')}. Non concesso: ${refused.join(', ')}.` }),

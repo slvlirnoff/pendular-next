@@ -1,5 +1,5 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
-import { DECIDED, actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
+import { DECIDED, actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, CarpoolCrew, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, isLive, notFound, dateParam } from '../service.js';
@@ -10,6 +10,7 @@ import { paretoFor, tripsFor } from '../saved.js';
 import { addressOfLabel, type PinWithLabel } from '@pareto/parking/contract';
 import { carpool, pendingPassengers } from '../domain/carpool.js';
 import { afterAddressFix } from '../domain/address.js';
+import { appealOf } from '@pareto/parking';
 
 const DOC: Record<DocumentKind, [string, string]> = {
   disabilityCard: ['disability card', 'carte de handicap'],
@@ -40,7 +41,7 @@ function why(svc: Service, r: ParkingRequest): string {
 
 /** What the desk grants by hand: the offer's grant, whatever the rules or the pool say. */
 function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings: Booking[]; ended?: Grant[]; crews?: CarpoolCrew[] } {
-  const offer = svc.offer(r.offerId);
+  const offer = svc.offerOf(r);
   const today = svc.today();
   if (offer.type === 'carpool') {
     // K2: only a passenger confirms a crew, never the desk; with one confirmed the desk may grant over capacity.
@@ -88,7 +89,7 @@ const nameOfId = (svc: Service, id: string) => {
 
 /** What was asked, with the amount at stake (receipt, capped subsidy, or permit price). */
 function asked(svc: Service, r: ParkingRequest) {
-  const offer = svc.offer(r.offerId);
+  const offer = svc.offerOf(r);
   const cp = r.carParkId ?? offer.carParkIds[0];
   const price = offer.price ? (cp ? offer.price.byCarPark?.[cp] : undefined) ?? offer.price.chf : undefined;
   const proof = r.proofs.find((p) => p.amountChf !== undefined)?.amountChf;
@@ -102,7 +103,7 @@ function place(svc: Service, r: ParkingRequest) {
 
 /** Each day asked: the person's days this month against the quota, and the occasional spaces free that day. */
 function quotaDays(svc: Service, r: ParkingRequest): QuotaDay[] {
-  const offer = svc.offer(r.offerId);
+  const offer = svc.offerOf(r);
   const cps = r.carParkId ? [r.carParkId] : offer.carParkIds;
   const ctx = svc.ctx();
   // R1: each day with its own state; decided days show who and when, only waiting ones can be ticked.
@@ -119,7 +120,7 @@ function waitlistLength(svc: Service, r: ParkingRequest): number {
 }
 
 function appealCapacity(svc: Service, r: ParkingRequest) {
-  const offer = svc.offer(r.offerId);
+  const offer = svc.offerOf(r);
   const carParkId = r.carParkId ?? r.placement?.carParkId ?? offer.carParkIds[0];
   const on = r.period?.from && r.period.from > svc.today() ? r.period.from : svc.today();
   return { reserveFree: reserveFree(svc.db.all('pools'), svc.db.all('grants'), on, carParkId).free, ...(carParkId ? { carParkId } : {}), waitlistLength: waitlistLength(svc, r) };
@@ -160,7 +161,7 @@ const checked = (r: ParkingRequest, svc: Service, by: string, ok: boolean, note?
 /** Applies one desk action to one request (already checked by `actionRefusal`); returns the Saved message. */
 async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by: string, body: DecideBody): Promise<TextRef> {
   const reason = body.reason?.trim();
-  const offer = svc.offer(r.offerId);
+  const offer = svc.offerOf(r);
   const drop = (x: InboxReason) => r.inbox.filter((y) => y !== x);
   switch (action) {
     case 'askDocument': {
@@ -214,32 +215,34 @@ async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by
         svc.db.put('requests', { ...base, status: 'granted', history: [...r.history, event(svc, by, action, 'granted', reason)] });
         return doneText(action, 'held', undefined, 'Appeal upheld: the person already holds it');
       }
-      if (!isPermitOffer(offer)) {
-        grantNow(svc, base, by, DECIDED.grantedOnAppeal, action, reason);
-        return doneText(action, 'granted', undefined, 'Appeal upheld: granted');
-      }
-      // A permit: a reserve space if one is free, else the top of the waitlist (Cyprien, 9 Dec).
+      // What upholding gives follows the offer (C2): grant, subsidy, a reserve space else top of the waitlist, or top of the waitlist.
       const cap = appealCapacity(svc, r);
       const today = svc.today();
       const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
       const from = period.from > today ? period.from : today;
       const res = reserveFree(svc.db.all('pools'), svc.db.all('grants'), from, cap.carParkId);
-      if (res.poolId && cap.carParkId) {
+      const outcome = upholdOutcomeOf(offer, { reserveFree: res.poolId ? res.free : 0, ...(cap.carParkId ? { carParkId: cap.carParkId } : {}) });
+      if (outcome === 'grant' || outcome === 'subsidy') {
+        grantNow(svc, base, by, upholdSentence(outcome, offer), action, reason);
+        return doneText(action, outcome === 'subsidy' ? 'subsidy' : 'granted', undefined, outcome === 'subsidy' ? 'Appeal upheld: the subsidy is granted' : 'Appeal upheld: granted');
+      }
+      if (outcome === 'reserve' && res.poolId && cap.carParkId) {
         const cpName = svc.db.get('carParks', cap.carParkId)?.name ?? cap.carParkId;
-        const sentence = DECIDED.reserve(cpName);
+        const sentence = upholdSentence(outcome, offer, cpName);
         const price = offer.price ? offer.price.byCarPark?.[cap.carParkId] ?? offer.price.chf : undefined;
         const next: ParkingRequest = { ...base, status: 'granted', decision: { at: svc.now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, event(svc, by, action, 'granted', reason)] };
         const grant: Grant = { id: `G-${r.id}-appeal`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId: cap.carParkId, poolId: res.poolId, from, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) };
         svc.apply({ request: next, grants: [grant], bookings: [] }, by);
         return doneText(action, 'reserve', { carPark: cpName }, `Appeal upheld: a reserve space at ${cpName}`);
       }
-      const sentence = DECIDED.appealTop;
+      const sentence = upholdSentence('waitlistTop', offer);
       const top = topOfWaitlist(base, svc.db.all('requests'), sentence);
       for (const x of top.shifted) svc.db.put('requests', x);
       const round = r.roundId ? svc.db.get('rounds', r.roundId) : undefined;
       if (round) svc.db.put('rounds', roundWaitlistWithTop(round, top.request.placement!));
       svc.db.put('requests', { ...top.request, decision: { at: svc.now, by, outcome: 'waitlisted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, event(svc, by, action, 'waitlisted', reason)] });
-      return doneText(action, 'waitlist', undefined, 'Appeal upheld: no reserve space free, first on the waitlist');
+      const variant = appealOf(offer).onUphold === 'reserveSpace' ? 'waitlist' : 'waitlistTop';
+      return doneText(action, variant, undefined, variant === 'waitlist' ? 'Appeal upheld: no reserve space free, first on the waitlist' : 'Appeal upheld: first on the waitlist');
     }
     case 'rejectAppeal': {
       const appeal = r.appeal ? { ...r.appeal, outcome: 'rejected' as const, decidedAt: svc.now } : undefined;
@@ -328,7 +331,7 @@ export const deskRoutes: Handlers = {
       .filter(({ e }) => !site || e.siteId === site)
       .sort((a, b) => (a.r.dueOn ?? '9').localeCompare(b.r.dueOn ?? '9') || a.r.createdAt.localeCompare(b.r.createdAt))
       .map(({ r, e }) => {
-        const offer = svc.offer(r.offerId);
+        const offer = svc.offerOf(r);
         return {
           requestId: r.id,
           employee: { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId },
@@ -400,7 +403,7 @@ export const deskRoutes: Handlers = {
     const r = svc.request(params.id);
     svc.selfOrDesk(who, r.employeeId);
     const e = svc.employee(r.employeeId);
-    const offer = svc.offer(r.offerId);
+    const offer = svc.offerOf(r);
     const task: DeskTask | undefined = r.inbox.length
       ? {
           reasons: r.inbox,
