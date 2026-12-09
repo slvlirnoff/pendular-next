@@ -28,6 +28,7 @@ import type {
   RoundResult,
   SavedRule,
   Site,
+  RequestMessage,
   SpacePool,
   SurveyAnswer,
 } from '@pareto/parking/types';
@@ -102,6 +103,8 @@ export interface Collections {
   savedTrips: SavedTrip;
   savedPareto: SavedPareto;
   files: FileRecord;
+  /** Messages on requests (T18). */
+  messages: RequestMessage;
 }
 
 export type CollectionName = keyof Collections;
@@ -126,6 +129,7 @@ export const COLLECTIONS: CollectionName[] = [
   'savedTrips',
   'savedPareto',
   'files',
+  'messages',
 ];
 
 /** The key of a document in its collection. */

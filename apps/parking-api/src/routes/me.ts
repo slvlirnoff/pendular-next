@@ -8,6 +8,7 @@ import { L, addDays, at, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, next
 import type { Handlers } from './router.js';
 import { commuteFor, paretoFor, tripsFor } from '../saved.js';
 import { proofsFrom } from './files.js';
+import { messageCounts } from './messages.js';
 import { checkPartners, confirmCarpool, declineCarpool, invitationsOf, remindPartners } from '../domain/carpool.js';
 import { fmtChf } from '@pareto/parking';
 
@@ -374,7 +375,9 @@ export const meRoutes: Handlers = {
       d = nextWorkingDay(d, svc.holidays);
     }
     const site = svc.site(e.siteId);
-    return { employee: { id: e.id, firstName: e.firstName, siteId: e.siteId }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out };
+    // T18: what the desk wrote that the person has not read, and the requests waiting on them.
+    const msgs = [...messageCounts(svc, svc.requestsOf(e.id), 'employee').entries()];
+    return { unreadMessages: msgs.reduce((a, [, m]) => a + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out };
   },
 
   'GET /api/me/commute': async ({ svc, who, save }) => {
@@ -582,12 +585,14 @@ export const meRoutes: Handlers = {
   'GET /api/me/requests': ({ svc, who }) => {
     const e = svc.employeeOf(who);
     const since = `${Number(svc.today().slice(0, 4)) - 1}-01-01`;
-    return svc
-      .requestsOf(e.id)
+    const mine = svc.requestsOf(e.id);
+    const msgs = messageCounts(svc, mine, 'employee');
+    return mine
       .filter((r) => r.createdAt >= since)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((r): MyRequest => ({
         request: r,
+        ...(msgs.get(r.id) ? { unread: msgs.get(r.id)!.unread, waitingOn: msgs.get(r.id)!.waitingOn } : {}),
         offer: { id: r.offerId, name: svc.offer(r.offerId).name },
         ...(r.placement ? { rank: r.placement.sentence } : {}),
         nextBest: (r.status === 'refused' || r.status === 'waitlisted') && !r.dates?.length ? nextBest(svc, e) : [],

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { DeskAction, DocumentKind, InboxGroup, InboxReason, TextRef } from '@pareto/parking';
 import type { InboxItem } from '@pareto/parking/contract';
-import { cutAtWord, formatChf, href, ScreenHead, Show, Stat, useI18n, useRoute } from '@pareto/parking-ui';
+import { cutAtWord, formatChf, href, ScreenHead, Show, Stat, UnreadBadge, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { askedLine, bulkActions, dueState, needsReason, tr } from '../lib/task.js';
@@ -30,7 +30,10 @@ export function ReasonPill({ reason }: { reason: InboxReason }) {
 }
 
 const GROUPS: InboxGroup[] = ['toDecide', 'proofs', 'spotCheck', 'appeals', 'carpoolPartner', 'address', 'quota'];
-type Filter = 'all' | InboxGroup;
+/** T18 adds two chips of its own: messages to read or answer, and requests waiting on the employee. */
+type Filter = 'all' | InboxGroup | 'messages' | 'waiting';
+const isMessage = (i: InboxItem) => (i.unread ?? 0) > 0 || i.waitingOn === 'desk';
+const matches = (i: InboxItem, f: Filter) => f === 'all' || (f === 'messages' ? isMessage(i) : f === 'waiting' ? i.waitingOn === 'employee' : i.groups.includes(f));
 
 /** A1: today's numbers, and the requests that need a person, with what was asked and why; decide one or many. */
 export function Inbox() {
@@ -49,7 +52,9 @@ export function Inbox() {
   return (
     <Show res={res}>
       {(inbox) => {
-        const rows = inbox.items.filter((i) => filter === 'all' || i.groups.includes(filter));
+        const rows = inbox.items.filter((i) => matches(i, filter));
+        const nMessages = inbox.items.filter(isMessage).length;
+        const nWaiting = inbox.items.filter((i) => i.waitingOn === 'employee').length;
         const live = new Set(inbox.items.map((i) => i.requestId));
         const pickedItems = inbox.items.filter((i) => picked.has(i.requestId));
         const actions = bulkActions(pickedItems);
@@ -120,6 +125,16 @@ export function Inbox() {
                       {t(`d.group.${g}`)} <span className="pd-k">{inbox.groups[g]}</span>
                     </button>
                   ))}
+                  {nMessages ? (
+                    <button type="button" className="dk-chip" aria-pressed={filter === 'messages'} onClick={() => setFilter('messages')}>
+                      {t('d.inbox.filterMessages')} <span className="pd-k">{nMessages}</span>
+                    </button>
+                  ) : null}
+                  {nWaiting ? (
+                    <button type="button" className="dk-chip" aria-pressed={filter === 'waiting'} onClick={() => setFilter('waiting')}>
+                      {t('d.inbox.filterWaiting')} <span className="pd-k">{nWaiting}</span>
+                    </button>
+                  ) : null}
                 </div>
               </div>
               {pickedItems.length > 0 && !readOnly ? (
@@ -223,7 +238,9 @@ export function Inbox() {
                             </td>
                           )}
                           <td>
-                            <div style={{ fontWeight: 600 }}>{i.employee.name}</div>
+                            <div style={{ fontWeight: 600, display: 'flex', gap: 6, alignItems: 'center' }}>
+                              {i.employee.name} <UnreadBadge n={i.unread} label={t('d.inbox.unreadN', { n: i.unread ?? 0 })} />
+                            </div>
                             <div className="pd-k">{i.employee.department}</div>
                           </td>
                           <td>
@@ -235,13 +252,18 @@ export function Inbox() {
                               {i.reasons.map((r) => (
                                 <ReasonPill key={r} reason={r} />
                               ))}
+                              {i.reasons.length === 0 ? <span className="pd-pill" style={{ background: 'var(--accent-tint)', color: 'var(--accent-dark)' }}>{t('d.msg.newFromEmployee')}</span> : null}
                             </span>
                             <WhyText text={i.whyText} />
                           </td>
                           <td>{tr(t, i.standingText)}</td>
                           <td style={{ whiteSpace: 'nowrap' }}>
                             {fmtDate(i.dueOn, lang)}
-                            {due ? (
+                            {i.waitingOn === 'employee' ? (
+                              <span className="pd-pill" style={{ marginLeft: 6, background: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
+                                {t('d.inbox.waitingEmployee')}
+                              </span>
+                            ) : due ? (
                               <span className="pd-pill" style={{ marginLeft: 6, background: 'var(--signal-tint)', color: 'var(--signal)' }}>
                                 {t(due === 'late' ? 'd.inbox.late' : 'd.inbox.dueSoon')}
                               </span>

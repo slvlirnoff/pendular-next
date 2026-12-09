@@ -29,6 +29,7 @@ import type {
   Placement,
   Proof,
   Release,
+  RequestMessage,
   Round,
   RuleField,
   Segment,
@@ -70,6 +71,7 @@ import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf } from '../format.js';
+import { acceptedSentence, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 
 export interface FixtureRequest {
   method: string;
@@ -171,6 +173,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let counter = 0;
   let addressChanges: AddressChangeRequest[] = [];
   let files: StoredFile[] = [];
+  let messages: RequestMessage[] = [];
   const reset = () => {
     company = clone(fx.company);
     offerById.clear();
@@ -187,6 +190,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     }
     addressChanges = clone(fx.seed.addressChanges ?? []);
     files = [];
+    messages = [];
     now = `${company.demoToday}T10:00:00+01:00`;
     counter = 0;
   };
@@ -334,14 +338,50 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       employee: { id: e.id, name: nameOf(e), department: e.department, siteId: e.siteId },
       offer: { id: r.offerId, name: o.name },
       reasons: r.inbox,
-      whyText: whyText(r, why(r)),
+      whyText: r.inbox.length ? whyText(r, why(r)) : messageWhy(r),
       standingText: standingText(r, o, '', place),
+      ...(msgCounts('desk').get(r.id) ? { unread: msgCounts('desk').get(r.id)!.unread, waitingOn: msgCounts('desk').get(r.id)!.waitingOn } : {}),
       ...(r.dueOn ? { dueOn: r.dueOn } : {}),
       expectedActions: expectedActions(r.inbox),
       whatToCheck: whatToCheck(r.inbox),
       asked: askedOf(r, o, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id), amountOf(r, o)),
       groups: groupsOf(r.inbox),
     };
+  };
+  // --- messages on a request (T18), the rules of ./messages.ts as the API's routes/messages.ts ---
+  const threadOf = (id: string) => messages.filter((m) => m.requestId === id);
+  const msgCounts = (side: MessageSide, requests: ParkingRequest[] = state.requests) => messageSummary(messages, requests, side);
+  const syncWaiting = (r: ParkingRequest) => {
+    r.waitingOn = waitingOnOfRequest(r, threadOf(r.id));
+  };
+  const messageWhy = (r: ParkingRequest): TextRef => {
+    const excerpt = lastEmployeeText(threadOf(r.id));
+    return { key: 'inbox.why.message', params: { excerpt }, fallback: `Message: ${excerpt}` };
+  };
+  const putMessage = (m: RequestMessage) => {
+    const i = messages.findIndex((x) => x.id === m.id);
+    if (i >= 0) messages[i] = m;
+    else messages.push(m);
+  };
+  const sideOf = (c: Ctx): { side: MessageSide; by: string; readOnly: boolean } => {
+    const d = company.deskUsers.find((u) => u.id === c.user);
+    if (d) return { side: 'desk', by: d.id, readOnly: d.readOnly };
+    return { side: 'employee', by: me(c).id, readOnly: false };
+  };
+  /** The request, if the caller is the desk or its owner (as the API's selfOrDesk). */
+  const threadRequest = (c: Ctx) => {
+    const r = reqById(c.params.id!);
+    const who = sideOf(c);
+    if (who.side === 'employee' && who.by !== r.employeeId) throw new HttpError(403, 'notYours', 'Only your own data');
+    return { r, ...who };
+  };
+  const deskMessage = (r: ParkingRequest, by: string, body: Parameters<typeof writeMessage>[2], logHistory = true) => {
+    const { message, answered } = writeMessage(r, threadOf(r.id), body, 'desk', by, now, nid('M'), undefined);
+    messages.push(message);
+    answered.forEach(putMessage);
+    if (logHistory) r.history.push(messageEvent(message));
+    syncWaiting(r);
+    return message;
   };
   const amountOf = (r: ParkingRequest, o: Offer): number | undefined => {
     const cp = r.carParkId ?? o.carParkIds[0];
@@ -549,9 +589,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
 
     'GET /api/desk/inbox': () => {
       const open = state.requests.filter((r) => r.status === 'needsCheck' || r.status === 'submitted' || (r.inbox.length > 0 && r.status !== 'refused'));
+      const msgs = msgCounts('desk');
       const items: InboxItem[] = state.requests
-        .filter((r) => r.inbox.length > 0 && r.status !== 'refused' && r.status !== 'cancelled')
-        .sort((a, b) => (a.dueOn ?? '9').localeCompare(b.dueOn ?? '9'))
+        .filter((r) => (r.inbox.length > 0 && r.status !== 'refused' && r.status !== 'cancelled') || (msgs.get(r.id)?.waitingOn === 'desk' && r.status !== 'cancelled'))
+        .sort((a, b) => (a.waitingOn === 'employee' ? 1 : 0) - (b.waitingOn === 'employee' ? 1 : 0) || (a.dueOn ?? '9').localeCompare(b.dueOn ?? '9'))
         .map(inboxItem);
       // As the API: full-day cells of the main site's own car parks (half days repeat the spaces).
       const mainParks = company.carParks.filter((x) => x.siteId === company.sites[0]!.id && x.kind === 'owned').map((x) => x.id);
@@ -564,12 +605,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         today: today(),
         stats: {
           occupancyToday: { siteId: company.sites[0]!.id, used, capacity: cap, releasedRebooked: state.releases.filter((r) => r.date === today() && r.rebookedBy && !r.undoneAt && mainParks.includes(r.carParkId)).length },
-          openRequests: { total: open.length, needCheck: items.length, waitingForRound: state.requests.filter((r) => r.status === 'submitted' && r.roundId).length },
+          openRequests: { total: open.length, needCheck: items.filter((i) => i.waitingOn !== 'employee').length, waitingForRound: state.requests.filter((r) => r.status === 'submitted' && r.roundId).length },
           nextRound: daily ? { roundId: daily.id, name: daily.name, runsAt: daily.runsAt, requests: state.requests.filter((r) => r.roundId === daily.id).length, spaces: daily.capacity } : null,
           yearly: yearly ? { roundId: yearly.id, name: yearly.name, granted: yearly.result?.tiers.reduce((a, t) => a + t.granted, 0) ?? 0, waitlisted: yearly.result?.waitlist.length ?? 0, appealsOpen: state.requests.filter((r) => r.appeal && r.status === 'needsCheck').length } : null,
         },
         items,
         groups: countGroups(items),
+        unreadMessages: [...msgs.values()].reduce((n, x) => n + x.unread, 0),
       };
     },
     'POST /api/desk/decide': (c) => {
@@ -641,6 +683,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           case 'askDocument':
             if (r.status !== 'granted') r.status = 'needsCheck';
             if (!r.inbox.includes('proofToCheck') && !r.inbox.includes('spotCheck')) r.inbox = [...r.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck'];
+            // T18: the ask goes in the request's messages too (its history line is the decision's).
+            deskMessage(r, by, { kind: 'askDocument', document: b.document ?? 'other', body: reason ?? '' }, false);
             text = doneText(a, undefined, { document: b.document ?? 'other' });
             break;
           case 'proofValid': {
@@ -774,6 +818,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           }
         }
         if (!logged) r.history.push({ at: now, by, kind: a === 'remindPartner' ? 'reminded' : 'decided', action: a, status: r.status, ...(reason ? { text: reason } : {}) });
+        // A decision answers the employee's messages too (T18); reminding partners does not.
+        if (a !== 'remindPartner') answeredByDesk(threadOf(r.id), now).forEach(putMessage);
+        syncWaiting(r);
         updated.push(r);
         done.push({ requestId: id, action: a, text });
       }
@@ -1138,7 +1185,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         d = nextWorkingDay(d);
       }
       const site = company.sites.find((s) => s.id === e.siteId)!;
-      return { employee: { id: e.id, firstName: e.firstName, siteId: e.siteId }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days };
+      const msgs = [...msgCounts('employee', state.requests.filter((x) => x.employeeId === e.id)).entries()];
+      return { unreadMessages: msgs.reduce((n, [, m]) => n + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days };
     },
     'GET /api/me/commute': async (c) => {
       const e = me(c);
@@ -1391,11 +1439,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/grants': (c) => state.grants.filter((g) => g.employeeId === me(c).id),
     'GET /api/me/requests': (c) => {
       const e = me(c);
+      const msgs = msgCounts('employee', state.requests.filter((r) => r.employeeId === e.id));
       return state.requests
         .filter((r) => r.employeeId === e.id && r.createdAt >= '2026-01-01')
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .map((r) => ({
           request: r,
+          ...(msgs.get(r.id) ? { unread: msgs.get(r.id)!.unread, waitingOn: msgs.get(r.id)!.waitingOn } : {}),
           offer: { id: r.offerId, name: offerById.get(r.offerId)!.name },
           ...(r.placement ? { rank: r.placement.sentence } : {}),
           nextBest: r.status === 'refused' || r.status === 'waitlisted' ? [{ offerId: 'occasional', sentence: L('Book occasional days', 'Réservez des jours occasionnels', 'Buchen Sie gelegentliche Tage', 'Prenoti giorni occasionali') }, { offerId: 'pt-subsidy', sentence: L('Ask for the PT subsidy', 'Demandez la subvention TP', 'Beantragen Sie den ÖV-Beitrag', 'Chieda il contributo TP') }, { offerId: 'carpool', sentence: L('Find carpool partners', 'Trouvez des partenaires de covoiturage', 'Finden Sie Fahrgemeinschafts-Partner', 'Trovi partner di car pooling') }] : [],
@@ -1421,6 +1471,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       r.status = 'cancelled';
       r.inbox = [];
       r.history.push({ at: now, by: e.id, kind: 'cancelled', status: 'cancelled' });
+      syncWaiting(r);
       return r;
     },
     'GET /api/me/address': (c) => addressChanges.filter((a) => a.employeeId === me(c).id),
@@ -1478,8 +1529,68 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/carpool/crew': (c) => (me(c), null),
     'GET /api/desk/carpool/crews': () => [],
     'GET /api/requests/:id/messages': (c) => {
-      const r = state.requests.find((x) => x.id === c.params.id) ?? notFound(`request ${c.params.id}`);
-      return { requestId: r.id, messages: [], waitingOn: r.waitingOn ?? null, unread: 0 };
+      const { r, side } = threadRequest(c);
+      return threadFor(r, threadOf(r.id), side);
+    },
+    'POST /api/requests/:id/messages': (c) => {
+      const { r, side, by, readOnly } = threadRequest(c);
+      if (readOnly) throw new HttpError(403, 'readOnly', 'Read only: HR and finance see, the mobility desk decides');
+      const problem = messageProblem(c.body, side, company.carParks.map((x) => x.id));
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      const body = c.body as Parameters<typeof writeMessage>[2];
+      if (side === 'desk' && body.attachments?.length) throw new HttpError(400, 'badRequest', 'The desk sends no documents here');
+      if (side === 'desk') return deskMessage(r, by, body);
+      const attachments = (body.attachments ?? []).map(proofOf(by));
+      const { message, answered } = writeMessage(r, threadOf(r.id), body, side, by, now, nid('M'), attachments);
+      messages.push(message);
+      answered.forEach(putMessage);
+      // Documents sent in a reply join the request's proofs and wait for the desk's check.
+      if (attachments.length) {
+        r.proofs = [...r.proofs, ...attachments];
+        if (!r.inbox.includes('proofToCheck') && !r.inbox.includes('spotCheck')) r.inbox = [...r.inbox.filter((x) => x !== 'manualProcess'), 'proofToCheck'];
+      }
+      r.history.push(messageEvent(message));
+      syncWaiting(r);
+      return message;
+    },
+    'POST /api/requests/:id/messages/:mid/answer': async (c) => {
+      const { r, side, by } = threadRequest(c);
+      if (side !== 'employee') throw new HttpError(401, 'notAnEmployee', `${DEMO_USER_HEADER} must name an employee for /api/me routes`);
+      const m = messages.find((x) => x.id === c.params.mid);
+      const problem = answerProblem(r, m, c.body?.answer);
+      if (problem === 'noMessage') notFound(`message ${c.params.mid}`);
+      if (problem === 'badAnswer' || problem === 'notAnOffer') throw new HttpError(400, 'badRequest', problem === 'badAnswer' ? 'answer is accepted or declined' : 'Only an offered space is answered');
+      if (problem) throw new HttpError(409, problem, ({ alreadyAnswered: 'This offer is already answered', alreadyGranted: 'The request is already granted', requestClosed: 'The request is closed' } as Record<string, string>)[problem] ?? problem);
+      const answered: RequestMessage = { ...m!, answer: c.body.answer, answeredAt: now, readAt: m!.readAt ?? now };
+      if (answered.answer === 'accepted') {
+        // As the API: the desk user who offered it grants it, on the proposed car park, days or period.
+        const before = { carParkId: r.carParkId, dates: r.dates, period: r.period };
+        Object.assign(r, requestOfProposal(r, answered.proposal!));
+        r.inbox = [];
+        const res = (await h['POST /api/desk/decide']!({ params: {}, query: new URLSearchParams(), body: { requestIds: [r.id], decision: 'grant' }, user: m!.by })) as { rejected: { why: string }[] };
+        if (res.rejected.length) {
+          Object.assign(r, before);
+          throw new HttpError(409, 'cannotGrant', res.rejected[0]!.why);
+        }
+        // The decide line is the desk's grant; the sentence says the employee accepted it.
+        const cp = company.carParks.find((x) => x.id === answered.proposal!.carParkId)?.name ?? answered.proposal!.carParkId;
+        r.decision = { ...r.decision!, sentence: acceptedSentence(cp) };
+        const sp = answered.proposal!.spaceId;
+        if (sp) {
+          state.grants.filter((g) => g.requestId === r.id && !g.endedOn).forEach((g) => (g.space = sp));
+          state.bookings.filter((x) => x.requestId === r.id && x.status === 'granted').forEach((x) => (x.space = sp));
+        }
+        r.history.splice(r.history.length - 1, 0, answerEvent(answered, by, now));
+      } else r.history.push(answerEvent(answered, by, now));
+      putMessage(answered);
+      syncWaiting(r);
+      return answered;
+    },
+    'POST /api/requests/:id/messages/read': (c) => {
+      const { r, side, readOnly } = threadRequest(c);
+      // HR and finance read without clearing what the mobility desk has to read.
+      if (!readOnly) markRead(threadOf(r.id), side, now).forEach(putMessage);
+      return threadFor(r, threadOf(r.id), side);
     },
   };
   for (const [key, task] of Object.entries(PENDING_ROUTES) as [RouteKey, string][]) {

@@ -6,7 +6,7 @@
  *   T7 setup.ts     POST /api/offers/:id/versions
  *   T8 me/desk      address changes
  *   X0 (see PENDING_ROUTES in the contract): company config (C1, T16), carpool profiles, matches
- *   and crews (K2, K4), messages on a request (T18), quota increase (C1). Reads answer from the
+ *   and crews (K2, K4), quota increase (C1). Messages on a request (T18) are in messages.ts. Reads answer from the
  *   data (the config is derived from the settings); writes answer 501 naming the task.
  */
 import { companyConfigOf } from '@pareto/parking';
@@ -37,14 +37,6 @@ export const stubRoutes: Handlers = {
   'POST /api/me/carpool/crew/leave': ({ svc, who }) => (svc.employeeOf(who), pending('POST /api/me/carpool/crew/leave')),
   'GET /api/desk/carpool/crews': ({ svc, who }) => (svc.deskRead(who), []),
   'POST /api/desk/carpool/nudge': ({ svc, who }) => (svc.deskWrite(who), pending('POST /api/desk/carpool/nudge')),
-  'GET /api/requests/:id/messages': ({ svc, who, params }) => {
-    const r = svc.request(params.id);
-    svc.selfOrDesk(who, r.employeeId);
-    return { requestId: r.id, messages: [], waitingOn: r.waitingOn ?? null, unread: 0 };
-  },
-  'POST /api/requests/:id/messages': ({ svc, who, params }) => (svc.selfOrDesk(who, svc.request(params.id).employeeId), pending('POST /api/requests/:id/messages')),
-  'POST /api/requests/:id/messages/:mid/answer': ({ svc, who, params }) => (svc.selfOrDesk(who, svc.request(params.id).employeeId), pending('POST /api/requests/:id/messages/:mid/answer')),
-  'POST /api/requests/:id/messages/read': ({ svc, who, params }) => (svc.selfOrDesk(who, svc.request(params.id).employeeId), pending('POST /api/requests/:id/messages/read')),
   'POST /api/me/quota-increase': ({ svc, who }) => (svc.employeeOf(who), pending('POST /api/me/quota-increase')),
 };
 

@@ -55,6 +55,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/employees/refresh': { employeeIds: [ines] },
     'POST /api/files': { fileName: 'card.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQK' },
     'PUT /api/requests/:id/proofs/:proofId': { amountChf: 120, documentDate: '2026-12-01' },
+    'POST /api/requests/:id/messages': { kind: 'clarify', body: 'Is your shift still 06:00?' },
+    'POST /api/requests/:id/messages/:mid/answer': { answer: 'declined' },
     'POST /api/me/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';
@@ -120,6 +122,15 @@ describe('contract', () => {
         // An address change for the desk to decide, made just before.
         const ac = await api.handle({ method: 'POST', url: '/api/me/address', headers: persona('couldSwitch'), body: { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' } });
         s.url = `/api/desk/address-changes/${(ac.body as { id: string }).id}/decide`;
+      }
+      if (r.key === 'POST /api/requests/:id/messages/:mid/answer') {
+        // T18: a space the desk offered on a request still open (the appeal's was cancelled above), answered by its owner.
+        const open = fx.seed.requests.find((x) => x.employeeId === fx.employees.personas.reducedMobility && x.inbox.includes('proofToCheck'))!;
+        const id = open.id;
+        s.url = `/api/requests/${id}/messages/:mid/answer`;
+        const m = await api.handle({ method: 'POST', url: `/api/requests/${id}/messages`, headers: desk, body: { kind: 'offerSpace', body: '', proposal: { carParkId: 'renens-lot' } } });
+        s.url = s.url.replace(':mid', (m.body as { id: string }).id);
+        s.headers = persona('reducedMobility');
       }
       const res = await api.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
       if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]!.id;
