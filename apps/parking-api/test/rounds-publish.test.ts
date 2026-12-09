@@ -117,4 +117,18 @@ describe('publishing a round (T2)', () => {
     expect(mock.notifies).toEqual(real.notifies);
     expect(real.notifies.refused).toBeGreaterThanOrEqual(0);
   });
+
+  it('simulates a daily round with the spaces the 15:00 run will have, so the page and the employee card agree', async () => {
+    const { call, svc } = await setup();
+    const id = 'round-daily-2026-12-10';
+    const sim = (await call<Simulation>('POST', `/api/rounds/${id}/simulate`, {})).body;
+    await call('POST', '/api/demo/clock', { now: '2026-12-09T15:05:00+01:00' });
+    const ran = svc.round(id);
+    expect(ran.status).toBe('published');
+    expect(ran.result!.simulationId).toBe(sim.simulationId);
+    // The sentence the employee sees is the placement's, from the same result.
+    const sofia = svc.requestsOf('E-0005').find((r) => r.roundId === id)!;
+    const placed = [...ran.result!.tiers.flatMap((t) => t.placements).filter((p) => p.granted), ...ran.result!.waitlist].find((p) => p.requestId === sofia.id)!;
+    expect(sofia.placement!.sentence).toEqual(placed.sentence);
+  });
 });

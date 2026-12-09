@@ -53,7 +53,9 @@ export const roundRoutes: Handlers = {
   'POST /api/rounds/:id/simulate': ({ svc, who, params, body }) => {
     svc.deskRead(who);
     const r = svc.round(params.id);
-    const trial: Round = { ...clone(r), ...(body?.capacity !== undefined ? { capacity: body.capacity } : {}), ...(body?.policy ? { policy: body.policy } : {}), ...(body?.overrides ? { overrides: body.overrides } : {}) };
+    // A daily round not run yet: the spaces it would hand out now, as the clock's run will.
+    const base: Round = r.kind === 'daily' && r.status === 'open' ? { ...clone(r), capacity: svc.dailyPoolFree(r) } : clone(r);
+    const trial: Round = { ...base, ...(body?.capacity !== undefined ? { capacity: body.capacity } : {}), ...(body?.policy ? { policy: body.policy } : {}), ...(body?.overrides ? { overrides: body.overrides } : {}) };
     if (!(trial.capacity >= 0)) badRequest('capacity must be 0 or more');
     const result = svc.computeRound(trial);
     // Against what the round holds now (the stored run, or the published result), else the run before it.

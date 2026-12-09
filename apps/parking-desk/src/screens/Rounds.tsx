@@ -535,7 +535,7 @@ function TierDetail({
                         )}
                       </td>
                       <td>
-                        <span className="pd-pill" style={p.granted ? { background: 'var(--accent-tint)', color: 'var(--accent)' } : { background: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
+                        <span className="pd-pill" title={l(p.sentence)} style={p.granted ? { background: 'var(--accent-tint)', color: 'var(--accent)' } : { background: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
                           {p.granted ? t('d.rounds.grantedPill') : t('d.rounds.notGrantedPill')}
                         </span>
                         {o ? (

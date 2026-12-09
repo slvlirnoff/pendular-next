@@ -379,11 +379,23 @@ export class Service {
     return { ...out, simulationId: simulationIdOf(round, out) };
   }
 
+  /**
+   * The occasional pool spaces a daily round hands out: free at run time, not counting the
+   * bookings its own requests are waiting with (they hold no space yet; counting them left the
+   * 15:00 run with 0 spaces while the round page showed 22).
+   */
+  dailyPoolFree(round: Round): number {
+    const ids = new Set(this.roundRequests(round).map((r) => r.id));
+    const ctx = this.ctx();
+    const bookings = ctx.bookings.filter((b) => !((b.status === 'requested' || b.status === 'waitlisted') && (b.roundId === round.id || (b.requestId && ids.has(b.requestId)))));
+    return occasionalFree(round.covers.from, round.carParkIds, { ...ctx, bookings });
+  }
+
   /** Runs a round and keeps the result (yearly: simulated until published). */
   runRound(round: Round): Round {
     if (round.status === 'published') conflict('published', 'A published round cannot run again');
     // A daily round hands out the occasional spaces left at run time; the engine adds released days.
-    if (round.kind === 'daily') round = { ...round, capacity: occasionalFree(round.covers.from, round.carParkIds, this.ctx()) };
+    if (round.kind === 'daily') round = { ...round, capacity: this.dailyPoolFree(round) };
     const result = this.computeRound(round);
     this.db.put('roundHistory', { id: round.id, previous: round.result ?? null });
     const next: Round = { ...round, result, status: 'simulated' };
