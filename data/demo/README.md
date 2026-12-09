@@ -116,9 +116,9 @@ cannot); `synth.ts` adds pool features, needs and wishes, and the crew.
   mockup names (E-0001 to E-0020) only Sofia and Léo opt in, and nobody opted in shares a first
   name with them.
 - **Sofia's crew (`seed.crews`, CREW-0001):** Sofia drives (VD 771 204, 5 seats, offers 3) on her
-  carpool request (R-01028, `crewId`), still waiting in the inbox. Léo confirmed on 6 Dec and joins
-  on 1 Jan 2027; Maxime Blanc (E-0404, Bottens, on her way: no detour) was invited from her matches on 7 Dec
-  and has not answered, so the crew is `forming`. Maxime rides instead of asking for a 2027 permit,
+  carpool request (R-01028, `crewId`), still waiting in the inbox. She invited Léo by work email on
+  5 Dec and Maxime Blanc (E-0404, Bottens, on her way: no detour) from her matches on 7 Dec; neither
+  has answered, so the crew is `forming`. The first to confirm gets the crew granted (K2). Maxime rides instead of asking for a 2027 permit,
   so the draft round has one request less (Léa now 118th on its draft waitlist, was 119th).
   The request keeps T3's `carpool.partners` (Léo unconfirmed) until K2 removes that model.
 - **2027 requests:** `needs.reducedMobility` for declared reduced mobility, `wishes.ev` for 4 in 5
@@ -126,11 +126,12 @@ cannot); `synth.ts` adds pool features, needs and wishes, and the crew.
 
 ### Usability script lines that change (run 3)
 
-- A7-01 (Sofia, Requests): after K2, the card says Léo confirmed and Maxime B. has not answered;
-  Remind goes to Maxime.
-- A7-02 / A7-03: the invitation to read and confirm is Maxime Blanc's (`?as=E-0404`), not Léo's.
-  Confirming adds a second passenger; the crew is granted by the desk or the round, not at once.
-- A1-05: "Sofia's pending carpool" in the pre-publish check now waits on Maxime.
+- A7-01 (Sofia, Requests): after K2, the card lists Léo and Maxime B., both not answered; Remind
+  goes to both.
+- A7-02 / A7-03: Léo still reads and confirms the invitation; after K2 his confirmation grants
+  Sofia's carpool permit at once (driver pays the carpool rate, no split) and Maxime stays invited.
+  Optional extra step: as Maxime Blanc (`?as=E-0404`), confirm too and join the granted crew.
+- A1-05: "Sofia's pending carpool" in the pre-publish check waits on Léo and Maxime.
 - New, for K3: Sofia, Commute: her profile is on, 3 seats offered; her matches include Léo and
   Maxime as "first name + initial, area, detour" (Bottens, no detour). Margaux Rey (E-0271):
   7-seat car, 4 seats offered on the west corridor.

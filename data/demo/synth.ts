@@ -1109,9 +1109,10 @@ function makePareto(emp: Employee, rec: CommuteRecord, model: ModelOut, persona:
 
 /**
  * Sofia's crew (K5, K2's model): she drives her own car (5 seats, 3 offered) on her carpool permit
- * request; Léo confirmed on 6 December and joins on the first day of the permit; the third
- * passenger, found in her matches, was invited on 7 December and has not answered. Not granted
- * yet, so the crew is still forming (the request waits in the inbox for the desk).
+ * request. She invited Léo by work email on 5 December and a third passenger, found in her
+ * matches, on 7 December; neither has answered, so the crew is still forming and the request
+ * waits in the inbox. The crew is granted as soon as one of them confirms (K2), which is the demo
+ * moment (A7-03).
  */
 function sofiaCrewOf(request: ParkingRequest, passengers: EmployeeId[], byId: Map<EmployeeId, Employee>): CarpoolCrew[] {
   const sofia = byId.get(request.employeeId);
@@ -1127,7 +1128,7 @@ function sofiaCrewOf(request: ParkingRequest, passengers: EmployeeId[], byId: Ma
       seats: (car?.seats ?? 5) - 1,
       passengers: passengers.map((employeeId, i): CrewPassenger =>
         i === 0
-          ? { employeeId, state: 'confirmed', invitedAt: '2026-12-05T08:20:00+01:00', invitedVia: 'match', answeredAt: '2026-12-06T07:45:00+01:00', joinedOn: request.period!.from }
+          ? { employeeId, state: 'invited', invitedAt: '2026-12-05T08:20:00+01:00', invitedVia: 'email' }
           : { employeeId, state: 'invited', invitedAt: '2026-12-07T12:10:00+01:00', invitedVia: 'match' },
       ),
       status: 'forming',
@@ -1230,7 +1231,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   const spotIds = new Set(spot.map((e) => e.id));
   // Sofia asks for a carpool space with Léo instead of a permit (one of the group).
   const carpoolCrew = new Set([P.carpool, 'E-0006']);
-  // K5: she drives, Léo has confirmed and a third colleague (opted in, matched) is invited.
+  // K5: she drives and has invited Léo and a third colleague (opted in, matched).
   const sofiaCrew = carpoolPlan(people.employees, records).sofiaCrew;
 
   // Who asks: drivers (a plate declared) at HQ outside the exclusion zone, nine in ten of them,

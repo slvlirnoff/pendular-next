@@ -84,14 +84,17 @@ describe("K5 Sofia's crew", () => {
   const crew = crews.find((c) => c.driverId === SOFIA)!;
   const request = fx.seed.requests.find((r) => r.id === crew?.permitRequestId)!;
 
-  it('Sofia drives, Léo has confirmed from the first day, one more matched passenger is invited', () => {
+  it('Sofia drives and has invited Léo (by email) and one more matched passenger; nobody has answered', () => {
     expect(crews).toHaveLength(1);
     expect(crew).toMatchObject({ id: 'CREW-0001', siteId: 'lausanne-hq', plate: 'VD 771 204', seats: 4, status: 'forming' });
     expect(crew.grantId).toBeUndefined();
     expect(request).toMatchObject({ employeeId: SOFIA, offerId: 'carpool', crewId: 'CREW-0001', status: 'needsCheck' });
     const [leo, third] = crew.passengers;
-    expect(leo).toMatchObject({ employeeId: LEO, state: 'confirmed', joinedOn: request.period!.from });
+    // Granted once one confirms (K2): a seed with a confirmed passenger and no grant cannot happen.
+    expect(leo).toMatchObject({ employeeId: LEO, state: 'invited', invitedVia: 'email' });
     expect(third).toMatchObject({ state: 'invited', invitedVia: 'match' });
+    for (const p of crew.passengers) expect(p.answeredAt ?? p.joinedOn).toBeUndefined();
+    expect(request.inbox).toEqual(['carpoolPartner']);
     expect(crew.passengers.length).toBeLessThanOrEqual(byId.get(SOFIA)!.carpool!.seatsOffered!);
     const t = byId.get(third!.employeeId)!;
     expect(t.carpool?.optedIn).toBe(true);
