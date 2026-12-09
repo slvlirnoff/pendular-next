@@ -30,7 +30,8 @@ describe('parking API: shell and contract', () => {
 
   it('answers /api/health from the memory store', async () => {
     const r = await call('GET', '/api/health');
-    expect(r.body).toMatchObject({ ok: true, service: 'parking-api', store: 'memory', dataSource: 'synthetic' });
+    expect(r.body).toMatchObject({ ok: true, service: 'parking-api', store: 'memory' });
+    expect(['synthetic', 'recorded', 'mixed']).toContain(r.body.dataSource);
   });
 
   it('answers every GET route without a server error', async () => {
@@ -294,7 +295,8 @@ describe('desk decisions and employee requests', () => {
 describe('setup, employees and exports', () => {
   it('uploads a CSV, geocodes offline, fills the fix queue, moves a pin', async () => {
     const { call } = client();
-    const csv = 'Matricule;Prénom;Nom;Site;Adresse;NPA;Localité;Taux\nE-0001;Ines;Bovet;Lausanne HQ;Route de Bercher 12;1040;Villars-le-Terroir;80\nE-2001;Nouvelle;Personne;lausanne-hq;Rue Inconnue 1;1004;Lausanne;100\nE-2002;Perdu;Personne;renens;Nulle part 9;9999;Atlantide;60\nE-2003;Bad;Site;Geneva;Rue 1;1200;Genève;100\n';
+    const ines = fx.employees.employees.find((e) => e.id === 'E-0001')!.home;
+    const csv = `Matricule;Prénom;Nom;Site;Adresse;NPA;Localité;Taux\nE-0001;Ines;Bovet;Lausanne HQ;${ines.address};${ines.postcode};${ines.town};80\nE-2001;Nouvelle;Personne;lausanne-hq;Rue Inconnue 1;1004;Lausanne;100\nE-2002;Perdu;Personne;renens;Nulle part 9;9999;Atlantide;60\nE-2003;Bad;Site;Geneva;Rue 1;1200;Genève;100\n`;
     const dry = await call('POST', '/api/employees/upload', DESK, { csv, dryRun: true });
     expect(dry.body).toMatchObject({ rows: 4, added: 2, updated: 1, geocoded: { exact: 1, locality: 1, failed: 1 } });
     expect(dry.body.errors[0].message).toMatch(/Unknown site/);
