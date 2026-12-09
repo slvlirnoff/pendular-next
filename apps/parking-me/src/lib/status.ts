@@ -1,10 +1,13 @@
 /**
- * What a request card says now (T4), without React: one current sentence that replaces the
- * earlier ones, the desk's own words, where an appeal stands, the proofs sent and what happens
- * next. Words are translator keys; sentences the API wrote come as `Localized`.
+ * What a request card says now (T4, R3), without React. One model per card, in the order the
+ * card shows it: the state (kept visible during an appeal: "On the waitlist, position 119" and
+ * "Appeal sent, answer by …"), where the appeal stands, the desk's reason once ("The desk wrote:
+ * …", only when the desk typed one), what happens next, the documents in the state of the
+ * decision that used them, and the actions the offer allows. Words are translator keys;
+ * sentences the API wrote come as `Localized`.
  */
-import type { MyRequest } from '@pareto/parking/contract';
-import { routeOf, type Localized, type Offer, type ParkingRequest } from '@pareto/parking';
+import { isAppealable, type MyRequest } from '@pareto/parking/contract';
+import { proofTimingOf, routeOf, type Grant, type Localized, type Offer, type ParkingRequest, type RequestStatus } from '@pareto/parking';
 
 export interface Line {
   key: string;
@@ -23,18 +26,25 @@ export interface ProofState {
   kind: string;
   fileName: string;
   uploadedAt: string;
-  state: 'received' | 'ok' | 'notOk';
+  /** received: still being checked; ok: checked; notOk: not valid (note = why); read: read for an answer, no verdict (rejected appeal); notNeeded: decided without it. */
+  state: 'received' | 'ok' | 'notOk' | 'read' | 'notNeeded';
   note?: string;
 }
 
 export interface RequestStatusView {
+  /** The status the chip shows: during an appeal, the decision appealed against. */
+  status: RequestStatus;
   main: Said;
   /** The desk's reason, in its own words. */
   reason?: string;
   appeal?: Line;
   proofs: ProofState[];
   next?: Line;
+  /** A line about the offer's own period (bike subsidy: first in the period or not). */
+  period?: Line;
   canAppeal: boolean;
+  /** No appeal for this offer (quota, carpool, days): where to ask again. */
+  askAgain?: 'book' | 'offer';
   /** "request": cancel a pending request; "booking": cancel the days of a granted day request. */
   cancel?: 'request' | 'booking';
 }
@@ -58,6 +68,31 @@ export interface StatusContext {
   offer?: Offer;
   /** Name of the offer of another of my requests, by request id ("Replaced by R-…"). */
   offerOfRequest(id: string): Localized | undefined;
+  /** My grants (bike subsidy: was there one in the period). */
+  grants?: Grant[];
+}
+
+/** An appeal sent and not answered yet. */
+const appealOpen = (q: ParkingRequest) => !!q.appeal && !q.appeal.outcome && q.inbox.includes('appeal');
+
+/** The state behind an open appeal: the decision appealed against (refused or waitlisted). */
+function underlying(q: ParkingRequest): RequestStatus {
+  if (!appealOpen(q)) return q.status;
+  const o = q.decision?.outcome;
+  if (o === 'refused' || o === 'waitlisted' || o === 'granted') return o;
+  if (q.placement) return q.placement.granted ? 'granted' : 'waitlisted';
+  return q.status;
+}
+
+/** Bike subsidy: first in its period ("once every 3 years"), or when the next one is possible. */
+function periodLine(q: ParkingRequest, c: StatusContext): Line | undefined {
+  const every = c.offer?.type === 'bikeSubsidy' ? c.offer.subsidy?.everyYears : undefined;
+  if (!every || q.status === 'cancelled') return undefined;
+  const asked = q.createdAt.slice(0, 10);
+  const since = `${Number(asked.slice(0, 4)) - every}${asked.slice(4)}`;
+  const before = (c.grants ?? []).filter((g) => g.offerId === q.offerId && g.requestId !== q.id && g.from <= asked && g.from > since).sort((a, b) => b.from.localeCompare(a.from))[0];
+  if (!before) return { key: 'm.rq.bikeFirst', params: { years: every } };
+  return { key: 'm.rq.bikeAgain', params: { years: every }, dates: [before.from, `${Number(before.from.slice(0, 4)) + every}${before.from.slice(4)}`] };
 }
 
 export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView {
@@ -71,17 +106,23 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
   let next: Line | undefined;
   let reason = q.decision?.reason?.trim() || undefined;
 
-  const proofs: ProofState[] = q.proofs.map((p) => ({
-    id: p.id,
-    kind: p.kind,
-    fileName: p.fileName,
-    uploadedAt: p.uploadedAt,
-    state: p.ok === true ? 'ok' : p.ok === false ? 'notOk' : 'received',
-    ...(p.checkNote ? { note: p.checkNote } : {}),
-  }));
+  const status = underlying(q);
+  // Still deciding: an open request, an open appeal, or a check of something granted (spot check).
+  const deciding = q.status === 'submitted' || q.status === 'needsCheck' || q.inbox.length > 0;
+  // "Not needed any more" only where proofs come before the grant, or the desk decided: a receipt
+  // checked after an instant grant (PT pass) can still be spot-checked (R3 review).
+  const settled = !deciding && (!c.offer || proofTimingOf(c.offer) === 'before' || (!!q.decision && q.decision.by !== 'system'));
+  const proofs: ProofState[] = q.proofs.map((p) => {
+    const state: ProofState['state'] = p.ok === true ? 'ok' : p.ok === false ? 'notOk' : p.checkedAt ? 'read' : settled ? 'notNeeded' : 'received';
+    // The desk's reason is shown once, on the card: not again on the document it refused.
+    const note = p.checkNote && p.checkNote.trim() !== reason ? p.checkNote : undefined;
+    return { id: p.id, kind: p.kind, fileName: p.fileName, uploadedAt: p.uploadedAt, state, ...(note ? { note } : {}) };
+  });
   const checking = proofs.some((p) => p.state === 'received');
+  // A rank on the waitlist says where the person stands now, also after an appeal.
+  const waitRank = q.placement && !q.placement.granted ? ranked : null;
 
-  switch (q.status) {
+  switch (status) {
     case 'cancelled': {
       const ev = [...q.history].reverse().find((h) => h.kind === 'cancelled' || h.status === 'cancelled');
       const replaced = ev?.text?.match(/^Replaced by (\S+)/)?.[1];
@@ -117,7 +158,7 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
       if (daily) {
         main = { key: 'm.rq.waitlistDay', dates: [days[0]!] };
       } else {
-        main = decided ?? ranked ?? { key: 'm.req.waiting.waitlisted' };
+        main = waitRank ?? decided ?? ranked ?? { key: 'm.req.waiting.waitlisted' };
         next = { key: isLate(q) ? 'm.rq.nextLate' : 'm.rq.nextWaitlist' };
       }
       break;
@@ -129,19 +170,27 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
       main = decided ?? ranked ?? { key: `m.req.waiting.${q.status}` };
   }
 
-  // Where the appeal stands once answered (while open, it is the main sentence).
+  // Where the appeal stands, under the state it is about.
   let appeal: Line | undefined;
   if (q.appeal) {
     const answered = q.appeal.decidedAt ?? (q.decision && q.decision.at > q.appeal.at ? q.decision.at : undefined);
-    if (q.appeal.outcome === 'upheld') appeal = { key: 'm.rq.appealUpheld', dates: [q.appeal.at, answered ?? q.appeal.at] };
-    else if (q.appeal.outcome === 'rejected') appeal = { key: 'm.rq.appealRejected', dates: [q.appeal.at, answered ?? q.appeal.at] };
+    if (appealOpen(q)) {
+      // Unless the state itself is the appeal (no decision behind it), it goes under the state.
+      if (!('key' in main && main.key.startsWith('m.rq.appealPending'))) appeal = due ? { key: 'm.rq.appealPending', dates: [q.appeal.at, due] } : { key: 'm.rq.appealPendingNoDate', dates: [q.appeal.at] };
+    } else if (q.appeal.outcome === 'upheld') {
+      // "Granted on appeal…" already says it when the answer is the decision.
+      if (!(q.decision && answered && q.decision.at >= answered)) appeal = { key: 'm.rq.appealUpheld', dates: [q.appeal.at, answered ?? q.appeal.at] };
+    } else if (q.appeal.outcome === 'rejected') appeal = { key: 'm.rq.appealRejected', dates: [q.appeal.at, answered ?? q.appeal.at] };
     else if (answered && q.status !== 'needsCheck') appeal = { key: 'm.rq.appealAnswered', dates: [q.appeal.at, answered] };
   }
 
   const published = !!q.decision || !!q.placement;
-  const canAppeal = (q.status === 'refused' || q.status === 'waitlisted') && !q.appeal && !daily && !isLate(q) && published;
+  const appealable = !!c.offer && isAppealable(c.offer);
+  const canAppeal = (q.status === 'refused' || q.status === 'waitlisted') && !q.appeal && !daily && !isLate(q) && published && appealable;
+  const askAgain = q.status === 'refused' && !appealable ? (daily || c.offer?.type === 'occasional' ? 'book' : 'offer') : undefined;
   const cancel = OPEN.has(q.status) ? 'request' : q.status === 'granted' && daily && days.some((d) => d >= c.today) ? 'booking' : undefined;
-  return { main, ...(reason ? { reason } : {}), ...(appeal ? { appeal } : {}), proofs, ...(next ? { next } : {}), canAppeal, ...(cancel ? { cancel } : {}) };
+  const period = periodLine(q, c);
+  return { status, main, ...(reason ? { reason } : {}), ...(appeal ? { appeal } : {}), proofs, ...(next ? { next } : {}), ...(period ? { period } : {}), canAppeal, ...(askAgain ? { askAgain } : {}), ...(cancel ? { cancel } : {}) };
 }
 
 /** "2026-12-10" inside a sentence the API wrote becomes a date in the page's language. */

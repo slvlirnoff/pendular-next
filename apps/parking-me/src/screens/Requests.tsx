@@ -8,10 +8,10 @@ import { CarpoolCrew, CarpoolInvitations } from './Carpool.js';
 import { Attachments } from '../lib/upload.js';
 
 /**
- * E5: my requests, newest first. Each card says one current thing (T4): the decision replaces
- * the waiting text, the desk's reason is shown, an appeal shows its answer once decided, proofs
- * say whether they were received or checked. Then rank and score parts when there are some, the
- * next best options after a refusal or on the waitlist, appeal, and cancel with a confirm.
+ * E5: my requests, newest first. Each card is built from one model (R3, lib/status.ts): the
+ * state (kept during an appeal), where the appeal stands, the desk's reason once, what happens
+ * next, the documents in the state of the decision, then rank and score parts, the next best
+ * options, and the actions the offer allows (appeal, or ask again), cancel with a confirm.
  */
 export function Requests() {
   const { t } = useI18n();
@@ -48,7 +48,7 @@ export function Requests() {
               </p>
             ) : null}
             {rs.map((r) => (
-              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} endedOn={grants.state === 'ok' ? endedEarly(grants.data, r) : undefined} today={today} nameOf={nameOf} now={now} onDone={setDone} />
+              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} today={today} nameOf={nameOf} now={now} onDone={setDone} />
             ))}
           </>
         )}
@@ -65,7 +65,7 @@ function endedEarly(grants: Grant[], r: MyRequest): string | undefined {
   return g?.endedOn && g.endedOn < g.to && g.endedOn >= g.from ? g.endedOn : undefined;
 }
 
-function RequestCard({ r, all, offer, endedOn, today, nameOf, now, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; endedOn?: string; today: string; nameOf(id: string): string; now: string; onDone(text: string): void }) {
+function RequestCard({ r, all, offer, grants, today, nameOf, now, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; grants: Grant[]; today: string; nameOf(id: string): string; now: string; onDone(text: string): void }) {
   const { t, l, lang } = useI18n();
   const say = useSay();
   const [appealing, setAppealing] = useState(false);
@@ -74,7 +74,8 @@ function RequestCard({ r, all, offer, endedOn, today, nameOf, now, onDone }: { r
   const [text, setText] = useState('');
   const { busy, error, run } = useAct();
   const q = r.request;
-  const s = requestStatus(r, { today, ...(offer ? { offer } : {}), offerOfRequest: (id) => all.find((x) => x.request.id === id)?.offer.name });
+  const s = requestStatus(r, { today, ...(offer ? { offer } : {}), grants, offerOfRequest: (id) => all.find((x) => x.request.id === id)?.offer.name });
+  const endedOn = endedEarly(grants, r);
   const long = { day: 'numeric', month: 'short', year: 'numeric' } as const;
   const when = q.period
     ? t('m.req.period', { from: fmtDay(q.period.from, lang, long), to: fmtDay(q.period.to, lang, long) })
@@ -96,12 +97,13 @@ function RequestCard({ r, all, offer, endedOn, today, nameOf, now, onDone }: { r
     <section className="pd-card me-stack" aria-label={offerName}>
       <div className="me-opt-head">
         <b>{offerName}</b>
-        <StatusChip status={q.status} label={t(`m.reqStatus.${q.status}`)} />
+        <StatusChip status={s.status} label={t(`m.reqStatus.${s.status}`)} />
       </div>
       <span className="pd-k">{[t('m.req.sent', { date: fmtDay(q.createdAt.slice(0, 10), lang, long) }), when, part].filter(Boolean).join(' · ')}</span>
       <span className="me-req-now">{say(s.main)}</span>
-      {s.reason ? <span className="me-req-reason">{t('m.rq.deskSaid', { text: s.reason })}</span> : null}
       {s.appeal ? <span className="pd-k">{say(s.appeal)}</span> : null}
+      {s.reason ? <span className="me-req-reason">{t('m.rq.deskSaid', { text: s.reason })}</span> : null}
+      {s.period ? <span className="pd-k">{say(s.period)}</span> : null}
       {s.next ? <span className="pd-k">{say(s.next)}</span> : null}
       {endedOn ? <span className="pd-k">{say({ key: endedOn < today ? 'm.rq.endedOn' : 'm.rq.endsOn', dates: [endedOn] })}</span> : null}
       {s.proofs.length ? (
@@ -190,6 +192,11 @@ function RequestCard({ r, all, offer, endedOn, today, nameOf, now, onDone }: { r
             <button className="pd-btn" onClick={() => setAppealing(true)}>
               {t('m.req.appeal')}
             </button>
+          ) : null}
+          {s.askAgain ? (
+            <a className="pd-btn" href={s.askAgain === 'book' ? href('book', 'book') : href('offers', q.offerId)}>
+              {t('m.rq.askAgain')}
+            </a>
           ) : null}
           {s.cancel ? (
             <button className="pd-btn" disabled={busy} onClick={() => setConfirming(true)}>

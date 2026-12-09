@@ -62,7 +62,7 @@ describe.each([
     const r = await call<ParkingRequest>('POST', '/api/me/requests', { offerId: 'bike-subsidy', proofs: [{ ...invoice, documentDate: TODAY }] }, LEO);
     await call('POST', '/api/desk/decide', { requestIds: [r.body.id], decision: 'proofValid' });
     const d = await decide(call, { requestIds: [r.body.id], decision: 'refuse', reason: 'invoice for a scooter' });
-    expect(d.updated[0]!.decision?.sentence.en).toBe(`Withdrawn on ${TODAY}: invoice for a scooter`);
+    expect(d.updated[0]!.decision).toMatchObject({ reason: 'invoice for a scooter', sentence: { en: `Withdrawn on ${TODAY}.` } });
     const grants = (await call<Grant[]>('GET', '/api/me/grants', undefined, LEO)).body.filter((g) => g.requestId === r.body.id);
     for (const g of grants) expect(g.endedOn! >= g.from).toBe(true);
   });
