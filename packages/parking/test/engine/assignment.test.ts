@@ -245,4 +245,23 @@ group('daily round: featured spaces nobody holds (K1)', () => {
     const out = publishRound({ ...daily, result: res }, reqs, ctx);
     expect(out.flatMap((x) => x.bookings).find((b) => b.employeeId === 'R1')).toMatchObject({ releaseId: 'L1', id: 'B-rd-R1~accessible' });
   });
+
+  it('gives the accessible space nobody holds before a holder’s release (released spaces last)', () => {
+    const people: Person[] = [{ id: 'TOP', ratio: 4 }, rm('R1', 2), rm('R2', 1), { id: 'HA' }, { id: 'HE' }];
+    // A3 held and released tomorrow, A4 held by nobody.
+    const release: Release = { id: 'L1', grantId: 'GA', employeeId: 'HA', carParkId: 'g', date, part: 'full', createdAt: '2026-12-08T18:00:00+01:00' };
+    const ctx = ctxWith({ people, grants, releases: [release], checked: checkedRm('R1', 'R2'), now: '2026-12-09T15:00:00+01:00' });
+    const one = ['TOP', 'R1'].map(day);
+    const first = publishRound({ ...daily, result: runDailyRound(date, daily, one, ctx) }, one, ctx).flatMap((x) => x.bookings);
+    // One reduced-mobility request: the unheld space, the release stays free (the desk can still cancel it).
+    expect(first.find((b) => b.employeeId === 'R1')).toMatchObject({ poolId: 'g-yearly', id: 'B-rd-R1~accessible' });
+    expect(first.find((b) => b.employeeId === 'R1')!.releaseId).toBeUndefined();
+    // Two: the unheld space to the first, the release to the second.
+    const two = ['TOP', 'R1', 'R2'].map(day);
+    const both = publishRound({ ...daily, result: runDailyRound(date, daily, two, ctx) }, two, ctx).flatMap((x) => x.bookings);
+    expect(both.filter((b) => b.employeeId.startsWith('R')).map((b) => [b.employeeId, b.releaseId ?? null])).toEqual([
+      ['R1', null],
+      ['R2', 'L1'],
+    ]);
+  });
 });

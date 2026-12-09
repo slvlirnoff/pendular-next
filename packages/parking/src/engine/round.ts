@@ -1192,8 +1192,23 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
   const carpoolOffer = ctx.offers.find((o) => o.type === 'carpool');
   // Released spaces of the day, as the bookings leave them (a half reused, the other half free).
   const freeReleases = ctx.releases.filter((r) => r.date === date && !r.undoneAt && !r.rebookedBy && round.carParkIds.includes(r.carParkId));
+  // Featured spaces of the day (K1): the ones nobody holds go first, a holder's release only once
+  // those are used (released spaces are given last, so the desk can still cancel an unused release).
   const featuredRel = new Map<string, string[]>();
-  if (daily) for (const f of featuredFree(ctx, roundCarParkIds(round, ctx), date)) featuredRel.set(`${f.poolId}|${f.feature}`, [...(featuredRel.get(`${f.poolId}|${f.feature}`) ?? []), ...f.releaseIds]);
+  const featuredUnheld = new Map<string, Record<Part, number>>();
+  if (daily) {
+    const relById = new Map(ctx.releases.map((x) => [x.id, x]));
+    for (const f of featuredFree(ctx, roundCarParkIds(round, ctx), date)) {
+      const key = `${f.poolId}|${f.feature}`;
+      featuredRel.set(key, [...(featuredRel.get(key) ?? []), ...f.releaseIds]);
+      const unheld = featuredUnheld.get(key) ?? { am: 0, pm: 0 };
+      for (const h of ['am', 'pm'] as Part[]) {
+        const released = f.releaseIds.filter((id) => partsOf(relById.get(id)?.part).includes(h)).length;
+        unheld[h] += Math.max(0, f.free[h] - released);
+      }
+      featuredUnheld.set(key, unheld);
+    }
+  }
   const featuredRelIds = new Set([...featuredRel.values()].flat());
   const crewSpace = new Map<string, string>();
   // Daily round: the general pool's spaces go first, released spaces only once those are used up.
@@ -1233,8 +1248,13 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       const id = `B-${round.id}-${r.employeeId}${feature ? featuredBookingMark(feature) : ''}`;
       let rel: Release | undefined;
       if (feature) {
-        const relIds = featuredRel.get(`${p.poolId}|${feature}`) ?? [];
-        rel = freeReleases.find((x) => relIds.includes(x.id) && releaseFits(x, part));
+        const key = `${p.poolId}|${feature}`;
+        const unheld = featuredUnheld.get(key);
+        if (unheld && halves.every((h) => unheld[h] > 0)) for (const h of halves) unheld[h] -= 1;
+        else {
+          const relIds = featuredRel.get(key) ?? [];
+          rel = freeReleases.find((x) => relIds.includes(x.id) && releaseFits(x, part));
+        }
       } else {
         const fromPool = halves.every((h) => poolLeft[h] > 0);
         if (fromPool) for (const h of halves) poolLeft[h] -= 1;
