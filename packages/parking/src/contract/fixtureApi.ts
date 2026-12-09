@@ -308,8 +308,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       ...(r.inbox.includes('appeal') ? { appealCapacity: { reserveFree: company.pools.filter((p) => p.category === 'reserve').reduce((a, p) => a + p.spaces, 0), waitlistLength: yearly?.result?.waitlist.length ?? 0 } } : {}),
     };
   };
-  const proofOf = (p: ProofInput, i: number): Proof => {
-    const f = p.fileId ? files.find((x) => x.fileId === p.fileId) : undefined;
+  const proofOf = (ownerId: string) => (p: ProofInput, i: number): Proof => {
+    // As the API: a request may only use the caller's own uploads (ids are F-<employee>-…).
+    const f = p.fileId?.startsWith(`F-${ownerId}-`) ? files.find((x) => x.fileId === p.fileId) : undefined;
+    if (p.fileId && !f) throw new HttpError(400, 'badRequest', `File ${p.fileId} is not one of your uploads`);
     return { id: `${nid('P')}-${i}`, kind: p.kind, fileName: p.fileName, uploadedAt: now, ...(f ? { fileId: f.fileId, fileUrl: f.fileUrl, mimeType: f.mimeType } : {}), ...(p.amountChf !== undefined ? { amountChf: p.amountChf } : {}), ...(p.documentDate ? { documentDate: p.documentDate } : {}), ...(p.item ? { item: p.item } : {}), ...(p.coversPeriod ? { coversPeriod: p.coversPeriod } : {}) };
   };
   const invitationOf = (r: ParkingRequest, partnerId: string): CarpoolInvitation => {
@@ -520,6 +522,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       return { request: r, employee: e, offer: offerById.get(r.offerId)!, commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id), placement: r.placement ?? null, related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
     },
     'PUT /api/requests/:id/proofs/:proofId': (c) => {
+      // As the API (deskWrite): the mobility desk only; HR and finance read.
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
       const r = reqById(c.params.id!);
       const problem = proofFactsProblem(c.body);
       if (problem) throw new HttpError(400, 'badRequest', problem);
@@ -910,7 +916,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
         ...(c.body.carParkId ? { carParkId: c.body.carParkId } : {}),
         offerVersion: o.version ?? 1,
         declared: c.body.declared ?? {},
-        proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf),
+        proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)),
         ...(c.body.carpoolPartnerIds ? { carpool: { partners: c.body.carpoolPartnerIds.map((id: string) => ({ employeeId: id, confirmed: false })) } } : {}),
         ...(c.body.plate ? { plate: c.body.plate } : {}),
         ...(c.body.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
@@ -1048,7 +1054,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures' } = {}
       const e = me(c);
       const r = reqById(c.params.id!);
       if (r.employeeId !== e.id) notFound(`request ${r.id}`);
-      r.appeal = { at: now, text: c.body.text, proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf) };
+      r.appeal = { at: now, text: c.body.text, proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)) };
       r.status = 'needsCheck';
       r.inbox = ['appeal'];
       r.history.push({ at: now, by: e.id, kind: 'appealed', status: 'needsCheck' });

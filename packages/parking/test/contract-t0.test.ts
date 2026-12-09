@@ -130,6 +130,13 @@ describe('proofs and appeals (T0 item 10)', () => {
     expect(bad.status).toBe(415);
     const r = await call<ParkingRequest>(api, 'POST', '/api/me/requests', as(nina), { offerId: 'bike-subsidy', proofs: [{ kind: 'bikeInvoice', fileName: 'invoice.pdf', fileId: f.body.fileId, amountChf: 3200, documentDate: '2026-11-28', item: 'ebike' }] });
     expect(r.body.proofs[0]).toMatchObject({ fileId: f.body.fileId, amountChf: 3200, item: 'ebike' });
+    // Someone else's upload is refused, as in the API; HR cannot type the facts.
+    const stolen = await call(api, 'POST', '/api/me/requests', as(fx.employees.personas.badPt), { offerId: 'bike-subsidy', proofs: [{ kind: 'bikeInvoice', fileName: 'x.pdf', fileId: f.body.fileId }] });
+    expect(stolen.status).toBe(400);
+    const pid = r.body.proofs[0]!.id;
+    expect((await call(api, 'PUT', `/api/requests/${r.body.id}/proofs/${pid}`, { 'X-Demo-User': 'desk-hr' }, { amountChf: 1 })).status).toBe(403);
+    expect((await call(api, 'PUT', `/api/requests/${r.body.id}/proofs/${pid}`, as(nina), { amountChf: 1 })).status).toBe(403);
+    expect((await call(api, 'PUT', `/api/requests/${r.body.id}/proofs/${pid}`, { 'X-Demo-User': 'desk-mobility' }, { amountChf: 1 })).status).toBe(200);
     const camille = fx.seed.requests.find((x) => x.inbox.includes('appeal'))!;
     const ap = await call<ParkingRequest>(api, 'POST', `/api/me/requests/${camille.id}/appeal`, as(camille.employeeId), { text: 'shift schedule attached', proofs: [{ kind: 'shiftSchedule', fileName: 'shifts.pdf' }] });
     expect(ap.body.appeal?.proofs).toHaveLength(1);
