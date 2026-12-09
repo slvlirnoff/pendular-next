@@ -97,6 +97,6 @@ export function finderPicks(id: FinderId, ctx: Context, crewMembers?: Set<Employ
 export function finderResult(id: FinderId, ctx: Context, opts: { withIds?: boolean; crewMembers?: Set<EmployeeId> } = {}): FinderResult {
   const condition = finderCondition(id, ctx.opts);
   const ids = finderPicks(id, ctx, opts.crewMembers);
-  const show = (opts.withIds ?? true) && ids.length >= ctx.settings.privacyThreshold;
+  const show = (opts.withIds ?? true) && ctx.ids && ids.length >= ctx.minGroup;
   return { id, name: FINDER_NAMES[id], condition, count: ids.length, employeeIds: show ? ids : [] };
 }

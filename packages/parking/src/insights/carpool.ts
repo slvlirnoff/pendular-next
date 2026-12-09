@@ -117,7 +117,8 @@ export function carpoolCrews(ctx: Context): Crew[] {
 /** Crews grouped by site and corridor, named after the town most of their drivers live in. */
 /**
  * Crew member lists are shown only to a caller who may see ids, and only for corridors with at
- * least `privacyThreshold` people; otherwise each crew is an empty list (the count stays).
+ * least `minGroup` people (1 for the desk, the privacy threshold when shared); otherwise each crew
+ * is an empty list (the count stays).
  */
 export function corridorsOf(ctx: Context, crews: Crew[], withIds = true): CarpoolCorridor[] {
   const siteName = new Map((ctx.input.sites ?? []).map((s) => [s.id, s.name]));
@@ -140,7 +141,7 @@ export function corridorsOf(ctx: Context, crews: Crew[], withIds = true): Carpoo
       id: `${siteId}-${SECTORS[Number(sector)]}`,
       name: `${town} to ${siteName.get(siteId) ?? siteId}`,
       people,
-      crews: withIds && people >= ctx.settings.privacyThreshold ? list.map((x) => x.members) : list.map(() => []),
+      crews: withIds && ctx.ids && people >= ctx.minGroup ? list.map((x) => x.members) : list.map(() => []),
       spacesFreed: people - list.length,
     });
   }
