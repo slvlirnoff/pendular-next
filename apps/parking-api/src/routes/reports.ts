@@ -4,7 +4,7 @@ import type { InsightsInput } from '@pareto/parking/insights';
 import type { FinderId, LedgerKind, Segment } from '@pareto/parking/types';
 import { activeOn, engine } from '../domain/engine.js';
 import { DEFAULT_INSIGHTS_OPTIONS, FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv } from '@pareto/parking/insights';
-import { type Service, badRequest, isPermitGrant, notFound } from '../service.js';
+import { type Service, badRequest, isPermitGrant, notFound, dateParam, yearParam } from '../service.js';
 import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
 
@@ -52,7 +52,7 @@ export const reportRoutes: Handlers = {
     svc.deskRead(who);
     const carParkId = query.get('carParkId') ?? svc.db.all('carParks')[0]!.id;
     svc.db.get('carParks', carParkId) ?? notFound(`car park ${carParkId}`);
-    const from = query.get('from') ?? svc.today();
+    const from = dateParam(query, 'from', svc.today());
     const to = query.get('to') ?? addDays(from, 4);
     if (!DATE.test(from) || !DATE.test(to) || to < from) badRequest('from and to are dates, from before to');
     if (addDays(from, 400) < to) badRequest('At most 400 days at a time');
@@ -61,14 +61,14 @@ export const reportRoutes: Handlers = {
   'GET /api/occupancy/gate': ({ svc, who, query }) => {
     svc.deskRead(who);
     const carParkId = query.get('carParkId') ?? svc.db.all('carParks')[0]!.id;
-    const date = query.get('date') ?? svc.today();
+    const date = dateParam(query, 'date', svc.today());
     if (!DATE.test(date)) badRequest('date is YYYY-MM-DD');
     return { carParkId, date, rows: gate(svc, carParkId, date) };
   },
   'GET /api/exports/access.csv': ({ svc, who, query }) => {
     svc.deskRead(who);
     const carParkId = query.get('carParkId') ?? svc.db.all('carParks')[0]!.id;
-    const date = query.get('date') ?? svc.today();
+    const date = dateParam(query, 'date', svc.today());
     if (!DATE.test(date)) badRequest('date is YYYY-MM-DD');
     return toCsv(['date', 'carParkId', 'plate', 'employeeId', 'name', 'visitor', 'why', 'space', 'part'], gate(svc, carParkId, date).map((r) => [date, carParkId, r.plate, r.employeeId, r.name, r.visitor, r.why, r.space, r.part]));
   },
@@ -208,11 +208,11 @@ export const reportRoutes: Handlers = {
   },
   'GET /api/exports/scope3': ({ svc, who, query }) => {
     svc.deskRead(who);
-    return scope3(insightsInput(svc), Number(query.get('year') ?? svc.today().slice(0, 4)));
+    return scope3(insightsInput(svc), yearParam(query, Number(svc.today().slice(0, 4))));
   },
   'GET /api/exports/scope3.csv': ({ svc, who, query }) => {
     svc.deskRead(who);
-    return scope3Csv(insightsInput(svc), Number(query.get('year') ?? svc.today().slice(0, 4)));
+    return scope3Csv(insightsInput(svc), yearParam(query, Number(svc.today().slice(0, 4))));
   },
 };
 

@@ -162,7 +162,9 @@ export function hash(s: string): number {
 /** Semicolon CSV (what Swiss Excel opens), quoted where needed. */
 export function toCsv(header: string[], rows: (string | number | null | undefined)[][]): string {
   const cell = (v: string | number | null | undefined) => {
-    const s = v === null || v === undefined ? '' : String(v);
+    let s = v === null || v === undefined ? '' : String(v);
+    // Text that a spreadsheet would run as a formula gets a leading quote (OWASP CSV injection).
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
     return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [header, ...rows].map((r) => r.map(cell).join(';')).join('\n') + '\n';

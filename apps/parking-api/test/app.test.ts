@@ -60,7 +60,7 @@ describe('parking API: shell and contract', () => {
 
   it('reads no file outside data/demo', async () => {
     expect((await call('GET', '/api/insights/x%2F..%2F..%2F..%2Fpackage/hectares')).body).toBeNull();
-    expect((await call('GET', '/api/employees/E-0001/trips?date=..%2F..%2Fcompany')).body).toBeNull();
+    expect((await call('GET', '/api/employees/E-0001/trips?date=..%2F..%2Fcompany')).status).toBe(400);
   });
 
   it('keeps desk data from employees and changes from read-only desk users', async () => {
@@ -354,5 +354,86 @@ describe('setup, employees and exports', () => {
     expect((await call('GET', '/api/offers')).body.savedRules).toHaveLength(1);
     const list = await call('POST', '/api/insights/finders/badPt/save?siteId=lausanne-hq', DESK, { as: 'campaignList' });
     expect(list.body.campaign.employeeIds.length).toBeGreaterThan(5);
+  });
+});
+
+describe('review fixes', () => {
+  it('rolls memory back when a write fails half way', async () => {
+    const { call } = client();
+    const before = (await call('GET', '/api/company')).body.carParks.find((c: { id: string }) => c.id === 'lhq-garage');
+    // Removing the yearly pool fails (it still has permits): the rename must not stay behind.
+    const r = await call('PUT', '/api/carparks/lhq-garage', DESK, { ...before, name: 'RENAMED', pools: [] });
+    expect(r.status).toBe(400);
+    const after = (await call('GET', '/api/company')).body.carParks.find((c: { id: string }) => c.id === 'lhq-garage');
+    expect(after.name).toBe(before.name);
+  });
+
+  it('keeps rounds from employees and trims what a carpool partner sees', async () => {
+    const { call } = client();
+    expect((await call('GET', '/api/rounds', 'E-0002')).status).toBe(403);
+    expect((await call('GET', '/api/rounds/round-yearly-2026-lhq', 'E-0002')).status).toBe(403);
+    expect((await call('GET', '/api/rounds/round-yearly-2026-lhq/compare?with=previous', 'E-0002')).status).toBe(403);
+    const r = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0100', { offerId: 'carpool', carpoolPartnerIds: ['E-0101'], carParkId: 'lhq-garage', plate: 'VD 1', declared: { dependants: 2 } });
+    const seen = await call<ParkingRequest>('POST', `/api/me/requests/${r.body.id}/confirm-carpool`, 'E-0101');
+    expect(seen.body.status).toBe('granted');
+    expect(seen.body.plate).toBeUndefined();
+    expect(seen.body.declared).toEqual({});
+  });
+
+  it('checks the day whichever way an occasional day is asked for, and books for real when the desk decides', async () => {
+    const { call } = client();
+    const twice = { offerId: 'occasional', dates: ['2026-12-14'], carParkId: 'lhq-garage' };
+    expect((await call('POST', '/api/me/requests', 'E-0002', twice)).status).toBe(409);
+    expect((await call('POST', '/api/me/requests', 'E-0010', twice)).status).toBe(200);
+    expect((await call('POST', '/api/me/requests', 'E-0010', twice)).status).toBe(409);
+
+    // Over the monthly quota: a real pending booking, which a desk refusal cancels.
+    let over: Booking | undefined;
+    for (const d of ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-28', '2026-12-29', '2026-12-30']) {
+      const q = await call<Booking[]>('POST', '/api/me/bookings', 'E-0007', { carParkId: 'lhq-garage', dates: [d], part: 'full' });
+      expect(q.status).toBe(200);
+      const b = q.body[0]!;
+      expect(b.id.startsWith('none-')).toBe(false);
+      if (!b.roundId && b.status === 'requested') {
+        over = b;
+        break;
+      }
+    }
+    expect(over).toBeDefined();
+    const no = await call('POST', '/api/desk/decide', DESK, { requestIds: [over!.requestId], decision: 'refuse', reason: 'Quota' });
+    expect(no.body.updated[0].status).toBe('refused');
+    const cal = (await call('GET', '/api/me/calendar?month=2026-12', 'E-0007')).body;
+    expect(cal.days.find((d: { date: string }) => d.date === over!.date).mine.state).toBe('none');
+  });
+
+  it('validates what the desk and employees send', async () => {
+    const { call } = client();
+    const cp = { name: 'X', siteId: 'lhq', pools: [{ category: 'occasional', spaces: '5' }] };
+    expect((await call('POST', '/api/carparks', DESK, cp)).status).toBe(400);
+    expect((await call('POST', '/api/carparks', DESK, { ...cp, pools: [{ category: 'occasional', spaces: 5 }, { category: 'occasional', spaces: 6 }] })).status).toBe(400);
+    expect((await call('PUT', '/api/carparks/lhq-garage', DESK, { name: 'Y', siteId: 'nowhere', pools: [] })).status).toBe(404);
+    expect((await call('POST', '/api/offers', DESK, { type: 'occasional', name: { fr: 'Bad' }, active: true })).status).toBe(400);
+    const ok = await call('POST', '/api/offers', DESK, { type: 'occasional', process: 'firstCome', name: { fr: 'Ok' }, active: true });
+    expect(ok.status).toBe(200);
+    expect(ok.body.siteIds).toEqual([]);
+    expect((await call('GET', '/api/me/offers', 'E-0001')).status).toBe(200);
+    expect((await call('POST', '/api/me/bookings', 'E-0010', { carParkId: 'prail-renens', dates: ['2026-12-14'], part: 'full', visitor: 'Ann' })).status).toBe(400);
+    expect((await call('POST', '/api/me/bookings', 'E-0010', { carParkId: 'lhq-garage', dates: ['2026-12-14'], part: 'full', visitor: 'x'.repeat(200) })).status).toBe(400);
+    expect((await call('GET', '/api/me/home?from=nope', 'E-0001')).status).toBe(400);
+    expect((await call('GET', '/api/exports/scope3?year=x')).status).toBe(400);
+  });
+
+  it('keeps one appeal per request, known survey fields and safe CSV cells', async () => {
+    const { call } = client();
+    await call('POST', '/api/desk/decide', DESK, { requestIds: ['R-00583'], decision: 'refuse', reason: 'No' });
+    const again = await call('POST', '/api/me/requests/R-00583/appeal', 'E-0004', { text: 'again' });
+    expect(again.status).toBe(409);
+    expect(again.body.error).toBe('alreadyAppealed');
+    await call('POST', '/api/demo/clock', DESK, { now: '2026-12-09T10:00:00+01:00' });
+    const sv = await call('PUT', '/api/me/survey', 'E-0001', { week: { mon: { main: 'car' } }, satisfaction: 3, junk: 'x' });
+    expect(sv.status).toBe(200);
+    expect(sv.body.junk).toBeUndefined();
+    const { toCsv } = await import('../src/util.js');
+    expect(toCsv(['a'], [['=HYPERLINK("x")'], [-3]])).toBe('a\n"\'=HYPERLINK(""x"")"\n-3\n');
   });
 });

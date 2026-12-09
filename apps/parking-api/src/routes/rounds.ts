@@ -12,7 +12,9 @@ const editable = (r: Round) => {
 };
 
 export const roundRoutes: Handlers = {
-  'GET /api/rounds': ({ svc, query }) => {
+  // Rounds hold every candidate's placement and sentence: desk only (privacy between employees).
+  'GET /api/rounds': ({ svc, who, query }) => {
+    svc.deskRead(who);
     const kind = query.get('kind');
     return svc.db
       .all('rounds')
@@ -31,7 +33,10 @@ export const roundRoutes: Handlers = {
         waitlisted: r.result ? r.result.waitlist.length : null,
       }));
   },
-  'GET /api/rounds/:id': ({ svc, params }) => svc.round(params.id),
+  'GET /api/rounds/:id': ({ svc, who, params }) => {
+    svc.deskRead(who);
+    return svc.round(params.id);
+  },
   'PUT /api/rounds/:id/policy': ({ svc, who, params, body }) => {
     svc.deskWrite(who);
     const r = svc.round(params.id);
@@ -73,7 +78,8 @@ export const roundRoutes: Handlers = {
     editable(r);
     return svc.db.put('rounds', { ...r, overrides: r.overrides.filter((x) => x.employeeId !== params.employeeId) });
   },
-  'GET /api/rounds/:id/compare': ({ svc, params, query }) => {
+  'GET /api/rounds/:id/compare': ({ svc, who, params, query }) => {
+    svc.deskRead(who);
     const r = svc.round(params.id);
     if (!r.result) return noDiff();
     if (query.get('with') === 'published') {

@@ -2,7 +2,7 @@
 import type { DecideResult, InboxItem } from '@pareto/parking/contract';
 import type { Booking, DocumentKind, Grant, ParkingRequest } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
-import { type Service, isLive, notFound } from '../service.js';
+import { type Service, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays } from '../util.js';
 import type { Handlers } from './router.js';
 
@@ -140,8 +140,8 @@ export const deskRoutes: Handlers = {
         const sentence = outcome === 'refused' ? (reason ? L(`Not granted: ${reason}`, `Pas accordé : ${reason}`) : L('Not granted by the mobility desk.', 'Pas accordé par le bureau de la mobilité.')) : L('On the waitlist.', 'En liste d’attente.');
         next = { ...r, proofs, status: outcome, inbox: [], decision: { at: svc.now, by, outcome, ...(reason ? { reason } : {}), sentence }, history: [...r.history, { at: svc.now, by, kind: 'decided', status: outcome, ...(reason ? { text: reason } : {}) }] };
         svc.db.put('requests', next);
-        // A refused spot check takes back what was granted.
-        if (outcome === 'refused') for (const g of svc.grantsOf(r.employeeId).filter((x) => x.requestId === r.id && !x.endedOn)) svc.db.put('grants', { ...g, endedOn: svc.today() > g.from ? svc.today() : g.from });
+        // A refusal (a failed spot check too) takes back what was granted and frees the days.
+        if (outcome === 'refused') svc.takeBack(next);
       }
       out.updated.push(svc.request(id));
     }
@@ -159,7 +159,7 @@ export const deskRoutes: Handlers = {
     svc.selfOrDesk(who, params.id);
     const e = svc.db.get('employees', params.id) ?? notFound(`employee ${params.id}`);
     if (!e.persona) return null;
-    return (await svc.fx.trip(e.persona, query.get('date') ?? svc.today()))?.answer ?? null;
+    return (await svc.fx.trip(e.persona, dateParam(query, 'date', svc.today())))?.answer ?? null;
   },
   'GET /api/employees/:id/pareto': async ({ svc, who, params }) => {
     svc.selfOrDesk(who, params.id);

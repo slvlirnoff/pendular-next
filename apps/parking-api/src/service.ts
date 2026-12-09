@@ -50,6 +50,21 @@ export const conflict = (code: string, message: string): never => {
 export type Who = { kind: 'desk'; user: DeskUser } | { kind: 'employee'; employee: Employee } | { kind: 'anonymous' };
 
 const LIVE: RequestStatus[] = ['submitted', 'needsCheck', 'waitlisted'];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** A YYYY-MM-DD query parameter, or the fallback; 400 when it is not a real date. */
+export function dateParam(query: URLSearchParams, name: string, fallback: string): string {
+  const v = query.get(name) ?? fallback;
+  if (!DATE_RE.test(v) || Number.isNaN(Date.parse(`${v}T12:00:00Z`)) || new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) !== v) badRequest(`${name} is a date, YYYY-MM-DD`);
+  return v;
+}
+/** A year query parameter, or the fallback; 400 when it is not a year. */
+export function yearParam(query: URLSearchParams, fallback: number): number {
+  const v = query.get('year');
+  if (v === null) return fallback;
+  if (!/^\d{4}$/.test(v)) badRequest('year is YYYY');
+  return Number(v);
+}
+
 export const isLive = (r: ParkingRequest) => LIVE.includes(r.status);
 export const isPermitGrant = (g: Grant) => g.kind === 'permit' || g.kind === 'carpoolPermit';
 
@@ -80,7 +95,7 @@ export class Service {
   reset(): void {
     this.db = new Db(buildSeed(this.fx));
     this.ensureDailyRounds();
-    this.db.takeChanges();
+    this.db.commit();
   }
 
   get now() {
@@ -236,6 +251,19 @@ export class Service {
     for (const rel of res.releases ?? []) this.db.put('releases', rel);
     for (const b of res.bookings) this.saveBooking(b);
     return r;
+  }
+
+  /** Gives back what a request holds from today: permits end, future days are cancelled, waitlists move up. */
+  takeBack(r: ParkingRequest): void {
+    const today = this.today();
+    for (const g of this.grantsOf(r.employeeId).filter((x) => x.requestId === r.id && !x.endedOn && x.to >= today)) {
+      this.db.put('grants', { ...g, endedOn: g.from > today ? g.from : today });
+      if (isPermitGrant(g) && g.carParkId) this.promote({ carParkId: g.carParkId, ...(g.poolId ? { poolId: g.poolId } : {}) });
+    }
+    for (const b of this.bookingsOf(r.employeeId).filter((x) => x.requestId === r.id && x.date >= today && x.status !== 'cancelled')) {
+      this.db.put('bookings', { ...b, status: 'cancelled' });
+      if (b.status === 'granted') this.promote({ carParkId: b.carParkId, date: b.date });
+    }
   }
 
   /** A booking: replaces the pending one of the same request and day, marks a reused release. */

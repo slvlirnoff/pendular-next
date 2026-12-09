@@ -46,14 +46,14 @@ export async function openApp(fixtures: Fixtures, opts: AppOptions = {}): Promis
   const saved = await store.load();
   const api = build(fixtures, { ...opts, store }, saved ? new Db(saved) : null);
   if (!saved) await store.replace(api.service.db.snapshot());
-  api.service.db.takeChanges();
+  api.service.db.commit();
   return api;
 }
 
 function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi {
   const store = opts.store ?? memoryStore();
   const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures) }, db ?? undefined);
-  svc.db.takeChanges();
+  svc.db.commit();
   const handlers: Handlers = { ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes };
   const app = new Hono();
 
@@ -95,16 +95,18 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         }
       }
       const exec = async () => {
+        if (write) svc.db.begin();
         try {
           const who = svc.who(c.req.header(DEMO_USER_HEADER));
           const out = await fn({ svc, who, params: c.req.param() as never, query: new URL(c.req.url).searchParams, body: body as never });
-          if (svc.db.hasChanges()) await store.apply(svc.db.takeChanges());
+          // If the store refuses, the catch below puts memory back to what the store holds.
+          if (svc.db.hasChanges()) await store.apply(svc.db.pendingChanges());
+          svc.db.commit();
           if (route.path.endsWith('.csv')) return c.body(String(out), 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${route.path.split('/').pop()}"` });
           return c.json(out ?? null);
         } catch (err) {
-          // A failed write leaves no half change behind in the store; memory keeps what was done
-          // before the error, which a reset clears.
-          svc.db.takeChanges();
+          // A failed request leaves no half change behind, in memory or in the store.
+          svc.db.rollback();
           return fail(c, err);
         }
       };

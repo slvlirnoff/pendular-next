@@ -1,8 +1,8 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
 import type { CalendarDay, CreateRequestBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
-import type { Booking, DayPart, Employee, IsoDate, MainMode, Offer, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
+import type { Booking, DayPart, Employee, EmployeeId, IsoDate, MainMode, Offer, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
-import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound } from '../service.js';
+import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound, dateParam } from '../service.js';
 import { L, addDays, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay } from '../util.js';
 import type { Handlers } from './router.js';
 
@@ -37,6 +37,29 @@ function checkDates(svc: Service, dates: unknown, allowToday = true): IsoDate[] 
   return [...new Set(dates as string[])].sort();
 }
 
+const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+
+/**
+ * What a carpool partner sees of a colleague's request: the offer, its status and the crew, not
+ * the requester's declared fields, proofs, plate, placement or history (privacy between employees).
+ */
+function partnerView(r: ParkingRequest, me: EmployeeId): ParkingRequest {
+  return {
+    id: r.id,
+    employeeId: r.employeeId,
+    offerId: r.offerId,
+    status: r.status,
+    createdAt: r.createdAt,
+    ...(r.period ? { period: r.period } : {}),
+    ...(r.carParkId ? { carParkId: r.carParkId } : {}),
+    ...(r.carpool ? { carpool: r.carpool } : {}),
+    declared: {},
+    proofs: [],
+    inbox: [],
+    history: r.history.filter((h) => h.kind === 'partnerConfirmed' && h.by === me),
+  };
+}
+
 function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBody): ParkingRequest {
   const id = svc.db.nextId('R-W');
   return {
@@ -68,7 +91,10 @@ function bookDay(svc: Service, e: Employee, offer: Offer, carParkId: string, dat
   if (q.perMonth !== null && q.used >= q.perMonth) {
     const sentence = L(`Over your ${q.perMonth} days this month: the mobility desk decides.`, `Au-delà de vos ${q.perMonth} jours ce mois : le bureau de la mobilité décide.`);
     svc.db.put('requests', { ...r, status: 'needsCheck', inbox: ['quota'], dueOn: date, decision: { at: svc.now, by: 'system', outcome: 'needsCheck', sentence } });
-    return { request: svc.request(r.id), booking: null };
+    // A pending booking, so the calendar shows the day and the employee can withdraw it.
+    const booking: Booking = { id: svc.db.nextId('B-W'), employeeId: e.id, carParkId, date, part, status: 'requested', requestId: r.id, createdAt: svc.now };
+    svc.db.put('bookings', booking);
+    return { request: svc.request(r.id), booking };
   }
   if (!svc.dailyRoundRan(date, carParkId) && svc.dailyCarParks().includes(carParkId)) {
     const round = svc.dailyRound(date, carParkId);
@@ -80,6 +106,23 @@ function bookDay(svc: Service, e: Employee, offer: Offer, carParkId: string, dat
   const res = engine.runFirstCome(r, svc.ctx([r]));
   const saved = svc.apply(res);
   return { request: saved, booking: svc.bookingsOf(e.id).find((b) => b.requestId === r.id && b.date === date) ?? null };
+}
+
+/** An employee asks for a day only when they hold nothing that day and have not asked yet. */
+function checkDaysFree(svc: Service, e: Employee, dates: IsoDate[]): void {
+  for (const d of dates) {
+    const h = holdingOn(svc, e, d);
+    if (h.kind === 'space') conflict('holdsSpace', `You have your own space on ${d}`);
+    if (h.kind === 'booking') conflict('alreadyBooked', `You already have a space on ${d}`);
+    if (svc.bookingsOf(e.id).some((b) => b.date === d && !b.visitor && (b.status === 'requested' || b.status === 'waitlisted'))) conflict('alreadyAsked', `You already asked for ${d}`);
+  }
+}
+
+const VISITOR_MAX = 80;
+function visitorName(v: unknown): string {
+  if (typeof v !== 'string' || !v.trim()) return badRequest('The visitor needs a name');
+  if (v.trim().length > VISITOR_MAX) badRequest(`The visitor name is at most ${VISITOR_MAX} characters`);
+  return v.trim();
 }
 
 function createRequest(svc: Service, e: Employee, b: CreateRequestBody): ParkingRequest {
@@ -95,6 +138,7 @@ function createRequest(svc: Service, e: Employee, b: CreateRequestBody): Parking
     const dates = checkDates(svc, b.dates);
     const carParkId = b.carParkId ?? offer.carParkIds.find((cp) => svc.db.get('carParks', cp)?.siteId === e.siteId) ?? offer.carParkIds[0]!;
     if (offer.type === 'visitor') return visitorRequest(svc, e, offer, { carParkId, dates, part: b.part ?? 'full', visitor: 'visitor' }).request;
+    checkDaysFree(svc, e, dates);
     return dates.map((d) => bookDay(svc, e, offer, carParkId, d, b.part ?? 'full').request)[0]!;
   }
 
@@ -169,7 +213,7 @@ function priceLine(o: Offer): ReturnType<typeof L> | undefined {
 export const meRoutes: Handlers = {
   'GET /api/me/home': async ({ svc, who, query }) => {
     const e = svc.employeeOf(who);
-    const from = query.get('from') ?? svc.today();
+    const from = dateParam(query, 'from', svc.today());
     const n = Math.min(10, Math.max(1, Number(query.get('days') ?? 2) || 2));
     const r = svc.commuteOf(e);
     const occasional = svc.db.all('offers').find((o) => o.type === 'occasional');
@@ -258,15 +302,15 @@ export const meRoutes: Handlers = {
     const r = svc.request(params.id);
     const p = r.carpool?.partners.find((x) => x.employeeId === e.id) ?? notFound('You are not a partner of this request');
     if (!isLive(r)) conflict('closed', `The request is ${r.status}`);
-    if (p.confirmed) return r;
+    if (p.confirmed) return partnerView(r, e.id);
     const next: ParkingRequest = { ...r, carpool: { partners: r.carpool!.partners.map((x) => (x.employeeId === e.id ? { ...x, confirmed: true } : x)) }, history: [...r.history, { at: svc.now, by: e.id, kind: 'partnerConfirmed' }] };
     svc.db.put('requests', next);
     // Everyone confirmed: the carpool permit is decided again, at once.
     if (next.carpool!.partners.every((x) => x.confirmed)) {
       const offer = svc.offer(next.offerId);
-      if (offer.process === 'instant') return svc.apply(engine.runInstant(next, svc.ctx([next])), e.id);
+      if (offer.process === 'instant') return partnerView(svc.apply(engine.runInstant(next, svc.ctx([next])), e.id), e.id);
     }
-    return next;
+    return partnerView(next, e.id);
   },
 
   'GET /api/me/calendar': ({ svc, who, query }) => {
@@ -305,22 +349,18 @@ export const meRoutes: Handlers = {
     if (!PARTS.includes(body.part)) badRequest('part is full, am, pm or shift');
     const dates = checkDates(svc, body.dates);
     if (body.visitor !== undefined) {
-      if (!body.visitor.trim()) badRequest('The visitor needs a name');
+      const visitor = visitorName(body.visitor);
       const offer = svc.db.all('offers').find((o) => o.type === 'visitor' && o.active) ?? notFound('visitor offer');
-      return visitorRequest(svc, e, offer, { carParkId: body.carParkId, dates, part: body.part, visitor: body.visitor.trim() }).bookings;
+      if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Visitor spaces are not offered at ${body.carParkId}`);
+      return visitorRequest(svc, e, offer, { carParkId: body.carParkId, dates, part: body.part, visitor }).bookings;
     }
     const offer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active) ?? notFound('occasional offer');
     if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Occasional days are not offered at ${body.carParkId}`);
+    checkDaysFree(svc, e, dates);
     const out: Booking[] = [];
     for (const d of dates) {
-      const h = holdingOn(svc, e, d);
-      if (h.kind === 'space') conflict('holdsSpace', `You have your own space on ${d}`);
-      if (h.kind === 'booking') conflict('alreadyBooked', `You already have a space on ${d}`);
-      if (svc.bookingsOf(e.id).some((b) => b.date === d && !b.visitor && (b.status === 'requested' || b.status === 'waitlisted'))) conflict('alreadyAsked', `You already asked for ${d}`);
-    }
-    for (const d of dates) {
-      const { request, booking } = bookDay(svc, e, offer, body.carParkId, d, body.part);
-      out.push(booking ?? { id: `none-${request.id}`, employeeId: e.id, carParkId: body.carParkId, date: d, part: body.part, status: 'requested', requestId: request.id, createdAt: svc.now });
+      const { booking } = bookDay(svc, e, offer, body.carParkId, d, body.part);
+      if (booking) out.push(booking);
     }
     return out;
   },
@@ -397,7 +437,7 @@ export const meRoutes: Handlers = {
     if (r.employeeId !== e.id) notFound(`request ${r.id}`);
     if (!body?.text?.trim()) badRequest('Say why: the desk reads it');
     if (r.status !== 'refused' && r.status !== 'waitlisted') conflict('notDecided', 'Only a refusal or a waitlist can be appealed');
-    if (r.appeal && r.status === 'needsCheck') conflict('alreadyAppealed', 'This request is already under appeal');
+    if (r.appeal) conflict('alreadyAppealed', 'A request can be appealed once');
     const proofs = (body.proofs ?? []).map((p, i) => ({ id: `${r.id}-A${i + 1}`, kind: p.kind, fileName: p.fileName, uploadedAt: svc.now }));
     return svc.db.put('requests', { ...r, appeal: { at: svc.now, text: body.text.trim(), proofs }, proofs: [...r.proofs, ...proofs], status: 'needsCheck', inbox: ['appeal'], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: 'needsCheck' }] });
   },
@@ -406,16 +446,7 @@ export const meRoutes: Handlers = {
     const r = svc.request(params.id);
     if (r.employeeId !== e.id) notFound(`request ${r.id}`);
     if (r.status === 'cancelled') return r;
-    const today = svc.today();
-    // Giving back what it granted: permits end today, future days are cancelled.
-    for (const g of svc.grantsOf(e.id).filter((x) => x.requestId === r.id && !x.endedOn && x.to >= today)) {
-      svc.db.put('grants', { ...g, endedOn: g.from > today ? g.from : today });
-      if (isPermitGrant(g) && g.carParkId) svc.promote({ carParkId: g.carParkId, ...(g.poolId ? { poolId: g.poolId } : {}) });
-    }
-    for (const b of svc.bookingsOf(e.id).filter((x) => x.requestId === r.id && x.date >= today && x.status !== 'cancelled')) {
-      svc.db.put('bookings', { ...b, status: 'cancelled' });
-      if (b.status === 'granted') svc.promote({ carParkId: b.carParkId, date: b.date });
-    }
+    svc.takeBack(r);
     return svc.db.put('requests', { ...svc.request(r.id), status: 'cancelled', inbox: [], history: [...r.history, { at: svc.now, by: e.id, kind: 'cancelled', status: 'cancelled' }] });
   },
 
@@ -452,7 +483,23 @@ export const meRoutes: Handlers = {
     if (today < open.from || today > open.to) throw new HttpError(409, 'closed', `The survey is open from ${open.from} to ${open.to}`);
     if (!body?.week || typeof body.week !== 'object') badRequest('week is required');
     if (![1, 2, 3, 4, 5].includes(body.satisfaction)) badRequest('satisfaction is 1 to 5');
-    const a: SurveyAnswer = { ...body, willingness: body.willingness ?? [], employeeId: e.id, year, submittedAt: svc.now };
+    const text = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 1000) : undefined);
+    const week: SurveyAnswer['week'] = {};
+    for (const [day, v] of Object.entries(body.week as Record<string, unknown>)) {
+      if (!WEEKDAYS.includes(day as never)) badRequest(`${day} is not a weekday (mon to sun)`);
+      const t = v as { main?: unknown; second?: unknown } | null;
+      if (typeof t?.main !== 'string') badRequest(`week.${day}.main is a mode`);
+      week[day as keyof SurveyAnswer['week']] = { main: t!.main as MainMode, ...(typeof t!.second === 'string' ? { second: t!.second as MainMode } : {}) };
+    }
+    if (body.willingness !== undefined && !Array.isArray(body.willingness)) badRequest('willingness is a list');
+    const willingness = (body.willingness ?? []).map((w) => {
+      if (!w || typeof w.alternative !== 'string' || typeof w.lever !== 'string' || !['yes', 'maybe', 'no'].includes(w.answer)) badRequest('each willingness has alternative, lever and answer (yes, maybe, no)');
+      return { alternative: w.alternative, lever: w.lever, answer: w.answer };
+    });
+    const car = body.car && typeof body.car === 'object' ? body.car : undefined;
+    if (car && (!['petrol', 'diesel', 'hybrid', 'electric'].includes(car.fuel) || !Number.isInteger(car.occupants) || car.occupants < 1 || car.occupants > 9)) badRequest('car is { fuel, occupants 1 to 9 }');
+    const barrier = body.mainBarrier && typeof body.mainBarrier.choice === 'string' ? { choice: body.mainBarrier.choice.slice(0, 100), ...(text(body.mainBarrier.text) ? { text: text(body.mainBarrier.text)! } : {}) } : undefined;
+    const a: SurveyAnswer = { employeeId: e.id, year, submittedAt: svc.now, week, satisfaction: body.satisfaction, willingness, ...(car ? { car: { fuel: car.fuel, occupants: car.occupants } } : {}), ...(barrier ? { mainBarrier: barrier } : {}) };
     return svc.db.put('survey', a);
   },
 };

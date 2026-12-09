@@ -137,8 +137,9 @@ type Maps = { [K in CollectionName]: Map<string, Collections[K]> };
 export class Db {
   meta: Meta;
   private maps: Maps;
-  private dirty = new Map<string, { coll: CollectionName; id: string; removed: boolean }>();
+  private dirty = new Map<string, { coll: CollectionName; id: string; removed: boolean; before: unknown }>();
   private metaDirty = false;
+  private metaBefore: string | null = null;
   private indexes = new Map<string, Map<string, unknown[]>>();
   /** Goes up on every write: lets callers cache what they compute from the state. */
   version = 0;
@@ -168,17 +169,43 @@ export class Db {
   /** Inserts or replaces; call it again after changing a document in place. */
   put<K extends CollectionName>(coll: K, doc: Collections[K]): Collections[K] {
     const id = docId(coll, doc);
+    this.mark(coll, id, false);
     this.maps[coll].set(id, doc);
-    this.dirty.set(`${coll}\u0000${id}`, { coll, id, removed: false });
     this.dropIndexes(coll);
     this.version++;
     return doc;
   }
 
   remove(coll: CollectionName, id: string): void {
+    this.mark(coll, id, true);
     this.maps[coll].delete(id);
-    this.dirty.set(`${coll}\u0000${id}`, { coll, id, removed: true });
     this.dropIndexes(coll);
+    this.version++;
+  }
+
+  /** Notes a write, keeping the value from before the first write since the last commit. */
+  private mark(coll: CollectionName, id: string, removed: boolean) {
+    const key = `${coll}\u0000${id}`;
+    const was = this.dirty.get(key);
+    this.dirty.set(key, { coll, id, removed, before: was ? was.before : this.maps[coll].get(id) });
+  }
+
+  /** Call before a write request: lets rollback() restore meta too (it is changed in place). */
+  begin(): void {
+    this.metaBefore = JSON.stringify(this.meta);
+  }
+
+  /** Undoes every write since the last commit() (a request that failed half way). */
+  rollback(): void {
+    for (const d of this.dirty.values()) {
+      if (d.before === undefined) this.maps[d.coll].delete(d.id);
+      else (this.maps[d.coll] as Map<string, unknown>).set(d.id, d.before);
+      this.dropIndexes(d.coll);
+    }
+    if (this.metaBefore) this.meta = JSON.parse(this.metaBefore) as Meta;
+    this.dirty.clear();
+    this.metaDirty = false;
+    this.metaBefore = null;
     this.version++;
   }
 
@@ -219,8 +246,8 @@ export class Db {
     return `${prefix}${String(n).padStart(4, '0')}`;
   }
 
-  /** The writes since the last call, and forgets them. */
-  takeChanges(): ChangeSet {
+  /** The writes since the last commit (call commit() once the store has them). */
+  pendingChanges(): ChangeSet {
     const put: ChangeSet['put'] = [];
     const remove: ChangeSet['remove'] = [];
     for (const d of this.dirty.values()) {
@@ -228,9 +255,14 @@ export class Db {
       else put.push({ coll: d.coll, id: d.id, doc: this.maps[d.coll].get(d.id) });
     }
     const out: ChangeSet = { meta: this.metaDirty ? this.meta : null, put, remove };
+    return out;
+  }
+
+  /** Forgets the writes once the store has them. */
+  commit(): void {
     this.dirty.clear();
     this.metaDirty = false;
-    return out;
+    this.metaBefore = null;
   }
 
   hasChanges(): boolean {
