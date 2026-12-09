@@ -100,7 +100,7 @@ describe('seed: a year of history', () => {
     expect(fin.body.holders.find((h: { kind: string }) => h.kind === 'PT subsidy').changeYear).toBeGreaterThan(0);
 
     const july = await call('GET', '/api/occupancy?carParkId=lhq-garage&from=2026-07-06&to=2026-07-10');
-    const yearly = july.body.cells.filter((c: { poolId: string; part?: string }) => c.poolId === 'lhq-garage-yearly' && c.part !== 'pm');
+    const yearly = july.body.cells.filter((c: { poolId: string; part?: string }) => c.poolId === 'lhq-garage-yearly' && c.part === 'am');
     expect(yearly).toHaveLength(5);
     expect(yearly.every((c: { released: number; booked: number }) => c.released > 30 && c.booked > 0)).toBe(true);
     const occ = july.body.cells.filter((c: { poolId: string }) => c.poolId === 'lhq-garage-occasional');
@@ -114,7 +114,9 @@ describe('seed: a year of history', () => {
     const r = await call<Round>('GET', '/api/rounds/round-yearly-2026-lhq');
     expect(r.body.status).toBe('published');
     expect(r.body.result!.tiers.reduce((a, t) => a + t.granted, 0)).toBeGreaterThan(200);
-    expect(r.body.result!.waitlist).toHaveLength(3);
+    // Three appeals decided in January, and Camille, who appeals her place now.
+    expect(r.body.result!.waitlist.map((p) => p.employeeId)).toContain('E-0004');
+    expect(r.body.result!.waitlist).toHaveLength(4);
   });
 
   it('keeps the personas’ stories', async () => {
@@ -125,9 +127,16 @@ describe('seed: a year of history', () => {
     const inbox = await call('GET', '/api/desk/inbox');
     const who = inbox.body.items.map((i: { employee: { id: string } }) => i.employee.id);
     expect(who).toEqual(expect.arrayContaining(['E-0003', 'E-0004', 'E-0005', 'E-0007']));
+    // The 2027 round has run but is not published: Léa's request waits, with no rank shown yet.
     const lea = await call('GET', '/api/me/requests', 'E-0002');
-    expect(lea.body[0].request.status).toBe('waitlisted');
-    expect(lea.body[0].nextBest.length).toBeGreaterThan(0);
+    const lea2027 = () => lea.body.find((x: { request: ParkingRequest }) => x.request.roundId === 'round-yearly-2027-lhq');
+    expect(lea2027().request.status).toBe('submitted');
+    expect(lea2027().request.placement).toBeUndefined();
+    expect((await call('POST', '/api/rounds/round-yearly-2027-lhq/publish', DESK)).status).toBe(200);
+    const after = await call('GET', '/api/me/requests', 'E-0002');
+    const published = after.body.find((x: { request: ParkingRequest }) => x.request.roundId === 'round-yearly-2027-lhq');
+    expect(published.request.status).toBe('waitlisted');
+    expect(published.nextBest.length).toBeGreaterThan(0);
   });
 });
 
