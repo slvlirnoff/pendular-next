@@ -1,5 +1,5 @@
 /**
- * Wave C review: the pre-publish check reads a K2 crew request's crew, not the old T3 partner list.
+ * Wave C review: the pre-publish check reads a K2 crew request's crew.
  */
 import { describe, expect, it } from 'vitest';
 import { isCarpoolPending, prepublishCheck } from '../src/contract/prepublish.js';
@@ -13,12 +13,10 @@ const crew = (states: CarpoolCrew['passengers'][number]['state'][]): Pick<Carpoo
   id: 'CREW-1',
   passengers: states.map((state, i) => ({ employeeId: `E-${i + 2}`, state, invitedAt: '2026-12-01T00:00:00Z', invitedVia: 'match' })),
 });
-// An old T3 partner list that still says "not confirmed".
-const stale = { carpool: { partners: [{ employeeId: 'E-9', confirmed: false }] } } as unknown as Partial<ParkingRequest>;
 
 describe('pre-publish check with K2 crews', () => {
-  it('a crew with a confirmed passenger is not pending, whatever the old partner list says', () => {
-    const r = driver(stale);
+  it('a crew with a confirmed passenger is not pending', () => {
+    const r = driver({ inbox: ['carpoolPartner'] });
     expect(isCarpoolPending(r, crew(['confirmed', 'invited']))).toBe(false);
     const check = prepublishCheck(round, [r], (id) => id, undefined, [crew(['confirmed', 'invited'])]);
     expect(check.counts.carpoolPending).toBe(0);
@@ -29,13 +27,14 @@ describe('pre-publish check with K2 crews', () => {
     expect(check.counts.carpoolPending).toBe(1);
   });
 
-  it('a request with no crew still reads its partners (older data)', () => {
-    expect(isCarpoolPending(driver({ ...stale, crewId: undefined }))).toBe(true);
+  it('a request with no crew reads its inbox', () => {
+    expect(isCarpoolPending(driver({ inbox: ['carpoolPartner'], crewId: undefined }))).toBe(true);
+    expect(isCarpoolPending(driver({ crewId: undefined }))).toBe(false);
   });
 
   it('asked lists the crew passengers', () => {
     const offer = { type: 'carpool', carParkIds: ['g'] } as unknown as Offer;
-    const a = askedOf(driver(stale), offer, (id) => id, undefined, crew(['confirmed', 'invited', 'left']));
+    const a = askedOf(driver(), offer, (id) => id, undefined, crew(['confirmed', 'invited', 'left']));
     expect(a.partners).toEqual([
       { employeeId: 'E-2', name: 'E-2', confirmed: true, declined: false },
       { employeeId: 'E-3', name: 'E-3', confirmed: false, declined: false },

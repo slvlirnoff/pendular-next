@@ -58,7 +58,7 @@ group('carpool permit (runCarpool)', () => {
       ['S', 'carpoolPermit', 'driver', 'g-carpool', 55, '2027-01-01'],
       ['L', 'carpoolPermit', 'passenger', null, null, '2027-01-01'],
     ]);
-    expect(out.grants.every((g) => !g.crewShares && !g.crew)).toBe(true);
+    expect(out.grants.every((g) => !g.crew)).toBe(true);
     // The driver's permit and the passenger's permit end the day before; the passenger keeps the PT subsidy (Q5).
     expect(out.ended!.map((g) => [g.id, g.endedOn])).toEqual([
       ['G-S', '2026-12-31'],

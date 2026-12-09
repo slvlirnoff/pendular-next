@@ -203,10 +203,10 @@ describe('appeal helpers', () => {
     expect(grantRunsOn({ to: '2026-12-31', endedOn: '2026-12-08' }, '2026-12-09')).toBe(false);
     expect(grantRunsOn({ to: '2026-12-31' }, '2026-12-09')).toBe(true);
   });
-  it('a declined partner does not block the grant; one who has not answered does', () => {
-    const r = { status: 'needsCheck', inbox: ['manualProcess'], carpool: { partners: [{ employeeId: 'x', confirmed: false, declinedAt: '2026-12-08T10:00:00Z' }, { employeeId: 'y', confirmed: true }] } } as unknown as ParkingRequest;
+  it('a crew still waiting on its passengers blocks the grant', () => {
+    const r = { status: 'needsCheck', inbox: ['manualProcess'] } as unknown as ParkingRequest;
     expect(actionRefusal(r, 'grant', {})).toBeNull();
-    const waiting = { ...r, carpool: { partners: [...r.carpool!.partners, { employeeId: 'z', confirmed: false }] } } as ParkingRequest;
+    const waiting = { ...r, inbox: ['carpoolPartner'] } as ParkingRequest;
     expect(actionRefusal(waiting, 'grant', {})).toMatch(/partners/);
   });
   it('offers in bulk only what every picked item has', () => {

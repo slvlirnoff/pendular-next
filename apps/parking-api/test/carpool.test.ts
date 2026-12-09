@@ -117,7 +117,6 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
 
       const driverGrants = (await call<Grant[]>('GET', '/api/me/grants', DRIVER)).body.filter((g) => g.requestId === r.id);
       expect(driverGrants.map((g) => [g.kind, g.crewRole, g.priceChf, g.from])).toEqual([['carpoolPermit', 'driver', 55, '2027-01-01']]);
-      expect(driverGrants[0]!.crewShares).toBeUndefined();
       const ninaGrants = (await call<Grant[]>('GET', '/api/me/grants', NINA)).body.filter((g) => g.requestId === r.id);
       expect(ninaGrants.map((g) => [g.kind, g.crewRole, g.priceChf ?? null, g.poolId ?? null])).toEqual([['carpoolPermit', 'passenger', null, null]]);
 

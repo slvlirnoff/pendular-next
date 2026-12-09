@@ -40,6 +40,7 @@ import type { EmploymentFile } from '../../packages/parking/src/fixtures.js';
 import { carpoolPlan, declaredProfiles } from './profiles.js';
 import { contextFromFixtures, evaluate, featuredFree, NOTE, runTieredRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
 import { DEFAULT_SLOT_TYPES } from '../../packages/parking/src/config.js';
+import { toMin } from '../../packages/parking/src/engine/dates.js';
 import type {
   Booking,
   CarpoolCrew,
@@ -102,7 +103,6 @@ const r5 = (x: number) => Math.round(x * 1e5) / 1e5;
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 const hhmm = (min: number) => `${pad(Math.floor((((min % 1440) + 1440) % 1440) / 60))}:${pad(Math.round(((min % 60) + 60) % 60) % 60)}`;
-const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const eid = (i: number) => `E-${pad(i, 4)}`;
 
 function km(a: LatLon, b: LatLon): number {
@@ -1309,13 +1309,12 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     return { ...(e.declared.reducedMobility ? { needs: { reducedMobility: true } } : {}), wishes: { ...(ev ? { ev: true } : {}), carParkPrefs: ['lhq-garage'] } };
   };
   for (const e of candidates) {
-    const crew = e.declared.carpoolPartnerIds?.filter((p) => !carpoolCrew.has(p));
     const createdAt = e.persona === 'reducedMobility' ? at('2026-10-28', '11:05') : at(`2026-10-${pad(1 + Math.floor(rnd() * 30))}`, '10:15');
     // A disability card: checked by the desk for the others, still to check for Marco (A2 card).
     const card = e.declared.reducedMobility
       ? [{ id: `P-card-${e.id}`, kind: 'disabilityCard' as const, fileName: 'carte_handicap.jpg', uploadedAt: createdAt, ...(e.persona === 'reducedMobility' ? {} : { checkedAt: at('2026-11-05', '09:30'), checkedBy: 'desk-mobility', ok: true }) }]
       : [];
-    const r = req({ employeeId: e.id, offerId: 'yearly-permit', status: 'submitted', createdAt, period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', roundId: round.id, declared: e.declared, ...(crew?.length ? { carpool: { partners: crew.map((p) => ({ employeeId: p, confirmed: true })) } } : {}), ...(e.declared.plates ? { plate: e.declared.plates[0] } : {}), ...needsAndWishes(e) });
+    const r = req({ employeeId: e.id, offerId: 'yearly-permit', status: 'submitted', createdAt, period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', roundId: round.id, declared: e.declared, ...(e.declared.plates ? { plate: e.declared.plates[0] } : {}), ...needsAndWishes(e) });
     r.proofs.push(...card);
     roundReqs.set(e.id, r);
   }

@@ -6,8 +6,8 @@
  * decision that used them, and the actions the offer allows. Words are translator keys;
  * sentences the API wrote come as `Localized`.
  */
-import { appealStillOpen, isAppealable, type MyRequest } from '@pareto/parking/contract';
-import { proofTimingOf, routeOf, type Grant, type Localized, type Offer, type ParkingRequest, type RequestStatus } from '@pareto/parking';
+import { appealStillOpen, type MyRequest } from '@pareto/parking/contract';
+import { appealOf, proofTimingOf, routeOf, type Grant, type Localized, type Offer, type ParkingRequest, type RequestStatus } from '@pareto/parking';
 
 export interface Line {
   key: string;
@@ -141,7 +141,7 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
       else if (q.inbox.includes('quota') && decided) main = decided;
       else {
         // Where it waits, from the same routing as the form and the confirmation (R2).
-        const route = c.offer ? routeOf(c.offer, q) : checking ? 'deskChecksFirst' : q.carpool?.partners.some((p) => !p.confirmed) ? 'partners' : 'deskReview';
+        const route = c.offer ? routeOf(c.offer, q) : checking ? 'deskChecksFirst' : q.inbox.includes('carpoolPartner') ? 'partners' : 'deskReview';
         if (route === 'partners') main = { key: 'm.rq.waitPartners' };
         else if (route === 'deskChecksFirst' || checking) main = due ? { key: 'm.rq.proofsChecking', dates: [due] } : { key: 'm.rq.proofsCheckingNoDate' };
         else main = due ? { key: 'm.rq.deskChecks', dates: [due] } : { key: 'm.rq.deskChecksNoDate' };
@@ -150,7 +150,6 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
       break;
     case 'submitted':
       if (daily) main = { key: 'm.rq.askedDay', params: { time: c.offer?.calendar.runsAt ?? '15:00' }, dates: [dayBefore(days[0]!)] };
-      else if (q.carpool?.partners.some((p) => !p.confirmed)) main = { key: 'm.rq.waitPartners' };
       else if (c.offer?.calendar.runsOn && c.offer.calendar.runsOn >= c.today) main = { key: 'm.rq.waitRound', dates: [c.offer.calendar.runsOn] };
       else main = { key: 'm.req.waiting.submitted' };
       break;
@@ -188,7 +187,7 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
   }
 
   const published = !!q.decision || !!q.placement;
-  const appealable = !!c.offer && isAppealable(c.offer);
+  const appealable = !!c.offer && appealOf(c.offer).allowed;
   // C2: an offer may close appeals some days after the decision (`appeal.withinDays`).
   const appealTimeOpen = !c.offer || appealStillOpen(c.offer, q, c.today);
   const canAppeal = (q.status === 'refused' || q.status === 'waitlisted') && !q.appeal && !daily && !isLate(q) && published && appealable && appealTimeOpen;

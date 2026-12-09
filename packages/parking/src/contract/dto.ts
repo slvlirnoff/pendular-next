@@ -380,16 +380,6 @@ export interface EligibilityCount {
 // A6 employees
 // ---------------------------------------------------------------------------------------------
 
-export interface EmployeeListQuery {
-  siteId?: SiteId;
-  segment?: Segment;
-  quality?: GeocodeQuality;
-  department?: string;
-  q?: string;
-  page?: number;
-  pageSize?: number;
-}
-
 export interface EmployeeRow {
   id: EmployeeId;
   name: string;
@@ -573,12 +563,6 @@ export interface LocationBody {
 // ---------------------------------------------------------------------------------------------
 // A7 occupancy
 // ---------------------------------------------------------------------------------------------
-
-export interface OccupancyQuery {
-  carParkId: string;
-  from: IsoDate;
-  to: IsoDate;
-}
 
 export interface OccupancyView {
   carParkId: string;
@@ -1264,12 +1248,6 @@ export interface OnboardingView {
 export interface ApiError {
   error: string;
   message: string;
-}
-
-/** Desk-wide lists that several screens filter. */
-export interface PoolTotals {
-  category: PoolCategory;
-  spaces: number;
 }
 
 export type { AddressChangeRequest, Booking, HomeAddress, Release, Tier };

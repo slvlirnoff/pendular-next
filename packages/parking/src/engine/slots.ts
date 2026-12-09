@@ -284,19 +284,9 @@ export function bump(c: Counts, segs: Seg[], n = 1): Counts {
   return c;
 }
 
-/** Whether every segment has at least one left. */
-export function fitsIn(c: Counts, segs: Seg[]): boolean {
-  return segs.every((s) => (c[s] ?? 0) > 0);
-}
-
 /** The fewest left over these segments (0 for none). */
 export function leastOf(c: Counts, segs: Seg[]): number {
   return segs.length ? Math.min(...segs.map((s) => c[s] ?? 0)) : 0;
-}
-
-/** The most over these segments (0 for none). */
-export function mostOf(c: Counts, segs: Seg[]): number {
-  return segs.length ? Math.max(...segs.map((s) => c[s] ?? 0)) : 0;
 }
 
 /** Every value at least 0. */

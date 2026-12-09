@@ -16,6 +16,7 @@
  */
 import type { CommuteRecord, EmployeeProfile } from '../../packages/parking/src/fixtures.js';
 import { pickUp } from '../../packages/parking/src/insights/carpool.js';
+import { toMin } from '../../packages/parking/src/engine/dates.js';
 import { bearing } from '../../packages/parking/src/insights/geo.js';
 import type { CarpoolProfile, Employee, EmployeeId, LatLon, Vehicle, VehicleKind } from '../../packages/parking/src/types.js';
 
@@ -45,7 +46,6 @@ function hash01(s: string): number {
   return (h >>> 0) / 4294967296;
 }
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const hhmm = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
 
 // ---------------------------------------------------------------------------------------------

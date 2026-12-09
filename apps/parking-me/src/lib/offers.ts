@@ -4,6 +4,7 @@
  */
 import { offerWindow, type CreateRequestBody, type MyOffer, type ProofInput } from '@pareto/parking/contract';
 import { itemCapOf, oneOffPeriod } from '@pareto/parking';
+import { addDays } from '@pareto/parking/dates';
 import type { DocumentKind, Grant, Localized, Offer, ProofItem, Vehicle } from '@pareto/parking';
 
 /** Where asking for an offer happens: the request form, or the book screen for days. */
@@ -102,8 +103,6 @@ export const emptyForm = (o: Offer, today: string): RequestForm => ({
 
 /** The plate a form starts with: the first declared car (K3), so nobody types it twice. */
 export const firstPlate = (vehicles: Pick<Vehicle, 'plate' | 'kind'>[]): string => vehicles.find((v) => v.kind !== 'motorbike')?.plate ?? vehicles[0]?.plate ?? '';
-
-const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 /** Offers granted at once for a period: the employee picks the start (T4). Same rule as the API. */
 export const canPickStart = (o: Offer): boolean => o.process === 'instant' && o.calendar.period === 'calendarYear';

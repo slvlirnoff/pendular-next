@@ -1,6 +1,6 @@
 import { describe as group, expect, it } from 'vitest';
 import { countPassing, describe, evaluate, exclusivityConflicts, fieldValue, shiftGap, subjectFor } from '../../src/process.js';
-import type { Grant } from '../../src/types.js';
+import type { CarpoolCrew, Grant } from '../../src/types.js';
 import { commute, CONFIG, context, employee, GROUPS, OFFERS, request } from './build.js';
 
 const offer = (id: string) => OFFERS.find((o) => o.id === id)!;
@@ -100,12 +100,12 @@ group('evaluate', () => {
 
   it('waits for carpool partners to confirm', () => {
     const c = context({ people: [{ id: 'S' }, { id: 'L' }] });
-    const r = request('S', 'carpool', { carpool: { partners: [{ employeeId: 'L', confirmed: false }] } });
-    const out = evaluate(offer('carpool').eligibility, { ...c.subject('S'), request: r });
+    const r = request('S', 'carpool');
+    const crew = (state: 'invited' | 'confirmed') => ({ passengers: [{ employeeId: 'L', state, invitedAt: '2026-12-01T00:00:00Z', invitedVia: 'match' }] }) as unknown as CarpoolCrew;
+    const out = evaluate(offer('carpool').eligibility, { ...c.subject('S'), request: r, crew: crew('invited') });
     expect(out.pass).toBe(false);
     expect(out.needsCheck).toEqual(['carpoolConfirmed']);
-    const ok = request('S', 'carpool', { carpool: { partners: [{ employeeId: 'L', confirmed: true }] } });
-    expect(evaluate(offer('carpool').eligibility, { ...c.subject('S'), request: ok }).pass).toBe(true);
+    expect(evaluate(offer('carpool').eligibility, { ...c.subject('S'), request: r, crew: crew('confirmed') }).pass).toBe(true);
   });
 
   it('handles not, between, in', () => {

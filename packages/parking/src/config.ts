@@ -217,7 +217,7 @@ export function quotaRuleOf(offer: Pick<Offer, 'id' | 'quota'>, config?: Pick<Co
   return { perMonth, perYear, overQuota: q?.overQuota === 'strict' ? 'strict' : 'deskApproval', countKey: groupId ?? offer.id, source: perMonth === null && perYear === null ? 'none' : 'offer' };
 }
 
-/** Offer types appealable when the offer does not say (matches R3's `isAppealable`). */
+/** Offer types appealable when the offer does not say. */
 const APPEALABLE_TYPES: Offer['type'][] = ['yearlyPermit', 'monthlyPermit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 
 /**

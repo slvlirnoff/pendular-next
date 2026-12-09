@@ -22,7 +22,7 @@ export type RouteKind = 'round' | 'lateWaitlist' | 'firstCome' | 'instant' | 'in
 /** Whether the desk checks an offer's documents before granting, or spot-checks them after (`Offer.proofTiming`, X0). */
 export type ProofTiming = NonNullable<Offer['proofTiming']>;
 
-type RouteState = Pick<ParkingRequest, 'status' | 'inbox'> & Partial<Pick<ParkingRequest, 'late' | 'carpool' | 'roundId' | 'crewId'>>;
+type RouteState = Pick<ParkingRequest, 'status' | 'inbox'> & Partial<Pick<ParkingRequest, 'late' | 'roundId' | 'crewId'>>;
 
 /**
  * Where a request for this offer goes. Without a request: what the form promises. With one: where
@@ -30,8 +30,8 @@ type RouteState = Pick<ParkingRequest, 'status' | 'inbox'> & Partial<Pick<Parkin
  */
 export function routeOf(offer: Pick<Offer, 'type' | 'process' | 'documents' | 'proofTiming'>, r?: RouteState): RouteKind {
   if (r) {
-    // A K2 crew request waits on its crew (inbox carpoolPartner); old T3 partners only count without one.
-    if (r.inbox.includes('carpoolPartner') || (!r.crewId && r.carpool?.partners.some((p) => !p.confirmed && !p.declinedAt))) return 'partners';
+    // A K2 crew request waits on its crew (inbox carpoolPartner).
+    if (r.inbox.includes('carpoolPartner')) return 'partners';
     if (offer.process !== 'tieredRound' && (r.inbox.includes('proofToCheck') || r.inbox.includes('addressFailed'))) return 'deskChecksFirst';
     if (r.inbox.includes('manualProcess')) return 'deskReview';
     if (r.late) return 'lateWaitlist';

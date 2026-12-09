@@ -230,5 +230,3 @@ export function writeXlsx(sheets: Sheet[], meta: { title?: string; creator?: str
   });
   return zipSync(files, { level: 6, mtime: new Date('2026-01-01T00:00:00Z') });
 }
-
-export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

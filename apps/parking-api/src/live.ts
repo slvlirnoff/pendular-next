@@ -15,6 +15,7 @@ import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteMode, CommuteRecord, ModeFigures } from '@pareto/parking/fixtures';
 import type { Employee, LatLon, Site } from '@pareto/parking/types';
+import { toMin } from '@pareto/parking/dates';
 import { type CommuteSource, type Geocoder, SourceUnavailable, km } from './sources.js';
 
 export type FetchFn = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }>;
@@ -30,7 +31,6 @@ export interface LiveOptions {
 /** Pareto adds a search for a space near the site; a driver here parks in the company car park. */
 export const OWN_SPACE_MIN = 3;
 
-const toMin = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const hhmm = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
 const r1 = (x: number): number => Math.round(x * 10) / 10;
 

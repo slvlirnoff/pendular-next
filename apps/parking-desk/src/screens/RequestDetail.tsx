@@ -48,7 +48,7 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
   const roundName = roundRow ? l(roundRow.name) : r.roundId;
   const inOpenRound = !!roundRow && roundRow.status !== 'published';
   const cards: Record<CardId, ReactNode> = {
-    proofs: <Declared key="proofs" d={d} names={names} />,
+    proofs: <Declared key="proofs" d={d} />,
     appeal: r.appeal ? (
       <section key="appeal" className="pd-card">
         <h2 style={{ marginBottom: 8 }}>{t('d.request.appeal')}</h2>
@@ -215,7 +215,7 @@ function ProofList({ proofs }: { proofs: Proof[] }) {
   );
 }
 
-function Declared({ d, names }: { d: Detail; names: Record<string, string> }) {
+function Declared({ d }: { d: Detail }) {
   const { t, lang } = useI18n();
   const r = d.request;
   const dec = { ...d.employee.declared, ...r.declared };
@@ -223,7 +223,6 @@ function Declared({ d, names }: { d: Detail; names: Record<string, string> }) {
   if (dec.reducedMobility !== undefined) rows.push([t('d.request.reducedMobility'), dec.reducedMobility ? t('d.yes') : t('d.no')]);
   if (dec.dependants !== undefined) rows.push([t('d.request.dependants'), String(dec.dependants)]);
   if (dec.businessCarUse !== undefined) rows.push([t('d.request.businessCar'), dec.businessCarUse ? t('d.yes') : t('d.no')]);
-  if (r.carpool) rows.push([t('d.request.partners'), r.carpool.partners.map((p) => `${names[p.employeeId] ?? p.employeeId} ${p.confirmed ? '✓' : `(${t('d.request.notConfirmed')})`}`).join(', ')]);
   const readOnly = useReadOnly();
   if (rows.length === 0 && r.proofs.length === 0 && !r.appeal?.proofs.length) return null;
   return (

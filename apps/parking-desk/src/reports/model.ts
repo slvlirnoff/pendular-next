@@ -4,6 +4,7 @@
  * apps/parking-desk/test/reports.test.ts.
  */
 import { fmtDecimal, spanOf } from '@pareto/parking';
+import { addDays, toMin } from '@pareto/parking/dates';
 import type { OccupancyCell } from '@pareto/parking';
 import type { SplitPart } from '@pareto/parking/contract';
 import type { HectaresFile } from '@pareto/parking/fixtures';
@@ -152,8 +153,6 @@ export function cellsForSlot(cells: OccupancyCell[], slot: { from: string; to: s
   return best.size ? [...best.values()] : cellsForPart(cells, 'full');
 }
 
-const toMin = (c: string) => Number(c.slice(0, 2)) * 60 + Number(c.slice(3, 5));
-
 export function summarize(cells: OccupancyCell[], parts: OccupancyCell['part'][] = ['full']): OccupancySummary {
   const byDay = new Map<string, { used: number; cap: number; released: number }>();
   for (const c of cells) {
@@ -188,11 +187,7 @@ export function mondayOf(iso: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function addDays(iso: string, n: number): string {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
+export { addDays };
 
 export function addMonths(month: string, n: number): string {
   const [y, m] = month.split('-').map(Number) as [number, number];

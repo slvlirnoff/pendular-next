@@ -258,11 +258,6 @@ export function featuredBookingMark(f: SpaceFeature): string {
   return `~${f}`;
 }
 
-/** Release ids of featured permits (their spaces go to people with the need first). */
-export function featuredReleaseIds(ctx: ProcessContext, carParkIds: CarParkId[], date: IsoDate): Set<string> {
-  return new Set(featuredFree(ctx, carParkIds, date).flatMap((f) => f.releaseIds));
-}
-
 // --- Daily round: other spaces nobody holds that day ------------------------------------------------
 
 /** Standard spaces of a yearly or carpool pool nobody holds or booked on a day, per time segment (T6). */

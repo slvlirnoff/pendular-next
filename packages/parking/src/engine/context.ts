@@ -34,7 +34,7 @@ export interface RuleSubject {
    * not checked yet and does not count (it sends the request to the desk). `subjectFor` fills it.
    */
   checked: Partial<Record<RuleField, boolean>>;
-  /** The request being decided, when there is one: its declared fields and carpool partners count. */
+  /** The request being decided, when there is one: its declared fields count. */
   request?: ParkingRequest;
   /** The carpool crew of the request being decided (K2): its riding passengers count for `carpoolConfirmed`. */
   crew?: CarpoolCrew;

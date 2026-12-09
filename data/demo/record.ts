@@ -32,6 +32,7 @@ import { decodeEvent } from '../../packages/reach/src/wire.js';
 import { UNREACHED, type Field } from '../../packages/reach/src/types.js';
 import type { CommuteMode, CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, HectaresFile, ModeFigures, ParetoFile, TripFile } from '../../packages/parking/src/fixtures.js';
 import { DEMO_DATES } from '../../packages/parking/src/fixtures.js';
+import { toMin } from '../../packages/parking/src/engine/dates.js';
 import { withTripSpans } from '../../packages/parking/src/trips.js';
 import { PT_WINDOW_MIN, ptWindowOf } from '../../packages/parking/src/ptFrequency.js';
 import type { Employee, LatLon } from '../../packages/parking/src/types.js';
@@ -53,7 +54,6 @@ const company = JSON.parse(readFileSync(resolve(HERE, 'company.json'), 'utf8')) 
 const staff = JSON.parse(readFileSync(resolve(HERE, 'employees.json'), 'utf8')) as EmployeesFile;
 const siteOf = new Map(company.sites.map((s) => [s.id, s]));
 
-const toMin = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const hhmm = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
 const r1 = (x: number): number => Math.round(x * 10) / 10;
 const km = (a: LatLon, b: LatLon): number => Math.hypot((a.lat - b.lat) * 111.2, (a.lon - b.lon) * 111.2 * Math.cos((a.lat * Math.PI) / 180));

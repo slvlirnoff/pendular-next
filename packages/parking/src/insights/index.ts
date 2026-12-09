@@ -81,12 +81,6 @@ export function insightsView(siteId: SiteId, input: InsightsInput, opts: { withI
   };
 }
 
-/** Mean PT/car ratio per site (spec, "Other metrics on the screen"). */
-export function ptCarRatioBySite(input: InsightsInput): { siteId: SiteId; ratio: number; people: number }[] {
-  const ctx = buildContext(input);
-  return ratioBy(ctx.people, (p) => p.employee.siteId, ctx.minGroup).map((x) => ({ siteId: x.key, ratio: x.ratio, people: x.people }));
-}
-
 /** Allocated, modelled, declared (and observed) split; the gap; realistic potential; extrapolation. */
 export function modalSplit(
   input: InsightsInput,
