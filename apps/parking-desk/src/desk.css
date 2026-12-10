@@ -124,3 +124,54 @@ textarea:disabled, input:disabled, select:disabled { background: var(--bg-alt); 
 /* N0: the desk's screen head without the screen id, and the sticky bar at the bottom of the main column. */
 .desk-main > .pd-screenhead h1 { font-size: 24px; }
 .desk-main > .pd-sticky-actions { margin: 0 -32px -28px; padding: 12px 32px; box-shadow: 0 -4px 12px rgb(15 23 42 / 0.05); }
+
+/* N1: grouped, folded menu; user switch, clock and language in the top bar. */
+.desk-nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+.desk-nav a { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dk-nav-group { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.dk-nav-head { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; font: inherit; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-subtle, var(--text-muted)); padding: 6px 12px; border-radius: var(--r-md); cursor: pointer; text-align: left; }
+.dk-nav-head:hover:not(:disabled) { background: var(--bg-alt); color: var(--text); }
+.dk-nav-head:disabled { cursor: default; opacity: 1; }
+.dk-nav-caret { width: 10px; font-size: 10px; }
+.dk-nav-head .dk-nav-n { margin-left: auto; }
+.dk-nav-items a { padding-left: 28px; }
+.dk-nav-n { min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--signal-tint); color: var(--signal); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.dk-topbar { flex-wrap: wrap; }
+.dk-topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+/* One control height in the top bar (search, Log, clock, user switch). */
+.dk-topbar .dk-search-input, .dk-topbar .pd-btn, .dk-top-control { height: 36px; min-height: 36px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; font-size: 13px; }
+.dk-topbar .pd-btn { display: inline-flex; align-items: center; white-space: nowrap; }
+.dk-topbar select.dk-top-control { max-width: 240px; }
+.dk-menu-pop-right { left: auto; right: 0; }
+.dk-clock .dk-menu-pop { gap: 2px; }
+
+/* N2: inbox */
+.dk-nowrap { white-space: nowrap; }
+.dk-person-link { color: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 2px; }
+.dk-person-link:hover { color: var(--accent); text-decoration-color: currentColor; }
+.dk-rowlinks { display: flex; flex-direction: column; }
+.dk-rowlink { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--border); color: inherit; text-decoration: none; }
+.dk-rowlink:hover { background: var(--bg-alt); }
+.dk-rowlink-text { flex: 1; min-width: 0; font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-screenhead .dk-facts a { color: var(--text-muted); }
+.pd-screenhead .dk-facts a:hover { color: var(--accent); }
+
+/* N2: request page. Decision buttons in one even grid (same size, captions under, no wrap). */
+.dk-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 12px; align-items: start; }
+.dk-action { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dk-action > .pd-btn { width: 100%; min-height: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; justify-content: center; }
+.dk-action > .pd-select { width: 100%; min-height: 36px; }
+.dk-action-hint { font-size: 12px; line-height: 1.35; }
+.dk-task-split { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+.dk-task-plain, .dk-task-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dk-task-proof .dk-proof-frame { height: 380px; }
+.dk-task-proof .dk-proof-body { flex-direction: column; }
+.dk-task-proof .dk-proof-facts { flex: 1 1 auto; }
+@media (max-width: 1100px) { .dk-task-split { grid-template-columns: 1fr; } }
+.dk-this-req { background: var(--accent-tint); border-radius: var(--r-md); padding: 4px 6px; }
+.dk-topbar { flex-wrap: nowrap; }
+.dk-topbar .dk-search { flex: 1 1 240px; max-width: 520px; min-width: 180px; }
+.dk-topbar-right { flex: none; }
+.dk-topbar select.dk-top-control { max-width: 210px; }
+.dk-task-proof .dk-proof-frame, .dk-task-proof .dk-proof-empty { flex: none; width: 100%; min-width: 0; box-sizing: border-box; }
+.dk-person-list > li > span:first-child { flex: 1 1 auto; min-width: 0; }

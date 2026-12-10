@@ -338,7 +338,7 @@ function Messages({ draft, setDraft, v, readOnly }: { draft: RoundCampaign; setD
 }
 
 /** The e-mails the tool wrote (the demo sends nothing): newest first, one opens to its text. */
-export function Outbox({ roundId, employeeId, title, bare }: { roundId?: string; employeeId?: string; title?: string; bare?: boolean }) {
+export function Outbox({ roundId, employeeId, title, bare, hideNote }: { roundId?: string; employeeId?: string; title?: string; bare?: boolean; hideNote?: boolean }) {
   const { t, lang } = useI18n();
   const res = useRoute('GET /api/desk/outbox', {
     query: {
@@ -350,7 +350,7 @@ export function Outbox({ roundId, employeeId, title, bare }: { roundId?: string;
   return (
     <section className={bare ? undefined : 'pd-card'} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {bare ? null : <h2 style={{ margin: 0 }}>{title ?? t('d.outbox.title')}</h2>}
-      <span className="pd-k">{t('d.outbox.demo')}</span>
+      {hideNote ? null : <span className="pd-k">{t('d.outbox.demo')}</span>}
       <Show res={res}>
         {(mails: OutboxEmail[]) =>
           mails.length ? (
@@ -404,25 +404,5 @@ export function Outbox({ roundId, employeeId, title, bare }: { roundId?: string;
         }
       </Show>
     </section>
-  );
-}
-
-/** P5: every e-mail the tool wrote, for the desk (menu "E-mails"). */
-export function OutboxScreen() {
-  const { t } = useI18n();
-  const [who, setWho] = useState('');
-  const id = /^E-\d+$/i.test(who.trim()) ? who.trim().toUpperCase() : undefined;
-  return (
-    <>
-      <header style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span className="pd-k">{t('d.outbox.sub')}</span>
-        <h1>{t('d.outbox.title')}</h1>
-      </header>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <span>{t('d.outbox.filter')}</span>
-        <input className="dk-input" value={who} placeholder="E-0004" onChange={(e) => setWho(e.target.value)} style={{ width: 140 }} />
-      </label>
-      <Outbox {...(id ? { employeeId: id } : {})} />
-    </>
   );
 }

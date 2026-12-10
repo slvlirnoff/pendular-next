@@ -81,7 +81,7 @@ function blankOffer(siteIds: string[]): Omit<Offer, 'id'> {
     calendar: { period: 'day' },
     documents: [],
     declaredFields: [],
-    active: false,
+    active: true, // U9: a new offer is open; the desk closes it on purpose.
   };
 }
 
@@ -134,8 +134,11 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
   };
   const group = v.exclusivityGroups.find((g) => g.id === o.exclusivityGroupId);
   const parks = company?.carParks.filter((c) => o.siteIds.includes(c.siteId)) ?? [];
+  // U9: a subsidy or budget offer needs its amount before it can be saved.
+  const amountMissing = (o.type === 'ptSubsidy' || o.type === 'bikeSubsidy' || o.type === 'mobilityBudget') && !(o.subsidy?.fixedChf || o.subsidy?.pct || o.subsidy?.capChf);
   const save = async () => {
     const { id, ...body } = o;
+    if (amountMissing) return;
     if (id && usage.r > 0 && !inPlaceOnly(changes)) {
       // U8: the first day of the new version has no default; the desk picks it.
       setAsking('');
@@ -411,8 +414,8 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
             </section>
           ) : null}
           {/* N4a: Save stays in view (it sat 2.5 screens down). */}
-          <StickyActions note={saved ? <span role="status">{saved}</span> : changes.length || !offer ? t('d.b4.offer.unsaved') : null}>
-            <button type="submit" className="pd-btn pri" disabled={busy || !o.name.fr || asking !== null}>
+          <StickyActions note={amountMissing ? <span className="pd-error">{t('d.b4.offer.needAmount')}</span> : saved ? <span role="status">{saved}</span> : changes.length || !offer ? t('d.b4.offer.unsaved') : null}>
+            <button type="submit" className="pd-btn pri" disabled={busy || !o.name.fr || asking !== null || amountMissing}>
               {t('d.save')}
             </button>
           </StickyActions>
@@ -610,7 +613,7 @@ export function offerLine(
   let price = '';
   if (o.subsidy && (o.type === 'ptSubsidy' || o.type === 'bikeSubsidy' || o.type === 'mobilityBudget')) {
     const per = t(`d.per.${o.subsidy.per}`);
-    price = o.subsidy.fixedChf ? t('d.b4.offer.fixed', { chf: fmtChf(o.subsidy.fixedChf), per }) : o.subsidy.pct ? t(o.subsidy.capChf ? 'd.b4.offer.pctCap' : 'd.b4.offer.pct', { pct: o.subsidy.pct, cap: fmtChf(o.subsidy.capChf ?? 0), per }) : t('d.b4.offer.noAmount');
+    price = o.subsidy.fixedChf ? t('d.b4.offer.fixed', { chf: fmtChf(o.subsidy.fixedChf), per }) : o.subsidy.pct ? t(o.subsidy.capChf ? 'd.b4.offer.pctCap' : 'd.b4.offer.pct', { pct: o.subsidy.pct, cap: fmtChf(o.subsidy.capChf ?? 0), per }) : o.subsidy.capChf ? t('d.b4.offer.cap', { cap: fmtChf(o.subsidy.capChf), per }) : t('d.b4.offer.noAmount');
   } else if (o.price) {
     const unit = t(`d.unit.${o.price.unit}`);
     const chosen = parks.filter((c) => o.carParkIds.includes(c.id));

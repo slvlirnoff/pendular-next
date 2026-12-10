@@ -2391,13 +2391,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
 
     // T16: company onboarding, with the API's checks (onboarding.ts).
     'GET /api/onboarding': () =>
-      onboardingReview({ company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools, offers: company.offers, exclusivityGroups: company.exclusivityGroups, roundPolicies: company.roundPolicies, rounds: state.rounds, employees: employees.map((e) => ({ siteId: e.siteId, geocoded: e.home.quality === 'exact' || e.home.quality === 'street' })) }),
+      onboardingReview({ company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools, offers: company.offers, exclusivityGroups: company.exclusivityGroups, roundPolicies: company.roundPolicies, rounds: state.rounds, deskUsers: company.deskUsers, today: today(), employees: employees.map((e) => ({ siteId: e.siteId, geocoded: e.home.quality === 'exact' || e.home.quality === 'street' })) }),
     'POST /api/demo/blank': (c) => {
       const name = typeof c.body?.name === 'string' ? c.body.name.trim() : '';
       if (!name) bad(['name is required']);
       const id = c.body?.id || slugOf(name, 'company');
       bad([idProblem(id, () => false)]);
-      company = { ...company, company: blankCompany(name, id), sites: [], carParks: [], pools: [], offers: [], exclusivityGroups: [], roundPolicies: [], savedRules: [] };
+      company = { ...company, company: blankCompany(name, id), sites: [], carParks: [], pools: [], offers: [], exclusivityGroups: [], roundPolicies: [], savedRules: [], deskUsers: company.deskUsers.filter((u) => u.id === c.user) };
       offerById.clear();
       employees.length = 0;
       empById.clear();

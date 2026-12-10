@@ -47,7 +47,7 @@ function weekdays(from: IsoDate, to: IsoDate): IsoDate[] {
 const toLocalInput = (iso: string) => iso.slice(0, 16);
 
 /** One line of the checks, in the desk's words. */
-function CheckLine({ line, offerName, carParkName }: { line: TextRef; offerName: (id: string) => string; carParkName: (id: string) => string }) {
+export function CheckLine({ line, offerName, carParkName }: { line: TextRef; offerName: (id: string) => string; carParkName: (id: string) => string }) {
   const { t, lang } = useI18n();
   const p = line.params ?? {};
   if (line.key === 'check.rule') return <li>{String(p[lang] ?? p.fr ?? '')}</li>;
@@ -72,7 +72,8 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
 
   const [who, setWho] = useState(employeeId ?? '');
   const [find, setFind] = useState('');
-  const [channel, setChannel] = useState<ContactChannel>('phone');
+  // 'none': the desk acts on its own (a check, a decision), no call or e-mail behind it.
+  const [channel, setChannel] = useState<ContactChannel | 'none'>('phone');
   const [direction, setDirection] = useState<'in' | 'out'>('in');
   const [at, setAt] = useState('');
   const [summary, setSummary] = useState('');
@@ -110,6 +111,7 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
   const [carParkId, setCarParkId] = useState('');
   const [feature, setFeature] = useState<SpaceFeature | ''>('');
   const [visitor, setVisitor] = useState('');
+  const [plate, setPlate] = useState('');
   const carParks = company?.carParks ?? [];
   const parksFor = turn === 'request' ? (offer?.carParkIds ?? []) : carParks.filter((c) => !emp || c.siteId === emp.siteId).map((c) => c.id);
   const park = parksFor.includes(carParkId) ? carParkId : (parksFor.find((id) => carParks.find((c) => c.id === id)?.siteId === emp?.siteId) ?? parksFor[0] ?? '');
@@ -156,10 +158,12 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
 
   const save = async (decide: boolean) => {
     setError(null);
-    if (!who || !summary.trim()) return setError(t('d.p2.needed'));
+    if (!who) return setError(t('d.p2.needed'));
+    if (channel === 'none' && turn === 'note') return setError(t('d.p2.needed'));
+    if (channel !== 'none' && !summary.trim()) return setError(t('d.p2.needed'));
     const offset = clock.state === 'ok' ? clock.data.now.slice(19) || '+01:00' : '+01:00';
-    const body: ContactBody = { employeeId: who, channel, direction, summary: summary.trim(), ...(at ? { at: `${at}:00${offset}` } : {}), ...(files.length ? { files } : {}), ...(followUp ? { followUpOn: followUp } : {}) };
-    const contact = await run('POST /api/desk/contacts', { body }, { refresh: false });
+    const body: Omit<ContactBody, 'channel'> = { employeeId: who, direction, summary: summary.trim(), ...(at ? { at: `${at}:00${offset}` } : {}), ...(files.length ? { files } : {}), ...(followUp ? { followUpOn: followUp } : {}) };
+    const contact = channel === 'none' ? { id: undefined } : await run('POST /api/desk/contacts', { body: { ...body, channel } }, { refresh: false });
     if (!contact) return;
     const params = { id: who };
     const done = (requestId?: string) => {
@@ -169,17 +173,17 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
     };
     if (turn === 'note') return done();
     if (turn === 'request' && offer) {
-      const r = await run('POST /api/desk/people/:id/requests', { params, body: { offerId: offer.id, contactId: contact.id, ...(offer.type === 'occasional' ? { dates: weekdays(start, end) } : { period: { from: start, to: end } }), ...(park ? { carParkId: park } : {}), ...(feature === 'accessible' ? { needs: { reducedMobility: true } } : feature === 'ev' ? { wishes: { ev: true } } : {}) } });
+      const r = await run('POST /api/desk/people/:id/requests', { params, body: { offerId: offer.id, ...(contact.id ? { contactId: contact.id } : {}), ...(offer.type === 'occasional' ? { dates: weekdays(start, end) } : { period: { from: start, to: end } }), ...(park ? { carParkId: park } : {}), ...(feature === 'accessible' ? { needs: { reducedMobility: true } } : feature === 'ev' ? { wishes: { ev: true } } : {}) } });
       if (r) done(decide ? r.id : undefined);
       return;
     }
     if (turn === 'release') {
-      if (await run('POST /api/desk/people/:id/releases', { params, body: { dates: weekdays(start, end), contactId: contact.id } })) done();
+      if (await run('POST /api/desk/people/:id/releases', { params, body: { dates: weekdays(start, end), ...(contact.id ? { contactId: contact.id } : {}) } })) done();
       return;
     }
     if (turn === 'book' || turn === 'visitor') {
       if (turn === 'visitor' && !visitor.trim()) return setError(t('d.p2.visitorNeeded'));
-      if (await run('POST /api/desk/people/:id/bookings', { params, body: { carParkId: park, dates: weekdays(start, end), contactId: contact.id, ...(turn === 'visitor' ? { visitor: visitor.trim() } : {}) } })) done();
+      if (await run('POST /api/desk/people/:id/bookings', { params, body: { carParkId: park, dates: weekdays(start, end), ...(contact.id ? { contactId: contact.id } : {}), ...(turn === 'visitor' ? { visitor: visitor.trim(), ...(plate.trim() ? { plate: plate.trim() } : {}) } : {}) } })) done();
     }
   };
 
@@ -198,7 +202,7 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
         </div>
 
         {!employeeId ? (
-          <label className="dk-field">
+          <div className="dk-field" role="group" aria-label={t('d.p2.who')}>
             <span className="pd-k">{t('d.p2.who')}</span>
             {who ? (
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -209,7 +213,19 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
               </span>
             ) : (
               <>
-                <input className="dk-input" autoFocus value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('d.p2.whoHint')} />
+                <input
+                  className="dk-input"
+                  autoFocus
+                  value={find}
+                  onChange={(e) => setFind(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && matches[0]) {
+                      e.preventDefault();
+                      setWho(matches[0][0]);
+                    }
+                  }}
+                  placeholder={t('d.p2.whoHint')}
+                />
                 {matches.length ? (
                   <span style={{ display: 'flex', flexDirection: 'column' }}>
                     {matches.map(([id, n]) => (
@@ -221,7 +237,7 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
                 ) : null}
               </>
             )}
-          </label>
+          </div>
         ) : null}
 
         <div className="dk-grid2">
@@ -233,8 +249,11 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
                   {t(`d.p2.ch.${c}`)}
                 </button>
               ))}
+              <button type="button" className="dk-chip" aria-pressed={channel === 'none'} onClick={() => (setChannel('none'), turn === 'note' && setTurn('request'))}>
+                {t('d.b3.ch.none')}
+              </button>
             </span>
-            <span style={{ display: 'flex', gap: 6 }}>
+            <span style={{ display: 'flex', gap: 6 }} hidden={channel === 'none'}>
               {(['in', 'out'] as const).map((d) => (
                 <button key={d} type="button" className="dk-chip" aria-pressed={direction === d} onClick={() => setDirection(d)}>
                   {t(`d.p2.dir.${d}`)}
@@ -242,18 +261,18 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
               ))}
             </span>
           </fieldset>
-          <label className="dk-field">
+          <label className="dk-field" hidden={channel === 'none'}>
             <span className="pd-k">{direction === 'in' ? t('d.p2.received') : t('d.p2.sent')}</span>
             <DateTimeField className="dk-input" value={at} onChange={(e) => setAt(e.target.value)} />
           </label>
         </div>
 
-        <label className="dk-field">
+        <label className="dk-field" hidden={channel === 'none'}>
           <span className="pd-k">{t('d.p2.summary')}</span>
           <textarea className="dk-input" rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder={t('d.p2.summaryHint')} />
         </label>
 
-        <div className="dk-grid2">
+        <div className="dk-grid2" hidden={channel === 'none'}>
           <div className="dk-field">
             <span className="pd-k">{t('d.p2.files')}</span>
             {files.map((f) => (
@@ -277,7 +296,7 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
         <fieldset className="dk-fieldset">
           <legend className="pd-k">{t('d.p2.turn')}</legend>
           <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {TURNS.map((x) => (
+            {TURNS.filter((x) => channel !== 'none' || x !== 'note').map((x) => (
               <button key={x} type="button" className="dk-chip" aria-pressed={turn === x} onClick={() => setTurn(x)}>
                 {t(`d.p2.turn.${x}`, { name: emp?.firstName ?? '' })}
               </button>
@@ -334,6 +353,12 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
                 <label className="dk-field">
                   <span className="pd-k">{t('d.p2.visitor')}</span>
                   <input className="dk-input" value={visitor} onChange={(e) => setVisitor(e.target.value)} maxLength={80} />
+                </label>
+              ) : null}
+              {turn === 'visitor' ? (
+                <label className="dk-field">
+                  <span className="pd-k">{t('d.b4.visitorPlate')}</span>
+                  <input className="dk-input" value={plate} placeholder="VD 123 456" onChange={(e) => setPlate(e.target.value)} maxLength={20} style={{ width: 140 }} />
                 </label>
               ) : null}
             </div>

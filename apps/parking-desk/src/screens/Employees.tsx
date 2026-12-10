@@ -1,15 +1,14 @@
-import { CrewOfPerson } from '../components/CrewCard.js';
 import { useEffect, useRef, useState } from 'react';
 import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
 import { addressOfLabel, type AddressText, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
-import { DataAge, formatChf, href, ScreenHead, Show, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { DataAge, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { useAction, useCompany, useReadOnly, useRoWhy, useStaff } from '../lib/data.js';
+import { PersonName } from '../components/InboxM5.js';
 import { fmtDate, fmtNum } from '../lib/format.js';
 import { columnFromHr, guessColumn, NEEDED_COLUMNS, uploadLines } from '../lib/upload.js';
 import { companyConfigOf, fmtRatio } from '@pareto/parking';
-import { PtConnections } from '../components/PtConnections.js';
 
 const QUALITIES: GeocodeQuality[] = ['exact', 'street', 'locality', 'failed'];
 const QUALITY_COLOUR: Record<GeocodeQuality, string> = { exact: 'var(--accent)', street: 'var(--seq-2, #7CA3D6)', locality: 'var(--signal)', failed: '#C98A62' };
@@ -17,41 +16,52 @@ const SEGMENTS: Segment[] = ['goodPt', 'cycling', 'noAlternative'];
 const COLUMNS: UploadColumn[] = ['id', 'firstName', 'lastName', 'email', 'language', 'site', 'department', 'costCentre', 'address', 'postcode', 'town', 'contractPct', 'grade', 'hiredOn', 'leavesOn', 'shift', 'workdays', 'start', 'end', 'onCall', 'shiftWork', 'companyCar', 'reducedMobility', 'ignore'];
 const PAGE = 25;
 
-/** A6: the staff list: upload and map columns, geocoding quality, the addresses to fix, segments. */
-export function Employees() {
+/** A6: the staff list, with tabs Staff / Addresses to fix / Upload (N5). A name opens the person page. */
+export function Employees({ tab }: { tab?: string }) {
   const { t, lang } = useI18n();
   const all = useRoute('GET /api/employees', { query: { pageSize: 1 } });
   const queue = useRoute('GET /api/geocode/queue', {});
   const readOnly = useReadOnly();
-  const [upload, setUpload] = useState(false);
+  const view = tab === 'addresses' || tab === 'upload' ? tab : 'staff';
   return (
     <>
-      <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <ScreenHead id="A6" title={t('d.employees.title')} sub={all.state === 'ok' ? t('d.employees.sub', { n: fmtNum(all.data.total, lang) }) : undefined} />
-        {readOnly ? (
-          <span className="pd-k">{t('d.ro.employees')}</span>
-        ) : (
-          <button type="button" className="pd-btn pri" aria-expanded={upload} onClick={() => setUpload(!upload)}>
-            {t('d.employees.upload')}
-          </button>
-        )}
-      </header>
-      <section className="pd-card dk-steps" aria-label={t('d.employees.steps')}>
-        {[1, 2, 3, 4].map((n) => (
-          <div key={n}>
-            <span className="dk-num-badge">{n}</span>
-            <span>
-              <b>{t(`d.employees.step${n}`)}</b> <span className="pd-k">{t(`d.employees.step${n}d`)}</span>
-            </span>
-          </div>
-        ))}
-      </section>
-      {upload ? <Upload onClose={() => setUpload(false)} /> : null}
-      <div className="dk-split">
-        <Show res={all}>{(l) => <Quality l={l} />}</Show>
-        <Show res={queue}>{(q) => <FixQueue q={q} readOnly={readOnly} />}</Show>
-      </div>
-      <StaffTable />
+      <ScreenHead
+        id="A6"
+        title={t('d.employees.title')}
+        sub={all.state === 'ok' ? t('d.employees.sub', { n: fmtNum(all.data.total, lang) }) : undefined}
+        actions={readOnly ? <span className="pd-k">{t('d.ro.employees')}</span> : null}
+      />
+      <Tabs
+        label={t('d.employees.title')}
+        value={view}
+        items={[
+          { id: 'staff', label: t('d.employees.staff'), href: href('employees') },
+          { id: 'addresses', label: t('d.b3.emp.addresses'), href: href('employees', 'addresses'), ...(queue.state === 'ok' ? { count: queue.data.length } : {}) },
+          ...(readOnly ? [] : [{ id: 'upload', label: t('d.b3.emp.upload'), href: href('employees', 'upload') }]),
+        ]}
+      />
+      {view === 'upload' ? (
+        <>
+          <section className="pd-card dk-steps" aria-label={t('d.employees.steps')}>
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n}>
+                <span className="dk-num-badge">{n}</span>
+                <span>
+                  <b>{t(`d.employees.step${n}`)}</b> <span className="pd-k">{t(`d.employees.step${n}d`)}</span>
+                </span>
+              </div>
+            ))}
+          </section>
+          <Upload onClose={() => (location.hash = href('employees').slice(1))} />
+        </>
+      ) : null}
+      {view === 'addresses' ? (
+        <div className="dk-split">
+          <Show res={all}>{(l) => <Quality l={l} />}</Show>
+          <Show res={queue}>{(q) => <FixQueue q={q} readOnly={readOnly} />}</Show>
+        </div>
+      ) : null}
+      {view === 'staff' ? <StaffTable /> : null}
     </>
   );
 }
@@ -59,7 +69,6 @@ export function Employees() {
 function Quality({ l }: { l: EmployeeList }) {
   const { t, lang } = useI18n();
   const total = Math.max(1, QUALITIES.reduce((a, q) => a + l.byQuality[q], 0));
-  const segTotal = SEGMENTS.reduce((a, s) => a + l.bySegment[s], 0);
   return (
     <section className="pd-card" style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 10 }}>
       <h2>{t('d.employees.quality')}</h2>
@@ -76,14 +85,6 @@ function Quality({ l }: { l: EmployeeList }) {
       <span className="pd-k">
         {t('d.employees.chain')}
       </span>
-      <h2 style={{ marginTop: 6 }}>{t('d.employees.segments')}</h2>
-      <div className="dk-dl">
-        {SEGMENTS.map((s) => (
-          <Pair key={s} k={<><span className="dk-swatch" style={{ background: `var(--seg-${s})` }} /> {t(`d.segmentLong.${s}`)}</>} v={<b>{fmtNum(l.bySegment[s], lang)}</b>} />
-        ))}
-        {l.total - segTotal > 0 ? <Pair k={t('d.employees.noCommute')} v={<b>{fmtNum(l.total - segTotal, lang)}</b>} /> : null}
-      </div>
-      <span className="pd-k">{t('d.employees.prismNote')}</span>
     </section>
   );
 }
@@ -408,7 +409,7 @@ function EmploymentPill({ e, today }: { e: EmployeeRow['employment']; today: str
 }
 
 /** T13: the desk sets the last working day HR gave, after seeing what it changes. */
-function LeavePanel({ id, current }: { id: string; current?: string }) {
+export function LeavePanel({ id, current }: { id: string; current?: string }) {
   const { t, lang } = useI18n();
   const readOnly = useReadOnly();
   const roWhy = useRoWhy();
@@ -489,7 +490,6 @@ function StaffTable() {
       listRef.current?.scrollIntoView({ block: 'start' });
     }
   }, [res.state]);
-  const [open, setOpen] = useState<string | null>(null);
   const site = (id: string) => company?.sites.find((s) => s.id === id)?.name ?? id;
   return (
     <section ref={listRef} className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-labelledby="staff">
@@ -553,14 +553,11 @@ function StaffTable() {
                 </thead>
                 <tbody>
                   {l.rows.map((r) => (
-                    <FragmentRow key={r.id} open={open === r.id} id={r.id}>
-                      <tr>
-                        <td>
-                          <button type="button" className="dk-link-btn" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
-                            {r.name}
-                          </button>
+                      <tr key={r.id}>
+                        <td className="dk-nowrap">
+                          <PersonName id={r.id} name={r.name} />
                           <div className="pd-k">
-                            {r.id} · <a href={href('people', r.id)}>{t('d.person.openPage')}</a> <EmploymentPill e={r.employment} today={today} />
+                            {r.id} <EmploymentPill e={r.employment} today={today} />
                           </div>
                         </td>
                         <td>
@@ -581,7 +578,6 @@ function StaffTable() {
                         <td>{r.segment ? <span style={{ color: `var(--seg-${r.segment})`, fontWeight: 600 }}>{t(`d.segment.${r.segment}`)}</span> : '–'}</td>
                         <td>{r.holds.map((h) => t(`d.grant.${h}`)).join(', ') || '–'}</td>
                       </tr>
-                    </FragmentRow>
                   ))}
                 </tbody>
               </table>
@@ -603,122 +599,5 @@ function StaffTable() {
         )}
       </Show>
     </section>
-  );
-}
-
-function FragmentRow({ open, id, children }: { open: boolean; id: string; children: React.ReactNode }) {
-  return (
-    <>
-      {children}
-      {open ? (
-        <tr>
-          <td colSpan={8} style={{ background: 'var(--bg-alt)' }}>
-            <EmployeePanel id={id} />
-          </td>
-        </tr>
-      ) : null}
-    </>
-  );
-}
-
-/** One commuter up close: commute figures (Pareto's yearly view) and what they hold and asked. */
-function EmployeePanel({ id }: { id: string }) {
-  const { t, l, lang } = useI18n();
-  const clock = useRoute('GET /api/demo/clock', {});
-  const year = clock.state === 'ok' ? Number(clock.data.now.slice(0, 4)) : undefined;
-  const d8 = (x: string | undefined) => fmtDate(x, lang, year);
-  const res = useRoute('GET /api/employees/:id', { params: { id } });
-  const roWhy = useRoWhy();
-  const offers = useRoute('GET /api/offers', {});
-  const name = (oid: string) => (offers.state === 'ok' ? l(offers.data.offers.find((o) => o.id === oid)?.name) || oid : oid);
-  return (
-    <Show res={res}>
-      {(d) => {
-        const c = d.commutes[0];
-        return (
-          <div className="dk-split" style={{ gap: 16 }}>
-            <div style={{ flex: '1 1 320px' }}>
-              <b>
-                {d.employee.home.address}, {d.employee.home.postcode} {d.employee.home.town}
-              </b>
-              <DataAge employeeId={d.employee.id} what={['commute', 'pareto', 'trips']} data={c ?? null} style={{ marginTop: 4 }} disabledWhy={roWhy} />
-              {c ? (
-                <table className="pd-table" style={{ marginTop: 6 }}>
-                  <tbody>
-                    {(['car', 'pt', 'parkRail', 'ebike', 'bike'] as const).map((m) =>
-                      c.modes[m] ? (
-                        <tr key={m}>
-                          <td>{t(`d.mode.${m}`)}</td>
-                          <td className="num">{c.modes[m]!.minutes} min</td>
-                          <td className="num">{formatChf(c.modes[m]!.yearlyChf, lang)}</td>
-                          <td className="num">{fmtNum(c.modes[m]!.co2KgPerYear, lang)} kg</td>
-                        </tr>
-                      ) : null,
-                    )}
-                  </tbody>
-                </table>
-              ) : (
-                <p className="pd-k">{t('d.request.noCommute')}</p>
-              )}
-              {c ? (
-                <p className="pd-k" style={{ margin: '6px 0 0' }}>
-                  <PtConnections commute={c} />
-                </p>
-              ) : null}
-            </div>
-            <div style={{ flex: '1 1 260px' }}>
-              <b>{t('d.request.holds')}</b>
-              <ul style={{ margin: '4px 0 8px', paddingLeft: 18 }}>
-                {d.grants.length ? (
-                  d.grants.map((g) => (
-                    <li key={g.id}>
-                      {name(g.offerId)} · {t('d.emp.fromTo', { from: d8(g.from), to: d8(g.to) })}
-                      {g.endedOn ? <span className="pd-k"> · {t('d.emp.ended', { day: d8(g.endedOn) })}</span> : null}
-                    </li>
-                  ))
-                ) : (
-                  <li className="pd-k">{t('d.request.nothing')}</li>
-                )}
-              </ul>
-              {d.employee.vehicles?.length || d.employee.carpool?.optedIn ? (
-                <p className="pd-k" style={{ margin: '0 0 8px' }}>
-                  {d.employee.vehicles?.length ? `${t('d.k4.vehicles')}: ${d.employee.vehicles.map((v) => `${v.plate} (${t(`d.k4.vk.${v.kind}`)})`).join(', ')}` : ''}
-                  {d.employee.carpool?.optedIn ? `${d.employee.vehicles?.length ? ' · ' : ''}${t('d.k4.optedIn', { role: t(`d.k4.role.${d.employee.carpool.role}`) })}` : ''}
-                </p>
-              ) : null}
-              <div style={{ marginBottom: 8 }}>
-                <CrewOfPerson employeeId={d.employee.id} compact />
-              </div>
-              <b>{t('d.employees.requests')}</b>
-              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-                {d.requests.length ? (
-                  [...d.requests]
-                    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-                    .map((r) => {
-                      const outcome = r.decision ? l(r.decision.sentence) : r.placement ? l(r.placement.sentence) : '';
-                      return (
-                        <li key={r.id} style={{ marginBottom: 6 }}>
-                          <a href={href('requests', r.id)}>{name(r.offerId)}</a> · <b>{t(`d.status.${r.status}`)}</b>
-                          <div className="pd-k">
-                            {t('d.emp.asked', { date: d8(r.createdAt) })}
-                            {r.period ? ` · ${t('d.emp.fromTo', { from: d8(r.period.from), to: d8(r.period.to) })}` : ''}
-                            {r.dates?.length ? ` · ${r.dates.slice(0, 4).map((x) => d8(x)).join(', ')}${r.dates.length > 4 ? ` +${r.dates.length - 4}` : ''}` : ''}
-                            {r.decision ? ` · ${t('d.emp.decided', { date: d8(r.decision.at) })}` : ''}
-                          </div>
-                          {outcome ? <div>{outcome}</div> : null}
-                          {r.appeal ? <div className="pd-k">{t(r.appeal.outcome ? `d.emp.appeal.${r.appeal.outcome}` : 'd.emp.appeal.open', { date: d8(r.appeal.at) })}</div> : null}
-                        </li>
-                      );
-                    })
-                ) : (
-                  <li className="pd-k">{t('d.request.nothing')}</li>
-                )}
-              </ul>
-              <LeavePanel key={d.employee.employment?.to ?? 'none'} id={d.employee.id} {...(d.employee.employment?.to ? { current: d.employee.employment.to } : {})} />
-            </div>
-          </div>
-        );
-      }}
-    </Show>
   );
 }

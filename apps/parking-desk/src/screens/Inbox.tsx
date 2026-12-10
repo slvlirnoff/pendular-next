@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import type { DeskAction, DocumentKind, InboxGroup, InboxReason, TextRef } from '@pareto/parking';
 import type { InboxItem } from '@pareto/parking/contract';
-import { cutAtWord, formatChf, href, ScreenHead, Show, Stat, UnreadBadge, useI18n, useRoute } from '@pareto/parking-ui';
+import { cutAtWord, formatChf, href, ScreenHead, Show, UnreadBadge, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { AddressChanges } from '../components/AddressChanges.js';
 import { FleetInboxCard } from '../components/FleetInboxCard.js';
 import { askedLine, bulkActions, dueState, needsReason, tr } from '../lib/task.js';
 import { refusalText } from '../lib/words.js';
-import { fmtDate, fmtDateLong, fmtNum, fmtTime } from '../lib/format.js';
-import { DueList, FollowUpList, InboxTiles, LastContactCell, ThreadList, WaitingList, type InboxView } from '../components/InboxM5.js';
+import { fmtDate, fmtTime } from '../lib/format.js';
+import { DueList, FollowUpList, InboxTiles, LastContactCell, PersonName, ThreadList, WaitingList, type InboxView } from '../components/InboxM5.js';
 
 export const REASON_LOOK: Record<InboxReason, [string, string]> = {
   appeal: ['#E8EDF4', 'var(--slate)'],
@@ -82,45 +82,35 @@ export function Inbox() {
         };
         return (
           <>
-            <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-              <ScreenHead id="A1" title={t('d.inbox.title')} sub={`${fmtDateLong(inbox.today, lang)}${company ? ` · ${company.sites.map((s) => s.name).join(', ')}` : ''}`} />
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <a className="pd-btn" href={href('occupancy')}>
-                  {t('d.inbox.gate')}
-                </a>
-                {s.nextRound ? (
-                  <a className="pd-btn pri" href={href('rounds', s.nextRound.roundId)}>
-                    {t('d.inbox.openRound', { time: fmtTime(s.nextRound.runsAt, lang) })}
+            <ScreenHead
+              id="A1"
+              title={t('d.inbox.title')}
+              sub={
+                <span className="dk-facts" style={{ marginTop: 0 }}>
+                  <a href={href('occupancy')}>{t('d.b3.inbox.occ', { pct: occPct, used: s.occupancyToday.used, cap: s.occupancyToday.capacity })}</a>
+                  {s.nextRound ? <a href={href('rounds', s.nextRound.roundId)}>{t('d.b3.inbox.next', { name: l(s.nextRound.name), a: s.nextRound.requests, b: s.nextRound.spaces, time: fmtTime(s.nextRound.runsAt, lang) })}</a> : null}
+                  {s.yearly ? <a href={href('rounds', s.yearly.roundId)}>{t('d.b3.inbox.yearly', { name: l(s.yearly.name), n: s.yearly.granted, w: s.yearly.waitlisted, a: s.yearly.appealsOpen })}</a> : null}
+                </span>
+              }
+              actions={
+                <>
+                  <a className="pd-btn" href={href('occupancy')}>
+                    {t('d.inbox.gate')}
                   </a>
-                ) : null}
-              </div>
-            </header>
-            <div className="pd-stats">
-              <Stat label={t('d.inbox.occupancy')} value={`${occPct}%`} sub={t('d.inbox.occSub', { used: s.occupancyToday.used, cap: s.occupancyToday.capacity, n: s.occupancyToday.releasedRebooked })} />
-              <Stat
-                label={t('d.inbox.open')}
-                value={fmtNum(s.openRequests.total, lang)}
-                sub={
-                  <>
-                    <span style={{ color: 'var(--signal)', fontWeight: 600 }}>{t('d.inbox.needCheck', { n: s.openRequests.needCheck })}</span> · {t('d.inbox.waiting', { n: s.openRequests.waitingForRound })}
-                  </>
-                }
-              />
-              {s.nextRound ? (
-                <Stat label={`${t('d.inbox.next')}: ${l(s.nextRound.name)}`} value={t('d.inbox.forN', { a: s.nextRound.requests, b: s.nextRound.spaces })} sub={t('d.inbox.runsAt', { time: fmtTime(s.nextRound.runsAt, lang) })} />
-              ) : null}
-              {s.yearly ? (
-                <a href={href('rounds', s.yearly.roundId)} style={{ textDecoration: 'none', color: 'inherit' }}>
-                  <Stat label={l(s.yearly.name)} value={t('d.inbox.grantedN', { n: s.yearly.granted })} sub={t('d.inbox.yearlySub', { w: s.yearly.waitlisted, a: s.yearly.appealsOpen })} />
-                </a>
-              ) : null}
-            </div>
-            <FleetInboxCard />
+                  {s.nextRound ? (
+                    <a className="pd-btn pri" href={href('rounds', s.nextRound.roundId)}>
+                      {t('d.inbox.openRound', { time: fmtTime(s.nextRound.runsAt, lang) })}
+                    </a>
+                  ) : null}
+                </>
+              }
+            />
             <InboxTiles inbox={inbox} view={view} onView={setView} />
+            {view === 'needs' ? <FleetInboxCard /> : null}
             {view === 'waiting' ? <WaitingList inbox={inbox} /> : null}
             {view === 'due' ? <DueList inbox={inbox} /> : null}
             {view === 'followUps' ? <FollowUpList inbox={inbox} /> : null}
-            {view === 'needs' ? <ThreadList inbox={inbox} /> : null}
+            {view === 'messages' ? <ThreadList inbox={inbox} /> : null}
             {view === 'needs' ? <AddressChanges /> : null}
             {view === 'needs' ? (
             <section className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-labelledby="needs">
@@ -252,15 +242,13 @@ export function Inbox() {
                             </td>
                           )}
                           <td>
-                            <div style={{ fontWeight: 600, display: 'flex', gap: 6, alignItems: 'center' }}>
-                              <a href={href('people', i.employee.id)} style={{ color: 'inherit' }}>
-                                {i.employee.name}
-                              </a>{' '}
+                            <div style={{ fontWeight: 600, display: 'flex', gap: 6, alignItems: 'center' }} className="dk-nowrap">
+                              <PersonName id={i.employee.id} name={i.employee.name} />{' '}
                               <UnreadBadge n={i.unread} label={t('d.inbox.unreadN', { n: i.unread ?? 0 })} />
                             </div>
                             <div className="pd-k">{i.employee.department}</div>
                           </td>
-                          <td>
+                          <td style={{ minWidth: 200 }}>
                             <div style={{ fontWeight: 600 }}>{l(i.offer.name)}</div>
                             <div className="pd-k">{askedLine(i.asked, t, lang, cpName, (n) => formatChf(n, lang)).split(' · ').slice(1).join(' · ')}</div>
                           </td>

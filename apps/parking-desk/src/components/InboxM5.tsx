@@ -5,12 +5,12 @@
  */
 import { useState } from 'react';
 import type { Inbox, LastContact } from '@pareto/parking/contract';
-import { href, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, StatTile, StatTiles, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useReadOnly } from '../lib/data.js';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { tr } from '../lib/task.js';
 
-export type InboxView = 'needs' | 'waiting' | 'due' | 'followUps';
+export type InboxView = 'needs' | 'waiting' | 'due' | 'followUps' | 'messages';
 
 /** The signed-in desk user's id, to say "you" on the last contact. */
 function useDeskUserId(): string | null {
@@ -18,25 +18,30 @@ function useDeskUserId(): string | null {
   return me.state === 'ok' && me.data.kind === 'desk' ? me.data.user.id : null;
 }
 
-/** M5's four tiles; each opens its list below. */
+/** N2: the inbox's work tiles in one row, all the same size; each opens its list below. */
 export function InboxTiles({ inbox, view, onView }: { inbox: Inbox; view: InboxView; onView(v: InboxView): void }) {
   const { t } = useI18n();
   const tl = inbox.tiles;
   if (!tl) return null;
-  const tile = (v: InboxView, label: string, n: number, sub: string) => (
-    <button type="button" className="pd-card dk-tile" aria-pressed={view === v} onClick={() => onView(v)} style={{ textAlign: 'left', cursor: 'pointer', borderColor: view === v ? 'var(--accent)' : undefined, display: 'flex', flexDirection: 'column', gap: 2, padding: '12px 14px' }}>
-      <span className="pd-k">{label}</span>
-      <b style={{ fontSize: 26, lineHeight: 1.1 }}>{n}</b>
-      <span className="pd-k">{sub}</span>
-    </button>
-  );
+  const threads = inbox.threads ?? [];
+  const unread = threads.reduce((a, x) => a + (x.unread ?? 0), 0);
   return (
-    <div role="group" aria-label={t('d.m5.tiles')} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10, margin: '12px 0' }}>
-      {tile('needs', t('d.m5.needsYou'), tl.needsYou.total, t('d.m5.dueToday', { n: tl.needsYou.dueToday }))}
-      {tile('waiting', t('d.m5.waiting'), tl.waitingOnEmployees.total, t('d.m5.overDays', { n: tl.waitingOnEmployees.overDays, days: tl.waitingOnEmployees.days }))}
-      {tile('due', t('d.m5.dueWeek'), tl.dueThisWeek.total, t('d.m5.dueSub', { c: tl.dueThisWeek.conditions, r: tl.dueThisWeek.reviews, e: tl.dueThisWeek.ends }))}
-      {tile('followUps', t('d.m5.followUps'), tl.followUps.total, t('d.m5.followUpsSub'))}
-    </div>
+    <StatTiles label={t('d.m5.tiles')}>
+      <StatTile label={t('d.m5.needsYou')} value={tl.needsYou.total} sub={t('d.m5.dueToday', { n: tl.needsYou.dueToday })} active={view === 'needs'} onClick={() => onView('needs')} />
+      <StatTile label={t('d.m5.waiting')} value={tl.waitingOnEmployees.total} sub={t('d.m5.overDays', { n: tl.waitingOnEmployees.overDays, days: tl.waitingOnEmployees.days })} active={view === 'waiting'} onClick={() => onView('waiting')} />
+      <StatTile label={t('d.m5.dueWeek')} value={tl.dueThisWeek.total} sub={t('d.m5.dueSub', { c: tl.dueThisWeek.conditions, r: tl.dueThisWeek.reviews, e: tl.dueThisWeek.ends })} active={view === 'due'} onClick={() => onView('due')} />
+      <StatTile label={t('d.m5.followUps')} value={tl.followUps.total} sub={t('d.m5.followUpsSub')} active={view === 'followUps'} onClick={() => onView('followUps')} />
+      <StatTile label={t('d.m5.threads')} value={threads.length} sub={t('d.b3.inbox.unread', { n: unread })} active={view === 'messages'} onClick={() => onView('messages')} {...(unread ? { tone: 'warn' as const } : {})} />
+    </StatTiles>
+  );
+}
+
+/** A person's name that opens their person page (desk-wide rule: the name is the link). */
+export function PersonName({ id, name, at }: { id: string; name: string; at?: string }) {
+  return (
+    <a className="dk-person-link" href={at ? href('people', id, at) : href('people', id)}>
+      {name}
+    </a>
   );
 }
 
@@ -109,7 +114,7 @@ export function WaitingList({ inbox }: { inbox: Inbox }) {
             {rows.map((w) => (
               <tr key={w.requestId}>
                 <td>
-                  <div style={{ fontWeight: 600 }}>{w.employee.name}</div>
+                  <PersonName id={w.employee.id} name={w.employee.name} />
                   <div className="pd-k">{w.employee.department}</div>
                 </td>
                 <td>{l(w.offer.name)}</td>
@@ -164,7 +169,7 @@ export function DueList({ inbox }: { inbox: Inbox }) {
               <span className="pd-pill" style={{ background: d.on < inbox.today ? 'var(--signal-tint)' : 'var(--bg-alt)', color: d.on < inbox.today ? 'var(--signal)' : 'var(--text-muted)' }}>
                 {fmtDate(d.on, lang)}
               </span>
-              <b>{d.employee.name}</b>
+              <PersonName id={d.employee.id} name={d.employee.name} />
               <span>{tr(t, { ...d.text, params: { ...d.text.params, ...(typeof d.text.params?.on === 'string' ? { on: fmtDate(d.text.params.on, lang) } : {}), ...(typeof d.text.params?.document === 'string' ? { document: t(`d.doc.${d.text.params.document}`) } : {}) } })}</span>
               {d.requestId ? (
                 <a className="pd-btn dk-link" href={href('requests', d.requestId)}>
@@ -184,6 +189,8 @@ export function DueList({ inbox }: { inbox: Inbox }) {
 /** Calls and e-mails logged with "call back" still open. */
 export function FollowUpList({ inbox }: { inbox: Inbox }) {
   const { t, lang } = useI18n();
+  const readOnly = useReadOnly();
+  const { run, busy, error } = useAction();
   const rows = inbox.followUps ?? [];
   const names = new Map([...(inbox.items ?? []).map((i) => [i.employee.id, i.employee.name] as const), ...(inbox.due ?? []).map((d) => [d.employee.id, d.employee.name] as const)]);
   return (
@@ -198,41 +205,48 @@ export function FollowUpList({ inbox }: { inbox: Inbox }) {
               <span className="pd-pill" style={{ background: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
                 {c.followUp?.on ? fmtDate(c.followUp.on, lang) : t('d.m5.noDate')}
               </span>
-              <b>{names.get(c.employeeId) ?? c.employeeId}</b>
+              <PersonName id={c.employeeId} name={names.get(c.employeeId) ?? c.employeeId} />
               <span className="pd-k">
                 {t(`d.m5.channel.${c.channel}`)} · {fmtDateTime(c.at, lang)}
               </span>
               <span>{c.summary}</span>
+              {readOnly ? null : (
+                <button type="button" className="pd-btn dk-small" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => void run('PUT /api/desk/contacts/:id', { params: { id: c.id }, body: { done: true } })}>
+                  {t('d.b3.inbox.close')}
+                </button>
+              )}
             </li>
           ))}
         </ul>
       ) : (
         <p className="pd-k">{t('d.m5.followUpsEmpty')}</p>
       )}
+      {error ? <p className="pd-error">{error}</p> : null}
     </section>
   );
 }
 
-/** Desk threads waiting on the desk (written by employees outside a request). */
+/** Desk threads waiting on the desk (written by employees outside a request). The whole row opens the person page at the thread (U3). */
 export function ThreadList({ inbox }: { inbox: Inbox }) {
   const { t, lang } = useI18n();
   const rows = inbox.threads ?? [];
-  if (!rows.length) return null;
   return (
-    <section className="pd-card" aria-labelledby="m5-threads">
-      <h2 id="m5-threads">
+    <section className="pd-card" aria-labelledby="m5-threads" style={{ padding: 0, overflow: 'hidden' }}>
+      <h2 id="m5-threads" style={{ padding: '14px 16px 8px' }}>
         {t('d.m5.threads')} <span className="pd-k">{rows.length}</span>
       </h2>
-      <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0', display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {rows.length === 0 ? <p className="pd-k" style={{ margin: '0 16px 14px' }}>{t('d.b3.inbox.noThreads')}</p> : null}
+      <div className="dk-rowlinks">
         {rows.map((x) => (
-          <li key={x.employee.id} style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
-            <b>{x.employee.name}</b>
-            <span className="pd-k">{fmtDateTime(x.lastAt, lang)}</span>
+          <a key={x.employee.id} className="dk-rowlink" href={href('people', x.employee.id, 'thread')} data-testid="thread-row">
+            <b className="dk-nowrap">{x.employee.name}</b>
+            <span className="pd-k dk-nowrap">{fmtDateTime(x.lastAt, lang)}</span>
             {x.unread ? <span className="pd-pill" style={{ background: 'var(--accent-tint)', color: 'var(--accent-dark)' }}>{t('d.inbox.unreadN', { n: x.unread })}</span> : null}
-            <span style={{ fontStyle: 'italic' }}>“{x.excerpt}”</span>
-          </li>
+            <span className="dk-rowlink-text">“{x.excerpt}”</span>
+            <span className="pd-btn pd-btn-s">{t('d.b3.inbox.open')}</span>
+          </a>
         ))}
-      </ul>
+      </div>
     </section>
   );
 }

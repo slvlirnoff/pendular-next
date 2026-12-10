@@ -50,6 +50,8 @@ export interface RequestForm {
   understood: boolean;
   /** Visitor offer: the guest and the day. */
   visitor: string;
+  /** B4: the visitor's car plate, for the gate and reception lists (optional). */
+  visitorPlate: string;
   date: string;
   /** A switch (PT subsidy instead of a permit): the start date picked, any date from tomorrow. */
   start: string;
@@ -93,6 +95,7 @@ export const emptyForm = (o: Offer, today: string): RequestForm => ({
   proofs: [],
   understood: false,
   visitor: '',
+  visitorPlate: '',
   date: today,
   start: defaultPeriod(o, today)?.from ?? today,
   item: '',

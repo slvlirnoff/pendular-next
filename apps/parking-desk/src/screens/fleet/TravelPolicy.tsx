@@ -265,6 +265,8 @@ function Preview({ policy }: { policy: TravelPolicy }) {
   const [tripId, setTripId] = useState<string | undefined>(undefined);
   const [res, setRes] = useState<PolicyPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // N4b: only the options the edit changes; all of them on demand.
+  const [all, setAll] = useState(false);
   const key = JSON.stringify(policy);
   useEffect(() => {
     let live = true;
@@ -322,36 +324,48 @@ function Preview({ policy }: { policy: TravelPolicy }) {
               </div>
             </div>
           ) : null}
-          <strong role="status">{t('d.tp.changed', { n: res.changed.length })}</strong>
-          <div style={{ overflowX: 'auto' }}>
-          <table className="pd-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: 12.5 }}>
-            <thead>
-              <tr>
-                <th style={{ textAlign: 'left', width: '30%' }}>{t('d.tp.col.option')}</th>
-                <th style={{ textAlign: 'left' }}>{t('d.tp.col.saved')}</th>
-                <th style={{ textAlign: 'left' }}>{t('d.tp.col.edited')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {res.options.map((o) => {
-                const b = res.before?.find((x) => x.id === o.id);
-                const changed = res.changed.includes(o.id);
-                return (
-                  <tr key={o.id} style={changed ? { background: 'var(--accent-tint, #eef4ff)' } : undefined}>
-                    <th scope="row" style={{ textAlign: 'left', fontWeight: 500, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-                      {optionName(t, o, policy, lang)}
-                      {o.durationMin ? <div className="pd-k">{o.durationMin} min{o.km ? ` · ${o.km} km` : ''}</div> : null}
-                    </th>
-                    <td>{b ? <Verdict o={b} t={t} /> : '–'}</td>
-                    <td>
-                      <Verdict o={o} t={t} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <strong role="status">{t('d.tp.changed', { n: res.changed.length })}</strong>
+            {res.changed.length && res.changed.length < res.options.length ? (
+              <button type="button" className="pd-btn dk-link" onClick={() => setAll((x) => !x)}>
+                {all ? t('d.b4.tp.onlyChanged') : t('d.b4.tp.all', { n: res.options.length })}
+              </button>
+            ) : null}
           </div>
+          {(() => {
+            const both = res.changed.length > 0;
+            const rows = both && !all ? res.options.filter((o) => res.changed.includes(o.id)) : res.options;
+            return (
+              <div style={{ overflowX: 'auto' }}>
+                <table className="pd-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: 12.5 }}>
+                  <thead>
+                    <tr>
+                      <th style={{ textAlign: 'left', width: both ? '30%' : '40%' }}>{t('d.tp.col.option')}</th>
+                      {both ? <th style={{ textAlign: 'left' }}>{t('d.tp.col.saved')}</th> : null}
+                      <th style={{ textAlign: 'left' }}>{both ? t('d.tp.col.edited') : t('d.b4.tp.verdict')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((o) => {
+                      const b = res.before?.find((x) => x.id === o.id);
+                      return (
+                        <tr key={o.id}>
+                          <th scope="row" style={{ textAlign: 'left', fontWeight: 500, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+                            {optionName(t, o, policy, lang)}
+                            {o.durationMin ? <div className="pd-k">{o.durationMin} min{o.km ? ` · ${o.km} km` : ''}</div> : null}
+                          </th>
+                          {both ? <td>{b ? <Verdict o={b} t={t} /> : '–'}</td> : null}
+                          <td>
+                            <Verdict o={o} t={t} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
         </>
       ) : null}
     </section>

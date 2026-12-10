@@ -1,5 +1,5 @@
 /** P1: the API's person and search keys in the page language, with dates, times, spaces and amounts formatted first. */
-import type { Lang, TextRef } from '@pareto/parking';
+import { GRANT_WORDS, grantText, type Lang, type TextRef } from '@pareto/parking';
 import { formatChf, spaceLabel, type T } from '@pareto/parking-ui';
 import { fmtDate, fmtDateTime } from './format.js';
 import { tr } from './task.js';
@@ -27,7 +27,13 @@ export function sayParams(params: Record<string, string | number> | undefined, l
 
 /** A person/search key in the page language. */
 export function say(t: T, lang: Lang, ref: TextRef | undefined): string {
-  return ref ? tr(t, { ...ref, params: sayParams(ref.params, lang) }) : '';
+  if (!ref) return '';
+  // P3's grant texts carry their own words in every language (dates written by grantText).
+  if (ref.key.startsWith('grant.') && GRANT_WORDS[ref.key]) {
+    const full = grantText(ref, new Date().toISOString().slice(0, 10));
+    return full[lang] ?? full.fr;
+  }
+  return tr(t, { ...ref, params: sayParams(ref.params, lang) });
 }
 
 /** Which task makes a "Do for" action work (until then it shows, switched off). */

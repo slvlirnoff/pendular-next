@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { companyConfigOf, offersWithConfig } from '@pareto/parking';
-import { createFixtureApi, demoOnboardingCalls, fillPath, type OnboardingView } from '@pareto/parking/contract';
+import { createFixtureApi, demoOnboardingCalls, fillPath, onboardingReview, type OnboardingView } from '@pareto/parking/contract';
 import { seedFileOf } from '../src/seed.js';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
@@ -50,8 +50,12 @@ describe('company onboarding (T16)', () => {
       expect(hr(got.employee ?? got), want.id).toEqual(hr(want));
     }
     const review = (await call<OnboardingView>('GET', '/api/onboarding')).body;
-    expect(review.steps.filter((s) => s.state === 'fix' || s.state === 'todo')).toEqual([]);
-    expect(review.ready).toBe(true);
+    // U9: the round rebuilt with the seed's dates (closed 31 Oct) is still open with a past closing
+    // date, the one thing the review must flag; everything else holds.
+    const open = review.steps.filter((s) => s.state === 'fix' || s.state === 'todo');
+    expect(open.map((s) => s.id)).toEqual(['tiers']);
+    expect(open[0]!.problems.filter((p) => p.level === 'fix').map((p) => p.key)).toEqual(['roundPast']);
+    expect(review.ready).toBe(false);
   }, 120_000);
 
   it('starts blank: every step to do, nothing ready', async () => {
@@ -62,11 +66,33 @@ describe('company onboarding (T16)', () => {
     expect(v.ready).toBe(false);
     expect(v.steps.find((s) => s.id === 'sites')!.state).toBe('todo');
     expect((await call('GET', '/api/company')).body.company.id).toBe('acme-sarl');
+    // U9: the demo company's desk users went with it; only the person who emptied it stays, and the
+    // desk users step says nobody runs payroll.
+    const users = (await call<{ id: string }[]>('GET', '/api/desk-users')).body;
+    expect(users.map((u) => u.id)).toEqual(['desk-mobility']);
+    expect(v.steps.find((s) => s.id === 'users')!.problems.map((p) => p.key)).toEqual(['noHr']);
     // Screens still answer on an empty company.
     for (const p of ['/api/desk/inbox', '/api/rounds', '/api/offers', '/api/employees', '/api/company/config', '/api/demo/users']) expect((await call('GET', p)).status, p).toBe(200);
     // Back to the seed.
     await call('POST', '/api/demo/reset');
     expect((await call('GET', '/api/company')).body.company.name).toBe(fx.company.company.name);
+  });
+
+  it('the review flags a subsidy with no amount, a past round and no mobility manager (U9)', () => {
+    const c = fx.company;
+    const input = {
+      company: c.company, sites: c.sites, carParks: c.carParks, pools: c.pools,
+      offers: c.offers.map((o) => (o.type === 'ptSubsidy' ? { ...o, subsidy: { per: 'year' as const } } : o)),
+      exclusivityGroups: c.exclusivityGroups, roundPolicies: c.roundPolicies,
+      rounds: [{ ...fx.seed.rounds.find((r) => r.kind === 'yearly')!, status: 'open' as const }],
+      employees: [], deskUsers: [{ role: 'hr' }], today: '2026-12-09',
+    };
+    const v = onboardingReview(input);
+    const keys = (id: string) => v.steps.find((s) => s.id === id)!.problems.map((p) => p.key);
+    expect(keys('offers')).toContain('noAmount');
+    expect(keys('tiers')).toContain('roundPast');
+    expect(keys('users')).toEqual(['noManager']);
+    expect(v.ready).toBe(false);
   });
 
   it('saving the configuration rewrites the served offers in place, not as a version', async () => {

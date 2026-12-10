@@ -106,7 +106,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   app.post('/api/demo/blank', (c) =>
     serial(async () => {
       try {
-        svc.deskWrite(svc.who(c.req.header(DEMO_USER_HEADER)), 'onboarding');
+        const by = svc.deskWrite(svc.who(c.req.header(DEMO_USER_HEADER)), 'onboarding');
         let body: { name?: unknown; id?: unknown } = {};
         try {
           body = JSON.parse((await c.req.text()) || '{}');
@@ -118,7 +118,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         const id = typeof body.id === 'string' && body.id ? body.id : slugOf(name, 'company');
         const bad = idProblem(id, () => false);
         if (bad) throw new HttpError(400, 'badRequest', bad);
-        svc.db = new Db(blankSnapshot(svc, name, id));
+        svc.db = new Db(blankSnapshot(svc, name, id, by));
         svc.db.commit();
         await store.replace(svc.db.snapshot());
         return c.json({ ok: true as const });

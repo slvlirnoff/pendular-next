@@ -22,6 +22,7 @@ import { DeskMessages } from '../components/DeskMessages.js';
 import { fmtRatio } from '@pareto/parking';
 import { GrantTermsForm } from '../components/GrantTerms.js';
 import { GrantActions } from '../components/GrantActions.js';
+import { say } from '../lib/person.js';
 
 const MODES: CommuteMode[] = ['car', 'pt', 'parkRail', 'ebike', 'bike', 'walk'];
 
@@ -60,7 +61,8 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
     ) : null,
     placement: d.placement && d.request.roundId ? <PlacementCard key="placement" d={d} roundId={d.request.roundId} /> : null,
     evidence: <Evidence key="evidence" d={d} site={site} />,
-    pareto: <ParetoCard key="pareto" employeeId={e.id} />,
+    // N2: one commute table (the Pareto table said the same four modes); Pareto opens from the evidence card.
+    pareto: null,
     paths: <PathsCheck key="paths" e={e} site={site} />,
   };
 
@@ -89,9 +91,6 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
         </div>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <StatusChip status={r.status} label={t(`d.status.${r.status}`)} />
-          {r.inbox.map((x) => (
-            <ReasonPill key={x} reason={x} />
-          ))}
           {r.dueOn ? <span className="pd-k">{t('d.request.due', { date: fmtDate(r.dueOn, lang) })}</span> : null}
         </span>
       </header>
@@ -101,76 +100,141 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
 
       <div className="dk-split">
         <div style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-          <section className="pd-card">
-            <h2 style={{ marginBottom: 10 }}>{t('d.request.employee')}</h2>
-            <div className="dk-dl">
-              <span className="pd-k">{t('d.request.dept')}</span>
-              <span>
-                {e.department}, {site?.name ?? e.siteId} <span className="pd-k">({e.costCentre})</span>
-              </span>
-              <span className="pd-k">{t('d.request.contract')}</span>
-              <span>{t('d.request.contractVal', { pct: e.contractPct, year: e.hr.hiredOn.slice(0, 4), grade: e.hr.grade })}</span>
-              <span className="pd-k">{t('d.request.pattern')}</span>
-              <span>
-                {shift ? `${l(shift.name)} · ` : ''}
-                {e.workPattern.weekdays.map((w) => t(`d.wd.${w}`)).join(' ')} · {e.workPattern.start}–{e.workPattern.end}
-              </span>
-              <span className="pd-k">{t('d.request.home')}</span>
-              <span>
-                {e.home.address}, {e.home.postcode} {e.home.town}{' '}
-                <span className="pd-pill" style={e.home.quality === 'exact' || e.home.quality === 'street' ? { background: 'var(--accent-tint)', color: 'var(--accent)' } : { background: 'var(--signal-tint)', color: 'var(--signal)' }}>
-                  {t(`d.quality.${e.home.quality}`)}
-                </span>
-              </span>
-              <span className="pd-k">{t('d.request.holds')}</span>
-              <span>
-                {d.holdings.length
-                  ? d.holdings.map((g) => `${offerName(g.offerId)} ${t('d.request.until', { date: fmtDate(g.to, lang, 0) })}`).join(' · ')
-                  : t('d.request.nothing')}
-              </span>
-              {e.vehicles?.length ? (
-                <>
-                  <span className="pd-k">{t('d.k4.vehicles')}</span>
-                  <span>{e.vehicles.map((v) => `${v.plate} (${t(`d.k4.vk.${v.kind}`)}${v.seats ? `, ${t('d.k4.seatsN', { n: v.seats })}` : ''})`).join(', ')}</span>
-                </>
-              ) : null}
-              {r.needs?.reducedMobility || r.wishes?.ev || r.wishes?.carParkPrefs?.length ? (
-                <>
-                  <span className="pd-k">{t('d.k4.wishes')}</span>
-                  <span>
-                    {[
-                      r.needs?.reducedMobility ? t('d.k4.needRm') : null,
-                      r.wishes?.ev ? t('d.k4.wishEv') : null,
-                      r.wishes?.carParkPrefs?.length ? t('d.k4.wishPrefs', { list: r.wishes.carParkPrefs.map((id) => company?.carParks.find((c) => c.id === id)?.name ?? id).join(' → ') }) : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                </>
-              ) : null}
-              <span className="pd-k">{t('d.k4.carpoolProfile')}</span>
-              <span>{e.carpool?.optedIn ? t('d.k4.optedIn', { role: t(`d.k4.role.${e.carpool.role}`) }) : t('d.k4.notOptedIn')}</span>
-              {r.plate || e.declared.plates?.length ? (
-                <>
-                  <span className="pd-k">{t('d.request.plate')}</span>
-                  <span>{r.plate ?? e.declared.plates?.join(', ')}</span>
-                </>
-              ) : null}
-            </div>
-          </section>
+          <PersonBlock d={d} />
           <History d={d} names={names} deskNames={deskNames} offerName={offerName} />
         </div>
 
         <div style={{ flex: '2 1 460px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
           {r.crewId || d.offer.type === 'carpool' ? <CrewOfPerson employeeId={e.id} /> : null}
           {cardOrder(reason0).map((c) => cards[c])}
-          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="holds">
-            <h2 id="holds">{t('d.p3.holds', { name: e.firstName })}</h2>
-            {d.holdings.length ? d.holdings.map((g) => <GrantActions key={g.id} grantId={g.id} firstName={e.firstName} />) : <span className="pd-k">{t('d.p3.holdsNone')}</span>}
-          </section>
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * N2 (Cyprien): the person block as the person page shows it: a few facts, then Active (with the
+ * grant actions) and Open requests, this request marked. Replaces the Employee card, History's
+ * "Other requests" and the separate "What X holds" card.
+ */
+function PersonBlock({ d }: { d: Detail }) {
+  const { t, l, lang } = useI18n();
+  const company = useCompany();
+  const e = d.employee;
+  const r = d.request;
+  const pv = useRoute('GET /api/desk/people/:id', { params: { id: e.id } });
+  const site = company?.sites.find((s) => s.id === e.siteId);
+  const shift = site?.shifts.find((s) => s.id === e.workPattern.shiftId);
+  const plates = (e.vehicles ?? []).map((v) => v.plate);
+  return (
+    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="request-person">
+      <h2>{t('d.request.employee')}</h2>
+      <div className="dk-dl">
+        <span className="pd-k">{t('d.request.dept')}</span>
+        <span>
+          {e.department}, {site?.name ?? e.siteId} <span className="pd-k">({e.costCentre})</span>
+        </span>
+        <span className="pd-k">{t('d.request.pattern')}</span>
+        <span>
+          {shift ? `${l(shift.name)} · ` : ''}
+          {e.workPattern.weekdays.map((w) => t(`d.wd.${w}`)).join(' ')} · {e.workPattern.start}–{e.workPattern.end} · {e.contractPct}%
+        </span>
+        <span className="pd-k">{t('d.request.home')}</span>
+        <span>
+          {e.home.address}, {e.home.postcode} {e.home.town}{' '}
+          {e.home.quality === 'exact' || e.home.quality === 'street' ? null : (
+            <span className="pd-pill" style={{ background: 'var(--signal-tint)', color: 'var(--signal)' }}>
+              {t(`d.quality.${e.home.quality}`)}
+            </span>
+          )}
+        </span>
+        {e.vehicles?.length || r.plate ? (
+          <>
+            <span className="pd-k">{t('d.k4.vehicles')}</span>
+            <span>
+              {(e.vehicles ?? []).map((v) => `${v.plate} (${t(`d.k4.vk.${v.kind}`)}${v.seats ? `, ${t('d.k4.seatsN', { n: v.seats })}` : ''})`).join(', ')}
+              {r.plate && !plates.includes(r.plate) ? `${plates.length ? ', ' : ''}${r.plate}` : ''}
+            </span>
+          </>
+        ) : null}
+        {r.needs?.reducedMobility || r.wishes?.ev || r.wishes?.carParkPrefs?.length ? (
+          <>
+            <span className="pd-k">{t('d.k4.wishes')}</span>
+            <span>
+              {[
+                r.needs?.reducedMobility ? t('d.k4.needRm') : null,
+                r.wishes?.ev ? t('d.k4.wishEv') : null,
+                r.wishes?.carParkPrefs?.length ? t('d.k4.wishPrefs', { list: r.wishes.carParkPrefs.map((id) => company?.carParks.find((c) => c.id === id)?.name ?? id).join(' → ') }) : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </>
+        ) : null}
+        {e.carpool?.optedIn ? (
+          <>
+            <span className="pd-k">{t('d.k4.carpoolProfile')}</span>
+            <span>{t('d.k4.optedIn', { role: t(`d.k4.role.${e.carpool.role}`) })}</span>
+          </>
+        ) : null}
+      </div>
+      <Show res={pv}>
+        {(v) => {
+          const holds = [...v.holds, ...(v.coming ?? [])];
+          return (
+            <>
+              <div>
+                <h3 style={{ fontSize: 14, margin: '0 0 6px' }}>{t('d.person.holds')}</h3>
+                {holds.length === 0 ? <p className="pd-k" style={{ margin: 0 }}>{t('d.person.holdsNone')}</p> : null}
+                <ul className="dk-person-list">
+                  {holds.map((h) => (
+                    <li key={h.grant.id} style={{ flexWrap: 'wrap' }}>
+                      <span>
+                        <b>{l(h.offer.name)}</b>
+                        <span className="pd-k" style={{ display: 'block' }}>
+                          {say(t, lang, h.line)}
+                        </span>
+                      </span>
+                      {h.actions.length ? (
+                        <details style={{ flexBasis: '100%' }}>
+                          <summary style={{ cursor: 'pointer' }}>{t('d.p3.changeGrant')}</summary>
+                          <GrantActions grantId={h.grant.id} firstName={e.firstName} />
+                        </details>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h3 style={{ fontSize: 14, margin: '0 0 6px' }}>{t('d.person.waits')}</h3>
+                {v.waits.length === 0 ? <p className="pd-k" style={{ margin: 0 }}>{t('d.person.waitsNone')}</p> : null}
+                <ul className="dk-person-list">
+                  {v.waits.map((w) => (
+                    <li key={w.request.id} className={w.request.id === r.id ? 'dk-this-req' : undefined}>
+                      <span>
+                        <b>{l(w.offer.name)}</b>{' '}
+                        {w.request.id === r.id ? (
+                          <span className="pd-pill">{t('d.b3.req.this')}</span>
+                        ) : (
+                          <a className="pd-k dk-nowrap" href={href('requests', w.request.id)}>
+                            {w.request.id}
+                          </a>
+                        )}
+                        <span className="pd-k" style={{ display: 'block' }}>
+                          {say(t, lang, w.line)}
+                        </span>
+                      </span>
+                      {w.place ? <span className="pd-pill">{t('d.person.place', { place: w.place })}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </>
+          );
+        }}
+      </Show>
+    </section>
   );
 }
 
@@ -233,7 +297,7 @@ function Declared({ d }: { d: Detail }) {
   if (dec.dependants !== undefined) rows.push([t('d.request.dependants'), String(dec.dependants)]);
   if (dec.businessCarUse !== undefined) rows.push([t('d.request.businessCar'), dec.businessCarUse ? t('d.yes') : t('d.no')]);
   const readOnly = useReadOnly();
-  if (rows.length === 0 && r.proofs.length === 0 && !r.appeal?.proofs.length) return null;
+  if (rows.length === 0 && (viewerInTask(d) || (r.proofs.length === 0 && !r.appeal?.proofs.length))) return null;
   return (
     <section className="pd-card">
       <h2 style={{ marginBottom: 10 }}>{t('d.request.declared')}</h2>
@@ -244,7 +308,7 @@ function Declared({ d }: { d: Detail }) {
           ))}
         </div>
       ) : null}
-      {viewerInTask(d) ? (r.proofs.length ? <ProofList proofs={r.proofs} /> : null) : r.proofs.length || r.appeal?.proofs.length ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} /> : null}
+      {viewerInTask(d) ? null : r.proofs.length || r.appeal?.proofs.length ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} /> : null}
     </section>
   );
 }
@@ -269,7 +333,12 @@ function Evidence({ d, site }: { d: Detail; site: Site | undefined }) {
   const best = Math.min(...MODES.map((m) => c.modes[m]?.minutes ?? Infinity));
   return (
     <section className="pd-card">
-      <h2 style={{ marginBottom: 4 }}>{t('d.request.evidence', { time: arrive })}</h2>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'baseline' }}>
+        <h2 style={{ marginBottom: 4 }}>{t('d.request.evidence', { time: arrive })}</h2>
+        <a href="https://pareto.pathworkstech.ch/" target="_blank" rel="noreferrer" className="pd-k">
+          {t('d.request.openPareto')}
+        </a>
+      </div>
       <div className="pd-k" style={{ marginBottom: 8 }}>
         {t('d.request.evidenceSub', { from: c.arrivalWindow.from, to: c.arrivalWindow.to })}
       </div>
@@ -549,33 +618,6 @@ function History({ d, names, deskNames, offerName }: { d: Detail; names: Record<
           </li>
         ))}
       </ol>
-      {d.related.length ? (
-        <>
-          <h3 style={{ fontSize: 13, margin: '12px 0 6px' }}>{t('d.request.related')}</h3>
-          <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {d.related.map((x) => (
-              <li key={x.id}>
-                <a href={href('requests', x.id)}>{offerName(x.offerId)}</a> · {t(`d.status.${x.status}`)}{' '}
-                <span className="pd-k">
-                  {[
-                    t('d.task.relatedAsked', { date: fmtDate(x.createdAt, lang, 0) }),
-                    x.period ? `${fmtDate(x.period.from, lang, 0)} – ${fmtDate(x.period.to, lang, 0)}` : null,
-                    x.dates?.length ? x.dates.map((y) => fmtDate(y, lang)).join(', ') : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-                {x.decision ? (
-                  <div className="pd-k">
-                    {l(x.decision.sentence)}
-                    {x.decision.reason && !l(x.decision.sentence).includes(x.decision.reason) ? ` (${x.decision.reason})` : ''}
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
     </section>
   );
 }
@@ -629,20 +671,19 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
     const hint = actionHint(a, ctx);
     const blocked = needsReason(a) && !reason.trim();
     return (
-      <span key={a} style={{ display: 'inline-flex', flexDirection: 'column', gap: 2, maxWidth: 260 }}>
-        <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          {a === 'askDocument' ? <DocSelect value={doc} onChange={setDoc} disabled={readOnly} /> : null}
-          <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={roWhy ?? (blocked ? t('d.request.needReason') : undefined)} onClick={() => void ask(a, extra)}>
-            {a === 'grant' && r.kind === 'suspension' ? t('d.p9.grantLeave') : a === 'grant' && withTerms ? t('d.p3.terms') : a === 'grant' && carParkName && !qi ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
-          </button>
-        </span>
+      <div key={a} className="dk-action">
+        <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={roWhy ?? (blocked ? t('d.request.needReason') : undefined)} onClick={() => void ask(a, extra)}>
+          {a === 'grant' && r.kind === 'suspension' ? t('d.p9.grantLeave') : a === 'grant' && withTerms ? t('d.p3.terms') : a === 'grant' && carParkName && !qi ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
+        </button>
+        {/* The document picker under its button, so every button of the row sits on one line. */}
+        {a === 'askDocument' ? <DocSelect value={doc} onChange={setDoc} disabled={readOnly} /> : null}
         {hint ? (
-          <span className="pd-k" style={{ fontSize: 12 }}>
+          <span className="pd-k dk-action-hint">
             {t(hint.key, hint.params)}
             {needsReason(a) ? ` · ${t('d.task.reasonNeeded')}` : ''}
           </span>
         ) : null}
-      </span>
+      </div>
     );
   };
   const expected = task?.expectedActions ?? [];
@@ -655,11 +696,20 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
     </label>
   );
   const fallback = company?.sites.find((s) => s.id === d.employee.siteId)?.location ?? { lat: 46.52, lon: 6.63 };
+  // N2: the document beside the decision, so "Proof valid" stays in view.
+  const viewer = viewerInTask(d);
 
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderLeft: task ? '4px solid var(--accent)' : undefined }} aria-labelledby="task">
       <h2 id="task">{task ? t('d.task.title', { reason: task.reasons.map((x) => t(`d.reason.${x}`)).join(', ') }) : t('d.task.decision')}</h2>
       <ReadOnlyNote />
+      <div className={viewer ? 'dk-task-split' : 'dk-task-plain'}>
+      {viewer ? (
+        <div className="dk-task-proof">
+          <ProofViewer request={r} offer={d.offer} readOnly={readOnly} />
+        </div>
+      ) : null}
+      <div className="dk-task-side">
       {task ? (
         <>
           <div className="dk-dl">
@@ -685,7 +735,6 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
               })()}
             </p>
           ) : null}
-          {viewerInTask(d) ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} /> : null}
           {task.quotaDays?.length ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <table className="pd-table" style={{ maxWidth: 560 }}>
@@ -731,11 +780,11 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
                 </tbody>
               </table>
               {reasonBox}
-              <span style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+              <div className="dk-actions">
                 {button('allowOverQuota', true, { days: [...days] }, days.size === 0)}
                 {button('refuseDays', false, { days: [...days] }, days.size === 0)}
-                {days.size === 0 ? <span className="pd-k">{t('d.task.quotaNone')}</span> : null}
-              </span>
+              </div>
+              {days.size === 0 ? <span className="pd-k">{t('d.task.quotaNone')}</span> : null}
               {waitingDays.size < task.quotaDays.length ? <span className="pd-k">{t('d.task.quotaOnlyWaiting')}</span> : null}
             </div>
           ) : null}
@@ -747,7 +796,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
                   setPicked(h.kind === 'address' ? addressOfLabel(h.label) : null);
                 }} />
               <PinMap at={d.employee.home.location ?? fallback} value={pin} onMove={(p) => setPin({ lat: p.lat, lon: p.lon })} />
-              <span>{button('fixAddress', true, pin ? { location: pin, ...(picked ? { address: picked } : {}) } : {}, !pin)}</span>
+              <div className="dk-actions">{button('fixAddress', true, pin ? { location: pin, ...(picked ? { address: picked } : {}) } : {}, !pin)}</div>
             </div>
           ) : null}
           {r.kind === 'suspension' && r.suspension ? (
@@ -771,7 +820,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           {primary.length ? (
             <>
               {task.quotaDays?.length || !primary.some(needsReason) ? null : reasonBox}
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>{primary.map((a, i) => button(a, i === 0, qi && a === 'grant' && give !== qi.askedPerMonth ? { grantedPerMonth: give } : undefined, !!qi && a === 'grant' && !(give > qi.currentPerMonth && give <= qi.askedPerMonth)))}</div>
+              <div className="dk-actions">{primary.map((a, i) => button(a, i === 0, qi && a === 'grant' && give !== qi.askedPerMonth ? { grantedPerMonth: give } : undefined, !!qi && a === 'grant' && !(give > qi.currentPerMonth && give <= qi.askedPerMonth)))}</div>
             </>
           ) : null}
         </>
@@ -788,9 +837,8 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
       <details open={!task}>
         <summary style={{ cursor: 'pointer' }}>{t('d.task.other')}</summary>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-          <span className="pd-k">{t('d.task.otherHint')}</span>
           {task && (primary.some(needsReason) || task.quotaDays?.length) ? null : reasonBox}
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>{other.map((a) => button(a, false))}</div>
+          <div className="dk-actions">{other.map((a) => button(a, false))}</div>
         </div>
       </details>
 
@@ -846,6 +894,8 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
         </div>
       ) : null}
       {error ? <p className="pd-error">{error}</p> : null}
+      </div>
+      </div>
     </section>
   );
 }
