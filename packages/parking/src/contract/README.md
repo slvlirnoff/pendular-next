@@ -462,6 +462,14 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `POST /api/me/desk-thread/read`, `GET /api/desk/people/:id/thread`,
 `POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`.
 
+P1 landed (search and person page): the API (`routes/people.ts`) and the fixture API share the
+builders of `contract/person.ts` (`search`, `personView`, `personHistory`, with a `PersonSource`
+of plain collections). Later tasks feed their collections into `PersonSource` (contacts, desk
+thread, incidents) and the person page shows them. Additive fields: `PersonView.quota`,
+`PersonHistoryItem.offer`, `event` (the request event, worded like A2's history) and `sentence`.
+History `kind` takes several kinds, comma-separated. "See their app" runs the person's own
+`/api/me` GETs and the T14 filter.
+
 Rules the tasks share:
 
 - **Privacy (T14) holds.** Reception (P8) sees name, department, internal phone, why allowed and
@@ -474,6 +482,54 @@ Rules the tasks share:
   happens from a date; the ledger and the gate list read them; P7 shows the payroll effect.
 - **History.** Anything done for a person (P2 `madeBy`, P3 `changes`, P8 incidents, P9 thread) is
   findable by P1's history; P1 reads collections that are empty until their task lands.
+
+### P2 as built (contacts and acting on behalf)
+
+- Shared builders in `contract/contacts.ts` (API and mock): `contactProblem`, `newContact`,
+  `updatedContact`, `listContacts` (`?open=true` = follow-ups not done, earliest first),
+  `freeOver` (fewest free spaces over the dates, optionally with a feature), `onBehalfCheck`.
+- `OnBehalfCheck.lines` keys: `check.eligible`, `check.rule` (params `fr`/`en`/`de`/`it`: the rule's
+  words), `check.alreadyAsked`, `check.alreadyHeld`, `check.givesUp` (a "one of" group: what ends
+  on `endsOn`), `check.alongside`, `check.free` / `check.freeFeature`, `check.quota`,
+  `check.skipsQuota`. Offer names travel as `offerId`, car parks as `carParkId`.
+- Acting for a person runs the employee's own code (`createRequest`, `bookFor`, `releaseFor` in
+  `apps/parking-api/src/routes/me.ts`) with `Acting`: `madeBy` on the request, bookings and
+  releases, the request's first history line by the desk user with "made by the desk from an
+  e-mail" (`madeByText`), and the person's monthly quota skipped. A contact's files join the
+  request's proofs; the contact lists what was made (`requestIds`, `bookingIds`, `releaseIds`).
+- Additive contract fields: `FileUploadBody.employeeId` (the desk uploads a file for a person; it is
+  stored as theirs), `SeedFile.contacts`.
+- Demo seed: offer `temporary-medical` ("Temporary parking (medical)", type `monthlyPermit`,
+  desk review, free, no exclusivity group, Cyprien 9 Dec); contacts `C-0001` Anne (E-0010) e-mail
+  with `certificat_medical.pdf`, `C-0002` Camille's call today 09:12, `C-0003` Daniel (E-0019),
+  call back today.
+## Closures with dates (P6, built 10 Dec 2026)
+
+Rules in `engine/closures.ts`; routes in `contract/closures.ts` (`closureOps`, shared by the API's
+`routes/closures.ts` and the fixture API). Desk: "Closures" on each car park card of A4
+(`screens/Closures.tsx`), `OccupancyCell.closed` shown in A7.
+
+- **Spaces closed per pool**: all in the pool named (`poolIds[0]`), else spread over the car
+  park's pools by size. Only `applied` closures count; drafts change nothing.
+- **Who is hit** (working days from today): per pool, permits past its capacity less the closure
+  (named spaces first, then holders of the closed featured spaces, then a lottery seeded by the
+  closure, so the same people every day), then the last granted bookings. `POST /api/closures/impact?id=`
+  leaves the closure being edited out of those already applied. No end date: the next 42 days.
+- **Fixes**: a move, day by day, to a free space of the same car park (occasional, reserve,
+  yearly), then the site's other car parks; people on EV or accessible spaces go to pools with
+  that feature first (K1). Else permits get `CompanyConfig.closureCompensation` (default: the
+  release credit a day, `closureCompensationOf`), bookings are cancelled (nothing charged).
+  The desk may change each person's fix (`ClosureBody.fixes`).
+- **Applying**: a moved permit stays one grant; the fix on the closure is read by occupancy (off
+  its pool, held in the pool it moved to), the gate lists (API and mock) and the ledger
+  (`closureCredit` lines, in payroll `subsidies`). Bookings hit are moved or cancelled. One
+  `Notification` (`kind: 'closure'`) per person and grant or booking, written to the
+  `notifications` collection for P5 to show and e-mail; no other person's name.
+- **Changing an applied closure** works its fixes out again; **cancelling** gives the spaces
+  back. Bookings already moved or cancelled stay so in both cases.
+- Demo: `CL-0001`, a draft at the Renens lot (12 spaces, 14 to 18 Dec, row C resurfaced).
+- Not done: yearly round capacity ignores closures (the desk sets it); the daily round's
+  featured EV spaces (`featuredFree`) do not subtract closed featured spaces.
 
 ### Telling people: `notify()` (P5, landed)
 

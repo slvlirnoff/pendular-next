@@ -46,6 +46,7 @@ import { notify } from '../../packages/parking/src/contract/notify.js';
 import type {
   Booking,
   CarpoolCrew,
+  Closure,
   CompanyConfig,
   CrewPassenger,
   EmployeeId,
@@ -67,6 +68,7 @@ import type {
   SurveyAnswer,
   TierResult,
   Weekday,
+  Contact,
 } from '../../packages/parking/src/types.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -183,6 +185,8 @@ export const DEMO_CONFIG: CompanyConfig = {
   shiftSlotsOpenToAll: false,
   visitor: { billing: 'hostCostCentre' },
   releaseCredit: { chf: 4, onlyWhenRebooked: false },
+  // P6: people who lose their space to a closure and cannot be moved get CHF 4 a day.
+  closureCompensation: { kind: 'credit', chfPerDay: 4 },
   carpool: { crewMin: 2, discountPct: 50, graceDays: 30, passengerOccasionalDays: 6, rideHomePerYear: 4, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 },
   tieBreak: 'lottery',
   renewalTier: { on: false, rankedBy: 'seniorityYears' },
@@ -402,6 +406,26 @@ function companyFile(): CompanyFile {
       subsidy: { fixedChf: 1000, per: 'year' },
       process: 'instant',
       calendar: { period: 'calendarYear' },
+    }),
+    // P2 (Cyprien, 9 Dec): temporary medical parking is an offer the company configures, not a desk-only
+    // grant, so its price, exclusivity and payroll follow the usual rules. No exclusivity group: it runs
+    // alongside a PT subsidy or a mobility budget. The desk decides, with the doctor's note.
+    offer({
+      id: 'temporary-medical',
+      type: 'monthlyPermit',
+      name: { fr: 'Parking temporaire (médical)', en: 'Temporary parking (medical)', de: 'Befristetes Parkieren (medizinisch)', it: 'Parcheggio temporaneo (medico)' },
+      description: {
+        fr: "Une place pour quelques semaines quand un certificat médical vous empêche de prendre les transports publics ou le vélo. Gratuite, s'ajoute à votre subvention TP. Le bureau de la mobilité décide sur la base du certificat.",
+        en: 'A space for a few weeks when a medical certificate keeps you off public transport or the bike. Free, on top of your PT subsidy. The mobility desk decides from the certificate.',
+        de: 'Ein Platz für einige Wochen, wenn Sie laut Arztzeugnis weder ÖV noch Velo nutzen können. Gratis, zusätzlich zu Ihrem ÖV-Beitrag. Das Mobilitätsbüro entscheidet anhand des Zeugnisses.',
+        it: 'Un posto per alcune settimane quando un certificato medico le impedisce di usare i mezzi pubblici o la bici. Gratuito, in aggiunta al contributo TP. Decide l’ufficio mobilità sulla base del certificato.',
+      },
+      carParkIds: ['lhq-garage', 'renens-lot'],
+      eligibility: null,
+      price: { unit: 'free', chf: 0, note: { fr: 'Médical', en: 'Medical', de: 'Medizinisch', it: 'Medico' } },
+      process: 'deskReview',
+      calendar: { period: 'oneOff' },
+      documents: ['other'],
     }),
   ];
 
@@ -1607,11 +1631,67 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     send(e, 'announce', '2026-10-01');
     for (const on of remindersOn) if (holds2026.has(e.id) && !asked2027(e, on)) send(e, 'reminder', on);
   }
+  // P2: calls and e-mails the desk logged (M3). Camille called this morning; Anne e-mailed a doctor's
+  // note (knee surgery) the desk has not acted on yet; Daniel asked for more days and waits for a call back.
+  const contacts: Contact[] = [];
+  const camille = byId.get('E-0004');
+  const anne = byId.get('E-0010');
+  if (anne)
+    contacts.push({
+      id: 'C-0001',
+      employeeId: anne.id,
+      channel: 'email',
+      direction: 'in',
+      at: at(TODAY, '08:47'),
+      by: 'desk-mobility',
+      loggedAt: at(TODAY, '08:52'),
+      summary: 'Knee surgery on Mon 14 Dec. Cannot take the train for 6 weeks. Asks for a space near the entrance. Doctor\'s note attached.',
+      files: [{ id: 'C-0001-F1', kind: 'other', fileName: 'certificat_medical.pdf', uploadedAt: at(TODAY, '08:52'), documentDate: '2026-12-08', coversPeriod: { from: '2026-12-14', to: '2027-01-22' } }],
+    });
+  if (camille)
+    contacts.push({
+      id: 'C-0002',
+      employeeId: camille.id,
+      channel: 'phone',
+      direction: 'in',
+      at: at(TODAY, '09:12'),
+      by: 'desk-mobility',
+      loggedAt: at(TODAY, '09:15'),
+      summary: 'Asked where she stands for 2027. Told: results after publishing, appeal answered by Friday.',
+      requestIds: requests.filter((r) => r.employeeId === camille.id && r.appeal).map((r) => r.id).slice(0, 1),
+    });
+  if (daniel)
+    contacts.push({
+      id: 'C-0003',
+      employeeId: daniel.id,
+      channel: 'phone',
+      direction: 'in',
+      at: at('2026-12-08', '16:40'),
+      by: 'desk-mobility',
+      loggedAt: at('2026-12-08', '16:44'),
+      summary: 'Needs two more days in December (site audit). Told him the desk decides his quota request; call him back once it is done.',
+      followUp: { on: TODAY },
+    });
 
   // T6: every booking, release and day request names its slot (the older `part` stays as its label).
   for (const x of [...bookings, ...releases]) x.slotId ??= slotIdOf(x);
   for (const r of requests) if (r.dates?.length && !r.slotId) r.slotId = slotIdOf(r);
-  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey, crews, notifications, outbox };
+  // P6: a closure the desk has drafted and not applied yet (M7): row C of the Renens lot is
+  // resurfaced next week. Opening it shows who is hit and the proposed moves.
+  const closures: Closure[] = [
+    {
+      id: 'CL-0001',
+      carParkId: 'renens-lot',
+      spaces: 12,
+      from: '2026-12-14',
+      to: '2026-12-18',
+      reason: { fr: 'Réfection du revêtement, rangée C', en: 'Resurfacing of row C', de: 'Belagserneuerung, Reihe C', it: 'Rifacimento della pavimentazione, fila C' },
+      status: 'draft',
+      createdAt: at('2026-12-08', '16:10'),
+      by: 'desk-mobility',
+    },
+  ];
+  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey, crews, closures, contacts, notifications, outbox };
 }
 
 // ---------------------------------------------------------------------------------------------

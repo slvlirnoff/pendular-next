@@ -343,7 +343,8 @@ export interface Api {
 
   // D0 / P6: closures with dates (M7)
   'GET /api/closures': R<never, { carParkId?: string } & Q, never, Closure[]>;
-  'POST /api/closures/impact': R<never, never, ClosureBody, ClosureImpact>;
+  /** `id`: the closure being changed, left out of the ones already applied. */
+  'POST /api/closures/impact': R<never, { id?: string } & Q, ClosureBody, ClosureImpact>;
   'POST /api/closures': R<never, never, ClosureBody, Closure>;
   'PUT /api/closures/:id': R<P<'id'>, never, ClosureBody, Closure>;
   'DELETE /api/closures/:id': R<P<'id'>, never, never, Closure>;
@@ -558,25 +559,9 @@ export const ROUTES: RouteInfo[] = [
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   'POST /api/me/quota-increase': 'P4',
   // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
-  'GET /api/desk/search': 'P1',
-  'GET /api/desk/people/:id': 'P1',
-  'GET /api/desk/people/:id/history': 'P1',
-  'GET /api/desk/people/:id/app': 'P1',
-  'GET /api/desk/contacts': 'P2',
-  'POST /api/desk/contacts': 'P2',
-  'PUT /api/desk/contacts/:id': 'P2',
-  'GET /api/desk/people/:id/check': 'P2',
-  'POST /api/desk/people/:id/requests': 'P2',
-  'POST /api/desk/people/:id/bookings': 'P2',
-  'POST /api/desk/people/:id/releases': 'P2',
   'GET /api/grants/:id': 'P3',
   'POST /api/grants/:id/actions': 'P3',
   'POST /api/desk/remind': 'P4',
-  'GET /api/closures': 'P6',
-  'POST /api/closures/impact': 'P6',
-  'POST /api/closures': 'P6',
-  'PUT /api/closures/:id': 'P6',
-  'DELETE /api/closures/:id': 'P6',
   'GET /api/payroll/:month': 'P7',
   'POST /api/payroll/:month/close': 'P7',
   'GET /api/payroll/year/:year': 'P7',
