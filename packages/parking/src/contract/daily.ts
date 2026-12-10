@@ -520,6 +520,18 @@ export interface PayrollMonthView {
   totals: { deductionsChf: Chf; allowancesChf: Chf; previousDeductionsChf: Chf; previousAllowancesChf: Chf; people: number; peopleWithChange: number };
   changes: PayrollChange[];
   corrections: PayrollChange[];
+  /** J3: business travel refunds of the month per person (left out of `changes`: they change every month). */
+  travel?: PayrollTravelRow[];
+}
+
+/** One person's business travel refunds in a payroll month (paid to them: chf > 0). */
+export interface PayrollTravelRow {
+  employeeId: EmployeeId;
+  name: string;
+  costCentre: string;
+  wageCode?: string;
+  claims: number;
+  chf: Chf;
 }
 
 /** GET /api/payroll/year/:year: per-person yearly totals for the salary certificate. */

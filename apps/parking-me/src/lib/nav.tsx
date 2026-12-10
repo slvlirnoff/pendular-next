@@ -93,6 +93,8 @@ export const to = {
   trips: () => href('trips'),
   myTrips: () => href('trips', 'mine'),
   claims: () => href('trips', 'claims'),
+  /** J2: the claims form opened on one trip ("Add a cost" on the trip). */
+  addCost: (tripId: string) => href('trips', 'claims', 'add', tripId),
   /** Benefits without Ask for: what I hold (the sidebar's "My benefits"). */
   myBenefits: () => href('benefits', 'mine'),
   me: () => href('me'),

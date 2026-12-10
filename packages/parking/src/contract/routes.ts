@@ -18,10 +18,10 @@ import type {
   ClaimAnswerBody,
   ClaimBody,
   ClaimRowMe,
-  ClaimBulkBody,
-  ClaimBulkResult,
   ClaimDecideBody,
   ClaimList,
+  TripDeskView,
+  TripList,
   ClaimResult,
   DamageBody,
   DamageDecideBody,
@@ -474,7 +474,8 @@ export interface Api {
   'GET /api/travel/inbox': R<never, { month?: string } & Q, never, TravelInbox>;
   'GET /api/travel/claims': R<never, { month?: string; status?: string; employeeId?: string } & Q, never, ClaimList>;
   'POST /api/travel/claims/:id/decide': R<P<'id'>, never, ClaimDecideBody, ExpenseClaim>;
-  'POST /api/travel/claims/bulk': R<never, never, ClaimBulkBody, ClaimBulkResult>;
+  'GET /api/travel/trips': R<never, { view?: string; month?: string; employeeId?: string } & Q, never, TripList>;
+  'GET /api/travel/trips/:id': R<P<'id'>, never, never, TripDeskView>;
   'POST /api/travel/trips/:id/decide': R<P<'id'>, never, TripDecideBody, BusinessTrip>;
 
   // F0 / F5: fleet calendar (A15) and vehicle detail (A16)
@@ -718,7 +719,8 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/travel/inbox', ['A17'], 'Claims off the reference, trips outside policy, damage reports'),
   route('GET /api/travel/claims', ['A17'], 'Every claim of a month'),
   route('POST /api/travel/claims/:id/decide', ['A17'], 'Refund the reference, as claimed, an amount, or refuse'),
-  route('POST /api/travel/claims/bulk', ['A17'], 'Approve several claims'),
+  route('GET /api/travel/trips', ['A17'], 'Business trips: to decide, upcoming, travelled, all'),
+  route('GET /api/travel/trips/:id', ['A17'], 'One trip: route, policy check, claims, pool vehicle, history'),
   route('POST /api/travel/trips/:id/decide', ['A17'], 'Approve or refuse a trip outside policy'),
   route('GET /api/fleet/calendar', ['A15'], 'Vehicles by day: bookings and blocks as bars, tiles'),
   route('GET /api/fleet/vehicles', ['A15', 'A16'], 'Pool vehicles with their state now'),

@@ -377,6 +377,11 @@ export interface BusinessTrip {
    * Absent on older trips (then no preview).
    */
   facts?: TripFacts;
+  /**
+   * J0 (Cyprien 10 Dec): every claim belongs to a trip. A cost sent for a trip not planned in the
+   * tool records the trip first (no options, nothing chosen, done); reports leave it out.
+   */
+  recordedAfter?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -457,6 +462,7 @@ export type ClaimStop = 'overReference' | 'fullFareNoHalfFare' | 'firstClass' | 
 export interface ExpenseClaim {
   id: ClaimId;
   employeeId: EmployeeId;
+  /** J0: always set on new claims (a trip is recorded first when none was planned). */
   tripId?: BusinessTripId;
   kind: ClaimKind;
   /** The trip's date. */

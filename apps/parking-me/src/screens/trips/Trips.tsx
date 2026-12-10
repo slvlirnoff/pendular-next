@@ -56,7 +56,7 @@ export function TripsTab() {
         ]}
       />
       {view === 'claims' ? (
-        <Claims />
+        <Claims key={c ?? ''} addFor={b === 'add' ? c : undefined} />
       ) : view === 'mine' ? (
         <>
           <MyBookingsList />
@@ -306,7 +306,7 @@ function MyTripsList() {
   const rows = (list: typeof upcoming) => (
     <div className="me-list">
       {list.map((r) => (
-        <a key={r.trip.id} className="pd-card tr-triprow" href={r.claimable ? to.claims() : href('trips', r.trip.id)}>
+        <a key={r.trip.id} className="pd-card tr-triprow" href={r.claimable || r.trip.recordedAfter ? to.claims() : href('trips', r.trip.id)}>
           <span>
             <b>{r.toLabel}</b>
             <span className="pd-k tr-block">
@@ -467,6 +467,9 @@ function Results({ v }: { v: TripView }) {
 /** The trip is planned: what was chosen, and cancel. */
 function Planned({ v }: { v: TripView }) {
   const { t } = useI18n();
+  const mods = useModules();
+  const { demoNow } = useApi();
+  const today = (demoNow ?? new Date().toISOString()).slice(0, 10);
   const tr = useTr();
   const { busy, error, run } = useAct();
   const [sure, setSure] = useState(false);
@@ -479,6 +482,12 @@ function Planned({ v }: { v: TripView }) {
       {v.trip.fleetBookingId ? (
         <a href={href('trips', 'booking', v.trip.fleetBookingId)} className="tr-block">
           {t('m.tr.openBooking')}
+        </a>
+      ) : null}
+      {/* J2 (Cyprien 10 Dec): a trip takes several claims; any cost is added from the trip itself. */}
+      {mods.travelExpense && v.trip.status !== 'cancelled' && v.trip.approval !== 'refused' && v.trip.approval !== 'pending' && v.trip.date <= today ? (
+        <a href={to.addCost(v.trip.id)} className="tr-block">
+          {t('m.cl.addCostTrip')}
         </a>
       ) : null}
       {v.trip.status === 'planned' ? (

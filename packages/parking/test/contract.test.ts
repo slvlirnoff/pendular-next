@@ -113,7 +113,6 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/claims': { tripId: 'BT-01059', kind: 'ptTicket', claimedChf: 30, receipt: 'F-x' },
     'PUT /api/me/pt-pass': { kind: 'none', halfFare: true },
     'POST /api/travel/claims/:id/decide': { action: 'refundReference' },
-    'POST /api/travel/claims/bulk': { ids: ['EC-00440'], action: 'refundReference' },
     'POST /api/travel/trips/:id/decide': { action: 'approve' },
     // F5: the fleet desk on the demo fleet (Zoe FV-02, its service block VB-0002, Ines's booking FB-00442).
     'POST /api/fleet/vehicles': { ...fleetVehicle, name: 'Second Zoe', plate: 'VD 999 001' },
