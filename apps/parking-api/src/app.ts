@@ -43,7 +43,7 @@ import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
 import { AuditLog } from './audit.js';
-import { AUDIT_READS, AUDIT_REASON_HEADER, AUDIT_WRITES, DESK_VIEW_HEADER, reasonIn, reasonRequired, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditExport, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
+import { AUDIT_READS, AUDIT_REASON_HEADER, AUDIT_WRITES, DESK_VIEW_HEADER, reasonIn, reasonRequired, settingsLockOf, SETUP_ROUTES, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditExport, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
 import type { DeskUser } from '@pareto/parking/types';
 import { bytesHash, readFacts } from './auditReads.js';
 import { auditRoutes } from './routes/audit.js';
@@ -397,8 +397,11 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           const off = moduleRefusal(route.key, body, modulesOf(svc.config), (id) => svc.db.get('offers', id)?.type);
           if (off) throw new HttpError(off.status, off.code, off.message);
           // Q11: refusals, overrides, ending a grant, settings and roles say why (body or X-Audit-Reason).
-          const headerReason = auditReasonOf(c.req.header(AUDIT_REASON_HEADER));
-          if (who.kind === 'desk' && reasonRequired(route.key, body) && !reasonIn(body) && !headerReason) throw new HttpError(400, 'reasonRequired', 'Say why: this change needs a reason');
+          const lock = settingsLockOf(svc.db.meta.company, svc.db.all('rounds'));
+          const settingsOpen = lock.state === 'open';
+          // Open settings: each change carries the reason they were opened with.
+          const headerReason = auditReasonOf(c.req.header(AUDIT_REASON_HEADER)) ?? (settingsOpen && SETUP_ROUTES.has(route.key) ? lock.reason : undefined);
+          if (who.kind === 'desk' && reasonRequired(route.key, body, { settingsOpen }) && !reasonIn(body) && !headerReason) throw new HttpError(400, 'reasonRequired', 'Say why: this change needs a reason');
           const params = c.req.param() as Record<string, string>;
           const call = () => fn({ svc, who, params: params as never, query: new URL(c.req.url).searchParams, body: body as never, save: write ? directSave : saveAs({ who, route: route.key }) });
           const kept = !write && KEPT_ROUTES.has(route.key);

@@ -75,7 +75,7 @@ import type {
 import { offerWindow } from './offerWindow.js';
 import { followingCampaign, nextYearlyPeriod, yearlyRoundName, yearlyRoundNow } from './nextRound.js';
 import type { CreateRoundBody, NextRoundView } from './dto.js';
-import type { Site } from '../types.js';
+import type { SettingsLock, Site } from '../types.js';
 import { anySiteOffer, isDayOffer, offerAtSite, offerCarParksAt, offerForSite, roundSite, siteOfCarPark, yearlyRoundAt } from '../sites.js';
 import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
 import { poolFeatureProblem } from './carParkChecks.js';
@@ -103,7 +103,7 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { chainLine, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
+import { chainLine, settingsLockOf, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
 import { demoAuditHistory } from './auditHistory.js';
 import { AUDIT_STREAM_LIST, auditExportOf, auditExportProblem, auditFind, auditHistoryOf, auditPageOf, auditPersonOf, auditQueryOf, canSeeHistory, type AuditNames } from './auditQuery.js';
 import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forRole, forViewer, type ReceptionGateRow } from './reception.js';
@@ -2679,6 +2679,23 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       company.company = withProfile(company.company, c.body);
       return { company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools };
     },
+    // Q11 settings lock, as the API.
+    'GET /api/settings/lock': () => settingsLockOf(company.company, state.rounds),
+    'POST /api/settings/open': (c) => {
+      deskOrThrow(c, 'config');
+      const reason = reasonIn(c.body);
+      if (!reason) throw new HttpError(400, 'reasonRequired', 'Say why the settings are opened');
+      const lock: SettingsLock = { state: 'open', at: now, by: c.user!, reason };
+      company.company = { ...company.company, settingsLock: lock };
+      return lock;
+    },
+    'POST /api/settings/freeze': (c) => {
+      deskOrThrow(c, 'config');
+      const reason = reasonIn(c.body);
+      const lock: SettingsLock = { state: 'frozen', at: now, by: c.user!, ...(reason ? { reason } : {}) };
+      company.company = { ...company.company, settingsLock: lock };
+      return lock;
+    },
     'PUT /api/company/config': (c) => {
       if (!c.body || typeof c.body !== 'object' || Array.isArray(c.body)) bad(['A configuration object is required']);
       const next = mergeConfig(company.company, c.body);
@@ -3565,7 +3582,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const off = moduleRefusal(m.route.key, req.body, modulesOf(companyConfigOf(company.company)), (id) => company.offers.find((o) => o.id === id)?.type);
         if (off) return json(off.status, { error: off.code, message: off.message });
         // Q11, as the API: refusals, overrides, ending a grant, settings and roles say why.
-        if (desk && reasonRequired(m.route.key, req.body) && !reasonIn(req.body) && !headers[AUDIT_REASON_HEADER.toLowerCase()]?.trim()) return json(400, { error: 'reasonRequired', message: 'Say why: this change needs a reason' });
+        if (desk && reasonRequired(m.route.key, req.body, { settingsOpen: settingsLockOf(company.company, state.rounds).state === 'open' }) && !reasonIn(req.body) && !headers[AUDIT_REASON_HEADER.toLowerCase()]?.trim()) return json(400, { error: 'reasonRequired', message: 'Say why: this change needs a reason' });
         const write = m.route.method !== 'GET';
         const before = write ? beforeWrite() : null;
         const out = await fn({ params: m.params, query: u.searchParams, body: req.body, user });
