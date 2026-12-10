@@ -1,6 +1,7 @@
 /** F6: what the trip screens share: clocks in Zurich time, durations, TextRefs, line badges like Paths. */
 import { Fragment } from 'react';
-import type { TextRef } from '@pareto/parking';
+import type { Lang, TextRef } from '@pareto/parking';
+import { fmtMonth } from '@pareto/parking/format';
 import type { Trip, TripLeg } from '@pareto/paths/types';
 import { formatChf, useI18n } from '@pareto/parking-ui';
 import { linePictogram, modeIcon } from '../../../web/src/lib/pictograms.js';
@@ -15,10 +16,12 @@ export const dur = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min
 
 /** A TextRef the shared rules sent: its key when the app has words for it, else its English fallback. */
 export function useTr() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   return (r: TextRef | undefined | null): string => {
     if (!r) return '';
-    const s = t(r.key, r.params);
+    // A payroll month ("2026-12") reads as "December 2026" in the page's language.
+    const params = r.params && typeof r.params.month === 'string' && /^\d{4}-\d{2}$/.test(r.params.month) ? { ...r.params, month: fmtMonth(r.params.month, lang as Lang) } : r.params;
+    const s = t(r.key, params);
     return s === r.key ? (r.fallback ?? r.key) : s;
   };
 }

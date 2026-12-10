@@ -54,6 +54,7 @@ function store(svc: Service): TripStore {
     trips: () => svc.db.all('businessTrips'),
     putTrip: (t) => void svc.db.put('businessTrips', t),
     putDamage: (d) => void svc.db.put('damageReports', d),
+    claim: (id) => svc.db.get('expenseClaims', id),
     // API ids end in W and a counter, the mock's in M: never the seeded ones (BT-00442).
     newId: (p) => svc.db.nextId(`${p}W`),
     recorded: async (fromId, placeId) => (svc.fx.businessTrip ? svc.fx.businessTrip(fromId, placeId) : null),
@@ -80,7 +81,8 @@ async function run<T>(f: () => T | Promise<T>): Promise<T> {
 export const tripRoutes: Handlers = {
   'GET /api/places': ({ svc, who, query }) => run(() => tripOps(store(svc)).listPlaces(query.get('q'), query.get('near'), who.kind === 'employee' ? { employeeId: who.employee.id } : (svc.deskRead(who), { desk: true as const }))),
   'POST /api/places': ({ svc, who, body }) => {
-    svc.deskWrite(who, 'travel');
+    // Company places are fleet setup (the mobility desk), not a travel decision HR may take.
+    svc.deskWrite(who, 'fleet');
     return run(() => tripOps(store(svc)).createPlace(body as never, 'company'));
   },
   'POST /api/me/places': ({ svc, who, body }) => {

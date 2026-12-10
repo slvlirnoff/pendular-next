@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FleetBookingView, PlaceHit, TripConnection, TripView } from '@pareto/parking/contract';
 import type { CarReason, TripOption, VerdictLevel } from '@pareto/parking';
-import { href, Show, useApi, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, Show, useApi, useHashPath, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
 import { fmtDay, useAct } from '../../lib/ui.js';
 import { chf, clock, Crowd, dur, LegChain, LineBadge, ModeIcon, useTr } from '../../lib/travel.js';
 import { TripMap } from './TripMap.js';
@@ -151,19 +151,19 @@ function SearchForm() {
         </label>
         <label className="tr-field">
           <span>{t('m.tr.date')}</span>
-          <input className="tr-input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateField className="tr-input" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
       </div>
       <div className="tr-two">
         <label className="tr-field">
           <span>{t('m.tr.arriveBy')}</span>
-          <input className="tr-input" type="time" value={arriveBy} onChange={(e) => setArriveBy(e.target.value)} />
+          <TimeField className="tr-input" value={arriveBy} onChange={(e) => setArriveBy(e.target.value)} />
         </label>
         <label className="tr-field">
           <span>
             <input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} /> {t('m.tr.leaveAt')}
           </span>
-          <input className="tr-input" type="time" value={returnAt} disabled={!back} onChange={(e) => setReturnAt(e.target.value)} />
+          <TimeField className="tr-input" value={returnAt} disabled={!back} onChange={(e) => setReturnAt(e.target.value)} />
         </label>
       </div>
       <label className="tr-field">
@@ -265,7 +265,7 @@ export function VerdictPill({ o }: { o: TripOption }) {
 const ICON: Record<TripOption['mode'], string> = { pt: 'rail', fleetCar: 'car', ownCar: 'car', fleetBike: 'ebike', partner: 'car', video: 'walk' };
 
 function OptionCard({ o, on, onClick }: { o: TripOption; on: boolean; onClick(): void }) {
-  const { lang } = useI18n();
+  const { t, lang } = useI18n();
   const tr = useTr();
   return (
     <button type="button" className={`tr-opt${on ? ' on' : ''}${o.verdict.level === 'notOffered' ? ' off' : ''}`} aria-pressed={on} onClick={onClick}>
@@ -273,7 +273,8 @@ function OptionCard({ o, on, onClick }: { o: TripOption; on: boolean; onClick():
         {o.mode === 'video' ? <VideoIcon /> : <ModeIcon mode={ICON[o.mode]} size={14} />} {tr(o.label)}
       </span>
       <b>{o.mode === 'video' ? '0 min' : dur(o.durationMin)}</b>
-      <span className="pd-k">{chf(o.costChf, lang)}</span>
+      {/* F10 (V4): car sharing is priced in the partner's app; CHF 0.00 read as free. */}
+      <span className="pd-k">{o.mode === 'partner' ? t('m.tr.priceInApp') : chf(o.costChf, lang)}</span>
       <VerdictPill o={o} />
     </button>
   );
@@ -355,7 +356,8 @@ function Results({ v }: { v: TripView }) {
           </p>
         ))}
         {video ? <VideoCard v={v} video={video} base={ptOpt?.verdict.level === 'pick' ? ptOpt : options.find((x) => x.verdict.level === 'pick')} /> : null}
-        <p className="pd-k tr-credit">{v.source === 'estimate' ? t('m.tr.creditEstimate') : t('m.tr.credit')}</p>
+        {/* An estimate already says so in its hint above. */}
+        {v.source === 'estimate' ? null : <p className="pd-k tr-credit">{t('m.tr.credit')}</p>}
       </div>
     </div>
   );
@@ -635,7 +637,10 @@ function PoolCarForm({ f, v }: { f: import('@pareto/parking/contract').FleetChoi
     void run(async (c) => {
       if (!optionId) throw new Error(t('m.tr.gone'));
       const r = await c.call('POST /api/me/trips/:id/choose', { params: { id: f.tripId }, body: { optionId, categoryId: f.category.id, ...(vid ? { vehicleId: vid } : {}), from: at(from, f.from), to: at(to, f.to), ...(reason ? { reason: { kind: reason, ...(note.trim() ? { note: note.trim() } : {}) } } : {}) } });
-      setDone({ text: tr(r.done), ...(r.booking ? { bookingId: r.booking.id } : {}) });
+      // F10 (V3): once booked, open the booking (key, place, check-out); the form would now say "none free".
+      // Still waiting for the desk: stay and say the vehicle is held until it answers.
+      if (r.booking && r.trip.approval !== 'pending') location.hash = href('trips', 'booking', r.booking.id);
+      else setDone({ text: tr(r.done), ...(r.booking ? { bookingId: r.booking.id } : {}) });
     });
   const needsReason = f.reasonNeeded && !reason;
   return (
@@ -680,11 +685,11 @@ function PoolCarForm({ f, v }: { f: import('@pareto/parking/contract').FleetChoi
         <div className="tr-two">
           <label className="tr-field">
             <span>{t('m.tr.pickUp')}</span>
-            <input className="tr-input" type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <TimeField className="tr-input" value={from} onChange={(e) => setFrom(e.target.value)} />
           </label>
           <label className="tr-field">
             <span>{t('m.tr.return')}</span>
-            <input className="tr-input" type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+            <TimeField className="tr-input" value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
         </div>
         {f.bufferText ? <p className="pd-k">{tr(f.bufferText)}</p> : null}

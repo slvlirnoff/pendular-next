@@ -66,6 +66,8 @@ export interface TripStore {
   trips(): BusinessTrip[];
   putTrip(t: BusinessTrip): void;
   putDamage(d: DamageReport): void;
+  /** F10: a claim of the trip (its kind and status), so a parking claim does not hide the ticket or km to claim. */
+  claim?(id: string): { kind: string; status: string } | undefined;
   /** `BT-`, `FB-`, `DR-`, `PL-`: the store adds a unique suffix. */
   newId(prefix: 'BT-' | 'FB-' | 'DR-' | 'PL-'): string;
   /** F3's recording `business-trips/<fromId>--<placeId>.json`, when there is one. */
@@ -644,7 +646,13 @@ export function tripOps(s: TripStore) {
       const b = t.fleetBookingId ? bookings.get(t.fleetBookingId) : undefined;
       const v = b ? vehicles.get(b.vehicleId) : undefined;
       const done = doneNow(t);
-      const claimable = done && t.status !== 'cancelled' && (mode === 'pt' || mode === 'ownCar') && !t.claimIds?.length;
+      // The ticket (PT) or km (own car) is still to claim: another cost of the trip (parking) does not count.
+      const mainKind = mode === 'pt' ? 'ptTicket' : 'kmAllowance';
+      const claimed = (t.claimIds ?? []).some((id) => {
+        const c = s.claim?.(id);
+        return c ? c.kind === mainKind && c.status !== 'refused' : !s.claim;
+      });
+      const claimable = done && t.status !== 'cancelled' && (mode === 'pt' || mode === 'ownCar') && !claimed;
       const line: TextRef =
         t.status === 'cancelled'
           ? { key: 'travel.line.cancelled', fallback: 'Cancelled' }
