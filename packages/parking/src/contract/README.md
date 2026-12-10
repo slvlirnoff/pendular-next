@@ -442,7 +442,7 @@ person's quota.
 | P6 | Closures with dates (M7) | `Closure`, `ClosureFix`, `OccupancyCell.closed`, `CompanyConfig.closureCompensation`; `ClosureBody`, `ClosureImpact`, `ClosureHit` | `GET/POST /api/closures`, `POST /api/closures/impact`, `PUT/DELETE /api/closures/:id` |
 | P7 | Payroll month close and statements (M8, M10) | `CompanyConfig.payroll` (`PayrollConfig`, `WageCode`), `PayrollMonth`, `LedgerLine.wageCode`, `correctionOf`; `PayrollMonthView`, `PayrollChange`, `PayrollYearRow`, `Statement`; payroll XLSX query `layout`, `changesOnly` | `GET /api/payroll/:month`, `POST /api/payroll/:month/close`, `GET /api/payroll/year/:year`, `GET /api/me/statement`, `GET /api/desk/people/:id/statement` |
 | P8 | Roles and reception (M9, screen A14) | `DeskRole` gains `reception`; `DeskUser.email`, `siteIds`, `carParkIds`; `ROLE_ACCESS` (`DeskArea`), `Me.access`; `Employee.internalPhone`; `Incident`; `PlateLookup`, `ReceptionList`, `IncidentBody` | `GET/PUT /api/desk-users`, `GET /api/reception/plate`, `GET /api/reception/today`, `GET/POST /api/reception/incidents` |
-| P9 | Life events and the desk thread (M10, screen E7) | `LifeEventKind`, `LifeEventOption`; `ParkingRequest.kind: 'suspension'` + `suspension`, `SuspensionBody`; `DeskThreadMessage`, `DeskThread`, `DeskThreadBody` | `GET /api/me/life-events`, `POST /api/me/suspensions`, `GET/POST /api/me/desk-thread`, `POST /api/me/desk-thread/read`, `GET/POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read` |
+| P9 (done) | Life events and the desk thread (M10, screen E7) | `LifeEventKind`, `LifeEventOption`; `ParkingRequest.kind: 'suspension'` + `suspension`, `SuspensionBody`; `DeskThreadMessage`, `DeskThread`, `DeskThreadBody`; `DeskAddressBody` (added). Rules in `contract/deskThread.ts`: T18's message rules without a request (a desk message answers the person's open ones, the employee reads "desk"), a desk message is news (`threadNews`); life events say where each leads (temporary need = active desk-reviewed one-off permit offers at the person's site); a suspension request goes to the inbox as `manualProcess`, grant runs P3 `suspend` (no terms, `linkSuspension` names the request), refuse as usual; `asksForOffer` keeps such requests out of rounds; a new vehicle moves a permit's plate from tomorrow (`plateChangesAfter`, P3 `changeVehicle`) | `GET /api/me/life-events`, `POST /api/me/suspensions`, `GET/POST /api/me/desk-thread`, `POST /api/me/desk-thread/read`, `GET/POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`, `POST /api/desk/people/:id/address` (added: the desk changes an address, approved at once) |
 
 Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk/people/:id`,
 `GET /api/desk/people/:id/history`, `GET /api/desk/people/:id/app`, `GET /api/desk/contacts`,
@@ -460,7 +460,8 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `GET /api/reception/incidents`, `POST /api/reception/incidents`, `GET /api/me/life-events`,
 `POST /api/me/suspensions`, `GET /api/me/desk-thread`, `POST /api/me/desk-thread`,
 `POST /api/me/desk-thread/read`, `GET /api/desk/people/:id/thread`,
-`POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`.
+`POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`,
+`POST /api/desk/people/:id/address`.
 
 **Roles (P8, built).** `contract/reception.ts` decides who reaches what, for the API (`app.ts`
 calls `Service.roleAllows` before every route) and the mock alike: a route belongs to the desk

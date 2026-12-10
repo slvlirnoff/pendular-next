@@ -144,6 +144,7 @@ import type {
   SearchResult,
   Statement,
   SuspensionBody,
+  DeskAddressBody,
 } from './daily.js';
 import type { DeskThreadMessage, PayrollMonth } from '../types.js';
 
@@ -373,6 +374,8 @@ export interface Api {
   'GET /api/desk/people/:id/thread': R<P<'id'>, never, never, DeskThread>;
   'POST /api/desk/people/:id/thread': R<P<'id'>, never, DeskThreadBody, DeskThreadMessage>;
   'POST /api/desk/people/:id/thread/read': R<P<'id'>, never, never, DeskThread>;
+  /** P9: the desk changes the person's address for them (a call, a letter): made and approved at once, T8's effects. */
+  'POST /api/desk/people/:id/address': R<P<'id'>, never, DeskAddressBody, AddressChangeRequest>;
 }
 
 export type RouteKey = keyof Api;
@@ -549,6 +552,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/desk/people/:id/thread', ['A13', 'A1'], "The person's general thread with the desk"),
   route('POST /api/desk/people/:id/thread', ['A13'], 'Answer in the person thread'),
   route('POST /api/desk/people/:id/thread/read', ['A13'], 'Mark the person thread read'),
+  route('POST /api/desk/people/:id/address', ['A13'], 'Change the person address for them (approved at once; the commute is computed again)'),
 ];
 
 /**
@@ -558,14 +562,6 @@ export const ROUTES: RouteInfo[] = [
  */
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
-  'GET /api/me/life-events': 'P9',
-  'POST /api/me/suspensions': 'P9',
-  'GET /api/me/desk-thread': 'P9',
-  'POST /api/me/desk-thread': 'P9',
-  'POST /api/me/desk-thread/read': 'P9',
-  'GET /api/desk/people/:id/thread': 'P9',
-  'POST /api/desk/people/:id/thread': 'P9',
-  'POST /api/desk/people/:id/thread/read': 'P9',
 };
 
 /** Fills `:name` parts of a path. */

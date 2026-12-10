@@ -7,6 +7,8 @@ import { sayDay, useAct } from '../lib/ui.js';
 /** Where a news card's one action goes in the app. */
 function actionHref(n: Notification): string {
   const a = n.action;
+  // P9: a desk message outside any request opens "Ask the desk".
+  if (n.kind === 'deskMessage' && !n.requestId && !a?.requestId) return href('desk');
   if (!a) return n.requestId ? href('requests', n.requestId) : href('requests');
   if (a.kind === 'request') return href('offers');
   const id = a.requestId ?? n.requestId;

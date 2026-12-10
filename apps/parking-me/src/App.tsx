@@ -7,6 +7,7 @@ import { Book } from './screens/Book.js';
 import { Requests } from './screens/Requests.js';
 import { Survey } from './screens/Survey.js';
 import { CarpoolScreen } from './screens/Carpool.js';
+import { DeskThreadScreen, LifeEventsScreen } from './screens/DeskThread.js';
 import { Settings } from './screens/News.js';
 
 const TABS: { path: string; key: string }[] = [
@@ -25,6 +26,8 @@ const SCREENS: Record<string, () => ReactNode> = {
   requests: () => <Requests />,
   survey: () => <Survey />,
   carpool: () => <CarpoolScreen />,
+  desk: () => <DeskThreadScreen />,
+  changed: () => <LifeEventsScreen />,
   settings: () => <Settings />,
 };
 

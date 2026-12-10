@@ -64,6 +64,7 @@ const CHECK_FALLBACK: Record<InboxReason, string[]> = {
  */
 export function expectedActions(reasons: InboxReason[], kind?: ParkingRequest['kind']): DeskAction[] {
   if (kind === 'quotaIncrease') return [...QUOTA_INCREASE_ACTIONS];
+  if (kind === 'suspension') return ['grant', 'refuse', 'askDocument'];
   const out: DeskAction[] = [];
   for (const r of reasons) for (const a of ACTIONS_BY_REASON[r] ?? []) if (!out.includes(a)) out.push(a);
   return out.length ? out : ['grant', 'refuse'];
@@ -79,6 +80,8 @@ const CHECK_QUOTA_INCREASE = ['How many days a month they use now, and how many 
 
 export function whatToCheck(reasons: InboxReason[], kind?: ParkingRequest['kind']): TextRef[] {
   if (kind === 'quotaIncrease') return CHECK_QUOTA_INCREASE.map((fallback, i) => ({ key: `inbox.check.quotaIncrease.${i + 1}`, fallback }));
+  // P9: a long leave: the dates and why, and whether someone else should use the space meanwhile.
+  if (kind === 'suspension') return ['The dates and the reason', 'Nothing else is planned on the space'].map((fallback, i) => ({ key: `inbox.check.suspension.${i + 1}`, fallback }));
   return reasons.flatMap((r) => CHECK_FALLBACK[r]?.map((fallback, i) => ({ key: `inbox.check.${r}.${i + 1}`, fallback })) ?? []);
 }
 
@@ -109,6 +112,11 @@ export function whyText(r: ParkingRequest, fallback: string, crew?: Pick<Carpool
     const ps = crew?.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited') ?? [];
     params.confirmed = ps.filter((p) => p.state === 'confirmed').length;
     params.total = ps.length;
+  }
+  // P9: a long leave reads as what it asks, not as an offer the desk decides.
+  if (r.kind === 'suspension' && r.suspension && reason === 'manualProcess') {
+    const d = (x: string) => `${x.slice(8, 10)}.${x.slice(5, 7)}.${x.slice(0, 4)}`;
+    return { key: 'inbox.why.suspension', params: { from: d(r.suspension.from), to: d(r.suspension.to), reason: r.suspension.reason }, fallback: `Long leave ${r.suspension.from} to ${r.suspension.to}: suspend the grant` };
   }
   return { key: `inbox.why.${reason}`, params, fallback };
 }
@@ -169,6 +177,8 @@ export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { rea
   const needs = REASON_OF_ACTION[action];
   if (needs && !r.inbox.includes(needs)) return `${action} answers ${needs}, which this request is not waiting for`;
   if (action === 'grant' && r.status === 'granted' && !r.inbox.length) return 'Already granted';
+  // P9: a long leave is granted (the grant is suspended) or refused; nothing else applies.
+  if (r.kind === 'suspension' && !['grant', 'refuse', 'askDocument'].includes(action)) return 'A long leave is granted or refused';
   // The desk never confirms for a passenger (B2-04): the crew is granted once one passenger said yes (K2: inbox carpoolPartner until then).
   if (action === 'grant' && r.inbox.includes('carpoolPartner')) return 'Carpool partners have not confirmed yet: only they can confirm. Remind them instead.';
   if ((action === 'allowOverQuota' || action === 'refuseDays') && body.days?.some((d) => !(r.dates ?? []).includes(d))) return 'days must be days of the request';

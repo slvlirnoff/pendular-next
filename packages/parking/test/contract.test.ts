@@ -93,6 +93,11 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/closures/impact': closure,
     'POST /api/closures': { ...closure, from: '2027-01-11', to: '2027-01-15' },
     'PUT /api/closures/:id': { ...closure, apply: true },
+    // P9: Ines asks to suspend her permit for a leave, writes to the desk; the desk answers and moves her home.
+    'POST /api/me/suspensions': { grantId: 'G-00001', from: '2026-12-14', to: '2026-12-23', reason: 'Parental leave' },
+    'POST /api/me/desk-thread': { body: 'Can I pay my permit in two parts?', topic: 'payment' },
+    'POST /api/desk/people/:id/thread': { body: 'Yes, from January.' },
+    'POST /api/desk/people/:id/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 46.51, lon: 6.5 } },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';
   const carpoolReq = fx.seed.requests.find((r) => r.offerId === 'carpool')!;

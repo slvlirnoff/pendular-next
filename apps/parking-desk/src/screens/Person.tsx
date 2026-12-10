@@ -16,8 +16,14 @@ import { LogContact, type Turn } from '../components/LogContact.js';
 import { StatementCard } from '../reports/Payroll.js';
 
 /** P2: the "Do for …" actions the contact dialog (M3) carries out, and the tab it opens on. */
-const DIALOG_TURN: Partial<Record<string, Turn>> = { logContact: 'note', newRequest: 'request', book: 'book', release: 'release', visitor: 'visitor' };
+// P9: "Grant directly" is a request made for the person, then "Save and decide" opens P3's terms on it.
+const DIALOG_TURN: Partial<Record<string, Turn>> = { logContact: 'note', newRequest: 'request', grant: 'request', book: 'book', release: 'release', visitor: 'visitor' };
 import { GrantActions } from '../components/GrantActions.js';
+import { focusPersonThread, PersonThread } from '../components/PersonThread.js';
+import { ChangeAddress } from '../components/ChangeAddress.js';
+
+/** P9: actions handled on the page itself (the thread, the address dialog). */
+const ON_PAGE = new Set(['message', 'changeAddress']);
 
 /** P3: the person-menu actions that live on each holding's card. */
 const ON_HOLDING = new Set(['changeVehicle', 'suspend', 'end']);
@@ -113,7 +119,10 @@ function PersonPage({ v }: { v: PersonView }) {
               {v.waits.map((w) => (
                 <li key={w.request.id}>
                   <span>
-                    <b>{w.offer.name[lang] ?? w.offer.name.fr}</b>{' '}
+                    <b>
+                      {w.request.kind === 'suspension' ? `${t('d.p9.leaveTitle')} · ` : ''}
+                      {w.offer.name[lang] ?? w.offer.name.fr}
+                    </b>{' '}
                     <a className="pd-k" href={href('requests', w.request.id)}>
                       {w.request.id}
                     </a>
@@ -130,6 +139,8 @@ function PersonPage({ v }: { v: PersonView }) {
               ))}
             </ul>
           </section>
+
+          <PersonThread employeeId={e.id} name={e.firstName} who={who} />
 
           <History id={e.id} who={who} />
         </div>
@@ -214,10 +225,12 @@ function DoFor({ v }: { v: PersonView }) {
   const readOnly = useReadOnly();
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<Turn | null>(null);
+  const [address, setAddress] = useState(false);
   if (!v.actions.length) return null;
   return (
     <div className="dk-menu">
       {dialog ? <LogContact employeeId={v.employee.id} turn={dialog} onClose={() => setDialog(null)} /> : null}
+      {address ? <ChangeAddress employeeId={v.employee.id} name={`${v.employee.firstName} ${v.employee.lastName}`} home={v.employee.home} onClose={() => setAddress(false)} /> : null}
       <button type="button" className="pd-btn pd-btn-primary dk-small" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
         {t('d.person.doFor', { name: v.employee.firstName })} ▾
       </button>
@@ -230,10 +243,12 @@ function DoFor({ v }: { v: PersonView }) {
                 key={a}
                 type="button"
                 role="menuitem"
-                disabled={readOnly || !!task || (!DIALOG_TURN[a] && !ON_HOLDING.has(a))}
+                disabled={readOnly || !!task || (!DIALOG_TURN[a] && !ON_HOLDING.has(a) && !ON_PAGE.has(a))}
                 title={task ? t('d.person.comesWith', { task }) : undefined}
                 onClick={() => {
                   setOpen(false);
+                  if (a === 'message') return focusPersonThread();
+                  if (a === 'changeAddress') return setAddress(true);
                   if (ON_HOLDING.has(a)) {
                     // P3: vehicle, suspend and end are on each holding: open the first one there.
                     const d = document.querySelector<HTMLDetailsElement>('#person-holds details');

@@ -49,6 +49,7 @@ import type {
   VehicleKind,
 } from '../types.js';
 import type { BookBody, CreateRequestBody, GateRow, HomeView, MyOffer, MyRequest, ProofInput, QuotaStatus, ReleaseBody } from './dto.js';
+import type { RouteKey } from './routes.js';
 
 type Named = { id: string; name: Localized };
 type Who = { id: EmployeeId; name: string; department: string; siteId: SiteId };
@@ -624,6 +625,17 @@ export interface DeskThreadBody {
   attachments?: ProofInput[];
 }
 
+/** POST /api/desk/people/:id/address (P9): T8's change, made by the desk and approved at once. */
+export interface DeskAddressBody {
+  address: string;
+  postcode: string;
+  town: string;
+  effectiveOn: IsoDate;
+  /** The point picked in the search; else the geocoder's. */
+  location?: { lat: number; lon: number };
+  contactId?: string;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Empty answers of pending GETs (API stubs and fixture API alike)
 // ---------------------------------------------------------------------------------------------
@@ -647,18 +659,12 @@ const whoOf = (e: Employee): Who => ({ id: e.id, name: `${e.firstName} ${e.lastN
  * The empty answer of every pending GET of D0. Both the API (stubs.ts) and the fixture API use it,
  * so the screens can be built against the final shapes before the handlers land.
  */
-export const PENDING_GETS = {
-  'GET /api/desk/people/:id/thread': (c: PendingCtx): DeskThread => ({ employeeId: c.employee!.id, messages: [], waitingOn: null, unread: 0 }),
-  'GET /api/me/life-events': (): LifeEventOption[] => [],
-  'GET /api/me/desk-thread': (c: PendingCtx): DeskThread => ({ employeeId: c.employee!.id, messages: [], waitingOn: null, unread: 0 }),
-} as const;
+export const PENDING_GETS: Partial<Record<RouteKey, (c: PendingCtx) => unknown>> = {
+  // Every D0 GET has its handler now (P1-P9). A later task adds its pending GETs here.
+};
 
-export type PendingGetKey = keyof typeof PENDING_GETS;
+export type PendingGetKey = RouteKey;
 
 /** How a pending GET finds what it needs: the employee of `:id`, the caller, a grant; desk or employee only. */
-export const PENDING_GET_NEEDS: Record<PendingGetKey, { who: 'desk' | 'employee'; employee?: 'param' | 'caller'; grant?: true }> = {
-  'GET /api/desk/people/:id/thread': { who: 'desk', employee: 'param' },
-  'GET /api/me/life-events': { who: 'employee', employee: 'caller' },
-  'GET /api/me/desk-thread': { who: 'employee', employee: 'caller' },
-};
+export const PENDING_GET_NEEDS: Partial<Record<PendingGetKey, { who: 'desk' | 'employee'; employee?: 'param' | 'caller'; grant?: true }>> = {};
 

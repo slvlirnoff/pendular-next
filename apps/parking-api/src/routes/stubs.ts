@@ -13,7 +13,7 @@ function pending(key: RouteKey): never {
 }
 
 function pendingGet(key: PendingGetKey, c: Call<RouteKey>): unknown {
-  const need = PENDING_GET_NEEDS[key];
+  const need = PENDING_GET_NEEDS[key]!;
   const params = (c.params ?? {}) as Record<string, string>;
   const ctx: PendingCtx = { params, query: c.query, today: c.svc.today(), deskUsers: c.svc.db.meta.deskUsers };
   if (need.who === 'desk') c.svc.deskRead(c.who);
@@ -26,7 +26,7 @@ function pendingGet(key: PendingGetKey, c: Call<RouteKey>): unknown {
     ctx.employee = c.svc.employee(g.employeeId);
   }
   if (ctx.employee) ctx.siteName = c.svc.db.meta.sites.find((s) => s.id === ctx.employee!.siteId)?.name;
-  return PENDING_GETS[key](ctx);
+  return PENDING_GETS[key]!(ctx);
 }
 
 /** A pending write: an employee route needs an employee, a desk route a desk user who may write. */

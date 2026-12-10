@@ -24,3 +24,4 @@ export * from './person.js';
 export * from './closures.js';
 export * from './notify.js';
 export * from './campaign.js';
+export * from './deskThread.js';

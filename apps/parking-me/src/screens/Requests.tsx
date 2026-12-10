@@ -151,7 +151,8 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
   const slot = q.slotId && q.slotId !== 'full' ? slots.find((x) => x.id === q.slotId) : undefined;
   const part = slot ? l(slot.label) : q.part && q.part !== 'full' ? t(`m.part.${q.part}`) : '';
   const score = q.placement?.score;
-  const offerName = l(r.offer.name);
+  // P9: a long leave names what it suspends.
+  const offerName = q.kind === 'suspension' ? `${t('m.p9.ev.longLeave')} · ${l(r.offer.name)}` : l(r.offer.name);
   const cancel = () =>
     void run(
       (c) => c.call('POST /api/me/requests/:id/cancel', { params: { id: q.id } }),

@@ -171,6 +171,10 @@
         "kind": "credit",
         "chfPerDay": 4
       },
+      "notifications": {
+        "defaultEmail": "each",
+        "deskAnswerWorkingDays": 2
+      },
       "carpool": {
         "crewMin": 2,
         "discountPct": 50,
