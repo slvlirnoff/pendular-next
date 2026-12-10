@@ -75,6 +75,7 @@ import type {
   RequestWishes,
   SpaceFeature,
   Weekday,
+  HrFieldKey,
 } from '../types.js';
 import type { DeskArea, DueItem, GrantPreview, GrantTerms, InboxTiles, LastContact, ThreadSummary, WaitingItem } from './daily.js';
 import type { Contact, Incident, Notification } from '../types.js';
@@ -476,6 +477,8 @@ export interface EmployeeList {
   /** Counts for the filter chips. */
   bySegment: Record<Segment, number>;
   byQuality: Record<GeocodeQuality, number>;
+  /** B2 (Y16): of those, homes found far from their postcode's town (in the fix queue). */
+  farFromTown?: number;
 }
 
 export interface EmployeeDetail {
@@ -551,6 +554,8 @@ export type UploadColumn =
   | 'shiftWork'
   | 'companyCar'
   | 'reducedMobility'
+  /** B2: a car plate (added to the person's vehicles when they have none with it). */
+  | 'plate'
   | 'ignore';
 
 export interface UploadBody {
@@ -599,6 +604,19 @@ export interface UploadResult {
    * addresses, then commutes and trips (`GET /api/data-jobs`). `geocoded` counts the others.
    */
   toLocate?: number;
+  /** B2 (Y16): lines taken but worth a look (the same e-mail, id or plate twice, an odd e-mail). */
+  warnings?: UploadWarning[];
+  /** B2: HR fields the upload's columns filled in the company's HR data mapping (real upload only). */
+  hrFieldsMapped?: HrFieldKey[];
+}
+
+/** B2 (Y16): a line of an upload that was taken but should be checked. */
+export interface UploadWarning {
+  line: number;
+  kind: 'duplicateId' | 'duplicateEmail' | 'emailTaken' | 'oddEmail' | 'duplicatePlate' | 'plateTaken';
+  /** English sentence; screens use `kind` and `params`. */
+  text: string;
+  params: Record<string, string | number>;
 }
 
 /** One background job on employee data: what is left and what it did since it last had nothing to do. */
@@ -661,6 +679,8 @@ export interface FixQueueItem {
   matched: string | null;
   quality: GeocodeQuality;
   location?: LatLon;
+  /** B2 (Y16): found this far (km) from its postcode's town: likely the wrong street. */
+  farFromTownKm?: number;
 }
 
 export interface LocationBody {
@@ -1424,6 +1444,8 @@ export interface BlankCompanyBody {
   name: string;
   /** A slug; absent = made from the name. */
   id?: string;
+  /** B2 (Y15): the language the new company starts with (the desk's); absent = French. */
+  lang?: Lang;
 }
 
 /** POST /api/rounds: the yearly round of a site, its tiers copied from a saved policy. */

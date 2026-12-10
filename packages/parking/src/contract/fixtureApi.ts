@@ -73,6 +73,8 @@ import type {
   StoredFile,
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
+import { payrollAfterRename, renamedOfferId } from './offerDefaults.js';
+import { mappingProblems, uploadWarnings } from './uploadChecks.js';
 import { followingCampaign, nextYearlyPeriod, offerRoundDates, roundDatesProblem, roundWindow, sameRoundDates, withRoundDates, yearlyRoundName, yearlyRoundNow } from './nextRound.js';
 import type { CreateRoundBody, NextRoundView } from './dto.js';
 import type { SettingsLock, Site } from '../types.js';
@@ -117,7 +119,7 @@ import { firstDaysOf, roundDatesOf, yearlyAskOf, audienceOf, campaignNews, campa
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
 import { withDailyPolicy } from '../policies.js';
-import { appealOf, companyConfigOf, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
+import { appealOf, companyConfigOf, hiddenRuleFields, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
@@ -927,6 +929,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const fleetDesk = fleetDeskOps({
     vehicles: () => fleet.vehicles,
     putVehicle: (v) => upsert(fleet.vehicles, v),
+    removeVehicle: (id) => {
+      const i = fleet.vehicles.findIndex((x) => x.id === id);
+      if (i >= 0) fleet.vehicles.splice(i, 1);
+    },
     bookings: () => fleet.bookings,
     putBooking: (b) => upsert(fleet.bookings, b),
     blocks: () => fleet.blocks,
@@ -1737,6 +1743,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const res = editInPlace(cur, offerVersions, o, state.requests.some((r) => r.offerId === cur.id), { now, by: c.user ?? 'desk' });
       if (res.blocked.length) throw new HttpError(409, 'versionNeeded', `This offer has requests: ${res.blocked.join(', ')} can only change in a new version (POST /api/offers/${cur.id}/versions)`);
       if (res.record) putVersion(res.record);
+      // B2 (Y15): as the API, the id follows the name until the offer is used.
+      const used = state.requests.some((r) => r.offerId === cur.id) || state.grants.some((g) => g.offerId === cur.id) || offerVersions.some((v) => v.offerId === cur.id);
+      const newId = renamedOfferId(cur, o, { used, taken: (x) => offerById.has(x), slug: (x) => slugOf(x, 'offer') });
+      if (newId) {
+        offerById.delete(cur.id);
+        o.id = newId;
+        company.exclusivityGroups = company.exclusivityGroups.map((g) => (g.offerIds.includes(cur.id) ? { ...g, offerIds: g.offerIds.map((x) => (x === cur.id ? newId : x)) } : g));
+        state.rounds = state.rounds.map((r) => (r.offerId === cur.id ? { ...r, offerId: newId } : r));
+        const payroll = payrollAfterRename(company.company.config?.payroll, cur.id, newId);
+        if (payroll) company.company = { ...company.company, config: { ...company.company.config!, payroll } };
+      }
       if (daily.add) company.roundPolicies = [...company.roundPolicies, daily.add];
       company.offers[i] = o;
       offerById.set(o.id, o);
@@ -1813,7 +1830,20 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const lines = String(c.body?.csv ?? '').trim().split(/\r?\n/);
       const head = (lines[0] ?? '').split(/[;,]/);
       const mapping = c.body?.mapping ?? Object.fromEntries(head.map((h) => [h, 'ignore']));
-      return { rows: Math.max(0, lines.length - 1), added: 0, updated: 0, geocoded: { exact: 0, street: 0, locality: 0, failed: 0 }, errors: [{ line: 0, message: 'Mock mode: upload is checked, not stored. The parking API (W3) stores it.' }], mapping };
+      // B2 (Y16): the same mapping and duplicate checks as the API.
+      const errors = [{ line: 0, message: 'Mock mode: upload is checked, not stored. The parking API (W3) stores it.' }, ...mappingProblems(mapping).map((d) => ({ line: 1, message: `${d.headers.join(' and ')} are both mapped to ${d.column}: map one of them to another field or Ignore` }))];
+      const at = (row: string[], col: string) => {
+        const i = head.findIndex((h) => mapping[h] === col);
+        return i < 0 ? '' : (row[i] ?? '').trim();
+      };
+      const warnings = uploadWarnings(
+        lines.slice(1).map((l, i) => {
+          const row = l.split(/[;,]/);
+          return { line: i + 2, id: at(row, 'id'), email: at(row, 'email'), plate: at(row, 'plate') };
+        }),
+        employees.map((e) => ({ id: e.id, email: e.email, plates: (e.vehicles ?? []).map((v) => v.plate) })),
+      );
+      return { rows: Math.max(0, lines.length - 1), added: 0, updated: 0, geocoded: { exact: 0, street: 0, locality: 0, failed: 0 }, errors, mapping, ...(warnings.length ? { warnings } : {}) };
     },
     // Mock mode stores no upload: nothing is ever left to compute.
     'GET /api/data-jobs': () => ({ addresses: { left: 0, done: 0, failed: 0 }, commutes: { left: 0, done: 0, failed: 0 }, trips: { left: 0, done: 0, failed: 0, offline: true }, busy: false }),
@@ -1860,11 +1890,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'GET /api/geocode/queue': () =>
       employees
-        .filter((e) => e.home.quality === 'locality' || e.home.quality === 'failed')
-        .map((e) => ({ employeeId: e.id, address: [e.home.address, e.home.postcode, e.home.town].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : e.home.town, quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}) })),
+        .filter((e) => e.home.quality === 'locality' || e.home.quality === 'failed' || !!e.home.farFromTownKm)
+        .map((e) => ({ employeeId: e.id, address: [e.home.address, e.home.postcode, e.home.town].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : e.home.town, quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}), ...(e.home.farFromTownKm ? { farFromTownKm: e.home.farFromTownKm } : {}) })),
     'PUT /api/employees/:id/location': (c) => {
       const e = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
-      e.home = { ...e.home, ...(c.body.address ?? {}), location: c.body.location, quality: 'exact', geocoder: 'desk' };
+      const { farFromTownKm: _far, ...home } = e.home;
+      e.home = { ...home, ...(c.body.address ?? {}), location: c.body.location, quality: 'exact', geocoder: 'desk' };
       moved(e, c.user ?? 'desk');
       const r = commuteOf.get(e.id);
       return { employee: e, commutes: r ? [r] : [], grants: state.grants.filter((g) => g.employeeId === e.id), requests: state.requests.filter((q) => q.employeeId === e.id), addressChanges: addressChanges.filter((a) => a.employeeId === e.id) };
@@ -1964,6 +1995,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'PUT /api/fleet/vehicles/:id': (c) => {
       deskOrThrow(c, true);
       return fleetRun(() => fleetDesk.updateVehicle(c.params.id!, c.body as FleetVehicleBody));
+    },
+    'DELETE /api/fleet/vehicles/:id': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.deleteVehicle(c.params.id!));
     },
     'POST /api/fleet/vehicles/:id/damage': (c) => {
       deskOrThrow(c, true);
@@ -2799,7 +2834,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!name) bad(['name is required']);
       const id = c.body?.id || slugOf(name, 'company');
       bad([idProblem(id, () => false)]);
-      company = { ...company, company: blankCompany(name, id), sites: [], carParks: [], pools: [], offers: [], exclusivityGroups: [], roundPolicies: [], savedRules: [], deskUsers: company.deskUsers.filter((u) => u.id === c.user) };
+      company = { ...company, company: blankCompany(name, id, c.body?.lang), sites: [], carParks: [], pools: [], offers: [], exclusivityGroups: [], roundPolicies: [], savedRules: [], deskUsers: company.deskUsers.filter((u) => u.id === c.user) };
       offerById.clear();
       employees.length = 0;
       empById.clear();
@@ -2887,7 +2922,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(id)) bad(['A policy id is lower case letters, digits and dashes']);
       const before = company.roundPolicies.find((x) => x.id === id);
       const p = { ...c.body, id, lotterySeed: c.body?.lotterySeed ?? before?.lotterySeed ?? 1 };
-      bad(policyProblems(p, company.pools));
+      bad(policyProblems(p, company.pools, hiddenRuleFields(config())));
       company.roundPolicies = [...company.roundPolicies.filter((x) => x.id !== id), p];
       // 10 Dec: rounds the desk changed by hand keep their tiers.
       const follow = new Map(roundsAfterPolicySave(state.rounds, before, p).map((r) => [r.id, r]));

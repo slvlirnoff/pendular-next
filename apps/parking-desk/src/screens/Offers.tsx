@@ -1,8 +1,9 @@
 import { currentRound } from '../lib/roundPick.js';
 import { useEffect, useState } from 'react';
-import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind, QuotaByCondition, RuleField } from '@pareto/parking';
-import { RULE_FIELDS, IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer } from '@pareto/parking';
+import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind, ProofItem, QuotaByCondition, RuleField, SpacePool } from '@pareto/parking';
+import { poolPurposeOf, RULE_FIELDS, IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer } from '@pareto/parking';
 import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
+import { isSubsidyType, slugOf, textProblems, withKindDefaults } from '@pareto/parking/contract';
 import { href, LANGS, ScreenHead, Show, StickyActions, Tabs, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
 import './parking.css';
 import { RulesBuilder } from '../components/RulesBuilder.js';
@@ -10,12 +11,13 @@ import { useAction, useCompany, useReadOnly, useRuleEnums, useStaff } from '../l
 import { fmtDate, fmtNum } from '../lib/format.js';
 import { FIELD_META, fieldLabel, opLabel, removeAt, replaceAt, setLocalized } from '../lib/rules.js';
 import { DOC_KINDS } from './Inbox.js';
-import { Groups } from './Onboarding.js';
+import { Groups, starterPolicy } from './Onboarding.js';
 
 const TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 const PROCESSES: ProcessKind[] = ['tieredRound', 'instant', 'firstCome', 'deskReview'];
 const UNITS: PriceUnit[] = ['month', 'day', 'year', 'oneOff', 'free'];
 const PERIODS: OfferCalendar['period'][] = ['calendarYear', 'anniversary', 'month', 'day', 'oneOff'];
+const BIKE_ITEMS: ProofItem[] = ['bike', 'ebike', 'cargoBike'];
 const DECLARED: PersonalField[] = ['reducedMobility', 'dependants', 'carpoolConfirmed', 'businessCarUse', 'hasPlate'];
 
 /** A5: offers on the left; the one picked in the editor (eligibility rules, exclusivity, price, process, calendar, texts). */
@@ -62,11 +64,12 @@ export function Offers({ id }: { id?: string }) {
 /** Offers › Exclusivity groups (moved from Company setup). */
 function GroupsTab() {
   const { l } = useI18n();
+  const [saved, setSaved] = useState(false);
   const res = useRoute('GET /api/offers', {});
   const company = useRoute('GET /api/company', {});
   return (
     <Show res={res}>
-      {(v) => <Show res={company}>{(c) => <Groups key={JSON.stringify(v.exclusivityGroups)} groups={v.exclusivityGroups} offers={v.offers.map((o) => ({ id: o.id, name: l(o.name) }))} langs={c.company.languages} />}</Show>}
+      {(v) => <Show res={company}>{(c) => <Groups key={JSON.stringify(v.exclusivityGroups)} groups={v.exclusivityGroups} offers={v.offers.map((o) => ({ id: o.id, name: l(o.name) }))} langs={c.company.languages} saved={saved} onSaved={setSaved} />}</Show>}
     </Show>
   );
 }
@@ -189,8 +192,11 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
   // back to the demo's lausanne-hq before, so a new company's first offer failed with "Site not found").
   const [o, setO] = useState<Omit<Offer, 'id'> & { id?: string }>(() => offer ?? blankOffer(company?.sites.map((s) => s.id) ?? []));
   const siteKey = company?.sites.map((s) => s.id).join(',') ?? '';
+  // B2 (Y15): a new offer starts with its kind's defaults (car parks of its sites with a pool for it).
+  const kindCtx = { carParks: company?.carParks ?? [], pools: company?.pools ?? [] };
   useEffect(() => {
-    if (!offer && siteKey) setO((x) => (x.id || x.siteIds.length ? x : { ...x, siteIds: siteKey.split(',') }));
+    if (!offer && siteKey) setO((x) => (x.id || x.siteIds.length ? x : withKindDefaults({ ...x, siteIds: siteKey.split(',') }, x.type, kindCtx)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offer, siteKey]);
   const [saved, setSavedLocal] = useState<string | null>(justSaved);
   const setSaved = (x: string | null, id?: string) => {
@@ -215,9 +221,17 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
   const oneSite = oneSiteOffer(o);
   // U9: a subsidy or budget offer needs its amount before it can be saved.
   const amountMissing = (o.type === 'ptSubsidy' || o.type === 'bikeSubsidy' || o.type === 'mobilityBudget') && !(o.subsidy?.fixedChf || o.subsidy?.pct || o.subsidy?.capChf);
+  // B2 (Y15, R5): a yearly-round offer with two sites is stopped here, not by a 400 on save.
+  const twoSites = oneSite && o.siteIds.length > 1;
+  const subsidy = isSubsidyType(o.type);
+  // B2: the id a new or unused offer gets from its name.
+  const unused = !offer || (usage.r === 0 && usage.h === 0 && versions.length <= 1);
+  const typed = o.name.en || o.name.fr;
+  const idNow = offer && !unused ? offer.id : typed ? slugOf(typed, 'offer') : '';
+  const copied = textProblems(o, (company?.company.languages ?? []) as Lang[]).filter((p) => p.kind === 'copied' && p.field === 'name');
   const save = async () => {
     const { id, ...body } = o;
-    if (amountMissing) return;
+    if (amountMissing || twoSites) return;
     if (id && usage.r > 0 && !inPlaceOnly(changes)) {
       // U8: the first day of the new version has no default; the desk picks it.
       setAsking('');
@@ -227,7 +241,8 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
     const r = id ? await run('PUT /api/offers/:id', { params: { id }, body: { ...body, id } as Offer }) : await run('POST /api/offers', { body });
     if (r) {
       setSaved(textOnly ? t('d.ver.textSaved', { n: r.version ?? 1 }) : t('d.saved'), r.id);
-      if (!id) location.hash = href('offers', r.id);
+      // B2: a new offer, or an unused one renamed (its id follows the name), opens at its id.
+      if (!id || r.id !== id) location.hash = href('offers', r.id);
     }
   };
   // U8 (Q1): a price change may also apply to current holders, from a date (they are told).
@@ -273,7 +288,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
           <div className="dk-grid2">
             <label className="dk-field">
               <span className="pd-k">{t('d.offers.type')}</span>
-              <select className="pd-select" value={o.type} onChange={(e) => set({ type: e.target.value as OfferType })}>
+              <select className="pd-select" value={o.type} onChange={(e) => set(withKindDefaults(o, e.target.value as OfferType, kindCtx))}>
                 {TYPES.map((x) => (
                   <option key={x} value={x}>
                     {t(`d.offerType.${x}`)}
@@ -306,9 +321,9 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                   </label>
                 ))}
               </span>
-              {oneSite ? <span className="pd-k">{t('d.offers.oneSite')}</span> : null}
+              {twoSites ? <span className="pd-error">{t('d.b2.offer.twoSites')}</span> : oneSite ? <span className="pd-k">{t('d.offers.oneSite')}</span> : null}
             </div>
-            <div className="dk-field">
+            {subsidy ? null : <div className="dk-field">
               <span className="pd-k">{t('d.offers.carParks')}</span>
               <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 {parks.length === 0 ? <span className="pd-k">{t('d.offers.noParks')}</span> : null}
@@ -319,7 +334,11 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                   </label>
                 ))}
               </span>
-            </div>
+            </div>}
+            <span className="pd-k" style={{ gridColumn: '1 / -1' }} data-testid="offer-id">
+              {t('d.b2.offer.kindHint')} {idNow ? t('d.b2.offer.id', { id: idNow }) : null}
+              {idNow && unused ? ` (${t('d.b2.offer.idFollows')})` : null}
+            </span>
             <div className="dk-field" style={{ gridColumn: '1 / -1' }}>
               <span className="pd-k">{t('d.offers.exclusivity')}</span>
               <span style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -340,7 +359,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               </span>
               {o.process === 'tieredRound' ? <RoundLink policyId={o.roundPolicyId} /> : null}
             </div>
-            {o.process === 'tieredRound' ? <PolicyField o={o} set={set} sites={company?.sites.filter((s) => o.siteIds.includes(s.id)) ?? []} /> : null}
+            {o.process === 'tieredRound' ? <PolicyField o={o} set={set} sites={company?.sites.filter((s) => o.siteIds.includes(s.id)) ?? []} pools={(company?.pools ?? []).filter((p) => o.carParkIds.includes(p.carParkId))} /> : null}
           </div>
         </section>
 
@@ -425,6 +444,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                   <a href={href('rounds', 'policies')}>{t('d.offers.runsAtConfig', { time: o.calendar.runsAt ?? '' })}</a>
                 </p>
               ) : null}
+              {subsidy ? null : <>
               <label className="dk-field">
                 <span className="pd-k">{t('d.offers.quotaMonth')}</span>
                 <input className="dk-input dk-num" type="number" min={0} value={o.quota?.perMonth ?? ''} onChange={(e) => set({ quota: e.target.value ? { ...o.quota, perMonth: Number(e.target.value) } : dropKey(o.quota, 'perMonth') })} />
@@ -433,6 +453,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                 <span className="pd-k">{t('d.offers.quotaYear')}</span>
                 <input className="dk-input dk-num" type="number" min={0} value={o.quota?.perYear ?? ''} onChange={(e) => set({ quota: e.target.value ? { ...o.quota, perYear: Number(e.target.value) } : dropKey(o.quota, 'perYear') })} />
               </label>
+              </>}
             </div>
             {o.type === 'occasional' || o.quota?.byCondition?.length ? <QuotaRules quota={o.quota} onChange={(quota) => set({ quota })} /> : null}
             {o.type === 'release' ? (
@@ -459,6 +480,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                 <button key={x} type="button" aria-pressed={x === textLang} onClick={() => setTextLang(x)}>
                   {x.toUpperCase()}
                   {o.name[x] ? '' : ' ·'}
+                  {copied.some((p) => p.lang === x) ? ` (${t('d.b2.offer.copied', { lang: copied.find((p) => p.lang === x)!.from!.toUpperCase() })})` : ''}
                 </button>
               ))}
             </span>
@@ -514,7 +536,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
           ) : null}
           {/* N4a: Save stays in view (it sat 2.5 screens down). */}
           <StickyActions note={amountMissing ? <span className="pd-error">{t('d.b4.offer.needAmount')}</span> : saved ? <span role="status">{saved}</span> : changes.length || !offer ? t('d.b4.offer.unsaved') : null}>
-            <button type="submit" className="pd-btn pri" disabled={busy || !o.name.fr || asking !== null || amountMissing}>
+            <button type="submit" className="pd-btn pri" disabled={busy || !o.name.fr || asking !== null || amountMissing || twoSites}>
               {t('d.save')}
             </button>
           </StickyActions>
@@ -565,10 +587,23 @@ function Versions({ versions }: { versions: OfferVersionInfo[] }) {
  * Company configuration review (10 Dec): the tier policy that decides the offer's rounds, and for
  * daily rounds a site's own policy. Changed in place (it decides future rounds, not the offer's terms).
  */
-function PolicyField({ o, set, sites }: { o: Omit<Offer, 'id'>; set(p: Partial<Offer>): void; sites: { id: string; name: string }[] }) {
+function PolicyField({ o, set, sites, pools }: { o: Omit<Offer, 'id'>; set(p: Partial<Offer>): void; sites: { id: string; name: string }[]; pools: SpacePool[] }) {
   const { t, l } = useI18n();
   const res = useRoute('GET /api/round-policies', {});
   const policies = res.state === 'ok' ? res.data : [];
+  const { run, busy, error } = useAction();
+  // B2 (Y15, S5a/S6): a tier policy made from the offer, on the offer's own pools, without leaving the form.
+  const daily = o.type === 'occasional';
+  const makePolicy = async () => {
+    const name = t('d.b2.offer.policyName', { offer: l(o.name) || t(`d.offerType.${o.type}`) });
+    const base = slugOf(name, 'policy');
+    let id = base;
+    for (let i = 2; policies.some((p) => p.id === id); i++) id = `${base}-${i}`;
+    const own = pools.filter((p) => (daily ? poolPurposeOf(p) !== 'fleet' && poolPurposeOf(p) !== 'visitor' : poolPurposeOf(p) === 'yearly')).map((p) => p.id);
+    const p = { ...starterPolicy(id, name, own), kind: daily ? ('daily' as const) : ('yearly' as const) };
+    const saved = await run('PUT /api/round-policies/:id', { params: { id }, body: p });
+    if (saved) set({ roundPolicyId: saved.id });
+  };
   const bySite = o.type === 'occasional' && sites.length > 1;
   const setSite = (site: string, id: string) => {
     const next = { ...(o.roundPolicyBySite ?? {}) };
@@ -608,7 +643,12 @@ function PolicyField({ o, set, sites }: { o: Omit<Offer, 'id'>; set(p: Partial<O
         <a className="pd-k" href={href('rounds', 'policies')}>
           {t('d.pol.edit')}
         </a>
-      ) : null}
+      ) : (
+        <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => void makePolicy()}>
+          {t('d.b2.offer.newPolicy')}
+        </button>
+      )}
+      {error ? <span className="pd-error">{error}</span> : null}
     </div>
   );
 }
@@ -710,6 +750,35 @@ function PriceFields({ o, set, parks }: { o: Omit<Offer, 'id'>; set(p: Partial<O
             ))}
           </select>
         </label>
+        {o.type === 'bikeSubsidy' ? (
+          // B2 (Y15, S9/R5): a cap per item (bike 300, e-bike 600) and "once in N years".
+          <>
+            <label className="dk-field">
+              <span className="pd-k">{t('d.b2.offer.everyYears')}</span>
+              <input className="dk-input dk-num" type="number" min={1} value={s.everyYears ?? ''} onChange={(e) => set({ subsidy: withOpt(s, 'everyYears', e.target.value === '' ? '' : Number(e.target.value)) })} />
+            </label>
+            {BIKE_ITEMS.map((it) => (
+              <label key={it} className="dk-field">
+                <span className="pd-k">
+                  {t('d.b2.offer.itemCaps')}: {t(`d.b2.offer.item.${it}`)}
+                </span>
+                <input
+                  className="dk-input dk-num"
+                  type="number"
+                  min={0}
+                  value={s.itemCaps?.[it] ?? ''}
+                  placeholder={s.capChf ? String(s.capChf) : ''}
+                  onChange={(e) => {
+                    const caps = { ...(s.itemCaps ?? {}) };
+                    if (e.target.value === '') delete caps[it];
+                    else caps[it] = Number(e.target.value);
+                    set({ subsidy: withOpt(s, 'itemCaps', Object.keys(caps).length ? caps : '') });
+                  }}
+                />
+              </label>
+            ))}
+          </>
+        ) : null}
       </div>
     );
   }

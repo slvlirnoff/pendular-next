@@ -42,7 +42,7 @@ describe('fleet contract (F0)', () => {
   const ROUTES_F5 = Object.fromEntries(ROUTES.filter((r) => r.path.startsWith('/api/fleet/') && r.key !== 'GET /api/fleet/bookings/:id').map((r) => [r.key, 1]));
   it('every fleet route has landed (F5-F8)', () => {
     const fleet = ROUTES.filter((r) => /\/api\/(fleet|travel|places|me\/(trips|fleet-bookings|claims|pt-pass|places))|reports\/fleet|scope3-cat6/.test(r.path));
-    expect(fleet.length).toBe(48);
+    expect(fleet.length).toBe(49);
     const landed = new Set<string>([
       'POST /api/travel/policy/preview',
       ...Object.keys(ROUTES_F5),

@@ -15,7 +15,12 @@ export interface GeocodeResult {
   /** What the address was matched to ("Route de Bercher 12, 1040 Villars-le-Terroir", or a town). */
   matched: string | null;
   geocoder: HomeAddress['geocoder'];
+  /** B2 (Y16): km from the centre of the postcode's town, when over `FAR_FROM_TOWN_KM`. */
+  farFromTownKm?: number;
 }
+
+/** B2 (Y16, S12): a point further than this from its postcode's town is likely a same-named street elsewhere. */
+export const FAR_FROM_TOWN_KM = 8;
 
 export interface Geocoder {
   kind: 'recorded' | 'live';

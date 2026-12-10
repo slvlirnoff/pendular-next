@@ -10,6 +10,7 @@ function ops(svc: Service) {
   const store: FleetDeskStore = {
     vehicles: () => svc.db.all('fleetVehicles'),
     putVehicle: (v) => void svc.db.put('fleetVehicles', v),
+    removeVehicle: (id) => void svc.db.remove('fleetVehicles', id),
     bookings: () => svc.db.all('fleetBookings'),
     putBooking: (b) => void svc.db.put('fleetBookings', b),
     blocks: () => svc.db.all('vehicleBlocks'),
@@ -61,6 +62,10 @@ export const fleetRoutes: Handlers = {
   'PUT /api/fleet/vehicles/:id': ({ svc, who, params, body }) => {
     svc.deskWrite(who, 'fleet');
     return run(() => ops(svc).updateVehicle(params.id, body as FleetVehicleBody));
+  },
+  'DELETE /api/fleet/vehicles/:id': ({ svc, who, params }) => {
+    svc.deskWrite(who, 'fleet');
+    return run(() => ops(svc).deleteVehicle(params.id));
   },
   'POST /api/fleet/vehicles/:id/damage': ({ svc, who, params, body }) => {
     svc.deskWrite(who, 'fleet');
