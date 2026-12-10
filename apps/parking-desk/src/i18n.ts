@@ -18,6 +18,7 @@ import { C2 } from './i18n/c2.js';
 import { T18 } from './i18n/t18.js';
 import { K4 } from './i18n/k4.js';
 import { T16 } from './i18n/t16.js';
+import { P4 } from './i18n/p4.js';
 
 /** The desk's words. Keys: d.nav.* menu, d.<screen>.* screens. French first, then EN, DE, IT. */
 const BASE: Dicts = {
@@ -57,8 +58,8 @@ const BASE: Dicts = {
 
 /** The shell's words above, then the screens A1 to A6 (src/i18n/w4-*.ts), then the T1 task words (src/i18n/t1.ts) and T2 round words (src/i18n/t2.ts), then the T15 polish (src/i18n/t15.ts), then R5 desk gaps (src/i18n/r5.ts), then the R6 notes and history words (src/i18n/r6.ts), then C1's configuration page (src/i18n/c1.ts), then T7 offer versions (src/i18n/t7.ts), then C2 appeals and PT connections (src/i18n/c2.ts), then T13 leavers and joiners (src/i18n/t13.ts), then K4 space types and crews (src/i18n/k4.ts). */
 export const DICTS: Dicts = {
-  fr: { ...BASE.fr, ...FR, ...T1.fr, ...T2.fr, ...PROOF_DICTS.fr, ...T15.fr, ...R1.fr, ...R5.fr, ...R6.fr, ...C1.fr, ...T7.fr, ...C2.fr, ...T8.fr, ...T18.fr, ...T13.fr, ...K4.fr, ...T16.fr },
-  en: { ...BASE.en, ...EN, ...T1.en, ...T2.en, ...PROOF_DICTS.en, ...T15.en, ...R1.en, ...R5.en, ...R6.en, ...C1.en, ...T7.en, ...C2.en, ...T8.en, ...T18.en, ...T13.en, ...K4.en, ...T16.en },
-  de: { ...BASE.de, ...DE, ...T1.de, ...T2.de, ...PROOF_DICTS.de, ...T15.de, ...R1.de, ...R5.de, ...R6.de, ...C1.de, ...T7.de, ...C2.de, ...T8.de, ...T18.de, ...T13.de, ...K4.de, ...T16.de },
-  it: { ...BASE.it, ...IT, ...T1.it, ...T2.it, ...PROOF_DICTS.it, ...T15.it, ...R1.it, ...R5.it, ...R6.it, ...C1.it, ...T7.it, ...C2.it, ...T8.it, ...T18.it, ...T13.it, ...K4.it, ...T16.it },
+  fr: { ...BASE.fr, ...FR, ...T1.fr, ...T2.fr, ...PROOF_DICTS.fr, ...T15.fr, ...R1.fr, ...R5.fr, ...R6.fr, ...C1.fr, ...T7.fr, ...C2.fr, ...T8.fr, ...T18.fr, ...T13.fr, ...K4.fr, ...T16.fr, ...P4.fr },
+  en: { ...BASE.en, ...EN, ...T1.en, ...T2.en, ...PROOF_DICTS.en, ...T15.en, ...R1.en, ...R5.en, ...R6.en, ...C1.en, ...T7.en, ...C2.en, ...T8.en, ...T18.en, ...T13.en, ...K4.en, ...T16.en, ...P4.en },
+  de: { ...BASE.de, ...DE, ...T1.de, ...T2.de, ...PROOF_DICTS.de, ...T15.de, ...R1.de, ...R5.de, ...R6.de, ...C1.de, ...T7.de, ...C2.de, ...T8.de, ...T18.de, ...T13.de, ...K4.de, ...T16.de, ...P4.de },
+  it: { ...BASE.it, ...IT, ...T1.it, ...T2.it, ...PROOF_DICTS.it, ...T15.it, ...R1.it, ...R5.it, ...R6.it, ...C1.it, ...T7.it, ...C2.it, ...T8.it, ...T18.it, ...T13.it, ...K4.it, ...T16.it, ...P4.it },
 };

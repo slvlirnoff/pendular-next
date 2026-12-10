@@ -594,12 +594,15 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const [picked, setPicked] = useState<AddressText | null>(null);
   const r = d.request;
   const task = d.task;
+  // P4: a quota increase is granted (all or fewer days) or refused.
+  const qi = r.kind === 'quotaIncrease' ? r.quotaIncrease : undefined;
+  const [give, setGive] = useState<number>(qi?.askedPerMonth ?? 0);
   const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
   const ctx: ActionContext = { inOpenRound, permitOffer: isPermitOffer(d.offer), offer: d.offer, ...(task ? { task } : {}), ...(carParkName ? { carParkName } : task?.appealCapacity?.carParkId ? { carParkName: cpName(task.appealCapacity.carParkId) } : {}) };
   const next = inbox.state === 'ok' ? inbox.data.items.find((i) => i.requestId !== r.id) : undefined;
 
   /** Appeal decisions wait for a second click (R5, A1-09): what the employee reads and what follows. */
-  type Extra = { days?: string[]; location?: LatLon; address?: AddressText };
+  type Extra = { days?: string[]; location?: LatLon; address?: AddressText; grantedPerMonth?: number };
   const [confirming, setConfirming] = useState<{ a: DeskAction; extra: Extra } | null>(null);
   const ask = (a: DeskAction, extra: Extra = {}) => (needsConfirm(a) ? setConfirming({ a, extra }) : decide(a, extra));
   const decide = async (decision: DeskAction, extra: Extra = {}) => {
@@ -618,7 +621,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
         <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           {a === 'askDocument' ? <DocSelect value={doc} onChange={setDoc} disabled={readOnly} /> : null}
           <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={roWhy ?? (blocked ? t('d.request.needReason') : undefined)} onClick={() => void ask(a, extra)}>
-            {a === 'grant' && carParkName ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
+            {a === 'grant' && carParkName && !qi ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
           </button>
         </span>
         {hint ? (
@@ -632,7 +635,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   };
   const expected = task?.expectedActions ?? [];
   const primary = expected.filter((a) => a !== 'fixAddress' && a !== 'allowOverQuota' && a !== 'refuseDays');
-  const other = OTHER_DECISIONS.filter((a) => !expected.includes(a));
+  const other = qi ? [] : OTHER_DECISIONS.filter((a) => !expected.includes(a));
   const reasonBox = (
     <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span className="pd-k">{t('d.task.reason', { name: d.employee.firstName })}</span>
@@ -735,10 +738,21 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
               <span>{button('fixAddress', true, pin ? { location: pin, ...(picked ? { address: picked } : {}) } : {}, !pin)}</span>
             </div>
           ) : null}
+          {qi && r.status === 'needsCheck' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <b>{t('d.qi.title')}</b>
+              <span>{t('d.qi.line', { current: qi.currentPerMonth, asked: qi.askedPerMonth, from: fmtDate(qi.period.from, lang), to: fmtDate(qi.period.to, lang) })}</span>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <span className="pd-k">{t('d.qi.give')}</span>
+                <input className="dk-input" type="number" min={qi.currentPerMonth + 1} max={qi.askedPerMonth} value={give} disabled={readOnly} onChange={(e) => setGive(Number(e.target.value))} style={{ width: 80 }} />
+              </label>
+              <span className="pd-k" style={{ fontSize: 12 }}>{t('d.qi.giveHint')}</span>
+            </div>
+          ) : null}
           {primary.length ? (
             <>
               {task.quotaDays?.length || !primary.some(needsReason) ? null : reasonBox}
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>{primary.map((a, i) => button(a, i === 0))}</div>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>{primary.map((a, i) => button(a, i === 0, qi && a === 'grant' && give !== qi.askedPerMonth ? { grantedPerMonth: give } : undefined, !!qi && a === 'grant' && !(give > qi.currentPerMonth && give <= qi.askedPerMonth)))}</div>
             </>
           ) : null}
         </>

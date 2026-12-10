@@ -61,6 +61,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/requests': { offerId: 'pt-subsidy', proofs: [{ kind: 'ptReceipt', fileName: 'a.pdf' }] },
     'POST /api/me/bookings': { carParkId: 'lhq-garage', dates: ['2026-12-15'], part: 'full' },
     'POST /api/me/releases': { dates: ['2026-12-18'], part: 'full' },
+    'POST /api/me/quota-increase': { offerId: 'occasional', askedPerMonth: 20, period: { from: '2026-12-10', to: '2027-01-31' }, reason: 'Physiotherapy' },
+    'POST /api/desk/remind': { requestIds: [req.id] },
     'POST /api/me/requests/:id/appeal': { text: 'please' },
     'PUT /api/me/survey': { week: {}, satisfaction: 3, willingness: [] },
     'PUT /api/me/vehicles': { vehicles: [{ plate: 'VD 482 117', kind: 'car' }] },

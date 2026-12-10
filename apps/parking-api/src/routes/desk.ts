@@ -2,7 +2,7 @@
 import { DECIDED, actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, CarpoolCrew, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { dailyCapacity, engine } from '../domain/engine.js';
-import { type Service, HttpError, isLive, notFound, dateParam } from '../service.js';
+import { type Service, HttpError, badRequest, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays, monthOf } from '../util.js';
 import type { Handlers } from './router.js';
 import { paretoFor, tripsFor } from '../saved.js';
@@ -10,7 +10,7 @@ import { carpool, pendingPassengers } from '../domain/carpool.js';
 import { moveHome } from '../domain/address.js';
 import { appealOf, slotFields, slotIdOf } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
-import { lastEmployeeText } from '@pareto/parking/contract';
+import { QUOTA_SENTENCES, grantedIncrease, inboxExtras, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
 
 /** Requests waiting on the employee go below the ones the desk can act on. */
 const waitsLast = (r: ParkingRequest) => (r.waitingOn === 'employee' ? 1 : 0);
@@ -35,7 +35,7 @@ function why(svc: Service, r: ParkingRequest): string {
       const ps = (crew?.passengers ?? []).filter((p) => p.state === 'confirmed' || p.state === 'invited');
       return ps.length ? `${ps.filter((p) => p.state === 'confirmed').length} of ${ps.length} invited passengers confirmed` : 'No passenger invited yet';
     }
-    case 'quota': return 'Would go over the monthly quota of occasional days';
+    case 'quota': return isQuotaIncrease(r) ? `Asks for ${r.quotaIncrease?.askedPerMonth} days a month instead of ${r.quotaIncrease?.currentPerMonth}` : 'Would go over the monthly quota of occasional days';
     case 'spotCheck': return 'Granted instantly, random check of the receipt';
     case 'tieAtCutOff': return 'Tie at the cut-off of its tier';
     case 'manualProcess': return 'Decided by the desk for this offer';
@@ -167,6 +167,17 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
   const reason = body.reason?.trim();
   const offer = svc.offerOf(r);
   const drop = (x: InboxReason) => r.inbox.filter((y) => y !== x);
+  // P4: a quota increase gives no grant or booking, only the new quota (checked in actionRefusal).
+  if (isQuotaIncrease(r)) {
+    if (action === 'grant') {
+      const next = grantedIncrease(r, by, svc.now, body.grantedPerMonth, reason);
+      svc.db.put('requests', next);
+      const n = next.quotaIncrease!.grantedPerMonth ?? next.quotaIncrease!.askedPerMonth;
+      return doneText(action, 'quotaIncrease', { n }, `Granted: ${n} days a month`);
+    }
+    svc.db.put('requests', { ...r, status: 'refused', inbox: [], decision: { at: svc.now, by, outcome: 'refused', ...(reason ? { reason } : {}), sentence: QUOTA_SENTENCES.refused(r.quotaIncrease!.currentPerMonth) }, history: [...r.history, event(svc, by, action, 'refused', reason)] });
+    return doneText(action, undefined, undefined, 'Refused; the employee reads your reason');
+  }
   switch (action) {
     case 'askDocument': {
       const d = DOC[body.document ?? 'other'];
@@ -357,8 +368,8 @@ export const deskRoutes: Handlers = {
           standingText: standingText(r, offer, '', place(svc, r)),
           ...(m ? { unread: m.unread, waitingOn: m.waitingOn } : {}),
           ...(r.dueOn ? { dueOn: r.dueOn } : {}),
-          expectedActions: expectedActions(r.inbox),
-          whatToCheck: whatToCheck(r.inbox),
+          expectedActions: expectedActions(r.inbox, r.kind),
+          whatToCheck: whatToCheck(r.inbox, r.kind),
           asked: asked(svc, r),
           groups: groupsOf(r.inbox),
         };
@@ -371,6 +382,16 @@ export const deskRoutes: Handlers = {
     const daily = rounds.filter((r) => r.kind === 'daily' && r.status === 'open' && carParks.some((cp) => r.carParkIds.includes(cp))).sort((a, b) => a.runsAt.localeCompare(b.runsAt))[0];
     const yearly = rounds.filter((r) => r.kind === 'yearly').sort((a, b) => b.covers.from.localeCompare(a.covers.from))[0];
     const open = all.filter((r) => r.status === 'submitted' || r.status === 'needsCheck');
+    // P4 (M5): waiting on employees, due this week, calls to follow up, desk threads, last contact.
+    const person = (id: string) => {
+      const e = svc.db.get('employees', id);
+      return e ? { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId } : undefined;
+    };
+    const extras = inboxExtras({ today, now: svc.now, requests: all, messages: svc.db.all('messages'), contacts: svc.db.all('contacts'), grants: svc.db.all('grants'), deskThread: svc.db.all('deskThread'), items, who: person, offerName: (r) => svc.offerOf(r).name, acceptWithinDays: svc.config.acceptWithinDays, siteId: site });
+    for (const i of items) {
+      const c = extras.lastContact.get(i.employee.id);
+      if (c) i.lastContact = c;
+    }
     return {
       today,
       stats: {
@@ -383,7 +404,28 @@ export const deskRoutes: Handlers = {
       items,
       groups: countGroups(items),
       unreadMessages: [...msgs.values()].reduce((a, x) => a + x.unread, 0),
+      tiles: extras.tiles,
+      waiting: extras.waiting,
+      due: extras.due,
+      followUps: extras.followUps,
+      threads: extras.threads,
     };
+  },
+
+  // P4: "remind all" on requests waiting on their employee; one reminder a request per 24 h.
+  'POST /api/desk/remind': ({ svc, who, body }) => {
+    const by = svc.deskWrite(who);
+    if (!Array.isArray(body?.requestIds) || !body.requestIds.length) badRequest('requestIds is required');
+    const all = new Map(svc.db.all('requests').map((r) => [r.id, r]));
+    const out: RemindResult = remindPlan(body.requestIds, all, svc.now);
+    for (const id of out.reminded) {
+      const r = all.get(id)!;
+      const rem = reminderOf(r, by, svc.now, svc.offerOf(r).name);
+      svc.db.put('requests', { ...r, history: [...r.history, rem.event] });
+      // The person's news card (P5 shows notifications on Home and sends the e-mail).
+      svc.db.put('notifications', { id: svc.db.nextId('N-'), employeeId: r.employeeId, at: svc.now, kind: 'reminder', title: rem.title, body: rem.body, requestId: r.id, action: { kind: 'open', requestId: r.id, label: { fr: 'Ouvrir la demande', en: 'Open the request', de: 'Antrag öffnen', it: 'Apri la richiesta' } } });
+    }
+    return out;
   },
 
   'POST /api/desk/decide': async ({ svc, who, body }) => {
@@ -430,10 +472,10 @@ export const deskRoutes: Handlers = {
       ? {
           reasons: r.inbox,
           whyText: whyText(r, why(svc, r), r.crewId ? svc.db.get('crews', r.crewId) : undefined),
-          expectedActions: expectedActions(r.inbox),
-          whatToCheck: whatToCheck(r.inbox),
+          expectedActions: expectedActions(r.inbox, r.kind),
+          whatToCheck: whatToCheck(r.inbox, r.kind),
           asked: asked(svc, r),
-          ...(r.inbox.includes('quota') ? { quotaDays: quotaDays(svc, r) } : {}),
+          ...(r.inbox.includes('quota') && !isQuotaIncrease(r) ? { quotaDays: quotaDays(svc, r) } : {}),
           ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(svc, r) } : {}),
         }
       : undefined;
