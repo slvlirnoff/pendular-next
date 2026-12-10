@@ -6,14 +6,15 @@
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { addDays } from '@pareto/parking/dates';
-import { categoryLabel, localAt, mondayOf, type FleetBar, type FleetCalendar, type FleetCalendarRow } from '@pareto/parking/contract';
+import { ApiCallError, categoryLabel, localAt, mondayOf, type FleetBar, type FleetCalendar, type FleetCalendarRow } from '@pareto/parking/contract';
 import { companyConfigOf, formatToday, travelPolicyOf, type FleetVehicleKind, type IsoDate } from '@pareto/parking';
 import { href, ScreenHead, Show, useApi, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
-import { fmtDate } from '../../lib/format.js';
+import { fmtDate, fmtSpan } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
 import { useCompany, useStaff } from '../../lib/data.js';
 import { useCanWrite } from '../../lib/roles.js';
+import { PersonPick } from '../../components/PersonPick.js';
 import { FleetTabs } from './FleetTabs.js';
 
 const KINDS: FleetVehicleKind[] = ['car', 'ev', 'van', 'ebike', 'cargoBike'];
@@ -262,8 +263,8 @@ function Grid({ c, canWrite, onOpen }: { c: FleetCalendar; canWrite: boolean; on
                     <button
                       type="button"
                       key={`${b.id}-${i}`}
-                      title={`${label} · ${b.from.slice(11, 16)}–${b.to.slice(11, 16)}`}
-                      aria-label={`${label}, ${fmtDate(b.from.slice(0, 10), lang)} ${b.from.slice(11, 16)}–${b.to.slice(11, 16)}`}
+                      title={`${label} · ${fmtSpan(b.from, b.to, lang)}`}
+                      aria-label={`${label}, ${fmtSpan(b.from, b.to, lang)}`}
                       draggable={movable}
                       onDragStart={() => setDrag({ id: b.id, categoryId: r.vehicle.categoryId })}
                       onDragEnd={() => setDrag(null)}
@@ -368,7 +369,7 @@ function BookingPanel({ id, c, canWrite, onClose }: { id: string; c: FleetCalend
         </button>
       </div>
       <div>
-        {row.vehicle.name} · {fmtDate(bar.from.slice(0, 10), lang)} {bar.from.slice(11, 16)}–{bar.to.slice(11, 16)} · {t(`d.fl.status.${bar.status ?? 'confirmed'}`)}
+        {row.vehicle.name} · {fmtSpan(bar.from, bar.to, lang)} · {t(`d.fl.status.${bar.status ?? 'confirmed'}`)}
       </div>
       <div className="pd-k">{bar.label}</div>
       {can ? (
@@ -404,11 +405,12 @@ function BookFor({ onDone }: { onDone(): void }) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
   const company = useCompany();
-  const { names } = useStaff();
+  const { names, sites } = useStaff();
   const config = company ? companyConfigOf(company.company) : null;
   const policy = travelPolicyOf(config);
-  const people = useMemo(() => Object.entries(names).sort((a, b) => a[1].localeCompare(b[1])), [names]);
-  const [who, setWho] = useState('');
+  const [employeeId, setEmployeeId] = useState('');
+  /** Y10: the only free vehicle is at another site: the server's vehicle and place, until the desk says yes. */
+  const [elsewhere, setElsewhere] = useState<string | null>(null);
   const [cat, setCat] = useState(policy.categories[0]?.id ?? '');
   const [day, setDay] = useState(formatToday());
   const [from, setFrom] = useState('09:00');
@@ -417,17 +419,18 @@ function BookFor({ onDone }: { onDone(): void }) {
   const [channel, setChannel] = useState<'phone' | 'email' | 'desk'>('phone');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const employeeId = /\((E-\d+)\)$/.exec(who)?.[1] ?? (names[who] ? who : '');
-  const submit = async () => {
+  const submit = async (otherSiteOk = false) => {
     if (!config) return;
     setError(null);
     setBusy(true);
     try {
-      await client.call('POST /api/fleet/bookings', { body: { employeeId, categoryId: cat, from: localAt(day, from, config.timezone), to: localAt(day, to, config.timezone), ...(purpose.trim() ? { purpose: purpose.trim() } : {}), channel } });
+      await client.call('POST /api/fleet/bookings', { body: { employeeId, categoryId: cat, from: localAt(day, from, config.timezone), to: localAt(day, to, config.timezone), ...(purpose.trim() ? { purpose: purpose.trim() } : {}), channel, ...(otherSiteOk ? { otherSiteOk: true } : {}) } });
+      setElsewhere(null);
       refresh();
       onDone();
     } catch (e) {
-      setError(errorText(e));
+      if (e instanceof ApiCallError && typeof e.body !== 'string' && e.body.error === 'vehicleOtherSite') setElsewhere(e.body.message);
+      else setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -444,15 +447,7 @@ function BookFor({ onDone }: { onDone(): void }) {
     >
       <h2 style={{ margin: 0, fontSize: 16 }}>{t('d.fl.bookFor')}</h2>
       <div className="dk-grid2">
-        <label className="dk-field">
-          <span className="pd-k">{t('d.fl.who')}</span>
-          <input className="dk-input" list="fl-people" required value={who} onChange={(e) => setWho(e.target.value)} placeholder={t('d.fl.whoHint')} />
-          <datalist id="fl-people">
-            {people.map(([id, n]) => (
-              <option key={id} value={`${n} (${id})`} />
-            ))}
-          </datalist>
-        </label>
+        <PersonPick value={employeeId} onChange={(id) => (setEmployeeId(id), setElsewhere(null))} label={t('d.fl.who')} placeholder={t('d.fl.whoHint')} />
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.category')}</span>
           <select className="pd-select" value={cat} onChange={(e) => setCat(e.target.value)}>
@@ -494,8 +489,22 @@ function BookFor({ onDone }: { onDone(): void }) {
           {error}
         </p>
       ) : null}
+      {elsewhere ? (
+        <div role="alert" className="pd-banner" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <b>{t('d.b7.otherSite.title')}</b>
+          <span>{t('d.b7.otherSite.text', { name: names[employeeId] ?? employeeId, site: company?.sites.find((x) => x.id === sites[employeeId])?.name ?? '', vehicle: elsewhere })}</span>
+          <span style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void submit(true)}>
+              {t('d.b7.otherSite.ok')}
+            </button>
+            <button type="button" className="pd-btn" onClick={() => setElsewhere(null)}>
+              {t('d.b7.otherSite.no')}
+            </button>
+          </span>
+        </div>
+      ) : null}
       <div style={{ display: 'flex', gap: 8 }}>
-        <button type="submit" className="pd-btn pri" disabled={busy || !employeeId}>
+        <button type="submit" className="pd-btn pri" disabled={busy || !employeeId || !!elsewhere}>
           {t('d.fl.book')}
         </button>
         <button type="button" className="pd-btn" onClick={onDone}>

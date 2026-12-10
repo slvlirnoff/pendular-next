@@ -104,6 +104,11 @@ export function useOf(c: OccupancyCell): NonNullable<OccupancyCell['use']> {
   return { size, held: c.granted, releasedRebooked: 0, releasedEmpty: 0, booked: c.booked, lent: 0, vehicles: 0, free: Math.max(0, size - c.granted - c.booked) };
 }
 
+/** QW9 (run 4 MOB-11): a day's released spaces: all of them, the ones a colleague took, the ones left empty. */
+export function releasedOf(u: NonNullable<OccupancyCell['use']>): { released: number; rebooked: number; notRebooked: number } {
+  return { released: u.releasedRebooked + u.releasedEmpty, rebooked: u.releasedRebooked, notRebooked: u.releasedEmpty };
+}
+
 /** Spaces in use: held, rebooked after a release, booked, vehicles. */
 export function inUse(u: NonNullable<OccupancyCell['use']>): number {
   return u.held + u.releasedRebooked + u.booked + u.vehicles;

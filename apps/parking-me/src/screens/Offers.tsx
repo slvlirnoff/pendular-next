@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CompanySetup, MyOffer, ProofInput } from '@pareto/parking/contract';
+import type { RuleCheck } from '@pareto/parking';
 import { routeOf, type DocumentKind } from '@pareto/parking';
 import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { useModules } from '../lib/modules.js';
@@ -167,7 +168,13 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
           {windowText}
         </section>
       ) : null}
-      {m.status === 'notEligible' ? (
+      {m.checks?.length && m.status !== 'held' ? (
+        // Y7: every condition of the offer, met or not, with the person's own value.
+        <section className="pd-card me-stack" aria-label={t('m.offers.rules')}>
+          <b>{t('m.offers.rules')}</b>
+          <RuleChecks checks={m.checks} />
+        </section>
+      ) : m.status === 'notEligible' ? (
         <section className="pd-card me-stack">
           <b>{t('m.offers.whyNot')}</b>
           <ul className="me-ul">{m.reasons.length ? m.reasons.map((r, i) => <li key={i}>{l(r)}</li>) : <li>{t('m.offers.noReason')}</li>}</ul>
@@ -502,4 +509,24 @@ function CarpoolFormNote() {
       )}
     </fieldset>
   );
+}
+
+/** Y7: an offer's conditions for the person: ✓ met, ✗ not met, … waiting for the desk; "one of these" with its branches. */
+export function RuleChecks({ checks }: { checks: RuleCheck[] }) {
+  const { t, l } = useI18n();
+  const line = (k: RuleCheck, i: number) => {
+    const state = k.met ? 'met' : k.pending ? 'pending' : 'notMet';
+    return (
+      <li key={i} className={`me-rule me-rule-${state}`}>
+        <span className="me-rule-mark" aria-hidden="true">{k.met ? '✓' : k.pending ? '…' : '✗'}</span>
+        <span>
+          <span>{l(k.text)}</span>
+          {k.yours ? <span className="pd-k"> · {l(k.yours)}</span> : null}
+          <span className="me-sr"> ({t(`m.offers.${state}`)})</span>
+          {k.anyOf ? <ul className="me-rules">{k.anyOf.map(line)}</ul> : null}
+        </span>
+      </li>
+    );
+  };
+  return <ul className="me-rules">{checks.map(line)}</ul>;
 }

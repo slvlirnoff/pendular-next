@@ -92,7 +92,7 @@ import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem,
 import { carpoolOps } from './carpool.js';
 import { motorbikePlate, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
-import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, settleAll, yearlyRoundSpaces } from '../process.js';
+import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, checkSentence, ruleChecksFor, scoreWords, settleAll, subjectFor, yearlyRoundSpaces } from '../process.js';
 import { applyGrantAction, carrySuspensions, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
@@ -148,6 +148,7 @@ import { policyPreview, TravelPolicyError } from './travelPolicy.js';
 import { TripError, tripOps } from './trips.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
+import { licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody } from './licences.js';
 import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { isNoteKind, noteId, noteProblem, notesOf, writeNote } from './deskNotes.js';
 import { personDays, requestList, requestListQuery } from './requestList.js';
@@ -236,6 +237,8 @@ export interface FixtureApi {
 export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?: SeedFile } = {}): FixtureApi {
   let company = clone(fx.company);
   const employees = clone(fx.employees.employees);
+  // Y10: the fleet file's driving licences live on the employees, as the API seeds them, so the desk can change or remove one.
+  for (const e of employees) if (!e.licence && fx.fleet?.licences?.[e.id]) e.licence = clone(fx.fleet.licences[e.id]!);
   const empById = new Map(employees.map((e) => [e.id, e]));
   const commuteOf = new Map<string, CommuteRecord>(fx.commutes.records.map((r) => [r.employeeId, r]));
   const personaOf = (id: string): PersonaId | undefined => empById.get(id)?.persona;
@@ -939,8 +942,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     trips: () => fleet.trips,
     employee: (id) => {
       const e = empById.get(id);
-      const licence = fx.fleet?.licences?.[id];
-      return e ? { ...e, ...(licence ? { licence } : {}), ...(e.licence ? { licence: e.licence } : {}) } : undefined;
+      return e ? { ...e } : undefined;
     },
     sites: () => company.sites,
     carParks: () => company.carParks,
@@ -2034,6 +2036,26 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       deskOrThrow(c, true);
       return fleetRun(() => fleetDesk.cancel(c.params.id!, c.user!));
     },
+    // Y10: driving licences, with the API's rules (contract/licences.ts).
+    'GET /api/fleet/licences': (c) => {
+      deskOrThrow(c, false);
+      return licenceList(employees, today());
+    },
+    'PUT /api/fleet/licences/:employeeId': (c) => {
+      deskOrThrow(c, 'fleet');
+      const e = empById.get(c.params.employeeId!) ?? notFound(`employee ${c.params.employeeId}`);
+      const p = licenceBodyProblem(c.body);
+      if (p) throw new HttpError(400, 'badRequest', p);
+      e.licence = licenceFrom(c.body as LicenceBody, c.user!, now);
+      return licenceRowOf(e, today())!;
+    },
+    'DELETE /api/fleet/licences/:employeeId': (c) => {
+      deskOrThrow(c, 'fleet');
+      const e = empById.get(c.params.employeeId!) ?? notFound(`employee ${c.params.employeeId}`);
+      const removed = !!e.licence;
+      delete e.licence;
+      return { employeeId: e.id, removed };
+    },
     'POST /api/fleet/damage/:id/decide': (c) => {
       deskOrThrow(c, true);
       return fleetRun(() => fleetDesk.decideDamage(c.params.id!, c.body as DamageDecideBody, c.user!));
@@ -2295,7 +2317,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           : [];
         const surveyRequired = !!(o.requiresSurvey || config().surveyRequired) && !state.survey.some((a) => a.employeeId === e.id);
         const window = offerWindow(o, today(), siteRound(o, e.siteId));
-        return { offer: o, status, reasons: ok ? [] : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}) };
+        // Y7: the same condition lines as the API (the engine's words and rule subject).
+        const checks = ruleChecksFor(o.eligibility, subjectFor({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: activeGrants(e.id), offers: company.offers, config: config(), requests: state.requests.filter((r) => r.employeeId === e.id) }));
+        return { offer: o, status, checks, reasons: ok ? [] : checks.some((k) => !k.met) ? checks.filter((k) => !k.met).map(checkSentence) : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}) };
       });
     },
     'POST /api/me/requests': (c) => {
@@ -2616,6 +2640,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           ...(msgs.get(r.id) ? { unread: msgs.get(r.id)!.unread, waitingOn: msgs.get(r.id)!.waitingOn } : {}),
           offer: { id: r.offerId, name: offerOf(r).name },
           ...(r.placement ? { rank: r.placement.sentence } : {}),
+          ...(r.placement?.score ? { scoreWords: scoreWords(r.placement.score.parts, subjectFor({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: activeGrants(e.id), offers: company.offers, config: config() })) } : {}),
           ...(() => {
             const round = !r.dates?.length && r.roundId ? state.rounds.find((x) => x.id === r.roundId && x.kind === 'yearly') : undefined;
             return round ? { roundDates: roundDatesOf(round) } : {};
@@ -3712,8 +3737,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const withFleetExtras = (e: Employee | undefined): Employee | undefined => {
     if (!e) return e;
     const pass = fx.fleet?.passes?.[e.id];
-    const licence = fx.fleet?.licences?.[e.id];
-    return { ...e, ...(pass && !e.ptPass ? { ptPass: pass } : {}), ...(licence && !e.licence ? { licence } : {}) };
+    return { ...e, ...(pass && !e.ptPass ? { ptPass: pass } : {}) };
   };
   const trips = () =>
     tripOps({

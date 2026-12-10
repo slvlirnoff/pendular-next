@@ -123,7 +123,7 @@ describe('engine outcomes follow the configuration', () => {
     expect(fieldValue('outsideExclusionZone', subject({ ...CONFIG, exclusionZone: { maxWalkMin: 30 } }))).toBe(true);
     expect(fieldValue('outsideExclusionZone', subject({ ...CONFIG, exclusionZone: { maxWalkMin: 0 } }))).toBe(true);
     const out = evaluate({ field: 'outsideExclusionZone', op: 'isTrue' }, subject(CONFIG));
-    expect(out.failing[0]!.en).toBe('Home outside the exclusion zone: yes (you: 31 min on foot; zone: up to 40 min on foot)');
+    expect(out.failing[0]!.en).toBe('Home outside the exclusion zone (yours: 31 min on foot; zone: up to 40 min on foot)');
     // No walk computed (over 45 min): outside.
     const far = subjectFor({ employee: employee({ id: 'A' }), commute: commute({ id: 'A', homeKm: 9 }), grants: [], offers: OFFERS, config: CONFIG });
     expect(fieldValue('outsideExclusionZone', far)).toBe(true);

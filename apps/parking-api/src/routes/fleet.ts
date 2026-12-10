@@ -1,5 +1,5 @@
 /** Fleet desk (F5, A15 calendar, A16 vehicles): blocks, desk bookings, damage. Rules in `@pareto/parking/contract` (fleetDesk.ts), shared with mock mode. */
-import { fleetDeskOps, FleetDeskError, type BlockBody, type DamageBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from '@pareto/parking/contract';
+import { fleetDeskOps, FleetDeskError, licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody, type BlockBody, type DamageBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from '@pareto/parking/contract';
 import { scope3Cat6Workbook } from '@pareto/parking/report';
 import { HttpError, type Service } from '../service.js';
 import { isWorkingDay } from '../util.js';
@@ -102,6 +102,29 @@ export const fleetRoutes: Handlers = {
   'DELETE /api/fleet/bookings/:id': ({ svc, who, params }) => {
     const by = svc.deskWrite(who, 'fleet');
     return run(() => ops(svc).cancel(params.id, by));
+  },
+  // Y10: driving licences the desk has seen, with their end date.
+  'GET /api/fleet/licences': ({ svc, who }) => {
+    svc.deskRead(who);
+    return licenceList(svc.db.all('employees'), svc.today());
+  },
+  'PUT /api/fleet/licences/:employeeId': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who, 'fleet');
+    const e = svc.db.get('employees', params.employeeId);
+    if (!e) throw new HttpError(404, 'notFound', `No employee ${params.employeeId}`);
+    const p = licenceBodyProblem(body);
+    if (p) throw new HttpError(400, 'badRequest', p);
+    const next = { ...e, licence: licenceFrom(body as LicenceBody, by, svc.now) };
+    svc.db.put('employees', next);
+    return licenceRowOf(next, svc.today())!;
+  },
+  'DELETE /api/fleet/licences/:employeeId': ({ svc, who, params }) => {
+    svc.deskWrite(who, 'fleet');
+    const e = svc.db.get('employees', params.employeeId);
+    if (!e) throw new HttpError(404, 'notFound', `No employee ${params.employeeId}`);
+    const { licence, ...rest } = e;
+    if (licence) svc.db.put('employees', rest);
+    return { employeeId: e.id, removed: !!licence };
   },
   'POST /api/fleet/damage/:id/decide': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who, 'fleet');

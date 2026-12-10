@@ -42,6 +42,7 @@ export * from './tripEstimate.js';
 export * from './claims.js';
 export * from './fleetDesk.js';
 export * from './fleetReport.js';
+export * from './licences.js';
 export * from './carParkChecks.js';
 export * from './modules.js';
 export * from './dashboard.js';

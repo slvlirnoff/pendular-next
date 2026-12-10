@@ -39,7 +39,7 @@ group('instant', () => {
     expect(out.request.status).toBe('refused');
     expect(out.request.decision!.sentence.en).toBe('Not eligible: already granted on 2025-03-01, again from 2028-03-01.');
     const far = runInstant(request('FAR', 'bike'), ctx);
-    expect(far.request.decision!.sentence.en).toBe('Not eligible: E-bike time at most 45 min (you: 80 min).');
+    expect(far.request.decision!.sentence.en).toBe('Not eligible: E-bike time at most 45 min (yours: 80 min).');
   });
 
   it('release: one release per working day held, until that day’s round has run', () => {

@@ -245,7 +245,9 @@
           "id": "early",
           "name": {
             "fr": "Tôt",
-            "en": "Early"
+            "en": "Early",
+            "de": "Früh",
+            "it": "Mattino"
           },
           "start": "06:00",
           "end": "14:30",
@@ -284,7 +286,9 @@
           "id": "night",
           "name": {
             "fr": "Nuit",
-            "en": "Night"
+            "en": "Night",
+            "de": "Nacht",
+            "it": "Notte"
           },
           "start": "04:30",
           "end": "13:00",
@@ -300,7 +304,9 @@
           "id": "early",
           "name": {
             "fr": "Tôt",
-            "en": "Early"
+            "en": "Early",
+            "de": "Früh",
+            "it": "Mattino"
           },
           "start": "06:00",
           "end": "14:30",
@@ -316,7 +322,9 @@
           "id": "late",
           "name": {
             "fr": "Tard",
-            "en": "Late"
+            "en": "Late",
+            "de": "Spät",
+            "it": "Sera"
           },
           "start": "14:00",
           "end": "22:30",
