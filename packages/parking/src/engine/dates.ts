@@ -24,6 +24,11 @@ export function toMin(c: ClockTime): number {
   return Number(h) * 60 + Number(m);
 }
 
+/** "HH:MM" of minutes since midnight (the inverse of `toMin`). */
+export function fromMin(m: number): ClockTime {
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
 function utc(d: IsoDate): number {
   return Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
 }

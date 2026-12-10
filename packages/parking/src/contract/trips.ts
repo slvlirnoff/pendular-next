@@ -9,6 +9,7 @@
  * verdict. Choosing an option plans the trip and, for a pool vehicle, books one (any free vehicle
  * of the category at the person's site, same car park first).
  */
+import { fromMin, toMin } from '../engine/dates.js';
 import type { TripsAnswer, Trip } from '@pareto/paths/types';
 import type {
   BusinessTrip,
@@ -96,8 +97,14 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const toMin = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
-const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const hm = fromMin;
+/** Date and clock time of an instant in the company's time zone (a client may send UTC). */
+const localParts = (iso: string, timeZone: string) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const f = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { date: `${f.year}-${f.month}-${f.day}`, clock: `${f.hour}:${f.minute}` };
+};
 const isLatLon = (p: unknown): p is LatLon => !!p && typeof (p as LatLon).lat === 'number' && typeof (p as LatLon).lon === 'number' && Number.isFinite((p as LatLon).lat) && Number.isFinite((p as LatLon).lon);
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const CAR_KINDS: FleetVehicleKind[] = ['ev', 'car', 'van'];
@@ -189,8 +196,9 @@ export function tripOps(s: TripStore) {
   // Places
   // -------------------------------------------------------------------------------------------
 
-  const listPlaces = async (q: string | null | undefined, near: string | null | undefined, who: { employeeId?: string }): Promise<PlaceHit[]> => {
-    const mine = (p: Place) => p.owner === 'company' || (who.employeeId ? p.owner === who.employeeId : true);
+  const listPlaces = async (q: string | null | undefined, near: string | null | undefined, who: { employeeId: string } | { desk: true }): Promise<PlaceHit[]> => {
+    // An employee sees the company's places and their own; only the desk sees everyone's.
+    const mine = (p: Place) => p.owner === 'company' || ('desk' in who ? true : p.owner === who.employeeId);
     const words = fold(q ?? '').split(/\s+/).filter(Boolean);
     const match = (p: Place) => words.every((w) => fold(`${p.name} ${p.town} ${p.address}`).includes(w));
     let list = s.places().filter((p) => mine(p) && match(p));
@@ -452,7 +460,7 @@ export function tripOps(s: TripStore) {
     const p = policy();
     const asked = categoryId ? p.categories.find((c) => c.id === categoryId) : undefined;
     if (categoryId && !asked) throw new TripError(404, 'notFound', `category ${categoryId}`);
-    const opt = (asked ? t.options.find((o) => o.categoryId === asked.id) : undefined) ?? t.options.find((o) => o.mode === (asked && BIKE_KINDS.includes(asked.kind) ? 'fleetBike' : 'fleetCar')) ?? t.options.find((o) => o.mode === 'fleetCar' || o.mode === 'fleetBike');
+    const opt = (asked ? t.options.find((o) => o.categoryId === asked.id) : undefined) ?? t.options.find((o) => o.mode === (asked && BIKE_KINDS.includes(asked.kind) ? 'fleetBike' : 'fleetCar')) ?? (asked ? undefined : t.options.find((o) => o.mode === 'fleetCar' || o.mode === 'fleetBike'));
     const bike = asked ? BIKE_KINDS.includes(asked.kind) : opt?.mode === 'fleetBike';
     const category = asked ?? p.categories.find((c) => c.id === opt?.categoryId) ?? p.categories.find((c) => (bike ? BIKE_KINDS : CAR_KINDS).includes(c.kind));
     if (!category) throw new TripError(404, 'notFound', 'No pool vehicle category for this trip');
@@ -474,7 +482,9 @@ export function tripOps(s: TripStore) {
       ? { level: 'notOffered' as const, text: { key: 'travel.verdict.noLicence', fallback: 'The desk has not seen your driving licence' } }
       : !vehicles.length
         ? { level: 'notOffered' as const, text: { key: 'travel.verdict.noneFree', fallback: 'None free then' } }
-        : (opt?.categoryId === category.id || !opt ? opt?.verdict : undefined) ?? opt?.verdict ?? { level: 'allowed' as const, text: { key: 'travel.verdict.bikeOk', fallback: 'Allowed' } };
+        : opt && opt.mode === (bike ? 'fleetBike' : 'fleetCar')
+          ? opt.verdict // The policy's verdict is per mode, not per category.
+          : { level: 'notOffered' as const, text: { key: 'travel.verdict.notThisTrip', fallback: 'Not offered for this trip' } };
     const buf = p.fleet.bufferMin[category.kind] ?? 0;
     const pt = t.options.find((o) => o.mode === 'pt' && o.verdict.level !== 'notOffered');
     return {
@@ -519,6 +529,7 @@ export function tripOps(s: TripStore) {
     if (body!.reason?.kind === 'other' && !body!.reason.note?.trim()) bad('Say why in a few words');
     // The booking this trip held, unless it stays.
     const old = t.fleetBookingId ? s.bookings().find((b) => b.id === t.fleetBookingId) : undefined;
+    if (old?.status === 'out') conflict('vehicleOut', 'The vehicle is out: return it before changing the trip');
     let booking: FleetBooking | undefined;
     const p = policy();
     if (fleetMode) {
@@ -526,10 +537,16 @@ export function tripOps(s: TripStore) {
       const cid = body!.categoryId ?? o.categoryId;
       const cat = p.categories.find((c) => c.id === cid) ?? (() => { throw new TripError(404, 'notFound', `category ${cid}`); })();
       const isBike = BIKE_KINDS.includes(cat.kind);
+      // The verdict checked above is the option's mode: the category must be of that mode.
+      if (isBike !== (o.mode === 'fleetBike')) bad(`${cat.label.en} is not a ${o.mode === 'fleetBike' ? 'bike' : 'car'} category`);
       if (!isBike && !licenceValid(e, t.date)) throw new TripError(403, 'noLicence', 'The mobility desk has not seen your driving licence');
       const siteId = siteOfTrip(t);
       const dflt = windowOf(t, travelMinOf(t, isBike ? 'bike' : 'car'));
       const w: Window = { from: body!.from ?? dflt.from, to: body!.to ?? dflt.to };
+      // The booking is for this trip: it starts on the trip's day (the desk books other periods).
+      const start = localParts(w.from, s.config().timezone);
+      if (!start || !localParts(w.to, s.config().timezone)) bad('from and to are date-times');
+      if (start!.date !== t.date) bad(`The booking starts on the trip's day, ${t.date}`);
       try {
         const prob = windowProblem(w, cat.kind, p);
         if (prob) bad(prob);
@@ -585,7 +602,7 @@ export function tripOps(s: TripStore) {
     };
     s.putTrip(trip);
     const v = booking ? s.vehicles().find((x) => x.id === booking!.vehicleId) : undefined;
-    const clock = (x: string) => x.slice(11, 16);
+    const clock = (x: string) => localParts(x, s.config().timezone)?.clock ?? x.slice(11, 16);
     const done: TextRef =
       approval === 'pending'
         ? { key: 'travel.done.approval', fallback: v ? `Asked: ${v.name}, held for you until the desk answers.` : 'Sent to the mobility desk: you hear back before the trip.', params: { vehicle: v?.name ?? '' } }
@@ -619,7 +636,9 @@ export function tripOps(s: TripStore) {
   const myTrips = (employeeId: string): MyTrips => {
     const vehicles = new Map(s.vehicles().map((v) => [v.id, v]));
     const bookings = new Map(s.bookings().map((b) => [b.id, b]));
-    const mine = s.trips().filter((t) => t.employeeId === employeeId && t.status !== 'draft');
+    // A draft is a search, not a trip; one whose vehicle booking was cancelled stays listed, to choose again.
+    const reopened = new Set(s.bookings().filter((b) => b.status === 'cancelled' && b.employeeId === employeeId && b.tripId).map((b) => b.tripId!));
+    const mine = s.trips().filter((t) => t.employeeId === employeeId && (t.status !== 'draft' || (reopened.has(t.id) && t.date >= s.today())));
     const row = (t: BusinessTrip): TripRowMe => {
       const mode = t.chosen?.mode;
       const b = t.fleetBookingId ? bookings.get(t.fleetBookingId) : undefined;
@@ -629,6 +648,8 @@ export function tripOps(s: TripStore) {
       const line: TextRef =
         t.status === 'cancelled'
           ? { key: 'travel.line.cancelled', fallback: 'Cancelled' }
+          : t.status === 'draft'
+            ? { key: 'travel.line.chooseAgain', fallback: 'Choose how to go' }
           : t.approval === 'pending'
             ? { key: 'travel.line.waiting', fallback: 'Waiting for the desk' }
             : t.approval === 'refused'
@@ -640,7 +661,7 @@ export function tripOps(s: TripStore) {
                   : { key: `travel.line.${mode ?? 'planned'}`, fallback: mode ?? 'Planned' };
       return { trip: t, toLabel: t.to.label, ...(mode ? { mode } : {}), line, ...(claimable ? { claimable: true } : {}) };
     };
-    const upcoming = mine.filter((t) => t.status === 'planned' && t.date >= s.today()).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+    const upcoming = mine.filter((t) => (t.status === 'planned' || t.status === 'draft') && t.date >= s.today()).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
     const past = mine.filter((t) => !upcoming.includes(t)).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, 30);
     return { upcoming: upcoming.map(row), past: past.map(row) };
   };

@@ -3046,7 +3046,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     }
   };
   Object.assign(h, {
-    'GET /api/places': (c: Ctx) => tripRun(() => trips().listPlaces(c.query.get('q'), c.query.get('near'), c.user && empById.has(c.user) ? { employeeId: c.user } : {})),
+    'GET /api/places': (c: Ctx) => tripRun(() => trips().listPlaces(c.query.get('q'), c.query.get('near'), c.user && empById.has(c.user) ? { employeeId: c.user } : (deskOrThrow(c, false), { desk: true as const }))),
     'POST /api/places': (c: Ctx) => {
       deskOrThrow(c, true);
       return tripRun(() => trips().createPlace(c.body, 'company'));
@@ -3075,7 +3075,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const home = h['GET /api/me/home']!;
     h['GET /api/me/home'] = async (c) => {
       const v = (await home(c)) as HomeView;
-      const fleetToday = trips().fleetToday(me(c).id, v.days.map((d) => d.date).slice(0, 2));
+      const fleetToday = trips().fleetToday(me(c).id, [today(), addDays(today(), 1)]); // calendar days: a pool car on a Saturday too
       return fleetToday.length ? { ...v, fleetToday } : v;
     };
   }

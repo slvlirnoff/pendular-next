@@ -6,6 +6,7 @@
  * says it is an estimate (`TripView.source: 'estimate'`); F3's recordings or the live API replace it.
  * Pure: the API and the fixture API build the same answer.
  */
+import { fromMin, toMin } from '../engine/dates.js';
 import type { LatLon } from '../types.js';
 import type { Trip, TripLeg, TripsAnswer } from '@pareto/paths/types';
 import type { BusinessTripFile } from '../fixtures.js';
@@ -64,8 +65,7 @@ const hash = (s: string) => {
   return h >>> 0;
 };
 
-const toMin = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
-const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const hm = fromMin;
 
 export interface EstimateInput {
   /** `<siteId>` or `home-<employeeId>`. */

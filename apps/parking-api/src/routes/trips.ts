@@ -2,9 +2,39 @@
  * Trips for work (F6, E8) and my vehicle booking (E9), places, and the desk's view of one booking.
  * Rules in `@pareto/parking/contract` (trips.ts), shared with mock mode.
  */
-import { TripError, tripOps, type TripStore } from '@pareto/parking/contract';
+import { TripError, tripOps, type EstimateInput, type TripStore } from '@pareto/parking/contract';
+import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { HttpError, type Service } from '../service.js';
 import type { Handlers } from './router.js';
+
+/**
+ * Live Paths answers, kept per query: reopening a trip shows the connections it was planned on
+ * (the trip's `ptTripIds`), and Paths is not asked again on every view. Memory only, like `saved.ts`
+ * keeps commute answers; a restart asks again.
+ */
+const liveAnswers = new WeakMap<Service, Map<string, Promise<BusinessTripFile | null>>>();
+function liveOf(svc: Service): TripStore['live'] | undefined {
+  const ask = svc.opts.businessTrips;
+  if (!ask) return undefined;
+  return (q: EstimateInput) => {
+    let m = liveAnswers.get(svc);
+    if (!m) liveAnswers.set(svc, (m = new Map()));
+    const key = JSON.stringify(q);
+    let got = m.get(key);
+    if (!got) {
+      got = ask(q).then((a) => {
+        if (!a) m!.delete(key); // Nothing came: ask again next time.
+        return a;
+      }, (err) => {
+        m!.delete(key);
+        throw err;
+      });
+      if (m.size > 500) m.delete(m.keys().next().value!);
+      m.set(key, got);
+    }
+    return got;
+  };
+}
 
 function store(svc: Service): TripStore {
   return {
@@ -27,7 +57,7 @@ function store(svc: Service): TripStore {
     // API ids end in W and a counter, the mock's in M: never the seeded ones (BT-00442).
     newId: (p) => svc.db.nextId(`${p}W`),
     recorded: async (fromId, placeId) => (svc.fx.businessTrip ? svc.fx.businessTrip(fromId, placeId) : null),
-    ...(svc.opts.businessTrips ? { live: svc.opts.businessTrips } : {}),
+    ...(svc.opts.businessTrips ? { live: liveOf(svc)! } : {}),
     geocode: async (q) => {
       const parts = q.split(',').map((x) => x.trim());
       const town = parts.length > 1 ? parts[parts.length - 1]!.replace(/^\d{4}\s*/, '') : '';
@@ -48,7 +78,7 @@ async function run<T>(f: () => T | Promise<T>): Promise<T> {
 }
 
 export const tripRoutes: Handlers = {
-  'GET /api/places': ({ svc, who, query }) => run(() => tripOps(store(svc)).listPlaces(query.get('q'), query.get('near'), who.kind === 'employee' ? { employeeId: who.employee.id } : {})),
+  'GET /api/places': ({ svc, who, query }) => run(() => tripOps(store(svc)).listPlaces(query.get('q'), query.get('near'), who.kind === 'employee' ? { employeeId: who.employee.id } : (svc.deskRead(who), { desk: true as const }))),
   'POST /api/places': ({ svc, who, body }) => {
     svc.deskWrite(who, 'travel');
     return run(() => tripOps(store(svc)).createPlace(body as never, 'company'));

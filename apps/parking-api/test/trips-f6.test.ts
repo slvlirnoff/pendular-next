@@ -68,6 +68,10 @@ describe.each([
     expect(f.status, JSON.stringify(f.body)).toBe(200);
     expect(f.body.vehicles.length).toBeGreaterThan(0);
     expect(f.body.alternative.mode).toBe('pt');
+    // The category must be of the option's mode, and the booking starts on the trip's day.
+    const bikeCat = TRAVEL_DEFAULTS.categories.find((c) => c.kind === 'ebike')!.id;
+    expect((await call(`/api/me/trips/${v.trip.id}/choose`, 'E-0001', 'POST', { optionId: car.id, categoryId: bikeCat, reason: { kind: 'equipment' } })).status).toBe(400);
+    expect((await call(`/api/me/trips/${v.trip.id}/choose`, 'E-0001', 'POST', { optionId: car.id, from: '2026-12-18T08:00:00+01:00', to: '2026-12-18T17:00:00+01:00', reason: { kind: 'equipment' } })).status).toBe(400);
     if (car.verdict.level === 'reason') expect((await call(`/api/me/trips/${v.trip.id}/choose`, 'E-0001', 'POST', { optionId: car.id })).status).toBe(400);
     const done = await call(`/api/me/trips/${v.trip.id}/choose`, 'E-0001', 'POST', { optionId: car.id, vehicleId: f.body.vehicles[0].vehicle.id, reason: { kind: 'equipment', note: 'Demo kit' } });
     expect(done.status, JSON.stringify(done.body)).toBe(200);
@@ -91,6 +95,9 @@ describe.each([
     const cancelled = await call(`/api/me/fleet-bookings/${done.body.booking.id}`, 'E-0001', 'DELETE');
     expect(cancelled.body.booking.status).toBe('cancelled');
     expect((await call(`/api/me/trips/${v.trip.id}`)).body.trip.status).toBe('draft');
+    // It stays in my trips, to choose again.
+    const row = (await call('/api/me/trips')).body.upcoming.find((t: any) => t.trip.id === v.trip.id);
+    expect(row?.line.key).toBe('travel.line.chooseAgain');
   });
 
   it('checks out, returns, reports damage on the booking day; the trip is done and the car keeps the reading', async () => {
@@ -107,6 +114,8 @@ describe.each([
     const out = await call('/api/me/fleet-bookings/FB-00442/checkout', 'E-0001', 'POST', { odometerKm: km, energyPct: 90 });
     expect(out.status, JSON.stringify(out.body)).toBe(200);
     expect(out.body.booking.status).toBe('out');
+    // While the car is out, the trip cannot be switched to another way.
+    expect((await call('/api/me/trips/BT-00442/choose', 'E-0001', 'POST', { optionId: 'pt' })).status).toBe(409);
     const dmg = await call('/api/me/fleet-bookings/FB-00442/damage', 'E-0001', 'POST', { description: 'Scratch on the left mirror', severity: 'minor' });
     expect(dmg.status, JSON.stringify(dmg.body)).toBe(200);
     expect((await call('/api/demo/clock', 'desk-mobility', 'POST', { now: '2026-12-17T16:30:00+01:00' })).status).toBe(200);
@@ -139,6 +148,8 @@ describe.each([
     expect(mine.status, JSON.stringify(mine.body)).toBe(200);
     expect(mine.body.owner).toBe('E-0001');
     expect((await call('/api/places?q=rochat', 'E-0002')).body).toHaveLength(0);
+    // Only the desk sees everyone's places (no header counts as the desk in the API, as on every desk route).
+    expect((await call('/api/places?q=rochat', 'desk-mobility')).body).toHaveLength(1);
     expect((await call('/api/places', 'E-0001', 'POST', { name: 'x', kind: 'customer', address: 'a', town: 't' })).status).toBe(403);
     const noLicence = fx.employees.employees.find((e) => e.siteId === 'lausanne-hq' && !fx.fleet?.licences?.[e.id] && !e.persona)!;
     const s = await call('/api/me/trips/search', noLicence.id, 'POST', { ...yverdon, to: { placeId: 'PL-bulle-gruyere-composants' } });
