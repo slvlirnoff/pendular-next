@@ -38,6 +38,7 @@ import { blankSnapshot, onboardingRoutes } from './routes/onboarding.js';
 import { grantRoutes } from './routes/grants.js';
 import { threadRoutes } from './routes/thread.js';
 import { noteRoutes } from './routes/notes.js';
+import { correctionRoutes } from './routes/correction.js';
 import { idProblem, slugOf } from '@pareto/parking/contract';
 import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
@@ -68,7 +69,7 @@ const KEPT_ROUTES = new Set<RouteKey>([
   'GET /api/modal-split',
   'GET /api/insights/:siteId',
 ]);
-const CHATTER: CollectionName[] = ['contacts', 'notifications', 'outbox', 'deskThread', 'deskNotes', 'messages', 'files', 'savedTrips', 'savedPareto', 'campaigns', 'roundHistory'];
+const CHATTER: CollectionName[] = ['contacts', 'notifications', 'outbox', 'deskThread', 'deskNotes', 'addressAsks', 'messages', 'files', 'savedTrips', 'savedPareto', 'campaigns', 'roundHistory'];
 const REPORT_DEPS = COLLECTIONS.filter((c) => !CHATTER.includes(c));
 
 /** POST routes that only fetch and save (T9): not run in the write queue. */
@@ -146,7 +147,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       return { kind: 'anonymous' };
     }
   };
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes, ...correctionRoutes };
   /**
    * A3: "Open their app" sends the desk user looking (X-Demo-View-By). They must exist and see
    * people; the app is read only (any write is refused); their reads are logged as theirs.
@@ -508,6 +509,6 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
 
 /** Routes of the contract the API has no handler for (none, a test checks it). */
 export function missingRoutes(): RouteKey[] {
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes, ...correctionRoutes };
   return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset' && k !== 'POST /api/demo/blank');
 }

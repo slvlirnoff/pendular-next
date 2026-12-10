@@ -8,7 +8,7 @@
  *   only counts with an EV or PHEV declared, car parks only from the offer.
  */
 import type { CreateRequestBody, VehiclesBody } from './dto.js';
-import type { Employee, Offer, OfferType, ParkingRequest, RequestNeeds, RequestStatus, RequestWishes, Vehicle, VehicleKind } from '../types.js';
+import type { Employee, IsoDate, Offer, OfferType, ParkingRequest, RequestNeeds, RequestStatus, RequestWishes, Vehicle, VehicleKind } from '../types.js';
 
 export const VEHICLE_KINDS: VehicleKind[] = ['car', 'ev', 'phev', 'motorbike'];
 /**
@@ -36,6 +36,22 @@ export const PENDING_STATUSES: RequestStatus[] = ['submitted', 'needsCheck', 'wa
 /** A car, EV or plug-in hybrid: anything but a motorbike. */
 export const isCar = (v: Pick<Vehicle, 'kind'>): boolean => v.kind !== 'motorbike';
 
+/** B3 (QW3): a car for some days only (`from`–`until`), e.g. a partner's car this week. */
+export const isTemporary = (v: Pick<Vehicle, 'from' | 'until'>): boolean => !!(v.from || v.until);
+
+/** B3 (QW3): at most this many temporary cars on the list at once. */
+export const MAX_TEMPORARY = 3;
+
+/** B3 (QW3): the person's usual car (not a temporary one). */
+export const usualCar = (vs: readonly Vehicle[] | undefined): Vehicle | undefined => (vs ?? []).find((v) => isCar(v) && !isTemporary(v));
+
+/** B3 (QW3): the temporary car that runs on a day, if any. */
+export const temporaryCarOn = (vs: readonly Vehicle[] | undefined, date: IsoDate): Vehicle | undefined =>
+  (vs ?? []).find((v) => isCar(v) && isTemporary(v) && (v.from ?? date) <= date && date <= (v.until ?? date));
+
+/** B3 (QW3): the car a person comes with on a day (one car a day): a temporary one that day, else the usual one. */
+export const carPlateOn = (e: Pick<Employee, 'vehicles'>, date: IsoDate): string | undefined => (temporaryCarOn(e.vehicles, date) ?? usualCar(e.vehicles))?.plate;
+
 /**
  * Whether the person has a car parking request still being decided: then their last car cannot
  * be deleted (Cyprien, 10 Dec), the round or the desk would have no plate to work with.
@@ -46,11 +62,23 @@ export function pendingCarRequest(requests: Pick<ParkingRequest, 'employeeId' | 
 }
 
 /** What is wrong with a vehicles list, in English (the API's 400 message); empty when it can be saved. */
-export function vehiclesProblems(e: Employee, body: VehiclesBody | undefined, pendingCar = false): string[] {
+export function vehiclesProblems(e: Employee, body: VehiclesBody | undefined, pendingCar = false, today?: IsoDate): string[] {
   const list = body?.vehicles;
   if (!Array.isArray(list)) return ['vehicles is a list'];
   const out: string[] = [];
-  if (list.filter((v) => v && v.kind !== 'motorbike').length > 1) out.push('One car at most: the gate knows one plate per person');
+  // B3 (QW3): one usual car; temporary cars have dates, never overlap (one car a day at the gate).
+  if (list.filter((v) => v && v.kind !== 'motorbike' && !isTemporary(v)).length > 1) out.push('One car at most: the gate knows one plate per person (add a second car with From and Until dates)');
+  const temp = list.filter((v) => v && isTemporary(v));
+  if (temp.length > MAX_TEMPORARY) out.push(`${MAX_TEMPORARY} temporary cars at most`);
+  for (const v of temp) {
+    const p = typeof v.plate === 'string' ? v.plate : '(empty)';
+    if (v.kind === 'motorbike') out.push(`A temporary vehicle is a car (${p})`);
+    if (!v.from || !v.until || !/^\d{4}-\d{2}-\d{2}$/.test(v.from) || !/^\d{4}-\d{2}-\d{2}$/.test(v.until)) out.push(`A temporary car needs From and Until dates (${p})`);
+    else if (v.until < v.from) out.push(`Until is before From (${p})`);
+    else if (today && v.until < today) out.push(`Until is in the past (${p})`);
+  }
+  for (const [i, a] of temp.entries())
+    for (const b of temp.slice(i + 1)) if (a.from && a.until && b.from && b.until && a.from <= b.until && b.from <= a.until) out.push(`Two temporary cars on the same days (${a.plate}, ${b.plate}): one car a day`);
   if (list.filter((v) => v && v.kind === 'motorbike').length > 1) out.push('One motorbike at most');
   const seen = new Set<string>();
   for (const v of list) {
@@ -65,7 +93,7 @@ export function vehiclesProblems(e: Employee, body: VehiclesBody | undefined, pe
     if (v.seats !== undefined && (!Number.isInteger(v.seats) || v.seats < 1 || v.seats > 9)) out.push(`seats is 1 to 9 (${p})`);
   }
   // The last car cannot go while a car parking request is being decided.
-  if (pendingCar && (e.vehicles ?? []).some(isCar) && !list.some((v) => v && VEHICLE_KINDS.includes(v.kind) && isCar(v))) out.push('Keep at least one car while a parking request is being decided');
+  if (pendingCar && (e.vehicles ?? []).some(isCar) && !list.some((v) => v && VEHICLE_KINDS.includes(v.kind) && isCar(v) && !isTemporary(v))) out.push('Keep at least one car while a parking request is being decided');
   // The car a carpool driver drives cannot go while they are opted in with it.
   const cp = e.carpool;
   if (cp?.optedIn && cp.plate && cp.role !== 'passenger' && !seen.has(normalPlate(cp.plate))) out.push(`${cp.plate} is the car of your carpool profile: pick another car there first`);
@@ -97,7 +125,7 @@ export function vehiclesAfter(e: Employee, body: VehiclesBody): Vehicle[] {
     const plate = normalPlate(v.plate);
     const old = before.get(plate);
     const keepCheck = old?.checkedAt && old.kind === v.kind;
-    return { plate, kind: v.kind, ...(v.seats !== undefined ? { seats: v.seats } : {}), ...(keepCheck ? { checkedAt: old.checkedAt } : {}) };
+    return { plate, kind: v.kind, ...(v.seats !== undefined ? { seats: v.seats } : {}), ...(keepCheck ? { checkedAt: old.checkedAt } : {}), ...(v.from ? { from: v.from } : {}), ...(v.until ? { until: v.until } : {}) };
   });
 }
 

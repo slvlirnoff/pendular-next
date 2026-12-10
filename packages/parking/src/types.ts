@@ -270,15 +270,29 @@ export interface HomeAddress {
   /** Absent when geocoding failed. */
   location?: LatLon;
   quality: GeocodeQuality;
-  /** Which geocoder gave the location. */
-  geocoder?: 'swisstopo' | 'motis' | 'pelias' | 'desk' | 'synthetic';
+  /** Which geocoder gave the location (`employee`: the person placed or picked it, AG0). */
+  geocoder?: 'swisstopo' | 'motis' | 'pelias' | 'desk' | 'employee' | 'synthetic';
+  /**
+   * AG1: why the match is doubtful, from the building register check and plausibility checks.
+   * Absent or empty: nothing found against it.
+   */
+  doubts?: AddressDoubt[];
+  /** AG0: who said this home is right, and when. A new address text (upload, move) drops it. */
+  confirmed?: { by: 'employee' | 'desk' | 'hr'; at: IsoDateTime; userId?: string };
   /**
    * B2 (Y16): km between the point found and the centre of the postcode's town, when over the
    * limit (8 km): the address was likely matched to a street of the same name elsewhere. The
-   * address waits in the fix queue like a town-only match.
+   * address waits in the fix queue like a town-only match (AG1: counts as the farFromTown doubt).
    */
   farFromTownKm?: number;
 }
+
+/**
+ * AG1: why an address match is doubtful. postcode, houseNumber, noNumber, street, ambiguous: the
+ * building register's candidate differs from the text on that field; fallback: the register had
+ * nothing, another geocoder placed it; farFromTown: the point is far from the postcode's town.
+ */
+export type AddressDoubt = 'postcode' | 'houseNumber' | 'noNumber' | 'street' | 'ambiguous' | 'fallback' | 'farFromTown';
 
 export interface WorkPatternHr {
   weekdays: Weekday[];
@@ -355,6 +369,36 @@ export interface Employee {
   notify?: { email: EmailPreference };
 }
 
+/** AG0: who started a change of home. */
+export type AddressChangeOrigin = 'employee' | 'hr' | 'desk' | 'appeal' | 'ask' | 'upload';
+
+/**
+ * AG0: why an employee's correction waits for the mobility desk: a rule, tier or round result
+ * changes from the corrected home, the register does not find the house, or the pin was moved
+ * more than `CORRECTION_PIN_MAX_M` from the register's point.
+ */
+export type CorrectionCheck = 'resultsChange' | 'notInRegister' | 'pinMoved';
+
+/**
+ * AG3: the desk or HR asks the employee to confirm their home on the map (or give a more precise
+ * address). Answered by confirming, correcting, or saying they are moving.
+ */
+export interface AddressAsk {
+  id: Id;
+  employeeId: EmployeeId;
+  createdAt: IsoDateTime;
+  by: DeskUserId;
+  /** What the asker wrote ("Your house number is missing"). */
+  text?: string;
+  dueOn: IsoDate;
+  status: 'open' | 'answered' | 'cancelled';
+  remindedAt?: IsoDateTime;
+  answeredAt?: IsoDateTime;
+  answer?: 'confirmed' | 'corrected' | 'moving';
+  /** The correction or move the answer made. */
+  changeId?: AddressChangeId;
+}
+
 /**
  * The employee asks to change their home address (T8); the desk approves it, then the commute,
  * Prism, Pareto and Paths figures are fetched again (T9 refresh).
@@ -366,9 +410,29 @@ export interface AddressChangeRequest {
   /** The address held now and the one asked for, geocoded when it could be. */
   current: HomeAddress;
   requested: HomeAddress;
-  /** The move date the employee gives; the new address counts from it. */
+  /** The move date the employee gives; the new address counts from it. A correction: the day it was made. */
   effectiveOn: IsoDate;
   status: 'pending' | 'approved' | 'refused' | 'cancelled';
+  /**
+   * AG0: a move (true from `effectiveOn`) or a correction of the address on record (always true:
+   * applies at once, rounds not yet published read it). Absent = move.
+   */
+  kind?: 'move' | 'correction';
+  /** AG0: who started it. Absent = the employee (T8) or the desk (P9), as `decidedBy` says. */
+  origin?: AddressChangeOrigin;
+  /** AG3: the ask this answers. */
+  askId?: Id;
+  /** AG5: the appealed request the correction was made for. */
+  appealOf?: RequestId;
+  /** What the employee wrote with a correction ("the entrance is behind the mill"). */
+  note?: string;
+  /** AG0: why an employee's correction waits for the desk (pending only). */
+  needsDesk?: CorrectionCheck[];
+  /**
+   * AG4: requests of a published round whose result would differ from the corrected home: each
+   * went to the desk with inbox reason `addressCorrected` (never changed on its own).
+   */
+  reviews?: RequestId[];
   /**
    * The day the new home took effect (Cyprien, 10 Dec: on the move date). An approved change
    * without it waits for `effectiveOn`; the demo clock applies it when that day comes.
@@ -404,6 +468,13 @@ export interface Vehicle {
   seats?: number;
   /** Set when the desk checked the registration. */
   checkedAt?: IsoDateTime;
+  /**
+   * B3 (QW3): a temporary car (a partner's car this week) runs from `from` to `until`, both
+   * included. On those days it is the person's car at the gate and reception, instead of the usual
+   * one (one car a day). Absent: the usual car.
+   */
+  from?: IsoDate;
+  until?: IsoDate;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -812,7 +883,7 @@ export type RequestStatus = 'draft' | 'submitted' | 'needsCheck' | 'waitlisted' 
  * from it (inside the exclusion zone, PT now good): nothing is withdrawn on its own; the desk keeps
  * it (`keepAfterMove`) or refuses it (a held permit is then withdrawn from today).
  */
-export type InboxReason = 'manualProcess' | 'proofToCheck' | 'tieAtCutOff' | 'addressFailed' | 'addressChange' | 'appeal' | 'carpoolPartner' | 'quota' | 'spotCheck';
+export type InboxReason = 'manualProcess' | 'proofToCheck' | 'tieAtCutOff' | 'addressFailed' | 'addressChange' | 'addressCorrected' | 'appeal' | 'carpoolPartner' | 'quota' | 'spotCheck';
 
 /**
  * @deprecated T6: kept one release as a label derived from the slot (`partOfSlot`), for exports
@@ -872,7 +943,9 @@ export type DeskAction =
   | 'refuseDays'
   | 'remindPartner'
   | 'fixAddress'
-  | 'keepAfterMove';
+  | 'keepAfterMove'
+  /** AG4: a published result reviewed after an address correction stays as it is. */
+  | 'keepResult';
 
 /** Inbox filter chips (T1): each groups one or more reasons. */
 export type InboxGroup = 'toDecide' | 'proofs' | 'appeals' | 'spotCheck' | 'carpoolPartner' | 'address' | 'quota';
@@ -883,7 +956,7 @@ export const INBOX_GROUPS: Record<InboxGroup, InboxReason[]> = {
   appeals: ['appeal'],
   spotCheck: ['spotCheck'],
   carpoolPartner: ['carpoolPartner'],
-  address: ['addressFailed', 'addressChange'],
+  address: ['addressFailed', 'addressChange', 'addressCorrected'],
   quota: ['quota'],
 };
 
@@ -946,6 +1019,11 @@ export interface ParkingRequest {
   /** K0: needs decide who and where (desk-checked or from the vehicle); wishes only steer which space. */
   needs?: RequestNeeds;
   wishes?: RequestWishes;
+  /**
+   * B3 (QW2): a permit holder's day at another site. Each day granted releases their own space that
+   * day (`Release.pairedWith`); a day not granted leaves their space theirs.
+   */
+  pairRelease?: { grantId: GrantId };
   /**
    * X0: what the request asks for. Absent = 'offer' (the offer itself). 'quotaIncrease' = a higher
    * monthly quota for a period, decided by the desk (inbox reason `quota`); details in `quotaIncrease`.
@@ -1365,6 +1443,11 @@ export interface Release {
   slotId?: SlotTypeId;
   /** D0 (P2): released by the desk for the person. */
   madeBy?: MadeByDesk;
+  /**
+   * B3 (QW2): made with a day at another site (the request asking it). Made only once that day is
+   * granted; cancelling the day takes the release back while nobody rebooked the space.
+   */
+  pairedWith?: RequestId;
 }
 
 export interface OccupancyCell {

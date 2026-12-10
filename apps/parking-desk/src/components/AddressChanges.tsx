@@ -92,7 +92,14 @@ function Row({ a, name, open, onOpen, onDone, lang }: { a: AddressChangeRequest;
         <td>{addressLine(a.current)}</td>
         <td>
           <div style={{ fontWeight: 600 }}>{addressLine(a.requested)}</div>
-          <div className="pd-k">{t('d.ac.from', { date: fmtDate(a.effectiveOn, lang) })}</div>
+          {a.kind === 'correction' ? (
+            <div className="pd-k">
+              <span className="pd-pill">{t('d.ag.kind.correction')}</span> {a.needsDesk?.length ? a.needsDesk.map((c) => t(`d.ag.check.${c}`)).join(' · ') : null}
+            </div>
+          ) : (
+            <div className="pd-k">{t('d.ac.from', { date: fmtDate(a.effectiveOn, lang) })}</div>
+          )}
+          {a.note ? <div className="pd-k">“{a.note}”</div> : null}
         </td>
         <td className="pd-k">{t('d.ac.affects', { n })}</td>
         <td style={{ textAlign: 'right' }}>
@@ -130,6 +137,7 @@ export function AddressChangeReview({ a, name, readOnly, onDone }: { a: AddressC
     });
     if (!r) return;
     if (!approve) return onDone([t('d.ac.refused', { name })]);
+    if (a.kind === 'correction') return onDone([r.reviews?.length ? t('d.ag.savedReviews', { name, n: r.reviews.length }) : t('d.ag.saved', { name, address: addressLine(shown) })]);
     const flagged = r.affects?.requestIds.length ?? 0;
     if (r.status === 'approved' && !r.appliedOn && r.approvedHome) return onDone([t('d.ac.approvedFrom', { name, address: addressLine(shown), date: fmtDate(r.effectiveOn, lang) })]);
     onDone([t('d.ac.approved', { name, address: addressLine(shown) }), t('d.ac.flagged', { n: flagged })]);
@@ -161,7 +169,7 @@ export function AddressChangeReview({ a, name, readOnly, onDone }: { a: AddressC
       </label>
       <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" className="pd-btn pri" disabled={busy || readOnly || !pin} title={roWhy} onClick={() => void decide(true)}>
-          {t('d.ac.approve')}
+          {t(a.kind === 'correction' ? 'd.ag.approveCorrection' : 'd.ac.approve')}
         </button>
         <button type="button" className="pd-btn" disabled={busy || readOnly || !reason.trim()} title={roWhy ?? (!reason.trim() ? t('d.request.needReason') : undefined)} onClick={() => void decide(false)}>
           {t('d.ac.refuse')}

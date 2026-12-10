@@ -54,7 +54,9 @@ import type { LicenceBody, LicenceList, LicenceRow } from './licences.js';
 import type { BusinessTrip, DamageReport, ExpenseClaim, FleetBooking, FleetVehicle, Place, PtPass, VehicleBlock } from '../types.js';
 import type { ClimateView } from './climateTypes.js';
 import type {
+  AddressAsk,
   AddressChangeRequest,
+  HomeAddress,
   Booking,
   CarPark,
   Condition,
@@ -78,6 +80,10 @@ import type {
 import type {
   ProofFactsBody,
   AddressChangeBody,
+  AddressAskBody,
+  AddressCorrectionBody,
+  CorrectionPreview,
+  DeskCorrectionBody,
   AddressChangeDecideBody,
   AppealBody,
   BookBody,
@@ -271,6 +277,11 @@ export interface Api {
   'POST /api/employees/upload': R<never, never, UploadBody, UploadResult>;
   'GET /api/data-jobs': R<never, never, never, EmployeeDataStatus>;
   'GET /api/geocode/queue': R<never, never, never, FixQueueItem[]>;
+  // AG3: ask people to confirm their home on the map.
+  'GET /api/desk/address-asks': R<never, { status?: AddressAsk['status'] } & Q, never, AddressAsk[]>;
+  'POST /api/desk/address-asks': R<never, never, AddressAskBody, AddressAsk[]>;
+  'POST /api/desk/address-asks/:id/cancel': R<P<'id'>, never, never, AddressAsk>;
+  'GET /api/exports/address-corrections.xlsx': R<never, { since?: IsoDate }, never, Uint8Array>;
   'PUT /api/employees/:id/location': R<P<'id'>, never, LocationBody, EmployeeDetail>;
   'POST /api/employees/:id/leave': R<P<'id'>, never, LeaveBody, LeaveResult>;
   'POST /api/employees/:id/refresh': R<P<'id'>, never, RefreshBody | undefined, RefreshResult>;
@@ -323,7 +334,7 @@ export interface Api {
   'GET /api/me/carpool-invitations': R<never, never, never, CarpoolInvitation[]>;
   'POST /api/files': R<never, never, FileUploadBody, StoredFile>;
   // E4 book and release
-  'GET /api/me/calendar': R<never, { month: string; carParkId?: string } & Q, never, CalendarView>;
+  'GET /api/me/calendar': R<never, { month: string; carParkId?: string; vehicle?: 'car' | 'motorbike' } & Q, never, CalendarView>;
   'POST /api/me/bookings': R<never, never, BookBody, Booking[]>;
   'DELETE /api/me/bookings/:id': R<P<'id'>, never, never, Booking>;
   'POST /api/me/releases': R<never, never, ReleaseBody, Release[]>;
@@ -336,6 +347,10 @@ export interface Api {
   // E2 address change
   'GET /api/me/address': R<never, never, never, AddressChangeRequest[]>;
   'POST /api/me/address': R<never, never, AddressChangeBody, AddressChangeRequest>;
+  // AG0/AG2/AG3: correct the address on record (not a move), confirm it, the open ask.
+  'POST /api/me/address/correct': R<never, never, AddressCorrectionBody, AddressChangeRequest>;
+  'POST /api/me/address/confirm': R<never, never, never, HomeAddress>;
+  'GET /api/me/address/ask': R<never, never, never, AddressAsk | null>;
   // E6 survey
   'GET /api/me/survey': R<never, never, never, SurveyView>;
   'PUT /api/me/survey': R<never, never, SurveyBody, SurveyAnswer>;
@@ -464,6 +479,9 @@ export interface Api {
   'POST /api/desk/people/:id/thread/read': R<P<'id'>, never, never, DeskThread>;
   /** P9: the desk changes the person's address for them (a call, a letter): made and approved at once, T8's effects. */
   'POST /api/desk/people/:id/address': R<P<'id'>, never, DeskAddressBody, AddressChangeRequest>;
+  /** AG4/AG5: what a correction would change (nothing saved), then the correction itself (desk or HR). */
+  'POST /api/desk/people/:id/address/preview': R<P<'id'>, never, AddressCorrectionBody, CorrectionPreview>;
+  'POST /api/desk/people/:id/address/correct': R<P<'id'>, never, DeskCorrectionBody, AddressChangeRequest>;
   // Desk note (Cyprien 10 Dec): the desk's internal note on a person, a request or a grant; never sent to the employee.
   'GET /api/desk/notes/:kind/:id': R<P<'kind' | 'id'>, never, never, DeskNoteView>;
   'PUT /api/desk/notes/:kind/:id': R<P<'kind' | 'id'>, never, DeskNoteBody, DeskNote>;
@@ -605,7 +623,11 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/employees/:id', ['A6', 'A2'], 'One employee with commutes, grants, requests'),
   route('POST /api/employees/upload', ['A6'], 'CSV upload with column mapping; geocodes'),
   route('GET /api/data-jobs', ['shell'], 'Background jobs on employee data (addresses, commutes, trips): left and done; busy holds rounds'),
-  route('GET /api/geocode/queue', ['A6'], 'Addresses below street level, to fix'),
+  route('GET /api/geocode/queue', ['A6'], 'Addresses to check: not confirmed and not a house match, with doubts and open asks'),
+  route('GET /api/desk/address-asks', ['A6', 'A13'], 'Asks to confirm an address'),
+  route('POST /api/desk/address-asks', ['A6', 'A13'], 'Ask people to confirm their home on the map (desk or HR)'),
+  route('POST /api/desk/address-asks/:id/cancel', ['A6', 'A13'], 'Withdraw an ask to confirm an address'),
+  route('GET /api/exports/address-corrections.xlsx', ['A6'], 'Addresses corrected in the tool since a date (default 1 Jan), XLSX for HR'),
   route('PUT /api/employees/:id/location', ['A6'], 'Move the pin; recomputes the commute'),
   route('POST /api/employees/:id/leave', ['A6'], 'Set a last working day (T13): grants end, requests close, freed spaces go down the waitlist'),
   route('POST /api/employees/:id/refresh', ['A2', 'A6', 'E1', 'E2'], 'Fetch commute, Pareto and Paths data again (or when missing)'),
@@ -648,6 +670,9 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/me/requests/:id/appeal', ['E5'], 'Appeal a decision'),
   route('POST /api/me/requests/:id/cancel', ['E5'], 'Cancel a request'),
   route('GET /api/me/address', ['E2'], 'My address changes'),
+  route('POST /api/me/address/correct', ['E2'], 'Correct my address on record (not a move): taken at once, or the desk confirms'),
+  route('POST /api/me/address/confirm', ['E2'], 'My home on the map is right'),
+  route('GET /api/me/address/ask', ['E2', 'E3'], 'The open ask to check my address, or null'),
   route('POST /api/me/address', ['E2'], 'Ask to change my home address (the desk approves)'),
   route('GET /api/me/survey', ['E6'], 'The survey with my realistic alternatives'),
   route('PUT /api/me/survey', ['E6'], 'Save my answers'),
@@ -743,6 +768,8 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/desk/people/:id/thread', ['A13'], 'Answer in the person thread'),
   route('POST /api/desk/people/:id/thread/read', ['A13'], 'Mark the person thread read'),
   route('POST /api/desk/people/:id/address', ['A13'], 'Change the person address for them (approved at once; the commute is computed again)'),
+  route('POST /api/desk/people/:id/address/preview', ['A6', 'A13', 'A2'], 'What a correction of the address on record would change; nothing saved'),
+  route('POST /api/desk/people/:id/address/correct', ['A6', 'A13', 'A2'], 'Correct the address on record (desk or HR): at once, published results to review'),
   route('GET /api/desk/notes/:kind/:id', ['A13', 'A2'], 'The desk note on a person, request or grant (kind person, request, grant); null when none'),
   route('PUT /api/desk/notes/:kind/:id', ['A13', 'A2'], 'Save the desk note (internal, never shown to the employee); the previous text is kept as a version'),
   route('GET /api/desk/people/:id/notes', ['A13'], "The person's notes: their own, their requests' and their grants'"),

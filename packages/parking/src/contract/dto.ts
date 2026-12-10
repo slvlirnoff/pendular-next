@@ -10,6 +10,8 @@ import type {
   Lang,
   Vehicle,
   AddressChangeRequest,
+  AddressAsk,
+  AddressDoubt,
   Booking,
   CarPark,
   Chf,
@@ -604,6 +606,14 @@ export interface UploadResult {
    * addresses, then commutes and trips (`GET /api/data-jobs`). `geocoded` counts the others.
    */
   toLocate?: number;
+  /**
+   * AG6 (Q5): file addresses not taken. `spelling`: the same place as the home on record, written
+   * another way (a correction or the register's spelling wins); `move`: the person has an approved
+   * move waiting for its date and the file still has the old or the new home.
+   */
+  addressesKept?: { line: number; employeeId: EmployeeId; file: string; record: string; why: 'spelling' | 'move' | 'corrected' }[];
+  /** AG6: people whose file address really changed: a move from today, requests checked again once located. */
+  addressesMoved?: number;
   /** B2 (Y16): lines taken but worth a look (the same e-mail, id or plate twice, an odd e-mail). */
   warnings?: UploadWarning[];
   /** B2: HR fields the upload's columns filled in the company's HR data mapping (real upload only). */
@@ -681,6 +691,63 @@ export interface FixQueueItem {
   location?: LatLon;
   /** B2 (Y16): found this far (km) from its postcode's town: likely the wrong street. */
   farFromTownKm?: number;
+  /** AG4: the person's name and site, for the "Addresses to check" list. */
+  name?: string;
+  siteId?: SiteId;
+  /** AG1: why the match is doubtful. */
+  doubts?: AddressDoubt[];
+  /** AG3: the open ask, when someone asked the person to confirm. */
+  ask?: Pick<AddressAsk, 'id' | 'createdAt' | 'dueOn' | 'remindedAt'>;
+  /** AG4: the person has a request in an open yearly round (checked first). */
+  inOpenRound?: boolean;
+}
+
+/** AG0: the employee (or the desk, HR) corrects the address on record. No date: it was always so. */
+export interface AddressCorrectionBody {
+  address: string;
+  postcode: string;
+  town: string;
+  /** The point picked in the register search or dragged on the map; else the geocoder's. */
+  location?: LatLon;
+  /** What the employee adds ("the entrance is behind the mill"). */
+  note?: string;
+}
+
+/** AG4/AG5: the desk or HR corrects; `appealOf` names the appealed request it is made for. */
+export interface DeskCorrectionBody extends AddressCorrectionBody {
+  appealOf?: RequestId;
+}
+
+/** Commute figures from one home, for a before/after line. */
+export interface CommuteFigures {
+  ptMin: number | null;
+  carMin: number | null;
+  ptCarRatio: number | null;
+}
+
+/**
+ * AG0: what a correction would change, before it is saved: commute, each open or held request's
+ * rules, and the person's place in published yearly rounds (the round run again for them alone,
+ * nothing saved).
+ */
+export interface CorrectionPreview {
+  home: HomeAddress;
+  before: CommuteFigures | null;
+  after: CommuteFigures | null;
+  /** Metres between the pin on record and the new one; null when one has no pin. */
+  movedM: number | null;
+  /** Metres between the new pin and the register's point for the text; null when not compared. */
+  fromRegisterM: number | null;
+  rules: { requestId: RequestId; offerName: Localized; before: 'pass' | 'fail' | 'check'; after: 'pass' | 'fail' | 'check' }[];
+  rounds: { requestId: RequestId; roundId: string; before: { granted: boolean; tier: number | null; rank: number | null }; after: { granted: boolean; tier: number | null; rank: number | null } }[];
+  /** A rule, a tier or a round result differs (an employee's correction then waits for the desk). */
+  resultsChange: boolean;
+}
+
+/** AG3: ask one or more people to confirm their home. */
+export interface AddressAskBody {
+  employeeIds: EmployeeId[];
+  text?: string;
 }
 
 export interface LocationBody {
@@ -1041,6 +1108,8 @@ export interface MyOffer {
   quota?: QuotaStatus;
   /** Earliest start date the employee can pick, for a switch. */
   earliestStart?: IsoDate;
+  /** B3 (Y1): a day offer's days already granted from today (a visitor's name with each visitor day); asking more stays open. */
+  heldDays?: { date: IsoDate; visitor?: string }[];
   /** "yearly round closes 31 Oct". */
   dates?: Localized;
   priceLine?: Localized;
@@ -1169,13 +1238,31 @@ export interface CalendarDay {
      * leftovers of a round, keep it bookable until then.
      */
     roundRan?: boolean;
+    /** B3 (QW11, QW2): spaces with a charger, and accessible spaces, a day booking can still get (all day). */
+    ev?: number;
+    accessible?: number;
   };
   /**
    * For a permit holder: their space that day. `requested`: asked, decided by the daily round at
    * `decidedAt`; `waitlisted`: on the day's waitlist at `position` (T4); `suspended`: the permit is
    * suspended that day (a leave, U2): no space, no fee.
    */
-  mine: { state: 'mySpace' | 'released' | 'booked' | 'requested' | 'waitlisted' | 'suspended' | 'none'; releaseId?: string; bookingId?: string; decidedAt?: IsoDateTime; position?: number; /** The request asked for the day, when no booking holds it yet (T4). */ requestId?: string };
+  mine: {
+    state: 'mySpace' | 'released' | 'booked' | 'requested' | 'waitlisted' | 'suspended' | 'none';
+    releaseId?: string;
+    bookingId?: string;
+    decidedAt?: IsoDateTime;
+    position?: number;
+    /** The request asked for the day, when no booking holds it yet (T4). */
+    requestId?: string;
+    /** B3 (Y6): the slot released, booked or asked when it is not the full day ("am", "pm"), and its weight (half day 0.5). */
+    slotId?: SlotTypeId;
+    weight?: number;
+    /** B3 (QW2): the day is at another site's car park (released here for it, or booked there). */
+    awayAt?: string;
+    /** B3 (QW11): the booked day has a charger. */
+    charger?: boolean;
+  };
 }
 
 export interface CalendarView {
@@ -1191,6 +1278,15 @@ export interface CalendarView {
   slots?: BookableSlot[];
   /** T6: the company's release rules: `partial` lets a holder release one slot of a day (`releaseSlots`). */
   release?: { partial: boolean; splitOnRebook: boolean; releaseSlots: BookableSlot[] };
+  /** B3 (Y1): the calendar of the car (default) or the motorbike day ticket (`vehicle=motorbike`). */
+  vehicle?: 'car' | 'motorbike';
+  /**
+   * B3 (QW2): the car park is at another site than the person's permit. A day they hold their own
+   * space can be asked here: granted, it releases their space that day (the usual credit).
+   */
+  otherSite?: { permitCarParkId: string };
+  /** B3 (QW11): the person drives an EV or plug-in hybrid (the Charger chip); accessible: reduced mobility counts for them. */
+  needs?: { ev: boolean; accessible: boolean };
 }
 
 /** A slot as the Book screen shows it (T6). */
@@ -1217,6 +1313,8 @@ export interface BookBody {
   visitor?: string;
   /** A visitor's car plate (or another car than the employee's own). */
   plate?: string;
+  /** B3 (QW11): a space with a charger if one is free (else a normal space, and the answer says so). */
+  wishes?: { ev?: boolean };
 }
 
 export interface ReleaseBody {
@@ -1294,7 +1392,7 @@ export interface CompanyConfigView {
 
 /** PUT /api/me/vehicles (K3): the whole list; a vehicle whose plate and kind stay keeps the desk's check. */
 export interface VehiclesBody {
-  vehicles: Pick<Vehicle, 'plate' | 'kind' | 'seats'>[];
+  vehicles: Pick<Vehicle, 'plate' | 'kind' | 'seats' | 'from' | 'until'>[];
 }
 
 /** PUT /api/me/carpool/profile. `optedIn: false` removes the person from every match at once. */

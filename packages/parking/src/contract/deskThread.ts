@@ -225,13 +225,14 @@ export function suspensionSentence(r: ParkingRequest, offerName: Localized): Loc
 export function plateChangesAfter(
   grants: Grant[],
   employeeId: EmployeeId,
-  vehicles: (Pick<Vehicle, 'plate'> & Partial<Pick<Vehicle, 'kind'>>)[],
+  vehicles: (Pick<Vehicle, 'plate'> & Partial<Pick<Vehicle, 'kind' | 'from' | 'until'>>)[],
   today: IsoDate,
   /** The plate the gate list shows when the grant has none (the request's, else the declared one). */
   fallback: (g: Grant) => string | null | undefined = () => undefined,
 ): { grant: Grant; plate: string; from: IsoDate }[] {
   // The gate follows the car, never the motorbike (one car per person).
-  const plates = vehicles.filter((v) => v.kind !== 'motorbike').map((v) => v.plate.trim()).filter(Boolean);
+  // B3 (QW3): a temporary car runs on its own days at the gate; it never becomes the permit's car.
+  const plates = vehicles.filter((v) => v.kind !== 'motorbike' && !v.from && !v.until).map((v) => v.plate.trim()).filter(Boolean);
   const first = plates[0];
   if (!first) return [];
   const from = addDays(today, 1);

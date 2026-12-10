@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
-import { addressOfLabel, type AddressText, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
+import { addressOfLabel, DOUBT_ORDER, type AddressText, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
 import { DataAge, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
+import { AskAddress } from '../components/CorrectAddress.js';
+import { FileButton } from '../reports/parts.js';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { useAction, useCompany, useStaff } from '../lib/data.js';
 import { useCanWrite } from '../lib/roles.js';
@@ -18,7 +20,7 @@ const SEGMENTS: Segment[] = ['goodPt', 'cycling', 'noAlternative'];
 const COLUMNS: UploadColumn[] = ['id', 'firstName', 'lastName', 'email', 'language', 'site', 'department', 'costCentre', 'address', 'postcode', 'town', 'contractPct', 'grade', 'hiredOn', 'leavesOn', 'shift', 'workdays', 'start', 'end', 'onCall', 'shiftWork', 'companyCar', 'reducedMobility', 'plate', 'ignore'];
 const PAGE = 25;
 
-/** A6: the staff list, with tabs Staff / Addresses to fix / Upload (N5). A name opens the person page. */
+/** A6: the staff list, with tabs Staff / Addresses to check / Upload (N5). A name opens the person page. */
 export function Employees({ tab }: { tab?: string }) {
   const { t, lang } = useI18n();
   const all = useRoute('GET /api/employees', { query: { pageSize: 1 } });
@@ -104,41 +106,80 @@ function Pair({ k, v }: { k: React.ReactNode; v: React.ReactNode }) {
 function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
   const { t } = useI18n();
   const company = useCompany();
+  const canWrite = useCanWrite('employees');
   const [open, setOpen] = useState<string | null>(null);
   const [pin, setPin] = useState<LatLon | null>(null);
   // The address picked in the search goes with the pin (T8, B6-03: the town stayed the file's).
   const [picked, setPicked] = useState<AddressText | null>(null);
+  // AG4: people picked to ask (AG3), and the filter.
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [asking, setAsking] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'open' | 'asked'>('all');
   const { run, busy, error } = useAction();
   const fallback = company?.sites[0]?.location ?? { lat: 46.52, lon: 6.63 };
+  const shown = q.filter((f) => (filter === 'asked' ? !!f.ask : filter === 'open' ? !f.ask : true));
+  const toggle = (id: string) => setSel((x) => {
+    const n = new Set(x);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  });
+  const askable = shown.filter((f) => !f.ask);
   return (
-    <section className="pd-card" style={{ flex: '2 1 480px', minWidth: 0, padding: 0, overflow: 'hidden' }} aria-labelledby="fix">
+    <section className="pd-card" style={{ flex: '2 1 480px', minWidth: 0, padding: 0, overflow: 'hidden' }} aria-labelledby="fix" data-testid="addresses-to-check">
+      {asking ? <AskAddress employeeIds={[...sel]} label={t('d.ag.askMany', { n: sel.size })} onClose={(done) => (setAsking(false), done && setSel(new Set()))} /> : null}
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', padding: '14px 16px 8px' }}>
         <h2 id="fix">
           {t('d.employees.fix')} <span className="pd-k">{q.length}</span>
         </h2>
         <span className="pd-k">{t('d.employees.fixHint')}</span>
       </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '0 16px 8px' }}>
+        <select className="pd-select" aria-label={t('d.ag.filter')} value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
+          <option value="all">{t('d.ag.filter.all', { n: q.length })}</option>
+          <option value="open">{t('d.ag.filter.open', { n: q.filter((f) => !f.ask).length })}</option>
+          <option value="asked">{t('d.ag.filter.asked', { n: q.filter((f) => !!f.ask).length })}</option>
+        </select>
+        {canWrite && !readOnly ? (
+          <>
+            <button type="button" className="pd-btn" disabled={!askable.length} onClick={() => setSel(new Set(askable.map((f) => f.employeeId)))}>
+              {t('d.ag.pickAll', { n: askable.length })}
+            </button>
+            <button type="button" className="pd-btn pri" disabled={!sel.size} onClick={() => setAsking(true)} data-testid="ask-selected">
+              {t('d.ag.askMany', { n: sel.size })}
+            </button>
+          </>
+        ) : null}
+        <FileButton route="GET /api/exports/address-corrections.xlsx" args={{ query: {} }} file="address-corrections.xlsx" title={t('d.ag.exportHint')}>
+          {t('d.ag.export')}
+        </FileButton>
+      </div>
       {error ? <p className="pd-error" style={{ margin: '0 16px' }}>{error}</p> : null}
       <div style={{ overflowX: 'auto', maxHeight: 520 }}>
         <table className="pd-table">
           <thead>
             <tr>
-              <th>Id</th>
+              <th>
+                <span className="dk-sr">{t('d.ag.pick')}</span>
+              </th>
+              <th>{t('d.ag.person')}</th>
               <th>{t('d.employees.inFile')}</th>
-              <th>{t('d.employees.match')}</th>
-              <th>{t('d.employees.qualityCol')}</th>
+              <th>{t('d.ag.reason')}</th>
+              <th>{t('d.ag.status')}</th>
               <th>
                 <span className="dk-sr">{t('d.rounds.actions')}</span>
               </th>
             </tr>
           </thead>
           <tbody>
-            {q.map((f) => (
+            {shown.map((f) => (
               <FixRow
                 key={f.employeeId}
                 f={f}
+                picked={sel.has(f.employeeId)}
+                onPick={() => toggle(f.employeeId)}
                 open={open === f.employeeId}
-                readOnly={readOnly}
+                readOnly={readOnly || !canWrite}
                 onOpen={() => {
                   setOpen(open === f.employeeId ? null : f.employeeId);
                   setPin(f.location ?? fallback);
@@ -156,9 +197,9 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
                 }}
               />
             ))}
-            {q.length === 0 ? (
+            {shown.length === 0 ? (
               <tr>
-                <td colSpan={5} className="pd-k">
+                <td colSpan={6} className="pd-k">
                   {t('d.employees.noFix')}
                 </td>
               </tr>
@@ -170,21 +211,32 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
   );
 }
 
-function FixRow({ f, open, readOnly, onOpen, pin, setPin, setPicked, fallback, busy, onSave }: { f: FixQueueItem; open: boolean; readOnly: boolean; onOpen(): void; pin: LatLon | null; setPin(p: LatLon): void; setPicked(a: AddressText | null): void; fallback: LatLon; busy: boolean; onSave(): void }) {
-  const { t } = useI18n();
+/** Why a home is on the list, in words: the doubts first, else how far the match went. */
+function reasonOf(f: FixQueueItem, t: (k: string, p?: Record<string, string | number>) => string): string {
+  const far = f.farFromTownKm ? t('d.b2.emp.farKm', { km: f.farFromTownKm, town: f.matched ?? '' }) : null;
+  const doubts = [...DOUBT_ORDER].filter((d) => f.doubts?.includes(d) && !(far && d === 'farFromTown')).map((d) => t(`d.ag.doubt.${d}`));
+  if (far || doubts.length) return [...(far ? [far] : []), ...doubts].join(' · ');
+  return t(`d.qualityLong.${f.quality}`);
+}
+
+function FixRow({ f, picked, onPick, open, readOnly, onOpen, pin, setPin, setPicked, fallback, busy, onSave }: { f: FixQueueItem; picked: boolean; onPick(): void; open: boolean; readOnly: boolean; onOpen(): void; pin: LatLon | null; setPin(p: LatLon): void; setPicked(a: AddressText | null): void; fallback: LatLon; busy: boolean; onSave(): void }) {
+  const { t, lang } = useI18n();
   return (
     <>
       <tr>
-        <td className="pd-k" style={{ whiteSpace: 'nowrap' }}>{f.employeeId}</td>
+        <td>{readOnly || f.ask ? null : <input type="checkbox" checked={picked} onChange={onPick} aria-label={t('d.ag.pickOne', { name: f.name ?? f.employeeId })} />}</td>
+        <td style={{ whiteSpace: 'nowrap' }}>
+          <a href={`#people/${f.employeeId}`}>{f.name ?? f.employeeId}</a>
+          {f.inOpenRound ? <span className="pd-k" style={{ display: 'block' }}>{t('d.ag.inRound')}</span> : null}
+        </td>
         <td>{f.address}</td>
         <td>
-          {f.matched ?? t('d.employees.none')}
-          {f.farFromTownKm ? <div className="pd-error">{t('d.b2.emp.farKm', { km: f.farFromTownKm, town: f.matched ?? '' })}</div> : null}
-        </td>
-        <td>
-          <span className="pd-pill" style={f.quality === 'street' ? { background: 'var(--accent-tint)', color: 'var(--accent-dark)' } : { background: 'var(--signal-tint)', color: 'var(--signal)' }}>
-            {t(`d.qualityLong.${f.quality}`)}
+          <span className="pd-pill" style={f.quality === 'street' && !f.doubts?.length ? { background: 'var(--accent-tint)', color: 'var(--accent-dark)' } : { background: 'var(--signal-tint)', color: 'var(--signal)' }}>
+            {reasonOf(f, t)}
           </span>
+        </td>
+        <td className="pd-k" style={{ whiteSpace: 'nowrap' }}>
+          {f.ask ? t(f.ask.remindedAt ? 'd.ag.askedReminded' : 'd.ag.askedOn', { date: fmtDate(f.ask.createdAt.slice(0, 10), lang), due: fmtDate(f.ask.dueOn, lang) }) : t('d.ag.notAsked')}
         </td>
         <td style={{ textAlign: 'right' }}>
           {readOnly ? null : (
@@ -196,7 +248,7 @@ function FixRow({ f, open, readOnly, onOpen, pin, setPin, setPicked, fallback, b
       </tr>
       {open ? (
         <tr>
-          <td colSpan={5} style={{ background: 'var(--bg-alt)' }}>
+          <td colSpan={6} style={{ background: 'var(--bg-alt)' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span className="pd-k">{t('d.employees.dragPin')}</span>
               <AddressSearch key={`a-${f.employeeId}`} label={t('d.addr.search')} value={f.address} onPick={(h) => {
@@ -353,6 +405,20 @@ export function Upload({ onClose }: { onClose(): void }) {
                   <li key={i}>
                     <span className="pd-k">{t('d.up.line')} {w.line}: </span>
                     {t(`d.b2.up.w.${w.kind}`, w.params)}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          {result.r.addressesMoved ? <span className="pd-k">{t('d.ag.up.moved', { n: result.r.addressesMoved })}</span> : null}
+          {result.r.addressesKept?.length ? (
+            <details open={result.r.addressesKept.length <= 10}>
+              <summary style={{ fontWeight: 600 }}>{t('d.ag.up.kept', { n: result.r.addressesKept.length })}</summary>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18, maxHeight: 220, overflowY: 'auto' }} data-testid="upload-addresses-kept">
+                {result.r.addressesKept.map((k) => (
+                  <li key={k.line}>
+                    <span className="pd-k">{t('d.up.line')} {k.line}: </span>
+                    {t(`d.ag.up.why.${k.why}`, { file: k.file, record: k.record })}
                   </li>
                 ))}
               </ul>

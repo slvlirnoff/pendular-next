@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BookableSlot, CalendarDay, CalendarView, CompanySetup } from '@pareto/parking/contract';
 import type { Offer } from '@pareto/parking';
 import { ApiCallError, overQuotaPolicy } from '@pareto/parking/contract';
-import { formatChf, Show, spaceLabel, StickyActions, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, Show, spaceLabel, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
 import { to, useScreenPath } from '../lib/nav.js';
 import type { Booking } from '@pareto/parking';
-import { bookingChf, CANCELLABLE, dayCell, groupSelection, quotaLeft, saveLabel, shiftMonth, toggle, weeks, type BookMode } from '../lib/calendar.js';
+import { bookingChf, CANCELLABLE, dayCell, dayParts, groupSelection, quotaLeft, saveLabel, shiftMonth, toggle, weeks, weightOfDay, type BookMode } from '../lib/calendar.js';
 import { dayBefore } from '../lib/status.js';
 import { Chip, fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 import { QuotaIncreaseAsk } from './QuotaIncrease.js';
@@ -22,6 +22,7 @@ export function Book() {
   const company = useRoute('GET /api/company', {});
   const offers = useRoute('GET /api/offers', {});
   const grants = useRoute('GET /api/me/grants', {});
+  const vehicles = useRoute('GET /api/me/vehicles', {});
   const [done, setDone] = useState<string | null>(null);
   return (
     <>
@@ -32,11 +33,13 @@ export function Book() {
             <Show res={grants}>
               {(gs) => {
                 const today = ck.now.slice(0, 10);
-                const permit = gs.find((g) => g.kind === 'permit' && g.from <= today && (g.endedOn ?? g.to) >= today);
+                const permit = gs.find((g) => (g.kind === 'permit' || (g.kind === 'carpoolPermit' && g.crewRole !== 'passenger')) && g.from <= today && (g.endedOn ?? g.to) >= today);
                 const mode: BookMode = modeIn === 'release' || modeIn === 'book' ? modeIn : permit ? 'release' : 'book';
                 const siteId = me.state === 'ok' && me.data.kind === 'employee' ? me.data.employee.siteId : undefined;
                 const occasional = offers.state === 'ok' ? offers.data.offers.find((o) => o.type === 'occasional') : undefined;
-                return <BookBody key={`${mode}-${dateIn ?? ''}`} done={done} onDone={setDone} mode={mode} hasPermit={!!permit} permitCarPark={permit?.carParkId} today={today} start={dateIn} co={co} siteId={siteId} occasional={occasional} />;
+                // B3 (Y1): people who declared a motorbike book its day ticket here too.
+                const moto = offers.state === 'ok' && vehicles.state === 'ok' && vehicles.data.some((v) => v.kind === 'motorbike') ? offers.data.offers.find((o) => o.type === 'motorbike' && o.active) : undefined;
+                return <BookBody key={`${mode}-${dateIn ?? ''}`} done={done} onDone={setDone} mode={mode} hasPermit={!!permit} permitCarPark={permit?.carParkId} today={today} start={dateIn} co={co} siteId={siteId} occasional={occasional} moto={moto} />;
               }}
             </Show>
           )}
@@ -47,13 +50,20 @@ export function Book() {
   );
 }
 
-function BookBody(p: { done: string | null; onDone(text: string | null): void; mode: BookMode; hasPermit: boolean; permitCarPark?: string; today: string; start?: string; co: CompanySetup; siteId?: string; occasional?: Offer }) {
+function BookBody(p: { done: string | null; onDone(text: string | null): void; mode: BookMode; hasPermit: boolean; permitCarPark?: string; today: string; start?: string; co: CompanySetup; siteId?: string; occasional?: Offer; moto?: Offer }) {
   const { t, lang } = useI18n();
   const [month, setMonth] = useState((p.start ?? p.today).slice(0, 7));
-  const bookable = p.co.carParks.filter((c) => (p.occasional?.carParkIds ?? []).includes(c.id) && (!p.siteId || c.siteId === p.siteId));
-  const [carParkId, setCarParkId] = useState<string | undefined>(p.mode === 'release' ? p.permitCarPark : (bookable[0]?.id ?? p.permitCarPark));
-  const res = useRoute('GET /api/me/calendar', { query: { month, ...(carParkId ? { carParkId } : {}) } });
+  const [vehicle, setVehicle] = useState<'car' | 'motorbike'>('car');
+  const siteOf = (id?: string) => p.co.carParks.find((c) => c.id === id)?.siteId;
+  // B3 (QW2): a permit holder may also book a day at another site's car parks (it releases their own space that day).
+  const homeSite = siteOf(p.permitCarPark) ?? p.siteId;
+  const occasionalParks = p.co.carParks.filter((c) => (p.occasional?.carParkIds ?? []).includes(c.id) && (!homeSite || c.siteId === homeSite || p.hasPermit));
+  const bookable = vehicle === 'motorbike' ? p.co.carParks.filter((c) => (p.moto?.carParkIds ?? []).includes(c.id)) : occasionalParks;
+  const [carParkId, setCarParkId] = useState<string | undefined>(p.mode === 'release' ? p.permitCarPark : (bookable.find((c) => c.siteId === homeSite)?.id ?? bookable[0]?.id ?? p.permitCarPark));
+  const cpFor = vehicle === 'motorbike' ? (bookable.some((c) => c.id === carParkId) ? carParkId : bookable[0]?.id) : carParkId;
+  const res = useRoute('GET /api/me/calendar', { query: { month, ...(cpFor ? { carParkId: cpFor } : {}), ...(vehicle === 'motorbike' ? { vehicle } : {}) } });
   const cpName = (id: string) => p.co.carParks.find((c) => c.id === id)?.name ?? id;
+  const siteName = (id: string) => p.co.sites?.find((x) => x.id === siteOf(id))?.name;
   return (
     <>
       {/* N10: one control for what a tap does; a permit holder releases, anyone can book. */}
@@ -68,18 +78,29 @@ function BookBody(p: { done: string | null; onDone(text: string | null): void; m
           ]}
         />
       ) : null}
+      {p.mode === 'book' && p.moto ? (
+        <div className="me-row" role="group" aria-label={t('m.b3.vehicle')}>
+          <Chip on={vehicle === 'car'} onClick={() => setVehicle('car')}>{t('m.b3.car')}</Chip>
+          <Chip on={vehicle === 'motorbike'} onClick={() => setVehicle('motorbike')}>{t('m.b3.motorbike')}</Chip>
+        </div>
+      ) : null}
       {p.mode === 'release' || bookable.length <= 1 ? <span className="pd-k">{res.state === 'ok' ? cpName(res.data.carParkId) : ''}</span> : null}
       {p.mode === 'book' && bookable.length > 1 ? (
         <label className="me-inline">
           <span className="pd-k">{t('m.form.carPark')}</span>
-          <select className="pd-select" value={carParkId} onChange={(e) => setCarParkId(e.target.value)}>
+          <select className="pd-select" value={cpFor} onChange={(e) => setCarParkId(e.target.value)}>
             {bookable.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {c.siteId !== homeSite && siteName(c.id) ? t('m.b3.otherSiteOption', { name: c.name, site: siteName(c.id)! }) : c.name}
               </option>
             ))}
           </select>
         </label>
+      ) : null}
+      {p.mode === 'book' && res.state === 'ok' && res.data.otherSite ? (
+        <p className="pd-card me-warn" role="note">
+          {t(res.data.releaseCredit.onlyWhenRebooked ? 'm.b3.otherSiteNoteRebooked' : 'm.b3.otherSiteNote', { home: cpName(res.data.otherSite.permitCarParkId), chf: formatChf(res.data.releaseCredit.chf, lang) })}
+        </p>
       ) : null}
       <div className="me-month">
         <button className="pd-btn" aria-label={t('m.book.prev')} onClick={() => setMonth(shiftMonth(month, -1))} disabled={month <= p.today.slice(0, 7)}>
@@ -90,14 +111,21 @@ function BookBody(p: { done: string | null; onDone(text: string | null): void; m
           ›
         </button>
       </div>
-      <Show res={res}>{(c) => <Calendar key={`${c.month}-${c.carParkId}`} onDone={p.onDone} c={c} mode={p.mode} today={p.today} start={p.start} occasional={p.occasional} />}</Show>
+      <Show res={res}>{(c) => <Calendar key={`${c.month}-${c.carParkId}-${c.vehicle ?? 'car'}`} onDone={p.onDone} c={c} mode={p.mode} today={p.today} start={p.start} occasional={c.vehicle === 'motorbike' ? p.moto : p.occasional} cpName={cpName} />}</Show>
       {/* Below the calendar, where the Save button was: what the save did (A4-02, A4-08). */}
-      {p.done ? (
-        <p role="status" className="pd-card me-ok">
-          {p.done}
-        </p>
-      ) : null}
+      {p.done ? <Done text={p.done} /> : null}
     </>
+  );
+}
+
+/** What the save did, scrolled into view above the phone's tab bar (B3, run 4 E-02). */
+function Done({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => ref.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), [text]);
+  return (
+    <p role="status" className="pd-card me-ok" ref={ref}>
+      {text}
+    </p>
   );
 }
 
@@ -119,9 +147,14 @@ function forSlot(d: CalendarDay, slotId: string): CalendarDay {
   return { ...d, book: { ...d.book, left: n, state: n > 0 ? 'free' : 'waitlist' } };
 }
 
-function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: string | null): void; c: CalendarView; mode: BookMode; today: string; start?: string; occasional?: Offer }) {
+function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDone(text: string | null): void; c: CalendarView; mode: BookMode; today: string; start?: string; occasional?: Offer; cpName(id: string): string }) {
   const { t, lang, l } = useI18n();
-  const [sel, setSel] = useState<string[]>(() => (start && mode === 'book' && c.days.some((d) => d.date === start && dayCell(d, mode, today, false).pickable && d.mine.state === 'none') ? [start] : []));
+  const away = mode === 'book' && !!c.otherSite;
+  const moto = c.vehicle === 'motorbike';
+  // B3 (QW11): a space with a charger first (EV or PHEV drivers); accessible spaces shown to those who need them.
+  const [charger, setCharger] = useState(false);
+  const [accessible, setAccessible] = useState(false);
+  const [sel, setSel] = useState<string[]>(() => (start && mode === 'book' && c.days.some((d) => d.date === start && dayCell(d, mode, today, false, away).pickable && d.mine.state === 'none') ? [start] : []));
   const { busy, error, run } = useAct();
   const perDay = occasional?.price?.chf ?? 8;
   // T6: the company's slots this person can book here (their shift first), and what a holder may release.
@@ -131,15 +164,17 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
   const [releaseId, setReleaseId] = useState<string>(() => releaseSlots[0]?.id ?? 'full');
   const slot = slots.find((x) => x.id === slotId) ?? slots[0]!;
   const relSlot = releaseSlots.find((x) => x.id === releaseId);
+  const relSlotWeight = relSlot?.weight ?? 1;
   const days0 = mode === 'book' ? c.days.map((d) => forSlot(d, slot.id)) : c.days;
   const byDate = new Map(days0.map((d) => [d.date, d]));
   // A selected day does what its state allows: release my space, take a release back, book, cancel a booking.
-  const sets = groupSelection(sel, byDate, mode);
-  const released = c.days.filter((d) => d.mine.state === 'released').length;
+  const sets = groupSelection(sel, byDate, mode, away);
+  // B3 (Y6): released days counted by their slot's weight: "4 days and 1 half day".
+  const releasedNow = [...c.days.filter((d) => d.mine.state === 'released' && !sets.undo.includes(d.date)).map(weightOfDay), ...sets.release.map(() => relSlotWeight)];
   // A cancelled booking frees its day of the quota for a new one in the same save.
-  // Only a granted day counts against the quota; cancelling an asked day frees nothing (T4).
   // T6: a slot counts its weight against the quota (a half day 0.5).
-  const left = quotaLeft(c, sets.book.length * slot.weight - sets.cancel.filter((d) => byDate.get(d)?.mine.state === 'booked').length);
+  // B3 (Y6): each day counts its slot's weight; a day asked for the round counts too (the API's quota does), so cancelling it frees it.
+  const left = quotaLeft(c, sets.book.length * slot.weight - sets.cancel.filter((d) => ['booked', 'requested'].includes(byDate.get(d)?.mine.state ?? '')).reduce((a, d) => a + weightOfDay(byDate.get(d)!), 0));
   // R1: days over the quota follow the offer's policy. Desk approval (default): the button stays on and the extra days go to the desk.
   const over = left != null && left < 0 ? Math.min(Math.ceil(-left / (slot.weight || 1)), sets.book.length) : 0;
   const within = sets.book.length - over;
@@ -152,6 +187,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
     if (sets.cancel.length && !confirming) return setConfirming(true);
     let rebooked: string[] = [];
     let booked: Booking[] = [];
+    let motoSaid = '';
     return run(
       async (api) => {
         if (sets.release.length) await api.call('POST /api/me/releases', { body: { dates: sets.release, ...(relSlot ? { slotId: relSlot.id } : {}) } });
@@ -171,17 +207,32 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
           if (m.bookingId) await api.call('DELETE /api/me/bookings/:id', { params: { id: m.bookingId } });
           else if (m.requestId) await api.call('POST /api/me/requests/:id/cancel', { params: { id: m.requestId } });
         }
-        if (sets.book.length) booked = await api.call('POST /api/me/bookings', { body: { carParkId: c.carParkId, dates: sets.book, slotId: slot.id } });
+        // B3 (Y1): motorbike days are the motorbike day ticket (its plate is the declared motorbike).
+        if (sets.book.length && moto && occasional) {
+          const r = await api.call('POST /api/me/requests', { body: { offerId: occasional.id, dates: sets.book, carParkId: c.carParkId, declared: {} } });
+          booked = r.status === 'granted' ? sets.book.map((date) => ({ id: `${r.id}-${date}`, employeeId: r.employeeId, carParkId: c.carParkId, date, part: 'full', status: 'granted', createdAt: r.createdAt })) : [];
+          if (r.status !== 'granted') motoSaid = l(r.decision?.sentence) || t('m.book.saved');
+        } else if (sets.book.length) booked = await api.call('POST /api/me/bookings', { body: { carParkId: c.carParkId, dates: sets.book, slotId: slot.id, ...(charger ? { wishes: { ev: true } } : {}) } });
       },
       () => {
         const out: string[] = [];
         const undone = sets.undo.filter((d) => !rebooked.includes(d));
         if (sets.release.length) out.push(t(c.releaseCredit.onlyWhenRebooked ? 'm.book.doneReleasedIfRebooked' : 'm.book.doneReleased', { days: days(sets.release), chf: formatChf(credit, lang) }));
+        if (motoSaid) out.push(motoSaid);
         if (undone.length) out.push(t('m.book.doneUndo', { days: days(undone) }));
         if (rebooked.length) out.push(t('m.book.alreadyRebooked', { days: days(rebooked) }));
         if (sets.cancel.length) out.push(t('m.book.doneCancelled', { days: days(sets.cancel) }));
         const by = (st: Booking['status']) => booked.filter((b) => b.status === st);
         if (by('granted').length) out.push(t('m.book.doneBooked', { days: by('granted').map((b) => `${sayDay(b.date, lang)}${b.space ? ` (${t('m.book.spaceN', { space: spaceLabel(b.space, lang) })})` : ''}`).join(', ') }));
+        // B3 (QW11): whether the charger wish was met, day by day; QW2: what the day elsewhere did to one's own space.
+        const ev = (b: Booking) => b.id.endsWith('~ev');
+        if (charger && by('granted').length) {
+          const without = by('granted').filter((b) => !ev(b));
+          out.push(without.length ? t('m.b3.noCharger', { days: days(without.map((b) => b.date)) }) : t('m.b3.withCharger'));
+        }
+        if (charger && by('requested').length) out.push(t('m.b3.chargerAsked'));
+        if (away && by('granted').length) out.push(t('m.b3.awayReleased', { home: cpName(c.otherSite!.permitCarParkId), days: days(by('granted').map((b) => b.date)) }));
+        if (away && by('requested').length) out.push(t('m.b3.awayWaits', { home: cpName(c.otherSite!.permitCarParkId) }));
         // Asked days wait for the daily round; days over the quota (no round) wait for the desk.
         const toDesk = by('requested').filter((b) => !b.roundId && b.requestId);
         const toRound = by('requested').filter((b) => !toDesk.includes(b));
@@ -196,7 +247,9 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
   };
   const label = saveLabel(sets);
   // The credit per released day: the company's credit times the weight of what is released (T6).
-  const credit = c.releaseCredit.chf * (relSlot?.weight ?? 1);
+  const credit = c.releaseCredit.chf * relSlotWeight;
+  const slotName = (id: string) => l([...(c.slots ?? []), ...(c.release?.releaseSlots ?? [])].find((x) => x.id === id)?.label) || id;
+  const counted = dayParts(releasedNow);
   const slotLine = (x: BookableSlot) => t(x.chf ? 'm.book.slotPrice' : 'm.book.slotFree', { slot: l(x.label), from: x.from, to: x.to, chf: formatChf(x.chf ?? 0, lang) });
   return (
     <>
@@ -211,9 +264,14 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
             row.map((d, i) => {
               if (!d) return <span key={`b${ri}-${i}`} />;
               const on = sel.includes(d.date);
-              const cell = dayCell(d, mode, today, on);
+              const cell = dayCell(d, mode, today, on, away);
               const look = on && cell.look !== 'selected' ? 'selected' : cell.look;
-              const tag = on && mode === 'release' && d.mine.state === 'released' ? { key: 'm.cal.takeBack' } : on && mode === 'book' && CANCELLABLE.has(d.mine.state) ? { key: 'm.cal.toCancel' } : on && mode === 'book' ? { key: 'm.cal.toBook' } : cell.tag;
+              const tag0 = on && mode === 'release' && d.mine.state === 'released' ? { key: 'm.cal.takeBack' } : on && mode === 'book' && CANCELLABLE.has(d.mine.state) ? { key: 'm.cal.toCancel' } : on && mode === 'book' ? { key: 'm.cal.toBook' } : cell.tag;
+              // B3: a day of mine at the other site, my space there; the charger or accessible spaces left when that chip is on.
+              const tag = !on && away && d.mine.state === 'mySpace' && cell.pickable ? { key: 'm.b3.cal.swap' } : !on && mode === 'book' && (look === 'free' || look === 'waitlist') && charger ? { key: 'm.b3.cal.ev', params: { n: d.book.ev ?? 0 } } : !on && mode === 'book' && (look === 'free' || look === 'waitlist') && accessible ? { key: 'm.b3.cal.accessible', params: { n: d.book.accessible ?? 0 } } : tag0;
+              // Y6: a half day says which half.
+              const half = d.mine.slotId ? slotName(d.mine.slotId) : '';
+              const extra = [half, d.mine.charger ? t('m.b3.cal.charger') : '', d.mine.awayAt && d.mine.awayAt !== c.carParkId ? cpName(d.mine.awayAt) : ''].filter(Boolean).join(' · ');
               return (
                 <button
                   key={d.date}
@@ -221,7 +279,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
                   className={`me-day ${look}${d.date === today ? ' today' : ''}`}
                   disabled={!cell.pickable || busy}
                   aria-pressed={on}
-                  aria-label={`${fmtDay(d.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}, ${t(tag.key, tag.params)}`}
+                  aria-label={`${fmtDay(d.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}, ${t(tag.key, tag.params)}${extra ? `, ${extra}` : ''}`}
                   onClick={() => {
                     onDone(null);
                     setConfirming(false);
@@ -230,6 +288,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
                 >
                   <span className="n">{Number(d.date.slice(8))}</span>
                   <span className="tag">{t(tag.key, tag.params)}</span>
+                  {extra ? <span className="tag half">{extra}</span> : null}
                 </button>
               );
             }),
@@ -241,7 +300,22 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
           ? t('m.book.legendRelease', { time })
           : `${t(occasional && occasional.process !== 'tieredRound' ? 'm.b1.legendFirstCome' : 'm.book.legendBook', { time })} ${slotLine(slot)}`}
       </p>
-      {mode === 'book' && slots.length > 1 ? (
+      {mode === 'book' && !moto && (c.needs?.ev || c.needs?.accessible) ? (
+        <div className="me-row" role="group" aria-label={t('m.b3.spaceKind')}>
+          {c.needs?.ev ? (
+            <Chip on={charger} onClick={() => setCharger(!charger)} label={t('m.b3.chargerHelp')}>
+              {t('m.b3.charger')}
+            </Chip>
+          ) : null}
+          {c.needs?.accessible ? (
+            <Chip on={accessible} onClick={() => setAccessible(!accessible)} label={t('m.b3.accessibleHelp')}>
+              {t('m.b3.accessible')}
+            </Chip>
+          ) : null}
+        </div>
+      ) : null}
+      {mode === 'book' && moto ? <p className="pd-k">{t('m.b3.motoLegend')}</p> : null}
+      {mode === 'book' && !moto && slots.length > 1 ? (
         <div className="me-row" role="group" aria-label={t('m.book.slot')}>
           {slots.map((x) => (
             <Chip key={x.id} on={x.id === slot.id} onClick={() => setSlotId(x.id)} label={slotLine(x)}>
@@ -262,14 +336,18 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
       <section className="pd-card me-stack">
         <b>
           {mode === 'release'
-            ? t(released + sets.release.length - sets.undo.length === 1 ? 'm.book.releasedCount1' : 'm.book.releasedCount', { n: released + sets.release.length - sets.undo.length, month: fmtMonth(c.month, lang) })
+            ? counted.halves
+              ? t('m.b3.releasedHalves', { n: counted.days, h: counted.halves, month: fmtMonth(c.month, lang) })
+              : t(counted.days === 1 ? 'm.book.releasedCount1' : 'm.book.releasedCount', { n: counted.days, month: fmtMonth(c.month, lang) })
             : sets.book.length
               ? t(sets.book.length === 1 ? 'm.book.bookCount1' : 'm.book.bookCount', { n: sets.book.length, chf: formatChf(bookingChf(sets.book.length, slot.chf ?? 0), lang) })
               : t('m.book.pickDays')}
         </b>
         <span className="pd-k">
           {mode === 'release'
-            ? t(c.releaseCredit.onlyWhenRebooked ? 'm.book.creditRebooked' : 'm.book.credit', { chf: formatChf(credit, lang) })
+            ? relSlotWeight !== 1 && relSlot
+              ? t(c.releaseCredit.onlyWhenRebooked ? 'm.b3.creditSlotRebooked' : 'm.b3.creditSlot', { chf: formatChf(credit, lang), slot: lang === 'de' ? l(relSlot.label) : l(relSlot.label).toLowerCase(), full: formatChf(c.releaseCredit.chf, lang) })
+              : t(c.releaseCredit.onlyWhenRebooked ? 'm.book.creditRebooked' : 'm.book.credit', { chf: formatChf(credit, lang) })
             : left == null
               ? t('m.book.noQuota')
               : t('m.book.quota', { left: Math.max(0, left), total: c.quota.perMonth ?? 0 })}
@@ -283,8 +361,8 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
           </span>
         ) : null}
         {error ? <span className="pd-error">{error}</span> : null}
-      </section>
-      <StickyActions>
+      {/* B3 (Y6): the button sits in the summary card, so no bar floats over the counts (run 4 E-03). */}
+      <div className="me-book-save">
       {confirming ? (
         <div className="me-confirm" role="alertdialog" aria-label={t('m.rq.confirmTitle')}>
           <span>{t(sets.cancel.length === 1 ? 'm.book.confirmCancel1' : 'm.book.confirmCancel', { days: days(sets.cancel) })}</span>
@@ -302,7 +380,8 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
           {label.key.startsWith('m.book.saveBook') && over > 0 && within === 0 ? t(over === 1 ? 'm.book.askDesk1' : 'm.book.askDesk', { n: over }) : t(label.key, { n: label.n })}
         </button>
       )}
-      </StickyActions>
+      </div>
+      </section>
     </>
   );
 }

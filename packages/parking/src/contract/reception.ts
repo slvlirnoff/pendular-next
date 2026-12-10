@@ -95,7 +95,7 @@ const AREA_OVERRIDES: Partial<Record<RouteKey, DeskArea[]>> = {
 };
 
 /** POSTs that save nothing (a what-if, a count, a preview): checked as reads. */
-const READ_POSTS: ReadonlySet<RouteKey> = new Set<RouteKey>(['POST /api/finance/whatif', 'POST /api/eligibility/count', 'POST /api/closures/impact', 'POST /api/fleet/blocks/impact', 'POST /api/travel/policy/preview', 'POST /api/audit/verify', 'POST /api/audit/export']);
+const READ_POSTS: ReadonlySet<RouteKey> = new Set<RouteKey>(['POST /api/finance/whatif', 'POST /api/eligibility/count', 'POST /api/closures/impact', 'POST /api/fleet/blocks/impact', 'POST /api/travel/policy/preview', 'POST /api/audit/verify', 'POST /api/audit/export', 'POST /api/desk/people/:id/address/preview']);
 
 const SCREENS_OF = new Map(ROUTES.map((r) => [r.key, r.screens]));
 

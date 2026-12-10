@@ -122,7 +122,7 @@ export const EN: Dict = {
   'd.employees.segments': 'Commute segments', 'd.employees.noCommute': 'No commute yet', 'd.employees.prismNote': 'From one Prism multipoint run, 2027 timetable.',
   'd.qualityLong.exact': 'House number match', 'd.qualityLong.street': 'Street match', 'd.qualityLong.locality': 'Locality only', 'd.qualityLong.failed': 'Not found',
   'd.segmentLong.goodPt': 'good PT: under 1.6× car time and 50 min', 'd.segmentLong.cycling': 'cycling: up to 8 km by bike, under 200 m climb', 'd.segmentLong.noAlternative': 'no alternative',
-  'd.employees.fix': 'Addresses to fix', 'd.employees.fixHint': 'Move the pin; the commute runs again', 'd.employees.inFile': 'Address in file', 'd.employees.match': 'Best match', 'd.employees.qualityCol': 'Quality',
+  'd.employees.fix': 'Addresses to check', 'd.employees.fixHint': 'Not confirmed and not a house match; people in an open round first', 'd.employees.inFile': 'Address in file', 'd.employees.match': 'Best match', 'd.employees.qualityCol': 'Quality',
   'd.employees.none': 'none', 'd.employees.fixMap': 'Fix on map', 'd.employees.noFix': 'Every address is matched to the street or better.', 'd.employees.dragPin': 'Search the address, then drag the pin or click the map if it needs a nudge.',
   'd.employees.savePin': 'Save location', 'd.employees.rerun': 'The commute is computed again for this address.',
   'd.employees.pickFile': 'CSV file (semicolon or comma)', 'd.employees.paste': 'Or paste the CSV', 'd.employees.mapping': 'Column mapping (guessed; saved for the next upload)',

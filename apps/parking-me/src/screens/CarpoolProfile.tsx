@@ -4,11 +4,14 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { CarpoolProfile, Vehicle, VehicleKind } from '@pareto/parking/types';
-import { searchAddress, useI18n, useRoute, type AddressHit, TimeField } from '@pareto/parking-ui';
+import { searchAddress, useI18n, useRoute, type AddressHit, TimeField, DateField } from '@pareto/parking-ui';
 import { CAR_OFFER_TYPES, pendingCarRequest } from '@pareto/parking/contract';
 import { carsOf, drives, profileBody, profileDraft, profileMissing, seatsMaxOf, shownAs, WEEKDAYS, type ProfileDraft } from '../lib/carpool.js';
-import { carRow, emptyRow, loosesCheck, motoRow, rowsOf, vehiclesBody, vehiclesMissing, type VehicleRow } from '../lib/vehicles.js';
-import { Chip, useAct } from '../lib/ui.js';
+import { carRow, emptyRow, isTemporaryRow, loosesCheck, motoRow, rowsOf, temporaryRow, vehiclesBody, vehiclesMissing, type VehicleRow } from '../lib/vehicles.js';
+import { Chip, sayDay, useAct } from '../lib/ui.js';
+
+/** "YYYY-MM-DD" plus n days. */
+const addDaysIso = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 import { to } from '../lib/nav.js';
 
 /** Vehicles: plate, kind, seats. The EV wish and the carpool car come from here. */
@@ -27,7 +30,9 @@ export function VehiclesCard() {
 const CAR_KINDS: VehicleKind[] = ['car', 'ev', 'phev'];
 
 function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const clock = useRoute('GET /api/demo/clock', {});
+  const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : new Date().toISOString().slice(0, 10);
   const [rows, setRows] = useState<VehicleRow[]>(() => rowsOf(saved));
   const [editing, setEditing] = useState(false);
   const [tried, setTried] = useState(false);
@@ -63,6 +68,7 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
             {saved.map((v) => (
               <li key={v.plate}>
                 {t('m.veh.line', { plate: v.plate, kind: t(`m.veh.kind.${v.kind}`) })}
+                {v.from && v.until ? ` · ${t('m.b3.veh.span', { d0: sayDay(v.from, lang), d1: sayDay(v.until, lang) })}` : ''}
                 {v.seats ? ` · ${t('m.veh.seatsN', { n: v.seats })}` : ''}
                 {v.checkedAt ? <span className="pd-k"> · {t('m.veh.checked')}</span> : null}
               </li>
@@ -81,11 +87,12 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
         >
           {rows.map((r, i) => {
             const moto = r.kind === 'motorbike';
-            const locked = !moto && keepCar;
+            const temp = isTemporaryRow(r);
+            const locked = !moto && !temp && keepCar;
             return (
               <fieldset key={i} className="me-veh-row">
                 <label>
-                  <span>{moto ? t('m.veh.moto') : t('m.veh.kind')}</span>
+                  <span>{moto ? t('m.veh.moto') : temp ? t('m.b3.veh.temp') : t('m.veh.kind')}</span>
                   {moto ? null : (
                     <select className="pd-select" value={r.kind} onChange={(e) => set(i, { kind: e.target.value as VehicleKind })}>
                       {CAR_KINDS.map((k) => (
@@ -115,6 +122,19 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
                     ×
                   </button>
                 )}
+                {temp ? (
+                  <div className="me-row me-veh-note">
+                    <label>
+                      <span>{t('m.b3.veh.from')}</span>
+                      <DateField value={r.from ?? ''} min={today} onChange={(e) => set(i, { from: e.target.value })} />
+                    </label>
+                    <label>
+                      <span>{t('m.b3.veh.until')}</span>
+                      <DateField value={r.until ?? ''} min={r.from || today} onChange={(e) => set(i, { until: e.target.value })} />
+                    </label>
+                  </div>
+                ) : null}
+                {temp ? <small className="pd-k me-veh-note">{t('m.b3.veh.tempHelp')}</small> : null}
                 {loosesCheck(r, saved) ? <small className="pd-k me-veh-note">{t('m.veh.recheck')}</small> : null}
                 {locked ? <small className="pd-k me-veh-note">{t('m.veh.keepCar')}</small> : null}
               </fieldset>
@@ -129,6 +149,11 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
             {motoRow(rows) < 0 ? (
               <button type="button" className="pd-btn" onClick={() => setRows([...rows, emptyRow('motorbike')])}>
                 {t('m.veh.addMoto')}
+              </button>
+            ) : null}
+            {rows.filter(isTemporaryRow).length < 3 ? (
+              <button type="button" className="pd-btn" onClick={() => setRows([...rows, temporaryRow(today, addDaysIso(today, 6))])}>
+                {t('m.b3.veh.addTemp')}
               </button>
             ) : null}
           </div>

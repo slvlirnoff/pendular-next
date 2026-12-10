@@ -14,6 +14,7 @@ import { hectareZones, type ZoneLookup } from '../paretoOptions.js';
 import { MAX_PROOF_BYTES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, toBase64, withSampleFile } from '../proofs.js';
 import type {
   AddressChangeRequest,
+  AddressAsk,
   HomeAddress,
   Booking,
   ExpenseClaim,
@@ -85,12 +86,13 @@ import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIn
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, requestRound, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
+import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, correctionRows, homeLine, homeToCheck, openAsk } from './addressCorrection.js';
 import { haversineKm } from '../insights/geo.js';
 import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem, mergeConfig, newId, onboardingReview, policyProblems, roundsAfterPolicySave, profileProblems, siteOf, siteProblems, slugOf, withProfile } from './onboarding.js';
 import { carpoolOps } from './carpool.js';
-import { motorbikePlate, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
+import { hasEv, motorbikePlate, temporaryCarOn, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
 import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, checkSentence, ruleChecksFor, scoreWords, settleAll, subjectFor, yearlyRoundSpaces } from '../process.js';
 import { applyGrantAction, carrySuspensions, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
@@ -100,8 +102,9 @@ import type { ProcessContext, ProcessResult } from '../engine/context.js';
 import type { CarpoolCrew, Contact, SpaceFeature } from '../types.js';
 import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js';
 import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
-import { bookableSlots, slotListProblems, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotWithin, type SlotRef } from '../engine/slots.js';
-import { calendarSlots, leftOnDay } from './slotsView.js';
+import { bookableSlots, slotListProblems, fullSlot, releaseRulesOf, slotFields, slotFor, slotIdOf, slotWithin, weightOf, type SlotRef } from '../engine/slots.js';
+import { featuredBookingMark } from '../engine/spaces.js';
+import { calendarSlots, featuredLeftOnDay, heldDaysOf, leftOnDay, motorbikeLeftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
@@ -140,7 +143,7 @@ import { climateWorkbook } from '../report/climateWorkbook.js';
 import { fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from './fleetReport.js';
 import { financeByCostCentre } from './financeCostCentres.js';
 import { climateOf, climateYear, travelFootprints } from './climate.js';
-import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
+import { accessWorkbook, addressCorrectionsWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
@@ -380,6 +383,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let now: string;
   let counter = 0;
   let addressChanges: AddressChangeRequest[] = [];
+  let addressAsks: AddressAsk[] = [];
   let files: StoredFile[] = [];
   // P2: calls and e-mails the desk logged; while the desk acts for a person, their days skip the quota.
   let contacts: Contact[] = [];
@@ -424,6 +428,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (r.appeal) r.appeal.proofs = r.appeal.proofs.map(sampleUrl(r));
     }
     addressChanges = clone(state.addressChanges ?? []);
+    addressAsks = [];
     crews = clone(state.crews ?? []);
     incidents = [];
     dayAccess = [];
@@ -514,6 +519,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   };
   const applyDueMoves = () => {
     for (const a of dueMoves(addressChanges, today())) applyMove(a, a.approvedHome!);
+  };
+  /** AG0: a pin fix is kept as a correction record, and answers an open ask (as the API's recordPinFix). */
+  const pinFixRecord = (e: Employee, before: HomeAddress, affects: AddressChangeRequest['affects'] | undefined, by: string) => {
+    const a: AddressChangeRequest = { id: nid('AC'), employeeId: e.id, createdAt: now, current: before, requested: clone(e.home), effectiveOn: today(), status: 'approved', kind: 'correction', origin: 'desk', decidedAt: now, decidedBy: by, appliedOn: today(), ...(affects ? { affects } : {}) };
+    addressChanges.push(a);
+    const ask = openAsk(addressAsks, e.id);
+    if (ask) Object.assign(ask, { status: 'answered', answer: 'corrected', answeredAt: now, changeId: a.id });
+    return a;
   };
   const moved = (e: Employee, by: string): { requestIds: string[]; grantIds: string[] } => {
     // The commute from the new home, as the API's recorded source: the nearest colleague's to the same site.
@@ -614,16 +627,16 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (suspendedOn(g, date)) continue;
       const e = empById.get(g.employeeId)!;
       const why: GateRow['why'] = g.kind === 'carpoolPermit' ? 'carpool' : g.poolId?.endsWith('reducedMobility') || (g.features ?? []).includes('accessible') ? 'reducedMobility' : 'permit';
-      push({ plate: plateOn(g, date) ?? e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why, ...(g.space ? { space: g.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
+      push({ plate: temporaryCarOn(e.vehicles, date)?.plate ?? plateOn(g, date) ?? e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why, ...(g.space ? { space: g.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
     }
     // P6: permit holders moved here by a closure.
     for (const f of movedTo(cp)) {
       const e = empById.get(f.employeeId);
-      if (e) push({ plate: e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why: 'permit', ...(f.to?.space ? { space: f.to.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
+      if (e) push({ plate: temporaryCarOn(e.vehicles, date)?.plate ?? e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why: 'permit', ...(f.to?.space ? { space: f.to.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
     }
     for (const b of state.bookings.filter((b) => b.carParkId === cp && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1))) {
       const e = empById.get(b.employeeId)!;
-      push({ plate: b.visitor ? (b.plate ?? null) : (b.plate ?? e.declared.plates?.[0] ?? null), employeeId: e.id, name: nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, arrival: b.visitor ? null : startOf(e, company.sites), leaves: b.visitor ? null : e.workPattern.end });
+      push({ plate: b.visitor ? (b.plate ?? null) : (b.plate ?? temporaryCarOn(e.vehicles, date)?.plate ?? e.declared.plates?.[0] ?? null), employeeId: e.id, name: nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, arrival: b.visitor ? null : startOf(e, company.sites), leaves: b.visitor ? null : e.workPattern.end });
     }
     for (const r of dayAccessRows(dayAccess, cp, date, (id) => { const x = empById.get(id); return x ? nameOf(x) : undefined; })) rows.push(r);
     return rows;
@@ -821,7 +834,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     return { reserveFree: reserveFree(company.pools, state.grants, on, carParkId).free, ...(carParkId ? { carParkId } : {}), waitlistLength };
   };
   // As the API: granted days and days waiting for a round (or not yet decided); days waiting for the desk over the quota do not count twice.
-  const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId)))).length;
+  // B3 (Y6), as the API: each day counts its slot's weight (a half day 0.5).
+  const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId)))).reduce((a, b) => a + weightOf(config(), b), 0);
   /** The quota of an offer for a person and month, with a granted increase (P4), as the API's `svc.quota`. */
   const quotaLimit = (empId: string, o: Offer, month: string) => {
     const rule = quotaRuleOf(o, companyConfigOf(company.company));
@@ -977,6 +991,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (e instanceof FleetDeskError) throw new HttpError(e.status, e.code, e.message);
       throw e;
     }
+  };
+  /** B3 (QW2), as the API's `saveBooking`: a granted day at another site releases the holder's own space that day. */
+  const pairRelease = (b: Booking) => {
+    const r = b.requestId ? state.requests.find((x) => x.id === b.requestId) : undefined;
+    const g = r?.pairRelease ? state.grants.find((x) => x.id === r.pairRelease!.grantId) : undefined;
+    if (b.status !== 'granted' || !r || !g?.carParkId || g.from > b.date || b.date > (g.endedOn ?? g.to)) return;
+    if (state.releases.some((x) => x.grantId === g.id && x.date === b.date && !x.undoneAt)) return;
+    state.releases.push({ id: nid('L'), grantId: g.id, employeeId: b.employeeId, carParkId: g.carParkId, date: b.date, part: b.part, ...(b.slotId ? { slotId: b.slotId } : {}), createdAt: now, pairedWith: r.id });
   };
   /** Stores a process result in the mock state, as the API's `apply` (passenger grants end only what the engine says). */
   const applyResult = (res: ProcessResult): ParkingRequest => {
@@ -1436,12 +1458,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             break;
           }
           case 'receiptOk': check(r, true); drop('spotCheck'); break;
+          case 'keepResult': drop('addressCorrected'); break;
           case 'keepAfterMove': drop('addressChange'); if (!r.inbox.length && r.status === 'needsCheck') r.status = 'submitted'; break;
           case 'withdraw': check(r, false); r.inbox = []; decide(r, 'refused', refusedSentence(r, a, today())); takeBack(r); break;
           case 'upholdAppeal': {
             if (r.appeal) Object.assign(r.appeal, { outcome: 'upheld', decidedAt: now });
             check(r, true);
             drop('appeal');
+            drop('addressCorrected');
             if (holds(r)) {
               r.status = 'granted';
               text = doneText(a, 'held');
@@ -1529,7 +1553,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           }
           case 'fixAddress': {
             const e = empById.get(r.employeeId)!;
-            e.home = { ...e.home, ...(b.address ?? {}), location: { lat: b.location!.lat, lon: b.location!.lon }, quality: 'exact', geocoder: 'desk' };
+            const before = clone(e.home);
+            const { doubts: _d, farFromTownKm: _far, ...was } = e.home;
+            e.home = { ...was, ...(b.address ?? {}), location: { lat: b.location!.lat, lon: b.location!.lon }, quality: 'exact', geocoder: 'desk', confirmed: { by: 'desk', at: now, userId: c.user ?? 'desk' } };
+            pinFixRecord(e, before, undefined, c.user ?? 'desk');
             let v: string = 'stays';
             // Every request waiting on the address goes where its offer says (R2): a yearly permit back to its round, original date kept.
             for (const x of state.requests.filter((y) => y.employeeId === e.id && y.inbox.includes('addressFailed'))) {
@@ -1889,15 +1916,24 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         promoted: [],
       };
     },
-    'GET /api/geocode/queue': () =>
-      employees
-        .filter((e) => e.home.quality === 'locality' || e.home.quality === 'failed' || !!e.home.farFromTownKm)
-        .map((e) => ({ employeeId: e.id, address: [e.home.address, e.home.postcode, e.home.town].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : e.home.town, quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}), ...(e.home.farFromTownKm ? { farFromTownKm: e.home.farFromTownKm } : {}) })),
+    'GET /api/geocode/queue': () => {
+      // AG4: every home not confirmed and not a clean house match, as the API.
+      const order = { failed: 0, locality: 1, street: 2, exact: 3 } as const;
+      return employees
+        .filter((e) => homeToCheck(e.home))
+        .map((e) => {
+          const ask = openAsk(addressAsks, e.id);
+          return { employeeId: e.id, name: nameOf(e), siteId: e.siteId, address: [e.home.address, `${e.home.postcode} ${e.home.town}`.trim()].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : e.home.quality === 'locality' ? `${e.home.postcode} ${e.home.town}`.trim() : homeLine(e.home), quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}), ...(e.home.doubts?.length ? { doubts: e.home.doubts } : {}), ...(e.home.farFromTownKm ? { farFromTownKm: e.home.farFromTownKm } : {}), ...(ask ? { ask: { id: ask.id, createdAt: ask.createdAt, dueOn: ask.dueOn } } : {}) };
+        })
+        .sort((a, b) => order[a.quality] - order[b.quality] || a.employeeId.localeCompare(b.employeeId));
+    },
     'PUT /api/employees/:id/location': (c) => {
       const e = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
-      const { farFromTownKm: _far, ...home } = e.home;
-      e.home = { ...home, ...(c.body.address ?? {}), location: c.body.location, quality: 'exact', geocoder: 'desk' };
-      moved(e, c.user ?? 'desk');
+      const before = clone(e.home);
+      const { doubts: _d, farFromTownKm: _far, ...was } = e.home;
+      e.home = { ...was, ...(c.body.address ?? {}), location: c.body.location, quality: 'exact', geocoder: 'desk', confirmed: { by: 'desk', at: now, userId: c.user ?? 'desk' } };
+      const affects = moved(e, c.user ?? 'desk');
+      pinFixRecord(e, before, affects, c.user ?? 'desk');
       const r = commuteOf.get(e.id);
       return { employee: e, commutes: r ? [r] : [], grants: state.grants.filter((g) => g.employeeId === e.id), requests: state.requests.filter((q) => q.employeeId === e.id), addressChanges: addressChanges.filter((a) => a.employeeId === e.id) };
     },
@@ -2328,7 +2364,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/offers': (c) => {
       const e = me(c);
       // As the API (B4): a passenger's grant is not the carpool permit.
-      const held = new Set(activeGrants(e.id).filter((g) => g.crewRole !== 'passenger').map((g) => g.offerId));
+      // B3 (Y1), as the API: only a benefit for a period is "held"; day offers can be asked again.
+      const held = new Set(activeGrants(e.id).filter((g) => g.crewRole !== 'passenger' && isPeriodGrant(g)).map((g) => g.offerId));
+      const heldDays = heldDaysOf(state.bookings.filter((b) => b.employeeId === e.id), state.requests.filter((r) => r.employeeId === e.id), today());
       const asked = new Set(state.requests.filter((r) => r.employeeId === e.id && ['submitted', 'needsCheck', 'waitlisted'].includes(r.status)).map((r) => r.offerId));
       const group = company.exclusivityGroups[0]!;
       // As the API: offers of the person's site, with that site's car parks only.
@@ -2349,7 +2387,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const window = offerWindow(o, today(), siteRound(o, e.siteId));
         // Y7: the same condition lines as the API (the engine's words and rule subject).
         const checks = ruleChecksFor(o.eligibility, subjectFor({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: activeGrants(e.id), offers: company.offers, config: config(), requests: state.requests.filter((r) => r.employeeId === e.id) }));
-        return { offer: o, status, checks, reasons: ok ? [] : checks.some((k) => !k.met) ? checks.filter((k) => !k.met).map(checkSentence) : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}) };
+        return { offer: o, status, checks, reasons: ok ? [] : checks.some((k) => !k.met) ? checks.filter((k) => !k.met).map(checkSentence) : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}), ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}) };
       });
     },
     'POST /api/me/requests': (c) => {
@@ -2464,7 +2502,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/vehicles': (c) => me(c).vehicles ?? [],
     'PUT /api/me/vehicles': (c) => {
       const e = me(c);
-      const problems = vehiclesProblems(e, c.body, pendingCarRequest(state.requests, company.offers, e.id));
+      const problems = vehiclesProblems(e, c.body, pendingCarRequest(state.requests, company.offers, e.id), today());
       if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
       const vehicles = vehiclesAfter(e, c.body);
       const next = { ...e, vehicles };
@@ -2510,41 +2548,61 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/calendar': (c) => {
       const e = me(c);
       const month = c.query.get('month') ?? today().slice(0, 7);
-      const permit = activeGrants(e.id).find((g) => g.kind === 'permit');
-      const cp = c.query.get('carParkId') ?? permit?.carParkId ?? carParkFor(e.siteId);
+      // B3 (Y1), as the API: the motorbike day ticket's calendar with `vehicle=motorbike`.
+      const vehicle = c.query.get('vehicle') === 'motorbike' ? 'motorbike' : 'car';
+      const moto = vehicle === 'motorbike' ? (offerOfType(company.offers, 'motorbike') ?? notFound('motorbike offer')) : undefined;
+      const permit = moto ? undefined : activeGrants(e.id).find((g) => isPermit(g) && g.crewRole !== 'passenger');
+      const cp = c.query.get('carParkId') ?? (moto ? moto.carParkIds[0]! : (permit?.carParkId ?? carParkFor(e.siteId)));
       // T6, as the API: the slots this person can book here and the spaces left per slot.
       const cpRow = company.carParks.find((x) => x.id === cp);
-      const { slots, view } = calendarSlots(config(), offerOfType(company.offers, 'occasional'), cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e);
+      const { slots, view } = calendarSlots(config(), moto ?? offerOfType(company.offers, 'occasional'), cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e);
       const times = dailyTimesOf(dailyPolicyOf({ offers: company.offers, policies: company.roundPolicies, carParks: company.carParks }, cp), config());
       const dayStart = fullSlot(config()).from;
-      const todayOpen = !!offerOfType(company.offers, 'occasional') && Date.parse(now) <= Date.parse(atLocal(today(), times.leftoversUntil > dayStart ? times.leftoversUntil : dayStart));
-      const todayRan = state.rounds.some((r) => r.kind === 'daily' && r.status === 'published' && r.covers.from === today() && r.carParkIds.includes(cp));
+      const todayOpen = !!moto || (!!offerOfType(company.offers, 'occasional') && Date.parse(now) <= Date.parse(atLocal(today(), times.leftoversUntil > dayStart ? times.leftoversUntil : dayStart)));
+      const todayRan = !moto && state.rounds.some((r) => r.kind === 'daily' && r.status === 'published' && r.covers.from === today() && r.carParkIds.includes(cp));
+      // B3 (QW2), as the API: a car park of another site than the permit's.
+      const siteOfCp = (id?: string) => company.carParks.find((x) => x.id === id)?.siteId;
+      const away = !!permit?.carParkId && siteOfCp(permit.carParkId) !== cpRow?.siteId;
+      const motoIds = new Set(company.offers.filter((o) => o.type === 'motorbike').map((o) => o.id));
+      const isMoto = (b: Booking) => !!b.requestId && motoIds.has(state.requests.find((r) => r.id === b.requestId)?.offerId ?? '');
+      const ofVehicle = (b: Booking) => isMoto(b) === !!moto;
+      const half = (x: { slotId?: string; part?: Booking['part'] }) => {
+        const sl = slotFor(config(), { slotId: x.slotId ?? slotIdOf(x) });
+        return sl.id === fullSlot(config()).id ? {} : { slotId: sl.id, weight: sl.weight };
+      };
       const days: CalendarDay[] = [];
       for (let d = `${month}-01`; d.startsWith(month); d = addDays(d, 1)) {
         const closed = isWeekend(d);
         const open = !(closed || d < today());
-        const perSlot = open ? leftOnDay(cp, d, slots, occCtx()) : undefined;
-        const left = perSlot?.left ?? 0;
-        const rel = permit && state.releases.find((r) => r.grantId === permit.id && r.date === d && !r.undoneAt);
-        const bk = state.bookings.find((b) => b.employeeId === e.id && b.date === d && b.status === 'granted' && !b.visitor);
-        const asked = state.bookings.find((b) => b.employeeId === e.id && b.date === d && (b.status === 'requested' || b.status === 'waitlisted') && !b.visitor);
+        const perSlot = open && !moto ? leftOnDay(cp, d, slots, occCtx()) : undefined;
+        const left = moto ? (open ? motorbikeLeftOnDay(cp, d, occCtx()) : 0) : (perSlot?.left ?? 0);
+        const featured = open && !moto ? featuredLeftOnDay(cp, d, occCtx()) : {};
+        // B3 (QW2), as the API: at another site, a release of one's own space is not a day here.
+        const relAny = permit && state.releases.find((r) => r.grantId === permit.id && r.date === d && !r.undoneAt);
+        const rel = away ? undefined : relAny;
+        const bk = state.bookings.find((b) => b.employeeId === e.id && b.date === d && b.status === 'granted' && !b.visitor && ofVehicle(b));
+        const asked = state.bookings.find((b) => b.employeeId === e.id && b.date === d && (b.status === 'requested' || b.status === 'waitlisted') && !b.visitor && ofVehicle(b));
+        const relAway = rel?.pairedWith ? state.requests.find((r) => r.id === rel.pairedWith)?.carParkId : undefined;
+        const awayAt = (id: string) => (siteOfCp(id) !== cpRow?.siteId ? { awayAt: id } : {});
+        const mine: CalendarDay['mine'] =
+          bk && !rel
+            ? { state: 'booked', bookingId: bk.id, ...half(bk), ...(bk.id.endsWith(featuredBookingMark('ev')) ? { charger: true } : {}), ...awayAt(bk.carParkId) }
+            : rel
+              ? { state: 'released', releaseId: rel.id, ...half(rel), ...(relAway ? { awayAt: relAway } : {}) }
+              : asked?.status === 'requested'
+                ? { state: 'requested', bookingId: asked.id, decidedAt: asked.decidedAt ?? dailyRunAt(d), ...half(asked), ...awayAt(asked.carParkId) }
+                : asked
+                  ? { state: 'waitlisted', bookingId: asked.id, ...(asked.waitlistPosition ? { position: asked.waitlistPosition } : {}), ...half(asked), ...awayAt(asked.carParkId) }
+                  : permit && !closed && suspendedOn(permit, d)
+                    ? { state: 'suspended' }
+                    : permit && !closed && !relAny
+                      ? { state: 'mySpace' }
+                      : { state: 'none' };
         days.push({
           date: d,
           // B1 (Y14), as the API: today stays bookable first come until the leftovers time; "round ran" only when one did.
-          book: { state: closed ? 'closed' : d < today() || (d === today() && !todayOpen) ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(perSlot ? { leftBySlot: perSlot.leftBySlot } : {}), ...(d === today() && todayRan ? { roundRan: true } : {}) },
-          mine: rel
-            ? { state: 'released', releaseId: rel.id }
-            : bk
-              ? { state: 'booked', bookingId: bk.id }
-              : asked?.status === 'requested'
-                ? { state: 'requested', bookingId: asked.id, decidedAt: asked.decidedAt ?? dailyRunAt(d) }
-                : asked
-                  ? { state: 'waitlisted', bookingId: asked.id, ...(asked.waitlistPosition ? { position: asked.waitlistPosition } : {}) }
-                  : permit && !closed && suspendedOn(permit, d)
-                    ? { state: 'suspended' }
-                    : permit && !closed
-                      ? { state: 'mySpace' }
-                      : { state: 'none' },
+          book: { state: closed ? 'closed' : d < today() || (d === today() && !todayOpen) ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(perSlot ? { leftBySlot: perSlot.leftBySlot } : {}), ...(d === today() && todayRan ? { roundRan: true } : {}), ...featured },
+          mine,
         });
       }
       const occOffer = offerOfType(company.offers, 'occasional');
@@ -2552,14 +2610,22 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const occRule = q?.rule;
       const qUsed = quotaUsed(e.id, month);
       const qPer = q?.perMonth ?? null;
-      return { month, carParkId: cp, days, quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}), ...(q?.increase ? { increase: q.increase } : {}) }, releaseCredit: { ...config().releaseCredit }, ...view };
+      const needs = { ev: hasEv(e), accessible: !!fieldValue(e)('reducedMobility') };
+      const quota = moto ? { quota: { perMonth: null, used: 0 } } : { quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}), ...(q?.increase ? { increase: q.increase } : {}) } };
+      return { month, carParkId: cp, days, ...quota, releaseCredit: { ...config().releaseCredit }, ...view, vehicle, ...(away ? { otherSite: { permitCarParkId: permit!.carParkId! } } : {}), needs };
     },
     'POST /api/me/bookings': (c) => {
       const e = me(c);
       // T6, as the API: the slot asked for (or the older part), only one the person can book there.
       const cpRow = company.carParks.find((x) => x.id === c.body.carParkId);
-      // As the API (sites, 10 Dec): days are booked at the person's own site only.
-      if (!c.body.visitor && cpRow && cpRow.siteId !== e.siteId) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site`);
+      // As the API (sites, 10 Dec): days are booked at the person's own site only; B3 (QW2): a permit
+      // holder may ask days at another site, each day granted releases their own space that day.
+      const holder = activeGrants(e.id).find((g) => isPermit(g) && g.crewRole !== 'passenger');
+      const holderSite = holder?.carParkId ? company.carParks.find((x) => x.id === holder.carParkId)?.siteId : undefined;
+      const pair = !c.body.visitor && cpRow && cpRow.siteId !== (holderSite ?? e.siteId) ? (holder ? { grantId: holder.id } : null) : undefined;
+      if (pair === null) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site: days at another site are for permit holders, on days they hold their space`);
+      // B3 (QW11): the charger wish counts with an EV or PHEV declared (K3).
+      const more = { ...(pair ? { pairRelease: pair } : {}), ...(c.body.wishes?.ev === true && hasEv(e) ? { wishes: { ev: true } } : {}) };
       const slotOffer = offerOfType(company.offers, c.body.visitor ? 'visitor' : 'occasional');
       const slotId = c.body.slotId ?? slotIdOf(c.body);
       if (!bookableSlots(config(), slotOffer, cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e).some((x) => x.id === slotId)) throw new HttpError(400, 'badRequest', `The slot ${slotId} is not sold at ${c.body.carParkId}`);
@@ -2594,17 +2660,28 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!c.body.visitor && occ && occ.process !== 'tieredRound') {
         const got: Booking[] = [];
         for (const date of asked) {
-          const r: ParkingRequest = { id: nid('R'), employeeId: e.id, offerId: occ.id, status: 'submitted', createdAt: now, dates: [date], ...fields, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: [], history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }] };
+          const r: ParkingRequest = { id: nid('R'), employeeId: e.id, offerId: occ.id, status: 'submitted', createdAt: now, dates: [date], ...fields, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: [], history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }], ...more };
           state.requests.push(r);
           const res = runFirstCome(r, procCtx());
           state.bookings.push(...res.bookings);
           applyResult(res);
+          for (const b of res.bookings) pairRelease(b);
           got.push(...res.bookings);
         }
         return [...got, ...deskOut];
       }
       const vPlate = c.body.visitor && typeof c.body.plate === 'string' && plateKey(c.body.plate) ? c.body.plate.trim().toUpperCase() : undefined;
       const out: Booking[] = asked.map((date) => ({ id: nid('B'), employeeId: e.id, ...(c.body.visitor ? { visitor: c.body.visitor } : {}), ...(vPlate ? { plate: vPlate } : {}), carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-${c.body.visitor ? 'visitor' : 'occasional'}`, date, ...fields, status: 'requested', createdAt: now, decidedAt: dailyRunAt(date) }));
+      // B3 (QW2, Cyprien), as the API: a day at another site waiting for its round releases the
+      // holder's own space in the same step (a request per day carries the pair).
+      if (pair && occ) {
+        for (const b of out) {
+          const r: ParkingRequest = { id: nid('R'), employeeId: e.id, offerId: occ.id, status: 'submitted', createdAt: now, dates: [b.date], ...fields, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: [], history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }], ...more };
+          state.requests.push(r);
+          b.requestId = r.id;
+          pairRelease({ ...b, status: 'granted' });
+        }
+      }
       state.bookings.push(...out);
       return [...out, ...deskOut];
     },
@@ -2613,6 +2690,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const b = state.bookings.find((x) => x.id === c.params.id && x.employeeId === e.id) ?? notFound(`booking ${c.params.id}`);
       const was = b.status;
       b.status = 'cancelled';
+      // B3 (QW2), as the API: the other-site day cancelled gives one's own space back (unless rebooked).
+      for (const r of state.releases.filter((x) => x.pairedWith && x.pairedWith === b.requestId && x.date === b.date && !x.undoneAt && !x.rebookedBy)) r.undoneAt = now;
       // A4-08, as the API: a granted day goes to the first person waiting for it (the part fits), shown on the round.
       if (was === 'granted' && b.date >= today()) {
         // T6: the waiting request's slot lies inside the freed one.
@@ -2718,9 +2797,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         requested: { address: c.body.address.trim(), postcode: (c.body.postcode ?? '').trim(), town: c.body.town.trim(), quality: 'failed' },
         effectiveOn: c.body.effectiveOn,
         status: 'pending',
+        kind: 'move',
+        origin: 'employee',
         affects: affectedOf(state.requests.filter((r) => r.employeeId === e.id), state.grants.filter((g) => g.employeeId === e.id), today()),
       };
       addressChanges.push(a);
+      // AG3: a move answers an open ask to check the address.
+      const ask = openAsk(addressAsks, e.id);
+      if (ask) Object.assign(ask, { status: 'answered', answer: 'moving', answeredAt: now, changeId: a.id });
       return a;
     },
     'GET /api/me/survey': (c) => {
@@ -3702,6 +3786,88 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const a: AddressChangeRequest = { id: nid('AC'), employeeId: e.id, createdAt: now, current: clone(e.home), requested: clone(home), effectiveOn: c.body.effectiveOn, status: 'approved', decidedAt: now, decidedBy: c.user! };
       addressChanges.push(a);
       approveMove(a, home);
+      return a;
+    };
+    // AG0-AG5 in mock mode: no geocoder and no round engine, so a correction needs the point picked
+    // in the search, is taken at once, and the preview shows no rule or round change.
+    const correctionHome = (body: { address?: string; postcode?: string; town?: string; location?: { lat: number; lon: number } } | undefined, by: 'employee' | 'desk' | 'hr', user: string): HomeAddress => {
+      if (!body?.address?.trim() || !body.town?.trim()) throw new HttpError(400, 'badRequest', 'address and town are required');
+      const loc = body.location;
+      if (!loc) throw new HttpError(422, 'noPoint', 'The address was not found on the map: pick it in the search or place the pin');
+      if (!(loc.lat >= 45.7 && loc.lat <= 47.9 && loc.lon >= 5.9 && loc.lon <= 10.6)) throw new HttpError(400, 'badRequest', 'location must be a point in Switzerland, { lat, lon }');
+      return { address: body.address.trim(), postcode: (body.postcode ?? '').trim(), town: body.town.trim(), location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: by === 'employee' ? 'employee' : 'desk', confirmed: { by, at: now, userId: user } };
+    };
+    const correct = (e: Employee, home: HomeAddress, by: string, origin: AddressChangeRequest['origin'], extra: Partial<AddressChangeRequest> = {}): AddressChangeRequest => {
+      for (const x of addressChanges.filter((y) => y.employeeId === e.id && y.status === 'pending' && y.kind === 'correction')) x.status = 'cancelled';
+      const a: AddressChangeRequest = { id: nid('AC'), employeeId: e.id, createdAt: now, current: clone(e.home), requested: clone(home), effectiveOn: today(), status: 'approved', kind: 'correction', origin, decidedAt: now, decidedBy: by, appliedOn: today(), ...extra };
+      addressChanges.push(a);
+      e.home = clone(home);
+      a.affects = moved(e, by);
+      const ask = openAsk(addressAsks, e.id);
+      if (ask) Object.assign(ask, { status: 'answered', answer: 'corrected', answeredAt: now, changeId: a.id });
+      notifyOne(correctionNews(e.id, origin === 'employee' || origin === 'ask' ? 'self' : origin === 'hr' ? 'hr' : 'desk', homeLine(home)));
+      return a;
+    };
+    const roleOfUser = (user: string | null | undefined): 'hr' | 'desk' => (company.deskUsers.find((u) => u.id === user)?.role === 'hr' ? 'hr' : 'desk');
+    h['POST /api/me/address/correct'] = (c) => {
+      const e = me(c);
+      const ask = openAsk(addressAsks, e.id);
+      const note = typeof c.body?.note === 'string' && c.body.note.trim() ? c.body.note.trim() : undefined;
+      return correct(e, correctionHome(c.body, 'employee', e.id), `employee:${e.id}`, ask ? 'ask' : 'employee', { ...(ask ? { askId: ask.id } : {}), ...(note ? { note } : {}) });
+    };
+    h['POST /api/me/address/confirm'] = (c) => {
+      const e = me(c);
+      if (!e.home.location || e.home.quality === 'failed') throw new HttpError(409, 'noPoint', 'Your address has no point on the map yet: correct it instead');
+      e.home = { ...e.home, confirmed: { by: 'employee', at: now } };
+      const ask = openAsk(addressAsks, e.id);
+      if (ask) Object.assign(ask, { status: 'answered', answer: 'confirmed', answeredAt: now });
+      return e.home;
+    };
+    h['GET /api/me/address/ask'] = (c) => openAsk(addressAsks, me(c).id) ?? null;
+    h['POST /api/desk/people/:id/address/preview'] = (c) => {
+      deskOrThrow(c, false);
+      const e = person(c.params.id!);
+      const home = correctionHome(c.body, roleOfUser(c.user), c.user ?? 'desk');
+      const r = commuteOf.get(e.id);
+      const f = r ? { ptMin: r.modes.pt?.minutes ?? null, carMin: r.modes.car?.minutes ?? null, ptCarRatio: r.ptCarRatio } : null;
+      return { home, before: f, after: f, movedM: e.home.location ? Math.round(haversineKm(e.home.location, home.location!) * 1000) : null, fromRegisterM: null, rules: [], rounds: [], resultsChange: false };
+    };
+    h['POST /api/desk/people/:id/address/correct'] = (c) => {
+      deskOrThrow(c, 'employees');
+      const e = person(c.params.id!);
+      const role = roleOfUser(c.user);
+      const appealOf = typeof c.body?.appealOf === 'string' ? c.body.appealOf : undefined;
+      if (appealOf && state.requests.find((r) => r.id === appealOf)?.employeeId !== e.id) throw new HttpError(400, 'badRequest', 'appealOf must be a request of this person');
+      return correct(e, correctionHome(c.body, role, c.user!), c.user!, appealOf ? 'appeal' : role, appealOf ? { appealOf } : {});
+    };
+    h['GET /api/desk/address-asks'] = (c) => {
+      deskOrThrow(c, false);
+      return addressAsks.filter((a) => !c.query.get('status') || a.status === c.query.get('status'));
+    };
+    h['POST /api/desk/address-asks'] = (c) => {
+      deskOrThrow(c, 'employees');
+      const ids: unknown = c.body?.employeeIds;
+      if (!Array.isArray(ids) || !ids.length || ids.some((x) => typeof x !== 'string')) throw new HttpError(400, 'badRequest', 'employeeIds: one or more employee ids');
+      const text = typeof c.body?.text === 'string' && c.body.text.trim() ? c.body.text.trim() : undefined;
+      return (ids as string[]).map((id) => {
+        const e = person(id);
+        const open = openAsk(addressAsks, e.id);
+        if (open) return open;
+        const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, dueOn: workCalendar(config(), e.siteId).add(today(), ADDRESS_ASK_WORKING_DAYS), status: 'open', ...(text ? { text } : {}) };
+        addressAsks.push(ask);
+        notifyOne(askNews(ask));
+        return ask;
+      });
+    };
+    h['GET /api/exports/address-corrections.xlsx'] = (c) => {
+      const since = c.query.get('since') ?? `${today().slice(0, 4)}-01-01`;
+      return addressCorrectionsWorkbook(correctionRows(addressChanges, (id) => { const e = empById.get(id); return e ? nameOf(e) : id; }, since), { since, generatedAt: now, company: company.company.name });
+    };
+    h['POST /api/desk/address-asks/:id/cancel'] = (c) => {
+      deskOrThrow(c, 'employees');
+      const a = addressAsks.find((x) => x.id === c.params.id) ?? notFound(`ask ${c.params.id}`);
+      if (a.status !== 'open') throw new HttpError(409, 'decided', `The ask is ${a.status}`);
+      a.status = 'cancelled';
       return a;
     };
   }

@@ -253,7 +253,8 @@ describe('U10: numbers that add up (run 3, D-21, M-05, D-02, D-16, H-05, S-02)',
   it('the person page splits the quota into charged and waiting days, as the payroll counts them', async () => {
     const call = client();
     const p = (await call<any>('GET', '/api/desk/people/E-0004')).body;
-    expect(p.quota).toMatchObject({ used: 2, charged: 1, waiting: 1 });
+    // B3 (Y6, Q5): days count their slot's weight; Camille's waiting day is a half day (0.5).
+    expect(p.quota).toMatchObject({ used: 1.5, charged: 1, waiting: 0.5 });
   });
 
   it('a quota increase says how many days are left this month', async () => {

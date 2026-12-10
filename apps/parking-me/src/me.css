@@ -344,6 +344,10 @@ a.me-pick, a.me-pick:hover { text-decoration: none; color: inherit; }
 @media (max-width: 480px) {
   .me-form fieldset.me-veh-row, .me-veh-row { grid-template-columns: 1fr 1.3fr 64px auto; gap: 6px; }
 }
+/* B3 (Y6): a half day's slot under the day's tag; the Save button inside the summary card. */
+.me-day .tag.half { font-size: 9px; opacity: 0.85; }
+.me-book-save { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.me-book-save > .pd-btn.pri { align-self: stretch; }
 /* Y7: an offer's conditions, met or not */
 .me-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .me-rules .me-rules { margin-top: 6px; padding-left: 4px; }

@@ -10,6 +10,7 @@
  * A found address queues its commute and trips. While addresses or commutes are left, rounds wait.
  */
 import type { DataJob, EmployeeDataStatus } from '@pareto/parking/contract';
+import { recheckAfterMove } from '@pareto/parking/contract';
 import type { Employee } from '@pareto/parking/types';
 import type { Service } from './service.js';
 import type { Saver } from './routes/router.js';
@@ -119,8 +120,8 @@ export class DataJobs {
           // Moved again meanwhile: the newer upload queued it again.
           if (!e || textOf(e.home) !== textOf(was.home)) return;
           const g = found[i] ?? NOT_FOUND;
-          const { location: _l, farFromTownKm: _f, ...rest } = e.home;
-          svc.db.put('employees', { ...e, home: { ...rest, ...(g.location ? { location: g.location } : {}), quality: g.quality, ...(g.geocoder ? { geocoder: g.geocoder } : {}), ...(g.farFromTownKm ? { farFromTownKm: g.farFromTownKm } : {}) } });
+          const { location: _l, doubts: _d, confirmed: _c, farFromTownKm: _f, ...rest } = e.home;
+          svc.db.put('employees', { ...e, home: { ...rest, ...(g.location ? { location: g.location } : {}), quality: g.quality, ...(g.geocoder ? { geocoder: g.geocoder } : {}), ...(g.doubts?.length ? { doubts: g.doubts } : {}), ...(g.farFromTownKm ? { farFromTownKm: g.farFromTownKm } : {}) } });
           if (g.location) located.push(e.id);
           else c.failed++;
         });
@@ -147,6 +148,14 @@ export class DataJobs {
           }
           for (const r of svc.db.all('commutes').filter((x) => x.employeeId === e.id)) svc.db.remove('commutes', `${r.employeeId}@${r.siteId}`);
           svc.db.put('commutes', rec);
+          // AG6: a move from the HR file: its requests are checked again now the new commute is in.
+          const fromFile = svc.db.all('addressChanges').find((a) => a.employeeId === e.id && a.origin === 'upload' && a.appliedOn && !a.affects);
+          if (fromFile) {
+            const flagged = recheckAfterMove({ employee: e, commute: rec, requests: svc.requestsOf(e.id), grants: svc.activeGrants(e.id), offers: svc.db.all('offers'), now: svc.now, by: 'system', config: svc.config, offerOf: (r) => svc.offerOf(r) });
+            for (const r of flagged) svc.db.put('requests', r);
+            const ids = new Set(flagged.map((r) => r.id));
+            svc.db.put('addressChanges', { ...fromFile, affects: { requestIds: [...ids], grantIds: svc.activeGrants(e.id).filter((g) => ids.has(g.requestId)).map((g) => g.id) } });
+          }
         });
         c.failed += ids.length - people.length;
         this.drop('commutes', ids);

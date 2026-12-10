@@ -107,6 +107,9 @@ export function subjectFor(args: {
       holdsBudget: holds('mobilityBudget'),
       isCarpoolPassenger: grants.some((g) => g.crewRole === 'passenger'),
     };
+    // B3 (QW2): a day at another site than one's permit: the permit is at the other site, so it
+    // does not count there (occasional days are "holdsPermit = no").
+    if (request?.pairRelease) subject.holdings.holdsPermit = false;
   }
   return subject;
 }
@@ -224,6 +227,8 @@ function rawValue(field: RuleField, s: RuleSubject): FieldValue {
 }
 
 function holding(field: HoldingField, s: RuleSubject): boolean {
+  // B3 (QW2): a day at another site than one's permit: the permit does not count there.
+  if (field === 'holdsPermit' && s.request?.pairRelease) return false;
   const h = s.holdings?.[field];
   if (h !== undefined) return h;
   if (field === 'holdsPermit') return s.grants.some((g) => (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger');

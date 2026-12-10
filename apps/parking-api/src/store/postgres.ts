@@ -99,10 +99,15 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
     ].join(';\n'),
   },
   {
+    // AG3: asks to confirm a home on the map.
+    id: '012_address_asks',
+    sql: [`create table if not exists ${table('addressAsks')} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists address_asks_employee on ${table('addressAsks')} (employee_id)`].join(';\n'),
+  },
+  {
     // A5: retention and erasure take fields out of lines (redaction). Only inside a transaction that
     // says so (`set local audit.redact = 'on'`), only into a doc marked `redacted`, never moving a
     // line (company, stream, seq, prev and hash stay); subjects of a line emptied at retention go.
-    id: '012_audit_redact',
+    id: '013_audit_redact',
     sql: `create or replace function audit.append_only() returns trigger language plpgsql as $$
 begin
   if current_setting('audit.redact', true) = 'on' then

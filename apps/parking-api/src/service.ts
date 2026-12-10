@@ -36,7 +36,7 @@ import type { CommuteSource, Geocoder } from './sources.js';
 import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
-import { carrySuspensions, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, type PayrollInputs } from '@pareto/parking';
+import { carrySuspensions, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
 import { ensureYearlyRounds } from './domain/yearlyRounds.js';
@@ -302,7 +302,8 @@ export class Service {
       pools: this.db.all('pools'),
       grants: this.db.all('grants'),
       bookings: this.db.all('bookings'),
-      releases: this.db.all('releases'),
+      // B3 (QW2): a release paired with an undecided day at another site is not handed out yet.
+      releases: this.db.all('releases').filter((x) => !x.pairedWith || !this.pairUndecided(x)),
       groups: this.db.all('exclusivityGroups'),
       crews: this.db.all('crews'),
       closures: this.db.all('closures'),
@@ -483,6 +484,8 @@ export class Service {
     for (const c of res.crews ?? []) this.db.put('crews', c);
     for (const rel of res.releases ?? []) this.db.put('releases', rel);
     for (const b of res.bookings) this.saveBooking(b);
+    // B3 (QW2): a day at another site decided without a space gives the holder's own space back.
+    if (r.pairRelease) this.settlePairs(r.id);
     return r;
   }
 
@@ -499,6 +502,7 @@ export class Service {
     }
     for (const b of this.bookingsOf(r.employeeId).filter((x) => x.requestId === r.id && x.date >= today && x.status !== 'cancelled')) {
       this.db.put('bookings', { ...b, status: 'cancelled' });
+      this.undoPairRelease(b);
       if (b.status === 'granted') this.promote({ carParkId: b.carParkId, date: b.date, part: b.part, ...(b.slotId ? { slotId: b.slotId } : {}) });
     }
   }
@@ -519,7 +523,65 @@ export class Service {
       const rel = this.db.get('releases', booking.releaseId);
       if (rel) this.db.put('releases', { ...rel, rebookedBy: booking.id });
     }
+    if (booking.status === 'granted') this.pairRelease(booking);
     return booking;
+  }
+
+  /**
+   * B3 (QW2, Cyprien 10 Dec): a permit holder's day at another site releases their own space that
+   * day in the same step as the ask (the usual release, credit included), so the home round can give
+   * it to someone else. The two are a pair: while the other-site day is undecided the release is not
+   * handed out (`pairUndecided`, left out of `ctx()`); a day not granted takes the release back
+   * (`settlePairs`), so the holder keeps their space.
+   */
+  pairAsked(r: ParkingRequest): void {
+    if (!r.pairRelease) return;
+    for (const d of r.dates ?? []) {
+      const b = this.bookingsOf(r.employeeId).find((x) => x.requestId === r.id && x.date === d && x.status !== 'cancelled');
+      this.pairRelease(b ?? { employeeId: r.employeeId, date: d, part: r.part ?? 'full', ...(r.slotId ? { slotId: r.slotId } : {}), requestId: r.id, status: 'requested' } as Booking);
+    }
+    this.settlePairs(r.id);
+  }
+
+  private pairRelease(b: Booking): void {
+    const r = b.requestId ? this.db.get('requests', b.requestId) : undefined;
+    const g = r?.pairRelease ? this.db.get('grants', r.pairRelease.grantId) : undefined;
+    if (!r || !g?.carParkId || !activeOn(g, b.date)) return;
+    const fields = { part: b.part, ...(b.slotId ? { slotId: b.slotId } : {}) };
+    const have = this.db.all('releases').find((x) => x.grantId === g.id && x.date === b.date && !x.undoneAt && slotsOverlap(this.config, x, fields));
+    if (!have) this.db.put('releases', { id: this.db.nextId('L-W'), grantId: g.id, employeeId: b.employeeId, carParkId: g.carParkId, date: b.date, ...fields, createdAt: this.now, pairedWith: r.id } satisfies Release);
+    // Granted after the home round ran: the space goes to whoever waits for that day.
+    if (b.status === 'granted' && (!have || have.pairedWith === r.id) && this.dailyRoundRan(b.date, g.carParkId)) this.promote({ carParkId: g.carParkId, date: b.date, ...fields });
+  }
+
+  /** B3 (QW2): a pair release whose other-site day is not decided yet: the space stays the holder's for now. */
+  pairUndecided(rel: Release): boolean {
+    if (!rel.pairedWith || rel.undoneAt) return false;
+    const r = this.db.get('requests', rel.pairedWith);
+    if (!r) return false;
+    return !this.bookingsOf(r.employeeId).some((b) => b.requestId === r.id && b.date === rel.date && b.status === 'granted');
+  }
+
+  /**
+   * B3 (QW2): pair releases whose other-site day ended without a space (refused, waitlisted,
+   * cancelled) go back to the holder, unless the space was already rebooked.
+   */
+  settlePairs(requestId?: string): void {
+    const rels = requestId ? (this.db.by('releases', 'pairedWith', (x) => x.pairedWith).get(requestId) ?? []) : this.db.all('releases').filter((x) => x.pairedWith);
+    for (const rel of rels) {
+      if (rel.undoneAt || rel.rebookedBy) continue;
+      const r = this.db.get('requests', rel.pairedWith!);
+      const days = r ? this.bookingsOf(r.employeeId).filter((b) => b.requestId === r.id && b.date === rel.date) : [];
+      if (days.some((b) => b.status === 'granted')) continue;
+      const waiting = !!r && (r.status === 'submitted' || r.status === 'needsCheck' || r.status === 'draft') && days.every((b) => b.status === 'requested');
+      if (!waiting) this.db.put('releases', { ...rel, undoneAt: this.now });
+    }
+  }
+
+  /** B3 (QW2): the other-site day is cancelled: its release goes back while nobody rebooked the space (else it stays given). */
+  undoPairRelease(b: Booking): void {
+    if (!b.requestId) return;
+    for (const rel of this.db.all('releases').filter((x) => x.pairedWith === b.requestId && x.date === b.date && !x.undoneAt && !x.rebookedBy)) this.db.put('releases', { ...rel, undoneAt: this.now });
   }
 
   /** A space came free on a day or for a period: the first person waiting gets it. */
@@ -648,6 +710,11 @@ export class Service {
     return ms(this.now) >= ms(this.dailyRunAt(date, carParkId));
   }
 
+  /** B3 (QW2): whether a round has a permit holder's day at another site among its requests. */
+  holdsPairAsk(round: Round): boolean {
+    return this.roundRequests(round).some((r) => !!r.pairRelease);
+  }
+
   roundRequests(round: Round): ParkingRequest[] {
     return (this.db.by('requests', 'round', (r) => r.roundId).get(round.id) ?? []).filter((r) => r.status !== 'cancelled' && r.status !== 'expired');
   }
@@ -772,7 +839,9 @@ export class Service {
     const due = this.db
       .all('rounds')
       .filter((r) => (r.status === 'open' || (r.kind === 'daily' && r.status === 'simulated')) && ms(r.runsAt) <= ms(now))
-      .sort((a, b) => ms(a.runsAt) - ms(b.runsAt));
+      // B3 (QW2): at the same time, rounds holding a permit holder's day at another site run first,
+      // so the holder's home round knows whether their released space is free to give.
+      .sort((a, b) => ms(a.runsAt) - ms(b.runsAt) || Number(this.holdsPairAsk(b)) - Number(this.holdsPairAsk(a)));
     for (const r of due) {
       if (r.kind === 'daily') this.publishRound(r.status === 'simulated' ? r : this.runRound(r));
       else this.runRound(r);
@@ -810,7 +879,8 @@ export class Service {
       return !group || (via ? groupOf.get(via) === group : false);
     };
     // Granted days and days waiting for a round; days already over the quota wait for the desk and do not count twice.
-    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).length;
+    // B3 (Y6): each day counts its slot's weight (Company configuration: a half day 0.5).
+    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).reduce((a, b) => a + weightOf(this.config, b), 0);
     return { perMonth, used, overQuota: rule?.overQuota ?? 'deskApproval', ...(rule?.source === 'group' ? { groupId: rule.countKey } : {}), ...(increase && perMonth !== base ? { increase } : {}) };
   }
 }

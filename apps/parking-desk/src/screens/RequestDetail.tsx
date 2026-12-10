@@ -13,6 +13,7 @@ import { DataAge, formatChf, href, Show, StatusChip, useApi, useI18n, useRoute, 
 import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
+import { CorrectAddress } from '../components/CorrectAddress.js';
 import { actionHint, appealSentence, askedLine, cardOrder, needsConfirm, needsReason, OTHER_DECISIONS, tr, type ActionContext, type CardId } from '../lib/task.js';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { PinMap } from '../components/DeskMap.js';
@@ -63,6 +64,7 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
         <h2 style={{ marginBottom: 8 }}>{t('d.request.appeal')}</h2>
         <p style={{ margin: 0, lineHeight: 1.5 }}>“{r.appeal.text}”</p>
         {r.appeal.proofs.length ? <ProofList proofs={r.appeal.proofs} /> : null}
+        {r.inbox.includes('appeal') ? <AppealAddress d={d} /> : null}
       </section>
     ) : null,
     placement: d.placement && d.request.roundId ? <PlacementCard key="placement" d={d} roundId={d.request.roundId} /> : null,
@@ -273,6 +275,21 @@ function viewerInTask(d: Detail): boolean {
 }
 
 /** Proofs with what the desk checks: the file, the amount, the document's date and period. */
+/** AG5: the appeal says the home on record is wrong; the desk corrects it here and the request is reviewed with the corrected home. */
+function AppealAddress({ d }: { d: Detail }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const e = d.employee;
+  return (
+    <div style={{ marginTop: 10 }}>
+      <button type="button" className="pd-btn" onClick={() => setOpen(true)} data-testid="appeal-address">
+        {t('d.ag.appealButton')}
+      </button>
+      {open ? <CorrectAddress employeeId={e.id} name={`${e.firstName} ${e.lastName}`} home={e.home} appealOf={d.request.id} onClose={() => setOpen(false)} /> : null}
+    </div>
+  );
+}
+
 function ProofList({ proofs }: { proofs: Proof[] }) {
   const { t, lang } = useI18n();
   const { user } = useApi();

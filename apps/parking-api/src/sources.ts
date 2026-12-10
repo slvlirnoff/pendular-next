@@ -15,6 +15,8 @@ export interface GeocodeResult {
   /** What the address was matched to ("Route de Bercher 12, 1040 Villars-le-Terroir", or a town). */
   matched: string | null;
   geocoder: HomeAddress['geocoder'];
+  /** AG1: why the match is doubtful (register check, far from the postcode's town). */
+  doubts?: HomeAddress['doubts'];
   /** B2 (Y16): km from the centre of the postcode's town, when over `FAR_FROM_TOWN_KM`. */
   farFromTownKm?: number;
 }

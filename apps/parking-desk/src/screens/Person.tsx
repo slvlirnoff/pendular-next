@@ -24,6 +24,7 @@ import { StatementCard } from '../reports/Payroll.js';
 import { GrantActions } from '../components/GrantActions.js';
 import { focusPersonThread, PersonThread } from '../components/PersonThread.js';
 import { ChangeAddress } from '../components/ChangeAddress.js';
+import { AskAddress, CorrectAddress, PinPill, useOpenAsk } from '../components/CorrectAddress.js';
 import { DirectGrant } from '../components/DirectGrant.js';
 import { LeavePanel } from './Employees.js';
 import { DeskNote } from '../components/DeskNote.js';
@@ -304,7 +305,8 @@ function Overview({ v }: { v: PersonView }) {
             <dl className="dk-dl">
               <dt className="pd-k">{t('d.person.home')}</dt>
               <dd>
-                {[e.home.address, e.home.postcode, e.home.town].filter(Boolean).join(', ')} <span className="pd-pill">{t(`d.quality.${e.home.quality}`)}</span>
+                {[e.home.address, e.home.postcode, e.home.town].filter(Boolean).join(', ')} <PinPill home={e.home} />
+                <HomeActions v={v} />
               </dd>
               {v.commute && v.commute.carMin !== null ? (
                 <>
@@ -676,6 +678,39 @@ function NewMenu({ v }: { v: PersonView }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * AG4: the Home line's actions: correct the address on record, ask the person to confirm it (the
+ * mobility manager and HR); an open ask shows its answer date.
+ */
+function HomeActions({ v }: { v: PersonView }) {
+  const { t, lang } = useI18n();
+  const canWrite = useCanWrite('employees');
+  const ask = useOpenAsk(v.employee.id);
+  const [open, setOpen] = useState<null | 'correct' | 'ask'>(null);
+  const e = v.employee;
+  const name = `${e.firstName} ${e.lastName}`;
+  return (
+    <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 4 }}>
+      {open === 'correct' ? <CorrectAddress employeeId={e.id} name={name} home={e.home} onClose={() => setOpen(null)} /> : null}
+      {open === 'ask' ? <AskAddress employeeIds={[e.id]} label={t('d.ag.askTitle', { name })} onClose={() => setOpen(null)} /> : null}
+      {e.home.confirmed ? <span className="pd-k">{t(`d.ag.confirmedBy.${e.home.confirmed.by}`, { date: fmtDate(e.home.confirmed.at.slice(0, 10), lang) })}</span> : null}
+      {ask ? <span className="pd-k" data-testid="person-address-ask">{t('d.ag.askedUntil', { date: fmtDate(ask.dueOn, lang) })}</span> : null}
+      {canWrite ? (
+        <>
+          <button type="button" className="pd-btn dk-link" onClick={() => setOpen('correct')} data-testid="person-correct-address">
+            {t('d.ag.correct')}
+          </button>
+          {ask ? null : (
+            <button type="button" className="pd-btn dk-link" onClick={() => setOpen('ask')} data-testid="person-ask-address">
+              {t('d.ag.ask')}
+            </button>
+          )}
+        </>
+      ) : null}
+    </span>
   );
 }
 
