@@ -89,6 +89,8 @@ export interface RecheckInput {
   config: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin' | 'trustedDeclarations'>;
   /** The offer a request was made under (T7: its version); default the offer in force by id. */
   offerOf?: (r: ParkingRequest) => Offer | undefined;
+  /** AG0: the note's words (a correction says "corrected", not "your new address was approved"). */
+  sentence?: (failing: Localized[]) => Localized;
 }
 
 /**
@@ -112,7 +114,7 @@ export function recheckAfterMove(x: RecheckInput): ParkingRequest[] {
     const grants = x.grants.filter((g) => g.requestId !== r.id);
     const out1 = evaluate(offer.eligibility, subjectFor({ employee: x.employee, commute: x.commute, grants, request: r, offers: x.offers, requests: x.requests, config: x.config }));
     if (out1.pass || out1.needsCheck.length) continue;
-    const sentence = movedSentence(out1.failing);
+    const sentence = (x.sentence ?? movedSentence)(out1.failing);
     const note: RequestEvent = { at: x.now, by: x.by, kind: 'note', status: r.status, text: sentence.en, sentence };
     out.push({ ...r, inbox: [...r.inbox, 'addressChange'], history: [...r.history, note] });
   }
