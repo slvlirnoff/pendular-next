@@ -11,6 +11,7 @@ import type {
   Contact,
   AddressChangeRequest,
   CarpoolCrew,
+  Closure,
   Notification,
   OutboxEmail,
   CarpoolProfile,
@@ -255,6 +256,8 @@ export interface SeedFile extends FixtureHeader {
   crews?: CarpoolCrew[];
   /** Calls and e-mails the desk logged (P2). Absent = none. */
   contacts?: Contact[];
+  /** Car park closures with dates (P6). Absent = none. */
+  closures?: Closure[];
   /** P5: news already sent to the personas, and their e-mails. Absent = none. */
   notifications?: Notification[];
   outbox?: OutboxEmail[];

@@ -306,6 +306,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.crews = s.crews ?? [];
   // P2: calls and e-mails the desk logged; their files open a sample PDF like seeded proofs.
   coll.contacts = (s.contacts ?? []).map((x) => (x.files ? { ...x, files: x.files.map((p) => withSampleFile(p, sampleFileUrl)) } : x));
+  coll.closures = s.closures ?? [];
   // P5: persona news and the e-mails they made (synth.ts).
   coll.notifications = s.notifications ?? [];
   coll.outbox = s.outbox ?? [];
@@ -323,7 +324,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
  */
 export function seedFileOf(fx: Fixtures): Fixtures['seed'] {
   const c = buildSeed(fx).collections;
-  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey, addressChanges: c.addressChanges, ...(c.crews.length ? { crews: c.crews } : {}), ...(c.contacts.length ? { contacts: c.contacts } : {}) } as Fixtures['seed'];
+  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey, addressChanges: c.addressChanges, ...(c.crews.length ? { crews: c.crews } : {}), ...(c.closures.length ? { closures: c.closures } : {}), ...(c.contacts.length ? { contacts: c.contacts } : {}) } as Fixtures['seed'];
 }
 
 /**
