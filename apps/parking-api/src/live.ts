@@ -295,10 +295,10 @@ export function liveBusinessTrips(opts: LiveOptions): (q: EstimateInput) => Prom
  * Place search as you type from the live Paths (MOTIS geocoder, as the Paths planner asks it):
  * stops with what calls there, addresses and named places, nearest to `near` first.
  */
-export function livePlaces(opts: LiveOptions): (q: string, near: LatLon | null) => Promise<PlaceSuggestion[]> {
+export function livePlaces(opts: LiveOptions): (q: string, near: LatLon | null, lang?: string) => Promise<PlaceSuggestion[]> {
   const call = client(opts);
-  return async (q, near) => {
-    const got = await call<PathsPlace[]>(`/api/paths/places?${new URLSearchParams({ q, lang: 'fr', ...(near ? { near: `${near.lat},${near.lon}` } : {}) })}`);
+  return async (q, near, lang) => {
+    const got = await call<PathsPlace[]>(`/api/paths/places?${new URLSearchParams({ q, lang: lang && ['fr', 'en', 'de', 'it'].includes(lang) ? lang : 'fr', ...(near ? { near: `${near.lat},${near.lon}` } : {}) })}`);
     return got.map((p) => suggestionOf(p));
   };
 }
@@ -307,7 +307,7 @@ export function livePlaces(opts: LiveOptions): (q: string, near: LatLon | null) 
 export function suggestionOf(p: PathsPlace): PlaceSuggestion {
   const kind = p.kind === 'point' ? 'place' : p.kind;
   // "1003 Lausanne" -> "Lausanne"; a stop's detail is often its town already.
-  const town = (p.detail ?? '').replace(/^\d{4}\s*/, '').split(',').pop()?.trim() ?? '';
+  const town = (p.detail ?? '').split(',').pop()?.trim().replace(/^\d{4}\s*/, '') ?? '';
   const label = p.kind === 'address' && p.detail ? `${p.name}, ${p.detail}` : p.name;
   return { label, town, location: { lat: p.lat, lon: p.lon }, kind, ...(p.detail ? { detail: p.detail } : {}), ...(p.modes?.length ? { modes: p.modes } : {}) };
 }

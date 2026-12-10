@@ -422,7 +422,7 @@ export interface Api {
   'POST /api/desk/people/:id/address': R<P<'id'>, never, DeskAddressBody, AddressChangeRequest>;
 
   // F0: fleet and business trips (contract/fleet.ts). Places: company places, mine, addresses.
-  'GET /api/places': R<never, { q?: string; near?: string } & Q, never, PlaceHit[]>;
+  'GET /api/places': R<never, { q?: string; near?: string; lang?: string } & Q, never, PlaceHit[]>;
   'POST /api/places': R<never, never, PlaceBody, Place>;
   'POST /api/me/places': R<never, never, PlaceBody, Place>;
 

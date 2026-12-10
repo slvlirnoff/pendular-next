@@ -77,7 +77,7 @@ export interface TripStore {
   /** Addresses for the place search (the geocoder). */
   geocode?(q: string): Promise<{ label: string; town: string; location: LatLon }[]>;
   /** Stops, addresses and places as you type, from Paths (MOTIS): asked before the geocoder. */
-  suggest?(q: string, near: LatLon | null): Promise<PlaceSuggestion[]>;
+  suggest?(q: string, near: LatLon | null, lang?: string): Promise<PlaceSuggestion[]>;
 }
 
 /** An answer the route turns into an HTTP error. */
@@ -200,7 +200,7 @@ export function tripOps(s: TripStore) {
   // Places
   // -------------------------------------------------------------------------------------------
 
-  const listPlaces = async (q: string | null | undefined, near: string | null | undefined, who: { employeeId: string } | { desk: true }): Promise<PlaceHit[]> => {
+  const listPlaces = async (q: string | null | undefined, near: string | null | undefined, who: { employeeId: string } | { desk: true }, lang?: string | null): Promise<PlaceHit[]> => {
     // An employee sees the company's places and their own; only the desk sees everyone's.
     const mine = (p: Place) => p.owner === 'company' || ('desk' in who ? true : p.owner === who.employeeId);
     const words = fold(q ?? '').split(/\s+/).filter(Boolean);
@@ -217,8 +217,10 @@ export function tripOps(s: TripStore) {
     // Paths (MOTIS) first, as in the Paths planner: stops, addresses and places as you type.
     if (s.suggest) {
       try {
-        const at = near && Number.isFinite(lat) && Number.isFinite(lon) ? { lat: lat!, lon: lon! } : null;
-        const got = (await s.suggest(text, at)).slice(0, 8);
+        // Near the point asked, else the person's site: Paths ranks what is close first.
+        const own = 'employeeId' in who ? s.employee(who.employeeId) : undefined;
+        const at = near && Number.isFinite(lat) && Number.isFinite(lon) ? { lat: lat!, lon: lon! } : own ? (s.site(own.siteId)?.location ?? null) : null;
+        const got = (await s.suggest(text, at, lang ?? undefined)).slice(0, 8);
         if (got.length) return [...hits, ...got.map((address) => ({ address }))];
       } catch {
         // Paths not reachable now: the geocoder below.

@@ -90,7 +90,7 @@ export interface ServiceOptions {
   /** F6: trips for work from the live Paths (PARKING_LIVE_API_URL); absent = recordings, else estimates. */
   businessTrips?: (q: EstimateInput) => Promise<BusinessTripFile | null>;
   /** Place search as you type from the live Paths (MOTIS): stops, addresses, places. */
-  placeSuggest?: (q: string, near: LatLon | null) => Promise<PlaceSuggestion[]>;
+  placeSuggest?: (q: string, near: LatLon | null, lang?: string) => Promise<PlaceSuggestion[]>;
 }
 
 export class Service {

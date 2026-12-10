@@ -80,7 +80,7 @@ async function run<T>(f: () => T | Promise<T>): Promise<T> {
 }
 
 export const tripRoutes: Handlers = {
-  'GET /api/places': ({ svc, who, query }) => run(() => tripOps(store(svc)).listPlaces(query.get('q'), query.get('near'), who.kind === 'employee' ? { employeeId: who.employee.id } : (svc.deskRead(who), { desk: true as const }))),
+  'GET /api/places': ({ svc, who, query }) => run(() => tripOps(store(svc)).listPlaces(query.get('q'), query.get('near'), who.kind === 'employee' ? { employeeId: who.employee.id } : (svc.deskRead(who), { desk: true as const }), query.get('lang'))),
   'POST /api/places': ({ svc, who, body }) => {
     // Company places are fleet setup (the mobility desk), not a travel decision HR may take.
     svc.deskWrite(who, 'fleet');

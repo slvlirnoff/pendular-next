@@ -11,23 +11,28 @@ describe('Place search from Paths', () => {
   it('maps Paths places: a stop keeps what calls there, an address its postcode and town', () => {
     expect(suggestionOf({ name: 'Lucens', detail: 'Lucens', kind: 'stop', lat: 46.7, lon: 6.84, modes: ['rail', 'bus'] })).toEqual({ label: 'Lucens', town: 'Lucens', location: { lat: 46.7, lon: 6.84 }, kind: 'stop', detail: 'Lucens', modes: ['rail', 'bus'] });
     expect(suggestionOf({ name: 'Rue des Greniers 2', detail: '1522 Lucens', kind: 'address', lat: 46.71, lon: 6.84 })).toMatchObject({ label: 'Rue des Greniers 2, 1522 Lucens', town: 'Lucens', kind: 'address' });
+    expect(suggestionOf({ name: 'Café de la Gare', detail: 'Place de la Gare, 1003 Lausanne', kind: 'place', lat: 46.52, lon: 6.63 }).town).toBe('Lausanne');
   });
 
   it('GET /api/places gives company places first, then what Paths suggests, near the point asked', async () => {
     const asked: unknown[] = [];
     const app = createApp(fx, {
-      placeSuggest: async (q, near) => {
-        asked.push([q, near]);
+      placeSuggest: async (q, near, lang) => {
+        asked.push([q, near, lang]);
         return [suggestionOf({ name: 'Yverdon-les-Bains', detail: 'Yverdon-les-Bains', kind: 'stop', lat: 46.78, lon: 6.64, modes: ['rail'] })];
       },
     });
-    const res = await app.request('/api/places?q=yverdon&near=46.52,6.63', { headers: { 'X-Demo-User': 'E-0001' } });
+    const res = await app.request('/api/places?q=yverdon&near=46.52,6.63&lang=de', { headers: { 'X-Demo-User': 'E-0001' } });
     const hits = (await res.json()) as any[];
     const places = hits.filter((h) => h.place);
     expect(places.some((h) => h.place.id === 'PL-yverdon-atelier-nord')).toBe(true);
     expect(hits.slice(0, places.length).every((h) => h.place)).toBe(true);
     expect(hits.at(-1).address).toMatchObject({ label: 'Yverdon-les-Bains', kind: 'stop' });
-    expect(asked).toEqual([['yverdon', { lat: 46.52, lon: 6.63 }]]);
+    expect(asked).toEqual([['yverdon', { lat: 46.52, lon: 6.63 }, 'de']]);
+    // No point asked: near the person's site.
+    await app.request('/api/places?q=gare', { headers: { 'X-Demo-User': 'E-0001' } });
+    const site = fx.company.sites.find((x) => x.id === fx.employees.employees.find((e) => e.id === 'E-0001')!.siteId)!;
+    expect(asked[1]).toEqual(['gare', site.location, undefined]);
   });
 
   it('Paths not reachable: the geocoder answers instead', async () => {

@@ -106,7 +106,7 @@ function hitIcon(h: PlaceHit): string {
  * as you type, in the Paths look (pictogram, name, the line under it). Arrows and Enter pick.
  */
 function PlaceField({ value, onPick, near }: { value: PlaceHit | null; onPick(h: PlaceHit | null): void; near?: { lat: number; lon: number } | null }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { client } = useApi();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<PlaceHit[]>([]);
@@ -117,7 +117,7 @@ function PlaceField({ value, onPick, near }: { value: PlaceHit | null; onPick(h:
     let live = true;
     setAsked(false);
     const timer = setTimeout(() => {
-      client.call('GET /api/places', { query: { ...(q ? { q } : {}), ...(near ? { near: `${near.lat},${near.lon}` } : {}) } }).then(
+      client.call('GET /api/places', { query: { ...(q ? { q } : {}), ...(near ? { near: `${near.lat},${near.lon}` } : {}), lang } }).then(
         (h) => {
           if (!live) return;
           setHits(h);
@@ -131,7 +131,7 @@ function PlaceField({ value, onPick, near }: { value: PlaceHit | null; onPick(h:
       live = false;
       clearTimeout(timer);
     };
-  }, [client, q, near?.lat, near?.lon]);
+  }, [client, q, lang, near?.lat, near?.lon]);
   const label = (h: PlaceHit) => (h.place ? `${h.place.name}, ${h.place.town}` : (h.address?.label ?? ''));
   const name = (h: PlaceHit) => (h.place ? h.place.name : h.address!.kind === 'address' ? h.address!.label.split(',')[0]! : h.address!.label);
   const detail = (h: PlaceHit) =>
@@ -167,7 +167,7 @@ function PlaceField({ value, onPick, near }: { value: PlaceHit | null; onPick(h:
           if (e.key === 'ArrowDown') {
             e.preventDefault();
             setOpen(true);
-            setActive((a) => Math.min(a + 1, hits.length - 1));
+            setActive((a) => (hits.length ? Math.min(a + 1, hits.length - 1) : 0));
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
             setActive((a) => Math.max(a - 1, 0));
@@ -445,7 +445,7 @@ function Results({ v }: { v: TripView }) {
         </div>
         {/* Feedback 10 Dec: the video call question high on the page, before the details. */}
         {video ? <VideoCard v={v} video={video} base={ptOpt?.verdict.level === 'pick' ? ptOpt : options.find((x) => x.verdict.level === 'pick')} /> : null}
-        {o ? <ModeDetail v={v} o={o} onHover={setHover} /> : null}
+        {o ? <ModeDetail key={o.id} v={v} o={o} onHover={setHover} /> : null}
         <p className="pd-k">
           {tr(v.basisText)} {policyOn ? tr(v.policyText) : null}
         </p>
@@ -504,7 +504,7 @@ function Connections({ v, rows, onHover }: { v: TripView; rows: TripConnection[]
   const { t, lang } = useI18n();
   const tr = useTr();
   // Feedback 10 Dec: no row stands out as "the policy's"; the one taken says so once chosen.
-  const chosenOut = v.trip.chosen?.mode === 'pt' ? v.trip.chosen.ptTripIds?.out : undefined;
+  const chosenOut = v.trip.chosen?.mode === 'pt' && v.trip.status !== 'cancelled' && v.trip.status !== 'draft' ? v.trip.chosen.ptTripIds?.out : undefined;
   return (
     <section className="pd-card tr-conns" aria-labelledby="tr-going">
       <div className="tr-conns-head" id="tr-going">
@@ -585,9 +585,15 @@ function ModeDetail({ v, o, onHover }: { v: TripView; o: TripOption; onHover(id:
   const choose = () => void run(async (c) => setDone(tr((await c.call('POST /api/me/trips/:id/choose', { params: { id: v.trip.id }, body: { optionId: o.id } })).done)));
   const held = v.trip.chosen?.optionId === o.id && v.trip.status !== 'cancelled' && v.trip.status !== 'draft';
   const action = off || held || v.trip.status === 'cancelled' ? null : fleet ? (
-    <a className="pd-btn pri tr-wide" href={href('trips', v.trip.id, 'car', o.categoryId ?? '')} aria-disabled={o.free === 0 || undefined}>
-      {o.mode === 'fleetBike' ? t('m.pl.bookBike') : t('m.pl.bookPool')}
-    </a>
+    o.free === 0 ? (
+      <button type="button" className="pd-btn pri tr-wide" disabled>
+        {o.mode === 'fleetBike' ? t('m.pl.bookBike') : t('m.pl.bookPool')}
+      </button>
+    ) : (
+      <a className="pd-btn pri tr-wide" href={href('trips', v.trip.id, 'car', o.categoryId ?? '')}>
+        {o.mode === 'fleetBike' ? t('m.pl.bookBike') : t('m.pl.bookPool')}
+      </a>
+    )
   ) : o.mode === 'ownCar' ? (
     <button type="button" className="pd-btn pri tr-wide" disabled={busy} onClick={choose}>
       {o.verdict.level === 'approval' ? t('m.pl.askCar') : t('m.pl.useCar')}
@@ -617,7 +623,6 @@ function ModeDetail({ v, o, onHover }: { v: TripView; o: TripOption; onHover(id:
         <span className="pd-k">{facts.join(' · ')}</span>
         {shows(o) ? <span className="pd-k">{tr(o.verdict.text)}</span> : null}
         {fleet && !off ? <span className="pd-k">{o.free ? t('m.pl.free', { n: o.free }) : t('m.pl.noneFree')}</span> : null}
-        {o.mode === 'pt' && v.pt && !held ? <span className="pd-k">{t('m.pl.pickConn')}</span> : null}
         {action}
         {done ? <p className="me-ok" role="status">{done}</p> : null}
         {error ? <p className="pd-error">{error}</p> : null}
