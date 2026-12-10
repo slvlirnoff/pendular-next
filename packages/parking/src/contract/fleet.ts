@@ -596,8 +596,14 @@ export interface FleetReport {
   destinations: { label: string; location: LatLon; trips: number }[];
   /** Permit holders who often drive to customers in their own car: a pool car case (Employees filter). */
   permitDrivers: { count: number; minTrips: number; employeeIds: EmployeeId[] };
-  /** F8: what each cost centre was charged (pool vehicles at the internal price, refunded claims). */
+  /** F8: what each cost centre was charged (pool vehicles at the internal price, refunded claims). G7: moved to Finance; the screen no longer shows it. */
   byCostCentre?: FleetCostCentreLine[];
+  /** G6: trips outside the policy in the period, and how long the desk took to answer (hours, median). */
+  approvals?: { pending: number; approved: number; refused: number; medianHours: number | null };
+  /** G6: claims in the period by where they stand. */
+  claims?: { sent: number; auto: number; waiting: number; approved: number; refused: number; refundedChf: Chf };
+  /** G6: vehicles out of service (applied blocks) in the period, with the days lost. */
+  outOfService?: { vehicleId: FleetVehicleId; label: string; days: number; reasons: string[] }[];
 }
 
 /** F8: one cost centre in the fleet report and the category 6 workbook. */

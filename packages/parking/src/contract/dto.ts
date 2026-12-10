@@ -79,6 +79,7 @@ import type {
 import type { DeskArea, DueItem, GrantPreview, GrantTerms, InboxTiles, LastContact, ThreadSummary, WaitingItem } from './daily.js';
 import type { Contact, Notification } from '../types.js';
 import type { FleetBookingView } from './fleet.js';
+import type { ObservedSplitInfo } from './climateTypes.js';
 
 // ---------------------------------------------------------------------------------------------
 // Demo identity and clock
@@ -672,7 +673,13 @@ export interface FinanceView {
   month: IsoMonth;
   lines: FinanceLine[];
   net: { month: Chf; yearToDate: Chf; budget?: Chf };
-  byCostCentre: { costCentre: string; month: Chf; yearToDate: Chf }[];
+  /**
+   * `month`/`yearToDate`: the parking net. G7: `fleet` (pool vehicles at the internal price) and
+   * `claims` (refunded travel claims) per cost centre, when the fleet or travel module is on.
+   */
+  byCostCentre: { costCentre: string; month: Chf; yearToDate: Chf; fleet?: { month: Chf; yearToDate: Chf }; claims?: { month: Chf; yearToDate: Chf } }[];
+  /** G7: totals of pool vehicle charges and refunded claims (month, year to date). */
+  mobility?: { fleet: { month: Chf; yearToDate: Chf }; claims: { month: Chf; yearToDate: Chf } };
   byMonth: { month: IsoMonth; revenue: Chf; cost: Chf }[];
   /** Holders by benefit and change over the year ("PT subsidy 210, +34"). */
   holders: { kind: string; count: number; changeYear: number }[];
@@ -795,6 +802,17 @@ export interface ModalSplitView {
   modelled: SplitPart[];
   declared: SplitPart[];
   observed?: { carSharePct: number; basis: string };
+  /**
+   * G2: observed from grants, per working day: permit not released or day booking = carAlone,
+   * carpool permit or passenger grant = carpool, PT subsidy = pt, bike subsidy = bike, else
+   * `unknown`. People, each split by their share of days (labels: MainMode or `unknown`).
+   */
+  observedSplit?: SplitPart[];
+  observedDays?: ObservedSplitInfo;
+  /** G2: what people stated outside the survey (the usual mode on their latest request). */
+  reported?: SplitPart[];
+  /** People with a stated mode, in % of the people counted. */
+  reportedPct?: number;
   /** "212 people could take PT in under 1.3x their car time but declare driving". */
   gap: { count: number; employeeIds: EmployeeId[]; sentence: Localized };
   survey: { responded: number; staff: number; bySite: { siteId: SiteId; responded: number; staff: number }[] };
