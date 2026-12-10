@@ -13,6 +13,7 @@ import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
 import { MAX_PROOF_BYTES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, toBase64, withSampleFile } from '../proofs.js';
 import type {
   AddressChangeRequest,
+  HomeAddress,
   Booking,
   ExpenseClaim,
   PtPass,
@@ -75,7 +76,7 @@ import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
-import { affectedOf, checkAddressBody, recheckAfterMove } from './addressChange.js';
+import { affectedOf, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
 import { haversineKm } from '../insights/geo.js';
 import { DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
@@ -349,6 +350,24 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
    * address go where their offer says (R2), the others are checked again from the new home (T8,
    * `recheckAfterMove`). Returns what went to the desk, as the API does.
    */
+  /** On the move date (Cyprien, 10 Dec), as the API's approveMove / applyDueMoves. */
+  const applyMove = (a: AddressChangeRequest, home: HomeAddress) => {
+    const e = empById.get(a.employeeId)!;
+    // Mock mode keeps the recorded commute figures (no network); the rules see the new point.
+    e.home = clone(home);
+    a.affects = moved(e, a.decidedBy ?? 'system');
+    a.appliedOn = today();
+    delete a.approvedHome;
+  };
+  const approveMove = (a: AddressChangeRequest, home: HomeAddress) => {
+    for (const x of addressChanges.filter((y) => y.employeeId === a.employeeId && y.id !== a.id && awaitingMove(y))) x.status = 'cancelled';
+    a.status = 'approved';
+    if (a.effectiveOn > today()) a.approvedHome = clone(home);
+    else applyMove(a, home);
+  };
+  const applyDueMoves = () => {
+    for (const a of dueMoves(addressChanges, today())) applyMove(a, a.approvedHome!);
+  };
   const moved = (e: Employee, by: string): { requestIds: string[]; grantIds: string[] } => {
     // The commute from the new home, as the API's recorded source: the nearest colleague's to the same site.
     const loc = e.home.location;
@@ -949,6 +968,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       carpool.settle();
       promoteVersions();
       settleConditions();
+      applyDueMoves();
       return { now, ran: [] };
     },
     'POST /api/demo/reset': () => {
@@ -1404,12 +1424,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       a.decidedBy = c.user ?? 'desk';
       if (why) a.reason = why;
       if (loc) a.fixedLocation = loc;
-      if (approve) {
-        const e = empById.get(a.employeeId)!;
-        // Mock mode keeps the commute figures as they are (no network); the rules see the new point.
-        e.home = { ...a.requested, ...(c.body?.address ?? {}), ...(loc ? { location: loc, quality: 'exact' as const, geocoder: 'desk' as const } : {}) };
-        a.affects = moved(e, a.decidedBy);
-      }
+      if (approve) approveMove(a, { ...a.requested, ...(c.body?.address ?? {}), ...(loc ? { location: loc, quality: 'exact' as const, geocoder: 'desk' as const } : {}) });
       return a;
     },
 
@@ -3082,10 +3097,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!loc) throw new HttpError(400, 'badRequest', 'The address has no point on the map: pick it in the search (location)');
       if (!(loc.lat >= 45.7 && loc.lat <= 47.9 && loc.lon >= 5.9 && loc.lon <= 10.6)) throw new HttpError(400, 'badRequest', 'location must be a point in Switzerland, { lat, lon }');
       for (const x of addressChanges.filter((y) => y.employeeId === e.id && y.status === 'pending')) x.status = 'cancelled';
-      const current = clone(e.home);
-      e.home = { address: c.body.address.trim(), postcode: (c.body.postcode ?? '').trim(), town: c.body.town.trim(), location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: 'desk' };
-      const a: AddressChangeRequest = { id: nid('AC'), employeeId: e.id, createdAt: now, current, requested: clone(e.home), effectiveOn: c.body.effectiveOn, status: 'approved', decidedAt: now, decidedBy: c.user!, affects: moved(e, c.user!) };
+      const home: HomeAddress = { address: c.body.address.trim(), postcode: (c.body.postcode ?? '').trim(), town: c.body.town.trim(), location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: 'desk' };
+      const a: AddressChangeRequest = { id: nid('AC'), employeeId: e.id, createdAt: now, current: clone(e.home), requested: clone(home), effectiveOn: c.body.effectiveOn, status: 'approved', decidedAt: now, decidedBy: c.user! };
       addressChanges.push(a);
+      approveMove(a, home);
       return a;
     };
   }
