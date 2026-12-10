@@ -8,6 +8,7 @@
  * mobility-plan diagnostic (scope, site access, modal split, distances, parking) with a GHG
  * Protocol Scope 3 category 7 page, then shift potential, measures and the method.
  */
+import type { ClimateView } from '../contract/climateTypes.js';
 import type { ModalSplitView, Scope3Row, SplitPart } from '../contract/dto.js';
 import {
   buildContext,
@@ -55,6 +56,35 @@ export interface ReportInput {
   parking: ParkingStats | null;
   /** Narrow the report to one site. */
   siteId?: string;
+  /** G5: business travel, pool vehicles and the travel policy (climate report); absent = commuting only. */
+  climate?: ClimateView | null;
+  /** G7: costs by cost centre, year to date (parking and costs report). */
+  costCentres?: CostCentreYear[] | null;
+}
+
+/** G7: one cost centre's year to date: parking net, pool vehicle charges, refunded claims. */
+export interface CostCentreYear {
+  costCentre: string;
+  parkingChf: number;
+  fleetChf: number;
+  claimsChf: number;
+}
+
+/**
+ * G7: cost centres of a year: parking net from the ledger (travel refunds left out, they come from
+ * the claims), pool vehicles and claims as costs (negative, like ledger costs), so the three add up.
+ */
+export function costCentreYears(parking: { costCentre: string; chf: number; kind?: string }[], fleet: { costCentre: string; fleetChf: number; claimsChf: number }[]): CostCentreYear[] {
+  const by = new Map<string, CostCentreYear>();
+  const at = (cc: string) => by.get(cc) ?? by.set(cc, { costCentre: cc, parkingChf: 0, fleetChf: 0, claimsChf: 0 }).get(cc)!;
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  for (const l of parking) if (l.kind !== 'travelRefund') at(l.costCentre).parkingChf = r2(at(l.costCentre).parkingChf + l.chf);
+  for (const l of fleet) {
+    const x = at(l.costCentre);
+    x.fleetChf = r2(x.fleetChf - l.fleetChf);
+    x.claimsChf = r2(x.claimsChf - l.claimsChf);
+  }
+  return [...by.values()].sort((a, b) => a.costCentre.localeCompare(b.costCentre));
 }
 
 export type ModeKey = Scope3Row['mode'];
@@ -87,7 +117,26 @@ export interface ReportData {
   directFactorVersion: string;
   sites: SiteFigures[];
   totals: { headcount: number; fte: number; withAddress: number; surveyed: number; extrapolated: number; spaces: number; commuters: number };
-  split: { allocated: SplitPart[]; modelled: SplitPart[]; declared: SplitPart[]; observedCarPct: number | null; observedBasis: string | null; trend: ModalSplitView['trend']; coverage: { surveyedPct: number; extrapolatedPct: number; modelledPct: number } };
+  split: {
+    allocated: SplitPart[];
+    modelled: SplitPart[];
+    declared: SplitPart[];
+    observedCarPct: number | null;
+    observedBasis: string | null;
+    /** G2: observed from grants per working day, and the usual mode stated on requests. */
+    observed: SplitPart[];
+    observedDays: number;
+    reported: SplitPart[];
+    reportedPct: number;
+    trend: ModalSplitView['trend'];
+    coverage: { surveyedPct: number; extrapolatedPct: number; modelledPct: number };
+  };
+  /** G5: survey results (latest year): response, satisfaction 1 to 5, main barriers. */
+  survey: { year: number | null; responded: number; staff: number; satisfaction: { score: number; people: number }[]; barriers: { choice: string; people: number }[] };
+  /** G5: business travel and pool vehicles (null: not given, commuting only). */
+  climate: ClimateView | null;
+  /** G7: costs by cost centre, year to date (null: not given). */
+  costCentres: CostCentreYear[] | null;
   carDriverPct: number;
   /** Distance bands of the one-way road distance, people. */
   distanceBands: { label: string; people: number }[];
@@ -139,6 +188,7 @@ export const MODE_NAMES: Record<string, string> = {
   bikeSubsidy: 'Bike subsidy',
   budget: 'Mobility budget',
   none: 'No benefit',
+  unknown: 'Unknown',
 };
 
 const ORDER: ModeKey[] = ['car', 'carpool', 'parkRail', 'pt', 'ebike', 'bike', 'walk', 'telework'];
@@ -329,9 +379,16 @@ export function buildReportData(ri: ReportInput): ReportData {
       declared,
       observedCarPct: ms.observed?.carSharePct ?? null,
       observedBasis: ms.observed?.basis ?? null,
+      observed: ms.observedSplit ?? [],
+      observedDays: ms.observedDays?.days ?? 0,
+      reported: ms.reported ?? [],
+      reportedPct: ms.reportedPct ?? 0,
       trend: ms.trend,
       coverage: ms.coverage,
     },
+    survey: surveyResults(input, surveyYear, ctx.people.length),
+    climate: ri.climate ?? null,
+    costCentres: ri.costCentres ?? null,
     carDriverPct,
     distanceBands,
     medianKm: sorted.length ? r1(sorted[Math.floor(sorted.length / 2)]!) : 0,
@@ -377,6 +434,18 @@ export function buildReportData(ri: ReportInput): ReportData {
     },
     factors: FACTOR_LABELS.map(([key, label, basis]) => ({ key, label, basis, lifecycle: r2(factorValue(key, 'lifecycle')), direct: r2(factorValue(key, 'direct')) })),
   };
+}
+
+/** G5: the latest survey's answers: how many, satisfaction, main barriers (the choices as given). */
+function surveyResults(input: InsightsInput, year: number, staff: number): ReportData['survey'] {
+  const latest = new Map<string, InsightsInput['survey'][number]>();
+  for (const a of input.survey) if (a.year === year && (!latest.has(a.employeeId) || a.submittedAt > latest.get(a.employeeId)!.submittedAt)) latest.set(a.employeeId, a);
+  const ids = new Set(input.employees.map((e) => e.id));
+  const answers = [...latest.values()].filter((a) => ids.has(a.employeeId));
+  const sat = [1, 2, 3, 4, 5].map((score) => ({ score, people: answers.filter((a) => a.satisfaction === score).length }));
+  const bar = new Map<string, number>();
+  for (const a of answers) if (a.mainBarrier?.choice) bar.set(a.mainBarrier.choice, (bar.get(a.mainBarrier.choice) ?? 0) + 1);
+  return { year: year || null, responded: answers.length, staff, satisfaction: sat, barriers: [...bar.entries()].map(([choice, people]) => ({ choice, people })).sort((a, b) => b.people - a.people) };
 }
 
 /** Swiss LV95 east and north of a site (approximate formulas of swisstopo), to place hectare cells. */

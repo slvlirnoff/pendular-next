@@ -2,7 +2,7 @@
 import { plateOn, suspendedOn } from '@pareto/parking';
 import { dayAccessRows, nudgeCorridor } from '@pareto/parking/contract';
 import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
-import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData } from '@pareto/parking/report';
+import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData, type ReportInput } from '@pareto/parking/report';
 import type { InsightsInput } from '@pareto/parking/insights';
 import type { DayPart, Employee, FinderId, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
 import { activeOn, engine } from '../domain/engine.js';
@@ -356,17 +356,10 @@ export const reportRoutes: Handlers = {
     const year = yearParam(query, Number(svc.today().slice(0, 4)));
     return scope3Workbook(reportData(svc, year, query.get('siteId') ?? undefined, false), { generatedAt: svc.now });
   },
-  'GET /api/exports/report.pdf': async ({ svc, who, query }) => {
-    svc.deskRead(who);
-    const year = yearParam(query, Number(svc.today().slice(0, 4)));
-    // Node only (pdfkit, fonts on disk): imported here so the app graph stays free of Node APIs.
-    const { renderReportPdf } = await import('@pareto/parking/report/pdf');
-    return (await renderReportPdf(reportData(svc, year, query.get('siteId') ?? undefined, true))).bytes;
-  },
 };
 
 /** The report's figures: insights plus, for the PDF, the parking year from the engine. */
-export function reportData(svc: Service, year: number, siteId: string | undefined, withParking: boolean): ReportData {
+export function reportData(svc: Service, year: number, siteId: string | undefined, withParking: boolean, extra: Pick<ReportInput, 'climate' | 'costCentres'> = {}): ReportData {
   if (siteId) svc.site(siteId);
   return buildReportData({
     insights: insightsInput(svc),
@@ -378,6 +371,7 @@ export function reportData(svc: Service, year: number, siteId: string | undefine
     today: svc.today(),
     parking: withParking ? parkingStats(svc, year, siteId) : null,
     ...(siteId ? { siteId } : {}),
+    ...extra,
   });
 }
 
