@@ -11,6 +11,7 @@
  */
 import type { LatLon, TimeWindow, Weekday } from '@pareto/engine/types';
 import type { DrivingLicence, PtPass, TravelPolicy, BusinessTripId, ClaimId, FleetBookingId } from './fleet/types.js';
+import type { CommuteRecord } from './fixtures.js';
 
 export type { LatLon, TimeWindow, Weekday };
 /** F0: fleet, business trips and claims (src/fleet/types.ts). */
@@ -341,6 +342,12 @@ export interface AddressChangeRequest {
   appliedOn?: IsoDate;
   /** The home the desk approved (its pin or address corrections included), kept until `appliedOn`. */
   approvedHome?: HomeAddress;
+  /**
+   * The commute from `approvedHome`, computed at approval (null: it could not be computed). Rounds
+   * whose first day falls on or after `effectiveOn` read the person from this home and commute
+   * (Cyprien, 10 Dec), before the clock applies the move.
+   */
+  approvedCommute?: CommuteRecord | null;
   decidedAt?: IsoDateTime;
   decidedBy?: DeskUserId;
   reason?: string;
