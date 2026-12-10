@@ -76,7 +76,7 @@ import { offerWindow } from './offerWindow.js';
 import { followingCampaign, nextYearlyPeriod, yearlyRoundName, yearlyRoundNow } from './nextRound.js';
 import type { CreateRoundBody, NextRoundView } from './dto.js';
 import type { Site } from '../types.js';
-import { anySiteOffer, hasMotorbike, isDayOffer, offerAtSite, offerCarParksAt, offerForSite, roundSite, siteOfCarPark, yearlyRoundAt } from '../sites.js';
+import { anySiteOffer, isDayOffer, offerAtSite, offerCarParksAt, offerForSite, roundSite, siteOfCarPark, yearlyRoundAt } from '../sites.js';
 import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
 import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
@@ -88,7 +88,7 @@ import { DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem, mergeConfig, newId, onboardingReview, policyProblems, roundsAfterPolicySave, profileProblems, siteOf, siteProblems, slugOf, withProfile } from './onboarding.js';
 import { carpoolOps } from './carpool.js';
-import { needsAndWishesOf, vehiclesAfter, vehiclesProblems } from './vehicles.js';
+import { motorbikePlate, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
 import { aboard, grantCrew, runCarpool, runFirstCome, isPeriodGrant, settleAll } from '../process.js';
 import { applyGrantAction, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
@@ -2119,8 +2119,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const group = company.exclusivityGroups[0]!;
       // As the API: offers of the person's site, with that site's car parks only.
       return company.offers.filter((o) => o.active && offerAtSite(o, e.siteId, company.carParks)).map((o) => offerForSite(o, e.siteId, company.carParks)).map((o): MyOffer => {
-        // As the API: the motorbike day ticket only with a motorbike declared.
-        const ok = eligible(o, e) && (o.type !== 'motorbike' || hasMotorbike(e));
+        // As the API: the motorbike day ticket is open to all, the form asks for the plate.
+        const ok = eligible(o, e);
         const status = held.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ok ? 'eligible' : 'notEligible';
         const earliest = nextWorkingDay(today());
         const givesUp = group.offerIds.includes(o.id)
@@ -2207,10 +2207,18 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (o.type === 'carpool') return carpool.askPermit(e, r);
       // As the API: the motorbike day ticket is first come in the motorbike pool.
       if (o.type === 'motorbike') {
-        const bike = (e.vehicles ?? []).find((v) => v.kind === 'motorbike');
-        if (!bike) throw new HttpError(409, 'noMotorbike', 'Declare your motorbike first (Me, Vehicles)');
+        const bike = motorbikePlate(e, typeof c.body?.plate === 'string' ? c.body.plate : undefined);
+        if (bike === 'noMotorbike') throw new HttpError(409, 'noMotorbike', 'Enter your motorbike plate');
+        if (bike === 'notAPlate') throw new HttpError(400, 'badRequest', `${c.body?.plate} is not a plate (canton and digits, e.g. VD 123456)`);
+        if (bike === 'isCar') throw new HttpError(400, 'badRequest', `${c.body?.plate} is your car: enter your motorbike plate`);
         if (!r.dates?.length) throw new HttpError(400, 'badRequest', 'dates are required');
-        const asked = { ...r, carParkId: r.carParkId ?? offerCarParksAt(o, e.siteId, company.carParks)[0]!, plate: r.plate ?? bike.plate, status: 'submitted' as const, inbox: [] };
+        if (bike.vehicles) {
+          const next = { ...e, vehicles: bike.vehicles };
+          const i = employees.findIndex((x) => x.id === e.id);
+          if (i >= 0) employees[i] = next;
+          empById.set(e.id, next);
+        }
+        const asked = { ...r, carParkId: r.carParkId ?? offerCarParksAt(o, e.siteId, company.carParks)[0]!, plate: bike.plate, status: 'submitted' as const, inbox: [] };
         state.requests.push(asked);
         const res = runFirstCome(asked, procCtx());
         state.bookings.push(...res.bookings);
@@ -2237,7 +2245,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/vehicles': (c) => me(c).vehicles ?? [],
     'PUT /api/me/vehicles': (c) => {
       const e = me(c);
-      const problems = vehiclesProblems(e, c.body);
+      const problems = vehiclesProblems(e, c.body, pendingCarRequest(state.requests, company.offers, e.id));
       if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
       const vehicles = vehiclesAfter(e, c.body);
       const next = { ...e, vehicles };

@@ -5,20 +5,28 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CarpoolProfile, Vehicle, VehicleKind } from '@pareto/parking/types';
 import { searchAddress, useI18n, useRoute, type AddressHit, TimeField } from '@pareto/parking-ui';
-import { VEHICLE_KINDS } from '@pareto/parking/contract';
+import { CAR_OFFER_TYPES, pendingCarRequest } from '@pareto/parking/contract';
 import { carsOf, drives, profileBody, profileDraft, profileMissing, seatsMaxOf, shownAs, WEEKDAYS, type ProfileDraft } from '../lib/carpool.js';
-import { emptyRow, loosesCheck, rowsOf, vehiclesBody, vehiclesMissing, type VehicleRow } from '../lib/vehicles.js';
+import { carRow, emptyRow, loosesCheck, motoRow, rowsOf, vehiclesBody, vehiclesMissing, type VehicleRow } from '../lib/vehicles.js';
 import { Chip, useAct } from '../lib/ui.js';
 import { to } from '../lib/nav.js';
 
 /** Vehicles: plate, kind, seats. The EV wish and the carpool car come from here. */
 export function VehiclesCard() {
   const res = useRoute('GET /api/me/vehicles', {});
+  const offers = useRoute('GET /api/me/offers', {});
+  const requests = useRoute('GET /api/me/requests', {});
   if (res.state !== 'ok') return null;
-  return <VehiclesForm saved={res.data} />;
+  // A car parking request still being decided keeps the car (Cyprien, 10 Dec); the API refuses it too.
+  const carOffers = offers.state === 'ok' ? offers.data.filter((m) => CAR_OFFER_TYPES.includes(m.offer.type)).map((m) => m.offer) : [];
+  const keepCar = requests.state === 'ok' && res.data.some((v) => v.kind !== 'motorbike') && pendingCarRequest(requests.data.map((x) => x.request), carOffers, requests.data[0]?.request.employeeId ?? '');
+  return <VehiclesForm saved={res.data} keepCar={keepCar} />;
 }
 
-function VehiclesForm({ saved }: { saved: Vehicle[] }) {
+/** The car kinds a car row can take (the motorbike has its own row). */
+const CAR_KINDS: VehicleKind[] = ['car', 'ev', 'phev'];
+
+function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }) {
   const { t } = useI18n();
   const [rows, setRows] = useState<VehicleRow[]>(() => rowsOf(saved));
   const [editing, setEditing] = useState(false);
@@ -28,7 +36,7 @@ function VehiclesForm({ saved }: { saved: Vehicle[] }) {
   useEffect(() => {
     if (!editing) setRows(rowsOf(saved));
   }, [saved, editing]);
-  const miss = vehiclesMissing(rows);
+  const miss = vehiclesMissing(rows, keepCar);
   const set = (i: number, p: Partial<VehicleRow>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p, ...(p.kind || p.plate ? { checked: false } : {}) } : r)));
   const save = () => {
     setTried(true);
@@ -71,39 +79,60 @@ function VehiclesForm({ saved }: { saved: Vehicle[] }) {
             save();
           }}
         >
-          {rows.map((r, i) => (
-            <fieldset key={i} className="me-stack" style={{ borderTop: i ? '1px solid var(--border)' : undefined, paddingTop: i ? 10 : 0 }}>
-              <label>
-                <span>{t('m.form.plate')}</span>
-                <input value={r.plate} placeholder="VD 123456" autoComplete="off" onChange={(e) => set(i, { plate: e.target.value })} />
-              </label>
-              <label>
-                <span>{t('m.veh.kind')}</span>
-                <select className="pd-select" value={r.kind} onChange={(e) => set(i, { kind: e.target.value as VehicleKind })}>
-                  {VEHICLE_KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {t(`m.veh.kind.${k}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {r.kind !== 'motorbike' ? (
+          {rows.map((r, i) => {
+            const moto = r.kind === 'motorbike';
+            const locked = !moto && keepCar;
+            return (
+              <fieldset key={i} className="me-veh-row">
                 <label>
-                  <span>{t('m.veh.seats')}</span>
-                  <input type="number" min={1} max={9} value={r.seats} placeholder="5" onChange={(e) => set(i, { seats: e.target.value })} />
+                  <span>{moto ? t('m.veh.moto') : t('m.veh.kind')}</span>
+                  {moto ? null : (
+                    <select className="pd-select" value={r.kind} onChange={(e) => set(i, { kind: e.target.value as VehicleKind })}>
+                      {CAR_KINDS.map((k) => (
+                        <option key={k} value={k}>
+                          {t(`m.veh.kind.${k}`)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </label>
-              ) : null}
-              {loosesCheck(r, saved) ? <small className="pd-k">{t('m.veh.recheck')}</small> : null}
-              <button type="button" className="pd-btn" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
-                {t('m.form.remove')}
+                <label>
+                  <span>{t('m.form.plate')}</span>
+                  <input value={r.plate} placeholder="VD 123456" autoComplete="off" onChange={(e) => set(i, { plate: e.target.value })} />
+                </label>
+                {!moto ? (
+                  <label className="me-veh-seats">
+                    <span>{t('m.veh.seats')}</span>
+                    <input type="number" min={1} max={9} value={r.seats} placeholder="5" onChange={(e) => set(i, { seats: e.target.value })} />
+                  </label>
+                ) : (
+                  <span />
+                )}
+                {locked ? (
+                  <span />
+                ) : (
+                  <button type="button" className="pd-btn me-veh-x" title={t('m.form.remove')} aria-label={t('m.form.remove')} onClick={() => setRows(rows.filter((_, j) => j !== i))} data-testid="veh-remove">
+                    ×
+                  </button>
+                )}
+                {loosesCheck(r, saved) ? <small className="pd-k me-veh-note">{t('m.veh.recheck')}</small> : null}
+                {locked ? <small className="pd-k me-veh-note">{t('m.veh.keepCar')}</small> : null}
+              </fieldset>
+            );
+          })}
+          <div className="me-row">
+            {carRow(rows) < 0 ? (
+              <button type="button" className="pd-btn" onClick={() => setRows([emptyRow('car'), ...rows])}>
+                {t('m.veh.addCar')}
               </button>
-            </fieldset>
-          ))}
-          {rows.length < 4 ? (
-            <button type="button" className="pd-btn" onClick={() => setRows([...rows, emptyRow()])}>
-              {t('m.veh.add')}
-            </button>
-          ) : null}
+            ) : null}
+            {motoRow(rows) < 0 ? (
+              <button type="button" className="pd-btn" onClick={() => setRows([...rows, emptyRow('motorbike')])}>
+                {t('m.veh.addMoto')}
+              </button>
+            ) : null}
+          </div>
+          <small className="pd-k">{t('m.veh.one')}</small>
           <small className="pd-k">{t('m.veh.help')}</small>
           {tried && miss.length ? (
             <ul className="me-ul pd-error" role="alert">
