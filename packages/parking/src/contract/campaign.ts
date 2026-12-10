@@ -28,6 +28,7 @@ import type {
   RoundCampaign,
 } from '../types.js';
 import type { CampaignPreview, CampaignView, NotAskedSummary } from './daily.js';
+import type { FirstDays, RoundDatesView, YearlyAsk } from './dto.js';
 import { addDays } from '../engine/dates.js';
 import { fillCampaign, longDate, NOTIFY_LANGS, type News } from './notify.js';
 
@@ -390,4 +391,52 @@ export function movedClose(round: Round, campaign: RoundCampaign): { closesAt: s
   if (round.status === 'published') return { problem: 'The round is published: its close date stays' };
   if (dateOf(round.opensAt) > close.on) return { problem: `Requests open on ${dateOf(round.opensAt)}: close on that day or later` };
   return { closesAt: `${close.on}${round.closesAt.slice(10)}` };
+}
+
+/** B1 (QW4): a round's dates as a person sees them on a request: results on the campaign's results day. */
+export function roundDatesOf(round: Round): RoundDatesView {
+  const results = campaignOf(round).dates.find((d) => d.step === 'results')?.on ?? dateOf(round.runsAt);
+  return { id: round.id, name: round.name, status: round.status, opensAt: round.opensAt, closesAt: round.closesAt, runsAt: round.runsAt, resultsOn: results };
+}
+
+/**
+ * B1 (QW4): the Today card of a person's open yearly request (the newest one), or undefined.
+ * Waiting for its round, waiting for a round to exist, late, or on the waitlist (with its place).
+ */
+export function yearlyAskOf(requests: readonly ParkingRequest[], offers: readonly Pick<Offer, 'id' | 'name' | 'type' | 'process'>[], rounds: readonly Round[]): YearlyAsk | undefined {
+  const byId = new Map(offers.map((o) => [o.id, o]));
+  const open = requests
+    .filter((r) => byId.get(r.offerId)?.process === 'tieredRound' && byId.get(r.offerId)?.type !== 'occasional' && !r.dates?.length && (r.status === 'submitted' || r.status === 'needsCheck' || r.status === 'waitlisted'))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  if (!open) return undefined;
+  const o = byId.get(open.offerId)!;
+  const round = open.roundId ? rounds.find((x) => x.id === open.roundId) : undefined;
+  const base = { requestId: open.id, offer: { id: o.id, name: o.name }, ...(round ? { round: roundDatesOf(round) } : {}) };
+  if (open.status === 'waitlisted') return { ...base, state: 'waitlisted', ...(open.placement && !open.placement.granted ? { position: open.placement.rank } : {}) };
+  if (!round) return { ...base, state: 'noRound' };
+  if (open.late || Date.parse(open.createdAt) > Date.parse(round.closesAt)) return { ...base, state: 'late' };
+  return { ...base, state: 'round' };
+}
+
+/**
+ * B1 (QW4): the first-days card of a new joiner: from two weeks before their first day to two
+ * weeks after it, while they have no space of their own. Names the day offer to book on those
+ * days and their yearly request, if any.
+ */
+export function firstDaysOf(x: {
+  employment?: { from?: IsoDate } | undefined;
+  today: IsoDate;
+  hasSpace: boolean;
+  dayOffer?: Pick<Offer, 'id' | 'name' | 'process' | 'price'>;
+  yearlyRequestId?: string;
+}): FirstDays | undefined {
+  const from = x.employment?.from;
+  if (!from || x.hasSpace) return undefined;
+  if (from < addDays(x.today, -14) || from > addDays(x.today, 14)) return undefined;
+  const o = x.dayOffer;
+  return {
+    from,
+    ...(o ? { dayOffer: { id: o.id, name: o.name, priceChf: o.price?.chf ?? null, firstCome: o.process !== 'tieredRound' } } : {}),
+    ...(x.yearlyRequestId ? { yearlyRequestId: x.yearlyRequestId } : {}),
+  };
 }

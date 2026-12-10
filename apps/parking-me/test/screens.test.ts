@@ -66,7 +66,11 @@ describe('E4 book and release', () => {
     expect(dayCell(day('mySpace', 'past', '2026-12-08'), 'release', '2026-12-09', false).pickable).toBe(false);
     expect(dayCell(day('none'), 'book', '2026-12-09', false)).toMatchObject({ look: 'free', tag: { key: 'm.cal.left', params: { n: 3 } } });
     expect(dayCell(day('none', 'waitlist'), 'book', '2026-12-09', false).look).toBe('waitlist');
-    expect(dayCell(day('none', 'free', '2026-12-09'), 'book', '2026-12-09', false).pickable).toBe(false);
+    // B1 (Y14): today is bookable while the API says so; once past, "round ran" only when a round did.
+    expect(dayCell(day('none', 'free', '2026-12-09'), 'book', '2026-12-09', false).pickable).toBe(true);
+    expect(dayCell(day('none', 'past', '2026-12-09'), 'book', '2026-12-09', false)).toMatchObject({ pickable: false, tag: { key: 'm.cal.past' } });
+    expect(dayCell({ ...day('none', 'past', '2026-12-09'), book: { state: 'past', left: 0, roundRan: true } }, 'book', '2026-12-09', false).tag.key).toBe('m.cal.roundRan');
+    expect(dayCell(day('mySpace', 'past', '2026-12-09'), 'release', '2026-12-09', false).pickable).toBe(true);
     expect(dayCell(day('none', 'closed', '2026-12-12'), 'book', '2026-12-09', false).look).toBe('closed');
   });
 

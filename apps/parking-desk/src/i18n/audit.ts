@@ -3,6 +3,8 @@ import type { Dicts } from '@pareto/parking-ui';
 /** A4: the audit log (A20), the person Audit tab and the items' audit trail. */
 export const AUDIT: Dicts = {
   fr: {
+    'd.lock.open': 'Paramètres ouverts', 'd.lock.frozen': 'Paramètres figés', 'd.lock.since': 'depuis le {when}, par {by}', 'd.lock.firstSetup': 'première mise en place', 'd.lock.openNote': 'les changements reprennent ce motif', 'd.lock.frozenNote': 'chaque changement demande un motif', 'd.lock.freeze': 'Figer', 'd.lock.openFor': 'Ouvrir pour modifier',
+    'd.reason.title': 'Motif du changement', 'd.reason.note': 'Ce changement est inscrit au journal d’audit avec son motif.', 'd.reason.label': 'Motif', 'd.reason.ph': 'p. ex. « Demande de la direction RH du 9.12 »', 'd.reason.cancel': 'Annuler', 'd.reason.go': 'Enregistrer',
     'd.nav.audit': 'Journal d’audit',
     'd.audit.title': 'Journal d’audit',
     'd.audit.sub': '{n} lignes · plus récentes d’abord',
@@ -41,6 +43,8 @@ export const AUDIT: Dicts = {
     'd.audit.w.desk.people': 'fiche personne', 'd.audit.w.me': 'app de l’employé·e', 'd.audit.w.requests': 'demande', 'd.audit.w.audit': 'journal d’audit',
   },
   en: {
+    'd.lock.open': 'Settings open', 'd.lock.frozen': 'Settings frozen', 'd.lock.since': 'since {when}, by {by}', 'd.lock.firstSetup': 'first setup', 'd.lock.openNote': 'changes carry this reason', 'd.lock.frozenNote': 'each change asks for a reason', 'd.lock.freeze': 'Freeze', 'd.lock.openFor': 'Open for changes',
+    'd.reason.title': 'Reason for the change', 'd.reason.note': 'This change is written to the audit log with its reason.', 'd.reason.label': 'Reason', 'd.reason.ph': 'e.g. "Asked by HR management on 09.12"', 'd.reason.cancel': 'Cancel', 'd.reason.go': 'Save',
     'd.nav.audit': 'Audit log',
     'd.audit.title': 'Audit log',
     'd.audit.sub': '{n} lines · newest first',
@@ -79,6 +83,8 @@ export const AUDIT: Dicts = {
     'd.audit.w.desk.people': 'person page', 'd.audit.w.me': 'employee app', 'd.audit.w.requests': 'request', 'd.audit.w.audit': 'audit log',
   },
   de: {
+    'd.lock.open': 'Einstellungen offen', 'd.lock.frozen': 'Einstellungen eingefroren', 'd.lock.since': 'seit {when}, von {by}', 'd.lock.firstSetup': 'Ersteinrichtung', 'd.lock.openNote': 'Änderungen übernehmen diesen Grund', 'd.lock.frozenNote': 'jede Änderung verlangt einen Grund', 'd.lock.freeze': 'Einfrieren', 'd.lock.openFor': 'Für Änderungen öffnen',
+    'd.reason.title': 'Grund der Änderung', 'd.reason.note': 'Diese Änderung wird mit ihrem Grund im Audit-Protokoll erfasst.', 'd.reason.label': 'Grund', 'd.reason.ph': 'z. B. «Auftrag der HR-Leitung vom 09.12.»', 'd.reason.cancel': 'Abbrechen', 'd.reason.go': 'Speichern',
     'd.nav.audit': 'Audit-Protokoll',
     'd.audit.title': 'Audit-Protokoll',
     'd.audit.sub': '{n} Zeilen · neueste zuerst',
@@ -117,6 +123,8 @@ export const AUDIT: Dicts = {
     'd.audit.w.desk.people': 'Personenseite', 'd.audit.w.me': 'App der Person', 'd.audit.w.requests': 'Antrag', 'd.audit.w.audit': 'Audit-Protokoll',
   },
   it: {
+    'd.lock.open': 'Impostazioni aperte', 'd.lock.frozen': 'Impostazioni bloccate', 'd.lock.since': 'dal {when}, da {by}', 'd.lock.firstSetup': 'prima configurazione', 'd.lock.openNote': 'le modifiche riprendono questo motivo', 'd.lock.frozenNote': 'ogni modifica chiede un motivo', 'd.lock.freeze': 'Blocca', 'd.lock.openFor': 'Apri per modificare',
+    'd.reason.title': 'Motivo della modifica', 'd.reason.note': 'Questa modifica è registrata nel registro di audit con il suo motivo.', 'd.reason.label': 'Motivo', 'd.reason.ph': 'p. es. «Richiesta della direzione HR del 09.12»', 'd.reason.cancel': 'Annulla', 'd.reason.go': 'Salva',
     'd.nav.audit': 'Registro di audit',
     'd.audit.title': 'Registro di audit',
     'd.audit.sub': '{n} righe · dalle più recenti',

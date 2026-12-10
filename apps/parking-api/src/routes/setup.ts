@@ -8,7 +8,7 @@ import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
 import { applyDueMoves } from '../domain/address.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
-import { slotListProblems, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
+import { slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
 import { accessOf, idProblem, payrollAfterRename, renamedOfferId, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
 
@@ -202,7 +202,10 @@ export const setupRoutes: Handlers = {
       if (bad) badRequest(bad);
       id = body.id;
     }
-    const saved = svc.db.put('offers', checkOffer(svc, body, id));
+    // B1 (Y14): a tier-based occasional offer comes with a daily policy (the company's, else a starter one).
+    const d = withDailyPolicy(checkOffer(svc, body, id), svc.db.all('roundPolicies'));
+    if (d.add) svc.db.put('roundPolicies', d.add);
+    const saved = svc.db.put('offers', d.offer);
     // Cyprien 10 Dec: an offer decided by rounds gets its next round as soon as it has a policy.
     ensureYearlyRounds(svc);
     return saved;
@@ -211,7 +214,8 @@ export const setupRoutes: Handlers = {
     const by = svc.deskWrite(who);
     const cur = svc.offer(params.id);
     // T7: an offer with requests keeps its terms; only texts and open/closed change in place.
-    const next: Offer = { ...checkOffer(svc, body, params.id), ...(cur.version ? { version: cur.version } : {}), ...(cur.validFrom ? { validFrom: cur.validFrom } : {}) };
+    const daily = withDailyPolicy({ ...checkOffer(svc, body, params.id), ...(cur.version ? { version: cur.version } : {}), ...(cur.validFrom ? { validFrom: cur.validFrom } : {}) } as Offer, svc.db.all('roundPolicies'));
+    const next: Offer = daily.offer;
     const used = svc.db.all('requests').some((r) => r.offerId === cur.id);
     const res = editInPlace(cur, svc.db.all('offerVersions'), next, used, { now: svc.now, by });
     if (res.blocked.length) conflict('versionNeeded', `This offer has requests: ${res.blocked.join(', ')} can only change in a new version (POST /api/offers/${cur.id}/versions)`);
@@ -232,6 +236,7 @@ export const setupRoutes: Handlers = {
         svc.db.touchMeta();
       }
     }
+    if (daily.add) svc.db.put('roundPolicies', daily.add);
     const saved = svc.db.put('offers', next);
     ensureYearlyRounds(svc);
     return saved;

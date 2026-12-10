@@ -34,9 +34,9 @@ describe('nextYearlyPeriod', () => {
     expect(n.late).toBe(false);
   });
 
-  it('a first round set up in December opens today and starts a week after its run', () => {
+  it('a first round set up in December opens today, runs late and still covers 1 January (B1, Y13)', () => {
     const n = nextYearlyPeriod({ offer: offer(cal), siteId: 's1', rounds: [], carParks: parks, today: '2026-12-10' });
-    expect(n).toMatchObject({ opensOn: '2026-12-10', closesOn: '2026-12-31', runsOn: '2027-01-03', covers: { from: '2027-01-10', to: '2027-12-31' }, late: true, label: '2027' });
+    expect(n).toMatchObject({ opensOn: '2026-12-10', closesOn: '2026-12-31', runsOn: '2027-01-03', covers: { from: '2027-01-01', to: '2027-12-31' }, late: true, label: '2027' });
   });
 
   it('without calendar dates: 1-31 October, run 15 November for a calendar year', () => {

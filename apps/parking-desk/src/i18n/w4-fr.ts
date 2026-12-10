@@ -57,7 +57,7 @@ export const FR: Dict = {
   'd.rounds.spaces': 'Places', 'd.rounds.requests': 'Demandes', 'd.rounds.granted': 'Accordées', 'd.rounds.waitlisted': 'En attente',
   'd.kind.yearly': 'Annuel', 'd.kind.monthly': 'Mensuel', 'd.kind.daily': 'Quotidien',
   'd.roundStatus.open': 'Ouvert', 'd.roundStatus.closed': 'Fermé', 'd.roundStatus.simulated': 'Brouillon, non publié', 'd.roundStatus.published': 'Publié',
-  'd.rounds.headline': '{n, plural, one {# demande} other {# demandes}} · lancé le {ran} · début {from}', 'd.rounds.simShown': 'Simulation affichée, non enregistrée', 
+  'd.rounds.headlineRuns': '{n, plural, one {# demande} other {# demandes}} · lancement le {runs} · début {from}', 'd.rounds.headline': '{n, plural, one {# demande} other {# demandes}} · lancé le {ran} · début {from}', 'd.rounds.simShown': 'Simulation affichée, non enregistrée', 
   'd.rounds.simulate': 'Simuler', 'd.rounds.publish': 'Publier les résultats',
   'd.rounds.publishYes': 'Publier et informer ({n, plural, one {# accordé} other {# accordés}})', 'd.rounds.more': 'et {n} de plus',
   'd.rounds.noResult': 'Ce tour n’a pas encore tourné. Simulez pour voir qui aurait une place.', 'd.rounds.editTiers': 'Modifier les paliers', 'd.rounds.simTiers': 'Simuler avec ces paliers', 'd.rounds.saveTiers': 'Enregistrer les paliers',
