@@ -1,5 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
-import { homeNews } from '@pareto/parking/contract';
+import { homeNews, plateKey } from '@pareto/parking/contract';
 import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
 import type { BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Localized, Booking, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
@@ -268,6 +268,14 @@ function visitorName(v: unknown): string {
   return v.trim();
 }
 
+/** A visitor's plate, optional: trimmed, upper case. */
+function visitorPlate(v: unknown): string | undefined {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (typeof v !== 'string' || !plateKey(v)) return badRequest('The plate has letters and numbers, e.g. VD 123 456');
+  if (v.length > 20) badRequest('The plate is at most 20 characters');
+  return v.trim().toUpperCase();
+}
+
 export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, act?: Acting): ParkingRequest {
   const offer = svc.offer(b.offerId);
   if (!offer.active) conflict('inactive', 'This offer is closed');
@@ -398,10 +406,10 @@ function deskDecides(failing: Localized[]): Localized {
   return L(`Made by the desk, the desk decides it. Not met: ${list('en')}.`, `Faite par le guichet, le guichet la décide. Non rempli : ${list('fr')}.`, `Vom Schalter erfasst, der Schalter entscheidet. Nicht erfüllt: ${list('de')}.`, `Fatta dallo sportello, decide lo sportello. Non soddisfatto: ${list('it')}.`);
 }
 
-function visitorRequest(svc: Service, e: Employee, offer: Offer, b: { carParkId: string; dates: IsoDate[]; slot: SlotPick; visitor: string }, act?: Acting): { request: ParkingRequest; bookings: Booking[] } {
+function visitorRequest(svc: Service, e: Employee, offer: Offer, b: { carParkId: string; dates: IsoDate[]; slot: SlotPick; visitor: string; plate?: string }, act?: Acting): { request: ParkingRequest; bookings: Booking[] } {
   const r = newRequest(svc, e, offer, { offerId: offer.id, dates: b.dates, ...b.slot, carParkId: b.carParkId }, act);
   const res = engine.runFirstCome(r, svc.ctx([r]));
-  const bookings = res.bookings.map((x) => ({ ...x, visitor: b.visitor }));
+  const bookings = res.bookings.map((x) => ({ ...x, visitor: b.visitor, ...(b.plate ? { plate: b.plate } : {}) }));
   const request = svc.apply({ ...res, bookings });
   return { request, bookings: bookings.map((x) => svc.db.get('bookings', x.id)!) };
 }
@@ -466,7 +474,9 @@ export function bookFor(svc: Service, e: Employee, body: BookBody, act?: Acting)
     const visitor = visitorName(body.visitor);
     const offer = svc.db.all('offers').find((o) => o.type === 'visitor' && o.active) ?? notFound('visitor offer');
     if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Visitor spaces are not offered at ${body.carParkId}`);
-    return visitorRequest(svc, e, offer, { carParkId: body.carParkId, dates, slot: pickSlot(svc, e, offer, body.carParkId, body), visitor }, act).bookings;
+    // Cyprien 10 Dec: a visitor booking carries the car's plate (on the gate list and the plate lookup).
+    const plate = visitorPlate(body.plate);
+    return visitorRequest(svc, e, offer, { carParkId: body.carParkId, dates, slot: pickSlot(svc, e, offer, body.carParkId, body), visitor, ...(plate ? { plate } : {}) }, act).bookings;
   }
   const offer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active) ?? notFound('occasional offer');
   if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Occasional days are not offered at ${body.carParkId}`);

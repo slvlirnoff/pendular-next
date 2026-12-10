@@ -148,7 +148,7 @@ import type {
   OnboardingView,
   SiteInput,
 } from './dto.js';
-import type { Closure, Contact, DeskUser, Incident, OutboxEmail, RoundCampaign } from '../types.js';
+import type { Closure, Contact, DayAccess, DeskUser, Incident, OutboxEmail, RoundCampaign } from '../types.js';
 import type {
   CampaignRemindBody,
   CampaignRemindResult,
@@ -164,6 +164,7 @@ import type {
   GrantActionResult,
   GrantDetail,
   IncidentBody,
+  DayAccessBody,
   LifeEventOption,
   MySettings,
   NotificationList,
@@ -403,6 +404,8 @@ export interface Api {
   'GET /api/reception/today': R<never, { carParkId: string; date?: IsoDate }, never, ReceptionList>;
   'GET /api/reception/incidents': R<never, { carParkId?: string; date?: IsoDate } & Q, never, Incident[]>;
   'POST /api/reception/incidents': R<never, never, IncidentBody, Incident>;
+  'POST /api/reception/access': R<never, never, DayAccessBody, DayAccess>;
+  'DELETE /api/reception/access/:id': R<P<'id'>, never, never, DayAccess>;
 
   // D0 / P9: life events and the desk thread (M10, screen E7)
   'GET /api/me/life-events': R<never, never, never, LifeEventOption[]>;
@@ -640,6 +643,8 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/reception/today', ['A14'], "Today's gate list for one car park, visitors included"),
   route('GET /api/reception/incidents', ['A14', 'A13'], 'Incidents logged at a car park'),
   route('POST /api/reception/incidents', ['A14'], 'Log an incident (a car blocking the exit…); joins the person history'),
+  route('POST /api/reception/access', ['A14'], "Add a plate to today's access (a visitor, another car); on the gate list today"),
+  route('DELETE /api/reception/access/:id', ['A14'], 'Remove a plate reception added today'),
   route('GET /api/me/life-events', ['E1', 'E7'], '"Something changed?": moving, new car, temporary need, long leave, carpool'),
   route('POST /api/me/suspensions', ['E7', 'E5'], 'Ask to suspend a grant for a long leave; the desk decides'),
   route('GET /api/me/desk-thread', ['E7'], 'My general thread with the desk'),

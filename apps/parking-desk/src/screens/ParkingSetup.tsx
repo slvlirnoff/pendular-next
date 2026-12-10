@@ -39,6 +39,7 @@ function SetupBody({ c, saved, setSaved }: { c: CompanySetup; saved: string | nu
   const readOnly = useReadOnly();
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
+  const [showMap, setShowMap] = useState(false);
   const edit = (id: string | 'new' | null) => {
     setEditing(id);
     setSaved(null);
@@ -54,32 +55,38 @@ function SetupBody({ c, saved, setSaved }: { c: CompanySetup; saved: string | nu
   );
   return (
     <>
-      <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <ScreenHead id="A4" title={t('d.setup.title')} sub={t('d.setup.sub', { sites: c.sites.length, parks: c.carParks.length, spaces: total })} />
-        {readOnly ? (
-          <span className="pd-k">{t('d.ro.setup')}</span>
-        ) : (
-          <button type="button" className="pd-btn pri" onClick={() => edit('new')}>
-            {t('d.setup.add')}
-          </button>
-        )}
-      </header>
-      <div className="dk-split">
-        <div style={{ flex: '1 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <CarParkMap points={points} selected={selected} onPick={(id) => {
+      <ScreenHead
+        id="A4"
+        title={t('d.setup.title')}
+        sub={t('d.setup.sub', { sites: c.sites.length, parks: c.carParks.length, spaces: total })}
+        actions={
+          <>
+            <button type="button" className="pd-btn" aria-pressed={showMap} onClick={() => setShowMap((v) => !v)}>
+              {showMap ? t('d.b4.setup.hideMap') : t('d.b4.setup.map')}
+            </button>
+            {readOnly ? (
+              <span className="pd-k">{t('d.ro.setup')}</span>
+            ) : (
+              <button type="button" className="pd-btn pri" onClick={() => edit('new')}>
+                {t('d.setup.add')}
+              </button>
+            )}
+          </>
+        }
+      />
+      {/* N4a: the map is a toggle; car park cards take the full width (pools table carries the colours). */}
+      {showMap ? (
+        <CarParkMap
+          points={points}
+          selected={selected}
+          onPick={(id) => {
             setSelected(id);
             document.getElementById(`cp-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          }} height={420} />
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }} aria-label={t('d.setup.legend')}>
-            {POOL_ORDER.map((p) => (
-              <span key={p} className="pd-k" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <span className="dk-swatch" style={{ background: POOL_COLOUR[p] }} />
-                {t(`d.pool.${p}`)}
-              </span>
-            ))}
-          </div>
-        </div>
-        <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          }}
+          height={360}
+        />
+      ) : null}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {saved ? (
             <p className="dk-note dk-ok" role="status">
               {t('d.setup.saved', { name: saved })}
@@ -93,7 +100,6 @@ function SetupBody({ c, saved, setSaved }: { c: CompanySetup; saved: string | nu
               <CarParkCard key={p.id} c={c} park={p} selected={selected === p.id} onSelect={() => setSelected(p.id)} onEdit={readOnly ? undefined : () => edit(p.id)} />
             ),
           )}
-        </div>
       </div>
     </>
   );
@@ -101,6 +107,7 @@ function SetupBody({ c, saved, setSaved }: { c: CompanySetup; saved: string | nu
 
 function CarParkCard({ c, park, selected, onSelect, onEdit }: { c: CompanySetup; park: CarPark; selected: boolean; onSelect(): void; onEdit?: () => void }) {
   const { t, lang } = useI18n();
+  const [adding, setAdding] = useState(false);
   const pools = c.pools.filter((p) => p.carParkId === park.id).sort((a, b) => POOL_ORDER.indexOf(a.category) - POOL_ORDER.indexOf(b.category));
   const site = c.sites.find((s) => s.id === park.siteId);
   const hours = park.accessHours === '24h' ? t('d.setup.h24') : t('d.setup.hours', { from: park.accessHours.from, to: park.accessHours.to });
@@ -120,9 +127,14 @@ function CarParkCard({ c, park, selected, onSelect, onEdit }: { c: CompanySetup;
           </span>
           <b>{t('d.setup.spacesN', { n: fmtNum(park.totalSpaces, lang) })}</b>
           {onEdit ? (
-            <button type="button" className="pd-btn" onClick={onEdit}>
-              {t('d.edit')}
-            </button>
+            <>
+              <button type="button" className="pd-btn" onClick={(e) => { e.stopPropagation(); setAdding(true); }} disabled={adding}>
+                {t('d.cl.add')}
+              </button>
+              <button type="button" className="pd-btn" onClick={onEdit}>
+                {t('d.edit')}
+              </button>
+            </>
           ) : null}
         </span>
       </div>
@@ -131,18 +143,10 @@ function CarParkCard({ c, park, selected, onSelect, onEdit }: { c: CompanySetup;
           <span key={p.id} style={{ width: `${(p.spaces / Math.max(1, park.totalSpaces)) * 100}%`, background: POOL_COLOUR[p.category] }} />
         ))}
       </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-        {pools.map((p) => (
-          <span key={p.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <span className="dk-swatch" style={{ background: POOL_COLOUR[p.category] }} />
-            {t(`d.pool.${p.category}`)} <b>{p.spaces}</b>
-          </span>
-        ))}
-      </div>
       <PoolFeatures pools={pools} />
       {inPools !== park.totalSpaces ? <span className="pd-error">{t('d.setup.mismatch', { a: inPools, b: park.totalSpaces })}</span> : null}
       {park.notes ? <div className="pd-k">{park.notes}</div> : null}
-      <ClosuresPanel c={c} park={park} readOnly={!onEdit} />
+      <ClosuresPanel c={c} park={park} readOnly={!onEdit} adding={adding} onAdding={setAdding} />
     </section>
   );
 }

@@ -1,0 +1,18 @@
+/* B4 (round 4): desk parking and settings screens. Imported by the screens that use it. */
+.dk-fold > summary { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; cursor: pointer; list-style: none; }
+.dk-fold > summary::-webkit-details-marker { display: none; }
+.dk-fold > summary::before { content: '▸'; color: var(--text-muted); font-size: 12px; }
+.dk-fold[open] > summary::before { content: '▾'; }
+.dk-fold > summary h2 { margin: 0; }
+.dk-fold[open] { display: flex; flex-direction: column; gap: 10px; }
+.dk-pooltable td, .dk-pooltable th { vertical-align: top; }
+.dk-pooltable .pd-k { font-size: 12px; }
+.dk-offer-line { font-size: 15px; line-height: 1.45; margin: 0; }
+.dk-cp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.dk-cp-actions { display: flex; gap: 8px; align-items: center; }
+.dk-values th[scope='row'] { text-align: left; font-weight: 500; width: 36%; }
+.dk-sticky-gap { height: 4px; }
+.dk-grid4 { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 14px; }
+/* Occupancy grid: day headers and totals centred like the cells (Cyprien 10 Dec). */
+.rp-heat th.rp-day, .rp-heat tr.rp-total td.rp-day { text-align: center; }
+.rp-heat .rp-cap { font-size: 10px; opacity: 0.75; margin-left: 1px; }

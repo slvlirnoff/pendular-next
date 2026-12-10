@@ -1132,6 +1132,8 @@ export interface Booking {
   employeeId: EmployeeId;
   /** Visitor bookings: the host is `employeeId`, the visitor's name here. */
   visitor?: string;
+  /** The car's plate: a visitor's car (Cyprien 10 Dec), or another car than the employee's own. */
+  plate?: string;
   carParkId: CarParkId;
   poolId?: PoolId;
   date: IsoDate;
@@ -1153,6 +1155,25 @@ export interface Booking {
   offerVersion?: number;
   /** D0 (P2): booked by the desk for the person (or their visitor). */
   madeBy?: MadeByDesk;
+}
+
+/**
+ * A plate reception added to a day's access (Cyprien 10 Dec): a visitor without a booking, or an
+ * employee in another car. On the gate list and the plate lookup for that day only.
+ */
+export interface DayAccess {
+  id: string;
+  carParkId: CarParkId;
+  date: IsoDate;
+  plate: string;
+  /** Who drives in: a visitor's name, or the employee's name. */
+  name: string;
+  /** The employee it is for (their other car), or the host of a visitor. */
+  employeeId?: EmployeeId;
+  note?: string;
+  /** The desk user who added it, and when. */
+  by: string;
+  at: IsoDateTime;
 }
 
 export interface Release {

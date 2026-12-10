@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind } from '@pareto/parking';
 import { IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges } from '@pareto/parking';
 import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
-import { href, LANGS, ScreenHead, Show, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
+import { href, LANGS, ScreenHead, Show, StickyActions, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
+import './parking.css';
 import { RulesBuilder } from '../components/RulesBuilder.js';
 import { useAction, useCompany, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtDate, fmtNum } from '../lib/format.js';
@@ -136,7 +137,8 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
   const save = async () => {
     const { id, ...body } = o;
     if (id && usage.r > 0 && !inPlaceOnly(changes)) {
-      setAsking(formatToday());
+      // U8: the first day of the new version has no default; the desk picks it.
+      setAsking('');
       return;
     }
     const textOnly = !!id && usage.r > 0 && changes.some((c) => TEXT_FIELDS.includes(c));
@@ -146,10 +148,15 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
       if (!id) location.hash = href('offers', r.id);
     }
   };
+  // U8 (Q1): a price change may also apply to current holders, from a date (they are told).
+  const [holders, setHolders] = useState(false);
+  const [holdersFrom, setHoldersFrom] = useState('');
+  const priceChanged = changes.includes('price');
+  const permit = o.type === 'yearlyPermit' || o.type === 'monthlyPermit';
   const saveVersion = async (validFrom: string) => {
     const { id, ...body } = o;
     if (!id) return;
-    const r = await run('POST /api/offers/:id/versions', { params: { id }, body: { ...body, validFrom } });
+    const r = await run('POST /api/offers/:id/versions', { params: { id }, body: { ...body, validFrom, ...(holders && priceChanged && permit && holdersFrom ? { holders: { from: holdersFrom } } : {}) } });
     if (r) {
       setAsking(null);
       // A version waiting for its date: the editor shows the version in force again.
@@ -177,6 +184,10 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               {t('d.offers.active')}
             </label>
           </div>
+          {/* U8: who can ask, for what, and who decides, in one sentence. */}
+          <p className="dk-offer-line" data-testid="offer-line">
+            {offerLine(o, count, company?.sites ?? [], group ? l(group.name) : null, parks, t, lang)}
+          </p>
           <div className="dk-grid2">
             <label className="dk-field">
               <span className="pd-k">{t('d.offers.type')}</span>
@@ -221,6 +232,26 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                 ))}
               </span>
             </div>
+            <div className="dk-field" style={{ gridColumn: '1 / -1' }}>
+              <span className="pd-k">{t('d.offers.exclusivity')}</span>
+              <span style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <select className="pd-select" aria-label={t('d.offers.exclusivity')} value={o.exclusivityGroupId ?? ''} onChange={(e) => setO((x) => { const { exclusivityGroupId: _g, ...rest } = x; return e.target.value ? { ...rest, exclusivityGroupId: e.target.value } : rest; })}>
+                  <option value="">{t('d.offers.noGroup')}</option>
+                  {v.exclusivityGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {l(g.name)}
+                    </option>
+                  ))}
+                </select>
+                {group ? (
+                  <span className="pd-k" style={{ flex: '1 1 260px' }}>
+                    {t(group.rule === 'oneOf' ? 'd.offers.oneOf' : 'd.offers.notSameMonth', { name: l(group.name), offers: group.offerIds.map((x) => l(v.offers.find((y) => y.id === x)?.name) || x).join(', ') })}
+                    {group.exception ? ` ${l(group.exception)}` : ''}
+                  </span>
+                ) : null}
+              </span>
+              {o.process === 'tieredRound' ? <RoundLink policyId={o.roundPolicyId} /> : null}
+            </div>
           </div>
         </section>
 
@@ -232,10 +263,11 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
             </span>
           </div>
           <RulesBuilder value={o.eligibility} onChange={(c) => set({ eligibility: c })} counts={count?.perRule} enums={enums} readOnly={readOnly} label={t('d.offers.eligibility')} />
-          <div className="dk-note" id="saved-rules" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {/* No saved rule: one line instead of a card saying so. */}
+          {v.savedRules.length === 0 ? <span className="pd-k">{t('d.b4.offer.noSaved')}</span> : null}
+          <div className="dk-note" id="saved-rules" style={{ display: v.savedRules.length ? 'flex' : 'none', flexDirection: 'column', gap: 6 }}>
             <b>{t('d.offers.savedRules', { n: v.savedRules.length })}</b>
             <span className="pd-k">{t('d.offers.savedRulesHint')}</span>
-            {v.savedRules.length === 0 ? <span className="pd-k">{t('d.offers.noSavedRules')}</span> : null}
             {v.savedRules.map((r) => (
               <span key={r.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span>{l(r.name)}</span>
@@ -276,11 +308,11 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
           </div>
         </section>
 
-        <div className="dk-split">
-          <section className="pd-card" style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div>
+          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2>{t('d.offers.priceCal')}</h2>
             <PriceFields o={o} set={set} parks={parks} />
-            <div className="dk-grid2">
+            <div className="dk-grid4">
               <label className="dk-field">
                 <span className="pd-k">{t('d.offers.period')}</span>
                 <select className="pd-select" value={o.calendar.period} onChange={(e) => set({ calendar: { ...o.calendar, period: e.target.value as OfferCalendar['period'] } })}>
@@ -315,24 +347,6 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
             </div>
           </section>
 
-          <section className="pd-card" style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <h2>{t('d.offers.exclusivity')}</h2>
-            <select className="pd-select" aria-label={t('d.offers.exclusivity')} value={o.exclusivityGroupId ?? ''} onChange={(e) => setO((x) => { const { exclusivityGroupId: _g, ...rest } = x; return e.target.value ? { ...rest, exclusivityGroupId: e.target.value } : rest; })}>
-              <option value="">{t('d.offers.noGroup')}</option>
-              {v.exclusivityGroups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {l(g.name)}
-                </option>
-              ))}
-            </select>
-            {group ? (
-              <div>
-                {t(group.rule === 'oneOf' ? 'd.offers.oneOf' : 'd.offers.notSameMonth', { name: l(group.name), offers: group.offerIds.map((x) => l(v.offers.find((y) => y.id === x)?.name) || x).join(', ') })}
-                {group.exception ? <div className="pd-k">{l(group.exception)}</div> : null}
-              </div>
-            ) : null}
-            {o.process === 'tieredRound' ? <RoundLink policyId={o.roundPolicyId} /> : null}
-          </section>
         </div>
 
         <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -369,10 +383,25 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               {waiting ? <span className="pd-k">{t('d.ver.replacesWaiting', { n: waiting.version, date: fmtDate(waiting.validFrom, lang) })}</span> : null}
               <label className="dk-field" style={{ maxWidth: 240 }}>
                 <span className="pd-k">{t('d.ver.fromLabel')}</span>
-                <DateInput className="dk-input" min={formatToday()} value={asking} onChange={(e) => setAsking(e.target.value)} />
+                <DateInput className="dk-input" min={formatToday()} value={asking} required onChange={(e) => setAsking(e.target.value)} />
               </label>
+              {priceChanged && permit ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <input type="checkbox" checked={holders} onChange={(e) => setHolders(e.target.checked)} />
+                    {t('d.b4.ver.holders')}
+                  </label>
+                  {holders ? (
+                    <label className="dk-field" style={{ maxWidth: 240, paddingLeft: 22 }}>
+                      <span className="pd-k">{t('d.b4.ver.holdersFrom')}</span>
+                      <DateInput className="dk-input" min={asking || formatToday()} value={holdersFrom} required onChange={(e) => setHoldersFrom(e.target.value)} />
+                    </label>
+                  ) : null}
+                  <span className="pd-k" style={{ paddingLeft: 22 }}>{holders ? t('d.b4.ver.holdersTold') : t('d.b4.ver.holdersKeep')}</span>
+                </div>
+              ) : null}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" className="pd-btn pri" disabled={busy || !asking || asking < formatToday()} onClick={() => void saveVersion(asking)}>
+                <button type="button" className="pd-btn pri" disabled={busy || !asking || asking < formatToday() || (holders && priceChanged && permit && (!holdersFrom || holdersFrom < asking))} onClick={() => void saveVersion(asking)}>
                   {t('d.ver.save', { n: waiting?.version ?? (offer.version ?? 1) + 1 })}
                 </button>
                 <button type="button" className="pd-btn" onClick={() => setAsking(null)}>
@@ -381,12 +410,12 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               </div>
             </section>
           ) : null}
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {/* N4a: Save stays in view (it sat 2.5 screens down). */}
+          <StickyActions note={saved ? <span role="status">{saved}</span> : changes.length || !offer ? t('d.b4.offer.unsaved') : null}>
             <button type="submit" className="pd-btn pri" disabled={busy || !o.name.fr || asking !== null}>
               {t('d.save')}
             </button>
-            {saved ? <span role="status">{saved}</span> : null}
-          </div>
+          </StickyActions>
         </>
       )}
     </form>
@@ -497,7 +526,7 @@ function PriceFields({ o, set, parks }: { o: Omit<Offer, 'id'>; set(p: Partial<O
   if (subsidyType) {
     const s = o.subsidy ?? { per: 'year' as const };
     return (
-      <div className="dk-grid2">
+      <div className="dk-grid4">
         <label className="dk-field">
           <span className="pd-k">{t('d.offers.subPct')}</span>
           <input className="dk-input dk-num" type="number" min={0} max={100} value={s.pct ?? ''} onChange={(e) => set({ subsidy: withOpt(s, 'pct', e.target.value === '' ? '' : Number(e.target.value)) })} />
@@ -524,12 +553,19 @@ function PriceFields({ o, set, parks }: { o: Omit<Offer, 'id'>; set(p: Partial<O
     );
   }
   const p = o.price ?? { unit: 'day' as PriceUnit, chf: 0 };
+  const chosen = parks.filter((c) => o.carParkIds.includes(c.id));
+  // N4a: with several car parks, one price per car park and no base price beside them (it said
+  // the same thing twice). The base price follows the first car park's, for anything that reads it.
+  const perPark = chosen.length > 1 && p.unit !== 'free';
+  const setAt = (id: string, chf: number | null) => {
+    const by = { ...(p.byCarPark ?? {}) };
+    if (chf === null) delete by[id];
+    else by[id] = chf;
+    const first = chosen[0]?.id;
+    set({ price: { ...p, byCarPark: by, ...(first && by[first] !== undefined ? { chf: by[first]! } : {}) } });
+  };
   return (
-    <div className="dk-grid2">
-      <label className="dk-field">
-        <span className="pd-k">{t('d.offers.price')}</span>
-        <input className="dk-input dk-num" type="number" min={0} value={p.chf} onChange={(e) => set({ price: { ...p, chf: Number(e.target.value) } })} />
-      </label>
+    <div className="dk-grid4">
       <label className="dk-field">
         <span className="pd-k">{t('d.offers.per')}</span>
         <select className="pd-select" value={p.unit} onChange={(e) => set({ price: { ...p, unit: e.target.value as PriceUnit } })}>
@@ -540,28 +576,50 @@ function PriceFields({ o, set, parks }: { o: Omit<Offer, 'id'>; set(p: Partial<O
           ))}
         </select>
       </label>
-      {o.carParkIds.length > 1
-        ? parks
-            .filter((c) => o.carParkIds.includes(c.id))
-            .map((c) => (
-              <label key={c.id} className="dk-field">
-                <span className="pd-k">{t('d.offers.priceAt', { name: c.name })}</span>
-                <input
-                  className="dk-input dk-num"
-                  type="number"
-                  min={0}
-                  value={p.byCarPark?.[c.id] ?? ''}
-                  placeholder={String(p.chf)}
-                  onChange={(e) => {
-                    const by = { ...(p.byCarPark ?? {}) };
-                    if (e.target.value === '') delete by[c.id];
-                    else by[c.id] = Number(e.target.value);
-                    set({ price: { ...p, byCarPark: by } });
-                  }}
-                />
-              </label>
-            ))
-        : null}
+      {p.unit === 'free' ? null : perPark ? (
+        chosen.map((c) => (
+          <label key={c.id} className="dk-field">
+            <span className="pd-k">{t('d.offers.priceAt', { name: c.name })}</span>
+            <input className="dk-input dk-num" type="number" min={0} required value={p.byCarPark?.[c.id] ?? p.chf} onChange={(e) => setAt(c.id, e.target.value === '' ? null : Number(e.target.value))} />
+          </label>
+        ))
+      ) : (
+        <label className="dk-field">
+          <span className="pd-k">{t('d.offers.price')}</span>
+          <input className="dk-input dk-num" type="number" min={0} value={p.chf} onChange={(e) => set({ price: { ...p, chf: Number(e.target.value) } })} />
+        </label>
+      )}
     </div>
   );
+}
+
+type TFn = (k: string, v?: Record<string, string | number>) => string;
+
+/** U8: "749 of 1'200 employees at Lausanne HQ and Renens can ask for it: Yearly permit, CHF 80 to 110 a month. Round by tiers, desk confirms." */
+export function offerLine(
+  o: Omit<Offer, 'id'>,
+  count: EligibilityCount | null,
+  sites: { id: string; name: string }[],
+  group: string | null,
+  parks: { id: string; name: string }[],
+  t: TFn,
+  lang: Lang,
+): string {
+  const at = sites.filter((x) => o.siteIds.includes(x.id)).map((x) => x.name).join(', ') || '–';
+  const who = count ? t('d.b4.offer.who', { n: fmtNum(count.eligible, lang), total: fmtNum(count.employees, lang), sites: at }) : t('d.b4.offer.whoSites', { sites: at });
+  let price = '';
+  if (o.subsidy && (o.type === 'ptSubsidy' || o.type === 'bikeSubsidy' || o.type === 'mobilityBudget')) {
+    const per = t(`d.per.${o.subsidy.per}`);
+    price = o.subsidy.fixedChf ? t('d.b4.offer.fixed', { chf: fmtChf(o.subsidy.fixedChf), per }) : o.subsidy.pct ? t(o.subsidy.capChf ? 'd.b4.offer.pctCap' : 'd.b4.offer.pct', { pct: o.subsidy.pct, cap: fmtChf(o.subsidy.capChf ?? 0), per }) : t('d.b4.offer.noAmount');
+  } else if (o.price) {
+    const unit = t(`d.unit.${o.price.unit}`);
+    const chosen = parks.filter((c) => o.carParkIds.includes(c.id));
+    const all = chosen.length > 1 ? chosen.map((c) => o.price!.byCarPark?.[c.id] ?? o.price!.chf) : [o.price.chf];
+    const lo = Math.min(...all);
+    const hi = Math.max(...all);
+    price = o.price.unit === 'free' || hi === 0 ? t('d.unit.free') : lo === hi ? t('d.b4.offer.price', { chf: fmtChf(lo), unit }) : t('d.b4.offer.range', { a: fmtChf(lo), b: fmtChf(hi), unit });
+  }
+  const what = [t(`d.offerType.${o.type}`), price].filter(Boolean).join(', ');
+  const how = [t(`d.process.${o.process}`), group ? t('d.b4.offer.group', { group }) : ''].filter(Boolean).join(' · ');
+  return `${o.active ? '' : `${t('d.b4.offer.closed')} `}${t('d.b4.offer.line', { who, what, how })}`;
 }

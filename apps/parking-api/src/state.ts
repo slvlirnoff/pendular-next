@@ -18,6 +18,7 @@ import type {
   VehicleBlock,
   Closure,
   Contact,
+  DayAccess,
   DeskThreadMessage,
   Incident,
   Notification,
@@ -227,6 +228,8 @@ export interface Meta {
   uploadMapping: Record<string, UploadColumn>;
   /** Public holidays (no booking, no round), local dates. */
   holidays: IsoDate[];
+  /** Plates reception added to a day's access (Cyprien 10 Dec); kept in meta, so no migration. */
+  dayAccess?: DayAccess[];
   seed: { generator: string; at: IsoDateTime };
 }
 

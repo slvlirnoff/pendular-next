@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { CampaignDate, CampaignMessage, CampaignOutcome, Lang, OutboxEmail, Round, RoundCampaign } from '@pareto/parking';
-import type { CampaignView } from '@pareto/parking/contract';
-import { href, Show, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { remindProblem, type CampaignView } from '@pareto/parking/contract';
+import { href, Show, StickyActions, Tabs, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import './parking.css';
 import { useAction, useReadOnly, useRoWhy } from '../lib/data.js';
 import { fmtDate, fmtDateTime, fmtNum } from '../lib/format.js';
 
@@ -73,6 +74,9 @@ function CampaignBody({ round, v }: { round: Round; v: CampaignView }) {
   const closesOn = round.closesAt.slice(0, 10);
   const clock = useRoute('GET /api/demo/clock', {});
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : closesOn;
+  // U8 (Q2): no reminder once requests are closed, and one a day to those who have not asked.
+  const blocked = published ? null : remindProblem(round, 'notAsked', today);
+  const remindWhy = readOnly ? roWhy : published ? t('d.campaign.publishedNoRemind') : blocked ? t(`d.b4.campaign.why.${blocked.code}`, { date: fmtDate(closesOn, lang) }) : undefined;
 
   const setDate = (i: number, patch: Partial<CampaignDate>) =>
     setDraft({
@@ -101,14 +105,49 @@ function CampaignBody({ round, v }: { round: Round; v: CampaignView }) {
           {saved}
         </p>
       ) : null}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-          gap: 14,
-          alignItems: 'start',
-        }}
-      >
+      {/* N3: who has not asked (and the one action) first, the dates under it; the messages beside them. */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 14, alignItems: 'start' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+        <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <h2 style={{ margin: 0 }}>{t('d.campaign.notAsked')}</h2>
+          <span className="pd-k">{t('d.campaign.notAskedSub')}</span>
+          <b style={{ fontSize: 26 }}>{t('d.campaign.people', { n: v.notAsked.total })}</b>
+          <span className="pd-k">
+            {t('d.campaign.holdersEnding', { n: v.notAsked.holdersEnding })} · {t('d.campaign.wereWaitlisted', { n: v.notAsked.waitlisted })}
+          </span>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="pd-btn" aria-expanded={showPeople} disabled={!v.notAsked.total} onClick={() => setShowPeople(!showPeople)}>
+              {showPeople ? t('d.campaign.hideList') : t('d.campaign.seeList')}
+            </button>
+            <button
+              type="button"
+              className="pd-btn pri"
+              disabled={busy || !!remindWhy || !v.notAsked.total}
+              title={remindWhy}
+              onClick={() => void remind()}
+            >
+              {t('d.campaign.remindNow', { n: v.notAsked.total })}
+            </button>
+          </div>
+          {remindWhy && !readOnly ? <span className="pd-k" role="note">{remindWhy}</span> : null}
+          {showPeople ? (
+            <ul
+              style={{
+                margin: 0,
+                paddingLeft: 18,
+                maxHeight: 260,
+                overflow: 'auto',
+              }}
+            >
+              {v.notAsked.people.map((p) => (
+                <li key={p.employeeId}>
+                  <a href={href('people', p.employeeId)}>{p.name}</a> <span className="pd-k">· {t(`d.campaign.why.${p.why}`)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+
         <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <h2 style={{ margin: 0 }}>{t('d.campaign.dates')}</h2>
           <table className="pd-table">
@@ -128,6 +167,7 @@ function CampaignBody({ round, v }: { round: Round; v: CampaignView }) {
                     <div style={{ marginTop: 4 }}>
                       <StepState d={d} closesOn={closesOn} published={published} />
                     </div>
+                    {d.step === 'close' && !published && !readOnly ? <div className="pd-k" style={{ fontSize: 12 }}>{t('d.b4.campaign.closeMoves')}</div> : null}
                   </td>
                   <td>
                     {!d.sentAt && !readOnly && d.step === 'reminder' ? (
@@ -193,65 +233,27 @@ function CampaignBody({ round, v }: { round: Round; v: CampaignView }) {
           <span className="pd-k">{t('d.campaign.datesHint')}</span>
         </section>
 
-        <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <h2 style={{ margin: 0 }}>{t('d.campaign.notAsked')}</h2>
-          <span className="pd-k">{t('d.campaign.notAskedSub')}</span>
-          <b style={{ fontSize: 26 }}>{t('d.campaign.people', { n: v.notAsked.total })}</b>
-          <span className="pd-k">
-            {t('d.campaign.holdersEnding', { n: v.notAsked.holdersEnding })} · {t('d.campaign.wereWaitlisted', { n: v.notAsked.waitlisted })}
-          </span>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="pd-btn" aria-expanded={showPeople} disabled={!v.notAsked.total} onClick={() => setShowPeople(!showPeople)}>
-              {showPeople ? t('d.campaign.hideList') : t('d.campaign.seeList')}
-            </button>
-            <button
-              type="button"
-              className="pd-btn pri"
-              disabled={busy || readOnly || published || !v.notAsked.total}
-              title={readOnly ? roWhy : published ? t('d.campaign.publishedNoRemind') : undefined}
-              onClick={() => void remind()}
-            >
-              {t('d.campaign.remindNow', { n: v.notAsked.total })}
-            </button>
-          </div>
-          {showPeople ? (
-            <ul
-              style={{
-                margin: 0,
-                paddingLeft: 18,
-                maxHeight: 260,
-                overflow: 'auto',
-              }}
-            >
-              {v.notAsked.people.map((p) => (
-                <li key={p.employeeId}>
-                  {p.name}{' '}
-                  <span className="pd-k">
-                    · {p.employeeId} · {t(`d.campaign.why.${p.why}`)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
-
+        </div>
         <Messages draft={draft} setDraft={setDraft} v={v} readOnly={readOnly} />
       </div>
-      <div
-        style={{
-          display: 'flex',
-          gap: 10,
-          alignItems: 'center',
-          flexWrap: 'wrap',
-        }}
-      >
-        <button type="button" className="pd-btn pri" disabled={busy || readOnly || !dirty} title={readOnly ? roWhy : undefined} onClick={() => void save()}>
-          {t('d.campaign.save')}
-        </button>
-        {dirty ? <span className="pd-k">{t('d.campaign.unsaved')}</span> : null}
-        {error ? <span className="pd-error">{error}</span> : null}
-      </div>
-      <Outbox roundId={round.id} title={t('d.campaign.mails')} />
+      {error ? <p className="pd-error">{error}</p> : null}
+      {dirty && !readOnly ? (
+        <StickyActions note={t('d.campaign.unsaved')}>
+          <button type="button" className="pd-btn" onClick={() => setDraft(v.campaign)}>
+            {t('d.cancel')}
+          </button>
+          <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void save()}>
+            {t('d.campaign.save')}
+          </button>
+        </StickyActions>
+      ) : null}
+      {/* N3: the same e-mails as the E-mails screen, folded here. */}
+      <details className="pd-card dk-fold">
+        <summary>
+          <h2>{t('d.campaign.mails')}</h2>
+        </summary>
+        <Outbox roundId={round.id} bare />
+      </details>
     </>
   );
 }
@@ -289,35 +291,8 @@ function Messages({ draft, setDraft, v, readOnly }: { draft: RoundCampaign; setD
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <h2 style={{ margin: 0 }}>{t('d.campaign.messages')}</h2>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label={t('d.campaign.messages')}>
-        {MSG_KEYS.map((k) => (
-          <button
-            key={k}
-            type="button"
-            className="pd-btn"
-            aria-pressed={k === key}
-            onClick={() => setKey(k)}
-            style={k === key ? { background: 'var(--accent-tint)', color: 'var(--accent)' } : undefined}
-          >
-            {t(`d.campaign.msg.${k}`)}
-            {preview && k === key ? ` · ${fmtNum(preview.people, 'fr')}` : ''}
-          </button>
-        ))}
-      </div>
-      <div style={{ display: 'flex', gap: 6 }} role="group" aria-label={t('d.campaign.language')}>
-        {LANGS.map((x) => (
-          <button
-            key={x}
-            type="button"
-            className="pd-btn"
-            aria-pressed={x === lang}
-            onClick={() => setLang(x)}
-            style={x === lang ? { background: 'var(--accent-tint)', color: 'var(--accent)' } : undefined}
-          >
-            {x.toUpperCase()}
-          </button>
-        ))}
-      </div>
+      <Tabs size="s" label={t('d.campaign.messages')} value={key} onChange={(k) => setKey(k as MsgKey)} items={MSG_KEYS.map((k) => ({ id: k, label: t(`d.campaign.msg.${k}`) }))} />
+      <Tabs size="s" label={t('d.campaign.language')} value={lang} onChange={(x) => setLang(x as Lang)} items={LANGS.map((x) => ({ id: x, label: x.toUpperCase() }))} />
       {msg ? (
         <>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -363,7 +338,7 @@ function Messages({ draft, setDraft, v, readOnly }: { draft: RoundCampaign; setD
 }
 
 /** The e-mails the tool wrote (the demo sends nothing): newest first, one opens to its text. */
-export function Outbox({ roundId, employeeId, title }: { roundId?: string; employeeId?: string; title?: string }) {
+export function Outbox({ roundId, employeeId, title, bare }: { roundId?: string; employeeId?: string; title?: string; bare?: boolean }) {
   const { t, lang } = useI18n();
   const res = useRoute('GET /api/desk/outbox', {
     query: {
@@ -373,8 +348,8 @@ export function Outbox({ roundId, employeeId, title }: { roundId?: string; emplo
   });
   const [limit, setLimit] = useState(20);
   return (
-    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <h2 style={{ margin: 0 }}>{title ?? t('d.outbox.title')}</h2>
+    <section className={bare ? undefined : 'pd-card'} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {bare ? null : <h2 style={{ margin: 0 }}>{title ?? t('d.outbox.title')}</h2>}
       <span className="pd-k">{t('d.outbox.demo')}</span>
       <Show res={res}>
         {(mails: OutboxEmail[]) =>

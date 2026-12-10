@@ -6,12 +6,12 @@
 import { useState } from 'react';
 import type { PlateLookup, ReceptionRow } from '@pareto/parking/contract';
 import type { Incident } from '@pareto/parking/types';
-import { ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { ScreenHead, Show, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany } from '../lib/data.js';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { useCanWrite } from '../lib/roles.js';
 
-const FILTERS = ['all', 'visitor', 'booking'] as const;
+const FILTERS = ['all', 'visitor', 'booking', 'added'] as const;
 type Filter = (typeof FILTERS)[number];
 const KINDS: Incident['kind'][] = ['blocking', 'noRight', 'damage', 'other'];
 
@@ -42,6 +42,8 @@ export function Reception() {
   const mine = me.state === 'ok' && me.data.kind === 'desk' ? me.data.user.carParkIds : undefined;
   const parks = (company?.carParks ?? []).filter((c) => !mine?.length || mine.includes(c.id));
   const [picked, setPicked] = useState<string>('');
+  // N3: one search box: typing narrows today's list, Find looks the plate up everywhere.
+  const [plate, setPlate] = useState('');
   const carParkId = picked || parks[0]?.id || '';
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : undefined;
   const parkName = (id?: string) => company?.carParks.find((c) => c.id === id)?.name ?? id ?? '';
@@ -68,9 +70,9 @@ export function Reception() {
           </select>
         </label>
       ) : null}
-      <PlateSearch carParkId={carParkId} parkName={parkName} />
+      <PlateSearch carParkId={carParkId} parkName={parkName} plate={plate} setPlate={setPlate} />
+      <TodayList carParkId={carParkId} q={plate} />
       <Incidents carParkId={carParkId} />
-      <TodayList carParkId={carParkId} />
       <p className="pd-k" style={{ fontSize: 12 }}>
         {t('d.p8.privacy')}
       </p>
@@ -78,10 +80,9 @@ export function Reception() {
   );
 }
 
-function PlateSearch({ carParkId, parkName }: { carParkId: string; parkName: (id?: string) => string }) {
+function PlateSearch({ carParkId, parkName, plate, setPlate }: { carParkId: string; parkName: (id?: string) => string; plate: string; setPlate(v: string): void }) {
   const { t } = useI18n();
   const { client } = useApi();
-  const [plate, setPlate] = useState('');
   const [hit, setHit] = useState<PlateLookup | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -121,7 +122,7 @@ function PlateSearch({ carParkId, parkName }: { carParkId: string; parkName: (id
         <label htmlFor="p8-plate" style={{ fontWeight: 600 }}>
           {t('d.p8.plate')}
         </label>
-        <input id="p8-plate" className="dk-input" style={{ minWidth: 200, fontSize: 16, letterSpacing: 1 }} value={plate} placeholder="VD 482 117" autoComplete="off" onChange={(e) => setPlate(e.target.value)} />
+        <input id="p8-plate" className="dk-input" style={{ minWidth: 200, fontSize: 16, letterSpacing: 1 }} value={plate} placeholder={t('d.b4.reception.ph')} autoComplete="off" onChange={(e) => setPlate(e.target.value)} />
         <button type="submit" className="pd-btn pri" disabled={busy || !plate.trim()} title={!plate.trim() ? t('d.p8.typePlate') : undefined}>
           {t('d.p8.find')}
         </button>
@@ -260,11 +261,12 @@ function IncidentForm({ carParkId, plate: first, onDone }: { carParkId: string; 
   );
 }
 
-function TodayList({ carParkId }: { carParkId: string }) {
+function TodayList({ carParkId, q }: { carParkId: string; q: string }) {
   const { t } = useI18n();
+  const users = useRoute('GET /api/desk-users', {});
+  const deskName = (id: string) => (users.state === 'ok' ? users.data.find((u) => u.id === id)?.name : undefined) ?? id;
   const res = useRoute('GET /api/reception/today', { query: { carParkId } });
   const [f, setF] = useState<Filter>('all');
-  const [q, setQ] = useState('');
   return (
     <Show res={res}>
       {(l) => {
@@ -273,6 +275,7 @@ function TodayList({ carParkId }: { carParkId: string }) {
           all: l.counts.all,
           visitor: l.counts.visitors,
           booking: l.counts.bookings,
+          added: l.counts.added ?? 0,
         };
         return (
           <section className="pd-card" style={{ padding: 0 }} data-testid="reception-today">
@@ -285,30 +288,9 @@ function TodayList({ carParkId }: { carParkId: string }) {
                 padding: '12px 16px',
               }}
             >
-              <h2 style={{ margin: 0, fontSize: 16 }}>{t('d.p8.today', { n: l.counts.all })}</h2>
-              <span role="group" aria-label={t('d.p8.filter')} style={{ display: 'flex', gap: 4 }}>
-                {FILTERS.map((x) => (
-                  <button
-                    key={x}
-                    type="button"
-                    className="pd-btn dk-small"
-                    aria-pressed={f === x}
-                    style={
-                      f === x
-                        ? {
-                            background: 'var(--accent-tint)',
-                            color: 'var(--accent)',
-                            borderColor: 'var(--accent-tint-strong)',
-                          }
-                        : undefined
-                    }
-                    onClick={() => setF(x)}
-                  >
-                    {t(`d.p8.f.${x}`, { n: n[x] })}
-                  </button>
-                ))}
-              </span>
-              <input className="dk-input" style={{ marginLeft: 'auto' }} value={q} placeholder={t('d.p8.filterPh')} aria-label={t('d.p8.filterPh')} onChange={(e) => setQ(e.target.value)} />
+              <h2 style={{ margin: 0, fontSize: 16 }}>{t('d.b4.reception.today')}</h2>
+              <Tabs size="s" label={t('d.p8.filter')} value={f} onChange={(x) => setF(x as Filter)} items={FILTERS.filter((x) => x !== 'added' || n.added > 0).map((x) => ({ id: x, label: t(`d.p8.f.${x}`, { n: n[x] }) }))} />
+              <AddAccess carParkId={carParkId} />
             </div>
             {rows.length === 0 ? (
               <p className="pd-k" style={{ padding: '0 16px 16px' }}>
@@ -329,6 +311,7 @@ function TodayList({ carParkId }: { carParkId: string }) {
                       <th>{t('d.p8.col.name')}</th>
                       <th>{t('d.p8.col.why')}</th>
                       <th>{t('d.p8.col.space')}</th>
+                      <th className="pd-col-actions" />
                     </tr>
                   </thead>
                   <tbody>
@@ -348,9 +331,11 @@ function TodayList({ carParkId }: { carParkId: string }) {
                         </td>
                         <td>
                           {t(`d.p8.why.${r.why}`)}
+                          {r.addedBy ? <span className="pd-k"> · {t('d.b4.access.by', { name: deskName(r.addedBy) })}</span> : null}
                           {r.why === 'visitor' && r.from && r.to ? <span className="pd-k"> · {t('d.p8.hours', { from: r.from, to: r.to })}</span> : null}
                         </td>
                         <td>{r.space ?? <span className="pd-k">{t('d.p8.anySpaceShort')}</span>}</td>
+                        <td className="pd-col-actions">{r.accessId ? <RemoveAccess id={r.accessId} /> : null}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -406,5 +391,74 @@ function Incidents({ carParkId }: { carParkId: string }) {
         }
       </Show>
     </section>
+  );
+}
+
+/**
+ * Cyprien 10 Dec: reception lets a plate in for today (a visitor with no booking, an employee in
+ * another car). It joins today's list and the plate lookup, with who added it.
+ */
+function AddAccess({ carParkId }: { carParkId: string }) {
+  const { t } = useI18n();
+  const canWrite = useCanWrite('reception');
+  const { run, busy, error } = useAction();
+  const [open, setOpen] = useState(false);
+  const [plate, setPlate] = useState('');
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  if (!canWrite) return null;
+  if (!open)
+    return (
+      <button type="button" className="pd-btn dk-small" style={{ marginLeft: 'auto' }} onClick={() => setOpen(true)}>
+        {t('d.b4.access.add')}
+      </button>
+    );
+  return (
+    <form
+      style={{ flexBasis: '100%', display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}
+      aria-label={t('d.b4.access.add')}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const r = await run('POST /api/reception/access', { body: { carParkId, plate, name, ...(note.trim() ? { note } : {}) } });
+        if (r) {
+          setPlate('');
+          setName('');
+          setNote('');
+          setOpen(false);
+        }
+      }}
+    >
+      <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {t('d.p8.plate')}
+        <input className="dk-input" required value={plate} placeholder="VD 123 456" onChange={(e) => setPlate(e.target.value)} />
+      </label>
+      <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {t('d.b4.access.name')}
+        <input className="dk-input" required value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: '1 1 200px' }}>
+        {t('d.b4.access.note')}
+        <input className="dk-input" value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <button type="submit" className="pd-btn pri" disabled={busy || !plate.trim() || !name.trim()}>
+        {t('d.b4.access.save')}
+      </button>
+      <button type="button" className="pd-btn" onClick={() => setOpen(false)}>
+        {t('d.p8.cancel')}
+      </button>
+      {error ? <span className="pd-error">{error}</span> : null}
+    </form>
+  );
+}
+
+function RemoveAccess({ id }: { id: string }) {
+  const { t } = useI18n();
+  const canWrite = useCanWrite('reception');
+  const { run, busy } = useAction();
+  if (!canWrite) return null;
+  return (
+    <button type="button" className="pd-btn pd-btn-s" disabled={busy} onClick={() => void run('DELETE /api/reception/access/:id', { params: { id } })}>
+      {t('d.b4.access.remove')}
+    </button>
   );
 }
