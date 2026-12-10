@@ -106,6 +106,11 @@ export interface SlotType {
   shiftId?: Id;
   /** Car parks that sell it; absent = every car park whose access hours cover it. */
   carParkIds?: CarParkId[];
+  /**
+   * A shift slot bookable by anyone, not only that shift's workers (Cyprien 10 Dec: per slot, was
+   * `CompanyConfig.shiftSlotsOpenToAll`). Absent = the company value.
+   */
+  openToAll?: boolean;
 }
 
 export interface Shift {
@@ -143,6 +148,12 @@ export interface CarPark {
   walkToSiteMin: number;
   /** Shown on the setup card ("Released yearly spaces join the occasional pool for that day."). */
   notes?: string;
+  /**
+   * The slots this car park sells (Cyprien 10 Dec: slots belong to the car park). A slot with
+   * `shiftId` takes its hours from that shift of the car park's site. Absent = the company list
+   * (`CompanyConfig.slotTypes`). The engine reads the merged list: `withPlaceSlots()`.
+   */
+  slots?: SlotType[];
 }
 
 export type PoolCategory =
@@ -627,6 +638,11 @@ export interface Offer {
   exclusivityGroupId?: Id;
   price?: OfferPrice;
   subsidy?: OfferSubsidy;
+  /**
+   * The release offer's rules (Cyprien 10 Dec, was `CompanyConfig.release`): `partial` lets a person
+   * release part of a day (a slot); `splitOnRebook` lets a released full day go out slot by slot.
+   */
+  releaseRules?: { partial: boolean; splitOnRebook: boolean };
   process: ProcessKind;
   calendar: OfferCalendar;
   /** Occasional days per month and person, per period; see `OfferQuota` (X0). */

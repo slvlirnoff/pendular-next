@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
+import { companyConfigOf, visibleTo, withPlaceSlots } from '@pareto/parking';
 import { createApp } from '../src/app.js';
 import { seedFileOf } from '../src/seed.js';
 
@@ -37,14 +38,29 @@ const night = fx.employees.employees.find((e) => e.siteId === 'renens' && e.work
 const office = fx.employees.employees.find((e) => e.siteId === 'renens' && !e.workPattern.shiftId)!;
 
 describe('company slots (T6)', () => {
-  it('the demo company has one slot list, with shift slots made from the site shifts', () => {
-    const cfg = fx.company.company.config!;
+  it('each car park sells its own slots; shift slots follow the site shifts; release rules sit on the release offer', () => {
+    // Cyprien 10 Dec: slots belong to the car park, release rules to the release offer.
+    const cfg = withPlaceSlots(companyConfigOf(fx.company.company), fx.company);
     expect(cfg.slotTypes.map((s) => s.id)).toEqual(['full', 'am', 'pm', 'early', 'late', 'night']);
+    expect(cfg.slotTypes.find((s) => s.id === 'night')!.carParkIds).toEqual(['renens-lot', 'prail-renens']);
     for (const s of cfg.slotTypes.filter((x) => x.shiftId)) {
       const shift = fx.company.sites.flatMap((x) => x.shifts).find((x) => x.id === s.shiftId)!;
       expect([s.from, s.to]).toEqual([shift.start, shift.end]);
     }
     expect(cfg.release).toEqual({ partial: true, splitOnRebook: true });
+    expect(fx.company.offers.find((o) => o.type === 'release')!.releaseRules).toEqual({ partial: true, splitOnRebook: true });
+  });
+
+  it('a shift slot opened to everyone on one car park shows to office staff there only', () => {
+    const cps = fx.company.carParks.map((cp) => (cp.id === 'renens-lot' ? { ...cp, slots: cp.slots!.map((s) => (s.id === 'night' ? { ...s, openToAll: true } : s)) } : cp));
+    const cfg = withPlaceSlots(companyConfigOf(fx.company.company), { ...fx.company, carParks: cps });
+    const office = { workPattern: { shiftId: undefined } } as never;
+    expect(visibleTo(cfg.slotTypes.find((s) => s.id === 'night')!, cfg, office)).toBe(true);
+    expect(visibleTo(cfg.slotTypes.find((s) => s.id === 'late')!, cfg, office)).toBe(false);
+    // Park and Rail keeps its own night slot, for night workers only.
+    const prail = cfg.slotTypes.find((s) => s.id === 'night@prail-renens')!;
+    expect(prail.carParkIds).toEqual(['prail-renens']);
+    expect(visibleTo(prail, cfg, office)).toBe(false);
   });
 
   it('Book shows the night-shift worker their slot first; an office worker sees no shift slots; mock mode agrees', async () => {

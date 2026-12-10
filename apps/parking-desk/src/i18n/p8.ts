@@ -71,7 +71,7 @@ export const P8: Dicts = {
     'd.p8.users.nothing': 'Rien n’a changé',
     'd.p8.users.ro': 'Seul·e le·la responsable mobilité change les utilisateurs et les rôles.',
     'd.p8.users.allParks': 'tous les parkings',
-    'd.p8.area.inbox': 'à traiter', 'd.p8.area.people': 'personnes', 'd.p8.area.rounds': 'tours', 'd.p8.area.occupancy': 'occupation', 'd.p8.area.offers': 'offres', 'd.p8.area.setup': 'sites et parkings', 'd.p8.area.employees': 'collaborateurs', 'd.p8.area.finance': 'finances', 'd.p8.area.payroll': 'paie', 'd.p8.area.insights': 'analyses', 'd.p8.area.reception': 'réception', 'd.p8.area.onboarding': 'configuration de l’entreprise', 'd.p8.area.config': 'configuration', 'd.p8.area.users': 'utilisateurs',
+    'd.p8.area.inbox': 'à traiter', 'd.p8.area.people': 'personnes', 'd.p8.area.rounds': 'tours', 'd.p8.area.occupancy': 'occupation', 'd.p8.area.offers': 'offres', 'd.p8.area.setup': 'parkings', 'd.p8.area.employees': 'collaborateurs', 'd.p8.area.finance': 'finances', 'd.p8.area.payroll': 'paie', 'd.p8.area.insights': 'analyses', 'd.p8.area.reception': 'réception', 'd.p8.area.onboarding': 'configuration de l’entreprise', 'd.p8.area.config': 'configuration', 'd.p8.area.users': 'utilisateurs',
   },
   en: {
     'd.p8.why.permit': 'Permit', 'd.p8.why.booking': 'Booking', 'd.p8.why.visitor': 'Visitor', 'd.p8.why.carpool': 'Carpool', 'd.p8.why.reducedMobility': 'Reduced mobility',
@@ -142,7 +142,7 @@ export const P8: Dicts = {
     'd.p8.users.nothing': 'Nothing changed',
     'd.p8.users.ro': 'Only the mobility manager changes users and roles.',
     'd.p8.users.allParks': 'all car parks',
-    'd.p8.area.inbox': 'inbox', 'd.p8.area.people': 'people', 'd.p8.area.rounds': 'rounds', 'd.p8.area.occupancy': 'occupancy', 'd.p8.area.offers': 'offers', 'd.p8.area.setup': 'sites and car parks', 'd.p8.area.employees': 'employees', 'd.p8.area.finance': 'finance', 'd.p8.area.payroll': 'payroll', 'd.p8.area.insights': 'insights', 'd.p8.area.reception': 'reception', 'd.p8.area.onboarding': 'company configuration', 'd.p8.area.config': 'configuration', 'd.p8.area.users': 'users',
+    'd.p8.area.inbox': 'inbox', 'd.p8.area.people': 'people', 'd.p8.area.rounds': 'rounds', 'd.p8.area.occupancy': 'occupancy', 'd.p8.area.offers': 'offers', 'd.p8.area.setup': 'car parks', 'd.p8.area.employees': 'employees', 'd.p8.area.finance': 'finance', 'd.p8.area.payroll': 'payroll', 'd.p8.area.insights': 'insights', 'd.p8.area.reception': 'reception', 'd.p8.area.onboarding': 'company configuration', 'd.p8.area.config': 'configuration', 'd.p8.area.users': 'users',
   },
   de: {
     'd.p8.why.permit': 'Bewilligung', 'd.p8.why.booking': 'Buchung', 'd.p8.why.visitor': 'Besuch', 'd.p8.why.carpool': 'Fahrgemeinschaft', 'd.p8.why.reducedMobility': 'Eingeschränkte Mobilität',
@@ -213,7 +213,7 @@ export const P8: Dicts = {
     'd.p8.users.nothing': 'Nichts geändert',
     'd.p8.users.ro': 'Nur die Mobilitätsverantwortliche ändert Benutzer und Rollen.',
     'd.p8.users.allParks': 'alle Parkplätze',
-    'd.p8.area.inbox': 'Eingang', 'd.p8.area.people': 'Personen', 'd.p8.area.rounds': 'Runden', 'd.p8.area.occupancy': 'Belegung', 'd.p8.area.offers': 'Angebote', 'd.p8.area.setup': 'Standorte und Parkplätze', 'd.p8.area.employees': 'Mitarbeitende', 'd.p8.area.finance': 'Finanzen', 'd.p8.area.payroll': 'Lohn', 'd.p8.area.insights': 'Analysen', 'd.p8.area.reception': 'Empfang', 'd.p8.area.onboarding': 'Unternehmenskonfiguration', 'd.p8.area.config': 'Konfiguration', 'd.p8.area.users': 'Benutzer',
+    'd.p8.area.inbox': 'Eingang', 'd.p8.area.people': 'Personen', 'd.p8.area.rounds': 'Runden', 'd.p8.area.occupancy': 'Belegung', 'd.p8.area.offers': 'Angebote', 'd.p8.area.setup': 'Parkplätze', 'd.p8.area.employees': 'Mitarbeitende', 'd.p8.area.finance': 'Finanzen', 'd.p8.area.payroll': 'Lohn', 'd.p8.area.insights': 'Analysen', 'd.p8.area.reception': 'Empfang', 'd.p8.area.onboarding': 'Unternehmenskonfiguration', 'd.p8.area.config': 'Konfiguration', 'd.p8.area.users': 'Benutzer',
   },
   it: {
     'd.p8.why.permit': 'Permesso', 'd.p8.why.booking': 'Prenotazione', 'd.p8.why.visitor': 'Visitatore', 'd.p8.why.carpool': 'Car pooling', 'd.p8.why.reducedMobility': 'Mobilità ridotta',
@@ -284,6 +284,6 @@ export const P8: Dicts = {
     'd.p8.users.nothing': 'Nulla è cambiato',
     'd.p8.users.ro': 'Solo il responsabile della mobilità cambia utenti e ruoli.',
     'd.p8.users.allParks': 'tutti i parcheggi',
-    'd.p8.area.inbox': 'da trattare', 'd.p8.area.people': 'persone', 'd.p8.area.rounds': 'turni', 'd.p8.area.occupancy': 'occupazione', 'd.p8.area.offers': 'offerte', 'd.p8.area.setup': 'sedi e parcheggi', 'd.p8.area.employees': 'collaboratori', 'd.p8.area.finance': 'finanze', 'd.p8.area.payroll': 'paga', 'd.p8.area.insights': 'analisi', 'd.p8.area.reception': 'reception', 'd.p8.area.onboarding': 'configurazione dell’azienda', 'd.p8.area.config': 'configurazione', 'd.p8.area.users': 'utenti',
+    'd.p8.area.inbox': 'da trattare', 'd.p8.area.people': 'persone', 'd.p8.area.rounds': 'turni', 'd.p8.area.occupancy': 'occupazione', 'd.p8.area.offers': 'offerte', 'd.p8.area.setup': 'parcheggi', 'd.p8.area.employees': 'collaboratori', 'd.p8.area.finance': 'finanze', 'd.p8.area.payroll': 'paga', 'd.p8.area.insights': 'analisi', 'd.p8.area.reception': 'reception', 'd.p8.area.onboarding': 'configurazione dell’azienda', 'd.p8.area.config': 'configurazione', 'd.p8.area.users': 'utenti',
   },
 };

@@ -40,7 +40,7 @@ import { leaverEffects } from '../../packages/parking/src/engine/employment.js';
 import type { EmploymentFile } from '../../packages/parking/src/fixtures.js';
 import { carpoolPlan, declaredProfiles } from './profiles.js';
 import { contextFromFixtures, crewGrants, evaluate, featuredFree, NOTE, passengerSeatsOf, publishRound, runDailyRound, runTieredRound, seedForRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
-import { DEFAULT_SLOT_TYPES } from '../../packages/parking/src/config.js';
+import { DEFAULT_SLOT_TYPES, withPlaceSlots } from '../../packages/parking/src/config.js';
 import { toMin } from '../../packages/parking/src/engine/dates.js';
 import { campaignNews } from '../../packages/parking/src/contract/campaign.js';
 import { notify } from '../../packages/parking/src/contract/notify.js';
@@ -49,6 +49,7 @@ import type {
   CarpoolCrew,
   Closure,
   CompanyConfig,
+  SlotType,
   CrewPassenger,
   EmployeeId,
   Condition,
@@ -169,6 +170,18 @@ const WEEK: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
  */
 const SEED_ASK = { km: 3, ptMin: 25 };
 
+/**
+ * Slots per car park (T6, moved to the car park 10 Dec). Shift slots follow the site's shift hours;
+ * the late and night shifts only run at Renens. A slot costs the day price times its weight.
+ */
+const SHIFT_SLOT = {
+  early: { id: 'early', from: '06:00', to: '14:30', weight: 1, shiftId: 'early', label: { fr: 'Horaire tôt', en: 'Early shift', de: 'Frühschicht', it: 'Turno del mattino' } },
+  late: { id: 'late', from: '14:00', to: '22:30', weight: 1, shiftId: 'late', label: { fr: 'Horaire tard', en: 'Late shift', de: 'Spätschicht', it: 'Turno pomeridiano' } },
+  night: { id: 'night', from: '04:30', to: '13:00', weight: 1, shiftId: 'night', label: { fr: 'Horaire de nuit', en: 'Night shift', de: 'Nachtschicht', it: 'Turno di notte' } },
+} satisfies Record<string, SlotType>;
+const HQ_SLOTS: SlotType[] = [...DEFAULT_SLOT_TYPES, SHIFT_SLOT.early];
+const RENENS_SLOTS: SlotType[] = [...DEFAULT_SLOT_TYPES, SHIFT_SLOT.early, SHIFT_SLOT.late, SHIFT_SLOT.night];
+
 /** Occasional days a month for PT subsidy holders and for carpool passengers (quota rules on the occasional offer). */
 const PT_HOLDER_DAYS = 4;
 const PASSENGER_DAYS = 6;
@@ -189,16 +202,9 @@ export const DEMO_CONFIG: CompanyConfig = {
     shiftWork: { source: 'hrExport', column: 'shift_work' },
     companyCar: { source: 'hrExport', column: 'company_car' },
   },
-  // T6: one slot list. Shift slots mirror the sites' shifts (same id and hours, see companyFile);
-  // the late and night shifts only run at Renens. A slot costs the day price times its weight.
-  slotTypes: [
-    ...DEFAULT_SLOT_TYPES,
-    { id: 'early', from: '06:00', to: '14:30', weight: 1, shiftId: 'early', label: { fr: 'Horaire tôt', en: 'Early shift', de: 'Frühschicht', it: 'Turno del mattino' } },
-    { id: 'late', from: '14:00', to: '22:30', weight: 1, shiftId: 'late', carParkIds: ['renens-lot', 'prail-renens'], label: { fr: 'Horaire tard', en: 'Late shift', de: 'Spätschicht', it: 'Turno pomeridiano' } },
-    { id: 'night', from: '04:30', to: '13:00', weight: 1, shiftId: 'night', carParkIds: ['renens-lot', 'prail-renens'], label: { fr: 'Horaire de nuit', en: 'Night shift', de: 'Nachtschicht', it: 'Turno di notte' } },
-  ],
-  release: { partial: true, splitOnRebook: true },
-  shiftSlotsOpenToAll: false,
+  // Cyprien 10 Dec: slots belong to each car park (CarPark.slots), release rules to the release offer.
+  // The company list stays the tool default; the engine reads the merged list (withPlaceSlots).
+  slotTypes: DEFAULT_SLOT_TYPES,
   visitor: { billing: 'hostCostCentre' },
   releaseCredit: { chf: 4, onlyWhenRebooked: false },
   // P6: people who lose their space to a closure and cannot be moved get CHF 4 a day.
@@ -448,6 +454,8 @@ function companyFile(): CompanyFile {
       eligibility: { all: [{ field: 'holdsPermit', op: 'isTrue' }] },
       // The credit is the configuration's releaseCredit (C1), not stored here.
       price: { unit: 'free', chf: 0 },
+      // Cyprien 10 Dec: how releasing works sits on the release offer (was CompanyConfig.release).
+      releaseRules: { partial: true, splitOnRebook: true },
       process: 'instant',
       calendar: { period: 'day' },
     }),
@@ -642,10 +650,10 @@ function companyFile(): CompanyFile {
       },
     ],
     carParks: [
-      { id: 'lhq-garage', siteId: 'lausanne-hq', name: 'Lausanne HQ garage', address: 'Avenue de la Gare 10, Lausanne, levels -1 and -2', location: { lat: 46.5184, lon: 6.6293 }, kind: 'owned', accessHours: { from: '05:00', to: '23:00' }, totalSpaces: 366, walkToSiteMin: 1, notes: 'Released yearly spaces join the occasional pool for that day. Reserve is held by the desk for new hires and emergencies. Spaces F1 to F6 hold the pool cars and the van.' },
-      { id: 'renens-lot', siteId: 'renens', name: 'Renens surface lot', address: 'Rue du Simplon 5, Renens', location: { lat: 46.5369, lon: 6.5808 }, kind: 'owned', accessHours: '24h', totalSpaces: 74, walkToSiteMin: 1, notes: 'Shift staff (Logistics) have priority on the daily round. Spaces R7 to R10 hold the pool cars and the van.' },
-      { id: 'prail-renens', siteId: 'renens', name: 'Park and Rail Renens', address: 'SBB car park, Renens station', location: { lat: 46.5368, lon: 6.5786 }, kind: 'rented', accessHours: '24h', totalSpaces: 20, walkToSiteMin: 4, notes: 'Monthly SBB permits held by the company, re-assigned in the yearly round.' },
-      { id: 'centre-public', siteId: 'lausanne-hq', name: 'Parking du Centre (public)', address: 'Rue Centrale 3, Lausanne', location: { lat: 46.5207, lon: 6.6325 }, kind: 'external', accessHours: '24h', totalSpaces: 20, walkToSiteMin: 6, notes: 'Day tickets bought by the company, 20 a day.' },
+      { id: 'lhq-garage', siteId: 'lausanne-hq', name: 'Lausanne HQ garage', address: 'Avenue de la Gare 10, Lausanne, levels -1 and -2', location: { lat: 46.5184, lon: 6.6293 }, kind: 'owned', accessHours: { from: '05:00', to: '23:00' }, totalSpaces: 366, walkToSiteMin: 1, slots: HQ_SLOTS, notes: 'Released yearly spaces join the occasional pool for that day. Reserve is held by the desk for new hires and emergencies. Spaces F1 to F6 hold the pool cars and the van.' },
+      { id: 'renens-lot', siteId: 'renens', name: 'Renens surface lot', address: 'Rue du Simplon 5, Renens', location: { lat: 46.5369, lon: 6.5808 }, kind: 'owned', accessHours: '24h', totalSpaces: 74, walkToSiteMin: 1, slots: RENENS_SLOTS, notes: 'Shift staff (Logistics) have priority on the daily round. Spaces R7 to R10 hold the pool cars and the van.' },
+      { id: 'prail-renens', siteId: 'renens', name: 'Park and Rail Renens', address: 'SBB car park, Renens station', location: { lat: 46.5368, lon: 6.5786 }, kind: 'rented', accessHours: '24h', totalSpaces: 20, walkToSiteMin: 4, slots: RENENS_SLOTS, notes: 'Monthly SBB permits held by the company, re-assigned in the yearly round.' },
+      { id: 'centre-public', siteId: 'lausanne-hq', name: 'Parking du Centre (public)', address: 'Rue Centrale 3, Lausanne', location: { lat: 46.5207, lon: 6.6325 }, kind: 'external', accessHours: '24h', totalSpaces: 20, walkToSiteMin: 6, slots: HQ_SLOTS, notes: 'Day tickets bought by the company, 20 a day.' },
     ],
     pools,
     offers,
@@ -1870,7 +1878,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     return r;
   };
   // The round also hands out yearly, carpool and EV spaces nobody holds tomorrow (K1); ask for those too.
-  const spaceCtx = { pools: company.pools, grants, bookings, releases, config: DEMO_CONFIG, carParks: company.carParks } as unknown as Parameters<typeof spareFree>[0];
+  const spaceCtx = { pools: company.pools, grants, bookings, releases, config: withPlaceSlots(DEMO_CONFIG, company), carParks: company.carParks } as unknown as Parameters<typeof spareFree>[0];
   const unclaimed =
     spareFree(spaceCtx, ['lhq-garage'], tomorrow).reduce((a, x) => a + Math.min(...Object.values(x.free)), 0) +
     featuredFree(spaceCtx, ['lhq-garage'], tomorrow)

@@ -78,7 +78,7 @@ export function carParkSlots(config: Partial<SlotConfig> | null | undefined, car
 
 /** A shift slot is shown to that shift's workers only, unless the company opens them to all (Q5). */
 export function visibleTo(slot: SlotType, config: Partial<SlotConfig> | null | undefined, employee?: Pick<Employee, 'workPattern'> | null): boolean {
-  if (!slot.shiftId || config?.shiftSlotsOpenToAll) return true;
+  if (!slot.shiftId || (slot.openToAll ?? config?.shiftSlotsOpenToAll)) return true;
   return employee?.workPattern?.shiftId === slot.shiftId;
 }
 

@@ -113,7 +113,7 @@ import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges
 import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
-import { appealOf, companyConfigOf, modulesOf, offerOfType, offersWithConfig, personQuotaOf, poolPurposeOf, quotaRuleOf } from '../config.js';
+import { appealOf, companyConfigOf, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
@@ -234,7 +234,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const nameOf = (e: Employee) => `${e.firstName} ${e.lastName}`;
   const offerById = new Map<string, Offer>();
   // C1: the company configuration is the one source; working days follow its calendar and time zone.
-  const config = () => companyConfigOf(company.company);
+  // As the API: each car park's slots and the release offer's rules merged in (Cyprien 10 Dec).
+  const config = () => withPlaceSlots(companyConfigOf(company.company), company);
   const cal = () => workCalendar(config());
   const isWeekend = (date: IsoDate) => !cal().isWorkingDay(date);
   const nextWorkingDay = (date: IsoDate) => cal().next(date);
@@ -973,7 +974,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return today();
     },
     get config() {
-      return companyConfigOf(company.company);
+      return config();
     },
     employees: () => employees,
     employee: (id) => empById.get(id),
