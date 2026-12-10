@@ -760,7 +760,7 @@ function Train({ v, pathsId }: { v: TripView; pathsId: string }) {
         )}
         {error ? <p className="pd-error">{error}</p> : null}
         {/* The refund is the policy's reference for the whole trip (what the claim checks), not the connections' sum. */}
-        <p className="pd-k tr-center">{t(v.trip.returnAt !== null ? 'm.pl.noteReturn' : 'm.pl.noteOne', { chf: chf(opt.costChf, lang) })}</p>
+        <p className="pd-k tr-center">{t(v.trip.returnAt != null ? 'm.pl.noteReturn' : 'm.pl.noteOne', { chf: chf(opt.costChf, lang) })}</p>
       </div>
     </div>
   );

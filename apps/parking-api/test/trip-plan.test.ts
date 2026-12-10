@@ -63,7 +63,7 @@ describe('Place search from Paths', () => {
   });
 
   it('a connection Paths did not price: the reference still covers there and back', async () => {
-    const search = async (drop: 'none' | 'pick' | 'allBack', pick: string[] = []) => {
+    const search = async (drop: 'none' | 'pick' | 'allBack' | 'noBack', pick: string[] = []) => {
       const app = createApp(fx, {
         businessTrips: async (q) => {
           const f = estimateBusinessTrip(q);
@@ -71,6 +71,7 @@ describe('Place search from Paths', () => {
           const backIds = (f.back?.trips ?? []).map((t) => t.id);
           if (drop === 'allBack') for (const id of backIds) delete fares[id];
           if (drop === 'pick') for (const id of pick) delete fares[id];
+          if (drop === 'noBack') { const { back: _b, ...rest } = f; return { ...rest, fares }; }
           return { ...f, fares };
         },
       });
@@ -82,7 +83,7 @@ describe('Place search from Paths', () => {
     expect(full.reference.ways).toHaveLength(2);
     const picks = [full.ptTripIds.out, full.ptTripIds.back];
     expect(picks.every(Boolean)).toBe(true);
-    for (const drop of ['pick', 'allBack'] as const) {
+    for (const drop of ['pick', 'allBack', 'noBack'] as const) {
       const pt = await search(drop, picks);
       expect(pt.reference.ways, drop).toHaveLength(2);
       expect(pt.costChf, drop).toBeCloseTo(full.costChf, 1);

@@ -153,11 +153,14 @@ function pricedWay(pick: Trip, all: Trip[], label: 'out' | 'back', fares: Busine
   return null;
 }
 
-/** Both ways of the policy pick, priced. No priced connection back at all: the way there, reversed (same fare). */
-function pricedWays(outPick: Trip, backPick: Trip | null, f: BusinessTripFile): WayInput[] {
+/**
+ * Both ways of the policy pick, priced. A return asked but no priced connection back (or none found):
+ * the way there, reversed (same fare), so the reference is always for the whole trip asked.
+ */
+function pricedWays(outPick: Trip, backPick: Trip | null, f: BusinessTripFile, returns: boolean): WayInput[] {
   const out = pricedWay(outPick, f.out.trips, 'out', f.fares);
   let back = backPick ? pricedWay(backPick, f.back?.trips ?? [], 'back', f.fares) : null;
-  if (backPick && !back && out) back = { ...out, label: 'back', tripId: backPick.id, durationMin: backPick.durationMin, legs: [...out.legs].reverse().map((l) => ({ ...l, from: l.to, to: l.from })) };
+  if (returns && !back && out) back = { ...out, label: 'back', ...(backPick ? { tripId: backPick.id, durationMin: backPick.durationMin } : { tripId: undefined }), legs: [...out.legs].reverse().map((l) => ({ ...l, from: l.to, to: l.from })) };
   return [out, back].filter((w): w is WayInput => !!w);
 }
 
@@ -369,7 +372,7 @@ export function tripOps(s: TripStore) {
     const pass = e.ptPass ?? null;
     let pt: TripFacts['pt'] = null;
     if (outPick) {
-      const ways = pricedWays(outPick, backPick, f);
+      const ways = pricedWays(outPick, backPick, f, returns);
       // Trips from home: the same place priced from the site, for the from-home rule.
       let siteWays: WayInput[] | undefined;
       if (t.from.kind === 'home') {
@@ -378,7 +381,7 @@ export function tripOps(s: TripStore) {
           const sa = await answerFor(e, { kind: 'site', siteId: site.id, label: site.name, location: site.location }, t.to, place, t.date, t.time, t.returnAt);
           const so = pickOut(sa.file.out.trips, t.date, t.time, tz());
           const sb = returns && sa.file.back ? pickBack(sa.file.back.trips, t.date, t.returnAt!, tz()) : null;
-          siteWays = so ? pricedWays(so, sb, sa.file) : [];
+          siteWays = so ? pricedWays(so, sb, sa.file, returns) : [];
         }
       }
       const reference = ways.length ? refundReference({ ways, at: s.now(), pass, policy: p, from: t.from.kind === 'home' ? 'home' : t.from.kind === 'address' ? 'address' : 'site', ...(siteWays?.length ? { siteWays } : {}) }) : undefined;
@@ -660,7 +663,7 @@ export function tripOps(s: TripStore) {
         : booking && v
           ? { key: 'travel.done.fleet', fallback: `Booked: ${v.name} from ${clock(booking.from)}, key box code the day before.`, params: { vehicle: v.name, from: clock(booking.from), to: clock(booking.to) } }
           : o.mode === 'pt'
-            ? t.returnAt !== null
+            ? t.returnAt != null
               ? { key: 'travel.done.ptReturn', fallback: `Planned by train. Buy the ticket in your usual app and send the receipt: refund up to CHF ${o.costChf.toFixed(2)} there and back, with your next salary.`, params: { chf: o.costChf.toFixed(2) } }
               : { key: 'travel.done.ptOne', fallback: `Planned by train. Buy the ticket in your usual app and send the receipt: refund up to CHF ${o.costChf.toFixed(2)} one way, with your next salary.`, params: { chf: o.costChf.toFixed(2) } }
             : o.mode === 'video'
