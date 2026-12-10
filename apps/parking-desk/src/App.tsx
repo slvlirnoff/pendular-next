@@ -272,7 +272,7 @@ export function App() {
   const first = hashFirst || (flat[0]?.path ?? 'inbox');
   const path = SCREENS[first] ? first : (flat[0]?.path ?? 'inbox');
   // Nothing until the role is known, so no screen asks for what the role may not see.
-  const screen = !access ? () => null : canSeePath(access.see, path) ? SCREENS[path]! : () => <NotForRole first={flat[0]} />;
+  const screen = !access ? () => null : canSeePath(access.see, path, role) ? SCREENS[path]! : () => <NotForRole first={flat[0]} />;
   const active = ACTIVE_OF[path] ?? path;
   const meBase = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
   const meUrl = (as?: string) => {

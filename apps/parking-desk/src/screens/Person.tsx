@@ -38,7 +38,31 @@ export function Person({ id, at }: { id: string; at?: string }) {
   useEffect(() => {
     if (loaded && at === 'thread') setTimeout(focusPersonThread, 50);
   }, [loaded, at, id]);
-  return <Show res={view}>{(v) => <PersonPage v={v} tab={tab} />}</Show>;
+  return <Show res={view}>{(v) => (v.scope === 'basic' ? <BasicPerson v={v} /> : <PersonPage v={v} tab={tab} />)}</Show>;
+}
+
+/** Fleet manager (Cyprien 10 Dec): name, department, site and contact; no grants, requests, commute or payments. */
+function BasicPerson({ v }: { v: PersonView }) {
+  const { t, lang } = useI18n();
+  const e = v.employee;
+  const name = `${e.firstName} ${e.lastName}`;
+  const lic = e.licence;
+  return (
+    <>
+      <ScreenHead id="A13" title={name} sub={[e.id, e.department, v.site.name].join(' · ')} actions={<ContactLinks employeeId={e.id} name={name} contact={contactOf(e)} />} />
+      <section className="pd-card" data-testid="person-basic">
+        <dl className="dk-dl">
+          <dt>{t('d.pb.contact')}</dt>
+          <dd>{[e.email, phoneLine(contactOf(e), t)].filter(Boolean).join(' · ')}</dd>
+          <dt>{t('d.pb.costCentre')}</dt>
+          <dd>{e.costCentre}</dd>
+          <dt>{t('d.pb.licence')}</dt>
+          <dd>{lic ? [t('d.pb.licenceSeen', { cats: lic.categories.join(', '), date: fmtDate(lic.seenAt.slice(0, 10), lang) }), lic.expiresOn ? t('d.pb.licenceUntil', { date: fmtDate(lic.expiresOn, lang) }) : ''].filter(Boolean).join(' · ') : t('d.pb.noLicence')}</dd>
+        </dl>
+        <p className="pd-k" style={{ marginBottom: 0 }}>{t('d.pb.note')}</p>
+      </section>
+    </>
+  );
 }
 
 function useDeskNames(): Record<string, string> {

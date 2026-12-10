@@ -6,7 +6,7 @@
  * No Node API in this file or what it imports, except store/postgres.ts which only server.ts loads.
  */
 import { Hono, type Context } from 'hono';
-import { binaryType, DEMO_USER_HEADER, forEmployee, forViewer, moduleRefusal, ROUTES, type Health, type RouteKey } from '@pareto/parking/contract';
+import { binaryType, DEMO_USER_HEADER, forEmployee, forRole, forViewer, moduleRefusal, ROUTES, type Health, type RouteKey } from '@pareto/parking/contract';
 import { modulesOf } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import { Db } from './state.js';
@@ -216,6 +216,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           if (who.kind === 'employee' && !route.path.startsWith('/api/demo/')) return c.json(forEmployee(out ?? null, new Set(svc.db.meta.deskUsers.map((u) => u.id))));
           // Q4: the viewer role reads report totals, never a list of employees.
           if (who.kind === 'desk' && who.user.role === 'viewer') return c.json(forViewer(out ?? null));
+          // Fleet manager and other roles: only what the role may see of people (search, person card, staff list).
+          if (who.kind === 'desk') return c.json(forRole(who.user.role, route.key, out ?? null));
           return c.json(out ?? null);
         } catch (err) {
           // A failed request leaves no half change behind, in memory or in the store.

@@ -1,5 +1,6 @@
 /** P8: what the signed-in desk role sees and changes (ROLE_ACCESS, sent by GET /api/me). */
-import type { DeskArea } from '@pareto/parking/contract';
+import { peopleScope, type DeskArea } from '@pareto/parking/contract';
+import type { DeskRole } from '@pareto/parking';
 import { useRoute } from '@pareto/parking-ui';
 
 /** The desk area of each screen path; a path not listed belongs to the area of the same name, else the inbox. */
@@ -42,8 +43,12 @@ export function areaOfPath(path: string): DeskArea {
  */
 const REPORT_PATHS: ReadonlySet<string> = new Set(['fleet-report']);
 
-/** May a role that sees these areas open the screen at this path? */
-export function canSeePath(see: readonly DeskArea[], path: string): boolean {
+/** Fleet manager (Cyprien 10 Dec): of the people area, only the person card (`peopleScope` basic); the grants list is refused by the API. */
+const BASIC_PEOPLE_PATHS: ReadonlySet<string> = new Set(['people']);
+
+/** May a role that sees these areas open the screen at this path? With the role, a `basic` people scope keeps only the person card. */
+export function canSeePath(see: readonly DeskArea[], path: string, role?: DeskRole | null): boolean {
+  if (role && peopleScope(role) === 'basic' && areaOfPath(path) === 'people' && !BASIC_PEOPLE_PATHS.has(path)) return false;
   return see.includes(areaOfPath(path)) || (REPORT_PATHS.has(path) && see.includes('insights'));
 }
 
