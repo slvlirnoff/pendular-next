@@ -55,7 +55,8 @@ function SetupCard() {
   const { t } = useI18n();
   const res = useRouteIf(true, 'GET /api/onboarding', {});
   if (res.state !== 'ok' || res.data.ready) return null;
-  const n = res.data.steps.reduce((a, s) => a + (s.state === 'todo' ? 1 : s.problems.filter((p) => p.level === 'fix').length), 0);
+  // Counted as the checklist counts them: steps not started, plus problems to fix.
+  const n = res.data.steps.reduce((a, s) => a + (s.state === 'todo' ? 1 : 0) + s.problems.filter((p) => p.level === 'fix').length, 0);
   if (!n) return null;
   return (
     <section className="pd-card dk-note" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }} data-testid="setup-card">

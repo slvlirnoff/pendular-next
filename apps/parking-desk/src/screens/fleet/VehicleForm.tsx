@@ -46,6 +46,7 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
   const [note, setNote] = useState(v?.note ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   if (!company || !policy) return null;
   const badNumber = [seats, range, serviceKm, odometer].some(bad) || !Number.isFinite(num(perKm) ?? NaN) || (num(perKm) ?? 0) < 0;
@@ -109,7 +110,6 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
   };
 
   // B2 (Y16, R9): a vehicle added by mistake can be deleted until it has bookings (the API checks).
-  const [asking, setAsking] = useState(false);
   const remove = async () => {
     if (!v) return;
     setError(null);

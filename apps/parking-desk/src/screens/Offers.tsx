@@ -225,7 +225,8 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
   const subsidy = isSubsidyType(o.type);
   // B2: the id a new or unused offer gets from its name.
   const unused = !offer || (usage.r === 0 && usage.h === 0 && versions.length <= 1);
-  const idNow = offer && !unused ? offer.id : slugOf(o.name.en ?? o.name.fr ?? '', 'offer');
+  const typed = o.name.en || o.name.fr;
+  const idNow = offer && !unused ? offer.id : typed ? slugOf(typed, 'offer') : '';
   const copied = textProblems(o, (company?.company.languages ?? []) as Lang[]).filter((p) => p.kind === 'copied' && p.field === 'name');
   const save = async () => {
     const { id, ...body } = o;

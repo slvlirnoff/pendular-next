@@ -246,7 +246,8 @@ export function Upload({ onClose }: { onClose(): void }) {
     const r = await run('POST /api/employees/upload', { body: { csv, mapping, dryRun, ...(fullList ? { fullList, missingLeaveOn: leaveOn || today } : {}) } }, { refresh: !dryRun });
     if (r) setResult({ r, dryRun });
   };
-  const missing = NEEDED_COLUMNS.filter((c) => !Object.values(mapping).includes(c));
+  // A company with one site needs no site column (the API's rule since 10 Dec).
+  const missing = NEEDED_COLUMNS.filter((c) => !(c === 'site' && company?.sites.length === 1) && !Object.values(mapping).includes(c));
   // B2 (Y16): one field per column.
   const twice = mappingProblems(mapping);
   const lines = result ? uploadLines(csv, result.r.mapping, result.r.errors, (id) => id in names, result.r.lines) : [];
