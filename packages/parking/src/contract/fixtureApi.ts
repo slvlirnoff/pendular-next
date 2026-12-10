@@ -69,7 +69,7 @@ import type {
   StoredFile,
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
-import { hasMotorbike, isDayOffer, offerAtSite, offerCarParksAt, offerForSite, roundSite, siteOfCarPark, yearlyRoundAt } from '../sites.js';
+import { anySiteOffer, hasMotorbike, isDayOffer, offerAtSite, offerCarParksAt, offerForSite, roundSite, siteOfCarPark, yearlyRoundAt } from '../sites.js';
 import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
 import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
@@ -1974,7 +1974,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const o = offerById.get(c.body.offerId) ?? notFound(`offer ${c.body.offerId}`);
       // The API's guards (T4), so ?mock=1 refuses what the API refuses.
       if (!offerAtSite(o, e.siteId, company.carParks)) throw new HttpError(409, 'otherSite', 'This offer is not for your site');
-      if (c.body.carParkId && siteOfCarPark(c.body.carParkId, company.carParks) !== e.siteId) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site`);
+      if (c.body.carParkId && !anySiteOffer(o) && siteOfCarPark(c.body.carParkId, company.carParks) !== e.siteId) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site`);
       const dayOffer = isDayOffer(o);
       const win = offerWindow(o, today());
       const late = win?.whenClosed === 'waitlistEnd';

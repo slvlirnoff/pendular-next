@@ -28,6 +28,11 @@ export function siteOfCarPark(carParkId: CarParkId | undefined, carParks: Parks)
   return carParkId ? carParks.find((c) => c.id === carParkId)?.siteId : undefined;
 }
 
+/** Visitor spaces stay open at every site of the offer (Cyprien, 10 Dec): a host books a guest where the guest goes. */
+export function anySiteOffer(o: Pick<Offer, 'type'>): boolean {
+  return o.type === 'visitor';
+}
+
 /** The car parks an offer lists at one site. */
 export function offerCarParksAt(offer: Pick<Offer, 'carParkIds'>, siteId: SiteId, carParks: Parks): CarParkId[] {
   return offer.carParkIds.filter((id) => siteOfCarPark(id, carParks) === siteId);
@@ -48,7 +53,8 @@ export function oneSiteOffer(offer: Pick<Offer, 'process' | 'calendar' | 'type'>
  * The offer as one employee sees it: the car parks (and car park prices) of their own site only.
  * Desk screens keep the whole offer.
  */
-export function offerForSite<O extends Pick<Offer, 'carParkIds' | 'price'>>(offer: O, siteId: SiteId, carParks: Parks): O {
+export function offerForSite<O extends Pick<Offer, 'carParkIds' | 'price' | 'type'>>(offer: O, siteId: SiteId, carParks: Parks): O {
+  if (anySiteOffer(offer)) return offer;
   const carParkIds = offerCarParksAt(offer, siteId, carParks);
   if (carParkIds.length === offer.carParkIds.length) return offer;
   const byCarPark = offer.price?.byCarPark ? Object.fromEntries(Object.entries(offer.price.byCarPark).filter(([id]) => carParkIds.includes(id))) : undefined;

@@ -285,7 +285,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
   const carParks = svc.db.all('carParks');
   if (!engine.offerAtSite(offer, e.siteId, carParks)) conflict('otherSite', 'This offer is not for your site');
   if (b.carParkId && !offer.carParkIds.includes(b.carParkId)) badRequest(`${b.carParkId} is not a car park of this offer`);
-  if (b.carParkId && engine.siteOfCarPark(b.carParkId, carParks) !== e.siteId) conflict('otherSite', `${b.carParkId} is not a car park of your site`);
+  if (b.carParkId && !engine.anySiteOffer(offer) && engine.siteOfCarPark(b.carParkId, carParks) !== e.siteId) conflict('otherSite', `${b.carParkId} is not a car park of your site`);
   // K2: passengers are invited from the driver's carpool matches (opted-in colleagues), never picked from the staff list.
   if (b.carpoolPartnerIds?.length) badRequest('Carpool passengers are invited from your carpool matches (POST /api/me/carpool/crew/invite)');
   // A bike subsidy covers `everyYears` years from the invoice date, not the day it is asked (R2, A9-02).

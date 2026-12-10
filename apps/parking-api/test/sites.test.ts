@@ -125,6 +125,14 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect(move.status, JSON.stringify(move.body)).toBe(409);
     });
 
+    it('keeps visitor spaces open at both sites (Cyprien, 10 Dec)', async () => {
+      const call = await open();
+      const v = (await call<MyOffer[]>('GET', '/api/me/offers', LHQ)).body.find((o) => o.offer.type === 'visitor')!;
+      expect(v.offer.carParkIds).toEqual(expect.arrayContaining(['lhq-garage', 'renens-lot']));
+      const b = await call('POST', '/api/me/bookings', LHQ, { carParkId: 'renens-lot', dates: ['2026-12-14'], part: 'full', visitor: 'Ana Silva' });
+      expect(b.status).toBe(200);
+    });
+
     it('lists rounds with their site', async () => {
       const call = await open();
       const list = (await call<RoundSummary[]>('GET', '/api/rounds?kind=yearly', DESK)).body;
