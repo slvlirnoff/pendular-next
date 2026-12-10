@@ -8,6 +8,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withConsistentHours, withEmployment, withProfiles, type BusinessTripFile, type EmployeesFile, type FleetFile, type EmploymentFile, type Fixtures, type HectaresFile, type ParetoFile, type PrismFile, type ProfilesFile, type TripFile } from '../fixtures.js';
 
+/** Prism fields read, by path (the recorded files do not change while the API runs). */
+const prismCache = new Map<string, PrismFile | null>();
+
 export const DEMO_DIR = fileURLToPath(new URL('../../../../data/demo/', import.meta.url));
 
 /** Ids and dates come from request paths: only plain names reach the file system. */
@@ -30,12 +33,18 @@ export function loadFixtures(dir: string = DEMO_DIR): Fixtures {
     employees: withEmployment(withProfiles(need<EmployeesFile>('employees.json'), read<ProfilesFile>(dir, 'profiles.json')), read<EmploymentFile>(dir, 'employment.json')),
     commutes: need('commutes.json'),
     seed: need('seed.json'),
-    prism: async (siteId) => {
+    // Read once per site: a whole field is large, and every climate PDF reads it.
+    prism: (siteId) => {
       const p = join(dir, `prism-${siteId}.json.gz`);
-      if (!SAFE.test(siteId) || !existsSync(p)) return null;
-      const { wire, ...head } = JSON.parse(gunzipSync(readFileSync(p)).toString('utf8')) as Omit<PrismFile, 'field'> & { wire: string };
-      const ev = decodeEvent(wire);
-      return ev.t === 'field' ? { ...head, field: ev.field } : null;
+      if (!SAFE.test(siteId) || !existsSync(p)) return Promise.resolve(null);
+      let file = prismCache.get(p);
+      if (!file) {
+        const { wire, ...head } = JSON.parse(gunzipSync(readFileSync(p)).toString('utf8')) as Omit<PrismFile, 'field'> & { wire: string };
+        const ev = decodeEvent(wire);
+        file = ev.t === 'field' ? { ...head, field: ev.field } : null;
+        prismCache.set(p, file);
+      }
+      return Promise.resolve(file);
     },
     hectares: async (siteId) => (SAFE.test(siteId) ? read<HectaresFile>(dir, `hectares-${siteId}.json`) : null),
     trip: async (persona, date) => (SAFE.test(persona) && /^\d{4}-\d{2}-\d{2}$/.test(date) ? read<TripFile>(dir, `trips/${persona}-${date}.json`) : null),

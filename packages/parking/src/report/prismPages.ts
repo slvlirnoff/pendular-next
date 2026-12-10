@@ -23,7 +23,11 @@ const share = (n: number, of: number) => (of > 0 ? (n / of < 0.01 && n > 0 ? '<1
 function legendOf(layer: Layer, ps: PrismSite): string[] {
   const D = ps.view.D;
   if (layer === 'best') return WAYS.map((x) => WAY_NAME[x]);
-  if (layer === 'time') return ['up to 15', '15 to 30', `30 to ${D}`].slice(0, 3);
+  if (layer === 'time') {
+    // Prism's bands (stats band()), only those the minutes allowed leave on the map.
+    const ends = [15, 30, 45, 60, 90, 120].filter((x, i, xs) => i === 0 || xs[i - 1]! < D);
+    return ends.map((x, i) => (i === 0 ? `up to ${Math.min(x, D)}` : `${ends[i - 1]} to ${Math.min(x, D)}`));
+  }
   if (layer === 'ratio') return ['Faster than the car', 'Up to 1.5 times the car', 'Up to twice', 'More than twice', 'None within 2 h'];
   if (layer === 'zones') return ['up to 2 zones', '3', '4', '5', '6', '7', '8', '9 or more'];
   if (layer === 'rail' || layer === 'ride') return ['Faster than the car', 'Faster than PT only'];
