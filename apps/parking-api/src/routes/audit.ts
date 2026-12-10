@@ -1,11 +1,36 @@
 /**
  * A2: the audit log's chain routes. `GET /api/audit/status` seals the finished days not sealed yet
  * and gives the last check per chain; `POST /api/audit/verify` walks every chain now. The auditor
- * calls them (role rules in the contract: area `audit`). The search, person and history routes
- * come with A4, the alerts with A5.
+ * calls them (role rules in the contract: area `audit`). A4: the search (A20), the person Audit
+ * tab, History tabs (anyone whose role shows the item's kind) and the export. Alerts come with A5.
+ * Reading or exporting the log is itself logged (app.ts logRead, AUDIT_READS).
  */
+import {
+  AUDIT_STREAM_LIST,
+  auditExportOf,
+  auditExportProblem,
+  auditHistoryOf,
+  auditPageOf,
+  auditPersonOf,
+  auditQueryOf,
+  canSeeHistory,
+  retentionMonths,
+  type AuditEvent,
+  type AuditNames,
+  type AuditSubjectKind,
+} from '@pareto/parking/contract';
 import type { Handlers } from './router.js';
 import { HttpError, type Service } from '../service.js';
+
+const ALL = 1_000_000;
+
+const namesOf = (svc: Service): AuditNames => ({
+  desk: (id) => svc.db.meta.deskUsers.find((u) => u.id === id)?.name,
+  person: (id) => {
+    const e = svc.db.get('employees', id);
+    return e ? svc.nameOf(e) : undefined;
+  },
+});
 
 const logOf = (svc: Service) => {
   if (!svc.auditLog) throw new HttpError(503, 'noAuditLog', 'The audit log is not running');
@@ -29,5 +54,64 @@ export const auditRoutes: Handlers = {
     const to = body?.to;
     if ((from !== undefined && !isDay(from)) || (to !== undefined && !isDay(to))) throw new HttpError(400, 'badRequest', 'from and to are days, yyyy-mm-dd');
     return logOf(svc).verify(svc.db.meta.company.id, from, to);
+  },
+
+  'GET /api/audit': async ({ svc, who, query }) => {
+    svc.deskRead(who);
+    const log = logOf(svc);
+    const company = svc.db.meta.company.id;
+    const q = auditQueryOf(Object.fromEntries(query.entries()));
+    await log.flush();
+    const found = await log.store.find(company, q);
+    return auditPageOf(found, q, namesOf(svc), await log.status(company));
+  },
+
+  'GET /api/audit/people/:id': async ({ svc, who, params }) => {
+    svc.deskRead(who);
+    const e = svc.employee(params.id);
+    const log = logOf(svc);
+    await log.flush();
+    const found = await log.store.find(svc.db.meta.company.id, { person: e.id, limit: ALL });
+    return auditPersonOf(e.id, svc.nameOf(e), found, namesOf(svc), retentionMonths('access', svc.config));
+  },
+
+  'GET /api/audit/history/:kind/:id': async ({ svc, who, params }) => {
+    svc.deskRead(who);
+    const kind = params.kind as AuditSubjectKind;
+    if (who.kind === 'desk' && !canSeeHistory(who.user.role, kind)) throw new HttpError(403, 'notForRole', `Not for the ${who.user.role} role: history of ${kind}`);
+    const found = await logOf(svc).store.find(svc.db.meta.company.id, { streams: ['changes'], subject: { kind, id: params.id }, limit: ALL });
+    return auditHistoryOf(kind, params.id, found, namesOf(svc));
+  },
+
+  'POST /api/audit/export': async ({ svc, who, body }) => {
+    svc.deskRead(who);
+    const problem = auditExportProblem(body);
+    if (problem === 'reason') throw new HttpError(400, 'reasonRequired', 'A reason is required to export the audit log');
+    if (problem) throw new HttpError(400, 'badRequest', problem);
+    const log = logOf(svc);
+    const company = svc.db.meta.company.id;
+    await log.flush();
+    const streams = body.streams?.length ? body.streams.filter((s) => AUDIT_STREAM_LIST.includes(s)) : AUDIT_STREAM_LIST;
+    const found = await log.store.find(company, {
+      streams,
+      from: body.from,
+      to: body.to,
+      ...(body.actorId ? { actor: body.actorId } : {}),
+      ...(body.employeeId ? { person: body.employeeId } : {}),
+      ...(body.subject ? { subject: body.subject } : {}),
+      limit: ALL,
+    });
+    const lines = found.slice(0, ALL);
+    const before: { stream: (typeof streams)[number]; seq: number; hash: string }[] = [];
+    const seals = [];
+    // The line before each start lets the file be checked on its own, but only for a whole slice:
+    // filtered by who or whom, the lines are not consecutive, so no starting point is given.
+    const whole = !body.actorId && !body.employeeId && !body.subject;
+    for (const stream of streams) {
+      const first = lines.filter((l) => l.stream === stream).reduce<AuditEvent | null>((m, l) => (!m || l.seq < m.seq ? l : m), null);
+      if (first && whole) before.push({ stream, seq: first.seq - 1, hash: first.prev });
+      seals.push(...(await log.store.seals(company, stream)));
+    }
+    return auditExportOf(company, body, lines, before, seals);
   },
 };
