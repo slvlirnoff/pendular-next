@@ -111,6 +111,9 @@ describe.each([
     expect(made.body).toMatchObject({ by: RECEPTION, carParkId: 'lhq-garage', employeeId: row.employeeId, kind: 'blocking', text: 'Blocks the exit ramp' });
     const listed = (await call<Incident[]>('GET', '/api/reception/incidents?carParkId=lhq-garage', RECEPTION)).body;
     expect(listed.map((i) => i.id)).toContain(made.body.id);
+    // P1: it joins the owner's history on the person page.
+    const hist = (await call<{ items: { kind: string; text: { key: string } }[] }>('GET', `/api/desk/people/${row.employeeId}/history?kind=incident`)).body;
+    expect(hist.items.map((i) => i.text.key)).toContain('person.hist.incident.blocking');
     expect((await call('POST', '/api/reception/incidents', 'desk-finance', { carParkId: 'lhq-garage', plate: row.plate, kind: 'other', text: 'x' })).status).toBe(403);
   });
 

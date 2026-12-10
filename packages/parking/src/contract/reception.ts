@@ -14,6 +14,7 @@
 import type { CarParkId, DeskRole, DeskUser, Employee, IsoDate } from '../types.js';
 import { ROLE_ACCESS, type DeskArea, type IncidentBody, type PlateLookup, type ReceptionList, type ReceptionRow } from './daily.js';
 import type { GateRow } from './dto.js';
+import { platesOf } from './person.js';
 import { ROUTES, type RouteKey, type Screen } from './routes.js';
 
 /** The desk areas of each desk screen. A2 (a request) is part of the inbox and of the person page. */
@@ -144,11 +145,6 @@ export function cleanDeskUsers(list: DeskUser[]): DeskUser[] {
 
 /** "vd 482-117" and "VD482117" are one plate. */
 export const plateKey = (p: string): string => p.toUpperCase().replace(/[^A-Z0-9]/g, '');
-
-/** Every plate a person declared (K0 vehicles, older `declared.plates`). */
-export function platesOf(e: Pick<Employee, 'vehicles' | 'declared'>): string[] {
-  return [...new Set([...(e.vehicles ?? []).map((v) => v.plate), ...(e.declared.plates ?? [])])];
-}
 
 /** A gate row with its car park and, when known, the expected hours. */
 export type ReceptionGateRow = GateRow & { carParkId: CarParkId; arrival?: string | null; leaves?: string | null };

@@ -12,6 +12,8 @@ import { Employees } from './screens/Employees.js';
 import { Crews } from './screens/Crews.js';
 import { CompanyConfigScreen } from './screens/CompanyConfig.js';
 import { Onboarding } from './screens/Onboarding.js';
+import { Person } from './screens/Person.js';
+import { SearchBox } from './components/SearchBox.js';
 import { companyConfigOf, hiddenRuleFields } from '@pareto/parking';
 import { HiddenRuleFields } from './components/RulesBuilder.js';
 import { REPORT_SCREENS } from './reports/index.js';
@@ -49,6 +51,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   onboarding: ({ rest }) => <Onboarding step={rest[0]} />,
   reception: () => <Reception />,
   users: () => <DeskUsers />,
+  people: ({ rest }) => <Person id={rest[0] ?? ''} />,
   ...REPORT_SCREENS,
 };
 
@@ -182,7 +185,7 @@ export function App() {
   const path = SCREENS[first] ? first : (menu[0]?.path ?? 'inbox');
   // Nothing until the role is known, so no screen asks for what the role may not see.
   const screen = !access ? () => null : access.see.includes(areaOfPath(path)) ? SCREENS[path]! : () => <NotForRole first={menu[0]} />;
-  const active = path === 'requests' ? 'inbox' : path;
+  const active = path === 'requests' ? 'inbox' : path === 'people' ? 'employees' : path;
   const meBase = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
   const meUrl = (as?: string) => {
     const q = new URLSearchParams();
@@ -222,6 +225,11 @@ export function App() {
       </nav>
       <HiddenFields>
         <main className="desk-main">
+          {access?.see.includes('people') ? (
+            <div className="dk-topbar">
+              <SearchBox />
+            </div>
+          ) : null}
           <MockBanner />
           <ReadOnlyBanner />
           {screen({ rest })}

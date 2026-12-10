@@ -474,6 +474,13 @@ payroll month). The mobility manager also writes `payroll`. Reception works for
 `DeskUser.carParkIds` only (403 `notYourCarPark`), never gets an employee id, and cannot open proof
 files. A P task that adds a desk screen adds its path to `PATH_AREAS` in the desk's `lib/roles.ts`
 (an unknown path falls back to the area of the same name, else the inbox).
+P1 landed (search and person page): the API (`routes/people.ts`) and the fixture API share the
+builders of `contract/person.ts` (`search`, `personView`, `personHistory`, with a `PersonSource`
+of plain collections). Later tasks feed their collections into `PersonSource` (contacts, desk
+thread, incidents) and the person page shows them. Additive fields: `PersonView.quota`,
+`PersonHistoryItem.offer`, `event` (the request event, worded like A2's history) and `sentence`.
+History `kind` takes several kinds, comma-separated. "See their app" runs the person's own
+`/api/me` GETs and the T14 filter.
 
 Rules the tasks share:
 
