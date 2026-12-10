@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { SettingsLock } from '../components/SettingsLock.js';
 import { COMPANY_MODULES, companyConfigOf, modulesOf, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
 import { DateField, href, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
@@ -94,6 +95,7 @@ export function Onboarding({ step }: { step?: string }) {
   return (
     <>
       <ScreenHead id="A12" title={t('d.onb.title')} actions={<NewCompany />} />
+      <SettingsLock />
       <Tabs label={t('d.onb.title')} value={tab} items={CONFIG_TABS.map((id) => ({ id, label: t(`d.cfg.tab.${id}`), href: href('onboarding', id) }))} />
       <Show res={company}>{(c) => <ConfigTabBody key={c.company.id} tab={tab} c={c} />}</Show>
     </>

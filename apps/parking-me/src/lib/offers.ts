@@ -183,7 +183,8 @@ export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRe
   const o = m.offer;
   // A bike subsidy runs from the invoice date (R2, A9-02), not today to today.
   const bike = o.type === 'bikeSubsidy';
-  const period = bike ? oneOffPeriod(o, f.invoiceDate || undefined, today) : canPickStart(o) && f.start ? periodFrom(f.start) : defaultPeriod(o, today);
+  // B1 (Y13): a round offer asks for the period of its site's round (the window says it), else the usual one.
+  const period = bike ? oneOffPeriod(o, f.invoiceDate || undefined, today) : canPickStart(o) && f.start ? periodFrom(f.start) : (o.process === 'tieredRound' ? m.window?.period : undefined) ?? defaultPeriod(o, today);
   const proofs = bike ? f.proofs.map((p) => (p.kind === 'bikeInvoice' ? { ...p, ...(f.item ? { item: f.item as ProofItem } : {}), ...(f.invoiceDate ? { documentDate: f.invoiceDate } : {}) } : p)) : f.proofs;
   const declared: CreateRequestBody['declared'] = {};
   if (o.declaredFields.includes('dependants')) declared.dependants = f.dependants;

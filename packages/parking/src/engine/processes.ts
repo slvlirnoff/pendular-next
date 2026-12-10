@@ -375,7 +375,9 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
     if (offer.type === 'occasional') {
       // 10 Dec: the round time and leftover deadline of the car park's daily policy.
       const times = dailyTimesAt(ctx, carParks[0]);
-      if (Date.parse(dailyRoundAt(d, ctx.config, times.runsAt)) > nowMs) {
+      // B1 (Y14, Q8): first come occasional parking is granted at once when a space is free; only a
+      // tier-based offer waits for the day's round.
+      if (offer.process === 'tieredRound' && Date.parse(dailyRoundAt(d, ctx.config, times.runsAt)) > nowMs) {
         waiting = true;
         continue;
       }

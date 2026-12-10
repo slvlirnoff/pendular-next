@@ -9,6 +9,7 @@
 import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { HectaresFile } from '../fixtures.js';
+import type { RoundDates } from './nextRound.js';
 import type {
   BlockBody,
   BlockImpact,
@@ -155,7 +156,7 @@ import type {
   OnboardingView,
   SiteInput,
 } from './dto.js';
-import type { Closure, Contact, DayAccess, DeskUser, Incident, OutboxEmail, RoundCampaign } from '../types.js';
+import type { Closure, Contact, SettingsLock, DayAccess, DeskUser, Incident, OutboxEmail, RoundCampaign } from '../types.js';
 import type {
   CampaignRemindBody,
   CampaignRemindResult,
@@ -245,6 +246,8 @@ export interface Api {
   'GET /api/rounds': R<never, { kind?: Round['kind'] } & Q, never, RoundSummary[]>;
   'GET /api/rounds/:id': R<P<'id'>, never, never, Round>;
   'PUT /api/rounds/:id/policy': R<P<'id'>, never, RoundPolicy, Round>;
+  /** B1 (Y13): the desk moves a yearly round's dates before it runs. */
+  'PUT /api/rounds/:id/dates': R<P<'id'>, never, RoundDates, Round>;
   'POST /api/rounds/:id/simulate': R<P<'id'>, never, SimulateBody, Simulation>;
   'POST /api/rounds/:id/overrides': R<P<'id'>, never, OverrideBody, Round>;
   'DELETE /api/rounds/:id/overrides/:employeeId': R<P<'id' | 'employeeId'>, never, never, Round>;
@@ -339,6 +342,10 @@ export interface Api {
   // X0: company configuration (C1 fills, T16 edits)
   'GET /api/company/config': R<never, never, never, CompanyConfigView>;
   'PUT /api/company/config': R<never, never, CompanyConfig, CompanyConfigView>;
+  // Q11 settings lock: open (reason required), freeze, read.
+  'GET /api/settings/lock': R<never, never, never, SettingsLock>;
+  'POST /api/settings/open': R<never, never, { reason: string }, SettingsLock>;
+  'POST /api/settings/freeze': R<never, never, { reason?: string } | undefined, SettingsLock>;
 
   // T16: company onboarding
   'GET /api/onboarding': R<never, never, never, OnboardingView>;
@@ -573,6 +580,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/rounds', ['A1', 'A3'], 'Scheduled and past rounds'),
   route('GET /api/rounds/:id', ['A3'], 'A round: policy, capacity, overrides, latest result'),
   route('PUT /api/rounds/:id/policy', ['A3'], 'Save the tier policy (tier editor)'),
+  route('PUT /api/rounds/:id/dates', ['A3'], 'Move a yearly round\'s dates (opens, closes, runs, period) before it runs; waiting requests join it'),
   route('POST /api/rounds/:id/simulate', ['A3'], 'Run without saving, with another capacity or tier order; diff'),
   route('POST /api/rounds/:id/overrides', ['A3'], 'Pin in, pin out, move car park'),
   route('DELETE /api/rounds/:id/overrides/:employeeId', ['A3'], 'Remove an override'),
@@ -638,6 +646,9 @@ export const ROUTES: RouteInfo[] = [
   route('PUT /api/me/survey', ['E6'], 'Save my answers'),
   route('GET /api/company/config', ['A4', 'shell'], 'The company configuration: every company rule in one object'),
   route('PUT /api/company/config', ['A4'], 'Save the company configuration (onboarding, T16)'),
+  route('GET /api/settings/lock', ['A11', 'A12', 'A19'], 'Settings lock: open or frozen, since when, by whom, why'),
+  route('POST /api/settings/open', ['A11', 'A12'], 'Open the settings for changes (reason required; changes then carry it)'),
+  route('POST /api/settings/freeze', ['A11', 'A12'], 'Freeze the settings: each later change needs its own reason'),
   route('GET /api/me/vehicles', ['E2', 'E3'], 'My declared vehicles: plate, kind (car, EV, plug-in hybrid, motorbike), seats'),
   route('PUT /api/me/vehicles', ['E2'], 'Save my vehicles; a changed one is unchecked again'),
   route('GET /api/onboarding', ['A12'], 'Onboarding: each step with what it holds and what to fix (T16)'),

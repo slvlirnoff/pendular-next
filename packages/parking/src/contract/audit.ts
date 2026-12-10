@@ -16,7 +16,7 @@
  * Action names and read classes are fixed lists, never derived from paths: a name written in the
  * log must mean the same thing in ten years. A test checks every route has its entry.
  */
-import type { CompanyConfig, DeskRole, DeskUser, EmployeeId, IsoDateTime } from '../types.js';
+import type { CompanyConfig, DeskRole, DeskUser, EmployeeId, IsoDateTime, SettingsLock } from '../types.js';
 import type { RouteKey } from './routes.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -210,6 +210,7 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'PUT /api/requests/:id/proofs/:proofId': ['request.proof.read', 'money'],
   'POST /api/desk/address-changes/:id/decide': ['addressChange.decide', 'decision'],
   'PUT /api/rounds/:id/policy': ['round.policy.change', 'config'],
+  'PUT /api/rounds/:id/dates': ['round.dates.change', 'config'],
   'POST /api/rounds/:id/simulate': ['round.simulate', 'change'],
   'POST /api/rounds/:id/overrides': ['round.override.add', 'decision'],
   'DELETE /api/rounds/:id/overrides/:employeeId': ['round.override.remove', 'decision'],
@@ -238,6 +239,8 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'POST /api/me/address': ['addressChange.create', 'change'],
   'PUT /api/me/survey': ['survey.answer', 'change'],
   'PUT /api/company/config': ['company.config.change', 'config'],
+  'POST /api/settings/open': ['settings.open', 'config'],
+  'POST /api/settings/freeze': ['settings.freeze', 'config'],
   'PUT /api/me/vehicles': ['vehicle.declare', 'change'],
   'POST /api/demo/blank': ['demo.blank', 'system'],
   'PUT /api/company': ['company.change', 'config'],
@@ -387,6 +390,7 @@ export const AUDIT_READS: Partial<Record<RouteKey, AuditReadClass>> = {
   'GET /api/me/address': OWN,
   'GET /api/me/survey': OWN,
   'GET /api/company/config': N,
+  'GET /api/settings/lock': N,
   'GET /api/me/vehicles': OWN,
   'GET /api/onboarding': NAMES,
   'GET /api/round-policies': N,
@@ -700,6 +704,8 @@ export interface WriteInput extends AuditCallCtx {
   /** Versions the write ran under (round seed, config, offer version), filled by the handler or A1. */
   why?: Omit<AuditWhy, 'reason'>;
   sensitive?: typeof sensitiveOf;
+  /** Q11: the reason sent beside the body (X-Audit-Reason), when the body has none. */
+  reason?: string;
 }
 
 /** The parent event of a write route. */
@@ -713,7 +719,7 @@ export function auditFromWrite(i: WriteInput): AuditDraft {
   const path = i.route.split(' ')[1]!;
   const onBehalfOf = i.actor.kind === 'desk' && path.startsWith('/api/desk/people/:id') && params.id ? params.id : undefined;
   const contactId = isPlain(i.body) && typeof i.body.contactId === 'string' ? i.body.contactId : undefined;
-  const reason = reasonIn(i.body);
+  const reason = reasonIn(i.body) ?? i.reason;
   const why: AuditWhy = { ...(reason ? { reason } : {}), ...(i.why ?? {}) };
   const d: AuditDraft = {
     at: i.at,
@@ -967,8 +973,26 @@ const REASON_DECISIONS: readonly string[] = ['refuse', 'proofInvalid', 'withdraw
  * early, settings and roles, exporting the log. (A health proof opened with no open request asks
  * for one too: `fileReasonRequired`.)
  */
-export function reasonRequired(route: RouteKey, body: unknown): boolean {
+/** Settings routes that open settings save without a reason (Q11, settings lock). */
+export const SETUP_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>(['PUT /api/company/config', 'PUT /api/company', 'PUT /api/desk-users', 'PUT /api/round-policies/:id']);
+
+/** A company is in its first setup until one of its rounds is published. */
+export const inFirstSetup = (rounds: readonly { status: string }[]): boolean => !rounds.some((r) => r.status === 'published');
+
+/**
+ * Settings lock (Cyprien 10 Dec): settings are open during the first setup, then frozen. Frozen, each
+ * settings change needs its own reason; opening them needs a reason, and while open several changes
+ * go without asking (each carries the opening reason in the log); freezing closes them again.
+ * Absent on the company = open while no round is published, else frozen.
+ */
+export function settingsLockOf(company: { settingsLock?: SettingsLock }, rounds: readonly { status: string }[]): SettingsLock {
+  return company.settingsLock ?? { state: inFirstSetup(rounds) ? 'open' : 'frozen' };
+}
+
+export function reasonRequired(route: RouteKey, body: unknown, ctx: { settingsOpen?: boolean } = {}): boolean {
   const b = isPlain(body) ? body : {};
+  // Open settings change without a reason; decisions, overrides and the audit export always need one.
+  if (ctx.settingsOpen && SETUP_ROUTES.has(route)) return false;
   switch (route) {
     case 'POST /api/desk/decide':
       return typeof b.decision === 'string' && REASON_DECISIONS.includes(b.decision);
@@ -981,6 +1005,7 @@ export function reasonRequired(route: RouteKey, body: unknown): boolean {
     case 'PUT /api/desk-users':
     case 'PUT /api/round-policies/:id':
     case 'POST /api/audit/export':
+    case 'POST /api/settings/open':
       return true;
     default:
       return false;

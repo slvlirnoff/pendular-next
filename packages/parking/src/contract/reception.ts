@@ -77,6 +77,8 @@ const AREA_OVERRIDES: Partial<Record<RouteKey, DeskArea[]>> = {
   'GET /api/payroll/year/:year': ['payroll'],
   'PUT /api/desk-users': ['users'],
   'PUT /api/company/config': ['config', 'setup', 'onboarding'],
+  'POST /api/settings/open': ['config', 'setup', 'onboarding'],
+  'POST /api/settings/freeze': ['config', 'setup', 'onboarding'],
   // F0: company places are set up with the travel policy; the list is read by fleet and trip screens.
   'POST /api/places': ['config', 'fleet'],
   'GET /api/places': ['fleet', 'travel', 'config'],

@@ -60,7 +60,7 @@ export const EN: Dict = {
   'd.rounds.spaces': 'Spaces', 'd.rounds.requests': 'Requests', 'd.rounds.granted': 'Granted', 'd.rounds.waitlisted': 'Waitlisted',
   'd.kind.yearly': 'Yearly', 'd.kind.monthly': 'Monthly', 'd.kind.daily': 'Daily',
   'd.roundStatus.open': 'Open', 'd.roundStatus.closed': 'Closed', 'd.roundStatus.simulated': 'Draft, not published', 'd.roundStatus.published': 'Published',
-  'd.rounds.headline': '{n, plural, one {# request} other {# requests}} · ran {ran} · starts {from}', 'd.rounds.simShown': 'Simulation shown, not saved', 
+  'd.rounds.headlineRuns': '{n, plural, one {# request} other {# requests}} · runs {runs} · starts {from}', 'd.rounds.headline': '{n, plural, one {# request} other {# requests}} · ran {ran} · starts {from}', 'd.rounds.simShown': 'Simulation shown, not saved', 
   'd.rounds.simulate': 'Simulate', 'd.rounds.publish': 'Publish results',
   'd.rounds.publishYes': 'Publish and notify ({n} granted)', 'd.rounds.more': 'and {n} more',
   'd.rounds.noResult': 'This round has not run yet. Simulate to see who would get a space.', 'd.rounds.editTiers': 'Edit tiers', 'd.rounds.simTiers': 'Simulate with these tiers', 'd.rounds.saveTiers': 'Save tiers',

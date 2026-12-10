@@ -93,6 +93,8 @@ export const DEMO_USER_HEADER = 'X-Demo-User';
  * logs the reads as theirs (`viewAs` the employee) and refuses every write.
  */
 export const DESK_VIEW_HEADER = 'X-Demo-View-By';
+/** Q11: the user's reason for a change whose body has no room for one (settings, roles), URI-encoded. */
+export const AUDIT_REASON_HEADER = 'X-Audit-Reason';
 /**
  * Writes the desk view may try without keeping anything (the API runs them and rolls back, logged
  * as a read): a trip search, so the desk can see the person's options with them on the phone.
@@ -929,6 +931,45 @@ export interface HomeView {
   fleetToday?: FleetBookingView[];
   /** F0 (F7): done trips with a refund left to claim. */
   tripsToClaim?: number;
+  /** B1 (QW4): the person's yearly request still open: when its round runs and its results come, or their waitlist place. */
+  yearlyAsk?: YearlyAsk;
+  /** B1 (QW4): a new joiner without a space yet: where to park on their first days. */
+  firstDays?: FirstDays;
+}
+
+/** B1 (QW4): a yearly round's dates as a person sees them on a request (results = the campaign's results day). */
+export interface RoundDatesView {
+  id: string;
+  name: Localized;
+  status: Round['status'];
+  opensAt: IsoDateTime;
+  closesAt: IsoDateTime;
+  runsAt: IsoDateTime;
+  resultsOn: IsoDate;
+}
+
+/** B1 (QW4): the Today card of an open yearly request. */
+export interface YearlyAsk {
+  requestId: string;
+  offer: { id: string; name: Localized };
+  /**
+   * round: waits for its round (`round` says when); noRound: no round of the site takes it yet;
+   * late: sent after the round closed, end of the waitlist once it runs; waitlisted: on the
+   * waitlist at `position` (a late request after the run is at its end).
+   */
+  state: 'round' | 'noRound' | 'late' | 'waitlisted';
+  round?: RoundDatesView;
+  position?: number;
+}
+
+/** B1 (QW4): the first-days card of a new joiner. */
+export interface FirstDays {
+  /** First working day of the contract. */
+  from: IsoDate;
+  /** The day offer to book (occasional), its price a day, and whether it is first come. */
+  dayOffer?: { id: string; name: Localized; priceChf: number | null; firstCome: boolean };
+  /** Their yearly request, if any (its round decides the permit). */
+  yearlyRequestId?: string;
 }
 
 export interface OfferEffect {
@@ -1096,6 +1137,12 @@ export interface CalendarDay {
     left: number;
     /** T6: spaces left per slot the person can book (`CalendarView.slots`). */
     leftBySlot?: Record<SlotTypeId, number>;
+    /**
+     * B1 (Y14): today only. True when a daily round decided the day (it ran yesterday). Today is
+     * `past` once nothing more can be booked (leftovers time gone); a first come offer, or the
+     * leftovers of a round, keep it bookable until then.
+     */
+    roundRan?: boolean;
   };
   /**
    * For a permit holder: their space that day. `requested`: asked, decided by the daily round at
@@ -1170,6 +1217,8 @@ export interface MyRequest {
   visitor?: string;
   /** U5: made by the desk for the person (a call, an e-mail), not by them. */
   byDesk?: boolean;
+  /** B1 (QW4): the yearly round deciding it: when it runs and when results come. */
+  roundDates?: RoundDatesView;
 }
 
 export interface AppealBody {
