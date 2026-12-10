@@ -170,6 +170,18 @@ describe('address changes on the parking API only', () => {
     expect(a.approvedCommute?.homeKm).toBeLessThan(1);
     expect(await inRound(call)).toBe(false);
   });
+  it('publishing refuses with the reason read at the new home', async () => {
+    const call = realApi();
+    const placed = (res: any) => [...res.round.result.tiers.flatMap((t: any) => t.placements), ...res.round.result.waitlist] as any[];
+    const id = placed((await call<any>('POST', '/api/rounds/round-yearly-2027-lhq/simulate', {})).body).find((p) => p.employeeId === INES).requestId;
+    await call('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true });
+    const sim = (await call<any>('POST', '/api/rounds/round-yearly-2027-lhq/simulate', {})).body;
+    expect((await call('POST', '/api/rounds/round-yearly-2027-lhq/publish', { simulationId: sim.round.result.simulationId, confirmOpenItems: true })).status).toBe(200);
+    const r = (await call<RequestDetail>('GET', `/api/requests/${id}`)).body.request;
+    expect(r.status).toBe('refused');
+    expect(r.decision?.sentence?.en).toMatch(/^Refused: /);
+  });
+
   it('a move dated after the round\'s first day does not count in it', async () => {
     const call = realApi();
     const a = (await call<AddressChangeRequest>('POST', `/api/desk/people/${INES}/address`, { address: 'Rue de Bourg 27', postcode: '1003', town: 'Lausanne', effectiveOn: '2027-01-05', location: { lat: 46.52038, lon: 6.63472 } })).body;

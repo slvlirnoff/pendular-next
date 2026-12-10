@@ -417,7 +417,8 @@ export class Service {
   /** A space came free on a day or for a period: the first person waiting gets it. */
   promote(freed: { carParkId: string; poolId?: string; date?: IsoDate; part?: Booking['part']; from?: IsoDate; slotId?: string }): void {
     const requests = this.db.all('requests').filter((r) => r.status === 'waitlisted');
-    const res = engine.promoteWaitlist(freed, requests, this.ctx(requests));
+    // The person is read at the home they will have on the freed day (an approved move dated by then counts).
+    const res = engine.promoteWaitlist(freed, requests, this.ctx(requests, freed.date ?? freed.from));
     if (!res) return;
     if (!this.db.get('requests', res.request.id)) return void res.bookings.forEach((b) => this.saveBooking(b));
     this.apply(res);
@@ -616,7 +617,8 @@ export class Service {
     }
     const reqs = [...onTime, ...lateIn];
     const toPublish: Round = { ...ran, result: { ...result, waitlist: [...result.waitlist, ...(result.late ?? [])] } };
-    for (const res of engine.publishRound(toPublish, reqs, this.ctx(reqs))) this.apply(res, 'system', { keepOtherRequests: true });
+    // Refusals re-check eligibility: same home as the result (the round's first day), so the reason matches.
+    for (const res of engine.publishRound(toPublish, reqs, this.ctx(reqs, ran.covers.from))) this.apply(res, 'system', { keepOtherRequests: true });
     for (const r of duplicates) {
       const sentence = DUPLICATE_LATE;
       this.db.put('requests', { ...r, roundId: ran.id, status: 'refused', inbox: [], decision: { at: this.now, by: 'system', outcome: 'refused', sentence }, history: [...r.history, { at: this.now, by: 'system', kind: 'decided', status: 'refused', text: sentence.en, sentence }] });
