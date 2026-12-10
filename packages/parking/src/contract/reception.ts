@@ -145,7 +145,7 @@ export function carParksOf(user: Pick<DeskUser, 'carParkIds'> | null | undefined
 // Desk users (GET/PUT /api/desk-users)
 // ---------------------------------------------------------------------------------------------
 
-export const DESK_ROLES: DeskRole[] = ['mobilityManager', 'hr', 'finance', 'reception', 'viewer'];
+export const DESK_ROLES: DeskRole[] = ['mobilityManager', 'hr', 'finance', 'reception', 'viewer', 'fleetManager'];
 
 /** Problems with a desk users list before it is saved; empty = fine. Read-only follows the role. */
 export function deskUsersProblems(list: unknown, carParkIds: ReadonlySet<string>, siteIds: ReadonlySet<string>): string[] {

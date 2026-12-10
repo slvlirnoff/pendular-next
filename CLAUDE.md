@@ -39,7 +39,7 @@ pnpm test / pnpm typecheck       # whole repo
 ```
 
 URL flags (both sites): `?mock=1` answers every route in the browser from the fixtures, no API
-(`?mock=0` off; sticks for the session). `?as=desk-mobility` (also `desk-hr`, `desk-finance`,
+(`?mock=0` off; sticks for the session). `?as=desk-mobility` (also `desk-hr`, `desk-finance`, `desk-fleet`,
 read only) or `?as=E-0001` picks the demo user (sent as `X-Demo-User`; no sign-in).
 Desk routes are hash routes (`#inbox`, `#rounds`, …).
 

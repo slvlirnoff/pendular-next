@@ -1,0 +1,37 @@
+/** Dashboard: loads what the signed-in role acts on and turns it into the to-do rows (lib/todo.ts). */
+import { useMemo } from 'react';
+import type { FleetCalendar, Inbox, TravelInbox } from '@pareto/parking/contract';
+import { useRouteIf } from './data.js';
+import { useAccess } from './roles.js';
+import { todoRows, todoSources, type TodoRow } from './todo.js';
+
+export interface TodoData {
+  ready: boolean;
+  rows: TodoRow[];
+  sources: ReturnType<typeof todoSources>;
+  inbox: Inbox | null;
+  fleet: FleetCalendar | null;
+  travel: TravelInbox | null;
+}
+
+export function useTodo(siteOf?: (employeeId: string) => string | null): TodoData {
+  const access = useAccess();
+  const sources = todoSources(access);
+  const seesFleet = !!access?.see.includes('fleet');
+  const seesTravel = !!access?.see.includes('travel');
+  const inbox = useRouteIf(sources.parking, 'GET /api/desk/inbox', {});
+  const changes = useRouteIf(sources.parking, 'GET /api/desk/address-changes', { query: { status: 'pending' } });
+  const fleet = useRouteIf(sources.fleet || seesFleet, 'GET /api/fleet/calendar', {});
+  const travel = useRouteIf(sources.travel || (sources.fleet && seesTravel), 'GET /api/travel/inbox', {});
+  const ok = <T,>(r: { state: string; data?: T }) => (r.state === 'ok' ? (r.data as T) : null);
+  const i = ok<Inbox>(inbox as { state: string; data?: Inbox });
+  const a = ok<NonNullable<Parameters<typeof todoRows>[0]['addressChanges']>>(changes as { state: string; data?: never });
+  const f = ok<FleetCalendar>(fleet as { state: string; data?: FleetCalendar });
+  const tr = ok<TravelInbox>(travel as { state: string; data?: TravelInbox });
+  const ready = !!access && [inbox, changes, fleet, travel].every((r) => r.state !== 'loading');
+  const rows = useMemo(
+    () => todoRows({ inbox: i, addressChanges: a, fleet: sources.fleet ? f : null, travel: sources.travel ? tr : null, damage: tr?.damage ?? null, ...(siteOf ? { siteOf } : {}) }),
+    [i, a, f, tr, sources.fleet, sources.travel, siteOf],
+  );
+  return { ready, rows, sources, inbox: i, fleet: f, travel: tr };
+}

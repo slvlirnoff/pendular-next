@@ -79,6 +79,7 @@ import type {
 import type { DeskArea, DueItem, GrantPreview, GrantTerms, InboxTiles, LastContact, ThreadSummary, WaitingItem } from './daily.js';
 import type { Contact, Notification } from '../types.js';
 import type { FleetBookingView } from './fleet.js';
+import type { ContactDetails, InboxSiteLine } from './dashboard.js';
 
 // ---------------------------------------------------------------------------------------------
 // Demo identity and clock
@@ -196,6 +197,8 @@ export interface Inbox {
   followUps?: Contact[];
   /** D0 (P9 fills, P4 shows): desk threads waiting on the desk. */
   threads?: ThreadSummary[];
+  /** Dashboard (10 Dec): one line per site of the desk user (occupancy, next daily round, yearly round). */
+  sites?: InboxSiteLine[];
 }
 
 /** The older four decisions; still accepted. */
@@ -422,6 +425,8 @@ export interface EmployeeRow {
   holds: Grant['kind'][];
   /** T13: a joiner's first day or a leaver's last day. */
   employment?: Employee['employment'];
+  /** Dashboard: work e-mail and phones, for the desk's call and e-mail links. */
+  contact?: ContactDetails;
 }
 
 export interface EmployeeList {

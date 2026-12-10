@@ -314,6 +314,8 @@ export interface Employee {
   licence?: DrivingLicence;
   /** D0 (P8): internal phone number, the one contact detail reception sees (from HR). */
   internalPhone?: string;
+  /** Dashboard: work mobile number (from HR), for the desk's call link. Absent for about half the staff. */
+  mobilePhone?: string;
   /** D0 (P5): how the person wants desk news by e-mail. Absent = `CompanyConfig.notifications.defaultEmail`. */
   notify?: { email: EmailPreference };
 }
@@ -1365,7 +1367,8 @@ export type Segment = 'goodPt' | 'cycling' | 'noAlternative';
 
 /** D0 (P8): `reception` sees today's gate list and a plate lookup only (M9); `ROLE_ACCESS` in contract/daily.ts. */
 /** Q4 (Cyprien 10 Dec): `viewer` (CSR, management) reads the reports only, with no names. */
-export type DeskRole = 'mobilityManager' | 'hr' | 'finance' | 'reception' | 'viewer';
+/** Dashboard (Cyprien 10 Dec): `fleetManager` runs the pool vehicles (fleet area) and nothing else. */
+export type DeskRole = 'mobilityManager' | 'hr' | 'finance' | 'reception' | 'viewer' | 'fleetManager';
 
 export interface DeskUser {
   id: DeskUserId;

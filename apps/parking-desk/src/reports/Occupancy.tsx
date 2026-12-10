@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import type { CarPark, OccupancyCell, SlotType } from '@pareto/parking';
 import { carParkSlots, companyConfigOf } from '@pareto/parking';
 import type { GateRow } from '@pareto/parking/contract';
@@ -9,14 +9,14 @@ import { CardHead, Field, FileButton, useTip } from './parts.js';
 import '../screens/parking.css';
 
 /** A7: per car park and pool, used, released and free by day and slot (T6); the gate list for the day. */
-export function Occupancy() {
+export function Occupancy({ carParkId, at }: { carParkId?: string | undefined; at?: string | undefined } = {}) {
   const clock = useRoute('GET /api/demo/clock', {});
   const company = useRoute('GET /api/company', {});
   return (
     <Show res={clock}>
       {(c) => (
         <Show res={company}>
-          {(co) => (co.carParks.length ? <OccupancyView today={c.now.slice(0, 10)} carParks={co.carParks} pools={co.pools} slots={companyConfigOf(co.company).slotTypes} /> : <NoCarPark />)}
+          {(co) => (co.carParks.length ? <OccupancyView today={c.now.slice(0, 10)} carParks={co.carParks} pools={co.pools} slots={companyConfigOf(co.company).slotTypes} first={carParkId} gate={at === 'gate'} /> : <NoCarPark />)}
         </Show>
       )}
     </Show>
@@ -38,9 +38,13 @@ type Pools = { id: string; carParkId: string; category: string; spaces: number }
 /** The cell picked in the grids: a date, and a pool or the whole car park. */
 type Pick = { date: string; poolId: string | null };
 
-function OccupancyView({ today, carParks, pools, slots }: { today: string; carParks: CarPark[]; pools: Pools; slots: SlotType[] }) {
+function OccupancyView({ today, carParks, pools, slots, first, gate }: { today: string; carParks: CarPark[]; pools: Pools; slots: SlotType[]; first?: string | undefined; gate?: boolean }) {
   const { t, lang, l } = useRt();
-  const [carParkId, setCarPark] = useState(carParks[0]?.id ?? '');
+  const [carParkId, setCarPark] = useState(carParks.find((c) => c.id === first)?.id ?? carParks[0]?.id ?? '');
+  // Dashboard's gate list link: scroll to the gate list once it is drawn.
+  useEffect(() => {
+    if (gate) setTimeout(() => document.getElementById('gate-list')?.scrollIntoView({ block: 'start' }), 300);
+  }, [gate]);
   const [week, setWeekRaw] = useState(mondayOf(today));
   const [pick, setPick] = useState<Pick>({ date: today, poolId: null });
   // A new week picks its Monday (or today in this week); the gate list follows the picked date.
@@ -467,7 +471,7 @@ function Gate({
   const options = gateDays(today).includes(date) ? gateDays(today) : [date, ...gateDays(today)].sort();
   const res = useRoute('GET /api/occupancy/gate', { query: { carParkId, date } });
   return (
-    <section className="pd-card rp-main" style={{ padding: 0 }}>
+    <section className="pd-card rp-main" style={{ padding: 0 }} id="gate-list">
       <div className="rp-cardhead" style={{ padding: '14px 16px 8px' }}>
         <h2>{t('r.occ.gate', { date: fmtDay(date, { weekday: 'long', day: 'numeric', month: 'long' }) })}</h2>
         <select className="pd-select" aria-label={t('d.gate.day')} value={date} onChange={(e) => setDate(e.target.value)}>

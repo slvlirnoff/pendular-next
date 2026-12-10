@@ -13,10 +13,22 @@ describe('menu per role', () => {
   });
   it('HR and finance see their screens; the mobility manager sees all', () => {
     expect(sees('hr', 'employees')).toBe(true);
-    expect(sees('hr', 'inbox')).toBe(false);
+    // Dashboard (10 Dec): HR lands on its dashboard (claims, payroll), still not on requests.
+    expect(sees('hr', 'inbox')).toBe(true);
+    expect(sees('hr', 'requests')).toBe(false);
+    expect(sees('finance', 'inbox')).toBe(false);
     expect(sees('finance', 'modal-split')).toBe(true);
     expect(sees('finance', 'employees')).toBe(false);
     for (const p of ['inbox', 'reception', 'users', 'company']) expect(sees('mobilityManager', p)).toBe(true);
+  });
+  it('the fleet manager lands on the dashboard and sees the fleet, not parking (Dashboard Q4)', () => {
+    const m = flatMenu(menuFor(ROLE_ACCESS.fleetManager.see, 'fleetManager')).map((i) => i.path);
+    expect(m[0]).toBe('inbox');
+    for (const p of ['fleet', 'fleet-vehicles', 'travel', 'people']) expect(sees('fleetManager', p), p).toBe(true);
+    for (const p of ['requests', 'rounds', 'offers', 'employees', 'payroll', 'users']) expect(sees('fleetManager', p), p).toBe(false);
+    // HR and the mobility manager land on it too; finance, the viewer and reception do not.
+    expect(flatMenu(menuFor(ROLE_ACCESS.hr.see, 'hr'))[0]?.path).toBe('inbox');
+    expect(flatMenu(menuFor(ROLE_ACCESS.finance.see, 'finance'))[0]?.path).not.toBe('inbox');
   });
   it('the viewer reads the four reports and nothing else (Q4)', () => {
     for (const p of ['insights', 'modal-split', 'finance', 'fleet-report']) expect(sees('viewer', p), p).toBe(true);

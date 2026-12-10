@@ -8,7 +8,8 @@ import { Payroll } from './Payroll.js';
 
 /** Desk screens A7 to A10, owned by W5: the shell (W4) mounts these by path. */
 export const REPORT_SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
-  occupancy: () => <Occupancy />,
+  // Dashboard: `#/occupancy/<car park>/gate` opens a car park and scrolls to its gate list.
+  occupancy: ({ rest }) => <Occupancy key={rest.join('/')} carParkId={rest[0]} at={rest[1]} />,
   finance: () => <Finance />,
   // P7: payroll month close (M8).
   payroll: () => <Payroll />,

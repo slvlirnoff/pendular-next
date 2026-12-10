@@ -1,4 +1,6 @@
 import { CrewOfPerson } from '../components/CrewCard.js';
+import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
+import { contactOf } from '@pareto/parking/contract';
 import { assignmentParts } from '../lib/spaces.js';
 import { useState, type ReactNode } from 'react';
 import type { DeskAction, DocumentKind, Employee, LatLon, Proof, Site } from '@pareto/parking';
@@ -129,8 +131,17 @@ function PersonBlock({ d }: { d: Detail }) {
   const plates = (e.vehicles ?? []).map((v) => v.plate);
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="request-person">
-      <h2>{t('d.request.employee')}</h2>
+      <h2 style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        {t('d.request.employee')}
+        <ContactLinks employeeId={e.id} name={`${e.firstName} ${e.lastName}`} contact={contactOf(e)} requestId={r.id} />
+      </h2>
       <div className="dk-dl">
+        {e.email || phoneLine(contactOf(e), t) ? (
+          <>
+            <span className="pd-k">{t('d.dash.contact')}</span>
+            <span>{[e.email, phoneLine(contactOf(e), t)].filter(Boolean).join(' · ')}</span>
+          </>
+        ) : null}
         <span className="pd-k">{t('d.request.dept')}</span>
         <span>
           {e.department}, {site?.name ?? e.siteId} <span className="pd-k">({e.costCentre})</span>

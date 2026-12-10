@@ -33,3 +33,6 @@ export const toMin = (hhmm: string): number => {
   const [h = 0, m = 0] = hhmm.split(':').map(Number);
   return h * 60 + m;
 };
+
+/** "Fri 11 Dec" from "2026-12-11" (dashboard strip). */
+export const fmtDay = (d: string, lang: Lang): string => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString(LOCALE[lang], { weekday: 'short', day: 'numeric', month: 'short' });

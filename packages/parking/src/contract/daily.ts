@@ -544,22 +544,27 @@ export interface Statement {
 // ---------------------------------------------------------------------------------------------
 
 /** Desk areas a role sees; the shell's nav follows it. */
-export type DeskArea = 'inbox' | 'people' | 'rounds' | 'occupancy' | 'offers' | 'setup' | 'employees' | 'finance' | 'payroll' | 'insights' | 'reception' | 'onboarding' | 'config' | 'users' | 'fleet' | 'travel';
+/** `dashboard` (10 Dec): the landing with the site strip and the to-do list, for the roles that have work to do. */
+export type DeskArea = 'dashboard' | 'inbox' | 'people' | 'rounds' | 'occupancy' | 'offers' | 'setup' | 'employees' | 'finance' | 'payroll' | 'insights' | 'reception' | 'onboarding' | 'config' | 'users' | 'fleet' | 'travel';
 
 /** Tool rule (P8 enforces it in the API): what each desk role sees and changes. */
 export const ROLE_ACCESS: Record<DeskRole, { see: DeskArea[]; write: DeskArea[] }> = {
   mobilityManager: {
-    see: ['inbox', 'people', 'rounds', 'occupancy', 'offers', 'setup', 'employees', 'finance', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet', 'travel'],
-    write: ['inbox', 'people', 'rounds', 'offers', 'setup', 'employees', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet', 'travel'],
+    see: ['dashboard', 'inbox', 'people', 'rounds', 'occupancy', 'offers', 'setup', 'employees', 'finance', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet', 'travel'],
+    // Dashboard Q3 (Cyprien 10 Dec): HR alone decides claims and trips outside the policy; the desk reads them.
+    write: ['inbox', 'people', 'rounds', 'offers', 'setup', 'employees', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet'],
   },
   // F0: finance reads trips and claims and the fleet report. F10 (Q1): HR also decides claims and
   // trips outside the policy (refunds are paid with the salary).
-  hr: { see: ['people', 'occupancy', 'employees', 'finance', 'payroll', 'travel'], write: ['payroll', 'travel'] },
+  hr: { see: ['dashboard', 'people', 'occupancy', 'employees', 'finance', 'payroll', 'travel'], write: ['payroll', 'travel'] },
   finance: { see: ['occupancy', 'finance', 'payroll', 'insights', 'travel', 'fleet'], write: [] },
   reception: { see: ['reception'], write: ['reception'] },
   // Q4: CSR and management read the reports (Insights, Modal split, Fleet report, Finance totals)
   // and nothing else: `VIEWER_ROUTES` in reception.ts, with every employee id taken out.
   viewer: { see: ['insights', 'finance'], write: [] },
+  // Dashboard Q4 (Cyprien 10 Dec): the pool vehicles' manager. Reads trips (they use pool cars) and
+  // the person page (to book for someone), changes the fleet only.
+  fleetManager: { see: ['dashboard', 'fleet', 'travel', 'people'], write: ['fleet'] },
 };
 
 /** GET /api/reception/plate: the minimum (M9). Never commute, address, payroll or history. */

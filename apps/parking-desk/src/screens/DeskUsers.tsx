@@ -18,7 +18,7 @@ export function DeskUsers({ bare }: { bare?: boolean } = {}) {
 /** N4b: what a role sees and changes, in words. */
 function accessWords(role: DeskRole, t: (k: string, p?: Record<string, string>) => string): string {
   const a = ROLE_ACCESS[role];
-  if (role === 'mobilityManager') return t('d.b4.users.all');
+  if (role === 'mobilityManager') return t('d.dash.users.mm');
   const sees = t('d.b4.users.sees', { list: a.see.map((x) => t(`d.p8.area.${x}`)).join(', ') });
   return `${sees} · ${a.write.length ? t('d.b4.users.changes', { list: a.write.map((x) => t(`d.p8.area.${x}`)).join(', ') }) : t('d.b4.users.none')}`;
 }

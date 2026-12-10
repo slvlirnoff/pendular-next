@@ -59,7 +59,14 @@ export function CheckLine({ line, offerName, carParkName }: { line: TextRef; off
   return <li>{t(`d.p2.${line.key}`, params)}</li>;
 }
 
-export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { employeeId?: string; turn?: Turn; onClose(): void }) {
+/** Dashboard: what a call or e-mail link already knows (channel, outgoing, the request it is about). */
+export interface ContactStart {
+  channel: ContactChannel;
+  direction: 'in' | 'out';
+  summary?: string;
+}
+
+export function LogContact({ employeeId, turn: firstTurn = 'note', start: prefill, onClose }: { employeeId?: string; turn?: Turn; start?: ContactStart; onClose(): void }) {
   const { t, l, lang } = useI18n();
   const { client, refresh } = useApi();
   const company = useCompany();
@@ -73,10 +80,10 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
   const [who, setWho] = useState(employeeId ?? '');
   const [find, setFind] = useState('');
   // 'none': the desk acts on its own (a check, a decision), no call or e-mail behind it.
-  const [channel, setChannel] = useState<ContactChannel | 'none'>('phone');
-  const [direction, setDirection] = useState<'in' | 'out'>('in');
+  const [channel, setChannel] = useState<ContactChannel | 'none'>(prefill?.channel ?? 'phone');
+  const [direction, setDirection] = useState<'in' | 'out'>(prefill?.direction ?? 'in');
   const [at, setAt] = useState('');
-  const [summary, setSummary] = useState('');
+  const [summary, setSummary] = useState(prefill?.summary ?? '');
   const [files, setFiles] = useState<ProofInput[]>([]);
   const [upError, setUpError] = useState<string | null>(null);
   const [followUp, setFollowUp] = useState('');

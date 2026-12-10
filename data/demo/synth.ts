@@ -683,6 +683,8 @@ function companyFile(): CompanyFile {
       { id: 'desk-reception', name: 'Nadia Keller', role: 'reception', readOnly: false, email: 'reception@demo-sa.ch', siteIds: ['lausanne-hq'], carParkIds: ['lhq-garage'] },
       // Q4: CSR and management read the reports only, with no names.
       { id: 'desk-viewer', name: 'Hélène Favre', role: 'viewer', readOnly: true, email: 'helene.favre@demo-sa.ch' },
+      // Dashboard Q4 (Cyprien 10 Dec): the pool vehicles' manager, fleet only.
+      { id: 'desk-fleet', name: 'Marc Jaquet', role: 'fleetManager', readOnly: false, email: 'marc.jaquet@demo-sa.ch' },
     ],
     demoToday: TODAY,
   };
@@ -1969,7 +1971,7 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
     'commutes.json': commutes,
     'seed.json': applyLeavers(made, employment, GENERATED_AT),
     'profiles.json': profiles,
-    'employment.json': { ...employment, phones: internalPhones(staff.employees) },
+    'employment.json': { ...employment, phones: internalPhones(staff.employees), mobiles: workMobiles(staff.employees) },
     // F0: pool vehicles and places (F1 adds the history).
     'fleet.json': makeFleet(header, declared, company.sites, people.personas, permitHolders, withEmploymentOf(declared, employment)),
   };
@@ -2043,6 +2045,23 @@ function internalPhones(staff: { id: string }[]): Record<string, string> {
     while (used.has(String(n))) n = n === 9999 ? 1000 : n + 1;
     used.add(String(n));
     out[e.id] = String(n);
+  }
+  return out;
+}
+
+/**
+ * Dashboard (10 Dec): a work mobile for about half the staff, picked from the id, in the fictional
+ * 079 555 range (sample numbers, nobody's). The personas all have one, for the demo's call links.
+ */
+function workMobiles(staff: { id: string }[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const e of [...staff].sort((a, b) => a.id.localeCompare(b.id))) {
+    let h = 7;
+    for (const ch of e.id) h = (h * 131 + ch.charCodeAt(0)) % 1000003;
+    const persona = /^E-000[1-7]$/.test(e.id);
+    if (!persona && h % 2) continue;
+    const n = String(h % 10000).padStart(4, '0');
+    out[e.id] = `079 555 ${n.slice(0, 2)} ${n.slice(2)}`;
   }
   return out;
 }
