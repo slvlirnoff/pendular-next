@@ -7,6 +7,7 @@ import type { Booking } from '@pareto/parking';
 import { bookingChf, CANCELLABLE, dayCell, groupSelection, quotaLeft, saveLabel, shiftMonth, toggle, weeks, type BookMode } from '../lib/calendar.js';
 import { dayBefore } from '../lib/status.js';
 import { Chip, fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
+import { QuotaIncreaseAsk } from './QuotaIncrease.js';
 
 /**
  * E4: release my space on days I don't need it (credit per released day, take it back until
@@ -275,6 +276,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
               ? t('m.book.noQuota')
               : t('m.book.quota', { left: Math.max(0, left), total: c.quota.perMonth ?? 0 })}
         </span>
+        {mode === 'book' && left != null ? <QuotaIncreaseAsk status={c.quotaStatus} offerId={occasional?.id} today={today} /> : null}
         {strict ? (
           <span className="pd-error">{t('m.book.overQuotaStrict', { total: c.quota.perMonth ?? 0 })}</span>
         ) : over > 0 ? (

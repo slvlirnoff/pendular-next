@@ -15,6 +15,7 @@ import { INBOX_GROUPS } from '../types.js';
 import { appealOf } from '../config.js';
 import type { AskedSummary } from './dto.js';
 import { quotaDaysRefusal } from './quota.js';
+import { QUOTA_INCREASE_ACTIONS, quotaIncreaseRefusal } from './quotaIncrease.js';
 
 /** The actions that fit one reason, the usual one first. */
 export const ACTIONS_BY_REASON: Record<InboxReason, DeskAction[]> = {
@@ -57,8 +58,12 @@ const CHECK_FALLBACK: Record<InboxReason, string[]> = {
   manualProcess: ['The offer’s rules', 'What the person declared'],
 };
 
-/** The actions that fit every reason of a request, in reason order, without repeats. */
-export function expectedActions(reasons: InboxReason[]): DeskAction[] {
+/**
+ * The actions that fit every reason of a request, in reason order, without repeats. A quota
+ * increase (P4, `kind`) is granted or refused, not decided day by day.
+ */
+export function expectedActions(reasons: InboxReason[], kind?: ParkingRequest['kind']): DeskAction[] {
+  if (kind === 'quotaIncrease') return [...QUOTA_INCREASE_ACTIONS];
   const out: DeskAction[] = [];
   for (const r of reasons) for (const a of ACTIONS_BY_REASON[r] ?? []) if (!out.includes(a)) out.push(a);
   return out.length ? out : ['grant', 'refuse'];
@@ -70,7 +75,10 @@ export function sharedActions(items: { expectedActions: DeskAction[] }[]): DeskA
   return items[0]!.expectedActions.filter((a) => items.every((i) => i.expectedActions.includes(a)));
 }
 
-export function whatToCheck(reasons: InboxReason[]): TextRef[] {
+const CHECK_QUOTA_INCREASE = ['How many days a month they use now, and how many they ask for', 'Why, and for how long'];
+
+export function whatToCheck(reasons: InboxReason[], kind?: ParkingRequest['kind']): TextRef[] {
+  if (kind === 'quotaIncrease') return CHECK_QUOTA_INCREASE.map((fallback, i) => ({ key: `inbox.check.quotaIncrease.${i + 1}`, fallback }));
   return reasons.flatMap((r) => CHECK_FALLBACK[r]?.map((fallback, i) => ({ key: `inbox.check.${r}.${i + 1}`, fallback })) ?? []);
 }
 
@@ -88,6 +96,11 @@ export function countGroups(items: { groups: InboxGroup[] }[]): Record<InboxGrou
 export function whyText(r: ParkingRequest, fallback: string, crew?: Pick<CarpoolCrew, 'passengers'>): TextRef {
   const reason = r.inbox[0] ?? 'manualProcess';
   const params: Record<string, string | number> = {};
+  // P4: a quota increase says from how many to how many, for which dates, and why.
+  if (r.kind === 'quotaIncrease' && r.quotaIncrease) {
+    const q = r.quotaIncrease;
+    return { key: 'inbox.why.quotaIncrease', params: { current: q.currentPerMonth, asked: q.askedPerMonth, from: q.period.from, to: q.period.to, excerpt: q.reason }, fallback: `Asks ${q.askedPerMonth} days a month instead of ${q.currentPerMonth}: ${q.reason}` };
+  }
   // The whole text: the desk cuts it at a word and offers "more" (R6).
   if (reason === 'appeal') params.excerpt = r.appeal?.text.trim() ?? '';
   if (reason === 'proofToCheck') params.files = r.proofs.map((p) => p.fileName).join(', ');
@@ -145,9 +158,14 @@ export const REASON_OF_ACTION: Partial<Record<DeskAction, InboxReason>> = {
 };
 
 /** Why a desk action cannot apply to a request, or null when it can. Same answer in both APIs. */
-export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { reason?: string; days?: string[]; location?: { lat: number; lon: number } }, bookings?: Booking[]): string | null {
+export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { reason?: string; days?: string[]; location?: { lat: number; lon: number }; grantedPerMonth?: number; terms?: unknown; preview?: boolean }, bookings?: Booking[]): string | null {
   if (r.status === 'cancelled' || r.status === 'expired') return `The request is ${r.status}`;
   if (ACTIONS_NEEDING_REASON.includes(action) && !body.reason?.trim()) return `${action} needs a reason the employee reads`;
+  // P4: a quota increase is granted (all or part) or refused, once.
+  const qi = quotaIncreaseRefusal(r, action, body.grantedPerMonth);
+  if (qi) return qi;
+  if (r.kind === 'quotaIncrease' && r.status !== 'needsCheck') return 'Already decided';
+  if (r.kind === 'quotaIncrease' && (body.terms || body.preview)) return 'A quota increase takes no grant terms';
   const needs = REASON_OF_ACTION[action];
   if (needs && !r.inbox.includes(needs)) return `${action} answers ${needs}, which this request is not waiting for`;
   if (action === 'grant' && r.status === 'granted' && !r.inbox.length) return 'Already granted';

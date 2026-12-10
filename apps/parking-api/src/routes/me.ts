@@ -1,6 +1,6 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
 import { homeNews } from '@pareto/parking/contract';
-import { appealStillOpen, madeByText, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
+import { appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
 import type { BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -275,7 +275,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
   const nextYear = Number(svc.today().slice(0, 4)) + 1;
   const asked = b.period ?? (offer.process === 'tieredRound' && offer.calendar.period === 'calendarYear' ? { from: `${nextYear}-01-01`, to: `${nextYear}-12-31` } : null);
   const sameTime = (r: ParkingRequest) => !asked || !r.period || (r.period.from <= asked.to && asked.from <= r.period.to);
-  if (svc.requestsOf(e.id).some((r) => r.offerId === offer.id && isLive(r) && !r.dates?.length && sameTime(r))) conflict('alreadyAsked', 'You already have a request for this offer');
+  if (svc.requestsOf(e.id).some((r) => r.offerId === offer.id && (r.kind ?? 'offer') === 'offer' && isLive(r) && !r.dates?.length && sameTime(r))) conflict('alreadyAsked', 'You already have a request for this offer');
   let switchFrom: ParkingRequest['switchFrom'];
   // T13: a joiner's offers start on their first day, a leaver's end on their last.
   if (offer.type === 'occasional' || offer.type === 'visitor') {
@@ -294,7 +294,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     const overlaps = (x: { from: IsoDate; to: IsoDate }) => x.from <= period.to && x.to >= period.from;
     if (
       svc.grantsOf(e.id).some((g) => g.offerId === offer.id && g.employeeId === e.id && !(g.endedOn && g.endedOn < g.from) && overlaps({ from: g.from, to: g.endedOn ?? g.to })) ||
-      grantedAhead(svc, e.id, today).some((r) => r.offerId === offer.id && overlaps(r.period!))
+      grantedAhead(svc, e.id, today).some((r) => r.offerId === offer.id && (r.kind ?? 'offer') === 'offer' && overlaps(r.period!))
     )
       conflict('alreadyHeld', 'You already hold this offer for that period');
     if (b.period) {
@@ -647,7 +647,7 @@ export const meRoutes: Handlers = {
       });
     }
     const q = svc.quota(e.id, month);
-    return { month, carParkId, days: out, quota: { perMonth: q.perMonth, used: q.used }, quotaStatus: { month, perMonth: q.perMonth, used: q.used, overQuota: q.overQuota, ...(q.groupId ? { groupId: q.groupId } : {}) }, releaseCredit: { ...svc.config.releaseCredit }, ...view };
+    return { month, carParkId, days: out, quota: { perMonth: q.perMonth, used: q.used }, quotaStatus: { month, perMonth: q.perMonth, used: q.used, overQuota: q.overQuota, ...(q.groupId ? { groupId: q.groupId } : {}), ...(q.increase ? { increase: q.increase } : {}) }, releaseCredit: { ...svc.config.releaseCredit }, ...view };
   },
 
   'POST /api/me/bookings': ({ svc, who, body }) => bookFor(svc, svc.employeeOf(who), body),
@@ -682,6 +682,20 @@ export const meRoutes: Handlers = {
     if (r.rebookedBy) conflict('rebooked', 'The day was already given to someone else');
     if (r.date < svc.today() || (r.date === svc.today() && svc.now.slice(11, 16) >= svc.config.leftoversUntil)) conflict('past', 'Too late to take the day back');
     return svc.db.put('releases', { ...r, undoneAt: svc.now });
+  },
+  // P4: ask for a higher monthly quota for a period; the desk decides (inbox reason `quota`).
+  'POST /api/me/quota-increase': ({ svc, who, body }) => {
+    const e = svc.employeeOf(who);
+    if (!body || typeof body !== 'object') badRequest('A body { offerId or groupId, askedPerMonth, period, reason } is required');
+    const target = quotaIncreaseTarget(body, svc.db.all('offers'), svc.config);
+    if ('problem' in target) return badRequest(target.problem);
+    const today = svc.today();
+    const month = (body.period?.from && body.period.from > today ? body.period.from : today).slice(0, 7);
+    const current = svc.quota(e.id, month, target.offer.id).perMonth ?? 0;
+    const problem = quotaIncreaseProblem(body, current, today, svc.requestsOf(e.id), target.countKey);
+    if (problem) (problem.startsWith('You already asked') ? conflict('alreadyAsked', problem) : badRequest(problem));
+    const r = quotaIncreaseRequest(svc.db.nextId('R-W'), e.id, body, target, current, svc.now, today);
+    return svc.db.put('requests', r);
   },
   'GET /api/me/grants': ({ svc, who }) => svc.grantsOf(svc.employeeOf(who).id),
 

@@ -21,7 +21,7 @@ import type {
   RoundResult,
   RuleField,
 } from '@pareto/parking/types';
-import { DEMO_USER_HEADER, prepublishCheck, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody } from '@pareto/parking/contract';
+import { DEMO_USER_HEADER, increaseFor, withIncrease, prepublishCheck, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
 import { Db } from './state.js';
 import { buildSeed } from './seed.js';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
@@ -626,7 +626,7 @@ export class Service {
    * Requests of a person this month for days of an offer (the occasional one by default), and the
    * quota that applies. R1: counted per offer, or per quota group when offers share one.
    */
-  quota(emp: EmployeeId, month: string, offerId?: string): { perMonth: number | null; used: number; overQuota: QuotaRule['overQuota']; groupId?: string } {
+  quota(emp: EmployeeId, month: string, offerId?: string): { perMonth: number | null; used: number; overQuota: QuotaRule['overQuota']; groupId?: string; increase?: QuotaStatus['increase'] } {
     const offers = this.db.all('offers');
     const occ = offers.find((o) => o.type === 'occasional');
     const offer = (offerId ? offers.find((o) => o.id === offerId) : undefined) ?? occ;
@@ -636,7 +636,10 @@ export class Service {
     const typeOf = new Map(offers.map((o) => [o.id, o.type]));
     const holdsSubsidy = this.activeGrants(emp).some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && typeOf.get(g.offerId) === 'ptSubsidy'));
     const own = rule?.perMonth ?? null;
-    const perMonth = holdsSubsidy && offer?.type === 'occasional' ? config.occasionalDaysForSubsidyHolders : own;
+    const base = holdsSubsidy && offer?.type === 'occasional' ? config.occasionalDaysForSubsidyHolders : own;
+    // P4: a granted quota increase running this month raises it.
+    const increase = rule ? increaseFor(this.db.all('requests'), emp, rule.countKey, month) : undefined;
+    const perMonth = withIncrease(base, increase);
     const group = rule?.countKey;
     const groupOf = new Map(offers.map((o) => [o.id, quotaRuleOf(o, config).countKey]));
     // A booking counts for the offer of its request; a booking without one (seeded days) is an occasional day.
@@ -646,7 +649,7 @@ export class Service {
     };
     // Granted days and days waiting for a round; days already over the quota wait for the desk and do not count twice.
     const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).length;
-    return { perMonth, used, overQuota: rule?.overQuota ?? 'deskApproval', ...(rule?.source === 'group' ? { groupId: rule.countKey } : {}) };
+    return { perMonth, used, overQuota: rule?.overQuota ?? 'deskApproval', ...(rule?.source === 'group' ? { groupId: rule.countKey } : {}), ...(increase && perMonth !== base ? { increase } : {}) };
   }
 }
 
