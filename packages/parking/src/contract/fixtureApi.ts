@@ -1858,7 +1858,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const first = lines.filter((l) => l.stream === stream).reduce<AuditEvent | null>((m, l) => (!m || l.seq < m.seq ? l : m), null);
         return first ? [{ stream, seq: first.seq - 1, hash: first.prev }] : [];
       });
-      return auditExportOf(company.company.id, b, lines, before, []);
+      // As the API: a start point only for a whole slice (filtered by who or whom, lines are not consecutive).
+      const whole = !b.actorId && !b.employeeId && !b.subject;
+      return auditExportOf(company.company.id, b, lines, whole ? before : [], []);
     },
     // F8: fleet and travel report (A18), Scope 3 category 6.
     'GET /api/reports/fleet': (c) => {

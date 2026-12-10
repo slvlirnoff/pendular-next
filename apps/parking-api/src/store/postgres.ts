@@ -155,7 +155,8 @@ function postgresAudit(pool: pg.Pool): AuditStore {
       };
       if (q.streams) where.push(`l.stream = any(${arg(q.streams)}::text[])`);
       if (q.from) where.push(`l.at >= ${arg(`${q.from}T00:00:00Z`)}::timestamptz`);
-      if (q.to) where.push(`l.at < (${arg(q.to)}::date + 1)::timestamptz`);
+      // Days are UTC, as in the memory store (auditMatches), whatever the session's time zone.
+      if (q.to) where.push(`l.at < ((${arg(q.to)}::date + 1)::timestamp at time zone 'UTC')`);
       if (q.actor) where.push(`l.actor = ${arg(q.actor)}`);
       if (q.category) where.push(`l.doc->>'category' = ${arg(q.category)}`);
       if (q.sensitive) where.push(`jsonb_array_length(coalesce(l.doc->'sensitive', '[]'::jsonb)) > 0`);
