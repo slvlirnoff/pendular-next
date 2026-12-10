@@ -25,7 +25,7 @@ const config: CompanyConfig = {
   ...defaultConfig('Europe/Zurich'),
   releaseCredit: { chf: 4, onlyWhenRebooked: false },
   occasionalDaysForSubsidyHolders: 4,
-  exclusionZone: { maxKm: 3, maxPtMin: 25 },
+  exclusionZone: { maxWalkMin: 30 },
   privacyThreshold: 2,
   carpool: { ...defaultConfig().carpool, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, crewMin: 2, crewMax: 4 },
   shuttle: { minPeople: 3, windowMin: 30, vehicleHourChf: 100 },
@@ -225,10 +225,11 @@ describe('carpool', () => {
   it('leaves out people living inside the exclusion zone: they cannot park anyway', () => {
     const near = emp('Z', north(1));
     const all = [...people, near];
-    const withNear = input(all, [...recs, rec('Z', near.home.location!, { pt: 15, car: 6, km: 2 })], all.map((p) => permit(p.id)));
-    // Without a zone Z rides along (on the way, last pick-up); with the 3 km zone Z does not.
-    expect(carpoolCrewList({ ...withNear, config: { ...config, exclusionZone: { maxKm: 0, maxPtMin: 0 } } }).flatMap((c) => c.members)).toContain('Z');
-    const crews = carpoolCrewList({ ...withNear, config: { ...config, exclusionZone: { maxKm: 3, maxPtMin: 25 } } });
+    const zRec = rec('Z', near.home.location!, { pt: 15, car: 6, km: 2 });
+    const withNear = input(all, [...recs, { ...zRec, modes: { ...zRec.modes, walk: fig(25, 2) } }], all.map((p) => permit(p.id)));
+    // Without a zone Z rides along (on the way, last pick-up); with the 30 min walk zone Z (25 min) does not.
+    expect(carpoolCrewList({ ...withNear, config: { ...config, exclusionZone: { maxWalkMin: 0 } } }).flatMap((c) => c.members)).toContain('Z');
+    const crews = carpoolCrewList({ ...withNear, config: { ...config, exclusionZone: { maxWalkMin: 30 } } });
     expect(crews.flatMap((c) => c.members)).not.toContain('Z');
   });
 

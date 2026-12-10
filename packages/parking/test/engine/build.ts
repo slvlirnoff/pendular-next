@@ -26,7 +26,8 @@ export const CONFIG: CompanyConfig = {
   ...defaultConfig('Europe/Zurich'),
   releaseCredit: { chf: 4, onlyWhenRebooked: false },
   occasionalDaysForSubsidyHolders: 4,
-  exclusionZone: { maxKm: 3, maxPtMin: 25 },
+  // A 40 min walk: homes up to about 2.5 km straight line (the walk below is homeKm x 1.3 road at 5 km/h).
+  exclusionZone: { maxWalkMin: 40 },
   carpool: { ...defaultConfig().carpool, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, crewMin: 2, crewMax: 4 },
   spaceValuePerYearChf: 1320,
 };
@@ -37,6 +38,8 @@ export interface Person {
   ptMin?: number;
   carMin?: number;
   homeKm?: number;
+  /** Walk door to door; default from homeKm (x 1.3 at 5 km/h), none over 45 min. */
+  walkMin?: number;
   dept?: string;
   seniority?: number;
   shift?: { start: string; firstPt: string | null };
@@ -68,6 +71,12 @@ export function employee(p: Person): Employee {
   };
 }
 
+function walkOf(p: Person): ModeFiguresT | null {
+  const m = p.walkMin ?? Math.round((p.homeKm ?? 10) * 1.3 * 12);
+  return m <= 45 ? { minutes: m, changes: 0, km: (m / 12), yearlyChf: 0, co2KgPerYear: 0 } : null;
+}
+type ModeFiguresT = NonNullable<CommuteRecord['modes']['walk']>;
+
 export function commute(p: Person): CommuteRecord {
   const car = p.carMin ?? 20;
   const pt = p.ptMin ?? Math.round(car * (p.ratio ?? 1.5));
@@ -77,7 +86,7 @@ export function commute(p: Person): CommuteRecord {
     siteId: 'hq',
     arrivalWindow: { from: '07:30', to: '08:00' },
     homeKm: p.homeKm ?? 10,
-    modes: { pt: fig(pt, { yearlyChf: p.pass ?? 1480, changes: 1 }), car: fig(car), bike: fig(40), ebike: fig(p.ebikeMin ?? 30), parkRail: null, walk: null },
+    modes: { pt: fig(pt, { yearlyChf: p.pass ?? 1480, changes: 1 }), car: fig(car), bike: fig(40), ebike: fig(p.ebikeMin ?? 30), parkRail: null, walk: walkOf(p) },
     ptCarRatio: p.ratio ?? pt / car,
     segment: 'noAlternative',
     firstPtArrival: p.shift ? p.shift.firstPt : '06:00',

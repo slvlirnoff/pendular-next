@@ -316,7 +316,7 @@ describe('X0 contract', () => {
   it('reads the company configuration from company.json (C1), the only copy', async () => {
     const cfg = companyConfigOf(fx.company.company);
     expect(fx.company.company.config).toBeDefined();
-    expect(cfg.exclusionZone).toEqual({ maxKm: 3, maxPtMin: 25 });
+    expect(cfg.exclusionZone).toEqual({ maxWalkMin: 30 });
     expect(cfg.releaseCredit).toEqual({ chf: 4, onlyWhenRebooked: false });
     expect(cfg.holidayCalendar.canton).toBe('VD');
     expect(cfg.tieBreak).toBe('lottery');

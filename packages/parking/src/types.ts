@@ -447,7 +447,7 @@ export type AccessField =
   | 'ebikeMin'
   | 'bikeClimbM'
   | 'homeKm'
-  /** C1: home outside the company's exclusion zone (CompanyConfig.exclusionZone): farther than maxKm or more than maxPtMin by PT. */
+  /** C1: home outside the company's exclusion zone (CompanyConfig.exclusionZone): a walk to the site longer than maxWalkMin. */
   | 'outsideExclusionZone'
   /** Minutes between the first PT arrival and the shift start; positive = PT arrives too late. */
   | 'shiftGapMin'
@@ -1404,8 +1404,12 @@ export interface HrFieldMapping {
  * default"). Offers, tiers and exclusivity groups stay as their own lists. Money in CHF, times local.
  */
 export interface CompanyConfig {
-  /** No yearly permit for homes under this distance or PT time. */
-  exclusionZone: { maxKm: number; maxPtMin: number };
+  /**
+   * No yearly permit for homes within this walk of the site: the computed walk door to door
+   * (`CommuteRecord.modes.walk`), not a straight line (Cyprien, 10 Dec). 0 = no zone. Walks are
+   * computed up to 45 min, so a limit above 45 works as 45.
+   */
+  exclusionZone: { maxWalkMin: number };
   /** How reduced mobility is known (HR field, or declared with a proof the desk checks) and whether it has dedicated spaces. */
   reducedMobility: { source: 'hr' | 'declaredProof' | 'both'; dedicatedSpaces: boolean };
   /** Mapping of HR fields; absent key = not available. */

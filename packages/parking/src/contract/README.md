@@ -135,8 +135,9 @@ before C1. What moved and where it is read:
 
 - `ProcessContext.config` replaces `settings`; `InsightsInput.config` too. Subjects get `config`
   (`subjectFor({ …, config })`) for the exclusion zone, shift buffer and trusted declarations.
-- New rule field `outsideExclusionZone` (access): home farther than `exclusionZone.maxKm` or more
-  than `maxPtMin` by PT. The yearly and monthly permits' eligibility name it instead of copying
+- New rule field `outsideExclusionZone` (access): the computed walk home → site
+  (`modes.walk.minutes`, null over 45 min) is longer than `exclusionZone.maxWalkMin` (10 Dec 2026:
+  replaces `maxKm`/`maxPtMin`; old saved configs are converted by `exclusionZoneOf`). The yearly and monthly permits' eligibility name it instead of copying
   the numbers.
 - Working days: `workCalendar(config, siteId?)` (`calendar.ts`) = `workdays` + canton holidays
   (`holidayCalendar.canton`, per site in `bySite`, `cantonHolidays()` for VD, GE, NE, FR, BE, ZH,

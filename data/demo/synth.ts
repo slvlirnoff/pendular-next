@@ -160,8 +160,16 @@ const WEEK: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
  * carry their own price and subsidy; texts below are written from these values. Guesses, as in
  * the spec and mockups v0.2.
  */
+/**
+ * Who holds or asks for a permit in the demo story: homes over 3 km, or over 25 min by PT. Kept
+ * apart from the configured zone (a walk limit since 10 Dec) so the seeded requests stay the same;
+ * a few askers inside the walk zone are refused, as in real life.
+ */
+const SEED_ASK = { km: 3, ptMin: 25 };
+
 export const DEMO_CONFIG: CompanyConfig = {
-  exclusionZone: { maxKm: 3, maxPtMin: 25 },
+  // Cyprien, 10 Dec: a computed walk, not a straight line; 30 min is about the 2 km used before.
+  exclusionZone: { maxWalkMin: 30 },
   reducedMobility: { source: 'declaredProof', dedicatedSpaces: true },
   hrFields: {
     department: { source: 'upload', column: 'Department' },
@@ -319,8 +327,8 @@ function companyFile(): CompanyFile {
       type: 'yearlyPermit',
       name: { fr: 'Abonnement de parking annuel', en: 'Yearly parking permit', de: 'Jahresparkbewilligung', it: 'Permesso di parcheggio annuale' },
       description: {
-        fr: `Une place au garage de l'entreprise pour 2027. Ouvert à tous hors de la zone d'exclusion (${z.maxKm} km et ${z.maxPtMin} min en TP). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF ${C.releaseCredit.chf} par jour libéré.`,
-        en: `A space in the company garage for 2027. Open to everyone outside the exclusion zone (${z.maxKm} km and ${z.maxPtMin} min by PT). People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF ${C.releaseCredit.chf} back per day released.`,
+        fr: `Une place au garage de l'entreprise pour 2027. Ouvert à tous hors de la zone d'exclusion (domicile à ${z.maxWalkMin} min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF ${C.releaseCredit.chf} par jour libéré.`,
+        en: `A space in the company garage for 2027. Open to everyone outside the exclusion zone (homes within a ${z.maxWalkMin} min walk). People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF ${C.releaseCredit.chf} back per day released.`,
       },
       carParkIds: ['lhq-garage', 'renens-lot', 'prail-renens'],
       eligibility: permitEligibility,
@@ -1332,7 +1340,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   };
   const ranked = (siteId: string) =>
     people.employees
-      .filter((e) => e.siteId === siteId && rec.has(e.id) && !e.hr.companyCar && e.declared.plates && rec.get(e.id)!.homeKm > company.company.config!.exclusionZone.maxKm)
+      .filter((e) => e.siteId === siteId && rec.has(e.id) && !e.hr.companyCar && e.declared.plates && rec.get(e.id)!.homeKm > SEED_ASK.km)
       .sort((a, b) => rec.get(b.id)!.ptCarRatio + shiftGap(b, rec.get(b.id)!) / 30 - (rec.get(a.id)!.ptCarRatio + shiftGap(a, rec.get(a.id)!) / 30));
   for (const id of [P.badPt, P.couldSwitch]) permit2026(byId.get(id)!, 'lhq-garage', 'lhq-garage-yearly', id === P.badPt ? '-2/105' : undefined);
   // Marco holds one of the accessible spaces of the yearly pool.
@@ -1410,8 +1418,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     if (!r || e.siteId !== 'lausanne-hq' || e.hr.companyCar || spotIds.has(e.id) || carpoolCrew.has(e.id)) return false;
     if (e.persona === 'couldSwitch' || e.persona === 'reducedMobility' || e.persona === 'badPt' || e.persona === 'earlyShift') return true;
     if (!e.declared.plates || e.contractPct < 40) return false;
-    const z = company.company.config!.exclusionZone;
-    return (r.homeKm > z.maxKm || (r.modes.pt?.minutes ?? 120) > z.maxPtMin || !!e.declared.reducedMobility) && hash01(`ask${e.id}`) < 0.9;
+    return (r.homeKm > SEED_ASK.km || (r.modes.pt?.minutes ?? 120) > SEED_ASK.ptMin || !!e.declared.reducedMobility) && hash01(`ask${e.id}`) < 0.9;
   });
   const roundReqs = new Map<string, ParkingRequest>();
   // K5: needs decide who and where, wishes only which space. Most EV and plug-in hybrid drivers ask

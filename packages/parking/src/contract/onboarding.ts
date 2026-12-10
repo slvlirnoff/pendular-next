@@ -291,7 +291,7 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
     const p: OnboardingProblem[] = [];
     for (const t of configProblemsFor(config, { sites: x.sites, carParks: x.carParks })) p.push(P('fix', 'config', t, { text: t }));
     if (!x.company.config) p.push(P('check', 'configNotSaved', 'Nothing saved yet: the tool defaults apply until you save the rules once'));
-    if (config.exclusionZone.maxKm === 0 && config.exclusionZone.maxPtMin === 0) p.push(P('check', 'noExclusionZone', 'No exclusion zone: people living next door can ask for a permit'));
+    if (config.exclusionZone.maxWalkMin === 0) p.push(P('check', 'noExclusionZone', 'No exclusion zone: people living next door can ask for a permit'));
     const own = Object.keys(x.company.config ?? {}).length;
     step('rules', false, { set: own }, p);
   }
