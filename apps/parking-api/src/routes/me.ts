@@ -1,4 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
+import { homeNews } from '@pareto/parking/contract';
 import { appealStillOpen, madeByText, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
 import type { BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Booking, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
@@ -486,7 +487,7 @@ export const meRoutes: Handlers = {
     const site = svc.site(e.siteId);
     // T18: what the desk wrote that the person has not read, and the requests waiting on them.
     const msgs = [...messageCounts(svc, svc.requestsOf(e.id), 'employee').entries()];
-    return { unreadMessages: msgs.reduce((a, [, m]) => a + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out };
+    return { news: homeNews(svc.db.all('notifications'), e.id), unreadMessages: msgs.reduce((a, [, m]) => a + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out };
   },
 
   'GET /api/me/commute': async ({ svc, who, save }) => {
