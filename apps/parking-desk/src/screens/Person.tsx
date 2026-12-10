@@ -27,14 +27,19 @@ import { ChangeAddress } from '../components/ChangeAddress.js';
 import { DirectGrant } from '../components/DirectGrant.js';
 import { LeavePanel } from './Employees.js';
 import { DeskNote } from '../components/DeskNote.js';
+import { PersonAudit } from '../components/AuditTrail.js';
+import { useAccess } from '../lib/roles.js';
 
 export const PERSON_TABS = ['overview', 'days', 'conversation', 'requests', 'payments'] as const;
-export type PersonTab = (typeof PERSON_TABS)[number];
+/** A4: the Audit tab, for the roles that see the audit log (auditor, Q7). */
+export type PersonTab = (typeof PERSON_TABS)[number] | 'audit';
 
 /** `at`: the tab; "thread" (inbox "Messages to the desk" rows, U3) opens Conversation at the box. */
 export function Person({ id, at }: { id: string; at?: string }) {
   const view = useRoute('GET /api/desk/people/:id', { params: { id } });
-  const tab: PersonTab = at === 'thread' ? 'conversation' : (PERSON_TABS as readonly string[]).includes(at ?? '') ? (at as PersonTab) : 'overview';
+  const seesAudit = useAccess()?.see.includes('audit') ?? false;
+  // The Audit tab only for the roles that see it; a link to it opens Overview for the others.
+  const tab: PersonTab = at === 'thread' ? 'conversation' : (at === 'audit' && seesAudit) || (PERSON_TABS as readonly string[]).includes(at ?? '') ? (at as PersonTab) : 'overview';
   const loaded = view.state === 'ok';
   useEffect(() => {
     if (loaded && at === 'thread') setTimeout(focusPersonThread, 50);
@@ -102,6 +107,7 @@ function PersonPage({ v, tab }: { v: PersonView; tab: PersonTab }) {
   const offers = useRoute('GET /api/offers', {});
   const dayOffer = new Set(offers.state === 'ok' ? offers.data.offers.filter((o) => o.type === 'occasional' || o.type === 'motorbike' || o.type === 'visitor').map((o) => o.id) : []);
   const open = v.waits.filter((w) => !dayOffer.has(w.offer.id)).length;
+  const seesAudit = useAccess()?.see.includes('audit') ?? false;
   return (
     <>
       <ScreenHead
@@ -145,7 +151,7 @@ function PersonPage({ v, tab }: { v: PersonView; tab: PersonTab }) {
       <Tabs
         label={t('d.pp.tabs')}
         value={tab}
-        items={PERSON_TABS.map((x) => ({
+        items={[...PERSON_TABS, ...(seesAudit ? (['audit'] as const) : [])].map((x) => ({
           id: x,
           label: t(`d.pp.tab.${x}`),
           href: href('people', e.id, x),
@@ -168,6 +174,7 @@ function PersonPage({ v, tab }: { v: PersonView; tab: PersonTab }) {
       ) : null}
       {tab === 'requests' ? <RequestsTab v={v} /> : null}
       {tab === 'payments' ? <PaymentsTab v={v} who={who} /> : null}
+      {tab === 'audit' && seesAudit ? <PersonAudit id={e.id} /> : null}
     </>
   );
 }
