@@ -1,17 +1,68 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CommuteView } from '@pareto/parking/contract';
-import { DataAge, formatChf, href, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataAge, formatChf, href, Show, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
+import { scrollToId, to, useScreenPath } from '../lib/nav.js';
+import { CarpoolScreen } from './Carpool.js';
+import { CommuteDay } from './DayTrip.js';
 import { barShare, commuteRows, sortRows, type CommuteRow, type Measure } from '../lib/commute.js';
 import { paretoHref } from '../lib/home.js';
 import { Chip, fmtNum } from '../lib/ui.js';
 import { AddressCard } from './Address.js';
-import { CarpoolProfileCard, VehiclesCard } from './CarpoolProfile.js';
+import { VehiclesCard } from './CarpoolProfile.js';
+
+/**
+ * N11 Commute: the ways to work by time, cost and CO2 (Pareto, yearly), Carpool (profile, crew,
+ * colleagues on my way), and my address and car. The trip of one day (#commute/day/<date>) is
+ * opened from Today.
+ *
+ *   #commute   options     #commute/carpool[/profile]     #commute/home[/address|/vehicles]
+ */
+export function CommuteScreen() {
+  const { t } = useI18n();
+  const [, sub, arg] = useScreenPath();
+  useEffect(() => scrollToId(sub === 'carpool' && arg === 'profile' ? 'carpool-profile' : sub === 'home' && arg === 'vehicles' ? 'vehicles' : undefined), [sub, arg]);
+  if (sub === 'day' && arg) return <CommuteDay date={arg} />;
+  const view = sub === 'carpool' || sub === 'home' ? sub : 'options';
+  return (
+    <>
+      <header className="me-head">
+        <h1>{t('m.tab.commute')}</h1>
+      </header>
+      <Tabs
+        label={t('m.tab.commute')}
+        value={view}
+        stretch
+        items={[
+          { id: 'options', label: t('m.com.options'), href: to.commute() },
+          { id: 'carpool', label: t('m.com.carpool'), href: to.carpool() },
+          { id: 'home', label: t('m.com.home'), href: href('commute', 'home') },
+        ]}
+      />
+      {view === 'carpool' ? <CarpoolScreen /> : view === 'home' ? <HomeAndCar /> : <Commute />}
+    </>
+  );
+}
+
+/** My address (a move goes to the desk) and my vehicles (the permit's plate follows). */
+function HomeAndCar() {
+  const res = useRoute('GET /api/me/commute', {});
+  return (
+    <Show res={res}>
+      {(c) => (
+        <>
+          <AddressCard home={c.employee.home} />
+          <VehiclesCard />
+        </>
+      )}
+    </Show>
+  );
+}
 
 /**
  * E2: Pareto's yearly results for the person: each way side by side by door-to-door time, yearly
  * cost or CO2, the one used now marked, and what each offer changes.
  */
-export function Commute() {
+function Commute() {
   const res = useRoute('GET /api/me/commute', {});
   const company = useRoute('GET /api/company', {});
   return <Show res={res}>{(c) => <CommuteBody c={c} site={company.state === 'ok' ? company.data.sites.find((s) => s.id === c.employee.siteId) ?? null : null} />}</Show>;
@@ -27,14 +78,11 @@ function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; locati
   const pareto = site && c.employee.home.location && window ? paretoHref(lang, { ...c.employee.home.location, name: c.employee.home.address }, { ...site.location, name: site.name }, window) : null;
   return (
     <>
-      <header className="me-head">
-        <div>
-          <div className="pd-k">{site && window ? t('m.commute.to', { site: site.name, time: window.to }) : ''}</div>
-          <h1>{t('m.commute.title')}</h1>
-          <div className="pd-k">{t('m.commute.from', { address: `${c.employee.home.address}, ${c.employee.home.town}` })}</div>
-          <DataAge employeeId={c.employee.id} what={['commute', 'pareto']} data={c.pareto ?? c.record} style={{ marginTop: 4 }} />
-        </div>
-      </header>
+      <div className="me-stack" style={{ gap: 2 }}>
+        <span className="pd-k">{t('m.commute.from', { address: `${c.employee.home.address}, ${c.employee.home.town}` })}</span>
+        {site && window ? <span className="pd-k">{t('m.commute.to', { site: site.name, time: window.to })}</span> : null}
+        <DataAge employeeId={c.employee.id} what={['commute', 'pareto']} data={c.pareto ?? c.record} style={{ marginTop: 2 }} />
+      </div>
       <div className="me-row" role="group" aria-label={t('m.commute.compareBy')}>
         {(['minutes', 'yearlyChf', 'co2Kg'] as const).map((x) => (
           <Chip key={x} on={x === m} onClick={() => setM(x)}>
@@ -79,17 +127,14 @@ function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; locati
             {r.effects.map((e) => (
               <div key={e.offerId} className="pd-banner">
                 {l(e.sentence)}{' '}
-                <a href={href('offers', e.offerId)}>{t('m.commute.seeOffer')}</a>
+                <a href={to.offer(e.offerId)}>{t('m.commute.seeOffer')}</a>
               </div>
             ))}
           </section>
         ))}
       </div>
-      <AddressCard home={c.employee.home} />
-      <VehiclesCard />
-      <CarpoolProfileCard arrive={window} firstName={c.employee.firstName ?? ''} lastName={c.employee.lastName ?? ''} town={c.employee.home.town} />
       <p className="pd-k" style={{ fontSize: 11.5 }}>
-        {t('m.commute.foot')} {pareto ? <a href={pareto} target="_blank" rel="noreferrer">{t('m.commute.openPareto')}</a> : null} · <a href={href('home')}>{t('m.commute.today')}</a>
+        {t('m.commute.foot')} {pareto ? <a href={pareto} target="_blank" rel="noreferrer">{t('m.commute.openPareto')}</a> : null}
       </p>
     </>
   );

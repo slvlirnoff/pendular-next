@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { SurveyView } from '@pareto/parking/contract';
 import type { SurveyLever } from '@pareto/parking';
-import { href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { BARRIERS, draftFrom, drives, leversFor, nextMode, stepDone, surveyBody, WEEK, willingKey, type SurveyDraft } from '../lib/survey.js';
 import { Chip, fmtDay, useAct } from '../lib/ui.js';
+import { to } from '../lib/nav.js';
 
 /**
  * E6: the yearly mobility survey, about five minutes in four steps: my typical week, my car,
@@ -22,7 +23,7 @@ export function Survey() {
       <section className="pd-card me-stack me-done" role="status">
         <h1>{t('m.sv.thanks')}</h1>
         <span>{t('m.sv.thanksSub')}</span>
-        <a href={href('home')}>{t('m.sv.home')}</a>
+        <a href={to.me()}>{t('m.me.title')}</a>
       </section>
     );
   }

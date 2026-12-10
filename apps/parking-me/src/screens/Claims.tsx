@@ -6,8 +6,9 @@
 import { useState } from 'react';
 import type { ClaimPrompt, ClaimResult, MyClaims, PtPassBody } from '@pareto/parking/contract';
 import type { ClaimKind, PricedLeg, PtPass, TextRef } from '@pareto/parking';
-import { formatChf, href, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { fmtDay, fmtMonth, useAct } from '../lib/ui.js';
+import { to } from '../lib/nav.js';
 import { PROOF_ACCEPT, useUpload } from '../lib/upload.js';
 
 /** A text of the API: ours by key, else its English sentence; months as words. */
@@ -30,7 +31,6 @@ export function Claims() {
   const [done, setDone] = useState<ClaimResult | null>(null);
   return (
     <>
-      <h1>{t('m.cl.title')}</h1>
       <Show res={res}>
         {(m) => (
           <>
@@ -316,7 +316,7 @@ function Earlier({ m }: { m: MyClaims }) {
           {t('m.cl.all', { n: m.claims.length - rows.length })}
         </button>
       ) : null}
-      <a href={href('requests', 'payments')}>{t('m.cl.payments')}</a>
+      <a href={to.payments()}>{t('m.cl.payments')}</a>
     </section>
   );
 }

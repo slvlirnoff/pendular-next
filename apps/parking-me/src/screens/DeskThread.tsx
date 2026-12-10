@@ -8,7 +8,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DeskThreadMessage, LifeEventKind } from '@pareto/parking';
 import type { LifeEventOption, ProofInput } from '@pareto/parking/contract';
-import { DeskThreadView, href, Show, UnreadBadge, useApi, useHashPath, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { DeskThreadView, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { to, useScreenPath } from '../lib/nav.js';
 import { Attachments } from '../lib/upload.js';
 import { fmtDay, useAct } from '../lib/ui.js';
 
@@ -18,53 +19,12 @@ const TOPICS: Topic[] = ['other', 'payment', 'moving', 'newVehicle', 'temporaryN
 /** Where each life event leads in the app. */
 export function lifeEventHref(o: LifeEventOption): string {
   switch (o.goesTo) {
-    case 'address': return `${href('commute')}#my-address`;
-    case 'vehicles': return `${href('commute')}#vehicles`;
-    case 'carpool': return href('carpool');
-    case 'offer': return o.offerIds?.length === 1 ? href('offers', o.offerIds[0]!) : href('offers');
-    case 'suspension': return href('changed', 'longLeave');
+    case 'address': return to.address();
+    case 'vehicles': return to.vehicles();
+    case 'carpool': return to.carpool();
+    case 'offer': return o.offerIds?.length === 1 ? to.offer(o.offerIds[0]!) : to.offers();
+    case 'suspension': return to.changed('longLeave');
   }
-}
-
-/** Home: "Something changed?" with one chip per life event. */
-export function SomethingChanged() {
-  const { t } = useI18n();
-  const res = useRoute('GET /api/me/life-events', {});
-  if (res.state !== 'ok' || !res.data.length) return null;
-  return (
-    <section className="pd-card me-stack" aria-labelledby="p9-changed" data-testid="something-changed">
-      <b id="p9-changed">{t('m.p9.changed')}</b>
-      <div className="me-row" style={{ flexWrap: 'wrap' }}>
-        {res.data.map((o) =>
-          o.available ? (
-            <a key={o.kind} className="me-chip" href={lifeEventHref(o)}>
-              {t(`m.p9.ev.${o.kind}`)}
-            </a>
-          ) : (
-            <a key={o.kind} className="me-chip" href={href('changed', o.kind)} title={o.why ? t(`m.p9.${o.why.key}`) : undefined}>
-              {t(`m.p9.ev.${o.kind}`)}
-            </a>
-          ),
-        )}
-      </div>
-    </section>
-  );
-}
-
-/** Home: "Ask the mobility desk", with what is unread. */
-export function AskDeskCard() {
-  const { t } = useI18n();
-  const res = useRoute('GET /api/me/desk-thread', {});
-  const unread = res.state === 'ok' ? res.data.unread : 0;
-  const days = res.state === 'ok' ? res.data.answerWithinDays : undefined;
-  return (
-    <a className="pd-card me-tile" href={href('desk')} data-testid="ask-desk">
-      <b>
-        {t('m.p9.ask')} {unread ? <UnreadBadge n={unread} label={t('m.msg.homeUnread', { n: unread })} /> : null}
-      </b>
-      <span className="pd-k">{days ? t('m.p9.askSubDays', { n: days }) : t('m.p9.askSub')}</span>
-    </a>
-  );
 }
 
 /** E7: the thread and a message box. Opening it marks the desk's messages read. */
@@ -72,7 +32,7 @@ export function DeskThreadScreen() {
   const { t } = useI18n();
   const { client, refresh } = useApi();
   const res = useRoute('GET /api/me/desk-thread', {});
-  const [, sub] = useHashPath();
+  const [, sub] = useScreenPath();
   const { busy, error, run } = useAct();
   const [topic, setTopic] = useState<Topic>(TOPICS.includes(sub as Topic) ? (sub as Topic) : 'other');
   const [text, setText] = useState('');
@@ -89,10 +49,6 @@ export function DeskThreadScreen() {
   const canSend = !busy && (!!text.trim() || files.length > 0);
   return (
     <>
-      <header className="me-head">
-        <h1>{t('m.p9.ask')}</h1>
-      </header>
-      <p className="pd-k">{t('m.p9.askIntro')}</p>
       {res.state === 'error' ? <p className="pd-error">{res.error.message}</p> : null}
       <DeskThreadView thread={thread} viewer="employee" authorName={() => t('c.msg.desk')}>
         <form
@@ -138,7 +94,6 @@ export function DeskThreadScreen() {
           {error ? <span className="pd-error">{error}</span> : null}
         </form>
       </DeskThreadView>
-      <a href={href('home')}>{t('m.p9.back')}</a>
     </>
   );
 }
@@ -146,7 +101,7 @@ export function DeskThreadScreen() {
 /** #changed and #changed/<kind>: each life event and what happens next; the long leave form. */
 export function LifeEventsScreen() {
   const { t } = useI18n();
-  const [, sub] = useHashPath();
+  const [, sub] = useScreenPath();
   const res = useRoute('GET /api/me/life-events', {});
   return (
     <>
@@ -160,7 +115,7 @@ export function LifeEventsScreen() {
               <LifeEvent key={o.kind} o={o} open={sub === o.kind} />
             ))}
             <p className="pd-k">
-              {t('m.p9.other')} <a href={href('desk')}>{t('m.p9.ask')}</a>
+              {t('m.p9.other')} <a href={to.messages()}>{t('m.me.messages')}</a>
             </p>
           </div>
         )}
@@ -184,11 +139,11 @@ function LifeEvent({ o, open }: { o: LifeEventOption; open: boolean }) {
       <span className="pd-k">{t(`m.p9.what.${kind}`)}</span>
       {sent ? (
         <p role="status" className="me-ok" style={{ margin: 0 }}>
-          {sent} <a href={href('requests')}>{t('m.tab.requests')}</a>
+          {sent} <a href={to.requests()}>{t('m.ben.requests')}</a>
         </p>
       ) : !o.available ? (
         <span>
-          {o.why ? t(`m.p9.${o.why.key}`) : null} <a href={href('desk', kind)}>{t('m.p9.ask')}</a>
+          {o.why ? t(`m.p9.${o.why.key}`) : null} <a href={to.messages(kind)}>{t('m.me.messages')}</a>
         </span>
       ) : kind === 'longLeave' ? (
         <LongLeave grantIds={o.grantIds ?? []} onSent={setSent} />

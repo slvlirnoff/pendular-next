@@ -1,0 +1,104 @@
+/**
+ * N8 (focus review, D2): the employee app's places. Four tabs (Today, Benefits, Commute, Work
+ * trips) and the Me menu; a tab is a place, never a verb, and each action has one home that other
+ * screens link to. Old addresses (#home, #book, #offers, #requests, #claims, #desk, …) still work:
+ * `canonical` maps them to the new ones, and the app rewrites the address bar.
+ */
+import { createContext, useContext, type ReactNode } from 'react';
+import { href } from '@pareto/parking-ui';
+
+export type TabId = 'today' | 'benefits' | 'commute' | 'trips';
+export const TAB_IDS: TabId[] = ['today', 'benefits', 'commute', 'trips'];
+
+export type BenefitsView = 'mine' | 'ask' | 'requests' | 'payments';
+export type CommuteView = 'options' | 'carpool' | 'home' | 'day';
+
+/** The new address of a path, old or new. Unknown paths go to Today. */
+export function canonical(p: string[]): string[] {
+  const [first = '', ...rest] = p;
+  switch (first) {
+    case '':
+    case 'home':
+      return ['today'];
+    case 'today':
+      return ['today', ...rest];
+    case 'book':
+      return ['today', 'days', ...rest];
+    case 'offers':
+      return ['benefits', 'ask', ...rest];
+    case 'requests':
+      return rest[0] === 'payments' ? ['benefits', 'payments'] : ['benefits', 'requests', ...rest];
+    case 'payments':
+      return ['benefits', 'payments'];
+    case 'benefits':
+      return ['benefits', ...rest];
+    case 'commute':
+      return ['commute', ...rest];
+    case 'carpool':
+      return ['commute', 'carpool', ...rest];
+    case 'address':
+      return ['commute', 'home', ...rest];
+    case 'trips':
+      return ['trips', ...rest];
+    case 'claims':
+      return ['trips', 'claims', ...rest];
+    case 'me':
+      return ['me', ...rest];
+    case 'desk':
+      return ['me', 'messages', ...rest];
+    case 'changed':
+    case 'settings':
+    case 'survey':
+      return ['me', first, ...rest];
+    default:
+      return ['today'];
+  }
+}
+
+/** Links to every place, so no screen spells an address by hand. */
+export const to = {
+  today: () => href('today'),
+  tomorrow: () => href('today', 'next'),
+  /** The calendar of other days: release (a permit holder) or book, from a date. */
+  days: (mode?: 'release' | 'book', date?: string) => href('today', 'days', ...(mode ? [mode] : []), ...(mode && date ? [date] : [])),
+  mine: () => href('benefits', 'mine'),
+  offers: () => href('benefits', 'ask'),
+  offer: (id: string) => href('benefits', 'ask', id),
+  requests: (id?: string) => href('benefits', 'requests', ...(id ? [id] : [])),
+  payments: () => href('benefits', 'payments'),
+  commute: () => href('commute'),
+  /** The trip of one day, with the other ways to go that day. */
+  trip: (date: string) => href('commute', 'day', date),
+  carpool: () => href('commute', 'carpool'),
+  carpoolProfile: () => href('commute', 'carpool', 'profile'),
+  address: () => href('commute', 'home', 'address'),
+  vehicles: () => href('commute', 'home', 'vehicles'),
+  trips: () => href('trips'),
+  myTrips: () => href('trips', 'mine'),
+  claims: () => href('trips', 'claims'),
+  me: () => href('me'),
+  messages: (topic?: string) => href('me', 'messages', ...(topic ? [topic] : [])),
+  changed: (kind?: string) => href('me', 'changed', ...(kind ? [kind] : [])),
+  settings: () => href('me', 'settings'),
+  survey: () => href('me', 'survey'),
+};
+
+/**
+ * The part of the address a screen reads, in the shape it had before N8: `['x', …rest]`, so a
+ * screen that read `const [, id] = useHashPath()` reads `const [, id] = useScreenPath()`.
+ */
+const ScreenPath = createContext<string[]>([]);
+export const ScreenPathProvider = ({ path, children }: { path: string[]; children: ReactNode }) => <ScreenPath.Provider value={path}>{children}</ScreenPath.Provider>;
+export const useScreenPath = () => useContext(ScreenPath);
+
+/** Scrolls to the element with this id once it is on the page (a link to a section of a screen). */
+export function scrollToId(id: string | undefined) {
+  if (!id) return;
+  let tries = 0;
+  const go = () => {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ block: 'start' });
+    else if (tries++ < 20) setTimeout(go, 100);
+  };
+  setTimeout(go, 0);
+}

@@ -1,0 +1,119 @@
+/**
+ * N8 (D2): the Me menu, behind the round button top right. Messages with the desk, Report a
+ * change, E-mails and language, the survey while it is open, and the demo's persona switch (which
+ * no longer takes a row on every screen).
+ */
+import type { ReactNode } from 'react';
+import { LangSwitch, Show, UnreadBadge, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
+import { fmtDay } from '../lib/ui.js';
+import { DeskThreadScreen, LifeEventsScreen } from './DeskThread.js';
+import { Settings } from './News.js';
+import { Survey } from './Survey.js';
+
+const SUB: Record<string, () => ReactNode> = {
+  messages: () => <DeskThreadScreen />,
+  changed: () => <LifeEventsScreen />,
+  settings: () => <Settings />,
+  survey: () => <Survey />,
+};
+
+export function MeScreen() {
+  const [, sub, ...rest] = useScreenPath();
+  const { t } = useI18n();
+  const view = sub ? SUB[sub] : undefined;
+  if (!view) return <MeMenu />;
+  return (
+    <>
+      <a className="me-back" href={to.me()}>
+        ← {t('m.me.title')}
+      </a>
+      <ScreenPathProvider path={[sub!, ...rest]}>{view()}</ScreenPathProvider>
+    </>
+  );
+}
+
+function Row({ href: h, title, sub, badge, testId }: { href: string; title: string; sub?: string; badge?: number; testId?: string }) {
+  return (
+    <a className="me-menu-row" href={h} data-testid={testId}>
+      <span className="me-menu-text">
+        <b>{title}</b>
+        {sub ? <span className="pd-k">{sub}</span> : null}
+      </span>
+      {badge ? <UnreadBadge n={badge} /> : null}
+      <span className="me-menu-go" aria-hidden="true">
+        ›
+      </span>
+    </a>
+  );
+}
+
+function MeMenu() {
+  const { t, lang } = useI18n();
+  const me = useRoute('GET /api/me', {});
+  const thread = useRoute('GET /api/me/desk-thread', {});
+  const survey = useRoute('GET /api/me/survey', {});
+  const clock = useRoute('GET /api/demo/clock', {});
+  const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
+  const e = me.state === 'ok' && me.data.kind === 'employee' ? me.data.employee : null;
+  const unread = thread.state === 'ok' ? thread.data.unread : 0;
+  const days = thread.state === 'ok' ? thread.data.answerWithinDays : undefined;
+  const sv = survey.state === 'ok' ? survey.data : null;
+  // The survey shows while its window is open (a joiner's runs 30 days from their first day).
+  const svOpen = !!sv && !!today && sv.open.from <= today && today <= sv.open.to;
+  return (
+    <>
+      <header className="me-head">
+        <div>
+          <h1>{e ? `${e.firstName} ${e.lastName}` : t('m.me.title')}</h1>
+          {e?.email ? <div className="pd-k">{e.email}</div> : null}
+        </div>
+      </header>
+      <nav className="pd-card me-menu" aria-label={t('m.me.title')}>
+        <Row href={to.messages()} title={t('m.me.messages')} sub={days ? t('m.me.answerDays', { n: days }) : undefined} badge={unread} testId="me-messages" />
+        <Row href={to.changed()} title={t('m.p9.changed')} sub={t('m.me.changedSub')} />
+        <Row href={to.settings()} title={t('m.me.settings')} />
+        {svOpen && sv ? <Row href={to.survey()} title={t('m.me.survey', { year: sv.year })} sub={sv.answer ? t('m.me.surveyDone') : t('m.me.surveyUntil', { date: fmtDay(sv.open.to, lang) })} /> : null}
+      </nav>
+      <section className="pd-card me-stack">
+        <div className="me-opt-head">
+          <b>{t('m.me.appLanguage')}</b>
+          <LangSwitch />
+        </div>
+      </section>
+      <DemoBox />
+    </>
+  );
+}
+
+/**
+ * The demo's role switcher: the personas first, then a few others. Demo only (T14): it lists
+ * colleagues' names, which no employee screen does; a real deployment signs people in instead.
+ */
+function DemoBox() {
+  const { user, setUser } = useApi();
+  const { t } = useI18n();
+  const users = useRoute('GET /api/demo/users', {});
+  const desk = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5177/` : '../desk/';
+  return (
+    <section className="pd-card me-stack me-demo" aria-label={t('m.personaDemoOnly')}>
+      <b>{t('m.personaDemoOnly')}</b>
+      <Show res={users}>
+        {(u) => (
+          <label className="me-stack">
+            <span className="pd-k">{t('m.persona')}</span>
+            <select className="pd-select" value={user} onChange={(e) => setUser(e.target.value)}>
+              {u.employees.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                  {e.persona ? ` · ${t(`m.personaKind.${e.persona}`)}` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </Show>
+      <a href={desk}>{t('m.me.deskView')}</a>
+    </section>
+  );
+}

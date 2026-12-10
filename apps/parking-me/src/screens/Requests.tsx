@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { MyRequest, ProofInput } from '@pareto/parking/contract';
 import { grantText, type Grant, type Offer, type SlotType } from '@pareto/parking';
-import { href, Show, StatusChip, UnreadBadge, useHashPath, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
-import { Payments } from './Payments.js';
+import { Show, StatusChip, UnreadBadge, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
+import { to, useScreenPath } from '../lib/nav.js';
 import { requestStatus } from '../lib/status.js';
 import { fmtDay, useAct, useSay } from '../lib/ui.js';
-import { CarpoolCrew, CarpoolInvitations } from './Carpool.js';
+import { CarpoolCrew } from './Carpool.js';
 import { Attachments } from '../lib/upload.js';
 import { RequestMessages } from './RequestMessages.js';
 
@@ -18,7 +18,7 @@ import { RequestMessages } from './RequestMessages.js';
 export function Requests() {
   const { t } = useI18n();
   // P5: a news card links to one request (#/requests/R-…): it scrolls into view once loaded.
-  const [, focus] = useHashPath();
+  const [, focus] = useScreenPath();
   const res = useRoute('GET /api/me/requests', {});
   const offers = useRoute('GET /api/offers', {});
   const clock = useRoute('GET /api/demo/clock', {});
@@ -31,43 +31,10 @@ export function Requests() {
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const offerList = offers.state === 'ok' ? offers.data.offers : [];
   useEffect(() => {
-    if (focus && focus !== 'payments' && res.state === 'ok') document.getElementById(`req-${focus}`)?.scrollIntoView({ block: 'start' });
+    if (focus && res.state === 'ok') document.getElementById(`req-${focus}`)?.scrollIntoView({ block: 'start' });
   }, [focus, res.state]);
-  // P7: Requests / Payments ("What I pay and receive", M10) at #requests/payments.
-  const [, sub] = useHashPath();
-  const payments = sub === 'payments';
-  const tabs = (
-    <nav aria-label={t('m.pay.tab')} style={{ display: 'flex', gap: 12 }}>
-      <a href={href('requests')} aria-current={payments ? undefined : 'page'}>
-        {payments ? t('m.pay.tabRequests') : <b>{t('m.pay.tabRequests')}</b>}
-      </a>
-      <a href={href('requests/payments')} aria-current={payments ? 'page' : undefined} data-testid="tab-payments">
-        {payments ? <b>{t('m.pay.tab')}</b> : t('m.pay.tab')}
-      </a>
-    </nav>
-  );
-  if (payments)
-    return (
-      <>
-        <header className="me-head">
-          <div>
-            {tabs}
-            <h1>{t('m.pay.title')}</h1>
-          </div>
-        </header>
-        <Payments today={today} />
-      </>
-    );
   return (
     <>
-      <header className="me-head">
-        <div>
-          {tabs}
-          <div className="pd-k">{t('m.requests.sub')}</div>
-          <h1>{t('m.requests.title')}</h1>
-        </div>
-      </header>
-      <CarpoolInvitations />
       {done ? (
         <p role="status" className="pd-card me-ok">
           {done}
@@ -78,7 +45,7 @@ export function Requests() {
           <>
             {rs.length === 0 ? (
               <p className="pd-k">
-                {t('m.req.none')} <a href={href('offers')}>{t('m.req.seeOffers')}</a>
+                {t('m.req.none')} <a href={to.offers()}>{t('m.req.seeOffers')}</a>
               </p>
             ) : null}
             {rs.map((r) => (
@@ -95,7 +62,7 @@ export function Requests() {
  * P3: the desk's terms and changes on a grant of this request: a document still to send, a
  * suspension, the plate at the gate, and each change in the same words the desk read.
  */
-function GrantTerms({ g, today }: { g: Grant; today: string }) {
+export function GrantTerms({ g, today }: { g: Grant; today: string }) {
   const { t, l, lang } = useI18n();
   const c = g.condition;
   const doc = c ? c.text?.trim() || t(`m.doc.${c.document}`) : '';
@@ -173,6 +140,12 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
       </div>
       <span className="pd-k">{[t('m.req.sent', { date: fmtDay(q.createdAt.slice(0, 10), lang, long) }), when, part].filter(Boolean).join(' · ')}</span>
       <span className="me-req-now">{say(s.main)}</span>
+      {/* U5 (B2): who made it, for whom, and each day's outcome when the days differ. */}
+      {r.byDesk ? <span className="pd-k">{t('m.ben.byDesk')}</span> : null}
+      {r.visitor ? <span className="pd-k">{t('m.ben.visitor', { name: r.visitor })}</span> : null}
+      {r.days && new Set(r.days.map((d) => d.state)).size > 1 ? (
+        <span className="pd-k">{r.days.map((d) => `${fmtDay(d.date, lang)} ${t(`m.ben.day.${d.state}`)}`).join(' · ')}</span>
+      ) : null}
       {s.appeal ? <span className="pd-k">{say(s.appeal)}</span> : null}
       {s.reason ? <span className="me-req-reason">{t('m.rq.deskSaid', { text: s.reason })}</span> : null}
       {s.period ? <span className="pd-k">{say(s.period)}</span> : null}
@@ -210,7 +183,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
           <span className="pd-k">{t('m.req.nextBest')}</span>
           <div className="me-row">
             {r.nextBest.map((n) => (
-              <a key={n.offerId} className="me-chip" href={n.offerId === 'occasional' ? href('book', 'book') : href('offers', n.offerId)}>
+              <a key={n.offerId} className="me-chip" href={n.offerId === 'occasional' ? to.days('book') : to.offer(n.offerId)}>
                 {l(n.sentence)}
               </a>
             ))}
@@ -267,7 +240,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
             </button>
           ) : null}
           {s.askAgain ? (
-            <a className="pd-btn" href={s.askAgain === 'book' ? href('book', 'book') : href('offers', q.offerId)}>
+            <a className="pd-btn" href={s.askAgain === 'book' ? to.days('book') : to.offer(q.offerId)}>
               {t('m.rq.askAgain')}
             </a>
           ) : null}
@@ -278,7 +251,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
           ) : null}
           {q.status !== 'cancelled' || showTalk ? (
             <button className="pd-btn" aria-expanded={showTalk} onClick={() => setTalk(!showTalk)}>
-              {showTalk ? t('m.msg.hide') : t('m.msg.write')}
+              {showTalk ? t('m.msg.hide') : t('m.ben.messages')}
             </button>
           ) : null}
         </div>

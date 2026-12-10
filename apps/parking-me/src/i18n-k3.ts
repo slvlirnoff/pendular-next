@@ -95,7 +95,7 @@ const en = {
 
   'm.crew.title': 'Carpool',
   'm.crew.notIn': 'You are not open to carpooling',
-  'm.crew.notInHelp': 'Opt in on My commute to see colleagues on your way. Nobody sees you until then.',
+  'm.crew.notInHelp': 'Opt in below to see colleagues on your way. Nobody sees you until then.',
   'm.crew.optIn': 'Open my carpool profile',
   'm.crew.drive': 'Drive a crew',
   'm.crew.driveHelp': 'Ask for the carpool permit: you park at the carpool rate, then invite passengers. It is granted as soon as one of them confirms.',
@@ -145,7 +145,7 @@ const en = {
   'm.crew.leave': 'Leave the crew',
   'm.crew.leaveSure': 'Leave from today? The driver is told.',
   'm.crew.leaveYes': 'Leave',
-  'm.crew.release': 'Not driving one day? Release the space on Book, as with any permit.',
+  'm.crew.release': 'Days you do not drive: release the space under Today, Other days.',
   'm.crew.manage': 'Open my crew',
 
   'm.wish.ev': 'I would like a charging space',
@@ -255,7 +255,7 @@ const fr: Record<K3Key, string> = {
 
   'm.crew.title': 'Covoiturage',
   'm.crew.notIn': 'Vous n’êtes pas ouvert·e au covoiturage',
-  'm.crew.notInHelp': 'Activez-le dans Mon trajet pour voir les collègues sur votre chemin. D’ici là, personne ne vous voit.',
+  'm.crew.notInHelp': 'Activez-le ci-dessous pour voir les collègues sur votre chemin. D’ici là, personne ne vous voit.',
   'm.crew.optIn': 'Ouvrir mon profil covoiturage',
   'm.crew.drive': 'Conduire un équipage',
   'm.crew.driveHelp': 'Demandez le permis covoiturage : vous vous garez au tarif covoiturage, puis invitez des passager·ères. Il est accordé dès qu’une personne confirme.',
@@ -305,7 +305,7 @@ const fr: Record<K3Key, string> = {
   'm.crew.leave': 'Quitter l’équipage',
   'm.crew.leaveSure': 'Quitter dès aujourd’hui ? Le ou la conducteur·rice est prévenu·e.',
   'm.crew.leaveYes': 'Quitter',
-  'm.crew.release': 'Vous ne conduisez pas un jour ? Libérez la place dans Réserver, comme pour tout macaron.',
+  'm.crew.release': 'Jours sans voiture : libérez la place sous Aujourd’hui, Autres jours.',
   'm.crew.manage': 'Ouvrir mon équipage',
 
   'm.wish.ev': 'Je souhaite une place avec recharge',
@@ -413,7 +413,7 @@ const de: Record<K3Key, string> = {
 
   'm.crew.title': 'Fahrgemeinschaft',
   'm.crew.notIn': 'Sie sind nicht offen für Fahrgemeinschaften',
-  'm.crew.notInHelp': 'Schalten Sie es unter Mein Arbeitsweg ein, um Personen auf Ihrem Weg zu sehen. Bis dahin sieht Sie niemand.',
+  'm.crew.notInHelp': 'Schalten Sie es unten ein, um Personen auf Ihrem Weg zu sehen. Bis dahin sieht Sie niemand.',
   'm.crew.optIn': 'Mein Fahrgemeinschaftsprofil öffnen',
   'm.crew.drive': 'Eine Fahrgemeinschaft fahren',
   'm.crew.driveHelp': 'Beantragen Sie die Fahrgemeinschafts-Bewilligung: Sie parkieren zum Fahrgemeinschaftstarif und laden Mitfahrende ein. Sie wird erteilt, sobald eine Person bestätigt.',
@@ -463,7 +463,7 @@ const de: Record<K3Key, string> = {
   'm.crew.leave': 'Fahrgemeinschaft verlassen',
   'm.crew.leaveSure': 'Ab heute verlassen? Die fahrende Person wird informiert.',
   'm.crew.leaveYes': 'Verlassen',
-  'm.crew.release': 'Fahren Sie an einem Tag nicht? Geben Sie den Platz unter Buchen frei, wie bei jeder Bewilligung.',
+  'm.crew.release': 'Tage ohne Auto: Platz unter Heute, Andere Tage freigeben.',
   'm.crew.manage': 'Meine Fahrgemeinschaft öffnen',
 
   'm.wish.ev': 'Ich wünsche einen Platz mit Ladestation',
@@ -571,7 +571,7 @@ const it: Record<K3Key, string> = {
 
   'm.crew.title': 'Car pooling',
   'm.crew.notIn': 'Non è aperto/a al car pooling',
-  'm.crew.notInHelp': 'Lo attivi in Il mio tragitto per vedere i colleghi sulla sua strada. Fino ad allora nessuno la vede.',
+  'm.crew.notInHelp': 'Lo attivi qui sotto per vedere i colleghi sulla sua strada. Fino ad allora nessuno la vede.',
   'm.crew.optIn': 'Apri il mio profilo car pooling',
   'm.crew.drive': 'Guidare un equipaggio',
   'm.crew.driveHelp': 'Chieda il permesso car pooling: parcheggia alla tariffa car pooling, poi invita i passeggeri. È concesso appena uno di loro conferma.',
@@ -621,7 +621,7 @@ const it: Record<K3Key, string> = {
   'm.crew.leave': 'Lascia l’equipaggio',
   'm.crew.leaveSure': 'Lasciare da oggi? Il conducente viene avvisato.',
   'm.crew.leaveYes': 'Lascia',
-  'm.crew.release': 'Un giorno non guida? Liberi il posto in Prenota, come per ogni permesso.',
+  'm.crew.release': 'Giorni senza auto: liberi il posto in Oggi, Altri giorni.',
   'm.crew.manage': 'Apri il mio equipaggio',
 
   'm.wish.ev': 'Vorrei un posto con ricarica',

@@ -4,11 +4,12 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { CarpoolProfile, Vehicle, VehicleKind } from '@pareto/parking/types';
-import { href, searchAddress, useI18n, useRoute, type AddressHit, TimeField } from '@pareto/parking-ui';
+import { searchAddress, useI18n, useRoute, type AddressHit, TimeField } from '@pareto/parking-ui';
 import { VEHICLE_KINDS } from '@pareto/parking/contract';
 import { carsOf, drives, profileBody, profileDraft, profileMissing, seatsMaxOf, shownAs, WEEKDAYS, type ProfileDraft } from '../lib/carpool.js';
 import { emptyRow, loosesCheck, rowsOf, vehiclesBody, vehiclesMissing, type VehicleRow } from '../lib/vehicles.js';
 import { Chip, useAct } from '../lib/ui.js';
+import { to } from '../lib/nav.js';
 
 /** Vehicles: plate, kind, seats. The EV wish and the carpool car come from here. */
 export function VehiclesCard() {
@@ -223,7 +224,7 @@ function ProfileForm({ saved, vehicles, arrive, who, town }: { saved: CarpoolPro
               </>
             ) : (
               <div className="pd-banner">
-                {t('m.cpp.noCar')} <a href="#vehicles">{t('m.cpp.addCar')}</a>
+                {t('m.cpp.noCar')} <a href={to.vehicles()}>{t('m.cpp.addCar')}</a>
               </div>
             )
           ) : null}
@@ -284,7 +285,7 @@ function ProfileForm({ saved, vehicles, arrive, who, town }: { saved: CarpoolPro
             <button className="pd-btn pri" type="submit" disabled={busy}>
               {t(saved?.optedIn ? 'm.cpp.save' : 'm.cpp.saveOn')}
             </button>
-            {saved?.optedIn ? <a href={href('carpool')}>{t('m.cpp.seeMatches')}</a> : null}
+            
           </div>
         </form>
       ) : (
