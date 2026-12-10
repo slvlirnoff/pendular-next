@@ -73,7 +73,6 @@ export interface TextRef {
 // Company, sites, car parks, pools
 // ---------------------------------------------------------------------------------------------
 
-/** Every (guess) of the spec, as a setting with the demo's default (see data/demo/company.json). */
 /** Settings lock (audit Q11, Cyprien 10 Dec): frozen settings need a reason per change; open ones carry the opening reason. */
 export interface SettingsLock {
   state: 'open' | 'frozen';
@@ -83,6 +82,7 @@ export interface SettingsLock {
   reason?: string;
 }
 
+/** Every (guess) of the spec, as a setting with the demo's default (see data/demo/company.json). */
 export interface Company {
   /** Audit Q11: the settings lock; absent = open until a round is published, then frozen. */
   settingsLock?: SettingsLock;
