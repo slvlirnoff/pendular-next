@@ -84,7 +84,7 @@ import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitin
 import { DECIDED, requestRound, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
 import { haversineKm } from '../insights/geo.js';
-import { DEMO_USER_HEADER, type HomeView } from './dto.js';
+import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem, mergeConfig, newId, onboardingReview, policyProblems, roundsAfterPolicySave, profileProblems, siteOf, siteProblems, slugOf, withProfile } from './onboarding.js';
 import { carpoolOps } from './carpool.js';
@@ -103,7 +103,7 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { chainLine, retentionMonths, verifyChain, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
+import { chainLine, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
 import { demoAuditHistory } from './auditHistory.js';
 import { AUDIT_STREAM_LIST, auditExportOf, auditExportProblem, auditFind, auditHistoryOf, auditPageOf, auditPersonOf, auditQueryOf, canSeeHistory, type AuditNames } from './auditQuery.js';
 import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forRole, forViewer, type ReceptionGateRow } from './reception.js';
@@ -3564,6 +3564,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         // Company modules, as the API: a switched-off module refuses its writes.
         const off = moduleRefusal(m.route.key, req.body, modulesOf(companyConfigOf(company.company)), (id) => company.offers.find((o) => o.id === id)?.type);
         if (off) return json(off.status, { error: off.code, message: off.message });
+        // Q11, as the API: refusals, overrides, ending a grant, settings and roles say why.
+        if (desk && reasonRequired(m.route.key, req.body) && !reasonIn(req.body) && !headers[AUDIT_REASON_HEADER.toLowerCase()]?.trim()) return json(400, { error: 'reasonRequired', message: 'Say why: this change needs a reason' });
         const write = m.route.method !== 'GET';
         const before = write ? beforeWrite() : null;
         const out = await fn({ params: m.params, query: u.searchParams, body: req.body, user });

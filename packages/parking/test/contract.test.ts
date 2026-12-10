@@ -6,7 +6,8 @@ import { loadFixtures } from '../src/node/loadFixtures.js';
 
 const fx = loadFixtures();
 const carpoolSeed = fx.seed.requests.find((r) => r.offerId === 'carpool')!;
-const desk = { 'X-Demo-User': 'desk-mobility' };
+// Q11: settings, roles and overrides say why; every desk call here gives a reason.
+const desk = { 'X-Demo-User': 'desk-mobility', 'X-Audit-Reason': 'contract check' };
 const persona = (p: keyof typeof fx.employees.personas) => ({ 'X-Demo-User': fx.employees.personas[p] });
 
 /** Concrete paths and bodies for every route, from the seeded data. */
@@ -311,7 +312,8 @@ describe('contract', () => {
       }
       expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
     }
-  });
+  // It walks every route of the contract (~3.5 s alone): past the 5 s default when the whole suite runs in parallel.
+  }, 20_000);
 
   it('mock mode reads endedOn as the last day a grant runs, like the API', async () => {
     // Léa's permit ends on 13 Dec (a switch on the 14th): held up to and including the 13th.

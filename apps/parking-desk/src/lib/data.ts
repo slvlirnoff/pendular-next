@@ -1,6 +1,7 @@
 /** Desk-wide lookups the screens share: names, the signed-in desk user, pools; and running an action. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Api, CallArgs, RouteKey } from '@pareto/parking/contract';
+import { reasonIn, reasonRequired, type Api, type CallArgs, type RouteKey } from '@pareto/parking/contract';
+import { useAskReason } from '../components/ReasonPrompt.js';
 import type { CompanySetup, ContactDetails } from '@pareto/parking/contract';
 import { useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import type { EnumOptions } from '../components/RulesBuilder.js';
@@ -117,12 +118,19 @@ export function useAction() {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const askReason = useAskReason();
   const run = useCallback(
     async <K extends RouteKey>(key: K, args: CallArgs<K>, opts: { refresh?: boolean } = {}): Promise<Api[K]['res'] | null> => {
+      // Q11: a change that needs a reason and has none in its form asks for it first.
+      let reason = args.reason;
+      if (!reason && reasonRequired(key, args.body) && !reasonIn(args.body)) {
+        reason = (await askReason()) ?? undefined;
+        if (!reason) return null;
+      }
       setBusy(true);
       setError(null);
       try {
-        const res = await client.call(key, args);
+        const res = await client.call(key, reason ? { ...args, reason } : args);
         if (opts.refresh !== false) refresh();
         return res;
       } catch (e) {
@@ -132,7 +140,7 @@ export function useAction() {
         setBusy(false);
       }
     },
-    [client, refresh, t],
+    [client, refresh, t, askReason],
   );
   return { run, busy, error, setError };
 }

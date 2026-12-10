@@ -694,6 +694,8 @@ export interface WriteInput extends AuditCallCtx {
   /** Versions the write ran under (round seed, config, offer version), filled by the handler or A1. */
   why?: Omit<AuditWhy, 'reason'>;
   sensitive?: typeof sensitiveOf;
+  /** Q11: the reason sent beside the body (X-Audit-Reason), when the body has none. */
+  reason?: string;
 }
 
 /** The parent event of a write route. */
@@ -707,7 +709,7 @@ export function auditFromWrite(i: WriteInput): AuditDraft {
   const path = i.route.split(' ')[1]!;
   const onBehalfOf = i.actor.kind === 'desk' && path.startsWith('/api/desk/people/:id') && params.id ? params.id : undefined;
   const contactId = isPlain(i.body) && typeof i.body.contactId === 'string' ? i.body.contactId : undefined;
-  const reason = reasonIn(i.body);
+  const reason = reasonIn(i.body) ?? i.reason;
   const why: AuditWhy = { ...(reason ? { reason } : {}), ...(i.why ?? {}) };
   const d: AuditDraft = {
     at: i.at,

@@ -798,4 +798,11 @@ people/:id, history/:kind/:id, POST export are live (API and mock; the mock's lo
 history chained in the browser, nothing live). The export's own access line carries the reason
 and the file (name, hash of the lines, rows, people). Desk: `#audit` (A20, menu Settings, auditor),
 person tab `#people/<id>/audit` (auditor), "Audit trail" folded at the bottom of request and grant
-pages (`components/AuditTrail.tsx`). Not yet: mandatory reasons in the other screens (Q11).
+pages (`components/AuditTrail.tsx`).
+
+Q11 landed (10 Dec): a desk write that `reasonRequired` names (refusals, overrides, ending or
+suspending a grant, config, company, desk users, round policies, audit export) needs a reason: in
+the body (`reason`/`note`/`why`) or `X-Audit-Reason` (`AUDIT_REASON_HEADER`, URI-encoded; client
+`CallArgs.reason`). Without it: 400 `reasonRequired` (API and mock). The reason lands in `why.reason`.
+Desk: `useAction` asks through `components/ReasonPrompt.tsx` when the form had none. Not yet: a
+reason to open a health proof with no open request (`fileReasonRequired`).

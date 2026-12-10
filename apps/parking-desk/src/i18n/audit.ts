@@ -3,6 +3,7 @@ import type { Dicts } from '@pareto/parking-ui';
 /** A4: the audit log (A20), the person Audit tab and the items' audit trail. */
 export const AUDIT: Dicts = {
   fr: {
+    'd.reason.title': 'Motif du changement', 'd.reason.note': 'Ce changement est inscrit au journal d’audit avec son motif.', 'd.reason.label': 'Motif', 'd.reason.ph': 'p. ex. « Demande de la direction RH du 9.12 »', 'd.reason.cancel': 'Annuler', 'd.reason.go': 'Enregistrer',
     'd.nav.audit': 'Journal d’audit',
     'd.audit.title': 'Journal d’audit',
     'd.audit.sub': '{n} lignes · plus récentes d’abord',
@@ -41,6 +42,7 @@ export const AUDIT: Dicts = {
     'd.audit.w.desk.people': 'fiche personne', 'd.audit.w.me': 'app de l’employé·e', 'd.audit.w.requests': 'demande', 'd.audit.w.audit': 'journal d’audit',
   },
   en: {
+    'd.reason.title': 'Reason for the change', 'd.reason.note': 'This change is written to the audit log with its reason.', 'd.reason.label': 'Reason', 'd.reason.ph': 'e.g. "Asked by HR management on 09.12"', 'd.reason.cancel': 'Cancel', 'd.reason.go': 'Save',
     'd.nav.audit': 'Audit log',
     'd.audit.title': 'Audit log',
     'd.audit.sub': '{n} lines · newest first',
@@ -79,6 +81,7 @@ export const AUDIT: Dicts = {
     'd.audit.w.desk.people': 'person page', 'd.audit.w.me': 'employee app', 'd.audit.w.requests': 'request', 'd.audit.w.audit': 'audit log',
   },
   de: {
+    'd.reason.title': 'Grund der Änderung', 'd.reason.note': 'Diese Änderung wird mit ihrem Grund im Audit-Protokoll erfasst.', 'd.reason.label': 'Grund', 'd.reason.ph': 'z. B. «Auftrag der HR-Leitung vom 09.12.»', 'd.reason.cancel': 'Abbrechen', 'd.reason.go': 'Speichern',
     'd.nav.audit': 'Audit-Protokoll',
     'd.audit.title': 'Audit-Protokoll',
     'd.audit.sub': '{n} Zeilen · neueste zuerst',
@@ -117,6 +120,7 @@ export const AUDIT: Dicts = {
     'd.audit.w.desk.people': 'Personenseite', 'd.audit.w.me': 'App der Person', 'd.audit.w.requests': 'Antrag', 'd.audit.w.audit': 'Audit-Protokoll',
   },
   it: {
+    'd.reason.title': 'Motivo della modifica', 'd.reason.note': 'Questa modifica è registrata nel registro di audit con il suo motivo.', 'd.reason.label': 'Motivo', 'd.reason.ph': 'p. es. «Richiesta della direzione HR del 09.12»', 'd.reason.cancel': 'Annulla', 'd.reason.go': 'Salva',
     'd.nav.audit': 'Registro di audit',
     'd.audit.title': 'Registro di audit',
     'd.audit.sub': '{n} righe · dalle più recenti',

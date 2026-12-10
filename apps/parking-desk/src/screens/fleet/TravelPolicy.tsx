@@ -5,6 +5,7 @@
  * The same form is the optional "Fleet and travel" onboarding step.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useAskReason } from '../../components/ReasonPrompt.js';
 import { ApiCallError, categoryLabel, type CompanySetup, type PolicyPreview } from '@pareto/parking/contract';
 import { companyConfigOf, fmtChf, travelPolicyOf, travelPolicyProblems, type CompanyConfig, type Lang, type TravelPolicy, type TripMode, type TripOption, type VerdictLevel } from '@pareto/parking';
 import { ScreenHead, Show, useApi, useI18n, useRoute, type T } from '@pareto/parking-ui';
@@ -49,11 +50,15 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
     setNote(null);
     setP((x) => f(x));
   };
+  const askReason = useAskReason();
   const save = async () => {
+    // Q11: a settings change says why.
+    const reason = await askReason();
+    if (!reason) return;
     setError(null);
     setBusy(true);
     try {
-      await client.call('PUT /api/company/config', { body: { travel: p } as CompanyConfig });
+      await client.call('PUT /api/company/config', { body: { travel: p } as CompanyConfig, reason });
       refresh();
       setNote(t('d.tp.saved'));
     } catch (e) {
