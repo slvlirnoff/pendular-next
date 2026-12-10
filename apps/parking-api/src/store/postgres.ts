@@ -8,6 +8,8 @@
 import pg from 'pg';
 import { COLLECTIONS, docEmployee, docId, type ChangeSet, type CollectionName, type Snapshot } from '../state.js';
 import type { Store } from './store.js';
+import type { AuditStore, Tail } from '../audit.js';
+import type { AuditEvent, AuditStream } from '@pareto/parking/contract';
 
 const table = (c: CollectionName) => `parking.${c.replace(/[A-Z]/g, (x) => `_${x.toLowerCase()}`)}`;
 
@@ -74,7 +76,85 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
     id: '010_desk_notes',
     sql: [`create table if not exists ${table('deskNotes')} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists desk_notes_employee on ${table('deskNotes')} (employee_id)`].join(';\n'),
   },
+  {
+    // A2: the audit log, its own schema. Append-only: a trigger refuses every update and delete
+    // (A5's purge drops whole month partitions instead). Subjects index "everything about a person / an item".
+    id: '011_audit',
+    sql: [
+      'create schema if not exists audit',
+      `create table if not exists audit.lines (company text not null, stream text not null, seq bigint not null, at timestamptz not null, action text not null, actor text not null, doc jsonb not null, prev text not null, hash text not null, primary key (company, stream, seq))`,
+      'create index if not exists lines_at on audit.lines (company, at)',
+      'create index if not exists lines_actor on audit.lines (company, actor, at)',
+      `create table if not exists audit.subjects (company text not null, stream text not null, seq bigint not null, kind text not null, id text not null, employee_id text, primary key (company, stream, seq, kind, id))`,
+      'create index if not exists subjects_person on audit.subjects (company, employee_id)',
+      'create index if not exists subjects_item on audit.subjects (company, kind, id)',
+      `create table if not exists audit.seals (company text not null, stream text not null, day date not null, last_seq bigint not null, hash text not null, signed_at timestamptz not null, signature text, primary key (company, stream, day))`,
+      `create or replace function audit.append_only() returns trigger language plpgsql as $$ begin raise exception 'audit % is append-only', tg_table_name; end $$`,
+      'drop trigger if exists lines_append_only on audit.lines',
+      'create trigger lines_append_only before update or delete on audit.lines for each row execute function audit.append_only()',
+      'drop trigger if exists subjects_append_only on audit.subjects',
+      'create trigger subjects_append_only before update or delete on audit.subjects for each row execute function audit.append_only()',
+      'drop trigger if exists seals_append_only on audit.seals',
+      'create trigger seals_append_only before update or delete on audit.seals for each row execute function audit.append_only()',
+    ].join(';\n'),
+  },
 ];
+
+/** A2: audit lines and their subjects, in the caller's transaction. */
+async function insertAudit(client: pg.PoolClient, lines: AuditEvent[]) {
+  for (let i = 0; i < lines.length; i += CHUNK) {
+    const part = lines.slice(i, i + CHUNK);
+    await client.query(
+      `insert into audit.lines (company, stream, seq, at, action, actor, doc, prev, hash)
+       select x->>'company', x->>'stream', (x->>'seq')::bigint, (x->>'at')::timestamptz, x->>'action', x->'actor'->>'id', x, x->>'prev', x->>'hash' from jsonb_array_elements($1::jsonb) x`,
+      [JSON.stringify(part)],
+    );
+    const subjects = part.flatMap((l) => l.subjects.map((s) => ({ c: l.company, st: l.stream, q: l.seq, k: s.kind, i: s.id, e: s.employeeId ?? null })));
+    if (subjects.length)
+      await client.query(
+        `insert into audit.subjects (company, stream, seq, kind, id, employee_id)
+         select x->>'c', x->>'st', (x->>'q')::bigint, x->>'k', x->>'i', x->>'e' from jsonb_array_elements($1::jsonb) x on conflict do nothing`,
+        [JSON.stringify(subjects)],
+      );
+  }
+}
+
+/** A2: the audit store on Postgres (lines come through apply() with their write, or append()). */
+function postgresAudit(pool: pg.Pool): AuditStore {
+  return {
+    async tails(company) {
+      const out = { changes: null, access: null, security: null } as Record<AuditStream, Tail>;
+      const r = await pool.query<{ stream: AuditStream; seq: string; hash: string }>('select distinct on (stream) stream, seq, hash from audit.lines where company = $1 order by stream, seq desc', [company]);
+      for (const row of r.rows) out[row.stream] = { seq: Number(row.seq), hash: row.hash };
+      return out;
+    },
+    async lines(company, stream, fromSeq = 1, limit = 1_000_000) {
+      const r = await pool.query<{ doc: AuditEvent }>('select doc from audit.lines where company = $1 and stream = $2 and seq >= $3 order by seq limit $4', [company, stream, fromSeq, limit]);
+      return r.rows.map((x) => x.doc);
+    },
+    async append(lines) {
+      if (!lines.length) return;
+      const client = await pool.connect();
+      try {
+        await client.query('begin');
+        await insertAudit(client, lines);
+        await client.query('commit');
+      } catch (err) {
+        await client.query('rollback');
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+    async seals(company, stream) {
+      const r = await pool.query<{ day: string; last_seq: string; hash: string; signed_at: Date; signature: string | null }>("select to_char(day, 'YYYY-MM-DD') as day, last_seq, hash, signed_at, signature from audit.seals where company = $1 and stream = $2 order by day", [company, stream]);
+      return r.rows.map((x) => ({ company, stream, day: x.day, lastSeq: Number(x.last_seq), hash: x.hash, signedAt: x.signed_at.toISOString(), ...(x.signature ? { signature: x.signature } : {}) }));
+    },
+    async addSeal(s) {
+      await pool.query('insert into audit.seals (company, stream, day, last_seq, hash, signed_at, signature) values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing', [s.company, s.stream, s.day, s.lastSeq, s.hash, s.signedAt, s.signature ?? null]);
+    },
+  };
+}
 
 export async function migrate(pool: pg.Pool): Promise<string[]> {
   const client = await pool.connect();
@@ -155,9 +235,11 @@ export async function postgresStore(url: string): Promise<Store & { pool: pg.Poo
         await client.query("insert into parking.meta (key, value) values ('meta', $1) on conflict (key) do update set value = excluded.value", [JSON.stringify(snapshot.meta)]);
       });
     },
+    audit: postgresAudit(pool),
     async apply(changes: ChangeSet) {
-      if (!changes.meta && !changes.put.length && !changes.remove.length) return;
+      if (!changes.meta && !changes.put.length && !changes.remove.length && !changes.audit?.length) return;
       await tx(async (client) => {
+        if (changes.audit?.length) await insertAudit(client, changes.audit);
         const byColl = new Map<CollectionName, { id: string; doc: unknown }[]>();
         for (const p of changes.put) byColl.set(p.coll, [...(byColl.get(p.coll) ?? []), { id: p.id, doc: p.doc }]);
         for (const [c, rows] of byColl) await insertDocs(client, c, rows);

@@ -69,6 +69,8 @@ export function exportWorker(opts: { demoDir?: string } = {}): Offload {
       return {
         kind: store.kind,
         load: () => store.load(),
+        // A2: the audit log stays with the API's store; the worker only reads reports.
+        audit: store.audit,
         async replace(snapshot: Snapshot) {
           await store.replace(snapshot);
           worker.postMessage({ t: 'replace', snapshot });
@@ -76,7 +78,8 @@ export function exportWorker(opts: { demoDir?: string } = {}): Offload {
         async apply(changes: ChangeSet) {
           await store.apply(changes);
           // Meta whole each time: some routes change it in place.
-          worker.postMessage({ t: 'apply', changes: { ...changes, meta: meta() } });
+          const { audit: _lines, ...rest } = changes;
+          worker.postMessage({ t: 'apply', changes: { ...rest, meta: meta() } });
         },
         close: () => store.close(),
       };

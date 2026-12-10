@@ -3,6 +3,7 @@
  * (applying a process result, daily rounds, running and publishing rounds, the demo clock).
  * No HTTP here and no Node API.
  */
+import type { AuditLog } from './audit.js';
 import type { DataJobs } from './dataJobs.js';
 import { companyConfigOf, withPlaceSlots, dailyOfferOf, dailyPolicyOf, dailyTimesOf, type DailyTimes, dueVersion, withHolderPrice, offerAt, personQuotaOf, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
@@ -104,6 +105,8 @@ export class Service {
   db: Db;
   /** Background jobs on employee data (set by app.ts). */
   dataJobs?: DataJobs;
+  /** A1: the audit log (set by app.ts). */
+  auditLog?: AuditLog;
 
   constructor(
     readonly fx: Fixtures,

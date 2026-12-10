@@ -1,0 +1,319 @@
+/**
+ * A1 + A2: the audit log in the API. The contract builds the events (contract/audit.ts); this file
+ * numbers and chains them per company and stream, hands them to the store with the write they
+ * record (same transaction), seals each finished day and checks the chains.
+ *
+ * Capture (app.ts): a write route makes one parent event from what the route itself changed, then
+ * one system event for what `afterWrite` changed (news, e-mails, campaign steps) and one for what
+ * `settleGrants` changed, both pointing back to the parent (`cause`). A save outside a write route
+ * (background data jobs, a refresh) is a system or user event of its own. Refusals (401/403) go on
+ * the security stream. Reads and exports are A3.
+ *
+ * Tails (the last line of each chain) move only once the store has the lines, so a write the
+ * store refuses leaves no hole in the chain.
+ */
+import {
+  AUDIT_GENESIS,
+  actorOf,
+  auditFromWrite,
+  auditSignIn,
+  auditSystem,
+  canonicalJson,
+  chainLine,
+  verifyChain,
+  type AuditActor,
+  type AuditChainStatus,
+  type AuditDraft,
+  type AuditEvent,
+  type AuditJob,
+  type AuditSeal,
+  type AuditStream,
+  type ChainCheck,
+  type DocChange,
+  type RouteKey,
+} from '@pareto/parking/contract';
+import type { Who } from './service.js';
+
+export const AUDIT_STREAMS: AuditStream[] = ['changes', 'access', 'security'];
+
+export type Tail = { seq: number; hash: string } | null;
+
+/** What a store keeps of the audit log. Lines arrive through `Store.apply` (with the write) or `append` (alone). */
+export interface AuditStore {
+  /** The last line of each chain of the company. */
+  tails(company: string): Promise<Record<AuditStream, Tail>>;
+  /** Lines of one chain in order, from `fromSeq` (inclusive), at most `limit`. */
+  lines(company: string, stream: AuditStream, fromSeq?: number, limit?: number): Promise<AuditEvent[]>;
+  /** Lines alone (a refusal, a demo reset): nothing else changes. */
+  append(lines: AuditEvent[]): Promise<void>;
+  seals(company: string, stream: AuditStream): Promise<AuditSeal[]>;
+  addSeal(seal: AuditSeal): Promise<void>;
+}
+
+/** The memory audit store (demo default): kept as long as the process runs, across demo resets. */
+export function memoryAuditStore(): AuditStore & { saved: AuditEvent[] } {
+  const saved: AuditEvent[] = [];
+  const sealList: AuditSeal[] = [];
+  const of = (company: string, stream: AuditStream) => saved.filter((l) => l.company === company && l.stream === stream);
+  return {
+    saved,
+    async tails(company) {
+      const out = { changes: null, access: null, security: null } as Record<AuditStream, Tail>;
+      for (const s of AUDIT_STREAMS) {
+        const last = of(company, s).at(-1);
+        out[s] = last ? { seq: last.seq, hash: last.hash } : null;
+      }
+      return out;
+    },
+    async lines(company, stream, fromSeq = 1, limit = Number.MAX_SAFE_INTEGER) {
+      return of(company, stream).filter((l) => l.seq >= fromSeq).slice(0, limit);
+    },
+    async append(lines) {
+      // Append-only: a line number already taken is refused, like the primary key in Postgres.
+      for (const l of lines) if (saved.some((x) => x.company === l.company && x.stream === l.stream && x.seq === l.seq)) throw new Error(`audit line ${l.id} exists`);
+      saved.push(...lines.map((l) => structuredClone(l)));
+    },
+    async seals(company, stream) {
+      return sealList.filter((s) => s.company === company && s.stream === stream);
+    },
+    async addSeal(seal) {
+      if (sealList.some((s) => s.company === seal.company && s.stream === seal.stream && s.day === seal.day)) return;
+      sealList.push(seal);
+    },
+  };
+}
+
+export interface AuditOptions {
+  /** HMAC key for the nightly seals (PARKING_AUDIT_KEY). Absent: a demo key, and seals say so. */
+  sealKey?: string;
+  /** Server clock (tests set it). */
+  clock?: () => Date;
+}
+
+/** The parent and follow-up events of one write, before they are chained. */
+export interface WriteDrafts {
+  parent: AuditDraft;
+  followUps: AuditDraft[];
+}
+
+export class AuditLog {
+  private tailsByCompany = new Map<string, Record<AuditStream, Tail>>();
+  private checked = new Map<string, { seq: number; at: string; problem?: { seq: number; why: string } }>();
+
+  constructor(
+    readonly store: AuditStore,
+    private readonly opts: AuditOptions = {},
+  ) {}
+
+  now(): string {
+    return (this.opts.clock?.() ?? new Date()).toISOString();
+  }
+
+  private async tails(company: string): Promise<Record<AuditStream, Tail>> {
+    let t = this.tailsByCompany.get(company);
+    if (!t) {
+      t = await this.store.tails(company);
+      this.tailsByCompany.set(company, t);
+    }
+    return t;
+  }
+
+  /**
+   * Numbers and chains drafts after the current tails, without moving them. A follow-up whose
+   * `cause` is -1 points at the first draft of the batch (its parent).
+   */
+  async chain(company: string, drafts: AuditDraft[]): Promise<AuditEvent[]> {
+    const tails = { ...(await this.tails(company)) };
+    const out: AuditEvent[] = [];
+    let parentSeq: number | undefined;
+    for (const d of drafts) {
+      const draft = d.cause === -1 ? (parentSeq !== undefined ? { ...d, cause: parentSeq } : (({ cause: _c, ...rest }) => rest)(d)) : d;
+      const line = await chainLine(draft, tails[d.stream]);
+      tails[d.stream] = { seq: line.seq, hash: line.hash };
+      if (parentSeq === undefined && d.stream === 'changes') parentSeq = line.seq;
+      out.push(line);
+    }
+    return out;
+  }
+
+  /** The store has the lines: move the tails. */
+  committed(lines: AuditEvent[]): void {
+    for (const l of lines) {
+      const t = this.tailsByCompany.get(l.company);
+      if (t) t[l.stream] = { seq: l.seq, hash: l.hash };
+    }
+  }
+
+  /** Forget the tails (another process may have written; next use reloads them). */
+  forget(): void {
+    this.tailsByCompany.clear();
+  }
+
+  /** Chains and stores lines that go with no write (refusals, sign-ins, resets). */
+  async appendAlone(company: string, drafts: AuditDraft[]): Promise<AuditEvent[]> {
+    if (!drafts.length) return [];
+    const lines = await this.chain(company, drafts);
+    await this.store.append(lines);
+    this.committed(lines);
+    return lines;
+  }
+
+  /**
+   * The events of a write: the route's own changes, then what `afterWrite` and `settleGrants`
+   * changed on top (each step's snapshot from `Db.auditChanges()`).
+   */
+  forWrite(i: {
+    company: string;
+    appAt: string;
+    route: RouteKey;
+    params: Record<string, string>;
+    body: unknown;
+    who: Who;
+    steps: { route: DocChange[]; afterWrite: DocChange[]; settle: DocChange[] };
+    metaBefore?: Record<string, unknown>;
+    metaAfter?: Record<string, unknown>;
+  }): WriteDrafts {
+    const at = this.now();
+    const parent = { ...auditFromWrite({ at, company: i.company, actor: actorOf(i.who), route: i.route, params: i.params, body: i.body, changes: i.steps.route, metaBefore: i.metaBefore, metaAfter: i.metaAfter }), appAt: i.appAt };
+    const followUps: AuditDraft[] = [];
+    const notify = stepChanges(i.steps.route, i.steps.afterWrite);
+    const settle = stepChanges(i.steps.afterWrite, i.steps.settle);
+    const a = auditSystem({ at, company: i.company, job: 'afterWrite', action: 'system.afterWrite', changes: notify, cause: -1 });
+    if (a) followUps.push({ ...a, appAt: i.appAt });
+    const s = auditSystem({ at, company: i.company, job: 'settleGrants', action: 'system.settleGrants', changes: settle, cause: -1 });
+    if (s) followUps.push({ ...s, appAt: i.appAt });
+    return { parent, followUps };
+  }
+
+  /** A save outside a write route: background data jobs (system), or a user's refresh. */
+  forSave(i: { company: string; appAt: string; changes: DocChange[]; who?: Who; route?: RouteKey; job?: AuditJob; metaBefore?: Record<string, unknown>; metaAfter?: Record<string, unknown> }): AuditDraft | null {
+    const at = this.now();
+    if (i.who && i.route) {
+      const d = auditFromWrite({ at, company: i.company, actor: actorOf(i.who), route: i.route, changes: i.changes, metaBefore: i.metaBefore, metaAfter: i.metaAfter });
+      return d.changes?.length ? { ...d, appAt: i.appAt } : null;
+    }
+    const d = auditSystem({ at, company: i.company, job: i.job ?? 'dataJobs', action: `system.${i.job ?? 'dataJobs'}`, changes: [...i.changes, ...metaDocChanges(i.metaBefore, i.metaAfter)] });
+    return d ? { ...d, appAt: i.appAt } : null;
+  }
+
+  /** Demo reset or blank company: one line, no diff (the whole state is replaced). */
+  demoEvent(i: { company: string; appAt: string; who: Who; action: 'demo.reset' | 'demo.blank'; route: RouteKey }): AuditDraft {
+    return { at: this.now(), appAt: i.appAt, company: i.company, stream: 'changes', actor: actorOf(i.who), action: i.action, category: 'system', outcome: 'ok', source: { app: i.who.kind === 'desk' ? 'desk' : 'api', route: i.route }, subjects: [] };
+  }
+
+  /** Q9: the demo's user switcher as a sign-in (SSO is a later package). */
+  signIn(i: { company: string; appAt: string; actor: AuditActor }): AuditDraft {
+    return { ...auditSignIn({ at: this.now(), company: i.company, actor: i.actor, what: 'signIn', method: 'demo' }), appAt: i.appAt };
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // A2: seals and checks
+  // -------------------------------------------------------------------------------------------
+
+  private async sign(text: string): Promise<string> {
+    const key = this.opts.sealKey ?? 'pendular-demo-seal-key';
+    const k = await globalThis.crypto.subtle.importKey('raw', new TextEncoder().encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = new Uint8Array(await globalThis.crypto.subtle.sign('HMAC', k, new TextEncoder().encode(text)));
+    const hex = [...sig].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return this.opts.sealKey ? `hmac-sha256:${hex}` : `demo-hmac-sha256:${hex}`;
+  }
+
+  static sealText(s: Pick<AuditSeal, 'company' | 'stream' | 'day' | 'lastSeq' | 'hash'>): string {
+    return `${s.company}|${s.stream}|${s.day}|${s.lastSeq}|${s.hash}`;
+  }
+
+  /** Is a seal's signature right for this log's key? */
+  async sealValid(s: AuditSeal): Promise<boolean> {
+    return !!s.signature && s.signature === (await this.sign(AuditLog.sealText(s)));
+  }
+
+  /**
+   * Seals every finished day (UTC) of each chain not sealed yet: the day's last line, signed. A
+   * day with no line gets no seal. Then checks the chains (the nightly check). Returns new seals.
+   */
+  async sealDue(company: string): Promise<AuditSeal[]> {
+    const today = this.now().slice(0, 10);
+    const made: AuditSeal[] = [];
+    for (const stream of AUDIT_STREAMS) {
+      const seals = await this.store.seals(company, stream);
+      const lastSealed = seals.reduce((m, s) => Math.max(m, s.lastSeq), 0);
+      const lines = await this.store.lines(company, stream, lastSealed + 1);
+      const lastOfDay = new Map<string, AuditEvent>();
+      for (const l of lines) if (l.at.slice(0, 10) < today) lastOfDay.set(l.at.slice(0, 10), l);
+      for (const [day, l] of [...lastOfDay].sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const base = { company, stream, day, lastSeq: l.seq, hash: l.hash };
+        const seal: AuditSeal = { ...base, signedAt: this.now(), signature: await this.sign(AuditLog.sealText(base)) };
+        await this.store.addSeal(seal);
+        made.push(seal);
+      }
+    }
+    await this.verify(company);
+    return made;
+  }
+
+  /** Walks every chain of the company (or the lines from a day on), with the seals and their signatures. */
+  async verify(company: string, fromDay?: string, toDay?: string): Promise<AuditChainStatus> {
+    const streams: AuditChainStatus['streams'] = [];
+    for (const stream of AUDIT_STREAMS) {
+      const all = await this.store.lines(company, stream);
+      const seals = await this.store.seals(company, stream);
+      let check: ChainCheck = await verifyChain(all, undefined, seals);
+      if (check.ok) {
+        for (const s of seals) if (!(await this.sealValid(s))) check = { ok: false, seq: s.lastSeq, why: 'seal' };
+      }
+      // A period asked for: the whole chain is still walked (a line is only right with the ones before).
+      const inPeriod = all.filter((l) => (!fromDay || l.at.slice(0, 10) >= fromDay) && (!toDay || l.at.slice(0, 10) <= toDay));
+      const last = inPeriod.at(-1) ?? all.at(-1);
+      const lastSeal = seals.at(-1);
+      const row: AuditChainStatus['streams'][number] = { stream, verifiedSeq: check.ok ? (last?.seq ?? 0) : check.seq - 1, verifiedAt: this.now() };
+      if (lastSeal) row.lastSeal = { day: lastSeal.day, lastSeq: lastSeal.lastSeq, hash: lastSeal.hash, signedAt: lastSeal.signedAt };
+      if (!check.ok) row.problem = { seq: check.seq, why: check.why };
+      this.checked.set(`${company}|${stream}`, { seq: row.verifiedSeq, at: row.verifiedAt!, ...(row.problem ? { problem: row.problem } : {}) });
+      streams.push(row);
+    }
+    return { ok: streams.every((s) => !s.problem), streams };
+  }
+
+  /** GET /api/audit/status: the last check and seal per chain (checks now when never checked). */
+  async status(company: string): Promise<AuditChainStatus> {
+    if (AUDIT_STREAMS.some((s) => !this.checked.has(`${company}|${s}`))) return this.verify(company);
+    const streams: AuditChainStatus['streams'] = [];
+    for (const stream of AUDIT_STREAMS) {
+      const c = this.checked.get(`${company}|${stream}`)!;
+      const lastSeal = (await this.store.seals(company, stream)).at(-1);
+      const row: AuditChainStatus['streams'][number] = { stream, verifiedSeq: c.seq, verifiedAt: c.at };
+      if (lastSeal) row.lastSeal = { day: lastSeal.day, lastSeq: lastSeal.lastSeq, hash: lastSeal.hash, signedAt: lastSeal.signedAt };
+      if (c.problem) row.problem = c.problem;
+      streams.push(row);
+    }
+    return { ok: streams.every((s) => !s.problem), streams };
+  }
+}
+
+/** What a later step changed on top of an earlier snapshot: before = the earlier snapshot's after. */
+export function stepChanges(earlier: DocChange[], later: DocChange[]): DocChange[] {
+  const was = new Map(earlier.map((c) => [`${c.coll}\u0000${c.id}`, c]));
+  const out: DocChange[] = [];
+  for (const c of later) {
+    const e = was.get(`${c.coll}\u0000${c.id}`);
+    if (!e) {
+      out.push(c);
+      continue;
+    }
+    if (canonicalJson(e.after) === canonicalJson(c.after)) continue;
+    out.push({ coll: c.coll, id: c.id, ...(e.after !== undefined ? { before: e.after } : {}), ...(c.after !== undefined ? { after: c.after } : {}) });
+  }
+  return out;
+}
+
+/** Meta settings as document changes for a system save (sites, desk users… rarely change there). */
+function metaDocChanges(before?: Record<string, unknown>, after?: Record<string, unknown>): DocChange[] {
+  if (!before || !after) return [];
+  const out: DocChange[] = [];
+  for (const k of ['company', 'sites', 'deskUsers', 'holidays', 'dayAccess', 'uploadMapping']) {
+    if (canonicalJson(before[k]) !== canonicalJson(after[k])) out.push({ coll: `meta.${k}`, id: k, before: before[k], after: after[k] });
+  }
+  return out;
+}
+
+export { AUDIT_GENESIS };

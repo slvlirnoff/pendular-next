@@ -137,7 +137,10 @@ export interface AuditFile {
 
 /** An event before the store numbers and chains it. */
 export interface AuditDraft {
+  /** Server time, UTC, from a synced clock (A.8.17). */
   at: IsoDateTime;
+  /** The tool's own clock when it differs from the server's (the demo clock): screens show this one. */
+  appAt?: IsoDateTime;
   company: string;
   stream: AuditStream;
   actor: AuditActor;
@@ -1102,6 +1105,5 @@ export const AUDIT_PENDING_GETS: Partial<Record<RouteKey, (c: { params: Record<s
   'GET /api/audit': (): AuditPage => ({ events: [], chain: { ok: true, streams: [] } }),
   'GET /api/audit/people/:id': (c): AuditPersonView => ({ employeeId: c.params.id!, name: '', changes: [], reads: [], readsKeptMonths: AUDIT_RETENTION.access }),
   'GET /api/audit/history/:kind/:id': (c): AuditHistory => ({ kind: (c.params.kind ?? 'other') as AuditSubjectKind, id: c.params.id!, events: [] }),
-  'GET /api/audit/status': (): AuditChainStatus => ({ ok: true, streams: [] }),
   'GET /api/audit/alerts': (): AuditAlert[] => [],
 };

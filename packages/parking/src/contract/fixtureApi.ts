@@ -1813,6 +1813,15 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return closureRun(() => closureApi.list(c.query.get('carParkId')));
     },
     // F5: fleet desk (A15, A16).
+    // A2: the mock keeps no audit log yet (A4 brings it): its chains are empty and check out.
+    'GET /api/audit/status': (c) => {
+      deskOrThrow(c, false);
+      return { ok: true, streams: [] };
+    },
+    'POST /api/audit/verify': (c) => {
+      deskOrThrow(c, false);
+      return { ok: true, streams: [] };
+    },
     // F8: fleet and travel report (A18), Scope 3 category 6.
     'GET /api/reports/fleet': (c) => {
       deskOrThrow(c, false);
