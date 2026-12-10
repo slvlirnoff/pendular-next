@@ -3,7 +3,7 @@
  * and the form keeps the file id. The desk (and only the desk, and the employee) can open it.
  */
 import { useState } from 'react';
-import type { ProofInput, StoredFile } from '@pareto/parking/contract';
+import { ApiCallError, type ProofInput, type StoredFile } from '@pareto/parking/contract';
 import type { DocumentKind } from '@pareto/parking';
 import { MAX_PROOF_BYTES, PROOF_ACCEPT, PROOF_MIMES, type ProofMime } from '@pareto/parking/proofs';
 import { useApi, useI18n } from '@pareto/parking-ui';
@@ -41,8 +41,8 @@ export function useUpload() {
     try {
       return await client.call('POST /api/files', { body: { fileName: file.name, mimeType, dataBase64: await readBase64(file) } });
     } catch (e) {
-      const m = e instanceof Error ? e.message : '';
-      throw new Error(/415|badType/.test(m) ? 'm.up.badType' : /413|tooLarge/.test(m) ? 'm.up.tooBig' : 'm.up.failed');
+      const status = e instanceof ApiCallError ? e.status : 0;
+      throw new Error(status === 415 ? 'm.up.badType' : status === 413 ? 'm.up.tooBig' : 'm.up.failed');
     }
   };
 }

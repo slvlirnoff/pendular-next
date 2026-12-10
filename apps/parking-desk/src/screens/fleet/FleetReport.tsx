@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import type { FleetReport as Report } from '@pareto/parking/contract';
 import { defaultReportPeriod } from '@pareto/parking/contract';
 import { fmtChf } from '@pareto/parking';
-import { href, ScreenHead, Show, Stat, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, ScreenHead, Show, Stat, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { tr } from '../../lib/task.js';
 import { fmtDate, fmtNum } from '../../lib/format.js';
 import { useCompany } from '../../lib/data.js';
@@ -66,11 +66,11 @@ export function FleetReportScreen() {
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', margin: '6px 0 4px' }}>
         <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {t('d.fr.from')}
-          <input className="dk-input" type="date" value={from} max={to} onChange={(e) => e.target.value && setPeriod({ ...period, from: e.target.value })} />
+          <DateField className="dk-input" value={from} max={to} onChange={(e) => e.target.value && setPeriod({ ...period, from: e.target.value })} />
         </label>
         <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {t('d.fr.to')}
-          <input className="dk-input" type="date" value={to} min={from} onChange={(e) => e.target.value && setPeriod({ ...period, to: e.target.value })} />
+          <DateField className="dk-input" value={to} min={from} onChange={(e) => e.target.value && setPeriod({ ...period, to: e.target.value })} />
         </label>
         <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {t('d.fr.site')}

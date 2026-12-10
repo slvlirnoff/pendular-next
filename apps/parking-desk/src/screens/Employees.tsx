@@ -2,7 +2,7 @@ import { CrewOfPerson } from '../components/CrewCard.js';
 import { useEffect, useRef, useState } from 'react';
 import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
 import { addressOfLabel, type AddressText, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
-import { DataAge, formatChf, href, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataAge, formatChf, href, ScreenHead, Show, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { useAction, useCompany, useReadOnly, useRoWhy, useStaff } from '../lib/data.js';
@@ -302,9 +302,8 @@ export function Upload({ onClose }: { onClose(): void }) {
         {fullList ? (
           <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <span className="pd-k">{t('d.up.leaveOn')}</span>
-            <input
+            <DateField
               className="dk-input"
-              type="date"
               value={leaveOn || today}
               onChange={(e) => {
                 setLeaveOn(e.target.value);
@@ -427,7 +426,7 @@ function LeavePanel({ id, current }: { id: string; current?: string }) {
       <b>{t('d.leave.title')}</b>
       <span className="pd-k">{t('d.leave.hint')}</span>
       <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <input className="dk-input" type="date" aria-label={t('d.leave.title')} value={day} onChange={(e) => (setDay(e.target.value), setRes(null))} />
+        <DateField className="dk-input" aria-label={t('d.leave.title')} value={day} onChange={(e) => (setDay(e.target.value), setRes(null))} />
         <button type="button" className="pd-btn" disabled={busy || !day} onClick={() => go(true)}>
           {t('d.leave.check')}
         </button>

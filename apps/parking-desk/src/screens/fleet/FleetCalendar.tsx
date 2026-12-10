@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { addDays } from '@pareto/parking/dates';
 import { categoryLabel, localAt, mondayOf, type FleetBar, type FleetCalendar, type FleetCalendarRow } from '@pareto/parking/contract';
 import { companyConfigOf, formatToday, travelPolicyOf, type FleetVehicleKind, type IsoDate } from '@pareto/parking';
-import { href, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, ScreenHead, Show, useApi, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { fmtDate } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
@@ -400,13 +400,13 @@ function BookFor({ onDone }: { onDone(): void }) {
         </label>
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.day')}</span>
-          <input className="dk-input" type="date" required value={day} onChange={(e) => setDay(e.target.value)} />
+          <DateField className="dk-input" required value={day} onChange={(e) => setDay(e.target.value)} />
         </label>
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.fromTo')}</span>
           <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input className="dk-input" type="time" required value={from} aria-label={t('d.fl.from')} onChange={(e) => setFrom(e.target.value)} />–
-            <input className="dk-input" type="time" required value={to} aria-label={t('d.fl.to')} onChange={(e) => setTo(e.target.value)} />
+            <TimeField className="dk-input" required value={from} aria-label={t('d.fl.from')} onChange={(e) => setFrom(e.target.value)} />–
+            <TimeField className="dk-input" required value={to} aria-label={t('d.fl.to')} onChange={(e) => setTo(e.target.value)} />
           </span>
         </label>
         <label className="dk-field">

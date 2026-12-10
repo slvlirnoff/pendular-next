@@ -6,6 +6,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createClient, type Api, type CallArgs, type ParkingClient, type RouteKey } from '@pareto/parking/contract';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import { isMockMode, mockFetch } from './mock.js';
+import { toPlainError } from './errors.js';
+import { useLangOptional } from './i18n.js';
 
 interface ApiValue {
   client: ParkingClient;
@@ -25,7 +27,25 @@ export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser
   const mock = useMemo(isMockMode, []);
   const [user, setUserState] = useState(() => new URLSearchParams(location.search).get('as') ?? localStorage.getItem(storageKey) ?? defaultUser);
   const [version, setVersion] = useState(0);
-  const client = useMemo(() => createClient({ user, ...(mock ? { fetch: mockFetch() } : {}) }), [mock]);
+  const lang = useLangOptional();
+  // U4a: a failed call throws its plain sentence in the page's language (status and body kept).
+  const said = useRef({ lang, today: undefined as string | undefined });
+  said.current.lang = lang;
+  const client = useMemo<ParkingClient>(() => {
+    const raw = createClient({ user, ...(mock ? { fetch: mockFetch() } : {}) });
+    const plain = (e: unknown): never => {
+      throw toPlainError(e, said.current.lang, said.current.today);
+    };
+    return {
+      get user() {
+        return raw.user;
+      },
+      setUser: (u) => raw.setUser(u),
+      call: (key, args) => raw.call(key, args).catch(plain),
+      download: (key, args) => raw.download(key, args).catch(plain),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mock]);
   client.setUser(user);
   const setUser = useCallback(
     (id: string) => {
@@ -42,6 +62,7 @@ export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser
       (c) => {
         if (!live) return;
         setFormatToday(c.now);
+        said.current.today = c.now;
         setDemoNow(c.now);
       },
       () => undefined,

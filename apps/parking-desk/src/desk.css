@@ -111,3 +111,7 @@ textarea:disabled, input:disabled, select:disabled { background: var(--bg-alt); 
 .dk-menu-pop button { text-align: left; border: 0; background: none; font: inherit; font-size: 13px; padding: 6px 8px; border-radius: var(--r-md); cursor: pointer; color: var(--text); }
 .dk-menu-pop button:disabled { color: var(--text-muted); cursor: default; }
 .dk-menu-pop button:not(:disabled):hover { background: var(--accent-tint); }
+
+/* N0: the desk's screen head without the screen id, and the sticky bar at the bottom of the main column. */
+.desk-main > .pd-screenhead h1 { font-size: 24px; }
+.desk-main > .pd-sticky-actions { margin: 0 -32px -28px; padding: 12px 32px; box-shadow: 0 -4px 12px rgb(15 23 42 / 0.05); }

@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { grantText, type Grant, type GrantActionKind } from '@pareto/parking';
 import type { GrantActionBody, GrantActionResult } from '@pareto/parking/contract';
-import { formatChf, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly, useRoWhy } from '../lib/data.js';
 import { DocSelect } from '../screens/Inbox.js';
 import type { DocumentKind } from '@pareto/parking';
@@ -125,7 +125,7 @@ function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action:
   const date = (label: string, v: string, set: (x: string) => void, min = today, max = end) => (
     <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span className="pd-k">{label}</span>
-      <input className="dk-input" type="date" value={v} min={min} max={max} disabled={readOnly} onChange={(e) => (set(e.target.value), setResult(null))} />
+      <DateField className="dk-input" value={v} min={min} max={max} disabled={readOnly} onChange={(e) => (set(e.target.value), setResult(null))} />
     </label>
   );
   const text = (label: string, v: string, set: (x: string) => void, ph?: string) => (

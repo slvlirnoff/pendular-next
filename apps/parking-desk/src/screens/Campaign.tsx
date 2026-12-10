@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CampaignDate, CampaignMessage, CampaignOutcome, Lang, OutboxEmail, Round, RoundCampaign } from '@pareto/parking';
 import type { CampaignView } from '@pareto/parking/contract';
-import { href, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, Show, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { useAction, useReadOnly, useRoWhy } from '../lib/data.js';
 import { fmtDate, fmtDateTime, fmtNum } from '../lib/format.js';
 
@@ -123,7 +123,7 @@ function CampaignBody({ round, v }: { round: Round; v: CampaignView }) {
                     {d.sentAt || readOnly ? (
                       fmtDate(d.on, lang)
                     ) : (
-                      <input className="dk-input" type="date" value={d.on} aria-label={t(`d.campaign.step.${d.step}`)} onChange={(e) => setDate(i, { on: e.target.value })} style={{ width: 150 }} />
+                      <DateField className="dk-input" value={d.on} aria-label={t(`d.campaign.step.${d.step}`)} onChange={(e) => setDate(i, { on: e.target.value })} style={{ width: 150 }} />
                     )}
                     <div style={{ marginTop: 4 }}>
                       <StepState d={d} closesOn={closesOn} published={published} />

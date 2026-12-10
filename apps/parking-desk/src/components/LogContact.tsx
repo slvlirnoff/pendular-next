@@ -11,7 +11,7 @@ import type { ContactBody, OnBehalfCheck, ProofInput } from '@pareto/parking/con
 import type { ContactChannel, Employee, IsoDate, Offer, SpaceFeature, TextRef } from '@pareto/parking/types';
 import { MAX_PROOF_BYTES, PROOF_ACCEPT, PROOF_MIMES, type ProofMime } from '@pareto/parking/proofs';
 import { addDays } from '@pareto/parking/dates';
-import { href, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, useApi, useI18n, useRoute, DateField, DateTimeField } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly, useStaff } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
 
@@ -244,7 +244,7 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
           </fieldset>
           <label className="dk-field">
             <span className="pd-k">{direction === 'in' ? t('d.p2.received') : t('d.p2.sent')}</span>
-            <input className="dk-input" type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
+            <DateTimeField className="dk-input" value={at} onChange={(e) => setAt(e.target.value)} />
           </label>
         </div>
 
@@ -270,7 +270,7 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
           </div>
           <label className="dk-field">
             <span className="pd-k">{t('d.p2.followUp')}</span>
-            <input className="dk-input" type="date" value={followUp} min={today} onChange={(e) => setFollowUp(e.target.value)} />
+            <DateField className="dk-input" value={followUp} min={today} onChange={(e) => setFollowUp(e.target.value)} />
           </label>
         </div>
 
@@ -299,11 +299,11 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
               ) : null}
               <label className="dk-field">
                 <span className="pd-k">{t('d.p2.from')}</span>
-                <input className="dk-input" type="date" value={start} min={nextDay} onChange={(e) => setFrom(e.target.value)} />
+                <DateField className="dk-input" value={start} min={nextDay} onChange={(e) => setFrom(e.target.value)} />
               </label>
               <label className="dk-field">
                 <span className="pd-k">{t('d.p2.to')}</span>
-                <input className="dk-input" type="date" value={end} min={start} onChange={(e) => setTo(e.target.value)} />
+                <DateField className="dk-input" value={end} min={start} onChange={(e) => setTo(e.target.value)} />
               </label>
               {turn !== 'release' && parksFor.length ? (
                 <label className="dk-field">

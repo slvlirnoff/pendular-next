@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import type { QuotaStatus } from '@pareto/parking/contract';
 import { addDays, lastOfMonth } from '@pareto/parking/dates';
-import { useI18n } from '@pareto/parking-ui';
+import { useI18n, DateField } from '@pareto/parking-ui';
 import { sayDay, useAct } from '../lib/ui.js';
 
 export function QuotaIncreaseAsk({ status, offerId, today }: { status: QuotaStatus | undefined; offerId: string | undefined; today: string }) {
@@ -46,11 +46,11 @@ export function QuotaIncreaseAsk({ status, offerId, today }: { status: QuotaStat
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span className="pd-k">{t('m.qi.from')}</span>
-          <input type="date" value={from} min={today} onChange={(e) => setFrom(e.target.value)} />
+          <DateField value={from} min={today} onChange={(e) => setFrom(e.target.value)} />
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span className="pd-k">{t('m.qi.to')}</span>
-          <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+          <DateField value={to} min={from} onChange={(e) => setTo(e.target.value)} />
         </label>
       </div>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>

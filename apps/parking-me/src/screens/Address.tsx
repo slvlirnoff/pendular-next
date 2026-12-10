@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AddressChangeRequest, HomeAddress } from '@pareto/parking';
 import { addressOfLabel } from '@pareto/parking/contract';
 import { formatToday } from '@pareto/parking';
-import { searchAddress, useI18n, useRoute, type AddressHit } from '@pareto/parking-ui';
+import { searchAddress, useI18n, useRoute, type AddressHit, DateField } from '@pareto/parking-ui';
 import { sayDay, useAct } from '../lib/ui.js';
 
 const line = (h: Pick<HomeAddress, 'address' | 'postcode' | 'town'>) => [h.address, `${h.postcode} ${h.town}`.trim()].filter(Boolean).join(', ');
@@ -124,7 +124,7 @@ function AddressForm({ onDone }: { onDone(): void }) {
       </div>
       <label>
         <span className="pd-k">{t('m.addr.date')}</span>
-        <input type="date" value={effectiveOn} onChange={(e) => setOn(e.target.value)} required />
+        <DateField value={effectiveOn} onChange={(e) => setOn(e.target.value)} required />
       </label>
       <p className="pd-k" style={{ margin: 0 }}>
         {t('m.addr.explain')}

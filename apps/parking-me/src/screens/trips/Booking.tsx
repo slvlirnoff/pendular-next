@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import type { FleetBookingView } from '@pareto/parking/contract';
-import { href, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, Show, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import { fmtDay, useAct } from '../../lib/ui.js';
 import { useUpload } from '../../lib/upload.js';
 import { clock, ModeIcon, useTr } from '../../lib/travel.js';
@@ -232,7 +232,7 @@ function ExtendCancel({ b }: { b: FleetBookingView }) {
         <section className="pd-card tr-form">
           <label className="tr-field">
             <span>{t('m.tr.returnBy')}</span>
-            <input className="tr-input" type="time" value={until} {...(max ? { max } : {})} onChange={(e) => setUntil(e.target.value)} />
+            <TimeField className="tr-input" value={until} {...(max ? { max } : {})} onChange={(e) => setUntil(e.target.value)} />
           </label>
           {max ? <span className="pd-k">{t('m.tr.extendMax', { time: max })}</span> : null}
           <div className="me-row">
