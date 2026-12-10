@@ -132,12 +132,12 @@ describe('K5 pools and requests', () => {
     expect(feature('ev')).toBe(20);
     expect(feature('motorbike')).toBe(10);
     // 10 Dec: no reduced-mobility or EV pools; accessible spaces sit in the yearly, occasional and
-    // visitor pools, kept free for reduced mobility. Marco's 2026 space is one of them.
+    // visitor pools, kept free for reduced mobility. Marco holds an accessible space by feature.
     expect(fx.company.pools.filter((p) => p.category === 'reducedMobility' || p.category === 'ev')).toEqual([]);
     for (const p of fx.company.pools.filter((x) => x.features?.some((f) => f.feature === 'accessible'))) expect(p.unusedGoesTo?.accessible ?? 'keep').toBe('keep');
     expect(hq.filter((p) => p.features?.some((f) => f.feature === 'accessible')).map((p) => p.purpose).sort()).toEqual(['occasional', 'visitor', 'yearly']);
-    const marco = fx.seed.grants.find((g) => g.employeeId === 'E-0003' && g.space)!;
-    expect(hq.find((p) => p.id === marco.poolId)!.features!.find((f) => f.feature === 'accessible')!.namedSpaces).toContain(marco.space);
+    // Named spaces are a todo (Cyprien, 10 Dec): the demo gives nobody a space name.
+    expect(fx.seed.grants.filter((g) => g.space && g.poolId && !g.poolId.endsWith('-fleet'))).toEqual([]);
   });
 
   it('EV wishes come only with an EV or plug-in hybrid; reduced mobility is a need', () => {

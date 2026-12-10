@@ -59,6 +59,7 @@ function store(svc: Service): TripStore {
     newId: (p) => svc.db.nextId(`${p}W`),
     recorded: async (fromId, placeId) => (svc.fx.businessTrip ? svc.fx.businessTrip(fromId, placeId) : null),
     ...(svc.opts.businessTrips ? { live: liveOf(svc)! } : {}),
+    ...(svc.opts.placeSuggest ? { suggest: svc.opts.placeSuggest } : {}),
     geocode: async (q) => {
       const parts = q.split(',').map((x) => x.trim());
       const town = parts.length > 1 ? parts[parts.length - 1]!.replace(/^\d{4}\s*/, '') : '';
@@ -79,7 +80,7 @@ async function run<T>(f: () => T | Promise<T>): Promise<T> {
 }
 
 export const tripRoutes: Handlers = {
-  'GET /api/places': ({ svc, who, query }) => run(() => tripOps(store(svc)).listPlaces(query.get('q'), query.get('near'), who.kind === 'employee' ? { employeeId: who.employee.id } : (svc.deskRead(who), { desk: true as const }))),
+  'GET /api/places': ({ svc, who, query }) => run(() => tripOps(store(svc)).listPlaces(query.get('q'), query.get('near'), who.kind === 'employee' ? { employeeId: who.employee.id } : (svc.deskRead(who), { desk: true as const }), query.get('lang'))),
   'POST /api/places': ({ svc, who, body }) => {
     // Company places are fleet setup (the mobility desk), not a travel decision HR may take.
     svc.deskWrite(who, 'fleet');

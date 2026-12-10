@@ -17,4 +17,26 @@
 .dk-grid4 { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 14px; }
 /* Occupancy grid: day headers and totals centred like the cells (Cyprien 10 Dec). */
 .rp-heat th.rp-day, .rp-heat tr.rp-total td.rp-day { text-align: center; }
-.rp-heat .rp-cap { font-size: 10px; opacity: 0.75; margin-left: 1px; }
+.rp-heat .rp-cap { font-size: 11px; opacity: 0.75; margin-left: 1px; }
+/* Option A (10 Dec): a cell is "in use / size" over a bar of the pool's spaces by use. */
+.rp-heat td.rp-cell { min-width: 112px; vertical-align: top; }
+.rp-heat .rp-val { display: block; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rp-heat .rp-click { cursor: pointer; }
+.rp-heat .rp-click:hover { background: var(--surface-2, #f1f5f9); }
+.rp-heat .rp-click[aria-pressed='true'] { background: #eaf0fd; box-shadow: inset 0 0 0 2px #1d4ed8; }
+.rp-heat .rp-click:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -2px; }
+.rp-compact td, .rp-compact th { padding-top: 5px; padding-bottom: 5px; }
+.rp-compact .rp-bar { height: 6px; }
+.rp-compact tr[aria-selected='true'] .rp-pool { color: #1d4ed8; }
+.rp-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.rp-occgrid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; }
+.rp-detail { border-left: 1px solid var(--border); padding: 14px 16px; }
+.rp-detail h3 { margin: 0 0 4px; font-size: 15px; }
+.rp-detail-big { margin: 0 0 10px; font-size: 22px; font-variant-numeric: tabular-nums; }
+.rp-detail .rp-dl { gap: 6px 12px; font-size: 13px; }
+.rp-detail .rp-dl dt { white-space: nowrap; }
+.rp-detail-note { font-size: 12px; margin: 8px 0 0; }
+.rp-detail h4 { margin: 14px 0 6px; font-size: 13px; }
+@media (max-width: 900px) { .rp-occgrid { grid-template-columns: minmax(0, 1fr); } .rp-detail { border-left: 0; border-top: 1px solid var(--border); } }
+.rp-heat .rp-bar { display: flex; height: 10px; margin-top: 4px; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; background: #fff; }
+.rp-heat .rp-bar i { display: block; height: 100%; }

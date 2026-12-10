@@ -83,7 +83,6 @@ function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action:
   const nextDay = today < g.from ? g.from : today;
   const [plate, setPlate] = useState('');
   const [carParkId, setCarPark] = useState(company?.carParks.find((c) => c.kind !== 'external' && c.id !== g.carParkId)?.id ?? '');
-  const [space, setSpace] = useState('');
   const [from, setFrom] = useState(nextDay);
   const [to, setTo] = useState(end);
   const [lastDay, setLastDay] = useState(today);
@@ -103,7 +102,7 @@ function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action:
   const body = (): GrantActionBody | null => {
     switch (action) {
       case 'changeVehicle': return { action, plate, from };
-      case 'move': return { action, carParkId, ...(space.trim() ? { space: space.trim() } : {}), from };
+      case 'move': return { action, carParkId, from };
       case 'suspend': return { action, from, to, reason };
       case 'resume': return { action, from };
       case 'end': return { action, lastDay, reason };
@@ -161,7 +160,6 @@ function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action:
                 ))}
               </select>
             </label>
-            {text(t('d.p3.space'), space, setSpace, t('d.p3.spaceAny'))}
             {date(t('d.p3.from'), from, setFrom)}
           </>
         ) : null}

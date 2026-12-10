@@ -1397,9 +1397,9 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     people.employees
       .filter((e) => e.siteId === siteId && rec.has(e.id) && !e.hr.companyCar && e.declared.plates && rec.get(e.id)!.homeKm > SEED_ASK.km)
       .sort((a, b) => rec.get(b.id)!.ptCarRatio + shiftGap(b, rec.get(b.id)!) / 30 - (rec.get(a.id)!.ptCarRatio + shiftGap(a, rec.get(a.id)!) / 30));
-  for (const id of [P.badPt, P.couldSwitch]) permit2026(byId.get(id)!, 'lhq-garage', 'lhq-garage-yearly', id === P.badPt ? '-2/105' : undefined);
+  for (const id of [P.badPt, P.couldSwitch]) permit2026(byId.get(id)!, 'lhq-garage', 'lhq-garage-yearly');
   // Marco holds one of the accessible spaces of the yearly pool.
-  permit2026(byId.get(P.reducedMobility)!, 'lhq-garage', 'lhq-garage-yearly', '-1/003', true);
+  permit2026(byId.get(P.reducedMobility)!, 'lhq-garage', 'lhq-garage-yearly', undefined, true);
   for (const e of ranked('lausanne-hq')) {
     if ([...holders].filter((h) => byId.get(h)!.siteId === 'lausanne-hq').length >= 240) break;
     if (!holders.has(e.id) && e.id !== 'E-0005' && e.id !== 'E-0006' && e.id !== P.earlyShift) permit2026(e, 'lhq-garage', 'lhq-garage-yearly', undefined, !!e.declared.reducedMobility);
@@ -1633,8 +1633,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     }
   }
   // T6: Renens shift workers book their shift slot (8 and 9 Dec). On each day a night-shift booking
-  // (04:30 to 13:00) and an afternoon booking (13:00 to 19:00) share space P-14, and a late-shift
-  // booking (14:00 to 22:30) shares P-15 with a morning one: one space, two people (run 3).
+  // (04:30 to 13:00) and an afternoon booking (13:00 to 19:00) fit one space between them, and a late-shift
+  // booking (14:00 to 22:30) fits with a morning one: one space, two people (run 3). No space names (named spaces are a todo, 10 Dec).
   {
     const booked = (e: Employee, d: string) => bookings.some((b) => b.employeeId === e.id && b.date === d && b.status !== 'cancelled');
     const free = (d: string, pick: (e: Employee) => boolean, n: number) =>
@@ -1646,19 +1646,19 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       const [late] = free(date, shift('late'), 1);
       const [early] = free(date, shift('early'), 1);
       const [pm, am] = free(date, day, 2);
-      const add = (e: Employee | undefined, slotId: string, part: Booking['part'], space?: string) => {
-        if (e) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: 'renens-lot', poolId: 'renens-lot-occasional', date, part, slotId, status: 'granted', ...(space ? { space } : {}), createdAt: at(addDay(date, -1), '16:10') });
+      const add = (e: Employee | undefined, slotId: string, part: Booking['part']) => {
+        if (e) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: 'renens-lot', poolId: 'renens-lot-occasional', date, part, slotId, status: 'granted', createdAt: at(addDay(date, -1), '16:10') });
       };
-      add(night, 'night', 'shift', 'P-14');
-      add(pm, 'pm', 'pm', 'P-14');
-      add(late, 'late', 'shift', 'P-15');
-      add(am, 'am', 'am', 'P-15');
+      add(night, 'night', 'shift');
+      add(pm, 'pm', 'pm');
+      add(late, 'late', 'shift');
+      add(am, 'am', 'am');
       add(early, 'early', 'shift');
     }
   }
   // The persona with bad PT drives tomorrow; the persona at Renens books an occasional day on the 3rd.
   const nina = byId.get(P.cyclist)!;
-  bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: nina.id, carParkId: 'renens-lot', poolId: 'renens-lot-occasional', date: '2026-12-03', part: 'full', status: 'granted', space: 'P-12', createdAt: at('2026-12-02', '15:05') });
+  bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: nina.id, carParkId: 'renens-lot', poolId: 'renens-lot-occasional', date: '2026-12-03', part: 'full', status: 'granted', createdAt: at('2026-12-02', '15:05') });
 
   // Daily round for tomorrow: occasional requests collect until 15:00, more than there is room
   // for (the 50 occasional spaces plus the days released), so the round has a waitlist.

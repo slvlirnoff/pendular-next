@@ -26,7 +26,6 @@ export function GrantTermsForm({ d, reason, onSaved, onBack }: { d: Detail; reas
   const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
   const carParks = (company?.carParks ?? []).filter((c) => c.kind !== 'external' && (d.offer.carParkIds.length === 0 || d.offer.carParkIds.includes(c.id)));
   const [carParkId, setCarPark] = useState(r.carParkId ?? d.offer.carParkIds[0] ?? carParks[0]?.id ?? '');
-  const [space, setSpace] = useState('');
   // A subsidy or budget is an amount, not a place (Cyprien, 10 Dec).
   const subsidy = isSubsidyOffer(d.offer);
   const rule = subsidy ? subsidyRule(t, d.offer, lang) : '';
@@ -45,7 +44,6 @@ export function GrantTermsForm({ d, reason, onSaved, onBack }: { d: Detail; reas
   const chf = Number(amount.replace(',', '.'));
   const terms: Terms = {
     ...(!subsidy && carParkId ? { carParkId } : {}),
-    ...(!subsidy && space.trim() ? { space: space.trim() } : {}),
     ...(subsidy && amount.trim() && Number.isFinite(chf) ? { subsidyChf: chf } : {}),
     from,
     to,
@@ -96,7 +94,6 @@ export function GrantTermsForm({ d, reason, onSaved, onBack }: { d: Detail; reas
               ))}
             </select>,
           )}
-          {field(t('d.p3.space'), <input className="dk-input" value={space} placeholder={t('d.p3.spaceAny')} disabled={readOnly} onChange={(e) => change(setSpace)(e.target.value)} />)}
         </div>
       )}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
