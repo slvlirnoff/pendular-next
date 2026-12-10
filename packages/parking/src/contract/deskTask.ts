@@ -344,8 +344,8 @@ export const DECIDED = {
   subsidyOnAppeal: { en: 'Appeal upheld: the subsidy is granted.', fr: 'Recours admis : la subvention est accordée.', de: 'Einsprache gutgeheissen: der Beitrag wird gewährt.', it: 'Ricorso accolto: il sussidio è concesso.' },
   reserve: (carPark: string): Localized => ({ en: `Granted on appeal: a reserve space at ${carPark}.`, fr: `Accordé sur recours : une place de réserve à ${carPark}.`, de: `Auf Einsprache hin erteilt: ein Reserveplatz in ${carPark}.`, it: `Concesso su ricorso: un posto di riserva a ${carPark}.` }),
   /** R1: a quota request with some days allowed and some refused. */
-  daysSome: (allowed: string[], refused: string[]): Localized => ({ en: `Granted: ${allowed.join(', ')}. Not granted: ${refused.join(', ')}.`, fr: `Accordé : ${allowed.join(', ')}. Pas accordé : ${refused.join(', ')}.`, de: `Erteilt: ${allowed.join(', ')}. Nicht erteilt: ${refused.join(', ')}.`, it: `Concesso: ${allowed.join(', ')}. Non concesso: ${refused.join(', ')}.` }),
-  days: (dates: string[]): Localized => ({ en: `Granted: ${dates.join(', ')}.`, fr: `Accordé : ${dates.join(', ')}.`, de: `Erteilt: ${dates.join(', ')}.`, it: `Concesso: ${dates.join(', ')}.` }),
+  daysSome: (allowed: string[], refused: string[]): Localized => ({ en: `Granted: ${dayList(allowed, 'en')}. Not granted: ${dayList(refused, 'en')}.`, fr: `Accordé : ${dayList(allowed, 'fr')}. Pas accordé : ${dayList(refused, 'fr')}.`, de: `Erteilt: ${dayList(allowed, 'de')}. Nicht erteilt: ${dayList(refused, 'de')}.`, it: `Concesso: ${dayList(allowed, 'it')}. Non concesso: ${dayList(refused, 'it')}.` }),
+  days: (dates: string[]): Localized => ({ en: `Granted: ${dayList(dates, 'en')}.`, fr: `Accordé : ${dayList(dates, 'fr')}.`, de: `Erteilt: ${dayList(dates, 'de')}.`, it: `Concesso: ${dayList(dates, 'it')}.` }),
   /** The decision appealed against stands: its own sentence, else a plain one. */
   stands: (r: ParkingRequest): Localized => r.decision?.sentence ?? { en: 'The decision stands.', fr: 'La décision est maintenue.', de: 'Der Entscheid bleibt.', it: 'La decisione resta valida.' },
 } satisfies Record<string, Localized | ((...a: never[]) => Localized)>;
@@ -363,4 +363,10 @@ export function addressOfLabel(label: string | undefined): Pick<HomeAddress, 'ad
   const m = label?.trim().match(/^(.+?),\s*(\d{4})\s+(.+)$/);
   if (!m) return null;
   return { address: m[1]!.trim(), postcode: m[2]!, town: m[3]!.trim() };
+}
+
+/** U5: days in a sentence, "Fri 11 December, Mon 14 December" in the language (never ISO dates). */
+export function dayList(dates: string[], lang: 'fr' | 'en' | 'de' | 'it'): string {
+  const f = new Intl.DateTimeFormat(`${lang}-CH`, { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return dates.map((d) => (/^\d{4}-\d\d-\d\d$/.test(d) ? f.format(new Date(`${d}T12:00:00Z`)).replace(/,/g, '') : d)).join(', ');
 }

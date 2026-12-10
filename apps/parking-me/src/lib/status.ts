@@ -162,7 +162,11 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
       }
       break;
     case 'granted':
-      main = daily ? { key: days.length === 1 ? 'm.rq.grantedDay' : 'm.rq.grantedDays', params: { n: days.length }, dates: days } : (decided ?? ranked ?? { key: 'm.req.waiting.granted' });
+      if (daily) {
+        // U5: only the days actually granted (a refused over-quota day is not "granted").
+        const got = r.days ? r.days.filter((d) => d.state === 'granted').map((d) => d.date) : days;
+        main = { key: got.length === 1 ? 'm.rq.grantedDay' : 'm.rq.grantedDays', params: { n: got.length }, dates: got };
+      } else main = decided ?? ranked ?? { key: 'm.req.waiting.granted' };
       if (q.switchFrom) next = { key: 'm.rq.switchEnds', dates: [q.switchFrom.endsOn, q.period?.from ?? ''] };
       break;
     default:

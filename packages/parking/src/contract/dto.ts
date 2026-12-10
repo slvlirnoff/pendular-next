@@ -784,8 +784,11 @@ export interface Scope3Row {
 /** What the person holds on a day: decides which trip E1 shows. */
 export type DayHolding =
   | { kind: 'space'; carParkId: string; space?: string; grantId: string }
-  | { kind: 'released'; grantId: string; releaseId: string }
-  | { kind: 'booking'; carParkId: string; space?: string; bookingId: string }
+  /** `byDesk`: the desk released the day for the person (U5), so Home says so. */
+  | { kind: 'released'; grantId: string; releaseId: string; byDesk?: boolean }
+  | { kind: 'booking'; carParkId: string; space?: string; bookingId: string; byDesk?: boolean }
+  /** U5: the permit is suspended that day (a leave): no space, no fee, back on `until` + 1. */
+  | { kind: 'suspended'; grantId: string; from: IsoDate; until: IsoDate; reason?: string }
   | { kind: 'ptSubsidy'; grantId: string }
   /** Asked, waiting for the daily round (T4): decided at `decidedAt`. */
   | { kind: 'requested'; carParkId: string; bookingId?: string; requestId?: string; decidedAt: IsoDateTime }
@@ -1050,6 +1053,12 @@ export interface MyRequest {
   /** X0 (T18): desk messages not read yet, and who answers next. */
   unread?: number;
   waitingOn?: 'desk' | 'employee' | null;
+  /** U5: a day request, day by day: granted, refused (by the desk, over the quota), waiting, on the waitlist or cancelled. */
+  days?: { date: IsoDate; state: 'granted' | 'refused' | 'waiting' | 'waitlisted' | 'cancelled' }[];
+  /** U5: the visitor a visitor booking is for. */
+  visitor?: string;
+  /** U5: made by the desk for the person (a call, an e-mail), not by them. */
+  byDesk?: boolean;
 }
 
 export interface AppealBody {

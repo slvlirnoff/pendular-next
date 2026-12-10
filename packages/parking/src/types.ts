@@ -1525,7 +1525,13 @@ export type NotificationKind =
   /** F0: a pool vehicle booking changed (moved, cancelled by a block), a return is late. */
   | 'fleet'
   /** F0: a trip approved or refused, a claim decided. */
-  | 'travel';
+  | 'travel'
+  /** U5: the desk did something on the person's behalf (released days, booked, an address decided). */
+  | 'deskAction'
+  /** U5: a carpool crew changed (a passenger confirmed or left). */
+  | 'carpool'
+  /** Q3: welcome to a joiner (on upload, and 5 working days before the first day). */
+  | 'welcome';
 
 /**
  * D0 (P5): news for one employee: a card on Home (M10) and, per their preference, an e-mail with
@@ -1565,6 +1571,8 @@ export interface OutboxEmail {
   notificationId?: NotificationId;
   roundId?: RoundId;
   digest?: boolean;
+  /** U5: not sent yet: the day's digest as it stands, going out at `at` (the outbox lists it, nothing is stored). */
+  scheduled?: boolean;
 }
 
 export type CampaignStep = 'announce' | 'reminder' | 'close' | 'results' | 'appealsClose';

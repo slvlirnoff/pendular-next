@@ -1,8 +1,9 @@
 /** P5: the employee's news and e-mail settings (M10), the desk's outbox, and round campaigns (M6). */
-import { campaignOf, campaignProblem, campaignView, cleanCampaign, markNewsRead, notAskedOf, notificationList, outboxList } from '@pareto/parking/contract';
+import { campaignOf, campaignProblem, campaignView, cleanCampaign, markNewsRead, notAskedOf, notificationList, outboxList, scheduledDigests } from '@pareto/parking/contract';
 import type { Lang, RoundCampaign } from '@pareto/parking/types';
 import { badRequest, conflict } from '../service.js';
 import { campaignData, sendCampaignStep } from '../notify.js';
+import { at, ms } from '../util.js';
 import type { Handlers } from './router.js';
 
 const PREFS = ['each', 'digest', 'off'];
@@ -34,7 +35,10 @@ export const notificationRoutes: Handlers = {
 
   'GET /api/desk/outbox': ({ svc, who, query }) => {
     svc.deskRead(who);
-    return outboxList(svc.db.all('outbox'), { employeeId: query.get('employeeId'), roundId: query.get('roundId') });
+    // U5: today's digests not sent yet are listed too (scheduled, with their send time).
+    const dueAt = at(svc.today(), svc.config.notifications?.digestAt ?? '17:00');
+    const scheduled = ms(svc.now) < ms(dueAt) && !query.get('roundId') ? scheduledDigests(svc.db.all('employees'), svc.db.all('notifications'), svc.config, svc.now).map((m) => ({ ...m, at: dueAt })) : [];
+    return outboxList([...svc.db.all('outbox'), ...scheduled], { employeeId: query.get('employeeId'), roundId: query.get('roundId') });
   },
 
   'GET /api/rounds/:id/campaign': ({ svc, who, params }) => {

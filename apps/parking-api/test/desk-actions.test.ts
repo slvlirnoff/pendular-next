@@ -3,7 +3,7 @@
  * so the desk behaves the same in both.
  */
 import { describe, expect, it } from 'vitest';
-import { actionRefusal, createFixtureApi, grantRunsOn, reserveFree, roundWaitlistWithTop, sharedActions, topOfWaitlist, type DecideResult, type Inbox, type RequestDetail } from '@pareto/parking/contract';
+import { dayList, actionRefusal, createFixtureApi, grantRunsOn, reserveFree, roundWaitlistWithTop, sharedActions, topOfWaitlist, type DecideResult, type Inbox, type RequestDetail } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Grant, ParkingRequest, Round, SpacePool } from '@pareto/parking/types';
 import { createApp } from '../src/app.js';
@@ -143,7 +143,7 @@ describe.each([
     // Without days: the waiting ones only.
     const rest = await decide(call, { requestIds: [DANIEL_QUOTA], decision: 'refuseDays', reason: 'Full that week' });
     expect(rest.updated[0]!.status).toBe('granted');
-    expect(rest.updated[0]!.decision!.sentence.en).toContain(`Not granted: ${d2}`);
+    expect(rest.updated[0]!.decision!.sentence.en).toContain(`Not granted: ${dayList([d2], "en")}`);
     const end = await call<RequestDetail>('GET', `/api/requests/${DANIEL_QUOTA}`).then((r) => r.body);
     expect(end.request.history.filter((h) => h.action === 'refuseDays').at(-1)!.days).toEqual([d2]);
     const cal = await call<{ days: { date: string; mine: { state: string } }[] }>('GET', `/api/me/calendar?month=${d1.slice(0, 7)}&carParkId=lhq-garage`, undefined, 'E-0019');

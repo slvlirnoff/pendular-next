@@ -128,3 +128,71 @@ describe('U2: grants that start later, and actions over a renewal (run 3, D-09, 
     expect(pre.leavers?.map((l: any) => l.employee.id)).toContain(leaver.id);
   });
 });
+
+describe('U5: the employee is told what the desk did (run 3, D-12, E-03, D-16, L-08, L-09, L-10, E-08, E-10)', () => {
+  const news = async (call: ReturnType<typeof client>, id: string) => (await call<any>('GET', '/api/me/notifications', id)).body.items as any[];
+
+  it('desk releases: news says the desk did it, Home marks the day as released by the desk', async () => {
+    const call = client();
+    const out = await call<any[]>('POST', '/api/desk/people/E-0001/releases', DESK, { dates: ['2026-12-14', '2026-12-15'] });
+    expect(out.status).toBe(200);
+    const n = (await news(call, 'E-0001')).find((x) => x.kind === 'deskAction');
+    expect(n.body.en).toContain('The desk released your space for you: Mon 14 December and Tue 15 December.');
+    const home = (await call<any>('GET', '/api/me/home?from=2026-12-14&days=1', 'E-0001')).body;
+    expect(JSON.stringify(home)).toContain('"byDesk":true');
+  });
+
+  it('an approved address change reaches the employee', async () => {
+    const call = client();
+    const pending = (await call<any[]>('GET', '/api/desk/address-changes?status=pending')).body[0];
+    await call('POST', `/api/desk/address-changes/${pending.id}/decide`, DESK, { approve: false, reason: 'Send the lease first' });
+    const n = (await news(call, pending.employeeId)).find((x) => x.kind === 'deskAction');
+    expect(n.title.en).toBe('New address not approved');
+    expect(n.body.en).toContain('Reason: Send the lease first');
+  });
+
+  it('a carpool passenger who confirms is told, and so is the driver; the driver hears when they leave', async () => {
+    const call = client();
+    const inv = (await call<any[]>('GET', '/api/me/carpool-invitations', 'E-0006')).body[0];
+    expect((await call('POST', `/api/me/requests/${inv.requestId}/confirm-carpool`, 'E-0006')).status).toBe(200);
+    expect((await news(call, 'E-0006')).some((x) => x.kind === 'carpool' && x.body.en.startsWith('You ride with Sofia'))).toBe(true);
+    expect((await news(call, 'E-0005')).some((x) => x.kind === 'carpool' && x.title.en === 'A passenger confirmed')).toBe(true);
+    expect((await call('POST', '/api/me/carpool/crew/leave', 'E-0006', {})).status).toBe(200);
+    const left = (await news(call, 'E-0005')).find((x) => x.title.en === 'A passenger left your crew');
+    expect(left.body.en).toMatch(/Invite someone by .*standard price/);
+  });
+
+  it('a quota card lists the refused day as refused, not granted (Daniel, D-16)', async () => {
+    const call = client();
+    const inbox = (await call<any>('GET', '/api/inbox')).body;
+    const id = JSON.stringify(inbox).match(/"(R-[0-9]+)"[^}]*?"quota"/)?.[1] ?? (await call<any[]>('GET', '/api/me/requests', 'E-0019')).body.find((r) => r.request.inbox?.includes('quota'))!.request.id;
+    const t = (await call<any>('GET', `/api/requests/${id}`)).body.task;
+    const [d1, d2] = t.quotaDays.map((q: any) => q.date);
+    await call('POST', '/api/desk/decide', DESK, { requestIds: [id], decision: 'allowOverQuota', days: [d1] });
+    await call('POST', '/api/desk/decide', DESK, { requestIds: [id], decision: 'refuseDays', reason: 'Full that week' });
+    const q = (await call<any[]>('GET', '/api/me/requests', 'E-0019')).body.find((r) => r.request.id === id);
+    expect(q.days).toEqual([{ date: d1, state: 'granted' }, { date: d2, state: 'refused' }]);
+  });
+
+  it('a carpool nudge lands in the outbox; a digest still to go out is listed with its time', async () => {
+    const call = client();
+    const before = (await call<any[]>('GET', '/api/desk/outbox')).body.length;
+    const v = (await call<any>('GET', '/api/insights/lausanne-hq')).body;
+    const sent = (await call<any>('POST', '/api/desk/carpool/nudge', DESK, { siteId: 'lausanne-hq', corridorId: v.carpool[0].id })).body;
+    expect(sent.sent).toBeGreaterThan(0);
+    const after = (await call<any[]>('GET', '/api/desk/outbox')).body;
+    expect(after.length).toBeGreaterThanOrEqual(before + 1);
+    // Anne takes one e-mail a day; a desk message to her waits in the 17:00 digest.
+    expect((await call('PUT', '/api/me/settings', 'E-0010', { email: 'digest' })).status).toBe(200);
+    const thread = await call('POST', '/api/desk/people/E-0010/thread', DESK, { body: 'Your certificate arrived, thank you.' });
+    expect(thread.status).toBe(200);
+    const digest = (await call<any[]>('GET', '/api/desk/outbox?employeeId=E-0010')).body.find((m) => m.scheduled);
+    expect(digest?.at).toMatch(/T17:00/);
+  });
+
+  it('the grant condition says what happens without the document', async () => {
+    const { termsSentence } = await import('@pareto/parking');
+    const g = { id: 'G', requestId: 'R', employeeId: 'E', offerId: 'o', kind: 'permit', carParkId: 'cp', from: '2026-12-14', to: '2027-01-22', condition: { document: 'other', by: '2026-12-11', ifMissing: 'askDesk' } } as any;
+    expect(termsSentence(g, 'HQ', { fr: 'x', en: 'x' }, '2026-12-09').en).toContain('Without it, the mobility desk looks at your space again.');
+  });
+});

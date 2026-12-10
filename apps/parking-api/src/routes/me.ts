@@ -1,6 +1,6 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
 import { homeNews } from '@pareto/parking/contract';
-import { appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
+import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
 import type { BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Localized, Booking, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -15,7 +15,7 @@ import { fleetTodayOf } from './trips.js';
 import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
 import { carpool } from '../domain/carpool.js';
-import { suspendedOn, appealOf, bookableSlots, companySlots, fmtChf, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotsOverlap } from '@pareto/parking';
+import { suspendedOn, suspensionOn, appealOf, bookableSlots, companySlots, fmtChf, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotsOverlap } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
@@ -67,11 +67,13 @@ function holdingOn(svc: Service, e: Employee, date: IsoDate): DayHolding {
   const permit = g.find(isPermitGrant);
   if (permit) {
     const rel = svc.db.all('releases').find((r) => r.grantId === permit.id && r.date === date && !r.undoneAt);
-    if (rel) return { kind: 'released', grantId: permit.id, releaseId: rel.id };
+    if (rel) return { kind: 'released', grantId: permit.id, releaseId: rel.id, ...(rel.madeBy ? { byDesk: true } : {}) };
+    const sus = suspensionOn(permit, date);
+    if (sus) return { kind: 'suspended', grantId: permit.id, from: sus.from, until: sus.to };
     return { kind: 'space', carParkId: permit.carParkId!, ...(permit.space ? { space: permit.space } : {}), grantId: permit.id };
   }
   const b = svc.bookingsOf(e.id).find((x) => x.date === date && x.status === 'granted' && !x.visitor);
-  if (b) return { kind: 'booking', carParkId: b.carParkId, ...(b.space ? { space: b.space } : {}), bookingId: b.id };
+  if (b) return { kind: 'booking', carParkId: b.carParkId, ...(b.space ? { space: b.space } : {}), bookingId: b.id, ...(b.madeBy ? { byDesk: true } : {}) };
   const asked = pendingOn(svc, e, date);
   if (asked) return asked.state === 'requested' ? { kind: 'requested', carParkId: asked.carParkId, ...asked.ids, decidedAt: asked.decidedAt } : { kind: 'waitlisted', carParkId: asked.carParkId, ...asked.ids, position: asked.position };
   const pt = g.find((x) => x.kind === 'subsidy' && svc.db.get('offers', x.offerId)?.type === 'ptSubsidy');
@@ -372,6 +374,21 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     return svc.db.put('requests', { ...r, status: 'needsCheck', inbox: ['manualProcess', ...(r.proofs.length ? (['proofToCheck'] as const) : [])], history: [...r.history, { at: svc.now, by: 'system', kind: 'note', status: 'needsCheck', text: why.en, sentence: why }] });
   }
   return svc.apply(res, e.id);
+}
+
+/** U5: a day request day by day (never "granted for 2 days" when one was refused), and the visitor's name. */
+function dayFacts(svc: Service, r: ParkingRequest): Pick<MyRequest, 'days' | 'visitor'> {
+  if (!r.dates?.length) return {};
+  const mine = svc.bookingsOf(r.employeeId).filter((b) => b.requestId === r.id);
+  const states = new Map(quotaDayStates(r, mine).map((d) => [d.date, d.state]));
+  const days = r.dates.map((date) => {
+    const b = mine.find((x) => x.date === date);
+    const q = states.get(date);
+    const state: NonNullable<MyRequest['days']>[number]['state'] = q === 'refused' ? 'refused' : q === 'cancelled' || b?.status === 'cancelled' ? 'cancelled' : b?.status === 'granted' ? 'granted' : b?.status === 'waitlisted' ? 'waitlisted' : r.status === 'refused' ? 'refused' : 'waiting';
+    return { date, state };
+  });
+  const visitor = mine.find((b) => b.visitor && b.visitor !== 'visitor')?.visitor;
+  return { days, ...(visitor ? { visitor } : {}) };
 }
 
 /** U1: why a desk-made request waits for the desk: the conditions it does not meet, if any. */
@@ -747,6 +764,8 @@ export const meRoutes: Handlers = {
         offer: { id: r.offerId, name: svc.offerOf(r).name },
         ...(r.placement ? { rank: r.placement.sentence } : {}),
         nextBest: (r.status === 'refused' || r.status === 'waitlisted') && !r.dates?.length ? nextBest(svc, e) : [],
+        ...dayFacts(svc, r),
+        ...(r.madeBy ? { byDesk: true } : {}),
       }));
   },
   'POST /api/me/requests/:id/appeal': ({ svc, who, params, body }) => {

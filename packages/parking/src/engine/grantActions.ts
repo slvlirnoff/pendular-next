@@ -310,7 +310,10 @@ function askParts(c: GrantCondition, lang: Lang, today: IsoDate): { ask: string;
   const end =
     c.ifMissing === 'remindThenEnd' && c.endOn
       ? { fr: ` Sans ce document, la place se termine le ${d(c.endOn)}.`, en: ` Without it, the space ends on ${d(c.endOn)}.`, de: ` Ohne dieses Dokument endet der Platz am ${d(c.endOn)}.`, it: ` Senza questo documento, il posto termina il ${d(c.endOn)}.` }[lang]
-      : '';
+      : // U5: the person always reads what happens if the document does not come.
+        c.ifMissing === 'askDesk'
+        ? { fr: ' Sans ce document, le bureau de la mobilité réexamine votre place.', en: ' Without it, the mobility desk looks at your space again.', de: ' Ohne dieses Dokument prüft das Mobilitätsbüro Ihren Platz erneut.', it: ' Senza questo documento, l’ufficio mobilità riesamina il suo posto.' }[lang]
+        : { fr: ' Sans ce document, nous vous le rappelons ; la place reste.', en: ' Without it, we remind you; the space stays.', de: ' Ohne dieses Dokument erinnern wir Sie daran; der Platz bleibt.', it: ' Senza questo documento, glielo ricordiamo; il posto resta.' }[lang];
   return { ask, end };
 }
 

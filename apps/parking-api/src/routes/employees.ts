@@ -4,6 +4,8 @@
  * saves the new home and goes through `moveHome` (commute again, saved trips forgotten, requests
  * re-checked).
  */
+import { addressDecisionNews } from '@pareto/parking/contract';
+import { notifyEmployee } from '../notify.js';
 import { moveHome } from '../domain/address.js';
 import { affectedOf, checkAddressBody, type AddressText, type EmployeeDetail, type EmployeeRow, type LeaveResult, type UploadColumn, type UploadPerson, type UploadResult } from '@pareto/parking/contract';
 import type { AddressChangeRequest, Employee, GeocodeQuality, HomeAddress, HrFieldKey, HrFieldMapping, LatLon, Segment, Weekday } from '@pareto/parking/types';
@@ -414,8 +416,11 @@ export const employeeRoutes: Handlers = {
     if (loc && !inSwitzerland(loc)) badRequest('location must be a point in Switzerland, { lat, lon }');
     if (approve && !loc && !a.requested.location) badRequest('The new address has no point on the map: place the pin (location) to approve');
     const decided: AddressChangeRequest = { ...a, status: approve ? 'approved' : 'refused', decidedAt: svc.now, decidedBy: by, ...(reason ? { reason } : {}), ...(loc ? { fixedLocation: { lat: loc.lat, lon: loc.lon } } : {}) };
+    const line = (h: HomeAddress) => [h.address, `${h.postcode} ${h.town}`.trim()].filter(Boolean).join(', ');
     if (!approve) {
       svc.db.put('addressChanges', decided);
+      // U5: the employee hears the answer.
+      notifyEmployee(svc, addressDecisionNews(a.employeeId, false, line(a.requested), a.effectiveOn, reason, svc.today()));
       return decided;
     }
     const text = addressTextOf(body?.address);
@@ -423,6 +428,7 @@ export const employeeRoutes: Handlers = {
     const moved = await moveHome(svc, svc.employee(a.employeeId), home, by);
     const out: AddressChangeRequest = { ...decided, affects: moved.affects };
     svc.db.put('addressChanges', out);
+    notifyEmployee(svc, addressDecisionNews(a.employeeId, true, line(home), a.effectiveOn, undefined, svc.today()));
     return out;
   },
 };

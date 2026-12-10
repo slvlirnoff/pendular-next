@@ -120,7 +120,8 @@ export function grantedIncrease(r: ParkingRequest, by: string, now: string, gran
   };
 }
 
-const dmy = (d: IsoDate) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
+/** U5: "31 December 2026" in the language (the sentence's dates were the third format on screen). */
+const longDay = (d: IsoDate, lang: 'fr' | 'en' | 'de' | 'it') => new Intl.DateTimeFormat(`${lang}-CH`, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`));
 
 export const QUOTA_SENTENCES = {
   asked: (n: number): Localized => ({
@@ -130,10 +131,10 @@ export const QUOTA_SENTENCES = {
     it: `Ha chiesto ${n} giorni al mese: decide l’ufficio mobilità.`,
   }),
   granted: (n: number, to: IsoDate): Localized => ({
-    fr: `Accordé : ${n} jours par mois jusqu’au ${dmy(to)}.`,
-    en: `Granted: ${n} days a month until ${dmy(to)}.`,
-    de: `Bewilligt: ${n} Tage pro Monat bis ${dmy(to)}.`,
-    it: `Concesso: ${n} giorni al mese fino al ${dmy(to)}.`,
+    fr: `Accordé : ${n} jours par mois jusqu’au ${longDay(to, 'fr')}.`,
+    en: `Granted: ${n} days a month until ${longDay(to, 'en')}.`,
+    de: `Bewilligt: ${n} Tage pro Monat bis ${longDay(to, 'de')}.`,
+    it: `Concesso: ${n} giorni al mese fino al ${longDay(to, 'it')}.`,
   }),
   refused: (n: number): Localized => ({
     fr: `Refusé : votre quota reste de ${n} jours par mois.`,
