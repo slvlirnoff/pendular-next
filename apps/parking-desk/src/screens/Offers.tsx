@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind } from '@pareto/parking';
 import { IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer } from '@pareto/parking';
 import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
-import { href, LANGS, ScreenHead, Show, StickyActions, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
+import { href, LANGS, ScreenHead, Show, StickyActions, Tabs, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
 import './parking.css';
 import { RulesBuilder } from '../components/RulesBuilder.js';
 import { useAction, useCompany, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtDate, fmtNum } from '../lib/format.js';
 import { setLocalized } from '../lib/rules.js';
 import { DOC_KINDS } from './Inbox.js';
+import { Groups } from './Onboarding.js';
 
 const TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 const PROCESSES: ProcessKind[] = ['tieredRound', 'instant', 'firstCome', 'deskReview'];
@@ -17,6 +18,7 @@ const PERIODS: OfferCalendar['period'][] = ['calendarYear', 'anniversary', 'mont
 const DECLARED: PersonalField[] = ['reducedMobility', 'dependants', 'carpoolConfirmed', 'businessCarUse', 'hasPlate'];
 
 /** A5: offers on the left; the one picked in the editor (eligibility rules, exclusivity, price, process, calendar, texts). */
+
 export function Offers({ id }: { id?: string }) {
   const { t } = useI18n();
   const res = useRoute('GET /api/offers', {});
@@ -33,7 +35,15 @@ export function Offers({ id }: { id?: string }) {
           </a>
         )}
       </header>
-      <Show res={res}>
+      <Tabs
+        label={t('d.offers.title')}
+        value={id === 'groups' ? 'groups' : 'offers'}
+        items={[
+          { id: 'offers', label: t('d.offers.tab.offers'), href: href('offers') },
+          { id: 'groups', label: t('d.offers.tab.groups'), href: href('offers', 'groups') },
+        ]}
+      />
+      {id === 'groups' ? <GroupsTab /> : <Show res={res}>
         {(v) => {
           const current = id === 'new' ? null : (v.offers.find((o) => o.id === id) ?? v.offers[0] ?? null);
           return (
@@ -43,8 +53,20 @@ export function Offers({ id }: { id?: string }) {
             </div>
           );
         }}
-      </Show>
+      </Show>}
     </>
+  );
+}
+
+/** Offers › Exclusivity groups (moved from Company setup). */
+function GroupsTab() {
+  const { l } = useI18n();
+  const res = useRoute('GET /api/offers', {});
+  const company = useRoute('GET /api/company', {});
+  return (
+    <Show res={res}>
+      {(v) => <Show res={company}>{(c) => <Groups key={JSON.stringify(v.exclusivityGroups)} groups={v.exclusivityGroups} offers={v.offers.map((o) => ({ id: o.id, name: l(o.name) }))} langs={c.company.languages} />}</Show>}
+    </Show>
   );
 }
 
@@ -350,7 +372,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               {o.process === 'tieredRound' && o.type === 'occasional' ? (
                 // 10 Dec: the round time is the daily policy's (set with its tiers).
                 <p className="pd-k dk-field">
-                  <a href={href('onboarding', 'tiers')}>{t('d.offers.runsAtConfig', { time: o.calendar.runsAt ?? '' })}</a>
+                  <a href={href('rounds', 'policies')}>{t('d.offers.runsAtConfig', { time: o.calendar.runsAt ?? '' })}</a>
                 </p>
               ) : null}
               <label className="dk-field">
@@ -520,7 +542,7 @@ function PolicyField({ o, set, sites }: { o: Omit<Offer, 'id'>; set(p: Partial<O
           ))
         : null}
       {o.roundPolicyId ? (
-        <a className="pd-k" href={href('onboarding', 'tiers')}>
+        <a className="pd-k" href={href('rounds', 'policies')}>
           {t('d.pol.edit')}
         </a>
       ) : null}

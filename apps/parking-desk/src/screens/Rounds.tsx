@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Placement, Round, RoundOverride, RoundPolicy, SavedRule, SpacePool, Tier, TierResult } from '@pareto/parking';
 import { outcomeCounts, stillWaiting, type EligibilityCount, type PrepublishCheck, type PrepublishItem, type RoundSummary, type Simulation } from '@pareto/parking/contract';
-import { href, RowMenu, ScreenHead, Show, TableBox, useApi, useI18n, useRoute, type RowAction } from '@pareto/parking-ui';
+import { href, RowMenu, ScreenHead, Show, TableBox, Tabs, useApi, useI18n, useRoute, type RowAction } from '@pareto/parking-ui';
 import type { RequestDetail as Detail } from '@pareto/parking/contract';
 import { GrantTermsForm } from '../components/GrantTerms.js';
 import { TierEditor } from '../components/TierEditor.js';
@@ -14,6 +14,7 @@ import { keyText, noteText } from '../lib/words.js';
 import { assignmentParts, drawnIn, generalPurpose, notGivenOf, purposesOf } from '../lib/spaces.js';
 import { AssignmentCard } from '../components/AssignmentCard.js';
 import { Campaign, RoundTabs } from './Campaign.js';
+import { TiersStep } from './Onboarding.js';
 import { policyDiff } from '@pareto/parking';
 import './parking.css';
 
@@ -29,7 +30,35 @@ function tierBadge(i: number) {
 /** A3: allocation rounds. Without an id: the list; with one: the round, its tiers and results. */
 export function Rounds({ id, tab }: { id?: string; tab?: string }) {
   if (id && tab === 'campaign') return <Campaign id={id} />;
+  if (id === 'policies') return <PoliciesTab />;
   return id ? <RoundView id={id} /> : <RoundList />;
+}
+
+/** Rounds · Tier policies (Cyprien 10 Dec): the policies that decide rounds sit with the rounds. */
+function RoundsTabs({ tab }: { tab: 'rounds' | 'policies' }) {
+  const { t } = useI18n();
+  return (
+    <Tabs
+      label={t('d.rounds.title')}
+      value={tab}
+      items={[
+        { id: 'rounds', label: t('d.rounds.tab.rounds'), href: href('rounds') },
+        { id: 'policies', label: t('d.rounds.tab.policies'), href: href('rounds', 'policies') },
+      ]}
+    />
+  );
+}
+
+function PoliciesTab() {
+  const { t } = useI18n();
+  const company = useRoute('GET /api/company', {});
+  return (
+    <>
+      <ScreenHead id="A3" title={t('d.rounds.title')} />
+      <RoundsTabs tab="policies" />
+      <Show res={company}>{(c) => <TiersStep c={c} />}</Show>
+    </>
+  );
 }
 
 function RoundList() {
@@ -40,6 +69,7 @@ function RoundList() {
   return (
     <>
       <ScreenHead id="A3" title={t('d.rounds.title')} sub={t('d.rounds.sub')} />
+      <RoundsTabs tab="rounds" />
       <Show res={list}>
         {(rounds) => (
           <section className="pd-card" style={{ padding: 0, overflowX: 'auto' }}>
@@ -83,6 +113,9 @@ function RoundList() {
           </section>
         )}
       </Show>
+      <p className="pd-k" style={{ margin: 0 }}>
+        {t('d.pol.auto')}
+      </p>
     </>
   );
 }

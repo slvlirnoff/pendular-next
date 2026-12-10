@@ -5,14 +5,20 @@ import { href, useI18n } from '@pareto/parking-ui';
 import { Onboarding } from './Onboarding.js';
 import { fmtDate } from '../lib/format.js';
 
-/** Top-level keys in the order the page shows them, grouped as onboarding (T16) will ask for them. */
+/**
+ * Top-level keys by Company configuration tab (Cyprien 10 Dec). Daily round time, leftover deadline,
+ * days to accept and tie-break are set on each tier policy; renewal tier and department floor too.
+ * Not shown (unused, dropped later): surveyRequired, spaceValuePerYearChf, renewalTier,
+ * departmentFloorPct, defaultSiteId, mainCarParkId.
+ */
 export const CONFIG_GROUPS: { id: string; keys: (keyof CompanyConfig)[] }[] = [
-  // 10 Dec: daily round time, leftover deadline, days to accept and tie-break are set on each tier policy.
-  { id: 'calendar', keys: ['timezone', 'workdays', 'holidayCalendar', 'deskReviewWorkingDays', 'slotTypes', 'release', 'shiftSlotsOpenToAll'] },
-  { id: 'eligibility', keys: ['exclusionZone', 'reducedMobility', 'trustedDeclarations', 'shiftArrivalBufferMin', 'surveyRequired', 'hrFields'] },
-  { id: 'money', keys: ['releaseCredit', 'visitor', 'occasionalDaysForSubsidyHolders', 'quotaGroups', 'spaceValuePerYearChf'] },
-  { id: 'rounds', keys: ['renewalTier', 'departmentFloorPct', 'carpool'] },
-  { id: 'insights', keys: ['badPt', 'siteAccess', 'workingWeeksPerYear', 'defaultSiteId', 'mainCarParkId'] },
+  { id: 'general', keys: ['workingWeeksPerYear', 'siteAccess'] },
+  { id: 'calendar', keys: ['timezone', 'workdays', 'holidayCalendar', 'deskReviewWorkingDays'] },
+  { id: 'slots', keys: ['slotTypes', 'release', 'shiftSlotsOpenToAll'] },
+  { id: 'eligibility', keys: ['exclusionZone', 'trustedDeclarations', 'shiftArrivalBufferMin', 'badPt'] },
+  { id: 'money', keys: ['releaseCredit', 'visitor', 'occasionalDaysForSubsidyHolders', 'quotaGroups'] },
+  { id: 'carpool', keys: ['carpool'] },
+  { id: 'hr', keys: ['hrFields', 'reducedMobility'] },
 ];
 
 /**
@@ -102,17 +108,12 @@ function weekdayName(d: string, lang: Lang): string {
   return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : `${lang}-CH`, { weekday: 'short', timeZone: 'UTC' }).format(date);
 }
 
-/** Where a value is changed in onboarding. */
+/** The Company configuration tab that changes a value. */
 export function stepOf(k: keyof CompanyConfig): string {
-  if (k === 'slotTypes' || k === 'release' || k === 'shiftSlotsOpenToAll') return 'slots';
-  if (k === 'hrFields') return 'hr';
-  if (k === 'holidayCalendar' || k === 'defaultSiteId') return 'sites';
-  if (k === 'mainCarParkId') return 'carParks';
-  if (k === 'quotaGroups') return 'offers';
-  return 'rules';
+  return CONFIG_GROUPS.find((g) => g.keys.includes(k))?.id ?? 'values';
 }
 
-/** D3 (N4b): the old Configuration screen is now the "All values" tab of Company setup. */
+/** D3 (N4b): the old Configuration screen is now the "All values" tab of Company configuration. */
 export function CompanyConfigScreen() {
   return <Onboarding step="values" />;
 }
@@ -153,7 +154,7 @@ export function ConfigValues({ c }: { c: CompanySetup }) {
             {COMPANY_MODULES.map((m) => (
               <tr key={m}>
                 <th scope="row">
-                  <a href={href('onboarding', 'company')}>{t(`d.mod.${m}`)}</a>
+                  <a href={href('onboarding', 'general')}>{t(`d.mod.${m}`)}</a>
                 </th>
                 <td>{t(mods[m] ? 'd.mod.on' : 'd.mod.off')}</td>
               </tr>
