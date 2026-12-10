@@ -1935,6 +1935,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   }
 
   // Survey 2026: about 45% answered.
+  const walkLimit = DEMO_CONFIG.siteAccess!.walkMin;
+  const walker = (r: CommuteRecord) => (r.modes.walk?.minutes ?? Infinity) <= walkLimit;
   const survey: SurveyAnswer[] = [];
   for (const e of people.employees) {
     const r = rec.get(e.id);
@@ -1945,6 +1947,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       if (!e.workPattern.weekdays.includes(d)) return { main: 'off' };
       if (x < 0.08) return { main: 'telework' };
       if (holds) return x < 0.85 ? { main: 'carAlone' } : { main: 'pt' };
+      // Homes within the company's walk limit (Prism's walkers): most days on foot (Cyprien, 10 Dec).
+      if (walker(r)) return x < 0.6 ? { main: 'walk' } : x < 0.85 && r.segment === 'cycling' ? { main: x < 0.72 ? 'bike' : 'ebike' } : { main: 'pt' };
       if (r.segment === 'cycling') return x < 0.6 ? { main: x < 0.3 ? 'bike' : 'ebike' } : { main: 'pt' };
       if (r.segment === 'goodPt') return x < 0.7 ? { main: 'pt' } : { main: 'carAlone' };
       return x < 0.5 ? { main: 'carAlone' } : x < 0.65 ? { main: 'carpool' } : { main: 'pt' };
@@ -2159,6 +2163,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       t === 'ptSubsidy' ? 'pt'
       : t === 'bikeSubsidy' ? (x < 0.5 ? 'ebike' : 'bike')
       : r.crewId || t === 'carpool' ? 'carpool'
+      : !surveyMain.has(r.employeeId) && rec.get(r.employeeId) && walker(rec.get(r.employeeId)!) && x < 0.65 ? 'walk'
       : (surveyMain.get(r.employeeId) ?? (seg === 'goodPt' ? (x < 0.55 ? 'carAlone' : 'pt') : seg === 'cycling' ? (x < 0.6 ? 'carAlone' : 'ebike') : x < 0.85 ? 'carAlone' : 'parkRail'));
     r.declared = { ...r.declared, usualMode };
   }
