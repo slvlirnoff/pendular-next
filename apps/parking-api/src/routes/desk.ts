@@ -74,10 +74,12 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
     const e = svc.employee(r.employeeId);
     const pools = svc.db.all('pools').filter((p) => p.carParkId === carParkId);
     const rm = r.declared.reducedMobility || e.declared.reducedMobility;
+    // An older reduced-mobility pool when the car park still has one; else the yearly pool, on one of its accessible spaces.
     const pool = (rm && pools.find((p) => p.category === 'reducedMobility')) || pools.find((p) => p.category === 'yearly');
+    const accessible = !!rm && pool?.category === 'yearly' && (pool.features ?? []).some((f) => f.feature === 'accessible' && f.spaces > 0);
     const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
     const price = offer.price ? offer.price.byCarPark?.[carParkId] ?? offer.price.chf : undefined;
-    return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId, ...(pool ? { poolId: pool.id } : {}), from: period.from > today ? period.from : today, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) }], bookings: [] };
+    return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId, ...(pool ? { poolId: pool.id } : {}), ...(accessible ? { features: ['accessible' as const] } : {}), from: period.from > today ? period.from : today, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) }], bookings: [] };
   }
   // Subsidies, budget: the instant process with the proofs taken as checked.
   const checked: ParkingRequest = { ...r, proofs: r.proofs.map((p) => ({ ...p, ok: true })) };

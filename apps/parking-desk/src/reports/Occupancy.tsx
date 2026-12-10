@@ -102,6 +102,11 @@ function OccupancyView({ today, carParks, pools, slots }: { today: string; carPa
   );
 }
 
+/** A pool's accessible and EV spaces, from its cells (the same every day). */
+function featuresIn(cells: OccupancyCell[], poolId: string): NonNullable<OccupancyCell['features']> {
+  return cells.find((c) => c.poolId === poolId && c.features?.length)?.features ?? [];
+}
+
 function Grid({
   cells,
   pools,
@@ -152,6 +157,14 @@ function Grid({
               <tr key={p.id}>
                 <td className="rp-pool">
                   {t(`r.pool.${p.category}`)} <span className="pd-k">({p.spaces})</span>
+                  {/* 10 Dec: accessible and EV spaces are part of the pool, not pools of their own. */}
+                  {featuresIn(shown, p.id).length ? (
+                    <span className="pd-k" style={{ display: 'block', fontSize: 11 }}>
+                      {featuresIn(shown, p.id)
+                        .map((f) => t('d.k4.featureN', { feature: t(`d.k4.f.${f.feature}`), n: f.spaces }))
+                        .join(' · ')}
+                    </span>
+                  ) : null}
                 </td>
                 {days.map((d) => {
                   const c = shown.find((x) => x.poolId === p.id && x.date === d);
@@ -176,7 +189,8 @@ function Grid({
                   // The day's pool differs from its size: released yearly spaces move to Occasional for the
                   // day (yearly -n, occasional +n); a closure takes spaces out. The cell says so (Cyprien 10 Dec).
                   const moved = c.capacity - (p.spaces - (c.closed ?? 0));
-                  const parts = [cellText, c.closed ? t('r.occ.closed', { n: c.closed }) : '', moved > 0 ? t('d.b4.occ.plus', { n: moved, size: p.spaces }) : moved < 0 ? t('d.b4.occ.minus', { n: -moved, size: p.spaces }) : ''];
+                  const feats = (c.features ?? []).map((f) => t('r.occ.featUsed', { feature: t(`d.k4.f.${f.feature}`), used: f.used, n: f.spaces }));
+                  const parts = [cellText, ...feats, c.closed ? t('r.occ.closed', { n: c.closed }) : '', moved > 0 ? t('d.b4.occ.plus', { n: moved, size: p.spaces }) : moved < 0 ? t('d.b4.occ.minus', { n: -moved, size: p.spaces }) : ''];
                   const text = parts.filter(Boolean).join(' · ');
                   return (
                     <td

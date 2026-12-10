@@ -61,7 +61,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect(r.decision!.sentence).toEqual(p.sentence);
       const grants = (await call<Grant[]>('GET', '/api/me/grants', 'E-0003')).body.filter((g) => g.requestId === MARCO_2027);
       expect(grants).toHaveLength(1);
-      expect(grants[0]).toMatchObject({ carParkId: 'renens-lot', poolId: 'renens-lot-reducedMobility', from: '2027-01-04', to: '2027-06-30', reviewOn: '2027-05-03', priceChf: 80, condition: { document: 'disabilityCard', by: '2026-12-18', ifMissing: 'remindThenEnd', endOn: '2027-01-15' } });
+      expect(grants[0]).toMatchObject({ carParkId: 'renens-lot', poolId: 'renens-lot-yearly', features: ['accessible'], from: '2027-01-04', to: '2027-06-30', reviewOn: '2027-05-03', priceChf: 80, condition: { document: 'disabilityCard', by: '2026-12-18', ifMissing: 'remindThenEnd', endOn: '2027-01-15' } });
       expect(grants[0]!.condition!.messageId).toBeTruthy();
       expect(grants[0]!.changes![0]!.by).toBe('desk'); // T14: the employee never sees which desk user
       const thread = await call<MessageThread>('GET', `/api/requests/${MARCO_2027}/messages`, 'E-0003');

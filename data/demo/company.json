@@ -453,151 +453,32 @@
       "id": "lhq-garage-yearly",
       "carParkId": "lhq-garage",
       "category": "yearly",
-      "spaces": 240,
+      "spaces": 258,
       "purpose": "yearly",
       "features": [
         {
           "feature": "covered",
-          "spaces": 240
+          "spaces": 258
         },
-        {
-          "feature": "wide",
-          "spaces": 6,
-          "namedSpaces": [
-            "-1/040",
-            "-1/041",
-            "-1/042",
-            "-1/043",
-            "-1/044",
-            "-1/045"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "lhq-garage-occasional",
-      "carParkId": "lhq-garage",
-      "category": "occasional",
-      "spaces": 50,
-      "purpose": "occasional",
-      "features": [
-        {
-          "feature": "covered",
-          "spaces": 50
-        },
-        {
-          "feature": "ev",
-          "spaces": 4,
-          "kw": 22,
-          "namedSpaces": [
-            "-1/060",
-            "-1/061",
-            "-1/062",
-            "-1/063"
-          ]
-        }
-      ],
-      "unusedGoesTo": {
-        "ev": "daily"
-      }
-    },
-    {
-      "id": "lhq-garage-visitor",
-      "carParkId": "lhq-garage",
-      "category": "visitor",
-      "spaces": 20,
-      "purpose": "visitor",
-      "features": [
-        {
-          "feature": "covered",
-          "spaces": 20
-        },
-        {
-          "feature": "ev",
-          "spaces": 2,
-          "kw": 22,
-          "namedSpaces": [
-            "-1/090",
-            "-1/091"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "lhq-garage-carpool",
-      "carParkId": "lhq-garage",
-      "category": "carpool",
-      "spaces": 16,
-      "purpose": "carpool",
-      "features": [
-        {
-          "feature": "covered",
-          "spaces": 16
-        }
-      ]
-    },
-    {
-      "id": "lhq-garage-reducedMobility",
-      "carParkId": "lhq-garage",
-      "category": "reducedMobility",
-      "spaces": 8,
-      "purpose": "yearly",
-      "features": [
         {
           "feature": "accessible",
-          "spaces": 8,
+          "spaces": 6,
           "namedSpaces": [
             "-1/001",
             "-1/002",
             "-1/003",
             "-1/004",
             "-1/005",
+            "-1/006"
+          ]
+        },
+        {
+          "feature": "ev",
+          "spaces": 14,
+          "kw": 11,
+          "namedSpaces": [
+            "-1/005",
             "-1/006",
-            "-1/007",
-            "-1/008"
-          ]
-        },
-        {
-          "feature": "covered",
-          "spaces": 8
-        },
-        {
-          "feature": "ev",
-          "spaces": 2,
-          "kw": 11,
-          "namedSpaces": [
-            "-1/007",
-            "-1/008"
-          ]
-        }
-      ],
-      "restrictedTo": {
-        "field": "reducedMobility",
-        "op": "isTrue"
-      },
-      "unusedGoesTo": {
-        "accessible": "keep",
-        "ev": "keep"
-      },
-      "dailyFirst": {
-        "accessible": {
-          "field": "reducedMobility",
-          "op": "isTrue"
-        }
-      }
-    },
-    {
-      "id": "lhq-garage-ev",
-      "carParkId": "lhq-garage",
-      "category": "ev",
-      "spaces": 12,
-      "purpose": "yearly",
-      "features": [
-        {
-          "feature": "ev",
-          "spaces": 12,
-          "kw": 11,
-          "namedSpaces": [
             "-2/001",
             "-2/002",
             "-2/003",
@@ -613,13 +494,100 @@
           ]
         },
         {
-          "feature": "covered",
-          "spaces": 12
+          "feature": "wide",
+          "spaces": 6,
+          "namedSpaces": [
+            "-1/040",
+            "-1/041",
+            "-1/042",
+            "-1/043",
+            "-1/044",
+            "-1/045"
+          ]
         }
       ],
       "unusedGoesTo": {
-        "ev": "daily"
+        "accessible": "keep"
       }
+    },
+    {
+      "id": "lhq-garage-occasional",
+      "carParkId": "lhq-garage",
+      "category": "occasional",
+      "spaces": 51,
+      "purpose": "occasional",
+      "features": [
+        {
+          "feature": "covered",
+          "spaces": 51
+        },
+        {
+          "feature": "accessible",
+          "spaces": 1,
+          "namedSpaces": [
+            "-1/007"
+          ]
+        },
+        {
+          "feature": "ev",
+          "spaces": 4,
+          "kw": 22,
+          "namedSpaces": [
+            "-1/060",
+            "-1/061",
+            "-1/062",
+            "-1/063"
+          ]
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "lhq-garage-visitor",
+      "carParkId": "lhq-garage",
+      "category": "visitor",
+      "spaces": 21,
+      "purpose": "visitor",
+      "features": [
+        {
+          "feature": "covered",
+          "spaces": 21
+        },
+        {
+          "feature": "accessible",
+          "spaces": 1,
+          "namedSpaces": [
+            "-1/008"
+          ]
+        },
+        {
+          "feature": "ev",
+          "spaces": 2,
+          "kw": 22,
+          "namedSpaces": [
+            "-1/090",
+            "-1/091"
+          ]
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "lhq-garage-carpool",
+      "carParkId": "lhq-garage",
+      "category": "carpool",
+      "spaces": 16,
+      "purpose": "carpool",
+      "features": [
+        {
+          "feature": "covered",
+          "spaces": 16
+        }
+      ]
     },
     {
       "id": "lhq-garage-motorbike",
@@ -658,9 +626,13 @@
       "id": "renens-lot-yearly",
       "carParkId": "renens-lot",
       "category": "yearly",
-      "spaces": 40,
+      "spaces": 41,
       "purpose": "yearly",
       "features": [
+        {
+          "feature": "accessible",
+          "spaces": 1
+        },
         {
           "feature": "ev",
           "spaces": 4,
@@ -672,15 +644,24 @@
         }
       ],
       "unusedGoesTo": {
-        "ev": "daily"
+        "accessible": "keep"
       }
     },
     {
       "id": "renens-lot-occasional",
       "carParkId": "renens-lot",
       "category": "occasional",
-      "spaces": 18,
-      "purpose": "occasional"
+      "spaces": 19,
+      "purpose": "occasional",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 1
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
     },
     {
       "id": "renens-lot-visitor",
@@ -695,32 +676,6 @@
           "kw": 22
         }
       ]
-    },
-    {
-      "id": "renens-lot-reducedMobility",
-      "carParkId": "renens-lot",
-      "category": "reducedMobility",
-      "spaces": 2,
-      "purpose": "yearly",
-      "features": [
-        {
-          "feature": "accessible",
-          "spaces": 2
-        }
-      ],
-      "restrictedTo": {
-        "field": "reducedMobility",
-        "op": "isTrue"
-      },
-      "unusedGoesTo": {
-        "accessible": "daily"
-      },
-      "dailyFirst": {
-        "accessible": {
-          "field": "reducedMobility",
-          "op": "isTrue"
-        }
-      }
     },
     {
       "id": "renens-lot-reserve",
@@ -1338,7 +1293,6 @@
             }
           ],
           "poolIds": [
-            "lhq-garage-reducedMobility",
             "lhq-garage-yearly"
           ],
           "ifNotGranted": "nextTier",
@@ -1550,7 +1504,6 @@
             }
           ],
           "poolIds": [
-            "lhq-garage-reducedMobility",
             "lhq-garage-occasional"
           ],
           "ifNotGranted": "nextTier",
