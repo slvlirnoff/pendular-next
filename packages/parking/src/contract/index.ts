@@ -18,6 +18,7 @@ export * from './onboardingDemo.js';
 export * from './daily.js';
 export * from './inboxExtras.js';
 export * from './quotaIncrease.js';
+export * from './person.js';
 export * from './closures.js';
 export * from './notify.js';
 export * from './campaign.js';

@@ -251,7 +251,10 @@ export function Inbox() {
                           )}
                           <td>
                             <div style={{ fontWeight: 600, display: 'flex', gap: 6, alignItems: 'center' }}>
-                              {i.employee.name} <UnreadBadge n={i.unread} label={t('d.inbox.unreadN', { n: i.unread ?? 0 })} />
+                              <a href={href('people', i.employee.id)} style={{ color: 'inherit' }}>
+                                {i.employee.name}
+                              </a>{' '}
+                              <UnreadBadge n={i.unread} label={t('d.inbox.unreadN', { n: i.unread ?? 0 })} />
                             </div>
                             <div className="pd-k">{i.employee.department}</div>
                           </td>

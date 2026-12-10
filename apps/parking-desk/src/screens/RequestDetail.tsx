@@ -70,7 +70,10 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
             A2 · <a href={href('inbox')}>{t('d.inbox.title')}</a> / {reason0 ? t(`d.reason.${reason0}`) : t('d.request.title')}
           </span>
           <h1>
-            {e.firstName} {e.lastName} · {l(d.offer.name)}
+            <a href={href('people', e.id)} style={{ color: 'inherit' }}>
+              {e.firstName} {e.lastName}
+            </a>{' '}
+            · {l(d.offer.name)}
           </h1>
           <span className="pd-k">
             {[

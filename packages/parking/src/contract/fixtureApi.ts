@@ -83,7 +83,8 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { PENDING_GET_NEEDS, PENDING_GETS, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
+import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
+import { personHistory, personView, search, type PersonSource } from './person.js';
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, type News } from './notify.js';
 import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, notAskedOf, resultsSent } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
@@ -2220,6 +2221,49 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
     if (write && d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
   };
+  // P1: desk search (M1) and the person page (M2), from the same builders as the API (person.ts).
+  const personSource = (): PersonSource => ({
+    today: today(),
+    employees,
+    sites: company.sites,
+    carParks: company.carParks,
+    offerOf: (x) => (offerById.has(x.offerId) ? offerOf(x) : undefined),
+    requests: state.requests,
+    grants: state.grants,
+    bookings: state.bookings,
+    releases: state.releases,
+    rounds: state.rounds,
+    messages,
+    notifications,
+    // P2, P8, P9 add their collections to the mock; empty until then.
+    commuteOf: (e) => commuteOf.get(e.id),
+    ledger: (m) => ledgerForMonth(m, occCtx(), employees),
+    gate: (cp, date) => gateRows(cp, date),
+    quota: (e, month) => {
+      const occ = offerOfType(company.offers, 'occasional');
+      const rule = occ ? quotaRuleOf(occ, config()) : undefined;
+      if (rule?.perMonth === undefined || rule.perMonth === null) return undefined;
+      return { month, perMonth: rule.perMonth, used: quotaUsed(e.id, month), overQuota: rule.overQuota ?? 'deskApproval', ...(rule.source === 'group' ? { groupId: rule.countKey } : {}) };
+    },
+  });
+  const personOf = (c: Ctx) => {
+    deskOrThrow(c, false);
+    return empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
+  };
+  h['GET /api/desk/search'] = (c) => {
+    deskOrThrow(c, false);
+    return search(personSource(), c.query.get('q') ?? '', Number(c.query.get('limit')) || undefined);
+  };
+  h['GET /api/desk/people/:id'] = (c) => personView(personSource(), personOf(c));
+  h['GET /api/desk/people/:id/history'] = (c) => personHistory(personSource(), personOf(c), { kind: c.query.get('kind'), before: c.query.get('before'), limit: Number(c.query.get('limit')) || undefined });
+  h['GET /api/desk/people/:id/app'] = async (c) => {
+    const e = personOf(c);
+    const as: Ctx = { params: {}, query: new URLSearchParams(), body: undefined, user: e.id };
+    const [home, offers, requests, grants] = await Promise.all([Promise.resolve(h['GET /api/me/home']!(as)).catch(() => null), h['GET /api/me/offers']!(as), h['GET /api/me/requests']!(as), h['GET /api/me/grants']!(as)]);
+    // Exactly what the person sees: the same filter as every /api/me answer (T14).
+    return forEmployee(clone({ employeeId: e.id, home, offers, requests, grants }) as EmployeeAppView, new Set(company.deskUsers.map((d) => d.id)));
+  };
+
   for (const [key, task] of Object.entries(PENDING_ROUTES) as [RouteKey, string][]) {
     if (key in PENDING_GETS) {
       const k = key as PendingGetKey;
