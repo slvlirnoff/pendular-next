@@ -4,7 +4,7 @@
  * saves the new home and goes through `moveHome` (commute again, saved trips forgotten, requests
  * re-checked).
  */
-import { addressDecisionNews, contactOf, hrFieldsFromUpload, mappingProblems, mergeConfig, plateKey, staffRecordProblems, uploadWarnings, welcomeNews, withStaffRecord } from '@pareto/parking/contract';
+import { addressDecisionNews, awaitingMove, homeLine, sameAddressText, contactOf, hrFieldsFromUpload, mappingProblems, mergeConfig, plateKey, staffRecordProblems, uploadWarnings, welcomeNews, withStaffRecord } from '@pareto/parking/contract';
 import { notifyEmployee } from '../notify.js';
 import { approveMove, moveHome } from '../domain/address.js';
 import { answerAsk, applyCorrection, recordPinFix } from '../domain/correction.js';
@@ -283,7 +283,14 @@ export const employeeRoutes: Handlers = {
       const address = col(row, 'address');
       const postcode = col(row, 'postcode');
       const town = col(row, 'town');
-      const moved = !old || old.home.address !== address || old.home.postcode !== postcode || old.home.town !== town;
+      const differs = !old || old.home.address !== address || old.home.postcode !== postcode || old.home.town !== town;
+      // AG6 (Q5): a spelling of the same place never undoes the record; an approved move waiting for its date is kept.
+      const fileText = { address, postcode, town };
+      const waiting = old && differs ? svc.db.all('addressChanges').find((a) => a.employeeId === id && awaitingMove(a)) : undefined;
+      const keptWhy = !old || !differs ? null : waiting && (sameAddressText(fileText, waiting.current) || sameAddressText(fileText, waiting.requested)) ? 'move' : sameAddressText(fileText, old.home) ? 'spelling' : null;
+      if (keptWhy) (out.addressesKept ??= []).push({ line, employeeId: id, file: homeLine(fileText), record: homeLine(keptWhy === 'move' ? waiting!.requested : old!.home), why: keptWhy });
+      const moved = differs && !keptWhy;
+      if (moved && old) out.addressesMoved = (out.addressesMoved ?? 0) + 1;
       // Cyprien 10 Dec: the upload saves people at once; a background job finds new addresses
       // (dataJobs.ts). Until then the home has no location ('failed' quality, queued).
       const home: Employee['home'] = moved ? { address, postcode, town, quality: 'failed' } : old!.home;
@@ -346,6 +353,11 @@ export const employeeRoutes: Handlers = {
       (out.lines ??= []).push({ line, id, outcome: old ? 'updated' : 'added' });
       if (dry) continue;
       svc.db.put('employees', e);
+      // AG6: a real change in the file is a move from today, kept on the person's address history.
+      if (moved && old) {
+        for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === id && awaitingMove(y))) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
+        svc.db.put('addressChanges', { id: svc.db.nextId('AC'), employeeId: id, createdAt: svc.now, current: old.home, requested: home, effectiveOn: today, status: 'approved', kind: 'move', origin: 'upload', decidedAt: svc.now, decidedBy: svc.deskWrite(who), appliedOn: today });
+      }
       // Q3 (Cyprien 10 Dec): a joiner hears from us on upload (e-mail), before they ever open the app.
       if (!old && employment.from && employment.from > today) notifyEmployee(svc, welcomeNews(e, employment.from, 'upload', today));
       if (moved || old?.siteId !== e.siteId) {

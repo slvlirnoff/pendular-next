@@ -86,7 +86,7 @@ import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIn
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, requestRound, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
-import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, homeLine, homeToCheck, openAsk } from './addressCorrection.js';
+import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, correctionRows, homeLine, homeToCheck, openAsk } from './addressCorrection.js';
 import { haversineKm } from '../insights/geo.js';
 import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
@@ -141,7 +141,7 @@ import { climateWorkbook } from '../report/climateWorkbook.js';
 import { fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from './fleetReport.js';
 import { financeByCostCentre } from './financeCostCentres.js';
 import { climateOf, climateYear, travelFootprints } from './climate.js';
-import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
+import { accessWorkbook, addressCorrectionsWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
@@ -3736,6 +3736,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         notifyOne(askNews(ask));
         return ask;
       });
+    };
+    h['GET /api/exports/address-corrections.xlsx'] = (c) => {
+      const since = c.query.get('since') ?? `${today().slice(0, 4)}-01-01`;
+      return addressCorrectionsWorkbook(correctionRows(addressChanges, (id) => { const e = empById.get(id); return e ? nameOf(e) : id; }, since), { since, generatedAt: now, company: company.company.name });
     };
     h['POST /api/desk/address-asks/:id/cancel'] = (c) => {
       deskOrThrow(c, 'employees');

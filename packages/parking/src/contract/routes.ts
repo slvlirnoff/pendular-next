@@ -280,6 +280,7 @@ export interface Api {
   'GET /api/desk/address-asks': R<never, { status?: AddressAsk['status'] } & Q, never, AddressAsk[]>;
   'POST /api/desk/address-asks': R<never, never, AddressAskBody, AddressAsk[]>;
   'POST /api/desk/address-asks/:id/cancel': R<P<'id'>, never, never, AddressAsk>;
+  'GET /api/exports/address-corrections.xlsx': R<never, { since?: IsoDate }, never, Uint8Array>;
   'PUT /api/employees/:id/location': R<P<'id'>, never, LocationBody, EmployeeDetail>;
   'POST /api/employees/:id/leave': R<P<'id'>, never, LeaveBody, LeaveResult>;
   'POST /api/employees/:id/refresh': R<P<'id'>, never, RefreshBody | undefined, RefreshResult>;
@@ -620,6 +621,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/desk/address-asks', ['A6', 'A13'], 'Asks to confirm an address'),
   route('POST /api/desk/address-asks', ['A6', 'A13'], 'Ask people to confirm their home on the map (desk or HR)'),
   route('POST /api/desk/address-asks/:id/cancel', ['A6', 'A13'], 'Withdraw an ask to confirm an address'),
+  route('GET /api/exports/address-corrections.xlsx', ['A6'], 'Addresses corrected in the tool since a date (default 1 Jan), XLSX for HR'),
   route('PUT /api/employees/:id/location', ['A6'], 'Move the pin; recomputes the commute'),
   route('POST /api/employees/:id/leave', ['A6'], 'Set a last working day (T13): grants end, requests close, freed spaces go down the waitlist'),
   route('POST /api/employees/:id/refresh', ['A2', 'A6', 'E1', 'E2'], 'Fetch commute, Pareto and Paths data again (or when missing)'),

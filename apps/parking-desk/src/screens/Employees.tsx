@@ -4,6 +4,7 @@ import { addressOfLabel, DOUBT_ORDER, type AddressText, type EmployeeList, type 
 import { DataAge, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
 import { AskAddress } from '../components/CorrectAddress.js';
+import { FileButton } from '../reports/parts.js';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { useAction, useCompany, useStaff } from '../lib/data.js';
 import { useCanWrite } from '../lib/roles.js';
@@ -149,6 +150,9 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
             </button>
           </>
         ) : null}
+        <FileButton route="GET /api/exports/address-corrections.xlsx" args={{ query: {} }} file="address-corrections.xlsx" title={t('d.ag.exportHint')}>
+          {t('d.ag.export')}
+        </FileButton>
       </div>
       {error ? <p className="pd-error" style={{ margin: '0 16px' }}>{error}</p> : null}
       <div style={{ overflowX: 'auto', maxHeight: 520 }}>
@@ -401,6 +405,20 @@ export function Upload({ onClose }: { onClose(): void }) {
                   <li key={i}>
                     <span className="pd-k">{t('d.up.line')} {w.line}: </span>
                     {t(`d.b2.up.w.${w.kind}`, w.params)}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          {result.r.addressesMoved ? <span className="pd-k">{t('d.ag.up.moved', { n: result.r.addressesMoved })}</span> : null}
+          {result.r.addressesKept?.length ? (
+            <details open={result.r.addressesKept.length <= 10}>
+              <summary style={{ fontWeight: 600 }}>{t('d.ag.up.kept', { n: result.r.addressesKept.length })}</summary>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18, maxHeight: 220, overflowY: 'auto' }} data-testid="upload-addresses-kept">
+                {result.r.addressesKept.map((k) => (
+                  <li key={k.line}>
+                    <span className="pd-k">{t('d.up.line')} {k.line}: </span>
+                    {t(`d.ag.up.why.${k.why}`, { file: k.file, record: k.record })}
                   </li>
                 ))}
               </ul>

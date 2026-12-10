@@ -156,3 +156,58 @@ export function askNews(a: Pick<AddressAsk, 'employeeId' | 'dueOn' | 'text'>, re
     action: { kind: 'open', label: CHECK },
   };
 }
+
+// ---- AG6: the HR file versus the address on record -------------------------------------------
+
+const ABBREV: [RegExp, string][] = [
+  [/\bav\b/g, 'avenue'], [/\bave\b/g, 'avenue'], [/\brte\b/g, 'route'], [/\bch\b/g, 'chemin'], [/\bpl\b/g, 'place'], [/\bbd\b/g, 'boulevard'],
+  [/\bimp\b/g, 'impasse'], [/\bstr\b/g, 'strasse'], [/\bv\b/g, 'via'], [/\bst\b/g, 'saint'], [/\bste\b/g, 'sainte'],
+];
+
+/** Lower case, no accents or punctuation, abbreviations spelled out, ß/ss and "strasse" joined. */
+export function normAddress(s: string): string {
+  let t = s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/ß/g, 'ss').replace(/[.,;'’`"()/-]/g, ' ');
+  for (const [re, to] of ABBREV) t = t.replace(re, to);
+  return t.replace(/\s+strasse\b/g, 'strasse').replace(/\s+/g, ' ').trim();
+}
+
+function editDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0]!;
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const up = prev[j]!;
+      prev[j] = Math.min(up + 1, prev[j - 1]! + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = up;
+    }
+  }
+  return prev[b.length]!;
+}
+
+const numbersOf = (s: string) => (s.match(/\d+\s*[a-z]?\b/g) ?? []).map((n) => n.replace(/\s/g, '')).join(' ');
+const wordsOf = (s: string) => s.replace(/\d+\s*[a-z]?\b/g, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * AG6 (Q5): the same place written two ways ("Rue du Lacc 99" / "Rue du Lac 99", "Av. de Cour" /
+ * "Avenue de Cour"): same postcode, same house numbers, street and town at most 2 letters apart.
+ */
+export function sameAddressText(a: Pick<HomeAddress, 'address' | 'postcode' | 'town'>, b: Pick<HomeAddress, 'address' | 'postcode' | 'town'>): boolean {
+  if (a.postcode.trim() !== b.postcode.trim()) return false;
+  const x = normAddress(a.address);
+  const y = normAddress(b.address);
+  if (numbersOf(x) !== numbersOf(y)) return false;
+  const sx = wordsOf(x);
+  const sy = wordsOf(y);
+  const tx = normAddress(a.town);
+  const ty = normAddress(b.town);
+  return editDistance(sx, sy) <= Math.min(2, Math.floor(Math.max(sx.length, sy.length) / 4)) && (tx === ty || editDistance(tx, ty) <= 2 || tx.startsWith(ty) || ty.startsWith(tx));
+}
+
+/** AG6 (Q6): corrections applied since a date, as rows for HR's export (API and mock). */
+export function correctionRows(changes: AddressChangeRequest[], nameOf: (id: EmployeeId) => string, since: IsoDate): { on: IsoDate; employeeId: EmployeeId; name: string; before: string; address: string; postcode: string; town: string; lat: number | null; lon: number | null; by: string; origin: string }[] {
+  return changes
+    .filter((a) => isCorrection(a) && a.status === 'approved' && (a.appliedOn ?? a.effectiveOn) >= since)
+    .map((a) => ({ on: a.appliedOn ?? a.effectiveOn, employeeId: a.employeeId, name: nameOf(a.employeeId), before: homeLine(a.current), address: a.requested.address, postcode: a.requested.postcode, town: a.requested.town, lat: a.requested.location?.lat ?? null, lon: a.requested.location?.lon ?? null, by: a.decidedBy ?? a.employeeId, origin: a.origin ?? 'employee' }));
+}

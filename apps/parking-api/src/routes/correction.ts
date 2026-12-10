@@ -3,7 +3,8 @@
  * would change, confirm a home, ask people to confirm theirs.
  */
 import type { AddressChangeRequest, LatLon } from '@pareto/parking/types';
-import { affectedOf, correctionChecks, distanceM, openAsk, type AddressText } from '@pareto/parking/contract';
+import { addressCorrectionsWorkbook } from '@pareto/parking/report';
+import { affectedOf, correctionRows, correctionChecks, distanceM, openAsk, type AddressText } from '@pareto/parking/contract';
 import { type Service, type Who, HttpError, badRequest, notFound } from '../service.js';
 import { answerAsk, applyCorrection, askToConfirm, correctedHome, previewCorrection } from '../domain/correction.js';
 import type { Handlers } from './router.js';
@@ -120,6 +121,13 @@ export const correctionRoutes: Handlers = {
     const text = typeof (body as { text?: unknown }).text === 'string' ? (body as { text: string }).text.slice(0, 500) : undefined;
     const people = (ids as string[]).map((id) => svc.employee(id));
     return people.map((e) => askToConfirm(svc, e, by, text));
+  },
+  'GET /api/exports/address-corrections.xlsx': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    const since = query.get('since') ?? `${svc.today().slice(0, 4)}-01-01`;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) badRequest('since is YYYY-MM-DD');
+    const rows = correctionRows(svc.db.all('addressChanges'), (id) => { const e = svc.db.get('employees', id); return e ? svc.nameOf(e) : id; }, since);
+    return addressCorrectionsWorkbook(rows, { since, generatedAt: svc.now, company: svc.db.meta.company.name });
   },
   'POST /api/desk/address-asks/:id/cancel': ({ svc, who, params }) => {
     svc.deskWrite(who, 'employees');

@@ -5,7 +5,7 @@
  * and the geocoder, so those checks run on the parking API only.
  */
 import { describe, expect, it } from 'vitest';
-import { correctionChecks, createFixtureApi, homeToCheck, pinLevel, type CorrectionPreview, type EmployeeDetail, type FixQueueItem } from '@pareto/parking/contract';
+import { correctionChecks, createFixtureApi, homeToCheck, pinLevel, sameAddressText, type CorrectionPreview, type EmployeeDetail, type FixQueueItem } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { AddressAsk, AddressChangeRequest, HomeAddress, Notification, ParkingRequest } from '@pareto/parking/types';
 import { createApp, openApp } from '../src/app.js';
@@ -222,5 +222,46 @@ describe('address corrections on the parking API (engine and geocoder)', () => {
     expect(res.status).toBe(200);
     expect(svc.db.get('requests', r.id)!.inbox).not.toContain('addressCorrected');
     expect(svc.db.get('requests', r.id)!.status).toBe(r.status);
+  });
+});
+
+describe('HR file versus the address on record (AG6)', () => {
+  it('tells the same place written two ways from a real change', () => {
+    const rec = { address: 'Rue du Lac 99', postcode: '1530', town: 'Payerne' };
+    expect(sameAddressText({ ...rec, address: 'Rue du Lacc 99' }, rec)).toBe(true);
+    expect(sameAddressText({ address: 'Av. de Cour 10', postcode: '1007', town: 'Lausanne' }, { address: 'Avenue de Cour 10', postcode: '1007', town: 'Lausanne' })).toBe(true);
+    expect(sameAddressText({ ...rec, address: 'Rue du Lac 9' }, rec)).toBe(false);
+    expect(sameAddressText({ ...rec, postcode: '1510' }, rec)).toBe(false);
+    expect(sameAddressText({ address: 'Rue du Pont 2', postcode: '1522', town: 'Lucens' }, { address: 'Route de Berne 5', postcode: '1510', town: 'Moudon' })).toBe(false);
+  });
+
+  it('keeps a spelling difference, takes a real change as a move from today, exports corrections', async () => {
+    const call = realApi();
+    const paul = homeOf(FREE);
+    const csv = `id;site;address;postcode;town\n${FREE};renens;Ch. du Britt 2;${paul.postcode};${paul.town}\nE-0018;lausanne-hq;Rue de Bourg 27;1003;Lausanne\n`;
+    const up = await call('POST', '/api/employees/upload', { csv });
+    expect(up.status).toBe(200);
+    expect(up.body.addressesKept).toEqual([expect.objectContaining({ line: 2, employeeId: FREE, why: 'spelling' })]);
+    expect(up.body.addressesMoved).toBe(1);
+    const kept = await call<EmployeeDetail>('GET', `/api/employees/${FREE}`);
+    expect(kept.body.employee.home.address).toBe(paul.address);
+    const moved = await call<EmployeeDetail>('GET', '/api/employees/E-0018');
+    expect(moved.body.employee.home.address).toBe('Rue de Bourg 27');
+    expect(moved.body.addressChanges?.find((a) => a.origin === 'upload')).toMatchObject({ kind: 'move', status: 'approved' });
+  });
+
+  it('exports the corrections for HR as XLSX', async () => {
+    const app = createApp(fx);
+    const h = { 'content-type': 'application/json', 'X-Demo-User': DESK };
+    const town = homeOf(TOWN_ONLY);
+    const fix = await app.request(`/api/desk/people/${TOWN_ONLY}/address/correct`, { method: 'POST', headers: h, body: JSON.stringify({ address: 'Rue du Village 3', postcode: town.postcode, town: town.town, location: town.location ?? { lat: 46.6, lon: 6.7 } }) });
+    expect(fix.status).toBe(200);
+    const res = await app.request('/api/exports/address-corrections.xlsx?since=2026-01-01', { headers: h });
+    expect(res.status).toBe(200);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect([bytes[0], bytes[1]]).toEqual([0x50, 0x4b]);
+    const mock = createFixtureApi(fx, { seed: seedFileOf(fx) });
+    const m = await mock.handle({ method: 'GET', url: '/api/exports/address-corrections.xlsx', headers: { 'X-Demo-User': DESK } });
+    expect(m.status).toBe(200);
   });
 });

@@ -770,6 +770,7 @@ once (no date) and rounds not yet published read it; a move keeps T8's date rule
 | AG0/AG2 employee | `POST /api/me/address/correct`, `POST /api/me/address/confirm`, `GET /api/me/address/ask` |
 | AG4/AG5 desk and HR | `POST /api/desk/people/:id/address/preview`, `POST /api/desk/people/:id/address/correct` (`appealOf` from an appeal) |
 | AG3 asks | `GET /api/desk/address-asks`, `POST /api/desk/address-asks`, `POST /api/desk/address-asks/:id/cancel` |
+| AG6 HR | `GET /api/exports/address-corrections.xlsx` (`since`, default 1 Jan; corrections for HR to apply; no write-back). Upload keeps a file address that is the same place spelled otherwise, or an approved move waiting for its date (`UploadResult.addressesKept`); a real change is a move from today (`origin: 'upload'`), requests checked again once located |
 
 ## Audit log (A0, 10 Dec 2026)
 
