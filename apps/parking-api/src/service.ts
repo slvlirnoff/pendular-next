@@ -21,7 +21,7 @@ import type {
   RoundResult,
   RuleField,
 } from '@pareto/parking/types';
-import { DEMO_USER_HEADER, prepublishCheck, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody } from '@pareto/parking/contract';
+import { DEMO_USER_HEADER, canWrite, routeAccess, prepublishCheck, type DeskArea, type RouteKey, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody } from '@pareto/parking/contract';
 import { Db } from './state.js';
 import { buildSeed } from './seed.js';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
@@ -163,12 +163,23 @@ export class Service {
     if (w.kind === 'employee') throw new HttpError(403, 'deskOnly', 'This is for the mobility desk');
   }
 
-  /** Desk changes: the mobility manager; HR and finance read only. Returns who to write in history. */
-  deskWrite(w: Who): string {
+  /**
+   * Desk changes: the mobility manager; HR and finance read only. Returns who to write in history.
+   * P8: with `area`, the role's write areas decide instead (`ROLE_ACCESS`: HR changes payroll,
+   * reception logs incidents).
+   */
+  deskWrite(w: Who, area?: DeskArea): string {
     if (w.kind === 'anonymous') throw new HttpError(401, 'noUser', `${DEMO_USER_HEADER} must name a desk user to change anything`);
     if (w.kind === 'employee') throw new HttpError(403, 'deskOnly', 'This is for the mobility desk');
-    if (w.user.readOnly) throw new HttpError(403, 'readOnly', `${w.user.name} has read-only access`);
+    if (area ? !canWrite(w.user, area) : w.user.readOnly) throw new HttpError(403, 'readOnly', `${w.user.name} has read-only access`);
     return w.user.id;
+  }
+
+  /** P8: a desk user's role must see the route's area (and change it, for a write). app.ts calls it before every route. */
+  roleAllows(w: Who, key: RouteKey): void {
+    if (w.kind !== 'desk') return;
+    const a = routeAccess(w.user.role, key);
+    if (!a.ok) throw new HttpError(403, a.code, a.message);
   }
 
   /** A desk user, or the employee themself. */

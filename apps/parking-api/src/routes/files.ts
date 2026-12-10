@@ -56,7 +56,7 @@ export async function serveFile(svc: Service, user: string | undefined, fileId: 
   if (who.kind === 'anonymous') throw new HttpError(401, 'noUser', 'Say who you are (X-Demo-User or ?as=) to open a file');
   const missing = () => notFound(`file ${fileId}`);
   if (!safeFileId(fileId)) return missing();
-  const mayOpen = (owner: string) => who.kind === 'desk' || (who.kind === 'employee' && who.employee.id === owner);
+  const mayOpen = (owner: string) => (who.kind === 'desk' && who.user.role !== 'reception') || (who.kind === 'employee' && who.employee.id === owner);
 
   const rec = svc.db.get('files', fileId);
   if (rec) {

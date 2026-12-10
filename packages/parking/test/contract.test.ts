@@ -75,6 +75,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'PUT /api/me/carpool/profile': { optedIn: false },
     'POST /api/me/carpool/crew/invite': { email: 'nina.graf@demo-sa.ch' },
     'POST /api/me/carpool/crew/leave': { passengerDisplayName: 'Maxime B.' },
+    'PUT /api/desk-users': fx.company.deskUsers,
+    'POST /api/reception/incidents': { carParkId: 'lhq-garage', plate: 'VD 482 117', kind: 'blocking', text: 'Blocks the exit ramp' },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';
   const carpoolReq = fx.seed.requests.find((r) => r.offerId === 'carpool')!;

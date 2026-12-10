@@ -554,9 +554,11 @@ function companyFile(): CompanyFile {
     roundPolicies: [policy, daily],
     savedRules: [],
     deskUsers: [
-      { id: 'desk-mobility', name: 'Claire Dubois', role: 'mobilityManager', readOnly: false },
-      { id: 'desk-hr', name: 'Martin Steiner', role: 'hr', readOnly: true },
-      { id: 'desk-finance', name: 'Paola Rossi', role: 'finance', readOnly: true },
+      { id: 'desk-mobility', name: 'Claire Dubois', role: 'mobilityManager', readOnly: false, email: 'claire.dubois@demo-sa.ch' },
+      { id: 'desk-hr', name: 'Martin Steiner', role: 'hr', readOnly: true, email: 'martin.steiner@demo-sa.ch' },
+      { id: 'desk-finance', name: 'Paola Rossi', role: 'finance', readOnly: true, email: 'paola.rossi@demo-sa.ch' },
+      // P8: reception at the HQ garage gate sees today's list and a plate lookup only (M9).
+      { id: 'desk-reception', name: 'Nadia Keller', role: 'reception', readOnly: false, email: 'reception@demo-sa.ch', siteIds: ['lausanne-hq'], carParkIds: ['lhq-garage'] },
     ],
     demoToday: TODAY,
   };
@@ -1626,7 +1628,7 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
     'commutes.json': commutes,
     'seed.json': applyLeavers(made, employment, GENERATED_AT),
     'profiles.json': profiles,
-    'employment.json': employment,
+    'employment.json': { ...employment, phones: internalPhones(staff.employees) },
   };
   for (const s of ['lausanne-hq', 'renens'] as const) files[`hectares-${s}.json`] = makeHectares(grid, s, opts.hectareRadiusKm ?? 15);
   for (const persona of PERSONAS) {
@@ -1681,3 +1683,23 @@ function main(): void {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
+
+// ---------------------------------------------------------------------------------------------
+// P8: internal phone numbers (HR), the one contact detail reception sees (M9)
+// ---------------------------------------------------------------------------------------------
+
+/** A four-digit extension per person, unique, picked from the id; Ines (E-0001) keeps the mockup's 4412. */
+function internalPhones(staff: { id: string }[]): Record<string, string> {
+  const out: Record<string, string> = { 'E-0001': '4412' };
+  const used = new Set(Object.values(out));
+  for (const e of [...staff].sort((a, b) => a.id.localeCompare(b.id))) {
+    if (out[e.id]) continue;
+    let h = 0;
+    for (const ch of e.id) h = (h * 31 + ch.charCodeAt(0)) % 9000;
+    let n = 1000 + h;
+    while (used.has(String(n))) n = n === 9999 ? 1000 : n + 1;
+    used.add(String(n));
+    out[e.id] = String(n);
+  }
+  return out;
+}

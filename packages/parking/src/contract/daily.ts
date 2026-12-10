@@ -521,7 +521,7 @@ export type DeskArea = 'inbox' | 'people' | 'rounds' | 'occupancy' | 'offers' | 
 export const ROLE_ACCESS: Record<DeskRole, { see: DeskArea[]; write: DeskArea[] }> = {
   mobilityManager: {
     see: ['inbox', 'people', 'rounds', 'occupancy', 'offers', 'setup', 'employees', 'finance', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users'],
-    write: ['inbox', 'people', 'rounds', 'offers', 'setup', 'employees', 'insights', 'reception', 'onboarding', 'config', 'users'],
+    write: ['inbox', 'people', 'rounds', 'offers', 'setup', 'employees', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users'],
   },
   hr: { see: ['people', 'occupancy', 'employees', 'finance', 'payroll'], write: ['payroll'] },
   finance: { see: ['occupancy', 'finance', 'payroll', 'insights'], write: [] },
@@ -676,10 +676,6 @@ export const PENDING_GETS = {
   }),
   'GET /api/payroll/year/:year': (): PayrollYearRow[] => [],
   'GET /api/me/statement': (c: PendingCtx): Statement => ({ employeeId: c.employee!.id, year: Number(c.query.get('year') ?? c.today.slice(0, 4)), months: [], totals: { receivedChf: 0, paidChf: 0, netChf: 0 } }),
-  'GET /api/desk-users': (c: PendingCtx): DeskUser[] => c.deskUsers ?? [],
-  'GET /api/reception/plate': (c: PendingCtx): PlateLookup => ({ plate: c.query.get('plate') ?? '', date: c.query.get('date') ?? c.today, found: null }),
-  'GET /api/reception/today': (c: PendingCtx): ReceptionList => ({ carParkId: c.query.get('carParkId') ?? '', date: c.query.get('date') ?? c.today, rows: [], counts: { all: 0, visitors: 0, bookings: 0 } }),
-  'GET /api/reception/incidents': (): Incident[] => [],
   'GET /api/me/life-events': (): LifeEventOption[] => [],
   'GET /api/me/desk-thread': (c: PendingCtx): DeskThread => ({ employeeId: c.employee!.id, messages: [], waitingOn: null, unread: 0 }),
 } as const;
@@ -705,10 +701,6 @@ export const PENDING_GET_NEEDS: Record<PendingGetKey, { who: 'desk' | 'employee'
   'GET /api/payroll/:month': { who: 'desk' },
   'GET /api/payroll/year/:year': { who: 'desk' },
   'GET /api/me/statement': { who: 'employee', employee: 'caller' },
-  'GET /api/desk-users': { who: 'desk' },
-  'GET /api/reception/plate': { who: 'desk' },
-  'GET /api/reception/today': { who: 'desk' },
-  'GET /api/reception/incidents': { who: 'desk' },
   'GET /api/me/life-events': { who: 'employee', employee: 'caller' },
   'GET /api/me/desk-thread': { who: 'employee', employee: 'caller' },
 };

@@ -1,0 +1,34 @@
+/** P8: the desk menu per role and the reception list filter. */
+import { describe, expect, it } from 'vitest';
+import { ROLE_ACCESS, type ReceptionRow } from '@pareto/parking/contract';
+import { areaOfPath } from '../src/lib/roles.js';
+import { filterRows } from '../src/screens/Reception.js';
+
+describe('menu per role', () => {
+  const sees = (role: keyof typeof ROLE_ACCESS, path: string) => ROLE_ACCESS[role].see.includes(areaOfPath(path));
+  it('reception sees only Reception', () => {
+    for (const p of ['inbox', 'requests', 'rounds', 'occupancy', 'insights', 'modal-split', 'offers', 'setup', 'employees', 'crews', 'finance', 'company', 'onboarding', 'users', 'people']) expect(sees('reception', p), p).toBe(false);
+    expect(sees('reception', 'reception')).toBe(true);
+  });
+  it('HR and finance see their screens; the mobility manager sees all', () => {
+    expect(sees('hr', 'employees')).toBe(true);
+    expect(sees('hr', 'inbox')).toBe(false);
+    expect(sees('finance', 'modal-split')).toBe(true);
+    expect(sees('finance', 'employees')).toBe(false);
+    for (const p of ['inbox', 'reception', 'users', 'company']) expect(sees('mobilityManager', p)).toBe(true);
+  });
+});
+
+describe('reception list filter', () => {
+  const rows: ReceptionRow[] = [
+    { plate: 'VD 482 117', name: 'Ines Bovet', why: 'permit', space: '105' },
+    { plate: null, name: 'J. Weber', why: 'visitor', hostName: 'Léa Favre', from: '10:00', to: '12:00' },
+    { plate: 'VD 467 139', name: 'Daniel Morel', why: 'booking' },
+  ];
+  it('filters by kind and by plate or name, spaces ignored', () => {
+    expect(filterRows(rows, 'visitor', '').map((r) => r.name)).toEqual(['J. Weber']);
+    expect(filterRows(rows, 'all', 'vd482').map((r) => r.name)).toEqual(['Ines Bovet']);
+    expect(filterRows(rows, 'all', 'favre').map((r) => r.name)).toEqual(['J. Weber']);
+    expect(filterRows(rows, 'booking', 'ines')).toEqual([]);
+  });
+});

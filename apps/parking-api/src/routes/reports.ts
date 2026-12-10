@@ -21,7 +21,7 @@ type GateRowTimed = GateRow & { arrival: string | null; leaves: string | null };
  * Who may park on a day (A7 gate list). One row per person, plate and slot: a second booking of
  * the same person for the same slot (B11-01, duplicate rows) is not listed twice.
  */
-function gate(svc: Service, carParkId: string, date: string): GateRowTimed[] {
+export function gate(svc: Service, carParkId: string, date: string): GateRowTimed[] {
   // A permit released for its whole day is off the list (a partial release keeps the holder for the rest, T6).
   const full = fullSlot(svc.config);
   const releasedGrants = new Set(svc.db.all('releases').filter((r) => r.date === date && r.carParkId === carParkId && !r.undoneAt && slotWithin(svc.config, { slotId: full.id }, r)).map((r) => r.grantId));
