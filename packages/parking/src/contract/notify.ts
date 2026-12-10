@@ -55,6 +55,16 @@ export interface News {
   emailRoundId?: string;
   /** Mailed even when the person chose a digest (a result, an offered space waiting on an answer). */
   urgent?: boolean;
+  /** B4: signed by the desk or by Pendular; absent = by kind (`senderOf`). */
+  from?: Notification['from'];
+}
+
+/** Kinds of news a desk user makes; every other kind is the tool's own (signed Pendular). */
+const DESK_KINDS = new Set<NotificationKind>(['deskMessage', 'deskAction', 'campaign', 'reminder', 'decision']);
+
+/** B4 (Y2): who signs a piece of news: the mobility desk, or Pendular when nobody at the desk did anything. */
+export function senderOf(n: Pick<Notification, 'kind' | 'from'>): 'desk' | 'pendular' {
+  return n.from ?? (DESK_KINDS.has(n.kind) ? 'desk' : 'pendular');
 }
 
 export interface NotifyCtx {
@@ -95,6 +105,7 @@ export function notify(news: News, ctx: NotifyCtx): { notification: Notification
     ...(news.tripId ? { tripId: news.tripId } : {}),
     ...(news.claimId ? { claimId: news.claimId } : {}),
     ...(news.action ? { action: news.action } : {}),
+    ...(news.from ? { from: news.from } : {}),
     ...(mailNow ? { emailedAt: ctx.now } : {}),
   };
   const email = mailNow ? emailOf(notification, ctx.employee, ctx.emailId, ctx.now, news.emailRoundId ?? news.roundId) : null;
@@ -110,13 +121,14 @@ const FOOTER: Localized = {
   it: 'Riceve questa e-mail per le novità dell’ufficio mobilità. Lo cambi in Pendular, Impostazioni.',
 };
 const SIGN: Localized = { fr: 'Le bureau de la mobilité', en: 'The mobility desk', de: 'Das Mobilitätsbüro', it: 'L’ufficio mobilità' };
+const SIGN_TOOL: Localized = { fr: 'Pendular', en: 'Pendular', de: 'Pendular', it: 'Pendular' };
 
 /** The e-mail of one notification, in the person's language. */
 export function emailOf(n: Notification, e: Employee, id: string, at: IsoDateTime, roundId?: string): OutboxEmail {
   const lang = e.language;
   const lines = [fill(pick(HELLO, lang), { firstName: e.firstName }), '', pick(n.body, lang), ''];
   if (n.action) lines.push(`${pick(n.action.label, lang)}: ${pick(OPEN, lang)}`, '');
-  lines.push(pick(SIGN, lang), '', '—', pick(FOOTER, lang));
+  lines.push(pick(senderOf(n) === 'desk' ? SIGN : SIGN_TOOL, lang), '', '—', pick(FOOTER, lang));
   return { id, employeeId: e.id, to: e.email, lang, subject: pick(n.title, lang), body: lines.join('\n'), at, notificationId: n.id, ...(roundId ? { roundId } : {}) };
 }
 
@@ -203,7 +215,7 @@ export function decisionNews(r: ParkingRequest, offer: Offer | undefined, e: Pic
   const campaignMsg = round && r.roundId === round.id && d.by === 'system' ? round.campaign?.results?.[d.outcome] : undefined;
   const appealable = d.outcome !== 'granted' && !!offer && (offer.appeal?.allowed ?? ['yearlyPermit', 'monthlyPermit'].includes(offer.type));
   const action: Notification['action'] = appealable && round && !r.appeal ? { kind: 'appeal', requestId: r.id, label: APPEAL } : { kind: 'open', requestId: r.id, label: SEE };
-  const base = { employeeId: r.employeeId, kind: 'decision' as const, requestId: r.id, action, ...(round && r.roundId === round.id ? { roundId: round.id } : {}), urgent: !!campaignMsg };
+  const base = { employeeId: r.employeeId, kind: 'decision' as const, from: d.by === 'system' ? ('pendular' as const) : ('desk' as const), requestId: r.id, action, ...(round && r.roundId === round.id ? { roundId: round.id } : {}), urgent: !!campaignMsg };
   if (campaignMsg) {
     const until = appealUntilOf(round, offer, d.at.slice(0, 10));
     const place = r.placement?.rank;
