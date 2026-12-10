@@ -1,0 +1,13 @@
+# Product overview screenshots
+
+`screens.json` lists every screen of the product overview page (project files `docs/product/`):
+app (`desk` or `me`), demo user (`?as=`), hash route, viewport, and optional clicks or a field to fill.
+Entries with `"map": true` show a map and need the browser to reach the map tile server.
+
+```sh
+pnpm dev:parking   # in another terminal
+npx -y -p playwright@1.49.1 node scripts/product-screens/shoot.mjs --only desk-insights,emp-trip-results
+```
+
+Options: `--only a,b`, `--out dir` (default `scripts/product-screens/out`, not committed), `--scale 2`,
+`--desk URL`, `--me URL`.
