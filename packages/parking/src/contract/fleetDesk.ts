@@ -100,6 +100,16 @@ const shortName = (e: Pick<Employee, 'firstName' | 'lastName'> | undefined, id: 
 const hm = (t: IsoDateTime) => t.slice(11, 16);
 
 export function fleetDeskOps(s: FleetDeskStore) {
+  /** A new id no record uses yet (the store's counter may start below the demo file's ids). */
+  const fresh = (prefix: 'FV-' | 'FB-' | 'VB-' | 'DR-'): string => {
+    const taken = (id: string) =>
+      prefix === 'FV-' ? s.vehicles().some((x) => x.id === id) : prefix === 'FB-' ? s.bookings().some((x) => x.id === id) : prefix === 'VB-' ? s.blocks().some((x) => x.id === id) : s.damage().some((x) => x.id === id);
+    for (let i = 0; i < 100_000; i++) {
+      const id = s.newId(prefix);
+      if (!taken(id)) return id;
+    }
+    throw new Error(`No free ${prefix} id`);
+  };
   const policy = (): TravelPolicy => travelPolicyOf(s.config());
   const tz = () => s.config().timezone;
   const state = (): FleetState => ({ vehicles: s.vehicles().filter((v) => v.status === 'active'), bookings: s.bookings(), blocks: s.blocks(), policy: policy() });
@@ -168,8 +178,11 @@ export function fleetDeskOps(s: FleetDeskStore) {
 
   const calendar = (q: { siteId?: string; kind?: string; from?: IsoDate; to?: IsoDate }): FleetCalendar => {
     const p = policy();
+    const day = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+    if ((q.from && !day.test(q.from)) || (q.to && !day.test(q.to))) throw new FleetDeskError(400, 'badRequest', 'from and to are dates (YYYY-MM-DD)');
     const from = q.from ?? mondayOf(s.today());
     const to = q.to ?? addDays(from, 4);
+    if (addDays(from, 62) < to) throw new FleetDeskError(400, 'badRequest', 'Show at most 2 months');
     if (to < from) throw new FleetDeskError(400, 'badRequest', 'to must not be before from');
     const start = ms(localAt(from, '00:00', tz()));
     const end = ms(localAt(addDays(to, 1), '00:00', tz()));
@@ -201,7 +214,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const nowIso = s.now();
     const inAMinute = new Date(nowMs() + 60_000).toISOString();
     const freeNow = vs.filter((v) => isFree(v, { from: nowIso, to: inAMinute }, st)).length;
-    const off = vs.filter((v) => blocks.some((b) => b.vehicleId === v.id));
+    const off = vs.filter((v) => blockNow(v.id));
     const openDamage = s.damage().filter((d) => d.status === 'open' && ids.has(d.vehicleId)).length;
     const inspection = vs.filter(dueSoon).length;
     const late = s.bookings().filter((b) => ids.has(b.vehicleId) && isLate(b)).length;
@@ -218,7 +231,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
       rows,
       tiles: {
         freeNow: { free: freeNow, of: vs.length },
-        offService: { count: off.length, ...(off.length ? { text: off.map((v) => `${v.name} (${blocks.find((b) => b.vehicleId === v.id)!.reason})`).join(', ') } : {}) },
+        offService: { count: off.length, ...(off.length ? { text: off.map((v) => `${v.name} (${blockNow(v.id)!.reason})`).join(', ') } : {}) },
         bookings: { count: bookings.filter((b) => b.status !== 'noShow').length, movedByDesk: bookings.filter((b) => b.moved?.length).length },
         needsYou: { count: openDamage + inspection + late, damage: openDamage, inspectionDue: inspection, lateReturns: late },
         bookedPct: pct,
@@ -314,7 +327,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const p = vehicleProblem(b);
     if (p) throw new FleetDeskError(400, 'badRequest', p);
     const { odometerKm, ...rest } = b;
-    const v: FleetVehicle = { ...rest, id: s.newId('FV-'), odometerKm: odometerKm ?? 0, features: b.features ?? [], status: b.status ?? 'active' };
+    const v: FleetVehicle = { ...rest, id: fresh('FV-'), odometerKm: odometerKm ?? 0, features: b.features ?? [], status: b.status ?? 'active' };
     s.putVehicle(v);
     return v;
   };
@@ -325,6 +338,8 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const v: FleetVehicle = { ...old, ...b, id, odometerKm: b.odometerKm ?? old.odometerKm };
     if (v.categoryId !== old.categoryId && s.bookings().some((x) => x.vehicleId === id && x.status === 'confirmed' && x.categoryId === old.categoryId))
       throw new FleetDeskError(409, 'hasBookings', `${old.name} has bookings for its category: move them first`);
+    if (v.status !== 'active' && old.status === 'active' && s.bookings().some((x) => x.vehicleId === id && (x.status === 'confirmed' || x.status === 'out')))
+      throw new FleetDeskError(409, 'hasBookings', `${old.name} has bookings: take it off service until further notice first, which moves them`);
     s.putVehicle(v);
     return v;
   };
@@ -336,7 +351,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     vehicle(vehicleId);
     const p = damageProblem(b);
     if (p) throw new FleetDeskError(400, 'badRequest', p);
-    const d: DamageReport = { id: s.newId('DR-'), vehicleId, at: s.now(), description: b.description.trim(), photos: b.photos ?? [], severity: b.severity, status: 'open' };
+    const d: DamageReport = { id: fresh('DR-'), vehicleId, at: s.now(), description: b.description.trim(), photos: b.photos ?? [], severity: b.severity, status: 'open' };
     s.putDamage(d);
     return d;
   };
@@ -403,7 +418,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const b = checkBlock(body);
     if (b.damageId && !s.damage().some((d) => d.id === b.damageId)) throw new FleetDeskError(400, 'badRequest', `No damage report ${b.damageId}`);
     const block: VehicleBlock = {
-      id: s.newId('VB-'),
+      id: fresh('VB-'),
       vehicleId: b.vehicleId,
       from: b.from,
       to: b.to,
@@ -429,7 +444,11 @@ export function fleetDeskOps(s: FleetDeskStore) {
     if (old.status === 'applied') {
       if (b.vehicleId !== old.vehicleId || b.from !== old.from) throw new FleetDeskError(409, 'blockApplied', 'An applied block keeps its vehicle and start: change its end, or cancel it and make another');
       const next: VehicleBlock = { ...old, to: b.to, reason: b.reason, ...(b.note !== undefined ? { note: b.note } : {}) };
-      return apply(next, b.fixes, by);
+      const done = apply(next, b.fixes, by);
+      // Keep the record of how the first clashes were fixed, and when the block was first applied.
+      const kept: VehicleBlock = { ...done, fixes: [...(old.fixes ?? []), ...(done.fixes ?? []).filter((f) => !(old.fixes ?? []).some((o) => o.bookingId === f.bookingId))], ...(old.appliedAt ? { appliedAt: old.appliedAt } : {}) };
+      s.putBlock(kept);
+      return kept;
     }
     const next: VehicleBlock = { ...old, vehicleId: b.vehicleId, from: b.from, to: b.to, reason: b.reason, ...(b.note !== undefined ? { note: b.note } : {}), ...(b.damageId ? { damageId: b.damageId } : {}) };
     const out = b.apply ? apply(next, b.fixes, by) : (s.putBlock(next), next);
@@ -469,7 +488,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     } else v = assignVehicle(cat.id, w, st, { siteId: e.siteId });
     if (!v) throw new FleetDeskError(409, 'noneFree', `No ${cat.id} free then`);
     const b: FleetBooking = {
-      id: s.newId('FB-'),
+      id: fresh('FB-'),
       categoryId: cat.id,
       vehicleId: v.id,
       employeeId: e.id,
@@ -513,7 +532,15 @@ export function fleetDeskOps(s: FleetDeskStore) {
     };
     s.putBooking(next);
     const changed = moved || w.from !== old.from || w.to !== old.to;
-    if (changed && body?.notify !== false) tellMoved(next, v);
+    if (changed && body?.notify !== false) {
+      if (moved) tellMoved(next, v);
+      else
+        say(
+          next,
+          L('Your pool vehicle booking changed', 'Votre réservation de véhicule a changé', 'Ihre Fahrzeugbuchung wurde geändert', 'La vostra prenotazione del veicolo è cambiata'),
+          L(`${v.name}: now ${when(next)}.`, `${v.name} : maintenant ${when(next)}.`, `${v.name}: neu ${when(next)}.`, `${v.name}: ora ${when(next)}.`),
+        );
+    }
     return next;
   };
 

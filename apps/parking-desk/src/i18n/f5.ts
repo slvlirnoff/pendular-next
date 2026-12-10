@@ -87,7 +87,7 @@ export const F5: Dicts = {
     "d.fl.blockStatus.applied": "Applied",
     "d.fl.blockStatus.ended": "Ended",
     "d.fl.blockStatus.cancelled": "Cancelled",
-    "d.fl.endNow": "Back in service now",
+    "d.fl.endNow": "Back in service",
     "d.fl.cancelBlock": "Cancel",
     "d.fl.lastTrips": "Last trips",
     "d.fl.toCol": "To",

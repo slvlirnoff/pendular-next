@@ -112,5 +112,18 @@ describe.each([
     expect(after.body.find((b: any) => b.id === d.body.blockId).status).toBe('cancelled');
     const nd = await call('/api/fleet/vehicles/FV-11/damage', 'desk-mobility', 'POST', { description: 'Loose mudguard', severity: 'minor' });
     expect(nd.body.status).toBe('open');
+    // New ids never take a demo record's (the store's counters start below the fleet file's ids).
+    expect(nd.body.id).not.toBe('DR-0001');
+    const corolla = await call('/api/fleet/vehicles/FV-05');
+    expect(corolla.body.blocks.map((b: any) => b.id)).toContain('VB-0001');
+    expect(corolla.body.damage.map((x: any) => x.id)).toContain('DR-0001');
+  });
+
+  it('refuses to retire a vehicle that still has bookings, and a bad week', async () => {
+    const call = make();
+    const v = (await call('/api/fleet/vehicles/FV-01')).body.vehicle;
+    const { id: _i, ...body } = v;
+    expect((await call('/api/fleet/vehicles/FV-01', 'desk-mobility', 'PUT', { ...body, status: 'retired' })).status).toBe(409);
+    expect((await call('/api/fleet/calendar?from=2026-13-40')).status).toBe(400);
   });
 });

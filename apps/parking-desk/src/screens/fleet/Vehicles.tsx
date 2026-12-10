@@ -99,7 +99,7 @@ function VehicleScreen({ id }: { id: string }) {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(260px, 320px)', gap: 16, alignItems: 'start', marginTop: 12 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-              {blocking ? <TakeOff d={d} damageId={blocking.damageId} onDone={() => setBlocking(null)} /> : null}
+              {blocking ? <TakeOff key={blocking.damageId ?? 'new'} d={d} damageId={blocking.damageId} onDone={() => setBlocking(null)} /> : null}
               <Upcoming d={d} />
               <Blocks d={d} canWrite={canWrite} />
               <LastTrips d={d} />
@@ -187,7 +187,7 @@ function Blocks({ d, canWrite }: { d: VehicleDetail; canWrite: boolean }) {
               <td>
                 {canWrite && (b.status === 'applied' || b.status === 'draft') ? (
                   <button type="button" className="pd-btn" onClick={() => void end(b)}>
-                    {b.status === 'applied' && b.from.slice(0, 10) <= formatToday() ? t('d.fl.endNow') : t('d.fl.cancelBlock')}
+                    {b.status === 'applied' ? t('d.fl.endNow') : t('d.fl.cancelBlock')}
                   </button>
                 ) : null}
               </td>
@@ -266,13 +266,15 @@ function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean;
   const [text, setText] = useState('');
   const [severity, setSeverity] = useState<DamageReport['severity']>('minor');
   const [error, setError] = useState<string | null>(null);
-  const run = async (f: () => Promise<unknown>) => {
+  const run = async (f: () => Promise<unknown>): Promise<boolean> => {
     setError(null);
     try {
       await f();
       refresh();
+      return true;
     } catch (e) {
       setError(errorText(e));
+      return false;
     }
   };
   return (
@@ -310,7 +312,7 @@ function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean;
           style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--border)', paddingTop: 8 }}
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => client.call('POST /api/fleet/vehicles/:id/damage', { params: { id: d.vehicle.id }, body: { description: text, severity } })).then(() => setText(''));
+            void run(() => client.call('POST /api/fleet/vehicles/:id/damage', { params: { id: d.vehicle.id }, body: { description: text, severity } })).then((ok) => ok && setText(''));
           }}
         >
           <input className="dk-input" required value={text} aria-label={t('d.fl.newDamage')} placeholder={t('d.fl.newDamage')} onChange={(e) => setText(e.target.value)} />
