@@ -81,7 +81,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
 
 const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'travelRefund', 'rentedSpaces'];
 
-function insightsInput(svc: Service): InsightsInput {
+export function insightsInput(svc: Service): InsightsInput {
   return {
     config: svc.config,
     employees: svc.db.all('employees'),
@@ -92,6 +92,7 @@ function insightsInput(svc: Service): InsightsInput {
     offers: svc.db.all('offers'),
     bookings: svc.db.all('bookings'),
     releases: svc.db.all('releases'),
+    requests: svc.db.all('requests'),
     today: svc.today(),
   };
 }
