@@ -120,7 +120,10 @@ import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
 import { scope3Cat6Workbook } from '../report/fleetWorkbook.js';
-import { fleetReportOf, scope3Cat6Of, type FleetReportStore } from './fleetReport.js';
+import { climateWorkbook } from '../report/climateWorkbook.js';
+import { fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from './fleetReport.js';
+import { financeByCostCentre } from './financeCostCentres.js';
+import { climateOf, climateYear, travelFootprints } from './climate.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
@@ -339,6 +342,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     offers: company.offers,
     bookings: state.bookings,
     releases: state.releases,
+    requests: state.requests,
     today: today(),
   });
 
@@ -815,6 +819,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     today,
     now: () => now,
     isWorkingDay: (d) => cal().isWorkingDay(d),
+    blocks: () => fleet.blocks,
   };
   const fleetRun = <T,>(f: () => T): T => {
     try {
@@ -1684,7 +1689,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/exports/scope3-cat6.xlsx': (c) => {
       deskOrThrow(c, false);
       const x = fleetRun(() => scope3Cat6Of(fleetReportStore, { year: c.query.get('year') }));
-      return scope3Cat6Workbook(x.foot, x.lines, { year: x.year, generatedAt: now, company: company.company.name, policy: x.policy, siteName: x.siteName });
+      return scope3Cat6Workbook(viewerOf(c) ? withoutPeople(x.foot) : x.foot, x.lines, { year: x.year, generatedAt: now, company: company.company.name, policy: x.policy, siteName: x.siteName });
     },
     'GET /api/fleet/calendar': (c) => {
       deskOrThrow(c, false);
@@ -1798,12 +1803,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const month = c.query.get('month') ?? today().slice(0, 7);
       const lines = financeLines(month);
       const net = lines.reduce((a, l) => a + l.month, 0);
-      const ccs = [...new Set(employees.map((e) => e.costCentre))].sort();
-      const byCc = ccs.map((cc) => {
-        const ids = new Set(employees.filter((e) => e.costCentre === cc).map((e) => e.id));
-        const m = state.grants.filter((g) => ids.has(g.employeeId) && g.kind === 'permit').reduce((a, g) => a + (g.priceChf ?? 0), 0) - state.grants.filter((g) => ids.has(g.employeeId) && g.offerId === idOf('ptSubsidy')).reduce((a, g) => a + (g.subsidyChf ?? 0) / 12, 0);
-        return { costCentre: cc, month: Math.round(m), yearToDate: Math.round(m * 11.2) };
-      });
+      // G7: parking net, pool vehicles and travel claims per cost centre, from the same ledger as the API.
+      const ctx = occCtx();
+      const ledgerMonths = Array.from({ length: Number(month.slice(5, 7)) }, (_, i) => `${month.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`);
+      const cc = financeByCostCentre(new Map(ledgerMonths.map((m) => [m, ledgerForMonth(m, ctx, employees)])), month, modulesOf(config()).fleet ? fleetReportStore : null);
       const kinds: [string, (g: Grant) => boolean][] = [
         ['Yearly permit (car)', (g) => g.kind === 'permit'],
         ['PT subsidy', (g) => g.offerId === idOf('ptSubsidy')],
@@ -1816,7 +1819,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         month,
         lines,
         net: { month: net, yearToDate: Math.round(net * 11.2) },
-        byCostCentre: byCc,
+        ...cc,
         byMonth: Array.from({ length: 12 }, (_, i) => {
           const m = `${month.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`;
           const ls = financeLines(m);
@@ -1916,6 +1919,24 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return scope3Workbook(data, { generatedAt: now });
     },
     'GET /api/exports/report.pdf': () => {
+      throw new HttpError(501, 'notInMock', 'The PDF report is made by the parking API: turn mock mode off (?mock=0).');
+    },
+    // G1-G3: the climate report (cat. 6 + 7, pool vehicles as Scope 1/2).
+    'GET /api/reports/climate': (c) => {
+      deskOrThrow(c, false);
+      return fleetRun(() => climateOf(insightsInput(), fleetReportStore, { year: c.query.get('year'), siteId: c.query.get('siteId'), department: c.query.get('department') }));
+    },
+    'GET /api/exports/climate.xlsx': (c) => {
+      deskOrThrow(c, false);
+      const siteId = c.query.get('siteId') || undefined;
+      const year = fleetRun(() => climateYear({ year: c.query.get('year') }, today()));
+      const v = fleetRun(() => climateOf(insightsInput(), fleetReportStore, { year, siteId: siteId ?? null }));
+      const data = buildReportData({ insights: insightsInput(), company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools, year, today: today(), parking: null, ...(siteId ? { siteId } : {}) });
+      const foot = travelFootprints(fleetReportStore, year, siteId ? { siteId } : {});
+      // Q4: the viewer role reads the report without people: no employee id on the trip lines.
+      return climateWorkbook(data, v, viewerOf(c) ? withoutPeople(foot) : foot, { generatedAt: now });
+    },
+    'GET /api/exports/parking-costs.pdf': () => {
       throw new HttpError(501, 'notInMock', 'The PDF report is made by the parking API: turn mock mode off (?mock=0).');
     },
 
@@ -2834,6 +2855,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
 
   // Pending routes: GETs answer the empty view of PENDING_GETS (D0), writes 501 naming the task.
   /** `write`: true = any write (read-only users refused); an area = the role must write that area (as the API's deskWrite). */
+  const viewerOf = (c: Ctx) => company.deskUsers.find((u) => u.id === c.user)?.role === 'viewer';
   const deskOrThrow = (c: Ctx, write: boolean | DeskArea) => {
     const d = company.deskUsers.find((u) => u.id === c.user);
     if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');

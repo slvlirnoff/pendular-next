@@ -10,6 +10,7 @@
 import type { ModalSplitView, SplitPart } from '../contract/dto.js';
 import type { DayPart, EmployeeId, Grant, IsoDate, MainMode, SurveyAnswer, SurveyLever, Weekday } from '../types.js';
 import { pct, round } from './geo.js';
+import { addDays } from '../engine/dates.js';
 import { modelledMode, parkRailUseful, type Allocated, type Context, type Person } from './people.js';
 
 export const ALLOCATED_ORDER: Allocated[] = ['permit', 'carpoolPermit', 'ptSubsidy', 'bikeSubsidy', 'budget', 'none'];
@@ -140,6 +141,107 @@ function observed(ctx: Context, people: Person[]): ModalSplitView['observed'] {
   };
 }
 
+/** G2: labels of the observed split: the survey's modes the grants can tell, and days nobody can. */
+export const OBSERVED_ORDER = ['carAlone', 'carpool', 'pt', 'bike', 'unknown'] as const;
+export type ObservedLabel = (typeof OBSERVED_ORDER)[number];
+
+/**
+ * G2: observed from grants (Cyprien, 10 Dec 2026), one label per person and working day of the
+ * year up to today (else the booking dates): a permit not fully released or a granted day booking
+ * = carAlone; a carpool permit or passenger grant not released = carpool; a PT subsidy = pt; a bike
+ * subsidy = bike; anything else (a released permit day, a mobility budget, nothing) = unknown. A
+ * subsidy says a pass or bike was paid for, not each trip: "from benefits held". Each person counts
+ * once, split by the share of their days, like the declared row.
+ */
+export function observedFromGrants(ctx: Context, people: Person[]): { parts: SplitPart[]; from: IsoDate; to: IsoDate; days: number } | undefined {
+  const { bookings, releases, grants, offers } = ctx.input;
+  const today = ctx.input.today;
+  let dates: IsoDate[];
+  if (today) {
+    dates = [];
+    for (let d = `${today.slice(0, 4)}-01-01`; d <= today; d = addDays(d, 1)) {
+      const w = new Date(`${d}T12:00:00Z`).getUTCDay();
+      if (w !== 0 && w !== 6) dates.push(d);
+    }
+  } else dates = [...new Set((bookings ?? []).map((b) => b.date))].sort();
+  if (!dates.length) return undefined;
+  const ids = new Set(people.map((p) => p.employee.id));
+  const offerType = new Map((offers ?? []).map((o) => [o.id, o.type]));
+  type Kind = 'permit' | 'carpool' | 'pt' | 'bike' | null;
+  const kindOf = (g: Grant): Kind => {
+    if (g.kind === 'permit') return 'permit';
+    if (g.kind === 'carpoolPermit') return 'carpool';
+    if (g.kind !== 'subsidy') return null;
+    const t = offerType.get(g.offerId);
+    if (t === 'ptSubsidy' || (!t && /^pt[-_]|[-_]pt$|^pt$/i.test(g.offerId))) return 'pt';
+    if (t === 'bikeSubsidy' || (!t && /bike/i.test(g.offerId))) return 'bike';
+    return null;
+  };
+  const held = new Map<EmployeeId, { g: Grant; k: Exclude<Kind, null> }[]>();
+  for (const g of grants) {
+    if (!ids.has(g.employeeId)) continue;
+    const k = kindOf(g);
+    if (!k) continue;
+    const end = g.endedOn ?? g.to;
+    if (end < g.from || end < dates[0]! || g.from > dates[dates.length - 1]!) continue;
+    held.set(g.employeeId, [...(held.get(g.employeeId) ?? []), { g, k }]);
+  }
+  const releasedParts = new Map<string, Set<DayPart>>();
+  for (const r of releases ?? []) {
+    if (r.undoneAt || !ids.has(r.employeeId)) continue;
+    const k = `${r.employeeId}|${r.date}`;
+    releasedParts.set(k, (releasedParts.get(k) ?? new Set()).add(r.part));
+  }
+  const fullyReleased = (g: Grant, d: IsoDate) => {
+    const rp = releasedParts.get(`${g.employeeId}|${d}`);
+    if (!rp) return false;
+    if (rp.has('full')) return true;
+    const covers = g.part && g.part !== 'full' ? [g.part] : ['am', 'pm'];
+    return covers.every((x) => rp.has(x as DayPart));
+  };
+  const booked = new Set<string>();
+  for (const b of bookings ?? []) if (b.status === 'granted' && !b.visitor && ids.has(b.employeeId)) booked.add(`${b.employeeId}|${b.date}`);
+  const wd: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const out = new Map<ObservedLabel, number>();
+  for (const p of people) {
+    const id = p.employee.id;
+    const emp = p.employee.employment;
+    const mine = held.get(id) ?? [];
+    const per = new Map<ObservedLabel, number>();
+    let n = 0;
+    for (const d of dates) {
+      if (!p.employee.workPattern.weekdays.includes(wd[new Date(`${d}T12:00:00Z`).getUTCDay()]!)) continue;
+      if ((emp?.from && d < emp.from) || (emp?.to && d > emp.to)) continue;
+      n++;
+      const valid = mine.filter(({ g }) => g.from <= d && d <= (g.endedOn ?? g.to));
+      const on = (k: string) => valid.some((x) => x.k === k && !fullyReleased(x.g, d));
+      const label: ObservedLabel = on('carpool') ? 'carpool' : on('permit') || booked.has(`${id}|${d}`) ? 'carAlone' : valid.some((x) => x.k === 'pt') ? 'pt' : valid.some((x) => x.k === 'bike') ? 'bike' : 'unknown';
+      add(per, label, 1);
+    }
+    if (!n) continue;
+    for (const [k, v] of per) add(out, k, v / n);
+  }
+  return { parts: parts(out, [...OBSERVED_ORDER], 1), from: dates[0]!, to: dates[dates.length - 1]!, days: dates.length };
+}
+
+/** G2: the usual mode people stated outside the survey: on their latest request that says one. */
+export function reportedSplit(ctx: Context, people: Person[]): { parts: SplitPart[]; pct: number } | undefined {
+  const reqs = ctx.input.requests;
+  if (!reqs?.length) return undefined;
+  const ids = new Set(people.map((p) => p.employee.id));
+  const latest = new Map<EmployeeId, { at: string; mode: MainMode }>();
+  for (const r of reqs) {
+    const m = r.declared?.usualMode;
+    if (!m || m === 'off' || !ids.has(r.employeeId)) continue;
+    const cur = latest.get(r.employeeId);
+    if (!cur || r.createdAt > cur.at) latest.set(r.employeeId, { at: r.createdAt, mode: m });
+  }
+  if (!latest.size) return undefined;
+  const counts = new Map<MainMode, number>();
+  for (const x of latest.values()) add(counts, x.mode, 1);
+  return { parts: parts(counts, MODE_ORDER), pct: pct(latest.size, people.length) };
+}
+
 export function modalSplitView(ctx: Context, filter: { siteId?: string; department?: string }, crewMembers: Set<EmployeeId>): ModalSplitView & { declaredExtrapolated: SplitPart[]; coverage: { surveyedPct: number; extrapolatedPct: number; modelledPct: number } } {
   const site = filter.siteId && filter.siteId !== 'all' ? filter.siteId : undefined;
   const dept = filter.department && filter.department !== 'all' ? filter.department : undefined;
@@ -230,6 +332,8 @@ export function modalSplitView(ctx: Context, filter: { siteId?: string; departme
 
   const total = people.length || 1;
   const obs = observed(ctx, people);
+  const obsSplit = observedFromGrants(ctx, people);
+  const rep = reportedSplit(ctx, people);
   return {
     siteId: site ?? 'all',
     department: dept ?? 'all',
@@ -238,6 +342,8 @@ export function modalSplitView(ctx: Context, filter: { siteId?: string; departme
     modelled: parts(modelled, MODE_ORDER),
     declared: parts(declared, MODE_ORDER, 1),
     ...(obs ? { observed: obs } : {}),
+    ...(obsSplit ? { observedSplit: obsSplit.parts, observedDays: { from: obsSplit.from, to: obsSplit.to, days: obsSplit.days } } : {}),
+    ...(rep ? { reported: rep.parts, reportedPct: rep.pct } : {}),
     gap: {
       count: n,
       employeeIds: ctx.ids && n >= ctx.minGroup ? gapPeople.map((p) => p.employee.id) : [],
