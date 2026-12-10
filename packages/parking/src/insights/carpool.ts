@@ -62,11 +62,85 @@ export function pickUp(a: { route: [number, number][]; km: number; minutes: numb
   return { min: ((2 * km * roadFactor) / speed) * 60, along };
 }
 
-export function carpoolCrews(ctx: Context): Crew[] {
+/**
+ * Homes by grid cell (perf D, 10 Dec): a driver is compared only with colleagues whose home lies
+ * in a cell near their route, not with every colleague of the site. The radius is the farthest a
+ * pick-up can be from the route within the driver's detour limit, plus margins, so the crews are
+ * exactly those of the full comparison (a test checks it).
+ */
+const CELL_KM = 1;
+const KM_PER_DEG_LAT = 111.2;
+function cellGrid(list: Candidate[]) {
+  const lat0 = list.length ? list.reduce((a, x) => a + x.home.lat, 0) / list.length : 46.5;
+  const kmLon = KM_PER_DEG_LAT * Math.cos((lat0 * Math.PI) / 180);
+  const at = (p: LatLon): [number, number] => [Math.floor((p.lon * kmLon) / CELL_KM), Math.floor((p.lat * KM_PER_DEG_LAT) / CELL_KM)];
+  const cells = new Map<string, Candidate[]>();
+  for (const x of list) {
+    const [i, j] = at(x.home);
+    const k = `${i},${j}`;
+    const xs = cells.get(k);
+    if (xs) xs.push(x);
+    else cells.set(k, [x]);
+  }
+  /** Candidates whose home may lie within `km` of the route. */
+  const near = (route: [number, number][], km: number): Set<Candidate> => {
+    const out = new Set<Candidate>();
+    // Points every half cell along the route: a home near the route is near one of them.
+    const pts: LatLon[] = [];
+    for (let i = 0; i < route.length; i++) {
+      const b = { lon: route[i]![0], lat: route[i]![1] };
+      if (i > 0) {
+        const a = { lon: route[i - 1]![0], lat: route[i - 1]![1] };
+        const steps = Math.ceil(haversineKm(a, b) / (CELL_KM / 2));
+        for (let k = 1; k < steps; k++) pts.push({ lat: a.lat + ((b.lat - a.lat) * k) / steps, lon: a.lon + ((b.lon - a.lon) * k) / steps });
+      }
+      pts.push(b);
+    }
+    const r = km * 1.05 + CELL_KM / 4 + 0.5;
+    const n = Math.ceil(r / CELL_KM);
+    const seen = new Set<string>();
+    for (const p of pts) {
+      const [ci, cj] = at(p);
+      for (let di = -n; di <= n; di++)
+        for (let dj = -n; dj <= n; dj++) {
+          const k = `${ci + di},${cj + dj}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          for (const x of cells.get(k) ?? []) out.add(x);
+        }
+    }
+    return out;
+  };
+  return { near };
+}
+
+/** The crews of the last few inputs (perf A): the same people, homes, routes and settings give the same crews. */
+const crewMemo = new Map<string, Crew[]>();
+
+export function carpoolCrews(ctx: Context, opts: { exhaustive?: boolean } = {}): Crew[] {
+  const all = candidates(ctx);
+  const c0 = ctx.config.carpool;
+  const o0 = ctx.opts;
+  const partnersKey = ctx.people.filter((p) => p.employee.declared.carpoolPartnerIds?.length).map((p) => `${p.employee.id}>${p.employee.declared.carpoolPartnerIds!.join('+')}`).join(';');
+  const key = opts.exhaustive
+    ? null
+    : JSON.stringify([c0, o0.roadFactor, o0.carpoolDetourKmh, partnersKey]) +
+      all.map((x) => `${x.p.employee.id}|${x.p.employee.siteId}|${x.home.lat},${x.home.lon}|${x.km}|${x.minutes}|${x.start}|${x.route.length}|${x.route[0]}|${x.route[x.route.length - 1]}`).join(';');
+  const hit = key !== null ? crewMemo.get(key) : undefined;
+  if (hit) return hit;
+  const crews = computeCrews(ctx, all, !opts.exhaustive);
+  if (key !== null) {
+    if (crewMemo.size >= 4) crewMemo.delete(crewMemo.keys().next().value!);
+    crewMemo.set(key, crews);
+  }
+  return crews;
+}
+
+function computeCrews(ctx: Context, all: Candidate[], useGrid: boolean): Crew[] {
   const c = { ...ctx.config.carpool, crewMax: ctx.config.carpool.crewMax ?? 4 };
   const o = ctx.opts;
   const bySite = new Map<SiteId, Candidate[]>();
-  for (const x of candidates(ctx)) bySite.set(x.p.employee.siteId, [...(bySite.get(x.p.employee.siteId) ?? []), x]);
+  for (const x of all) bySite.set(x.p.employee.siteId, [...(bySite.get(x.p.employee.siteId) ?? []), x]);
   // Declared partners, both ways: a declaration by either side links them.
   const partners = new Map<EmployeeId, Set<EmployeeId>>();
   const link = (a: EmployeeId, b: EmployeeId) => partners.set(a, (partners.get(a) ?? new Set()).add(b));
@@ -79,10 +153,15 @@ export function carpoolCrews(ctx: Context): Crew[] {
     // Farthest drivers first: they pass the most homes on the way in.
     const sorted = [...list].sort((a, b) => b.km - a.km || a.p.employee.id.localeCompare(b.p.employee.id));
     const taken = new Set<EmployeeId>();
+    const grid = useGrid ? cellGrid(sorted) : null;
     for (const host of sorted) {
       if (taken.has(host.p.employee.id)) continue;
       const limit = Math.max(c.maxDetourMin, (host.minutes * c.maxDetourPct) / 100);
-      const options = sorted
+      // The farthest from the route a pick-up within the limit can live (pickUp's formula turned round).
+      const speed = host.minutes > 0 && host.km > 0 ? (host.km / host.minutes) * 60 : o.carpoolDetourKmh;
+      const reach = (limit * speed) / (120 * o.roadFactor);
+      const pool = grid ? grid.near(host.route, reach) : null;
+      const options = (pool ? sorted.filter((b) => pool.has(b)) : sorted)
         .filter((b) => b !== host && !taken.has(b.p.employee.id) && Math.abs(b.start - host.start) <= c.arrivalWindowMin)
         // People with declared partners ride with them, not in someone else's crew.
         .filter((b) => !partners.has(b.p.employee.id))

@@ -773,9 +773,13 @@ export function claimOps(s: ClaimStore) {
       };
     },
 
-    /** GET /api/travel/claims?month=&status=&employeeId=. `month` filters on the trip's month. */
+    /** GET /api/travel/claims?month=&status=&employeeId=. `month` filters on the trip's month.
+     *  Without a month or an employee it lists the current month (the full history grows every
+     *  year); `month=all` lists every claim. */
     list(q: { month?: string | null; status?: string | null; employeeId?: string | null }): ClaimList {
       const ms = months();
+      if (q.month === 'all') q = { ...q, month: null };
+      else if (!q.month && !q.employeeId) q = { ...q, month: monthOf(s.today()) };
       const rows = s
         .claims()
         .filter((c) => c.status !== 'draft')
@@ -805,12 +809,16 @@ export function claimOps(s: ClaimStore) {
       const today = s.today();
       const ctx = desk();
       const all = s.trips().filter((t) => t.status !== 'draft' && (!q.employeeId || t.employeeId === q.employeeId));
-      const inView = (t: BusinessTrip, r: TripListRow, v: TripListView): boolean =>
-        v === 'todo' ? r.needsYou : v === 'upcoming' ? t.date >= today && t.status === 'planned' && t.approval !== 'refused' : t.date.slice(0, 7) === m && (v === 'all' || t.date < today);
-      const rows = all.map((t) => ({ t, r: ctx.row(t) }));
+      // Perf G: the views and counts read only the trip and its sent claims (row().needsYou, without
+      // building a row), so only the rows shown are built, not one per trip of every year.
+      const sent = new Set<string>();
+      for (const c of s.claims()) if (c.tripId && c.status === 'sent') sent.add(c.tripId);
+      const needsYou = (t: BusinessTrip) => (t.approval === 'pending' && t.status !== 'cancelled') || sent.has(t.id);
+      const inView = (t: BusinessTrip, v: TripListView): boolean =>
+        v === 'todo' ? needsYou(t) : v === 'upcoming' ? t.date >= today && t.status === 'planned' && t.approval !== 'refused' : t.date.slice(0, 7) === m && (v === 'all' || t.date < today);
       const counts = { todo: 0, upcoming: 0, travelled: 0, all: 0 } as Record<TripListView, number>;
-      for (const x of rows) for (const v of ['todo', 'upcoming', 'travelled', 'all'] as const) if (inView(x.t, x.r, v)) counts[v]++;
-      const shown = rows.filter((x) => inView(x.t, x.r, view)).map((x) => x.r);
+      for (const t of all) for (const v of ['todo', 'upcoming', 'travelled', 'all'] as const) if (inView(t, v)) counts[v]++;
+      const shown = all.filter((t) => inView(t, view)).map((t) => ctx.row(t));
       shown.sort((a, b) => (view === 'todo' || view === 'upcoming' ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)) || a.id.localeCompare(b.id));
       const pay = payMonthFor(today, s);
       const pm = payrollMonthOf(pay, { months: months(), config: s.config() });

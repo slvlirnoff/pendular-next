@@ -11,7 +11,7 @@ export function useNames(): Record<string, string> {
 }
 
 /**
- * Names and the departments of the whole staff list. The API serves at most 500 rows a page, so
+ * Names and the departments of the whole staff list. The API serves at most 2000 rows a page, so
  * every page is loaded: with one page, people after the 500th showed as bare ids (R4, B8-01).
  */
 export interface Staff {
@@ -32,7 +32,7 @@ function loadStaff(client: ReturnType<typeof useApi>['client'], key: string): Pr
   const rows = (async () => {
     const all: StaffRow[] = [];
     for (let page = 1; page < 100; page++) {
-      const r = await client.call('GET /api/employees', { query: { pageSize: 500, page } });
+      const r = await client.call('GET /api/employees', { query: { pageSize: 2000, page } });
       all.push(...r.rows);
       if (r.rows.length === 0 || all.length >= r.total) break;
     }

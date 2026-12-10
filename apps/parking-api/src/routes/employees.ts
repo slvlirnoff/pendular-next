@@ -154,11 +154,12 @@ export const employeeRoutes: Handlers = {
   'GET /api/employees': ({ svc, who, query: q }) => {
     svc.deskRead(who);
     const page = Math.max(1, Number(q.get('page') ?? 1) || 1);
-    const size = Math.min(500, Math.max(1, Number(q.get('pageSize') ?? 50) || 50));
+    // Perf H: up to 2000 a page, so the desk's staff list (names, departments) takes a few calls, not 24.
+    const size = Math.min(2000, Math.max(1, Number(q.get('pageSize') ?? 50) || 50));
     const text = (q.get('q') ?? '').toLowerCase();
     const ids = q.get('ids') ? new Set(q.get('ids')!.split(',')) : null;
     const today = svc.today();
-    const rows: EmployeeRow[] = svc.db
+    const matched = svc.db
       .all('employees')
       .filter((e) => (!q.get('siteId') || e.siteId === q.get('siteId')) && (!q.get('department') || e.department === q.get('department')))
       .filter((e) => !text || `${svc.nameOf(e)} ${e.id} ${e.home.town}`.toLowerCase().includes(text))
@@ -166,19 +167,19 @@ export const employeeRoutes: Handlers = {
       .filter((e) => !ids || ids.has(e.id))
       // T13: joining = first day still to come; leaving = a last day set (past ones included, the desk still sees them).
       .filter((e) => !q.get('employment') || (q.get('employment') === 'joining' ? !!e.employment?.from && e.employment.from > today : q.get('employment') === 'leaving' ? !!e.employment?.to : true))
-      .map((e) => {
-        const r = svc.commuteOf(e);
-        return { id: e.id, name: svc.nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: [...new Set(svc.activeGrants(e.id, today).map((g) => g.kind))], ...(e.employment ? { employment: e.employment } : {}), contact: contactOf(e) };
-      });
+      .map((e) => ({ e, r: svc.commuteOf(e) }));
     // Chip counts ignore the chip's own filter, so every chip shows what it would give.
     const bySegment: Record<Segment, number> = { goodPt: 0, cycling: 0, noAlternative: 0 };
     const byQuality: Record<GeocodeQuality, number> = { exact: 0, street: 0, locality: 0, failed: 0 };
-    for (const r of rows) {
-      if (r.segment && (!q.get('quality') || r.quality === q.get('quality'))) bySegment[r.segment]++;
-      if (!q.get('segment') || r.segment === q.get('segment')) byQuality[r.quality]++;
+    for (const { e, r } of matched) {
+      const segment = r?.segment ?? null;
+      if (segment && (!q.get('quality') || e.home.quality === q.get('quality'))) bySegment[segment]++;
+      if (!q.get('segment') || segment === q.get('segment')) byQuality[e.home.quality]++;
     }
-    const shown = rows.filter((r) => (!q.get('segment') || r.segment === q.get('segment')) && (!q.get('quality') || r.quality === q.get('quality')));
-    return { total: shown.length, page, pageSize: size, rows: shown.slice((page - 1) * size, page * size), bySegment, byQuality };
+    const shown = matched.filter(({ e, r }) => (!q.get('segment') || (r?.segment ?? null) === q.get('segment')) && (!q.get('quality') || e.home.quality === q.get('quality')));
+    // Perf H: the full row (grants held, contact) only for the page asked, not for every person on every page.
+    const rows: EmployeeRow[] = shown.slice((page - 1) * size, page * size).map(({ e, r }) => ({ id: e.id, name: svc.nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: [...new Set(svc.activeGrants(e.id, today).map((g) => g.kind))], ...(e.employment ? { employment: e.employment } : {}), contact: contactOf(e) }));
+    return { total: shown.length, page, pageSize: size, rows, bySegment, byQuality };
   },
   'GET /api/employees/:id': async ({ svc, who, params, save }) => {
     svc.selfOrDesk(who, params.id);

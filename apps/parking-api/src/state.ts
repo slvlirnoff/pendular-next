@@ -266,6 +266,20 @@ export class Db {
   private indexes = new Map<string, Map<string, unknown[]>>();
   /** Goes up on every write: lets callers cache what they compute from the state. */
   version = 0;
+  /** Perf F (10 Dec): goes up on each write to one collection, so a cache drops only when what it read changed. */
+  private versions = new Map<CollectionName, number>();
+  /** Goes up when meta (company, sites, configuration, clock) changes. */
+  metaVersion = 0;
+
+  /** A key that changes whenever one of these collections (or meta) changes: "m3|grants:12|bookings:40". */
+  versionKey(colls: readonly CollectionName[]): string {
+    return `m${this.metaVersion}|${colls.map((c) => `${c}:${this.versions.get(c) ?? 0}`).join('|')}`;
+  }
+
+  private bump(coll: CollectionName): void {
+    this.versions.set(coll, (this.versions.get(coll) ?? 0) + 1);
+    this.version++;
+  }
 
   constructor(snapshot: Snapshot) {
     this.meta = snapshot.meta;
@@ -295,7 +309,7 @@ export class Db {
     this.mark(coll, id, false);
     this.maps[coll].set(id, doc);
     this.dropIndexes(coll);
-    this.version++;
+    this.bump(coll);
     return doc;
   }
 
@@ -303,7 +317,7 @@ export class Db {
     this.mark(coll, id, true);
     this.maps[coll].delete(id);
     this.dropIndexes(coll);
-    this.version++;
+    this.bump(coll);
   }
 
   /** Ids written (put or removed) in a collection since the last commit. */
@@ -330,7 +344,9 @@ export class Db {
       if (d.before === undefined) this.maps[d.coll].delete(d.id);
       else (this.maps[d.coll] as Map<string, unknown>).set(d.id, d.before);
       this.dropIndexes(d.coll);
+      this.bump(d.coll);
     }
+    if (this.metaBefore) this.metaVersion++;
     if (this.metaBefore) this.meta = JSON.parse(this.metaBefore) as Meta;
     this.dirty.clear();
     this.metaDirty = false;
@@ -340,6 +356,7 @@ export class Db {
 
   touchMeta(): void {
     this.metaDirty = true;
+    this.metaVersion++;
     this.version++;
   }
 
@@ -425,6 +442,11 @@ export class Db {
 
   /** Forgets the writes once the store has them. */
   commit(): void {
+    // Meta is often changed in place: a write that changed it moves the meta version (perf F caches).
+    if (this.metaBefore !== null && JSON.stringify(this.meta) !== this.metaBefore) {
+      this.metaVersion++;
+      this.version++;
+    }
     this.dirty.clear();
     this.metaDirty = false;
     this.metaBefore = null;

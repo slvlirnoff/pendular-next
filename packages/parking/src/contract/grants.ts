@@ -242,8 +242,11 @@ export function grantPage(src: GrantSource, g: Grant): GrantPage {
   }
 
   // The grant before (a move's earlier segment, last year's) and after (the renewal or the next segment).
-  const before = src.grants.find((x) => x.replacedBy === g.id) ?? src.grants.find((x) => x.id !== g.id && renewalsOf(x, src.grants)[0]?.id === g.id);
-  const after = (g.replacedBy ? src.grants.find((x) => x.id === g.replacedBy) : undefined) ?? renewalsOf(g, src.grants)[0];
+  // Perf: a renewal is always the same person's, so only their grants are searched (the same
+  // answer, in the same order; was every grant times every grant).
+  const mine = src.grants.filter((x) => x.employeeId === g.employeeId);
+  const before = src.grants.find((x) => x.replacedBy === g.id) ?? mine.find((x) => x.id !== g.id && renewalsOf(x, mine)[0]?.id === g.id);
+  const after = (g.replacedBy ? src.grants.find((x) => x.id === g.replacedBy) : undefined) ?? renewalsOf(g, mine)[0];
   const crew = g.crewId ? src.crews?.find((c) => c.id === g.crewId) : undefined;
   const empName = (id: string) => nameOf(src.employees.find((x) => x.id === id), id);
   const decided = req?.history.filter((h) => h.kind === 'decided' || (h.kind === 'statusChanged' && h.status === 'granted')).pop();

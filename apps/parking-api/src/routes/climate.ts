@@ -20,14 +20,15 @@ function run<T>(f: () => T): T {
 export const climateRoutes: Handlers = {
   'GET /api/reports/climate': ({ svc, who, query }) => {
     svc.deskRead(who);
-    return run(() => climateOf(insightsInput(svc), reportStore(svc), { year: query.get('year'), siteId: query.get('siteId'), department: query.get('department') }));
+    const year = run(() => climateYear({ year: query.get('year') }, svc.today()));
+    return run(() => climateOf(insightsInput(svc, year), reportStore(svc), { year, siteId: query.get('siteId'), department: query.get('department') }));
   },
   'GET /api/exports/climate.xlsx': ({ svc, who, query }) => {
     svc.deskRead(who);
     const store = reportStore(svc);
     const siteId = query.get('siteId') || undefined;
     const year = run(() => climateYear({ year: query.get('year') }, svc.today()));
-    const v = run(() => climateOf(insightsInput(svc), store, { year, siteId: siteId ?? null }));
+    const v = run(() => climateOf(insightsInput(svc, year), store, { year, siteId: siteId ?? null }));
     const foot = travelFootprints(store, year, siteId ? { siteId } : {});
     // Q4: the viewer role reads the report without people: no employee id on the trip lines.
     const viewer = who.kind === 'desk' && who.user.role === 'viewer';
@@ -37,7 +38,7 @@ export const climateRoutes: Handlers = {
     svc.deskRead(who);
     const siteId = query.get('siteId') || undefined;
     const year = run(() => climateYear({ year: query.get('year') }, svc.today()));
-    const climate = run(() => climateOf(insightsInput(svc), reportStore(svc), { year, siteId: siteId ?? null }));
+    const climate = run(() => climateOf(insightsInput(svc, year), reportStore(svc), { year, siteId: siteId ?? null }));
     // Node only (pdfkit, fonts on disk): imported here so the app graph stays free of Node APIs.
     const { renderReportPdf } = await import('@pareto/parking/report/pdf');
     // H3: Prism's recorded field of each site in scope draws its access pages.

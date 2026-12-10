@@ -144,8 +144,8 @@ function RoundView({ id }: { id: string }) {
 function RoundBody({ round }: { round: Round }) {
   const { t, l, lang } = useI18n();
   const company = useCompany();
-  const { departments } = useStaff();
-  const names = useAllNames();
+  // Perf H: the one shared staff load (lib/data.ts), not a second pass over every page.
+  const { departments, names } = useStaff();
   const enums = useRuleEnums(company, departments);
   const readOnly = useReadOnly();
   const roWhy = useRoWhy();
@@ -746,32 +746,6 @@ function Overrides({ round, names, readOnly }: { round: Round; names: Record<str
       </table>
     </section>
   );
-}
-
-/**
- * Every employee's name (B3-03: some ranks showed ids). The list route answers 500 rows a page,
- * so this reads every page once.
- */
-function useAllNames(): Record<string, string> {
-  const { client, version } = useApi();
-  const [names, setNames] = useState<Record<string, string>>({});
-  useEffect(() => {
-    let live = true;
-    (async () => {
-      const out: Record<string, string> = {};
-      for (let page = 1; page < 50; page++) {
-        const res = await client.call('GET /api/employees', { query: { pageSize: 500, page } }).catch(() => null);
-        if (!res) break;
-        for (const r of res.rows) out[r.id] = r.name;
-        if (res.rows.length < res.pageSize || Object.keys(out).length >= res.total) break;
-      }
-      if (live) setNames(out);
-    })();
-    return () => {
-      live = false;
-    };
-  }, [client, version]);
-  return names;
 }
 
 type TFn = (k: string, v?: Record<string, string | number>) => string;

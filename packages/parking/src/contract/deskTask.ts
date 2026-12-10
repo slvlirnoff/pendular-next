@@ -13,7 +13,7 @@
 import type { Booking, CarpoolCrew, DeskAction, Grant, HomeAddress, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { INBOX_GROUPS } from '../types.js';
 import { appealOf } from '../config.js';
-import type { AskedSummary } from './dto.js';
+import type { AskedSummary, RequestRound } from './dto.js';
 import { quotaDaysRefusal } from './quota.js';
 import { QUOTA_INCREASE_ACTIONS, quotaIncreaseRefusal } from './quotaIncrease.js';
 
@@ -369,4 +369,10 @@ export function addressOfLabel(label: string | undefined): Pick<HomeAddress, 'ad
 export function dayList(dates: string[], lang: 'fr' | 'en' | 'de' | 'it'): string {
   const f = new Intl.DateTimeFormat(`${lang}-CH`, { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' });
   return dates.map((d) => (/^\d{4}-\d\d-\d\d$/.test(d) ? f.format(new Date(`${d}T12:00:00Z`)).replace(/,/g, '') : d)).join(', ');
+}
+
+/** A request's round as its page shows it (perf H): name, status, tier names and cut-offs. */
+export function requestRound(round: Round): RequestRound {
+  const cut = new Map((round.result?.tiers ?? []).map((t) => [t.tierId, t.cutOffRank ?? null]));
+  return { id: round.id, name: round.name, status: round.status, tiers: round.policy.tiers.map((t) => ({ id: t.id, name: t.name, cutOffRank: cut.get(t.id) ?? null })) };
 }

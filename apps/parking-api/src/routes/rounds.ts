@@ -34,6 +34,7 @@ export const roundRoutes: Handlers = {
         requests: svc.roundRequests(r).length,
         granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null,
         waitlisted: r.result ? stillWaiting(r.result.waitlist) : null,
+        policyId: r.policy.id,
       }));
   },
   'GET /api/rounds/:id': ({ svc, who, params }) => {
