@@ -122,7 +122,7 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
 
       // Both accepted: full names. Sophie is still invited and can confirm later.
       const now = (await call<MyCrew>('GET', '/api/me/carpool/crew', NINA)).body;
-      expect(now).toMatchObject({ me: 'passenger', driver: { name: nameOf(DRIVER).full }, crew: { status: 'active' }, passengerPerks: { occasionalDaysPerMonth: 6, rideHomeLeft: 4 } });
+      expect(now).toMatchObject({ me: 'passenger', driver: { name: nameOf(DRIVER).full }, crew: { status: 'active' }, passengerPerks: { occasionalDaysPerMonth: 6 } });
       expect(now).not.toHaveProperty('driverPriceChf');
       expect(now.passengers.find((p) => p.isMe)).toMatchObject({ name: nameOf(NINA).full, state: 'confirmed', joinedOn: '2027-01-01' });
       expect(now.passengers.find((p) => !p.isMe)).toEqual({ displayName: nameOf(SOPHIE).short, state: 'invited' });

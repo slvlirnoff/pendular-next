@@ -1433,8 +1433,6 @@ export interface CompanyConfig {
     graceDays: number;
     /** Occasional days a month for passengers. */
     passengerOccasionalDays: number;
-    /** Guaranteed rides home a year for passengers (taxi or PT refund). */
-    rideHomePerYear: number;
     maxDetourMin: number;
     maxDetourPct: number;
     arrivalWindowMin: number;

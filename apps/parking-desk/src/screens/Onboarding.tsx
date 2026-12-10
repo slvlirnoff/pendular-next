@@ -9,7 +9,7 @@ import { AddressSearch } from '../components/AddressSearch.js';
 import { TierEditor } from '../components/TierEditor.js';
 import { poolNamer, useAction, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtNum } from '../lib/format.js';
-import { CONFIG_GROUPS, ConfigValues, subLabel, valueWords } from './CompanyConfig.js';
+import { CONFIG_GROUPS, ConfigValues, subLabel, TOOL_ONLY_SUBS, valueWords } from './CompanyConfig.js';
 import { ParkingSetup } from './ParkingSetup.js';
 import { Upload } from './Employees.js';
 import { DeskUsers } from './DeskUsers.js';
@@ -546,7 +546,7 @@ function RulesStep({ c }: { c: CompanySetup }) {
                     <td>
                       {nested ? (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                          {Object.entries(v as Record<string, unknown>).map(([sub, x]) =>
+                          {Object.entries(v as Record<string, unknown>).filter(([sub]) => !TOOL_ONLY_SUBS.has(`${k}.${sub}`)).map(([sub, x]) =>
                             x && typeof x === 'object' && !Array.isArray(x) ? (
                               <span key={sub} className="pd-k">
                                 {subLabel(t, sub)}: {valueWords(sub, x, c, t, lang)}

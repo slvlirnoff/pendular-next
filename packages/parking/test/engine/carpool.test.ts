@@ -19,7 +19,7 @@ import type { CarpoolCrew, CarpoolProfile, Employee, Grant } from '../../src/typ
 import { commute, context, employee, GROUPS, OFFERS, request, round, tier } from './build.js';
 
 const NOW = '2026-12-09T10:00:00+01:00';
-const cfg = { crewMin: 2, discountPct: 50, graceDays: 30, passengerOccasionalDays: 6, rideHomePerYear: 4, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 };
+const cfg = { crewMin: 2, discountPct: 50, graceDays: 30, passengerOccasionalDays: 6, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 };
 
 const permit = (employeeId: string, extra: Partial<Grant> = {}): Grant => ({ id: `G-${employeeId}`, requestId: `R-${employeeId}`, employeeId, offerId: 'yearly', kind: 'permit', carParkId: 'g', poolId: 'g-yearly', from: '2026-01-01', to: '2027-12-31', priceChf: 110, ...extra });
 const ptSubsidy = (employeeId: string): Grant => ({ id: `GPT-${employeeId}`, requestId: `RPT-${employeeId}`, employeeId, offerId: 'pt-subsidy', kind: 'subsidy', from: '2026-01-01', to: '2027-12-31', subsidyChf: 600 });

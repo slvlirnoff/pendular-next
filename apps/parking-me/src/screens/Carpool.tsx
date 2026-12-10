@@ -52,7 +52,6 @@ function InvitationCard({ inv, carPark }: { inv: CarpoolInvitation; carPark: str
           <li>{t('m.cp.oneSpace')}</li>
           <li>{t('m.crew.perk.free')}</li>
           {perks ? <li>{t('m.crew.perk.days', { n: perks.passengerOccasionalDays })}</li> : null}
-          {perks ? <li>{t('m.crew.perk.rideHomeYear', { n: perks.rideHomePerYear })}</li> : null}
           {state === 'granted' ? null : inv.givesUp.length ? (
             inv.givesUp.map((g) => <li key={g.grantId}>{t('m.cp.givesUp', { offer: l(g.offerName), date: fmtDay(g.endsOn, lang, LONG) })}</li>)
           ) : (
@@ -264,7 +263,6 @@ function CrewCard({ crew }: { crew: MyCrew }) {
         <ul className="me-ul" aria-label={t('m.crew.perks')}>
           <li>{t('m.crew.perk.free')}</li>
           <li>{t('m.crew.perk.days', { n: crew.passengerPerks.occasionalDaysPerMonth })}</li>
-          <li>{t('m.crew.perk.rideHome', { n: crew.passengerPerks.rideHomeLeft })}</li>
         </ul>
       ) : null}
       {rows.length ? (

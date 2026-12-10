@@ -1171,7 +1171,7 @@ export interface MyCrew {
   /** What the driver pays a month (carpool rate, or standard after the grace period). Passengers pay nothing. */
   driverPriceChf?: Chf;
   /** For a passenger: occasional days a month and rides home left this year. */
-  passengerPerks?: { occasionalDaysPerMonth: number; rideHomeLeft: number };
+  passengerPerks?: { occasionalDaysPerMonth: number };
   /** Seats left for invites (seats - confirmed - invited). */
   seatsLeft: number;
 }

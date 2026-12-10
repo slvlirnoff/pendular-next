@@ -324,7 +324,7 @@ export function matchTarget(me: Employee, matchId: string, w: MatchWorld): { emp
  * The crew as one of its members sees it. Names: the driver and riding passengers see each other's
  * full names (both accepted); an invited colleague shows as first name and initial.
  */
-export function myCrewView(crew: CarpoolCrew, me: EmployeeId, args: { employee(id: EmployeeId): Employee | undefined; today: IsoDate; driverPriceChf?: number; config: CarpoolConfig; rideHomeUsed?: number }): MyCrew {
+export function myCrewView(crew: CarpoolCrew, me: EmployeeId, args: { employee(id: EmployeeId): Employee | undefined; today: IsoDate; driverPriceChf?: number; config: CarpoolConfig }): MyCrew {
   const role: 'driver' | 'passenger' = crew.driverId === me ? 'driver' : 'passenger';
   const driver = args.employee(crew.driverId);
   const shown = crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited' || (role === 'passenger' && p.employeeId === me));
@@ -353,7 +353,7 @@ export function myCrewView(crew: CarpoolCrew, me: EmployeeId, args: { employee(i
       };
     }),
     ...(role === 'driver' && args.driverPriceChf !== undefined ? { driverPriceChf: args.driverPriceChf } : {}),
-    ...(role === 'passenger' ? { passengerPerks: { occasionalDaysPerMonth: args.config.passengerOccasionalDays, rideHomeLeft: Math.max(0, args.config.rideHomePerYear - (args.rideHomeUsed ?? 0)) } } : {}),
+    ...(role === 'passenger' ? { passengerPerks: { occasionalDaysPerMonth: args.config.passengerOccasionalDays } } : {}),
     seatsLeft: Math.max(0, crew.seats - holdingSeat(crew).length),
   };
 }

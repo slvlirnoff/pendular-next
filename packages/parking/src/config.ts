@@ -41,7 +41,7 @@ export function shiftSlotsOf(sites: Pick<Site, 'shifts'>[], carParkIdsOf: (shift
 
 /** Tool defaults: what a company gets when onboarding leaves a value out. */
 export const TOOL_DEFAULTS = {
-  carpool: { crewMin: 2, graceDays: 30, passengerOccasionalDays: 6, rideHomePerYear: 4, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15, discountPct: 50 },
+  carpool: { crewMin: 2, graceDays: 30, passengerOccasionalDays: 6, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15, discountPct: 50 },
   tieBreak: 'lottery',
   deskReviewWorkingDays: 5,
   workdays: ['mon', 'tue', 'wed', 'thu', 'fri'],

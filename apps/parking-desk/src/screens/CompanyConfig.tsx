@@ -11,8 +11,22 @@ export const CONFIG_GROUPS: { id: string; keys: (keyof CompanyConfig)[] }[] = [
   { id: 'eligibility', keys: ['exclusionZone', 'reducedMobility', 'trustedDeclarations', 'shiftArrivalBufferMin', 'surveyRequired', 'hrFields'] },
   { id: 'money', keys: ['releaseCredit', 'visitor', 'occasionalDaysForSubsidyHolders', 'quotaGroups', 'spaceValuePerYearChf'] },
   { id: 'rounds', keys: ['tieBreak', 'renewalTier', 'departmentFloorPct', 'carpool'] },
-  { id: 'insights', keys: ['badPt', 'workingWeeksPerYear', 'privacyThreshold', 'shuttle', 'geocoders', 'defaultSiteId', 'mainCarParkId'] },
+  { id: 'insights', keys: ['badPt', 'workingWeeksPerYear', 'defaultSiteId', 'mainCarParkId'] },
 ];
+
+/**
+ * Tool settings kept out of Company setup (Cyprien 10 Dec): presentation and tuning of the tool,
+ * not company choices. They stay in the configuration with the tool defaults; the desk does not edit them.
+ */
+export const TOOL_ONLY_KEYS: (keyof CompanyConfig)[] = ['privacyThreshold', 'shuttle', 'geocoders'];
+/** Sub-values hidden the same way ("badPt.noUsablePtRatio"). */
+export const TOOL_ONLY_SUBS = new Set(['badPt.noUsablePtRatio']);
+
+/** A configuration value without its tool-only sub-values. */
+export function companyPart(k: string, v: unknown): unknown {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([sub]) => !TOOL_ONLY_SUBS.has(`${k}.${sub}`)));
+}
 
 type T = (k: string, p?: Record<string, string | number>) => string;
 
@@ -122,7 +136,7 @@ export function ConfigValues({ c }: { c: CompanySetup }) {
           <a href={href('onboarding', stepOf(k))}>{t(`d.cfg.k.${k}`)}</a>
         </th>
         <td>
-          {valueWords(k, config[k], c, t, lang)}
+          {valueWords(k, companyPart(k, config[k]), c, t, lang)}
           {isDefault ? <span className="pd-k"> ({t('d.cfg.isDefault')})</span> : null}
         </td>
       </tr>
