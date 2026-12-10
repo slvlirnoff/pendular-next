@@ -52,6 +52,29 @@ describe.each([
   });
 });
 
+describe.each([
+  ['api', real],
+  ['mock', mock],
+])('Fleet To do (%s)', (_, make) => {
+  it('lists each task with its vehicle; a service already planned is not due', async () => {
+    const call = make();
+    const c = (await call('/api/fleet/calendar?from=2026-12-07&to=2026-12-11')).body;
+    const items = c.tiles.needsYou.items;
+    expect(items.filter((i: any) => i.kind === 'damage').length).toBe(c.tiles.needsYou.damage);
+    expect(items.length).toBe(c.tiles.needsYou.count);
+    // The Zoe's service on 16 Dec is booked (VB-0002), so nothing is asked about it.
+    expect(items.some((i: any) => i.vehicleName === 'Renault Zoe' && i.kind === 'due')).toBe(false);
+    // Overdue by km reads as overdue, never a negative distance.
+    const v = (await call('/api/fleet/vehicles/FV-03')).body.vehicle;
+    const { id: _i, odometerKm: _o, energyPct: _e, bookableByText: _b, ...body } = v;
+    await call('/api/fleet/vehicles/FV-03', 'desk-mobility', 'PUT', { ...body, mfkDue: null, serviceDue: { atKm: v.odometerKm - 300 } });
+    const after = (await call('/api/fleet/calendar?from=2026-12-07&to=2026-12-11')).body.tiles.needsYou.items;
+    const line = after.find((i: any) => i.vehicleId === 'FV-03' && i.kind === 'due');
+    expect(line.text.key).toBe('fleet.todo.serviceKmOver');
+    expect(line.text.params.km).toBe(300);
+  });
+});
+
 describe('F10 demo data', () => {
   it('no trip or booking is made after demo today, and a trip is chosen after it was searched', () => {
     const trips = fx.fleet!.trips;

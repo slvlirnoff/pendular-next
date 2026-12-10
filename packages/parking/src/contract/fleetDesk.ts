@@ -145,8 +145,22 @@ export function fleetDeskOps(s: FleetDeskStore) {
     if (v.serviceDue) out.push({ kind: 'service', ...(v.serviceDue.on ? { on: v.serviceDue.on } : {}), ...(v.serviceDue.atKm !== undefined ? { inKm: v.serviceDue.atKm - v.odometerKm } : {}) });
     return out;
   };
-  /** Due within 30 days or 1,000 km. */
-  const dueSoon = (v: FleetVehicle) => due(v).some((d) => (d.on && d.on <= addDays(s.today(), 30)) || (d.inKm !== undefined && d.inKm <= 1000));
+  /**
+   * What is due within 30 days or 1,000 km and not yet planned. Planned = an applied block of the
+   * matching reason (MFK: inspection, service: service) that has not ended and starts by the due
+   * date. `by` says which limit made it due, so the to-do line names the right one.
+   */
+  const dueNow = (v: FleetVehicle): (FleetVehicleRow['due'][number] & { by: 'date' | 'km' })[] => {
+    const soon = addDays(s.today(), 30);
+    return due(v).flatMap((d) => {
+      const by = d.on && d.on <= soon ? ('date' as const) : d.inKm !== undefined && d.inKm <= 1000 ? ('km' as const) : null;
+      if (!by || d.kind === 'tyres') return [];
+      const reason = d.kind === 'mfk' ? 'inspection' : 'service';
+      const planned = s.blocks().some((b) => b.vehicleId === v.id && b.status === 'applied' && b.reason === reason && (b.to === null || ms(b.to) > nowMs()) && (by !== 'date' || b.from.slice(0, 10) <= d.on!));
+      return planned ? [] : [{ ...d, by }];
+    });
+  };
+  const dueSoon = (v: FleetVehicle) => dueNow(v).length > 0;
 
   const say = (b: FleetBooking, title: Localized, body: Localized) =>
     s.notify({ employeeId: b.employeeId, kind: 'fleet', title, body, fleetBookingId: b.id });
@@ -218,9 +232,39 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const inAMinute = new Date(nowMs() + 60_000).toISOString();
     const freeNow = vs.filter((v) => isFree(v, { from: nowIso, to: inAMinute }, st)).length;
     const off = vs.filter((v) => blockNow(v.id));
-    const openDamage = s.damage().filter((d) => d.status === 'open' && ids.has(d.vehicleId)).length;
-    const inspection = vs.filter(dueSoon).length;
-    const late = s.bookings().filter((b) => ids.has(b.vehicleId) && isLate(b)).length;
+    const damageOpen = s.damage().filter((d) => d.status === 'open' && ids.has(d.vehicleId));
+    const dueVs = vs.filter(dueSoon);
+    const lateBs = s.bookings().filter((b) => ids.has(b.vehicleId) && isLate(b));
+    const openDamage = damageOpen.length;
+    const inspection = dueVs.length;
+    const late = lateBs.length;
+    const vName = (id: string) => vs.find((v) => v.id === id)?.name ?? id;
+    // What to do, said per vehicle, so the tile tells the desk what is needed (Cyprien, 10 Dec).
+    const items: FleetCalendar['tiles']['needsYou']['items'] = [
+      ...damageOpen.map((d) => ({ vehicleId: d.vehicleId, vehicleName: vName(d.vehicleId), kind: 'damage' as const, text: ref('fleet.todo.damage', `Damage to decide: ${d.description}`, { what: d.description }) })),
+      ...lateBs.map((b) => {
+        const name = shortName(s.employee(b.employeeId), b.employeeId);
+        const day = b.to.slice(0, 10);
+        return {
+          vehicleId: b.vehicleId,
+          vehicleName: vName(b.vehicleId),
+          kind: 'late' as const,
+          text: day === s.today() ? ref('fleet.todo.late', `Not back since ${hm(b.to)}: call ${name}`, { time: hm(b.to), name }) : ref('fleet.todo.lateDay', `Not back since ${day} ${hm(b.to)}: call ${name}`, { date: day, time: hm(b.to), name }),
+        };
+      }),
+      ...dueVs.flatMap((v) =>
+        dueNow(v).map((d) => {
+          const what = d.kind === 'mfk' ? 'MFK inspection' : 'Service';
+          const text =
+            d.by === 'date'
+              ? ref(`fleet.todo.${d.kind}On`, `${what} due ${d.on}: plan it (take off service)`, { date: d.on! })
+              : d.inKm! > 0
+                ? ref(`fleet.todo.${d.kind}Km`, `${what} due in ${d.inKm} km: plan it (take off service)`, { km: d.inKm! })
+                : ref(`fleet.todo.${d.kind}KmOver`, `${what} overdue by ${-d.inKm!} km: plan it (take off service)`, { km: -d.inKm! });
+          return { vehicleId: v.id, vehicleName: v.name, kind: 'due' as const, text };
+        }),
+      ),
+    ];
     const pct = rows.length ? Math.round(rows.reduce((a, r) => a + r.bookedPct, 0) / rows.length) : 0;
     // Where pool cars park: spaces per car park, from the vehicles.
     const spaces = new Map<string, string[]>();
@@ -236,7 +280,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
         freeNow: { free: freeNow, of: vs.length },
         offService: { count: off.length, ...(off.length ? { text: off.map((v) => `${v.name} (${blockNow(v.id)!.reason})`).join(', ') } : {}) },
         bookings: { count: bookings.filter((b) => b.status !== 'noShow').length, movedByDesk: bookings.filter((b) => b.moved?.length).length },
-        needsYou: { count: openDamage + inspection + late, damage: openDamage, inspectionDue: inspection, lateReturns: late },
+        needsYou: { count: openDamage + inspection + late, damage: openDamage, inspectionDue: inspection, lateReturns: late, items },
         bookedPct: pct,
       },
       ...(list ? { spacesText: ref('fleet.spacesText', `Pool cars hold spaces ${list}.`, { list }) } : {}),

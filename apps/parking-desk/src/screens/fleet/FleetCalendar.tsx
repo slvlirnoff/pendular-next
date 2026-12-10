@@ -118,7 +118,7 @@ function Tiles({ c }: { c: FleetCalendar }) {
       {tile(t('d.fl.freeNow'), t('d.fl.nOfM', { n: x.freeNow.free, m: x.freeNow.of }))}
       {tile(t('d.fl.offService'), String(x.offService.count), x.offService.text)}
       {tile(t('d.fl.bookings'), String(x.bookings.count), t('d.fl.movedByDesk', { n: x.bookings.movedByDesk }))}
-      {tile(t('d.fl.needsYou'), String(x.needsYou.count), t('d.fl.needsYouSub', { damage: x.needsYou.damage, due: x.needsYou.inspectionDue, late: x.needsYou.lateReturns }), x.needsYou.count > 0, href('fleet-vehicles'))}
+      <ToDo n={x.needsYou} />
     </section>
   );
 }
@@ -131,6 +131,39 @@ const initials = (x: string) =>
     .slice(0, 2)
     .map((w) => w[0]!.toUpperCase())
     .join('');
+
+/** The "To do" tile: each thing to do on its own line, linked to the vehicle where it is done. */
+function ToDo({ n }: { n: FleetCalendar['tiles']['needsYou'] }) {
+  const { t, lang } = useI18n();
+  const items = n.items ?? [];
+  const text = (r: (typeof items)[number]['text']) => tr(t, { ...r, ...(r.params && typeof r.params.date === 'string' ? { params: { ...r.params, date: fmtDate(r.params.date, lang) } } : {}) });
+  return (
+    <div className="pd-card" style={{ padding: '10px 12px', gridColumn: 'span 2', ...(n.count ? { borderColor: '#E7C7B8' } : {}) }}>
+      <div className="pd-k">
+        {t('d.fl.needsYou')} {n.count ? <b style={{ color: '#A84C2B' }}>{n.count}</b> : null}
+      </div>
+      {items.length ? (
+        <ul style={{ margin: '4px 0 0', paddingLeft: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {items.slice(0, 4).map((i, k) => (
+            <li key={`${i.vehicleId}-${k}`} style={{ fontSize: 13 }}>
+              <a href={href('fleet-vehicles', i.vehicleId)}>
+                <b>{i.vehicleName}</b>
+              </a>
+              : {text(i.text)}
+            </li>
+          ))}
+          {items.length > 4 ? (
+            <li className="pd-k">
+              <a href={href('fleet-vehicles')}>{t('d.fx.todo.more', { n: items.length - 4 })}</a>
+            </li>
+          ) : null}
+        </ul>
+      ) : (
+        <div style={{ fontSize: 13, marginTop: 4 }}>{t('d.fx.todo.none')}</div>
+      )}
+    </div>
+  );
+}
 
 function days(c: FleetCalendar): IsoDate[] {
   const out: IsoDate[] = [];
@@ -146,13 +179,18 @@ function segments(bar: FleetBar, ds: IsoDate[], dayFrom: number, dayTo: number):
   const span = dayTo - dayFrom;
   const s = { d: bar.from.slice(0, 10), m: toMin(bar.from.slice(11, 16)) };
   const e = { d: bar.to.slice(0, 10), m: toMin(bar.to.slice(11, 16)) };
-  return ds.flatMap((d, i) => {
+  const parts = ds.flatMap((d, i) => {
     if (d < s.d || d > e.d) return [];
     const a = Math.max(d === s.d ? s.m : dayFrom, dayFrom);
     const z = Math.min(d === e.d ? e.m : dayTo, dayTo);
     if (z <= a) return [];
     return [{ left: ((i + (a - dayFrom) / span) / ds.length) * 100, width: ((z - a) / span / ds.length) * 100 }];
   });
+  // Cyprien 10 Dec: a booking or block over several days is one bar, across the nights in between.
+  if (parts.length < 2) return parts;
+  const first = parts[0]!;
+  const last = parts[parts.length - 1]!;
+  return [{ left: first.left, width: last.left + last.width - first.left }];
 }
 
 function Grid({ c, canWrite, onOpen }: { c: FleetCalendar; canWrite: boolean; onOpen(id: string): void }) {
