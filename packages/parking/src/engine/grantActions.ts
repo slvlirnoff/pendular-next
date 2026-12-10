@@ -245,16 +245,22 @@ export function termsSentence(g: Grant, carParkName: string | undefined, offerNa
     const head = isPermit(g) && where
       ? { fr: `Vous avez une place au ${where}, du ${d(g.from, lang)} au ${d(g.to, lang)}.`, en: `You have a space in the ${where}, from ${d(g.from, lang)} to ${d(g.to, lang)}.`, de: `Sie haben einen Platz im ${where}, vom ${d(g.from, lang)} bis ${d(g.to, lang)}.`, it: `Ha un posto nel ${where}, dal ${d(g.from, lang)} al ${d(g.to, lang)}.` }[lang]
       : { fr: `${name} vous est attribué du ${d(g.from, lang)} au ${d(g.to, lang)}.`, en: `${name} is yours from ${d(g.from, lang)} to ${d(g.to, lang)}.`, de: `${name} gehört Ihnen vom ${d(g.from, lang)} bis ${d(g.to, lang)}.`, it: `${name} le è assegnato dal ${d(g.from, lang)} al ${d(g.to, lang)}.` }[lang];
-    const doc = c ? (c.text?.trim() ? c.text.trim() : DOCS[c.document][lang]) : '';
-    const ask = c
-      ? { fr: ` Merci d’envoyer ${doc} d’ici le ${d(c.by, lang)}.`, en: ` Please send ${doc} by ${d(c.by, lang)}.`, de: ` Bitte senden Sie ${doc} bis ${d(c.by, lang)}.`, it: ` La preghiamo di inviare ${doc} entro il ${d(c.by, lang)}.` }[lang]
-      : '';
-    const end = c?.ifMissing === 'remindThenEnd' && c.endOn
-      ? { fr: ` Sans ce document, la place se termine le ${d(c.endOn, lang)}.`, en: ` Without it, the space ends on ${d(c.endOn, lang)}.`, de: ` Ohne dieses Dokument endet der Platz am ${d(c.endOn, lang)}.`, it: ` Senza questo documento, il posto termina il ${d(c.endOn, lang)}.` }[lang]
-      : '';
+    const { ask, end } = c ? askParts(c, lang, today) : { ask: '', end: '' };
     out[lang] = `${head}${ask}${end}`.replace(/\.\./g, '.');
   }
   return out;
+}
+
+/** " Please send X by date." and " Without it, the space ends on date." in one language. */
+function askParts(c: GrantCondition, lang: Lang, today: IsoDate): { ask: string; end: string } {
+  const d = (x: IsoDate) => fmtDate(x, lang, { weekday: 'short', today });
+  const doc = c.text?.trim() ? c.text.trim() : DOCS[c.document][lang];
+  const ask = { fr: ` Merci d’envoyer ${doc} d’ici le ${d(c.by)}.`, en: ` Please send ${doc} by ${d(c.by)}.`, de: ` Bitte senden Sie ${doc} bis ${d(c.by)}.`, it: ` La preghiamo di inviare ${doc} entro il ${d(c.by)}.` }[lang];
+  const end =
+    c.ifMissing === 'remindThenEnd' && c.endOn
+      ? { fr: ` Sans ce document, la place se termine le ${d(c.endOn)}.`, en: ` Without it, the space ends on ${d(c.endOn)}.`, de: ` Ohne dieses Dokument endet der Platz am ${d(c.endOn)}.`, it: ` Senza questo documento, il posto termina il ${d(c.endOn)}.` }[lang]
+      : '';
+  return { ask, end };
 }
 
 /** The effects the desk reads under the preview of a grant with terms. */
@@ -267,7 +273,7 @@ export function termsEffects(g: Grant, t: GrantTerms | undefined): TextRef[] {
   if (t?.to) out.push(ref('grant.effect.until', { to: g.to }));
   if (g.reviewOn) out.push(ref('grant.effect.review', { reviewOn: g.reviewOn }));
   if (g.condition) {
-    out.push(ref('grant.effect.condition', { document: g.condition.document, by: g.condition.by }));
+    out.push(ref('grant.effect.condition', { document: g.condition.text?.trim() || g.condition.document, by: g.condition.by }));
     if (g.condition.ifMissing === 'remindThenEnd' && g.condition.endOn) out.push(ref('grant.effect.conditionEnd', { endOn: g.condition.endOn }));
   }
   return out;
@@ -476,12 +482,10 @@ export function requestWithTerms(r: ParkingRequest, t: GrantTerms | undefined, t
   return { ...r, ...(t.carParkId ? { carParkId: t.carParkId } : {}), ...(t.from || t.to ? { period: { from: t.from ?? period.from, to: t.to ?? period.to } } : {}) };
 }
 
-const DOC_EN: Record<DocumentKind, string> = { disabilityCard: 'disability card', ptReceipt: 'PT pass receipt', bikeInvoice: 'bike invoice', shiftSchedule: 'shift schedule', other: 'document' };
-
-/** The body of the T18 "ask for a document" message that carries a grant's condition. */
-export function conditionMessage(g: Grant): string {
-  const c = g.condition!;
-  return `${c.text?.trim() || DOC_EN[c.document]}, by ${c.by}${c.ifMissing === 'remindThenEnd' && c.endOn ? `; without it the space ends on ${c.endOn}` : ''}`;
+/** The body of the T18 "ask for a document" message that carries a grant's condition, in the person's language. */
+export function conditionMessage(g: Grant, lang: Lang, today: IsoDate): string {
+  const { ask, end } = askParts(g.condition!, lang, today);
+  return `${ask}${end}`.trim().replace(/\.\./g, '.');
 }
 
 /** The decide preview of one request (M4): what the person would read, and what follows. Nothing saved. */

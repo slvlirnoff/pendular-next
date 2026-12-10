@@ -523,7 +523,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     if (!held) return;
     r.decision = { ...r.decision!, sentence: termsSentence(held, cpNameOf(held.carParkId), offerOf(r).name, today()) };
     if (held.condition) {
-      const m = deskMessage(r, by, { kind: 'askDocument', document: held.condition.document, body: conditionMessage(held) });
+      const m = deskMessage(r, by, { kind: 'askDocument', document: held.condition.document, body: conditionMessage(held, empById.get(r.employeeId)?.language ?? 'fr', today()) });
       held.condition.messageId = m.id;
     }
   };

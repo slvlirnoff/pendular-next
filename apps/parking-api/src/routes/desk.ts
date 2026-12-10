@@ -159,7 +159,7 @@ function grantNow(svc: Service, r: ParkingRequest, by: string, sentence: Localiz
 /** P3: a condition goes to the person as a T18 "ask for a document" message, linked from the grant. */
 function askCondition(svc: Service, g: Grant, by: string): void {
   if (!g.condition) return;
-  const m = postDeskMessage(svc, svc.request(g.requestId), by, { kind: 'askDocument', document: g.condition.document, body: conditionMessage(g) });
+  const m = postDeskMessage(svc, svc.request(g.requestId), by, { kind: 'askDocument', document: g.condition.document, body: conditionMessage(g, svc.employee(g.employeeId).language, svc.today()) });
   const saved = svc.db.get('grants', g.id);
   if (saved?.condition) svc.db.put('grants', { ...saved, condition: { ...saved.condition, messageId: m.id } });
 }

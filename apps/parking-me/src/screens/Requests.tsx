@@ -67,8 +67,8 @@ function GrantTerms({ g, today }: { g: Grant; today: string }) {
   const { t, l, lang } = useI18n();
   const c = g.condition;
   const doc = c ? c.text?.trim() || t(`m.doc.${c.document}`) : '';
-  // The first line repeats the decision, and review dates are the desk's own.
-  const changes = (g.changes ?? []).filter((x) => x.text.key !== 'grant.change.granted' && x.action !== 'review');
+  // The first line repeats the decision, review dates are the desk's own, and a suspension has its own line above.
+  const changes = (g.changes ?? []).filter((x) => x.text.key !== 'grant.change.granted' && x.action !== 'review' && x.action !== 'suspend');
   return (
     <>
       {c && !c.metAt ? <span className="me-req-reason">{t('m.p3.condition', { date: fmtDay(c.by, lang), doc })}</span> : null}
@@ -76,7 +76,6 @@ function GrantTerms({ g, today }: { g: Grant; today: string }) {
       {(g.suspensions ?? []).filter((s) => s.to >= today).map((s) => (
         <span key={s.from} className="pd-k">{t('m.p3.suspended', { from: fmtDay(s.from, lang), to: fmtDay(s.to, lang) })}</span>
       ))}
-      {g.plate ? <span className="pd-k">{t('m.p3.plate', { plate: g.plate })}</span> : null}
       {changes.length ? (
         <ul className="me-ul" aria-label={t('m.p3.changes')}>
           {changes.map((x, i) => (
