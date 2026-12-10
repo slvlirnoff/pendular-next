@@ -13,7 +13,6 @@ import type {
   AddressChangeRequest,
   Booking,
   Condition,
-  Contact,
   DeskThreadMessage,
   DayPart,
   DeskAction,
@@ -75,7 +74,7 @@ import { needsAndWishesOf, vehiclesAfter, vehiclesProblems } from './vehicles.js
 import { contextFromFixtures } from '../engine/fixtureContext.js';
 import { aboard, grantCrew, runCarpool } from '../process.js';
 import type { ProcessContext, ProcessResult } from '../engine/context.js';
-import type { CarpoolCrew } from '../types.js';
+import type { CarpoolCrew, Contact, SpaceFeature } from '../types.js';
 import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js';
 import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
 import { bookableSlots, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotWithin, type SlotRef } from '../engine/slots.js';
@@ -83,6 +82,7 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
+import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
 import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, type News } from './notify.js';
@@ -210,11 +210,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let counter = 0;
   let addressChanges: AddressChangeRequest[] = [];
   let files: StoredFile[] = [];
+  // P2: calls and e-mails the desk logged; while the desk acts for a person, their days skip the quota.
+  let contacts: Contact[] = [];
+  let deskActing = false;
   let crews: CarpoolCrew[] = [];
   let offerVersions: OfferVersion[] = [];
   let messages: RequestMessage[] = [];
-  // D0: filled by P2 (contacts) and P9 (desk threads); P4 reads them for the inbox.
-  let contacts: Contact[] = [];
+  // D0: filled by P9 (desk threads); P4 reads it for the inbox.
   let deskThread: DeskThreadMessage[] = [];
   // P5: news per employee and the e-mails the tool would send.
   let notifications: Notification[] = [];
@@ -240,10 +242,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     }
     addressChanges = clone(state.addressChanges ?? []);
     crews = clone(state.crews ?? []);
+    contacts = clone(state.contacts ?? []).map((x) => {
+      const e = empById.get(x.employeeId);
+      return x.files && e ? { ...x, files: x.files.map((p) => withSampleFile(p, () => `data:application/pdf;base64,${toBase64(samplePdf({ proof: p, employee: e }))}`)) } : x;
+    });
     closures = clone(state.closures ?? []);
     files = [];
     messages = [];
-    contacts = [];
     deskThread = [];
     notifications = clone(state.notifications ?? []);
     outbox = clone(state.outbox ?? []);
@@ -1689,7 +1694,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return carpool.deskCrews(c.query.get('siteId') ?? undefined);
     },
     'POST /api/files': (c) => {
-      const e = me(c);
+      // P2, as the API: the desk uploads a file for a person.
+      const desk = company.deskUsers.find((u) => u.id === c.user);
+      if (desk && c.body?.employeeId && desk.readOnly) throw new HttpError(403, 'readOnly', `${desk.name} has read-only access`);
+      const e = desk && c.body?.employeeId ? (empById.get(c.body.employeeId) ?? notFound(`employee ${c.body.employeeId}`)) : me(c);
       const b = c.body ?? {};
       if (!b.fileName || !b.dataBase64) throw new HttpError(400, 'badRequest', 'fileName and dataBase64 are required');
       if (!['application/pdf', 'image/jpeg', 'image/png'].includes(b.mimeType)) throw new HttpError(415, 'badType', 'PDF, JPG or PNG only');
@@ -1758,7 +1766,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // X0: a configured quota group wins over the offer's own quota.
       const rule = occ ? quotaRuleOf(occ, companyConfigOf(company.company)) : undefined;
       let perMonth = rule?.perMonth ?? null;
-      if (!c.body.visitor && perMonth !== null && occ) {
+      if (!c.body.visitor && perMonth !== null && occ && !deskActing) {
         const within: string[] = [];
         for (const month of [...new Set(asked.map((d) => d.slice(0, 7)))].sort()) {
           perMonth = quotaLimit(e.id, occ, month).perMonth ?? perMonth;
@@ -1997,6 +2005,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       state = { ...state, requests: [], grants: [], rounds: [], bookings: [], releases: [], survey: [], addressChanges: [], crews: [] };
       addressChanges = [];
       crews = [];
+      contacts = [];
       files = [];
       messages = [];
       offerVersions = [];
@@ -2221,6 +2230,125 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
     if (write && d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
   };
+
+  // P2: contacts (M3) and the desk acting for a person, with the API's checks (contract/contacts.ts).
+  {
+    const deskId = (c: Ctx, write: boolean): string => {
+      deskOrThrow(c, write);
+      return c.user!;
+    };
+    const person = (id: string) => empById.get(id) ?? notFound(`employee ${id}`);
+    const contactOf = (e: Employee, id: string | undefined): Contact | undefined => {
+      if (id === undefined) return undefined;
+      const x = contacts.find((y) => y.id === id);
+      if (!x || x.employeeId !== e.id) throw new HttpError(400, 'badRequest', `Contact ${id} is not one of ${e.id}'s`);
+      return x;
+    };
+    const putContact = (x: Contact) => {
+      const i = contacts.findIndex((y) => y.id === x.id);
+      if (i >= 0) contacts[i] = x;
+      else contacts.push(x);
+      return x;
+    };
+    /** Runs an employee route as the person, with the desk's madeBy stamped on what it made. */
+    const asPerson = async <T,>(key: RouteKey, c: Ctx, e: Employee, body: unknown): Promise<T> => {
+      deskActing = true;
+      try {
+        return (await h[key]!({ ...c, user: e.id, body })) as T;
+      } finally {
+        deskActing = false;
+      }
+    };
+    h['GET /api/desk/contacts'] = (c) => {
+      deskId(c, false);
+      return listContacts(contacts, { employeeId: c.query.get('employeeId'), open: c.query.get('open') });
+    };
+    h['POST /api/desk/contacts'] = (c) => {
+      const by = deskId(c, true);
+      const problem = contactProblem(c.body);
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      const e = person(c.body.employeeId);
+      const id = nid('C');
+      const filesIn = ((c.body.files ?? []) as ProofInput[]).map(proofOf(e.id)).map((p, i) => ({ ...p, id: `${id}-F${i + 1}` }));
+      return putContact(newContact(id, c.body, by, now, filesIn));
+    };
+    h['PUT /api/desk/contacts/:id'] = (c) => {
+      const by = deskId(c, true);
+      const x = contacts.find((y) => y.id === c.params.id) ?? notFound(`contact ${c.params.id}`);
+      const problem = contactUpdateProblem(c.body);
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      return putContact(updatedContact(x, c.body, by, now));
+    };
+    h['GET /api/desk/people/:id/check'] = (c) => {
+      deskId(c, false);
+      const e = person(c.params.id!);
+      const o = offerById.get(c.query.get('offerId') ?? '') ?? notFound(`offer ${c.query.get('offerId')}`);
+      const from = c.query.get('from') ?? today();
+      const to = c.query.get('to') ?? from;
+      const feature = (c.query.get('feature') || undefined) as SpaceFeature | undefined;
+      const overlaps = (g: Grant) => g.from <= to && (g.endedOn ?? g.to) >= from && !(g.endedOn && g.endedOn < g.from);
+      const holds = state.grants.filter((g) => g.employeeId === e.id && overlaps(g)).map((grant) => ({ grant, offer: offerOf(grant) }));
+      const oneOfWith = company.exclusivityGroups.filter((g) => g.rule === 'oneOf' && g.offerIds.includes(o.id)).flatMap((g) => g.offerIds.filter((x) => x !== o.id));
+      const alreadyAsked = state.requests.some((r) => r.employeeId === e.id && r.offerId === o.id && ['submitted', 'needsCheck', 'waitlisted'].includes(r.status) && !r.dates?.length && (!r.period || (r.period.from <= to && r.period.to >= from)));
+      const cp = c.query.get('carParkId') ?? o.carParkIds.find((x) => company.carParks.find((y) => y.id === x)?.siteId === e.siteId) ?? o.carParkIds[0];
+      const free = cp ? freeOver(occCtx(), cp, from, to, (d) => !isWeekend(d), feature) : null;
+      const pass = eligible(o, e);
+      const rule = o.type === 'occasional' ? quotaRuleOf(o, config()) : undefined;
+      const month = from.slice(0, 7);
+      return onBehalfCheck({
+        employee: e,
+        offer: o,
+        rules: { pass, failing: pass ? [] : [o.siteIds.includes(e.siteId) ? L('Does not meet the rules of this offer.', 'Ne remplit pas les règles de cette offre.', 'Erfüllt die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.') : L('This offer is not for their site.', "Cette offre n'est pas pour son site.", 'Dieses Angebot gilt nicht für ihren Standort.', 'Questa offerta non è per la sua sede.')] },
+        holds,
+        oneOfWith,
+        alreadyAsked,
+        free,
+        ...(rule ? { quota: { month, perMonth: rule.perMonth ?? null, used: quotaUsed(e.id, month), overQuota: rule.overQuota } } : {}),
+        from,
+      });
+    };
+    h['POST /api/desk/people/:id/requests'] = async (c) => {
+      const by = deskId(c, true);
+      const e = person(c.params.id!);
+      const x = contactOf(e, c.body?.contactId);
+      const { contactId: _c, ...body } = c.body ?? {};
+      const r = await asPerson<ParkingRequest>('POST /api/me/requests', c, e, body);
+      const mb = madeBy(by, now, x?.id);
+      r.madeBy = mb;
+      const sentence = madeByText(x?.channel);
+      r.history = [{ at: now, by, kind: 'submitted', status: 'submitted', sentence, text: sentence.en }, ...r.history.slice(1)];
+      const extra = contactFilesAsProofs(x, r.id, r.proofs);
+      if (extra.length) {
+        r.proofs = [...r.proofs, ...extra];
+        r.history.push({ at: now, by, kind: 'proofAdded', status: r.status, text: extra.map((p) => p.fileName).join(', ') });
+      }
+      const bookingIds = state.bookings.filter((b) => b.requestId === r.id).map((b) => ((b.madeBy = mb), b.id));
+      if (x) putContact(linkToContact(x, { requestIds: [r.id], bookingIds }));
+      return r;
+    };
+    h['POST /api/desk/people/:id/bookings'] = async (c) => {
+      const by = deskId(c, true);
+      const e = person(c.params.id!);
+      const x = contactOf(e, c.body?.contactId);
+      const { contactId: _c, ...body } = c.body ?? {};
+      const out = await asPerson<Booking[]>('POST /api/me/bookings', c, e, body);
+      const mb = madeBy(by, now, x?.id);
+      for (const b of out) b.madeBy = mb;
+      if (x) putContact(linkToContact(x, { bookingIds: out.map((b) => b.id) }));
+      return out;
+    };
+    h['POST /api/desk/people/:id/releases'] = async (c) => {
+      const by = deskId(c, true);
+      const e = person(c.params.id!);
+      const x = contactOf(e, c.body?.contactId);
+      const { contactId: _c, ...body } = c.body ?? {};
+      const out = await asPerson<Release[]>('POST /api/me/releases', c, e, body);
+      const mb = madeBy(by, now, x?.id);
+      for (const r of out) r.madeBy = mb;
+      if (x) putContact(linkToContact(x, { releaseIds: out.map((r) => r.id) }));
+      return out;
+    };
+  }
   // P1: desk search (M1) and the person page (M2), from the same builders as the API (person.ts).
   const personSource = (): PersonSource => ({
     today: today(),
@@ -2235,7 +2363,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     rounds: state.rounds,
     messages,
     notifications,
-    // P2, P8, P9 add their collections to the mock; empty until then.
+    contacts,
+    // P8, P9 add their collections to the mock; empty until then.
     commuteOf: (e) => commuteOf.get(e.id),
     ledger: (m) => ledgerForMonth(m, occCtx(), employees),
     gate: (cp, date) => gateRows(cp, date),

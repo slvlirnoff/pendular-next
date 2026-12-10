@@ -916,6 +916,8 @@ export interface FileUploadBody {
   fileName: string;
   mimeType: 'application/pdf' | 'image/jpeg' | 'image/png';
   dataBase64: string;
+  /** P2: a desk user uploads a file for this person (a logged e-mail's attachment); employees leave it out. */
+  employeeId?: EmployeeId;
 }
 
 /**

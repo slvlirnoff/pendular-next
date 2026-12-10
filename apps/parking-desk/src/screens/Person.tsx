@@ -12,6 +12,10 @@ import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
 import { ACTION_TASK, say } from '../lib/person.js';
 import { useReadOnly } from '../lib/data.js';
+import { LogContact, type Turn } from '../components/LogContact.js';
+
+/** P2: the "Do for …" actions the contact dialog (M3) carries out, and the tab it opens on. */
+const DIALOG_TURN: Partial<Record<string, Turn>> = { logContact: 'note', newRequest: 'request', book: 'book', release: 'release', visitor: 'visitor' };
 
 const FILTERS: { id: string; kinds?: string }[] = [
   { id: 'all' },
@@ -184,9 +188,11 @@ function DoFor({ v }: { v: PersonView }) {
   const { t } = useI18n();
   const readOnly = useReadOnly();
   const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState<Turn | null>(null);
   if (!v.actions.length) return null;
   return (
     <div className="dk-menu">
+      {dialog ? <LogContact employeeId={v.employee.id} turn={dialog} onClose={() => setDialog(null)} /> : null}
       <button type="button" className="pd-btn pd-btn-primary dk-small" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
         {t('d.person.doFor', { name: v.employee.firstName })} ▾
       </button>
@@ -195,7 +201,19 @@ function DoFor({ v }: { v: PersonView }) {
           {v.actions.map((a) => {
             const task = ACTION_TASK[a];
             return (
-              <button key={a} type="button" role="menuitem" disabled={readOnly || !!task} title={task ? t('d.person.comesWith', { task }) : undefined}>
+              <button
+                key={a}
+                type="button"
+                role="menuitem"
+                disabled={readOnly || !!task || !DIALOG_TURN[a]}
+                title={task ? t('d.person.comesWith', { task }) : undefined}
+                onClick={() => {
+                  const turn = DIALOG_TURN[a];
+                  if (!turn) return;
+                  setOpen(false);
+                  setDialog(turn);
+                }}
+              >
                 {t(`d.person.act.${a}`)}
                 {task ? <span className="pd-k"> · {t('d.person.comesWith', { task })}</span> : null}
               </button>
