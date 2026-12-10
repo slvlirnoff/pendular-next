@@ -34,11 +34,12 @@ import { ACTIVE_OF, flatMenu, groupOf, menuFor, type MenuGroup, type MenuItem } 
 import { useModules } from './lib/modules.js';
 import { LogContactButton } from './components/LogContact.js';
 import { GrantsList } from './screens/Grants.js';
+import { RequestsList } from './screens/Requests.js';
 import { GrantPageScreen } from './screens/GrantPage.js';
 
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   inbox: () => <Dashboard />,
-  requests: ({ rest }) => <RequestDetail id={rest[0] ?? ''} />,
+  requests: ({ rest }) => (rest[0] ? <RequestDetail id={rest[0]} /> : <RequestsList />),
   rounds: ({ rest }) => <Rounds id={rest[0]} tab={rest[1]} />,
   outbox: () => <OutboxScreen />,
   setup: () => <ParkingSetup />,

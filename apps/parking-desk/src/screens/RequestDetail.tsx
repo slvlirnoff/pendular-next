@@ -74,7 +74,8 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
       <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span className="pd-k">
-            <a href={href('inbox')}>{t('d.nav.dashboard')}</a> / {reason0 ? t(`d.reason.${reason0}`) : t('d.request.title')}
+            <a href={href('requests')}>{t('d.rq.title')}</a> / {r.id}
+            {reason0 ? ` · ${t(`d.reason.${reason0}`)}` : ''}
           </span>
           <h1>
             <a href={href('people', e.id)} style={{ color: 'inherit' }}>
@@ -98,6 +99,7 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
         </span>
       </header>
 
+      <Steps d={d} roundName={roundName} />
       <TaskCard d={d} carParkName={carPark?.name} inOpenRound={inOpenRound} saved={saved} onSaved={onSaved} />
       <DeskMessages d={d} />
 
@@ -595,6 +597,58 @@ function History({ d, names, deskNames, offerName }: { d: Detail; names: Record<
 }
 
 /**
+ * Where the request is (Q7, Cyprien 10 Dec 2026): asked, then the round or the desk's check, the
+ * decision, and the grant it gave. Done steps in the accent, the current one outlined.
+ */
+function Steps({ d, roundName }: { d: Detail; roundName: string | undefined }) {
+  const { t, lang } = useI18n();
+  const r = d.request;
+  const closed = r.status === 'cancelled' || r.status === 'expired';
+  const decided = r.status === 'granted' || r.status === 'refused';
+  const steps: { k: string; label: string; sub?: ReactNode; state: 'done' | 'now' | 'todo' }[] = [
+    { k: 'asked', label: t('d.rq.step.asked'), sub: fmtDate(r.createdAt, lang, 0), state: 'done' },
+    {
+      k: 'middle',
+      label: r.roundId ? t('d.rq.step.round') : t('d.rq.step.check'),
+      ...(roundName ? { sub: roundName } : {}),
+      state: decided || closed || r.status === 'waitlisted' ? 'done' : 'now',
+    },
+    {
+      k: 'decision',
+      label: closed ? t(`d.status.${r.status}`) : r.status === 'waitlisted' ? t('d.status.waitlisted') : decided ? t(`d.status.${r.status}`) : t('d.rq.step.decision'),
+      ...(r.decision && r.decision.outcome !== 'needsCheck' ? { sub: fmtDate(r.decision.at, lang, 0) } : {}),
+      state: decided || closed ? 'done' : r.status === 'waitlisted' ? 'now' : 'todo',
+    },
+  ];
+  if (r.status !== 'refused' && !closed)
+    steps.push({
+      k: 'grant',
+      label: t('d.gr.col.grant'),
+      ...(r.grantIds?.length
+        ? {
+            sub: r.grantIds.map((g, i) => (
+              <span key={g}>
+                {i ? ', ' : ''}
+                <a href={href('grants', g)}>{g}</a>
+              </span>
+            )),
+          }
+        : {}),
+      state: r.grantIds?.length ? 'done' : 'todo',
+    });
+  return (
+    <ol className="dk-steps" aria-label={t('d.rq.steps')} data-testid="request-steps">
+      {steps.map((s) => (
+        <li key={s.k} className={`dk-step dk-step-${s.state}`}>
+          <b>{s.label}</b>
+          {s.sub ? <span className="pd-k">{s.sub}</span> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
  * The task card on top of A2: what was asked, why it is here, what to check, and only the
  * actions that fit the reason; the older four decisions wait behind "Other decision". A request
  * with nothing to do shows only those.
@@ -661,6 +715,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const expected = task?.expectedActions ?? [];
   const primary = expected.filter((a) => a !== 'fixAddress' && a !== 'allowOverQuota' && a !== 'refuseDays');
   const other = qi || r.kind === 'suspension' ? [] : OTHER_DECISIONS.filter((a) => !expected.includes(a));
+  const undecided = r.status === 'submitted' || r.status === 'needsCheck' || r.status === 'waitlisted';
   const reasonBox = (
     <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span className="pd-k">{t('d.task.reason', { name: d.employee.firstName })}</span>
@@ -673,7 +728,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
 
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderLeft: task ? '4px solid var(--accent)' : undefined }} aria-labelledby="task">
-      <h2 id="task">{task ? t('d.task.title', { reason: task.reasons.map((x) => t(`d.reason.${x}`)).join(', ') }) : t('d.task.decision')}</h2>
+      <h2 id="task">{task ? t('d.task.title', { reason: task.reasons.map((x) => t(`d.reason.${x}`)).join(', ') }) : undecided ? t('d.task.decision') : t('d.rq.decision')}</h2>
       <ReadOnlyNote />
       <div className={viewer ? 'dk-task-split' : 'dk-task-plain'}>
       {viewer ? (
@@ -796,23 +851,49 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
             </>
           ) : null}
         </>
-      ) : (
+      ) : undecided ? (
         <p className="pd-k" style={{ margin: 0 }}>
           {t('d.task.none')}
         </p>
-      )}
+      ) : null}
       {r.decision ? (
-        <p className="dk-note" style={{ margin: 0 }}>
-          {t('d.request.lastDecision', { outcome: t(`d.status.${r.decision.outcome}`) })}: {l(r.decision.sentence)}
+        <p className="dk-note" style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: 4 }} data-testid="request-decision">
+          <b>
+            {t('d.request.lastDecision', { outcome: t(`d.status.${r.decision.outcome}`) })} · {fmtDate(r.decision.at, lang, 0)}
+          </b>
+          {/* The decision's sentence is what the person reads (in their words), so it is quoted as theirs. */}
+          <span>
+            {t('d.confirm.reads', { name: d.employee.firstName })} <q>{l(r.decision.sentence)}</q>
+          </span>
         </p>
       ) : null}
-      <details open={!task}>
-        <summary style={{ cursor: 'pointer' }}>{t('d.task.other')}</summary>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-          {task && (primary.some(needsReason) || task.quotaDays?.length) ? null : reasonBox}
-          <div className="dk-actions">{other.map((a) => button(a, false))}</div>
-        </div>
-      </details>
+      {/* Q7 (Cyprien 10 Dec): nothing to press on a decided request; later changes go through its grant. */}
+      {!undecided && !task ? (
+        <p style={{ margin: 0 }} data-testid="request-via-grant">
+          {r.grantIds?.length ? (
+            <>
+              {t('d.rq.viaGrant')}{' '}
+              {r.grantIds.map((g, i) => (
+                <span key={g}>
+                  {i ? ', ' : ''}
+                  <a href={href('grants', g)}>{g}</a>
+                </span>
+              ))}
+            </>
+          ) : (
+            <span className="pd-k">{t('d.rq.closedNoGrant')}</span>
+          )}
+        </p>
+      ) : null}
+      {undecided && other.length ? (
+        <details open={!task}>
+          <summary style={{ cursor: 'pointer' }}>{t('d.task.other')}</summary>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+            {task && (primary.some(needsReason) || task.quotaDays?.length) ? null : reasonBox}
+            <div className="dk-actions">{other.map((a) => button(a, false))}</div>
+          </div>
+        </details>
+      ) : null}
 
       {terms ? (
         <GrantTermsForm
