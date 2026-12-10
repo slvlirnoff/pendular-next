@@ -60,7 +60,7 @@ export function licenceList(employees: Employee[], today: IsoDate): LicenceList 
 export function licenceBodyProblem(body: unknown): string | null {
   const b = body as LicenceBody | null;
   if (!b || typeof b !== 'object' || !Array.isArray(b.categories)) return 'categories is a list (e.g. ["B"])';
-  const cats = b.categories.map((c) => String(c).trim()).filter(Boolean);
+  const cats = b.categories.map((c) => String(c).trim().toUpperCase()).filter(Boolean);
   if (!cats.length) return 'Name at least one category (e.g. B)';
   if (cats.some((c) => !/^[A-Z][A-Z0-9]{0,3}$/.test(c))) return 'Categories are letters like B, BE, C1';
   if (b.expiresOn != null && !/^\d{4}-\d{2}-\d{2}$/.test(b.expiresOn)) return 'expiresOn is a date';

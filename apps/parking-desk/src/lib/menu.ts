@@ -113,6 +113,29 @@ export function flatMenu(m: ReturnType<typeof menuFor>): MenuItem[] {
   return [...(m.reception ? [m.reception] : []), ...(m.inbox ? [m.inbox] : []), ...m.pinned, ...m.groups.flatMap((g) => g.items)];
 }
 
+/**
+ * Y11 (run 4 F-01): each role lands on its own first screen. Finance lands on Finance (the first
+ * item it sees in menu order is Occupancy), the reports reader on Insights; the others on their
+ * first item (Dashboard, Reception).
+ */
+const LANDING: Partial<Record<DeskRole, string>> = { finance: 'finance', viewer: 'insights' };
+
+export function landingOf(m: ReturnType<typeof menuFor>, role: string | null): MenuItem | null {
+  const flat = flatMenu(m);
+  const own = role ? LANDING[role as DeskRole] : undefined;
+  return (own ? flat.find((i) => i.path === own) : undefined) ?? flat[0] ?? null;
+}
+
+/**
+ * Y11 (run 4 D-01): which groups are open. On a first visit (nothing saved) Parking and the
+ * group of the current screen; after that what the desk user left open or closed. The group of
+ * the current screen is always open.
+ */
+export function openGroups(saved: Record<string, boolean> | null, current: MenuGroup['id'] | null): Record<string, boolean> {
+  const base: Record<string, boolean> = saved ?? { parking: true };
+  return current ? { ...base, [current]: true } : base;
+}
+
 /** The group that holds a path (its own or the item it belongs to). */
 export function groupOf(path: string): MenuGroup['id'] | null {
   const p = ACTIVE_OF[path] ?? path;

@@ -632,7 +632,7 @@ function companyFile(): CompanyFile {
         openingHours: { from: '06:00', to: '21:00' },
         arrivalWindow: { from: '07:30', to: '08:00' },
         shifts: [
-          { id: 'early', name: { fr: 'Tôt', en: 'Early' }, start: '06:00', end: '14:30', weekdays: WEEK },
+          { id: 'early', name: { fr: 'Tôt', en: 'Early', de: 'Früh', it: 'Mattino' }, start: '06:00', end: '14:30', weekdays: WEEK },
         ],
       },
       {
@@ -643,9 +643,9 @@ function companyFile(): CompanyFile {
         openingHours: { from: '04:00', to: '23:30' },
         arrivalWindow: { from: '07:30', to: '08:00' },
         shifts: [
-          { id: 'night', name: { fr: 'Nuit', en: 'Night' }, start: '04:30', end: '13:00', weekdays: WEEK },
-          { id: 'early', name: { fr: 'Tôt', en: 'Early' }, start: '06:00', end: '14:30', weekdays: WEEK },
-          { id: 'late', name: { fr: 'Tard', en: 'Late' }, start: '14:00', end: '22:30', weekdays: WEEK },
+          { id: 'night', name: { fr: 'Nuit', en: 'Night', de: 'Nacht', it: 'Notte' }, start: '04:30', end: '13:00', weekdays: WEEK },
+          { id: 'early', name: { fr: 'Tôt', en: 'Early', de: 'Früh', it: 'Mattino' }, start: '06:00', end: '14:30', weekdays: WEEK },
+          { id: 'late', name: { fr: 'Tard', en: 'Late', de: 'Spät', it: 'Sera' }, start: '14:00', end: '22:30', weekdays: WEEK },
         ],
       },
     ],

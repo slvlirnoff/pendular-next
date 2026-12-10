@@ -25,8 +25,11 @@ describe('menu per role', () => {
     const m = flatMenu(menuFor(ROLE_ACCESS.fleetManager.see, 'fleetManager')).map((i) => i.path);
     expect(m[0]).toBe('inbox');
     for (const p of ['fleet', 'fleet-vehicles', 'people']) expect(sees('fleetManager', p), p).toBe(true);
-    // Cyprien 10 Dec (later): no trips and claims, no fleet report (it holds their costs), no finance.
-    for (const p of ['requests', 'rounds', 'offers', 'employees', 'payroll', 'users', 'travel', 'fleet-report', 'finance', 'grants']) expect(sees('fleetManager', p), p).toBe(false);
+    // Cyprien 10 Dec (later): no trips and claims, no finance. Y10 (run 4): the fleet report is in the
+    // fleet manager's menu; the API answers it without claims, costs per cost centre or employee ids.
+    for (const p of ['requests', 'rounds', 'offers', 'employees', 'payroll', 'users', 'travel', 'finance', 'grants']) expect(sees('fleetManager', p), p).toBe(false);
+    expect(sees('fleetManager', 'fleet-licences')).toBe(true);
+    expect(m).toContain('fleet-report');
     expect(m).not.toContain('travel');
     // HR and the mobility manager land on it too; finance, the viewer and reception do not.
     expect(flatMenu(menuFor(ROLE_ACCESS.hr.see, 'hr'))[0]?.path).toBe('inbox');

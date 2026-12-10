@@ -1,3 +1,4 @@
+import { currentRound } from '../lib/roundPick.js';
 import { useEffect, useState } from 'react';
 import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind, QuotaByCondition, RuleField } from '@pareto/parking';
 import { RULE_FIELDS, IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer } from '@pareto/parking';
@@ -627,7 +628,8 @@ function RoundLink({ policyId }: { policyId: string | undefined }) {
       const sorted = [...list].sort((a, b) => b.runsAt.localeCompare(a.runsAt));
       let found: RoundSummary | null = null;
       // Perf H: the list names each round's policy; an older API without it means opening rounds one by one.
-      if (sorted.every((r) => r.policyId !== undefined)) found = sorted.find((r) => r.policyId === policyId) ?? null;
+      // Y11: the round of the period to come, not the last one made (2028 after 2027 was published).
+      if (sorted.every((r) => r.policyId !== undefined)) found = currentRound(sorted, policyId, formatToday());
       else
         for (const r of sorted) {
           const full = await client.call('GET /api/rounds/:id', { params: { id: r.id } });

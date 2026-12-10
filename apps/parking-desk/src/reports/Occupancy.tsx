@@ -4,7 +4,7 @@ import { carParkSlots, companyConfigOf, withPlaceSlots } from '@pareto/parking';
 import type { GateRow } from '@pareto/parking/contract';
 import { href, ScreenHead, Show, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
-import { addDays, byRight, cellsForPart, cellsForSlot, inUse, mondayOf, summarize, USE_COLOR, USE_PARTS, useOf } from './model.js';
+import { addDays, byRight, cellsForPart, cellsForSlot, inUse, mondayOf, releasedOf, summarize, USE_COLOR, USE_PARTS, useOf } from './model.js';
 import { CardHead, Field, FileButton, useTip } from './parts.js';
 import '../screens/parking.css';
 
@@ -217,6 +217,12 @@ function CarParkRow({
               <span className="rp-cap">/{u.size}</span>
             </span>
             <Bar u={u} size={u.size} />
+            {/* QW9: released that day, and how many stayed empty (not rebooked). */}
+            {releasedOf(u).released ? (
+              <span className="rp-rel" title={t('d.b7.occ.relTitle', { n: releasedOf(u).released, rebooked: releasedOf(u).rebooked, empty: releasedOf(u).notRebooked })}>
+                {t('d.b7.occ.relCell', { n: releasedOf(u).released, empty: releasedOf(u).notRebooked })}
+              </span>
+            ) : null}
           </td>
         );
       })}
@@ -426,6 +432,20 @@ function Detail({
         ))}
       </dl>
       {u.lent ? <p className="pd-k rp-detail-note">{t('r.occ.u.lent', { n: u.lent })}</p> : null}
+      {/* QW9 (run 4 MOB-11): released spaces of the day, beside what is in use. */}
+      {releasedOf(u).released ? (
+        <>
+          <h4 className="rp-h3">{t('d.b7.occ.head')}</h4>
+          <dl className="rp-dl" aria-label={t('d.b7.occ.head')}>
+            <dt>{t('d.b7.occ.released')}</dt>
+            <dd>{releasedOf(u).released}</dd>
+            <dt>{t('d.b7.occ.rebooked')}</dt>
+            <dd>{releasedOf(u).rebooked}</dd>
+            <dt>{t('d.b7.occ.notRebooked')}</dt>
+            <dd style={releasedOf(u).notRebooked ? { color: '#9A6700' } : undefined}>{releasedOf(u).notRebooked}</dd>
+          </dl>
+        </>
+      ) : null}
       {c?.features?.length ? <p className="pd-k rp-detail-note">{c.features.map((f) => t('r.occ.featUsed', { feature: t(`d.k4.f.${f.feature}`), used: f.used, n: f.spaces })).join(' · ')}</p> : null}
       {c?.closed ? <p className="pd-k rp-detail-note">{t('r.occ.closed', { n: c.closed })}</p> : null}
       {pool ? null : (
