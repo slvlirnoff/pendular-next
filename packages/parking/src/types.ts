@@ -393,6 +393,13 @@ export interface Vehicle {
   seats?: number;
   /** Set when the desk checked the registration. */
   checkedAt?: IsoDateTime;
+  /**
+   * B3 (QW3): a temporary car (a partner's car this week) runs from `from` to `until`, both
+   * included. On those days it is the person's car at the gate and reception, instead of the usual
+   * one (one car a day). Absent: the usual car.
+   */
+  from?: IsoDate;
+  until?: IsoDate;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -936,6 +943,11 @@ export interface ParkingRequest {
   needs?: RequestNeeds;
   wishes?: RequestWishes;
   /**
+   * B3 (QW2): a permit holder's day at another site. Each day granted releases their own space that
+   * day (`Release.pairedWith`); a day not granted leaves their space theirs.
+   */
+  pairRelease?: { grantId: GrantId };
+  /**
    * X0: what the request asks for. Absent = 'offer' (the offer itself). 'quotaIncrease' = a higher
    * monthly quota for a period, decided by the desk (inbox reason `quota`); details in `quotaIncrease`.
    */
@@ -1349,6 +1361,11 @@ export interface Release {
   slotId?: SlotTypeId;
   /** D0 (P2): released by the desk for the person. */
   madeBy?: MadeByDesk;
+  /**
+   * B3 (QW2): made with a day at another site (the request asking it). Made only once that day is
+   * granted; cancelling the day takes the release back while nobody rebooked the space.
+   */
+  pairedWith?: RequestId;
 }
 
 export interface OccupancyCell {

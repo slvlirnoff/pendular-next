@@ -88,7 +88,7 @@ import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem, mergeConfig, newId, onboardingReview, policyProblems, roundsAfterPolicySave, profileProblems, siteOf, siteProblems, slugOf, withProfile } from './onboarding.js';
 import { carpoolOps } from './carpool.js';
-import { motorbikePlate, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
+import { hasEv, motorbikePlate, temporaryCarOn, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
 import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, settleAll, yearlyRoundSpaces } from '../process.js';
 import { applyGrantAction, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
@@ -98,8 +98,9 @@ import type { ProcessContext, ProcessResult } from '../engine/context.js';
 import type { CarpoolCrew, Contact, SpaceFeature } from '../types.js';
 import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js';
 import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
-import { bookableSlots, slotListProblems, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotWithin, type SlotRef } from '../engine/slots.js';
-import { calendarSlots, leftOnDay } from './slotsView.js';
+import { bookableSlots, slotListProblems, fullSlot, releaseRulesOf, slotFields, slotFor, slotIdOf, slotWithin, weightOf, type SlotRef } from '../engine/slots.js';
+import { featuredBookingMark } from '../engine/spaces.js';
+import { calendarSlots, featuredLeftOnDay, heldDaysOf, leftOnDay, motorbikeLeftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
@@ -608,16 +609,16 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (suspendedOn(g, date)) continue;
       const e = empById.get(g.employeeId)!;
       const why: GateRow['why'] = g.kind === 'carpoolPermit' ? 'carpool' : g.poolId?.endsWith('reducedMobility') || (g.features ?? []).includes('accessible') ? 'reducedMobility' : 'permit';
-      push({ plate: plateOn(g, date) ?? e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why, ...(g.space ? { space: g.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
+      push({ plate: temporaryCarOn(e.vehicles, date)?.plate ?? plateOn(g, date) ?? e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why, ...(g.space ? { space: g.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
     }
     // P6: permit holders moved here by a closure.
     for (const f of movedTo(cp)) {
       const e = empById.get(f.employeeId);
-      if (e) push({ plate: e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why: 'permit', ...(f.to?.space ? { space: f.to.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
+      if (e) push({ plate: temporaryCarOn(e.vehicles, date)?.plate ?? e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why: 'permit', ...(f.to?.space ? { space: f.to.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
     }
     for (const b of state.bookings.filter((b) => b.carParkId === cp && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1))) {
       const e = empById.get(b.employeeId)!;
-      push({ plate: b.visitor ? (b.plate ?? null) : (b.plate ?? e.declared.plates?.[0] ?? null), employeeId: e.id, name: nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, arrival: b.visitor ? null : startOf(e, company.sites), leaves: b.visitor ? null : e.workPattern.end });
+      push({ plate: b.visitor ? (b.plate ?? null) : (b.plate ?? temporaryCarOn(e.vehicles, date)?.plate ?? e.declared.plates?.[0] ?? null), employeeId: e.id, name: nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, arrival: b.visitor ? null : startOf(e, company.sites), leaves: b.visitor ? null : e.workPattern.end });
     }
     for (const r of dayAccessRows(dayAccess, cp, date, (id) => { const x = empById.get(id); return x ? nameOf(x) : undefined; })) rows.push(r);
     return rows;
@@ -815,7 +816,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     return { reserveFree: reserveFree(company.pools, state.grants, on, carParkId).free, ...(carParkId ? { carParkId } : {}), waitlistLength };
   };
   // As the API: granted days and days waiting for a round (or not yet decided); days waiting for the desk over the quota do not count twice.
-  const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId)))).length;
+  // B3 (Y6), as the API: each day counts its slot's weight (a half day 0.5).
+  const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId)))).reduce((a, b) => a + weightOf(config(), b), 0);
   /** The quota of an offer for a person and month, with a granted increase (P4), as the API's `svc.quota`. */
   const quotaLimit = (empId: string, o: Offer, month: string) => {
     const rule = quotaRuleOf(o, companyConfigOf(company.company));
@@ -968,6 +970,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (e instanceof FleetDeskError) throw new HttpError(e.status, e.code, e.message);
       throw e;
     }
+  };
+  /** B3 (QW2), as the API's `saveBooking`: a granted day at another site releases the holder's own space that day. */
+  const pairRelease = (b: Booking) => {
+    const r = b.requestId ? state.requests.find((x) => x.id === b.requestId) : undefined;
+    const g = r?.pairRelease ? state.grants.find((x) => x.id === r.pairRelease!.grantId) : undefined;
+    if (b.status !== 'granted' || !r || !g?.carParkId || g.from > b.date || b.date > (g.endedOn ?? g.to)) return;
+    if (state.releases.some((x) => x.grantId === g.id && x.date === b.date && !x.undoneAt)) return;
+    state.releases.push({ id: nid('L'), grantId: g.id, employeeId: b.employeeId, carParkId: g.carParkId, date: b.date, part: b.part, ...(b.slotId ? { slotId: b.slotId } : {}), createdAt: now, pairedWith: r.id });
   };
   /** Stores a process result in the mock state, as the API's `apply` (passenger grants end only what the engine says). */
   const applyResult = (res: ProcessResult): ParkingRequest => {
@@ -2223,7 +2233,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/offers': (c) => {
       const e = me(c);
       // As the API (B4): a passenger's grant is not the carpool permit.
-      const held = new Set(activeGrants(e.id).filter((g) => g.crewRole !== 'passenger').map((g) => g.offerId));
+      // B3 (Y1), as the API: only a benefit for a period is "held"; day offers can be asked again.
+      const held = new Set(activeGrants(e.id).filter((g) => g.crewRole !== 'passenger' && isPeriodGrant(g)).map((g) => g.offerId));
+      const heldDays = heldDaysOf(state.bookings.filter((b) => b.employeeId === e.id), state.requests.filter((r) => r.employeeId === e.id), today());
       const asked = new Set(state.requests.filter((r) => r.employeeId === e.id && ['submitted', 'needsCheck', 'waitlisted'].includes(r.status)).map((r) => r.offerId));
       const group = company.exclusivityGroups[0]!;
       // As the API: offers of the person's site, with that site's car parks only.
@@ -2242,7 +2254,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           : [];
         const surveyRequired = !!(o.requiresSurvey || config().surveyRequired) && !state.survey.some((a) => a.employeeId === e.id);
         const window = offerWindow(o, today(), siteRound(o, e.siteId));
-        return { offer: o, status, reasons: ok ? [] : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}) };
+        return { offer: o, status, reasons: ok ? [] : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}), ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}) };
       });
     },
     'POST /api/me/requests': (c) => {
@@ -2357,7 +2369,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/vehicles': (c) => me(c).vehicles ?? [],
     'PUT /api/me/vehicles': (c) => {
       const e = me(c);
-      const problems = vehiclesProblems(e, c.body, pendingCarRequest(state.requests, company.offers, e.id));
+      const problems = vehiclesProblems(e, c.body, pendingCarRequest(state.requests, company.offers, e.id), today());
       if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
       const vehicles = vehiclesAfter(e, c.body);
       const next = { ...e, vehicles };
@@ -2403,41 +2415,61 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/calendar': (c) => {
       const e = me(c);
       const month = c.query.get('month') ?? today().slice(0, 7);
-      const permit = activeGrants(e.id).find((g) => g.kind === 'permit');
-      const cp = c.query.get('carParkId') ?? permit?.carParkId ?? carParkFor(e.siteId);
+      // B3 (Y1), as the API: the motorbike day ticket's calendar with `vehicle=motorbike`.
+      const vehicle = c.query.get('vehicle') === 'motorbike' ? 'motorbike' : 'car';
+      const moto = vehicle === 'motorbike' ? (offerOfType(company.offers, 'motorbike') ?? notFound('motorbike offer')) : undefined;
+      const permit = moto ? undefined : activeGrants(e.id).find((g) => isPermit(g) && g.crewRole !== 'passenger');
+      const cp = c.query.get('carParkId') ?? (moto ? moto.carParkIds[0]! : (permit?.carParkId ?? carParkFor(e.siteId)));
       // T6, as the API: the slots this person can book here and the spaces left per slot.
       const cpRow = company.carParks.find((x) => x.id === cp);
-      const { slots, view } = calendarSlots(config(), offerOfType(company.offers, 'occasional'), cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e);
+      const { slots, view } = calendarSlots(config(), moto ?? offerOfType(company.offers, 'occasional'), cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e);
       const times = dailyTimesOf(dailyPolicyOf({ offers: company.offers, policies: company.roundPolicies, carParks: company.carParks }, cp), config());
       const dayStart = fullSlot(config()).from;
-      const todayOpen = !!offerOfType(company.offers, 'occasional') && Date.parse(now) <= Date.parse(atLocal(today(), times.leftoversUntil > dayStart ? times.leftoversUntil : dayStart));
-      const todayRan = state.rounds.some((r) => r.kind === 'daily' && r.status === 'published' && r.covers.from === today() && r.carParkIds.includes(cp));
+      const todayOpen = !!moto || (!!offerOfType(company.offers, 'occasional') && Date.parse(now) <= Date.parse(atLocal(today(), times.leftoversUntil > dayStart ? times.leftoversUntil : dayStart)));
+      const todayRan = !moto && state.rounds.some((r) => r.kind === 'daily' && r.status === 'published' && r.covers.from === today() && r.carParkIds.includes(cp));
+      // B3 (QW2), as the API: a car park of another site than the permit's.
+      const siteOfCp = (id?: string) => company.carParks.find((x) => x.id === id)?.siteId;
+      const away = !!permit?.carParkId && siteOfCp(permit.carParkId) !== cpRow?.siteId;
+      const motoIds = new Set(company.offers.filter((o) => o.type === 'motorbike').map((o) => o.id));
+      const isMoto = (b: Booking) => !!b.requestId && motoIds.has(state.requests.find((r) => r.id === b.requestId)?.offerId ?? '');
+      const ofVehicle = (b: Booking) => isMoto(b) === !!moto;
+      const half = (x: { slotId?: string; part?: Booking['part'] }) => {
+        const sl = slotFor(config(), { slotId: x.slotId ?? slotIdOf(x) });
+        return sl.id === fullSlot(config()).id ? {} : { slotId: sl.id, weight: sl.weight };
+      };
       const days: CalendarDay[] = [];
       for (let d = `${month}-01`; d.startsWith(month); d = addDays(d, 1)) {
         const closed = isWeekend(d);
         const open = !(closed || d < today());
-        const perSlot = open ? leftOnDay(cp, d, slots, occCtx()) : undefined;
-        const left = perSlot?.left ?? 0;
-        const rel = permit && state.releases.find((r) => r.grantId === permit.id && r.date === d && !r.undoneAt);
-        const bk = state.bookings.find((b) => b.employeeId === e.id && b.date === d && b.status === 'granted' && !b.visitor);
-        const asked = state.bookings.find((b) => b.employeeId === e.id && b.date === d && (b.status === 'requested' || b.status === 'waitlisted') && !b.visitor);
+        const perSlot = open && !moto ? leftOnDay(cp, d, slots, occCtx()) : undefined;
+        const left = moto ? (open ? motorbikeLeftOnDay(cp, d, occCtx()) : 0) : (perSlot?.left ?? 0);
+        const featured = open && !moto ? featuredLeftOnDay(cp, d, occCtx()) : {};
+        // B3 (QW2), as the API: at another site, a release of one's own space is not a day here.
+        const relAny = permit && state.releases.find((r) => r.grantId === permit.id && r.date === d && !r.undoneAt);
+        const rel = away ? undefined : relAny;
+        const bk = state.bookings.find((b) => b.employeeId === e.id && b.date === d && b.status === 'granted' && !b.visitor && ofVehicle(b));
+        const asked = state.bookings.find((b) => b.employeeId === e.id && b.date === d && (b.status === 'requested' || b.status === 'waitlisted') && !b.visitor && ofVehicle(b));
+        const relAway = rel?.pairedWith ? state.requests.find((r) => r.id === rel.pairedWith)?.carParkId : undefined;
+        const awayAt = (id: string) => (siteOfCp(id) !== cpRow?.siteId ? { awayAt: id } : {});
+        const mine: CalendarDay['mine'] =
+          bk && !rel
+            ? { state: 'booked', bookingId: bk.id, ...half(bk), ...(bk.id.endsWith(featuredBookingMark('ev')) ? { charger: true } : {}), ...awayAt(bk.carParkId) }
+            : rel
+              ? { state: 'released', releaseId: rel.id, ...half(rel), ...(relAway ? { awayAt: relAway } : {}) }
+              : asked?.status === 'requested'
+                ? { state: 'requested', bookingId: asked.id, decidedAt: asked.decidedAt ?? dailyRunAt(d), ...half(asked), ...awayAt(asked.carParkId) }
+                : asked
+                  ? { state: 'waitlisted', bookingId: asked.id, ...(asked.waitlistPosition ? { position: asked.waitlistPosition } : {}), ...half(asked), ...awayAt(asked.carParkId) }
+                  : permit && !closed && suspendedOn(permit, d)
+                    ? { state: 'suspended' }
+                    : permit && !closed && !relAny
+                      ? { state: 'mySpace' }
+                      : { state: 'none' };
         days.push({
           date: d,
           // B1 (Y14), as the API: today stays bookable first come until the leftovers time; "round ran" only when one did.
-          book: { state: closed ? 'closed' : d < today() || (d === today() && !todayOpen) ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(perSlot ? { leftBySlot: perSlot.leftBySlot } : {}), ...(d === today() && todayRan ? { roundRan: true } : {}) },
-          mine: rel
-            ? { state: 'released', releaseId: rel.id }
-            : bk
-              ? { state: 'booked', bookingId: bk.id }
-              : asked?.status === 'requested'
-                ? { state: 'requested', bookingId: asked.id, decidedAt: asked.decidedAt ?? dailyRunAt(d) }
-                : asked
-                  ? { state: 'waitlisted', bookingId: asked.id, ...(asked.waitlistPosition ? { position: asked.waitlistPosition } : {}) }
-                  : permit && !closed && suspendedOn(permit, d)
-                    ? { state: 'suspended' }
-                    : permit && !closed
-                      ? { state: 'mySpace' }
-                      : { state: 'none' },
+          book: { state: closed ? 'closed' : d < today() || (d === today() && !todayOpen) ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(perSlot ? { leftBySlot: perSlot.leftBySlot } : {}), ...(d === today() && todayRan ? { roundRan: true } : {}), ...featured },
+          mine,
         });
       }
       const occOffer = offerOfType(company.offers, 'occasional');
@@ -2445,14 +2477,22 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const occRule = q?.rule;
       const qUsed = quotaUsed(e.id, month);
       const qPer = q?.perMonth ?? null;
-      return { month, carParkId: cp, days, quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}), ...(q?.increase ? { increase: q.increase } : {}) }, releaseCredit: { ...config().releaseCredit }, ...view };
+      const needs = { ev: hasEv(e), accessible: !!fieldValue(e)('reducedMobility') };
+      const quota = moto ? { quota: { perMonth: null, used: 0 } } : { quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}), ...(q?.increase ? { increase: q.increase } : {}) } };
+      return { month, carParkId: cp, days, ...quota, releaseCredit: { ...config().releaseCredit }, ...view, vehicle, ...(away ? { otherSite: { permitCarParkId: permit!.carParkId! } } : {}), needs };
     },
     'POST /api/me/bookings': (c) => {
       const e = me(c);
       // T6, as the API: the slot asked for (or the older part), only one the person can book there.
       const cpRow = company.carParks.find((x) => x.id === c.body.carParkId);
-      // As the API (sites, 10 Dec): days are booked at the person's own site only.
-      if (!c.body.visitor && cpRow && cpRow.siteId !== e.siteId) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site`);
+      // As the API (sites, 10 Dec): days are booked at the person's own site only; B3 (QW2): a permit
+      // holder may ask days at another site, each day granted releases their own space that day.
+      const holder = activeGrants(e.id).find((g) => isPermit(g) && g.crewRole !== 'passenger');
+      const holderSite = holder?.carParkId ? company.carParks.find((x) => x.id === holder.carParkId)?.siteId : undefined;
+      const pair = !c.body.visitor && cpRow && cpRow.siteId !== (holderSite ?? e.siteId) ? (holder ? { grantId: holder.id } : null) : undefined;
+      if (pair === null) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site: days at another site are for permit holders, on days they hold their space`);
+      // B3 (QW11): the charger wish counts with an EV or PHEV declared (K3).
+      const more = { ...(pair ? { pairRelease: pair } : {}), ...(c.body.wishes?.ev === true && hasEv(e) ? { wishes: { ev: true } } : {}) };
       const slotOffer = offerOfType(company.offers, c.body.visitor ? 'visitor' : 'occasional');
       const slotId = c.body.slotId ?? slotIdOf(c.body);
       if (!bookableSlots(config(), slotOffer, cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e).some((x) => x.id === slotId)) throw new HttpError(400, 'badRequest', `The slot ${slotId} is not sold at ${c.body.carParkId}`);
@@ -2487,11 +2527,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!c.body.visitor && occ && occ.process !== 'tieredRound') {
         const got: Booking[] = [];
         for (const date of asked) {
-          const r: ParkingRequest = { id: nid('R'), employeeId: e.id, offerId: occ.id, status: 'submitted', createdAt: now, dates: [date], ...fields, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: [], history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }] };
+          const r: ParkingRequest = { id: nid('R'), employeeId: e.id, offerId: occ.id, status: 'submitted', createdAt: now, dates: [date], ...fields, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: [], history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }], ...more };
           state.requests.push(r);
           const res = runFirstCome(r, procCtx());
           state.bookings.push(...res.bookings);
           applyResult(res);
+          for (const b of res.bookings) pairRelease(b);
           got.push(...res.bookings);
         }
         return [...got, ...deskOut];
@@ -2506,6 +2547,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const b = state.bookings.find((x) => x.id === c.params.id && x.employeeId === e.id) ?? notFound(`booking ${c.params.id}`);
       const was = b.status;
       b.status = 'cancelled';
+      // B3 (QW2), as the API: the other-site day cancelled gives one's own space back (unless rebooked).
+      for (const r of state.releases.filter((x) => x.pairedWith && x.pairedWith === b.requestId && x.date === b.date && !x.undoneAt && !x.rebookedBy)) r.undoneAt = now;
       // A4-08, as the API: a granted day goes to the first person waiting for it (the part fits), shown on the round.
       if (was === 'granted' && b.date >= today()) {
         // T6: the waiting request's slot lies inside the freed one.

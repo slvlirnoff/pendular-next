@@ -98,6 +98,7 @@ export { freeBySlot, freeIn, freeSpaces, occupancy, openReleases, poolFreeSpaces
 export { lotteryNumber } from './engine/lottery.js';
 export {
   DEFAULT_UNUSED_GOES_TO,
+  featuredBookingMark,
   featuredFree,
   featuresOf,
   holdsCars,

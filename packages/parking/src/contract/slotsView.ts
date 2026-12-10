@@ -3,9 +3,11 @@
  * slots, prices and spaces left: the slots a person can book with the occasional offer at a car
  * park (their own shift slot first), the slots a holder can release, and the spaces left per slot.
  */
-import type { CarPark, CompanyConfig, Employee, IsoDate, Offer, Site, SlotType } from '../types.js';
+import type { Booking, CarPark, CompanyConfig, Employee, IsoDate, Offer, ParkingRequest, Site, SlotType } from '../types.js';
 import type { ProcessContext } from '../engine/context.js';
-import { freeBySlot } from '../engine/occupancy.js';
+import { freeBySlot, freeIn, occupancy } from '../engine/occupancy.js';
+import { featuredFree } from '../engine/spaces.js';
+import { gridFor, segsOf, slotFor } from '../engine/slots.js';
 import { bookableSlots, companySlots, fullSlot, priceOf, releaseRulesOf } from '../engine/slots.js';
 import type { BookableSlot, CalendarView } from './dto.js';
 
@@ -38,4 +40,39 @@ export function leftOnDay(carParkId: string, date: IsoDate, slots: SlotType[], c
   const full = fullSlot(ctx.config);
   const n = freeBySlot(carParkId, date, [{ slotId: full.id }, ...slots.map((x) => ({ slotId: x.id }))], ctx);
   return { left: n[0]!, leftBySlot: Object.fromEntries(slots.map((x, i) => [x.id, n[i + 1]!])) };
+}
+
+/**
+ * B3 (QW11, QW2): spaces with a charger, and accessible spaces, a day booking could still get at a
+ * car park for the whole day (the ones nobody holds; a holder's release is not counted, it goes last).
+ */
+export function featuredLeftOnDay(carParkId: string, date: IsoDate, ctx: ProcessContext): { ev?: number; accessible?: number } {
+  const segs = segsOf(gridFor(ctx, [carParkId]), slotFor(ctx.config, { slotId: fullSlot(ctx.config).id }));
+  const out: { ev?: number; accessible?: number } = {};
+  for (const f of featuredFree({ ...ctx, releases: [] }, [carParkId], date, ['ev', 'accessible'])) {
+    const n = Math.min(...segs.map((h) => f.free[h] ?? 0));
+    if (n > 0) out[f.feature as 'ev' | 'accessible'] = (out[f.feature as 'ev' | 'accessible'] ?? 0) + n;
+  }
+  return out;
+}
+
+/** B3 (Y1): motorbike spaces left on a day at a car park (its motorbike pools, the whole day). */
+export function motorbikeLeftOnDay(carParkId: string, date: IsoDate, ctx: ProcessContext): number {
+  const pools = ctx.pools.filter((p) => p.carParkId === carParkId && p.category === 'motorbike');
+  if (!pools.length) return 0;
+  const cells = occupancy(carParkId, date, date, ctx);
+  const segs = segsOf(gridFor(ctx, [carParkId]), slotFor(ctx.config, { slotId: fullSlot(ctx.config).id }));
+  return pools.reduce((a, p) => a + freeIn(cells, p.id, date, segs), 0);
+}
+
+/** B3 (Y1): a day offer's days already granted from today, by offer id, in date order (visitor days with the visitor's name). */
+export function heldDaysOf(bookings: readonly Booking[], requests: readonly Pick<ParkingRequest, 'id' | 'offerId'>[], today: IsoDate): Map<string, { date: IsoDate; visitor?: string }[]> {
+  const offerOf = new Map(requests.map((r) => [r.id, r.offerId]));
+  const out = new Map<string, { date: IsoDate; visitor?: string }[]>();
+  for (const b of [...bookings].sort((a, c) => a.date.localeCompare(c.date))) {
+    const offerId = b.requestId ? offerOf.get(b.requestId) : undefined;
+    if (!offerId || b.status !== 'granted' || b.date < today) continue;
+    out.set(offerId, [...(out.get(offerId) ?? []), { date: b.date, ...(b.visitor && b.visitor !== 'visitor' ? { visitor: b.visitor } : {}) }]);
+  }
+  return out;
 }

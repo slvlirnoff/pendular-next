@@ -5,7 +5,7 @@ import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/p
 import { useModules } from '../lib/modules.js';
 import { usePanes } from '../lib/layout.js';
 import { to, useScreenPath } from '../lib/nav.js';
-import { askWhere, asksPlate, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
+import { askWhere, asksPlate, asksWishes, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
 import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 import { ProofField } from '../lib/upload.js';
 
@@ -119,6 +119,9 @@ function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: stri
               {[t(`m.process.${m.offer.process}`), price(m), m.status === 'eligible' ? win(m, today, true) : null].filter(Boolean).join(' · ')}
               {m.status === 'notEligible' && m.reasons[0] ? ` · ${l(m.reasons[0])}` : ''}
             </div>
+            {/* B3 (Y1): the motorbike ticket is open to all; its form asks for the plate. Days already held are listed. */}
+            {m.offer.type === 'motorbike' && m.status === 'eligible' ? <div className="pd-k">{t('m.b3.motoPlate')}</div> : null}
+            {m.heldDays?.length ? <div className="pd-k">{t('m.b3.heldDaysShort', { n: m.heldDays.length })}</div> : null}
           </a>
         ))}
       </div>
@@ -183,6 +186,7 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
       ) : o.exclusivityGroupId || m.status !== 'notEligible' ? (
         <ExclusivityNote offerId={o.id} boxed />
       ) : null}
+      {m.heldDays?.length ? <HeldDays m={m} /> : null}
       {m.status === 'held' ? (
         <HeldActions m={m} />
       ) : m.status === 'requested' ? (
@@ -230,6 +234,23 @@ function ExclusivityNote({ offerId, boxed }: { offerId: string; boxed?: boolean 
     </div>
   ));
   return boxed ? <section className="pd-card me-stack">{body}</section> : <>{body}</>;
+}
+
+/** B3 (Y1): days of a day offer already granted from today; the form below asks for more. */
+function HeldDays({ m }: { m: MyOffer }) {
+  const { t, lang } = useI18n();
+  const ds = m.heldDays ?? [];
+  return (
+    <section className="pd-card me-stack">
+      <b>{t('m.b3.heldDaysTitle')}</b>
+      <ul className="me-ul">
+        {ds.map((d, i) => (
+          <li key={`${d.date}-${i}`}>{d.visitor ? t('m.b3.heldVisitor', { day: sayDay(d.date, lang), name: d.visitor }) : sayDay(d.date, lang)}</li>
+        ))}
+      </ul>
+      <span className="pd-k">{t(m.offer.type === 'visitor' ? 'm.b3.heldMoreVisitor' : 'm.b3.heldMore')}</span>
+    </section>
+  );
 }
 
 function HeldActions({ m }: { m: MyOffer }) {
@@ -348,6 +369,12 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
             {o.type === 'motorbike' && !ownVehicles.length ? t('m.form.plateMotoHelp') : <>{t(ownVehicles.length ? 'm.form.plateFromVehicles' : 'm.form.plateHelp')} <a href={to.vehicles()}>{t('m.form.plateEdit')}</a></>}
           </small>
         </label>
+      ) : null}
+      {/* B3 (QW11): the charger wish needs an EV or plug-in hybrid on My vehicles; say how to get it. */}
+      {asksWishes(o) && !showsEvWish(o, vehicles) ? (
+        <small className="pd-k">
+          {t('m.b3.evHint')} <a href={to.vehicles()}>{t('m.form.plateEdit')}</a>
+        </small>
       ) : null}
       {showsEvWish(o, vehicles) ? (
         <label className="me-check">

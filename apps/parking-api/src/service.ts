@@ -36,7 +36,7 @@ import type { CommuteSource, Geocoder } from './sources.js';
 import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
-import { freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, type PayrollInputs } from '@pareto/parking';
+import { freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
 import { ensureYearlyRounds } from './domain/yearlyRounds.js';
@@ -498,6 +498,7 @@ export class Service {
     }
     for (const b of this.bookingsOf(r.employeeId).filter((x) => x.requestId === r.id && x.date >= today && x.status !== 'cancelled')) {
       this.db.put('bookings', { ...b, status: 'cancelled' });
+      this.undoPairRelease(b);
       if (b.status === 'granted') this.promote({ carParkId: b.carParkId, date: b.date, part: b.part, ...(b.slotId ? { slotId: b.slotId } : {}) });
     }
   }
@@ -518,7 +519,31 @@ export class Service {
       const rel = this.db.get('releases', booking.releaseId);
       if (rel) this.db.put('releases', { ...rel, rebookedBy: booking.id });
     }
+    if (booking.status === 'granted') this.pairRelease(booking);
     return booking;
+  }
+
+  /**
+   * B3 (QW2): a permit holder's day at another site, once granted, releases their own space that
+   * day (the usual release, credit included), so the space goes to someone else. Made only when
+   * the day is granted: a day refused or still waiting leaves their space theirs.
+   */
+  private pairRelease(b: Booking): void {
+    const r = b.requestId ? this.db.get('requests', b.requestId) : undefined;
+    const g = r?.pairRelease ? this.db.get('grants', r.pairRelease.grantId) : undefined;
+    if (!r || !g?.carParkId || !activeOn(g, b.date)) return;
+    const fields = { part: b.part, ...(b.slotId ? { slotId: b.slotId } : {}) };
+    if (this.db.all('releases').some((x) => x.grantId === g.id && x.date === b.date && !x.undoneAt && slotsOverlap(this.config, x, fields))) return;
+    const rel: Release = { id: this.db.nextId('L-W'), grantId: g.id, employeeId: b.employeeId, carParkId: g.carParkId, date: b.date, ...fields, createdAt: this.now, pairedWith: r.id };
+    this.db.put('releases', rel);
+    // The home round already ran: the space goes to whoever waits for that day.
+    if (this.dailyRoundRan(b.date, rel.carParkId)) this.promote({ carParkId: rel.carParkId, date: b.date, ...fields });
+  }
+
+  /** B3 (QW2): the other-site day is cancelled: its release goes back while nobody rebooked the space (else it stays given). */
+  undoPairRelease(b: Booking): void {
+    if (!b.requestId) return;
+    for (const rel of this.db.all('releases').filter((x) => x.pairedWith === b.requestId && x.date === b.date && !x.undoneAt && !x.rebookedBy)) this.db.put('releases', { ...rel, undoneAt: this.now });
   }
 
   /** A space came free on a day or for a period: the first person waiting gets it. */
@@ -809,7 +834,8 @@ export class Service {
       return !group || (via ? groupOf.get(via) === group : false);
     };
     // Granted days and days waiting for a round; days already over the quota wait for the desk and do not count twice.
-    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).length;
+    // B3 (Y6): each day counts its slot's weight (Company configuration: a half day 0.5).
+    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).reduce((a, b) => a + weightOf(this.config, b), 0);
     return { perMonth, used, overQuota: rule?.overQuota ?? 'deskApproval', ...(rule?.source === 'group' ? { groupId: rule.countKey } : {}), ...(increase && perMonth !== base ? { increase } : {}) };
   }
 }

@@ -2109,9 +2109,11 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     for (const [monday, days] of weeks) {
       const picked = days.filter((d) => e.workPattern.weekdays.includes(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(`${d}T12:00:00Z`).getUTCDay()] as Employee['workPattern']['weekdays'][number]) && !busy(e, d) && hash01(`moto${e.id}${d}`) < 0.45);
       if (!picked.length) continue;
-      const createdAt = at(addDay(monday, -3), '18:30');
+      // B3 (Y1): never sent after the demo's today (the Friday before next week is still to come); days in words.
+      const createdAt = addDay(monday, -3) > TODAY ? at(TODAY, '07:40') : at(addDay(monday, -3), '18:30');
       const q = req({ employeeId: e.id, offerId: bikeOffer.id, status: 'granted', createdAt, dates: picked, part: 'full', carParkId: bikePool.carParkId, plate });
-      q.decision = { at: createdAt, by: 'system', outcome: 'granted', sentence: { fr: `Accordé : ${picked.join(', ')}.`, en: `Granted: ${picked.join(', ')}.` } };
+      const say = (loc: string) => picked.map((d) => new Intl.DateTimeFormat(loc, { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)).replace(/,/g, '')).join(', ');
+      q.decision = { at: createdAt, by: 'system', outcome: 'granted', sentence: { fr: `Accordé : ${say('fr-CH')}.`, en: `Granted: ${say('en-GB')}.`, de: `Bewilligt: ${say('de-CH')}.`, it: `Concesso: ${say('it-CH')}.` } };
       for (const d of picked) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: bikePool.carParkId, poolId: bikePool.id, date: d, part: 'full', status: 'granted', requestId: q.id, createdAt });
     }
   }
