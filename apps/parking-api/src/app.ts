@@ -10,7 +10,7 @@ import { binaryType, DEMO_USER_HEADER, forEmployee, forRole, forViewer, moduleRe
 import { modulesOf } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import { Db } from './state.js';
-import { HttpError, Service, type ServiceOptions } from './service.js';
+import { HttpError, Service, type ServiceOptions, type Who } from './service.js';
 import { memoryStore, type Store } from './store/store.js';
 import { recordedCommutes, recordedGeocoder } from './sources.js';
 import type { Call, Handlers, Saver } from './routes/router.js';
@@ -42,6 +42,9 @@ import { idProblem, slugOf } from '@pareto/parking/contract';
 import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
+import { AuditLog } from './audit.js';
+import { AUDIT_WRITES, auditRefusal, actorOf, ownFileAllowed, type AuditDraft } from '@pareto/parking/contract';
+import { auditRoutes } from './routes/audit.js';
 
 export const VERSION = '0.2.0';
 
@@ -54,7 +57,12 @@ export interface ParkingApi {
   store: Store;
 }
 
-export interface AppOptions extends Partial<ServiceOptions> {}
+export interface AppOptions extends Partial<ServiceOptions> {
+  /** A2: HMAC key of the nightly audit seals (PARKING_AUDIT_KEY); absent = a demo key, marked as such. */
+  auditKey?: string;
+  /** Tests: the server clock of audit lines. */
+  auditClock?: () => Date;
+}
 
 function dataSource(fx: Fixtures): Health['dataSource'] {
   const s = [fx.company.source, fx.employees.source, fx.commutes.source];
@@ -80,7 +88,25 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   const store = opts.store ?? memoryStore();
   const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures), files: opts.files ?? memoryBlobs(), ...(opts.businessTrips ? { businessTrips: opts.businessTrips } : {}), ...(opts.placeSuggest ? { placeSuggest: opts.placeSuggest } : {}) }, db ?? undefined);
   svc.db.commit();
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes };
+  const auditLog = new AuditLog(store.audit, { ...(opts.auditKey ? { sealKey: opts.auditKey } : {}), ...(opts.auditClock ? { clock: opts.auditClock } : {}) });
+  svc.auditLog = auditLog;
+  const company = () => svc.db.meta.company.id;
+  /** Lines that go with no write (a refusal, a reset): a failure to keep them is reported, never hides the answer. */
+  const logAlone = async (drafts: AuditDraft[]) => {
+    try {
+      await auditLog.appendAlone(company(), drafts);
+    } catch (err) {
+      console.error('audit: could not keep', drafts.map((d) => d.action).join(', '), err);
+    }
+  };
+  const whoOrAnon = (header: string | undefined): Who => {
+    try {
+      return svc.who(header);
+    } catch {
+      return { kind: 'anonymous' };
+    }
+  };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes };
   const app = new Hono();
 
   // One write at a time, so each request's changes reach the store whole and in order.
@@ -100,8 +126,11 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   app.get('/api/health', (c) => c.json({ ok: true, service: 'parking-api', version: VERSION, store: store.kind, dataSource: dataSource(fixtures) } satisfies Health));
   app.post('/api/demo/reset', (c) =>
     serial(async () => {
+      const who = whoOrAnon(c.req.header(DEMO_USER_HEADER));
       svc.reset();
       await store.replace(svc.db.snapshot());
+      // A1: the log outlives the reset; the reset is a line of it.
+      await logAlone([auditLog.demoEvent({ company: company(), appAt: svc.now, who, action: 'demo.reset', route: 'POST /api/demo/reset' })]);
       return c.json({ ok: true as const });
     }),
   );
@@ -122,6 +151,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         const id = typeof body.id === 'string' && body.id ? body.id : slugOf(name, 'company');
         const bad = idProblem(id, () => false);
         if (bad) throw new HttpError(400, 'badRequest', bad);
+        const was = whoOrAnon(c.req.header(DEMO_USER_HEADER));
+        await logAlone([auditLog.demoEvent({ company: company(), appAt: svc.now, who: was, action: 'demo.blank', route: 'POST /api/demo/blank' })]);
         svc.db = new Db(blankSnapshot(svc, name, id, by));
         svc.db.commit();
         await store.replace(svc.db.snapshot());
@@ -133,19 +164,26 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   );
 
   // Saves from routes that do not hold the write queue (GETs, refresh): one short transaction each.
-  const serialSave: Saver = (writes) =>
+  // A1: a save made for a user's call (a refresh, a GET keeping a live answer) is theirs; else the data jobs'.
+  const saveAs = (src?: { who: Who; route: RouteKey }): Saver => (writes) =>
     serial(async () => {
       svc.db.begin();
       try {
         writes();
         svc.settleGrants();
-        if (svc.db.hasChanges()) await store.apply(svc.db.pendingChanges());
+        if (svc.db.hasChanges()) {
+          const draft = auditLog.forSave({ company: company(), appAt: svc.now, changes: svc.db.auditChanges(), metaBefore: svc.db.metaAtBegin(), metaAfter: JSON.parse(JSON.stringify(svc.db.meta)) as Record<string, unknown>, ...(src ?? { job: 'dataJobs' as const }) });
+          const lines = draft ? await auditLog.chain(company(), [draft]) : [];
+          await store.apply({ ...svc.db.pendingChanges(), audit: lines });
+          auditLog.committed(lines);
+        }
         svc.db.commit();
       } catch (err) {
         svc.db.rollback();
         throw err;
       }
     });
+  const serialSave: Saver = saveAs();
   const directSave: Saver = async (writes) => writes();
   // Cyprien 10 Dec: addresses, commutes and trips after an upload, in background jobs.
   svc.dataJobs = new DataJobs(svc, serialSave);
@@ -185,21 +223,42 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       }
       const exec = async () => {
         if (write) svc.db.begin();
+        let caller: Who = { kind: 'anonymous' };
         try {
           const who = svc.who(c.req.header(DEMO_USER_HEADER));
+          caller = who;
           svc.roleAllows(who, route.key);
           // Company modules: a switched-off module refuses its writes (fleet, travel expenses, carpool).
           const off = moduleRefusal(route.key, body, modulesOf(svc.config), (id) => svc.db.get('offers', id)?.type);
           if (off) throw new HttpError(off.status, off.code, off.message);
-          const out = await fn({ svc, who, params: c.req.param() as never, query: new URL(c.req.url).searchParams, body: body as never, save: write ? directSave : serialSave });
+          const params = c.req.param() as Record<string, string>;
+          const out = await fn({ svc, who, params: params as never, query: new URL(c.req.url).searchParams, body: body as never, save: write ? directSave : saveAs({ who, route: route.key }) });
           // If the store refuses, the catch below puts memory back to what the store holds.
           // Only a write route owns the pending changes: a GET must not flush or undo a write in progress.
           if (write) {
+            // A1: what the route itself changed, then each follow-up step on top of it.
+            const routeChanges = svc.db.auditChanges();
+            const metaAfter = JSON.parse(JSON.stringify(svc.db.meta)) as Record<string, unknown>;
             // P5: news and e-mails for what this write decided, campaign steps due, digests.
             afterWrite(svc, who);
+            const afterNotify = svc.db.auditChanges();
             // Grant model: the requests and bookings this write changed get their grants.
             svc.settleGrants();
-            if (svc.db.hasChanges()) await store.apply(svc.db.pendingChanges());
+            const afterSettle = svc.db.auditChanges();
+            let toLog: AuditDraft[] = [];
+            if (AUDIT_WRITES[route.key]) {
+              const drafts = auditLog.forWrite({ company: company(), appAt: svc.now, route: route.key, params, body, who, steps: { route: routeChanges, afterWrite: afterNotify, settle: afterSettle }, metaBefore: svc.db.metaAtBegin(), metaAfter });
+              // Q10 (four eyes): a desk user does not decide on their own file.
+              if (who.kind === 'desk' && !ownFileAllowed(route.key, who.user, drafts.parent.subjects)) throw new HttpError(403, 'ownFile', 'This is your own file: another desk user decides it');
+              toLog = [drafts.parent, ...drafts.followUps];
+            } else if (afterSettle.length) {
+              // A POST that only reads (a what-if, a preview, a check) changed something after all: still kept.
+              const d = auditLog.forSave({ company: company(), appAt: svc.now, changes: afterSettle, who, route: route.key, metaBefore: svc.db.metaAtBegin(), metaAfter });
+              if (d) toLog = [d];
+            }
+            const lines = await auditLog.chain(company(), toLog);
+            await store.apply({ ...svc.db.pendingChanges(), audit: lines });
+            auditLog.committed(lines);
             svc.db.commit();
             // An upload queued addresses: the background jobs start once it is saved.
             svc.dataJobs?.kick();
@@ -222,6 +281,10 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         } catch (err) {
           // A failed request leaves no half change behind, in memory or in the store.
           if (write) svc.db.rollback();
+          // A1: a refusal (who may not, or their own file) goes on the security chain.
+          if (err instanceof HttpError && (err.status === 401 || err.status === 403)) {
+            await logAlone([{ ...auditRefusal({ at: auditLog.now(), company: company(), actor: actorOf(caller), route: route.key, params: c.req.param() as Record<string, string>, status: err.status, code: err.code }), appAt: svc.now }]);
+          }
           return fail(c, err);
         }
       };
@@ -235,6 +298,6 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
 
 /** Routes of the contract the API has no handler for (none, a test checks it). */
 export function missingRoutes(): RouteKey[] {
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes };
   return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset' && k !== 'POST /api/demo/blank');
 }

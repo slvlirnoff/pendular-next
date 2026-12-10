@@ -53,3 +53,31 @@ describe.skipIf(!url)('Postgres store', () => {
     expect((await (await c.app.request('/api/demo/clock')).json()).now).toBe('2026-12-09T10:00:00+01:00');
   }, 60_000);
 });
+
+describe.skipIf(!url)('Postgres audit log (A2)', () => {
+  it('saves lines with their write, continues the chain after a restart, and refuses changes to a line', async () => {
+    const admin = new pg.Pool({ connectionString: url });
+    await admin.query('drop schema if exists parking cascade');
+    await admin.query('drop schema if exists audit cascade');
+    const s1 = await postgresStore(url!);
+    const a = await openApp(fx, { store: s1 });
+    const ok = await a.app.request('/api/me/bookings', { method: 'POST', headers: { ...H, 'X-Demo-User': 'E-0010' }, body: JSON.stringify({ carParkId: 'lhq-garage', dates: ['2026-12-10'], part: 'full' }) });
+    expect(ok.status).toBeLessThan(300);
+    const n1 = await s1.pool.query<{ n: string }>("select count(*) n from audit.lines where stream = 'changes'");
+    expect(Number(n1.rows[0]!.n)).toBeGreaterThan(0);
+    const subj = await s1.pool.query<{ n: string }>("select count(*) n from audit.subjects where employee_id = 'E-0010'");
+    expect(Number(subj.rows[0]!.n)).toBeGreaterThan(0);
+    await s1.close();
+
+    // A restart reads the tails back: the next line follows the last one.
+    const s2 = await postgresStore(url!);
+    const b = await openApp(fx, { store: s2 });
+    await b.app.request('/api/me/bookings', { method: 'POST', headers: { ...H, 'X-Demo-User': 'E-0010' }, body: JSON.stringify({ carParkId: 'lhq-garage', dates: ['2026-12-11'], part: 'full' }) });
+    const st = await (await b.app.request('/api/audit/status', { headers: { ...H, 'X-Demo-User': 'desk-audit' } })).json();
+    expect(st.ok).toBe(true);
+    await expect(s2.pool.query("update audit.lines set hash = 'x' where stream = 'changes'")).rejects.toThrow(/append-only/);
+    await expect(s2.pool.query('delete from audit.lines')).rejects.toThrow(/append-only/);
+    await s2.close();
+    await admin.end();
+  }, 120_000);
+});

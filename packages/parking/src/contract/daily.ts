@@ -752,7 +752,6 @@ export const PENDING_GET_NEEDS: Partial<Record<PendingGetKey, { who: 'desk' | 'e
   'GET /api/audit': { who: 'desk' },
   'GET /api/audit/people/:id': { who: 'desk', employee: 'param' },
   'GET /api/audit/history/:kind/:id': { who: 'desk' },
-  'GET /api/audit/status': { who: 'desk' },
   'GET /api/audit/alerts': { who: 'desk' },
 };
 

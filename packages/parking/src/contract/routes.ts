@@ -775,8 +775,6 @@ export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   'GET /api/audit': 'A4 audit screens',
   'GET /api/audit/people/:id': 'A4 audit screens',
   'GET /api/audit/history/:kind/:id': 'A4 audit screens',
-  'GET /api/audit/status': 'A2 audit storage and seal',
-  'POST /api/audit/verify': 'A2 audit storage and seal',
   'POST /api/audit/export': 'A4 audit screens',
   'GET /api/audit/alerts': 'A5 audit alerts',
   'POST /api/audit/alerts/:id/close': 'A5 audit alerts',

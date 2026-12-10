@@ -748,10 +748,25 @@ API does the same in `handle()`. "Open their app" must send the desk user and `v
 
 | Task | Routes |
 |---|---|
-| A2 storage and seal | `GET /api/audit/status`, `POST /api/audit/verify` |
+| A2 storage and seal | `GET /api/audit/status`, `POST /api/audit/verify`. Landed with A1 (see below) |
 | A4 audit screens (A20, person Audit tab, History tabs) | `GET /api/audit`, `GET /api/audit/people/:id`, `GET /api/audit/history/:kind/:id`, `POST /api/audit/export` |
 | A5 retention, erasure, alerts | `GET /api/audit/alerts`, `POST /api/audit/alerts/:id/close` |
 
 All start in `PENDING_ROUTES`; GETs answer `AUDIT_PENDING_GETS`. `GET /api/audit/history/:kind/:id`
 is open to the areas that can open an item (A4 checks the item); the full log, the person Audit
 tab, export and alerts are the auditor's. Reading or exporting the log is itself logged.
+
+A1 + A2 landed (10 Dec): `apps/parking-api/src/audit.ts` (`AuditLog`: chains per company and
+stream, tails move only once the store has the lines; `forWrite` = parent + `system.afterWrite` and
+`system.settleGrants` follow-ups with `cause`; `forSave` for saves outside a write route, data jobs
+as `system.dataJobs`; demo reset/blank as one line, the log survives them). Every write route's
+lines go to `Store.apply` with its changes (`ChangeSet.audit`, same transaction); refusals 401/403
+and Q10 (`ownFile`, 403) go on the security chain. `Db` keeps a copy of each document's value
+before the first write (`auditChanges()`, `metaAtBegin()`). `AuditDraft.appAt` = the demo clock;
+`at` = server UTC. Postgres: schema `audit` (migration `011_audit`: `lines`, `subjects`, `seals`,
+triggers refusing update and delete). Seals: `sealDue` signs each finished UTC day's last line
+(HMAC, `PARKING_AUDIT_KEY`, else a demo key marked `demo-hmac-sha256:`), hourly in server.ts and on
+`GET /api/audit/status`; `verify` walks the chains and the seals. The mock keeps no log yet (A4).
+Not yet: reads and exports (A3), mandatory reasons in the screens (Q11, with A4: the API does not
+refuse a missing reason yet except where routes already did), round seed and config version in
+`why`, month partitions and purge (A5).

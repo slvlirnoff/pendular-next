@@ -7,7 +7,7 @@
 import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteRecord } from '@pareto/parking/fixtures';
-import type { UploadColumn } from '@pareto/parking/contract';
+import type { AuditEvent, DocChange, UploadColumn } from '@pareto/parking/contract';
 import type {
   BusinessTrip,
   DamageReport,
@@ -246,11 +246,16 @@ export interface Snapshot {
 
 export interface ChangeSet {
   meta: Meta | null;
+  /** A1: audit lines of this write, chained; the store saves them in the same transaction. */
+  audit?: AuditEvent[];
   put: { coll: CollectionName; id: string; doc: unknown }[];
   remove: { coll: CollectionName; id: string }[];
 }
 
 type Maps = { [K in CollectionName]: Map<string, Collections[K]> };
+
+/** A deep copy of a stored document (plain JSON data). */
+const cloneDoc = <T>(x: T): T => (x === undefined ? x : structuredClone(x));
 
 export class Db {
   meta: Meta;
@@ -310,7 +315,8 @@ export class Db {
   private mark(coll: CollectionName, id: string, removed: boolean) {
     const key = `${coll}\u0000${id}`;
     const was = this.dirty.get(key);
-    this.dirty.set(key, { coll, id, removed, before: was ? was.before : this.maps[coll].get(id) });
+    // A1: a copy, so a document changed in place and put again still shows what it was (audit diffs, rollback).
+    this.dirty.set(key, { coll, id, removed, before: was ? was.before : cloneDoc(this.maps[coll].get(id)) });
   }
 
   /** Call before a write request: lets rollback() restore meta too (it is changed in place). */
@@ -384,6 +390,25 @@ export class Db {
       if (after) out.push({ before: d.before as Collections[K] | undefined, after });
     }
     return out;
+  }
+
+  /**
+   * A1: every document written since the last commit, before (the first value since the commit)
+   * and after (a copy of the value now; absent = removed). Copies, so a later step of the same
+   * write cannot change what an earlier audit snapshot saw.
+   */
+  auditChanges(): DocChange[] {
+    const out: DocChange[] = [];
+    for (const d of this.dirty.values()) {
+      const after = d.removed ? undefined : cloneDoc(this.maps[d.coll].get(d.id));
+      out.push({ coll: d.coll, id: d.id, ...(d.before !== undefined ? { before: d.before } : {}), ...(after !== undefined ? { after } : {}) });
+    }
+    return out;
+  }
+
+  /** A1: the meta as it was when the write began (`begin()`), for the audit's settings diff. */
+  metaAtBegin(): Record<string, unknown> | undefined {
+    return this.metaBefore ? (JSON.parse(this.metaBefore) as Record<string, unknown>) : undefined;
   }
 
   /** The writes since the last commit (call commit() once the store has them). */
