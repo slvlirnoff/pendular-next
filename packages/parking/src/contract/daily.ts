@@ -657,7 +657,6 @@ export const PENDING_GETS = {
     const e = c.employee!;
     return { grant: g, offer: { id: g.offerId, name: { fr: g.offerId, en: g.offerId } }, employee: whoOf(e), actions: [] };
   },
-  'GET /api/closures': (): Closure[] => [],
   'GET /api/payroll/:month': (c: PendingCtx): PayrollMonthView => ({
     month: { month: c.params.month!, status: 'open', cutOffOn: `${c.params.month}-18`, payOn: `${c.params.month}-25` },
     totals: { deductionsChf: 0, allowancesChf: 0, previousDeductionsChf: 0, previousAllowancesChf: 0, people: 0, peopleWithChange: 0 },
@@ -683,7 +682,6 @@ export const PENDING_GET_NEEDS: Record<PendingGetKey, { who: 'desk' | 'employee'
   'GET /api/desk/people/:id/thread': { who: 'desk', employee: 'param' },
   'GET /api/desk/contacts': { who: 'desk' },
   'GET /api/grants/:id': { who: 'desk', grant: true },
-  'GET /api/closures': { who: 'desk' },
   'GET /api/payroll/:month': { who: 'desk' },
   'GET /api/payroll/year/:year': { who: 'desk' },
   'GET /api/me/statement': { who: 'employee', employee: 'caller' },
