@@ -20,11 +20,6 @@
       "story": "leaver: 2026 permit holder, asked for 2027"
     },
     {
-      "employeeId": "E-0612",
-      "from": "2027-01-11",
-      "story": "joiner: good PT"
-    },
-    {
       "employeeId": "E-0655",
       "from": "2027-01-04",
       "story": "joiner: drives from far, will ask for a permit"
@@ -33,6 +28,11 @@
       "employeeId": "E-0745",
       "from": "2027-01-18",
       "story": "joiner"
+    },
+    {
+      "employeeId": "E-0769",
+      "from": "2027-01-11",
+      "story": "joiner: good PT"
     }
   ],
   "phones": {
