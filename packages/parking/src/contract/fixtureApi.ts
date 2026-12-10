@@ -103,7 +103,7 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forViewer, type ReceptionGateRow } from './reception.js';
+import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forRole, forViewer, type ReceptionGateRow } from './reception.js';
 import type { DayAccessBody, IncidentBody } from './daily.js';
 import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
 import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
@@ -3487,7 +3487,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (write) settleState();
         // T14, as the API: an employee never sees which desk user did something, nor the desk's task card.
         const deskIds = new Set(company.deskUsers.map((d) => d.id));
-        const body = user && !deskIds.has(user) && !m.route.path.startsWith('/api/demo/') && !binaryType(m.route.path) ? forEmployee(out, deskIds) : desk?.role === 'viewer' && !binaryType(m.route.path) && !m.route.path.endsWith('.csv') ? forViewer(out) : out;
+        const body = user && !deskIds.has(user) && !m.route.path.startsWith('/api/demo/') && !binaryType(m.route.path) ? forEmployee(out, deskIds) : desk?.role === 'viewer' && !binaryType(m.route.path) && !m.route.path.endsWith('.csv') ? forViewer(out) : desk ? forRole(desk.role, m.route.key, out) : out;
         if (m.route.path.endsWith('.csv')) return { status: 200, contentType: 'text/csv', body };
         const bin = binaryType(m.route.path);
         if (bin) return { status: 200, contentType: bin, body };

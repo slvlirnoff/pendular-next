@@ -176,6 +176,8 @@ export interface PersonView {
   /** Unread from the person, across requests and the desk thread. */
   unread: number;
   actions: PersonAction[];
+  /** Fleet manager (Cyprien 10 Dec): `basic` = name, department, site and contact only (`personViewFor`). */
+  scope?: 'basic';
 }
 
 export type PersonHistoryKind = 'contact' | 'message' | 'thread' | 'decision' | 'request' | 'payment' | 'grant' | 'incident' | 'notification';
@@ -591,9 +593,9 @@ export const ROLE_ACCESS: Record<DeskRole, { see: DeskArea[]; write: DeskArea[] 
   // Q4: CSR and management read the reports (Insights, Modal split, Fleet report, Finance totals)
   // and nothing else: `VIEWER_ROUTES` in reception.ts, with every employee id taken out.
   viewer: { see: ['insights', 'finance'], write: [] },
-  // Dashboard Q4 (Cyprien 10 Dec): the pool vehicles' manager. Reads trips (they use pool cars) and
-  // the person page (to book for someone), changes the fleet only.
-  fleetManager: { see: ['dashboard', 'fleet', 'travel', 'people'], write: ['fleet'] },
+  // Dashboard Q4 (Cyprien 10 Dec): the pool vehicles' manager; changes the fleet only. Later the same
+  // day: no trips and claims, and of people only name, department, site and contact (`peopleScope`).
+  fleetManager: { see: ['dashboard', 'fleet', 'people'], write: ['fleet'] },
 };
 
 /** GET /api/reception/plate: the minimum (M9). Never commute, address, payroll or history. */
