@@ -518,6 +518,13 @@ have no request, so no grant; mock mode books app days without a request.
 `GET /api/grants/:id` is the grant page (`GrantPage`, a `GrantDetail` plus state, gate plate, origin request and
 round, payments this year, releases, previous / next grant, carpool crew). Builders in `contract/grants.ts`.
 
+**Requests list and person Days tab (Cyprien 10 Dec 2026, Q5-Q6).** `GET /api/desk/requests` lists every request:
+`state` open (default) / desk / employee (who has to answer) / granted / refused / closed / all, `offerId`, `siteId`,
+`roundId`, `employeeId`, `byDesk`, `days` (day bookings, i.e. occasional, motorbike and visitor offers, are left out
+unless `days=1`), `q` (name, request id, plate), `limit`; `counts` per state. `GET /api/desk/people/:id/days` (`?month=`)
+gives the person's booked, waitlisted, cancelled, visitor and released days of a month, the permits running in it and
+the months that have days. Builders in `contract/requestList.ts`.
+
 **Desk note (Cyprien 10 Dec 2026).** One internal working note per person, request or grant
 (`DeskNote`, `DeskNoteKind`; rules in `contract/deskNotes.ts`). `GET /api/desk/notes/:kind/:id`
 (kind `person`, `request`, `grant`) answers `{ note }` (null when none), `PUT /api/desk/notes/:kind/:id`
