@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createClient, createFixtureApi, fixtureFetch, matchRoute, PENDING_ROUTES, ROUTES, type RouteKey } from '../src/contract/index.js';
-import { appealOf, companyConfigOf, poolPurposeOf, proofTimingOf, quotaRuleOf } from '../src/config.js';
+import { appealOf, companyConfigOf, poolPurposeOf, proofTimingOf, quotaRuleOf, TRAVEL_DEFAULTS } from '../src/config.js';
 import { DEMO_DATES, PERSONAS } from '../src/fixtures.js';
 import { loadFixtures } from '../src/node/loadFixtures.js';
 
@@ -91,6 +91,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/desk/people/:id/releases': { dates: ['2026-12-21'] },
     // P6: the seeded draft closure (Renens lot, 14 to 18 Dec), applied on PUT.
     'POST /api/closures/impact': closure,
+    'POST /api/travel/policy/preview': { policy: TRAVEL_DEFAULTS },
     'POST /api/closures': { ...closure, from: '2027-01-11', to: '2027-01-15' },
     'PUT /api/closures/:id': { ...closure, apply: true },
     // P9: Ines asks to suspend her permit for a leave, writes to the desk; the desk answers and moves her home.

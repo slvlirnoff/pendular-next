@@ -7,28 +7,10 @@
  * the last stop inside" of the decision, at ride granularity). Route pass: rides between the route's
  * two stops are covered. Trips from home: the shorter of home and site to the place (company option).
  */
-import type { Chf, ClaimKind, ClaimStop, IsoDate, IsoDateTime, PricedLeg, PtPass, RefundReference, TravelPolicy } from '../types.js';
+import type { Chf, ClaimKind, FareLegInput, WayInput, ClaimStop, IsoDate, IsoDateTime, PricedLeg, PtPass, RefundReference, TravelPolicy } from '../types.js';
 import { addDays } from '../engine/dates.js';
 
-/** One ride as the fare service priced it (`BusinessTripFile.fares[..].legs`). */
-export interface FareLegInput {
-  from: string;
-  to: string;
-  line?: string;
-  zones?: string[];
-  /** 2nd class price, at `halfFare` basis; NaN or absent = not priced. */
-  second?: number;
-  first?: number;
-  halfFare: boolean;
-}
-
-/** One way of the trip: its rides and duration (the class rule reads it). */
-export interface WayInput {
-  label: 'out' | 'back';
-  tripId?: string;
-  durationMin: number;
-  legs: FareLegInput[];
-}
+export type { FareLegInput, WayInput } from './types.js';
 
 const round2 = (x: number) => Math.round(x * 100) / 100;
 

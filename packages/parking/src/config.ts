@@ -170,6 +170,7 @@ export function companyConfigProblems(c: CompanyConfig): string[] {
   if (c.release !== undefined && (typeof c.release?.partial !== 'boolean' || typeof c.release?.splitOnRebook !== 'boolean')) out.push('release needs partial and splitOnRebook, true or false');
   if (!(c.deskReviewWorkingDays >= 1)) out.push('deskReviewWorkingDays must be 1 or more');
   if (!Array.isArray(c.quotaGroups)) out.push('quotaGroups must be a list');
+  if (c.travel) out.push(...travelPolicyProblems(travelPolicyOf(c)));
   return out;
 }
 
@@ -331,4 +332,33 @@ export function travelPolicyOf(config: Pick<CompanyConfig, 'travel'> | null | un
     partners: t.partners ?? d.partners,
     co2KgPerKm: { ...d.co2KgPerKm, ...t.co2KgPerKm },
   };
+}
+
+const TRIP_MODES = ['video', 'pt', 'fleetBike', 'fleetCar', 'ownCar', 'partner'] as const;
+
+/** Problems with a travel policy the desk saves (F9, A19); empty = fine. Checks the filled policy. */
+export function travelPolicyProblems(t: TravelPolicy): string[] {
+  const out: string[] = [];
+  const num = (x: unknown, min: number) => typeof x === 'number' && Number.isFinite(x) && x >= min;
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!Array.isArray(t.modeOrder) || t.modeOrder.some((m) => !(TRIP_MODES as readonly string[]).includes(m)) || new Set(t.modeOrder).size !== t.modeOrder.length) out.push(`travel.modeOrder lists each of ${TRIP_MODES.join(', ')} at most once`);
+  if (!num(t.fleetCar?.minSavedMin, 0) || !num(t.fleetCar?.minPtDeparturesPerHour, 0) || typeof t.fleetCar?.withReason !== 'boolean') out.push('travel.fleetCar needs minSavedMin and minPtDeparturesPerHour (0 or more) and withReason');
+  if (!num(t.fleetBike?.maxKm, 0)) out.push('travel.fleetBike.maxKm must be 0 or more');
+  if (!num(t.ownCar?.kmAllowanceChf, 0) || t.ownCar.kmAllowanceChf > 5) out.push('travel.ownCar.kmAllowanceChf must be between 0 and 5');
+  if (!['always', 'noPoolCarFree', 'approval'].includes(t.ownCar?.allowed)) out.push('travel.ownCar.allowed must be always, noPoolCarFree or approval');
+  if (!['halfFare', 'fullFare'].includes(t.ptRefund?.basis)) out.push('travel.ptRefund.basis must be halfFare or fullFare');
+  if (t.ptRefund?.firstClassAboveMin !== null && !num(t.ptRefund?.firstClassAboveMin, 0)) out.push('travel.ptRefund.firstClassAboveMin must be minutes or null');
+  if (typeof t.passCoverage !== 'boolean') out.push('travel.passCoverage must be true or false');
+  if (!['shorter', 'home', 'site'].includes(t.fromHome)) out.push('travel.fromHome must be shorter, home or site');
+  if (!num(t.claims?.autoApproveWithinPct, 0) || t.claims.autoApproveWithinPct > 100 || !num(t.claims?.withinDays, 1)) out.push('travel.claims needs autoApproveWithinPct (0-100) and withinDays (1 or more)');
+  const f = t.fleet;
+  if (!f || !num(f.handoverMin, 0) || !num(f.maxBookingDays, 1) || !time.test(f.dayFrom ?? '') || !time.test(f.dayTo ?? '') || !(f.dayFrom < f.dayTo)) out.push('travel.fleet needs handoverMin, maxBookingDays (1 or more) and dayFrom before dayTo (HH:MM)');
+  if (f && Object.values(f.bufferMin ?? {}).some((x) => !num(x, 0))) out.push('travel.fleet.bufferMin values are minutes, 0 or more');
+  if (f && f.privateUse !== false) out.push('travel.fleet.privateUse is not offered yet');
+  const ids = new Set<string>();
+  for (const c of t.categories ?? []) {
+    if (!c?.id || ids.has(c.id)) out.push(`Each vehicle category needs its own id (${c?.id ?? '?'})`);
+    ids.add(c?.id);
+  }
+  return out;
 }

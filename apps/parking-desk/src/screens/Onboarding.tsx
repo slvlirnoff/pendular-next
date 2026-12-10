@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { companyConfigOf, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
+import { PolicyEditor } from './fleet/TravelPolicy.js';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
 import { href, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { AddressSearch } from '../components/AddressSearch.js';
@@ -174,6 +175,7 @@ function StepPanel({ id, v, c }: { id: OnboardingStepId | 'review'; v: Onboardin
     offers: () => <OffersStep c={c} />,
     tiers: () => <TiersStep c={c} />,
     hr: () => <HrStep c={c} />,
+    travel: () => <PolicyEditor c={c} inOnboarding />,
     employees: () => <StaffStep v={v} />,
     review: () => <Review v={v} />,
   };

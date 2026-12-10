@@ -6,13 +6,13 @@
  * company rule), car parks and pools, offers and their exclusivity groups, tier policies and the
  * yearly round of each site, the HR field mapping and the staff upload.
  */
-import { companyConfigOf, companyConfigProblems, defaultConfig, DEFAULT_SLOT_TYPES, hiddenRuleFields, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS } from '../config.js';
+import { companyConfigOf, companyConfigProblems, defaultConfig, DEFAULT_SLOT_TYPES, hiddenRuleFields, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS, travelPolicyOf, travelPolicyProblems } from '../config.js';
 import { slotListProblems } from '../engine/slots.js';
 import type { CarPark, Company, CompanyConfig, Condition, ExclusivityGroup, HrFieldKey, Lang, Offer, RankKey, Round, RoundPolicy, RuleField, Site, SpacePool, Weekday } from '../types.js';
 import { RULE_FIELDS } from '../types.js';
 import type { CompanyProfileBody, OnboardingProblem, OnboardingStep, OnboardingStepId, OnboardingView, SiteInput } from './dto.js';
 
-export const ONBOARDING_STEPS: OnboardingStepId[] = ['company', 'sites', 'rules', 'carParks', 'slots', 'offers', 'tiers', 'hr', 'employees'];
+export const ONBOARDING_STEPS: OnboardingStepId[] = ['company', 'sites', 'rules', 'carParks', 'slots', 'offers', 'tiers', 'hr', 'travel', 'employees'];
 
 /** HR fields the mapping step asks about, in order. */
 export const HR_FIELD_KEYS: HrFieldKey[] = ['department', 'costCentre', 'contractPct', 'grade', 'hiredOn', 'seniorityYears', 'workPattern', 'onCall', 'shiftWork', 'companyCar', 'reducedMobility'];
@@ -350,6 +350,14 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
     if (config.reducedMobility.source !== 'declaredProof' && !config.hrFields.reducedMobility) p.push(P('fix', 'rmSource', 'Reduced mobility comes from HR, but no HR field is mapped to it'));
     const mapped = Object.values(config.hrFields).filter((m) => m && m.source !== 'none').length;
     step('hr', mapped === 0, { mapped }, p);
+  }
+  // Fleet and travel (F9): optional; the tool defaults apply until the company sets its own.
+  {
+    const travel = travelPolicyOf(config);
+    const p: OnboardingProblem[] = travelPolicyProblems(travel).map((text) => P('fix', 'travel', text, { text }));
+    const fleetPools = x.pools.filter((q) => poolPurposeOf(q) === 'fleet');
+    if (fleetPools.length && !config.travel) p.push(P('check', 'travelDefaults', 'Pool vehicles but no travel policy yet: the tool defaults apply'));
+    step('travel', false, { categories: travel.categories.length, fleetPools: fleetPools.length, fleetSpaces: fleetPools.reduce((a, q) => a + q.spaces, 0) }, p);
   }
   // Staff
   {

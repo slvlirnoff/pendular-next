@@ -546,17 +546,30 @@ export interface FleetReport {
   permitDrivers: { count: number; minTrips: number; employeeIds: EmployeeId[] };
 }
 
-/** POST /api/travel/policy/preview: the options of a trip under a policy being edited (A19 "Preview on a trip"). */
+/**
+ * POST /api/travel/policy/preview: the options of a trip under a policy being edited (A19 "Preview
+ * on a trip"). `tripId` absent = the first sample. Read only: nothing is saved.
+ */
 export interface PolicyPreviewBody {
+  /** The edited policy (CompanyConfig.travel as the form holds it; missing parts = tool defaults). */
   policy: TravelPolicy;
-  tripId: string;
+  tripId?: string;
 }
 
 export interface PolicyPreview {
   tripId: string;
+  /** The trip as the desk reads it (no other employee data: the desk sees everything anyway). */
+  trip?: { employeeId: string; employeeName: string; date: string; from: string; to: string; returnAt: string | null; purpose?: string };
+  /** Under the edited policy. */
   options: TripOption[];
-  /** Options whose verdict changes against the saved policy. */
+  /** Under the saved policy. */
+  before?: TripOption[];
+  /** Options whose verdict or cost changes against the saved policy. */
   changed: string[];
+  /** Trips to try the policy on (different places and lengths). */
+  samples?: { tripId: string; label: string }[];
+  /** Problems with the edited policy (the save would refuse them). */
+  problems?: string[];
 }
 
 // ---------------------------------------------------------------------------------------------

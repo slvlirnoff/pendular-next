@@ -371,6 +371,74 @@ export interface BusinessTrip {
   approvalDecision?: { by: DeskUserId; at: IsoDateTime; note?: string };
   fleetBookingId?: FleetBookingId;
   claimIds?: ClaimId[];
+  /**
+   * F9: what the search knew (durations, frequency, free pool vehicles, the PT rides with their
+   * fares), so the policy screen can show this trip's options under a policy being edited.
+   * Absent on older trips (then no preview).
+   */
+  facts?: TripFacts;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Trip facts (the input of the policy verdicts, F2; kept on the trip for the F9 preview)
+// ---------------------------------------------------------------------------------------------
+
+/** One ride as the fare service priced it (`BusinessTripFile.fares[..].legs`). */
+export interface FareLegInput {
+  from: string;
+  to: string;
+  line?: string;
+  zones?: string[];
+  /** 2nd class price, at `halfFare` basis; NaN or absent = not priced. */
+  second?: number;
+  first?: number;
+  halfFare: boolean;
+}
+
+/** One way of the trip: its rides and duration (the class rule reads it). */
+export interface WayInput {
+  label: 'out' | 'back';
+  tripId?: string;
+  durationMin: number;
+  legs: FareLegInput[];
+}
+
+/** A pool vehicle category for the trip's window: how many are free and what it costs. */
+export interface FleetFact {
+  categoryId: FleetCategoryId;
+  kind: FleetVehicleKind;
+  label: string;
+  free: number;
+  perKmChf: Chf;
+  perHourChf?: Chf;
+}
+
+/** What the caller knows about the trip. Durations and km are one way, door to door. */
+export interface TripFacts {
+  /** Out and back (false = one way). */
+  returns: boolean;
+  pt: {
+    durationMin: number;
+    backDurationMin?: number;
+    /** Departures an hour around the asked time (the bad-PT frequency rule). */
+    departuresPerHour: number;
+    km: number;
+    /** Refundable price both ways (after pass coverage), from `refundReference`. */
+    refundChf: Chf;
+    reference?: RefundReference;
+    tripIds?: { out?: string; back?: string };
+    /** The priced rides, to price the trip again under another policy (F9). */
+    ways?: WayInput[];
+  } | null;
+  car: { durationMin: number; km: number } | null;
+  bike: { durationMin: number; km: number } | null;
+  /** Pool car and van categories at the trip's site, in the order to offer them. */
+  fleetCars: FleetFact[];
+  /** Pool e-bike and cargo bike categories. */
+  fleetBikes: FleetFact[];
+  /** Hours the pool vehicle would be booked (for a price per hour). */
+  bookedHours: number;
+  partners: TravelPartner[];
 }
 
 // ---------------------------------------------------------------------------------------------

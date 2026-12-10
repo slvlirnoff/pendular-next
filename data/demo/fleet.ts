@@ -288,7 +288,7 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
       time: { arriveBy: hm(Math.ceil(arrive / 15) * 15) },
       returnAt: backAt === null ? null : hm(backAt),
       costCentre: place.costCentre ?? e.costCentre,
-      options: withOptions ? optionsOf(e, site, place, date, backAt !== null) : [],
+      ...(withOptions ? optionsOf(e, site, place, date, backAt !== null) : { options: [] }),
       status: date < TODAY || (date === TODAY && (backAt ?? 0) < 12 * 60) ? 'done' : 'planned',
       chosen: { mode, optionId: mode === 'fleetCar' || mode === 'fleetBike' ? `${mode}:` : mode, at: at(date, '07:00') },
       approval: 'none',
@@ -307,7 +307,7 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
     const catFree = (cat: string) => freeVehicles(cat, w, s, { siteId: site.id }).filter((v) => v.siteId === site.id).length;
     const facts = {
       returns,
-      pt: { durationMin: f.ptMin, departuresPerHour: f.perHour, km: f.road, refundChf: ref.refundableChf, reference: ref },
+      pt: { durationMin: f.ptMin, departuresPerHour: f.perHour, km: f.road, refundChf: ref.refundableChf, reference: ref, ways },
       car: { durationMin: f.carMin, km: f.road },
       bike: { durationMin: f.bikeMin, km: f.road },
       fleetCars: ['small-ev', 'large-ev', 'estate'].map((c) => ({ categoryId: c, kind: (c === 'estate' ? 'car' : 'ev') as 'car' | 'ev', label: c, free: catFree(c), perKmChf: c === 'large-ev' ? 0.8 : 0.7 })),
@@ -315,7 +315,9 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
       bookedHours: 9,
       partners: policy.partners,
     };
-    return policyOptions(facts, policy);
+    // Facts kept without the priced reference (the options hold it; F9 prices `ways` again).
+    const { reference: _r, ...pt } = facts.pt;
+    return { options: policyOptions(facts, policy), facts: { ...facts, pt } };
   };
 
   // 1. Pool vehicle bookings per vehicle and day, to each vehicle's target share of working hours.

@@ -5,43 +5,9 @@
  * `modeOrder` that is allowed outright; a video call is always shown, never the pick (it is the
  * question "could this be a call?", with what it saves against the pick).
  */
-import type { CarReason, Chf, FleetCategoryId, FleetVehicleKind, PolicyVerdict, RefundReference, TextRef, TravelPartner, TravelPolicy, TripMode, TripOption, VerdictLevel } from '../types.js';
+import type { CarReason, FleetVehicleKind, PolicyVerdict, TextRef, TravelPolicy, TripFacts, TripMode, TripOption, VerdictLevel } from '../types.js';
 
-/** A pool vehicle category for the trip's window: how many are free and what it costs. */
-export interface FleetFact {
-  categoryId: FleetCategoryId;
-  kind: FleetVehicleKind;
-  label: string;
-  free: number;
-  perKmChf: Chf;
-  perHourChf?: Chf;
-}
-
-/** What the caller knows about the trip. Durations and km are one way, door to door. */
-export interface TripFacts {
-  /** Out and back (false = one way). */
-  returns: boolean;
-  pt: {
-    durationMin: number;
-    backDurationMin?: number;
-    /** Departures an hour around the asked time (the bad-PT frequency rule). */
-    departuresPerHour: number;
-    km: number;
-    /** Refundable price both ways (after pass coverage), from `refundReference`. */
-    refundChf: Chf;
-    reference?: RefundReference;
-    tripIds?: { out?: string; back?: string };
-  } | null;
-  car: { durationMin: number; km: number } | null;
-  bike: { durationMin: number; km: number } | null;
-  /** Pool car and van categories at the trip's site, in the order to offer them. */
-  fleetCars: FleetFact[];
-  /** Pool e-bike and cargo bike categories. */
-  fleetBikes: FleetFact[];
-  /** Hours the pool vehicle would be booked (for a price per hour). */
-  bookedHours: number;
-  partners: TravelPartner[];
-}
+export type { FleetFact, TripFacts } from './types.js';
 
 const t = (key: string, fallback: string, params?: TextRef['params']): TextRef => ({ key: `travel.verdict.${key}`, fallback, ...(params ? { params } : {}) });
 const v = (level: VerdictLevel, text: TextRef): PolicyVerdict => ({ level, text });

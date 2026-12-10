@@ -114,6 +114,8 @@ import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
+import { policyPreview, TravelPolicyError } from './travelPolicy.js';
+import type { PolicyPreviewBody } from './fleet.js';
 import { deskThreadFor, lifeEventOptions, linkSuspension, markThreadRead, plateChangesAfter, suspendActionOf, suspensionProblem, suspensionRequest, suspensionSentence, threadNews, threadProblem, writeThreadMessage } from './deskThread.js';
 import type { ClosureBody } from './daily.js';
 import type { DeskThreadBody } from './daily.js';
@@ -1550,6 +1552,24 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/closures': (c) => {
       deskOrThrow(c, false);
       return closureRun(() => closureApi.list(c.query.get('carParkId')));
+    },
+    // F9: the travel policy preview over the demo trips, with the API's rules.
+    'POST /api/travel/policy/preview': (c) => {
+      deskOrThrow(c, false);
+      try {
+        return policyPreview(c.body as PolicyPreviewBody, {
+          trips: () => fx.fleet?.trips ?? [],
+          employee: (id) => {
+            const e = empById.get(id);
+            const pass = fx.fleet?.passes?.[id];
+            return e ? { ...e, ...(pass ? { ptPass: pass } : {}) } : undefined;
+          },
+          config,
+        });
+      } catch (e) {
+        if (e instanceof TravelPolicyError) throw new HttpError(e.status, e.status === 404 ? 'notFound' : 'badRequest', e.message);
+        throw e;
+      }
     },
     'POST /api/closures/impact': (c) => {
       deskOrThrow(c, false);
