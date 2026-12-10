@@ -2,8 +2,8 @@
  * K4: what the desk shows of pool features (EV, accessible, motorbike, wide, covered), of the
  * assignment pass (which space a granted person got) and of tiers drawing by pool purpose. Pure.
  */
-import { DEFAULT_UNUSED_GOES_TO, featuresOf, poolPurposeOf, tierPurposes, unusedGoesTo } from '@pareto/parking';
-import type { Condition, PoolFeatureCount, PoolPurpose, Round, SpaceAssignment, SpaceFeature, SpacePool, Tier, UnusedGoesTo } from '@pareto/parking';
+import { DEFAULT_UNUSED_GOES_TO, featuresOf, opensToDaily, poolPurposeOf, tierPurposes, unusedGoesTo } from '@pareto/parking';
+import type { PoolCategory, PoolFeatureCount, PoolPurpose, Round, SpaceAssignment, SpaceFeature, SpacePool, Tier, UnusedGoesTo } from '@pareto/parking';
 
 /** The order features are listed in: the ones that steer the assignment first. */
 export const FEATURES: SpaceFeature[] = ['accessible', 'ev', 'motorbike', 'wide', 'covered'];
@@ -14,11 +14,21 @@ export const PURPOSES: PoolPurpose[] = ['yearly', 'occasional', 'carpool', 'visi
 /** Purposes a tier may draw from (visitor and reserve spaces are never in a round). */
 export const ROUND_PURPOSES: PoolPurpose[] = ['carpool', 'yearly', 'occasional'];
 
-/** The rule "reduced mobility checked", for a pool kept for people with the need. */
-export const REDUCED_MOBILITY: Condition = { field: 'reducedMobility', op: 'isTrue' };
+/**
+ * Pool kinds the desk can add (10 Dec): no reduced-mobility or EV pool any more, those spaces are
+ * accessible and EV spaces inside the yearly, occasional and visitor pools.
+ */
+export const NEW_POOL_KINDS: PoolCategory[] = ['yearly', 'occasional', 'visitor', 'carpool', 'motorbike', 'bike', 'reserve', 'fleet'];
 
-export function isReducedMobilityOnly(c: Condition | undefined): boolean {
-  return !!c && 'field' in c && c.field === 'reducedMobility' && c.op === 'isTrue';
+/** Pools whose whole-pool "open to daily bookings" switch means something (the occasional pool is the daily round's own; fleet never). */
+export function dailySwitchApplies(p: Pick<SpacePool, 'category' | 'purpose'>): boolean {
+  const purpose = poolPurposeOf(p as SpacePool);
+  return purpose !== 'occasional' && purpose !== 'fleet' && p.category !== 'motorbike' && p.category !== 'bike';
+}
+
+/** Whether a pool lends its unheld spaces to the daily round (engine rule, `opensToDaily`). */
+export function openToDailyOf(p: Omit<SpacePool, 'id' | 'carParkId'>): boolean {
+  return opensToDaily({ ...p, id: '', carParkId: '' });
 }
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -37,10 +47,13 @@ export function carParkFeatures(pools: SpacePool[]): { feature: SpaceFeature; sp
 }
 
 /** What happens to a pool's unused featured spaces, only where it differs from nothing (features it has). */
-export function unusedRules(p: SpacePool): { feature: SpaceFeature; goesTo: UnusedGoesTo; isDefault: boolean }[] {
-  return featuresOf(p)
+export function unusedRules(p: SpacePool): { feature: SpaceFeature; spaces: number; goesTo: UnusedGoesTo; isDefault: boolean }[] {
+  // Pool vehicles hold their spaces: nobody else ever gets them.
+  if (poolPurposeOf(p) === 'fleet') return [];
+  return [...featuresOf(p)]
+    .sort((a, b) => FEATURES.indexOf(a.feature) - FEATURES.indexOf(b.feature))
     .filter((f) => RULED_FEATURES.includes(f.feature) && f.spaces > 0)
-    .map((f) => ({ feature: f.feature, goesTo: unusedGoesTo(p, f.feature), isDefault: p.unusedGoesTo?.[f.feature] === undefined }));
+    .map((f) => ({ feature: f.feature, spaces: f.spaces, goesTo: unusedGoesTo(p, f.feature), isDefault: p.unusedGoesTo?.[f.feature] === undefined }));
 }
 
 export { DEFAULT_UNUSED_GOES_TO, featuresOf, poolPurposeOf };

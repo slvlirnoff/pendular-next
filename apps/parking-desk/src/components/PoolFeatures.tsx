@@ -1,6 +1,7 @@
 /**
  * K4, A4: what a car park's spaces are (pool purpose and features: EV with kW, accessible,
- * motorbike, wide, covered), who may use a pool, and where its unused featured spaces go.
+ * motorbike, wide, covered), what happens to a feature's spaces when nobody with the need takes
+ * them, and whether the whole pool lends its unheld spaces to the daily round (10 Dec).
  */
 import type { SpaceFeature, SpacePool, UnusedGoesTo } from '@pareto/parking';
 import { useI18n } from '@pareto/parking-ui';
@@ -10,11 +11,11 @@ import {
   FEATURES,
   featureProblems,
   featuresOf,
+  dailySwitchApplies,
   featureText,
-  isReducedMobilityOnly,
+  openToDailyOf,
   poolPurposeOf,
   PURPOSES,
-  REDUCED_MOBILITY,
   RULED_FEATURES,
   setFeature,
   UNUSED_CHOICES,
@@ -52,13 +53,13 @@ export function PoolFeatures({ pools }: { pools: SpacePool[] }) {
             </td>
             <td>
               {t(`d.k4.purpose.${poolPurposeOf(p)}`)}
-              {isReducedMobilityOnly(p.restrictedTo) ? ` · ${t('d.k4.onlyRm')}` : p.restrictedTo ? ` · ${t('d.k4.restricted')}` : ''}
+              {dailyNote(p) ? <div className="pd-k">{t(dailyNote(p)!)}</div> : null}
             </td>
-            <td>{featuresOf(p).length ? featuresOf(p).map((f) => featureText(f, t)).join(' · ') : '–'}</td>
+            <td>{featuresOf(p).length ? [...featuresOf(p)].sort((a, b) => FEATURES.indexOf(a.feature) - FEATURES.indexOf(b.feature)).map((f) => featureText(f, t)).join(' · ') : '–'}</td>
             {anyUnused ? (
               <td>
                 {unusedRules(p)
-                  .map((u) => `${t(`d.k4.f.${u.feature}`)}: ${t(`d.k4.goes.${u.goesTo}`)}${u.isDefault ? ` (${t('d.k4.default')})` : ''}`)
+                  .map((u) => `${t('d.k4.featureN', { feature: t(`d.k4.f.${u.feature}`), n: u.spaces })}: ${t(`d.k4.goes.${u.goesTo}`)}${u.isDefault ? ` (${t('d.k4.default')})` : ''}`)
                   .join(' · ') || '–'}
               </td>
             ) : null}
@@ -70,6 +71,17 @@ export function PoolFeatures({ pools }: { pools: SpacePool[] }) {
 }
 
 type PoolDraft = Omit<SpacePool, 'id' | 'carParkId'>;
+
+/** The line under a pool's purpose when its daily-round setting is not what its purpose implies at a glance. */
+function dailyNote(p: SpacePool): string | null {
+  if (!dailySwitchApplies(p)) return null;
+  const purpose = poolPurposeOf(p);
+  const usual = purpose === 'yearly' || purpose === 'carpool';
+  const open = openToDailyOf(p);
+  if (open && !usual) return 'd.k4.daily.on';
+  if (!open && usual) return 'd.k4.daily.off';
+  return null;
+}
 
 /** In the car park form, under a pool row: purpose, feature counts (kW for EV), restriction, unused rules. */
 export function PoolFeaturesEditor({ pool, poolName, onChange }: { pool: PoolDraft; poolName: string; onChange(p: PoolDraft): void }) {
@@ -128,16 +140,14 @@ export function PoolFeaturesEditor({ pool, poolName, onChange }: { pool: PoolDra
                 <input className="dk-input dk-num" type="number" min={0} aria-label={t('d.k4.kwOf', { pool: poolName })} value={kw ?? ''} onChange={(e) => onChange({ ...pool, features: setFeature(pool.features, 'ev', count('ev'), Number(e.target.value)) })} />
               </label>
             ) : null}
-            {RULED_FEATURES.includes(f) && count(f) > 0 ? (
-              <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <span className="pd-k" style={{ minWidth: 90 }}>
-                  {t('d.k4.unusedShort')}
-                </span>
-                <select className="pd-select dk-small" style={{ maxWidth: 190 }} aria-label={t('d.k4.unusedOf', { feature: t(`d.k4.f.${f}`), pool: poolName })} value={pool.unusedGoesTo?.[f] ?? ''} onChange={(e) => setUnused(f, e.target.value as UnusedGoesTo | '')}>
-                  <option value="">{t('d.k4.defaultIs', { what: t(`d.k4.goes.${DEFAULT_UNUSED_GOES_TO[f]}`) })}</option>
+            {RULED_FEATURES.includes(f) && count(f) > 0 && purpose !== 'fleet' ? (
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                <span className="pd-k">{t('d.k4.unusedShort', { n: count(f) })}</span>
+                <select className="pd-select dk-small" style={{ width: '100%', minWidth: 0 }} aria-label={t('d.k4.unusedOf', { feature: t(`d.k4.f.${f}`), pool: poolName })} value={pool.unusedGoesTo?.[f] ?? ''} onChange={(e) => setUnused(f, e.target.value as UnusedGoesTo | '')}>
+                  <option value="">{t('d.k4.defaultIs', { what: t(`d.k4.opt.${DEFAULT_UNUSED_GOES_TO[f]}`) })}</option>
                   {UNUSED_CHOICES.map((u) => (
-                    <option key={u} value={u}>
-                      {t(`d.k4.goes.${u}`)}
+                    <option key={u} value={u} title={t(`d.k4.goes.${u}`)}>
+                      {t(`d.k4.opt.${u}`)}
                     </option>
                   ))}
                 </select>
@@ -147,18 +157,25 @@ export function PoolFeaturesEditor({ pool, poolName, onChange }: { pool: PoolDra
           </div>
         ))}
       </div>
-      <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <input
-          type="checkbox"
-          checked={isReducedMobilityOnly(pool.restrictedTo)}
-          disabled={!!pool.restrictedTo && !isReducedMobilityOnly(pool.restrictedTo)}
-          onChange={(e) => {
-            const { restrictedTo: _r, ...rest } = pool;
-            onChange(e.target.checked ? { ...rest, restrictedTo: REDUCED_MOBILITY } : rest);
-          }}
-        />
-        {t('d.k4.onlyRmBox')}
-      </label>
+      {dailySwitchApplies(pool) ? (
+        <label style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+          <input
+            type="checkbox"
+            checked={openToDailyOf(pool)}
+            onChange={(e) => {
+              const { openToDaily: _o, ...rest } = pool;
+              const usual = purpose === 'yearly' || purpose === 'carpool';
+              onChange(e.target.checked === usual ? rest : { ...rest, openToDaily: e.target.checked });
+            }}
+          />
+          <span>
+            {t('d.k4.dailyBox')}
+            <span className="pd-k" style={{ display: 'block' }}>
+              {t('d.k4.dailyHint')}
+            </span>
+          </span>
+        </label>
+      ) : null}
     </fieldset>
   );
 }

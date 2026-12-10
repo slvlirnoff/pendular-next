@@ -13,7 +13,7 @@ import { actionHint, appealSentence, askedLine, cardOrder, needsConfirm, needsRe
 import { AddressSearch } from '../components/AddressSearch.js';
 import { PinMap } from '../components/DeskMap.js';
 import { fieldLabel } from '../lib/rules.js';
-import { arriveBy, pathsLink } from '../lib/paths.js';
+import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
 import { historyText, keyText, noteText } from '../lib/words.js';
 import { DocSelect, ReasonPill } from './Inbox.js';
 import { ProofViewer } from '../components/ProofViewer.js';
@@ -335,7 +335,7 @@ function Evidence({ d, site }: { d: Detail; site: Site | undefined }) {
     <section className="pd-card">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'baseline' }}>
         <h2 style={{ marginBottom: 4 }}>{t('d.request.evidence', { time: arrive })}</h2>
-        <a href="https://pareto.pathworkstech.ch/" target="_blank" rel="noreferrer" className="pd-k">
+        <a href={paretoLink(e, site, c.arrivalWindow, lang) ?? 'https://pareto.pathworkstech.ch/'} target="_blank" rel="noreferrer" className="pd-k" data-testid="open-pareto">
           {t('d.request.openPareto')}
         </a>
       </div>
@@ -406,75 +406,6 @@ function Evidence({ d, site }: { d: Detail; site: Site | undefined }) {
   );
 }
 
-/** Pareto's yearly comparison for the person, when there is one (personas). */
-function ParetoCard({ employeeId }: { employeeId: string }) {
-  const roWhy = useRoWhy();
-  const { t, lang } = useI18n();
-  const res = useRoute('GET /api/employees/:id/pareto', { params: { id: employeeId } });
-  if (res.state !== 'ok') return null;
-  const head = (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-      <h2>{t('d.request.pareto')}</h2>
-      <a href="https://pareto.pathworkstech.ch/" target="_blank" rel="noreferrer" className="pd-k">
-        {t('d.request.openPareto')}
-      </a>
-    </div>
-  );
-  // T9: no saved comparison yet: say so and offer to fetch it.
-  if (!res.data)
-    return (
-      <section className="pd-card">
-        {head}
-        <DataAge employeeId={employeeId} what={['pareto']} data={null} disabledWhy={roWhy} />
-      </section>
-    );
-  const p = res.data;
-  const v = p.verdict;
-  return (
-    <section className="pd-card">
-      {head}
-      <DataAge employeeId={employeeId} what={['pareto']} data={p} style={{ marginBottom: 8 }} disabledWhy={roWhy} />
-      <div style={{ overflowX: 'auto' }}>
-        <table className="pd-table">
-          <thead>
-            <tr>
-              <th>{t('d.request.option')}</th>
-              <th className="num">{t('d.request.doorToDoor')}</th>
-              <th className="num">{t('d.request.hoursYear')}</th>
-              <th className="num">{t('d.request.costYear')}</th>
-              <th className="num">{t('d.request.co2Year')}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {p.options.map((o) => (
-              <tr key={o.id}>
-                <td style={{ minWidth: 200 }}>
-                  <b>{t(`d.kindOpt.${o.kind}`)}</b>
-                  <div className="pd-k">{o.title}</div>
-                </td>
-                <td className="num">{o.durationMin} min</td>
-                <td className="num">{fmtNum(o.hoursPerYear, lang)} h</td>
-                <td className="num">{formatChf(o.cost.yearly, lang)}</td>
-                <td className="num">{fmtNum(o.co2KgPerYear, lang)} kg</td>
-                <td>
-                  {[v.cheapest === o.id ? t('d.request.cheapest') : null, v.fastest === o.id ? t('d.request.fastest') : null, v.greenest === o.id ? t('d.request.greenest') : null]
-                    .filter(Boolean)
-                    .map((x) => (
-                      <span key={x} className="pd-pill" style={{ background: 'var(--accent-tint)', color: 'var(--accent)', marginRight: 4 }}>
-                        {x}
-                      </span>
-                    ))}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
 /** The trips of the counting window (all of them, as counted); without a window or none in it, the first four. */
 function tripsShown<T extends { arrival: string }>(trips: T[], commute: Detail['commute']): T[] {
   const w = commute ? ptWindowOf(commute) : null;
@@ -491,7 +422,7 @@ function PathsCheck({ e, site, commute }: { e: Employee; site: Site | undefined;
   const [date, setDate] = useState(DEMO_DATES[1]!);
   const arrive = arriveBy(e, site);
   const res = useRoute('GET /api/employees/:id/trips', { params: { id: e.id }, query: { date } });
-  const link = pathsLink(e, site, date, arrive);
+  const link = pathsLink(e, site, date, arrive, lang);
   return (
     <section className="pd-card">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

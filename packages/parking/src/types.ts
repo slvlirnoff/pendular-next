@@ -177,29 +177,54 @@ export interface PoolFeatureCount {
   namedSpaces?: string[];
 }
 
-/** What happens to featured spaces nobody holds (K0): stay free, bookable in the daily round, or join the general pool. */
+/**
+ * What happens to a pool's spaces of one feature (accessible, EV…) when nobody with that need
+ * takes them (K0, reworded after Cyprien, 10 Dec). It only ever concerns those featured spaces,
+ * never the rest of the pool:
+ * - `general`: ordinary spaces of the pool. People with the need get them first; whatever is left
+ *   goes to anyone the pool serves (the yearly round for a yearly pool, the daily round for an
+ *   occasional pool, visitors for a visitor pool). Default for EV, wide and covered.
+ * - `daily`: kept out of the pool's yearly round (only people with the need hold them); on a day
+ *   nobody holds one, the daily round books it, people with the need first, then anyone.
+ * - `keep`: kept free for people with the need, in every round. Default for accessible and motorbike.
+ */
 export type UnusedGoesTo = 'keep' | 'daily' | 'general';
 
 export interface SpacePool {
   id: PoolId;
   carParkId: CarParkId;
+  /**
+   * Older data mixed purpose and kind of space here. New pools use the purposes only
+   * (yearly, occasional, visitor, carpool, reserve, fleet; motorbike and bike for two-wheelers);
+   * `reducedMobility` and `ev` pools are read as features of the site's yearly pool (10 Dec).
+   */
   category: PoolCategory;
   spaces: number;
   /** Named spaces ("-2/105") when the pool has them. */
   namedSpaces?: string[];
   /** K0: the purpose alone. Absent = from `category`. */
   purpose?: PoolPurpose;
-  /** K0: what its spaces are ("240 of which 8 accessible and 12 EV"). */
+  /** K0: what its spaces are ("258 of which 6 accessible and 14 EV"). */
   features?: PoolFeatureCount[];
-  /** K0: only people passing this may hold or book it (e.g. reduced mobility checked). */
+  /**
+   * @deprecated 10 Dec: reduced-mobility spaces are an `accessible` feature of a pool, kept free
+   * by `unusedGoesTo.accessible: 'keep'`; nothing reads this any more.
+   */
   restrictedTo?: Condition;
   /**
-   * K0: per feature, what happens to its spaces nobody holds after the round. Default:
-   * accessible = keep (bookable daily by people with the need, see `dailyFirst`), ev = daily.
+   * Per feature, what happens to that feature's spaces when nobody with the need takes them (see
+   * `UnusedGoesTo`). Default: accessible and motorbike keep, the others general.
    */
   unusedGoesTo?: Partial<Record<SpaceFeature, UnusedGoesTo>>;
   /** K0: in the daily round, people passing this get the pool's featured spaces first (EV drivers, reduced mobility). */
   dailyFirst?: Partial<Record<SpaceFeature, Condition>>;
+  /**
+   * The whole pool (10 Dec): its spaces nobody holds or booked on a day can be booked in the daily
+   * round, after the occasional pool and before released spaces. Default: on for yearly and
+   * carpool pools (Cyprien, 9 Dec), off for visitor and reserve pools (e.g. turn it on for the
+   * reserve kept for appeals). The occasional pool is the daily round's own; fleet pools never.
+   */
+  openToDaily?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1214,6 +1239,11 @@ export interface OccupancyCell {
   free: number;
   /** D0 (P6): spaces out that day by a closure (already taken off `capacity`). */
   closed?: number;
+  /**
+   * 10 Dec: the pool's accessible and EV spaces and how many are used (held by a permit on such a
+   * space, or booked on one by the daily round). Absent when the pool has none.
+   */
+  features?: { feature: SpaceFeature; spaces: number; used: number }[];
 }
 
 // ---------------------------------------------------------------------------------------------

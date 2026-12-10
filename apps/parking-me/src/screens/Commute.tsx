@@ -74,10 +74,12 @@ function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; locati
   const { t, l, lang } = useI18n();
   const [m, setM] = useState<Measure>('minutes');
   const rows = commuteRows(c.pareto, c.record, c.current, c.effects);
+  const me = useRoute('GET /api/me', {});
+  const weekdays = me.state === 'ok' && me.data.kind === 'employee' ? me.data.employee.workPattern.weekdays : [];
   const sorted = sortRows(rows, m);
   const window = c.record?.arrivalWindow ?? site?.arrivalWindow;
   const fmt = (r: CommuteRow) => (m === 'minutes' ? t('m.leg.min', { n: r.minutes }) : m === 'yearlyChf' ? formatChf(r.yearlyChf, lang) : t('m.commute.kg', { n: fmtNum(r.co2Kg, lang) }));
-  const pareto = site && c.employee.home.location && window ? paretoHref(lang, { ...c.employee.home.location, name: c.employee.home.address }, { ...site.location, name: site.name }, window) : null;
+  const pareto = site && c.employee.home.location && window ? paretoHref(lang, { ...c.employee.home.location, name: c.employee.home.address }, { ...site.location, name: site.name }, window, undefined, weekdays) : null;
   return (
     <>
       <div className="me-stack" style={{ gap: 2 }}>

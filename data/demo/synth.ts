@@ -239,18 +239,17 @@ function companyFile(): CompanyFile {
   const z = C.exclusionZone;
   const pools: SpacePool[] = [];
   const pool = (carParkId: string, category: SpacePool['category'], spaces: number) => pools.push({ id: `${carParkId}-${category}`, carParkId, category, spaces });
-  pool('lhq-garage', 'yearly', 240);
-  pool('lhq-garage', 'occasional', 50);
-  pool('lhq-garage', 'visitor', 20);
+  // 10 Dec (Cyprien): no reduced-mobility or EV pools; their spaces are accessible and EV spaces
+  // inside the yearly, occasional and visitor pools. The garage keeps its 366 spaces.
+  pool('lhq-garage', 'yearly', 258);
+  pool('lhq-garage', 'occasional', 51);
+  pool('lhq-garage', 'visitor', 21);
   pool('lhq-garage', 'carpool', 16);
-  pool('lhq-garage', 'reducedMobility', 8);
-  pool('lhq-garage', 'ev', 12);
   pool('lhq-garage', 'motorbike', 10);
   pool('lhq-garage', 'reserve', 4);
-  pool('renens-lot', 'yearly', 40);
-  pool('renens-lot', 'occasional', 18);
+  pool('renens-lot', 'yearly', 41);
+  pool('renens-lot', 'occasional', 19);
   pool('renens-lot', 'visitor', 6);
-  pool('renens-lot', 'reducedMobility', 2);
   pool('renens-lot', 'reserve', 4);
   // F1: pool cars and vans hold their own spaces (F1-F6 in the garage, R7-R10 on the Renens lot).
   pool('lhq-garage', 'fleet', 6);
@@ -258,28 +257,37 @@ function companyFile(): CompanyFile {
   pool('prail-renens', 'yearly', 20);
   pool('centre-public', 'occasional', 20);
   // K5: what the spaces are (features) apart from who they are for (purpose). Counts may overlap
-  // inside a pool; totals and categories are unchanged until K1 moves to purposes.
-  const reducedMobility = { field: 'reducedMobility', op: 'isTrue' } as const;
+  // inside a pool (an accessible space with a charger counts in both).
   const feat = (id: string, extra: Partial<SpacePool>) => Object.assign(pools.find((p) => p.id === id)!, extra);
   const levels = (prefix: string, from: number, n: number) => Array.from({ length: n }, (_, i) => `${prefix}/${pad(from + i, 3)}`);
-  feat('lhq-garage-yearly', { purpose: 'yearly', features: [{ feature: 'covered', spaces: 240 }, { feature: 'wide', spaces: 6, namedSpaces: levels('-1', 40, 6) }] });
-  feat('lhq-garage-occasional', { purpose: 'occasional', features: [{ feature: 'covered', spaces: 50 }, { feature: 'ev', spaces: 4, kw: 22, namedSpaces: levels('-1', 60, 4) }], unusedGoesTo: { ev: 'daily' } });
-  feat('lhq-garage-visitor', { purpose: 'visitor', features: [{ feature: 'covered', spaces: 20 }, { feature: 'ev', spaces: 2, kw: 22, namedSpaces: levels('-1', 90, 2) }] });
-  feat('lhq-garage-carpool', { purpose: 'carpool', features: [{ feature: 'covered', spaces: 16 }] });
-  feat('lhq-garage-reducedMobility', {
+  // Yearly: 6 accessible spaces kept free for reduced mobility (two with a charger), 14 EV spaces
+  // that are ordinary spaces when no EV wish takes them (the default).
+  feat('lhq-garage-yearly', {
     purpose: 'yearly',
-    features: [{ feature: 'accessible', spaces: 8, namedSpaces: levels('-1', 1, 8) }, { feature: 'covered', spaces: 8 }, { feature: 'ev', spaces: 2, kw: 11, namedSpaces: levels('-1', 7, 2) }],
-    restrictedTo: reducedMobility,
-    unusedGoesTo: { accessible: 'keep', ev: 'keep' },
-    dailyFirst: { accessible: reducedMobility },
+    features: [
+      { feature: 'covered', spaces: 258 },
+      { feature: 'accessible', spaces: 6, namedSpaces: levels('-1', 1, 6) },
+      { feature: 'ev', spaces: 14, kw: 11, namedSpaces: [...levels('-1', 5, 2), ...levels('-2', 1, 12)] },
+      { feature: 'wide', spaces: 6, namedSpaces: levels('-1', 40, 6) },
+    ],
+    unusedGoesTo: { accessible: 'keep' },
   });
-  feat('lhq-garage-ev', { purpose: 'yearly', features: [{ feature: 'ev', spaces: 12, kw: 11, namedSpaces: levels('-2', 1, 12) }, { feature: 'covered', spaces: 12 }], unusedGoesTo: { ev: 'daily' } });
+  feat('lhq-garage-occasional', {
+    purpose: 'occasional',
+    features: [{ feature: 'covered', spaces: 51 }, { feature: 'accessible', spaces: 1, namedSpaces: ['-1/007'] }, { feature: 'ev', spaces: 4, kw: 22, namedSpaces: levels('-1', 60, 4) }],
+    unusedGoesTo: { accessible: 'keep' },
+  });
+  feat('lhq-garage-visitor', {
+    purpose: 'visitor',
+    features: [{ feature: 'covered', spaces: 21 }, { feature: 'accessible', spaces: 1, namedSpaces: ['-1/008'] }, { feature: 'ev', spaces: 2, kw: 22, namedSpaces: levels('-1', 90, 2) }],
+    unusedGoesTo: { accessible: 'keep' },
+  });
+  feat('lhq-garage-carpool', { purpose: 'carpool', features: [{ feature: 'covered', spaces: 16 }] });
   feat('lhq-garage-motorbike', { purpose: 'yearly', features: [{ feature: 'motorbike', spaces: 10 }, { feature: 'covered', spaces: 10 }], unusedGoesTo: { motorbike: 'keep' } });
   feat('lhq-garage-reserve', { purpose: 'reserve', features: [{ feature: 'covered', spaces: 4 }] });
-  feat('renens-lot-yearly', { purpose: 'yearly', features: [{ feature: 'ev', spaces: 4, kw: 11 }, { feature: 'wide', spaces: 2 }], unusedGoesTo: { ev: 'daily' } });
-  feat('renens-lot-occasional', { purpose: 'occasional' });
+  feat('renens-lot-yearly', { purpose: 'yearly', features: [{ feature: 'accessible', spaces: 1 }, { feature: 'ev', spaces: 4, kw: 11 }, { feature: 'wide', spaces: 2 }], unusedGoesTo: { accessible: 'keep' } });
+  feat('renens-lot-occasional', { purpose: 'occasional', features: [{ feature: 'accessible', spaces: 1 }], unusedGoesTo: { accessible: 'keep' } });
   feat('renens-lot-visitor', { purpose: 'visitor', features: [{ feature: 'ev', spaces: 1, kw: 22 }] });
-  feat('renens-lot-reducedMobility', { purpose: 'yearly', features: [{ feature: 'accessible', spaces: 2 }], restrictedTo: reducedMobility, unusedGoesTo: { accessible: 'daily' }, dailyFirst: { accessible: reducedMobility } });
   feat('renens-lot-reserve', { purpose: 'reserve' });
   feat('lhq-garage-fleet', { purpose: 'fleet', namedSpaces: ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'], features: [{ feature: 'covered', spaces: 6 }, { feature: 'ev', spaces: 5, kw: 11, namedSpaces: ['F1', 'F2', 'F3', 'F4', 'F6'] }] });
   feat('renens-lot-fleet', { purpose: 'fleet', namedSpaces: ['R7', 'R8', 'R9', 'R10'], features: [{ feature: 'ev', spaces: 3, kw: 11, namedSpaces: ['R7', 'R9', 'R10'] }] });
@@ -463,7 +471,7 @@ function companyFile(): CompanyFile {
         name: { fr: 'Mobilité réduite', en: 'Reduced mobility' },
         who: { field: 'reducedMobility', op: 'isTrue' },
         rankedBy: [{ field: 'requestedAt', dir: 'asc' }],
-        poolIds: ['lhq-garage-reducedMobility', 'lhq-garage-yearly'],
+        poolIds: ['lhq-garage-yearly'],
         ifNotGranted: 'nextTier',
         grantAll: true,
       },
@@ -537,7 +545,7 @@ function companyFile(): CompanyFile {
     id: 'policy-daily',
     name: { fr: 'Tour quotidien', en: 'Daily round' },
     tiers: [
-      { id: 'd1-reduced', name: { fr: 'Mobilité réduite', en: 'Reduced mobility' }, who: { field: 'reducedMobility', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-reducedMobility', 'lhq-garage-occasional'], ifNotGranted: 'nextTier', grantAll: true },
+      { id: 'd1-reduced', name: { fr: 'Mobilité réduite', en: 'Reduced mobility' }, who: { field: 'reducedMobility', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier', grantAll: true },
       { id: 'd3-carpool', name: { fr: 'Covoiturage', en: 'Carpool' }, who: { field: 'carpoolConfirmed', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier' },
       { id: 'd4-shift', name: { fr: 'Personnel en horaires', en: 'Shift staff' }, who: { field: 'shiftWork', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier' },
       { id: 'd5-others', name: { fr: 'Les autres', en: 'Everyone else' }, who: { all: [] }, rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'waitlist' },
@@ -1317,9 +1325,9 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
 
   // 2026 holders: yearly permits by PT/car ratio per car park, then subsidies and budgets.
   const holders = new Set<string>();
-  const permit2026 = (e: Employee, carParkId: string, poolId: string, space?: string) => {
+  const permit2026 = (e: Employee, carParkId: string, poolId: string, space?: string, accessible = false) => {
     const r = req({ employeeId: e.id, offerId: 'yearly-permit', status: 'granted', createdAt: at('2025-10-12'), period: { from: '2026-01-01', to: '2026-12-31' }, carParkId });
-    grants.push({ id: gid(), requestId: r.id, employeeId: e.id, offerId: 'yearly-permit', kind: 'permit', carParkId, poolId, ...(space ? { space } : {}), from: '2026-01-01', to: '2026-12-31', priceChf: company.offers[0]!.price!.byCarPark![carParkId] });
+    grants.push({ id: gid(), requestId: r.id, employeeId: e.id, offerId: 'yearly-permit', kind: 'permit', carParkId, poolId, ...(space ? { space } : {}), ...(accessible ? { features: ['accessible' as const] } : {}), from: '2026-01-01', to: '2026-12-31', priceChf: company.offers[0]!.price!.byCarPark![carParkId] });
     holders.add(e.id);
   };
   const ranked = (siteId: string) =>
@@ -1327,10 +1335,11 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       .filter((e) => e.siteId === siteId && rec.has(e.id) && !e.hr.companyCar && e.declared.plates && rec.get(e.id)!.homeKm > company.company.config!.exclusionZone.maxKm)
       .sort((a, b) => rec.get(b.id)!.ptCarRatio + shiftGap(b, rec.get(b.id)!) / 30 - (rec.get(a.id)!.ptCarRatio + shiftGap(a, rec.get(a.id)!) / 30));
   for (const id of [P.badPt, P.couldSwitch]) permit2026(byId.get(id)!, 'lhq-garage', 'lhq-garage-yearly', id === P.badPt ? '-2/105' : undefined);
-  permit2026(byId.get(P.reducedMobility)!, 'lhq-garage', 'lhq-garage-reducedMobility', '-1/003');
+  // Marco holds one of the accessible spaces of the yearly pool.
+  permit2026(byId.get(P.reducedMobility)!, 'lhq-garage', 'lhq-garage-yearly', '-1/003', true);
   for (const e of ranked('lausanne-hq')) {
     if ([...holders].filter((h) => byId.get(h)!.siteId === 'lausanne-hq').length >= 240) break;
-    if (!holders.has(e.id) && e.id !== 'E-0005' && e.id !== 'E-0006' && e.id !== P.earlyShift) permit2026(e, 'lhq-garage', e.declared.reducedMobility ? 'lhq-garage-reducedMobility' : 'lhq-garage-yearly');
+    if (!holders.has(e.id) && e.id !== 'E-0005' && e.id !== 'E-0006' && e.id !== P.earlyShift) permit2026(e, 'lhq-garage', 'lhq-garage-yearly', undefined, !!e.declared.reducedMobility);
   }
   let ren = 0;
   for (const e of ranked('renens')) {
@@ -1379,7 +1388,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     covers: { from: '2027-01-01', to: '2027-12-31' },
     status: 'simulated',
     policy,
-    capacity: 240,
+    capacity: company.pools.find((p) => p.id === 'lhq-garage-yearly')!.spaces,
     overrides: [],
   };
   // Inbox people decided up front, so the round leaves them out where their story says so.

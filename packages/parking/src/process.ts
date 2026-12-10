@@ -96,6 +96,7 @@ export {
   featuredFree,
   featuresOf,
   needsOf,
+  opensToDaily,
   reducedMobilityOf,
   roundCarParkIds,
   seedForRound,

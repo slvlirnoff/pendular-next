@@ -16,11 +16,11 @@
  *   same sentence (`grantText`).
  */
 import { fmtChf, fmtDate } from '../format.js';
-import type { CarParkId, DocumentKind, Grant, ParkingRequest, GrantActionKind, GrantChange, GrantCondition, GrantSuspension, IsoDate, IsoDateTime, Lang, Localized, PoolId, SpacePool, TextRef } from '../types.js';
+import type { CarParkId, DocumentKind, Grant, ParkingRequest, GrantActionKind, GrantChange, GrantCondition, GrantSuspension, IsoDate, IsoDateTime, Lang, Localized, PoolId, SpaceFeature, SpacePool, TextRef } from '../types.js';
 import type { GrantActionBody, GrantPreview, GrantTerms } from '../contract/daily.js';
 import { isPermit } from './common.js';
 import { addDays, daysInMonth, firstOfMonth, monthOf, overlapDays } from './dates.js';
-import { slotsOf } from './spaces.js';
+import { featuresOf, legacyFeatureOf, slotsOf } from './spaces.js';
 import { LANGS, type Full } from './text.js';
 
 // --- reading a grant on a date --------------------------------------------------------------------
@@ -255,6 +255,14 @@ export function pickSpace(pool: SpacePool, grants: Grant[], from: IsoDate, to: I
   return (fit ?? free[0])?.space;
 }
 
+/** The features of a pool's space: the named space's, else accessible when the person needs it and the pool has accessible spaces. */
+function spaceFeatures(pool: SpacePool, space: string | undefined, needsAccessible = false): SpaceFeature[] {
+  if (legacyFeatureOf(pool)) return [];
+  const named = space ? slotsOf(pool).find((s) => s.space === space) : undefined;
+  if (named) return named.features.filter((f) => f === 'accessible' || f === 'ev');
+  return needsAccessible && featuresOf(pool).some((f) => f.feature === 'accessible' && f.spaces > 0) ? ['accessible'] : [];
+}
+
 /**
  * A grant with the desk's terms: where (car park, pool, space), the dates, the review date and the
  * condition. The price follows the car park (the offer's price there).
@@ -274,8 +282,11 @@ export function withTerms(g: Grant, t: GrantTerms | undefined, env: TermsEnv, op
     const pool = poolFor(env.pools, cp, t.poolId ?? rm ?? (movedCp ? undefined : g.poolId), t.space, before?.category);
     const space = t.space ?? (pool ? pickSpace(pool, env.grants, from, to, opts.needsAccessible, g.id) : undefined);
     const price = movedCp || g.priceChf === undefined ? env.priceFor(cp) : g.priceChf;
-    const { space: _s, poolId: _p, priceChf: _c, ...rest } = next;
-    next = { ...rest, ...(cp ? { carParkId: cp } : {}), ...(pool ? { poolId: pool.id } : {}), ...(space ? { space } : {}), ...(price !== undefined ? { priceChf: price } : {}) };
+    // What the space is (10 Dec: accessible spaces are a feature of the yearly pool, no pool of their own).
+    const same = pool?.id === g.poolId && space === g.space;
+    const features = same && g.features ? g.features : pool ? spaceFeatures(pool, space, opts.needsAccessible) : [];
+    const { space: _s, poolId: _p, priceChf: _c, features: _f, ...rest } = next;
+    next = { ...rest, ...(cp ? { carParkId: cp } : {}), ...(pool ? { poolId: pool.id } : {}), ...(space ? { space } : {}), ...(features.length ? { features } : {}), ...(price !== undefined ? { priceChf: price } : {}) };
   }
   if (!permit && t.subsidyChf !== undefined && t.subsidyChf >= 0) next.subsidyChf = t.subsidyChf;
   if (t.reviewOn) next.reviewOn = t.reviewOn;
