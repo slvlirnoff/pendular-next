@@ -548,6 +548,36 @@ export interface UploadResult {
   diff?: { joining: UploadPerson[]; leaving: UploadPerson[]; notInList: number };
   /** U1: each line the API took, added or updated as counted in `added` / `updated` (lines with an error are in `errors`). */
   lines?: { line: number; id: string; outcome: 'added' | 'updated' }[];
+  /**
+   * New or changed addresses: the upload saves the people, a background job finds these
+   * addresses, then commutes and trips (`GET /api/data-jobs`). `geocoded` counts the others.
+   */
+  toLocate?: number;
+}
+
+/** One background job on employee data: what is left and what it did since it last had nothing to do. */
+export interface DataJob {
+  /** People still to do. */
+  left: number;
+  /** Done since the job last started (the bar's progress is done / (done + left)). */
+  done: number;
+  /** Of `done`, people the job could not do (address not found, no commute). */
+  failed: number;
+}
+
+/**
+ * Cyprien 10 Dec: an upload saves the people at once; their addresses, commutes (Pareto) and
+ * trips (Paths) are looked up by three background jobs that do not wait on each other. The
+ * desk shows a banner while `busy`; running or publishing a round is refused until then.
+ */
+export interface EmployeeDataStatus {
+  addresses: DataJob;
+  /** Commute figures and the yearly comparison (Pareto). */
+  commutes: DataJob;
+  /** Trips on the demo dates (Paths). Skipped when the API runs on recorded data (`offline`). */
+  trips: DataJob & { offline?: boolean };
+  /** Addresses or commutes left: rounds wait. Trips do not hold rounds back. */
+  busy: boolean;
 }
 
 /** T13: the desk sets a person's last working day (HR told them). */

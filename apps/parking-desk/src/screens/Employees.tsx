@@ -329,7 +329,7 @@ export function Upload({ onClose }: { onClose(): void }) {
           <span>
             {t(result.dryRun ? 'd.up.wouldResult' : 'd.employees.result', { rows: fmtNum(result.r.rows, lang), added: result.r.added, updated: result.r.updated, errors: result.r.errors.length })}
           </span>
-          <div className="pd-k">{QUALITIES.map((q) => `${t(`d.qualityLong.${q}`)} ${result.r.geocoded[q]}`).join(' · ')}</div>
+          <div className="pd-k">{[...(result.r.toLocate ? [t('d.b4.up.toLocate', { n: fmtNum(result.r.toLocate, lang) })] : []), ...QUALITIES.filter((q) => result.r.geocoded[q] > 0).map((q) => `${t(`d.qualityLong.${q}`)} ${result.r.geocoded[q]}`)].join(' · ')}</div>
           {result.r.diff ? <UploadDiff diff={result.r.diff} fullList={fullList} /> : null}
           {result.r.errors.filter((x) => x.line <= 1).map((x, i) => (
             <span key={i} className="pd-error">

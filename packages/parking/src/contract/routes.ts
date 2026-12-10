@@ -128,6 +128,7 @@ import type {
   SurveyView,
   UploadBody,
   UploadResult,
+  EmployeeDataStatus,
   WhatIfBody,
   WhatIfResult,
   CarpoolMatch,
@@ -249,6 +250,7 @@ export interface Api {
   'GET /api/employees': R<never, Q, never, EmployeeList>;
   'GET /api/employees/:id': R<P<'id'>, never, never, EmployeeDetail>;
   'POST /api/employees/upload': R<never, never, UploadBody, UploadResult>;
+  'GET /api/data-jobs': R<never, never, never, EmployeeDataStatus>;
   'GET /api/geocode/queue': R<never, never, never, FixQueueItem[]>;
   'PUT /api/employees/:id/location': R<P<'id'>, never, LocationBody, EmployeeDetail>;
   'POST /api/employees/:id/leave': R<P<'id'>, never, LeaveBody, LeaveResult>;
@@ -537,6 +539,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/employees', ['A6'], 'Employees with commute figures, filters, counts'),
   route('GET /api/employees/:id', ['A6', 'A2'], 'One employee with commutes, grants, requests'),
   route('POST /api/employees/upload', ['A6'], 'CSV upload with column mapping; geocodes'),
+  route('GET /api/data-jobs', ['shell'], 'Background jobs on employee data (addresses, commutes, trips): left and done; busy holds rounds'),
   route('GET /api/geocode/queue', ['A6'], 'Addresses below street level, to fix'),
   route('PUT /api/employees/:id/location', ['A6'], 'Move the pin; recomputes the commute'),
   route('POST /api/employees/:id/leave', ['A6'], 'Set a last working day (T13): grants end, requests close, freed spaces go down the waitlist'),

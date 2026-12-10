@@ -3,6 +3,7 @@
  * (applying a process result, daily rounds, running and publishing rounds, the demo clock).
  * No HTTP here and no Node API.
  */
+import type { DataJobs } from './dataJobs.js';
 import { companyConfigOf, dueVersion, withHolderPrice, offerAt, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type {
@@ -95,6 +96,8 @@ export interface ServiceOptions {
 
 export class Service {
   db: Db;
+  /** Background jobs on employee data (set by app.ts). */
+  dataJobs?: DataJobs;
   private ledgerCache = new Map<string, LedgerLine[]>();
   private ledgerVersion = -1;
 

@@ -230,6 +230,8 @@ export interface Meta {
   holidays: IsoDate[];
   /** Plates reception added to a day's access (Cyprien 10 Dec); kept in meta, so no migration. */
   dayAccess?: DayAccess[];
+  /** Employee data still to look up after an upload (addresses, commutes, trips): dataJobs.ts. */
+  dataQueue?: { addresses: string[]; commutes: string[]; trips: string[] };
   seed: { generator: string; at: IsoDateTime };
 }
 
