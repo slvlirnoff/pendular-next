@@ -21,7 +21,7 @@ export const PROOF_DICTS: Dicts = {
   de: {
     'd.proof.none': 'Kein Dokument.', 'd.proof.sent': 'gesendet am', 'd.proof.withAppeal': 'mit der Einsprache am', 'd.proof.open': 'Öffnen', 'd.proof.download': 'Herunterladen', 'd.proof.hide': 'Ausblenden', 'd.proof.show': 'Vorschau',
     'd.proof.note': 'Grund: {note}', 'd.proof.nameOnly': 'Nur ein Dateiname: Mit diesem Antrag kam keine Datei.', 'd.proof.failed': 'Die Datei lässt sich nicht öffnen ({status}).',
-    'd.proof.savedWith': 'Wird mit dem Entscheid gespeichert.', 'd.proof.reads': 'Inhalt des Dokuments', 'd.proof.amount': 'Betrag (CHF)', 'd.proof.date': 'Datum des Dokuments', 'd.proof.item': 'Für', 'd.proof.pick': 'Wählen…', 'd.proof.period': 'Gültigkeit', 'd.proof.from': 'Von', 'd.proof.to': 'Bis',
+    'd.proof.savedWith': 'Mit dem Entscheid gespeichert.', 'd.proof.reads': 'Inhalt des Dokuments', 'd.proof.amount': 'Betrag (CHF)', 'd.proof.date': 'Datum des Dokuments', 'd.proof.item': 'Für', 'd.proof.pick': 'Wählen…', 'd.proof.period': 'Gültigkeit', 'd.proof.from': 'Von', 'd.proof.to': 'Bis',
     'd.proof.item.bike': 'Velo', 'd.proof.item.ebike': 'E-Bike', 'd.proof.item.cargoBike': 'Cargovelo', 'd.proof.item.ptPass': 'ÖV-Abo', 'd.proof.item.other': 'Anderes',
     'd.proof.toPay': 'Auszuzahlen: {chf}', 'd.proof.share': '{pct} % von {amount} = {share}', 'd.proof.capped': 'begrenzt auf {cap}', 'd.proof.underCap': 'Obergrenze {cap}', 'd.proof.typeAmount': 'Betrag eingeben, um die Auszahlung zu sehen.', 'd.proof.badAmount': 'Der Betrag ist eine Zahl, z. B. 1290.50.',
     'd.proof.save': 'Speichern', 'd.proof.saved': 'Gespeichert',

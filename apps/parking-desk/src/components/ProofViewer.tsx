@@ -200,6 +200,8 @@ export function Facts({ requestId, proof: p, offer, readOnly, bind }: { requestI
     bind(dirty && !bad ? save : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bind, dirty, bad, JSON.stringify(d)]);
+  // Gone from the card (another proof, the task closed): nothing left for the decision to save.
+  useEffect(() => (bind ? () => bind(null) : undefined), [bind]);
   return (
     <form
       className="dk-proof-facts"
