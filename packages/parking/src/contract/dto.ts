@@ -88,6 +88,11 @@ import type { ObservedSplitInfo } from './climateTypes.js';
 
 /** Who the request is from: the X-Demo-User header holds a desk user id or an employee id. */
 export const DEMO_USER_HEADER = 'X-Demo-User';
+/**
+ * A3: "Open their app" (`?as=<employee>&deskView=1&by=<desk user>`): the desk user looking. The API
+ * logs the reads as theirs (`viewAs` the employee) and refuses every write.
+ */
+export const DESK_VIEW_HEADER = 'X-Demo-View-By';
 
 export type Me =
   /** D0 (P8): `access` = the role's areas (`ROLE_ACCESS`), for the shell's nav. */

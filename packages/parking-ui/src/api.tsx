@@ -46,7 +46,9 @@ export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser
   const said = useRef({ lang, today: undefined as string | undefined });
   said.current.lang = lang;
   const client = useMemo<ParkingClient>(() => {
-    const raw = createClient({ user, ...(mock ? { fetch: mockFetch() } : {}) });
+    // A3: in the desk view the desk user who opened it is sent along, so the API logs the reads as theirs.
+    const viewBy = deskView ? (new URLSearchParams(location.search).get('by') ?? undefined) : undefined;
+    const raw = createClient({ user, ...(viewBy ? { viewBy } : {}), ...(mock ? { fetch: mockFetch() } : {}) });
     const plain = (e: unknown): never => {
       throw toPlainError(e, said.current.lang, said.current.today);
     };

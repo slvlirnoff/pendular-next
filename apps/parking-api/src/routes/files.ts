@@ -55,7 +55,7 @@ function sampleOf(svc: Service, fileId: string): { r: Pick<ParkingRequest, 'empl
 }
 
 /** A file's bytes for whoever asks, or an HttpError: 401 without a user, 404 when missing or not theirs. */
-export async function serveFile(svc: Service, user: string | undefined, fileId: string): Promise<{ bytes: Uint8Array; mimeType: string; fileName: string }> {
+export async function serveFile(svc: Service, user: string | undefined, fileId: string): Promise<{ bytes: Uint8Array; mimeType: string; fileName: string; employeeId?: string }> {
   const who = svc.who(user);
   if (who.kind === 'anonymous') throw new HttpError(401, 'noUser', 'Say who you are (X-Demo-User or ?as=) to open a file');
   const missing = () => notFound(`file ${fileId}`);
@@ -67,19 +67,19 @@ export async function serveFile(svc: Service, user: string | undefined, fileId: 
     if (!mayOpen(rec.employeeId)) return missing();
     const bytes = await svc.opts.files.get(rec.id);
     if (!bytes) throw new HttpError(410, 'gone', `The file ${rec.fileName} is no longer on the server`);
-    return { bytes, mimeType: rec.mimeType, fileName: rec.fileName };
+    return { bytes, mimeType: rec.mimeType, fileName: rec.fileName, employeeId: rec.employeeId };
   }
   // F7: the demo's seeded claim receipts ("sample-receipt-EC-00439"), drawn from the claim.
   if (fileId.startsWith('sample-receipt-')) {
     const c = svc.db.get('expenseClaims', fileId.slice('sample-receipt-'.length));
     if (!c || c.receipt !== fileId || !mayOpen(c.employeeId)) return missing();
-    return { bytes: sampleReceiptPdf(c, svc.db.get('employees', c.employeeId)), mimeType: 'application/pdf', fileName: `receipt-${c.id}.pdf` };
+    return { bytes: sampleReceiptPdf(c, svc.db.get('employees', c.employeeId)), mimeType: 'application/pdf', fileName: `receipt-${c.id}.pdf`, employeeId: c.employeeId };
   }
   if (fileId.startsWith('S-')) {
     const s = sampleOf(svc, fileId);
     const e = s && svc.db.get('employees', s.r.employeeId);
     if (!s || !e || !mayOpen(e.id)) return missing();
-    return { bytes: samplePdf({ proof: s.p, employee: e, ...(s.r.period ? { period: s.r.period } : {}) }), mimeType: 'application/pdf', fileName: s.p.fileName };
+    return { bytes: samplePdf({ proof: s.p, employee: e, ...(s.r.period ? { period: s.r.period } : {}) }), mimeType: 'application/pdf', fileName: s.p.fileName, employeeId: e.id };
   }
   return missing();
 }

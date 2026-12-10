@@ -799,7 +799,8 @@ export function auditRead(i: ReadInput, cls: AuditReadClass | null = readClassOf
   if (viewing) d.viewAs = i.viewAs;
   if (sensitive.length) d.sensitive = sensitive;
   if (i.count !== undefined) d.count = i.count;
-  const file = i.file ?? (exp ? { name: path.split('/').pop()!, ...(i.query && Object.keys(i.query).length ? { filters: i.query } : {}) } : undefined);
+  const filters = i.query && Object.keys(i.query).length ? { filters: i.query } : {};
+  const file = i.file ? { ...filters, ...i.file } : exp ? { name: path.split('/').pop()!, ...filters } : undefined;
   if (file) d.file = file;
   if (i.reason) d.why = { reason: i.reason };
   if (i.ctx) d.ctx = i.ctx;
