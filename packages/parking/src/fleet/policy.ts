@@ -19,8 +19,8 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
  * kg CO2e per km for a mode, life cycle: mobitool v3.1 like the climate report (G1). The policy's
  * own `co2KgPerKm` is no longer read; the parameter stays so callers keep their shape.
  */
-export function co2PerKm(mode: 'pt' | 'ev' | 'car' | 'van' | 'ebike', _policy?: TravelPolicy): number {
-  return travelKgPerKm(mode);
+export function co2PerKm(mode: 'pt' | 'ev' | 'car' | 'van' | 'ebike', _policy?: TravelPolicy, oneWayKm?: number): number {
+  return travelKgPerKm(mode, 'lifecycle', oneWayKm);
 }
 
 function kindFactor(kind: FleetVehicleKind): 'ev' | 'car' | 'van' | 'ebike' {
@@ -59,7 +59,7 @@ export function policyOptions(facts: TripFacts, policy: TravelPolicy, reason?: C
       km: p.km,
       costChf: round2(p.refundChf),
       ...(p.reference?.basisText ? { costBasis: p.reference.basisText } : {}),
-      co2Kg: round1(p.km * ways * co2PerKm('pt', policy)),
+      co2Kg: round1(p.km * ways * co2PerKm('pt', policy, p.km)),
       verdict: v('allowed', t('ptDefault', 'Policy default')),
       ...(p.tripIds ? { ptTripIds: p.tripIds } : {}),
       ...(p.reference ? { reference: p.reference } : {}),

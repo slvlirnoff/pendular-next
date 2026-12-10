@@ -14,7 +14,7 @@ import type { FleetCostCentreLine, FleetReport } from './fleet.js';
 import { addDays, eachDate, isWeekend } from '../engine/dates.js';
 import { bookedPct, internalCharge, kmDriven } from '../fleet/usage.js';
 import { co2PerKm } from '../fleet/policy.js';
-import { travelKgPerKm } from '../climate/factors.js';
+import { scopeGPerKm, travelKgPerKm } from '../climate/factors.js';
 import { distanceFacts, ptPriceEstimate } from './tripEstimate.js';
 import { FleetDeskError } from './fleetDesk.js';
 import { travelPolicyOf } from '../config.js';
@@ -74,6 +74,8 @@ export interface TripFootprint {
   co2Kg: number;
   /** G1: direct only (tank-to-wheel). */
   co2KgDirect: number;
+  /** The figure of its scope: Scope 1 = direct (fuel), Scope 2 = energy chain (electricity); cat. 6 = life cycle. */
+  scopeKg: number;
   /** G1: pool vehicles are the company's: Scope 1 (fuel car, van) or 2 (electric car, e-bike); the rest is cat. 6. */
   scope: 'cat6' | 'scope1' | 'scope2';
   /** Where km come from. */
@@ -134,9 +136,12 @@ export function tripFootprints(input: Pick<FleetReportInput, 'from' | 'to' | 'si
       km = facts.road * ways;
       basis = 'estimate';
     }
-    const co2Kg = factor === 'none' ? 0 : r1(km * travelKgPerKm(factor));
-    const co2KgDirect = factor === 'none' ? 0 : r1(km * travelKgPerKm(factor, 'direct'));
+    const oneWay = km / ways;
+    const co2Kg = factor === 'none' ? 0 : r1(km * travelKgPerKm(factor, 'lifecycle', oneWay));
+    const co2KgDirect = factor === 'none' ? 0 : r1(km * travelKgPerKm(factor, 'direct', oneWay));
     const scope: TripFootprint['scope'] = mode === 'fleetCar' || mode === 'fleetBike' ? (factor === 'car' || factor === 'van' ? 'scope1' : 'scope2') : 'cat6';
+    // Pool vehicles: Scope 1 (fuel, direct) or Scope 2 (electricity, energy chain); cat. 6: the life cycle.
+    const scopeKg = scope === 'cat6' ? co2Kg : r1((km * scopeGPerKm(factor)) / 1000);
     let saves: TripFootprint['saves'];
     if (mode === 'video') {
       saves = option?.saves ?? { minutes: facts.ptMin * ways, chf: r2(ptPriceEstimate(facts.road) * ways), co2Kg: r1(facts.road * ways * co2PerKm('pt', policy)) };
@@ -151,6 +156,7 @@ export function tripFootprints(input: Pick<FleetReportInput, 'from' | 'to' | 'si
       km: Math.round(km),
       co2Kg,
       co2KgDirect,
+      scopeKg,
       scope,
       basis,
       costCentre: t.costCentre,

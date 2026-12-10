@@ -270,8 +270,6 @@ export interface DeclaredFields {
   carpoolPartnerIds?: EmployeeId[];
   businessCarUse?: boolean;
   plates?: string[];
-  /** G2: the usual way to work the person states with a request ("reported" in the climate report). */
-  usualMode?: MainMode;
 }
 
 /** The six demo personas the screens start on (plan, W0 item 4). */
@@ -1550,6 +1548,11 @@ export interface CompanyConfig {
     /** C1 (from R4): a PT/car ratio from this value up reads "no usable PT". Tool default 5. */
     noUsablePtRatio?: number;
   };
+  /**
+   * How site access is judged in the climate report and Prism's pages (Cyprien, 10 Dec 2026: the
+   * company's options, not Prism's own defaults). Read it with `siteAccessOf(config)`.
+   */
+  siteAccess?: SiteAccess;
   /** Occasional days a month left open to holders of a PT subsidy or a mobility budget. */
   occasionalDaysForSubsidyHolders: number;
   /** Quotas shared by several offers (Offer.quota.groupId). */
@@ -1577,6 +1580,27 @@ export interface CompanyConfig {
    * an expense process or carpool matching.
    */
   modules?: Partial<CompanyModules>;
+}
+
+/**
+ * Site access settings (`CompanyConfig.siteAccess`): minutes door to door that count as a
+ * reasonable commute; what a good public transport connection is; the minutes accepted on foot,
+ * by bike and by e-bike; whether the bike and the e-bike count as ways of coming; and the
+ * minutes from the car to the door at the site (the company's own car park, not a search for a space).
+ */
+export interface SiteAccess {
+  maxMin: number;
+  /** Most changes of a good PT connection: 0 to 2, 3 = any. */
+  goodPtMaxChanges: 0 | 1 | 2 | 3;
+  /** Connections an hour a good PT connection needs at least: 0 (any), 2 or 4. */
+  goodPtPerHour: 0 | 2 | 4;
+  walkMin: number;
+  bikeMin: number;
+  ebikeMin: number;
+  bikeCounts: boolean;
+  ebikeCounts: boolean;
+  /** Minutes from parking the car to the door at the site. */
+  parkMin: number;
 }
 
 /** The optional modules a company switches on or off (`CompanyConfig.modules`). */

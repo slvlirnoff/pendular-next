@@ -33,6 +33,7 @@ import { decodeEvent, encodeEvent } from '../../packages/reach/src/wire.js';
 import { UNREACHED, type Field } from '../../packages/reach/src/types.js';
 import type { CommuteMode, CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, HectaresFile, ModeFigures, ParetoFile, TripFile } from '../../packages/parking/src/fixtures.js';
 import { DEMO_DATES } from '../../packages/parking/src/fixtures.js';
+import { siteAccessOf } from '../../packages/parking/src/config.js';
 import { toMin } from '../../packages/parking/src/engine/dates.js';
 import { withTripSpans } from '../../packages/parking/src/trips.js';
 import { PT_WINDOW_MIN, ptWindowOf } from '../../packages/parking/src/ptFrequency.js';
@@ -512,7 +513,7 @@ const HECTARE_RADIUS_KM = Number(arg('radius') ?? 15);
 async function hectares(): Promise<void> {
   for (const site of company.sites) {
     const t0 = Date.now();
-    const r = await fetch(`${API}/api/prisme/field`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lat: site.location.lat, lon: site.location.lon, dir: 'to', day: 'weekday', from: site.arrivalWindow.from, to: site.arrivalWindow.to }) });
+    const r = await fetch(`${API}/api/prisme/field`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lat: site.location.lat, lon: site.location.lon, dir: 'to', day: 'weekday', from: site.arrivalWindow.from, to: site.arrivalWindow.to, parkMin: siteAccessOf(company.company.config).parkMin }) });
     if (!r.ok) throw new Error(`prisme ${r.status} ${await r.text()}`);
     let field: Field | null = null;
     for (const line of (await r.text()).split('\n')) {

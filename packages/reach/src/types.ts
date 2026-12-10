@@ -16,6 +16,11 @@ export interface FieldRequest {
   /** The window, "HH:MM" local time, within one day. */
   from: string;
   to: string;
+  /**
+   * Minutes from the car to the door at the site, instead of Prism's own estimate from the
+   * parking around the site (a company with its own car park: a few minutes). Absent: Prism's.
+   */
+  parkMin?: number;
 }
 
 /** A value no trip reaches: every time column uses it. */

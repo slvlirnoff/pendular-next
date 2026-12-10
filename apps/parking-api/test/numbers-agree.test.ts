@@ -47,7 +47,6 @@ describe('mock mode shows the API’s numbers (R4)', () => {
     }
     const [a, m] = await Promise.all([api<any>('/api/modal-split'), mock<any>('/api/modal-split')]);
     expect(m.observedSplit).toEqual(a.observedSplit);
-    expect(m.reported).toEqual(a.reported);
   });
 
   it('Finance per cost centre: parking, pool vehicles and claims', async () => {

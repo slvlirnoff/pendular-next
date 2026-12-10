@@ -127,7 +127,7 @@ export function scope3Rows(ctx: Context, _year: number, set: FactorSet = 'lifecy
   const surveyYear = Math.max(0, ...ctx.input.survey.map((a) => a.year));
   const ext = daysByMode(ctx, ctx.people, surveyYear || undefined);
   const weeks = ctx.opts.workingWeeksPerYear;
-  interface Acc { pkm: number; days: number; kg: number; src: { surveyed: number; extrapolated: number; modelled: number } }
+  interface Acc { pkm: number; days: number; kg: number; src: { surveyed: number; benefit: number; extrapolated: number; modelled: number } }
   const rows = new Map<string, Acc>();
   // Median km per site and mode, for people without a record.
   const medians = new Map<string, number>();
@@ -151,7 +151,7 @@ export function scope3Rows(ctx: Context, _year: number, set: FactorSet = 'lifecy
       const pkm = km * 2 * days;
       const f = factorFor(mode, p, ctx, set);
       const key = `${p.employee.siteId}|${mode}`;
-      const acc = rows.get(key) ?? { pkm: 0, days: 0, kg: 0, src: { surveyed: 0, extrapolated: 0, modelled: 0 } };
+      const acc = rows.get(key) ?? { pkm: 0, days: 0, kg: 0, src: { surveyed: 0, benefit: 0, extrapolated: 0, modelled: 0 } };
       acc.pkm += pkm;
       acc.days += days;
       acc.kg += (pkm * f.gPerPkm) / 1000;
@@ -173,7 +173,7 @@ export function scope3Rows(ctx: Context, _year: number, set: FactorSet = 'lifecy
       days: Math.round(a.days),
       tCo2e: round(a.kg / 1000, 2),
       method: 'distance-based',
-      coverage: { surveyedPct: share(a.src.surveyed), modelledPct: share(a.src.modelled), extrapolatedPct: share(a.src.extrapolated) },
+      coverage: { surveyedPct: share(a.src.surveyed), benefitPct: share(a.src.benefit), modelledPct: share(a.src.modelled), extrapolatedPct: share(a.src.extrapolated) },
       // The row's effective factor (people's own car fuel and occupants averaged in), and the key of the base factor.
       factor: { key: f.key, gPerPkm: a.pkm > 0 ? round((a.kg * 1000) / a.pkm, 2) : f.gPerPkm, version: set === 'direct' ? DIRECT_FACTORS_VERSION : FACTORS_VERSION },
     });
