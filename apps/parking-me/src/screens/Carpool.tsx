@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import type { CarpoolInvitation, CarpoolMatch, MyCrew } from '@pareto/parking/contract';
+import type { CarpoolInvitation, CarpoolMatch, MyCrew, MyOffer } from '@pareto/parking/contract';
 import type { ParkingRequest } from '@pareto/parking/types';
 import { formatChf, useI18n, useRoute } from '@pareto/parking-ui';
 import { to } from '../lib/nav.js';
 import { usePanes } from '../lib/layout.js';
 import { CarpoolProfileCard } from './CarpoolProfile.js';
-import { crewRows, invitationState, matchAction, remindState, sortMatches, toAnswer } from '../lib/carpool.js';
+import { crewRows, invitationState, isPending, matchAction, remindState, sortMatches, toAnswer } from '../lib/carpool.js';
+import { canPickStart, periodFrom } from '../lib/offers.js';
 import { fmtDay, sayDay, useAct } from '../lib/ui.js';
+import { DateField } from '@pareto/parking-ui';
+import { addDays } from '@pareto/parking/dates';
 
 const LONG = { day: 'numeric', month: 'short', year: 'numeric' } as const;
 
@@ -83,7 +86,7 @@ export function CarpoolCrew({ r }: { r: ParkingRequest }) {
   const { t } = useI18n();
   const { busy, error, run } = useAct();
   const res = useRoute('GET /api/me/carpool/crew', {});
-  const crew = res.state === 'ok' && res.data?.crew.permitRequestId === r.id ? res.data : null;
+  const crew = res.state === 'ok' && res.data?.crew.permitRequestId && res.data.crew.permitRequestId === r.id ? res.data : null;
   const rows = crewRows(crew);
   const remind = remindState(r, crew);
   return (
@@ -139,11 +142,12 @@ export function CarpoolScreen() {
   const profileCard = me ? <CarpoolProfileCard arrive={window} firstName={me.firstName ?? ''} lastName={me.lastName ?? ''} town={me.home.town} /> : null;
   const mine = (
     <>
-      <CarpoolInvitations />
-      {c ? <CrewCard crew={c} /> : null}
+      {/* B4 (Y2): only invitations to answer; a crew I ride in or left is told by its crew card. */}
+      <CarpoolInvitations pendingOnly />
+      {c ? <CrewCard crew={c} offer={carpoolOffer} /> : null}
       {!p?.optedIn ? (
         profileCard
-      ) : !c && p.role !== 'passenger' && carpoolOffer ? (
+      ) : (!c || isPending(c)) && p.role !== 'passenger' && carpoolOffer && !(c && c.passengers.length) ? (
         <section className="pd-card me-stack">
           <b>{t('m.crew.drive')}</b>
           <span className="pd-k">{t('m.crew.driveHelp')}</span>
@@ -174,7 +178,7 @@ export function CarpoolScreen() {
               <p className="pd-k">{t('m.cpm.none')}</p>
             )
           ) : null}
-          {c?.me === 'driver' && c.seatsLeft > 0 ? <InviteByEmail /> : null}
+          {c?.me === 'driver' && !isPending(c) && c.seatsLeft > 0 ? <InviteByEmail /> : null}
         </section>
       ) : null;
   // A computer: my invitations, crew and profile on the left, colleagues on my way on the right.
@@ -213,7 +217,7 @@ function MatchCard({ m, crew }: { m: CarpoolMatch; crew: MyCrew | null }) {
         </span>
       </div>
       <span className="pd-k">
-        {[t(m.role === 'passenger' ? 'm.cpm.lineRides' : 'm.cpm.lineDrives'), t('m.cpm.lineDetour', { n: m.detourMin }), m.arriveGapMin || m.departGapMin ? t('m.cpm.lineGap', { a: m.arriveGapMin, d: m.departGapMin }) : null, days].filter(Boolean).join(' · ')}
+        {[t(m.role === 'passenger' ? 'm.cpm.lineRides' : 'm.cpm.lineDrives'), m.detourMin > 0 ? t('m.cpm.lineDetour', { n: m.detourMin }) : t('m.b4.onTheWay'), m.arriveGapMin || m.departGapMin ? t('m.cpm.lineGap', { a: m.arriveGapMin, d: m.departGapMin }) : null, days].filter(Boolean).join(' · ')}
       </span>
       {action === 'invite' ? (
         <button className="pd-btn pri" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/carpool/crew/invite', { body: { matchId: m.matchId } }))}>
@@ -224,7 +228,14 @@ function MatchCard({ m, crew }: { m: CarpoolMatch; crew: MyCrew | null }) {
           {t('m.dk.askRide')}
         </button>
       ) : action === 'asked' ? (
-        <span className="pd-k">{t('m.dk.askedSent', { name: m.displayName })}</span>
+        <div className="me-row">
+          <span className="pd-k">{t('m.dk.askedSent', { name: m.displayName })}</span>
+          <button className="pd-btn pd-btn-s" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/carpool/ask/withdraw', { body: { matchId: m.matchId } }))} data-testid="withdraw-ask">
+            {t('m.b4.withdrawAsk')}
+          </button>
+        </div>
+      ) : action === 'asksYou' ? (
+        <span className="pd-k">{t('m.b4.asksYou')}</span>
       ) : (
         <span className="pd-k">{t(`m.cpm.act.${action}`)}</span>
       )}
@@ -262,26 +273,66 @@ function InviteByEmail() {
 }
 
 /** The crew I drive or ride in: who, what it costs or gives, and leaving or removing. */
-function CrewCard({ crew }: { crew: MyCrew }) {
-  const { t, lang } = useI18n();
+function CrewCard({ crew, offer }: { crew: MyCrew; offer?: MyOffer }) {
+  const { t, l, lang } = useI18n();
   const { busy, error, run } = useAct();
+  const clock = useRoute('GET /api/demo/clock', {});
+  const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
+  const tomorrow = today ? addDays(today, 1) : '';
   const [sure, setSure] = useState<string | null>(null);
+  const [lastDay, setLastDay] = useState('');
+  const [offDay, setOffDay] = useState('');
   const driver = crew.me === 'driver';
+  const pending = isPending(crew);
   const st = crew.crew.status;
   const remove = (name: string) => void run((c) => c.call('POST /api/me/carpool/crew/leave', { body: { passengerDisplayName: name } }), () => setSure(null));
-  const leave = () => void run((c) => c.call('POST /api/me/carpool/crew/leave', { body: {} }), () => setSure(null));
+  const leave = () => void run((c) => c.call('POST /api/me/carpool/crew/leave', { body: lastDay && lastDay !== today ? { lastDay } : {} }), () => setSure(null));
   const answerAsk = (name: string, answer: 'accepted' | 'declined') => void run((c) => c.call('POST /api/me/carpool/crew/answer', { body: { passengerDisplayName: name, answer } }));
+  // B4 (Q1): one tap takes the colleague along and asks for the carpool permit with them aboard.
+  const permitBody = () => {
+    const o = offer!.offer;
+    return {
+      offerId: o.id,
+      ...(o.carParkIds.length ? { carParkId: o.carParkIds[0]! } : {}),
+      ...(canPickStart(o) && offer!.earliestStart ? { period: periodFrom(offer!.earliestStart) } : {}),
+      ...(crew.crew.plate ? { plate: crew.crew.plate, declared: { plates: [crew.crew.plate] } } : { declared: {} }),
+      ...(offer!.givesUp.length ? { acknowledgedGivesUp: true } : {}),
+    };
+  };
+  const askPermit = (name?: string) =>
+    void run(async (c) => {
+      if (name) await c.call('POST /api/me/carpool/crew/answer', { body: { passengerDisplayName: name, answer: 'accepted' } });
+      await c.call('POST /api/me/requests', { body: permitBody() });
+    });
+  const canAsk = !!offer && offer.status === 'eligible';
+  // B4 (QW7): a day the driver does not drive releases the crew's space that day; passengers are told.
+  const notDriving = (d: string) => void run((c) => c.call('POST /api/me/releases', { body: { dates: [d] } }), () => setOffDay(''));
   const rows = crew.passengers.filter((p) => !p.isMe || driver);
+  const daysOff = crew.daysOff ?? [];
   return (
     <section className="pd-card me-stack" aria-labelledby="crew-title" style={{ borderColor: 'var(--accent-tint-strong)' }}>
       <div className="me-opt-head">
-        <b id="crew-title">{t(driver ? 'm.crew.mine' : 'm.crew.ride', { name: crew.driver.name })}</b>
-        <span className="pd-pill" style={{ background: st === 'active' ? 'var(--accent-tint)' : 'var(--bg-alt)', color: st === 'active' ? 'var(--accent)' : st === 'grace' || st === 'standardPrice' ? 'var(--signal)' : 'var(--text-muted)' }}>
-          {t(`m.crew.st.${st}`)}
-        </span>
+        <b id="crew-title">{pending ? t('m.b4.pendingTitle') : t(driver ? 'm.crew.mine' : 'm.crew.ride', { name: crew.driver.name })}</b>
+        {pending ? null : (
+          <span className="pd-pill" style={{ background: st === 'active' ? 'var(--accent-tint)' : 'var(--bg-alt)', color: st === 'active' ? 'var(--accent)' : st === 'grace' || st === 'standardPrice' ? 'var(--signal)' : 'var(--text-muted)' }}>
+            {t(`m.crew.st.${st}`)}
+          </span>
+        )}
       </div>
-      <span className="pd-k">{t(`m.crew.say.${driver ? 'driver' : 'passenger'}.${st}`, { d0: crew.crew.graceUntil ? sayDay(crew.crew.graceUntil, lang) : '' })}</span>
-      {driver ? (
+      <span className="pd-k">{pending ? t('m.b4.pendingSay') : t(`m.crew.say.${driver ? 'driver' : 'passenger'}.${st}`, { d0: crew.crew.graceUntil ? sayDay(crew.crew.graceUntil, lang) : '' })}</span>
+      {pending ? (
+        <>
+          {crew.driverPriceChf !== undefined ? <span className="pd-k">{t('m.crew.price', { chf: formatChf(crew.driverPriceChf, lang) })}</span> : null}
+          {canAsk && offer!.givesUp.length ? (
+            <ul className="me-ul" aria-label={t('m.b4.givesUpTitle')}>
+              {offer!.givesUp.map((g) => (
+                <li key={g.offerId}>{l(g.sentence)}</li>
+              ))}
+            </ul>
+          ) : null}
+          {!canAsk ? <span className="pd-k">{t('m.b4.notEligible')}</span> : null}
+        </>
+      ) : driver ? (
         <ul className="me-ul">
           {crew.crew.plate ? <li>{t('m.crew.plate', { plate: crew.crew.plate })}</li> : null}
           {crew.driverPriceChf !== undefined ? <li>{t('m.crew.price', { chf: formatChf(crew.driverPriceChf, lang) })}</li> : null}
@@ -300,13 +351,27 @@ function CrewCard({ crew }: { crew: MyCrew }) {
             {rows.map((p) => {
               const name = p.name ?? p.displayName;
               return (
-                <li key={`${p.displayName}-${p.state}`} className="me-crew-row">
-                  <span>{t(`m.crew.p.${p.state}`, { name, d0: p.joinedOn ? sayDay(p.joinedOn, lang) : '' })}</span>
+                <li key={`${p.displayName}-${p.state}`} className={pending && p.state === 'asked' ? 'me-stack' : 'me-crew-row'}>
+                  <span>
+                    {pending && p.state === 'asked'
+                      ? t('m.b4.askedRow', { name })
+                      : pending && p.state === 'confirmed'
+                        ? t('m.b4.aboardRow', { name })
+                        : t(`m.crew.p.${p.state}`, { name, d0: p.joinedOn ? sayDay(p.joinedOn, lang) : '' })}
+                  </span>
                   {driver && p.state === 'asked' ? (
-                    <span className="me-row me-crew-act">
-                      <button className="pd-btn pri" disabled={busy} onClick={() => answerAsk(p.displayName, 'accepted')} data-testid="take-along">
-                        {t('m.dk.takeAlong')}
-                      </button>
+                    <span className={pending ? 'me-row' : 'me-row me-crew-act'}>
+                      {pending ? (
+                        canAsk ? (
+                          <button className="pd-btn pri" disabled={busy} onClick={() => askPermit(p.displayName)} data-testid="take-along">
+                            {t('m.b4.takeAlongPermit', { name: p.displayName })}
+                          </button>
+                        ) : null
+                      ) : (
+                        <button className="pd-btn pri" disabled={busy} onClick={() => answerAsk(p.displayName, 'accepted')} data-testid="take-along">
+                          {t('m.dk.takeAlong')}
+                        </button>
+                      )}
                       <button className="pd-btn" disabled={busy} onClick={() => answerAsk(p.displayName, 'declined')}>
                         {t('m.dk.decline')}
                       </button>
@@ -335,34 +400,72 @@ function CrewCard({ crew }: { crew: MyCrew }) {
       ) : driver ? (
         <span className="pd-k">{t('m.crew.noneYet')}</span>
       ) : null}
-      {driver && crew.seatsLeft > 0 ? <span className="pd-k">{t('m.crew.inviteMore')}</span> : null}
-      {driver && remindable(crew) ? (
+      {pending && canAsk && rows.some((p) => p.state === 'confirmed') ? (
+        <button className="pd-btn pri" disabled={busy} onClick={() => askPermit()}>
+          {t('m.b4.askPermitNow')}
+        </button>
+      ) : null}
+      {driver && !pending && crew.seatsLeft > 0 ? <span className="pd-k">{t('m.crew.inviteMore')}</span> : null}
+      {driver && !pending && remindable(crew) ? (
         <div className="me-row">
-          <button className="pd-btn" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/requests/:id/remind-carpool', { params: { id: crew.crew.permitRequestId } }))}>
+          <button className="pd-btn" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/requests/:id/remind-carpool', { params: { id: crew.crew.permitRequestId! } }))}>
             {t('m.cp.remind')}
           </button>
           <span className="pd-k">{t('m.cp.remindHelp')}</span>
         </div>
       ) : null}
+      {daysOff.length && driver ? <span className="pd-k">{t('m.b4.daysOff', { days: daysOff.map((d) => sayDay(d, lang)).join(', ') })}</span> : null}
+      {!driver
+        ? daysOff.map((d) => (
+            <div key={d} className="me-row">
+              <span>{t('m.b4.driverAway', { name: crew.driver.name, d0: sayDay(d, lang) })}</span>
+              <a className="pd-btn pd-btn-s" href={to.days('book', d)}>
+                {t('m.b4.bookThatDay')}
+              </a>
+            </div>
+          ))
+        : null}
       {!driver ? (
         sure === 'me' ? (
-          <div className="me-row">
-            <span>{t('m.crew.leaveSure')}</span>
-            <button className="pd-btn" disabled={busy} onClick={leave}>
-              {t('m.crew.leaveYes')}
-            </button>
-            <button className="pd-btn" onClick={() => setSure(null)}>
-              {t('m.veh.cancel')}
-            </button>
+          <div className="me-stack">
+            <label className="me-stack">
+              <span>{t('m.b4.leaveOn')}</span>
+              <DateField value={lastDay || today} min={today} onChange={(e) => setLastDay(e.target.value)} />
+              <small className="pd-k">{t('m.b4.leaveHelp')}</small>
+            </label>
+            <div className="me-row">
+              <button className="pd-btn" disabled={busy} onClick={leave}>
+                {t('m.crew.leaveYes')}
+              </button>
+              <button className="pd-btn" onClick={() => setSure(null)}>
+                {t('m.veh.cancel')}
+              </button>
+            </div>
           </div>
         ) : (
           <button className="pd-btn" onClick={() => setSure('me')}>
             {t('m.crew.leave')}
           </button>
         )
-      ) : (
-        <span className="pd-k">{t('m.crew.release')}</span>
-      )}
+      ) : crew.crew.grantId && today ? (
+        <div className="me-stack" data-testid="not-driving">
+          <div className="me-row">
+            {daysOff.includes(tomorrow) ? null : (
+              <button className="pd-btn" disabled={busy} onClick={() => notDriving(tomorrow)}>
+                {t('m.b4.notDrivingTomorrow')}
+              </button>
+            )}
+            <label className="me-row">
+              <span className="pd-k">{t('m.b4.notDrivingOn')}</span>
+              <DateField value={offDay} min={today} onChange={(e) => setOffDay(e.target.value)} aria-label={t('m.b4.notDrivingOn')} />
+            </label>
+            <button className="pd-btn" disabled={busy || !offDay || daysOff.includes(offDay)} onClick={() => notDriving(offDay)}>
+              {t('m.b4.tell')}
+            </button>
+          </div>
+          <small className="pd-k">{t('m.b4.notDrivingHelp')}</small>
+        </div>
+      ) : null}
       {error ? <span className="pd-error">{error}</span> : null}
     </section>
   );

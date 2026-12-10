@@ -88,6 +88,7 @@ export function crewConfirmedNews(passengerId: EmployeeId, driverId: EmployeeId,
     {
       employeeId: passengerId,
       kind: 'carpool',
+      from: 'pendular',
       title: { fr: 'Vous êtes dans l’équipage', en: 'You are in the crew', de: 'Sie sind in der Fahrgemeinschaft', it: 'Fa parte dell’equipaggio' },
       body: each((l) => {
         const on = day(from, l, yearOf(from, today));
@@ -98,6 +99,7 @@ export function crewConfirmedNews(passengerId: EmployeeId, driverId: EmployeeId,
     {
       employeeId: driverId,
       kind: 'carpool',
+      from: 'pendular',
       title: { fr: 'Un passager a confirmé', en: 'A passenger confirmed', de: 'Ein Mitfahrer hat bestätigt', it: 'Un passeggero ha confermato' },
       body: each((l) => ({ fr: `${names.passenger} roule avec vous.`, en: `${names.passenger} rides with you.`, de: `${names.passenger} fährt mit Ihnen.`, it: `${names.passenger} viaggia con lei.` })[l]),
       action: { kind: 'open', label: SEE },
@@ -110,6 +112,7 @@ export function crewLeftNews(driverId: EmployeeId, passenger: string, alone: { u
   return {
     employeeId: driverId,
     kind: 'carpool',
+    from: 'pendular',
     urgent: !!alone,
     title: { fr: 'Un passager a quitté l’équipage', en: 'A passenger left your crew', de: 'Ein Mitfahrer hat die Fahrgemeinschaft verlassen', it: 'Un passeggero ha lasciato l’equipaggio' },
     body: each((l) => {
@@ -178,20 +181,77 @@ export function crewNews(
   for (const { before, after } of changes) {
     const driver = look.employee(after.driverId);
     if (!driver) continue;
+    // B4 (Q1): a pending crew (asks, no permit asked yet) tells its riders once the permit is asked.
+    const pendingNow = !after.permitRequestId;
+    const permitAsked = !!before && !before.permitRequestId && !!after.permitRequestId;
     for (const p of after.passengers) {
-      const was = before?.passengers.find((x) => x.employeeId === p.employeeId)?.state;
+      const was = permitAsked ? undefined : before?.passengers.find((x) => x.employeeId === p.employeeId)?.state;
       if (was === p.state) continue;
       const pe = look.employee(p.employeeId);
       if (!pe) continue;
-      if (p.state === 'confirmed' && was !== 'confirmed') out.push(...crewConfirmedNews(p.employeeId, after.driverId, { driver: shortName(driver), passenger: shortName(pe) }, p.joinedOn ?? today, today));
-      if ((p.state === 'left' || p.state === 'removed') && was === 'confirmed') {
+      if (p.state === 'confirmed' && was !== 'confirmed' && !pendingNow) out.push(...crewConfirmedNews(p.employeeId, after.driverId, { driver: shortName(driver), passenger: shortName(pe) }, p.joinedOn ?? today, today));
+      if ((p.state === 'left' || p.state === 'removed') && was === 'confirmed' && !pendingNow) {
         const alone = !after.passengers.some((x) => x.state === 'confirmed');
         const std = look.standardChf?.(after);
         out.push(crewLeftNews(after.driverId, shortName(pe), alone && after.graceUntil ? { until: after.graceUntil, ...(std !== undefined ? { standardChf: std } : {}) } : null, today));
       }
+      // B4 (Q1): a colleague asks the driver for a ride; the driver turns an ask down.
+      if (p.state === 'asked' && was !== 'asked') out.push(askedNews(after.driverId, shortName(pe), pendingNow));
+      if (p.state === 'declined' && was === 'asked') out.push(askDeclinedNews(p.employeeId, shortName(driver)));
+    }
+    // B4 (QW7): the driver does not drive on a day: every passenger riding that day hears it.
+    const newOff = (after.daysOff ?? []).filter((d) => d >= today && !(before?.daysOff ?? []).includes(d));
+    for (const d of newOff) {
+      for (const p of after.passengers) {
+        if (p.state !== 'confirmed' || (p.joinedOn && p.joinedOn > d) || (p.leftOn && p.leftOn < d)) continue;
+        out.push(driverAwayNews(p.employeeId, shortName(driver), d, today));
+      }
     }
   }
   return out;
+}
+
+/** B4 (Q1): "Léo B. asks to ride with you." To a driver without a permit yet: one tap asks for it with them. */
+export function askedNews(driverId: EmployeeId, passenger: string, noPermitYet: boolean): News {
+  return {
+    employeeId: driverId,
+    kind: 'carpool',
+    from: 'pendular',
+    title: each((l) => ({ fr: `${passenger} demande à covoiturer avec vous`, en: `${passenger} asks to ride with you`, de: `${passenger} möchte bei Ihnen mitfahren`, it: `${passenger} chiede di viaggiare con lei` })[l]),
+    body: each((l) =>
+      noPermitYet
+        ? { fr: `Répondez dans Covoiturage. Si vous acceptez, l’abonnement covoiturage est demandé en un geste, avec ${passenger} à bord.`, en: `Answer in Carpool. If you say yes, one tap asks for the carpool permit with ${passenger} aboard.`, de: `Antworten Sie unter Fahrgemeinschaft. Wenn Sie zusagen, beantragt ein Tippen die Fahrgemeinschafts-Bewilligung mit ${passenger}.`, it: `Risponda in Car pooling. Se accetta, un tocco chiede il permesso car pooling con ${passenger} a bordo.` }[l]
+        : { fr: 'Répondez dans Covoiturage.', en: 'Answer in Carpool.', de: 'Antworten Sie unter Fahrgemeinschaft.', it: 'Risponda in Car pooling.' }[l],
+    ),
+    action: { kind: 'open', label: SEE },
+  };
+}
+
+/** B4 (Q1): the driver could not take the passenger along. */
+export function askDeclinedNews(passengerId: EmployeeId, driver: string): News {
+  return {
+    employeeId: passengerId,
+    kind: 'carpool',
+    from: 'pendular',
+    title: { fr: 'Demande de covoiturage refusée', en: 'Ride not possible', de: 'Mitfahrt nicht möglich', it: 'Passaggio non possibile' },
+    body: each((l) => ({ fr: `${driver} ne peut pas vous prendre. D’autres conducteurs passent peut-être chez vous : voir Covoiturage.`, en: `${driver} cannot take you along. Other drivers may pass your way: see Carpool.`, de: `${driver} kann Sie nicht mitnehmen. Andere fahren vielleicht an Ihnen vorbei: siehe Fahrgemeinschaft.`, it: `${driver} non può darle un passaggio. Altri conducenti forse passano da lei: veda Car pooling.` })[l]),
+    action: { kind: 'open', label: SEE },
+  };
+}
+
+const BOOK_DAY: Localized = { fr: 'Réserver un jour', en: 'Book a day', de: 'Einen Tag buchen', it: 'Prenotare un giorno' };
+
+/** B4 (QW7): "Sofia M. is not driving on Thu 11 December": the passenger comes first for a day space. */
+export function driverAwayNews(passengerId: EmployeeId, driver: string, date: IsoDate, today?: IsoDate): News {
+  return {
+    employeeId: passengerId,
+    kind: 'carpool',
+    from: 'pendular',
+    urgent: true,
+    title: each((l) => ({ fr: `${driver} ne conduit pas le ${day(date, l, yearOf(date, today))}`, en: `${driver} is not driving on ${day(date, l, yearOf(date, today))}`, de: `${driver} fährt am ${day(date, l, yearOf(date, today))} nicht`, it: `${driver} non guida ${day(date, l, yearOf(date, today))}` })[l]),
+    body: each((l) => ({ fr: 'Ce jour-là, vous passez en premier pour une place à la journée. Réservez-la dans l’app.', en: 'That day you come first for a day space. Book it in the app.', de: 'An diesem Tag kommen Sie für einen Tagesplatz zuerst dran. Buchen Sie ihn in der App.', it: 'Quel giorno lei ha la precedenza per un posto giornaliero. Lo prenoti nell’app.' })[l]),
+    action: { kind: 'request', label: BOOK_DAY },
+  };
 }
 
 /** U5 (K4): the desk's invitation to opt in to carpool (its own words when it wrote some). */
@@ -199,6 +259,7 @@ export function carpoolNudgeNews(employeeId: EmployeeId, text?: Localized): News
   return {
     employeeId,
     kind: 'carpool',
+    from: 'desk',
     title: { fr: 'Covoiturer depuis chez vous ?', en: 'Carpool from where you live', de: 'Fahrgemeinschaft ab Ihrem Wohnort', it: 'Car pooling da dove abita' },
     body: text ?? { fr: 'Des collègues font le même trajet que vous. Activez le covoiturage dans l’app pour les trouver ; personne ne voit votre nom avant que vous acceptiez.', en: 'Colleagues make the same trip as you. Turn on carpool in the app to find them; nobody sees your name until you agree.', de: 'Kolleginnen und Kollegen fahren denselben Weg. Aktivieren Sie Fahrgemeinschaften in der App; niemand sieht Ihren Namen, bevor Sie zustimmen.', it: 'Dei colleghi fanno il suo stesso tragitto. Attivi il car pooling nell’app per trovarli; nessuno vede il suo nome prima che lei accetti.' },
     action: { kind: 'open', label: { fr: 'Voir', en: 'See it', de: 'Ansehen', it: 'Vedere' } },
