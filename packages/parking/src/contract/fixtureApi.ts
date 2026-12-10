@@ -90,7 +90,7 @@ import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem,
 import { carpoolOps } from './carpool.js';
 import { motorbikePlate, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
-import { aboard, grantCrew, runCarpool, runFirstCome, isPeriodGrant, settleAll } from '../process.js';
+import { aboard, grantCrew, runCarpool, runFirstCome, isPeriodGrant, checkSentence, ruleChecksFor, scoreWords, settleAll, subjectFor } from '../process.js';
 import { applyGrantAction, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
@@ -2144,7 +2144,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           : [];
         const surveyRequired = !!(o.requiresSurvey || config().surveyRequired) && !state.survey.some((a) => a.employeeId === e.id);
         const window = offerWindow(o, today(), siteRound(o, e.siteId));
-        return { offer: o, status, reasons: ok ? [] : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}) };
+        // Y7: the same condition lines as the API (the engine's words and rule subject).
+        const checks = ruleChecksFor(o.eligibility, subjectFor({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: activeGrants(e.id), offers: company.offers, config: config(), requests: state.requests.filter((r) => r.employeeId === e.id) }));
+        return { offer: o, status, checks, reasons: ok ? [] : checks.some((k) => !k.met) ? checks.filter((k) => !k.met).map(checkSentence) : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}) };
       });
     },
     'POST /api/me/requests': (c) => {
@@ -2434,6 +2436,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           ...(msgs.get(r.id) ? { unread: msgs.get(r.id)!.unread, waitingOn: msgs.get(r.id)!.waitingOn } : {}),
           offer: { id: r.offerId, name: offerOf(r).name },
           ...(r.placement ? { rank: r.placement.sentence } : {}),
+          ...(r.placement?.score ? { scoreWords: scoreWords(r.placement.score.parts, subjectFor({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: activeGrants(e.id), offers: company.offers, config: config() })) } : {}),
           nextBest: r.status === 'refused' || r.status === 'waitlisted' ? [{ offerId: idOf('occasional'), sentence: L('Book occasional days', 'Réservez des jours occasionnels', 'Buchen Sie gelegentliche Tage', 'Prenoti giorni occasionali') }, { offerId: idOf('ptSubsidy'), sentence: L('Ask for the PT subsidy', 'Demandez la subvention TP', 'Beantragen Sie den ÖV-Beitrag', 'Chieda il contributo TP') }, { offerId: idOf('carpool'), sentence: L('Find carpool partners', 'Trouvez des partenaires de covoiturage', 'Finden Sie Fahrgemeinschafts-Partner', 'Trovi partner di car pooling') }] : [],
         }));
     },

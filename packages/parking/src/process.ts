@@ -29,6 +29,8 @@ export {
   formatValue,
   passes,
   SHIFT_ARRIVAL_BUFFER_MIN,
+  ruleChecksFor,
+  scoreWords,
   shiftGap,
   subjectFor,
 } from './engine/rules.js';
@@ -169,3 +171,6 @@ export {
   type PayrollInputs,
 } from './engine/payroll.js';
 export { DAY_GRANT_KINDS, endGrant, grantStateOn, isPeriodGrant, requestGrantId, settleAll, settleRequest, type SettleInput, type Settled } from './engine/grantModel.js';
+
+// Y7: rules in plain words (offers, requests, desk tier text)
+export { checkSentence, isBoolField, ruleAsks, type RuleCheck, type RuleReader } from './engine/ruleWords.js';

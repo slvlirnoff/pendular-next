@@ -285,7 +285,7 @@ group('publish', () => {
     expect(by.B!.request.status).toBe('waitlisted');
     expect(by.B!.request.placement).toMatchObject({ tierId: null, rank: 1 });
     expect(by.NEAR!.request.status).toBe('refused');
-    expect(by.NEAR!.request.decision!.sentence.en).toBe('Refused: Distance from home over 3 km (you: 1 km).');
+    expect(by.NEAR!.request.decision!.sentence.en).toBe('Refused: Distance from home over 3 km (yours: 1 km).');
   });
 
   it('flags a tie at the cut-off in the inbox', () => {

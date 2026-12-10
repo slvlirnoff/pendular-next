@@ -647,6 +647,7 @@ export const meRoutes: Handlers = {
           offer: o,
           status,
           reasons: status === 'notEligible' ? ev.failing : [],
+          checks: engine.ruleChecksFor(o.eligibility, subject),
           givesUp,
           ...(window ? { window } : {}),
           ...(switchable && givesUp.some((g) => g.grantId) ? { earliestStart: earliest } : {}),
@@ -799,6 +800,7 @@ export const meRoutes: Handlers = {
     const since = `${Number(svc.today().slice(0, 4)) - 1}-01-01`;
     const mine = svc.requestsOf(e.id);
     const msgs = messageCounts(svc, mine, 'employee');
+    const subject = mine.some((r) => r.placement?.score) ? svc.subject(e.id) : null;
     return mine
       .filter((r) => r.createdAt >= since)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -810,6 +812,7 @@ export const meRoutes: Handlers = {
         nextBest: (r.status === 'refused' || r.status === 'waitlisted') && !r.dates?.length ? nextBest(svc, e) : [],
         ...dayFacts(svc, r),
         ...(r.madeBy ? { byDesk: true } : {}),
+        ...(r.placement?.score ? { scoreWords: engine.scoreWords(r.placement.score.parts, subject) } : {}),
       }));
   },
   'POST /api/me/requests/:id/appeal': ({ svc, who, params, body }) => {

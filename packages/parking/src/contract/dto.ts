@@ -81,6 +81,7 @@ import type { Contact, Notification } from '../types.js';
 import type { FleetBookingView } from './fleet.js';
 import type { ContactDetails, InboxSiteLine } from './dashboard.js';
 import type { ObservedSplitInfo } from './climateTypes.js';
+import type { RuleCheck } from '../engine/ruleWords.js';
 
 // ---------------------------------------------------------------------------------------------
 // Demo identity and clock
@@ -948,6 +949,11 @@ export interface MyOffer {
   /** Why not eligible, one sentence per failing rule. */
   reasons: Localized[];
   /**
+   * Y7: each condition of the offer for this person, met or not, with their own value ("Only
+   * without a parking permit · you have one"). Empty for an offer open to everyone.
+   */
+  checks?: RuleCheck[];
+  /**
    * What asking for it gives up in the same exclusivity group. A grant ends the day before the
    * start date the employee picks (`endsOn` = that rule at the earliest start).
    */
@@ -1160,6 +1166,11 @@ export interface MyRequest {
   visitor?: string;
   /** U5: made by the desk for the person (a call, an e-mail), not by them. */
   byDesk?: boolean;
+  /**
+   * Y7: the score parts in words, same order as `request.placement.score.parts` ("PT takes 2.4
+   * times as long as the car: 20.8 of 50 points").
+   */
+  scoreWords?: Localized[];
 }
 
 export interface AppealBody {
