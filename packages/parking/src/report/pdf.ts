@@ -17,6 +17,7 @@ import PDFDocument from 'pdfkit';
 import type { SplitPart } from '../contract/dto.js';
 import { MODE_NAMES, type ReportData, type CostCentreYear } from './data.js';
 import { fmtChf, fmtNumber } from '../format.js';
+import { prismPages } from './prismPages.js';
 
 export const REPORT_SECTIONS = [
   'Cover',
@@ -37,7 +38,7 @@ export const PARKING_COSTS_SECTIONS = ['Cover', 'Supply and use', 'Costs by cost
 const FONT_DIR = fileURLToPath(new URL('./fonts/', import.meta.url));
 
 // PathWorks Tech design system: one blue for emphasis, slate text, hairlines.
-const C = {
+export const C = {
   ink: '#0f172a',
   text: '#334155',
   muted: '#64748b',
@@ -73,17 +74,17 @@ const CLAIM_NAME: Record<string, string> = { ptTicket: 'PT tickets', kmAllowance
 const SEGMENT_COLOR = { goodPt: '#1d4ed8', cycling: '#00897b', noAlternative: '#d98a3d' } as const;
 const SEGMENT_NAME = { goodPt: 'Good PT', cycling: 'Cycling distance', noAlternative: 'No alternative' } as const;
 
-const PAGE = { w: 595.28, h: 841.89, m: 50 } as const;
-const W = PAGE.w - 2 * PAGE.m;
+export const PAGE = { w: 595.28, h: 841.89, m: 50 } as const;
+export const W = PAGE.w - 2 * PAGE.m;
 
 // One format with the screens (R4): "1’000", "CHF 1’000".
-const nf = (n: number, d = 0) => fmtNumber(n, d);
+export const nf = (n: number, d = 0) => fmtNumber(n, d);
 const chf = (n: number) => fmtChf(Math.round(n), { decimals: 0 });
-const pct = (n: number, d = 0) => `${nf(n, d)}%`;
+export const pct = (n: number, d = 0) => `${nf(n, d)}%`;
 
 type Doc = InstanceType<typeof PDFDocument>;
 
-class Writer {
+export class Writer {
   readonly doc: Doc;
   readonly sections: string[] = [];
   constructor(
@@ -441,7 +442,9 @@ function commuting(w: Writer) {
 function access(w: Writer) {
   const d = w.d;
   w.h2('How well each site can be reached');
-  for (const s of d.sites) {
+  // H3: a site with Prism's field recorded gets Prism's pages (maps and charts, staff homes as the points).
+  for (const ps of d.prism) prismPages(w, ps);
+  for (const s of d.sites.filter((x) => !d.prism.some((p) => p.siteId === x.siteId))) {
     w.h2(`${s.name}: staff who reach it in time`);
     w.table(
       [
@@ -743,6 +746,9 @@ function method(w: Writer) {
     'Mode per person, in this order: the survey week (declared); for people who did not answer, the shares of similar people who did (same site, PT segment, permit or not); else the best modelled option.',
     `Car: factor per vehicle-km, 1 occupant alone, the survey's occupants in a carpool (else ${d.options.carpoolOccupants}), electric when declared. PT: ${Object.entries(d.options.ptMix).map(([k, v]) => `${Math.round(v * 100)}% ${k}`).join(', ')}, as legs are not known per person. Park and Rail: car to the station, then regional train.`,
     `Emission factors: ${d.factorVersion}, GWP100a, all Kyoto gases. Headline: full life cycle (column "sum": direct, energy chain, vehicle, maintenance, end of life, road), as SBB reports. Alongside: direct only (columns "direct" and "direct, non-exhaust"), as the federal Exemplary Energy and Climate group reports. The car's life-cycle factor is 65% above its direct one; trains and trams are almost all upstream.`,
+    ...(d.prism.length
+      ? [`Site access (section 4): Prism's field of each site (${d.prism.map((p) => `${p.name}, recorded ${p.generatedAt.slice(0, 10)}`).join('; ')}). Everything by hectare (100 m): each staff home takes the times of its hectare, or of the nearest inhabited one within 300 m. Public transport: the fastest connection in the arrival window, searched every 5 minutes; car with rush-hour traffic and Prism's time to park; on foot and by bike along the paths, slopes counted. Timetable and car parks: opentransportdata.swiss; roads and paths: OpenStreetMap contributors.`]
+      : []),
     `Base year ${d.baseYear}. Recalculated when headcount or the boundary changes by more than 5%, or when the factor version changes.`,
   ]);
   w.h2('Data quality');

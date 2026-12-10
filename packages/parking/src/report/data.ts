@@ -9,6 +9,9 @@
  * Protocol Scope 3 category 7 page, then shift potential, measures and the method.
  */
 import type { ClimateView } from '../contract/climateTypes.js';
+import type { Field } from '@pareto/reach/types';
+import { count, type Layer, type Stats, type View } from '@pareto/reach/stats';
+import { cellIndex, placeOnField } from '@pareto/reach/place';
 import type { ModalSplitView, Scope3Row, SplitPart } from '../contract/dto.js';
 import {
   buildContext,
@@ -60,6 +63,49 @@ export interface ReportInput {
   climate?: ClimateView | null;
   /** G7: costs by cost centre, year to date (parking and costs report). */
   costCentres?: CostCentreYear[] | null;
+  /** H3: Prism's whole field of each site (recorded); the site access pages are drawn from it. */
+  prism?: { siteId: string; generatedAt: string; field: Field }[];
+}
+
+/**
+ * H3: one site as Prism counts it, with the staff homes as the points analysed: the counts of
+ * Prism's charts (Stats) and the map class of every hectare for each map, for the staff and for
+ * the working-age residents behind them (paler, as Prism draws its own datasets).
+ */
+export interface PrismSite {
+  siteId: string;
+  name: string;
+  generatedAt: string;
+  field: Field;
+  view: View;
+  staff: number;
+  placed: number;
+  outside: number;
+  /** Staff per hectare of the field. */
+  w: Uint32Array;
+  stats: Stats;
+  maps: Partial<Record<Layer, { staff: Uint8Array; back: Uint8Array }>>;
+}
+
+/** The report's settings for Prism: 45 minutes door to door (Prism's default), bike and e-bike count for a commute. */
+export const PRISM_VIEW: View = { D: 45, cap: 1, freq: 2, walk: 15, bike: 20, ebike: 30, bikeOn: true, ebikeOn: true, layer: 'best' };
+const PRISM_LAYERS: Layer[] = ['best', 'time', 'ratio', 'zones', 'rail', 'ride'];
+
+export function prismSite(f: Field, site: { id: string; name: string }, homes: { lat: number; lon: number }[], generatedAt: string): PrismSite {
+  const on = placeOnField(f, cellIndex(f), homes.map((at) => ({ n: 1, at })));
+  const maps: PrismSite['maps'] = {};
+  let stats: Stats | null = null;
+  for (const layer of PRISM_LAYERS) {
+    if (layer === 'ride' && !f.rideParks.length) continue;
+    if (layer === 'zones' && !f.meta.zones) continue;
+    const staff = new Uint8Array(f.n);
+    const back = new Uint8Array(f.n);
+    const st = count(f, on.w, { ...PRISM_VIEW, layer }, staff);
+    count(f, f.wa, { ...PRISM_VIEW, layer }, back);
+    stats ??= st;
+    maps[layer] = { staff, back };
+  }
+  return { siteId: site.id, name: site.name, generatedAt, field: f, view: PRISM_VIEW, staff: homes.length, placed: on.placed, outside: on.outside, w: on.w, stats: stats!, maps };
 }
 
 /** G7: one cost centre's year to date: parking net, pool vehicle charges, refunded claims. */
@@ -120,6 +166,8 @@ export interface ReportData {
   climate: ClimateView | null;
   /** G7: costs by cost centre, year to date (null: not given). */
   costCentres: CostCentreYear[] | null;
+  /** H3: sites with Prism's field recorded, counted with the staff homes. */
+  prism: PrismSite[];
   carDriverPct: number;
   /** Distance bands of the one-way road distance, people. */
   distanceBands: { label: string; people: number }[];
@@ -372,6 +420,12 @@ export function buildReportData(ri: ReportInput): ReportData {
     survey: surveyResults(input, surveyYear, ctx.people.length),
     climate: ri.climate ?? null,
     costCentres: ri.costCentres ?? null,
+    prism: (ri.prism ?? []).flatMap((x) => {
+      const site = sites.find((y) => y.id === x.siteId);
+      if (!site) return [];
+      const homes = input.employees.filter((e) => e.siteId === site.id && e.home.location).map((e) => e.home.location!);
+      return [prismSite(x.field, site, homes, x.generatedAt)];
+    }),
     carDriverPct,
     distanceBands,
     medianKm: sorted.length ? r1(sorted[Math.floor(sorted.length / 2)]!) : 0,

@@ -12,7 +12,8 @@
     "./geo": "./src/geo.ts",
     "./stats": "./src/stats.ts",
     "./palette": "./src/palette.ts",
-    "./figures": "./src/figures.ts"
+    "./figures": "./src/figures.ts",
+    "./place": "./src/place.ts"
   },
   "dependencies": {
     "@pareto/engine": "workspace:*"

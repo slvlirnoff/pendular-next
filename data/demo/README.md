@@ -16,6 +16,7 @@ optional `notes`. Fields added later are optional.
 | `profiles.json` | `ProfilesFile` | What employees declare (K5): vehicles and carpool profiles, merged into `Employee.vehicles` / `Employee.carpool` by the loaders (`withProfiles`) |
 | `commutes.json` | `CommutesFile` | One `CommuteRecord` per employee and site |
 | `hectares-<siteId>.json` | `HectaresFile` | Prism layers for one site, columnar |
+| `prism-<siteId>.json.gz` | `PrismFile` | Prism's whole field of one site (gzip, wire format), recorded by `record.ts hectares`; draws the climate report's site access pages. Missing = the older access tables |
 | `trips/<persona>-<date>.json` | `TripFile` | A Paths `TripsAnswer`, home to site, arriving by the window start |
 | `pareto/<persona>.json` | `ParetoFile` | Pareto's `CompareResult` for the persona |
 | `seed.json` | `SeedFile` | Light starting state (requests, grants, the 2027 yearly round of each site, bookings, releases, survey, carpool crews) until the parking API seeds its own |
