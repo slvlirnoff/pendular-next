@@ -19,10 +19,13 @@ describe('Paths check', () => {
   it('links to the live Paths with from, to and the arrival time', () => {
     const url = new URL(pathsLink(camille, site, '2026-12-10', '05:45')!);
     expect(url.origin).toBe('https://paths.pathworkstech.ch');
-    expect(url.searchParams.get('from')).toBe('46.66970,6.73410~Chapelle-sur-Moudon~a');
-    expect(url.searchParams.get('to')).toBe('46.51860,6.62970~Lausanne HQ~p');
-    expect(url.searchParams.get('t')).toBe('2026-12-10T05:45');
-    expect(url.searchParams.get('arr')).toBe('1');
+    // Paths keeps its address in the hash, after the language (/fr/#from=…).
+    expect(url.pathname).toBe('/fr/');
+    const q = new URLSearchParams(url.hash.slice(1));
+    expect(q.get('from')).toBe('46.66970,6.73410~Chapelle-sur-Moudon~a');
+    expect(q.get('to')).toBe('46.51860,6.62970~Lausanne HQ~p');
+    expect(q.get('t')).toBe('2026-12-10T05:45');
+    expect(q.get('arr')).toBe('1');
   });
   it('gives no link without a home location', () => {
     expect(pathsLink({ ...camille, home: { ...camille.home, location: undefined } } as unknown as Employee, site, '2026-12-10', '05:45')).toBeNull();
