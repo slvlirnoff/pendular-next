@@ -494,6 +494,15 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`,
 `POST /api/desk/people/:id/address`.
 
+**Desk note (Cyprien 10 Dec 2026).** One internal working note per person, request or grant
+(`DeskNote`, `DeskNoteKind`; rules in `contract/deskNotes.ts`). `GET /api/desk/notes/:kind/:id`
+(kind `person`, `request`, `grant`) answers `{ note }` (null when none), `PUT /api/desk/notes/:kind/:id`
+(`DeskNoteBody { text }`) saves it in place, the previous text kept in `versions` (newest first, at
+most 20; an empty text clears the note); `GET /api/desk/people/:id/notes` lists the person's notes
+with text (their own, their requests', their grants'). Desk users who see the person page read
+them; the mobility manager writes. Store collection `deskNotes`, read by no `/api/me` route: the
+employee, and the desk's read-only "Open their app", never see a note.
+
 **Day access and visitor plates (B4).** `Booking.plate` holds a visitor's car plate (`BookBody.plate`,
 employee and desk visitor forms); the gate list and the plate lookup read it. Reception adds a plate
 for today with `POST /api/reception/access` (`DayAccessBody`: car park, plate, name, optional

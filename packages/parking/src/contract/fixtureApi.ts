@@ -19,6 +19,8 @@ import type {
   ExpenseClaim,
   PtPass,
   Condition,
+  DeskNote,
+  DeskNoteKind,
   DeskThreadMessage,
   DayPart,
   DeskAction,
@@ -135,6 +137,7 @@ import { TripError, tripOps } from './trips.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
 import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimBulkBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
+import { isNoteKind, noteId, noteProblem, notesOf, writeNote } from './deskNotes.js';
 import { deskThreadFor, lifeEventOptions, linkSuspension, markThreadRead, plateChangesAfter, suspendActionOf, suspensionProblem, suspensionRequest, suspensionSentence, threadNews, threadProblem, writeThreadMessage } from './deskThread.js';
 import type { ClosureBody } from './daily.js';
 import type { DeskThreadBody } from './daily.js';
@@ -256,6 +259,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let messages: RequestMessage[] = [];
   // D0: filled by P9 (desk threads); P4 reads it for the inbox.
   let deskThread: DeskThreadMessage[] = [];
+  // Desk note (Cyprien 10 Dec): internal notes on a person, request or grant.
+  let deskNotes: DeskNote[] = [];
   // P7: payroll months; seeded closed months get their frozen lines on first use (the ledger needs occCtx).
   let payrollMonths: PayrollMonth[] = [];
   let payrollFrozen = false;
@@ -298,6 +303,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     files = [];
     messages = [];
     deskThread = [];
+    deskNotes = [];
     notifications = clone(state.notifications ?? []);
     outbox = clone(state.outbox ?? []);
     offerVersions = [];
@@ -3058,6 +3064,36 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       for (const r of out) r.madeBy = mb;
       if (x) putContact(linkToContact(x, { releaseIds: out.map((r) => r.id) }));
       return out;
+    };
+  }
+  // Desk note (Cyprien 10 Dec), with the API's rules (contract/deskNotes.ts).
+  {
+    const ownerOf = (kind: string, id: string): string => {
+      if (!isNoteKind(kind)) throw new HttpError(400, 'badRequest', 'kind is person, request or grant');
+      if (kind === 'person') return (empById.get(id) ?? notFound(`employee ${id}`)).id;
+      if (kind === 'request') return (state.requests.find((r) => r.id === id) ?? notFound(`request ${id}`)).employeeId;
+      return (state.grants.find((g) => g.id === id) ?? notFound(`grant ${id}`)).employeeId;
+    };
+    h['GET /api/desk/notes/:kind/:id'] = (c) => {
+      deskOrThrow(c, false);
+      ownerOf(c.params.kind!, c.params.id!);
+      return { note: deskNotes.find((n) => n.id === noteId(c.params.kind as DeskNoteKind, c.params.id!)) ?? null };
+    };
+    h['PUT /api/desk/notes/:kind/:id'] = (c) => {
+      deskOrThrow(c, true);
+      const employeeId = ownerOf(c.params.kind!, c.params.id!);
+      const problem = noteProblem(c.body);
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      const kind = c.params.kind as DeskNoteKind;
+      const i = deskNotes.findIndex((n) => n.id === noteId(kind, c.params.id!));
+      const note = writeNote(i >= 0 ? deskNotes[i] : undefined, kind, c.params.id!, employeeId, c.body.text, c.user!, now);
+      if (i >= 0) deskNotes[i] = note;
+      else deskNotes.push(note);
+      return note;
+    };
+    h['GET /api/desk/people/:id/notes'] = (c) => {
+      deskOrThrow(c, false);
+      return notesOf(deskNotes, ownerOf('person', c.params.id!));
     };
   }
   // P9: life events, long-leave suspension, the general thread with the desk (M10, E7) and the desk

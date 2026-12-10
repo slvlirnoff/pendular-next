@@ -26,6 +26,7 @@ export * from './notify.js';
 export * from './deskNews.js';
 export * from './campaign.js';
 export * from './deskThread.js';
+export * from './deskNotes.js';
 export * from './fleet.js';
 export * from './travelPolicy.js';
 export * from './trips.js';

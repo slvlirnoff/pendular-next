@@ -1849,3 +1849,27 @@ export interface DeskThreadMessage {
   answeredAt?: IsoDateTime;
   readAt?: IsoDateTime;
 }
+
+/** Desk note (Cyprien 10 Dec): what an internal note is written on. */
+export type DeskNoteKind = 'person' | 'request' | 'grant';
+
+/**
+ * Desk note (Cyprien 10 Dec): the desk's internal working note on a person, a request or a grant.
+ * One note per subject, edited in place; each save keeps the text before it in `versions`. Never
+ * sent to the employee: no /api/me route reads this collection.
+ */
+export interface DeskNote {
+  /** `<kind>:<subject id>`, e.g. "grant:G-00001". */
+  id: string;
+  kind: DeskNoteKind;
+  subjectId: string;
+  /** The person the subject belongs to (the person page shows the notes of their requests and grants). */
+  employeeId: EmployeeId;
+  /** Empty once cleared; the earlier text stays in `versions`. */
+  text: string;
+  at: IsoDateTime;
+  /** Desk user id. */
+  by: string;
+  /** Earlier texts, newest first. */
+  versions: { text: string; at: IsoDateTime; by: string }[];
+}
