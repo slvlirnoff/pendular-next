@@ -93,3 +93,14 @@
 
 /* T18: the desk wrote */
 .me-msg-note { display: flex; gap: 10px; align-items: center; text-decoration: none; color: inherit; border-left: 4px solid var(--signal); }
+
+/* P5: desk news on Home (M10) and e-mail settings */
+.me-news { display: flex; flex-direction: column; gap: 4px; }
+.me-news.on { border-left: 4px solid var(--accent, #1d4ed8); }
+.me-news-body { margin: 0; white-space: pre-line; }
+.me-news-head { display: flex; justify-content: space-between; align-items: center; }
+.me-news-earlier summary { cursor: pointer; padding: 4px 0; }
+.me-news-settings { align-self: flex-start; }
+.me-linkbtn { border: 0; background: none; padding: 2px 4px; text-decoration: underline; }
+.me-fieldset { border: 0; padding: 0; margin: 0; }
+.me-radio { display: flex; gap: 8px; align-items: flex-start; }

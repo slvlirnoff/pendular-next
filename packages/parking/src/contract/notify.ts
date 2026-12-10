@@ -94,7 +94,7 @@ export function notify(news: News, ctx: NotifyCtx): { notification: Notification
   return { notification, email };
 }
 
-const HELLO: Localized = { fr: 'Bonjour {firstName},', en: 'Hello {firstName},', de: 'Guten Tag {firstName}', it: 'Buongiorno {firstName},' };
+const HELLO: Localized = { fr: 'Bonjour {firstName},', en: 'Hello {firstName},', de: 'Guten Tag {firstName},', it: 'Buongiorno {firstName},' };
 const OPEN: Localized = { fr: 'Ouvrir dans Pendular', en: 'Open in Pendular', de: 'In Pendular öffnen', it: 'Apri in Pendular' };
 const FOOTER: Localized = {
   fr: 'Vous recevez cet e-mail pour les nouvelles du bureau de la mobilité. Modifiez ce choix dans Pendular, Réglages.',

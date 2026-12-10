@@ -8,7 +8,7 @@
  * fixture API does the same), sends campaign steps whose day came, marks a published round's
  * results as sent, and writes the digests that fell due.
  */
-import { audienceOf, campaignNews, campaignOf, digestEmail, dueSteps, emailPreferenceOf, markSent, newsFromChanges, notify, resultsSent, type News } from '@pareto/parking/contract';
+import { audienceOf, campaignNews, campaignOf, digestEmail, dueSteps, emailPreferenceOf, markSent, newsFromChanges, notify, resultsSent, roundForNews, type News } from '@pareto/parking/contract';
 import type { Notification, Round } from '@pareto/parking/types';
 import type { Service, Who } from './service.js';
 import { at, ms } from './util.js';
@@ -44,7 +44,7 @@ export function afterWrite(svc: Service, who: Who): void {
     const touched = new Set(newMessages.map((m) => m.requestId));
     const all = [...requests, ...[...touched].filter((id) => !requests.some((r) => r.after.id === id)).flatMap((id) => (svc.db.get('requests', id) ? [{ before: svc.db.get('requests', id), after: svc.db.get('requests', id)! }] : []))];
     const self = who.kind === 'employee' ? who.employee.id : undefined;
-    const news = newsFromChanges(all, newMessages, { offerOf: (r) => svc.db.get('offers', r.offerId), employee: (id) => svc.db.get('employees', id), round: (id) => svc.db.get('rounds', id) }, self);
+    const news = newsFromChanges(all, newMessages, { offerOf: (r) => svc.db.get('offers', r.offerId), employee: (id) => svc.db.get('employees', id), round: (id) => roundForNews(svc.db.get('rounds', id)) }, self);
     for (const n of news) notifyEmployee(svc, n);
     // A round published by this write: its results step reads sent.
     for (const { before, after } of svc.db.changesOf('rounds')) {

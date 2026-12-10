@@ -141,6 +141,10 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       const res = after.campaign.dates.find((d) => d.step === 'results')!;
       expect(res.sentAt).toBeTruthy();
       expect(res.reached).toBeGreaterThan(0);
+      // Results read sent today; appeals close the window's days later (what people read).
+      expect(res.on).toBe(res.sentAt!.slice(0, 10));
+      const appeals = after.campaign.dates.find((d) => d.step === 'appealsClose')!;
+      expect(Date.parse(appeals.on) - Date.parse(res.on)).toBe((after.campaign.appealWithinDays ?? 14) * 86_400_000);
       const mails = (await call<OutboxEmail[]>('GET', `/api/desk/outbox?roundId=${ROUND}`, DESK)).body;
       expect(mails.length).toBeGreaterThan(0);
       const waitMail = mails.find((m) => /^(Waitlist|Liste d’attente), (place )?\d+/.test(m.subject));
@@ -150,6 +154,18 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       const n = (await call<NotificationList>('GET', '/api/me/notifications', waitMail!.employeeId)).body.items.find((x) => x.roundId === ROUND)!;
       expect(n.kind).toBe('decision');
       expect(n.action?.kind).toBe('appeal');
+    });
+
+    it('a seeded campaign with no result messages of its own uses the default ones on publish', async () => {
+      const call = await open();
+      const sim = (await call<{ simulationId: string }>('POST', `/api/rounds/${ROUND}/simulate`, DESK, {})).body;
+      expect((await call('POST', `/api/rounds/${ROUND}/publish`, DESK, { simulationId: sim.simulationId, confirmOpenItems: true })).status).toBe(200);
+      const mails = (await call<OutboxEmail[]>('GET', `/api/desk/outbox?roundId=${ROUND}`, DESK)).body;
+      const subjects = new Set(['Votre place de parc : liste d’attente', 'Your parking space: waitlist', 'Ihr Parkplatz: Warteliste', 'Il suo posto auto: lista d’attesa']);
+      const wait = mails.find((m) => subjects.has(m.subject));
+      expect(wait, 'default waitlist message').toBeTruthy();
+      expect(wait!.body).toMatch(/\d+/);
+      expect(wait!.body).not.toMatch(/\{\w+\}/);
     });
   });
 }

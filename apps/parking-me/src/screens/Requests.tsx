@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { MyRequest, ProofInput } from '@pareto/parking/contract';
 import type { Grant, Offer, SlotType } from '@pareto/parking';
-import { href, Show, StatusChip, UnreadBadge, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
+import { href, Show, useHashPath, StatusChip, UnreadBadge, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
 import { requestStatus } from '../lib/status.js';
 import { fmtDay, useAct, useSay } from '../lib/ui.js';
 import { CarpoolCrew, CarpoolInvitations } from './Carpool.js';
@@ -16,6 +16,8 @@ import { RequestMessages } from './RequestMessages.js';
  */
 export function Requests() {
   const { t } = useI18n();
+  // P5: a news card links to one request (#/requests/R-…): it scrolls into view once loaded.
+  const [, focus] = useHashPath();
   const res = useRoute('GET /api/me/requests', {});
   const offers = useRoute('GET /api/offers', {});
   const clock = useRoute('GET /api/demo/clock', {});
@@ -27,6 +29,9 @@ export function Requests() {
   const [done, setDone] = useState<string | null>(null);
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const offerList = offers.state === 'ok' ? offers.data.offers : [];
+  useEffect(() => {
+    if (focus && res.state === 'ok') document.getElementById(`req-${focus}`)?.scrollIntoView({ block: 'start' });
+  }, [focus, res.state]);
   return (
     <>
       <header className="me-head">
@@ -101,7 +106,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
       },
     );
   return (
-    <section className="pd-card me-stack" aria-label={offerName}>
+    <section className="pd-card me-stack" id={`req-${r.request.id}`} aria-label={offerName}>
       <div className="me-opt-head">
         <b>{offerName}</b>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
