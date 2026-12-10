@@ -61,7 +61,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
     const e = svc.employee(g.employeeId);
     const cat = g.poolId ? pools.get(g.poolId)?.category : undefined;
     const part = g.part ?? 'full';
-    push({ plate: plateOn(g, date) ?? plateOf(e.id, g.requestId), employeeId: e.id, name: svc.nameOf(e), why: g.kind === 'carpoolPermit' ? 'carpool' : cat === 'reducedMobility' ? 'reducedMobility' : 'permit', ...(g.space ? { space: g.space } : {}), part, ...times(e, part) });
+    push({ plate: plateOn(g, date) ?? plateOf(e.id, g.requestId), employeeId: e.id, name: svc.nameOf(e), why: g.kind === 'carpoolPermit' ? 'carpool' : cat === 'reducedMobility' || (g.features ?? []).includes('accessible') ? 'reducedMobility' : 'permit', ...(g.space ? { space: g.space } : {}), part, ...times(e, part) });
   }
   for (const f of movedTo(carParkId)) {
     const g = f.grantId ? svc.db.get('grants', f.grantId) : undefined;
@@ -218,7 +218,7 @@ export const reportRoutes: Handlers = {
       const n = Math.round((permits.length * Math.abs(body.spacesPct)) / 100);
       if (body.spacesPct < 0) {
         // Reduced-mobility holders keep their space whatever the count (need tier, R4 B8-01).
-        const needs = (g: (typeof permits)[number]) => engine.fieldValue('reducedMobility', svc.subject(g.employeeId)) === true || svc.db.get('pools', g.poolId ?? '')?.category === 'reducedMobility';
+        const needs = (g: (typeof permits)[number]) => engine.fieldValue('reducedMobility', svc.subject(g.employeeId)) === true || (g.features ?? []).includes('accessible') || svc.db.get('pools', g.poolId ?? '')?.category === 'reducedMobility';
         const ranked = permits.filter((g) => !needs(g)).map((g) => ({ g, ratio: svc.commuteOf(svc.employee(g.employeeId))?.ptCarRatio ?? 99 })).sort((a, b) => a.ratio - b.ratio).slice(0, n);
         out.permitsLost = ranked.length;
         for (const { g } of ranked) {

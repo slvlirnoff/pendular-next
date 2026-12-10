@@ -301,6 +301,13 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
       const sum = mine.reduce((a, q) => a + q.spaces, 0);
       if (!mine.length) p.push(P('fix', 'noPools', `${c.name} has no pool: say which spaces are for what`, { carPark: c.name }));
       if (sum > c.totalSpaces) p.push(P('fix', 'poolsOver', `${c.name}: pools hold ${sum} spaces, more than its ${c.totalSpaces}`, { carPark: c.name, sum, total: c.totalSpaces }));
+      // 10 Dec: accessible and EV spaces are features of the yearly, occasional and visitor pools, not pools of their own.
+      for (const q of mine.filter((q) => q.category === 'reducedMobility' || q.category === 'ev'))
+        p.push(
+          q.category === 'ev'
+            ? P('check', 'evPool', `${c.name}: make the ${q.spaces} spaces of the EV pool EV charging spaces of the yearly, occasional or visitor pool`, { carPark: c.name, spaces: q.spaces })
+            : P('check', 'rmPool', `${c.name}: make the ${q.spaces} spaces of the reduced mobility pool accessible spaces of the yearly, occasional or visitor pool`, { carPark: c.name, spaces: q.spaces }),
+        );
     }
     if (config.mainCarParkId && !x.carParks.some((c) => c.id === config.mainCarParkId)) p.push(P('fix', 'mainCarPark', 'The main car park of the configuration does not exist'));
     step('carParks', !x.carParks.length, { carParks: x.carParks.length, pools: x.pools.length, spaces: x.carParks.reduce((a, c) => a + c.totalSpaces, 0) }, p);

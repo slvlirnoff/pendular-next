@@ -3,10 +3,13 @@
  * round can hand out one by one. Tiers decide who gets a space; the assignment pass in round.ts
  * uses these helpers to decide which one.
  *
+ * Accessible and EV spaces are features of the yearly, occasional and visitor pools (10 Dec: no
+ * separate reduced-mobility or EV pools any more): "258 of which 6 accessible and 14 EV". Per
+ * feature, `unusedGoesTo` says what happens to them when nobody with the need takes them.
+ *
  * Older data: a pool whose `category` is a kind of space (reducedMobility, ev, motorbike) and has
  * no `purpose` is a "feature pool": all its spaces have that feature, and they sit outside the
- * round's general capacity (as the old own pools did). K5 turns them into features of the yearly
- * pool ("240 of which 8 accessible and 12 EV"), whose featured spaces count in the capacity.
+ * round's general capacity (as the old own pools did).
  */
 import { poolPurposeOf } from '../config.js';
 import type {
@@ -42,10 +45,24 @@ export function legacyFeatureOf(p: SpacePool): SpaceFeature | null {
 
 /** Bike stands and motorbike-only pools never hold a car; fleet pools (F1) hold pool vehicles only, never given out. */
 function carPool(p: SpacePool): boolean {
-  if (p.category === 'bike') return false;
+  if (p.category === 'bike' || p.category === 'motorbike') return false;
   if (poolPurposeOf(p) === 'fleet') return false;
   if (legacyFeatureOf(p) === 'motorbike') return false;
-  return true;
+  return !(p.features ?? []).some((f) => f.feature === 'motorbike' && f.spaces >= p.spaces && p.spaces > 0);
+}
+
+/**
+ * Whether a pool's spaces nobody holds or booked on a day can be booked in the daily round (the
+ * whole pool, 10 Dec): `openToDaily`, else on for yearly and carpool pools (Cyprien, 9 Dec), off
+ * for visitor and reserve pools. The occasional pool is the daily round's own (always in); fleet
+ * pools and pools that hold no car never.
+ */
+export function opensToDaily(p: SpacePool): boolean {
+  if (!carPool(p)) return false;
+  const purpose = poolPurposeOf(p);
+  if (purpose === 'occasional') return true;
+  if (purpose === 'fleet') return false;
+  return p.openToDaily ?? (purpose === 'yearly' || purpose === 'carpool');
 }
 
 /** What a pool's spaces are: `features` (K0), else the feature its older category names. */
@@ -56,11 +73,11 @@ export function featuresOf(p: SpacePool): PoolFeatureCount[] {
 }
 
 /**
- * What happens to a pool's featured spaces nobody holds (K0 defaults): accessible spaces are
- * kept (bookable daily by people with the need), EV spaces go to the daily round (EV drivers
- * first), motorbike spaces stay for motorbikes, wide and covered spaces are ordinary spaces.
+ * What happens to a pool's featured spaces when nobody with the need takes them (defaults, 10 Dec):
+ * accessible spaces are kept free (bookable daily by people with the need), motorbike spaces stay
+ * for motorbikes, EV, wide and covered spaces are ordinary spaces of the pool (EV wishes first).
  */
-export const DEFAULT_UNUSED_GOES_TO: Record<SpaceFeature, UnusedGoesTo> = { accessible: 'keep', ev: 'daily', motorbike: 'keep', wide: 'general', covered: 'general' };
+export const DEFAULT_UNUSED_GOES_TO: Record<SpaceFeature, UnusedGoesTo> = { accessible: 'keep', ev: 'general', motorbike: 'keep', wide: 'general', covered: 'general' };
 
 export function unusedGoesTo(p: SpacePool, f: SpaceFeature): UnusedGoesTo {
   return p.unusedGoesTo?.[f] ?? DEFAULT_UNUSED_GOES_TO[f];
@@ -118,7 +135,10 @@ export interface SpaceSlot {
   /** Its name, when the pool names its spaces and nobody else holds it over the period. */
   space?: string;
   features: SpaceFeature[];
-  /** Kept for people with this need: a standard holder gets it only when nothing else is left. */
+  /**
+   * Kept for people with this need (`unusedGoesTo` keep or daily): a standard holder gets an
+   * accessible or EV one only when nothing else is left; a motorbike space never holds a car.
+   */
   keptFor?: SpaceFeature;
 }
 
@@ -151,7 +171,11 @@ export function slotsOf(pool: SpacePool, taken: Set<string> = new Set()): SpaceS
       }
     }
   }
-  for (const s of slots) if (s.features.includes('accessible') && unusedGoesTo(pool, 'accessible') !== 'general') s.keptFor = 'accessible';
+  // Kept for one need, in this order (an accessible space with a charger is kept for reduced mobility).
+  for (const s of slots) {
+    const f = (['accessible', 'ev', 'motorbike'] as const).find((x) => s.features.includes(x) && unusedGoesTo(pool, x) !== 'general');
+    if (f) s.keptFor = f;
+  }
   return slots;
 }
 
@@ -229,7 +253,8 @@ export interface FeaturedFree {
  */
 export function featuredFree(ctx: ProcessContext, carParkIds: CarParkId[], date: IsoDate, features: SpaceFeature[] = ['accessible', 'ev']): FeaturedFree[] {
   const out: FeaturedFree[] = [];
-  const pools = ctx.pools.filter((p) => carParkIds.includes(p.carParkId) && carPool(p));
+  // Only pools the daily round books from (visitor and reserve spaces stay out unless the pool is open to it).
+  const pools = ctx.pools.filter((p) => carParkIds.includes(p.carParkId) && (legacyFeatureOf(p) ? carPool(p) : opensToDaily(p)));
   const grid = gridFor(ctx, carParkIds);
   for (const pool of pools) {
     for (const fc of featuresOf(pool)) {
@@ -270,14 +295,15 @@ export interface SpareFree {
 
 /**
  * Yearly and carpool spaces nobody holds on a day (Cyprien, 9 Dec: whatever is not claimed by the
- * daily round time goes to the daily round): the pool's standard spaces (its accessible and EV
+ * daily round time goes to the daily round), and those of any other pool open to the daily round
+ * (`openToDaily`, e.g. the reserve, 10 Dec): the pool's standard spaces (its accessible and EV
  * spaces are counted by `featuredFree`, motorbike spaces never hold a car) minus the permits on
  * them and the bookings already there. A held space its holder released is not spare: it comes
- * through the release, last. Visitor and reserve spaces stay out (same-day visitors, desk only).
+ * through the release, last. Visitor and reserve spaces stay out unless their pool is open.
  */
 export function spareFree(ctx: ProcessContext, carParkIds: CarParkId[], date: IsoDate): SpareFree[] {
   const out: SpareFree[] = [];
-  const pools = ctx.pools.filter((p) => carParkIds.includes(p.carParkId) && carPool(p) && !legacyFeatureOf(p) && ['yearly', 'carpool'].includes(poolPurposeOf(p)));
+  const pools = ctx.pools.filter((p) => carParkIds.includes(p.carParkId) && !legacyFeatureOf(p) && opensToDaily(p) && poolPurposeOf(p) !== 'occasional');
   const marks = (['accessible', 'ev'] as SpaceFeature[]).map(featuredBookingMark);
   const grid = gridFor(ctx, carParkIds);
   for (const pool of pools) {

@@ -439,7 +439,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // P3: a suspended permit is off the list; a vehicle change shows from its date.
       if (suspendedOn(g, date)) continue;
       const e = empById.get(g.employeeId)!;
-      const why: GateRow['why'] = g.kind === 'carpoolPermit' ? 'carpool' : g.poolId?.endsWith('reducedMobility') ? 'reducedMobility' : 'permit';
+      const why: GateRow['why'] = g.kind === 'carpoolPermit' ? 'carpool' : g.poolId?.endsWith('reducedMobility') || (g.features ?? []).includes('accessible') ? 'reducedMobility' : 'permit';
       push({ plate: plateOn(g, date) ?? e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why, ...(g.space ? { space: g.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
     }
     // P6: permit holders moved here by a closure.

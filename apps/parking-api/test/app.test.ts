@@ -224,8 +224,8 @@ describe('yearly round', () => {
     expect(out.sentence.en).toMatch(/tier \d+, rank \d+[;,] the cut-off was rank \d+/);
 
     const sim = await call('POST', '/api/rounds/round-yearly-2027-lhq/simulate', DESK, { capacity: 200 });
-    expect(sim.body.diff.changed.length).toBe(40);
-    expect((await call<Round>('GET', '/api/rounds/round-yearly-2027-lhq')).body.capacity).toBe(240);
+    expect(sim.body.diff.changed.length).toBe(granted - 200);
+    expect((await call<Round>('GET', '/api/rounds/round-yearly-2027-lhq')).body.capacity).toBe(258);
 
     expect((await call('POST', '/api/rounds/round-yearly-2027-lhq/overrides', DESK, { employeeId: out.employeeId, action: 'pinIn' })).status).toBe(400);
     await call('POST', '/api/rounds/round-yearly-2027-lhq/overrides', DESK, { employeeId: out.employeeId, action: 'pinIn', reason: 'Back from leave' });
@@ -254,14 +254,14 @@ describe('yearly round', () => {
 });
 
 describe('desk decisions and employee requests', () => {
-  it('grants Marco’s permit on his disability card, in the reduced mobility pool', async () => {
+  it('grants Marco’s permit on his disability card, on an accessible space of the yearly pool', async () => {
     const { call } = client();
     const d = await call('POST', '/api/desk/decide', DESK, { requestIds: [MARCO_CHECK, 'nope'], decision: 'grant', reason: 'Disability card checked' });
     expect(d.body.updated[0].status).toBe('granted');
     expect(d.body.updated[0].proofs[0].ok).toBe(true);
     expect(d.body.rejected).toEqual([{ requestId: 'nope', why: 'No such request' }]);
     const g = await call<Grant[]>('GET', '/api/me/grants', 'E-0003');
-    expect(g.body.find((x) => x.requestId === MARCO_CHECK)).toMatchObject({ kind: 'permit', poolId: 'lhq-garage-reducedMobility', from: '2027-01-01' });
+    expect(g.body.find((x) => x.requestId === MARCO_CHECK)).toMatchObject({ kind: 'permit', poolId: 'lhq-garage-yearly', features: ['accessible'], from: '2027-01-01' });
     const inbox = await call('GET', '/api/desk/inbox');
     expect(inbox.body.items.some((i: { requestId: string }) => i.requestId === MARCO_CHECK)).toBe(false);
   });

@@ -131,8 +131,11 @@ describe('K5 pools and requests', () => {
     expect(feature('accessible')).toBe(8);
     expect(feature('ev')).toBe(20);
     expect(feature('motorbike')).toBe(10);
-    // Accessible pools are restricted, and Marco's 2026 space is one of the accessible ones.
-    for (const p of fx.company.pools.filter((x) => x.features?.some((f) => f.feature === 'accessible'))) expect(p.restrictedTo).toEqual({ field: 'reducedMobility', op: 'isTrue' });
+    // 10 Dec: no reduced-mobility or EV pools; accessible spaces sit in the yearly, occasional and
+    // visitor pools, kept free for reduced mobility. Marco's 2026 space is one of them.
+    expect(fx.company.pools.filter((p) => p.category === 'reducedMobility' || p.category === 'ev')).toEqual([]);
+    for (const p of fx.company.pools.filter((x) => x.features?.some((f) => f.feature === 'accessible'))) expect(p.unusedGoesTo?.accessible ?? 'keep').toBe('keep');
+    expect(hq.filter((p) => p.features?.some((f) => f.feature === 'accessible')).map((p) => p.purpose).sort()).toEqual(['occasional', 'visitor', 'yearly']);
     const marco = fx.seed.grants.find((g) => g.employeeId === 'E-0003' && g.space)!;
     expect(hq.find((p) => p.id === marco.poolId)!.features!.find((f) => f.feature === 'accessible')!.namedSpaces).toContain(marco.space);
   });
