@@ -109,4 +109,19 @@ describe('company slots (T6)', () => {
     expect(fx.seed.bookings.some((b) => b.space)).toBe(false);
     expect(fx.seed.bookings.every((b) => b.slotId) && fx.seed.releases.every((r) => r.slotId)).toBe(true);
   });
+
+  it('a car park slot list without a full slot or outside its hours is refused; a good one is kept (API and mock)', async () => {
+    for (const call of [realApi(), mockApi()]) {
+      const co = (await call('/api/company')).body;
+      const cp = co.carParks.find((x: { id: string }) => x.id === 'lhq-garage');
+      const pools = co.pools.filter((p: { carParkId: string }) => p.carParkId === cp.id).map(({ id: _i, carParkId: _c, ...p }: Record<string, unknown>) => p);
+      const { id: _id, ...rest } = cp;
+      const put = (slots: unknown) => call('/api/carparks/lhq-garage', 'desk-mobility', 'PUT', { ...rest, pools, slots });
+      expect((await put(cp.slots.filter((s: { id: string }) => s.id !== 'full'))).status).toBe(400);
+      expect((await put([...cp.slots, { id: 'late', label: { fr: 'Tard' }, from: '22:00', to: '23:30', weight: 1 }])).status).toBe(400);
+      const ok = await put(cp.slots.filter((s: { id: string }) => s.id !== 'pm'));
+      expect(ok.status).toBe(200);
+      expect(ok.body.slots.map((s: { id: string }) => s.id)).not.toContain('pm');
+    }
+  });
 });
