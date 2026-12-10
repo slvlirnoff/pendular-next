@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { COMPANY_MODULES, companyConfigOf, modulesOf, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
-import { href, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import { DateField, href, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import './parking.css';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { TierEditor } from '../components/TierEditor.js';
@@ -21,12 +21,32 @@ const ENUMS: Record<string, string[]> = {
   'visitor.billing': ['hostCostCentre', 'free', 'notTracked'],
   tieBreak: ['lottery', 'seniority'],
   'renewalTier.rankedBy': ['seniorityYears', 'lottery'],
+  'closureCompensation.kind': ['ptDayPass', 'credit', 'none'],
+  'notifications.defaultEmail': ['each', 'digest', 'off'],
+  'payroll.layout': ['generic', 'abacus', 'sap', 'swissSalary'],
 };
+/**
+ * Optional values a group shows even when the company has not set them (empty = not set), so each
+ * has an editor: carpool crew cap and fixed driver price, a digest time, closure compensation, payroll.
+ */
+const OPTIONAL: Partial<Record<keyof CompanyConfig, Record<string, unknown>>> = {
+  carpool: { crewMax: null, driverPriceChf: null },
+  notifications: { defaultEmail: 'each', digestAt: '', deskAnswerWorkingDays: 2 },
+  closureCompensation: { kind: 'none', chfPerDay: 0 },
+  payroll: { cutOffDay: 20, payDay: 25, layout: 'generic', wageCodes: {} },
+};
+/** Sub-values a number input shows even when empty (null). */
+const NUMBER_SUBS = new Set(['carpool.crewMax', 'carpool.driverPriceChf']);
+/** A draft value back to what the configuration stores: empty optional values are dropped. */
+function cleanValue(k: keyof CompanyConfig, v: unknown): unknown {
+  if (!OPTIONAL[k] || !v || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== null && x !== ''));
+}
 /** Keys a tab edits with its own form (slots, HR) or that are set elsewhere (holidays per site, shared quotas): the value tables leave them out. */
 const ELSEWHERE = new Set<keyof CompanyConfig>(['slotTypes', 'release', 'shiftSlotsOpenToAll', 'hrFields', 'reducedMobility', 'holidayCalendar', 'quotaGroups']);
 
 /** Tabs of Company configuration (Cyprien 10 Dec): values only; self-contained objects have their own screens. */
-export const CONFIG_TABS = ['general', 'calendar', 'slots', 'eligibility', 'money', 'carpool', 'hr', 'values', 'checklist'] as const;
+export const CONFIG_TABS = ['general', 'calendar', 'slots', 'eligibility', 'money', 'carpool', 'hr', 'messages', 'values', 'checklist'] as const;
 export type ConfigTab = (typeof CONFIG_TABS)[number];
 
 /** Where each setup step is done now: a tab here, or the screen that owns the object. */
@@ -95,6 +115,7 @@ function ConfigTabBody({ tab, c }: { tab: ConfigTab; c: CompanySetup }) {
       return (
         <>
           <RulesStep c={c} groups={['calendar']} />
+          <ClosingDays c={c} />
           <p className="pd-k" style={{ margin: 0 }}>
             <a href={href('setup')}>{t('d.cfg.holidaysPerSite')}</a>
           </p>
@@ -114,6 +135,53 @@ function ConfigTabBody({ tab, c }: { tab: ConfigTab; c: CompanySetup }) {
     default:
       return <RulesStep c={c} groups={[tab]} />;
   }
+}
+
+/** The company's own closing days (bridge days, end of year), on top of each site's public holidays. */
+function ClosingDays({ c }: { c: CompanySetup }) {
+  const { t, lang } = useI18n();
+  const ro = useReadOnly();
+  const h = companyConfigOf(c.company).holidayCalendar;
+  const [days, setDays] = useState<string[]>(h.closingDays ?? []);
+  const [pick, setPick] = useState('');
+  const [saved, setSaved] = useState(false);
+  const { run, busy, error } = useAction();
+  const save = async (next: string[]) => {
+    setDays(next);
+    setSaved(!!(await run('PUT /api/company/config', { body: { holidayCalendar: { ...h, closingDays: next } } as CompanyConfig })));
+  };
+  return (
+    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="closing-h">
+      <h3 id="closing-h" style={{ margin: 0 }}>
+        {t('d.cfg.f.closingDays')}
+      </h3>
+      {days.length ? (
+        <ul style={{ margin: 0, paddingLeft: 18 }}>
+          {days.map((d) => (
+            <li key={d}>
+              {fmtDate(d, lang)}{' '}
+              {ro ? null : (
+                <button type="button" className="pd-btn dk-link" disabled={busy} onClick={() => save(days.filter((x) => x !== d))}>
+                  {t('d.onb.remove')}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <span className="pd-k">{t('d.cfg.closingNone')}</span>
+      )}
+      {ro ? null : (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <DateField className="dk-input" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={t('d.cfg.f.closingDays')} />
+          <button type="button" className="pd-btn" disabled={busy || !pick || days.includes(pick)} onClick={() => save([...days, pick].sort()).then(() => setPick(''))}>
+            {t('d.cfg.closingAdd')}
+          </button>
+          <SaveLine busy={busy} error={error} saved={saved} />
+        </div>
+      )}
+    </section>
+  );
 }
 
 /** Setup checklist: each step's state and problems, linked to where it is fixed; no editors here. */
@@ -512,9 +580,9 @@ function ValueInput({ path, value, onChange, disabled }: { path: string; value: 
       </select>
     );
   if (typeof value === 'boolean') return <input type="checkbox" checked={value} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />;
-  if (typeof value === 'number' || (value === null && /pct/i.test(path)))
+  if (typeof value === 'number' || (value === null && (/pct/i.test(path) || NUMBER_SUBS.has(path))))
     return <input className="dk-input" type="number" style={{ width: 110 }} value={value === null ? '' : String(value)} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />;
-  if (typeof value === 'string' && /^\d\d:\d\d$/.test(value)) return <TimeField className="dk-input" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+  if (typeof value === 'string' && (/^\d\d:\d\d$/.test(value) || (value === '' && /At$/.test(path)))) return <TimeField className="dk-input" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
   if (Array.isArray(value) && value.every((x) => typeof x === 'string'))
     return <input className="dk-input" value={(value as string[]).join(', ')} disabled={disabled} onChange={(e) => onChange(e.target.value.split(/[,\s]+/).filter(Boolean))} title={t('d.onb.listHint')} />;
   return <input className="dk-input" value={value === null || value === undefined ? '' : String(value)} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
@@ -524,15 +592,16 @@ function RulesStep({ c, groups }: { c: CompanySetup; groups: string[] }) {
   const { t, lang } = useI18n();
   const ro = useReadOnly();
   const config = companyConfigOf(c.company);
-  const [draft, setDraft] = useState<CompanyConfig>(config);
+  const withOptional = (x: CompanyConfig): CompanyConfig => ({ ...x, ...Object.fromEntries(Object.entries(OPTIONAL).map(([k, d]) => [k, { ...d, ...((x[k as keyof CompanyConfig] as object | undefined) ?? {}) }])) }) as CompanyConfig;
+  const [draft, setDraft] = useState<CompanyConfig>(() => withOptional(config));
   const [saved, setSaved] = useState<string | null>(null);
   const { run, busy, error } = useAction();
-  useEffect(() => setDraft(companyConfigOf(c.company)), [c.company]);
+  useEffect(() => setDraft(withOptional(companyConfigOf(c.company))), [c.company]);
   const setAt = (key: keyof CompanyConfig, sub: string | null, v: unknown) =>
     setDraft((d) => ({ ...d, [key]: sub ? { ...(d[key] as Record<string, unknown>), [sub]: v } : v }) as CompanyConfig);
   const group = CONFIG_GROUPS.filter((g) => groups.includes(g.id)).map((g) => ({ ...g, keys: g.keys.filter((k) => !ELSEWHERE.has(k)) })).filter((g) => g.keys.length > 0);
   const save = async (id: string, keys: (keyof CompanyConfig)[]) => {
-    const body = Object.fromEntries(keys.map((k) => [k, draft[k]])) as Partial<CompanyConfig>;
+    const body = Object.fromEntries(keys.map((k) => [k, cleanValue(k, draft[k])])) as Partial<CompanyConfig>;
     if (await run('PUT /api/company/config', { body: body as CompanyConfig })) setSaved(id);
   };
   return (

@@ -71,8 +71,8 @@ describe('fleet manager and claims (Dashboard Q3, Q4)', () => {
       expect((await call('/api/travel/inbox', 'desk-fleet')).status).toBe(200);
       expect((await call('/api/desk/inbox', 'desk-fleet')).status).toBe(403);
       expect((await call('/api/rounds', 'desk-fleet')).status).toBe(403);
-      expect((await call('/api/travel/trips/BT-01057/decide', 'desk-fleet', 'POST', { action: 'approve' })).status).toBe(403);
-      expect((await call('/api/travel/trips/BT-01057/decide', 'desk-mobility', 'POST', { action: 'approve' })).status).toBe(403);
-      expect((await call('/api/travel/trips/BT-01057/decide', 'desk-hr', 'POST', { action: 'approve' })).status).toBe(200);
+      expect((await call('/api/travel/trips/BT-01058/decide', 'desk-fleet', 'POST', { action: 'approve' })).status).toBe(403);
+      expect((await call('/api/travel/trips/BT-01058/decide', 'desk-mobility', 'POST', { action: 'approve' })).status).toBe(403);
+      expect((await call('/api/travel/trips/BT-01058/decide', 'desk-hr', 'POST', { action: 'approve' })).status).toBe(200);
     });
 });

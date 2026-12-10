@@ -28,7 +28,6 @@ export const CONFIG: CompanyConfig = {
   // A 40 min walk: homes up to about 2.5 km straight line (the walk below is homeKm x 1.3 road at 5 km/h).
   exclusionZone: { maxWalkMin: 40 },
   carpool: { ...defaultConfig().carpool, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, crewMin: 2, crewMax: 4 },
-  spaceValuePerYearChf: 1320,
 };
 
 export interface Person {

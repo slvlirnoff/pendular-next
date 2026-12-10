@@ -8,24 +8,25 @@ import { fmtDate } from '../lib/format.js';
 /**
  * Top-level keys by Company configuration tab (Cyprien 10 Dec). Daily round time, leftover deadline,
  * days to accept and tie-break are set on each tier policy; renewal tier and department floor too.
- * Not shown (unused, dropped later): surveyRequired, spaceValuePerYearChf, renewalTier,
- * departmentFloorPct, defaultSiteId, mainCarParkId.
+ * Not shown: surveyRequired (parked), renewalTier, departmentFloorPct (the policy's count),
+ * defaultSiteId, mainCarParkId.
  */
 export const CONFIG_GROUPS: { id: string; keys: (keyof CompanyConfig)[] }[] = [
   { id: 'general', keys: ['workingWeeksPerYear', 'siteAccess'] },
   { id: 'calendar', keys: ['timezone', 'workdays', 'holidayCalendar', 'deskReviewWorkingDays'] },
   { id: 'slots', keys: ['slotTypes', 'release', 'shiftSlotsOpenToAll'] },
   { id: 'eligibility', keys: ['exclusionZone', 'trustedDeclarations', 'shiftArrivalBufferMin', 'badPt'] },
-  { id: 'money', keys: ['releaseCredit', 'visitor', 'quotaGroups'] },
+  { id: 'money', keys: ['releaseCredit', 'visitor', 'closureCompensation', 'payroll', 'quotaGroups'] },
   { id: 'carpool', keys: ['carpool'] },
   { id: 'hr', keys: ['hrFields', 'reducedMobility'] },
+  { id: 'messages', keys: ['notifications'] },
 ];
 
 /**
  * Tool settings kept out of Company setup (Cyprien 10 Dec): presentation and tuning of the tool,
  * not company choices. They stay in the configuration with the tool defaults; the desk does not edit them.
  */
-export const TOOL_ONLY_KEYS: (keyof CompanyConfig)[] = ['privacyThreshold', 'shuttle', 'geocoders'];
+export const TOOL_ONLY_KEYS: (keyof CompanyConfig)[] = ['privacyThreshold', 'shuttle'];
 /** Sub-values hidden the same way ("badPt.noUsablePtRatio"). */
 export const TOOL_ONLY_SUBS = new Set(['badPt.noUsablePtRatio']);
 

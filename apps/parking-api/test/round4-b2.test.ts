@@ -64,9 +64,9 @@ describe('U1: reduced-mobility exception on desk-made requests (run 3, L-13)', (
     const e = { ...fx.employees.employees.find((x) => x.id === 'E-0001')!, hr: { ...fx.employees.employees[0]!.hr, reducedMobility: true } } as any;
     const cond = { field: 'reducedMobility' as const, op: 'isTrue' as const };
     const cfg = { exclusionZone: { maxWalkMin: 30 }, shiftArrivalBufferMin: 10, trustedDeclarations: [] };
-    expect(evaluate(cond, subjectFor({ employee: e, commute: null, grants: [], config: { ...cfg, reducedMobility: { source: 'hr', dedicatedSpaces: true } } })).pass).toBe(true);
+    expect(evaluate(cond, subjectFor({ employee: e, commute: null, grants: [], config: { ...cfg, reducedMobility: { source: 'hr' } } })).pass).toBe(true);
     // With the desk's check only, HR's flag is a declaration the desk still checks.
-    expect(evaluate(cond, subjectFor({ employee: e, commute: null, grants: [], config: { ...cfg, reducedMobility: { source: 'declaredProof', dedicatedSpaces: true } } })).needsCheck).toEqual(['reducedMobility']);
+    expect(evaluate(cond, subjectFor({ employee: e, commute: null, grants: [], config: { ...cfg, reducedMobility: { source: 'declaredProof' } } })).needsCheck).toEqual(['reducedMobility']);
   });
 });
 

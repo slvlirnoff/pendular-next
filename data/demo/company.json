@@ -24,8 +24,7 @@
         "maxWalkMin": 30
       },
       "reducedMobility": {
-        "source": "declaredProof",
-        "dedicatedSpaces": true
+        "source": "declaredProof"
       },
       "hrFields": {
         "department": {
@@ -184,11 +183,6 @@
         "departureWindowMin": 15
       },
       "tieBreak": "lottery",
-      "renewalTier": {
-        "on": false,
-        "rankedBy": "seniorityYears"
-      },
-      "departmentFloorPct": null,
       "dailyRoundAt": "15:00",
       "leftoversUntil": "09:00",
       "acceptWithinDays": 7,
@@ -209,7 +203,6 @@
       ],
       "timezone": "Europe/Zurich",
       "workingWeeksPerYear": 44,
-      "spaceValuePerYearChf": 1320,
       "surveyRequired": false,
       "shiftArrivalBufferMin": 15,
       "trustedDeclarations": [
@@ -239,10 +232,6 @@
         "windowMin": 30,
         "vehicleHourChf": 95
       },
-      "geocoders": [
-        "swisstopo",
-        "motis"
-      ],
       "defaultSiteId": "lausanne-hq",
       "mainCarParkId": "lhq-garage",
       "payroll": {

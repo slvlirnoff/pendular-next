@@ -28,8 +28,6 @@ const config: CompanyConfig = {
   privacyThreshold: 2,
   carpool: { ...defaultConfig().carpool, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, crewMin: 2, crewMax: 4 },
   shuttle: { minPeople: 3, windowMin: 30, vehicleHourChf: 100 },
-  spaceValuePerYearChf: 1320,
-  geocoders: ['swisstopo'],
 };
 
 const sites: Site[] = [

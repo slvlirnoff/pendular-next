@@ -1518,7 +1518,7 @@ export interface CompanyConfig {
    */
   exclusionZone: { maxWalkMin: number };
   /** How reduced mobility is known (HR field, or declared with a proof the desk checks) and whether it has dedicated spaces. */
-  reducedMobility: { source: 'hr' | 'declaredProof' | 'both'; dedicatedSpaces: boolean };
+  reducedMobility: { source: 'hr' | 'declaredProof' | 'both' };
   /** Mapping of HR fields; absent key = not available. */
   hrFields: Partial<Record<HrFieldKey, HrFieldMapping>>;
   /** The company's one slot list (T6); a `full` slot always exists. Car parks sell the slots their access hours cover (`SlotType.carParkIds` narrows it). */
@@ -1550,8 +1550,6 @@ export interface CompanyConfig {
     crewMax?: number;
   };
   tieBreak: TieBreak;
-  renewalTier: { on: boolean; rankedBy: 'seniorityYears' | 'lottery' };
-  departmentFloorPct: number | null;
   dailyRoundAt: ClockTime;
   leftoversUntil: ClockTime;
   acceptWithinDays: number;
@@ -1566,7 +1564,6 @@ export interface CompanyConfig {
   workdays: Weekday[];
   timezone: string;
   workingWeeksPerYear: number;
-  spaceValuePerYearChf: Chf;
   surveyRequired: boolean;
   shiftArrivalBufferMin: number;
   /** Declared fields that count on the employee's word (the others wait for the desk). */
@@ -1588,8 +1585,6 @@ export interface CompanyConfig {
   privacyThreshold: number;
   /** C1: carpool matching and shuttle finder thresholds (the vehicle hour price is the company's). */
   shuttle?: { minPeople: number; windowMin: number; vehicleHourChf: Chf };
-  /** C1: geocoders tried after swisstopo ("pelias" only if confirmed). */
-  geocoders?: ('swisstopo' | 'motis' | 'pelias')[];
   /** Ids the screens default to (no demo ids in code). */
   defaultSiteId?: SiteId;
   mainCarParkId?: CarParkId;

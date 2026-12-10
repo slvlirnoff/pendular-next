@@ -176,7 +176,7 @@ const PASSENGER_DAYS = 6;
 export const DEMO_CONFIG: CompanyConfig = {
   // Cyprien, 10 Dec: a computed walk, not a straight line; 30 min is about the 2 km used before.
   exclusionZone: { maxWalkMin: 30 },
-  reducedMobility: { source: 'declaredProof', dedicatedSpaces: true },
+  reducedMobility: { source: 'declaredProof' },
   hrFields: {
     department: { source: 'upload', column: 'Department' },
     costCentre: { source: 'upload', column: 'Cost centre' },
@@ -207,8 +207,6 @@ export const DEMO_CONFIG: CompanyConfig = {
   notifications: { defaultEmail: 'each', deskAnswerWorkingDays: 2 },
   carpool: { crewMin: 2, discountPct: 50, graceDays: 30, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 },
   tieBreak: 'lottery',
-  renewalTier: { on: false, rankedBy: 'seniorityYears' },
-  departmentFloorPct: null,
   dailyRoundAt: '15:00',
   leftoversUntil: '09:00',
   acceptWithinDays: 7,
@@ -218,7 +216,6 @@ export const DEMO_CONFIG: CompanyConfig = {
   workdays: ['mon', 'tue', 'wed', 'thu', 'fri'],
   timezone: 'Europe/Zurich',
   workingWeeksPerYear: 44,
-  spaceValuePerYearChf: 1320,
   surveyRequired: false,
   shiftArrivalBufferMin: 15,
   trustedDeclarations: ['dependants', 'hasPlate', 'businessCarUse'],
@@ -228,7 +225,6 @@ export const DEMO_CONFIG: CompanyConfig = {
   quotaGroups: [],
   privacyThreshold: 5,
   shuttle: { minPeople: 15, windowMin: 30, vehicleHourChf: 95 },
-  geocoders: ['swisstopo', 'motis'],
   defaultSiteId: 'lausanne-hq',
   mainCarParkId: 'lhq-garage',
   // P7: the payroll system's wage types (Abacus-style numbers, invented), cut-off and pay day.
