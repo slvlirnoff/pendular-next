@@ -64,7 +64,7 @@ export const R5: Dicts = {
     'd.ins.openRounds': 'Runden öffnen (Stufen)',
     'd.rounds.tiersSaved': 'Stufen gespeichert ({n} in dieser Reihenfolge). Simulieren, um die Wirkung zu sehen.',
     'd.tiers.shadowNobody': 'Niemand erreicht diese Stufe: Stufe {n} „{name}“ nimmt vorher alle. Diese Stufe nach oben schieben oder Stufe {n} eine Regel geben.',
-    'd.tiers.shadowRest': 'Nur wen Stufe {n} „{name}“ nicht platziert hat, erreicht diese Stufe, wenn deren Plätze vergeben sind. Nach oben schieben, wenn sie vorgehen soll.',
+    'd.tiers.shadowRest': 'Nur wen Stufe {n} „{name}“ nicht platziert hat, erreicht diese Stufe, wenn deren Plätze belegt sind. Nach oben schieben, wenn sie vorgehen soll.',
     'd.tiers.savedRuleN': '{name} · {n, plural, one {# Person} other {# Personen}}',
     'd.tiers.noSavedRule': 'Noch keine gespeicherte Regel: in Analysen eine Suche wählen und „Als Regel speichern“.',
     'd.tiers.toInsights': 'Analysen öffnen',

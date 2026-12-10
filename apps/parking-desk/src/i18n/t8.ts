@@ -9,7 +9,7 @@ export const T8: Dicts = {
     'd.ac.asked': 'Asked for',
     'd.ac.from': 'Moves on {date}',
     'd.ac.sent': 'Sent {date}',
-    'd.ac.affects': '{n, plural, =0 {Nothing open or held} one {# request or permit may change} other {# requests or permits may change}}',
+    'd.ac.affects': '{n, plural, =0 {No open request or grant} one {# request or grant may change} other {# requests or grants may change}}',
     'd.ac.review': 'Review',
     'd.ac.close': 'Close',
     'd.ac.notFound': 'Not found on the map: place the pin to approve.',
@@ -25,7 +25,7 @@ export const T8: Dicts = {
     'd.actHint.keepAfterMove': 'Nothing changes; it leaves the inbox.',
     'inbox.why.addressChange': 'The new home no longer meets the offer’s rules',
     'inbox.check.addressChange.1': 'Which rule the new home no longer meets (see the note in the history)',
-    'inbox.check.addressChange.2': 'Keep it as it is, or refuse it with a reason (a permit held is withdrawn from today)',
+    'inbox.check.addressChange.2': 'Keep it as it is, or refuse it with a reason (a parking permit is withdrawn from today)',
     'desk.done.keepAfterMove': 'Kept as it is after the move.',
   },
   fr: {

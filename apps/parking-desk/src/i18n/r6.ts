@@ -29,13 +29,13 @@ export const R6: Dicts = {
   de: {
     'd.event.reminded': 'Erinnerung gesendet', 'd.event.partnerDeclined': 'Partner hat abgelehnt',
     'd.note.pinnedIn': 'vom Büro gesetzt', 'd.note.pinnedOut': 'vom Büro ausgeschlossen', 'd.note.moved': 'vom Büro in ein anderes Parking verschoben',
-    'd.note.overCapacity': 'über der Kapazität vergeben (die Stufe vergibt an alle)', 'd.note.tieAtCutOff': 'Gleichstand an der Grenze, per Los entschieden',
-    'd.note.floorIn': 'dank Mindestanteil der Abteilung vergeben', 'd.note.floorOut': 'hat dem Mindestanteil der Abteilung Platz gemacht',
-    'd.note.onceChecked': 'stünde in einer höheren Stufe, sobald das Büro ein angegebenes Feld prüft', 'd.note.ineligible': 'nicht berechtigt, als Ausnahme des Büros vergeben',
+    'd.note.overCapacity': 'über der Kapazität bewilligt (die Stufe bewilligt alle)', 'd.note.tieAtCutOff': 'Gleichstand an der Grenze, per Los entschieden',
+    'd.note.floorIn': 'dank Mindestanteil der Abteilung bewilligt', 'd.note.floorOut': 'hat dem Mindestanteil der Abteilung Platz gemacht',
+    'd.note.onceChecked': 'stünde in einer höheren Stufe, sobald das Büro ein angegebenes Feld prüft', 'd.note.ineligible': 'nicht berechtigt, als Ausnahme des Büros bewilligt',
     'd.note.eligibleOnceChecked': 'berechtigt, sobald das Büro ein angegebenes Feld prüft', 'd.note.late': 'verspätet', 'd.note.crew': 'Fahrgemeinschaft {names}',
     'd.hist.replacedBy': 'Ersetzt durch {id}', 'd.hist.askedFor': 'Angefordert: {document}', 'd.hist.askedForWhy': 'Angefordert: {document}. {reason}',
     'd.hist.reminded': 'Erinnert: {names}', 'd.hist.proofChecked': '{file}: {facts}', 'd.hist.proofCleared': '{file}: Angaben gelöscht',
-    'd.refusal.closed': 'der Antrag ist {status}', 'd.refusal.needsReason': 'dieser Entscheid braucht eine Begründung für die Person', 'd.refusal.notWaiting': 'er wartet nicht darauf ({reason})', 'd.refusal.alreadyGranted': 'bereits erteilt', 'd.refusal.partnersPending': 'die Fahrgemeinschafts-Partner haben noch nicht bestätigt; erinnern Sie sie stattdessen', 'd.refusal.remindedRecently': 'in den letzten 24 Stunden bereits erinnert', 'd.refusal.allAnswered': 'alle Partner haben bereits geantwortet', 'd.refusal.missing': 'den Antrag gibt es nicht mehr', 'd.refusal.dayDecided': 'seine Tage sind bereits entschieden', 'd.refusal.notItsDays': 'diese Tage gehören nicht zum Antrag', 'd.refusal.noLocation': 'zuerst einen Ort in der Schweiz wählen',
+    'd.refusal.closed': 'der Antrag ist {status}', 'd.refusal.needsReason': 'dieser Entscheid braucht eine Begründung für die Person', 'd.refusal.notWaiting': 'er wartet nicht darauf ({reason})', 'd.refusal.alreadyGranted': 'bereits bewilligt', 'd.refusal.partnersPending': 'die Fahrgemeinschafts-Partner haben noch nicht bestätigt; erinnern Sie sie stattdessen', 'd.refusal.remindedRecently': 'in den letzten 24 Stunden bereits erinnert', 'd.refusal.allAnswered': 'alle Partner haben bereits geantwortet', 'd.refusal.missing': 'den Antrag gibt es nicht mehr', 'd.refusal.dayDecided': 'seine Tage sind bereits entschieden', 'd.refusal.notItsDays': 'diese Tage gehören nicht zum Antrag', 'd.refusal.noLocation': 'zuerst einen Ort in der Schweiz wählen',
     'd.more': 'mehr', 'd.less': 'weniger',
   },
   it: {

@@ -64,7 +64,7 @@ function checkCarPark(b: CarParkInput | undefined): CarParkInput {
   }
   if (b.totalSpaces !== undefined && (!Number.isInteger(b.totalSpaces) || b.totalSpaces < 0)) badRequest('totalSpaces must be a whole number, 0 or more');
   const sum = b.pools.reduce((a, p) => a + p.spaces, 0);
-  if (b.totalSpaces !== undefined && sum > b.totalSpaces) badRequest(`The pools hold ${sum} spaces, more than the car park's ${b.totalSpaces}`);
+  if (b.totalSpaces !== undefined && sum > b.totalSpaces) badRequest(`The pools have ${sum} spaces, more than the car park's ${b.totalSpaces}`);
   return b;
 }
 

@@ -76,7 +76,7 @@ export const T18: Dicts = {
     'd.msg.from': 'Vom',
     'd.msg.to': 'Bis',
     'd.msg.days': 'Oder diese Tage (JJJJ-MM-TT, durch Kommas getrennt)',
-    'd.msg.offerHint': 'Nimmt {name} an, ist der Platz sofort erteilt, in Ihrem Namen. Ohne Daten gilt der Zeitraum des Antrags.',
+    'd.msg.offerHint': 'Nimmt {name} an, ist der Platz sofort bewilligt, in Ihrem Namen. Ohne Daten gilt der Zeitraum des Antrags.',
     'd.msg.askHint': '{name} antwortet mit dem Dokument; es kommt zu den zu prüfenden Nachweisen.',
     'd.msg.send': 'Senden',
     'd.msg.sent': 'Nachricht an {name} gesendet.',

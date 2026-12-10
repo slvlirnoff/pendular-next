@@ -87,7 +87,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
       id: `round-yearly-${year}-${SITE_TAG[siteId] ?? siteId}`,
       kind: 'yearly',
       offerId: offer.id,
-      name: L(`Yearly permits ${year}, ${siteName}`, `Macarons annuels ${year}, ${siteName}`, `Jahresbewilligungen ${year}, ${siteName}`, `Permessi annuali ${year}, ${siteName}`),
+      name: L(`Yearly permits ${year}, ${siteName}`, `Abonnements annuels ${year}, ${siteName}`, `Jahresbewilligungen ${year}, ${siteName}`, `Permessi annuali ${year}, ${siteName}`),
       carParkIds: offer.carParkIds,
       siteId,
       opensAt: at(`${year - 1}-10-01`, '00:00'),

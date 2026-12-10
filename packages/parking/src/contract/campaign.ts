@@ -45,7 +45,7 @@ export const DEFAULT_MESSAGES: Required<Pick<RoundCampaign, 'announce' | 'remind
     body: L(
       'Vous pouvez demander votre place pour l’an prochain dans Pendular jusqu’au {closesOn}. Les places sont attribuées par paliers : d’abord les besoins, puis selon vos alternatives en transports publics.',
       'You can ask for your space for next year in Pendular until {closesOn}. Spaces are given in tiers: needs first, then by your public transport alternatives.',
-      'Sie können Ihren Platz für das nächste Jahr bis am {closesOn} in Pendular beantragen. Die Plätze werden in Stufen vergeben: zuerst nach Bedarf, dann nach Ihren ÖV-Alternativen.',
+      'Sie können Ihren Platz für das nächste Jahr bis am {closesOn} in Pendular beantragen. Die Plätze werden in Stufen zugeteilt: zuerst nach Bedarf, dann nach Ihren ÖV-Alternativen.',
       'Può chiedere il suo posto per l’anno prossimo in Pendular fino al {closesOn}. I posti sono assegnati a livelli: prima i bisogni, poi secondo le sue alternative con i trasporti pubblici.',
     ),
   },
@@ -60,11 +60,11 @@ export const DEFAULT_MESSAGES: Required<Pick<RoundCampaign, 'announce' | 'remind
   },
   results: {
     granted: {
-      subject: L('Votre place de parc : accordée', 'Your parking space: granted', 'Ihr Parkplatz: erteilt', 'Il suo posto auto: concesso'),
+      subject: L('Votre place de parc : accordée', 'Your parking space: granted', 'Ihr Parkplatz: bewilligt', 'Il suo posto auto: concesso'),
       body: L(
         'Bonjour {firstName}, votre demande « {offer} » est accordée. Les détails de votre place sont dans Pendular.',
         'Hello {firstName}, your request "{offer}" is granted. The details of your space are in Pendular.',
-        'Guten Tag {firstName}, Ihr Antrag «{offer}» ist erteilt. Die Einzelheiten zu Ihrem Platz finden Sie in Pendular.',
+        'Guten Tag {firstName}, Ihr Antrag «{offer}» ist bewilligt. Die Einzelheiten zu Ihrem Platz finden Sie in Pendular.',
         'Buongiorno {firstName}, la sua richiesta «{offer}» è concessa. I dettagli del suo posto sono in Pendular.',
       ),
     },
@@ -78,11 +78,11 @@ export const DEFAULT_MESSAGES: Required<Pick<RoundCampaign, 'announce' | 'remind
       ),
     },
     refused: {
-      subject: L('Votre place de parc : pas accordée', 'Your parking space: not granted', 'Ihr Parkplatz: nicht erteilt', 'Il suo posto auto: non concesso'),
+      subject: L('Votre place de parc : pas accordée', 'Your parking space: not granted', 'Ihr Parkplatz: nicht bewilligt', 'Il suo posto auto: non concesso'),
       body: L(
         'Bonjour {firstName}, votre demande « {offer} » n’est pas accordée. La raison et les autres offres (abonnement TP, vélo, covoiturage) sont dans Pendular. Vous pouvez faire recours jusqu’au {appealUntil}.',
         'Hello {firstName}, your request "{offer}" is not granted. The reason and the other offers (PT subsidy, bike, carpool) are in Pendular. You can appeal until {appealUntil}.',
-        'Guten Tag {firstName}, Ihr Antrag «{offer}» ist nicht erteilt. Der Grund und die anderen Angebote (ÖV-Beitrag, Velo, Fahrgemeinschaft) sind in Pendular. Sie können bis am {appealUntil} Einsprache erheben.',
+        'Guten Tag {firstName}, Ihr Antrag «{offer}» ist nicht bewilligt. Der Grund und die anderen Angebote (ÖV-Beitrag, Velo, Fahrgemeinschaft) sind in Pendular. Sie können bis am {appealUntil} Einsprache erheben.',
         'Buongiorno {firstName}, la sua richiesta «{offer}» non è concessa. Il motivo e le altre offerte (contributo TP, bici, car pooling) sono in Pendular. Può fare ricorso fino al {appealUntil}.',
       ),
     },

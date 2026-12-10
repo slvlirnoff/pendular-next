@@ -160,7 +160,7 @@ export function moveOfProposal(p: NonNullable<RequestMessage['proposal']>, today
 export const acceptedSentence = (carPark: string): Localized => ({
   en: `Granted: you accepted the space the mobility desk offered at ${carPark}.`,
   fr: `Accordé : vous avez accepté la place proposée par le bureau de la mobilité à ${carPark}.`,
-  de: `Erteilt: Sie haben den vom Mobilitätsbüro angebotenen Platz in ${carPark} angenommen.`,
+  de: `Bewilligt: Sie haben den vom Mobilitätsbüro angebotenen Platz in ${carPark} angenommen.`,
   it: `Concesso: ha accettato il posto offerto dall’ufficio mobilità a ${carPark}.`,
 });
 

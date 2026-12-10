@@ -283,7 +283,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
         needsYou: { count: openDamage + inspection + late, damage: openDamage, inspectionDue: inspection, lateReturns: late, items },
         bookedPct: pct,
       },
-      ...(list ? { spacesText: ref('fleet.spacesText', `Pool cars hold spaces ${list}.`, { list }) } : {}),
+      ...(list ? { spacesText: ref('fleet.spacesText', `Pool cars use spaces ${list}.`, { list }) } : {}),
     };
   };
 

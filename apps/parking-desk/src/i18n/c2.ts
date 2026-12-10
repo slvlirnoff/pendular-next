@@ -38,9 +38,9 @@ export const C2: Dicts = {
   },
   de: {
     'd.task.upholdGives': 'Einsprache gutheissen: {what}',
-    'd.actHint.upholdAppeal.subsidy': 'gewährt den Beitrag',
+    'd.actHint.upholdAppeal.subsidy': 'bewilligt den Beitrag',
     'd.actHint.upholdAppeal.waitlistTop': 'zuerst von {n} auf der Warteliste',
-    'desk.done.upholdAppeal.subsidy': 'Einsprache gutgeheissen: der Beitrag wird gewährt.',
+    'desk.done.upholdAppeal.subsidy': 'Einsprache gutgeheissen: der Beitrag wird bewilligt.',
     'desk.done.upholdAppeal.waitlistTop': 'Einsprache gutgeheissen: zuoberst auf der Warteliste.',
     'inbox.check.appeal.3': 'Was das Gutheissen bei diesem Angebot gibt (unter «Gutheissen»)',
     'd.pt.connections': '{n, plural, =0 {Keine ÖV-Verbindung} one {# ÖV-Verbindung} other {# ÖV-Verbindungen}} zwischen {from} und {to}',

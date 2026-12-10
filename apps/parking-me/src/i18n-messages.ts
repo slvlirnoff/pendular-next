@@ -40,7 +40,7 @@ const de: typeof en = {
   'm.msg.sendDoc': 'Das Büro verlangt: {document}. Hängen Sie es hier an.',
   'm.msg.send': 'Senden',
   'm.msg.sent': 'An das Mobilitätsbüro gesendet.',
-  'm.msg.accepted': 'Platz angenommen: {name} ist erteilt.',
+  'm.msg.accepted': 'Platz angenommen: {name} ist bewilligt.',
   'm.msg.declined': 'Sie haben den Platz abgelehnt. Das Mobilitätsbüro meldet sich bei Ihnen.',
   'm.msg.tabUnread': '{n, plural, one {# ungelesene Nachricht} other {# ungelesene Nachrichten}}',
 };
