@@ -191,7 +191,7 @@ export const DEMO_CONFIG: CompanyConfig = {
   closureCompensation: { kind: 'credit', chfPerDay: 4 },
   // P9: "Ask the desk" says the desk answers within 2 working days (one e-mail per piece of news, as before).
   notifications: { defaultEmail: 'each', deskAnswerWorkingDays: 2 },
-  carpool: { crewMin: 2, discountPct: 50, graceDays: 30, passengerOccasionalDays: 6, rideHomePerYear: 4, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 },
+  carpool: { crewMin: 2, discountPct: 50, graceDays: 30, passengerOccasionalDays: 6, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 },
   tieBreak: 'lottery',
   renewalTier: { on: false, rankedBy: 'seniorityYears' },
   departmentFloorPct: null,

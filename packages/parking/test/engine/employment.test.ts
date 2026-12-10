@@ -75,7 +75,7 @@ describe('employment dates', () => {
 });
 
 describe('carpool crews (K2 rules)', () => {
-  const cfg = { crewMin: 2, graceDays: 30, passengerOccasionalDays: 4, rideHomePerYear: 6, maxDetourMin: 10 } as unknown as Parameters<typeof leaverEffects>[5];
+  const cfg = { crewMin: 2, graceDays: 30, passengerOccasionalDays: 4, maxDetourMin: 10 } as unknown as Parameters<typeof leaverEffects>[5];
   const driverGrant = grant({ id: 'GD', requestId: 'RD', employeeId: 'E-D', offerId: 'carpool', kind: 'carpoolPermit', crewId: 'C1', crewRole: 'driver', from: '2026-11-01' });
   const passengerGrant = grant({ id: 'GP', requestId: 'RD', employeeId: 'E-P', offerId: 'carpool', kind: 'carpoolPermit', crewId: 'C1', crewRole: 'passenger', poolId: undefined, from: '2026-11-01' });
   const crew = { id: 'C1', driverId: 'E-D', siteId: 's', permitRequestId: 'RD', grantId: 'GD', seats: 4, status: 'active' as const, createdAt: NOW, passengers: [{ employeeId: 'E-P', state: 'confirmed' as const, invitedAt: NOW, invitedVia: 'match' as const, joinedOn: '2026-11-01', grantId: 'GP' }] };
