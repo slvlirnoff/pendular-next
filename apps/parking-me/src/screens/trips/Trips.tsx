@@ -86,57 +86,118 @@ function nextDay(now: string | null): string {
   return d.toISOString().slice(0, 10);
 }
 
-function PlaceField({ value, onPick }: { value: PlaceHit | null; onPick(h: PlaceHit | null): void }) {
+/** The pictogram of a hit, as Paths draws its place list. */
+function hitIcon(h: PlaceHit): string {
+  if (h.place) return 'location-pin-small';
+  const a = h.address!;
+  if (a.kind === 'stop') {
+    const m = a.modes ?? [];
+    if (!m.length || m.includes('rail')) return 'train-station-small';
+    if (m.includes('bus')) return 'bus-small';
+    if (m.includes('tram')) return 'tram-small';
+    if (m.includes('boat')) return 'boat-profile-small';
+    return 'train-station-small';
+  }
+  return a.kind === 'place' ? 'location-pin-small' : 'house-small';
+}
+
+/**
+ * Destination: company places and mine first, then stops, addresses and places from Paths (MOTIS)
+ * as you type, in the Paths look (pictogram, name, the line under it). Arrows and Enter pick.
+ */
+function PlaceField({ value, onPick, near }: { value: PlaceHit | null; onPick(h: PlaceHit | null): void; near?: { lat: number; lon: number } | null }) {
   const { t } = useI18n();
   const { client } = useApi();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<PlaceHit[]>([]);
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [asked, setAsked] = useState(false);
   useEffect(() => {
     let live = true;
+    setAsked(false);
     const timer = setTimeout(() => {
-      client.call('GET /api/places', { query: q ? { q } : {} }).then(
-        (h) => live && setHits(h),
-        () => live && setHits([]),
+      client.call('GET /api/places', { query: { ...(q ? { q } : {}), ...(near ? { near: `${near.lat},${near.lon}` } : {}) } }).then(
+        (h) => {
+          if (!live) return;
+          setHits(h);
+          setActive(0);
+          setAsked(true);
+        },
+        () => live && (setHits([]), setAsked(true)),
       );
-    }, 150);
+    }, 180);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [client, q]);
+  }, [client, q, near?.lat, near?.lon]);
   const label = (h: PlaceHit) => (h.place ? `${h.place.name}, ${h.place.town}` : (h.address?.label ?? ''));
+  const name = (h: PlaceHit) => (h.place ? h.place.name : h.address!.kind === 'address' ? h.address!.label.split(',')[0]! : h.address!.label);
+  const detail = (h: PlaceHit) =>
+    h.place
+      ? [h.place.owner === 'company' ? t('m.pl.company') : t('m.pl.mine'), h.place.address.includes(h.place.town) ? h.place.address : `${h.place.address}, ${h.place.town}`].join(' · ')
+      : [t(h.address!.kind === 'stop' ? 'm.pl.stop' : h.address!.kind === 'place' ? 'm.pl.place' : 'm.pl.address'), h.address!.detail ?? h.address!.town].filter(Boolean).join(' · ');
+  const choose = (h: PlaceHit) => {
+    onPick(h);
+    setOpen(false);
+  };
+  const shown = open && !value;
   return (
     <div className="tr-place">
       <input
         className="tr-input"
         type="search"
+        role="combobox"
+        aria-expanded={shown && hits.length > 0}
+        aria-controls="tr-hits"
+        aria-activedescendant={shown && hits[active] ? `tr-hit-${active}` : undefined}
         aria-label={t('m.tr.to')}
         placeholder={t('m.tr.toPh')}
+        autoComplete="off"
         value={value ? label(value) : q}
         onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={(e) => {
           onPick(null);
           setQ(e.target.value);
           setOpen(true);
         }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setOpen(true);
+            setActive((a) => Math.min(a + 1, hits.length - 1));
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setActive((a) => Math.max(a - 1, 0));
+          } else if (e.key === 'Enter' && shown && hits[active]) {
+            e.preventDefault();
+            choose(hits[active]!);
+          } else if (e.key === 'Escape') setOpen(false);
+        }}
       />
-      {open && !value && hits.length ? (
-        <ul className="tr-hits" role="listbox" aria-label={t('m.tr.to')}>
+      {shown && (hits.length || (asked && q.trim().length >= 2)) ? (
+        <ul className="tr-hits" id="tr-hits" role="listbox" aria-label={t('m.tr.to')}>
+          {hits.length === 0 ? <li className="tr-hit-none">{t('m.pl.none')}</li> : null}
           {hits.map((h, i) => (
-            <li key={h.place?.id ?? `a${i}`}>
-              <button
-                type="button"
-                role="option"
-                aria-selected="false"
-                onClick={() => {
-                  onPick(h);
-                  setOpen(false);
-                }}
-              >
-                <b>{h.place?.name ?? h.address?.label}</b>
-                <span className="pd-k">{h.place ? `${h.place.address}${h.place.owner === 'company' ? '' : ` · ${t('m.tr.mine')}`}` : t('m.tr.address')}</span>
-              </button>
+            <li
+              key={h.place?.id ?? `a${i}-${h.address?.location.lat},${h.address?.location.lon}`}
+              id={`tr-hit-${i}`}
+              role="option"
+              aria-selected={i === active}
+              className={`tr-hit${i === active ? ' on' : ''}`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(h);
+              }}
+              onMouseEnter={() => setActive(i)}
+            >
+              <img src={`${import.meta.env.BASE_URL}icons/sbb/${hitIcon(h)}.svg`} alt="" width={20} height={20} />
+              <span>
+                <b>{name(h)}</b>
+                <small className="pd-k">{detail(h)}</small>
+              </span>
             </li>
           ))}
         </ul>
@@ -363,7 +424,6 @@ function Results({ v }: { v: TripView }) {
   const shown = v.pt?.out.find((c) => c.trip.id === hover)?.trip ?? (o?.mode === 'pt' ? pick?.trip : null) ?? null;
   const video = options.find((x) => x.mode === 'video');
   const ptOpt = options.find((x) => x.mode === 'pt');
-  const shows = useShowsVerdict();
   const policyOn = useModules().travelExpense;
   const ends = { from: { ...v.trip.from.location, label: v.trip.from.label }, to: { ...v.trip.to.location, label: v.trip.to.label } };
   return (
@@ -379,13 +439,13 @@ function Results({ v }: { v: TripView }) {
           {options
             .filter((x) => x.mode !== 'video')
             .map((x) => (
-              <OptionCard key={x.id} o={x} on={x.id === o?.id} onClick={() => (x.mode === 'fleetCar' || x.mode === 'fleetBike') && x.verdict.level !== 'notOffered' ? go('trips', v.trip.id, 'car', x.categoryId ?? '') : setSel(x.id)} />
+              // Feedback 10 Dec: every card does the same thing: it opens its way to go below.
+              <OptionCard key={x.id} o={x} on={x.id === o?.id} onClick={() => setSel(x.id)} />
             ))}
         </div>
-        {o && shows(o) ? <p className="pd-k tr-why">{tr(o.verdict.text)}</p> : null}
-        {o?.mode === 'pt' && v.pt ? <Connections v={v} rows={v.pt.out} onHover={setHover} /> : null}
-        {o?.mode === 'pt' && !v.pt && shows(o) ? <p className="pd-card pd-k">{tr(o.verdict.text)}</p> : null}
-        {o?.mode === 'ownCar' || o?.mode === 'partner' ? <OtherChoice v={v} o={o} /> : null}
+        {/* Feedback 10 Dec: the video call question high on the page, before the details. */}
+        {video ? <VideoCard v={v} video={video} base={ptOpt?.verdict.level === 'pick' ? ptOpt : options.find((x) => x.verdict.level === 'pick')} /> : null}
+        {o ? <ModeDetail v={v} o={o} onHover={setHover} /> : null}
         <p className="pd-k">
           {tr(v.basisText)} {policyOn ? tr(v.policyText) : null}
         </p>
@@ -394,7 +454,6 @@ function Results({ v }: { v: TripView }) {
             {tr(h)}
           </p>
         ))}
-        {video ? <VideoCard v={v} video={video} base={ptOpt?.verdict.level === 'pick' ? ptOpt : options.find((x) => x.verdict.level === 'pick')} /> : null}
         {/* An estimate already says so in its hint above. */}
         {v.source === 'estimate' ? null : <p className="pd-k tr-credit">{t('m.tr.credit')}</p>}
       </div>
@@ -444,6 +503,8 @@ function Planned({ v }: { v: TripView }) {
 function Connections({ v, rows, onHover }: { v: TripView; rows: TripConnection[]; onHover(id: string | null): void }) {
   const { t, lang } = useI18n();
   const tr = useTr();
+  // Feedback 10 Dec: no row stands out as "the policy's"; the one taken says so once chosen.
+  const chosenOut = v.trip.chosen?.mode === 'pt' ? v.trip.chosen.ptTripIds?.out : undefined;
   return (
     <section className="pd-card tr-conns" aria-labelledby="tr-going">
       <div className="tr-conns-head" id="tr-going">
@@ -454,7 +515,7 @@ function Connections({ v, rows, onHover }: { v: TripView; rows: TripConnection[]
           const first = c.trip.legs.find((l) => l.line);
           return (
             <li key={c.trip.id}>
-              <a className={`tr-row${c.policyPick ? ' pick' : ''}`} href={href('trips', v.trip.id, 'train', c.trip.id)} onMouseEnter={() => onHover(c.trip.id)} onMouseLeave={() => onHover(null)} onFocus={() => onHover(c.trip.id)}>
+              <a className={`tr-row${chosenOut === c.trip.id ? ' pick' : ''}`} href={href('trips', v.trip.id, 'train', c.trip.id)} onMouseEnter={() => onHover(c.trip.id)} onMouseLeave={() => onHover(null)} onFocus={() => onHover(c.trip.id)}>
                 <span className="tr-row-top">
                   <b className="tr-span">
                     {clock(c.trip.departure)} → {clock(c.trip.arrival)}
@@ -472,7 +533,7 @@ function Connections({ v, rows, onHover }: { v: TripView; rows: TripConnection[]
                   {first ? t('m.tr.fromStop', { stop: first.from.name }) : ''}
                   {first?.from.platform ? `, ${t('m.leg.platform', { p: first.from.platform })}` : ''}
                   {c.coveredText ? ` · ${tr(c.coveredText)}` : ''}
-                  {c.policyPick ? <span className="pd-pill tr-v pick">{t('m.tr.v.pick')}</span> : null}
+                  {chosenOut === c.trip.id ? <span className="pd-pill tr-v pick">{t('m.pl.chosen')}</span> : null}
                 </span>
               </a>
             </li>
@@ -508,35 +569,61 @@ function VideoCard({ v, video, base }: { v: TripView; video: TripOption; base: T
   );
 }
 
-/** Own car or a car sharing partner: what it costs, the verdict, and choosing it. */
-function OtherChoice({ v, o }: { v: TripView; o: TripOption }) {
+/**
+ * Feedback 10 Dec: one detail for every way to go, the same shape: what it takes (time, km, cost,
+ * CO2), the policy's word, then one action. Train: the connections (a row opens it, "take the
+ * train" is there); pool car or e-bike: book it; own car: use it or ask the desk; car sharing: its app.
+ */
+function ModeDetail({ v, o, onHover }: { v: TripView; o: TripOption; onHover(id: string | null): void }) {
   const { t, lang } = useI18n();
   const tr = useTr();
   const { busy, error, run } = useAct();
   const [done, setDone] = useState<string | null>(null);
   const shows = useShowsVerdict();
-  return (
-    <section className="pd-card tr-other">
-      <b>{tr(o.label)}</b>
-      <span className="pd-k">
-        {dur(o.durationMin)} · {o.km ? `${o.km} km · ` : ''}
-        {o.costChf ? `${chf(o.costChf, lang)} · ` : ''}
-        {tr(o.costBasis)} · {o.co2Kg} kg CO2e
-      </span>
-      {shows(o) ? <span className="pd-k">{tr(o.verdict.text)}</span> : null}
+  const off = o.verdict.level === 'notOffered';
+  const fleet = o.mode === 'fleetCar' || o.mode === 'fleetBike';
+  const choose = () => void run(async (c) => setDone(tr((await c.call('POST /api/me/trips/:id/choose', { params: { id: v.trip.id }, body: { optionId: o.id } })).done)));
+  const held = v.trip.chosen?.optionId === o.id && v.trip.status !== 'cancelled' && v.trip.status !== 'draft';
+  const action = off || held || v.trip.status === 'cancelled' ? null : fleet ? (
+    <a className="pd-btn pri tr-wide" href={href('trips', v.trip.id, 'car', o.categoryId ?? '')} aria-disabled={o.free === 0 || undefined}>
+      {o.mode === 'fleetBike' ? t('m.pl.bookBike') : t('m.pl.bookPool')}
+    </a>
+  ) : o.mode === 'ownCar' ? (
+    <button type="button" className="pd-btn pri tr-wide" disabled={busy} onClick={choose}>
+      {o.verdict.level === 'approval' ? t('m.pl.askCar') : t('m.pl.useCar')}
+    </button>
+  ) : o.mode === 'partner' ? (
+    <>
       {o.link ? (
-        <a className="pd-btn" href={o.link} target="_blank" rel="noreferrer">
+        <a className="pd-btn tr-wide" href={o.link} target="_blank" rel="noreferrer">
           {t('m.tr.openPartner')}
         </a>
       ) : null}
-      {o.verdict.level !== 'notOffered' ? (
-        <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void run(async (c) => setDone(tr((await c.call('POST /api/me/trips/:id/choose', { params: { id: v.trip.id }, body: { optionId: o.id } })).done)))}>
-          {o.verdict.level === 'approval' ? t('m.tr.askDesk') : t('m.tr.takeThis')}
-        </button>
-      ) : null}
-      {done ? <p className="me-ok">{done}</p> : null}
-      {error ? <p className="pd-error">{error}</p> : null}
-    </section>
+      <button type="button" className="pd-btn pri tr-wide" disabled={busy} onClick={choose}>
+        {o.verdict.level === 'approval' ? t('m.tr.askDesk') : t('m.pl.usePartner')}
+      </button>
+    </>
+  ) : null;
+  const facts = [o.mode === 'pt' ? null : dur(o.durationMin), o.km ? `${o.km} km` : null, o.mode === 'partner' ? t('m.tr.priceInApp') : o.costChf ? chf(o.costChf, lang) : null, o.costBasis ? tr(o.costBasis) : null, `${o.co2Kg} kg CO2e`].filter(Boolean);
+  return (
+    <>
+      <section className="pd-card tr-detail" aria-label={tr(o.label)}>
+        <div className="tr-detail-top">
+          <b>
+            <ModeIcon mode={ICON[o.mode]} size={16} /> {tr(o.label)}
+          </b>
+          <VerdictPill o={o} />
+        </div>
+        <span className="pd-k">{facts.join(' · ')}</span>
+        {shows(o) ? <span className="pd-k">{tr(o.verdict.text)}</span> : null}
+        {fleet && !off ? <span className="pd-k">{o.free ? t('m.pl.free', { n: o.free }) : t('m.pl.noneFree')}</span> : null}
+        {o.mode === 'pt' && v.pt && !held ? <span className="pd-k">{t('m.pl.pickConn')}</span> : null}
+        {action}
+        {done ? <p className="me-ok" role="status">{done}</p> : null}
+        {error ? <p className="pd-error">{error}</p> : null}
+      </section>
+      {o.mode === 'pt' && v.pt ? <Connections v={v} rows={v.pt.out} onHover={onHover} /> : null}
+    </>
   );
 }
 
@@ -584,7 +671,6 @@ function Train({ v, pathsId }: { v: TripView; pathsId: string }) {
         <div className="pd-card tr-pricecard">
           <div className="tr-head-top">
             <b>{t('m.tr.eachWay', { chf: chf(c.priceChf, lang) })}</b>
-            {c.policyPick ? <span className="pd-pill tr-v pick">{t('m.tr.v.pick')}</span> : null}
           </div>
           <span className="pd-k">
             {tr(opt.costBasis ?? opt.reference?.basisText)}
@@ -617,19 +703,47 @@ function Train({ v, pathsId }: { v: TripView; pathsId: string }) {
             </div>
           </li>
         </ol>
-        {backs.length ? (
-          <label className="pd-card tr-field">
-            <span>{t('m.tr.wayBack')}</span>
-            <select className="tr-input" value={backId} onChange={(e) => setBackId(e.target.value)}>
-              {backs.map((b) => (
-                <option key={b.trip.id} value={b.trip.id}>
-                  {clock(b.trip.departure)} → {clock(b.trip.arrival)} · {dur(b.trip.durationMin)} · {chf(b.priceChf, lang)}
-                  {b.policyPick ? ` · ${t('m.tr.v.pick')}` : ''}
-                </option>
-              ))}
-            </select>
-            {back ? <span className="pd-k">{t('m.tr.fromStop', { stop: back.trip.legs.find((l) => l.line)?.from.name ?? '' })}</span> : null}
-          </label>
+        {/* Feedback 10 Dec: the way back is chosen in a connection list like the way there. */}
+        {v.trip.returnAt ? (
+          <section className="pd-card tr-conns" aria-labelledby="tr-backh">
+            <div className="tr-conns-head" id="tr-backh">
+              <b>{t('m.pl.back', { time: v.trip.returnAt })}</b>
+            </div>
+            {backs.length ? (
+              <ol className="tr-rows" role="radiogroup" aria-labelledby="tr-backh">
+                {backs.map((b) => {
+                  const firstRide = b.trip.legs.find((l) => l.line);
+                  const on = b.trip.id === backId;
+                  return (
+                    <li key={b.trip.id}>
+                      <button type="button" role="radio" aria-checked={on} className={`tr-row${on ? ' on' : ''}`} onClick={() => setBackId(b.trip.id)}>
+                        <span className="tr-row-top">
+                          <b className="tr-span">
+                            {clock(b.trip.departure)} → {clock(b.trip.arrival)}
+                          </b>
+                          <span className="pd-k">
+                            {dur(b.trip.durationMin)} · {b.trip.changes === 0 ? t('m.tr.direct') : t(b.trip.changes === 1 ? 'm.trip.change' : 'm.trip.changes', { n: b.trip.changes })}
+                          </span>
+                        </span>
+                        <span className="tr-row-mid">
+                          <LegChain trip={b.trip} />
+                          <Crowd trip={b.trip} />
+                          <b className="tr-price">{chf(b.priceChf, lang)}</b>
+                        </span>
+                        <span className="pd-k tr-row-foot">
+                          {firstRide ? t('m.tr.fromStop', { stop: firstRide.from.name }) : ''}
+                          {firstRide?.from.platform ? `, ${t('m.leg.platform', { p: firstRide.from.platform })}` : ''}
+                          {b.coveredText ? ` · ${tr(b.coveredText)}` : ''}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <p className="pd-k" style={{ padding: '0 14px 10px' }}>{t('m.pl.noBack', { time: v.trip.returnAt })}</p>
+            )}
+          </section>
         ) : null}
         {done ? (
           <p className="me-ok" role="status">

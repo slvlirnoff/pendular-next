@@ -59,6 +59,7 @@ function store(svc: Service): TripStore {
     newId: (p) => svc.db.nextId(`${p}W`),
     recorded: async (fromId, placeId) => (svc.fx.businessTrip ? svc.fx.businessTrip(fromId, placeId) : null),
     ...(svc.opts.businessTrips ? { live: liveOf(svc)! } : {}),
+    ...(svc.opts.placeSuggest ? { suggest: svc.opts.placeSuggest } : {}),
     geocode: async (q) => {
       const parts = q.split(',').map((x) => x.trim());
       const town = parts.length > 1 ? parts[parts.length - 1]!.replace(/^\d{4}\s*/, '') : '';

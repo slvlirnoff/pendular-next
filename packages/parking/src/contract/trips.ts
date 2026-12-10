@@ -45,7 +45,7 @@ import { aroundTrip, freeVehicles, isFree, MIN, ms, windowProblem, type FleetSta
 import { co2PerKm, policyOptions } from '../fleet/policy.js';
 import { refundReference } from '../fleet/refund.js';
 import { internalCharge } from '../fleet/usage.js';
-import type { CheckOutBody, ChooseTripBody, ChooseTripResult, DamageBody, FleetBookingChangeBody, FleetBookingView, FleetChoice, MyFleetBookings, MyTrips, PlaceBody, PlaceHit, ReturnBody, TripConnection, TripRowMe, TripSearchBody, TripView } from './fleet.js';
+import type { CheckOutBody, ChooseTripBody, ChooseTripResult, DamageBody, FleetBookingChangeBody, FleetBookingView, FleetChoice, MyFleetBookings, MyTrips, PlaceBody, PlaceHit, PlaceSuggestion, ReturnBody, TripConnection, TripRowMe, TripSearchBody, TripView } from './fleet.js';
 import { fleetBookingView, whereTextOf } from './fleetView.js';
 import { distanceFacts, estimateBusinessTrip, type EstimateInput } from './tripEstimate.js';
 
@@ -76,6 +76,8 @@ export interface TripStore {
   live?(q: EstimateInput): Promise<BusinessTripFile | null>;
   /** Addresses for the place search (the geocoder). */
   geocode?(q: string): Promise<{ label: string; town: string; location: LatLon }[]>;
+  /** Stops, addresses and places as you type, from Paths (MOTIS): asked before the geocoder. */
+  suggest?(q: string, near: LatLon | null): Promise<PlaceSuggestion[]>;
 }
 
 /** An answer the route turns into an HTTP error. */
@@ -210,9 +212,21 @@ export function tripOps(s: TripStore) {
       list = list.sort((a, b) => d(a) - d(b));
     } else list = list.sort((a, b) => (a.owner === 'company' ? 1 : 0) - (b.owner === 'company' ? 1 : 0) || a.name.localeCompare(b.name));
     const hits: PlaceHit[] = list.slice(0, 20).map((place) => ({ place }));
-    if (s.geocode && words.length && (q ?? '').trim().length >= 3) {
+    const text = (q ?? '').trim();
+    if (!words.length || text.length < 2) return hits;
+    // Paths (MOTIS) first, as in the Paths planner: stops, addresses and places as you type.
+    if (s.suggest) {
       try {
-        for (const a of (await s.geocode(q!.trim())).slice(0, 5)) hits.push({ address: a });
+        const at = near && Number.isFinite(lat) && Number.isFinite(lon) ? { lat: lat!, lon: lon! } : null;
+        const got = (await s.suggest(text, at)).slice(0, 8);
+        if (got.length) return [...hits, ...got.map((address) => ({ address }))];
+      } catch {
+        // Paths not reachable now: the geocoder below.
+      }
+    }
+    if (s.geocode && text.length >= 3) {
+      try {
+        for (const a of (await s.geocode(text)).slice(0, 5)) hits.push({ address: { ...a, kind: 'address' } });
       } catch {
         // No geocoder now: the saved places are enough.
       }

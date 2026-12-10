@@ -66,7 +66,23 @@ export interface FleetWho {
 export interface PlaceHit {
   place?: Place;
   /** An address the geocoder found (not saved yet). */
-  address?: { label: string; town: string; location: LatLon };
+  address?: PlaceSuggestion;
+}
+
+/**
+ * A place Paths (MOTIS) suggests as you type, or the geocoder found: a stop, an address or a named
+ * place. Not saved; searching a trip to it keeps its label and point.
+ */
+export interface PlaceSuggestion {
+  label: string;
+  town: string;
+  location: LatLon;
+  /** What it is, as Paths says: a stop (with what calls there), an address, a named place. */
+  kind?: 'stop' | 'address' | 'place';
+  /** The line under the name: "1003 Lausanne", the stop's town. */
+  detail?: string;
+  /** What calls at a stop ("rail", "bus", ...). */
+  modes?: string[];
 }
 
 /** POST /api/places (desk: company place) and POST /api/me/places (my own place). */

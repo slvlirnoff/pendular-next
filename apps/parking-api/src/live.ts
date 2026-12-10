@@ -12,9 +12,9 @@
  * comes from the fallback source (recorded: the person's own record, else the nearest colleague's).
  */
 import type { CompareResult } from '@pareto/engine/types';
-import type { TripFare, TripsAnswer } from '@pareto/paths/types';
+import type { PathsPlace, TripFare, TripsAnswer } from '@pareto/paths/types';
 import { fareTrip } from '@pareto/paths/fares';
-import type { EstimateInput } from '@pareto/parking/contract';
+import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import type { CommuteMode, CommuteRecord, ModeFigures } from '@pareto/parking/fixtures';
 import type { Employee, LatLon, Site } from '@pareto/parking/types';
@@ -289,4 +289,25 @@ export function liveBusinessTrips(opts: LiveOptions): (q: EstimateInput) => Prom
       fares,
     };
   };
+}
+
+/**
+ * Place search as you type from the live Paths (MOTIS geocoder, as the Paths planner asks it):
+ * stops with what calls there, addresses and named places, nearest to `near` first.
+ */
+export function livePlaces(opts: LiveOptions): (q: string, near: LatLon | null) => Promise<PlaceSuggestion[]> {
+  const call = client(opts);
+  return async (q, near) => {
+    const got = await call<PathsPlace[]>(`/api/paths/places?${new URLSearchParams({ q, lang: 'fr', ...(near ? { near: `${near.lat},${near.lon}` } : {}) })}`);
+    return got.map((p) => suggestionOf(p));
+  };
+}
+
+/** A Paths place as the parking place search shows it. */
+export function suggestionOf(p: PathsPlace): PlaceSuggestion {
+  const kind = p.kind === 'point' ? 'place' : p.kind;
+  // "1003 Lausanne" -> "Lausanne"; a stop's detail is often its town already.
+  const town = (p.detail ?? '').replace(/^\d{4}\s*/, '').split(',').pop()?.trim() ?? '';
+  const label = p.kind === 'address' && p.detail ? `${p.name}, ${p.detail}` : p.name;
+  return { label, town, location: { lat: p.lat, lon: p.lon }, kind, ...(p.detail ? { detail: p.detail } : {}), ...(p.modes?.length ? { modes: p.modes } : {}) };
 }

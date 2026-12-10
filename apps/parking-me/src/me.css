@@ -130,8 +130,20 @@
 .tr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .tr-place { position: relative; }
 .tr-hits { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: 0 6px 18px rgb(20 23 26 / 0.12); max-height: 260px; overflow: auto; }
-.tr-hits button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; border: 0; background: none; padding: 8px 12px; font: inherit; color: var(--text); cursor: pointer; }
-.tr-hits button:hover, .tr-hits button:focus-visible { background: var(--accent-tint); }
+.tr-hit { display: flex; align-items: center; gap: 10px; padding: 8px 12px; color: var(--text); cursor: pointer; }
+.tr-hit.on { background: var(--accent-tint); }
+.tr-hit > span { display: flex; flex-direction: column; min-width: 0; }
+.tr-hit b { font-weight: 600; font-size: 14px; }
+.tr-hit small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr-hit-none { padding: 8px 12px; color: var(--text-muted); font-size: 13px; }
+/* Feedback 10 Dec: the day box fills its column like the others; labels on one line height. */
+.tr-field > span { display: flex; align-items: center; gap: 6px; min-height: 18px; }
+.tr-field > span input[type='checkbox'] { margin: 0; }
+.tr-field .pd-datefield, .tr-field .pd-timefield { width: 100%; align-self: stretch; }
+.tr-detail { display: flex; flex-direction: column; gap: 8px; }
+.tr-detail-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.tr-row.on { background: var(--accent-tint); box-shadow: inset 3px 0 0 var(--accent); }
+button.tr-row { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .tr-bookrow, .tr-triprow { display: flex; gap: 12px; align-items: center; text-decoration: none; color: inherit; padding: 12px 14px; }
 .tr-bookrow > span:nth-child(2), .tr-triprow > span:first-child { flex: 1 1 auto; min-width: 0; }
 .tr-today { border-color: var(--accent-tint-strong); }
@@ -249,3 +261,4 @@
 :where(.me-main) input[type='file'] { font: inherit; font-size: 13px; color: var(--text-muted); max-width: 100%; }
 :where(.me-main) input[type='file']::file-selector-button { font: inherit; font-weight: 600; margin-right: 10px; padding: 7px 12px; border: 1px solid var(--border-control); border-radius: var(--r-md); background: var(--surface); color: var(--text); cursor: pointer; }
 label.me-check { display: flex; }
+.tr-detail-top b { display: inline-flex; align-items: center; gap: 6px; }
