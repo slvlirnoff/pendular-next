@@ -138,6 +138,29 @@ function wayOf(trip: Trip, label: 'out' | 'back', fares: BusinessTripFile['fares
   return { label, tripId: trip.id, durationMin: trip.durationMin, legs };
 }
 
+/**
+ * The fare of a picked connection. Paths does not price every connection: then the priced connection
+ * of the same way that leaves closest to it stands in, so the reference stays a whole trip.
+ */
+function pricedWay(pick: Trip, all: Trip[], label: 'out' | 'back', fares: BusinessTripFile['fares']): WayInput | null {
+  const own = wayOf(pick, label, fares);
+  if (own) return own;
+  const at = ms(pick.departure);
+  for (const t of [...all].sort((a, b) => Math.abs(ms(a.departure) - at) - Math.abs(ms(b.departure) - at))) {
+    const w = t.id === pick.id ? null : wayOf(t, label, fares);
+    if (w) return { ...w, tripId: pick.id, durationMin: pick.durationMin };
+  }
+  return null;
+}
+
+/** Both ways of the policy pick, priced. No priced connection back at all: the way there, reversed (same fare). */
+function pricedWays(outPick: Trip, backPick: Trip | null, f: BusinessTripFile): WayInput[] {
+  const out = pricedWay(outPick, f.out.trips, 'out', f.fares);
+  let back = backPick ? pricedWay(backPick, f.back?.trips ?? [], 'back', f.fares) : null;
+  if (backPick && !back && out) back = { ...out, label: 'back', tripId: backPick.id, durationMin: backPick.durationMin, legs: [...out.legs].reverse().map((l) => ({ ...l, from: l.to, to: l.from })) };
+  return [out, back].filter((w): w is WayInput => !!w);
+}
+
 const rideCount = (t: Trip) => t.legs.filter((l) => l.line).length;
 
 /** The connection the policy would take: arrive by the time (or leave after it), short, few changes, late. */
@@ -346,7 +369,7 @@ export function tripOps(s: TripStore) {
     const pass = e.ptPass ?? null;
     let pt: TripFacts['pt'] = null;
     if (outPick) {
-      const ways = [wayOf(outPick, 'out', f.fares), ...(backPick ? [wayOf(backPick, 'back', f.fares)] : [])].filter((w): w is WayInput => !!w);
+      const ways = pricedWays(outPick, backPick, f);
       // Trips from home: the same place priced from the site, for the from-home rule.
       let siteWays: WayInput[] | undefined;
       if (t.from.kind === 'home') {
@@ -355,7 +378,7 @@ export function tripOps(s: TripStore) {
           const sa = await answerFor(e, { kind: 'site', siteId: site.id, label: site.name, location: site.location }, t.to, place, t.date, t.time, t.returnAt);
           const so = pickOut(sa.file.out.trips, t.date, t.time, tz());
           const sb = returns && sa.file.back ? pickBack(sa.file.back.trips, t.date, t.returnAt!, tz()) : null;
-          siteWays = [so ? wayOf(so, 'out', sa.file.fares) : null, sb ? wayOf(sb, 'back', sa.file.fares) : null].filter((w): w is WayInput => !!w);
+          siteWays = so ? pricedWays(so, sb, sa.file) : [];
         }
       }
       const reference = ways.length ? refundReference({ ways, at: s.now(), pass, policy: p, from: t.from.kind === 'home' ? 'home' : t.from.kind === 'address' ? 'address' : 'site', ...(siteWays?.length ? { siteWays } : {}) }) : undefined;
@@ -637,7 +660,9 @@ export function tripOps(s: TripStore) {
         : booking && v
           ? { key: 'travel.done.fleet', fallback: `Booked: ${v.name} from ${clock(booking.from)}, key box code the day before.`, params: { vehicle: v.name, from: clock(booking.from), to: clock(booking.to) } }
           : o.mode === 'pt'
-            ? { key: 'travel.done.pt', fallback: `Planned by train. Buy the ticket in your usual app; we ask for the receipt after the trip and refund up to CHF ${o.costChf.toFixed(2)}.`, params: { chf: o.costChf.toFixed(2) } }
+            ? t.returnAt !== null
+              ? { key: 'travel.done.ptReturn', fallback: `Planned by train. Buy the ticket in your usual app and send the receipt: refund up to CHF ${o.costChf.toFixed(2)} there and back, with your next salary.`, params: { chf: o.costChf.toFixed(2) } }
+              : { key: 'travel.done.ptOne', fallback: `Planned by train. Buy the ticket in your usual app and send the receipt: refund up to CHF ${o.costChf.toFixed(2)} one way, with your next salary.`, params: { chf: o.costChf.toFixed(2) } }
             : o.mode === 'video'
               ? { key: 'travel.done.video', fallback: `Held by video: ${o.saves?.minutes ?? 0} min and ${o.saves?.co2Kg ?? 0} kg CO2e saved.`, params: { min: o.saves?.minutes ?? 0, kg: o.saves?.co2Kg ?? 0, chf: (o.saves?.chf ?? 0).toFixed(2) } }
               : o.mode === 'partner'

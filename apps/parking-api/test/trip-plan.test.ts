@@ -61,4 +61,31 @@ describe('Place search from Paths', () => {
     expect(v.source).toBe('live');
     expect((v.hints ?? []).some((h: any) => h.key === 'travel.hint.estimate')).toBe(false);
   });
+
+  it('a connection Paths did not price: the reference still covers there and back', async () => {
+    const search = async (drop: 'none' | 'pick' | 'allBack', pick: string[] = []) => {
+      const app = createApp(fx, {
+        businessTrips: async (q) => {
+          const f = estimateBusinessTrip(q);
+          const fares = { ...f.fares };
+          const backIds = (f.back?.trips ?? []).map((t) => t.id);
+          if (drop === 'allBack') for (const id of backIds) delete fares[id];
+          if (drop === 'pick') for (const id of pick) delete fares[id];
+          return { ...f, fares };
+        },
+      });
+      const res = await app.request('/api/me/trips/search', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Demo-User': 'E-0001' }, body: JSON.stringify({ to: { placeId: 'PL-yverdon-atelier-nord' }, date: '2026-12-17', arriveBy: '10:00', returnAt: '15:30' }) });
+      const v = (await res.json()) as any;
+      return v.options.find((o: any) => o.mode === 'pt');
+    };
+    const full = await search('none');
+    expect(full.reference.ways).toHaveLength(2);
+    const picks = [full.ptTripIds.out, full.ptTripIds.back];
+    expect(picks.every(Boolean)).toBe(true);
+    for (const drop of ['pick', 'allBack'] as const) {
+      const pt = await search(drop, picks);
+      expect(pt.reference.ways, drop).toHaveLength(2);
+      expect(pt.costChf, drop).toBeCloseTo(full.costChf, 1);
+    }
+  });
 });
