@@ -8,7 +8,7 @@ import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
 import { applyDueMoves } from '../domain/address.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
-import { offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
+import { slotListProblems, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
 import { accessOf, idProblem, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
 
@@ -66,6 +66,11 @@ function checkCarPark(b: CarParkInput | undefined): CarParkInput {
   if (b.totalSpaces !== undefined && (!Number.isInteger(b.totalSpaces) || b.totalSpaces < 0)) badRequest('totalSpaces must be a whole number, 0 or more');
   const sum = b.pools.reduce((a, p) => a + p.spaces, 0);
   if (b.totalSpaces !== undefined && sum > b.totalSpaces) badRequest(`The pools have ${sum} spaces, more than the car park's ${b.totalSpaces}`);
+  // 10 Dec: the slots a car park sells are checked like the company list was (full slot, HH:MM, access hours).
+  if (b.slots !== undefined && b.slots.length) {
+    const bad = slotListProblems(b.slots.map(({ carParkIds: _c, ...x }) => x), [{ id: 'this', accessHours: b.accessHours ?? '24h' }]);
+    if (bad.length) badRequest(bad.join('; '));
+  }
   return b;
 }
 
