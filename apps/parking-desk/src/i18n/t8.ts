@@ -4,7 +4,7 @@ import type { Dicts } from '@pareto/parking-ui';
 export const T8: Dicts = {
   en: {
     'd.ac.title': 'Address changes',
-    'd.ac.hint': 'Approving saves the new home, computes the commute again and sends you any permit or request whose rules no longer pass. Nothing is withdrawn on its own.',
+    'd.ac.hint': 'Approving saves the new home on its move date, computes the commute again and sends you any permit or request whose rules no longer pass. Nothing is withdrawn on its own.',
     'd.ac.now': 'Now',
     'd.ac.asked': 'Asked for',
     'd.ac.from': 'Moves on {date}',
@@ -18,6 +18,7 @@ export const T8: Dicts = {
     'd.ac.approve': 'Approve the new address',
     'd.ac.refuse': 'Refuse',
     'd.ac.approved': 'Approved: {name} now lives at {address}. The commute is computed again.',
+    'd.ac.approvedFrom': 'Approved: {name} lives at {address} from {date}. The commute is computed again on that day.',
     'd.ac.flagged': '{n, plural, =0 {Every request and permit still meets its rules.} one {# request or permit no longer meets its rules: it is in the inbox.} other {# requests or permits no longer meet their rules: they are in the inbox.}}',
     'd.ac.refused': 'Refused: {name} reads your reason.',
     'd.act.keepAfterMove': 'Keep as it is',
@@ -29,7 +30,7 @@ export const T8: Dicts = {
   },
   fr: {
     'd.ac.title': 'Changements d’adresse',
-    'd.ac.hint': 'Accepter enregistre le nouveau domicile, recalcule le trajet et vous envoie tout abonnement ou demande dont les règles ne sont plus remplies. Rien n’est retiré automatiquement.',
+    'd.ac.hint': 'Accepter enregistre le nouveau domicile à la date du déménagement, recalcule le trajet et vous envoie tout abonnement ou demande dont les règles ne sont plus remplies. Rien n’est retiré automatiquement.',
     'd.ac.now': 'Actuelle',
     'd.ac.asked': 'Demandée',
     'd.ac.from': 'Déménage le {date}',
@@ -43,6 +44,7 @@ export const T8: Dicts = {
     'd.ac.approve': 'Accepter la nouvelle adresse',
     'd.ac.refuse': 'Refuser',
     'd.ac.approved': 'Acceptée : {name} habite désormais {address}. Le trajet est recalculé.',
+    'd.ac.approvedFrom': 'Acceptée : {name} habite {address} dès le {date}. Le trajet sera recalculé ce jour-là.',
     'd.ac.flagged': '{n, plural, =0 {Toutes les demandes et abonnements remplissent encore leurs règles.} one {# demande ou abonnement ne remplit plus ses règles : à traiter.} other {# demandes ou abonnements ne remplissent plus leurs règles : à traiter.}}',
     'd.ac.refused': 'Refusée : {name} lit votre motif.',
     'd.act.keepAfterMove': 'Garder tel quel',
@@ -54,7 +56,7 @@ export const T8: Dicts = {
   },
   de: {
     'd.ac.title': 'Adressänderungen',
-    'd.ac.hint': 'Annehmen speichert den neuen Wohnort, berechnet den Arbeitsweg neu und schickt Ihnen jede Bewilligung oder jeden Antrag, deren Regeln nicht mehr erfüllt sind. Nichts wird automatisch entzogen.',
+    'd.ac.hint': 'Annehmen speichert den neuen Wohnort ab dem Umzugsdatum, berechnet den Arbeitsweg neu und schickt Ihnen jede Bewilligung oder jeden Antrag, deren Regeln nicht mehr erfüllt sind. Nichts wird automatisch entzogen.',
     'd.ac.now': 'Aktuell',
     'd.ac.asked': 'Beantragt',
     'd.ac.from': 'Umzug am {date}',
@@ -68,6 +70,7 @@ export const T8: Dicts = {
     'd.ac.approve': 'Neue Adresse annehmen',
     'd.ac.refuse': 'Ablehnen',
     'd.ac.approved': 'Angenommen: {name} wohnt jetzt an der {address}. Der Arbeitsweg wird neu berechnet.',
+    'd.ac.approvedFrom': 'Angenommen: {name} wohnt ab {date} an der {address}. Der Arbeitsweg wird an diesem Tag neu berechnet.',
     'd.ac.flagged': '{n, plural, =0 {Alle Anträge und Bewilligungen erfüllen ihre Regeln weiterhin.} one {# Antrag oder Bewilligung erfüllt die Regeln nicht mehr: im Eingang.} other {# Anträge oder Bewilligungen erfüllen die Regeln nicht mehr: im Eingang.}}',
     'd.ac.refused': 'Abgelehnt: {name} liest Ihre Begründung.',
     'd.act.keepAfterMove': 'So belassen',
@@ -79,7 +82,7 @@ export const T8: Dicts = {
   },
   it: {
     'd.ac.title': 'Cambi di indirizzo',
-    'd.ac.hint': 'Accettare salva il nuovo domicilio, ricalcola il tragitto e le invia ogni permesso o richiesta le cui regole non sono più rispettate. Nulla viene revocato da solo.',
+    'd.ac.hint': 'Accettare salva il nuovo domicilio dalla data del trasloco, ricalcola il tragitto e le invia ogni permesso o richiesta le cui regole non sono più rispettate. Nulla viene revocato da solo.',
     'd.ac.now': 'Attuale',
     'd.ac.asked': 'Richiesto',
     'd.ac.from': 'Trasloco il {date}',
@@ -93,6 +96,7 @@ export const T8: Dicts = {
     'd.ac.approve': 'Accettare il nuovo indirizzo',
     'd.ac.refuse': 'Rifiutare',
     'd.ac.approved': 'Accettato: {name} abita ora in {address}. Il tragitto è ricalcolato.',
+    'd.ac.approvedFrom': 'Accettato: {name} abita in {address} dal {date}. Il tragitto sarà ricalcolato quel giorno.',
     'd.ac.flagged': '{n, plural, =0 {Tutte le richieste e i permessi rispettano ancora le regole.} one {# richiesta o permesso non rispetta più le regole: è da trattare.} other {# richieste o permessi non rispettano più le regole: sono da trattare.}}',
     'd.ac.refused': 'Rifiutato: {name} legge il suo motivo.',
     'd.act.keepAfterMove': 'Lasciare così',

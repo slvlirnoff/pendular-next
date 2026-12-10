@@ -6,6 +6,7 @@ import { engine } from '../domain/engine.js';
 import { HttpError, badRequest, conflict, notFound, type Service } from '../service.js';
 import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
+import { applyDueMoves } from '../domain/address.js';
 import { offersWithConfig, editInPlace, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
 import { accessOf, idProblem, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
@@ -127,9 +128,11 @@ export const setupRoutes: Handlers = {
     };
   },
   'GET /api/demo/clock': ({ svc }) => ({ now: svc.now }),
-  'POST /api/demo/clock': ({ svc, body }) => {
+  'POST /api/demo/clock': async ({ svc, body }) => {
     if (typeof body?.now !== 'string') badRequest('now is required');
     const ran = svc.setClock(body.now);
+    // T8: an approved address change takes effect on its move date.
+    await applyDueMoves(svc);
     // K2: a carpool grace period that ran out moves the driver to the standard price.
     carpool(svc).settle();
     return { now: svc.now, ran };

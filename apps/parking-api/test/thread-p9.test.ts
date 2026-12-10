@@ -139,13 +139,13 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect((await call<{ grant: Grant }>('GET', `/api/grants/${INES_PERMIT}`, DESK)).body.grant.changes).toHaveLength(g.changes!.length);
     });
 
-    it('the desk changes an address for someone, approved at once', async () => {
+    it('the desk changes an address for someone, approved at once (applied now when the move date has come)', async () => {
       const call = await open();
       const noPoint = await call('POST', `/api/desk/people/${ANNE}/address`, DESK, { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 1, lon: 1 } });
       expect(noPoint.status).toBe(400);
-      const a = await call<AddressChangeRequest>('POST', `/api/desk/people/${ANNE}/address`, DESK, { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 46.51, lon: 6.5 } });
+      const a = await call<AddressChangeRequest>('POST', `/api/desk/people/${ANNE}/address`, DESK, { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2026-12-09', location: { lat: 46.51, lon: 6.5 } });
       expect(a.status).toBe(200);
-      expect(a.body).toMatchObject({ status: 'approved', decidedBy: DESK, requested: { town: 'Morges' } });
+      expect(a.body).toMatchObject({ status: 'approved', decidedBy: DESK, requested: { town: 'Morges' }, appliedOn: '2026-12-09' });
       const p = (await call<{ employee: { home: { town: string } } }>('GET', `/api/desk/people/${ANNE}`, DESK)).body;
       expect(p.employee.home.town).toBe('Morges');
       expect((await call('POST', `/api/desk/people/${ANNE}/address`, HR, { address: 'x', postcode: '1', town: 'y', effectiveOn: '2027-01-01' })).status).toBe(403);
