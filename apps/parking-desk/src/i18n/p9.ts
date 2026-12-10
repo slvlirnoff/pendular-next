@@ -3,6 +3,8 @@ import type { Dicts } from '@pareto/parking-ui';
 /** P9: the person thread, changing an address for someone, long-leave requests, editing a grant's terms (M10, A13). */
 export const P9: Dicts = {
   fr: {
+    'inbox.check.suspension.1': 'Les dates et la raison',
+    'inbox.check.suspension.2': 'Rien d’autre n’est prévu sur la place',
     'd.p9.grantLeave': 'Accorder : suspendre',
     'd.p9.leaveTitle': 'Absence longue',
     'd.p9.leaveLine': 'Absent·e du {from} au {to} : {reason}',
@@ -25,6 +27,8 @@ export const P9: Dicts = {
     'desk.done.grant.suspended': 'Accordé : l’attribution est suspendue pendant l’absence.',
   },
   en: {
+    'inbox.check.suspension.1': 'The dates and the reason',
+    'inbox.check.suspension.2': 'Nothing else is planned on the space',
     'd.p9.grantLeave': 'Grant: suspend',
     'd.p9.leaveTitle': 'Long leave',
     'd.p9.leaveLine': 'Away from {from} to {to}: {reason}',
@@ -47,6 +51,8 @@ export const P9: Dicts = {
     'desk.done.grant.suspended': 'Granted: the grant is suspended during the leave.',
   },
   de: {
+    'inbox.check.suspension.1': 'Die Daten und der Grund',
+    'inbox.check.suspension.2': 'Für den Platz ist nichts anderes geplant',
     'd.p9.grantLeave': 'Bewilligen: sistieren',
     'd.p9.leaveTitle': 'Lange Abwesenheit',
     'd.p9.leaveLine': 'Abwesend vom {from} bis {to}: {reason}',
@@ -69,6 +75,8 @@ export const P9: Dicts = {
     'desk.done.grant.suspended': 'Bewilligt: die Zuteilung ist während der Abwesenheit sistiert.',
   },
   it: {
+    'inbox.check.suspension.1': 'Le date e il motivo',
+    'inbox.check.suspension.2': 'Nient’altro è previsto sul posto',
     'd.p9.grantLeave': 'Concedere: sospendere',
     'd.p9.leaveTitle': 'Assenza lunga',
     'd.p9.leaveLine': 'Assente dal {from} al {to}: {reason}',

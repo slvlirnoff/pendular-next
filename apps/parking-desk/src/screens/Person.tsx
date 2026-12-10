@@ -119,7 +119,10 @@ function PersonPage({ v }: { v: PersonView }) {
               {v.waits.map((w) => (
                 <li key={w.request.id}>
                   <span>
-                    <b>{w.offer.name[lang] ?? w.offer.name.fr}</b>{' '}
+                    <b>
+                      {w.request.kind === 'suspension' ? `${t('d.p9.leaveTitle')} · ` : ''}
+                      {w.offer.name[lang] ?? w.offer.name.fr}
+                    </b>{' '}
                     <a className="pd-k" href={href('requests', w.request.id)}>
                       {w.request.id}
                     </a>

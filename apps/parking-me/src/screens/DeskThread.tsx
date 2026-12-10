@@ -176,16 +176,22 @@ function LifeEvent({ o, open }: { o: LifeEventOption; open: boolean }) {
     if (open) ref.current?.scrollIntoView({ block: 'start' });
   }, [open]);
   const kind: LifeEventKind = o.kind;
+  // Kept here: once asked, the long leave is no longer offered for that grant, so the form goes away.
+  const [sent, setSent] = useState<string | null>(null);
   return (
     <section ref={ref} className="pd-card me-stack" id={`ev-${kind}`} aria-labelledby={`ev-${kind}-t`}>
       <b id={`ev-${kind}-t`}>{t(`m.p9.ev.${kind}`)}</b>
       <span className="pd-k">{t(`m.p9.what.${kind}`)}</span>
-      {!o.available ? (
+      {sent ? (
+        <p role="status" className="me-ok" style={{ margin: 0 }}>
+          {sent} <a href={href('requests')}>{t('m.tab.requests')}</a>
+        </p>
+      ) : !o.available ? (
         <span>
           {o.why ? t(`m.p9.${o.why.key}`) : null} <a href={href('desk', kind)}>{t('m.p9.ask')}</a>
         </span>
       ) : kind === 'longLeave' ? (
-        <LongLeave grantIds={o.grantIds ?? []} />
+        <LongLeave grantIds={o.grantIds ?? []} onSent={setSent} />
       ) : (
         <a className="pd-btn pri" href={lifeEventHref(o)} style={{ alignSelf: 'flex-start' }}>
           {t(`m.p9.go.${kind}`)}
@@ -196,7 +202,7 @@ function LifeEvent({ o, open }: { o: LifeEventOption; open: boolean }) {
 }
 
 /** A long leave: which grant, from, back after, why. The desk decides; nothing is paid while away. */
-function LongLeave({ grantIds }: { grantIds: string[] }) {
+function LongLeave({ grantIds, onSent }: { grantIds: string[]; onSent(text: string): void }) {
   const { t, l, lang } = useI18n();
   const grants = useRoute('GET /api/me/grants', {});
   const offers = useRoute('GET /api/me/offers', {});
@@ -207,13 +213,11 @@ function LongLeave({ grantIds }: { grantIds: string[] }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [reason, setReason] = useState('');
-  const [done, setDone] = useState<string | null>(null);
   const mine = grants.state === 'ok' ? grants.data.filter((g) => grantIds.includes(g.id)) : [];
   const nameOf = (offerId: string) => {
     const o = offers.state === 'ok' ? offers.data.find((x) => x.offer.id === offerId) : undefined;
     return o ? l(o.offer.name) : offerId;
   };
-  if (done) return <p role="status" className="me-ok">{done}</p>;
   const ready = !!grantId && !!from && !!to && to >= from && !!reason.trim();
   return (
     <form
@@ -223,7 +227,7 @@ function LongLeave({ grantIds }: { grantIds: string[] }) {
         if (!ready) return;
         void run(
           (c) => c.call('POST /api/me/suspensions', { body: { grantId, from, to, reason: reason.trim() } }),
-          () => setDone(t('m.p9.leaveSent', { from: fmtDay(from, lang), to: fmtDay(to, lang) })),
+          () => onSent(t('m.p9.leaveSent', { from: fmtDay(from, lang), to: fmtDay(to, lang) })),
         );
       }}
     >

@@ -64,6 +64,7 @@ const CHECK_FALLBACK: Record<InboxReason, string[]> = {
  */
 export function expectedActions(reasons: InboxReason[], kind?: ParkingRequest['kind']): DeskAction[] {
   if (kind === 'quotaIncrease') return [...QUOTA_INCREASE_ACTIONS];
+  if (kind === 'suspension') return ['grant', 'refuse', 'askDocument'];
   const out: DeskAction[] = [];
   for (const r of reasons) for (const a of ACTIONS_BY_REASON[r] ?? []) if (!out.includes(a)) out.push(a);
   return out.length ? out : ['grant', 'refuse'];
@@ -79,6 +80,8 @@ const CHECK_QUOTA_INCREASE = ['How many days a month they use now, and how many 
 
 export function whatToCheck(reasons: InboxReason[], kind?: ParkingRequest['kind']): TextRef[] {
   if (kind === 'quotaIncrease') return CHECK_QUOTA_INCREASE.map((fallback, i) => ({ key: `inbox.check.quotaIncrease.${i + 1}`, fallback }));
+  // P9: a long leave: the dates and why, and whether someone else should use the space meanwhile.
+  if (kind === 'suspension') return ['The dates and the reason', 'Nothing else is planned on the space'].map((fallback, i) => ({ key: `inbox.check.suspension.${i + 1}`, fallback }));
   return reasons.flatMap((r) => CHECK_FALLBACK[r]?.map((fallback, i) => ({ key: `inbox.check.${r}.${i + 1}`, fallback })) ?? []);
 }
 
