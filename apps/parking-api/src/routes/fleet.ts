@@ -120,6 +120,7 @@ export function reportStore(svc: Service): FleetReportStore {
     today: () => svc.today(),
     now: () => svc.now,
     isWorkingDay: (d) => isWorkingDay(d, svc.holidays),
+    blocks: () => svc.db.all('vehicleBlocks'),
   };
 }
 

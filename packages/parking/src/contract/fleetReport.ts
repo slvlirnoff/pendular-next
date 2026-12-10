@@ -9,7 +9,7 @@
  * (climate/factors.ts), life cycle and direct, whatever the option showed at the time; pool
  * vehicles are Scope 1 (fuel) or 2 (charging), the rest Scope 3 category 6.
  */
-import type { BusinessTrip, Chf, CompanyConfig, EmployeeId, Grant, ExpenseClaim, FleetBooking, FleetVehicle, FleetVehicleKind, IsoDate, LatLon, Place, TextRef, TravelPolicy, TripMode } from '../types.js';
+import type { BusinessTrip, Chf, CompanyConfig, EmployeeId, Grant, ExpenseClaim, FleetBooking, FleetVehicle, FleetVehicleKind, IsoDate, LatLon, Place, TextRef, TravelPolicy, TripMode, VehicleBlock } from '../types.js';
 import type { FleetCostCentreLine, FleetReport } from './fleet.js';
 import { addDays, eachDate, isWeekend } from '../engine/dates.js';
 import { bookedPct, internalCharge, kmDriven } from '../fleet/usage.js';
@@ -50,6 +50,8 @@ export interface FleetReportInput {
   isWorkingDay?(d: IsoDate): boolean;
   /** Site names for the idle text ("could move to Lausanne HQ"). */
   siteName?(siteId: string): string;
+  /** G6: off-service blocks (out of service in the period). */
+  blocks?: readonly VehicleBlock[];
 }
 
 /** One trip as the report counts it (also a row of the category 6 workbook). */
@@ -275,6 +277,7 @@ export function fleetReport(input: FleetReportInput): FleetReport & { byCostCent
 
   const video = foot.filter((f) => f.mode === 'video');
   return {
+    ...operations(input),
     from: input.from,
     to: input.to,
     headline,
@@ -291,6 +294,48 @@ export function fleetReport(input: FleetReportInput): FleetReport & { byCostCent
     destinations,
     permitDrivers: { count: employeeIds.length, minTrips: PERMIT_DRIVER_MIN_TRIPS, employeeIds },
     byCostCentre: costCentreLines(input, foot),
+  };
+}
+
+/** G6: approvals outside the policy, claims by where they stand, vehicles out of service. */
+function operations(input: FleetReportInput): Required<Pick<FleetReport, 'approvals' | 'claims' | 'outOfService'>> {
+  const inPeriod = (d: IsoDate) => d >= input.from && d <= input.to;
+  const onSite = (employeeId: EmployeeId) => !input.siteId || input.siteOf(employeeId) === input.siteId;
+  const asked = input.trips.filter((t) => t.approval !== 'none' && t.status !== 'draft' && inPeriod(t.date) && onSite(t.employeeId));
+  const hoursTaken = asked
+    .filter((t) => t.approvalDecision)
+    .map((t) => (Date.parse(t.approvalDecision!.at) - Date.parse(t.createdAt)) / 3_600_000)
+    .filter((h) => h >= 0)
+    .sort((a, b) => a - b);
+  const median = hoursTaken.length ? Math.round((hoursTaken.length % 2 ? hoursTaken[(hoursTaken.length - 1) / 2]! : (hoursTaken[hoursTaken.length / 2 - 1]! + hoursTaken[hoursTaken.length / 2]!) / 2) * 10) / 10 : null;
+  const claims = input.claims.filter((c) => c.status !== 'draft' && inPeriod(c.date) && onSite(c.employeeId));
+  const refunded = claims.filter((c) => c.status === 'approved' || c.status === 'paid');
+  // Days a vehicle was off service inside the period (a block without an end runs to the period end).
+  const vehicles = new Map(input.vehicles.map((v) => [v.id, v]));
+  const out = new Map<string, { vehicleId: string; label: string; days: Set<IsoDate>; reasons: Set<string> }>();
+  for (const b of input.blocks ?? []) {
+    if (b.status !== 'applied' && b.status !== 'ended') continue;
+    const v = vehicles.get(b.vehicleId);
+    if (!v || (input.siteId && v.siteId !== input.siteId)) continue;
+    const a = b.from.slice(0, 10) > input.from ? b.from.slice(0, 10) : input.from;
+    const z = b.to && b.to.slice(0, 10) < input.to ? b.to.slice(0, 10) : input.to;
+    if (z < a) continue;
+    const row = out.get(v.id) ?? { vehicleId: v.id, label: v.name, days: new Set<IsoDate>(), reasons: new Set<string>() };
+    for (const d of eachDate(a, z)) row.days.add(d);
+    row.reasons.add(b.reason);
+    out.set(v.id, row);
+  }
+  return {
+    approvals: { pending: asked.filter((t) => t.approval === 'pending').length, approved: asked.filter((t) => t.approval === 'approved').length, refused: asked.filter((t) => t.approval === 'refused').length, medianHours: median },
+    claims: {
+      sent: claims.length,
+      auto: claims.filter((c) => c.autoApproved).length,
+      waiting: claims.filter((c) => c.status === 'sent').length,
+      approved: refunded.length,
+      refused: claims.filter((c) => c.status === 'refused').length,
+      refundedChf: r2(sum(refunded.map((c) => c.approvedChf ?? 0))),
+    },
+    outOfService: [...out.values()].map((x) => ({ vehicleId: x.vehicleId, label: x.label, days: x.days.size, reasons: [...x.reasons] })).sort((a, b) => b.days - a.days || a.label.localeCompare(b.label)),
   };
 }
 
@@ -312,6 +357,7 @@ export interface FleetReportStore {
   today(): IsoDate;
   now(): string;
   isWorkingDay(d: IsoDate): boolean;
+  blocks?(): readonly VehicleBlock[];
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -344,6 +390,7 @@ export function fleetReportInputOf(s: FleetReportStore, from: IsoDate, to: IsoDa
       ),
     isWorkingDay: (d) => s.isWorkingDay(d),
     siteName: (id) => sites.find((x) => x.id === id)?.name ?? id,
+    ...(s.blocks ? { blocks: s.blocks() } : {}),
   };
 }
 

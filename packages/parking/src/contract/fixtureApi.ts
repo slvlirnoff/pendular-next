@@ -796,6 +796,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     today,
     now: () => now,
     isWorkingDay: (d) => cal().isWorkingDay(d),
+    blocks: () => fleet.blocks,
   };
   const fleetRun = <T,>(f: () => T): T => {
     try {
