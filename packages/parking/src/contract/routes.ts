@@ -196,6 +196,7 @@ import type { DeskNote, DeskThreadMessage, PayrollMonth } from '../types.js';
 import type { DeskNoteBody, DeskNoteView } from './deskNotes.js';
 import type { GrantList, GrantListKind, GrantListState, GrantPage } from './grants.js';
 import type { PersonDays, RequestList, RequestListState } from './requestList.js';
+import type { AuditAlert, AuditAlertCloseBody, AuditChainStatus, AuditExport, AuditExportBody, AuditHistory, AuditPage, AuditPersonView, AuditVerifyBody } from './audit.js';
 
 type P<K extends string> = Record<K, string>;
 type Q = Record<string, string | number | boolean | undefined>;
@@ -502,14 +503,25 @@ export interface Api {
   'GET /api/reports/fleet': R<never, { from?: IsoDate; to?: IsoDate; siteId?: string } & Q, never, FleetReport>;
   'GET /api/exports/scope3-cat6.xlsx': R<never, { year?: string } & Q, never, Uint8Array>;
   'POST /api/travel/policy/preview': R<never, never, PolicyPreviewBody, PolicyPreview>;
+
+  // A0: the audit log (A20 Audit screen, person Audit tab, History tabs; handlers in A4)
+  'GET /api/audit': R<never, { from?: string; to?: string; actor?: string; person?: string; kind?: string; id?: string; category?: string; stream?: string; sensitive?: '1'; before?: string; limit?: string } & Q, never, AuditPage>;
+  'GET /api/audit/people/:id': R<P<'id'>, never, never, AuditPersonView>;
+  'GET /api/audit/history/:kind/:id': R<P<'kind' | 'id'>, never, never, AuditHistory>;
+  'GET /api/audit/status': R<never, never, never, AuditChainStatus>;
+  'POST /api/audit/verify': R<never, never, AuditVerifyBody, AuditChainStatus>;
+  'POST /api/audit/export': R<never, never, AuditExportBody, AuditExport>;
+  'GET /api/audit/alerts': R<never, { state?: 'open' | 'closed' } & Q, never, AuditAlert[]>;
+  'POST /api/audit/alerts/:id/close': R<P<'id'>, never, AuditAlertCloseBody, AuditAlert>;
 }
 
 export type RouteKey = keyof Api;
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 /** D0: A13 person page (M2), A14 reception (M9), E7 "Ask the desk" and life events (M10). */
+/** A0: A20 audit (the auditor role's screen). */
 /** F0: A15 fleet calendar, A16 vehicle detail, A17 trips and claims, A18 fleet and travel report, A19 travel policy; E8 trip for work, E9 my vehicle booking, E10 claims. */
-export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'A13' | 'A14' | 'A15' | 'A16' | 'A17' | 'A18' | 'A19' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'E8' | 'E9' | 'E10' | 'shell';
+export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'A13' | 'A14' | 'A15' | 'A16' | 'A17' | 'A18' | 'A19' | 'A20' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'E8' | 'E9' | 'E10' | 'shell';
 
 export interface RouteInfo {
   key: RouteKey;
@@ -741,6 +753,14 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/reports/fleet', ['A18'], 'Fleet use, idle vehicles, approvals, claims, destinations'),
   route('GET /api/exports/scope3-cat6.xlsx', ['A18'], 'Scope 3 category 6 (business travel) workbook'),
   route('POST /api/travel/policy/preview', ['A19'], 'A trip under a policy being edited'),
+  route('GET /api/audit', ['A20'], 'Audit lines, newest first: filter by who, person, item, kind, stream, period, sensitive'),
+  route('GET /api/audit/people/:id', ['A20', 'A13'], "Person Audit tab: what happened to the person's data and who opened it"),
+  route('GET /api/audit/history/:kind/:id', ['A2', 'A3', 'A5', 'A11', 'A12', 'A13', 'A17', 'A16', 'A20'], 'History of one item (request, grant, round, offer, config…) for anyone who can open it; no session or IP'),
+  route('GET /api/audit/status', ['A20'], 'Chain check: last line verified and last seal, per stream'),
+  route('POST /api/audit/verify', ['A20'], 'Check the chains for a period now'),
+  route('POST /api/audit/export', ['A20'], 'Export audit lines with seals to check them outside Pendular (reason required; itself logged)'),
+  route('GET /api/audit/alerts', ['A20'], 'Alerts: bulk viewing, off-hours exports, own file, roles, config during a round, failed sign-ins, chain'),
+  route('POST /api/audit/alerts/:id/close', ['A20'], 'Close an alert with a note'),
 ];
 
 /**
@@ -751,6 +771,15 @@ export const ROUTES: RouteInfo[] = [
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
   // F0: fleet and business trips. GETs answer FLEET_PENDING_GETS (contract/fleet.ts), writes 501.
+  // A0: the audit log. GETs answer AUDIT_PENDING_GETS (contract/audit.ts), the rest 501 until A4.
+  'GET /api/audit': 'A4 audit screens',
+  'GET /api/audit/people/:id': 'A4 audit screens',
+  'GET /api/audit/history/:kind/:id': 'A4 audit screens',
+  'GET /api/audit/status': 'A2 audit storage and seal',
+  'POST /api/audit/verify': 'A2 audit storage and seal',
+  'POST /api/audit/export': 'A4 audit screens',
+  'GET /api/audit/alerts': 'A5 audit alerts',
+  'POST /api/audit/alerts/:id/close': 'A5 audit alerts',
 };
 
 /** Fills `:name` parts of a path. */
