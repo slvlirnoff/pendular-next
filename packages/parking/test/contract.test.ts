@@ -139,7 +139,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const partnerRoutes: RouteKey[] = ['POST /api/me/requests/:id/confirm-carpool', 'POST /api/me/requests/:id/decline-carpool', 'GET /api/me/carpool-invitations'];
   const carpoolRoutes: RouteKey[] = [...partnerRoutes, 'POST /api/me/requests/:id/remind-carpool'];
   const driverRoutes: RouteKey[] = ['POST /api/me/carpool/crew/invite', 'POST /api/me/carpool/crew/leave', 'GET /api/me/carpool/crew'];
-  const who = driverRoutes.includes(key) ? { 'X-Demo-User': carpoolReq.employeeId } : partnerRoutes.includes(key) ? { 'X-Demo-User': 'E-0006' } : key === 'POST /api/me/requests/:id/remind-carpool' ? { 'X-Demo-User': carpoolReq.employeeId } : key.includes('/appeal') || key.includes('/cancel') ? persona('earlyShift') : meRoute ? persona('badPt') : desk;
+  const who = driverRoutes.includes(key) ? { 'X-Demo-User': carpoolReq.employeeId } : partnerRoutes.includes(key) ? { 'X-Demo-User': 'E-0006' } : key === 'POST /api/me/requests/:id/remind-carpool' ? { 'X-Demo-User': carpoolReq.employeeId } : key.includes('/appeal') || key.includes('/cancel') ? persona('earlyShift') : meRoute ? persona('badPt') : path.startsWith('/api/audit') ? { 'X-Demo-User': 'desk-audit' } : desk;
   const url = carpoolRoutes.includes(key) ? path.replace(':id', carpoolReq.id) : fill;
   return { url: url + (q[key] ?? ''), body: bodies[key], headers: who };
 }

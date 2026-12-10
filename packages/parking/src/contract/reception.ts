@@ -39,6 +39,7 @@ const SCREEN_AREAS: Partial<Record<Screen, DeskArea[]>> = {
   A17: ['travel'],
   A18: ['fleet', 'travel'],
   A19: ['config'],
+  A20: ['audit'],
 };
 
 /** Read by every desk screen for names and settings (no personal data): any desk role. */
@@ -59,10 +60,14 @@ const AREA_OVERRIDES: Partial<Record<RouteKey, DeskArea[]>> = {
   // F0: company places are set up with the travel policy; the list is read by fleet and trip screens.
   'POST /api/places': ['config', 'fleet'],
   'GET /api/places': ['fleet', 'travel', 'config'],
+  // A0: an item's history is for anyone who can open the item (A4 checks the item itself).
+  'GET /api/audit/history/:kind/:id': ['inbox', 'people', 'rounds', 'offers', 'setup', 'config', 'onboarding', 'users', 'payroll', 'travel', 'fleet', 'audit'],
+  // The person Audit tab: the auditor only (Q7), although the person page is also A13.
+  'GET /api/audit/people/:id': ['audit'],
 };
 
 /** POSTs that save nothing (a what-if, a count, a preview): checked as reads. */
-const READ_POSTS: ReadonlySet<RouteKey> = new Set<RouteKey>(['POST /api/finance/whatif', 'POST /api/eligibility/count', 'POST /api/closures/impact', 'POST /api/fleet/blocks/impact', 'POST /api/travel/policy/preview']);
+const READ_POSTS: ReadonlySet<RouteKey> = new Set<RouteKey>(['POST /api/finance/whatif', 'POST /api/eligibility/count', 'POST /api/closures/impact', 'POST /api/fleet/blocks/impact', 'POST /api/travel/policy/preview', 'POST /api/audit/verify', 'POST /api/audit/export']);
 
 const SCREENS_OF = new Map(ROUTES.map((r) => [r.key, r.screens]));
 
@@ -148,7 +153,7 @@ export function carParksOf(user: Pick<DeskUser, 'carParkIds'> | null | undefined
 // Desk users (GET/PUT /api/desk-users)
 // ---------------------------------------------------------------------------------------------
 
-export const DESK_ROLES: DeskRole[] = ['mobilityManager', 'hr', 'finance', 'reception', 'viewer', 'fleetManager'];
+export const DESK_ROLES: DeskRole[] = ['mobilityManager', 'hr', 'finance', 'reception', 'viewer', 'fleetManager', 'auditor'];
 
 /** Problems with a desk users list before it is saved; empty = fine. Read-only follows the role. */
 export function deskUsersProblems(list: unknown, carParkIds: ReadonlySet<string>, siteIds: ReadonlySet<string>): string[] {

@@ -1822,6 +1822,13 @@
       "role": "fleetManager",
       "readOnly": false,
       "email": "marc.jaquet@demo-sa.ch"
+    },
+    {
+      "id": "desk-audit",
+      "name": "Sabine Mettler",
+      "role": "auditor",
+      "readOnly": true,
+      "email": "sabine.mettler@demo-sa.ch"
     }
   ],
   "demoToday": "2026-12-09"

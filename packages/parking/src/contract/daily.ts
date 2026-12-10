@@ -52,6 +52,7 @@ import type {
 import type { BookBody, CreateRequestBody, GateRow, HomeView, MyOffer, MyRequest, ProofInput, QuotaStatus, ReleaseBody } from './dto.js';
 import type { RouteKey } from './routes.js';
 import { FLEET_PENDING_GET_NEEDS, FLEET_PENDING_GETS } from './fleet.js';
+import { AUDIT_PENDING_GETS } from './audit.js';
 
 type Named = { id: string; name: Localized };
 type Who = { id: EmployeeId; name: string; department: string; siteId: SiteId };
@@ -574,7 +575,7 @@ export interface Statement {
 
 /** Desk areas a role sees; the shell's nav follows it. */
 /** `dashboard` (10 Dec): the landing with the site strip and the to-do list, for the roles that have work to do. */
-export type DeskArea = 'dashboard' | 'inbox' | 'people' | 'rounds' | 'occupancy' | 'offers' | 'setup' | 'employees' | 'finance' | 'payroll' | 'insights' | 'reception' | 'onboarding' | 'config' | 'users' | 'fleet' | 'travel';
+export type DeskArea = 'dashboard' | 'inbox' | 'people' | 'rounds' | 'occupancy' | 'offers' | 'setup' | 'employees' | 'finance' | 'payroll' | 'insights' | 'reception' | 'onboarding' | 'config' | 'users' | 'fleet' | 'travel' | 'audit';
 
 /** Tool rule (P8 enforces it in the API): what each desk role sees and changes. */
 export const ROLE_ACCESS: Record<DeskRole, { see: DeskArea[]; write: DeskArea[] }> = {
@@ -594,6 +595,9 @@ export const ROLE_ACCESS: Record<DeskRole, { see: DeskArea[]; write: DeskArea[] 
   // Dashboard Q4 (Cyprien 10 Dec): the pool vehicles' manager. Reads trips (they use pool cars) and
   // the person page (to book for someone), changes the fleet only.
   fleetManager: { see: ['dashboard', 'fleet', 'travel', 'people'], write: ['fleet'] },
+  // A0 (audit Q7, Cyprien 10 Dec): the company's DPO or security officer. Reads the full audit log
+  // and the people it is about; decides nothing. Writing `audit` only closes alerts.
+  auditor: { see: ['audit', 'people'], write: ['audit'] },
 };
 
 /** GET /api/reception/plate: the minimum (M9). Never commute, address, payroll or history. */
@@ -734,10 +738,19 @@ export const PENDING_GETS: Partial<Record<RouteKey, (c: PendingCtx) => unknown>>
   // Every D0 GET has its handler now (P1-P9). A later task adds its pending GETs here.
   // F0: fleet and business trips (contract/fleet.ts). A null answer is a 404 (no trip, booking or vehicle yet).
   ...FLEET_PENDING_GETS,
+  // A0: the audit log (contract/audit.ts) until A2/A4/A5.
+  ...AUDIT_PENDING_GETS,
 };
 
 export type PendingGetKey = RouteKey;
 
 /** How a pending GET finds what it needs: the employee of `:id`, the caller, a grant; desk or employee only. */
-export const PENDING_GET_NEEDS: Partial<Record<PendingGetKey, { who: 'desk' | 'employee' | 'any'; employee?: 'param' | 'caller'; grant?: true }>> = { ...FLEET_PENDING_GET_NEEDS };
+export const PENDING_GET_NEEDS: Partial<Record<PendingGetKey, { who: 'desk' | 'employee' | 'any'; employee?: 'param' | 'caller'; grant?: true }>> = {
+  ...FLEET_PENDING_GET_NEEDS,
+  'GET /api/audit': { who: 'desk' },
+  'GET /api/audit/people/:id': { who: 'desk', employee: 'param' },
+  'GET /api/audit/history/:kind/:id': { who: 'desk' },
+  'GET /api/audit/status': { who: 'desk' },
+  'GET /api/audit/alerts': { who: 'desk' },
+};
 

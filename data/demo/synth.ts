@@ -670,6 +670,8 @@ function companyFile(): CompanyFile {
       { id: 'desk-viewer', name: 'Hélène Favre', role: 'viewer', readOnly: true, email: 'helene.favre@demo-sa.ch' },
       // Dashboard Q4 (Cyprien 10 Dec): the pool vehicles' manager, fleet only.
       { id: 'desk-fleet', name: 'Marc Jaquet', role: 'fleetManager', readOnly: false, email: 'marc.jaquet@demo-sa.ch' },
+      // A0 (audit Q7): the company's data protection officer reads the audit log; decides nothing.
+      { id: 'desk-audit', name: 'Sabine Mettler', role: 'auditor', readOnly: true, email: 'sabine.mettler@demo-sa.ch' },
     ],
     demoToday: TODAY,
   };
