@@ -310,6 +310,7 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'POST /api/travel/trips/:id/decide': ['trip.decide', 'decision'],
   'POST /api/fleet/vehicles': ['vehicle.create', 'config'],
   'PUT /api/fleet/vehicles/:id': ['vehicle.change', 'config'],
+  'DELETE /api/fleet/vehicles/:id': ['vehicle.delete', 'config'],
   'POST /api/fleet/vehicles/:id/damage': ['damage.record', 'change'],
   'POST /api/fleet/blocks': ['vehicleBlock.create', 'decision'],
   'PUT /api/fleet/blocks/:id': ['vehicleBlock.change', 'decision'],

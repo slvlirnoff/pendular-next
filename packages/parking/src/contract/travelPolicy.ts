@@ -48,6 +48,8 @@ export function policyPreview(body: PolicyPreviewBody, store: TravelPolicyStore)
   const saved = travelPolicyOf(store.config());
   const samples = sampleTrips(store.trips());
   const trip = body.tripId ? store.trips().find((t) => t.id === body.tripId) : samples[0];
+  // B2 (R10): a new company has no trip yet: an empty preview, not a 404 on every edit.
+  if (!trip && !body.tripId) return { tripId: '', options: [], changed: [], samples: [], problems: travelPolicyProblems(edited) };
   if (!trip) throw new TravelPolicyError(404, body.tripId ? `No trip ${body.tripId}` : 'No trip to preview yet');
   const e = store.employee(trip.employeeId);
   const options = optionsUnder(trip, edited, e?.ptPass);

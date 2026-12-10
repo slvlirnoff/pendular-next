@@ -7,6 +7,8 @@ export * from './client.js';
 export * from './fixtureApi.js';
 export * from './deskTask.js';
 export * from './offerWindow.js';
+export * from './offerDefaults.js';
+export * from './uploadChecks.js';
 export * from './prepublish.js';
 export * from './quota.js';
 export * from './addressChange.js';
