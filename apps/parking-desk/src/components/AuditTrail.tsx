@@ -35,7 +35,8 @@ export function PersonAudit({ id }: { id: string }) {
   const canErase = useCanWrite('audit');
   const act = useAction();
   const [erased, setErased] = useState<number | null>(null);
-  const erase = () => void act.run('POST /api/audit/people/:id/erase', { params: { id }, body: {} } as never).then((x) => x && setErased((x as { lines: number }).lines));
+  // Erasing cannot be undone: asked plainly first, then the reason (Q11).
+  const erase = () => window.confirm(t('d.audit.erase.confirm')) && void act.run('POST /api/audit/people/:id/erase', { params: { id }, body: {} } as never).then((x) => x && setErased((x as { lines: number }).lines));
   return (
     <Show res={res}>
       {(v) => (
