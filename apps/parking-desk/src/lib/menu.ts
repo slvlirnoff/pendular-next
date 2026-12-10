@@ -25,6 +25,9 @@ export interface MenuGroup {
 /** Dashboard (Cyprien 10 Dec): the landing; the path stays `inbox` so links and bookmarks keep working. */
 export const INBOX: MenuItem = { path: 'inbox', key: 'd.nav.dashboard', also: 'inbox à traiter todo tableau de bord' };
 
+/** G1 (Cyprien 10 Dec): registers pinned under the Dashboard, who has what (and next, what is asked). */
+export const PINNED: MenuItem[] = [{ path: 'grants', key: 'd.nav.grants', also: 'grants attributions zuteilungen permits holders titulaires abonnements subsidies' }];
+
 export const GROUPS: MenuGroup[] = [
   {
     id: 'parking',
@@ -90,11 +93,12 @@ export const ACTIVE_OF: Record<string, string> = {
 };
 
 /** The menu the role sees: Inbox (if seen) and the groups with their visible items; empty groups go. A switched-off module's screens go too. */
-export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyModules): { inbox: MenuItem | null; groups: MenuGroup[]; reception: MenuItem | null } {
+export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyModules): { inbox: MenuItem | null; pinned: MenuItem[]; groups: MenuGroup[]; reception: MenuItem | null } {
   const can = (p: string) => canSeePath(see, p);
   const on = (i: MenuItem) => !i.modules || !modules || i.modules.some((m) => modules[m]);
   return {
     inbox: can('inbox') ? INBOX : null,
+    pinned: role === 'reception' ? [] : PINNED.filter((i) => can(i.path)),
     groups: GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(i.path) && on(i)) })).filter((g) => g.items.length > 0),
     reception: role === 'reception' && can('reception') ? RECEPTION : null,
   };
@@ -102,7 +106,7 @@ export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyM
 
 /** Every item of a menu, in order (the landing screen is the first). */
 export function flatMenu(m: ReturnType<typeof menuFor>): MenuItem[] {
-  return [...(m.reception ? [m.reception] : []), ...(m.inbox ? [m.inbox] : []), ...m.groups.flatMap((g) => g.items)];
+  return [...(m.reception ? [m.reception] : []), ...(m.inbox ? [m.inbox] : []), ...m.pinned, ...m.groups.flatMap((g) => g.items)];
 }
 
 /** The group that holds a path (its own or the item it belongs to). */

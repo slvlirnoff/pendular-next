@@ -4,7 +4,8 @@
  * (engine/grantActions.ts), shared with the fixture API.
  */
 import { applyGrantAction, grantDateRanges, conditionMessage, grantNews, grantPreviewOf, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
-import type { GrantActionBody, GrantActionResult, GrantDetail, GrantPreview, GrantTerms } from '@pareto/parking/contract';
+import { grantList, grantListQuery, grantPage, type GrantActionBody, type GrantActionResult, type GrantPreview, type GrantSource, type GrantTerms } from '@pareto/parking/contract';
+import { personSource } from './people.js';
 import type { Grant, Localized, ParkingRequest } from '@pareto/parking/types';
 import { badRequest, notFound, type Service } from '../service.js';
 import { addDays } from '../util.js';
@@ -66,10 +67,9 @@ function grantOf(svc: Service, id: string): Grant {
   return svc.db.get('grants', id) ?? notFound(`grant ${id}`);
 }
 
-function detail(svc: Service, g: Grant): GrantDetail {
-  const e = svc.employee(g.employeeId);
-  const offer = svc.offerOf({ offerId: g.offerId, ...(g.offerVersion ? { offerVersion: g.offerVersion } : {}) });
-  return { grant: g, offer: { id: offer.id, name: offer.name }, employee: { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId }, actions: grantActionsOf(g, svc.today()), dates: grantDateRanges(g, svc.today(), svc.db.all('grants')) };
+/** The person page's source, with crews and the grants that carry a desk note. */
+function grantSource(svc: Service): GrantSource {
+  return { ...personSource(svc), crews: svc.db.all('crews'), notedGrants: new Set(svc.db.all('deskNotes').filter((n) => n.kind === 'grant' && n.text).map((n) => n.subjectId)) };
 }
 
 /** Runs one action on a grant: saves, gives a freed space to the waitlist, notes it on the request. */
@@ -109,9 +109,13 @@ export function settleConditions(svc: Service): void {
 }
 
 export const grantRoutes: Handlers = {
+  'GET /api/grants': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    return grantList(grantSource(svc), grantListQuery(query));
+  },
   'GET /api/grants/:id': ({ svc, who, params }) => {
     svc.deskRead(who);
-    return detail(svc, grantOf(svc, params.id));
+    return grantPage(grantSource(svc), grantOf(svc, params.id));
   },
   'POST /api/grants/:id/actions': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who);

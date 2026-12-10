@@ -141,6 +141,7 @@ import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
 import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimBulkBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { isNoteKind, noteId, noteProblem, notesOf, writeNote } from './deskNotes.js';
+import { grantList, grantListQuery, grantPage, type GrantSource } from './grants.js';
 import { deskThreadFor, lifeEventOptions, linkSuspension, markThreadRead, plateChangesAfter, suspendActionOf, suspensionProblem, suspensionRequest, suspensionSentence, threadNews, threadProblem, writeThreadMessage } from './deskThread.js';
 import type { ClosureBody } from './daily.js';
 import type { DeskThreadBody } from './daily.js';
@@ -2545,12 +2546,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
 
     // P3: grant detail and grant actions (M4), the API's rules (engine/grantActions.ts).
+    'GET /api/grants': (c) => {
+      if (!company.deskUsers.some((u) => u.id === c.user)) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      return grantList(grantSource(), grantListQuery(c.query));
+    },
     'GET /api/grants/:id': (c) => {
       if (!company.deskUsers.some((u) => u.id === c.user)) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
       const g = state.grants.find((x) => x.id === c.params.id) ?? notFound(`grant ${c.params.id}`);
-      const e = empById.get(g.employeeId)!;
-      const o = offerOf({ offerId: g.offerId, ...(g.offerVersion ? { offerVersion: g.offerVersion } : {}) });
-      return { grant: g, offer: { id: o.id, name: o.name }, employee: { id: e.id, name: nameOf(e), department: e.department, siteId: e.siteId }, actions: grantActionsOf(g, today()) };
+      return grantPage(grantSource(), g);
     },
     'POST /api/grants/:id/actions': (c) => {
       const d = company.deskUsers.find((u) => u.id === c.user);
@@ -3256,6 +3259,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return { month, perMonth: lim.perMonth ?? rule.perMonth, used, charged, waiting: used - charged, ...(lim.increase ? { increase: lim.increase } : {}), overQuota: rule.overQuota ?? 'deskApproval', ...(rule.source === 'group' ? { groupId: rule.countKey } : {}) };
     },
   });
+  /** Grants list and page (G1-G4), as the API: the person source with crews and noted grants. */
+  const grantSource = (): GrantSource => ({ ...personSource(), crews, notedGrants: new Set(deskNotes.filter((n) => n.kind === 'grant' && n.text).map((n) => n.subjectId)) });
   const personOf = (c: Ctx) => {
     deskOrThrow(c, false);
     return empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);

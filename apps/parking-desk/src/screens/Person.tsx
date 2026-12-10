@@ -556,11 +556,13 @@ function HoldRow({ h, firstName }: { h: PersonHolding; firstName: string }) {
     <li className="dk-hold" data-testid="hold-row">
       <div className="dk-hold-row">
         <span className="dk-hold-main">
-          <b>{h.offer.name[lang] ?? h.offer.name.fr}</b>
+          <a href={href('grants', h.grant.id)} style={{ fontWeight: 600 }}>
+            {h.offer.name[lang] ?? h.offer.name.fr}
+          </a>
           <span className="pd-k">{say(t, lang, h.line)}</span>
         </span>
-        <a className="pd-k dk-nowrap" href={href('requests', h.grant.requestId)}>
-          {h.grant.requestId}
+        <a className="pd-k dk-nowrap" href={href('grants', h.grant.id)}>
+          {h.grant.id}
         </a>
         {h.actions.length ? (
           <button type="button" className="pd-btn" aria-expanded={open} onClick={() => setOpen(!open)}>

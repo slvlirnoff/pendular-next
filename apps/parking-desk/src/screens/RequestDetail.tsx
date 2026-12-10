@@ -204,7 +204,9 @@ function PersonBlock({ d }: { d: Detail }) {
                   {holds.map((h) => (
                     <li key={h.grant.id} style={{ flexWrap: 'wrap' }}>
                       <span>
-                        <b>{l(h.offer.name)}</b>
+                        <a href={href('grants', h.grant.id)} style={{ fontWeight: 600 }}>
+                          {l(h.offer.name)}
+                        </a>
                         <span className="pd-k" style={{ display: 'block' }}>
                           {say(t, lang, h.line)}
                         </span>

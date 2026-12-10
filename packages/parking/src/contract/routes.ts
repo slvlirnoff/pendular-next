@@ -194,6 +194,7 @@ import type {
 } from './daily.js';
 import type { DeskNote, DeskThreadMessage, PayrollMonth } from '../types.js';
 import type { DeskNoteBody, DeskNoteView } from './deskNotes.js';
+import type { GrantList, GrantListKind, GrantListState, GrantPage } from './grants.js';
 
 type P<K extends string> = Record<K, string>;
 type Q = Record<string, string | number | boolean | undefined>;
@@ -383,7 +384,8 @@ export interface Api {
   'POST /api/desk/people/:id/releases': R<P<'id'>, never, OnBehalfReleaseBody, Release[]>;
 
   // D0 / P3: grant terms (DecideBody.terms) and grant actions (M4)
-  'GET /api/grants/:id': R<P<'id'>, never, never, GrantDetail>;
+  'GET /api/grants': R<never, { state?: GrantListState; kind?: GrantListKind; offerId?: string; siteId?: string; carParkId?: string; q?: string; limit?: number }, never, GrantList>;
+  'GET /api/grants/:id': R<P<'id'>, never, never, GrantPage>;
   'POST /api/grants/:id/actions': R<P<'id'>, never, GrantActionBody, GrantActionResult>;
 
   // D0 / P4: inbox additions (M5)
@@ -645,6 +647,7 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/desk/people/:id/requests', ['A13'], 'Make a request for the person (skips their quota), from a contact'),
   route('POST /api/desk/people/:id/bookings', ['A13'], 'Book days or a visitor for the person'),
   route('POST /api/desk/people/:id/releases', ['A13'], 'Release days for the person'),
+  route('GET /api/grants', ['A13'], 'Grants list: who has what, by state (active, due, starting, ended), kind, site, car park; day grants only when asked'),
   route('GET /api/grants/:id', ['A13', 'A2'], 'A grant with its terms, changes and the actions open on it'),
   route('POST /api/grants/:id/actions', ['A13', 'A2'], 'Change vehicle, move, suspend, resume, end early, review, condition met; dryRun says what changes'),
   route('POST /api/desk/remind', ['A1'], 'Remind employees on requests waiting on them'),
