@@ -28,6 +28,7 @@ import { VehiclesScreen } from './screens/fleet/Vehicles.js';
 import { TripsClaims } from './screens/fleet/TripsClaims.js';
 import { areaOfPath, useAccess } from './lib/roles.js';
 import { ACTIVE_OF, flatMenu, groupOf, menuFor, type MenuGroup, type MenuItem } from './lib/menu.js';
+import { useModules } from './lib/modules.js';
 import { LogContactButton } from './components/LogContact.js';
 
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
@@ -250,7 +251,8 @@ export function App() {
   const role = me.state === 'ok' && me.data.kind === 'desk' ? me.data.user.role : null;
   // P8: the menu and the screens follow the role (ROLE_ACCESS); a screen the role does not see says so.
   const access = useAccess();
-  const menu = menuFor(access?.see ?? [], role);
+  const modules = useModules();
+  const menu = menuFor(access?.see ?? [], role, modules);
   const flat = flatMenu(menu);
   // No screen in the URL: the role's first screen (reception lands on Reception).
   const first = hashFirst || (flat[0]?.path ?? 'inbox');

@@ -6,7 +6,8 @@
  * No Node API in this file or what it imports, except store/postgres.ts which only server.ts loads.
  */
 import { Hono, type Context } from 'hono';
-import { binaryType, DEMO_USER_HEADER, forEmployee, forViewer, ROUTES, type Health, type RouteKey } from '@pareto/parking/contract';
+import { binaryType, DEMO_USER_HEADER, forEmployee, forViewer, moduleRefusal, ROUTES, type Health, type RouteKey } from '@pareto/parking/contract';
+import { modulesOf } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import { Db } from './state.js';
 import { HttpError, Service, type ServiceOptions } from './service.js';
@@ -180,6 +181,9 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         try {
           const who = svc.who(c.req.header(DEMO_USER_HEADER));
           svc.roleAllows(who, route.key);
+          // Company modules: a switched-off module refuses its writes (fleet, travel expenses, carpool).
+          const off = moduleRefusal(route.key, body, modulesOf(svc.config), (id) => svc.db.get('offers', id)?.type);
+          if (off) throw new HttpError(off.status, off.code, off.message);
           const out = await fn({ svc, who, params: c.req.param() as never, query: new URL(c.req.url).searchParams, body: body as never, save: write ? directSave : serialSave });
           // If the store refuses, the catch below puts memory back to what the store holds.
           // Only a write route owns the pending changes: a GET must not flush or undo a write in progress.

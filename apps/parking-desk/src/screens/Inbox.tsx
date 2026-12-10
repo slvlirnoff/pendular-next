@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useModules } from '../lib/modules.js';
 import type { DeskAction, DocumentKind, InboxGroup, InboxReason, TextRef } from '@pareto/parking';
 import type { InboxItem } from '@pareto/parking/contract';
 import { cutAtWord, formatChf, href, ScreenHead, Show, UnreadBadge, useI18n, useRoute } from '@pareto/parking-ui';
@@ -44,6 +45,7 @@ export function Inbox() {
   const { t, l, lang } = useI18n();
   const res = useRoute('GET /api/desk/inbox', {});
   const company = useCompany();
+  const modules = useModules();
   const readOnly = useReadOnly();
   const [filter, setFilter] = useState<Filter>('all');
   const [view, setView] = useState<InboxView>('needs');
@@ -123,7 +125,7 @@ export function Inbox() {
                   <button type="button" className="dk-chip" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
                     {t('d.filter.all')} <span className="pd-k">{inbox.items.length}</span>
                   </button>
-                  {GROUPS.filter((g) => inbox.groups[g]).map((g) => (
+                  {GROUPS.filter((g) => inbox.groups[g] && (g !== 'carpoolPartner' || modules.carpool)).map((g) => (
                     <button key={g} type="button" className="dk-chip" aria-pressed={filter === g} onClick={() => setFilter(g)}>
                       {t(`d.group.${g}`)} <span className="pd-k">{inbox.groups[g]}</span>
                     </button>

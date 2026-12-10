@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DeskThreadMessage, LifeEventKind } from '@pareto/parking';
 import type { LifeEventOption, ProofInput } from '@pareto/parking/contract';
 import { DeskThreadView, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { useModules } from '../lib/modules.js';
 import { to, useScreenPath } from '../lib/nav.js';
 import { Attachments } from '../lib/upload.js';
 import { fmtDay, useAct } from '../lib/ui.js';
@@ -34,6 +35,7 @@ export function DeskThreadScreen() {
   const res = useRoute('GET /api/me/desk-thread', {});
   const [, sub] = useScreenPath();
   const { busy, error, run } = useAct();
+  const mods = useModules();
   const [topic, setTopic] = useState<Topic>(TOPICS.includes(sub as Topic) ? (sub as Topic) : 'other');
   const [text, setText] = useState('');
   const [files, setFiles] = useState<ProofInput[]>([]);
@@ -69,7 +71,7 @@ export function DeskThreadScreen() {
           <label>
             <span>{t('m.p9.topic')}</span>
             <select className="pd-select" value={topic} onChange={(e) => setTopic(e.target.value as Topic)}>
-              {TOPICS.map((x) => (
+              {TOPICS.filter((x) => x !== 'carpool' || mods.carpool || x === topic).map((x) => (
                 <option key={x} value={x}>
                   {t(`c.thread.topic.${x}`)}
                 </option>
@@ -103,6 +105,7 @@ export function LifeEventsScreen() {
   const { t } = useI18n();
   const [, sub] = useScreenPath();
   const res = useRoute('GET /api/me/life-events', {});
+  const mods = useModules();
   return (
     <>
       <header className="me-head">
@@ -111,7 +114,7 @@ export function LifeEventsScreen() {
       <Show res={res}>
         {(opts) => (
           <div className="me-stack">
-            {opts.map((o) => (
+            {opts.filter((o) => o.kind !== 'carpool' || mods.carpool).map((o) => (
               <LifeEvent key={o.kind} o={o} open={sub === o.kind} />
             ))}
             <p className="pd-k">

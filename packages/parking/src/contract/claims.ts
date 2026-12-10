@@ -17,7 +17,7 @@
 import { addDays, monthOf } from '../engine/dates.js';
 import { checkClaim, kmAllowance } from '../fleet/refund.js';
 import { nextMonth, payrollMonthOf } from '../engine/payroll.js';
-import { travelPolicyOf } from '../config.js';
+import { modulesOf, travelPolicyOf } from '../config.js';
 import { fmtChf, fmtDate, fmtMonth } from '../format.js';
 import { textPdf, type PdfLine } from '../proofs.js';
 import type {
@@ -394,6 +394,8 @@ export function claimOps(s: ClaimStore) {
 
     /** HomeView.tripsToClaim. */
     toClaimCount(employeeId: EmployeeId): number {
+      // Travel expense switched off: nothing is claimed in the tool.
+      if (!modulesOf(s.config()).travelExpense) return 0;
       return s.trips().filter((t) => t.employeeId === employeeId && promptOf(t)).length;
     },
 

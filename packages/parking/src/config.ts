@@ -6,7 +6,7 @@
  * Pure TS, no I/O.
  */
 import { slotListProblems } from './engine/slots.js';
-import type { AppealOutcome, CarParkId, Site, Company, CompanyConfig, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RuleField, SlotType, SpacePool, TravelPolicy } from './types.js';
+import type { AppealOutcome, CarParkId, Site, Company, CompanyConfig, CompanyModule, CompanyModules, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RuleField, SlotType, SpacePool, TravelPolicy } from './types.js';
 
 /** Slots when a company names none: full day, morning, afternoon. */
 export const DEFAULT_SLOT_TYPES: SlotType[] = [
@@ -60,6 +60,15 @@ export const TOOL_DEFAULTS = {
   timezone: 'Europe/Zurich',
   release: { partial: true, splitOnRebook: true },
 } as const;
+
+/** Every module on: a company that says nothing about modules runs them all. */
+export const MODULE_DEFAULTS: CompanyModules = { fleet: true, travelExpense: true, carpool: true };
+export const COMPANY_MODULES: CompanyModule[] = ['fleet', 'travelExpense', 'carpool'];
+
+/** The company's modules, complete (absent = on). */
+export function modulesOf(config: Pick<CompanyConfig, 'modules'> | null | undefined): CompanyModules {
+  return { ...MODULE_DEFAULTS, ...config?.modules };
+}
 
 /** Where each value of a configuration comes from, for the desk's read-only page (C1). */
 export type ConfigSource = 'company' | 'toolDefault';
@@ -159,6 +168,8 @@ export function companyConfigProblems(c: CompanyConfig): string[] {
   const time = /^([01]\d|2[0-3]):[0-5]\d$/;
   if (!c || typeof c !== 'object') return ['The configuration must be an object'];
   if (!(c.exclusionZone?.maxKm >= 0) || !(c.exclusionZone?.maxPtMin >= 0)) out.push('exclusionZone needs maxKm and maxPtMin, 0 or more');
+  if (c.modules !== undefined && (typeof c.modules !== 'object' || c.modules === null || Object.entries(c.modules).some(([k, v]) => !(COMPANY_MODULES as string[]).includes(k) || typeof v !== 'boolean')))
+    out.push(`modules takes only ${COMPANY_MODULES.join(', ')}, each true or false`);
   if (!time.test(c.dailyRoundAt ?? '')) out.push('dailyRoundAt must be HH:MM');
   if (!time.test(c.leftoversUntil ?? '')) out.push('leftoversUntil must be HH:MM');
   if (!(c.carpool?.crewMin >= 2)) out.push('carpool.crewMin must be 2 or more');
