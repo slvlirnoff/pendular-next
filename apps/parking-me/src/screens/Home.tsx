@@ -5,6 +5,8 @@ import { formatChf, Show, spaceLabel, Tabs, UnreadBadge, useI18n, useRoute } fro
 import { companyConfigOf } from '@pareto/parking';
 import { toAnswer } from '../lib/carpool.js';
 import { useModules } from '../lib/modules.js';
+import { usePanes } from '../lib/layout.js';
+import { rideAsks, requestsWaiting } from '../lib/waiting.js';
 import { clock as hhmm, dayName, holdingText, type CompareResult, type HoldLine } from '../lib/home.js';
 import { fmtDay, sayDay, useAct } from '../lib/ui.js';
 import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
@@ -22,6 +24,7 @@ import { useTripLine } from './DayTrip.js';
  *   #today/days[/<release|book>[/<date>]]   the calendar (was #book)
  */
 export function TodayScreen() {
+  const { t, lang } = useI18n();
   const [, sub, ...rest] = useScreenPath();
   const res = useRoute('GET /api/me/home', { query: { days: 2 } });
   const company = useRoute('GET /api/company', {});
@@ -30,9 +33,56 @@ export function TodayScreen() {
   const [done, setDone] = useState<string | null>(null);
   // What an action did belongs to the day it was done on.
   useEffect(() => setDone(null), [sub]);
+  const panes = usePanes();
   const days = sub === 'days';
-  const dayIx = sub === 'next' ? 1 : 0;
+  const dayIx = sub === 'next' && !panes ? 1 : 0;
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : res.state === 'ok' ? (res.data.days[0]?.date ?? '') : '';
+  const status = done ? (
+    <p role="status" className="pd-card me-ok">
+      {done}
+    </p>
+  ) : null;
+  // A computer: no switch between today, tomorrow and other days; the calendar sits beside the day.
+  if (panes)
+    return (
+      <Show res={res}>
+        {(h) => (
+          <Show res={company}>
+            {(co) => (
+              <>
+                <header className="me-head">
+                  <h1>{h.days[0] ? fmtDay(h.days[0].date, lang, { weekday: 'long', day: 'numeric', month: 'long' }) : t('m.today')}</h1>
+                </header>
+                <div className="me-today-grid">
+                  <div className="me-pane">
+                    {status}
+                    <WaitingForYou h={h} />
+                    <DeskMessageCard />
+                    <TodayBody h={h} co={co} today={today} now={clock.state === 'ok' ? clock.data.now : ''} dayIx={0} pareto={commute.state === 'ok' ? commute.data.pareto : null} onDone={setDone} noHead />
+                    {h.days[1] ? (
+                      <section className="me-stack" aria-labelledby="next-day">
+                        <h2 id="next-day" className="me-h2">
+                          {dayName(h.days[1].date, today) === 'tomorrow' ? t('m.tomorrow') : fmtDay(h.days[1].date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}
+                        </h2>
+                        <DayCard day={h.days[1]} co={co} today={today} onDone={setDone} />
+                      </section>
+                    ) : null}
+                  </div>
+                  <section className="pd-card me-stack me-pane" aria-labelledby="other-days" id="other-days">
+                    <h2 id="other-days" className="me-h2" style={{ marginTop: 0 }}>
+                      {t('m.dk.otherDays')}
+                    </h2>
+                    <ScreenPathProvider path={['book', ...(days ? rest : [])]}>
+                      <Book />
+                    </ScreenPathProvider>
+                  </section>
+                </div>
+              </>
+            )}
+          </Show>
+        )}
+      </Show>
+    );
   return (
     <>
       <DayTabs h={res.state === 'ok' ? res.data : null} today={today} on={days ? 'days' : String(dayIx)} />
@@ -42,11 +92,7 @@ export function TodayScreen() {
         </ScreenPathProvider>
       ) : (
         <>
-          {done ? (
-            <p role="status" className="pd-card me-ok">
-              {done}
-            </p>
-          ) : null}
+          {status}
           <Show res={res}>
             {(h) => (
               <Show res={company}>
@@ -72,7 +118,7 @@ function DayTabs({ h, today, on }: { h: HomeView | null; today: string; on: stri
   return <Tabs items={items} value={on} label={t('m.home.day')} stretch />;
 }
 
-function TodayBody({ h, co, today, now, dayIx, pareto, onDone }: { h: HomeView; co: CompanySetup; today: string; now: string; dayIx: number; pareto: CompareResult | null; onDone(text: string | null): void }) {
+function TodayBody({ h, co, today, now, dayIx, pareto, onDone, noHead }: { h: HomeView; co: CompanySetup; today: string; now: string; dayIx: number; pareto: CompareResult | null; onDone(text: string | null): void; noHead?: boolean }) {
   const { t, lang } = useI18n();
   const shown = h.days[Math.min(dayIx, h.days.length - 1)];
   if (!shown) return <p className="pd-k">{t('m.home.noDays')}</p>;
@@ -81,9 +127,17 @@ function TodayBody({ h, co, today, now, dayIx, pareto, onDone }: { h: HomeView; 
   const day: HomeDay = late ? { ...shown, actions: shown.actions.filter((a) => a !== 'undoRelease') } : shown;
   return (
     <>
-      <header className="me-head">
-        <h1>{fmtDay(day.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
-      </header>
+      {noHead ? null : (
+        <header className="me-head">
+          <h1>{fmtDay(day.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
+        </header>
+      )}
+      {noHead ? null : (
+        <>
+          <WaitingForYou h={h} />
+          <DeskMessageCard />
+        </>
+      )}
       <Employment e={h.employee.employment} today={today} />
       <DayCard day={day} co={co} today={today} onDone={onDone} />
       {/* F6: today's and tomorrow's pool vehicle, with the key box code. */}
@@ -91,7 +145,6 @@ function TodayBody({ h, co, today, now, dayIx, pareto, onDone }: { h: HomeView; 
         <FleetTodayCard key={b.booking.id} b={b} />
       ))}
       <TripLine h={h} day={day} pareto={pareto} />
-      <WaitingOnMe h={h} />
       <News h={h} today={today} />
     </>
   );
@@ -146,37 +199,78 @@ function TripLine({ h, day, pareto }: { h: HomeView; day: HomeDay; pareto: Compa
   );
 }
 
-/** One line per thing that waits on me, each to the place where it is done. */
-function WaitingOnMe({ h }: { h: HomeView }) {
-  const { t } = useI18n();
+/**
+ * "Waiting for you" (10 Dec desktop review): every action that waits on me, one row each with
+ * its button to the place where it is done. The same things make the badges (lib/waiting.ts).
+ */
+function WaitingForYou({ h }: { h: HomeView }) {
+  const { t, l, lang } = useI18n();
   const mods = useModules();
   const inv = useRoute('GET /api/me/carpool-invitations', {});
-  const unread = h.unreadMessages ?? 0;
-  const waiting = h.waitingOnMe?.length ?? 0;
-  const invites = mods.carpool && inv.state === 'ok' ? toAnswer(inv.data).length : 0;
+  const crew = useRoute('GET /api/me/carpool/crew', {});
+  const req = useRoute('GET /api/me/requests', {});
+  const invites = mods.carpool && inv.state === 'ok' ? toAnswer(inv.data) : [];
+  const asks = mods.carpool && crew.state === 'ok' ? rideAsks(crew.data) : [];
+  const reqs = req.state === 'ok' ? requestsWaiting(req.data) : [];
   const claims = mods.travelExpense ? (h.tripsToClaim ?? 0) : 0;
-  if (!unread && !waiting && !invites && !claims) return null;
+  const n = invites.length + asks.length + reqs.length + (claims ? 1 : 0);
+  if (!n) return null;
+  const Row = ({ kind, text, sub, go, button, testId }: { kind: 'carpool' | 'request' | 'claim'; text: string; sub?: string; go: string; button: string; testId?: string }) => (
+    <div className="me-wait-row" data-testid={testId}>
+      <span className="me-wait-kind">{t(`m.dk.kind.${kind}`)}</span>
+      <span className="me-wait-text">
+        <b>{text}</b>
+        {sub ? <span className="pd-k">{sub}</span> : null}
+      </span>
+      <a className="pd-btn" href={go}>
+        {button}
+      </a>
+    </div>
+  );
   return (
-    <section className="pd-card me-lines" aria-label={t('m.today.waiting')}>
-      {unread || waiting ? (
-        <a className="me-line-row" href={to.requests()} data-testid="home-desk">
-          <UnreadBadge n={unread} />
-          <span>{[unread ? t('m.msg.homeUnread', { n: unread }) : null, waiting ? t('m.msg.homeWaiting', { n: waiting }) : null].filter(Boolean).join(' ')}</span>
-          <span className="me-menu-go" aria-hidden="true">›</span>
+    <section className="pd-card me-wait" aria-labelledby="waiting-title">
+      <div className="me-wait-head">
+        <b id="waiting-title">{t('m.dk.waitTitle')}</b>
+        <UnreadBadge n={invites.length + asks.length + reqs.length + claims} label={t('m.dk.waitingN', { n: invites.length + asks.length + reqs.length + claims })} />
+      </div>
+      {invites.map((i) => (
+        <Row key={i.requestId} kind="carpool" text={t('m.dk.invite', { name: i.from.name })} sub={[l(i.offer.name), i.period ? `${fmtDay(i.period.from, lang)} – ${fmtDay(i.period.to, lang)}` : null].filter(Boolean).join(' · ')} go={to.carpool()} button={t('m.dk.answer')} testId="home-invite" />
+      ))}
+      {asks.map((p) => (
+        <Row key={p.displayName} kind="carpool" text={t('m.dk.ask', { name: p.displayName })} sub={t('m.dk.askSub')} go={to.carpool()} button={t('m.dk.answer')} testId="home-ride-ask" />
+      ))}
+      {reqs.map((r) => (
+        <Row key={r.request.id} kind="request" text={r.waitingOn === 'employee' ? t('m.dk.reqAnswer', { offer: l(r.offer.name) }) : t('m.dk.reqUnread', { offer: l(r.offer.name), n: r.unread ?? 0 })} go={to.requests(r.request.id)} button={t('m.dk.open')} testId="home-desk" />
+      ))}
+      {claims ? <Row kind="claim" text={t('m.dk.claims', { n: claims })} go={to.claims()} button={t('m.dk.claim')} testId="home-claims" /> : null}
+    </section>
+  );
+}
+
+/** The desk's latest message outside any request, while unread: on Today, so it is never hidden behind Me. */
+function DeskMessageCard() {
+  const { t, lang } = useI18n();
+  const res = useRoute('GET /api/me/desk-thread', {});
+  if (res.state !== 'ok' || !res.data.unread) return null;
+  const last = [...res.data.messages].reverse().find((m) => m.from === 'desk');
+  if (!last) return null;
+  const when = `${fmtDay(last.at.slice(0, 10), lang)} ${last.at.slice(11, 16)}`;
+  return (
+    <section className="pd-card me-deskmsg" aria-labelledby="deskmsg-title" data-testid="home-desk-message">
+      <div className="me-opt-head">
+        <span className="me-row">
+          <b id="deskmsg-title">{t('m.dk.deskTitle')}</b>
+          <UnreadBadge n={res.data.unread} />
+        </span>
+        <a href={to.messages()}>{t('m.dk.allMessages')} ›</a>
+      </div>
+      <span className="pd-k">{t('m.dk.deskFrom', { when })}</span>
+      <blockquote>{last.body.length > 280 ? `${last.body.slice(0, 280)}…` : last.body}</blockquote>
+      <div className="me-row">
+        <a className="pd-btn" href={to.messages()}>
+          {t('m.dk.reply')}
         </a>
-      ) : null}
-      {invites ? (
-        <a className="me-line-row" href={to.carpool()} data-testid="home-invite">
-          <span>{t('m.today.invites', { n: invites })}</span>
-          <span className="me-menu-go" aria-hidden="true">›</span>
-        </a>
-      ) : null}
-      {claims ? (
-        <a className="me-line-row" href={to.claims()} data-testid="home-claims">
-          <span>{t('m.cl.home', { n: claims })}</span>
-          <span className="me-menu-go" aria-hidden="true">›</span>
-        </a>
-      ) : null}
+      </div>
     </section>
   );
 }

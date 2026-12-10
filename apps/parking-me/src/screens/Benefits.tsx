@@ -11,6 +11,8 @@ import { formatChf, Show, spaceLabel, Tabs, useI18n, useRoute } from '@pareto/pa
 import { mineOf, priceNow, type MineRow } from '../lib/benefits.js';
 import { ScreenPathProvider, to, useScreenPath, type BenefitsView } from '../lib/nav.js';
 import { fmtDay } from '../lib/ui.js';
+import { useWide } from '../lib/layout.js';
+import { requestsWaiting } from '../lib/waiting.js';
 import { Offers } from './Offers.js';
 import { GrantTerms, Requests } from './Requests.js';
 import { Payments } from './Payments.js';
@@ -27,23 +29,28 @@ export function BenefitsScreen() {
   // With nothing held, Benefits opens on what I can ask for.
   const holds = grants.state === 'ok' && today ? mineOf(grants.data, today).length > 0 : true;
   const view: BenefitsView = VIEWS.includes(sub as BenefitsView) ? (sub as BenefitsView) : holds ? 'mine' : 'ask';
-  const unread = requests.state === 'ok' ? requests.data.reduce((a, r) => a + (r.unread ?? 0), 0) : 0;
+  const waiting = requests.state === 'ok' ? requestsWaiting(requests.data).length : 0;
+  // A computer: Ask for is a sidebar item of its own, so Benefits is "My benefits" without it.
+  const wide = useWide();
+  const askAlone = wide && view === 'ask';
   return (
     <>
       <header className="me-head">
-        <h1>{t('m.tab.benefits')}</h1>
+        <h1>{askAlone ? t('m.dk.side.ask') : wide ? t('m.dk.myBenefits') : t('m.tab.benefits')}</h1>
       </header>
-      <Tabs
-        label={t('m.tab.benefits')}
-        value={view}
-        stretch
-        items={[
-          { id: 'mine', label: t('m.ben.mine'), href: to.mine() },
-          { id: 'ask', label: t('m.ben.ask'), href: to.offers() },
-          { id: 'requests', label: t('m.ben.requests'), href: to.requests(), count: unread },
-          { id: 'payments', label: t('m.ben.payments'), href: to.payments() },
-        ]}
-      />
+      {askAlone ? null : (
+        <Tabs
+          label={t('m.tab.benefits')}
+          value={view}
+          stretch={!wide}
+          items={[
+            { id: 'mine', label: t('m.ben.mine'), href: to.mine() },
+            ...(wide ? [] : [{ id: 'ask', label: t('m.ben.ask'), href: to.offers() }]),
+            { id: 'requests', label: t('m.ben.requests'), href: to.requests(), badge: waiting },
+            { id: 'payments', label: t('m.ben.payments'), href: to.payments() },
+          ]}
+        />
+      )}
       {view === 'mine' ? (
         <Mine today={today} />
       ) : view === 'ask' ? (

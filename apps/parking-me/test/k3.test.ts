@@ -56,7 +56,10 @@ describe('K3 matches', () => {
     expect(matchAction(m({}), crew(0))).toBe('full');
     expect(matchAction(m({}), null)).toBe('askPermitFirst');
     expect(matchAction(m({ state: 'invited' }), crew(1))).toBe('invited');
-    expect(matchAction(m({ role: 'driver' }), null)).toBe('waitForDriver');
+    // 10 Dec "Ask to ride": a passenger asks a driver on their way, unless already in a crew.
+    expect(matchAction(m({ role: 'driver' }), null)).toBe('askRide');
+    expect(matchAction(m({ role: 'driver', state: 'asked' }), null)).toBe('asked');
+    expect(matchAction(m({ role: 'driver' }), crew(0, 'passenger'))).toBe('waitForDriver');
   });
   it('lists good fits first, then the smaller detour', () => {
     expect(sortMatches([m({ matchId: 'a', detourMin: 1 }), m({ matchId: 'b', fit: 'good', detourMin: 5 }), m({ matchId: 'c', fit: 'good', detourMin: 2 })]).map((x) => x.matchId)).toEqual(['c', 'b', 'a']);

@@ -190,5 +190,44 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       expect((await call('POST', `/api/me/requests/${r.id}/remind-carpool`, DRIVER, {})).status).toBe(429);
       expect((await call('POST', `/api/me/requests/${r.id}/remind-carpool`, NINA, {})).status).toBe(404);
     });
+
+    it('a passenger asks a driver on their way; the driver takes them along or declines (10 Dec, Ask to ride)', async () => {
+      const call = make();
+      expect((await call('PUT', '/api/me/carpool/profile', DRIVER, profile('driver'))).status).toBe(200);
+      for (const p of [NINA, SOPHIE, RYAN]) expect((await call('PUT', '/api/me/carpool/profile', p, profile('passenger'))).status).toBe(200);
+      // Two colleagues on the driver's way, in no crew.
+      const mine = (await call<CarpoolMatch[]>('GET', '/api/me/carpool/matches', DRIVER)).body.filter((m) => m.role === 'passenger');
+      const crewed = new Set((fx.seed.crews ?? []).flatMap((c) => [c.driverId, ...c.passengers.map((p) => p.employeeId)]));
+      // Names can repeat: the one who sees the driver back is the colleague.
+      const riders: string[] = [];
+      for (const m of mine)
+        for (const e of fx.employees.employees.filter((x) => nameOf(x.id).short === m.displayName && !crewed.has(x.id) && x.siteId === fx.employees.employees.find((d) => d.id === DRIVER)!.siteId)) {
+          const back = (await call<CarpoolMatch[]>('GET', '/api/me/carpool/matches', e.id)).body;
+          if (back.some((x) => x.role === 'driver' && x.displayName === nameOf(DRIVER).short) && !riders.includes(e.id)) riders.push(e.id);
+        }
+      expect(riders.length).toBeGreaterThanOrEqual(2);
+      const [A, B] = riders as [string, string];
+      const driverMatch = async (who: string) => (await call<CarpoolMatch[]>('GET', '/api/me/carpool/matches', who)).body.find((m) => m.role === 'driver' && m.displayName === nameOf(DRIVER).short)!;
+      // No crew yet: the driver must ask for the carpool permit first.
+      expect((await call('POST', '/api/me/carpool/ask', A, { matchId: (await driverMatch(A)).matchId })).status).toBe(409);
+      const r = await driverWithPermit(call);
+      // A asks: they see "asked", the driver sees them asking, as first name and initial.
+      expect((await call('POST', '/api/me/carpool/ask', A, { matchId: (await driverMatch(A)).matchId })).status).toBe(200);
+      expect((await driverMatch(A)).state).toBe('asked');
+      expect((await call('POST', '/api/me/carpool/ask', A, { matchId: (await driverMatch(A)).matchId })).status).toBe(409);
+      let crew = (await call<MyCrew>('GET', '/api/me/carpool/crew', DRIVER)).body;
+      expect(crew.passengers).toEqual([expect.objectContaining({ displayName: nameOf(A).short, state: 'asked' })]);
+      expect(crew.passengers[0]!.name).toBeUndefined();
+      // Only the driver answers; taking them along is a confirmed invitation: the permit is granted.
+      expect((await call('POST', '/api/me/carpool/crew/answer', A, { passengerDisplayName: nameOf(A).short, answer: 'accepted' })).status).toBe(409);
+      crew = (await call<MyCrew>('POST', '/api/me/carpool/crew/answer', DRIVER, { passengerDisplayName: nameOf(A).short, answer: 'accepted' })).body;
+      expect(crew.passengers).toEqual([expect.objectContaining({ name: nameOf(A).full, state: 'confirmed' })]);
+      const after = (await call<{ request: ParkingRequest }[]>('GET', '/api/me/requests', DRIVER)).body.find((x) => x.request.id === r.id)!;
+      expect(after.request.status).toBe('granted');
+      // B asks too; the driver declines: the crew stays as it was.
+      expect((await call('POST', '/api/me/carpool/ask', B, { matchId: (await driverMatch(B)).matchId })).status).toBe(200);
+      crew = (await call<MyCrew>('POST', '/api/me/carpool/crew/answer', DRIVER, { passengerDisplayName: nameOf(B).short, answer: 'declined' })).body;
+      expect(crew.passengers.map((p) => p.state)).toEqual(['confirmed']);
+    });
   });
 }
