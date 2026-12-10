@@ -141,3 +141,4 @@ export {
   type Seg,
   type SlotRef,
 } from './engine/slots.js';
+export { GRANT_WORDS, applyGrantAction, conditionMessage, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantPreviewOf, grantText, grantedChange, lastDayOf, pickSpace, plateOn, poolFor, suspendedDays, suspendedOn, suspensionOn, termsEffects, termsProblem, termsSentence, whereText, withTerms, type ActionEnv, type ActionOutcome, type TermsEnv } from './engine/grantActions.js';

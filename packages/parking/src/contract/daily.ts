@@ -658,11 +658,6 @@ export const PENDING_GETS = {
   'GET /api/desk/people/:id/statement': (c: PendingCtx): Statement => ({ employeeId: c.employee!.id, year: Number(c.query.get('year') ?? c.today.slice(0, 4)), months: [], totals: { receivedChf: 0, paidChf: 0, netChf: 0 } }),
   'GET /api/desk/people/:id/thread': (c: PendingCtx): DeskThread => ({ employeeId: c.employee!.id, messages: [], waitingOn: null, unread: 0 }),
   'GET /api/desk/contacts': (): Contact[] => [],
-  'GET /api/grants/:id': (c: PendingCtx): GrantDetail => {
-    const g = c.grant!;
-    const e = c.employee!;
-    return { grant: g, offer: { id: g.offerId, name: { fr: g.offerId, en: g.offerId } }, employee: whoOf(e), actions: [] };
-  },
   'GET /api/me/notifications': (): NotificationList => ({ items: [], unread: 0 }),
   'GET /api/me/settings': (c: PendingCtx): MySettings => ({ email: c.employee!.notify?.email ?? 'each', language: c.employee!.language }),
   'GET /api/desk/outbox': (): OutboxEmail[] => [],
@@ -696,7 +691,6 @@ export const PENDING_GET_NEEDS: Record<PendingGetKey, { who: 'desk' | 'employee'
   'GET /api/desk/people/:id/statement': { who: 'desk', employee: 'param' },
   'GET /api/desk/people/:id/thread': { who: 'desk', employee: 'param' },
   'GET /api/desk/contacts': { who: 'desk' },
-  'GET /api/grants/:id': { who: 'desk', grant: true },
   'GET /api/me/notifications': { who: 'employee', employee: 'caller' },
   'GET /api/me/settings': { who: 'employee', employee: 'caller' },
   'GET /api/desk/outbox': { who: 'desk' },

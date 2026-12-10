@@ -9,6 +9,7 @@ import { priceOf, slotFor, slotWithin, weightOf } from './slots.js';
 import type { ProcessContext } from './context.js';
 import { daysInMonth, firstOfMonth, lastOfMonth, monthOf, overlapDays } from './dates.js';
 import { fmtChf } from '../format.js';
+import { suspendedDays } from './grantActions.js';
 
 const SUBSIDY_KIND: Partial<Record<OfferType, LedgerKind>> = {
   ptSubsidy: 'ptSubsidy',
@@ -34,7 +35,9 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
 
   for (const g of ctx.grants) {
     const end = g.endedOn ?? g.to;
-    const n = overlapDays(g.from, end, first, last);
+    // P3: suspended days (a long leave) pay no fee and get no subsidy.
+    const off = suspendedDays(g, first < g.from ? g.from : first, last > end ? end : last);
+    const n = Math.max(0, overlapDays(g.from, end, first, last) - off);
     // T7: the unit and subsidy of the version the grant was made under.
     const offer = offers.has(g.offerId) ? offerFor(ctx, { offerId: g.offerId, offerVersion: versionOf(g) }) : undefined;
     if (isPermit(g)) {
@@ -42,7 +45,7 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
       // priceChf is per unit of the offer's price: a yearly price is paid in twelfths.
       const monthly = offer?.price?.unit === 'year' ? g.priceChf / 12 : g.priceChf;
       const amount = chf((monthly * n) / days);
-      if (amount !== 0) lines.push({ month, kind: 'permitFee', chf: amount, employeeId: g.employeeId, costCentre: cc(g.employeeId), ref: g.id, basis: n === days ? 'month' : `${n}/${days} days` });
+      if (amount !== 0) lines.push({ month, kind: 'permitFee', chf: amount, employeeId: g.employeeId, costCentre: cc(g.employeeId), ref: g.id, basis: n === days ? 'month' : `${n}/${days} days${off ? `, ${off} suspended` : ''}` });
       continue;
     }
     const kind = offer ? SUBSIDY_KIND[offer.type] : g.kind === 'budget' ? 'mobilityBudget' : undefined;
@@ -60,7 +63,7 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
       amount = (monthly * n) / days;
       basis = per === 'year' ? `${fmtChf(g.subsidyChf)} a year` : `${fmtChf(g.subsidyChf)} a month`;
       // T13: a leaver's (or joiner's) part month says how many days it pays.
-      if (n < days) basis += `, ${n}/${days} days`;
+      if (n < days) basis += `, ${n}/${days} days${off ? `, ${off} suspended` : ''}`;
     }
     lines.push({ month, kind, chf: -chf(amount), employeeId: g.employeeId, costCentre: cc(g.employeeId), ref: g.id, basis });
   }

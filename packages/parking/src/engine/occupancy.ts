@@ -11,6 +11,7 @@
  */
 import type { Booking, Grant, IsoDate, OccupancyCell, SpacePool } from '../types.js';
 import { activeOn, isPermit } from './common.js';
+import { suspendedOn } from './grantActions.js';
 import type { ProcessContext } from './context.js';
 import { eachDate } from './dates.js';
 import { bump as add, type Counts, coverOn, dayBefore, gridFor, leastOf, mayTouch, type Seg, type SlotRef, segsOf, slotFor } from './slots.js';
@@ -91,6 +92,12 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
     for (const g of permits) {
       if (!activeOn(g, date)) continue;
       const pool = permitPool(g);
+      // P3: a suspended permit is not at the gate; its space counts as released into the occasional pool.
+      if (suspendedOn(g, date)) {
+        bumpIn(released, pool, grid.segs);
+        if (receiver && receiver.id !== pool) bumpIn(movedIn, receiver.id, grid.segs);
+        continue;
+      }
       const m = held.get(pool) ?? new Map<Seg, Set<string>>();
       for (const p of grid.segs) {
         if (releasedGrantSegs.get(g.id)?.has(p)) continue;

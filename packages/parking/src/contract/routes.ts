@@ -569,8 +569,6 @@ export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   'POST /api/desk/people/:id/requests': 'P2',
   'POST /api/desk/people/:id/bookings': 'P2',
   'POST /api/desk/people/:id/releases': 'P2',
-  'GET /api/grants/:id': 'P3',
-  'POST /api/grants/:id/actions': 'P3',
   'POST /api/desk/remind': 'P4',
   'GET /api/me/notifications': 'P5',
   'POST /api/me/notifications/read': 'P5',

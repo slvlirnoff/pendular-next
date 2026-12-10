@@ -31,6 +31,7 @@ import type { CommuteSource, Geocoder } from './sources.js';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
 import { lastDayHeld } from '@pareto/parking';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
+import { settleConditions } from './routes/grants.js';
 
 export class HttpError extends Error {
   constructor(
@@ -586,6 +587,8 @@ export class Service {
       else this.runRound(r);
       ran.push(r.id);
     }
+    // P3: conditions whose end date came without the document end their grant.
+    settleConditions(this);
     this.ensureDailyRounds();
     return ran;
   }

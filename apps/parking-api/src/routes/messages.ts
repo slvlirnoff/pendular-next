@@ -3,11 +3,13 @@
  * a document or offers a space; the employee answers, sends documents, accepts or declines.
  * The rules are in `@pareto/parking/contract` (messages.ts), shared with the fixture API.
  */
-import { actionRefusal, acceptedSentence, answeredByDesk, messageSummary, answerEvent, answerProblem, markRead, messageEvent, messageProblem, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from '@pareto/parking/contract';
+import { actionRefusal, acceptedSentence, moveOfProposal, answeredByDesk, messageSummary, answerEvent, answerProblem, markRead, messageEvent, messageProblem, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from '@pareto/parking/contract';
 import type { InboxReason, ParkingRequest, RequestMessage } from '@pareto/parking/types';
 import { HttpError, badRequest, conflict, notFound, type Service, type Who } from '../service.js';
 import { proofsFrom } from './files.js';
 import { decideOne } from './desk.js';
+import { runGrantAction } from './grants.js';
+import { isPermitGrant } from '../service.js';
 import type { Handlers } from './router.js';
 
 const sideOf = (who: Who): MessageSide => (who.kind === 'desk' ? 'desk' : 'employee');
@@ -84,14 +86,26 @@ export const messageRoutes: Handlers = {
     const r = ownRequest(svc, who, params.id);
     const e = svc.employeeOf(who);
     const m = svc.db.get('messages', params.mid);
-    const problem = answerProblem(r, m, body?.answer);
+    // P3: a granted request holding a space can take an offered car park as a move.
+    const held = r.status === 'granted' ? svc.grantsOf(r.employeeId).find((g) => g.requestId === r.id && isPermitGrant(g) && (g.endedOn ?? g.to) >= svc.today()) : undefined;
+    const problem = answerProblem(r, m, body?.answer, !!held);
     if (problem === 'noMessage') notFound(`message ${params.mid}`);
     if (problem === 'badAnswer' || problem === 'notAnOffer') badRequest(problem === 'badAnswer' ? 'answer is accepted or declined' : 'Only an offered space is answered');
     if (problem) conflict(problem, { alreadyAnswered: 'This offer is already answered', alreadyGranted: 'The request is already granted', requestClosed: 'The request is closed' }[problem] ?? problem);
     const answered: RequestMessage = { ...m!, answer: body.answer, answeredAt: svc.now, readAt: m!.readAt ?? svc.now };
     svc.db.put('messages', answered);
     const withLine: ParkingRequest = { ...r, history: [...r.history, answerEvent(answered, e.id, svc.now)] };
-    if (body.answer === 'accepted') {
+    if (body.answer === 'accepted' && held) {
+      svc.db.put('requests', withLine);
+      const move = moveOfProposal(answered.proposal!, svc.today());
+      try {
+        runGrantAction(svc, held, move, m!.by);
+      } catch (e) {
+        if (e instanceof HttpError) conflict('cannotMove', e.message);
+        throw e;
+      }
+      deskDecided(svc, r.id);
+    } else if (body.answer === 'accepted') {
       // The desk user who offered it grants it, as their own Grant on the proposed car park, days or
       // period (the fixture API does the same through its decide).
       const p = answered.proposal!;

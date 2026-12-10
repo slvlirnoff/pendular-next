@@ -20,6 +20,8 @@ import { ProofViewer } from '../components/ProofViewer.js';
 import { PtConnections } from '../components/PtConnections.js';
 import { DeskMessages } from '../components/DeskMessages.js';
 import { fmtRatio } from '@pareto/parking';
+import { GrantTermsForm } from '../components/GrantTerms.js';
+import { GrantActions } from '../components/GrantActions.js';
 
 const MODES: CommuteMode[] = ['car', 'pt', 'parkRail', 'ebike', 'bike', 'walk'];
 
@@ -159,6 +161,10 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
         <div style={{ flex: '2 1 460px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
           {r.crewId || d.offer.type === 'carpool' ? <CrewOfPerson employeeId={e.id} /> : null}
           {cardOrder(reason0).map((c) => cards[c])}
+          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="holds">
+            <h2 id="holds">{t('d.p3.holds', { name: e.firstName })}</h2>
+            {d.holdings.length ? d.holdings.map((g) => <GrantActions key={g.id} grantId={g.id} firstName={e.firstName} />) : <span className="pd-k">{t('d.p3.holdsNone')}</span>}
+          </section>
         </div>
       </div>
     </>
@@ -601,7 +607,10 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   /** Appeal decisions wait for a second click (R5, A1-09): what the employee reads and what follows. */
   type Extra = { days?: string[]; location?: LatLon; address?: AddressText };
   const [confirming, setConfirming] = useState<{ a: DeskAction; extra: Extra } | null>(null);
-  const ask = (a: DeskAction, extra: Extra = {}) => (needsConfirm(a) ? setConfirming({ a, extra }) : decide(a, extra));
+  // P3: a grant over a period opens the terms form (car park, space, dates, review, condition, preview).
+  const [terms, setTerms] = useState(false);
+  const withTerms = !r.dates?.length && d.offer.type !== 'carpool';
+  const ask = (a: DeskAction, extra: Extra = {}) => (a === 'grant' && withTerms ? (setConfirming(null), setTerms(true)) : needsConfirm(a) ? setConfirming({ a, extra }) : decide(a, extra));
   const decide = async (decision: DeskAction, extra: Extra = {}) => {
     setConfirming(null);
     const res = await run('POST /api/desk/decide', { body: { requestIds: [r.id], decision, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(decision === 'askDocument' ? { document: doc } : {}), ...extra } });
@@ -618,7 +627,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
         <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           {a === 'askDocument' ? <DocSelect value={doc} onChange={setDoc} disabled={readOnly} /> : null}
           <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={roWhy ?? (blocked ? t('d.request.needReason') : undefined)} onClick={() => void ask(a, extra)}>
-            {a === 'grant' && carParkName ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
+            {a === 'grant' && withTerms ? t('d.p3.terms') : a === 'grant' && carParkName ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
           </button>
         </span>
         {hint ? (
@@ -761,6 +770,18 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
         </div>
       </details>
 
+      {terms ? (
+        <GrantTermsForm
+          d={d}
+          reason={reason}
+          onBack={() => setTerms(false)}
+          onSaved={(lines) => {
+            setTerms(false);
+            setReason('');
+            onSaved(lines);
+          }}
+        />
+      ) : null}
       {confirming ? (
         <div className="dk-note" role="alertdialog" aria-labelledby="confirm-q" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderLeft: '4px solid var(--accent)' }}>
           <b id="confirm-q">{t(`d.confirm.${confirming.a}`, { name: d.employee.firstName })}</b>
