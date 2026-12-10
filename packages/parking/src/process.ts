@@ -168,3 +168,4 @@ export {
   type CloseProblem,
   type PayrollInputs,
 } from './engine/payroll.js';
+export { DAY_GRANT_KINDS, endGrant, grantStateOn, isPeriodGrant, requestGrantId, settleAll, settleRequest, type SettleInput, type Settled } from './engine/grantModel.js';

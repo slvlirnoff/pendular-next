@@ -138,6 +138,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       svc.db.begin();
       try {
         writes();
+        svc.settleGrants();
         if (svc.db.hasChanges()) await store.apply(svc.db.pendingChanges());
         svc.db.commit();
       } catch (err) {
@@ -196,6 +197,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           if (write) {
             // P5: news and e-mails for what this write decided, campaign steps due, digests.
             afterWrite(svc, who);
+            // Grant model: the requests and bookings this write changed get their grants.
+            svc.settleGrants();
             if (svc.db.hasChanges()) await store.apply(svc.db.pendingChanges());
             svc.db.commit();
             // An upload queued addresses: the background jobs start once it is saved.

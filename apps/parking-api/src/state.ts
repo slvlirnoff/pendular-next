@@ -301,6 +301,11 @@ export class Db {
     this.version++;
   }
 
+  /** Ids written (put or removed) in a collection since the last commit. */
+  changedIds(coll: CollectionName): string[] {
+    return [...this.dirty.values()].filter((d) => d.coll === coll).map((d) => d.id);
+  }
+
   /** Notes a write, keeping the value from before the first write since the last commit. */
   private mark(coll: CollectionName, id: string, removed: boolean) {
     const key = `${coll}\u0000${id}`;

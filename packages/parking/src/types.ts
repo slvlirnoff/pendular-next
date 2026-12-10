@@ -890,6 +890,8 @@ export interface ParkingRequest {
   suspension?: { grantId: GrantId; from: IsoDate; to: IsoDate; reason: string };
   /** D0 (P2): the desk made it for the person (from a call, an e-mail, at the desk). Skips the person's quota. */
   madeBy?: MadeByDesk;
+  /** Grant model: the grants this request gave, oldest first (a move adds the next segment). Empty until granted. */
+  grantIds?: GrantId[];
   /** X0 (T18): who has to answer next in the request's messages. Absent or null = nobody. */
   waitingOn?: 'desk' | 'employee' | null;
   /**
@@ -951,7 +953,24 @@ export interface QuotaIncrease {
   grantedPerMonth?: number;
 }
 
-export type GrantKind = 'permit' | 'booking' | 'subsidy' | 'budget' | 'carpoolPermit';
+/**
+ * What a granted request gives (grant model, Cyprien 10 Dec 2026): every granted request has one grant.
+ * 'days': occasional and motorbike days, its bookings are the days; 'visitor': a host's visitor days;
+ * 'quota': more days a month for a period (a granted quota increase).
+ */
+export type GrantKind = 'permit' | 'subsidy' | 'budget' | 'carpoolPermit' | 'days' | 'visitor' | 'quota';
+
+/** How a grant is on a day (computed from its dates, end and suspensions: `grantStateOn`). */
+export type GrantState = 'starting' | 'active' | 'suspended' | 'ended';
+
+/**
+ * Why a grant ended before its last day (stored with `endedOn`). A grant that ran to `to` has none.
+ * returned: the person gave it back (request cancelled); switched: replaced by another benefit of its
+ * group (or a carpool permit); withdrawn: ended by the desk; leaver: last working day; moved: the
+ * space changed (a new grant follows, `replacedBy`); crewEnded: the carpool crew ended;
+ * conditionUnmet: a condition was not met by its date; daysCancelled: every day of a days grant was cancelled.
+ */
+export type GrantEndReason = 'returned' | 'switched' | 'withdrawn' | 'leaver' | 'moved' | 'crewEnded' | 'conditionUnmet' | 'daysCancelled';
 
 export interface Grant {
   id: GrantId;
@@ -1001,6 +1020,17 @@ export interface Grant {
   plate?: string;
   /** D0 (P2, P3): granted by the desk outside a round or the inbox (from a contact). */
   madeBy?: MadeByDesk;
+  /** Grant model: why it ended before `to` (with `endedOn`), and when it was recorded. */
+  endReason?: GrantEndReason;
+  endedAt?: IsoDateTime;
+  /** Grant model: the grant that carries on from this one (a move to another space). */
+  replacedBy?: GrantId;
+  /** Grant model, kinds 'days' and 'visitor': the granted days, sorted (each is a booking with this `grantId`). */
+  dates?: IsoDate[];
+  /** Grant model, kind 'visitor': the visitor's name. */
+  visitor?: string;
+  /** Grant model, kind 'quota': the monthly days granted for the period, and for which offer or shared quota. */
+  quota?: { perMonth: number; offerId?: OfferId; groupId?: QuotaGroupId };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1203,6 +1233,8 @@ export interface Booking {
   offerVersion?: number;
   /** D0 (P2): booked by the desk for the person (or their visitor). */
   madeBy?: MadeByDesk;
+  /** Grant model: the days or visitor grant this granted day belongs to. */
+  grantId?: GrantId;
 }
 
 /**

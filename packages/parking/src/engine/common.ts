@@ -140,9 +140,9 @@ export function decide(
   };
 }
 
-/** A grant still running on a date. */
+/** A grant still running on a date (a days or visitor grant: one of its days). */
 export function activeOn(g: Grant, d: IsoDate): boolean {
-  return g.from <= d && d <= (g.endedOn ?? g.to);
+  return g.from <= d && d <= (g.endedOn ?? g.to) && (!g.dates || g.dates.includes(d));
 }
 
 /** A grant that holds a space: a permit, or a carpool driver's permit (a passenger's grant holds none). */
@@ -249,7 +249,7 @@ export function giveUp(employeeId: string, offer: Offer, from: IsoDate, to: IsoD
   const end = addDays(from, -1);
   return exclusivityConflicts(offer, groups, mine, [], { from, to }, ctx.offers)
     .filter((c) => c.grantId)
-    .map((c) => ({ ...mine.find((g) => g.id === c.grantId)!, endedOn: end }));
+    .map((c) => ({ ...mine.find((g) => g.id === c.grantId)!, endedOn: end, endReason: 'switched' as const }));
 }
 
 /** "Not in the same month" conflicts with what the person holds, with their sentences. */

@@ -494,6 +494,19 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`,
 `POST /api/desk/people/:id/address`.
 
+**Grant model (Cyprien 10 Dec 2026).** Every granted request has a grant, and `ParkingRequest.grantIds`
+lists them (oldest first; a move adds the next segment). Permits, carpool permits, subsidies and budgets are
+made as before. New kinds: `days` (occasional and motorbike days: one grant per request, `dates` = its granted
+days, each booking carries `grantId`; the gate list and occupancy still read the bookings), `visitor` (a host's
+visitor days, `visitor` = the name) and `quota` (a granted quota increase: `quota.perMonth` for the period).
+The kind `booking` is gone. An early end stores `endReason` (returned, switched, withdrawn, leaver, moved,
+crewEnded, conditionUnmet, daysCancelled), `endedAt`, and for a move `replacedBy`. The state on a day
+(starting, active, suspended, ended) is `grantStateOn(g, day)`, computed, never stored, so it cannot go stale.
+`settleRequest` (engine/grantModel.ts) keeps this in line: the API runs it on the requests, bookings and grants
+each write changed, the mock after every write, the seed on everything. `isPeriodGrant` = what "held" meant
+before (permit, carpool permit, subsidy, budget). Not yet: the seed's Jan–Nov day history and visitor bookings
+have no request, so no grant; mock mode books app days without a request.
+
 **Desk note (Cyprien 10 Dec 2026).** One internal working note per person, request or grant
 (`DeskNote`, `DeskNoteKind`; rules in `contract/deskNotes.ts`). `GET /api/desk/notes/:kind/:id`
 (kind `person`, `request`, `grant`) answers `{ note }` (null when none), `PUT /api/desk/notes/:kind/:id`
