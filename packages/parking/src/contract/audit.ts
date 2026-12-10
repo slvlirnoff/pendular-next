@@ -1023,6 +1023,11 @@ export function reasonRequired(route: RouteKey, body: unknown, ctx: { settingsOp
 /** Q11: opening a health proof with no open request on the person needs a reason. */
 export const fileReasonRequired = (sensitive: AuditSensitive[], openRequest: boolean): boolean => sensitive.includes('health') && !openRequest;
 
+/** A5 (Q11): does the desk still work on something of this person (a request to decide, a waitlist place, an appeal)? */
+export function hasOpenRequest(requests: readonly { employeeId: string; status: string; appeal?: { outcome?: string } }[], employeeId: string): boolean {
+  return requests.some((r) => r.employeeId === employeeId && (['submitted', 'needsCheck', 'waitlisted'].includes(r.status) || (!!r.appeal && !r.appeal.outcome)));
+}
+
 /** Q12: alert rules, all on by default, sent to the auditors (dashboard and e-mail). */
 export type AuditAlertRule = 'bulkViewing' | 'offHoursExport' | 'ownFile' | 'roleChange' | 'configDuringRound' | 'failedSignIns' | 'chainCheck';
 

@@ -111,3 +111,27 @@ describe('audit A5: alerts', () => {
     expect((await m.handle({ method: 'POST', url: `/api/audit/alerts/${late.id}/close`, headers: h, body: {} })).status).toBe(409);
   });
 });
+
+describe('audit A5: health proof reason (Q11)', () => {
+  it('a proof of a person with no open request needs a reason, kept in the log', async () => {
+    const api = await openApp(fx);
+    const call = client(api);
+    const send = (url: string, headers: Record<string, string> = {}) => api.app.request(url, { headers: { 'X-Demo-User': 'desk-mobility', ...headers } });
+    const open = new Set(['submitted', 'needsCheck', 'waitlisted']);
+    const withProof = fx.seed.requests.filter((r) => r.proofs.length);
+    const quiet = withProof.find((r) => !fx.seed.requests.some((x) => x.employeeId === r.employeeId && (open.has(x.status) || (x.appeal && !x.appeal.outcome))))!;
+    const busy = withProof.find((r) => open.has(r.status))!;
+    const url = (id: string) => call('GET', `/api/requests/${id}`, 'desk-mobility').then((x) => x.body.request.proofs[0].fileUrl as string);
+    expect((await send(await url(busy.id))).status).toBe(200);
+    const q = await url(quiet.id);
+    const no = await send(q);
+    expect(no.status).toBe(400);
+    expect((await no.json()).error).toBe('reasonRequired');
+    expect((await send(q, { 'X-Audit-Reason': encodeURIComponent('Contrôle annuel') })).status).toBe(200);
+    expect((await send(`${q}?reason=Spot%20check`)).status).toBe(200);
+    // The owner opens their own file freely.
+    expect((await api.app.request(q, { headers: { 'X-Demo-User': quiet.employeeId } })).status).toBe(200);
+    const saved = (api.store.audit as unknown as { saved: AuditEvent[] }).saved.filter((l) => l.action === 'file.open');
+    expect(saved.map((l) => l.why?.reason).filter(Boolean)).toEqual(['Contrôle annuel', 'Spot check']);
+  });
+});

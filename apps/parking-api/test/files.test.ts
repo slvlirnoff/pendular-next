@@ -111,7 +111,10 @@ describe('sample files for the seeded proofs', () => {
       for (const p of [...r.proofs, ...(r.appeal?.proofs ?? [])]) {
         expect(p.fileUrl, p.id).toMatch(/^\/api\/files\/S-/);
         expect(p.fileName).toMatch(/\.pdf$/);
-        const res = await send('GET', p.fileUrl, DESK);
+        // A5 (Q11): a person with no open request: the desk says why first.
+        const first = await send('GET', p.fileUrl, DESK);
+        const res = first.status === 400 ? await send('GET', `${p.fileUrl}?reason=check`, DESK) : first;
+        if (first.status === 400) expect((await first.json()).error).toBe('reasonRequired');
         expect(res.status).toBe(200);
         const text = new TextDecoder('latin1').decode(await res.arrayBuffer());
         expect(text.startsWith('%PDF-1.4')).toBe(true);

@@ -9,11 +9,12 @@
  */
 import { useEffect, useState } from 'react';
 import type { Offer, ParkingRequest, Proof, ProofItem } from '@pareto/parking';
-import { DEMO_USER_HEADER, type ProofFactsBody } from '@pareto/parking/contract';
+import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type ProofFactsBody } from '@pareto/parking/contract';
 import { HAS_AMOUNT, payableFor, type Payable } from '@pareto/parking/proofs';
 import { formatChf, useApi, useI18n, DateField } from '@pareto/parking-ui';
 import type { Lang } from '@pareto/parking';
 import { useAction } from '../lib/data.js';
+import { useAskReason } from './ReasonPrompt.js';
 import { fmtDate } from '../lib/format.js';
 
 /** Items the desk can pick, per document kind. */
@@ -66,19 +67,28 @@ export function payLine(p: Payable, amount: number, lang: Lang, t: (k: string, v
   return parts.join(' · ');
 }
 
-type Loaded = { state: 'none' } | { state: 'loading' } | { state: 'ok'; url: string; type: string } | { state: 'error'; message: string };
+type Loaded = { state: 'none' } | { state: 'loading' } | { state: 'ok'; url: string; type: string } | { state: 'error'; message: string } | { state: 'reason'; give(reason: string): void };
 
-/** The file as a blob: URL the page may show and open; fetched with the demo user's header. */
-function useFile(fileUrl: string | undefined): Loaded {
+/**
+ * The file as a blob: URL the page may show and open; fetched with the demo user's header.
+ * A5 (Q11): a proof of a person with no open request needs a reason (asked, then sent with it).
+ */
+export function useFile(fileUrl: string | undefined): Loaded {
   const { user } = useApi();
   const [res, setRes] = useState<Loaded>({ state: fileUrl ? 'loading' : 'none' });
+  const [reason, setReason] = useState<string | null>(null);
   useEffect(() => {
     if (!fileUrl) return setRes({ state: 'none' });
     let live = true;
     let made: string | null = null;
     setRes({ state: 'loading' });
     (async () => {
-      const r = await fetch(fileUrl, fileUrl.startsWith('data:') ? {} : { headers: { [DEMO_USER_HEADER]: user } });
+      const headers: Record<string, string> = { [DEMO_USER_HEADER]: user, ...(reason ? { [AUDIT_REASON_HEADER]: encodeURIComponent(reason) } : {}) };
+      const r = await fetch(fileUrl, fileUrl.startsWith('data:') ? {} : { headers });
+      if (r.status === 400 && ((await r.clone().json().catch(() => null)) as { error?: string } | null)?.error === 'reasonRequired') {
+        if (live) setRes({ state: 'reason', give: setReason });
+        return;
+      }
       if (!r.ok) throw new Error(`${r.status}`);
       const blob = await r.blob();
       made = URL.createObjectURL(blob);
@@ -88,7 +98,7 @@ function useFile(fileUrl: string | undefined): Loaded {
       live = false;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [fileUrl, user]);
+  }, [fileUrl, user, reason]);
   return res;
 }
 
@@ -113,6 +123,7 @@ export function ProofViewer({ request, offer, readOnly, factsApart }: { request:
 function ProofCard({ requestId, proof: p, fromAppeal, offer, readOnly, factsApart }: { requestId: string; proof: Proof; fromAppeal: boolean; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly: boolean; factsApart: boolean }) {
   const { t, lang } = useI18n();
   const file = useFile(p.fileUrl);
+  const ask = useAskReason();
   const [open, setOpen] = useState(true);
   return (
     <article className="dk-proof">
@@ -146,6 +157,10 @@ function ProofCard({ requestId, proof: p, fromAppeal, offer, readOnly, factsApar
                 {open ? t('d.proof.hide') : t('d.proof.show')}
               </button>
             </>
+          ) : file.state === 'reason' ? (
+            <button type="button" className="pd-btn" onClick={() => void ask().then((r) => r && file.give(r))} data-testid="proof-open-reason">
+              {t('d.proof.openReason')}
+            </button>
           ) : null}
         </span>
       </header>
@@ -162,6 +177,7 @@ function Preview({ file, name }: { file: Loaded; name: string }) {
   const { t } = useI18n();
   if (file.state === 'none') return <p className="dk-proof-empty">{t('d.proof.nameOnly')}</p>;
   if (file.state === 'loading') return <p className="dk-proof-empty">{t('c.loading')}</p>;
+  if (file.state === 'reason') return <p className="dk-proof-empty">{t('d.proof.reasonNeeded')}</p>;
   if (file.state === 'error') return <p className="dk-proof-empty pd-error">{t('d.proof.failed', { status: file.message })}</p>;
   if (file.type.startsWith('image/')) return <img className="dk-proof-frame" src={file.url} alt={name} />;
   return <iframe className="dk-proof-frame" src={file.url} title={name} />;

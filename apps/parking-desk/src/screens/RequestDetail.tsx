@@ -1,9 +1,10 @@
+import { useAskReason } from '../components/ReasonPrompt.js';
 import { CrewOfPerson } from '../components/CrewCard.js';
 import { AuditTrail } from '../components/AuditTrail.js';
 import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
-import { contactOf } from '@pareto/parking/contract';
+import { AUDIT_REASON_HEADER, contactOf } from '@pareto/parking/contract';
 import { assignmentParts } from '../lib/spaces.js';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { DeskAction, DocumentKind, Employee, LatLon, Localized, Proof, Site } from '@pareto/parking';
 import { addressOfLabel, isPermitOffer, type AddressText, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
@@ -277,11 +278,30 @@ function ProofList({ proofs }: { proofs: Proof[] }) {
   const { user } = useApi();
   // A plain link sends no X-Demo-User header: the API takes the demo user from ?as= (T11).
   const link = (u: string) => (u.startsWith('/api/') ? `${u}?as=${encodeURIComponent(user)}` : u);
+  const ask = useAskReason();
+  // A5 (Q11): a proof of a person with no open request needs a reason; asked, then the file opens with it.
+  const openWithReason = (e: MouseEvent, url: string) => {
+    if (!url.startsWith('/api/')) return;
+    e.preventDefault();
+    const w = window.open('', '_blank');
+    const show = async (r: Response) => {
+      if (!r.ok) return w?.close();
+      if (w) w.location.href = URL.createObjectURL(await r.blob());
+    };
+    void fetch(url).then(async (r) => {
+      if (r.status === 400 && ((await r.clone().json().catch(() => null)) as { error?: string } | null)?.error === 'reasonRequired') {
+        const reason = await ask();
+        if (!reason) return w?.close();
+        return show(await fetch(url, { headers: { [AUDIT_REASON_HEADER]: encodeURIComponent(reason) } }));
+      }
+      return show(r);
+    });
+  };
   return (
     <ul style={{ margin: '8px 0 0', paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
       {proofs.map((p) => (
         <li key={p.id}>
-          {t(`d.doc.${p.kind}`)}: {p.fileUrl ? <a href={link(p.fileUrl)} target="_blank" rel="noreferrer">{p.fileName}</a> : <span title={t('d.task.noFile')}>{p.fileName}</span>}{' '}
+          {t(`d.doc.${p.kind}`)}: {p.fileUrl ? <a href={link(p.fileUrl)} target="_blank" rel="noreferrer" onClick={(e) => openWithReason(e, link(p.fileUrl!))}>{p.fileName}</a> : <span title={t('d.task.noFile')}>{p.fileName}</span>}{' '}
           <span className="pd-k">
             {[
               fmtDate(p.uploadedAt, lang),

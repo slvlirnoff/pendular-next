@@ -43,7 +43,7 @@ import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
 import { AuditLog } from './audit.js';
-import { roundRunningAt, AUDIT_READS, AUDIT_REASON_HEADER, AUDIT_WRITES, DESK_VIEW_HEADER, reasonIn, reasonRequired, settingsLockOf, SETUP_ROUTES, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditExport, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
+import { fileReasonRequired, hasOpenRequest, roundRunningAt, AUDIT_READS, AUDIT_REASON_HEADER, AUDIT_WRITES, DESK_VIEW_HEADER, reasonIn, reasonRequired, settingsLockOf, SETUP_ROUTES, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditExport, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
 import type { DeskUser, Lang } from '@pareto/parking/types';
 import { bytesHash, readFacts } from './auditReads.js';
 import { auditRoutes } from './routes/audit.js';
@@ -303,6 +303,11 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       const f = await serveFile(svc, userId, c.req.param('id'));
       // A3: a proof opened by the desk (certificates are health data): kept before the bytes go out.
       const opener = whoOrAnon(userId);
+      // A5 (Q11): a proof of a person the desk is not working on (no open request) needs a reason.
+      const fileReason = auditReasonOf(c.req.header(AUDIT_REASON_HEADER)) ?? (c.req.query('reason')?.trim().slice(0, 2000) || undefined);
+      if (opener.kind === 'desk' && f.employeeId && !fileReason && fileReasonRequired(FILE_READ.sensitive ?? [], hasOpenRequest(svc.db.all('requests'), f.employeeId))) {
+        throw new HttpError(400, 'reasonRequired', 'Say why: this person has no open request');
+      }
       if (opener.kind === 'desk') {
         const line: AuditDraft = {
           at: auditLog.now(),
@@ -317,6 +322,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           subjects: [{ kind: 'file', id: c.req.param('id'), ...(f.employeeId ? { employeeId: f.employeeId } : {}) }, ...(f.employeeId ? [{ kind: 'person' as const, id: f.employeeId, employeeId: f.employeeId }] : [])],
           sensitive: (FILE_READ.sensitive ?? []) as AuditSensitive[],
           file: { name: f.fileName, sha256: await bytesHash(f.bytes) },
+          ...(fileReason ? { why: { reason: fileReason } } : {}),
         };
         try {
           await auditLog.appendAlone(company(), [line]);
