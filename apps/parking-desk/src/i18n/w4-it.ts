@@ -57,7 +57,7 @@ export const IT: Dict = {
   'd.rounds.spaces': 'Posti', 'd.rounds.requests': 'Richieste', 'd.rounds.granted': 'Assegnati', 'd.rounds.waitlisted': 'In attesa',
   'd.kind.yearly': 'Annuale', 'd.kind.monthly': 'Mensile', 'd.kind.daily': 'Giornaliero',
   'd.roundStatus.open': 'Aperto', 'd.roundStatus.closed': 'Chiuso', 'd.roundStatus.simulated': 'Bozza, non pubblicato', 'd.roundStatus.published': 'Pubblicato',
-  'd.rounds.headline': '{n, plural, one {# richiesta} other {# richieste}} · eseguito il {ran} · inizio {from}', 'd.rounds.simShown': 'Simulazione mostrata, non salvata', 
+  'd.rounds.headlineRuns': '{n, plural, one {# richiesta} other {# richieste}} · si svolge il {runs} · inizio {from}', 'd.rounds.headline': '{n, plural, one {# richiesta} other {# richieste}} · eseguito il {ran} · inizio {from}', 'd.rounds.simShown': 'Simulazione mostrata, non salvata', 
   'd.rounds.simulate': 'Simula', 'd.rounds.publish': 'Pubblica i risultati',
   'd.rounds.publishYes': 'Pubblica e informa ({n, plural, one {# assegnato} other {# assegnati}})', 'd.rounds.more': 'e altri {n}',
   'd.rounds.noResult': 'Questo turno non è ancora stato eseguito. Simula per vedere chi avrebbe un posto.', 'd.rounds.editTiers': 'Modifica i livelli', 'd.rounds.simTiers': 'Simula con questi livelli', 'd.rounds.saveTiers': 'Salva i livelli',

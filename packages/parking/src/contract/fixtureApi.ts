@@ -75,9 +75,9 @@ import type {
 import { offerWindow } from './offerWindow.js';
 import { renamedOfferId } from './offerDefaults.js';
 import { mappingProblems, uploadWarnings } from './uploadChecks.js';
-import { followingCampaign, nextYearlyPeriod, yearlyRoundName, yearlyRoundNow } from './nextRound.js';
+import { followingCampaign, nextYearlyPeriod, offerRoundDates, roundDatesProblem, roundWindow, sameRoundDates, withRoundDates, yearlyRoundName, yearlyRoundNow } from './nextRound.js';
 import type { CreateRoundBody, NextRoundView } from './dto.js';
-import type { Site } from '../types.js';
+import type { SettingsLock, Site } from '../types.js';
 import { anySiteOffer, isDayOffer, offerAtSite, offerCarParksAt, offerForSite, roundSite, siteOfCarPark, yearlyRoundAt } from '../sites.js';
 import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
 import { poolFeatureProblem } from './carParkChecks.js';
@@ -86,13 +86,13 @@ import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitin
 import { DECIDED, requestRound, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
 import { haversineKm } from '../insights/geo.js';
-import { DEMO_USER_HEADER, type HomeView } from './dto.js';
+import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem, mergeConfig, newId, onboardingReview, policyProblems, roundsAfterPolicySave, profileProblems, siteOf, siteProblems, slugOf, withProfile } from './onboarding.js';
 import { carpoolOps } from './carpool.js';
 import { motorbikePlate, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
-import { aboard, grantCrew, runCarpool, runFirstCome, isPeriodGrant, settleAll } from '../process.js';
+import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, settleAll, yearlyRoundSpaces } from '../process.js';
 import { applyGrantAction, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
@@ -105,7 +105,7 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { chainLine, retentionMonths, verifyChain, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
+import { chainLine, settingsLockOf, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
 import { demoAuditHistory } from './auditHistory.js';
 import { AUDIT_STREAM_LIST, auditExportOf, auditExportProblem, auditFind, auditHistoryOf, auditPageOf, auditPersonOf, auditQueryOf, canSeeHistory, type AuditNames } from './auditQuery.js';
 import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forRole, forViewer, type ReceptionGateRow } from './reception.js';
@@ -115,9 +115,10 @@ import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings,
 import { contactOf, inboxSites } from './dashboard.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, scheduledDigests, type News } from './notify.js';
-import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
+import { firstDaysOf, roundDatesOf, yearlyAskOf, audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
+import { withDailyPolicy } from '../policies.js';
 import { appealOf, companyConfigOf, hiddenRuleFields, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
@@ -251,10 +252,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const siteRound = (o: Offer, siteId: string): Round | undefined =>
     o.process === 'tieredRound' && o.calendar.period !== 'day' && o.calendar.period !== 'month' ? yearlyRoundNow(state.rounds, o.id, siteId, company.carParks, now) : undefined;
   const yearlyParks = (siteId: string, offer: Offer) => {
-    const yearly = company.pools.filter((p) => poolPurposeOf(p) === 'yearly');
+    const yearly = company.pools.filter((p) => poolPurposeOf(p) === 'yearly' && holdsCars(p));
     return company.carParks.filter((x) => x.siteId === siteId && (!offer.carParkIds.length || offer.carParkIds.includes(x.id)) && yearly.some((p) => p.carParkId === x.id)).map((x) => x.id);
   };
-  const yearlySpaces = (parks: string[]) => company.pools.filter((p) => poolPurposeOf(p) === 'yearly' && parks.includes(p.carParkId)).reduce((a, p) => a + p.spaces, 0);
+  const yearlySpaces = (parks: string[]) => yearlyRoundSpaces(company.pools, parks);
   const yearlyOfferOf = (siteId: string, offerId?: string): { site: Site; offer: Offer } => {
     const site = company.sites.find((x) => x.id === siteId) ?? notFound(`site ${siteId}`);
     const offer = offerId ? (offerById.get(offerId) ?? notFound(`offer ${offerId}`)) : company.offers.find((o) => o.type === 'yearlyPermit' && o.active && o.siteIds.includes(site.id));
@@ -269,7 +270,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const policyId = own && company.roundPolicies.some((p) => p.id === own) ? own : undefined;
     return { siteId: site.id, offerId: offer.id, ...(policyId ? { policyId } : {}), name: yearlyRoundName(n.covers, site.name), label: n.label, covers: n.covers, opensAt: atLocal(n.opensOn, '00:00'), closesAt: atLocal(n.closesOn, '23:59'), runsAt: atLocal(n.runsOn, '06:00'), late: n.late, ...(n.after ? { after: n.after } : {}), capacity: yearlySpaces(yearlyParks(site.id, offer)) };
   };
-  const createYearly = (b: CreateRoundBody, extra: Partial<Pick<Round, 'campaign'>> = {}): Round => {
+  const createYearly = (b: CreateRoundBody, extra: Partial<Pick<Round, 'campaign' | 'offerDates'>> = {}): Round => {
     if (b?.kind !== 'yearly') bad(['Only the yearly round of a site is created here (daily rounds are made by the clock)']);
     const { site, offer } = yearlyOfferOf(b.siteId, b.offerId);
     const policyId = b.policyId ?? policyIdOf(offer, site.id);
@@ -302,10 +303,28 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       policy: clone(policy!),
       capacity: b.capacity ?? yearlySpaces(parks),
       overrides: [],
+      ...(next ? { offerDates: offerRoundDates(offer) } : {}),
       ...extra,
     };
     state.rounds.push(round);
+    pullWaiting(round);
     return round;
+  };
+  /** B1 (Y13): requests that waited for a round of their site and period join this one (as the API). */
+  const pullWaiting = (round: Round): void => {
+    for (const r of pullIntoRound(round, state.requests, company.carParks)) {
+      const i = state.requests.findIndex((x) => x.id === r.id);
+      if (i >= 0) state.requests[i] = r;
+    }
+  };
+  /** B1 (Y13): an open round made from its offer's dates follows an edit of them (as the API). */
+  const followOfferDates = (round: Round, offer: Offer): void => {
+    if (round.status !== 'open' || !round.offerDates) return;
+    const cur = offerRoundDates(offer);
+    if (sameRoundDates(round.offerDates, cur)) return;
+    const w = roundWindow(offer, round.covers.from, today());
+    const moved = withRoundDates(round, { opensAt: atLocal(w.opensOn, '00:00'), closesAt: atLocal(w.closesOn, '23:59'), runsAt: atLocal(w.runsOn, '06:00'), covers: round.covers });
+    Object.assign(round, moved, { offerDates: cur });
   };
   const draftFollowing = (published: Round): Round | undefined => {
     if (published.kind !== 'yearly') return undefined;
@@ -318,7 +337,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const next = nextRoundOf(siteId, offer.id);
     const id = newId(`round-yearly-${next.covers.from.slice(0, 4)}-${siteId}`, (x) => state.rounds.some((r) => r.id === x), 'round');
     const campaign = followingCampaign(published, { id, opensAt: next.opensAt, closesAt: next.closesAt });
-    return createYearly({ kind: 'yearly', id, siteId, offerId: offer.id, policyId, covers: next.covers, opensAt: next.opensAt, closesAt: next.closesAt, runsAt: next.runsAt }, campaign ? { campaign } : {});
+    return createYearly({ kind: 'yearly', id, siteId, offerId: offer.id, policyId, covers: next.covers, opensAt: next.opensAt, closesAt: next.closesAt, runsAt: next.runsAt }, { ...(campaign ? { campaign } : {}), offerDates: offerRoundDates(offer) });
   };
   /** Cyprien 10 Dec: every active yearly offer with its policy keeps one coming round per site (the API's ensureYearlyRounds). */
   const ensureYearly = (): void => {
@@ -329,7 +348,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (!pid || !company.roundPolicies.some((p) => p.id === pid) || !yearlyParks(siteId, offer).length) continue;
         const mine = state.rounds.filter((r) => r.kind === 'yearly' && roundSite(r, company.carParks) === siteId).sort((a, b) => a.covers.to.localeCompare(b.covers.to));
         const latest = mine[mine.length - 1];
-        if (latest && latest.status !== 'published') continue;
+        if (latest && latest.status !== 'published') {
+          if (latest.offerId === offer.id) followOfferDates(latest, offer);
+          continue;
+        }
         try {
           if (latest) draftFollowing(latest);
           else createYearly({ kind: 'yearly', siteId, offerId: offer.id, policyId: pid });
@@ -338,6 +360,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         }
       }
     }
+    if (state.requests.some((q) => q.awaitsRound)) for (const r of state.rounds) if (r.kind === 'yearly' && r.status !== 'published') pullWaiting(r);
   };
   /** Offer ids by type (no demo ids in code). */
   const idOf = (t: Offer['type']) => offerOfType(company.offers, t)?.id ?? '';
@@ -1145,7 +1168,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         .map(inboxItem);
       // As the API: full-day cells of the main site's own car parks (half days repeat the spaces).
       const mainParks = company.carParks.filter((x) => x.siteId === company.sites[0]!.id && x.kind === 'owned').map((x) => x.id);
-      const occ = mainParks.flatMap((cp) => occupancyCells(cp, today(), today())).filter((x) => x.part === 'full');
+      // B1 (Y14), as the API: pool-vehicle spaces are out of the dashboard's occupancy.
+      const fleetPools = new Set(company.pools.filter((p) => poolPurposeOf(p) === 'fleet').map((p) => p.id));
+      const cellsToday = (cp: string) => occupancyCells(cp, today(), today()).filter((x) => !fleetPools.has(x.poolId));
+      const occ = mainParks.flatMap(cellsToday).filter((x) => x.part === 'full');
       const cap = occ.reduce((a, x) => a + x.capacity, 0);
       const used = occ.reduce((a, x) => a + x.granted + x.booked, 0);
       const daily = state.rounds.find((r) => r.kind === 'daily' && r.status === 'open');
@@ -1168,7 +1194,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           sites: company.sites,
           carParks: company.carParks,
           rounds: state.rounds,
-          cellsToday: (cp) => occupancyCells(cp, today(), today()),
+          cellsToday,
           requestsOf: (r) => state.requests.filter((q) => q.roundId === r.id && q.status !== 'cancelled' && q.status !== 'expired').length,
           appealsOf: (r) => state.requests.filter((q) => q.roundId === r.id && q.appeal && q.status === 'needsCheck').length,
           siteIds: c.query.get('siteId') ? [c.query.get('siteId')!] : company.deskUsers.find((u) => u.id === c.user)?.siteIds,
@@ -1583,6 +1609,25 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       r.policy = c.body;
       return r;
     },
+    // B1 (Y13), as the API: the desk moves a yearly round's dates before it runs; waiting requests join it.
+    'PUT /api/rounds/:id/dates': (c) => {
+      const r = roundById(c.params.id!);
+      if (r.kind !== 'yearly') bad(['Only a yearly round has dates to set; daily rounds follow their policy']);
+      if (r.status === 'published') throw new HttpError(409, 'published', 'A published round cannot change');
+      if (r.status !== 'open') throw new HttpError(409, 'ran', 'This round has run: publish it or run it again; its dates stay');
+      const b = c.body ?? {};
+      const d = { opensAt: b.opensAt ?? r.opensAt, closesAt: b.closesAt ?? r.closesAt, runsAt: b.runsAt ?? r.runsAt, covers: b.covers ?? r.covers };
+      bad([roundDatesProblem(d)]);
+      const site = roundSite(r, company.carParks);
+      const twin = state.rounds.find((x) => x.kind === 'yearly' && x.id !== r.id && roundSite(x, company.carParks) === site && x.covers.from <= d.covers.to && x.covers.to >= d.covers.from);
+      if (twin) throw new HttpError(409, 'roundExists', `${twin.id} already covers part of this period`);
+      const moved = withRoundDates(r, d);
+      const sameYear = moved.covers.from.slice(0, 4) === r.covers.from.slice(0, 4) && moved.covers.to.slice(0, 4) === r.covers.to.slice(0, 4);
+      const siteName = company.sites.find((x) => x.id === site)?.name;
+      Object.assign(r, moved, sameYear || !siteName ? {} : { name: yearlyRoundName(moved.covers, siteName) });
+      pullWaiting(r);
+      return r;
+    },
     'POST /api/rounds/:id/simulate': (c) => {
       // Without the engine (W2) a simulation only re-cuts the stored result at the new capacity.
       const r = clone(roundById(c.params.id!));
@@ -1671,7 +1716,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'POST /api/offers': (c) => {
       if (c.body?.id) bad([idProblem(c.body.id, (x) => offerById.has(x))]);
       // T16: the configuration's values (daily round time, release credit) as on every served offer.
-      const o: Offer = offersWithConfig([{ ...c.body, id: c.body?.id ?? nid('offer') } as Offer], config(), company.roundPolicies)[0]!;
+      // B1 (Y14), as the API: a tier-based occasional offer comes with a daily policy.
+      const d = withDailyPolicy({ ...c.body, id: c.body?.id ?? nid('offer') } as Offer, company.roundPolicies);
+      if (d.add) company.roundPolicies = [...company.roundPolicies, d.add];
+      const o: Offer = offersWithConfig([d.offer], config(), company.roundPolicies)[0]!;
       company.offers.push(o);
       offerById.set(o.id, o);
       ensureYearly();
@@ -1681,7 +1729,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const i = company.offers.findIndex((o) => o.id === c.params.id);
       if (i < 0) notFound(`offer ${c.params.id}`);
       const cur = company.offers[i]!;
-      const o: Offer = { ...c.body, id: cur.id, ...(cur.version ? { version: cur.version } : {}), ...(cur.validFrom ? { validFrom: cur.validFrom } : {}) };
+      const daily = withDailyPolicy({ ...c.body, id: cur.id, ...(cur.version ? { version: cur.version } : {}), ...(cur.validFrom ? { validFrom: cur.validFrom } : {}) } as Offer, company.roundPolicies);
+      const o: Offer = daily.offer;
       // T7: same rule as the API: terms of an offer with requests change only in a new version.
       const res = editInPlace(cur, offerVersions, o, state.requests.some((r) => r.offerId === cur.id), { now, by: c.user ?? 'desk' });
       if (res.blocked.length) throw new HttpError(409, 'versionNeeded', `This offer has requests: ${res.blocked.join(', ')} can only change in a new version (POST /api/offers/${cur.id}/versions)`);
@@ -1695,6 +1744,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         company.exclusivityGroups = company.exclusivityGroups.map((g) => (g.offerIds.includes(cur.id) ? { ...g, offerIds: g.offerIds.map((x) => (x === cur.id ? newId : x)) } : g));
         state.rounds = state.rounds.map((r) => (r.offerId === cur.id ? { ...r, offerId: newId } : r));
       }
+      if (daily.add) company.roundPolicies = [...company.roundPolicies, daily.add];
       company.offers[i] = o;
       offerById.set(o.id, o);
       ensureYearly();
@@ -2180,7 +2230,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       }
       const site = company.sites.find((s) => s.id === e.siteId)!;
       const msgs = [...msgCounts('employee', state.requests.filter((x) => x.employeeId === e.id)).entries()];
-      return { news: homeNews(notifications, e.id), unreadMessages: msgs.reduce((n, [, m]) => n + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days, tripsToClaim: claimApi.toClaimCount(e.id) };
+      // B1 (QW4), as the API: the open yearly request and a joiner's first days.
+      const yearlyAsk = yearlyAskOf(state.requests.filter((x) => x.employeeId === e.id), company.offers, state.rounds);
+      const start = e.employment?.from && e.employment.from > today() ? e.employment.from : today();
+      const dayOffer = company.offers.find((o) => o.type === 'occasional' && o.active && offerAtSite(o, e.siteId, company.carParks));
+      const firstDays = firstDaysOf({ employment: e.employment, today: today(), hasSpace: activeGrants(e.id, start).some((g) => (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger'), ...(dayOffer ? { dayOffer } : {}), ...(yearlyAsk ? { yearlyRequestId: yearlyAsk.requestId } : {}) });
+      return { ...(yearlyAsk ? { yearlyAsk } : {}), ...(firstDays ? { firstDays } : {}), news: homeNews(notifications, e.id), unreadMessages: msgs.reduce((n, [, m]) => n + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days, tripsToClaim: claimApi.toClaimCount(e.id) };
     },
     'GET /api/me/commute': async (c) => {
       const e = me(c);
@@ -2287,8 +2342,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // As the API: the yearly round of the person's site.
       if (o.process === 'tieredRound' && !dayOffer) {
         const y = Number(today().slice(0, 4)) + 1;
-        const round = yearlyRoundAt(state.rounds, o.id, e.siteId, r.period?.from ?? yearRound?.covers.from ?? `${y}-01-01`, company.carParks);
+        const asked = r.period ?? (yearRound ? { ...yearRound.covers } : { from: `${y}-01-01`, to: `${y}-12-31` });
+        const round = yearlyRoundAt(state.rounds, o.id, e.siteId, asked.from, company.carParks, asked.to);
         if (round) r.roundId = round.id;
+        // B1 (Y13): no round takes the period yet: it waits and joins the round once there is one.
+        else Object.assign(r, { period: asked, awaitsRound: true });
       }
       // K2: the driver's carpool permit starts a crew, granted once one passenger confirms.
       if (o.type === 'carpool') return carpool.askPermit(e, r);
@@ -2383,6 +2441,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // T6, as the API: the slots this person can book here and the spaces left per slot.
       const cpRow = company.carParks.find((x) => x.id === cp);
       const { slots, view } = calendarSlots(config(), offerOfType(company.offers, 'occasional'), cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e);
+      const times = dailyTimesOf(dailyPolicyOf({ offers: company.offers, policies: company.roundPolicies, carParks: company.carParks }, cp), config());
+      const dayStart = fullSlot(config()).from;
+      const todayOpen = !!offerOfType(company.offers, 'occasional') && Date.parse(now) <= Date.parse(atLocal(today(), times.leftoversUntil > dayStart ? times.leftoversUntil : dayStart));
+      const todayRan = state.rounds.some((r) => r.kind === 'daily' && r.status === 'published' && r.covers.from === today() && r.carParkIds.includes(cp));
       const days: CalendarDay[] = [];
       for (let d = `${month}-01`; d.startsWith(month); d = addDays(d, 1)) {
         const closed = isWeekend(d);
@@ -2394,7 +2456,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const asked = state.bookings.find((b) => b.employeeId === e.id && b.date === d && (b.status === 'requested' || b.status === 'waitlisted') && !b.visitor);
         days.push({
           date: d,
-          book: { state: closed ? 'closed' : d < today() ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(perSlot ? { leftBySlot: perSlot.leftBySlot } : {}) },
+          // B1 (Y14), as the API: today stays bookable first come until the leftovers time; "round ran" only when one did.
+          book: { state: closed ? 'closed' : d < today() || (d === today() && !todayOpen) ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(perSlot ? { leftBySlot: perSlot.leftBySlot } : {}), ...(d === today() && todayRan ? { roundRan: true } : {}) },
           mine: rel
             ? { state: 'released', releaseId: rel.id }
             : bk
@@ -2452,6 +2515,19 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         state.requests.push(r);
         for (const date of over) deskOut.push({ id: nid('B'), employeeId: e.id, carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-occasional`, date, ...fields, status: 'requested', requestId: id, createdAt: now });
         state.bookings.push(...deskOut);
+      }
+      // B1 (Y14, Q8), as the API: first come occasional days are granted at once when a space is free.
+      if (!c.body.visitor && occ && occ.process !== 'tieredRound') {
+        const got: Booking[] = [];
+        for (const date of asked) {
+          const r: ParkingRequest = { id: nid('R'), employeeId: e.id, offerId: occ.id, status: 'submitted', createdAt: now, dates: [date], ...fields, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: [], history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }] };
+          state.requests.push(r);
+          const res = runFirstCome(r, procCtx());
+          state.bookings.push(...res.bookings);
+          applyResult(res);
+          got.push(...res.bookings);
+        }
+        return [...got, ...deskOut];
       }
       const vPlate = c.body.visitor && typeof c.body.plate === 'string' && plateKey(c.body.plate) ? c.body.plate.trim().toUpperCase() : undefined;
       const out: Booking[] = asked.map((date) => ({ id: nid('B'), employeeId: e.id, ...(c.body.visitor ? { visitor: c.body.visitor } : {}), ...(vPlate ? { plate: vPlate } : {}), carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-${c.body.visitor ? 'visitor' : 'occasional'}`, date, ...fields, status: 'requested', createdAt: now, decidedAt: dailyRunAt(date) }));
@@ -2520,6 +2596,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           ...(msgs.get(r.id) ? { unread: msgs.get(r.id)!.unread, waitingOn: msgs.get(r.id)!.waitingOn } : {}),
           offer: { id: r.offerId, name: offerOf(r).name },
           ...(r.placement ? { rank: r.placement.sentence } : {}),
+          ...(() => {
+            const round = !r.dates?.length && r.roundId ? state.rounds.find((x) => x.id === r.roundId && x.kind === 'yearly') : undefined;
+            return round ? { roundDates: roundDatesOf(round) } : {};
+          })(),
           nextBest: r.status === 'refused' || r.status === 'waitlisted' ? [{ offerId: idOf('occasional'), sentence: L('Book occasional days', 'Réservez des jours occasionnels', 'Buchen Sie gelegentliche Tage', 'Prenoti giorni occasionali') }, { offerId: idOf('ptSubsidy'), sentence: L('Ask for the PT subsidy', 'Demandez la subvention TP', 'Beantragen Sie den ÖV-Beitrag', 'Chieda il contributo TP') }, { offerId: idOf('carpool'), sentence: L('Find carpool partners', 'Trouvez des partenaires de covoiturage', 'Finden Sie Fahrgemeinschafts-Partner', 'Trovi partner di car pooling') }] : [],
         }));
     },
@@ -2724,6 +2804,23 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       bad(profileProblems(c.body));
       company.company = withProfile(company.company, c.body);
       return { company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools };
+    },
+    // Q11 settings lock, as the API.
+    'GET /api/settings/lock': () => settingsLockOf(company.company, state.rounds),
+    'POST /api/settings/open': (c) => {
+      deskOrThrow(c, 'config');
+      const reason = reasonIn(c.body);
+      if (!reason) throw new HttpError(400, 'reasonRequired', 'Say why the settings are opened');
+      const lock: SettingsLock = { state: 'open', at: now, by: c.user!, reason };
+      company.company = { ...company.company, settingsLock: lock };
+      return lock;
+    },
+    'POST /api/settings/freeze': (c) => {
+      deskOrThrow(c, 'config');
+      const reason = reasonIn(c.body);
+      const lock: SettingsLock = { state: 'frozen', at: now, by: c.user!, ...(reason ? { reason } : {}) };
+      company.company = { ...company.company, settingsLock: lock };
+      return lock;
     },
     'PUT /api/company/config': (c) => {
       if (!c.body || typeof c.body !== 'object' || Array.isArray(c.body)) bad(['A configuration object is required']);
@@ -3622,6 +3719,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         // Company modules, as the API: a switched-off module refuses its writes.
         const off = moduleRefusal(m.route.key, req.body, modulesOf(companyConfigOf(company.company)), (id) => company.offers.find((o) => o.id === id)?.type);
         if (off) return json(off.status, { error: off.code, message: off.message });
+        // Q11, as the API: refusals, overrides, ending a grant, settings and roles say why.
+        if (desk && reasonRequired(m.route.key, req.body, { settingsOpen: settingsLockOf(company.company, state.rounds).state === 'open' }) && !reasonIn(req.body) && !headers[AUDIT_REASON_HEADER.toLowerCase()]?.trim()) return json(400, { error: 'reasonRequired', message: 'Say why: this change needs a reason' });
         const write = m.route.method !== 'GET';
         const before = write ? beforeWrite() : null;
         const out = await fn({ params: m.params, query: u.searchParams, body: req.body, user });

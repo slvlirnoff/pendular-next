@@ -17,7 +17,7 @@ const DESK = 'desk-mobility';
 async function api() {
   const p = await openApp(fx);
   const call = async <T = any>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> => {
-    const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': DESK }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': DESK, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     const text = await res.text();
     return { status: res.status, body: (text ? JSON.parse(text) : null) as T };
   };
@@ -27,7 +27,7 @@ async function api() {
 function mock() {
   const m = createFixtureApi(fx);
   const call = async <T = any>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': DESK }, ...(body !== undefined ? { body } : {}) });
+    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': DESK, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body } : {}) });
     return { status: r.status, body: r.body as T };
   };
   return { call };

@@ -5,7 +5,7 @@ import { engine } from '../domain/engine.js';
 import { type Service, badRequest, conflict } from '../service.js';
 import { L, clone } from '../util.js';
 import type { Handlers } from './router.js';
-import { draftFollowingRound } from '../domain/yearlyRounds.js';
+import { draftFollowingRound, moveRoundDates } from '../domain/yearlyRounds.js';
 
 const noDiff = () => ({ changed: [], summary: L('Nothing to compare with yet', 'Rien à comparer pour l’instant', 'Noch nichts zum Vergleichen', 'Ancora nulla da confrontare') });
 const editable = (r: Round) => {
@@ -53,6 +53,11 @@ export const roundRoutes: Handlers = {
       if (!Array.isArray(t.rankedBy) || !t.who) badRequest(`Tier ${t.id}: who and rankedBy are required`);
     }
     return svc.db.put('rounds', { ...r, policy: { ...body, id: r.policy.id } });
+  },
+  'PUT /api/rounds/:id/dates': ({ svc, who, params, body }) => {
+    svc.deskWrite(who);
+    const r = svc.round(params.id);
+    return moveRoundDates(svc, r, body);
   },
   'POST /api/rounds/:id/simulate': ({ svc, who, params, body }) => {
     svc.deskRead(who);

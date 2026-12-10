@@ -226,9 +226,10 @@ export class AuditLog {
     steps: { route: DocChange[]; afterWrite: DocChange[]; settle: DocChange[] };
     metaBefore?: Record<string, unknown>;
     metaAfter?: Record<string, unknown>;
+    reason?: string;
   }): WriteDrafts {
     const at = this.now();
-    const parent = { ...auditFromWrite({ at, company: i.company, actor: actorOf(i.who), route: i.route, params: i.params, body: i.body, changes: i.steps.route, metaBefore: i.metaBefore, metaAfter: i.metaAfter }), appAt: i.appAt };
+    const parent = { ...auditFromWrite({ at, company: i.company, actor: actorOf(i.who), route: i.route, params: i.params, body: i.body, changes: i.steps.route, metaBefore: i.metaBefore, metaAfter: i.metaAfter, ...(i.reason ? { reason: i.reason } : {}) }), appAt: i.appAt };
     const followUps: AuditDraft[] = [];
     const notify = stepChanges(i.steps.route, i.steps.afterWrite);
     const settle = stepChanges(i.steps.afterWrite, i.steps.settle);

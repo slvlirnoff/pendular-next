@@ -3,6 +3,7 @@
  * parks a reception user works for; others see the list read only, with the reason on the buttons (R5).
  */
 import { useEffect, useState } from 'react';
+import { SettingsLock } from '../components/SettingsLock.js';
 import { DESK_ROLES, deskUsersProblems, ROLE_ACCESS } from '@pareto/parking/contract';
 import type { DeskRole, DeskUser } from '@pareto/parking/types';
 import { ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
@@ -58,6 +59,7 @@ function Editor({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefined
   return (
     <>
       {bare ? null : <ScreenHead id="A12" title={t('d.p8.users.title')} sub={t('d.p8.users.sub')} />}
+      {bare ? null : <SettingsLock />}
       <section className="pd-card" style={{ padding: 0, overflowX: 'auto' }}>
         <table className="pd-table" style={{ width: '100%' }}>
           <thead>

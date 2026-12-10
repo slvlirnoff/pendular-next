@@ -172,6 +172,7 @@ rebuild Demo SA from an empty company (an API test runs them and compares with `
 | `POST /api/demo/blank` | Empty company to onboard (`{ name, id? }`): desk users and clock kept, every list empty. Demo only |
 | `PUT /api/company` | `CompanyProfileBody`: name, legal entities, fiscal year start, languages |
 | `PUT /api/company/config` | **Merges** the body's top-level keys over the company's own values (each step sends its group), checks with `companyConfigProblems` + `configProblemsFor` (time zone, slots, HR sources and columns, ids of the default site and main car park…), then re-runs `offersWithConfig` and rewrites the stored offers **in place** (no new version) and moves open daily rounds to the new `dailyRoundAt` |
+| `GET /api/settings/lock`, `POST /api/settings/open`, `POST /api/settings/freeze` | Q11 settings lock (Cyprien 10 Dec): `Company.settingsLock` (`SettingsLock`), absent = open until a round is published, then frozen (`settingsLockOf`). Frozen: each settings change (`SETUP_ROUTES`) needs a reason. Open needs a reason; while open, settings changes need none and the log takes the opening reason. Freeze closes them |
 | `POST /api/sites`, `PUT /api/sites/:id`, `DELETE /api/sites/:id` | `SiteInput` (optional `id` on POST); removal refused (409 `siteInUse`) while car parks or employees remain. The first site becomes `defaultSiteId` |
 | `DELETE /api/carparks/:id` | Refused (409 `carParkInUse`) with running permits, booked days or a yearly round |
 | `GET /api/round-policies`, `PUT /api/round-policies/:id` | Tier policies rounds start from (`policies.ts`). A policy holds what decides a round: `kind` (yearly/daily), daily `runsAt` and `leftoversUntil`, yearly `acceptWithinDays`, `tieBreak` (each absent = the company value). An offer names its policy (`roundPolicyId`, a site's own in `roundPolicyBySite`; both change in place, not as a version). Saving a policy updates the rounds built from it that are not published and whose tiers the desk did not change by hand (daily rounds keep their own lottery seed), retimes open daily rounds and the occasional offer's `calendar.runsAt`. The desk saves a round's tiers back with this route ("Save to policy") |
@@ -276,6 +277,7 @@ A route used by several screens is listed under each.
 | `GET /api/rounds` | Scheduled and past rounds |
 | `GET /api/rounds/:id` | A round: policy, capacity, overrides, latest result |
 | `PUT /api/rounds/:id/policy` | Save the tier policy (tier editor) |
+| `PUT /api/rounds/:id/dates` | Move a yearly round's dates (opens, closes, runs, period) before it runs; waiting requests join it (B1) |
 | `POST /api/rounds/:id/simulate` | Run without saving, with another capacity or tier order; diff |
 | `POST /api/rounds/:id/overrides` | Pin in, pin out, move car park |
 | `DELETE /api/rounds/:id/overrides/:employeeId` | Remove an override |
@@ -799,4 +801,11 @@ people/:id, history/:kind/:id, POST export are live (API and mock; the mock's lo
 history chained in the browser, nothing live). The export's own access line carries the reason
 and the file (name, hash of the lines, rows, people). Desk: `#audit` (A20, menu Settings, auditor),
 person tab `#people/<id>/audit` (auditor), "Audit trail" folded at the bottom of request and grant
-pages (`components/AuditTrail.tsx`). Not yet: mandatory reasons in the other screens (Q11).
+pages (`components/AuditTrail.tsx`).
+
+Q11 landed (10 Dec): a desk write that `reasonRequired` names (refusals, overrides, ending or
+suspending a grant, config, company, desk users, round policies, audit export) needs a reason: in
+the body (`reason`/`note`/`why`) or `X-Audit-Reason` (`AUDIT_REASON_HEADER`, URI-encoded; client
+`CallArgs.reason`). Without it: 400 `reasonRequired` (API and mock). The reason lands in `why.reason`.
+Desk: `useAction` asks through `components/ReasonPrompt.tsx` when the form had none. Not yet: a
+reason to open a health proof with no open request (`fileReasonRequired`).

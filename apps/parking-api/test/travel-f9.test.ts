@@ -13,14 +13,14 @@ type Call = (path: string, user?: string, method?: string, body?: unknown) => Pr
 const real = (): Call => {
   const app = createApp(fx);
   return async (path, user = 'desk-mobility', method = 'GET', body) => {
-    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, body: await res.json() };
   };
 };
 const mock = (): Call => {
   const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
   return async (url, user = 'desk-mobility', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user }, body });
+    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, body });
     return { status: r.status, body: r.body };
   };
 };

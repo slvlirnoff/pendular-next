@@ -12,6 +12,7 @@ async function client(clock = { now: new Date('2026-12-10T17:00:00Z') }) {
   const call = async <T = any>(method: string, path: string, user: string | null = 'desk-mobility', body?: unknown): Promise<{ status: number; body: T }> => {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (user) headers['X-Demo-User'] = user;
+    headers['X-Audit-Reason'] = 'test';
     const res = await api.app.request(path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     const text = await res.text();
     return { status: res.status, body: (text ? JSON.parse(text) : null) as T };

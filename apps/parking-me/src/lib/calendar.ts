@@ -44,7 +44,7 @@ export interface DayCell {
  */
 export function dayCell(d: CalendarDay, mode: BookMode, today: string, selected: boolean): DayCell {
   if (d.book.state === 'closed') return { look: 'closed', pickable: false, tag: { key: 'm.cal.closed' } };
-  if (d.date < today || d.book.state === 'past') return { look: 'past', pickable: false, tag: { key: 'm.cal.past' } };
+  if (d.date < today) return { look: 'past', pickable: false, tag: { key: 'm.cal.past' } };
   // U2: a suspended permit day (a leave): no space to release, and nothing to book.
   if (d.mine.state === 'suspended') return { look: 'none', pickable: false, tag: { key: 'm.cal.suspended' } };
   if (mode === 'release') {
@@ -57,7 +57,9 @@ export function dayCell(d: CalendarDay, mode: BookMode, today: string, selected:
   if (d.mine.state === 'requested') return { look: 'asked', pickable: true, tag: { key: 'm.cal.asked' } };
   if (d.mine.state === 'waitlisted') return { look: 'waitlist', pickable: true, tag: d.mine.position ? { key: 'm.cal.waitlistPos', params: { n: d.mine.position } } : { key: 'm.cal.onWaitlist' } };
   if (d.mine.state === 'mySpace') return { look: 'mine', pickable: false, tag: { key: 'm.cal.mySpace' } };
-  if (d.date === today) return { look: 'past', pickable: false, tag: { key: 'm.cal.roundRan' } };
+  if (d.book.state === 'past' && d.date !== today) return { look: 'past', pickable: false, tag: { key: 'm.cal.past' } };
+  // B1 (Y14): today is bookable while the API says so (first come, or a round's leftovers); "round ran" only when one did.
+  if (d.date === today && d.book.state === 'past') return { look: 'past', pickable: false, tag: { key: d.book.roundRan ? 'm.cal.roundRan' : 'm.cal.past' } };
   if (selected) return { look: 'selected', pickable: true, tag: { key: 'm.cal.toBook' } };
   if (d.book.state === 'waitlist') return { look: 'waitlist', pickable: true, tag: { key: 'm.cal.waitlist' } };
   return { look: 'free', pickable: true, tag: { key: 'm.cal.left', params: { n: d.book.left } } };

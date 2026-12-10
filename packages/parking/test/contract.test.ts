@@ -6,7 +6,8 @@ import { loadFixtures } from '../src/node/loadFixtures.js';
 
 const fx = loadFixtures();
 const carpoolSeed = fx.seed.requests.find((r) => r.offerId === 'carpool')!;
-const desk = { 'X-Demo-User': 'desk-mobility' };
+// Q11: settings, roles and overrides say why; every desk call here gives a reason.
+const desk = { 'X-Demo-User': 'desk-mobility', 'X-Audit-Reason': 'contract check' };
 const persona = (p: keyof typeof fx.employees.personas) => ({ 'X-Demo-User': fx.employees.personas[p] });
 
 /** Concrete paths and bodies for every route, from the seeded data. */
@@ -132,6 +133,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/desk/people/:id/thread': { body: 'Yes, from January.' },
     // Desk note (Cyprien 10 Dec): an internal note on Ines's request.
     'PUT /api/desk/notes/:kind/:id': { text: 'Manager confirmed the early shift by phone.' },
+    // Q11: opening the settings says why.
+    'POST /api/settings/open': { reason: 'Yearly review' },
     // A4: the auditor exports December with a reason.
     'POST /api/audit/export': { from: '2026-12-01', to: '2026-12-09', reason: 'ISO audit sample' },
     'POST /api/desk/people/:id/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 46.51, lon: 6.5 } },
@@ -258,6 +261,16 @@ describe('contract', () => {
         const put = await fresh.handle({ method: 'PUT', url: `/api/rounds/${id}/campaign`, headers: desk, body: { ...view.campaign, dates } });
         expect(put.status, JSON.stringify(put.body)).toBe(200);
         const res = await fresh.handle({ method: 'POST', url: `/api/rounds/${id}/campaign/remind`, headers: desk, body: undefined });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        continue;
+      }
+      if (r.key === 'PUT /api/rounds/:id/dates') {
+        // B1 (Y13): dates move only before a round runs: the next (2028) round of Renens, made open.
+        const fresh = createFixtureApi(fx);
+        const made = await fresh.handle({ method: 'POST', url: '/api/rounds', headers: desk, body: { kind: 'yearly', siteId: 'renens' } });
+        expect(made.status, JSON.stringify(made.body)).toBe(200);
+        const id = (made.body as { id: string }).id;
+        const res = await fresh.handle({ method: 'PUT', url: `/api/rounds/${id}/dates`, headers: desk, body: { runsAt: '2027-11-16T06:00:00+01:00' } });
         expect(res.status, JSON.stringify(res.body)).toBe(200);
         continue;
       }
