@@ -9,9 +9,11 @@ import { Survey } from './screens/Survey.js';
 import { CarpoolScreen } from './screens/Carpool.js';
 import { DeskThreadScreen, LifeEventsScreen } from './screens/DeskThread.js';
 import { Settings } from './screens/News.js';
+import { TripsScreen } from './screens/trips/Trips.js';
 
 const TABS: { path: string; key: string }[] = [
   { path: 'home', key: 'm.tab.home' },
+  { path: 'trips', key: 'm.tab.trips' },
   { path: 'commute', key: 'm.tab.commute' },
   { path: 'offers', key: 'm.tab.offers' },
   { path: 'book', key: 'm.tab.book' },
@@ -29,7 +31,11 @@ const SCREENS: Record<string, () => ReactNode> = {
   desk: () => <DeskThreadScreen />,
   changed: () => <LifeEventsScreen />,
   settings: () => <Settings />,
+  trips: () => <TripsScreen />,
 };
+
+/** F6/F7: the Claims tab shows once the claims screen is registered (F7). */
+const tabs = () => (SCREENS.claims ? [...TABS, { path: 'claims', key: 'm.tab.claims' }] : TABS);
 
 /**
  * The demo's role switcher: the six personas first, then a few others. Demo only (T14): it lists
@@ -85,7 +91,7 @@ export function App() {
       </div>
       <main className="me-main">{screen()}</main>
       <nav className="me-tabs" aria-label="Pendular">
-        {TABS.map((tab) => (
+        {tabs().map((tab) => (
           <a key={tab.path} href={href(tab.path)} aria-current={tab.path === first ? 'page' : undefined}>
             {t(tab.key)}
             {tab.path === 'requests' ? <RequestsBadge /> : null}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FleetTodayCard } from './trips/Booking.js';
 import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
 import { DataAge, type Freshness, formatChf, href, Show, spaceLabel, UnreadBadge, useI18n, useRoute } from '@pareto/parking-ui';
 import type { TripsAnswer } from '@pareto/paths/types';
@@ -88,6 +89,10 @@ function HomeBody({ h, co, today, pareto, homeEnd, dayIx, setDayIx, onDone }: { 
         ))}
       </div>
       <CarpoolInvitations pendingOnly />
+      {/* F6: today's and tomorrow's pool vehicle, with the key box code. */}
+      {(h.fleetToday ?? []).map((b) => (
+        <FleetTodayCard key={b.booking.id} b={b} />
+      ))}
       <Employment e={h.employee.employment} today={today} />
       <DeskWrote h={h} />
       <Holding day={day} co={co} today={today} />

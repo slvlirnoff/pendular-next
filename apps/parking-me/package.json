@@ -14,7 +14,8 @@
     "@pareto/parking-ui": "workspace:*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "@pareto/paths": "workspace:*"
+    "@pareto/paths": "workspace:*",
+    "maplibre-gl": "^4.7.1"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",
