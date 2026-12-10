@@ -1130,6 +1130,50 @@
       "calendar": {
         "period": "calendarYear"
       }
+    },
+    {
+      "siteIds": [
+        "lausanne-hq",
+        "renens"
+      ],
+      "active": true,
+      "documents": [
+        "other"
+      ],
+      "declaredFields": [],
+      "id": "temporary-medical",
+      "type": "monthlyPermit",
+      "name": {
+        "fr": "Parking temporaire (médical)",
+        "en": "Temporary parking (medical)",
+        "de": "Befristetes Parkieren (medizinisch)",
+        "it": "Parcheggio temporaneo (medico)"
+      },
+      "description": {
+        "fr": "Une place pour quelques semaines quand un certificat médical vous empêche de prendre les transports publics ou le vélo. Gratuite, s'ajoute à votre subvention TP. Le bureau de la mobilité décide sur la base du certificat.",
+        "en": "A space for a few weeks when a medical certificate keeps you off public transport or the bike. Free, on top of your PT subsidy. The mobility desk decides from the certificate.",
+        "de": "Ein Platz für einige Wochen, wenn Sie laut Arztzeugnis weder ÖV noch Velo nutzen können. Gratis, zusätzlich zu Ihrem ÖV-Beitrag. Das Mobilitätsbüro entscheidet anhand des Zeugnisses.",
+        "it": "Un posto per alcune settimane quando un certificato medico le impedisce di usare i mezzi pubblici o la bici. Gratuito, in aggiunta al contributo TP. Decide l’ufficio mobilità sulla base del certificato."
+      },
+      "carParkIds": [
+        "lhq-garage",
+        "renens-lot"
+      ],
+      "eligibility": null,
+      "price": {
+        "unit": "free",
+        "chf": 0,
+        "note": {
+          "fr": "Médical",
+          "en": "Medical",
+          "de": "Medizinisch",
+          "it": "Medico"
+        }
+      },
+      "process": "deskReview",
+      "calendar": {
+        "period": "oneOff"
+      }
     }
   ],
   "exclusivityGroups": [

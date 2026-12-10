@@ -475,6 +475,27 @@ Rules the tasks share:
 - **History.** Anything done for a person (P2 `madeBy`, P3 `changes`, P8 incidents, P9 thread) is
   findable by P1's history; P1 reads collections that are empty until their task lands.
 
+### P2 as built (contacts and acting on behalf)
+
+- Shared builders in `contract/contacts.ts` (API and mock): `contactProblem`, `newContact`,
+  `updatedContact`, `listContacts` (`?open=true` = follow-ups not done, earliest first),
+  `freeOver` (fewest free spaces over the dates, optionally with a feature), `onBehalfCheck`.
+- `OnBehalfCheck.lines` keys: `check.eligible`, `check.rule` (params `fr`/`en`/`de`/`it`: the rule's
+  words), `check.alreadyAsked`, `check.alreadyHeld`, `check.givesUp` (a "one of" group: what ends
+  on `endsOn`), `check.alongside`, `check.free` / `check.freeFeature`, `check.quota`,
+  `check.skipsQuota`. Offer names travel as `offerId`, car parks as `carParkId`.
+- Acting for a person runs the employee's own code (`createRequest`, `bookFor`, `releaseFor` in
+  `apps/parking-api/src/routes/me.ts`) with `Acting`: `madeBy` on the request, bookings and
+  releases, the request's first history line by the desk user with "made by the desk from an
+  e-mail" (`madeByText`), and the person's monthly quota skipped. A contact's files join the
+  request's proofs; the contact lists what was made (`requestIds`, `bookingIds`, `releaseIds`).
+- Additive contract fields: `FileUploadBody.employeeId` (the desk uploads a file for a person; it is
+  stored as theirs), `SeedFile.contacts`.
+- Demo seed: offer `temporary-medical` ("Temporary parking (medical)", type `monthlyPermit`,
+  desk review, free, no exclusivity group, Cyprien 9 Dec); contacts `C-0001` Anne (E-0010) e-mail
+  with `certificat_medical.pdf`, `C-0002` Camille's call today 09:12, `C-0003` Daniel (E-0019),
+  call back today.
+
 ## Privacy between employees (T14, 9 Dec 2026)
 
 An employee never sees another employee's name, id, e-mail, plate or home address, nor which desk user

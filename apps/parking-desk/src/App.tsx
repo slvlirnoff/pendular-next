@@ -15,6 +15,7 @@ import { Onboarding } from './screens/Onboarding.js';
 import { companyConfigOf, hiddenRuleFields } from '@pareto/parking';
 import { HiddenRuleFields } from './components/RulesBuilder.js';
 import { REPORT_SCREENS } from './reports/index.js';
+import { LogContactButton } from './components/LogContact.js';
 
 /** The left menu, A1 to A10 (spec order of the mockups). W4 owns this shell; W5 adds its routes in reports/. */
 const MENU: { path: string; key: string }[] = [
@@ -170,6 +171,9 @@ export function App() {
         <div className="pd-k" style={{ padding: '0 12px 18px' }}>
           {t('d.app')}
           <CompanyName />
+        </div>
+        <div style={{ padding: '0 12px 12px' }}>
+          <LogContactButton />
         </div>
         {MENU.map((m) => (
           <a key={m.path} href={href(m.path)} aria-current={m.path === active ? 'page' : undefined}>

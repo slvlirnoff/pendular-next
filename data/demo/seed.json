@@ -3468,5 +3468,10 @@
   ],
   "crews": [
     {"id":"CREW-0001","driverId":"E-0005","siteId":"lausanne-hq","permitRequestId":"R-01028","plate":"VD 771 204","seats":3,"passengers":[{"employeeId":"E-0006","state":"invited","invitedAt":"2026-12-05T08:20:00+01:00","invitedVia":"email"},{"employeeId":"E-0404","state":"invited","invitedAt":"2026-12-07T12:10:00+01:00","invitedVia":"match"}],"status":"forming","createdAt":"2026-12-05T08:20:00+01:00"}
+  ],
+  "contacts": [
+    {"id":"C-0001","employeeId":"E-0010","channel":"email","direction":"in","at":"2026-12-09T08:47:00+01:00","by":"desk-mobility","loggedAt":"2026-12-09T08:52:00+01:00","summary":"Knee surgery on Mon 14 Dec. Cannot take the train for 6 weeks. Asks for a space near the entrance. Doctor's note attached.","files":[{"id":"C-0001-F1","kind":"other","fileName":"certificat_medical.pdf","uploadedAt":"2026-12-09T08:52:00+01:00","documentDate":"2026-12-08","coversPeriod":{"from":"2026-12-14","to":"2027-01-22"}}]},
+    {"id":"C-0002","employeeId":"E-0004","channel":"phone","direction":"in","at":"2026-12-09T09:12:00+01:00","by":"desk-mobility","loggedAt":"2026-12-09T09:15:00+01:00","summary":"Asked where she stands for 2027. Told: results after publishing, appeal answered by Friday.","requestIds":["R-01026"]},
+    {"id":"C-0003","employeeId":"E-0019","channel":"phone","direction":"in","at":"2026-12-08T16:40:00+01:00","by":"desk-mobility","loggedAt":"2026-12-08T16:44:00+01:00","summary":"Needs two more days in December (site audit). Told him the desk decides his quota request; call him back once it is done.","followUp":{"on":"2026-12-09"}}
   ]
 }

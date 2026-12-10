@@ -8,6 +8,7 @@
 import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type {
+  Contact,
   AddressChangeRequest,
   CarpoolCrew,
   CarpoolProfile,
@@ -250,6 +251,8 @@ export interface SeedFile extends FixtureHeader {
   addressChanges?: AddressChangeRequest[];
   /** Driver-led carpool crews (K0 type; K5 seeds them, K2's API loads them). Absent = none. */
   crews?: CarpoolCrew[];
+  /** Calls and e-mails the desk logged (P2). Absent = none. */
+  contacts?: Contact[];
 }
 
 /** Every fixture, loaded. Trips and comparisons are keyed by persona (and date). */

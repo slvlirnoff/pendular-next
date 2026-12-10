@@ -1,0 +1,385 @@
+/**
+ * P2 (M3): "Log a call or e-mail". The operator picks the person (or comes from their page),
+ * the channel and time, writes what they said, attaches files, and can turn it into a request,
+ * released days, booked days or a visitor in the same dialog. Acting for the person goes through
+ * the employee's own rules (POST /api/desk/people/:id/*); the desk skips their quota. Checks come
+ * first (GET /api/desk/people/:id/check). `LogContactButton` opens it from the shell; the person
+ * page (P1) mounts `LogContact` with `employeeId`.
+ */
+import { useEffect, useMemo, useState } from 'react';
+import type { ContactBody, OnBehalfCheck, ProofInput } from '@pareto/parking/contract';
+import type { ContactChannel, Employee, IsoDate, Offer, SpaceFeature, TextRef } from '@pareto/parking/types';
+import { MAX_PROOF_BYTES, PROOF_ACCEPT, PROOF_MIMES, type ProofMime } from '@pareto/parking/proofs';
+import { addDays } from '@pareto/parking/dates';
+import { href, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { useAction, useCompany, useReadOnly, useStaff } from '../lib/data.js';
+import { fmtDate } from '../lib/format.js';
+
+const CHANNELS: ContactChannel[] = ['phone', 'email', 'desk', 'teams', 'letter'];
+type Turn = 'note' | 'request' | 'release' | 'book' | 'visitor';
+const TURNS: Turn[] = ['note', 'request', 'release', 'book', 'visitor'];
+/** Offers the desk asks for on the person's behalf as a request (days, visitors and releases have their own tab). */
+const ASKABLE = (o: Offer) => o.active && o.type !== 'occasional' && o.type !== 'visitor' && o.type !== 'release';
+const FEATURES: SpaceFeature[] = ['accessible', 'ev'];
+const NO_OFFERS: Offer[] = [];
+
+async function readBase64(file: File): Promise<string> {
+  const url = await new Promise<string>((ok, ko) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => ko(r.error);
+    r.readAsDataURL(file);
+  });
+  return url.slice(url.indexOf(',') + 1);
+}
+
+/** Working days from..to (weekends left out), at most 31. */
+function weekdays(from: IsoDate, to: IsoDate): IsoDate[] {
+  const out: IsoDate[] = [];
+  for (let d = from; d <= to && out.length < 31; d = addDays(d, 1)) {
+    const wd = new Date(`${d}T12:00:00Z`).getUTCDay();
+    if (wd !== 0 && wd !== 6) out.push(d);
+  }
+  return out;
+}
+
+/** "2026-12-09T08:47:00+01:00" → "2026-12-09T08:47" for a datetime-local input (demo time is local). */
+const toLocalInput = (iso: string) => iso.slice(0, 16);
+
+/** One line of the checks, in the desk's words. */
+function CheckLine({ line, offerName, carParkName }: { line: TextRef; offerName: (id: string) => string; carParkName: (id: string) => string }) {
+  const { t, lang } = useI18n();
+  const p = line.params ?? {};
+  if (line.key === 'check.rule') return <li>{String(p[lang] ?? p.fr ?? '')}</li>;
+  const params: Record<string, string | number> = { ...p };
+  if (typeof p.offerId === 'string') params.offer = offerName(p.offerId);
+  if (typeof p.carParkId === 'string') params.carPark = carParkName(p.carParkId);
+  for (const k of ['from', 'to', 'endsOn'] as const) if (typeof p[k] === 'string') params[k] = fmtDate(String(p[k]), lang);
+  if (typeof p.feature === 'string') params.feature = t(`d.p2.feature.${p.feature}`);
+  return <li>{t(`d.p2.${line.key}`, params)}</li>;
+}
+
+export function LogContact({ employeeId, onClose }: { employeeId?: string; onClose(): void }) {
+  const { t, l, lang } = useI18n();
+  const { client } = useApi();
+  const company = useCompany();
+  const offersRes = useRoute('GET /api/offers', {});
+  const allOffers: Offer[] = offersRes.state === 'ok' ? offersRes.data.offers : NO_OFFERS;
+  const staff = useStaff();
+  const clock = useRoute('GET /api/demo/clock', {});
+  const readOnly = useReadOnly();
+  const { run, busy, error, setError } = useAction();
+
+  const [who, setWho] = useState(employeeId ?? '');
+  const [find, setFind] = useState('');
+  const [channel, setChannel] = useState<ContactChannel>('phone');
+  const [direction, setDirection] = useState<'in' | 'out'>('in');
+  const [at, setAt] = useState('');
+  const [summary, setSummary] = useState('');
+  const [files, setFiles] = useState<ProofInput[]>([]);
+  const [upError, setUpError] = useState<string | null>(null);
+  const [followUp, setFollowUp] = useState('');
+  const [turn, setTurn] = useState<Turn>('note');
+  const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
+  useEffect(() => {
+    if (clock.state === 'ok' && !at) setAt(toLocalInput(clock.data.now));
+  }, [clock, at]);
+
+  // The person picked (not fetched before one is).
+  const [emp, setEmp] = useState<Employee | null>(null);
+  useEffect(() => {
+    let live = true;
+    setEmp(null);
+    if (who)
+      client
+        .call('GET /api/employees/:id', { params: { id: who } })
+        .then((d) => live && setEmp(d.employee))
+        .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [client, who]);
+  const offers = useMemo(() => allOffers.filter((o) => ASKABLE(o) && (!emp || o.siteIds.includes(emp.siteId))), [allOffers, emp]);
+  const [offerId, setOfferId] = useState('');
+  const offer = offers.find((o) => o.id === offerId) ?? offers.find((o) => o.id === 'temporary-medical') ?? offers[0];
+  const nextDay = today ? addDays(today, 1) : '';
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const start = from || nextDay;
+  const end = to || start;
+  const [carParkId, setCarParkId] = useState('');
+  const [feature, setFeature] = useState<SpaceFeature | ''>('');
+  const [visitor, setVisitor] = useState('');
+  const carParks = company?.carParks ?? [];
+  const parksFor = turn === 'request' ? (offer?.carParkIds ?? []) : carParks.filter((c) => !emp || c.siteId === emp.siteId).map((c) => c.id);
+  const park = parksFor.includes(carParkId) ? carParkId : (parksFor.find((id) => carParks.find((c) => c.id === id)?.siteId === emp?.siteId) ?? parksFor[0] ?? '');
+  const offerName = (id: string) => l(allOffers.find((o) => o.id === id)?.name) || id;
+  const carParkName = (id: string) => carParks.find((c) => c.id === id)?.name ?? id;
+
+  // Checks first (D5): asked again when the person, offer, dates, car park or feature change.
+  const checkOffer = turn === 'request' ? offer?.id : turn === 'book' ? 'occasional' : turn === 'visitor' ? 'visitor' : undefined;
+  const [check, setCheck] = useState<OnBehalfCheck | null>(null);
+  useEffect(() => {
+    let live = true;
+    setCheck(null);
+    if (!who || !checkOffer || !start) return;
+    client
+      .call('GET /api/desk/people/:id/check', { params: { id: who }, query: { offerId: checkOffer, from: start, to: end, ...(park ? { carParkId: park } : {}), ...(feature && turn === 'request' ? { feature } : {}) } })
+      .then((c) => live && setCheck(c))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [client, who, checkOffer, start, end, park, feature, turn]);
+
+  const matches = useMemo(() => {
+    const q = find.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return Object.entries(staff.names)
+      .filter(([id, name]) => name.toLowerCase().includes(q) || id.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [find, staff.names]);
+
+  const pickFile = async (file: File | undefined) => {
+    setUpError(null);
+    if (!file || !who) return;
+    const mimeType = (PROOF_MIMES.includes(file.type as ProofMime) ? file.type : /\.pdf$/i.test(file.name) ? 'application/pdf' : /\.png$/i.test(file.name) ? 'image/png' : /\.jpe?g$/i.test(file.name) ? 'image/jpeg' : '') as ProofMime;
+    if (!mimeType) return setUpError(t('d.p2.file.badType'));
+    if (file.size > MAX_PROOF_BYTES) return setUpError(t('d.p2.file.tooBig'));
+    try {
+      const f = await client.call('POST /api/files', { body: { fileName: file.name, mimeType, dataBase64: await readBase64(file), employeeId: who } });
+      setFiles((xs) => [...xs, { kind: 'other', fileName: f.fileName, fileId: f.fileId }]);
+    } catch (e) {
+      setUpError(t('c.error', { message: (e as Error).message }));
+    }
+  };
+
+  const save = async (decide: boolean) => {
+    setError(null);
+    if (!who || !summary.trim()) return setError(t('d.p2.needed'));
+    const offset = clock.state === 'ok' ? clock.data.now.slice(19) || '+01:00' : '+01:00';
+    const body: ContactBody = { employeeId: who, channel, direction, summary: summary.trim(), ...(at ? { at: `${at}:00${offset}` } : {}), ...(files.length ? { files } : {}), ...(followUp ? { followUpOn: followUp } : {}) };
+    const contact = await run('POST /api/desk/contacts', { body }, { refresh: false });
+    if (!contact) return;
+    const params = { id: who };
+    const done = (requestId?: string) => {
+      if (requestId) location.hash = href('requests', requestId);
+      onClose();
+    };
+    if (turn === 'note') return done();
+    if (turn === 'request' && offer) {
+      const r = await run('POST /api/desk/people/:id/requests', { params, body: { offerId: offer.id, contactId: contact.id, ...(offer.type === 'occasional' ? { dates: weekdays(start, end) } : { period: { from: start, to: end } }), ...(park ? { carParkId: park } : {}), ...(feature === 'accessible' ? { needs: { reducedMobility: true } } : feature === 'ev' ? { wishes: { ev: true } } : {}) } });
+      if (r) done(decide ? r.id : undefined);
+      return;
+    }
+    if (turn === 'release') {
+      if (await run('POST /api/desk/people/:id/releases', { params, body: { dates: weekdays(start, end), contactId: contact.id } })) done();
+      return;
+    }
+    if (turn === 'book' || turn === 'visitor') {
+      if (turn === 'visitor' && !visitor.trim()) return setError(t('d.p2.visitorNeeded'));
+      if (await run('POST /api/desk/people/:id/bookings', { params, body: { carParkId: park, dates: weekdays(start, end), contactId: contact.id, ...(turn === 'visitor' ? { visitor: visitor.trim() } : {}) } })) done();
+    }
+  };
+
+  const name = who ? (staff.names[who] ?? (emp ? `${emp.firstName} ${emp.lastName}` : who)) : '';
+  return (
+    <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="p2-title" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+          <h2 id="p2-title" style={{ margin: 0, fontSize: 18 }}>
+            {who ? t('d.p2.titleFor', { name }) : t('d.p2.title')}
+            {emp ? <span className="pd-k"> · {emp.department}</span> : null}
+          </h2>
+          <button type="button" className="pd-btn dk-link" onClick={onClose} aria-label={t('d.p2.close')}>
+            ✕
+          </button>
+        </div>
+
+        {!employeeId ? (
+          <label className="dk-field">
+            <span className="pd-k">{t('d.p2.who')}</span>
+            {who ? (
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <b>{name}</b> <span className="pd-k">{who}</span>
+                <button type="button" className="pd-btn dk-link" onClick={() => { setWho(''); setFiles([]); }}>
+                  {t('d.p2.change')}
+                </button>
+              </span>
+            ) : (
+              <>
+                <input className="dk-input" autoFocus value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('d.p2.whoHint')} />
+                {matches.length ? (
+                  <span style={{ display: 'flex', flexDirection: 'column' }}>
+                    {matches.map(([id, n]) => (
+                      <button key={id} type="button" className="dk-link-btn dk-list-item" onClick={() => setWho(id)}>
+                        {n} <span className="pd-k">{id}</span>
+                      </button>
+                    ))}
+                  </span>
+                ) : null}
+              </>
+            )}
+          </label>
+        ) : null}
+
+        <div className="dk-grid2">
+          <fieldset className="dk-plain" style={{ gap: 6 }}>
+            <legend className="pd-k">{t('d.p2.channel')}</legend>
+            <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {CHANNELS.map((c) => (
+                <button key={c} type="button" className="dk-chip" aria-pressed={channel === c} onClick={() => setChannel(c)}>
+                  {t(`d.p2.ch.${c}`)}
+                </button>
+              ))}
+            </span>
+            <span style={{ display: 'flex', gap: 6 }}>
+              {(['in', 'out'] as const).map((d) => (
+                <button key={d} type="button" className="dk-chip" aria-pressed={direction === d} onClick={() => setDirection(d)}>
+                  {t(`d.p2.dir.${d}`)}
+                </button>
+              ))}
+            </span>
+          </fieldset>
+          <label className="dk-field">
+            <span className="pd-k">{direction === 'in' ? t('d.p2.received') : t('d.p2.sent')}</span>
+            <input className="dk-input" type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
+          </label>
+        </div>
+
+        <label className="dk-field">
+          <span className="pd-k">{t('d.p2.summary')}</span>
+          <textarea className="dk-input" rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder={t('d.p2.summaryHint')} />
+        </label>
+
+        <div className="dk-grid2">
+          <div className="dk-field">
+            <span className="pd-k">{t('d.p2.files')}</span>
+            {files.map((f) => (
+              <span key={f.fileId ?? f.fileName}>
+                📎 {f.fileName}{' '}
+                <button type="button" className="pd-btn dk-link" onClick={() => setFiles((xs) => xs.filter((x) => x !== f))}>
+                  {t('d.p2.remove')}
+                </button>
+              </span>
+            ))}
+            <input type="file" accept={PROOF_ACCEPT} disabled={!who || readOnly} aria-label={t('d.p2.attach')} onChange={(e) => void pickFile(e.target.files?.[0])} />
+            <span className="pd-k">{t('d.p2.filesPrivate')}</span>
+            {upError ? <span className="pd-error">{upError}</span> : null}
+          </div>
+          <label className="dk-field">
+            <span className="pd-k">{t('d.p2.followUp')}</span>
+            <input className="dk-input" type="date" value={followUp} min={today} onChange={(e) => setFollowUp(e.target.value)} />
+          </label>
+        </div>
+
+        <fieldset className="dk-fieldset">
+          <legend className="pd-k">{t('d.p2.turn')}</legend>
+          <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {TURNS.map((x) => (
+              <button key={x} type="button" className="dk-chip" aria-pressed={turn === x} onClick={() => setTurn(x)}>
+                {t(`d.p2.turn.${x}`, { name: emp?.firstName ?? '' })}
+              </button>
+            ))}
+          </span>
+          {turn !== 'note' ? (
+            <div className="dk-grid2">
+              {turn === 'request' ? (
+                <label className="dk-field">
+                  <span className="pd-k">{t('d.p2.offer')}</span>
+                  <select className="pd-select" value={offer?.id ?? ''} onChange={(e) => setOfferId(e.target.value)}>
+                    {offers.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {l(o.name)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <label className="dk-field">
+                <span className="pd-k">{t('d.p2.from')}</span>
+                <input className="dk-input" type="date" value={start} min={nextDay} onChange={(e) => setFrom(e.target.value)} />
+              </label>
+              <label className="dk-field">
+                <span className="pd-k">{t('d.p2.to')}</span>
+                <input className="dk-input" type="date" value={end} min={start} onChange={(e) => setTo(e.target.value)} />
+              </label>
+              {turn !== 'release' && parksFor.length ? (
+                <label className="dk-field">
+                  <span className="pd-k">{t('d.p2.carPark')}</span>
+                  <select className="pd-select" value={park} onChange={(e) => setCarParkId(e.target.value)}>
+                    {parksFor.map((id) => (
+                      <option key={id} value={id}>
+                        {carParkName(id)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {turn === 'request' && offer?.carParkIds.length ? (
+                <label className="dk-field">
+                  <span className="pd-k">{t('d.p2.feature')}</span>
+                  <select className="pd-select" value={feature} onChange={(e) => setFeature(e.target.value as SpaceFeature | '')}>
+                    <option value="">{t('d.p2.feature.none')}</option>
+                    {FEATURES.map((f) => (
+                      <option key={f} value={f}>
+                        {t(`d.p2.feature.${f}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {turn === 'visitor' ? (
+                <label className="dk-field">
+                  <span className="pd-k">{t('d.p2.visitor')}</span>
+                  <input className="dk-input" value={visitor} onChange={(e) => setVisitor(e.target.value)} maxLength={80} />
+                </label>
+              ) : null}
+            </div>
+          ) : null}
+          {turn !== 'note' && turn !== 'request' && start ? <span className="pd-k">{t('d.p2.days', { n: weekdays(start, end).length })}</span> : null}
+          {check ? (
+            <div className="dk-note" aria-live="polite">
+              <b>{t('d.p2.checks')}</b>
+              <ul className="dk-sentences" style={{ margin: '4px 0 0' }}>
+                {check.lines.map((x, i) => (
+                  <CheckLine key={i} line={x} offerName={offerName} carParkName={carParkName} />
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </fieldset>
+
+        {error ? <span className="pd-error">{error}</span> : null}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="pd-btn" onClick={onClose}>
+            {t('d.p2.cancel')}
+          </button>
+          <button type="button" className={`pd-btn${turn === 'request' ? '' : ' pri'}`} disabled={busy || readOnly || !who} onClick={() => void save(false)}>
+            {turn === 'note' ? t('d.p2.save') : turn === 'request' ? t('d.p2.saveRequest') : t(`d.p2.save.${turn}`)}
+          </button>
+          {turn === 'request' ? (
+            <button type="button" className="pd-btn pri" disabled={busy || readOnly || !who || !offer} onClick={() => void save(true)}>
+              {t('d.p2.saveDecide')}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** "＋ Log a call or e-mail", always one click away (shell); opens the dialog with no person picked. */
+export function LogContactButton({ employeeId, className }: { employeeId?: string; className?: string }) {
+  const { t } = useI18n();
+  const readOnly = useReadOnly();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className={className ?? 'pd-btn dk-small'} disabled={readOnly} title={readOnly ? t('d.ro.inline') : undefined} onClick={() => setOpen(true)}>
+        {t('d.p2.open')}
+      </button>
+      {open ? <LogContact {...(employeeId ? { employeeId } : {})} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
