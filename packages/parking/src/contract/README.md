@@ -283,7 +283,8 @@ A route used by several screens is listed under each.
 |---|---|
 | `GET /api/employees` | Employees with commute figures, filters (`siteId`, `department`, `segment`, `quality`, `q`, `employment`, F8 `ids`: comma list), counts |
 | `GET /api/employees/:id` | One employee with commutes, grants, requests |
-| `POST /api/employees/upload` | CSV upload with column mapping; geocodes |
+| `POST /api/employees/upload` | CSV upload with column mapping; saves the people at once, new addresses are found in the background (`toLocate`) |
+| `GET /api/data-jobs` | Background jobs after an upload (`EmployeeDataStatus`): addresses, commutes (Pareto), trips (Paths), each with left / done / failed. Any desk role; the desk banner polls it. While `busy`, `POST /api/rounds/:id/run` and `/publish` answer 409 `dataComputing` |
 | `GET /api/geocode/queue` | Addresses below street level, to fix |
 | `PUT /api/employees/:id/location` | Move the pin; recomputes the commute |
 | `POST /api/employees/:id/leave` | Set a last working day (T13): grants end, requests close, freed spaces go down the waitlist (`dryRun` says what would change) |

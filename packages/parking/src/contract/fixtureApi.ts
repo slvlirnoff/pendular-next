@@ -1594,6 +1594,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const mapping = c.body?.mapping ?? Object.fromEntries(head.map((h) => [h, 'ignore']));
       return { rows: Math.max(0, lines.length - 1), added: 0, updated: 0, geocoded: { exact: 0, street: 0, locality: 0, failed: 0 }, errors: [{ line: 0, message: 'Mock mode: upload is checked, not stored. The parking API (W3) stores it.' }], mapping };
     },
+    // Mock mode stores no upload: nothing is ever left to compute.
+    'GET /api/data-jobs': () => ({ addresses: { left: 0, done: 0, failed: 0 }, commutes: { left: 0, done: 0, failed: 0 }, trips: { left: 0, done: 0, failed: 0, offline: true }, busy: false }),
     // T13: the same leaver effects as the API (engine/employment.ts). Mock mode hands freed spaces on
     // only through the daily rounds' free count: the waitlist promotion runs in the parking API.
     'POST /api/employees/:id/leave': (c) => {

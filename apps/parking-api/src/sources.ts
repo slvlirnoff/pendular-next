@@ -20,6 +20,8 @@ export interface GeocodeResult {
 export interface Geocoder {
   kind: 'recorded' | 'live';
   geocode(q: { address: string; postcode: string; town: string }): Promise<GeocodeResult>;
+  /** Many addresses at once (an upload), answers in order; `tick` counts the ones done. Absent: one by one. */
+  geocodeMany?(qs: { address: string; postcode: string; town: string }[], tick?: (done: number) => void): Promise<GeocodeResult[]>;
 }
 
 export interface CommuteSource {

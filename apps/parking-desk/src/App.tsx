@@ -3,6 +3,7 @@ import { useRouteIf } from './lib/data.js';
 import { href, LangSwitch, MockBanner, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { useAction } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
+import { DataJobsBanner } from './components/DataJobsBanner.js';
 import { fmtDate, fmtDateTime } from './lib/format.js';
 import { Inbox } from './screens/Inbox.js';
 import { RequestDetail } from './screens/RequestDetail.js';
@@ -303,6 +304,7 @@ export function App() {
           </div>
           <MockBanner />
           <ReadOnlyBanner />
+          <DataJobsBanner />
           {screen({ rest })}
         </main>
       </HiddenFields>

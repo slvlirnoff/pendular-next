@@ -32,6 +32,7 @@ import { contactRoutes } from './routes/contacts.js';
 import { peopleRoutes } from './routes/people.js';
 import { notificationRoutes } from './routes/notifications.js';
 import { afterWrite } from './notify.js';
+import { DataJobs } from './dataJobs.js';
 import { blankSnapshot, onboardingRoutes } from './routes/onboarding.js';
 import { grantRoutes } from './routes/grants.js';
 import { threadRoutes } from './routes/thread.js';
@@ -143,6 +144,9 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       }
     });
   const directSave: Saver = async (writes) => writes();
+  // Cyprien 10 Dec: addresses, commutes and trips after an upload, in background jobs.
+  svc.dataJobs = new DataJobs(svc, serialSave);
+  svc.dataJobs.kick();
   // T11: a proof file's bytes, outside the JSON contract. Desk or owner only; the demo identity
   // comes from X-Demo-User, or ?as= so a plain link (new tab) works too.
   app.get('/api/files/:id', async (c) => {
@@ -192,6 +196,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
             afterWrite(svc, who);
             if (svc.db.hasChanges()) await store.apply(svc.db.pendingChanges());
             svc.db.commit();
+            // An upload queued addresses: the background jobs start once it is saved.
+            svc.dataJobs?.kick();
           }
           if (route.path.endsWith('.csv')) return c.body(String(out), 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${route.path.split('/').pop()}"` });
           const bin = binaryType(route.path);

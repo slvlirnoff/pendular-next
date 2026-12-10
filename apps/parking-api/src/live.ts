@@ -20,7 +20,8 @@ import type { CommuteMode, CommuteRecord, ModeFigures } from '@pareto/parking/fi
 import type { Employee, LatLon, Site } from '@pareto/parking/types';
 import { toMin } from '@pareto/parking/dates';
 import { ptWindowOf } from '@pareto/parking';
-import { type CommuteSource, type Geocoder, SourceUnavailable, km } from './sources.js';
+import { type CommuteSource, type Geocoder, type GeocodeResult, SourceUnavailable, km } from './sources.js';
+import { inBatches } from './saved.js';
 
 export type FetchFn = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }>;
 
@@ -246,8 +247,35 @@ export function liveGeocoder(opts: LiveOptions, fallback?: Geocoder): Geocoder {
       }
       return fallback ? fallback.geocode(q) : { quality: 'failed', matched: null, geocoder: 'motis' };
     },
+    // An upload: 100 rows a call (as Prism's own list upload), two calls at a time; rows /locate
+    // does not place, or a call that fails, go to the fallback one by one.
+    async geocodeMany(qs, tick) {
+      const texts = qs.map((q) => [q.address, `${q.postcode} ${q.town}`.trim()].filter(Boolean).join(', '));
+      const out = new Array<GeocodeResult>(qs.length);
+      const starts = Array.from({ length: Math.ceil(qs.length / LOCATE_BATCH) }, (_, i) => i * LOCATE_BATCH);
+      let done = 0;
+      await inBatches(starts, 2, async (at) => {
+        const rows = texts.slice(at, at + LOCATE_BATCH);
+        let places: (LatLon | null)[] = [];
+        try {
+          places = (await call<{ places: (LatLon | null)[] }>('/api/prisme/locate', { method: 'POST', body: { rows } })).places;
+        } catch (err) {
+          if (!fallback) throw err;
+        }
+        for (let k = 0; k < rows.length; k++) {
+          const q = qs[at + k]!;
+          const p = places[k];
+          out[at + k] = p ? { location: p, quality: q.address ? 'street' : 'locality', matched: rows[k]!, geocoder: 'motis' } : fallback ? await fallback.geocode(q) : { quality: 'failed', matched: null, geocoder: 'motis' };
+        }
+        done += rows.length;
+        tick?.(done);
+      });
+      return out;
+    },
   };
 }
+
+const LOCATE_BATCH = 100;
 
 /**
  * F6: a trip for work from the live Paths (trips out by the arrival time and back from the return
