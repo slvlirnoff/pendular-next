@@ -89,6 +89,25 @@ to `synth.ts` or `apps/parking-api/src/seed.ts` that breaks one fails the tests:
   names its site; nobody asks for, holds or books a car park of another site (`sites.test.ts`).
 - Motorbikes: riders at HQ book day tickets in the motorbike pool (a request a week in December,
   granted at once, never over its 10 spaces, never on a day they hold a space).
+- Dataset rebuild (10 Dec, `apps/parking-api/test/demo-rebuild.test.ts`):
+  - **Carpool crews:** besides Sofia's forming crew, four crews run at HQ (CREW-0002 to CREW-0005).
+    Their drivers held a 2026 permit that is now their carpool permit (`lhq-garage-carpool`, CHF 55).
+    One crew rides all year. The 7-seat car started in March and a fourth passenger joined in June.
+    In one crew a passenger left on 20 Nov. One driver is alone since 25 Nov, in the grace period
+    until 25 Dec. A passenger who joined after 1 January gave up what they held the day before.
+    Running crews renewed for 2027 in November (`R-CREW-000N-2027`). Crew members are not in the
+    2027 permit round (except the driver in the grace period) and do not ask for days.
+  - **Daily rounds:** every working day from 1 to 9 Dec has a published daily round per car park,
+    `round-daily-<date>` (HQ garage) and `round-daily-<date>-renens-lot`. The engine ran each round
+    at 15:00 the working day before. Requests are `R-daily-<date>[-renens-lot]-<employee>` and
+    bookings `B-<round>-<employee>`. HQ asks more than it has room for, so each HQ round keeps a
+    short waitlist. Released days, and yearly and carpool spaces nobody holds that day, go to the
+    round. Solo drivers only get carpool spaces the crews leave free. The only day bookings with
+    no round are the Renens shift slots and Nina's day, booked first come after the round.
+    Tomorrow has an open round at both sites.
+  - **Renens 2026 permits fit their pools:** the lot takes as many as its standard spaces (36);
+    EV drivers would take the charging spaces. P+Rail takes 20. The 4 left over wait on the 2026
+    waitlist, with no subsidy instead. They book days.
 - Appeals follow a published decision (Camille appeals her 2026 waitlist place); a refused appeal
   leaves the person on the waitlist.
 - No request or booking on a weekend, car parks on the employee's site, one space a day per person,

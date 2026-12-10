@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { HomeView, MySettings } from '@pareto/parking/contract';
 import type { EmailPreference, Lang, Notification } from '@pareto/parking';
-import { href, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { to } from '../lib/nav.js';
 import { sayDay, useAct } from '../lib/ui.js';
 
@@ -33,6 +33,7 @@ function when(at: string, today: string, lang: Lang, t: (k: string) => string): 
 export function News({ h, today }: { h: HomeView; today: string }) {
   const { t, l, lang } = useI18n();
   const { run, busy } = useAct();
+  const { deskView } = useApi();
   const news = h.news ?? [];
   const unread = news.filter((n) => !n.readAt);
   const read = news.filter((n) => n.readAt);
@@ -52,7 +53,8 @@ export function News({ h, today }: { h: HomeView; today: string }) {
             className={`pd-btn${n.readAt ? '' : ' pri'}`}
             href={actionHref(n)}
             onClick={() => {
-              if (!n.readAt) void markRead([n.id]);
+              // Desk view (read only): follow the link without the refused mark-as-read and its error.
+              if (!n.readAt && !deskView) void markRead([n.id]);
             }}
           >
             {n.action ? l(n.action.label) : t('m.news.open')}

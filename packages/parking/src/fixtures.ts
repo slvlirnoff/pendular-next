@@ -162,6 +162,24 @@ export interface ModeFigures {
   co2KgPerYear: number;
 }
 
+/** A zone pass as Pareto prices it: "Mobilis, zones 11 12 19 64, CHF 1305 a year". */
+export interface ParetoZonePass {
+  network: string;
+  zones: string[];
+  yearlyChf: number;
+}
+
+/** One P+Rail option: drive to the station, then the train; door to door and the full yearly cost. */
+export interface ParkRailOption {
+  station: string;
+  driveMin: number;
+  minutes: number;
+  yearlyChf: number;
+  /** Zones of the pass from the station, when Pareto priced one. */
+  zones?: number;
+  location: LatLon;
+}
+
 /**
  * data/demo/commutes.json: one record per employee and site (a new type; what Prism gives per
  * person, plus Pareto's yearly cost and CO2). Read by rules, tiers, finders and the screens.
@@ -184,6 +202,10 @@ export interface CommuteRecord {
   bikeClimbHomeM?: number;
   /** P+Rail: the station the car is left at and the drive to it. */
   parkRail?: { station: string; driveMin: number; location: LatLon } | null;
+  /** Every P+Rail option Pareto found (up to 3 stations, fastest first). Absent in older recordings. */
+  parkRails?: ParkRailOption[];
+  /** The zone pass Pareto prices the PT option with (network, zones). Absent in older recordings; null = no zone pass (GA, route). */
+  ptPass?: ParetoZonePass | null;
   /** Simplified car route for carpool matching: [lon, lat] pairs, under ~30 points. */
   carRoute: { coordinates: [number, number][]; km: number; minutes: number };
   /** Hectare of the home (LV95 corner key as Prism names it: e*100000+n in 100 m units). */

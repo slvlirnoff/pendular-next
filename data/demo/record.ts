@@ -35,6 +35,7 @@ import { DEMO_DATES } from '../../packages/parking/src/fixtures.js';
 import { toMin } from '../../packages/parking/src/engine/dates.js';
 import { withTripSpans } from '../../packages/parking/src/trips.js';
 import { PT_WINDOW_MIN, ptWindowOf } from '../../packages/parking/src/ptFrequency.js';
+import { parkRailsOf, ptPassOf, type ParetoOptionLike } from '../../packages/parking/src/paretoOptions.js';
 import type { Employee, LatLon } from '../../packages/parking/src/types.js';
 import { serialize } from './synth.js';
 
@@ -295,6 +296,8 @@ async function recordOne(emp: Employee): Promise<CommuteRecord> {
     bikeClimbM: up,
     bikeClimbHomeM: c?.down ?? 0,
     parkRail,
+    parkRails: parkRailsOf(cmp.options as unknown as ParetoOptionLike[]),
+    ptPass: ptPassOf(cmp.options as unknown as ParetoOptionLike[]),
     carRoute: { coordinates: simplify(carLine), km: modes.car?.km ?? 0, minutes: carMin ?? 0 },
     hectare: Math.floor(e / 100) * 100000 + Math.floor(n / 100),
     ptLastLeg,

@@ -10,6 +10,7 @@
 import { licenceValid } from '../fleet/licence.js';
 import type { BusinessTrip, DamageReport, FleetBooking, FleetVehicle, Place, VehicleBlock } from '../types.js';
 import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
+import { hectareZones, type ZoneLookup } from '../paretoOptions.js';
 import { MAX_PROOF_BYTES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, toBase64, withSampleFile } from '../proofs.js';
 import type {
   AddressChangeRequest,
@@ -3138,6 +3139,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     };
   }
   // P1: desk search (M1) and the person page (M2), from the same builders as the API (person.ts).
+  /** Zone lookups per site (Prism's layer), the Commute card's fallback for older recordings. */
+  const zonesBySite = new Map<string, ZoneLookup | null>();
   const personSource = (): PersonSource => ({
     today: today(),
     employees,
@@ -3155,6 +3158,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     contacts,
     deskThread,
     commuteOf: (e) => commuteOf.get(e.id),
+    hectareZones: (siteId) => zonesBySite.get(siteId) ?? undefined,
     ledger: (m) => ledgerForMonth(m, occCtx(), employees),
     gate: (cp, date) => gateRows(cp, date),
     quota: (e, month) => {
@@ -3175,7 +3179,15 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     deskOrThrow(c, false);
     return search(personSource(), c.query.get('q') ?? '', Number(c.query.get('limit')) || undefined);
   };
-  h['GET /api/desk/people/:id'] = (c) => personView(personSource(), personOf(c));
+  h['GET /api/desk/people/:id'] = async (c) => {
+    const e = personOf(c);
+    const siteId = commuteOf.get(e.id)?.siteId ?? e.siteId;
+    if (!zonesBySite.has(siteId)) {
+      const file = await fx.hectares(siteId).catch(() => null);
+      zonesBySite.set(siteId, file ? hectareZones(file) : null);
+    }
+    return personView(personSource(), e);
+  };
   h['GET /api/desk/people/:id/history'] = (c) => personHistory(personSource(), personOf(c), { kind: c.query.get('kind'), before: c.query.get('before'), limit: Number(c.query.get('limit')) || undefined });
   h['GET /api/desk/people/:id/app'] = async (c) => {
     const e = personOf(c);

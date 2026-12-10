@@ -2,13 +2,13 @@
  * P1 (M2, screen A13): everything about one employee at #people/<id>. Contact details on top, the
  * one-line answer the operator reads out, what they hold and wait for (place, due date), one
  * history across requests, messages, calls and payroll, the "Do for …" menu (P2, P3 make its
- * actions work) and "See their app" (E1 to E5 as they see them, read only).
+ * actions work) and "Open their app": the employee app itself, as that person, read only.
  */
 import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { contactOf } from '@pareto/parking/contract';
 import { useEffect, useState } from 'react';
-import type { EmployeeAppView, PersonHistory, PersonHistoryItem, PersonHolding, PersonView } from '@pareto/parking/contract';
-import { formatChf, href, ScreenHead, Show, spaceLabel, UnreadBadge, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import type { PersonHistory, PersonHistoryItem, PersonHolding, PersonView } from '@pareto/parking/contract';
+import { formatChf, href, ScreenHead, Show, UnreadBadge, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
@@ -58,8 +58,8 @@ function useDeskNames(): Record<string, string> {
 
 function PersonPage({ v }: { v: PersonView }) {
   const { t, lang } = useI18n();
+  const { mock } = useApi();
   const e = v.employee;
-  const [app, setApp] = useState(false);
   const deskNames = useDeskNames();
   const who = (by: string) => (by === 'system' ? t('d.request.system') : by === e.id ? `${e.firstName} ${e.lastName}` : (deskNames[by] ?? by));
   const work = e.workPattern.shiftId ? `${e.workPattern.shiftId} ${e.workPattern.start}–${e.workPattern.end}` : `${e.workPattern.start}–${e.workPattern.end}`;
@@ -80,9 +80,9 @@ function PersonPage({ v }: { v: PersonView }) {
             <ContactLinks employeeId={e.id} name={`${e.firstName} ${e.lastName}`} contact={contactOf(e)} />
             <GrantMenu v={v} />
             <DoFor v={v} />
-            <button type="button" className="pd-btn" aria-expanded={app} onClick={() => setApp(!app)}>
-              {app ? t('d.person.hideApp') : t('d.person.seeApp')}
-            </button>
+            <a className="pd-btn" href={theirAppUrl(e.id, mock)} target="_blank" rel="noreferrer" data-testid="person-open-app">
+              {t('d.person.seeApp')}
+            </a>
           </>
         }
       />
@@ -108,8 +108,6 @@ function PersonPage({ v }: { v: PersonView }) {
         </h2>
         <div className="dk-person-answer">{say(t, lang, v.answer)}</div>
       </section>
-
-      {app ? <AppView id={e.id} /> : null}
 
       <div className="dk-split">
         <div style={{ flex: '2 1 480px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
@@ -201,8 +199,26 @@ function PersonPage({ v }: { v: PersonView }) {
                       : v.commute.ptCarRatio !== null
                         ? fmtRatio(v.commute.ptCarRatio, lang, 2)
                         : '–'}
+                    {v.commute.zones ? (
+                      <div data-testid="person-zones" title={v.commute.zones.from === 'pareto' ? undefined : t(v.commute.zones.from === 'hectare' ? 'd.pc.zonesArea' : 'd.pc.zonesPrice')}>
+                        {t('d.pc.zones', { n: v.commute.zones.count, network: v.commute.zones.network ?? '' }).trim()}
+                      </div>
+                    ) : null}
                     {v.commute.firstPtArrival ? <div className="pd-k">{t('d.person.firstPt', { time: v.commute.firstPtArrival })}</div> : null}
                   </dd>
+                  {v.commute.parkRails?.length ? (
+                    <>
+                      <dt className="pd-k">{t('d.mode.parkRail')}</dt>
+                      <dd data-testid="person-parkrail">
+                        {v.commute.parkRails.map((p) => (
+                          <div key={p.station}>
+                            {p.station} · {p.minutes} min
+                            <div className="pd-k">{t('d.pc.drive', { min: p.driveMin })}</div>
+                          </div>
+                        ))}
+                      </dd>
+                    </>
+                  ) : null}
                   <dt className="pd-k">{t('d.request.segment')}</dt>
                   <dd>{v.commute.segment ? t(`d.segment.${v.commute.segment}`) : '–'}</dd>
                 </>
@@ -210,6 +226,7 @@ function PersonPage({ v }: { v: PersonView }) {
                 <dd className="pd-k">{t('d.person.noCommute')}</dd>
               )}
             </dl>
+            {v.commute?.yearly?.length ? <YearlyCompare c={v.commute} /> : null}
           </section>
           <section className="pd-card">
             <h2 style={{ marginBottom: 8 }}>{t('d.person.vehicles')}</h2>
@@ -476,68 +493,56 @@ function HistoryLine({ h, who }: { h: PersonHistoryItem & { detail?: PersonHisto
   );
 }
 
-/** "See their app": E1 to E5 as the person sees them, as a read-only summary. */
-function AppView({ id }: { id: string }) {
-  const res = useRoute('GET /api/desk/people/:id/app', { params: { id } });
+/**
+ * "Open their app": the employee app itself (not a summary of it), signed in as the person and
+ * read only (`deskView=1`: a banner says so and every write is refused in the browser). Opens in a
+ * new tab so the person page stays open beside it, as when the desk is on the phone with them.
+ */
+export function theirAppUrl(id: string, mock: boolean): string {
+  const base = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
+  const q = new URLSearchParams({ as: id, deskView: '1' });
+  if (mock) q.set('mock', '1');
+  return `${base}?${q.toString()}`;
+}
+
+/**
+ * Pareto's yearly comparison for this commuter: what each way costs them a year, door to door,
+ * cheapest marked. P+Rail is one line per station Pareto found; the PT line carries the zones.
+ */
+function YearlyCompare({ c }: { c: NonNullable<PersonView['commute']> }) {
   const { t, lang } = useI18n();
-  const l = (x: { fr: string } | undefined) => (x ? ((x as Record<string, string | undefined>)[lang] ?? x.fr) : '');
+  const rows = (c.yearly ?? []).flatMap((y) =>
+    y.mode === 'parkRail' && c.parkRails?.some((p) => p.yearlyChf !== undefined)
+      ? c.parkRails.filter((p) => p.yearlyChf !== undefined).map((p) => ({ key: `pr-${p.station}`, label: t('d.pc.via', { station: p.station }), minutes: p.minutes, chf: p.yearlyChf! }))
+      : [{ key: y.mode, label: t(`d.mode.${y.mode}`), minutes: y.minutes, chf: y.yearlyChf }],
+  );
+  const cheapest = Math.min(...rows.map((r) => r.chf));
   return (
-    <section className="pd-card" style={{ borderStyle: 'dashed' }}>
-      <h2 style={{ marginBottom: 8 }}>{t('d.person.app.title')}</h2>
-      <Show res={res}>
-        {(a: EmployeeAppView) => (
-          <div className="dk-grid2">
-            <div>
-              <h3 style={{ fontSize: 13, margin: '0 0 6px' }}>{t('d.person.app.days')}</h3>
-              {a.home?.unreadMessages ? <p className="pd-k">{t('d.person.app.unread', { n: a.home.unreadMessages })}</p> : null}
-              <ul className="dk-person-list">
-                {(a.home?.days ?? []).map((d) => {
-                  const hd = d.holding;
-                  const space = 'space' in hd && hd.space ? ` · ${spaceLabel(hd.space, lang)}` : '';
-                  const pos = hd.kind === 'waitlisted' && hd.position ? ` · ${t('d.person.place', { place: hd.position })}` : '';
-                  return (
-                    <li key={d.date}>
-                      <span>{fmtDate(d.date, lang)}</span>
-                      <span className="pd-k">
-                        {t(`d.person.hk.${hd.kind}`)}
-                        {space}
-                        {pos}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-            <div>
-              <h3 style={{ fontSize: 13, margin: '0 0 6px' }}>{t('d.person.app.offers')}</h3>
-              <ul className="dk-person-list">
-                {a.offers.map((o) => (
-                  <li key={o.offer.id}>
-                    <span>{l(o.offer.name)}</span>
-                    <span className="pd-k">{t(`d.person.os.${o.status}`)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <h3 style={{ fontSize: 13, margin: '0 0 6px' }}>{t('d.person.app.requests')}</h3>
-              {a.requests.length === 0 ? <p className="pd-k">{t('d.person.app.none')}</p> : null}
-              <ul className="dk-person-list">
-                {a.requests.map((r) => (
-                  <li key={r.request.id}>
-                    <span>
-                      <b>{l(r.offer.name)}</b> <span className="pd-k">{r.request.id}</span>
-                      {r.request.decision ? <span className="pd-k" style={{ display: 'block' }}>{l(r.request.decision.sentence)}</span> : r.rank ? <span className="pd-k" style={{ display: 'block' }}>{l(r.rank)}</span> : null}
-                    </span>
-                    <span className="pd-pill">{t(`d.status.${r.request.status}`)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        )}
-      </Show>
-    </section>
+    <div style={{ marginTop: 12 }} data-testid="person-yearly">
+      <h3 style={{ fontSize: 13, margin: '0 0 6px' }}>{t('d.pc.yearly')}</h3>
+      <table className="pd-table" style={{ fontSize: 13 }}>
+        <thead>
+          <tr>
+            <th />
+            <th style={{ textAlign: 'right' }}>{t('d.pc.door')}</th>
+            <th style={{ textAlign: 'right' }}>{t('d.pc.perYear')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <td>{r.label}</td>
+              <td style={{ textAlign: 'right' }} className="dk-nowrap">
+                {r.minutes} min
+              </td>
+              <td style={{ textAlign: 'right', fontWeight: r.chf === cheapest ? 600 : undefined }} className="dk-nowrap">
+                {formatChf(r.chf, lang)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
