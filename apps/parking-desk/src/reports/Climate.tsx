@@ -97,10 +97,10 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
                 <SplitRow name={t('r.ms.declared')} sub={v.declaredExtrapolated ? t('r.ms.declaredExtra') : t('r.ms.declaredSub')} parts={v.declaredExtrapolated ?? v.declared} />
                 <SplitRow name={t('r.ms.modelled')} sub={t('r.ms.modelledSub')} parts={v.modelled} />
                 {v.observedSplit?.length ? <SplitRow name={t('r.ms.observed')} sub={v.observedDays ? t('r.cl.observedSub', { n: v.observedDays.days }) : t('r.cl.observedSub0')} parts={v.observedSplit} /> : null}
-                {v.reported?.length ? <SplitRow name={t('r.cl.reported')} sub={t('r.cl.reportedSub', { pct: v.reportedPct ?? 0 })} parts={v.reported} /> : null}
                 {v.coverage ? (
                   <span className="pd-k">
                     {t('r.ms.cov', { s: v.coverage.surveyedPct, e: v.coverage.extrapolatedPct })}
+                    {(v.coverage.benefitPct ?? 0) > 0 ? t('r.ms.covBenefit', { b: v.coverage.benefitPct ?? 0 }) : null}
                     {v.coverage.modelledPct > 0 ? t('r.ms.covModelled', { m: v.coverage.modelledPct }) : null}
                     {v.observedSplit?.length ? ` · ${t('r.cl.observedNote')}` : null}
                   </span>

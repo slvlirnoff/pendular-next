@@ -270,8 +270,6 @@ export interface DeclaredFields {
   carpoolPartnerIds?: EmployeeId[];
   businessCarUse?: boolean;
   plates?: string[];
-  /** G2: the usual way to work the person states with a request ("reported" in the climate report). */
-  usualMode?: MainMode;
 }
 
 /** The six demo personas the screens start on (plan, W0 item 4). */

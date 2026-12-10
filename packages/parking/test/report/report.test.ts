@@ -90,7 +90,7 @@ describe('report from the demo data', () => {
     expect(data.totals.headcount).toBe(fx.employees.employees.length);
     expect(data.sites.reduce((a, s) => a + s.headcount, 0)).toBe(data.totals.headcount);
     const bySource = data.co2.bySource;
-    expect(bySource.surveyed + bySource.requestForm + bySource.extrapolated + bySource.modelled).toBeCloseTo(100, 0);
+    expect(bySource.surveyed + bySource.benefit + bySource.extrapolated + bySource.modelled).toBeCloseTo(100, 0);
     // Direct factors: zero for electric modes, below the life cycle for fuel.
     const f = Object.fromEntries(data.factors.map((x) => [x.key, x]));
     expect(f.rail_regional!.direct).toBeLessThan(1);
@@ -128,15 +128,24 @@ describe('report from the demo data', () => {
     expect(data.measures.find((m) => m.id === 'carpool')!.name).toBe('Carpool permits');
   });
 
-  it('request forms come before colleagues in the CO2 basis, with the telework share of colleagues', () => {
-    const withForms = buildReportData({ insights: { ...input, requests: fx.seed.requests }, company: fx.company.company, sites: fx.company.sites, carParks: fx.company.carParks, pools: fx.company.pools, year: 2026, today: fx.company.demoToday, parking: null });
-    expect(withForms.totals.requestForm).toBeGreaterThan(0);
-    expect(withForms.totals.surveyed).toBe(data.totals.surveyed);
-    expect(withForms.totals.requestForm + withForms.totals.extrapolated).toBeLessThanOrEqual(data.totals.extrapolated + data.totals.requestForm);
-    expect(withForms.co2.bySource.requestForm).toBeGreaterThan(0);
-    expect(withForms.split.requestFormPct).toBeGreaterThan(0);
-    // Telework stays in the year: the request-form people keep their colleagues' telework share.
-    expect(withForms.teleworkPct).toBeGreaterThan(0);
+  it('benefits held: override a survey answered before the benefit, and stand in for people without an answer', () => {
+    const run = (i: InsightsInput) => buildReportData({ insights: i, company: fx.company.company, sites: fx.company.sites, carParks: fx.company.carParks, pools: fx.company.pools, year: 2026, today: fx.company.demoToday, parking: null });
+    expect(data.totals.benefit).toBeGreaterThan(0);
+    expect(data.totals.answered).toBe(data.totals.surveyed + data.totals.benefitAfterSurvey);
+    expect(data.co2.bySource.benefit).toBeGreaterThan(0);
+    // Telework stays in the year: benefit people keep their own or their colleagues' telework.
+    expect(data.teleworkPct).toBeGreaterThan(0);
+    // A respondent with no benefit gets a PT subsidy after answering: their answer is overridden.
+    const held = new Set(fx.seed.grants.filter((g) => g.from <= fx.company.demoToday && fx.company.demoToday <= (g.endedOn ?? g.to)).map((g) => g.employeeId));
+    const a = fx.seed.survey.find((x) => x.year === 2026 && !held.has(x.employeeId) && Object.values(x.week).some((d) => d?.main === 'carAlone'))!;
+    const pt = fx.seed.grants.find((g) => fx.company.offers.find((o) => o.id === g.offerId)?.type === 'ptSubsidy')!;
+    const late = { ...pt, id: 'G-test-late', employeeId: a.employeeId, from: a.submittedAt.slice(0, 10) < fx.company.demoToday ? fx.company.demoToday : a.submittedAt.slice(0, 10), to: '2027-12-31', endedOn: undefined };
+    const after = run({ ...input, grants: [...input.grants, late] });
+    expect(after.totals.benefitAfterSurvey).toBe(data.totals.benefitAfterSurvey + 1);
+    expect(after.totals.surveyed).toBe(data.totals.surveyed - 1);
+    // The same subsidy dated before the answer leaves the answer as it is.
+    const early = run({ ...input, grants: [...input.grants, { ...late, from: '2026-01-01' }] });
+    expect(early.totals.surveyed).toBe(data.totals.surveyed);
   });
 
   it('renders the climate PDF with all its sections (no annex without a Prism field), with business travel and cost centres', async () => {

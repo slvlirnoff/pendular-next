@@ -349,7 +349,7 @@ A route used by several screens is listed under each.
 
 | Route | What |
 |---|---|
-| `GET /api/modal-split` | Commuting split: modelled, declared (`declaredExtrapolated`, `coverage`), G2 `observedSplit` (from grants per working day: permit or booking `carAlone`, carpool, PT subsidy `pt`, bike subsidy `bike`, else `unknown`; `observedDays`) and `reported` (usual mode stated on requests, `DeclaredFields.usualMode`; `reportedPct`); gap; survey status. `allocated` (benefits held) is still sent, no longer shown. Labels are keys to translate: allocated `permit`, `carpoolPermit`, `ptSubsidy`, `bikeSubsidy`, `budget`, `none`; the others the survey's `MainMode` (+ `unknown`) |
+| `GET /api/modal-split` | Commuting split: modelled, declared (`declaredExtrapolated`, `coverage`), G2 `observedSplit` (from grants per working day: permit or booking `carAlone`, carpool, PT subsidy `pt`, bike subsidy `bike`, else `unknown`; `observedDays`); `coverage.benefitPct`: people whose mode is the benefit they hold (no survey answer, or the benefit started after it); gap; survey status. `allocated` (benefits held) is still sent, no longer shown. Labels are keys to translate: allocated `permit`, `carpoolPermit`, `ptSubsidy`, `bikeSubsidy`, `budget`, `none`; the others the survey's `MainMode` (+ `unknown`) |
 | `GET /api/exports/scope3` | Scope 3 category 7 rows (`?year=`, default the demo year) |
 | `GET /api/exports/scope3.csv` | Scope 3 category 7 as CSV |
 | `GET /api/exports/scope3.xlsx` | Scope 3 category 7 as XLSX (T10): life cycle (headline) and direct-only rows, by mode, by site, factors, notes. `?year=&siteId=` |

@@ -152,7 +152,7 @@ export interface SiteFigures {
   withAddress: number;
   surveyed: number;
   /** Without a survey answer, with a usual mode on a request form. */
-  requestForm: number;
+  benefit: number;
   spaces: number;
   within: { pt: { m30: number; m45: number; m60: number }; bike: { m30: number; m45: number; m60: number }; car: { m30: number; m45: number; m60: number } };
   ptCarRatio: number | null;
@@ -173,12 +173,13 @@ export interface ReportData {
   factorVersion: string;
   directFactorVersion: string;
   sites: SiteFigures[];
-  totals: { headcount: number; fte: number; withAddress: number; surveyed: number; requestForm: number; extrapolated: number; spaces: number; commuters: number };
+  /** `answered`: survey answers this year; `surveyed`: those used as answered; `benefit`: people taking the mode of a benefit held, `benefitAfterSurvey` of them answered before getting it. */
+  totals: { headcount: number; fte: number; withAddress: number; answered: number; surveyed: number; benefit: number; benefitAfterSurvey: number; extrapolated: number; spaces: number; commuters: number };
   /**
    * Commuting splits, as shares of the days on site (telework left out: it is shown with the days
    * on site), each person split by their days. Named by source (Cyprien, 10 Dec 2026): `basis` is
-   * what the CO2 uses (survey, else request form, else similar colleagues), `survey` the answers
-   * alone, `requestForm` the usual mode stated on a request, `observed` the benefits held, `best`
+   * what the CO2 uses (survey, overridden by a benefit that started after it, else the benefit
+   * held, else similar colleagues), `survey` the answers alone, `observed` the benefits held, `best`
    * the best option (Prism's best way when a field is recorded, else the commute records).
    */
   split: {
@@ -196,11 +197,9 @@ export interface ReportData {
     observedDays: number;
     observedFrom: IsoDate | null;
     observedTo: IsoDate | null;
-    requestForm: SplitPart[];
-    requestFormPct: number;
     /** Drive-alone share of the days on site, per year (this year from `basis`). */
     trend: { year: number; pct: number }[];
-    coverage: { surveyedPct: number; requestFormPct: number; extrapolatedPct: number; modelledPct: number };
+    coverage: { surveyedPct: number; benefitPct: number; extrapolatedPct: number; modelledPct: number };
   };
   /** G5: survey results (latest year): response, satisfaction 1 to 5, main barriers. */
   survey: { year: number | null; responded: number; staff: number; satisfaction: { score: number; people: number }[]; barriers: { choice: string; people: number }[] };
@@ -234,7 +233,7 @@ export interface ReportData {
     /** Share of staff who cause 80% of the tonnes. */
     top80StaffPct: number;
     /** Share of tonnes from surveyed, request-form, extrapolated and modelled person figures. */
-    bySource: { surveyed: number; requestForm: number; extrapolated: number; modelled: number };
+    bySource: { surveyed: number; benefit: number; extrapolated: number; modelled: number };
   };
   parking: (ParkingStats & { spacesPer100Fte: number }) | null;
   potential: {
@@ -345,7 +344,7 @@ export function buildReportData(ri: ReportInput): ReportData {
       fte: r1(people.reduce((a, p) => a + p.employee.contractPct / 100, 0)),
       withAddress: people.filter((p) => p.commute).length,
       surveyed: people.filter((p) => days.get(p.employee.id)?.source === 'surveyed').length,
-      requestForm: people.filter((p) => days.get(p.employee.id)?.source === 'requestForm').length,
+      benefit: people.filter((p) => days.get(p.employee.id)?.source === 'benefit').length,
       spaces: spacesOf(s.id),
       within: view.within,
       ptCarRatio: ratios.length ? r2(ratios.reduce((a, b) => a + b, 0) / ratios.length) : null,
@@ -382,7 +381,7 @@ export function buildReportData(ri: ReportInput): ReportData {
     acc += k;
     n80++;
   }
-  const bySource = { surveyed: 0, requestForm: 0, extrapolated: 0, modelled: 0 };
+  const bySource = { surveyed: 0, benefit: 0, extrapolated: 0, modelled: 0 };
   for (const [id, kg] of perPerson) bySource[days.get(id)?.source ?? 'modelled'] += kg;
   const pctOf = (x: number) => (kgTotal > 0 ? r1((x / kgTotal) * 100) : 0);
 
@@ -486,8 +485,10 @@ export function buildReportData(ri: ReportInput): ReportData {
       headcount,
       fte,
       withAddress: ctx.people.filter((p) => p.commute).length,
+      answered: ctx.people.filter((p) => days.get(p.employee.id)?.source === 'surveyed' || days.get(p.employee.id)?.afterSurvey).length,
       surveyed: ctx.people.filter((p) => days.get(p.employee.id)?.source === 'surveyed').length,
-      requestForm: ctx.people.filter((p) => days.get(p.employee.id)?.source === 'requestForm').length,
+      benefit: ctx.people.filter((p) => days.get(p.employee.id)?.source === 'benefit').length,
+      benefitAfterSurvey: ctx.people.filter((p) => days.get(p.employee.id)?.afterSurvey).length,
       extrapolated: ctx.people.filter((p) => days.get(p.employee.id)?.source === 'extrapolated').length,
       spaces,
       commuters,
@@ -505,11 +506,9 @@ export function buildReportData(ri: ReportInput): ReportData {
       observedDays: ms.observedDays?.days ?? 0,
       observedFrom: ms.observedDays?.from ?? null,
       observedTo: ms.observedDays?.to ?? null,
-      requestForm: withoutTelework(ms.reported ?? []),
-      requestFormPct: ms.reportedPct ?? 0,
       // Earlier years from the history given (car share as it was reported then); this year from the basis.
       trend: [...ms.trend.filter((t) => t.year < ri.year).map((t) => ({ year: t.year, pct: t.carSharePct })), { year: ri.year, pct: carDriverPct }],
-      coverage: { ...ms.coverage, requestFormPct: ms.coverage.requestFormPct ?? 0 },
+      coverage: { ...ms.coverage, benefitPct: ms.coverage.benefitPct ?? 0 },
     },
     survey: surveyResults(input, surveyYear, ctx.people.length),
     climate: ri.climate ?? null,
@@ -531,7 +530,7 @@ export function buildReportData(ri: ReportInput): ReportData {
       perFte: r2(total / fteAll),
       perCommuter: commuters ? r2(total / commuters) : 0,
       top80StaffPct: headcount ? r1((n80 / headcount) * 100) : 0,
-      bySource: { surveyed: pctOf(bySource.surveyed), requestForm: pctOf(bySource.requestForm), extrapolated: pctOf(bySource.extrapolated), modelled: pctOf(bySource.modelled) },
+      bySource: { surveyed: pctOf(bySource.surveyed), benefit: pctOf(bySource.benefit), extrapolated: pctOf(bySource.extrapolated), modelled: pctOf(bySource.modelled) },
     },
     parking: ri.parking ? { ...ri.parking, spacesPer100Fte: r1((spaces / fteAll) * 100) } : null,
     potential: {

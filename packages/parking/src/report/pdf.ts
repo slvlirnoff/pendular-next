@@ -429,8 +429,8 @@ function summary(w: Writer) {
     `${nf(couldSwitch?.count ?? 0)} permit holders have a public transport trip under 1.3 times their car time; moving their car days would save about ${nf(d.potential.couldSwitchT)} t CO2e a year.`,
   ]);
   w.h2('Coverage');
-  const rest = Math.max(0, d.totals.headcount - d.totals.surveyed - d.totals.requestForm);
-  w.p(`${nf(d.totals.surveyed)} of ${nf(d.totals.headcount)} staff answered this year's mobility survey (${pct(d.split.coverage.surveyedPct, 1)}). ${nf(d.totals.requestForm)} more gave their usual mode on a request form (${pct(d.split.coverage.requestFormPct, 1)}). The other ${nf(rest)} take the survey shares of similar colleagues. ${nf(d.totals.withAddress)} home addresses were routed. Section 9 gives the method and the data quality.`);
+  const rest = Math.max(0, d.totals.headcount - d.totals.surveyed - d.totals.benefit);
+  w.p(`${nf(d.totals.answered)} of ${nf(d.totals.headcount)} staff answered this year's mobility survey (${pct((d.totals.answered / Math.max(1, d.totals.headcount)) * 100, 1)}). ${nf(d.totals.benefit)} take the mode of a benefit they hold (permit, carpool permit, PT or bike subsidy)${d.totals.benefitAfterSurvey ? `, ${nf(d.totals.benefitAfterSurvey)} of them because they got it after answering` : ''}. The other ${nf(rest)} take the survey shares of similar colleagues. ${nf(d.totals.withAddress)} home addresses were routed. Section 9 gives the method and the data quality.`);
 }
 
 function scope(w: Writer) {
@@ -443,11 +443,11 @@ function scope(w: Writer) {
       { h: 'FTE', w: 1 },
       { h: 'Address routed', w: 1.4 },
       { h: 'Survey answer', w: 1.4 },
-      { h: 'Request form', w: 1.4 },
+      { h: 'Benefit held', w: 1.4 },
       { h: 'Like colleagues', w: 1.4 },
     ],
-    d.sites.map((s) => [s.name, s.headcount, nf(s.fte, 1), s.withAddress, s.surveyed, s.requestForm, s.headcount - s.surveyed - s.requestForm]),
-    { total: ['All', d.totals.headcount, nf(d.totals.fte, 1), d.totals.withAddress, d.totals.surveyed, d.totals.requestForm, d.totals.headcount - d.totals.surveyed - d.totals.requestForm] },
+    d.sites.map((s) => [s.name, s.headcount, nf(s.fte, 1), s.withAddress, s.surveyed, s.benefit, s.headcount - s.surveyed - s.benefit]),
+    { total: ['All', d.totals.headcount, nf(d.totals.fte, 1), d.totals.withAddress, d.totals.surveyed, d.totals.benefit, d.totals.headcount - d.totals.surveyed - d.totals.benefit] },
   );
   w.h2('Boundary');
   w.bullets([
@@ -478,17 +478,16 @@ function commuting(w: Writer) {
   const s = d.split;
   w.section(4, 'How staff come to work: mode, distance, days and access');
   w.h2('Main commute mode, by source');
-  w.stack('Used for CO2', 'Survey, else request form, else like colleagues', s.basis);
+  w.stack('Used for CO2', 'Survey, benefit held, else like colleagues', s.basis);
   if (s.survey.length) w.stack('Survey', `Survey week, ${nf(d.totals.surveyed)} answers (${pct(s.coverage.surveyedPct)})`, s.survey);
-  if (s.requestForm.length) w.stack('Request form', `Usual mode stated on a request, ${pct(s.requestFormPct)} of staff`, s.requestForm);
   if (s.observed.length) w.stack('Benefits held', `${pct(s.observedKnownPct)} of working days with a benefit`, s.observed);
   w.stack('Best option', s.bestSource === 'prism' ? `Prism, best way of each home within the limits` : 'Commute records, best option', s.best);
-  w.legend([...new Set([s.basis, s.survey, s.requestForm, s.observed, s.best].flat().map((p) => p.label))]);
+  w.legend([...new Set([s.basis, s.survey, s.observed, s.best].flat().map((p) => p.label))]);
   w.note(
     [
       `Shares of the days on site, each person split by their days; telework (${pct(d.teleworkPct, 1)} of working days) is shown with the days on site below.`,
-      'Survey: what people say about their survey week. Request form: the usual mode people state when they ask for a benefit, mostly a parking space, so it leans to the car.',
-      `Used for CO2: each person's survey week, else their request form (with the telework share of similar colleagues), else the survey shares of similar colleagues${s.coverage.modelledPct > 0 ? `, else their best option (${pct(s.coverage.modelledPct, 1)})` : ''}.`,
+      'Survey: what people say about their survey week.',
+      `Used for CO2: each person's survey week, unless they got a benefit after answering (a permit means driving, a PT or bike subsidy PT or bike, on their days on site); without an answer, the benefit they hold (telework share of similar colleagues); else the survey shares of similar colleagues${s.coverage.modelledPct > 0 ? `, else their best option (${pct(s.coverage.modelledPct, 1)})` : ''}.`,
       s.observedFrom && s.observedTo ? `Benefits held: weekdays from ${day(s.observedFrom)} to ${day(s.observedTo)} on which a person holds one: a permit not released or a day booking is a car day, a PT or bike subsidy a PT or bike day.` : '',
       s.bestSource === 'prism' ? `Best option: the first way within the company's limits (on foot, ${d.prism[0]?.view.bikeOn || d.prism[0]?.view.ebikeOn ? 'bike, e-bike, ' : ''}good PT, a car park, the car), as Prism counts it below.${d.prism[0]?.view.bikeOn || d.prism[0]?.view.ebikeOn ? '' : ' Bike and e-bike are not counted as a best way (company setting); their reach is in the chart below.'}` : '',
     ]
@@ -582,7 +581,7 @@ function distancesAndDays(w: Writer) {
   w.y = yc;
   w.columns(d.daysOnSite.map((x) => ({ label: `${x.days} day${x.days === 1 ? '' : 's'}`, value: x.people, color: '#5b86e5' })), { h, x: PAGE.m + half + 24, width: half });
   w.y = Math.max(yEnd, w.y);
-  w.note(`People by one-way road distance (mean ${nf(d.meanKm, 1)} km) and by days on site a week, from the same sources as the mode (survey, request form, like colleagues), rounded to whole days.`);
+  w.note(`People by one-way road distance (mean ${nf(d.meanKm, 1)} km) and by days on site a week, from the same sources as the mode (survey, benefit held, like colleagues), rounded to whole days.`);
 }
 
 function businessTravel(w: Writer) {
@@ -768,8 +767,8 @@ function co2(w: Writer) {
       ['Method', 'Distance-based: commuting one-way routed km x 2 x days a year by mode x factor per person-km; business travel km of each trip x factor per km'],
       ['Out of the boundary', 'Flights, hotels and trips booked outside the trip search (no import yet); visitors; telework home energy'],
       ['Factors', `${d.factorVersion}, GWP100a`],
-      ['Data', `Survey (${pct(d.split.coverage.surveyedPct, 1)} answered), request forms (${pct(d.split.coverage.requestFormPct, 1)} more), HR file, routed home addresses`],
-      ['Primary data', `${pct(d.co2.bySource.surveyed + d.co2.bySource.requestForm, 1)} of the commuting tonnes from people's own answers (survey ${pct(d.co2.bySource.surveyed, 1)}, request form ${pct(d.co2.bySource.requestForm, 1)}), ${pct(d.co2.bySource.extrapolated, 1)} extrapolated${d.co2.bySource.modelled ? `, ${pct(d.co2.bySource.modelled, 1)} modelled` : ''}`],
+      ['Data', `Survey (${pct(d.split.coverage.surveyedPct, 1)} answered), benefits held (${pct(d.split.coverage.benefitPct, 1)} of staff), HR file, routed home addresses`],
+      ['Primary data', `${pct(d.co2.bySource.surveyed + d.co2.bySource.benefit, 1)} of the commuting tonnes from people's own survey answers or benefits (survey ${pct(d.co2.bySource.surveyed, 1)}, benefit ${pct(d.co2.bySource.benefit, 1)}), ${pct(d.co2.bySource.extrapolated, 1)} extrapolated${d.co2.bySource.modelled ? `, ${pct(d.co2.bySource.modelled, 1)} modelled` : ''}`],
       ['Base year', `${d.baseYear}; recalculated when headcount or the boundary changes by more than 5%, or the factor version changes`],
       ['Bridge to base year', d.baseYear === d.year ? 'Starts next year (headcount, mode shift, distance, factors)' : `From ${d.baseYear}`],
     ],
@@ -795,10 +794,10 @@ function perSiteMode(w: Writer) {
       { h: 't direct', w: 1.1 },
       { h: 'Own answer', w: 1.2 },
     ],
-    rows.map((r) => [siteName(r.siteId), MODE_NAMES[r.mode] ?? r.mode, r.personKm, r.days, nf(r.factor.gPerPkm, 1), nf(r.tCo2e, 1), nf(direct.get(`${r.siteId}|${r.mode}`) ?? 0, 1), pct(r.coverage.surveyedPct + (r.coverage.requestFormPct ?? 0))]),
+    rows.map((r) => [siteName(r.siteId), MODE_NAMES[r.mode] ?? r.mode, r.personKm, r.days, nf(r.factor.gPerPkm, 1), nf(r.tCo2e, 1), nf(direct.get(`${r.siteId}|${r.mode}`) ?? 0, 1), pct(r.coverage.surveyedPct + (r.coverage.benefitPct ?? 0))]),
     { size: 7.5, total: ['All', '', rows.reduce((a, r) => a + r.personKm, 0), rows.reduce((a, r) => a + r.days, 0), '', nf(d.co2.total, 1), nf(d.co2.totalDirect, 1), ''] },
   );
-  w.note('Days on site a year by mode. g/pkm: the row\'s own factor (cars with their occupants and fuel averaged in). Own answer: share of the row\'s days from the survey or a request form; the rest from similar colleagues. Telework days carry no km and are left out.');
+  w.note('Days on site a year by mode. g/pkm: the row\'s own factor (cars with their occupants and fuel averaged in). Own answer: share of the row\'s days from the survey or a benefit held; the rest from similar colleagues. Telework days carry no km and are left out.');
 }
 
 function potential(w: Writer) {
@@ -876,7 +875,7 @@ function method(w: Writer) {
     'Standard: GHG Protocol Scope 3 Standard, category 7, distance-based method (technical guidance, ch. 7). Average-data fallback: staff without a routed address take their site\'s median distance per mode.',
     `Boundary: all staff in the HR file, all sites in the scope, calendar year ${d.year}. Telework counted as days off site, without home energy. Contractors out (section 3).`,
     `Activity data: home addresses from the HR file and the employee app, routed per mode (car, PT, bike) by the PathWorks engines; one-way distance x 2 x days a week x ${d.options.workingWeeksPerYear} weeks. Straight line x ${d.options.roadFactor} where a mode has no route.`,
-    'Mode per person, in this order: the survey week; else the usual mode the person stated on a request form, on their days on site (telework share of similar colleagues); else the survey shares of similar people (same site, PT segment, permit or not); else the best modelled option.',
+    'Mode per person, in this order: the survey week; overridden by a benefit the person got after answering (permit: car alone; carpool permit: carpool; PT subsidy: PT; bike subsidy: bike or e-bike), on their days on site with their own telework; without an answer, the benefit they hold (telework share of similar colleagues); else the survey shares of similar people (same site, PT segment, permit or not); else the best modelled option.',
     `Car: factor per vehicle-km, 1 occupant alone, the survey's occupants in a carpool (else ${d.options.carpoolOccupants}), electric when declared. PT: ${Object.entries(d.options.ptMix).map(([k, v]) => `${Math.round(v * 100)}% ${k}`).join(', ')}, as legs are not known per person. Park and Rail: car to the station, then regional train.`,
     'Business travel: trips planned in the trip search. Km from the pool vehicle odometer, else the trip search as shown, else road km estimated. Train and bus as Swiss rail (regional, long-distance from 40 km one way); own car and car sharing per vehicle-km with one person. Pool vehicles: Scope 1 = fuel (direct), Scope 2 = electricity (energy chain), vans as cars. Trips up to the report date.',
     `Emission factors: ${d.factorVersion}, GWP100a, all Kyoto gases. Headline: full life cycle (column "sum": direct, energy chain, vehicle, maintenance, end of life, road), as SBB reports. Alongside: direct only (columns "direct" and "direct, non-exhaust"), as the federal Exemplary Energy and Climate group reports. The car's life-cycle factor is 65% above its direct one; trains and trams are almost all upstream.`,
@@ -895,13 +894,13 @@ function method(w: Writer) {
     ],
     [
       ['Survey week (this year)', pct((d.totals.surveyed / hc) * 100, 1), pct(d.co2.bySource.surveyed, 1)],
-      ['Request form (usual mode stated)', pct((d.totals.requestForm / hc) * 100, 1), pct(d.co2.bySource.requestForm, 1)],
+      ['Benefit held (mode of the benefit)', pct((d.totals.benefit / hc) * 100, 1), pct(d.co2.bySource.benefit, 1)],
       ['Like similar colleagues (extrapolated)', pct((d.totals.extrapolated / hc) * 100, 1), pct(d.co2.bySource.extrapolated, 1)],
-      ...(d.co2.bySource.modelled > 0 ? [['Modelled best option', pct(((hc - d.totals.surveyed - d.totals.requestForm - d.totals.extrapolated) / hc) * 100, 1), pct(d.co2.bySource.modelled, 1)]] : []),
+      ...(d.co2.bySource.modelled > 0 ? [['Modelled best option', pct(((hc - d.totals.surveyed - d.totals.benefit - d.totals.extrapolated) / hc) * 100, 1), pct(d.co2.bySource.modelled, 1)]] : []),
     ],
   );
   const limits = [
-    'Survey and request forms are what people say about a typical week; a request form gives one usual mode for every day on site. The benefits-held split counts benefits, so a PT or bike subsidy reads as PT or bike on every working day (section 4).',
+    'The survey is what people say about a typical week; a benefit gives one mode for every day on site, even when a permit holder sometimes takes the train. The benefits-held split counts benefits, so a PT or bike subsidy reads as PT or bike on every working day (section 4).',
     'Business travel covers trips through the trip search only: flights, hotels and trains booked elsewhere are not in category 6 yet.',
     'The bus factor is a 13 m diesel city bus (mobitool has no regional fleet average): likely high for electric city lines.',
     'Motorbikes are counted as cars (no motorbike row in the factors used).',
@@ -936,7 +935,6 @@ function appendix(w: Writer) {
       ['Mobility plan', 'Plan de mobilité', 'Mobilitätsplan'],
       ['Modal split', 'Répartition modale', 'Modalsplit'],
       ['Survey (mode survey)', 'Enquête mobilité', 'Mobilitätsumfrage'],
-      ['Request form', 'Formulaire de demande', 'Antragsformular'],
       ['Benefits held', 'Prestations détenues', 'Bezogene Leistungen'],
       ['Best option', 'Meilleure option', 'Beste Option'],
       ['Public transport (PT)', 'Transports publics (TP)', 'Öffentlicher Verkehr (ÖV)'],
