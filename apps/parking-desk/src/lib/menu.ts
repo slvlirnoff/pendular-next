@@ -26,7 +26,10 @@ export interface MenuGroup {
 export const INBOX: MenuItem = { path: 'inbox', key: 'd.nav.dashboard', also: 'inbox à traiter todo tableau de bord' };
 
 /** G1 (Cyprien 10 Dec): registers pinned under the Dashboard, who has what (and next, what is asked). */
-export const PINNED: MenuItem[] = [{ path: 'grants', key: 'd.nav.grants', also: 'grants attributions zuteilungen permits holders titulaires abonnements subsidies' }];
+export const PINNED: MenuItem[] = [
+  { path: 'requests', key: 'd.nav.requests', also: 'requests demandes anträge richieste register' },
+  { path: 'grants', key: 'd.nav.grants', also: 'grants attributions zuteilungen permits holders titulaires abonnements subsidies' },
+];
 
 export const GROUPS: MenuGroup[] = [
   {
@@ -84,7 +87,6 @@ export const RECEPTION: MenuItem = { path: 'reception', key: 'd.nav.reception', 
 
 /** Paths that are part of another menu item (a tab, a detail page, a merged screen). */
 export const ACTIVE_OF: Record<string, string> = {
-  requests: 'inbox',
   people: 'employees',
   'fleet-vehicles': 'fleet',
   company: 'onboarding',

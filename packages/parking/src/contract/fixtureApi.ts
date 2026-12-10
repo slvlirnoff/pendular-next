@@ -141,6 +141,7 @@ import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
 import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimBulkBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { isNoteKind, noteId, noteProblem, notesOf, writeNote } from './deskNotes.js';
+import { personDays, requestList, requestListQuery } from './requestList.js';
 import { grantList, grantListQuery, grantPage, type GrantSource } from './grants.js';
 import { deskThreadFor, lifeEventOptions, linkSuspension, markThreadRead, plateChangesAfter, suspendActionOf, suspensionProblem, suspensionRequest, suspensionSentence, threadNews, threadProblem, writeThreadMessage } from './deskThread.js';
 import type { ClosureBody } from './daily.js';
@@ -3277,6 +3278,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       zonesBySite.set(siteId, file ? hectareZones(file) : null);
     }
     return personView(personSource(), e);
+  };
+  h['GET /api/desk/people/:id/days'] = (c) => personDays(personSource(), personOf(c).id, c.query.get('month') ?? undefined);
+  h['GET /api/desk/requests'] = (c) => {
+    deskOrThrow(c, false);
+    return requestList({ ...personSource(), notedRequests: new Set(deskNotes.filter((n) => n.kind === 'request' && n.text).map((n) => n.subjectId)) }, requestListQuery(c.query));
   };
   h['GET /api/desk/people/:id/history'] = (c) => personHistory(personSource(), personOf(c), { kind: c.query.get('kind'), before: c.query.get('before'), limit: Number(c.query.get('limit')) || undefined });
   h['GET /api/desk/people/:id/app'] = async (c) => {

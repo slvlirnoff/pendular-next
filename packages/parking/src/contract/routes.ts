@@ -195,6 +195,7 @@ import type {
 import type { DeskNote, DeskThreadMessage, PayrollMonth } from '../types.js';
 import type { DeskNoteBody, DeskNoteView } from './deskNotes.js';
 import type { GrantList, GrantListKind, GrantListState, GrantPage } from './grants.js';
+import type { PersonDays, RequestList, RequestListState } from './requestList.js';
 
 type P<K extends string> = Record<K, string>;
 type Q = Record<string, string | number | boolean | undefined>;
@@ -371,6 +372,8 @@ export interface Api {
   // D0 / P1: desk search (M1) and person page (M2, screen A13)
   'GET /api/desk/search': R<never, { q: string; limit?: number }, never, SearchResult>;
   'GET /api/desk/people/:id': R<P<'id'>, never, never, PersonView>;
+  'GET /api/desk/people/:id/days': R<P<'id'>, { month?: string }, never, PersonDays>;
+  'GET /api/desk/requests': R<never, { state?: RequestListState; offerId?: string; siteId?: string; roundId?: string; employeeId?: string; byDesk?: boolean; days?: boolean; q?: string; limit?: number }, never, RequestList>;
   'GET /api/desk/people/:id/history': R<P<'id'>, { kind?: string; before?: string; limit?: number } & Q, never, PersonHistory>;
   'GET /api/desk/people/:id/app': R<P<'id'>, never, never, EmployeeAppView>;
 
@@ -638,6 +641,8 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/me/quota-increase', ['E4', 'E5'], 'Ask for a higher monthly quota for a period; the desk decides'),
   route('GET /api/desk/search', ['shell', 'A13'], 'One search: name, e-mail, employee id, plate, request id, space; a result line each'),
   route('GET /api/desk/people/:id', ['A13'], 'Person page: holds, waits, one-line answer, commute, vehicles, year, actions'),
+  route('GET /api/desk/people/:id/days', ['A13'], "Person page Days tab: the month's booked, released and visitor days, and permits running"),
+  route('GET /api/desk/requests', ['A2', 'A13'], 'Requests list: by state (open, waiting on desk or employee, granted, refused, closed), offer, site, round, made by the desk; day bookings only when asked'),
   route('GET /api/desk/people/:id/history', ['A13'], 'One history: calls, e-mails, messages, decisions, payments, newest first'),
   route('GET /api/desk/people/:id/app', ['A13'], "See their app: E1 to E5 as the person sees them, read only"),
   route('GET /api/desk/contacts', ['A1', 'A13'], 'Logged calls and e-mails; open follow-ups'),
