@@ -20,6 +20,7 @@ import { REPORT_SCREENS } from './reports/index.js';
 import { Reception } from './screens/Reception.js';
 import { DeskUsers } from './screens/DeskUsers.js';
 import { areaOfPath, useAccess } from './lib/roles.js';
+import { LogContactButton } from './components/LogContact.js';
 
 /** The left menu, A1 to A10 (spec order of the mockups). W4 owns this shell; W5 adds its routes in reports/. */
 const MENU: { path: string; key: string }[] = [
@@ -228,6 +229,7 @@ export function App() {
           {access?.see.includes('people') ? (
             <div className="dk-topbar">
               <SearchBox />
+              <LogContactButton />
             </div>
           ) : null}
           <MockBanner />

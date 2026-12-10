@@ -50,6 +50,7 @@ describe('parking API: shell and contract', () => {
       'GET /api/exports/access.csv': '?carParkId=lhq-garage&date=2026-12-09',
       'GET /api/exports/payroll.csv': '?month=2026-11',
       'GET /api/rounds/:id/compare': '?with=previous',
+      'GET /api/desk/people/:id/check': '?offerId=temporary-medical&from=2026-12-14&to=2027-01-22',
     };
     const ids: Record<string, string> = { 'GET /api/rounds/:id': 'round-yearly-2027-lhq', 'GET /api/rounds/:id/prepublish': 'round-yearly-2027-lhq', 'GET /api/rounds/:id/compare': 'round-yearly-2027-lhq', 'GET /api/offers/:id': 'yearly-permit', 'GET /api/employees/:id': 'E-0001', 'GET /api/employees/:id/trips': 'E-0001', 'GET /api/employees/:id/pareto': 'E-0001', 'GET /api/desk/people/:id': 'E-0001', 'GET /api/desk/people/:id/history': 'E-0001', 'GET /api/desk/people/:id/app': 'E-0001', 'GET /api/desk/people/:id/check': 'E-0001', 'GET /api/desk/people/:id/statement': 'E-0001', 'GET /api/desk/people/:id/thread': 'E-0001', 'GET /api/rounds/:id/campaign': 'round-yearly-2027-lhq', 'GET /api/grants/:id': 'G-00001' };
     for (const r of ROUTES.filter((x) => x.method === 'GET')) {
