@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { companyConfigOf, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { PolicyEditor } from './fleet/TravelPolicy.js';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
-import { href, ScreenHead, Show, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import { href, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import './parking.css';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { TierEditor } from '../components/TierEditor.js';
 import { poolNamer, useAction, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtNum } from '../lib/format.js';
-import { CONFIG_GROUPS, showValue } from './CompanyConfig.js';
+import { CONFIG_GROUPS, ConfigValues, subLabel, valueWords } from './CompanyConfig.js';
 import { ParkingSetup } from './ParkingSetup.js';
 import { Upload } from './Employees.js';
 
@@ -36,22 +37,33 @@ export function Onboarding({ step }: { step?: string }) {
   const res = useRoute('GET /api/onboarding', {});
   const company = useRoute('GET /api/company', {});
   const current = (ONBOARDING_STEPS as string[]).includes(step ?? '') ? (step as OnboardingStepId) : step === 'review' ? 'review' : null;
+  // D3 (N4b): Company configuration is this screen's "All values" tab.
+  const values = step === 'values';
   return (
     <>
-      <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <ScreenHead id="A12" title={t('d.onb.title')} sub={t('d.onb.sub')} />
-        <NewCompany />
-      </header>
-      <Show res={res}>
-        {(v) => (
-          <div className="dk-split" style={{ alignItems: 'flex-start' }}>
-            <StepList v={v} current={current ?? 'review'} />
-            <div style={{ flex: '3 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <Show res={company}>{(c) => <StepPanel key={c.company.id} id={current ?? 'review'} v={v} c={c} />}</Show>
+      <ScreenHead id="A12" title={t('d.onb.title')} actions={<NewCompany />} />
+      <Tabs
+        label={t('d.onb.title')}
+        value={values ? 'values' : 'steps'}
+        items={[
+          { id: 'steps', label: t('d.b4.setup.tabSteps'), href: href('onboarding') },
+          { id: 'values', label: t('d.b4.setup.tabValues'), href: href('onboarding', 'values') },
+        ]}
+      />
+      {values ? (
+        <Show res={company}>{(c) => <ConfigValues c={c} />}</Show>
+      ) : (
+        <Show res={res}>
+          {(v) => (
+            <div className="dk-split" style={{ alignItems: 'flex-start' }}>
+              <StepList v={v} current={current ?? 'review'} />
+              <div style={{ flex: '3 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <Show res={company}>{(c) => <StepPanel key={c.company.id} id={current ?? 'review'} v={v} c={c} />}</Show>
+              </div>
             </div>
-          </div>
-        )}
-      </Show>
+          )}
+        </Show>
+      )}
     </>
   );
 }
@@ -474,9 +486,6 @@ function RulesStep({ c }: { c: CompanySetup }) {
                   <tr key={k}>
                     <th scope="row" style={{ textAlign: 'left', fontWeight: 500, width: '38%', verticalAlign: 'top' }}>
                       {t(`d.cfg.k.${k}`)}
-                      <div className="pd-k">
-                        <code>{k}</code>
-                      </div>
                     </th>
                     <td>
                       {nested ? (
@@ -484,13 +493,11 @@ function RulesStep({ c }: { c: CompanySetup }) {
                           {Object.entries(v as Record<string, unknown>).map(([sub, x]) =>
                             x && typeof x === 'object' && !Array.isArray(x) ? (
                               <span key={sub} className="pd-k">
-                                {sub}: {showValue(x, lang)}
+                                {subLabel(t, sub)}: {valueWords(sub, x, c, t, lang)}
                               </span>
                             ) : (
                               <label key={sub} className="dk-field" style={{ minWidth: 110 }}>
-                                <span className="pd-k">
-                                  <code>{sub}</code>
-                                </span>
+                                <span className="pd-k">{subLabel(t, sub)}</span>
                                 <ValueInput path={`${k}.${sub}`} value={x} disabled={ro} onChange={(y) => setAt(k, sub, y)} />
                               </label>
                             ),
@@ -516,7 +523,7 @@ function RulesStep({ c }: { c: CompanySetup }) {
         </section>
       ))}
       <p className="pd-k">
-        {t('d.onb.rulesElsewhere')} <a href={href('company')}>{t('d.onb.seeConfig')}</a>
+        {t('d.onb.rulesElsewhere')} <a href={href('onboarding', 'values')}>{t('d.onb.seeConfig')}</a>
       </p>
     </>
   );
@@ -1116,7 +1123,7 @@ function Review({ v }: { v: OnboardingView }) {
         ) : null,
       )}
       <p className="pd-k" style={{ margin: 0 }}>
-        {t('d.onb.reviewNote')} <a href={href('company')}>{t('d.onb.seeConfig')}</a>
+        {t('d.onb.reviewNote')} <a href={href('onboarding', 'values')}>{t('d.onb.seeConfig')}</a>
       </p>
     </section>
   );
