@@ -33,8 +33,12 @@ export function checkAddressBody(b: Partial<AddressChangeBody> | undefined, toda
   return null;
 }
 
-/** Approved, not applied yet: it waits for its move date (Cyprien, 10 Dec). */
-export const awaitingMove = (a: Pick<AddressChangeRequest, 'status' | 'appliedOn'>): boolean => a.status === 'approved' && !a.appliedOn;
+/**
+ * Approved, not applied yet: it waits for its move date (Cyprien, 10 Dec). Only a change that keeps
+ * its `approvedHome` waits: changes approved before 10 Dec (no `appliedOn`, home already moved)
+ * must not be moved again by the clock.
+ */
+export const awaitingMove = (a: Pick<AddressChangeRequest, 'status' | 'appliedOn' | 'approvedHome'>): boolean => a.status === 'approved' && !a.appliedOn && !!a.approvedHome;
 
 /** Approved changes whose move date has come (on or before `today`) and not applied yet, earliest first. */
 export function dueMoves(list: AddressChangeRequest[], today: IsoDate): AddressChangeRequest[] {

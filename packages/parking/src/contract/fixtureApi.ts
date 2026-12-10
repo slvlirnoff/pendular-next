@@ -365,7 +365,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     else applyMove(a, home);
   };
   const applyDueMoves = () => {
-    for (const a of dueMoves(addressChanges, today())) applyMove(a, a.approvedHome ?? a.requested);
+    for (const a of dueMoves(addressChanges, today())) applyMove(a, a.approvedHome!);
   };
   const moved = (e: Employee, by: string): { requestIds: string[]; grantIds: string[] } => {
     // The commute from the new home, as the API's recorded source: the nearest colleague's to the same site.

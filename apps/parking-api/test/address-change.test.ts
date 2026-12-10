@@ -5,7 +5,7 @@
  * instant withdrawal. Same answers from the parking API and the fixture API (mock mode).
  */
 import { describe, expect, it } from 'vitest';
-import { checkAddressBody, createFixtureApi, recheckAfterMove, type EmployeeDetail, type Inbox, type RequestDetail } from '@pareto/parking/contract';
+import { awaitingMove, checkAddressBody, createFixtureApi, dueMoves, recheckAfterMove, type EmployeeDetail, type Inbox, type RequestDetail } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { companyConfigOf } from '@pareto/parking';
 import type { AddressChangeRequest } from '@pareto/parking/types';
@@ -108,6 +108,19 @@ describe.each([
     expect(after.request).toMatchObject({ status: 'granted', inbox: [] });
   });
 
+  it('a newer approval cancels a move still waiting; the clock then applies only the newer one', async () => {
+    const call = make();
+    expect((await call('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true })).status).toBe(200);
+    const next = (await call<AddressChangeRequest>('POST', '/api/me/address', { address: 'Avenue de la Gare 10', postcode: '1003', town: 'Lausanne', effectiveOn: '2026-12-21' }, INES)).body;
+    expect((await call('POST', `/api/desk/address-changes/${next.id}/decide`, { approve: true, location: { lat: 46.51668, lon: 6.62995 } })).status).toBe(200);
+    const mine = (await call<AddressChangeRequest[]>('GET', '/api/me/address', undefined, INES)).body;
+    expect(mine.find((a) => a.id === 'AC-0001')!.status).toBe('cancelled');
+    await call('POST', '/api/demo/clock', { now: '2026-12-14T07:30:00+01:00' });
+    expect((await call<EmployeeDetail>('GET', `/api/employees/${INES}`)).body.employee.home.address).not.toBe('Rue de Bourg 27');
+    await call('POST', '/api/demo/clock', { now: '2026-12-21T07:30:00+01:00' });
+    expect((await call<EmployeeDetail>('GET', `/api/employees/${INES}`)).body.employee.home.address).toBe('Avenue de la Gare 10');
+  });
+
   it('refusing the permit after the move withdraws it from today', async () => {
     const call = make();
     await approveAndMove(call);
@@ -155,6 +168,12 @@ describe('address changes on the parking API only', () => {
 });
 
 describe('address change helpers', () => {
+  it('a change approved before 10 Dec (home already moved, no appliedOn) is not moved again by the clock', () => {
+    const legacy = { status: 'approved', effectiveOn: '2026-11-01' } as AddressChangeRequest;
+    expect(awaitingMove(legacy)).toBe(false);
+    expect(dueMoves([legacy], '2026-12-14')).toEqual([]);
+  });
+
   it('checks the body', () => {
     expect(checkAddressBody({ address: 'Rue 1', postcode: '1003', town: 'Lausanne', effectiveOn: '2027-01-01' }, '2026-12-09')).toBeNull();
     expect(checkAddressBody({ address: '', postcode: '1003', town: 'Lausanne', effectiveOn: '2027-01-01' }, '2026-12-09')).toMatch(/required/);

@@ -131,7 +131,7 @@ function Review({ a, name, readOnly, onDone }: { a: AddressChangeRequest; name: 
     if (!r) return;
     if (!approve) return onDone([t('d.ac.refused', { name })]);
     const flagged = r.affects?.requestIds.length ?? 0;
-    if (r.status === 'approved' && !r.appliedOn) return onDone([t('d.ac.approvedFrom', { name, address: addressLine(shown), date: fmtDate(r.effectiveOn, lang) })]);
+    if (r.status === 'approved' && !r.appliedOn && r.approvedHome) return onDone([t('d.ac.approvedFrom', { name, address: addressLine(shown), date: fmtDate(r.effectiveOn, lang) })]);
     onDone([t('d.ac.approved', { name, address: addressLine(shown) }), t('d.ac.flagged', { n: flagged })]);
   };
   return (

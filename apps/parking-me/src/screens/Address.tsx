@@ -40,7 +40,7 @@ export function AddressCard({ home }: { home: HomeAddress }) {
           {t('m.addr.refused', { address: line(last.requested) })}
           {last.reason ? ` ${t('m.addr.deskWrote', { reason: last.reason })}` : ''}
         </div>
-      ) : last?.status === 'approved' && !last.appliedOn ? (
+      ) : last?.status === 'approved' && !last.appliedOn && last.approvedHome ? (
         <div className="pd-k" role="status">
           {t('m.addr.approvedFrom', { date: sayDay(last.effectiveOn, lang) })}
         </div>

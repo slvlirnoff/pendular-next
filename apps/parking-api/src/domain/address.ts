@@ -98,7 +98,7 @@ export async function approveMove(svc: Service, a: AddressChangeRequest, home: H
 export async function applyDueMoves(svc: Service): Promise<string[]> {
   const out: string[] = [];
   for (const a of dueMoves(svc.db.all('addressChanges'), svc.today())) {
-    const moved = await moveHome(svc, svc.employee(a.employeeId), a.approvedHome ?? a.requested, 'system');
+    const moved = await moveHome(svc, svc.employee(a.employeeId), a.approvedHome!, 'system');
     const { approvedHome: _h, ...rest } = a;
     svc.db.put('addressChanges', { ...rest, appliedOn: svc.today(), affects: moved.affects });
     out.push(a.id);
