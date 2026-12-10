@@ -306,7 +306,7 @@ export interface Api {
   'POST /api/requests/:id/messages/:mid/answer': R<P<'id' | 'mid'>, never, MessageAnswerBody, RequestMessage>;
   'POST /api/requests/:id/messages/read': R<P<'id'>, never, never, MessageThread>;
 
-  // X0: quota increase (P4 fills, after C1 left it)
+  // X0: quota increase (P4)
   'POST /api/me/quota-increase': R<never, never, QuotaIncreaseBody, ParkingRequest>;
 
   // D0 / P1: desk search (M1) and person page (M2, screen A13)
@@ -557,9 +557,7 @@ export const ROUTES: RouteInfo[] = [
  * task. Delete an entry when its task lands.
  */
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
-  'POST /api/me/quota-increase': 'P4',
   // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
-  'POST /api/desk/remind': 'P4',
   'GET /api/me/life-events': 'P9',
   'POST /api/me/suspensions': 'P9',
   'GET /api/me/desk-thread': 'P9',

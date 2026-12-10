@@ -13,6 +13,7 @@ import type {
   AddressChangeRequest,
   Booking,
   Condition,
+  DeskThreadMessage,
   DayPart,
   DeskAction,
   Employee,
@@ -53,6 +54,7 @@ import type {
   InsightsView,
   HomeDay,
   InboxItem,
+  QuotaIncreaseBody,
   ModeChip,
   MyOffer,
   OfferVersionInfo,
@@ -62,6 +64,8 @@ import type {
   StoredFile,
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
+import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
+import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, checkAddressBody, recheckAfterMove } from './addressChange.js';
@@ -224,6 +228,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let incidents: Incident[] = [];
   let offerVersions: OfferVersion[] = [];
   let messages: RequestMessage[] = [];
+  // D0: filled by P9 (desk threads); P4 reads it for the inbox.
+  let deskThread: DeskThreadMessage[] = [];
   // P7: payroll months; seeded closed months get their frozen lines on first use (the ledger needs occCtx).
   let payrollMonths: PayrollMonth[] = [];
   let payrollFrozen = false;
@@ -259,6 +265,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     closures = clone(state.closures ?? []);
     files = [];
     messages = [];
+    deskThread = [];
     notifications = clone(state.notifications ?? []);
     outbox = clone(state.outbox ?? []);
     offerVersions = [];
@@ -466,7 +473,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const ps = crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited');
         return ps.length ? `${ps.filter((p) => p.state === 'confirmed').length} of ${ps.length} invited passengers confirmed` : 'No passenger invited yet';
       }
-      case 'quota': return `Would go over the monthly quota of occasional days`;
+      case 'quota': return isQuotaIncrease(r) ? `Asks for ${r.quotaIncrease?.askedPerMonth} days a month instead of ${r.quotaIncrease?.currentPerMonth}` : `Would go over the monthly quota of occasional days`;
       case 'spotCheck': return 'Granted instantly, random check of the receipt';
       case 'tieAtCutOff': return 'Tie at the cut-off of its tier';
       default: return 'Needs a decision';
@@ -485,8 +492,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       standingText: standingText(r, o, '', place),
       ...(msgCounts('desk').get(r.id) ? { unread: msgCounts('desk').get(r.id)!.unread, waitingOn: msgCounts('desk').get(r.id)!.waitingOn } : {}),
       ...(r.dueOn ? { dueOn: r.dueOn } : {}),
-      expectedActions: expectedActions(r.inbox),
-      whatToCheck: whatToCheck(r.inbox),
+      expectedActions: expectedActions(r.inbox, r.kind),
+      whatToCheck: whatToCheck(r.inbox, r.kind),
       asked: askedOf(r, o, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id), amountOf(r, o), r.crewId ? crews.find((c) => c.id === r.crewId) : undefined),
       groups: groupsOf(r.inbox),
     };
@@ -617,6 +624,26 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   };
   // As the API: granted days and days waiting for a round (or not yet decided); days waiting for the desk over the quota do not count twice.
   const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId)))).length;
+  /** The quota of an offer for a person and month, with a granted increase (P4), as the API's `svc.quota`. */
+  const quotaLimit = (empId: string, o: Offer, month: string) => {
+    const rule = quotaRuleOf(o, companyConfigOf(company.company));
+    const increase = increaseFor(state.requests, empId, rule.countKey, month);
+    const perMonth = withIncrease(rule.perMonth, increase);
+    return { rule, perMonth, ...(increase && perMonth !== rule.perMonth ? { increase } : {}) };
+  };
+  /** M5 (P4): tiles, waiting on employees, due this week, follow-ups, threads; last contact on each row. */
+  const inboxAdditions = (items: InboxItem[]) => {
+    const who = (id: string) => {
+      const e = empById.get(id);
+      return e ? { id: e.id, name: nameOf(e), department: e.department, siteId: e.siteId } : undefined;
+    };
+    const x = inboxExtras({ today: today(), now, requests: state.requests, messages, contacts, grants: state.grants, deskThread, items, who, offerName: (r) => offerOf(r).name, acceptWithinDays: config().acceptWithinDays });
+    for (const i of items) {
+      const lc = x.lastContact.get(i.employee.id);
+      if (lc) i.lastContact = lc;
+    }
+    return { tiles: x.tiles, waiting: x.waiting, due: x.due, followUps: x.followUps, threads: x.threads };
+  };
   const deskTask = (r: ParkingRequest): DeskTask | undefined => {
     if (!r.inbox.length) return undefined;
     const i = inboxItem(r);
@@ -627,7 +654,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       expectedActions: i.expectedActions,
       whatToCheck: i.whatToCheck,
       asked: i.asked,
-      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaRuleOf(o, companyConfigOf(company.company)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r) })) } : {}),
+      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaLimit(r.employeeId, o, d.slice(0, 7)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r) })) } : {}),
       ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(r) } : {}),
     };
   };
@@ -893,7 +920,40 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         items,
         groups: countGroups(items),
         unreadMessages: [...msgs.values()].reduce((n, x) => n + x.unread, 0),
+        ...inboxAdditions(items),
       };
+    },
+    // P4, as the API: "remind all" on requests waiting on their employee, one a request per 24 h.
+    'POST /api/desk/remind': (c) => {
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const by = d.id;
+      const ids = (c.body as { requestIds?: string[] })?.requestIds;
+      if (!Array.isArray(ids) || !ids.length) throw new HttpError(400, 'badRequest', 'requestIds is required');
+      const out = remindPlan(ids, new Map(state.requests.map((r) => [r.id, r])), now);
+      for (const id of out.reminded) {
+        const r = reqById(id);
+        const rem = reminderOf(r, by, now, offerOf(r).name);
+        r.history.push(rem.event);
+        notifyOne(rem.news);
+      }
+      return out;
+    },
+    // P4, as the API: ask for a higher monthly quota for a period; the desk decides.
+    'POST /api/me/quota-increase': (c) => {
+      const e = me(c);
+      const body = c.body as QuotaIncreaseBody;
+      if (!body || typeof body !== 'object') throw new HttpError(400, 'badRequest', 'A body { offerId or groupId, askedPerMonth, period, reason } is required');
+      const target = quotaIncreaseTarget(body, company.offers, config());
+      if ('problem' in target) throw new HttpError(400, 'badRequest', target.problem);
+      const month = (body.period?.from && body.period.from > today() ? body.period.from : today()).slice(0, 7);
+      const current = quotaLimit(e.id, target.offer, month).perMonth ?? 0;
+      const problem = quotaIncreaseProblem(body, current, today(), state.requests.filter((r) => r.employeeId === e.id), target.countKey);
+      if (problem) throw new HttpError(problem.startsWith('You already asked') ? 409 : 400, problem.startsWith('You already asked') ? 'alreadyAsked' : 'badRequest', problem);
+      const r = quotaIncreaseRequest(nid('R'), e.id, body, target, current, now, today());
+      state.requests.push(r);
+      return r;
     },
     'POST /api/desk/decide': (c) => {
       // Same semantics as the parking API (apps/parking-api/src/routes/desk.ts), on the fixture state.
@@ -991,6 +1051,23 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const drop = (x: InboxReason) => (r.inbox = r.inbox.filter((y) => y !== x));
         let text: TextRef = doneText(a);
         let logged = false;
+        // P4, as the API: a quota increase gives no grant or booking, only the new quota.
+        if (isQuotaIncrease(r)) {
+          if (a === 'grant') {
+            Object.assign(r, grantedIncrease(r, by, now, b.grantedPerMonth, reason));
+            const n = r.quotaIncrease!.grantedPerMonth ?? r.quotaIncrease!.askedPerMonth;
+            text = doneText(a, 'quotaIncrease', { n });
+          } else {
+            r.inbox = [];
+            decide(r, 'refused', QUOTA_SENTENCES.refused(r.quotaIncrease!.currentPerMonth));
+            r.history.push({ at: now, by, kind: 'decided', action: a, status: r.status, ...(reason ? { text: reason } : {}) });
+          }
+          answeredByDesk(threadOf(r.id), now).forEach(putMessage);
+          syncWaiting(r);
+          updated.push(r);
+          done.push({ requestId: id, action: a, text });
+          continue;
+        }
         switch (a) {
           case 'grant': {
             check(r, true);
@@ -1675,7 +1752,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const y = Number(today().slice(0, 4));
         const asked: { from: string; to: string } = c.body.period ?? (o.calendar.period === 'calendarYear' ? { from: `${y + 1}-01-01`, to: `${y + 1}-12-31` } : { from: today(), to: today() });
         const overlaps = (x: { from: string; to: string }) => x.from <= asked.to && x.to >= asked.from;
-        if (state.grants.some((g) => g.employeeId === e.id && g.offerId === o.id && overlaps({ from: g.from, to: g.endedOn ?? g.to })) || state.requests.some((r) => r.employeeId === e.id && r.offerId === o.id && r.status === 'granted' && r.period && overlaps(r.period)))
+        if (state.grants.some((g) => g.employeeId === e.id && g.offerId === o.id && overlaps({ from: g.from, to: g.endedOn ?? g.to })) || state.requests.some((r) => r.employeeId === e.id && r.offerId === o.id && (r.kind ?? 'offer') === 'offer' && r.status === 'granted' && r.period && overlaps(r.period)))
           throw new HttpError(409, 'alreadyHeld', 'You already hold this offer for that period');
         if (o.process === 'instant' && o.calendar.period === 'calendarYear' && c.body.period && c.body.period.from <= today()) throw new HttpError(400, 'badRequest', 'The start date is tomorrow at the earliest');
         const group = company.exclusivityGroups.find((g) => g.rule === 'oneOf' && g.offerIds.includes(o.id));
@@ -1815,10 +1892,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
                     : { state: 'none' },
         });
       }
-      const occRule = offerOfType(company.offers, 'occasional') ? quotaRuleOf(offerOfType(company.offers, 'occasional')!, config()) : undefined;
+      const occOffer = offerOfType(company.offers, 'occasional');
+      const q = occOffer ? quotaLimit(e.id, occOffer, month) : undefined;
+      const occRule = q?.rule;
       const qUsed = quotaUsed(e.id, month);
-      const qPer = occRule?.perMonth ?? null;
-      return { month, carParkId: cp, days, quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}) }, releaseCredit: { ...config().releaseCredit }, ...view };
+      const qPer = q?.perMonth ?? null;
+      return { month, carParkId: cp, days, quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}), ...(q?.increase ? { increase: q.increase } : {}) }, releaseCredit: { ...config().releaseCredit }, ...view };
     },
     'POST /api/me/bookings': (c) => {
       const e = me(c);
@@ -1834,10 +1913,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const occ = offerOfType(company.offers, 'occasional');
       // X0: a configured quota group wins over the offer's own quota.
       const rule = occ ? quotaRuleOf(occ, companyConfigOf(company.company)) : undefined;
-      const perMonth = rule?.perMonth ?? null;
+      let perMonth = rule?.perMonth ?? null;
       if (!c.body.visitor && perMonth !== null && occ && !deskActing) {
         const within: string[] = [];
         for (const month of [...new Set(asked.map((d) => d.slice(0, 7)))].sort()) {
+          perMonth = quotaLimit(e.id, occ, month).perMonth ?? perMonth;
           const s = splitOverQuota(asked.filter((d) => d.slice(0, 7) === month), perMonth - quotaUsed(e.id, month));
           within.push(...s.within);
           over.push(...s.over);

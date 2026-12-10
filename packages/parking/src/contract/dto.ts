@@ -216,6 +216,8 @@ export interface DecideBody {
   address?: AddressText;
   /** D0 (P3): for grant (and upholdAppeal when it grants): car park, space, dates, review, condition (M4). */
   terms?: GrantTerms;
+  /** P4: for grant on a quota increase, fewer days a month than asked (more than the quota now). Absent = as asked. */
+  grantedPerMonth?: number;
   /** D0 (P3): save nothing; `DecideResult.preview` says what each person would read. */
   preview?: boolean;
 }
