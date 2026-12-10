@@ -11,7 +11,8 @@ import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
 import { ACTION_TASK, say } from '../lib/person.js';
-import { useReadOnly } from '../lib/data.js';
+import { useCompany, useReadOnly } from '../lib/data.js';
+import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
 import { LogContact, type Turn } from '../components/LogContact.js';
 import { StatementCard } from '../reports/Payroll.js';
 
@@ -173,7 +174,10 @@ function PersonPage({ v }: { v: PersonView }) {
 
         <div style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: 16 }}>
           <section className="pd-card">
-            <h2 style={{ marginBottom: 8 }}>{t('d.person.commute')}</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline', flexWrap: 'wrap', marginBottom: 8 }}>
+              <h2 style={{ margin: 0 }}>{t('d.person.commute')}</h2>
+              <CommuteLinks e={e} />
+            </div>
             <dl className="dk-dl">
               <dt className="pd-k">{t('d.person.home')}</dt>
               <dd>
@@ -557,4 +561,30 @@ function HoldRow({ h, firstName }: { h: PersonHolding; firstName: string }) {
       {open ? <GrantActions grantId={h.grant.id} firstName={firstName} /> : null}
     </li>
   );
+}
+
+/** Pareto (this commuter's year) and Paths (their next working day, arriving by their start). */
+function CommuteLinks({ e }: { e: PersonView['employee'] }) {
+  const { t, lang } = useI18n();
+  const { demoNow } = useApi();
+  const site = useCompany()?.sites.find((s) => s.id === e.siteId);
+  const day = nextWorkday((demoNow ?? new Date().toISOString()).slice(0, 10), e.workPattern.weekdays);
+  const pareto = paretoLink(e, site, undefined, lang);
+  const paths = pathsLink(e, site, day, arriveBy(e, site), lang);
+  return (
+    <span className="pd-k" style={{ display: 'flex', gap: 10 }}>
+      {pareto ? <a href={pareto} target="_blank" rel="noreferrer" data-testid="person-pareto">{t('d.request.openPareto')}</a> : null}
+      {paths ? <a href={paths} target="_blank" rel="noreferrer" data-testid="person-paths">{t('d.request.openPaths')}</a> : null}
+    </span>
+  );
+}
+
+/** The first of the person's working days from a date (that date included). */
+function nextWorkday(from: string, weekdays: string[]): string {
+  const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(Date.parse(`${from}T12:00:00Z`) + i * 86400000);
+    if (!weekdays.length || weekdays.includes(names[d.getUTCDay()]!)) return d.toISOString().slice(0, 10);
+  }
+  return from;
 }

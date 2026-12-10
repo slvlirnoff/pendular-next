@@ -245,9 +245,12 @@ export function pathsHref(lang: string, from: End, to: End, date: string, arrive
 }
 
 /** Pareto's yearly comparison for the same commute (apps/paths/src/lib/route.ts paretoTripHref). */
-export function paretoHref(lang: string, from: End, to: End, window: { from: string; to: string }, base = PARETO_URL): string {
+export function paretoHref(lang: string, from: End, to: End, window: { from: string; to: string }, base = PARETO_URL, weekdays: string[] = []): string {
   const place = (p: End) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)},${p.name}`;
   const q = new URLSearchParams({ h: place(from), w: place(to), a: `${window.from.replace(':', '')}-${window.to.replace(':', '')}` });
+  // Working days as Pareto reads them (d=1-7, Monday first, apps/web/src/lib/state.ts).
+  const days = weekdays.map((d) => ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].indexOf(d) + 1).filter((n) => n > 0).sort().join('');
+  if (days) q.set('d', days);
   return `${base}/${lang}/?${q}`;
 }
 
