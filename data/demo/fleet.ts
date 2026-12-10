@@ -237,7 +237,7 @@ interface History {
 }
 
 /** The demo's fleet history. `employees`: the staff list; `sites`: the company's sites. */
-export function makeHistory(employees: Employee[], sites: Site[], personas: Record<string, string>): History {
+export function makeHistory(employees: Employee[], sites: Site[], personas: Record<string, string>, permitHolders: readonly string[] = []): History {
   const R = rng(20261209);
   const policy = TRAVEL_DEFAULTS;
   const vs = vehicles();
@@ -532,6 +532,24 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
       if (last.returned.energyPct !== undefined) v.energyPct = Math.min(100, last.returned.energyPct + 35);
     }
   }
+  // 7. F8: permit holders who drive to customers in their own car, often (the report's "pool car
+  // case": with a pool car they could commute by PT). Made last, so the history above is unchanged.
+  const holders = new Set(permitHolders);
+  for (const siteId of ['lausanne-hq', 'renens']) {
+    const xs = pool[siteId]!.filter((e) => holders.has(e.id) && !(personaIds.has(e.id)));
+    for (const e of xs.slice(0, siteId === 'renens' ? 4 : 10)) {
+      const n = R.int(4, 7);
+      for (let i = 0; i < n; i++) {
+        const d = R.pick(days.filter((x) => x < '2026-12-01'));
+        const customers = placeWeights.filter(([x, w]) => x.kind === 'customer' && w > 0);
+        if (!customers.length) break;
+        const place = R.weighted(customers);
+        const trip = tripOf(e, place, d, 'ownCar', R.int(7 * 4, 10 * 4) * 15, R.int(14 * 4, 17 * 4) * 15);
+        claimFor(trip, e, place);
+      }
+    }
+  }
+
   trips.sort((a, b) => a.id.localeCompare(b.id));
   return { vehicles: vs, blocks, bookings, damage, trips, claims, passes, licences };
 }
@@ -542,12 +560,12 @@ function addMonth(m: string): string {
 }
 
 /** The fleet file with its history. */
-export function makeFleet(header: (notes?: string) => FixtureHeader, employees: Employee[] = [], sites: Site[] = [], personas: Record<string, string> = {}): FleetFile {
+export function makeFleet(header: (notes?: string) => FixtureHeader, employees: Employee[] = [], sites: Site[] = [], personas: Record<string, string> = {}, permitHolders: readonly string[] = []): FleetFile {
   const base = { vehicles: vehicles(), places: places() };
   if (!employees.length || !sites.length) {
     return { ...header('Pool vehicles and places (data/demo/fleet.ts).'), ...base, blocks: [], bookings: [], damage: [], trips: [], claims: [], passes: {}, licences: {} };
   }
-  const h = makeHistory(employees, sites, personas);
+  const h = makeHistory(employees, sites, personas, permitHolders);
   // makeHistory moved the odometers on its own copy of the vehicles: read them back.
   return {
     ...header('Pool vehicles, places and three months of fleet and trip history (F1, data/demo/fleet.ts).'),

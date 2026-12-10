@@ -1800,6 +1800,8 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
   const first = makeSeed({ ...staff, employees: declared }, staffRecords, company, seed);
   const employment = employmentPlan(declared, staffRecords, first, header('HR first and last working days (T13): joiners and leavers, made by data/demo/employment.ts on the seed.'));
   const made = makeSeed({ ...staff, employees: declared }, staffRecords, company, seed, employment);
+  // F8: who holds a permit this autumn (the fleet history adds own-car customer trips for some).
+  const permitHolders = [...new Set(made.grants.filter((g) => g.kind === 'permit' && g.from <= '2026-09-01' && g.to >= '2026-11-30' && !g.endedOn).map((g) => g.employeeId))].sort();
   const files: Record<string, unknown> = {
     'company.json': company,
     'employees.json': employees,
@@ -1808,7 +1810,7 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
     'profiles.json': profiles,
     'employment.json': { ...employment, phones: internalPhones(staff.employees) },
     // F0: pool vehicles and places (F1 adds the history).
-    'fleet.json': makeFleet(header, declared, company.sites, people.personas),
+    'fleet.json': makeFleet(header, declared, company.sites, people.personas, permitHolders),
   };
   for (const s of ['lausanne-hq', 'renens'] as const) files[`hectares-${s}.json`] = makeHectares(grid, s, opts.hectareRadiusKm ?? 15);
   for (const persona of PERSONAS) {

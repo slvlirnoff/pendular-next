@@ -703,8 +703,6 @@ export const ROUTES: RouteInfo[] = [
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
   // F0: fleet and business trips. GETs answer FLEET_PENDING_GETS (contract/fleet.ts), writes 501.
-  'GET /api/reports/fleet': 'F8 fleet report',
-  'GET /api/exports/scope3-cat6.xlsx': 'F8 fleet report',
 };
 
 /** Fills `:name` parts of a path. */

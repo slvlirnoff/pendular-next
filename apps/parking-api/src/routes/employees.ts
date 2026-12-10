@@ -136,11 +136,14 @@ export const employeeRoutes: Handlers = {
     const page = Math.max(1, Number(q.get('page') ?? 1) || 1);
     const size = Math.min(500, Math.max(1, Number(q.get('pageSize') ?? 50) || 50));
     const text = (q.get('q') ?? '').toLowerCase();
+    const ids = q.get('ids') ? new Set(q.get('ids')!.split(',')) : null;
     const today = svc.today();
     const rows: EmployeeRow[] = svc.db
       .all('employees')
       .filter((e) => (!q.get('siteId') || e.siteId === q.get('siteId')) && (!q.get('department') || e.department === q.get('department')))
       .filter((e) => !text || `${svc.nameOf(e)} ${e.id} ${e.home.town}`.toLowerCase().includes(text))
+      // F8: a list from a report ("permit holders who drive to customers").
+      .filter((e) => !ids || ids.has(e.id))
       // T13: joining = first day still to come; leaving = a last day set (past ones included, the desk still sees them).
       .filter((e) => !q.get('employment') || (q.get('employment') === 'joining' ? !!e.employment?.from && e.employment.from > today : q.get('employment') === 'leaving' ? !!e.employment?.to : true))
       .map((e) => {

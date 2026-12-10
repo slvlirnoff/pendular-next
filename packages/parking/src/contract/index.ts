@@ -32,3 +32,4 @@ export * from './fleetView.js';
 export * from './tripEstimate.js';
 export * from './claims.js';
 export * from './fleetDesk.js';
+export * from './fleetReport.js';

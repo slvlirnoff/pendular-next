@@ -550,13 +550,28 @@ export interface FleetReport {
   bookedPct: number;
   video: { trips: number; savedMin: number; savedChf: Chf };
   byMode: { mode: TripMode; trips: number }[];
-  byVehicle: { vehicleId: FleetVehicleId | null; label: string; bookedPct: number; kind: FleetVehicleKind }[];
+  /** `vehicleId: null` = a group (the e-bikes, `count` of them). */
+  byVehicle: { vehicleId: FleetVehicleId | null; label: string; bookedPct: number; kind: FleetVehicleKind; count?: number }[];
   /** Below this share the report suggests moving or dropping vehicles. */
   idleBelowPct: number;
   idleText?: TextRef;
   destinations: { label: string; location: LatLon; trips: number }[];
   /** Permit holders who often drive to customers in their own car: a pool car case (Employees filter). */
   permitDrivers: { count: number; minTrips: number; employeeIds: EmployeeId[] };
+  /** F8: what each cost centre was charged (pool vehicles at the internal price, refunded claims). */
+  byCostCentre?: FleetCostCentreLine[];
+}
+
+/** F8: one cost centre in the fleet report and the category 6 workbook. */
+export interface FleetCostCentreLine {
+  costCentre: string;
+  trips: number;
+  fleetBookings: number;
+  fleetKm: number;
+  fleetChf: Chf;
+  claims: number;
+  claimsChf: Chf;
+  co2Kg: number;
 }
 
 /**
@@ -589,53 +604,14 @@ export interface PolicyPreview {
 // Empty answers of the pending fleet GETs (API stubs and fixture API alike)
 // ---------------------------------------------------------------------------------------------
 
-const notBuilt = (key: string): TextRef => ({ key, fallback: 'Not built yet' });
-const monthOf = (c: PendingCtx) => c.query.get('month') ?? c.today.slice(0, 7);
-
 /**
- * The empty answer of every pending fleet GET. Routes needing a trip, booking or vehicle by id
- * answer 404 until their task lands (`null` here: the stub turns it into a 404).
+ * The empty answer of every pending fleet GET. All fleet routes have landed (F5-F8): kept empty
+ * for the next pending route.
  */
-export const FLEET_PENDING_GETS: Partial<Record<RouteKey, (c: PendingCtx) => unknown>> = {
-  'GET /api/fleet/calendar': (c): FleetCalendar => ({
-    from: c.query.get('from') ?? c.today,
-    to: c.query.get('to') ?? c.today,
-    dayFrom: '07:00',
-    dayTo: '19:00',
-    rows: [],
-    tiles: { freeNow: { free: 0, of: 0 }, offService: { count: 0 }, bookings: { count: 0, movedByDesk: 0 }, needsYou: { count: 0, damage: 0, inspectionDue: 0, lateReturns: 0 }, bookedPct: 0 },
-  }),
-  'GET /api/fleet/vehicles': (): FleetVehicleRow[] => [],
-  'GET /api/fleet/vehicles/:id': () => null,
-  'GET /api/fleet/blocks': (): VehicleBlock[] => [],
-  'GET /api/exports/scope3-cat6.xlsx': () => null,
-  'GET /api/reports/fleet': (c): FleetReport => ({
-    from: c.query.get('from') ?? c.today,
-    to: c.query.get('to') ?? c.today,
-    headline: notBuilt('fleetReport.headline'),
-    trips: 0,
-    co2Kg: 0,
-    co2ChangePct: null,
-    costChf: { fleet: 0, claims: 0 },
-    bookedPct: 0,
-    video: { trips: 0, savedMin: 0, savedChf: 0 },
-    byMode: [],
-    byVehicle: [],
-    idleBelowPct: 30,
-    destinations: [],
-    permitDrivers: { count: 0, minTrips: 4, employeeIds: [] },
-  }),
-};
+export const FLEET_PENDING_GETS: Partial<Record<RouteKey, (c: PendingCtx) => unknown>> = {};
 
 /** Who may call each pending fleet GET: desk or employee (the caller is loaded for /api/me routes). */
-export const FLEET_PENDING_GET_NEEDS: Partial<Record<RouteKey, { who: 'desk' | 'employee' | 'any'; employee?: 'param' | 'caller' }>> = {
-  'GET /api/fleet/calendar': { who: 'desk' },
-  'GET /api/fleet/vehicles': { who: 'desk' },
-  'GET /api/fleet/vehicles/:id': { who: 'desk' },
-  'GET /api/fleet/blocks': { who: 'desk' },
-  'GET /api/reports/fleet': { who: 'desk' },
-  'GET /api/exports/scope3-cat6.xlsx': { who: 'desk' },
-};
+export const FLEET_PENDING_GET_NEEDS: Partial<Record<RouteKey, { who: 'desk' | 'employee' | 'any'; employee?: 'param' | 'caller' }>> = {};
 
 /** Labels the screens need for categories without loading the policy (fallback English). */
 export function categoryLabel(c: FleetCategory | undefined, lang: keyof Localized = 'en'): string {

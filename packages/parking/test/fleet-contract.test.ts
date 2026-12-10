@@ -40,17 +40,19 @@ describe('fleet contract (F0)', () => {
 
   // F5 landed the fleet desk routes (all but GET /api/fleet/bookings/:id, which F6's view builder fills).
   const ROUTES_F5 = Object.fromEntries(ROUTES.filter((r) => r.path.startsWith('/api/fleet/') && r.key !== 'GET /api/fleet/bookings/:id').map((r) => [r.key, 1]));
-  it('every fleet route is pending until its task lands', () => {
+  it('every fleet route has landed (F5-F8)', () => {
     const fleet = ROUTES.filter((r) => /\/api\/(fleet|travel|places|me\/(trips|fleet-bookings|claims|pt-pass|places))|reports\/fleet|scope3-cat6/.test(r.path));
     expect(fleet.length).toBe(43);
     const landed = new Set<string>([
       'POST /api/travel/policy/preview',
       ...Object.keys(ROUTES_F5),
+      // F8 fleet report and Scope 3 category 6.
+      'GET /api/reports/fleet', 'GET /api/exports/scope3-cat6.xlsx',
       'GET /api/me/claims', 'POST /api/me/claims', 'PUT /api/me/pt-pass', 'GET /api/travel/inbox', 'GET /api/travel/claims', 'POST /api/travel/claims/:id/decide', 'POST /api/travel/claims/bulk', 'POST /api/travel/trips/:id/decide',
       // F6 trips and bookings, and the desk's view of one booking (same builder).
       ...['GET /api/places', 'POST /api/places', 'POST /api/me/places', 'POST /api/me/trips/search', 'GET /api/me/trips', 'GET /api/me/trips/:id', 'GET /api/me/trips/:id/fleet', 'POST /api/me/trips/:id/choose', 'DELETE /api/me/trips/:id', 'GET /api/me/fleet-bookings', 'GET /api/me/fleet-bookings/:id', 'POST /api/me/fleet-bookings/:id/checkout', 'POST /api/me/fleet-bookings/:id/return', 'POST /api/me/fleet-bookings/:id/damage', 'PUT /api/me/fleet-bookings/:id', 'DELETE /api/me/fleet-bookings/:id', 'GET /api/fleet/bookings/:id'],
     ]);
-    for (const r of fleet) if (!landed.has(r.key)) expect(PENDING_ROUTES[r.key], r.key).toMatch(/^F\d/);
+    for (const r of fleet) expect(landed.has(r.key), r.key).toBe(true);
     for (const k of landed) expect(PENDING_ROUTES[k as keyof typeof PENDING_ROUTES]).toBeUndefined();
   });
 });

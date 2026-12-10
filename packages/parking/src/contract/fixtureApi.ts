@@ -112,6 +112,8 @@ import { dueVersion, editInPlace, offerAt, makeVersion, validFromProblem, versio
 import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
+import { scope3Cat6Workbook } from '../report/fleetWorkbook.js';
+import { fleetReportOf, scope3Cat6Of, type FleetReportStore } from './fleetReport.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
@@ -767,6 +769,21 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     today,
     isWorkingDay: (d) => cal().isWorkingDay(d),
   });
+  const fleetReportStore: FleetReportStore = {
+    trips: () => fleet.trips,
+    bookings: () => fleet.bookings,
+    vehicles: () => fleet.vehicles,
+    claims: () => fleet.claims,
+    places: () => fleet.places,
+    grants: () => state.grants,
+    employeeSite: (id) => empById.get(id)?.siteId,
+    sites: () => company.sites,
+    config,
+    companyName: () => company.company.name,
+    today,
+    now: () => now,
+    isWorkingDay: (d) => cal().isWorkingDay(d),
+  };
   const fleetRun = <T,>(f: () => T): T => {
     try {
       return f();
@@ -1522,6 +1539,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         .filter((e) => (!q.get('siteId') || e.siteId === q.get('siteId')) && (!q.get('department') || e.department === q.get('department')) && (!q.get('quality') || e.home.quality === q.get('quality')))
         .filter((e) => !q.get('segment') || commuteOf.get(e.id)?.segment === q.get('segment'))
         .filter((e) => !text || `${nameOf(e)} ${e.id} ${e.home.town}`.toLowerCase().includes(text))
+        .filter((e) => !q.get('ids') || q.get('ids')!.split(',').includes(e.id))
         .filter((e) => !q.get('employment') || (q.get('employment') === 'joining' ? !!e.employment?.from && e.employment.from > today() : !!e.employment?.to))
         .map((e) => {
           const r = commuteOf.get(e.id);
@@ -1605,6 +1623,16 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return closureRun(() => closureApi.list(c.query.get('carParkId')));
     },
     // F5: fleet desk (A15, A16).
+    // F8: fleet and travel report (A18), Scope 3 category 6.
+    'GET /api/reports/fleet': (c) => {
+      deskOrThrow(c, false);
+      return fleetRun(() => fleetReportOf(fleetReportStore, { from: c.query.get('from'), to: c.query.get('to'), siteId: c.query.get('siteId') }));
+    },
+    'GET /api/exports/scope3-cat6.xlsx': (c) => {
+      deskOrThrow(c, false);
+      const x = fleetRun(() => scope3Cat6Of(fleetReportStore, { year: c.query.get('year') }));
+      return scope3Cat6Workbook(x.foot, x.lines, { year: x.year, generatedAt: now, company: company.company.name, policy: x.policy, siteName: x.siteName });
+    },
     'GET /api/fleet/calendar': (c) => {
       deskOrThrow(c, false);
       const q = c.query;

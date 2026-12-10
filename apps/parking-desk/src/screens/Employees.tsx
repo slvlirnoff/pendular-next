@@ -1,5 +1,5 @@
 import { CrewOfPerson } from '../components/CrewCard.js';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
 import { addressOfLabel, type AddressText, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
 import { DataAge, formatChf, href, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
@@ -465,14 +465,35 @@ function StaffTable() {
   const { t, lang } = useI18n();
   const roWhy = useRoWhy();
   const company = useCompany();
-  const [f, setF] = useState<{ siteId?: string; segment?: Segment; quality?: GeocodeQuality; q?: string; employment?: 'joining' | 'leaving'; page: number }>({ page: 1 });
+  // F8: "#/employees?ids=E-0013,E-0016": a list from the fleet report.
+  const idsInHash = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('ids') ?? undefined;
+  const [f, setF] = useState<{ siteId?: string; segment?: Segment; quality?: GeocodeQuality; q?: string; employment?: 'joining' | 'leaving'; ids?: string; page: number }>(() => ({ page: 1, ...(idsInHash() ? { ids: idsInHash() } : {}) }));
+  // The list follows the address: a new "?ids=" (or none) replaces the filter.
+  useEffect(() => {
+    const on = () => setF((x) => (x.ids === idsInHash() ? x : { ...x, ids: idsInHash(), page: 1 }));
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
+  }, []);
+  const clearIds = () => {
+    history.replaceState(null, '', location.hash.split('?')[0] || '#/employees');
+    setF({ ...f, ids: undefined, page: 1 });
+  };
   const clock = useRoute('GET /api/demo/clock', {});
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const res = useRoute('GET /api/employees', { query: { ...f, pageSize: PAGE } });
+  // Opened from a report's list: show the list, not the top of the page.
+  const listRef = useRef<HTMLElement>(null);
+  const fromList = useRef(!!f.ids);
+  useEffect(() => {
+    if (fromList.current && res.state === 'ok') {
+      fromList.current = false;
+      listRef.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [res.state]);
   const [open, setOpen] = useState<string | null>(null);
   const site = (id: string) => company?.sites.find((s) => s.id === id)?.name ?? id;
   return (
-    <section className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-labelledby="staff">
+    <section ref={listRef} className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-labelledby="staff">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', padding: '14px 16px 8px', alignItems: 'center' }}>
         <h2 id="staff">{t('d.employees.staff')}</h2>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -502,6 +523,11 @@ function StaffTable() {
             {res.state === 'ok' && s ? <span className="pd-k"> {res.data.bySegment[s]}</span> : null}
           </button>
         ))}
+        {f.ids ? (
+          <button type="button" className="dk-chip" aria-pressed="true" onClick={clearIds} title={t('d.employees.clearIds')}>
+            {t('d.employees.fromReport', { n: f.ids.split(',').length })} ×
+          </button>
+        ) : null}
         {(['joining', 'leaving'] as const).map((x) => (
           <button key={x} type="button" className="dk-chip" aria-pressed={f.employment === x} onClick={() => setF({ ...f, employment: f.employment === x ? undefined : x, page: 1 })}>
             {t(`d.employees.${x}`)}

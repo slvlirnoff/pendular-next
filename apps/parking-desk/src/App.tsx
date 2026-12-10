@@ -21,6 +21,7 @@ import { REPORT_SCREENS } from './reports/index.js';
 import { Reception } from './screens/Reception.js';
 import { DeskUsers } from './screens/DeskUsers.js';
 import { TravelPolicyScreen } from './screens/fleet/TravelPolicy.js';
+import { FleetReportScreen } from './screens/fleet/FleetReport.js';
 import { FleetCalendarScreen } from './screens/fleet/FleetCalendar.js';
 import { VehiclesScreen } from './screens/fleet/Vehicles.js';
 import { TripsClaims } from './screens/fleet/TripsClaims.js';
@@ -45,6 +46,7 @@ const MENU: { path: string; key: string }[] = [
   { path: 'fleet', key: 'd.nav.fleet' },
   { path: 'fleet-vehicles', key: 'd.nav.fleetVehicles' },
   { path: 'travel', key: 'd.nav.tripsClaims' },
+  { path: 'fleet-report', key: 'd.nav.fleetReport' },
   { path: 'travel-policy', key: 'd.nav.travelPolicy' },
   { path: 'onboarding', key: 'd.nav.onboarding' },
   { path: 'reception', key: 'd.nav.reception' },
@@ -62,6 +64,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   crews: () => <Crews />,
   company: () => <CompanyConfigScreen />,
   travel: () => <TripsClaims />,
+  'fleet-report': () => <FleetReportScreen />,
   'travel-policy': () => <TravelPolicyScreen />,
   fleet: () => <FleetCalendarScreen />,
   'fleet-vehicles': ({ rest }) => <VehiclesScreen id={rest[0]} />,
