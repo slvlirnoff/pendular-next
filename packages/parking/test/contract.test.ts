@@ -142,6 +142,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/settings/open': { reason: 'Yearly review' },
     // A4: the auditor exports December with a reason.
     'POST /api/audit/export': { from: '2026-12-01', to: '2026-12-09', reason: 'ISO audit sample' },
+    // A5: an alert of the demo history, closed with a note.
+    'POST /api/audit/alerts/:id/close': { note: 'Checked with HR' },
     'POST /api/desk/people/:id/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 46.51, lon: 6.5 } },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';
@@ -207,6 +209,11 @@ describe('contract', () => {
       if (r.key === 'DELETE /api/me/bookings/:id') s.url = `/api/me/bookings/${made.booking}`;
       if (r.key === 'DELETE /api/me/releases/:id') s.url = `/api/me/releases/${made.release}`;
       if (r.key === 'DELETE /api/reception/access/:id') s.url = `/api/reception/access/${made.access}`;
+      if (r.key === 'POST /api/audit/alerts/:id/close') {
+        // A5: an open alert of the demo history.
+        const open = await api.handle({ method: 'GET', url: '/api/audit/alerts?state=open', headers: s.headers });
+        s.url = `/api/audit/alerts/${(open.body as { id: string }[])[0]!.id}/close`;
+      }
       if (r.key === 'POST /api/me/incidents/:id/take') s.url = `/api/me/incidents/${made.incident}/take`;
       if (r.key === 'POST /api/desk/incidents/:id/close') s.url = `/api/desk/incidents/${made.incident}/close`;
       if (r.key === 'POST /api/desk/address-changes/:id/decide') {

@@ -201,6 +201,8 @@ export function demoAuditHistory(i: DemoHistoryInput): AuditDraft[] {
   if (has('E-0001')) story.push(read({ at: '2026-12-08T08:05:00+01:00', by: 'desk-reception', route: 'GET /api/desk/people/:id', params: { id: 'E-0001' } }));
   story.push(read({ at: '2026-12-01T16:40:00+01:00', by: 'desk-mobility', route: 'GET /api/exports/scope3.xlsx', query: { year: '2026' }, file: { name: 'scope3.xlsx', filters: { year: '2026' } } }));
   story.push(read({ at: '2026-12-04T11:15:00+01:00', by: 'desk-finance', route: 'GET /api/exports/payroll.csv', query: { month: '2026-11' }, file: { name: 'payroll.csv', filters: { month: '2026-11' } } }));
+  // A5: one export late in the evening, for the auditor's alerts (offHoursExport).
+  story.push(read({ at: '2026-11-26T22:47:00+01:00', by: 'desk-hr', route: 'GET /api/exports/payroll.csv', query: { month: '2026-10' }, file: { name: 'payroll.csv', filters: { month: '2026-10' } } }));
   if (desk.has('desk-viewer')) {
     const refused = auditRefusal({ at: utc('2026-12-03T14:05:00+01:00'), company, actor: actor('desk-viewer'), route: 'POST /api/desk/decide', status: 403, code: 'readOnly', ctx });
     refused.appAt = refused.at;

@@ -771,9 +771,15 @@ API does the same in `handle()`. "Open their app" must send the desk user and `v
 |---|---|
 | A2 storage and seal | `GET /api/audit/status`, `POST /api/audit/verify`. Landed with A1 (see below) |
 | A4 audit screens (A20, person Audit tab, History tabs) | `GET /api/audit`, `GET /api/audit/people/:id`, `GET /api/audit/history/:kind/:id`, `POST /api/audit/export` |
-| A5 retention, erasure, alerts | `GET /api/audit/alerts`, `POST /api/audit/alerts/:id/close` |
+| A5 alerts (landed; `?state=open` or `closed`, close body `{ note? }`, auditor) | `GET /api/audit/alerts`, `POST /api/audit/alerts/:id/close` |
 
-All start in `PENDING_ROUTES`; GETs answer `AUDIT_PENDING_GETS`. `GET /api/audit/history/:kind/:id`
+All have landed. A5 alerts: rules in `auditAlerts.ts` (`alertsFor` over new lines with an
+`AlertWatch`, `chainAlert`, `alertsOf` builds `AuditAlert` from the lines, `roundRunningAt`,
+`offHours`). An alert is a security line `alert.raised` (actor `system:alerts`, `AuditDraft.alert`
+= rule, the lines that raised it, who); closing is the write `audit.alert.close` (subject kind
+`alert`, note in `why.reason`). The API's `AuditLog` runs the rules after every kept batch
+(`AuditOptions.alertCtx`) and on failed chain checks; the mock runs them once over the demo
+history (which has two late payroll exports). Times are the tool's (`appAt`). `GET /api/audit/history/:kind/:id`
 is open to the areas that can open an item (A4 checks the item); the full log, the person Audit
 tab, export and alerts are the auditor's. Reading or exporting the log is itself logged.
 

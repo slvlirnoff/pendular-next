@@ -2,6 +2,7 @@ export * from './dto.js';
 export * from './audit.js';
 export * from './auditHistory.js';
 export * from './auditQuery.js';
+export * from './auditAlerts.js';
 export * from './routes.js';
 export * from './client.js';
 export * from './fixtureApi.js';
