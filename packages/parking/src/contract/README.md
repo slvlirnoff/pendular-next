@@ -457,11 +457,19 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `GET /api/payroll/:month`, `POST /api/payroll/:month/close`, `GET /api/payroll/year/:year`,
 `GET /api/me/statement`, `GET /api/desk/people/:id/statement`, `GET /api/desk-users`,
 `PUT /api/desk-users`, `GET /api/reception/plate`, `GET /api/reception/today`,
-`GET /api/reception/incidents`, `POST /api/reception/incidents`, `GET /api/me/life-events`,
+`GET /api/reception/incidents`, `POST /api/reception/incidents`, `POST /api/reception/access`,
+`DELETE /api/reception/access/:id`, `GET /api/me/life-events`,
 `POST /api/me/suspensions`, `GET /api/me/desk-thread`, `POST /api/me/desk-thread`,
 `POST /api/me/desk-thread/read`, `GET /api/desk/people/:id/thread`,
 `POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`,
 `POST /api/desk/people/:id/address`.
+
+**Day access and visitor plates (B4).** `Booking.plate` holds a visitor's car plate (`BookBody.plate`,
+employee and desk visitor forms); the gate list and the plate lookup read it. Reception adds a plate
+for today with `POST /api/reception/access` (`DayAccessBody`: car park, plate, name, optional
+employee and note) and removes it with `DELETE /api/reception/access/:id`; the `DayAccess` keeps who
+added it (`by`, `at`), lives in the meta singleton (`Meta.dayAccess`, no migration), and shows on the
+gate list and today's list as `why: 'added'` with `addedBy`.
 
 **Roles (P8, built).** `contract/reception.ts` decides who reaches what, for the API (`app.ts`
 calls `Service.roleAllows` before every route) and the mock alike: a route belongs to the desk

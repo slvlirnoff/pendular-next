@@ -1,15 +1,21 @@
 /**
- * Shuttle potential (spec, "Commute insights", Shuttle potential). Two cases, both among people
- * with bad PT, counted per arrival window of `shuttle.windowMin` minutes:
+ * Shuttle potential (spec, "Commute insights", Shuttle potential). A candidate is a named pick-up
+ * point to the site with an arrival time, as the desk would order it (Cyprien, 10 Dec: "station or
+ * bus stop -> Lausanne HQ, time"). Two cases; people within walking distance of the site
+ * (`walkMaxMin`) are never in one:
  *
- * - feeder: homes within `feederRadiusKm` (about 10 min by road) of each other, as a group
- *   around a centre home with every member within half that distance of it;
- * - last mile: the PT trip ends with a long walk or a rare bus from the same stop. Needs the
- *   optional `ptLastLeg` of the commute record (recorded by W1); synthetic records have none.
+ * - last mile: everyone whose PT trip ends with a weak last leg from the same stop (a walk of at
+ *   least `lastMileWalkMin`, or a vehicle that runs every `lastMileHeadwayMin` or less often).
+ *   Not only people with bad PT: a driver whose PT trip ends that way is the space a shuttle frees.
+ *   One run per `shuttle.windowMin` arrival window that has people; the candidate spans them.
+ *   Needs `ptLastLeg` of the commute record (recorded by W1; synthetic records have none).
+ * - feeder: people with bad PT whose homes lie within `feederRadiusKm` of each other, at least
+ *   `feederMinSiteKm` from the site. Picked up at the Park and Rail station of the group nearest
+ *   its centre, else in their main town; one run per arrival window, as for the last mile.
  *
- * A group with at least `shuttle.minPeople` people is a candidate. Its rough yearly cost is the
- * vehicle hours (a run in and a run out per day, per vehicle, plus a loop at each end) times the
- * desk's hourly rate; the spaces it could free are the permits the group holds.
+ * A group with at least `shuttle.minPeople` people is a candidate (from half of it, a near miss). Its rough yearly cost is the
+ * vehicle hours (each run in and back, morning and evening, plus a loop at each end) times the
+ * company's hourly rate; the spaces it could free are the permits the group holds.
  */
 import type { ShuttleCandidate } from '../contract/dto.js';
 import type { LatLon, SiteId } from '../types.js';
@@ -17,65 +23,74 @@ import { finderCondition, matches } from './finders.js';
 import { haversineKm, round } from './geo.js';
 import { clockOf, minutesOf, type Context, type Person } from './people.js';
 
-function windowOf(start: number, size: number): { from: number; to: number } {
-  const from = Math.floor(start / size) * size;
-  return { from, to: from + size };
+function windowOf(start: number, size: number): number {
+  return Math.floor(start / size) * size;
 }
 
-function yearlyCost(ctx: Context, people: number, rideMin: number): number {
+/** Vehicle hours a year for runs of `people[i]` riders each, `rideMin` one way. */
+function yearlyCost(ctx: Context, runs: number[], rideMin: number): number {
   const s = ctx.opts.shuttle;
-  const vehicles = Math.ceil(people / s.seats);
-  // In the morning: out empty, back full; the same in the evening. Four legs a day.
-  const hoursPerDay = (vehicles * 4 * (rideMin + s.loopMin)) / 60;
+  // Each run: out empty, back full in the morning; the same in the evening. Four legs.
+  const legs = runs.reduce((a, n) => a + Math.ceil(n / s.seats) * 4, 0);
+  const hoursPerDay = (legs * (rideMin + s.loopMin)) / 60;
   return Math.round((hoursPerDay * ctx.opts.workingWeeksPerYear * 5 * ctx.config.shuttle!.vehicleHourChf) / 100) * 100;
 }
 
+const walkable = (p: Person, ctx: Context) => {
+  const w = p.commute?.modes.walk?.minutes;
+  return w !== undefined && w <= ctx.opts.walkMaxMin;
+};
+
 export function shuttleCandidates(ctx: Context): ShuttleCandidate[] {
-  const bad = finderCondition('badPt', ctx.opts);
-  const pool = ctx.people.filter((p) => p.commute && p.employee.home.location && matches(bad, p, ctx.opts));
+  const s = ctx.opts.shuttle;
   const size = ctx.config.shuttle!.windowMin;
-  const min = ctx.config.shuttle!.minPeople;
-  const siteName = new Map((ctx.input.sites ?? []).map((s) => [s.id, s.name]));
+  const need = ctx.config.shuttle!.minPeople;
+  // Groups from half the minimum are kept as near misses (`belowMin`), so the desk sees the
+  // largest groups there are rather than an empty card; the report counts only full candidates.
+  // Never above the company's own minimum, never under the privacy group size when shared.
+  const min = Math.max(ctx.minGroup, Math.min(need, Math.max(2, Math.ceil(need / 2))));
+  const siteName = new Map((ctx.input.sites ?? []).map((x) => [x.id, x.name]));
+  const siteOf = (id: SiteId) => siteName.get(id) ?? id;
+  const people = ctx.people.filter((p) => p.commute && !walkable(p, ctx));
   const out: ShuttleCandidate[] = [];
 
-  // Group by site and arrival window.
-  const groups = new Map<string, Person[]>();
-  for (const p of pool) {
-    const w = windowOf(minutesOf(p.start), size);
-    const key = `${p.employee.siteId}|${w.from}`;
-    groups.set(key, [...(groups.get(key) ?? []), p]);
+  // Last mile: same site and same last stop, weak last leg.
+  const stops = new Map<string, Person[]>();
+  for (const p of people) {
+    const leg = p.commute!.ptLastLeg;
+    if (!leg || !p.commute!.modes.pt) continue;
+    const weak = leg.mode === 'walk' ? leg.minutes >= s.lastMileWalkMin : (leg.headwayMin ?? 0) >= s.lastMileHeadwayMin;
+    if (!weak) continue;
+    const key = `${p.employee.siteId}|${leg.from}`;
+    stops.set(key, [...(stops.get(key) ?? []), p]);
+  }
+  for (const [key, ps] of [...stops.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    if (ps.length < min) continue;
+    const [siteId, stop] = key.split('|') as [SiteId, string];
+    const runs = runsOf(ps, size);
+    // The shuttle rides the road the last leg walks or waits for: about half of it.
+    const ride = Math.max(5, Math.max(...ps.map((p) => p.commute!.ptLastLeg!.minutes)) / 2);
+    out.push({
+      id: `${siteId}-last-${slug(stop)}`,
+      kind: 'lastMile',
+      from: stop,
+      name: `${stop} → ${siteOf(siteId)}`,
+      window: runs.window,
+      runs: runs.counts.length,
+      people: ps.length,
+      yearlyCostChf: yearlyCost(ctx, runs.counts, ride),
+      spacesFreed: ps.filter((p) => p.holdsPermit).length,
+      ...(ps.length < need ? { belowMin: true } : {}),
+    });
   }
 
-  for (const [key, list] of [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    const [siteId, fromS] = key.split('|') as [SiteId, string];
-    const w = { from: Number(fromS), to: Number(fromS) + size };
-    const label = `${clockOf(w.from)} to ${clockOf(w.to)}`;
-    const site = siteName.get(siteId) ?? siteId;
-
-    // Last mile: same last stop, and the last leg is a long walk or a rare bus.
-    const s = ctx.opts.shuttle;
-    const stops = new Map<string, Person[]>();
-    for (const p of list) {
-      const leg = p.commute!.ptLastLeg;
-      if (!leg) continue;
-      const long = leg.mode === 'walk' ? leg.minutes >= s.lastMileWalkMin : (leg.headwayMin ?? 0) >= s.lastMileHeadwayMin;
-      if (long) stops.set(leg.from, [...(stops.get(leg.from) ?? []), p]);
-    }
-    for (const [stop, ps] of stops) {
-      if (ps.length < min) continue;
-      const ride = Math.max(...ps.map((p) => p.commute!.ptLastLeg!.minutes)) / 2;
-      out.push({
-        id: `${siteId}-last-${slug(stop)}-${clockOf(w.from).replace(':', '')}`,
-        kind: 'lastMile',
-        name: `${stop} to ${site}, ${label}`,
-        window: { from: clockOf(w.from), to: clockOf(w.to) },
-        people: ps.length,
-        yearlyCostChf: yearlyCost(ctx, ps.length, Math.max(5, ride)),
-        spacesFreed: ps.filter((p) => p.holdsPermit).length,
-      });
-    }
-
-    // Feeder: greedy clusters around the home with the most bad-PT neighbours.
+  // Feeder: bad-PT homes away from the site, grouped by site, then by home area.
+  const bad = finderCondition('badPt', ctx.opts);
+  const minSiteKm = s.feederMinSiteKm ?? 2 * s.feederRadiusKm;
+  const pool = people.filter((p) => p.employee.home.location && p.commute!.homeKm >= minSiteKm && matches(bad, p, ctx.opts, ctx.config.exclusionZone));
+  const bySite = new Map<SiteId, Person[]>();
+  for (const p of pool) bySite.set(p.employee.siteId, [...(bySite.get(p.employee.siteId) ?? []), p]);
+  for (const [siteId, list] of [...bySite.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const left = new Set(list);
     // Within half the radius of a centre home, so any two members are within the radius of each other.
     const near = (a: LatLon, b: LatLon) => haversineKm(a, b) <= s.feederRadiusKm / 2;
@@ -91,22 +106,53 @@ export function shuttleCandidates(ctx: Context): ShuttleCandidate[] {
       }
       if (!best || bestN.length < min) break;
       for (const q of bestN) left.delete(q);
-      const towns = new Map<string, number>();
-      for (const q of bestN) towns.set(q.employee.home.town, (towns.get(q.employee.home.town) ?? 0) + 1);
-      const town = [...towns.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]![0];
+      const pickup = pickupOf(bestN, best.employee.home.location!);
+      const runs = runsOf(bestN, size);
       const ride = bestN.reduce((a, q) => a + (q.commute!.modes.car?.minutes ?? q.commute!.carRoute.minutes), 0) / bestN.length;
       out.push({
-        id: `${siteId}-feeder-${slug(town)}-${clockOf(w.from).replace(':', '')}`,
+        id: `${siteId}-feeder-${slug(pickup)}`,
         kind: 'feeder',
-        name: `${town} area to ${site}, ${label}`,
-        window: { from: clockOf(w.from), to: clockOf(w.to) },
+        from: pickup,
+        name: `${pickup} → ${siteOf(siteId)}`,
+        window: runs.window,
+        runs: runs.counts.length,
         people: bestN.length,
-        yearlyCostChf: yearlyCost(ctx, bestN.length, round(ride)),
+        yearlyCostChf: yearlyCost(ctx, runs.counts, round(ride)),
         spacesFreed: bestN.filter((q) => q.holdsPermit).length,
+        ...(bestN.length < need ? { belowMin: true } : {}),
       });
     }
   }
-  return out.sort((a, b) => b.people - a.people || a.id.localeCompare(b.id));
+  // Two groups can share a pick-up (two clusters near one station): ids stay unique.
+  const seen = new Map<string, number>();
+  for (const c of out) {
+    const n = (seen.get(c.id) ?? 0) + 1;
+    seen.set(c.id, n);
+    if (n > 1) c.id = `${c.id}-${n}`;
+  }
+  return out.sort((a, b) => Number(!!a.belowMin) - Number(!!b.belowMin) || b.spacesFreed - a.spacesFreed || b.people - a.people || a.id.localeCompare(b.id));
+}
+
+/** One run per arrival window with people: riders per run, and the first to the last window. */
+function runsOf(group: Person[], size: number): { counts: number[]; window: { from: string; to: string } } {
+  const runs = new Map<number, number>();
+  for (const p of group) {
+    const w = windowOf(minutesOf(p.start), size);
+    runs.set(w, (runs.get(w) ?? 0) + 1);
+  }
+  const keys = [...runs.keys()].sort((a, b) => a - b);
+  return { counts: keys.map((k) => runs.get(k)!), window: { from: clockOf(keys[0]!), to: clockOf(keys[keys.length - 1]! + size) } };
+}
+
+/** The Park and Rail station of the group nearest its centre home, else the group's main town. */
+function pickupOf(group: Person[], centre: LatLon): string {
+  const stations = new Map<string, LatLon>();
+  for (const q of group) if (q.commute?.parkRail) stations.set(q.commute.parkRail.station, q.commute.parkRail.location);
+  const nearest = [...stations.entries()].sort((a, b) => haversineKm(a[1], centre) - haversineKm(b[1], centre) || a[0].localeCompare(b[0]))[0];
+  if (nearest) return nearest[0];
+  const towns = new Map<string, number>();
+  for (const q of group) towns.set(q.employee.home.town, (towns.get(q.employee.home.town) ?? 0) + 1);
+  return [...towns.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]![0];
 }
 
 const slug = (s: string) =>

@@ -140,8 +140,43 @@ describe('finders', () => {
 
   it('finder conditions are saveable rules with the option thresholds', () => {
     const r = runFinder('badPt', { ...inp, options: { badPt: { ptCarRatio: 3, ptMin: 90, minConnections: 2 } } });
-    expect(r.condition).toEqual({ any: [{ field: 'ptCarRatio', op: 'gte', value: 3 }, { field: 'ptMin', op: 'gt', value: 90 }, { field: 'shiftGapMin', op: 'gt', value: 0 }, { field: 'ptConnections', op: 'lt', value: 2 }] });
+    expect(r.condition).toEqual({
+      all: [
+        { not: { field: 'walkMin', op: 'lte', value: 20 } },
+        {
+          any: [
+            { all: [{ field: 'ptCarRatio', op: 'gte', value: 3 }, { not: { field: 'ptMin', op: 'lte', value: 30 } }] },
+            { field: 'ptMin', op: 'gt', value: 90 },
+            { field: 'shiftGapMin', op: 'gt', value: 0 },
+            { field: 'ptConnections', op: 'lt', value: 2 },
+          ],
+        },
+      ],
+    });
     expect(r.employeeIds).toEqual(['C']);
+  });
+
+  it('bad PT and shift gap leave out people who walk to work, and short PT trips with a high ratio', () => {
+    // W lives next to the site: no PT trip (the router walks), so the ratio is the 9.99 placeholder and no PT arrives.
+    const w = emp('W', north(0.3));
+    const wRec = rec('W', w.home.location!, { pt: 10, car: 4, km: 0.4, firstPt: null });
+    wRec.modes = { ...wRec.modes, pt: null, walk: fig(6, 0.4) };
+    wRec.ptCarRatio = 9.99;
+    // S: 15 min by PT against 6 by car; the ratio is 2.5 but 15 min is no bad PT.
+    const s = emp('S', north(2));
+    const sRec = rec('S', s.home.location!, { pt: 15, car: 6, km: 2.5 });
+    // N: far, no PT at all and no walk: still bad PT.
+    const n = emp('N', north(25));
+    const nRec = rec('N', n.home.location!, { pt: 10, car: 30, km: 30, firstPt: null });
+    nRec.modes = { ...nRec.modes, pt: null };
+    nRec.ptCarRatio = 9.99;
+    // L: a 30 min walk is past the walk limit, so the walk does not excuse a 70 min PT trip.
+    const l = emp('L', north(2.2));
+    const lRec = rec('L', l.home.location!, { pt: 70, car: 8, km: 2.4 });
+    lRec.modes = { ...lRec.modes, walk: fig(30, 2.4) };
+    const more = input([w, s, n, l], [wRec, sRec, nRec, lRec]);
+    expect(runFinder('badPt', more).employeeIds.sort()).toEqual(['L', 'N']);
+    expect(runFinder('shiftGap', more).employeeIds).toEqual(['N']);
   });
 
   it('hides ids when the caller may not see them, and small groups when shared', () => {
@@ -212,16 +247,55 @@ describe('shuttles', () => {
   it('finds a feeder and a last-mile line with cost and spaces freed', () => {
     const out = shuttleCandidates(input(people, recs, [permit('S0'), permit('S1')]));
     const feeder = out.find((s) => s.kind === 'feeder')!;
-    expect(feeder).toMatchObject({ people: 4, window: { from: '07:30', to: '08:00' }, spacesFreed: 2, name: 'Town S0 area to HQ, 07:30 to 08:00' });
+    // No Park and Rail station among them: picked up in their main town.
+    expect(feeder).toMatchObject({ people: 4, window: { from: '07:30', to: '08:00' }, runs: 1, spacesFreed: 2, from: 'Town S0', name: 'Town S0 → HQ' });
+    expect(feeder.belowMin).toBeUndefined();
     // One vehicle, four legs of (20 + 10) min a day, 220 days, CHF 100 an hour.
     expect(feeder.yearlyCostChf).toBe(44000);
     const last = out.find((s) => s.kind === 'lastMile')!;
-    expect(last).toMatchObject({ people: 4, name: 'Gare to HQ, 07:30 to 08:00' });
+    expect(last).toMatchObject({ people: 4, from: 'Gare', name: 'Gare → HQ', window: { from: '07:30', to: '08:00' }, runs: 1 });
   });
 
-  it('needs the minimum number of people', () => {
+  it('picks a feeder up at the Park and Rail station nearest the group', () => {
+    const withStation = recs.map((r, i) => ({ ...r, parkRail: { station: i < 2 ? 'Far Halt' : 'Near Halt', driveMin: 5, location: i < 2 ? north(20) : north(8.2) } }));
+    const feeder = shuttleCandidates(input(people, withStation)).find((s) => s.kind === 'feeder')!;
+    expect(feeder).toMatchObject({ from: 'Near Halt', name: 'Near Halt → HQ' });
+  });
+
+  it('keeps groups from half the minimum as near misses, smaller ones not at all', () => {
     const out = shuttleCandidates({ ...input(people, recs), config: { ...config, shuttle: { ...config.shuttle!, minPeople: 5 } } });
-    expect(out).toEqual([]);
+    expect(out.length).toBeGreaterThan(0);
+    expect(out.every((s) => s.belowMin)).toBe(true);
+    expect(shuttleCandidates({ ...input(people, recs), config: { ...config, shuttle: { ...config.shuttle!, minPeople: 9 } } })).toEqual([]);
+    // A minimum of 1 keeps groups of 1; shared, near misses stay at the privacy group size or more.
+    const one = shuttleCandidates({ ...input(people.slice(0, 1), recs.slice(0, 1)), config: { ...config, shuttle: { ...config.shuttle!, minPeople: 1 } } });
+    expect(one.map((s) => [s.kind, s.people, s.belowMin]).sort()).toEqual([['feeder', 1, undefined], ['lastMile', 1, undefined]]);
+    const shared = { ...input(people, recs), audience: 'shared' as const, config: { ...config, privacyThreshold: 5, shuttle: { ...config.shuttle!, minPeople: 6 } } };
+    expect(shuttleCandidates(shared)).toEqual([]);
+  });
+
+  it('gives two groups with the same pick-up different ids', () => {
+    const twin = [0, 1, 2, 3].map((i) => emp(`T${i}`, { lat: north(8).lat + i * 0.005, lon: SITE.lon + 0.2 + i * 0.003 }, { workPattern: { weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '07:45', end: '17:00' } }));
+    const twinRecs = twin.map((p) => ({ ...rec(p.id, p.home.location!, { pt: 60, car: 20, km: 11 }), ptLastLeg: null }));
+    const all = [...people.map((p) => ({ ...p, home: { ...p.home, town: 'Same' } })), ...twin.map((p) => ({ ...p, home: { ...p.home, town: 'Same' } }))];
+    const feeders = shuttleCandidates(input(all, [...recs, ...twinRecs])).filter((s) => s.kind === 'feeder');
+    expect(feeders).toHaveLength(2);
+    expect(new Set(feeders.map((s) => s.id)).size).toBe(2);
+  });
+
+  it('leaves out homes near the site and people who walk there', () => {
+    // The same four homes 2 km out: no feeder (too near the site for one), the last mile stays.
+    const close = [0, 1, 2, 3].map((i) => emp(`K${i}`, { lat: north(2).lat + i * 0.002, lon: SITE.lon }, { workPattern: { weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '07:45', end: '17:00' } }));
+    const closeRecs = close.map((p) => ({ ...rec(p.id, p.home.location!, { pt: 70, car: 8, km: 2.6 }), ptLastLeg: { from: 'Gare', mode: 'walk' as const, minutes: 14 } }));
+    expect(shuttleCandidates(input(close, closeRecs)).map((s) => s.kind)).toEqual(['lastMile']);
+    const walkers = closeRecs.map((r) => ({ ...r, modes: { ...r.modes, walk: fig(15, 1.2) } }));
+    expect(shuttleCandidates(input(close, walkers))).toEqual([]);
+  });
+
+  it('runs a last mile once per arrival window with people, first to last', () => {
+    const spread = people.map((p, i) => ({ ...p, workPattern: { ...p.workPattern, start: i < 2 ? '07:10' : '08:10' } }));
+    const last = shuttleCandidates(input(spread, recs)).find((s) => s.kind === 'lastMile')!;
+    expect(last).toMatchObject({ people: 4, runs: 2, window: { from: '07:00', to: '08:30' } });
   });
 });
 
@@ -237,7 +311,8 @@ describe('aggregates', () => {
     const v = insightsView('hq', { ...input(people, recs), audience: 'shared' });
     expect(v.within.pt).toEqual({ m30: 33.3, m45: 33.3, m60: 66.7 });
     expect(v.cells).toHaveLength(1);
-    expect(v.cells[0]).toMatchObject({ people: 2, bySegment: { goodPt: 2, cycling: 0, noAlternative: 0 }, sizeM: 100, byFinder: expect.objectContaining({ badPt: 2 }), e: 2538050, n: 1160050 });
+    // A: 25 min by PT against 10 by car is a high ratio on a short trip, not bad PT; B: 50 against 10 is.
+    expect(v.cells[0]).toMatchObject({ people: 2, bySegment: { goodPt: 2, cycling: 0, noAlternative: 0 }, sizeM: 100, byFinder: expect.objectContaining({ badPt: 1 }), e: 2538050, n: 1160050 });
   });
 });
 
@@ -266,7 +341,8 @@ describe('modal split', () => {
     const m = modalSplit(inp);
     expect(m.allocated).toEqual([{ label: 'permit', count: 2, pct: 50 }, { label: 'none', count: 2, pct: 50 }]);
     expect(m.modelled).toEqual([{ label: 'carAlone', count: 2, pct: 50 }, { label: 'pt', count: 2, pct: 50 }]);
-    expect(m.declared).toEqual([{ label: 'carAlone', count: 10, pct: 66.7 }, { label: 'pt', count: 4, pct: 26.7 }, { label: 'telework', count: 1, pct: 6.7 }]);
+    // People, not person-days: B's week is 4 PT days and a telework day, 0.8 and 0.2 of a person.
+    expect(m.declared).toEqual([{ label: 'carAlone', count: 2, pct: 66.7 }, { label: 'pt', count: 0.8, pct: 26.7 }, { label: 'telework', count: 0.2, pct: 6.7 }]);
     expect(m.survey).toMatchObject({ responded: 3, staff: 4 });
     expect(m.provisional).toBe(false);
   });
@@ -287,7 +363,9 @@ describe('modal split', () => {
     const m = modalSplit({ ...inp, config: { ...config, privacyThreshold: 1 } });
     // D (no permit, noAlternative) takes the shares of B, the only non-permit answer at the site... after the segment stratum (none) fails.
     expect(m.coverage).toEqual({ surveyedPct: 75, extrapolatedPct: 25, modelledPct: 0 });
-    expect(m.declaredExtrapolated.find((p) => p.label === 'pt')!.count).toBe(8);
+    expect(m.declaredExtrapolated.find((p) => p.label === 'pt')!.count).toBe(1.6);
+    // Surveyed and extrapolated people add up to the staff.
+    expect(m.declaredExtrapolated.reduce((a, p) => a + p.count, 0)).toBeCloseTo(4, 5);
   });
 
   it('falls back to the modelled mode when nobody answered, whatever the threshold', () => {

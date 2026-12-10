@@ -1,6 +1,6 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
 import { plateOn, suspendedOn } from '@pareto/parking';
-import { nudgeCorridor } from '@pareto/parking/contract';
+import { dayAccessRows, nudgeCorridor } from '@pareto/parking/contract';
 import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
 import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData } from '@pareto/parking/report';
 import type { InsightsInput } from '@pareto/parking/insights';
@@ -72,8 +72,10 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   const bookings = svc.db.all('bookings').filter((b) => b.carParkId === carParkId && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1));
   for (const b of bookings) {
     const e = svc.employee(b.employeeId);
-    push({ plate: b.visitor ? null : plateOf(e.id, b.requestId), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: null, leaves: null } : times(e, b.part, b.slotId)) });
+    push({ plate: b.visitor ? (b.plate ?? null) : (b.plate ?? plateOf(e.id, b.requestId)), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: null, leaves: null } : times(e, b.part, b.slotId)) });
   }
+  // Cyprien 10 Dec: plates reception added for the day.
+  for (const r of dayAccessRows(svc.db.meta.dayAccess ?? [], carParkId, date, (id) => (svc.db.get('employees', id) ? svc.nameOf(svc.employee(id)) : undefined))) rows.push(r);
   return rows.sort((a, b) => a.why.localeCompare(b.why) || a.name.localeCompare(b.name));
 }
 

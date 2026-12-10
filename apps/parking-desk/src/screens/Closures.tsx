@@ -17,11 +17,13 @@ type Draft = { from: string; to: string; poolId: string; spaces: number; ev: num
 const blank = (today: string): Draft => ({ from: today, to: today, poolId: '', spaces: 1, ev: 0, accessible: 0, reason: '' });
 
 /** The closures of one car park, and the form to add or change one. */
-export function ClosuresPanel({ c, park, readOnly }: { c: CompanySetup; park: CarPark; readOnly: boolean }) {
+export function ClosuresPanel({ c, park, readOnly, adding, onAdding }: { c: CompanySetup; park: CarPark; readOnly: boolean; adding: boolean; onAdding(v: boolean): void }) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
   const res = useRoute('GET /api/closures', { query: { carParkId: park.id } });
-  const [open, setOpen] = useState<Closure | 'new' | null>(null);
+  // N4a: "Close spaces…" sits in the car park's head (beside Edit); a new closure opens here.
+  const [picked, setOpen] = useState<Closure | null>(null);
+  const open: Closure | 'new' | null = adding ? 'new' : picked;
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const cancel = async (x: Closure) => {
@@ -34,23 +36,17 @@ export function ClosuresPanel({ c, park, readOnly }: { c: CompanySetup; park: Ca
       setError(errorText(e));
     }
   };
+  // No closure and none being written: nothing to show (it said "No closure planned" on every car park).
+  const live = res.state === 'ok' ? res.data.filter((x) => x.status !== 'cancelled' || x.to === null || (x.to ?? '') >= formatToday()) : [];
+  if (!open && !note && !error && live.length === 0) return null;
   return (
     <div className="dk-closures" onClick={(e) => e.stopPropagation()} style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <h3 style={{ margin: 0, fontSize: 14 }}>{t('d.cl.title')}</h3>
-        {readOnly || open ? null : (
-          <button type="button" className="pd-btn" onClick={() => { setOpen('new'); setNote(null); }}>
-            {t('d.cl.add')}
-          </button>
-        )}
-      </div>
+      <h3 style={{ margin: 0, fontSize: 14 }}>{t('d.cl.title')}</h3>
       {note ? <p className="dk-note dk-ok" role="status">{note}</p> : null}
       {error ? <p className="pd-error" role="alert">{error}</p> : null}
       <Show res={res}>
         {(list) =>
-          list.length === 0 ? (
-            <span className="pd-k">{t('d.cl.none')}</span>
-          ) : (
+          list.length === 0 ? null : (
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
               {list.map((x) => (
                 <li key={x.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', opacity: x.status === 'cancelled' ? 0.6 : 1 }}>
@@ -61,7 +57,7 @@ export function ClosuresPanel({ c, park, readOnly }: { c: CompanySetup; park: Ca
                   {x.status === 'applied' ? <span className="pd-k">{t('d.cl.fixesN', { n: new Set((x.fixes ?? []).map((f) => f.grantId ?? f.bookingId)).size })}</span> : null}
                   {readOnly || x.status === 'cancelled' ? null : (
                     <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-                      <button type="button" className="pd-btn dk-link" onClick={() => { setOpen(x); setNote(null); }}>
+                      <button type="button" className="pd-btn dk-link" onClick={() => { onAdding(false); setOpen(x); setNote(null); }}>
                         {t('d.cl.open')}
                       </button>
                       <button type="button" className="pd-btn dk-link" onClick={() => void cancel(x)}>
@@ -83,6 +79,7 @@ export function ClosuresPanel({ c, park, readOnly }: { c: CompanySetup; park: Ca
           closure={open === 'new' ? undefined : open}
           onDone={(msg) => {
             setOpen(null);
+            onAdding(false);
             if (msg) setNote(msg);
           }}
         />

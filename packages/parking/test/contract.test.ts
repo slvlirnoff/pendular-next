@@ -86,6 +86,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/carpool/crew/leave': { passengerDisplayName: 'Maxime B.' },
     'PUT /api/desk-users': fx.company.deskUsers,
     'POST /api/reception/incidents': { carParkId: 'lhq-garage', plate: 'VD 482 117', kind: 'blocking', text: 'Blocks the exit ramp' },
+    // B4: reception lets a courier's car in for today (removed again below).
+    'POST /api/reception/access': { carParkId: 'lhq-garage', plate: 'GE 777 111', name: 'Courier Swiss Post' },
     // P2: the desk logs a call and acts for Ines.
     'POST /api/desk/contacts': { employeeId: ines, channel: 'phone', summary: 'Asked about her plate change.' },
     'PUT /api/desk/contacts/:id': { followUpOn: '2026-12-11' },
@@ -190,6 +192,7 @@ describe('contract', () => {
       const s = sample(r.key);
       if (r.key === 'DELETE /api/me/bookings/:id') s.url = `/api/me/bookings/${made.booking}`;
       if (r.key === 'DELETE /api/me/releases/:id') s.url = `/api/me/releases/${made.release}`;
+      if (r.key === 'DELETE /api/reception/access/:id') s.url = `/api/reception/access/${made.access}`;
       if (r.key === 'POST /api/desk/address-changes/:id/decide') {
         // An address change for the desk to decide, made just before.
         const ac = await api.handle({ method: 'POST', url: '/api/me/address', headers: persona('couldSwitch'), body: { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' } });
@@ -258,6 +261,7 @@ describe('contract', () => {
       const res = await api.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
       if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]!.id;
       if (r.key === 'POST /api/me/releases') made.release = (res.body as { id: string }[])[0]!.id;
+      if (r.key === 'POST /api/reception/access') made.access = (res.body as { id: string }).id;
       // The PDF report is drawn by the API (pdfkit, node only): the mock says so with a 501.
       if (r.key === 'GET /api/exports/report.pdf') {
         expect(res.status).toBe(501);

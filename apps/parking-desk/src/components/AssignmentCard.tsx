@@ -45,21 +45,28 @@ export function AssignmentCard({ result, policy, names, carParkName }: { result:
   const [allEv, setAllEv] = useState(false);
   const s = summariseAssignment(result);
   if (!s.assigned && !s.accessibleOverflow.length && !s.evList.length) return null;
-  const reqOf = new Map(result.tiers.flatMap((tr) => tr.placements.map((p) => [p.employeeId, p.requestId] as const)));
   const tierOf = new Map(result.tiers.flatMap((tr) => tr.placements.map((p) => [p.employeeId, tr.tierId] as const)));
   const tierNo = (id: string) => policy.tiers.findIndex((x) => x.id === tierOf.get(id)) + 1;
   const person = (id: string) => {
-    const rid = reqOf.get(id);
-    const n = names[id] ?? id;
-    return rid ? <a href={href('requests', rid)} style={{ fontWeight: 600 }}>{n}</a> : <b>{n}</b>;
+    // Desk rule: a person's name opens their person page.
+    return (
+      <a href={href('people', id)} style={{ fontWeight: 600 }}>
+        {names[id] ?? id}
+      </a>
+    );
   };
   const evShown = allEv ? s.evList : s.evList.slice(0, 8);
   return (
-    <section className="pd-card" aria-label={t('d.k4.assignTitle')} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+    // N3: folded under its one-line summary; it opens by itself when a reduced-mobility holder has no accessible space.
+    <details className="pd-card dk-fold" aria-label={t('d.k4.assignTitle')} open={s.accessibleOverflow.length > 0 || undefined}>
+      <summary>
         <h2>{t('d.k4.assignTitle')}</h2>
-        <span className="pd-k">{t('d.k4.assignSub')}</span>
-      </div>
+        <span className="pd-k">
+          {t('d.b4.assign.line', { ev: s.ev, acc: s.accessible, list: s.evList.length })}
+          {s.accessibleOverflow.length ? ` · ${t('prepublish.accessibleOverflow', { n: s.accessibleOverflow.length })}` : ''}
+        </span>
+      </summary>
+      <div className="pd-k">{t('d.k4.assignSub')}</div>
       <div className="dk-facts" style={{ marginTop: 0 }}>
         {s.byCarPark.map((c) => (
           <span key={c.carParkId}>
@@ -108,6 +115,6 @@ export function AssignmentCard({ result, policy, names, carParkName }: { result:
           ) : null}
         </div>
       ) : null}
-    </section>
+    </details>
   );
 }

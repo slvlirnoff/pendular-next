@@ -154,17 +154,24 @@ export function modalSplitView(ctx: Context, filter: { siteId?: string; departme
     if (m) add(modelled, m, 1);
   }
 
-  // Declared: the latest survey year, per person-day.
+  // Declared: the latest survey year. Each person counts once, split over the modes by the share
+  // of their days, so the counts are people and add up to the staff (Cyprien, 10 Dec: counts of
+  // person-days read as 3 to 5 thousand people for 1,200 staff).
   const year = Math.max(0, ...ctx.input.survey.map((a) => a.year));
   const respondents = people.filter((p) => p.answer && p.answer.year === year);
+  const addPerson = (to: Map<MainMode, number>, days: Iterable<[MainMode, number]>) => {
+    const list = [...days].filter(([, n]) => n > 0);
+    const week = list.reduce((a, [, n]) => a + n, 0);
+    for (const [m, n] of list) add(to, m, n / week);
+  };
   const declared = new Map<MainMode, number>();
-  for (const p of respondents) for (const [m, n] of Object.entries(p.declaredDays) as [MainMode, number][]) add(declared, m, n);
+  for (const p of respondents) addPerson(declared, Object.entries(p.declaredDays) as [MainMode, number][]);
 
   const ext = daysByMode(ctx, people, year);
   const declaredExtrapolated = new Map<MainMode, number>();
   const src = { surveyed: 0, extrapolated: 0, modelled: 0 };
   for (const x of ext.values()) {
-    for (const [m, n] of x.days) add(declaredExtrapolated, m, n);
+    addPerson(declaredExtrapolated, x.days);
     src[x.source]++;
   }
 
@@ -206,14 +213,14 @@ export function modalSplitView(ctx: Context, filter: { siteId?: string; departme
     const cur = latest.get(k);
     if (!cur || a.submittedAt > cur.submittedAt) latest.set(k, a);
   }
+  // Per person, as the declared row: each person's share of car days, so the latest year matches it.
   const years = new Map<number, { car: number; all: number }>();
   for (const a of latest.values()) {
+    const days = Object.values(a.week).filter((d) => d && d.main !== 'off');
+    if (!days.length) continue;
     const y = years.get(a.year) ?? { car: 0, all: 0 };
-    for (const d of Object.values(a.week)) {
-      if (!d || d.main === 'off') continue;
-      y.all++;
-      if (CAR.includes(d.main)) y.car++;
-    }
+    y.all++;
+    y.car += days.filter((d) => CAR.includes(d!.main)).length / days.length;
     years.set(a.year, y);
   }
   const trend = [
@@ -228,7 +235,7 @@ export function modalSplitView(ctx: Context, filter: { siteId?: string; departme
     department: dept ?? 'all',
     allocated: parts(allocated, ALLOCATED_ORDER),
     modelled: parts(modelled, MODE_ORDER),
-    declared: parts(declared, MODE_ORDER),
+    declared: parts(declared, MODE_ORDER, 1),
     ...(obs ? { observed: obs } : {}),
     gap: {
       count: n,

@@ -12,7 +12,7 @@ import type { CarPark, Company, CompanyConfig, Condition, ExclusivityGroup, HrFi
 import { RULE_FIELDS } from '../types.js';
 import type { CompanyProfileBody, OnboardingProblem, OnboardingStep, OnboardingStepId, OnboardingView, SiteInput } from './dto.js';
 
-export const ONBOARDING_STEPS: OnboardingStepId[] = ['company', 'sites', 'rules', 'carParks', 'slots', 'offers', 'tiers', 'hr', 'travel', 'employees'];
+export const ONBOARDING_STEPS: OnboardingStepId[] = ['company', 'sites', 'rules', 'carParks', 'slots', 'offers', 'tiers', 'hr', 'travel', 'users', 'employees'];
 
 /** HR fields the mapping step asks about, in order. */
 export const HR_FIELD_KEYS: HrFieldKey[] = ['department', 'costCentre', 'contractPct', 'grade', 'hiredOn', 'seniorityYears', 'workPattern', 'onCall', 'shiftWork', 'companyCar', 'reducedMobility'];
@@ -218,7 +218,8 @@ export function groupProblems(groups: ExclusivityGroup[] | undefined, offers: Pi
   for (const g of groups) {
     if (!g?.id || ids.has(g.id)) out.push(`Each group needs its own id (${g?.id ?? '?'})`);
     ids.add(g?.id);
-    if (!g?.name?.fr) out.push(`Group ${g?.id}: name.fr is required`);
+    // U9: a name in any of the company's languages (it was French only).
+    if (!g?.name || !Object.values(g.name).some((x) => typeof x === 'string' && x.trim())) out.push(`Group ${g?.id}: a name is required`);
     if (g?.rule !== 'oneOf' && g?.rule !== 'notSameMonth') out.push(`Group ${g?.id}: rule is oneOf or notSameMonth`);
     if (!Array.isArray(g?.offerIds) || g.offerIds.length < 2) out.push(`Group ${g?.id}: name two offers or more`);
     else for (const o of g.offerIds) if (!known.has(o)) out.push(`Group ${g.id}: offer ${o} does not exist`);
@@ -237,8 +238,11 @@ export interface OnboardingInput {
   offers: Offer[];
   exclusivityGroups: ExclusivityGroup[];
   roundPolicies: RoundPolicy[];
-  rounds: Pick<Round, 'id' | 'kind' | 'siteId' | 'carParkIds' | 'status' | 'policy'>[];
+  rounds: (Pick<Round, 'id' | 'kind' | 'siteId' | 'carParkIds' | 'status' | 'policy'> & Partial<Pick<Round, 'closesAt' | 'name'>>)[];
   employees: { siteId: string; geocoded: boolean }[];
+  /** U9: the desk users (a desk users step), and the demo day (rounds whose dates are past). */
+  deskUsers?: { role: string }[];
+  today?: string;
 }
 
 /** Rule fields a condition or a ranking reads. */
@@ -326,6 +330,8 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
       const name = o.name.en ?? o.name.fr;
       for (const s of o.siteIds) if (!x.sites.some((y) => y.id === s)) p.push(P('fix', 'offerSite', `${name}: site ${s} does not exist`, { offer: name, id: s }));
       for (const c of o.carParkIds) if (!x.carParks.some((y) => y.id === c)) p.push(P('fix', 'offerCarPark', `${name}: car park ${c} does not exist`, { offer: name, id: c }));
+      // U9: a subsidy or budget with no amount pays nothing.
+      if (o.active && (o.type === 'ptSubsidy' || o.type === 'bikeSubsidy' || o.type === 'mobilityBudget') && !(o.subsidy?.fixedChf || o.subsidy?.pct || o.subsidy?.capChf)) p.push(P('fix', 'noAmount', `${name}: no amount`, { offer: name }));
       if (o.active && o.process === 'tieredRound' && o.roundPolicyId && !x.roundPolicies.some((r) => r.id === o.roundPolicyId)) p.push(P('fix', 'offerPolicy', `${name}: its tier policy ${o.roundPolicyId} does not exist`, { offer: name, id: o.roundPolicyId }));
     }
     for (const t of groupProblems(x.exclusivityGroups, x.offers)) p.push(P('fix', 'group', t, { text: t }));
@@ -344,6 +350,13 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
       }
     const daily = x.offers.find((o) => o.active && o.type === 'occasional' && o.process === 'tieredRound');
     if (daily && !x.roundPolicies.some((r) => r.id === daily.roundPolicyId || r.id.includes('daily'))) p.push(P('fix', 'noDailyPolicy', 'The daily round has no tier policy'));
+    // U9: a round still open whose closing date is past (made with last year's dates).
+    if (x.today)
+      for (const r of x.rounds)
+        if (r.kind === 'yearly' && r.status === 'open' && r.closesAt && r.closesAt.slice(0, 10) < x.today) {
+          const round = r.name?.en ?? r.name?.fr ?? r.id;
+          p.push(P('fix', 'roundPast', `${round}: closes on ${r.closesAt.slice(0, 10)}, already past`, { round, date: r.closesAt.slice(0, 10) }));
+        }
     step('tiers', !x.roundPolicies.length, { policies: x.roundPolicies.length, tiers: x.roundPolicies.reduce((a, r) => a + r.tiers.length, 0), rounds: x.rounds.filter((r) => r.kind === 'yearly').length }, p);
   }
   // HR mapping: fields the rules read must come from somewhere
@@ -365,6 +378,14 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
     const fleetPools = x.pools.filter((q) => poolPurposeOf(q) === 'fleet');
     if (fleetPools.length && !config.travel) p.push(P('check', 'travelDefaults', 'Pool vehicles but no travel policy yet: the tool defaults apply'));
     step('travel', false, { categories: travel.categories.length, fleetPools: fleetPools.length, fleetSpaces: fleetPools.reduce((a, q) => a + q.spaces, 0) }, p);
+  }
+  // Desk users (U9): someone must run the desk.
+  {
+    const p: OnboardingProblem[] = [];
+    const users = x.deskUsers ?? [];
+    if (x.deskUsers && !users.some((u) => u.role === 'mobilityManager')) p.push(P('fix', 'noManager', 'No mobility manager: nobody can change the setup'));
+    if (x.deskUsers && !users.some((u) => u.role === 'hr')) p.push(P('check', 'noHr', 'No HR user: nobody can close the payroll month'));
+    step('users', false, { users: users.length }, p);
   }
   // Staff
   {

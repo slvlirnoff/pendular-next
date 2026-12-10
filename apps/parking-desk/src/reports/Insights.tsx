@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { companyConfigOf, type CompanyConfig, type FinderId, type Site } from '@pareto/parking';
-import type { CarpoolNudgeResult, InsightsView, SaveFinderBody } from '@pareto/parking/contract';
-import { formatChf, href, ScreenHead, Show, useApi, useRoute } from '@pareto/parking-ui';
+import { companyConfigOf, type CompanyConfig, type FinderId, type Lang, type Localized, type Site } from '@pareto/parking';
+import { carpoolNudgeNews, type CarpoolNudgeResult, type InsightsView, type SaveFinderBody } from '@pareto/parking/contract';
+import { formatChf, href, ScreenHead, Show, Tabs, useApi, useRoute } from '@pareto/parking-ui';
 import { useAction, useReadOnly } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
 import { useRt } from './i18n.js';
@@ -67,7 +67,7 @@ function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Si
                     onClick={() => setFinder(f.id)}
                     name={f.name}
                     count={f.count}
-                    rule={t(`r.finder.${f.id}`) === `r.finder.${f.id}` ? ruleText(f.condition) : t(`r.finder.${f.id}`, { n: connectionsMin(f.condition) ?? 2 })}
+                    rule={t(`r.finder.${f.id}`) === `r.finder.${f.id}` ? ruleText(f.condition) : t(`r.finder.${f.id}`, { n: connectionsMin(f.condition) ?? 2, walk: ruleValue(f.condition, 'walkMin') ?? 20, ratioMin: ruleValue(f.condition, 'ptMin', 'lte') ?? 30 })}
                   />
                 ))}
               </section>
@@ -81,7 +81,7 @@ function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Si
                     options={(['none', 'pt', 'ratio', 'parkRail', 'ebike'] as const).map((x) => ({ v: x, label: t(`r.ins.layer.${x}`) }))}
                   />
                 </div>
-                <Show res={hect}>{(h) => <InsightsMap site={site} cells={v.cells} finder={finder} hectares={h} layer={layer} />}</Show>
+                <Show res={hect}>{(h) => <InsightsMap site={site} cells={v.cells} finder={finder} finderName={sel ? l(sel.name) : ''} hectares={h} layer={layer} />}</Show>
                 <div className="rp-legend">
                   {(Object.keys(SEGMENT_COLOR) as (keyof typeof SEGMENT_COLOR)[]).map((s) => (
                     <Swatch key={s} color={SEGMENT_COLOR[s]}>
@@ -120,6 +120,17 @@ function FinderButton({ active, onClick, name, count, rule }: { active: boolean;
 }
 
 /** The bad-PT connection minimum of a finder's condition (C2: the company's configured value). */
+/** The number a finder's rule on `field` (and `op`, when given) tests, wherever it sits in the condition. */
+function ruleValue(c: unknown, field: string, op?: string): number | undefined {
+  const o = c as { any?: unknown[]; all?: unknown[]; not?: unknown; field?: string; op?: string; value?: unknown };
+  if (o.field === field && (!op || o.op === op) && typeof o.value === 'number') return o.value;
+  for (const x of [...(o.any ?? []), ...(o.all ?? []), ...(o.not ? [o.not] : [])]) {
+    const n = ruleValue(x, field, op);
+    if (n !== undefined) return n;
+  }
+  return undefined;
+}
+
 function connectionsMin(c: unknown): number | undefined {
   const o = c as { any?: unknown[]; all?: unknown[]; field?: string; value?: unknown };
   if (o.field === 'ptConnections' && typeof o.value === 'number') return o.value;
@@ -205,12 +216,15 @@ function Carpool({ v, settings }: { v: InsightsView; settings: CompanyConfig }) 
   const { run, busy, error } = useAction();
   /** K4: the answer of the last "ask to opt in", per corridor. */
   const [sent, setSent] = useState<Record<string, CarpoolNudgeResult>>({});
+  // Cyprien 10 Dec: the message is shown (and can be changed) and the send confirmed before it goes.
+  const [asking, setAsking] = useState<InsightsView['carpool'][number] | null>(null);
   const crews = v.carpool.reduce((a, c) => a + c.crews.length, 0);
   const freed = v.carpool.reduce((a, c) => a + c.spacesFreed, 0);
-  const nudge = async (corridorId: string) => {
+  const nudge = async (corridorId: string, text?: Localized) => {
     // No refresh: the insights view does not change, and a reload would drop the answer shown.
-    const r = await run('POST /api/desk/carpool/nudge', { body: { siteId: v.siteId, corridorId } }, { refresh: false });
+    const r = await run('POST /api/desk/carpool/nudge', { body: { siteId: v.siteId, corridorId, ...(text ? { text } : {}) } }, { refresh: false });
     if (r) setSent((x) => ({ ...x, [corridorId]: r }));
+    return !!r;
   };
   return (
     <section className="pd-card rp-list">
@@ -230,13 +244,14 @@ function Carpool({ v, settings }: { v: InsightsView; settings: CompanyConfig }) 
               {t('d.k4.nudge.sent', { n: sent[c.id]!.sent, already: sent[c.id]!.alreadyIn })}
             </span>
           ) : readOnly ? null : (
-            <button type="button" className="pd-btn dk-small" disabled={busy || (c.optedIn ?? 0) >= c.people} title={t('d.k4.nudge.title')} onClick={() => nudge(c.id)}>
+            <button type="button" className="pd-btn dk-small" disabled={busy || (c.optedIn ?? 0) >= c.people} title={t('d.k4.nudge.title')} onClick={() => setAsking(c)}>
               {t('d.k4.nudge.button', { n: Math.max(0, c.people - (c.optedIn ?? 0)) })}
             </button>
           )}
         </div>
       ))}
       {error ? <p className="pd-error">{error}</p> : null}
+      {asking ? <NudgeDialog corridor={asking} busy={busy} error={error} onClose={() => setAsking(null)} onSend={async (text) => (await nudge(asking.id, text)) && setAsking(null)} /> : null}
       {v.carpool.length ? (
         <span className="pd-k">
           {t('d.k4.nudge.note')} <a href={href('crews')}>{t('d.k4.crews.title')}</a>
@@ -248,19 +263,23 @@ function Carpool({ v, settings }: { v: InsightsView; settings: CompanyConfig }) 
 
 function Shuttles({ v, settings }: { v: InsightsView; settings: CompanyConfig }) {
   const { t, lang } = useRt();
+  const need = settings.shuttle?.minPeople ?? 0;
   return (
     <section className="pd-card rp-list">
       <CardHead title={t('r.ins.shuttles')} />
-      <span className="pd-k">{t('r.ins.shuttlesSub', { n: settings.shuttle?.minPeople ?? 0, win: settings.shuttle?.windowMin ?? 0 })}</span>
-      {v.shuttles.length === 0 ? <p className="pd-k rp-empty">{t('r.ins.empty')}</p> : null}
+      <span className="pd-k">{t('r.ins.shuttlesSub', { n: need, win: settings.shuttle?.windowMin ?? 0 })}</span>
+      {v.shuttles.length === 0 ? <p className="pd-k rp-empty">{t('r.ins.empty')}</p> : v.shuttles.every((s) => s.belowMin) ? <p className="pd-k rp-empty">{t('r.ins.shuttle.none', { n: need })}</p> : null}
       {v.shuttles.map((s) => (
         <div key={s.id} className="rp-li">
           <span>
             <b>{s.name}</b>
           </span>
-          <span>{t('r.people', { n: s.people })}</span>
+          <span>
+            {t('r.people', { n: s.people })}
+            {s.belowMin ? <span className="pd-k"> · {t('r.ins.shuttle.belowMin', { n: need })}</span> : null}
+          </span>
           <span className="pd-k">
-            {t(`r.ins.shuttle.${s.kind}`)}, {s.window.from} to {s.window.to} · {t('r.ins.perYear', { chf: formatChf(s.yearlyCostChf, lang) })} · {t('r.ins.freed', { n: s.spacesFreed })}
+            {t(`r.ins.shuttle.${s.kind}`)}, {t('r.ins.shuttle.arrives', { from: s.window.from, to: s.window.to, runs: s.runs ?? 1 })} · {t('r.ins.perYear', { chf: formatChf(s.yearlyCostChf, lang) })} · {t('r.ins.freed', { n: s.spacesFreed })}
           </span>
         </div>
       ))}
@@ -308,5 +327,64 @@ function Reach({ v }: { v: InsightsView }) {
         ))}
       </div>
     </section>
+  );
+}
+
+const NUDGE_LANGS: Lang[] = ['fr', 'de', 'it', 'en'];
+
+/**
+ * Cyprien 10 Dec: before asking a corridor to opt in to carpooling, the desk sees the message as
+ * employees will read it (each in their language), may change it, then confirms who it goes to.
+ */
+function NudgeDialog({ corridor, busy, error, onClose, onSend }: { corridor: InsightsView['carpool'][number]; busy: boolean; error: string | null; onClose(): void; onSend(text: Localized | undefined): void }) {
+  const { t, lang } = useRt();
+  const fallback = carpoolNudgeNews('', undefined);
+  const [text, setText] = useState<Localized>(fallback.body);
+  const [shown, setShown] = useState<Lang>(lang);
+  const [confirming, setConfirming] = useState(false);
+  const n = Math.max(0, corridor.people - (corridor.optedIn ?? 0));
+  const changed = JSON.stringify(text) !== JSON.stringify(fallback.body);
+  return (
+    <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="nudge-title" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+        <h2 id="nudge-title" style={{ margin: 0 }}>{t('d.b4.nudge.title')}</h2>
+        <span className="pd-k">{t('d.b4.nudge.to', { n, corridor: corridor.name, already: corridor.optedIn ?? 0 })}</span>
+        {confirming ? (
+          <>
+            <p style={{ margin: 0, fontWeight: 600 }}>{t('d.b4.nudge.confirm', { n })}</p>
+            <span className="pd-k">{t(changed ? 'd.b4.nudge.ownText' : 'd.b4.nudge.defaultText')}</span>
+          </>
+        ) : (
+          <>
+            <Tabs size="s" label={t('c.lang')} value={shown} onChange={(x) => setShown(x as Lang)} items={NUDGE_LANGS.map((x) => ({ id: x, label: x.toUpperCase() }))} />
+            <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span className="pd-k">{t('d.b4.nudge.text', { lang: shown.toUpperCase() })}</span>
+              <textarea className="dk-input" rows={4} value={text[shown] ?? ''} placeholder={text.fr} onChange={(e) => setText({ ...text, [shown]: e.target.value })} />
+            </label>
+            <div className="dk-note" aria-label={t('d.b4.nudge.preview')}>
+              <span className="pd-k">{t('d.b4.nudge.preview')}</span>
+              <div style={{ fontWeight: 600 }}>{fallback.title[shown] ?? fallback.title.fr}</div>
+              <div style={{ whiteSpace: 'pre-line' }}>{text[shown] || text.fr}</div>
+              <span className="pd-k">{t('d.b4.nudge.privacy')}</span>
+            </div>
+          </>
+        )}
+        {error ? <p className="pd-error">{error}</p> : null}
+        <span style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button type="button" className="pd-btn" onClick={confirming ? () => setConfirming(false) : onClose}>
+            {confirming ? t('d.confirm.back') : t('d.cancel')}
+          </button>
+          {confirming ? (
+            <button type="button" className="pd-btn pri" disabled={busy || n === 0} onClick={() => onSend(changed ? text : undefined)}>
+              {t('d.b4.nudge.send', { n })}
+            </button>
+          ) : (
+            <button type="button" className="pd-btn pri" disabled={!text.fr?.trim()} onClick={() => setConfirming(true)}>
+              {t('d.b4.nudge.next')}
+            </button>
+          )}
+        </span>
+      </div>
+    </div>
   );
 }

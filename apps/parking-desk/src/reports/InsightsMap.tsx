@@ -27,11 +27,13 @@ interface Props {
   site: { name: string; location: LatLon };
   cells: InsightsView['cells'];
   finder: FinderId | null;
+  /** The selected finder's name, for the dot's tooltip. */
+  finderName?: string;
   hectares: HectaresFile | null;
   layer: PrismLayer;
 }
 
-export function InsightsMap({ site, cells, finder, hectares, layer }: Props) {
+export function InsightsMap({ site, cells, finder, finderName = '', hectares, layer }: Props) {
   const { t } = useRt();
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
@@ -79,9 +81,15 @@ export function InsightsMap({ site, cells, finder, hectares, layer }: Props) {
         paint: {
           'circle-color': ['get', 'color'],
           'circle-opacity': ['get', 'op'],
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, ['*', 1.1, ['sqrt', ['get', 'n']]], 11, ['*', 2.2, ['sqrt', ['get', 'n']]], 14, ['*', 4, ['sqrt', ['get', 'n']]]],
+          // A floor keeps a group of one readable when zoomed out (Cyprien, 10 Dec: Park and Rail dots far out were specks).
+          'circle-radius': [
+            'interpolate', ['linear'], ['zoom'],
+            8, ['max', 4, ['*', 1.6, ['sqrt', ['get', 'n']]]],
+            11, ['max', 5, ['*', 2.4, ['sqrt', ['get', 'n']]]],
+            14, ['max', 6, ['*', 4, ['sqrt', ['get', 'n']]]],
+          ],
           'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 1.5,
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 8, 1, 11, 1.5],
           'circle-stroke-opacity': ['get', 'op'],
         },
       });
@@ -134,10 +142,15 @@ export function InsightsMap({ site, cells, finder, hectares, layer }: Props) {
         const seg = dominant(c);
         const inF = finder ? (c.byFinder?.[finder] ?? 0) : c.people;
         const shown = !finder || !c.byFinder || inF > 0;
+        const segments = `<div>${(Object.keys(SEGMENT_COLOR) as Segment[]).map((s) => `${esc(tr.current(`r.seg.${s}`))} ${c.bySegment[s]}`).join(' · ')}</div>`;
+        // Inside a finder the finder's verdict leads: the group's main segment ("Good PT") is about
+        // everyone in the square and read as the verdict on the dot (Cyprien, 10 Dec).
         const tip =
-          `<b>${esc(tr.current('r.ins.cell', { people: c.people, seg: tr.current(`r.seg.${seg}`), permits: c.permits }))}</b>` +
-          `<div>${(Object.keys(SEGMENT_COLOR) as Segment[]).map((s) => `${esc(tr.current(`r.seg.${s}`))} ${c.bySegment[s]}`).join(' · ')}</div>` +
-          (finder && c.byFinder ? `<div>${esc(tr.current('r.ins.inFinder', { n: inF }))}</div>` : '');
+          finder && c.byFinder
+            ? `<b>${esc(tr.current('r.ins.cellFinder', { n: inF, people: c.people, finder: finderName }))}</b>` +
+              `<div>${esc(tr.current('r.ins.cellAll', { permits: c.permits }))}</div>` +
+              segments
+            : `<b>${esc(tr.current('r.ins.cell', { people: c.people, seg: tr.current(`r.seg.${seg}`), permits: c.permits }))}</b>` + segments;
         return {
           type: 'Feature' as const,
           // Inside a finder the dot counts the finder's people; outside, it stays the group's size, faded.
@@ -146,7 +159,7 @@ export function InsightsMap({ site, cells, finder, hectares, layer }: Props) {
         };
       });
     (m.getSource('homes') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features });
-  }, [ready, cells, finder]);
+  }, [ready, cells, finder, finderName]);
 
   // Prism's hectares for the chosen layer, and the P+Rail car parks with it.
   useEffect(() => {

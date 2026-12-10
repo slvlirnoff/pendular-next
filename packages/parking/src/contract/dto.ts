@@ -609,7 +609,10 @@ export interface GateRow {
   employeeId: EmployeeId;
   name: string;
   visitor?: string;
-  why: 'permit' | 'booking' | 'visitor' | 'carpool' | 'reducedMobility';
+  why: 'permit' | 'booking' | 'visitor' | 'carpool' | 'reducedMobility' | 'added';
+  /** `why: 'added'`: the day access reception added (its id, for removing it), and who added it. */
+  accessId?: string;
+  addedBy?: string;
   space?: string;
   /** K0: features of the space (EV, accessible…). */
   features?: SpaceFeature[];
@@ -691,9 +694,16 @@ export interface CarpoolCorridor {
 export interface ShuttleCandidate {
   id: string;
   kind: 'lastMile' | 'feeder';
-  /** "Renens station to site, 07:30 to 08:00". */
+  /** Where it picks people up: the stop the PT trip's last leg starts at, a station, or a town. */
+  from?: string;
+  /** "Renens VD → Lausanne HQ". */
   name: string;
+  /** Arrivals at the site it serves: one window for a feeder, first to last run for a last mile. */
   window: { from: ClockTime; to: ClockTime };
+  /** Runs each morning, one per arrival window with people. */
+  runs?: number;
+  /** Fewer people than the company's minimum (but at least half): shown as a near miss. */
+  belowMin?: boolean;
   people: number;
   yearlyCostChf: Chf;
   spacesFreed: number;
@@ -1039,6 +1049,8 @@ export interface BookBody {
   /** The slot booked (T6); absent = the full day. */
   slotId?: SlotTypeId;
   visitor?: string;
+  /** A visitor's car plate (or another car than the employee's own). */
+  plate?: string;
 }
 
 export interface ReleaseBody {
@@ -1268,7 +1280,7 @@ export interface CreateRoundBody {
 }
 
 /** One onboarding step, in the order the wizard asks (T16). */
-export type OnboardingStepId = 'company' | 'sites' | 'rules' | 'carParks' | 'slots' | 'offers' | 'tiers' | 'hr' | 'travel' | 'employees';
+export type OnboardingStepId = 'company' | 'sites' | 'rules' | 'carParks' | 'slots' | 'offers' | 'tiers' | 'hr' | 'travel' | 'users' | 'employees';
 
 /**
  * Something to fix or check before going live. `key` is a desk i18n key (`d.onb.p.<key>`) with

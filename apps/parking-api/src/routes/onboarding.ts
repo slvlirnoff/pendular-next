@@ -36,10 +36,11 @@ const check = (problems: string[]) => {
 const configView = (svc: Service): CompanyConfigView => ({ config: companyConfigOf(svc.db.meta.company), source: svc.db.meta.company.config ? 'company' : 'derived' });
 
 /** An empty company to onboard: desk users, clock and counters kept, every list empty. */
-export function blankSnapshot(svc: Service, name: string, id: string): Snapshot {
+/** U9: only the desk user who emptied the company stays (the demo company's desk users went with it). */
+export function blankSnapshot(svc: Service, name: string, id: string, keepUser?: string): Snapshot {
   const m = svc.db.meta;
   const snapshot: Snapshot = {
-    meta: { company: blankCompany(name, id), sites: [], deskUsers: m.deskUsers, demoToday: m.demoToday, now: m.now, counters: {}, uploadMapping: {}, holidays: [], seed: { generator: 'blank company (T16 onboarding)', at: m.now } },
+    meta: { company: blankCompany(name, id), sites: [], deskUsers: keepUser ? m.deskUsers.filter((u) => u.id === keepUser) : m.deskUsers, demoToday: m.demoToday, now: m.now, counters: {}, uploadMapping: {}, holidays: [], seed: { generator: 'blank company (T16 onboarding)', at: m.now } },
     collections: {} as Snapshot['collections'],
   };
   for (const k of COLLECTIONS) (snapshot.collections as Record<string, unknown[]>)[k] = [];
@@ -71,6 +72,8 @@ export const onboardingRoutes: Handlers = {
       exclusivityGroups: svc.db.all('exclusivityGroups'),
       roundPolicies: svc.db.all('roundPolicies'),
       rounds: svc.db.all('rounds'),
+      deskUsers: svc.db.meta.deskUsers,
+      today: svc.today(),
       employees: svc.db.all('employees').map((e) => ({ siteId: e.siteId, geocoded: e.home.quality === 'exact' || e.home.quality === 'street' })),
     });
   },
