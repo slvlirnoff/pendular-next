@@ -544,6 +544,8 @@ export interface UploadResult {
    * in a full list only when `fullList` is set; `notInList` counts them either way.
    */
   diff?: { joining: UploadPerson[]; leaving: UploadPerson[]; notInList: number };
+  /** U1: each line the API took, added or updated as counted in `added` / `updated` (lines with an error are in `errors`). */
+  lines?: { line: number; id: string; outcome: 'added' | 'updated' }[];
 }
 
 /** T13: the desk sets a person's last working day (HR told them). */

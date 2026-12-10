@@ -849,6 +849,11 @@ export interface ParkingRequest {
   acknowledgedGivesUp?: boolean;
   /** Made after its round closed (T2): never ranked, goes to the end of the waitlist in arrival order. */
   late?: boolean;
+  /**
+   * U1: made after its round closed but still ranked with the on-time requests: a reduced-mobility
+   * need (need tiers are guaranteed first). Only before the round is published.
+   */
+  countsOnTime?: 'need';
   plate?: string;
   roundId?: RoundId;
   /** Where a round put it. */

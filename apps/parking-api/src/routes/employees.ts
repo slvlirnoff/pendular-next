@@ -297,6 +297,7 @@ export const employeeRoutes: Handlers = {
       }
       if (old) out.updated++;
       else out.added++;
+      (out.lines ??= []).push({ line, id, outcome: old ? 'updated' : 'added' });
       if (dry) continue;
       svc.db.put('employees', e);
       if (moved || old?.siteId !== e.siteId) {

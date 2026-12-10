@@ -241,7 +241,7 @@ export function Upload({ onClose }: { onClose(): void }) {
     if (r) setResult({ r, dryRun });
   };
   const missing = NEEDED_COLUMNS.filter((c) => !Object.values(mapping).includes(c));
-  const lines = result ? uploadLines(csv, result.r.mapping, result.r.errors, (id) => id in names) : [];
+  const lines = result ? uploadLines(csv, result.r.mapping, result.r.errors, (id) => id in names, result.r.lines) : [];
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-label={t('d.employees.upload')}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>

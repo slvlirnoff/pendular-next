@@ -34,10 +34,15 @@ function link(svc: Service, c: Contact | undefined, made: Parameters<typeof link
 
 /** The request a contact turned into: its files join the proofs, and the request names the contact. */
 function withContactFiles(svc: Service, r: ParkingRequest, c: Contact | undefined): ParkingRequest {
-  const extra = contactFilesAsProofs(c, r.id, r.proofs);
+  // U1: on a reduced-mobility request the file the desk attaches is the card it checks.
+  const extra = contactFilesAsProofs(c, r.id, r.proofs).map((p) => (r.needs?.reducedMobility && p.kind === 'other' ? { ...p, kind: 'disabilityCard' as const } : p));
   if (!extra.length) return r;
   const now = svc.db.get('requests', r.id) ?? r;
-  return svc.db.put('requests', { ...now, proofs: [...now.proofs, ...extra], history: [...now.history, { at: svc.now, by: r.madeBy?.deskUserId ?? 'system', kind: 'proofAdded', status: now.status, text: extra.map((p) => p.fileName).join(', ') }] });
+  // U1: a file to look at puts a waiting request in front of the desk (proof to check), as on an employee's request.
+  const waits = now.status === 'submitted' || now.status === 'needsCheck';
+  const status = waits ? 'needsCheck' : now.status;
+  const inbox = waits && !now.inbox.includes('proofToCheck') ? [...now.inbox, 'proofToCheck' as const] : now.inbox;
+  return svc.db.put('requests', { ...now, status, inbox, proofs: [...now.proofs, ...extra], history: [...now.history, { at: svc.now, by: r.madeBy?.deskUserId ?? 'system', kind: 'proofAdded', status, text: extra.map((p) => p.fileName).join(', ') }] });
 }
 
 export const contactRoutes: Handlers = {
