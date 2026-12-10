@@ -560,11 +560,6 @@ export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
   'GET /api/grants/:id': 'P3',
   'POST /api/grants/:id/actions': 'P3',
-  'GET /api/payroll/:month': 'P7',
-  'POST /api/payroll/:month/close': 'P7',
-  'GET /api/payroll/year/:year': 'P7',
-  'GET /api/me/statement': 'P7',
-  'GET /api/desk/people/:id/statement': 'P7',
   'GET /api/desk-users': 'P8',
   'PUT /api/desk-users': 'P8',
   'GET /api/reception/plate': 'P8',

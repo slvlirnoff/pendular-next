@@ -22,6 +22,8 @@ import type {
   InboxReason,
   IsoDate,
   LedgerKind,
+  LedgerLine,
+  PayrollMonth,
   Localized,
   OccupancyCell,
   Offer,
@@ -93,11 +95,13 @@ import { tzOffset, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
 import { leaverEffects } from '../engine/employment.js';
+import { closeMonth, closeProblem, freezeSeededMonths, grantsAsOf, payrollMonthOf, payrollMonthView, payrollYear, statementOf, wageLinesOf, withoutLines, type PayrollInputs } from '../engine/payroll.js';
+import { ROLE_ACCESS } from './daily.js';
 import { dueVersion, editInPlace, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
-import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollRow } from '../report/workbooks.js';
+import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
@@ -218,6 +222,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let messages: RequestMessage[] = [];
   // D0: filled by P9 (desk threads); P4 reads it for the inbox.
   let deskThread: DeskThreadMessage[] = [];
+  // P7: payroll months; seeded closed months get their frozen lines on first use (the ledger needs occCtx).
+  let payrollMonths: PayrollMonth[] = [];
+  let payrollFrozen = false;
   // P5: news per employee and the e-mails the tool would send.
   let notifications: Notification[] = [];
   let outbox: OutboxEmail[] = [];
@@ -253,6 +260,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     notifications = clone(state.notifications ?? []);
     outbox = clone(state.outbox ?? []);
     offerVersions = [];
+    payrollMonths = clone(state.payrollMonths ?? []);
+    payrollFrozen = false;
     now = atLocal(company.demoToday, '10:00');
     counter = 0;
   };
@@ -1459,7 +1468,20 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'GET /api/exports/payroll.xlsx': (c) => {
       const month = c.query.get('month') ?? today().slice(0, 7);
-      return payrollWorkbook(payrollRows(month), { month, generatedAt: now, company: company.company.name, mock: true });
+      // P7, as the API: ?layout= adds the wage lines in the payroll system's layout; ?changesOnly=true keeps people with a change.
+      const layoutQ = c.query.get('layout') as PayrollLayout | null;
+      const changesOnly = c.query.get('changesOnly') === 'true';
+      if (layoutQ && !['generic', 'abacus', 'sap', 'swissSalary'].includes(layoutQ)) bad(['layout is one of generic, abacus, sap, swissSalary']);
+      const inp = layoutQ || changesOnly ? payrollInputs() : null;
+      const wage = inp ? wageLinesOf(month, inp, changesOnly) : null;
+      const rows = payrollRows(month).filter((r) => !wage || !changesOnly || wage.changed.has(r.employeeId));
+      return payrollWorkbook(rows, {
+        month,
+        generatedAt: now,
+        company: company.company.name,
+        mock: true,
+        ...(wage && inp ? { wage: { lines: wage.lines, layout: layoutQ ?? config().payroll?.layout ?? 'generic', changesOnly, status: payrollMonthOf(month, inp).status } } : {}),
+      });
     },
     'GET /api/exports/access.csv': (c) => {
       const cp = c.query.get('carParkId') ?? carParkFor();
@@ -2118,6 +2140,66 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return round;
     },
   };
+  // P7: payroll month close (M8) and statements (M10), as the API (routes/payroll.ts) on engine/payroll.ts.
+  const payrollInputs = (): PayrollInputs => {
+    const cache = new Map<string, LedgerLine[]>();
+    const ctx = occCtx();
+    const inp: PayrollInputs = {
+      today: today(),
+      config: config(),
+      employees,
+      ledger: (m) => cache.get(m) ?? (cache.set(m, ledgerForMonth(m, ctx, employees)), cache.get(m)!),
+      months: payrollMonths,
+      grants: state.grants,
+      bookings: state.bookings,
+      releases: state.releases,
+      offers: company.offers,
+    };
+    if (!payrollFrozen) {
+      payrollFrozen = true;
+      payrollMonths = freezeSeededMonths(inp, (m, at) => ledgerForMonth(m, { ...ctx, grants: grantsAsOf(state.grants, at) }, employees));
+      inp.months = payrollMonths;
+    }
+    return inp;
+  };
+  const payrollMonthParam = (m: string | undefined) => (m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : bad([`month is YYYY-MM`]) as never);
+  const yearParamOf = (v: string | null | undefined) => {
+    const y = v ?? today().slice(0, 4);
+    if (!/^\d{4}$/.test(y)) bad(['year is YYYY']);
+    return Number(y);
+  };
+  const deskOnly = (c: Ctx) => {
+    const d = company.deskUsers.find((u) => u.id === c.user);
+    if (c.user && !d) throw new HttpError(403, 'deskOnly', 'This is for the mobility desk');
+  };
+  Object.assign(h, {
+    'GET /api/payroll/:month': (c: Ctx) => {
+      deskOnly(c);
+      return payrollMonthView(payrollMonthParam(c.params.month), payrollInputs());
+    },
+    'POST /api/payroll/:month/close': (c: Ctx) => {
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      if (!ROLE_ACCESS[d.role]?.write.includes('payroll')) throw new HttpError(403, 'readOnly', `${d.name} cannot close payroll months`);
+      const month = payrollMonthParam(c.params.month);
+      const inp = payrollInputs();
+      const problem = closeProblem(month, inp);
+      if (problem) throw new HttpError(409, problem, problem === 'alreadyClosed' ? 'This month is already closed; later decisions go into the next open month as corrections.' : problem === 'future' ? 'This month has not started yet.' : 'Close the month before first: months close in order.');
+      const closed = closeMonth(month, inp, d.id, now);
+      payrollMonths = [...payrollMonths.filter((m) => m.month !== month), closed];
+      return withoutLines(closed);
+    },
+    'GET /api/payroll/year/:year': (c: Ctx) => {
+      deskOnly(c);
+      return payrollYear(yearParamOf(c.params.year), payrollInputs());
+    },
+    'GET /api/me/statement': (c: Ctx) => statementOf(me(c).id, yearParamOf(c.query.get('year')), payrollInputs()),
+    'GET /api/desk/people/:id/statement': (c: Ctx) => {
+      deskOnly(c);
+      const e = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
+      return statementOf(e.id, yearParamOf(c.query.get('year')), payrollInputs());
+    },
+  } satisfies Record<string, Handler>);
 
   // P5: news (M10), settings, the outbox and round campaigns (M6): the same rules as the API
   // (contract/notify.ts, contract/campaign.ts); afterWrite below runs after every write route.
