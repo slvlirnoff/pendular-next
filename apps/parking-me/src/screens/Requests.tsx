@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { MyRequest, ProofInput } from '@pareto/parking/contract';
 import { grantText, type Grant, type Offer, type SlotType } from '@pareto/parking';
 import { href, Show, StatusChip, UnreadBadge, useHashPath, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
@@ -17,6 +17,8 @@ import { RequestMessages } from './RequestMessages.js';
  */
 export function Requests() {
   const { t } = useI18n();
+  // P5: a news card links to one request (#/requests/R-…): it scrolls into view once loaded.
+  const [, focus] = useHashPath();
   const res = useRoute('GET /api/me/requests', {});
   const offers = useRoute('GET /api/offers', {});
   const clock = useRoute('GET /api/demo/clock', {});
@@ -28,6 +30,9 @@ export function Requests() {
   const [done, setDone] = useState<string | null>(null);
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const offerList = offers.state === 'ok' ? offers.data.offers : [];
+  useEffect(() => {
+    if (focus && focus !== 'payments' && res.state === 'ok') document.getElementById(`req-${focus}`)?.scrollIntoView({ block: 'start' });
+  }, [focus, res.state]);
   // P7: Requests / Payments ("What I pay and receive", M10) at #requests/payments.
   const [, sub] = useHashPath();
   const payments = sub === 'payments';
@@ -156,7 +161,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
       },
     );
   return (
-    <section className="pd-card me-stack" aria-label={offerName}>
+    <section className="pd-card me-stack" id={`req-${r.request.id}`} aria-label={offerName}>
       <div className="me-opt-head">
         <b>{offerName}</b>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

@@ -6,6 +6,7 @@ import { fmtDate, fmtDateTime } from './lib/format.js';
 import { Inbox } from './screens/Inbox.js';
 import { RequestDetail } from './screens/RequestDetail.js';
 import { Rounds } from './screens/Rounds.js';
+import { OutboxScreen } from './screens/Campaign.js';
 import { ParkingSetup } from './screens/ParkingSetup.js';
 import { Offers } from './screens/Offers.js';
 import { Employees } from './screens/Employees.js';
@@ -30,6 +31,7 @@ const MENU: { path: string; key: string }[] = [
   { path: 'setup', key: 'd.nav.setup' },
   { path: 'employees', key: 'd.nav.employees' },
   { path: 'crews', key: 'd.nav.crews' },
+  { path: 'outbox', key: 'd.nav.outbox' },
   { path: 'finance', key: 'd.nav.finance' },
   { path: 'payroll', key: 'd.nav.payroll' },
   { path: 'company', key: 'd.nav.company' },
@@ -39,7 +41,8 @@ const MENU: { path: string; key: string }[] = [
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   inbox: () => <Inbox />,
   requests: ({ rest }) => <RequestDetail id={rest[0] ?? ''} />,
-  rounds: ({ rest }) => <Rounds id={rest[0]} />,
+  rounds: ({ rest }) => <Rounds id={rest[0]} tab={rest[1]} />,
+  outbox: () => <OutboxScreen />,
   setup: () => <ParkingSetup />,
   offers: ({ rest }) => <Offers id={rest[0]} />,
   employees: () => <Employees />,

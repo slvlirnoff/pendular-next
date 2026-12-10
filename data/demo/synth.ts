@@ -41,6 +41,8 @@ import { carpoolPlan, declaredProfiles } from './profiles.js';
 import { contextFromFixtures, evaluate, featuredFree, NOTE, passengerSeatsOf, runTieredRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
 import { DEFAULT_SLOT_TYPES } from '../../packages/parking/src/config.js';
 import { toMin } from '../../packages/parking/src/engine/dates.js';
+import { campaignNews } from '../../packages/parking/src/contract/campaign.js';
+import { notify } from '../../packages/parking/src/contract/notify.js';
 import type {
   Booking,
   CarpoolCrew,
@@ -53,6 +55,8 @@ import type {
   Grant,
   LatLon,
   Lang,
+  Notification,
+  OutboxEmail,
   Offer,
   ParkingRequest,
   PayrollMonth,
@@ -1642,6 +1646,40 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     });
   }
 
+  // P5: the 2027 campaign. The announce and two reminders went out in October (counts as the tool
+  // would have reached then); results are planned for 14 Dec, appeals until 28 Dec. Personas at HQ
+  // got the announce, and a reminder when they had not asked yet; all read (Home folds them).
+  const hq = people.employees.filter((e) => e.siteId === 'lausanne-hq');
+  const asked2027 = (e: Employee, on: string) => requests.some((r) => r.employeeId === e.id && r.roundId === round.id && r.createdAt.slice(0, 10) <= on);
+  const holds2026 = new Set(grants.filter((g) => g.offerId === 'yearly-permit' && g.from <= '2026-12-31' && g.to >= '2026-12-31').map((g) => g.employeeId));
+  const remindersOn = ['2026-10-20', '2026-10-28'];
+  const notAskedOn = (on: string) => hq.filter((e) => holds2026.has(e.id) && !asked2027(e, on));
+  round.campaign = {
+    dates: [
+      { id: `${round.id}-announce`, step: 'announce', on: '2026-10-01', sentAt: at('2026-10-01', '08:00'), reached: hq.length },
+      ...remindersOn.map((on, i) => ({ id: `${round.id}-reminder-${i + 1}`, step: 'reminder' as const, on, audience: 'notAsked' as const, sentAt: at(on, '08:00'), reached: notAskedOn(on).length })),
+      { id: `${round.id}-close`, step: 'close', on: '2026-10-31' },
+      { id: `${round.id}-results`, step: 'results', on: '2026-12-14' },
+      { id: `${round.id}-appealsClose`, step: 'appealsClose', on: '2026-12-28' },
+    ],
+    appealWithinDays: 14,
+  };
+  const notifications: Notification[] = [];
+  const outbox: OutboxEmail[] = [];
+  const config = company.company.config!;
+  const permitOfferP5 = company.offers.find((o) => o.id === round.offerId);
+  const personaPeople = people.employees.filter((e) => e.persona && e.siteId === 'lausanne-hq');
+  const send = (e: Employee, step: 'announce' | 'reminder', on: string) => {
+    const when = at(on, '08:00');
+    const n = String(notifications.length + 1).padStart(4, '0');
+    const { notification, email } = notify(campaignNews(round, step, e, permitOfferP5), { employee: e, config, now: when, id: `N-S${n}`, emailId: `MAIL-S${n}` });
+    notifications.push({ ...notification, readAt: at(on, '12:10') });
+    if (email) outbox.push(email);
+  };
+  for (const e of personaPeople) {
+    send(e, 'announce', '2026-10-01');
+    for (const on of remindersOn) if (holds2026.has(e.id) && !asked2027(e, on)) send(e, 'reminder', on);
+  }
   // P2: calls and e-mails the desk logged (M3). Camille called this morning; Anne e-mailed a doctor's
   // note (knee surgery) the desk has not acted on yet; Daniel asked for more days and waits for a call back.
   const contacts: Contact[] = [];
@@ -1703,7 +1741,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       by: 'desk-mobility',
     },
   ];
-  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey, crews, closures, contacts, payrollMonths };
+  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey, crews, closures, contacts, payrollMonths, notifications, outbox };
 }
 
 // ---------------------------------------------------------------------------------------------
