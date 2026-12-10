@@ -44,6 +44,7 @@ import { toMin } from '../../packages/parking/src/engine/dates.js';
 import type {
   Booking,
   CarpoolCrew,
+  Closure,
   CompanyConfig,
   CrewPassenger,
   EmployeeId,
@@ -180,6 +181,8 @@ export const DEMO_CONFIG: CompanyConfig = {
   shiftSlotsOpenToAll: false,
   visitor: { billing: 'hostCostCentre' },
   releaseCredit: { chf: 4, onlyWhenRebooked: false },
+  // P6: people who lose their space to a closure and cannot be moved get CHF 4 a day.
+  closureCompensation: { kind: 'credit', chfPerDay: 4 },
   carpool: { crewMin: 2, discountPct: 50, graceDays: 30, passengerOccasionalDays: 6, rideHomePerYear: 4, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 },
   tieBreak: 'lottery',
   renewalTier: { on: false, rankedBy: 'seniorityYears' },
@@ -211,6 +214,7 @@ export const DEMO_CONFIG: CompanyConfig = {
       permitFee: { code: '5410', label: 'Parking permit' },
       occasionalFee: { code: '5420', label: 'Occasional parking days' },
       releaseCredit: { code: '6110', label: 'Parking release credit' },
+      closureCredit: { code: '6115', label: 'Parking closure credit' },
       ptSubsidy: { code: '6120', label: 'PT subsidy' },
       bikeSubsidy: { code: '6130', label: 'Bike subsidy' },
       mobilityBudget: { code: '6140', label: 'Mobility budget' },
@@ -1621,7 +1625,22 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   for (const x of [...bookings, ...releases]) x.slotId ??= slotIdOf(x);
   for (const r of requests) if (r.dates?.length && !r.slotId) r.slotId = slotIdOf(r);
   const payrollMonths = seedPayroll(grants, requests, P, spotIds, leavers);
-  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey, crews, payrollMonths };
+  // P6: a closure the desk has drafted and not applied yet (M7): row C of the Renens lot is
+  // resurfaced next week. Opening it shows who is hit and the proposed moves.
+  const closures: Closure[] = [
+    {
+      id: 'CL-0001',
+      carParkId: 'renens-lot',
+      spaces: 12,
+      from: '2026-12-14',
+      to: '2026-12-18',
+      reason: { fr: 'Réfection du revêtement, rangée C', en: 'Resurfacing of row C', de: 'Belagserneuerung, Reihe C', it: 'Rifacimento della pavimentazione, fila C' },
+      status: 'draft',
+      createdAt: at('2026-12-08', '16:10'),
+      by: 'desk-mobility',
+    },
+  ];
+  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey, crews, closures, payrollMonths };
 }
 
 // ---------------------------------------------------------------------------------------------

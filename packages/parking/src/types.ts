@@ -1176,6 +1176,8 @@ export type LedgerKind =
   | 'occasionalFee'
   | 'visitorCharge'
   | 'releaseCredit'
+  /** P6: what a permit holder gets for days a closure left them without a space. */
+  | 'closureCredit'
   | 'ptSubsidy'
   | 'bikeSubsidy'
   | 'mobilityBudget'

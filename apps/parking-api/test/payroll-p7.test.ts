@@ -42,7 +42,7 @@ describe('P7 payroll month (API)', () => {
   it('changes carry the wage codes from the company config and say why', async () => {
     const dec = (await call('/api/payroll/2026-12')).body;
     expect(dec.changes.length).toBeGreaterThan(0);
-    const codes: Record<string, string> = { permitFee: '5410', occasionalFee: '5420', releaseCredit: '6110', ptSubsidy: '6120', bikeSubsidy: '6130', mobilityBudget: '6140' };
+    const codes: Record<string, string> = { permitFee: '5410', occasionalFee: '5420', releaseCredit: '6110', closureCredit: '6115', ptSubsidy: '6120', bikeSubsidy: '6130', mobilityBudget: '6140' };
     for (const c of dec.changes) {
       expect(c.wageCode).toBe(codes[c.kind]);
       expect(c.why.key).toMatch(/^payroll\.why\./);

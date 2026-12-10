@@ -23,7 +23,7 @@ import { daysInMonth, firstOfMonth, lastOfMonth, overlapDays } from './dates.js'
 import type { WageLine } from '../report/workbooks.js';
 
 /** Ledger kinds that reach payroll (visitor charges go to cost centres, rent is the company's). */
-export const PAYROLL_KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'releaseCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
+export const PAYROLL_KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 const SUBSIDY_TYPE: Partial<Record<LedgerKind, OfferType>> = { ptSubsidy: 'ptSubsidy', bikeSubsidy: 'bikeSubsidy', mobilityBudget: 'mobilityBudget' };
 const DAY_KINDS: LedgerKind[] = ['occasionalFee', 'releaseCredit'];
 /** What the person pays (the rest of the payroll kinds is paid to them). */
@@ -121,7 +121,7 @@ const LINES = new WeakMap<LedgerLine[], LedgerLine[]>();
 const LOOKUPS = new WeakMap<Booking[], { grants: Map<string, Grant>; bookings: Set<string>; releases: Map<string, Release> }>();
 function lookupsOf(inp: PayrollInputs) {
   let x = LOOKUPS.get(inp.bookings);
-  if (!x || x.grants.size !== inp.grants.length) {
+  if (!x || x.grants.size !== inp.grants.length || x.bookings.size !== inp.bookings.length || x.releases.size !== inp.releases.length) {
     x = { grants: new Map(inp.grants.map((g) => [g.id, g])), bookings: new Set(inp.bookings.map((b) => b.id)), releases: new Map(inp.releases.map((r) => [r.id, r])) };
     LOOKUPS.set(inp.bookings, x);
   }
@@ -409,6 +409,7 @@ const KIND_TEXT: Record<LedgerKind, Localized> = {
   permitFee: { fr: 'Macaron de parking', en: 'Parking permit', de: 'Parkbewilligung', it: 'Permesso di parcheggio' },
   occasionalFee: { fr: 'Jours occasionnels', en: 'Occasional days', de: 'Gelegentliche Tage', it: 'Giorni occasionali' },
   releaseCredit: { fr: 'Crédit pour places libérées', en: 'Credit for released days', de: 'Gutschrift für freigegebene Tage', it: 'Credito per giorni liberati' },
+  closureCredit: { fr: 'Compensation pour parking fermé', en: 'Credit for closed parking days', de: 'Gutschrift für geschlossene Parktage', it: 'Credito per giorni di parcheggio chiuso' },
   ptSubsidy: { fr: 'Subvention transports publics', en: 'PT subsidy', de: 'ÖV-Beitrag', it: 'Sussidio trasporti pubblici' },
   bikeSubsidy: { fr: 'Subvention vélo', en: 'Bike subsidy', de: 'Velobeitrag', it: 'Sussidio bici' },
   mobilityBudget: { fr: 'Budget mobilité', en: 'Mobility budget', de: 'Mobilitätsbudget', it: 'Budget mobilità' },

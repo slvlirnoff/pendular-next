@@ -475,6 +475,53 @@ Rules the tasks share:
 - **History.** Anything done for a person (P2 `madeBy`, P3 `changes`, P8 incidents, P9 thread) is
   findable by P1's history; P1 reads collections that are empty until their task lands.
 
+## Closures with dates (P6, built 10 Dec 2026)
+
+Rules in `engine/closures.ts`; routes in `contract/closures.ts` (`closureOps`, shared by the API's
+`routes/closures.ts` and the fixture API). Desk: "Closures" on each car park card of A4
+(`screens/Closures.tsx`), `OccupancyCell.closed` shown in A7.
+
+- **Spaces closed per pool**: all in the pool named (`poolIds[0]`), else spread over the car
+  park's pools by size. Only `applied` closures count; drafts change nothing.
+- **Who is hit** (working days from today): per pool, permits past its capacity less the closure
+  (named spaces first, then holders of the closed featured spaces, then a lottery seeded by the
+  closure, so the same people every day), then the last granted bookings. `POST /api/closures/impact?id=`
+  leaves the closure being edited out of those already applied. No end date: the next 42 days.
+- **Fixes**: a move, day by day, to a free space of the same car park (occasional, reserve,
+  yearly), then the site's other car parks; people on EV or accessible spaces go to pools with
+  that feature first (K1). Else permits get `CompanyConfig.closureCompensation` (default: the
+  release credit a day, `closureCompensationOf`), bookings are cancelled (nothing charged).
+  The desk may change each person's fix (`ClosureBody.fixes`).
+- **Applying**: a moved permit stays one grant; the fix on the closure is read by occupancy (off
+  its pool, held in the pool it moved to), the gate lists (API and mock) and the ledger
+  (`closureCredit` lines, in payroll `subsidies`). Bookings hit are moved or cancelled. One
+  `Notification` (`kind: 'closure'`) per person and grant or booking, written to the
+  `notifications` collection for P5 to show and e-mail; no other person's name.
+- **Changing an applied closure** works its fixes out again; **cancelling** gives the spaces
+  back. Bookings already moved or cancelled stay so in both cases.
+- Demo: `CL-0001`, a draft at the Renens lot (12 spaces, 14 to 18 Dec, row C resurfaced).
+- Not done: yearly round capacity ignores closures (the desk sets it); the daily round's
+  featured EV spaces (`featuredFree`) do not subtract closed featured spaces.
+
+### Telling people: `notify()` (P5, landed)
+
+- **News comes by itself for decisions and desk messages.** After every write route, the API
+  (`apps/parking-api/src/notify.ts`, `afterWrite`) and the fixture API (`afterWrite` in
+  `fixtureApi.ts`) run `newsFromChanges` (`contract/notify.ts`): each request whose decision changed
+  and each new desk message (T18) becomes a `Notification` for its owner, plus an `OutboxEmail`
+  per their choice (`each` now; `digest` once a day at `CompanyConfig.notifications.digestAt`,
+  default 17:00, except urgent news: offered spaces and round results; `off` none). The employee
+  who made the write gets no news of it.
+- **Other events call it.** P3 (grant changes), P6 (closures), P7 (statements), P9 (desk thread)
+  build a `News` (`employeeId`, `kind`, `title`/`body` in every language, ids, one `action`) and call
+  `notifyEmployee(svc, news)` in the API, `notifyOne(news)` in the fixture API. Never put a
+  colleague's or a desk user's name in it.
+- **Campaigns** (`contract/campaign.ts`): `campaignOf(round)` = the stored campaign or one built
+  from the round's dates with default messages; announce and reminder steps go out on their day
+  while requests are open (clock or save); results go out on publish with the message of each
+  person's outcome (`{firstName}`, `{place}`, `{appealUntil}`, `{offer}`); "who has not asked" =
+  holders whose grant ends and last waitlist, with no request since the round opened.
+
 ## Privacy between employees (T14, 9 Dec 2026)
 
 An employee never sees another employee's name, id, e-mail, plate or home address, nor which desk user

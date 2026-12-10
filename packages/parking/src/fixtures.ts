@@ -10,6 +10,9 @@ import type { TripsAnswer } from '@pareto/paths/types';
 import type {
   AddressChangeRequest,
   CarpoolCrew,
+  Closure,
+  Notification,
+  OutboxEmail,
   CarpoolProfile,
   Booking,
   CarPark,
@@ -253,6 +256,11 @@ export interface SeedFile extends FixtureHeader {
   crews?: CarpoolCrew[];
   /** P7: payroll months HR already closed (lines frozen when the demo loads). Absent = none. */
   payrollMonths?: PayrollMonth[];
+  /** Car park closures with dates (P6). Absent = none. */
+  closures?: Closure[];
+  /** P5: news already sent to the personas, and their e-mails. Absent = none. */
+  notifications?: Notification[];
+  outbox?: OutboxEmail[];
 }
 
 /** Every fixture, loaded. Trips and comparisons are keyed by persona (and date). */

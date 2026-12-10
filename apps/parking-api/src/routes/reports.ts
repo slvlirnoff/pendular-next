@@ -5,6 +5,7 @@ import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type 
 import type { InsightsInput } from '@pareto/parking/insights';
 import type { DayPart, Employee, FinderId, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
 import { activeOn, engine } from '../domain/engine.js';
+import { permitFixesOn } from '@pareto/parking';
 import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, startOf } from '@pareto/parking/insights';
 import { type Service, HttpError, badRequest, isPermitGrant, notFound, dateParam, yearParam } from '../service.js';
 import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
@@ -50,12 +51,19 @@ function gate(svc: Service, carParkId: string, date: string): GateRowTimed[] {
     seen.add(key);
     rows.push(r);
   };
+  // P6: permits sent elsewhere by a closure are off this list; those sent here are on it.
+  const { away, movedTo } = permitFixesOn(svc.db.all('closures'), date);
   for (const g of svc.db.all('grants')) {
-    if (g.carParkId !== carParkId || !isPermitGrant(g) || !activeOn(g, date) || releasedGrants.has(g.id)) continue;
+    if (g.carParkId !== carParkId || !isPermitGrant(g) || !activeOn(g, date) || releasedGrants.has(g.id) || away.has(g.id)) continue;
     const e = svc.employee(g.employeeId);
     const cat = g.poolId ? pools.get(g.poolId)?.category : undefined;
     const part = g.part ?? 'full';
     push({ plate: plateOf(e.id, g.requestId), employeeId: e.id, name: svc.nameOf(e), why: g.kind === 'carpoolPermit' ? 'carpool' : cat === 'reducedMobility' ? 'reducedMobility' : 'permit', ...(g.space ? { space: g.space } : {}), part, ...times(e, part) });
+  }
+  for (const f of movedTo(carParkId)) {
+    const g = f.grantId ? svc.db.get('grants', f.grantId) : undefined;
+    const e = svc.employee(f.employeeId);
+    push({ plate: plateOf(e.id, g?.requestId), employeeId: e.id, name: svc.nameOf(e), why: 'permit', ...(f.to?.space ? { space: f.to.space } : {}), part: 'full', ...times(e, 'full') });
   }
   // Full-day bookings first, so a half day of the same person is not listed again.
   const bookings = svc.db.all('bookings').filter((b) => b.carParkId === carParkId && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1));
@@ -66,7 +74,7 @@ function gate(svc: Service, carParkId: string, date: string): GateRowTimed[] {
   return rows.sort((a, b) => a.why.localeCompare(b.why) || a.name.localeCompare(b.name));
 }
 
-const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'rentedSpaces'];
+const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'rentedSpaces'];
 
 function insightsInput(svc: Service): InsightsInput {
   return {
@@ -116,9 +124,11 @@ function financeView(svc: Service, month: string): FinanceView {
       case 'bikeSubsidy': return `${ls.length} purchases`;
       case 'mobilityBudget': return `${people} people`;
       case 'rentedSpaces': return ls.map((l) => l.basis).join(', ');
+      case 'closureCredit': return `${people} people, ${ls.length} closures`;
     }
   };
-  const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) }));
+  // P6: closure credits show only in a year that has some.
+  const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) })).filter((l) => l.kind !== 'closureCredit' || l.yearToDate !== 0);
   const ccs = [...new Set(months.flatMap((m) => ledger.get(m)!.map((l) => l.costCentre)))].sort();
   const holdersAt = (d: string) => {
     const g = svc.db.all('grants').filter((x) => activeOn(x, d));

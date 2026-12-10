@@ -167,6 +167,10 @@
         "chf": 4,
         "onlyWhenRebooked": false
       },
+      "closureCompensation": {
+        "kind": "credit",
+        "chfPerDay": 4
+      },
       "carpool": {
         "crewMin": 2,
         "discountPct": 50,
@@ -243,6 +247,10 @@
           "releaseCredit": {
             "code": "6110",
             "label": "Parking release credit"
+          },
+          "closureCredit": {
+            "code": "6115",
+            "label": "Parking closure credit"
           },
           "ptSubsidy": {
             "code": "6120",

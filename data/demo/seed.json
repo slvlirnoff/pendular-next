@@ -3469,6 +3469,9 @@
   "crews": [
     {"id":"CREW-0001","driverId":"E-0005","siteId":"lausanne-hq","permitRequestId":"R-01028","plate":"VD 771 204","seats":3,"passengers":[{"employeeId":"E-0006","state":"invited","invitedAt":"2026-12-05T08:20:00+01:00","invitedVia":"email"},{"employeeId":"E-0404","state":"invited","invitedAt":"2026-12-07T12:10:00+01:00","invitedVia":"match"}],"status":"forming","createdAt":"2026-12-05T08:20:00+01:00"}
   ],
+  "closures": [
+    {"id":"CL-0001","carParkId":"renens-lot","spaces":12,"from":"2026-12-14","to":"2026-12-18","reason":{"fr":"Réfection du revêtement, rangée C","en":"Resurfacing of row C","de":"Belagserneuerung, Reihe C","it":"Rifacimento della pavimentazione, fila C"},"status":"draft","createdAt":"2026-12-08T16:10:00+01:00","by":"desk-mobility"}
+  ],
   "payrollMonths": [
     {"month":"2026-01","status":"closed","cutOffOn":"2026-01-18","payOn":"2026-01-25","closedAt":"2026-01-18T15:00:00Z","closedBy":"desk-hr"},
     {"month":"2026-02","status":"closed","cutOffOn":"2026-02-18","payOn":"2026-02-25","closedAt":"2026-02-18T15:00:00Z","closedBy":"desk-hr"},

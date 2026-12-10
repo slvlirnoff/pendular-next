@@ -662,11 +662,6 @@ export const PENDING_GETS = {
     const e = c.employee!;
     return { grant: g, offer: { id: g.offerId, name: { fr: g.offerId, en: g.offerId } }, employee: whoOf(e), actions: [] };
   },
-  'GET /api/me/notifications': (): NotificationList => ({ items: [], unread: 0 }),
-  'GET /api/me/settings': (c: PendingCtx): MySettings => ({ email: c.employee!.notify?.email ?? 'each', language: c.employee!.language }),
-  'GET /api/desk/outbox': (): OutboxEmail[] => [],
-  'GET /api/rounds/:id/campaign': (c: PendingCtx): CampaignView => ({ roundId: c.params.id!, campaign: { dates: [] }, notAsked: { total: 0, holdersEnding: 0, waitlisted: 0, people: [] }, previews: [] }),
-  'GET /api/closures': (): Closure[] => [],
   'GET /api/desk-users': (c: PendingCtx): DeskUser[] => c.deskUsers ?? [],
   'GET /api/reception/plate': (c: PendingCtx): PlateLookup => ({ plate: c.query.get('plate') ?? '', date: c.query.get('date') ?? c.today, found: null }),
   'GET /api/reception/today': (c: PendingCtx): ReceptionList => ({ carParkId: c.query.get('carParkId') ?? '', date: c.query.get('date') ?? c.today, rows: [], counts: { all: 0, visitors: 0, bookings: 0 } }),
@@ -687,11 +682,6 @@ export const PENDING_GET_NEEDS: Record<PendingGetKey, { who: 'desk' | 'employee'
   'GET /api/desk/people/:id/thread': { who: 'desk', employee: 'param' },
   'GET /api/desk/contacts': { who: 'desk' },
   'GET /api/grants/:id': { who: 'desk', grant: true },
-  'GET /api/me/notifications': { who: 'employee', employee: 'caller' },
-  'GET /api/me/settings': { who: 'employee', employee: 'caller' },
-  'GET /api/desk/outbox': { who: 'desk' },
-  'GET /api/rounds/:id/campaign': { who: 'desk' },
-  'GET /api/closures': { who: 'desk' },
   'GET /api/desk-users': { who: 'desk' },
   'GET /api/reception/plate': { who: 'desk' },
   'GET /api/reception/today': { who: 'desk' },
