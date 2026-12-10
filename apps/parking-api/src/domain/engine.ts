@@ -57,6 +57,7 @@ export const engine = {
   extensionProblem: W2.extensionProblem,
   extensionStart: W2.extensionStart,
   extendedGrant: W2.extendedGrant,
+  extensionClash: W2.extensionClash,
   endRemindersDue: W2.endRemindersDue,
   endReminderNews: W2.endReminderNews,
   subsidyPayOf: W2.subsidyPayOf,

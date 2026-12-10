@@ -79,16 +79,22 @@ export function groupSelection(sel: string[], byDate: Map<string, CalendarDay>, 
 
 /**
  * B3 (Y6): days as counted by their slot weight (Company configuration: a half day 0.5): whole
- * days and half days apart, so "4 days and 1 half day" is said as it is.
+ * days and half days apart, so "4 days and 1 half day" is said as it is. B8 (B3 review): only a
+ * weight of 0.5 is a half day; a slot of another weight (an early shift at 0.75) is counted under
+ * its own slot, so the screen says its name.
  */
-export function dayParts(weights: number[]): { days: number; halves: number } {
+export function dayParts(items: (number | { weight: number; slotId?: string })[]): { days: number; halves: number; slots: { slotId: string; n: number }[] } {
   let days = 0;
   let halves = 0;
-  for (const w of weights) {
-    if (w > 0 && w < 1) halves += 1;
-    else days += 1;
+  const slots = new Map<string, number>();
+  for (const x of items) {
+    const w = typeof x === 'number' ? x : x.weight;
+    const id = typeof x === 'number' ? undefined : x.slotId;
+    if (w >= 1 || w <= 0) days += 1;
+    else if (w === 0.5 || !id) halves += 1;
+    else slots.set(id, (slots.get(id) ?? 0) + 1);
   }
-  return { days, halves };
+  return { days, halves, slots: [...slots].map(([slotId, n]) => ({ slotId, n })) };
 }
 
 /** The weight of a day of mine in the calendar: its slot's (half day 0.5), else a whole day. */

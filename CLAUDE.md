@@ -65,7 +65,7 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
 - Demo "today" = Wed 9 Dec 2026 (`GET /api/demo/clock`). Mockups saying Tuesday are wrong.
 - Times in Paths trips (`data/demo/trips/*`) are UTC (`…Z`); always show them in Europe/Zurich.
 - Personas (stories in the contract README): E-0001 Ines (bad PT, permit, released today),
-  E-0002 Léa (could switch, waitlisted, PT subsidy story), E-0003 Marco (reduced mobility),
+  E-0002 Léa (could switch, 2026 permit, below the 2027 draft cut-off, PT subsidy story), E-0003 Marco (reduced mobility),
   E-0004 Camille (early shift, appeal), E-0005 Sofia + E-0006 Léo (carpool), E-0007 Nina (cyclist).
   Recorded homes can differ from the README's towns (personas were swapped to fit their story).
 

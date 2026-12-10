@@ -56,6 +56,28 @@ export function payslipFor(month: IsoMonth, today: IsoDate, days: PayDays = {}):
   return { month: m, payOn: dayIn(m, days.payDay ?? 25) };
 }
 
+/**
+ * B8 (B6 review): what a yearly (or monthly) amount pays in one month, so the months add up to the
+ * amount: each month pays the rounded running total to its end minus the rounded running total to
+ * the month before (CHF 365 a year pays 30.42, 30.41, … and CHF 365.00 over the year, not 364.80).
+ * Prorated by the days held in each month, suspended days left out, as before.
+ */
+export function subsidyMonthChf(g: Pick<Grant, 'from' | 'to' | 'endedOn' | 'subsidyChf' | 'suspensions'>, per: 'year' | 'month', month: IsoMonth): Chf {
+  if (!g.subsidyChf) return 0;
+  const last = lastDayOf(g);
+  if (last < g.from || month < monthOf(g.from) || month > monthOf(last)) return 0;
+  const monthly = per === 'year' ? g.subsidyChf / 12 : g.subsidyChf;
+  const exact = (m: IsoMonth): number => {
+    const a = firstOfMonth(m) > g.from ? firstOfMonth(m) : g.from;
+    const b = lastOfMonth(m) < last ? lastOfMonth(m) : last;
+    const n = Math.max(0, overlapDays(a, b, a, b) - suspendedDays(g, a, b));
+    return (monthly * n) / daysInMonth(m);
+  };
+  let before = 0;
+  for (let m = monthOf(g.from); m < month; m = nextMonthOf(m)) before += exact(m);
+  return chf(chf(before + exact(month)) - chf(before));
+}
+
 /** The last day a grant is held: its end, or the day it ended early. */
 const lastDayOf = (g: Pick<Grant, 'to' | 'endedOn'>): IsoDate => g.endedOn ?? g.to;
 
@@ -80,11 +102,9 @@ export function subsidyPayOf(
   for (let m = monthOf(g.from); m <= monthOf(last); m = nextMonthOf(m)) {
     const a = firstOfMonth(m) > g.from ? firstOfMonth(m) : g.from;
     const b = lastOfMonth(m) < last ? lastOfMonth(m) : last;
-    const s = suspendedDays(g, a, b);
-    off += s;
-    const n = Math.max(0, overlapDays(a, b, a, b) - s);
-    // Rounded per month, as each payroll line is.
-    held += chf((monthly * n) / daysInMonth(m));
+    off += suspendedDays(g, a, b);
+    // As each payroll line pays it (B8: the months add up to the amount).
+    held += subsidyMonthChf(g, per, m);
   }
   // Whole years from the start (1 Jan to 31 Dec, or 15 Dec to 14 Dec), or whole calendar months.
   const years = Number(last.slice(0, 4)) - Number(g.from.slice(0, 4));

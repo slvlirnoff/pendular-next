@@ -52,7 +52,8 @@ describe.each([
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ id: 'AC-0001', status: 'pending', requested: { town: 'Lausanne' }, effectiveOn: '2026-12-14' });
     const desk = (await call<AddressChangeRequest[]>('GET', '/api/desk/address-changes?status=pending')).body;
-    expect(desk.map((a) => a.id)).toEqual(['AC-0001']);
+    // B8 (AG7): Valérie's pin correction waits too (a correction, not a move).
+    expect(desk.map((a) => a.id)).toEqual(['AC-0001', 'AC-B8-PIN']);
     expect(desk[0]!.affects!.grantIds.length).toBeGreaterThan(0);
     // Only the desk decides; an employee cannot.
     expect((await call('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true }, INES)).status).toBe(403);

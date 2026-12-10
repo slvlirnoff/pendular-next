@@ -6,7 +6,10 @@ import { createFixtureApi, fixtureFetch, type FetchLike } from '@pareto/parking/
 import { withConsistentHours, type CompanyFile, type CommutesFile, type EmployeesFile, type Fixtures, type HectaresFile, type ParetoFile, type ProfilesFile, type SeedFile, type TripFile, withProfiles, withEmployment, type EmploymentFile, type FleetFile, type BusinessTripFile } from '@pareto/parking/fixtures';
 
 export function isMockMode(): boolean {
-  const q = new URLSearchParams(location.search).get('mock');
+  // B8 (Y12): ?mock=1 also counts after the hash ("#today?mock=1"), so the employee app shows the
+  // offline banner however the link was written.
+  const hashQuery = location.hash.includes('?') ? location.hash.slice(location.hash.indexOf('?') + 1) : '';
+  const q = new URLSearchParams(location.search).get('mock') ?? new URLSearchParams(hashQuery).get('mock');
   if (q === '1') sessionStorage.setItem('pendular.mock', '1');
   if (q === '0') sessionStorage.removeItem('pendular.mock');
   return sessionStorage.getItem('pendular.mock') === '1';

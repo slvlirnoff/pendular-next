@@ -12,6 +12,7 @@ import { fmtChf } from '../format.js';
 import { suspendedDays } from './grantActions.js';
 import { priceSpans } from '../offerVersions.js';
 import { compensatedDays } from './closures.js';
+import { subsidyMonthChf } from './subsidyPay.js';
 
 const SUBSIDY_KIND: Partial<Record<OfferType, LedgerKind>> = {
   ptSubsidy: 'ptSubsidy',
@@ -75,8 +76,8 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
       basis = 'purchase';
     } else {
       if (n === 0) continue;
-      const monthly = per === 'year' ? g.subsidyChf / 12 : g.subsidyChf;
-      amount = (monthly * n) / days;
+      // B8 (B6 review): the months of a yearly amount add up to it (the rounding goes to the running total).
+      amount = subsidyMonthChf(g, per === 'year' ? 'year' : 'month', month);
       basis = per === 'year' ? `${fmtChf(g.subsidyChf)} a year` : `${fmtChf(g.subsidyChf)} a month`;
       // T13: a leaver's (or joiner's) part month says how many days it pays.
       if (n < days) basis += `, ${n}/${days} days${off ? `, ${off} suspended` : ''}`;

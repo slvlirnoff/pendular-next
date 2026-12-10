@@ -179,7 +179,8 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
       )}
       {done ? (
         <span className="pd-k" role="status">
-          {t('m.veh.saved')}
+          {/* B8 (Y9, E-06): when the barrier knows the new plate (from tomorrow, as on the gate list). */}
+          {t('m.b8.veh.saved', { day: sayDay(new Date(Date.parse(`${today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10), lang) })}
         </span>
       ) : null}
     </section>

@@ -150,7 +150,7 @@ list: `synth.ts` writes `profiles.json` with `profiles.ts` on the staff and car 
   carpool request (R-01028, `crewId`), still waiting in the inbox. She invited Léo by work email on
   5 Dec and Maxime Blanc (E-0404, Bottens, on her way: no detour) from her matches on 7 Dec; neither
   has answered, so the crew is `forming`. The first to confirm gets the crew granted (K2). Maxime rides instead of asking for a 2027 permit,
-  so the draft round has one request less (Léa now 118th on its draft waitlist, was 119th).
+  so the draft round has one request less (Léa 96th on its draft waitlist since the 10 Dec seed).
   The request keeps T3's `carpool.partners` (Léo unconfirmed) until K2 removes that model.
 - **2027 requests:** `needs.reducedMobility` for declared reduced mobility, `wishes.ev` for 4 in 5
   EV or plug-in hybrid drivers (44 requests), `wishes.carParkPrefs: ['lhq-garage']`.
@@ -213,3 +213,21 @@ the 2027 draft round runs without the closed request).
 - `lhq-garage-ev` has `unusedGoesTo: { ev: 'daily' }`, so EV spaces nobody holds join the daily
   round (with K1, 62 to 74 daily spaces at HQ on 10 Dec): confirmed by Cyprien (9 Dec), who wants
   the same for unused carpool spaces and anything not asked for by the daily round time (K1).
+
+### B8 (run 4 Y12, AG7): demo data checks
+
+- **Nothing dated after today** (Wed 9 Dec 2026): `createdAt`, decisions, appeals, messages and
+  claim decisions are on or before today. Only what is planned can be later (bookings, releases'
+  days, trips, blocks); a release made for a later day is dated the working day before today.
+- **Visitors** (`bookings` with `visitor`): an invented name and company, a made-up plate in the
+  Vaud format (none on some), and an arrival time on most (`Booking.arrival`, "HH:MM").
+  Placeholders show `VD 000 000`, never a plate a real person could hold.
+- **Languages:** tool texts (offers, tiers, policies, decision sentences, claim titles via
+  `ExpenseClaim.title`) have fr/en/de/it. What a person typed stays in their language (Camille's
+  appeal and the desk's call notes are in French; trip purposes in the traveller's language).
+- **Address stories (AG7, not personas):** Valérie Girard (E-0408, Rue de la Broye 3, 1530 Payerne)
+  has a pin in Yverdon from the HR file's geocoder (`seed.homes`, `farFromTownKm` 17) and a
+  correction she sent on 8 Dec waiting for the desk (AC-B8-PIN, `needsDesk: ['pinMoved']`).
+  Anna Meier (E-0059, Préverenges, post box only) has an open ask from the desk (AA-B8-POSTBOX, due 14 Dec). Manon Monod
+  (E-0312) had "Rue du Lacc 103" in the HR file; the desk corrected it on 3 Dec (AC-B8-TYPO, approved).
+  `seed.homes` replaces homes from the recorded employees.json in the API and the mock.

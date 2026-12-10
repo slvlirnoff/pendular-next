@@ -458,6 +458,15 @@ export type ClaimStatus = 'draft' | 'sent' | 'approved' | 'refused' | 'paid';
 /** Why a claim stopped for the desk (keys `travel.stop.*`). */
 export type ClaimStop = 'overReference' | 'fullFareNoHalfFare' | 'firstClass' | 'late' | 'noReceipt' | 'poolCarFree' | 'noReference' | 'other';
 
+/** B8 (Y12): the parts of a claim title the tool wrote: "Train Lausanne → Fribourg and back". */
+export interface ClaimTitle {
+  kind: 'train' | 'car' | 'parking';
+  from?: string;
+  to: string;
+  back?: boolean;
+  km?: number;
+}
+
 /** A refund of a trip's mobility cost, priced against Paths, paid with the salary. */
 export interface ExpenseClaim {
   id: ClaimId;
@@ -469,6 +478,11 @@ export interface ExpenseClaim {
   date: IsoDate;
   /** "Train Lausanne → Fribourg", "Own car Renens → Payerne, 92 km". */
   description: string;
+  /**
+   * B8 (Y12): what the tool wrote as `description` when the person wrote none, as parts, so each
+   * screen says it in its own language (`claimTitle`). Absent = the person's own words.
+   */
+  title?: ClaimTitle;
   claimedChf: Chf;
   receipt?: FileId;
   /** Own car: km both ways (from Paths, else typed). */

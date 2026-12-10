@@ -70,7 +70,7 @@ function vehicles(): FleetVehicle[] {
     car({ id: 'FV-03', name: 'Skoda Enyaq', plate: 'VD 640 118', kind: 'ev', categoryId: 'large-ev', ...hq, space: 'F3', seats: 5, rangeKm: 400, features: ['towBar', 'winterTyres', 'fourByFour', 'chargingCable'], odometerKm: 27904, energyPct: 88, mfkDue: '2028-03-15', serviceDue: { atKm: 45000 }, tyres: 'winter', internalPrice: { perKmChf: 0.8 }, bookableBy: LICENCE_B }),
     car({ id: 'FV-04', name: 'Tesla Model Y', plate: 'VD 718 090', kind: 'ev', categoryId: 'large-ev', ...hq, space: 'F4', seats: 5, rangeKm: 450, features: ['towBar', 'winterTyres', 'automatic', 'chargingCable'], odometerKm: 12301, energyPct: 91, mfkDue: '2029-02-01', serviceDue: { atKm: 40000 }, tyres: 'winter', internalPrice: { perKmChf: 0.8 }, bookableBy: LICENCE_B }),
     car({ id: 'FV-05', name: 'Toyota Corolla TS', plate: 'VD 155 732', kind: 'car', categoryId: 'estate', ...hq, space: 'F5', seats: 5, rangeKm: 800, features: ['towBar', 'winterTyres', 'childSeat', 'automatic'], odometerKm: 63380, energyPct: 70, mfkDue: '2027-04-10', serviceDue: { atKm: 75000 }, tyres: 'winter', bookableBy: LICENCE_B }),
-    car({ id: 'FV-06', name: 'VW ID. Buzz Cargo', plate: 'VD 288 905', kind: 'van', categoryId: 'van', ...hq, space: 'F6', seats: 3, rangeKm: 330, features: ['towBar', 'winterTyres', 'chargingCable'], odometerKm: 21544, energyPct: 80, mfkDue: '2028-09-01', serviceDue: { atKm: 40000 }, tyres: 'winter', internalPrice: { perKmChf: 0.9, perHourChf: 5 }, bookableBy: { all: [LICENCE_B, { field: 'department', op: 'in', value: ['Operations', 'Logistics'] }] }, note: 'Facilities and Logistics first; others with the desk.' }),
+    car({ id: 'FV-06', name: 'VW ID. Buzz Cargo', plate: 'VD 288 905', kind: 'van', categoryId: 'van', ...hq, space: 'F6', seats: 3, rangeKm: 330, features: ['towBar', 'winterTyres', 'chargingCable'], odometerKm: 21544, energyPct: 80, mfkDue: '2028-09-01', serviceDue: { atKm: 40000 }, tyres: 'winter', internalPrice: { perKmChf: 0.9, perHourChf: 5 }, bookableBy: { all: [LICENCE_B, { field: 'department', op: 'in', value: ['Operations', 'Logistics'] }] }, note: 'Facility et Logistique d’abord ; les autres via le bureau.' }),
     car({ id: 'FV-07', name: 'Fiat 500e', plate: 'VD 902 416', kind: 'ev', categoryId: 'small-ev', ...rn, space: 'R7', seats: 4, rangeKm: 250, features: ['winterTyres', 'chargingCable'], odometerKm: 9120, energyPct: 77, mfkDue: '2030-05-01', serviceDue: { atKm: 30000 }, tyres: 'winter', bookableBy: LICENCE_B }),
     car({ id: 'FV-08', name: 'Dacia Jogger', plate: 'VD 433 617', kind: 'car', categoryId: 'estate', ...rn, space: 'R8', seats: 7, rangeKm: 700, features: ['winterTyres', 'roofRack'], odometerKm: 38772, energyPct: 55, mfkDue: '2027-11-20', serviceDue: { atKm: 45000 }, tyres: 'winter', bookableBy: LICENCE_B }),
     car({ id: 'FV-10', name: 'VW ID.4', plate: 'VD 571 309', kind: 'ev', categoryId: 'large-ev', ...rn, space: 'R10', seats: 5, rangeKm: 420, features: ['towBar', 'winterTyres', 'chargingCable'], odometerKm: 15230, energyPct: 85, mfkDue: '2029-06-01', serviceDue: { atKm: 40000 }, tyres: 'winter', internalPrice: { perKmChf: 0.8 }, bookableBy: LICENCE_B }),
@@ -110,6 +110,13 @@ function places(): Place[] {
 // ---------------------------------------------------------------------------------------------
 
 const TODAY = '2026-12-09';
+
+/**
+ * B8 (Y12): what people type is in their own language (a trip purpose, a reason); the desk writes
+ * in French, the company's working language. Only words the tool makes itself are translated.
+ */
+type Words = { fr: string; en: string; de: string; it: string };
+const said = (e: { language?: string }, w: Words): string => w[(e.language ?? 'fr') as keyof Words] ?? w.fr;
 const FROM = '2026-09-09';
 const UNTIL = '2026-12-18';
 const TZ = 'Europe/Zurich';
@@ -298,7 +305,7 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
       id,
       employeeId: e.id,
       createdAt: createdBefore(date, R.int(1, 6), hm(R.int(8 * 60, 17 * 60))),
-      purpose: place.kind === 'customer' ? `Customer visit ${place.name}` : place.kind === 'event' ? `${place.name}` : `Meeting at ${place.name}`,
+      purpose: place.kind === 'customer' ? said(e, { fr: `Visite client ${place.name}`, en: `Customer visit ${place.name}`, de: `Kundenbesuch ${place.name}`, it: `Visita cliente ${place.name}` }) : place.kind === 'event' ? `${place.name}` : said(e, { fr: `Réunion chez ${place.name}`, en: `Meeting at ${place.name}`, de: `Sitzung bei ${place.name}`, it: `Riunione presso ${place.name}` }),
       from: { kind: 'site', siteId: site.id, label: site.name, location: site.location },
       to: { kind: 'place', placeId: place.id, label: `${place.name}, ${place.town}`, location: place.location },
       date,
@@ -381,7 +388,7 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
       to: w.to,
       carParkId: v.carParkId,
       costCentre: place?.costCentre ?? e.costCentre,
-      ...(place ? { purpose: place.kind === 'customer' ? `Customer visit ${place.name}, ${place.town}` : `${place.name}, ${place.town}` } : {}),
+      ...(place ? { purpose: place.kind === 'customer' ? said(e, { fr: `Visite client ${place.name}, ${place.town}`, en: `Customer visit ${place.name}, ${place.town}`, de: `Kundenbesuch ${place.name}, ${place.town}`, it: `Visita cliente ${place.name}, ${place.town}` }) : `${place.name}, ${place.town}` } : {}),
       ...(reason ? { reason } : {}),
       status: past ? (R.next() < 0.02 ? 'noShow' : 'returned') : 'confirmed',
       createdAt: createdBefore(d, R.int(1, 8), hm(R.int(8 * 60, 17 * 60))),
@@ -431,7 +438,7 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
     const f = legFacts(siteOf.get(v.siteId)!.location, place);
     const toMin = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
     const trip = tripOf(e, place, d, bike ? 'fleetBike' : 'fleetCar', toMin(a) + 15, toMin(z) - 15 - f.carMin);
-    const b = bookingOf(v, e, w, d, trip.id, place, reason ? { kind: reason, ...(e.id === 'E-0001' ? { note: 'Demo kit for the customer workshop' } : {}) } : undefined);
+    const b = bookingOf(v, e, w, d, trip.id, place, reason ? { kind: reason, ...(e.id === 'E-0001' ? { note: 'Matériel de démo pour l’atelier client' } : {}) } : undefined);
     trip.fleetBookingId = b.id;
     trip.chosen = { ...trip.chosen!, optionId: `${bike ? 'fleetBike' : 'fleetCar'}:${v.categoryId}`, ...(b.reason ? { reason: b.reason } : {}) };
     weekIds[`${vid}@${d}`] = b.id;
@@ -452,7 +459,7 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
     if (mode === 'ownCar') {
       // Own car without a free pool car is within policy; with one free, it asked the desk.
       trip.approval = R.next() < 0.7 ? 'none' : 'approved';
-      if (trip.approval === 'approved') trip.approvalDecision = { by: 'desk-mobility', at: at(addDays(d, -1), '11:00') };
+      if (trip.approval === 'approved') trip.approvalDecision = { by: 'desk-mobility', at: at(addDays(d, -1) < TODAY ? addDays(d, -1) : TODAY, '11:00') };
     }
     if (trip.status === 'done' && mode !== 'video') claimFor(trip, e, place);
   }
@@ -470,19 +477,19 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
       const kmBoth = f.road * (returns ? 2 : 1);
       const ref = kmAllowance(kmBoth, policy);
       const c = checkClaim({ kind: 'kmAllowance', claimedChf: ref, date: trip.date }, ref, policy, { today: sentAt.slice(0, 10), poolCarWasFree: trip.approval === 'approved' });
-      claim = { ...base, kind: 'kmAllowance', description: `Own car ${site.name} → ${place.town}, ${kmBoth} km`, claimedChf: ref, km: kmBoth, referenceChf: ref, status: 'sent', autoApproved: c.autoApproved, ...(c.stops.length ? { stops: c.stops } : {}) };
+      claim = { ...base, kind: 'kmAllowance', description: `Own car ${site.name} → ${place.town}, ${kmBoth} km`, title: { kind: 'car', from: site.name, to: place.town, km: kmBoth }, claimedChf: ref, km: kmBoth, referenceChf: ref, status: 'sent', autoApproved: c.autoApproved, ...(c.stops.length ? { stops: c.stops } : {}) };
       if (trip.approval === 'approved') claim = { ...claim, autoApproved: true, stops: undefined };
     } else {
       const ways = [wayLegs(site, place, f.road, 'out', f.ptMin), ...(returns ? [wayLegs(site, place, f.road, 'back', f.ptMin)] : [])];
       const pass = passes[e.id] ?? null;
       const ref = refundReference({ ways, at: trip.createdAt, pass, policy });
       if (ref.refundableChf === 0) {
-        claim = { ...base, kind: 'ptTicket', description: `Train ${site.name} → ${place.town}`, claimedChf: 0, coveredByPass: true, reference: ref, referenceChf: 0, status: 'approved', autoApproved: true, approvedChf: 0 };
+        claim = { ...base, kind: 'ptTicket', description: `Train ${site.name} → ${place.town}`, title: { kind: 'train', from: site.name, to: place.town }, claimedChf: 0, coveredByPass: true, reference: ref, referenceChf: 0, status: 'approved', autoApproved: true, approvedChf: 0 };
       } else {
         const saver = R.next() < 0.15;
         const claimed = force?.claimedChf ?? (saver ? r2(Math.round(ref.refundableChf * 0.7 * 10) / 10) : ref.refundableChf);
         const c = checkClaim({ kind: 'ptTicket', claimedChf: claimed, date: trip.date, receipt: 'sample', ...(force?.receiptClass ? { receiptClass: force.receiptClass } : {}) }, ref.refundableChf, policy, { today: sentAt.slice(0, 10), pass, reference: ref });
-        claim = { ...base, kind: 'ptTicket', description: `Train ${site.name.replace(' HQ', '')} → ${place.town}${returns ? ' and back' : ''}`, claimedChf: claimed, receipt: `sample-receipt-${base.id}`, reference: ref, referenceChf: ref.refundableChf, status: 'sent', autoApproved: c.autoApproved, ...(c.stops.length ? { stops: c.stops } : {}) };
+        claim = { ...base, kind: 'ptTicket', description: `Train ${site.name.replace(' HQ', '')} → ${place.town}${returns ? ' and back' : ''}`, title: { kind: 'train', from: site.name.replace(' HQ', ''), to: place.town, ...(returns ? { back: true } : {}) }, claimedChf: claimed, receipt: `sample-receipt-${base.id}`, reference: ref, referenceChf: ref.refundableChf, status: 'sent', autoApproved: c.autoApproved, ...(c.stops.length ? { stops: c.stops } : {}) };
       }
     }
     // Decided and paid: auto-approved ones at once; stopped ones before December were decided by the desk.
@@ -499,7 +506,7 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
 
   // 4. Stories in December: Léa's full fare to Sion, a 1st class to Geneva, a trip outside policy waiting.
   const lea = E('E-0002');
-  const leaTrip = tripOf(lea, P('PL-sion-valais-energie'), '2026-12-07', 'pt', 7 * 60 + 30, 16 * 60, { purpose: 'HR fair, Sion' });
+  const leaTrip = tripOf(lea, P('PL-sion-valais-energie'), '2026-12-07', 'pt', 7 * 60 + 30, 16 * 60, { purpose: 'Salon RH, Sion' });
   const leaRef = refundReference({ ways: [wayLegs(siteOf.get('lausanne-hq')!, P('PL-sion-valais-energie'), legFacts(siteOf.get('lausanne-hq')!.location, P('PL-sion-valais-energie')).road, 'out', 95), wayLegs(siteOf.get('lausanne-hq')!, P('PL-sion-valais-energie'), legFacts(siteOf.get('lausanne-hq')!.location, P('PL-sion-valais-energie')).road, 'back', 95)], at: leaTrip.createdAt, pass: passes['E-0002'], policy });
   claimFor(leaTrip, lea, P('PL-sion-valais-energie'), { claimedChf: r2(leaRef.refundableChf * 2) });
   const first = pickTraveller('renens');
@@ -515,15 +522,15 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
   const vanAsk = pickTraveller('lausanne-hq');
   trips.splice(trips.indexOf(tripOf(vanAsk, P('PL-bulle-gruyere-composants'), '2026-12-21', 'fleetCar', 9 * 60, 15 * 60)), 1);
   const ownAsk = pickTraveller('lausanne-hq');
-  const ownTrip = tripOf(ownAsk, P('PL-morges-leman-logistique'), '2026-12-16', 'ownCar', 13 * 60, 16 * 60 + 30, { approval: 'pending', chosen: { mode: 'ownCar', optionId: 'ownCar', reason: { kind: 'other', note: 'Child pick-up after the meeting' }, at: at('2026-12-09', '08:40') } });
+  const ownTrip = tripOf(ownAsk, P('PL-morges-leman-logistique'), '2026-12-16', 'ownCar', 13 * 60, 16 * 60 + 30, { approval: 'pending', chosen: { mode: 'ownCar', optionId: 'ownCar', reason: { kind: 'other', note: said(ownAsk, { fr: 'Je récupère mon enfant après la réunion', en: 'Child pick-up after the meeting', de: 'Ich hole nach der Sitzung mein Kind ab', it: 'Dopo la riunione vado a prendere mio figlio' }) }, at: at('2026-12-09', '08:40') } });
   ownTrip.status = 'planned';
   // F7: trips left to claim (Claims screen prompts): Ines's train to Fribourg on Tue 8 Dec, Nina's to Geneva on Mon 7 Dec.
-  tripOf(E('E-0001'), P('PL-fribourg-clinique-lac'), '2026-12-08', 'pt', 7 * 60 + 30, 16 * 60, { purpose: 'Project meeting, Clinique du Lac' });
-  tripOf(nina, P('PL-geneve-palexpo'), '2026-12-07', 'pt', 7 * 60, 17 * 60, { purpose: 'Trade fair, Palexpo' });
+  tripOf(E('E-0001'), P('PL-fribourg-clinique-lac'), '2026-12-08', 'pt', 7 * 60 + 30, 16 * 60, { purpose: 'Séance de projet, Clinique du Lac' });
+  tripOf(nina, P('PL-geneve-palexpo'), '2026-12-07', 'pt', 7 * 60, 17 * 60, { purpose: 'Messe, Palexpo' });
 
   // 5. Blocks: the Corolla's damage (off until Mon 21 Dec) and the Zoe's service on Wed 16 Dec.
   const blocks: VehicleBlock[] = [];
-  const corollaDamage: DamageReport = { id: 'DR-0001', vehicleId: 'FV-05', at: at('2026-12-08', '17:40'), description: 'Rear bumper pushed in, tail light cracked (car park pillar).', photos: [], severity: 'blocks', status: 'open', blockId: 'VB-0001' };
+  const corollaDamage: DamageReport = { id: 'DR-0001', vehicleId: 'FV-05', at: at('2026-12-08', '17:40'), description: 'Pare-chocs arrière enfoncé, feu arrière fêlé (pilier du parking).', photos: [], severity: 'blocks', status: 'open', blockId: 'VB-0001' };
   const lastCorolla = bookings.filter((b) => b.vehicleId === 'FV-05' && b.status === 'returned' && b.from < at('2026-12-09', '00:00')).sort((a, b) => b.from.localeCompare(a.from))[0];
   if (lastCorolla) {
     corollaDamage.bookingId = lastCorolla.id;
@@ -531,17 +538,17 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
     lastCorolla.damageIds = [corollaDamage.id];
   }
   damage.push(corollaDamage);
-  const zoeScratch: DamageReport = { id: 'DR-0002', vehicleId: 'FV-02', at: at('2026-12-09', '16:20'), description: 'Scratch on the front left wing, small.', photos: [], severity: 'minor', status: 'open' };
+  const zoeScratch: DamageReport = { id: 'DR-0002', vehicleId: 'FV-02', at: at('2026-12-09', '16:20'), description: 'Petite rayure sur l’aile avant gauche.', photos: [], severity: 'minor', status: 'open' };
   damage.push(zoeScratch);
-  damage.push({ id: 'DR-0003', vehicleId: 'FV-12', at: at('2026-11-18', '12:05'), description: 'Flat rear tyre.', photos: [], severity: 'blocks', status: 'repaired', closedAt: at('2026-11-19', '15:00'), closedBy: 'desk-mobility', blockId: 'VB-0003' });
+  damage.push({ id: 'DR-0003', vehicleId: 'FV-12', at: at('2026-11-18', '12:05'), description: 'Pneu arrière crevé.', photos: [], severity: 'blocks', status: 'repaired', closedAt: at('2026-11-19', '15:00'), closedBy: 'desk-mobility', blockId: 'VB-0003' });
   blocks.push({ id: 'VB-0003', vehicleId: 'FV-12', from: at('2026-11-18', '12:30'), to: at('2026-11-19', '15:00'), reason: 'damage', damageId: 'DR-0003', status: 'ended', createdAt: at('2026-11-18', '12:30'), by: 'desk-mobility', appliedAt: at('2026-11-18', '12:30'), fixes: [] });
   const apply = (b: VehicleBlock) => {
     const done = applyBlock(b, undefined, { vehicles: vs, bookings, blocks, policy }, { now: b.createdAt, by: 'desk-mobility' });
     for (const x of done.bookings) bookings[bookings.findIndex((y) => y.id === x.id)] = x;
     blocks.push(done.block);
   };
-  apply({ id: 'VB-0001', vehicleId: 'FV-05', from: at('2026-12-08', '18:00'), to: at('2026-12-21', '12:00'), reason: 'damage', note: 'Rear bumper, garage Emil Frey Crissier', damageId: 'DR-0001', status: 'draft', createdAt: at('2026-12-08', '18:10'), by: 'desk-mobility' });
-  apply({ id: 'VB-0002', vehicleId: 'FV-02', from: at('2026-12-16', '07:00'), to: at('2026-12-16', '19:00'), reason: 'service', note: 'Annual service, Renault Garage Prilly', status: 'draft', createdAt: at('2026-12-07', '09:15'), by: 'desk-mobility' });
+  apply({ id: 'VB-0001', vehicleId: 'FV-05', from: at('2026-12-08', '18:00'), to: at('2026-12-21', '12:00'), reason: 'damage', note: 'Pare-chocs arrière, garage Emil Frey Crissier', damageId: 'DR-0001', status: 'draft', createdAt: at('2026-12-08', '18:10'), by: 'desk-mobility' });
+  apply({ id: 'VB-0002', vehicleId: 'FV-02', from: at('2026-12-16', '07:00'), to: at('2026-12-16', '19:00'), reason: 'service', note: 'Service annuel, garage Renault Prilly', status: 'draft', createdAt: at('2026-12-07', '09:15'), by: 'desk-mobility' });
   void zoeService;
 
   // 6. Odometers and batteries as of the last return; MFK of the Zoe moves no data.
@@ -573,10 +580,10 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
   // 8. Cyprien 10 Dec: the desk asked Ines about a ticket above the Paths price; she answers in the app.
   {
     const ines = E('E-0001');
-    const t = tripOf(ines, P('PL-morges-leman-logistique'), '2026-12-02', 'pt', 8 * 60, 15 * 60, { purpose: 'Supplier visit, Morges' });
+    const t = tripOf(ines, P('PL-morges-leman-logistique'), '2026-12-02', 'pt', 8 * 60, 15 * 60, { purpose: 'Visite fournisseur, Morges' });
     claimFor(t, ines, P('PL-morges-leman-logistique'), { claimedChf: 24.6 });
     const c = claims[claims.length - 1]!;
-    if (c.status === 'sent') c.questions = [{ by: 'desk-mobility', at: at('2026-12-08', '09:20'), note: 'The ticket is above the Paths price: was it a day pass, or for two people?' }];
+    if (c.status === 'sent') c.questions = [{ by: 'desk-mobility', at: at('2026-12-08', '09:20'), note: 'Le billet dépasse le prix Paths : était-ce une carte journalière, ou pour deux personnes ?' }];
   }
 
   trips.sort((a, b) => a.id.localeCompare(b.id));

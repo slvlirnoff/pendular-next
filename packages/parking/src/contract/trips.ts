@@ -49,6 +49,12 @@ import type { CheckOutBody, ChooseTripBody, ChooseTripResult, DamageBody, FleetB
 import { fleetBookingView, whereTextOf } from './fleetView.js';
 import { distanceFacts, estimateBusinessTrip, type EstimateInput } from './tripEstimate.js';
 
+/** B8 (Y12): the purpose the tool writes when the person leaves it empty, in their language. */
+const VISIT_WORD: Record<'customer' | 'visit', Record<string, string>> = {
+  customer: { fr: 'Visite client', en: 'Customer visit', de: 'Kundenbesuch', it: 'Visita cliente' },
+  visit: { fr: 'Visite', en: 'Visit', de: 'Besuch', it: 'Visita' },
+};
+
 export interface TripStore {
   now(): IsoDateTime;
   today(): IsoDate;
@@ -421,9 +427,14 @@ export function tripOps(s: TripStore) {
     fallback: `Policy: ${p.modeOrder[0] === 'pt' ? 'PT first' : 'in the company order'}; pool car allowed when it saves ${p.fleetCar.minSavedMin} min or more each way, or PT has under ${p.fleetCar.minPtDeparturesPerHour} departures an hour.`,
     params: { min: p.fleetCar.minSavedMin, n: p.fleetCar.minPtDeparturesPerHour },
   });
-  const basisText = (p: TravelPolicy): TextRef => {
+  // Connection prices are always 2nd class; when the refund counts 1st class for this trip
+  // (policy's firstClassAboveMin), the line says so, so the list and the train summary agree (B8 Y9).
+  const basisText = (p: TravelPolicy, firstPaid = false): TextRef => {
     const k = `${p.ptRefund.basis === 'halfFare' ? 'halfFare' : 'fullFare'}2`;
-    return { key: `travel.prices.${k}`, fallback: `${p.ptRefund.basis === 'halfFare' ? 'Half-fare' : 'Full fare'} prices, 2nd class, by Paths.` };
+    const base = `${p.ptRefund.basis === 'halfFare' ? 'Half-fare' : 'Full fare'} prices, 2nd class, by Paths.`;
+    return firstPaid
+      ? { key: `travel.prices.${k}.first`, fallback: `${base} The refund counts 1st class on this trip.` }
+      : { key: `travel.prices.${k}`, fallback: base };
   };
 
   const hintsOf = (e: Employee, date: IsoDate, source: TripView['source']): TextRef[] => [
@@ -449,7 +460,7 @@ export function tripOps(s: TripStore) {
       options: t.options,
       pt: out.length ? { out, back, ...(ans.file.out.earlier ? { earlier: ans.file.out.earlier } : {}), ...(ans.file.out.later ? { later: ans.file.out.later } : {}) } : null,
       policyText: policyText(p),
-      basisText: basisText(p),
+      basisText: basisText(p, ptOpt?.reference?.fareClass === '1'),
       source: ans.source,
       ...(hints.length ? { hints } : {}),
     };
@@ -480,7 +491,7 @@ export function tripOps(s: TripStore) {
       id: s.newId('BT-'),
       employeeId: e.id,
       createdAt: s.now(),
-      ...(b!.purpose?.trim() ? { purpose: b!.purpose.trim() } : place ? { purpose: `${place.kind === 'customer' ? 'Customer visit' : 'Visit'} ${place.name}` } : {}),
+      ...(b!.purpose?.trim() ? { purpose: b!.purpose.trim() } : place ? { purpose: `${VISIT_WORD[place.kind === 'customer' ? 'customer' : 'visit'][e.language] ?? VISIT_WORD.visit.fr} ${place.name}` } : {}),
       from,
       to,
       date: b!.date,

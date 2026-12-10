@@ -34,6 +34,15 @@ export function shownActions(actions: GrantActionKind[], company: ReturnType<typ
   return SHOWN.filter((a) => actions.includes(a) && (a !== 'move' || movableCarParks(company, g).some((c) => c.id !== g.carParkId)));
 }
 
+/**
+ * B8 (from the B5 review): HR changes only long leaves on a grant (suspend, resume); the other
+ * buttons are hidden for HR instead of opening a read-only form the API refuses.
+ */
+export function useRoleActions(actions: GrantActionKind[]): GrantActionKind[] {
+  const hr = useIsHr();
+  return hr ? actions.filter((a) => a === 'suspend' || a === 'resume') : actions;
+}
+
 export function GrantActions({ grantId, firstName }: { grantId: string; firstName: string }) {
   const res = useRoute('GET /api/grants/:id', { params: { id: grantId } });
   return <Show res={res}>{(d) => <GrantCard g={d.grant} actions={d.actions} offerName={d.offer.name} firstName={firstName} />}</Show>;
@@ -46,6 +55,7 @@ function GrantCard({ g, actions, offerName, firstName }: { g: Grant; actions: Gr
   const company = useCompany();
   const cp = (id?: string) => company?.carParks.find((c) => c.id === id)?.name ?? id ?? '';
   const [open, setOpen] = useState<GrantActionKind | null>(null);
+  const roleActions = useRoleActions(shownActions(actions, company, g));
   const end = g.endedOn ?? g.to;
   const line = [
     l(offerName as never),
@@ -80,7 +90,7 @@ function GrantCard({ g, actions, offerName, firstName }: { g: Grant; actions: Gr
         </details>
       ) : null}
       <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {shownActions(actions, company, g).map((a) => (
+        {roleActions.map((a) => (
           <button key={a} type="button" className={`pd-btn${open === a ? ' pri' : ''}`} onClick={() => setOpen(open === a ? null : a)}>
             {t(`d.p3.act.${a}`)}
           </button>
@@ -167,7 +177,7 @@ export function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; 
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         {action === 'changeVehicle' ? (
           <>
-            {text(t('d.p3.plate'), plate, setPlate, 'VD 123 456')}
+            {text(t('d.p3.plate'), plate, setPlate, 'VD 000 000')}
             {date(t('d.p3.from'), from, setFrom)}
           </>
         ) : null}

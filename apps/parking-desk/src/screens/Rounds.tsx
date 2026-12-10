@@ -7,7 +7,7 @@ import { GrantTermsForm } from '../components/GrantTerms.js';
 import { TierEditor } from '../components/TierEditor.js';
 import { useAction, useCompany, poolNamer, useReadOnly, useRoWhy, useRuleEnums, useStaff } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
-import { fmtDate, fmtDateTime, fmtDay, fmtNum, fmtWhen } from '../lib/format.js';
+import { fmtDate, fmtDateTime, fmtDay, fmtNum, fmtPeriod, fmtWhen } from '../lib/format.js';
 import { conditionSentence, fieldLabel, rankSentence } from '../lib/rules.js';
 import { capSentence, shadowWords, visibleRanks } from '../lib/tiers.js';
 import { keyText, noteText } from '../lib/words.js';
@@ -102,7 +102,7 @@ function RoundList() {
                       <RoundStatus status={r.status} />
                     </td>
                     <td>{r.kind === 'daily' ? cap(fmtWhen(r.runsAt, lang, t)) : fmtDateTime(r.runsAt, lang)}</td>
-                    <td>{r.covers.from === r.covers.to ? fmtDay(r.covers.from, lang) : `${fmtDate(r.covers.from, lang, 0)} – ${fmtDate(r.covers.to, lang, 0)}`}</td>
+                    <td>{r.covers.from === r.covers.to ? fmtDay(r.covers.from, lang) : fmtPeriod(r.covers.from, r.covers.to, lang)}</td>
                     <td className="num">{fmtNum(r.capacity, lang)}</td>
                     <td className="num">{fmtNum(r.requests, lang)}</td>
                     <td className="num">{r.granted ?? '–'}</td>
@@ -230,7 +230,12 @@ function RoundBody({ round }: { round: Round }) {
           </h1>
           <span className="pd-k">
             {carParks.map((c) => c.name).join(', ')} · {result ? t('d.rounds.headline', { n: requests ?? '–', ran: fmtDateTime(result.ranAt, lang), from: fmtDate(round.covers.from, lang, 0) }) : t('d.rounds.headlineRuns', { n: requests ?? '–', runs: fmtDateTime(round.runsAt, lang), from: fmtDate(round.covers.from, lang, 0) })} · <RoundStatus status={shown.status} />
-            {sim ? <span className="pd-guess" style={{ marginLeft: 6 }}>{t('d.rounds.simShown')}</span> : null}
+            {sim ? (
+              <>
+                {' · '}
+                <span className="pd-guess">{t('d.rounds.simShown')}</span>
+              </>
+            ) : null}
           </span>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

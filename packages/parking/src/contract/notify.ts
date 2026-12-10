@@ -209,7 +209,7 @@ export function appealUntilOf(round: Pick<Round, 'publishedAt' | 'campaign'> | u
  * The news of a decision: the offer's name and the sentence the person reads in the app. A round
  * result with a campaign message for its outcome uses that message, filled for the person.
  */
-export function decisionNews(r: ParkingRequest, offer: Offer | undefined, e: Pick<Employee, 'firstName'>, round?: Round): News | null {
+export function decisionNews(r: ParkingRequest, offer: Offer | undefined, e: Pick<Employee, 'firstName'>, round?: Round, carParkName?: (id: string) => string | undefined): News | null {
   const d = r.decision;
   if (!d || d.outcome === 'needsCheck') return null;
   const campaignMsg = round && r.roundId === round.id && d.by === 'system' ? round.campaign?.results?.[d.outcome] : undefined;
@@ -219,11 +219,17 @@ export function decisionNews(r: ParkingRequest, offer: Offer | undefined, e: Pic
   if (campaignMsg) {
     const until = appealUntilOf(round, offer, d.at.slice(0, 10));
     const place = r.placement?.rank;
-    const filled = fillCampaign(campaignMsg, (lang) => ({ firstName: e.firstName, place, appealUntil: until ? longDate(until, lang) : undefined, offer: name(offer, lang) }));
+    const cp = r.placement?.carParkId ?? r.carParkId ?? offer?.carParkIds[0];
+    const year = (r.period?.from ?? round?.covers.from ?? d.at).slice(0, 4);
+    const filled = fillCampaign(campaignMsg, (lang) => ({ firstName: e.firstName, place, appealUntil: until ? longDate(until, lang) : undefined, offer: name(offer, lang), year, carPark: (cp ? carParkName?.(cp) : undefined) ?? cp ?? '' }));
     return { ...base, title: filled.subject, body: filled.body };
   }
-  return { ...base, title: fillLocalized(DECISION_TITLE[d.outcome], (lang) => ({ offer: name(offer, lang) })), body: d.sentence };
+  // The desk's own reason goes with the sentence, as the confirm dialog promised (B8 Y9, run 4 D-04).
+  const reason = d.by !== 'system' ? d.reason?.trim() : undefined;
+  const body = reason && !Object.values(d.sentence).some((x) => x?.trim() === reason) ? each((lang) => `${pick(d.sentence, lang)}\n${pick(DESK_WROTE, lang).replace('{reason}', reason)}`) : d.sentence;
+  return { ...base, title: fillLocalized(DECISION_TITLE[d.outcome], (lang) => ({ offer: name(offer, lang) })), body };
 }
+const DESK_WROTE: Localized = { fr: 'Le bureau a écrit : « {reason} »', en: 'The desk wrote: “{reason}”', de: 'Das Büro schrieb: «{reason}»', it: 'L’ufficio ha scritto: «{reason}»' };
 
 export function fillCampaign(m: CampaignMessage, vars: (lang: Lang) => Record<string, string | number | undefined>): CampaignMessage {
   return { subject: fillLocalized(m.subject, vars), body: fillLocalized(m.body, vars) };
@@ -265,6 +271,8 @@ export interface ChangeLookups {
   offerOf(r: ParkingRequest): Offer | undefined;
   employee(id: EmployeeId): Employee | undefined;
   round(id: string): Round | undefined;
+  /** B8 (Y9): the car park's name, for `{carPark}` in round result news. */
+  carParkName?(id: string): string | undefined;
 }
 
 /**
@@ -295,7 +303,7 @@ export function newsFromChanges(
     if (after.madeBy && after.dates?.length && d.outcome === 'granted' && d.at === after.createdAt) continue;
     const e = look.employee(after.employeeId);
     if (!e) continue;
-    const n = decisionNews(after, look.offerOf(after), e, after.roundId ? look.round(after.roundId) : undefined);
+    const n = decisionNews(after, look.offerOf(after), e, after.roundId ? look.round(after.roundId) : undefined, look.carParkName);
     if (n) out.push(n);
   }
   return out;

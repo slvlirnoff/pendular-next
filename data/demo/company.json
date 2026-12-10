@@ -1008,7 +1008,9 @@
       },
       "description": {
         "fr": "Une place au garage de Lausanne HQ pour 2027. Ouvert à tous hors de la zone d'exclusion (domicile à 30 min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour libéré.",
-        "en": "A space in the Lausanne HQ garage for 2027. Open to everyone outside the exclusion zone (homes within a 30 min walk). People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day released."
+        "en": "A space in the Lausanne HQ garage for 2027. Open to everyone outside the exclusion zone (homes within a 30 min walk). People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day released.",
+        "de": "Ein Platz in der Garage Lausanne HQ für 2027. Offen für alle ausserhalb der Ausschlusszone (Wohnort höchstens 30 Min. zu Fuss). Wer einen Platz braucht, kommt zuerst (eingeschränkte Mobilität, Schichtbeginn vor dem ersten Zug, Fahrgemeinschaften, keine echte ÖV-Alternative); alle anderen werden nach ihren Alternativen gereiht. Geben Sie ihn an Tagen frei, an denen Sie ihn nicht brauchen, und erhalten Sie CHF 4 pro freigegebenen Tag.",
+        "it": "Un posto nel garage di Lausanne HQ per il 2027. Aperto a tutti fuori dalla zona di esclusione (domicilio a 30 min a piedi o meno). Chi ha bisogno di un posto passa prima (mobilità ridotta, turni prima del primo treno, car pooling, nessuna vera alternativa TP); gli altri sono classificati secondo le loro alternative. Lo liberi nei giorni in cui non le serve e riceva CHF 4 per ogni giorno liberato."
       },
       "carParkIds": [
         "lhq-garage"
@@ -1073,7 +1075,9 @@
       },
       "description": {
         "fr": "Une place à Renens pour 2027 : parking de surface (CHF 80) ou P+Rail de la gare (CHF 95). Ouvert à tous hors de la zone d'exclusion (domicile à 30 min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour libéré.",
-        "en": "A space at Renens for 2027: the surface lot (CHF 80) or the station's P+Rail (CHF 95). Open to everyone outside the exclusion zone (homes within a 30 min walk). People who need a space come first (reduced mobility, shifts before the first train, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day released."
+        "en": "A space at Renens for 2027: the surface lot (CHF 80) or the station's P+Rail (CHF 95). Open to everyone outside the exclusion zone (homes within a 30 min walk). People who need a space come first (reduced mobility, shifts before the first train, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day released.",
+        "de": "Ein Platz in Renens für 2027: Aussenparkplatz (CHF 80) oder P+Rail am Bahnhof (CHF 95). Offen für alle ausserhalb der Ausschlusszone (Wohnort höchstens 30 Min. zu Fuss). Wer einen Platz braucht, kommt zuerst (eingeschränkte Mobilität, Schichtbeginn vor dem ersten Zug, keine echte ÖV-Alternative); alle anderen werden nach ihren Alternativen gereiht. Geben Sie ihn an Tagen frei, an denen Sie ihn nicht brauchen, und erhalten Sie CHF 4 pro freigegebenen Tag.",
+        "it": "Un posto a Renens per il 2027: parcheggio di superficie (CHF 80) o P+Rail della stazione (CHF 95). Aperto a tutti fuori dalla zona di esclusione (domicilio a 30 min a piedi o meno). Chi ha bisogno di un posto passa prima (mobilità ridotta, turni prima del primo treno, nessuna vera alternativa TP); gli altri sono classificati secondo le loro alternative. Lo liberi nei giorni in cui non le serve e riceva CHF 4 per ogni giorno liberato."
       },
       "carParkIds": [
         "renens-lot",
@@ -1142,7 +1146,9 @@
       },
       "description": {
         "fr": "Un jour ou une demi-journée. Tour de 15 h la veille, puis premier arrivé premier servi.",
-        "en": "A day or half a day. Round at 15:00 the day before, then first come first served."
+        "en": "A day or half a day. Round at 15:00 the day before, then first come first served.",
+        "de": "Ein Tag oder ein halber Tag. Tagesrunde um 15:00 am Vortag, danach nach Eingang.",
+        "it": "Un giorno o mezza giornata. Turno giornaliero alle 15:00 del giorno prima, poi in ordine di arrivo."
       },
       "carParkIds": [
         "lhq-garage",
@@ -1162,7 +1168,9 @@
         "chf": 8,
         "note": {
           "fr": "CHF 4 la demi-journée",
-          "en": "CHF 4 a half day"
+          "en": "CHF 4 a half day",
+          "de": "CHF 4 pro halben Tag",
+          "it": "CHF 4 per mezza giornata"
         }
       },
       "process": "tieredRound",
@@ -1248,7 +1256,9 @@
         "chf": 55,
         "note": {
           "fr": "Payé par la personne qui conduit, pas de partage",
-          "en": "Paid by the driver, no split"
+          "en": "Paid by the driver, no split",
+          "de": "Von der fahrenden Person bezahlt, keine Aufteilung",
+          "it": "Pagato da chi guida, nessuna ripartizione"
         }
       },
       "process": "firstCome",
@@ -1268,11 +1278,15 @@
       "type": "visitor",
       "name": {
         "fr": "Place visiteur",
-        "en": "Visitor space"
+        "en": "Visitor space",
+        "de": "Besucherplatz",
+        "it": "Posto visitatori"
       },
       "description": {
         "fr": "Réservée par l'hôte, facturée à son centre de coûts.",
-        "en": "Booked by the host, charged to the host's cost centre."
+        "en": "Booked by the host, charged to the host's cost centre.",
+        "de": "Von der gastgebenden Person gebucht, ihrer Kostenstelle belastet.",
+        "it": "Prenotato da chi ospita, addebitato al suo centro di costo."
       },
       "carParkIds": [
         "lhq-garage",
@@ -1284,7 +1298,9 @@
         "chf": 8,
         "note": {
           "fr": "Centre de coûts de l'hôte",
-          "en": "Host's cost centre"
+          "en": "Host's cost centre",
+          "de": "Kostenstelle der gastgebenden Person",
+          "it": "Centro di costo di chi ospita"
         }
       },
       "process": "firstCome",
@@ -1344,7 +1360,9 @@
       },
       "description": {
         "fr": "Libérez votre place des jours choisis. CHF 4 par jour libéré.",
-        "en": "Release your space on chosen days. CHF 4 for each day released."
+        "en": "Release your space on chosen days. CHF 4 for each day released.",
+        "de": "Geben Sie Ihren Platz an gewählten Tagen frei. CHF 4 pro freigegebenen Tag.",
+        "it": "Liberi il suo posto nei giorni scelti. CHF 4 per ogni giorno liberato."
       },
       "carParkIds": [
         "lhq-garage",
@@ -1391,7 +1409,9 @@
       },
       "description": {
         "fr": "50 % de votre abonnement, jusqu'à CHF 600 par an. Accordée de suite, contrôlée par sondage.",
-        "en": "50% of your pass, up to CHF 600 a year. Granted at once, spot-checked."
+        "en": "50% of your pass, up to CHF 600 a year. Granted at once, spot-checked.",
+        "de": "50 % Ihres Abos, bis CHF 600 pro Jahr. Sofort bewilligt, stichprobenweise geprüft.",
+        "it": "50 % del suo abbonamento, fino a CHF 600 all’anno. Concesso subito, controllato a campione."
       },
       "carParkIds": [],
       "eligibility": null,
@@ -1420,11 +1440,15 @@
       "type": "bikeSubsidy",
       "name": {
         "fr": "Subvention vélo ou vélo électrique",
-        "en": "Bike or e-bike subsidy"
+        "en": "Bike or e-bike subsidy",
+        "de": "Beitrag für Velo oder E-Bike",
+        "it": "Sussidio bici o e-bike"
       },
       "description": {
         "fr": "CHF 300 pour un vélo, 600 pour un vélo électrique, une fois tous les 3 ans.",
-        "en": "CHF 300 for a bike, 600 for an e-bike, once every 3 years."
+        "en": "CHF 300 for a bike, 600 for an e-bike, once every 3 years.",
+        "de": "CHF 300 für ein Velo, 600 für ein E-Bike, einmal alle 3 Jahre.",
+        "it": "CHF 300 per una bici, 600 per una e-bike, una volta ogni 3 anni."
       },
       "carParkIds": [],
       "eligibility": {
@@ -1500,7 +1524,9 @@
       "id": "main-commute-benefit",
       "name": {
         "fr": "Avantage mobilité principal",
-        "en": "Main commute benefit"
+        "en": "Main commute benefit",
+        "de": "Hauptangebot Arbeitsweg",
+        "it": "Offerta principale per il tragitto"
       },
       "rule": "oneOf",
       "offerIds": [
@@ -1511,7 +1537,9 @@
       ],
       "exception": {
         "fr": "Le parking occasionnel reste ouvert, 4 jours par mois.",
-        "en": "Occasional parking stays open, up to 4 days a month."
+        "en": "Occasional parking stays open, up to 4 days a month.",
+        "de": "Gelegentliches Parkieren bleibt offen, bis 4 Tage pro Monat.",
+        "it": "Il parcheggio occasionale resta aperto, fino a 4 giorni al mese."
       }
     }
   ],
@@ -1520,14 +1548,18 @@
       "id": "policy-yearly-lhq",
       "name": {
         "fr": "Paliers annuels, Lausanne HQ",
-        "en": "Yearly tiers, Lausanne HQ"
+        "en": "Yearly tiers, Lausanne HQ",
+        "de": "Jahresstufen, Lausanne HQ",
+        "it": "Livelli annuali, Lausanne HQ"
       },
       "tiers": [
         {
           "id": "t1-reduced",
           "name": {
             "fr": "Mobilité réduite",
-            "en": "Reduced mobility"
+            "en": "Reduced mobility",
+            "de": "Eingeschränkte Mobilität",
+            "it": "Mobilità ridotta"
           },
           "who": {
             "field": "reducedMobility",
@@ -1549,7 +1581,9 @@
           "id": "t2-shift",
           "name": {
             "fr": "Horaire avant le premier TP utile",
-            "en": "Shift before first useful PT"
+            "en": "Shift before first useful PT",
+            "de": "Schicht vor dem ersten passenden ÖV",
+            "it": "Turno prima del primo TP utile"
           },
           "who": {
             "field": "shiftGapMin",
@@ -1576,7 +1610,9 @@
           "id": "t4-no-pt",
           "name": {
             "fr": "Pas de vraie alternative TP",
-            "en": "No real PT alternative"
+            "en": "No real PT alternative",
+            "de": "Keine echte ÖV-Alternative",
+            "it": "Nessuna vera alternativa TP"
           },
           "who": {
             "any": [
@@ -1612,7 +1648,9 @@
           "id": "t5-dependants",
           "name": {
             "fr": "TP faibles avec enfants",
-            "en": "Weak PT with dependants"
+            "en": "Weak PT with dependants",
+            "de": "Schwacher ÖV mit Kindern",
+            "it": "TP deboli con figli a carico"
           },
           "who": {
             "all": [
@@ -1708,14 +1746,18 @@
       "id": "policy-daily",
       "name": {
         "fr": "Tour quotidien",
-        "en": "Daily round"
+        "en": "Daily round",
+        "de": "Tagesrunde",
+        "it": "Turno giornaliero"
       },
       "tiers": [
         {
           "id": "d1-reduced",
           "name": {
             "fr": "Mobilité réduite",
-            "en": "Reduced mobility"
+            "en": "Reduced mobility",
+            "de": "Eingeschränkte Mobilität",
+            "it": "Mobilità ridotta"
           },
           "who": {
             "field": "reducedMobility",
@@ -1737,7 +1779,9 @@
           "id": "d3-carpool",
           "name": {
             "fr": "Covoiturage",
-            "en": "Carpool"
+            "en": "Carpool",
+            "de": "Fahrgemeinschaft",
+            "it": "Car pooling"
           },
           "who": {
             "field": "carpoolConfirmed",
@@ -1758,7 +1802,9 @@
           "id": "d4-shift",
           "name": {
             "fr": "Personnel en horaires",
-            "en": "Shift staff"
+            "en": "Shift staff",
+            "de": "Schichtpersonal",
+            "it": "Personale a turni"
           },
           "who": {
             "field": "shiftWork",
@@ -1779,7 +1825,9 @@
           "id": "d5-others",
           "name": {
             "fr": "Les autres",
-            "en": "Everyone else"
+            "en": "Everyone else",
+            "de": "Alle anderen",
+            "it": "Tutti gli altri"
           },
           "who": {
             "all": []
@@ -1813,14 +1861,18 @@
       "id": "policy-yearly-renens",
       "name": {
         "fr": "Paliers annuels, Renens",
-        "en": "Yearly tiers, Renens"
+        "en": "Yearly tiers, Renens",
+        "de": "Jahresstufen, Renens",
+        "it": "Livelli annuali, Renens"
       },
       "tiers": [
         {
           "id": "t1-reduced",
           "name": {
             "fr": "Mobilité réduite",
-            "en": "Reduced mobility"
+            "en": "Reduced mobility",
+            "de": "Eingeschränkte Mobilität",
+            "it": "Mobilità ridotta"
           },
           "who": {
             "field": "reducedMobility",
@@ -1842,7 +1894,9 @@
           "id": "t2-shift",
           "name": {
             "fr": "Horaire avant le premier TP utile",
-            "en": "Shift before first useful PT"
+            "en": "Shift before first useful PT",
+            "de": "Schicht vor dem ersten passenden ÖV",
+            "it": "Turno prima del primo TP utile"
           },
           "who": {
             "field": "shiftGapMin",
@@ -1869,7 +1923,9 @@
           "id": "t4-no-pt",
           "name": {
             "fr": "Pas de vraie alternative TP",
-            "en": "No real PT alternative"
+            "en": "No real PT alternative",
+            "de": "Keine echte ÖV-Alternative",
+            "it": "Nessuna vera alternativa TP"
           },
           "who": {
             "any": [
@@ -1905,7 +1961,9 @@
           "id": "t5-dependants",
           "name": {
             "fr": "TP faibles avec enfants",
-            "en": "Weak PT with dependants"
+            "en": "Weak PT with dependants",
+            "de": "Schwacher ÖV mit Kindern",
+            "it": "TP deboli con figli a carico"
           },
           "who": {
             "all": [

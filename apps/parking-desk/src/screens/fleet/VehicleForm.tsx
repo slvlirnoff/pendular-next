@@ -166,7 +166,7 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
         {isBike(kind) ? null : (
           <label className="dk-field">
             <span className="pd-k">{t('d.fx.v.plate')}</span>
-            <input className="dk-input" value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="VD 123 456" />
+            <input className="dk-input" value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="VD 000 000" />
           </label>
         )}
         <label className="dk-field">

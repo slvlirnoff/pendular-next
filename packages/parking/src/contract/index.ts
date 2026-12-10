@@ -7,6 +7,7 @@ export * from './routes.js';
 export * from './client.js';
 export * from './fixtureApi.js';
 export * from './deskTask.js';
+export * from './occupancyAsks.js';
 export * from './offerWindow.js';
 export * from './offerDefaults.js';
 export * from './uploadChecks.js';

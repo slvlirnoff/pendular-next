@@ -81,6 +81,30 @@ const VERSION = 'data/demo/synth.ts v1';
 /** Fixed, so the files do not change from one run to the next. */
 const GENERATED_AT = '2026-12-09T09:00:00+01:00';
 const TODAY = '2026-12-09';
+
+/**
+ * B8 (Y12): visitors as hosts book them (name and company, the car's plate when they know it).
+ * Invented names and plates; none is an employee's plate or the form's placeholder (VD 000 000).
+ */
+const VISITORS: { name: string; plate?: string }[] = [
+  { name: 'Marc Dupont, Romande Énergie', plate: 'VD 514 220' },
+  { name: 'Julia Brunner, Swisscom', plate: 'BE 330 871' },
+  { name: 'Paolo Ferretti, Ticino Logistica', plate: 'TI 218 604' },
+  { name: 'Hélène Morand', plate: 'VS 77 412' },
+  { name: 'Stefan Wyss, SBB Infrastruktur', plate: 'ZH 904 113' },
+  { name: 'Claire Junod, Groupe Mutuel' },
+  { name: 'Yann Perrin, Bureau d’études Perrin', plate: 'FR 155 960' },
+  { name: 'Anna Lehmann, Kanton Waadt', plate: 'VD 403 518' },
+  { name: 'Nicolas Rey, auditeur', plate: 'GE 612 077' },
+  { name: 'Lucia Bernasconi', plate: 'TI 61 305' },
+  { name: 'Thomas Keller, Elektro Keller AG', plate: 'AG 278 446' },
+  { name: 'Sophie Gay, candidate' },
+  { name: 'Martin Vogt, Hilti', plate: 'SG 190 733' },
+  { name: 'Isabelle Chappuis, notaire', plate: 'NE 88 241' },
+  { name: 'David Meier, ETH Lausanne', plate: 'VD 622 905' },
+  { name: 'Céline Aebischer, fiduciaire', plate: 'FR 207 318' },
+];
+const VISITOR_TIMES = ['08:30', '09:00', '09:30', '10:00', '10:30', '13:30', '14:00', '15:00'];
 const header = (notes?: string): FixtureHeader => ({ source: 'synthetic', generatedAt: GENERATED_AT, generator: VERSION, ...(notes ? { notes } : {}) });
 
 // ---------------------------------------------------------------------------------------------
@@ -341,6 +365,8 @@ function companyFile(): CompanyFile {
       description: {
         fr: `Une place au garage de Lausanne HQ pour 2027. Ouvert à tous hors de la zone d'exclusion (domicile à ${z.maxWalkMin} min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF ${C.releaseCredit.chf} par jour libéré.`,
         en: `A space in the Lausanne HQ garage for 2027. Open to everyone outside the exclusion zone (homes within a ${z.maxWalkMin} min walk). People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF ${C.releaseCredit.chf} back per day released.`,
+        de: `Ein Platz in der Garage Lausanne HQ für 2027. Offen für alle ausserhalb der Ausschlusszone (Wohnort höchstens ${z.maxWalkMin} Min. zu Fuss). Wer einen Platz braucht, kommt zuerst (eingeschränkte Mobilität, Schichtbeginn vor dem ersten Zug, Fahrgemeinschaften, keine echte ÖV-Alternative); alle anderen werden nach ihren Alternativen gereiht. Geben Sie ihn an Tagen frei, an denen Sie ihn nicht brauchen, und erhalten Sie CHF ${C.releaseCredit.chf} pro freigegebenen Tag.`,
+        it: `Un posto nel garage di Lausanne HQ per il 2027. Aperto a tutti fuori dalla zona di esclusione (domicilio a ${z.maxWalkMin} min a piedi o meno). Chi ha bisogno di un posto passa prima (mobilità ridotta, turni prima del primo treno, car pooling, nessuna vera alternativa TP); gli altri sono classificati secondo le loro alternative. Lo liberi nei giorni in cui non le serve e riceva CHF ${C.releaseCredit.chf} per ogni giorno liberato.`,
       },
       carParkIds: ['lhq-garage'],
       eligibility: permitEligibility,
@@ -359,6 +385,8 @@ function companyFile(): CompanyFile {
       description: {
         fr: `Une place à Renens pour 2027 : parking de surface (CHF 80) ou P+Rail de la gare (CHF 95). Ouvert à tous hors de la zone d'exclusion (domicile à ${z.maxWalkMin} min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF ${C.releaseCredit.chf} par jour libéré.`,
         en: `A space at Renens for 2027: the surface lot (CHF 80) or the station's P+Rail (CHF 95). Open to everyone outside the exclusion zone (homes within a ${z.maxWalkMin} min walk). People who need a space come first (reduced mobility, shifts before the first train, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF ${C.releaseCredit.chf} back per day released.`,
+        de: `Ein Platz in Renens für 2027: Aussenparkplatz (CHF 80) oder P+Rail am Bahnhof (CHF 95). Offen für alle ausserhalb der Ausschlusszone (Wohnort höchstens ${z.maxWalkMin} Min. zu Fuss). Wer einen Platz braucht, kommt zuerst (eingeschränkte Mobilität, Schichtbeginn vor dem ersten Zug, keine echte ÖV-Alternative); alle anderen werden nach ihren Alternativen gereiht. Geben Sie ihn an Tagen frei, an denen Sie ihn nicht brauchen, und erhalten Sie CHF ${C.releaseCredit.chf} pro freigegebenen Tag.`,
+        it: `Un posto a Renens per il 2027: parcheggio di superficie (CHF 80) o P+Rail della stazione (CHF 95). Aperto a tutti fuori dalla zona di esclusione (domicilio a ${z.maxWalkMin} min a piedi o meno). Chi ha bisogno di un posto passa prima (mobilità ridotta, turni prima del primo treno, nessuna vera alternativa TP); gli altri sono classificati secondo le loro alternative. Lo liberi nei giorni in cui non le serve e riceva CHF ${C.releaseCredit.chf} per ogni giorno liberato.`,
       },
       carParkIds: ['renens-lot', 'prail-renens'],
       eligibility: permitEligibility,
@@ -374,11 +402,11 @@ function companyFile(): CompanyFile {
       id: 'occasional',
       type: 'occasional',
       name: { fr: 'Parking occasionnel', en: 'Occasional parking', de: 'Gelegentliches Parkieren', it: 'Parcheggio occasionale' },
-      description: { fr: `Un jour ou une demi-journée. Tour de ${C.dailyRoundAt.replace(':00', ' h')} la veille, puis premier arrivé premier servi.`, en: `A day or half a day. Round at ${C.dailyRoundAt} the day before, then first come first served.` },
+      description: { fr: `Un jour ou une demi-journée. Tour de ${C.dailyRoundAt.replace(':00', ' h')} la veille, puis premier arrivé premier servi.`, en: `A day or half a day. Round at ${C.dailyRoundAt} the day before, then first come first served.`, de: `Ein Tag oder ein halber Tag. Tagesrunde um ${C.dailyRoundAt} am Vortag, danach nach Eingang.`, it: `Un giorno o mezza giornata. Turno giornaliero alle ${C.dailyRoundAt} del giorno prima, poi in ordine di arrivo.` },
       carParkIds: ['lhq-garage', 'renens-lot', 'centre-public'],
       // Cyprien 10 Dec: occasional days are for people without a parking space of their own.
       eligibility: { all: [{ field: 'holdsPermit', op: 'isFalse' }] },
-      price: { unit: 'day', chf: 8, note: { fr: 'CHF 4 la demi-journée', en: 'CHF 4 a half day' } },
+      price: { unit: 'day', chf: 8, note: { fr: 'CHF 4 la demi-journée', en: 'CHF 4 a half day', de: 'CHF 4 pro halben Tag', it: 'CHF 4 per mezza giornata' } },
       process: 'tieredRound',
       // The round time is the configuration's dailyRoundAt (C1); offersWithConfig shows it on the offer.
       calendar: { period: 'day' },
@@ -409,7 +437,7 @@ function companyFile(): CompanyFile {
       // The driver needs a space like any permit holder: outside the exclusion zone (K2).
       eligibility: permitEligibility,
       exclusivityGroupId: permitGroup,
-      price: { unit: 'month', chf: 55, note: { fr: 'Payé par la personne qui conduit, pas de partage', en: 'Paid by the driver, no split' } },
+      price: { unit: 'month', chf: 55, note: { fr: 'Payé par la personne qui conduit, pas de partage', en: 'Paid by the driver, no split', de: 'Von der fahrenden Person bezahlt, keine Aufteilung', it: 'Pagato da chi guida, nessuna ripartizione' } },
       // First come while the carpool pool (then the yearly pool) has a space, else the waitlist (K2).
       process: 'firstCome',
       calendar: { period: 'calendarYear' },
@@ -418,11 +446,11 @@ function companyFile(): CompanyFile {
     offer({
       id: 'visitor',
       type: 'visitor',
-      name: { fr: 'Place visiteur', en: 'Visitor space' },
-      description: { fr: "Réservée par l'hôte, facturée à son centre de coûts.", en: "Booked by the host, charged to the host's cost centre." },
+      name: { fr: 'Place visiteur', en: 'Visitor space', de: 'Besucherplatz', it: 'Posto visitatori' },
+      description: { fr: "Réservée par l'hôte, facturée à son centre de coûts.", en: "Booked by the host, charged to the host's cost centre.", de: "Von der gastgebenden Person gebucht, ihrer Kostenstelle belastet.", it: "Prenotato da chi ospita, addebitato al suo centro di costo." },
       carParkIds: ['lhq-garage', 'renens-lot'],
       eligibility: null,
-      price: { unit: 'day', chf: 8, note: { fr: "Centre de coûts de l'hôte", en: "Host's cost centre" } },
+      price: { unit: 'day', chf: 8, note: { fr: "Centre de coûts de l'hôte", en: "Host's cost centre", de: "Kostenstelle der gastgebenden Person", it: "Centro di costo di chi ospita" } },
       process: 'firstCome',
       calendar: { period: 'day' },
     }),
@@ -449,7 +477,7 @@ function companyFile(): CompanyFile {
       id: 'release',
       type: 'release',
       name: { fr: 'Libérer ma place', en: 'Release my space', de: 'Meinen Platz freigeben', it: 'Liberare il mio posto' },
-      description: { fr: `Libérez votre place des jours choisis. CHF ${C.releaseCredit.chf} par jour libéré.`, en: `Release your space on chosen days. CHF ${C.releaseCredit.chf} for each day released.` },
+      description: { fr: `Libérez votre place des jours choisis. CHF ${C.releaseCredit.chf} par jour libéré.`, en: `Release your space on chosen days. CHF ${C.releaseCredit.chf} for each day released.`, de: `Geben Sie Ihren Platz an gewählten Tagen frei. CHF ${C.releaseCredit.chf} pro freigegebenen Tag.`, it: `Liberi il suo posto nei giorni scelti. CHF ${C.releaseCredit.chf} per ogni giorno liberato.` },
       carParkIds: ['lhq-garage', 'renens-lot'],
       eligibility: { all: [{ field: 'holdsPermit', op: 'isTrue' }] },
       // The credit is the configuration's releaseCredit (C1), not stored here.
@@ -463,7 +491,7 @@ function companyFile(): CompanyFile {
       id: 'pt-subsidy',
       type: 'ptSubsidy',
       name: { fr: 'Subvention abonnement TP', en: 'PT subscription subsidy', de: 'ÖV-Abo-Beitrag', it: 'Sussidio abbonamento TP' },
-      description: { fr: "50 % de votre abonnement, jusqu'à CHF 600 par an. Accordée de suite, contrôlée par sondage.", en: '50% of your pass, up to CHF 600 a year. Granted at once, spot-checked.' },
+      description: { fr: "50 % de votre abonnement, jusqu'à CHF 600 par an. Accordée de suite, contrôlée par sondage.", en: '50% of your pass, up to CHF 600 a year. Granted at once, spot-checked.', de: '50 % Ihres Abos, bis CHF 600 pro Jahr. Sofort bewilligt, stichprobenweise geprüft.', it: '50 % del suo abbonamento, fino a CHF 600 all’anno. Concesso subito, controllato a campione.' },
       carParkIds: [],
       eligibility: null,
       exclusivityGroupId: permitGroup,
@@ -475,8 +503,8 @@ function companyFile(): CompanyFile {
     offer({
       id: 'bike-subsidy',
       type: 'bikeSubsidy',
-      name: { fr: 'Subvention vélo ou vélo électrique', en: 'Bike or e-bike subsidy' },
-      description: { fr: "CHF 300 pour un vélo, 600 pour un vélo électrique, une fois tous les 3 ans.", en: 'CHF 300 for a bike, 600 for an e-bike, once every 3 years.' },
+      name: { fr: 'Subvention vélo ou vélo électrique', en: 'Bike or e-bike subsidy', de: 'Beitrag für Velo oder E-Bike', it: 'Sussidio bici o e-bike' },
+      description: { fr: "CHF 300 pour un vélo, 600 pour un vélo électrique, une fois tous les 3 ans.", en: 'CHF 300 for a bike, 600 for an e-bike, once every 3 years.', de: 'CHF 300 für ein Velo, 600 für ein E-Bike, einmal alle 3 Jahre.', it: 'CHF 300 per una bici, 600 per una e-bike, una volta ogni 3 anni.' },
       carParkIds: [],
       eligibility: { all: [{ field: 'ebikeMin', op: 'lte', value: 45 }] },
       subsidy: { capChf: 600, per: 'purchase', everyYears: 3, itemCaps: { bike: 300 } },
@@ -511,11 +539,11 @@ function companyFile(): CompanyFile {
 
   const policy: RoundPolicy = {
     id: 'policy-yearly-lhq',
-    name: { fr: 'Paliers annuels, Lausanne HQ', en: 'Yearly tiers, Lausanne HQ' },
+    name: { fr: 'Paliers annuels, Lausanne HQ', en: 'Yearly tiers, Lausanne HQ', de: 'Jahresstufen, Lausanne HQ', it: 'Livelli annuali, Lausanne HQ' },
     tiers: [
       {
         id: 't1-reduced',
-        name: { fr: 'Mobilité réduite', en: 'Reduced mobility' },
+        name: { fr: 'Mobilité réduite', en: 'Reduced mobility', de: 'Eingeschränkte Mobilität', it: 'Mobilità ridotta' },
         who: { field: 'reducedMobility', op: 'isTrue' },
         rankedBy: [{ field: 'requestedAt', dir: 'asc' }],
         poolIds: ['lhq-garage-yearly'],
@@ -524,7 +552,7 @@ function companyFile(): CompanyFile {
       },
       {
         id: 't2-shift',
-        name: { fr: 'Horaire avant le premier TP utile', en: 'Shift before first useful PT' },
+        name: { fr: 'Horaire avant le premier TP utile', en: 'Shift before first useful PT', de: 'Schicht vor dem ersten passenden ÖV', it: 'Turno prima del primo TP utile' },
         who: { field: 'shiftGapMin', op: 'gt', value: 0 },
         rankedBy: [{ field: 'shiftGapMin', dir: 'desc' }, { field: 'seniorityYears', dir: 'desc' }],
         poolIds: ['lhq-garage-yearly'],
@@ -535,7 +563,7 @@ function companyFile(): CompanyFile {
       // Cyprien 10 Dec: no carpool tier: carpool permits are granted as crews form (first come), not in the yearly round.
       {
         id: 't4-no-pt',
-        name: { fr: 'Pas de vraie alternative TP', en: 'No real PT alternative' },
+        name: { fr: 'Pas de vraie alternative TP', en: 'No real PT alternative', de: 'Keine echte ÖV-Alternative', it: 'Nessuna vera alternativa TP' },
         who: { any: [{ field: 'ptCarRatio', op: 'gte', value: 2 }, { field: 'ptMin', op: 'gt', value: 60 }] },
         rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }, { field: 'seniorityYears', dir: 'desc' }],
         poolIds: ['lhq-garage-yearly'],
@@ -545,7 +573,7 @@ function companyFile(): CompanyFile {
       },
       {
         id: 't5-dependants',
-        name: { fr: 'TP faibles avec enfants', en: 'Weak PT with dependants' },
+        name: { fr: 'TP faibles avec enfants', en: 'Weak PT with dependants', de: 'Schwacher ÖV mit Kindern', it: 'TP deboli con figli a carico' },
         who: { all: [{ field: 'ptCarRatio', op: 'between', value: [1.5, 2] }, { field: 'dependants', op: 'gt', value: 0 }] },
         rankedBy: [{ field: 'ptMin', dir: 'desc' }],
         poolIds: ['lhq-garage-yearly'],
@@ -585,12 +613,12 @@ function companyFile(): CompanyFile {
   };
   const daily: RoundPolicy = {
     id: 'policy-daily',
-    name: { fr: 'Tour quotidien', en: 'Daily round' },
+    name: { fr: 'Tour quotidien', en: 'Daily round', de: 'Tagesrunde', it: 'Turno giornaliero' },
     tiers: [
-      { id: 'd1-reduced', name: { fr: 'Mobilité réduite', en: 'Reduced mobility' }, who: { field: 'reducedMobility', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier', grantAll: true },
-      { id: 'd3-carpool', name: { fr: 'Covoiturage', en: 'Carpool' }, who: { field: 'carpoolConfirmed', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier' },
-      { id: 'd4-shift', name: { fr: 'Personnel en horaires', en: 'Shift staff' }, who: { field: 'shiftWork', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier' },
-      { id: 'd5-others', name: { fr: 'Les autres', en: 'Everyone else' }, who: { all: [] }, rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'waitlist' },
+      { id: 'd1-reduced', name: { fr: 'Mobilité réduite', en: 'Reduced mobility', de: 'Eingeschränkte Mobilität', it: 'Mobilità ridotta' }, who: { field: 'reducedMobility', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier', grantAll: true },
+      { id: 'd3-carpool', name: { fr: 'Covoiturage', en: 'Carpool', de: 'Fahrgemeinschaft', it: 'Car pooling' }, who: { field: 'carpoolConfirmed', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier' },
+      { id: 'd4-shift', name: { fr: 'Personnel en horaires', en: 'Shift staff', de: 'Schichtpersonal', it: 'Personale a turni' }, who: { field: 'shiftWork', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier' },
+      { id: 'd5-others', name: { fr: 'Les autres', en: 'Everyone else', de: 'Alle anderen', it: 'Tutti gli altri' }, who: { all: [] }, rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'waitlist' },
     ],
     waitlistRankedBy: [{ field: 'requestedAt', dir: 'asc' }],
     renewalTier: false,
@@ -608,7 +636,7 @@ function companyFile(): CompanyFile {
   const renensPolicy: RoundPolicy = {
     ...policy,
     id: 'policy-yearly-renens',
-    name: { fr: 'Paliers annuels, Renens', en: 'Yearly tiers, Renens' },
+    name: { fr: 'Paliers annuels, Renens', en: 'Yearly tiers, Renens', de: 'Jahresstufen, Renens', it: 'Livelli annuali, Renens' },
     tiers: policy.tiers.map((t) => ({ ...t, poolIds: [...new Set(t.poolIds.map((id) => renensPool[id] ?? id))], ...(t.cap?.crews ? { cap: { crews: 5 } } : {}) })),
     lotterySeed: 2127,
   };
@@ -664,10 +692,10 @@ function companyFile(): CompanyFile {
     exclusivityGroups: [
       {
         id: permitGroup,
-        name: { fr: 'Avantage mobilité principal', en: 'Main commute benefit' },
+        name: { fr: 'Avantage mobilité principal', en: 'Main commute benefit', de: 'Hauptangebot Arbeitsweg', it: 'Offerta principale per il tragitto' },
         rule: 'oneOf',
         offerIds: ['yearly-permit-lhq', 'yearly-permit-renens', 'carpool', 'pt-subsidy'],
-        exception: { fr: `Le parking occasionnel reste ouvert, ${PT_HOLDER_DAYS} jours par mois.`, en: `Occasional parking stays open, up to ${PT_HOLDER_DAYS} days a month.` },
+        exception: { fr: `Le parking occasionnel reste ouvert, ${PT_HOLDER_DAYS} jours par mois.`, en: `Occasional parking stays open, up to ${PT_HOLDER_DAYS} days a month.`, de: `Gelegentliches Parkieren bleibt offen, bis ${PT_HOLDER_DAYS} Tage pro Monat.`, it: `Il parcheggio occasionale resta aperto, fino a ${PT_HOLDER_DAYS} giorni al mese.` },
       },
     ],
     roundPolicies: [policy, daily, renensPolicy],
@@ -1379,6 +1407,69 @@ function dailyName(date: string, carPark?: string): Localized {
   };
 }
 
+/**
+ * B8 (AG7): the address-correction stories, on people who are not personas (data/demo/README.md).
+ * - Valérie Girard (E-0408, Rue de la Broye 3, 1530 Payerne): the HR file's geocoder put her pin in
+ *   Yverdon (a street of the same name, 17 km from Payerne). She moved the pin and wrote why; the
+ *   correction waits for the desk because the pin is far from where the register would put it.
+ * - Anna Meier (E-0059, Préverenges): only a post box on file (town-only match); the desk asked her
+ *   for her street and number on 7 Dec, open until 14 Dec.
+ * - Manon Monod (E-0312): HR's file said "Rue du Lacc 103"; the desk corrected it to Rue du Lac 103
+ *   on 3 Dec. Kept as the past correction (export, person history).
+ * Homes over the recorded employees.json go in `homes` (the API and mock apply them).
+ */
+function addressStories(people: People, at: (date: string, time?: string) => string): Pick<SeedFile, 'homes' | 'addressChanges' | 'addressAsks'> {
+  const byId = new Map(people.employees.map((e) => [e.id, e]));
+  const homes: NonNullable<SeedFile['homes']> = {};
+  const addressChanges: NonNullable<SeedFile['addressChanges']> = [];
+  const addressAsks: NonNullable<SeedFile['addressAsks']> = [];
+  const valerie = byId.get('E-0408');
+  if (valerie?.home.location && valerie.home.town.startsWith('Payerne')) {
+    const real = structuredClone(valerie.home);
+    const wrong = { ...real, location: { lat: 46.77852, lon: 6.64115 }, quality: 'street' as const, geocoder: 'motis' as const, farFromTownKm: 17, doubts: ['farFromTown' as const] };
+    homes[valerie.id] = wrong;
+    addressChanges.push({
+      id: 'AC-B8-PIN',
+      employeeId: valerie.id,
+      createdAt: at('2026-12-08', '19:15'),
+      current: wrong,
+      requested: { ...real, geocoder: 'employee' },
+      effectiveOn: '2026-12-08',
+      status: 'pending',
+      kind: 'correction',
+      origin: 'employee',
+      needsDesk: ['pinMoved'],
+      note: `La carte me place à Yverdon. J’habite à Payerne, ${real.address}.`,
+    });
+  }
+  const anna = byId.get('E-0059');
+  if (anna && anna.home.quality === 'locality') {
+    addressAsks.push({ id: 'AA-B8-POSTBOX', employeeId: anna.id, createdAt: at('2026-12-07', '10:20'), by: 'desk-mobility', text: 'Votre adresse est une case postale : indiquez la rue et le numéro de votre domicile.', dueOn: '2026-12-14', status: 'open' });
+  }
+  const manon = byId.get('E-0312');
+  if (manon?.home.location && manon.home.address.startsWith('Rue du Lac ')) {
+    const real = structuredClone(manon.home);
+    const typo = { address: real.address.replace('Rue du Lac ', 'Rue du Lacc '), postcode: real.postcode, town: real.town, location: { lat: 46.50785, lon: 6.62689 }, quality: 'street' as const, geocoder: 'motis' as const };
+    const fixed = { ...real, geocoder: 'desk' as const, confirmed: { by: 'desk' as const, at: at('2026-12-03', '14:05'), userId: 'desk-mobility' } };
+    homes[manon.id] = fixed;
+    addressChanges.push({
+      id: 'AC-B8-TYPO',
+      employeeId: manon.id,
+      createdAt: at('2026-12-03', '14:05'),
+      current: typo,
+      requested: fixed,
+      effectiveOn: '2026-12-03',
+      status: 'approved',
+      kind: 'correction',
+      origin: 'desk',
+      decidedAt: at('2026-12-03', '14:05'),
+      decidedBy: 'desk-mobility',
+      appliedOn: '2026-12-03',
+    });
+  }
+  return { homes, addressChanges, addressAsks };
+}
+
 function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile, seed: number, leavers?: EmploymentFile): SeedFile {
   const rnd = mulberry32(seed + 1);
   const byId = new Map(people.employees.map((e) => [e.id, e]));
@@ -1488,7 +1579,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     id: 'round-yearly-2027-lhq',
     kind: 'yearly',
     offerId: 'yearly-permit-lhq',
-    name: { fr: 'Abonnements annuels 2027, Lausanne HQ', en: 'Yearly permits 2027, Lausanne HQ' },
+    name: { fr: 'Abonnements annuels 2027, Lausanne HQ', en: 'Yearly permits 2027, Lausanne HQ', de: 'Jahresbewilligungen 2027, Lausanne HQ', it: 'Permessi annuali 2027, Lausanne HQ' },
     carParkIds: ['lhq-garage'],
     siteId: 'lausanne-hq',
     opensAt: at('2026-10-01', '00:00'),
@@ -1639,14 +1730,15 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   const camilleRec = rec.get(P.earlyShift);
   {
     const createdAt = at('2025-10-14', '08:50');
-    const sentence = { fr: 'Le tour a eu lieu : vous êtes numéro 4 sur la liste d’attente.', en: 'The round has run: you are number 4 on the waitlist.' };
+    const sentence = { fr: 'Le tour a eu lieu : vous êtes numéro 4 sur la liste d’attente.', en: 'The round has run: you are number 4 on the waitlist.', de: 'Die Runde ist gelaufen: Sie sind Nummer 4 auf der Warteliste.', it: 'Il turno ha avuto luogo: lei è il numero 4 in lista d’attesa.' };
     const r = req({ employeeId: camilleEmp.id, offerId: 'yearly-permit-lhq', status: 'needsCheck', createdAt, period: { from: '2026-01-01', to: '2026-12-31' }, carParkId: 'lhq-garage', roundId: 'round-yearly-2026-lhq', declared: camilleEmp.declared, plate: camilleEmp.declared.plates?.[0] ?? 'VD 123 456', inbox: ['appeal'], dueOn: '2026-12-11' });
     r.placement = { employeeId: camilleEmp.id, requestId: r.id, tierId: null, rank: 4, key: camilleRec?.ptCarRatio ?? 0, granted: false, carParkId: 'lhq-garage', sentence };
     r.decision = { at: at('2025-11-16', '09:00'), by: 'system', outcome: 'waitlisted', sentence };
     const first = camilleRec?.firstPtArrival ?? '06:36';
     r.appeal = {
       at: at('2026-12-02', '18:40'),
-      text: `Since 1 November I work the early shift: it starts at 06:00 and I must be in the changing room by 05:45. The first public transport from Chapelle-sur-Moudon only reaches the site at ${first}, so I drive every day and pay for occasional days.`,
+      // B8 (Y12): Camille writes in French, her language.
+      text: `Depuis le 1er novembre, je travaille en équipe du matin : je commence à 06:00 et je dois être au vestiaire à 05:45. Le premier transport public depuis Chapelle-sur-Moudon arrive sur le site à ${first} seulement, donc je viens en voiture tous les jours et je paie des jours occasionnels.`,
       proofs: [{ id: 'P-1', kind: 'shiftSchedule', fileName: 'planning_equipe_matin.pdf', uploadedAt: at('2026-12-02', '18:40') }],
     };
     r.proofs = [...r.appeal.proofs];
@@ -1672,7 +1764,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   for (const e of spot) {
     const prev = grants.find((g) => g.employeeId === e.id && g.offerId === 'pt-subsidy')!;
     const q = req({ employeeId: e.id, offerId: 'pt-subsidy', status: 'granted', createdAt: at('2026-12-06'), period: { from: '2027-01-01', to: '2027-12-31' }, proofs: [{ id: `P-${e.id}`, kind: 'ptReceipt', fileName: 'abonnement_2027.pdf', uploadedAt: at('2026-12-06') }], inbox: ['spotCheck'], dueOn: '2026-12-15' });
-    q.decision = { at: q.createdAt, by: 'system', outcome: 'granted', sentence: { fr: `Accordé : CHF ${prev.subsidyChf} par an pour votre abonnement.`, en: `Granted: CHF ${prev.subsidyChf} a year towards your pass.` } };
+    q.decision = { at: q.createdAt, by: 'system', outcome: 'granted', sentence: { fr: `Accordé : CHF ${prev.subsidyChf} par an pour votre abonnement.`, en: `Granted: CHF ${prev.subsidyChf} a year towards your pass.`, de: `Bewilligt: CHF ${prev.subsidyChf} pro Jahr an Ihr Abo.`, it: `Concesso: CHF ${prev.subsidyChf} all’anno per il suo abbonamento.` } };
     grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'pt-subsidy', kind: 'subsidy', from: '2027-01-01', to: '2027-12-31', subsidyChf: prev.subsidyChf! });
   }
   // Ties at the cut-off, as the engine flagged them (none when the boundary pair differs).
@@ -1694,7 +1786,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     const plate = car?.plate ?? request.plate;
     // The 2026 request was the carpool permit, asked with the crew.
     Object.assign(request, { offerId: carpoolOffer.id, crewId, createdAt: created, period: { from: story.from, to: '2026-12-31' }, ...(plate ? { plate } : {}) });
-    request.decision = { at: at(story.from, '00:00'), by: 'system', outcome: 'granted', sentence: { fr: 'Accordé : votre équipage de covoiturage a sa place au garage.', en: 'Granted: your carpool crew has its space in the garage.' } };
+    request.decision = { at: at(story.from, '00:00'), by: 'system', outcome: 'granted', sentence: { fr: 'Accordé : votre équipage de covoiturage a sa place au garage.', en: 'Granted: your carpool crew has its space in the garage.', de: 'Bewilligt: Ihre Fahrgemeinschaft hat ihren Platz in der Garage.', it: 'Concesso: il suo equipaggio di car pooling ha il suo posto nel garage.' } };
     const crew: CarpoolCrew = {
       id: crewId,
       driverId,
@@ -1729,7 +1821,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     if (made.status !== 'active') return;
     const renewedAt = at(`2026-11-${pad(3 + i * 4)}`, '18:40');
     const q = req({ id: `R-${crewId}-2027`, employeeId: driverId, offerId: carpoolOffer.id, status: 'granted', createdAt: renewedAt, period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', crewId, ...(plate ? { plate } : {}) });
-    q.decision = { at: renewedAt, by: 'system', outcome: 'granted', sentence: { fr: 'Accordé : votre équipage garde sa place de covoiturage en 2027.', en: 'Granted: your crew keeps its carpool space in 2027.' } };
+    q.decision = { at: renewedAt, by: 'system', outcome: 'granted', sentence: { fr: 'Accordé : votre équipage garde sa place de covoiturage en 2027.', en: 'Granted: your crew keeps its carpool space in 2027.', de: 'Bewilligt: Ihre Fahrgemeinschaft behält ihren Platz 2027.', it: 'Concesso: il suo equipaggio mantiene il posto car pooling nel 2027.' } };
     const riding = made.passengers.filter((p) => p.state === 'confirmed').map((p) => ({ ...p, joinedOn: '2027-01-01' }));
     const next = crewGrants({ id: `G-${q.id}`, requestId: q.id, employeeId: driverId, offerId: carpoolOffer.id, kind: 'carpoolPermit', from: '2027-01-01', to: '2027-12-31', carParkId: 'lhq-garage', poolId: 'lhq-garage-carpool', priceChf: carpoolOffer.price!.chf }, { ...made, passengers: riding }, { grants, groups: company.exclusivityGroups });
     grants.push(...next.grants);
@@ -1764,7 +1856,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       const persona = byId.get(g.employeeId)!.persona;
       const releasesToday = persona === 'badPt' ? date === '2026-12-09' || date === '2026-12-17' : persona ? false : hash01(`${g.id}${date}`) < 0.07;
       if (!releasesToday) continue;
-      const r: Release = { id: `L-${pad(++lN, 5)}`, grantId: g.id, employeeId: g.employeeId, carParkId: g.carParkId!, date, part: 'full', createdAt: at(date === '2026-12-09' ? '2026-12-08' : date, '18:00') };
+      const r: Release = { id: `L-${pad(++lN, 5)}`, grantId: g.id, employeeId: g.employeeId, carParkId: g.carParkId!, date, part: 'full', createdAt: at(date === '2026-12-09' ? '2026-12-08' : date > TODAY ? prevWorkingDay(TODAY) : date, '18:00') };
       releases.push(r);
       rel.push(r);
     }
@@ -1822,9 +1914,15 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
         pastDaily.push({ ...dayRound, status: 'published', publishedAt: runsAt });
       }
     }
+    // B8 (Y12): visitors have a name, most a plate and an arrival time, as hosts type them. Booked a
+    // few days ahead, never after the demo day (a visit next week was booked by today at the latest).
     for (let i = 0; i < 12; i++) {
       const host = people.employees[(i * 31 + date.charCodeAt(9)) % people.employees.length]!;
-      bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: host.id, visitor: `Visitor ${i + 1}`, carParkId: host.siteId === 'renens' ? 'renens-lot' : 'lhq-garage', poolId: host.siteId === 'renens' ? 'renens-lot-visitor' : 'lhq-garage-visitor', date, part: 'full', status: 'granted', createdAt: at(addDay(date, -3), '08:00') });
+      const k = (i * 7 + Number(date.slice(8, 10)) * 5) % VISITORS.length;
+      const v = VISITORS[k]!;
+      const booked = addDay(date, -3 - (i % 4)) < TODAY ? addDay(date, -3 - (i % 4)) : addDay(TODAY, -(i % 3));
+      const arrival = VISITOR_TIMES[(i + k) % VISITOR_TIMES.length]!;
+      bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: host.id, visitor: v.name, ...(v.plate ? { plate: v.plate } : {}), ...(i % 5 === 3 ? {} : { arrival }), carParkId: host.siteId === 'renens' ? 'renens-lot' : 'lhq-garage', poolId: host.siteId === 'renens' ? 'renens-lot-visitor' : 'lhq-garage-visitor', date, part: 'full', status: 'granted', createdAt: at(booked, `${pad(8 + (i % 9))}:${pad((i * 17) % 60)}`) });
     }
   }
   // T6: Renens shift workers book their shift slot (8 and 9 Dec). On each day a night-shift booking
@@ -1863,7 +1961,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     id: `round-daily-${tomorrow}`,
     kind: 'daily',
     offerId: 'occasional',
-    name: { fr: 'Tour quotidien, jeudi 10 décembre', en: 'Daily round, Thu 10 Dec' },
+    name: { fr: 'Tour quotidien, jeudi 10 décembre', en: 'Daily round, Thu 10 Dec', de: 'Tagesrunde, Do 10. Dez.', it: 'Turno giornaliero, gio 10 dic' },
     carParkIds: ['lhq-garage'],
     siteId: 'lausanne-hq',
     opensAt: at('2026-12-01', '00:00'),
@@ -1902,7 +2000,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     ask(daniel, [tomorrow], at('2026-12-08', '16:30'), 'full', { roundId: daily.id });
     const over = workingDays(addDay(tomorrow), '2026-12-31').slice(0, 2);
     const q = ask(daniel, over, at('2026-12-08', '16:31'), 'full', { status: 'needsCheck', inbox: ['quota'], dueOn: over[0]! });
-    q.decision = { at: q.createdAt, by: 'system', outcome: 'needsCheck', sentence: { fr: 'Au-delà de vos 8 jours ce mois : le bureau de la mobilité décide.', en: 'Over your 8 days this month: the mobility desk decides.' } };
+    q.decision = { at: q.createdAt, by: 'system', outcome: 'needsCheck', sentence: { fr: 'Au-delà de vos 8 jours ce mois : le bureau de la mobilité décide.', en: 'Over your 8 days this month: the mobility desk decides.', de: 'Über Ihren 8 Tagen in diesem Monat: Das Mobilitätsbüro entscheidet.', it: 'Oltre i suoi 8 giorni di questo mese: decide l’ufficio mobilità.' } };
   }
 
   // Renens: its own daily round for tomorrow (one per car park, as the API makes them), with
@@ -2015,7 +2113,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       at: at(TODAY, '08:47'),
       by: 'desk-mobility',
       loggedAt: at(TODAY, '08:52'),
-      summary: 'Knee surgery on Mon 14 Dec. Cannot take the train for 6 weeks. Asks for a space near the entrance. Doctor\'s note attached.',
+      // B8 (Y12): the desk writes its notes in French, the company's working language.
+      summary: 'Opération du genou le lun 14 déc. Ne peut pas prendre le train pendant 6 semaines. Demande une place près de l’entrée. Certificat médical joint.',
       files: [{ id: 'C-0001-F1', kind: 'medicalCertificate', fileName: 'certificat_medical.pdf', uploadedAt: at(TODAY, '08:52'), documentDate: '2026-12-08', coversPeriod: { from: '2026-12-14', to: '2027-01-22' } }],
     });
   if (camille)
@@ -2027,7 +2126,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       at: at(TODAY, '09:12'),
       by: 'desk-mobility',
       loggedAt: at(TODAY, '09:15'),
-      summary: 'Asked where she stands for 2027. Told: results after publishing, appeal answered by Friday.',
+      summary: 'Demande où elle en est pour 2027. Réponse : résultats après la publication, réponse au recours d’ici vendredi.',
       requestIds: requests.filter((r) => r.employeeId === camille.id && r.appeal).map((r) => r.id).slice(0, 1),
     });
   if (daniel)
@@ -2039,7 +2138,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       at: at('2026-12-08', '16:40'),
       by: 'desk-mobility',
       loggedAt: at('2026-12-08', '16:44'),
-      summary: 'Needs two more days in December (site audit). Told him the desk decides his quota request; call him back once it is done.',
+      summary: 'A besoin de deux jours de plus en décembre (audit sur site). Le bureau décide sa demande de quota ; le rappeler une fois fait.',
       followUp: { on: TODAY },
     });
 
@@ -2051,7 +2150,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     id: 'round-yearly-2027-renens',
     kind: 'yearly',
     offerId: renensOffer.id,
-    name: { fr: 'Abonnements annuels 2027, Renens', en: 'Yearly permits 2027, Renens' },
+    name: { fr: 'Abonnements annuels 2027, Renens', en: 'Yearly permits 2027, Renens', de: 'Jahresbewilligungen 2027, Renens', it: 'Permessi annuali 2027, Renens' },
     carParkIds: renensOffer.carParkIds,
     siteId: 'renens',
     opensAt: round.opensAt,
@@ -2142,7 +2241,9 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     },
   ];
 
-  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, renensRound, ...pastDaily, daily, renensDaily], bookings, releases, survey, crews, closures, contacts, payrollMonths, notifications, outbox };
+  const ag7 = addressStories(people, at);
+
+  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, renensRound, ...pastDaily, daily, renensDaily], bookings, releases, survey, crews, closures, contacts, payrollMonths, notifications, outbox, ...ag7 };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -26,6 +26,7 @@ import type {
   Chf,
   ClaimKind,
   ClaimStatus,
+  ClaimTitle,
   ClaimStop,
   CompanyConfig,
   DamageReport,
@@ -180,12 +181,36 @@ export function kmOfTrip(t: BusinessTrip): number | null {
 /** A pool car of the trip's site was free when it was searched (own car then needs the desk's yes). */
 const poolCarWasFree = (t: BusinessTrip) => t.approval !== 'approved' && t.options.some((o) => o.mode === 'fleetCar' && (o.free ?? 0) > 0);
 
-const toWord = (t: BusinessTrip) => (t.returnAt !== null ? ' and back' : '');
-function describe(t: BusinessTrip, kind: ClaimKind, km?: number | null): string {
+/** The title parts of a claim the person gave no words for (B8: each screen says them in its language). */
+function titleOf(t: BusinessTrip, kind: ClaimKind, km?: number | null): ClaimTitle {
   const to = t.to.label.split(',').slice(-1)[0]!.trim() || t.to.label;
-  if (kind === 'kmAllowance') return `Own car ${t.from.label} → ${to}${km ? `, ${km} km` : ''}`;
-  if (kind === 'parking') return `Parking, ${to}`;
-  return `Train ${t.from.label.replace(' HQ', '')} → ${to}${toWord(t)}`;
+  if (kind === 'kmAllowance') return { kind: 'car', from: t.from.label, to, ...(km ? { km } : {}) };
+  if (kind === 'parking') return { kind: 'parking', to };
+  return { kind: 'train', from: t.from.label.replace(' HQ', ''), to, ...(t.returnAt !== null ? { back: true } : {}) };
+}
+
+const TITLE_WORDS: Record<Lang, { train: string; car: string; parking: string; back: string }> = {
+  fr: { train: 'Train', car: 'Voiture privée', parking: 'Parking', back: ' et retour' },
+  en: { train: 'Train', car: 'Own car', parking: 'Parking', back: ' and back' },
+  de: { train: 'Zug', car: 'Privatauto', parking: 'Parkieren', back: ' und zurück' },
+  it: { train: 'Treno', car: 'Auto privata', parking: 'Parcheggio', back: ' e ritorno' },
+};
+
+/**
+ * B8 (Y12): a claim's title in a language: the tool's own title in words of that language, else
+ * what the person wrote ("Train Lausanne → Fribourg and back", "Zug Lausanne → Fribourg und zurück").
+ */
+export function claimTitle(c: Pick<ExpenseClaim, 'description' | 'title'>, lang: Lang): string {
+  const x = c.title;
+  if (!x) return c.description;
+  const w = TITLE_WORDS[lang] ?? TITLE_WORDS.fr;
+  if (x.kind === 'parking') return `${w.parking}, ${x.to}`;
+  if (x.kind === 'car') return `${w.car} ${x.from ?? ''} → ${x.to}${x.km ? `, ${x.km} km` : ''}`;
+  return `${w.train} ${x.from ?? ''} → ${x.to}${x.back ? w.back : ''}`;
+}
+
+function describe(t: BusinessTrip, kind: ClaimKind, km?: number | null): string {
+  return claimTitle({ description: '', title: titleOf(t, kind, km) }, 'en');
 }
 
 /** The status line of one of my claims ("Paid, Dec salary", "Waiting for the desk", "Covered by pass"). */
@@ -235,10 +260,10 @@ function approvedBody(c: ExpenseClaim, chf: number, month: IsoMonth, note: strin
   const claimed = chfText(c.claimedChf);
   const m = (lang: Lang) => fmtMonth(month, lang);
   const head: Record<Lang, string> = {
-    fr: `${c.description} : ${amount}, versé avec le salaire de ${m('fr')}.`,
-    en: `${c.description}: ${amount}, paid with the ${m('en')} salary.`,
-    de: `${c.description}: ${amount}, ausbezahlt mit dem Lohn ${m('de')}.`,
-    it: `${c.description}: ${amount}, pagato con lo stipendio di ${m('it')}.`,
+    fr: `${claimTitle(c, 'fr')} : ${amount}, versé avec le salaire de ${m('fr')}.`,
+    en: `${claimTitle(c, 'en')}: ${amount}, paid with the ${m('en')} salary.`,
+    de: `${claimTitle(c, 'de')}: ${amount}, ausbezahlt mit dem Lohn ${m('de')}.`,
+    it: `${claimTitle(c, 'it')}: ${amount}, pagato con lo stipendio di ${m('it')}.`,
   };
   if (chf >= c.claimedChf) return head;
   const paths = action === 'refundReference' || (c.referenceChf !== undefined && Math.abs(c.referenceChf - chf) < 0.005);
@@ -379,14 +404,14 @@ export function claimOps(s: ClaimStore) {
       if (!note) throw new ClaimError(400, 'badRequest', 'Write the question');
       const out: ExpenseClaim = { ...c, questions: [...(c.questions ?? []), { by, at, note }] };
       s.putClaim(out);
-      s.notify({ employeeId: c.employeeId, claimId: c.id, kind: 'travel', title: L('Question sur votre demande de remboursement', 'A question about your travel claim', 'Eine Frage zu Ihrem Spesenantrag', 'Una domanda sulla sua richiesta di rimborso'), body: L(`${c.description} : ${note}`, `${c.description}: ${note}`, `${c.description}: ${note}`, `${c.description}: ${note}`), action: { kind: 'claim', label: L('Voir mes remboursements', 'See my claims', 'Meine Spesen ansehen', 'Vedi i miei rimborsi') } });
+      s.notify({ employeeId: c.employeeId, claimId: c.id, kind: 'travel', title: L('Question sur votre demande de remboursement', 'A question about your travel claim', 'Eine Frage zu Ihrem Spesenantrag', 'Una domanda sulla sua richiesta di rimborso'), body: L(`${claimTitle(c, 'fr')} : ${note}`, `${claimTitle(c, 'en')}: ${note}`, `${claimTitle(c, 'de')}: ${note}`, `${claimTitle(c, 'it')}: ${note}`), action: { kind: 'claim', label: L('Voir mes remboursements', 'See my claims', 'Meine Spesen ansehen', 'Vedi i miei rimborsi') } });
       return out;
     }
     if (b.action === 'refuse') {
       if (!note) throw new ClaimError(400, 'badRequest', 'Say why it is refused');
       const out: ExpenseClaim = { ...c, status: 'refused', decision: { by, at, action: 'refuse', note } };
       s.putClaim(out);
-      s.notify({ employeeId: c.employeeId, claimId: c.id, kind: 'travel', title: L('Remboursement refusé', 'Travel claim refused', 'Spesenantrag abgelehnt', 'Rimborso rifiutato'), body: L(`${c.description} : ${note}`, `${c.description}: ${note}`, `${c.description}: ${note}`, `${c.description}: ${note}`), action: { kind: 'claim', label: L('Voir mes remboursements', 'See my claims', 'Meine Spesen ansehen', 'Vedi i miei rimborsi') } });
+      s.notify({ employeeId: c.employeeId, claimId: c.id, kind: 'travel', title: L('Remboursement refusé', 'Travel claim refused', 'Spesenantrag abgelehnt', 'Rimborso rifiutato'), body: L(`${claimTitle(c, 'fr')} : ${note}`, `${claimTitle(c, 'en')}: ${note}`, `${claimTitle(c, 'de')}: ${note}`, `${claimTitle(c, 'it')}: ${note}`), action: { kind: 'claim', label: L('Voir mes remboursements', 'See my claims', 'Meine Spesen ansehen', 'Vedi i miei rimborsi') } });
       return out;
     }
     let chf: Chf;
@@ -611,6 +636,7 @@ export function claimOps(s: ClaimStore) {
       let laterTicket = false;
       let date: IsoDate;
       let description: string;
+      let title: ClaimTitle | undefined;
       if (b.tripId) {
         trip = tripById(b.tripId);
         if (!trip || trip.employeeId !== employeeId) throw new ClaimError(404, 'notFound', `No trip ${b.tripId} of yours`);
@@ -639,7 +665,11 @@ export function claimOps(s: ClaimStore) {
             referenceChf = kmAllowance(k, p);
           } else if (typeof b.km === 'number' && b.km > 0) km = Math.round(b.km);
         }
-        description = typeof b.description === 'string' && b.description.trim() ? b.description.trim().slice(0, 200) : describe(trip, b.kind, km);
+        if (typeof b.description === 'string' && b.description.trim()) description = b.description.trim().slice(0, 200);
+        else {
+          title = titleOf(trip, b.kind, km);
+          description = describe(trip, b.kind, km);
+        }
       } else {
         if (typeof b.date !== 'string' || !ISO_DAY.test(b.date)) throw new ClaimError(400, 'badRequest', 'date is YYYY-MM-DD (or give the tripId)');
         if (b.date > s.today()) throw new ClaimError(409, 'notYet', 'Claim a trip once it is done');
@@ -688,6 +718,7 @@ export function claimOps(s: ClaimStore) {
         kind: b.kind,
         date,
         description,
+        ...(title ? { title } : {}),
         claimedChf,
         ...(b.receipt ? { receipt: b.receipt } : {}),
         ...(km !== undefined ? { km } : {}),

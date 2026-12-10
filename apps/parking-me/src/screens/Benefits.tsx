@@ -48,7 +48,8 @@ export function BenefitsScreen() {
           value={view}
           stretch={!wide}
           items={[
-            { id: 'mine', label: t('m.ben.mine'), href: to.mine() },
+            // B8 (Y9): on a computer the page is already called My grants: the tab says Current.
+            { id: 'mine', label: wide ? t('m.b8.current') : t('m.ben.mine'), href: to.mine() },
             ...(wide ? [] : [{ id: 'ask', label: t('m.ben.ask'), href: to.offers() }]),
             { id: 'requests', label: t('m.ben.requests'), href: to.requests(), badge: waiting },
             { id: 'payments', label: t('m.ben.payments'), href: to.payments() },
@@ -125,7 +126,8 @@ function MineCard({ r, offer, co, today }: { r: MineRow; offer?: Offer; co: Comp
       {facts.length ? <span>{facts.join(' · ')}</span> : null}
       <span className="pd-k">
         {[
-          r.when === 'coming' ? t('m.ben.period', { from: fmtDay(g.from, lang, long), to: fmtDay(r.lastDay, lang, long) }) : t('m.ben.until', { date: fmtDay(r.lastDay, lang, long) }),
+          // B8 (B6 review): temporary medical parking says its dates, From and Until.
+          r.when === 'coming' || (offer && isTemporaryOffer(offer)) ? t('m.ben.period', { from: fmtDay(g.from, lang, long), to: fmtDay(r.lastDay, lang, long) }) : t('m.ben.until', { date: fmtDay(r.lastDay, lang, long) }),
           p.chf !== undefined && p.chf > 0 ? price(p.chf) : null,
           g.subsidyChf && !(g as MyGrant).pay ? t('m.ben.subsidy', { chf: formatChf(g.subsidyChf, lang) }) : null,
         ]
@@ -137,7 +139,7 @@ function MineCard({ r, offer, co, today }: { r: MineRow; offer?: Offer; co: Comp
       {p.next ? <span className="me-req-reason">{t('m.ben.priceFrom', { date: fmtDay(p.next.from, lang, long), price: price(p.next.chf) })}</span> : null}
       <GrantTerms g={g} today={today} />
       <div className="me-row">
-        {PERMITS.includes(g.kind) && g.crewRole !== 'passenger' && r.when === 'now' ? (
+        {PERMITS.includes(g.kind) && g.crewRole !== 'passenger' && r.when === 'now' && !(offer && isTemporaryOffer(offer)) ? (
           <a className="pd-btn" href={to.days('release')}>
             {t('m.ben.releaseDays')}
           </a>

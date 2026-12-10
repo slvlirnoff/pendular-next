@@ -170,7 +170,7 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
   // A selected day does what its state allows: release my space, take a release back, book, cancel a booking.
   const sets = groupSelection(sel, byDate, mode, away);
   // B3 (Y6): released days counted by their slot's weight: "4 days and 1 half day".
-  const releasedNow = [...c.days.filter((d) => d.mine.state === 'released' && !sets.undo.includes(d.date)).map(weightOfDay), ...sets.release.map(() => relSlotWeight)];
+  const releasedNow = [...c.days.filter((d) => d.mine.state === 'released' && !sets.undo.includes(d.date)).map((d) => ({ weight: weightOfDay(d), ...(d.mine.slotId ? { slotId: d.mine.slotId } : {}) })), ...sets.release.map(() => ({ weight: relSlotWeight, ...(relSlot ? { slotId: relSlot.id } : {}) }))];
   // A cancelled booking frees its day of the quota for a new one in the same save.
   // T6: a slot counts its weight against the quota (a half day 0.5).
   // B3 (Y6): each day counts its slot's weight; a day asked for the round counts too (the API's quota does), so cancelling it frees it.
@@ -336,7 +336,9 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
       <section className="pd-card me-stack">
         <b>
           {mode === 'release'
-            ? counted.halves
+            ? counted.slots.length
+              ? t('m.b8.releasedParts', { parts: [counted.days ? t('m.b8.partDays', { n: counted.days }) : '', counted.halves ? t('m.b8.partHalves', { n: counted.halves }) : '', ...counted.slots.map((x) => t('m.b8.partSlot', { n: x.n, slot: slotName(x.slotId) }))].filter(Boolean).join(', '), month: fmtMonth(c.month, lang) })
+              : counted.halves
               ? t('m.b3.releasedHalves', { n: counted.days, h: counted.halves, month: fmtMonth(c.month, lang) })
               : t(counted.days === 1 ? 'm.book.releasedCount1' : 'm.book.releasedCount', { n: counted.days, month: fmtMonth(c.month, lang) })
             : sets.book.length

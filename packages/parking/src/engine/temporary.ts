@@ -4,7 +4,7 @@
  * certificate covers those dates; the grant ends on Until, with a reminder five days before and an
  * "extend" ask (a new request for the days after, `ParkingRequest.extendsGrantId`).
  */
-import type { Grant, IsoDate, IsoDateTime, Lang, Offer, ParkingRequest, Proof } from '../types.js';
+import type { Grant, IsoDate, IsoDateTime, Lang, Offer, ParkingRequest, Proof, SpacePool } from '../types.js';
 import { addDays, daysBetween } from './dates.js';
 import { L, each } from './text.js';
 import { fmtDate } from '../format.js';
@@ -86,6 +86,21 @@ export function extensionProblem(g: Pick<Grant, 'employeeId' | 'offerId' | 'ende
   if (g.offerId !== offerId) return 'The extension is for the same offer as the grant';
   if (g.endedOn && g.endedOn < g.to) return 'This grant has ended';
   if (g.to < addDays(today, -1)) return 'This grant has ended';
+  return null;
+}
+
+/**
+ * B8 (B6 review): the first day after the old Until on which the grant's pool has no space left for
+ * it (the other permits held that day fill it), or null when the space stays free to the new Until.
+ */
+export function extensionClash(g: Pick<Grant, 'id' | 'poolId' | 'to' | 'endedOn'>, until: IsoDate, grants: readonly Grant[], pools: readonly Pick<SpacePool, 'id' | 'spaces'>[]): IsoDate | null {
+  const pool = g.poolId ? pools.find((p) => p.id === g.poolId) : undefined;
+  if (!pool) return null;
+  const others = grants.filter((x) => x.id !== g.id && x.poolId === pool.id && (x.kind === 'permit' || x.kind === 'carpoolPermit'));
+  for (let d = extensionStart(g); d <= until; d = addDays(d, 1)) {
+    const held = new Set(others.filter((x) => x.from <= d && (x.endedOn ?? x.to) >= d).map((x) => (x.crew?.length ? [...x.crew].sort().join('+') : x.id)));
+    if (held.size >= pool.spaces) return d;
+  }
   return null;
 }
 

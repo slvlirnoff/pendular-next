@@ -52,6 +52,8 @@ export interface RequestForm {
   visitor: string;
   /** B4: the visitor's car plate, for the gate and reception lists (optional). */
   visitorPlate: string;
+  /** B8 (Y12): the visitor's arrival, HH:MM or empty. */
+  visitorArrival: string;
   date: string;
   /** A switch (PT subsidy instead of a permit): the start date picked, any date from tomorrow. */
   start: string;
@@ -104,6 +106,7 @@ export const emptyForm = (o: Offer, today: string): RequestForm => ({
   understood: false,
   visitor: '',
   visitorPlate: '',
+  visitorArrival: '',
   date: today,
   start: defaultPeriod(o, today)?.from ?? today,
   item: '',

@@ -39,52 +39,56 @@ export const DEFAULT_APPEAL_DAYS = 14;
 
 const L = (fr: string, en: string, de: string, it: string): Localized => ({ fr, en, de, it });
 
-/** The messages a new campaign starts with; `{offer}`, `{closesOn}`, `{firstName}`, `{place}`, `{appealUntil}` are filled per person. */
+/**
+ * The messages a new campaign starts with; `{offer}`, `{year}`, `{carPark}`, `{closesOn}`, `{firstName}`, `{place}`,
+ * `{appealUntil}` are filled per person. B8 (Y9): no greeting, the year and the car park, never "in Pendular"
+ * (the news is read inside it).
+ */
 export const DEFAULT_MESSAGES: Required<Pick<RoundCampaign, 'announce' | 'reminder'>> & { results: Record<Exclude<CampaignOutcome, 'otherOffer'>, CampaignMessage> } = {
   announce: {
     subject: L('{offer} : les demandes sont ouvertes', '{offer}: requests are open', '{offer}: Anträge sind offen', '{offer}: le richieste sono aperte'),
     body: L(
-      'Vous pouvez demander votre place pour l’an prochain dans Pendular jusqu’au {closesOn}. Les places sont attribuées par paliers : d’abord les besoins, puis selon vos alternatives en transports publics.',
-      'You can ask for your space for next year in Pendular until {closesOn}. Spaces are given in tiers: needs first, then by your public transport alternatives.',
-      'Sie können Ihren Platz für das nächste Jahr bis am {closesOn} in Pendular beantragen. Die Plätze werden in Stufen zugeteilt: zuerst nach Bedarf, dann nach Ihren ÖV-Alternativen.',
-      'Può chiedere il suo posto per l’anno prossimo in Pendular fino al {closesOn}. I posti sono assegnati a livelli: prima i bisogni, poi secondo le sue alternative con i trasporti pubblici.',
+      'Les demandes de place pour {year} sont ouvertes jusqu’au {closesOn}. Les places sont attribuées par paliers : d’abord les besoins, puis selon vos alternatives en transports publics.',
+      'Requests for a space in {year} are open until {closesOn}. Spaces are given in tiers: needs first, then by your public transport alternatives.',
+      'Anträge für einen Platz {year} sind bis am {closesOn} offen. Die Plätze werden in Stufen zugeteilt: zuerst nach Bedarf, dann nach Ihren ÖV-Alternativen.',
+      'Le richieste di un posto per il {year} sono aperte fino al {closesOn}. I posti sono assegnati a livelli: prima i bisogni, poi secondo le sue alternative con i trasporti pubblici.',
     ),
   },
   reminder: {
     subject: L('Rappel : {offer}, demandes jusqu’au {closesOn}', 'Reminder: {offer}, requests until {closesOn}', 'Erinnerung: {offer}, Anträge bis am {closesOn}', 'Promemoria: {offer}, richieste fino al {closesOn}'),
     body: L(
-      'Vous n’avez pas encore fait de demande pour l’an prochain. Sans demande, votre place actuelle s’arrête à la fin de l’année. Demandez-la dans Pendular avant le {closesOn}.',
-      'You have not asked for next year yet. Without a request, your current space ends at the end of the year. Ask in Pendular before {closesOn}.',
-      'Sie haben noch keinen Antrag für das nächste Jahr gestellt. Ohne Antrag endet Ihr jetziger Platz Ende Jahr. Beantragen Sie ihn vor dem {closesOn} in Pendular.',
-      'Non ha ancora fatto una richiesta per l’anno prossimo. Senza richiesta, il suo posto attuale termina a fine anno. La faccia in Pendular prima del {closesOn}.',
+      'Pas encore de demande pour {year}. Sans demande, votre place actuelle s’arrête à la fin de l’année. Demandes jusqu’au {closesOn}.',
+      'No request for {year} yet. Without a request, your current space ends at the end of the year. Requests until {closesOn}.',
+      'Noch kein Antrag für {year}. Ohne Antrag endet Ihr jetziger Platz Ende Jahr. Anträge bis am {closesOn}.',
+      'Ancora nessuna richiesta per il {year}. Senza richiesta, il suo posto attuale termina a fine anno. Richieste fino al {closesOn}.',
     ),
   },
   results: {
     granted: {
       subject: L('Votre place de parc : accordée', 'Your parking space: granted', 'Ihr Parkplatz: bewilligt', 'Il suo posto auto: concesso'),
       body: L(
-        'Bonjour {firstName}, votre demande « {offer} » est accordée. Les détails de votre place sont dans Pendular.',
-        'Hello {firstName}, your request "{offer}" is granted. The details of your space are in Pendular.',
-        'Guten Tag {firstName}, Ihr Antrag «{offer}» ist bewilligt. Die Einzelheiten zu Ihrem Platz finden Sie in Pendular.',
-        'Buongiorno {firstName}, la sua richiesta «{offer}» è concessa. I dettagli del suo posto sono in Pendular.',
+        '« {offer} » {year} : accordé, {carPark}. Les détails sont sous Mes attributions.',
+        '"{offer}" {year}: granted, {carPark}. The details are under My grants.',
+        '«{offer}» {year}: bewilligt, {carPark}. Die Einzelheiten stehen unter Meine Zuteilungen.',
+        '«{offer}» {year}: concesso, {carPark}. I dettagli sono in Le mie assegnazioni.',
       ),
     },
     waitlisted: {
       subject: L('Votre place de parc : liste d’attente', 'Your parking space: waitlist', 'Ihr Parkplatz: Warteliste', 'Il suo posto auto: lista d’attesa'),
       body: L(
-        'Bonjour {firstName}, vous êtes sur la liste d’attente, place {place}. Dès qu’une place se libère, elle vous est proposée dans Pendular. Vous pouvez faire recours jusqu’au {appealUntil}.',
-        'Hello {firstName}, you are on the waitlist, place {place}. As soon as a space frees up, it is offered to you in Pendular. You can appeal until {appealUntil}.',
-        'Guten Tag {firstName}, Sie sind auf der Warteliste, Platz {place}. Sobald ein Platz frei wird, wird er Ihnen in Pendular angeboten. Sie können bis am {appealUntil} Einsprache erheben.',
-        'Buongiorno {firstName}, è in lista d’attesa, posizione {place}. Appena si libera un posto, le viene proposto in Pendular. Può fare ricorso fino al {appealUntil}.',
+        '« {offer} » {year} : liste d’attente, place {place}. Dès qu’une place se libère, elle vous est proposée. Recours possible jusqu’au {appealUntil}.',
+        '"{offer}" {year}: waitlist, place {place}. As soon as a space frees up, it is offered to you. You can appeal until {appealUntil}.',
+        '«{offer}» {year}: Warteliste, Platz {place}. Sobald ein Platz frei wird, wird er Ihnen angeboten. Einsprache bis am {appealUntil} möglich.',
+        '«{offer}» {year}: lista d’attesa, posizione {place}. Appena si libera un posto, le viene proposto. Ricorso possibile fino al {appealUntil}.',
       ),
     },
     refused: {
       subject: L('Votre place de parc : pas accordée', 'Your parking space: not granted', 'Ihr Parkplatz: nicht bewilligt', 'Il suo posto auto: non concesso'),
       body: L(
-        'Bonjour {firstName}, votre demande « {offer} » n’est pas accordée. La raison et les autres offres (abonnement TP, vélo, covoiturage) sont dans Pendular. Vous pouvez faire recours jusqu’au {appealUntil}.',
-        'Hello {firstName}, your request "{offer}" is not granted. The reason and the other offers (PT subsidy, bike, carpool) are in Pendular. You can appeal until {appealUntil}.',
-        'Guten Tag {firstName}, Ihr Antrag «{offer}» ist nicht bewilligt. Der Grund und die anderen Angebote (ÖV-Beitrag, Velo, Fahrgemeinschaft) sind in Pendular. Sie können bis am {appealUntil} Einsprache erheben.',
-        'Buongiorno {firstName}, la sua richiesta «{offer}» non è concessa. Il motivo e le altre offerte (contributo TP, bici, car pooling) sono in Pendular. Può fare ricorso fino al {appealUntil}.',
+        '« {offer} » {year} : pas accordé. La raison et les autres offres (abonnement TP, vélo, covoiturage) sont sur la demande. Recours possible jusqu’au {appealUntil}.',
+        '"{offer}" {year}: not granted. The reason and the other offers (PT subsidy, bike, carpool) are on the request. You can appeal until {appealUntil}.',
+        '«{offer}» {year}: nicht bewilligt. Der Grund und die anderen Angebote (ÖV-Beitrag, Velo, Fahrgemeinschaft) stehen beim Antrag. Einsprache bis am {appealUntil} möglich.',
+        '«{offer}» {year}: non concesso. Il motivo e le altre offerte (contributo TP, bici, car pooling) sono sulla richiesta. Ricorso possibile fino al {appealUntil}.',
       ),
     },
   },
@@ -268,7 +272,7 @@ export function dueSteps(round: Round, today: IsoDate): CampaignDate[] {
 /** The news of an announce or a reminder for one person. */
 export function campaignNews(round: Round, step: 'announce' | 'reminder', e: Pick<Employee, 'id' | 'firstName'>, offer: Offer | undefined): News {
   const c = campaignOf(round);
-  const m = fillCampaign(step === 'announce' ? c.announce! : c.reminder!, (lang) => ({ firstName: e.firstName, offer: offer ? (offer.name[lang] ?? offer.name.fr) : '', closesOn: longDate(dateOf(round.closesAt), lang) }));
+  const m = fillCampaign(step === 'announce' ? c.announce! : c.reminder!, (lang) => ({ firstName: e.firstName, offer: offer ? (offer.name[lang] ?? offer.name.fr) : '', year: round.covers.from.slice(0, 4), closesOn: longDate(dateOf(round.closesAt), lang) }));
   return {
     employeeId: e.id,
     kind: step === 'announce' ? 'campaign' : 'reminder',
@@ -327,6 +331,7 @@ export function campaignPreviews(round: Round, c: RoundCampaign, data: CampaignD
   const outcomes = outcomesOf(round, data.requests);
   const byId = new Map(data.employees.map((e) => [e.id, e]));
   const until = appealDay(round, c, offer);
+  const carParkNameOf = (id?: string) => (id ? (data.carParks.find((x) => x.id === id)?.name ?? '') : '');
   const out: CampaignPreview[] = [];
   for (const o of CAMPAIGN_OUTCOMES) {
     const m = c.results?.[o];
@@ -335,7 +340,7 @@ export function campaignPreviews(round: Round, c: RoundCampaign, data: CampaignD
     const sample = who[0];
     const e = sample ? byId.get(sample.employeeId) : undefined;
     for (const lang of langs) {
-      const f = fillCampaign(m, (l) => ({ firstName: e?.firstName ?? 'Camille', place: sample?.placement?.rank ?? 1, appealUntil: longDate(until, l), offer: offer ? (offer.name[l] ?? offer.name.fr) : '' }));
+      const f = fillCampaign(m, (l) => ({ firstName: e?.firstName ?? 'Camille', place: sample?.placement?.rank ?? 1, appealUntil: longDate(until, l), offer: offer ? (offer.name[l] ?? offer.name.fr) : '', year: round.covers.from.slice(0, 4), carPark: carParkNameOf(sample?.placement?.carParkId ?? sample?.carParkId ?? offer?.carParkIds[0]) }));
       out.push({ outcome: o, lang, subject: f.subject[lang] ?? f.subject.fr, body: f.body[lang] ?? f.body.fr, people: who.length });
     }
   }
