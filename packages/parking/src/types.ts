@@ -332,6 +332,13 @@ export interface AddressChangeRequest {
   /** The move date the employee gives; the new address counts from it. */
   effectiveOn: IsoDate;
   status: 'pending' | 'approved' | 'refused' | 'cancelled';
+  /**
+   * The day the new home took effect (Cyprien, 10 Dec: on the move date). An approved change
+   * without it waits for `effectiveOn`; the demo clock applies it when that day comes.
+   */
+  appliedOn?: IsoDate;
+  /** The home the desk approved (its pin or address corrections included), kept until `appliedOn`. */
+  approvedHome?: HomeAddress;
   decidedAt?: IsoDateTime;
   decidedBy?: DeskUserId;
   reason?: string;

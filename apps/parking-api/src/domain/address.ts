@@ -3,8 +3,8 @@
  * says, through the engine's routing (`routeOf`, `backToRound`, `runRoute`). A yearly permit goes
  * back to its round with its original submission date (not late), out of the inbox.
  */
-import type { Employee, HomeAddress, ParkingRequest, RequestEvent } from '@pareto/parking/types';
-import { recheckAfterMove } from '@pareto/parking/contract';
+import type { AddressChangeRequest, Employee, HomeAddress, ParkingRequest, RequestEvent } from '@pareto/parking/types';
+import { awaitingMove, dueMoves, recheckAfterMove } from '@pareto/parking/contract';
 import { engine } from './engine.js';
 import type { Service } from '../service.js';
 import { forgetSaved } from '../saved.js';
@@ -78,4 +78,30 @@ export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by:
   for (const r of flagged) svc.db.put('requests', r);
   const ids = new Set([...waiting, ...flagged.map((r) => r.id)]);
   return { variant, affects: { requestIds: [...ids], grantIds: svc.activeGrants(e.id).filter((g) => ids.has(g.requestId)).map((g) => g.id) } };
+}
+
+/**
+ * The desk approves a new home (an employee's ask, or one the desk enters): it takes effect on the
+ * move date (Cyprien, 10 Dec). Today or earlier: moved now. Later: the change is kept approved
+ * with the home to apply (`approvedHome`), and `applyDueMoves` moves the person when the demo
+ * clock reaches the date. Another approved change of the person still waiting is cancelled.
+ */
+export async function approveMove(svc: Service, a: AddressChangeRequest, home: HomeAddress, by: string): Promise<AddressChangeRequest> {
+  for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === a.employeeId && y.id !== a.id && awaitingMove(y))) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
+  if (a.effectiveOn > svc.today()) return svc.db.put('addressChanges', { ...a, status: 'approved', approvedHome: home });
+  const moved = await moveHome(svc, svc.employee(a.employeeId), home, by);
+  const { approvedHome: _h, ...rest } = a;
+  return svc.db.put('addressChanges', { ...rest, status: 'approved', appliedOn: svc.today(), affects: moved.affects });
+}
+
+/** Moves the people whose approved move date has come (the demo clock moved). Returns the changes applied. */
+export async function applyDueMoves(svc: Service): Promise<string[]> {
+  const out: string[] = [];
+  for (const a of dueMoves(svc.db.all('addressChanges'), svc.today())) {
+    const moved = await moveHome(svc, svc.employee(a.employeeId), a.approvedHome ?? a.requested, 'system');
+    const { approvedHome: _h, ...rest } = a;
+    svc.db.put('addressChanges', { ...rest, appliedOn: svc.today(), affects: moved.affects });
+    out.push(a.id);
+  }
+  return out;
 }

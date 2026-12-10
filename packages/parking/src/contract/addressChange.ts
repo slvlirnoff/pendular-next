@@ -3,6 +3,8 @@
  * parking API and the fixture API so both answer the same:
  *
  * - `checkAddressBody`: what the employee must give (street, postcode, town, move date).
+ * - `awaitingMove` / `dueMoves`: an approved change takes effect on its move date (Cyprien, 10 Dec):
+ *   at once when the date has come, else when the demo clock reaches it.
  * - `affectedOf`: what may change with a new home (every open request and held grant), shown to
  *   the desk before it decides.
  * - `recheckAfterMove`: once the new home is saved, each open or granted request whose offer's
@@ -12,7 +14,7 @@
  *   R2's routing (the caller runs it).
  */
 import type { CommuteRecord } from '../fixtures.js';
-import type { CompanyConfig, Employee, Grant, IsoDate, Localized, Offer, ParkingRequest, RequestEvent } from '../types.js';
+import type { AddressChangeRequest, CompanyConfig, Employee, Grant, IsoDate, Localized, Offer, ParkingRequest, RequestEvent } from '../types.js';
 import { evaluate, subjectFor } from '../engine/rules.js';
 import type { AddressChangeBody } from './dto.js';
 
@@ -29,6 +31,14 @@ export function checkAddressBody(b: Partial<AddressChangeBody> | undefined, toda
   const hi = `${y + 1}${today.slice(4)}`;
   if (b.effectiveOn < lo || b.effectiveOn > hi) return 'effectiveOn must be within a year of today';
   return null;
+}
+
+/** Approved, not applied yet: it waits for its move date (Cyprien, 10 Dec). */
+export const awaitingMove = (a: Pick<AddressChangeRequest, 'status' | 'appliedOn'>): boolean => a.status === 'approved' && !a.appliedOn;
+
+/** Approved changes whose move date has come (on or before `today`) and not applied yet, earliest first. */
+export function dueMoves(list: AddressChangeRequest[], today: IsoDate): AddressChangeRequest[] {
+  return list.filter((a) => awaitingMove(a) && a.effectiveOn <= today).sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn) || a.createdAt.localeCompare(b.createdAt));
 }
 
 /**

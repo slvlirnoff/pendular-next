@@ -34,6 +34,12 @@ function mockApi(): Call {
   };
 }
 
+/** The desk approves Ines's move, then the demo clock reaches her move date (Mon 14 Dec). */
+async function approveAndMove(call: Call): Promise<void> {
+  expect((await call('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true })).status).toBe(200);
+  expect((await call('POST', '/api/demo/clock', { now: '2026-12-14T07:30:00+01:00' })).status).toBe(200);
+}
+
 const inesPermit = seedFileOf(fx).requests.find((r) => r.employeeId === INES && r.status === 'granted' && r.offerId === 'yearly-permit')!;
 
 describe.each([
@@ -44,7 +50,7 @@ describe.each([
     const call = make();
     const mine = (await call<AddressChangeRequest[]>('GET', '/api/me/address', undefined, INES)).body;
     expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({ id: 'AC-0001', status: 'pending', requested: { town: 'Lausanne' }, effectiveOn: '2027-01-01' });
+    expect(mine[0]).toMatchObject({ id: 'AC-0001', status: 'pending', requested: { town: 'Lausanne' }, effectiveOn: '2026-12-14' });
     const desk = (await call<AddressChangeRequest[]>('GET', '/api/desk/address-changes?status=pending')).body;
     expect(desk.map((a) => a.id)).toEqual(['AC-0001']);
     expect(desk[0]!.affects!.grantIds.length).toBeGreaterThan(0);
@@ -63,10 +69,25 @@ describe.each([
     expect(e.employee.home.town).not.toBe('Lausanne');
   });
 
-  it('approving moves Ines next to the HQ: her permit goes to the desk with a note, it is not withdrawn', async () => {
+  it('approving waits for the move date (Mon 14 Dec); nothing moves before it', async () => {
     const call = make();
     const a = (await call<AddressChangeRequest>('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true })).body;
-    expect(a.status).toBe('approved');
+    expect(a).toMatchObject({ status: 'approved', effectiveOn: '2026-12-14', approvedHome: { town: 'Lausanne' } });
+    expect(a.appliedOn).toBeUndefined();
+    const d = (await call<RequestDetail>('GET', `/api/requests/${inesPermit.id}`)).body;
+    expect(d.employee.home.town).not.toBe('Lausanne');
+    expect(d.request.inbox).not.toContain('addressChange');
+    // A day before: still not moved.
+    await call('POST', '/api/demo/clock', { now: '2026-12-11T09:00:00+01:00' });
+    expect((await call<EmployeeDetail>('GET', `/api/employees/${INES}`)).body.employee.home.town).not.toBe('Lausanne');
+  });
+
+  it('on the move date Ines moves next to the HQ: her permit goes to the desk with a note, it is not withdrawn', async () => {
+    const call = make();
+    await approveAndMove(call);
+    const a = (await call<AddressChangeRequest[]>('GET', '/api/me/address', undefined, INES)).body[0]!;
+    expect(a).toMatchObject({ status: 'approved', appliedOn: '2026-12-14' });
+    expect(a.approvedHome).toBeUndefined();
     expect(a.affects!.requestIds).toContain(inesPermit.id);
     const d = (await call<RequestDetail>('GET', `/api/requests/${inesPermit.id}`)).body;
     expect(d.employee.home).toMatchObject({ address: 'Rue de Bourg 27', postcode: '1003', town: 'Lausanne' });
@@ -89,7 +110,7 @@ describe.each([
 
   it('refusing the permit after the move withdraws it from today', async () => {
     const call = make();
-    await call('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true });
+    await approveAndMove(call);
     expect((await call('POST', '/api/desk/decide', { requestIds: [inesPermit.id], decision: 'refuse' })).body.rejected).toHaveLength(1);
     const r = (await call('POST', '/api/desk/decide', { requestIds: [inesPermit.id], decision: 'refuse', reason: 'You now live 400 m from the office' })).body;
     expect(r.rejected).toEqual([]);
@@ -103,7 +124,7 @@ describe.each([
     expect((await call('POST', '/api/me/address', { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges' }, LEA)).status).toBe(400);
     const first = (await call<AddressChangeRequest>('POST', '/api/me/address', { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' }, LEA)).body;
     expect(first.status).toBe('pending');
-    const second = (await call<AddressChangeRequest>('POST', '/api/me/address', { address: 'Avenue de la Gare 10', postcode: '1003', town: 'Lausanne', effectiveOn: '2027-02-01' }, LEA)).body;
+    const second = (await call<AddressChangeRequest>('POST', '/api/me/address', { address: 'Avenue de la Gare 10', postcode: '1003', town: 'Lausanne', effectiveOn: '2026-12-09' }, LEA)).body;
     const mine = (await call<AddressChangeRequest[]>('GET', '/api/me/address', undefined, LEA)).body;
     expect(mine.find((a) => a.id === first.id)!.status).toBe('cancelled');
     expect(mine.find((a) => a.id === second.id)!.status).toBe('pending');
@@ -126,7 +147,7 @@ describe('address changes on the parking API only', () => {
   it('approving computes the commute again from the new home and forgets saved trips', async () => {
     const call = realApi();
     const before = (await call<EmployeeDetail>('GET', `/api/employees/${INES}`)).body.commutes[0]!;
-    await call('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true });
+    await approveAndMove(call);
     const after = (await call<EmployeeDetail>('GET', `/api/employees/${INES}`)).body.commutes[0]!;
     expect(after.homeKm).toBeLessThan(1);
     expect(after.homeKm).not.toBe(before.homeKm);

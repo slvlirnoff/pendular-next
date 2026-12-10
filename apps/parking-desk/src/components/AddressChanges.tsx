@@ -113,7 +113,7 @@ function Row({ a, name, open, onOpen, onDone, lang }: { a: AddressChangeRequest;
 }
 
 function Review({ a, name, readOnly, onDone }: { a: AddressChangeRequest; name: string; readOnly: boolean; onDone(lines: string[]): void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const roWhy = useRoWhy();
   const company = useCompany();
   const { run, busy, error } = useAction();
@@ -131,6 +131,7 @@ function Review({ a, name, readOnly, onDone }: { a: AddressChangeRequest; name: 
     if (!r) return;
     if (!approve) return onDone([t('d.ac.refused', { name })]);
     const flagged = r.affects?.requestIds.length ?? 0;
+    if (r.status === 'approved' && !r.appliedOn) return onDone([t('d.ac.approvedFrom', { name, address: addressLine(shown), date: fmtDate(r.effectiveOn, lang) })]);
     onDone([t('d.ac.approved', { name, address: addressLine(shown) }), t('d.ac.flagged', { n: flagged })]);
   };
   return (
