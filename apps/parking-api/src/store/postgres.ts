@@ -98,6 +98,11 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
       'create trigger seals_append_only before update or delete on audit.seals for each row execute function audit.append_only()',
     ].join(';\n'),
   },
+  {
+    // AG3: asks to confirm a home on the map.
+    id: '012_address_asks',
+    sql: [`create table if not exists ${table('addressAsks')} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists address_asks_employee on ${table('addressAsks')} (employee_id)`].join(';\n'),
+  },
 ];
 
 /** A2: audit lines and their subjects, in the caller's transaction. */

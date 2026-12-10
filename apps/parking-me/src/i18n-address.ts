@@ -1,3 +1,5 @@
+import { AG_DICTS } from './i18n-ag.js';
+
 /** T8 words: "My address" on E2, merged into DICTS in i18n.ts. Every language has every key. */
 const en = {
   'm.rq.afterMove': 'Since your move, this offer’s rules no longer pass from your new home. The mobility desk checks it; nothing changes until it decides.',
@@ -84,4 +86,4 @@ const it: typeof en = {
   'm.addr.flagged': '{n, plural, =0 {Le sue richieste e i suoi permessi rispettano ancora le regole.} one {L’ufficio riverifica # richiesta: vedere Richieste.} other {L’ufficio riverifica # richieste: vedere Richieste.}}',
 };
 
-export const ADDRESS_DICTS = { en, fr, de, it };
+export const ADDRESS_DICTS = { en: { ...en, ...AG_DICTS.en }, fr: { ...fr, ...AG_DICTS.fr }, de: { ...de, ...AG_DICTS.de }, it: { ...it, ...AG_DICTS.it } };

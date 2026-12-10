@@ -24,6 +24,8 @@ export const ACTIONS_BY_REASON: Record<InboxReason, DeskAction[]> = {
   appeal: ['upholdAppeal', 'rejectAppeal'],
   addressFailed: ['fixAddress'],
   addressChange: ['keepAfterMove', 'refuse'],
+  // AG4: a published result that would differ from the corrected home: give what an upheld appeal gives, or keep it.
+  addressCorrected: ['upholdAppeal', 'keepResult'],
   carpoolPartner: ['remindPartner'],
   quota: ['allowOverQuota', 'refuseDays'],
   tieAtCutOff: ['grant', 'waitlist'],
@@ -40,6 +42,7 @@ export const CHECK_LINES: Record<InboxReason, number> = {
   appeal: 3,
   addressFailed: 2,
   addressChange: 2,
+  addressCorrected: 2,
   carpoolPartner: 2,
   quota: 2,
   tieAtCutOff: 2,
@@ -52,6 +55,7 @@ const CHECK_FALLBACK: Record<InboxReason, string[]> = {
   appeal: ['What the appeal says that the decision did not know', 'Proofs attached to the appeal', 'What upholding gives for this offer (under Uphold)'],
   addressFailed: ['Where the address really is', 'Move the pin, the commute is computed again'],
   addressChange: ['Which rule the new address no longer meets', 'Keep it as it is, or refuse it (a parking permit is withdrawn from today)'],
+  addressCorrected: ['What the round would have given from the corrected home', 'Give what an upheld appeal gives, or keep the result'],
   carpoolPartner: ['Partners who have not answered', 'Remind them; only they can confirm'],
   quota: ['Days over the monthly quota', 'Free spaces on each day'],
   tieAtCutOff: ['The tie-breakers of the tier', 'Spaces left at the cut-off'],
@@ -163,6 +167,7 @@ export const REASON_OF_ACTION: Partial<Record<DeskAction, InboxReason>> = {
   remindPartner: 'carpoolPartner',
   fixAddress: 'addressFailed',
   keepAfterMove: 'addressChange',
+  keepResult: 'addressCorrected',
 };
 
 /** Why a desk action cannot apply to a request, or null when it can. Same answer in both APIs. */
@@ -175,6 +180,8 @@ export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { rea
   if (r.kind === 'quotaIncrease' && r.status !== 'needsCheck') return 'Already decided';
   if (r.kind === 'quotaIncrease' && (body.terms || body.preview)) return 'A quota increase takes no grant terms';
   const needs = REASON_OF_ACTION[action];
+  // AG4: upholding also answers a result to review after an address correction.
+  if (action === 'upholdAppeal' && r.inbox.includes('addressCorrected')) return null;
   if (needs && !r.inbox.includes(needs)) return `${action} answers ${needs}, which this request is not waiting for`;
   if (action === 'grant' && r.status === 'granted' && !r.inbox.length) return 'Already granted';
   // P9: a long leave is granted (the grant is suspended) or refused; nothing else applies.

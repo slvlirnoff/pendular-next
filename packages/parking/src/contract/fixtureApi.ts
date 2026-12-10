@@ -14,6 +14,7 @@ import { hectareZones, type ZoneLookup } from '../paretoOptions.js';
 import { MAX_PROOF_BYTES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, toBase64, withSampleFile } from '../proofs.js';
 import type {
   AddressChangeRequest,
+  AddressAsk,
   HomeAddress,
   Booking,
   ExpenseClaim,
@@ -85,6 +86,7 @@ import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIn
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, requestRound, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
+import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, correctionRows, homeLine, homeToCheck, openAsk } from './addressCorrection.js';
 import { haversineKm } from '../insights/geo.js';
 import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
@@ -141,7 +143,7 @@ import { climateWorkbook } from '../report/climateWorkbook.js';
 import { fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from './fleetReport.js';
 import { financeByCostCentre } from './financeCostCentres.js';
 import { climateOf, climateYear, travelFootprints } from './climate.js';
-import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
+import { accessWorkbook, addressCorrectionsWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
@@ -381,6 +383,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let now: string;
   let counter = 0;
   let addressChanges: AddressChangeRequest[] = [];
+  let addressAsks: AddressAsk[] = [];
   let files: StoredFile[] = [];
   // P2: calls and e-mails the desk logged; while the desk acts for a person, their days skip the quota.
   let contacts: Contact[] = [];
@@ -425,6 +428,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (r.appeal) r.appeal.proofs = r.appeal.proofs.map(sampleUrl(r));
     }
     addressChanges = clone(state.addressChanges ?? []);
+    addressAsks = [];
     crews = clone(state.crews ?? []);
     incidents = [];
     dayAccess = [];
@@ -515,6 +519,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   };
   const applyDueMoves = () => {
     for (const a of dueMoves(addressChanges, today())) applyMove(a, a.approvedHome!);
+  };
+  /** AG0: a pin fix is kept as a correction record, and answers an open ask (as the API's recordPinFix). */
+  const pinFixRecord = (e: Employee, before: HomeAddress, affects: AddressChangeRequest['affects'] | undefined, by: string) => {
+    const a: AddressChangeRequest = { id: nid('AC'), employeeId: e.id, createdAt: now, current: before, requested: clone(e.home), effectiveOn: today(), status: 'approved', kind: 'correction', origin: 'desk', decidedAt: now, decidedBy: by, appliedOn: today(), ...(affects ? { affects } : {}) };
+    addressChanges.push(a);
+    const ask = openAsk(addressAsks, e.id);
+    if (ask) Object.assign(ask, { status: 'answered', answer: 'corrected', answeredAt: now, changeId: a.id });
+    return a;
   };
   const moved = (e: Employee, by: string): { requestIds: string[]; grantIds: string[] } => {
     // The commute from the new home, as the API's recorded source: the nearest colleague's to the same site.
@@ -1446,12 +1458,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             break;
           }
           case 'receiptOk': check(r, true); drop('spotCheck'); break;
+          case 'keepResult': drop('addressCorrected'); break;
           case 'keepAfterMove': drop('addressChange'); if (!r.inbox.length && r.status === 'needsCheck') r.status = 'submitted'; break;
           case 'withdraw': check(r, false); r.inbox = []; decide(r, 'refused', refusedSentence(r, a, today())); takeBack(r); break;
           case 'upholdAppeal': {
             if (r.appeal) Object.assign(r.appeal, { outcome: 'upheld', decidedAt: now });
             check(r, true);
             drop('appeal');
+            drop('addressCorrected');
             if (holds(r)) {
               r.status = 'granted';
               text = doneText(a, 'held');
@@ -1539,7 +1553,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           }
           case 'fixAddress': {
             const e = empById.get(r.employeeId)!;
-            e.home = { ...e.home, ...(b.address ?? {}), location: { lat: b.location!.lat, lon: b.location!.lon }, quality: 'exact', geocoder: 'desk' };
+            const before = clone(e.home);
+            const { doubts: _d, farFromTownKm: _far, ...was } = e.home;
+            e.home = { ...was, ...(b.address ?? {}), location: { lat: b.location!.lat, lon: b.location!.lon }, quality: 'exact', geocoder: 'desk', confirmed: { by: 'desk', at: now, userId: c.user ?? 'desk' } };
+            pinFixRecord(e, before, undefined, c.user ?? 'desk');
             let v: string = 'stays';
             // Every request waiting on the address goes where its offer says (R2): a yearly permit back to its round, original date kept.
             for (const x of state.requests.filter((y) => y.employeeId === e.id && y.inbox.includes('addressFailed'))) {
@@ -1899,15 +1916,24 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         promoted: [],
       };
     },
-    'GET /api/geocode/queue': () =>
-      employees
-        .filter((e) => e.home.quality === 'locality' || e.home.quality === 'failed' || !!e.home.farFromTownKm)
-        .map((e) => ({ employeeId: e.id, address: [e.home.address, e.home.postcode, e.home.town].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : e.home.town, quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}), ...(e.home.farFromTownKm ? { farFromTownKm: e.home.farFromTownKm } : {}) })),
+    'GET /api/geocode/queue': () => {
+      // AG4: every home not confirmed and not a clean house match, as the API.
+      const order = { failed: 0, locality: 1, street: 2, exact: 3 } as const;
+      return employees
+        .filter((e) => homeToCheck(e.home))
+        .map((e) => {
+          const ask = openAsk(addressAsks, e.id);
+          return { employeeId: e.id, name: nameOf(e), siteId: e.siteId, address: [e.home.address, `${e.home.postcode} ${e.home.town}`.trim()].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : e.home.quality === 'locality' ? `${e.home.postcode} ${e.home.town}`.trim() : homeLine(e.home), quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}), ...(e.home.doubts?.length ? { doubts: e.home.doubts } : {}), ...(e.home.farFromTownKm ? { farFromTownKm: e.home.farFromTownKm } : {}), ...(ask ? { ask: { id: ask.id, createdAt: ask.createdAt, dueOn: ask.dueOn } } : {}) };
+        })
+        .sort((a, b) => order[a.quality] - order[b.quality] || a.employeeId.localeCompare(b.employeeId));
+    },
     'PUT /api/employees/:id/location': (c) => {
       const e = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
-      const { farFromTownKm: _far, ...home } = e.home;
-      e.home = { ...home, ...(c.body.address ?? {}), location: c.body.location, quality: 'exact', geocoder: 'desk' };
-      moved(e, c.user ?? 'desk');
+      const before = clone(e.home);
+      const { doubts: _d, farFromTownKm: _far, ...was } = e.home;
+      e.home = { ...was, ...(c.body.address ?? {}), location: c.body.location, quality: 'exact', geocoder: 'desk', confirmed: { by: 'desk', at: now, userId: c.user ?? 'desk' } };
+      const affects = moved(e, c.user ?? 'desk');
+      pinFixRecord(e, before, affects, c.user ?? 'desk');
       const r = commuteOf.get(e.id);
       return { employee: e, commutes: r ? [r] : [], grants: state.grants.filter((g) => g.employeeId === e.id), requests: state.requests.filter((q) => q.employeeId === e.id), addressChanges: addressChanges.filter((a) => a.employeeId === e.id) };
     },
@@ -2760,9 +2786,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         requested: { address: c.body.address.trim(), postcode: (c.body.postcode ?? '').trim(), town: c.body.town.trim(), quality: 'failed' },
         effectiveOn: c.body.effectiveOn,
         status: 'pending',
+        kind: 'move',
+        origin: 'employee',
         affects: affectedOf(state.requests.filter((r) => r.employeeId === e.id), state.grants.filter((g) => g.employeeId === e.id), today()),
       };
       addressChanges.push(a);
+      // AG3: a move answers an open ask to check the address.
+      const ask = openAsk(addressAsks, e.id);
+      if (ask) Object.assign(ask, { status: 'answered', answer: 'moving', answeredAt: now, changeId: a.id });
       return a;
     },
     'GET /api/me/survey': (c) => {
@@ -3744,6 +3775,88 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const a: AddressChangeRequest = { id: nid('AC'), employeeId: e.id, createdAt: now, current: clone(e.home), requested: clone(home), effectiveOn: c.body.effectiveOn, status: 'approved', decidedAt: now, decidedBy: c.user! };
       addressChanges.push(a);
       approveMove(a, home);
+      return a;
+    };
+    // AG0-AG5 in mock mode: no geocoder and no round engine, so a correction needs the point picked
+    // in the search, is taken at once, and the preview shows no rule or round change.
+    const correctionHome = (body: { address?: string; postcode?: string; town?: string; location?: { lat: number; lon: number } } | undefined, by: 'employee' | 'desk' | 'hr', user: string): HomeAddress => {
+      if (!body?.address?.trim() || !body.town?.trim()) throw new HttpError(400, 'badRequest', 'address and town are required');
+      const loc = body.location;
+      if (!loc) throw new HttpError(422, 'noPoint', 'The address was not found on the map: pick it in the search or place the pin');
+      if (!(loc.lat >= 45.7 && loc.lat <= 47.9 && loc.lon >= 5.9 && loc.lon <= 10.6)) throw new HttpError(400, 'badRequest', 'location must be a point in Switzerland, { lat, lon }');
+      return { address: body.address.trim(), postcode: (body.postcode ?? '').trim(), town: body.town.trim(), location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: by === 'employee' ? 'employee' : 'desk', confirmed: { by, at: now, userId: user } };
+    };
+    const correct = (e: Employee, home: HomeAddress, by: string, origin: AddressChangeRequest['origin'], extra: Partial<AddressChangeRequest> = {}): AddressChangeRequest => {
+      for (const x of addressChanges.filter((y) => y.employeeId === e.id && y.status === 'pending' && y.kind === 'correction')) x.status = 'cancelled';
+      const a: AddressChangeRequest = { id: nid('AC'), employeeId: e.id, createdAt: now, current: clone(e.home), requested: clone(home), effectiveOn: today(), status: 'approved', kind: 'correction', origin, decidedAt: now, decidedBy: by, appliedOn: today(), ...extra };
+      addressChanges.push(a);
+      e.home = clone(home);
+      a.affects = moved(e, by);
+      const ask = openAsk(addressAsks, e.id);
+      if (ask) Object.assign(ask, { status: 'answered', answer: 'corrected', answeredAt: now, changeId: a.id });
+      notifyOne(correctionNews(e.id, origin === 'employee' || origin === 'ask' ? 'self' : origin === 'hr' ? 'hr' : 'desk', homeLine(home)));
+      return a;
+    };
+    const roleOfUser = (user: string | null | undefined): 'hr' | 'desk' => (company.deskUsers.find((u) => u.id === user)?.role === 'hr' ? 'hr' : 'desk');
+    h['POST /api/me/address/correct'] = (c) => {
+      const e = me(c);
+      const ask = openAsk(addressAsks, e.id);
+      const note = typeof c.body?.note === 'string' && c.body.note.trim() ? c.body.note.trim() : undefined;
+      return correct(e, correctionHome(c.body, 'employee', e.id), `employee:${e.id}`, ask ? 'ask' : 'employee', { ...(ask ? { askId: ask.id } : {}), ...(note ? { note } : {}) });
+    };
+    h['POST /api/me/address/confirm'] = (c) => {
+      const e = me(c);
+      if (!e.home.location || e.home.quality === 'failed') throw new HttpError(409, 'noPoint', 'Your address has no point on the map yet: correct it instead');
+      e.home = { ...e.home, confirmed: { by: 'employee', at: now } };
+      const ask = openAsk(addressAsks, e.id);
+      if (ask) Object.assign(ask, { status: 'answered', answer: 'confirmed', answeredAt: now });
+      return e.home;
+    };
+    h['GET /api/me/address/ask'] = (c) => openAsk(addressAsks, me(c).id) ?? null;
+    h['POST /api/desk/people/:id/address/preview'] = (c) => {
+      deskOrThrow(c, false);
+      const e = person(c.params.id!);
+      const home = correctionHome(c.body, roleOfUser(c.user), c.user ?? 'desk');
+      const r = commuteOf.get(e.id);
+      const f = r ? { ptMin: r.modes.pt?.minutes ?? null, carMin: r.modes.car?.minutes ?? null, ptCarRatio: r.ptCarRatio } : null;
+      return { home, before: f, after: f, movedM: e.home.location ? Math.round(haversineKm(e.home.location, home.location!) * 1000) : null, fromRegisterM: null, rules: [], rounds: [], resultsChange: false };
+    };
+    h['POST /api/desk/people/:id/address/correct'] = (c) => {
+      deskOrThrow(c, 'employees');
+      const e = person(c.params.id!);
+      const role = roleOfUser(c.user);
+      const appealOf = typeof c.body?.appealOf === 'string' ? c.body.appealOf : undefined;
+      if (appealOf && state.requests.find((r) => r.id === appealOf)?.employeeId !== e.id) throw new HttpError(400, 'badRequest', 'appealOf must be a request of this person');
+      return correct(e, correctionHome(c.body, role, c.user!), c.user!, appealOf ? 'appeal' : role, appealOf ? { appealOf } : {});
+    };
+    h['GET /api/desk/address-asks'] = (c) => {
+      deskOrThrow(c, false);
+      return addressAsks.filter((a) => !c.query.get('status') || a.status === c.query.get('status'));
+    };
+    h['POST /api/desk/address-asks'] = (c) => {
+      deskOrThrow(c, 'employees');
+      const ids: unknown = c.body?.employeeIds;
+      if (!Array.isArray(ids) || !ids.length || ids.some((x) => typeof x !== 'string')) throw new HttpError(400, 'badRequest', 'employeeIds: one or more employee ids');
+      const text = typeof c.body?.text === 'string' && c.body.text.trim() ? c.body.text.trim() : undefined;
+      return (ids as string[]).map((id) => {
+        const e = person(id);
+        const open = openAsk(addressAsks, e.id);
+        if (open) return open;
+        const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, dueOn: workCalendar(config(), e.siteId).add(today(), ADDRESS_ASK_WORKING_DAYS), status: 'open', ...(text ? { text } : {}) };
+        addressAsks.push(ask);
+        notifyOne(askNews(ask));
+        return ask;
+      });
+    };
+    h['GET /api/exports/address-corrections.xlsx'] = (c) => {
+      const since = c.query.get('since') ?? `${today().slice(0, 4)}-01-01`;
+      return addressCorrectionsWorkbook(correctionRows(addressChanges, (id) => { const e = empById.get(id); return e ? nameOf(e) : id; }, since), { since, generatedAt: now, company: company.company.name });
+    };
+    h['POST /api/desk/address-asks/:id/cancel'] = (c) => {
+      deskOrThrow(c, 'employees');
+      const a = addressAsks.find((x) => x.id === c.params.id) ?? notFound(`ask ${c.params.id}`);
+      if (a.status !== 'open') throw new HttpError(409, 'decided', `The ask is ${a.status}`);
+      a.status = 'cancelled';
       return a;
     };
   }

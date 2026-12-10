@@ -447,3 +447,47 @@ export function scope3NoteLines(d: ReportData, generatedAt: string): [string, st
     ['Data quality', `Share of tonnes from surveyed people ${d.co2.bySource.surveyed}%, benefits held ${d.co2.bySource.benefit}%, extrapolated ${d.co2.bySource.extrapolated}%, modelled ${d.co2.bySource.modelled}%.`],
   ];
 }
+
+/** AG6 (Q6): one address corrected in the tool, for HR to apply in its own system. */
+export interface AddressCorrectionRow {
+  on: string;
+  employeeId: string;
+  name: string;
+  before: string;
+  address: string;
+  postcode: string;
+  town: string;
+  lat: number | null;
+  lon: number | null;
+  by: string;
+  origin: string;
+}
+
+const ORIGIN: Record<string, string> = { employee: 'Employee', hr: 'HR', desk: 'Mobility desk', appeal: 'Appeal', ask: 'Answer to an ask', upload: 'HR file' };
+
+/** AG6: addresses corrected in the tool since a date. No automatic write-back: HR applies them. */
+export function addressCorrectionsWorkbook(rows: AddressCorrectionRow[], meta: { since: string; generatedAt: string; company: string }): Uint8Array {
+  return writeXlsx(
+    [
+      {
+        name: 'Corrections',
+        columns: [
+          { header: 'Corrected on', type: 'date' },
+          { header: 'Employee ID', type: 'text' },
+          { header: 'Name', type: 'text' },
+          { header: 'Address before', type: 'text', width: 36 },
+          { header: 'Address', type: 'text', width: 30 },
+          { header: 'Postcode', type: 'text', width: 9 },
+          { header: 'Town', type: 'text' },
+          { header: 'Latitude', type: 'text' },
+          { header: 'Longitude', type: 'text' },
+          { header: 'Corrected by', type: 'text' },
+          { header: 'Origin', type: 'text' },
+        ],
+        rows: [...rows].sort((a, b) => a.on.localeCompare(b.on) || a.employeeId.localeCompare(b.employeeId)).map((r) => [r.on, r.employeeId, r.name, r.before, r.address, r.postcode, r.town, r.lat?.toFixed(6), r.lon?.toFixed(6), r.by, ORIGIN[r.origin] ?? r.origin]),
+      },
+      { kind: 'notes', name: 'Notes', title: `Addresses corrected in the tool, ${meta.company}`, lines: [['Since', meta.since], ['Generated', meta.generatedAt], ['Rows', rows.length], ['A correction was always true (a wrong spelling or a wrong pin), unlike a move. Apply them in the HR system so the next file matches.']] },
+    ],
+    { title: 'Address corrections', created: meta.generatedAt },
+  );
+}

@@ -4,10 +4,11 @@
  * saves the new home and goes through `moveHome` (commute again, saved trips forgotten, requests
  * re-checked).
  */
-import { addressDecisionNews, contactOf, hrFieldsFromUpload, mappingProblems, mergeConfig, plateKey, staffRecordProblems, uploadWarnings, welcomeNews, withStaffRecord } from '@pareto/parking/contract';
+import { addressDecisionNews, awaitingMove, homeLine, sameAddressText, contactOf, hrFieldsFromUpload, mappingProblems, mergeConfig, plateKey, staffRecordProblems, uploadWarnings, welcomeNews, withStaffRecord } from '@pareto/parking/contract';
 import { notifyEmployee } from '../notify.js';
 import { approveMove, moveHome } from '../domain/address.js';
-import { affectedOf, checkAddressBody, type AddressText, type EmployeeDetail, type EmployeeRow, type LeaveResult, type UploadColumn, type UploadPerson, type UploadResult } from '@pareto/parking/contract';
+import { answerAsk, applyCorrection, recordPinFix } from '../domain/correction.js';
+import { affectedOf, checkAddressBody, correctionNews, homeToCheck, isCorrection, openAsk, type FixQueueItem, type AddressText, type EmployeeDetail, type EmployeeRow, type LeaveResult, type UploadColumn, type UploadPerson, type UploadResult } from '@pareto/parking/contract';
 import type { AddressChangeRequest, Employee, GeocodeQuality, HomeAddress, HrFieldKey, HrFieldMapping, LatLon, Segment, Weekday } from '@pareto/parking/types';
 import { type Service, HttpError, badRequest, notFound } from '../service.js';
 import { engine } from '../domain/engine.js';
@@ -30,6 +31,8 @@ const detail = (svc: Service, e: Employee): EmployeeDetail => ({
 
 const changesOf = (svc: Service, employeeId: string): AddressChangeRequest[] =>
   (svc.db.by('addressChanges', 'employee', (a) => a.employeeId).get(employeeId) ?? []).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+const QUALITY_ORDER: Record<GeocodeQuality, number> = { failed: 0, locality: 1, street: 2, exact: 3 };
 
 const inSwitzerland = (l: LatLon | undefined): boolean => !!l && l.lat >= 45.7 && l.lat <= 47.9 && l.lon >= 5.9 && l.lon <= 10.6;
 
@@ -280,7 +283,16 @@ export const employeeRoutes: Handlers = {
       const address = col(row, 'address');
       const postcode = col(row, 'postcode');
       const town = col(row, 'town');
-      const moved = !old || old.home.address !== address || old.home.postcode !== postcode || old.home.town !== town;
+      const differs = !old || old.home.address !== address || old.home.postcode !== postcode || old.home.town !== town;
+      // AG6 (Q5): a spelling of the same place never undoes the record; an approved move waiting for its date is kept.
+      const fileText = { address, postcode, town };
+      const waiting = old && differs ? svc.db.all('addressChanges').find((a) => a.employeeId === id && awaitingMove(a)) : undefined;
+      // The file still says what a correction in the tool replaced (the record is right, HR's file is not yet).
+      const corrected = old && differs ? svc.db.all('addressChanges').some((a) => a.employeeId === id && isCorrection(a) && a.status === 'approved' && sameAddressText(a.requested, old.home) && sameAddressText(fileText, a.current)) : false;
+      const keptWhy = !old || !differs ? null : waiting && (sameAddressText(fileText, waiting.current) || sameAddressText(fileText, waiting.requested)) ? 'move' : sameAddressText(fileText, old.home) ? 'spelling' : corrected ? 'corrected' : null;
+      if (keptWhy) (out.addressesKept ??= []).push({ line, employeeId: id, file: homeLine(fileText), record: homeLine(keptWhy === 'move' ? waiting!.requested : old!.home), why: keptWhy });
+      const moved = differs && !keptWhy;
+      if (moved && old) out.addressesMoved = (out.addressesMoved ?? 0) + 1;
       // Cyprien 10 Dec: the upload saves people at once; a background job finds new addresses
       // (dataJobs.ts). Until then the home has no location ('failed' quality, queued).
       const home: Employee['home'] = moved ? { address, postcode, town, quality: 'failed' } : old!.home;
@@ -343,6 +355,11 @@ export const employeeRoutes: Handlers = {
       (out.lines ??= []).push({ line, id, outcome: old ? 'updated' : 'added' });
       if (dry) continue;
       svc.db.put('employees', e);
+      // AG6: a real change in the file is a move from today, kept on the person's address history.
+      if (moved && old) {
+        for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === id && awaitingMove(y))) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
+        svc.db.put('addressChanges', { id: svc.db.nextId('AC'), employeeId: id, createdAt: svc.now, current: old.home, requested: home, effectiveOn: today, status: 'approved', kind: 'move', origin: 'upload', decidedAt: svc.now, decidedBy: svc.deskWrite(who), appliedOn: today });
+      }
       // Q3 (Cyprien 10 Dec): a joiner hears from us on upload (e-mail), before they ever open the app.
       if (!old && employment.from && employment.from > today) notifyEmployee(svc, welcomeNews(e, employment.from, 'upload', today));
       if (moved || old?.siteId !== e.siteId) {
@@ -409,10 +426,30 @@ export const employeeRoutes: Handlers = {
 
   'GET /api/geocode/queue': ({ svc, who }) => {
     svc.deskRead(who);
+    // AG4: every home not confirmed and not a clean house match, people in an open yearly round first.
+    const asks = new Map(svc.db.all('addressAsks').filter((a) => a.status === 'open').map((a) => [a.employeeId, a]));
+    const openRounds = new Set(svc.db.all('rounds').filter((r) => r.kind === 'yearly' && r.status !== 'published').map((r) => r.id));
+    const inRound = new Set(svc.db.all('requests').filter((r) => r.roundId && openRounds.has(r.roundId) && r.status !== 'cancelled' && r.status !== 'expired').map((r) => r.employeeId));
     return svc.db
       .all('employees')
-      .filter((e) => e.home.quality === 'locality' || e.home.quality === 'failed' || !!e.home.farFromTownKm)
-      .map((e) => ({ employeeId: e.id, address: [e.home.address, `${e.home.postcode} ${e.home.town}`.trim()].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : `${e.home.postcode} ${e.home.town}`.trim(), quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}), ...(e.home.farFromTownKm ? { farFromTownKm: e.home.farFromTownKm } : {}) }));
+      .filter((e) => homeToCheck(e.home))
+      .map((e): FixQueueItem => {
+        const ask = asks.get(e.id);
+        return {
+          employeeId: e.id,
+          name: svc.nameOf(e),
+          siteId: e.siteId,
+          address: [e.home.address, `${e.home.postcode} ${e.home.town}`.trim()].filter(Boolean).join(', '),
+          matched: e.home.quality === 'failed' ? null : e.home.quality === 'locality' ? `${e.home.postcode} ${e.home.town}`.trim() : [e.home.address, `${e.home.postcode} ${e.home.town}`.trim()].filter(Boolean).join(', '),
+          quality: e.home.quality,
+          ...(e.home.location ? { location: e.home.location } : {}),
+          ...(e.home.doubts?.length ? { doubts: e.home.doubts } : {}),
+          ...(e.home.farFromTownKm ? { farFromTownKm: e.home.farFromTownKm } : {}),
+          ...(ask ? { ask: { id: ask.id, createdAt: ask.createdAt, dueOn: ask.dueOn, ...(ask.remindedAt ? { remindedAt: ask.remindedAt } : {}) } } : {}),
+          ...(inRound.has(e.id) ? { inOpenRound: true } : {}),
+        };
+      })
+      .sort((a, b) => Number(!!b.inOpenRound) - Number(!!a.inOpenRound) || QUALITY_ORDER[a.quality] - QUALITY_ORDER[b.quality] || a.employeeId.localeCompare(b.employeeId));
   },
   'PUT /api/employees/:id/location': async ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who);
@@ -421,7 +458,12 @@ export const employeeRoutes: Handlers = {
     if (!inSwitzerland(loc)) badRequest('location must be a point in Switzerland, { lat, lon }');
     // The address picked in the search goes with the pin, so the town is not left as the file's (B6-03).
     const text = addressTextOf(body?.address);
-    await moveHome(svc, e, { ...e.home, ...(text ?? {}), location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: 'desk' }, by);
+    const home: HomeAddress = { ...e.home, ...(text ?? {}), location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: 'desk', confirmed: { by: who.kind === 'desk' && who.user.role === 'hr' ? 'hr' : 'desk', at: svc.now, userId: by } };
+    delete home.doubts;
+    delete home.farFromTownKm;
+    const moved = await moveHome(svc, e, home, by, { corrected: true });
+    // AG0: kept as a correction, so the person page and the employee read who changed what.
+    recordPinFix(svc, e.id, e.home, home, by, moved.affects);
     return detail(svc, svc.employee(e.id));
   },
 
@@ -444,9 +486,14 @@ export const employeeRoutes: Handlers = {
       requested,
       effectiveOn: body.effectiveOn,
       status: 'pending',
+      kind: 'move',
+      origin: 'employee',
       affects: affectedOf(svc.requestsOf(e.id), svc.grantsOf(e.id).filter((g) => g.employeeId === e.id), svc.today()),
     };
     svc.db.put('addressChanges', a);
+    // AG3: a move answers an open ask to check the address.
+    const ask = openAsk(svc.db.all('addressAsks'), e.id);
+    if (ask) answerAsk(svc, ask, 'moving', a.id);
     return a;
   },
   'GET /api/desk/address-changes': ({ svc, who, query }) => {
@@ -461,6 +508,8 @@ export const employeeRoutes: Handlers = {
     const by = svc.deskWrite(who);
     const a = svc.db.get('addressChanges', params.id) ?? notFound(`address change ${params.id}`);
     if (a.status !== 'pending') throw new HttpError(409, 'decided', `The address change is ${a.status}`);
+    // Q2: a correction that changes results is confirmed by the mobility manager, not HR.
+    if (isCorrection(a) && a.needsDesk?.includes('resultsChange') && who.kind === 'desk' && who.user.role === 'hr') throw new HttpError(403, 'mobilityManager', 'The mobility manager confirms a correction that changes results');
     const approve = body?.approve === true;
     const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
     if (!approve && !reason) badRequest('Refusing needs a reason the employee reads');
@@ -470,13 +519,19 @@ export const employeeRoutes: Handlers = {
     const decided: AddressChangeRequest = { ...a, status: approve ? 'approved' : 'refused', decidedAt: svc.now, decidedBy: by, ...(reason ? { reason } : {}), ...(loc ? { fixedLocation: { lat: loc.lat, lon: loc.lon } } : {}) };
     const line = (h: HomeAddress) => [h.address, `${h.postcode} ${h.town}`.trim()].filter(Boolean).join(', ');
     if (!approve) {
-      svc.db.put('addressChanges', decided);
+      const { needsDesk: _n, ...kept } = decided;
+      svc.db.put('addressChanges', isCorrection(a) ? kept : decided);
       // U5: the employee hears the answer.
-      notifyEmployee(svc, addressDecisionNews(a.employeeId, false, line(a.requested), a.effectiveOn, reason, svc.today()));
-      return decided;
+      notifyEmployee(svc, isCorrection(a) ? correctionNews(a.employeeId, 'desk', line(a.requested), { refused: reason }) : addressDecisionNews(a.employeeId, false, line(a.requested), a.effectiveOn, reason, svc.today()));
+      return isCorrection(a) ? kept : decided;
     }
     const text = addressTextOf(body?.address);
     const home: HomeAddress = { ...a.requested, ...(text ?? {}), ...(loc ? { location: { lat: loc.lat, lon: loc.lon }, quality: 'exact' as const, geocoder: 'desk' as const } : {}) };
+    if (isCorrection(a)) {
+      // AG0: a correction applies at once (no move date); the desk's approval confirms the home.
+      const confirmed: HomeAddress = { ...home, confirmed: { by: who.kind === 'desk' && who.user.role === 'hr' ? 'hr' : 'desk', at: svc.now, userId: by } };
+      return applyCorrection(svc, svc.employee(a.employeeId), confirmed, by, { origin: a.origin ?? 'employee', existing: { ...a, decidedBy: by }, ...(a.askId ? { askId: a.askId } : {}), ...(a.note ? { note: a.note } : {}) });
+    }
     // On the move date (Cyprien, 10 Dec): now when it has come, else when the clock reaches it.
     const out = await approveMove(svc, decided, home, by);
     notifyEmployee(svc, addressDecisionNews(a.employeeId, true, line(home), a.effectiveOn, undefined, svc.today()));

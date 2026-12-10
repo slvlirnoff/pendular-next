@@ -1,6 +1,7 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
+import { recordPinFix } from '../domain/correction.js';
 import { DECIDED, requestRound, comingOf, actionRefusal, inboxSites, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
-import type { Booking, CarpoolCrew, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
+import type { Booking, CarpoolCrew, DeskAction, DocumentKind, Employee, Grant, HomeAddress, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays, monthOf } from '../util.js';
@@ -90,7 +91,7 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
   return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind, from: period.from > today ? period.from : today, to: offer.type === 'bikeSubsidy' ? addDays(today, 365 * 3 - 1) : period.to, ...(offer.subsidy?.fixedChf ?? offer.subsidy?.capChf ? { subsidyChf: offer.subsidy?.fixedChf ?? offer.subsidy?.capChf } : {}) }], bookings: [] };
 }
 
-const ALL_ACTIONS: DeskAction[] = ['grant', 'refuse', 'waitlist', 'askDocument', 'proofValid', 'proofInvalid', 'receiptOk', 'withdraw', 'upholdAppeal', 'rejectAppeal', 'allowOverQuota', 'refuseDays', 'remindPartner', 'fixAddress', 'keepAfterMove'];
+const ALL_ACTIONS: DeskAction[] = ['grant', 'refuse', 'waitlist', 'askDocument', 'proofValid', 'proofInvalid', 'receiptOk', 'withdraw', 'upholdAppeal', 'rejectAppeal', 'allowOverQuota', 'refuseDays', 'remindPartner', 'fixAddress', 'keepAfterMove', 'keepResult'];
 
 const nameOfId = (svc: Service, id: string) => {
   const x = svc.db.get('employees', id);
@@ -254,6 +255,11 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       svc.db.put('requests', { ...r, inbox: left, history: [...r.history, event(svc, by, action, r.status, reason)] });
       return doneText(action, undefined, undefined, 'Kept as it is after the move');
     }
+    case 'keepResult': {
+      // AG4: the published result stays after an address correction.
+      svc.db.put('requests', { ...r, inbox: drop('addressCorrected'), history: [...r.history, event(svc, by, action, r.status, reason)] });
+      return doneText(action, undefined, undefined, 'Result kept as published');
+    }
     case 'receiptOk':
       svc.db.put('requests', { ...r, proofs: checked(r, svc, by, true), inbox: drop('spotCheck'), history: [...r.history, event(svc, by, action, r.status, reason)] });
       return doneText(action, undefined, undefined, 'Receipt OK: the subsidy stays');
@@ -263,7 +269,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
     case 'upholdAppeal': {
       const appeal = r.appeal ? { ...r.appeal, outcome: 'upheld' as const, decidedAt: svc.now } : undefined;
       // The appeal's documents were read for this answer: they no longer wait (R3).
-      const base: ParkingRequest = { ...r, ...(appeal ? { appeal } : {}), proofs: checked(r, svc, by, true), inbox: drop('appeal') };
+      const base: ParkingRequest = { ...r, ...(appeal ? { appeal } : {}), proofs: checked(r, svc, by, true), inbox: r.inbox.filter((y) => y !== 'appeal' && y !== 'addressCorrected') };
       if (holdsFrom(svc, r)) {
         svc.db.put('requests', { ...base, status: 'granted', history: [...r.history, event(svc, by, action, 'granted', reason)] });
         return doneText(action, 'held', undefined, 'Appeal upheld: the person already holds it');
@@ -357,7 +363,11 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       const pin = body.location!;
       const text = body.address?.address?.trim() && body.address.town?.trim() ? { address: body.address.address.trim(), postcode: (body.address.postcode ?? '').trim(), town: body.address.town.trim() } : {};
       // Saved trips forgotten, commute again, every request waiting on the address routed (R2), the others re-checked (T8).
-      const { variant } = await moveHome(svc, e, { ...e.home, ...text, location: { lat: pin.lat, lon: pin.lon }, quality: 'exact', geocoder: 'desk' }, by, { focus: r.id, event: event(svc, by, action, undefined, reason) });
+      const { doubts: _d, farFromTownKm: _far, ...was } = e.home;
+      const home: HomeAddress = { ...was, ...text, location: { lat: pin.lat, lon: pin.lon }, quality: 'exact', geocoder: 'desk', confirmed: { by: 'desk', at: svc.now, userId: by } };
+      const { variant, affects } = await moveHome(svc, e, home, by, { focus: r.id, event: event(svc, by, action, undefined, reason), corrected: true });
+      // AG0: kept as a correction record (person page history, the employee's address card).
+      recordPinFix(svc, e.id, e.home, home, by, affects);
       const fallback = { round: 'Address fixed: the request waits for its round', decide: 'Address fixed: decide the request now', granted: 'Address fixed: granted', refused: 'Address fixed: no longer eligible, refused', stays: 'Address fixed' }[variant];
       return doneText(action, variant, undefined, fallback);
     }

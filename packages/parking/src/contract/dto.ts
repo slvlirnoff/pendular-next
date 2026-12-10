@@ -10,6 +10,8 @@ import type {
   Lang,
   Vehicle,
   AddressChangeRequest,
+  AddressAsk,
+  AddressDoubt,
   Booking,
   CarPark,
   Chf,
@@ -604,6 +606,14 @@ export interface UploadResult {
    * addresses, then commutes and trips (`GET /api/data-jobs`). `geocoded` counts the others.
    */
   toLocate?: number;
+  /**
+   * AG6 (Q5): file addresses not taken. `spelling`: the same place as the home on record, written
+   * another way (a correction or the register's spelling wins); `move`: the person has an approved
+   * move waiting for its date and the file still has the old or the new home.
+   */
+  addressesKept?: { line: number; employeeId: EmployeeId; file: string; record: string; why: 'spelling' | 'move' | 'corrected' }[];
+  /** AG6: people whose file address really changed: a move from today, requests checked again once located. */
+  addressesMoved?: number;
   /** B2 (Y16): lines taken but worth a look (the same e-mail, id or plate twice, an odd e-mail). */
   warnings?: UploadWarning[];
   /** B2: HR fields the upload's columns filled in the company's HR data mapping (real upload only). */
@@ -681,6 +691,63 @@ export interface FixQueueItem {
   location?: LatLon;
   /** B2 (Y16): found this far (km) from its postcode's town: likely the wrong street. */
   farFromTownKm?: number;
+  /** AG4: the person's name and site, for the "Addresses to check" list. */
+  name?: string;
+  siteId?: SiteId;
+  /** AG1: why the match is doubtful. */
+  doubts?: AddressDoubt[];
+  /** AG3: the open ask, when someone asked the person to confirm. */
+  ask?: Pick<AddressAsk, 'id' | 'createdAt' | 'dueOn' | 'remindedAt'>;
+  /** AG4: the person has a request in an open yearly round (checked first). */
+  inOpenRound?: boolean;
+}
+
+/** AG0: the employee (or the desk, HR) corrects the address on record. No date: it was always so. */
+export interface AddressCorrectionBody {
+  address: string;
+  postcode: string;
+  town: string;
+  /** The point picked in the register search or dragged on the map; else the geocoder's. */
+  location?: LatLon;
+  /** What the employee adds ("the entrance is behind the mill"). */
+  note?: string;
+}
+
+/** AG4/AG5: the desk or HR corrects; `appealOf` names the appealed request it is made for. */
+export interface DeskCorrectionBody extends AddressCorrectionBody {
+  appealOf?: RequestId;
+}
+
+/** Commute figures from one home, for a before/after line. */
+export interface CommuteFigures {
+  ptMin: number | null;
+  carMin: number | null;
+  ptCarRatio: number | null;
+}
+
+/**
+ * AG0: what a correction would change, before it is saved: commute, each open or held request's
+ * rules, and the person's place in published yearly rounds (the round run again for them alone,
+ * nothing saved).
+ */
+export interface CorrectionPreview {
+  home: HomeAddress;
+  before: CommuteFigures | null;
+  after: CommuteFigures | null;
+  /** Metres between the pin on record and the new one; null when one has no pin. */
+  movedM: number | null;
+  /** Metres between the new pin and the register's point for the text; null when not compared. */
+  fromRegisterM: number | null;
+  rules: { requestId: RequestId; offerName: Localized; before: 'pass' | 'fail' | 'check'; after: 'pass' | 'fail' | 'check' }[];
+  rounds: { requestId: RequestId; roundId: string; before: { granted: boolean; tier: number | null; rank: number | null }; after: { granted: boolean; tier: number | null; rank: number | null } }[];
+  /** A rule, a tier or a round result differs (an employee's correction then waits for the desk). */
+  resultsChange: boolean;
+}
+
+/** AG3: ask one or more people to confirm their home. */
+export interface AddressAskBody {
+  employeeIds: EmployeeId[];
+  text?: string;
 }
 
 export interface LocationBody {

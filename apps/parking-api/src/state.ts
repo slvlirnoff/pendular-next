@@ -26,6 +26,7 @@ import type {
   OutboxEmail,
   PayrollMonth,
   AddressChangeRequest,
+  AddressAsk,
   Booking,
   CarpoolCrew,
   CarPark,
@@ -128,6 +129,8 @@ export interface Collections {
   crews: CarpoolCrew;
   /** Address changes asked by employees (T8). */
   addressChanges: AddressChangeRequest;
+  /** AG3: asks to confirm a home on the map. */
+  addressAsks: AddressAsk;
   /** Messages on requests (T18). */
   messages: RequestMessage;
   /** D0: empty until their task fills them. Logged calls and e-mails (P2). */
@@ -180,6 +183,7 @@ export const COLLECTIONS: CollectionName[] = [
   'files',
   'crews',
   'addressChanges',
+  'addressAsks',
   'messages',
   'contacts',
   'notifications',

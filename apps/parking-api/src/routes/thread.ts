@@ -141,7 +141,7 @@ export const threadRoutes: Handlers = {
     // One open ask at a time: the desk's change replaces one still waiting.
     for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === e.id && y.status === 'pending')) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
     // Takes effect on the move date (Cyprien, 10 Dec): now when it has come, else when the clock reaches it.
-    const a = await approveMove(svc, { id: svc.db.nextId('AC'), employeeId: e.id, createdAt: svc.now, current: e.home, requested: home, effectiveOn: body.effectiveOn, status: 'approved', decidedAt: svc.now, decidedBy: by }, home, by);
+    const a = await approveMove(svc, { id: svc.db.nextId('AC'), employeeId: e.id, createdAt: svc.now, current: e.home, requested: home, effectiveOn: body.effectiveOn, status: 'approved', decidedAt: svc.now, decidedBy: by, kind: 'move', origin: who.kind === 'desk' && who.user.role === 'hr' ? 'hr' : 'desk' }, home, by);
     // U5: the person reads that the desk changed their address.
     notifyEmployee(svc, addressDecisionNews(e.id, true, [home.address, `${home.postcode} ${home.town}`.trim()].filter(Boolean).join(', '), body.effectiveOn, undefined, svc.today()));
     return a;

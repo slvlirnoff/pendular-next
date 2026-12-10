@@ -7,6 +7,7 @@ import { HttpError, badRequest, conflict, notFound, type Service } from '../serv
 import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
 import { applyDueMoves } from '../domain/address.js';
+import { remindAsks } from '../domain/correction.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
 import { slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
@@ -140,6 +141,8 @@ export const setupRoutes: Handlers = {
     const ran = svc.setClock(body.now);
     // T8: an approved address change takes effect on its move date.
     await applyDueMoves(svc);
+    // AG3: the one reminder of an ask to confirm an address, once its answer date has passed.
+    remindAsks(svc);
     // K2: a carpool grace period that ran out moves the driver to the standard price.
     carpool(svc).settle();
     return { now: svc.now, ran };

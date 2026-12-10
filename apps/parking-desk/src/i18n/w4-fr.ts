@@ -115,7 +115,7 @@ export const FR: Dict = {
   'd.employees.segments': 'Segments de trajet', 'd.employees.noCommute': 'Pas encore de trajet', 'd.employees.prismNote': 'D’un calcul multipoint de Prism, horaire 2027.',
   'd.qualityLong.exact': 'Numéro trouvé', 'd.qualityLong.street': 'Rue trouvée', 'd.qualityLong.locality': 'Localité seule', 'd.qualityLong.failed': 'Introuvable',
   'd.segmentLong.goodPt': 'bons TP : moins de 1,6× la voiture et 50 min', 'd.segmentLong.cycling': 'vélo : 8 km au plus à vélo, moins de 200 m de montée', 'd.segmentLong.noAlternative': 'sans alternative',
-  'd.employees.fix': 'Adresses à corriger', 'd.employees.fixHint': 'Déplacez l’épingle ; le trajet est recalculé', 'd.employees.inFile': 'Adresse du fichier', 'd.employees.match': 'Meilleure correspondance', 'd.employees.qualityCol': 'Qualité',
+  'd.employees.fix': 'Adresses à vérifier', 'd.employees.fixHint': 'Ni confirmées ni trouvées à la maison ; personnes d’un tour ouvert d’abord', 'd.employees.inFile': 'Adresse du fichier', 'd.employees.match': 'Meilleure correspondance', 'd.employees.qualityCol': 'Qualité',
   'd.employees.none': 'aucune', 'd.employees.fixMap': 'Corriger sur la carte', 'd.employees.noFix': 'Toutes les adresses sont trouvées à la rue ou mieux.', 'd.employees.dragPin': 'Cherchez l’adresse, puis déplacez l’épingle ou cliquez sur la carte si besoin.',
   'd.employees.savePin': 'Enregistrer l’emplacement', 'd.employees.rerun': 'Le trajet est recalculé pour cette adresse.',
   'd.employees.pickFile': 'Fichier CSV (point-virgule ou virgule)', 'd.employees.paste': 'Ou collez le CSV', 'd.employees.mapping': 'Colonnes (devinées ; gardées pour le prochain chargement)',

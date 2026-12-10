@@ -88,6 +88,7 @@ export function actionHint(a: DeskAction, c: ActionContext): { key: string; para
     case 'refuseDays':
     case 'fixAddress':
     case 'keepAfterMove':
+    case 'keepResult':
     case 'askDocument':
     case 'grant':
     case 'refuse':
