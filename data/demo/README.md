@@ -8,7 +8,7 @@ optional `notes`. Fields added later are optional.
 
 | File | Type | What |
 |---|---|---|
-| `company.json` | `CompanyFile` | Demo SA: company and settings, 2 sites, car parks, pools, the 10 offers (a yearly permit per site), exclusivity group, tier policies (one per site, plus the daily one), desk users, demo "today" |
+| `company.json` | `CompanyFile` | Demo SA: company and settings, 2 sites, car parks, pools, the 11 offers (a yearly permit per site, a motorbike day ticket), exclusivity group, tier policies (one per site, plus the daily one), desk users, demo "today" |
 | `employees.json` | `EmployeesFile` | 1,200 staff, geocoded, plus `personas` (persona id to employee id) |
 | `employment.json` | `EmploymentFile` | HR first and last working days (T13): three leavers and three joiners, merged into `Employee.employment` by the loaders (`withEmployment`) |
 | `fleet.json` | `FleetFile` | F0: 16 pool vehicles (8 cars, 2 vans, 6 bikes) over the two sites and 13 places (customers, suppliers, events, the other site); made by `fleet.ts`. F1 adds blocks, bookings, damage, trips, claims, passes and licences |
@@ -87,6 +87,8 @@ to `synth.ts` or `apps/parking-api/src/seed.ts` that breaks one fails the tests:
 - Sites (10 Dec): one yearly permit offer and one yearly round per site (`round-yearly-2027-lhq`,
   `round-yearly-2027-renens`, 78 requests for 61 spaces; the 2026 rounds the same); every round
   names its site; nobody asks for, holds or books a car park of another site (`sites.test.ts`).
+- Motorbikes: riders at HQ book day tickets in the motorbike pool (a request a week in December,
+  granted at once, never over its 10 spaces, never on a day they hold a space).
 - Appeals follow a published decision (Camille appeals her 2026 waitlist place); a refused appeal
   leaves the person on the waitlist.
 - No request or booking on a weekend, car parks on the employee's site, one space a day per person,

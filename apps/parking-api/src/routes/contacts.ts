@@ -106,7 +106,7 @@ export const contactRoutes: Handlers = {
     const carParkId = query.get('carParkId') ?? engine.offerCarParksAt(offer, e.siteId, svc.db.all('carParks'))[0];
     if (carParkId && !svc.db.get('carParks', carParkId)) badRequest(`Unknown car park ${carParkId}`);
     const free = carParkId && offer.carParkIds.length ? freeOver(svc.ctx(), carParkId, from, to, (d) => isWorkingDay(d, svc.holidays), feature) : null;
-    const dayOffer = offer.type === 'occasional' || offer.type === 'visitor';
+    const dayOffer = engine.isDayOffer(offer);
     const q = dayOffer && offer.type === 'occasional' ? svc.quota(e.id, from.slice(0, 7), offer.id) : null;
     return onBehalfCheck({
       employee: e,

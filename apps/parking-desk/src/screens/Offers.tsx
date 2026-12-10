@@ -10,7 +10,7 @@ import { fmtDate, fmtNum } from '../lib/format.js';
 import { setLocalized } from '../lib/rules.js';
 import { DOC_KINDS } from './Inbox.js';
 
-const TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
+const TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 const PROCESSES: ProcessKind[] = ['tieredRound', 'instant', 'firstCome', 'deskReview'];
 const UNITS: PriceUnit[] = ['month', 'day', 'year', 'oneOff', 'free'];
 const PERIODS: OfferCalendar['period'][] = ['calendarYear', 'anniversary', 'month', 'day', 'oneOff'];

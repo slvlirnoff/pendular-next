@@ -100,7 +100,7 @@ export const FR: Dict = {
   'd.offers.texts': 'Montré aux employé·es', 'd.offers.name': 'Nom ({lang})', 'd.offers.description': 'Description ({lang})',
   'd.offers.frFallback': 'Le français s’affiche quand une langue manque.', 'd.offers.price': 'Prix, CHF', 'd.offers.per': 'Par', 'd.offers.priceAt': 'À {name}, CHF',
   'd.offers.subPct': 'Part payée, %', 'd.offers.subCap': 'Plafond, CHF', 'd.offers.subFixed': 'Ou un montant fixe, CHF', 'd.offers.subPer': 'Par',
-  'd.offerType.yearlyPermit': 'Abonnement annuel', 'd.offerType.monthlyPermit': 'Abonnement mensuel', 'd.offerType.occasional': 'Parking occasionnel', 'd.offerType.carpool': 'Place covoiturage', 'd.offerType.visitor': 'Place visiteur',
+  'd.offerType.yearlyPermit': 'Abonnement annuel', 'd.offerType.monthlyPermit': 'Abonnement mensuel', 'd.offerType.occasional': 'Parking occasionnel', 'd.offerType.carpool': 'Place covoiturage', 'd.offerType.visitor': 'Place visiteur', 'd.offerType.motorbike': 'Ticket du jour moto',
   'd.offerType.release': 'Libérer une place', 'd.offerType.ptSubsidy': 'Subvention TP', 'd.offerType.bikeSubsidy': 'Subvention vélo', 'd.offerType.mobilityBudget': 'Budget mobilité',
   'd.process.tieredRound': 'Tour par paliers, confirmé par le bureau', 'd.process.instant': 'Immédiat si éligible', 'd.process.firstCome': 'Premier arrivé, premier servi', 'd.process.deskReview': 'Examen par le bureau',
   'd.unit.month': 'mois', 'd.unit.day': 'jour', 'd.unit.halfDay': 'demi-journée', 'd.unit.year': 'an', 'd.unit.oneOff': 'une fois', 'd.unit.free': 'gratuit',

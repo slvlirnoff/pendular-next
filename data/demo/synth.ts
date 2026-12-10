@@ -422,6 +422,25 @@ function companyFile(): CompanyFile {
       process: 'firstCome',
       calendar: { period: 'day' },
     }),
+    // Motorbikes (Cyprien, 10 Dec): no yearly round for the 10 covered motorbike spaces of the HQ
+    // garage, one day ticket instead, first come, for people who declared a motorbike.
+    offer({
+      id: 'motorbike-day',
+      type: 'motorbike',
+      siteIds: ['lausanne-hq'],
+      name: { fr: 'Ticket du jour moto', en: 'Motorbike day ticket', de: 'Motorrad-Tagesticket', it: 'Biglietto giornaliero moto' },
+      description: {
+        fr: 'Une place moto couverte au garage de Lausanne HQ pour la journée. Premier arrivé, premier servi, pour les personnes qui ont déclaré une moto.',
+        en: 'A covered motorbike space in the Lausanne HQ garage for the day. First come, first served, for people who declared a motorbike.',
+        de: 'Ein gedeckter Motorradplatz in der Garage Lausanne HQ für den Tag. Wer zuerst kommt, für Personen mit gemeldetem Motorrad.',
+        it: 'Un posto moto coperto nel garage di Lausanne HQ per la giornata. Primo arrivato, primo servito, per chi ha dichiarato una moto.',
+      },
+      carParkIds: ['lhq-garage'],
+      eligibility: null,
+      price: { unit: 'day', chf: 2 },
+      process: 'firstCome',
+      calendar: { period: 'day' },
+    }),
     offer({
       id: 'release',
       type: 'release',
@@ -1850,6 +1869,30 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     ],
     appealWithinDays: 14,
   };
+
+  // Motorbikes (10 Dec): the people who declared one book day tickets in the motorbike pool, a
+  // request a week, first come (granted at once). Fewer in December. Never on a day they hold a
+  // space or a booking. Made last so earlier ids stay as they were.
+  const bikeOffer = company.offers.find((o) => o.type === 'motorbike')!;
+  const bikePool = company.pools.find((p) => p.category === 'motorbike' && bikeOffer.carParkIds.includes(p.carParkId))!;
+  const riders = people.employees.filter((e) => bikeOffer.siteIds.includes(e.siteId) && (e.vehicles ?? []).some((v) => v.kind === 'motorbike'));
+  const busy = (e: Employee, d: string) => permitGrants.some((g) => g.employeeId === e.id && g.from <= d && g.to >= d) || bookings.some((b) => b.employeeId === e.id && b.date === d && b.status !== 'cancelled');
+  const weeks = new Map<string, string[]>();
+  for (const d of workingDays('2026-12-01', '2026-12-19')) {
+    const monday = workingDays(addDay(d, -((new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7)), d)[0] ?? d;
+    weeks.set(monday, [...(weeks.get(monday) ?? []), d]);
+  }
+  for (const e of riders) {
+    const plate = (e.vehicles ?? []).find((v) => v.kind === 'motorbike')!.plate;
+    for (const [monday, days] of weeks) {
+      const picked = days.filter((d) => e.workPattern.weekdays.includes(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(`${d}T12:00:00Z`).getUTCDay()] as Employee['workPattern']['weekdays'][number]) && !busy(e, d) && hash01(`moto${e.id}${d}`) < 0.45);
+      if (!picked.length) continue;
+      const createdAt = at(addDay(monday, -3), '18:30');
+      const q = req({ employeeId: e.id, offerId: bikeOffer.id, status: 'granted', createdAt, dates: picked, part: 'full', carParkId: bikePool.carParkId, plate });
+      q.decision = { at: createdAt, by: 'system', outcome: 'granted', sentence: { fr: `Accordé : ${picked.join(', ')}.`, en: `Granted: ${picked.join(', ')}.` } };
+      for (const d of picked) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: bikePool.carParkId, poolId: bikePool.id, date: d, part: 'full', status: 'granted', requestId: q.id, createdAt });
+    }
+  }
 
   // T6: every booking, release and day request names its slot (the older `part` stays as its label).
   for (const x of [...bookings, ...releases]) x.slotId ??= slotIdOf(x);

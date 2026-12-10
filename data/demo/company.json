@@ -1096,6 +1096,40 @@
     },
     {
       "siteIds": [
+        "lausanne-hq"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "motorbike-day",
+      "type": "motorbike",
+      "name": {
+        "fr": "Ticket du jour moto",
+        "en": "Motorbike day ticket",
+        "de": "Motorrad-Tagesticket",
+        "it": "Biglietto giornaliero moto"
+      },
+      "description": {
+        "fr": "Une place moto couverte au garage de Lausanne HQ pour la journée. Premier arrivé, premier servi, pour les personnes qui ont déclaré une moto.",
+        "en": "A covered motorbike space in the Lausanne HQ garage for the day. First come, first served, for people who declared a motorbike.",
+        "de": "Ein gedeckter Motorradplatz in der Garage Lausanne HQ für den Tag. Wer zuerst kommt, für Personen mit gemeldetem Motorrad.",
+        "it": "Un posto moto coperto nel garage di Lausanne HQ per la giornata. Primo arrivato, primo servito, per chi ha dichiarato una moto."
+      },
+      "carParkIds": [
+        "lhq-garage"
+      ],
+      "eligibility": null,
+      "price": {
+        "unit": "day",
+        "chf": 2
+      },
+      "process": "firstCome",
+      "calendar": {
+        "period": "day"
+      }
+    },
+    {
+      "siteIds": [
         "lausanne-hq",
         "renens"
       ],

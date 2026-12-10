@@ -69,7 +69,7 @@ import type {
   StoredFile,
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
-import { offerAtSite, offerCarParksAt, offerForSite, roundSite, siteOfCarPark, yearlyRoundAt } from '../sites.js';
+import { hasMotorbike, isDayOffer, offerAtSite, offerCarParksAt, offerForSite, roundSite, siteOfCarPark, yearlyRoundAt } from '../sites.js';
 import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
 import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
@@ -83,7 +83,7 @@ import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem,
 import { carpoolOps } from './carpool.js';
 import { needsAndWishesOf, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
-import { aboard, grantCrew, runCarpool } from '../process.js';
+import { aboard, grantCrew, runCarpool, runFirstCome } from '../process.js';
 import { applyGrantAction, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
@@ -1950,7 +1950,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const group = company.exclusivityGroups[0]!;
       // As the API: offers of the person's site, with that site's car parks only.
       return company.offers.filter((o) => o.active && offerAtSite(o, e.siteId, company.carParks)).map((o) => offerForSite(o, e.siteId, company.carParks)).map((o): MyOffer => {
-        const ok = eligible(o, e);
+        // As the API: the motorbike day ticket only with a motorbike declared.
+        const ok = eligible(o, e) && (o.type !== 'motorbike' || hasMotorbike(e));
         const status = held.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ok ? 'eligible' : 'notEligible';
         const earliest = nextWorkingDay(today());
         const givesUp = group.offerIds.includes(o.id)
@@ -1972,7 +1973,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // The API's guards (T4), so ?mock=1 refuses what the API refuses.
       if (!offerAtSite(o, e.siteId, company.carParks)) throw new HttpError(409, 'otherSite', 'This offer is not for your site');
       if (c.body.carParkId && siteOfCarPark(c.body.carParkId, company.carParks) !== e.siteId) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site`);
-      const dayOffer = o.type === 'occasional' || o.type === 'visitor';
+      const dayOffer = isDayOffer(o);
       const win = offerWindow(o, today());
       const late = win?.whenClosed === 'waitlistEnd';
       let switchFrom: ParkingRequest['switchFrom'];
@@ -2034,6 +2035,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       }
       // K2: the driver's carpool permit starts a crew, granted once one passenger confirms.
       if (o.type === 'carpool') return carpool.askPermit(e, r);
+      // As the API: the motorbike day ticket is first come in the motorbike pool.
+      if (o.type === 'motorbike') {
+        const bike = (e.vehicles ?? []).find((v) => v.kind === 'motorbike');
+        if (!bike) throw new HttpError(409, 'noMotorbike', 'Declare your motorbike first (Me, Vehicles)');
+        if (!r.dates?.length) throw new HttpError(400, 'badRequest', 'dates are required');
+        const asked = { ...r, carParkId: r.carParkId ?? offerCarParksAt(o, e.siteId, company.carParks)[0]!, plate: r.plate ?? bike.plate, status: 'submitted' as const, inbox: [] };
+        state.requests.push(asked);
+        const res = runFirstCome(asked, procCtx());
+        state.bookings.push(...res.bookings);
+        return applyResult(res);
+      }
       state.requests.push(r);
       return r;
     },

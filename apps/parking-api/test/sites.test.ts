@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { createFixtureApi, type MyOffer, type RoundSummary } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
-import { evaluate, offerAtSite, offerForSite, offerSiteProblems, roundSite, subjectFor, yearlyRoundAt } from '@pareto/parking';
+import { contextFromFixtures, evaluate, ledgerForMonth, offerAtSite, offerForSite, offerSiteProblems, roundSite, subjectFor, yearlyRoundAt } from '@pareto/parking';
 import type { Offer, ParkingRequest } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
 
@@ -132,3 +132,42 @@ describe('sites: the offer editor (API)', () => {
     expect((await call('POST', '/api/offers', DESK, { ...body, name: { fr: 'Annuel Renens bis' } })).status).toBe(200);
   });
 });
+
+// --- Motorbike day ticket (Cyprien, 10 Dec) -------------------------------------------------------
+const RIDER = fx.employees.employees.find((e) => e.siteId === 'lausanne-hq' && (e.vehicles ?? []).some((v) => v.kind === 'motorbike') && !(e.vehicles ?? []).some((v) => v.kind !== 'motorbike'))!.id;
+
+describe('motorbike day ticket: what the seed keeps true', () => {
+  it('one motorbike offer at HQ; its days sit in the motorbike pool, never over its spaces', () => {
+    const o = fx.company.offers.filter((x) => x.type === 'motorbike');
+    expect(o.map((x) => x.siteIds)).toEqual([['lausanne-hq']]);
+    const pool = fx.company.pools.find((p) => p.category === 'motorbike')!;
+    const days = fx.seed.bookings.filter((b) => b.poolId === pool.id);
+    expect(days.length).toBeGreaterThan(20);
+    const perDay = new Map<string, number>();
+    for (const b of days) perDay.set(b.date, (perDay.get(b.date) ?? 0) + 1);
+    expect(Math.max(...perDay.values())).toBeLessThanOrEqual(pool.spaces);
+    for (const b of days) expect((emp.get(b.employeeId)?.vehicles ?? []).some((v) => v.kind === 'motorbike'), b.id).toBe(true);
+    // Charged at the day ticket's price, not the occasional car day's.
+    const ids = new Set(days.map((b) => b.id));
+    const lines = ledgerForMonth('2026-12', contextFromFixtures(fx, '2026-12-20T12:00:00+01:00'), fx.employees.employees).filter((l) => !!l.ref && ids.has(l.ref));
+    expect(lines.length).toBe(days.filter((b) => b.date.startsWith('2026-12')).length);
+    expect(new Set(lines.map((l) => l.chf))).toEqual(new Set([o[0]!.price!.chf]));
+  });
+});
+
+for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+  describe(`motorbike day ticket (${name})`, () => {
+    it('books a day in the motorbike pool for a rider; others see it as not for them and are refused', async () => {
+      const call = await open();
+      const mine = (await call<MyOffer[]>('GET', '/api/me/offers', RIDER)).body.find((o) => o.offer.type === 'motorbike')!;
+      expect(mine.status).not.toBe('notEligible');
+      const free = ['2026-12-21', '2026-12-22', '2026-12-23'].find((d) => !fx.seed.bookings.some((b) => b.employeeId === RIDER && b.date === d))!;
+      const r = await call<ParkingRequest>('POST', '/api/me/requests', RIDER, { offerId: 'motorbike-day', dates: [free] });
+      expect(r.status).toBe(200);
+      expect(r.body.status).toBe('granted');
+      expect((await call<MyOffer[]>('GET', '/api/me/offers', LHQ)).body.find((o) => o.offer.type === 'motorbike')!.status).toBe('notEligible');
+      expect((await call('POST', '/api/me/requests', LHQ, { offerId: 'motorbike-day', dates: ['2026-12-21'] })).status).toBe(409);
+      expect((await call<MyOffer[]>('GET', '/api/me/offers', RENENS)).body.some((o) => o.offer.type === 'motorbike')).toBe(false);
+    });
+  });
+}

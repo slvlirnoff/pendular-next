@@ -221,6 +221,11 @@ Lausanne and the other way round). Helpers in `src/sites.ts`.
   yearly round per site and year (`yearlyRoundAt`), one daily round per car park and day.
   `RoundSummary.siteId` is new; the desk round list has a Site column; the desk home shows the main
   site's yearly round.
+- Motorbikes (10 Dec): `OfferType` `motorbike`, the demo's `motorbike-day` (CHF 2 a day, HQ garage's
+  10 covered motorbike spaces): a day ticket, first come (`runFirstCome` into the `motorbike` pool),
+  no daily round, no quota. Only for people who declared a motorbike (`hasMotorbike`): others see it
+  `notEligible`, a request is refused 409 `noMotorbike`. `isDayOffer()` = occasional, visitor,
+  motorbike. Charged on the ledger at the ticket's price.
 
 ## Routes by screen
 

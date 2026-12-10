@@ -13,6 +13,16 @@ import type { CarPark, CarParkId, Offer, Round, SiteId } from './types.js';
 
 type Parks = Pick<CarPark, 'id' | 'siteId'>[];
 
+/** Offers asked for by the day (a date, not a period): occasional, visitor and the motorbike day ticket. */
+export function isDayOffer(o: Pick<Offer, 'type'>): boolean {
+  return o.type === 'occasional' || o.type === 'visitor' || o.type === 'motorbike';
+}
+
+/** The motorbike day ticket needs a motorbike declared (Me, Vehicles). */
+export function hasMotorbike(e: { vehicles?: { kind: string }[] }): boolean {
+  return (e.vehicles ?? []).some((v) => v.kind === 'motorbike');
+}
+
 /** The site of a car park, if known. */
 export function siteOfCarPark(carParkId: CarParkId | undefined, carParks: Parks): SiteId | undefined {
   return carParkId ? carParks.find((c) => c.id === carParkId)?.siteId : undefined;

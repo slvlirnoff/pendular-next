@@ -276,6 +276,8 @@ function visitorPlate(v: unknown): string | undefined {
   return v.trim().toUpperCase();
 }
 
+const NO_MOTORBIKE = L('Declare a motorbike under Me, Vehicles first.', 'Déclarez d’abord une moto sous Moi, Véhicules.', 'Melden Sie zuerst ein Motorrad unter Ich, Fahrzeuge.', 'Dichiari prima una moto in Io, Veicoli.');
+
 export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, act?: Acting): ParkingRequest {
   const offer = svc.offer(b.offerId);
   if (!offer.active) conflict('inactive', 'This offer is closed');
@@ -295,7 +297,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
   if (svc.requestsOf(e.id).some((r) => r.offerId === offer.id && (r.kind ?? 'offer') === 'offer' && isLive(r) && !r.dates?.length && sameTime(r))) conflict('alreadyAsked', 'You already have a request for this offer');
   let switchFrom: ParkingRequest['switchFrom'];
   // T13: a joiner's offers start on their first day, a leaver's end on their last.
-  if (offer.type === 'occasional' || offer.type === 'visitor') {
+  if (engine.isDayOffer(offer)) {
     const outside = (b.dates ?? []).filter((d) => !engine.employedOn(e, d));
     if (outside.length) conflict('notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
   } else if (e.employment && offer.type !== 'bikeSubsidy') {
@@ -304,7 +306,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     if (!cut) conflict('notEmployed', `Outside your contract dates (${e.employment.from ?? '…'} to ${e.employment.to ?? '…'})`);
     if (cut!.from !== asked.from || cut!.to !== asked.to) b = { ...b, period: cut! };
   }
-  if (offer.type !== 'occasional' && offer.type !== 'visitor') {
+  if (!engine.isDayOffer(offer)) {
     const today = svc.today();
     const period = b.period ?? requestPeriod(offer, today);
     // Already granted for that period (e.g. next year's permit): no second request.
@@ -329,12 +331,19 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     }
   }
 
-  if (offer.type === 'occasional' || offer.type === 'visitor') {
+  if (engine.isDayOffer(offer)) {
     const dates = checkDates(svc, b.dates);
     const carParkId = b.carParkId ?? engine.offerCarParksAt(offer, e.siteId, carParks)[0]!;
     const slot = pickSlot(svc, e, offer, carParkId, b);
     if (offer.type === 'visitor') return visitorRequest(svc, e, offer, { carParkId, dates, slot, visitor: 'visitor' }, act).request;
     checkDaysFree(svc, e, dates);
+    // The motorbike day ticket (10 Dec): first come in the motorbike pool, no daily round, no quota.
+    if (offer.type === 'motorbike') {
+      const bike = (e.vehicles ?? []).find((v) => v.kind === 'motorbike');
+      if (!bike) conflict('noMotorbike', 'Declare your motorbike first (Me, Vehicles)');
+      const r = newRequest(svc, e, offer, { ...b, dates, carParkId, plate: b.plate ?? bike!.plate }, act);
+      return svc.apply(engine.runFirstCome(r, svc.ctx([r])));
+    }
     return bookDays(svc, e, offer, carParkId, dates, slot, act)[0]!.request;
   }
 
@@ -601,7 +610,9 @@ export const meRoutes: Handlers = {
       // Only the car parks (and car park prices) of the person's own site.
       .map((o) => engine.offerForSite(o, e.siteId, carParks))
       .map((o): MyOffer => {
-        const ev = engine.evaluate(o.eligibility, subject);
+        const rules = engine.evaluate(o.eligibility, subject);
+        // The motorbike day ticket: only with a motorbike declared.
+        const ev = o.type === 'motorbike' && !engine.hasMotorbike(e) ? { ...rules, pass: false, needsCheck: [], failing: [...rules.failing, NO_MOTORBIKE] } : rules;
         const status = heldIds.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible';
         const period = requestPeriod(o, today);
         const switchable = canPickStart(o);
