@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import type { FinanceView, WhatIfBody, WhatIfResult } from '@pareto/parking/contract';
-import { formatChf, Money, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
+import { formatChf, href, Money, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
+import { useAccess } from '../lib/roles.js';
 import { LOCALE, useRt } from './i18n.js';
 import { useNames } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
 import { short, spacesToPct, whatIfLines, whatIfPeople, type WhatIfLine } from './model.js';
-import { CardHead, Field, FileButton, Swatch, useTip } from './parts.js';
+import { CardHead, Field, Swatch, useTip } from './parts.js';
 
 const REVENUE = '#1d4ed8';
 const COST = '#d98a3d';
@@ -20,6 +21,7 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
   const { t, lang } = useRt();
   const [month, setMonth] = useState(thisMonth);
   const [whatIf, setWhatIf] = useState(false);
+  const canPayroll = useAccess()?.see.includes('payroll') ?? false;
   const res = useRoute('GET /api/finance', { query: { month } });
   const monthName = (m: string, o: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric' }) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString(LOCALE[lang], { timeZone: 'UTC', ...o });
   const months = Array.from({ length: 12 }, (_, i) => `${thisMonth.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`).reverse();
@@ -41,15 +43,12 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
           <button type="button" className="pd-btn" aria-expanded={whatIf} onClick={() => setWhatIf(!whatIf)}>
             {t('r.fin.whatif')}
           </button>
-          <FileButton
-            primary
-            route="GET /api/exports/payroll.xlsx"
-            args={{ query: { month } }}
-            file={`payroll-${month}.xlsx`}
-            csv={{ route: 'GET /api/exports/payroll.csv', args: { query: { month } }, file: `payroll-${month}.csv` }}
-          >
-            {t('r.fin.payroll', { month: monthName(month, { month: 'short', year: 'numeric' }) })}
-          </FileButton>
+          {/* N6: one payroll export, on Payroll. */}
+          {canPayroll ? (
+            <a className="pd-btn" href={href('payroll')}>
+              {t('d.nav.payroll')} →
+            </a>
+          ) : null}
         </div>
       </div>
       {whatIf ? <WhatIf /> : null}
@@ -283,7 +282,7 @@ function WhatIf() {
   const [busy, setBusy] = useState(false);
   const field = (label: string, hint: string, v: string, set: (v: string) => void, placeholder: string) => (
     <Field label={label}>
-      <input className="pd-select" type="number" value={v} placeholder={placeholder} title={hint} onChange={(e) => set(e.target.value)} style={{ width: 120 }} />
+      <input className="dk-input" type="number" value={v} placeholder={placeholder} title={hint} onChange={(e) => set(e.target.value)} style={{ width: 120 }} />
     </Field>
   );
   const run = async () => {

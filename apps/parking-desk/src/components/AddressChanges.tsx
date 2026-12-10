@@ -4,6 +4,7 @@
  * home on a map (search or drag to correct it), then Approve (the commute is computed again, any
  * request or permit whose rules no longer pass comes to the inbox) or Refuse with a reason.
  */
+import { PersonName } from './InboxM5.js';
 import { useState } from 'react';
 import type { AddressChangeRequest, HomeAddress, LatLon } from '@pareto/parking';
 import { addressOfLabel, type AddressText } from '@pareto/parking/contract';
@@ -83,7 +84,9 @@ function Row({ a, name, open, onOpen, onDone, lang }: { a: AddressChangeRequest;
     <>
       <tr>
         <td>
-          <div style={{ fontWeight: 600 }}>{name}</div>
+          <div className="dk-nowrap">
+            <PersonName id={a.employeeId} name={name} />
+          </div>
           <div className="pd-k">{t('d.ac.sent', { date: fmtDate(a.createdAt, lang) })}</div>
         </td>
         <td>{addressLine(a.current)}</td>

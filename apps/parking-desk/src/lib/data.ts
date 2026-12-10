@@ -106,3 +106,26 @@ export function useAction() {
   );
   return { run, busy, error, setError };
 }
+
+/** N1: a route read only when `on` (a role that may not read it gets no 403 in the console). */
+export function useRouteIf<K extends RouteKey>(on: boolean, key: K, args: CallArgs<K>): { state: 'off' | 'loading' } | { state: 'ok'; data: Api[K]['res'] } | { state: 'error'; error: Error } {
+  const { client, user, version } = useApi();
+  const [res, setRes] = useState<{ state: 'off' | 'loading' } | { state: 'ok'; data: Api[K]['res'] } | { state: 'error'; error: Error }>({ state: on ? 'loading' : 'off' });
+  const dep = JSON.stringify(args);
+  useEffect(() => {
+    if (!on) {
+      setRes({ state: 'off' });
+      return;
+    }
+    let live = true;
+    client.call(key, args).then(
+      (data) => live && setRes({ state: 'ok', data }),
+      (error: Error) => live && setRes({ state: 'error', error }),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, client, key, dep, user, version]);
+  return res;
+}

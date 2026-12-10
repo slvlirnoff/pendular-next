@@ -3,6 +3,9 @@
  * effect spelled out (fee, gate list, waitlist). "Check" runs the action as a dry run; "Confirm"
  * saves it. Used on A2 (request detail) and, later, on the person page (P1).
  */
+import { useAccess } from '../lib/roles.js';
+import { useRouteIf } from '../lib/data.js';
+import { fmtMonth } from '../lib/person.js';
 import { useState } from 'react';
 import { grantText, type Grant, type GrantActionKind } from '@pareto/parking';
 import type { GrantActionBody, GrantActionResult } from '@pareto/parking/contract';
@@ -224,6 +227,7 @@ function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action:
               <li key={i}>{l(grantText(e, today))}</li>
             ))}
           </ul>
+          <ClosedMonthNote on={action === 'end' ? lastDay : action === 'terms' ? until : from} />
         </div>
       ) : null}
       <span style={{ display: 'flex', gap: 8 }}>
@@ -242,5 +246,22 @@ function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action:
       </span>
       {error ? <p className="pd-error">{error}</p> : null}
     </div>
+  );
+}
+
+/** U7: a change dated in a payroll month already closed is paid as a correction in the next open month; say so before Confirm. */
+function ClosedMonthNote({ on }: { on: string }) {
+  const { t, lang } = useI18n();
+  const canRead = useAccess()?.see.includes('payroll') ?? false;
+  const month = /^\d{4}-\d{2}/.test(on) ? on.slice(0, 7) : '';
+  const res = useRouteIf(canRead && !!month, 'GET /api/payroll/:month', { params: { month } });
+  if (res.state !== 'ok' || res.data.month.status !== 'closed') return null;
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+  const name = (x: string): string => fmtMonth(x, lang).split(' ')[0] ?? x;
+  return (
+    <p className="dk-note" style={{ margin: 0 }} data-testid="closed-month-note">
+      {t('d.b3.pay.closedNote', { month: name(month), next: name(next) })}
+    </p>
   );
 }

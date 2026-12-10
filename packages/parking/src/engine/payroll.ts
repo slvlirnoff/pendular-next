@@ -110,11 +110,18 @@ export function payrollLines(month: IsoMonth, ledger: LedgerLine[], inp: Payroll
     const offerId = offerOfLine(first, inp, grants, bookings, releases);
     const wage = wageCodeOf(inp.config, first.kind, offerId);
     const basis = DAY_KINDS.includes(first.kind) ? `${ls.length} days` : PER_TRIP_KINDS.includes(first.kind) ? `${ls.length} claim${ls.length === 1 ? '' : 's'}` : ls.map((l) => l.basis ?? '').filter(Boolean).join('; ');
-    out.push({ month, kind: first.kind, chf: total, employeeId: first.employeeId!, costCentre: first.costCentre, ...(first.ref && ls.length === 1 ? { ref: first.ref } : {}), ...(basis ? { basis } : {}), ...(wage ? { wageCode: wage.code } : {}) });
+    out.push({ month, kind: first.kind, chf: total, employeeId: first.employeeId!, costCentre: first.costCentre, ...(first.ref && ls.length === 1 ? { ref: first.ref } : {}), ...(basis ? { basis } : {}), ...(wage ? { wageCode: wage.code } : {}), ...(DAY_KINDS.includes(first.kind) ? { dayParts: dayPartsOf(ls) } : {}) });
   }
   const sorted = sortLines(out);
   LINES.set(ledger, sorted);
   return sorted;
+}
+
+/** U7: full days, part days (half day, evening) and the full-day rate of a month's day lines. */
+function dayPartsOf(ls: LedgerLine[]): { full: number; part: number; rateChf: number } {
+  const rate = Math.max(...ls.map((l) => Math.abs(l.chf)));
+  const full = ls.filter((l) => Math.abs(Math.abs(l.chf) - rate) < EPS).length;
+  return { full, part: ls.length - full, rateChf: rate };
 }
 
 /** Payroll lines per ledger array: callers cache ledgers until the state changes, so these follow. */
@@ -429,13 +436,26 @@ const MONTH_NAMES: Record<(typeof LANGS)[number], string[]> = {
   it: ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'],
 };
 
+/** U7: ", 2 days at CHF 4 and 1 part day" in each language (part = a half day or a cheaper slot). */
+function dayDetail(p: { full: number; part: number; rateChf: number }): Record<'fr' | 'en' | 'de' | 'it', string> {
+  const r = Number.isInteger(p.rateChf) ? String(p.rateChf) : p.rateChf.toFixed(2);
+  const f = p.full;
+  const h = p.part;
+  const fr = [f ? `${f} jour${f > 1 ? 's' : ''} à CHF ${r}` : '', h ? `${h} partie${h > 1 ? 's' : ''} de jour` : ''].filter(Boolean).join(' et ');
+  const en = [f ? `${f} day${f > 1 ? 's' : ''} at CHF ${r}` : '', h ? `${h} part day${h > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+  const de = [f ? `${f} Tag${f > 1 ? 'e' : ''} zu CHF ${r}` : '', h ? `${h} Teiltag${h > 1 ? 'e' : ''}` : ''].filter(Boolean).join(' und ');
+  const it = [f ? `${f} giorn${f > 1 ? 'i' : 'o'} a CHF ${r}` : '', h ? `${h} part${h > 1 ? 'i' : 'e'} di giorno` : ''].filter(Boolean).join(' e ');
+  return { fr: `, ${fr}`, en: `, ${en}`, de: `, ${de}`, it: `, ${it}` };
+}
+
 /** One statement line in the person's words: "Parking permit, 15 of 31 days", "Correction for November: PT subsidy". */
 export function statementText(l: LedgerLine): Localized {
   const name = KIND_TEXT[l.kind];
   const d = daysOf(l.basis);
   const pr = prorated(l.basis);
   const detail: Record<(typeof LANGS)[number], string> = { fr: '', en: '', de: '', it: '' };
-  if (DAY_KINDS.includes(l.kind) && d) Object.assign(detail, { fr: `, ${d} jour${d > 1 ? 's' : ''}`, en: `, ${d} day${d > 1 ? 's' : ''}`, de: `, ${d} Tag${d > 1 ? 'e' : ''}`, it: `, ${d} giorn${d > 1 ? 'i' : 'o'}` });
+  if (DAY_KINDS.includes(l.kind) && l.dayParts && (l.dayParts.full || l.dayParts.part)) Object.assign(detail, dayDetail(l.dayParts));
+  else if (DAY_KINDS.includes(l.kind) && d) Object.assign(detail, { fr: `, ${d} jour${d > 1 ? 's' : ''}`, en: `, ${d} day${d > 1 ? 's' : ''}`, de: `, ${d} Tag${d > 1 ? 'e' : ''}`, it: `, ${d} giorn${d > 1 ? 'i' : 'o'}` });
   else if (l.kind === 'travelRefund' && /^(\d+) claims?$/.test(l.basis ?? '')) {
     const n = Number(/^(\d+)/.exec(l.basis!)![1]);
     Object.assign(detail, { fr: `, ${n} demande${n > 1 ? 's' : ''}`, en: `, ${n} claim${n > 1 ? 's' : ''}`, de: `, ${n} Antr${n > 1 ? 'äge' : 'ag'}`, it: `, ${n} richiest${n > 1 ? 'e' : 'a'}` });
@@ -475,8 +495,17 @@ export function statementOf(employeeId: EmployeeId, year: number, inp: PayrollIn
 export function exportLines(month: IsoMonth, inp: PayrollInputs, changesOnly: boolean): { lines: LedgerLine[]; changed: Set<EmployeeId> } {
   const view = payrollMonthView(month, inp);
   const changed = new Set([...view.changes, ...view.corrections].map((c) => c.employeeId));
+  // U7: the changes file holds the changed lines only (what the screen lists), not every line of a person with a change.
+  const keys = new Set(view.changes.map((c) => `${c.employeeId}|${c.kind}`));
   const lines = paidLines(month, inp);
-  return { lines: changesOnly ? lines.filter((l) => changed.has(l.employeeId!)) : lines, changed };
+  if (!changesOnly) return { lines, changed };
+  const kept = lines.filter((l) => (l.correctionOf ? changed.has(l.employeeId!) : keys.has(`${l.employeeId}|${l.kind}`)));
+  // A line that stopped (a subsidy ended) is a change to 0: the file says so with a 0 line.
+  const has = new Set(kept.filter((l) => !l.correctionOf).map((l) => `${l.employeeId}|${l.kind}`));
+  const stopped: LedgerLine[] = view.changes
+    .filter((c) => !has.has(`${c.employeeId}|${c.kind}`))
+    .map((c) => ({ month, kind: c.kind, chf: 0, employeeId: c.employeeId, costCentre: c.costCentre, basis: 'stopped', ...(c.wageCode ? { wageCode: c.wageCode } : {}) }));
+  return { lines: sortLines([...kept, ...stopped]), changed };
 }
 
 /** The export's wage lines (employee side), with names and wage type labels; the people with a change. */

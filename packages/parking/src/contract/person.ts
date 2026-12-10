@@ -384,7 +384,9 @@ export function search(src: PersonSource, rawQ: string, limitIn?: number | null)
     else if (plateKeys.includes(key)) hit = { matched: 'plate', score: 0 };
     else if (key.length >= 3 && plateKeys.some((p) => p.includes(key)) && /\d/.test(key)) hit = { matched: 'plate', score: 2 };
     else if (q.includes('@') ? email.startsWith(q.toLowerCase()) : false) hit = { matched: 'email', score: 1 };
-    else if (qWords.every((w) => nameWords.some((n) => n.startsWith(w)))) hit = { matched: 'name', score: qWords.length > 1 ? 1 : 3 };
+    // U11: whole words typed ("Ines", "Ines Bovet") rank before names that only start with them ("Inesa").
+    else if (qWords.every((w) => nameWords.includes(w))) hit = { matched: 'name', score: qWords.length > 1 ? 1 : 2 };
+    else if (qWords.every((w) => nameWords.some((n) => n.startsWith(w)))) hit = { matched: 'name', score: qWords.length > 1 ? 1.5 : 3 };
     else if (key.length >= 3 && searchKey(nameOf(e)).includes(key)) hit = { matched: 'name', score: 4 };
     else if (key.length >= 3 && email.split('@')[0]!.replace(/[.\-_]/g, '').includes(key)) hit = { matched: 'email', score: 5 };
     else if (key.length >= 4 && /\d/.test(key) && id.includes(key)) hit = { matched: 'id', score: 5 };
@@ -425,6 +427,14 @@ export function search(src: PersonSource, rawQ: string, limitIn?: number | null)
       if (reqHits.size >= limit) break;
       reqHits.set(r.id, reqHit(r));
     }
+  }
+  // U3: the first person's decided requests too, newest first (a call about "my refusal" finds it by e-mail or name).
+  if (people[0]) {
+    const decided = src.requests
+      .filter((x) => x.employeeId === people[0]!.employeeId && !isWaiting(x, src.today) && x.status !== 'draft')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 3);
+    for (const r of decided) if (reqHits.size < limit) reqHits.set(r.id, reqHit(r));
   }
 
   // Spaces: "105", "-2/105", "105 (level -2)" → who parks there today.

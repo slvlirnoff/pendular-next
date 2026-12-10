@@ -1,0 +1,111 @@
+/**
+ * N1 (D1): the desk menu. Inbox pinned on top, then five folded groups by the desk's jobs. Each
+ * item names a hash path; the role filter (ROLE_ACCESS) hides what the role does not see, and a
+ * group left with one item shows as a plain link. Ctrl K (SearchBox) finds these screens too.
+ */
+import type { DeskArea } from '@pareto/parking/contract';
+import { areaOfPath } from './roles.js';
+
+export interface MenuItem {
+  path: string;
+  key: string;
+  /** Extra words Ctrl K matches (English and French), besides the label in every language. */
+  also?: string;
+}
+
+export interface MenuGroup {
+  id: 'parking' | 'travel' | 'people' | 'reports' | 'settings';
+  key: string;
+  items: MenuItem[];
+}
+
+export const INBOX: MenuItem = { path: 'inbox', key: 'd.nav.inbox', also: 'à traiter todo' };
+
+export const GROUPS: MenuGroup[] = [
+  {
+    id: 'parking',
+    key: 'd.b3.group.parking',
+    items: [
+      { path: 'rounds', key: 'd.nav.rounds', also: 'campaign campagne round tour' },
+      { path: 'occupancy', key: 'd.nav.occupancy', also: 'gate list liste barrière' },
+      { path: 'crews', key: 'd.nav.crews', also: 'carpool covoiturage crews' },
+      { path: 'offers', key: 'd.nav.offers', also: 'permit subsidy abonnement subvention' },
+      { path: 'setup', key: 'd.nav.setup', also: 'car parks closures parkings fermetures' },
+    ],
+  },
+  {
+    id: 'travel',
+    key: 'd.b3.group.travel',
+    items: [
+      { path: 'fleet', key: 'd.nav.fleet', also: 'pool vehicles véhicules damage' },
+      { path: 'travel', key: 'd.nav.tripsClaims', also: 'trips claims expenses frais' },
+      { path: 'travel-policy', key: 'd.nav.travelPolicy', also: 'policy règlement' },
+    ],
+  },
+  {
+    id: 'people',
+    key: 'd.b3.group.people',
+    items: [
+      { path: 'employees', key: 'd.nav.employees', also: 'staff upload addresses adresses personnel' },
+      { path: 'outbox', key: 'd.nav.outbox', also: 'emails mails sent envoyés' },
+    ],
+  },
+  {
+    id: 'reports',
+    key: 'd.b3.group.reports',
+    items: [
+      { path: 'insights', key: 'd.nav.insights', also: 'prism map carte' },
+      { path: 'modal-split', key: 'd.nav.modalSplit', also: 'co2 scope 3' },
+      { path: 'fleet-report', key: 'd.nav.fleetReport', also: 'fleet travel report' },
+      { path: 'finance', key: 'd.nav.finance', also: 'ledger revenue revenus' },
+      { path: 'payroll', key: 'd.nav.payroll', also: 'salary salaires lohn export abacus' },
+    ],
+  },
+  {
+    id: 'settings',
+    key: 'd.b3.group.settings',
+    items: [
+      { path: 'onboarding', key: 'd.nav.onboarding', also: 'company setup configuration onboarding' },
+      { path: 'users', key: 'd.nav.users', also: 'roles users utilisateurs' },
+    ],
+  },
+];
+
+/** Reception keeps its screen as its landing; the mobility manager reaches the gate list from Occupancy (D4). */
+export const RECEPTION: MenuItem = { path: 'reception', key: 'd.nav.reception', also: 'gate plate plaque' };
+
+/** Paths that are part of another menu item (a tab, a detail page, a merged screen). */
+export const ACTIVE_OF: Record<string, string> = {
+  requests: 'inbox',
+  people: 'employees',
+  'fleet-vehicles': 'fleet',
+  company: 'onboarding',
+};
+
+/** The menu the role sees: Inbox (if seen) and the groups with their visible items; empty groups go. */
+export function menuFor(see: DeskArea[], role: string | null): { inbox: MenuItem | null; groups: MenuGroup[]; reception: MenuItem | null } {
+  const can = (p: string) => see.includes(areaOfPath(p));
+  return {
+    inbox: can('inbox') ? INBOX : null,
+    groups: GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(i.path)) })).filter((g) => g.items.length > 0),
+    reception: role === 'reception' && can('reception') ? RECEPTION : null,
+  };
+}
+
+/** Every item of a menu, in order (the landing screen is the first). */
+export function flatMenu(m: ReturnType<typeof menuFor>): MenuItem[] {
+  return [...(m.reception ? [m.reception] : []), ...(m.inbox ? [m.inbox] : []), ...m.groups.flatMap((g) => g.items)];
+}
+
+/** The group that holds a path (its own or the item it belongs to). */
+export function groupOf(path: string): MenuGroup['id'] | null {
+  const p = ACTIVE_OF[path] ?? path;
+  return GROUPS.find((g) => g.items.some((i) => i.path === p))?.id ?? null;
+}
+
+/** Screens matching what was typed in Ctrl K: label in the page language, plus the extra words. */
+export function matchScreens(items: MenuItem[], q: string, label: (key: string) => string): MenuItem[] {
+  const s = q.trim().toLowerCase();
+  if (s.length < 2) return [];
+  return items.filter((i) => `${label(i.key)} ${i.also ?? ''}`.toLowerCase().includes(s)).slice(0, 4);
+}
