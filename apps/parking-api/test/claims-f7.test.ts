@@ -157,6 +157,9 @@ describe.each([
     const first = await call('/api/me/claims', 'E-0778', 'POST', { tripId: 'BT-00463', kind: 'ptTicket', claimedChf: half, receipt: 'F-a' });
     expect(first.status, JSON.stringify(first.body)).toBe(200);
     expect(first.body.claim.status).toBe('approved');
+    // The prompt stays for the return ticket, with what is left of the Paths price.
+    const left = (await call('/api/me/claims', 'E-0778')).body.toClaim.find((x: any) => x.trip.id === 'BT-00463');
+    expect(left.referenceChf).toBeCloseTo(p.referenceChf - half, 2);
     // The trip stays planned (it has not happened yet).
     expect((await call('/api/me/trips', 'E-0778')).body.upcoming.some((r: any) => r.trip.id === 'BT-00463')).toBe(true);
     // The return ticket bought separately: a second claim, against the rest of the Paths price.
@@ -166,6 +169,10 @@ describe.each([
     // A third ticket is beyond the Paths price: the desk checks it.
     const third = await call('/api/me/claims', 'E-0778', 'POST', { tripId: 'BT-00463', kind: 'ptTicket', claimedChf: 10, receipt: 'F-c' });
     expect(third.body.claim.status).toBe('sent');
+    // Used up: no prompt any more.
+    expect((await call('/api/me/claims', 'E-0778')).body.toClaim.some((x: any) => x.trip.id === 'BT-00463')).toBe(false);
+    // A ticket ahead only for a trip planned by public transport.
+    expect((await call('/api/me/claims', 'E-0007', 'POST', { tripId: 'BT-00452', kind: 'ptTicket', claimedChf: 12, receipt: 'F-d' })).status).toBe(409);
     // Parking only once the trip is done.
     expect((await call('/api/me/claims', 'E-0778', 'POST', { tripId: 'BT-00463', kind: 'parking', claimedChf: 5 })).status).toBe(409);
   });
@@ -180,11 +187,14 @@ describe.each([
     const row = (await call('/api/me/claims', 'E-0007')).body.claims.find((r: any) => r.claim.id === id);
     expect(row.line.key).toBe('travel.claims.line.asked');
     expect((await call(`/api/me/claims/${id}/answer`, 'E-0002', 'POST', { text: 'no' })).status).toBe(404);
-    const a = await call(`/api/me/claims/${id}/answer`, 'E-0007', 'POST', { text: 'The 2nd class was full.' });
+    const a = await call(`/api/me/claims/${id}/answer`, 'E-0007', 'POST', { text: 'The 2nd class was full.', receipt: 'F-new' });
     expect(a.status, JSON.stringify(a.body)).toBe(200);
     expect(a.body.line.key).toBe('travel.claims.line.answered');
     expect((await call(`/api/me/claims/${id}/answer`, 'E-0007', 'POST', { text: 'again' })).status).toBe(409);
     const desk = (await call('/api/travel/inbox?month=2026-12')).body.claimsOff.find((r: any) => r.claim.id === id);
     expect(desk.claim.questions.at(-1).answer.text).toBe('The 2nd class was full.');
+    // The new receipt stays with the answer; the claim keeps the one it was sent with.
+    expect(desk.claim.receipt).toBe('F-r');
+    expect(desk.claim.questions.at(-1).answer.receipt).toBe('F-new');
   });
 });

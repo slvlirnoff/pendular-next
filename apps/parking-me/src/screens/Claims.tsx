@@ -252,9 +252,12 @@ function OtherCost({ onSent, tripId: preset }: { onSent(r: ClaimResult): void; t
   const today = (demoNow ?? new Date().toISOString()).slice(0, 10);
   // Done trips (last 60 days) the cost can belong to: the claim then carries the trip's cost centre and day.
   const since = new Date(Date.parse(`${today}T12:00:00Z`) - 60 * 86_400_000).toISOString().slice(0, 10);
-  const done = (trips.state === 'ok' ? trips.data.past : [])
-    .filter((r) => r.trip.status !== 'cancelled' && r.trip.status !== 'draft' && r.trip.approval !== 'refused' && r.trip.date <= today && r.trip.date >= since)
-    .slice(0, 20);
+  const usable = (r: { trip: { status: string; approval: string } }) => r.trip.status !== 'cancelled' && r.trip.status !== 'draft' && r.trip.approval !== 'refused';
+  const past = trips.state === 'ok' ? trips.data.past : [];
+  const done = past.filter((r) => usable(r) && r.trip.date <= today && r.trip.date >= since).slice(0, 20);
+  // The trip the form was opened for stays in the list even past the cut.
+  const presetRow = preset && trips.state === 'ok' ? [...past, ...trips.data.upcoming].find((r) => r.trip.id === preset && usable(r) && r.trip.date <= today) : undefined;
+  if (presetRow && !done.some((r) => r.trip.id === preset)) done.unshift(presetRow);
   const linked = done.find((r) => r.trip.id === tripId);
   if (!open)
     return (

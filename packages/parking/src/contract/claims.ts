@@ -264,6 +264,23 @@ export function claimOps(s: ClaimStore) {
     throw new Error('No free EC- id');
   };
   const openClaimsOf = (t: BusinessTrip) => (t.claimIds ?? []).map(claimById).filter((c): c is ExpenseClaim => !!c && c.status !== 'refused');
+  /**
+   * What other tickets of the trip already take from its Paths price: approved or paid ones at what
+   * was paid out, waiting ones at what they claim (never above the price).
+   */
+  const ticketsUsed = (t: BusinessTrip, refundable: Chf, exceptId?: string, approvedOnly = false): Chf =>
+    r2(
+      openClaimsOf(t)
+        .filter((c) => c.kind === 'ptTicket' && c.id !== exceptId && c.status !== 'draft' && (!approvedOnly || c.status === 'approved' || c.status === 'paid'))
+        .reduce((a, c) => a + (c.status === 'approved' || c.status === 'paid' ? (c.approvedChf ?? 0) : Math.min(c.claimedChf, refundable)), 0),
+    );
+  /** The Paths reference a ticket claim has left now: its price less what other approved tickets of the trip took. */
+  const referenceLeft = (c: ExpenseClaim): Chf | undefined => {
+    if (c.referenceChf === undefined || c.kind !== 'ptTicket' || !c.tripId || !c.reference) return c.referenceChf;
+    const t = tripById(c.tripId);
+    if (!t) return c.referenceChf;
+    return r2(Math.max(0, Math.min(c.referenceChf, c.reference.refundableChf - ticketsUsed(t, c.reference.refundableChf, c.id, true))));
+  };
 
   /** The prompt for a trip with something left to claim, or null. */
   const promptOf = (t: BusinessTrip): ClaimPrompt | null => {
@@ -271,7 +288,9 @@ export function claimOps(s: ClaimStore) {
     // Cyprien 10 Dec: a train ticket can be claimed once bought, before the trip; km only after it.
     const ahead = t.date > s.today();
     if (!kind || t.status === 'cancelled' || t.status === 'draft' || (ahead && kind !== 'ptTicket') || t.approval === 'refused' || t.approval === 'pending') return null;
-    if (openClaimsOf(t).some((c) => c.kind === kind)) return null;
+    // Km once per trip; tickets until they take the whole Paths price (a return ticket bought later).
+    if (kind === 'kmAllowance' && openClaimsOf(t).some((c) => c.kind === kind)) return null;
+    if (kind === 'ptTicket' && openClaimsOf(t).some((c) => c.kind === kind && (c.coveredByPass || !c.reference))) return null;
     const p = policy();
     const dueOn = addDays(t.date, p.claims.withinDays);
     if (dueOn < s.today()) return null;
@@ -282,8 +301,11 @@ export function claimOps(s: ClaimStore) {
       return { trip: t, kind, toLabel, reference: null, ...(km !== null ? { km } : {}), referenceChf: chf, line: ref('travel.claims.prompt.km', `${km ?? '?'} km × CHF ${p.ownCar.kmAllowanceChf.toFixed(2)} = ${chfText(chf)}`, { km: km ?? '?', rate: p.ownCar.kmAllowanceChf.toFixed(2), chf: chfText(chf) }), coveredByPass: false, dueOn };
     }
     const reference = referenceOfTrip(t);
-    const chf = reference?.refundableChf ?? 0;
     const covered = !!reference && reference.fullChf > 0 && reference.refundableChf === 0;
+    const used = reference && openClaimsOf(t).length ? ticketsUsed(t, reference.refundableChf) : 0;
+    if (reference && !covered && used >= reference.refundableChf - 0.005) return null;
+    if (covered && openClaimsOf(t).some((c) => c.kind === kind)) return null;
+    const chf = r2(Math.max(0, (reference?.refundableChf ?? 0) - used));
     return {
       trip: t,
       kind,
@@ -308,14 +330,17 @@ export function claimOps(s: ClaimStore) {
 
   const deskRow = (c: ExpenseClaim): ClaimRowDesk => {
     const url = s.receiptUrl(c);
+    const answered = c.questions?.at(-1)?.answer?.receipt;
+    const answerUrl = answered ? s.receiptUrl({ ...c, receipt: answered }) : undefined;
     const p = policy();
     return {
       claim: { ...c, status: shownStatus(c, months()) },
       who: s.who(c.employeeId),
       title: c.description,
       ...(url ? { receiptUrl: url } : {}),
+      ...(answerUrl ? { answerReceiptUrl: answerUrl } : {}),
       why: (c.stops?.length ? c.stops : ['other' as ClaimStop]).map((x) => stopText(x, p)),
-      ...(c.referenceChf !== undefined ? { refundReferenceChf: c.referenceChf } : {}),
+      ...(referenceLeft(c) !== undefined ? { refundReferenceChf: referenceLeft(c) } : {}),
     };
   };
 
@@ -355,8 +380,9 @@ export function claimOps(s: ClaimStore) {
     }
     let chf: Chf;
     if (b.action === 'refundReference') {
-      if (c.referenceChf === undefined) throw new ClaimError(409, 'noReference', `Claim ${c.id} has no Paths reference: refund as claimed or an amount`);
-      chf = Math.min(c.referenceChf, c.claimedChf);
+      const left = referenceLeft(c);
+      if (left === undefined) throw new ClaimError(409, 'noReference', `Claim ${c.id} has no Paths reference: refund as claimed or an amount`);
+      chf = Math.min(left, c.claimedChf);
     } else if (b.action === 'refundClaimed') chf = c.claimedChf;
     else if (b.action === 'refundAmount') {
       if (typeof b.chf !== 'number' || !Number.isFinite(b.chf) || b.chf < 0 || b.chf > c.claimedChf) throw new ClaimError(400, 'badRequest', `chf is an amount between 0 and the CHF ${c.claimedChf.toFixed(2)} claimed`);
@@ -413,9 +439,9 @@ export function claimOps(s: ClaimStore) {
       const text = typeof b?.text === 'string' ? b.text.trim().slice(0, 1000) : '';
       if (!text) throw new ClaimError(400, 'badRequest', 'Write your answer');
       if (b.receipt !== undefined && (typeof b.receipt !== 'string' || !b.receipt)) throw new ClaimError(400, 'badRequest', 'receipt is a file id from POST /api/files');
+      // A new receipt stays with the answer: the claim keeps the one it was sent with.
       const out: ExpenseClaim = {
         ...c,
-        ...(b.receipt ? { receipt: b.receipt } : {}),
         questions: [...c.questions!.slice(0, -1), { ...q, answer: { at: s.now(), text, ...(b.receipt ? { receipt: b.receipt } : {}) } }],
       };
       s.putClaim(out);
@@ -426,7 +452,11 @@ export function claimOps(s: ClaimStore) {
     toClaimCount(employeeId: EmployeeId): number {
       // Travel expense switched off: nothing is claimed in the tool.
       if (!modulesOf(s.config()).travelExpense) return 0;
-      return s.trips().filter((t) => t.employeeId === employeeId && promptOf(t) && !promptOf(t)!.beforeTrip).length;
+      return s.trips().filter((t) => {
+        if (t.employeeId !== employeeId) return false;
+        const pr = promptOf(t);
+        return !!pr && !pr.beforeTrip;
+      }).length;
     },
 
     /** POST /api/me/claims. */
@@ -444,14 +474,19 @@ export function claimOps(s: ClaimStore) {
       let reference: RefundReference | null = null;
       let referenceChf: Chf | undefined;
       let km: number | undefined;
+      let laterTicket = false;
       let date: IsoDate;
       let description: string;
       if (b.tripId) {
         trip = tripById(b.tripId);
         if (!trip || trip.employeeId !== employeeId) throw new ClaimError(404, 'notFound', `No trip ${b.tripId} of yours`);
         // A ticket is claimed once bought, even before the trip; other costs once it is done.
-        if (trip.date > s.today() && b.kind !== 'ptTicket') throw new ClaimError(409, 'notYet', 'Claim this cost once the trip is done');
         if (trip.status === 'cancelled' || trip.approval === 'refused') throw new ClaimError(409, 'notClaimable', 'This trip was cancelled or refused');
+        if (trip.date > s.today()) {
+          // Before the trip: only the train ticket of a trip that is planned by train and not waiting for the desk.
+          if (b.kind !== 'ptTicket') throw new ClaimError(409, 'notYet', 'Claim this cost once the trip is done');
+          if (trip.status !== 'planned' || trip.approval === 'pending' || !trip.chosen || CLAIM_KIND[trip.chosen.mode] !== 'ptTicket') throw new ClaimError(409, 'notYet', 'Claim a ticket ahead once the trip is planned by public transport');
+        }
         // Several claims per trip (two tickets, parking, ...); only the km allowance is once per trip.
         const earlier = openClaimsOf(trip).filter((c) => c.kind === b.kind);
         if (b.kind === 'kmAllowance' && earlier.length) throw new ClaimError(409, 'alreadyClaimed', 'The km of this trip are already claimed');
@@ -459,8 +494,9 @@ export function claimOps(s: ClaimStore) {
         if (b.kind === 'ptTicket') {
           reference = referenceOfTrip(trip);
           // A second ticket is checked against what the Paths price leaves after the earlier ones.
-          const used = earlier.reduce((a, c) => a + (c.approvedChf ?? c.claimedChf), 0);
+          const used = reference ? ticketsUsed(trip, reference.refundableChf) : 0;
           referenceChf = reference ? r2(Math.max(0, reference.refundableChf - used)) : undefined;
+          if (reference && earlier.length) laterTicket = true;
         } else if (b.kind === 'kmAllowance') {
           // Km from Paths kept with the trip make the reference; km the person types go to the desk (no reference).
           const k = kmOfTrip(trip);
@@ -484,7 +520,8 @@ export function claimOps(s: ClaimStore) {
       const check = checkClaim({ kind: b.kind, claimedChf, date, ...(b.receipt ? { receipt: b.receipt } : {}), ...(covered ? { coveredByPass: true } : {}), ...(b.receiptClass ? { receiptClass: b.receiptClass } : {}) }, referenceChf, p, {
         today: s.today(),
         pass,
-        ...(reference ? { reference } : {}),
+        // A later ticket (the return, a missing leg) is a part of the price: no half-fare comparison.
+        ...(reference ? { reference: laterTicket ? { fareClass: reference.fareClass, halfFare: false } : reference } : {}),
         ...(trip && b.kind === 'kmAllowance' ? { poolCarWasFree: poolCarWasFree(trip) } : {}),
       });
       const note = typeof b.note === 'string' && b.note.trim() ? b.note.trim().slice(0, 500) : undefined;

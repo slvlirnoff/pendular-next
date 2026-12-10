@@ -485,6 +485,8 @@ export interface ClaimRowDesk {
   /** "Thu 10 Dec · Lausanne → Sion and back". */
   title: string;
   receiptUrl?: string;
+  /** Where the desk opens the receipt the person sent with their answer to the last question. */
+  answerReceiptUrl?: string;
   /** "Full fare paid: no half-fare travelcard on file." (keys `travel.stop.*`). */
   why: TextRef[];
   /** One-click amounts: refund the reference, as claimed. */

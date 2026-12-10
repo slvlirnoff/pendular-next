@@ -228,7 +228,15 @@ function ClaimCard({ r, picked, onPick, canWrite }: { r: ClaimRowDesk; picked: b
               {fmtDate(q.at.slice(0, 10), lang)}: {q.note}
               {q.answer ? (
                 <div style={{ color: 'var(--text)' }}>
-                  {t('d.fx.tc.answer', { date: fmtDate(q.answer.at.slice(0, 10), lang) })} “{q.answer.text}”{q.answer.receipt ? ` · ${t('d.fx.tc.newReceipt')}` : ''}
+                  {t('d.fx.tc.answer', { date: fmtDate(q.answer.at.slice(0, 10), lang) })} “{q.answer.text}”
+                  {q.answer.receipt && i === c.questions!.length - 1 && r.answerReceiptUrl ? (
+                    <>
+                      {' · '}
+                      <FileLink url={r.answerReceiptUrl}>{t('d.fx.tc.newReceipt')}</FileLink>
+                    </>
+                  ) : q.answer.receipt ? (
+                    ` · ${t('d.fx.tc.newReceipt')}`
+                  ) : null}
                 </div>
               ) : (
                 <div>{t('d.fx.tc.noAnswer')}</div>
