@@ -10,7 +10,9 @@
 .dk-offer-line { font-size: 15px; line-height: 1.45; margin: 0; }
 .dk-cp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
 .dk-cp-actions { display: flex; gap: 8px; align-items: center; }
-.dk-values th[scope='row'] { text-align: left; font-weight: 500; width: 36%; }
+.dk-values th[scope='row'] { text-align: left; font-weight: 500; width: 36%; text-transform: none; letter-spacing: normal; font-size: 13px; color: var(--text); }
+.dk-values th[scope='row'] a { color: inherit; text-decoration: none; }
+.dk-values th[scope='row'] a:hover { text-decoration: underline; }
 .dk-sticky-gap { height: 4px; }
 .dk-grid4 { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 14px; }
 /* Occupancy grid: day headers and totals centred like the cells (Cyprien 10 Dec). */

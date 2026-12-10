@@ -59,14 +59,13 @@ function Editor({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefined
     <>
       {bare ? null : <ScreenHead id="A12" title={t('d.p8.users.title')} sub={t('d.p8.users.sub')} />}
       <section className="pd-card" style={{ padding: 0, overflowX: 'auto' }}>
-        <table className="pd-table">
+        <table className="pd-table" style={{ width: '100%' }}>
           <thead>
             <tr>
               <th>{t('d.p8.users.name')}</th>
               <th>{t('d.p8.users.email')}</th>
               <th>{t('d.p8.users.role')}</th>
               <th>{t('d.p8.users.carParks')}</th>
-              <th>{t('d.p8.users.sees')}</th>
               <th />
             </tr>
           </thead>
@@ -74,10 +73,10 @@ function Editor({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefined
             {rows.map((u, i) => (
               <tr key={i}>
                 <td>
-                  <input className="dk-input" value={u.name} disabled={!canWrite} title={roWhy} aria-label={t('d.p8.users.name')} onChange={(e) => set(i, { name: e.target.value })} />
+                  <input className="dk-input" style={{ width: '100%', minWidth: 110 }} value={u.name} disabled={!canWrite} title={roWhy} aria-label={t('d.p8.users.name')} onChange={(e) => set(i, { name: e.target.value })} />
                 </td>
                 <td>
-                  <input className="dk-input" type="email" value={u.email ?? ''} disabled={!canWrite} title={roWhy} aria-label={t('d.p8.users.email')} onChange={(e) => set(i, { email: e.target.value || undefined })} />
+                  <input className="dk-input" style={{ width: '100%', minWidth: 140 }} type="email" value={u.email ?? ''} disabled={!canWrite} title={roWhy} aria-label={t('d.p8.users.email')} onChange={(e) => set(i, { email: e.target.value || undefined })} />
                 </td>
                 <td>
                   <select className="pd-select" value={u.role} disabled={!canWrite} title={roWhy} aria-label={t('d.p8.users.role')} onChange={(e) => set(i, { role: e.target.value as DeskRole })}>
@@ -87,6 +86,10 @@ function Editor({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefined
                       </option>
                     ))}
                   </select>
+                  {/* N4b: what the role sees and changes, in words, under the role it follows from. */}
+                  <div className="pd-k" style={{ maxWidth: 240, marginTop: 4 }}>
+                    {accessWords(u.role, t)}
+                  </div>
                 </td>
                 <td>
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -98,6 +101,7 @@ function Editor({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefined
                           display: 'flex',
                           gap: 4,
                           alignItems: 'center',
+                          minWidth: 150,
                         }}
                       >
                         <input
@@ -118,12 +122,9 @@ function Editor({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefined
                     {!u.carParkIds?.length ? <span className="pd-k">{t('d.p8.users.allParks')}</span> : null}
                   </span>
                 </td>
-                <td className="pd-k" style={{ maxWidth: 260 }}>
-                  {accessWords(u.role, t)}
-                </td>
                 <td>
-                  <button type="button" className="pd-btn dk-small" disabled={!canWrite} title={roWhy} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
-                    {t('d.p8.users.remove')}
+                  <button type="button" className="pd-btn dk-icon" disabled={!canWrite} title={roWhy ?? t('d.p8.users.remove')} aria-label={t('d.p8.users.remove')} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+                    ×
                   </button>
                 </td>
               </tr>

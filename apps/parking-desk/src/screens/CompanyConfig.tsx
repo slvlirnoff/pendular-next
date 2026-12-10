@@ -43,6 +43,7 @@ export function valueWords(k: string, v: unknown, c: CompanySetup, t: T, lang: L
       const park = c.carParks.find((y) => y.id === x);
       if (park) return park.name;
       if (WEEKDAY.includes(x)) return weekdayName(x, lang);
+      if (k === 'trustedDeclarations') return word(t, `d.declared.${x}`, x);
       return word(t, `d.onb.enum.${x}`, word(t, `d.onb.src.${x}`, x));
     }
     if (Array.isArray(x)) {

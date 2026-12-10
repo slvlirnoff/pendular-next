@@ -309,7 +309,7 @@ function Preview({ policy }: { policy: TravelPolicy }) {
               <select className="pd-select" value={res.tripId} onChange={(e) => setTripId(e.target.value)}>
                 {res.samples.map((s) => (
                   <option key={s.tripId} value={s.tripId}>
-                    {s.label}
+                    {s.label.replace(/\b(\d{4}-\d\d-\d\d)\b/g, (d) => fmtDate(d, lang))}
                   </option>
                 ))}
               </select>
