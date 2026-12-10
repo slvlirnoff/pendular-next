@@ -33,8 +33,6 @@ export const GROUPS: MenuGroup[] = [
       { path: 'rounds', key: 'd.nav.rounds', also: 'campaign campagne round tour' },
       { path: 'occupancy', key: 'd.nav.occupancy', also: 'gate list liste barrière' },
       { path: 'crews', key: 'd.nav.crews', also: 'carpool covoiturage crews', modules: ['carpool'] },
-      { path: 'offers', key: 'd.nav.offers', also: 'permit subsidy abonnement subvention' },
-      { path: 'setup', key: 'd.nav.setup', also: 'car parks closures parkings fermetures' },
     ],
   },
   {
@@ -70,6 +68,9 @@ export const GROUPS: MenuGroup[] = [
     key: 'd.b3.group.settings',
     items: [
       { path: 'onboarding', key: 'd.nav.onboarding', also: 'company setup configuration onboarding' },
+      // Cyprien 10 Dec: offers and car parks are set up once and rarely touched, so they sit with the other settings.
+      { path: 'offers', key: 'd.nav.offers', also: 'permit subsidy abonnement subvention' },
+      { path: 'setup', key: 'd.nav.setup', also: 'car parks closures parkings fermetures' },
       { path: 'users', key: 'd.nav.users', also: 'roles users utilisateurs' },
     ],
   },
