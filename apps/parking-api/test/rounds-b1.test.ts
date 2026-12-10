@@ -235,7 +235,7 @@ describe('B1 what a pending yearly request says (QW4, API)', () => {
   });
 
   it('first-days card: a joiner within two weeks of the first day and without a space (pure)', () => {
-    const dayOffer = { id: 'occasional', name: { fr: 'Parking occasionnel', en: 'Occasional parking' }, process: 'firstCome' as const, price: { chf: 12, per: 'day' as const } };
+    const dayOffer = { id: 'occasional', name: { fr: 'Parking occasionnel', en: 'Occasional parking' }, process: 'firstCome' as const, price: { chf: 12, unit: 'day' as const } };
     expect(firstDaysOf({ employment: { from: '2026-12-14' }, today: '2026-12-09', hasSpace: false, dayOffer, yearlyRequestId: 'R1' })).toEqual({ from: '2026-12-14', dayOffer: { id: 'occasional', name: dayOffer.name, priceChf: 12, firstCome: true }, yearlyRequestId: 'R1' });
     expect(firstDaysOf({ employment: { from: '2026-12-14' }, today: '2026-12-09', hasSpace: true, dayOffer })).toBeUndefined();
     expect(firstDaysOf({ employment: { from: '2026-01-04' }, today: '2026-12-09', hasSpace: false, dayOffer })).toBeUndefined();
