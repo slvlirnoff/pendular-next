@@ -145,7 +145,6 @@ export function recordFromCompare(e: Employee, site: Site, cmp: CompareResult, r
   };
 }
 
-/** Midnight in Zurich on a date, as epoch ms (CET or CEST, whichever applies). */
 /** The Zurich wall-clock time of an instant, "07:44". */
 export function zurichClock(iso: string): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
@@ -175,6 +174,7 @@ export async function coverWindow(first: TripsAnswer, w: { from: string; to: str
   return out;
 }
 
+/** Midnight in Zurich on a date, as epoch ms (CET or CEST, whichever applies). */
 export function zurichMidnight(date: string): number {
   const utc = Date.parse(`${date}T00:00:00Z`);
   // The Zurich wall clock at UTC midnight is ahead by the offset of that day (1 or 2 hours).
