@@ -785,9 +785,6 @@ export const ROUTES: RouteInfo[] = [
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
   // F0: fleet and business trips. GETs answer FLEET_PENDING_GETS (contract/fleet.ts), writes 501.
-  // A0: the audit log. Alert GETs answer AUDIT_PENDING_GETS (contract/audit.ts), the close 501 until A5.
-  'GET /api/audit/alerts': 'A5 audit alerts',
-  'POST /api/audit/alerts/:id/close': 'A5 audit alerts',
 };
 
 /** Fills `:name` parts of a path. */

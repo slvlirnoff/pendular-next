@@ -103,8 +103,9 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { chainLine, settingsLockOf, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
+import { chainLine, settingsLockOf, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditAlert, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
 import { demoAuditHistory } from './auditHistory.js';
+import { alertsFor, alertsOf, newAlertWatch, roundRunningAt } from './auditAlerts.js';
 import { AUDIT_STREAM_LIST, auditExportOf, auditExportProblem, auditFind, auditHistoryOf, auditPageOf, auditPersonOf, auditQueryOf, canSeeHistory, type AuditNames } from './auditQuery.js';
 import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forRole, forViewer, type ReceptionGateRow } from './reception.js';
 import type { DayAccessBody, IncidentBody } from './daily.js';
@@ -1899,6 +1900,24 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const lines = await mockAuditLines();
       return auditHistoryOf(kind, c.params.id!, auditFind(lines, { streams: ['changes'], subject: { kind, id: c.params.id! }, limit: Number.MAX_SAFE_INTEGER }), mockAuditNames);
     },
+    'GET /api/audit/alerts': async (c) => {
+      deskOrThrow(c, false);
+      const st = c.query.get('state');
+      const all = await mockAlerts();
+      return st === 'open' || st === 'closed' ? all.filter((a) => a.state === st) : all;
+    },
+    'POST /api/audit/alerts/:id/close': async (c) => {
+      deskOrThrow(c, 'audit');
+      const by = c.user!;
+      const alert = (await mockAlerts()).find((a) => a.id === c.params.id);
+      if (!alert) throw new HttpError(404, 'notFound', `alert ${c.params.id}`);
+      if (alert.state === 'closed') throw new HttpError(409, 'alreadyClosed', 'This alert is already closed');
+      const n = (c.body as { note?: unknown } | undefined)?.note;
+      const note = typeof n === 'string' && n.trim() ? n.trim().slice(0, 2000) : undefined;
+      const closed = { closedBy: by, closedAt: now, ...(note ? { note } : {}) };
+      mockAlertCloses.set(alert.id, closed);
+      return { ...alert, state: 'closed' as const, ...closed };
+    },
     'POST /api/audit/export': async (c) => {
       deskOrThrow(c, false);
       const b = c.body as AuditExportBody;
@@ -3159,8 +3178,22 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (d.stream === 'changes' && d.cause === undefined) parent = line.seq;
         out.push(line);
       }
+      // A5: the same alert rules as the API, run once over the history.
+      const alerts = alertsFor(out, newAlertWatch(), { config: config(), deskUsers: company.deskUsers, roundRunning: (at) => roundRunningAt(state.rounds, at) });
+      for (const d of alerts) {
+        const line = await chainLine(d, tails[d.stream] ?? null);
+        tails[d.stream] = { seq: line.seq, hash: line.hash };
+        out.push(line);
+      }
       return out;
     })());
+  /** A5: alerts closed in the mock (it logs nothing live, so the close is kept here). */
+  const mockAlertCloses = new Map<string, { closedBy: string; closedAt: string; note?: string }>();
+  const mockAlerts = async (): Promise<AuditAlert[]> =>
+    alertsOf(await mockAuditLines(), (id) => mockAuditNames.desk(id) ?? mockAuditNames.person(id)).map((a) => {
+      const c = mockAlertCloses.get(a.id);
+      return c ? { ...a, state: 'closed' as const, ...c } : a;
+    });
   const mockAuditStatus = async (): Promise<AuditChainStatus> => {
     const lines = await mockAuditLines();
     const at = new Date(now).toISOString();

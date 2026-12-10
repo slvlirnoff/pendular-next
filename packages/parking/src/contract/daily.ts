@@ -749,6 +749,5 @@ export type PendingGetKey = RouteKey;
 /** How a pending GET finds what it needs: the employee of `:id`, the caller, a grant; desk or employee only. */
 export const PENDING_GET_NEEDS: Partial<Record<PendingGetKey, { who: 'desk' | 'employee' | 'any'; employee?: 'param' | 'caller'; grant?: true }>> = {
   ...FLEET_PENDING_GET_NEEDS,
-  'GET /api/audit/alerts': { who: 'desk' },
 };
 

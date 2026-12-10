@@ -2,12 +2,13 @@
  * A4 (A20): the audit log, for the auditor role. Chain check per stream on top (last line checked,
  * last seal), filters (period, who, person, kind, sensitive), the lines newest first with older
  * pages on demand, a line's detail on click, and an export with a required reason (itself logged).
+ * A5: open alerts on top (rules in contract/auditAlerts.ts); the auditor closes each with a note.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { AUDIT_CATEGORY_LIST, type AuditChainStatus, type AuditEventView, type AuditStream } from '@pareto/parking/contract';
+import { AUDIT_CATEGORY_LIST, type AuditAlert, type AuditChainStatus, type AuditEventView, type AuditStream } from '@pareto/parking/contract';
 import { DateField, ScreenHead, StatTile, StatTiles, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useStaff } from '../lib/data.js';
-import { fmtDate } from '../lib/format.js';
+import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { AuditTable } from '../components/AuditLines.js';
 
 type StreamTab = 'all' | AuditStream;
@@ -108,6 +109,14 @@ export function AuditScreen() {
           </>
         }
       />
+      <AlertsCard
+        names={Object.fromEntries(desk.map((u) => [u.id, u.name]))}
+        onShow={(a) => {
+          const day = a.at.slice(0, 10);
+          const stream = a.lines[0]?.split(':')[0] as AuditStream | undefined;
+          set({ from: day, to: day, actor: a.actorId && desk.some((u) => u.id === a.actorId) ? a.actorId : '', ...(stream ? { stream } : {}) });
+        }}
+      />
       {chain ? <ChainTiles chain={chain} onPick={(s) => set({ stream: s })} active={f.stream} /> : null}
       <Tabs label={t('d.audit.tabs')} value={f.stream} onChange={(id) => set({ stream: id as StreamTab })} items={TABS.map((s) => ({ id: s, label: t(`d.audit.stream.${s}`) }))} />
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end', margin: '12px 0' }} data-testid="audit-filters">
@@ -170,6 +179,105 @@ export function AuditScreen() {
       ) : null}
       {exporting ? <ExportDialog f={f} onClose={() => setExporting(false)} /> : null}
     </>
+  );
+}
+
+function AlertsCard({ names, onShow }: { names: Record<string, string>; onShow(a: AuditAlert): void }) {
+  const { t, lang } = useI18n();
+  const { client, version } = useApi();
+  const [alerts, setAlerts] = useState<AuditAlert[] | null>(null);
+  const [showClosed, setShowClosed] = useState(false);
+  const [closing, setClosing] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    client.call('GET /api/audit/alerts', { query: {} } as never).then(
+      (x) => live && setAlerts(x),
+      (e: Error) => live && setError(e.message),
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, version, tick]);
+  if (!alerts) return error ? <p className="pd-error">{error}</p> : null;
+  const open = alerts.filter((a) => a.state === 'open');
+  const shown = showClosed ? alerts : open;
+  const close = (id: string) => {
+    setError(null);
+    client.call('POST /api/audit/alerts/:id/close', { params: { id }, body: note.trim() ? { note: note.trim() } : {} } as never).then(
+      () => {
+        setClosing(null);
+        setNote('');
+        setTick((n) => n + 1);
+      },
+      (e: Error) => setError(e.message),
+    );
+  };
+  const text = (a: AuditAlert) => {
+    const s = t(a.text.key, a.text.params);
+    return s === a.text.key ? (a.text.fallback ?? a.rule) : s;
+  };
+  return (
+    <section className="pd-card" style={{ marginBottom: 12 }} data-testid="audit-alerts" aria-labelledby="a5-alerts">
+      <div style={{ display: 'flex', gap: 12, alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <h2 id="a5-alerts" style={{ margin: 0, fontSize: 16 }}>
+          {t('d.audit.alerts')} <span className="pd-k">· {t('d.audit.alerts.open', { n: open.length })}</span>
+        </h2>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+          {t('d.audit.alerts.showClosed')}
+        </label>
+      </div>
+      {error ? <p className="pd-error">{error}</p> : null}
+      {shown.length === 0 ? (
+        <p className="pd-k" style={{ margin: '8px 0 0' }}>
+          {t('d.audit.alerts.none')}
+        </p>
+      ) : (
+        <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: 8 }}>
+          {shown.map((a) => (
+            <li key={a.id} data-testid="audit-alert" data-state={a.state} style={{ borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                <span className="pd-pill" style={a.state === 'open' ? { background: 'var(--signal-tint)', color: 'var(--signal)' } : {}}>
+                  {fmtDateTime(a.at, lang)}
+                </span>
+                <span style={{ flex: 1, minWidth: 240 }}>{text(a)}</span>
+                <button type="button" className="pd-btn" onClick={() => onShow(a)}>
+                  {t('d.audit.alert.lines')}
+                </button>
+                {a.state === 'open' && closing !== a.id ? (
+                  <button type="button" className="pd-btn" onClick={() => setClosing(a.id)} data-testid="audit-alert-close">
+                    {t('d.audit.alert.close')}
+                  </button>
+                ) : null}
+              </div>
+              {a.state === 'closed' ? (
+                <p className="pd-k" style={{ margin: '4px 0 0' }}>
+                  {t('d.audit.alert.closed', { when: a.closedAt ? fmtDateTime(a.closedAt, lang) : '', by: (a.closedBy && names[a.closedBy]) ?? a.closedBy ?? '' })}
+                  {a.note ? ` · ${a.note}` : ''}
+                </p>
+              ) : null}
+              {closing === a.id ? (
+                <div style={{ display: 'flex', gap: 8, alignItems: 'end', marginTop: 8, flexWrap: 'wrap' }}>
+                  <label className="dk-field" style={{ flex: 1, minWidth: 260 }}>
+                    <span className="pd-k">{t('d.audit.alert.note')}</span>
+                    <input className="dk-input" value={note} placeholder={t('d.audit.alert.notePh')} onChange={(e) => setNote(e.target.value)} data-testid="audit-alert-note" />
+                  </label>
+                  <button type="button" className="pd-btn" onClick={() => setClosing(null)}>
+                    {t('d.audit.alert.cancel')}
+                  </button>
+                  <button type="button" className="pd-btn pri" onClick={() => close(a.id)} data-testid="audit-alert-go">
+                    {t('d.audit.alert.go')}
+                  </button>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
