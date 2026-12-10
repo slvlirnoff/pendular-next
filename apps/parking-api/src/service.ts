@@ -23,7 +23,7 @@ import type {
   RoundResult,
   RuleField,
 } from '@pareto/parking/types';
-import { DEMO_USER_HEADER, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
+import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
 import { Db } from './state.js';
 import { buildSeed } from './seed.js';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
@@ -264,15 +264,23 @@ export class Service {
     return this.db.by('bookings', 'employee', (b) => b.employeeId).get(emp) ?? [];
   }
 
-  /** What a rule can read about a person (the engine's subjectFor), with a request's declared fields. */
-  subject(emp: EmployeeId, req?: ParkingRequest): RuleSubject {
-    const employee = this.employee(emp);
-    const s = engine.subjectFor({ employee, commute: this.commuteOf(employee), grants: this.activeGrants(emp), offers: this.db.all('offers'), config: this.config, requests: this.requestsOf(emp), ...(req ? { request: req } : {}) });
+  /**
+   * What a rule can read about a person (the engine's subjectFor), with a request's declared fields.
+   * With `on` (a round's first target day): at the home they will have that day, an approved move
+   * dated on or before it counting already (Cyprien, 10 Dec).
+   */
+  subject(emp: EmployeeId, req?: ParkingRequest, on?: IsoDate): RuleSubject {
+    const now = this.employee(emp);
+    const move = on ? moveBy(this.db.all('addressChanges'), emp, on) : undefined;
+    const employee = move ? { ...now, home: move.approvedHome! } : now;
+    const commute = move ? (move.approvedCommute ?? null) : this.commuteOf(employee);
+    const s = engine.subjectFor({ employee, commute, grants: this.activeGrants(emp), offers: this.db.all('offers'), config: this.config, requests: this.requestsOf(emp), ...(req ? { request: req } : {}) });
     const crew = req?.crewId ? this.db.get('crews', req.crewId) : undefined;
     return crew ? { ...s, crew } : s;
   }
 
-  ctx(forRequests?: ParkingRequest[]): ProcessContext {
+  /** The engine's context; `on` = the first day a round is for (people read at their home that day). */
+  ctx(forRequests?: ParkingRequest[], on?: IsoDate): ProcessContext {
     const byId = new Map((forRequests ?? []).map((r) => [r.employeeId, r]));
     return {
       now: this.now,
@@ -289,7 +297,7 @@ export class Service {
       crews: this.db.all('crews'),
       closures: this.db.all('closures'),
       claims: this.db.all('expenseClaims'),
-      subject: (emp) => this.subject(emp, byId.get(emp)),
+      subject: (emp) => this.subject(emp, byId.get(emp), on),
     };
   }
 
@@ -525,11 +533,13 @@ export class Service {
    */
   computeRound(round: Round): RoundResult {
     const { onTime, late } = roundEntrants(round, this.roundRequests(round));
-    const ctx = this.ctx([...onTime, ...late]);
+    // People as they will live on the round's first day: a move approved for that day or before counts.
+    const on = round.covers.from;
+    const ctx = this.ctx([...onTime, ...late], on);
     const result = round.kind === 'daily' ? engine.runDailyRound(round.covers.from, round, onTime, ctx) : engine.runTieredRound(round, onTime, ctx);
     const offer = this.db.get('offers', round.offerId);
     const placed = new Set([...result.tiers.flatMap((t) => t.placements.map((p) => p.employeeId)), ...result.waitlist.map((p) => p.employeeId)]);
-    const lateOk = late.filter((r) => !placed.has(r.employeeId) && (!offer || engine.evaluate(offer.eligibility, this.subject(r.employeeId, r)).pass));
+    const lateOk = late.filter((r) => !placed.has(r.employeeId) && (!offer || engine.evaluate(offer.eligibility, this.subject(r.employeeId, r, on)).pass));
     const unique = [...new Map(lateOk.map((r) => [r.employeeId, r])).values()];
     const late_: Placement[] = unique.map((r, i) => {
       const rank = result.waitlist.length + i + 1;

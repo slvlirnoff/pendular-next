@@ -57,6 +57,11 @@ export function afterAddressFix(svc: Service, employeeId: string, by: string, fo
   return out;
 }
 
+/** The commute from the person's home (null: no pin, or the source cannot compute it). */
+async function commuteFrom(svc: Service, e: Employee) {
+  return e.home.location ? svc.opts.commutes.forEmployee(e, svc.site(e.siteId)).catch((err: unknown) => (err instanceof SourceUnavailable ? null : Promise.reject(err))) : null;
+}
+
 /**
  * A new home for the person (T8): an approved address change, a pin moved on A6 or fixAddress.
  * Saves it, forgets the Paths trips and Pareto comparison asked from the old home (T9, fetched
@@ -69,7 +74,7 @@ export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by:
   const next: Employee = { ...e, home };
   svc.db.put('employees', next);
   forgetSaved(svc, e.id);
-  const rec = home.location ? await svc.opts.commutes.forEmployee(next, svc.site(next.siteId)).catch((err: unknown) => (err instanceof SourceUnavailable ? null : Promise.reject(err))) : null;
+  const rec = await commuteFrom(svc, next);
   for (const r of svc.db.all('commutes').filter((x) => x.employeeId === e.id)) svc.db.remove('commutes', `${r.employeeId}@${r.siteId}`);
   if (rec) svc.db.put('commutes', rec);
   const waiting = svc.requestsOf(e.id).filter((r) => r.inbox.includes('addressFailed')).map((r) => r.id);
@@ -88,9 +93,14 @@ export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by:
  */
 export async function approveMove(svc: Service, a: AddressChangeRequest, home: HomeAddress, by: string): Promise<AddressChangeRequest> {
   for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === a.employeeId && y.id !== a.id && awaitingMove(y))) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
-  if (a.effectiveOn > svc.today()) return svc.db.put('addressChanges', { ...a, status: 'approved', approvedHome: home });
+  if (a.effectiveOn > svc.today()) {
+    // Rounds for days from the move read the person here before it applies: keep the commute from the new home.
+    const e = svc.employee(a.employeeId);
+    const approvedCommute = await commuteFrom(svc, { ...e, home });
+    return svc.db.put('addressChanges', { ...a, status: 'approved', approvedHome: home, approvedCommute });
+  }
   const moved = await moveHome(svc, svc.employee(a.employeeId), home, by);
-  const { approvedHome: _h, ...rest } = a;
+  const { approvedHome: _h, approvedCommute: _c, ...rest } = a;
   return svc.db.put('addressChanges', { ...rest, status: 'approved', appliedOn: svc.today(), affects: moved.affects });
 }
 
@@ -99,7 +109,7 @@ export async function applyDueMoves(svc: Service): Promise<string[]> {
   const out: string[] = [];
   for (const a of dueMoves(svc.db.all('addressChanges'), svc.today())) {
     const moved = await moveHome(svc, svc.employee(a.employeeId), a.approvedHome!, 'system');
-    const { approvedHome: _h, ...rest } = a;
+    const { approvedHome: _h, approvedCommute: _c, ...rest } = a;
     svc.db.put('addressChanges', { ...rest, appliedOn: svc.today(), affects: moved.affects });
     out.push(a.id);
   }

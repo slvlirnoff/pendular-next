@@ -46,6 +46,14 @@ export function dueMoves(list: AddressChangeRequest[], today: IsoDate): AddressC
 }
 
 /**
+ * The approved move a person will have made by `date` and not made yet (the latest one), or
+ * undefined. Rounds read people at this home on their first target day (Cyprien, 10 Dec).
+ */
+export function moveBy(list: AddressChangeRequest[], employeeId: string, date: IsoDate): AddressChangeRequest | undefined {
+  return dueMoves(list.filter((a) => a.employeeId === employeeId), date).at(-1);
+}
+
+/**
  * What a new address may change: requests still open, and those whose grant is held on or after
  * `today` (`requestIds`, one per request, what the desk counts), plus those grants (`grantIds`).
  */

@@ -157,6 +157,26 @@ describe.each([
 });
 
 describe('address changes on the parking API only', () => {
+  const inRound = async (call: Call) => {
+    const res = (await call<any>('POST', '/api/rounds/round-yearly-2027-lhq/simulate', {})).body;
+    return [...res.round.result.tiers.flatMap((t: any) => t.placements), ...res.round.result.waitlist].some((p: any) => p.employeeId === INES);
+  };
+  it('a round reads people at the home they will have on its first day (Cyprien, 10 Dec)', async () => {
+    const call = realApi();
+    expect(await inRound(call)).toBe(true);
+    // Moving next to the HQ on Mon 14 Dec: the 2027 round (from 1 Jan) already reads the new home, before the move applies.
+    const a = (await call<AddressChangeRequest>('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true })).body;
+    expect(a.appliedOn).toBeUndefined();
+    expect(a.approvedCommute?.homeKm).toBeLessThan(1);
+    expect(await inRound(call)).toBe(false);
+  });
+  it('a move dated after the round\'s first day does not count in it', async () => {
+    const call = realApi();
+    const a = (await call<AddressChangeRequest>('POST', `/api/desk/people/${INES}/address`, { address: 'Rue de Bourg 27', postcode: '1003', town: 'Lausanne', effectiveOn: '2027-01-05', location: { lat: 46.52038, lon: 6.63472 } })).body;
+    expect(a).toMatchObject({ status: 'approved', effectiveOn: '2027-01-05' });
+    expect(await inRound(call)).toBe(true);
+  });
+
   it('approving computes the commute again from the new home and forgets saved trips', async () => {
     const call = realApi();
     const before = (await call<EmployeeDetail>('GET', `/api/employees/${INES}`)).body.commutes[0]!;
