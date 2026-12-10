@@ -114,6 +114,17 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect((await call('POST', '/api/me/requests', LHQ, { offerId: 'occasional', carParkId: 'renens-lot', dates: ['2026-12-11'] })).status).toBe(409);
     });
 
+    it('refuses a day booked at another site, a second yearly round for a site and period, and a round move to another site', async () => {
+      const call = await open();
+      const day = await call('POST', '/api/me/bookings', LHQ, { carParkId: 'renens-lot', dates: ['2026-12-14'] });
+      expect(day.status, JSON.stringify(day.body)).toBe(409);
+      expect((day.body as { code?: string }).code ?? (day.body as { error?: string }).error).toBe('otherSite');
+      const twin = await call('POST', '/api/rounds', DESK, { kind: 'yearly', siteId: 'renens', policyId: fx.company.roundPolicies[0]!.id, covers: { from: '2027-01-01', to: '2027-12-31' }, opensAt: '2026-10-01T00:00:00+01:00', closesAt: '2026-10-31T23:59:00+01:00', runsAt: '2026-11-15T06:00:00+01:00' });
+      expect(twin.status, JSON.stringify(twin.body)).toBe(409);
+      const move = await call('POST', '/api/rounds/round-yearly-2027-lhq/overrides', DESK, { employeeId: LHQ, action: 'moveCarPark', carParkId: 'renens-lot', reason: 'test' });
+      expect(move.status, JSON.stringify(move.body)).toBe(409);
+    });
+
     it('lists rounds with their site', async () => {
       const call = await open();
       const list = (await call<RoundSummary[]>('GET', '/api/rounds?kind=yearly', DESK)).body;

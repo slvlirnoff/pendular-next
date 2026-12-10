@@ -21,7 +21,7 @@ import {
   type CompanyConfigView,
   type CreateRoundBody,
 } from '@pareto/parking/contract';
-import { companyConfigOf, poolPurposeOf } from '@pareto/parking';
+import { companyConfigOf, poolPurposeOf, roundSite } from '@pareto/parking';
 import type { CompanyConfig, ExclusivityGroup, Round, RoundPolicy } from '@pareto/parking/types';
 import { COLLECTIONS, type Snapshot } from '../state.js';
 import { badRequest, conflict, notFound, type Service } from '../service.js';
@@ -206,6 +206,10 @@ export const onboardingRoutes: Handlers = {
     const parks = b.carParkIds ?? svc.db.all('carParks').filter((c) => c.siteId === site.id && (!offer!.carParkIds.length || offer!.carParkIds.includes(c.id)) && yearlyPools.some((p) => p.carParkId === c.id)).map((c) => c.id);
     for (const c of parks) if (svc.db.get('carParks', c)?.siteId !== site.id) badRequest(`${c} is not a car park of ${site.name}`);
     if (!parks.length) badRequest(`${site.name} has no car park with a yearly pool`);
+    // Sites (10 Dec): one yearly round per site and period.
+    const allParks = svc.db.all('carParks');
+    const twin = svc.db.all('rounds').find((r) => r.kind === 'yearly' && roundSite(r, allParks) === site.id && r.covers.from <= b.covers.to && r.covers.to >= b.covers.from);
+    if (twin) conflict('roundExists', `${site.name} already has a yearly round for this period (${twin.id})`);
     const year = b.covers.from.slice(0, 4);
     const taken = (id: string) => !!svc.db.get('rounds', id);
     if (b.id) check([idProblem(b.id, taken)].filter((x): x is string => !!x));

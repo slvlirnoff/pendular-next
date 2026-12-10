@@ -493,6 +493,8 @@ export function bookFor(svc: Service, e: Employee, body: BookBody, act?: Acting)
   }
   const offer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active) ?? notFound('occasional offer');
   if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Occasional days are not offered at ${body.carParkId}`);
+  // Sites (10 Dec): days are booked at the person's own site only.
+  if (svc.db.get('carParks', body.carParkId)?.siteId !== e.siteId) conflict('otherSite', `${body.carParkId} is not a car park of your site`);
   const slot = pickSlot(svc, e, offer, body.carParkId, body);
   checkDaysFree(svc, e, dates);
   return bookDays(svc, e, offer, body.carParkId, dates, slot, act).flatMap((x) => (x.booking ? [x.booking] : []));

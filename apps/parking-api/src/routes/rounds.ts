@@ -71,6 +71,9 @@ export const roundRoutes: Handlers = {
     if (!body?.employeeId || !['pinIn', 'pinOut', 'moveCarPark'].includes(body.action)) badRequest('employeeId and action (pinIn, pinOut, moveCarPark) are required');
     svc.employee(body.employeeId);
     if (body.action === 'moveCarPark' && !svc.db.get('carParks', body.carParkId ?? '')) badRequest('moveCarPark needs a known carParkId');
+    // Sites (10 Dec): a round moves people only between car parks of its own site.
+    const allParks = svc.db.all('carParks');
+    if (body.action === 'moveCarPark' && engine.siteOfCarPark(body.carParkId, allParks) !== engine.roundSite(r, allParks)) conflict('otherSite', `${body.carParkId} is not at the site of this round`);
     if (!body.reason?.trim()) badRequest('A reason is required: it is shown in the round log');
     const o: RoundOverride = { employeeId: body.employeeId, action: body.action, ...(body.carParkId ? { carParkId: body.carParkId } : {}), reason: body.reason.trim(), by, at: svc.now };
     return svc.db.put('rounds', { ...r, overrides: [...r.overrides.filter((x) => x.employeeId !== o.employeeId), o] });

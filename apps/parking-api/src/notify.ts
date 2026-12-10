@@ -58,7 +58,9 @@ export function afterWrite(svc: Service, who: Who): void {
   if (crews.length) {
     const standardChf = (crew: { grantId?: string }) => {
       const g = crew.grantId ? svc.db.get('grants', crew.grantId) : undefined;
-      const permit = svc.db.all('offers').find((o) => o.type === 'yearlyPermit' && o.active);
+      // Sites (10 Dec): one yearly offer per site, so the one listing the crew's car park.
+      const permits = svc.db.all('offers').filter((o) => o.type === 'yearlyPermit' && o.active);
+      const permit = permits.find((o) => !!g?.carParkId && o.carParkIds.includes(g.carParkId)) ?? permits[0];
       return permit?.price ? ((g?.carParkId ? permit.price.byCarPark?.[g.carParkId] : undefined) ?? permit.price.chf) : undefined;
     };
     for (const n of crewNews(crews, { employee: (id) => svc.db.get('employees', id), standardChf }, svc.today())) notifyEmployee(svc, n);

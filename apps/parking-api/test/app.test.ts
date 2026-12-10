@@ -410,7 +410,7 @@ describe('review fixes', () => {
     // Over the monthly quota: a real pending booking, which a desk refusal cancels.
     let over: Booking | undefined;
     for (const d of ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-28', '2026-12-29', '2026-12-30']) {
-      const q = await call<Booking[]>('POST', '/api/me/bookings', 'E-0007', { carParkId: 'lhq-garage', dates: [d], part: 'full' });
+      const q = await call<Booking[]>('POST', '/api/me/bookings', 'E-0007', { carParkId: 'renens-lot', dates: [d], part: 'full' });
       expect(q.status).toBe(200);
       const b = q.body[0]!;
       expect(b.id.startsWith('none-')).toBe(false);

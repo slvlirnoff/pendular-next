@@ -50,7 +50,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     // Pools of the policy that the PUT /api/carparks sample above leaves (it keeps only a yearly pool).
     'PUT /api/round-policies/:id': { ...fx.company.roundPolicies[0]!, tiers: fx.company.roundPolicies[0]!.tiers.map((t) => ({ ...t, poolIds: ['lhq-garage-yearly'] })) },
     'PUT /api/exclusivity-groups': fx.company.exclusivityGroups,
-    'POST /api/rounds': { kind: 'yearly', siteId: 'renens', policyId: fx.company.roundPolicies[0]!.id, covers: { from: '2027-01-01', to: '2027-12-31' }, opensAt: '2026-10-01T00:00:00+01:00', closesAt: '2026-10-31T23:59:00+01:00', runsAt: '2026-11-15T06:00:00+01:00' },
+    'POST /api/rounds': { kind: 'yearly', siteId: 'renens', policyId: fx.company.roundPolicies[0]!.id, covers: { from: '2028-01-01', to: '2028-12-31' }, opensAt: '2027-10-01T00:00:00+01:00', closesAt: '2027-10-31T23:59:00+01:00', runsAt: '2027-11-15T06:00:00+01:00' },
     'PUT /api/carparks/:id': { ...cp, pools: [{ category: 'yearly', spaces: 10 }] },
     'POST /api/desk/decide': { requestIds: [req.id], decision: 'grant', reason: 'ok' },
     'PUT /api/rounds/:id/policy': round.policy,

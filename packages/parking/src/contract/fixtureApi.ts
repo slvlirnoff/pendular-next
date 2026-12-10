@@ -1452,6 +1452,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'POST /api/rounds/:id/overrides': (c) => {
       const r = roundById(c.params.id!);
+      // As the API: a round moves people only between car parks of its own site.
+      if (c.body?.action === 'moveCarPark' && siteOfCarPark(c.body.carParkId, company.carParks) !== roundSite(r, company.carParks)) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not at the site of this round`);
       r.overrides = r.overrides.filter((o) => o.employeeId !== c.body.employeeId);
       r.overrides.push({ ...c.body, by: c.user ?? 'desk', at: now });
       return r;
@@ -2153,6 +2155,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const e = me(c);
       // T6, as the API: the slot asked for (or the older part), only one the person can book there.
       const cpRow = company.carParks.find((x) => x.id === c.body.carParkId);
+      // As the API (sites, 10 Dec): days are booked at the person's own site only.
+      if (!c.body.visitor && cpRow && cpRow.siteId !== e.siteId) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site`);
       const slotOffer = offerOfType(company.offers, c.body.visitor ? 'visitor' : 'occasional');
       const slotId = c.body.slotId ?? slotIdOf(c.body);
       if (!bookableSlots(config(), slotOffer, cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e).some((x) => x.id === slotId)) throw new HttpError(400, 'badRequest', `The slot ${slotId} is not sold at ${c.body.carParkId}`);
@@ -2520,9 +2524,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const policy = company.roundPolicies.find((p) => p.id === b.policyId) ?? bad([`policy ${b.policyId} does not exist`]);
       const offer = b.offerId ? (offerById.get(b.offerId) ?? notFound(`offer ${b.offerId}`)) : company.offers.find((o) => o.type === 'yearlyPermit' && o.active && o.siteIds.includes(site.id));
       if (!offer) bad([`No active yearly permit offer at ${site.name}: add one first`]);
+      // As the API (sites, 10 Dec): the offer is the site's, its car parks only, one yearly round per site and period.
+      if (!offer!.siteIds.includes(site.id)) bad([`${offer!.name.en ?? offer!.name.fr} is not an offer of ${site.name}`]);
       const yearly = company.pools.filter((p) => poolPurposeOf(p) === 'yearly');
-      const parks = b.carParkIds ?? company.carParks.filter((x) => x.siteId === site.id && yearly.some((p) => p.carParkId === x.id)).map((x) => x.id);
+      const parks = b.carParkIds ?? company.carParks.filter((x) => x.siteId === site.id && (!offer!.carParkIds.length || offer!.carParkIds.includes(x.id)) && yearly.some((p) => p.carParkId === x.id)).map((x) => x.id);
+      for (const cp of parks) if (siteOfCarPark(cp, company.carParks) !== site.id) bad([`${cp} is not a car park of ${site.name}`]);
       if (!parks.length) bad([`${site.name} has no car park with a yearly pool`]);
+      const twin = state.rounds.find((r) => r.kind === 'yearly' && roundSite(r, company.carParks) === site.id && r.covers.from <= b.covers.to && r.covers.to >= b.covers.from);
+      if (twin) throw new HttpError(409, 'roundExists', `${site.name} already has a yearly round for this period (${twin.id})`);
       const year = b.covers.from.slice(0, 4);
       const taken = (x: string) => state.rounds.some((r) => r.id === x);
       if (b.id) bad([idProblem(b.id, taken)]);

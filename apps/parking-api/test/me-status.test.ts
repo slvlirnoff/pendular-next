@@ -19,7 +19,7 @@ describe('pending days (T4)', () => {
   it('shows a day asked as requested until the round, then waitlisted with a position or booked', async () => {
     const call = client();
     // A day asked before the round: Home and the calendar say so, with when it is decided.
-    expect((await call('POST', '/api/me/bookings', 'E-0011', { carParkId: 'lhq-garage', dates: ['2026-12-10'], part: 'am' })).status).toBe(200);
+    expect((await call('POST', '/api/me/bookings', 'E-0011', { carParkId: 'renens-lot', dates: ['2026-12-10'], part: 'am' })).status).toBe(200);
     const home = await call<HomeView>('GET', '/api/me/home', 'E-0011');
     const thu = home.body.days.find((d) => d.date === '2026-12-10')!;
     expect(thu.holding).toMatchObject({ kind: 'requested', decidedAt: '2026-12-09T15:00:00+01:00' });
