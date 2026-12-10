@@ -503,7 +503,9 @@ function companyFile(): CompanyFile {
       price: { unit: 'free', chf: 0, note: { fr: 'Médical', en: 'Medical', de: 'Medizinisch', it: 'Medico' } },
       process: 'deskReview',
       calendar: { period: 'oneOff' },
-      documents: ['other'],
+      // B6 (Y3, Cyprien Q4): From and Until, up to 90 days; the desk checks the certificate covers them.
+      maxStayDays: 90,
+      documents: ['medicalCertificate'],
     }),
   ];
 
@@ -2014,7 +2016,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       by: 'desk-mobility',
       loggedAt: at(TODAY, '08:52'),
       summary: 'Knee surgery on Mon 14 Dec. Cannot take the train for 6 weeks. Asks for a space near the entrance. Doctor\'s note attached.',
-      files: [{ id: 'C-0001-F1', kind: 'other', fileName: 'certificat_medical.pdf', uploadedAt: at(TODAY, '08:52'), documentDate: '2026-12-08', coversPeriod: { from: '2026-12-14', to: '2027-01-22' } }],
+      files: [{ id: 'C-0001-F1', kind: 'medicalCertificate', fileName: 'certificat_medical.pdf', uploadedAt: at(TODAY, '08:52'), documentDate: '2026-12-08', coversPeriod: { from: '2026-12-14', to: '2027-01-22' } }],
     });
   if (camille)
     contacts.push({

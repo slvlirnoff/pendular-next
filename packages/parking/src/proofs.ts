@@ -93,7 +93,7 @@ function hash(s: string): number {
 }
 
 export interface SampleInput {
-  proof: Pick<Proof, 'id' | 'kind' | 'fileName' | 'uploadedAt'>;
+  proof: Pick<Proof, 'id' | 'kind' | 'fileName' | 'uploadedAt'> & Partial<Pick<Proof, 'coversPeriod'>>;
   employee: Pick<Employee, 'firstName' | 'lastName' | 'home'>;
   /** The request's period, for a PT pass. */
   period?: { from: string; to: string };
@@ -153,6 +153,16 @@ export function sampleLines(x: SampleInput): PdfLine[] {
         { text: `No VD-${String(10000 + (h % 89999))}`, size: 11, gap: 18 },
         { text: `Delivree le / Issued: ${dmy(addDays(day.slice(0, 10), -400 - (h % 300)))}`, size: 11 },
         { text: `Valable jusqu'au / Valid until: ${dmy(addDays(day.slice(0, 10), 900 + (h % 400)))}`, size: 11 },
+        stamp,
+      ];
+    case 'medicalCertificate':
+      return [
+        { text: 'Certificat medical / Medical certificate (sample)', size: 15, bold: true },
+        { text: `Patient·e / Patient: ${name}`, size: 12, gap: 30 },
+        { text: `Etabli le / Issued: ${dmy(day)}`, size: 11 },
+        { text: p.coversPeriod ? `Ne peut pas utiliser les TP ou le velo du ${dmy(p.coversPeriod.from)} au ${dmy(p.coversPeriod.to)}` : 'Ne peut pas utiliser les TP ou le velo pendant 6 semaines', size: 11, gap: 26 },
+        { text: 'Cannot use public transport or a bike for the dates above', size: 11 },
+        { text: 'Signe: Dr med.', size: 11, gap: 26 },
         stamp,
       ];
     case 'shiftSchedule':

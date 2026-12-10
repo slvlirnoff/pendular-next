@@ -797,7 +797,7 @@ function TodoLine({
   );
 }
 
-export const DOC_KINDS: DocumentKind[] = ['disabilityCard', 'ptReceipt', 'bikeInvoice', 'shiftSchedule', 'other'];
+export const DOC_KINDS: DocumentKind[] = ['disabilityCard', 'ptReceipt', 'bikeInvoice', 'shiftSchedule', 'medicalCertificate', 'other'];
 
 export function DocSelect({ value, onChange, disabled }: { value: DocumentKind; onChange(d: DocumentKind): void; disabled?: boolean }) {
   const { t } = useI18n();

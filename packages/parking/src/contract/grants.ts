@@ -4,6 +4,7 @@
  * and renewal. Pure builders shared by the API and mock mode, over the person page's source.
  * Day, visitor and quota grants are hidden unless asked for (G4): Occupancy and the person's days have them.
  */
+import { subsidyPayOf, type SubsidyPay } from '../engine/subsidyPay.js';
 import type { CarpoolCrew, Employee, Grant, GrantState, IsoDate, Localized, ParkingRequest } from '../types.js';
 import { grantActionsOf, grantDateRanges, plateOn, renewalsOf } from '../engine/grantActions.js';
 import { grantStateOn, isPeriodGrant } from '../engine/grantModel.js';
@@ -84,6 +85,8 @@ export interface GrantPage extends GrantDetail {
   plate?: string;
   priceUnit?: string;
   subsidyPer?: string;
+  /** B6 (Y8, QW5): a yearly or monthly subsidy: what it pays for the days held (prorated by day) and its first payslip. */
+  pay?: SubsidyPay;
   /** The request it came from, and its round. */
   request?: { id: string; status: ParkingRequest['status']; decidedAt?: string; by?: string; roundId?: string; roundName?: Localized; madeByDesk?: boolean };
   payments: GrantPayment[];
@@ -262,6 +265,10 @@ export function grantPage(src: GrantSource, g: Grant): GrantPage {
     ...(plate ? { plate } : {}),
     ...(offer?.price ? { priceUnit: offer.price.unit } : {}),
     ...(g.subsidyChf !== undefined && offer?.subsidy ? { subsidyPer: offer.subsidy.per } : {}),
+    ...((() => {
+      const pay = subsidyPayOf(g, offer, today);
+      return pay ? { pay } : {};
+    })()),
     ...(req
       ? {
           request: {

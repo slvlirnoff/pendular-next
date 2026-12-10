@@ -182,3 +182,5 @@ export { DAY_GRANT_KINDS, endGrant, grantStateOn, isPeriodGrant, requestGrantId,
 
 // Y7: rules in plain words (offers, requests, desk tier text)
 export { checkSentence, isBoolField, ruleAsks, type RuleCheck, type RuleReader } from './engine/ruleWords.js';
+export * from './engine/subsidyPay.js';
+export * from './engine/temporary.js';

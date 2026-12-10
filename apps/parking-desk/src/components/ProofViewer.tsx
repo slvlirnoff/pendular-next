@@ -8,9 +8,12 @@
  * only), then shown from a blob: URL. In mock mode a file is already a data: URL.
  */
 import { useEffect, useState } from 'react';
-import type { Offer, ParkingRequest, Proof, ProofItem } from '@pareto/parking';
+import type { DocumentKind, Offer, ParkingRequest, Proof, ProofItem } from '@pareto/parking';
 import { DEMO_USER_HEADER, type ProofFactsBody } from '@pareto/parking/contract';
 import { HAS_AMOUNT, payableFor, type Payable } from '@pareto/parking/proofs';
+
+/** Documents the desk reads facts from: amounts and dates, and (B6, Y3) the dates a medical certificate covers. */
+const HAS_FACTS: DocumentKind[] = [...HAS_AMOUNT, 'medicalCertificate'];
 import { formatChf, useApi, useI18n, DateField } from '@pareto/parking-ui';
 import type { Lang } from '@pareto/parking';
 import { useAction } from '../lib/data.js';
@@ -52,7 +55,8 @@ export function parseChf(s: string): number | null {
 
 export function factsBody(d: FactsDraft, kind: Proof['kind']): ProofFactsBody {
   const body: ProofFactsBody = { amountChf: parseChf(d.amount), documentDate: d.date || null, item: (d.item || null) as ProofItem | null };
-  if (kind === 'ptReceipt') body.coversPeriod = d.from && d.to ? { from: d.from, to: d.to } : null;
+  // B6 (Y3): a medical certificate's dates, checked against the stay asked.
+  if (kind === 'ptReceipt' || kind === 'medicalCertificate') body.coversPeriod = d.from && d.to ? { from: d.from, to: d.to } : null;
   return body;
 }
 
@@ -152,7 +156,7 @@ function ProofCard({ requestId, proof: p, fromAppeal, offer, readOnly, factsApar
       {p.checkNote ? <p className="pd-k">{t('d.proof.note', { note: p.checkNote })}</p> : null}
       <div className="dk-proof-body">
         {open ? <Preview file={file} name={p.fileName} /> : null}
-        {HAS_AMOUNT.includes(p.kind) && !factsApart ? <Facts requestId={requestId} proof={p} offer={offer} readOnly={readOnly} /> : null}
+        {HAS_FACTS.includes(p.kind) && !factsApart ? <Facts requestId={requestId} proof={p} offer={offer} readOnly={readOnly} /> : null}
       </div>
     </article>
   );
@@ -169,7 +173,7 @@ function Preview({ file, name }: { file: Loaded; name: string }) {
 
 /** Amount, date, item and period, typed from the document; the amount to pay as the desk types. */
 /** The proofs whose content the desk types (amount, date, item, period). */
-export const factsProofs = (r: Pick<ParkingRequest, 'proofs' | 'appeal'>): Proof[] => proofsOf(r).map((x) => x.proof).filter((p) => HAS_AMOUNT.includes(p.kind));
+export const factsProofs = (r: Pick<ParkingRequest, 'proofs' | 'appeal'>): Proof[] => proofsOf(r).map((x) => x.proof).filter((p) => HAS_FACTS.includes(p.kind));
 
 /**
  * `bind` (task card): the card saves unsaved content with the decision, so this form has no Save of
@@ -211,10 +215,12 @@ export function Facts({ requestId, proof: p, offer, readOnly, bind }: { requestI
       }}
     >
       {bind ? null : <b>{t('d.proof.reads')}</b>}
-      <label>
-        <span className="pd-k">{t('d.proof.amount')}</span>
-        <input className="dk-input" inputMode="decimal" value={d.amount} placeholder="0.00" disabled={readOnly} onChange={(e) => set({ amount: e.target.value })} aria-invalid={bad} />
-      </label>
+      {p.kind === 'medicalCertificate' ? null : (
+        <label>
+          <span className="pd-k">{t('d.proof.amount')}</span>
+          <input className="dk-input" inputMode="decimal" value={d.amount} placeholder="0.00" disabled={readOnly} onChange={(e) => set({ amount: e.target.value })} aria-invalid={bad} />
+        </label>
+      )}
       <label>
         <span className="pd-k">{t('d.proof.date')}</span>
         <DateField className="dk-input" value={d.date} disabled={readOnly} onChange={(e) => set({ date: e.target.value })} />
@@ -232,16 +238,18 @@ export function Facts({ requestId, proof: p, offer, readOnly, bind }: { requestI
           </select>
         </label>
       ) : null}
-      {p.kind === 'ptReceipt' ? (
+      {p.kind === 'ptReceipt' || p.kind === 'medicalCertificate' ? (
         <fieldset>
-          <legend className="pd-k">{t('d.proof.period')}</legend>
+          <legend className="pd-k">{t(p.kind === 'medicalCertificate' ? 'd.b6.certCovers' : 'd.proof.period')}</legend>
           <DateField className="dk-input" value={d.from} disabled={readOnly} onChange={(e) => set({ from: e.target.value })} aria-label={t('d.proof.from')} />
           <DateField className="dk-input" value={d.to} min={d.from || undefined} disabled={readOnly} onChange={(e) => set({ to: e.target.value })} aria-label={t('d.proof.to')} />
         </fieldset>
       ) : null}
-      <p className="dk-proof-pay" aria-live="polite">
-        {bad ? <span className="pd-error">{t('d.proof.badAmount')}</span> : pay && amount !== null ? payLine(pay, amount, lang, t) : t('d.proof.typeAmount')}
-      </p>
+      {p.kind === 'medicalCertificate' ? null : (
+        <p className="dk-proof-pay" aria-live="polite">
+          {bad ? <span className="pd-error">{t('d.proof.badAmount')}</span> : pay && amount !== null ? payLine(pay, amount, lang, t) : t('d.proof.typeAmount')}
+        </p>
+      )}
       {readOnly || bind ? null : (
         <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button type="submit" className="pd-btn" disabled={busy || bad || !dirty}>

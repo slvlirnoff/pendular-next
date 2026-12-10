@@ -1456,7 +1456,7 @@
       ],
       "active": true,
       "documents": [
-        "other"
+        "medicalCertificate"
       ],
       "declaredFields": [],
       "id": "temporary-medical",
@@ -1491,7 +1491,8 @@
       "process": "deskReview",
       "calendar": {
         "period": "oneOff"
-      }
+      },
+      "maxStayDays": 90
     }
   ],
   "exclusivityGroups": [

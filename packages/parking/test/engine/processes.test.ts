@@ -26,6 +26,9 @@ group('instant', () => {
     expect(a.request.decision!.sentence.en).toBe('Granted: CHF 600 a year towards your pass.');
     expect(a.ended).toEqual([{ ...permit('A'), endedOn: '2026-12-14', endReason: 'switched' }]);
     expect(a.request.inbox).toEqual([]);
+    // B6 (Y8): a start on 1 Feb pays eleven twelfths, and the sentence says so.
+    const late = runInstant(request('B', 'pt-subsidy', { period: { from: '2027-02-01', to: '2027-12-31' } }), ctx);
+    expect(late.request.decision!.sentence.en).toContain('CHF 412.50 from 1 Feb 2027 to 31 Dec 2027 towards your pass (CHF 450 a year, prorated by day)');
     const b = runInstant(request('B', 'pt-subsidy'), ctx);
     expect(b.grants[0]!.subsidyChf).toBe(450);
     // No receipt yet: granted, and the desk spot-checks it.

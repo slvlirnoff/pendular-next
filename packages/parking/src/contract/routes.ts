@@ -115,6 +115,7 @@ import type {
   Me,
   ModalSplitView,
   MyOffer,
+  MyGrant,
   MyRequest,
   OccupancyView,
   OffersView,
@@ -339,7 +340,7 @@ export interface Api {
   'DELETE /api/me/bookings/:id': R<P<'id'>, never, never, Booking>;
   'POST /api/me/releases': R<never, never, ReleaseBody, Release[]>;
   'DELETE /api/me/releases/:id': R<P<'id'>, never, never, Release>;
-  'GET /api/me/grants': R<never, never, never, Grant[]>;
+  'GET /api/me/grants': R<never, never, never, MyGrant[]>;
   // E5 my requests
   'GET /api/me/requests': R<never, never, never, MyRequest[]>;
   'POST /api/me/requests/:id/appeal': R<P<'id'>, never, AppealBody, ParkingRequest>;

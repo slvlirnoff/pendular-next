@@ -1,8 +1,8 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
 import { firstDaysOf, homeNews, plateKey, roundDatesOf, yearlyAskOf } from '@pareto/parking/contract';
 import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, featuredLeftOnDay, heldDaysOf, motorbikeLeftOnDay, hasEv, needsAndWishesOf, offerWindow, yearlyRoundNow, splitOverQuota, vehiclesAfter, vehiclesProblems, pendingCarRequest, motorbikePlate } from '@pareto/parking/contract';
-import type { BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
-import type { Localized, Booking, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, Round, SurveyAnswer } from '@pareto/parking/types';
+import type { BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyGrant, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
+import type { Localized, Booking, Grant, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, Round, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound, dateParam } from '../service.js';
 import { L, addDays, at, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay, previousWorkingDay } from '../util.js';
@@ -192,6 +192,7 @@ function newRequest(svc: Service, e: Employee, offer: Offer, b: CreateRequestBod
     proofs: proofsFrom(svc, e, b.proofs, (i) => `${id}-P${i + 1}`),
     ...(b.plate ? { plate: b.plate } : {}),
     ...(b.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
+    ...(b.extendsGrantId ? { extendsGrantId: b.extendsGrantId } : {}),
     // K3: reduced mobility, EV charging wish, car parks in order (K1 assigns the space from them).
     ...needsAndWishesOf(e, offer, b),
     inbox: [],
@@ -307,6 +308,21 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
   if (b.carpoolPartnerIds?.length) badRequest('Carpool passengers are invited from your carpool matches (POST /api/me/carpool/crew/invite)');
   // A bike subsidy covers `everyYears` years from the invoice date, not the day it is asked (R2, A9-02).
   if (offer.type === 'bikeSubsidy') b = { ...b, period: engine.oneOffPeriod(offer, engine.invoiceOf(b.proofs ?? [])?.documentDate, svc.today()) };
+  // B6 (Y3): a temporary offer (medical parking) runs From to Until, at most the offer's longest stay.
+  // An extension starts the day after the grant it extends, on the same car park.
+  if (engine.isTemporaryOffer(offer)) {
+    if (b.extendsGrantId) {
+      const g = svc.db.get('grants', b.extendsGrantId);
+      const why = engine.extensionProblem(g, e.id, offer.id, svc.today());
+      if (why) conflict('notExtendable', why);
+      if (svc.requestsOf(e.id).some((r) => r.extendsGrantId === g!.id && isLive(r) && r.status !== 'granted')) conflict('alreadyAsked', 'You already asked to extend this space');
+      const from = engine.extensionStart(g!);
+      b = { ...b, period: { from, to: b.period?.to ?? '' }, ...(g!.carParkId ? { carParkId: g!.carParkId } : {}) };
+    }
+    if (b.period && (!DATE.test(b.period.from) || !DATE.test(b.period.to))) badRequest('period is { from, to } as YYYY-MM-DD');
+    const stay = engine.stayProblem(offer, b.period, svc.today());
+    if (stay) badRequest(engine.stayProblemText(stay, offer));
+  } else if (b.extendsGrantId) badRequest('Only a temporary offer can be extended');
   // One live request per offer and period: a 2026 waitlist place does not block asking for 2027.
   const yearRound = siteRound(svc, offer, e.siteId);
   const asked = b.period ?? (offer.process === 'tieredRound' && offer.calendar.period === 'calendarYear' ? requestPeriod(offer, svc.today(), yearRound) : null);
@@ -433,6 +449,26 @@ function dayFacts(svc: Service, r: ParkingRequest): Pick<MyRequest, 'days' | 'vi
   });
   const visitor = mine.find((b) => b.visitor && b.visitor !== 'visitor')?.visitor;
   return { days, ...(visitor ? { visitor } : {}) };
+}
+
+/** B6 (Y8): a PT subsidy's yearly amount for the person (their pass, the offer's share and cap). */
+function yearlyOf(o: Offer, passYearlyChf: number | undefined): Pick<MyOffer, 'yearlyChf'> {
+  if (o.type !== 'ptSubsidy') return {};
+  const chf = engine.ptSubsidyAmount(o, passYearlyChf);
+  return chf ? { yearlyChf: chf } : {};
+}
+
+/** B6 (Y8, QW5): each grant with what a yearly or monthly subsidy pays for its days, its first payslip, and days with nothing before it. */
+export function myGrants(svc: Service, grants: Grant[]): MyGrant[] {
+  const today = svc.today();
+  const offers = new Map(svc.db.all('offers').map((o) => [o.id, o]));
+  const type = (id: string) => offers.get(id)?.type;
+  const days = { ...(svc.config.payroll ? { cutOffDay: svc.config.payroll.cutOffDay, payDay: svc.config.payroll.payDay } : {}), months: svc.db.all('payrollMonths') };
+  return grants.map((g): MyGrant => {
+    const pay = engine.subsidyPayOf(g, svc.offerOf(g), today, days);
+    const gap = engine.coversCommute(g, type) && g.from > today ? engine.gapBefore(g.from, grants, type, today, g.id) : null;
+    return { ...g, ...(pay ? { pay } : {}), ...(gap ? { gapBefore: gap } : {}) };
+  });
 }
 
 /** B1 (QW4): a yearly request's round: when it runs and when its results come. */
@@ -715,6 +751,7 @@ export const meRoutes: Handlers = {
           ...(switchable && joinsOn && joinsOn > earliest ? { earliestStart: joinsOn } : {}),
           ...(price ? { priceLine: price } : {}),
           ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}),
+          ...yearlyOf(o, subject.commute?.modes.pt?.yearlyChf),
         };
       });
   },
@@ -888,7 +925,7 @@ export const meRoutes: Handlers = {
     const r = quotaIncreaseRequest(svc.db.nextId('R-W'), e.id, body, target, current, svc.now, today);
     return svc.db.put('requests', r);
   },
-  'GET /api/me/grants': ({ svc, who }) => svc.grantsOf(svc.employeeOf(who).id),
+  'GET /api/me/grants': ({ svc, who }) => myGrants(svc, svc.grantsOf(svc.employeeOf(who).id)),
 
   'GET /api/me/requests': ({ svc, who }) => {
     const e = svc.employeeOf(who);

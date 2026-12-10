@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
 import { addressOfLabel, DOUBT_ORDER, type AddressText, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
-import { DataAge, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { DataAge, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField, formatChf } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
 import { AskAddress } from '../components/CorrectAddress.js';
 import { FileButton } from '../reports/parts.js';
@@ -504,7 +504,7 @@ function EmploymentPill({ e, today }: { e: EmployeeRow['employment']; today: str
 
 /** T13: the desk sets the last working day HR gave, after seeing what it changes. */
 export function LeavePanel({ id, current }: { id: string; current?: string }) {
-  const { t, lang } = useI18n();
+  const { t, l, lang } = useI18n();
   // B5 (Q2): HR sets last days (staff records).
   const readOnly = !useCanWrite('employees');
   const roWhy = readOnly ? t('d.ro.employees') : undefined;
@@ -536,9 +536,25 @@ export function LeavePanel({ id, current }: { id: string; current?: string }) {
       {res ? (
         <div className="dk-note" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <b>{res.dryRun ? t('d.leave.would') : t('d.leave.done', { day: fmtDate(res.lastDay, lang) })}</b>
+          {res.notWorkingDay ? (
+            <span className="pd-error" data-testid="leave-not-working">
+              {t(`d.b6.notWorking.${res.notWorkingDay.why}`, { day: dayLong(res.lastDay, lang), before: dayLong(res.notWorkingDay.workingDayBefore, lang) })}
+            </span>
+          ) : null}
           <span>
             {t('d.leave.grants', { n: res.grantsEnded.length })} · {t('d.leave.closed', { n: res.requestsClosed.length })} · {t('d.leave.shortened', { n: res.requestsShortened.length })} · {t('d.leave.bookings', { n: res.bookingsCancelled })}
           </span>
+          {/* B6 (Y8): each grant and request the last day touches, by name, with what a subsidy still pays. */}
+          {res.named?.length ? (
+            <ul style={{ margin: 0, paddingLeft: 18 }} data-testid="leave-named">
+              {res.named.map((x) => (
+                <li key={`${x.kind}-${x.id}`}>
+                  {t('d.b6.named', { offer: l(x.offerName), from: x.from ? dayLong(x.from, lang) : '', to: x.to ? dayLong(x.to, lang) : '' })}: {t(`d.b6.change.${x.change}`, { day: x.on ? dayLong(x.on, lang) : '' })}
+                  {x.pay ? ` · ${t(`d.b6.pays.${x.pay.per}`, { chf: formatChf(x.pay.heldChf, lang, Number.isInteger(x.pay.heldChf) ? {} : { decimals: 2 }), rate: formatChf(x.pay.rateChf, lang) })}` : ''}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {res.freed.map((f, i) => (
             <span key={i}>{f.from ? t('d.leave.freedFrom', { cp: cp(f.carParkId), day: fmtDate(f.from, lang) }) : t('d.leave.freedDay', { cp: cp(f.carParkId), day: fmtDate(f.date, lang) })}</span>
           ))}
@@ -696,3 +712,7 @@ function StaffTable() {
     </section>
   );
 }
+
+/** B6: "Sun 31 Jan 2027": the last day with its weekday, so a weekend shows. */
+const dayLong = (d: string, lang: string): string =>
+  new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString(`${lang}-CH`, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/,/g, '');

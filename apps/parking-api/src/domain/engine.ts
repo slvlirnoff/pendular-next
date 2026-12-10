@@ -50,6 +50,19 @@ export const engine = {
   ledgerForMonth: W2.ledgerForMonth,
   payrollRows: W2.payrollRows,
   occupancy: W2.occupancy,
+  // B6 (Y3, Y8)
+  isTemporaryOffer: W2.isTemporaryOffer,
+  stayProblem: W2.stayProblem,
+  stayProblemText: W2.stayProblemText,
+  extensionProblem: W2.extensionProblem,
+  extensionStart: W2.extensionStart,
+  extendedGrant: W2.extendedGrant,
+  endRemindersDue: W2.endRemindersDue,
+  endReminderNews: W2.endReminderNews,
+  subsidyPayOf: W2.subsidyPayOf,
+  gapBefore: W2.gapBefore,
+  ptSubsidyAmount: W2.ptSubsidyAmount,
+  coversCommute: W2.coversCommute,
 };
 
 /** A grant running on a date: `endedOn` is the last day it runs, as in the engine (a days grant: one of its days). */

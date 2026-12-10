@@ -546,6 +546,22 @@ employee and note) and removes it with `DELETE /api/reception/access/:id`; the `
 added it (`by`, `at`), lives in the meta singleton (`Meta.dayAccess`, no migration), and shows on the
 gate list and today's list as `why: 'added'` with `addedBy`.
 
+**Medical parking, prorated amounts, payslip (B6, run 4 Y3, Y8, QW5).** `Offer.maxStayDays` makes
+an offer temporary (demo `temporary-medical`, 90 days): `POST /api/me/requests` needs `period`
+(From to Until, from today, at most that many days; 400 otherwise) and the document kind
+`medicalCertificate`, whose `coversPeriod` the desk types (`certificateCover` compares it with the
+stay). The grant ends on Until; five days before, the clock sends one `reminder` news
+(`Grant.endReminderAt`, `endRemindersDue`). `CreateRequestBody.extendsGrantId` asks to extend: the
+period starts the day after the grant (409 `notExtendable` once it has ended, `alreadyAsked` while
+one waits); granted, the same grant runs to the new Until (`extendedGrant`, change key
+`grant.change.extended`). `GET /api/me/grants` answers `MyGrant` (a `Grant` with `pay`: a yearly or
+monthly subsidy's `SubsidyPay`: monthly amount, `heldChf` prorated by day exactly as the ledger, first
+payslip; and `gapBefore`: days with no permit and no subsidy before it). `GrantPage.pay` is the same
+for the desk. `MyOffer.yearlyChf` is a PT subsidy's yearly amount for the person, so the form shows
+what a start date pays (`yearlyAmountFor`) and warns about days with nothing (`gapBefore`).
+`LeaveResult.notWorkingDay` warns when the last day is a weekend or holiday; `named[].pay` says what a
+subsidy still pays. Helpers: `engine/subsidyPay.ts`, `engine/temporary.ts`.
+
 **Reception, roles and HR records (B5, run 4 Y4, Y5, QW1).** `GET /api/reception/plate` also
 knows a permit holder who released today (`why: 'releasedToday'`, `released { id, rebooked }`,
 `freeDaySpaces`), a plate that counts from a later day (`plateFrom`), and searches a name (text with

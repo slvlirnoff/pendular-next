@@ -724,7 +724,7 @@ export interface OfferCalendar {
   runsAt?: ClockTime;
 }
 
-export type DocumentKind = 'disabilityCard' | 'ptReceipt' | 'bikeInvoice' | 'shiftSchedule' | 'other';
+export type DocumentKind = 'disabilityCard' | 'ptReceipt' | 'bikeInvoice' | 'shiftSchedule' | 'medicalCertificate' | 'other';
 
 export interface Offer {
   id: OfferId;
@@ -776,6 +776,12 @@ export interface Offer {
   appeal?: OfferAppeal;
   /** Proofs checked before the grant, or granted at once and spot-checked after (X0). Absent: `proofTimingOf()` in config.ts (bike invoice before, others after). */
   proofTiming?: 'before' | 'after';
+  /**
+   * B6 (Y3, Cyprien Q4): a temporary offer (medical parking): the person picks From and Until, at
+   * most this many days; the grant ends on Until, reminder five days before, "extend" ask. Absent:
+   * the offer's own period.
+   */
+  maxStayDays?: number;
 }
 
 /**
@@ -1045,6 +1051,11 @@ export interface ParkingRequest {
   switchFrom?: { grantId: GrantId; offerId: OfferId; endsOn: IsoDate };
   /** The employee ticked "I understand" for what the request gives up. */
   acknowledgedGivesUp?: boolean;
+  /**
+   * B6 (Y3): asks to extend this temporary grant (a new certificate): `period` runs from the day
+   * after the grant ends; once granted the same grant runs to the new Until.
+   */
+  extendsGrantId?: GrantId;
   /** Made after its round closed (T2): never ranked, goes to the end of the waitlist in arrival order. */
   late?: boolean;
   /**
@@ -1180,6 +1191,8 @@ export interface Grant {
   visitor?: string;
   /** Grant model, kind 'quota': the monthly days granted for the period, and for which offer or shared quota. */
   quota?: { perMonth: number; offerId?: OfferId; groupId?: QuotaGroupId };
+  /** B6 (Y3): the "ends in five days" reminder of a temporary grant was sent. */
+  endReminderAt?: IsoDateTime;
 }
 
 // ---------------------------------------------------------------------------------------------

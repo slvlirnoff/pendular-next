@@ -25,6 +25,7 @@ const DOC: Record<DocumentKind, [string, string]> = {
   ptReceipt: ['PT pass receipt', 'quittance d’abonnement'],
   bikeInvoice: ['bike invoice', 'facture du vélo'],
   shiftSchedule: ['shift schedule', 'planning des horaires'],
+  medicalCertificate: ['medical certificate', 'certificat médical'],
   other: ['document', 'document'],
 };
 
@@ -69,6 +70,11 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
     const occasional = (cp: string) => svc.db.all('pools').find((p) => p.carParkId === cp && p.category === (offer.type === 'visitor' ? 'visitor' : 'occasional'))?.id;
     const bookings = res.bookings.map((b) => (b.status === 'granted' ? b : { ...b, status: 'granted' as const, ...(occasional(b.carParkId) ? { poolId: occasional(b.carParkId)! } : {}) }));
     return { grants: [], bookings };
+  }
+  // B6 (Y3): an extension keeps the same grant (and space), running to the new Until.
+  if (r.extendsGrantId) {
+    const g = svc.db.get('grants', r.extendsGrantId);
+    if (g && r.period) return { grants: [engine.extendedGrant(g, r, svc.now, r.decision?.by ?? 'desk')], bookings: [] };
   }
   if (['yearlyPermit', 'monthlyPermit'].includes(offer.type)) {
     const carParkId = r.carParkId ?? offer.carParkIds[0]!;

@@ -6,6 +6,7 @@
 import { applyGrantAction, grantDateRanges, conditionMessage, grantNews, grantPreviewOf, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
 import { grantActionAllowed, grantList, grantListQuery, grantPage, type GrantActionBody, type GrantActionResult, type GrantPreview, type GrantSource, type GrantTerms } from '@pareto/parking/contract';
 import { personSource } from './people.js';
+import { engine } from '../domain/engine.js';
 import type { Grant, Localized, ParkingRequest } from '@pareto/parking/types';
 import { HttpError, badRequest, notFound, type Service } from '../service.js';
 import { addDays } from '../util.js';
@@ -106,6 +107,18 @@ export function settleConditions(svc: Service): void {
     }
     runGrantAction(svc, g, { action: 'end', lastDay, reason: 'no document' }, 'system');
   }
+}
+
+/** B6 (Y3): five days before a temporary grant ends, its holder is reminded once (with "Extend"). */
+export function remindEnds(svc: Service): string[] {
+  const out: string[] = [];
+  for (const g of engine.endRemindersDue(svc.db.all('grants'), svc.db.all('offers'), svc.today())) {
+    if (!svc.db.get('employees', g.employeeId)) continue;
+    svc.db.put('grants', { ...g, endReminderAt: svc.now });
+    notifyEmployee(svc, engine.endReminderNews(g));
+    out.push(g.id);
+  }
+  return out;
 }
 
 export const grantRoutes: Handlers = {

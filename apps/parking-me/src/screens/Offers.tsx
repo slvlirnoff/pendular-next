@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { CompanySetup, MyOffer, ProofInput } from '@pareto/parking/contract';
-import type { RuleCheck } from '@pareto/parking';
+import type { Grant, RuleCheck } from '@pareto/parking';
 import { routeOf, type DocumentKind } from '@pareto/parking';
 import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { useModules } from '../lib/modules.js';
 import { usePanes } from '../lib/layout.js';
 import { to, useScreenPath } from '../lib/nav.js';
-import { askWhere, asksPlate, asksWishes, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
+import { askWhere, asksPlate, asksStay, stayMax, switchAmount, switchGap, asksWishes, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
 import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 import { ProofField } from '../lib/upload.js';
 
@@ -163,7 +163,7 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
             .join(' · ')}
         </div>
         {o.carParkIds.length ? <div className="pd-k">{t('m.offers.carParks', { list: o.carParkIds.map((id) => co.carParks.find((c) => c.id === id)?.name ?? id).join(', ') })}</div> : null}
-        {period && where === 'form' && !canPickStart(o) ? <div className="pd-k">{t('m.offers.period', { from: fmtDay(period.from, lang, { day: 'numeric', month: 'short', year: 'numeric' }), to: fmtDay(period.to, lang, { day: 'numeric', month: 'short', year: 'numeric' }) })}</div> : null}
+        {period && where === 'form' && !canPickStart(o) && !asksStay(o) ? <div className="pd-k">{t('m.offers.period', { from: fmtDay(period.from, lang, { day: 'numeric', month: 'short', year: 'numeric' }), to: fmtDay(period.to, lang, { day: 'numeric', month: 'short', year: 'numeric' }) })}</div> : null}
         {o.process === 'tieredRound' && where === 'form' ? <div className="pd-k">{t('m.offers.roundExplain')}</div> : null}
       </section>
       {windowText ? (
@@ -429,6 +429,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           </label>
         </>
       ) : null}
+      {asksStay(o) ? <StayFields o={o} f={f} today={today} set={set} /> : null}
       {documentsAsked(o, f).map((d) => (
         <ProofField key={d} kind={d} label={t(`m.doc.${d}`)} value={f.proofs.find((p) => p.kind === d)} onChange={(p) => setProof(d, p)} />
       ))}
@@ -439,6 +440,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           <small className="pd-k">{giving.some((g) => g.endsOn) ? t('m.form.startHelpSwitch', { d0: sayDay(giving.find((g) => g.endsOn)!.endsOn!, lang) }) : t('m.form.startHelp')}</small>
         </label>
       ) : null}
+      {pick ? <SwitchMoney m={m} start={f.start} today={today} grants={grants.state === 'ok' ? grants.data : []} /> : null}
       {tick ? (
         <label className="me-check">
           <input type="checkbox" checked={f.understood} onChange={(e) => set({ understood: e.target.checked })} />
@@ -556,4 +558,59 @@ export function RuleChecks({ checks }: { checks: RuleCheck[] }) {
     );
   };
   return <ul className="me-rules">{checks.map(line)}</ul>;
+}
+
+/** B6: a day in words with its year ("Thu 14 Jan 2027"): these dates often cross a year. */
+const dayY = (d: string, lang: Parameters<typeof fmtDay>[1]) => fmtDay(d, lang, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/,/g, '');
+
+/** B6 (Y3): From and Until of a temporary stay, up to the offer's longest stay; the certificate must cover them. */
+function StayFields({ o, f, today, set }: { o: MyOffer['offer']; f: RequestForm; today: string; set(p: Partial<RequestForm>): void }) {
+  const { t, lang } = useI18n();
+  const max = f.start ? stayMax(o, f.start) : undefined;
+  const n = f.start && f.until && f.until >= f.start ? Math.round((Date.parse(f.until) - Date.parse(f.start)) / 86_400_000) + 1 : 0;
+  return (
+    <>
+      <label>
+        <span>{t('m.b6.from')}</span>
+        <DateField required value={f.start} min={today} onChange={(e) => set({ start: e.target.value, ...(f.until && f.until < e.target.value ? { until: '' } : {}) })} />
+      </label>
+      <label>
+        <span>{t('m.b6.until')}</span>
+        <DateField required value={f.until} min={f.start || today} {...(max ? { max } : {})} onChange={(e) => set({ until: e.target.value })} />
+        <small className="pd-k">
+          {t('m.b6.stayHelp', { n: o.maxStayDays ?? 0 })}
+          {max ? ` ${t('m.b6.latest', { day: dayY(max, lang) })}` : ''}
+          {n ? ` ${t('m.b6.days', { n })}` : ''}
+        </small>
+      </label>
+    </>
+  );
+}
+
+/** B6 (Y8): what the PT subsidy pays from the start picked (prorated by day), its first payslip, and days with nothing before it. */
+function SwitchMoney({ m, start, today, grants }: { m: MyOffer; start: string; today: string; grants: Grant[] }) {
+  const { t, lang } = useI18n();
+  const offers = useRoute('GET /api/offers', {});
+  const pay = switchAmount(m, start, today);
+  const gap = switchGap(start, grants, offers.state === 'ok' ? offers.data.offers : [], today);
+  if (!pay && !gap) return null;
+  return (
+    <div className="me-stack" role="status">
+      {pay ? (
+        <span>
+          {pay.prorated
+            ? t('m.b6.switchProrated', { chf: chf2(pay.heldChf, lang), from: dayY(pay.from, lang), to: dayY(pay.lastDay, lang), rate: chf2(pay.rateChf, lang) })
+            : t('m.b6.switchYear', { rate: chf2(pay.rateChf, lang) })}{' '}
+          {t('m.b6.monthly', { chf: chf2(pay.monthlyChf, lang) })}
+          {pay.firstPay ? ` ${t('m.b6.firstPay', { day: dayY(pay.firstPay.payOn, lang) })}` : ''}
+        </span>
+      ) : null}
+      {gap ? <span className="pd-error">{t('m.b6.gap', { from: dayY(gap.from, lang), to: dayY(gap.to, lang) })}</span> : null}
+    </div>
+  );
+}
+
+/** B6: an amount with its cents when it has some ("CHF 30.40"). */
+function chf2(x: number, lang: Parameters<typeof formatChf>[1]): string {
+  return formatChf(x, lang, Number.isInteger(x) ? {} : { decimals: 2 });
 }

@@ -12,7 +12,7 @@ import { affectedOf, checkAddressBody, correctionNews, homeToCheck, isCorrection
 import type { AddressChangeRequest, Employee, GeocodeQuality, HomeAddress, HrFieldKey, HrFieldMapping, LatLon, Segment, Weekday } from '@pareto/parking/types';
 import { type Service, HttpError, badRequest, notFound } from '../service.js';
 import { engine } from '../domain/engine.js';
-import { companyConfigOf } from '@pareto/parking';
+import { companyConfigOf, workCalendar } from '@pareto/parking';
 import { parseCsv } from '../util.js';
 import { commuteFor, forgetSaved, inBatches, refresh } from '../saved.js';
 
@@ -115,7 +115,15 @@ function leave(svc: Service, id: string, lastDay: string, dryRun: boolean, by: s
     freed: fx.freed.map((f) => ({ carParkId: f.carParkId, ...(f.from ? { from: f.from } : {}), ...(f.date ? { date: f.date } : {}) })),
     promoted,
     named: namedEffects(svc, fx),
+    ...notWorkingDayOf(svc.config, e.siteId, lastDay),
   };
+}
+
+/** B6 (Y8): a last day on a weekend or a holiday is most likely a typo: say so, with the working day before. */
+function notWorkingDayOf(config: Service['config'], siteId: string, lastDay: string): Pick<LeaveResult, 'notWorkingDay'> {
+  const cal = workCalendar(config, siteId);
+  if (cal.isWorkingDay(lastDay)) return {};
+  return { notWorkingDay: { why: cal.isHoliday(lastDay) ? 'holiday' : 'weekend', workingDayBefore: cal.previous(lastDay) } };
 }
 
 /** U2: the grants and requests a last day touches, each with its offer name and dates. */
@@ -125,7 +133,9 @@ function namedEffects(svc: Service, fx: ReturnType<typeof engine.leaverEffects>)
     .filter((g) => g.employeeId === fx.employeeId)
     .map((g) => {
       const neverRuns = g.endedOn! < g.from;
-      return { kind: 'grant' as const, id: g.id, offerName: name(g), from: g.from, to: g.to, change: neverRuns ? ('neverRuns' as const) : ('ends' as const), ...(neverRuns ? {} : { on: g.endedOn! }) };
+      // B6 (Y8): a yearly or monthly amount says what it still pays, prorated by day.
+      const pay = neverRuns ? undefined : engine.subsidyPayOf(g, svc.offerOf(g), svc.today());
+      return { kind: 'grant' as const, id: g.id, offerName: name(g), from: g.from, to: g.to, change: neverRuns ? ('neverRuns' as const) : ('ends' as const), ...(neverRuns ? {} : { on: g.endedOn! }), ...(pay ? { pay: { rateChf: pay.rateChf, per: pay.per, heldChf: pay.heldChf } } : {}) };
     });
   const reqs = [...fx.closed.map((id) => [id, 'closed'] as const), ...fx.shortened.map((id) => [id, 'shortened'] as const)].flatMap(([id, change]) => {
     const r = svc.db.get('requests', id);

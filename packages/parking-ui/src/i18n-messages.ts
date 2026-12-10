@@ -32,6 +32,7 @@ export const MESSAGE_WORDS: Dicts = {
     'c.doc.ptReceipt': 'quittance d’abonnement',
     'c.doc.bikeInvoice': 'facture du vélo',
     'c.doc.shiftSchedule': 'planning des horaires',
+    'c.doc.medicalCertificate': 'certificat médical',
     'c.doc.other': 'document',
   },
   en: {
@@ -64,6 +65,7 @@ export const MESSAGE_WORDS: Dicts = {
     'c.doc.ptReceipt': 'PT pass receipt',
     'c.doc.bikeInvoice': 'bike invoice',
     'c.doc.shiftSchedule': 'shift schedule',
+    'c.doc.medicalCertificate': 'medical certificate',
     'c.doc.other': 'document',
   },
   de: {
@@ -96,6 +98,7 @@ export const MESSAGE_WORDS: Dicts = {
     'c.doc.ptReceipt': 'Abo-Quittung',
     'c.doc.bikeInvoice': 'Velorechnung',
     'c.doc.shiftSchedule': 'Schichtplan',
+    'c.doc.medicalCertificate': 'Arztzeugnis',
     'c.doc.other': 'Dokument',
   },
   it: {
@@ -128,6 +131,7 @@ export const MESSAGE_WORDS: Dicts = {
     'c.doc.ptReceipt': 'ricevuta dell’abbonamento',
     'c.doc.bikeInvoice': 'fattura della bici',
     'c.doc.shiftSchedule': 'piano dei turni',
+    'c.doc.medicalCertificate': 'certificato medico',
     'c.doc.other': 'documento',
   },
 };

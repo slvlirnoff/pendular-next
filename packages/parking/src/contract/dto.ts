@@ -5,6 +5,7 @@
 import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteMode, CommuteRecord, HectaresFile } from '../fixtures.js';
+import type { SubsidyPay } from '../engine/subsidyPay.js';
 import type {
   RequestStatus,
   Lang,
@@ -680,8 +681,19 @@ export interface LeaveResult {
    * U2: each grant and request the last day touches, named ("Yearly parking permit 2027, 1 Jan to
    * 31 Dec: ends 29 Jan"), so the preview never says "1 grant ends" without saying which.
    */
-  named?: { kind: 'grant' | 'request'; id: string; offerName: Localized; from?: IsoDate; to?: IsoDate; change: 'ends' | 'neverRuns' | 'closed' | 'shortened'; on?: IsoDate }[];
+  named?: { kind: 'grant' | 'request'; id: string; offerName: Localized; from?: IsoDate; to?: IsoDate; change: 'ends' | 'neverRuns' | 'closed' | 'shortened'; on?: IsoDate; pay?: { rateChf: Chf; per: 'year' | 'month'; heldChf: Chf } }[];
+  /** B6 (Y8): the last day is not a working day (weekend or holiday): the working day before. */
+  notWorkingDay?: { why: 'weekend' | 'holiday'; workingDayBefore: IsoDate };
 }
+
+/**
+ * B6 (Y8, QW5): a grant as its holder reads it: a yearly or monthly subsidy says what it pays for
+ * the days held and on which payslip; `gapBefore` names days with no permit and no subsidy before it.
+ */
+export type MyGrant = Grant & {
+  pay?: SubsidyPay;
+  gapBefore?: { from: IsoDate; to: IsoDate; endedOfferId: string };
+};
 
 export interface FixQueueItem {
   employeeId: EmployeeId;
@@ -1108,6 +1120,11 @@ export interface MyOffer {
   quota?: QuotaStatus;
   /** Earliest start date the employee can pick, for a switch. */
   earliestStart?: IsoDate;
+  /**
+   * B6 (Y8): a PT subsidy's yearly amount for this person (share of their pass, up to the cap), so
+   * the form can say what a start date pays, prorated by day (`yearlyAmountFor`).
+   */
+  yearlyChf?: Chf;
   /** B3 (Y1): a day offer's days already granted from today (a visitor's name with each visitor day); asking more stays open. */
   heldDays?: { date: IsoDate; visitor?: string }[];
   /** "yearly round closes 31 Oct". */
@@ -1161,6 +1178,8 @@ export interface CreateRequestBody {
   /** K0: needs (reduced mobility, motorbike) and wishes (EV charging, car parks in order). */
   needs?: RequestNeeds;
   wishes?: RequestWishes;
+  /** B6 (Y3): extend this temporary grant; `period.from` is forced to the day after it ends. */
+  extendsGrantId?: GrantId;
 }
 
 /** POST /api/me/quota-increase (X0): ask for a higher monthly quota for a period; the desk decides (inbox reason `quota`). */
