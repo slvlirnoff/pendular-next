@@ -5,7 +5,7 @@
  */
 import type { FinderResult } from '../contract/dto.js';
 import type { CompanyConfig, Condition, EmployeeId, FinderId, Localized, Rule } from '../types.js';
-import type { InsightsOptions } from './options.js';
+import { DEFAULT_INSIGHTS_OPTIONS, type InsightsOptions } from './options.js';
 import { valueOf, type Context, type Person } from './people.js';
 
 export const FINDER_IDS: FinderId[] = ['badPt', 'couldSwitch', 'bikePotential', 'parkRail', 'shiftGap', 'carpoolPotential'];
@@ -21,17 +21,26 @@ export const FINDER_NAMES: Record<FinderId, Localized> = {
   carpoolPotential: L('Carpool potential', 'Potentiel de covoiturage', 'Fahrgemeinschaftspotenzial', 'Potenziale car pooling'),
 };
 
+/** Not within walking distance: no walk record (over 45 min) or a walk over the walk limit. */
+const notWalkable = (o: InsightsOptions): Condition => ({ not: { field: 'walkMin', op: 'lte', value: o.walkMaxMin } });
+
 /** The rule each finder stands for, with the thresholds of the options. */
 export function finderCondition(id: FinderId, o: InsightsOptions): Condition {
   switch (id) {
     case 'badPt':
       return {
-        any: [
-          { field: 'ptCarRatio', op: 'gte', value: o.badPt.ptCarRatio },
-          { field: 'ptMin', op: 'gt', value: o.badPt.ptMin },
-          { field: 'shiftGapMin', op: 'gt', value: 0 },
-          // C2: few connections in the arrival window is bad PT even when the ratio is fine.
-          { field: 'ptConnections', op: 'lt', value: o.badPt.minConnections },
+        all: [
+          notWalkable(o),
+          {
+            any: [
+              // A high ratio on a short PT trip is no bad PT (10 min by PT against 4 by car); no PT trip at all still counts.
+              { all: [{ field: 'ptCarRatio', op: 'gte', value: o.badPt.ptCarRatio }, { not: { field: 'ptMin', op: 'lte', value: o.badPt.ratioFromPtMin ?? DEFAULT_INSIGHTS_OPTIONS.badPt.ratioFromPtMin ?? 30 } }] },
+              { field: 'ptMin', op: 'gt', value: o.badPt.ptMin },
+              { field: 'shiftGapMin', op: 'gt', value: 0 },
+              // C2: few connections in the arrival window is bad PT even when the ratio is fine.
+              { field: 'ptConnections', op: 'lt', value: o.badPt.minConnections },
+            ],
+          },
         ],
       };
     case 'couldSwitch':
@@ -52,7 +61,8 @@ export function finderCondition(id: FinderId, o: InsightsOptions): Condition {
         ),
       };
     case 'shiftGap':
-      return { field: 'shiftGapMin', op: 'gt', value: 0 };
+      // Next to the site there is no PT trip, so no first PT arrival: the walk is the commute.
+      return { all: [{ field: 'shiftGapMin', op: 'gt', value: 0 }, notWalkable(o)] };
     case 'carpoolPotential':
       // Saved as a tier rule, carpool counts once the partners confirmed (tier 3 of the daily round).
       return { field: 'carpoolConfirmed', op: 'isTrue' };

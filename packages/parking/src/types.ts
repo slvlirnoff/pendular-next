@@ -428,6 +428,8 @@ export type AccessField =
   | 'shiftGapMin'
   /** PT connections reaching the site in the arrival window (at least 60 min), C2; see `ptConnectionsOf`. */
   | 'ptConnections'
+  /** Walk door to door, minutes; null when the walk is over 45 min (the record has none). */
+  | 'walkMin'
   | 'segment';
 
 export type CorporateField =
@@ -461,6 +463,7 @@ export const RULE_FIELDS: Record<RuleField, RuleFamily | 'holding'> = {
   outsideExclusionZone: 'access',
   shiftGapMin: 'access',
   ptConnections: 'access',
+  walkMin: 'access',
   segment: 'access',
   siteId: 'corporate',
   department: 'corporate',

@@ -70,7 +70,7 @@ export function StackBar({ parts, label }: { parts: FoldedPart[]; label: string 
             style={{ flex: `${p.pct} 1 0`, background: MODE_COLOR[p.mode] }}
             {...on(
               <>
-                <b>{t(`r.mode.${p.mode}`)}</b>: {p.pct}% · {t('r.people', { n: p.count })}
+                <b>{t(`r.mode.${p.mode}`)}</b>: {p.pct}% · {t('r.people', { n: p.count > 0 && p.count < 1 ? Math.round(p.count * 10) / 10 : Math.round(p.count) })}
                 {p.labels.length > 1 ? <div className="pd-k">{p.labels.map((x) => labelText(t, x)).join(', ')}</div> : null}
               </>,
             )}

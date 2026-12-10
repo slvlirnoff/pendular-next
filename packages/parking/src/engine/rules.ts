@@ -176,6 +176,8 @@ function rawValue(field: RuleField, s: RuleSubject): FieldValue {
       return shiftGap(e, c, s.config.shiftArrivalBufferMin);
     case 'ptConnections':
       return ptConnectionsOf(c)?.count ?? null;
+    case 'walkMin':
+      return c?.modes.walk?.minutes ?? null;
     case 'segment':
       return c ? c.segment : null;
     case 'siteId':
@@ -440,6 +442,7 @@ const FIELD: Record<RuleField, { name: Full; unit: Unit; digits?: number }> = {
     unit: 'min',
   },
   ptConnections: { name: L('correspondances TP dans la plage d’arrivée', 'PT connections in the arrival window', 'ÖV-Verbindungen im Ankunftsfenster', 'collegamenti TP nella fascia d’arrivo'), unit: '' },
+  walkMin: { name: L('temps à pied', 'walking time', 'Fussweg', 'tempo a piedi'), unit: 'min' },
   segment: { name: L('profil de trajet', 'commute profile', 'Pendlerprofil', 'profilo di tragitto'), unit: '' },
   siteId: { name: L('site', 'site', 'Standort', 'sede'), unit: '' },
   department: { name: L('département', 'department', 'Abteilung', 'reparto'), unit: '' },

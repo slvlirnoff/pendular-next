@@ -192,6 +192,7 @@ export function valueOf(field: RuleField, p: Person, o: InsightsOptions, zone?: 
     case 'outsideExclusionZone': return outsideZone(r, zone);
     case 'shiftGapMin': return shiftGapMin(p);
     case 'ptConnections': return ptConnectionsOf(r)?.count ?? null;
+    case 'walkMin': return r?.modes.walk?.minutes ?? null;
     case 'segment': return r?.segment ?? null;
     case 'siteId': return e.siteId;
     case 'department': return e.department;
