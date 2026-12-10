@@ -6,7 +6,6 @@ import type { SpaceFeature, SpacePool, UnusedGoesTo } from '@pareto/parking';
 import { useI18n } from '@pareto/parking-ui';
 import { POOL_COLOUR } from '../screens/ParkingSetup.js';
 import {
-  carParkFeatures,
   DEFAULT_UNUSED_GOES_TO,
   FEATURES,
   featureProblems,
@@ -22,63 +21,51 @@ import {
   unusedRules,
 } from '../lib/spaces.js';
 
-/** On a car park card: "Featured spaces: Accessible 8 · EV 18 (22/11 kW) · …", then per pool its purpose, features and rules. */
+/**
+ * On a car park card (N4a): one table of all its pools, swatch, spaces, purpose (one line), features,
+ * where unused featured spaces go. It replaces the pill row, the "special spaces" chips and the legend.
+ */
 export function PoolFeatures({ pools }: { pools: SpacePool[] }) {
   const { t } = useI18n();
-  const all = carParkFeatures(pools).filter((f) => f.feature !== 'covered');
-  const withDetail = pools.filter((p) => featuresOf(p).length || p.restrictedTo || p.unusedGoesTo);
-  if (!all.length && !withDetail.length) return null;
+  if (!pools.length) return null;
+  const anyUnused = pools.some((p) => unusedRules(p).length);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }} aria-label={t('d.k4.featuresTitle')}>
-      {all.length ? (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-          <span className="pd-k">{t('d.k4.featuresTitle')}</span>
-          {all.map((f) => (
-            <span key={f.feature} className="pd-pill" style={{ background: 'var(--bg-alt)', color: 'var(--text)' }}>
-              {f.feature === 'ev' && f.kw.length ? t('d.k4.featureKw', { feature: t('d.k4.f.ev'), n: f.spaces, kw: f.kw.join('/') }) : t('d.k4.featureN', { feature: t(`d.k4.f.${f.feature}`), n: f.spaces })}
-            </span>
-          ))}
-        </div>
-      ) : null}
-      <table className="pd-table dk-small" style={{ fontSize: 12 }}>
-        <thead>
-          <tr>
-            <th>{t('d.k4.pool')}</th>
-            <th>{t('d.k4.purpose')}</th>
-            <th>{t('d.k4.features')}</th>
-            <th>{t('d.k4.unused')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {withDetail.map((p) => (
-            <tr key={p.id}>
-              <td style={{ whiteSpace: 'nowrap' }}>
-                <span className="dk-swatch" style={{ background: POOL_COLOUR[p.category], marginRight: 6 }} />
-                {t(`d.pool.${p.category}`)} <b>{p.spaces}</b>
-              </td>
-              <td>
-                {t(`d.k4.purpose.${poolPurposeOf(p)}`)}
-                {isReducedMobilityOnly(p.restrictedTo) ? <div className="pd-k">{t('d.k4.onlyRm')}</div> : p.restrictedTo ? <div className="pd-k">{t('d.k4.restricted')}</div> : null}
-              </td>
-              <td style={{ minWidth: 170 }}>
-                {featuresOf(p).length
-                  ? featuresOf(p).map((f) => (
-                      <div key={f.feature} style={{ whiteSpace: 'nowrap' }}>
-                        {featureText(f, t)}
-                      </div>
-                    ))
-                  : '–'}
-              </td>
+    <table className="pd-table dk-small dk-pooltable" style={{ fontSize: 12 }}>
+      <thead>
+        <tr>
+          <th>{t('d.k4.pool')}</th>
+          <th className="num">{t('d.b4.setup.spaces')}</th>
+          <th>{t('d.k4.purpose')}</th>
+          <th>{t('d.k4.features')}</th>
+          {anyUnused ? <th>{t('d.k4.unused')}</th> : null}
+        </tr>
+      </thead>
+      <tbody>
+        {pools.map((p) => (
+          <tr key={p.id}>
+            <td style={{ whiteSpace: 'nowrap' }}>
+              <span className="dk-swatch" style={{ background: POOL_COLOUR[p.category], marginRight: 6 }} />
+              {t(`d.pool.${p.category}`)}
+            </td>
+            <td className="num">
+              <b>{p.spaces}</b>
+            </td>
+            <td>
+              {t(`d.k4.purpose.${poolPurposeOf(p)}`)}
+              {isReducedMobilityOnly(p.restrictedTo) ? ` · ${t('d.k4.onlyRm')}` : p.restrictedTo ? ` · ${t('d.k4.restricted')}` : ''}
+            </td>
+            <td>{featuresOf(p).length ? featuresOf(p).map((f) => featureText(f, t)).join(' · ') : '–'}</td>
+            {anyUnused ? (
               <td>
                 {unusedRules(p)
                   .map((u) => `${t(`d.k4.f.${u.feature}`)}: ${t(`d.k4.goes.${u.goesTo}`)}${u.isDefault ? ` (${t('d.k4.default')})` : ''}`)
                   .join(' · ') || '–'}
               </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+            ) : null}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

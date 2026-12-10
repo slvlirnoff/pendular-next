@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Placement, Round, RoundDiff, RoundOverride, RoundPolicy, SavedRule, Tier, TierResult } from '@pareto/parking';
 import { outcomeCounts, stillWaiting, type EligibilityCount, type PrepublishCheck, type PrepublishItem, type RoundSummary, type Simulation } from '@pareto/parking/contract';
-import { href, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, RowMenu, ScreenHead, Show, TableBox, useApi, useI18n, useRoute, type RowAction } from '@pareto/parking-ui';
+import type { RequestDetail as Detail } from '@pareto/parking/contract';
+import { GrantTermsForm } from '../components/GrantTerms.js';
 import { TierEditor } from '../components/TierEditor.js';
 import { useAction, useCompany, poolNamer, useReadOnly, useRoWhy, useRuleEnums, useStaff } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
@@ -12,9 +14,16 @@ import { keyText, noteText } from '../lib/words.js';
 import { assignmentParts, drawnIn, generalPurpose, purposesOf } from '../lib/spaces.js';
 import { AssignmentCard } from '../components/AssignmentCard.js';
 import { Campaign, RoundTabs } from './Campaign.js';
+import './parking.css';
 
 /** Tier colours in the "where the spaces go" bar: one blue family, darkest first. */
 const TIER_COLOURS = ['#1D4ED8', '#3B87E8', '#7CA3D6', '#41618B', '#A9C1E8', '#2B5BB8'];
+
+/** The tier number in its bar colour: the tier list is the bar's legend. */
+function tierBadge(i: number) {
+  const k = i % TIER_COLOURS.length;
+  return { background: TIER_COLOURS[k], color: k === 2 || k === 4 ? 'var(--text)' : '#fff' };
+}
 
 /** A3: allocation rounds. Without an id: the list; with one: the round, its tiers and results. */
 export function Rounds({ id, tab }: { id?: string; tab?: string }) {
@@ -280,8 +289,6 @@ function RoundBody({ round }: { round: Round }) {
 
       {result ? <SpacesBar result={result} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily ? Math.max(0, result.capacity - shown.capacity) : 0} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
 
-      {result ? <AssignmentCard result={result} policy={shown.policy} names={names} carParkName={(cid) => company?.carParks.find((c) => c.id === cid)?.name ?? cid} /> : null}
-
       {editing ? (
         <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -314,7 +321,7 @@ function RoundBody({ round }: { round: Round }) {
       ) : null}
 
       <div className="dk-split">
-        <section className="pd-card" style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: 6 }} aria-label={t('d.rounds.tiers')}>
+        <section className="pd-card" style={{ flex: '0 1 300px', display: 'flex', flexDirection: 'column', gap: 6 }} aria-label={t('d.rounds.tiers')}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
             <h2>{t('d.rounds.tiers')}</h2>
             {editing || readOnly || published ? null : (
@@ -327,7 +334,7 @@ function RoundBody({ round }: { round: Round }) {
             const tr = result?.tiers.find((x) => x.tierId === tier.id);
             return (
               <button key={tier.id} type="button" className="dk-tier-pick" aria-pressed={sel === i} onClick={() => setSel(i)}>
-                <span className="dk-num-badge">{i + 1}</span>
+                <span className="dk-num-badge" style={result ? tierBadge(i) : undefined}>{i + 1}</span>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <b>{l(tier.name)}</b>
                   <br />
@@ -375,6 +382,7 @@ function RoundBody({ round }: { round: Round }) {
           poolName={poolName}
           carParks={carParks}
           readOnly={readOnly || published}
+          canGrant={!readOnly && !daily}
           pools={pools}
           allPools={company?.pools ?? []}
           lottery={result?.lottery}
@@ -387,6 +395,8 @@ function RoundBody({ round }: { round: Round }) {
           shadow={shadowWords(policy, sel, l, t)}
         />
       </div>
+
+      {result ? <AssignmentCard result={result} policy={shown.policy} names={names} carParkName={(cid) => company?.carParks.find((c) => c.id === cid)?.name ?? cid} /> : null}
 
       <Overrides round={round} names={names} readOnly={readOnly || published} />
     </>
@@ -417,8 +427,9 @@ function SpacesBar({ result, policy, ownPoolIds, ownGranted, poolName, released 
   return (
     <section className="pd-card" aria-label={t('d.rounds.whereGo', { n: result.capacity })}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-        <b>{t('d.rounds.whereGo', { n: fmtNum(result.capacity, lang) })}</b>
+        <b>{t('d.b4.rounds.bar', { n: fmtNum(result.capacity, lang) })}</b>
         <span className="pd-k">
+          {left ? `${t('d.rounds.left')} ${left} · ` : ''}
           {released ? `${t('d.rounds.releasedNote', { pool: fmtNum(result.capacity - released, lang), n: released })} · ` : ''}
           {t('d.rounds.waitNote', { n: stillWaiting(result.waitlist) })}
           {result.late?.length ? ` · ${t('d.rounds.lateNote', { n: result.late.length })}` : ''}
@@ -429,20 +440,6 @@ function SpacesBar({ result, policy, ownPoolIds, ownGranted, poolName, released 
         {parts.map((p) => (
           <span key={p.label} style={{ width: `${(p.n / Math.max(1, result.capacity)) * 100}%`, background: p.colour }} />
         ))}
-      </div>
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 8 }}>
-        {parts.map((p) => (
-          <span key={p.label} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <span className="dk-swatch" style={{ background: p.colour }} />
-            {p.label} <b>{p.n}</b>
-          </span>
-        ))}
-        {left ? (
-          <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <span className="dk-swatch" style={{ background: 'var(--bg-alt)', border: '1px solid var(--border)' }} />
-            {t('d.rounds.left')} <b>{left}</b>
-          </span>
-        ) : null}
       </div>
     </section>
   );
@@ -460,6 +457,7 @@ function TierDetail({
   poolName,
   carParks,
   readOnly,
+  canGrant,
   enumNames: en,
   tierName,
   late,
@@ -485,6 +483,8 @@ function TierDetail({
   poolName(id: string): string;
   carParks: { id: string; name: string }[];
   readOnly: boolean;
+  /** The desk user may decide requests. */
+  canGrant: boolean;
   enumNames: Record<string, string>;
   tierName(id: string): string;
 }) {
@@ -501,7 +501,30 @@ function TierDetail({
   const carParkOf = (p: Placement) => p.carParkId ?? (p.poolId ? poolCarPark.get(p.poolId) : undefined);
   const [open, setOpen] = useState<string | null>(null);
   const drawn = drawnIn(lottery, tier?.id ?? null);
-  const showSpace = !waitlist && rows.some((p) => p.assigned);
+  // N3: the space column shows exceptions only: the car park when the round has several, and flags.
+  const manyParks = carParks.length > 1;
+  const spaceShown = (p: Placement) => !!p.granted && !!p.assigned && (manyParks || !!p.assigned.space || assignmentParts(p.assigned, carParkName, t).flags.length > 0);
+  const showSpace = !waitlist && rows.some(spaceShown);
+  const [granting, setGranting] = useState<Placement | null>(null);
+  const cols = 6;
+  const rowActions = (p: Placement): RowAction[] => {
+    const name = names[p.employeeId] ?? p.employeeId;
+    const pick = (action: OverrideAction, carParkId?: string) => () => {
+      setGranting(null);
+      setPending({ employeeId: p.employeeId, action, ...(carParkId ? { carParkId } : {}) });
+      setReason('');
+    };
+    const out: RowAction[] = [];
+    if (!readOnly) {
+      if (!p.granted) out.push({ label: t('d.override.pinIn'), onClick: pick('pinIn') });
+      if (p.granted) out.push({ label: t('d.override.pinOut'), onClick: pick('pinOut') });
+      if (manyParks) for (const c of carParks.filter((c) => c.id !== carParkOf(p))) out.push({ label: t('d.override.moveTo', { name: c.name }), onClick: pick('moveCarPark', c.id) });
+    }
+    // The desk's override outside the round (it was "Other decision" on the request page): a grant now, with its terms.
+    if (!p.granted && !late && canGrant) out.push({ label: t('d.b4.rounds.grantOutside'), onClick: () => { setPending(null); setGranting(p); setTimeout(() => document.getElementById('grant-outside')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); } });
+    out.push({ label: t('d.b4.rounds.openRequest', { name }), href: href('requests', p.requestId) });
+    return out;
+  };
   const replacing = pending ? overrideOf.get(pending.employeeId) : undefined;
   const keyCol = waitlist ? t('d.rounds.from') : tier?.grantAll ? t('d.rounds.key') : tier?.rankedBy[0] ? rankSentence([tier.rankedBy[0]], lang).split(';')[0]!.split(',')[0]! : t('d.rounds.key');
 
@@ -548,21 +571,20 @@ function TierDetail({
       {rows.length === 0 ? (
         tier && ((result && result.granted === 0) || shadow) ? null : <p className="pd-k">{tier && !result ? emptyTierWhy(tier, null, t) : t('d.rounds.nobody')}</p>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table className="pd-table">
+        <TableBox>
+          <table className="pd-table pd-datatable">
             <thead>
               <tr>
                 <th className="num">{t('d.rounds.rank')}</th>
                 <th>{t('d.col.employee')}</th>
-                <th style={{ whiteSpace: 'normal' }}>{keyCol}</th>
+                <th>
+                  <div style={{ maxWidth: 80, whiteSpace: 'normal' }}>{keyCol}</div>
+                </th>
                 <th>{t('d.rounds.result')}</th>
-                {showSpace ? <th>{t('d.k4.space')}</th> : null}
-                <th style={{ minWidth: 160 }}>{t('d.rounds.note')}</th>
-                {readOnly ? null : (
-                  <th>
-                    <span className="dk-sr">{t('d.rounds.actions')}</span>
-                  </th>
-                )}
+                <th>{t('d.rounds.note')}</th>
+                <th className="pd-col-actions">
+                  <span className="dk-sr">{t('d.rounds.actions')}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -575,7 +597,7 @@ function TierDetail({
                   <Fragment key={p.employeeId + i}>
                     {gap ? (
                       <tr>
-                        <td colSpan={showSpace ? 7 : 6} className="pd-k" style={{ textAlign: 'center', padding: 4 }}>
+                        <td colSpan={cols} className="pd-k" style={{ textAlign: 'center', padding: 4 }}>
                           ⋯
                         </td>
                       </tr>
@@ -583,7 +605,7 @@ function TierDetail({
                     <tr className={cutOff !== null && p.rank === cutOff + 1 && !waitlist ? 'dk-cutoff' : undefined}>
                       <td className="num">{p.rank}</td>
                       <td>
-                        <a href={href('requests', p.requestId)} style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        <a href={href('people', p.employeeId)} style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
                           {names[p.employeeId] ?? p.employeeId}
                         </a>
                       </td>
@@ -609,59 +631,37 @@ function TierDetail({
                             {t(`d.override.${o.action}`)}
                           </span>
                         ) : null}
+                        {/* N3: the space only when it is an exception (several car parks, a named space, a flag). */}
+                        {showSpace && spaceShown(p) ? (
+                          <div style={{ marginTop: 4 }}>
+                            <SpaceCell p={p} carParkName={carParkName} showPark={manyParks} />
+                          </div>
+                        ) : null}
                       </td>
-                      {showSpace ? (
-                        <td>
-                          <SpaceCell p={p} carParkName={carParkName} />
-                        </td>
-                      ) : null}
                       <td className="pd-k">
+                        <div style={{ maxWidth: 150, whiteSpace: 'normal' }}>
                         {drawn.has(p.employeeId) ? (
                           <span className="pd-pill" style={{ background: 'var(--bg-alt)', color: 'var(--text)', marginRight: 4 }} title={t('d.k4.drawnTitle', { seed: lottery?.seed ?? 0 })}>
                             {t('d.k4.drawn', { seed: lottery?.seed ?? 0 })}
                           </span>
                         ) : null}
                         {[p.note === 'late' ? t('d.rounds.lateTag') : noteText(p.note, t, names), p.fellFrom?.length ? t('d.rounds.fellFrom', { tiers: p.fellFrom.map(tierName).join(', ') }) : ''].filter(Boolean).join(' · ')}
+                        </div>
                       </td>
-                      {readOnly ? null : (
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <select
-                            className="pd-select dk-small"
-                            style={{ maxWidth: 150 }}
-                            aria-label={t('d.rounds.overrideFor', { name: names[p.employeeId] ?? p.employeeId })}
-                            value=""
-                            onChange={(e) => {
-                              const [action, cp] = e.target.value.split(':') as [OverrideAction, string | undefined];
-                              setPending({ employeeId: p.employeeId, action, ...(cp ? { carParkId: cp } : {}) });
-                              setReason('');
-                            }}
-                          >
-                            <option value="">{t('d.rounds.override')}</option>
-                            {p.granted ? null : <option value="pinIn">{t('d.override.pinIn')}</option>}
-                            {p.granted ? <option value="pinOut">{t('d.override.pinOut')}</option> : null}
-                            {carParks.length < 2
-                              ? null
-                              : carParks
-                              .filter((c) => c.id !== carParkOf(p))
-                              .map((c) => (
-                                <option key={c.id} value={`moveCarPark:${c.id}`}>
-                                  {t('d.override.moveTo', { name: c.name })}
-                                </option>
-                              ))}
-                          </select>
-                        </td>
-                      )}
+                      <td className="pd-col-actions">
+                        <RowMenu actions={rowActions(p)} label={t('d.rounds.overrideFor', { name: names[p.employeeId] ?? p.employeeId })} />
+                      </td>
                     </tr>
                     {open === p.employeeId && p.score ? (
                       <tr>
-                        <td colSpan={showSpace ? 7 : 6} style={{ background: 'var(--bg-alt)' }}>
+                        <td colSpan={cols} style={{ background: 'var(--bg-alt)' }}>
                           <ScoreParts p={p} />
                         </td>
                       </tr>
                     ) : null}
                     {isPending ? (
                       <tr>
-                        <td colSpan={showSpace ? 7 : 6} style={{ background: 'var(--bg-alt)' }}>
+                        <td colSpan={cols} style={{ background: 'var(--bg-alt)' }}>
                           <form
                             style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
                             onSubmit={async (e) => {
@@ -692,8 +692,14 @@ function TierDetail({
               })}
             </tbody>
           </table>
-        </div>
+        </TableBox>
       )}
+      {granting ? (
+        // Under the table, not in a row: the form would widen the table's columns.
+        <div id="grant-outside" className="dk-note" style={{ borderLeft: '4px solid var(--accent)' }}>
+          <GrantOutside key={granting.requestId} requestId={granting.requestId} name={names[granting.employeeId] ?? granting.employeeId} onClose={() => setGranting(null)} />
+        </div>
+      ) : null}
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <span className="pd-k">
           {late
@@ -875,11 +881,11 @@ function PublishCheck({
                   .filter((i) => i.kind === k)
                   .map((i) => (
                     <li key={i.kind + i.requestId}>
-                      <a href={href('requests', i.requestId)} style={{ fontWeight: 600 }}>
+                      <a href={href('people', i.employee.id)} style={{ fontWeight: 600 }}>
                         {names[i.employee.id] ?? i.employee.name}
                       </a>{' '}
                       <span className="pd-k">
-                        · {i.requestId} · {t(i.text.key, i.text.params)}
+                        · <a href={href('requests', i.requestId)}>{i.requestId}</a> · {t(i.text.key, i.text.params)}
                       </span>
                     </li>
                   ))}
@@ -896,7 +902,7 @@ function PublishCheck({
           <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
             {check.leavers.map((x) => (
               <li key={x.requestId}>
-                <a href={href('requests', x.requestId)} style={{ fontWeight: 600 }}>
+                <a href={href('people', x.employee.id)} style={{ fontWeight: 600 }}>
                   {names[x.employee.id] ?? x.employee.name}
                 </a>{' '}
                 <span className="pd-k">· {t('d.leave.lastDay', { day: fmtDate(x.lastDay, lang, 0) })}</span>
@@ -981,19 +987,57 @@ function useTierCounts(policy: RoundPolicy, on: boolean, siteIds?: string[]): (E
 }
 
 /** K4: the space a granted person got: car park and space, features, and how their wishes fared. */
-function SpaceCell({ p, carParkName }: { p: Placement; carParkName(id: string): string }) {
+function SpaceCell({ p, carParkName, showPark }: { p: Placement; carParkName(id: string): string; showPark: boolean }) {
   const { t } = useI18n();
   if (!p.granted || !p.assigned) return <span className="pd-k">–</span>;
   const { space, flags } = assignmentParts(p.assigned, carParkName, t);
   const tone = { ok: ['var(--success-tint)', 'var(--success)'], warn: ['var(--signal-tint)', 'var(--signal)'], info: ['var(--accent-tint)', 'var(--accent)'] } as const;
   return (
     <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
-      <span style={{ whiteSpace: 'nowrap' }}>{space}</span>
+      {showPark || p.assigned.space ? <span style={{ whiteSpace: 'nowrap' }}>{showPark ? space : space.split(' · ').slice(1).join(' · ')}</span> : null}
       {flags.map((f) => (
         <span key={f.key} className="pd-pill" style={{ background: tone[f.tone][0], color: tone[f.tone][1] }}>
           {t(f.key)}
         </span>
       ))}
     </span>
+  );
+}
+
+/**
+ * N3: a grant outside the round, from the results row menu (it was "Other decision" on the request
+ * page): the request's grant terms form (car park, dates, review, condition, preview) with a reason.
+ */
+function GrantOutside({ requestId, name, onClose }: { requestId: string; name: string; onClose(): void }) {
+  const { t } = useI18n();
+  const { client } = useApi();
+  const [d, setD] = useState<Detail | null>(null);
+  const [reason, setReason] = useState('');
+  const [done, setDone] = useState<string[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    client.call('GET /api/requests/:id', { params: { id: requestId } }).then((x) => live && setD(x), () => live && setD(null));
+    return () => {
+      live = false;
+    };
+  }, [client, requestId]);
+  if (done)
+    return (
+      <div role="status" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <b>{done.join(' ')}</b>
+        <button type="button" className="pd-btn dk-link" onClick={onClose}>
+          {t('d.close')}
+        </button>
+      </div>
+    );
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label={t('d.b4.rounds.grantOutsideFor', { name })}>
+      <span className="pd-k">{t('d.b4.rounds.grantOutsideNote')}</span>
+      <label className="dk-field" style={{ maxWidth: 560 }}>
+        <span className="pd-k">{t('d.task.reason', { name })}</span>
+        <input className="dk-input" value={reason} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      {d ? <GrantTermsForm d={d} reason={reason} onSaved={setDone} onBack={onClose} /> : <span className="pd-k">…</span>}
+    </div>
   );
 }

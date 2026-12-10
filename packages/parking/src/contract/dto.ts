@@ -609,7 +609,10 @@ export interface GateRow {
   employeeId: EmployeeId;
   name: string;
   visitor?: string;
-  why: 'permit' | 'booking' | 'visitor' | 'carpool' | 'reducedMobility';
+  why: 'permit' | 'booking' | 'visitor' | 'carpool' | 'reducedMobility' | 'added';
+  /** `why: 'added'`: the day access reception added (its id, for removing it), and who added it. */
+  accessId?: string;
+  addedBy?: string;
   space?: string;
   /** K0: features of the space (EV, accessible…). */
   features?: SpaceFeature[];
@@ -1046,6 +1049,8 @@ export interface BookBody {
   /** The slot booked (T6); absent = the full day. */
   slotId?: SlotTypeId;
   visitor?: string;
+  /** A visitor's car plate (or another car than the employee's own). */
+  plate?: string;
 }
 
 export interface ReleaseBody {
@@ -1275,7 +1280,7 @@ export interface CreateRoundBody {
 }
 
 /** One onboarding step, in the order the wizard asks (T16). */
-export type OnboardingStepId = 'company' | 'sites' | 'rules' | 'carParks' | 'slots' | 'offers' | 'tiers' | 'hr' | 'travel' | 'employees';
+export type OnboardingStepId = 'company' | 'sites' | 'rules' | 'carParks' | 'slots' | 'offers' | 'tiers' | 'hr' | 'travel' | 'users' | 'employees';
 
 /**
  * Something to fix or check before going live. `key` is a desk i18n key (`d.onb.p.<key>`) with

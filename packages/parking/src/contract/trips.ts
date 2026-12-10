@@ -38,7 +38,7 @@ import type {
   WayInput,
 } from '../types.js';
 import type { BusinessTripFile } from '../fixtures.js';
-import { travelPolicyOf } from '../config.js';
+import { modulesOf, travelPolicyOf } from '../config.js';
 import { tzOffset } from '../calendar.js';
 import { licenceValid } from '../fleet/licence.js';
 import { aroundTrip, freeVehicles, isFree, MIN, ms, windowProblem, type FleetState, type Window } from '../fleet/availability.js';
@@ -355,6 +355,7 @@ export function tripOps(s: TripStore) {
       };
     }
     const licence = licenceValid(e, t.date);
+    const fleetOn = modulesOf(s.config()).fleet;
     const siteId = t.from.siteId ?? e.siteId;
     const cw = windowOf(t, car.durationMin);
     const bw = windowOf(t, bike.durationMin);
@@ -364,8 +365,9 @@ export function tripOps(s: TripStore) {
       car,
       bike,
       // No licence seen by the desk: no pool car (the screen says why).
-      fleetCars: licence ? fleetFacts(e, siteId, cw, CAR_KINDS) : [],
-      fleetBikes: fleetFacts(e, siteId, bw, BIKE_KINDS),
+      // No fleet module: no pool vehicle to offer.
+      fleetCars: licence && fleetOn ? fleetFacts(e, siteId, cw, CAR_KINDS) : [],
+      fleetBikes: fleetOn ? fleetFacts(e, siteId, bw, BIKE_KINDS) : [],
       bookedHours: r1((ms(cw.to) - ms(cw.from)) / (60 * MIN)),
       partners: p.partners.filter((x) => !x.siteIds || x.siteIds.includes(siteId)),
     };
@@ -410,6 +412,13 @@ export function tripOps(s: TripStore) {
     };
   };
 
+  // Travel expense switched off: the tool refunds nothing, so PT, own car and partners are the
+  // person's choice (no reason, no approval, nothing "not refunded"). Pool vehicles keep their rules.
+  const withoutPolicy = (opts: TripOption[]): TripOption[] =>
+    modulesOf(s.config()).travelExpense
+      ? opts
+      : opts.map((o) => (o.mode === 'fleetCar' || o.mode === 'fleetBike' || o.verdict.level === 'pick' || o.verdict.level === 'notOffered' ? o : { ...o, verdict: { ...o.verdict, level: 'allowed', text: { key: 'travel.verdict.free', fallback: 'Your choice' } } }));
+
   const search = async (employeeId: string, b: TripSearchBody | undefined): Promise<TripView> => {
     if (!b || typeof b !== 'object') bad('A search is required');
     const e = employee(employeeId);
@@ -435,7 +444,7 @@ export function tripOps(s: TripStore) {
       time,
       returnAt,
       costCentre: b!.costCentre?.trim() || place?.costCentre || e.costCentre,
-      options: policyOptions(facts, policy()),
+      options: withoutPolicy(policyOptions(facts, policy())),
       status: 'draft',
       approval: 'none',
       facts,
@@ -527,6 +536,7 @@ export function tripOps(s: TripStore) {
     if (o.verdict.level === 'notOffered') conflict('notOffered', o.verdict.text.fallback ?? 'This option is not offered for this trip');
     if (body!.reason && !CAR_REASONS.includes(body!.reason.kind)) bad(`reason.kind is one of ${CAR_REASONS.join(', ')}`);
     const fleetMode = o.mode === 'fleetCar' || o.mode === 'fleetBike';
+    if (fleetMode && !modulesOf(s.config()).fleet) conflict('moduleOff', 'The company does not run pool vehicles in this tool');
     if (o.verdict.level === 'reason' && !body!.reason) bad('The policy asks for a reason to take the car');
     if (body!.reason?.kind === 'other' && !body!.reason.note?.trim()) bad('Say why in a few words');
     // The booking this trip held, unless it stays.
@@ -639,6 +649,7 @@ export function tripOps(s: TripStore) {
     const vehicles = new Map(s.vehicles().map((v) => [v.id, v]));
     const bookings = new Map(s.bookings().map((b) => [b.id, b]));
     // A draft is a search, not a trip; one whose vehicle booking was cancelled stays listed, to choose again.
+    const claimsOn = modulesOf(s.config()).travelExpense;
     const reopened = new Set(s.bookings().filter((b) => b.status === 'cancelled' && b.employeeId === employeeId && b.tripId).map((b) => b.tripId!));
     const mine = s.trips().filter((t) => t.employeeId === employeeId && (t.status !== 'draft' || (reopened.has(t.id) && t.date >= s.today())));
     const row = (t: BusinessTrip): TripRowMe => {
@@ -652,7 +663,8 @@ export function tripOps(s: TripStore) {
         const c = s.claim?.(id);
         return c ? c.kind === mainKind && c.status !== 'refused' : !s.claim;
       });
-      const claimable = done && t.status !== 'cancelled' && (mode === 'pt' || mode === 'ownCar') && !claimed;
+      // Travel expense switched off: a done trip is just done, nothing to claim in the tool.
+      const claimable = claimsOn && done && t.status !== 'cancelled' && (mode === 'pt' || mode === 'ownCar') && !claimed;
       const line: TextRef =
         t.status === 'cancelled'
           ? { key: 'travel.line.cancelled', fallback: 'Cancelled' }

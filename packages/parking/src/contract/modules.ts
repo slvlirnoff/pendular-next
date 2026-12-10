@@ -1,0 +1,52 @@
+/**
+ * Company modules (Cyprien, 10 Dec 2026): fleet management, travel expenses and carpooling can be
+ * switched off per company (`CompanyConfig.modules`, read with `modulesOf`). Planning a work trip
+ * always stays. A route that only makes sense with a module is refused while it is off (409
+ * `moduleOff`), in the API and the fixture API alike; screens hide what belongs to it.
+ */
+import type { CompanyModule, CompanyModules, OfferType } from '../types.js';
+import type { RouteKey } from './routes.js';
+
+/** Write routes that belong to one module. GETs stay readable (history, reports of past use). */
+export const MODULE_ROUTES: Partial<Record<RouteKey, CompanyModule>> = {
+  'POST /api/me/fleet-bookings/:id/checkout': 'fleet',
+  'PUT /api/me/fleet-bookings/:id': 'fleet',
+  'POST /api/fleet/vehicles': 'fleet',
+  'POST /api/fleet/vehicles/:id/damage': 'fleet',
+  'POST /api/fleet/blocks': 'fleet',
+  'POST /api/fleet/bookings': 'fleet',
+  'PUT /api/fleet/bookings/:id': 'fleet',
+  'POST /api/me/claims': 'travelExpense',
+  'POST /api/travel/claims/bulk': 'travelExpense',
+  'PUT /api/me/carpool/profile': 'carpool',
+  'POST /api/me/carpool/crew/invite': 'carpool',
+  'POST /api/me/requests/:id/confirm-carpool': 'carpool',
+  'POST /api/desk/carpool/nudge': 'carpool',
+};
+
+/** The sentence a refused call carries (the error mapping turns `moduleOff` into each language). */
+export const MODULE_OFF_TEXT: Record<CompanyModule, string> = {
+  fleet: 'The company does not run pool vehicles in this tool',
+  travelExpense: 'The company does not take travel expense claims in this tool',
+  carpool: 'The company does not run carpooling in this tool',
+};
+
+/** The module a call needs and is off, else null. Cancelling, returning, leaving and deciding stay allowed. */
+export function moduleOffFor(key: RouteKey, modules: CompanyModules): CompanyModule | null {
+  const m = MODULE_ROUTES[key];
+  return m && !modules[m] ? m : null;
+}
+
+/**
+ * The refusal for one call, or null: its route's module, and asking for the carpool permit
+ * (POST /api/me/requests on a carpool offer) while carpooling is off. Used by the API and the
+ * fixture API before the handler runs.
+ */
+export function moduleRefusal(key: RouteKey, body: unknown, modules: CompanyModules, offerTypeOf: (offerId: string) => OfferType | undefined): { status: 409; code: 'moduleOff'; message: string } | null {
+  let m = moduleOffFor(key, modules);
+  if (!m && key === 'POST /api/me/requests' && !modules.carpool) {
+    const id = body && typeof body === 'object' ? (body as { offerId?: unknown }).offerId : undefined;
+    if (typeof id === 'string' && offerTypeOf(id) === 'carpool') m = 'carpool';
+  }
+  return m ? { status: 409, code: 'moduleOff', message: MODULE_OFF_TEXT[m] } : null;
+}

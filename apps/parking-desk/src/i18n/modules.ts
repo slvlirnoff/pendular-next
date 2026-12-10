@@ -1,0 +1,53 @@
+import type { Dicts } from '@pareto/parking-ui';
+
+/** Company modules (fleet, travel expense, carpool): Company setup card and the All values section. */
+export const MODULES: Dicts = {
+  fr: {
+    "d.mod.title": "Modules",
+    "d.mod.sub": "Un module désactivé disparaît du menu et de l’app des employés. La planification des déplacements reste.",
+    "d.mod.fleet": "Véhicules de pool",
+    "d.mod.fleetHelp": "Réservation de voitures et vélos de pool, clés, dégâts, rapport de flotte.",
+    "d.mod.travelExpense": "Frais de déplacement",
+    "d.mod.travelExpenseHelp": "Politique de voyage, demandes de remboursement, approbations.",
+    "d.mod.carpool": "Covoiturage",
+    "d.mod.carpoolHelp": "Profils, équipages, place de covoiturage.",
+    "d.mod.on": "Activé",
+    "d.mod.off": "Désactivé",
+  },
+  en: {
+    "d.mod.title": "Modules",
+    "d.mod.sub": "A module switched off leaves the menu and the employee app. Trip planning stays.",
+    "d.mod.fleet": "Pool vehicles",
+    "d.mod.fleetHelp": "Booking pool cars and bikes, keys, damage, fleet report.",
+    "d.mod.travelExpense": "Travel expenses",
+    "d.mod.travelExpenseHelp": "Travel policy, refund claims, approvals.",
+    "d.mod.carpool": "Carpooling",
+    "d.mod.carpoolHelp": "Profiles, crews, carpool space.",
+    "d.mod.on": "On",
+    "d.mod.off": "Off",
+  },
+  de: {
+    "d.mod.title": "Module",
+    "d.mod.sub": "Ein ausgeschaltetes Modul verschwindet aus dem Menü und der Mitarbeiter-App. Die Reiseplanung bleibt.",
+    "d.mod.fleet": "Poolfahrzeuge",
+    "d.mod.fleetHelp": "Buchung von Poolautos und -velos, Schlüssel, Schäden, Flottenbericht.",
+    "d.mod.travelExpense": "Reisespesen",
+    "d.mod.travelExpenseHelp": "Reiserichtlinie, Rückerstattungsanträge, Genehmigungen.",
+    "d.mod.carpool": "Fahrgemeinschaften",
+    "d.mod.carpoolHelp": "Profile, Crews, Fahrgemeinschaftsplatz.",
+    "d.mod.on": "Ein",
+    "d.mod.off": "Aus",
+  },
+  it: {
+    "d.mod.title": "Moduli",
+    "d.mod.sub": "Un modulo disattivato sparisce dal menu e dall’app dei dipendenti. La pianificazione dei viaggi resta.",
+    "d.mod.fleet": "Veicoli in pool",
+    "d.mod.fleetHelp": "Prenotazione di auto e bici in pool, chiavi, danni, rapporto flotta.",
+    "d.mod.travelExpense": "Spese di viaggio",
+    "d.mod.travelExpenseHelp": "Regolamento viaggi, richieste di rimborso, approvazioni.",
+    "d.mod.carpool": "Car pooling",
+    "d.mod.carpoolHelp": "Profili, equipaggi, posto car pooling.",
+    "d.mod.on": "Attivo",
+    "d.mod.off": "Disattivato",
+  },
+};

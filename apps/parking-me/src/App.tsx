@@ -7,11 +7,12 @@ import { TripsTab } from './screens/trips/Trips.js';
 import { MeScreen } from './screens/Me.js';
 import { canonical, ScreenPathProvider, TAB_IDS, type TabId } from './lib/nav.js';
 import { TabIcon } from './lib/icons.js';
+import { useModules } from './lib/modules.js';
 
 /**
  * N8: four tabs (a tab is a place, never a verb) and the Me menu top right. Work trips always
- * shows: every company runs the tool's default travel policy until it sets its own (F0), and the
- * configuration has no "no business travel" switch yet.
+ * shows (Cyprien, 10 Dec): planning a trip is useful on its own (CO2). The company's modules switch
+ * off pool vehicles, travel claims and carpool inside the tabs (lib/modules.ts).
  */
 const SCREENS: Record<TabId | 'me', () => ReactNode> = {
   today: () => <TodayScreen />,
@@ -32,8 +33,9 @@ function RequestsBadge() {
 /** Done trips with a refund left to claim: the Work trips tab's badge. */
 function ClaimsBadge() {
   const { t } = useI18n();
+  const mods = useModules();
   const res = useRoute('GET /api/me/home', { query: { days: 2 } });
-  const n = res.state === 'ok' ? (res.data.tripsToClaim ?? 0) : 0;
+  const n = mods.travelExpense && res.state === 'ok' ? (res.data.tripsToClaim ?? 0) : 0;
   return n ? <UnreadBadge n={n} label={t('m.cl.home', { n })} /> : null;
 }
 

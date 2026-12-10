@@ -23,7 +23,7 @@ async function render(node: () => ReactNode): Promise<string> {
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, ' ');
 
 describe('RulesBuilder', () => {
-  it('shows each rule with its family, its sentence and how many pass', async () => {
+  it('shows each rule with its family, its sentence (as the tooltip) and how many pass', async () => {
     const { RulesBuilder } = await import('../src/components/RulesBuilder.js');
     const html = await render(() =>
       h(RulesBuilder, {
@@ -34,8 +34,10 @@ describe('RulesBuilder', () => {
     );
     const s = text(html);
     expect(s).toContain('One of these:');
-    expect(s).toContain('home to site, straight line over 3 km');
-    expect(s).toContain('contract at least 40%');
+    // N4a: one line per rule; the sentence is the row's tooltip, not a second line repeating the menus.
+    expect(html).toContain('title="home to site, straight line over 3 km"');
+    expect(html).toContain('title="contract at least 40%"');
+    expect(s).not.toContain('home to site, straight line over 3 km');
     expect(s).toMatch(/1.071 pass/);
     expect(s).toContain('declared');
     expect(s).toContain('Access');
