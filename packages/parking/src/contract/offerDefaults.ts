@@ -136,3 +136,13 @@ export function renamedOfferId(cur: Pick<Offer, 'id' | 'name'>, next: Pick<Offer
   for (let i = 2; ctx.taken(id); i++) id = `${now}-${i}`;
   return id;
 }
+
+/**
+ * Review B2: an offer renamed by `renamedOfferId` keeps its own payroll wage type
+ * (`CompanyConfig.payroll.byOffer`). Null = nothing to move.
+ */
+export function payrollAfterRename<P extends { byOffer?: Record<string, unknown> }>(payroll: P | undefined, from: string, to: string): P | null {
+  if (!payroll?.byOffer || !(from in payroll.byOffer)) return null;
+  const { [from]: wage, ...rest } = payroll.byOffer;
+  return { ...payroll, byOffer: { ...rest, [to]: wage } };
+}

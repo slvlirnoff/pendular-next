@@ -73,7 +73,7 @@ import type {
   StoredFile,
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
-import { renamedOfferId } from './offerDefaults.js';
+import { payrollAfterRename, renamedOfferId } from './offerDefaults.js';
 import { mappingProblems, uploadWarnings } from './uploadChecks.js';
 import { followingCampaign, nextYearlyPeriod, yearlyRoundName, yearlyRoundNow } from './nextRound.js';
 import type { CreateRoundBody, NextRoundView } from './dto.js';
@@ -1692,6 +1692,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         o.id = newId;
         company.exclusivityGroups = company.exclusivityGroups.map((g) => (g.offerIds.includes(cur.id) ? { ...g, offerIds: g.offerIds.map((x) => (x === cur.id ? newId : x)) } : g));
         state.rounds = state.rounds.map((r) => (r.offerId === cur.id ? { ...r, offerId: newId } : r));
+        const payroll = payrollAfterRename(company.company.config?.payroll, cur.id, newId);
+        if (payroll) company.company = { ...company.company, config: { ...company.company.config!, payroll } };
       }
       company.offers[i] = o;
       offerById.set(o.id, o);

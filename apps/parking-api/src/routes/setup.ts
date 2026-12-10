@@ -10,7 +10,7 @@ import { applyDueMoves } from '../domain/address.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
 import { slotListProblems, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
-import { accessOf, idProblem, renamedOfferId, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
+import { accessOf, idProblem, payrollAfterRename, renamedOfferId, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
 
 /** Every offer's versions with how many requests and running grants each has (T7). */
 function versionInfos(svc: Service): OfferVersionInfo[] {
@@ -224,6 +224,13 @@ export const setupRoutes: Handlers = {
       next.id = newId;
       for (const g of svc.db.all('exclusivityGroups')) if (g.offerIds.includes(cur.id)) svc.db.put('exclusivityGroups', { ...g, offerIds: g.offerIds.map((x) => (x === cur.id ? newId : x)) });
       for (const r of svc.db.all('rounds')) if (r.offerId === cur.id) svc.db.put('rounds', { ...r, offerId: newId });
+      // Review B2: an offer's own payroll wage type follows the id too.
+      const c = svc.db.meta.company;
+      const payroll = payrollAfterRename(c.config?.payroll, cur.id, newId);
+      if (payroll) {
+        svc.db.meta.company = { ...c, config: { ...c.config!, payroll } };
+        svc.db.touchMeta();
+      }
     }
     const saved = svc.db.put('offers', next);
     ensureYearlyRounds(svc);
