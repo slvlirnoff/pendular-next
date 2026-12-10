@@ -229,7 +229,7 @@ function RoundBody({ round }: { round: Round }) {
             {l(round.name)}
           </h1>
           <span className="pd-k">
-            {carParks.map((c) => c.name).join(', ')} · {t('d.rounds.headline', { n: requests ?? '–', ran: result ? fmtDateTime(result.ranAt, lang) : '–', from: fmtDate(round.covers.from, lang, 0) })} · <RoundStatus status={shown.status} />
+            {carParks.map((c) => c.name).join(', ')} · {result ? t('d.rounds.headline', { n: requests ?? '–', ran: fmtDateTime(result.ranAt, lang), from: fmtDate(round.covers.from, lang, 0) }) : t('d.rounds.headlineRuns', { n: requests ?? '–', runs: fmtDateTime(round.runsAt, lang), from: fmtDate(round.covers.from, lang, 0) })} · <RoundStatus status={shown.status} />
             {sim ? <span className="pd-guess" style={{ marginLeft: 6 }}>{t('d.rounds.simShown')}</span> : null}
           </span>
         </div>

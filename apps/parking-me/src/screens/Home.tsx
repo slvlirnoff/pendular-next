@@ -284,7 +284,9 @@ function YearlyAskCard({ h }: { h: HomeView }) {
   if (!a) return null;
   const line =
     a.state === 'round' && a.round
-      ? t('m.b1.ask.round', { d0: sayDay(a.round.runsAt, lang), d1: sayDay(a.round.resultsOn, lang) })
+      ? a.round.resultsOn === a.round.runsAt.slice(0, 10)
+        ? t('m.b1.ask.roundSameDay', { d0: sayDay(a.round.runsAt, lang) })
+        : t('m.b1.ask.round', { d0: sayDay(a.round.runsAt, lang), d1: sayDay(a.round.resultsOn, lang) })
       : a.state === 'late' && a.round
         ? t('m.b1.ask.late', { d0: sayDay(a.round.runsAt, lang) })
         : a.state === 'waitlisted'
