@@ -158,6 +158,8 @@ describe('report from the demo data', () => {
     expect(climate.fleet.scope2T).toBeGreaterThan(0);
     expect(climate.fleet.scope1T + climate.fleet.scope2T).toBeLessThan(climate.fleet.tCo2e);
     expect(climate.policy.claims.waiting).toBeGreaterThanOrEqual(0);
+    // Per person on one basis: the life cycle of all three.
+    expect(climate.perPersonKg).toBeCloseTo(((climate.commuting.tCo2e + climate.travel.tCo2e + climate.fleet.tCo2e) * 1000) / climate.staff, 0);
     const pdf = await renderReportPdf({ ...data, climate });
     expect(pdf.sections).toEqual(REPORT_SECTIONS.slice(0, -1));
     const costs = await renderParkingCostsPdf({ ...data, costCentres: [{ costCentre: 'CC-1', parkingChf: 100, fleetChf: 20, claimsChf: 5 }] });
