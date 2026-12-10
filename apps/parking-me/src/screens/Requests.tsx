@@ -205,15 +205,18 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
       ) : null}
       {score && q.status !== 'cancelled' ? (
         <div className="me-score" aria-label={t('m.req.score', { n: score.total })}>
-          {score.parts.map((p) => (
+          {score.parts.map((p, i) => (
             <div key={p.field} className="me-score-row">
-              <span>{t(`m.field.${p.field}`)}</span>
+              {/* Y7: the part in words with the person's value ("PT takes 2.4 times as long as the car: 20.8 of 50 points"). */}
+              <span>{r.scoreWords?.[i] ? l(r.scoreWords[i]!) : t(`m.field.${p.field}`)}</span>
               <span className="pd-bar" aria-hidden="true">
                 <span style={{ width: `${p.max ? (p.points / p.max) * 100 : 0}%`, background: 'var(--accent)' }} />
               </span>
-              <span className="pd-k">
-                {p.points}/{p.max}
-              </span>
+              {r.scoreWords?.[i] ? null : (
+                <span className="pd-k">
+                  {p.points}/{p.max}
+                </span>
+              )}
             </div>
           ))}
         </div>

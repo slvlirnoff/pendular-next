@@ -57,6 +57,9 @@ describe('U1: reduced-mobility exception on desk-made requests (run 3, L-13)', (
     expect(out.pass).toBe(false);
     expect(out.failing[0]!.en).toMatch(/^None of these is met: /);
     expect(out.failing[0]!.en).toContain('14 min on foot');
+    // Y7 (X-NINA): never "yes" for a condition the person does not meet.
+    expect(out.failing[0]!.en).not.toMatch(/: yes\b/);
+    expect(out.failing[0]!.en).toContain('reduced mobility card checked by the desk: none on file');
   });
 
   it('HR’s flag counts as checked when the company trusts HR', async () => {

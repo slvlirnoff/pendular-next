@@ -83,6 +83,23 @@ export const auditRoutes: Handlers = {
     return auditHistoryOf(kind, params.id, found, namesOf(svc));
   },
 
+  'GET /api/audit/alerts': async ({ svc, who, query }) => {
+    svc.deskRead(who);
+    const state = query.get('state');
+    const all = await logOf(svc).alerts(svc.db.meta.company.id, (id) => namesOf(svc).desk(id) ?? namesOf(svc).person(id));
+    return state === 'open' || state === 'closed' ? all.filter((a) => a.state === state) : all;
+  },
+
+  'POST /api/audit/alerts/:id/close': async ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who, 'audit');
+    const alert = (await logOf(svc).alerts(svc.db.meta.company.id)).find((a) => a.id === params.id);
+    if (!alert) throw new HttpError(404, 'notFound', `alert ${params.id}`);
+    if (alert.state === 'closed') throw new HttpError(409, 'alreadyClosed', 'This alert is already closed');
+    const note = typeof body?.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 2000) : undefined;
+    // Nothing else changes: the write's own audit line (audit.alert.close, the alert as subject, the note as reason) closes it.
+    return { ...alert, state: 'closed' as const, closedBy: by, closedAt: svc.now, ...(note ? { note } : {}) };
+  },
+
   'POST /api/audit/export': async ({ svc, who, body }) => {
     svc.deskRead(who);
     const problem = auditExportProblem(body);

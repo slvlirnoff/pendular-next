@@ -8,7 +8,7 @@ import { categoryLabel, localAt, type BlockImpact, type FleetVehicleRow, type Ve
 import { companyConfigOf, fmtChf, formatToday, type BlockFix, type BlockReason, type DamageReport, type VehicleBlock } from '@pareto/parking';
 import { href, ScreenHead, Show, useApi, useI18n, useRoute, DateTimeField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
-import { fmtDate } from '../../lib/format.js';
+import { fmtDate, fmtSpan } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
 import { useCompany } from '../../lib/data.js';
 import { useCanWrite } from '../../lib/roles.js';
@@ -173,7 +173,7 @@ function Upcoming({ d }: { d: VehicleDetail }) {
             {d.upcoming.map((b) => (
               <tr key={b.id}>
                 <td>
-                  {when(b.from, lang)}–{b.to.slice(11, 16)}
+                  {fmtSpan(b.from, b.to, lang)}
                 </td>
                 <td>
                   <a href={href('people', b.who.id)}>{b.who.name}</a>
@@ -215,7 +215,7 @@ function Blocks({ d, canWrite }: { d: VehicleDetail; canWrite: boolean }) {
           {[...d.blocks].sort((a, b) => a.from.localeCompare(b.from)).map((b) => (
             <tr key={b.id}>
               <td>
-                {when(b.from, lang)} → {b.to ? when(b.to, lang) : t('d.fl.untilNotice')}
+                {b.to ? fmtSpan(b.from, b.to, lang) : `${when(b.from, lang)} – ${t('d.fl.untilNotice')}`}
               </td>
               <td>
                 {t(`d.fl.reason.${b.reason}`)}
@@ -261,7 +261,8 @@ function LastTrips({ d }: { d: VehicleDetail }) {
         <tbody>
           {d.lastTrips.map((x) => (
             <tr key={x.bookingId}>
-              <td>{fmtDate(x.day, lang)}</td>
+              {/* Y10: the trip's day and hours, not the day alone. */}
+              <td style={{ whiteSpace: 'nowrap' }}>{x.from && x.to ? fmtSpan(x.from, x.to, lang) : fmtDate(x.day, lang)}</td>
               <td>{x.who.name}</td>
               <td>{x.toLabel ?? '–'}</td>
               <td style={{ textAlign: 'right' }}>{x.km !== undefined ? `${x.km} km` : '–'}</td>
@@ -521,7 +522,7 @@ function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string;
                     return (
                       <tr key={c.booking.id}>
                         <td>
-                          {when(c.booking.from, lang)}–{c.booking.to.slice(11, 16)}
+                          {fmtSpan(c.booking.from, c.booking.to, lang)}
                         </td>
                         <td>
                           {c.who.name}

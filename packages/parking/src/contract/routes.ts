@@ -50,6 +50,7 @@ import type {
   TripView,
   VehicleDetail,
 } from './fleet.js';
+import type { LicenceBody, LicenceList, LicenceRow } from './licences.js';
 import type { BusinessTrip, DamageReport, ExpenseClaim, FleetBooking, FleetVehicle, Place, PtPass, VehicleBlock } from '../types.js';
 import type { ClimateView } from './climateTypes.js';
 import type {
@@ -539,6 +540,10 @@ export interface Api {
   'PUT /api/fleet/bookings/:id': R<P<'id'>, never, DeskFleetBookingChange, FleetBooking>;
   'DELETE /api/fleet/bookings/:id': R<P<'id'>, never, never, FleetBooking>;
   'POST /api/fleet/damage/:id/decide': R<P<'id'>, never, DamageDecideBody, DamageReport>;
+  // Y10: driving licences the desk has seen, with their end date (A16 Driving licences tab)
+  'GET /api/fleet/licences': R<never, never, never, LicenceList>;
+  'PUT /api/fleet/licences/:employeeId': R<P<'employeeId'>, never, LicenceBody, LicenceRow>;
+  'DELETE /api/fleet/licences/:employeeId': R<P<'employeeId'>, never, never, { employeeId: string; removed: boolean }>;
 
   // F0 / F8: fleet and travel report (A18); F9: travel policy (A19, edits through PUT /api/company/config)
   'GET /api/reports/fleet': R<never, { from?: IsoDate; to?: IsoDate; siteId?: string } & Q, never, FleetReport>;
@@ -802,6 +807,9 @@ export const ROUTES: RouteInfo[] = [
   route('DELETE /api/fleet/vehicles/:id', ['A16'], 'Delete a pool vehicle added by mistake (only while it has no booking, block or damage report)'),
   route('POST /api/fleet/vehicles/:id/damage', ['A16'], 'The desk records damage'),
   route('GET /api/fleet/blocks', ['A15', 'A16'], 'Off-service blocks'),
+  route('GET /api/fleet/licences', ['A16'], 'Driving licences on file, expired and expiring first'),
+  route('PUT /api/fleet/licences/:employeeId', ['A16'], 'Record or change a driving licence the desk has seen'),
+  route('DELETE /api/fleet/licences/:employeeId', ['A16'], 'Remove a driving licence from file'),
   route('POST /api/fleet/blocks/impact', ['A16'], 'What taking a vehicle off does: clashing bookings, proposed moves'),
   route('POST /api/fleet/blocks', ['A16'], 'Take a vehicle off service; apply moves and tell the people'),
   route('PUT /api/fleet/blocks/:id', ['A16'], 'Change a block'),
@@ -832,9 +840,6 @@ export const ROUTES: RouteInfo[] = [
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
   // F0: fleet and business trips. GETs answer FLEET_PENDING_GETS (contract/fleet.ts), writes 501.
-  // A0: the audit log. Alert GETs answer AUDIT_PENDING_GETS (contract/audit.ts), the close 501 until A5.
-  'GET /api/audit/alerts': 'A5 audit alerts',
-  'POST /api/audit/alerts/:id/close': 'A5 audit alerts',
 };
 
 /** Fills `:name` parts of a path. */

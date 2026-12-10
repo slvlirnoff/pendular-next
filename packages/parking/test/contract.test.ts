@@ -24,7 +24,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const fill = path
     .replace(':id', key.includes('/travel/claims/') ? 'EC-00439' : key.includes('/me/claims/') ? 'EC-00507' : key.includes('/travel/trips/') ? 'BT-01058' : key.includes('/fleet/vehicles/') ? 'FV-02' : key.includes('/fleet/blocks/') ? 'VB-0002' : key.includes('/fleet/bookings/') || key.includes('fleet-bookings/') ? 'FB-00442' : key.includes('/me/trips/') ? 'BT-00442' : key.includes('/fleet/damage/') ? 'DR-0002' : key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
     .replace(':kind', 'request')
-    .replace(':employeeId', ines)
+    .replace(':employeeId', key.includes('/fleet/licences/') ? 'E-0010' : ines)
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq')
     .replace(':month', '2026-12')
@@ -121,6 +121,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/travel/trips/:id/decide': { action: 'approve' },
     // F5: the fleet desk on the demo fleet (Zoe FV-02, its service block VB-0002, Ines's booking FB-00442).
     'POST /api/fleet/vehicles': { ...fleetVehicle, name: 'Second Zoe', plate: 'VD 999 001', space: 'F9' },
+    'PUT /api/fleet/licences/:employeeId': { categories: ['B'], expiresOn: '2031-05-31' },
     'PUT /api/fleet/vehicles/:id': { ...fleetVehicle, note: 'Charging cable in the boot' },
     'POST /api/fleet/vehicles/:id/damage': { description: 'Mirror cracked', severity: 'minor' },
     'POST /api/fleet/blocks/impact': zoeService,
@@ -141,6 +142,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/settings/open': { reason: 'Yearly review' },
     // A4: the auditor exports December with a reason.
     'POST /api/audit/export': { from: '2026-12-01', to: '2026-12-09', reason: 'ISO audit sample' },
+    // A5: an alert of the demo history, closed with a note.
+    'POST /api/audit/alerts/:id/close': { note: 'Checked with HR' },
     'POST /api/desk/people/:id/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 46.51, lon: 6.5 } },
     // AG0-AG5: corrections of the address on record and asks to confirm it.
     'POST /api/me/address/correct': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', location: { lat: 46.51, lon: 6.5 } },
@@ -211,6 +214,11 @@ describe('contract', () => {
       if (r.key === 'DELETE /api/me/bookings/:id') s.url = `/api/me/bookings/${made.booking}`;
       if (r.key === 'DELETE /api/me/releases/:id') s.url = `/api/me/releases/${made.release}`;
       if (r.key === 'DELETE /api/reception/access/:id') s.url = `/api/reception/access/${made.access}`;
+      if (r.key === 'POST /api/audit/alerts/:id/close') {
+        // A5: an open alert of the demo history.
+        const open = await api.handle({ method: 'GET', url: '/api/audit/alerts?state=open', headers: s.headers });
+        s.url = `/api/audit/alerts/${(open.body as { id: string }[])[0]!.id}/close`;
+      }
       if (r.key === 'POST /api/me/incidents/:id/take') s.url = `/api/me/incidents/${made.incident}/take`;
       if (r.key === 'POST /api/desk/incidents/:id/close') s.url = `/api/desk/incidents/${made.incident}/close`;
       if (r.key === 'POST /api/desk/address-changes/:id/decide') {

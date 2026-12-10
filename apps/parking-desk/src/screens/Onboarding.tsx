@@ -319,7 +319,7 @@ function SaveLine({ busy, error, saved }: { busy: boolean; error: string | null;
 // --- 1. Company -----------------------------------------------------------------------------
 
 function CompanyStep({ c }: { c: CompanySetup }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const ro = useReadOnly();
   const [name, setName] = useState(c.company.name);
   const [entities, setEntities] = useState(c.company.legalEntities.join('\n'));
@@ -349,7 +349,8 @@ function CompanyStep({ c }: { c: CompanySetup }) {
         <select className="pd-select" value={month} disabled={ro} onChange={(e) => setMonth(Number(e.target.value))}>
           {Array.from({ length: 12 }, (_, i) => (
             <option key={i} value={i + 1}>
-              {new Date(Date.UTC(2026, i, 1)).toLocaleString(langs[0] ?? 'fr', { month: 'long', timeZone: 'UTC' })}
+              {/* Y11: months in the desk's language, not the company's first language. */}
+              {new Date(Date.UTC(2026, i, 1)).toLocaleString(`${lang}-CH`, { month: 'long', timeZone: 'UTC' })}
             </option>
           ))}
         </select>
@@ -419,10 +420,11 @@ function ModulesCard({ c }: { c: CompanySetup }) {
 
 // --- 2. Sites -------------------------------------------------------------------------------
 
+const SHIFT_LANGS: Lang[] = ['fr', 'en', 'de', 'it'];
 const blankSite = (): SiteInput => ({ name: '', address: '', location: { lat: 0, lon: 0 }, openingHours: { from: '06:00', to: '21:00' }, arrivalWindow: { from: '07:30', to: '08:30' }, shifts: [] });
 
 export function SitesStep({ c }: { c: CompanySetup }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const ro = useReadOnly();
   const [editing, setEditing] = useState<string | null>(c.sites.length ? null : 'new');
   const config = companyConfigOf(c.company);
@@ -437,7 +439,7 @@ export function SitesStep({ c }: { c: CompanySetup }) {
               <b>{s.name}</b> <code className="pd-k">{s.id}</code>
               <div className="pd-k">{s.address}</div>
               <div className="pd-k">
-                {t('d.onb.siteLine', { open: `${s.openingHours.from}–${s.openingHours.to}`, arrive: `${s.arrivalWindow.from}–${s.arrivalWindow.to}`, shifts: s.shifts.map((x) => `${x.name.fr} ${x.start}–${x.end}`).join(', ') || '–', canton: config.holidayCalendar.bySite?.[s.id] ?? config.holidayCalendar.canton ?? '–' })}
+                {t('d.onb.siteLine', { open: `${s.openingHours.from}–${s.openingHours.to}`, arrive: `${s.arrivalWindow.from}–${s.arrivalWindow.to}`, shifts: s.shifts.map((x) => `${x.name[lang] ?? x.name.fr} ${x.start}–${x.end}`).join(', ') || '–', canton: config.holidayCalendar.bySite?.[s.id] ?? config.holidayCalendar.canton ?? '–' })}
               </div>
             </div>
             {ro ? null : (
@@ -536,10 +538,13 @@ function SiteForm({ c, site, onDone }: { c: CompanySetup; site?: Site; onDone():
               <span className="pd-k">{t('d.onb.shiftId')}</span>
               <input className="dk-input" value={s.id} onChange={(e) => setShift(i, { id: e.target.value })} />
             </label>
-            <label className="dk-field" style={{ width: 140 }}>
-              <span className="pd-k">{t('d.onb.shiftName')}</span>
-              <input className="dk-input" value={s.name.fr} onChange={(e) => setShift(i, { name: { ...s.name, fr: e.target.value } })} />
-            </label>
+            {/* Y11: a shift's name is a company text, written in each language staff read (French first, the fallback). */}
+            {SHIFT_LANGS.map((lg) => (
+              <label key={lg} className="dk-field" style={{ width: 110 }}>
+                <span className="pd-k">{t('d.b7.shiftNameIn', { lang: lg.toUpperCase() })}</span>
+                <input className="dk-input" value={s.name[lg] ?? ''} placeholder={lg === 'fr' ? '' : s.name.fr} onChange={(e) => setShift(i, { name: { ...s.name, [lg]: e.target.value } })} />
+              </label>
+            ))}
             {time(t('d.onb.shiftStart'), s.start, (start) => setShift(i, { start }))}
             {time(t('d.onb.shiftEnd'), s.end, (end) => setShift(i, { end }))}
             <span>

@@ -22,6 +22,7 @@ const PATH_AREAS: Record<string, DeskArea> = {
   company: 'config',
   'travel-policy': 'config',
   'fleet-vehicles': 'fleet',
+  'fleet-licences': 'fleet',
   'fleet-report': 'travel',
   onboarding: 'onboarding',
   people: 'people',
@@ -50,7 +51,8 @@ const BASIC_PEOPLE_PATHS: ReadonlySet<string> = new Set(['people']);
 /** May a role that sees these areas open the screen at this path? With the role, a `basic` people scope keeps only the person card. */
 export function canSeePath(see: readonly DeskArea[], path: string, role?: DeskRole | null): boolean {
   if (role && peopleScope(role) === 'basic' && areaOfPath(path) === 'people' && !BASIC_PEOPLE_PATHS.has(path)) return false;
-  return see.includes(areaOfPath(path)) || (REPORT_PATHS.has(path) && see.includes('insights'));
+  // Y10: the fleet report is also the fleet manager's (the API strips employee ids for that role).
+  return see.includes(areaOfPath(path)) || (REPORT_PATHS.has(path) && (see.includes('insights') || see.includes('fleet')));
 }
 
 /** The role's areas; null while GET /api/me loads. No user (curl-like) = everything, as the API. */

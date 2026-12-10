@@ -684,7 +684,9 @@ function TodoLine({
     case 'fleet': {
       const f = r.fleet;
       what = t(`d.dash.fleet.${f.kind}`);
-      why = <span className="pd-k">{r.damage ? r.damage.damage.description : tr(t, f.text)}</span>;
+      // Y10 (run 4 F-03): the row already says "Damage to decide"; the reason is the damage itself, not the to-do sentence again.
+      const damageWhat = f.kind === 'damage' && typeof f.text.params?.what === 'string' ? f.text.params.what : null;
+      why = <span className="pd-k">{r.damage ? r.damage.damage.description : (damageWhat ?? tr(t, f.text))}</span>;
       if (r.damage?.who)
         person = {
           id: r.damage.who.id,

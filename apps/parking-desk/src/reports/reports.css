@@ -72,3 +72,5 @@
 .rp-li .pd-k { flex-basis: 100%; }
 .rp-compact td, .rp-compact th { padding: 6px 8px; }
 .rp-whatif { display: flex; flex-direction: column; gap: 12px; }
+/* QW9: released spaces under a car park's day, the empty ones in amber. */
+.rp-rel { display: block; margin-top: 3px; font-size: 11px; color: var(--muted, #667085); white-space: nowrap; }

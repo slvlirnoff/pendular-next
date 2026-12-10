@@ -3,7 +3,7 @@
  * (A3) make on them. No domain logic: what a rule means is the API's job (eligibility count,
  * rounds); this only writes and edits the `Condition` the contract defines.
  */
-import { fmtDecimal } from '@pareto/parking';
+import { fmtDecimal, ruleAsks } from '@pareto/parking';
 import { RULE_FIELDS, type Condition, type Lang, type Localized, type RankKey, type Rule, type RuleField, type RuleOp, type RuleValue } from '@pareto/parking';
 
 export type FieldKind = 'number' | 'bool' | 'enum';
@@ -226,6 +226,9 @@ function valueText(field: RuleField, v: RuleValue | undefined, lang: Lang, names
 export function ruleSentence(r: Rule, lang: Lang, names?: Record<string, string>): string {
   if (r.label) return r.label[lang] ?? r.label.fr;
   const w = ruleWords(lang);
+  // Y7: yes/no fields and the shift rule in the words the employee reads too ("only without a parking permit", "shift starts before the first train or bus").
+  const shared = ruleAsks(r, lang, (v) => valueText(r.field, v, lang));
+  if (shared) return shared;
   const f = w.field[r.field];
   if (r.op === 'isTrue') return w.yes(f);
   if (r.op === 'isFalse') return w.no(f);

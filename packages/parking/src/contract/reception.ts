@@ -17,6 +17,7 @@ import { plateOn } from '../engine/grantActions.js';
 import type { News } from './notify.js';
 import { ROLE_ACCESS, type PersonView, type SearchResult, type DayAccessBody, type DeskArea, type IncidentBody, type LetInResult, type MeIncidentBody, type NearestSpace, type PlateHit, type PlateLookup, type ReceptionList, type ReceptionRow, type StaffRecordBody } from './daily.js';
 import type { EmployeeList, GateRow } from './dto.js';
+import type { FleetReport } from './fleet.js';
 import { platesOf } from './person.js';
 import { ROUTES, type RouteKey, type Screen } from './routes.js';
 
@@ -84,7 +85,8 @@ const AREA_OVERRIDES: Partial<Record<RouteKey, DeskArea[]>> = {
   'GET /api/places': ['fleet', 'travel', 'config'],
   // Fleet manager (Cyprien 10 Dec): the fleet report and the category 6 workbook hold trip and claim
   // costs per cost centre: roles that read trips and claims (the viewer keeps them through VIEWER_ROUTES).
-  'GET /api/reports/fleet': ['travel'],
+  // Y10 (run 4 F-07): the fleet manager reads it too, without claims, costs or employee ids (`forRole`).
+  'GET /api/reports/fleet': ['travel', 'fleet'],
   'GET /api/exports/scope3-cat6.xlsx': ['travel'],
   // A0: an item's history is for anyone who can open the item (A4 checks the item itself).
   'GET /api/audit/history/:kind/:id': ['inbox', 'people', 'rounds', 'offers', 'setup', 'config', 'onboarding', 'users', 'payroll', 'travel', 'fleet', 'audit'],
@@ -224,7 +226,18 @@ export function forRole<T>(role: DeskRole, key: RouteKey, out: T): T {
   if (key === 'GET /api/desk/search') return searchFor(role, x as SearchResult) as T;
   if (key === 'GET /api/desk/people/:id') return personViewFor(role, x as PersonView) as T;
   if (key === 'GET /api/employees') return employeeListFor(role, x as EmployeeList) as T;
+  if (key === 'GET /api/reports/fleet' && peopleScope(role) === 'basic') return fleetReportForFleet(x as FleetReport) as T;
   return out;
+}
+
+/**
+ * Y10: the fleet report for the fleet manager: vehicle use, trips by mode, destinations, out of
+ * service. Never what trips and claims cost or who claimed (Cyprien 10 Dec: no trips and claims
+ * for the fleet manager), nor employee ids.
+ */
+export function fleetReportForFleet(r: FleetReport): FleetReport {
+  const { byCostCentre: _c, claims: _k, approvals: _a, ...rest } = r;
+  return forViewer({ ...rest, costChf: { fleet: 0, claims: 0 }, video: { ...r.video, savedChf: 0 } });
 }
 
 /** May a desk user with this role call the route? */

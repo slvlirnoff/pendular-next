@@ -53,3 +53,18 @@ export function fmtWhen(iso: string, lang: Lang, t: (k: string, v?: Record<strin
   const d = new Date(iso).toLocaleDateString('en-CA', { timeZone: TZ });
   return t('d.when.on', { day: fmtDay(d, lang), time });
 }
+
+/**
+ * Y10: a time span from two local date-times ("2026-12-08T18:00:00+01:00"): "Thu 10 Dec 08:00–17:00"
+ * on one day, "Tue 8 Dec 18:00 – Thu 10 Dec 12:00" over several (never "18:00–12:00", read backwards).
+ */
+export function fmtSpan(from: string, to: string, lang: Lang): string {
+  const d0 = from.slice(0, 10);
+  const d1 = to.slice(0, 10);
+  const h0 = from.slice(11, 16);
+  const h1 = to.slice(11, 16);
+  if (d0 === d1) return `${fmtDay(d0, lang)} ${h0}–${h1}`;
+  // A span ending at midnight ends on the day before.
+  if (h1 === '00:00' && new Date(`${d1}T12:00:00`).getTime() - new Date(`${d0}T12:00:00`).getTime() === 86_400_000) return `${fmtDay(d0, lang)} ${h0}–24:00`;
+  return `${fmtDay(d0, lang)} ${h0} – ${fmtDay(d1, lang)} ${h1}`;
+}

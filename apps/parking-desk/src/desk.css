@@ -214,3 +214,7 @@ textarea:disabled, input:disabled, select:disabled { background: var(--bg-alt); 
 .dk-task-facts { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-alt); }
 .dk-task-facts .dk-proof-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px 12px; align-items: end; }
 .dk-task-facts .dk-proof-pay, .dk-task-facts .dk-proof-facts fieldset { grid-column: 1 / -1; }
+/* Y10: person pick list (PersonPick) */
+.dk-pick { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--bg, #fff); border: 1px solid var(--line, #d0d5dd); border-radius: 8px; box-shadow: 0 6px 18px rgba(16, 24, 40, 0.12); max-height: 280px; overflow: auto; }
+.dk-pick li { padding: 6px 10px; cursor: pointer; font-size: 13px; }
+.dk-pick li[aria-selected='true'], .dk-pick li[role='option']:hover { background: var(--bg-alt, #f2f4f7); }

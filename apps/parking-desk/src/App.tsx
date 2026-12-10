@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTodo } from './lib/useTodo.js';
 import { menuCounts, ofSite } from './lib/todo.js';
 import { dashSite, useDashPrefs } from './lib/dashPrefs.js';
@@ -28,10 +28,11 @@ import { DeskUsers } from './screens/DeskUsers.js';
 import { TravelPolicyScreen } from './screens/fleet/TravelPolicy.js';
 import { FleetReportScreen } from './screens/fleet/FleetReport.js';
 import { FleetCalendarScreen } from './screens/fleet/FleetCalendar.js';
+import { LicencesScreen } from './screens/fleet/Licences.js';
 import { VehiclesScreen } from './screens/fleet/Vehicles.js';
 import { BusinessTrips } from './screens/fleet/BusinessTrips.js';
 import { canSeePath, useAccess } from './lib/roles.js';
-import { ACTIVE_OF, flatMenu, groupOf, menuFor, type MenuGroup, type MenuItem } from './lib/menu.js';
+import { ACTIVE_OF, flatMenu, groupOf, landingOf, menuFor, openGroups, type MenuGroup, type MenuItem } from './lib/menu.js';
 import { useModules } from './lib/modules.js';
 import { LogContactButton } from './components/LogContact.js';
 import { GrantsList } from './screens/Grants.js';
@@ -54,6 +55,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   'travel-policy': () => <TravelPolicyScreen />,
   fleet: () => <FleetCalendarScreen />,
   'fleet-vehicles': ({ rest }) => <VehiclesScreen id={rest[0]} />,
+  'fleet-licences': () => <LicencesScreen />,
   onboarding: ({ rest }) => <Onboarding step={rest[0]} />,
   reception: () => <Reception />,
   users: () => <DeskUsers />,
@@ -215,22 +217,30 @@ function Menu({ menu, active }: { menu: ReturnType<typeof menuFor>; active: stri
   const { user } = useApi();
   const badges = useBadges();
   const current = groupOf(active);
-  const [open, setOpen] = useState<Record<string, boolean>>(() => {
+  const key = `${FOLD_KEY}.${user}`;
+  const [saved, setSaved] = useState<Record<string, boolean> | null>(() => {
     try {
-      return JSON.parse(localStorage.getItem(`${FOLD_KEY}.${user}`) ?? '{}') as Record<string, boolean>;
+      const raw = localStorage.getItem(key);
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : null;
     } catch {
-      return {};
+      return null;
     }
   });
-  const toggle = (id: string, now: boolean) => {
-    const next = { ...open, [id]: !now };
-    setOpen(next);
+  // Y11: Parking and the current group open on a first visit; a group opened by going to one of its screens stays open.
+  const open = openGroups(saved, current);
+  const store = (next: Record<string, boolean>) => {
+    setSaved(next);
     try {
-      localStorage.setItem(`${FOLD_KEY}.${user}`, JSON.stringify(next));
+      localStorage.setItem(key, JSON.stringify(next));
     } catch {
       /* private mode: the fold is not kept */
     }
   };
+  useEffect(() => {
+    if (current && saved?.[current] !== true) store(openGroups(saved, current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current]);
+  const toggle = (id: string, now: boolean) => store({ ...open, [id]: !now });
   const link = (m: MenuItem, n?: number) => (
     <a key={m.path} href={href(m.path)} aria-current={m.path === active ? 'page' : undefined}>
       <span>{t(m.key)}</span>
@@ -272,9 +282,10 @@ export function App() {
   const modules = useModules();
   const menu = menuFor(access?.see ?? [], role, modules);
   const flat = flatMenu(menu);
-  // No screen in the URL: the role's first screen (reception lands on Reception).
-  const first = hashFirst || (flat[0]?.path ?? 'inbox');
-  const path = SCREENS[first] ? first : (flat[0]?.path ?? 'inbox');
+  // No screen in the URL: the role's own first screen (Y11: finance on Finance, reception on Reception).
+  const landing = landingOf(menu, role);
+  const first = hashFirst || (landing?.path ?? 'inbox');
+  const path = SCREENS[first] ? first : (landing?.path ?? 'inbox');
   // Nothing until the role is known, so no screen asks for what the role may not see.
   const screen = !access ? () => null : canSeePath(access.see, path, role) ? SCREENS[path]! : () => <NotForRole first={flat[0]} />;
   const active = ACTIVE_OF[path] ?? path;

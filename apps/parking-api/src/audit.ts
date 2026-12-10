@@ -13,8 +13,17 @@
  * store refuses leaves no hole in the chain.
  */
 import {
+  ALERT_CLOSE,
+  ALERT_RAISED,
   AUDIT_GENESIS,
   actorOf,
+  alertsFor,
+  alertsOf,
+  chainAlert,
+  newAlertWatch,
+  type AlertCtx,
+  type AlertWatch,
+  type AuditAlert,
   auditFind,
   auditFromWrite,
   auditSignIn,
@@ -95,6 +104,8 @@ export interface AuditOptions {
   sealKey?: string;
   /** Server clock (tests set it). */
   clock?: () => Date;
+  /** A5: what the alert rules need to know of the company now (settings, desk users, rounds). Absent: no alerts. */
+  alertCtx?: (company: string) => AlertCtx;
 }
 
 /** The parent and follow-up events of one write, before they are chained. */
@@ -111,12 +122,19 @@ export class AuditLog {
   /** A6: lines for an empty log only (a log that has anything keeps it as it is). */
   async importHistory(company: string, drafts: AuditDraft[]): Promise<number> {
     for (const stream of AUDIT_STREAMS) if ((await this.store.lines(company, stream, 1, 1)).length) return 0;
-    return (await this.appendAlone(company, drafts)).length;
+    const n = (await this.appendAlone(company, drafts)).length;
+    // The alerts the history raises are kept before the API answers anything.
+    await this.alerting;
+    return n;
   }
 
   /** A3: ordinary reads, kept in batches (every second or 200 lines), off the answer's path. */
   private queued: { company: string; draft: AuditDraft }[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
+
+  /** A5: per company, what the alert rules remember; alerts being kept (after the lines that raised them). */
+  private watches = new Map<string, AlertWatch>();
+  private alerting: Promise<unknown> = Promise.resolve();
 
   constructor(
     readonly store: AuditStore,
@@ -155,12 +173,50 @@ export class AuditLog {
     return out;
   }
 
-  /** The store has the lines: move the tails. */
+  /** The store has the lines: move the tails, then run the alert rules on them. */
   committed(lines: AuditEvent[]): void {
     for (const l of lines) {
       const t = this.tailsByCompany.get(l.company);
       if (t) t[l.stream] = { seq: l.seq, hash: l.hash };
     }
+    const byCompany = new Map<string, AuditEvent[]>();
+    for (const l of lines) if (l.action !== ALERT_RAISED) byCompany.set(l.company, [...(byCompany.get(l.company) ?? []), l]);
+    for (const [company, mine] of byCompany) this.watch(company, mine);
+  }
+
+  private watchOf(company: string): AlertWatch {
+    let w = this.watches.get(company);
+    if (!w) this.watches.set(company, (w = newAlertWatch()));
+    return w;
+  }
+
+  /** A5: alerts the lines raise, kept on the security chain after them (never holds the answer). */
+  private watch(company: string, lines: AuditEvent[]): void {
+    if (!this.opts.alertCtx) return;
+    let drafts: AuditDraft[];
+    try {
+      drafts = alertsFor(lines, this.watchOf(company), this.opts.alertCtx(company));
+    } catch (err) {
+      console.error('audit: alert rules failed', err);
+      return;
+    }
+    this.raise(company, drafts);
+  }
+
+  private raise(company: string, drafts: AuditDraft[]): void {
+    if (!drafts.length) return;
+    // Server time on the line (a chain's time never goes back); the tool's time stays in appAt.
+    const stamped = drafts.map((d) => ({ ...d, at: this.now() }));
+    this.alerting = this.alerting.then(() => this.appendAlone(company, stamped)).catch((err) => console.error('audit: alert not kept', err));
+  }
+
+  /** A5: the company's alerts, newest first (from the raise and close lines). */
+  async alerts(company: string, name?: (id: string) => string | undefined): Promise<AuditAlert[]> {
+    await this.flush();
+    const all = Number.MAX_SAFE_INTEGER;
+    const raised = await this.store.find(company, { streams: ['security'], limit: all });
+    const closed = await this.store.find(company, { streams: ['changes'], category: 'security', limit: all });
+    return alertsOf([...raised, ...closed].filter((l) => l.action === ALERT_RAISED || l.action === ALERT_CLOSE), name);
   }
 
   /** Forget the tails (another process may have written; next use reloads them). */
@@ -191,8 +247,14 @@ export class AuditLog {
     }
   }
 
-  /** Keeps the queued reads now (tests, shutdown). A failure is reported, the reads are put back. */
+  /** Keeps the queued reads now, then the alerts they raised (tests, shutdown, the alert list). */
   async flush(): Promise<void> {
+    await this.flushReads();
+    await this.alerting;
+  }
+
+  /** A failure is reported, the reads are put back. */
+  private async flushReads(): Promise<void> {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     const batch = this.queued.splice(0);
@@ -322,7 +384,12 @@ export class AuditLog {
       const lastSeal = seals.at(-1);
       const row: AuditChainStatus['streams'][number] = { stream, verifiedSeq: check.ok ? (last?.seq ?? 0) : check.seq - 1, verifiedAt: this.now() };
       if (lastSeal) row.lastSeal = { day: lastSeal.day, lastSeq: lastSeal.lastSeq, hash: lastSeal.hash, signedAt: lastSeal.signedAt };
-      if (!check.ok) row.problem = { seq: check.seq, why: check.why };
+      if (!check.ok) {
+        row.problem = { seq: check.seq, why: check.why };
+        // A5: a broken chain or seal is an alert (once per line and reason).
+        const d = chainAlert({ at: this.now(), company, stream, seq: check.seq, why: check.why }, this.watchOf(company));
+        if (d) this.raise(company, [d]);
+      }
       this.checked.set(`${company}|${stream}`, { seq: row.verifiedSeq, at: row.verifiedAt!, ...(row.problem ? { problem: row.problem } : {}) });
       streams.push(row);
     }

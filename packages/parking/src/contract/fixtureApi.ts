@@ -94,7 +94,7 @@ import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem,
 import { carpoolOps } from './carpool.js';
 import { motorbikePlate, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
-import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, settleAll, yearlyRoundSpaces } from '../process.js';
+import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, checkSentence, ruleChecksFor, scoreWords, settleAll, subjectFor, yearlyRoundSpaces } from '../process.js';
 import { applyGrantAction, carrySuspensions, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
@@ -107,8 +107,9 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { chainLine, settingsLockOf, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
+import { chainLine, settingsLockOf, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditAlert, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
 import { demoAuditHistory } from './auditHistory.js';
+import { alertsFor, alertsOf, newAlertWatch, roundRunningAt } from './auditAlerts.js';
 import { AUDIT_STREAM_LIST, auditExportOf, auditExportProblem, auditFind, auditHistoryOf, auditPageOf, auditPersonOf, auditQueryOf, canSeeHistory, type AuditNames } from './auditQuery.js';
 import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, grantActionAllowed, incidentOfReport, incidentProblems, laterPlatesOf, letInNews, meIncidentProblems, nearestSpace, openIncidents, plateKey, plateLookup, receptionList, releasesForLookup, routeAccess, forRole, forViewer, staffRecordProblems, withStaffRecord, type LookupExtras, type ReceptionGateRow } from './reception.js';
 import type { DayAccessBody, IncidentBody, LetInBody, LetInResult, MeIncidentBody, MeIncidentResult, StaffRecordBody, TakeSpaceResult } from './daily.js';
@@ -150,6 +151,7 @@ import { policyPreview, TravelPolicyError } from './travelPolicy.js';
 import { TripError, tripOps } from './trips.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
+import { licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody } from './licences.js';
 import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { isNoteKind, noteId, noteProblem, notesOf, writeNote } from './deskNotes.js';
 import { personDays, requestList, requestListQuery } from './requestList.js';
@@ -238,6 +240,8 @@ export interface FixtureApi {
 export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?: SeedFile } = {}): FixtureApi {
   let company = clone(fx.company);
   const employees = clone(fx.employees.employees);
+  // Y10: the fleet file's driving licences live on the employees, as the API seeds them, so the desk can change or remove one.
+  for (const e of employees) if (!e.licence && fx.fleet?.licences?.[e.id]) e.licence = clone(fx.fleet.licences[e.id]!);
   const empById = new Map(employees.map((e) => [e.id, e]));
   const commuteOf = new Map<string, CommuteRecord>(fx.commutes.records.map((r) => [r.employeeId, r]));
   const personaOf = (id: string): PersonaId | undefined => empById.get(id)?.persona;
@@ -951,8 +955,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     trips: () => fleet.trips,
     employee: (id) => {
       const e = empById.get(id);
-      const licence = fx.fleet?.licences?.[id];
-      return e ? { ...e, ...(licence ? { licence } : {}), ...(e.licence ? { licence: e.licence } : {}) } : undefined;
+      return e ? { ...e } : undefined;
     },
     sites: () => company.sites,
     carParks: () => company.carParks,
@@ -1974,6 +1977,24 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const lines = await mockAuditLines();
       return auditHistoryOf(kind, c.params.id!, auditFind(lines, { streams: ['changes'], subject: { kind, id: c.params.id! }, limit: Number.MAX_SAFE_INTEGER }), mockAuditNames);
     },
+    'GET /api/audit/alerts': async (c) => {
+      deskOrThrow(c, false);
+      const st = c.query.get('state');
+      const all = await mockAlerts();
+      return st === 'open' || st === 'closed' ? all.filter((a) => a.state === st) : all;
+    },
+    'POST /api/audit/alerts/:id/close': async (c) => {
+      deskOrThrow(c, 'audit');
+      const by = c.user!;
+      const alert = (await mockAlerts()).find((a) => a.id === c.params.id);
+      if (!alert) throw new HttpError(404, 'notFound', `alert ${c.params.id}`);
+      if (alert.state === 'closed') throw new HttpError(409, 'alreadyClosed', 'This alert is already closed');
+      const n = (c.body as { note?: unknown } | undefined)?.note;
+      const note = typeof n === 'string' && n.trim() ? n.trim().slice(0, 2000) : undefined;
+      const closed = { closedBy: by, closedAt: now, ...(note ? { note } : {}) };
+      mockAlertCloses.set(alert.id, closed);
+      return { ...alert, state: 'closed' as const, ...closed };
+    },
     'POST /api/audit/export': async (c) => {
       deskOrThrow(c, false);
       const b = c.body as AuditExportBody;
@@ -2059,6 +2080,26 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'DELETE /api/fleet/bookings/:id': (c) => {
       deskOrThrow(c, true);
       return fleetRun(() => fleetDesk.cancel(c.params.id!, c.user!));
+    },
+    // Y10: driving licences, with the API's rules (contract/licences.ts).
+    'GET /api/fleet/licences': (c) => {
+      deskOrThrow(c, false);
+      return licenceList(employees, today());
+    },
+    'PUT /api/fleet/licences/:employeeId': (c) => {
+      deskOrThrow(c, 'fleet');
+      const e = empById.get(c.params.employeeId!) ?? notFound(`employee ${c.params.employeeId}`);
+      const p = licenceBodyProblem(c.body);
+      if (p) throw new HttpError(400, 'badRequest', p);
+      e.licence = licenceFrom(c.body as LicenceBody, c.user!, now);
+      return licenceRowOf(e, today())!;
+    },
+    'DELETE /api/fleet/licences/:employeeId': (c) => {
+      deskOrThrow(c, 'fleet');
+      const e = empById.get(c.params.employeeId!) ?? notFound(`employee ${c.params.employeeId}`);
+      const removed = !!e.licence;
+      delete e.licence;
+      return { employeeId: e.id, removed };
     },
     'POST /api/fleet/damage/:id/decide': (c) => {
       deskOrThrow(c, true);
@@ -2321,7 +2362,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           : [];
         const surveyRequired = !!(o.requiresSurvey || config().surveyRequired) && !state.survey.some((a) => a.employeeId === e.id);
         const window = offerWindow(o, today(), siteRound(o, e.siteId));
-        return { offer: o, status, reasons: ok ? [] : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}) };
+        // Y7: the same condition lines as the API (the engine's words and rule subject).
+        const checks = ruleChecksFor(o.eligibility, subjectFor({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: activeGrants(e.id), offers: company.offers, config: config(), requests: state.requests.filter((r) => r.employeeId === e.id) }));
+        return { offer: o, status, checks, reasons: ok ? [] : checks.some((k) => !k.met) ? checks.filter((k) => !k.met).map(checkSentence) : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}) };
       });
     },
     'POST /api/me/requests': (c) => {
@@ -2642,6 +2685,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           ...(msgs.get(r.id) ? { unread: msgs.get(r.id)!.unread, waitingOn: msgs.get(r.id)!.waitingOn } : {}),
           offer: { id: r.offerId, name: offerOf(r).name },
           ...(r.placement ? { rank: r.placement.sentence } : {}),
+          ...(r.placement?.score ? { scoreWords: scoreWords(r.placement.score.parts, subjectFor({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: activeGrants(e.id), offers: company.offers, config: config() })) } : {}),
           ...(() => {
             const round = !r.dates?.length && r.roundId ? state.rounds.find((x) => x.id === r.roundId && x.kind === 'yearly') : undefined;
             return round ? { roundDates: roundDatesOf(round) } : {};
@@ -3339,8 +3383,22 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (d.stream === 'changes' && d.cause === undefined) parent = line.seq;
         out.push(line);
       }
+      // A5: the same alert rules as the API, run once over the history.
+      const alerts = alertsFor(out, newAlertWatch(), { config: config(), deskUsers: company.deskUsers, roundRunning: (at) => roundRunningAt(state.rounds, at) });
+      for (const d of alerts) {
+        const line = await chainLine(d, tails[d.stream] ?? null);
+        tails[d.stream] = { seq: line.seq, hash: line.hash };
+        out.push(line);
+      }
       return out;
     })());
+  /** A5: alerts closed in the mock (it logs nothing live, so the close is kept here). */
+  const mockAlertCloses = new Map<string, { closedBy: string; closedAt: string; note?: string }>();
+  const mockAlerts = async (): Promise<AuditAlert[]> =>
+    alertsOf(await mockAuditLines(), (id) => mockAuditNames.desk(id) ?? mockAuditNames.person(id)).map((a) => {
+      const c = mockAlertCloses.get(a.id);
+      return c ? { ...a, state: 'closed' as const, ...c } : a;
+    });
   const mockAuditStatus = async (): Promise<AuditChainStatus> => {
     const lines = await mockAuditLines();
     const at = new Date(now).toISOString();
@@ -3825,8 +3883,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const withFleetExtras = (e: Employee | undefined): Employee | undefined => {
     if (!e) return e;
     const pass = fx.fleet?.passes?.[e.id];
-    const licence = fx.fleet?.licences?.[e.id];
-    return { ...e, ...(pass && !e.ptPass ? { ptPass: pass } : {}), ...(licence && !e.licence ? { licence } : {}) };
+    return { ...e, ...(pass && !e.ptPass ? { ptPass: pass } : {}) };
   };
   const trips = () =>
     tripOps({

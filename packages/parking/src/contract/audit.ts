@@ -78,6 +78,7 @@ export type AuditSubjectKind =
   | 'place'
   | 'policy'
   | 'survey'
+  | 'alert'
   | 'other';
 
 /** Something an event touched, with the person it belongs to (the index for "everything about Anne"). */
@@ -164,6 +165,8 @@ export interface AuditDraft {
   ctx?: AuditCtx;
   /** The parent line (its `seq` on the changes stream) of a system follow-up. */
   cause?: number;
+  /** A5: an alert line (`alert.raised`): the rule and the lines that raised it ("<stream>:<seq>"). */
+  alert?: { rule: AuditAlertRule; lines: string[]; actorId?: string; params?: Record<string, string | number> };
 }
 
 /** A line of the log: numbered per company and stream, chained to the line before. */
@@ -323,7 +326,9 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'POST /api/fleet/bookings': ['fleetBooking.createFor', 'change'],
   'PUT /api/fleet/bookings/:id': ['fleetBooking.move', 'change'],
   'DELETE /api/fleet/bookings/:id': ['fleetBooking.cancelByDesk', 'change'],
-  'POST /api/fleet/damage/:id/decide': ['damage.decide', 'decision'],};
+  'POST /api/fleet/damage/:id/decide': ['damage.decide', 'decision'],
+  'PUT /api/fleet/licences/:employeeId': ['licence.record', 'change'],
+  'DELETE /api/fleet/licences/:employeeId': ['licence.remove', 'change'],};
 
 /**
  * How a read is logged (Q1). `own`: the employee's own data, never logged. `names`: shows named
@@ -456,6 +461,7 @@ export const AUDIT_READS: Partial<Record<RouteKey, AuditReadClass>> = {
   'GET /api/fleet/blocks': N,
   'POST /api/fleet/blocks/impact': NAMES,
   'GET /api/fleet/bookings/:id': NAMES,
+  'GET /api/fleet/licences': NAMES,
   'GET /api/reports/fleet': N,
   'POST /api/travel/policy/preview': N,
   // A0: the audit routes themselves. Reading the log is logged like any read of people.
@@ -692,6 +698,7 @@ function paramSubjects(route: RouteKey, params: Record<string, string>): AuditSu
       : path.startsWith('/api/desk/contacts/') ? 'contact'
       : path.startsWith('/api/desk/address-changes/') ? 'addressChange'
       : path.startsWith('/api/round-policies/') ? 'policy'
+      : path.startsWith('/api/audit/alerts/') ? 'alert'
       : null;
     if (kind) out.push(kind === 'person' ? { kind, id, employeeId: id } : { kind, id });
   }
@@ -1142,7 +1149,5 @@ export interface AuditAlertCloseBody {
   note?: string;
 }
 
-/** Empty answers of the audit GETs not built yet (alerts, A5): API stubs and the fixture API. */
-export const AUDIT_PENDING_GETS: Partial<Record<RouteKey, (c: { params: Record<string, string> }) => unknown>> = {
-  'GET /api/audit/alerts': (): AuditAlert[] => [],
-};
+/** Empty answers of audit GETs not built yet: none since A5 (kept for the next one). */
+export const AUDIT_PENDING_GETS: Partial<Record<RouteKey, (c: { params: Record<string, string> }) => unknown>> = {};

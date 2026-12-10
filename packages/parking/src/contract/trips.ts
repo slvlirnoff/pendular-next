@@ -40,7 +40,7 @@ import type {
 import type { BusinessTripFile } from '../fixtures.js';
 import { modulesOf, travelPolicyOf } from '../config.js';
 import { tzOffset } from '../calendar.js';
-import { licenceValid } from '../fleet/licence.js';
+import { licenceProblem, licenceValid } from '../fleet/licence.js';
 import { aroundTrip, freeVehicles, isFree, MIN, ms, windowProblem, type FleetState, type Window } from '../fleet/availability.js';
 import { co2PerKm, policyOptions } from '../fleet/policy.js';
 import { refundReference } from '../fleet/refund.js';
@@ -428,7 +428,8 @@ export function tripOps(s: TripStore) {
 
   const hintsOf = (e: Employee, date: IsoDate, source: TripView['source']): TextRef[] => [
     ...(source === 'estimate' ? [{ key: 'travel.hint.estimate', fallback: 'Times and prices estimated from distances: Paths has no timetable for this trip in the demo.' }] : []),
-    ...(!licenceValid(e, date) ? [{ key: 'travel.hint.noLicence', fallback: 'No pool car: the mobility desk has not seen your driving licence yet.' }] : []),
+    ...(licenceProblem(e, date) === 'none' ? [{ key: 'travel.hint.noLicence', fallback: 'No pool car: the mobility desk has not seen your driving licence yet.' }] : []),
+    ...(licenceProblem(e, date) === 'expired' ? [{ key: 'travel.hint.licenceExpired', fallback: 'No pool car: your driving licence on file has ended. Show the new one to the mobility desk.' }] : []),
   ];
 
   /** The trip's view: its options as shown, and the PT rows out and back. */
@@ -532,7 +533,7 @@ export function tripOps(s: TripStore) {
     const estimate = v0 ? r2(km * ways * v0.internalPrice.perKmChf + hours * (v0.internalPrice.perHourChf ?? 0)) : (opt?.costChf ?? 0);
     const factor = category.kind === 'cargoBike' ? 'ebike' : category.kind;
     const verdict = !licence
-      ? { level: 'notOffered' as const, text: { key: 'travel.verdict.noLicence', fallback: 'The desk has not seen your driving licence' } }
+      ? { level: 'notOffered' as const, text: licenceProblem(e, t.date) === 'expired' ? { key: 'travel.verdict.licenceExpired', fallback: 'Your driving licence on file has ended' } : { key: 'travel.verdict.noLicence', fallback: 'The desk has not seen your driving licence' } }
       : !vehicles.length
         ? { level: 'notOffered' as const, text: { key: 'travel.verdict.noneFree', fallback: 'None free then' } }
         : opt && opt.mode === (bike ? 'fleetBike' : 'fleetCar')
@@ -593,7 +594,7 @@ export function tripOps(s: TripStore) {
       const isBike = BIKE_KINDS.includes(cat.kind);
       // The verdict checked above is the option's mode: the category must be of that mode.
       if (isBike !== (o.mode === 'fleetBike')) bad(`${cat.label.en} is not a ${o.mode === 'fleetBike' ? 'bike' : 'car'} category`);
-      if (!isBike && !licenceValid(e, t.date)) throw new TripError(403, 'noLicence', 'The mobility desk has not seen your driving licence');
+      if (!isBike && !licenceValid(e, t.date)) throw licenceProblem(e, t.date) === 'expired' ? new TripError(403, 'licenceExpired', 'Your driving licence on file has ended: show the new one to the mobility desk') : new TripError(403, 'noLicence', 'The mobility desk has not seen your driving licence');
       const siteId = siteOfTrip(t);
       const dflt = windowOf(t, travelMinOf(t, isBike ? 'bike' : 'car'));
       const w: Window = { from: body!.from ?? dflt.from, to: body!.to ?? dflt.to };
