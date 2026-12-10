@@ -18,7 +18,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const ines = fx.employees.personas.badPt;
   const [, path] = key.split(' ') as [string, string];
   const fill = path
-    .replace(':id', key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : req.id)
+    .replace(':id', key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
     .replace(':employeeId', ines)
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq')
@@ -32,6 +32,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'GET /api/exports/payroll.csv': '?month=2026-12',
     'POST /api/insights/finders/:id/save': '?siteId=lausanne-hq',
   };
+  const closure = { carParkId: 'renens-lot', spaces: 12, from: '2026-12-14', to: '2026-12-18', reason: { fr: 'Réfection', en: 'Resurfacing' } };
   const bodies: Partial<Record<RouteKey, unknown>> = {
     'POST /api/demo/clock': { now: '2026-12-09T15:00:00+01:00' },
     'POST /api/carparks': { ...cp, id: undefined, pools: [] },
@@ -75,6 +76,10 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'PUT /api/me/carpool/profile': { optedIn: false },
     'POST /api/me/carpool/crew/invite': { email: 'nina.graf@demo-sa.ch' },
     'POST /api/me/carpool/crew/leave': { passengerDisplayName: 'Maxime B.' },
+    // P6: the seeded draft closure (Renens lot, 14 to 18 Dec), applied on PUT.
+    'POST /api/closures/impact': closure,
+    'POST /api/closures': { ...closure, from: '2027-01-11', to: '2027-01-15' },
+    'PUT /api/closures/:id': { ...closure, apply: true },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';
   const carpoolReq = fx.seed.requests.find((r) => r.offerId === 'carpool')!;

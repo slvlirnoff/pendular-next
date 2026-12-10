@@ -10,6 +10,7 @@ import type { TripsAnswer } from '@pareto/paths/types';
 import type {
   AddressChangeRequest,
   CarpoolCrew,
+  Closure,
   CarpoolProfile,
   Booking,
   CarPark,
@@ -250,6 +251,8 @@ export interface SeedFile extends FixtureHeader {
   addressChanges?: AddressChangeRequest[];
   /** Driver-led carpool crews (K0 type; K5 seeds them, K2's API loads them). Absent = none. */
   crews?: CarpoolCrew[];
+  /** Car park closures with dates (P6). Absent = none. */
+  closures?: Closure[];
 }
 
 /** Every fixture, loaded. Trips and comparisons are keyed by persona (and date). */
