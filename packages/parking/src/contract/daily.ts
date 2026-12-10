@@ -649,11 +649,6 @@ const whoOf = (e: Employee): Who => ({ id: e.id, name: `${e.firstName} ${e.lastN
  */
 export const PENDING_GETS = {
   'GET /api/desk/people/:id/thread': (c: PendingCtx): DeskThread => ({ employeeId: c.employee!.id, messages: [], waitingOn: null, unread: 0 }),
-  'GET /api/grants/:id': (c: PendingCtx): GrantDetail => {
-    const g = c.grant!;
-    const e = c.employee!;
-    return { grant: g, offer: { id: g.offerId, name: { fr: g.offerId, en: g.offerId } }, employee: whoOf(e), actions: [] };
-  },
   'GET /api/me/life-events': (): LifeEventOption[] => [],
   'GET /api/me/desk-thread': (c: PendingCtx): DeskThread => ({ employeeId: c.employee!.id, messages: [], waitingOn: null, unread: 0 }),
 } as const;
@@ -663,7 +658,6 @@ export type PendingGetKey = keyof typeof PENDING_GETS;
 /** How a pending GET finds what it needs: the employee of `:id`, the caller, a grant; desk or employee only. */
 export const PENDING_GET_NEEDS: Record<PendingGetKey, { who: 'desk' | 'employee'; employee?: 'param' | 'caller'; grant?: true }> = {
   'GET /api/desk/people/:id/thread': { who: 'desk', employee: 'param' },
-  'GET /api/grants/:id': { who: 'desk', grant: true },
   'GET /api/me/life-events': { who: 'employee', employee: 'caller' },
   'GET /api/me/desk-thread': { who: 'employee', employee: 'caller' },
 };

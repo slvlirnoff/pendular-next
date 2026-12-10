@@ -50,6 +50,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/desk/decide': { requestIds: [req.id], decision: 'grant', reason: 'ok' },
     'PUT /api/rounds/:id/policy': round.policy,
     'POST /api/rounds/:id/simulate': { capacity: 192 },
+    'POST /api/grants/:id/actions': { action: 'review', reviewOn: '2026-12-20', dryRun: true },
     'POST /api/rounds/:id/publish': { confirmOpenItems: true },
     'POST /api/rounds/:id/overrides': { employeeId: ines, action: 'pinIn', reason: 'test' },
     'POST /api/offers': { ...offer, id: undefined },

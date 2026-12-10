@@ -495,6 +495,29 @@ Rules the tasks share:
 - **History.** Anything done for a person (P2 `madeBy`, P3 `changes`, P8 incidents, P9 thread) is
   findable by P1's history; P1 reads collections that are empty until their task lands.
 
+### P3 built: grant terms and grant actions
+
+- Rules in `engine/grantActions.ts` (exported from `@pareto/parking`), used by the API
+  (`apps/parking-api/src/routes/grants.ts`, the decide path in `routes/desk.ts`) and the fixture API.
+- `POST /api/desk/decide` with `terms` (grant, upholdAppeal): car park, pool, space (pinned, else the
+  first free named space; reduced mobility goes to the car park's reduced-mobility pool), from, to,
+  `reviewOn`, `condition`. The price follows the car park (offer version of the request). A condition
+  is sent as a T18 `askDocument` message (`condition.messageId`); `proofValid` on that request marks it
+  met; with `ifMissing: 'remindThenEnd'` the grant ends on `endOn` when the demo clock passes it.
+  `preview: true` saves nothing and answers `preview` (sentence + `effects`). Terms or preview with any
+  other decision are rejected.
+- `POST /api/grants/:id/actions` (`dryRun` answers without saving). A move from a later date ends the
+  grant the day before and makes `<id>-m<n>` at the new car park; an end, a move or a shorter `to`
+  hands the space to the waitlist from the next day (T13 `promoteWaitlist(freed.from)`).
+  Suspensions: no fee or subsidy (ledger basis "13/31 days, 18 suspended"), the person is off the gate
+  list, the space counts as released into the occasional pool (occupancy, `freeSpaces`), the place is
+  kept. `plateOn(grant, date)` gives the gate plate (vehicle change from its date).
+- Change lines and effects are `TextRef`s whose words (four languages) are `GRANT_WORDS`;
+  `grantText(ref, today)` renders them, so the desk and the employee read the same sentence.
+- T18 offered space on a request already granted: accepting moves the held permit (from the
+  proposal's period start, today at the earliest); days on a held request are still refused
+  (`answerProblem(…, holdsSpace)`).
+
 ### P2 as built (contacts and acting on behalf)
 
 - Shared builders in `contract/contacts.ts` (API and mock): `contactProblem`, `newContact`,

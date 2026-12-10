@@ -73,6 +73,9 @@ import { carpoolOps } from './carpool.js';
 import { needsAndWishesOf, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
 import { aboard, grantCrew, runCarpool } from '../process.js';
+import { applyGrantAction, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
+import { promoteWaitlist } from '../engine/processes.js';
+import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
 import type { ProcessContext, ProcessResult } from '../engine/context.js';
 import type { CarpoolCrew, Contact, SpaceFeature } from '../types.js';
 import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js';
@@ -103,7 +106,7 @@ import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
-import { acceptedSentence, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
+import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
 import type { ClosureBody } from './daily.js';
@@ -405,9 +408,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     for (const g of state.grants) {
       if (g.carParkId !== cp || (g.kind !== 'permit' && g.kind !== 'carpoolPermit') || g.from > date || date > (g.endedOn ?? g.to) || away.has(g.id)) continue;
       if (state.releases.some((r) => r.grantId === g.id && r.date === date && !r.undoneAt)) continue;
+      // P3: a suspended permit is off the list; a vehicle change shows from its date.
+      if (suspendedOn(g, date)) continue;
       const e = empById.get(g.employeeId)!;
       const why: GateRow['why'] = g.kind === 'carpoolPermit' ? 'carpool' : g.poolId?.endsWith('reducedMobility') ? 'reducedMobility' : 'permit';
-      push({ plate: e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why, ...(g.space ? { space: g.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
+      push({ plate: plateOn(g, date) ?? e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why, ...(g.space ? { space: g.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
     }
     // P6: permit holders moved here by a closure.
     for (const f of movedTo(cp)) {
@@ -521,6 +526,81 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     syncWaiting(r);
     return message;
   };
+  // --- P3: grant terms and grant actions, as the API (routes/grants.ts) -------------------------
+  const termsEnvOf = (x: { offerId: string; offerVersion?: number }): TermsEnv => ({
+    today: today(),
+    now,
+    carParks: company.carParks.map((c) => ({ id: c.id, name: c.name })),
+    pools: company.pools,
+    grants: state.grants,
+    priceFor: (cp) => {
+      const o = offerOf(x);
+      return o.price ? (cp ? o.price.byCarPark?.[cp] : undefined) ?? o.price.chf : undefined;
+    },
+  });
+  const cpNameOf = (id: string | undefined) => (id ? (company.carParks.find((c) => c.id === id)?.name ?? id) : undefined);
+  const needsAcc = (r: ParkingRequest) => !!(r.declared.reducedMobility || empById.get(r.employeeId)?.declared.reducedMobility);
+  const termed = (r: ParkingRequest, grants: Grant[], t: GrantTerms | undefined, by: string): Grant[] =>
+    !t
+      ? grants
+      : grants.map((g) => {
+          const x = withTerms(g, t, termsEnvOf(r), { needsAccessible: needsAcc(r) });
+          return { ...x, changes: [...(x.changes ?? []), grantedChange(x, by, now, cpNameOf(x.carParkId))] };
+        });
+  const putGrant = (g: Grant) => {
+    const j = state.grants.findIndex((x) => x.id === g.id);
+    if (j >= 0) state.grants[j] = g;
+    else state.grants.push(g);
+  };
+  /** After a grant with terms: its grants carry them, the sentence says them, a condition goes as a message (T18 askDocument). */
+  const putTerms = (r: ParkingRequest, t: GrantTerms | undefined, by: string, fresh: Grant[]) => {
+    if (!t || !fresh.length) return;
+    const out = termed(r, fresh, t, by);
+    out.forEach(putGrant);
+    const held = out.find((g) => g.employeeId === r.employeeId);
+    if (!held) return;
+    r.decision = { ...r.decision!, sentence: termsSentence(held, cpNameOf(held.carParkId), offerOf(r).name, today()) };
+    if (held.condition) {
+      const m = deskMessage(r, by, { kind: 'askDocument', document: held.condition.document, body: conditionMessage(held, empById.get(r.employeeId)?.language ?? 'fr', today()) });
+      held.condition.messageId = m.id;
+    }
+  };
+  const grantPreview = (r: ParkingRequest, t: GrantTerms | undefined, made: Grant[]): GrantPreview => {
+    const g = termed(r, made, t, 'preview').find((x) => x.employeeId === r.employeeId) ?? made[0];
+    return grantPreviewOf(r.id, g, t, cpNameOf(g?.carParkId), offerOf(r).name, today());
+  };
+  const promoteFreed = (freed: { carParkId: string; poolId?: string; from: string }) => {
+    const res = promoteWaitlist(freed, state.requests.filter((x) => x.status === 'waitlisted'), procCtx());
+    if (res) applyResult(res);
+  };
+  const runGrantAction = (g: Grant, body: GrantActionBody, by: string, quiet = false): GrantActionResult => {
+    const r = state.requests.find((x) => x.id === g.requestId);
+    const env = termsEnvOf(r ?? g);
+    const problem = grantActionProblem(g, body, env);
+    if (problem) throw new HttpError(400, 'badRequest', problem);
+    const out = applyGrantAction(g, body, { ...env, by, offerName: offerOf(r ?? g).name });
+    if (!body.dryRun) {
+      out.save.forEach(putGrant);
+      if (r) r.history.push({ at: now, by, kind: 'note', text: out.sentence.en });
+      if (out.freed) promoteFreed(out.freed);
+      // P5: the holder hears of it (the desk's own review dates excepted).
+      const news = grantNews(out.grant, body.action, out.sentence);
+      if (news && !quiet) notifyOne(news);
+    }
+    return { grant: out.grant, dryRun: !!body.dryRun, change: out.change, effects: out.effects, sentence: out.sentence };
+  };
+  /** Conditions whose end date came without the document end their grant (as the API's settleConditions). */
+  const settleConditions = () => {
+    for (const g of conditionsDue(state.grants, today())) {
+      const lastDay = g.condition!.endOn!;
+      if (lastDay >= addDays(today(), -1)) runGrantAction(g, { action: 'end', lastDay, reason: 'no document' }, 'system');
+      else {
+        putGrant({ ...g, endedOn: lastDay < g.from ? addDays(g.from, -1) : lastDay, changes: [...(g.changes ?? []), { at: now, by: 'system', action: 'end', from: addDays(lastDay, 1), text: { key: 'grant.change.end', params: { lastDay, reason: 'no document' }, fallback: `Ends on ${lastDay} (no document).` } }] });
+        if (g.carParkId) promoteFreed({ carParkId: g.carParkId, ...(g.poolId ? { poolId: g.poolId } : {}), from: today() });
+      }
+    }
+  };
+
   const amountOf = (r: ParkingRequest, o: Offer): number | undefined => {
     const cp = r.carParkId ?? o.carParkIds[0];
     const price = o.price ? (cp ? o.price.byCarPark?.[cp] : undefined) ?? o.price.chf : undefined;
@@ -753,6 +833,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       now = c.body.now;
       carpool.settle();
       promoteVersions();
+      settleConditions();
       return { now, ran: [] };
     },
     'POST /api/demo/reset': () => {
@@ -823,6 +904,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const updated: ParkingRequest[] = [];
       const rejected: { requestId: string; why: string }[] = [];
       const done: { requestId: string; action: DeskAction; text: TextRef }[] = [];
+      const preview: GrantPreview[] = [];
       const holds = (r: ParkingRequest) => state.grants.some((g) => g.requestId === r.id && grantRunsOn(g, today())) || state.bookings.some((x) => x.requestId === r.id && x.status === 'granted');
       const check = (r: ParkingRequest, ok: boolean) => (r.proofs = r.proofs.map((p) => (p.checkedAt && p.ok !== undefined ? p : { ...p, checkedAt: now, checkedBy: by, ok, ...(!ok && reason ? { checkNote: reason } : {}) })));
       const period = (r: ParkingRequest) => r.period ?? { from: today(), to: `${today().slice(0, 4)}-12-31` };
@@ -883,11 +965,43 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           continue;
         }
         const o = offerOf(r);
+        // P3: terms go with a grant (and an upheld appeal that grants); a preview saves nothing.
+        const terms = a === 'grant' || a === 'upholdAppeal' ? b.terms : undefined;
+        if ((b.terms || b.preview) && !terms && !(b.preview && (a === 'grant' || a === 'upholdAppeal'))) {
+          rejected.push({ requestId: id, why: 'terms and preview go with grant or upholdAppeal' });
+          continue;
+        }
+        const pd = r.period ?? { from: today(), to: `${today().slice(0, 4)}-12-31` };
+        const termsWhy = terms ? termsProblem(terms, { from: pd.from > today() ? pd.from : today(), to: pd.to, ...(r.carParkId ? { carParkId: r.carParkId } : {}), employeeId: r.employeeId }, termsEnvOf(r)) : null;
+        if (termsWhy) {
+          rejected.push({ requestId: id, why: termsWhy });
+          continue;
+        }
+        if (b.preview) {
+          const req = requestWithTerms(r, terms, today());
+          let made: Grant[] = [];
+          if (!holds(r) && !req.dates?.length && o.type !== 'carpool') {
+            const n = state.grants.length;
+            give(req);
+            made = state.grants.splice(n);
+          }
+          preview.push(grantPreview(r, terms, made));
+          continue;
+        }
         const drop = (x: InboxReason) => (r.inbox = r.inbox.filter((y) => y !== x));
         let text: TextRef = doneText(a);
         let logged = false;
         switch (a) {
-          case 'grant': check(r, true); r.inbox = []; give(r); decide(r, 'granted', DECIDED.granted); break;
+          case 'grant': {
+            check(r, true);
+            r.inbox = [];
+            // P3: the desk's terms (car park, period) as the API; then space, review, condition, sentence.
+            const n = state.grants.length;
+            give(b.terms && o.type !== 'carpool' ? requestWithTerms(r, b.terms, today()) : r);
+            decide(r, 'granted', DECIDED.granted);
+            putTerms(r, b.terms, by, state.grants.slice(n));
+            break;
+          }
           case 'refuse': check(r, false); r.inbox = []; decide(r, 'refused', refusedSentence(r, a, today())); takeBack(r); break;
           case 'waitlist': r.inbox = []; decide(r, 'waitlisted', DECIDED.waitlisted); break;
           case 'askDocument':
@@ -898,6 +1012,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             text = doneText(a, undefined, { document: b.document ?? 'other' });
             break;
           case 'proofValid': {
+            // P3: a valid document meets the condition of the grant it was asked for.
+            for (const g of state.grants.filter((x) => x.requestId === r.id && x.condition && !x.condition.metAt && !x.endedOn)) runGrantAction(g, { action: 'conditionMet' }, by);
             check(r, true);
             drop('proofToCheck');
             const v = settle(r);
@@ -943,13 +1059,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             const res = reserveFree(company.pools, state.grants, from, cap.carParkId);
             const outcome = upholdOutcomeOf(o, { reserveFree: res.poolId ? res.free : 0, ...(cap.carParkId ? { carParkId: cap.carParkId } : {}) });
             if (outcome === 'grant' || outcome === 'subsidy') {
-              give(r);
+              const n = state.grants.length;
+              give(b.terms && o.type !== 'carpool' ? requestWithTerms(r, b.terms, today()) : r);
               decide(r, 'granted', upholdSentence(outcome, o));
+              putTerms(r, b.terms, by, state.grants.slice(n));
               text = doneText(a, outcome === 'subsidy' ? 'subsidy' : 'granted');
             } else if (outcome === 'reserve' && res.poolId && cap.carParkId) {
               const cpName = company.carParks.find((x) => x.id === cap.carParkId)?.name ?? cap.carParkId;
+              const n = state.grants.length;
               state.grants.push({ id: `G-${r.id}-appeal`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind: 'permit', carParkId: cap.carParkId, poolId: res.poolId, from, to: p.to });
               decide(r, 'granted', upholdSentence(outcome, o, cpName));
+              putTerms(r, b.terms, by, state.grants.slice(n));
               text = doneText(a, 'reserve', { carPark: cpName });
             } else {
               const sentence = upholdSentence('waitlistTop', o);
@@ -1034,7 +1154,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         updated.push(r);
         done.push({ requestId: id, action: a, text });
       }
-      return { updated, rejected, done };
+      return { updated, rejected, done, ...(b.preview ? { preview } : {}) };
     },
     'GET /api/requests/:id': (c) => {
       const r = reqById(c.params.id!);
@@ -1902,12 +2022,24 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const { r, side, by } = threadRequest(c);
       if (side !== 'employee') throw new HttpError(401, 'notAnEmployee', `${DEMO_USER_HEADER} must name an employee for /api/me routes`);
       const m = messages.find((x) => x.id === c.params.mid);
-      const problem = answerProblem(r, m, c.body?.answer);
+      // P3: a granted request holding a space takes an offered car park as a move.
+      const held = r.status === 'granted' ? state.grants.find((g) => g.requestId === r.id && (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger' && (g.endedOn ?? g.to) >= today()) : undefined;
+      const problem = answerProblem(r, m, c.body?.answer, !!held);
       if (problem === 'noMessage') notFound(`message ${c.params.mid}`);
       if (problem === 'badAnswer' || problem === 'notAnOffer') throw new HttpError(400, 'badRequest', problem === 'badAnswer' ? 'answer is accepted or declined' : 'Only an offered space is answered');
       if (problem) throw new HttpError(409, problem, ({ alreadyAnswered: 'This offer is already answered', alreadyGranted: 'The request is already granted', requestClosed: 'The request is closed' } as Record<string, string>)[problem] ?? problem);
       const answered: RequestMessage = { ...m!, answer: c.body.answer, answeredAt: now, readAt: m!.readAt ?? now };
-      if (answered.answer === 'accepted') {
+      if (answered.answer === 'accepted' && held) {
+        r.history.push(answerEvent(answered, by, now));
+        try {
+          runGrantAction(held, moveOfProposal(answered.proposal!, today()), m!.by, true); // the person accepted it: no news to them
+        } catch (e) {
+          r.history.pop();
+          if (e instanceof HttpError) throw new HttpError(409, 'cannotMove', e.message);
+          throw e;
+        }
+        answeredByDesk(threadOf(r.id), now).forEach(putMessage);
+      } else if (answered.answer === 'accepted') {
         // As the API: the desk user who offered it grants it, on the proposed car park, days or period.
         const before = { carParkId: r.carParkId, dates: r.dates, period: r.period };
         Object.assign(r, requestOfProposal(r, answered.proposal!));
@@ -1936,6 +2068,22 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // HR and finance read without clearing what the mobility desk has to read.
       if (!readOnly) markRead(threadOf(r.id), side, now).forEach(putMessage);
       return threadFor(r, threadOf(r.id), side);
+    },
+
+    // P3: grant detail and grant actions (M4), the API's rules (engine/grantActions.ts).
+    'GET /api/grants/:id': (c) => {
+      if (!company.deskUsers.some((u) => u.id === c.user)) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      const g = state.grants.find((x) => x.id === c.params.id) ?? notFound(`grant ${c.params.id}`);
+      const e = empById.get(g.employeeId)!;
+      const o = offerOf({ offerId: g.offerId, ...(g.offerVersion ? { offerVersion: g.offerVersion } : {}) });
+      return { grant: g, offer: { id: o.id, name: o.name }, employee: { id: e.id, name: nameOf(e), department: e.department, siteId: e.siteId }, actions: grantActionsOf(g, today()) };
+    },
+    'POST /api/grants/:id/actions': (c) => {
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const g = state.grants.find((x) => x.id === c.params.id) ?? notFound(`grant ${c.params.id}`);
+      return runGrantAction(g, c.body as GrantActionBody, d.id);
     },
 
     // T16: company onboarding, with the API's checks (onboarding.ts).
