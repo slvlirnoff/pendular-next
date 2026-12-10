@@ -93,6 +93,8 @@ export const DEMO_USER_HEADER = 'X-Demo-User';
  * logs the reads as theirs (`viewAs` the employee) and refuses every write.
  */
 export const DESK_VIEW_HEADER = 'X-Demo-View-By';
+/** Q11: the user's reason for a change whose body has no room for one (settings, roles), URI-encoded. */
+export const AUDIT_REASON_HEADER = 'X-Audit-Reason';
 /**
  * Writes the desk view may try without keeping anything (the API runs them and rolls back, logged
  * as a read): a trip search, so the desk can see the person's options with them on the phone.

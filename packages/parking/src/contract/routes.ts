@@ -156,7 +156,7 @@ import type {
   OnboardingView,
   SiteInput,
 } from './dto.js';
-import type { Closure, Contact, DayAccess, DeskUser, Incident, OutboxEmail, RoundCampaign } from '../types.js';
+import type { Closure, Contact, SettingsLock, DayAccess, DeskUser, Incident, OutboxEmail, RoundCampaign } from '../types.js';
 import type {
   CampaignRemindBody,
   CampaignRemindResult,
@@ -335,6 +335,10 @@ export interface Api {
   // X0: company configuration (C1 fills, T16 edits)
   'GET /api/company/config': R<never, never, never, CompanyConfigView>;
   'PUT /api/company/config': R<never, never, CompanyConfig, CompanyConfigView>;
+  // Q11 settings lock: open (reason required), freeze, read.
+  'GET /api/settings/lock': R<never, never, never, SettingsLock>;
+  'POST /api/settings/open': R<never, never, { reason: string }, SettingsLock>;
+  'POST /api/settings/freeze': R<never, never, { reason?: string } | undefined, SettingsLock>;
 
   // T16: company onboarding
   'GET /api/onboarding': R<never, never, never, OnboardingView>;
@@ -629,6 +633,9 @@ export const ROUTES: RouteInfo[] = [
   route('PUT /api/me/survey', ['E6'], 'Save my answers'),
   route('GET /api/company/config', ['A4', 'shell'], 'The company configuration: every company rule in one object'),
   route('PUT /api/company/config', ['A4'], 'Save the company configuration (onboarding, T16)'),
+  route('GET /api/settings/lock', ['A11', 'A12', 'A19'], 'Settings lock: open or frozen, since when, by whom, why'),
+  route('POST /api/settings/open', ['A11', 'A12'], 'Open the settings for changes (reason required; changes then carry it)'),
+  route('POST /api/settings/freeze', ['A11', 'A12'], 'Freeze the settings: each later change needs its own reason'),
   route('GET /api/me/vehicles', ['E2', 'E3'], 'My declared vehicles: plate, kind (car, EV, plug-in hybrid, motorbike), seats'),
   route('PUT /api/me/vehicles', ['E2'], 'Save my vehicles; a changed one is unchecked again'),
   route('GET /api/onboarding', ['A12'], 'Onboarding: each step with what it holds and what to fix (T16)'),

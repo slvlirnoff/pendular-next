@@ -13,6 +13,7 @@ function client() {
   const call = async <T = any>(method: string, path: string, body?: unknown, user: string | null = DESK): Promise<{ status: number; body: T }> => {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (user) headers['X-Demo-User'] = user;
+    headers['X-Audit-Reason'] = 'test';
     const res = await app.request(path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     const text = await res.text();
     return { status: res.status, body: (text ? JSON.parse(text) : null) as T };
@@ -151,12 +152,12 @@ describe('company onboarding in mock mode (T16): same answers as the API', () =>
       if (c.key === 'POST /api/employees/upload') continue; // mock mode checks uploads, never stores them
       const [method, path] = c.key.split(' ') as [string, string];
       const url = fillPath(path, c.params);
-      const m = await mock.handle({ method, url, headers: { 'X-Demo-User': DESK }, body: c.body });
+      const m = await mock.handle({ method, url, headers: { 'X-Demo-User': DESK, 'X-Audit-Reason': 'test' }, body: c.body });
       const a = await call(method, url, c.body);
       expect(m.status, `${c.key} ${JSON.stringify(m.body).slice(0, 300)}`).toBe(200);
       expect(a.status).toBe(200);
     }
-    const get = async (url: string) => [(await mock.handle({ method: 'GET', url, headers: { 'X-Demo-User': DESK } })).body as any, (await call('GET', url)).body];
+    const get = async (url: string) => [(await mock.handle({ method: 'GET', url, headers: { 'X-Demo-User': DESK, 'X-Audit-Reason': 'test' } })).body as any, (await call('GET', url)).body];
     const [mc, ac] = await get('/api/company');
     expect(mc).toEqual(ac);
     const [mo, ao] = await get('/api/offers');
@@ -172,7 +173,7 @@ describe('company onboarding in mock mode (T16): same answers as the API', () =>
       ['PUT', '/api/company/config', { dailyRoundAt: '25:00' }],
       ['DELETE', '/api/sites/lausanne-hq', undefined],
     ] as const) {
-      const m = await mock.handle({ method, url, headers: { 'X-Demo-User': DESK }, body });
+      const m = await mock.handle({ method, url, headers: { 'X-Demo-User': DESK, 'X-Audit-Reason': 'test' }, body });
       expect(m.status, url).toBe((await call(method, url, body)).status);
     }
   });
