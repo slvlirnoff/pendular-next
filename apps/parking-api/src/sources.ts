@@ -17,7 +17,12 @@ export interface GeocodeResult {
   geocoder: HomeAddress['geocoder'];
   /** AG1: why the match is doubtful (register check, far from the postcode's town). */
   doubts?: HomeAddress['doubts'];
+  /** B2 (Y16): km from the centre of the postcode's town, when over `FAR_FROM_TOWN_KM`. */
+  farFromTownKm?: number;
 }
+
+/** B2 (Y16, S12): a point further than this from its postcode's town is likely a same-named street elsewhere. */
+export const FAR_FROM_TOWN_KM = 8;
 
 export interface Geocoder {
   kind: 'recorded' | 'live';

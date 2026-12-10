@@ -37,7 +37,7 @@ export function correctedHome(text: { address: string; postcode: string; town: s
     const doubts = near ? (g?.doubts ?? []).filter((d) => d !== 'fallback') : [];
     return { ...text, location: { lat: pin.lat, lon: pin.lon }, quality: 'exact', geocoder: by === 'employee' ? 'employee' : 'desk', ...(doubts.length ? { doubts } : {}), ...(confirmed ? { confirmed } : {}) };
   }
-  return { ...text, ...(g?.location ? { location: g.location } : {}), quality: g?.quality ?? 'failed', ...(g?.geocoder ? { geocoder: g.geocoder } : {}), ...(g?.doubts?.length ? { doubts: g.doubts } : {}), ...(confirmed && g?.location ? { confirmed } : {}) };
+  return { ...text, ...(g?.location ? { location: g.location } : {}), quality: g?.quality ?? 'failed', ...(g?.geocoder ? { geocoder: g.geocoder } : {}), ...(g?.doubts?.length ? { doubts: g.doubts } : {}), ...(g?.farFromTownKm ? { farFromTownKm: g.farFromTownKm } : {}), ...(confirmed && g?.location ? { confirmed } : {}) };
 }
 
 /** The person's placement in a round run for them from `home` (everyone else as now); undefined when not in it. */

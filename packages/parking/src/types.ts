@@ -279,6 +279,12 @@ export interface HomeAddress {
   doubts?: AddressDoubt[];
   /** AG0: who said this home is right, and when. A new address text (upload, move) drops it. */
   confirmed?: { by: 'employee' | 'desk' | 'hr'; at: IsoDateTime; userId?: string };
+  /**
+   * B2 (Y16): km between the point found and the centre of the postcode's town, when over the
+   * limit (8 km): the address was likely matched to a street of the same name elsewhere. The
+   * address waits in the fix queue like a town-only match (AG1: counts as the farFromTown doubt).
+   */
+  farFromTownKm?: number;
 }
 
 /**

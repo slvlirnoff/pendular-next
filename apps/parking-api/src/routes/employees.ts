@@ -4,7 +4,7 @@
  * saves the new home and goes through `moveHome` (commute again, saved trips forgotten, requests
  * re-checked).
  */
-import { addressDecisionNews, contactOf, staffRecordProblems, welcomeNews, withStaffRecord } from '@pareto/parking/contract';
+import { addressDecisionNews, contactOf, hrFieldsFromUpload, mappingProblems, mergeConfig, plateKey, staffRecordProblems, uploadWarnings, welcomeNews, withStaffRecord } from '@pareto/parking/contract';
 import { notifyEmployee } from '../notify.js';
 import { approveMove, moveHome } from '../domain/address.js';
 import { answerAsk, applyCorrection, recordPinFix } from '../domain/correction.js';
@@ -12,6 +12,7 @@ import { affectedOf, checkAddressBody, correctionNews, homeToCheck, isCorrection
 import type { AddressChangeRequest, Employee, GeocodeQuality, HomeAddress, HrFieldKey, HrFieldMapping, LatLon, Segment, Weekday } from '@pareto/parking/types';
 import { type Service, HttpError, badRequest, notFound } from '../service.js';
 import { engine } from '../domain/engine.js';
+import { companyConfigOf } from '@pareto/parking';
 import { parseCsv } from '../util.js';
 import { commuteFor, forgetSaved, inBatches, refresh } from '../saved.js';
 
@@ -70,6 +71,10 @@ const GUESS: Record<string, UploadColumn> = {
   workdays: 'workdays', jours: 'workdays', arbeitstage: 'workdays',
   start: 'start', debut: 'start', arrivee: 'start', beginn: 'start',
   end: 'end', fin: 'end', depart: 'end', ende: 'end',
+  // B2 (R11): the usual working hours ("Usual start" went to Hired on, "Usual end" was left out).
+  usualstart: 'start', starttime: 'start', heurearrivee: 'start', heuredebut: 'start', arbeitsbeginn: 'start', orainizio: 'start', usualarrival: 'start',
+  usualend: 'end', endtime: 'end', heuredepart: 'end', heurefin: 'end', arbeitsende: 'end', orafine: 'end', usualdeparture: 'end',
+  plate: 'plate', plaque: 'plate', immatriculation: 'plate', kennzeichen: 'plate', nummernschild: 'plate', targa: 'plate', carplate: 'plate', numberplate: 'plate',
   oncall: 'onCall', piquet: 'onCall', pikett: 'onCall',
   shiftwork: 'shiftWork', travailenequipe: 'shiftWork', schichtarbeit: 'shiftWork',
   companycar: 'companyCar', voituredeservice: 'companyCar', geschaftswagen: 'companyCar', firmenwagen: 'companyCar',
@@ -179,10 +184,11 @@ export const employeeRoutes: Handlers = {
       if (segment && (!q.get('quality') || e.home.quality === q.get('quality'))) bySegment[segment]++;
       if (!q.get('segment') || segment === q.get('segment')) byQuality[e.home.quality]++;
     }
+    const farFromTown = matched.filter(({ e }) => !!e.home.farFromTownKm).length;
     const shown = matched.filter(({ e, r }) => (!q.get('segment') || (r?.segment ?? null) === q.get('segment')) && (!q.get('quality') || e.home.quality === q.get('quality')));
     // Perf H: the full row (grants held, contact) only for the page asked, not for every person on every page.
     const rows: EmployeeRow[] = shown.slice((page - 1) * size, page * size).map(({ e, r }) => ({ id: e.id, name: svc.nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: [...new Set(svc.activeGrants(e.id, today).map((g) => g.kind))], ...(e.employment ? { employment: e.employment } : {}), contact: contactOf(e) }));
-    return { total: shown.length, page, pageSize: size, rows, bySegment, byQuality };
+    return { total: shown.length, page, pageSize: size, rows, bySegment, byQuality, ...(farFromTown ? { farFromTown } : {}) };
   },
   'GET /api/employees/:id': async ({ svc, who, params, save }) => {
     svc.selfOrDesk(who, params.id);
@@ -233,7 +239,15 @@ export const employeeRoutes: Handlers = {
     const onlySite = sites.length === 1 ? sites[0]! : undefined;
     const needed: UploadColumn[] = onlySite ? ['id', 'address', 'town'] : ['id', 'site', 'address', 'town'];
     for (const need of needed) if (!Object.values(mapping).includes(need)) out.errors.push({ line: 1, message: `No column is mapped to ${need}` });
+    // B2 (Y16, R11): one column, one field; two headers on one field lose one of them.
+    for (const d of mappingProblems(mapping)) out.errors.push({ line: 1, message: `${d.headers.join(' and ')} are both mapped to ${d.column}: map one of them to another field or Ignore` });
     if (out.errors.length) return out;
+    // B2 (Y16, S11): the same e-mail, id or plate twice, odd e-mails: reported, the lines still go in.
+    const warnings = uploadWarnings(
+      table.slice(1).map((row, i) => ({ line: i + 2, id: col(row, 'id'), email: col(row, 'email'), plate: col(row, 'plate') })),
+      svc.db.all('employees').map((e) => ({ id: e.id, email: e.email, plates: (e.vehicles ?? []).map((v) => v.plate) })),
+    );
+    if (warnings.length) out.warnings = warnings;
     for (let i = 1; i < table.length; i++) {
       const row = table[i]!;
       const line = i + 1;
@@ -315,6 +329,9 @@ export const employeeRoutes: Handlers = {
         ...(old?.vehicles ? { vehicles: old.vehicles } : {}),
         ...(old?.carpool ? { carpool: old.carpool } : {}),
       };
+      // B2: a plate column adds the car when the person has no vehicle with that plate.
+      const plate = col(row, 'plate');
+      if (plate && !(e.vehicles ?? []).some((v) => plateKey(v.plate) === plateKey(plate))) e.vehicles = [...(e.vehicles ?? []), { plate: plate.toUpperCase(), kind: 'car' }];
       // T13: a first day still to come makes a joiner; a last day makes a leaver. Kept when the file says nothing.
       const employment = { ...old?.employment, ...(hiredOn && (!old || hiredOn > today) ? { from: hiredOn } : {}), ...(leavesOn ? { to: leavesOn } : {}) };
       if (employment.from || employment.to) e.employment = employment;
@@ -357,6 +374,14 @@ export const employeeRoutes: Handlers = {
     out.diff = { joining, leaving, notInList: missing.length };
     if (!dry) {
       svc.db.meta.uploadMapping = mapping;
+      // B2 (Y16, R13): the upload's columns fill the HR data mapping (fields the desk left unset).
+      const c = svc.db.meta.company;
+      const before = companyConfigOf(c).hrFields ?? {};
+      const hr = hrFieldsFromUpload(mapping, before);
+      if (hr) {
+        out.hrFieldsMapped = (Object.keys(hr) as HrFieldKey[]).filter((k) => !before[k]);
+        svc.db.meta.company = { ...c, config: mergeConfig(c, { hrFields: hr }) };
+      }
       svc.db.touchMeta();
       for (const id of leaversToSettle) svc.settleLeaver(id, svc.deskWrite(who));
     }
@@ -405,6 +430,7 @@ export const employeeRoutes: Handlers = {
           quality: e.home.quality,
           ...(e.home.location ? { location: e.home.location } : {}),
           ...(e.home.doubts?.length ? { doubts: e.home.doubts } : {}),
+          ...(e.home.farFromTownKm ? { farFromTownKm: e.home.farFromTownKm } : {}),
           ...(ask ? { ask: { id: ask.id, createdAt: ask.createdAt, dueOn: ask.dueOn, ...(ask.remindedAt ? { remindedAt: ask.remindedAt } : {}) } } : {}),
           ...(inRound.has(e.id) ? { inOpenRound: true } : {}),
         };
@@ -420,6 +446,7 @@ export const employeeRoutes: Handlers = {
     const text = addressTextOf(body?.address);
     const home: HomeAddress = { ...e.home, ...(text ?? {}), location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: 'desk', confirmed: { by: who.kind === 'desk' && who.user.role === 'hr' ? 'hr' : 'desk', at: svc.now, userId: by } };
     delete home.doubts;
+    delete home.farFromTownKm;
     const moved = await moveHome(svc, e, home, by, { corrected: true });
     // AG0: kept as a correction, so the person page and the employee read who changed what.
     recordPinFix(svc, e.id, e.home, home, by, moved.affects);

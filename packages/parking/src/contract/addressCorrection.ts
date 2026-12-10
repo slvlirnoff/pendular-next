@@ -40,15 +40,15 @@ export function distanceM(a: LatLon, b: LatLon): number {
  */
 export type PinLevel = 'confirmed' | 'house' | 'street' | 'town' | 'notFound' | 'doubtful';
 
-export function pinLevel(home: Pick<HomeAddress, 'quality' | 'doubts' | 'confirmed' | 'location'>): PinLevel {
+export function pinLevel(home: Pick<HomeAddress, 'quality' | 'doubts' | 'confirmed' | 'location' | 'farFromTownKm'>): PinLevel {
   if (!home.location || home.quality === 'failed') return 'notFound';
   if (home.confirmed) return 'confirmed';
-  if (home.doubts?.length) return 'doubtful';
+  if (home.doubts?.length || home.farFromTownKm) return 'doubtful';
   return home.quality === 'exact' ? 'house' : home.quality === 'street' ? 'street' : 'town';
 }
 
 /** A home someone should check: not confirmed, and not a clean house match (AG4 list). */
-export function homeToCheck(home: Pick<HomeAddress, 'quality' | 'doubts' | 'confirmed' | 'location'>): boolean {
+export function homeToCheck(home: Pick<HomeAddress, 'quality' | 'doubts' | 'confirmed' | 'location' | 'farFromTownKm'>): boolean {
   const l = pinLevel(home);
   return l !== 'confirmed' && l !== 'house';
 }

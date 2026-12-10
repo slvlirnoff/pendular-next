@@ -363,7 +363,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       const pin = body.location!;
       const text = body.address?.address?.trim() && body.address.town?.trim() ? { address: body.address.address.trim(), postcode: (body.address.postcode ?? '').trim(), town: body.address.town.trim() } : {};
       // Saved trips forgotten, commute again, every request waiting on the address routed (R2), the others re-checked (T8).
-      const { doubts: _d, ...was } = e.home;
+      const { doubts: _d, farFromTownKm: _far, ...was } = e.home;
       const home: HomeAddress = { ...was, ...text, location: { lat: pin.lat, lon: pin.lon }, quality: 'exact', geocoder: 'desk', confirmed: { by: 'desk', at: svc.now, userId: by } };
       const { variant, affects } = await moveHome(svc, e, home, by, { focus: r.id, event: event(svc, by, action, undefined, reason), corrected: true });
       // AG0: kept as a correction record (person page history, the employee's address card).
