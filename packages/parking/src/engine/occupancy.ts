@@ -6,10 +6,13 @@
  * and it moves into the car park's occasional pool for those segments, whose capacity grows by it.
  * A booking on a released space counts as booked in the occasional pool. So in every cell
  * granted + booked <= capacity, and the car park's capacities add up to its spaces.
+ * `use` (option A, Cyprien 10 Dec) is the same cell as the desk grid shows it: the pool at its own
+ * size, released spaces kept in the holder's pool (rebooked or left empty), day bookings in the
+ * pool they sit on. Its parts add up to `use.size`. `capacity`/`free` stay as above for booking.
  * `freeSpaces()` is the one count of spaces left to book, used by the desk occupancy, the daily
  * round, the desk's quota card and the employee's Book screen.
  */
-import type { Booking, Grant, IsoDate, OccupancyCell, SpaceFeature, SpacePool } from '../types.js';
+import type { Booking, Grant, IsoDate, OccupancyCell, OccupancyUse, SpaceFeature, SpacePool } from '../types.js';
 import { activeOn, isPermit } from './common.js';
 import { poolPurposeOf } from '../config.js';
 import { suspendedOn } from './grantActions.js';
@@ -53,9 +56,12 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
   };
   const rebookedRel = new Map<string, string>();
   for (const r of ctx.releases) if (r.rebookedBy) rebookedRel.set(r.rebookedBy, r.id);
-  const bookingPool = (b: Booking): string => {
+  const releaseOf = (b: Booking) => {
     const relId = b.releaseId ?? rebookedRel.get(b.id);
-    const rel = relId ? releaseById.get(relId) : undefined;
+    return relId ? releaseById.get(relId) : undefined;
+  };
+  const bookingPool = (b: Booking): string => {
+    const rel = releaseOf(b);
     if (rel) return receiver?.id ?? releasePool(rel);
     return b.poolId && pools.some((p) => p.id === b.poolId) ? b.poolId : fallbackBooking.id;
   };
@@ -82,6 +88,9 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
     const booked = new Map<string, Counts>();
     // Released spaces moved into a pool (the occasional one) for those segments.
     const movedIn = new Map<string, Counts>();
+    // Option A (10 Dec): bookings on released spaces by the holder's pool, other bookings by their own pool.
+    const rebooked = new Map<string, Counts>();
+    const ownBooked = new Map<string, Counts>();
     const bumpIn = (m: Map<string, Counts>, pool: string, segs: Seg[]) => m.set(pool, add(m.get(pool) ?? {}, segs));
     // Accessible and EV spaces in use, per pool and feature ("<pool>|<feature>").
     const featUsed = new Map<string, Counts>();
@@ -136,6 +145,10 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
       const segs = coverOn(cfg, grid, b, date);
       if (!segs.length) continue;
       bumpIn(booked, bookingPool(b), segs);
+      // 10 Dec (option A): a booking on a released space counts in the holder's pool, as rebooked.
+      const rel = releaseOf(b);
+      if (rel) bumpIn(rebooked, releasePool(rel), segs);
+      else bumpIn(ownBooked, bookingPool(b), segs);
       const f = FEATURED.find((x) => b.id.endsWith(featuredBookingMark(x)));
       if (f && !b.releaseId) bumpIn(featUsed, `${bookingPool(b)}|${f}`, segs);
     }
@@ -152,6 +165,20 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
         const out = receiver && receiver.id !== pool.id ? rel : 0;
         const shut = closed.get(pool.id) ?? 0;
         const capacity = Math.max(0, pool.spaces - shut - out + inn);
+        const fleet = poolPurposeOf(pool) === 'fleet';
+        const reb = Math.min(rel, rebooked.get(pool.id)?.[part] ?? 0);
+        const own = ownBooked.get(pool.id)?.[part] ?? 0;
+        const size = Math.max(0, pool.spaces - shut);
+        const use: OccupancyUse = {
+          size,
+          held: fleet ? 0 : granted,
+          releasedRebooked: reb,
+          releasedEmpty: rel - reb,
+          booked: own,
+          lent: DAILY_HOME.includes(poolPurposeOf(pool)) ? 0 : own,
+          vehicles: fleet ? granted : 0,
+          free: Math.max(0, size - granted - rel - own),
+        };
         parts.push({
           carParkId,
           poolId: pool.id,
@@ -164,6 +191,7 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
           free: Math.max(0, capacity - granted - bk),
           ...(shut ? { closed: shut } : {}),
           ...featureCells(pool, featUsed, part),
+          use,
         });
       }
       byPool.push(parts);
@@ -191,6 +219,9 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
 }
 
 const prevDay = dayBefore;
+
+/** Pools whose purpose is day bookings: a booking there is not lent from another pool. */
+const DAILY_HOME: string[] = ['occasional', 'visitor'];
 
 /** The features occupancy counts per pool (10 Dec): the ones kept for a need or wished for. */
 const FEATURED: SpaceFeature[] = ['accessible', 'ev'];

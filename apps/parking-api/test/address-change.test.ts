@@ -40,7 +40,7 @@ async function approveAndMove(call: Call): Promise<void> {
   expect((await call('POST', '/api/demo/clock', { now: '2026-12-14T07:30:00+01:00' })).status).toBe(200);
 }
 
-const inesPermit = seedFileOf(fx).requests.find((r) => r.employeeId === INES && r.status === 'granted' && r.offerId === 'yearly-permit')!;
+const inesPermit = seedFileOf(fx).requests.find((r) => r.employeeId === INES && r.status === 'granted' && r.offerId === 'yearly-permit-lhq')!;
 
 describe.each([
   ['parking API', realApi],

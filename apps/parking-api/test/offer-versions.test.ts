@@ -94,17 +94,17 @@ describe('T7: offer versions', () => {
 
   it('a permit granted under version 1 keeps its price; one asked for under version 2 gets the new one', async () => {
     const { svc, call } = await api();
-    const old = svc.db.all('grants').find((g) => g.offerId === 'yearly-permit' && g.priceChf !== undefined && g.to >= '2026-12-31')!;
-    const yearly = svc.offer('yearly-permit');
-    await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price: { ...yearly.price!, chf: 130, byCarPark: { ...yearly.price!.byCarPark, 'lhq-garage': 130 } }, validFrom: '2027-01-01' });
+    const old = svc.db.all('grants').find((g) => g.offerId === 'yearly-permit-lhq' && g.priceChf !== undefined && g.to >= '2026-12-31')!;
+    const yearly = svc.offer('yearly-permit-lhq');
+    await call('POST', '/api/offers/yearly-permit-lhq/versions', DESK, { ...yearly, price: { ...yearly.price!, chf: 130 }, validFrom: '2027-01-01' });
     expect(svc.db.get('grants', old.id)!.priceChf).toBe(old.priceChf);
     const dec = svc.ledger('2026-12').find((l) => l.ref === old.id);
     if (dec) expect(dec.chf).toBeLessThanOrEqual(old.priceChf!);
     // The engine decides a version 1 request with version 1's price.
-    const v1 = svc.offerOf({ offerId: 'yearly-permit', offerVersion: 1 });
-    const v2 = svc.offerOf({ offerId: 'yearly-permit', offerVersion: 2 });
-    expect(v1.price!.byCarPark!['lhq-garage']).toBe(110);
-    expect(v2.price!.byCarPark!['lhq-garage']).toBe(130);
+    const v1 = svc.offerOf({ offerId: 'yearly-permit-lhq', offerVersion: 1 });
+    const v2 = svc.offerOf({ offerId: 'yearly-permit-lhq', offerVersion: 2 });
+    expect(v1.price!.chf).toBe(110);
+    expect(v2.price!.chf).toBe(130);
   });
 
   it('a version from a later date waits for it, then takes over when the clock gets there', async () => {

@@ -71,54 +71,68 @@ export function buildSeed(fx: Fixtures): Snapshot {
   const id = (p: string) => `${p}-H${String(++n).padStart(5, '0')}`;
   const subject = (e: Employee): RuleSubject => ({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: [], checked: {}, config: { exclusionZone: config.exclusionZone, shiftArrivalBufferMin: config.shiftArrivalBufferMin } });
 
-  // --- the 2026 yearly round, published ---------------------------------------------------------
-  const policy2027 = rounds.find((r) => r.kind === 'yearly')?.policy ?? c.roundPolicies[0]!;
-  const permits2026 = grants.filter((g) => g.offerId === 'yearly-permit' && g.from === `${year}-01-01` && g.carParkId === 'lhq-garage');
-  const round2026: Round = {
-    id: `round-yearly-${year}-lhq`,
-    kind: 'yearly',
-    offerId: 'yearly-permit',
-    name: L(`Yearly permits ${year}, Lausanne HQ`, `Macarons annuels ${year}, Lausanne HQ`, `Jahresbewilligungen ${year}, Lausanne HQ`, `Permessi annuali ${year}, Lausanne HQ`),
-    carParkIds: ['lhq-garage'],
-    opensAt: at(`${year - 1}-10-01`, '00:00'),
-    closesAt: at(`${year - 1}-10-31`, '23:59'),
-    runsAt: at(`${year - 1}-11-15`, '06:00'),
-    covers: { from: `${year}-01-01`, to: `${year}-12-31` },
-    status: 'published',
-    policy: { ...clone(policy2027), id: `policy-yearly-${year}`, name: L(`Tiers ${year}, Lausanne HQ`, `Paliers ${year}, Lausanne HQ`, `Stufen ${year}, Lausanne HQ`, `Livelli ${year}, Lausanne HQ`), lotterySeed: year },
-    capacity: 240,
-    overrides: [],
-    publishedAt: at(`${year - 1}-11-16`, '09:00'),
-  };
-  const tiers: TierResult[] = round2026.policy.tiers.map((t) => ({ tierId: t.id, candidates: 0, granted: 0, cutOffRank: null, placements: [] }));
-  const last = tiers[tiers.length - 1]!;
-  for (const g of permits2026) {
-    const e = empById.get(g.employeeId);
-    if (!e) continue;
-    const ti = round2026.policy.tiers.findIndex((t) => evaluate(t.who, subject(e)).pass);
-    const tr = tiers[ti] ?? last;
-    tr.placements.push({ employeeId: e.id, requestId: g.requestId, tierId: tr.tierId, rank: tr.placements.length + 1, key: commuteOf.get(e.id)?.ptCarRatio ?? '–', granted: true, poolId: g.poolId!, carParkId: 'lhq-garage', sentence: L('', '') });
-  }
-  // Ranked inside each tier as the round ranks (keys, score, lottery), not in seed order (run 2, A1-06).
+  // --- the 2026 yearly rounds, published: one per site (sites, 10 Dec) ---------------------------
   const reqById = new Map(requests.map((r) => [r.id, r]));
-  for (const t of tiers) {
-    const tier = round2026.policy.tiers.find((x) => x.id === t.tierId)!;
-    const people = t.placements.flatMap((p) => {
-      const request = reqById.get(p.requestId);
-      return request ? [{ request, subject: subject(empById.get(p.employeeId)!) }] : [];
-    });
-    const ranked = new Map(rankInTier(tier, people, year).map((x) => [x.requestId, x]));
-    t.placements = t.placements
-      .map((p) => {
-        const x = ranked.get(p.requestId);
-        return x ? { ...p, rank: x.rank, key: x.key, ...(x.score ? { score: x.score } : {}) } : p;
-      })
-      .sort((a, b) => a.rank - b.rank);
-    t.candidates = t.placements.length;
-    t.granted = t.placements.length;
-  }
-  const result2026: RoundResult = { roundId: round2026.id, ranAt: round2026.runsAt, capacity: 240, ownPools: {}, tiers, waitlist: [], lottery: { seed: year, draws: [] } };
-  round2026.result = result2026;
+  const yearlyOffers = c.offers.filter((o) => o.type === 'yearlyPermit' && o.process === 'tieredRound');
+  const siteOfPark = new Map(c.carParks.map((x) => [x.id, x.siteId]));
+  const SITE_TAG: Record<string, string> = { 'lausanne-hq': 'lhq' };
+  const rounds2026 = yearlyOffers.flatMap((offer): Round[] => {
+    const siteId = offer.siteIds[0]!;
+    const site = c.sites.find((x) => x.id === siteId);
+    const policyNext = rounds.find((r) => r.kind === 'yearly' && r.offerId === offer.id)?.policy ?? c.roundPolicies.find((p) => p.id === offer.roundPolicyId) ?? c.roundPolicies[0]!;
+    const permits = grants.filter((g) => g.offerId === offer.id && g.from === `${year}-01-01` && siteOfPark.get(g.carParkId ?? '') === siteId);
+    if (!permits.length) return [];
+    const siteName = site?.name ?? siteId;
+    const round: Round = {
+      id: `round-yearly-${year}-${SITE_TAG[siteId] ?? siteId}`,
+      kind: 'yearly',
+      offerId: offer.id,
+      name: L(`Yearly permits ${year}, ${siteName}`, `Macarons annuels ${year}, ${siteName}`, `Jahresbewilligungen ${year}, ${siteName}`, `Permessi annuali ${year}, ${siteName}`),
+      carParkIds: offer.carParkIds,
+      siteId,
+      opensAt: at(`${year - 1}-10-01`, '00:00'),
+      closesAt: at(`${year - 1}-10-31`, '23:59'),
+      runsAt: at(`${year - 1}-11-15`, '06:00'),
+      covers: { from: `${year}-01-01`, to: `${year}-12-31` },
+      status: 'published',
+      policy: { ...clone(policyNext), id: `${policyNext.id.replace(/2027/, String(year))}`, name: L(`Tiers ${year}, ${siteName}`, `Paliers ${year}, ${siteName}`, `Stufen ${year}, ${siteName}`, `Livelli ${year}, ${siteName}`), lotterySeed: year },
+      capacity: permits.length,
+      overrides: [],
+      publishedAt: at(`${year - 1}-11-16`, '09:00'),
+    };
+    const tiers: TierResult[] = round.policy.tiers.map((t) => ({ tierId: t.id, candidates: 0, granted: 0, cutOffRank: null, placements: [] }));
+    const last = tiers[tiers.length - 1]!;
+    for (const g of permits) {
+      const e = empById.get(g.employeeId);
+      if (!e) continue;
+      const ti = round.policy.tiers.findIndex((t) => evaluate(t.who, subject(e)).pass);
+      const tr = tiers[ti] ?? last;
+      tr.placements.push({ employeeId: e.id, requestId: g.requestId, tierId: tr.tierId, rank: tr.placements.length + 1, key: commuteOf.get(e.id)?.ptCarRatio ?? '–', granted: true, poolId: g.poolId!, carParkId: g.carParkId!, sentence: L('', '') });
+    }
+    // Ranked inside each tier as the round ranks (keys, score, lottery), not in seed order (run 2, A1-06).
+    for (const t of tiers) {
+      const tier = round.policy.tiers.find((x) => x.id === t.tierId)!;
+      const people = t.placements.flatMap((p) => {
+        const request = reqById.get(p.requestId);
+        return request ? [{ request, subject: subject(empById.get(p.employeeId)!) }] : [];
+      });
+      const ranked = new Map(rankInTier(tier, people, year).map((x) => [x.requestId, x]));
+      t.placements = t.placements
+        .map((p) => {
+          const x = ranked.get(p.requestId);
+          return x ? { ...p, rank: x.rank, key: x.key, ...(x.score ? { score: x.score } : {}) } : p;
+        })
+        .sort((a, b) => a.rank - b.rank);
+      t.candidates = t.placements.length;
+      t.granted = t.placements.length;
+    }
+    round.result = { roundId: round.id, ranAt: round.runsAt, capacity: round.capacity, ownPools: {}, tiers, waitlist: [], lottery: { seed: year, draws: [] } };
+    return [round];
+  });
+  const round2026 = rounds2026.find((r) => r.siteId === 'lausanne-hq') ?? rounds2026[0]!;
+  const lhqOffer = round2026.offerId;
+  const result2026 = round2026.result!;
+  const tiers = result2026.tiers;
 
   // Three appeals on the 2026 round: waitlisted in November, decided in December and January.
   const holders = new Set(grants.filter((g) => g.kind === 'permit' && g.from <= `${year}-06-30` && g.to >= `${year}-06-30`).map((g) => g.employeeId));
@@ -141,7 +155,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
     requests.push({
       id: reqId,
       employeeId: e.id,
-      offerId: 'yearly-permit',
+      offerId: lhqOffer,
       status: granted ? 'granted' : 'waitlisted',
       createdAt: at(`${year - 1}-10-${String(10 + i).padStart(2, '0')}`, '09:00'),
       period: { from: `${year}-01-01`, to: `${year}-12-31` },
@@ -160,7 +174,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
         { at: decidedAt, by: 'desk-mobility', kind: 'decided', status: granted ? 'granted' : 'waitlisted', text: sentence.en, sentence },
       ],
     });
-    if (granted) grants.push({ id: `G-H-APPEAL-${i + 1}`, requestId: reqId, employeeId: e.id, offerId: 'yearly-permit', kind: 'permit', carParkId: 'lhq-garage', poolId: 'lhq-garage-reserve', from: `${year}-02-01`, to: `${year}-12-31`, priceChf: 110 });
+    if (granted) grants.push({ id: `G-H-APPEAL-${i + 1}`, requestId: reqId, employeeId: e.id, offerId: lhqOffer, kind: 'permit', carParkId: 'lhq-garage', poolId: 'lhq-garage-reserve', from: `${year}-02-01`, to: `${year}-12-31`, priceChf: 110 });
   });
   // Waitlisted requests of the seed (Camille, who appeals hers now) follow, in their seeded rank.
   for (const r of requests.filter((x) => x.roundId === round2026.id && x.placement && !x.placement.granted && !result2026.waitlist.some((p) => p.requestId === x.id)).sort((a, b) => a.placement!.rank - b.placement!.rank)) {
@@ -169,15 +183,18 @@ export function buildSeed(fx: Fixtures): Snapshot {
   for (const p of [...tiers.flatMap((t) => t.placements), ...result2026.waitlist]) p.sentence = placementSentence(p, round2026, commuteOf.get(p.employeeId) ?? null);
   // A refused appeal leaves the decision as it stood: the waitlist sentence; the desk's words are its reason (R3).
   for (const r of requests) if (r.id.startsWith('R-H-APPEAL-') && r.status === 'waitlisted' && r.placement && r.decision) r.decision = { ...r.decision, sentence: r.placement.sentence };
-  const placementOf = new Map(tiers.flatMap((t) => t.placements).map((p) => [p.requestId, p]));
-  for (const r of requests) {
-    const p = placementOf.get(r.id);
-    if (p) {
-      r.roundId = round2026.id;
-      r.placement = p;
+  for (const r2026 of rounds2026) {
+    if (r2026 !== round2026) for (const p of r2026.result!.tiers.flatMap((t) => t.placements)) p.sentence = placementSentence(p, r2026, commuteOf.get(p.employeeId) ?? null);
+    const placementOf = new Map(r2026.result!.tiers.flatMap((t) => t.placements).map((p) => [p.requestId, p]));
+    for (const r of requests) {
+      const p = placementOf.get(r.id);
+      if (p) {
+        r.roundId = r2026.id;
+        r.placement = p;
+      }
     }
   }
-  rounds.unshift(round2026);
+  rounds.unshift(...rounds2026);
 
   // --- subsidies through the year ---------------------------------------------------------------
   const mainGroup = c.exclusivityGroups.find((x) => x.rule === 'oneOf' && x.offerIds.includes(PT));

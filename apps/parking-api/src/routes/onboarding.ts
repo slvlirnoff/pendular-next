@@ -21,7 +21,7 @@ import {
   type CompanyConfigView,
   type CreateRoundBody,
 } from '@pareto/parking/contract';
-import { companyConfigOf, poolPurposeOf } from '@pareto/parking';
+import { companyConfigOf, poolPurposeOf, roundSite } from '@pareto/parking';
 import type { CompanyConfig, ExclusivityGroup, Round, RoundPolicy } from '@pareto/parking/types';
 import { COLLECTIONS, type Snapshot } from '../state.js';
 import { badRequest, conflict, notFound, type Service } from '../service.js';
@@ -197,13 +197,19 @@ export const onboardingRoutes: Handlers = {
     const policy = svc.db.get('roundPolicies', b.policyId) ?? badRequest(`policy ${b.policyId} does not exist`);
     const offer = b.offerId ? svc.offer(b.offerId) : svc.db.all('offers').find((o) => o.type === 'yearlyPermit' && o.active && o.siteIds.includes(site.id));
     if (!offer) badRequest(`No active yearly permit offer at ${site.name}: add one first`);
+    // Sites (10 Dec): the round of a site decides that site's yearly offer.
+    if (!offer!.siteIds.includes(site.id)) badRequest(`${offer!.name.en ?? offer!.name.fr} is not an offer of ${site.name}`);
     for (const k of ['opensAt', 'closesAt', 'runsAt'] as const) if (typeof b[k] !== 'string' || Number.isNaN(Date.parse(b[k]))) badRequest(`${k} is a date and time`);
     if (!(Date.parse(b.opensAt) < Date.parse(b.closesAt) && Date.parse(b.closesAt) <= Date.parse(b.runsAt))) badRequest('opensAt before closesAt, and closesAt no later than runsAt');
     if (!b.covers?.from || !b.covers?.to || b.covers.from > b.covers.to) badRequest('covers needs from and to, from first');
     const yearlyPools = svc.db.all('pools').filter((p) => poolPurposeOf(p) === 'yearly');
-    const parks = b.carParkIds ?? svc.db.all('carParks').filter((c) => c.siteId === site.id && yearlyPools.some((p) => p.carParkId === c.id)).map((c) => c.id);
+    const parks = b.carParkIds ?? svc.db.all('carParks').filter((c) => c.siteId === site.id && (!offer!.carParkIds.length || offer!.carParkIds.includes(c.id)) && yearlyPools.some((p) => p.carParkId === c.id)).map((c) => c.id);
     for (const c of parks) if (svc.db.get('carParks', c)?.siteId !== site.id) badRequest(`${c} is not a car park of ${site.name}`);
     if (!parks.length) badRequest(`${site.name} has no car park with a yearly pool`);
+    // Sites (10 Dec): one yearly round per site and period.
+    const allParks = svc.db.all('carParks');
+    const twin = svc.db.all('rounds').find((r) => r.kind === 'yearly' && roundSite(r, allParks) === site.id && r.covers.from <= b.covers.to && r.covers.to >= b.covers.from);
+    if (twin) conflict('roundExists', `${site.name} already has a yearly round for this period (${twin.id})`);
     const year = b.covers.from.slice(0, 4);
     const taken = (id: string) => !!svc.db.get('rounds', id);
     if (b.id) check([idProblem(b.id, taken)].filter((x): x is string => !!x));

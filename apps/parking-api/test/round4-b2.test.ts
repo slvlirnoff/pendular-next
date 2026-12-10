@@ -30,7 +30,7 @@ describe('U1: reduced-mobility exception on desk-made requests (run 3, L-13)', (
     expect(up.body).toMatchObject({ added: 1, updated: 0 });
     expect(up.body.lines).toEqual([{ line: 2, id: 'E-9101', outcome: 'added' }]);
     const contact = (await call<Contact>('POST', '/api/desk/contacts', DESK, { employeeId: 'E-9101', channel: 'email', summary: 'Reduced mobility card attached', files: [{ kind: 'other', fileName: 'carte.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQK' }] })).body;
-    const r = await call<ParkingRequest>('POST', '/api/desk/people/E-9101/requests', DESK, { offerId: 'yearly-permit', contactId: contact.id, carParkId: 'lhq-garage', period: { from: '2027-01-04', to: '2027-12-31' }, needs: { reducedMobility: true } });
+    const r = await call<ParkingRequest>('POST', '/api/desk/people/E-9101/requests', DESK, { offerId: 'yearly-permit-lhq', contactId: contact.id, carParkId: 'lhq-garage', period: { from: '2027-01-04', to: '2027-12-31' }, needs: { reducedMobility: true } });
     expect(r.status).toBe(200);
     expect(r.body.status).toBe('needsCheck');
     expect(r.body.decision).toBeUndefined();
@@ -284,15 +284,15 @@ describe('U10: numbers that add up (run 3, D-21, M-05, D-02, D-16, H-05, S-02)',
 describe('U8 (Q1): a price rise for current holders, from a date (run 3, M-04)', () => {
   it('needs a first day; holders pay the new price from the date and hear it', async () => {
     const call = client();
-    const yearly = fx.company.offers.find((o) => o.id === 'yearly-permit')!;
+    const yearly = fx.company.offers.find((o) => o.id === 'yearly-permit-lhq')!;
     const price = { ...yearly.price!, chf: 121, byCarPark: Object.fromEntries(Object.entries(yearly.price!.byCarPark ?? {}).map(([k, v]) => [k, Math.round(v * 1.1)])) };
-    expect((await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price })).status).toBe(400);
+    expect((await call('POST', '/api/offers/yearly-permit-lhq/versions', DESK, { ...yearly, price })).status).toBe(400);
     // Not before today, nor before the version's first day.
-    expect((await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-01' } })).status).toBe(400);
-    expect((await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-15' } })).status).toBe(400);
+    expect((await call('POST', '/api/offers/yearly-permit-lhq/versions', DESK, { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-01' } })).status).toBe(400);
+    expect((await call('POST', '/api/offers/yearly-permit-lhq/versions', DESK, { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-15' } })).status).toBe(400);
     const dec = async () => (await call<any>('GET', '/api/finance')).body;
     expect(dec).toBeDefined();
-    const made = await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-16' } });
+    const made = await call('POST', '/api/offers/yearly-permit-lhq/versions', DESK, { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-16' } });
     expect(made.status).toBe(200);
     const news = (await call<any>('GET', '/api/me/notifications', 'E-0001')).body.items;
     expect(news.some((n: any) => n.kind === 'grantChange' && /→/.test(n.body.en))).toBe(true);
@@ -313,9 +313,9 @@ describe('U8 (Q1): a price rise for current holders, from a date (run 3, M-04)',
 
   it('a rise from 1 Jan reaches the 2027 permits the round grants afterwards', async () => {
     const call = client();
-    const yearly = fx.company.offers.find((o) => o.id === 'yearly-permit')!;
+    const yearly = fx.company.offers.find((o) => o.id === 'yearly-permit-lhq')!;
     const price = { ...yearly.price!, chf: 121, byCarPark: Object.fromEntries(Object.entries(yearly.price!.byCarPark ?? {}).map(([k, v]) => [k, Math.round(v * 1.1)])) };
-    expect((await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price, validFrom: '2027-01-01', holders: { from: '2027-01-01' } })).status).toBe(200);
+    expect((await call('POST', '/api/offers/yearly-permit-lhq/versions', DESK, { ...yearly, price, validFrom: '2027-01-01', holders: { from: '2027-01-01' } })).status).toBe(200);
     const sim = (await call<any>('POST', '/api/rounds/round-yearly-2027-lhq/simulate', DESK, {})).body;
     const simulationId = sim.simulationId ?? sim.result?.simulationId;
     const pub = await call('POST', '/api/rounds/round-yearly-2027-lhq/publish', DESK, { simulationId, confirmOpenItems: true });
@@ -330,10 +330,10 @@ describe('U8 (Q1): a price rise for current holders, from a date (run 3, M-04)',
     const { createFixtureApi } = await import('@pareto/parking/contract');
     const m = createFixtureApi(fx);
     const h = (method: string, url: string, body?: unknown, user = DESK) => m.handle({ method, url, headers: { 'X-Demo-User': user }, body });
-    const yearly = fx.company.offers.find((o) => o.id === 'yearly-permit')!;
+    const yearly = fx.company.offers.find((o) => o.id === 'yearly-permit-lhq')!;
     const price = { ...yearly.price!, chf: 121, byCarPark: Object.fromEntries(Object.entries(yearly.price!.byCarPark ?? {}).map(([k, v]) => [k, Math.round(v * 1.1)])) };
-    expect((await h('POST', '/api/offers/yearly-permit/versions', { ...yearly, price })).status).toBe(400);
-    expect((await h('POST', '/api/offers/yearly-permit/versions', { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-16' } })).status).toBe(200);
+    expect((await h('POST', '/api/offers/yearly-permit-lhq/versions', { ...yearly, price })).status).toBe(400);
+    expect((await h('POST', '/api/offers/yearly-permit-lhq/versions', { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-16' } })).status).toBe(200);
     const news = (await h('GET', '/api/me/notifications', undefined, 'E-0001')).body as any;
     expect(news.items.some((n: any) => n.kind === 'grantChange')).toBe(true);
   });

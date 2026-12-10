@@ -69,8 +69,8 @@ describe('company slots (T6)', () => {
 
   it('refuses a slot the car park or the person cannot book; books and releases by slot', async () => {
     const api = realApi();
-    // The night shift is not sold at the HQ garage (Renens only, and outside its hours).
-    expect((await api('/api/me/bookings', night.id, 'POST', { carParkId: 'lhq-garage', dates: ['2026-12-11'], slotId: 'night' })).status).toBe(400);
+    // The night shift is not sold at the HQ garage (Renens only, and outside its hours); a Renens person cannot book there anyway (sites).
+    expect((await api('/api/me/bookings', night.id, 'POST', { carParkId: 'lhq-garage', dates: ['2026-12-11'], slotId: 'night' })).status).toBe(409);
     expect((await api('/api/me/bookings', office.id, 'POST', { carParkId: 'renens-lot', dates: ['2026-12-11'], slotId: 'night' })).status).toBe(400);
     const b = await api('/api/me/bookings', night.id, 'POST', { carParkId: 'renens-lot', dates: ['2026-12-11'], slotId: 'night' });
     expect(b.status).toBe(200);
@@ -85,10 +85,12 @@ describe('company slots (T6)', () => {
     expect(rel.body[0]).toMatchObject({ slotId: 'am', part: 'am' });
   });
 
-  it('the demo has a night and an afternoon booking on one space at Renens', () => {
+  it('the demo has night, late, morning and afternoon bookings at Renens (one space fits two of them)', () => {
     const today = fx.company.demoToday;
-    const onP14 = fx.seed.bookings.filter((b) => b.date === today && b.carParkId === 'renens-lot' && b.space === 'P-14');
-    expect(onP14.map((b) => b.slotId).sort()).toEqual(['night', 'pm']);
+    // Named spaces are a todo (Cyprien, 10 Dec): the bookings carry no space name; capacity is counted per segment.
+    const slots = fx.seed.bookings.filter((b) => b.date === today && b.carParkId === 'renens-lot' && ['night', 'late'].includes(b.slotId ?? '')).map((b) => b.slotId);
+    expect(slots.sort()).toEqual(['late', 'night']);
+    expect(fx.seed.bookings.some((b) => b.space)).toBe(false);
     expect(fx.seed.bookings.every((b) => b.slotId) && fx.seed.releases.every((r) => r.slotId)).toBe(true);
   });
 });

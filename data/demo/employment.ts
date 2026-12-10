@@ -52,7 +52,7 @@ export function employmentPlan(employees: Employee[], records: CommuteRecord[], 
   const plain = employees.filter((e) => !STORY(e.id) && !inCrew.has(e.id) && !e.carpool).sort(byHash('t13'));
 
   // L1: a 2026 permit at HQ, granted in the 2027 simulation, nothing else open.
-  const l1 = plain.find((e) => holds(e.id, 'yearly-permit') && granted.has(e.id) && seed.grants.some((g) => g.employeeId === e.id && g.carParkId === 'lhq-garage') && live(e.id).every((r) => r.inbox.length === 0));
+  const l1 = plain.find((e) => holds(e.id, 'yearly-permit-lhq') && granted.has(e.id) && seed.grants.some((g) => g.employeeId === e.id && g.carParkId === 'lhq-garage') && live(e.id).every((r) => r.inbox.length === 0));
   // L2: waitlisted in the 2027 simulation, holds nothing.
   const l2 = plain.find((e) => e.id !== l1?.id && waitlisted.has(e.id) && !seed.grants.some((g) => g.employeeId === e.id) && live(e.id).every((r) => r.inbox.length === 0));
   // L3: the 2026 PT subsidy and nothing for 2027.

@@ -167,7 +167,7 @@ function PlateSearch({ carParkId, parkName, plate, setPlate }: { carParkId: stri
               >
                 {f.allowedToday ? t('d.p8.allowed') : t('d.p8.notAllowed')}
               </span>
-              <span className="pd-k">{f.allowedToday ? `${t(`d.p8.why.${f.why}`)} · ${f.space ? t('d.p8.space', { space: f.space }) : t('d.p8.anySpace')} · ${parkName(f.carParkId)}` : t('d.p8.noRight')}</span>
+              <span className="pd-k">{f.allowedToday ? `${t(`d.p8.why.${f.why}`)} · ${parkName(f.carParkId)}` : t('d.p8.noRight')}</span>
               {f.internalPhone ? <span>{t('d.p8.phone', { phone: f.internalPhone })}</span> : <span className="pd-k">{t('d.p8.noPhone')}</span>}
             </div>
             <button type="button" className="pd-btn" onClick={() => setLogging((x) => !x)} aria-expanded={logging}>
@@ -310,7 +310,6 @@ function TodayList({ carParkId, q }: { carParkId: string; q: string }) {
                       <th>{t('d.p8.col.plate')}</th>
                       <th>{t('d.p8.col.name')}</th>
                       <th>{t('d.p8.col.why')}</th>
-                      <th>{t('d.p8.col.space')}</th>
                       <th className="pd-col-actions" />
                     </tr>
                   </thead>
@@ -334,7 +333,6 @@ function TodayList({ carParkId, q }: { carParkId: string; q: string }) {
                           {r.addedBy ? <span className="pd-k"> · {t('d.b4.access.by', { name: deskName(r.addedBy) })}</span> : null}
                           {r.why === 'visitor' && r.from && r.to ? <span className="pd-k"> · {t('d.p8.hours', { from: r.from, to: r.to })}</span> : null}
                         </td>
-                        <td>{r.space ?? <span className="pd-k">{t('d.p8.anySpaceShort')}</span>}</td>
                         <td className="pd-col-actions">{r.accessId ? <RemoveAccess id={r.accessId} /> : null}</td>
                       </tr>
                     ))}

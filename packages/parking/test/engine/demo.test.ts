@@ -167,3 +167,50 @@ group('Demo SA, December ledger and occupancy', () => {
     expect(yearlyAm.released).toBeGreaterThan(0);
   });
 });
+
+group('Demo SA, occupancy by use (option A, 10 Dec)', () => {
+  const pools = f.company.pools.filter((p) => p.carParkId === 'lhq-garage');
+  const sum = (u: NonNullable<ReturnType<typeof occupancy>[number]['use']>) => u.held + u.releasedRebooked + u.releasedEmpty + u.booked + u.vehicles + u.free;
+  const check = (cells: ReturnType<typeof occupancy>) => {
+    for (const c of cells) {
+      const u = c.use!;
+      const pool = pools.find((p) => p.id === c.poolId)!;
+      // Pools keep their size: released spaces do not move to another pool.
+      expect(u.size, `${c.poolId} ${c.date} ${c.part}`).toBe(pool.spaces - (c.closed ?? 0));
+      expect(sum(u), `${c.poolId} ${c.date} ${c.part}`).toBe(u.size);
+      expect(u.lent).toBeLessThanOrEqual(u.booked);
+    }
+    // The car park's spaces in use are the same whichever way they are counted.
+    for (const d of new Set(cells.map((c) => c.date))) {
+      const day = cells.filter((c) => c.date === d && c.part === 'full');
+      const inUse = day.reduce((a, c) => a + c.use!.held + c.use!.releasedRebooked + c.use!.booked + c.use!.vehicles, 0);
+      expect(inUse).toBe(day.reduce((a, c) => a + c.granted + c.booked, 0));
+    }
+  };
+
+  it('keeps released spaces in the holder’s pool, rebooked or left empty', () => {
+    const cells = occupancy('lhq-garage', '2026-12-07', '2026-12-11', ctx);
+    check(cells);
+    const y = cells.filter((c) => c.poolId === 'lhq-garage-yearly' && c.part === 'full');
+    expect(y.some((c) => c.use!.releasedRebooked > 0)).toBe(true);
+    expect(y.some((c) => c.use!.releasedEmpty > 0)).toBe(true);
+    for (const c of y) expect(c.use!.releasedRebooked + c.use!.releasedEmpty).toBe(c.released);
+    // Rebooked released spaces are not counted again as the occasional pool's bookings.
+    const o = cells.find((c) => c.poolId === 'lhq-garage-occasional' && c.date === '2026-12-07' && c.part === 'full')!;
+    expect(o.use!.booked).toBeLessThan(o.booked);
+  });
+
+  it('shows day bookings on spare yearly and carpool spaces as lent, after the daily round', () => {
+    const at15 = { ...ctx, now: '2026-12-09T15:00:00+01:00' };
+    const daily = f.seed.rounds.find((r) => r.id === 'round-daily-2026-12-10')!;
+    const out = publishRound(daily, f.seed.requests, at15);
+    const relUpd = new Map(out.flatMap((x) => x.releases ?? []).map((r) => [r.id, r]));
+    const after = { ...at15, bookings: [...at15.bookings, ...out.flatMap((x) => x.bookings ?? [])], releases: at15.releases.map((r) => relUpd.get(r.id) ?? r) };
+    const cells = occupancy('lhq-garage', '2026-12-10', '2026-12-10', after);
+    check(cells);
+    const full = (id: string) => cells.find((c) => c.poolId === id && c.part === 'full')!.use!;
+    const lent = full('lhq-garage-yearly').lent + full('lhq-garage-carpool').lent;
+    expect(lent).toBeGreaterThan(0);
+    expect(full('lhq-garage-occasional').lent).toBe(0);
+  });
+});
