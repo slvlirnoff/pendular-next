@@ -410,10 +410,11 @@ export interface CarpoolProfile {
 /** A passenger in a crew (K0). */
 export interface CrewPassenger {
   employeeId: EmployeeId;
-  state: 'invited' | 'confirmed' | 'declined' | 'left' | 'removed';
+  /** `asked`: the passenger asked the driver for a ride (10 Dec, "Ask to ride"); the driver answers. */
+  state: 'asked' | 'invited' | 'confirmed' | 'declined' | 'left' | 'removed';
   invitedAt: IsoDateTime;
-  /** From the match list, or by work email (only if the colleague opted in). */
-  invitedVia: 'match' | 'email';
+  /** From the match list, or by work email (only if the colleague opted in), or the passenger asked. */
+  invitedVia: 'match' | 'email' | 'ask';
   answeredAt?: IsoDateTime;
   /** First day in the crew; the passenger's own permit ends the day before. */
   joinedOn?: IsoDate;

@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { LangSwitch, Show, UnreadBadge, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
 import { fmtDay } from '../lib/ui.js';
+import { useWide } from '../lib/layout.js';
 import { DeskThreadScreen, LifeEventsScreen } from './DeskThread.js';
 import { Settings } from './News.js';
 import { Survey } from './Survey.js';
@@ -21,13 +22,17 @@ const SUB: Record<string, () => ReactNode> = {
 export function MeScreen() {
   const [, sub, ...rest] = useScreenPath();
   const { t } = useI18n();
+  const wide = useWide();
   const view = sub ? SUB[sub] : undefined;
   if (!view) return <MeMenu />;
   return (
     <>
-      <a className="me-back" href={to.me()}>
-        ← {t('m.me.title')}
-      </a>
+      {/* On a computer Messages has its own sidebar item, so it needs no way back to Me. */}
+      {wide && sub === 'messages' ? null : (
+        <a className="me-back" href={to.me()}>
+          ← {t('m.me.title')}
+        </a>
+      )}
       <ScreenPathProvider path={[sub!, ...rest]}>{view()}</ScreenPathProvider>
     </>
   );

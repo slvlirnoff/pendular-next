@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { MyRequest, ProofInput } from '@pareto/parking/contract';
 import { grantText, type Grant, type Offer, type SlotType } from '@pareto/parking';
 import { Show, StatusChip, UnreadBadge, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
 import { to, useScreenPath } from '../lib/nav.js';
+import { usePanes } from '../lib/layout.js';
+import { requestsWaiting } from '../lib/waiting.js';
 import { requestStatus } from '../lib/status.js';
 import { fmtDay, useAct, useSay } from '../lib/ui.js';
 import { CarpoolCrew } from './Carpool.js';
@@ -19,6 +21,7 @@ export function Requests() {
   const { t } = useI18n();
   // P5: a news card links to one request (#/requests/R-…): it scrolls into view once loaded.
   const [, focus] = useScreenPath();
+  const panes = usePanes();
   const res = useRoute('GET /api/me/requests', {});
   const offers = useRoute('GET /api/offers', {});
   const clock = useRoute('GET /api/demo/clock', {});
@@ -31,8 +34,8 @@ export function Requests() {
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const offerList = offers.state === 'ok' ? offers.data.offers : [];
   useEffect(() => {
-    if (focus && res.state === 'ok') document.getElementById(`req-${focus}`)?.scrollIntoView({ block: 'start' });
-  }, [focus, res.state]);
+    if (focus && res.state === 'ok' && !panes) document.getElementById(`req-${focus}`)?.scrollIntoView({ block: 'start' });
+  }, [focus, res.state, panes]);
   return (
     <>
       {done ? (
@@ -41,7 +44,10 @@ export function Requests() {
         </p>
       ) : null}
       <Show res={res}>
-        {(rs) => (
+        {(rs) =>
+          panes && rs.length ? (
+            <RequestPanes rs={rs} focus={focus} render={(r) => <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} slots={slots} today={today} now={now} onDone={setDone} />} today={today} grants={grants.state === 'ok' ? grants.data : []} offers={offerList} />
+          ) : (
           <>
             {rs.length === 0 ? (
               <p className="pd-k">
@@ -52,9 +58,44 @@ export function Requests() {
               <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} slots={slots} today={today} now={now} onDone={setDone} />
             ))}
           </>
-        )}
+          )
+        }
       </Show>
     </>
+  );
+}
+
+/**
+ * A computer: the requests as a list on the left (those that need me first), the one picked on the
+ * right; the address is the phone's (#benefits/requests/<id>).
+ */
+function RequestPanes({ rs, focus, render, today, grants, offers }: { rs: MyRequest[]; focus?: string; render(r: MyRequest): ReactNode; today: string; grants: Grant[]; offers: Offer[] }) {
+  const { t, l, lang } = useI18n();
+  const waiting = new Set(requestsWaiting(rs).map((r) => r.request.id));
+  const sorted = [...rs].sort((a, b) => Number(waiting.has(b.request.id)) - Number(waiting.has(a.request.id)));
+  const sel = rs.find((r) => r.request.id === focus) ?? sorted[0]!;
+  return (
+    <div className="me-panes">
+      <div className="me-pane" role="list">
+        {sorted.map((r) => {
+          const s = requestStatus(r, { today, ...(offers.find((o) => o.id === r.request.offerId) ? { offer: offers.find((o) => o.id === r.request.offerId)! } : {}), grants, offerOfRequest: (id) => rs.find((x) => x.request.id === id)?.offer.name });
+          const on = r.request.id === sel.request.id;
+          return (
+            <a key={r.request.id} role="listitem" className={`pd-card me-stack me-pick${on ? ' on' : ''}`} href={to.requests(r.request.id)} aria-current={on ? 'true' : undefined} data-testid="request-row">
+              <span className="me-opt-head">
+                <b>{l(r.offer.name)}</b>
+                <span className="me-row">
+                  {waiting.has(r.request.id) ? <span className="pd-unread pd-tabs-b" title={t('m.dk.needsYou')}>!</span> : null}
+                  <StatusChip status={s.status} label={t(`m.reqStatus.${s.status}`)} />
+                </span>
+              </span>
+              <span className="pd-k">{t('m.req.sent', { date: fmtDay(r.request.createdAt.slice(0, 10), lang, { day: 'numeric', month: 'short', year: 'numeric' }) })}</span>
+            </a>
+          );
+        })}
+      </div>
+      <div className="me-pane stick">{render(sel)}</div>
+    </div>
   );
 }
 

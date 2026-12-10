@@ -19,6 +19,7 @@ import { useModules } from '../../lib/modules.js';
 import { fmtDay, useAct } from '../../lib/ui.js';
 import { chf, clock, Crowd, dur, LegChain, LineBadge, ModeIcon, useTr } from '../../lib/travel.js';
 import { TripMap } from './TripMap.js';
+import { useWide } from '../../lib/layout.js';
 import { BookingScreen } from './Booking.js';
 
 const go = (...p: string[]) => {
@@ -35,6 +36,7 @@ export function TripsTab() {
   const home = useRoute('GET /api/me/home', { query: { days: 2 } });
   const mods = useModules();
   const toClaim = home.state === 'ok' ? (home.data.tripsToClaim ?? 0) : 0;
+  const wide = useWide();
   if (a && a !== 'mine' && a !== 'claims') return <TripsScreen a={a} b={b} c={c} />;
   // Travel expense switched off: no Claims tab, its address shows Plan.
   const view = a === 'claims' && !mods.travelExpense ? 'plan' : (a ?? 'plan');
@@ -46,11 +48,11 @@ export function TripsTab() {
       <Tabs
         label={t('m.tab.trips')}
         value={view}
-        stretch
+        stretch={!wide}
         items={[
           { id: 'plan', label: t('m.wt.plan'), href: to.trips() },
           { id: 'mine', label: t('m.wt.mine'), href: to.myTrips() },
-          ...(mods.travelExpense ? [{ id: 'claims', label: t('m.wt.claims'), href: to.claims(), count: toClaim }] : []),
+          ...(mods.travelExpense ? [{ id: 'claims', label: t('m.wt.claims'), href: to.claims(), badge: toClaim }] : []),
         ]}
       />
       {view === 'claims' ? (

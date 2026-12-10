@@ -9,6 +9,7 @@ import type { ClaimKind, PricedLeg, PtPass, TextRef } from '@pareto/parking';
 import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { fmtDay, fmtMonth, useAct } from '../lib/ui.js';
 import { to } from '../lib/nav.js';
+import { usePanes } from '../lib/layout.js';
 import { PROOF_ACCEPT, useUpload } from '../lib/upload.js';
 
 /** A text of the API: ours by key, else its English sentence; months as words. */
@@ -28,6 +29,13 @@ export function Claims() {
   const { t } = useI18n();
   const tr = useTr();
   const res = useRoute('GET /api/me/claims', {});
+  const panes = usePanes();
+  const prompts = (m: MyClaims) =>
+    m.toClaim.some((p) => !p.beforeTrip) ? (
+      m.toClaim.filter((p) => !p.beforeTrip).map((p) => <Prompt key={p.trip.id} p={p} m={m} onSent={setDone} />)
+    ) : (
+      <p className="pd-k">{t('m.cl.nothing')}</p>
+    );
   const [done, setDone] = useState<ClaimResult | null>(null);
   // "Add a cost for this trip" on an earlier claim opens the other-cost form on that trip.
   const [otherFor, setOtherFor] = useState<{ tripId: string; n: number } | null>(null);
@@ -42,15 +50,28 @@ export function Claims() {
                 {tr(done.done)}
               </div>
             ) : null}
-            {m.toClaim.some((p) => !p.beforeTrip) ? (
-              m.toClaim.filter((p) => !p.beforeTrip).map((p) => <Prompt key={p.trip.id} p={p} m={m} onSent={setDone} />)
+            {panes ? (
+              // A computer: what to claim on the left, the claims sent and the pass on the right.
+              <div className="me-panes even">
+                <div className="me-pane">
+                  {prompts(m)}
+                  <Ahead prompts={m.toClaim.filter((p) => p.beforeTrip)} m={m} onSent={setDone} />
+                  <OtherCost key={otherFor?.n ?? 0} onSent={setDone} tripId={otherFor?.tripId} />
+                </div>
+                <div className="me-pane">
+                  <Earlier m={m} onAddCost={(tripId) => setOtherFor((x) => ({ tripId, n: (x?.n ?? 0) + 1 }))} />
+                  <Pass pass={m.pass} />
+                </div>
+              </div>
             ) : (
-              <p className="pd-k">{t('m.cl.nothing')}</p>
+              <>
+                {prompts(m)}
+                <Ahead prompts={m.toClaim.filter((p) => p.beforeTrip)} m={m} onSent={setDone} />
+                <OtherCost key={otherFor?.n ?? 0} onSent={setDone} tripId={otherFor?.tripId} />
+                <Earlier m={m} onAddCost={(tripId) => setOtherFor((x) => ({ tripId, n: (x?.n ?? 0) + 1 }))} />
+                <Pass pass={m.pass} />
+              </>
             )}
-            <Ahead prompts={m.toClaim.filter((p) => p.beforeTrip)} m={m} onSent={setDone} />
-            <OtherCost key={otherFor?.n ?? 0} onSent={setDone} tripId={otherFor?.tripId} />
-            <Earlier m={m} onAddCost={(tripId) => setOtherFor((x) => ({ tripId, n: (x?.n ?? 0) + 1 }))} />
-            <Pass pass={m.pass} />
           </>
         )}
       </Show>

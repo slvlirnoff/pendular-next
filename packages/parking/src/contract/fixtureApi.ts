@@ -2133,6 +2133,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/carpool/matches': (c) => carpool.matches(me(c)),
     'GET /api/me/carpool/crew': (c) => carpool.myCrew(me(c)),
     'POST /api/me/carpool/crew/invite': (c) => carpool.invite(me(c), c.body),
+    'POST /api/me/carpool/ask': (c) => carpool.askRide(me(c), c.body),
+    'POST /api/me/carpool/crew/answer': (c) => carpool.answerAsk(me(c), c.body),
     'POST /api/me/carpool/crew/leave': (c) => carpool.leave(me(c), c.body),
     'GET /api/desk/carpool/crews': (c) => {
       // As the API (deskRead): every desk user; employees never see the crew list with names.

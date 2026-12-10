@@ -137,6 +137,7 @@ import type {
   CarpoolNudgeResult,
   CarpoolProfileBody,
   CompanyConfigView,
+  CrewAnswerBody,
   CrewInviteBody,
   VehiclesBody,
   CrewLeaveBody,
@@ -349,6 +350,8 @@ export interface Api {
   'GET /api/me/carpool/crew': R<never, never, never, MyCrew | null>;
   'POST /api/me/carpool/crew/invite': R<never, never, CrewInviteBody, MyCrew>;
   'POST /api/me/carpool/crew/leave': R<never, never, CrewLeaveBody | undefined, MyCrew | null>;
+  'POST /api/me/carpool/ask': R<never, never, CrewInviteBody, MyCrew | null>;
+  'POST /api/me/carpool/crew/answer': R<never, never, CrewAnswerBody, MyCrew>;
   'GET /api/desk/carpool/crews': R<never, { siteId?: SiteId } & Q, never, DeskCrewRow[]>;
   'POST /api/desk/carpool/nudge': R<never, never, CarpoolNudgeBody, CarpoolNudgeResult>;
 
@@ -614,6 +617,8 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/me/carpool/crew', ['E1', 'E3', 'E5'], 'The crew I drive or ride in'),
   route('POST /api/me/carpool/crew/invite', ['E3', 'E5'], 'Driver invites a match or an opted-in colleague by email'),
   route('POST /api/me/carpool/crew/leave', ['E5'], 'Passenger leaves, or the driver removes a passenger'),
+  route('POST /api/me/carpool/ask', ['E3', 'E5'], 'Passenger asks a driver on their way for a ride (the driver needs a crew)'),
+  route('POST /api/me/carpool/crew/answer', ['E3', 'E5'], 'Driver takes along, or declines, a colleague who asked to ride'),
   route('GET /api/desk/carpool/crews', ['A6', 'A9'], 'Every crew with driver, passengers and spaces freed'),
   route('POST /api/desk/carpool/nudge', ['A9'], 'Ask the people of a corridor to opt in to carpooling'),
   route('GET /api/requests/:id/messages', ['A2', 'E5'], 'Messages on a request, desk and owner only'),
