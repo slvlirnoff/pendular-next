@@ -3,7 +3,8 @@
  * API (apps/parking-api/src/routes/people.ts) and the fixture API answer the same. Words go out as
  * keys (`person.*`, `search.*`); the desk translates them (apps/parking-desk/src/i18n/p1.ts).
  */
-import type { CommuteRecord } from '../fixtures.js';
+import type { CommuteMode, CommuteRecord } from '../fixtures.js';
+import { zonesOfRecord, type ZoneLookup } from '../paretoOptions.js';
 import { grantActionsOf, grantDateRanges } from '../engine/grantActions.js';
 import { priceOn } from '../offerVersions.js';
 import type {
@@ -26,7 +27,7 @@ import type {
   TextRef,
 } from '../types.js';
 import type { GateRow, QuotaStatus } from './dto.js';
-import type { LastContact, PersonAction, PersonHistory, PersonHistoryItem, PersonHistoryKind, PersonHit, PersonHolding, PersonView, PersonWaiting, RequestHit, SearchResult, SpaceHit } from './daily.js';
+import type { LastContact, PersonAction, PersonCommute, PersonHistory, PersonHistoryItem, PersonHistoryKind, PersonHit, PersonHolding, PersonView, PersonWaiting, RequestHit, SearchResult, SpaceHit } from './daily.js';
 
 /** Everything the builders read. Collections a later task fills (contacts, thread…) may be empty. */
 export interface PersonSource {
@@ -47,6 +48,8 @@ export interface PersonSource {
   incidents?: Incident[];
   notifications?: Notification[];
   commuteOf: (e: Employee) => CommuteRecord | undefined;
+  /** Zone count and pass price by home hectare, for records recorded without Pareto's zones (paretoOptions.ts). */
+  hectareZones?: (siteId: string) => ZoneLookup | undefined;
   /** Ledger lines of one month (all people; the builders pick the person's). */
   ledger: (month: string) => LedgerLine[];
   /** Today's gate rows of a car park (permits, bookings, visitors). */
@@ -262,7 +265,7 @@ export function personView(src: PersonSource, e: Employee): PersonView {
     coming,
     waits,
     commute: r
-      ? { quality: e.home.quality, segment: r.segment ?? null, ptMin: r.modes.pt?.minutes ?? null, carMin: r.modes.car?.minutes ?? null, ptCarRatio: r.ptCarRatio ?? null, ...(r.firstPtArrival ? { firstPtArrival: r.firstPtArrival } : {}) }
+      ? personCommute(e, r, src.hectareZones?.(r.siteId))
       : e.home.quality === 'failed'
         ? { quality: 'failed', segment: null, ptMin: null, carMin: null, ptCarRatio: null }
         : null,
@@ -272,6 +275,34 @@ export function personView(src: PersonSource, e: Employee): PersonView {
     ...(last ? { lastContact: last } : {}),
     unread,
     actions: personActions(e, holds, today, coming.map((c) => c.grant)),
+  };
+}
+
+/** Order of the yearly comparison lines on the person page: what they do now first, then the alternatives. */
+const YEARLY_ORDER: CommuteMode[] = ['car', 'pt', 'parkRail', 'ebike', 'bike', 'walk'];
+
+/** The Commute card: times, Pareto's yearly comparison, the PT zones and the P+Rail options. */
+export function personCommute(e: Pick<Employee, 'home'>, r: CommuteRecord, zoneLookup?: ZoneLookup): PersonCommute {
+  const yearly = YEARLY_ORDER.flatMap((mode) => {
+    const m = r.modes[mode];
+    return m && m.yearlyChf > 0 ? [{ mode, minutes: m.minutes, yearlyChf: m.yearlyChf, co2KgPerYear: m.co2KgPerYear }] : [];
+  });
+  const zones = r.modes.pt ? zonesOfRecord(r, zoneLookup) : null;
+  const parkRails = r.parkRails?.length
+    ? r.parkRails.map((p) => ({ station: p.station, driveMin: p.driveMin, minutes: p.minutes, yearlyChf: p.yearlyChf, ...(p.zones ? { zones: p.zones } : {}) }))
+    : r.parkRail && r.modes.parkRail
+      ? [{ station: r.parkRail.station, driveMin: r.parkRail.driveMin, minutes: r.modes.parkRail.minutes, yearlyChf: r.modes.parkRail.yearlyChf }]
+      : [];
+  return {
+    quality: e.home.quality,
+    segment: r.segment ?? null,
+    ptMin: r.modes.pt?.minutes ?? null,
+    carMin: r.modes.car?.minutes ?? null,
+    ptCarRatio: r.ptCarRatio ?? null,
+    ...(r.firstPtArrival ? { firstPtArrival: r.firstPtArrival } : {}),
+    ...(yearly.length ? { yearly } : {}),
+    ...(zones ? { zones } : {}),
+    ...(parkRails.length ? { parkRails } : {}),
   };
 }
 

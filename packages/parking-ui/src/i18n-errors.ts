@@ -6,6 +6,7 @@ import type { Lang } from '@pareto/parking';
  */
 export const ERROR_WORDS: Record<Lang, Record<string, string>> = {
   en: {
+    'c.err.deskView': 'Read only: the desk is looking at this app and cannot act for the person here.',
     'c.err.s400': 'Some values are missing or not valid.',
     'c.err.s401': 'You are not signed in as a known user. Pick a user and try again.',
     'c.err.s403': 'Your role cannot do this.',
@@ -56,6 +57,7 @@ export const ERROR_WORDS: Record<Lang, Record<string, string>> = {
     'c.err.hasBookings': 'There are bookings on it: move or cancel them first.',
   },
   fr: {
+    'c.err.deskView': 'Lecture seule : le bureau consulte cette app et ne peut pas agir pour la personne ici.',
     'c.err.s400': 'Des valeurs manquent ou ne sont pas valables.',
     'c.err.s401': 'Vous n’êtes pas connecté·e comme utilisateur connu. Choisissez un utilisateur et réessayez.',
     'c.err.s403': 'Votre rôle ne permet pas cette action.',
@@ -106,6 +108,7 @@ export const ERROR_WORDS: Record<Lang, Record<string, string>> = {
     'c.err.hasBookings': 'Des réservations existent : déplacez-les ou annulez-les d’abord.',
   },
   de: {
+    'c.err.deskView': 'Nur lesen: das Büro sieht sich diese App an und kann hier nicht für die Person handeln.',
     'c.err.s400': 'Angaben fehlen oder sind ungültig.',
     'c.err.s401': 'Sie sind nicht als bekannte Person angemeldet. Wählen Sie eine Person und versuchen Sie es erneut.',
     'c.err.s403': 'Ihre Rolle erlaubt das nicht.',
@@ -156,6 +159,7 @@ export const ERROR_WORDS: Record<Lang, Record<string, string>> = {
     'c.err.hasBookings': 'Es gibt Buchungen: zuerst verschieben oder stornieren.',
   },
   it: {
+    'c.err.deskView': 'Sola lettura: l’ufficio consulta questa app e qui non può agire per la persona.',
     'c.err.s400': 'Alcuni valori mancano o non sono validi.',
     'c.err.s401': 'Non è connesso come utente noto. Scelga un utente e riprovi.',
     'c.err.s403': 'Il suo ruolo non lo permette.',
