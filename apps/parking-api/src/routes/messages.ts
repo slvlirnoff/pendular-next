@@ -99,7 +99,7 @@ export const messageRoutes: Handlers = {
       svc.db.put('requests', withLine);
       const move = moveOfProposal(answered.proposal!, svc.today());
       try {
-        runGrantAction(svc, held, move, m!.by);
+        runGrantAction(svc, held, move, m!.by, { quiet: true }); // the person accepted it: no news to them
       } catch (e) {
         if (e instanceof HttpError) conflict('cannotMove', e.message);
         throw e;

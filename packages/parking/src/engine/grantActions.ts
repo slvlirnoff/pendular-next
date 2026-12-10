@@ -497,3 +497,20 @@ export function grantPreviewOf(requestId: string, g: Grant | undefined, t: Grant
     effects: termsEffects(g, t),
   };
 }
+
+/**
+ * The news a grant action gives its holder (P5 `notify()`): the same sentence the desk read, under
+ * "Your parking changed". None for a review date (the desk's own). No names in it.
+ */
+export function grantNews(g: Grant, action: GrantActionKind, sentence: Full): { employeeId: string; kind: 'grantChange'; title: Full; body: Full; requestId: string; grantId: string; action: { kind: 'open'; requestId: string; label: Full } } | null {
+  if (action === 'review') return null;
+  return {
+    employeeId: g.employeeId,
+    kind: 'grantChange',
+    title: { fr: 'Votre stationnement change', en: 'Your parking changed', de: 'Ihr Parkplatz ändert sich', it: 'Il suo parcheggio cambia' },
+    body: sentence,
+    requestId: g.requestId,
+    grantId: g.id,
+    action: { kind: 'open', requestId: g.requestId, label: { fr: 'Voir', en: 'See it', de: 'Ansehen', it: 'Vedere' } },
+  };
+}

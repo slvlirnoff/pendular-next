@@ -333,6 +333,17 @@ export class Db {
     return `${prefix}${String(n).padStart(4, '0')}`;
   }
 
+  /** P5: documents of one collection written since the last commit, with their value before it (undefined = new). */
+  changesOf<K extends CollectionName>(coll: K): { before: Collections[K] | undefined; after: Collections[K] }[] {
+    const out: { before: Collections[K] | undefined; after: Collections[K] }[] = [];
+    for (const d of this.dirty.values()) {
+      if (d.coll !== coll || d.removed) continue;
+      const after = this.maps[coll].get(d.id);
+      if (after) out.push({ before: d.before as Collections[K] | undefined, after });
+    }
+    return out;
+  }
+
   /** The writes since the last commit (call commit() once the store has them). */
   pendingChanges(): ChangeSet {
     const put: ChangeSet['put'] = [];

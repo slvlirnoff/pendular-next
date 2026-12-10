@@ -111,6 +111,9 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect(s.status).toBe(200);
       expect(s.body.effects.map((e) => e.key)).toEqual(['grant.effect.noFee', 'grant.effect.occasional']);
       expect((await gate(call, '2026-12-14')).some((x) => x.employeeId === LEA)).toBe(false);
+      // P5: Léa hears of it, in the desk's words, with no desk user's name.
+      const news = (await call<{ items: { kind: string; body: Record<string, string> }[] }>('GET', '/api/me/notifications', LEA)).body.items.find((n) => n.kind === 'grantChange');
+      expect(news?.body.en).toMatch(/^Suspended .* \(parental leave\)\.$/);
       expect((await gate(call, '2026-12-11')).some((x) => x.employeeId === LEA)).toBe(true);
       const again = await call('POST', '/api/grants/G-00002/actions', DESK, { action: 'suspend', from: '2026-12-20', to: '2026-12-22', reason: 'x' });
       expect(again.status).toBe(400);

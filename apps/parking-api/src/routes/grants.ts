@@ -3,12 +3,13 @@
  * resume, end early, review, condition, terms). The rules are in `@pareto/parking`
  * (engine/grantActions.ts), shared with the fixture API.
  */
-import { applyGrantAction, conditionMessage, grantPreviewOf, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
+import { applyGrantAction, conditionMessage, grantNews, grantPreviewOf, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
 import type { GrantActionBody, GrantActionResult, GrantDetail, GrantPreview, GrantTerms } from '@pareto/parking/contract';
 import type { Grant, Localized, ParkingRequest } from '@pareto/parking/types';
 import { badRequest, notFound, type Service } from '../service.js';
 import { addDays } from '../util.js';
 import type { Handlers } from './router.js';
+import { notifyEmployee } from '../notify.js';
 
 /** The offer's price at a car park, for the request's offer version (T7). */
 const priceAt = (svc: Service, x: { offerId: string; offerVersion?: number }) => (cp: string | undefined) => {
@@ -70,7 +71,7 @@ function detail(svc: Service, g: Grant): GrantDetail {
 }
 
 /** Runs one action on a grant: saves, gives a freed space to the waitlist, notes it on the request. */
-export function runGrantAction(svc: Service, g: Grant, body: GrantActionBody, by: string): GrantActionResult {
+export function runGrantAction(svc: Service, g: Grant, body: GrantActionBody, by: string, opts: { quiet?: boolean } = {}): GrantActionResult {
   const req = svc.db.get('requests', g.requestId);
   const base = termsEnv(svc, req ?? g);
   const problem = grantActionProblem(g, body, base);
@@ -81,6 +82,9 @@ export function runGrantAction(svc: Service, g: Grant, body: GrantActionBody, by
     for (const x of out.save) svc.db.put('grants', x);
     if (req) svc.db.put('requests', { ...req, history: [...req.history, { at: svc.now, by, kind: 'note', text: out.sentence.en }] });
     if (out.freed) svc.promote(out.freed);
+    // P5: the holder hears of it (the desk's own review dates excepted).
+    const news = grantNews(out.grant, body.action, out.sentence);
+    if (news && !opts.quiet) notifyEmployee(svc, news);
   }
   return { grant: out.grant, dryRun: !!body.dryRun, change: out.change, effects: out.effects, sentence: out.sentence };
 }
