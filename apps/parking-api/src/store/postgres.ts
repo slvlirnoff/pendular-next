@@ -9,7 +9,7 @@ import pg from 'pg';
 import { COLLECTIONS, docEmployee, docId, type ChangeSet, type CollectionName, type Snapshot } from '../state.js';
 import type { Store } from './store.js';
 import type { AuditStore, Tail } from '../audit.js';
-import type { AuditEvent, AuditStream } from '@pareto/parking/contract';
+import { parseCursor, type AuditEvent, type AuditStream } from '@pareto/parking/contract';
 
 const table = (c: CollectionName) => `parking.${c.replace(/[A-Z]/g, (x) => `_${x.toLowerCase()}`)}`;
 
@@ -145,6 +145,29 @@ function postgresAudit(pool: pg.Pool): AuditStore {
       } finally {
         client.release();
       }
+    },
+    async find(company, q) {
+      const where = ['l.company = $1'];
+      const args: unknown[] = [company];
+      const arg = (v: unknown) => {
+        args.push(v);
+        return `$${args.length}`;
+      };
+      if (q.streams) where.push(`l.stream = any(${arg(q.streams)}::text[])`);
+      if (q.from) where.push(`l.at >= ${arg(`${q.from}T00:00:00Z`)}::timestamptz`);
+      if (q.to) where.push(`l.at < (${arg(q.to)}::date + 1)::timestamptz`);
+      if (q.actor) where.push(`l.actor = ${arg(q.actor)}`);
+      if (q.category) where.push(`l.doc->>'category' = ${arg(q.category)}`);
+      if (q.sensitive) where.push(`jsonb_array_length(coalesce(l.doc->'sensitive', '[]'::jsonb)) > 0`);
+      if (q.person) {
+        const p = arg(q.person);
+        where.push(`(exists (select 1 from audit.subjects s where s.company = l.company and s.stream = l.stream and s.seq = l.seq and s.employee_id = ${p}) or l.doc->>'onBehalfOf' = ${p} or l.doc->>'viewAs' = ${p} or (l.doc->'actor'->>'kind' = 'employee' and l.actor = ${p}))`);
+      }
+      if (q.subject) where.push(`exists (select 1 from audit.subjects s where s.company = l.company and s.stream = l.stream and s.seq = l.seq and s.kind = ${arg(q.subject.kind)} and s.id = ${arg(q.subject.id)})`);
+      const c = q.before ? parseCursor(q.before) : null;
+      if (c) where.push(`(l.at, l.stream, l.seq) < (${arg(c.at)}::timestamptz, ${arg(c.stream)}, ${arg(c.seq)})`);
+      const r = await pool.query<{ doc: AuditEvent }>(`select l.doc from audit.lines l where ${where.join(' and ')} order by l.at desc, l.stream desc, l.seq desc limit ${arg(q.limit + 1)}`, args);
+      return r.rows.map((x) => x.doc);
     },
     async seals(company, stream) {
       const r = await pool.query<{ day: string; last_seq: string; hash: string; signed_at: Date; signature: string | null }>("select to_char(day, 'YYYY-MM-DD') as day, last_seq, hash, signed_at, signature from audit.seals where company = $1 and stream = $2 order by day", [company, stream]);

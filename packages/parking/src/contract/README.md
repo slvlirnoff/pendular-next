@@ -787,3 +787,15 @@ changes, logged contacts, payroll closes (`source.app = 'import'`, as the seed r
 a few persona reads/exports and one refusal. Every line has `ctx.session = 'demo-history'`. The API
 imports it into an empty log only (`openApp({ auditHistory: true })`, set in server.ts; tests leave
 it off); the mock will use the same lines (A4).
+
+A4 landed (10 Dec): `auditQuery.ts` (pure): `auditQueryOf` (GET /api/audit's query), `auditMatches`/
+`auditFind` (newest first by server time, stream, line; cursor `before` = "<at>~<stream>~<seq>"),
+`auditView` (names now), `auditPageOf`, `auditPersonOf`, `auditHistoryOf` (no ctx),
+`canSeeHistory` (`HISTORY_KIND_AREAS`; a basic people scope reads no parking history; the auditor
+all), `auditExportProblem` (reason required, 400 `reasonRequired`), `auditExportOf`. `AuditStore.find`
+(memory: `auditFind`; Postgres: SQL on `audit.lines`/`audit.subjects`). Routes GET /api/audit,
+people/:id, history/:kind/:id, POST export are live (API and mock; the mock's log = the demo
+history chained in the browser, nothing live). The export's own access line carries the reason
+and the file (name, hash of the lines, rows, people). Desk: `#audit` (A20, menu Settings, auditor),
+person tab `#people/<id>/audit` (auditor), "Audit trail" folded at the bottom of request and grant
+pages (`components/AuditTrail.tsx`). Not yet: mandatory reasons in the other screens (Q11).

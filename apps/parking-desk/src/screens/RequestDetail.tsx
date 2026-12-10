@@ -1,4 +1,5 @@
 import { CrewOfPerson } from '../components/CrewCard.js';
+import { AuditTrail } from '../components/AuditTrail.js';
 import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { contactOf } from '@pareto/parking/contract';
 import { assignmentParts } from '../lib/spaces.js';
@@ -116,6 +117,7 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
           {cardOrder(reason0).map((c) => cards[c])}
         </div>
       </div>
+      <AuditTrail kind="request" id={r.id} />
     </>
   );
 }
