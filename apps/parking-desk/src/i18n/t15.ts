@@ -22,7 +22,7 @@ export const T15: Dicts = {
     'd.setup.err.name': 'Give the car park a name.',
     'd.setup.err.total': 'Total spaces must be a whole number, 0 or more.',
     'd.setup.err.spaces': '{pool}: spaces must be a whole number, 0 or more.',
-    'd.setup.err.over': 'The pools hold {sum} spaces, {over} more than the car park’s {total}. Lower a pool or raise the total.',
+    'd.setup.err.over': 'The pools have {sum} spaces, {over} more than the car park’s {total}. Lower a pool or raise the total.',
 
     'd.offers.savedRules': 'Saved rules ({n})',
     'd.offers.savedRulesHint': 'Rules saved from Insights (“Save as a rule”) land here. Add one to this offer’s eligibility, then save the offer.',
@@ -69,7 +69,7 @@ export const T15: Dicts = {
     'd.wi.askPtPct': 'PT subsidy at {n}%',
     'd.wi.askPtCap': 'PT subsidy capped at {chf}',
     'd.wi.if': 'With {levers}, over a year:',
-    'd.wi.permits': 'Permits held',
+    'd.wi.permits': 'Parking permits',
     'd.wi.permitsSame': 'no change',
     'd.wi.permitsFewer': '{n} fewer',
     'd.wi.permitsMore': '{n} more',

@@ -87,7 +87,7 @@ export const MESSAGE_WORDS: Dicts = {
     'c.msg.offerDays': 'An diesen Tagen: {days}',
     'c.msg.accept': 'Diesen Platz annehmen',
     'c.msg.decline': 'Ablehnen',
-    'c.msg.answer.accepted': 'Angenommen {date}: Der Platz ist erteilt.',
+    'c.msg.answer.accepted': 'Angenommen {date}: Der Platz ist bewilligt.',
     'c.msg.answer.declined': 'Abgelehnt {date}.',
     'c.msg.answer.none': 'Noch keine Antwort.',
     'c.msg.docSent': 'Dokument gesendet.',

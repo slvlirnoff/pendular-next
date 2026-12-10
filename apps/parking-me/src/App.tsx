@@ -5,7 +5,9 @@ import { CommuteScreen } from './screens/Commute.js';
 import { BenefitsScreen } from './screens/Benefits.js';
 import { TripsTab } from './screens/trips/Trips.js';
 import { MeScreen } from './screens/Me.js';
-import { canonical, ScreenPathProvider, TAB_IDS, type TabId } from './lib/nav.js';
+import { canonical, ScreenPathProvider, SIDE_GROUPS, sideOf, TAB_IDS, to, type SideId, type TabId } from './lib/nav.js';
+import { useWide } from './lib/layout.js';
+import { useWaiting, type Waiting } from './lib/waiting.js';
 import { TabIcon } from './lib/icons.js';
 import { useModules } from './lib/modules.js';
 
@@ -22,21 +24,61 @@ const SCREENS: Record<TabId | 'me', () => ReactNode> = {
   me: () => <MeScreen />,
 };
 
-/** Unread desk messages on my requests: the Benefits tab's badge. */
-function RequestsBadge() {
+/** The bottom tab's badge: what waits on me in that place (lib/waiting.ts). Today has none. */
+function TabBadge({ tab, w }: { tab: TabId; w: Waiting }) {
   const { t } = useI18n();
-  const res = useRoute('GET /api/me/requests', {});
-  const n = res.state === 'ok' ? res.data.reduce((a, r) => a + (r.unread ?? 0), 0) : 0;
-  return n ? <UnreadBadge n={n} label={t('m.msg.tabUnread', { n })} /> : null;
+  const n = tab === 'benefits' ? w.requests : tab === 'commute' ? w.carpool : tab === 'trips' ? w.claims : 0;
+  return n ? <UnreadBadge n={n} label={t('m.dk.waitingN', { n })} /> : null;
 }
 
-/** Done trips with a refund left to claim: the Work trips tab's badge. */
-function ClaimsBadge() {
+/**
+ * The computer's sidebar: 7 items in 3 groups, each with what waits on me there, and me at the
+ * bottom (the Me menu: something changed, survey, settings, language).
+ */
+function Sidebar({ path, w }: { path: string[]; w: Waiting }) {
   const { t } = useI18n();
   const mods = useModules();
-  const res = useRoute('GET /api/me/home', { query: { days: 2 } });
-  const n = mods.travelExpense && res.state === 'ok' ? (res.data.tripsToClaim ?? 0) : 0;
-  return n ? <UnreadBadge n={n} label={t('m.cl.home', { n })} /> : null;
+  const on = sideOf(path);
+  const me = useRoute('GET /api/me', {});
+  const company = useRoute('GET /api/company', {});
+  const e = me.state === 'ok' && me.data.kind === 'employee' ? me.data.employee : null;
+  const site = e && company.state === 'ok' ? company.data.sites.find((s) => s.id === e.siteId)?.name : undefined;
+  const initials = e ? `${e.firstName?.[0] ?? ''}${e.lastName?.[0] ?? ''}`.toUpperCase() : '·';
+  const item: Record<SideId, { href: string; badge: number; icon: Parameters<typeof TabIcon>[0]['tab'] }> = {
+    today: { href: to.today(), badge: 0, icon: 'today' },
+    ask: { href: to.offers(), badge: 0, icon: 'ask' },
+    mine: { href: to.myBenefits(), badge: w.requests, icon: 'mine' },
+    commute: { href: to.commute(), badge: 0, icon: 'commute' },
+    carpool: { href: to.carpool(), badge: w.carpool, icon: 'carpool' },
+    trips: { href: to.trips(), badge: w.claims, icon: 'trips' },
+    messages: { href: to.messages(), badge: w.messages, icon: 'messages' },
+  };
+  const shown = (id: SideId) => id !== 'carpool' || mods.carpool;
+  return (
+    <nav className="me-side" aria-label="Pendular">
+      <a className="me-side-logo" href={to.today()}>
+        <Wordmark size={18} />
+      </a>
+      {SIDE_GROUPS.map((g, i) => (
+        <div key={i} className="me-side-group">
+          {g.filter(shown).map((id) => (
+            <a key={id} href={item[id].href} aria-current={on === id ? 'page' : undefined} title={t(`m.dk.side.${id}`)} data-testid={`side-${id}`}>
+              <TabIcon tab={item[id].icon} />
+              <span className="me-side-l">{t(`m.dk.side.${id}`)}</span>
+              {item[id].badge ? <UnreadBadge n={item[id].badge} label={t('m.dk.waitingN', { n: item[id].badge })} /> : null}
+            </a>
+          ))}
+        </div>
+      ))}
+      <a className="me-side-me" href={to.me()} aria-current={path[0] === 'me' && path[1] !== 'messages' ? 'page' : undefined} title={t('m.me.title')} data-testid="me-button">
+        <span className="me-mebtn-i me-side-av">{initials}</span>
+        <span className="me-side-who">
+          <b>{e ? `${e.firstName} ${e.lastName}` : t('m.me.title')}</b>
+          {site ? <span className="pd-k">{site}</span> : null}
+        </span>
+      </a>
+    </nav>
+  );
 }
 
 /** The round Me button: my initials, and a badge when the desk wrote outside any request. */
@@ -72,6 +114,20 @@ export function App() {
     if (location.hash && location.hash.split('?')[0] !== target) history.replaceState(null, '', `${location.pathname}${location.search}${target}`);
   }, [target]);
   const first = path[0] as TabId | 'me';
+  const wide = useWide();
+  const w = useWaiting();
+  const screen = <ScreenPathProvider path={path}>{(SCREENS[first] ?? SCREENS.today)()}</ScreenPathProvider>;
+  if (wide)
+    return (
+      <div className="me me-wide">
+        <Sidebar path={path} w={w} />
+        <div className="me-wide-col">
+          <MockBanner />
+          <DeskBanner />
+          <main className="me-main">{screen}</main>
+        </div>
+      </div>
+    );
   return (
     <div className="me">
       <MockBanner />
@@ -80,16 +136,14 @@ export function App() {
         <Wordmark size={17} />
         <MeButton on={first === 'me'} />
       </div>
-      <main className="me-main">
-        <ScreenPathProvider path={path}>{(SCREENS[first] ?? SCREENS.today)()}</ScreenPathProvider>
-      </main>
+      <main className="me-main">{screen}</main>
       <nav className="me-tabs" aria-label="Pendular">
         {TAB_IDS.map((tab) => (
           <a key={tab} href={href(tab)} aria-current={tab === first ? 'page' : undefined}>
             <TabIcon tab={tab} />
             <span className="me-tab-l">
               {t(`m.tab.${tab}`)}
-              {tab === 'benefits' ? <RequestsBadge /> : tab === 'trips' ? <ClaimsBadge /> : null}
+              <TabBadge tab={tab} w={w} />
             </span>
           </a>
         ))}

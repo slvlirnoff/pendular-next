@@ -42,7 +42,7 @@ describe('parking API: shell and contract', () => {
   });
 
   it('answers every GET route without a server error', async () => {
-    const params: Record<string, string> = { id: MARCO_CHECK, siteId: 'lausanne-hq', employeeId: 'E-0001', month: '2026-12', year: '2026' };
+    const params: Record<string, string> = { kind: 'person', id: MARCO_CHECK, siteId: 'lausanne-hq', employeeId: 'E-0001', month: '2026-12', year: '2026' };
     const query: Record<string, string> = {
       'GET /api/employees/:id/trips': '?date=2026-12-09',
       'GET /api/occupancy': '?carParkId=lhq-garage&from=2026-12-07&to=2026-12-11',
@@ -52,7 +52,7 @@ describe('parking API: shell and contract', () => {
       'GET /api/rounds/:id/compare': '?with=previous',
       'GET /api/desk/people/:id/check': '?offerId=temporary-medical&from=2026-12-14&to=2027-01-22',
     };
-    const ids: Record<string, string> = { 'GET /api/rounds/:id': 'round-yearly-2027-lhq', 'GET /api/rounds/:id/prepublish': 'round-yearly-2027-lhq', 'GET /api/rounds/:id/compare': 'round-yearly-2027-lhq', 'GET /api/offers/:id': 'yearly-permit-lhq', 'GET /api/employees/:id': 'E-0001', 'GET /api/employees/:id/trips': 'E-0001', 'GET /api/employees/:id/pareto': 'E-0001', 'GET /api/desk/people/:id': 'E-0001', 'GET /api/desk/people/:id/history': 'E-0001', 'GET /api/desk/people/:id/app': 'E-0001', 'GET /api/desk/people/:id/check': 'E-0001', 'GET /api/desk/people/:id/statement': 'E-0001', 'GET /api/desk/people/:id/thread': 'E-0001', 'GET /api/rounds/:id/campaign': 'round-yearly-2027-lhq', 'GET /api/grants/:id': 'G-00001', 'GET /api/me/trips/:id': 'BT-00442', 'GET /api/me/trips/:id/fleet': 'BT-00442', 'GET /api/me/fleet-bookings/:id': 'FB-00442', 'GET /api/fleet/bookings/:id': 'FB-00442', 'GET /api/fleet/vehicles/:id': 'FV-02' };
+    const ids: Record<string, string> = { 'GET /api/rounds/:id': 'round-yearly-2027-lhq', 'GET /api/rounds/:id/prepublish': 'round-yearly-2027-lhq', 'GET /api/rounds/:id/compare': 'round-yearly-2027-lhq', 'GET /api/offers/:id': 'yearly-permit-lhq', 'GET /api/employees/:id': 'E-0001', 'GET /api/employees/:id/trips': 'E-0001', 'GET /api/employees/:id/pareto': 'E-0001', 'GET /api/desk/people/:id': 'E-0001', 'GET /api/desk/people/:id/history': 'E-0001', 'GET /api/desk/people/:id/app': 'E-0001', 'GET /api/desk/people/:id/check': 'E-0001', 'GET /api/desk/people/:id/statement': 'E-0001', 'GET /api/desk/people/:id/thread': 'E-0001', 'GET /api/desk/notes/:kind/:id': 'E-0001', 'GET /api/desk/people/:id/notes': 'E-0001', 'GET /api/rounds/:id/campaign': 'round-yearly-2027-lhq', 'GET /api/grants/:id': 'G-00001', 'GET /api/me/trips/:id': 'BT-00442', 'GET /api/me/trips/:id/fleet': 'BT-00442', 'GET /api/me/fleet-bookings/:id': 'FB-00442', 'GET /api/fleet/bookings/:id': 'FB-00442', 'GET /api/fleet/vehicles/:id': 'FV-02', 'GET /api/sites/:id/next-round': 'lausanne-hq' };
     for (const r of ROUTES.filter((x) => x.method === 'GET')) {
       const path = r.path.replace(/:([A-Za-z]+)/g, (_, k: string) => (k === 'id' && ids[r.key] ? ids[r.key]! : params[k]!)) + (query[r.key] ?? '');
       const res = await call('GET', path, r.path.startsWith('/api/me') ? 'E-0001' : DESK);

@@ -131,7 +131,7 @@ export function passengerGivesUp(employeeId: EmployeeId, from: IsoDate, to: IsoD
   return ctx.grants
     .filter((g) => g.employeeId === employeeId && g.crewRole !== 'passenger' && !(g.endedOn && g.endedOn < g.from) && (g.endedOn ?? g.to) >= from && g.from <= to)
     .filter((g) => isPermit(g) || barred.has(g.offerId))
-    .map((g) => ({ ...g, endedOn: addDays(from, -1) }));
+    .map((g) => ({ ...g, endedOn: addDays(from, -1), endReason: 'switched' as const }));
 }
 
 /** A passenger's grant: no space, no price; it ends with the driver's permit. */
@@ -295,7 +295,9 @@ export function matchesOf(me: Employee, w: MatchWorld): CarpoolMatch[] {
   const mine = crewOf(w.crews, me.id);
   return fits(me, w).map((f) => {
     const inMine = mine?.me === 'driver' ? mine.crew.passengers.find((p) => p.employeeId === f.other.id) : mine && mine.crew.driverId === f.other.id ? { state: 'confirmed' as const } : undefined;
-    const state = inMine?.state === 'confirmed' ? 'inCrew' : inMine?.state === 'invited' ? 'invited' : undefined;
+    // A driver I asked for a ride (10 Dec, "Ask to ride"), waiting for their answer.
+    const asked = !mine && f.role === 'driver' && w.crews.some((c) => isLiveCrew(c) && c.driverId === f.other.id && c.passengers.some((p) => p.employeeId === me.id && p.state === 'asked'));
+    const state = inMine?.state === 'confirmed' ? 'inCrew' : inMine?.state === 'invited' ? 'invited' : asked ? 'asked' : undefined;
     const good = f.detourMin <= f.limit / 2 && f.arriveGapMin === 0 && f.departGapMin === 0;
     return {
       matchId: matchIdOf(me.id, f.other.id),
@@ -328,7 +330,7 @@ export function matchTarget(me: Employee, matchId: string, w: MatchWorld): { emp
 export function myCrewView(crew: CarpoolCrew, me: EmployeeId, args: { employee(id: EmployeeId): Employee | undefined; today: IsoDate; driverPriceChf?: number; config: CarpoolConfig }): MyCrew {
   const role: 'driver' | 'passenger' = crew.driverId === me ? 'driver' : 'passenger';
   const driver = args.employee(crew.driverId);
-  const shown = crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited' || (role === 'passenger' && p.employeeId === me));
+  const shown = crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited' || (role === 'driver' && p.state === 'asked') || (role === 'passenger' && p.employeeId === me));
   const status = crewStatusOn(crew, args.today);
   return {
     crew: {
@@ -389,7 +391,7 @@ export function leaveCrew(crew: CarpoolCrew, passengerId: EmployeeId, state: 'le
   const passengers = crew.passengers.map((p) => {
     if (p.employeeId !== passengerId || (p.state !== 'confirmed' && p.state !== 'invited')) return p;
     const g = p.grantId ? grants.find((x) => x.id === p.grantId) : undefined;
-    if (g && !(g.endedOn && g.endedOn <= lastDay)) changed.push({ ...g, endedOn: lastDay < g.from ? addDays(g.from, -1) : lastDay });
+    if (g && !(g.endedOn && g.endedOn <= lastDay)) changed.push({ ...g, endedOn: lastDay < g.from ? addDays(g.from, -1) : lastDay, endReason: state === 'removed' ? 'withdrawn' : 'returned' });
     const answered = p.state === 'invited' ? { answeredAt: now } : {};
     return { ...p, ...answered, state, ...(p.state === 'confirmed' ? { leftOn: lastDay } : {}) };
   });
@@ -428,7 +430,7 @@ export function settleCrew(crew: CarpoolCrew, today: IsoDate, ctx: Pick<ProcessC
   if (crew.status === 'grace' && crew.graceUntil && today > crew.graceUntil && end > crew.graceUntil) {
     const std = standardOfferFor(ctx.offers, driver.carParkId);
     const price = std ? priceFor(std, driver.carParkId) : undefined;
-    out.push({ ...driver, endedOn: crew.graceUntil });
+    out.push({ ...driver, endedOn: crew.graceUntil, endReason: 'switched', replacedBy: `${driver.id}-std` });
     const { crewId: _c, crewRole: _r, crew: _m, priceChf: _p, ...base } = driver;
     out.push({ ...base, id: `${driver.id}-std`, kind: 'permit', offerId: std?.id ?? driver.offerId, from: addDays(crew.graceUntil, 1), to: end, ...(price !== undefined ? { priceChf: price } : {}) });
     return { crew: { ...crew, status: 'standardPrice' }, grants: out };
@@ -437,7 +439,7 @@ export function settleCrew(crew: CarpoolCrew, today: IsoDate, ctx: Pick<ProcessC
   if (driver.endedOn && driver.endedOn < today && !activeOn(driver, today)) {
     for (const p of aboard(crew)) {
       const g = p.grantId ? ctx.grants.find((x) => x.id === p.grantId) : undefined;
-      if (g && (g.endedOn ?? g.to) > driver.endedOn) out.push({ ...g, endedOn: driver.endedOn < g.from ? addDays(g.from, -1) : driver.endedOn });
+      if (g && (g.endedOn ?? g.to) > driver.endedOn) out.push({ ...g, endedOn: driver.endedOn < g.from ? addDays(g.from, -1) : driver.endedOn, endReason: 'crewEnded' });
     }
     return { crew: { ...crew, status: 'ended', endedOn: driver.endedOn }, grants: out };
   }

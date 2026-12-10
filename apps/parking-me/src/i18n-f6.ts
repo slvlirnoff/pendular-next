@@ -84,7 +84,7 @@ const en = {
   "m.tr.pickReason": "Pick a reason",
   "m.tr.reasonNote": "In a few words",
   "m.tr.reasonNote2": "Within the policy with a reason: no approval needed. The desk sees the reason.",
-  "m.tr.approvalNote": "The vehicle is held for you until the desk answers.",
+  "m.tr.approvalNote": 'The vehicle is kept for you until the desk answers.',
   "m.tr.charged": "Charged to {cc}",
   "m.tr.about": "about {chf}",
   "m.tr.book": "Book {vehicle}",

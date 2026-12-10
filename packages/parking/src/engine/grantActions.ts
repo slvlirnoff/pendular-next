@@ -56,6 +56,8 @@ export const grantLastDay = (g: Pick<Grant, 'to' | 'endedOn'>): IsoDate => g.end
 
 /** What the desk can still change on a grant (M4's actions). */
 export function grantActionsOf(g: Grant, today: IsoDate): GrantActionKind[] {
+  // Days, visitor and quota grants change through their days and their request, not these actions.
+  if (g.kind === 'days' || g.kind === 'visitor' || g.kind === 'quota') return [];
   const end = grantLastDay(g);
   if (end < today || end < g.from) return [];
   const out: GrantActionKind[] = [];
@@ -456,10 +458,11 @@ export function applyGrantAction(g: Grant, b: GrantActionBody, env: ActionEnv): 
         return { save: [next], grant: next, change: c, effects, sentence: say(c.text), ...(freed ? { freed } : {}) };
       }
       // Running: it ends the day before, a new grant runs from the date, with what is still to come.
-      const old = withChange({ ...g, endedOn: addDays(b.from, -1), suspensions: clip(g.suspensions, g.from, addDays(b.from, -1)) }, c);
-      if (!old.suspensions?.length) delete old.suspensions;
       const n = (g.changes ?? []).filter((x) => x.action === 'move').length + 1;
-      const fresh: Grant = withChange({ ...moved, id: `${g.id}-m${n}`, from: b.from, ...(g.endedOn ? { endedOn: g.endedOn } : {}), ...(g.changes ? { changes: g.changes } : {}) }, c);
+      const old = withChange({ ...g, endedOn: addDays(b.from, -1), endReason: 'moved', endedAt: now, replacedBy: `${g.id}-m${n}`, suspensions: clip(g.suspensions, g.from, addDays(b.from, -1)) }, c);
+      if (!old.suspensions?.length) delete old.suspensions;
+      const { replacedBy: _rb, ...carried } = moved;
+      const fresh: Grant = withChange({ ...carried, id: `${g.id}-m${n}`, from: b.from, ...(g.endedOn ? { endedOn: g.endedOn } : {}), ...(g.changes ? { changes: g.changes } : {}) }, c);
       const later = clip(g.suspensions, b.from, end);
       if (later.length) fresh.suspensions = later;
       else delete fresh.suspensions;
@@ -507,7 +510,7 @@ export function applyGrantAction(g: Grant, b: GrantActionBody, env: ActionEnv): 
           const xEnd = grantLastDay(x);
           if (xEnd <= b.lastDay) continue;
           const endedOn = b.lastDay < x.from ? addDays(x.from, -1) : b.lastDay;
-          const next = withChange({ ...x, endedOn, suspensions: clip(x.suspensions, x.from, endedOn) }, { ...c0, before: { endedOn: x.endedOn ?? null } });
+          const next = withChange({ ...x, endedOn, endReason: 'withdrawn', endedAt: now, suspensions: clip(x.suspensions, x.from, endedOn) }, { ...c0, before: { endedOn: x.endedOn ?? null } });
           if (!next.suspensions?.length) delete next.suspensions;
           save.push(next);
           main ??= next;
@@ -524,7 +527,7 @@ export function applyGrantAction(g: Grant, b: GrantActionBody, env: ActionEnv): 
       const c = change('end', addDays(b.lastDay, 1), ref('grant.change.end', { lastDay: b.lastDay, reason: b.reason.trim() }), { endedOn: g.endedOn ?? null }); // P7 grantsAsOf rewinds by `before`
       // Before it started: it never runs (the day before its start, as T5's endedOn rule).
       const endedOn = b.lastDay < g.from ? addDays(g.from, -1) : b.lastDay;
-      const next = withChange({ ...g, endedOn, suspensions: clip(g.suspensions, g.from, endedOn) }, c);
+      const next = withChange({ ...g, endedOn, endReason: 'withdrawn', endedAt: now, suspensions: clip(g.suspensions, g.from, endedOn) }, c);
       if (!next.suspensions?.length) delete next.suspensions;
       const effects: TextRef[] = [];
       const month = monthOf(endedOn);
@@ -599,7 +602,7 @@ export function conditionMessage(g: Grant, lang: Lang, today: IsoDate): string {
 
 /** The decide preview of one request (M4): what the person would read, and what follows. Nothing saved. */
 export function grantPreviewOf(requestId: string, g: Grant | undefined, t: GrantTerms | undefined, carParkName: string | undefined, offerName: Localized, today: IsoDate): GrantPreview {
-  if (!g) return { requestId, sentence: { fr: 'Accordé.', en: 'Granted.', de: 'Gewährt.', it: 'Concesso.' }, effects: [] };
+  if (!g) return { requestId, sentence: { fr: 'Accordé.', en: 'Granted.', de: 'Bewilligt.', it: 'Concesso.' }, effects: [] };
   return {
     requestId,
     sentence: termsSentence(g, carParkName, offerName, today),

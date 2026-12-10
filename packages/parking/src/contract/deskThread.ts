@@ -16,6 +16,7 @@
 import type { DeskThreadMessage, Employee, EmployeeId, Grant, IsoDate, IsoDateTime, Localized, Offer, ParkingRequest, Proof, Vehicle } from '../types.js';
 import { grantLastDay, plateOn } from '../engine/grantActions.js';
 import { addDays } from '../engine/dates.js';
+import { isPeriodGrant } from '../engine/grantModel.js';
 import type { DeskThread, DeskThreadBody, LifeEventOption, SuspensionBody } from './daily.js';
 import { DESK_AUTHOR, MAX_MESSAGE, type MessageSide } from './messages.js';
 import type { News } from './notify.js';
@@ -119,7 +120,7 @@ export function temporaryNeedOffers(offers: Offer[], e: Pick<Employee, 'siteId'>
 /** Grants a long leave can suspend: running or to come, not a carpool passenger's, without a suspension already asked. */
 export function suspendableGrants(grants: Grant[], requests: ParkingRequest[], employeeId: EmployeeId, today: IsoDate): Grant[] {
   const asked = new Set(requests.filter((r) => r.employeeId === employeeId && r.kind === 'suspension' && LIVE.has(r.status)).map((r) => r.suspension?.grantId));
-  return grants.filter((g) => g.employeeId === employeeId && g.crewRole !== 'passenger' && grantLastDay(g) >= today && grantLastDay(g) >= g.from && g.kind !== 'booking' && !asked.has(g.id));
+  return grants.filter((g) => g.employeeId === employeeId && g.crewRole !== 'passenger' && grantLastDay(g) >= today && grantLastDay(g) >= g.from && isPeriodGrant(g) && !asked.has(g.id));
 }
 
 /** "Something changed?": each life event and where it leads. */
@@ -134,7 +135,7 @@ export function lifeEventOptions(x: { employee: Employee; offers: Offer[]; grant
       : { kind: 'temporaryNeed', available: false, goesTo: 'offer', offerIds: [], why: { key: 'life.why.noTemporaryOffer', fallback: 'Your company has no offer for this: ask the desk' } },
     susp.length
       ? { kind: 'longLeave', available: true, goesTo: 'suspension', grantIds: susp.map((g) => g.id) }
-      : { kind: 'longLeave', available: false, goesTo: 'suspension', grantIds: [], why: { key: 'life.why.nothingToSuspend', fallback: 'You hold nothing to suspend' } },
+      : { kind: 'longLeave', available: false, goesTo: 'suspension', grantIds: [], why: { key: 'life.why.nothingToSuspend', fallback: 'No grant to suspend, or you already asked.' } },
     { kind: 'carpool', available: true, goesTo: 'carpool' },
   ];
 }
@@ -148,7 +149,7 @@ export function suspensionProblem(body: unknown, grant: Grant | undefined, emplo
   if (b.to < b.from) return 'The leave ends before it starts';
   if (b.from < today) return 'The leave starts today or later';
   if (b.from > grantLastDay(grant)) return 'The leave starts after the grant ends';
-  if (grant.crewRole === 'passenger') return 'A carpool passenger holds no space to suspend';
+  if (grant.crewRole === 'passenger') return 'A carpool passenger has no space to suspend';
   const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
   if (!reason) return 'Say why (the desk reads it)';
   if (reason.length > 500) return 'At most 500 characters';

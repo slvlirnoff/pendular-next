@@ -36,3 +36,20 @@ export const toMin = (hhmm: string): number => {
 
 /** "Fri 11 Dec" from "2026-12-11" (dashboard strip). */
 export const fmtDay = (d: string, lang: Lang): string => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString(LOCALE[lang], { weekday: 'short', day: 'numeric', month: 'short' });
+
+/** 'today' | 'tomorrow' | 'yesterday' for an ISO date-time against the demo clock, at the site's time; null otherwise. */
+export function relDay(iso: string, today: string = formatToday()): 'today' | 'tomorrow' | 'yesterday' | null {
+  const d = new Date(iso).toLocaleDateString('en-CA', { timeZone: TZ });
+  const day = (s: string) => Math.round(Date.parse(`${s.slice(0, 10)}T12:00:00Z`) / 86_400_000);
+  const n = day(d) - day(today);
+  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : null;
+}
+
+/** When a round runs, never mixed up with the day it is for: "today at 15:00", "tomorrow at 15:00" or "Wed 9 Dec at 15:00". */
+export function fmtWhen(iso: string, lang: Lang, t: (k: string, v?: Record<string, string | number>) => string, today?: string): string {
+  const rel = relDay(iso, today);
+  const time = fmtTime(iso, lang);
+  if (rel) return t(`d.when.${rel}`, { time });
+  const d = new Date(iso).toLocaleDateString('en-CA', { timeZone: TZ });
+  return t('d.when.on', { day: fmtDay(d, lang), time });
+}

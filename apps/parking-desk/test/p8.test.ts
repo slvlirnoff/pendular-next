@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { ROLE_ACCESS, type ReceptionRow } from '@pareto/parking/contract';
 import { canSeePath } from '../src/lib/roles.js';
-import { menuFor, flatMenu } from '../src/lib/menu.js';
+import { menuFor, flatMenu, groupOf } from '../src/lib/menu.js';
 import { filterRows } from '../src/screens/Reception.js';
 
 describe('menu per role', () => {
@@ -29,6 +29,12 @@ describe('menu per role', () => {
     // HR and the mobility manager land on it too; finance, the viewer and reception do not.
     expect(flatMenu(menuFor(ROLE_ACCESS.hr.see, 'hr'))[0]?.path).toBe('inbox');
     expect(flatMenu(menuFor(ROLE_ACCESS.finance.see, 'finance'))[0]?.path).not.toBe('inbox');
+  });
+  it('offers and car parks sit under Settings (Cyprien 10 Dec)', () => {
+    expect(groupOf('offers')).toBe('settings');
+    expect(groupOf('setup')).toBe('settings');
+    const settings = menuFor(ROLE_ACCESS.mobilityManager.see, 'mobilityManager').groups.find((g) => g.id === 'settings');
+    expect(settings?.items.map((i) => i.path)).toEqual(['onboarding', 'offers', 'setup', 'users']);
   });
   it('the viewer reads the four reports and nothing else (Q4)', () => {
     for (const p of ['insights', 'climate', 'finance', 'fleet-report']) expect(sees('viewer', p), p).toBe(true);

@@ -20,7 +20,7 @@ describe('desk words built from data', () => {
       'd.quality': ['exact', 'street', 'locality', 'failed'],
       'd.qualityLong': ['exact', 'street', 'locality', 'failed'],
       'd.segment': ['goodPt', 'cycling', 'noAlternative'],
-      'd.grant': ['permit', 'booking', 'subsidy', 'budget', 'carpoolPermit'],
+      'd.grant': ['permit', 'subsidy', 'budget', 'carpoolPermit', 'days', 'visitor', 'quota'],
       'd.role': ['mobilityManager', 'hr', 'finance'],
       'd.wd': ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
       'd.doc': ['disabilityCard', 'ptReceipt', 'bikeInvoice', 'shiftSchedule', 'other'],

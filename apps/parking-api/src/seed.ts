@@ -13,10 +13,10 @@
  */
 import type { RuleSubject } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
-import type { AddressChangeRequest, Booking, CarpoolCrew, Employee, Grant, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
+import type { AddressChangeRequest, Booking, CarpoolCrew, Employee, Grant, Offer, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
 import { COLLECTIONS, type Snapshot } from './state.js';
 import { L, addDays, at, clone, days, isWorkingDay, nextWorkingDay, previousWorkingDay, rng, setTimeZone } from './util.js';
-import { companyConfigOf, offerOfType, offersWithConfig, workCalendar } from '@pareto/parking';
+import { companyConfigOf, offerOfType, offersWithConfig, settleAll, workCalendar } from '@pareto/parking';
 import { evaluate, placementSentence, rankInTier } from '@pareto/parking';
 import { withSampleFile } from '@pareto/parking/proofs';
 import { affectedOf } from '@pareto/parking/contract';
@@ -87,7 +87,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
       id: `round-yearly-${year}-${SITE_TAG[siteId] ?? siteId}`,
       kind: 'yearly',
       offerId: offer.id,
-      name: L(`Yearly permits ${year}, ${siteName}`, `Macarons annuels ${year}, ${siteName}`, `Jahresbewilligungen ${year}, ${siteName}`, `Permessi annuali ${year}, ${siteName}`),
+      name: L(`Yearly permits ${year}, ${siteName}`, `Abonnements annuels ${year}, ${siteName}`, `Jahresbewilligungen ${year}, ${siteName}`, `Permessi annuali ${year}, ${siteName}`),
       carParkIds: offer.carParkIds,
       siteId,
       opensAt: at(`${year - 1}-10-01`, '00:00'),
@@ -95,7 +95,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
       runsAt: at(`${year - 1}-11-15`, '06:00'),
       covers: { from: `${year}-01-01`, to: `${year}-12-31` },
       status: 'published',
-      policy: { ...clone(policyNext), id: `${policyNext.id.replace(/2027/, String(year))}`, name: L(`Tiers ${year}, ${siteName}`, `Paliers ${year}, ${siteName}`, `Stufen ${year}, ${siteName}`, `Livelli ${year}, ${siteName}`), lotterySeed: year },
+      policy: { ...clone(policyNext), id: `${policyNext.id}-${year}`, name: L(`Tiers ${year}, ${siteName}`, `Paliers ${year}, ${siteName}`, `Stufen ${year}, ${siteName}`, `Livelli ${year}, ${siteName}`), lotterySeed: year },
       capacity: permits.length,
       overrides: [],
       publishedAt: at(`${year - 1}-11-16`, '09:00'),
@@ -359,6 +359,11 @@ export function buildSeed(fx: Fixtures): Snapshot {
     r.proofs = r.proofs.map((p) => withSampleFile(p, sampleFileUrl));
     if (r.appeal) r.appeal = { ...r.appeal, proofs: r.appeal.proofs.map((p) => withSampleFile(p, sampleFileUrl)) };
   }
+  // Grant model: every granted request has its grant (days, visitor, quota) and lists it.
+  const settled = settleAll({ requests, offers: coll.offers as Offer[], grants, bookings, now: snapshot.meta.now });
+  replaceById(requests, settled.requests);
+  replaceById(grants, settled.grants);
+  replaceById(bookings, settled.bookings);
   return snapshot;
 }
 
@@ -395,4 +400,16 @@ function seedAddressChanges(employees: Employee[], requests: ParkingRequest[], g
       affects: affectedOf(requests.filter((r) => r.employeeId === ines.id), grants.filter((g) => g.employeeId === ines.id), today),
     },
   ];
+}
+
+/** Puts each changed document in place of the one with its id (or at the end). */
+function replaceById<T extends { id: string }>(xs: T[], changed: T[]): void {
+  const at = new Map(xs.map((x, i) => [x.id, i]));
+  for (const c of changed) {
+    const i = at.get(c.id);
+    if (i === undefined) {
+      at.set(c.id, xs.length);
+      xs.push(c);
+    } else xs[i] = c;
+  }
 }

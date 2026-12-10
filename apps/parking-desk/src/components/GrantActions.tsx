@@ -14,6 +14,7 @@ import { useAction, useCompany, useReadOnly, useRoWhy } from '../lib/data.js';
 import { DocSelect } from '../screens/Inbox.js';
 import type { DocumentKind } from '@pareto/parking';
 import { fmtDate } from '../lib/format.js';
+import { DeskNote } from './DeskNote.js';
 
 /** Actions with a form (conditionMet is one click; terms edits until, review and condition, P9). */
 const SHOWN: GrantActionKind[] = ['changeVehicle', 'move', 'suspend', 'resume', 'end', 'terms', 'review', 'conditionMet'];
@@ -69,6 +70,7 @@ function GrantCard({ g, actions, offerName, firstName }: { g: Grant; actions: Gr
         ))}
       </span>
       {open ? <ActionForm key={open} g={g} action={open} today={today} firstName={firstName} onDone={() => setOpen(null)} /> : null}
+      <DeskNote kind="grant" id={g.id} name={firstName} compact />
     </div>
   );
 }

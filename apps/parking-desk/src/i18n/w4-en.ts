@@ -27,7 +27,7 @@ export const EN: Dict = {
   // A2
   'd.request.asked': 'asked {date}', 'd.request.appealSent': 'appeal sent {date}', 'd.request.inRound': 'round: {round}', 'd.request.due': 'due {date}',
   'd.request.employee': 'Employee', 'd.request.dept': 'Department', 'd.request.contract': 'Contract', 'd.request.contractVal': '{pct}%, since {year}, grade {grade}',
-  'd.request.pattern': 'Work pattern', 'd.request.home': 'Home', 'd.request.holds': 'Active', 'd.request.until': 'until {date}', 'd.request.nothing': 'nothing',
+  'd.request.pattern': 'Work pattern', 'd.request.home': 'Home', 'd.request.holds': 'Grants', 'd.request.until': 'until {date}', 'd.request.nothing': 'nothing',
   'd.request.plate': 'Plate', 'd.request.carPark': 'Car park asked', 'd.request.period': 'Period', 'd.request.days': 'Days',
   'd.request.declared': 'Declared and proofs', 'd.request.reducedMobility': 'Reduced mobility', 'd.request.dependants': 'Dependants', 'd.request.businessCar': 'Needs the car for work',
   'd.request.notConfirmed': 'not confirmed', 'd.request.proofOk': 'checked', 'd.request.proofBad': 'not valid', 'd.request.proofToCheck': 'to check',
@@ -84,7 +84,7 @@ export const EN: Dict = {
   'd.pool.motorbike': 'Motorbike', 'd.pool.bike': 'Bike', 'd.pool.reserve': 'Reserve', 'd.pool.fleet': 'Pool vehicles',
 
   // Rules builder
-  'd.rules.all': 'All must hold', 'd.rules.none': 'No rule: everyone is eligible.', 'd.rules.passTitle': 'Employees who pass this rule', 'd.rules.declared': 'declared', 'd.rules.pass': '{n} pass',
+  'd.rules.all': 'All must be met', 'd.rules.none': 'No rule: everyone is eligible.', 'd.rules.passTitle': 'Employees who pass this rule', 'd.rules.declared': 'declared', 'd.rules.pass': '{n} pass',
   'd.rules.remove': 'Remove', 'd.rules.add': 'Add rule', 'd.rules.addAny': 'Add “one of” group', 'd.rules.oneOf': 'One of these:', 'd.rules.or': 'or', 'd.rules.addOr': '+ or…',
   'd.rules.pickValue': 'Pick a value', 'd.rules.field': 'Field', 'd.rules.op': 'Test', 'd.rules.value': 'Value', 'd.rules.from': 'From', 'd.rules.to': 'To',
 
@@ -99,7 +99,7 @@ export const EN: Dict = {
   // A5
 'd.offers.new': 'New offer', 'd.offers.inactive': 'off', 'd.offers.active': 'Open to employees',
   'd.offers.type': 'Kind', 'd.offers.process': 'Allocation process', 'd.offers.sites': 'Sites', 'd.offers.carParks': 'Car parks', 'd.offers.noParks': 'No car park at these sites', 'd.offers.oneSite': 'One yearly round per site: one offer per site',
-  'd.offers.eligibility': 'Eligibility, all must hold', 'd.offers.count': '{n, plural, one {# employee} other {# employees}} · {e} eligible', 'd.offers.savedRule': 'Add a saved rule', 'd.offers.pickRule': 'Pick a saved rule…',
+  'd.offers.eligibility': 'Eligibility, all must be met', 'd.offers.count': '{n, plural, one {# employee} other {# employees}} · {e} eligible', 'd.offers.savedRule': 'Add a saved rule', 'd.offers.pickRule': 'Pick a saved rule…',
   'd.offers.declared': 'The form asks for', 'd.offers.documents': 'Documents to upload', 'd.offers.priceCal': 'Price and calendar', 'd.offers.period': 'Period',
   'd.offers.opens': 'Requests open', 'd.offers.closes': 'Requests close', 'd.offers.runs': 'Round runs', 'd.offers.runsAt': 'Daily round runs at', 'd.offers.quotaMonth': 'Days per month, at most', 'd.offers.quotaYear': 'Days per year, at most',
   'd.offers.exclusivity': 'Exclusivity', 'd.offers.noGroup': 'Not exclusive', 'd.offers.oneOf': 'Group {name}: one of {offers}.', 'd.offers.notSameMonth': 'Group {name}: not in the same month as {offers}.',
@@ -129,8 +129,8 @@ export const EN: Dict = {
   'd.employees.missing': 'Map these columns: {cols}', 'd.employees.check': 'Check only', 'd.employees.send': 'Upload and geocode',
   'd.employees.result': '{rows, plural, one {# row} other {# rows}} · {added} added · {updated} updated', 'd.employees.line': 'Line {n}',
   'd.employees.staff': 'Staff', 'd.employees.search': 'Name, id or town', 'd.employees.allSites': 'All sites', 'd.employees.allQuality': 'Any geocoding', 'd.employees.siteDept': 'Site, department',
-  'd.employees.ratio': 'PT/car', 'd.employees.holds': 'Holds', 'd.employees.pageOf': '{from}–{to} of {n}', 'd.employees.prev': 'Previous', 'd.employees.next': 'Next', 'd.employees.requests': 'Requests',
-  'd.grant.permit': 'permit', 'd.grant.booking': 'booking', 'd.grant.subsidy': 'subsidy', 'd.grant.budget': 'budget', 'd.grant.carpoolPermit': 'carpool',
+  'd.employees.ratio': 'PT/car', 'd.employees.holds': 'Grants', 'd.employees.pageOf': '{from}–{to} of {n}', 'd.employees.prev': 'Previous', 'd.employees.next': 'Next', 'd.employees.requests': 'Requests',
+  'd.grant.permit': 'parking permit', 'd.grant.days': 'parking days', 'd.grant.visitor': 'visitor', 'd.grant.quota': 'extra days', 'd.grant.subsidy': 'subsidy', 'd.grant.budget': 'budget', 'd.grant.carpoolPermit': 'carpool',
   'd.col.town': 'Town', 'd.col.id': 'Id', 'd.col.firstName': 'First name', 'd.col.lastName': 'Last name', 'd.col.email': 'E-mail', 'd.col.site': 'Site', 'd.col.department': 'Department',
   'd.col.costCentre': 'Cost centre', 'd.col.address': 'Address', 'd.col.postcode': 'Postcode', 'd.col.contractPct': 'Contract %', 'd.col.grade': 'Grade', 'd.col.hiredOn': 'Hired on', 'd.col.shift': 'Shift', 'd.col.ignore': 'Leave out',
   'd.addr.placeholder': 'Type an address, e.g. Rue de Bourg 27, Lausanne', 'd.addr.none': 'No Swiss address matches. Try the street and town.', 'd.addr.offline': 'Address search is not reachable. Drag the pin on the map instead.', 'd.addr.kind.postcode': 'postcode', 'd.addr.kind.town': 'municipality', 'd.addr.search': 'Find the address', 'd.addr.source': 'Addresses from the swisstopo register',

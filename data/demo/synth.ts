@@ -344,7 +344,7 @@ function companyFile(): CompanyFile {
       process: 'tieredRound',
       calendar: { period: 'calendarYear', opensOn: '2026-10-01', closesOn: '2026-10-31', runsOn: '2026-11-15' },
       declaredFields: ['hasPlate', 'dependants', 'reducedMobility'],
-      roundPolicyId: 'policy-yearly-2027',
+      roundPolicyId: 'policy-yearly-lhq',
     }),
     offer({
       id: 'yearly-permit-renens',
@@ -362,7 +362,7 @@ function companyFile(): CompanyFile {
       process: 'tieredRound',
       calendar: { period: 'calendarYear', opensOn: '2026-10-01', closesOn: '2026-10-31', runsOn: '2026-11-15' },
       declaredFields: ['hasPlate', 'dependants', 'reducedMobility'],
-      roundPolicyId: 'policy-yearly-2027-renens',
+      roundPolicyId: 'policy-yearly-renens',
     }),
     offer({
       id: 'monthly-permit',
@@ -396,11 +396,11 @@ function companyFile(): CompanyFile {
     offer({
       id: 'carpool',
       type: 'carpool',
-      name: { fr: 'Permis covoiturage', en: 'Carpool permit', de: 'Fahrgemeinschafts-Bewilligung', it: 'Permesso car pooling' },
+      name: { fr: 'Abonnement covoiturage', en: 'Carpool permit', de: 'Fahrgemeinschafts-Bewilligung', it: 'Permesso car pooling' },
       description: {
-        fr: 'Pour la personne qui conduit : une place au tarif covoiturage (la moitié du prix). Invitez des collègues ouverts au covoiturage sur votre trajet ; le permis est accordé dès qu’une personne confirme. Les passagers ne paient rien et gardent 6 jours occasionnels par mois.',
+        fr: 'Pour la personne qui conduit : une place au tarif covoiturage (la moitié du prix). Invitez des collègues ouverts au covoiturage sur votre trajet ; l’abonnement est accordé dès qu’une personne confirme. Les passagers ne paient rien et gardent 6 jours occasionnels par mois.',
         en: 'For the driver: a space at the carpool rate (half price). Invite colleagues open to carpooling along your way; the permit is granted as soon as one confirms. Passengers pay nothing and keep 6 occasional days a month.',
-        de: 'Für die fahrende Person: ein Platz zum Fahrgemeinschaftstarif (halber Preis). Laden Sie Kolleginnen und Kollegen auf Ihrem Weg ein; die Bewilligung wird erteilt, sobald eine Person bestätigt. Mitfahrende zahlen nichts und behalten 6 gelegentliche Tage pro Monat.',
+        de: 'Für die fahrende Person: ein Platz zum Fahrgemeinschaftstarif (halber Preis). Laden Sie Kolleginnen und Kollegen auf Ihrem Weg ein; bewilligt wird, sobald eine Person bestätigt. Mitfahrende zahlen nichts und behalten 6 gelegentliche Tage pro Monat.',
         it: 'Per chi guida: un posto alla tariffa car pooling (metà prezzo). Inviti colleghi aperti al car pooling sul suo tragitto; il permesso è concesso appena uno conferma. I passeggeri non pagano e mantengono 6 giorni occasionali al mese.',
       },
       // Only the Lausanne HQ garage has a carpool pool (sites, 10 Dec).
@@ -517,8 +517,8 @@ function companyFile(): CompanyFile {
   ];
 
   const policy: RoundPolicy = {
-    id: 'policy-yearly-2027',
-    name: { fr: 'Paliers 2027, Lausanne HQ', en: 'Tiers 2027, Lausanne HQ' },
+    id: 'policy-yearly-lhq',
+    name: { fr: 'Paliers annuels, Lausanne HQ', en: 'Yearly tiers, Lausanne HQ' },
     tiers: [
       {
         id: 't1-reduced',
@@ -615,8 +615,8 @@ function companyFile(): CompanyFile {
   const renensPool: Record<string, string> = { 'lhq-garage-yearly': 'renens-lot-yearly', 'lhq-garage-carpool': 'renens-lot-yearly' };
   const renensPolicy: RoundPolicy = {
     ...policy,
-    id: 'policy-yearly-2027-renens',
-    name: { fr: 'Paliers 2027, Renens', en: 'Tiers 2027, Renens' },
+    id: 'policy-yearly-renens',
+    name: { fr: 'Paliers annuels, Renens', en: 'Yearly tiers, Renens' },
     tiers: policy.tiers.map((t) => ({ ...t, poolIds: [...new Set(t.poolIds.map((id) => renensPool[id] ?? id))], ...(t.cap?.crews ? { cap: { crews: 5 } } : {}) })),
     lotterySeed: 2127,
   };

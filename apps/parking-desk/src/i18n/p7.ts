@@ -124,7 +124,7 @@ const fr: typeof en = {
   'd.pay.view.days': 'Jours',
   'd.pay.view.corrections': 'Corrections',
   'd.pay.view.year': 'Année {year}',
-  'd.pay.viewHint.fixed': 'Abonnements et subventions : arrivées, départs, droits nouveaux ou terminés, mois au prorata.',
+  'd.pay.viewHint.fixed': 'Abonnements et subventions : arrivées, départs, attributions nouvelles ou terminées, mois au prorata.',
   'd.pay.viewHint.days': 'Jours occasionnels et crédits pour places libérées : une quantité chaque mois.',
   'd.pay.viewHint.corrections': 'Versées ce mois pour un mois clôturé, décidées après sa clôture.',
   'd.pay.viewHint.year': 'Tel que versé : mois clôturés figés, mois ouverts en l’état. Pour le certificat de salaire.',

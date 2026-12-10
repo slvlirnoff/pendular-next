@@ -9,7 +9,7 @@ import { AddressChangeReview, addressLine } from '../components/AddressChanges.j
 import { ContactLinks } from '../components/ContactLinks.js';
 import { askedLine, bulkActions, dueState, needsReason, tr } from '../lib/task.js';
 import { refusalText } from '../lib/words.js';
-import { fmtDate, fmtDay, fmtTime } from '../lib/format.js';
+import { fmtDate, fmtDay, fmtWhen } from '../lib/format.js';
 import { LastContactCell, PersonName, WaitingList } from '../components/InboxM5.js';
 import { chipCounts, ofSite, TODO_CHIPS, type TodoChip, type TodoRow } from '../lib/todo.js';
 import { useTodo } from '../lib/useTodo.js';
@@ -376,14 +376,16 @@ function SiteStrip({ lines }: { lines: InboxSiteLine[] }) {
                   </td>
                   <td>
                     {s.daily ? (
-                      <a href={href('rounds', s.daily.roundId)}>
-                        {t('d.dash.daily', {
-                          day: fmtDay(s.daily.date, lang),
-                          time: fmtTime(s.daily.runsAt, lang),
-                          a: s.daily.requests,
-                          b: s.daily.spaces,
-                        })}
-                      </a>
+                      <>
+                        <a href={href('rounds', s.daily.roundId)}>
+                          {t('d.dash.daily', {
+                            day: fmtDay(s.daily.date, lang),
+                            a: s.daily.requests,
+                            b: s.daily.spaces,
+                          })}
+                        </a>
+                        <div className="pd-k">{t('d.dash.dailyRuns', { when: fmtWhen(s.daily.runsAt, lang, t) })}</div>
+                      </>
                     ) : (
                       <span className="pd-k">{t('d.dash.none')}</span>
                     )}

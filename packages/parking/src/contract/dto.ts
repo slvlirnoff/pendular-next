@@ -928,7 +928,11 @@ export interface MyOffer {
    */
   givesUp: { offerId: string; sentence: Localized; grantId?: string; offerName?: Localized; endsOn?: IsoDate }[];
   /** The request window is closed now; asking still works and means `whenClosed` (T4). */
-  window?: { open: boolean; opensOn?: IsoDate; closesOn?: IsoDate; whenClosed?: 'waitlistEnd' | 'nextRound' | 'refused' };
+  /**
+   * The request window. A yearly offer reads it from its site's round (`yearlyRoundNow`): `runsOn`
+   * is the run date and `period` the permit period a request goes to.
+   */
+  window?: { open: boolean; opensOn?: IsoDate; closesOn?: IsoDate; runsOn?: IsoDate; period?: { from: IsoDate; to: IsoDate }; whenClosed?: 'waitlistEnd' | 'nextRound' | 'refused' };
   /** The survey must be answered first (T12). */
   surveyRequired?: boolean;
   /** X0: the quota that applies this month (the offer's or its group's) and what happens over it. */
@@ -1201,8 +1205,8 @@ export interface CarpoolMatch {
   departGapMin: number;
   fit: 'good' | 'ok';
   daysInCommon: Weekday[];
-  /** Already invited by me, or in my crew. */
-  state?: 'invited' | 'inCrew';
+  /** Already invited by me, in my crew, or a driver I asked for a ride (waiting for their answer). */
+  state?: 'invited' | 'inCrew' | 'asked';
 }
 
 /** POST /api/me/carpool/crew/invite: a match, or a colleague's work email (only works if they opted in). */
@@ -1226,6 +1230,12 @@ export interface MyCrew {
   passengerPerks?: { occasionalDaysPerMonth: number };
   /** Seats left for invites (seats - confirmed - invited). */
   seatsLeft: number;
+}
+
+/** POST /api/me/carpool/crew/answer: the driver answers a colleague who asked to ride (`passengerDisplayName` from MyCrew). */
+export interface CrewAnswerBody {
+  passengerDisplayName: string;
+  answer: 'accepted' | 'declined';
 }
 
 /** POST /api/me/carpool/crew/leave: a passenger leaves, or the driver removes a passenger (`passengerDisplayName` from MyCrew). */
@@ -1315,22 +1325,44 @@ export interface BlankCompanyBody {
 export interface CreateRoundBody {
   kind: 'yearly';
   siteId: SiteId;
-  /** The tier policy (GET /api/round-policies) the round starts from. */
-  policyId: string;
+  /** The tier policy (GET /api/round-policies) the round starts from; absent = the offer's `roundPolicyId`. */
+  policyId?: string;
   /** The permit offer it decides; absent = the active yearly permit of the site. */
   offerId?: OfferId;
   name?: Localized;
-  /** The year granted. */
-  covers: { from: IsoDate; to: IsoDate };
-  opensAt: IsoDateTime;
-  closesAt: IsoDateTime;
-  runsAt: IsoDateTime;
+  /** The year granted; absent (with the dates) = the site's next period (`nextYearlyPeriod`, GET /api/sites/:id/next-round). */
+  covers?: { from: IsoDate; to: IsoDate };
+  opensAt?: IsoDateTime;
+  closesAt?: IsoDateTime;
+  runsAt?: IsoDateTime;
   /** Spaces handed out; absent = the yearly pools of the site's car parks. */
   capacity?: number;
   /** Car parks of the round; absent = every car park of the site with a yearly pool. */
   carParkIds?: CarParkId[];
   /** A slug, unused; absent = made from the site and year. */
   id?: string;
+}
+
+/**
+ * The yearly round a site would get next (10 Dec): after its last yearly round, or the next period
+ * from today; dates from the offer's calendar moved to that year (`nextYearlyPeriod`).
+ */
+export interface NextRoundView {
+  siteId: SiteId;
+  offerId: OfferId;
+  policyId?: string;
+  name: Localized;
+  /** "2028", "2027/28". */
+  label: string;
+  covers: { from: IsoDate; to: IsoDate };
+  opensAt: IsoDateTime;
+  closesAt: IsoDateTime;
+  runsAt: IsoDateTime;
+  /** The usual window was past: it opens today for three weeks. */
+  late: boolean;
+  /** The round it follows. */
+  after?: string;
+  capacity: number;
 }
 
 /** One onboarding step, in the order the wizard asks (T16). */

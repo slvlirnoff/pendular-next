@@ -51,7 +51,7 @@ const CHECK_FALLBACK: Record<InboxReason, string[]> = {
   spotCheck: ['The receipt is in the person’s name', 'Amount and period match the subsidy paid', 'The pass is valid now'],
   appeal: ['What the appeal says that the decision did not know', 'Proofs attached to the appeal', 'What upholding gives for this offer (under Uphold)'],
   addressFailed: ['Where the address really is', 'Move the pin, the commute is computed again'],
-  addressChange: ['Which rule the new address no longer meets', 'Keep it as it is, or refuse it (a permit held is withdrawn from today)'],
+  addressChange: ['Which rule the new address no longer meets', 'Keep it as it is, or refuse it (a parking permit is withdrawn from today)'],
   carpoolPartner: ['Partners who have not answered', 'Remind them; only they can confirm'],
   quota: ['Days over the monthly quota', 'Free spaces on each day'],
   tieAtCutOff: ['The tie-breakers of the tier', 'Spaces left at the cut-off'],
@@ -320,15 +320,15 @@ export function statusAfterRejectedAppeal(r: ParkingRequest, holds: boolean, rou
  * use the same words.
  */
 export const DECIDED = {
-  granted: { en: 'Granted by the mobility desk.', fr: 'Accordé par le bureau de la mobilité.', de: 'Vom Mobilitätsbüro erteilt.', it: 'Concesso dall’ufficio mobilità.' },
-  grantedProofOk: { en: 'Granted: your document is checked.', fr: 'Accordé : votre justificatif est vérifié.', de: 'Erteilt: Ihr Nachweis ist geprüft.', it: 'Concesso: il suo documento è verificato.' },
-  refused: { en: 'Not granted by the mobility desk.', fr: 'Pas accordé par le bureau de la mobilité.', de: 'Vom Mobilitätsbüro nicht erteilt.', it: 'Non concesso dall’ufficio mobilità.' },
+  granted: { en: 'Granted by the mobility desk.', fr: 'Accordé par le bureau de la mobilité.', de: 'Vom Mobilitätsbüro bewilligt.', it: 'Concesso dall’ufficio mobilità.' },
+  grantedProofOk: { en: 'Granted: your document is checked.', fr: 'Accordé : votre justificatif est vérifié.', de: 'Bewilligt: Ihr Nachweis ist geprüft.', it: 'Concesso: il suo documento è verificato.' },
+  refused: { en: 'Not granted by the mobility desk.', fr: 'Pas accordé par le bureau de la mobilité.', de: 'Vom Mobilitätsbüro nicht bewilligt.', it: 'Non concesso dall’ufficio mobilità.' },
   withdrawn: { en: 'Withdrawn by the mobility desk.', fr: 'Retiré par le bureau de la mobilité.', de: 'Vom Mobilitätsbüro zurückgezogen.', it: 'Ritirato dall’ufficio mobilità.' },
   /** Something held, taken back from a day (R2 picks the day: today or the desk's date, never before the request). The screens write the ISO date in the page's language. */
   withdrawnOn: (on: string): Localized => ({ en: `Withdrawn on ${on}.`, fr: `Retiré le ${on}.`, de: `Zurückgezogen am ${on}.`, it: `Ritirato il ${on}.` }),
-  overQuota: { en: 'Not granted: over your monthly quota.', fr: 'Pas accordé : au-delà de votre quota mensuel.', de: 'Nicht erteilt: über Ihrem Monatskontingent.', it: 'Non concesso: oltre la sua quota mensile.' },
+  overQuota: { en: 'Not granted: over your monthly quota.', fr: 'Pas accordé : au-delà de votre quota mensuel.', de: 'Nicht bewilligt: über Ihrem Monatskontingent.', it: 'Non concesso: oltre la sua quota mensile.' },
   waitlisted: { en: 'On the waitlist.', fr: 'En liste d’attente.', de: 'Auf der Warteliste.', it: 'In lista d’attesa.' },
-  grantedOnAppeal: { en: 'Granted on appeal.', fr: 'Accordé sur recours.', de: 'Auf Einsprache hin erteilt.', it: 'Concesso su ricorso.' },
+  grantedOnAppeal: { en: 'Granted on appeal.', fr: 'Accordé sur recours.', de: 'Auf Einsprache hin bewilligt.', it: 'Concesso su ricorso.' },
   appealTop: {
     en: 'Appeal upheld: no reserve space is free, you are first on the waitlist.',
     fr: 'Recours admis : aucune place de réserve libre, vous êtes premier·ère en liste d’attente.',
@@ -341,11 +341,11 @@ export const DECIDED = {
     de: 'Einsprache gutgeheissen: Sie sind zuoberst auf der Warteliste.',
     it: 'Ricorso accolto: è in cima alla lista d’attesa.',
   },
-  subsidyOnAppeal: { en: 'Appeal upheld: the subsidy is granted.', fr: 'Recours admis : la subvention est accordée.', de: 'Einsprache gutgeheissen: der Beitrag wird gewährt.', it: 'Ricorso accolto: il sussidio è concesso.' },
-  reserve: (carPark: string): Localized => ({ en: `Granted on appeal: a reserve space at ${carPark}.`, fr: `Accordé sur recours : une place de réserve à ${carPark}.`, de: `Auf Einsprache hin erteilt: ein Reserveplatz in ${carPark}.`, it: `Concesso su ricorso: un posto di riserva a ${carPark}.` }),
+  subsidyOnAppeal: { en: 'Appeal upheld: the subsidy is granted.', fr: 'Recours admis : la subvention est accordée.', de: 'Einsprache gutgeheissen: der Beitrag wird bewilligt.', it: 'Ricorso accolto: il sussidio è concesso.' },
+  reserve: (carPark: string): Localized => ({ en: `Granted on appeal: a reserve space at ${carPark}.`, fr: `Accordé sur recours : une place de réserve à ${carPark}.`, de: `Auf Einsprache hin bewilligt: ein Reserveplatz in ${carPark}.`, it: `Concesso su ricorso: un posto di riserva a ${carPark}.` }),
   /** R1: a quota request with some days allowed and some refused. */
-  daysSome: (allowed: string[], refused: string[]): Localized => ({ en: `Granted: ${dayList(allowed, 'en')}. Not granted: ${dayList(refused, 'en')}.`, fr: `Accordé : ${dayList(allowed, 'fr')}. Pas accordé : ${dayList(refused, 'fr')}.`, de: `Erteilt: ${dayList(allowed, 'de')}. Nicht erteilt: ${dayList(refused, 'de')}.`, it: `Concesso: ${dayList(allowed, 'it')}. Non concesso: ${dayList(refused, 'it')}.` }),
-  days: (dates: string[]): Localized => ({ en: `Granted: ${dayList(dates, 'en')}.`, fr: `Accordé : ${dayList(dates, 'fr')}.`, de: `Erteilt: ${dayList(dates, 'de')}.`, it: `Concesso: ${dayList(dates, 'it')}.` }),
+  daysSome: (allowed: string[], refused: string[]): Localized => ({ en: `Granted: ${dayList(allowed, 'en')}. Not granted: ${dayList(refused, 'en')}.`, fr: `Accordé : ${dayList(allowed, 'fr')}. Pas accordé : ${dayList(refused, 'fr')}.`, de: `Bewilligt: ${dayList(allowed, 'de')}. Nicht bewilligt: ${dayList(refused, 'de')}.`, it: `Concesso: ${dayList(allowed, 'it')}. Non concesso: ${dayList(refused, 'it')}.` }),
+  days: (dates: string[]): Localized => ({ en: `Granted: ${dayList(dates, 'en')}.`, fr: `Accordé : ${dayList(dates, 'fr')}.`, de: `Bewilligt: ${dayList(dates, 'de')}.`, it: `Concesso: ${dayList(dates, 'it')}.` }),
   /** The decision appealed against stands: its own sentence, else a plain one. */
   stands: (r: ParkingRequest): Localized => r.decision?.sentence ?? { en: 'The decision stands.', fr: 'La décision est maintenue.', de: 'Der Entscheid bleibt.', it: 'La decisione resta valida.' },
 } satisfies Record<string, Localized | ((...a: never[]) => Localized)>;

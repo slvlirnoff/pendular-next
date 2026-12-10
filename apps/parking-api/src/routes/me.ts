@@ -1,8 +1,8 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
 import { homeNews, plateKey } from '@pareto/parking/contract';
-import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
+import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, yearlyRoundNow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
 import type { BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
-import type { Localized, Booking, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
+import type { Localized, Booking, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, Round, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound, dateParam } from '../service.js';
 import { L, addDays, at, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay, previousWorkingDay } from '../util.js';
@@ -291,8 +291,8 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
   // A bike subsidy covers `everyYears` years from the invoice date, not the day it is asked (R2, A9-02).
   if (offer.type === 'bikeSubsidy') b = { ...b, period: engine.oneOffPeriod(offer, engine.invoiceOf(b.proofs ?? [])?.documentDate, svc.today()) };
   // One live request per offer and period: a 2026 waitlist place does not block asking for 2027.
-  const nextYear = Number(svc.today().slice(0, 4)) + 1;
-  const asked = b.period ?? (offer.process === 'tieredRound' && offer.calendar.period === 'calendarYear' ? { from: `${nextYear}-01-01`, to: `${nextYear}-12-31` } : null);
+  const yearRound = siteRound(svc, offer, e.siteId);
+  const asked = b.period ?? (offer.process === 'tieredRound' && offer.calendar.period === 'calendarYear' ? requestPeriod(offer, svc.today(), yearRound) : null);
   const sameTime = (r: ParkingRequest) => !asked || !r.period || (r.period.from <= asked.to && asked.from <= r.period.to);
   if (svc.requestsOf(e.id).some((r) => r.offerId === offer.id && (r.kind ?? 'offer') === 'offer' && isLive(r) && !r.dates?.length && sameTime(r))) conflict('alreadyAsked', 'You already have a request for this offer');
   let switchFrom: ParkingRequest['switchFrom'];
@@ -301,14 +301,14 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     const outside = (b.dates ?? []).filter((d) => !engine.employedOn(e, d));
     if (outside.length) conflict('notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
   } else if (e.employment && offer.type !== 'bikeSubsidy') {
-    const asked = b.period ?? requestPeriod(offer, svc.today());
+    const asked = b.period ?? requestPeriod(offer, svc.today(), yearRound);
     const cut = engine.clampToEmployment(asked, e);
     if (!cut) conflict('notEmployed', `Outside your contract dates (${e.employment.from ?? '…'} to ${e.employment.to ?? '…'})`);
     if (cut!.from !== asked.from || cut!.to !== asked.to) b = { ...b, period: cut! };
   }
   if (!engine.isDayOffer(offer)) {
     const today = svc.today();
-    const period = b.period ?? requestPeriod(offer, today);
+    const period = b.period ?? requestPeriod(offer, today, yearRound);
     // Already granted for that period (e.g. next year's permit): no second request.
     const overlaps = (x: { from: IsoDate; to: IsoDate }) => x.from <= period.to && x.to >= period.from;
     if (
@@ -351,9 +351,9 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
   // K2: the driver's carpool permit starts a crew; it is granted once one passenger confirms.
   if (offer.type === 'carpool') return carpool(svc).askPermit(e, r);
   if (offer.process === 'tieredRound') {
-    // The yearly round of the period asked, at the car park asked (the next calendar year by default).
-    const year = Number(svc.today().slice(0, 4)) + 1;
-    const period = b.period ?? { from: `${year}-01-01`, to: `${year}-12-31` };
+    // The yearly round of the period asked, at the car park asked (by default the period of the
+    // site's round whose window is open or last opened, else the next calendar year).
+    const period = b.period ?? requestPeriod(offer, svc.today(), yearRound);
     const carParkId = b.carParkId ?? engine.offerCarParksAt(offer, e.siteId, carParks)[0]!;
     // The yearly round of the person's site (one per site and year).
     const round = engine.yearlyRoundAt(svc.db.all('rounds'), offer.id, e.siteId, period.from, carParks);
@@ -462,7 +462,14 @@ function priceLine(o: Offer): ReturnType<typeof L> | undefined {
 }
 
 /** The period a request asks for by default (the screen may send another start for a switch). */
-function requestPeriod(o: Offer, today: IsoDate): { from: IsoDate; to: IsoDate } {
+/** 10 Dec: the yearly round a yearly offer's window and default period read at the person's site. */
+function siteRound(svc: Service, o: Offer, siteId: string): Round | undefined {
+  if (o.process !== 'tieredRound' || o.calendar.period === 'day' || o.calendar.period === 'month') return undefined;
+  return yearlyRoundNow(svc.db.all('rounds'), o.id, siteId, svc.db.all('carParks'), svc.now);
+}
+
+function requestPeriod(o: Offer, today: IsoDate, round?: Pick<Round, 'covers'>): { from: IsoDate; to: IsoDate } {
+  if (round) return { ...round.covers };
   const year = Number(today.slice(0, 4));
   if (o.calendar.period === 'calendarYear') return o.process === 'tieredRound' ? { from: `${year + 1}-01-01`, to: `${year + 1}-12-31` } : { from: firstOfMonth(nextMonth(today)), to: `${nextMonth(today).slice(0, 4)}-12-31` };
   if (o.calendar.period === 'month') return { from: firstOfMonth(nextMonth(today)), to: lastOfMonth(nextMonth(today)) };
@@ -581,7 +588,7 @@ export const meRoutes: Handlers = {
     const carpoolOffer = byType('carpool');
     const carpool = carpoolOffer?.price?.chf;
     const permit = held.find((g) => g.kind === 'permit');
-    if (car && carpool && permit?.priceChf && carpoolOffer) effects.push({ offerId: carpoolOffer.id, sentence: L(`Carpooling halves the permit: ${fmtChf(carpool)} a month instead of ${fmtChf(permit.priceChf)}, plus shared fuel.`, `Le covoiturage divise le macaron par deux : ${fmtChf(carpool)} par mois au lieu de ${fmtChf(permit.priceChf)}, et l’essence partagée.`, `Eine Fahrgemeinschaft halbiert die Bewilligung: ${fmtChf(carpool)} pro Monat statt ${fmtChf(permit.priceChf)}, dazu geteiltes Benzin.`, `Il car pooling dimezza il permesso: ${fmtChf(carpool)} al mese invece di ${fmtChf(permit.priceChf)}, più la benzina condivisa.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
+    if (car && carpool && permit?.priceChf && carpoolOffer) effects.push({ offerId: carpoolOffer.id, sentence: L(`Carpooling halves the permit: ${fmtChf(carpool)} a month instead of ${fmtChf(permit.priceChf)}, plus shared fuel.`, `Le covoiturage divise l’abonnement par deux : ${fmtChf(carpool)} par mois au lieu de ${fmtChf(permit.priceChf)}, et l’essence partagée.`, `Eine Fahrgemeinschaft halbiert die Bewilligung: ${fmtChf(carpool)} pro Monat statt ${fmtChf(permit.priceChf)}, dazu geteiltes Benzin.`, `Il car pooling dimezza il permesso: ${fmtChf(carpool)} al mese invece di ${fmtChf(permit.priceChf)}, più la benzina condivisa.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
     return {
       employee: { id: e.id, home: e.home, siteId: e.siteId, firstName: e.firstName, lastName: e.lastName },
       record: r,
@@ -616,7 +623,8 @@ export const meRoutes: Handlers = {
         // The motorbike day ticket: only with a motorbike declared.
         const ev = o.type === 'motorbike' && !engine.hasMotorbike(e) ? { ...rules, pass: false, needsCheck: [], failing: [...rules.failing, NO_MOTORBIKE] } : rules;
         const status = heldIds.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible';
-        const period = requestPeriod(o, today);
+        const yearRound = siteRound(svc, o, e.siteId);
+        const period = requestPeriod(o, today, yearRound);
         const switchable = canPickStart(o);
         // A switch can start tomorrow: what the person holds from then on may be given up.
         const span = switchable ? { from: earliest, to: period.to } : period;
@@ -629,7 +637,7 @@ export const meRoutes: Handlers = {
                 const endsOn = g ? addDays(switchable ? (g.from > earliest ? g.from : earliest) : period.from, -1) : undefined;
                 return { offerId: c.offerId, sentence: c.sentence, ...(g ? { grantId: g.id } : {}), ...(name ? { offerName: name } : {}), ...(endsOn ? { endsOn } : {}) };
               });
-        const window = windowOf(o, today);
+        const window = windowOf(o, today, yearRound);
         const price = priceLine(o);
         return {
           offer: o,
@@ -684,6 +692,8 @@ export const meRoutes: Handlers = {
   'GET /api/me/carpool/matches': ({ svc, who }) => carpool(svc).matches(svc.employeeOf(who)),
   'GET /api/me/carpool/crew': ({ svc, who }) => carpool(svc).myCrew(svc.employeeOf(who)),
   'POST /api/me/carpool/crew/invite': ({ svc, who, body }) => carpool(svc).invite(svc.employeeOf(who), body),
+  'POST /api/me/carpool/ask': ({ svc, who, body }) => carpool(svc).askRide(svc.employeeOf(who), body),
+  'POST /api/me/carpool/crew/answer': ({ svc, who, body }) => carpool(svc).answerAsk(svc.employeeOf(who), body),
   'POST /api/me/carpool/crew/leave': ({ svc, who, body }) => carpool(svc).leave(svc.employeeOf(who), body),
 
   'GET /api/me/calendar': ({ svc, who, query }) => {

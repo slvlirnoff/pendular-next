@@ -95,11 +95,11 @@ function bikeAgain(request: ParkingRequest, offer: Offer, ctx: ProcessContext): 
   const recent = ctx.grants.find((g) => g.employeeId === request.employeeId && g.offerId === offer.id && g.requestId !== request.id && !(g.endedOn && g.endedOn < g.from) && addYears(g.from, every) > from);
   if (!recent) return null;
   const again = addYears(recent.from, every);
-  const why = each((l) => `${NOT_ELIGIBLE[l]}: ${{ fr: `déjà accordé le ${recent.from}, à nouveau dès le ${again}`, en: `already granted on ${recent.from}, again from ${again}`, de: `bereits am ${recent.from} erteilt, wieder ab ${again}`, it: `già concesso il ${recent.from}, di nuovo dal ${again}` }[l]}.`);
+  const why = each((l) => `${NOT_ELIGIBLE[l]}: ${{ fr: `déjà accordé le ${recent.from}, à nouveau dès le ${again}`, en: `already granted on ${recent.from}, again from ${again}`, de: `bereits am ${recent.from} bewilligt, wieder ab ${again}`, it: `già concesso il ${recent.from}, di nuovo dal ${again}` }[l]}.`);
   return { request: decide(request, ctx.now, 'refused', why), grants: [], bookings: [] };
 }
 
-const GRANTED = L('Accordé', 'Granted', 'Erteilt', 'Concesso');
+const GRANTED = L('Accordé', 'Granted', 'Bewilligt', 'Concesso');
 
 function grantSentence(offer: Offer, extra: Record<Lang, string> | null): Localized {
   return each((l) => (extra ? `${GRANTED[l]}: ${extra[l]}.` : `${GRANTED[l]}: ${offer.name[l] ?? offer.name.fr}.`));
@@ -108,21 +108,21 @@ function grantSentence(offer: Offer, extra: Record<Lang, string> | null): Locali
 // --- Carpool (K2: driver-led crews) ------------------------------------------------------------
 
 const CREW_GRANTED: Record<Lang, (n: number, price: string | null) => string> = {
-  fr: (n, p) => `permis covoiturage avec ${n} passager·ère${n > 1 ? 's' : ''}${p ? `, ${p} par mois` : ''}`,
+  fr: (n, p) => `abonnement covoiturage avec ${n} passager·ère${n > 1 ? 's' : ''}${p ? `, ${p} par mois` : ''}`,
   en: (n, p) => `carpool permit with ${n} passenger${n > 1 ? 's' : ''}${p ? `, ${p} a month` : ''}`,
   de: (n, p) => `Fahrgemeinschafts-Bewilligung mit ${n} Mitfahrenden${p ? `, ${p} pro Monat` : ''}`,
   it: (n, p) => `permesso car pooling con ${n} passegger${n > 1 ? 'i' : 'o'}${p ? `, ${p} al mese` : ''}`,
 };
 const NO_CREW = L(
-  'Pas de covoiturage : demandez le permis depuis l’écran covoiturage et invitez un·e passager·ère.',
+  'Pas de covoiturage : demandez l’abonnement depuis l’écran covoiturage et invitez un·e passager·ère.',
   'No carpool: ask for the permit from the carpool screen and invite a passenger.',
   'Keine Fahrgemeinschaft: Beantragen Sie die Bewilligung im Fahrgemeinschafts-Bildschirm und laden Sie eine mitfahrende Person ein.',
   'Nessun car pooling: chieda il permesso dalla schermata car pooling e inviti un passeggero.',
 );
 const PASSENGER_WAIT = L(
-  'En attente d’un·e passager·ère : le permis est accordé dès qu’une personne confirme.',
+  'En attente d’un·e passager·ère : l’abonnement est accordé dès qu’une personne confirme.',
   'Waiting for a passenger: the permit is granted as soon as one confirms.',
-  'Wartet auf eine mitfahrende Person: Die Bewilligung wird erteilt, sobald eine bestätigt.',
+  'Wartet auf eine mitfahrende Person: Bewilligt wird, sobald eine bestätigt.',
   'In attesa di un passeggero: il permesso è concesso appena uno conferma.',
 );
 const FULL_CARPOOL = L(
@@ -480,7 +480,7 @@ export function runDeskReview(request: ParkingRequest, ctx: ProcessContext): Pro
 const CHECK_FIRST = {
   fr: (d: string) => `Le bureau mobilité vérifie votre justificatif d’ici au ${d}, puis accorde la demande.`,
   en: (d: string) => `The mobility desk checks your document by ${d}, then grants the request.`,
-  de: (d: string) => `Das Mobilitätsbüro prüft Ihren Beleg bis am ${d} und erteilt dann das Gesuch.`,
+  de: (d: string) => `Das Mobilitätsbüro prüft Ihren Beleg bis am ${d} und bewilligt dann das Gesuch.`,
   it: (d: string) => `L’ufficio mobilità verifica il documento entro il ${d}, poi concede la richiesta.`,
 };
 

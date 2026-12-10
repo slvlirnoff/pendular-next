@@ -416,7 +416,7 @@ export function payrollYear(year: number, inp: PayrollInputs): PayrollYearRow[] 
 // --- statement ----------------------------------------------------------------------------------
 
 const KIND_TEXT: Record<LedgerKind, Localized> = {
-  permitFee: { fr: 'Macaron de parking', en: 'Parking permit', de: 'Parkbewilligung', it: 'Permesso di parcheggio' },
+  permitFee: { fr: 'Abonnement de parking', en: 'Parking permit', de: 'Parkbewilligung', it: 'Permesso di parcheggio' },
   occasionalFee: { fr: 'Jours occasionnels', en: 'Occasional days', de: 'Gelegentliche Tage', it: 'Giorni occasionali' },
   releaseCredit: { fr: 'Crédit pour places libérées', en: 'Credit for released days', de: 'Gutschrift für freigegebene Tage', it: 'Credito per giorni liberati' },
   closureCredit: { fr: 'Compensation pour parking fermé', en: 'Credit for closed parking days', de: 'Gutschrift für geschlossene Parktage', it: 'Credito per giorni di parcheggio chiuso' },

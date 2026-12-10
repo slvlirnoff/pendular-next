@@ -6,6 +6,7 @@
 import type { CommuteMode, CommuteRecord } from '../fixtures.js';
 import { zonesOfRecord, type ZoneLookup } from '../paretoOptions.js';
 import { grantActionsOf, grantDateRanges } from '../engine/grantActions.js';
+import { isPeriodGrant } from '../engine/grantModel.js';
 import { priceOn } from '../offerVersions.js';
 import type {
   Booking,
@@ -89,7 +90,8 @@ export function platesOf(e: Employee): string[] {
 /** Grants the person holds today, permits first. */
 export function holdsOn(src: PersonSource, id: EmployeeId, on: IsoDate): Grant[] {
   const order = (g: Grant) => (PERMIT_KINDS.has(g.kind) ? 0 : 1);
-  return src.grants.filter((g) => g.employeeId === id && runsOn(g, on)).sort((a, b) => order(a) - order(b));
+  // Days, visitor days and extra quota show as the month's days, not as a held benefit (grant model).
+  return src.grants.filter((g) => g.employeeId === id && isPeriodGrant(g) && runsOn(g, on)).sort((a, b) => order(a) - order(b));
 }
 
 /** Is the request still waiting for something: live status, or an appeal not answered yet. */

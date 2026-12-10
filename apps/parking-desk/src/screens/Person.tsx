@@ -26,6 +26,7 @@ import { focusPersonThread, PersonThread } from '../components/PersonThread.js';
 import { ChangeAddress } from '../components/ChangeAddress.js';
 import { DirectGrant, GRANTABLE } from '../components/DirectGrant.js';
 import { LeavePanel } from './Employees.js';
+import { DeskNote } from '../components/DeskNote.js';
 
 /** P9: actions handled on the page itself (the thread, the address dialog). */
 const ON_PAGE = new Set(['message', 'changeAddress']);
@@ -174,6 +175,7 @@ function PersonPage({ v }: { v: PersonView }) {
         </div>
 
         <div style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <DeskNote kind="person" id={e.id} name={e.firstName} />
           <section className="pd-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline', flexWrap: 'wrap', marginBottom: 8 }}>
               <h2 style={{ margin: 0 }}>{t('d.person.commute')}</h2>

@@ -3,6 +3,7 @@ import type { CarpoolInvitation, CarpoolMatch, MyCrew } from '@pareto/parking/co
 import type { ParkingRequest } from '@pareto/parking/types';
 import { formatChf, useI18n, useRoute } from '@pareto/parking-ui';
 import { to } from '../lib/nav.js';
+import { usePanes } from '../lib/layout.js';
 import { CarpoolProfileCard } from './CarpoolProfile.js';
 import { crewRows, invitationState, matchAction, remindState, sortMatches, toAnswer } from '../lib/carpool.js';
 import { fmtDay, sayDay, useAct } from '../lib/ui.js';
@@ -124,6 +125,7 @@ export function CarpoolScreen() {
   const offers = useRoute('GET /api/me/offers', {});
   const commute = useRoute('GET /api/me/commute', {});
   const company = useRoute('GET /api/company', {});
+  const panes = usePanes();
   if (profile.state !== 'ok' || crew.state !== 'ok') return <p className="pd-k">{t('c.loading')}</p>;
   const p = profile.data;
   const c = crew.data;
@@ -133,7 +135,7 @@ export function CarpoolScreen() {
   const window = (commute.state === 'ok' ? commute.data.record?.arrivalWindow : undefined) ?? site?.arrivalWindow;
   // The opt-in and its days and times: first when I am not in yet, last once I am.
   const profileCard = me ? <CarpoolProfileCard arrive={window} firstName={me.firstName ?? ''} lastName={me.lastName ?? ''} town={me.home.town} /> : null;
-  return (
+  const mine = (
     <>
       <CarpoolInvitations />
       {c ? <CrewCard crew={c} /> : null}
@@ -152,7 +154,9 @@ export function CarpoolScreen() {
           )}
         </section>
       ) : null}
-      {p?.optedIn ? (
+    </>
+  );
+  const others = p?.optedIn ? (
         <section className="me-stack" aria-labelledby="matches-title">
           <h2 id="matches-title" className="me-h2">
             {t('m.cpm.title')}
@@ -170,7 +174,22 @@ export function CarpoolScreen() {
           ) : null}
           {c?.me === 'driver' && c.seatsLeft > 0 ? <InviteByEmail /> : null}
         </section>
-      ) : null}
+      ) : null;
+  // A computer: my invitations, crew and profile on the left, colleagues on my way on the right.
+  if (panes && p?.optedIn)
+    return (
+      <div className="me-panes flip">
+        <div className="me-pane">
+          {mine}
+          {profileCard}
+        </div>
+        <div className="me-pane">{others}</div>
+      </div>
+    );
+  return (
+    <>
+      {mine}
+      {others}
       {p?.optedIn ? profileCard : null}
     </>
   );
@@ -198,6 +217,12 @@ function MatchCard({ m, crew }: { m: CarpoolMatch; crew: MyCrew | null }) {
         <button className="pd-btn pri" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/carpool/crew/invite', { body: { matchId: m.matchId } }))}>
           {t('m.cpm.invite')}
         </button>
+      ) : action === 'askRide' ? (
+        <button className="pd-btn pri" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/carpool/ask', { body: { matchId: m.matchId } }))} data-testid="ask-ride">
+          {t('m.dk.askRide')}
+        </button>
+      ) : action === 'asked' ? (
+        <span className="pd-k">{t('m.dk.askedSent', { name: m.displayName })}</span>
       ) : (
         <span className="pd-k">{t(`m.cpm.act.${action}`)}</span>
       )}
@@ -243,6 +268,7 @@ function CrewCard({ crew }: { crew: MyCrew }) {
   const st = crew.crew.status;
   const remove = (name: string) => void run((c) => c.call('POST /api/me/carpool/crew/leave', { body: { passengerDisplayName: name } }), () => setSure(null));
   const leave = () => void run((c) => c.call('POST /api/me/carpool/crew/leave', { body: {} }), () => setSure(null));
+  const answerAsk = (name: string, answer: 'accepted' | 'declined') => void run((c) => c.call('POST /api/me/carpool/crew/answer', { body: { passengerDisplayName: name, answer } }));
   const rows = crew.passengers.filter((p) => !p.isMe || driver);
   return (
     <section className="pd-card me-stack" aria-labelledby="crew-title" style={{ borderColor: 'var(--accent-tint-strong)' }}>
@@ -274,7 +300,16 @@ function CrewCard({ crew }: { crew: MyCrew }) {
               return (
                 <li key={`${p.displayName}-${p.state}`} className="me-crew-row">
                   <span>{t(`m.crew.p.${p.state}`, { name, d0: p.joinedOn ? sayDay(p.joinedOn, lang) : '' })}</span>
-                  {driver && (p.state === 'confirmed' || p.state === 'invited') ? (
+                  {driver && p.state === 'asked' ? (
+                    <span className="me-row me-crew-act">
+                      <button className="pd-btn pri" disabled={busy} onClick={() => answerAsk(p.displayName, 'accepted')} data-testid="take-along">
+                        {t('m.dk.takeAlong')}
+                      </button>
+                      <button className="pd-btn" disabled={busy} onClick={() => answerAsk(p.displayName, 'declined')}>
+                        {t('m.dk.decline')}
+                      </button>
+                    </span>
+                  ) : driver && (p.state === 'confirmed' || p.state === 'invited') ? (
                     sure === name ? (
                       <span className="me-row me-crew-act">
                         <button className="pd-btn" disabled={busy} onClick={() => remove(name)}>
