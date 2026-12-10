@@ -12,6 +12,8 @@ import { fmtDate } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
 import { useCompany } from '../../lib/data.js';
 import { useCanWrite } from '../../lib/roles.js';
+import { VehicleForm } from './VehicleForm.js';
+import { FleetTabs } from './FleetTabs.js';
 
 const REASONS: BlockReason[] = ['damage', 'service', 'inspection', 'tyres', 'other'];
 const when = (iso: string, lang: string) => `${fmtDate(iso.slice(0, 10), lang as 'fr')} ${iso.slice(11, 16)}`;
@@ -23,16 +25,29 @@ export function VehiclesScreen({ id }: { id?: string }) {
 function VehicleList() {
   const { t, lang } = useI18n();
   const res = useRoute('GET /api/fleet/vehicles', {});
+  const canWrite = useCanWrite('fleet');
+  const [adding, setAdding] = useState(false);
   const dueText = (r: FleetVehicleRow) =>
     r.due
       .map((d) => `${t(`d.fl.due.${d.kind}`)} ${d.on ? fmtDate(d.on, lang) : ''}${d.inKm !== undefined ? ` (${t('d.fl.inKm', { km: d.inKm.toLocaleString('de-CH') })})` : ''}`.trim())
       .join(' · ');
   return (
     <>
-      <div className="pd-k">
-        <a href={href('fleet')}>{t('d.fl.title')}</a> ›
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+        <ScreenHead id="A16" title={t('d.fl.vehicles')} />
+        <button type="button" className="pd-btn pri" disabled={!canWrite || adding} onClick={() => setAdding(true)}>
+          {t('d.fx.v.add')}
+        </button>
       </div>
-      <ScreenHead id="A16" title={t('d.fl.vehicles')} />
+      <FleetTabs at="vehicles" />
+      {adding ? (
+        <VehicleForm
+          onDone={(id) => {
+            setAdding(false);
+            if (id) location.hash = href('fleet-vehicles', id);
+          }}
+        />
+      ) : null}
       <Show res={res}>
         {(rows) => (
           <section className="pd-card" style={{ padding: 0, overflowX: 'auto' }}>
@@ -50,9 +65,12 @@ function VehicleList() {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.vehicle.id}>
-                    <th scope="row" style={{ textAlign: 'left', fontWeight: 500 }}>
+                    <th scope="row" style={{ textAlign: 'left', fontWeight: 500, textTransform: 'none', letterSpacing: 'normal', fontSize: 'inherit', color: 'inherit' }}>
                       <a href={href('fleet-vehicles', r.vehicle.id)}>{r.vehicle.name}</a>
-                      <div className="pd-k">{[r.vehicle.plate, categoryLabel(r.category, lang)].filter(Boolean).join(' · ')}</div>
+                      {r.vehicle.status === 'retired' ? <span className="pd-chip" style={{ marginLeft: 6 }}>{t('d.fx.v.retired')}</span> : null}
+                      <div className="pd-k">
+                        {[r.vehicle.plate, categoryLabel(r.category, lang)].filter(Boolean).join(' · ')}
+                      </div>
                     </th>
                     <td>
                       {r.carParkName}
@@ -80,6 +98,8 @@ function VehicleScreen({ id }: { id: string }) {
   const res = useRoute('GET /api/fleet/vehicles/:id', { params: { id } });
   const canWrite = useCanWrite('fleet');
   const [blocking, setBlocking] = useState<{ damageId?: string } | null>(null);
+  const [done, setDone] = useState<BlockDone | null>(null);
+  const [editing, setEditing] = useState(false);
   return (
     <Show res={res}>
       {(d) => (
@@ -93,13 +113,31 @@ function VehicleScreen({ id }: { id: string }) {
               title={`${d.vehicle.name}${d.vehicle.plate ? ` · ${d.vehicle.plate}` : ''}`}
               sub={[categoryLabel(d.category, lang), d.vehicle.seats ? t('d.fl.seats', { n: d.vehicle.seats }) : '', d.vehicle.rangeKm ? t('d.fl.range', { km: d.vehicle.rangeKm }) : '', `${d.carParkName}${d.vehicle.space ? `, ${d.vehicle.space}` : ''}`, d.vehicle.keys.box ? t('d.fl.keyBox', { box: d.vehicle.keys.box }) : ''].filter(Boolean).join(' · ')}
             />
-            <button type="button" className="pd-btn pri" disabled={!canWrite} onClick={() => setBlocking({})}>
-              {t('d.fl.takeOff')}
-            </button>
+            <span style={{ display: 'flex', gap: 8 }}>
+              {d.vehicle.status === 'retired' ? <span className="pd-chip">{t('d.fx.v.retired')}</span> : null}
+              <button type="button" className="pd-btn" disabled={!canWrite || editing} onClick={() => setEditing(true)}>
+                {t('d.fx.v.edit')}
+              </button>
+              <button type="button" className="pd-btn pri" disabled={!canWrite || d.vehicle.status === 'retired'} onClick={() => setBlocking({})}>
+                {t('d.fl.takeOff')}
+              </button>
+            </span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(260px, 320px)', gap: 16, alignItems: 'start', marginTop: 12 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-              {blocking ? <TakeOff key={blocking.damageId ?? 'new'} d={d} damageId={blocking.damageId} onDone={() => setBlocking(null)} /> : null}
+              {editing ? <VehicleForm vehicle={d.vehicle} onDone={() => setEditing(false)} /> : null}
+              {done ? <BlockDoneBanner done={done} onClose={() => setDone(null)} /> : null}
+              {blocking ? (
+                <TakeOff
+                  key={blocking.damageId ?? 'new'}
+                  d={d}
+                  damageId={blocking.damageId}
+                  onDone={(r) => {
+                    setBlocking(null);
+                    setDone(r ?? null);
+                  }}
+                />
+              ) : null}
               <Upcoming d={d} />
               <Blocks d={d} canWrite={canWrite} />
               <LastTrips d={d} />
@@ -174,7 +212,7 @@ function Blocks({ d, canWrite }: { d: VehicleDetail; canWrite: boolean }) {
       <div style={{ padding: '10px 12px', fontWeight: 600 }}>{t('d.fl.blocks')}</div>
       <table className="pd-table" style={{ width: '100%' }}>
         <tbody>
-          {d.blocks.map((b) => (
+          {[...d.blocks].sort((a, b) => a.from.localeCompare(b.from)).map((b) => (
             <tr key={b.id}>
               <td>
                 {when(b.from, lang)} → {b.to ? when(b.to, lang) : t('d.fl.untilNotice')}
@@ -262,7 +300,7 @@ function Due({ d }: { d: VehicleDetail }) {
 
 function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean; onBlock(damageId: string): void }) {
   const { t, lang } = useI18n();
-  const { client, refresh } = useApi();
+  const { client, refresh, demoNow } = useApi();
   const [text, setText] = useState('');
   const [severity, setSeverity] = useState<DamageReport['severity']>('minor');
   const [error, setError] = useState<string | null>(null);
@@ -288,7 +326,7 @@ function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean;
           </div>
           <div className="pd-k">
             {fmtDate(x.at.slice(0, 10), lang)} · {t(`d.fl.damageStatus.${x.status}`)}
-            {x.blockId ? ` · ${t('d.fl.hasBlock')}` : ''}
+            {x.blockId ? ` · ${blockLabel(d, x.blockId, demoNow ? Date.parse(demoNow) : Date.now(), t)}` : ''}
           </div>
           {canWrite && x.status === 'open' ? (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -337,7 +375,35 @@ function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean;
 }
 
 /** Take off service: dates, reason, note; Check shows the clashing bookings and where each goes. */
-function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string; onDone(): void }) {
+/** What applying (or saving) a block did, said back to the desk after the form closes. */
+interface BlockDone {
+  applied: boolean;
+  moved: { name: string; to: string }[];
+  cancelled: string[];
+}
+
+function BlockDoneBanner({ done, onClose }: { done: BlockDone; onClose(): void }) {
+  const { t } = useI18n();
+  return (
+    <div role="status" className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 4, borderLeft: '4px solid var(--ok, #15803D)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+        <strong>{done.applied ? t('d.fx.blockApplied') : t('d.fx.blockDraft')}</strong>
+        <button type="button" className="pd-btn" onClick={onClose}>
+          {t('d.fl.close')}
+        </button>
+      </div>
+      {done.moved.map((m) => (
+        <span key={`m-${m.name}-${m.to}`}>{t(done.applied ? 'd.fx.movedTold' : 'd.fx.willMove', { name: m.name, to: m.to })}</span>
+      ))}
+      {done.cancelled.map((n) => (
+        <span key={`c-${n}`}>{t(done.applied ? 'd.fx.cancelledTold' : 'd.fx.willCancel', { name: n })}</span>
+      ))}
+      {!done.moved.length && !done.cancelled.length ? <span className="pd-k">{t('d.fl.noClash')}</span> : null}
+    </div>
+  );
+}
+
+function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string; onDone(r?: BlockDone): void }) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
   const company = useCompany();
@@ -384,8 +450,15 @@ function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string;
       const b = { ...body(), apply, ...(f ? { fixes: f } : {}) };
       if (damageId) await client.call('POST /api/fleet/damage/:id/decide', { params: { id: damageId }, body: { action: 'block', block: b } });
       else await client.call('POST /api/fleet/blocks', { body: b });
+      const plan = f ?? impact?.clashes.map((c) => c.proposed) ?? [];
+      const done: BlockDone = { applied: apply, moved: [], cancelled: [] };
+      for (const c of impact?.clashes ?? []) {
+        const x = plan.find((p) => p.bookingId === c.booking.id);
+        if (x?.action === 'move') done.moved.push({ name: c.who.name, to: c.moveTo.find((m) => m.vehicleId === x.toVehicleId)?.name ?? x.toVehicleId ?? '' });
+        else if (x) done.cancelled.push(c.who.name);
+      }
       refresh();
-      onDone();
+      onDone(done);
     });
   const n = impact?.clashes.length ?? 0;
   return (
@@ -482,7 +555,7 @@ function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string;
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <span className="pd-k">{t('d.fl.eachTold')}</span>
         <span style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="pd-btn" onClick={onDone}>
+          <button type="button" className="pd-btn" onClick={() => onDone()}>
             {t('d.fl.close')}
           </button>
           <button type="submit" className="pd-btn" disabled={busy}>
@@ -498,4 +571,15 @@ function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string;
       </div>
     </form>
   );
+}
+
+/** "off service now" while its applied block runs, "off service planned" before, nothing once back. */
+function blockLabel(d: VehicleDetail, blockId: string, now: number, t: (k: string) => string): string {
+  const b = d.blocks.find((x) => x.id === blockId);
+  if (!b) return t('d.fl.hasBlock');
+  if (b.status === 'ended') return t('d.fx.blockEnded');
+  if (b.status === 'cancelled') return t('d.fx.blockCancelled');
+  if (b.status === 'applied' && b.to !== null && Date.parse(b.to) <= now) return t('d.fx.blockEnded');
+  if (b.status === 'applied' && Date.parse(b.from) <= now) return t('d.fx.offNow');
+  return t('d.fl.hasBlock');
 }

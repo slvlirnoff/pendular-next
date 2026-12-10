@@ -377,7 +377,12 @@ export interface FleetVehicleRow {
 }
 
 /** POST/PUT /api/fleet/vehicles. */
-export type FleetVehicleBody = Omit<FleetVehicle, 'id' | 'odometerKm' | 'energyPct' | 'bookableByText'> & { odometerKm?: number };
+/**
+ * POST/PUT /api/fleet/vehicles. F10: an optional field sent as `null` is cleared (JSON drops
+ * `undefined`, so a PUT that leaves a field out keeps its value).
+ */
+export type FleetVehicleBody = Omit<FleetVehicle, 'id' | 'odometerKm' | 'energyPct' | 'bookableByText' | OptionalVehicleField> & { odometerKm?: number } & { [K in OptionalVehicleField]?: FleetVehicle[K] | null };
+type OptionalVehicleField = 'plate' | 'poolId' | 'space' | 'seats' | 'rangeKm' | 'mfkDue' | 'serviceDue' | 'tyres' | 'note' | 'bookableBy';
 
 /** GET /api/fleet/vehicles/:id (A16). */
 export interface VehicleDetail {

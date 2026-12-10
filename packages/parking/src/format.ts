@@ -126,6 +126,13 @@ export function fmtDate(d: string | null | undefined, lang: Lang, opts: { weekda
   return x.toLocaleDateString(LOCALE[lang], { timeZone: 'UTC', day: 'numeric', month: opts.month ?? 'short', ...(opts.weekday ? { weekday: opts.weekday } : {}), ...(withYear ? { year: 'numeric' } : {}) });
 }
 
+/** "December 2026" (a payroll month, "2026-12"), written out in the language. */
+export function fmtMonth(m: string, lang: Lang): string {
+  const x = noon(`${m.slice(0, 7)}-15`);
+  if (Number.isNaN(x.getTime())) return m;
+  return x.toLocaleDateString(LOCALE[lang], { timeZone: 'UTC', month: 'long', year: 'numeric' });
+}
+
 /** "15:00" at the site's time, from an ISO instant. */
 export function fmtClock(iso: string, lang: Lang): string {
   const x = new Date(iso);

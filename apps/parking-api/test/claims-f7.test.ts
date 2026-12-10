@@ -69,10 +69,10 @@ describe.each([
     expect(inbox.body.tripsOutside.filter((t: any) => t.state === 'asksDesk')).toHaveLength(2);
     expect(inbox.body.damage.length).toBeGreaterThanOrEqual(1);
     expect(inbox.body.payrollClosesOn).toBe('2026-12-18');
-    // HR reads, does not decide.
-    expect((await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-hr', 'POST', { action: 'refundReference' })).status).toBe(403);
+    // Finance reads, does not decide; HR decides (F10, Q1).
+    expect((await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-finance', 'POST', { action: 'refundReference' })).status).toBe(403);
     expect((await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-mobility', 'POST', { action: 'refuse' })).status).toBe(400);
-    const d = await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-mobility', 'POST', { action: 'refundReference' });
+    const d = await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-hr', 'POST', { action: 'refundReference' });
     expect(d.status, JSON.stringify(d.body)).toBe(200);
     expect(d.body.approvedChf).toBe(p.referenceChf);
     expect((await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-mobility', 'POST', { action: 'refundClaimed' })).status).toBe(409);
@@ -83,11 +83,25 @@ describe.each([
     // Nina is told, and the refund is on December's payroll statement.
     const news = (await call('/api/me/notifications', 'E-0007')).body;
     expect(JSON.stringify(news)).toContain('Travel claim approved');
+    // F10 / V4: the salary month in words, and why less than claimed was refunded.
+    expect(JSON.stringify(news)).toContain('paid with the December 2026 salary');
+    expect(JSON.stringify(news)).toContain('The refund follows the Paths price for this trip');
     const list = await call('/api/travel/claims?employeeId=E-0007&month=2026-12');
     expect(list.body.claims.some((c: any) => c.id === sent.body.claim.id && c.status === 'approved')).toBe(true);
     const pay = await call('/api/payroll/2026-12', 'desk-hr');
     expect(pay.status).toBe(200);
     expect(pay.body.changes.some((c: any) => c.kind === 'travelRefund')).toBe(false);
+  });
+
+  it('a parking cost can be linked to a done trip: it takes the trip day and cost centre (F10 / V6)', async () => {
+    const call = make();
+    const sent = await call('/api/me/claims', 'E-0001', 'POST', { tripId: 'BT-01059', kind: 'parking', claimedChf: 12, receipt: 'F-receipt' });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    expect(sent.body.claim.tripId).toBe('BT-01059');
+    expect(sent.body.claim.date).toBe(fx.fleet!.trips.find((t) => t.id === 'BT-01059')!.date);
+    expect(sent.body.claim.description).toMatch(/^Parking, /);
+    // The train ticket of the same trip can still be claimed.
+    expect((await call('/api/me/claims', 'E-0001')).body.toClaim.some((x: any) => x.trip.id === 'BT-01059')).toBe(true);
   });
 
   it('a trip outside the policy is approved or refused with a reason; the person is told', async () => {
