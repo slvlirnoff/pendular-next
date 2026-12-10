@@ -138,13 +138,14 @@ export function shiftGap(employee: Employee, commute: CommuteRecord | null, buff
 
 /**
  * Whether a home lies outside the company's exclusion zone (C1): the computed walk to the site is
- * longer than `maxWalkMin`. A record without a walk (over 45 min) is outside. Null when no commute
- * is computed or no zone is known.
+ * longer than `maxWalkMin`. A walk of null (over 45 min) is outside. Null when no commute, no walk
+ * field or no zone is known.
  */
 export function outsideZone(commute: CommuteRecord | null, zone: CompanyConfig['exclusionZone'] | undefined): boolean | null {
   if (!commute || !zone) return null;
-  const walk = commute.modes.walk?.minutes;
-  return walk === undefined || walk > zone.maxWalkMin;
+  const walk = commute.modes.walk;
+  if (walk === undefined) return null; // a record from before walks were computed: unknown, never a guess
+  return walk === null || walk.minutes > zone.maxWalkMin;
 }
 
 /** The raw value of a field, before the declared-field check. */
