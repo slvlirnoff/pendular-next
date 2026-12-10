@@ -95,6 +95,18 @@ for (const [name, open] of [['API', api], ['mock', mock]] as const) {
   });
 
   describe(`P4 inbox additions (${name})`, () => {
+    it('the seeded call-back (P2) shows in calls to follow up, due this week and as last contact', async () => {
+      const { call } = await open();
+      const inbox = (await call<Inbox>('GET', '/api/desk/inbox', DESK)).body;
+      const c = inbox.followUps!.find((x) => x.employeeId === DANIEL)!;
+      expect(c).toBeTruthy();
+      expect(inbox.tiles!.followUps.total).toBe(inbox.followUps!.length);
+      expect(inbox.due!.some((d) => d.kind === 'followUp' && d.contactId === c.id)).toBe(true);
+      const row = inbox.items.find((i) => i.employee.id === DANIEL)!;
+      expect(row.lastContact).toBeDefined();
+      expect(row.lastContact!.at >= c.at).toBe(true);
+    });
+
     it('a document asked of the person: waiting on them, reminded once a day, last contact on the row', async () => {
       const { call } = await open();
       const inbox0 = (await call<Inbox>('GET', '/api/desk/inbox', DESK)).body;
