@@ -1,6 +1,10 @@
 /** Plan a trip, feedback 10 Dec: place search from Paths, one action per way to go, way back connections. */
 
 const en = {
+  "m.pl.noteReturn": "Buy the ticket in your usual app and send the receipt: refund up to {chf} there and back, with your next salary.",
+  "m.pl.noteOne": "Buy the ticket in your usual app and send the receipt: refund up to {chf} one way, with your next salary.",
+  "travel.done.ptReturn": "Planned by train. Buy the ticket in your usual app and send the receipt: refund up to CHF {chf} there and back, with your next salary.",
+  "travel.done.ptOne": "Planned by train. Buy the ticket in your usual app and send the receipt: refund up to CHF {chf} one way, with your next salary.",
   "m.pl.stop": "Stop",
   "m.pl.address": "Address",
   "m.pl.place": "Place",
@@ -23,6 +27,10 @@ const en = {
 type Dict = Record<keyof typeof en, string>;
 
 const fr: Dict = {
+  "m.pl.noteReturn": "Achetez le billet dans votre app habituelle et envoyez le reçu : remboursement jusqu’à {chf} aller-retour, avec votre prochain salaire.",
+  "m.pl.noteOne": "Achetez le billet dans votre app habituelle et envoyez le reçu : remboursement jusqu’à {chf} aller simple, avec votre prochain salaire.",
+  "travel.done.ptReturn": "Prévu en train. Achetez le billet dans votre app habituelle et envoyez le reçu : remboursement jusqu’à CHF {chf} aller-retour, avec votre prochain salaire.",
+  "travel.done.ptOne": "Prévu en train. Achetez le billet dans votre app habituelle et envoyez le reçu : remboursement jusqu’à CHF {chf} aller simple, avec votre prochain salaire.",
   "m.pl.stop": "Arrêt",
   "m.pl.address": "Adresse",
   "m.pl.place": "Lieu",
@@ -43,6 +51,10 @@ const fr: Dict = {
 };
 
 const de: Dict = {
+  "m.pl.noteReturn": "Kaufen Sie das Billett in Ihrer gewohnten App und senden Sie die Quittung: Erstattung bis {chf} hin und zurück, mit dem nächsten Lohn.",
+  "m.pl.noteOne": "Kaufen Sie das Billett in Ihrer gewohnten App und senden Sie die Quittung: Erstattung bis {chf} einfache Fahrt, mit dem nächsten Lohn.",
+  "travel.done.ptReturn": "Mit dem Zug geplant. Kaufen Sie das Billett in Ihrer gewohnten App und senden Sie die Quittung: Erstattung bis CHF {chf} hin und zurück, mit dem nächsten Lohn.",
+  "travel.done.ptOne": "Mit dem Zug geplant. Kaufen Sie das Billett in Ihrer gewohnten App und senden Sie die Quittung: Erstattung bis CHF {chf} einfache Fahrt, mit dem nächsten Lohn.",
   "m.pl.stop": "Haltestelle",
   "m.pl.address": "Adresse",
   "m.pl.place": "Ort",
@@ -63,6 +75,10 @@ const de: Dict = {
 };
 
 const it: Dict = {
+  "m.pl.noteReturn": "Compri il biglietto nella sua app abituale e invii la ricevuta: rimborso fino a {chf} andata e ritorno, con il prossimo stipendio.",
+  "m.pl.noteOne": "Compri il biglietto nella sua app abituale e invii la ricevuta: rimborso fino a {chf} solo andata, con il prossimo stipendio.",
+  "travel.done.ptReturn": "Previsto in treno. Compri il biglietto nella sua app abituale e invii la ricevuta: rimborso fino a CHF {chf} andata e ritorno, con il prossimo stipendio.",
+  "travel.done.ptOne": "Previsto in treno. Compri il biglietto nella sua app abituale e invii la ricevuta: rimborso fino a CHF {chf} solo andata, con il prossimo stipendio.",
   "m.pl.stop": "Fermata",
   "m.pl.address": "Indirizzo",
   "m.pl.place": "Luogo",

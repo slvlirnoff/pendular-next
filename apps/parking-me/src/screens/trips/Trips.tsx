@@ -653,7 +653,6 @@ function Train({ v, pathsId }: { v: TripView; pathsId: string }) {
   const opt = v.options.find((o) => o.mode === 'pt');
   if (!c || !opt) return <p className="pd-k">{t('m.tr.gone')}</p>;
   const trip = c.trip;
-  const total = (c.priceChf ?? 0) + (back?.priceChf ?? 0);
   const last = trip.legs[trip.legs.length - 1]!;
   return (
     <div className="tr-over">
@@ -760,7 +759,8 @@ function Train({ v, pathsId }: { v: TripView; pathsId: string }) {
           </button>
         )}
         {error ? <p className="pd-error">{error}</p> : null}
-        <p className="pd-k tr-center">{t('m.tr.trainNote', { chf: chf(total, lang) })}</p>
+        {/* The refund is the policy's reference for the whole trip (what the claim checks), not the connections' sum. */}
+        <p className="pd-k tr-center">{t(v.trip.returnAt != null ? 'm.pl.noteReturn' : 'm.pl.noteOne', { chf: chf(opt.costChf, lang) })}</p>
       </div>
     </div>
   );
