@@ -2858,6 +2858,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     h['POST /api/desk/incidents/:id/close'] = (c) => {
       deskOnly(c);
       const d = deskOf(c)!;
+      if (d.readOnly && !(d.role === 'reception' && canWrite(d, 'reception'))) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
       const inc = incidents.find((i) => i.id === c.params.id) ?? notFound(`incident ${c.params.id}`);
       if (d.role === 'reception' && !scope(c).includes(inc.carParkId)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${inc.carParkId}`);
       if (!inc.closedAt) Object.assign(inc, { closedAt: now, closedBy: d.id });
@@ -2867,6 +2868,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const nearestOf = (cp: string) => {
       const site = company.carParks.find((x) => x.id === cp)?.siteId;
       return nearestSpace(cp, company.carParks.filter((x) => x.siteId === site && x.kind !== 'rented').map((x) => ({ carParkId: x.id, free: spacesLeft([x.id], today()) })));
+    };
+    // As the API's parkingRightToday: a granted day at the site, or a permit there not released all day.
+    const rightToday = (employeeId: string, siteId: string | undefined): { booking?: (typeof state.bookings)[number] } | null => {
+      if (!siteId) return null;
+      const siteOf = (cp?: string) => company.carParks.find((x) => x.id === cp)?.siteId;
+      const d = today();
+      const booking = state.bookings.find((x) => x.employeeId === employeeId && x.date === d && x.status === 'granted' && !x.incidentId && siteOf(x.carParkId) === siteId);
+      if (booking) return { booking };
+      const full = fullSlot(config());
+      const released = new Set(state.releases.filter((r) => r.employeeId === employeeId && r.date === d && !r.undoneAt && slotWithin(config(), { slotId: full.id }, r)).map((r) => r.grantId));
+      return state.grants.some((g) => g.employeeId === employeeId && (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger' && g.from <= d && d <= (g.endedOn ?? g.to) && siteOf(g.carParkId) === siteId && !released.has(g.id)) ? {} : null;
     };
     h['POST /api/me/incidents'] = (c) => {
       const e = me(c);
@@ -2878,7 +2890,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const key = plateKey(inc.plate);
       const owner = key ? employees.find((x) => x.id !== e.id && (x.declared.plates ?? []).concat((x.vehicles ?? []).map((v) => v.plate)).some((p) => plateKey(p) === key)) : undefined;
       incidents.push({ ...inc, ...(owner ? { employeeId: owner.id } : {}) });
-      return { incident: inc, nearest: nearestOf(b.carParkId) } satisfies MeIncidentResult;
+      const right = rightToday(e.id, company.carParks.find((x) => x.id === b.carParkId)?.siteId);
+      return { incident: inc, nearest: right ? nearestOf(b.carParkId) : null, ...(right ? {} : { noRightToday: true as const }) } satisfies MeIncidentResult;
     };
     h['POST /api/me/incidents/:id/take'] = (c) => {
       const e = me(c);
@@ -2886,10 +2899,15 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (inc.by !== e.id || inc.reportedBy !== 'employee') throw new HttpError(403, 'notYours', 'Only your own report');
       if (inc.at.slice(0, 10) !== today()) throw new HttpError(409, 'notToday', 'The space is offered on the day of the report only');
       if (inc.bookingId) throw new HttpError(409, 'alreadyTaken', 'You already have a space for this report');
+      // Review fix, as the API: only someone who could park at this site today, one free space a day.
+      const right = rightToday(e.id, company.carParks.find((x) => x.id === inc.carParkId)?.siteId);
+      if (!right) throw new HttpError(409, 'noRightToday', 'You have no space at this site today: book a day instead');
+      if (state.bookings.some((x) => x.employeeId === e.id && x.date === today() && x.status === 'granted' && x.incidentId)) throw new HttpError(409, 'alreadyTaken', 'You already have a space for today after a report');
       const near = nearestOf(inc.carParkId) ?? (() => { throw new HttpError(409, 'noFreeSpace', 'No day space is free at your site now'); })();
       const pool = company.pools.find((p) => p.carParkId === near.carParkId && p.category === 'occasional');
       const plate = e.vehicles?.find((v) => v.kind === 'car')?.plate ?? e.declared.plates?.[0];
       const id = nid('B-I');
+      if (right.booking) right.booking.status = 'cancelled';
       state.bookings.push({ id, employeeId: e.id, carParkId: near.carParkId, ...(pool ? { poolId: pool.id } : {}), date: today(), part: 'full', slotId: fullSlot(config()).id, status: 'granted', createdAt: now, incidentId: inc.id, ...(plate ? { plate } : {}) });
       inc.bookingId = id;
       const { employeeId: _owner, ...mine } = inc;

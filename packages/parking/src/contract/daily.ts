@@ -684,6 +684,8 @@ export interface MeIncidentResult {
   incident: Incident;
   /** Today's nearest free day space, or null when none is free at the site. */
   nearest: NearestSpace | null;
+  /** B5 review: no space is offered because the reporter has no permit or booked day at this site today. */
+  noRightToday?: true;
 }
 
 /** POST /api/me/incidents/:id/take: park on the space offered, today, at no charge. */

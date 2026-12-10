@@ -197,7 +197,9 @@ export const receptionRoutes: Handlers = {
     const key = plateKey(inc.plate);
     const owner = key ? svc.db.all('employees').find((x) => x.id !== e.id && (x.declared.plates ?? []).concat((x.vehicles ?? []).map((v) => v.plate)).some((p) => plateKey(p) === key)) : undefined;
     svc.db.put('incidents', { ...inc, ...(owner ? { employeeId: owner.id } : {}) });
-    return { incident: inc, nearest: nearestFor(svc, b.carParkId, today) } satisfies MeIncidentResult;
+    // Review fix: a space is offered only to someone who could park at this site today.
+    const right = parkingRightToday(svc, e.id, svc.db.get('carParks', b.carParkId)?.siteId, today);
+    return { incident: inc, nearest: right ? nearestFor(svc, b.carParkId, today) : null, ...(right ? {} : { noRightToday: true as const }) } satisfies MeIncidentResult;
   },
   'POST /api/me/incidents/:id/take': ({ svc, who, params }) => {
     const e = svc.employeeOf(who);
@@ -206,17 +208,38 @@ export const receptionRoutes: Handlers = {
     if (inc.by !== e.id || inc.reportedBy !== 'employee') throw new HttpError(403, 'notYours', 'Only your own report');
     if (inc.at.slice(0, 10) !== today) conflict('notToday', 'The space is offered on the day of the report only');
     if (inc.bookingId) conflict('alreadyTaken', 'You already have a space for this report');
+    // Review fix: only someone who could park at this site today (a permit not released, or a granted
+    // day), and one free space a day: the report must not become free parking.
+    const right = parkingRightToday(svc, e.id, svc.db.get('carParks', inc.carParkId)?.siteId, today) ?? conflict('noRightToday', 'You have no space at this site today: book a day instead');
+    if (svc.bookingsOf(e.id).some((x) => x.date === today && x.status === 'granted' && x.incidentId)) conflict('alreadyTaken', 'You already have a space for today after a report');
     const near = nearestFor(svc, inc.carParkId, today) ?? conflict('noFreeSpace', 'No day space is free at your site now');
     const full = fullSlot(svc.config);
     const pool = svc.db.all('pools').find((p) => p.carParkId === near.carParkId && p.category === 'occasional');
     const plate = e.vehicles?.find((v) => v.kind === 'car')?.plate ?? e.declared.plates?.[0];
     const booking: Booking = { id: svc.db.nextId('B-I'), employeeId: e.id, carParkId: near.carParkId, ...(pool ? { poolId: pool.id } : {}), date: today, part: 'full', slotId: full.id, status: 'granted', createdAt: svc.now, incidentId: inc.id, ...(plate ? { plate } : {}) };
+    // The day already booked is replaced by this one (not charged twice, not counted twice).
+    if (right.booking) svc.db.put('bookings', { ...right.booking, status: 'cancelled' });
     const saved = svc.saveBooking(booking);
     const next = svc.db.put('incidents', { ...inc, bookingId: saved.id });
     const { employeeId: _owner, ...mine } = next;
     return { incident: mine, carParkId: near.carParkId, bookingId: saved.id } satisfies TakeSpaceResult;
   },
 };
+
+/**
+ * B5 review: may this employee park at this site today? A granted day there (returned, so a space
+ * given after a report replaces it), or a permit there that is not released for the whole day.
+ * Null = no right today.
+ */
+function parkingRightToday(svc: Service, employeeId: string, siteId: string | undefined, date: string): { booking?: Booking } | null {
+  if (!siteId) return null;
+  const siteOf = (cp?: string) => (cp ? svc.db.get('carParks', cp)?.siteId : undefined);
+  const booking = svc.bookingsOf(employeeId).find((x) => x.date === date && x.status === 'granted' && !x.incidentId && siteOf(x.carParkId) === siteId);
+  if (booking) return { booking };
+  const full = fullSlot(svc.config);
+  const released = new Set(svc.db.all('releases').filter((r) => r.employeeId === employeeId && r.date === date && !r.undoneAt && slotWithin(svc.config, { slotId: full.id }, r)).map((r) => r.grantId));
+  return svc.grantsOf(employeeId).some((g) => isPermitGrant(g) && activeOn(g, date) && siteOf(g.carParkId) === siteId && !released.has(g.id)) ? {} : null;
+}
 
 /** B5 (QW1): today's nearest free day space from a car park: the same one, else the site's others. */
 function nearestFor(svc: Service, carParkId: string, date: string) {

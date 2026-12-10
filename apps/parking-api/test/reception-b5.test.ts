@@ -132,9 +132,25 @@ for (const [name, make] of [['API', api], ['mock', mock]] as const) {
         expect((await call('POST', `/api/me/incidents/${rep.body.incident.id}/take`, 'E-0002')).status).toBe(409);
       }
       expect((await call('POST', `/api/me/incidents/${rep.body.incident.id}/take`, 'E-0003')).status).toBe(403);
+      // Review fix: a second report the same day gives no second free space.
+      if (rep.body.nearest) {
+        const again = await call<MeIncidentResult>('POST', '/api/me/incidents', 'E-0002', { kind: 'full', carParkId: 'lhq-garage' });
+        expect((await call('POST', `/api/me/incidents/${again.body.incident.id}/take`, 'E-0002')).status).toBe(409);
+      }
       const closed = await call('POST', `/api/desk/incidents/${rep.body.incident.id}/close`);
       expect(closed.status).toBe(200);
       expect((await call<Inbox>('GET', '/api/desk/inbox')).body.incidents!.map((i) => i.incident.id)).not.toContain(rep.body.incident.id);
+    });
+
+    it('a report from someone with no space at the site today is logged, with no free space offered', async () => {
+      const call = make();
+      // E-0012: Lausanne HQ staff with no permit and no day booked today.
+      const rep = await call<MeIncidentResult>('POST', '/api/me/incidents', 'E-0012', { kind: 'full', carParkId: 'lhq-garage' });
+      expect(rep.status, JSON.stringify(rep.body)).toBe(200);
+      expect(rep.body.nearest).toBeNull();
+      expect(rep.body.noRightToday).toBe(true);
+      const take = await call<{ code?: string }>('POST', `/api/me/incidents/${rep.body.incident.id}/take`, 'E-0012');
+      expect(take.status).toBe(409);
     });
   });
 }

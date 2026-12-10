@@ -20,6 +20,7 @@ export const B5_DICTS: Dicts = {
     'm.b5.take': 'Me garer au {carPark} aujourd’hui',
     'm.b5.taken': 'Place du jour au {carPark} pour aujourd’hui, sans frais.',
     'm.b5.noneFree': 'Aucune place du jour libre sur le site pour le moment. Le service mobilité vous rappelle.',
+    'm.b5.noRight': 'Vous n’avez pas de place ici aujourd’hui : réservez un jour depuis Aujourd’hui s’il en reste.',
   },
   en: {
     'm.b5.help': 'Barrier or badge not working:',
@@ -39,6 +40,7 @@ export const B5_DICTS: Dicts = {
     'm.b5.take': 'Park at {carPark} today',
     'm.b5.taken': 'Day space at {carPark} for today, no charge.',
     'm.b5.noneFree': 'No day space is free at your site right now. The mobility desk calls you back.',
+    'm.b5.noRight': 'You have no space here today: book a day from Today if one is free.',
   },
   de: {
     'm.b5.help': 'Schranke oder Badge geht nicht:',
@@ -58,6 +60,7 @@ export const B5_DICTS: Dicts = {
     'm.b5.take': 'Heute im {carPark} parkieren',
     'm.b5.taken': 'Tagesplatz im {carPark} für heute, kostenlos.',
     'm.b5.noneFree': 'Zurzeit ist am Standort kein Tagesplatz frei. Das Mobilitätsmanagement ruft Sie zurück.',
+    'm.b5.noRight': 'Sie haben heute hier keinen Platz: Buchen Sie unter Heute einen Tag, falls einer frei ist.',
   },
   it: {
     'm.b5.help': 'Sbarra o badge non funziona:',
@@ -77,5 +80,6 @@ export const B5_DICTS: Dicts = {
     'm.b5.take': 'Parcheggiare a {carPark} oggi',
     'm.b5.taken': 'Posto giornaliero a {carPark} per oggi, gratis.',
     'm.b5.noneFree': 'Al momento nessun posto giornaliero libero sul sito. Il servizio mobilità la richiama.',
+    'm.b5.noRight': 'Oggi non hai un posto qui: prenota un giorno da Oggi se ce n’è uno libero.',
   },
 };

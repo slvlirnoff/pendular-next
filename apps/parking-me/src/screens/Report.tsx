@@ -77,7 +77,7 @@ export function ReportProblem({ co, siteId, carParkId, space }: { co: CompanySet
               </button>
             </>
           ) : (
-            <p style={{ margin: 0 }}>{t('m.b5.noneFree')}</p>
+            <p style={{ margin: 0 }}>{t(sent.noRightToday ? 'm.b5.noRight' : 'm.b5.noneFree')}</p>
           )}
         </>
       ) : (
