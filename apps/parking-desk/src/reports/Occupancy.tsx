@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import type { CarPark, OccupancyCell, SlotType } from '@pareto/parking';
-import { carParkSlots, companyConfigOf } from '@pareto/parking';
+import { carParkSlots, companyConfigOf, withPlaceSlots } from '@pareto/parking';
 import type { GateRow } from '@pareto/parking/contract';
 import { href, ScreenHead, Show, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
@@ -16,7 +16,7 @@ export function Occupancy({ carParkId, at }: { carParkId?: string | undefined; a
     <Show res={clock}>
       {(c) => (
         <Show res={company}>
-          {(co) => (co.carParks.length ? <OccupancyView today={c.now.slice(0, 10)} carParks={co.carParks} pools={co.pools} slots={companyConfigOf(co.company).slotTypes} first={carParkId} gate={at === 'gate'} /> : <NoCarPark />)}
+          {(co) => (co.carParks.length ? <OccupancyView today={c.now.slice(0, 10)} carParks={co.carParks} pools={co.pools} slots={withPlaceSlots(companyConfigOf(co.company), co).slotTypes} first={carParkId} gate={at === 'gate'} /> : <NoCarPark />)}
         </Show>
       )}
     </Show>

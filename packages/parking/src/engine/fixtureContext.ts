@@ -4,7 +4,7 @@
  */
 import type { CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, SeedFile } from '../fixtures.js';
 import type { Employee, EmployeeId, IsoDate, IsoDateTime } from '../types.js';
-import { companyConfigOf } from '../config.js';
+import { companyConfigOf, withPlaceSlots } from '../config.js';
 import { activeOn } from './common.js';
 import type { ProcessContext, RuleSubject } from './context.js';
 import { dateOf } from './dates.js';
@@ -29,7 +29,7 @@ export function contextFromFixtures(f: FixtureState, now: IsoDateTime): ProcessC
   const cache = new Map<EmployeeId, RuleSubject>();
   const ctx: ProcessContext = {
     now,
-    config: companyConfigOf(f.company.company),
+    config: withPlaceSlots(companyConfigOf(f.company.company), f.company),
     offers: f.company.offers,
     carParks: f.company.carParks,
     pools: f.company.pools,

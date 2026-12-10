@@ -16,7 +16,7 @@ import type { Fixtures } from '@pareto/parking/fixtures';
 import type { AddressChangeRequest, Booking, CarpoolCrew, Employee, Grant, Offer, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
 import { COLLECTIONS, type Snapshot } from './state.js';
 import { L, addDays, at, clone, days, isWorkingDay, nextWorkingDay, previousWorkingDay, rng, setTimeZone } from './util.js';
-import { companyConfigOf, offerOfType, personQuotaOf, offersWithConfig, settleAll, workCalendar } from '@pareto/parking';
+import { companyConfigOf, withPlaceSlots, offerOfType, personQuotaOf, offersWithConfig, settleAll, workCalendar } from '@pareto/parking';
 import { evaluate, placementSentence, rankInTier } from '@pareto/parking';
 import { withSampleFile } from '@pareto/parking/proofs';
 import { affectedOf } from '@pareto/parking/contract';
@@ -33,7 +33,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
   const commutes = clone(fx.commutes.records);
   const year = Number(c.demoToday.slice(0, 4));
   // C1: everything company-specific from its configuration; offers by type, not by id.
-  const config = companyConfigOf(c.company);
+  const config = withPlaceSlots(companyConfigOf(c.company), c);
   setTimeZone(config.timezone);
   const holidays = workCalendar(config);
   const offerId = (t: Parameters<typeof offerOfType>[1], fallback: string) => offerOfType(c.offers, t)?.id ?? fallback;

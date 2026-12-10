@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { MyRequest, ProofInput } from '@pareto/parking/contract';
-import { grantText, type Grant, type Offer, type SlotType } from '@pareto/parking';
+import { companyConfigOf, grantText, withPlaceSlots, type Grant, type Offer, type SlotType } from '@pareto/parking';
 import { Show, StatusChip, UnreadBadge, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
 import { to, useScreenPath } from '../lib/nav.js';
 import { usePanes } from '../lib/layout.js';
@@ -28,8 +28,8 @@ export function Requests() {
   const now = clock.state === 'ok' ? clock.data.now : new Date().toISOString();
   const grants = useRoute('GET /api/me/grants', {});
   const company = useRoute('GET /api/company', {});
-  // T6: the company's slots, to name a booked slot ("Night shift").
-  const slots = company.state === 'ok' ? (company.data.company.config?.slotTypes ?? []) : [];
+  // T6: the slots the car parks sell, to name a booked slot ("Night shift").
+  const slots = company.state === 'ok' ? withPlaceSlots(companyConfigOf(company.data.company), company.data).slotTypes : [];
   const [done, setDone] = useState<string | null>(null);
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const offerList = offers.state === 'ok' ? offers.data.offers : [];

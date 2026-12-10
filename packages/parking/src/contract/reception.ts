@@ -12,8 +12,8 @@
  * car may park today and the space. Never commute, address, payroll or history.
  */
 import type { CarParkId, DayAccess, DeskRole, DeskUser, Employee, IsoDate } from '../types.js';
-import { ROLE_ACCESS, type DayAccessBody, type DeskArea, type IncidentBody, type PlateLookup, type ReceptionList, type ReceptionRow } from './daily.js';
-import type { GateRow } from './dto.js';
+import { ROLE_ACCESS, type PersonView, type SearchResult, type DayAccessBody, type DeskArea, type IncidentBody, type PlateLookup, type ReceptionList, type ReceptionRow } from './daily.js';
+import type { EmployeeList, GateRow } from './dto.js';
 import { platesOf } from './person.js';
 import { ROUTES, type RouteKey, type Screen } from './routes.js';
 
@@ -60,6 +60,10 @@ const AREA_OVERRIDES: Partial<Record<RouteKey, DeskArea[]>> = {
   // F0: company places are set up with the travel policy; the list is read by fleet and trip screens.
   'POST /api/places': ['config', 'fleet'],
   'GET /api/places': ['fleet', 'travel', 'config'],
+  // Fleet manager (Cyprien 10 Dec): the fleet report and the category 6 workbook hold trip and claim
+  // costs per cost centre: roles that read trips and claims (the viewer keeps them through VIEWER_ROUTES).
+  'GET /api/reports/fleet': ['travel'],
+  'GET /api/exports/scope3-cat6.xlsx': ['travel'],
   // A0: an item's history is for anyone who can open the item (A4 checks the item itself).
   'GET /api/audit/history/:kind/:id': ['inbox', 'people', 'rounds', 'offers', 'setup', 'config', 'onboarding', 'users', 'payroll', 'travel', 'fleet', 'audit'],
   // The person Audit tab: the auditor only (Q7), although the person page is also A13.
@@ -120,6 +124,87 @@ export function forViewer<T>(out: T): T {
   return strip(out) as T;
 }
 
+/**
+ * What a role sees of a person (Cyprien 10 Dec): `full` = the person page; `basic` = the fleet
+ * manager: who the person is and how to reach them (name, department, site, e-mail, phones,
+ * driving licence), never their grants, requests, commute, home, payments or conversation.
+ */
+export type PeopleScope = 'full' | 'basic';
+export function peopleScope(role: DeskRole): PeopleScope {
+  return role === 'fleetManager' ? 'basic' : 'full';
+}
+
+/** The person routes a `basic` role may call: search and the person card. Every other person route is refused. */
+const BASIC_PEOPLE_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>(['GET /api/desk/search', 'GET /api/desk/people/:id']);
+
+/**
+ * The desk search as the role may see it: request results only for roles that open requests
+ * (inbox area); for a `basic` role, people only, with a neutral line (no grant or waiting count).
+ */
+export function searchFor(role: DeskRole, r: SearchResult): SearchResult {
+  const seesRequests = ROLE_ACCESS[role].see.includes('inbox');
+  if (peopleScope(role) === 'basic') {
+    return { q: r.q, people: r.people.map((p) => ({ ...p, line: { key: 'person.answer.basic', params: { department: p.department }, fallback: p.department } })), requests: [], spaces: [] };
+  }
+  return seesRequests ? r : { ...r, requests: [] };
+}
+
+/** The person card as the role may see it (`basic`: identity and contact only, `scope: 'basic'`). */
+export function personViewFor(role: DeskRole, v: PersonView): PersonView {
+  if (peopleScope(role) !== 'basic') return v;
+  const e = v.employee;
+  const employee = {
+    id: e.id,
+    firstName: e.firstName,
+    lastName: e.lastName,
+    email: e.email,
+    language: e.language,
+    siteId: e.siteId,
+    department: e.department,
+    costCentre: e.costCentre,
+    ...(e.employment ? { employment: e.employment } : {}),
+    ...(e.licence ? { licence: e.licence } : {}),
+    ...(e.internalPhone ? { internalPhone: e.internalPhone } : {}),
+    ...(e.mobilePhone ? { mobilePhone: e.mobilePhone } : {}),
+  } as PersonView['employee'];
+  return {
+    employee,
+    site: v.site,
+    answer: { key: 'person.answer.basic', params: { department: e.department }, fallback: e.department },
+    holds: [],
+    waits: [],
+    commute: null,
+    vehicles: [],
+    year: { year: v.year.year, paidChf: 0, receivedChf: 0, occasionalDays: 0 },
+    unread: 0,
+    actions: [],
+    scope: 'basic',
+  };
+}
+
+/** The staff list for a `basic` role: name, department, site and contact; no town, commute or holdings. */
+export function employeeListFor(role: DeskRole, list: EmployeeList): EmployeeList {
+  if (peopleScope(role) !== 'basic') return list;
+  return {
+    ...list,
+    rows: list.rows.map((r) => ({ id: r.id, name: r.name, siteId: r.siteId, department: r.department, town: '', quality: r.quality, segment: null, ptMin: null, carMin: null, ptCarRatio: null, holds: [], ...(r.employment ? { employment: r.employment } : {}), ...(r.contact ? { contact: r.contact } : {}) })),
+    bySegment: Object.fromEntries(Object.keys(list.bySegment).map((k) => [k, 0])) as EmployeeList['bySegment'],
+  };
+}
+
+/**
+ * Every desk answer goes through this (API and mock): what the role may see of people. Search
+ * (requests only for roles that open them), the person card and the staff list.
+ */
+export function forRole<T>(role: DeskRole, key: RouteKey, out: T): T {
+  const x: unknown = out;
+  if (x == null) return out;
+  if (key === 'GET /api/desk/search') return searchFor(role, x as SearchResult) as T;
+  if (key === 'GET /api/desk/people/:id') return personViewFor(role, x as PersonView) as T;
+  if (key === 'GET /api/employees') return employeeListFor(role, x as EmployeeList) as T;
+  return out;
+}
+
 /** May a desk user with this role call the route? */
 export function routeAccess(role: DeskRole, key: RouteKey): RouteAccess {
   const areas = areasOfRoute(key);
@@ -128,6 +213,8 @@ export function routeAccess(role: DeskRole, key: RouteKey): RouteAccess {
   const acc = ROLE_ACCESS[role];
   const read = key.startsWith('GET ') || READ_POSTS.has(key);
   const sees = areas.some((a) => acc.see.includes(a)) || (read && OFFICE_READS.has(key) && role !== 'reception');
+  // A `basic` role reaches a person route only for search and the person card (its other areas still count).
+  if (sees && peopleScope(role) === 'basic' && areas.includes('people') && !BASIC_PEOPLE_ROUTES.has(key) && !areas.some((a) => a !== 'people' && acc.see.includes(a))) return { ok: false, code: 'notForRole', message: `Not for the ${role} role: name and contact only (people)` };
   if (!sees) return { ok: false, code: 'notForRole', message: `Not for the ${role} role (${areas.join(', ')})` };
   if (!read && !areas.some((a) => acc.write.includes(a))) return { ok: false, code: 'readOnly', message: `Read only for the ${role} role (${areas.join(', ')})` };
   return { ok: true };

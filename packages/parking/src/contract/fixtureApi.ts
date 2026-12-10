@@ -76,7 +76,7 @@ import { offerWindow } from './offerWindow.js';
 import { followingCampaign, nextYearlyPeriod, yearlyRoundName, yearlyRoundNow } from './nextRound.js';
 import type { CreateRoundBody, NextRoundView } from './dto.js';
 import type { Site } from '../types.js';
-import { anySiteOffer, hasMotorbike, isDayOffer, offerAtSite, offerCarParksAt, offerForSite, roundSite, siteOfCarPark, yearlyRoundAt } from '../sites.js';
+import { anySiteOffer, isDayOffer, offerAtSite, offerCarParksAt, offerForSite, roundSite, siteOfCarPark, yearlyRoundAt } from '../sites.js';
 import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
 import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
@@ -88,7 +88,7 @@ import { DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem, mergeConfig, newId, onboardingReview, policyProblems, roundsAfterPolicySave, profileProblems, siteOf, siteProblems, slugOf, withProfile } from './onboarding.js';
 import { carpoolOps } from './carpool.js';
-import { needsAndWishesOf, vehiclesAfter, vehiclesProblems } from './vehicles.js';
+import { motorbikePlate, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
 import { aboard, grantCrew, runCarpool, runFirstCome, isPeriodGrant, settleAll } from '../process.js';
 import { applyGrantAction, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
@@ -98,12 +98,12 @@ import type { ProcessContext, ProcessResult } from '../engine/context.js';
 import type { CarpoolCrew, Contact, SpaceFeature } from '../types.js';
 import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js';
 import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
-import { bookableSlots, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotWithin, type SlotRef } from '../engine/slots.js';
+import { bookableSlots, slotListProblems, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotWithin, type SlotRef } from '../engine/slots.js';
 import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forViewer, type ReceptionGateRow } from './reception.js';
+import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forRole, forViewer, type ReceptionGateRow } from './reception.js';
 import type { DayAccessBody, IncidentBody } from './daily.js';
 import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
 import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
@@ -113,7 +113,7 @@ import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges
 import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
-import { appealOf, companyConfigOf, modulesOf, offerOfType, offersWithConfig, personQuotaOf, poolPurposeOf, quotaRuleOf } from '../config.js';
+import { appealOf, companyConfigOf, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
@@ -234,7 +234,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const nameOf = (e: Employee) => `${e.firstName} ${e.lastName}`;
   const offerById = new Map<string, Offer>();
   // C1: the company configuration is the one source; working days follow its calendar and time zone.
-  const config = () => companyConfigOf(company.company);
+  // As the API: each car park's slots and the release offer's rules merged in (Cyprien 10 Dec).
+  const config = () => withPlaceSlots(companyConfigOf(company.company), company);
   const cal = () => workCalendar(config());
   const isWeekend = (date: IsoDate) => !cal().isWorkingDay(date);
   const nextWorkingDay = (date: IsoDate) => cal().next(date);
@@ -973,7 +974,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return today();
     },
     get config() {
-      return companyConfigOf(company.company);
+      return config();
     },
     employees: () => employees,
     employee: (id) => empById.get(id),
@@ -1114,6 +1115,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (i < 0) notFound(`car park ${c.params.id}`);
       const { pools, ...cp } = c.body;
       bad((pools ?? []).map(poolFeatureProblem));
+      // As the API: the car park's own slots are checked.
+      if (cp.slots?.length) bad(slotListProblems(cp.slots.map(({ carParkIds: _c, ...x }: import('../types.js').SlotType) => x), [{ id: 'this', accessHours: cp.accessHours ?? '24h' }]));
       company.carParks[i] = { ...cp, id: c.params.id! };
       if (pools) {
         for (let k = company.pools.length - 1; k >= 0; k--) if (company.pools[k]!.carParkId === c.params.id) company.pools.splice(k, 1);
@@ -2118,8 +2121,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const group = company.exclusivityGroups[0]!;
       // As the API: offers of the person's site, with that site's car parks only.
       return company.offers.filter((o) => o.active && offerAtSite(o, e.siteId, company.carParks)).map((o) => offerForSite(o, e.siteId, company.carParks)).map((o): MyOffer => {
-        // As the API: the motorbike day ticket only with a motorbike declared.
-        const ok = eligible(o, e) && (o.type !== 'motorbike' || hasMotorbike(e));
+        // As the API: the motorbike day ticket is open to all, the form asks for the plate.
+        const ok = eligible(o, e);
         const status = held.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ok ? 'eligible' : 'notEligible';
         const earliest = nextWorkingDay(today());
         const givesUp = group.offerIds.includes(o.id)
@@ -2206,10 +2209,18 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (o.type === 'carpool') return carpool.askPermit(e, r);
       // As the API: the motorbike day ticket is first come in the motorbike pool.
       if (o.type === 'motorbike') {
-        const bike = (e.vehicles ?? []).find((v) => v.kind === 'motorbike');
-        if (!bike) throw new HttpError(409, 'noMotorbike', 'Declare your motorbike first (Me, Vehicles)');
+        const bike = motorbikePlate(e, typeof c.body?.plate === 'string' ? c.body.plate : undefined);
+        if (bike === 'noMotorbike') throw new HttpError(409, 'noMotorbike', 'Enter your motorbike plate');
+        if (bike === 'notAPlate') throw new HttpError(400, 'badRequest', `${c.body?.plate} is not a plate (canton and digits, e.g. VD 123456)`);
+        if (bike === 'isCar') throw new HttpError(400, 'badRequest', `${c.body?.plate} is your car: enter your motorbike plate`);
         if (!r.dates?.length) throw new HttpError(400, 'badRequest', 'dates are required');
-        const asked = { ...r, carParkId: r.carParkId ?? offerCarParksAt(o, e.siteId, company.carParks)[0]!, plate: r.plate ?? bike.plate, status: 'submitted' as const, inbox: [] };
+        if (bike.vehicles) {
+          const next = { ...e, vehicles: bike.vehicles };
+          const i = employees.findIndex((x) => x.id === e.id);
+          if (i >= 0) employees[i] = next;
+          empById.set(e.id, next);
+        }
+        const asked = { ...r, carParkId: r.carParkId ?? offerCarParksAt(o, e.siteId, company.carParks)[0]!, plate: bike.plate, status: 'submitted' as const, inbox: [] };
         state.requests.push(asked);
         const res = runFirstCome(asked, procCtx());
         state.bookings.push(...res.bookings);
@@ -2236,7 +2247,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/vehicles': (c) => me(c).vehicles ?? [],
     'PUT /api/me/vehicles': (c) => {
       const e = me(c);
-      const problems = vehiclesProblems(e, c.body);
+      const problems = vehiclesProblems(e, c.body, pendingCarRequest(state.requests, company.offers, e.id));
       if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
       const vehicles = vehiclesAfter(e, c.body);
       const next = { ...e, vehicles };
@@ -3476,7 +3487,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (write) settleState();
         // T14, as the API: an employee never sees which desk user did something, nor the desk's task card.
         const deskIds = new Set(company.deskUsers.map((d) => d.id));
-        const body = user && !deskIds.has(user) && !m.route.path.startsWith('/api/demo/') && !binaryType(m.route.path) ? forEmployee(out, deskIds) : desk?.role === 'viewer' && !binaryType(m.route.path) && !m.route.path.endsWith('.csv') ? forViewer(out) : out;
+        const body = user && !deskIds.has(user) && !m.route.path.startsWith('/api/demo/') && !binaryType(m.route.path) ? forEmployee(out, deskIds) : desk?.role === 'viewer' && !binaryType(m.route.path) && !m.route.path.endsWith('.csv') ? forViewer(out) : desk ? forRole(desk.role, m.route.key, out) : out;
         if (m.route.path.endsWith('.csv')) return { status: 200, contentType: 'text/csv', body };
         const bin = binaryType(m.route.path);
         if (bin) return { status: 200, contentType: bin, body };

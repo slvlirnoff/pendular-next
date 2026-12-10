@@ -6,7 +6,7 @@
  * company rule), car parks and pools, offers and their exclusivity groups, tier policies and the
  * yearly round of each site, the HR field mapping and the staff upload.
  */
-import { companyConfigOf, companyConfigProblems, defaultConfig, DEFAULT_SLOT_TYPES, hiddenRuleFields, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS, travelPolicyOf, travelPolicyProblems } from '../config.js';
+import { companyConfigOf, companyConfigProblems, defaultConfig, DEFAULT_SLOT_TYPES, hiddenRuleFields, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS, travelPolicyOf, travelPolicyProblems, withPlaceSlots } from '../config.js';
 import { slotListProblems } from '../engine/slots.js';
 import { oneSiteOffer } from '../sites.js';
 import { dailyPolicyOf, samePolicy } from '../policies.js';
@@ -333,10 +333,11 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
     if (config.mainCarParkId && !x.carParks.some((c) => c.id === config.mainCarParkId)) p.push(P('fix', 'mainCarPark', 'The main car park of the configuration does not exist'));
     step('carParks', !x.carParks.length, { carParks: x.carParks.length, pools: x.pools.length, spaces: x.carParks.reduce((a, c) => a + c.totalSpaces, 0) }, p);
   }
-  // Slots (T6): the company's slot list, checked against the car parks' access hours.
+  // Slots (T6; per car park since 10 Dec): the slots the car parks sell, checked against their access hours.
   {
-    const p: OnboardingProblem[] = slotListProblems(config.slotTypes, x.carParks).map((text) => P('fix', 'slot', text, { text }));
-    step('slots', false, { slots: config.slotTypes.length }, p);
+    const sold = withPlaceSlots(config, { carParks: x.carParks, sites: x.sites }).slotTypes;
+    const p: OnboardingProblem[] = slotListProblems(sold, x.carParks).map((text) => P('fix', 'slot', text, { text }));
+    step('slots', false, { slots: sold.length }, p);
   }
   // Offers
   {

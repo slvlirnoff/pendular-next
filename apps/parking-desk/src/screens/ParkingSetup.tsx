@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { CarPark, CarParkKind, PoolCategory, SpacePool } from '@pareto/parking';
 import type { CarParkInput, CompanySetup } from '@pareto/parking/contract';
-import { SitesStep } from './Onboarding.js';
+import { CarParkSlots } from '../components/CarParkSlots.js';
 import { ScreenHead, Show, useApi, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import { CarParkMap, type MapPoint } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
@@ -75,14 +75,6 @@ function SetupBody({ c, saved, setSaved }: { c: CompanySetup; saved: string | nu
           </>
         }
       />
-      {/* Cyprien 10 Dec: sites and car parks on one screen (sites moved from Company setup). */}
-      <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-labelledby="sites-h">
-        <h2 id="sites-h" style={{ margin: 0 }}>
-          {t('d.sites.title')}
-        </h2>
-        <SitesStep c={c} />
-      </section>
-      <h2 style={{ margin: '8px 0 0' }}>{t('d.setup.carParks')}</h2>
       {/* N4a: the map is a toggle; car park cards take the full width (pools table carries the colours). */}
       {showMap ? (
         <CarParkMap
@@ -155,6 +147,8 @@ function CarParkCard({ c, park, selected, onSelect, onEdit }: { c: CompanySetup;
       <PoolFeatures pools={pools} />
       {inPools !== park.totalSpaces ? <span className="pd-error">{t('d.setup.mismatch', { a: inPools, b: park.totalSpaces })}</span> : null}
       {park.notes ? <div className="pd-k">{park.notes}</div> : null}
+      {/* Cyprien 10 Dec: each car park sells its own slots (linked to its site's shifts or not). */}
+      <CarParkSlots c={c} park={park} />
       <ClosuresPanel c={c} park={park} readOnly={!onEdit} adding={adding} onAdding={setAdding} />
     </section>
   );

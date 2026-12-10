@@ -434,6 +434,18 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               </label>
             </div>
             {o.type === 'occasional' || o.quota?.byCondition?.length ? <QuotaRules quota={o.quota} onChange={(quota) => set({ quota })} /> : null}
+            {o.type === 'release' ? (
+              // Cyprien 10 Dec: how releasing works sits on the release offer (was a company setting).
+              <fieldset className="dk-fieldset" style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8 }}>
+                <legend className="pd-k">{t('d.onb.slotRelease')}</legend>
+                <label>
+                  <input type="checkbox" checked={o.releaseRules?.partial ?? true} onChange={(e) => set({ releaseRules: { partial: e.target.checked, splitOnRebook: o.releaseRules?.splitOnRebook ?? true } })} /> {t('d.onb.slotPartial')}
+                </label>
+                <label>
+                  <input type="checkbox" checked={o.releaseRules?.splitOnRebook ?? true} onChange={(e) => set({ releaseRules: { partial: o.releaseRules?.partial ?? true, splitOnRebook: e.target.checked } })} /> {t('d.onb.slotSplit')}
+                </label>
+              </fieldset>
+            ) : null}
           </section>
 
         </div>
