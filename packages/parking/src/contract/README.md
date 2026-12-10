@@ -475,6 +475,34 @@ Rules the tasks share:
 - **History.** Anything done for a person (P2 `madeBy`, P3 `changes`, P8 incidents, P9 thread) is
   findable by P1's history; P1 reads collections that are empty until their task lands.
 
+## Closures with dates (P6, built 10 Dec 2026)
+
+Rules in `engine/closures.ts`; routes in `contract/closures.ts` (`closureOps`, shared by the API's
+`routes/closures.ts` and the fixture API). Desk: "Closures" on each car park card of A4
+(`screens/Closures.tsx`), `OccupancyCell.closed` shown in A7.
+
+- **Spaces closed per pool**: all in the pool named (`poolIds[0]`), else spread over the car
+  park's pools by size. Only `applied` closures count; drafts change nothing.
+- **Who is hit** (working days from today): per pool, permits past its capacity less the closure
+  (named spaces first, then holders of the closed featured spaces, then a lottery seeded by the
+  closure, so the same people every day), then the last granted bookings. `POST /api/closures/impact?id=`
+  leaves the closure being edited out of those already applied. No end date: the next 42 days.
+- **Fixes**: a move, day by day, to a free space of the same car park (occasional, reserve,
+  yearly), then the site's other car parks; people on EV or accessible spaces go to pools with
+  that feature first (K1). Else permits get `CompanyConfig.closureCompensation` (default: the
+  release credit a day, `closureCompensationOf`), bookings are cancelled (nothing charged).
+  The desk may change each person's fix (`ClosureBody.fixes`).
+- **Applying**: a moved permit stays one grant; the fix on the closure is read by occupancy (off
+  its pool, held in the pool it moved to), the gate lists (API and mock) and the ledger
+  (`closureCredit` lines, in payroll `subsidies`). Bookings hit are moved or cancelled. One
+  `Notification` (`kind: 'closure'`) per person and grant or booking, written to the
+  `notifications` collection for P5 to show and e-mail; no other person's name.
+- **Changing an applied closure** works its fixes out again; **cancelling** gives the spaces
+  back. Bookings already moved or cancelled stay so in both cases.
+- Demo: `CL-0001`, a draft at the Renens lot (12 spaces, 14 to 18 Dec, row C resurfaced).
+- Not done: yearly round capacity ignores closures (the desk sets it); the daily round's
+  featured EV spaces (`featuredFree`) do not subtract closed featured spaces.
+
 ### Telling people: `notify()` (P5, landed)
 
 - **News comes by itself for decisions and desk messages.** After every write route, the API
