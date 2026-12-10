@@ -38,16 +38,16 @@ describe('B2 replay: setup test 1 on a blank company', () => {
     const ctx = { carParks: co.carParks, pools: co.pools };
 
     // S5a / S9: picking a kind fills process, period, unit and the site's car park.
-    const draft: Omit<Offer, 'id'> = { type: 'occasional', name: { en: 'Yearly permit' }, description: { en: '' }, siteIds: [siteId], carParkIds: [], eligibility: null, process: 'firstCome', calendar: { period: 'day' }, documents: [], declaredFields: [], active: true, price: { chf: 60, unit: 'day' } } as Omit<Offer, 'id'>;
+    const draft: Omit<Offer, 'id'> = { type: 'occasional', name: { fr: 'Yearly permit', en: 'Yearly permit' }, description: { fr: '' }, siteIds: [siteId], carParkIds: [], eligibility: null, process: 'firstCome', calendar: { period: 'day' }, documents: [], declaredFields: [], active: true, price: { chf: 60, unit: 'day' } } as Omit<Offer, 'id'>;
     const yearly = withKindDefaults(draft, 'yearlyPermit', ctx);
     expect(yearly).toMatchObject({ process: 'tieredRound', calendar: { period: 'calendarYear' }, price: { chf: 60, unit: 'month' }, carParkIds: [cpRes.body.id] });
     const y = await call<Offer>('POST', '/api/offers', { ...yearly, name: { fr: 'Yearly permit', en: 'Yearly permit' } });
     expect(y.status, JSON.stringify(y.body)).toBe(200);
-    const occ = withKindDefaults({ ...draft, name: { en: 'Day parking' } }, 'occasional', ctx);
+    const occ = withKindDefaults({ ...draft, name: { fr: 'Day parking' } }, 'occasional', ctx);
     expect(occ).toMatchObject({ process: 'firstCome', calendar: { period: 'day' }, price: { unit: 'day' } });
     expect((await call('POST', '/api/offers', { ...occ, name: { fr: 'Parking du jour', en: 'Day parking' } })).status).toBe(200);
     // Subsidies: no price, no car park; bike subsidy once in 3 years.
-    const bike = withKindDefaults({ ...draft, name: { en: 'Bike' } }, 'bikeSubsidy', ctx);
+    const bike = withKindDefaults({ ...draft, name: { fr: 'Bike' } }, 'bikeSubsidy', ctx);
     expect(bike.price).toBeUndefined();
     expect(bike.carParkIds).toEqual([]);
     expect(bike.subsidy).toMatchObject({ per: 'purchase', everyYears: 3 });
