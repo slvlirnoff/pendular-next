@@ -137,6 +137,7 @@ import type {
   CarpoolNudgeResult,
   CarpoolProfileBody,
   CompanyConfigView,
+  CrewAnswerBody,
   CrewInviteBody,
   VehiclesBody,
   CrewLeaveBody,
@@ -149,6 +150,7 @@ import type {
   BlankCompanyBody,
   CompanyProfileBody,
   CreateRoundBody,
+  NextRoundView,
   OnboardingView,
   SiteInput,
 } from './dto.js';
@@ -339,6 +341,7 @@ export interface Api {
   'PUT /api/round-policies/:id': R<P<'id'>, never, RoundPolicy, RoundPolicy>;
   'PUT /api/exclusivity-groups': R<never, never, ExclusivityGroup[], ExclusivityGroup[]>;
   'POST /api/rounds': R<never, never, CreateRoundBody, Round>;
+  'GET /api/sites/:id/next-round': R<P<'id'>, { offerId?: string } & Q, never, NextRoundView>;
 
   // X0 / K0: carpool, driver-led crews (K2 fills)
   // K3: declared vehicles (plate + kind), edited on My commute
@@ -350,6 +353,8 @@ export interface Api {
   'GET /api/me/carpool/crew': R<never, never, never, MyCrew | null>;
   'POST /api/me/carpool/crew/invite': R<never, never, CrewInviteBody, MyCrew>;
   'POST /api/me/carpool/crew/leave': R<never, never, CrewLeaveBody | undefined, MyCrew | null>;
+  'POST /api/me/carpool/ask': R<never, never, CrewInviteBody, MyCrew | null>;
+  'POST /api/me/carpool/crew/answer': R<never, never, CrewAnswerBody, MyCrew>;
   'GET /api/desk/carpool/crews': R<never, { siteId?: SiteId } & Q, never, DeskCrewRow[]>;
   'POST /api/desk/carpool/nudge': R<never, never, CarpoolNudgeBody, CarpoolNudgeResult>;
 
@@ -612,13 +617,16 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/round-policies', ['A3', 'A12'], 'Saved tier policies rounds start from (T16)'),
   route('PUT /api/round-policies/:id', ['A3', 'A12'], 'Save a tier policy; rounds not yet published that use it follow (T16)'),
   route('PUT /api/exclusivity-groups', ['A5', 'A12'], 'Replace the exclusivity groups ("one of" offers) (T16)'),
-  route('POST /api/rounds', ['A3', 'A12'], 'Create the yearly round of a site from a tier policy (T16)'),
+  route('POST /api/rounds', ['A3', 'A12'], 'Create the yearly round of a site from a tier policy (T16); without dates, its next period'),
+  route('GET /api/sites/:id/next-round', ['A3', 'A12'], 'The yearly round a site would get next: period and dates from its last round and the offer calendar'),
   route('GET /api/me/carpool/profile', ['E2'], 'My carpool opt-in profile, or null'),
   route('PUT /api/me/carpool/profile', ['E2'], 'Opt in or out of carpooling, role, days, windows, pick-up'),
   route('GET /api/me/carpool/matches', ['E2', 'E3'], 'Opted-in colleagues who fit my route and times (first name + initial, area)'),
   route('GET /api/me/carpool/crew', ['E1', 'E3', 'E5'], 'The crew I drive or ride in'),
   route('POST /api/me/carpool/crew/invite', ['E3', 'E5'], 'Driver invites a match or an opted-in colleague by email'),
   route('POST /api/me/carpool/crew/leave', ['E5'], 'Passenger leaves, or the driver removes a passenger'),
+  route('POST /api/me/carpool/ask', ['E3', 'E5'], 'Passenger asks a driver on their way for a ride (the driver needs a crew)'),
+  route('POST /api/me/carpool/crew/answer', ['E3', 'E5'], 'Driver takes along, or declines, a colleague who asked to ride'),
   route('GET /api/desk/carpool/crews', ['A6', 'A9'], 'Every crew with driver, passengers and spaces freed'),
   route('POST /api/desk/carpool/nudge', ['A9'], 'Ask the people of a corridor to opt in to carpooling'),
   route('GET /api/requests/:id/messages', ['A2', 'E5'], 'Messages on a request, desk and owner only'),

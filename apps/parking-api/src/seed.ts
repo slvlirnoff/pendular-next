@@ -95,7 +95,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
       runsAt: at(`${year - 1}-11-15`, '06:00'),
       covers: { from: `${year}-01-01`, to: `${year}-12-31` },
       status: 'published',
-      policy: { ...clone(policyNext), id: `${policyNext.id.replace(/2027/, String(year))}`, name: L(`Tiers ${year}, ${siteName}`, `Paliers ${year}, ${siteName}`, `Stufen ${year}, ${siteName}`, `Livelli ${year}, ${siteName}`), lotterySeed: year },
+      policy: { ...clone(policyNext), id: `${policyNext.id}-${year}`, name: L(`Tiers ${year}, ${siteName}`, `Paliers ${year}, ${siteName}`, `Stufen ${year}, ${siteName}`, `Livelli ${year}, ${siteName}`), lotterySeed: year },
       capacity: permits.length,
       overrides: [],
       publishedAt: at(`${year - 1}-11-16`, '09:00'),

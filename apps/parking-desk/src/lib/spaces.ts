@@ -121,3 +121,33 @@ export function drawnIn(lottery: { draws: { tierId: string; employeeIds: string[
   for (const d of lottery?.draws ?? []) if (d.tierId === tierId) for (const id of d.employeeIds) out.add(id);
   return out;
 }
+
+/** Features whose spaces a yearly round may leave empty on purpose (`unusedGoesTo` keep). */
+const KEEPABLE: SpaceFeature[] = ['accessible', 'motorbike'];
+
+/**
+ * Why a yearly round leaves spaces empty (Cyprien 10 Dec, "Not given 2"): per feature, the spaces
+ * its pools keep free for the need (accessible for reduced mobility) that nobody with the need took;
+ * `other` is what is left beyond them.
+ */
+export function notGivenOf(
+  left: number,
+  placements: { granted: boolean; poolId?: string; assigned?: Pick<SpaceAssignment, 'features' | 'poolId'> }[],
+  pools: Pick<SpacePool, 'id' | 'features' | 'unusedGoesTo' | 'category' | 'spaces'>[],
+): { kept: { feature: SpaceFeature; n: number }[]; other: number } {
+  const used = new Set(placements.filter((p) => p.granted && p.poolId).map((p) => p.poolId!));
+  const kept: { feature: SpaceFeature; n: number }[] = [];
+  let rest = left;
+  for (const f of KEEPABLE) {
+    let n = 0;
+    for (const pool of pools.filter((p) => used.has(p.id) && unusedGoesTo(p as SpacePool, f) === 'keep')) {
+      const spaces = featuresOf(pool as SpacePool).find((x) => x.feature === f)?.spaces ?? 0;
+      const taken = placements.filter((p) => p.granted && (p.assigned?.poolId ?? p.poolId) === pool.id && p.assigned?.features?.includes(f)).length;
+      n += Math.max(0, spaces - taken);
+    }
+    n = Math.min(n, rest);
+    if (n > 0) kept.push({ feature: f, n });
+    rest -= n;
+  }
+  return { kept, other: rest };
+}

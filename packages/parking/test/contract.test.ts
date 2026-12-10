@@ -207,6 +207,24 @@ describe('contract', () => {
         // Only an opted-in colleague of the site can be invited: Nina Graf opts in as a passenger first.
         await api.handle({ method: 'PUT', url: '/api/me/carpool/profile', headers: { 'X-Demo-User': 'E-0031' }, body: { optedIn: true, role: 'passenger', days: ['mon'], arrive: { from: '08:00', to: '08:30' }, depart: { from: '17:00', to: '17:30' }, pickUp: { kind: 'home' } } });
       }
+      if (r.key === 'POST /api/me/carpool/ask' || r.key === 'POST /api/me/carpool/crew/answer') {
+        // 10 Dec "Ask to ride": a passenger on Sofia's way (opted in, not invited) asks her; Sofia declines.
+        const sofia = carpoolSeed.employeeId;
+        const matches = (await api.handle({ method: 'GET', url: '/api/me/carpool/matches', headers: { 'X-Demo-User': sofia }, body: undefined })).body as { displayName: string; role: string; state?: string }[];
+        const crewed = new Set((fx.seed.crews ?? []).flatMap((c) => [c.driverId, ...c.passengers.map((p) => p.employeeId)]));
+        const riderOf = (name: string) => fx.employees.employees.find((e) => `${e.firstName} ${e.lastName.slice(0, 1)}.` === name && e.carpool?.optedIn && !crewed.has(e.id));
+        const free = matches.find((m) => m.role === 'passenger' && !m.state && riderOf(m.displayName))!;
+        const rider = riderOf(free.displayName)!;
+        if (r.key === 'POST /api/me/carpool/ask') {
+          const theirs = (await api.handle({ method: 'GET', url: '/api/me/carpool/matches', headers: { 'X-Demo-User': rider.id }, body: undefined })).body as { matchId: string; role: string; displayName: string }[];
+          const s0 = fx.employees.employees.find((e) => e.id === sofia)!;
+          s.headers = { 'X-Demo-User': rider.id };
+          s.body = { matchId: theirs.find((m) => m.role === 'driver' && m.displayName === `${s0.firstName} ${s0.lastName.slice(0, 1)}.`)!.matchId };
+        } else {
+          s.headers = { 'X-Demo-User': sofia };
+          s.body = { passengerDisplayName: free.displayName, answer: 'declined' };
+        }
+      }
       if (r.key === 'POST /api/desk/carpool/nudge') {
         // K4: a corridor of the insights view, asked to opt in.
         const v = await api.handle({ method: 'GET', url: '/api/insights/lausanne-hq', headers: desk, body: undefined });

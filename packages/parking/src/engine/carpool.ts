@@ -295,7 +295,9 @@ export function matchesOf(me: Employee, w: MatchWorld): CarpoolMatch[] {
   const mine = crewOf(w.crews, me.id);
   return fits(me, w).map((f) => {
     const inMine = mine?.me === 'driver' ? mine.crew.passengers.find((p) => p.employeeId === f.other.id) : mine && mine.crew.driverId === f.other.id ? { state: 'confirmed' as const } : undefined;
-    const state = inMine?.state === 'confirmed' ? 'inCrew' : inMine?.state === 'invited' ? 'invited' : undefined;
+    // A driver I asked for a ride (10 Dec, "Ask to ride"), waiting for their answer.
+    const asked = !mine && f.role === 'driver' && w.crews.some((c) => isLiveCrew(c) && c.driverId === f.other.id && c.passengers.some((p) => p.employeeId === me.id && p.state === 'asked'));
+    const state = inMine?.state === 'confirmed' ? 'inCrew' : inMine?.state === 'invited' ? 'invited' : asked ? 'asked' : undefined;
     const good = f.detourMin <= f.limit / 2 && f.arriveGapMin === 0 && f.departGapMin === 0;
     return {
       matchId: matchIdOf(me.id, f.other.id),
@@ -328,7 +330,7 @@ export function matchTarget(me: Employee, matchId: string, w: MatchWorld): { emp
 export function myCrewView(crew: CarpoolCrew, me: EmployeeId, args: { employee(id: EmployeeId): Employee | undefined; today: IsoDate; driverPriceChf?: number; config: CarpoolConfig }): MyCrew {
   const role: 'driver' | 'passenger' = crew.driverId === me ? 'driver' : 'passenger';
   const driver = args.employee(crew.driverId);
-  const shown = crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited' || (role === 'passenger' && p.employeeId === me));
+  const shown = crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited' || (role === 'driver' && p.state === 'asked') || (role === 'passenger' && p.employeeId === me));
   const status = crewStatusOn(crew, args.today);
   return {
     crew: {

@@ -38,7 +38,7 @@ export interface CrewRow {
 export function crewRows(crew: MyCrew | null): CrewRow[] {
   return (crew?.passengers ?? []).map((p) => ({
     name: p.name ?? p.displayName,
-    state: p.state === 'confirmed' ? 'confirmed' : p.state === 'invited' ? 'waiting' : 'declined',
+    state: p.state === 'confirmed' ? 'confirmed' : p.state === 'invited' || p.state === 'asked' ? 'waiting' : 'declined',
     ...(p.isMe ? { isMe: true } : {}),
   }));
 }
@@ -146,13 +146,14 @@ export function profileBody(d: ProfileDraft, vehicles: Vehicle[]): CarpoolProfil
 export const shownAs = (firstName: string, lastName: string) => `${firstName} ${lastName.trim().charAt(0).toUpperCase()}.`;
 
 /** What a match card can offer: invite (driver with seats), ask for the permit first, full, or wait for a driver. */
-export type MatchAction = 'invite' | 'invited' | 'inCrew' | 'askPermitFirst' | 'full' | 'waitForDriver';
+export type MatchAction = 'invite' | 'invited' | 'inCrew' | 'askPermitFirst' | 'full' | 'waitForDriver' | 'askRide' | 'asked';
 
 export function matchAction(m: CarpoolMatch, crew: MyCrew | null): MatchAction {
   if (m.state === 'inCrew') return 'inCrew';
   if (m.state === 'invited') return 'invited';
-  // A driver on my way: drivers build their crew; I confirm their invitation.
-  if (m.role === 'driver') return 'waitForDriver';
+  if (m.state === 'asked') return 'asked';
+  // A driver on my way (10 Dec, "Ask to ride"): I ask them, unless I already ride or drive.
+  if (m.role === 'driver') return crew ? 'waitForDriver' : 'askRide';
   if (!crew || crew.me !== 'driver') return 'askPermitFirst';
   return crew.seatsLeft > 0 ? 'invite' : 'full';
 }

@@ -87,6 +87,7 @@ select.pd-select { font: inherit; padding: 6px 8px; border: 1px solid var(--bord
 .pd-tabs > [aria-selected='true'], .pd-tabs > [aria-current='page'] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(15 23 42 / 0.08); }
 .pd-tabs > button:disabled { opacity: 0.5; cursor: default; }
 .pd-tabs > :focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: 0; }
+.pd-tabs-b { font-size: 10.5px; min-width: 17px; height: 17px; padding: 0 4px; }
 .pd-tabs-n { font-size: 11px; font-weight: 700; color: var(--text-subtle); font-variant-numeric: tabular-nums; }
 .pd-tabs > [aria-selected='true'] .pd-tabs-n, .pd-tabs > [aria-current='page'] .pd-tabs-n { color: var(--accent); }
 .pd-tabs-s > button, .pd-tabs-s > a { font-size: 12px; padding: 4px 9px; min-height: 28px; }

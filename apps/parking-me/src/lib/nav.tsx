@@ -55,6 +55,23 @@ export function canonical(p: string[]): string[] {
   }
 }
 
+/**
+ * The sidebar of a computer (10 Dec desktop review): the four places, with Ask for, Carpool and
+ * Messages as items of their own; their addresses are the phone's (#benefits/ask, #commute/carpool,
+ * #me/messages), so a link works on both.
+ */
+export type SideId = 'today' | 'ask' | 'mine' | 'commute' | 'carpool' | 'trips' | 'messages';
+export const SIDE_GROUPS: SideId[][] = [['today', 'ask', 'mine'], ['commute', 'carpool'], ['trips', 'messages']];
+
+/** The sidebar item a (canonical) path belongs to; the Me menu's other pages belong to none. */
+export function sideOf(p: string[]): SideId | null {
+  const [first, sub] = p;
+  if (first === 'benefits') return sub === 'ask' ? 'ask' : 'mine';
+  if (first === 'commute') return sub === 'carpool' ? 'carpool' : 'commute';
+  if (first === 'me') return sub === 'messages' ? 'messages' : null;
+  return (first as SideId) ?? 'today';
+}
+
 /** Links to every place, so no screen spells an address by hand. */
 export const to = {
   today: () => href('today'),
@@ -76,6 +93,8 @@ export const to = {
   trips: () => href('trips'),
   myTrips: () => href('trips', 'mine'),
   claims: () => href('trips', 'claims'),
+  /** Benefits without Ask for: what I hold (the sidebar's "My benefits"). */
+  myBenefits: () => href('benefits', 'mine'),
   me: () => href('me'),
   messages: (topic?: string) => href('me', 'messages', ...(topic ? [topic] : [])),
   changed: (kind?: string) => href('me', 'changed', ...(kind ? [kind] : [])),

@@ -12,6 +12,8 @@ export interface TabItem {
   label: ReactNode;
   /** A count after the label (open items); 0 or undefined shows none. */
   count?: number;
+  /** Things that wait on the person (red badge, 10 Dec desktop review); 0 or undefined shows none. */
+  badge?: number;
   /** Link tab: the item is an `<a>` to this address instead of a button. */
   href?: string;
   disabled?: boolean;
@@ -27,6 +29,7 @@ export function Tabs({ items, value, onChange, label, size, stretch }: { items: 
     <>
       <span>{it.label}</span>
       {it.count ? <span className="pd-tabs-n">{it.count}</span> : null}
+      {it.badge ? <span className="pd-unread pd-tabs-b">{it.badge}</span> : null}
     </>
   );
   if (items.some((i) => i.href))
