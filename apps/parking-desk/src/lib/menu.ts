@@ -4,7 +4,7 @@
  * group left with one item shows as a plain link. Ctrl K (SearchBox) finds these screens too.
  */
 import type { DeskArea } from '@pareto/parking/contract';
-import { areaOfPath } from './roles.js';
+import { canSeePath } from './roles.js';
 
 export interface MenuItem {
   path: string;
@@ -84,7 +84,7 @@ export const ACTIVE_OF: Record<string, string> = {
 
 /** The menu the role sees: Inbox (if seen) and the groups with their visible items; empty groups go. */
 export function menuFor(see: DeskArea[], role: string | null): { inbox: MenuItem | null; groups: MenuGroup[]; reception: MenuItem | null } {
-  const can = (p: string) => see.includes(areaOfPath(p));
+  const can = (p: string) => canSeePath(see, p);
   return {
     inbox: can('inbox') ? INBOX : null,
     groups: GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(i.path)) })).filter((g) => g.items.length > 0),

@@ -233,6 +233,7 @@ export function modalSplitView(ctx: Context, filter: { siteId?: string; departme
   return {
     siteId: site ?? 'all',
     department: dept ?? 'all',
+    departments: [...new Set(ctx.people.map((p) => p.employee.department))].sort(),
     allocated: parts(allocated, ALLOCATED_ORDER),
     modelled: parts(modelled, MODE_ORDER),
     declared: parts(declared, MODE_ORDER, 1),

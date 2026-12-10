@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { fmtNumber } from '@pareto/parking';
 import type { ModalSplitView, Scope3Row } from '@pareto/parking/contract';
 import { href, ScreenHead, Show, useApi, useRoute } from '@pareto/parking-ui';
@@ -13,24 +13,26 @@ type SplitView = ModalSplitView & { declaredExtrapolated?: ModalSplitView['decla
 export function ModalSplit() {
   const company = useRoute('GET /api/company', {});
   const clock = useRoute('GET /api/demo/clock', {});
-  const staff = useRoute('GET /api/employees', { query: { pageSize: 5000 } as never });
   return (
     <Show res={company}>
-      {(co) => (
-        <Show res={clock}>
-          {(c) => <Show res={staff}>{(s) => <ModalSplitScreen sites={co.sites} departments={[...new Set(s.rows.map((r) => r.department))].sort()} year={Number(c.now.slice(0, 4))} />}</Show>}
-        </Show>
-      )}
+      {(co) => <Show res={clock}>{(c) => <ModalSplitScreen sites={co.sites} year={Number(c.now.slice(0, 4))} />}</Show>}
     </Show>
   );
 }
 
-function ModalSplitScreen({ sites, departments, year }: { sites: { id: string; name: string }[]; departments: string[]; year: number }) {
+function ModalSplitScreen({ sites, year }: { sites: { id: string; name: string }[]; year: number }) {
   const { t, l } = useRt();
   const { mock } = useApi();
   const [siteId, setSite] = useState('all');
   const [department, setDept] = useState('all');
   const res = useRoute('GET /api/modal-split', { query: { siteId, department } });
+  // The departments come with the split (every one, whatever the filter), not from the staff list,
+  // which the viewer role may not read. Kept while a new filter loads.
+  const [departments, setDepartments] = useState<string[]>([]);
+  const got = res.state === 'ok' ? res.data.departments : undefined;
+  useEffect(() => {
+    if (got?.length) setDepartments(got);
+  }, [got]);
   const scope = [siteId === 'all' ? t('r.allSites') : sites.find((s) => s.id === siteId)?.name, department === 'all' ? null : department].filter(Boolean).join(' · ');
   return (
     <>

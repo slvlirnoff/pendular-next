@@ -19,7 +19,7 @@ import { DocSelect, ReasonPill } from './Inbox.js';
 import { ProofViewer } from '../components/ProofViewer.js';
 import { PtConnections } from '../components/PtConnections.js';
 import { DeskMessages } from '../components/DeskMessages.js';
-import { fmtRatio } from '@pareto/parking';
+import { arrivalsIn, fmtRatio, ptConnectionsOf, ptWindowOf } from '@pareto/parking';
 import { GrantTermsForm } from '../components/GrantTerms.js';
 import { GrantActions } from '../components/GrantActions.js';
 import { say } from '../lib/person.js';
@@ -63,7 +63,7 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
     evidence: <Evidence key="evidence" d={d} site={site} />,
     // N2: one commute table (the Pareto table said the same four modes); Pareto opens from the evidence card.
     pareto: null,
-    paths: <PathsCheck key="paths" e={e} site={site} />,
+    paths: <PathsCheck key="paths" e={e} site={site} commute={d.commute} />,
   };
 
   return (
@@ -475,8 +475,17 @@ function ParetoCard({ employeeId }: { employeeId: string }) {
   );
 }
 
+/** The trips of the counting window (all of them, as counted); without a window or none in it, the first four. */
+function tripsShown<T extends { arrival: string }>(trips: T[], commute: Detail['commute']): T[] {
+  const w = commute ? ptWindowOf(commute) : null;
+  if (!w) return trips.slice(0, 4);
+  const keep = new Set(arrivalsIn(trips.map((x) => fmtTime(x.arrival, 'fr')), w));
+  const inWindow = trips.filter((x) => keep.has(fmtTime(x.arrival, 'fr')));
+  return inWindow.length ? inWindow : trips.slice(0, 4);
+}
+
 /** Paths trips on a chosen date, arriving by the person's start; a link opens the full trip in Paths. */
-function PathsCheck({ e, site }: { e: Employee; site: Site | undefined }) {
+function PathsCheck({ e, site, commute }: { e: Employee; site: Site | undefined; commute: Detail['commute'] }) {
   const roWhy = useRoWhy();
   const { t, lang } = useI18n();
   const [date, setDate] = useState(DEMO_DATES[1]!);
@@ -509,8 +518,25 @@ function PathsCheck({ e, site }: { e: Employee; site: Site | undefined }) {
           ) : (
             <>
             <DataAge employeeId={e.id} what={['trips']} dates={[date]} data={a} style={{ margin: '6px 0' }} disabledWhy={roWhy} />
+            {(() => {
+              // The same window and rule as the record's "N PT connections" (C2), so the two compare.
+              const w = commute ? ptWindowOf(commute) : null;
+              if (!w) return null;
+              const times = a.trips.filter((x) => x.legs.some((l) => l.line)).map((x) => fmtTime(x.arrival, 'fr'));
+              const n = arrivalsIn(times, w).length;
+              // The answer may start inside the window (an older saved answer, or Paths had no earlier page): then it is a floor.
+              const start = toMin(w.to) - w.minutes;
+              const full = times.some((x) => toMin(x) <= start);
+              const rec = ptConnectionsOf(commute);
+              return (
+                <p className="pd-k" style={{ margin: '0 0 6px' }}>
+                  {t(full ? 'd.pt.onDay' : 'd.pt.onDayAtLeast', { date: fmtDate(date, lang), n, from: w.from, to: w.to })}
+                  {rec && !rec.estimated && rec.count !== n ? ` · ${t('d.pt.recordDiffers', { n: rec.count })}` : ''}
+                </p>
+              );
+            })()}
             <ul className="dk-trips">
-              {a.trips.slice(0, 4).map((trip) => {
+              {tripsShown(a.trips, commute).map((trip) => {
                 const late = toMin(fmtTime(trip.arrival, 'fr')) > toMin(arrive);
                 return (
                   <li key={trip.id}>
