@@ -179,7 +179,7 @@ export function climateOf(insights: InsightsInput, s: FleetReportStore, q: Clima
     commuting,
     travel,
     fleet,
-    perPersonKg: staff.length ? r1(((commuting.tCo2e + travel.tCo2e + fleet.scope1T + fleet.scope2T) * 1000) / staff.length) : 0,
+    perPersonKg: staff.length ? r1(((commuting.tCo2e + travel.tCo2e + fleet.tCo2e) * 1000) / staff.length) : 0,
     change: {
       commutingPct: before ? pctChange(commuting.tCo2e, sum(before.lifecycle.map((r) => r.tCo2e))) : null,
       travelPct: prevFoot.length ? pctChange(travel.tCo2e + fleet.tCo2e, prevTravelT) : null,
