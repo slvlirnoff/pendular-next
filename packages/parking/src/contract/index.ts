@@ -27,3 +27,6 @@ export * from './campaign.js';
 export * from './deskThread.js';
 export * from './fleet.js';
 export * from './travelPolicy.js';
+export * from './trips.js';
+export * from './fleetView.js';
+export * from './tripEstimate.js';

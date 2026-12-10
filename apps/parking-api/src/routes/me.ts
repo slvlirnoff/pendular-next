@@ -9,6 +9,7 @@ import { L, addDays, at, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, next
 import type { Handlers } from './router.js';
 import { followVehicles } from './thread.js';
 import { commuteFor, paretoFor, tripsFor } from '../saved.js';
+import { fleetTodayOf } from './trips.js';
 import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
 import { carpool } from '../domain/carpool.js';
@@ -488,7 +489,8 @@ export const meRoutes: Handlers = {
     const site = svc.site(e.siteId);
     // T18: what the desk wrote that the person has not read, and the requests waiting on them.
     const msgs = [...messageCounts(svc, svc.requestsOf(e.id), 'employee').entries()];
-    return { news: homeNews(svc.db.all('notifications'), e.id), unreadMessages: msgs.reduce((a, [, m]) => a + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out };
+    const fleetToday = fleetTodayOf(svc, e.id, out.map((x) => x.date).slice(0, 2));
+    return { ...(fleetToday.length ? { fleetToday } : {}), news: homeNews(svc.db.all('notifications'), e.id), unreadMessages: msgs.reduce((a, [, m]) => a + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out };
   },
 
   'GET /api/me/commute': async ({ svc, who, save }) => {

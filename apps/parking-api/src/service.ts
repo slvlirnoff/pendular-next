@@ -28,6 +28,8 @@ import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import type { Store } from './store/store.js';
 import type { FileBlobs } from './files/blobs.js';
 import type { CommuteSource, Geocoder } from './sources.js';
+import type { EstimateInput } from '@pareto/parking/contract';
+import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
 import { freezeSeededMonths, grantsAsOf, lastDayHeld, type PayrollInputs } from '@pareto/parking';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
@@ -84,6 +86,8 @@ export interface ServiceOptions {
   commutes: CommuteSource;
   /** Where proof files keep their bytes (T11): memory, or the disk in server.ts. */
   files: FileBlobs;
+  /** F6: trips for work from the live Paths (PARKING_LIVE_API_URL); absent = recordings, else estimates. */
+  businessTrips?: (q: EstimateInput) => Promise<BusinessTripFile | null>;
 }
 
 export class Service {

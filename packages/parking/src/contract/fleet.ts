@@ -120,8 +120,13 @@ export interface TripView {
   policyText: TextRef;
   /** "Half-fare prices, 2nd class, by Paths." */
   basisText: TextRef;
-  /** Where the Paths answer came from (`saved`: recorded for the demo, `live`). */
-  source: 'saved' | 'live' | 'none';
+  /**
+   * Where the Paths answer came from (`saved`: recorded for the demo, `live`; F6 `estimate`: built
+   * from distances when Paths was not asked, the screen says so).
+   */
+  source: 'saved' | 'live' | 'estimate' | 'none';
+  /** F6: what the person should know ("estimated times", "no licence seen: no pool car"). */
+  hints?: TextRef[];
 }
 
 /** GET /api/me/trips/:id/fleet?categoryId=: the pool vehicles for this trip (E8 "Book a pool car"). */
@@ -584,12 +589,6 @@ const monthOf = (c: PendingCtx) => c.query.get('month') ?? c.today.slice(0, 7);
  * answer 404 until their task lands (`null` here: the stub turns it into a 404).
  */
 export const FLEET_PENDING_GETS: Partial<Record<RouteKey, (c: PendingCtx) => unknown>> = {
-  'GET /api/places': (): PlaceHit[] => [],
-  'GET /api/me/trips': (): MyTrips => ({ upcoming: [], past: [] }),
-  'GET /api/me/trips/:id': () => null,
-  'GET /api/me/trips/:id/fleet': () => null,
-  'GET /api/me/fleet-bookings': (): MyFleetBookings => ({ bookings: [] }),
-  'GET /api/me/fleet-bookings/:id': () => null,
   'GET /api/me/claims': (c): MyClaims => ({ toClaim: [], claims: [], pass: c.employee?.ptPass ?? null, policyText: notBuilt('travel.claims.rule') }),
   'GET /api/fleet/calendar': (c): FleetCalendar => ({
     from: c.query.get('from') ?? c.today,
@@ -601,7 +600,6 @@ export const FLEET_PENDING_GETS: Partial<Record<RouteKey, (c: PendingCtx) => unk
   }),
   'GET /api/fleet/vehicles': (): FleetVehicleRow[] => [],
   'GET /api/fleet/vehicles/:id': () => null,
-  'GET /api/fleet/bookings/:id': () => null,
   'GET /api/fleet/blocks': (): VehicleBlock[] => [],
   'GET /api/travel/inbox': (c): TravelInbox => ({ month: monthOf(c), totals: { claims: 0, chf: 0, autoApproved: 0 }, claimsOff: [], tripsOutside: [], damage: [], ruleText: notBuilt('travel.inbox.rule') }),
   'GET /api/travel/claims': (): ClaimList => ({ claims: [], totals: { chf: 0, byStatus: {} } }),
@@ -626,17 +624,10 @@ export const FLEET_PENDING_GETS: Partial<Record<RouteKey, (c: PendingCtx) => unk
 
 /** Who may call each pending fleet GET: desk or employee (the caller is loaded for /api/me routes). */
 export const FLEET_PENDING_GET_NEEDS: Partial<Record<RouteKey, { who: 'desk' | 'employee' | 'any'; employee?: 'param' | 'caller' }>> = {
-  'GET /api/places': { who: 'any' },
-  'GET /api/me/trips': { who: 'employee', employee: 'caller' },
-  'GET /api/me/trips/:id': { who: 'employee', employee: 'caller' },
-  'GET /api/me/trips/:id/fleet': { who: 'employee', employee: 'caller' },
-  'GET /api/me/fleet-bookings': { who: 'employee', employee: 'caller' },
-  'GET /api/me/fleet-bookings/:id': { who: 'employee', employee: 'caller' },
   'GET /api/me/claims': { who: 'employee', employee: 'caller' },
   'GET /api/fleet/calendar': { who: 'desk' },
   'GET /api/fleet/vehicles': { who: 'desk' },
   'GET /api/fleet/vehicles/:id': { who: 'desk' },
-  'GET /api/fleet/bookings/:id': { who: 'desk' },
   'GET /api/fleet/blocks': { who: 'desk' },
   'GET /api/travel/inbox': { who: 'desk' },
   'GET /api/travel/claims': { who: 'desk' },
