@@ -13,11 +13,16 @@ export interface VehicleRow {
 
 export const rowsOf = (vs: Vehicle[]): VehicleRow[] => vs.map((v) => ({ plate: v.plate, kind: v.kind, seats: v.seats ? String(v.seats) : '', checked: !!v.checkedAt }));
 
-export const emptyRow = (): VehicleRow => ({ plate: '', kind: 'car', seats: '', checked: false });
+export const emptyRow = (kind: VehicleKind = 'car'): VehicleRow => ({ plate: '', kind, seats: '', checked: false });
+
+/** The car row and the motorbike row: one of each at most (the gate knows one plate). */
+export const carRow = (rows: VehicleRow[]) => rows.findIndex((r) => r.kind !== 'motorbike');
+export const motoRow = (rows: VehicleRow[]) => rows.findIndex((r) => r.kind === 'motorbike');
 
 /** Translator keys of what is wrong, one per problem kind. */
-export function vehiclesMissing(rows: VehicleRow[]): string[] {
+export function vehiclesMissing(rows: VehicleRow[], keepCar = false): string[] {
   const out = new Set<string>();
+  if (keepCar && carRow(rows) < 0) out.add('m.veh.miss.keepCar');
   const seen = new Set<string>();
   for (const r of rows) {
     if (!isPlate(r.plate)) out.add('m.veh.miss.plate');

@@ -1,6 +1,6 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
 import { homeNews, plateKey } from '@pareto/parking/contract';
-import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, yearlyRoundNow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
+import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, yearlyRoundNow, splitOverQuota, vehiclesAfter, vehiclesProblems, pendingCarRequest, motorbikePlate } from '@pareto/parking/contract';
 import type { BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Localized, Booking, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, Round, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -276,7 +276,6 @@ function visitorPlate(v: unknown): string | undefined {
   return v.trim().toUpperCase();
 }
 
-const NO_MOTORBIKE = L('Declare a motorbike under Me, Vehicles first.', 'Déclarez d’abord une moto sous Moi, Véhicules.', 'Melden Sie zuerst ein Motorrad unter Ich, Fahrzeuge.', 'Dichiari prima una moto in Io, Veicoli.');
 
 export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, act?: Acting): ParkingRequest {
   const offer = svc.offer(b.offerId);
@@ -339,9 +338,14 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     checkDaysFree(svc, e, dates);
     // The motorbike day ticket (10 Dec): first come in the motorbike pool, no daily round, no quota.
     if (offer.type === 'motorbike') {
-      const bike = (e.vehicles ?? []).find((v) => v.kind === 'motorbike');
-      if (!bike) conflict('noMotorbike', 'Declare your motorbike first (Me, Vehicles)');
-      const r = newRequest(svc, e, offer, { ...b, dates, carParkId, plate: b.plate ?? bike!.plate }, act);
+      // The plate typed in the form (saved as the person's motorbike when new), else the declared one.
+      const bike = motorbikePlate(e, b.plate);
+      if (bike === 'noMotorbike') conflict('noMotorbike', 'Enter your motorbike plate');
+      if (bike === 'notAPlate') badRequest(`${b.plate} is not a plate (canton and digits, e.g. VD 123456)`);
+      if (bike === 'isCar') badRequest(`${b.plate} is your car: enter your motorbike plate`);
+      const got = bike as Exclude<typeof bike, string>;
+      if (got.vehicles) svc.db.put('employees', { ...e, vehicles: got.vehicles });
+      const r = newRequest(svc, e, offer, { ...b, dates, carParkId, plate: got.plate }, act);
       return svc.apply(engine.runFirstCome(r, svc.ctx([r])));
     }
     return bookDays(svc, e, offer, carParkId, dates, slot, act)[0]!.request;
@@ -620,8 +624,8 @@ export const meRoutes: Handlers = {
       .map((o) => engine.offerForSite(o, e.siteId, carParks))
       .map((o): MyOffer => {
         const rules = engine.evaluate(o.eligibility, subject);
-        // The motorbike day ticket: only with a motorbike declared.
-        const ev = o.type === 'motorbike' && !engine.hasMotorbike(e) ? { ...rules, pass: false, needsCheck: [], failing: [...rules.failing, NO_MOTORBIKE] } : rules;
+        // The motorbike day ticket is open to all: the form asks for the plate (Cyprien, 10 Dec).
+        const ev = rules;
         const status = heldIds.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible';
         const yearRound = siteRound(svc, o, e.siteId);
         const period = requestPeriod(o, today, yearRound);
@@ -679,7 +683,7 @@ export const meRoutes: Handlers = {
   'GET /api/me/vehicles': ({ svc, who }) => svc.employeeOf(who).vehicles ?? [],
   'PUT /api/me/vehicles': ({ svc, who, body }) => {
     const e = svc.employeeOf(who);
-    const problems = vehiclesProblems(e, body);
+    const problems = vehiclesProblems(e, body, pendingCarRequest(svc.requestsOf(e.id), svc.db.all('offers'), e.id));
     if (problems.length) badRequest(problems.join('; '));
     const vehicles = vehiclesAfter(e, body);
     svc.db.put('employees', { ...e, vehicles });

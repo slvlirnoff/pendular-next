@@ -8,11 +8,14 @@
  *   only counts with an EV or PHEV declared, car parks only from the offer.
  */
 import type { CreateRequestBody, VehiclesBody } from './dto.js';
-import type { Employee, Offer, RequestNeeds, RequestWishes, Vehicle, VehicleKind } from '../types.js';
+import type { Employee, Offer, OfferType, ParkingRequest, RequestNeeds, RequestStatus, RequestWishes, Vehicle, VehicleKind } from '../types.js';
 
 export const VEHICLE_KINDS: VehicleKind[] = ['car', 'ev', 'phev', 'motorbike'];
-/** At most this many vehicles per person. */
-export const MAX_VEHICLES = 4;
+/**
+ * At most one car (car, EV or plug-in hybrid) and one motorbike per person (Cyprien, 10 Dec): the
+ * gate list holds one plate per permit, so it must be clear which car that is.
+ */
+export const MAX_VEHICLES = 2;
 
 /** "vd  482117" → "VD 482117": the canton, a space, the rest as typed with single spaces. */
 export const normalPlate = (p: string): string => p.trim().toUpperCase().replace(/^([A-Z]{2})\s*/, '$1 ').replace(/\s+/g, ' ');
@@ -26,12 +29,29 @@ export const seatsOf = (v: Pick<Vehicle, 'kind' | 'seats'>): number => v.seats ?
 /** Whether the person drives an EV or a plug-in hybrid (the EV wish is shown only then). */
 export const hasEv = (e: Pick<Employee, 'vehicles'>): boolean => (e.vehicles ?? []).some((v) => v.kind === 'ev' || v.kind === 'phev');
 
+/** Offers that park a car (a carpool permit is the driver's car). */
+export const CAR_OFFER_TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool'];
+/** A request still being decided. */
+export const PENDING_STATUSES: RequestStatus[] = ['submitted', 'needsCheck', 'waitlisted'];
+/** A car, EV or plug-in hybrid: anything but a motorbike. */
+export const isCar = (v: Pick<Vehicle, 'kind'>): boolean => v.kind !== 'motorbike';
+
+/**
+ * Whether the person has a car parking request still being decided: then their last car cannot
+ * be deleted (Cyprien, 10 Dec), the round or the desk would have no plate to work with.
+ */
+export function pendingCarRequest(requests: Pick<ParkingRequest, 'employeeId' | 'offerId' | 'status'>[], offers: Pick<Offer, 'id' | 'type'>[], employeeId: string): boolean {
+  const car = new Set(offers.filter((o) => CAR_OFFER_TYPES.includes(o.type)).map((o) => o.id));
+  return requests.some((r) => r.employeeId === employeeId && car.has(r.offerId) && PENDING_STATUSES.includes(r.status));
+}
+
 /** What is wrong with a vehicles list, in English (the API's 400 message); empty when it can be saved. */
-export function vehiclesProblems(e: Employee, body: VehiclesBody | undefined): string[] {
+export function vehiclesProblems(e: Employee, body: VehiclesBody | undefined, pendingCar = false): string[] {
   const list = body?.vehicles;
   if (!Array.isArray(list)) return ['vehicles is a list'];
   const out: string[] = [];
-  if (list.length > MAX_VEHICLES) out.push(`At most ${MAX_VEHICLES} vehicles`);
+  if (list.filter((v) => v && v.kind !== 'motorbike').length > 1) out.push('One car at most: the gate knows one plate per person');
+  if (list.filter((v) => v && v.kind === 'motorbike').length > 1) out.push('One motorbike at most');
   const seen = new Set<string>();
   for (const v of list) {
     if (!v || typeof v.plate !== 'string' || !isPlate(v.plate)) {
@@ -44,10 +64,30 @@ export function vehiclesProblems(e: Employee, body: VehiclesBody | undefined): s
     if (!VEHICLE_KINDS.includes(v.kind)) out.push(`kind is car, ev, phev or motorbike (${p})`);
     if (v.seats !== undefined && (!Number.isInteger(v.seats) || v.seats < 1 || v.seats > 9)) out.push(`seats is 1 to 9 (${p})`);
   }
+  // The last car cannot go while a car parking request is being decided.
+  if (pendingCar && (e.vehicles ?? []).some(isCar) && !list.some((v) => v && VEHICLE_KINDS.includes(v.kind) && isCar(v))) out.push('Keep at least one car while a parking request is being decided');
   // The car a carpool driver drives cannot go while they are opted in with it.
   const cp = e.carpool;
   if (cp?.optedIn && cp.plate && cp.role !== 'passenger' && !seen.has(normalPlate(cp.plate))) out.push(`${cp.plate} is the car of your carpool profile: pick another car there first`);
   return out;
+}
+
+/**
+ * The plate of a motorbike day ticket: the one typed in the form (added to the vehicles as a
+ * motorbike when it is new, as the parking and carpool forms offer), else the declared motorbike.
+ */
+export function motorbikePlate(e: Pick<Employee, 'vehicles'>, typed: string | undefined): { plate: string; vehicles?: Vehicle[] } | 'noMotorbike' | 'notAPlate' | 'isCar' {
+  const vs = e.vehicles ?? [];
+  if (!typed?.trim()) {
+    const bike = vs.find((v) => v.kind === 'motorbike');
+    return bike ? { plate: bike.plate } : 'noMotorbike';
+  }
+  if (!isPlate(typed)) return 'notAPlate';
+  const plate = normalPlate(typed);
+  const same = vs.find((v) => normalPlate(v.plate) === plate);
+  if (same) return same.kind === 'motorbike' ? { plate } : 'isCar';
+  // One motorbike per person: a new plate replaces the one declared.
+  return { plate, vehicles: [...vs.filter((v) => v.kind !== 'motorbike'), { plate, kind: 'motorbike' }] };
 }
 
 /** The new list: plates written one way, the desk's check kept where nothing changed. */
