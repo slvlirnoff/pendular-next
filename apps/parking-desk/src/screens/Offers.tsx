@@ -113,7 +113,13 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
   const { departments } = useStaff();
   const enums = useRuleEnums(company, departments);
   const { run, busy, error } = useAction();
-  const [o, setO] = useState<Omit<Offer, 'id'> & { id?: string }>(() => offer ?? blankOffer(company?.sites.map((s) => s.id) ?? ['lausanne-hq']));
+  // A new offer covers the company's sites; the company may load after the first render (it fell
+  // back to the demo's lausanne-hq before, so a new company's first offer failed with "Site not found").
+  const [o, setO] = useState<Omit<Offer, 'id'> & { id?: string }>(() => offer ?? blankOffer(company?.sites.map((s) => s.id) ?? []));
+  const siteKey = company?.sites.map((s) => s.id).join(',') ?? '';
+  useEffect(() => {
+    if (!offer && siteKey) setO((x) => (x.id || x.siteIds.length ? x : { ...x, siteIds: siteKey.split(',') }));
+  }, [offer, siteKey]);
   const [saved, setSavedLocal] = useState<string | null>(justSaved);
   const setSaved = (x: string | null, id?: string) => {
     setSavedLocal(x);

@@ -12,7 +12,25 @@ import '../screens/parking.css';
 export function Occupancy() {
   const clock = useRoute('GET /api/demo/clock', {});
   const company = useRoute('GET /api/company', {});
-  return <Show res={clock}>{(c) => <Show res={company}>{(co) => <OccupancyView today={c.now.slice(0, 10)} carParks={co.carParks} pools={co.pools} slots={companyConfigOf(co.company).slotTypes} />}</Show>}</Show>;
+  return (
+    <Show res={clock}>
+      {(c) => (
+        <Show res={company}>
+          {(co) => (co.carParks.length ? <OccupancyView today={c.now.slice(0, 10)} carParks={co.carParks} pools={co.pools} slots={companyConfigOf(co.company).slotTypes} /> : <NoCarPark />)}
+        </Show>
+      )}
+    </Show>
+  );
+}
+
+/** A company with no car park yet (new company in onboarding): a pointer, not a "not found" error. */
+function NoCarPark() {
+  const { t } = useRt();
+  return (
+    <p className="pd-k">
+      {t('d.b4.occ.noCarPark')} <a href={href('onboarding', 'carParks')}>{t('d.onb.step.carParks')}</a>
+    </p>
+  );
 }
 
 type Pools = { id: string; carParkId: string; category: string; spaces: number }[];

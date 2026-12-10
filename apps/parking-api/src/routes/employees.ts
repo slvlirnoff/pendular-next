@@ -224,15 +224,18 @@ export const employeeRoutes: Handlers = {
     const leaving: UploadPerson[] = [];
     const leaversToSettle: string[] = [];
     if (body.missingLeaveOn !== undefined && (typeof body.missingLeaveOn !== 'string' || !DATE.test(body.missingLeaveOn))) badRequest('missingLeaveOn is a date, YYYY-MM-DD');
-    for (const need of ['id', 'site', 'address', 'town'] as UploadColumn[]) if (!Object.values(mapping).includes(need)) out.errors.push({ line: 1, message: `No column is mapped to ${need}` });
-    if (out.errors.length) return out;
     const sites = svc.db.meta.sites;
+    // Cyprien 10 Dec: a company with one site needs no site column (everyone works there).
+    const onlySite = sites.length === 1 ? sites[0]! : undefined;
+    const needed: UploadColumn[] = onlySite ? ['id', 'address', 'town'] : ['id', 'site', 'address', 'town'];
+    for (const need of needed) if (!Object.values(mapping).includes(need)) out.errors.push({ line: 1, message: `No column is mapped to ${need}` });
+    if (out.errors.length) return out;
     for (let i = 1; i < table.length; i++) {
       const row = table[i]!;
       const line = i + 1;
       const id = col(row, 'id');
       const siteText = col(row, 'site');
-      const site = sites.find((s) => s.id === siteText || norm(s.name) === norm(siteText));
+      const site = siteText ? sites.find((s) => s.id === siteText || norm(s.name) === norm(siteText)) : onlySite;
       if (!id) {
         out.errors.push({ line, message: 'No id' });
         continue;
