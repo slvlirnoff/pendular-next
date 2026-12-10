@@ -8,10 +8,13 @@ import { grantText, type Grant, type GrantActionKind } from '@pareto/parking';
 import type { GrantActionBody, GrantActionResult } from '@pareto/parking/contract';
 import { formatChf, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly, useRoWhy } from '../lib/data.js';
+import { DocSelect } from '../screens/Inbox.js';
+import type { DocumentKind } from '@pareto/parking';
 import { fmtDate } from '../lib/format.js';
 
-/** Actions with a form (conditionMet is one click; terms waits for the grant form's own edit). */
-const SHOWN: GrantActionKind[] = ['changeVehicle', 'move', 'suspend', 'resume', 'end', 'review', 'conditionMet'];
+/** Actions with a form (conditionMet is one click; terms edits until, review and condition, P9). */
+const SHOWN: GrantActionKind[] = ['changeVehicle', 'move', 'suspend', 'resume', 'end', 'terms', 'review', 'conditionMet'];
+type IfMissing = 'remind' | 'remindThenEnd' | 'askDesk';
 
 export function GrantActions({ grantId, firstName }: { grantId: string; firstName: string }) {
   const res = useRoute('GET /api/grants/:id', { params: { id: grantId } });
@@ -83,6 +86,14 @@ function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action:
   const [lastDay, setLastDay] = useState(today);
   const [reviewOn, setReviewOn] = useState(g.reviewOn ?? '');
   const [reason, setReason] = useState('');
+  // P9: terms of a running grant (until, review, condition).
+  const [until, setUntil] = useState(g.to);
+  const [withCondition, setWithCondition] = useState(!!g.condition && !g.condition.metAt);
+  const [doc, setDoc] = useState<DocumentKind>(g.condition?.document ?? 'other');
+  const [docText, setDocText] = useState(g.condition?.text ?? '');
+  const [by, setBy] = useState(g.condition?.by ?? '');
+  const [ifMissing, setIfMissing] = useState<IfMissing>(g.condition?.ifMissing ?? 'remind');
+  const [endOn, setEndOn] = useState(g.condition?.endOn ?? '');
   const [result, setResult] = useState<GrantActionResult | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -95,6 +106,11 @@ function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action:
       case 'end': return { action, lastDay, reason };
       case 'review': return { action, reviewOn: reviewOn || null };
       case 'conditionMet': return { action };
+      case 'terms': {
+        const had = !!g.condition && !g.condition.metAt;
+        const condition = withCondition && by ? { document: doc, ...(docText.trim() ? { text: docText.trim() } : {}), by, ifMissing, ...(ifMissing === 'remindThenEnd' && endOn ? { endOn } : {}) } : null;
+        return { action, ...(until !== g.to ? { to: until } : {}), reviewOn: reviewOn || null, ...(condition ? { condition } : had ? { condition: null } : {}) };
+      }
       default: return null;
     }
   };
@@ -118,7 +134,7 @@ function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action:
       <input className="dk-input" value={v} placeholder={ph} disabled={readOnly} onChange={(e) => (set(e.target.value), setResult(null))} />
     </label>
   );
-  const ready = action === 'changeVehicle' ? !!plate.trim() : action === 'suspend' || action === 'end' ? !!reason.trim() : action === 'move' ? !!carParkId : true;
+  const ready = action === 'changeVehicle' ? !!plate.trim() : action === 'suspend' || action === 'end' ? !!reason.trim() : action === 'move' ? !!carParkId : action === 'terms' ? !withCondition || !!by : true;
 
   return (
     <div className="dk-note" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderLeft: '4px solid var(--accent)' }}>
@@ -161,7 +177,42 @@ function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action:
           </>
         ) : null}
         {action === 'review' ? date(t('d.p3.review'), reviewOn, setReviewOn) : null}
+        {action === 'terms' ? (
+          <>
+            {date(t('d.p3.until'), until, setUntil, today < g.from ? g.from : today, '9999-12-31')}
+            {date(t('d.p3.review'), reviewOn, setReviewOn, today, until)}
+          </>
+        ) : null}
       </div>
+      {action === 'terms' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input type="checkbox" checked={withCondition} disabled={readOnly} onChange={(e) => (setWithCondition(e.target.checked), setResult(null))} />
+            {t('d.p3.condition')} <span className="pd-k">{t('d.p3.optional')}</span>
+          </label>
+          {withCondition ? (
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', paddingLeft: 22 }}>
+              <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span className="pd-k">{t('d.p3.needs')}</span>
+                <DocSelect value={doc} onChange={(d) => (setDoc(d), setResult(null))} disabled={readOnly} />
+              </label>
+              {text(t('d.p3.needsText'), docText, setDocText, t('d.p3.needsTextPh'))}
+              {date(t('d.p3.by'), by, setBy, today, '9999-12-31')}
+              <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span className="pd-k">{t('d.p3.ifMissing')}</span>
+                <select className="pd-select" value={ifMissing} disabled={readOnly} onChange={(e) => (setIfMissing(e.target.value as IfMissing), setResult(null))}>
+                  {(['remind', 'remindThenEnd', 'askDesk'] as const).map((x) => (
+                    <option key={x} value={x}>
+                      {t(`d.p3.ifMissing.${x}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {ifMissing === 'remindThenEnd' ? date(t('d.p3.endOn'), endOn, setEndOn, by || today, '9999-12-31') : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {result ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {saved ? <b role="status">{t('d.saved')}</b> : null}

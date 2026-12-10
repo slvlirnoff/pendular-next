@@ -6,6 +6,7 @@ import { companyConfigOf } from '@pareto/parking';
 import { clock, dayName, heldMode, holdingText, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HoldLine, type HomeMode, type ShownTrip } from '../lib/home.js';
 import { Chip, fmtDay, sayDay, useAct } from '../lib/ui.js';
 import { CarpoolInvitations } from './Carpool.js';
+import { AskDeskCard, SomethingChanged } from './DeskThread.js';
 import { News } from './News.js';
 
 /**
@@ -106,6 +107,9 @@ function HomeBody({ h, co, today, pareto, homeEnd, dayIx, setDayIx, onDone }: { 
         <DayTrip key={`${day.date}-${mode}`} employeeId={h.employee.id} day={day} mode={mode} arriveBy={h.arriveBy} answer={answer} pareto={pareto} from={homeEnd} to={siteEnd} />
       )}
       <QuickActions day={day} isToday={day.date <= today} co={co} onDone={onDone} />
+      {/* P9 (M10): one entry for life events, one door to the desk. */}
+      <SomethingChanged />
+      <AskDeskCard />
       <section className="me-grid2">
         <a className="pd-card me-tile" href={href('commute')}>
           <b>{t('m.home.yearTile')}</b>

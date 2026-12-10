@@ -615,7 +615,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const [confirming, setConfirming] = useState<{ a: DeskAction; extra: Extra } | null>(null);
   // P3: a grant over a period opens the terms form (car park, space, dates, review, condition, preview).
   const [terms, setTerms] = useState(false);
-  const withTerms = !r.dates?.length && d.offer.type !== 'carpool' && r.kind !== 'quotaIncrease';
+  const withTerms = !r.dates?.length && d.offer.type !== 'carpool' && r.kind !== 'quotaIncrease' && r.kind !== 'suspension';
   const ask = (a: DeskAction, extra: Extra = {}) => (a === 'grant' && withTerms ? (setConfirming(null), setTerms(true)) : needsConfirm(a) ? setConfirming({ a, extra }) : decide(a, extra));
   const decide = async (decision: DeskAction, extra: Extra = {}) => {
     setConfirming(null);
@@ -633,7 +633,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
         <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           {a === 'askDocument' ? <DocSelect value={doc} onChange={setDoc} disabled={readOnly} /> : null}
           <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={roWhy ?? (blocked ? t('d.request.needReason') : undefined)} onClick={() => void ask(a, extra)}>
-            {a === 'grant' && withTerms ? t('d.p3.terms') : a === 'grant' && carParkName && !qi ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
+            {a === 'grant' && r.kind === 'suspension' ? t('d.p9.grantLeave') : a === 'grant' && withTerms ? t('d.p3.terms') : a === 'grant' && carParkName && !qi ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
           </button>
         </span>
         {hint ? (
@@ -647,7 +647,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   };
   const expected = task?.expectedActions ?? [];
   const primary = expected.filter((a) => a !== 'fixAddress' && a !== 'allowOverQuota' && a !== 'refuseDays');
-  const other = qi ? [] : OTHER_DECISIONS.filter((a) => !expected.includes(a));
+  const other = qi || r.kind === 'suspension' ? [] : OTHER_DECISIONS.filter((a) => !expected.includes(a));
   const reasonBox = (
     <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span className="pd-k">{t('d.task.reason', { name: d.employee.firstName })}</span>
@@ -748,6 +748,13 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
                 }} />
               <PinMap at={d.employee.home.location ?? fallback} value={pin} onMove={(p) => setPin({ lat: p.lat, lon: p.lon })} />
               <span>{button('fixAddress', true, pin ? { location: pin, ...(picked ? { address: picked } : {}) } : {}, !pin)}</span>
+            </div>
+          ) : null}
+          {r.kind === 'suspension' && r.suspension ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }} data-testid="suspension-ask">
+              <b>{t('d.p9.leaveTitle')}</b>
+              <span>{t('d.p9.leaveLine', { from: fmtDate(r.suspension.from, lang), to: fmtDate(r.suspension.to, lang), reason: r.suspension.reason })}</span>
+              <span className="pd-k" style={{ fontSize: 12 }}>{t('d.p9.leaveHint')}</span>
             </div>
           ) : null}
           {qi && r.status === 'needsCheck' ? (
