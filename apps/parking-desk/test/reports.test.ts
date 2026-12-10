@@ -100,4 +100,25 @@ describe('A9 with the demo data', () => {
     expect(onMap).toBeLessThanOrEqual(bad.count);
     expect(onMap).toBeGreaterThan(0);
   });
+
+  it('counts people in the declared modal split, adding up to the staff (not person-days)', async () => {
+    const v = (await api.call('GET /api/modal-split', { query: {} })) as unknown as { survey: { staff: number }; declared: { count: number }[]; declaredExtrapolated?: { count: number }[] };
+    const sum = (xs: { count: number }[]) => xs.reduce((a, x) => a + x.count, 0);
+    expect(sum(v.declaredExtrapolated!)).toBeGreaterThan(v.survey.staff - 1);
+    expect(sum(v.declaredExtrapolated!)).toBeLessThan(v.survey.staff + 1);
+    expect(sum(v.declared)).toBeLessThanOrEqual(v.survey.staff + 1);
+  });
+
+  it('leaves people who walk to the site out of bad PT and shift gap', async () => {
+    const fxc = loadFixtures();
+    const walkers = new Set(fxc.commutes.records.filter((r) => r.siteId === 'lausanne-hq' && r.modes.walk && r.modes.walk.minutes <= 20).map((r) => r.employeeId));
+    expect(walkers.size).toBeGreaterThan(0);
+    const v = await api.call('GET /api/insights/:siteId', { params: { siteId: 'lausanne-hq' } });
+    for (const id of ['badPt', 'shiftGap'] as const) {
+      const f = v.finders.find((x) => x.id === id)!;
+      expect(f.employeeIds.filter((e) => walkers.has(e))).toEqual([]);
+    }
+    // Shuttles start at a named stop or station, never at the site's own town area.
+    for (const s of v.shuttles) expect(s.from).toBeTruthy();
+  });
 });

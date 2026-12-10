@@ -284,7 +284,7 @@ export function buildReportData(ri: ReportInput): ReportData {
       }, 0) / 1000,
     );
   const corridors = carpoolCorridors(input, undefined, { withIds: true });
-  const shuttles = siteFigures.flatMap((s) => shuttleCandidates(input, s.siteId));
+  const shuttles = siteFigures.flatMap((s) => shuttleCandidates(input, s.siteId)).filter((s) => !s.belowMin);
 
   // Measures in place, from offers and active grants.
   const active = input.grants.filter((g) => !g.endedOn && g.from <= ri.today && g.to >= ri.today);
