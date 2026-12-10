@@ -67,7 +67,7 @@ function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Si
                     onClick={() => setFinder(f.id)}
                     name={f.name}
                     count={f.count}
-                    rule={t(`r.finder.${f.id}`) === `r.finder.${f.id}` ? ruleText(f.condition) : t(`r.finder.${f.id}`, { n: connectionsMin(f.condition) ?? 2 })}
+                    rule={t(`r.finder.${f.id}`) === `r.finder.${f.id}` ? ruleText(f.condition) : t(`r.finder.${f.id}`, { n: connectionsMin(f.condition) ?? 2, walk: ruleValue(f.condition, 'walkMin') ?? 20, ratioMin: ruleValue(f.condition, 'ptMin', 'lte') ?? 30 })}
                   />
                 ))}
               </section>
@@ -81,7 +81,7 @@ function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Si
                     options={(['none', 'pt', 'ratio', 'parkRail', 'ebike'] as const).map((x) => ({ v: x, label: t(`r.ins.layer.${x}`) }))}
                   />
                 </div>
-                <Show res={hect}>{(h) => <InsightsMap site={site} cells={v.cells} finder={finder} hectares={h} layer={layer} />}</Show>
+                <Show res={hect}>{(h) => <InsightsMap site={site} cells={v.cells} finder={finder} finderName={sel ? l(sel.name) : ''} hectares={h} layer={layer} />}</Show>
                 <div className="rp-legend">
                   {(Object.keys(SEGMENT_COLOR) as (keyof typeof SEGMENT_COLOR)[]).map((s) => (
                     <Swatch key={s} color={SEGMENT_COLOR[s]}>
@@ -120,6 +120,17 @@ function FinderButton({ active, onClick, name, count, rule }: { active: boolean;
 }
 
 /** The bad-PT connection minimum of a finder's condition (C2: the company's configured value). */
+/** The number a finder's rule on `field` (and `op`, when given) tests, wherever it sits in the condition. */
+function ruleValue(c: unknown, field: string, op?: string): number | undefined {
+  const o = c as { any?: unknown[]; all?: unknown[]; not?: unknown; field?: string; op?: string; value?: unknown };
+  if (o.field === field && (!op || o.op === op) && typeof o.value === 'number') return o.value;
+  for (const x of [...(o.any ?? []), ...(o.all ?? []), ...(o.not ? [o.not] : [])]) {
+    const n = ruleValue(x, field, op);
+    if (n !== undefined) return n;
+  }
+  return undefined;
+}
+
 function connectionsMin(c: unknown): number | undefined {
   const o = c as { any?: unknown[]; all?: unknown[]; field?: string; value?: unknown };
   if (o.field === 'ptConnections' && typeof o.value === 'number') return o.value;
@@ -252,19 +263,23 @@ function Carpool({ v, settings }: { v: InsightsView; settings: CompanyConfig }) 
 
 function Shuttles({ v, settings }: { v: InsightsView; settings: CompanyConfig }) {
   const { t, lang } = useRt();
+  const need = settings.shuttle?.minPeople ?? 0;
   return (
     <section className="pd-card rp-list">
       <CardHead title={t('r.ins.shuttles')} />
-      <span className="pd-k">{t('r.ins.shuttlesSub', { n: settings.shuttle?.minPeople ?? 0, win: settings.shuttle?.windowMin ?? 0 })}</span>
-      {v.shuttles.length === 0 ? <p className="pd-k rp-empty">{t('r.ins.empty')}</p> : null}
+      <span className="pd-k">{t('r.ins.shuttlesSub', { n: need, win: settings.shuttle?.windowMin ?? 0 })}</span>
+      {v.shuttles.length === 0 ? <p className="pd-k rp-empty">{t('r.ins.empty')}</p> : v.shuttles.every((s) => s.belowMin) ? <p className="pd-k rp-empty">{t('r.ins.shuttle.none', { n: need })}</p> : null}
       {v.shuttles.map((s) => (
         <div key={s.id} className="rp-li">
           <span>
             <b>{s.name}</b>
           </span>
-          <span>{t('r.people', { n: s.people })}</span>
+          <span>
+            {t('r.people', { n: s.people })}
+            {s.belowMin ? <span className="pd-k"> · {t('r.ins.shuttle.belowMin', { n: need })}</span> : null}
+          </span>
           <span className="pd-k">
-            {t(`r.ins.shuttle.${s.kind}`)}, {s.window.from} to {s.window.to} · {t('r.ins.perYear', { chf: formatChf(s.yearlyCostChf, lang) })} · {t('r.ins.freed', { n: s.spacesFreed })}
+            {t(`r.ins.shuttle.${s.kind}`)}, {t('r.ins.shuttle.arrives', { from: s.window.from, to: s.window.to, runs: s.runs ?? 1 })} · {t('r.ins.perYear', { chf: formatChf(s.yearlyCostChf, lang) })} · {t('r.ins.freed', { n: s.spacesFreed })}
           </span>
         </div>
       ))}

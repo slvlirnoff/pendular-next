@@ -96,7 +96,12 @@ function ModalSplitScreen({ sites, departments, year }: { sites: { id: string; n
                     <div className="pd-k">{t('r.ms.observedSub', { pct: v.observed.carSharePct, basis: v.observed.basis })}</div>
                   </div>
                 ) : null}
-                {v.coverage ? <span className="pd-k">{t('r.ms.cov', { s: v.coverage.surveyedPct, e: v.coverage.extrapolatedPct, m: v.coverage.modelledPct })}</span> : null}
+                {v.coverage ? (
+                  <span className="pd-k">
+                    {t('r.ms.cov', { s: v.coverage.surveyedPct, e: v.coverage.extrapolatedPct })}
+                    {v.coverage.modelledPct > 0 ? t('r.ms.covModelled', { m: v.coverage.modelledPct }) : null}
+                  </span>
+                ) : null}
                 {v.gap.count > 0 ? (
                   <div className="rp-gap">
                     {l(v.gap.sentence)}. <a href={`${href('insights', siteId === 'all' ? sites[0]!.id : siteId)}?finder=couldSwitch`}>{t('r.ms.gapLink')}</a>

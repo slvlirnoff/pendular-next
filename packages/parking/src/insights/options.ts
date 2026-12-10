@@ -7,18 +7,21 @@ import { TOOL_DEFAULTS } from '../config.js';
 
 export interface InsightsOptions {
   /**
-   * Bad PT: PT/car ratio at least this, or PT over this many minutes, or PT arrives after the
-   * start, or fewer than `minConnections` PT connections reach the site in the arrival window
-   * (C2; the company's `CompanyConfig.badPt.minDeparturesInWindow` when `InsightsInput.config` is given).
+   * Bad PT: PT/car ratio at least this (only when PT takes over `ratioFromPtMin` minutes, or there
+   * is no PT trip), or PT over `ptMin` minutes, or PT arrives after the start, or fewer than
+   * `minConnections` PT connections reach the site in the arrival window (C2; the company's
+   * `CompanyConfig.badPt.minDeparturesInWindow` when `InsightsInput.config` is given). People who
+   * walk to work within `walkMaxMin` are never bad PT (Cyprien, 10 Dec): with a car trip of a few
+   * minutes any PT trip gives a high ratio, and next to the site the router gives no PT trip at all.
    */
-  badPt: { ptCarRatio: number; ptMin: number; minConnections: number };
+  badPt: { ptCarRatio: number; ptMin: number; minConnections: number; ratioFromPtMin?: number };
   /** Could switch: holds a permit and PT/car ratio at most this. Also the modelled-vs-declared gap. */
   couldSwitchRatio: number;
   /** Bike potential: under bikeKm by bike or ebikeKm by e-bike, climb under climbM. */
   bike: { bikeKm: number; ebikeKm: number; climbM: number };
   /** Park and Rail: drive to the station under maxDriveMin, and the train saves at least minSavingMin vs PT. */
   parkRail: { maxDriveMin: number; minSavingMin: number };
-  /** Modelled split: walk wins under this many minutes. */
+  /** Modelled split: walk wins under this many minutes. Also the walking distance the bad-PT and shift-gap finders leave out. */
   walkMaxMin: number;
   /** Realistic potential: the computed alternative a survey "yes or maybe" must stay within. */
   realistic: { ptCarRatio: number; ptMin: number; bikeKm: number; ebikeKm: number; climbM: number };
@@ -35,14 +38,17 @@ export interface InsightsOptions {
   roadFactor: number;
   /** Park and Rail: speed of the drive to the station, to split the km into car and train. */
   parkRailDriveKmh: number;
-  /** Shuttles: home-area radius (about 10 min by road), seats, loop at the ends, the last leg that counts as "long". */
-  shuttle: { feederRadiusKm: number; seats: number; loopMin: number; lastMileWalkMin: number; lastMileHeadwayMin: number };
+  /**
+   * Shuttles: home-area radius (about 10 min by road), seats, loop at the ends, the last leg that
+   * counts as "long", and how far from the site a feeder's homes must be (default twice the radius).
+   */
+  shuttle: { feederRadiusKm: number; seats: number; loopMin: number; lastMileWalkMin: number; lastMileHeadwayMin: number; feederMinSiteKm?: number };
   /** Carpool: speed used to turn a detour in km into minutes when the route has none. */
   carpoolDetourKmh: number;
 }
 
 export const DEFAULT_INSIGHTS_OPTIONS: InsightsOptions = {
-  badPt: { ptCarRatio: 2, ptMin: 60, minConnections: TOOL_DEFAULTS.badPt.minDeparturesInWindow },
+  badPt: { ptCarRatio: 2, ptMin: 60, minConnections: TOOL_DEFAULTS.badPt.minDeparturesInWindow, ratioFromPtMin: 30 },
   couldSwitchRatio: 1.3,
   bike: { bikeKm: 8, ebikeKm: 15, climbM: 300 },
   parkRail: { maxDriveMin: 15, minSavingMin: 5 },
@@ -53,7 +59,7 @@ export const DEFAULT_INSIGHTS_OPTIONS: InsightsOptions = {
   carpoolOccupants: 2,
   roadFactor: 1.3,
   parkRailDriveKmh: 40,
-  shuttle: { feederRadiusKm: 4, seats: 16, loopMin: 10, lastMileWalkMin: 10, lastMileHeadwayMin: 20 },
+  shuttle: { feederRadiusKm: 4, seats: 16, loopMin: 10, lastMileWalkMin: 10, lastMileHeadwayMin: 20, feederMinSiteKm: 8 },
   carpoolDetourKmh: 35,
 };
 
