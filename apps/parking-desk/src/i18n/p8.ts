@@ -19,7 +19,7 @@ export const P8: Dicts = {
     'd.p8.find': 'Chercher',
     'd.p8.guestOf': 'invité·e de {name}',
     'd.p8.allowed': 'autorisé aujourd’hui',
-    'd.p8.notAllowed': 'pas de droit aujourd’hui',
+    'd.p8.notAllowed': 'pas d’attribution aujourd’hui',
     'd.p8.space': 'place {space}',
     'd.p8.anySpace': 'place libre au choix',
     'd.p8.noRight': 'Ni abonnement, ni réservation, ni visite aujourd’hui dans vos parkings.',

@@ -1,7 +1,7 @@
 /** T13 words: a joiner's first day and survey invitation, a leaver's last day. Merged into DICTS in i18n.ts. */
 const en = {
   'm.emp.startsOn': 'Welcome! Your first day is {day}. You can already ask for what you need from then on: a late permit request goes to the end of the waitlist.',
-  'm.emp.leavesOn': 'Your last working day is {day}. What you hold ends that day; requests for later are closed.',
+  'm.emp.leavesOn': 'Your last working day is {day}. Your grants end that day; requests for later are closed.',
   'm.emp.surveyInvite': 'Mobility survey, about 5 minutes.',
   'm.sv.joiner': 'Welcome survey: open until {to}.',
 };

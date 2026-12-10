@@ -1009,7 +1009,7 @@ function tierNumber(round: Round, tierId: string | null): number | null {
 }
 
 const T = {
-  granted: L('Accordé', 'Granted', 'Erteilt', 'Concesso'),
+  granted: L('Accordé', 'Granted', 'Bewilligt', 'Concesso'),
   commute: {
     fr: (pt: number, car: number, r: string) => `en TP il vous faut ${pt} min contre ${car} en voiture (rapport ${r})`,
     en: (pt: number, car: number, r: string) => `your PT trip takes ${pt} min vs ${car} by car (ratio ${r})`,
@@ -1046,7 +1046,7 @@ const T = {
     en: (n: number | null, r: number, c: number | null) =>
       `You are in ${n === null ? 'the renewal tier' : `tier ${n}`}, rank ${r}${c !== null ? `, the cut-off was rank ${c}` : '; the spaces ran out before this tier'}.`,
     de: (n: number | null, r: number, c: number | null) =>
-      `Sie sind in ${n === null ? 'der Erneuerungsstufe' : `Stufe ${n}`}, Rang ${r}${c !== null ? `; der letzte berücksichtigte Rang war ${c}` : '; die Plätze waren vor dieser Stufe vergeben'}.`,
+      `Sie sind in ${n === null ? 'der Erneuerungsstufe' : `Stufe ${n}`}, Rang ${r}${c !== null ? `; der letzte berücksichtigte Rang war ${c}` : '; die Plätze waren vor dieser Stufe belegt'}.`,
     it: (n: number | null, r: number, c: number | null) =>
       `È al ${n === null ? 'livello di rinnovo' : `livello ${n}`}, posizione ${r}${c !== null ? `; l’ultima posizione accolta era la ${c}` : '; i posti sono finiti prima di questo livello'}.`,
   },
@@ -1056,7 +1056,7 @@ const T = {
     de: (p: number) => `Sie stehen auf der Warteliste, Position ${p}.`,
     it: (p: number) => `È in lista d’attesa, posizione ${p}.`,
   },
-  byDesk: L('accordé par le bureau mobilité', 'granted by the mobility desk', 'vom Mobilitätsbüro erteilt', 'concesso dall’ufficio mobilità'),
+  byDesk: L('accordé par le bureau mobilité', 'granted by the mobility desk', 'vom Mobilitätsbüro bewilligt', 'concesso dall’ufficio mobilità'),
   moved: L('dans un autre parking choisi par le bureau mobilité', 'in another car park chosen by the mobility desk', 'in einem anderen Parking, vom Mobilitätsbüro gewählt', 'in un altro parcheggio scelto dall’ufficio mobilità'),
   floor: L('au titre du minimum par département', 'under the department floor', 'über die Mindestquote pro Abteilung', 'grazie alla quota minima per reparto'),
   pinnedOut: L(

@@ -602,7 +602,7 @@ export function conditionMessage(g: Grant, lang: Lang, today: IsoDate): string {
 
 /** The decide preview of one request (M4): what the person would read, and what follows. Nothing saved. */
 export function grantPreviewOf(requestId: string, g: Grant | undefined, t: GrantTerms | undefined, carParkName: string | undefined, offerName: Localized, today: IsoDate): GrantPreview {
-  if (!g) return { requestId, sentence: { fr: 'Accordé.', en: 'Granted.', de: 'Gewährt.', it: 'Concesso.' }, effects: [] };
+  if (!g) return { requestId, sentence: { fr: 'Accordé.', en: 'Granted.', de: 'Bewilligt.', it: 'Concesso.' }, effects: [] };
   return {
     requestId,
     sentence: termsSentence(g, carParkName, offerName, today),

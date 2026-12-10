@@ -426,7 +426,7 @@ function commuting(w: Writer) {
   w.h2('Main commute mode, four sources');
   w.stack('Declared', 'Survey, extrapolated to all staff', d.split.declared);
   w.stack('Modelled', 'Best option from routing', d.split.modelled);
-  if (d.split.observed.length) w.stack('Observed', `Benefits held, ${nf(d.split.observedDays)} working days`, d.split.observed);
+  if (d.split.observed.length) w.stack('Observed', `Grants, ${nf(d.split.observedDays)} working days`, d.split.observed);
   if (d.split.reported.length) w.stack('Reported', `Stated on requests, ${pct(d.split.reportedPct)} of staff`, d.split.reported);
   w.legend([...new Set([...d.split.declared, ...d.split.modelled, ...d.split.observed, ...d.split.reported].map((p) => p.label))]);
   w.note(`Shares of staff, each person split by their days. Declared: ${pct(d.split.coverage.surveyedPct, 1)} surveyed, ${pct(d.split.coverage.extrapolatedPct, 1)} extrapolated, ${pct(d.split.coverage.modelledPct, 1)} modelled. Observed: a permit not released or a day booking is a car day, a PT or bike subsidy a PT or bike day; unknown = no benefit or a released space.`);
@@ -768,7 +768,7 @@ function method(w: Writer) {
   );
   w.h2('Limits');
   w.bullets([
-    'Declared modes are what people say about a typical week; the observed split counts benefits held, so a PT or bike subsidy reads as PT or bike every working day (section 4).',
+    'Declared modes are what people say about a typical week; the observed split counts grants, so a PT or bike subsidy reads as PT or bike every working day (section 4).',
     'Business travel covers trips through Pendular only: flights, hotels and trains booked elsewhere are not in category 6 yet.',
     'The bus factor is a 13 m diesel city bus (mobitool has no regional fleet average): likely high for electric city lines.',
     'Motorbikes are counted as cars (no motorbike row in the factors used).',
@@ -819,7 +819,7 @@ function appendix(w: Writer) {
       ['Public transport (PT)', 'Transports publics (TP)', 'Öffentlicher Verkehr (ÖV)'],
       ['Park and Rail', 'P+Rail', 'P+Rail'],
       ['Carpool', 'Covoiturage', 'Fahrgemeinschaft'],
-      ['Parking permit', 'Macaron / autorisation de parking', 'Parkbewilligung'],
+      ['Parking permit', 'Abonnement de parking', 'Parkbewilligung'],
       ['Full-time equivalent (FTE)', 'Équivalent plein temps (EPT)', 'Vollzeitäquivalent (VZÄ)'],
       ['Person-km', 'Voyageur-km', 'Personenkilometer'],
       ['Life cycle', 'Cycle de vie', 'Lebenszyklus'],

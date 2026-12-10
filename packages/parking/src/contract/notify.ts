@@ -174,8 +174,8 @@ const name = (o: Pick<Offer, 'name'> | undefined, lang: Lang) => (o ? pick(o.nam
 // ---------------------------------------------------------------------------------------------
 
 const DECISION_TITLE: Record<Exclude<Decision['outcome'], 'needsCheck'>, Localized> = {
-  granted: { fr: 'Accordé : {offer}', en: 'Granted: {offer}', de: 'Erteilt: {offer}', it: 'Concesso: {offer}' },
-  refused: { fr: 'Pas accordé : {offer}', en: 'Not granted: {offer}', de: 'Nicht erteilt: {offer}', it: 'Non concesso: {offer}' },
+  granted: { fr: 'Accordé : {offer}', en: 'Granted: {offer}', de: 'Bewilligt: {offer}', it: 'Concesso: {offer}' },
+  refused: { fr: 'Pas accordé : {offer}', en: 'Not granted: {offer}', de: 'Nicht bewilligt: {offer}', it: 'Non concesso: {offer}' },
   waitlisted: { fr: 'Liste d’attente : {offer}', en: 'Waitlist: {offer}', de: 'Warteliste: {offer}', it: 'Lista d’attesa: {offer}' },
 };
 const SEE: Localized = { fr: 'Voir ma demande', en: 'See my request', de: 'Meinen Antrag ansehen', it: 'Vedere la mia richiesta' };

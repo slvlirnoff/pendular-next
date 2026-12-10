@@ -135,7 +135,7 @@ export function lifeEventOptions(x: { employee: Employee; offers: Offer[]; grant
       : { kind: 'temporaryNeed', available: false, goesTo: 'offer', offerIds: [], why: { key: 'life.why.noTemporaryOffer', fallback: 'Your company has no offer for this: ask the desk' } },
     susp.length
       ? { kind: 'longLeave', available: true, goesTo: 'suspension', grantIds: susp.map((g) => g.id) }
-      : { kind: 'longLeave', available: false, goesTo: 'suspension', grantIds: [], why: { key: 'life.why.nothingToSuspend', fallback: 'You hold nothing to suspend' } },
+      : { kind: 'longLeave', available: false, goesTo: 'suspension', grantIds: [], why: { key: 'life.why.nothingToSuspend', fallback: 'No grant to suspend, or you already asked.' } },
     { kind: 'carpool', available: true, goesTo: 'carpool' },
   ];
 }
@@ -149,7 +149,7 @@ export function suspensionProblem(body: unknown, grant: Grant | undefined, emplo
   if (b.to < b.from) return 'The leave ends before it starts';
   if (b.from < today) return 'The leave starts today or later';
   if (b.from > grantLastDay(grant)) return 'The leave starts after the grant ends';
-  if (grant.crewRole === 'passenger') return 'A carpool passenger holds no space to suspend';
+  if (grant.crewRole === 'passenger') return 'A carpool passenger has no space to suspend';
   const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
   if (!reason) return 'Say why (the desk reads it)';
   if (reason.length > 500) return 'At most 500 characters';

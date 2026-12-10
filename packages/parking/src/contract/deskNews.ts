@@ -118,8 +118,8 @@ export function crewLeftNews(driverId: EmployeeId, passenger: string, alone: { u
       const on = day(alone.until, l, yearOf(alone.until, today));
       const price = alone.standardChf !== undefined ? fmtChf(alone.standardChf) : null;
       const then = price
-        ? { fr: ` Invitez quelqu’un d’ici le ${on}, sinon le permis passe au tarif normal (${price} par mois).`, en: ` Invite someone by ${on}, or the permit goes to the standard price (${price} a month).`, de: ` Laden Sie bis ${on} jemanden ein, sonst gilt der normale Preis (${price} pro Monat).`, it: ` Inviti qualcuno entro il ${on}, altrimenti il permesso passa al prezzo normale (${price} al mese).` }[l]
-        : { fr: ` Invitez quelqu’un d’ici le ${on}, sinon le permis passe au tarif normal.`, en: ` Invite someone by ${on}, or the permit goes to the standard price.`, de: ` Laden Sie bis ${on} jemanden ein, sonst gilt der normale Preis.`, it: ` Inviti qualcuno entro il ${on}, altrimenti il permesso passa al prezzo normale.` }[l];
+        ? { fr: ` Invitez quelqu’un d’ici le ${on}, sinon l’abonnement passe au tarif normal (${price} par mois).`, en: ` Invite someone by ${on}, or the permit goes to the standard price (${price} a month).`, de: ` Laden Sie bis ${on} jemanden ein, sonst gilt der normale Preis (${price} pro Monat).`, it: ` Inviti qualcuno entro il ${on}, altrimenti il permesso passa al prezzo normale (${price} al mese).` }[l]
+        : { fr: ` Invitez quelqu’un d’ici le ${on}, sinon l’abonnement passe au tarif normal.`, en: ` Invite someone by ${on}, or the permit goes to the standard price.`, de: ` Laden Sie bis ${on} jemanden ein, sonst gilt der normale Preis.`, it: ` Inviti qualcuno entro il ${on}, altrimenti il permesso passa al prezzo normale.` }[l];
       return left + then;
     }),
     action: { kind: 'open', label: SEE },

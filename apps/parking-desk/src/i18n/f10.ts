@@ -51,7 +51,7 @@ export const F10: Dicts = {
     "d.fx.v.tyres.winter": "Winter",
     "d.fx.v.tyres.allSeason": "All season",
     "d.fx.v.odometer": "Odometer (km)",
-    "d.fx.v.noPool": "This car park has no pool vehicle spaces: the vehicle will not hold a parking space.",
+    "d.fx.v.noPool": 'This car park has no pool vehicle spaces: the vehicle will not have a parking space.',
     "d.fx.v.retire": "Retire the vehicle",
     "d.fx.v.reactivate": "Put back in the fleet",
     "d.fx.v.save": "Save",
