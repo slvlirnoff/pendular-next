@@ -19,6 +19,7 @@ import type {
   Closure,
   Contact,
   DayAccess,
+  DeskNote,
   DeskThreadMessage,
   Incident,
   Notification,
@@ -142,6 +143,8 @@ export interface Collections {
   incidents: Incident;
   /** D0 (P9): general desk threads, one message per document. */
   deskThread: DeskThreadMessage;
+  /** Desk note (Cyprien 10 Dec): internal notes on a person, request or grant; no /api/me route reads it. */
+  deskNotes: DeskNote;
   /** F0: fleet and business trips (seeded from data/demo/fleet.json; F5-F7 write them). */
   fleetVehicles: FleetVehicle;
   places: Place;
@@ -185,6 +188,7 @@ export const COLLECTIONS: CollectionName[] = [
   'payrollMonths',
   'incidents',
   'deskThread',
+  'deskNotes',
   'fleetVehicles',
   'places',
   'vehicleBlocks',
@@ -295,6 +299,11 @@ export class Db {
     this.maps[coll].delete(id);
     this.dropIndexes(coll);
     this.version++;
+  }
+
+  /** Ids written (put or removed) in a collection since the last commit. */
+  changedIds(coll: CollectionName): string[] {
+    return [...this.dirty.values()].filter((d) => d.coll === coll).map((d) => d.id);
   }
 
   /** Notes a write, keeping the value from before the first write since the last commit. */

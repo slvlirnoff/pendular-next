@@ -69,6 +69,11 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
       .flatMap((c) => [`create table if not exists ${table(c)} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists ${table(c).replace('parking.', '')}_employee on ${table(c)} (employee_id)`])
       .join(';\n'),
   },
+  {
+    // Desk note (Cyprien 10 Dec): internal notes on a person, request or grant.
+    id: '010_desk_notes',
+    sql: [`create table if not exists ${table('deskNotes')} (id text primary key, employee_id text, doc jsonb not null)`, `create index if not exists desk_notes_employee on ${table('deskNotes')} (employee_id)`].join(';\n'),
+  },
 ];
 
 export async function migrate(pool: pg.Pool): Promise<string[]> {
