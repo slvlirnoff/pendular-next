@@ -6,3 +6,4 @@ export * from './xlsx.js';
 export * from './data.js';
 export * from './workbooks.js';
 export * from './fleetWorkbook.js';
+export * from './climateWorkbook.js';

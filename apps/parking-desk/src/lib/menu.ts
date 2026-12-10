@@ -58,10 +58,10 @@ export const GROUPS: MenuGroup[] = [
     key: 'd.b3.group.reports',
     items: [
       { path: 'insights', key: 'd.nav.insights', also: 'prism map carte' },
-      { path: 'modal-split', key: 'd.nav.modalSplit', also: 'co2 scope 3' },
+      { path: 'climate', key: 'd.nav.modalSplit', also: 'co2 scope 3 climat klima modal split survey enquête' },
       { path: 'fleet-report', key: 'd.nav.fleetReport', also: 'fleet travel report', modules: ['fleet'] },
-      { path: 'finance', key: 'd.nav.finance', also: 'ledger revenue revenus' },
-      { path: 'payroll', key: 'd.nav.payroll', also: 'salary salaires lohn export abacus' },
+      // G7: Payroll is a tab of Finance.
+      { path: 'finance', key: 'd.nav.finance', also: 'ledger revenue revenus cost centre centre de coûts payroll salary salaires lohn export abacus' },
     ],
   },
   {
@@ -83,6 +83,8 @@ export const ACTIVE_OF: Record<string, string> = {
   people: 'employees',
   'fleet-vehicles': 'fleet',
   company: 'onboarding',
+  'modal-split': 'climate',
+  payroll: 'finance',
 };
 
 /** The menu the role sees: Inbox (if seen) and the groups with their visible items; empty groups go. A switched-off module's screens go too. */

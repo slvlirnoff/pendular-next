@@ -14,6 +14,7 @@ import type {
   IsoDate,
   MainMode,
   Offer,
+  ParkingRequest,
   Release,
   RuleField,
   Site,
@@ -37,6 +38,8 @@ export interface InsightsInput {
   /** For the observed car share. Optional. */
   bookings?: Booking[];
   releases?: Release[];
+  /** G2: requests, for the usual mode people state with them ("reported"). Optional. */
+  requests?: ParkingRequest[];
   /** Grants are counted when active on this day; without it, every grant not ended counts. */
   today?: IsoDate;
   /** Car share of earlier years without survey answers here, for the trend. */

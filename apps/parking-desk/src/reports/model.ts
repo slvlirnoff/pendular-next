@@ -46,7 +46,8 @@ export function modeOf(label: string): ModeKey {
   // Park and Rail counts with PT: most of the trip is by train.
   if (['ptsubsidy', 'pt', 'parkrail', 'train', 'bus', 'publictransport'].includes(k)) return 'pt';
   if (['bikesubsidy', 'bike', 'ebike', 'bikeorebike', 'walk'].includes(k)) return 'bike';
-  if (['none', 'telework', 'off'].includes(k)) return 'none';
+  // G2: `unknown` (observed split): no benefit held that day, or a released space.
+  if (['none', 'telework', 'off', 'unknown'].includes(k)) return 'none';
   return 'other';
 }
 

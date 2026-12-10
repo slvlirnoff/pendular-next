@@ -39,6 +39,25 @@ describe('mock mode shows the API’s numbers (R4)', () => {
     }
   });
 
+  it('the climate report (cat. 7, cat. 6, pool vehicles, splits, policy) and the modal split', async () => {
+    for (const path of ['/api/reports/climate?year=2026', '/api/reports/climate?year=2026&siteId=lausanne-hq']) {
+      const [a, m] = await Promise.all([api<any>(path), mock<any>(path)]);
+      expect(a.commuting.tCo2e, path).toBeGreaterThan(0);
+      expect(m, path).toEqual(a);
+    }
+    const [a, m] = await Promise.all([api<any>('/api/modal-split'), mock<any>('/api/modal-split')]);
+    expect(m.observedSplit).toEqual(a.observedSplit);
+    expect(m.reported).toEqual(a.reported);
+  });
+
+  it('Finance per cost centre: parking, pool vehicles and claims', async () => {
+    const path = `/api/finance?month=${today.slice(0, 7)}`;
+    const [a, m] = await Promise.all([api<any>(path), mock<any>(path)]);
+    expect(a.byCostCentre.length).toBeGreaterThan(0);
+    expect(m.byCostCentre).toEqual(a.byCostCentre);
+    expect(m.mobility).toEqual(a.mobility);
+  });
+
   it('the desk’s first screen: occupancy today', async () => {
     const [a, m] = await Promise.all([api<any>('/api/desk/inbox'), mock<any>('/api/desk/inbox')]);
     expect(m.stats.occupancyToday).toEqual(a.stats.occupancyToday);

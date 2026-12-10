@@ -109,7 +109,8 @@ describe('travel policy verdicts (F2)', () => {
     expect(by.fleetCar!.costChf).toBe(51.8);
     expect(by.ownCar!.verdict.level).toBe('approval');
     expect(by.fleetBike!.verdict.level).toBe('notOffered');
-    expect(by.video!.saves).toEqual({ minutes: 98, chf: 20, co2Kg: 0.6 });
+    // G1: PT CO2 is mobitool v3.1 (rail and bus mix), no longer the policy's 8 g/km.
+    expect(by.video!.saves).toEqual({ minutes: 98, chf: 20, co2Kg: 2.5 });
     expect(policyOptions(facts(), policy, 'equipment').find((x) => x.mode === 'fleetCar')!.verdict.level).toBe('allowed');
   });
 

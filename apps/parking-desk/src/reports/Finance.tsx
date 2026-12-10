@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { FinanceView, WhatIfBody, WhatIfResult } from '@pareto/parking/contract';
-import { formatChf, href, Money, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
+import { formatChf, Money, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
 import { useAccess } from '../lib/roles.js';
 import { LOCALE, useRt } from './i18n.js';
 import { useNames } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
 import { short, spacesToPct, whatIfLines, whatIfPeople, type WhatIfLine } from './model.js';
-import { CardHead, Field, Swatch, useTip } from './parts.js';
+import { CardHead, Field, FileButton, FinanceTabs, Swatch, useTip } from './parts.js';
 
 const REVENUE = '#1d4ed8';
 const COST = '#d98a3d';
@@ -22,12 +22,14 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
   const [month, setMonth] = useState(thisMonth);
   const [whatIf, setWhatIf] = useState(false);
   const canPayroll = useAccess()?.see.includes('payroll') ?? false;
+  const mock = useApi().mock;
   const res = useRoute('GET /api/finance', { query: { month } });
   const monthName = (m: string, o: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric' }) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString(LOCALE[lang], { timeZone: 'UTC', ...o });
   const months = Array.from({ length: 12 }, (_, i) => `${thisMonth.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`).reverse();
 
   return (
     <>
+      {canPayroll ? <FinanceTabs value="finance" /> : null}
       <div className="rp-head">
         <ScreenHead id="A8" title={t('d.finance.title')} sub={t('r.fin.sub', { month: monthName(month) })} />
         <div className="rp-filters">
@@ -43,12 +45,9 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
           <button type="button" className="pd-btn" aria-expanded={whatIf} onClick={() => setWhatIf(!whatIf)}>
             {t('r.fin.whatif')}
           </button>
-          {/* N6: one payroll export, on Payroll. */}
-          {canPayroll ? (
-            <a className="pd-btn" href={href('payroll')}>
-              {t('d.nav.payroll')} →
-            </a>
-          ) : null}
+          <FileButton route="GET /api/exports/parking-costs.pdf" args={{ query: { year: Number(month.slice(0, 4)) } }} file={`parking-costs-${month.slice(0, 4)}.pdf`} disabled={mock} title={mock ? t('r.ms.reportMock') : t('r.fin.pdfSub')}>
+            {t('r.fin.pdf', { year: month.slice(0, 4) })}
+          </FileButton>
         </div>
       </div>
       {whatIf ? <WhatIf /> : null}
@@ -63,7 +62,6 @@ function FinanceBody({ f, month, onMonth, monthName }: { f: FinanceView; month: 
   const spent = f.lines.filter((l) => l.month < 0).reduce((a, l) => a + l.month, 0);
   const hasBudget = f.lines.some((l) => l.budget !== undefined);
   const holdersMax = Math.max(1, ...f.holders.map((h) => h.count));
-  const ccMax = Math.max(1, ...f.byCostCentre.map((c) => Math.abs(c.month)));
   return (
     <>
       <div className="pd-stats">
@@ -121,6 +119,18 @@ function FinanceBody({ f, month, onMonth, monthName }: { f: FinanceView; month: 
             </table>
           </div>
         </section>
+      </div>
+
+      <div className="rp-row">
+        <section className="pd-card rp-main">
+          <CardHead title={t('r.fin.byMonth', { year: f.year })}>
+            <span className="rp-legend">
+              <Swatch color={REVENUE}>{t('r.fin.revenue')}</Swatch>
+              <Swatch color={COST}>{t('r.fin.cost')}</Swatch>
+            </span>
+          </CardHead>
+          <MonthChart f={f} month={month} onMonth={onMonth} monthName={monthName} />
+        </section>
         <section className="pd-card rp-side">
           <CardHead title={t('r.fin.holders')} note={t('r.fin.holdersSub')} />
           <div className="rp-bars">
@@ -138,56 +148,100 @@ function FinanceBody({ f, month, onMonth, monthName }: { f: FinanceView; month: 
           </div>
         </section>
       </div>
-
-      <div className="rp-row">
-        <section className="pd-card rp-main">
-          <CardHead title={t('r.fin.byMonth', { year: f.year })}>
-            <span className="rp-legend">
-              <Swatch color={REVENUE}>{t('r.fin.revenue')}</Swatch>
-              <Swatch color={COST}>{t('r.fin.cost')}</Swatch>
-            </span>
-          </CardHead>
-          <MonthChart f={f} month={month} onMonth={onMonth} monthName={monthName} />
-        </section>
-        <section className="pd-card rp-side" style={{ padding: 0 }}>
-          <div className="rp-cardhead" style={{ padding: '14px 16px 6px' }}>
-            <h2>{t('r.fin.byCc')}</h2>
-          </div>
-          <div className="rp-scroll">
-            <table className="pd-table">
-              <thead>
-                <tr>
-                  <th>{t('r.fin.cc')}</th>
-                  <th />
-                  <th className="num">{monthName(month, { month: 'short' })}</th>
-                  <th className="num">{t('r.fin.ytd')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...f.byCostCentre]
-                  .sort((a, b) => b.month - a.month)
-                  .map((c) => (
-                    <tr key={c.costCentre}>
-                      <td>{c.costCentre}</td>
-                      <td style={{ width: '30%' }}>
-                        <span className="pd-bar" aria-hidden="true">
-                          <span style={{ width: `${(Math.abs(c.month) / ccMax) * 100}%`, background: c.month < 0 ? COST : REVENUE }} />
-                        </span>
-                      </td>
-                      <td className="num">
-                        <Money chf={c.month} lang={lang} />
-                      </td>
-                      <td className="num">
-                        <Money chf={c.yearToDate} lang={lang} />
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
+      <CostCentres f={f} month={month} monthName={monthName} />
     </>
+  );
+}
+
+/** G7: what each cost centre was charged: parking net, pool vehicles and travel claims. */
+function CostCentres({ f, month, monthName }: { f: FinanceView; month: string; monthName(m: string, o?: Intl.DateTimeFormatOptions): string }) {
+  const { t, lang } = useRt();
+  const withFleet = f.byCostCentre.some((c) => c.fleet);
+  const withClaims = f.byCostCentre.some((c) => c.claims && (c.claims.yearToDate !== 0 || c.claims.month !== 0));
+  const total = (c: FinanceView['byCostCentre'][number]) => c.yearToDate + (c.fleet?.yearToDate ?? 0) + (c.claims?.yearToDate ?? 0);
+  const rows = [...f.byCostCentre].sort((a, b) => total(b) - total(a));
+  const ccMax = Math.max(1, ...rows.map((c) => Math.abs(total(c))));
+  const sum = (g: (c: FinanceView['byCostCentre'][number]) => number) => rows.reduce((a, c) => a + g(c), 0);
+  return (
+    <section className="pd-card" style={{ padding: 0, marginTop: 16 }}>
+      <div className="rp-cardhead" style={{ padding: '14px 16px 6px' }}>
+        <h2>{t('r.fin.byCc')}</h2>
+        {withFleet || withClaims ? <span className="pd-k">{t('r.fin.ccNote')}</span> : null}
+      </div>
+      <div className="rp-scroll">
+        <table className="pd-table">
+          <thead>
+            <tr>
+              <th>{t('r.fin.cc')}</th>
+              <th className="num">{t('r.fin.ccParking', { month: monthName(month, { month: 'short' }) })}</th>
+              <th className="num">{t('r.fin.ccParkingYtd')}</th>
+              {withFleet ? <th className="num">{t('r.fin.ccFleet')}</th> : null}
+              {withClaims ? <th className="num">{t('r.fin.ccClaims')}</th> : null}
+              {withFleet || withClaims ? <th className="num">{t('r.fin.ccTotal')}</th> : null}
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((c) => (
+              <tr key={c.costCentre}>
+                <td>{c.costCentre}</td>
+                <td className="num">
+                  <Money chf={c.month} lang={lang} />
+                </td>
+                <td className="num">
+                  <Money chf={c.yearToDate} lang={lang} />
+                </td>
+                {withFleet ? (
+                  <td className="num">
+                    <Money chf={c.fleet?.yearToDate ?? 0} lang={lang} />
+                  </td>
+                ) : null}
+                {withClaims ? (
+                  <td className="num">
+                    <Money chf={c.claims?.yearToDate ?? 0} lang={lang} />
+                  </td>
+                ) : null}
+                {withFleet || withClaims ? (
+                  <td className="num">
+                    <Money chf={total(c)} lang={lang} />
+                  </td>
+                ) : null}
+                <td style={{ width: '18%' }}>
+                  <span className="pd-bar" aria-hidden="true">
+                    <span style={{ width: `${(Math.abs(total(c)) / ccMax) * 100}%`, background: total(c) < 0 ? COST : REVENUE }} />
+                  </span>
+                </td>
+              </tr>
+            ))}
+            <tr className="rp-total">
+              <td>{t('r.fin.ccAll')}</td>
+              <td className="num">
+                <Money chf={sum((c) => c.month)} lang={lang} />
+              </td>
+              <td className="num">
+                <Money chf={sum((c) => c.yearToDate)} lang={lang} />
+              </td>
+              {withFleet ? (
+                <td className="num">
+                  <Money chf={sum((c) => c.fleet?.yearToDate ?? 0)} lang={lang} />
+                </td>
+              ) : null}
+              {withClaims ? (
+                <td className="num">
+                  <Money chf={sum((c) => c.claims?.yearToDate ?? 0)} lang={lang} />
+                </td>
+              ) : null}
+              {withFleet || withClaims ? (
+                <td className="num">
+                  <Money chf={sum(total)} lang={lang} />
+                </td>
+              ) : null}
+              <td />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

@@ -23,6 +23,7 @@ import type { BusinessTrip, DamageReport, DrivingLicence, Employee, ExpenseClaim
 import { TRAVEL_DEFAULTS } from '../../packages/parking/src/config.js';
 import { tzOffset } from '../../packages/parking/src/calendar.js';
 import { addDays, eachDate, isWeekend } from '../../packages/parking/src/engine/dates.js';
+import { co2PerKm } from '../../packages/parking/src/fleet/policy.js';
 import { applyBlock, checkClaim, freeVehicles, kmAllowance, policyOptions, refundReference, type FleetState, type WayInput } from '../../packages/parking/src/fleet/index.js';
 
 const key = (where: { fr: string; en: string; de: string; it: string }) => where;
@@ -519,7 +520,7 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
       categoryId: 'van',
       costChf: r2((small.km ?? 0) * 2 * (van?.internalPrice.perKmChf ?? 0.9)),
       costBasis: { key: 'travel.basis.internal', fallback: `Internal price CHF ${(van?.internalPrice.perKmChf ?? 0.9).toFixed(2)}/km`, params: { chf: (van?.internalPrice.perKmChf ?? 0.9).toFixed(2) } },
-      co2Kg: Math.round((small.km ?? 0) * 2 * (policy.co2KgPerKm?.van ?? 0.25) * 10) / 10,
+      co2Kg: Math.round((small.km ?? 0) * 2 * co2PerKm('van') * 10) / 10,
       verdict: { level: 'approval', text: { key: 'travel.verdict.vehicleRule', fallback: `The ${van?.name ?? 'van'} is for Operations and Logistics: the desk approves`, params: { vehicle: van?.name ?? 'van', who: 'Operations, Logistics' } } },
     });
   }

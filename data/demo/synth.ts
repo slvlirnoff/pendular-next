@@ -68,6 +68,7 @@ import type {
   RoundPolicy,
   SpacePool,
   SurveyAnswer,
+  MainMode,
   TierResult,
   Weekday,
   Contact,
@@ -1913,6 +1914,31 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       by: 'desk-mobility',
     },
   ];
+  // G2: the usual way to work people state on a request ("reported" in the climate report). The
+  // form asks it; about one in five leave it blank. A fresh object: requests share `declared` with
+  // the employee record, which must not change.
+  const offerType = new Map(company.offers.map((o) => [o.id, o.type]));
+  const surveyMain = new Map<EmployeeId, MainMode>();
+  for (const a of survey) {
+    const n = new Map<MainMode, number>();
+    for (const d of Object.values(a.week)) if (d && d.main !== 'off' && d.main !== 'telework') n.set(d.main, (n.get(d.main) ?? 0) + 1);
+    const top = [...n.entries()].sort((x, y) => y[1] - x[1])[0];
+    if (top) surveyMain.set(a.employeeId, top[0]);
+  }
+  for (const r of requests) {
+    if ((r.kind && r.kind !== 'offer') || hash01(`usual${r.id}`) < 0.2) continue;
+    const t = offerType.get(r.offerId);
+    if (t === 'release' || t === 'visitor') continue;
+    const seg = rec.get(r.employeeId)?.segment;
+    const x = hash01(`usualMode${r.employeeId}`);
+    const usualMode: MainMode =
+      t === 'ptSubsidy' ? 'pt'
+      : t === 'bikeSubsidy' ? (x < 0.5 ? 'ebike' : 'bike')
+      : r.crewId || t === 'carpool' ? 'carpool'
+      : (surveyMain.get(r.employeeId) ?? (seg === 'goodPt' ? (x < 0.55 ? 'carAlone' : 'pt') : seg === 'cycling' ? (x < 0.6 ? 'carAlone' : 'ebike') : x < 0.85 ? 'carAlone' : 'parkRail'));
+    r.declared = { ...r.declared, usualMode };
+  }
+
   return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, renensRound, daily], bookings, releases, survey, crews, closures, contacts, payrollMonths, notifications, outbox };
 }
 
