@@ -1,0 +1,51 @@
+id;prénom;nom;e-mail;site;département;adresse;npa;localité;taux;langue
+A-001;Emma;Vuille;emma.vuille@alpina.example;Yverdon;Production;Rue des Moulins 20;1400;Yverdon-les-Bains;100;fr
+A-002;Rémi;Michaud;rémi.michaud@alpina.example;Yverdon;Production;Avenue de Grandson 30;1400;Yverdon-les-Bains;100;fr
+A-003;Elsa;Mermod;elsa.mermod@alpina.example;Yverdon;Logistics;Rue de la Plaine 5;1400;Yverdon-les-Bains;100;fr
+A-004;Julie;Monnier;julie.monnier@alpina.example;Yverdon;Sales;Avenue des Sports 12;1400;Yverdon-les-Bains;100;fr
+A-005;Tom;Bovay;tom.bovay@alpina.example;Yverdon;Admin;Rue d'Orbe 8;1400;Yverdon-les-Bains;100;fr
+A-006;Inès;Gaillard;inès.gaillard@alpina.example;Yverdon;R&D;Rue Haute 3;1422;Grandson;100;fr
+A-007;Pierre;Jaquier;pierre.jaquier@alpina.example;Yverdon;Production;Grand-Rue 15;1350;Orbe;100;fr
+A-008;Hugo;Tschanz;hugo.tschanz@alpina.example;Yverdon;Production;Rue de Bourg 27;1003;Lausanne;100;fr
+A-009;Alice;Bornand;alice.bornand@alpina.example;Yverdon;Production;Avenue de la Gare 10;1003;Lausanne;60;fr
+A-010;Bruno;Perret;bruno.perret@alpina.example;Yverdon;Logistics;Grand-Rue 40;1530;Payerne;100;fr
+A-011;Marc;Reymond;marc.reymond@alpina.example;Yverdon;Sales;Rue du Seyon 10;2000;Neuchâtel;100;fr
+A-012;Léna;Duc;léna.duc@alpina.example;Yverdon;Admin;Rue Centrale 5;1450;Sainte-Croix;100;fr
+A-013;Loïc;Badoux;loïc.badoux@alpina.example;Yverdon;R&D;Rue du Temple 2;1462;Yvonand;80;fr
+A-014;Maude;Cuendet;maude.cuendet@alpina.example;Yverdon;Production;Place de la Gare 1;1040;Echallens;100;fr
+A-015;Claire;Hirschi;claire.hirschi@alpina.example;Yverdon;Production;Rue de la Gare 4;1373;Chavornay;100;de
+A-016;Yann;Rochat;yann.rochat@alpina.example;Yverdon;Production;Rue du Musée 1;1470;Estavayer-le-Lac;100;fr
+A-017;Zoé;Rapin;zoé.rapin@alpina.example;Yverdon;Logistics;Rue du Lacc 99;1400;Yverdon;100;fr
+A-018;Anne;Cand;anne.cand@alpina.example;Yverdon;Sales;Rue de la Gare 2;1260;Nyon;60;fr
+A-019;Noé;Gonin;noé.gonin@alpina.example;Yverdon;Admin;Rue du Midi 3;1400;Yverdon-les-Bains;100;fr
+A-020;Chloé;Burnand;chloé.burnand@alpina.example;Yverdon;R&D;Rue du Lac 10;1400;Yverdon-les-Bains;100;fr
+A-021;Gilles;Chappuis;gilles.chappuis@alpina.example;Yverdon;Production;Rue des Moulins 20;1400;Yverdon-les-Bains;100;fr
+A-022;Paul;Despland;paul.despland@alpina.example;Yverdon;Production;Avenue de Grandson 30;1400;Yverdon-les-Bains;100;fr
+A-023;Sara;Pittet;sara.pittet@alpina.example;Yverdon;Production;Rue de la Plaine 5;1400;Yverdon-les-Bains;100;fr
+A-024;Théo;Junod;théo.junod@alpina.example;Yverdon;Logistics;Avenue des Sports 12;1400;Yverdon-les-Bains;100;fr
+A-025;Luc;Favre;luc.favre@alpina.example;Yverdon;Sales;Rue d'Orbe 8;1400;Yverdon-les-Bains;100;fr
+A-026;Emma;Vuille;emma.vuille@alpina.example;Yverdon;Admin;Rue Haute 3;1422;Grandson;80;fr
+A-027;Rémi;Michaud;rémi.michaud@alpina.example;Yverdon;R&D;Grand-Rue 15;1350;Orbe;60;fr
+A-028;Elsa;Mermod;elsa.mermod@alpina.example;Yverdon;Production;Rue de Bourg 27;1003;Lausanne;100;fr
+A-029;Julie;Monnier;julie.monnier@alpina.example;Yverdon;Production;Avenue de la Gare 10;1003;Lausanne;100;fr
+A-030;Tom;Bovay;tom.bovay@alpina.example;Yverdon;Production;Grand-Rue 40;1530;Payerne;100;de
+A-031;Inès;Gaillard;inès.gaillard@alpina.example;Yverdon;Logistics;Rue du Seyon 10;2000;Neuchâtel;100;fr
+A-032;Pierre;Jaquier;pierre.jaquier@alpina.example;Yverdon;Sales;Rue Centrale 5;1450;Sainte-Croix;100;fr
+A-033;Hugo;Tschanz;hugo.tschanz@alpina.example;Yverdon;Admin;Chemin Inconnu 5;1999;Nulle-Part;100;fr
+A-034;Alice;Bornand;alice.bornand@alpina.example;Yverdon;R&D;Place de la Gare 1;1040;Echallens;100;fr
+A-035;Bruno;Perret;bruno.perret@alpina.example;Yverdon;Production;Rue de la Gare 4;1373;Chavornay;100;fr
+A-036;Marc;Reymond;marc.reymond@alpina.example;Yverdon;Production;Rue du Musée 1;1470;Estavayer-le-Lac;60;fr
+A-037;Léna;Duc;léna.duc@alpina.example;Yverdon;Production;Avenue de la Gare 1;1110;Morges;100;fr
+A-038;Loïc;Badoux;loïc.badoux@alpina.example;Yverdon;Logistics;Rue de la Gare 2;1260;Nyon;100;fr
+A-039;Maude;Cuendet;maude.cuendet@alpina.example;Yverdon;Sales;Rue du Midi 3;1400;Yverdon-les-Bains;80;fr
+A-040;Claire;Hirschi;claire.hirschi@alpina.example;Yverdon;Admin;Rue du Lac 10;1400;Yverdon-les-Bains;100;fr
+A-041;Yann;Rochat;yann.rochat@alpina.example;Yverdon;R&D;Rue des Moulins 20;1400;Yverdon-les-Bains;100;fr
+A-042;Zoé;Rapin;zoé.rapin@alpina.example;Yverdon;Production;Avenue de Grandson 30;1400;Yverdon-les-Bains;100;fr
+A-043;Anne;Cand;anne.cand@alpina.example;Yverdon;Production;Rue de la Plaine 5;1400;Yverdon-les-Bains;100;fr
+A-044;Noé;Gonin;noé.gonin@alpina.example;Yverdon;Production;Avenue des Sports 12;1400;Yverdon-les-Bains;100;fr
+A-045;Chloé;Burnand;chloé.burnand@alpina.example;Yverdon;Logistics;Rue d'Orbe 8;1400;Yverdon-les-Bains;60;de
+A-046;Gilles;Chappuis;gilles.chappuis@alpina.example;Yverdon;Sales;Rue Haute 3;1422;Grandson;100;fr
+A-047;Paul;Despland;paul.despland@alpina.example;Yverdon;Admin;Grand-Rue 15;1350;Orbe;100;fr
+A-048;Sara;Pittet;sara.pittet@alpina.example;Yverdon;R&D;Rue de Bourg 27;1003;Lausanne;100;fr
+A-049;Théo;Junod;théo.junod@alpina.example;Yverdon;Production;Avenue de la Gare 10;1003;Lausanne;100;fr
+A-050;Luc;Favre;luc.favre@alpina.example;Yverdon;Production;Grand-Rue 40;1530;Payerne;100;fr
