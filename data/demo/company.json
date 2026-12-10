@@ -167,6 +167,10 @@
         "chf": 4,
         "onlyWhenRebooked": false
       },
+      "closureCompensation": {
+        "kind": "credit",
+        "chfPerDay": 4
+      },
       "carpool": {
         "crewMin": 2,
         "discountPct": 50,

@@ -343,7 +343,8 @@ export interface Api {
 
   // D0 / P6: closures with dates (M7)
   'GET /api/closures': R<never, { carParkId?: string } & Q, never, Closure[]>;
-  'POST /api/closures/impact': R<never, never, ClosureBody, ClosureImpact>;
+  /** `id`: the closure being changed, left out of the ones already applied. */
+  'POST /api/closures/impact': R<never, { id?: string } & Q, ClosureBody, ClosureImpact>;
   'POST /api/closures': R<never, never, ClosureBody, Closure>;
   'PUT /api/closures/:id': R<P<'id'>, never, ClosureBody, Closure>;
   'DELETE /api/closures/:id': R<P<'id'>, never, never, Closure>;
@@ -570,11 +571,6 @@ export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   'POST /api/desk/people/:id/bookings': 'P2',
   'POST /api/desk/people/:id/releases': 'P2',
   'POST /api/desk/remind': 'P4',
-  'GET /api/closures': 'P6',
-  'POST /api/closures/impact': 'P6',
-  'POST /api/closures': 'P6',
-  'PUT /api/closures/:id': 'P6',
-  'DELETE /api/closures/:id': 'P6',
   'GET /api/payroll/:month': 'P7',
   'POST /api/payroll/:month/close': 'P7',
   'GET /api/payroll/year/:year': 'P7',

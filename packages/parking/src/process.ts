@@ -88,6 +88,7 @@ export {
 
 // Ledger and occupancy
 export { ledgerForMonth, payrollCsv, payrollRows } from './engine/ledger.js';
+export { applyClosure, closedOn, closedPerPool, closureCompensationOf, closureImpact, closureProblem, closuresOn, closureSentence, closureTitle, compensatedDays, fullReason, lastDayOf, OPEN_END_DAYS, permitFixesOn, type Applied, type ClosureNews, type ClosureShape, type Impact as ClosureImpactOf, type ImpactOptions } from './engine/closures.js';
 export { freeBySlot, freeIn, freeSpaces, occupancy, openReleases, poolFreeSpaces, slotCell } from './engine/occupancy.js';
 export { lotteryNumber } from './engine/lottery.js';
 export {
@@ -141,4 +142,4 @@ export {
   type Seg,
   type SlotRef,
 } from './engine/slots.js';
-export { GRANT_WORDS, applyGrantAction, conditionMessage, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantNews, grantPreviewOf, grantText, grantedChange, lastDayOf, pickSpace, plateOn, poolFor, suspendedDays, suspendedOn, suspensionOn, termsEffects, termsProblem, termsSentence, whereText, withTerms, type ActionEnv, type ActionOutcome, type TermsEnv } from './engine/grantActions.js';
+export { GRANT_WORDS, applyGrantAction, conditionMessage, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantNews, grantPreviewOf, grantText, grantedChange, grantLastDay, pickSpace, plateOn, poolFor, suspendedDays, suspendedOn, suspensionOn, termsEffects, termsProblem, termsSentence, whereText, withTerms, type ActionEnv, type ActionOutcome, type TermsEnv } from './engine/grantActions.js';

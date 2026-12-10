@@ -6,6 +6,7 @@ import type { CommuteRecord } from '../fixtures.js';
 import type {
   Booking,
   CarpoolCrew,
+  Closure,
   CarPark,
   CompanyConfig,
   Employee,
@@ -75,6 +76,8 @@ export interface ProcessContext {
   groups?: ExclusivityGroup[];
   /** Carpool crews (K2): a carpool request is granted with its crew. */
   crews?: CarpoolCrew[];
+  /** Car park closures (P6): applied ones take spaces off capacity and send the people hit elsewhere. */
+  closures?: Closure[];
   subject(employeeId: EmployeeId): RuleSubject;
 }
 

@@ -52,11 +52,11 @@ export function plateOn(g: Pick<Grant, 'plate' | 'changes'>, d: IsoDate): string
 }
 
 /** The last day the grant runs (an early end, else its planned end). */
-export const lastDayOf = (g: Pick<Grant, 'to' | 'endedOn'>): IsoDate => g.endedOn ?? g.to;
+export const grantLastDay = (g: Pick<Grant, 'to' | 'endedOn'>): IsoDate => g.endedOn ?? g.to;
 
 /** What the desk can still change on a grant (M4's actions). */
 export function grantActionsOf(g: Grant, today: IsoDate): GrantActionKind[] {
-  const end = lastDayOf(g);
+  const end = grantLastDay(g);
   if (end < today || end < g.from) return [];
   const out: GrantActionKind[] = [];
   const passenger = g.crewRole === 'passenger';
@@ -174,7 +174,7 @@ export function termsProblem(t: GrantTerms | undefined, base: { from: IsoDate; t
   if (t.space) {
     const pool = poolFor(env.pools, cp, t.poolId, t.space);
     if (!pool) return `No space ${t.space} at ${cp}`;
-    const holder = env.grants.find((g) => g.employeeId !== base.employeeId && g.id !== base.id && g.poolId === pool.id && g.space === t.space && g.from <= to && lastDayOf(g) >= from && isPermit(g));
+    const holder = env.grants.find((g) => g.employeeId !== base.employeeId && g.id !== base.id && g.poolId === pool.id && g.space === t.space && g.from <= to && grantLastDay(g) >= from && isPermit(g));
     if (holder) return `Space ${t.space} is held by someone else over those dates`;
   }
   if (t.reviewOn && (t.reviewOn < env.today || t.reviewOn > to)) return 'terms.reviewOn must fall between today and the end';
@@ -197,7 +197,7 @@ export function poolFor(pools: SpacePool[], carParkId: CarParkId | undefined, po
 
 /** The first named space of the pool free over [from, to] (accessible ones only for who needs them). */
 export function pickSpace(pool: SpacePool, grants: Grant[], from: IsoDate, to: IsoDate, needsAccessible = false, except?: string): string | undefined {
-  const taken = new Set(grants.filter((g) => g.id !== except && g.poolId === pool.id && g.space && g.from <= to && lastDayOf(g) >= from && isPermit(g)).map((g) => `${pool.id}|${g.space}`));
+  const taken = new Set(grants.filter((g) => g.id !== except && g.poolId === pool.id && g.space && g.from <= to && grantLastDay(g) >= from && isPermit(g)).map((g) => `${pool.id}|${g.space}`));
   const free = slotsOf(pool, taken).filter((s) => s.space);
   const fit = needsAccessible ? free.find((s) => s.features.includes('accessible')) : free.find((s) => !s.keptFor);
   return (fit ?? free[0])?.space;
@@ -312,7 +312,7 @@ export function grantActionProblem(g: Grant, b: GrantActionBody, env: TermsEnv):
   const actions = grantActionsOf(g, today);
   if (!b || typeof b !== 'object' || !('action' in b)) return 'action is required';
   if (!actions.includes(b.action)) return `${b.action} is not possible on this grant (${actions.join(', ') || 'it has ended'})`;
-  const end = lastDayOf(g);
+  const end = grantLastDay(g);
   const fromOk = (from: IsoDate | undefined) => !!from && /^\d{4}-\d\d-\d\d$/.test(from) && from >= today && from <= end;
   switch (b.action) {
     case 'changeVehicle':
@@ -358,7 +358,7 @@ export function applyGrantAction(g: Grant, b: GrantActionBody, env: ActionEnv): 
   const withChange = (x: Grant, c: GrantChange): Grant => ({ ...x, changes: [...(x.changes ?? []), c] });
   const say = (r: TextRef): Full => grantText(r, today);
   const permit = isPermit(g);
-  const end = lastDayOf(g);
+  const end = grantLastDay(g);
   switch (b.action) {
     case 'changeVehicle': {
       const plate = b.plate.trim().toUpperCase();
@@ -472,7 +472,7 @@ function clip(xs: GrantSuspension[] | undefined, from: IsoDate, to: IsoDate): Gr
 
 /** Conditions whose `endOn` has come without the document: the grants end then (ifMissing remindThenEnd). */
 export function conditionsDue(grants: Grant[], today: IsoDate): Grant[] {
-  return grants.filter((g) => g.condition && !g.condition.metAt && g.condition.ifMissing === 'remindThenEnd' && g.condition.endOn && g.condition.endOn <= today && lastDayOf(g) > g.condition.endOn);
+  return grants.filter((g) => g.condition && !g.condition.metAt && g.condition.ifMissing === 'remindThenEnd' && g.condition.endOn && g.condition.endOn <= today && grantLastDay(g) > g.condition.endOn);
 }
 
 /** The request as the desk's terms ask it granted: car park and period (what the desk's grant reads). */

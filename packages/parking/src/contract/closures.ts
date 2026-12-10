@@ -1,0 +1,112 @@
+/**
+ * P6 closure routes, shared by the API (routes/closures.ts) and the fixture API (mock mode): one
+ * set of rules over a small store, so both answer the same.
+ */
+import { applyClosure, closureImpact, closureProblem, fullReason, type ClosureShape } from '../engine/closures.js';
+import type { ProcessContext } from '../engine/context.js';
+import type { Booking, Closure, ClosureFix, EmployeeId, IsoDate } from '../types.js';
+import type { News } from './notify.js';
+import type { ClosureBody, ClosureImpact } from './daily.js';
+
+export interface ClosureStore {
+  ctx(): ProcessContext;
+  all(): Closure[];
+  get(id: string): Closure | undefined;
+  put(c: Closure): void;
+  putBooking(b: Booking): void;
+  /** P5's notify(): the Home card and the e-mail, per the person's choice. */
+  notify(n: News): void;
+  newId(prefix: 'CL-'): string;
+  now(): string;
+  today(): IsoDate;
+  nameOf(id: EmployeeId): string;
+  carParkName(id: string): string;
+  isWorkingDay(d: IsoDate): boolean;
+}
+
+/** An answer the route turns into an HTTP error. */
+export class ClosureError extends Error {
+  constructor(
+    readonly status: 400 | 404 | 409,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const shapeOf = (b: ClosureBody): ClosureShape => ({
+  carParkId: b.carParkId,
+  ...(b.poolIds?.length ? { poolIds: b.poolIds } : {}),
+  spaces: b.spaces,
+  ...(b.features?.length ? { features: b.features.filter((f) => f.spaces > 0) } : {}),
+  ...(b.namedSpaces?.length ? { namedSpaces: b.namedSpaces } : {}),
+  from: b.from,
+  to: b.to ?? null,
+});
+
+export function closureOps(s: ClosureStore) {
+  const check = (b: ClosureBody | undefined): ClosureBody => {
+    const p = closureProblem(b as never, s.ctx());
+    if (p) throw new ClosureError(400, 'badRequest', p);
+    return b!;
+  };
+  const impactOf = (shape: ClosureShape, id?: string): ClosureImpact =>
+    closureImpact(shape, s.ctx(), { ...(id ? { closureId: id } : {}), nameOf: s.nameOf, isWorkingDay: s.isWorkingDay, today: s.today() });
+
+  /** Stores a closure; applying it moves or cancels bookings and tells the people hit. */
+  const save = (c: Closure, b: ClosureBody): Closure => {
+    if (!b.apply) {
+      s.put(c);
+      return c;
+    }
+    const impact = impactOf(c, c.id);
+    // The desk's edited fixes, else the proposed ones; only for people this closure hits.
+    const hitKeys = new Set(impact.hit.map((h) => h.grantId ?? h.bookingId));
+    const fixes: ClosureFix[] = b.fixes ? b.fixes.filter((f) => hitKeys.has(f.grantId ?? f.bookingId)) : impact.proposed;
+    const done = applyClosure(c, fixes, s.ctx(), { now: s.now(), carParkName: s.carParkName });
+    for (const bk of done.bookings) s.putBooking(bk);
+    for (const n of done.news) s.notify(n);
+    s.put(done.closure);
+    return done.closure;
+  };
+
+  return {
+    list(carParkId?: string | null): Closure[] {
+      return s
+        .all()
+        .filter((c) => !carParkId || c.carParkId === carParkId)
+        .sort((a, b) => (a.status === 'cancelled' ? 1 : 0) - (b.status === 'cancelled' ? 1 : 0) || a.from.localeCompare(b.from) || a.id.localeCompare(b.id));
+    },
+    impact(b: ClosureBody | undefined, id?: string): ClosureImpact {
+      return impactOf(shapeOf(check(b)), id);
+    },
+    create(b: ClosureBody | undefined, by: string): Closure {
+      const body = check(b);
+      const c: Closure = { id: s.newId('CL-'), ...shapeOf(body), reason: fullReason(body.reason), status: 'draft', createdAt: s.now(), by };
+      return save(c, body);
+    },
+    /**
+     * Changes a draft, or an applied closure: the fixes are worked out again (bookings already
+     * moved or cancelled stay so; permit fixes are replaced).
+     */
+    update(id: string, b: ClosureBody | undefined, by: string): Closure {
+      const old = s.get(id);
+      if (!old) throw new ClosureError(404, 'notFound', `closure ${id}`);
+      if (old.status === 'cancelled') throw new ClosureError(409, 'cancelled', 'This closure is cancelled; make a new one');
+      const body = check(b);
+      const { poolIds: _p, features: _f, namedSpaces: _n, fixes: _x, appliedAt: _a, ...keep } = old;
+      const c: Closure = { ...keep, ...shapeOf(body), reason: fullReason(body.reason), by };
+      // An applied closure stays applied: saving it again works out its fixes for the new dates.
+      return save(old.status === 'applied' ? c : { ...c, status: 'draft' }, { ...body, apply: body.apply || old.status === 'applied' });
+    },
+    /** Cancels a closure: capacity comes back; bookings already moved or cancelled stay so. */
+    cancel(id: string): Closure {
+      const old = s.get(id);
+      if (!old) throw new ClosureError(404, 'notFound', `closure ${id}`);
+      const c: Closure = { ...old, status: 'cancelled' };
+      s.put(c);
+      return c;
+    },
+  };
+}

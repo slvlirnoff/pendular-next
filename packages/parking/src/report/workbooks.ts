@@ -111,6 +111,7 @@ const KIND_NAMES: Record<string, string> = {
   occasionalFee: 'Occasional days',
   visitorCharge: 'Visitor charges',
   releaseCredit: 'Release credits',
+  closureCredit: 'Closure credits',
   ptSubsidy: 'PT subsidies',
   bikeSubsidy: 'Bike subsidies',
   mobilityBudget: 'Mobility budgets',

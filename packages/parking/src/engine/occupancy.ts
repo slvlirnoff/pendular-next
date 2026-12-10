@@ -14,6 +14,7 @@ import { activeOn, isPermit } from './common.js';
 import { suspendedOn } from './grantActions.js';
 import type { ProcessContext } from './context.js';
 import { eachDate } from './dates.js';
+import { closedOn, permitFixesOn } from './closures.js';
 import { bump as add, type Counts, coverOn, dayBefore, gridFor, leastOf, mayTouch, type Seg, type SlotRef, segsOf, slotFor } from './slots.js';
 
 function crewKey(g: Grant): string {
@@ -79,6 +80,9 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
     const movedIn = new Map<string, Counts>();
     const bumpIn = (m: Map<string, Counts>, pool: string, segs: Seg[]) => m.set(pool, add(m.get(pool) ?? {}, segs));
     const releasedGrantSegs = new Map<string, Set<Seg>>();
+    // P6: spaces closed that day, permits sent elsewhere by a closure, and those sent here.
+    const closed = closedOn(ctx, carParkId, date);
+    const { away, movedTo } = permitFixesOn(ctx.closures, date);
     for (const r of releasesOn(date)) {
       const segs = coverOn(cfg, grid, r, date);
       if (!segs.length) continue;
@@ -90,7 +94,7 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
       releasedGrantSegs.set(r.grantId, s);
     }
     for (const g of permits) {
-      if (!activeOn(g, date)) continue;
+      if (!activeOn(g, date) || away.has(g.id)) continue;
       const pool = permitPool(g);
       // P3: a suspended permit is not at the gate; its space counts as released into the occasional pool.
       if (suspendedOn(g, date)) {
@@ -103,6 +107,16 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
         if (releasedGrantSegs.get(g.id)?.has(p)) continue;
         const s = m.get(p) ?? new Set<string>();
         s.add(crewKey(g));
+        m.set(p, s);
+      }
+      held.set(pool, m);
+    }
+    for (const f of movedTo(carParkId)) {
+      const pool = f.to!.poolId && pools.some((p) => p.id === f.to!.poolId) ? f.to!.poolId : fallbackPermit.id;
+      const m = held.get(pool) ?? new Map<Seg, Set<string>>();
+      for (const p of grid.segs) {
+        const s = m.get(p) ?? new Set<string>();
+        s.add(`closure:${f.grantId}`);
         m.set(p, s);
       }
       held.set(pool, m);
@@ -121,7 +135,8 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
         const inn = movedIn.get(pool.id)?.[part] ?? 0;
         // Released spaces leave a pool that has a receiver, and join the receiver.
         const out = receiver && receiver.id !== pool.id ? rel : 0;
-        const capacity = Math.max(0, pool.spaces - out + inn);
+        const shut = closed.get(pool.id) ?? 0;
+        const capacity = Math.max(0, pool.spaces - shut - out + inn);
         parts.push({
           carParkId,
           poolId: pool.id,
@@ -132,6 +147,7 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
           booked: bk,
           released: rel,
           free: Math.max(0, capacity - granted - bk),
+          ...(shut ? { closed: shut } : {}),
         });
       }
       byPool.push(parts);
