@@ -66,11 +66,12 @@ export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser
   client.setUser(user);
   const setUser = useCallback(
     (id: string) => {
-      localStorage.setItem(storageKey, id);
+      // The desk's read-only view must not change the saved persona of this browser's employee app.
+      if (!deskView) localStorage.setItem(storageKey, id);
       setUserState(id);
       setVersion((v) => v + 1);
     },
-    [storageKey],
+    [storageKey, deskView],
   );
   const [demoNow, setDemoNow] = useState<string | null>(null);
   useEffect(() => {
