@@ -43,7 +43,9 @@ export const auditRoutes: Handlers = {
   'GET /api/audit/status': async ({ svc, who }) => {
     svc.deskRead(who);
     const log = logOf(svc);
-    // The nightly seal, done when asked too (the demo has no scheduler): finished days only.
+    // The nightly jobs, done when asked too (the demo has no scheduler): A5 retention, then the
+    // seal of finished days.
+    await log.purgeDue(svc.db.meta.company.id, svc.config);
     await log.sealDue(svc.db.meta.company.id);
     return log.status(svc.db.meta.company.id);
   },
@@ -98,6 +100,14 @@ export const auditRoutes: Handlers = {
     const note = typeof body?.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 2000) : undefined;
     // Nothing else changes: the write's own audit line (audit.alert.close, the alert as subject, the note as reason) closes it.
     return { ...alert, state: 'closed' as const, closedBy: by, closedAt: svc.now, ...(note ? { note } : {}) };
+  },
+
+  'POST /api/audit/people/:id/erase': async ({ svc, who, params }) => {
+    svc.deskWrite(who, 'audit');
+    // Q11: the reason (body or X-Audit-Reason) is checked before every desk write (reasonRequired).
+    // The person need not still be on file: an erased record leaves its id in the log.
+    const lines = await logOf(svc).erasePerson(svc.db.meta.company.id, params.id);
+    return { employeeId: params.id, lines, at: svc.now };
   },
 
   'POST /api/audit/export': async ({ svc, who, body }) => {

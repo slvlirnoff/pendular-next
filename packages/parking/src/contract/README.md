@@ -817,6 +817,7 @@ API does the same in `handle()`. "Open their app" must send the desk user and `v
 | A2 storage and seal | `GET /api/audit/status`, `POST /api/audit/verify`. Landed with A1 (see below) |
 | A4 audit screens (A20, person Audit tab, History tabs) | `GET /api/audit`, `GET /api/audit/people/:id`, `GET /api/audit/history/:kind/:id`, `POST /api/audit/export` |
 | A5 alerts (landed; `?state=open` or `closed`, close body `{ note? }`, auditor) | `GET /api/audit/alerts`, `POST /api/audit/alerts/:id/close` |
+| A5 erasure (landed; auditor, reason required) | `POST /api/audit/people/:id/erase` |
 
 All have landed. A5 alerts: rules in `auditAlerts.ts` (`alertsFor` over new lines with an
 `AlertWatch`, `chainAlert`, `alertsOf` builds `AuditAlert` from the lines, `roundRunningAt`,
@@ -824,7 +825,18 @@ All have landed. A5 alerts: rules in `auditAlerts.ts` (`alertsFor` over new line
 = rule, the lines that raised it, who); closing is the write `audit.alert.close` (subject kind
 `alert`, note in `why.reason`). The API's `AuditLog` runs the rules after every kept batch
 (`AuditOptions.alertCtx`) and on failed chain checks; the mock runs them once over the demo
-history (which has two late payroll exports). Times are the tool's (`appAt`). `GET /api/audit/history/:kind/:id`
+history (which has two late payroll exports). Times are the tool's (`appAt`).
+
+A5 retention and erasure (Cyprien 10 Dec: redaction, not crypto-shredding): `AuditEvent.redacted`
+says what was taken out of a line and why. The line keeps its place and stored hash; `verifyChain`
+does not recompute a redacted line's hash but checks the links around it and `redactionAllowed`
+(retention only past the category's least time, `AUDIT_RETENTION_LIMITS`). `retentionDue` +
+`redactForRetention` (body, or only `ctx` after 13 months), `redactForErasure` (values of changed
+fields, reason, file, ctx; ids, actions, outcome stay). The API purges when the status is asked
+(`AuditLog.purgeDue`, one `audit.purge` line), Postgres allows the update only under
+`set local audit.redact = 'on'` (migration `013_audit_redact`). Erasing the person's record
+itself is not built. Q11 health proofs: `hasOpenRequest`; `/api/files/:id` answers 400
+`reasonRequired` to the desk without one (header or `?reason=`). `GET /api/audit/history/:kind/:id`
 is open to the areas that can open an item (A4 checks the item); the full log, the person Audit
 tab, export and alerts are the auditor's. Reading or exporting the log is itself logged.
 

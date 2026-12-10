@@ -77,6 +77,17 @@ describe.skipIf(!url)('Postgres audit log (A2)', () => {
     expect(st.ok).toBe(true);
     await expect(s2.pool.query("update audit.lines set hash = 'x' where stream = 'changes'")).rejects.toThrow(/append-only/);
     await expect(s2.pool.query('delete from audit.lines')).rejects.toThrow(/append-only/);
+    // A5: erasure and retention redact in place (same place and hash), only through the store.
+    const er = await b.app.request('/api/audit/people/E-0010/erase', { method: 'POST', headers: { ...H, 'X-Demo-User': 'desk-audit' }, body: JSON.stringify({ reason: 'nFADP request' }) });
+    expect(er.status).toBe(200);
+    const red = await s2.pool.query<{ n: string }>("select count(*) n from audit.lines where doc->'redacted'->>'employeeId' = 'E-0010'");
+    expect(Number(red.rows[0]!.n)).toBe((await er.json()).lines);
+    const later = await openApp(fx, { store: s2, auditClock: () => new Date('2028-06-01T00:00:00Z') });
+    const st2 = await (await later.app.request('/api/audit/status', { headers: { ...H, 'X-Demo-User': 'desk-audit' } })).json();
+    expect(st2.ok).toBe(true);
+    const gone = await s2.pool.query<{ n: string }>("select count(*) n from audit.lines l join audit.subjects s using (company, stream, seq) where l.doc->'redacted'->'fields' ? 'body'");
+    expect(Number(gone.rows[0]!.n)).toBe(0);
+    await expect(s2.pool.query("update audit.lines set doc = doc || '{\"redacted\":{}}'::jsonb")).rejects.toThrow(/append-only/);
     await s2.close();
     await admin.end();
   }, 120_000);

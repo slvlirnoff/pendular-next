@@ -21,6 +21,11 @@ import {
   alertsOf,
   chainAlert,
   newAlertWatch,
+  redactForErasure,
+  redactForRetention,
+  retentionDue,
+  systemActor,
+  type AuditChange,
   type AlertCtx,
   type AlertWatch,
   type AuditAlert,
@@ -43,6 +48,7 @@ import {
   type DocChange,
   type RouteKey,
 } from '@pareto/parking/contract';
+import type { CompanyConfig } from '@pareto/parking';
 import type { Who } from './service.js';
 
 export const AUDIT_STREAMS: AuditStream[] = ['changes', 'access', 'security'];
@@ -61,6 +67,8 @@ export interface AuditStore {
   find(company: string, q: AuditQuery): Promise<AuditEvent[]>;
   seals(company: string, stream: AuditStream): Promise<AuditSeal[]>;
   addSeal(seal: AuditSeal): Promise<void>;
+  /** A5: lines with fields taken out (marked `redacted`), in place: same chain place and hash. */
+  redact(lines: AuditEvent[]): Promise<void>;
 }
 
 /** The memory audit store (demo default): kept as long as the process runs, across demo resets. */
@@ -88,6 +96,14 @@ export function memoryAuditStore(): AuditStore & { saved: AuditEvent[] } {
     },
     async find(company, q) {
       return auditFind(saved.filter((l) => l.company === company), q);
+    },
+    async redact(lines) {
+      for (const l of lines) {
+        const i = saved.findIndex((x) => x.company === l.company && x.stream === l.stream && x.seq === l.seq);
+        const was = saved[i];
+        if (!was || was.hash !== l.hash || was.prev !== l.prev || !l.redacted) throw new Error(`audit line ${l.id}: a redaction keeps the line's place and hash`);
+        saved[i] = structuredClone(l);
+      }
     },
     async seals(company, stream) {
       return sealList.filter((s) => s.company === company && s.stream === stream);
@@ -321,6 +337,46 @@ export class AuditLog {
   /** Q9: the demo's user switcher as a sign-in (SSO is a later package). */
   signIn(i: { company: string; appAt: string; actor: AuditActor }): AuditDraft {
     return { ...auditSignIn({ at: this.now(), company: i.company, actor: i.actor, what: 'signIn', method: 'demo' }), appAt: i.appAt };
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // A5: retention and erasure (redaction: the line keeps its place and hash)
+  // -------------------------------------------------------------------------------------------
+
+  /**
+   * Takes out what is past its retention (whole body, or the session/IP of lines kept longer),
+   * then keeps one `audit.purge` line saying how many. The demo runs it when the status is asked.
+   */
+  async purgeDue(company: string, config?: Pick<CompanyConfig, 'audit'> | null): Promise<number> {
+    const now = this.now();
+    let n = 0;
+    const touched: AuditChange[] = [];
+    for (const stream of AUDIT_STREAMS) {
+      const due: AuditEvent[] = [];
+      for (const l of await this.store.lines(company, stream)) {
+        const what = retentionDue(l, now, config);
+        if (what) due.push(redactForRetention(l, what, now));
+      }
+      if (!due.length) continue;
+      await this.store.redact(due);
+      n += due.length;
+      touched.push({ coll: 'audit.lines', id: `${stream}:${due[0]!.seq}-${due.at(-1)!.seq}`, op: 'update' });
+    }
+    if (n) await this.appendAlone(company, [{ at: now, company, stream: 'changes', actor: systemActor('purge'), action: 'audit.purge', category: 'system', outcome: 'ok', source: { app: 'job' }, subjects: [], changes: touched, count: n }]);
+    return n;
+  }
+
+  /** Takes a person's values out of every line about them (erasure); returns how many lines. */
+  async erasePerson(company: string, employeeId: string): Promise<number> {
+    await this.flush();
+    const at = this.now();
+    const lines = (await this.store.find(company, { person: employeeId, limit: Number.MAX_SAFE_INTEGER })).filter((l) => !l.redacted?.fields.includes('body'));
+    const out = lines.map((l) => redactForErasure(l, employeeId, at));
+    await this.store.redact(out);
+    // The alert rules' memory keeps no copy of them either.
+    const w = this.watches.get(company);
+    if (w) w.recent = w.recent.filter((l) => !l.subjects.some((x) => x.employeeId === employeeId) && l.viewAs !== employeeId && l.onBehalfOf !== employeeId);
+    return out.length;
   }
 
   // -------------------------------------------------------------------------------------------
