@@ -52,7 +52,7 @@ describe('P2: contacts and acting for a person', () => {
   it('logs a call, moves and closes its follow-up; read-only desk users cannot', async () => {
     const { call } = client();
     expect((await call('POST', '/api/desk/contacts', DESK, { employeeId: INES, channel: 'fax', summary: 'x' })).status).toBe(400);
-    expect((await call('POST', '/api/desk/contacts', 'desk-hr', { employeeId: INES, channel: 'phone', summary: 'x' })).status).toBe(403);
+    expect((await call('POST', '/api/desk/contacts', 'desk-finance', { employeeId: INES, channel: 'phone', summary: 'x' })).status).toBe(403);
     const c = (await call<Contact>('POST', '/api/desk/contacts', DESK, { employeeId: INES, channel: 'phone', summary: ' New plate from Monday. ', followUpOn: '2026-12-11' })).body;
     expect(c).toMatchObject({ employeeId: INES, by: DESK, direction: 'in', summary: 'New plate from Monday.', followUp: { on: '2026-12-11' } });
     const moved = (await call<Contact>('PUT', `/api/desk/contacts/${c.id}`, DESK, { followUpOn: '2026-12-14' })).body;

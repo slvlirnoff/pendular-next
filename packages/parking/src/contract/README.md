@@ -495,7 +495,9 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `GET /api/me/statement`, `GET /api/desk/people/:id/statement`, `GET /api/desk-users`,
 `PUT /api/desk-users`, `GET /api/reception/plate`, `GET /api/reception/today`,
 `GET /api/reception/incidents`, `POST /api/reception/incidents`, `POST /api/reception/access`,
-`DELETE /api/reception/access/:id`, `GET /api/me/life-events`,
+`DELETE /api/reception/access/:id`, `POST /api/reception/let-in`, `POST /api/me/incidents`,
+`POST /api/me/incidents/:id/take`, `POST /api/desk/incidents/:id/close`,
+`PUT /api/employees/:id/record`, `GET /api/me/life-events`,
 `POST /api/me/suspensions`, `GET /api/me/desk-thread`, `POST /api/me/desk-thread`,
 `POST /api/me/desk-thread/read`, `GET /api/desk/people/:id/thread`,
 `POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`,
@@ -543,6 +545,21 @@ for today with `POST /api/reception/access` (`DayAccessBody`: car park, plate, n
 employee and note) and removes it with `DELETE /api/reception/access/:id`; the `DayAccess` keeps who
 added it (`by`, `at`), lives in the meta singleton (`Meta.dayAccess`, no migration), and shows on the
 gate list and today's list as `why: 'added'` with `addedBy`.
+
+**Reception, roles and HR records (B5, run 4 Y4, Y5, QW1).** `GET /api/reception/plate` also
+knows a permit holder who released today (`why: 'releasedToday'`, `released { id, rebooked }`,
+`freeDaySpaces`), a plate that counts from a later day (`plateFrom`), and searches a name (text with
+no digit: `byName`, `matches`, at most 8, staff of reception's sites). `POST /api/reception/let-in`
+(`LetInBody`) takes a released day back (no release credit) or, when it was rebooked, puts the
+holder on a free day space (409 `noFreeSpace` otherwise). Employees report "Someone is in my space"
+or "Area full" with `POST /api/me/incidents` (`MeIncidentBody`; `Incident.reportedBy: 'employee'`,
+kind `full`), which answers the nearest free day space (`NearestSpace`); `POST
+/api/me/incidents/:id/take` books it today at no charge (`Booking.incidentId`, left out of the
+ledger). `Inbox.incidents` lists open incidents for the dashboard; `POST /api/desk/incidents/:id/close`
+closes one. HR writes staff records (`ROLE_ACCESS.hr.write` has `employees`; `HR_PERSON_WRITES`:
+ask on someone's behalf, log a call, suspend or resume a grant): `PUT /api/employees/:id/record`
+(`StaffRecordBody`: contract %, a joiner's first day). A suspension past the last grant held keeps
+`carriesTo`; the next grant of the same kind carries the rest (`carrySuspensions`).
 
 **Roles (P8, built).** `contract/reception.ts` decides who reaches what, for the API (`app.ts`
 calls `Service.roleAllows` before every route) and the mock alike: a route belongs to the desk

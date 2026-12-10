@@ -93,7 +93,7 @@ import { carpoolOps } from './carpool.js';
 import { motorbikePlate, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
 import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, settleAll, yearlyRoundSpaces } from '../process.js';
-import { applyGrantAction, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
+import { applyGrantAction, carrySuspensions, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
 import type { ProcessContext, ProcessResult } from '../engine/context.js';
@@ -108,8 +108,8 @@ import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.
 import { chainLine, settingsLockOf, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
 import { demoAuditHistory } from './auditHistory.js';
 import { AUDIT_STREAM_LIST, auditExportOf, auditExportProblem, auditFind, auditHistoryOf, auditPageOf, auditPersonOf, auditQueryOf, canSeeHistory, type AuditNames } from './auditQuery.js';
-import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forRole, forViewer, type ReceptionGateRow } from './reception.js';
-import type { DayAccessBody, IncidentBody } from './daily.js';
+import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, grantActionAllowed, incidentOfReport, incidentProblems, laterPlatesOf, letInNews, meIncidentProblems, nearestSpace, openIncidents, plateKey, plateLookup, receptionList, releasesForLookup, routeAccess, forRole, forViewer, staffRecordProblems, withStaffRecord, type LookupExtras, type ReceptionGateRow } from './reception.js';
+import type { DayAccessBody, IncidentBody, LetInBody, LetInResult, MeIncidentBody, MeIncidentResult, StaffRecordBody, TakeSpaceResult } from './daily.js';
 import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
 import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
 import { contactOf, inboxSites } from './dashboard.js';
@@ -982,7 +982,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     else state.requests.push(res.request);
     for (const g0 of [...res.grants, ...(res.ended ?? [])]) {
       // U8 (Q1), as the API: a price rise already applied to holders reaches a permit granted later.
-      const g = res.grants.includes(g0) ? withHolderPrice(g0, offerVersions) : g0;
+      const g = res.grants.includes(g0) ? carrySuspensions(withHolderPrice(g0, offerVersions), state.grants) : g0;
       const j = state.grants.findIndex((x) => x.id === g.id);
       if (j >= 0) state.grants[j] = g;
       else state.grants.push(g);
@@ -1189,6 +1189,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         groups: countGroups(items),
         unreadMessages: [...msgs.values()].reduce((n, x) => n + x.unread, 0),
         ...inboxAdditions(items),
+        // B5 (QW1): open incidents, as the API.
+        incidents: openIncidents(incidents, today()).map((i) => {
+          const pid = i.reportedBy === 'employee' ? i.by : i.employeeId;
+          const e = pid ? empById.get(pid) : undefined;
+          return { incident: i, ...(e ? { employee: { id: e.id, name: nameOf(e), department: e.department, siteId: e.siteId } } : {}), carParkName: company.carParks.find((x) => x.id === i.carParkId)?.name ?? i.carParkId };
+        }),
         // As the API: one line per site of the desk user.
         sites: inboxSites({
           sites: company.sites,
@@ -1841,6 +1847,18 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/data-jobs': () => ({ addresses: { left: 0, done: 0, failed: 0 }, commutes: { left: 0, done: 0, failed: 0 }, trips: { left: 0, done: 0, failed: 0, offline: true }, busy: false }),
     // T13: the same leaver effects as the API (engine/employment.ts). Mock mode hands freed spaces on
     // only through the daily rounds' free count: the waitlist promotion runs in the parking API.
+    // B5 (Q2): HR's staff record, as the API.
+    'PUT /api/employees/:id/record': (c) => {
+      const e = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
+      const b = c.body as StaffRecordBody;
+      const problems = staffRecordProblems(b);
+      if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
+      const next = withStaffRecord(e, b);
+      e.contractPct = next.contractPct;
+      if (next.employment) e.employment = next.employment;
+      else delete e.employment;
+      return { employeeId: e.id, contractPct: e.contractPct, ...(e.employment ? { employment: e.employment } : {}) };
+    },
     'POST /api/employees/:id/leave': (c) => {
       const e = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
       const lastDay = String(c.body?.lastDay ?? '');
@@ -2777,6 +2795,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const d = company.deskUsers.find((u) => u.id === c.user);
       if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
       if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      // B5 (Q2), as the API: HR sets long leaves (suspend, resume) only.
+      if (!grantActionAllowed(d.role, (c.body as GrantActionBody | undefined)?.action ?? '')) throw new HttpError(403, 'readOnly', `Only the mobility manager can ${String((c.body as GrantActionBody | undefined)?.action)} a grant; HR sets long leaves (suspend, resume)`);
       const g = state.grants.find((x) => x.id === c.params.id) ?? notFound(`grant ${c.params.id}`);
       return runGrantAction(g, c.body as GrantActionBody, d.id);
     },
@@ -2917,6 +2937,16 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return cp;
     };
     const rowsOf = (cps: string[], date: IsoDate): ReceptionGateRow[] => cps.flatMap((cp) => gateRows(cp, date).map((r) => ({ ...r, carParkId: cp })));
+    // B5 (Y4): as the API's extrasFor.
+    const extrasOf = (cps: string[], date: IsoDate): LookupExtras => {
+      const full = fullSlot(config());
+      return {
+        releases: releasesForLookup(state.releases, new Map(state.grants.map((g) => [g.id, g])), empById, date, cps, (r) => slotWithin(config(), { slotId: full.id }, r)),
+        laterPlates: laterPlatesOf(state.grants, date),
+        freeDaySpaces: (cp) => spacesLeft([cp], date),
+        siteIds: [...new Set(cps.map((cp) => company.carParks.find((x) => x.id === cp)?.siteId).filter((x): x is string => !!x))],
+      };
+    };
     const deskOnly = (c: Ctx) => {
       if (!deskOf(c)) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
     };
@@ -2942,7 +2972,91 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const date = c.query.get('date') ?? today();
       if (!plateKey(plate)) return { plate, date, found: null };
       const cps = c.query.get('carParkId') ? [parkIn(c, c.query.get('carParkId'))] : scope(c);
-      return forReception(plateLookup(plate, date, rowsOf(cps, date), employees));
+      return forReception(plateLookup(plate, date, rowsOf(cps, date), employees, extrasOf(cps, date)));
+    };
+    // B5 (Q3): "Let in" a permit holder who released today, as the API (routes/reception.ts letIn).
+    h['POST /api/reception/let-in'] = (c) => {
+      deskOnly(c);
+      const d = deskOf(c)!;
+      if (!canWrite(d, 'reception')) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const b = c.body as Partial<LetInBody> | undefined;
+      if (!b || typeof b.releaseId !== 'string' || typeof b.carParkId !== 'string') throw new HttpError(400, 'badRequest', 'carParkId and releaseId are required');
+      const cp = parkIn(c, b.carParkId);
+      const rel = state.releases.find((r) => r.id === b.releaseId) ?? notFound(`release ${b.releaseId}`);
+      if (rel.carParkId !== cp || rel.date !== today() || rel.undoneAt) throw new HttpError(409, 'notReleasedToday', 'This person has not released a space here today');
+      const e = empById.get(rel.employeeId) ?? notFound(`employee ${rel.employeeId}`);
+      const g = state.grants.find((x) => x.id === rel.grantId);
+      const x = releasesForLookup([rel], new Map(g ? [[g.id, g]] : []), new Map([[e.id, e]]), today(), [cp], () => true)[0];
+      const plate = x?.plate ?? null;
+      if (!rel.rebookedBy) {
+        rel.undoneAt = now;
+        notifyOne(letInNews('tookBack', e.id));
+        return { outcome: 'tookBack', name: nameOf(e), plate, carParkId: cp, ...(x?.space ? { space: x.space } : {}) } satisfies LetInResult;
+      }
+      if (spacesLeft([cp], today()) < 1) throw new HttpError(409, 'noFreeSpace', 'Your space was given to someone else today and no day space is free: the person parks elsewhere today');
+      const pool = company.pools.find((p) => p.carParkId === cp && p.category === 'occasional');
+      state.bookings.push({ id: nid('B-R'), employeeId: e.id, carParkId: cp, ...(pool ? { poolId: pool.id } : {}), date: today(), part: 'full', slotId: fullSlot(config()).id, status: 'granted', createdAt: now, madeBy: { deskUserId: d.id, at: now }, ...(plate ? { plate } : {}) });
+      notifyOne(letInNews('daySpace', e.id));
+      return { outcome: 'daySpace', name: nameOf(e), plate, carParkId: cp } satisfies LetInResult;
+    };
+    // B5 (QW1): the desk closes an incident on its to-do list.
+    h['POST /api/desk/incidents/:id/close'] = (c) => {
+      deskOnly(c);
+      const d = deskOf(c)!;
+      if (d.readOnly && !(d.role === 'reception' && canWrite(d, 'reception'))) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const inc = incidents.find((i) => i.id === c.params.id) ?? notFound(`incident ${c.params.id}`);
+      if (d.role === 'reception' && !scope(c).includes(inc.carParkId)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${inc.carParkId}`);
+      if (!inc.closedAt) Object.assign(inc, { closedAt: now, closedBy: d.id });
+      return inc;
+    };
+    // B5 (QW1): an employee's report, and the space offered after it, as the API.
+    const nearestOf = (cp: string) => {
+      const site = company.carParks.find((x) => x.id === cp)?.siteId;
+      return nearestSpace(cp, company.carParks.filter((x) => x.siteId === site && x.kind !== 'rented').map((x) => ({ carParkId: x.id, free: spacesLeft([x.id], today()) })));
+    };
+    // As the API's parkingRightToday: a granted day at the site, or a permit there not released all day.
+    const rightToday = (employeeId: string, siteId: string | undefined): { booking?: (typeof state.bookings)[number] } | null => {
+      if (!siteId) return null;
+      const siteOf = (cp?: string) => company.carParks.find((x) => x.id === cp)?.siteId;
+      const d = today();
+      const booking = state.bookings.find((x) => x.employeeId === employeeId && x.date === d && x.status === 'granted' && !x.incidentId && siteOf(x.carParkId) === siteId);
+      if (booking) return { booking };
+      const full = fullSlot(config());
+      const released = new Set(state.releases.filter((r) => r.employeeId === employeeId && r.date === d && !r.undoneAt && slotWithin(config(), { slotId: full.id }, r)).map((r) => r.grantId));
+      return state.grants.some((g) => g.employeeId === employeeId && (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger' && g.from <= d && d <= (g.endedOn ?? g.to) && siteOf(g.carParkId) === siteId && !released.has(g.id)) ? {} : null;
+    };
+    h['POST /api/me/incidents'] = (c) => {
+      const e = me(c);
+      const b = c.body as MeIncidentBody;
+      const problems = meIncidentProblems(b, (id) => company.carParks.some((x) => x.id === id));
+      if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
+      const own = state.grants.find((g) => g.employeeId === e.id && (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.carParkId === b.carParkId && g.from <= today() && today() <= (g.endedOn ?? g.to))?.space;
+      const inc = incidentOfReport(b, nid('INC'), e.id, now, own);
+      const key = plateKey(inc.plate);
+      const owner = key ? employees.find((x) => x.id !== e.id && (x.declared.plates ?? []).concat((x.vehicles ?? []).map((v) => v.plate)).some((p) => plateKey(p) === key)) : undefined;
+      incidents.push({ ...inc, ...(owner ? { employeeId: owner.id } : {}) });
+      const right = rightToday(e.id, company.carParks.find((x) => x.id === b.carParkId)?.siteId);
+      return { incident: inc, nearest: right ? nearestOf(b.carParkId) : null, ...(right ? {} : { noRightToday: true as const }) } satisfies MeIncidentResult;
+    };
+    h['POST /api/me/incidents/:id/take'] = (c) => {
+      const e = me(c);
+      const inc = incidents.find((i) => i.id === c.params.id) ?? notFound(`incident ${c.params.id}`);
+      if (inc.by !== e.id || inc.reportedBy !== 'employee') throw new HttpError(403, 'notYours', 'Only your own report');
+      if (inc.at.slice(0, 10) !== today()) throw new HttpError(409, 'notToday', 'The space is offered on the day of the report only');
+      if (inc.bookingId) throw new HttpError(409, 'alreadyTaken', 'You already have a space for this report');
+      // Review fix, as the API: only someone who could park at this site today, one free space a day.
+      const right = rightToday(e.id, company.carParks.find((x) => x.id === inc.carParkId)?.siteId);
+      if (!right) throw new HttpError(409, 'noRightToday', 'You have no space at this site today: book a day instead');
+      if (state.bookings.some((x) => x.employeeId === e.id && x.date === today() && x.status === 'granted' && x.incidentId)) throw new HttpError(409, 'alreadyTaken', 'You already have a space for today after a report');
+      const near = nearestOf(inc.carParkId) ?? (() => { throw new HttpError(409, 'noFreeSpace', 'No day space is free at your site now'); })();
+      const pool = company.pools.find((p) => p.carParkId === near.carParkId && p.category === 'occasional');
+      const plate = e.vehicles?.find((v) => v.kind === 'car')?.plate ?? e.declared.plates?.[0];
+      const id = nid('B-I');
+      if (right.booking) right.booking.status = 'cancelled';
+      state.bookings.push({ id, employeeId: e.id, carParkId: near.carParkId, ...(pool ? { poolId: pool.id } : {}), date: today(), part: 'full', slotId: fullSlot(config()).id, status: 'granted', createdAt: now, incidentId: inc.id, ...(plate ? { plate } : {}) });
+      inc.bookingId = id;
+      const { employeeId: _owner, ...mine } = inc;
+      return { incident: mine, carParkId: near.carParkId, bookingId: id } satisfies TakeSpaceResult;
     };
     h['GET /api/reception/incidents'] = (c) => {
       deskOnly(c);

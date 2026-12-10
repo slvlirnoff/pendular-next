@@ -86,6 +86,28 @@ export function renewalsOf(g: Grant, grants: Grant[]): Grant[] {
   }
 }
 
+/**
+ * B5 (Y5): a new grant carries a long leave that ran past the person's previous grant of the same
+ * kind (`GrantSuspension.carriesTo`): the days of the leave that fall in it are suspended too.
+ * The grant unchanged when nothing carries.
+ */
+export function carrySuspensions(g: Grant, grants: Grant[]): Grant {
+  const carried: GrantSuspension[] = [];
+  for (const p of grants) {
+    if (p.id === g.id || p.employeeId !== g.employeeId || p.kind !== g.kind || (p.crewRole ?? null) !== (g.crewRole ?? null) || grantLastDay(p) >= g.from) continue;
+    for (const s of p.suspensions ?? []) {
+      if (!s.carriesTo || s.carriesTo < g.from) continue;
+      const end = grantLastDay(g);
+      const from = s.from > g.from ? s.from : g.from;
+      if (from > end) continue;
+      if ((g.suspensions ?? []).some((x) => x.from <= s.carriesTo! && from <= x.to)) continue;
+      carried.push({ from, to: s.carriesTo < end ? s.carriesTo : end, reason: s.reason, at: s.at, by: s.by, ...(s.carriesTo > end ? { carriesTo: s.carriesTo } : {}), ...(s.requestId ? { requestId: s.requestId } : {}) });
+    }
+  }
+  if (!carried.length) return g;
+  return { ...g, suspensions: [...(g.suspensions ?? []), ...carried].sort((x, y) => x.from.localeCompare(y.from)) };
+}
+
 /** The last day of a grant and its renewals. */
 export const chainLastDay = (g: Grant, renewals: Grant[]): IsoDate => grantLastDay(renewals.at(-1) ?? g);
 
@@ -109,7 +131,9 @@ export function grantDateRanges(g: Grant, today: IsoDate, grants: Grant[] = []):
     if (a === 'changeVehicle' || a === 'move') out[a] = { min: today, max: end };
     else if (a === 'suspend') {
       out.suspend = { min: today, max: end };
-      out.suspendTo = { min: start, max: chainEnd };
+      // B5 (Y5): a long leave may run past the last grant held (maternity leave over New Year): the
+      // next grant carries the rest (`carrySuspensions`). Two years at most.
+      out.suspendTo = { min: start, max: addDays(start, 730) > chainEnd ? addDays(start, 730) : chainEnd };
     } else if (a === 'resume') out.resume = { min: today, max: (g.suspensions ?? []).reduce((m, s) => (s.to > m ? s.to : m), today) };
     else if (a === 'end') out.end = { min: addDays(today, -1), max: addDays(chainEnd, -1) };
     else if (a === 'review') out.review = { min: today, max: end };
@@ -162,6 +186,7 @@ export const GRANT_WORDS: Record<string, Full> = {
   'grant.effect.conditionEnd': { fr: 'Sans document, la place se termine le {endOn}.', en: 'Without it, the grant ends on {endOn}.', de: 'Ohne Dokument endet die Zuteilung am {endOn}.', it: 'Senza documento, l’assegnazione termina il {endOn}.' },
   'grant.effect.priceOf': { fr: 'Tarif {afterChf} (selon l’offre).', en: 'Fee {afterChf} (from the offer).', de: 'Gebühr {afterChf} (gemäss Angebot).', it: 'Tariffa {afterChf} (secondo l’offerta).' },
   'grant.effect.space': { fr: 'Place {space} attribuée.', en: 'Space {space} given.', de: 'Platz {space} zugeteilt.', it: 'Posto {space} assegnato.' },
+  'grant.effect.carriesOn': { fr: 'Le reste du congé, du {from} au {to}, suspend aussi l’abonnement suivant dès qu’il est accordé.', en: 'The rest of the leave, {from} to {to}, also suspends the next permit as soon as it is granted.', de: 'Der Rest des Urlaubs, vom {from} bis {to}, setzt auch die nächste Zuteilung aus, sobald sie bewilligt ist.', it: 'Il resto del congedo, dal {from} al {to}, sospende anche il permesso successivo appena concesso.' },
   'grant.effect.renewalSuspended': { fr: 'Aussi suspendu sur la suite du {from} au {to}.', en: 'Also suspended on the renewal, {from} to {to}.', de: 'Auch auf der Verlängerung ausgesetzt, {from} bis {to}.', it: 'Sospeso anche sul rinnovo, dal {from} al {to}.' },
   'grant.effect.renewalEnds': { fr: 'La suite ({from} au {to}) se termine le {lastDay}.', en: 'The renewal ({from} to {to}) ends on {lastDay}.', de: 'Die Verlängerung ({from} bis {to}) endet am {lastDay}.', it: 'Il rinnovo (dal {from} al {to}) termina il {lastDay}.' },
   'grant.effect.renewalNeverRuns': { fr: 'La suite ({from} au {to}) ne commence pas.', en: 'The renewal ({from} to {to}) does not start.', de: 'Die Verlängerung ({from} bis {to}) beginnt nicht.', it: 'Il rinnovo (dal {from} al {to}) non inizia.' },
@@ -401,6 +426,7 @@ export function grantActionProblem(g: Grant, b: GrantActionBody, env: TermsEnv):
     case 'suspend':
       if (!b.reason?.trim()) return 'reason is required';
       if (!fromOk(b.from) || !b.to || b.to < b.from) return 'from must be between today and the end of the grant, and to on or after from';
+      if (b.to > addDays(b.from, 730) && b.to > chainEnd) return 'A long leave is two years at most';
       if ([g, ...renewals].some((x) => (x.suspensions ?? []).some((s) => s.from <= b.to && b.from <= s.to))) return 'It is already suspended over some of those days';
       return null;
     case 'resume':
@@ -474,7 +500,9 @@ export function applyGrantAction(g: Grant, b: GrantActionBody, env: ActionEnv): 
       const chainEnd = chainLastDay(g, renewals);
       const to = b.to < chainEnd ? b.to : chainEnd;
       const reason = b.reason.trim();
-      const s: GrantSuspension = { from: b.from, to: to < end ? to : end, reason, at: now, by };
+      // B5 (Y5): past the last grant held, the rest waits for the next grant (`carriesTo`).
+      const carries = b.to > chainEnd ? b.to : undefined;
+      const s: GrantSuspension = { from: b.from, to: to < end ? to : end, reason, at: now, by, ...(carries && !renewals.length ? { carriesTo: carries } : {}) };
       const c = change('suspend', b.from, ref('grant.change.suspend', { from: b.from, to, reason }));
       const next = withChange({ ...g, suspensions: [...(g.suspensions ?? []), s].sort((x, y) => x.from.localeCompare(y.from)) }, c);
       const days = overlapDays(b.from, to, b.from, to);
@@ -483,9 +511,11 @@ export function applyGrantAction(g: Grant, b: GrantActionBody, env: ActionEnv): 
       for (const r of renewals) {
         if (r.from > to) break;
         const rs: GrantSuspension = { from: r.from > b.from ? r.from : b.from, to: to < grantLastDay(r) ? to : grantLastDay(r), reason, at: now, by };
+        if (carries && r === renewals.at(-1)) rs.carriesTo = carries;
         save.push(withChange({ ...r, suspensions: [...(r.suspensions ?? []), rs].sort((x, y) => x.from.localeCompare(y.from)) }, { ...c, from: rs.from }));
         effects.push(ref('grant.effect.renewalSuspended', { from: rs.from, to: rs.to }));
       }
+      if (carries) effects.push(ref('grant.effect.carriesOn', { from: addDays(chainEnd, 1), to: carries }));
       return { save, grant: next, change: c, effects, sentence: say(c.text) };
     }
     case 'resume': {

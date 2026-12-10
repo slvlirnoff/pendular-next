@@ -12,6 +12,7 @@ import { refusalText } from '../lib/words.js';
 import { fmtDate, fmtDay, fmtWhen } from '../lib/format.js';
 import { LastContactCell, PersonName, WaitingList } from '../components/InboxM5.js';
 import { chipCounts, ofSite, TODO_CHIPS, type TodoChip, type TodoRow } from '../lib/todo.js';
+import { CloseIncident } from './Reception.js';
 import { useTodo } from '../lib/useTodo.js';
 import { dashSite, useDashPrefs } from '../lib/dashPrefs.js';
 
@@ -39,7 +40,7 @@ export function ReasonPill({ reason }: { reason: InboxReason }) {
 
 /** Which chips show for the role and company (Partners only with the carpool module). */
 const chipOn = (c: TodoChip, carpool: boolean) => c !== 'carpoolPartner' || carpool;
-const chipLabel = (c: TodoChip, t: (k: string) => string) => (['address', 'calls', 'messages', 'dates', 'fleet', 'travel'].includes(c) ? t(`d.dash.chip.${c}`) : t(`d.group.${c}`));
+const chipLabel = (c: TodoChip, t: (k: string) => string) => (['address', 'calls', 'messages', 'dates', 'incidents', 'fleet', 'travel'].includes(c) ? t(`d.dash.chip.${c}`) : t(`d.group.${c}`));
 
 /**
  * A1 Dashboard (Cyprien 10 Dec): the landing of the roles with work to do. On top, one line per site
@@ -703,6 +704,20 @@ function TodoLine({
         </span>
       );
       action = link(href('travel', x.trip.id));
+      break;
+    }
+    case 'incident': {
+      const x = r.incident;
+      const i = x.incident;
+      if (x.employee) person = { id: x.employee.id, name: x.employee.name, department: x.employee.department };
+      what = t(i.reportedBy === 'employee' ? (i.kind === 'full' ? 'd.b5.dash.full' : 'd.b5.dash.taken') : 'd.b5.dash.reception', { carPark: x.carParkName, space: i.space ?? '', plate: i.plate });
+      why = (
+        <span className="pd-k">
+          {i.text}
+          {i.bookingId ? ` · ${t('d.b5.dash.given')}` : ''}
+        </span>
+      );
+      action = <CloseIncident id={i.id} />;
       break;
     }
     case 'claim': {
