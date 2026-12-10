@@ -182,3 +182,20 @@ export function holderPriceChanges(offer: Offer, grants: readonly Grant[], from:
   }
   return out;
 }
+
+/**
+ * U8 (Q1): a permit granted after a version applied its price to holders, from a request made
+ * under an earlier version (the 2027 round published after a rise from 1 Jan), changes price on
+ * the same day as the holders did. Grants made under that version or later are left alone.
+ */
+export function withHolderPrice(g: Grant, records: readonly OfferVersion[]): Grant {
+  if (g.kind !== 'permit' || g.priceChf === undefined) return g;
+  let out = g;
+  const mine = (g.offerVersion ?? 1);
+  for (const rec of records.filter((r) => r.offerId === g.offerId && r.holdersFrom && r.version > mine).sort((a, b) => a.version - b.version)) {
+    if (out.priceChanges?.some((c) => c.offerVersion === rec.version)) continue;
+    const ch = holderPriceChanges(rec.offer, [out], rec.holdersFrom!);
+    if (ch[0]) out = ch[0].grant;
+  }
+  return out;
+}

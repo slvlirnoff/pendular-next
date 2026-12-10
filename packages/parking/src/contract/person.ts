@@ -5,6 +5,7 @@
  */
 import type { CommuteRecord } from '../fixtures.js';
 import { grantActionsOf, grantDateRanges } from '../engine/grantActions.js';
+import { priceOn } from '../offerVersions.js';
 import type {
   Booking,
   Contact,
@@ -151,7 +152,9 @@ export function holdingLine(src: PersonSource, g: Grant): TextRef {
   if (cp) params.carPark = cp;
   if (g.space) params.space = g.space;
   if (g.plate) params.plate = g.plate;
-  if (g.priceChf !== undefined) params.chf = g.priceChf;
+  // U8 (Q1): the price on the day (a rise for holders may have started).
+  const price = priceOn(g, src.today > g.from ? src.today : g.from);
+  if (price !== undefined) params.chf = price;
   if (g.subsidyChf !== undefined) params.chf = g.subsidyChf;
   let kind: string;
   if (g.kind === 'carpoolPermit') kind = g.crewRole === 'passenger' ? 'passenger' : 'carpool';

@@ -368,14 +368,15 @@ export function resultsSent(c: RoundCampaign, at: string, reached: number): Roun
 /**
  * U8 (Q2, Cyprien 10 Dec): why the desk cannot send a reminder now, or null. Blocked once
  * requests are closed (a request then goes to the end of the waitlist; the desk moves the close
- * date first), and once a day per audience (a second press sent it twice).
+ * date first), and once a day to the people who have not asked (a second press sent it twice).
  */
 export function remindProblem(round: Round, audience: 'all' | 'notAsked', today: IsoDate): { code: 'closed' | 'alreadyToday'; message: string } | null {
   const closes = dateOf(round.closesAt);
   if (today > closes)
     return { code: 'closed', message: `Requests closed on ${closes}: a request sent now goes to the end of the waitlist. Move the close date to send a reminder.` };
-  const sent = campaignOf(round).dates.find((d) => d.step === 'reminder' && d.sentAt && d.on === today && (d.audience ?? 'all') === audience);
-  if (sent) return { code: 'alreadyToday', message: `A reminder already went to ${audience === 'notAsked' ? 'the people who have not asked' : 'everyone'} today: one a day` };
+  // A list the desk picked (`all`, with employee ids) may differ each time: the limit is for the whole audience.
+  const sent = audience === 'notAsked' && campaignOf(round).dates.find((d) => d.step === 'reminder' && d.sentAt && d.on === today && d.audience === 'notAsked');
+  if (sent) return { code: 'alreadyToday', message: 'A reminder already went to the people who have not asked today: one a day' };
   return null;
 }
 

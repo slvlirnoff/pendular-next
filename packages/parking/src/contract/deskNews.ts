@@ -227,11 +227,15 @@ const isSoonWelcome = (n: Pick<Notification, 'kind' | 'title'>) => n.kind === 'w
  */
 export function welcomesDue(employees: readonly Employee[], notifications: readonly Notification[], today: IsoDate, isWorkingDay: (d: IsoDate) => boolean): News[] {
   const told = new Set(notifications.filter(isSoonWelcome).map((n) => n.employeeId));
+  const welcomedOn = new Map<EmployeeId, IsoDate>();
+  for (const n of notifications) if (n.kind === 'welcome') welcomedOn.set(n.employeeId, n.at.slice(0, 10) > (welcomedOn.get(n.employeeId) ?? '') ? n.at.slice(0, 10) : welcomedOn.get(n.employeeId)!);
   const out: News[] = [];
   for (const e of employees) {
     const first = e.employment?.from;
     if (!first || first <= today || told.has(e.id)) continue;
-    if (today >= welcomeSoonOn(first, isWorkingDay)) out.push(welcomeNews(e, first, 'soon', today));
+    const soon = welcomeSoonOn(first, isWorkingDay);
+    // Uploaded inside the window: the upload welcome already says the first day; no second mail.
+    if (today >= soon && !((welcomedOn.get(e.id) ?? '') >= soon)) out.push(welcomeNews(e, first, 'soon', today));
   }
   return out;
 }

@@ -311,6 +311,21 @@ describe('U8 (Q1): a price rise for current holders, from a date (run 3, M-04)',
     expect(fee).toBeCloseTo(want, 1);
   });
 
+  it('a rise from 1 Jan reaches the 2027 permits the round grants afterwards', async () => {
+    const call = client();
+    const yearly = fx.company.offers.find((o) => o.id === 'yearly-permit')!;
+    const price = { ...yearly.price!, chf: 121, byCarPark: Object.fromEntries(Object.entries(yearly.price!.byCarPark ?? {}).map(([k, v]) => [k, Math.round(v * 1.1)])) };
+    expect((await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price, validFrom: '2027-01-01', holders: { from: '2027-01-01' } })).status).toBe(200);
+    const sim = (await call<any>('POST', '/api/rounds/round-yearly-2027-lhq/simulate', DESK, {})).body;
+    const simulationId = sim.simulationId ?? sim.result?.simulationId;
+    const pub = await call('POST', '/api/rounds/round-yearly-2027-lhq/publish', DESK, { simulationId, confirmOpenItems: true });
+    expect(pub.status, JSON.stringify(pub.body)).toBe(200);
+    const winner = sim.round.result.tiers.flatMap((t: any) => t.placements).find((p: any) => p.granted).employeeId as string;
+    const grants = (await call<any>('GET', '/api/me/grants', winner)).body;
+    const next = (grants.grants ?? grants).find((g: any) => g.kind === 'permit' && g.from === '2027-01-01');
+    expect(next.priceChanges?.[0]).toMatchObject({ from: '2027-01-01', offerVersion: 2 });
+  });
+
   it('mock mode follows the same rule', async () => {
     const { createFixtureApi } = await import('@pareto/parking/contract');
     const m = createFixtureApi(fx);

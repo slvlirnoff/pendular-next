@@ -109,7 +109,7 @@ import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledg
 import { leaverEffects } from '../engine/employment.js';
 import { closeMonth, closeProblem, freezeSeededMonths, grantsAsOf, payrollMonthOf, payrollMonthView, payrollYear, statementOf, wageLinesOf, withoutLines, type PayrollInputs } from '../engine/payroll.js';
 import { ROLE_ACCESS, type DeskArea } from './daily.js';
-import { dueVersion, editInPlace, holderPriceChanges, holdersFromProblem, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
+import { dueVersion, editInPlace, holderPriceChanges, withHolderPrice, holdersFromProblem, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
 import { priceChangeNews, welcomesDue } from './deskNews.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
@@ -800,7 +800,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const i = state.requests.findIndex((x) => x.id === res.request.id);
     if (i >= 0) state.requests[i] = res.request;
     else state.requests.push(res.request);
-    for (const g of [...res.grants, ...(res.ended ?? [])]) {
+    for (const g0 of [...res.grants, ...(res.ended ?? [])]) {
+      // U8 (Q1), as the API: a price rise already applied to holders reaches a permit granted later.
+      const g = res.grants.includes(g0) ? withHolderPrice(g0, offerVersions) : g0;
       const j = state.grants.findIndex((x) => x.id === g.id);
       if (j >= 0) state.grants[j] = g;
       else state.grants.push(g);

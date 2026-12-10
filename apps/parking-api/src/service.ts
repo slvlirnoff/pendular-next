@@ -3,7 +3,7 @@
  * (applying a process result, daily rounds, running and publishing rounds, the demo clock).
  * No HTTP here and no Node API.
  */
-import { companyConfigOf, dueVersion, offerAt, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
+import { companyConfigOf, dueVersion, withHolderPrice, offerAt, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type {
   Booking,
@@ -354,7 +354,8 @@ export class Service {
           if (other && isLive(other) && !opts.keepOtherRequests) this.db.put('requests', { ...other, status: 'cancelled', inbox: [], history: [...other.history, { at: this.now, by, kind: 'cancelled', status: 'cancelled', text: `Replaced by ${r.id}`, say: { key: 'replacedBy', params: { id: r.id } } }] });
         }
       }
-      this.db.put('grants', this.withVersion(g));
+      // U8 (Q1): a price rise already applied to holders reaches a permit granted later too.
+      this.db.put('grants', withHolderPrice(this.withVersion(g), this.db.all('offerVersions')));
     }
     for (const g of res.ended ?? []) this.db.put('grants', g);
     for (const c of res.crews ?? []) this.db.put('crews', c);
