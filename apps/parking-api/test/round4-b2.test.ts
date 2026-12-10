@@ -228,3 +228,130 @@ describe('U6: closures that follow through (run 3, L-01, L-02, M-08)', () => {
     expect(imp.proposed.every((f: any) => f.grantId || f.bookingId)).toBe(true);
   });
 });
+
+describe('U10: numbers that add up (run 3, D-21, M-05, D-02, D-16, H-05, S-02)', () => {
+  it('every cell stays within its capacity, and the full day is the busier half', async () => {
+    const call = client();
+    for (const cp of fx.company.carParks.map((c) => c.id)) {
+      const o = (await call<{ cells: any[] }>('GET', `/api/occupancy?carParkId=${cp}&from=2026-12-07&to=2026-12-18`)).body;
+      const by = new Map<string, any[]>();
+      for (const c of o.cells) by.set(c.poolId + c.date, [...(by.get(c.poolId + c.date) ?? []), c]);
+      for (const cs of by.values()) {
+        for (const c of cs) expect(c.granted + c.booked, `${c.poolId} ${c.date} ${c.part}`).toBeLessThanOrEqual(c.capacity);
+        const full = cs.find((c) => c.part === 'full')!;
+        const halves = cs.filter((c) => c.part === '07:00-13:00' || c.part === '13:00-19:00');
+        for (const h of halves) expect(full.granted + full.booked, `${full.poolId} ${full.date}`).toBeGreaterThanOrEqual(h.granted + h.booked);
+      }
+    }
+  });
+
+  it('the person page splits the quota into charged and waiting days, as the payroll counts them', async () => {
+    const call = client();
+    const p = (await call<any>('GET', '/api/desk/people/E-0004')).body;
+    expect(p.quota).toMatchObject({ used: 2, charged: 1, waiting: 1 });
+  });
+
+  it('a quota increase says how many days are left this month', async () => {
+    const call = client();
+    const occ = fx.company.offers.find((o) => o.type === 'occasional')!.id;
+    const asked = (await call<ParkingRequest>('POST', '/api/me/quota-increase', 'E-0019', { offerId: occ, askedPerMonth: 9, period: { from: '2026-12-10', to: '2026-12-31' }, reason: 'site audit' })).body;
+    const used = (await call<any>('GET', '/api/desk/people/E-0019')).body.quota.used as number;
+    expect((await call('POST', '/api/desk/decide', DESK, { requestIds: [asked.id], decision: 'grant' })).status).toBe(200);
+    const got = (await call<any>('GET', `/api/requests/${asked.id}`)).body;
+    const r: ParkingRequest = got.request ?? got;
+    expect(r.decision!.sentence!.en).toContain(used >= 9 ? 'No day left to book in December' : `${9 - used} day`);
+  });
+
+  it('a pool save with features over its spaces is refused with the pool and feature named', async () => {
+    const call = client();
+    const cp = fx.company.carParks.find((c) => c.id === 'lhq-garage')!;
+    const pools = fx.company.pools.filter((p) => p.carParkId === cp.id).map(({ id: _i, carParkId: _c, ...p }) => (p.category === 'reserve' ? { ...p, spaces: 2, features: [{ feature: 'covered', spaces: 4 }] } : p));
+    const res = await call<{ message: string }>('PUT', `/api/carparks/${cp.id}`, DESK, { ...cp, pools });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toContain('reserve: covered 4 spaces');
+  });
+
+  it('a joiner has no history before their first day; the due tile parts add up', async () => {
+    const call = client();
+    const s = (await call<any>('GET', '/api/desk/people/E-0655/statement?year=2026')).body;
+    expect(s.months.flatMap((m: any) => m.lines)).toEqual([]);
+    const inbox = (await call<any>('GET', '/api/desk/inbox')).body;
+    const d = inbox.tiles.dueThisWeek;
+    expect(d.conditions + d.reviews + d.ends + d.followUps).toBe(d.total);
+  });
+});
+
+describe('U8 (Q1): a price rise for current holders, from a date (run 3, M-04)', () => {
+  it('needs a first day; holders pay the new price from the date and hear it', async () => {
+    const call = client();
+    const yearly = fx.company.offers.find((o) => o.id === 'yearly-permit')!;
+    const price = { ...yearly.price!, chf: 121, byCarPark: Object.fromEntries(Object.entries(yearly.price!.byCarPark ?? {}).map(([k, v]) => [k, Math.round(v * 1.1)])) };
+    expect((await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price })).status).toBe(400);
+    // Not before today, nor before the version's first day.
+    expect((await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-01' } })).status).toBe(400);
+    expect((await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-15' } })).status).toBe(400);
+    const dec = async () => (await call<any>('GET', '/api/finance')).body;
+    expect(dec).toBeDefined();
+    const made = await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-16' } });
+    expect(made.status).toBe(200);
+    const news = (await call<any>('GET', '/api/me/notifications', 'E-0001')).body.items;
+    expect(news.some((n: any) => n.kind === 'grantChange' && /→/.test(n.body.en))).toBe(true);
+    const mails = JSON.stringify((await call<any>('GET', '/api/desk/outbox?employeeId=E-0001')).body);
+    expect(mails).toMatch(/Your price changes|Votre tarif change/);
+    // December is paid at two prices: up to the 15th the old one, from the 16th the new one.
+    const st = (await call<any>('GET', '/api/me/statement?year=2026', 'E-0001')).body;
+    const decLines = st.months.find((m: any) => m.month === '2026-12');
+    expect(decLines).toBeDefined();
+    const grants = (await call<any>('GET', '/api/me/grants', 'E-0001')).body;
+    const permit = (grants.grants ?? grants).find((g: any) => g.kind === 'permit' && g.priceChanges);
+    expect(permit.priceChanges).toEqual([{ from: '2026-12-16', priceChf: expect.any(Number), offerVersion: 2 }]);
+    const unit = yearly.price!.unit === 'year' ? 12 : 1;
+    const want = Math.round(((permit.priceChf / unit) * 15) / 31 * 100) / 100 + Math.round(((permit.priceChanges[0].priceChf / unit) * 16) / 31 * 100) / 100;
+    const fee = decLines.lines.filter((l: any) => l.kind === 'permitFee').reduce((a: number, l: any) => a + Math.abs(l.chf), 0);
+    expect(fee).toBeCloseTo(want, 1);
+  });
+
+  it('mock mode follows the same rule', async () => {
+    const { createFixtureApi } = await import('@pareto/parking/contract');
+    const m = createFixtureApi(fx);
+    const h = (method: string, url: string, body?: unknown, user = DESK) => m.handle({ method, url, headers: { 'X-Demo-User': user }, body });
+    const yearly = fx.company.offers.find((o) => o.id === 'yearly-permit')!;
+    const price = { ...yearly.price!, chf: 121, byCarPark: Object.fromEntries(Object.entries(yearly.price!.byCarPark ?? {}).map(([k, v]) => [k, Math.round(v * 1.1)])) };
+    expect((await h('POST', '/api/offers/yearly-permit/versions', { ...yearly, price })).status).toBe(400);
+    expect((await h('POST', '/api/offers/yearly-permit/versions', { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-16' } })).status).toBe(200);
+    const news = (await h('GET', '/api/me/notifications', undefined, 'E-0001')).body as any;
+    expect(news.items.some((n: any) => n.kind === 'grantChange')).toBe(true);
+  });
+});
+
+describe('Q3: welcome mails for joiners', () => {
+  it('on upload, and 5 working days before the first day (once)', async () => {
+    const call = client();
+    const up = await call<UploadResult>('POST', '/api/employees/upload', DESK, { csv: PAUL_CSV, mapping: PAUL_MAP });
+    expect(up.status).toBe(200);
+    const mails = async (id: string) => JSON.stringify((await call<any>('GET', `/api/desk/outbox?employeeId=${id}`)).body);
+    expect(await mails('E-9101')).toMatch(/(Welcome|Bienvenue), Paul/);
+    expect(await mails('E-0655')).not.toContain('Your first day is coming');
+    // Julie (E-0655) starts Mon 4 Jan 2027: 5 working days before is Thu 24 Dec (25, 26 Dec, 1, 2 Jan are holidays).
+    await call('POST', '/api/demo/clock', DESK, { now: '2026-12-24T08:00:00+01:00' });
+    expect(await mails('E-0655')).toMatch(/Your first day is coming|Votre premier jour approche/);
+    await call('POST', '/api/demo/clock', DESK, { now: '2026-12-28T08:00:00+01:00' });
+    expect(((await mails('E-0655')).match(/Your first day is coming|Votre premier jour approche/g) ?? []).length).toBe(1);
+  }, 120_000);
+});
+
+describe('Q4: the viewer role reads the reports only, with no names', () => {
+  it('reaches insights, modal split, fleet report and finance; never people, payroll or the staff list', async () => {
+    const call = client();
+    const V = 'desk-viewer';
+    for (const p of ['/api/finance', '/api/insights/lausanne-hq', '/api/modal-split', '/api/reports/fleet']) {
+      const r = await call<any>('GET', p, V);
+      expect(r.status, p).toBe(200);
+      expect(JSON.stringify(r.body), p).not.toMatch(/E-\d{4}/);
+    }
+    for (const p of ['/api/desk/people/E-0001', '/api/employees', '/api/payroll/2026-11', '/api/desk/inbox', '/api/desk/carpool/crews', '/api/occupancy?carParkId=lhq-garage&from=2026-12-09&to=2026-12-09']) expect((await call('GET', p, V)).status, p).toBe(403);
+    expect((await call('PUT', '/api/rounds/round-yearly-2027-lhq/campaign', V, {})).status).toBe(403);
+    const me = (await call<any>('GET', '/api/me', V)).body;
+    expect(me.access.write).toEqual([]);
+  });
+});

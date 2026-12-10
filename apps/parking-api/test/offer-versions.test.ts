@@ -61,7 +61,7 @@ describe('T7: offer versions', () => {
     expect(before.length).toBeGreaterThan(0);
 
     const occ = svc.offer('occasional');
-    const res = await call<Offer>('POST', '/api/offers/occasional/versions', DESK, { ...occ, price: { ...occ.price!, chf: 10 } });
+    const res = await call<Offer>('POST', '/api/offers/occasional/versions', DESK, { ...occ, price: { ...occ.price!, chf: 10 }, validFrom: '2026-12-09' });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ id: 'occasional', version: 2, validFrom: '2026-12-09' });
     expect(svc.offer('occasional').price!.chf).toBe(10);
@@ -96,7 +96,7 @@ describe('T7: offer versions', () => {
     const { svc, call } = await api();
     const old = svc.db.all('grants').find((g) => g.offerId === 'yearly-permit' && g.priceChf !== undefined && g.to >= '2026-12-31')!;
     const yearly = svc.offer('yearly-permit');
-    await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price: { ...yearly.price!, chf: 130, byCarPark: { ...yearly.price!.byCarPark, 'lhq-garage': 130 } } });
+    await call('POST', '/api/offers/yearly-permit/versions', DESK, { ...yearly, price: { ...yearly.price!, chf: 130, byCarPark: { ...yearly.price!.byCarPark, 'lhq-garage': 130 } }, validFrom: '2027-01-01' });
     expect(svc.db.get('grants', old.id)!.priceChf).toBe(old.priceChf);
     const dec = svc.ledger('2026-12').find((l) => l.ref === old.id);
     if (dec) expect(dec.chf).toBeLessThanOrEqual(old.priceChf!);
@@ -129,7 +129,9 @@ describe('T7: offer versions', () => {
     const { svc, call } = await api();
     const occ = svc.offer('occasional');
     expect((await call('POST', '/api/offers/occasional/versions', DESK, { ...occ, price: { ...occ.price!, chf: 9 }, validFrom: '2026-12-01' })).status).toBe(400);
-    expect((await call('POST', '/api/offers/occasional/versions', DESK, { ...occ })).status).toBe(400);
+    expect((await call('POST', '/api/offers/occasional/versions', DESK, { ...occ, validFrom: '2027-01-04' })).status).toBe(400);
+    // U8: no default first day.
+    expect((await call('POST', '/api/offers/occasional/versions', DESK, { ...occ, price: { ...occ.price!, chf: 9 } })).status).toBe(400);
     expect((await call('POST', '/api/offers/occasional/versions', 'desk-finance', { ...occ, price: { ...occ.price!, chf: 9 } })).status).toBe(403);
   });
 
@@ -138,7 +140,7 @@ describe('T7: offer versions', () => {
     const h = (method: string, url: string, body?: unknown) => m.handle({ method, url, headers: { 'X-Demo-User': DESK }, body });
     const occ = fx.company.offers.find((o) => o.id === 'occasional')!;
     expect((await h('PUT', '/api/offers/occasional', { ...occ, price: { ...occ.price!, chf: 10 } })).status).toBe(409);
-    const made = await h('POST', '/api/offers/occasional/versions', { ...occ, price: { ...occ.price!, chf: 10 } });
+    const made = await h('POST', '/api/offers/occasional/versions', { ...occ, price: { ...occ.price!, chf: 10 }, validFrom: '2026-12-09' });
     expect(made.status).toBe(200);
     expect(made.body).toMatchObject({ id: 'occasional', version: 2 });
     const view = (await h('GET', '/api/offers')).body as OffersView;

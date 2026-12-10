@@ -94,13 +94,13 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { accessOf, canWrite, carParksOf, cleanDeskUsers, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, type ReceptionGateRow } from './reception.js';
+import { accessOf, canWrite, carParksOf, cleanDeskUsers, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forViewer, type ReceptionGateRow } from './reception.js';
 import type { IncidentBody } from './daily.js';
 import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
 import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, scheduledDigests, type News } from './notify.js';
-import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, notAskedOf, resultsSent, roundForNews } from './campaign.js';
+import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { appealOf, companyConfigOf, offerOfType, offersWithConfig, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
@@ -109,7 +109,8 @@ import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledg
 import { leaverEffects } from '../engine/employment.js';
 import { closeMonth, closeProblem, freezeSeededMonths, grantsAsOf, payrollMonthOf, payrollMonthView, payrollYear, statementOf, wageLinesOf, withoutLines, type PayrollInputs } from '../engine/payroll.js';
 import { ROLE_ACCESS, type DeskArea } from './daily.js';
-import { dueVersion, editInPlace, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
+import { dueVersion, editInPlace, holderPriceChanges, holdersFromProblem, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
+import { priceChangeNews, welcomesDue } from './deskNews.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
@@ -1514,13 +1515,27 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'POST /api/offers/:id/versions': (c) => {
       const cur = offerById.get(c.params.id!) ?? notFound(`offer ${c.params.id}`);
-      const validFrom = c.body?.validFrom ?? today();
+      // U8, as the API: no default first day; optionally current holders pay the new price from a date.
+      if (c.body?.validFrom === undefined) throw new HttpError(400, 'badRequest', 'validFrom is required: the first day the version takes new requests');
+      const validFrom = c.body.validFrom as string;
       const problem = validFromProblem(validFrom, today());
       if (problem) throw new HttpError(400, 'badRequest', problem);
-      const made = makeVersion(cur, offerVersions, { ...c.body, id: cur.id } as Offer, { validFrom, today: today(), now, by: c.user ?? 'desk' });
+      const { holders, ...offerBody } = c.body as { holders?: { from?: unknown } };
+      const made = makeVersion(cur, offerVersions, { ...offerBody, id: cur.id } as Offer, { validFrom, today: today(), now, by: c.user ?? 'desk' });
       if (!made.changes.length) throw new HttpError(400, 'badRequest', 'Nothing changed from the version in force');
-      for (const r of made.put) putVersion(r);
+      let changed: ReturnType<typeof holderPriceChanges> = [];
+      if (holders !== undefined) {
+        const bad = holdersFromProblem(holders?.from, validFrom, today(), made.offer);
+        if (bad) throw new HttpError(400, 'badRequest', bad);
+        changed = holderPriceChanges(made.offer, state.grants, holders.from as string);
+      }
+      for (const r of made.put) putVersion(holders !== undefined && r.version === made.offer.version ? { ...r, holdersFrom: holders.from as string, holdersChanged: changed.length } : r);
       if (made.inForce) putOffer(made.offer);
+      for (const ch of changed) {
+        const i = state.grants.findIndex((g) => g.id === ch.grant.id);
+        if (i >= 0) state.grants[i] = ch.grant;
+        notifyOne(priceChangeNews(ch.grant.employeeId, made.offer.name, ch.before, ch.after, holders!.from as string, ch.grant.requestId, today()));
+      }
       return made.offer;
     },
     'POST /api/eligibility/count': (c) => {
@@ -2650,6 +2665,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         r.campaign = markSent(r.campaign!, d.id, now, people.length);
       }
     }
+    // Q3, as the API: the "first day is coming" welcome, 5 working days before.
+    for (const n of welcomesDue(employees, notifications, today(), (d) => cal().isWorkingDay(d))) notifyOne(n);
     const dueAt = atLocal(today(), config().notifications?.digestAt ?? '17:00');
     if (Date.parse(now) >= Date.parse(dueAt)) {
       const byPerson = new Map<string, Notification[]>();
@@ -2707,7 +2724,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const current = campaignOf(r);
       const problem = campaignProblem(c.body, current, today());
       if (problem) throw new HttpError(400, 'badRequest', problem);
-      r.campaign = cleanCampaign(c.body as RoundCampaign, current, r.id);
+      const campaign = cleanCampaign(c.body as RoundCampaign, current, r.id);
+      const moved = movedClose(r, campaign);
+      if (moved && 'problem' in moved) throw new HttpError(400, 'badRequest', moved.problem);
+      if (moved && 'closesAt' in moved) r.closesAt = moved.closesAt;
+      r.campaign = campaign;
       return campaignView(r, campaignInput(), offerById.get(r.offerId), nameOf);
     },
     'POST /api/rounds/:id/campaign/remind': (c: Ctx) => {
@@ -2719,6 +2740,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (ids !== undefined && (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string'))) throw new HttpError(400, 'badRequest', 'employeeIds is a list of employee ids');
       const people = (ids as string[] | undefined) ?? notAskedOf(r, campaignInput()).people.map((p) => p.employeeId);
       for (const id of people) if (!empById.has(id)) notFound(`employee ${id}`);
+      const blocked = remindProblem(r, ids ? 'all' : 'notAsked', today());
+      if (blocked) throw new HttpError(409, blocked.code, blocked.message);
       const sent = sendStep(r, 'reminder', people);
       const cur = campaignOf(r);
       r.campaign = { ...cur, dates: [...cur.dates, { id: `${r.id}-reminder-now-${nid('CR')}`, step: 'reminder' as const, on: today(), audience: ids ? ('all' as const) : ('notAsked' as const), sentAt: now, reached: sent.length }].sort((a, b) => a.on.localeCompare(b.on)) };
@@ -3174,7 +3197,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (before) afterWrite(before, user);
         // T14, as the API: an employee never sees which desk user did something, nor the desk's task card.
         const deskIds = new Set(company.deskUsers.map((d) => d.id));
-        const body = user && !deskIds.has(user) && !m.route.path.startsWith('/api/demo/') && !binaryType(m.route.path) ? forEmployee(out, deskIds) : out;
+        const body = user && !deskIds.has(user) && !m.route.path.startsWith('/api/demo/') && !binaryType(m.route.path) ? forEmployee(out, deskIds) : desk?.role === 'viewer' && !binaryType(m.route.path) && !m.route.path.endsWith('.csv') ? forViewer(out) : out;
         if (m.route.path.endsWith('.csv')) return { status: 200, contentType: 'text/csv', body };
         const bin = binaryType(m.route.path);
         if (bin) return { status: 200, contentType: bin, body };

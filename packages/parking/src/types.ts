@@ -622,6 +622,10 @@ export interface OfferVersion {
   createdBy?: string;
   /** What differs from the version before, by offer field. */
   changes: OfferChange[];
+  /** U8 (Q1): the new price also applies to current holders from this day (they were told). */
+  holdersFrom?: IsoDate;
+  /** U8 (Q1): how many holders' prices changed. */
+  holdersChanged?: number;
   /** Typos fixed in place (texts only), newest last. */
   textFixes?: { at: IsoDateTime; by: string; fields: OfferChange[] }[];
   /** The whole offer as it is in this version. */
@@ -916,6 +920,11 @@ export interface Grant {
   part?: DayPart;
   /** What the employee pays per unit of the offer's price, after any reduction. */
   priceChf?: Chf;
+  /**
+   * U8 (Q1): later prices from a date, when a new offer version applied to current holders
+   * ("applies to current holders from …"). `priceChf` holds until the first change. See `priceOn`.
+   */
+  priceChanges?: { from: IsoDate; priceChf: Chf; offerVersion: number }[];
   /** What the company pays the employee per the offer's subsidy unit. */
   subsidyChf?: Chf;
   /** Carpool crew members sharing the grant. */
@@ -1269,7 +1278,8 @@ export type Segment = 'goodPt' | 'cycling' | 'noAlternative';
 // ---------------------------------------------------------------------------------------------
 
 /** D0 (P8): `reception` sees today's gate list and a plate lookup only (M9); `ROLE_ACCESS` in contract/daily.ts. */
-export type DeskRole = 'mobilityManager' | 'hr' | 'finance' | 'reception';
+/** Q4 (Cyprien 10 Dec): `viewer` (CSR, management) reads the reports only, with no names. */
+export type DeskRole = 'mobilityManager' | 'hr' | 'finance' | 'reception' | 'viewer';
 
 export interface DeskUser {
   id: DeskUserId;

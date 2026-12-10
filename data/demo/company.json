@@ -1665,6 +1665,13 @@
       "carParkIds": [
         "lhq-garage"
       ]
+    },
+    {
+      "id": "desk-viewer",
+      "name": "Hélène Favre",
+      "role": "viewer",
+      "readOnly": true,
+      "email": "helene.favre@demo-sa.ch"
     }
   ],
   "demoToday": "2026-12-09"

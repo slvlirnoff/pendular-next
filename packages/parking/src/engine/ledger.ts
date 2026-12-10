@@ -10,6 +10,7 @@ import type { ProcessContext } from './context.js';
 import { daysInMonth, firstOfMonth, lastOfMonth, monthOf, overlapDays } from './dates.js';
 import { fmtChf } from '../format.js';
 import { suspendedDays } from './grantActions.js';
+import { priceSpans } from '../offerVersions.js';
 import { compensatedDays } from './closures.js';
 
 const SUBSIDY_KIND: Partial<Record<OfferType, LedgerKind>> = {
@@ -42,11 +43,25 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
     // T7: the unit and subsidy of the version the grant was made under.
     const offer = offers.has(g.offerId) ? offerFor(ctx, { offerId: g.offerId, offerVersion: versionOf(g) }) : undefined;
     if (isPermit(g)) {
-      if (n === 0 || !g.priceChf) continue;
+      if (n === 0) continue;
       // priceChf is per unit of the offer's price: a yearly price is paid in twelfths.
-      const monthly = offer?.price?.unit === 'year' ? g.priceChf / 12 : g.priceChf;
-      const amount = chf((monthly * n) / days);
-      if (amount !== 0) lines.push({ month, kind: 'permitFee', chf: amount, employeeId: g.employeeId, costCentre: cc(g.employeeId), ref: g.id, basis: n === days ? 'month' : `${n}/${days} days${off ? `, ${off} suspended` : ''}` });
+      const monthlyOf = (p: number) => (offer?.price?.unit === 'year' ? p / 12 : p);
+      if (!g.priceChanges?.length) {
+        if (!g.priceChf) continue;
+        const amount = chf((monthlyOf(g.priceChf) * n) / days);
+        if (amount !== 0) lines.push({ month, kind: 'permitFee', chf: amount, employeeId: g.employeeId, costCentre: cc(g.employeeId), ref: g.id, basis: n === days ? 'month' : `${n}/${days} days${off ? `, ${off} suspended` : ''}` });
+        continue;
+      }
+      // U8 (Q1): a price change for holders from a date: one line per price in the month.
+      for (const sp of priceSpans(g)) {
+        const a = sp.from > first ? sp.from : first;
+        const b = sp.to < last ? sp.to : last;
+        if (a > b || !sp.priceChf) continue;
+        const spOff = suspendedDays(g, a, b);
+        const k = Math.max(0, overlapDays(a, b, a, b) - spOff);
+        const amount = chf((monthlyOf(sp.priceChf) * k) / days);
+        if (amount !== 0) lines.push({ month, kind: 'permitFee', chf: amount, employeeId: g.employeeId, costCentre: cc(g.employeeId), ref: g.id, basis: `${k === days ? 'month' : `${k}/${days} days`} at ${fmtChf(sp.priceChf)}${spOff ? `, ${spOff} suspended` : ''}` });
+      }
       continue;
     }
     const kind = offer ? SUBSIDY_KIND[offer.type] : g.kind === 'budget' ? 'mobilityBudget' : undefined;

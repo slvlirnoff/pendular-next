@@ -220,6 +220,11 @@ describe('contract', () => {
         // P5: reminders are for a round not published yet (the loop published the 2027 one above).
         const fresh = createFixtureApi(fx);
         const id = fx.seed.rounds.find((x) => x.kind === 'yearly' && x.status !== 'published')!.id;
+        // U8 (Q2): the round closed on 31 Oct; the desk moves the close date first.
+        const view = (await fresh.handle({ method: 'GET', url: `/api/rounds/${id}/campaign`, headers: desk, body: undefined })).body as { campaign: { dates: { step: string; on: string }[] } };
+        const dates = view.campaign.dates.map((d) => (d.step === 'close' ? { ...d, on: '2026-12-11' } : d));
+        const put = await fresh.handle({ method: 'PUT', url: `/api/rounds/${id}/campaign`, headers: desk, body: { ...view.campaign, dates } });
+        expect(put.status, JSON.stringify(put.body)).toBe(200);
         const res = await fresh.handle({ method: 'POST', url: `/api/rounds/${id}/campaign/remind`, headers: desk, body: undefined });
         expect(res.status, JSON.stringify(res.body)).toBe(200);
         continue;

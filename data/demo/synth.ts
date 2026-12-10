@@ -612,6 +612,8 @@ function companyFile(): CompanyFile {
       { id: 'desk-finance', name: 'Paola Rossi', role: 'finance', readOnly: true, email: 'paola.rossi@demo-sa.ch' },
       // P8: reception at the HQ garage gate sees today's list and a plate lookup only (M9).
       { id: 'desk-reception', name: 'Nadia Keller', role: 'reception', readOnly: false, email: 'reception@demo-sa.ch', siteIds: ['lausanne-hq'], carParkIds: ['lhq-garage'] },
+      // Q4: CSR and management read the reports only, with no names.
+      { id: 'desk-viewer', name: 'Hélène Favre', role: 'viewer', readOnly: true, email: 'helene.favre@demo-sa.ch' },
     ],
     demoToday: TODAY,
   };

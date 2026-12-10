@@ -4,7 +4,7 @@
  * saves the new home and goes through `moveHome` (commute again, saved trips forgotten, requests
  * re-checked).
  */
-import { addressDecisionNews } from '@pareto/parking/contract';
+import { addressDecisionNews, welcomeNews } from '@pareto/parking/contract';
 import { notifyEmployee } from '../notify.js';
 import { moveHome } from '../domain/address.js';
 import { affectedOf, checkAddressBody, type AddressText, type EmployeeDetail, type EmployeeRow, type LeaveResult, type UploadColumn, type UploadPerson, type UploadResult } from '@pareto/parking/contract';
@@ -320,6 +320,8 @@ export const employeeRoutes: Handlers = {
       (out.lines ??= []).push({ line, id, outcome: old ? 'updated' : 'added' });
       if (dry) continue;
       svc.db.put('employees', e);
+      // Q3 (Cyprien 10 Dec): a joiner hears from us on upload (e-mail), before they ever open the app.
+      if (!old && employment.from && employment.from > today) notifyEmployee(svc, welcomeNews(e, employment.from, 'upload', today));
       if (moved || old?.siteId !== e.siteId) {
         const rec = await svc.opts.commutes.forEmployee(e, site);
         for (const r of svc.db.all('commutes').filter((x) => x.employeeId === e.id)) svc.db.remove('commutes', `${r.employeeId}@${r.siteId}`);

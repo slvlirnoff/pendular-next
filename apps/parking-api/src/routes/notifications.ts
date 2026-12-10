@@ -1,5 +1,5 @@
 /** P5: the employee's news and e-mail settings (M10), the desk's outbox, and round campaigns (M6). */
-import { campaignOf, campaignProblem, campaignView, cleanCampaign, markNewsRead, notAskedOf, notificationList, outboxList, scheduledDigests } from '@pareto/parking/contract';
+import { campaignOf, campaignProblem, campaignView, cleanCampaign, markNewsRead, notAskedOf, movedClose, notificationList, outboxList, remindProblem, scheduledDigests } from '@pareto/parking/contract';
 import type { Lang, RoundCampaign } from '@pareto/parking/types';
 import { badRequest, conflict } from '../service.js';
 import { campaignData, sendCampaignStep } from '../notify.js';
@@ -55,7 +55,9 @@ export const notificationRoutes: Handlers = {
     const problem = campaignProblem(body, current, svc.today());
     if (problem) badRequest(problem);
     const campaign: RoundCampaign = cleanCampaign(body, current, r.id);
-    const saved = svc.db.put('rounds', { ...r, campaign });
+    const moved = movedClose(r, campaign);
+    if (moved && 'problem' in moved) badRequest(moved.problem);
+    const saved = svc.db.put('rounds', { ...r, ...(moved && 'closesAt' in moved ? { closesAt: moved.closesAt } : {}), campaign });
     // A step dated today or earlier goes out with this save (afterWrite sends due steps).
     return campaignView(saved, campaignData(svc), svc.db.get('offers', r.offerId), (e) => svc.nameOf(e));
   },
@@ -70,6 +72,8 @@ export const notificationRoutes: Handlers = {
     if (ids !== undefined && (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string'))) badRequest('employeeIds is a list of employee ids');
     const people = ids ?? notAsked;
     for (const id of people) svc.employee(id);
+    const blocked = remindProblem(r, ids ? 'all' : 'notAsked', svc.today());
+    if (blocked) conflict(blocked.code, blocked.message);
     const sent = sendCampaignStep(svc, r, 'reminder', people);
     // The reminder joins the campaign's dates, sent now, so the calendar shows it.
     const c = campaignOf(r);

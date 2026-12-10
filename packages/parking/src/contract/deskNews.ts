@@ -9,6 +9,8 @@
  */
 import type { CarpoolCrew, Chf, Employee, EmployeeId, IsoDate, Lang, Localized } from '../types.js';
 import type { News } from './notify.js';
+import type { Notification } from '../types.js';
+import { addDays } from '../engine/dates.js';
 import { fmtChf } from '../format.js';
 
 
@@ -201,4 +203,35 @@ export function carpoolNudgeNews(employeeId: EmployeeId, text?: Localized): News
     body: text ?? { fr: 'Des collègues font le même trajet que vous. Activez le covoiturage dans l’app pour les trouver ; personne ne voit votre nom avant que vous acceptiez.', en: 'Colleagues make the same trip as you. Turn on carpool in the app to find them; nobody sees your name until you agree.', de: 'Kolleginnen und Kollegen fahren denselben Weg. Aktivieren Sie Fahrgemeinschaften in der App; niemand sieht Ihren Namen, bevor Sie zustimmen.', it: 'Dei colleghi fanno il suo stesso tragitto. Attivi il car pooling nell’app per trovarli; nessuno vede il suo nome prima che lei accetti.' },
     action: { kind: 'open', label: { fr: 'Voir', en: 'See it', de: 'Ansehen', it: 'Vedere' } },
   };
+}
+
+/** Q3: the second welcome goes this many working days before the first day. */
+export const WELCOME_SOON_WORKING_DAYS = 5;
+
+/** The day the "first day is coming" welcome goes: `WELCOME_SOON_WORKING_DAYS` working days before. */
+export function welcomeSoonOn(firstDay: IsoDate, isWorkingDay: (d: IsoDate) => boolean): IsoDate {
+  let d = firstDay;
+  for (let n = 0; n < WELCOME_SOON_WORKING_DAYS; ) {
+    d = addDays(d, -1);
+    if (isWorkingDay(d)) n++;
+  }
+  return d;
+}
+
+const isSoonWelcome = (n: Pick<Notification, 'kind' | 'title'>) => n.kind === 'welcome' && n.title.en === 'Your first day is coming';
+
+/**
+ * Q3 (Cyprien 10 Dec): the joiners due their "first day is coming" welcome today (once each):
+ * a first day still ahead, `WELCOME_SOON_WORKING_DAYS` working days or fewer away. The API and
+ * mock mode run it after every write, so moving the clock sends it.
+ */
+export function welcomesDue(employees: readonly Employee[], notifications: readonly Notification[], today: IsoDate, isWorkingDay: (d: IsoDate) => boolean): News[] {
+  const told = new Set(notifications.filter(isSoonWelcome).map((n) => n.employeeId));
+  const out: News[] = [];
+  for (const e of employees) {
+    const first = e.employment?.from;
+    if (!first || first <= today || told.has(e.id)) continue;
+    if (today >= welcomeSoonOn(first, isWorkingDay)) out.push(welcomeNews(e, first, 'soon', today));
+  }
+  return out;
 }

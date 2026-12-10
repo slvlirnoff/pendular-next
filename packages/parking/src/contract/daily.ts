@@ -555,6 +555,9 @@ export const ROLE_ACCESS: Record<DeskRole, { see: DeskArea[]; write: DeskArea[] 
   hr: { see: ['people', 'occupancy', 'employees', 'finance', 'payroll', 'travel'], write: ['payroll', 'travel'] },
   finance: { see: ['occupancy', 'finance', 'payroll', 'insights', 'travel', 'fleet'], write: [] },
   reception: { see: ['reception'], write: ['reception'] },
+  // Q4: CSR and management read the reports (Insights, Modal split, Fleet report, Finance totals)
+  // and nothing else: `VIEWER_ROUTES` in reception.ts, with every employee id taken out.
+  viewer: { see: ['insights', 'finance'], write: [] },
 };
 
 /** GET /api/reception/plate: the minimum (M9). Never commute, address, payroll or history. */
