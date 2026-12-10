@@ -3,6 +3,7 @@
  * new joiner's first days. Merged into DICTS by i18n.ts; every language has every key.
  */
 const en = {
+  'm.b1.legendFirstCome': 'Days are granted at once while spaces last. Free days show the spaces left.',
   'm.b1.waitRound': 'Decided by the round on {d0}. Results by {d1}.',
   'm.b1.awaitsRound': 'Waiting for the round of this period: it joins it as soon as the desk sets it up.',
   'm.b1.lateRound': 'Sent after requests closed: after the round on {d0}, you go to the end of the waitlist.',
@@ -25,6 +26,7 @@ const en = {
 type Key = keyof typeof en;
 
 const fr: Record<Key, string> = {
+  'm.b1.legendFirstCome': 'Les jours sont accordés tout de suite tant qu’il reste des places. Les jours libres montrent les places restantes.',
   'm.b1.waitRound': 'Décidé par le tour du {d0}. Résultats d’ici le {d1}.',
   'm.b1.awaitsRound': 'En attente du tour de cette période : la demande y entre dès que le bureau le prépare.',
   'm.b1.lateRound': 'Envoyée après la clôture des demandes : après le tour du {d0}, vous allez en fin de liste d’attente.',
@@ -46,6 +48,7 @@ const fr: Record<Key, string> = {
 };
 
 const de: Record<Key, string> = {
+  'm.b1.legendFirstCome': 'Tage werden sofort bewilligt, solange Plätze frei sind. Freie Tage zeigen die verbleibenden Plätze.',
   'm.b1.waitRound': 'Die Runde am {d0} entscheidet. Ergebnisse bis {d1}.',
   'm.b1.awaitsRound': 'Wartet auf die Runde dieses Zeitraums: Der Antrag kommt hinein, sobald das Büro sie einrichtet.',
   'm.b1.lateRound': 'Nach Antragsschluss gesendet: Nach der Runde am {d0} kommen Sie ans Ende der Warteliste.',
@@ -67,6 +70,7 @@ const de: Record<Key, string> = {
 };
 
 const it: Record<Key, string> = {
+  'm.b1.legendFirstCome': 'I giorni sono concessi subito finché ci sono posti. I giorni liberi mostrano i posti rimasti.',
   'm.b1.waitRound': 'Decide il turno del {d0}. Risultati entro il {d1}.',
   'm.b1.awaitsRound': 'In attesa del turno di questo periodo: la richiesta vi entra appena l’ufficio lo prepara.',
   'm.b1.lateRound': 'Inviata dopo la chiusura delle richieste: dopo il turno del {d0}, va in fondo alla lista d’attesa.',
