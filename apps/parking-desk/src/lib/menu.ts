@@ -79,6 +79,8 @@ export const GROUPS: MenuGroup[] = [
       { path: 'offers', key: 'd.nav.offers', also: 'permit subsidy abonnement subvention' },
       { path: 'setup', key: 'd.nav.setup', also: 'sites car parks closures parkings fermetures standorte' },
       { path: 'users', key: 'd.nav.users', also: 'roles users utilisateurs' },
+      // A4: the auditor's screen (role auditor, area audit).
+      { path: 'audit', key: 'd.nav.audit', also: 'audit log journal iso 27001 trail piste protokoll registro' },
     ],
   },
 ];

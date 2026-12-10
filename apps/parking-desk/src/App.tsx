@@ -37,6 +37,7 @@ import { LogContactButton } from './components/LogContact.js';
 import { GrantsList } from './screens/Grants.js';
 import { RequestsList } from './screens/Requests.js';
 import { GrantPageScreen } from './screens/GrantPage.js';
+import { AuditScreen } from './screens/Audit.js';
 
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   inbox: () => <Dashboard />,
@@ -56,6 +57,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   onboarding: ({ rest }) => <Onboarding step={rest[0]} />,
   reception: () => <Reception />,
   users: () => <DeskUsers />,
+  audit: () => <AuditScreen />,
   people: ({ rest }) => <Person id={rest[0] ?? ''} at={rest[1]} />,
   grants: ({ rest }) => (rest[0] ? <GrantPageScreen id={rest[0]} /> : <GrantsList />),
   ...REPORT_SCREENS,
@@ -120,7 +122,9 @@ function Clock() {
   const clock = useRoute('GET /api/demo/clock', {});
   const company = useRoute('GET /api/company', {});
   // Five minutes after the daily round (10 Dec: the daily policy's time, else the company value).
-  const policies = useRoute('GET /api/round-policies', {});
+  // A4: only for roles that see rounds; others got a 403, written to the audit log on every page load.
+  const seesRounds = useAccess()?.see.includes('rounds') ?? false;
+  const policies = useRoute('GET /api/round-policies', {}, { skip: !seesRounds });
   const dailyAt = policies.state === 'ok' ? policies.data.find((p) => p.kind === 'daily')?.runsAt : undefined;
   const roundAt = dailyAt ?? (company.state === 'ok' ? companyConfigOf(company.data.company).dailyRoundAt : '15:00');
   const afterRound = `${roundAt.slice(0, 3)}${String(Math.min(59, Number(roundAt.slice(3, 5)) + 5)).padStart(2, '0')}`;

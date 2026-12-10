@@ -105,6 +105,9 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
+import { chainLine, retentionMonths, verifyChain, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
+import { demoAuditHistory } from './auditHistory.js';
+import { AUDIT_STREAM_LIST, auditExportOf, auditExportProblem, auditFind, auditHistoryOf, auditPageOf, auditPersonOf, auditQueryOf, canSeeHistory, type AuditNames } from './auditQuery.js';
 import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forRole, forViewer, type ReceptionGateRow } from './reception.js';
 import type { DayAccessBody, IncidentBody } from './daily.js';
 import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
@@ -1842,14 +1845,51 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return closureRun(() => closureApi.list(c.query.get('carParkId')));
     },
     // F5: fleet desk (A15, A16).
-    // A2: the mock keeps no audit log yet (A4 brings it): its chains are empty and check out.
-    'GET /api/audit/status': (c) => {
+    // A4: the mock's audit log is the demo history (A6), chained once in the browser; the mock
+    // logs nothing live (the API does). Same queries and views as the API (contract/auditQuery.ts).
+    'GET /api/audit/status': async (c) => {
       deskOrThrow(c, false);
-      return { ok: true, streams: [] };
+      return mockAuditStatus();
     },
-    'POST /api/audit/verify': (c) => {
+    'POST /api/audit/verify': async (c) => {
       deskOrThrow(c, false);
-      return { ok: true, streams: [] };
+      return mockAuditStatus();
+    },
+    'GET /api/audit': async (c) => {
+      deskOrThrow(c, false);
+      const q = auditQueryOf(Object.fromEntries(Object.entries(c.query).map(([k, v]) => [k, v == null ? undefined : String(v)])));
+      const lines = await mockAuditLines();
+      return auditPageOf(auditFind(lines, q), q, mockAuditNames, await mockAuditStatus());
+    },
+    'GET /api/audit/people/:id': async (c) => {
+      deskOrThrow(c, false);
+      const e = empById.get(c.params.id!);
+      if (!e) throw new HttpError(404, 'notFound', `employee ${c.params.id}`);
+      const lines = await mockAuditLines();
+      return auditPersonOf(e.id, nameOf(e), auditFind(lines, { person: e.id, limit: Number.MAX_SAFE_INTEGER }), mockAuditNames, retentionMonths('access', config()));
+    },
+    'GET /api/audit/history/:kind/:id': async (c) => {
+      deskOrThrow(c, false);
+      const d = company.deskUsers.find((u) => u.id === c.user)!;
+      const kind = c.params.kind as AuditSubjectKind;
+      if (!canSeeHistory(d.role, kind)) throw new HttpError(403, 'notForRole', `Not for the ${d.role} role: history of ${kind}`);
+      const lines = await mockAuditLines();
+      return auditHistoryOf(kind, c.params.id!, auditFind(lines, { streams: ['changes'], subject: { kind, id: c.params.id! }, limit: Number.MAX_SAFE_INTEGER }), mockAuditNames);
+    },
+    'POST /api/audit/export': async (c) => {
+      deskOrThrow(c, false);
+      const b = c.body as AuditExportBody;
+      const problem = auditExportProblem(b);
+      if (problem === 'reason') throw new HttpError(400, 'reasonRequired', 'A reason is required to export the audit log');
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      const lines = auditFind(await mockAuditLines(), { ...(b.streams?.length ? { streams: b.streams } : {}), from: b.from, to: b.to, ...(b.actorId ? { actor: b.actorId } : {}), ...(b.employeeId ? { person: b.employeeId } : {}), ...(b.subject ? { subject: b.subject } : {}), limit: Number.MAX_SAFE_INTEGER });
+      const before = AUDIT_STREAM_LIST.flatMap((stream) => {
+        const first = lines.filter((l) => l.stream === stream).reduce<AuditEvent | null>((m, l) => (!m || l.seq < m.seq ? l : m), null);
+        return first ? [{ stream, seq: first.seq - 1, hash: first.prev }] : [];
+      });
+      // As the API: a start point only for a whole slice (filtered by who or whom, lines are not consecutive).
+      const whole = !b.actorId && !b.employeeId && !b.subject;
+      return auditExportOf(company.company.id, b, lines, whole ? before : [], []);
     },
     // F8: fleet and travel report (A18), Scope 3 category 6.
     'GET /api/reports/fleet': (c) => {
@@ -3015,6 +3055,42 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   // Pending routes: GETs answer the empty view of PENDING_GETS (D0), writes 501 naming the task.
   /** `write`: true = any write (read-only users refused); an area = the role must write that area (as the API's deskWrite). */
   const viewerOf = (c: Ctx) => company.deskUsers.find((u) => u.id === c.user)?.role === 'viewer';
+  // A4: the mock's audit log (see the audit handlers).
+  let auditLinesP: Promise<AuditEvent[]> | null = null;
+  const mockAuditLines = (): Promise<AuditEvent[]> =>
+    (auditLinesP ??= (async () => {
+      const drafts = demoAuditHistory({ company: fx.company, seed: opts.seed ?? fx.seed, until: new Date(now).toISOString() });
+      const tails: Record<string, { seq: number; hash: string } | null> = { changes: null, access: null, security: null };
+      const out: AuditEvent[] = [];
+      let parent: number | undefined;
+      for (const d of drafts) {
+        const draft = d.cause === -1 ? (parent !== undefined ? { ...d, cause: parent } : (({ cause: _c, ...rest }) => rest)(d)) : d;
+        const line = await chainLine(draft, tails[d.stream] ?? null);
+        tails[d.stream] = { seq: line.seq, hash: line.hash };
+        if (d.stream === 'changes' && d.cause === undefined) parent = line.seq;
+        out.push(line);
+      }
+      return out;
+    })());
+  const mockAuditStatus = async (): Promise<AuditChainStatus> => {
+    const lines = await mockAuditLines();
+    const at = new Date(now).toISOString();
+    const streams: AuditChainStatus['streams'] = [];
+    for (const stream of AUDIT_STREAM_LIST) {
+      const mine = lines.filter((l) => l.stream === stream);
+      const check = await verifyChain(mine);
+      streams.push({ stream, verifiedSeq: check.ok ? (mine.at(-1)?.seq ?? 0) : check.seq - 1, verifiedAt: at, ...(check.ok ? {} : { problem: { seq: check.seq, why: check.why } }) });
+    }
+    return { ok: streams.every((s) => !s.problem), streams };
+  };
+  const mockAuditNames: AuditNames = {
+    desk: (id) => company.deskUsers.find((u) => u.id === id)?.name,
+    person: (id) => {
+      const e = empById.get(id);
+      return e ? nameOf(e) : undefined;
+    },
+  };
+
   const deskOrThrow = (c: Ctx, write: boolean | DeskArea) => {
     const d = company.deskUsers.find((u) => u.id === c.user);
     if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
