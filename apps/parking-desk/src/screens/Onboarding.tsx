@@ -203,7 +203,7 @@ function Checklist() {
 
 /** Demo only: empty the company to run the wizard from the start (Reset in the shell brings the demo back). */
 function NewCompany() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const readOnly = useReadOnly();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -221,9 +221,10 @@ function NewCompany() {
       style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', maxWidth: 520 }}
       onSubmit={async (e) => {
         e.preventDefault();
-        if (await run('POST /api/demo/blank', { body: { name } })) {
+        // B2 (Y15, R1): the new company speaks the desk's language; it opens on the setup checklist.
+        if (await run('POST /api/demo/blank', { body: { name, lang } })) {
           setOpen(false);
-          location.hash = '#onboarding/company';
+          location.hash = href('onboarding', 'checklist');
         }
       }}
     >
@@ -661,13 +662,19 @@ function RulesStep({ c, groups }: { c: CompanySetup; groups: string[] }) {
 // --- 6. Offers and exclusivity groups ------------------------------------------------------
 
 /** Offers › Exclusivity groups: offers a person can hold only one of (or not in the same month). */
-export function Groups({ groups, offers, langs }: { groups: ExclusivityGroup[]; offers: { id: string; name: string }[]; langs: Lang[] }) {
+export function Groups({ groups, offers, langs, saved: savedOut, onSaved }: { groups: ExclusivityGroup[]; offers: { id: string; name: string }[]; langs: Lang[]; saved?: boolean; onSaved?(on: boolean): void }) {
   const { t, lang } = useI18n();
   const ro = useReadOnly();
   const [d, setD] = useState<ExclusivityGroup[]>(groups);
-  const [saved, setSaved] = useState(false);
+  // B2 (S10/R7): saving reloads the groups and mounts this form again; the parent keeps the "Saved" line.
+  const [savedIn, setSavedIn] = useState(false);
+  const saved = savedOut ?? savedIn;
+  const setSaved = (on: boolean) => (onSaved ? onSaved(on) : setSavedIn(on));
   const { run, busy, error } = useAction();
-  const set = (i: number, p: Partial<ExclusivityGroup>) => setD(d.map((g, k) => (k === i ? { ...g, ...p } : g)));
+  const set = (i: number, p: Partial<ExclusivityGroup>) => {
+    setD(d.map((g, k) => (k === i ? { ...g, ...p } : g)));
+    setSaved(false);
+  };
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-label={t('d.onb.groups')}>
       <h3 style={{ margin: 0 }}>{t('d.onb.groups')}</h3>
@@ -724,7 +731,7 @@ export function Groups({ groups, offers, langs }: { groups: ExclusivityGroup[]; 
 // --- 7. Tiers and yearly rounds ------------------------------------------------------------
 
 /** A first policy: guaranteed need tier, then everyone ranked by how much worse PT is than the car. */
-function starterPolicy(id: string, name: string, pools: string[]): RoundPolicy {
+export function starterPolicy(id: string, name: string, pools: string[]): RoundPolicy {
   return {
     id,
     name: { fr: name },
@@ -770,7 +777,7 @@ export function TiersStep({ c }: { c: CompanySetup }) {
             <section className="pd-card" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               {policies.map((p) => (
                 <button key={p.id} type="button" className={`pd-btn ${current?.id === p.id ? 'pri' : ''}`} onClick={() => choose(p.id)}>
-                  {l(p.name)} ({p.tiers.length})
+                  {l(p.name)} · {t('d.b2.pol.tiers', { n: p.tiers.length })}
                 </button>
               ))}
               {ro ? null : (
@@ -803,6 +810,23 @@ export function TiersStep({ c }: { c: CompanySetup }) {
                     >
                       {t('d.onb.savePolicy')}
                     </button>
+                    {/* B2 (R4): LHQ and Renens had to be built twice; a copy starts from this one. */}
+                    {draft && !policies.some((p) => p.id === draft.id) ? null : (
+                      <button
+                        type="button"
+                        className="pd-btn"
+                        onClick={() => {
+                          let id = `${current.id}-copy`;
+                          for (let i = 2; policies.some((p) => p.id === id); i++) id = `${current.id}-copy-${i}`;
+                          const name = Object.fromEntries(Object.entries(current.name).map(([k, v]) => [k, v ? t('d.b2.pol.copyName', { name: v }) : v])) as RoundPolicy['name'];
+                          setPick(id);
+                          setDraft({ ...current, id, name, lotterySeed: Math.floor(Math.random() * 1000) + 1 });
+                          setSaved(false);
+                        }}
+                      >
+                        {t('d.b2.pol.copy')}
+                      </button>
+                    )}
                     <SaveLine busy={busy} error={error} saved={saved} />
                   </div>
                 )}
