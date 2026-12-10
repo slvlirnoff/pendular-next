@@ -315,6 +315,11 @@ export interface ClaimBody {
   /** Required without a trip. */
   date?: IsoDate;
   description?: string;
+  /**
+   * J0 (Cyprien 10 Dec): every claim belongs to a trip. Without `tripId`, sending records a past trip
+   * first (`BusinessTrip.recordedAfter`) to this place (default: the description), then the claim on it.
+   */
+  to?: string;
   claimedChf: Chf;
   receipt?: FileId;
   km?: number;
@@ -547,22 +552,91 @@ export interface ClaimDecideBody {
   note?: string;
 }
 
-/** POST /api/travel/claims/bulk: approve the ones that match, in one go. */
-export interface ClaimBulkBody {
-  ids: string[];
-  action: 'refundReference' | 'refundClaimed';
-}
-
-/** What a bulk decision did: claims decided, and the ones left (not waiting for the desk, or no reference). */
-export interface ClaimBulkResult {
-  decided: ExpenseClaim[];
-  skipped: { id: string; why: string }[];
-}
-
 /** POST /api/travel/trips/:id/decide. */
 export interface TripDecideBody {
   action: 'approve' | 'refuse';
   note?: string;
+}
+
+/**
+ * J0-J2 (Cyprien 10 Dec): the desk reads trips, a trip is the parent of its claims (cost lines),
+ * each decided on its own. No bulk decision: the desk checks every ticket.
+ */
+/** Where a trip stands: before its day, after it (costs may still come), every cost decided, cancelled. */
+export type TripPhase = 'planned' | 'travelled' | 'settled' | 'cancelled';
+/** The policy check of the chosen option: inside, a reason given (no decision needed), approval asked, decided. */
+export type TripCheck = 'inside' | 'reason' | 'approval' | 'approved' | 'refused';
+/** GET /api/travel/trips?view=: `todo` = approval asked or a claim waiting (any month), `upcoming` from today, `travelled` / `all` of `month`. */
+export type TripListView = 'todo' | 'upcoming' | 'travelled' | 'all';
+
+/** One row of the desk's Business trips list. */
+export interface TripListRow {
+  id: string;
+  date: IsoDate;
+  who: FleetWho;
+  /** Absent: a trip recorded after the fact with a claim (nothing chosen in the tool). */
+  mode?: TripMode;
+  /** The pool vehicle category of the chosen option (`van`, `small-ev`). */
+  categoryId?: string;
+  fromLabel: string;
+  toLabel: string;
+  purpose?: string;
+  costCentre: string;
+  check: TripCheck;
+  /** The verdict of the chosen option ("Needs approval: a pool car is free"). */
+  rule?: TextRef;
+  reason?: { kind: CarReason; note?: string };
+  phase: TripPhase;
+  /** What the company paid: the pool vehicle at its internal price (an estimate until it is back). */
+  companyChf: Chf;
+  /** Refunds approved or paid. */
+  refundChf: Chf;
+  /** Claims waiting for the desk. */
+  waiting: number;
+  claims: number;
+  /** The claim the trip still expects (ticket or km), at its reference, when none was sent. */
+  expectedChf?: Chf;
+  /** Approval asked, or a claim waiting: the desk acts. */
+  needsYou: boolean;
+  recordedAfter?: boolean;
+}
+
+export interface TripList {
+  view: TripListView;
+  month: IsoMonth;
+  rows: TripListRow[];
+  counts: Record<TripListView, number>;
+  /** The payroll month a refund approved today is paid with, and its cut-off. */
+  payMonth: IsoMonth;
+  payrollClosesOn?: IsoDate;
+  payOn?: IsoDate;
+}
+
+/** One event of a trip, oldest first ("Searched", "Chose the train", "Ticket sent", "Refunded CHF 22.20"). */
+export interface TripEvent {
+  at: IsoDateTime;
+  text: TextRef;
+  /** A desk user's name, when the desk did it. */
+  by?: string;
+}
+
+/** GET /api/travel/trips/:id: the trip with its route, policy check, claims, pool vehicle and history. */
+export interface TripDeskView {
+  trip: BusinessTrip;
+  row: TripListRow;
+  /** The option chosen, as it was shown. */
+  chosen?: TripOption;
+  /** The Paths price of the trip by public transport and what claims already took from it. */
+  budget?: { reference: RefundReference; usedChf: Chf; leftChf: Chf };
+  /** Every claim of the trip (waiting ones carry the one-click amounts). */
+  claims: ClaimRowDesk[];
+  booking?: { id: string; vehicleName: string; plate?: string; from: IsoDateTime; to: IsoDateTime; status: FleetBooking['status']; km?: number; chf: Chf; estimate: boolean; perKmChf: Chf };
+  /** Expected cost still to claim (ticket or km), with its words. */
+  expected?: { kind: ClaimKind; chf: Chf; line: TextRef };
+  approvalBy?: string;
+  history: TripEvent[];
+  /** Approve (approval asked) or refuse (approval asked, or a reason given before the trip). */
+  can: { approve: boolean; refuse: boolean };
 }
 
 /** GET /api/travel/claims?month=&status=&employeeId=: every claim, for HR and finance. */

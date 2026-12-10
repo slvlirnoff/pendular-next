@@ -78,10 +78,8 @@ describe.each([
     expect(d.status, JSON.stringify(d.body)).toBe(200);
     expect(d.body.approvedChf).toBe(p.referenceChf);
     expect((await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-hr', 'POST', { action: 'refundClaimed' })).status).toBe(409);
-    // Bulk: Léa's at the reference, the other as claimed is skipped once decided.
-    const bulk = await call('/api/travel/claims/bulk', 'desk-hr', 'POST', { ids: ['EC-00439', sent.body.claim.id], action: 'refundReference' });
-    expect(bulk.body.decided.map((c: any) => c.id)).toEqual(['EC-00439']);
-    expect(bulk.body.skipped).toEqual([{ id: sent.body.claim.id, why: 'notWaiting' }]);
+    // J3 (Cyprien 10 Dec): no bulk decision; every claim is decided on its own.
+    expect((await call('/api/travel/claims/bulk', 'desk-hr', 'POST', { ids: ['EC-00439'], action: 'refundReference' })).status).toBe(404);
     // Nina is told, and the refund is on December's payroll statement.
     const news = (await call('/api/me/notifications', 'E-0007')).body;
     expect(JSON.stringify(news)).toContain('Travel claim approved');
