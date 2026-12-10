@@ -648,10 +648,8 @@ const whoOf = (e: Employee): Who => ({ id: e.id, name: `${e.firstName} ${e.lastN
  * so the screens can be built against the final shapes before the handlers land.
  */
 export const PENDING_GETS = {
-  'GET /api/desk/people/:id/check': (c: PendingCtx): OnBehalfCheck => ({ employeeId: c.employee!.id, offerId: c.query.get('offerId') ?? '', eligible: false, lines: [empty('check.pending')], free: null }),
   'GET /api/desk/people/:id/statement': (c: PendingCtx): Statement => ({ employeeId: c.employee!.id, year: Number(c.query.get('year') ?? c.today.slice(0, 4)), months: [], totals: { receivedChf: 0, paidChf: 0, netChf: 0 } }),
   'GET /api/desk/people/:id/thread': (c: PendingCtx): DeskThread => ({ employeeId: c.employee!.id, messages: [], waitingOn: null, unread: 0 }),
-  'GET /api/desk/contacts': (): Contact[] => [],
   'GET /api/grants/:id': (c: PendingCtx): GrantDetail => {
     const g = c.grant!;
     const e = c.employee!;
@@ -677,10 +675,8 @@ export type PendingGetKey = keyof typeof PENDING_GETS;
 
 /** How a pending GET finds what it needs: the employee of `:id`, the caller, a grant; desk or employee only. */
 export const PENDING_GET_NEEDS: Record<PendingGetKey, { who: 'desk' | 'employee'; employee?: 'param' | 'caller'; grant?: true }> = {
-  'GET /api/desk/people/:id/check': { who: 'desk', employee: 'param' },
   'GET /api/desk/people/:id/statement': { who: 'desk', employee: 'param' },
   'GET /api/desk/people/:id/thread': { who: 'desk', employee: 'param' },
-  'GET /api/desk/contacts': { who: 'desk' },
   'GET /api/grants/:id': { who: 'desk', grant: true },
   'GET /api/payroll/:month': { who: 'desk' },
   'GET /api/payroll/year/:year': { who: 'desk' },

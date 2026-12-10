@@ -17,6 +17,7 @@ import { SearchBox } from './components/SearchBox.js';
 import { companyConfigOf, hiddenRuleFields } from '@pareto/parking';
 import { HiddenRuleFields } from './components/RulesBuilder.js';
 import { REPORT_SCREENS } from './reports/index.js';
+import { LogContactButton } from './components/LogContact.js';
 
 /** The left menu, A1 to A10 (spec order of the mockups). W4 owns this shell; W5 adds its routes in reports/. */
 const MENU: { path: string; key: string }[] = [
@@ -196,6 +197,7 @@ export function App() {
         <main className="desk-main">
           <div className="dk-topbar">
             <SearchBox />
+            <LogContactButton />
           </div>
           <MockBanner />
           <ReadOnlyBanner />

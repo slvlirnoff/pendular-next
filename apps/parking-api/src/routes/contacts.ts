@@ -1,0 +1,140 @@
+/**
+ * P2 (M3): calls and e-mails the desk logs, and the desk acting for a person (a request, days,
+ * a release, a visitor). Acting for someone runs the same code as the employee's own routes
+ * (`createRequest`, `bookFor`, `releaseFor` in me.ts) with `Acting`: the record says `madeBy`, the
+ * request's history says "made by the desk", and days skip the person's quota.
+ */
+import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, newContact, onBehalfCheck, updatedContact } from '@pareto/parking/contract';
+import type { Contact, Employee, IsoDate, ParkingRequest, SpaceFeature } from '@pareto/parking/types';
+import { engine } from '../domain/engine.js';
+import { type Service, badRequest, isLive, notFound } from '../service.js';
+import { isWorkingDay } from '../util.js';
+import { proofsFrom } from './files.js';
+import { type Acting, bookFor, createRequest, releaseFor } from './me.js';
+import type { Handlers } from './router.js';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const FEATURES: SpaceFeature[] = ['ev', 'accessible', 'motorbike', 'wide', 'covered'];
+
+/** The contact named by an on-behalf body: the person's own, or 400. */
+function contactFor(svc: Service, e: Employee, contactId: string | undefined): Contact | undefined {
+  if (contactId === undefined) return undefined;
+  const c = svc.db.get('contacts', contactId);
+  if (!c || c.employeeId !== e.id) badRequest(`Contact ${contactId} is not one of ${e.id}'s`);
+  return c;
+}
+
+function acting(svc: Service, by: string, c: Contact | undefined): Acting {
+  return { madeBy: madeBy(by, svc.now, c?.id), ...(c ? { channel: c.channel } : {}) };
+}
+
+function link(svc: Service, c: Contact | undefined, made: Parameters<typeof linkToContact>[1]): void {
+  if (c) svc.db.put('contacts', linkToContact(svc.db.get('contacts', c.id) ?? c, made));
+}
+
+/** The request a contact turned into: its files join the proofs, and the request names the contact. */
+function withContactFiles(svc: Service, r: ParkingRequest, c: Contact | undefined): ParkingRequest {
+  const extra = contactFilesAsProofs(c, r.id, r.proofs);
+  if (!extra.length) return r;
+  const now = svc.db.get('requests', r.id) ?? r;
+  return svc.db.put('requests', { ...now, proofs: [...now.proofs, ...extra], history: [...now.history, { at: svc.now, by: r.madeBy?.deskUserId ?? 'system', kind: 'proofAdded', status: now.status, text: extra.map((p) => p.fileName).join(', ') }] });
+}
+
+export const contactRoutes: Handlers = {
+  'GET /api/desk/contacts': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    return listContacts(svc.db.all('contacts'), { employeeId: query.get('employeeId'), open: query.get('open') });
+  },
+
+  'POST /api/desk/contacts': ({ svc, who, body }) => {
+    const by = svc.deskWrite(who);
+    const problem = contactProblem(body);
+    if (problem) badRequest(problem);
+    const e = svc.employee(body.employeeId);
+    const id = svc.db.nextId('C-W');
+    const files = proofsFrom(svc, e, body.files, (i) => `${id}-F${i + 1}`);
+    return svc.db.put('contacts', newContact(id, body, by, svc.now, files));
+  },
+
+  'PUT /api/desk/contacts/:id': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who);
+    const c = svc.db.get('contacts', params.id) ?? notFound(`contact ${params.id}`);
+    const problem = contactUpdateProblem(body);
+    if (problem) badRequest(problem);
+    return svc.db.put('contacts', updatedContact(c, body, by, svc.now));
+  },
+
+  'GET /api/desk/people/:id/check': ({ svc, who, params, query }) => {
+    svc.deskRead(who);
+    const e = svc.employee(params.id);
+    const offer = svc.offer(query.get('offerId') ?? badRequest('offerId is required'));
+    const today = svc.today();
+    const from = query.get('from') ?? today;
+    const to = query.get('to') ?? from;
+    if (!DATE.test(from) || !DATE.test(to) || to < from) badRequest('from and to are YYYY-MM-DD, from first');
+    const feature = (query.get('feature') || undefined) as SpaceFeature | undefined;
+    if (feature && !FEATURES.includes(feature)) badRequest(`feature is one of ${FEATURES.join(', ')}`);
+    const period = { from, to };
+    const rules = engine.evaluate(offer.eligibility, svc.subject(e.id, { id: 'check', employeeId: e.id, offerId: offer.id, status: 'submitted', createdAt: svc.now, period, declared: {}, proofs: [], inbox: [], history: [] }));
+    const overlaps = (g: { from: IsoDate; to: IsoDate; endedOn?: IsoDate }) => g.from <= to && (g.endedOn ?? g.to) >= from && !(g.endedOn && g.endedOn < g.from);
+    const holds = svc
+      .grantsOf(e.id)
+      .filter((g) => g.employeeId === e.id && overlaps(g))
+      .map((grant) => ({ grant, offer: svc.offerOf(grant) }));
+    const oneOfWith = svc
+      .db.all('exclusivityGroups')
+      .filter((g) => g.rule === 'oneOf' && g.offerIds.includes(offer.id))
+      .flatMap((g) => g.offerIds.filter((x) => x !== offer.id));
+    const alreadyAsked = svc.requestsOf(e.id).some((r) => r.offerId === offer.id && isLive(r) && !r.dates?.length && (!r.period || (r.period.from <= to && r.period.to >= from)));
+    const carParkId = query.get('carParkId') ?? offer.carParkIds.find((cp) => svc.db.get('carParks', cp)?.siteId === e.siteId) ?? offer.carParkIds[0];
+    if (carParkId && !svc.db.get('carParks', carParkId)) badRequest(`Unknown car park ${carParkId}`);
+    const free = carParkId && offer.carParkIds.length ? freeOver(svc.ctx(), carParkId, from, to, (d) => isWorkingDay(d, svc.holidays), feature) : null;
+    const dayOffer = offer.type === 'occasional' || offer.type === 'visitor';
+    const q = dayOffer && offer.type === 'occasional' ? svc.quota(e.id, from.slice(0, 7), offer.id) : null;
+    return onBehalfCheck({
+      employee: e,
+      offer,
+      rules: { pass: rules.pass || (!rules.failing.length && rules.needsCheck.length > 0), failing: rules.failing },
+      holds,
+      oneOfWith,
+      alreadyAsked,
+      free,
+      ...(q ? { quota: { month: from.slice(0, 7), perMonth: q.perMonth, used: q.used, overQuota: q.overQuota, ...(q.groupId ? { groupId: q.groupId } : {}) } } : {}),
+      from,
+    });
+  },
+
+  'POST /api/desk/people/:id/requests': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who);
+    const e = svc.employee(params.id);
+    if (!body?.offerId) badRequest('offerId is required');
+    const c = contactFor(svc, e, body.contactId);
+    const { contactId: _c, ...rest } = body;
+    const r = withContactFiles(svc, createRequest(svc, e, rest, acting(svc, by, c)), c);
+    const bookingIds = svc.bookingsOf(e.id).filter((b) => b.requestId === r.id).map((b) => b.id);
+    for (const id of bookingIds) svc.db.put('bookings', { ...svc.db.get('bookings', id)!, madeBy: r.madeBy! });
+    link(svc, c, { requestIds: [r.id], bookingIds });
+    return svc.db.get('requests', r.id) ?? r;
+  },
+
+  'POST /api/desk/people/:id/bookings': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who);
+    const e = svc.employee(params.id);
+    const c = contactFor(svc, e, body?.contactId);
+    const act = acting(svc, by, c);
+    const { contactId: _c, ...rest } = body ?? ({} as typeof body);
+    const out = bookFor(svc, e, rest, act).map((b) => svc.db.put('bookings', { ...(svc.db.get('bookings', b.id) ?? b), madeBy: act.madeBy }));
+    link(svc, c, { bookingIds: out.map((b) => b.id), requestIds: [...new Set(out.flatMap((b) => (b.requestId ? [b.requestId] : [])))] });
+    return out;
+  },
+
+  'POST /api/desk/people/:id/releases': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who);
+    const e = svc.employee(params.id);
+    const c = contactFor(svc, e, body?.contactId);
+    const { contactId: _c, ...rest } = body ?? ({} as typeof body);
+    const out = releaseFor(svc, e, rest, acting(svc, by, c));
+    link(svc, c, { releaseIds: out.map((r) => r.id) });
+    return out;
+  },
+};
