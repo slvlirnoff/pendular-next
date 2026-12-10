@@ -12,6 +12,10 @@ import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
 import { ACTION_TASK, say } from '../lib/person.js';
 import { useReadOnly } from '../lib/data.js';
+import { LogContact, type Turn } from '../components/LogContact.js';
+
+/** P2: the "Do for …" actions the contact dialog (M3) carries out, and the tab it opens on. */
+const DIALOG_TURN: Partial<Record<string, Turn>> = { logContact: 'note', newRequest: 'request', book: 'book', release: 'release', visitor: 'visitor' };
 import { GrantActions } from '../components/GrantActions.js';
 
 /** P3: the person-menu actions that live on each holding's card. */
@@ -194,9 +198,11 @@ function DoFor({ v }: { v: PersonView }) {
   const { t } = useI18n();
   const readOnly = useReadOnly();
   const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState<Turn | null>(null);
   if (!v.actions.length) return null;
   return (
     <div className="dk-menu">
+      {dialog ? <LogContact employeeId={v.employee.id} turn={dialog} onClose={() => setDialog(null)} /> : null}
       <button type="button" className="pd-btn pd-btn-primary dk-small" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
         {t('d.person.doFor', { name: v.employee.firstName })} ▾
       </button>
@@ -209,15 +215,20 @@ function DoFor({ v }: { v: PersonView }) {
                 key={a}
                 type="button"
                 role="menuitem"
-                disabled={readOnly || !!task}
+                disabled={readOnly || !!task || (!DIALOG_TURN[a] && !ON_HOLDING.has(a))}
                 title={task ? t('d.person.comesWith', { task }) : undefined}
                 onClick={() => {
-                  // P3: vehicle, suspend and end are on each holding: open the first one there.
-                  if (!ON_HOLDING.has(a)) return;
                   setOpen(false);
-                  const d = document.querySelector<HTMLDetailsElement>('#person-holds details');
-                  if (d) d.open = true;
-                  document.getElementById('person-holds')?.scrollIntoView({ behavior: 'smooth' });
+                  if (ON_HOLDING.has(a)) {
+                    // P3: vehicle, suspend and end are on each holding: open the first one there.
+                    const d = document.querySelector<HTMLDetailsElement>('#person-holds details');
+                    if (d) d.open = true;
+                    document.getElementById('person-holds')?.scrollIntoView({ behavior: 'smooth' });
+                    return;
+                  }
+                  const turn = DIALOG_TURN[a];
+                  if (!turn) return;
+                  setDialog(turn);
                 }}
               >
                 {t(`d.person.act.${a}`)}

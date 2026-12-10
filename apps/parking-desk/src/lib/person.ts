@@ -32,13 +32,7 @@ export function say(t: T, lang: Lang, ref: TextRef | undefined): string {
 
 /** Which task makes a "Do for" action work (until then it shows, switched off). */
 export const ACTION_TASK: Record<string, string> = {
-  logContact: 'P2',
-  newRequest: 'P2',
-  book: 'P2',
-  release: 'P2',
-  visitor: 'P2',
-  // A grant outside a request is made on behalf (P2); vehicle, suspend and end are on each holding (P3).
-  grant: 'P2',
+  // Vehicle, suspend and end are on each holding (P3); a grant goes through a request (P2 on behalf, then decide).
   message: 'P9',
   changeAddress: 'P9',
 };

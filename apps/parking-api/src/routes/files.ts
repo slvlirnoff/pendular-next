@@ -41,11 +41,15 @@ export function proofsFrom(svc: Service, e: Employee, inputs: ProofInput[] | und
   });
 }
 
-/** The request and proof a sample file id belongs to. */
-function sampleOf(svc: Service, fileId: string): { r: ParkingRequest; p: Proof } | null {
+/** The request (or logged contact, P2) and proof a sample file id belongs to. */
+function sampleOf(svc: Service, fileId: string): { r: Pick<ParkingRequest, 'employeeId' | 'period'>; p: Proof } | null {
   for (const r of svc.db.all('requests')) {
     const p = r.proofs.find((x) => x.fileId === fileId) ?? r.appeal?.proofs.find((x) => x.fileId === fileId);
     if (p) return { r, p };
+  }
+  for (const c of svc.db.all('contacts')) {
+    const p = c.files?.find((x) => x.fileId === fileId);
+    if (p) return { r: { employeeId: c.employeeId }, p };
   }
   return null;
 }
@@ -76,7 +80,8 @@ export async function serveFile(svc: Service, user: string | undefined, fileId: 
 
 export const fileRoutes: Handlers = {
   'POST /api/files': async ({ svc, who, body }) => {
-    const e = svc.employeeOf(who);
+    // P2: the desk uploads a file for a person (a logged e-mail's attachment); it is then theirs, as an upload of their own.
+    const e = who.kind === 'desk' && body?.employeeId ? (svc.deskWrite(who), svc.employee(body.employeeId)) : svc.employeeOf(who);
     if (!body || typeof body.fileName !== 'string' || !body.fileName.trim() || typeof body.dataBase64 !== 'string') badRequest('fileName, mimeType and dataBase64 are required');
     if (!PROOF_MIMES.includes(body.mimeType as ProofMime)) throw new HttpError(415, 'badType', 'PDF, JPG or PNG only');
     if (base64Size(body.dataBase64) > MAX_PROOF_BYTES) throw new HttpError(413, 'tooLarge', 'Files are limited to 5 MB');
