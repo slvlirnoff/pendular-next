@@ -1,0 +1,443 @@
+/**
+ * F5 (A15): the fleet calendar. One row per vehicle, one column per working day (the policy's
+ * day hours), bars for bookings and blocks. A booking bar opens its panel (move to another
+ * vehicle of the same kind, cancel); it can also be dragged onto another row of the same kind.
+ * "Book for someone" books for a colleague who called. Rules: `contract/fleetDesk.ts`.
+ */
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { addDays } from '@pareto/parking/dates';
+import { categoryLabel, localAt, mondayOf, type FleetBar, type FleetCalendar, type FleetCalendarRow } from '@pareto/parking/contract';
+import { companyConfigOf, formatToday, travelPolicyOf, type FleetVehicleKind, type IsoDate } from '@pareto/parking';
+import { href, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { errorText } from '../../lib/errors.js';
+import { fmtDate } from '../../lib/format.js';
+import { tr } from '../../lib/task.js';
+import { useCompany, useStaff } from '../../lib/data.js';
+import { useCanWrite } from '../../lib/roles.js';
+
+const KINDS: FleetVehicleKind[] = ['car', 'ev', 'van', 'ebike', 'cargoBike'];
+const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+export const LOOK: Record<FleetBar['look'], { bg: string; fg: string; border: string }> = {
+  booking: { bg: '#EAF0FD', fg: '#1E3A8A', border: '1px solid #C7D7FB' },
+  new: { bg: '#1D4ED8', fg: '#FFFFFF', border: '1px solid #1D4ED8' },
+  moved: { bg: '#EAF0FD', fg: '#1E3A8A', border: '1px dashed #1D4ED8' },
+  out: { bg: '#DCEFE6', fg: '#1F5D43', border: '1px solid #A9D5C0' },
+  late: { bg: '#FBE3DA', fg: '#8A2D12', border: '1px solid #A84C2B' },
+  offService: { bg: '#F6ECE7', fg: '#A84C2B', border: '1px solid #E7C7B8' },
+};
+
+export function FleetCalendarScreen() {
+  const { t, lang } = useI18n();
+  const company = useCompany();
+  const [week, setWeek] = useState<IsoDate>(() => mondayOf(formatToday()));
+  const [siteId, setSiteId] = useState('');
+  const [kind, setKind] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const [booking, setBooking] = useState(false);
+  const query = { from: week, to: addDays(week, 4), ...(siteId ? { siteId } : {}), ...(kind ? { kind } : {}) };
+  const res = useRoute('GET /api/fleet/calendar', { query });
+  const canWrite = useCanWrite('fleet');
+  return (
+    <>
+      <ScreenHead id="A15" title={t('d.fl.title')} sub={res.state === 'ok' ? t('d.fl.sub', { n: res.data.rows.length, week: fmtDate(week, lang), pct: res.data.tiles.bookedPct }) : undefined} />
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <select className="pd-select" aria-label={t('d.fl.site')} value={siteId} onChange={(e) => setSiteId(e.target.value)}>
+          <option value="">{t('d.fl.allSites')}</option>
+          {company?.sites.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+        <select className="pd-select" aria-label={t('d.fl.kind')} value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="">{t('d.fl.allKinds')}</option>
+          {KINDS.map((k) => (
+            <option key={k} value={k}>
+              {t(`d.fl.kind.${k}`)}
+            </option>
+          ))}
+        </select>
+        <span style={{ display: 'inline-flex', gap: 4 }}>
+          <button type="button" className="pd-btn" aria-label={t('d.fl.prevWeek')} onClick={() => setWeek(addDays(week, -7))}>
+            ‹
+          </button>
+          <button type="button" className="pd-btn" onClick={() => setWeek(mondayOf(formatToday()))}>
+            {t('d.fl.thisWeek')}
+          </button>
+          <button type="button" className="pd-btn" aria-label={t('d.fl.nextWeek')} onClick={() => setWeek(addDays(week, 7))}>
+            ›
+          </button>
+        </span>
+        <span style={{ flex: 1 }} />
+        <a className="pd-btn" href={href('fleet-vehicles')}>
+          {t('d.fl.vehicles')}
+        </a>
+        <button type="button" className="pd-btn pri" disabled={!canWrite} onClick={() => setBooking((x) => !x)}>
+          {t('d.fl.bookFor')}
+        </button>
+      </div>
+      {booking ? <BookFor onDone={() => setBooking(false)} /> : null}
+      <Show res={res}>
+        {(c) => (
+          <>
+            <Tiles c={c} />
+            <Grid c={c} canWrite={canWrite} onOpen={setOpen} />
+            <Legend c={c} />
+            {open ? <BookingPanel id={open} c={c} canWrite={canWrite} onClose={() => setOpen(null)} /> : null}
+          </>
+        )}
+      </Show>
+    </>
+  );
+}
+
+function Tiles({ c }: { c: FleetCalendar }) {
+  const { t } = useI18n();
+  const x = c.tiles;
+  const tile = (label: string, value: string, sub?: string, warn = false) => (
+    <div className="pd-card" style={{ padding: '10px 12px', ...(warn ? { borderColor: '#E7C7B8' } : {}) }}>
+      <div className="pd-k">{label}</div>
+      <div style={{ fontSize: 20, fontWeight: 700, ...(warn ? { color: '#A84C2B' } : {}) }}>{value}</div>
+      {sub ? <div className="pd-k">{sub}</div> : null}
+    </div>
+  );
+  return (
+    <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, margin: '12px 0' }} aria-label={t('d.fl.tiles')}>
+      {tile(t('d.fl.freeNow'), t('d.fl.nOfM', { n: x.freeNow.free, m: x.freeNow.of }))}
+      {tile(t('d.fl.offService'), String(x.offService.count), x.offService.text)}
+      {tile(t('d.fl.bookings'), String(x.bookings.count), t('d.fl.movedByDesk', { n: x.bookings.movedByDesk }))}
+      {tile(t('d.fl.needsYou'), String(x.needsYou.count), t('d.fl.needsYouSub', { damage: x.needsYou.damage, due: x.needsYou.inspectionDue, late: x.needsYou.lateReturns }), x.needsYou.count > 0)}
+    </section>
+  );
+}
+
+function days(c: FleetCalendar): IsoDate[] {
+  const out: IsoDate[] = [];
+  for (let d = c.from; d <= c.to; d = addDays(d, 1)) {
+    const wd = new Date(`${d}T12:00:00Z`).getUTCDay();
+    if (wd !== 0 && wd !== 6) out.push(d);
+  }
+  return out;
+}
+
+/** The parts of a bar inside each shown day's hours, as left/width in % of the row. */
+function segments(bar: FleetBar, ds: IsoDate[], dayFrom: number, dayTo: number): { left: number; width: number }[] {
+  const span = dayTo - dayFrom;
+  const s = { d: bar.from.slice(0, 10), m: toMin(bar.from.slice(11, 16)) };
+  const e = { d: bar.to.slice(0, 10), m: toMin(bar.to.slice(11, 16)) };
+  return ds.flatMap((d, i) => {
+    if (d < s.d || d > e.d) return [];
+    const a = Math.max(d === s.d ? s.m : dayFrom, dayFrom);
+    const z = Math.min(d === e.d ? e.m : dayTo, dayTo);
+    if (z <= a) return [];
+    return [{ left: ((i + (a - dayFrom) / span) / ds.length) * 100, width: ((z - a) / span / ds.length) * 100 }];
+  });
+}
+
+function Grid({ c, canWrite, onOpen }: { c: FleetCalendar; canWrite: boolean; onOpen(id: string): void }) {
+  const { t, lang } = useI18n();
+  const { client, refresh } = useApi();
+  const [drag, setDrag] = useState<{ id: string; categoryId: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const ds = days(c);
+  const from = toMin(c.dayFrom);
+  const to = toMin(c.dayTo);
+  const today = formatToday();
+  const drop = async (row: FleetCalendarRow, e: DragEvent) => {
+    e.preventDefault();
+    if (!drag || drag.categoryId !== row.vehicle.categoryId) return;
+    setError(null);
+    try {
+      await client.call('PUT /api/fleet/bookings/:id', { params: { id: drag.id }, body: { vehicleId: row.vehicle.id } });
+      refresh();
+    } catch (x) {
+      setError(errorText(x));
+    } finally {
+      setDrag(null);
+    }
+  };
+  const grid = { display: 'grid', gridTemplateColumns: '210px minmax(0, 1fr)' } as const;
+  return (
+    <section className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-label={t('d.fl.title')}>
+      {error ? (
+        <p role="alert" className="pd-banner" style={{ margin: 8 }}>
+          {error}
+        </p>
+      ) : null}
+      <div style={{ ...grid, background: 'var(--bg-alt)', borderBottom: '1px solid var(--border)' }}>
+        <div style={{ padding: '6px 10px', fontSize: 12, fontWeight: 600 }}>{t('d.fl.vehicle')}</div>
+        <div style={{ display: 'flex' }}>
+          {ds.map((d) => (
+            <div key={d} style={{ flex: 1, padding: '6px 8px', fontSize: 12, fontWeight: 600, color: d === today ? 'var(--accent, #1D4ED8)' : undefined }}>
+              {fmtDate(d, lang)}
+            </div>
+          ))}
+        </div>
+      </div>
+      {c.rows.map((r) => {
+        const target = drag && drag.categoryId === r.vehicle.categoryId;
+        return (
+          <div key={r.vehicle.id} style={{ ...grid, borderBottom: '1px solid var(--border)', minHeight: 44 }}>
+            <a href={href('fleet-vehicles', r.vehicle.id)} style={{ padding: '6px 10px', borderRight: '1px solid var(--border)', color: 'inherit', textDecoration: 'none' }}>
+              <div style={{ fontWeight: 600, fontSize: 13 }}>{r.vehicle.name}</div>
+              <div className="pd-k" style={{ fontSize: 11 }}>
+                {[r.vehicle.plate, categoryLabel(r.category, lang), r.siteName, `${r.bookedPct} %`].filter(Boolean).join(' · ')}
+              </div>
+            </a>
+            <div
+              data-row={r.vehicle.id}
+              onDragOver={(e) => target && e.preventDefault()}
+              onDrop={(e) => void drop(r, e)}
+              style={{
+                position: 'relative',
+                background: `repeating-linear-gradient(90deg, transparent 0, transparent calc(${100 / ds.length}% - 1px), var(--border) calc(${100 / ds.length}% - 1px), var(--border) ${100 / ds.length}%)`,
+                ...(target ? { outline: '2px dashed var(--accent, #1D4ED8)', outlineOffset: -2 } : {}),
+              }}
+            >
+              {r.bars.flatMap((b) =>
+                segments(b, ds, from, to).map((sg, i) => {
+                  const look = LOOK[b.look];
+                  const movable = canWrite && b.kind === 'booking' && b.status === 'confirmed';
+                  const label = b.kind === 'block' ? `${t(`d.fl.reason.${b.reason ?? 'other'}`)}${b.label && b.label !== b.reason ? ` · ${b.label}` : ''}` : b.label;
+                  return (
+                    <button
+                      type="button"
+                      key={`${b.id}-${i}`}
+                      title={`${label} · ${b.from.slice(11, 16)}–${b.to.slice(11, 16)}`}
+                      aria-label={`${label}, ${fmtDate(b.from.slice(0, 10), lang)} ${b.from.slice(11, 16)}–${b.to.slice(11, 16)}`}
+                      draggable={movable}
+                      onDragStart={() => setDrag({ id: b.id, categoryId: r.vehicle.categoryId })}
+                      onDragEnd={() => setDrag(null)}
+                      onClick={() => (b.kind === 'booking' ? onOpen(b.id) : (window.location.hash = `#fleet-vehicles/${r.vehicle.id}`))}
+                      style={{
+                        position: 'absolute',
+                        top: 6,
+                        bottom: 6,
+                        left: `${sg.left}%`,
+                        width: `${sg.width}%`,
+                        background: look.bg,
+                        color: look.fg,
+                        border: look.border,
+                        borderRadius: 5,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        padding: '0 6px',
+                        overflow: 'hidden',
+                        whiteSpace: 'nowrap',
+                        textOverflow: 'ellipsis',
+                        textAlign: 'left',
+                        cursor: movable ? 'grab' : 'pointer',
+                        minHeight: 0,
+                      }}
+                    >
+                      {label}
+                    </button>
+                  );
+                }),
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+function Legend({ c }: { c: FleetCalendar }) {
+  const { t } = useI18n();
+  const item = (look: FleetBar['look']) => (
+    <span key={look} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+      <span style={{ width: 16, height: 10, borderRadius: 3, background: LOOK[look].bg, border: LOOK[look].border }} />
+      {t(`d.fl.look.${look}`)}
+    </span>
+  );
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+      <div className="pd-k">{t('d.fl.hint', { from: c.dayFrom, to: c.dayTo })}</div>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12 }}>
+        {(['booking', 'new', 'moved', 'out', 'late', 'offService'] as const).map(item)}
+      </div>
+      {c.spacesText ? <div className="pd-k">{tr(t, c.spacesText)}</div> : null}
+    </div>
+  );
+}
+
+/** A booking's panel: who, when, where; move to another vehicle of the same kind; cancel. */
+function BookingPanel({ id, c, canWrite, onClose }: { id: string; c: FleetCalendar; canWrite: boolean; onClose(): void }) {
+  const { t, lang } = useI18n();
+  const { client, refresh } = useApi();
+  const { names } = useStaff();
+  const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    void box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [id]);
+  const row = c.rows.find((r) => r.bars.some((b) => b.id === id));
+  const bar = row?.bars.find((b) => b.id === id);
+  if (!row || !bar) return null;
+  const same = c.rows.filter((r) => r.vehicle.categoryId === row.vehicle.categoryId && r.vehicle.id !== row.vehicle.id);
+  const act = async (f: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await f();
+      refresh();
+      onClose();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  const can = canWrite && bar.status === 'confirmed';
+  return (
+    <section ref={box} className="pd-card" role="dialog" aria-label={t('d.fl.booking')} style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8, borderColor: 'var(--accent, #1D4ED8)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+        <h2 style={{ margin: 0, fontSize: 16 }}>
+          {bar.employeeId ? (
+            <a href={href('people', bar.employeeId)}>{names[bar.employeeId] ?? bar.label}</a>
+          ) : (
+            bar.label
+          )}
+        </h2>
+        <button type="button" className="pd-btn" onClick={onClose}>
+          {t('d.fl.close')}
+        </button>
+      </div>
+      <div>
+        {row.vehicle.name} · {fmtDate(bar.from.slice(0, 10), lang)} {bar.from.slice(11, 16)}–{bar.to.slice(11, 16)} · {t(`d.fl.status.${bar.status ?? 'confirmed'}`)}
+      </div>
+      <div className="pd-k">{bar.label}</div>
+      {can ? (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+            {t('d.fl.moveTo')}
+            <select className="pd-select" defaultValue="" onChange={(e) => e.target.value && void act(() => client.call('PUT /api/fleet/bookings/:id', { params: { id }, body: { vehicleId: e.target.value } }))}>
+              <option value="">–</option>
+              {same.map((r) => (
+                <option key={r.vehicle.id} value={r.vehicle.id}>
+                  {r.vehicle.name} · {r.siteName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="pd-btn" onClick={() => void act(() => client.call('DELETE /api/fleet/bookings/:id', { params: { id } }))}>
+            {t('d.fl.cancelBooking')}
+          </button>
+          <span className="pd-k">{t('d.fl.toldHint')}</span>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="pd-banner">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** "Book for someone": a colleague who called; the vehicle is picked unless the desk names one. */
+function BookFor({ onDone }: { onDone(): void }) {
+  const { t, lang } = useI18n();
+  const { client, refresh } = useApi();
+  const company = useCompany();
+  const { names } = useStaff();
+  const config = company ? companyConfigOf(company.company) : null;
+  const policy = travelPolicyOf(config);
+  const people = useMemo(() => Object.entries(names).sort((a, b) => a[1].localeCompare(b[1])), [names]);
+  const [who, setWho] = useState('');
+  const [cat, setCat] = useState(policy.categories[0]?.id ?? '');
+  const [day, setDay] = useState(formatToday());
+  const [from, setFrom] = useState('09:00');
+  const [to, setTo] = useState('12:00');
+  const [purpose, setPurpose] = useState('');
+  const [channel, setChannel] = useState<'phone' | 'email' | 'desk'>('phone');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const employeeId = /\((E-\d+)\)$/.exec(who)?.[1] ?? (names[who] ? who : '');
+  const submit = async () => {
+    if (!config) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await client.call('POST /api/fleet/bookings', { body: { employeeId, categoryId: cat, from: localAt(day, from, config.timezone), to: localAt(day, to, config.timezone), ...(purpose.trim() ? { purpose: purpose.trim() } : {}), channel } });
+      refresh();
+      onDone();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="pd-card"
+      style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--bg-alt)' }}
+      aria-label={t('d.fl.bookFor')}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <h2 style={{ margin: 0, fontSize: 16 }}>{t('d.fl.bookFor')}</h2>
+      <div className="dk-grid2">
+        <label className="dk-field">
+          <span className="pd-k">{t('d.fl.who')}</span>
+          <input className="dk-input" list="fl-people" required value={who} onChange={(e) => setWho(e.target.value)} placeholder={t('d.fl.whoHint')} />
+          <datalist id="fl-people">
+            {people.map(([id, n]) => (
+              <option key={id} value={`${n} (${id})`} />
+            ))}
+          </datalist>
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.fl.category')}</span>
+          <select className="pd-select" value={cat} onChange={(e) => setCat(e.target.value)}>
+            {policy.categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {categoryLabel(c, lang)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.fl.day')}</span>
+          <input className="dk-input" type="date" required value={day} onChange={(e) => setDay(e.target.value)} />
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.fl.fromTo')}</span>
+          <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input className="dk-input" type="time" required value={from} aria-label={t('d.fl.from')} onChange={(e) => setFrom(e.target.value)} />–
+            <input className="dk-input" type="time" required value={to} aria-label={t('d.fl.to')} onChange={(e) => setTo(e.target.value)} />
+          </span>
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.fl.purpose')}</span>
+          <input className="dk-input" value={purpose} onChange={(e) => setPurpose(e.target.value)} />
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.fl.channel')}</span>
+          <select className="pd-select" value={channel} onChange={(e) => setChannel(e.target.value as typeof channel)}>
+            {(['phone', 'email', 'desk'] as const).map((x) => (
+              <option key={x} value={x}>
+                {t(`d.fl.channel.${x}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {error ? (
+        <p role="alert" className="pd-banner">
+          {error}
+        </p>
+      ) : null}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button type="submit" className="pd-btn pri" disabled={busy || !employeeId}>
+          {t('d.fl.book')}
+        </button>
+        <button type="button" className="pd-btn" onClick={onDone}>
+          {t('d.fl.close')}
+        </button>
+        <span className="pd-k">{t('d.fl.bookHint')}</span>
+      </div>
+    </form>
+  );
+}

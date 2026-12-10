@@ -8,12 +8,12 @@
  * running in the browser on the memory store.
  */
 import { licenceValid } from '../fleet/licence.js';
+import type { BusinessTrip, DamageReport, FleetBooking, FleetVehicle, Place, VehicleBlock } from '../types.js';
 import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
 import { MAX_PROOF_BYTES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, toBase64, withSampleFile } from '../proofs.js';
 import type {
   AddressChangeRequest,
   Booking,
-  BusinessTrip,
   ExpenseClaim,
   PtPass,
   Condition,
@@ -119,7 +119,8 @@ import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
 import { policyPreview, TravelPolicyError } from './travelPolicy.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
-import type { ClaimBody, ClaimBulkBody, ClaimDecideBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
+import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
+import type { BlockBody, ClaimBody, ClaimBulkBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { deskThreadFor, lifeEventOptions, linkSuspension, markThreadRead, plateChangesAfter, suspendActionOf, suspensionProblem, suspensionRequest, suspensionSentence, threadNews, threadProblem, writeThreadMessage } from './deskThread.js';
 import type { ClosureBody } from './daily.js';
 import type { DeskThreadBody } from './daily.js';
@@ -243,12 +244,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let payrollMonths: PayrollMonth[] = [];
   let payrollFrozen = false;
   /** F7: travel claims, business trips (approvals, claim ids) and declared PT passes, over the demo fleet file. */
-  let travel: { claims: ExpenseClaim[]; trips: BusinessTrip[]; passes: Record<string, PtPass> } = { claims: [], trips: [], passes: {} };
   // P5: news per employee and the e-mails the tool would send.
   let notifications: Notification[] = [];
   let outbox: OutboxEmail[] = [];
   /** P6: closures with dates. */
   let closures: Closure[] = [];
+  /** F5/F6/F7: the fleet state (vehicles, bookings, blocks, trips, damage, places), from the fleet file. */
+  type FleetMock = { vehicles: FleetVehicle[]; bookings: FleetBooking[]; blocks: VehicleBlock[]; trips: BusinessTrip[]; damage: DamageReport[]; places: Place[]; claims: ExpenseClaim[]; passes: Record<string, PtPass> };
+  let fleet: FleetMock = { vehicles: [], bookings: [], blocks: [], trips: [], damage: [], places: [], claims: [], passes: {} };
   const reset = () => {
     company = clone(fx.company);
     // Offers as the screens read them: the round time and release credit come from the configuration (C1).
@@ -274,6 +277,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return x.files && e ? { ...x, files: x.files.map((p) => withSampleFile(p, () => `data:application/pdf;base64,${toBase64(samplePdf({ proof: p, employee: e }))}`)) } : x;
     });
     closures = clone(state.closures ?? []);
+    fleet = clone({ vehicles: fx.fleet?.vehicles ?? [], bookings: fx.fleet?.bookings ?? [], blocks: fx.fleet?.blocks ?? [], trips: fx.fleet?.trips ?? [], damage: fx.fleet?.damage ?? [], places: fx.fleet?.places ?? [], claims: fx.fleet?.claims ?? [], passes: fx.fleet?.passes ?? {} });
     files = [];
     messages = [];
     deskThread = [];
@@ -282,7 +286,6 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     offerVersions = [];
     payrollMonths = clone(state.payrollMonths ?? []);
     payrollFrozen = false;
-    travel = { claims: clone(fx.fleet?.claims ?? []), trips: clone(fx.fleet?.trips ?? []), passes: clone(fx.fleet?.passes ?? {}) };
     now = atLocal(company.demoToday, '10:00');
     counter = 0;
   };
@@ -463,7 +466,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     bookings: state.bookings,
     releases: state.releases,
     closures,
-    claims: travel.claims,
+    claims: fleet.claims,
     subject: () => {
       throw new Error('mock occupancy has no rule subjects');
     },
@@ -730,6 +733,44 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return f();
     } catch (e) {
       if (e instanceof ClosureError) throw new HttpError(e.status, e.code, e.message);
+      throw e;
+    }
+  };
+  // F5: the fleet desk over the mock fleet state, with the API's rules.
+  const upsert = <T extends { id: string }>(xs: T[], x: T) => {
+    const i = xs.findIndex((y) => y.id === x.id);
+    if (i >= 0) xs[i] = x;
+    else xs.push(x);
+  };
+  const fleetDesk = fleetDeskOps({
+    vehicles: () => fleet.vehicles,
+    putVehicle: (v) => upsert(fleet.vehicles, v),
+    bookings: () => fleet.bookings,
+    putBooking: (b) => upsert(fleet.bookings, b),
+    blocks: () => fleet.blocks,
+    putBlock: (b) => upsert(fleet.blocks, b),
+    damage: () => fleet.damage,
+    putDamage: (d) => upsert(fleet.damage, d),
+    trips: () => fleet.trips,
+    employee: (id) => {
+      const e = empById.get(id);
+      const licence = fx.fleet?.licences?.[id];
+      return e ? { ...e, ...(licence ? { licence } : {}), ...(e.licence ? { licence: e.licence } : {}) } : undefined;
+    },
+    sites: () => company.sites,
+    carParks: () => company.carParks,
+    config,
+    notify: (n) => void notifyOne(n),
+    newId: (p) => `${p}M${String(++counter).padStart(4, '0')}`,
+    now: () => now,
+    today,
+    isWorkingDay: (d) => cal().isWorkingDay(d),
+  });
+  const fleetRun = <T,>(f: () => T): T => {
+    try {
+      return f();
+    } catch (e) {
+      if (e instanceof FleetDeskError) throw new HttpError(e.status, e.code, e.message);
       throw e;
     }
   };
@@ -1562,12 +1603,74 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       deskOrThrow(c, false);
       return closureRun(() => closureApi.list(c.query.get('carParkId')));
     },
+    // F5: fleet desk (A15, A16).
+    'GET /api/fleet/calendar': (c) => {
+      deskOrThrow(c, false);
+      const q = c.query;
+      return fleetRun(() => fleetDesk.calendar({ ...(q.get('siteId') ? { siteId: q.get('siteId')! } : {}), ...(q.get('kind') ? { kind: q.get('kind')! } : {}), ...(q.get('from') ? { from: q.get('from')! } : {}), ...(q.get('to') ? { to: q.get('to')! } : {}) }));
+    },
+    'GET /api/fleet/vehicles': (c) => {
+      deskOrThrow(c, false);
+      return fleetDesk.vehicleRows(c.query.get('siteId') ? { siteId: c.query.get('siteId')! } : {});
+    },
+    'POST /api/fleet/vehicles': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.createVehicle(c.body as FleetVehicleBody));
+    },
+    'GET /api/fleet/vehicles/:id': (c) => {
+      deskOrThrow(c, false);
+      return fleetRun(() => fleetDesk.vehicleDetail(c.params.id!));
+    },
+    'PUT /api/fleet/vehicles/:id': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.updateVehicle(c.params.id!, c.body as FleetVehicleBody));
+    },
+    'POST /api/fleet/vehicles/:id/damage': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.deskDamage(c.params.id!, c.body as DamageBody));
+    },
+    'GET /api/fleet/blocks': (c) => {
+      deskOrThrow(c, false);
+      return fleetDesk.listBlocks(c.query.get('vehicleId') ? { vehicleId: c.query.get('vehicleId')! } : {});
+    },
+    'POST /api/fleet/blocks/impact': (c) => {
+      deskOrThrow(c, false);
+      return fleetRun(() => fleetDesk.impact(c.body as BlockBody, c.query.get('id') ?? undefined));
+    },
+    'POST /api/fleet/blocks': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.createBlock(c.body as BlockBody, c.user!));
+    },
+    'PUT /api/fleet/blocks/:id': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.updateBlock(c.params.id!, c.body as BlockBody, c.user!));
+    },
+    'DELETE /api/fleet/blocks/:id': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.cancelBlock(c.params.id!));
+    },
+    'POST /api/fleet/bookings': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.book(c.body as DeskFleetBookingBody, c.user!));
+    },
+    'PUT /api/fleet/bookings/:id': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.change(c.params.id!, c.body as DeskFleetBookingChange, c.user!));
+    },
+    'DELETE /api/fleet/bookings/:id': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.cancel(c.params.id!, c.user!));
+    },
+    'POST /api/fleet/damage/:id/decide': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.decideDamage(c.params.id!, c.body as DamageDecideBody, c.user!));
+    },
     // F9: the travel policy preview over the demo trips, with the API's rules.
     'POST /api/travel/policy/preview': (c) => {
       deskOrThrow(c, false);
       try {
         return policyPreview(c.body as PolicyPreviewBody, {
-          trips: () => fx.fleet?.trips ?? [],
+          trips: () => fleet.trips,
           employee: (id) => {
             const e = empById.get(id);
             const pass = fx.fleet?.passes?.[id];
@@ -2595,32 +2698,26 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     config,
     today,
     now: () => now,
-    claims: () => travel.claims,
-    putClaim: (x) => {
-      const i = travel.claims.findIndex((y) => y.id === x.id);
-      if (i >= 0) travel.claims[i] = x;
-      else travel.claims.push(x);
-    },
-    trips: () => travel.trips,
-    putTrip: (t) => {
-      const i = travel.trips.findIndex((y) => y.id === t.id);
-      if (i >= 0) travel.trips[i] = t;
-      else travel.trips.push(t);
-    },
+    claims: () => fleet.claims,
+    putClaim: (x) => upsert(fleet.claims, x),
+    trips: () => fleet.trips,
+    putTrip: (t) => upsert(fleet.trips, t),
     employee: (id) => {
       const e = empById.get(id);
-      const pass = travel.passes[id];
+      const pass = fleet.passes[id];
       return e ? { ...e, ...(pass ? { ptPass: pass } : {}) } : undefined;
     },
     putPass: (id, pass) => {
-      travel.passes[id] = pass;
+      fleet.passes[id] = pass;
     },
     who: (id) => {
       const e = empById.get(id);
       return { id, name: e ? `${e.firstName} ${e.lastName}` : id, department: e?.department ?? '' };
     },
-    vehicles: () => fx.fleet?.vehicles ?? [],
-    damage: () => fx.fleet?.damage ?? [],
+    vehicles: () => fleet.vehicles,
+    damage: () => fleet.damage,
+    fleetBooking: (id) => fleet.bookings.find((b) => b.id === id),
+    putFleetBooking: (b) => upsert(fleet.bookings, b),
     payrollMonths: () => payrollInputs().months,
     receiptUrl: (x) => {
       if (!x.receipt) return undefined;

@@ -41,6 +41,8 @@ describe.each([
     expect(sent.status, JSON.stringify(sent.body)).toBe(200);
     expect(sent.body.claim.status).toBe('approved');
     expect(sent.body.claim.payrollMonth).toBe('2026-12');
+    // A fresh id: never one of the demo file's claims.
+    expect(fx.fleet!.claims.some((c) => c.id === sent.body.claim.id)).toBe(false);
     expect(sent.body.done.key).toBe('travel.claims.done.approved');
     // Once only.
     expect((await call('/api/me/claims', 'E-0001', 'POST', { tripId: 'BT-01059', kind: 'ptTicket', claimedChf: 5, receipt: 'F-receipt' })).status).toBe(409);

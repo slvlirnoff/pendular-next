@@ -28,3 +28,4 @@ export * from './deskThread.js';
 export * from './fleet.js';
 export * from './travelPolicy.js';
 export * from './claims.js';
+export * from './fleetDesk.js';

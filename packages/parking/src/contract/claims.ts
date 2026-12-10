@@ -215,6 +215,15 @@ export function claimOps(s: ClaimStore) {
   const tripById = (id: string) => s.trips().find((t) => t.id === id);
   const claimById = (id: string) => s.claims().find((c) => c.id === id);
   const passOf = (id: EmployeeId) => s.employee(id)?.ptPass ?? null;
+  /** A new claim id no claim uses yet (the store's counter may start below the demo file's EC-* ids). */
+  const freshId = (): string => {
+    const taken = new Set(s.claims().map((c) => c.id));
+    for (let i = 0; i < 100_000; i++) {
+      const id = s.newId('EC-');
+      if (!taken.has(id)) return id;
+    }
+    throw new Error('No free EC- id');
+  };
   const openClaimsOf = (t: BusinessTrip) => (t.claimIds ?? []).map(claimById).filter((c): c is ExpenseClaim => !!c && c.status !== 'refused');
 
   /** The prompt for a trip with something left to claim, or null. */
@@ -292,14 +301,14 @@ export function claimOps(s: ClaimStore) {
       if (!note) throw new ClaimError(400, 'badRequest', 'Write the question');
       const out: ExpenseClaim = { ...c, questions: [...(c.questions ?? []), { by, at, note }] };
       s.putClaim(out);
-      s.notify({ employeeId: c.employeeId, kind: 'travel', title: L('Question sur votre demande de remboursement', 'A question about your travel claim', 'Eine Frage zu Ihrem Spesenantrag', 'Una domanda sulla sua richiesta di rimborso'), body: L(`${c.description} : ${note}`, `${c.description}: ${note}`, `${c.description}: ${note}`, `${c.description}: ${note}`), action: { kind: 'claim', label: L('Voir mes remboursements', 'See my claims', 'Meine Spesen ansehen', 'Vedi i miei rimborsi') } });
+      s.notify({ employeeId: c.employeeId, claimId: c.id, kind: 'travel', title: L('Question sur votre demande de remboursement', 'A question about your travel claim', 'Eine Frage zu Ihrem Spesenantrag', 'Una domanda sulla sua richiesta di rimborso'), body: L(`${c.description} : ${note}`, `${c.description}: ${note}`, `${c.description}: ${note}`, `${c.description}: ${note}`), action: { kind: 'claim', label: L('Voir mes remboursements', 'See my claims', 'Meine Spesen ansehen', 'Vedi i miei rimborsi') } });
       return out;
     }
     if (b.action === 'refuse') {
       if (!note) throw new ClaimError(400, 'badRequest', 'Say why it is refused');
       const out: ExpenseClaim = { ...c, status: 'refused', decision: { by, at, action: 'refuse', note } };
       s.putClaim(out);
-      s.notify({ employeeId: c.employeeId, kind: 'travel', title: L('Remboursement refusé', 'Travel claim refused', 'Spesenantrag abgelehnt', 'Rimborso rifiutato'), body: L(`${c.description} : ${note}`, `${c.description}: ${note}`, `${c.description}: ${note}`, `${c.description}: ${note}`), action: { kind: 'claim', label: L('Voir mes remboursements', 'See my claims', 'Meine Spesen ansehen', 'Vedi i miei rimborsi') } });
+      s.notify({ employeeId: c.employeeId, claimId: c.id, kind: 'travel', title: L('Remboursement refusé', 'Travel claim refused', 'Spesenantrag abgelehnt', 'Rimborso rifiutato'), body: L(`${c.description} : ${note}`, `${c.description}: ${note}`, `${c.description}: ${note}`, `${c.description}: ${note}`), action: { kind: 'claim', label: L('Voir mes remboursements', 'See my claims', 'Meine Spesen ansehen', 'Vedi i miei rimborsi') } });
       return out;
     }
     let chf: Chf;
@@ -317,6 +326,7 @@ export function claimOps(s: ClaimStore) {
     const amount = chfText(out.approvedChf!);
     s.notify({
       employeeId: c.employeeId,
+      claimId: c.id,
       kind: 'travel',
       title: L('Remboursement accepté', 'Travel claim approved', 'Spesenantrag genehmigt', 'Rimborso approvato'),
       body: L(`${c.description} : ${amount}, versé avec le salaire de ${payrollMonth}.`, `${c.description}: ${amount}, paid with the ${payrollMonth} salary.`, `${c.description}: ${amount}, ausbezahlt mit dem Lohn ${payrollMonth}.`, `${c.description}: ${amount}, pagato con lo stipendio di ${payrollMonth}.`),
@@ -409,7 +419,7 @@ export function claimOps(s: ClaimStore) {
         ...(trip && b.kind === 'kmAllowance' ? { poolCarWasFree: poolCarWasFree(trip) } : {}),
       });
       const note = typeof b.note === 'string' && b.note.trim() ? b.note.trim().slice(0, 500) : undefined;
-      const id = s.newId('EC-');
+      const id = freshId();
       let claim: ExpenseClaim = {
         id,
         employeeId,
@@ -563,6 +573,7 @@ export function claimOps(s: ClaimStore) {
       const to = t.to.label;
       s.notify({
         employeeId: t.employeeId,
+        tripId: t.id,
         kind: 'travel',
         title: b.action === 'approve' ? L('Déplacement accepté', 'Trip approved', 'Reise genehmigt', 'Trasferta approvata') : L('Déplacement refusé', 'Trip refused', 'Reise abgelehnt', 'Trasferta rifiutata'),
         body:
