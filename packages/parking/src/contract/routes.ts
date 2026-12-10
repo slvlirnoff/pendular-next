@@ -744,7 +744,6 @@ export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   'POST /api/travel/trips/:id/decide': 'F7 claims',
   'GET /api/reports/fleet': 'F8 fleet report',
   'GET /api/exports/scope3-cat6.xlsx': 'F8 fleet report',
-  'POST /api/travel/policy/preview': 'F9 travel policy',
 };
 
 /** Fills `:name` parts of a path. */

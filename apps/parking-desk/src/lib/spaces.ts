@@ -10,7 +10,7 @@ export const FEATURES: SpaceFeature[] = ['accessible', 'ev', 'motorbike', 'wide'
 /** Features whose unused spaces have a rule (wide and covered spaces are ordinary spaces). */
 export const RULED_FEATURES: SpaceFeature[] = ['accessible', 'ev', 'motorbike'];
 export const UNUSED_CHOICES: UnusedGoesTo[] = ['keep', 'daily', 'general'];
-export const PURPOSES: PoolPurpose[] = ['yearly', 'occasional', 'carpool', 'visitor', 'reserve'];
+export const PURPOSES: PoolPurpose[] = ['yearly', 'occasional', 'carpool', 'visitor', 'reserve', 'fleet'];
 /** Purposes a tier may draw from (visitor and reserve spaces are never in a round). */
 export const ROUND_PURPOSES: PoolPurpose[] = ['carpool', 'yearly', 'occasional'];
 

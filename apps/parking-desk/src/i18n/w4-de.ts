@@ -78,7 +78,7 @@ export const DE: Dict = {
   'd.tiers.pools': 'Kontingente, in Reihenfolge', 'd.tiers.ifNot': 'Ohne Zuteilung', 'd.tiers.next': 'Nächste mögliche Stufe', 'd.tiers.wait': 'Warteliste',
   'd.tiers.add': 'Stufe hinzufügen', 'd.tiers.newName': 'Neue Stufe', 'd.tiers.renewal': 'Inhaber behalten ihre Bewilligung, wenn sie ihre Stufe noch erfüllen', 'd.tiers.floor': 'Jede Abteilung erhält mindestens', 'd.tiers.floorPct': 'Minimum pro Abteilung in %',
   'd.pool.yearly': 'Jährlich', 'd.pool.occasional': 'Gelegentlich', 'd.pool.visitor': 'Besuch', 'd.pool.carpool': 'Fahrgemeinschaft', 'd.pool.reducedMobility': 'Eingeschränkte Mobilität', 'd.pool.ev': 'E-Laden',
-  'd.pool.motorbike': 'Motorrad', 'd.pool.bike': 'Velo', 'd.pool.reserve': 'Reserve',
+  'd.pool.motorbike': 'Motorrad', 'd.pool.bike': 'Velo', 'd.pool.reserve': 'Reserve', 'd.pool.fleet': 'Poolfahrzeuge',
 
   'd.rules.all': 'Alle müssen erfüllt sein', 'd.rules.none': 'Keine Regel: alle sind berechtigt.', 'd.rules.passTitle': 'Mitarbeitende, die diese Regel erfüllen', 'd.rules.declared': 'angegeben', 'd.rules.pass': '{n, plural, one {# erfüllt} other {# erfüllen}}',
   'd.rules.remove': 'Entfernen', 'd.rules.add': 'Regel hinzufügen', 'd.rules.addAny': 'Gruppe «eine davon» hinzufügen', 'd.rules.oneOf': 'Eine davon:', 'd.rules.or': 'oder', 'd.rules.addOr': '+ oder…',

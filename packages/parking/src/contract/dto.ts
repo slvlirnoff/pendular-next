@@ -1243,7 +1243,7 @@ export interface CreateRoundBody {
 }
 
 /** One onboarding step, in the order the wizard asks (T16). */
-export type OnboardingStepId = 'company' | 'sites' | 'rules' | 'carParks' | 'slots' | 'offers' | 'tiers' | 'hr' | 'employees';
+export type OnboardingStepId = 'company' | 'sites' | 'rules' | 'carParks' | 'slots' | 'offers' | 'tiers' | 'hr' | 'travel' | 'employees';
 
 /**
  * Something to fix or check before going live. `key` is a desk i18n key (`d.onb.p.<key>`) with

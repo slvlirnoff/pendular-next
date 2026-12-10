@@ -126,8 +126,8 @@ describe('K5 pools and requests', () => {
       }
     }
     const hq = fx.company.pools.filter((p) => p.carParkId === 'lhq-garage');
-    expect(hq.reduce((a, p) => a + p.spaces, 0)).toBe(360);
-    const feature = (f: string) => hq.flatMap((p) => p.features ?? []).filter((x) => x.feature === f).reduce((a, x) => a + x.spaces, 0);
+    expect(hq.reduce((a, p) => a + p.spaces, 0)).toBe(366); // F1: 6 fleet spaces added
+    const feature = (f: string) => hq.filter((p) => p.purpose !== 'fleet').flatMap((p) => p.features ?? []).filter((x) => x.feature === f).reduce((a, x) => a + x.spaces, 0);
     expect(feature('accessible')).toBe(8);
     expect(feature('ev')).toBe(20);
     expect(feature('motorbike')).toBe(10);

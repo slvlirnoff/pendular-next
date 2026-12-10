@@ -63,7 +63,7 @@ function checkCarPark(b: CarParkInput | undefined): CarParkInput {
   return b;
 }
 
-const POOL_CATEGORIES: PoolCategory[] = ['yearly', 'occasional', 'visitor', 'carpool', 'reducedMobility', 'ev', 'motorbike', 'bike', 'reserve'];
+const POOL_CATEGORIES: PoolCategory[] = ['yearly', 'occasional', 'visitor', 'carpool', 'reducedMobility', 'ev', 'motorbike', 'bike', 'reserve', 'fleet'];
 const OFFER_TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 const PROCESSES: ProcessKind[] = ['instant', 'firstCome', 'tieredRound', 'deskReview'];
 

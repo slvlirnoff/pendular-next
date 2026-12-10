@@ -40,9 +40,10 @@ export function legacyFeatureOf(p: SpacePool): SpaceFeature | null {
   return LEGACY_FEATURE[p.category] ?? null;
 }
 
-/** Bike stands and motorbike-only pools never hold a car. */
+/** Bike stands and motorbike-only pools never hold a car; fleet pools (F1) hold pool vehicles only, never given out. */
 function carPool(p: SpacePool): boolean {
   if (p.category === 'bike') return false;
+  if (poolPurposeOf(p) === 'fleet') return false;
   if (legacyFeatureOf(p) === 'motorbike') return false;
   return true;
 }

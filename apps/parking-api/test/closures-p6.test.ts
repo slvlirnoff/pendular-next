@@ -67,9 +67,9 @@ describe('closures with dates (P6)', () => {
     expect(a.status).toBe(200);
     expect(b.body).toEqual(a.body);
     const imp = a.body;
-    // Working days only, capacity 70 less 12.
+    // Working days only, capacity 74 (F1: with 4 fleet spaces) less 12.
     expect(imp.days.map((d: any) => d.date)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18']);
-    expect(imp.days.every((d: any) => d.closed === 12 && d.capacity === 58)).toBe(true);
+    expect(imp.days.every((d: any) => d.closed === 12 && d.capacity === 62)).toBe(true);
     // Every yearly space at Renens is held: the closed ones hit permit holders.
     expect(imp.counts.permits).toBeGreaterThan(0);
     // Every hit day has one fix.

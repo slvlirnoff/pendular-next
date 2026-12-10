@@ -153,7 +153,9 @@ export type PoolCategory =
   | 'ev'
   | 'motorbike'
   | 'bike'
-  | 'reserve';
+  | 'reserve'
+  /** F1: spaces held by pool vehicles (cars and vans of the fleet); always taken, never booked. */
+  | 'fleet';
 
 /**
  * What a pool is for (K0). `category` mixes purpose and kind of space; `purpose` keeps the purpose

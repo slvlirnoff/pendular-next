@@ -17,13 +17,14 @@ const PATH_AREAS: Record<string, DeskArea> = {
   finance: 'finance',
   payroll: 'payroll',
   company: 'config',
+  'travel-policy': 'config',
   onboarding: 'onboarding',
   people: 'people',
   reception: 'reception',
   users: 'users',
 };
 
-const ALL_AREAS: DeskArea[] = ['inbox', 'people', 'rounds', 'occupancy', 'offers', 'setup', 'employees', 'finance', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users'];
+const ALL_AREAS: DeskArea[] = ['inbox', 'people', 'rounds', 'occupancy', 'offers', 'setup', 'employees', 'finance', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet', 'travel'];
 
 export function areaOfPath(path: string): DeskArea {
   return PATH_AREAS[path] ?? (ALL_AREAS.includes(path as DeskArea) ? (path as DeskArea) : 'inbox');

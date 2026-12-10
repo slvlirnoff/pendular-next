@@ -78,7 +78,7 @@ export const IT: Dict = {
   'd.tiers.pools': 'Riserve, in ordine', 'd.tiers.ifNot': 'Se non assegnato', 'd.tiers.next': 'Livello successivo possibile', 'd.tiers.wait': 'Lista d’attesa',
   'd.tiers.add': 'Aggiungi livello', 'd.tiers.newName': 'Nuovo livello', 'd.tiers.renewal': 'I titolari tengono il permesso se soddisfano ancora il loro livello', 'd.tiers.floor': 'Ogni reparto riceve almeno', 'd.tiers.floorPct': 'Minimo per reparto in %',
   'd.pool.yearly': 'Annuale', 'd.pool.occasional': 'Occasionale', 'd.pool.visitor': 'Visitatori', 'd.pool.carpool': 'Car pooling', 'd.pool.reducedMobility': 'Mobilità ridotta', 'd.pool.ev': 'Ricarica elettrica',
-  'd.pool.motorbike': 'Moto', 'd.pool.bike': 'Bici', 'd.pool.reserve': 'Riserva',
+  'd.pool.motorbike': 'Moto', 'd.pool.bike': 'Bici', 'd.pool.reserve': 'Riserva', 'd.pool.fleet': 'Veicoli di servizio',
 
   'd.rules.all': 'Devono valere tutte', 'd.rules.none': 'Nessuna regola: tutti hanno diritto.', 'd.rules.passTitle': 'Collaboratori che soddisfano questa regola', 'd.rules.declared': 'dichiarato', 'd.rules.pass': '{n, plural, one {# soddisfa} other {# soddisfano}}',
   'd.rules.remove': 'Rimuovi', 'd.rules.add': 'Aggiungi regola', 'd.rules.addAny': 'Aggiungi gruppo «una di»', 'd.rules.oneOf': 'Una di queste:', 'd.rules.or': 'o', 'd.rules.addOr': '+ o…',

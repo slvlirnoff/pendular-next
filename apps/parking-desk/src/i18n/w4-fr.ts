@@ -78,7 +78,7 @@ export const FR: Dict = {
   'd.tiers.pools': 'Réserves, dans l’ordre', 'd.tiers.ifNot': 'Si non accordé', 'd.tiers.next': 'Palier suivant possible', 'd.tiers.wait': 'Liste d’attente',
   'd.tiers.add': 'Ajouter un palier', 'd.tiers.newName': 'Nouveau palier', 'd.tiers.renewal': 'Les titulaires gardent leur abonnement s’ils remplissent toujours leur palier', 'd.tiers.floor': 'Chaque département reçoit au moins', 'd.tiers.floorPct': 'Minimum par département en %',
   'd.pool.yearly': 'Annuel', 'd.pool.occasional': 'Occasionnel', 'd.pool.visitor': 'Visiteurs', 'd.pool.carpool': 'Covoiturage', 'd.pool.reducedMobility': 'Mobilité réduite', 'd.pool.ev': 'Recharge électrique',
-  'd.pool.motorbike': 'Moto', 'd.pool.bike': 'Vélo', 'd.pool.reserve': 'Réserve',
+  'd.pool.motorbike': 'Moto', 'd.pool.bike': 'Vélo', 'd.pool.reserve': 'Réserve', 'd.pool.fleet': 'Véhicules de service',
 
   'd.rules.all': 'Toutes doivent être remplies', 'd.rules.none': 'Aucune règle : tout le monde est éligible.', 'd.rules.passTitle': 'Personnes qui passent cette règle', 'd.rules.declared': 'déclaré', 'd.rules.pass': '{n, plural, one {# passe} other {# passent}}',
   'd.rules.remove': 'Retirer', 'd.rules.add': 'Ajouter une règle', 'd.rules.addAny': 'Ajouter un groupe « l’une de »', 'd.rules.oneOf': 'L’une de celles-ci :', 'd.rules.or': 'ou', 'd.rules.addOr': '+ ou…',

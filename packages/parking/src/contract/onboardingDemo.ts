@@ -91,6 +91,7 @@ export function demoOnboardingCalls(fx: Pick<Fixtures, 'company' | 'employees' |
     add('tiers', 'POST /api/rounds', { kind: 'yearly', id: r.id, siteId: site, policyId: r.policy.id, offerId: r.offerId, name: r.name, covers: r.covers, opensAt: r.opensAt, closesAt: r.closesAt, runsAt: r.runsAt, capacity: r.capacity, carParkIds: r.carParkIds });
   }
   add('hr', 'PUT /api/company/config', { hrFields: config.hrFields } as CompanyConfig);
+  if (config.travel) add('travel', 'PUT /api/company/config', { travel: config.travel } as CompanyConfig);
   const siteName = (id: string) => c.sites.find((s) => s.id === id)?.name ?? id;
   add('employees', 'POST /api/employees/upload', { csv: demoStaffCsv(fx.employees.employees, config, siteName) });
   return calls;

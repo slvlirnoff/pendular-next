@@ -125,10 +125,10 @@ group('Demo SA, December ledger and occupancy', () => {
 
   it('shows the Lausanne HQ garage on the demo day without negative free spaces', () => {
     const cells = occupancy('lhq-garage', '2026-12-09', '2026-12-11', ctx);
-    // 8 pools, 3 days, each time segment of the garage's slots (T6: early shift, full day, morning, afternoon) and the day.
+    // 9 pools (F1: with the fleet pool), 3 days, each time segment of the garage's slots (T6: early shift, full day, morning, afternoon) and the day.
     const segs = gridFor(ctx, ['lhq-garage']).segs;
     expect(segs).toEqual(['06:00-07:00', '07:00-13:00', '13:00-14:30', '14:30-19:00']);
-    expect(cells.length).toBe(8 * 3 * (segs.length + 1));
+    expect(cells.length).toBe(9 * 3 * (segs.length + 1));
     for (const full of cells.filter((c) => c.part === 'full')) {
       const parts = cells.filter((c) => c.poolId === full.poolId && c.date === full.date && c.part !== 'full');
       expect(full.free).toBe(Math.min(...parts.map((h) => h.free)));
@@ -137,7 +137,7 @@ group('Demo SA, December ledger and occupancy', () => {
     }
     for (const date of ['2026-12-09', '2026-12-10', '2026-12-11']) {
       const day = cells.filter((c) => c.date === date && c.part === 'full');
-      expect(day.reduce((a, c) => a + c.capacity, 0)).toBe(360);
+      expect(day.reduce((a, c) => a + c.capacity, 0)).toBe(366); // F1: with the 6 fleet spaces
     }
     expect(cells.every((c) => c.free >= 0 && c.granted + c.booked <= c.capacity + 1)).toBe(true);
     const yearlyAm = cells.find((c) => c.poolId === 'lhq-garage-yearly' && c.date === '2026-12-10' && c.part === '07:00-13:00')!;
