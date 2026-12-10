@@ -27,6 +27,7 @@ import { travelRoutes } from './routes/travel.js';
 import { tripRoutes } from './routes/trips.js';
 import { claimRoutes } from './routes/claims.js';
 import { fleetReportRoutes, fleetRoutes } from './routes/fleet.js';
+import { climateRoutes } from './routes/climate.js';
 import { messageRoutes } from './routes/messages.js';
 import { contactRoutes } from './routes/contacts.js';
 import { peopleRoutes } from './routes/people.js';
@@ -78,7 +79,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   const store = opts.store ?? memoryStore();
   const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures), files: opts.files ?? memoryBlobs(), ...(opts.businessTrips ? { businessTrips: opts.businessTrips } : {}), ...(opts.placeSuggest ? { placeSuggest: opts.placeSuggest } : {}) }, db ?? undefined);
   svc.db.commit();
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...claimRoutes, ...tripRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes };
   const app = new Hono();
 
   // One write at a time, so each request's changes reach the store whole and in order.
@@ -228,6 +229,6 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
 
 /** Routes of the contract the API has no handler for (none, a test checks it). */
 export function missingRoutes(): RouteKey[] {
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...claimRoutes, ...tripRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes };
   return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset' && k !== 'POST /api/demo/blank');
 }

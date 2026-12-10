@@ -1,6 +1,6 @@
 /** Small pieces the four report screens share: toggle, hover tip, stacked bar, legend, CSV button. */
 import { useCallback, useState, type ReactNode } from 'react';
-import { useApi } from '@pareto/parking-ui';
+import { href, Tabs, useApi } from '@pareto/parking-ui';
 import type { CallArgs, RouteKey } from '@pareto/parking/contract';
 import { downloadBytes, downloadText, MODE_COLOR, type FoldedPart } from './model.js';
 import { useRt } from './i18n.js';
@@ -187,5 +187,20 @@ export function CardHead({ title, note, children }: { title: ReactNode; note?: R
       {note ? <span className="pd-k">{note}</span> : null}
       {children}
     </div>
+  );
+}
+
+/** G7: Finance and Payroll are two tabs of one screen (each keeps its path). */
+export function FinanceTabs({ value }: { value: 'finance' | 'payroll' }) {
+  const { t } = useRt();
+  return (
+    <Tabs
+      label={t('d.nav.finance')}
+      value={value}
+      items={[
+        { id: 'finance', label: t('r.fin.tabFinance'), href: href('finance') },
+        { id: 'payroll', label: t('d.nav.payroll'), href: href('payroll') },
+      ]}
+    />
   );
 }

@@ -6,6 +6,7 @@ import type { UploadResult } from '@pareto/parking/contract';
 import type { Contact, ParkingRequest } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
+import { readXlsx, values } from '../../../packages/parking/test/report/readXlsx.js';
 
 const fx = loadFixtures();
 const DESK = 'desk-mobility';
@@ -359,7 +360,7 @@ describe('Q4: the viewer role reads the reports only, with no names', () => {
   it('reaches insights, modal split, fleet report and finance; never people, payroll or the staff list', async () => {
     const call = client();
     const V = 'desk-viewer';
-    for (const p of ['/api/finance', '/api/insights/lausanne-hq', '/api/modal-split', '/api/reports/fleet']) {
+    for (const p of ['/api/finance', '/api/insights/lausanne-hq', '/api/modal-split', '/api/reports/fleet', '/api/reports/climate']) {
       const r = await call<any>('GET', p, V);
       expect(r.status, p).toBe(200);
       expect(JSON.stringify(r.body), p).not.toMatch(/E-\d{4}/);
@@ -368,5 +369,19 @@ describe('Q4: the viewer role reads the reports only, with no names', () => {
     expect((await call('PUT', '/api/rounds/round-yearly-2027-lhq/campaign', V, {})).status).toBe(403);
     const me = (await call<any>('GET', '/api/me', V)).body;
     expect(me.access.write).toEqual([]);
+  });
+
+  it('downloads the climate and cat. 6 workbooks with no employee id on the trip lines (the desk keeps them)', async () => {
+    const app = createApp(fx);
+    const text = async (path: string, user: string) => {
+      const res = await app.request(path, { headers: { 'X-Demo-User': user } });
+      expect(res.status, path).toBe(200);
+      const { sheets } = readXlsx(new Uint8Array(await res.arrayBuffer()));
+      return JSON.stringify(sheets.map((x) => values(x)));
+    };
+    for (const p of ['/api/exports/climate.xlsx?year=2026', '/api/exports/scope3-cat6.xlsx?year=2026']) {
+      expect(await text(p, DESK), p).toMatch(/E-\d{4}/);
+      expect(await text(p, 'desk-viewer'), p).not.toMatch(/E-\d{4}/);
+    }
   });
 });

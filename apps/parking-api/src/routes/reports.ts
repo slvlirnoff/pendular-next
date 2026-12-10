@@ -1,8 +1,8 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
 import { plateOn, suspendedOn } from '@pareto/parking';
-import { dayAccessRows, nudgeCorridor } from '@pareto/parking/contract';
+import { dayAccessRows, financeByCostCentre, nudgeCorridor } from '@pareto/parking/contract';
 import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
-import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData } from '@pareto/parking/report';
+import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData, type ReportInput } from '@pareto/parking/report';
 import type { InsightsInput } from '@pareto/parking/insights';
 import type { DayPart, Employee, FinderId, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
 import { activeOn, engine } from '../domain/engine.js';
@@ -13,6 +13,8 @@ import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
 import { notifyEmployee } from '../notify.js';
 import { fmtChf, fullSlot, payrollMonthOf, slotFor, slotWithin, wageLinesOf } from '@pareto/parking';
+import { modulesOf } from '@pareto/parking';
+import { reportStore } from './fleet.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
@@ -81,7 +83,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
 
 const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'travelRefund', 'rentedSpaces'];
 
-function insightsInput(svc: Service): InsightsInput {
+export function insightsInput(svc: Service): InsightsInput {
   return {
     config: svc.config,
     employees: svc.db.all('employees'),
@@ -92,6 +94,7 @@ function insightsInput(svc: Service): InsightsInput {
     offers: svc.db.all('offers'),
     bookings: svc.db.all('bookings'),
     releases: svc.db.all('releases'),
+    requests: svc.db.all('requests'),
     today: svc.today(),
   };
 }
@@ -135,7 +138,6 @@ function financeView(svc: Service, month: string): FinanceView {
   };
   // P6: closure credits show only in a year that has some.
   const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) })).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
-  const ccs = [...new Set(months.flatMap((m) => ledger.get(m)!.map((l) => l.costCentre)))].sort();
   const holdersAt = (d: string) => {
     const g = svc.db.all('grants').filter((x) => activeOn(x, d));
     const offerType = (id: string) => svc.db.get('offers', id)?.type;
@@ -156,7 +158,8 @@ function financeView(svc: Service, month: string): FinanceView {
     month,
     lines,
     net: { month: round2(lines.reduce((a, l) => a + l.month, 0)), yearToDate: round2(lines.reduce((a, l) => a + l.yearToDate, 0)) },
-    byCostCentre: ccs.map((cc) => ({ costCentre: cc, month: sum([month], (l) => l.costCentre === cc), yearToDate: sum(upTo, (l) => l.costCentre === cc) })),
+    // G7: parking net, pool vehicles and travel claims per cost centre.
+    ...financeByCostCentre(ledger, month, modulesOf(svc.config).fleet ? reportStore(svc) : null),
     byMonth: months.map((m) => ({ month: m, revenue: sum([m], (l) => l.chf > 0), cost: sum([m], (l) => l.chf < 0) })),
     holders: Object.keys(now).map((kind) => ({ kind, count: now[kind]!, changeYear: now[kind]! - (start[kind] ?? 0) })),
   };
@@ -355,17 +358,10 @@ export const reportRoutes: Handlers = {
     const year = yearParam(query, Number(svc.today().slice(0, 4)));
     return scope3Workbook(reportData(svc, year, query.get('siteId') ?? undefined, false), { generatedAt: svc.now });
   },
-  'GET /api/exports/report.pdf': async ({ svc, who, query }) => {
-    svc.deskRead(who);
-    const year = yearParam(query, Number(svc.today().slice(0, 4)));
-    // Node only (pdfkit, fonts on disk): imported here so the app graph stays free of Node APIs.
-    const { renderReportPdf } = await import('@pareto/parking/report/pdf');
-    return (await renderReportPdf(reportData(svc, year, query.get('siteId') ?? undefined, true))).bytes;
-  },
 };
 
 /** The report's figures: insights plus, for the PDF, the parking year from the engine. */
-export function reportData(svc: Service, year: number, siteId: string | undefined, withParking: boolean): ReportData {
+export function reportData(svc: Service, year: number, siteId: string | undefined, withParking: boolean, extra: Pick<ReportInput, 'climate' | 'costCentres'> = {}): ReportData {
   if (siteId) svc.site(siteId);
   return buildReportData({
     insights: insightsInput(svc),
@@ -377,6 +373,7 @@ export function reportData(svc: Service, year: number, siteId: string | undefine
     today: svc.today(),
     parking: withParking ? parkingStats(svc, year, siteId) : null,
     ...(siteId ? { siteId } : {}),
+    ...extra,
   });
 }
 
