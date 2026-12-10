@@ -372,14 +372,17 @@ export function seedFileOf(fx: Fixtures): Fixtures['seed'] {
 }
 
 /**
- * T8 demo story: Ines (E-0001, permit for bad PT) asks to move to central Lausanne from 1 January.
- * Approving it puts her home 0.4 km from the HQ: her permit no longer passes its rules and goes to
- * the desk with a note, nothing is withdrawn on its own.
+ * T8 demo story: Ines (E-0001, permit for bad PT) asks to move to central Lausanne on Monday 14 Dec.
+ * The desk approves; the move takes effect on that date (move the demo clock to it). Her home is then
+ * 0.4 km from the HQ: her permit no longer passes its rules and goes to the desk with a note,
+ * nothing is withdrawn on its own.
  */
 function seedAddressChanges(employees: Employee[], requests: ParkingRequest[], grants: Grant[], today: IsoDate): AddressChangeRequest[] {
   const ines = employees.find((e) => e.persona === 'badPt') ?? employees.find((e) => e.id === 'E-0001');
   if (!ines) return [];
-  const year = Number(today.slice(0, 4));
+  // The Monday after the demo's today (Wed 9 Dec -> Mon 14 Dec).
+  let monday = addDays(today, 1);
+  while (new Date(`${monday}T12:00:00Z`).getUTCDay() !== 1) monday = addDays(monday, 1);
   return [
     {
       id: 'AC-0001',
@@ -387,7 +390,7 @@ function seedAddressChanges(employees: Employee[], requests: ParkingRequest[], g
       createdAt: at(addDays(today, -1), '18:42'),
       current: clone(ines.home),
       requested: { address: 'Rue de Bourg 27', postcode: '1003', town: 'Lausanne', location: { lat: 46.52038, lon: 6.63472 }, quality: 'exact', geocoder: 'swisstopo' },
-      effectiveOn: `${year + 1}-01-01`,
+      effectiveOn: monday,
       status: 'pending',
       affects: affectedOf(requests.filter((r) => r.employeeId === ines.id), grants.filter((g) => g.employeeId === ines.id), today),
     },

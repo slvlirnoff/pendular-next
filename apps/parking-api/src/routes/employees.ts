@@ -6,7 +6,7 @@
  */
 import { addressDecisionNews, contactOf, welcomeNews } from '@pareto/parking/contract';
 import { notifyEmployee } from '../notify.js';
-import { moveHome } from '../domain/address.js';
+import { approveMove, moveHome } from '../domain/address.js';
 import { affectedOf, checkAddressBody, type AddressText, type EmployeeDetail, type EmployeeRow, type LeaveResult, type UploadColumn, type UploadPerson, type UploadResult } from '@pareto/parking/contract';
 import type { AddressChangeRequest, Employee, GeocodeQuality, HomeAddress, HrFieldKey, HrFieldMapping, LatLon, Segment, Weekday } from '@pareto/parking/types';
 import { type Service, HttpError, badRequest, notFound } from '../service.js';
@@ -441,9 +441,8 @@ export const employeeRoutes: Handlers = {
     }
     const text = addressTextOf(body?.address);
     const home: HomeAddress = { ...a.requested, ...(text ?? {}), ...(loc ? { location: { lat: loc.lat, lon: loc.lon }, quality: 'exact' as const, geocoder: 'desk' as const } : {}) };
-    const moved = await moveHome(svc, svc.employee(a.employeeId), home, by);
-    const out: AddressChangeRequest = { ...decided, affects: moved.affects };
-    svc.db.put('addressChanges', out);
+    // On the move date (Cyprien, 10 Dec): now when it has come, else when the clock reaches it.
+    const out = await approveMove(svc, decided, home, by);
     notifyEmployee(svc, addressDecisionNews(a.employeeId, true, line(home), a.effectiveOn, undefined, svc.today()));
     return out;
   },
