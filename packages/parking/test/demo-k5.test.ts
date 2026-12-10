@@ -110,7 +110,7 @@ describe("K5 Sofia's crew", () => {
 
   it('nobody in the crew asks for or holds a 2027 permit of their own', () => {
     for (const id of [SOFIA, ...crew.passengers.map((p) => p.employeeId)]) {
-      expect(fx.seed.requests.filter((r) => r.employeeId === id && r.offerId === 'yearly-permit' && r.period?.from === '2027-01-01'), id).toEqual([]);
+      expect(fx.seed.requests.filter((r) => r.employeeId === id && r.offerId === 'yearly-permit-lhq' && r.period?.from === '2027-01-01'), id).toEqual([]);
       expect(fx.seed.grants.filter((g) => g.employeeId === id && g.from >= '2027-01-01' && g.offerId !== 'pt-subsidy'), id).toEqual([]);
     }
   });

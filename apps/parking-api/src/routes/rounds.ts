@@ -16,6 +16,7 @@ export const roundRoutes: Handlers = {
   'GET /api/rounds': ({ svc, who, query }) => {
     svc.deskRead(who);
     const kind = query.get('kind');
+    const carParks = svc.db.all('carParks');
     return svc.db
       .all('rounds')
       .filter((r) => !kind || r.kind === kind)
@@ -24,6 +25,7 @@ export const roundRoutes: Handlers = {
         id: r.id,
         kind: r.kind,
         name: r.name,
+        ...(engine.roundSite(r, carParks) ? { siteId: engine.roundSite(r, carParks)! } : {}),
         status: r.status,
         runsAt: r.runsAt,
         covers: r.covers,

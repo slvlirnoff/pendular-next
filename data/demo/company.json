@@ -771,7 +771,71 @@
   "offers": [
     {
       "siteIds": [
-        "lausanne-hq",
+        "lausanne-hq"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [
+        "hasPlate",
+        "dependants",
+        "reducedMobility"
+      ],
+      "id": "yearly-permit-lhq",
+      "type": "yearlyPermit",
+      "name": {
+        "fr": "Abonnement de parking annuel, Lausanne HQ",
+        "en": "Yearly parking permit, Lausanne HQ",
+        "de": "Jahresparkbewilligung, Lausanne HQ",
+        "it": "Permesso di parcheggio annuale, Lausanne HQ"
+      },
+      "description": {
+        "fr": "Une place au garage de Lausanne HQ pour 2027. Ouvert à tous hors de la zone d'exclusion (domicile à 30 min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour libéré.",
+        "en": "A space in the Lausanne HQ garage for 2027. Open to everyone outside the exclusion zone (homes within a 30 min walk). People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day released."
+      },
+      "carParkIds": [
+        "lhq-garage"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "any": [
+              {
+                "field": "outsideExclusionZone",
+                "op": "isTrue"
+              },
+              {
+                "field": "reducedMobility",
+                "op": "isTrue"
+              }
+            ]
+          },
+          {
+            "field": "contractPct",
+            "op": "gte",
+            "value": 40
+          },
+          {
+            "field": "companyCar",
+            "op": "isFalse"
+          }
+        ]
+      },
+      "exclusivityGroupId": "main-commute-benefit",
+      "price": {
+        "unit": "month",
+        "chf": 110
+      },
+      "process": "tieredRound",
+      "calendar": {
+        "period": "calendarYear",
+        "opensOn": "2026-10-01",
+        "closesOn": "2026-10-31",
+        "runsOn": "2026-11-15"
+      },
+      "roundPolicyId": "policy-yearly-2027"
+    },
+    {
+      "siteIds": [
         "renens"
       ],
       "active": true,
@@ -781,20 +845,19 @@
         "dependants",
         "reducedMobility"
       ],
-      "id": "yearly-permit",
+      "id": "yearly-permit-renens",
       "type": "yearlyPermit",
       "name": {
-        "fr": "Abonnement de parking annuel",
-        "en": "Yearly parking permit",
-        "de": "Jahresparkbewilligung",
-        "it": "Permesso di parcheggio annuale"
+        "fr": "Abonnement de parking annuel, Renens",
+        "en": "Yearly parking permit, Renens",
+        "de": "Jahresparkbewilligung, Renens",
+        "it": "Permesso di parcheggio annuale, Renens"
       },
       "description": {
-        "fr": "Une place au garage de l'entreprise pour 2027. Ouvert à tous hors de la zone d'exclusion (domicile à 30 min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour libéré.",
-        "en": "A space in the company garage for 2027. Open to everyone outside the exclusion zone (homes within a 30 min walk). People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day released."
+        "fr": "Une place à Renens pour 2027 : parking de surface (CHF 80) ou P+Rail de la gare (CHF 95). Ouvert à tous hors de la zone d'exclusion (domicile à 30 min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour libéré.",
+        "en": "A space at Renens for 2027: the surface lot (CHF 80) or the station's P+Rail (CHF 95). Open to everyone outside the exclusion zone (homes within a 30 min walk). People who need a space come first (reduced mobility, shifts before the first train, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day released."
       },
       "carParkIds": [
-        "lhq-garage",
         "renens-lot",
         "prail-renens"
       ],
@@ -826,9 +889,8 @@
       "exclusivityGroupId": "main-commute-benefit",
       "price": {
         "unit": "month",
-        "chf": 110,
+        "chf": 80,
         "byCarPark": {
-          "lhq-garage": 110,
           "renens-lot": 80,
           "prail-renens": 95
         }
@@ -840,7 +902,7 @@
         "closesOn": "2026-10-31",
         "runsOn": "2026-11-15"
       },
-      "roundPolicyId": "policy-yearly-2027"
+      "roundPolicyId": "policy-yearly-2027-renens"
     },
     {
       "siteIds": [
@@ -932,8 +994,7 @@
     },
     {
       "siteIds": [
-        "lausanne-hq",
-        "renens"
+        "lausanne-hq"
       ],
       "active": true,
       "documents": [],
@@ -1243,7 +1304,8 @@
       },
       "rule": "oneOf",
       "offerIds": [
-        "yearly-permit",
+        "yearly-permit-lhq",
+        "yearly-permit-renens",
         "carpool",
         "pt-subsidy",
         "mobility-budget"
@@ -1579,6 +1641,216 @@
       "renewalTier": false,
       "departmentFloorPct": null,
       "lotterySeed": 15
+    },
+    {
+      "id": "policy-yearly-2027-renens",
+      "name": {
+        "fr": "Paliers 2027, Renens",
+        "en": "Tiers 2027, Renens"
+      },
+      "tiers": [
+        {
+          "id": "t1-reduced",
+          "name": {
+            "fr": "Mobilité réduite",
+            "en": "Reduced mobility"
+          },
+          "who": {
+            "field": "reducedMobility",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [
+            "renens-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "t2-shift",
+          "name": {
+            "fr": "Horaire avant le premier TP utile",
+            "en": "Shift before first useful PT"
+          },
+          "who": {
+            "field": "shiftGapMin",
+            "op": "gt",
+            "value": 0
+          },
+          "rankedBy": [
+            {
+              "field": "shiftGapMin",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "renens-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "t3-carpool",
+          "name": {
+            "fr": "Équipages de covoiturage",
+            "en": "Carpool crews"
+          },
+          "who": {
+            "field": "carpoolConfirmed",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "ptCarRatio",
+              "dir": "desc"
+            }
+          ],
+          "cap": {
+            "crews": 5
+          },
+          "poolIds": [
+            "renens-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t4-no-pt",
+          "name": {
+            "fr": "Pas de vraie alternative TP",
+            "en": "No real PT alternative"
+          },
+          "who": {
+            "any": [
+              {
+                "field": "ptCarRatio",
+                "op": "gte",
+                "value": 2
+              },
+              {
+                "field": "ptMin",
+                "op": "gt",
+                "value": 60
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptCarRatio",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "renens-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "t5-dependants",
+          "name": {
+            "fr": "TP faibles avec enfants",
+            "en": "Weak PT with dependants"
+          },
+          "who": {
+            "all": [
+              {
+                "field": "ptCarRatio",
+                "op": "between",
+                "value": [
+                  1.5,
+                  2
+                ]
+              },
+              {
+                "field": "dependants",
+                "op": "gt",
+                "value": 0
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptMin",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "renens-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "t6-open",
+          "name": {
+            "fr": "Autres employés",
+            "en": "Other employees",
+            "de": "Übrige Mitarbeitende",
+            "it": "Altri dipendenti"
+          },
+          "who": {
+            "all": []
+          },
+          "rankedBy": [
+            {
+              "field": "score",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "score": {
+            "parts": [
+              {
+                "field": "ptCarRatio",
+                "weight": 50,
+                "full": 2,
+                "dir": "desc"
+              },
+              {
+                "field": "ptMin",
+                "weight": 30,
+                "full": 60,
+                "dir": "desc"
+              },
+              {
+                "field": "ptChanges",
+                "weight": 20,
+                "full": 2,
+                "dir": "desc"
+              }
+            ]
+          },
+          "poolIds": [
+            "renens-lot-yearly"
+          ],
+          "ifNotGranted": "waitlist"
+        }
+      ],
+      "waitlistRankedBy": [
+        {
+          "field": "ptCarRatio",
+          "dir": "desc"
+        }
+      ],
+      "renewalTier": false,
+      "departmentFloorPct": null,
+      "lotterySeed": 2127
     }
   ],
   "savedRules": [],

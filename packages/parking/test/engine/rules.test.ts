@@ -36,8 +36,8 @@ group('fieldValue', () => {
   it('counts a disability card checked on an earlier request, even when the new form leaves the box unticked', () => {
     const p = { id: 'S', declared: { reducedMobility: true } };
     const card = { id: 'P', kind: 'disabilityCard' as const, fileName: 'carte.jpg', uploadedAt: '2026-10-01T09:00:00+01:00', checkedAt: '2026-11-05T09:30:00+01:00', checkedBy: 'desk-mobility', ok: true };
-    const earlier = { ...request('S', 'yearly-permit', { id: 'R1' }), proofs: [card] };
-    const now = { ...request('S', 'yearly-permit', { id: 'R2' }), declared: { reducedMobility: false } };
+    const earlier = { ...request('S', 'yearly-permit-lhq', { id: 'R1' }), proofs: [card] };
+    const now = { ...request('S', 'yearly-permit-lhq', { id: 'R2' }), declared: { reducedMobility: false } };
     const s = subjectFor({ employee: employee(p), commute: commute(p), grants: [], config: CONFIG, request: now, requests: [earlier, now] });
     expect(fieldValue('reducedMobility', s)).toBe(true);
     // Without the earlier card the unticked box counts as not declared.

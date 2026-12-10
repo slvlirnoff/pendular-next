@@ -48,7 +48,7 @@ describe('offers: windows and switches (T4)', () => {
   it('says the yearly window is closed and the monthly one opens on the 15th (the screen keeps Ask off until then)', async () => {
     const call = client();
     const offers = (await call<MyOffer[]>('GET', '/api/me/offers', 'E-0010')).body;
-    expect(offers.find((o) => o.offer.id === 'yearly-permit')!.window).toMatchObject({ open: false, closesOn: '2026-10-31', whenClosed: 'waitlistEnd' });
+    expect(offers.find((o) => o.offer.id === 'yearly-permit-lhq')!.window).toMatchObject({ open: false, closesOn: '2026-10-31', whenClosed: 'waitlistEnd' });
     expect(offers.find((o) => o.offer.id === 'monthly-permit')!.window).toEqual({ open: false, opensOn: '2026-12-15' });
   });
 
@@ -56,7 +56,7 @@ describe('offers: windows and switches (T4)', () => {
     const call = client();
     const pt = (await call<MyOffer[]>('GET', '/api/me/offers', 'E-0002')).body.find((o) => o.offer.id === 'pt-subsidy')!;
     const permit = pt.givesUp.find((g) => g.grantId)!;
-    expect(permit.offerName?.en).toBe('Yearly parking permit');
+    expect(permit.offerName?.en).toBe('Yearly parking permit, Lausanne HQ');
     expect(pt.earliestStart).toBe('2026-12-10');
     expect(permit.endsOn).toBe('2026-12-09');
 
@@ -67,13 +67,13 @@ describe('offers: windows and switches (T4)', () => {
     expect((await call('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', period: { from: '2026-12-09', to: '2027-12-31' }, acknowledgedGivesUp: true })).status).toBe(400);
 
     const ok = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', period, acknowledgedGivesUp: true });
-    expect(ok.body).toMatchObject({ status: 'granted', acknowledgedGivesUp: true, switchFrom: { offerId: 'yearly-permit', endsOn: '2026-12-13' } });
+    expect(ok.body).toMatchObject({ status: 'granted', acknowledgedGivesUp: true, switchFrom: { offerId: 'yearly-permit-lhq', endsOn: '2026-12-13' } });
     const grants = (await call<Grant[]>('GET', '/api/me/grants', 'E-0002')).body;
     expect(grants.find((g) => g.id === permit.grantId)!.endedOn).toBe('2026-12-13');
     expect(grants.find((g) => g.offerId === 'pt-subsidy')!.from).toBe('2026-12-14');
     // Her 2027 permit request is withdrawn and says by what.
     const reqs = (await call<MyRequest[]>('GET', '/api/me/requests', 'E-0002')).body;
-    const old = reqs.find((x) => x.request.offerId === 'yearly-permit' && x.request.roundId === 'round-yearly-2027-lhq')!.request;
+    const old = reqs.find((x) => x.request.offerId === 'yearly-permit-lhq' && x.request.roundId === 'round-yearly-2027-lhq')!.request;
     expect(old.status).toBe('cancelled');
     expect(old.history.at(-1)!.text).toBe(`Replaced by ${ok.body.id}`);
   });
@@ -90,7 +90,7 @@ describe('offers: windows and switches (T4)', () => {
 
   it('marks a request made after the round as late: end of the waitlist, no appeal', async () => {
     const call = client();
-    const r = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0032', { offerId: 'yearly-permit', declared: { reducedMobility: false } });
+    const r = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0032', { offerId: 'yearly-permit-lhq', declared: { reducedMobility: false } });
     expect(r.body.late).toBe(true);
     if (r.body.status === 'waitlisted') expect((await call('POST', `/api/me/requests/${r.body.id}/appeal`, 'E-0032', { text: 'Please reconsider my case.' })).status).toBe(409);
   });

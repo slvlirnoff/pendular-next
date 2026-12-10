@@ -34,7 +34,7 @@ function mockApi(): Call {
   };
 }
 
-const inesPermit = seedFileOf(fx).requests.find((r) => r.employeeId === INES && r.status === 'granted' && r.offerId === 'yearly-permit')!;
+const inesPermit = seedFileOf(fx).requests.find((r) => r.employeeId === INES && r.status === 'granted' && r.offerId === 'yearly-permit-lhq')!;
 
 describe.each([
   ['parking API', realApi],

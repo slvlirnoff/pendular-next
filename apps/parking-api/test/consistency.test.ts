@@ -11,7 +11,7 @@ import { buildSeed } from '../src/seed.js';
 
 const fx = loadFixtures();
 const DESK = 'desk-mobility';
-const MAIN = ['yearly-permit', 'carpool', 'pt-subsidy', 'mobility-budget'];
+const MAIN = ['yearly-permit-lhq', 'carpool', 'pt-subsidy', 'mobility-budget'];
 const LIVE: ParkingRequest['status'][] = ['submitted', 'needsCheck', 'waitlisted'];
 const weekend = (d: string) => [0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay());
 const end = (g: Grant) => (g.endedOn ? g.endedOn : g.to);
@@ -120,14 +120,14 @@ describe('A1-01: the offer card and the submit read the same rules', () => {
     const sara = C.requests.find((r) => r.employeeId === 'E-0009' && r.roundId === 'round-yearly-2027-lhq')!;
     expect(sara.proofs.some((p) => p.kind === 'disabilityCard' && p.ok)).toBe(true);
     const offers = await call<{ offer: { id: string }; status: string }[]>('GET', '/api/me/offers', 'E-0009');
-    expect(offers.body.find((o) => o.offer.id === 'yearly-permit')!.status).toBe('requested');
+    expect(offers.body.find((o) => o.offer.id === 'yearly-permit-lhq')!.status).toBe('requested');
     // A colleague asks by mistake for another car park: same rules, same outcome as the card.
     const card = (await call<{ offer: { id: string }; status: string }[]>('GET', '/api/me/offers', 'E-0009')).body.find((o) => o.offer.id === 'monthly-permit')!;
     const sent = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0009', { offerId: 'monthly-permit', carParkId: 'lhq-garage', plate: 'VD 500 511', declared: {} });
     expect(card.status === 'notEligible').toBe(sent.body.status === 'refused');
     // Cancel her 2027 request and ask again with the box unticked: still eligible (not refused).
     await call('POST', `/api/me/requests/${sara.id}/cancel`, 'E-0009');
-    const again = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0009', { offerId: 'yearly-permit', carParkId: 'lhq-garage', plate: 'VD 500 511', declared: { reducedMobility: false } });
+    const again = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0009', { offerId: 'yearly-permit-lhq', carParkId: 'lhq-garage', plate: 'VD 500 511', declared: { reducedMobility: false } });
     expect(again.status).toBe(200);
     expect(again.body.status).not.toBe('refused');
   });
@@ -163,7 +163,7 @@ describe('A3-01: decisions before appeals', () => {
 
   it('Camille holds no permit and appeals her waitlist place with her recorded first PT arrival', () => {
     const camille = C.requests.find((r) => r.employeeId === 'E-0004' && r.appeal)!;
-    expect(C.grants.some((g) => g.employeeId === 'E-0004' && g.offerId === 'yearly-permit' && g.from <= today && end(g) >= today)).toBe(false);
+    expect(C.grants.some((g) => g.employeeId === 'E-0004' && g.offerId === 'yearly-permit-lhq' && g.from <= today && end(g) >= today)).toBe(false);
     const first = C.commutes.find((c) => c.employeeId === 'E-0004')!.firstPtArrival!;
     expect(camille.appeal!.text).toContain(first);
   });
@@ -195,7 +195,7 @@ describe('A5, B2-03: the inbox stories are possible', () => {
     const r = C.requests.find((x) => x.inbox.includes('addressFailed'))!;
     const e = C.employees.find((x) => x.id === r.employeeId)!;
     expect(['failed', 'locality']).toContain(e.home.quality);
-    expect(C.requests.filter((x) => x.employeeId === e.id && x.offerId === 'yearly-permit' && LIVE.includes(x.status))).toHaveLength(1);
+    expect(C.requests.filter((x) => x.employeeId === e.id && x.offerId === 'yearly-permit-lhq' && LIVE.includes(x.status))).toHaveLength(1);
   });
 
   it('Daniel is over his quota: 7 days used, the 8th in the round, two more wait for the desk', async () => {
@@ -258,7 +258,7 @@ describe('endedOn: the last day a grant runs, the same in the engine and the API
     const before = { d11: await held('2026-12-11'), d14: await held('2026-12-14') };
     const sub = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', period: { from: '2026-12-14', to: '2026-12-31' }, acknowledgedGivesUp: true });
     expect(sub.body.status).toBe('granted');
-    const permit = (await call<Grant[]>('GET', '/api/me/grants', 'E-0002')).body.find((g) => g.offerId === 'yearly-permit' && g.from === '2026-01-01')!;
+    const permit = (await call<Grant[]>('GET', '/api/me/grants', 'E-0002')).body.find((g) => g.offerId === 'yearly-permit-lhq' && g.from === '2026-01-01')!;
     expect(permit.endedOn).toBe('2026-12-13');
     const gate = async (d: string) => (await call<string>('GET', `/api/exports/access.csv?carParkId=lhq-garage&date=${d}`)).body.includes('E-0002');
     expect(await gate('2026-12-11')).toBe(true);
@@ -270,7 +270,7 @@ describe('endedOn: the last day a grant runs, the same in the engine and the API
 
   it('a permit given back today is not held today, and one not started yet never runs', async () => {
     const call = client();
-    const lea = C.requests.find((r) => r.employeeId === 'E-0002' && r.offerId === 'yearly-permit' && r.status === 'granted')!;
+    const lea = C.requests.find((r) => r.employeeId === 'E-0002' && r.offerId === 'yearly-permit-lhq' && r.status === 'granted')!;
     await call('POST', `/api/me/requests/${lea.id}/cancel`, 'E-0002');
     const g = (await call<Grant[]>('GET', '/api/me/grants', 'E-0002')).body.find((x) => x.requestId === lea.id)!;
     expect(g.endedOn).toBe('2026-12-08');

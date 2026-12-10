@@ -13,9 +13,9 @@ const offers = fx.company.offers as Offer[];
 const offer = (id: string) => offers.find((o) => o.id === id)!;
 const name = { fr: 'x', en: 'x' };
 
-const req = (p: Partial<ParkingRequest>): ParkingRequest => ({ id: 'R-1', employeeId: 'E-1', offerId: 'yearly-permit', status: 'submitted', createdAt: '2026-11-01T09:00:00+01:00', declared: {}, proofs: [], inbox: [], history: [], ...p });
+const req = (p: Partial<ParkingRequest>): ParkingRequest => ({ id: 'R-1', employeeId: 'E-1', offerId: 'yearly-permit-lhq', status: 'submitted', createdAt: '2026-11-01T09:00:00+01:00', declared: {}, proofs: [], inbox: [], history: [], ...p });
 const mine = (q: ParkingRequest): MyRequest => ({ request: q, offer: { id: q.offerId, name }, nextBest: [] });
-const ctx = (o = 'yearly-permit', others: Record<string, typeof name> = {}) => ({ today: '2026-12-09', offer: offer(o), offerOfRequest: (id: string) => others[id] });
+const ctx = (o = 'yearly-permit-lhq', others: Record<string, typeof name> = {}) => ({ today: '2026-12-09', offer: offer(o), offerOfRequest: (id: string) => others[id] });
 
 describe('one current sentence per request', () => {
   it('replaces the waiting text with the decision and shows the desk reason (A1-09)', () => {
@@ -79,7 +79,7 @@ describe('one current sentence per request', () => {
 
   it('offers Appeal only where the offer has one; a quota or carpool refusal asks again (R3, A5-02, A7-04)', () => {
     const refused = (offerId: string, p: Partial<ParkingRequest> = {}) => req({ offerId, status: 'refused', decision: { at: 'x', by: 'desk-mobility', outcome: 'refused', sentence: name }, ...p });
-    expect(requestStatus(mine(refused('yearly-permit')), ctx()).canAppeal).toBe(true);
+    expect(requestStatus(mine(refused('yearly-permit-lhq')), ctx()).canAppeal).toBe(true);
     expect(requestStatus(mine(refused('bike-subsidy')), ctx('bike-subsidy')).canAppeal).toBe(true);
     const quota = requestStatus(mine(refused('occasional', { dates: [] })), ctx('occasional'));
     expect(quota).toMatchObject({ canAppeal: false, askAgain: 'book' });
@@ -107,7 +107,7 @@ describe('one current sentence per request', () => {
 
   it('a cancelled request says why, not its old rank (A8-03, A11-03)', () => {
     const q = req({ status: 'cancelled', placement: { employeeId: 'E-1', requestId: 'R-1', tierId: null, rank: 129, key: '–', granted: false, sentence: name }, history: [{ at: '2026-12-09T10:00:00+01:00', by: 'E-1', kind: 'cancelled', status: 'cancelled', text: 'Replaced by R-9' }] });
-    expect(requestStatus(mine(q), ctx('yearly-permit', { 'R-9': { fr: 'Subvention TP', en: 'PT subsidy' } })).main).toEqual({ key: 'm.rq.replacedBy', dates: ['2026-12-09'], names: { offer: { fr: 'Subvention TP', en: 'PT subsidy' } } });
+    expect(requestStatus(mine(q), ctx('yearly-permit-lhq', { 'R-9': { fr: 'Subvention TP', en: 'PT subsidy' } })).main).toEqual({ key: 'm.rq.replacedBy', dates: ['2026-12-09'], names: { offer: { fr: 'Subvention TP', en: 'PT subsidy' } } });
     expect(requestStatus(mine({ ...q, history: [{ at: '2026-12-09T10:00:00+01:00', by: 'E-1', kind: 'cancelled' }] }), ctx()).main).toMatchObject({ key: 'm.rq.cancelledByYou' });
   });
 
@@ -156,10 +156,10 @@ describe('Home and Book say pending days', () => {
 });
 
 describe('offers: switch date, window, tick', () => {
-  const pt: MyOffer = { offer: offer('pt-subsidy'), status: 'eligible', reasons: [], givesUp: [{ offerId: 'yearly-permit', sentence: name, grantId: 'G-2', offerName: { fr: 'Macaron annuel', en: 'Yearly parking permit' }, endsOn: '2026-12-09' }], earliestStart: '2026-12-10' };
+  const pt: MyOffer = { offer: offer('pt-subsidy'), status: 'eligible', reasons: [], givesUp: [{ offerId: 'yearly-permit-lhq', sentence: name, grantId: 'G-2', offerName: { fr: 'Macaron annuel', en: 'Yearly parking permit' }, endsOn: '2026-12-09' }], earliestStart: '2026-12-10' };
   it('the permit ends the day before the start picked, and not at all once it is over (A8-02)', () => {
     expect(canPickStart(pt.offer)).toBe(true);
-    expect(givesUpFrom(pt, [{ id: 'G-2', to: '2026-12-31' }], '2026-12-14')).toEqual([expect.objectContaining({ offerId: 'yearly-permit', endsOn: '2026-12-13' })]);
+    expect(givesUpFrom(pt, [{ id: 'G-2', to: '2026-12-31' }], '2026-12-14')).toEqual([expect.objectContaining({ offerId: 'yearly-permit-lhq', endsOn: '2026-12-13' })]);
     expect(givesUpFrom(pt, [{ id: 'G-2', to: '2026-12-31' }], '2027-01-01')).toEqual([]);
     expect(periodFrom('2026-12-14')).toEqual({ from: '2026-12-14', to: '2027-12-31' });
     const f = { ...emptyForm(pt.offer, '2026-12-09'), start: '2026-12-14', proofs: [{ kind: 'ptReceipt' as const, fileName: 'a.pdf' }] };
@@ -169,7 +169,7 @@ describe('offers: switch date, window, tick', () => {
   });
 
   it('works out the window when the API does not send it (mock mode) (A1-01, A11-02)', () => {
-    const y: MyOffer = { offer: offer('yearly-permit'), status: 'eligible', reasons: [], givesUp: [] };
+    const y: MyOffer = { offer: offer('yearly-permit-lhq'), status: 'eligible', reasons: [], givesUp: [] };
     expect(windowOf(y, '2026-12-09')).toMatchObject({ open: false, whenClosed: 'waitlistEnd' });
     expect(windowOf({ ...y, offer: offer('monthly-permit') }, '2026-12-09')).toEqual({ open: false, opensOn: '2026-12-15' });
     expect(windowOf({ ...y, offer: offer('monthly-permit') }, '2026-12-16')).toEqual({ open: true, opensOn: '2026-12-15' });
@@ -182,14 +182,14 @@ describe('mock mode refuses what the API refuses (T4)', () => {
     const api = createFixtureApi(loadFixtures());
     const call = async (method: string, url: string, user: string, body?: unknown) => api.handle({ method, url, headers: { 'X-Demo-User': user }, ...(body ? { body } : {}) });
     const offersL = (await call('GET', '/api/me/offers', 'E-0002')).body as MyOffer[];
-    expect(offersL.find((o) => o.offer.id === 'yearly-permit')!.window).toMatchObject({ open: false, whenClosed: 'waitlistEnd' });
+    expect(offersL.find((o) => o.offer.id === 'yearly-permit-lhq')!.window).toMatchObject({ open: false, whenClosed: 'waitlistEnd' });
     const noTick = await call('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', period: { from: '2026-12-14', to: '2027-12-31' } });
     expect(noTick).toMatchObject({ status: 409, body: { error: 'acknowledge' } });
     const ok = await call('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', period: { from: '2026-12-14', to: '2027-12-31' }, acknowledgedGivesUp: true });
     expect((ok.body as ParkingRequest).switchFrom?.endsOn).toBe('2026-12-13');
     const twice = await call('POST', '/api/me/requests', 'E-0002', { offerId: 'pt-subsidy', period: { from: '2026-12-15', to: '2027-12-31' }, acknowledgedGivesUp: true });
     expect(twice).toMatchObject({ status: 409, body: { error: 'alreadyHeld' } });
-    const late = (await call('POST', '/api/me/requests', 'E-0032', { offerId: 'yearly-permit' })).body as ParkingRequest;
+    const late = (await call('POST', '/api/me/requests', 'E-0032', { offerId: 'yearly-permit-lhq' })).body as ParkingRequest;
     expect(late.late).toBe(true);
     expect(await call('POST', `/api/me/requests/${late.id}/appeal`, 'E-0032', { text: 'Please reconsider.' })).toMatchObject({ status: 409, body: { error: 'notAppealable' } });
   });

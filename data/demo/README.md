@@ -8,7 +8,7 @@ optional `notes`. Fields added later are optional.
 
 | File | Type | What |
 |---|---|---|
-| `company.json` | `CompanyFile` | Demo SA: company and settings, 2 sites, car parks, pools, the 9 offers, exclusivity group, tier policy, desk users, demo "today" |
+| `company.json` | `CompanyFile` | Demo SA: company and settings, 2 sites, car parks, pools, the 10 offers (a yearly permit per site), exclusivity group, tier policies (one per site, plus the daily one), desk users, demo "today" |
 | `employees.json` | `EmployeesFile` | 1,200 staff, geocoded, plus `personas` (persona id to employee id) |
 | `employment.json` | `EmploymentFile` | HR first and last working days (T13): three leavers and three joiners, merged into `Employee.employment` by the loaders (`withEmployment`) |
 | `fleet.json` | `FleetFile` | F0: 16 pool vehicles (8 cars, 2 vans, 6 bikes) over the two sites and 13 places (customers, suppliers, events, the other site); made by `fleet.ts`. F1 adds blocks, bookings, damage, trips, claims, passes and licences |
@@ -18,7 +18,7 @@ optional `notes`. Fields added later are optional.
 | `hectares-<siteId>.json` | `HectaresFile` | Prism layers for one site, columnar |
 | `trips/<persona>-<date>.json` | `TripFile` | A Paths `TripsAnswer`, home to site, arriving by the window start |
 | `pareto/<persona>.json` | `ParetoFile` | Pareto's `CompareResult` for the persona |
-| `seed.json` | `SeedFile` | Light starting state (requests, grants, the 2027 round, bookings, releases, survey, carpool crews) until the parking API seeds its own |
+| `seed.json` | `SeedFile` | Light starting state (requests, grants, the 2027 yearly round of each site, bookings, releases, survey, carpool crews) until the parking API seeds its own |
 
 ## employees.json (for W1's staff list)
 
@@ -84,6 +84,9 @@ to `synth.ts` or `apps/parking-api/src/seed.ts` that breaks one fails the tests:
   same days; a bike subsidy at most once every 3 years.
 - The 2027 round has run but is not published: its requests are `submitted` (Marco `needsCheck`)
   with no placement; only requests the offer accepts are in it, so the round list and page agree.
+- Sites (10 Dec): one yearly permit offer and one yearly round per site (`round-yearly-2027-lhq`,
+  `round-yearly-2027-renens`, 78 requests for 61 spaces; the 2026 rounds the same); every round
+  names its site; nobody asks for, holds or books a car park of another site (`sites.test.ts`).
 - Appeals follow a published decision (Camille appeals her 2026 waitlist place); a refused appeal
   leaves the person on the waitlist.
 - No request or booking on a weekend, car parks on the employee's site, one space a day per person,
@@ -181,7 +184,7 @@ the 2027 draft round runs without the closed request).
 
 ### Follow-ups after K1 and K2 merge
 
-- One yearly round per site: give `round-yearly-2027-lhq` a `siteId` and name tiers by `poolPurposes`
+- Done (10 Dec): one yearly round per site, with `siteId`. Still to do: name tiers by `poolPurposes`
   instead of pool ids (K1 asked for it).
 - Fold the `reducedMobility` and `ev` pools into `features` of the yearly pool ("240 of which 8
   accessible and 12 EV") once K1's assignment pass reads features; totals stay the same.

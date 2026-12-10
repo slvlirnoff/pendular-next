@@ -215,7 +215,7 @@ describe('contract', () => {
         const open = fx.seed.requests.find((x) => x.employeeId === fx.employees.personas.reducedMobility && x.inbox.includes('proofToCheck'))!;
         const id = open.id;
         s.url = `/api/requests/${id}/messages/:mid/answer`;
-        const m = await api.handle({ method: 'POST', url: `/api/requests/${id}/messages`, headers: desk, body: { kind: 'offerSpace', body: '', proposal: { carParkId: 'renens-lot' } } });
+        const m = await api.handle({ method: 'POST', url: `/api/requests/${id}/messages`, headers: desk, body: { kind: 'offerSpace', body: '', proposal: { carParkId: 'lhq-garage' } } });
         s.url = s.url.replace(':mid', (m.body as { id: string }).id);
         s.headers = persona('reducedMobility');
       }
@@ -291,7 +291,7 @@ describe('contract', () => {
 
   it('mock mode reads endedOn as the last day a grant runs, like the API', async () => {
     // Léa's permit ends on 13 Dec (a switch on the 14th): held up to and including the 13th.
-    const lea = fx.seed.grants.find((g) => g.employeeId === 'E-0002' && g.offerId === 'yearly-permit')!;
+    const lea = fx.seed.grants.find((g) => g.employeeId === 'E-0002' && g.offerId === 'yearly-permit-lhq')!;
     const ended = { ...fx, seed: { ...fx.seed, grants: fx.seed.grants.map((g) => (g.id === lea.id ? { ...g, endedOn: '2026-12-13' } : g)) } };
     const held = async (f: typeof fx, d: string) => {
       const res = await createFixtureApi(f).handle({ method: 'GET', url: `/api/occupancy?carParkId=lhq-garage&from=${d}&to=${d}`, headers: { 'x-demo-user': 'desk-mobility' } });

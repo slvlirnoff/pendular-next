@@ -9,10 +9,10 @@ const fx = loadFixtures();
 /** Persona requests of the seed, found by who and what (ids move when the data is recorded again). */
 const seedRequest = (employeeId: string, offerId: string, f: (r: ParkingRequest) => boolean = () => true) =>
   fx.seed.requests.find((r) => r.employeeId === employeeId && r.offerId === offerId && f(r))!.id;
-const MARCO_CHECK = seedRequest('E-0003', 'yearly-permit', (r) => r.inbox.includes('proofToCheck'));
+const MARCO_CHECK = seedRequest('E-0003', 'yearly-permit-lhq', (r) => r.inbox.includes('proofToCheck'));
 const NINA_BIKE = seedRequest('E-0007', 'bike-subsidy', (r) => r.status === 'needsCheck');
-const LEA_2027 = seedRequest('E-0002', 'yearly-permit', (r) => r.roundId === 'round-yearly-2027-lhq');
-const CAMILLE_APPEAL = seedRequest('E-0004', 'yearly-permit', (r) => !!r.appeal);
+const LEA_2027 = seedRequest('E-0002', 'yearly-permit-lhq', (r) => r.roundId === 'round-yearly-2027-lhq');
+const CAMILLE_APPEAL = seedRequest('E-0004', 'yearly-permit-lhq', (r) => !!r.appeal);
 const DESK = 'desk-mobility';
 
 function client() {
@@ -52,7 +52,7 @@ describe('parking API: shell and contract', () => {
       'GET /api/rounds/:id/compare': '?with=previous',
       'GET /api/desk/people/:id/check': '?offerId=temporary-medical&from=2026-12-14&to=2027-01-22',
     };
-    const ids: Record<string, string> = { 'GET /api/rounds/:id': 'round-yearly-2027-lhq', 'GET /api/rounds/:id/prepublish': 'round-yearly-2027-lhq', 'GET /api/rounds/:id/compare': 'round-yearly-2027-lhq', 'GET /api/offers/:id': 'yearly-permit', 'GET /api/employees/:id': 'E-0001', 'GET /api/employees/:id/trips': 'E-0001', 'GET /api/employees/:id/pareto': 'E-0001', 'GET /api/desk/people/:id': 'E-0001', 'GET /api/desk/people/:id/history': 'E-0001', 'GET /api/desk/people/:id/app': 'E-0001', 'GET /api/desk/people/:id/check': 'E-0001', 'GET /api/desk/people/:id/statement': 'E-0001', 'GET /api/desk/people/:id/thread': 'E-0001', 'GET /api/rounds/:id/campaign': 'round-yearly-2027-lhq', 'GET /api/grants/:id': 'G-00001', 'GET /api/me/trips/:id': 'BT-00442', 'GET /api/me/trips/:id/fleet': 'BT-00442', 'GET /api/me/fleet-bookings/:id': 'FB-00442', 'GET /api/fleet/bookings/:id': 'FB-00442', 'GET /api/fleet/vehicles/:id': 'FV-02' };
+    const ids: Record<string, string> = { 'GET /api/rounds/:id': 'round-yearly-2027-lhq', 'GET /api/rounds/:id/prepublish': 'round-yearly-2027-lhq', 'GET /api/rounds/:id/compare': 'round-yearly-2027-lhq', 'GET /api/offers/:id': 'yearly-permit-lhq', 'GET /api/employees/:id': 'E-0001', 'GET /api/employees/:id/trips': 'E-0001', 'GET /api/employees/:id/pareto': 'E-0001', 'GET /api/desk/people/:id': 'E-0001', 'GET /api/desk/people/:id/history': 'E-0001', 'GET /api/desk/people/:id/app': 'E-0001', 'GET /api/desk/people/:id/check': 'E-0001', 'GET /api/desk/people/:id/statement': 'E-0001', 'GET /api/desk/people/:id/thread': 'E-0001', 'GET /api/rounds/:id/campaign': 'round-yearly-2027-lhq', 'GET /api/grants/:id': 'G-00001', 'GET /api/me/trips/:id': 'BT-00442', 'GET /api/me/trips/:id/fleet': 'BT-00442', 'GET /api/me/fleet-bookings/:id': 'FB-00442', 'GET /api/fleet/bookings/:id': 'FB-00442', 'GET /api/fleet/vehicles/:id': 'FV-02' };
     for (const r of ROUTES.filter((x) => x.method === 'GET')) {
       const path = r.path.replace(/:([A-Za-z]+)/g, (_, k: string) => (k === 'id' && ids[r.key] ? ids[r.key]! : params[k]!)) + (query[r.key] ?? '');
       const res = await call('GET', path, r.path.startsWith('/api/me') ? 'E-0001' : DESK);
@@ -288,7 +288,7 @@ describe('desk decisions and employee requests', () => {
     expect(r.body.status).toBe('granted');
     const g = await call<Grant[]>('GET', '/api/me/grants', 'E-0002');
     expect(g.body.find((x) => x.offerId === 'pt-subsidy')?.subsidyChf).toBeGreaterThan(0);
-    expect(g.body.find((x) => x.offerId === 'yearly-permit' && x.from === '2026-01-01')?.endedOn).toBe('2026-12-08');
+    expect(g.body.find((x) => x.offerId === 'yearly-permit-lhq' && x.from === '2026-01-01')?.endedOn).toBe('2026-12-08');
     // Her 2027 permit request in the same group is cancelled.
     const mine = await call<{ request: ParkingRequest }[]>('GET', '/api/me/requests', 'E-0002');
     expect(mine.body.find((x) => x.request.id === LEA_2027)?.request.status).toBe('cancelled');

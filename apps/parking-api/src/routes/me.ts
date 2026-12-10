@@ -279,8 +279,11 @@ function visitorPlate(v: unknown): string | undefined {
 export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, act?: Acting): ParkingRequest {
   const offer = svc.offer(b.offerId);
   if (!offer.active) conflict('inactive', 'This offer is closed');
-  if (!offer.siteIds.includes(e.siteId)) conflict('otherSite', 'This offer is not for your site');
+  // Sites (10 Dec): people only ask for car parks of their own site.
+  const carParks = svc.db.all('carParks');
+  if (!engine.offerAtSite(offer, e.siteId, carParks)) conflict('otherSite', 'This offer is not for your site');
   if (b.carParkId && !offer.carParkIds.includes(b.carParkId)) badRequest(`${b.carParkId} is not a car park of this offer`);
+  if (b.carParkId && engine.siteOfCarPark(b.carParkId, carParks) !== e.siteId) conflict('otherSite', `${b.carParkId} is not a car park of your site`);
   // K2: passengers are invited from the driver's carpool matches (opted-in colleagues), never picked from the staff list.
   if (b.carpoolPartnerIds?.length) badRequest('Carpool passengers are invited from your carpool matches (POST /api/me/carpool/crew/invite)');
   // A bike subsidy covers `everyYears` years from the invoice date, not the day it is asked (R2, A9-02).
@@ -328,7 +331,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
 
   if (offer.type === 'occasional' || offer.type === 'visitor') {
     const dates = checkDates(svc, b.dates);
-    const carParkId = b.carParkId ?? offer.carParkIds.find((cp) => svc.db.get('carParks', cp)?.siteId === e.siteId) ?? offer.carParkIds[0]!;
+    const carParkId = b.carParkId ?? engine.offerCarParksAt(offer, e.siteId, carParks)[0]!;
     const slot = pickSlot(svc, e, offer, carParkId, b);
     if (offer.type === 'visitor') return visitorRequest(svc, e, offer, { carParkId, dates, slot, visitor: 'visitor' }, act).request;
     checkDaysFree(svc, e, dates);
@@ -342,8 +345,9 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     // The yearly round of the period asked, at the car park asked (the next calendar year by default).
     const year = Number(svc.today().slice(0, 4)) + 1;
     const period = b.period ?? { from: `${year}-01-01`, to: `${year}-12-31` };
-    const carParkId = b.carParkId ?? offer.carParkIds.find((cp) => svc.db.get('carParks', cp)?.siteId === e.siteId) ?? offer.carParkIds[0]!;
-    const round = svc.db.all('rounds').find((x) => x.kind === 'yearly' && x.offerId === offer.id && x.carParkIds.includes(carParkId) && x.covers.from <= period.from && x.covers.to >= period.from);
+    const carParkId = b.carParkId ?? engine.offerCarParksAt(offer, e.siteId, carParks)[0]!;
+    // The yearly round of the person's site (one per site and year).
+    const round = engine.yearlyRoundAt(svc.db.all('rounds'), offer.id, e.siteId, period.from, carParks);
     const base: ParkingRequest = { ...r, period, carParkId };
     const subject = svc.subject(e.id, base);
     const rules = engine.evaluate(offer.eligibility, subject);
@@ -425,7 +429,7 @@ function nextBest(svc: Service, e: Employee): MyRequest['nextBest'] {
   ];
   const offers = svc.db.all('offers');
   return picks.flatMap(([type, sentence]) => {
-    const o = offers.find((x) => x.type === type && x.active && x.siteIds.includes(e.siteId));
+    const o = offers.find((x) => x.type === type && x.active && engine.offerAtSite(x, e.siteId, svc.db.all('carParks')));
     return o && (type === 'carpool' || engine.evaluate(o.eligibility, s).pass) ? [{ offerId: o.id, sentence }] : [];
   });
 }
@@ -589,10 +593,13 @@ export const meRoutes: Handlers = {
     const subject = svc.subject(e.id);
     const groups = svc.db.all('exclusivityGroups');
     const offers = svc.db.all('offers');
+    const carParks = svc.db.all('carParks');
     const earliest = addDays(today, 1);
     const joinsOn = e.employment?.from;
     return offers
-      .filter((o) => o.active && o.siteIds.includes(e.siteId))
+      .filter((o) => o.active && engine.offerAtSite(o, e.siteId, carParks))
+      // Only the car parks (and car park prices) of the person's own site.
+      .map((o) => engine.offerForSite(o, e.siteId, carParks))
       .map((o): MyOffer => {
         const ev = engine.evaluate(o.eligibility, subject);
         const status = heldIds.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible';

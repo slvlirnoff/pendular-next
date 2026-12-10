@@ -197,11 +197,13 @@ export const onboardingRoutes: Handlers = {
     const policy = svc.db.get('roundPolicies', b.policyId) ?? badRequest(`policy ${b.policyId} does not exist`);
     const offer = b.offerId ? svc.offer(b.offerId) : svc.db.all('offers').find((o) => o.type === 'yearlyPermit' && o.active && o.siteIds.includes(site.id));
     if (!offer) badRequest(`No active yearly permit offer at ${site.name}: add one first`);
+    // Sites (10 Dec): the round of a site decides that site's yearly offer.
+    if (!offer!.siteIds.includes(site.id)) badRequest(`${offer!.name.en ?? offer!.name.fr} is not an offer of ${site.name}`);
     for (const k of ['opensAt', 'closesAt', 'runsAt'] as const) if (typeof b[k] !== 'string' || Number.isNaN(Date.parse(b[k]))) badRequest(`${k} is a date and time`);
     if (!(Date.parse(b.opensAt) < Date.parse(b.closesAt) && Date.parse(b.closesAt) <= Date.parse(b.runsAt))) badRequest('opensAt before closesAt, and closesAt no later than runsAt');
     if (!b.covers?.from || !b.covers?.to || b.covers.from > b.covers.to) badRequest('covers needs from and to, from first');
     const yearlyPools = svc.db.all('pools').filter((p) => poolPurposeOf(p) === 'yearly');
-    const parks = b.carParkIds ?? svc.db.all('carParks').filter((c) => c.siteId === site.id && yearlyPools.some((p) => p.carParkId === c.id)).map((c) => c.id);
+    const parks = b.carParkIds ?? svc.db.all('carParks').filter((c) => c.siteId === site.id && (!offer!.carParkIds.length || offer!.carParkIds.includes(c.id)) && yearlyPools.some((p) => p.carParkId === c.id)).map((c) => c.id);
     for (const c of parks) if (svc.db.get('carParks', c)?.siteId !== site.id) badRequest(`${c} is not a car park of ${site.name}`);
     if (!parks.length) badRequest(`${site.name} has no car park with a yearly pool`);
     const year = b.covers.from.slice(0, 4);

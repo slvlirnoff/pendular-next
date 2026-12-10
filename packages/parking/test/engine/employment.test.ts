@@ -5,8 +5,8 @@ import type { Booking, Grant, ParkingRequest } from '../../src/types.js';
 
 const NOW = '2026-12-09T10:00:00+01:00';
 const TODAY = '2026-12-09';
-const grant = (x: Partial<Grant>): Grant => ({ id: 'G1', requestId: 'R1', employeeId: 'E-1', offerId: 'yearly-permit', kind: 'permit', carParkId: 'cp', poolId: 'cp-yearly', from: '2026-01-01', to: '2026-12-31', ...x });
-const req = (x: Partial<ParkingRequest>): ParkingRequest => ({ id: 'R1', employeeId: 'E-1', offerId: 'yearly-permit', status: 'granted', createdAt: NOW, declared: {}, proofs: [], inbox: [], history: [], ...x });
+const grant = (x: Partial<Grant>): Grant => ({ id: 'G1', requestId: 'R1', employeeId: 'E-1', offerId: 'yearly-permit-lhq', kind: 'permit', carParkId: 'cp', poolId: 'cp-yearly', from: '2026-01-01', to: '2026-12-31', ...x });
+const req = (x: Partial<ParkingRequest>): ParkingRequest => ({ id: 'R1', employeeId: 'E-1', offerId: 'yearly-permit-lhq', status: 'granted', createdAt: NOW, declared: {}, proofs: [], inbox: [], history: [], ...x });
 const booking = (x: Partial<Booking>): Booking => ({ id: 'B1', employeeId: 'E-1', carParkId: 'cp', date: '2026-12-21', part: 'full', status: 'granted', createdAt: NOW, ...x });
 
 describe('leaverEffects', () => {

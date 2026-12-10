@@ -53,7 +53,7 @@ export const FR: Dict = {
   'd.part.full': 'journée', 'd.part.am': 'matin', 'd.part.pm': 'après-midi', 'd.part.shift': 'horaire',
   'd.wd.mon': 'lu', 'd.wd.tue': 'ma', 'd.wd.wed': 'me', 'd.wd.thu': 'je', 'd.wd.fri': 've', 'd.wd.sat': 'sa', 'd.wd.sun': 'di',
 
-  'd.rounds.sub': 'Tours annuels, mensuels et quotidiens, décidés par paliers', 'd.rounds.round': 'Tour', 'd.rounds.status': 'Statut', 'd.rounds.runs': 'Lancement', 'd.rounds.covers': 'Période',
+  'd.rounds.sub': 'Tours annuels, mensuels et quotidiens, décidés par paliers', 'd.rounds.round': 'Tour', 'd.rounds.site': 'Site', 'd.rounds.status': 'Statut', 'd.rounds.runs': 'Lancement', 'd.rounds.covers': 'Période',
   'd.rounds.spaces': 'Places', 'd.rounds.requests': 'Demandes', 'd.rounds.granted': 'Accordées', 'd.rounds.waitlisted': 'En attente',
   'd.kind.yearly': 'Annuel', 'd.kind.monthly': 'Mensuel', 'd.kind.daily': 'Quotidien',
   'd.roundStatus.open': 'Ouvert', 'd.roundStatus.closed': 'Fermé', 'd.roundStatus.simulated': 'Brouillon, non publié', 'd.roundStatus.published': 'Publié',
@@ -92,7 +92,7 @@ export const FR: Dict = {
   'd.setup.pools': 'Réserves ({n, plural, one {# place} other {# places}})', 'd.setup.poolKind': 'Réserve', 'd.setup.poolSpaces': 'Places', 'd.setup.addPool': '+ Ajouter une réserve',
 
 'd.offers.new': 'Nouvelle offre', 'd.offers.inactive': 'désactivée', 'd.offers.active': 'Ouverte aux employé·es',
-  'd.offers.type': 'Type', 'd.offers.process': 'Processus d’attribution', 'd.offers.sites': 'Sites', 'd.offers.carParks': 'Parkings', 'd.offers.noParks': 'Aucun parking sur ces sites',
+  'd.offers.type': 'Type', 'd.offers.process': 'Processus d’attribution', 'd.offers.sites': 'Sites', 'd.offers.carParks': 'Parkings', 'd.offers.noParks': 'Aucun parking sur ces sites', 'd.offers.oneSite': 'Un tour annuel par site : une offre par site',
   'd.offers.eligibility': 'Éligibilité, toutes doivent être remplies', 'd.offers.count': '{n, plural, one {# personne} other {# personnes}} · {e, plural, one {# éligible} other {# éligibles}}', 'd.offers.savedRule': 'Ajouter une règle enregistrée', 'd.offers.pickRule': 'Choisir une règle…',
   'd.offers.declared': 'Le formulaire demande', 'd.offers.documents': 'Documents à joindre', 'd.offers.priceCal': 'Prix et calendrier', 'd.offers.period': 'Période',
   'd.offers.opens': 'Ouverture des demandes', 'd.offers.closes': 'Clôture des demandes', 'd.offers.runs': 'Lancement du tour', 'd.offers.runsAt': 'Tour quotidien à', 'd.offers.quotaMonth': 'Jours par mois, au plus', 'd.offers.quotaYear': 'Jours par an, au plus',

@@ -53,7 +53,7 @@ export const IT: Dict = {
   'd.part.full': 'giornata', 'd.part.am': 'mattina', 'd.part.pm': 'pomeriggio', 'd.part.shift': 'turno',
   'd.wd.mon': 'lu', 'd.wd.tue': 'ma', 'd.wd.wed': 'me', 'd.wd.thu': 'gi', 'd.wd.fri': 've', 'd.wd.sat': 'sa', 'd.wd.sun': 'do',
 
-  'd.rounds.sub': 'Turni annuali, mensili e giornalieri, decisi per livelli', 'd.rounds.round': 'Turno', 'd.rounds.status': 'Stato', 'd.rounds.runs': 'Esecuzione', 'd.rounds.covers': 'Periodo',
+  'd.rounds.sub': 'Turni annuali, mensili e giornalieri, decisi per livelli', 'd.rounds.round': 'Turno', 'd.rounds.site': 'Sede', 'd.rounds.status': 'Stato', 'd.rounds.runs': 'Esecuzione', 'd.rounds.covers': 'Periodo',
   'd.rounds.spaces': 'Posti', 'd.rounds.requests': 'Richieste', 'd.rounds.granted': 'Assegnati', 'd.rounds.waitlisted': 'In attesa',
   'd.kind.yearly': 'Annuale', 'd.kind.monthly': 'Mensile', 'd.kind.daily': 'Giornaliero',
   'd.roundStatus.open': 'Aperto', 'd.roundStatus.closed': 'Chiuso', 'd.roundStatus.simulated': 'Bozza, non pubblicato', 'd.roundStatus.published': 'Pubblicato',
@@ -92,7 +92,7 @@ export const IT: Dict = {
   'd.setup.pools': 'Riserve ({n, plural, one {# posto} other {# posti}})', 'd.setup.poolKind': 'Riserva', 'd.setup.poolSpaces': 'Posti', 'd.setup.addPool': '+ Aggiungi riserva',
 
 'd.offers.new': 'Nuova offerta', 'd.offers.inactive': 'disattivata', 'd.offers.active': 'Aperta ai collaboratori',
-  'd.offers.type': 'Tipo', 'd.offers.process': 'Procedura di assegnazione', 'd.offers.sites': 'Sedi', 'd.offers.carParks': 'Parcheggi', 'd.offers.noParks': 'Nessun parcheggio in queste sedi',
+  'd.offers.type': 'Tipo', 'd.offers.process': 'Procedura di assegnazione', 'd.offers.sites': 'Sedi', 'd.offers.carParks': 'Parcheggi', 'd.offers.noParks': 'Nessun parcheggio in queste sedi', 'd.offers.oneSite': 'Un turno annuale per sede: un’offerta per sede',
   'd.offers.eligibility': 'Requisiti, devono valere tutti', 'd.offers.count': '{n, plural, one {# collaboratore} other {# collaboratori}} · {e} aventi diritto', 'd.offers.savedRule': 'Aggiungi una regola salvata', 'd.offers.pickRule': 'Scegli una regola…',
   'd.offers.declared': 'Il modulo chiede', 'd.offers.documents': 'Documenti da caricare', 'd.offers.priceCal': 'Prezzo e calendario', 'd.offers.period': 'Periodo',
   'd.offers.opens': 'Richieste dal', 'd.offers.closes': 'Richieste fino al', 'd.offers.runs': 'Turno il', 'd.offers.runsAt': 'Turno giornaliero alle', 'd.offers.quotaMonth': 'Giorni al mese, al massimo', 'd.offers.quotaYear': 'Giorni all’anno, al massimo',
