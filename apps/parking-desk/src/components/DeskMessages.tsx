@@ -116,10 +116,6 @@ export function DeskMessages({ d }: { d: Detail }) {
                 </select>
               </label>
               <label>
-                <span className="pd-k">{t('d.msg.space')}</span>
-                <input className="dk-input" value={offer.spaceId} onChange={(e) => setOffer({ ...offer, spaceId: e.target.value })} placeholder="-1/42" disabled={readOnly} style={{ width: 90 }} />
-              </label>
-              <label>
                 <span className="pd-k">{t('d.msg.from')}</span>
                 <DateField className="dk-input" value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })} disabled={readOnly} />
               </label>

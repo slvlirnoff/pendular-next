@@ -119,6 +119,10 @@ add a code there when a new error needs its own sentence.
 - **Outreach campaigns from insights** (Cyprien, 10 Dec 2026): pick a finder's people and contact
   them (e.g. "could switch" → PT subsidy offer). The Insights button was removed; the API still
   saves `campaignList` (store `campaigns`), which nothing reads. Round campaigns (P5) are a separate, working feature.
+- **Named spaces** (Cyprien, 10 Dec 2026): a list of numbered spaces per pool ("-2/105"), the rounds
+  handing them out, a release passing the space to the rebooker, gate list / employee app / search
+  showing them, a space map. Until then the demo names no space and the desk has no space inputs;
+  the optional `space` / `namedSpaces` / `spaceId` fields stay as hooks (fleet vehicles keep their bay, e.g. F1).
 
 ## Pointers
 
