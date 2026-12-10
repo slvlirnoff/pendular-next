@@ -355,6 +355,8 @@ export function travelPolicyProblems(t: TravelPolicy): string[] {
   if (!f || !num(f.handoverMin, 0) || !num(f.maxBookingDays, 1) || !time.test(f.dayFrom ?? '') || !time.test(f.dayTo ?? '') || !(f.dayFrom < f.dayTo)) out.push('travel.fleet needs handoverMin, maxBookingDays (1 or more) and dayFrom before dayTo (HH:MM)');
   if (f && Object.values(f.bufferMin ?? {}).some((x) => !num(x, 0))) out.push('travel.fleet.bufferMin values are minutes, 0 or more');
   if (f && f.privateUse !== false) out.push('travel.fleet.privateUse is not offered yet');
+  // A dated policy needs the earlier one kept until then: not built yet, so a date is refused.
+  if (t.validFrom !== undefined) out.push('travel.validFrom is not offered yet: a saved policy applies at once');
   const ids = new Set<string>();
   for (const c of t.categories ?? []) {
     if (!c?.id || ids.has(c.id)) out.push(`Each vehicle category needs its own id (${c?.id ?? '?'})`);

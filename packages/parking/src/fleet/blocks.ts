@@ -39,13 +39,10 @@ export function clashingBookings(b: BlockShape, s: FleetState): FleetBooking[] {
 export function blockImpact(b: BlockShape, s: FleetState, blockId?: VehicleBlockId): Clash[] {
   const v = s.vehicles.find((x) => x.id === b.vehicleId);
   if (!v) return [];
-  // The block itself makes the vehicle busy for the others' search.
-  const draft: VehicleBlock = { id: blockId ?? '__new__', vehicleId: b.vehicleId, from: b.from, to: b.to, reason: 'other', status: 'applied', createdAt: b.from, by: '' };
-  let state: FleetState = { ...s, blocks: [...s.blocks.filter((x) => x.id !== blockId), draft] };
+  let state = withBlock(b, s, blockId);
   const out: Clash[] = [];
   for (const bk of clashingBookings(b, s)) {
-    const w: Window = { from: bk.from, to: bk.to };
-    const moveTo = freeVehicles(bk.categoryId, w, state, { carParkId: bk.carParkId, siteId: v.siteId }, { bookingId: bk.id });
+    const moveTo = moveChoices(bk, v, state);
     const first = moveTo[0];
     const proposed: BlockFix = first ? { bookingId: bk.id, action: 'move', toVehicleId: first.id } : { bookingId: bk.id, action: 'cancel' };
     out.push({ booking: bk, moveTo, proposed });
@@ -53,6 +50,18 @@ export function blockImpact(b: BlockShape, s: FleetState, blockId?: VehicleBlock
     if (first) state = { ...state, bookings: [...state.bookings.filter((x) => x.id !== bk.id), { ...bk, vehicleId: first.id }] };
   }
   return out;
+}
+
+/** The state with the block applied (the vehicle is busy for the others' search). */
+function withBlock(b: BlockShape, s: FleetState, blockId?: VehicleBlockId): FleetState {
+  const draft: VehicleBlock = { id: blockId ?? '__new__', vehicleId: b.vehicleId, from: b.from, to: b.to, reason: 'other', status: 'applied', createdAt: b.from, by: '' };
+  return { ...s, blocks: [...s.blocks.filter((x) => x.id !== blockId), draft] };
+}
+
+/** Free vehicles of the booking's category for its window, best first. */
+function moveChoices(bk: FleetBooking, blocked: FleetVehicle, state: FleetState): FleetVehicle[] {
+  const w: Window = { from: bk.from, to: bk.to };
+  return freeVehicles(bk.categoryId, w, state, { carParkId: bk.carParkId, siteId: blocked.siteId }, { bookingId: bk.id });
 }
 
 /** A fix the desk sent is valid: a move goes to a free vehicle of the booking's category. */
@@ -76,21 +85,24 @@ export interface AppliedBlock {
  */
 export function applyBlock(block: VehicleBlock, fixes: BlockFix[] | undefined, s: FleetState, opts: { now: IsoDateTime; by: DeskUserId }): AppliedBlock {
   const clashes = blockImpact(block, s, block.id);
+  const blocked = s.vehicles.find((x) => x.id === block.vehicleId);
   const byId = new Map(clashes.map((c) => [c.booking.id, c]));
   const chosen = new Map((fixes ?? clashes.map((c) => c.proposed)).filter((f) => byId.has(f.bookingId)).map((f) => [f.bookingId, f]));
-  const used: { vehicleId: string; from: number; to: number }[] = [];
+  // Free vehicles are looked up again after each fix actually chosen (not the proposal's), so a
+  // desk move to a car the proposal gave an earlier, now cancelled, booking still holds.
+  let state = withBlock(block, s, block.id);
   const out: FleetBooking[] = [];
   const done: BlockFix[] = [];
   for (const c of clashes) {
-    let fix = chosen.get(c.booking.id) ?? { bookingId: c.booking.id, action: 'cancel' as const };
-    if (fixProblem(fix, c)) fix = c.proposed;
-    // Two fixes may not put two bookings on one vehicle at the same time.
-    if (fix.action === 'move' && used.some((u) => u.vehicleId === fix.toVehicleId && u.from < ms(c.booking.to) && u.to > ms(c.booking.from))) fix = { bookingId: c.booking.id, action: 'cancel' };
     const bk = c.booking;
+    const moveTo = blocked ? moveChoices(bk, blocked, state) : [];
+    let fix: BlockFix = chosen.get(bk.id) ?? { bookingId: bk.id, action: 'cancel' };
+    if (fix.action === 'move' && !moveTo.some((v) => v.id === fix.toVehicleId)) fix = moveTo[0] ? { bookingId: bk.id, action: 'move', toVehicleId: moveTo[0].id } : { bookingId: bk.id, action: 'cancel' };
     if (fix.action === 'move' && fix.toVehicleId) {
-      used.push({ vehicleId: fix.toVehicleId, from: ms(bk.from), to: ms(bk.to) });
       const to = s.vehicles.find((v) => v.id === fix.toVehicleId)!;
-      out.push({ ...bk, vehicleId: to.id, carParkId: to.carParkId, moved: [...(bk.moved ?? []), { fromVehicleId: bk.vehicleId, at: opts.now, by: opts.by, blockId: block.id }] });
+      const moved: FleetBooking = { ...bk, vehicleId: to.id, carParkId: to.carParkId, moved: [...(bk.moved ?? []), { fromVehicleId: bk.vehicleId, at: opts.now, by: opts.by, blockId: block.id }] };
+      out.push(moved);
+      state = { ...state, bookings: [...state.bookings.filter((x) => x.id !== bk.id), moved] };
     } else {
       out.push({ ...bk, status: 'cancelled', cancelledAt: opts.now, cancelledBy: opts.by });
     }

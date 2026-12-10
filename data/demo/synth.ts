@@ -251,7 +251,7 @@ function companyFile(): CompanyFile {
   pool('renens-lot', 'visitor', 6);
   pool('renens-lot', 'reducedMobility', 2);
   pool('renens-lot', 'reserve', 4);
-  // F1: pool cars and vans hold their own spaces (F1-F6 in the garage, R7-R9 on the Renens lot).
+  // F1: pool cars and vans hold their own spaces (F1-F6 in the garage, R7-R10 on the Renens lot).
   pool('lhq-garage', 'fleet', 6);
   pool('renens-lot', 'fleet', 4);
   pool('prail-renens', 'yearly', 20);

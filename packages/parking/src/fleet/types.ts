@@ -568,6 +568,6 @@ export interface TravelPolicy {
   partners: TravelPartner[];
   /** Where business trip CO2 goes: Scope 3 category 6. Factors per mode, kg CO2e per km (Pareto). */
   co2KgPerKm?: Partial<Record<'pt' | 'ev' | 'car' | 'van' | 'ebike', number>>;
-  /** Applies from (a new policy for the year). */
+  /** Applies from (a new policy for the year). Not offered yet: `travelPolicyProblems` refuses it. */
   validFrom?: IsoDate;
 }

@@ -73,6 +73,18 @@ describe('fleet blocks (F2)', () => {
     const done = applyBlock(block, [{ bookingId: a.id, action: 'move', toVehicleId: 'FV-01' }], s, { now: T('09', '10:00'), by: 'desk-mobility' });
     expect(done.block.fixes![0]).toMatchObject({ action: 'move', toVehicleId: 'FV-07' });
   });
+
+  it('keeps a desk move to a car the proposal gave an earlier booking the desk cancelled', () => {
+    // Two overlapping bookings, one free car (FV-07): proposal = a to FV-07, b cancelled.
+    const a = booking('FV-02', T('16', '08:00'), T('16', '12:00'));
+    const b = booking('FV-02', T('16', '10:00'), T('16', '14:00'));
+    const s = state([a, b, booking('FV-01', T('16', '07:00'), T('16', '18:00'))]);
+    const block: VehicleBlock = { id: 'VB-3', vehicleId: 'FV-02', from: T('16', '07:00'), to: T('16', '19:00'), reason: 'service', status: 'draft', createdAt: T('09', '10:00'), by: 'desk-mobility' };
+    expect(blockImpact(block, s, block.id).map((c) => c.proposed.action)).toEqual(['move', 'cancel']);
+    const done = applyBlock(block, [{ bookingId: a.id, action: 'cancel' }, { bookingId: b.id, action: 'move', toVehicleId: 'FV-07' }], s, { now: T('09', '10:00'), by: 'desk-mobility' });
+    expect(done.bookings.find((x) => x.id === a.id)?.status).toBe('cancelled');
+    expect(done.bookings.find((x) => x.id === b.id)).toMatchObject({ vehicleId: 'FV-07', status: 'confirmed' });
+  });
 });
 
 const facts = (over: Partial<TripFacts> = {}): TripFacts => ({

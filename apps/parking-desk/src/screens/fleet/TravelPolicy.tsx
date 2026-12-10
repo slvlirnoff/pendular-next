@@ -5,7 +5,7 @@
  * The same form is the optional "Fleet and travel" onboarding step.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { categoryLabel, type CompanySetup, type PolicyPreview } from '@pareto/parking/contract';
+import { ApiCallError, categoryLabel, type CompanySetup, type PolicyPreview } from '@pareto/parking/contract';
 import { companyConfigOf, fmtChf, travelPolicyOf, travelPolicyProblems, type CompanyConfig, type Lang, type TravelPolicy, type TripMode, type TripOption, type VerdictLevel } from '@pareto/parking';
 import { ScreenHead, Show, useApi, useI18n, useRoute, type T } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
@@ -85,7 +85,7 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
       [o[i], o[j]] = [o[j]!, o[i]!];
       return { ...x, modeOrder: o };
     });
-  const modeName = (m: TripMode) => (m === 'partner' ? p.partners.map((x) => x.name).join(', ') || t('travel.mode.ownCar') : t(`travel.mode.${m}`));
+  const modeName = (m: TripMode) => (m === 'partner' ? p.partners.map((x) => x.name).join(', ') || t('travel.mode.partners') : t(`travel.mode.${m}`));
   const firstH = p.ptRefund.firstClassAboveMin;
 
   return (
@@ -181,7 +181,10 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
             {t('d.tp.bufferEv')} {num(p.fleet.bufferMin.ev ?? 0, (n) => set((x) => ({ ...x, fleet: { ...x.fleet, bufferMin: { ...x.fleet.bufferMin, ev: n } } })), { label: t('d.tp.bufferEv') })} {t('d.tp.min')}
           </Inline>
           <Inline>
-            {t('d.tp.bufferCar')} {num(p.fleet.bufferMin.car ?? 0, (n) => set((x) => ({ ...x, fleet: { ...x.fleet, bufferMin: { ...x.fleet.bufferMin, car: n, van: n } } })), { label: t('d.tp.bufferCar') })} {t('d.tp.min')}
+            {t('d.tp.bufferCar')} {num(p.fleet.bufferMin.car ?? 0, (n) => set((x) => ({ ...x, fleet: { ...x.fleet, bufferMin: { ...x.fleet.bufferMin, car: n } } })), { label: t('d.tp.bufferCar') })} {t('d.tp.min')}
+          </Inline>
+          <Inline>
+            {t('d.tp.bufferVan')} {num(p.fleet.bufferMin.van ?? 0, (n) => set((x) => ({ ...x, fleet: { ...x.fleet, bufferMin: { ...x.fleet.bufferMin, van: n } } })), { label: t('d.tp.bufferVan') })} {t('d.tp.min')}
           </Inline>
           <Inline>
             {t('d.tp.handover')} {num(p.fleet.handoverMin, (n) => set((x) => ({ ...x, fleet: { ...x.fleet, handoverMin: n } })), { label: t('d.tp.handover') })} {t('d.tp.min')}
@@ -204,9 +207,6 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
               {x.name} ↗
             </a>
           ))}
-        </Row>
-        <Row label={t('d.tp.validFrom')} hint={t('d.tp.validFromHint')}>
-          <input className="dk-input" type="date" disabled={ro} aria-label={t('d.tp.validFrom')} value={p.validFrom ?? ''} onChange={(e) => set((x) => { const { validFrom: _v, ...rest } = x; return e.target.value ? { ...rest, validFrom: e.target.value } : rest; })} />
         </Row>
         {problems.length ? (
           <div role="alert" className="pd-banner" style={{ marginTop: 8 }}>
@@ -276,7 +276,12 @@ function Preview({ policy }: { policy: TravelPolicy }) {
           setRes(r);
           setError(null);
         })
-        .catch((e: unknown) => live && setError(errorText(e)));
+        .catch((e: unknown) => {
+          if (!live) return;
+          // A stale table next to an error would read as current.
+          setRes(null);
+          setError(e instanceof ApiCallError && e.status === 404 ? t('d.tp.noTrip') : errorText(e));
+        });
     }, 250);
     return () => {
       live = false;
@@ -289,7 +294,11 @@ function Preview({ policy }: { policy: TravelPolicy }) {
       <p className="pd-k" style={{ margin: 0 }}>
         {t('d.tp.previewHint')}
       </p>
-      {error ? <p className="pd-k">{/not found|No trip/i.test(error) ? t('d.tp.noTrip') : error}</p> : null}
+      {error ? (
+        <p className="pd-k" role="alert">
+          {error}
+        </p>
+      ) : null}
       {res ? (
         <>
           {res.samples?.length ? (
