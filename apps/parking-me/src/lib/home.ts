@@ -294,12 +294,17 @@ export function holdingText(day: Pick<HomeDay, 'date' | 'holding' | 'actions'>, 
     case 'space':
       return { ...base, main: h.space ? { key: 'm.hold.space', params: { space: h.space, carPark } } : { key: 'm.hold.spaceNoNumber', params: { carPark } }, sub: [] };
     case 'booking':
-      return { ...base, main: h.space ? { key: 'm.hold.booking', params: { space: h.space, carPark } } : { key: 'm.hold.bookingNoNumber', params: { carPark } }, sub: [{ key: 'm.hold.bookingSub', params: {} }] };
+      return { ...base, main: h.space ? { key: 'm.hold.booking', params: { space: h.space, carPark } } : { key: 'm.hold.bookingNoNumber', params: { carPark } }, sub: [...(h.byDesk ? [{ key: 'm.hold.byDeskBooking', params: {} }] : []), { key: 'm.hold.bookingSub', params: {} }] };
     case 'released': {
       const credit: HoldLine = { key: s.releaseCredit.onlyWhenRebooked ? 'm.hold.creditIfRebooked' : 'm.hold.credit', params: { chf: s.releaseCredit.chf } };
       const canTakeBack = day.actions.includes('undoRelease');
       const until: HoldLine = day.date <= today ? { key: 'm.hold.takeBackToday', params: { time: s.leftoversUntil } } : { key: 'm.hold.takeBackUntil', params: { time: s.dailyRoundAt }, dates: [dayBefore(day.date, s)] };
-      return { ...base, main: { key: canTakeBack ? 'm.hold.releasedBefore' : 'm.hold.releasedAfter', params: {} }, sub: canTakeBack ? [until, credit] : [credit] };
+      const desk: HoldLine[] = h.byDesk ? [{ key: 'm.hold.byDeskReleased', params: {} }] : [];
+      return { ...base, main: { key: canTakeBack ? 'm.hold.releasedBefore' : 'm.hold.releasedAfter', params: {} }, sub: [...desk, ...(canTakeBack ? [until, credit] : [credit])] };
+    }
+    case 'suspended': {
+      // U2/U5 (B2): a leave suspends the permit: no space, no fee, back the day after `until`.
+      return { ...base, main: { key: 'm.hold.suspended', params: {}, dates: [h.until] }, sub: h.reason ? [{ key: 'm.hold.suspendedWhy', params: { reason: h.reason } }] : [] };
     }
     case 'requested': {
       const at = local(h.decidedAt);

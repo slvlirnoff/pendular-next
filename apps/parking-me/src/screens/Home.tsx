@@ -1,133 +1,181 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FleetTodayCard } from './trips/Booking.js';
 import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
-import { DataAge, type Freshness, formatChf, href, Show, spaceLabel, UnreadBadge, useI18n, useRoute } from '@pareto/parking-ui';
-import type { TripsAnswer } from '@pareto/paths/types';
+import { formatChf, Show, spaceLabel, Tabs, UnreadBadge, useI18n, useRoute } from '@pareto/parking-ui';
 import { companyConfigOf } from '@pareto/parking';
-import { clock, dayName, heldMode, holdingText, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HoldLine, type HomeMode, type ShownTrip } from '../lib/home.js';
-import { Chip, fmtDay, sayDay, useAct } from '../lib/ui.js';
-import { CarpoolInvitations } from './Carpool.js';
-import { AskDeskCard, SomethingChanged } from './DeskThread.js';
+import { toAnswer } from '../lib/carpool.js';
+import { clock as hhmm, dayName, holdingText, type CompareResult, type HoldLine } from '../lib/home.js';
+import { fmtDay, sayDay, useAct } from '../lib/ui.js';
+import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
 import { News } from './News.js';
+import { Book } from './Book.js';
+import { useTripLine } from './DayTrip.js';
 
 /**
- * E1: the trip for today or tomorrow that matches what the person holds that day (their space:
- * the drive; a released day or no space: bus and train), from Paths; chips to look at the other
- * ways with that day's price; quick release and book.
+ * N9 Today: a card for the day (today or the next working day) with what I hold and the day's one
+ * action; "Other days" is the calendar (release with a permit, book without). How I get there is
+ * one line that opens the day's trip under Commute. Things waiting on me are one line each, then
+ * the desk's news. Reporting a change and the desk's messages live in the Me menu.
+ *
+ *   #today            today          #today/next   the next working day
+ *   #today/days[/<release|book>[/<date>]]   the calendar (was #book)
  */
-export function Home() {
+export function TodayScreen() {
+  const [, sub, ...rest] = useScreenPath();
   const res = useRoute('GET /api/me/home', { query: { days: 2 } });
-  const commute = useRoute('GET /api/me/commute', {});
   const company = useRoute('GET /api/company', {});
+  const commute = useRoute('GET /api/me/commute', {});
   const clock = useRoute('GET /api/demo/clock', {});
-  // Kept here, above the reloads: an action on tomorrow stays on tomorrow (A6-01).
-  const [dayIx, setDayIx] = useState(0);
   const [done, setDone] = useState<string | null>(null);
+  // What an action did belongs to the day it was done on.
+  useEffect(() => setDone(null), [sub]);
+  const days = sub === 'days';
+  const dayIx = sub === 'next' ? 1 : 0;
+  const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : res.state === 'ok' ? (res.data.days[0]?.date ?? '') : '';
   return (
     <>
-      {done ? (
-        <p role="status" className="pd-card me-ok">
-          {done}
-        </p>
-      ) : null}
-      <Show res={res}>
-        {(h) => (
-          <Show res={company}>
-            {(co) => (
-              <HomeBody
-                h={h}
-                co={co}
-                today={clock.state === 'ok' ? clock.data.now.slice(0, 10) : (h.days[0]?.date ?? '')}
-                pareto={commute.state === 'ok' ? commute.data.pareto : null}
-                homeEnd={commute.state === 'ok' ? homeEnd(commute.data.employee.home) : null}
-                dayIx={dayIx}
-                setDayIx={(i) => {
-                  setDone(null);
-                  setDayIx(i);
-                }}
-                onDone={setDone}
-              />
+      <DayTabs h={res.state === 'ok' ? res.data : null} today={today} on={days ? 'days' : String(dayIx)} />
+      {days ? (
+        <ScreenPathProvider path={['book', ...rest]}>
+          <Book />
+        </ScreenPathProvider>
+      ) : (
+        <>
+          {done ? (
+            <p role="status" className="pd-card me-ok">
+              {done}
+            </p>
+          ) : null}
+          <Show res={res}>
+            {(h) => (
+              <Show res={company}>
+                {(co) => <TodayBody key={dayIx} h={h} co={co} today={today} now={clock.state === 'ok' ? clock.data.now : ''} dayIx={dayIx} pareto={commute.state === 'ok' ? commute.data.pareto : null} onDone={setDone} />}
+              </Show>
             )}
           </Show>
-        )}
-      </Show>
+        </>
+      )}
     </>
   );
 }
 
-function homeEnd(h: { address: string; location?: { lat: number; lon: number } }): End | null {
-  return h.location ? { ...h.location, name: h.address } : null;
+/** Today, the next working day, and the calendar: three places of one tab. */
+function DayTabs({ h, today, on }: { h: HomeView | null; today: string; on: string }) {
+  const { t, lang } = useI18n();
+  const name = (d: string) => (dayName(d, today) === 'today' ? t('m.today') : dayName(d, today) === 'tomorrow' ? t('m.tomorrow') : fmtDay(d, lang));
+  const items = [
+    { id: '0', label: h?.days[0] ? name(h.days[0].date) : t('m.today'), href: to.today() },
+    ...(h?.days[1] ? [{ id: '1', label: name(h.days[1].date), href: to.tomorrow() }] : []),
+    { id: 'days', label: t('m.act.otherDays'), href: to.days() },
+  ];
+  return <Tabs items={items} value={on} label={t('m.home.day')} stretch />;
 }
 
-function HomeBody({ h, co, today, pareto, homeEnd, dayIx, setDayIx, onDone }: { h: HomeView; co: CompanySetup; today: string; pareto: CompareResult | null; homeEnd: End | null; dayIx: number; setDayIx(i: number): void; onDone(text: string): void }) {
+function TodayBody({ h, co, today, now, dayIx, pareto, onDone }: { h: HomeView; co: CompanySetup; today: string; now: string; dayIx: number; pareto: CompareResult | null; onDone(text: string | null): void }) {
   const { t, lang } = useI18n();
-  const [modes, setModes] = useState<Record<string, HomeMode>>({});
-  const day = h.days[Math.min(dayIx, h.days.length - 1)];
-  const trips = useRoute('GET /api/employees/:id/trips', { params: { id: h.employee.id }, query: { date: day?.date ?? today } });
-  if (!day) return <p className="pd-k">{t('m.home.noDays')}</p>;
-  const held = heldMode(day.holding);
-  const mode = modes[day.date] ?? held;
-  const site = co.sites.find((s) => s.id === h.employee.siteId);
-  const siteEnd: End | null = site ? { ...site.location, name: site.name } : null;
-  const answer = trips.state === 'ok' ? trips.data : null;
-  // A chip says the minutes of the trip shown when tapped, so the two never disagree (S-04).
-  const minutesOf = (m: HomeMode, fallback: number | null) => tripFor(m, day.date, h.arriveBy, answer, pareto)?.durationMin ?? fallback;
+  const shown = h.days[Math.min(dayIx, h.days.length - 1)];
+  if (!shown) return <p className="pd-k">{t('m.home.noDays')}</p>;
+  // A release of today can be taken back until the leftovers time only; the API may still offer it later.
+  const late = shown.date === today && now.slice(11, 16) >= companyConfigOf(co.company).leftoversUntil;
+  const day: HomeDay = late ? { ...shown, actions: shown.actions.filter((a) => a !== 'undoRelease') } : shown;
   return (
     <>
       <header className="me-head">
-        <div>
-          <div className="pd-k">{t('m.hello', { name: h.employee.firstName })}</div>
-          <h1>{dayName(day.date, today) === 'date' ? fmtDay(day.date, lang, { weekday: 'long', day: 'numeric', month: 'short' }) : t(dayName(day.date, today) === 'today' ? 'm.todayIs' : 'm.tomorrowIs', { date: fmtDay(day.date, lang) })}</h1>
-        </div>
+        <h1>{fmtDay(day.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
       </header>
-      <News h={h} today={today} />
-      <div className="me-row" role="group" aria-label={t('m.home.day')}>
-        {h.days.map((d, i) => (
-          <Chip key={d.date} on={i === dayIx} onClick={() => setDayIx(i)}>
-            {dayName(d.date, today) === 'today' ? t('m.today') : dayName(d.date, today) === 'tomorrow' ? t('m.tomorrow') : fmtDay(d.date, lang)}
-          </Chip>
-        ))}
-      </div>
-      <CarpoolInvitations pendingOnly />
+      <Employment e={h.employee.employment} today={today} />
+      <DayCard day={day} co={co} today={today} onDone={onDone} />
       {/* F6: today's and tomorrow's pool vehicle, with the key box code. */}
-      {(h.fleetToday ?? []).map((b) => (
+      {(h.fleetToday ?? []).filter((b) => b.booking.from.slice(0, 10) === day.date).map((b) => (
         <FleetTodayCard key={b.booking.id} b={b} />
       ))}
-      <Employment e={h.employee.employment} today={today} />
-      <DeskWrote h={h} />
-      <ToClaim n={h.tripsToClaim ?? 0} />
-      <Holding day={day} co={co} today={today} />
-      <div className="me-row me-scroll" role="group" aria-label={t('m.home.otherWays')}>
-        {orderChips(day.chips, held).map((c) => (
-          <Chip key={c.mode} on={c.mode === mode} onClick={() => setModes({ ...modes, [day.date]: c.mode })}>
-            {c.mode === held ? '★ ' : ''}
-            {t(`m.mode.${c.mode}`)}
-            {minutesOf(c.mode, c.minutes) != null ? <span className="me-chip-sub"> {t('m.leg.min', { n: minutesOf(c.mode, c.minutes)! })}</span> : null}
-            {c.priceChf != null ? <span className="me-chip-sub"> · {c.priceChf === 0 ? t('m.chip.included') : formatChf(c.priceChf, lang)}</span> : null}
-          </Chip>
-        ))}
-      </div>
-      {trips.state === 'loading' ? (
-        <section className="pd-card pd-k">{t('c.loading')}</section>
-      ) : (
-        <DayTrip key={`${day.date}-${mode}`} employeeId={h.employee.id} day={day} mode={mode} arriveBy={h.arriveBy} answer={answer} pareto={pareto} from={homeEnd} to={siteEnd} />
-      )}
-      <QuickActions day={day} isToday={day.date <= today} co={co} onDone={onDone} />
-      {/* P9 (M10): one entry for life events, one door to the desk. */}
-      <SomethingChanged />
-      <AskDeskCard />
-      <section className="me-grid2">
-        <a className="pd-card me-tile" href={href('commute')}>
-          <b>{t('m.home.yearTile')}</b>
-          <span className="pd-k">{t('m.home.yearTileSub')}</span>
-        </a>
-        <a className="pd-card me-tile" href={href('survey')}>
-          <b>{t('m.survey')}</b>
-          <span className="pd-k">{t('m.home.surveySub')}</span>
-        </a>
-      </section>
-      <p className="pd-k" style={{ fontSize: 11.5 }}>{t('m.home.credit')}</p>
+      <TripLine h={h} day={day} pareto={pareto} />
+      <WaitingOnMe h={h} />
+      <News h={h} today={today} />
     </>
+  );
+}
+
+/** The day: what I hold, in one sentence and its details, and the one thing to do. */
+function DayCard({ day, co, today, onDone }: { day: HomeDay; co: CompanySetup; today: string; onDone(text: string | null): void }) {
+  const { t, lang } = useI18n();
+  const h = day.holding;
+  const cp = 'carParkId' in h ? (co.carParks.find((c) => c.id === h.carParkId)?.name ?? h.carParkId) : '';
+  const st = companyConfigOf(co.company);
+  const x = holdingText(day, today, st, cp);
+  const say = (l: HoldLine) => t(l.key, { ...l.params, ...(l.params.space ? { space: spaceLabel(String(l.params.space), lang) } : {}), ...(typeof l.params.chf === 'number' ? { chf: formatChf(l.params.chf, lang) } : {}), ...Object.fromEntries((l.dates ?? []).map((d, i) => [`d${i}`, sayDay(d, lang)])) });
+  return (
+    <section className={`pd-card me-daycard${x.strong ? ' on' : ''}`} aria-label={t('m.home.day')} data-testid="day-card">
+      <div className="me-opt-head">
+        <b>{say(x.main)}</b>
+        <span className={`pd-pill me-pill${x.strong ? ' on' : ''}`}>{t(`m.holding.${x.pill}`)}</span>
+      </div>
+      {x.sub.map((l) => (
+        <span key={l.key} className="pd-k">
+          {say(l)}
+        </span>
+      ))}
+      <QuickActions day={day} isToday={day.date <= today} co={co} onDone={(s) => onDone(s)} />
+    </section>
+  );
+}
+
+/** How I get there, in one line: the way that matches the day; it opens the day under Commute. */
+function TripLine({ h, day, pareto }: { h: HomeView; day: HomeDay; pareto: CompareResult | null }) {
+  const { t } = useI18n();
+  const { held, trip, loading } = useTripLine(h, day, pareto);
+  return (
+    <a className="pd-card me-line" href={to.trip(day.date)} data-testid="trip-line">
+      <span>
+        <b>{t(`m.mode.${held}`)}</b>
+        {trip ? (
+          <span className="pd-k">
+            {' '}
+            · {hhmm(trip.departure)} → {hhmm(trip.arrival)} · {t('m.leg.min', { n: trip.durationMin })}
+            {trip.changes ? ` · ${t(trip.changes === 1 ? 'm.trip.change' : 'm.trip.changes', { n: trip.changes })}` : ''}
+          </span>
+        ) : (
+          <span className="pd-k"> · {loading ? t('c.loading') : t('m.today.otherWays')}</span>
+        )}
+      </span>
+      <span className="me-menu-go" aria-hidden="true">
+        ›
+      </span>
+    </a>
+  );
+}
+
+/** One line per thing that waits on me, each to the place where it is done. */
+function WaitingOnMe({ h }: { h: HomeView }) {
+  const { t } = useI18n();
+  const inv = useRoute('GET /api/me/carpool-invitations', {});
+  const unread = h.unreadMessages ?? 0;
+  const waiting = h.waitingOnMe?.length ?? 0;
+  const invites = inv.state === 'ok' ? toAnswer(inv.data).length : 0;
+  const claims = h.tripsToClaim ?? 0;
+  if (!unread && !waiting && !invites && !claims) return null;
+  return (
+    <section className="pd-card me-lines" aria-label={t('m.today.waiting')}>
+      {unread || waiting ? (
+        <a className="me-line-row" href={to.requests()} data-testid="home-desk">
+          <UnreadBadge n={unread} />
+          <span>{[unread ? t('m.msg.homeUnread', { n: unread }) : null, waiting ? t('m.msg.homeWaiting', { n: waiting }) : null].filter(Boolean).join(' ')}</span>
+          <span className="me-menu-go" aria-hidden="true">›</span>
+        </a>
+      ) : null}
+      {invites ? (
+        <a className="me-line-row" href={to.carpool()} data-testid="home-invite">
+          <span>{t('m.today.invites', { n: invites })}</span>
+          <span className="me-menu-go" aria-hidden="true">›</span>
+        </a>
+      ) : null}
+      {claims ? (
+        <a className="me-line-row" href={to.claims()} data-testid="home-claims">
+          <span>{t('m.cl.home', { n: claims })}</span>
+          <span className="me-menu-go" aria-hidden="true">›</span>
+        </a>
+      ) : null}
+    </section>
   );
 }
 
@@ -139,118 +187,10 @@ function Employment({ e, today }: { e: HomeView['employee']['employment']; today
     return (
       <section className="pd-card me-stack" role="status">
         <span>{t('m.emp.startsOn', { day: fmtDay(e.from, lang, { weekday: 'long', day: 'numeric', month: 'long' }) })}</span>
-        <a href={href('survey')}>{t('m.emp.surveyInvite')}</a>
+        <a href={to.survey()}>{t('m.emp.surveyInvite')}</a>
       </section>
     );
   return null;
-}
-
-/** F7: done trips with a refund left to claim, with a way to Claims. */
-function ToClaim({ n }: { n: number }) {
-  const { t } = useI18n();
-  if (!n) return null;
-  return (
-    <a className="pd-card me-claims-note" href={href('claims')} data-testid="home-claims">
-      <span>
-        {t('m.cl.home', { n })} <b>{t('m.cl.homeOpen')}</b>
-      </span>
-    </a>
-  );
-}
-
-/** T18: what the mobility desk wrote, and the requests waiting on the person, with a way to them. */
-function DeskWrote({ h }: { h: HomeView }) {
-  const { t } = useI18n();
-  const unread = h.unreadMessages ?? 0;
-  const waiting = h.waitingOnMe?.length ?? 0;
-  if (!unread && !waiting) return null;
-  return (
-    <a className="pd-card me-msg-note" href={href('requests')}>
-      <UnreadBadge n={unread} />
-      <span>
-        {unread ? <span>{t('m.msg.homeUnread', { n: unread })} </span> : null}
-        {waiting ? <span>{t('m.msg.homeWaiting', { n: waiting })} </span> : null}
-        <b>{t('m.msg.homeOpen')}</b>
-      </span>
-    </a>
-  );
-}
-
-function Holding({ day, co, today }: { day: HomeDay; co: CompanySetup; today: string }) {
-  const { t, lang } = useI18n();
-  const h = day.holding;
-  const cp = 'carParkId' in h ? (co.carParks.find((c) => c.id === h.carParkId)?.name ?? h.carParkId) : '';
-  const st = companyConfigOf(co.company);
-  const x = holdingText(day, today, st, cp);
-  const say = (l: HoldLine) => t(l.key, { ...l.params, ...(l.params.space ? { space: spaceLabel(String(l.params.space), lang) } : {}), ...(typeof l.params.chf === 'number' ? { chf: formatChf(l.params.chf, lang) } : {}), ...Object.fromEntries((l.dates ?? []).map((d, i) => [`d${i}`, sayDay(d, lang)])) });
-  return (
-    <section className={`pd-card me-status${x.strong ? ' on' : ''}`}>
-      <span>
-        {say(x.main)}
-        {x.sub.map((l) => (
-          <span key={l.key} className="me-status-sub">
-            {say(l)}
-          </span>
-        ))}
-      </span>
-      <span className="pd-pill" style={{ background: x.strong ? 'var(--accent-tint)' : 'var(--bg-alt)', color: x.strong ? 'var(--accent)' : 'var(--text-muted)' }}>
-        {t(`m.holding.${x.pill}`)}
-      </span>
-    </section>
-  );
-}
-
-function DayTrip({ employeeId, day, mode, arriveBy, answer, pareto, from, to }: { employeeId: string; day: HomeDay; mode: HomeMode; arriveBy: string; answer: (TripsAnswer & Freshness) | null; pareto: (CompareResult & Freshness) | null; from: End | null; to: End | null }) {
-  const { t, lang } = useI18n();
-  const trip = tripFor(mode, day.date, arriveBy, answer, pareto);
-  const note = matchNote(mode, day);
-  const paths = from && to && pathsLinks(mode) ? pathsHref(lang, from, to, day.date, arriveBy, mode) : null;
-  return (
-    <section className="pd-card me-trip" aria-live="polite">
-      {trip ? <TripView trip={trip} arriveBy={arriveBy} names={{ ...(from ? { home: from.name } : {}), ...(to ? { site: to.name } : {}) }} /> : <p className="pd-k">{t('m.trip.none')}</p>}
-      <div className="me-trip-note">{t(note.key, { ...note.params, ...(note.params.space ? { space: spaceLabel(String(note.params.space), lang) } : {}), chf: typeof note.params.chf === 'number' ? formatChf(note.params.chf, lang) : '' })}</div>
-      <div className="me-trip-foot">
-        <span className="pd-k">{trip?.source === 'pareto' ? t('m.trip.fromPareto') : t('m.trip.fromPaths')}</span>
-        {paths ? (
-          <a href={paths} target="_blank" rel="noreferrer">
-            {t('m.trip.openPaths')}
-          </a>
-        ) : null}
-      </div>
-      {trip?.source === 'pareto' ? <DataAge employeeId={employeeId} what={['pareto']} data={pareto} style={{ marginTop: 6 }} /> : <DataAge employeeId={employeeId} what={['trips']} dates={[day.date]} data={answer} style={{ marginTop: 6 }} />}
-    </section>
-  );
-}
-
-function TripView({ trip, arriveBy, names }: { trip: ShownTrip; arriveBy: string; names: { home?: string; site?: string } }) {
-  const { t } = useI18n();
-  const rows = legRows(trip, arriveBy, names);
-  return (
-    <>
-      <div className="me-trip-head">
-        <span className="me-trip-span">
-          {clock(trip.departure)} → {clock(trip.arrival)}
-        </span>
-        <span className="pd-k">
-          {t('m.leg.min', { n: trip.durationMin })}
-          {trip.changes ? ` · ${t(trip.changes === 1 ? 'm.trip.change' : 'm.trip.changes', { n: trip.changes })}` : ''}
-        </span>
-      </div>
-      <ol className="me-legs">
-        {rows.map((r, i) => (
-          <li key={i} className={`me-leg ${r.tone}`}>
-            <span className="me-leg-time">{r.time}</span>
-            <span className="me-leg-line" aria-hidden="true" />
-            <div>
-              <div className="me-leg-title">{t(r.title.key, { ...r.title.params, mode: t(`m.legMode.${r.title.params.mode ?? ''}`) })}</div>
-              {r.details.length ? <div className="pd-k">{r.details.map((d) => t(d.key, d.params)).join(' · ')}</div> : null}
-              {r.cancelled ? <div className="me-alert">{t('m.leg.cancelled')}</div> : r.delay ? <div className="me-alert">{t('m.leg.delay', { n: r.delay })}</div> : null}
-            </div>
-          </li>
-        ))}
-      </ol>
-    </>
-  );
 }
 
 /**
@@ -290,7 +230,7 @@ function QuickActions({ day, isToday, co, onDone }: { day: HomeDay; isToday: boo
         </button>
       ) : null}
       {day.actions.includes('book') && !isToday ? (
-        <a className="pd-btn" href={href('book', 'book', day.date)}>
+        <a className="pd-btn pri" href={to.days('book', day.date)}>
           {t('m.act.book', { day: when })}
         </a>
       ) : null}
@@ -313,9 +253,6 @@ function QuickActions({ day, isToday, co, onDone }: { day: HomeDay; isToday: boo
           </button>
         )
       ) : null}
-      <a className="pd-btn" href={href('book', 'release')}>
-        {t('m.act.otherDays')}
-      </a>
       {error ? <p className="pd-error">{error}</p> : null}
     </section>
   );

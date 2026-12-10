@@ -15,9 +15,11 @@ export type InvitationState = 'pending' | 'waitingOthers' | 'granted' | 'decline
 export function invitationState(inv: CarpoolInvitation): InvitationState {
   if (inv.status === 'withdrawn') return 'withdrawn';
   if (inv.status === 'declined') return 'declined';
-  if (inv.requestStatus === 'granted') return 'granted';
   if (inv.requestStatus === 'refused' || inv.requestStatus === 'expired') return 'closed';
-  return inv.status === 'confirmed' ? 'waitingOthers' : 'pending';
+  // U3: an invitee who has not answered keeps Confirm / Decline after another passenger confirmed
+  // (the request is granted then), until they answer or the driver withdraws the invitation.
+  if (inv.status === 'pending') return 'pending';
+  return inv.requestStatus === 'granted' ? 'granted' : 'waitingOthers';
 }
 
 /** Invitations worth a card on Home: the ones that wait for my answer. */

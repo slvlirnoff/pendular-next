@@ -1,7 +1,7 @@
 /** F6 words: trips for work (E8) and my vehicle booking (E9), merged into DICTS in i18n.ts. Every language has every key. */
 
 const en = {
-  "m.tab.trips": "Trips",
+  "m.tab.trips": "Work trips",
   "m.tab.claims": "Claims",
   "m.tr.title": "Trips for work",
   "m.tr.search": "Plan a trip",
@@ -263,7 +263,7 @@ const fr = {
 };
 
 const de = {
-  "m.tab.trips": "Reisen",
+  "m.tab.trips": "Dienstreisen",
   "m.tab.claims": "Spesen",
   "m.tr.title": "Geschäftsreisen",
   "m.tr.search": "Reise planen",

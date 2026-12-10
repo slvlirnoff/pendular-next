@@ -14,6 +14,8 @@ describe('carpool invitation card (T3)', () => {
     expect(invitationState(inv({ status: 'declined', requestStatus: 'refused' }))).toBe('declined');
     expect(invitationState(inv({ status: 'withdrawn', requestStatus: 'cancelled' }))).toBe('withdrawn');
     expect(invitationState(inv({ requestStatus: 'refused' }))).toBe('closed');
+    // U3: a second invitee still answers after the first passenger confirmed (request granted).
+    expect(invitationState(inv({ requestStatus: 'granted' }))).toBe('pending');
     expect(toAnswer([inv({}), inv({ requestId: 'R2', status: 'confirmed' })]).map((i) => i.requestId)).toEqual(['R1']);
   });
 });
