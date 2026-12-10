@@ -1,6 +1,6 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
 import { plateOn, suspendedOn } from '@pareto/parking';
-import { dayAccessRows, nudgeCorridor } from '@pareto/parking/contract';
+import { dayAccessRows, financeByCostCentre, nudgeCorridor } from '@pareto/parking/contract';
 import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
 import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData, type ReportInput } from '@pareto/parking/report';
 import type { InsightsInput } from '@pareto/parking/insights';
@@ -13,6 +13,8 @@ import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
 import { notifyEmployee } from '../notify.js';
 import { fmtChf, fullSlot, payrollMonthOf, slotFor, slotWithin, wageLinesOf } from '@pareto/parking';
+import { modulesOf } from '@pareto/parking';
+import { reportStore } from './fleet.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
@@ -136,7 +138,6 @@ function financeView(svc: Service, month: string): FinanceView {
   };
   // P6: closure credits show only in a year that has some.
   const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) })).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
-  const ccs = [...new Set(months.flatMap((m) => ledger.get(m)!.map((l) => l.costCentre)))].sort();
   const holdersAt = (d: string) => {
     const g = svc.db.all('grants').filter((x) => activeOn(x, d));
     const offerType = (id: string) => svc.db.get('offers', id)?.type;
@@ -157,7 +158,8 @@ function financeView(svc: Service, month: string): FinanceView {
     month,
     lines,
     net: { month: round2(lines.reduce((a, l) => a + l.month, 0)), yearToDate: round2(lines.reduce((a, l) => a + l.yearToDate, 0)) },
-    byCostCentre: ccs.map((cc) => ({ costCentre: cc, month: sum([month], (l) => l.costCentre === cc), yearToDate: sum(upTo, (l) => l.costCentre === cc) })),
+    // G7: parking net, pool vehicles and travel claims per cost centre.
+    ...financeByCostCentre(ledger, month, modulesOf(svc.config).fleet ? reportStore(svc) : null),
     byMonth: months.map((m) => ({ month: m, revenue: sum([m], (l) => l.chf > 0), cost: sum([m], (l) => l.chf < 0) })),
     holders: Object.keys(now).map((kind) => ({ kind, count: now[kind]!, changeYear: now[kind]! - (start[kind] ?? 0) })),
   };

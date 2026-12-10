@@ -102,7 +102,8 @@ export interface FinanceSummary {
   costCentreLines?: { costCentre: string; kind: string; chf: number }[];
   /** Visitor bookings charged to the host's cost centre this month. */
   visitors?: VisitorChargeRow[];
-  byCostCentre: { costCentre: string; month: number; yearToDate: number }[];
+  /** G7: `month`/`yearToDate` = parking net; `claims` = travel refunds paid with the salary (also ledger lines). */
+  byCostCentre: { costCentre: string; month: number; yearToDate: number; claims?: { month: number; yearToDate: number } }[];
   byMonth: { month: string; revenue: number; cost: number }[];
 }
 
@@ -125,6 +126,8 @@ const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 
 function costCentreSheet(f: FinanceSummary): Sheet {
   const kinds = Object.keys(KIND_NAMES).filter((k) => f.costCentreLines?.some((l) => l.kind === k && l.chf !== 0));
   const of = (cc: string, kind: string) => sum((f.costCentreLines ?? []).filter((l) => l.costCentre === cc && l.kind === kind).map((l) => l.chf));
+  // The ledger month: parking net plus the travel refunds paid with the salary (G7 keeps them apart).
+  const rows = f.byCostCentre.map((c) => ({ costCentre: c.costCentre, month: sum([c.month, c.claims?.month ?? 0]), yearToDate: sum([c.yearToDate, c.claims?.yearToDate ?? 0]) }));
   return {
     name: 'By cost centre',
     columns: [
@@ -133,8 +136,8 @@ function costCentreSheet(f: FinanceSummary): Sheet {
       { header: 'Month', type: 'chf' },
       { header: 'Year to date', type: 'chf' },
     ],
-    rows: f.byCostCentre.map((c) => [c.costCentre, ...kinds.map((k) => of(c.costCentre, k)), c.month, c.yearToDate]),
-    footer: [['Total', ...kinds.map((k) => sum(f.byCostCentre.map((c) => of(c.costCentre, k)))), sum(f.byCostCentre.map((c) => c.month)), sum(f.byCostCentre.map((c) => c.yearToDate))]],
+    rows: rows.map((c) => [c.costCentre, ...kinds.map((k) => of(c.costCentre, k)), c.month, c.yearToDate]),
+    footer: [['Total', ...kinds.map((k) => sum(rows.map((c) => of(c.costCentre, k)))), sum(rows.map((c) => c.month)), sum(rows.map((c) => c.yearToDate))]],
   };
 }
 

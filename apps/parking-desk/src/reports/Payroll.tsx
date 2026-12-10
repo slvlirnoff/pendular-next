@@ -6,7 +6,8 @@ import { formatChf, href, ScreenHead, Show, Stat, useI18n, useRoute, type T } fr
 import { useAction } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
 import { LOCALE } from './i18n.js';
-import { CardHead, Field, FileButton, Toggle } from './parts.js';
+import { CardHead, Field, FileButton, FinanceTabs, Toggle } from './parts.js';
+import { useAccess } from '../lib/roles.js';
 
 type View = 'fixed' | 'days' | 'corrections' | 'year';
 type Layout = 'generic' | 'abacus' | 'sap' | 'swissSalary';
@@ -52,6 +53,7 @@ function PayrollScreen({ thisMonth, today }: { thisMonth: string; today: string 
   const { t, lang } = useI18n();
   const [month, setMonth] = useState(thisMonth);
   const [view, setView] = useState<View>('fixed');
+  const canFinance = useAccess()?.see.includes('finance') ?? false;
   const res = useRoute('GET /api/payroll/:month', { params: { month } });
   const company = useRoute('GET /api/company', {});
   const companyLayout = (company.state === 'ok' ? company.data.company.config?.payroll?.layout : undefined) ?? 'generic';
@@ -65,6 +67,7 @@ function PayrollScreen({ thisMonth, today }: { thisMonth: string; today: string 
   })];
   return (
     <>
+      {canFinance ? <FinanceTabs value="payroll" /> : null}
       <div className="rp-head">
         <Show res={res}>{(v) => <ScreenHead id="M8" title={t('d.pay.title')} sub={t('d.pay.sub', { month: monthName(month, lang), cutOff: fmtDate(v.month.cutOffOn, lang), payOn: fmtDate(v.month.payOn, lang) })} />}</Show>
         <div className="rp-filters">

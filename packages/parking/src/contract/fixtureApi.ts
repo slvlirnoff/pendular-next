@@ -119,6 +119,7 @@ import { buildReportData } from '../report/data.js';
 import { scope3Cat6Workbook } from '../report/fleetWorkbook.js';
 import { climateWorkbook } from '../report/climateWorkbook.js';
 import { fleetReportOf, scope3Cat6Of, type FleetReportStore } from './fleetReport.js';
+import { financeByCostCentre } from './financeCostCentres.js';
 import { climateOf, climateYear, travelFootprints } from './climate.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
@@ -1781,12 +1782,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const month = c.query.get('month') ?? today().slice(0, 7);
       const lines = financeLines(month);
       const net = lines.reduce((a, l) => a + l.month, 0);
-      const ccs = [...new Set(employees.map((e) => e.costCentre))].sort();
-      const byCc = ccs.map((cc) => {
-        const ids = new Set(employees.filter((e) => e.costCentre === cc).map((e) => e.id));
-        const m = state.grants.filter((g) => ids.has(g.employeeId) && g.kind === 'permit').reduce((a, g) => a + (g.priceChf ?? 0), 0) - state.grants.filter((g) => ids.has(g.employeeId) && g.offerId === idOf('ptSubsidy')).reduce((a, g) => a + (g.subsidyChf ?? 0) / 12, 0);
-        return { costCentre: cc, month: Math.round(m), yearToDate: Math.round(m * 11.2) };
-      });
+      // G7: parking net, pool vehicles and travel claims per cost centre, from the same ledger as the API.
+      const ctx = occCtx();
+      const ledgerMonths = Array.from({ length: Number(month.slice(5, 7)) }, (_, i) => `${month.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`);
+      const cc = financeByCostCentre(new Map(ledgerMonths.map((m) => [m, ledgerForMonth(m, ctx, employees)])), month, modulesOf(config()).fleet ? fleetReportStore : null);
       const kinds: [string, (g: Grant) => boolean][] = [
         ['Yearly permit (car)', (g) => g.kind === 'permit'],
         ['PT subsidy', (g) => g.offerId === idOf('ptSubsidy')],
@@ -1799,7 +1798,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         month,
         lines,
         net: { month: net, yearToDate: Math.round(net * 11.2) },
-        byCostCentre: byCc,
+        ...cc,
         byMonth: Array.from({ length: 12 }, (_, i) => {
           const m = `${month.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`;
           const ls = financeLines(m);

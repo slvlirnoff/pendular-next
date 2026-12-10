@@ -1,6 +1,7 @@
 /** G1-G5: the climate report (A10): cat. 6 + 7 view and its workbook. Rules in `@pareto/parking/contract` (climate.ts), shared with mock mode. */
-import { climateOf, climateYear, costCentreLines, FleetDeskError, fleetReportInputOf, travelFootprints } from '@pareto/parking/contract';
-import { climateWorkbook, costCentreYears, type CostCentreYear } from '@pareto/parking/report';
+import { climateOf, climateYear, FleetDeskError, financeByCostCentre, travelFootprints } from '@pareto/parking/contract';
+import { modulesOf } from '@pareto/parking';
+import { climateWorkbook, type CostCentreYear } from '@pareto/parking/report';
 import type { Service } from '../service.js';
 import { HttpError } from '../service.js';
 import { reportStore } from './fleet.js';
@@ -47,12 +48,12 @@ export const climateRoutes: Handlers = {
   },
 };
 
-/** G7: the year's charges per cost centre (parking ledger, pool vehicles, claims), for Finance and its PDF. */
+/** G7: the year's charges per cost centre (parking ledger, pool vehicles, claims), as Finance shows them. */
 export function costCentresOf(svc: Service, year: number, siteId?: string): CostCentreYear[] {
-  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).filter((m) => m <= svc.today().slice(0, 7));
+  const last = `${year}-12` < svc.today().slice(0, 7) ? `${year}-12` : svc.today().slice(0, 7);
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).filter((m) => m <= last);
   const onSite = (id?: string | null) => !siteId || (id ? svc.db.get('employees', id)?.siteId === siteId : false);
-  const parking = months.flatMap((m) => svc.ledger(m)).filter((l) => onSite(l.employeeId));
-  const end = `${year}-12-31` < svc.today() ? `${year}-12-31` : svc.today();
-  const lines = end < `${year}-01-01` ? [] : costCentreLines(fleetReportInputOf(reportStore(svc), `${year}-01-01`, end, siteId));
-  return costCentreYears(parking, lines);
+  const ledger = new Map(months.map((m) => [m, svc.ledger(m).filter((l) => onSite(l.employeeId))]));
+  const { byCostCentre } = financeByCostCentre(ledger, last, modulesOf(svc.config).fleet ? reportStore(svc) : null, siteId);
+  return byCostCentre.map((x) => ({ costCentre: x.costCentre, parkingChf: x.yearToDate, fleetChf: x.fleet?.yearToDate ?? 0, claimsChf: x.claims?.yearToDate ?? 0 }));
 }

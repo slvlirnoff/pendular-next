@@ -70,23 +70,6 @@ export interface CostCentreYear {
   claimsChf: number;
 }
 
-/**
- * G7: cost centres of a year: parking net from the ledger (travel refunds left out, they come from
- * the claims), pool vehicles and claims as costs (negative, like ledger costs), so the three add up.
- */
-export function costCentreYears(parking: { costCentre: string; chf: number; kind?: string }[], fleet: { costCentre: string; fleetChf: number; claimsChf: number }[]): CostCentreYear[] {
-  const by = new Map<string, CostCentreYear>();
-  const at = (cc: string) => by.get(cc) ?? by.set(cc, { costCentre: cc, parkingChf: 0, fleetChf: 0, claimsChf: 0 }).get(cc)!;
-  const r2 = (x: number) => Math.round(x * 100) / 100;
-  for (const l of parking) if (l.kind !== 'travelRefund') at(l.costCentre).parkingChf = r2(at(l.costCentre).parkingChf + l.chf);
-  for (const l of fleet) {
-    const x = at(l.costCentre);
-    x.fleetChf = r2(x.fleetChf - l.fleetChf);
-    x.claimsChf = r2(x.claimsChf - l.claimsChf);
-  }
-  return [...by.values()].sort((a, b) => a.costCentre.localeCompare(b.costCentre));
-}
-
 export type ModeKey = Scope3Row['mode'];
 
 export interface SiteFigures {

@@ -166,6 +166,13 @@ function chargedBookings(input: Pick<FleetReportInput, 'from' | 'to' | 'siteId' 
     .map(({ b, v }) => ({ booking: b, chf: b.chargeChf ?? (v ? internalCharge(b, v) : 0) }));
 }
 
+/** G7: pool vehicle charges per cost centre in the period (Finance). */
+export function fleetChargesByCostCentre(input: Pick<FleetReportInput, 'from' | 'to' | 'siteId' | 'bookings' | 'vehicles'>): Map<string, number> {
+  const by = new Map<string, number>();
+  for (const { booking, chf } of chargedBookings(input)) by.set(booking.costCentre, r2((by.get(booking.costCentre) ?? 0) + chf));
+  return by;
+}
+
 /** Claims refunded for trips in the period (approved or paid, by trip date); site = the trip's, as for trips. */
 function refundedClaims(input: Pick<FleetReportInput, 'from' | 'to' | 'siteId' | 'claims' | 'siteOf' | 'trips'>) {
   const tripSite = input.siteId ? new Map(input.trips.map((t) => [t.id, t.from.siteId ?? input.siteOf(t.employeeId)])) : null;
