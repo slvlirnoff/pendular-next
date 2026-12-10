@@ -319,10 +319,14 @@ describe('setup, employees and exports', () => {
     const ines = fx.employees.employees.find((e) => e.id === 'E-0001')!.home;
     const csv = `Matricule;Prénom;Nom;Site;Adresse;NPA;Localité;Taux\nE-0001;Ines;Bovet;Lausanne HQ;${ines.address};${ines.postcode};${ines.town};80\nE-2001;Nouvelle;Personne;lausanne-hq;Rue Inconnue 1;1004;Lausanne;100\nE-2002;Perdu;Personne;renens;Nulle part 9;9999;Atlantide;60\nE-2003;Bad;Site;Geneva;Rue 1;1200;Genève;100\n`;
     const dry = await call('POST', '/api/employees/upload', DESK, { csv, dryRun: true });
-    expect(dry.body).toMatchObject({ rows: 4, added: 2, updated: 1, geocoded: { exact: 1, locality: 1, failed: 1 } });
+    // Cyprien 10 Dec: unchanged addresses keep their quality; new ones are found by a background job.
+    expect(dry.body).toMatchObject({ rows: 4, added: 2, updated: 1, geocoded: { exact: 1, locality: 0, failed: 0 }, toLocate: 2 });
     expect(dry.body.errors[0].message).toMatch(/Unknown site/);
     expect((await call('GET', '/api/employees/E-2001')).status).toBe(404);
     await call('POST', '/api/employees/upload', DESK, { csv });
+    for (let i = 0; i < 100 && (await call('GET', '/api/data-jobs')).body.addresses.left + (await call('GET', '/api/data-jobs')).body.commutes.left > 0; i++) await new Promise((r) => setTimeout(r, 20));
+    const jobs = (await call('GET', '/api/data-jobs')).body;
+    expect(jobs).toMatchObject({ busy: false, addresses: { left: 0, done: 2, failed: 1 }, commutes: { left: 0, done: 1 }, trips: { left: 0, offline: true } });
     const added = await call('GET', '/api/employees/E-2001');
     expect(added.body.employee.home.quality).toBe('locality');
     expect(added.body.commutes).toHaveLength(1);

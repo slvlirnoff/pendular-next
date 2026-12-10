@@ -2,7 +2,7 @@
 import { stillWaiting, type RoundSummary } from '@pareto/parking/contract';
 import type { Round, RoundOverride } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
-import { badRequest, conflict } from '../service.js';
+import { type Service, badRequest, conflict } from '../service.js';
 import { L, clone } from '../util.js';
 import type { Handlers } from './router.js';
 
@@ -96,6 +96,7 @@ export const roundRoutes: Handlers = {
   },
   'POST /api/rounds/:id/run': ({ svc, who, params }) => {
     svc.deskWrite(who);
+    dataReady(svc);
     return svc.runRound(svc.round(params.id));
   },
   'GET /api/rounds/:id/prepublish': ({ svc, who, params }) => {
@@ -108,6 +109,7 @@ export const roundRoutes: Handlers = {
     if (r.status === 'published') conflict('published', 'The round is already published');
     // The clock publishes daily rounds at their run time (15:00 the working day before).
     if (r.kind === 'daily') conflict('dailyByClock', 'A daily round is published by the clock at its run time');
+    dataReady(svc);
     const check = svc.prepublish(r);
     if (!check.clear && !body?.confirmOpenItems) conflict('openItems', `${check.items.length} open item(s) in the pre-publish check: clear them or confirm to publish anyway`);
     // Yearly rounds publish only a simulation the desk saw (the screen sends its id).
@@ -115,3 +117,9 @@ export const roundRoutes: Handlers = {
     return svc.publishRound(r, body ?? {});
   },
 };
+
+/** Cyprien 10 Dec: no round runs or publishes while addresses or commutes are still being looked up. */
+function dataReady(svc: Service): void {
+  const left = svc.dataJobs?.holdsRounds();
+  if (left) conflict('dataComputing', `Employee data is still being computed (${left.addresses} addresses and ${left.commutes} commutes left). Rounds run once it is done.`);
+}

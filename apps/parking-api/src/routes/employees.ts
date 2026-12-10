@@ -266,9 +266,11 @@ export const employeeRoutes: Handlers = {
       const postcode = col(row, 'postcode');
       const town = col(row, 'town');
       const moved = !old || old.home.address !== address || old.home.postcode !== postcode || old.home.town !== town;
-      const g = moved ? await svc.opts.geocoder.geocode({ address, postcode, town }) : null;
-      const home: Employee['home'] = g ? { address, postcode, town, ...(g.location ? { location: g.location } : {}), quality: g.quality, ...(g.geocoder ? { geocoder: g.geocoder } : {}) } : old!.home;
-      out.geocoded[home.quality]++;
+      // Cyprien 10 Dec: the upload saves people at once; a background job finds new addresses
+      // (dataJobs.ts). Until then the home has no location ('failed' quality, queued).
+      const home: Employee['home'] = moved ? { address, postcode, town, quality: 'failed' } : old!.home;
+      if (moved) out.toLocate = (out.toLocate ?? 0) + 1;
+      else out.geocoded[home.quality]++;
       const shiftId = col(row, 'shift') || old?.workPattern.shiftId;
       const shift = shiftId ? site.shifts.find((s) => s.id === shiftId || norm(s.name.fr) === norm(shiftId)) : undefined;
       // T16: a shift the site does not have is reported; the person is kept with their hours.
@@ -326,10 +328,14 @@ export const employeeRoutes: Handlers = {
       // Q3 (Cyprien 10 Dec): a joiner hears from us on upload (e-mail), before they ever open the app.
       if (!old && employment.from && employment.from > today) notifyEmployee(svc, welcomeNews(e, employment.from, 'upload', today));
       if (moved || old?.siteId !== e.siteId) {
-        const rec = await svc.opts.commutes.forEmployee(e, site);
+        // The old commute and saved trips were from another home or site: the jobs bring new ones.
         for (const r of svc.db.all('commutes').filter((x) => x.employeeId === e.id)) svc.db.remove('commutes', `${r.employeeId}@${r.siteId}`);
         forgetSaved(svc, e.id);
-        if (rec) svc.db.put('commutes', rec);
+        if (moved) svc.dataJobs?.add('addresses', [e.id]);
+        else if (e.home.location) {
+          svc.dataJobs?.add('commutes', [e.id]);
+          svc.dataJobs?.add('trips', [e.id]);
+        }
       }
     }
     // T13: people not in the file. In a full staff list they leave (on missingLeaveOn, default today);
@@ -351,6 +357,11 @@ export const employeeRoutes: Handlers = {
       for (const id of leaversToSettle) svc.settleLeaver(id, svc.deskWrite(who));
     }
     return out;
+  },
+
+  'GET /api/data-jobs': ({ svc, who }) => {
+    svc.deskRead(who);
+    return svc.dataJobs!.status();
   },
 
   'POST /api/employees/:id/leave': ({ svc, who, params, body }) => {
