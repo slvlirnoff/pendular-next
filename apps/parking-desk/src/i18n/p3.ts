@@ -3,6 +3,7 @@ import type { Dicts } from '@pareto/parking-ui';
 /** P3: grant terms (M4 left) and grant actions (M4 right). Change and effect sentences are shared: GRANT_WORDS in @pareto/parking. */
 export const P3: Dicts = {
   fr: {
+    'd.p3.changeGrant': 'Modifier…',
     'd.p3.title': 'Accorder · {name} · {offer}',
     'd.p3.terms': 'Accorder avec conditions…',
     'd.p3.carPark': 'Parking',
@@ -57,6 +58,7 @@ export const P3: Dicts = {
     'd.p3.reasonPh': 'p. ex. congé parental',
   },
   en: {
+    'd.p3.changeGrant': 'Change…',
     'd.p3.title': 'Grant · {name} · {offer}',
     'd.p3.terms': 'Grant with terms…',
     'd.p3.carPark': 'Car park',
@@ -111,6 +113,7 @@ export const P3: Dicts = {
     'd.p3.reasonPh': 'e.g. parental leave',
   },
   de: {
+    'd.p3.changeGrant': 'Ändern…',
     'd.p3.title': 'Zuteilen · {name} · {offer}',
     'd.p3.terms': 'Mit Bedingungen zuteilen…',
     'd.p3.carPark': 'Parking',
@@ -165,6 +168,7 @@ export const P3: Dicts = {
     'd.p3.reasonPh': 'z. B. Elternurlaub',
   },
   it: {
+    'd.p3.changeGrant': 'Modificare…',
     'd.p3.title': 'Assegnare · {name} · {offer}',
     'd.p3.terms': 'Assegnare con condizioni…',
     'd.p3.carPark': 'Parcheggio',

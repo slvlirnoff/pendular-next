@@ -37,6 +37,7 @@ import type {
   ParkingRequest,
   PayrollMonth,
   PoolId,
+  RequestEvent,
   RequestStatus,
   RoundCampaign,
   CampaignOutcome,
@@ -143,6 +144,8 @@ export interface PersonView {
   vehicles: Vehicle[];
   /** This year, employee side: paid (fees) and received (subsidies, credits). */
   year: { year: number; paidChf: Chf; receivedChf: Chf; occasionalDays: number };
+  /** P1: the occasional-days quota this month, when the person has one (M2 "Dec: 3 of 8 used"). */
+  quota?: QuotaStatus;
   lastContact?: LastContact;
   /** Unread from the person, across requests and the desk thread. */
   unread: number;
@@ -162,6 +165,12 @@ export interface PersonHistoryItem {
   grantId?: string;
   contactId?: string;
   month?: IsoMonth;
+  /** P1: the offer of the request or grant the line is about. */
+  offer?: Named;
+  /** P1: the request history event itself, so the desk words it like A2's history (`historyText`). */
+  event?: RequestEvent;
+  /** P1: a line already written in every language (a notification title). */
+  sentence?: Localized;
 }
 
 /** GET /api/desk/people/:id/history, newest first; `before` pages back. */
@@ -639,21 +648,6 @@ const whoOf = (e: Employee): Who => ({ id: e.id, name: `${e.firstName} ${e.lastN
  * so the screens can be built against the final shapes before the handlers land.
  */
 export const PENDING_GETS = {
-  'GET /api/desk/search': (c: PendingCtx): SearchResult => ({ q: c.query.get('q') ?? '', people: [], requests: [], spaces: [] }),
-  'GET /api/desk/people/:id': (c: PendingCtx): PersonView => ({
-    employee: c.employee!,
-    site: { id: c.employee!.siteId, name: c.siteName ?? c.employee!.siteId },
-    answer: empty('person.answer.pending'),
-    holds: [],
-    waits: [],
-    commute: null,
-    vehicles: c.employee!.vehicles ?? [],
-    year: { year: Number(c.today.slice(0, 4)), paidChf: 0, receivedChf: 0, occasionalDays: 0 },
-    unread: 0,
-    actions: [],
-  }),
-  'GET /api/desk/people/:id/history': (c: PendingCtx): PersonHistory => ({ employeeId: c.employee!.id, items: [] }),
-  'GET /api/desk/people/:id/app': (c: PendingCtx): EmployeeAppView => ({ employeeId: c.employee!.id, home: null, offers: [], requests: [], grants: [] }),
   'GET /api/desk/people/:id/check': (c: PendingCtx): OnBehalfCheck => ({ employeeId: c.employee!.id, offerId: c.query.get('offerId') ?? '', eligible: false, lines: [empty('check.pending')], free: null }),
   'GET /api/desk/people/:id/statement': (c: PendingCtx): Statement => ({ employeeId: c.employee!.id, year: Number(c.query.get('year') ?? c.today.slice(0, 4)), months: [], totals: { receivedChf: 0, paidChf: 0, netChf: 0 } }),
   'GET /api/desk/people/:id/thread': (c: PendingCtx): DeskThread => ({ employeeId: c.employee!.id, messages: [], waitingOn: null, unread: 0 }),
@@ -678,10 +672,6 @@ export type PendingGetKey = keyof typeof PENDING_GETS;
 
 /** How a pending GET finds what it needs: the employee of `:id`, the caller, a grant; desk or employee only. */
 export const PENDING_GET_NEEDS: Record<PendingGetKey, { who: 'desk' | 'employee'; employee?: 'param' | 'caller'; grant?: true }> = {
-  'GET /api/desk/search': { who: 'desk' },
-  'GET /api/desk/people/:id': { who: 'desk', employee: 'param' },
-  'GET /api/desk/people/:id/history': { who: 'desk', employee: 'param' },
-  'GET /api/desk/people/:id/app': { who: 'desk', employee: 'param' },
   'GET /api/desk/people/:id/check': { who: 'desk', employee: 'param' },
   'GET /api/desk/people/:id/statement': { who: 'desk', employee: 'param' },
   'GET /api/desk/people/:id/thread': { who: 'desk', employee: 'param' },

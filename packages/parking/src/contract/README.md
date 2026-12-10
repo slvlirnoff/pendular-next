@@ -462,6 +462,14 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `POST /api/me/desk-thread/read`, `GET /api/desk/people/:id/thread`,
 `POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`.
 
+P1 landed (search and person page): the API (`routes/people.ts`) and the fixture API share the
+builders of `contract/person.ts` (`search`, `personView`, `personHistory`, with a `PersonSource`
+of plain collections). Later tasks feed their collections into `PersonSource` (contacts, desk
+thread, incidents) and the person page shows them. Additive fields: `PersonView.quota`,
+`PersonHistoryItem.offer`, `event` (the request event, worded like A2's history) and `sentence`.
+History `kind` takes several kinds, comma-separated. "See their app" runs the person's own
+`/api/me` GETs and the T14 filter.
+
 Rules the tasks share:
 
 - **Privacy (T14) holds.** Reception (P8) sees name, department, internal phone, why allowed and
