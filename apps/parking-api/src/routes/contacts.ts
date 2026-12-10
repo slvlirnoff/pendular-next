@@ -103,10 +103,10 @@ export const contactRoutes: Handlers = {
       .filter((g) => g.rule === 'oneOf' && g.offerIds.includes(offer.id))
       .flatMap((g) => g.offerIds.filter((x) => x !== offer.id));
     const alreadyAsked = svc.requestsOf(e.id).some((r) => r.offerId === offer.id && isLive(r) && !r.dates?.length && (!r.period || (r.period.from <= to && r.period.to >= from)));
-    const carParkId = query.get('carParkId') ?? offer.carParkIds.find((cp) => svc.db.get('carParks', cp)?.siteId === e.siteId) ?? offer.carParkIds[0];
+    const carParkId = query.get('carParkId') ?? engine.offerCarParksAt(offer, e.siteId, svc.db.all('carParks'))[0];
     if (carParkId && !svc.db.get('carParks', carParkId)) badRequest(`Unknown car park ${carParkId}`);
     const free = carParkId && offer.carParkIds.length ? freeOver(svc.ctx(), carParkId, from, to, (d) => isWorkingDay(d, svc.holidays), feature) : null;
-    const dayOffer = offer.type === 'occasional' || offer.type === 'visitor';
+    const dayOffer = engine.isDayOffer(offer);
     const q = dayOffer && offer.type === 'occasional' ? svc.quota(e.id, from.slice(0, 7), offer.id) : null;
     return onBehalfCheck({
       employee: e,

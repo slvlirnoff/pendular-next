@@ -544,6 +544,8 @@ export type OfferType =
   | 'occasional'
   | 'carpool'
   | 'visitor'
+  /** A day ticket for a motorbike space (Cyprien, 10 Dec): first come, for people who declared a motorbike. */
+  | 'motorbike'
   | 'release'
   | 'ptSubsidy'
   | 'bikeSubsidy'

@@ -56,7 +56,7 @@ export const EN: Dict = {
   'd.wd.mon': 'Mon', 'd.wd.tue': 'Tue', 'd.wd.wed': 'Wed', 'd.wd.thu': 'Thu', 'd.wd.fri': 'Fri', 'd.wd.sat': 'Sat', 'd.wd.sun': 'Sun',
 
   // A3
-  'd.rounds.sub': 'Yearly, monthly and daily rounds, decided by tiers', 'd.rounds.round': 'Round', 'd.rounds.status': 'Status', 'd.rounds.runs': 'Runs', 'd.rounds.covers': 'Covers',
+  'd.rounds.sub': 'Yearly, monthly and daily rounds, decided by tiers', 'd.rounds.round': 'Round', 'd.rounds.site': 'Site', 'd.rounds.status': 'Status', 'd.rounds.runs': 'Runs', 'd.rounds.covers': 'Covers',
   'd.rounds.spaces': 'Spaces', 'd.rounds.requests': 'Requests', 'd.rounds.granted': 'Granted', 'd.rounds.waitlisted': 'Waitlisted',
   'd.kind.yearly': 'Yearly', 'd.kind.monthly': 'Monthly', 'd.kind.daily': 'Daily',
   'd.roundStatus.open': 'Open', 'd.roundStatus.closed': 'Closed', 'd.roundStatus.simulated': 'Draft, not published', 'd.roundStatus.published': 'Published',
@@ -98,7 +98,7 @@ export const EN: Dict = {
 
   // A5
 'd.offers.new': 'New offer', 'd.offers.inactive': 'off', 'd.offers.active': 'Open to employees',
-  'd.offers.type': 'Kind', 'd.offers.process': 'Allocation process', 'd.offers.sites': 'Sites', 'd.offers.carParks': 'Car parks', 'd.offers.noParks': 'No car park at these sites',
+  'd.offers.type': 'Kind', 'd.offers.process': 'Allocation process', 'd.offers.sites': 'Sites', 'd.offers.carParks': 'Car parks', 'd.offers.noParks': 'No car park at these sites', 'd.offers.oneSite': 'One yearly round per site: one offer per site',
   'd.offers.eligibility': 'Eligibility, all must hold', 'd.offers.count': '{n, plural, one {# employee} other {# employees}} · {e} eligible', 'd.offers.savedRule': 'Add a saved rule', 'd.offers.pickRule': 'Pick a saved rule…',
   'd.offers.declared': 'The form asks for', 'd.offers.documents': 'Documents to upload', 'd.offers.priceCal': 'Price and calendar', 'd.offers.period': 'Period',
   'd.offers.opens': 'Requests open', 'd.offers.closes': 'Requests close', 'd.offers.runs': 'Round runs', 'd.offers.runsAt': 'Daily round runs at', 'd.offers.quotaMonth': 'Days per month, at most', 'd.offers.quotaYear': 'Days per year, at most',
@@ -106,7 +106,7 @@ export const EN: Dict = {
   'd.offers.texts': 'Shown to employees', 'd.offers.name': 'Name ({lang})', 'd.offers.description': 'Description ({lang})',
   'd.offers.frFallback': 'French is shown where a language is missing.', 'd.offers.price': 'Price, CHF', 'd.offers.per': 'Per', 'd.offers.priceAt': 'At {name}, CHF',
   'd.offers.subPct': 'Share paid, %', 'd.offers.subCap': 'Cap, CHF', 'd.offers.subFixed': 'Or a fixed amount, CHF', 'd.offers.subPer': 'Per',
-  'd.offerType.yearlyPermit': 'Yearly permit', 'd.offerType.monthlyPermit': 'Monthly permit', 'd.offerType.occasional': 'Occasional parking', 'd.offerType.carpool': 'Carpool space', 'd.offerType.visitor': 'Visitor space',
+  'd.offerType.yearlyPermit': 'Yearly permit', 'd.offerType.monthlyPermit': 'Monthly permit', 'd.offerType.occasional': 'Occasional parking', 'd.offerType.carpool': 'Carpool space', 'd.offerType.visitor': 'Visitor space', 'd.offerType.motorbike': 'Motorbike day ticket',
   'd.offerType.release': 'Release a space', 'd.offerType.ptSubsidy': 'PT subsidy', 'd.offerType.bikeSubsidy': 'Bike subsidy', 'd.offerType.mobilityBudget': 'Mobility budget',
   'd.process.tieredRound': 'Round by tiers, desk confirms', 'd.process.instant': 'Instant if eligible', 'd.process.firstCome': 'First come, first served', 'd.process.deskReview': 'Desk review',
   'd.unit.month': 'month', 'd.unit.day': 'day', 'd.unit.halfDay': 'half day', 'd.unit.year': 'year', 'd.unit.oneOff': 'once', 'd.unit.free': 'free',

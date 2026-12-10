@@ -53,7 +53,7 @@ export const DE: Dict = {
   'd.part.full': 'ganzer Tag', 'd.part.am': 'Vormittag', 'd.part.pm': 'Nachmittag', 'd.part.shift': 'Schicht',
   'd.wd.mon': 'Mo', 'd.wd.tue': 'Di', 'd.wd.wed': 'Mi', 'd.wd.thu': 'Do', 'd.wd.fri': 'Fr', 'd.wd.sat': 'Sa', 'd.wd.sun': 'So',
 
-  'd.rounds.sub': 'Jährliche, monatliche und tägliche Runden, nach Stufen entschieden', 'd.rounds.round': 'Runde', 'd.rounds.status': 'Status', 'd.rounds.runs': 'Läuft', 'd.rounds.covers': 'Zeitraum',
+  'd.rounds.sub': 'Jährliche, monatliche und tägliche Runden, nach Stufen entschieden', 'd.rounds.round': 'Runde', 'd.rounds.site': 'Standort', 'd.rounds.status': 'Status', 'd.rounds.runs': 'Läuft', 'd.rounds.covers': 'Zeitraum',
   'd.rounds.spaces': 'Plätze', 'd.rounds.requests': 'Anträge', 'd.rounds.granted': 'Vergeben', 'd.rounds.waitlisted': 'Warteliste',
   'd.kind.yearly': 'Jährlich', 'd.kind.monthly': 'Monatlich', 'd.kind.daily': 'Täglich',
   'd.roundStatus.open': 'Offen', 'd.roundStatus.closed': 'Geschlossen', 'd.roundStatus.simulated': 'Entwurf, nicht veröffentlicht', 'd.roundStatus.published': 'Veröffentlicht',
@@ -92,7 +92,7 @@ export const DE: Dict = {
   'd.setup.pools': 'Kontingente ({n, plural, one {# Platz} other {# Plätze}})', 'd.setup.poolKind': 'Kontingent', 'd.setup.poolSpaces': 'Plätze', 'd.setup.addPool': '+ Kontingent hinzufügen',
 
 'd.offers.new': 'Neues Angebot', 'd.offers.inactive': 'aus', 'd.offers.active': 'Für Mitarbeitende offen',
-  'd.offers.type': 'Art', 'd.offers.process': 'Vergabeverfahren', 'd.offers.sites': 'Standorte', 'd.offers.carParks': 'Parkplätze', 'd.offers.noParks': 'Kein Parkplatz an diesen Standorten',
+  'd.offers.type': 'Art', 'd.offers.process': 'Vergabeverfahren', 'd.offers.sites': 'Standorte', 'd.offers.carParks': 'Parkplätze', 'd.offers.noParks': 'Kein Parkplatz an diesen Standorten', 'd.offers.oneSite': 'Eine Jahresrunde pro Standort: ein Angebot pro Standort',
   'd.offers.eligibility': 'Berechtigung, alle müssen erfüllt sein', 'd.offers.count': '{n} Mitarbeitende · {e} berechtigt', 'd.offers.savedRule': 'Gespeicherte Regel hinzufügen', 'd.offers.pickRule': 'Regel wählen…',
   'd.offers.declared': 'Das Formular fragt nach', 'd.offers.documents': 'Hochzuladende Belege', 'd.offers.priceCal': 'Preis und Kalender', 'd.offers.period': 'Zeitraum',
   'd.offers.opens': 'Anträge ab', 'd.offers.closes': 'Anträge bis', 'd.offers.runs': 'Runde läuft am', 'd.offers.runsAt': 'Tägliche Runde um', 'd.offers.quotaMonth': 'Tage pro Monat, höchstens', 'd.offers.quotaYear': 'Tage pro Jahr, höchstens',
@@ -100,7 +100,7 @@ export const DE: Dict = {
   'd.offers.texts': 'Für Mitarbeitende', 'd.offers.name': 'Name ({lang})', 'd.offers.description': 'Beschreibung ({lang})',
   'd.offers.frFallback': 'Fehlt eine Sprache, wird Französisch gezeigt.', 'd.offers.price': 'Preis, CHF', 'd.offers.per': 'Pro', 'd.offers.priceAt': 'In {name}, CHF',
   'd.offers.subPct': 'Bezahlter Anteil, %', 'd.offers.subCap': 'Höchstbetrag, CHF', 'd.offers.subFixed': 'Oder fester Betrag, CHF', 'd.offers.subPer': 'Pro',
-  'd.offerType.yearlyPermit': 'Jahresbewilligung', 'd.offerType.monthlyPermit': 'Monatsbewilligung', 'd.offerType.occasional': 'Gelegentliches Parkieren', 'd.offerType.carpool': 'Platz für Fahrgemeinschaft', 'd.offerType.visitor': 'Besucherplatz',
+  'd.offerType.yearlyPermit': 'Jahresbewilligung', 'd.offerType.monthlyPermit': 'Monatsbewilligung', 'd.offerType.occasional': 'Gelegentliches Parkieren', 'd.offerType.carpool': 'Platz für Fahrgemeinschaft', 'd.offerType.visitor': 'Besucherplatz', 'd.offerType.motorbike': 'Motorrad-Tagesticket',
   'd.offerType.release': 'Platz freigeben', 'd.offerType.ptSubsidy': 'ÖV-Beitrag', 'd.offerType.bikeSubsidy': 'Velobeitrag', 'd.offerType.mobilityBudget': 'Mobilitätsbudget',
   'd.process.tieredRound': 'Runde nach Stufen, Büro bestätigt', 'd.process.instant': 'Sofort, wenn berechtigt', 'd.process.firstCome': 'Wer zuerst kommt', 'd.process.deskReview': 'Prüfung durch das Büro',
   'd.unit.month': 'Monat', 'd.unit.day': 'Tag', 'd.unit.halfDay': 'Halbtag', 'd.unit.year': 'Jahr', 'd.unit.oneOff': 'einmalig', 'd.unit.free': 'gratis',

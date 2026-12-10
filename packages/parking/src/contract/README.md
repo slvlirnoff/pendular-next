@@ -202,6 +202,31 @@ still). A request waiting on the desk for a message is in the inbox (`whyText` k
 The employee sees desk messages with `by: "desk"`. `POST …/messages/read` marks the other side's
 messages read (HR and finance read without marking).
 
+## Sites across offers and rounds (10 Dec 2026)
+
+The site is the boundary for anything that hands out a space (Cyprien: Renens staff do not park in
+Lausanne and the other way round). Helpers in `src/sites.ts`.
+
+- An employee only asks for, books, is placed in or is offered a car park of their own site. The API
+  and the mock refuse another site's offer or car park (409 `otherSite`); desk terms, moves and offered
+  spaces only take the person's own site's car parks.
+- An offer decided by a yearly round (`oneSiteOffer`) is for one site, with that site's car parks:
+  `yearly-permit-lhq` and `yearly-permit-renens`, each with its own tier policy. The offer editor and
+  `POST/PUT /api/offers` refuse two sites or a car park outside the offer's sites (onboarding:
+  `offerOneSite`, `offerOtherSite`).
+- Day offers (occasional, visitor, release), the monthly permit, temporary medical and subsidies may
+  list several sites; `GET /api/me/offers` returns them with the person's site's car parks only
+  (`offerForSite`). Carpool is Lausanne HQ only (the only carpool pool).
+- Every round names its site (`Round.siteId`; `roundSite()` reads older data from its car parks): one
+  yearly round per site and year (`yearlyRoundAt`), one daily round per car park and day.
+  `RoundSummary.siteId` is new; the desk round list has a Site column; the desk home shows the main
+  site's yearly round.
+- Motorbikes (10 Dec): `OfferType` `motorbike`, the demo's `motorbike-day` (CHF 2 a day, HQ garage's
+  10 covered motorbike spaces): a day ticket, first come (`runFirstCome` into the `motorbike` pool),
+  no daily round, no quota. Only for people who declared a motorbike (`hasMotorbike`): others see it
+  `notEligible`, a request is refused 409 `noMotorbike`. `isDayOffer()` = occasional, visitor,
+  motorbike. Charged on the ledger at the ticket's price.
+
 ## Routes by screen
 
 A route used by several screens is listed under each.

@@ -47,6 +47,8 @@ export function generalCategory(type: OfferType): PoolCategory {
       return 'visitor';
     case 'carpool':
       return 'carpool';
+    case 'motorbike':
+      return 'motorbike';
     default:
       return 'yearly';
   }

@@ -167,7 +167,7 @@ export function missing(m: MyOffer, f: RequestForm, giving: GiveUp[] = givesUpFr
   if (o.type === 'bikeSubsidy' && !f.item) out.push('m.form.miss.item');
   if (o.type === 'bikeSubsidy' && !/^\d{4}-\d{2}-\d{2}$/.test(f.invoiceDate)) out.push('m.form.miss.invoiceDate');
   if (o.type === 'visitor' && !f.visitor.trim()) out.push('m.form.miss.visitor');
-  if (o.type === 'visitor' && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) out.push('m.form.miss.date');
+  if ((o.type === 'visitor' || o.type === 'motorbike') && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) out.push('m.form.miss.date');
   return out;
 }
 
@@ -192,6 +192,8 @@ export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRe
     ...(ranked ? { carParkPrefs: ranked } : {}),
   };
   const needs = o.declaredFields.includes('reducedMobility') && f.reducedMobility ? { reducedMobility: true } : null;
+  // The motorbike day ticket: one day, the plate from the declared motorbike (API).
+  if (o.type === 'motorbike') return { offerId: o.id, dates: [f.date], ...(o.carParkIds.length ? { carParkId: f.carParkId || o.carParkIds[0]! } : {}), declared: {} };
   return {
     offerId: o.id,
     ...(period ? { period } : {}),

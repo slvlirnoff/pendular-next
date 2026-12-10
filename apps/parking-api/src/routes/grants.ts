@@ -17,11 +17,13 @@ const priceAt = (svc: Service, x: { offerId: string; offerVersion?: number }) =>
   return offer.price ? (cp ? offer.price.byCarPark?.[cp] : undefined) ?? offer.price.chf : undefined;
 };
 
-export function termsEnv(svc: Service, x: { offerId: string; offerVersion?: number }): TermsEnv {
+export function termsEnv(svc: Service, x: { offerId: string; offerVersion?: number; employeeId?: string }): TermsEnv {
+  // Sites (10 Dec): the desk places or moves a person only within their own site's car parks.
+  const site = x.employeeId ? svc.db.get('employees', x.employeeId)?.siteId : undefined;
   return {
     today: svc.today(),
     now: svc.now,
-    carParks: svc.db.all('carParks').map((c) => ({ id: c.id, name: c.name })),
+    carParks: svc.db.all('carParks').filter((c) => !site || c.siteId === site).map((c) => ({ id: c.id, name: c.name })),
     pools: svc.db.all('pools'),
     grants: svc.db.all('grants'),
     priceFor: priceAt(svc, x),

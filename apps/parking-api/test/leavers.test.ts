@@ -38,7 +38,7 @@ describe('T13 seed: three leavers, three joiners', () => {
   it('the permit holder: permit ends on the last day, the 2027 request is closed with the reason', async () => {
     const call = client();
     const d = (await call('GET', `/api/employees/${PERMIT_LEAVER.id}`)).body;
-    const permit = d.grants.find((g: Grant) => g.offerId === 'yearly-permit' && g.employeeId === PERMIT_LEAVER.id);
+    const permit = d.grants.find((g: Grant) => g.offerId === 'yearly-permit-lhq' && g.employeeId === PERMIT_LEAVER.id);
     expect(permit.endedOn).toBe('2026-12-18');
     const r2027 = d.requests.find((r: ParkingRequest) => r.roundId === ROUND);
     expect(r2027.status).toBe('cancelled');
@@ -127,7 +127,7 @@ describe('T13: joiners ask before their first day', () => {
   it('a late permit request starts on the first day and goes to the end of the waitlist', async () => {
     const call = client();
     const j = JOINERS[0]!;
-    const r = await call<ParkingRequest>('POST', '/api/me/requests', j.id, { offerId: 'yearly-permit', carParkId: 'lhq-garage', plate: 'VD 300 300', declared: {} });
+    const r = await call<ParkingRequest>('POST', '/api/me/requests', j.id, { offerId: 'yearly-permit-lhq', carParkId: 'lhq-garage', plate: 'VD 300 300', declared: {} });
     expect(r.status).toBe(200);
     expect(r.body.period).toEqual({ from: j.employment!.from, to: '2027-12-31' });
     expect(r.body.status).toBe('waitlisted');

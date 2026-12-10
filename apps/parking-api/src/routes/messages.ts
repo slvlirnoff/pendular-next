@@ -66,7 +66,9 @@ export const messageRoutes: Handlers = {
     const r = ownRequest(svc, who, params.id);
     const from = sideOf(who);
     const by = from === 'desk' ? svc.deskWrite(who) : svc.employeeOf(who).id;
-    const problem = messageProblem(body, from, svc.db.all('carParks').map((c) => c.id));
+    // Sites (10 Dec): a space offered is at the person's own site.
+    const site = svc.db.get('employees', r.employeeId)?.siteId;
+    const problem = messageProblem(body, from, svc.db.all('carParks').filter((c) => !site || c.siteId === site).map((c) => c.id));
     if (problem) badRequest(problem);
     if (from === 'desk' && body.attachments?.length) badRequest('The desk sends no documents here');
     const attachments = from === 'employee' ? proofsFrom(svc, svc.employee(r.employeeId), body.attachments, (i) => `${r.id}-M${threadOf(svc, r.id).length + 1}-${i + 1}`) : undefined;

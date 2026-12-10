@@ -53,7 +53,7 @@ export const IT: Dict = {
   'd.part.full': 'giornata', 'd.part.am': 'mattina', 'd.part.pm': 'pomeriggio', 'd.part.shift': 'turno',
   'd.wd.mon': 'lu', 'd.wd.tue': 'ma', 'd.wd.wed': 'me', 'd.wd.thu': 'gi', 'd.wd.fri': 've', 'd.wd.sat': 'sa', 'd.wd.sun': 'do',
 
-  'd.rounds.sub': 'Turni annuali, mensili e giornalieri, decisi per livelli', 'd.rounds.round': 'Turno', 'd.rounds.status': 'Stato', 'd.rounds.runs': 'Esecuzione', 'd.rounds.covers': 'Periodo',
+  'd.rounds.sub': 'Turni annuali, mensili e giornalieri, decisi per livelli', 'd.rounds.round': 'Turno', 'd.rounds.site': 'Sede', 'd.rounds.status': 'Stato', 'd.rounds.runs': 'Esecuzione', 'd.rounds.covers': 'Periodo',
   'd.rounds.spaces': 'Posti', 'd.rounds.requests': 'Richieste', 'd.rounds.granted': 'Assegnati', 'd.rounds.waitlisted': 'In attesa',
   'd.kind.yearly': 'Annuale', 'd.kind.monthly': 'Mensile', 'd.kind.daily': 'Giornaliero',
   'd.roundStatus.open': 'Aperto', 'd.roundStatus.closed': 'Chiuso', 'd.roundStatus.simulated': 'Bozza, non pubblicato', 'd.roundStatus.published': 'Pubblicato',
@@ -92,7 +92,7 @@ export const IT: Dict = {
   'd.setup.pools': 'Riserve ({n, plural, one {# posto} other {# posti}})', 'd.setup.poolKind': 'Riserva', 'd.setup.poolSpaces': 'Posti', 'd.setup.addPool': '+ Aggiungi riserva',
 
 'd.offers.new': 'Nuova offerta', 'd.offers.inactive': 'disattivata', 'd.offers.active': 'Aperta ai collaboratori',
-  'd.offers.type': 'Tipo', 'd.offers.process': 'Procedura di assegnazione', 'd.offers.sites': 'Sedi', 'd.offers.carParks': 'Parcheggi', 'd.offers.noParks': 'Nessun parcheggio in queste sedi',
+  'd.offers.type': 'Tipo', 'd.offers.process': 'Procedura di assegnazione', 'd.offers.sites': 'Sedi', 'd.offers.carParks': 'Parcheggi', 'd.offers.noParks': 'Nessun parcheggio in queste sedi', 'd.offers.oneSite': 'Un turno annuale per sede: un’offerta per sede',
   'd.offers.eligibility': 'Requisiti, devono valere tutti', 'd.offers.count': '{n, plural, one {# collaboratore} other {# collaboratori}} · {e} aventi diritto', 'd.offers.savedRule': 'Aggiungi una regola salvata', 'd.offers.pickRule': 'Scegli una regola…',
   'd.offers.declared': 'Il modulo chiede', 'd.offers.documents': 'Documenti da caricare', 'd.offers.priceCal': 'Prezzo e calendario', 'd.offers.period': 'Periodo',
   'd.offers.opens': 'Richieste dal', 'd.offers.closes': 'Richieste fino al', 'd.offers.runs': 'Turno il', 'd.offers.runsAt': 'Turno giornaliero alle', 'd.offers.quotaMonth': 'Giorni al mese, al massimo', 'd.offers.quotaYear': 'Giorni all’anno, al massimo',
@@ -100,7 +100,7 @@ export const IT: Dict = {
   'd.offers.texts': 'Mostrato ai collaboratori', 'd.offers.name': 'Nome ({lang})', 'd.offers.description': 'Descrizione ({lang})',
   'd.offers.frFallback': 'Se manca una lingua si mostra il francese.', 'd.offers.price': 'Prezzo, CHF', 'd.offers.per': 'Per', 'd.offers.priceAt': 'A {name}, CHF',
   'd.offers.subPct': 'Quota pagata, %', 'd.offers.subCap': 'Tetto, CHF', 'd.offers.subFixed': 'O un importo fisso, CHF', 'd.offers.subPer': 'Per',
-  'd.offerType.yearlyPermit': 'Permesso annuale', 'd.offerType.monthlyPermit': 'Permesso mensile', 'd.offerType.occasional': 'Parcheggio occasionale', 'd.offerType.carpool': 'Posto car pooling', 'd.offerType.visitor': 'Posto visitatore',
+  'd.offerType.yearlyPermit': 'Permesso annuale', 'd.offerType.monthlyPermit': 'Permesso mensile', 'd.offerType.occasional': 'Parcheggio occasionale', 'd.offerType.carpool': 'Posto car pooling', 'd.offerType.visitor': 'Posto visitatore', 'd.offerType.motorbike': 'Biglietto giornaliero moto',
   'd.offerType.release': 'Liberare un posto', 'd.offerType.ptSubsidy': 'Sussidio TP', 'd.offerType.bikeSubsidy': 'Sussidio bici', 'd.offerType.mobilityBudget': 'Budget mobilità',
   'd.process.tieredRound': 'Turno per livelli, confermato dall’ufficio', 'd.process.instant': 'Subito se ha i requisiti', 'd.process.firstCome': 'Chi prima arriva', 'd.process.deskReview': 'Esame dell’ufficio',
   'd.unit.month': 'mese', 'd.unit.day': 'giorno', 'd.unit.halfDay': 'mezza giornata', 'd.unit.year': 'anno', 'd.unit.oneOff': 'una volta', 'd.unit.free': 'gratis',

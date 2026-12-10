@@ -50,11 +50,11 @@ describe('company onboarding (T16)', () => {
       expect(hr(got.employee ?? got), want.id).toEqual(hr(want));
     }
     const review = (await call<OnboardingView>('GET', '/api/onboarding')).body;
-    // U9: the round rebuilt with the seed's dates (closed 31 Oct) is still open with a past closing
-    // date, the one thing the review must flag; everything else holds.
+    // U9: the rounds rebuilt with the seed's dates (closed 31 Oct, one per site) are still open with a
+    // past closing date, the one thing the review must flag; everything else holds.
     const open = review.steps.filter((s) => s.state === 'fix' || s.state === 'todo');
     expect(open.map((s) => s.id)).toEqual(['tiers']);
-    expect(open[0]!.problems.filter((p) => p.level === 'fix').map((p) => p.key)).toEqual(['roundPast']);
+    expect(open[0]!.problems.filter((p) => p.level === 'fix').map((p) => p.key)).toEqual(['roundPast', 'roundPast']);
     expect(review.ready).toBe(false);
   }, 120_000);
 
@@ -123,7 +123,7 @@ describe('company onboarding (T16)', () => {
     expect((await call('DELETE', '/api/carparks/lhq-garage')).status).toBe(409);
     const pol = fx.company.roundPolicies[0]!;
     expect((await call('PUT', `/api/round-policies/${pol.id}`, { ...pol, tiers: [{ ...pol.tiers[0]!, poolIds: ['no-such-pool'] }] })).status).toBe(400);
-    expect((await call('PUT', '/api/exclusivity-groups', [{ id: 'g', name: { fr: 'G' }, rule: 'oneOf', offerIds: ['yearly-permit', 'nope'] }])).status).toBe(400);
+    expect((await call('PUT', '/api/exclusivity-groups', [{ id: 'g', name: { fr: 'G' }, rule: 'oneOf', offerIds: ['yearly-permit-lhq', 'nope'] }])).status).toBe(400);
     // HR and finance read only.
     expect((await call('PUT', '/api/company/config', { dailyRoundAt: '14:00' }, 'desk-hr')).status).toBe(403);
   });

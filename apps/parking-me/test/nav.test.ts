@@ -15,7 +15,7 @@ describe('N8 addresses', () => {
       [['book', 'release'], ['today', 'days', 'release']],
       [['book', 'book', '2026-12-14'], ['today', 'days', 'book', '2026-12-14']],
       [['offers'], ['benefits', 'ask']],
-      [['offers', 'yearly-permit'], ['benefits', 'ask', 'yearly-permit']],
+      [['offers', 'yearly-permit-lhq'], ['benefits', 'ask', 'yearly-permit-lhq']],
       [['requests'], ['benefits', 'requests']],
       [['requests', 'R-00609'], ['benefits', 'requests', 'R-00609']],
       [['requests', 'payments'], ['benefits', 'payments']],
@@ -41,7 +41,7 @@ describe('N8 addresses', () => {
 });
 
 describe('N10 Mine', () => {
-  const g = (x: Partial<Grant>): Grant => ({ id: 'G1', requestId: 'R1', employeeId: 'E-0001', offerId: 'yearly-permit', kind: 'permit', from: '2026-01-01', to: '2026-12-31', ...x });
+  const g = (x: Partial<Grant>): Grant => ({ id: 'G1', requestId: 'R1', employeeId: 'E-0001', offerId: 'yearly-permit-lhq', kind: 'permit', from: '2026-01-01', to: '2026-12-31', ...x });
   it('lists what runs now, then what starts later, never a day booking or an ended grant', () => {
     const rows = mineOf([g({ id: 'next', from: '2027-01-01', to: '2027-12-31' }), g({}), g({ id: 'b', kind: 'booking', from: '2026-12-10', to: '2026-12-10' }), g({ id: 'old', to: '2026-06-30' }), g({ id: 'ended', endedOn: '2026-11-30' })], '2026-12-09');
     expect(rows.map((r) => [r.grant.id, r.when])).toEqual([
