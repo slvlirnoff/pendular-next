@@ -2,7 +2,7 @@ import { CrewOfPerson } from '../components/CrewCard.js';
 import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { contactOf } from '@pareto/parking/contract';
 import { assignmentParts } from '../lib/spaces.js';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { DeskAction, DocumentKind, Employee, LatLon, Proof, Site } from '@pareto/parking';
 import { addressOfLabel, isPermitOffer, type AddressText, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
@@ -18,7 +18,7 @@ import { fieldLabel } from '../lib/rules.js';
 import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
 import { historyText, keyText, noteText } from '../lib/words.js';
 import { DocSelect, ReasonPill } from './Inbox.js';
-import { ProofViewer } from '../components/ProofViewer.js';
+import { Facts, factsProofs, ProofViewer } from '../components/ProofViewer.js';
 import { PtConnections } from '../components/PtConnections.js';
 import { DeskNote } from '../components/DeskNote.js';
 import { DeskMessages } from '../components/DeskMessages.js';
@@ -685,8 +685,26 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const [terms, setTerms] = useState(false);
   const withTerms = !r.dates?.length && d.offer.type !== 'carpool' && r.kind !== 'quotaIncrease' && r.kind !== 'suspension';
   const ask = (a: DeskAction, extra: Extra = {}) => (a === 'grant' && withTerms ? (setConfirming(null), setTerms(true)) : needsConfirm(a) ? setConfirming({ a, extra }) : decide(a, extra));
+  // The document content typed beside the decision is saved with it (Cyprien 10 Dec: one flow, no second Save).
+  const savers = useRef(new Map<string, () => Promise<boolean>>());
+  const factsList = viewerInTask(d) ? factsProofs(r) : [];
+  const binders = useMemo(
+    () =>
+      Object.fromEntries(
+        factsList.map((p) => [
+          p.id,
+          (save: (() => Promise<boolean>) | null) => {
+            if (save) savers.current.set(p.id, save);
+            else savers.current.delete(p.id);
+          },
+        ]),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [factsList.map((p) => p.id).join()],
+  );
   const decide = async (decision: DeskAction, extra: Extra = {}) => {
     setConfirming(null);
+    for (const save of [...savers.current.values()]) if (!(await save())) return;
     const res = await run('POST /api/desk/decide', { body: { requestIds: [r.id], decision, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(decision === 'askDocument' ? { document: doc } : {}), ...extra } });
     if (res) {
       onSaved([...(res.done ?? []).map((x) => tr(t, x.text)), ...res.rejected.map((x) => x.why)]);
@@ -733,7 +751,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
       <div className={viewer ? 'dk-task-split' : 'dk-task-plain'}>
       {viewer ? (
         <div className="dk-task-proof">
-          <ProofViewer request={r} offer={d.offer} readOnly={readOnly} />
+          <ProofViewer request={r} offer={d.offer} readOnly={readOnly} factsApart />
         </div>
       ) : null}
       <div className="dk-task-side">
@@ -753,6 +771,18 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
               ))}
             </ul>
           </div>
+          {factsList.length ? (
+            <div className="dk-task-facts" data-testid="task-facts">
+              <b>{t('d.proof.reads')}</b>
+              {factsList.map((p) => (
+                <div key={p.id}>
+                  {factsList.length > 1 ? <span className="pd-k">{t(`d.doc.${p.kind}`)} · {p.fileName}</span> : null}
+                  <Facts requestId={r.id} proof={p} offer={d.offer} readOnly={readOnly} bind={binders[p.id]} />
+                </div>
+              ))}
+              {readOnly ? null : <span className="pd-k">{t('d.proof.savedWith')}</span>}
+            </div>
+          ) : null}
           {task.appealCapacity ? (
             <p className="dk-note" style={{ margin: 0 }}>
               {/* C2: what upholding gives follows the offer, with its figures (reserve spaces free, waitlist place). */}
