@@ -3,7 +3,7 @@
  * - Y1: day offers are never "held": a rider with motorbike days and a host with a visitor can ask again, days listed;
  * - Y6: a half day shows as one in the calendar and counts its weight (0.5) in the quota;
  * - QW2: a permit holder asks a day at the other site; granted, it releases their own space that day; cancelled, it gives it back;
- *   not granted (still waiting), their space stays theirs;
+ *   with a daily round the release is made at the ask and held back until the day is decided; not granted, it is taken back;
  * - QW3: a temporary car (From–Until) is the plate at the gate on its days, the usual car on the others;
  * - QW11: a charger wish gets an EV space when one is free, and the answer says so.
  */
@@ -104,6 +104,14 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
       expect((await call('POST', '/api/me/bookings', NO_PERMIT, { carParkId: 'renens-lot', dates: [DAY] })).status).toBe(409);
     });
 
+    it('QW2 (Cyprien): with a daily round, asking the day at Renens releases the HQ space in the same step', async () => {
+      const call = await open();
+      const r = await call<Booking[]>('POST', '/api/me/bookings', HOLDER, { carParkId: 'renens-lot', dates: [DAY] });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(r.body[0]!.status).toBe('requested');
+      expect(day((await cal(call, HOLDER, 'carParkId=lhq-garage')).body).mine).toMatchObject({ state: 'released', awayAt: 'renens-lot' });
+    });
+
     it('QW3: a temporary car is the plate at the gate on its days only (one car a day)', async () => {
       const call = await open();
       const usual = (await call<Vehicle[]>('GET', '/api/me/vehicles', HOLDER)).body.filter((v) => v.kind !== 'motorbike');
@@ -122,14 +130,44 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
 }
 
 describe('B3 on the parking API only', () => {
-  it('QW2: a day at the other site waiting for its round leaves the holder’s own space theirs', async () => {
-    const call = await real();
+  it('QW2 (Cyprien): asking a day at the other site releases the holder’s own space in the same step; granted by its round, the release stands', async () => {
+    const p = await openApp(fx);
+    const call: Call = async (method, path, user = DESK, body) => {
+      const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+      const text = await res.text();
+      return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
+    };
     const r = await call<Booking[]>('POST', '/api/me/bookings', HOLDER, { carParkId: 'renens-lot', dates: [DAY] });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body[0]!.status).toBe('requested');
-    expect(day((await cal(call, HOLDER, 'carParkId=lhq-garage')).body).mine.state).not.toBe('released');
-    const req = (await call<{ request: ParkingRequest }[]>('GET', '/api/me/requests', HOLDER)).body.find((x) => x.request.id === r.body[0]!.requestId)!.request;
+    const req = p.service.request(r.body[0]!.requestId!);
     expect(req.pairRelease?.grantId).toBeTruthy();
+    // Released in the same step, shown at home; not handed out while the Renens day is undecided.
+    const rel = p.service.db.all('releases').find((x: Release) => x.pairedWith === req.id && !x.undoneAt)!;
+    expect(rel.carParkId).toBe('lhq-garage');
+    expect(p.service.pairUndecided(rel)).toBe(true);
+    expect(p.service.ctx().releases.some((x) => x.id === rel.id)).toBe(false);
+    expect(day((await cal(call, HOLDER, 'carParkId=lhq-garage')).body).mine).toMatchObject({ state: 'released', awayAt: 'renens-lot' });
+    // The rounds of that day run: Renens first (it holds the pair), then the home round may give the space.
+    const ran = p.service.setClock(p.service.dailyRunAt(DAY, 'renens-lot'));
+    expect(ran.indexOf(p.service.dailyRoundId(DAY, 'renens-lot'))).toBeLessThan(ran.indexOf(p.service.dailyRoundId(DAY, 'lhq-garage')));
+    expect(p.service.bookingsOf(HOLDER).find((x) => x.requestId === req.id && x.date === DAY)?.status).toBe('granted');
+    const after = p.service.db.get('releases', rel.id)!;
+    expect(after.undoneAt).toBeUndefined();
+    expect(p.service.ctx().releases.some((x) => x.id === rel.id)).toBe(true);
+  });
+
+  it('QW2 (Cyprien): the other-site day not granted by its round gives the holder their own space back', async () => {
+    const p = await openApp(fx);
+    const res = await p.app.request('/api/me/bookings', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Demo-User': HOLDER }, body: JSON.stringify({ carParkId: 'renens-lot', dates: [DAY] }) });
+    expect(res.status).toBe(200);
+    const [b] = (await res.json()) as Booking[];
+    const rel = p.service.db.all('releases').find((x: Release) => x.pairedWith === b!.requestId && !x.undoneAt)!;
+    expect(rel).toBeTruthy();
+    // The Renens round waitlists the day (what publishRound stores for a day with no space left).
+    const req = p.service.request(b!.requestId!);
+    p.service.apply({ request: { ...req, status: 'waitlisted' }, grants: [], bookings: [{ ...b!, status: 'waitlisted' }] });
+    expect(p.service.db.get('releases', rel.id)!.undoneAt).toBeTruthy();
   });
 
   it('QW11: a charger wish (EV driver) gets a space with a charger, said in words, never ISO dates', async () => {

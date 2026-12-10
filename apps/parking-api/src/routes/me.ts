@@ -536,7 +536,10 @@ export function bookFor(svc: Service, e: Employee, body: BookBody, act?: Acting)
   const slot = pickSlot(svc, e, offer, body.carParkId, body);
   checkDaysFree(svc, e, dates, !!pair);
   const more: DayAsk = { ...(pair ? { pairRelease: pair } : {}), ...(body.wishes?.ev === true ? { wishes: { ev: true } } : {}) };
-  return bookDays(svc, e, offer, body.carParkId, dates, slot, act, more).flatMap((x) => (x.booking ? [x.booking] : []));
+  const out = bookDays(svc, e, offer, body.carParkId, dates, slot, act, more);
+  // B3 (QW2, Cyprien): the holder's own space is released in the same step as the ask; a day not granted gives it back.
+  if (pair) for (const x of out) svc.pairAsked(svc.request(x.request.id));
+  return out.flatMap((x) => (x.booking ? [x.booking] : []));
 }
 
 /** B3: what a day ask carries besides its days: the pair release (QW2) and the charger wish (QW11). */

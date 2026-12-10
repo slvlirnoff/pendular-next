@@ -2635,6 +2635,16 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       }
       const vPlate = c.body.visitor && typeof c.body.plate === 'string' && plateKey(c.body.plate) ? c.body.plate.trim().toUpperCase() : undefined;
       const out: Booking[] = asked.map((date) => ({ id: nid('B'), employeeId: e.id, ...(c.body.visitor ? { visitor: c.body.visitor } : {}), ...(vPlate ? { plate: vPlate } : {}), carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-${c.body.visitor ? 'visitor' : 'occasional'}`, date, ...fields, status: 'requested', createdAt: now, decidedAt: dailyRunAt(date) }));
+      // B3 (QW2, Cyprien), as the API: a day at another site waiting for its round releases the
+      // holder's own space in the same step (a request per day carries the pair).
+      if (pair && occ) {
+        for (const b of out) {
+          const r: ParkingRequest = { id: nid('R'), employeeId: e.id, offerId: occ.id, status: 'submitted', createdAt: now, dates: [b.date], ...fields, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: [], history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }], ...more };
+          state.requests.push(r);
+          b.requestId = r.id;
+          pairRelease({ ...b, status: 'granted' });
+        }
+      }
       state.bookings.push(...out);
       return [...out, ...deskOut];
     },
