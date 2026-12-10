@@ -36,7 +36,9 @@ export type PersonTab = (typeof PERSON_TABS)[number] | 'audit';
 /** `at`: the tab; "thread" (inbox "Messages to the desk" rows, U3) opens Conversation at the box. */
 export function Person({ id, at }: { id: string; at?: string }) {
   const view = useRoute('GET /api/desk/people/:id', { params: { id } });
-  const tab: PersonTab = at === 'thread' ? 'conversation' : at === 'audit' || (PERSON_TABS as readonly string[]).includes(at ?? '') ? (at as PersonTab) : 'overview';
+  const seesAudit = useAccess()?.see.includes('audit') ?? false;
+  // The Audit tab only for the roles that see it; a link to it opens Overview for the others.
+  const tab: PersonTab = at === 'thread' ? 'conversation' : (at === 'audit' && seesAudit) || (PERSON_TABS as readonly string[]).includes(at ?? '') ? (at as PersonTab) : 'overview';
   const loaded = view.state === 'ok';
   useEffect(() => {
     if (loaded && at === 'thread') setTimeout(focusPersonThread, 50);

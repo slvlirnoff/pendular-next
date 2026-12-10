@@ -78,4 +78,12 @@ describe('audit A4: the desk reads the log', () => {
     expect(line).toMatchObject({ category: 'export', why: { reason: 'ISO audit sample' } });
     expect(line.file).toMatchObject({ rows: r.body.lines.length });
   });
+
+  it('export filtered by person gives no chain start (the lines are not consecutive)', async () => {
+    const { call } = await client();
+    const r = await call<AuditExport>('POST', '/api/audit/export', 'desk-audit', { from: '2026-10-01', to: '2026-12-09', employeeId: 'E-0010', reason: 'Access request from the person' });
+    expect(r.status).toBe(200);
+    expect(r.body.lines.length).toBeGreaterThan(0);
+    expect(r.body.from).toEqual([]);
+  });
 });

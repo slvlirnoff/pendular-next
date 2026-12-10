@@ -1088,7 +1088,7 @@ export interface AuditExport {
   /** One JSON line per event, in chain order per stream. */
   lines: AuditEvent[];
   seals: AuditSeal[];
-  /** The line before the first of each stream, to check the chain from there. */
+  /** The line before the first of each stream, to check the chain from there (none when filtered by who or whom: not consecutive). */
   from: { stream: AuditStream; seq: number; hash: string }[];
 }
 

@@ -104,9 +104,12 @@ export const auditRoutes: Handlers = {
     const lines = found.slice(0, ALL);
     const before: { stream: (typeof streams)[number]; seq: number; hash: string }[] = [];
     const seals = [];
+    // The line before each start lets the file be checked on its own, but only for a whole slice:
+    // filtered by who or whom, the lines are not consecutive, so no starting point is given.
+    const whole = !body.actorId && !body.employeeId && !body.subject;
     for (const stream of streams) {
       const first = lines.filter((l) => l.stream === stream).reduce<AuditEvent | null>((m, l) => (!m || l.seq < m.seq ? l : m), null);
-      if (first) before.push({ stream, seq: first.seq - 1, hash: first.prev });
+      if (first && whole) before.push({ stream, seq: first.seq - 1, hash: first.prev });
       seals.push(...(await log.store.seals(company, stream)));
     }
     return auditExportOf(company, body, lines, before, seals);
