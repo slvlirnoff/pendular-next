@@ -780,3 +780,10 @@ reads are batched (`AuditLog.queue`, every second or 200 lines). Employees' own 
 refused in the main thread. "Open their app" now sends `X-Demo-View-By` (`DESK_VIEW_HEADER`,
 `?by=` on the employee app URL): the desk user must see people, every write is refused 403
 `deskView`, reads are logged as the desk user with `viewAs`.
+
+A6 landed (10 Dec): `demoAuditHistory` (`auditHistory.ts`, pure) builds the demo's log from 1 Oct
+to the demo clock: requests made, appeals, round results (one `round.publish` per publish), grant
+changes, logged contacts, payroll closes (`source.app = 'import'`, as the seed records them), plus
+a few persona reads/exports and one refusal. Every line has `ctx.session = 'demo-history'`. The API
+imports it into an empty log only (`openApp({ auditHistory: true })`, set in server.ts; tests leave
+it off); the mock will use the same lines (A4).

@@ -30,7 +30,7 @@ const auditKey = process.env.PARKING_AUDIT_KEY;
 // Perf E: reports and exports in a worker thread (PARKING_EXPORT_WORKER=0 keeps them here).
 const offload = process.env.PARKING_EXPORT_WORKER === '0' ? undefined : exportWorker({ demoDir: process.env.PARKING_DEMO_DIR });
 let svcRef: { db: { meta: import('./state.js').Snapshot['meta'] } } | null = null;
-const { app, service } = await openApp(fixtures, { store: offload ? offload.tee(store, () => svcRef!.db.meta) : store, files, ...sources, ...(offload ? { offload } : {}), ...(auditKey ? { auditKey } : {}) });
+const { app, service } = await openApp(fixtures, { store: offload ? offload.tee(store, () => svcRef!.db.meta) : store, files, ...sources, ...(offload ? { offload } : {}), ...(auditKey ? { auditKey } : {}), auditHistory: true });
 // The nightly seal and chain check: every hour, sealing the finished days not sealed yet.
 setInterval(() => void service.auditLog?.sealDue(service.db.meta.company.id).catch((err) => console.error('audit seal', err)), 60 * 60 * 1000).unref();
 svcRef = service;
