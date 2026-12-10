@@ -14,7 +14,6 @@ import { fmtDate } from '../lib/format.js';
 export const CONFIG_GROUPS: { id: string; keys: (keyof CompanyConfig)[] }[] = [
   { id: 'general', keys: ['workingWeeksPerYear', 'siteAccess'] },
   { id: 'calendar', keys: ['timezone', 'workdays', 'holidayCalendar', 'deskReviewWorkingDays'] },
-  { id: 'slots', keys: ['slotTypes', 'release', 'shiftSlotsOpenToAll'] },
   { id: 'eligibility', keys: ['exclusionZone', 'trustedDeclarations', 'shiftArrivalBufferMin', 'badPt'] },
   { id: 'money', keys: ['releaseCredit', 'visitor', 'closureCompensation', 'payroll', 'quotaGroups'] },
   { id: 'carpool', keys: ['carpool'] },

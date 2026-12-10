@@ -6,7 +6,7 @@
  * Pure TS, no I/O.
  */
 import { slotListProblems } from './engine/slots.js';
-import type { AppealOutcome, CarParkId, Condition, Site, Company, CompanyConfig, CompanyModule, CompanyModules, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RoundPolicy, RuleField, SiteAccess, SlotType, SpacePool, TravelPolicy } from './types.js';
+import type { AppealOutcome, CarPark, CarParkId, Condition, Site, Company, CompanyConfig, CompanyModule, CompanyModules, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RoundPolicy, RuleField, SiteAccess, SlotType, SpacePool, TravelPolicy } from './types.js';
 
 /** Slots when a company names none: full day, morning, afternoon. */
 export const DEFAULT_SLOT_TYPES: SlotType[] = [
@@ -37,6 +37,42 @@ export function shiftSlotsOf(sites: Pick<Site, 'shifts'>[], carParkIdsOf: (shift
       });
     }
   return [...out.values()];
+}
+
+/**
+ * The configuration as the engine reads it, with what the places and offers hold (Cyprien 10 Dec):
+ * each car park's own slots merged into one list (`carParkIds` = the car parks that sell it; a slot
+ * linked to a shift takes that shift's hours at the car park's site), and the release offer's
+ * rules as `release`. Car parks without slots keep selling the company list.
+ */
+export function withPlaceSlots(config: CompanyConfig, place: { carParks: Pick<CarPark, 'id' | 'siteId' | 'slots'>[]; sites: Pick<Site, 'id' | 'shifts'>[]; offers?: Pick<Offer, 'type' | 'active' | 'releaseRules'>[] }): CompanyConfig {
+  const rel = place.offers?.find((o) => o.type === 'release' && o.active !== false && o.releaseRules)?.releaseRules;
+  const own = place.carParks.filter((cp) => cp.slots?.length);
+  if (!own.length) return rel ? { ...config, release: { ...rel } } : config;
+  const byId = new Map<string, SlotType>();
+  const same = (a: SlotType, b: SlotType) => a.from === b.from && a.to === b.to && a.weight === b.weight && (a.shiftId ?? '') === (b.shiftId ?? '') && !!a.openToAll === !!b.openToAll;
+  const add = (raw: SlotType, cpId: string) => {
+    const s = { ...raw, weight: typeof raw.weight === 'number' && raw.weight > 0 ? raw.weight : 1 };
+    const was = byId.get(s.id);
+    if (was && same(was, s)) {
+      if (was.carParkIds && !was.carParkIds.includes(cpId)) was.carParkIds.push(cpId);
+      return;
+    }
+    // The same id with other hours, weight or audience at another car park: its own slot there.
+    const id = was ? `${s.id}@${cpId}` : s.id;
+    byId.set(id, { ...s, id, carParkIds: [cpId] });
+  };
+  for (const cp of own) {
+    const site = place.sites.find((x) => x.id === cp.siteId);
+    for (const s of cp.slots!) {
+      const sh = s.shiftId ? site?.shifts.find((x) => x.id === s.shiftId) : undefined;
+      add(sh ? { ...s, from: sh.start, to: sh.end } : s, cp.id);
+    }
+  }
+  // Car parks without their own list sell the company list, as before.
+  const rest = place.carParks.filter((cp) => !cp.slots?.length).map((cp) => cp.id);
+  if (rest.length) for (const s of config.slotTypes) for (const id of s.carParkIds ? s.carParkIds.filter((x) => rest.includes(x)) : rest) add(s, id);
+  return { ...config, slotTypes: [...byId.values()], ...(rel ? { release: { ...rel } } : {}) };
 }
 
 /** Tool defaults: what a company gets when onboarding leaves a value out. */
@@ -128,7 +164,6 @@ export function defaultConfig(timezone: string = TOOL_DEFAULTS.timezone): Compan
     reducedMobility: { ...t.reducedMobility },
     hrFields: {},
     slotTypes: DEFAULT_SLOT_TYPES,
-    release: { partial: true, splitOnRebook: true },
     visitor: { ...t.visitor },
     releaseCredit: { chf: 0, onlyWhenRebooked: false },
     carpool: { ...t.carpool },
