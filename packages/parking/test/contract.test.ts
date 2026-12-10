@@ -214,19 +214,22 @@ describe('contract', () => {
         // Only an opted-in colleague of the site can be invited: Nina Graf opts in as a passenger first.
         await api.handle({ method: 'PUT', url: '/api/me/carpool/profile', headers: { 'X-Demo-User': 'E-0031' }, body: { optedIn: true, role: 'passenger', days: ['mon'], arrive: { from: '08:00', to: '08:30' }, depart: { from: '17:00', to: '17:30' }, pickUp: { kind: 'home' } } });
       }
-      if (r.key === 'POST /api/me/carpool/ask' || r.key === 'POST /api/me/carpool/crew/answer') {
+      if (r.key === 'POST /api/me/carpool/ask' || r.key === 'POST /api/me/carpool/ask/withdraw' || r.key === 'POST /api/me/carpool/crew/answer') {
         // 10 Dec "Ask to ride": a passenger on Sofia's way (opted in, not invited) asks her; Sofia declines.
         const sofia = carpoolSeed.employeeId;
         const matches = (await api.handle({ method: 'GET', url: '/api/me/carpool/matches', headers: { 'X-Demo-User': sofia }, body: undefined })).body as { displayName: string; role: string; state?: string }[];
         const crewed = new Set((fx.seed.crews ?? []).flatMap((c) => [c.driverId, ...c.passengers.map((p) => p.employeeId)]));
         const riderOf = (name: string) => fx.employees.employees.find((e) => `${e.firstName} ${e.lastName.slice(0, 1)}.` === name && e.carpool?.optedIn && !crewed.has(e.id));
-        const free = matches.find((m) => m.role === 'passenger' && !m.state && riderOf(m.displayName))!;
+        const free = matches.find((m) => m.role === 'passenger' && (!m.state || m.state === 'asksYou') && riderOf(m.displayName))!;
         const rider = riderOf(free.displayName)!;
-        if (r.key === 'POST /api/me/carpool/ask') {
-          const theirs = (await api.handle({ method: 'GET', url: '/api/me/carpool/matches', headers: { 'X-Demo-User': rider.id }, body: undefined })).body as { matchId: string; role: string; displayName: string }[];
-          const s0 = fx.employees.employees.find((e) => e.id === sofia)!;
+        const theirs = (await api.handle({ method: 'GET', url: '/api/me/carpool/matches', headers: { 'X-Demo-User': rider.id }, body: undefined })).body as { matchId: string; role: string; displayName: string }[];
+        const s0 = fx.employees.employees.find((e) => e.id === sofia)!;
+        const sofiaMatch = theirs.find((m) => m.role === 'driver' && m.displayName === `${s0.firstName} ${s0.lastName.slice(0, 1)}.`)!.matchId;
+        // B4: withdrawing or answering needs an open ask (the ask route's own call made one, the withdraw took it back).
+        if (r.key !== 'POST /api/me/carpool/ask') await api.handle({ method: 'POST', url: '/api/me/carpool/ask', headers: { 'X-Demo-User': rider.id }, body: { matchId: sofiaMatch } });
+        if (r.key === 'POST /api/me/carpool/ask' || r.key === 'POST /api/me/carpool/ask/withdraw') {
           s.headers = { 'X-Demo-User': rider.id };
-          s.body = { matchId: theirs.find((m) => m.role === 'driver' && m.displayName === `${s0.firstName} ${s0.lastName.slice(0, 1)}.`)!.matchId };
+          s.body = { matchId: sofiaMatch };
         } else {
           s.headers = { 'X-Demo-User': sofia };
           s.body = { passengerDisplayName: free.displayName, answer: 'declined' };
@@ -320,7 +323,7 @@ describe('contract', () => {
       }
       expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
     }
-  });
+  }, 30_000); // walks every route on the fixture API: ~5 s alone, over 5 s on a 4-core runner
 
   it('mock mode reads endedOn as the last day a grant runs, like the API', async () => {
     // Léa's permit ends on 13 Dec (a switch on the 14th): held up to and including the 13th.

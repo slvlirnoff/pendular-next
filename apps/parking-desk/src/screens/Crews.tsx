@@ -93,7 +93,7 @@ export function Crews() {
                             <CrewStatus crew={r.crew} />
                           </td>
                           <td>
-                            <a href={href('requests', r.crew.permitRequestId)}>{r.crew.permitRequestId}</a>
+                            {r.crew.permitRequestId ? <a href={href('requests', r.crew.permitRequestId)}>{r.crew.permitRequestId}</a> : null}
                           </td>
                         </tr>
                       );

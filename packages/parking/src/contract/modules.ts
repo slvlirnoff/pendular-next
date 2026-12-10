@@ -20,6 +20,7 @@ export const MODULE_ROUTES: Partial<Record<RouteKey, CompanyModule>> = {
   'PUT /api/me/carpool/profile': 'carpool',
   'POST /api/me/carpool/crew/invite': 'carpool',
   'POST /api/me/carpool/ask': 'carpool',
+  'POST /api/me/carpool/ask/withdraw': 'carpool',
   'POST /api/me/carpool/crew/answer': 'carpool',
   'POST /api/me/requests/:id/confirm-carpool': 'carpool',
   'POST /api/desk/carpool/nudge': 'carpool',
