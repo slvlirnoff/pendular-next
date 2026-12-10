@@ -76,7 +76,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   return rows.sort((a, b) => a.why.localeCompare(b.why) || a.name.localeCompare(b.name));
 }
 
-const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'rentedSpaces'];
+const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'travelRefund', 'rentedSpaces'];
 
 function insightsInput(svc: Service): InsightsInput {
   return {
@@ -127,10 +127,11 @@ function financeView(svc: Service, month: string): FinanceView {
       case 'mobilityBudget': return `${people} people`;
       case 'rentedSpaces': return ls.map((l) => l.basis).join(', ');
       case 'closureCredit': return `${people} people, ${ls.length} closures`;
+      case 'travelRefund': return `${ls.length} claims, ${people} people`;
     }
   };
   // P6: closure credits show only in a year that has some.
-  const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) })).filter((l) => l.kind !== 'closureCredit' || l.yearToDate !== 0);
+  const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) })).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
   const ccs = [...new Set(months.flatMap((m) => ledger.get(m)!.map((l) => l.costCentre)))].sort();
   const holdersAt = (d: string) => {
     const g = svc.db.all('grants').filter((x) => activeOn(x, d));

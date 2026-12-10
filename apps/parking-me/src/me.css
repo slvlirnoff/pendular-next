@@ -104,3 +104,11 @@
 .me-linkbtn { border: 0; background: none; padding: 2px 4px; text-decoration: underline; }
 .me-fieldset { border: 0; padding: 0; margin: 0; }
 .me-radio { display: flex; gap: 8px; align-items: flex-start; }
+
+/* F7: claims (E10) */
+.me-cl-legs { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.me-cl-legs li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
+.me-cl-line { background: var(--accent-tint); color: var(--text); min-width: 28px; text-align: center; }
+.me-cl-covered { color: var(--success); font-weight: 500; font-size: 12px; }
+.me-cl-row { border-top: 1px solid var(--border, #e5e7eb); padding-top: 6px; }
+.me-claims-note { display: flex; gap: 10px; align-items: center; text-decoration: none; color: inherit; border-left: 4px solid var(--accent, #1d4ed8); }

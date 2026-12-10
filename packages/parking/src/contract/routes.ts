@@ -17,6 +17,7 @@ import type {
   ChooseTripResult,
   ClaimBody,
   ClaimBulkBody,
+  ClaimBulkResult,
   ClaimDecideBody,
   ClaimList,
   ClaimResult,
@@ -443,7 +444,7 @@ export interface Api {
   'GET /api/travel/inbox': R<never, { month?: string } & Q, never, TravelInbox>;
   'GET /api/travel/claims': R<never, { month?: string; status?: string; employeeId?: string } & Q, never, ClaimList>;
   'POST /api/travel/claims/:id/decide': R<P<'id'>, never, ClaimDecideBody, ExpenseClaim>;
-  'POST /api/travel/claims/bulk': R<never, never, ClaimBulkBody, ExpenseClaim[]>;
+  'POST /api/travel/claims/bulk': R<never, never, ClaimBulkBody, ClaimBulkResult>;
   'POST /api/travel/trips/:id/decide': R<P<'id'>, never, TripDecideBody, BusinessTrip>;
 
   // F0 / F5: fleet calendar (A15) and vehicle detail (A16)
@@ -719,14 +720,6 @@ export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   'POST /api/me/fleet-bookings/:id/damage': 'F6 trips and bookings',
   'PUT /api/me/fleet-bookings/:id': 'F6 trips and bookings',
   'DELETE /api/me/fleet-bookings/:id': 'F6 trips and bookings',
-  'GET /api/me/claims': 'F7 claims',
-  'POST /api/me/claims': 'F7 claims',
-  'PUT /api/me/pt-pass': 'F7 claims',
-  'GET /api/travel/inbox': 'F7 claims',
-  'GET /api/travel/claims': 'F7 claims',
-  'POST /api/travel/claims/:id/decide': 'F7 claims',
-  'POST /api/travel/claims/bulk': 'F7 claims',
-  'POST /api/travel/trips/:id/decide': 'F7 claims',
   'GET /api/reports/fleet': 'F8 fleet report',
   'GET /api/exports/scope3-cat6.xlsx': 'F8 fleet report',
 };

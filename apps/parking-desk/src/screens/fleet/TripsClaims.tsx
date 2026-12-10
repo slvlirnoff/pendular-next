@@ -1,0 +1,459 @@
+/**
+ * F7 (A17): trips and claims. Claims off the Paths price (the receipt beside the reference, why it
+ * stopped, one-click refunds, ask, refuse, several at once), trips outside the policy to approve or
+ * refuse, open damage reports (fleet desk), and every claim of the month for HR and finance.
+ */
+import { useState } from 'react';
+import type { ClaimRowDesk, TravelInbox, TripRowDesk } from '@pareto/parking/contract';
+import { fmtChf, type ClaimStatus } from '@pareto/parking';
+import { href, ScreenHead, Show, Stat, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { errorText } from '../../lib/errors.js';
+import { tr } from '../../lib/task.js';
+import { fmtDate } from '../../lib/format.js';
+import { useCanWrite } from '../../lib/roles.js';
+
+const chf = (x: number) => fmtChf(x, { decimals: 2 });
+const monthText = (m: string, lang: string) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString(lang === 'en' ? 'en-GB' : `${lang}-CH`, { timeZone: 'UTC', month: 'long', year: 'numeric' });
+
+export function TripsClaims() {
+  const { t, lang } = useI18n();
+  const { demoNow } = useApi();
+  const [month, setMonth] = useState((demoNow ?? new Date().toISOString()).slice(0, 7));
+  const [tab, setTab] = useState<'inbox' | 'all'>('inbox');
+  const res = useRoute('GET /api/travel/inbox', { query: { month } });
+  const shift = (n: number) => {
+    const [y, m] = month.split('-').map(Number) as [number, number];
+    const d = new Date(Date.UTC(y, m - 1 + n, 15));
+    setMonth(d.toISOString().slice(0, 7));
+  };
+  return (
+    <>
+      <Show res={res}>
+        {(x) => (
+          <ScreenHead
+            id="A17"
+            title={t('d.tc.title')}
+            sub={`${t('d.tc.sub', { month: monthText(x.month, lang), n: x.totals.claims, chf: chf(x.totals.chf) })}${x.payrollClosesOn ? ` · ${t('d.tc.closes', { date: fmtDate(x.payrollClosesOn, lang) })}` : ''}`}
+          />
+        )}
+      </Show>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '8px 0' }}>
+        <div className="pd-seg" role="group" aria-label={t('d.tc.month')}>
+          <button type="button" onClick={() => shift(-1)} aria-label={t('d.tc.prev')}>
+            ‹
+          </button>
+          <button type="button" aria-pressed="true">
+            {monthText(month, lang)}
+          </button>
+          <button type="button" onClick={() => shift(1)} aria-label={t('d.tc.next')}>
+            ›
+          </button>
+        </div>
+        <div className="pd-seg" role="group">
+          <button type="button" aria-pressed={tab === 'inbox'} onClick={() => setTab('inbox')}>
+            {t('d.tc.tabInbox')}
+          </button>
+          <button type="button" aria-pressed={tab === 'all'} onClick={() => setTab('all')}>
+            {t('d.tc.tabAll')}
+          </button>
+        </div>
+        <a className="pd-btn" href={href('payroll')} style={{ marginLeft: 'auto' }}>
+          {t('d.tc.export')}
+        </a>
+      </div>
+      {tab === 'inbox' ? <Show res={res}>{(x) => <InboxView x={x} />}</Show> : <AllClaims month={month} />}
+    </>
+  );
+}
+
+function InboxView({ x }: { x: TravelInbox }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <div className="pd-stats">
+        <Stat label={t('d.tc.tileOff')} value={x.claimsOff.length} />
+        <Stat label={t('d.tc.tileTrips')} value={x.tripsOutside.filter((r) => r.state === 'asksDesk' || r.state === 'reasonGiven').length} />
+        <Stat label={t('d.tc.tileDamage')} value={x.damage.length} />
+        <Stat label={t('d.tc.tileAuto')} value={x.totals.autoApproved} />
+      </div>
+      <ClaimsOff rows={x.claimsOff} rule={tr(t, x.ruleText)} />
+      <TripsOutside rows={x.tripsOutside} />
+      {x.damage.length ? (
+        <section className="pd-card" aria-labelledby="tc-damage" style={{ marginTop: 14 }}>
+          <h2 id="tc-damage" style={{ marginTop: 0 }}>
+            {t('d.tc.damage')}
+          </h2>
+          <table className="pd-table">
+            <tbody>
+              {x.damage.map((d) => (
+                <tr key={d.damage.id}>
+                  <td>
+                    <b>{d.vehicle.name}</b> {d.vehicle.plate ? <span className="pd-k">{d.vehicle.plate}</span> : null}
+                  </td>
+                  <td>{d.damage.description}</td>
+                  <td>{d.who ? <a href={href('people', d.who.id)}>{d.who.name}</a> : t('d.tc.byDesk')}</td>
+                  <td>
+                    <span className="pd-pill" style={{ background: d.damage.severity === 'blocks' ? 'var(--signal-tint)' : 'var(--accent-tint)' }}>
+                      {t(d.damage.severity === 'blocks' ? 'd.tc.blocks' : 'd.tc.minor')}
+                    </span>
+                  </td>
+                  <td>
+                    <a href={href('fleet', 'vehicles', d.vehicle.id)}>{t('d.tc.openVehicle')}</a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+function ClaimsOff({ rows, rule }: { rows: ClaimRowDesk[]; rule: string }) {
+  const { t } = useI18n();
+  const { client, refresh } = useApi();
+  const canWrite = useCanWrite('travel');
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const bulk = async () => {
+    setError(null);
+    try {
+      const r = await client.call('POST /api/travel/claims/bulk', { body: { ids: [...picked], action: 'refundReference' } });
+      setNote(t('d.tc.bulkDone', { n: r.decided.length, skipped: r.skipped.length }));
+      setPicked(new Set());
+      refresh();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  return (
+    <section aria-labelledby="tc-off" style={{ marginTop: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <h2 id="tc-off" style={{ margin: 0 }}>
+          {t('d.tc.off')}
+        </h2>
+        <span className="pd-k">{rows.length ? t('d.tc.offRule', { rule, n: rows.length }) : rule}</span>
+        {rows.length > 1 && canWrite ? (
+          <button type="button" className="pd-btn" style={{ marginLeft: 'auto' }} disabled={!picked.size} onClick={() => void bulk()}>
+            {t('d.tc.bulk', { n: picked.size })}
+          </button>
+        ) : null}
+      </div>
+      {note ? (
+        <div className="pd-banner" role="status" style={{ marginTop: 8 }}>
+          {note}
+        </div>
+      ) : null}
+      {error ? (
+        <p className="pd-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {!rows.length ? <p className="pd-k">{t('d.tc.offNone')}</p> : null}
+      {rows.map((r) => (
+        <ClaimCard
+          key={r.claim.id}
+          r={r}
+          picked={picked.has(r.claim.id)}
+          onPick={(on) => {
+            const s = new Set(picked);
+            if (on) s.add(r.claim.id);
+            else s.delete(r.claim.id);
+            setPicked(s);
+          }}
+          canWrite={canWrite}
+        />
+      ))}
+    </section>
+  );
+}
+
+function ClaimCard({ r, picked, onPick, canWrite }: { r: ClaimRowDesk; picked: boolean; onPick(on: boolean): void; canWrite: boolean }) {
+  const { t, lang } = useI18n();
+  const { client, refresh } = useApi();
+  const [mode, setMode] = useState<null | 'ask' | 'refuse' | 'amount'>(null);
+  const [text, setText] = useState('');
+  const [amount, setAmount] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const c = r.claim;
+  const ref = c.reference;
+  const decide = async (body: { action: 'refundReference' | 'refundClaimed' | 'refundAmount' | 'refuse' | 'ask'; chf?: number; note?: string }) => {
+    setError(null);
+    setBusy(true);
+    try {
+      await client.call('POST /api/travel/claims/:id/decide', { params: { id: c.id }, body });
+      setMode(null);
+      setText('');
+      refresh();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const basis = ref ? tr(t, ref.basisText) : '';
+  return (
+    <article className="pd-card" style={{ marginTop: 10 }} data-testid="claim-off" aria-label={`${r.who.name} ${c.description}`}>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
+        {canWrite ? <input type="checkbox" checked={picked} onChange={(e) => onPick(e.target.checked)} aria-label={t('d.tc.pick', { name: r.who.name })} /> : null}
+        <a href={href('people', r.who.id)}>
+          <b>{r.who.name}</b>
+        </a>
+        <span className="pd-k">{r.who.department}</span>
+        <span>
+          · {fmtDate(c.date, lang)} · {r.title}
+        </span>
+        {c.questions?.length ? <span className="pd-pill" style={{ background: 'var(--accent-tint)' }}>{t('d.tc.asked')}</span> : null}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginTop: 10 }}>
+        <div>
+          <div className="pd-k">{t('d.tc.receipt')}</div>
+          {r.receiptUrl ? (
+            <a href={r.receiptUrl} target="_blank" rel="noreferrer">
+              {t('d.tc.openReceipt')}
+            </a>
+          ) : (
+            <span className="pd-k">{t('d.tc.noReceipt')}</span>
+          )}
+          {c.receiptClass ? <div className="pd-k">{t('d.tc.classOnTicket', { cls: c.receiptClass })}</div> : null}
+        </div>
+        <div>
+          <div className="pd-k">{t('d.tc.claimed')}</div>
+          <b>{t('d.tc.paid', { chf: chf(c.claimedChf) })}</b>
+          {c.kind === 'kmAllowance' && c.km && r.refundReferenceChf === undefined ? <div className="pd-k">{t('d.tc.kmTyped', { km: c.km })}</div> : null}
+          {c.note ? <div className="pd-k">“{c.note}”</div> : null}
+        </div>
+        <div>
+          <div className="pd-k">{t('d.tc.reference')}</div>
+          {r.refundReferenceChf !== undefined ? (
+            <b>{c.kind === 'kmAllowance' ? t('d.tc.refKm', { chf: chf(r.refundReferenceChf), km: c.km ?? '' }) : t('d.tc.refPaths', { chf: chf(r.refundReferenceChf), basis })}</b>
+          ) : (
+            <span className="pd-k">{t('d.tc.noRef')}</span>
+          )}
+          {ref && ref.coveredChf > 0 ? <div className="pd-k">{t('d.tc.passCovers', { chf: chf(ref.coveredChf) })}</div> : null}
+        </div>
+        <div>
+          <div className="pd-k">{t('d.tc.why')}</div>
+          {r.why.map((w, i) => (
+            <div key={i} style={{ color: 'var(--signal)' }}>
+              {tr(t, w)}
+            </div>
+          ))}
+        </div>
+      </div>
+      {c.questions?.length ? (
+        <ul className="pd-k" style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+          {c.questions.map((q, i) => (
+            <li key={i}>
+              {fmtDate(q.at.slice(0, 10), lang)}: {q.note}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {canWrite ? (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+          {r.refundReferenceChf !== undefined ? (
+            <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void decide({ action: 'refundReference' })}>
+              {t('d.tc.refundRef', { chf: chf(Math.min(r.refundReferenceChf, c.claimedChf)) })}
+            </button>
+          ) : null}
+          <button type="button" className="pd-btn" disabled={busy} onClick={() => void decide({ action: 'refundClaimed' })}>
+            {t('d.tc.refundClaimed')}
+          </button>
+          <button type="button" className="pd-btn" disabled={busy} onClick={() => setMode(mode === 'amount' ? null : 'amount')}>
+            {t('d.tc.refundAmount')}
+          </button>
+          <button type="button" className="pd-btn" disabled={busy} onClick={() => setMode(mode === 'ask' ? null : 'ask')}>
+            {t('d.tc.ask')}
+          </button>
+          <button type="button" className="pd-btn" disabled={busy} onClick={() => setMode(mode === 'refuse' ? null : 'refuse')}>
+            {t('d.tc.refuse')}
+          </button>
+        </div>
+      ) : null}
+      {mode === 'amount' ? (
+        <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' }}>
+          <label>
+            {t('d.tc.amount')} <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ width: 90 }} />
+          </label>
+          <button type="button" className="pd-btn pri" disabled={busy || !(Number(amount.replace(',', '.')) >= 0) || !amount} onClick={() => void decide({ action: 'refundAmount', chf: Number(amount.replace(',', '.')) })}>
+            {t('d.tc.refundThis')}
+          </button>
+        </div>
+      ) : null}
+      {mode === 'ask' || mode === 'refuse' ? (
+        <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'flex-start' }}>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} style={{ flex: 1 }} placeholder={t(mode === 'ask' ? 'd.tc.askPh' : 'd.tc.refusePh')} aria-label={t(mode === 'ask' ? 'd.tc.ask' : 'd.tc.refuse')} />
+          <button type="button" className="pd-btn pri" disabled={busy || !text.trim()} onClick={() => void decide({ action: mode, note: text.trim() })}>
+            {t(mode === 'ask' ? 'd.tc.sendQuestion' : 'd.tc.refuseSend')}
+          </button>
+        </div>
+      ) : null}
+      {error ? (
+        <p className="pd-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </article>
+  );
+}
+
+function TripsOutside({ rows }: { rows: TripRowDesk[] }) {
+  const { t, lang } = useI18n();
+  const { client, refresh } = useApi();
+  const canWrite = useCanWrite('travel');
+  const [refusing, setRefusing] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const decide = async (id: string, action: 'approve' | 'refuse', note?: string) => {
+    setError(null);
+    try {
+      await client.call('POST /api/travel/trips/:id/decide', { params: { id }, body: { action, ...(note ? { note } : {}) } });
+      setRefusing(null);
+      setText('');
+      refresh();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  return (
+    <section className="pd-card" aria-labelledby="tc-trips" style={{ marginTop: 14 }}>
+      <h2 id="tc-trips" style={{ marginTop: 0 }}>
+        {t('d.tc.trips')}
+      </h2>
+      {!rows.length ? <p className="pd-k">{t('d.tc.tripsNone')}</p> : null}
+      {rows.length ? (
+        <table className="pd-table">
+          <thead>
+            <tr>
+              <th>{t('d.tc.colWho')}</th>
+              <th>{t('d.tc.colWhy')}</th>
+              <th>{t('d.tc.colState')}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.trip.id} data-testid="trip-outside">
+                <td>
+                  <a href={href('people', r.who.id)}>
+                    <b>{r.who.name}</b>
+                  </a>
+                  <div>{t('d.tc.tripTitle', { what: t(`d.tc.what.${r.trip.chosen?.mode === 'fleetCar' && r.trip.chosen.optionId.endsWith('van') ? 'van' : (r.trip.chosen?.mode ?? 'pt')}`), to: r.trip.to.label, date: fmtDate(r.trip.date, lang) })}</div>
+                </td>
+                <td>
+                  {tr(t, r.why)}
+                  {r.reason?.note ? <div className="pd-k">{t('d.tc.reason', { note: r.reason.note })}</div> : null}
+                </td>
+                <td>
+                  <span className="pd-pill" style={{ background: r.state === 'asksDesk' ? 'var(--signal-tint)' : 'var(--accent-tint)' }}>
+                    {t(`d.tc.state.${r.state}`)}
+                  </span>
+                  {r.trip.approvalDecision?.note ? <div className="pd-k">{r.trip.approvalDecision.note}</div> : null}
+                </td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {canWrite && (r.state === 'asksDesk' || r.state === 'reasonGiven') ? (
+                    refusing === r.trip.id ? (
+                      <span style={{ display: 'inline-flex', gap: 6 }}>
+                        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('d.tc.refusePh')} aria-label={t('d.tc.refuse')} />
+                        <button type="button" className="pd-btn pri" disabled={!text.trim()} onClick={() => void decide(r.trip.id, 'refuse', text.trim())}>
+                          {t('d.tc.refuseSend')}
+                        </button>
+                      </span>
+                    ) : (
+                      <>
+                        <button type="button" className="pd-btn pri" onClick={() => void decide(r.trip.id, 'approve')}>
+                          {t('d.tc.approve')}
+                        </button>{' '}
+                        <button type="button" className="pd-btn" onClick={() => setRefusing(r.trip.id)}>
+                          {t('d.tc.refuse')}
+                        </button>
+                      </>
+                    )
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {error ? (
+        <p className="pd-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+const STATUSES: ClaimStatus[] = ['sent', 'approved', 'paid', 'refused'];
+
+/** Every claim of the month (trip month or payroll month), for HR and finance. */
+function AllClaims({ month }: { month: string }) {
+  const { t, lang } = useI18n();
+  const [status, setStatus] = useState<ClaimStatus | ''>('');
+  const res = useRoute('GET /api/travel/claims', { query: { month, ...(status ? { status } : {}) } });
+  const [shown, setShown] = useState(100);
+  return (
+    <section className="pd-card" style={{ marginTop: 10 }}>
+      <div className="pd-seg" role="group" aria-label={t('d.tc.colState')}>
+        <button type="button" aria-pressed={status === ''} onClick={() => setStatus('')}>
+          {t('d.tc.allStatuses')}
+        </button>
+        {STATUSES.map((s) => (
+          <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)}>
+            {t(`d.tc.status.${s}`)}
+          </button>
+        ))}
+      </div>
+      <Show res={res}>
+        {(l) => (
+          <>
+            <p className="pd-k">{t('d.tc.allLine', { n: l.claims.length, chf: chf(l.totals.chf) })}</p>
+            <table className="pd-table">
+              <thead>
+                <tr>
+                  <th>{t('d.tc.colDate')}</th>
+                  <th>{t('d.tc.colWho')}</th>
+                  <th>{t('d.tc.colWhat')}</th>
+                  <th className="num">{t('d.tc.claimed')}</th>
+                  <th className="num">{t('d.tc.colRefund')}</th>
+                  <th>{t('d.tc.colState')}</th>
+                  <th>{t('d.tc.colPayroll')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {l.claims.slice(0, shown).map((c) => (
+                  <tr key={c.id} data-testid="claim-all">
+                    <td>{fmtDate(c.date, lang)}</td>
+                    <td>
+                      <a href={href('people', c.who.id)}>{c.who.name}</a>
+                      <div className="pd-k">{c.costCentre}</div>
+                    </td>
+                    <td>{c.description}</td>
+                    <td className="num">{chf(c.claimedChf)}</td>
+                    <td className="num">{c.approvedChf !== undefined ? chf(c.approvedChf) : '–'}</td>
+                    <td>
+                      {t(`d.tc.status.${c.status}`)}
+                      {c.autoApproved && c.status !== 'sent' ? <span className="pd-k"> · {t('d.tc.auto')}</span> : null}
+                      {c.coveredByPass ? <span className="pd-k"> · {t('d.tc.covered')}</span> : null}
+                    </td>
+                    <td>{c.payrollMonth ?? ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {l.claims.length > shown ? (
+              <button type="button" className="pd-btn" onClick={() => setShown(shown + 200)}>
+                {t('d.tc.more', { n: l.claims.length - shown })}
+              </button>
+            ) : null}
+          </>
+        )}
+      </Show>
+    </section>
+  );
+}

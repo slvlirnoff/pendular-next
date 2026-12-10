@@ -7,7 +7,7 @@
  * uploaded it; nobody else, not even a carpool partner. Seeded proofs open a sample PDF made on the
  * fly from the proof (`@pareto/parking/proofs`), so a reset never loses them.
  */
-import type { ProofInput } from '@pareto/parking/contract';
+import { sampleReceiptPdf, type ProofInput } from '@pareto/parking/contract';
 import type { Employee, ParkingRequest, Proof } from '@pareto/parking/types';
 import { MAX_PROOF_BYTES, PROOF_MIMES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, type ProofMime } from '@pareto/parking/proofs';
 import { HttpError, badRequest, notFound, type Service } from '../service.js';
@@ -68,6 +68,12 @@ export async function serveFile(svc: Service, user: string | undefined, fileId: 
     const bytes = await svc.opts.files.get(rec.id);
     if (!bytes) throw new HttpError(410, 'gone', `The file ${rec.fileName} is no longer on the server`);
     return { bytes, mimeType: rec.mimeType, fileName: rec.fileName };
+  }
+  // F7: the demo's seeded claim receipts ("sample-receipt-EC-00439"), drawn from the claim.
+  if (fileId.startsWith('sample-receipt-')) {
+    const c = svc.db.get('expenseClaims', fileId.slice('sample-receipt-'.length));
+    if (!c || c.receipt !== fileId || !mayOpen(c.employeeId)) return missing();
+    return { bytes: sampleReceiptPdf(c, svc.db.get('employees', c.employeeId)), mimeType: 'application/pdf', fileName: `receipt-${c.id}.pdf` };
   }
   if (fileId.startsWith('S-')) {
     const s = sampleOf(svc, fileId);

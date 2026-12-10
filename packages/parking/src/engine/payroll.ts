@@ -23,7 +23,9 @@ import { daysInMonth, firstOfMonth, lastOfMonth, overlapDays } from './dates.js'
 import type { WageLine } from '../report/workbooks.js';
 
 /** Ledger kinds that reach payroll (visitor charges go to cost centres, rent is the company's). */
-export const PAYROLL_KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
+export const PAYROLL_KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'travelRefund'];
+/** F7: refunds per trip, not a standing amount: paid and exported, but not listed as "changes since last month". */
+const PER_TRIP_KINDS: LedgerKind[] = ['travelRefund'];
 const SUBSIDY_TYPE: Partial<Record<LedgerKind, OfferType>> = { ptSubsidy: 'ptSubsidy', bikeSubsidy: 'bikeSubsidy', mobilityBudget: 'mobilityBudget' };
 const DAY_KINDS: LedgerKind[] = ['occasionalFee', 'releaseCredit'];
 /** What the person pays (the rest of the payroll kinds is paid to them). */
@@ -107,7 +109,7 @@ export function payrollLines(month: IsoMonth, ledger: LedgerLine[], inp: Payroll
     const total = chf(ls.reduce((a, l) => a + l.chf, 0));
     const offerId = offerOfLine(first, inp, grants, bookings, releases);
     const wage = wageCodeOf(inp.config, first.kind, offerId);
-    const basis = DAY_KINDS.includes(first.kind) ? `${ls.length} days` : ls.map((l) => l.basis ?? '').filter(Boolean).join('; ');
+    const basis = DAY_KINDS.includes(first.kind) ? `${ls.length} days` : PER_TRIP_KINDS.includes(first.kind) ? `${ls.length} claim${ls.length === 1 ? '' : 's'}` : ls.map((l) => l.basis ?? '').filter(Boolean).join('; ');
     out.push({ month, kind: first.kind, chf: total, employeeId: first.employeeId!, costCentre: first.costCentre, ...(first.ref && ls.length === 1 ? { ref: first.ref } : {}), ...(basis ? { basis } : {}), ...(wage ? { wageCode: wage.code } : {}) });
   }
   const sorted = sortLines(out);
@@ -349,6 +351,7 @@ export function payrollMonthView(month: IsoMonth, inp: PayrollInputs): PayrollMo
     const dayCount = (l?: LedgerLine) => (l && DAY_KINDS.includes(l.kind) ? daysOf(l.basis) : null);
     if (Math.abs((a?.chf ?? 0) - (b?.chf ?? 0)) < EPS && dayCount(a) === dayCount(b)) continue;
     const base = (b ?? a)!;
+    if (PER_TRIP_KINDS.includes(base.kind)) continue;
     const e = emp.get(base.employeeId!);
     const wage = b?.wageCode ?? a?.wageCode ?? wageCodeOf(inp.config, base.kind)?.code;
     changes.push({ employeeId: base.employeeId!, name: nameOf(e, base.employeeId!), costCentre: e?.costCentre ?? base.costCentre, kind: base.kind, ...(wage ? { wageCode: wage } : {}), previousChf: -(a?.chf ?? 0) || 0, chf: -(b?.chf ?? 0) || 0, why: whyOf(month, base.kind, e, a, b, inp) });
@@ -433,7 +436,10 @@ export function statementText(l: LedgerLine): Localized {
   const pr = prorated(l.basis);
   const detail: Record<(typeof LANGS)[number], string> = { fr: '', en: '', de: '', it: '' };
   if (DAY_KINDS.includes(l.kind) && d) Object.assign(detail, { fr: `, ${d} jour${d > 1 ? 's' : ''}`, en: `, ${d} day${d > 1 ? 's' : ''}`, de: `, ${d} Tag${d > 1 ? 'e' : ''}`, it: `, ${d} giorn${d > 1 ? 'i' : 'o'}` });
-  else if (pr) Object.assign(detail, { fr: `, ${pr.n} jours sur ${pr.of}`, en: `, ${pr.n} of ${pr.of} days`, de: `, ${pr.n} von ${pr.of} Tagen`, it: `, ${pr.n} giorni su ${pr.of}` });
+  else if (l.kind === 'travelRefund' && /^(\d+) claims?$/.test(l.basis ?? '')) {
+    const n = Number(/^(\d+)/.exec(l.basis!)![1]);
+    Object.assign(detail, { fr: `, ${n} demande${n > 1 ? 's' : ''}`, en: `, ${n} claim${n > 1 ? 's' : ''}`, de: `, ${n} Antr${n > 1 ? 'äge' : 'ag'}`, it: `, ${n} richiest${n > 1 ? 'e' : 'a'}` });
+  } else if (pr) Object.assign(detail, { fr: `, ${pr.n} jours sur ${pr.of}`, en: `, ${pr.n} of ${pr.of} days`, de: `, ${pr.n} von ${pr.of} Tagen`, it: `, ${pr.n} giorni su ${pr.of}` });
   else if (l.basis === 'purchase') Object.assign(detail, { fr: ', achat', en: ', purchase', de: ', Kauf', it: ', acquisto' });
   const out = {} as Localized;
   for (const lang of LANGS) {

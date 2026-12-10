@@ -278,6 +278,7 @@ export class Service {
       groups: this.db.all('exclusivityGroups'),
       crews: this.db.all('crews'),
       closures: this.db.all('closures'),
+      claims: this.db.all('expenseClaims'),
       subject: (emp) => this.subject(emp, byId.get(emp)),
     };
   }
