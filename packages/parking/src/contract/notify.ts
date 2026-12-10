@@ -46,6 +46,10 @@ export interface News {
   grantId?: string;
   roundId?: string;
   closureId?: string;
+  /** F5-F7: the fleet booking, trip or claim the news is about. */
+  fleetBookingId?: string;
+  tripId?: string;
+  claimId?: string;
   action?: Notification['action'];
   /** Campaign mails are counted per round in the outbox filter. */
   emailRoundId?: string;
@@ -87,6 +91,9 @@ export function notify(news: News, ctx: NotifyCtx): { notification: Notification
     ...(news.grantId ? { grantId: news.grantId } : {}),
     ...(news.roundId ? { roundId: news.roundId } : {}),
     ...(news.closureId ? { closureId: news.closureId } : {}),
+    ...(news.fleetBookingId ? { fleetBookingId: news.fleetBookingId } : {}),
+    ...(news.tripId ? { tripId: news.tripId } : {}),
+    ...(news.claimId ? { claimId: news.claimId } : {}),
     ...(news.action ? { action: news.action } : {}),
     ...(mailNow ? { emailedAt: ctx.now } : {}),
   };

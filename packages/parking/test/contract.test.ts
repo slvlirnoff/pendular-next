@@ -17,8 +17,11 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const cp = fx.company.carParks[0]!;
   const ines = fx.employees.personas.badPt;
   const [, path] = key.split(' ') as [string, string];
+  const { id: _fid, odometerKm: _o, energyPct: _e, ...fleetVehicle } = fx.fleet!.vehicles.find((v) => v.id === 'FV-02')!;
+  const zoe = fx.fleet!.blocks.find((b) => b.id === 'VB-0002')!;
+  const zoeService = { vehicleId: zoe.vehicleId, from: zoe.from, to: zoe.to, reason: zoe.reason };
   const fill = path
-    .replace(':id', key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
+    .replace(':id', key.includes('/fleet/vehicles/') ? 'FV-02' : key.includes('/fleet/blocks/') ? 'VB-0002' : key.includes('/fleet/bookings/') ? 'FB-00442' : key.includes('/fleet/damage/') ? 'DR-0002' : key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
     .replace(':employeeId', ines)
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq')
@@ -92,6 +95,16 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     // P6: the seeded draft closure (Renens lot, 14 to 18 Dec), applied on PUT.
     'POST /api/closures/impact': closure,
     'POST /api/travel/policy/preview': { policy: TRAVEL_DEFAULTS },
+    // F5: the fleet desk on the demo fleet (Zoe FV-02, its service block VB-0002, Ines's booking FB-00442).
+    'POST /api/fleet/vehicles': { ...fleetVehicle, name: 'Second Zoe', plate: 'VD 999 001' },
+    'PUT /api/fleet/vehicles/:id': { ...fleetVehicle, note: 'Charging cable in the boot' },
+    'POST /api/fleet/vehicles/:id/damage': { description: 'Mirror cracked', severity: 'minor' },
+    'POST /api/fleet/blocks/impact': zoeService,
+    'POST /api/fleet/blocks': { ...zoeService, from: '2027-01-11T07:00:00+01:00', to: '2027-01-11T18:00:00+01:00' },
+    'PUT /api/fleet/blocks/:id': { ...zoeService, note: 'Garage Mettraux' },
+    'POST /api/fleet/bookings': { employeeId: ines, categoryId: 'large-ev', from: '2026-12-15T09:00:00+01:00', to: '2026-12-15T12:00:00+01:00', channel: 'phone' },
+    'PUT /api/fleet/bookings/:id': { to: '2026-12-17T17:00:00+01:00' },
+    'POST /api/fleet/damage/:id/decide': { action: 'noted' },
     'POST /api/closures': { ...closure, from: '2027-01-11', to: '2027-01-15' },
     'PUT /api/closures/:id': { ...closure, apply: true },
     // P9: Ines asks to suspend her permit for a leave, writes to the desk; the desk answers and moves her home.

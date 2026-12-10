@@ -1,0 +1,499 @@
+/**
+ * F5 (A16): pool vehicles. `#fleet-vehicles` lists them (now, due, damage, booked share);
+ * `#fleet-vehicles/<id>` is one vehicle: Take off service (dates, reason, the clashing bookings and
+ * where each goes), upcoming bookings, blocks, last trips, damage to decide, what is due.
+ */
+import { useState } from 'react';
+import { categoryLabel, localAt, type BlockImpact, type FleetVehicleRow, type VehicleDetail } from '@pareto/parking/contract';
+import { companyConfigOf, fmtChf, formatToday, type BlockFix, type BlockReason, type DamageReport, type VehicleBlock } from '@pareto/parking';
+import { href, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { errorText } from '../../lib/errors.js';
+import { fmtDate } from '../../lib/format.js';
+import { tr } from '../../lib/task.js';
+import { useCompany } from '../../lib/data.js';
+import { useCanWrite } from '../../lib/roles.js';
+
+const REASONS: BlockReason[] = ['damage', 'service', 'inspection', 'tyres', 'other'];
+const when = (iso: string, lang: string) => `${fmtDate(iso.slice(0, 10), lang as 'fr')} ${iso.slice(11, 16)}`;
+
+export function VehiclesScreen({ id }: { id?: string }) {
+  return id ? <VehicleScreen id={id} /> : <VehicleList />;
+}
+
+function VehicleList() {
+  const { t, lang } = useI18n();
+  const res = useRoute('GET /api/fleet/vehicles', {});
+  const dueText = (r: FleetVehicleRow) =>
+    r.due
+      .map((d) => `${t(`d.fl.due.${d.kind}`)} ${d.on ? fmtDate(d.on, lang) : ''}${d.inKm !== undefined ? ` (${t('d.fl.inKm', { km: d.inKm.toLocaleString('de-CH') })})` : ''}`.trim())
+      .join(' · ');
+  return (
+    <>
+      <div className="pd-k">
+        <a href={href('fleet')}>{t('d.fl.title')}</a> ›
+      </div>
+      <ScreenHead id="A16" title={t('d.fl.vehicles')} />
+      <Show res={res}>
+        {(rows) => (
+          <section className="pd-card" style={{ padding: 0, overflowX: 'auto' }}>
+            <table className="pd-table" style={{ width: '100%' }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: 'left' }}>{t('d.fl.vehicle')}</th>
+                  <th style={{ textAlign: 'left' }}>{t('d.fl.where')}</th>
+                  <th style={{ textAlign: 'left' }}>{t('d.fl.now')}</th>
+                  <th style={{ textAlign: 'right' }}>{t('d.fl.booked90')}</th>
+                  <th style={{ textAlign: 'left' }}>{t('d.fl.dueCol')}</th>
+                  <th style={{ textAlign: 'right' }}>{t('d.fl.damageCol')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.vehicle.id}>
+                    <th scope="row" style={{ textAlign: 'left', fontWeight: 500 }}>
+                      <a href={href('fleet-vehicles', r.vehicle.id)}>{r.vehicle.name}</a>
+                      <div className="pd-k">{[r.vehicle.plate, categoryLabel(r.category, lang)].filter(Boolean).join(' · ')}</div>
+                    </th>
+                    <td>
+                      {r.carParkName}
+                      {r.vehicle.space ? `, ${r.vehicle.space}` : ''}
+                    </td>
+                    <td>
+                      <span className={`pd-chip${r.now.state === 'free' ? ' on' : ''}`}>{tr(t, r.now.text)}</span>
+                    </td>
+                    <td style={{ textAlign: 'right' }}>{r.bookedPct90} %</td>
+                    <td>{dueText(r) || '–'}</td>
+                    <td style={{ textAlign: 'right' }}>{r.openDamage || '–'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+      </Show>
+    </>
+  );
+}
+
+function VehicleScreen({ id }: { id: string }) {
+  const { t, lang } = useI18n();
+  const res = useRoute('GET /api/fleet/vehicles/:id', { params: { id } });
+  const canWrite = useCanWrite('fleet');
+  const [blocking, setBlocking] = useState<{ damageId?: string } | null>(null);
+  return (
+    <Show res={res}>
+      {(d) => (
+        <>
+          <div className="pd-k">
+            <a href={href('fleet')}>{t('d.fl.title')}</a> › <a href={href('fleet-vehicles')}>{t('d.fl.vehicles')}</a> ›
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+            <ScreenHead
+              id="A16"
+              title={`${d.vehicle.name}${d.vehicle.plate ? ` · ${d.vehicle.plate}` : ''}`}
+              sub={[categoryLabel(d.category, lang), d.vehicle.seats ? t('d.fl.seats', { n: d.vehicle.seats }) : '', d.vehicle.rangeKm ? t('d.fl.range', { km: d.vehicle.rangeKm }) : '', `${d.carParkName}${d.vehicle.space ? `, ${d.vehicle.space}` : ''}`, d.vehicle.keys.box ? t('d.fl.keyBox', { box: d.vehicle.keys.box }) : ''].filter(Boolean).join(' · ')}
+            />
+            <button type="button" className="pd-btn pri" disabled={!canWrite} onClick={() => setBlocking({})}>
+              {t('d.fl.takeOff')}
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(260px, 320px)', gap: 16, alignItems: 'start', marginTop: 12 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+              {blocking ? <TakeOff d={d} damageId={blocking.damageId} onDone={() => setBlocking(null)} /> : null}
+              <Upcoming d={d} />
+              <Blocks d={d} canWrite={canWrite} />
+              <LastTrips d={d} />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <Due d={d} />
+              <Damage d={d} canWrite={canWrite} onBlock={(damageId) => setBlocking({ damageId })} />
+              <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ fontWeight: 600 }}>{t('d.fl.last90')}</div>
+                <div>{t('d.fl.last90Line', { pct: d.last90.bookedPct, km: d.last90.km.toLocaleString('de-CH'), noShows: d.last90.noShows })}</div>
+                <div className="pd-k">{t('d.fl.internalPrice', { chf: fmtChf(d.last90.costPerKmChf) })}</div>
+              </section>
+              <section className="pd-card">
+                <div style={{ fontWeight: 600 }}>{t('d.fl.bookableBy')}</div>
+                <div className="pd-k">{tr(t, d.bookableByText)}</div>
+              </section>
+            </div>
+          </div>
+        </>
+      )}
+    </Show>
+  );
+}
+
+function Upcoming({ d }: { d: VehicleDetail }) {
+  const { t, lang } = useI18n();
+  return (
+    <section className="pd-card" style={{ padding: 0, overflowX: 'auto' }}>
+      <div style={{ padding: '10px 12px', fontWeight: 600 }}>{t('d.fl.upcoming')}</div>
+      {d.upcoming.length ? (
+        <table className="pd-table" style={{ width: '100%' }}>
+          <tbody>
+            {d.upcoming.map((b) => (
+              <tr key={b.id}>
+                <td>
+                  {when(b.from, lang)}–{b.to.slice(11, 16)}
+                </td>
+                <td>
+                  <a href={href('people', b.who.id)}>{b.who.name}</a>
+                  <div className="pd-k">{b.purpose ?? ''}</div>
+                </td>
+                <td>{t(`d.fl.status.${b.status}`)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="pd-k" style={{ padding: '0 12px 10px' }}>
+          {t('d.fl.noUpcoming')}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Blocks({ d, canWrite }: { d: VehicleDetail; canWrite: boolean }) {
+  const { t, lang } = useI18n();
+  const { client, refresh } = useApi();
+  const [error, setError] = useState<string | null>(null);
+  if (!d.blocks.length) return null;
+  const end = async (b: VehicleBlock) => {
+    setError(null);
+    try {
+      await client.call('DELETE /api/fleet/blocks/:id', { params: { id: b.id } });
+      refresh();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  return (
+    <section className="pd-card" style={{ padding: 0, overflowX: 'auto' }}>
+      <div style={{ padding: '10px 12px', fontWeight: 600 }}>{t('d.fl.blocks')}</div>
+      <table className="pd-table" style={{ width: '100%' }}>
+        <tbody>
+          {d.blocks.map((b) => (
+            <tr key={b.id}>
+              <td>
+                {when(b.from, lang)} → {b.to ? when(b.to, lang) : t('d.fl.untilNotice')}
+              </td>
+              <td>
+                {t(`d.fl.reason.${b.reason}`)}
+                {b.note ? <div className="pd-k">{b.note}</div> : null}
+              </td>
+              <td>{t(`d.fl.blockStatus.${b.status}`)}</td>
+              <td>
+                {canWrite && (b.status === 'applied' || b.status === 'draft') ? (
+                  <button type="button" className="pd-btn" onClick={() => void end(b)}>
+                    {b.status === 'applied' && b.from.slice(0, 10) <= formatToday() ? t('d.fl.endNow') : t('d.fl.cancelBlock')}
+                  </button>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {error ? (
+        <p role="alert" className="pd-banner" style={{ margin: 8 }}>
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function LastTrips({ d }: { d: VehicleDetail }) {
+  const { t, lang } = useI18n();
+  if (!d.lastTrips.length) return null;
+  return (
+    <section className="pd-card" style={{ padding: 0, overflowX: 'auto' }}>
+      <div style={{ padding: '10px 12px', fontWeight: 600 }}>{t('d.fl.lastTrips')}</div>
+      <table className="pd-table" style={{ width: '100%' }}>
+        <thead>
+          <tr>
+            <th style={{ textAlign: 'left' }}>{t('d.fl.day')}</th>
+            <th style={{ textAlign: 'left' }}>{t('d.fl.who')}</th>
+            <th style={{ textAlign: 'left' }}>{t('d.fl.toCol')}</th>
+            <th style={{ textAlign: 'right' }}>{t('d.fl.distance')}</th>
+            <th style={{ textAlign: 'left' }}>{t('d.fl.return')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {d.lastTrips.map((x) => (
+            <tr key={x.bookingId}>
+              <td>{fmtDate(x.day, lang)}</td>
+              <td>{x.who.name}</td>
+              <td>{x.toLabel ?? '–'}</td>
+              <td style={{ textAlign: 'right' }}>{x.km !== undefined ? `${x.km} km` : '–'}</td>
+              <td>{x.damage ? <span className="pd-chip">{x.damage}</span> : <span className="pd-k">{t('d.fl.noDamage')}</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function Due({ d }: { d: VehicleDetail }) {
+  const { t, lang } = useI18n();
+  const soon = (on?: string) => !!on && on <= new Date(Date.parse(formatToday()) + 45 * 864e5).toISOString().slice(0, 10);
+  return (
+    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ fontWeight: 600 }}>{t('d.fl.dueCol')}</div>
+      {d.due.length ? (
+        d.due.map((x) => (
+          <div key={x.kind} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <span>{t(`d.fl.due.${x.kind}`)}</span>
+            <span className={soon(x.on) ? 'pd-chip' : 'pd-k'}>
+              {x.on ? fmtDate(x.on, lang) : ''}
+              {x.inKm !== undefined ? ` ${t('d.fl.inKm', { km: x.inKm.toLocaleString('de-CH') })}` : ''}
+            </span>
+          </div>
+        ))
+      ) : (
+        <span className="pd-k">–</span>
+      )}
+      {d.vehicle.tyres ? <div className="pd-k">{t(`d.fl.tyres.${d.vehicle.tyres}`)}</div> : null}
+    </section>
+  );
+}
+
+function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean; onBlock(damageId: string): void }) {
+  const { t, lang } = useI18n();
+  const { client, refresh } = useApi();
+  const [text, setText] = useState('');
+  const [severity, setSeverity] = useState<DamageReport['severity']>('minor');
+  const [error, setError] = useState<string | null>(null);
+  const run = async (f: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await f();
+      refresh();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  return (
+    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label={t('d.fl.damage')}>
+      <div style={{ fontWeight: 600 }}>{t('d.fl.damage')}</div>
+      {d.damage.length === 0 ? <span className="pd-k">{t('d.fl.noDamageYet')}</span> : null}
+      {d.damage.map((x) => (
+        <div key={x.id} style={{ borderTop: '1px solid var(--border)', paddingTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div>
+            {x.description} {x.severity === 'blocks' ? <span className="pd-chip">{t('d.fl.blocksCar')}</span> : null}
+          </div>
+          <div className="pd-k">
+            {fmtDate(x.at.slice(0, 10), lang)} · {t(`d.fl.damageStatus.${x.status}`)}
+            {x.blockId ? ` · ${t('d.fl.hasBlock')}` : ''}
+          </div>
+          {canWrite && x.status === 'open' ? (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button type="button" className="pd-btn" onClick={() => void run(() => client.call('POST /api/fleet/damage/:id/decide', { params: { id: x.id }, body: { action: 'noted' } }))}>
+                {t('d.fl.noted')}
+              </button>
+              <button type="button" className="pd-btn" onClick={() => void run(() => client.call('POST /api/fleet/damage/:id/decide', { params: { id: x.id }, body: { action: 'repaired' } }))}>
+                {t('d.fl.repaired')}
+              </button>
+              {!x.blockId ? (
+                <button type="button" className="pd-btn" onClick={() => onBlock(x.id)}>
+                  {t('d.fl.takeOff')}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ))}
+      {canWrite ? (
+        <form
+          style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--border)', paddingTop: 8 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(() => client.call('POST /api/fleet/vehicles/:id/damage', { params: { id: d.vehicle.id }, body: { description: text, severity } })).then(() => setText(''));
+          }}
+        >
+          <input className="dk-input" required value={text} aria-label={t('d.fl.newDamage')} placeholder={t('d.fl.newDamage')} onChange={(e) => setText(e.target.value)} />
+          <span style={{ display: 'flex', gap: 6 }}>
+            <select className="pd-select" aria-label={t('d.fl.severity')} value={severity} onChange={(e) => setSeverity(e.target.value as DamageReport['severity'])}>
+              <option value="minor">{t('d.fl.severity.minor')}</option>
+              <option value="blocks">{t('d.fl.severity.blocks')}</option>
+            </select>
+            <button type="submit" className="pd-btn">
+              {t('d.fl.report')}
+            </button>
+          </span>
+        </form>
+      ) : null}
+      {error ? (
+        <p role="alert" className="pd-banner">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** Take off service: dates, reason, note; Check shows the clashing bookings and where each goes. */
+function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string; onDone(): void }) {
+  const { t, lang } = useI18n();
+  const { client, refresh } = useApi();
+  const company = useCompany();
+  const tz = company ? companyConfigOf(company.company).timezone : 'Europe/Zurich';
+  const today = formatToday();
+  const [from, setFrom] = useState(`${today}T07:00`);
+  const [to, setTo] = useState(`${today}T19:00`);
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<BlockReason>(damageId ? 'damage' : 'service');
+  const [note, setNote] = useState(damageId ? (d.damage.find((x) => x.id === damageId)?.description ?? '') : '');
+  const [impact, setImpact] = useState<BlockImpact | null>(null);
+  const [fixes, setFixes] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const iso = (v: string) => localAt(v.slice(0, 10), v.slice(11, 16), tz);
+  const body = () => ({ vehicleId: d.vehicle.id, from: iso(from), to: open ? null : iso(to), reason, ...(note.trim() ? { note: note.trim() } : {}) });
+  const go = async (f: () => Promise<void>) => {
+    setError(null);
+    setBusy(true);
+    try {
+      await f();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const check = () =>
+    go(async () => {
+      setImpact(await client.call('POST /api/fleet/blocks/impact', { body: body() }));
+      setFixes({});
+    });
+  const chosen = (): BlockFix[] | undefined =>
+    impact && Object.keys(fixes).length
+      ? impact.clashes.map((c) => {
+          const v = fixes[c.booking.id];
+          if (v === undefined) return c.proposed;
+          return v === 'cancel' ? { bookingId: c.booking.id, action: 'cancel' as const } : { bookingId: c.booking.id, action: 'move' as const, toVehicleId: v };
+        })
+      : undefined;
+  const save = (apply: boolean) =>
+    go(async () => {
+      const f = chosen();
+      const b = { ...body(), apply, ...(f ? { fixes: f } : {}) };
+      if (damageId) await client.call('POST /api/fleet/damage/:id/decide', { params: { id: damageId }, body: { action: 'block', block: b } });
+      else await client.call('POST /api/fleet/blocks', { body: b });
+      refresh();
+      onDone();
+    });
+  const n = impact?.clashes.length ?? 0;
+  return (
+    <form
+      className="pd-card"
+      aria-label={t('d.fl.takeOff')}
+      style={{ display: 'flex', flexDirection: 'column', gap: 10, border: '1.5px solid var(--accent, #1D4ED8)' }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void check();
+      }}
+    >
+      <div style={{ fontWeight: 700, fontSize: 15 }}>{t('d.fl.takeOff')}</div>
+      <div className="dk-grid2">
+        <label className="dk-field">
+          <span className="pd-k">{t('d.fl.from')}</span>
+          <input className="dk-input" type="datetime-local" required value={from} onChange={(e) => (setFrom(e.target.value), setImpact(null))} />
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.fl.backOn')}</span>
+          <input className="dk-input" type="datetime-local" disabled={open} required={!open} value={to} min={from} onChange={(e) => (setTo(e.target.value), setImpact(null))} />
+          <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+            <input type="checkbox" id="fl-open" checked={open} onChange={(e) => (setOpen(e.target.checked), setImpact(null))} />
+            <label htmlFor="fl-open" className="pd-k">
+              {t('d.fl.untilNotice')}
+            </label>
+          </span>
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.fl.reason')}</span>
+          <select className="pd-select" value={reason} onChange={(e) => setReason(e.target.value as BlockReason)}>
+            {REASONS.map((r) => (
+              <option key={r} value={r}>
+                {t(`d.fl.reason.${r}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="dk-field" style={{ gridColumn: '1 / -1' }}>
+          <span className="pd-k">{t('d.fl.note')}</span>
+          <input className="dk-input" value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+      </div>
+      {impact ? (
+        <>
+          <div style={{ fontWeight: 600 }}>{n ? t('d.fl.clashes', { n }) : t('d.fl.noClash')}</div>
+          {n ? (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="pd-table" style={{ width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: 'left' }}>{t('d.fl.when')}</th>
+                    <th style={{ textAlign: 'left' }}>{t('d.fl.who')}</th>
+                    <th style={{ textAlign: 'left' }}>{t('d.fl.moveTo')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {impact.clashes.map((c) => {
+                    const value = fixes[c.booking.id] ?? (c.proposed.action === 'move' ? c.proposed.toVehicleId! : 'cancel');
+                    return (
+                      <tr key={c.booking.id}>
+                        <td>
+                          {when(c.booking.from, lang)}–{c.booking.to.slice(11, 16)}
+                        </td>
+                        <td>
+                          {c.who.name}
+                          {c.toLabel ? <div className="pd-k">{c.toLabel}</div> : null}
+                        </td>
+                        <td>
+                          <select className="pd-select" aria-label={t('d.fl.moveToFor', { name: c.who.name })} value={value} onChange={(e) => setFixes((x) => ({ ...x, [c.booking.id]: e.target.value }))}>
+                            {c.moveTo.map((m) => (
+                              <option key={m.vehicleId} value={m.vehicleId}>
+                                {m.name}
+                                {m.sameSite ? '' : ` (${m.siteName})`}
+                              </option>
+                            ))}
+                            <option value="cancel">{t('d.fl.cancelAndTell')}</option>
+                          </select>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+      {error ? (
+        <p role="alert" className="pd-banner">
+          {error}
+        </p>
+      ) : null}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span className="pd-k">{t('d.fl.eachTold')}</span>
+        <span style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="pd-btn" onClick={onDone}>
+            {t('d.fl.close')}
+          </button>
+          <button type="submit" className="pd-btn" disabled={busy}>
+            {t('d.fl.check')}
+          </button>
+          <button type="button" className="pd-btn" disabled={busy || !impact} onClick={() => void save(false)}>
+            {t('d.fl.saveDraft')}
+          </button>
+          <button type="button" className="pd-btn pri" disabled={busy || !impact} onClick={() => void save(true)}>
+            {n ? t('d.fl.applyMove', { n }) : t('d.fl.apply')}
+          </button>
+        </span>
+      </div>
+    </form>
+  );
+}

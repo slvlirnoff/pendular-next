@@ -1,0 +1,557 @@
+/**
+ * F5 fleet desk routes (A15 calendar, A16 vehicles, blocks, desk bookings, damage), shared by the
+ * API (routes/fleet.ts) and the fixture API (mock mode): one set of rules over a small store, so
+ * both answer the same. The rules are the engine's (`@pareto/parking/fleet`).
+ */
+import { travelPolicyOf } from '../config.js';
+import { tzOffset } from '../calendar.js';
+import { addDays } from '../engine/dates.js';
+import { applyBlock, assignVehicle, blockImpact, bookedPct, isFree, kmDriven, ms, windowProblem, type FleetState } from '../fleet/index.js';
+import { licenceValid } from '../fleet/licence.js';
+import type {
+  BlockReason,
+  BusinessTrip,
+  CarPark,
+  CompanyConfig,
+  DamageReport,
+  DeskUserId,
+  Employee,
+  FleetBooking,
+  FleetCategory,
+  FleetVehicle,
+  FleetVehicleKind,
+  IsoDate,
+  IsoDateTime,
+  Localized,
+  Site,
+  TextRef,
+  TravelPolicy,
+  VehicleBlock,
+} from '../types.js';
+import type {
+  BlockBody,
+  BlockImpact,
+  DamageBody,
+  DamageDecideBody,
+  DeskFleetBookingBody,
+  DeskFleetBookingChange,
+  FleetBar,
+  FleetCalendar,
+  FleetCalendarRow,
+  FleetVehicleBody,
+  FleetVehicleRow,
+  FleetWho,
+  VehicleDetail,
+} from './fleet.js';
+import type { News } from './notify.js';
+
+export interface FleetDeskStore {
+  vehicles(): FleetVehicle[];
+  putVehicle(v: FleetVehicle): void;
+  bookings(): FleetBooking[];
+  putBooking(b: FleetBooking): void;
+  blocks(): VehicleBlock[];
+  putBlock(b: VehicleBlock): void;
+  damage(): DamageReport[];
+  putDamage(d: DamageReport): void;
+  trips(): BusinessTrip[];
+  employee(id: string): Employee | undefined;
+  sites(): Pick<Site, 'id' | 'name'>[];
+  carParks(): Pick<CarPark, 'id' | 'name' | 'siteId'>[];
+  config(): CompanyConfig;
+  /** P5's notify(): the Home card and the e-mail, per the person's choice. */
+  notify(n: News): void;
+  newId(prefix: 'FV-' | 'FB-' | 'VB-' | 'DR-'): string;
+  now(): IsoDateTime;
+  today(): IsoDate;
+  isWorkingDay(d: IsoDate): boolean;
+}
+
+/** An answer the route turns into an HTTP error. */
+export class FleetDeskError extends Error {
+  constructor(
+    readonly status: 400 | 404 | 409,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const BLOCK_REASONS: BlockReason[] = ['service', 'inspection', 'damage', 'tyres', 'other'];
+const KINDS: FleetVehicleKind[] = ['car', 'ev', 'van', 'ebike', 'cargoBike'];
+const DRIVEN: FleetVehicleKind[] = ['car', 'ev', 'van'];
+const ref = (key: string, fallback: string, params?: TextRef['params']): TextRef => ({ key, fallback, ...(params ? { params } : {}) });
+const L = (en: string, fr: string, de: string, it: string): Localized => ({ en, fr, de, it });
+
+/** Local wall time with the company's offset ("2026-12-17T07:00:00+01:00"). */
+export function localAt(date: IsoDate, time: string, tz: string): IsoDateTime {
+  return `${date}T${time}:00${tzOffset(date, time, tz)}`;
+}
+
+/** Monday of the week of a date. */
+export function mondayOf(d: IsoDate): IsoDate {
+  const wd = new Date(`${d}T12:00:00Z`).getUTCDay();
+  return addDays(d, wd === 0 ? -6 : 1 - wd);
+}
+
+/** "I. Bovet" (the desk sees names; never shown to other employees). */
+const shortName = (e: Pick<Employee, 'firstName' | 'lastName'> | undefined, id: string) => (e ? `${e.firstName.slice(0, 1)}. ${e.lastName}` : id);
+const hm = (t: IsoDateTime) => t.slice(11, 16);
+
+export function fleetDeskOps(s: FleetDeskStore) {
+  const policy = (): TravelPolicy => travelPolicyOf(s.config());
+  const tz = () => s.config().timezone;
+  const state = (): FleetState => ({ vehicles: s.vehicles().filter((v) => v.status === 'active'), bookings: s.bookings(), blocks: s.blocks(), policy: policy() });
+  const category = (id: string): FleetCategory => policy().categories.find((c) => c.id === id) ?? { id, label: L(id, id, id, id), kind: 'car' };
+  const siteName = (id: string) => s.sites().find((x) => x.id === id)?.name ?? id;
+  const carParkName = (id: string) => s.carParks().find((x) => x.id === id)?.name ?? id;
+  const vehicle = (id: string): FleetVehicle => {
+    const v = s.vehicles().find((x) => x.id === id);
+    if (!v) throw new FleetDeskError(404, 'notFound', `No vehicle ${id}`);
+    return v;
+  };
+  const booking = (id: string): FleetBooking => {
+    const b = s.bookings().find((x) => x.id === id);
+    if (!b) throw new FleetDeskError(404, 'notFound', `No fleet booking ${id}`);
+    return b;
+  };
+  const who = (id: string): FleetWho => {
+    const e = s.employee(id);
+    return { id, name: e ? `${e.firstName} ${e.lastName}` : id, department: e?.department ?? '' };
+  };
+  const tripTo = (b: Pick<FleetBooking, 'tripId' | 'purpose'>): string | undefined => {
+    const t = b.tripId ? s.trips().find((x) => x.id === b.tripId) : undefined;
+    return t ? t.to.label.split(',').pop()!.trim() : b.purpose;
+  };
+  const nowMs = () => ms(s.now());
+  const blockNow = (vehicleId: string) => s.blocks().find((b) => b.vehicleId === vehicleId && b.status === 'applied' && ms(b.from) <= nowMs() && (b.to === null || ms(b.to) > nowMs()));
+  const isLate = (b: FleetBooking) => b.status === 'out' && ms(b.to) < nowMs();
+  const due = (v: FleetVehicle): FleetVehicleRow['due'] => {
+    const out: FleetVehicleRow['due'] = [];
+    if (v.mfkDue) out.push({ kind: 'mfk', on: v.mfkDue });
+    if (v.serviceDue) out.push({ kind: 'service', ...(v.serviceDue.on ? { on: v.serviceDue.on } : {}), ...(v.serviceDue.atKm !== undefined ? { inKm: v.serviceDue.atKm - v.odometerKm } : {}) });
+    return out;
+  };
+  /** Due within 30 days or 1,000 km. */
+  const dueSoon = (v: FleetVehicle) => due(v).some((d) => (d.on && d.on <= addDays(s.today(), 30)) || (d.inKm !== undefined && d.inKm <= 1000));
+
+  const say = (b: FleetBooking, title: Localized, body: Localized) =>
+    s.notify({ employeeId: b.employeeId, kind: 'fleet', title, body, fleetBookingId: b.id });
+  const when = (b: Pick<FleetBooking, 'from' | 'to'>) => `${b.from.slice(8, 10)}.${b.from.slice(5, 7)}. ${hm(b.from)}–${hm(b.to)}`;
+  const tellMoved = (b: FleetBooking, to: FleetVehicle) => {
+    const where = `${carParkName(to.carParkId)}${to.space ? `, ${to.space}` : ''}`;
+    say(
+      b,
+      L('Your pool vehicle changed', 'Votre véhicule de pool a changé', 'Ihr Poolfahrzeug wurde geändert', 'Il vostro veicolo aziendale è cambiato'),
+      L(
+        `${when(b)}: you now take the ${to.name}, at ${where}.`,
+        `${when(b)} : vous prenez maintenant la ${to.name}, à ${where}.`,
+        `${when(b)}: Sie nehmen jetzt den ${to.name}, ${where}.`,
+        `${when(b)}: ora prendete la ${to.name}, a ${where}.`,
+      ),
+    );
+  };
+  const tellCancelled = (b: FleetBooking) =>
+    say(
+      b,
+      L('Your pool vehicle booking is cancelled', 'Votre réservation de véhicule est annulée', 'Ihre Fahrzeugbuchung ist storniert', 'La vostra prenotazione del veicolo è annullata'),
+      L(
+        `${when(b)}: the vehicle is off service and no other one of the same kind is free. Search the trip again or ask the mobility desk.`,
+        `${when(b)} : le véhicule est hors service et aucun autre du même type n’est libre. Relancez la recherche ou demandez au bureau mobilité.`,
+        `${when(b)}: Das Fahrzeug ist ausser Betrieb und kein gleichartiges ist frei. Suchen Sie die Reise neu oder fragen Sie das Mobilitätsbüro.`,
+        `${when(b)}: il veicolo è fuori servizio e nessun altro dello stesso tipo è libero. Rifate la ricerca o chiedete all’ufficio mobilità.`,
+      ),
+    );
+
+  // ------------------------------------------------------------------ A15 calendar
+
+  const calendar = (q: { siteId?: string; kind?: string; from?: IsoDate; to?: IsoDate }): FleetCalendar => {
+    const p = policy();
+    const from = q.from ?? mondayOf(s.today());
+    const to = q.to ?? addDays(from, 4);
+    if (to < from) throw new FleetDeskError(400, 'badRequest', 'to must not be before from');
+    const start = ms(localAt(from, '00:00', tz()));
+    const end = ms(localAt(addDays(to, 1), '00:00', tz()));
+    const vs = s
+      .vehicles()
+      .filter((v) => v.status === 'active' && (!q.siteId || v.siteId === q.siteId) && (!q.kind || v.kind === q.kind || category(v.categoryId).kind === q.kind))
+      .sort((a, b) => a.siteId.localeCompare(b.siteId) || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.id.localeCompare(b.id));
+    const ids = new Set(vs.map((v) => v.id));
+    const inRange = (f: IsoDateTime, t: IsoDateTime | null) => ms(f) < end && (t === null || ms(t) > start);
+    const bookings = s.bookings().filter((b) => ids.has(b.vehicleId) && b.status !== 'cancelled' && inRange(b.from, b.to));
+    const blocks = s.blocks().filter((b) => ids.has(b.vehicleId) && b.status === 'applied' && inRange(b.from, b.to));
+    const recent = nowMs() - 24 * 3600_000;
+    const rows: FleetCalendarRow[] = vs.map((v) => {
+      const bars: FleetBar[] = [
+        ...bookings
+          .filter((b) => b.vehicleId === v.id)
+          .map((b): FleetBar => {
+            const look: FleetBar['look'] = isLate(b) ? 'late' : b.status === 'out' ? 'out' : b.moved?.length ? 'moved' : ms(b.createdAt) >= recent && ms(b.createdAt) <= nowMs() ? 'new' : 'booking';
+            const to = tripTo(b);
+            return { kind: 'booking', id: b.id, from: b.from, to: b.to, label: `${shortName(s.employee(b.employeeId), b.employeeId)}${to ? ` · ${to}` : ''}`, look, employeeId: b.employeeId, status: b.status };
+          }),
+        ...blocks
+          .filter((b) => b.vehicleId === v.id)
+          .map((b): FleetBar => ({ kind: 'block', id: b.id, from: b.from, to: b.to ?? localAt(addDays(to, 1), '00:00', tz()), label: b.note ?? b.reason, look: 'offService', reason: b.reason })),
+      ].sort((a, b) => a.from.localeCompare(b.from));
+      return { vehicle: v, category: category(v.categoryId), siteName: siteName(v.siteId), bars, bookedPct: bookedPct(v.id, s.bookings(), from, to, p, s.isWorkingDay) };
+    });
+    const st = state();
+    const nowIso = s.now();
+    const inAMinute = new Date(nowMs() + 60_000).toISOString();
+    const freeNow = vs.filter((v) => isFree(v, { from: nowIso, to: inAMinute }, st)).length;
+    const off = vs.filter((v) => blocks.some((b) => b.vehicleId === v.id));
+    const openDamage = s.damage().filter((d) => d.status === 'open' && ids.has(d.vehicleId)).length;
+    const inspection = vs.filter(dueSoon).length;
+    const late = s.bookings().filter((b) => ids.has(b.vehicleId) && isLate(b)).length;
+    const pct = rows.length ? Math.round(rows.reduce((a, r) => a + r.bookedPct, 0) / rows.length) : 0;
+    // Where pool cars park: spaces per car park, from the vehicles.
+    const spaces = new Map<string, string[]>();
+    for (const v of vs) if (v.space && v.poolId) spaces.set(v.carParkId, [...(spaces.get(v.carParkId) ?? []), v.space]);
+    const list = [...spaces].map(([cp, xs]) => `${xs.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).join(', ')} (${carParkName(cp)})`).join('; ');
+    return {
+      from,
+      to,
+      dayFrom: p.fleet.dayFrom,
+      dayTo: p.fleet.dayTo,
+      rows,
+      tiles: {
+        freeNow: { free: freeNow, of: vs.length },
+        offService: { count: off.length, ...(off.length ? { text: off.map((v) => `${v.name} (${blocks.find((b) => b.vehicleId === v.id)!.reason})`).join(', ') } : {}) },
+        bookings: { count: bookings.filter((b) => b.status !== 'noShow').length, movedByDesk: bookings.filter((b) => b.moved?.length).length },
+        needsYou: { count: openDamage + inspection + late, damage: openDamage, inspectionDue: inspection, lateReturns: late },
+        bookedPct: pct,
+      },
+      ...(list ? { spacesText: ref('fleet.spacesText', `Pool cars hold spaces ${list}.`, { list }) } : {}),
+    };
+  };
+
+  // ------------------------------------------------------------------ A16 vehicles
+
+  const nowOf = (v: FleetVehicle): FleetVehicleRow['now'] => {
+    const bl = blockNow(v.id);
+    if (bl) return { state: 'offService', text: ref(`fleet.now.offService.${bl.reason}`, `Off service: ${bl.reason}`, { until: bl.to?.slice(0, 10) ?? '' }) };
+    const out = s.bookings().find((b) => b.vehicleId === v.id && b.status === 'out');
+    if (out) return { state: 'out', text: ref(isLate(out) ? 'fleet.now.late' : 'fleet.now.out', `Out with ${shortName(s.employee(out.employeeId), out.employeeId)} until ${hm(out.to)}`, { name: shortName(s.employee(out.employeeId), out.employeeId), until: hm(out.to) }) };
+    const booked = s.bookings().find((b) => b.vehicleId === v.id && b.status === 'confirmed' && ms(b.from) <= nowMs() && ms(b.to) > nowMs());
+    if (booked) return { state: 'booked', text: ref('fleet.now.booked', `Booked until ${hm(booked.to)}`, { until: hm(booked.to) }) };
+    return { state: 'free', text: ref('fleet.now.free', 'Free now') };
+  };
+  const rowOf = (v: FleetVehicle): FleetVehicleRow => ({
+    vehicle: v,
+    category: category(v.categoryId),
+    siteName: siteName(v.siteId),
+    carParkName: carParkName(v.carParkId),
+    now: nowOf(v),
+    bookedPct90: bookedPct(v.id, s.bookings(), addDays(s.today(), -90), s.today(), policy(), s.isWorkingDay),
+    due: due(v),
+    openDamage: s.damage().filter((d) => d.vehicleId === v.id && d.status === 'open').length,
+  });
+  const vehicleRows = (q: { siteId?: string }): FleetVehicleRow[] =>
+    s
+      .vehicles()
+      .filter((v) => !q.siteId || v.siteId === q.siteId)
+      .sort((a, b) => a.siteId.localeCompare(b.siteId) || a.id.localeCompare(b.id))
+      .map(rowOf);
+
+  const vehicleDetail = (id: string): VehicleDetail => {
+    const v = vehicle(id);
+    const mine = s.bookings().filter((b) => b.vehicleId === id);
+    const today = s.today();
+    const last90 = mine.filter((b) => b.from.slice(0, 10) >= addDays(today, -90) && b.from.slice(0, 10) <= today);
+    const damage = s.damage().filter((d) => d.vehicleId === id).sort((a, b) => b.at.localeCompare(a.at));
+    return {
+      vehicle: v,
+      category: category(v.categoryId),
+      siteName: siteName(v.siteId),
+      carParkName: carParkName(v.carParkId),
+      upcoming: mine
+        .filter((b) => (b.status === 'confirmed' || b.status === 'out') && ms(b.to) >= nowMs())
+        .sort((a, b) => a.from.localeCompare(b.from))
+        .map((b) => ({ ...b, who: who(b.employeeId) })),
+      blocks: s.blocks().filter((b) => b.vehicleId === id && b.status !== 'cancelled').sort((a, b) => b.from.localeCompare(a.from)),
+      lastTrips: mine
+        .filter((b) => b.status === 'returned')
+        .sort((a, b) => b.from.localeCompare(a.from))
+        .slice(0, 10)
+        .map((b) => {
+          const km = kmDriven(b);
+          const d = damage.find((x) => x.bookingId === b.id);
+          const to = tripTo(b);
+          return { bookingId: b.id, day: b.from.slice(0, 10), who: who(b.employeeId), ...(to ? { toLabel: to } : {}), ...(km !== null ? { km } : {}), ...(d ? { damage: d.description } : {}) };
+        }),
+      damage,
+      due: due(v),
+      bookableByText:
+        v.bookableByText ??
+        (v.bookableBy
+          ? ref('fleet.bookable.rule', 'Staff the vehicle rule allows, with a driving licence seen by the desk')
+          : DRIVEN.includes(v.kind)
+            ? ref('fleet.bookable.licence', 'Staff with a driving licence seen by the desk')
+            : ref('fleet.bookable.all', 'All staff')),
+      last90: {
+        bookedPct: bookedPct(id, s.bookings(), addDays(today, -90), today, policy(), s.isWorkingDay),
+        km: last90.reduce((a, b) => a + (kmDriven(b) ?? 0), 0),
+        costPerKmChf: v.internalPrice.perKmChf,
+        noShows: last90.filter((b) => b.status === 'noShow').length,
+      },
+    };
+  };
+
+  const vehicleProblem = (b: FleetVehicleBody | undefined): string | null => {
+    if (!b || typeof b !== 'object') return 'A vehicle is required';
+    if (!b.name?.trim()) return 'The vehicle needs a name';
+    if (!KINDS.includes(b.kind)) return `kind is one of ${KINDS.join(', ')}`;
+    if (!policy().categories.some((c) => c.id === b.categoryId)) return `No vehicle category ${b.categoryId} in the travel policy`;
+    if (!s.sites().some((x) => x.id === b.siteId)) return `No site ${b.siteId}`;
+    if (!s.carParks().some((x) => x.id === b.carParkId)) return `No car park ${b.carParkId}`;
+    if (!(b.internalPrice?.perKmChf >= 0)) return 'internalPrice.perKmChf must be 0 or more';
+    if (!b.keys?.kind) return 'keys.kind is reception, keyBox or digital';
+    return null;
+  };
+  const createVehicle = (b: FleetVehicleBody): FleetVehicle => {
+    const p = vehicleProblem(b);
+    if (p) throw new FleetDeskError(400, 'badRequest', p);
+    const { odometerKm, ...rest } = b;
+    const v: FleetVehicle = { ...rest, id: s.newId('FV-'), odometerKm: odometerKm ?? 0, features: b.features ?? [], status: b.status ?? 'active' };
+    s.putVehicle(v);
+    return v;
+  };
+  const updateVehicle = (id: string, b: FleetVehicleBody): FleetVehicle => {
+    const old = vehicle(id);
+    const p = vehicleProblem({ ...old, ...b });
+    if (p) throw new FleetDeskError(400, 'badRequest', p);
+    const v: FleetVehicle = { ...old, ...b, id, odometerKm: b.odometerKm ?? old.odometerKm };
+    if (v.categoryId !== old.categoryId && s.bookings().some((x) => x.vehicleId === id && x.status === 'confirmed' && x.categoryId === old.categoryId))
+      throw new FleetDeskError(409, 'hasBookings', `${old.name} has bookings for its category: move them first`);
+    s.putVehicle(v);
+    return v;
+  };
+
+  // ------------------------------------------------------------------ damage
+
+  const damageProblem = (b: DamageBody | undefined) => (!b?.description?.trim() ? 'Say what is damaged' : !['minor', 'blocks'].includes(b.severity) ? 'severity is minor or blocks' : null);
+  const deskDamage = (vehicleId: string, b: DamageBody): DamageReport => {
+    vehicle(vehicleId);
+    const p = damageProblem(b);
+    if (p) throw new FleetDeskError(400, 'badRequest', p);
+    const d: DamageReport = { id: s.newId('DR-'), vehicleId, at: s.now(), description: b.description.trim(), photos: b.photos ?? [], severity: b.severity, status: 'open' };
+    s.putDamage(d);
+    return d;
+  };
+
+  // ------------------------------------------------------------------ blocks
+
+  const blockProblem = (b: BlockBody | undefined): string | null => {
+    if (!b || typeof b !== 'object') return 'A block is required';
+    if (!s.vehicles().some((v) => v.id === b.vehicleId)) return `No vehicle ${b.vehicleId}`;
+    if (!b.from || Number.isNaN(ms(b.from))) return 'from is a date and time';
+    if (b.to !== null && (b.to === undefined || Number.isNaN(ms(b.to)) || ms(b.to) <= ms(b.from))) return 'to is after from, or null (until further notice)';
+    if (!BLOCK_REASONS.includes(b.reason)) return `reason is one of ${BLOCK_REASONS.join(', ')}`;
+    return null;
+  };
+  const checkBlock = (b: BlockBody | undefined): BlockBody => {
+    const p = blockProblem(b);
+    if (p) throw new FleetDeskError(400, 'badRequest', p);
+    return b!;
+  };
+  const blockById = (id: string): VehicleBlock => {
+    const b = s.blocks().find((x) => x.id === id);
+    if (!b) throw new FleetDeskError(404, 'notFound', `No block ${id}`);
+    return b;
+  };
+  const impact = (body: BlockBody, id?: string): BlockImpact => {
+    const b = checkBlock(body);
+    if (id) blockById(id);
+    const v = vehicle(b.vehicleId);
+    const clashes = blockImpact({ vehicleId: b.vehicleId, from: b.from, to: b.to }, state(), id);
+    return {
+      vehicleId: b.vehicleId,
+      clashes: clashes.map((c) => {
+        const to = tripTo(c.booking);
+        return {
+          booking: c.booking,
+          who: who(c.booking.employeeId),
+          ...(to ? { toLabel: to } : {}),
+          moveTo: c.moveTo.map((x) => ({ vehicleId: x.id, name: x.name, siteName: siteName(x.siteId), sameSite: x.siteId === v.siteId })),
+          proposed: c.proposed,
+        };
+      }),
+      text: clashes.length
+        ? ref('fleet.block.clashes', `${clashes.length} bookings clash. We propose a free vehicle of the same kind.`, { n: clashes.length })
+        : ref('fleet.block.noClash', 'No booking clashes.'),
+    };
+  };
+  /** Applies a block: moves or cancels the clashing bookings, tells each person. */
+  const apply = (block: VehicleBlock, fixes: BlockBody['fixes'], by: DeskUserId): VehicleBlock => {
+    const res = applyBlock(block, fixes, state(), { now: s.now(), by });
+    for (const b of res.bookings) {
+      s.putBooking(b);
+      if (b.status === 'cancelled') tellCancelled(b);
+      else tellMoved(b, vehicle(b.vehicleId));
+    }
+    s.putBlock(res.block);
+    return res.block;
+  };
+  const linkDamage = (block: VehicleBlock) => {
+    if (!block.damageId) return;
+    const d = s.damage().find((x) => x.id === block.damageId);
+    if (d && d.blockId !== block.id) s.putDamage({ ...d, blockId: block.id });
+  };
+  const createBlock = (body: BlockBody, by: DeskUserId): VehicleBlock => {
+    const b = checkBlock(body);
+    if (b.damageId && !s.damage().some((d) => d.id === b.damageId)) throw new FleetDeskError(400, 'badRequest', `No damage report ${b.damageId}`);
+    const block: VehicleBlock = {
+      id: s.newId('VB-'),
+      vehicleId: b.vehicleId,
+      from: b.from,
+      to: b.to,
+      reason: b.reason,
+      ...(b.note?.trim() ? { note: b.note.trim() } : {}),
+      ...(b.damageId ? { damageId: b.damageId } : {}),
+      status: 'draft',
+      createdAt: s.now(),
+      by,
+    };
+    const out = b.apply ? apply(block, b.fixes, by) : (s.putBlock(block), block);
+    linkDamage(out);
+    return out;
+  };
+  /**
+   * A draft changes freely (and may be applied). An applied block changes its end and note: a later
+   * end moves or cancels the bookings it now hits; an earlier end frees the vehicle (moved bookings stay moved).
+   */
+  const updateBlock = (id: string, body: BlockBody, by: DeskUserId): VehicleBlock => {
+    const old = blockById(id);
+    const b = checkBlock({ ...body, vehicleId: body?.vehicleId ?? old.vehicleId });
+    if (old.status === 'cancelled' || old.status === 'ended') throw new FleetDeskError(409, 'blockClosed', `Block ${id} is ${old.status}`);
+    if (old.status === 'applied') {
+      if (b.vehicleId !== old.vehicleId || b.from !== old.from) throw new FleetDeskError(409, 'blockApplied', 'An applied block keeps its vehicle and start: change its end, or cancel it and make another');
+      const next: VehicleBlock = { ...old, to: b.to, reason: b.reason, ...(b.note !== undefined ? { note: b.note } : {}) };
+      return apply(next, b.fixes, by);
+    }
+    const next: VehicleBlock = { ...old, vehicleId: b.vehicleId, from: b.from, to: b.to, reason: b.reason, ...(b.note !== undefined ? { note: b.note } : {}), ...(b.damageId ? { damageId: b.damageId } : {}) };
+    const out = b.apply ? apply(next, b.fixes, by) : (s.putBlock(next), next);
+    linkDamage(out);
+    return out;
+  };
+  /** A draft or a block not started is cancelled; a started one ends now. Moved bookings stay where they went. */
+  const cancelBlock = (id: string): VehicleBlock => {
+    const old = blockById(id);
+    if (old.status === 'cancelled' || old.status === 'ended') return old;
+    const started = old.status === 'applied' && ms(old.from) <= nowMs();
+    const next: VehicleBlock = started ? { ...old, status: 'ended', to: s.now() } : { ...old, status: 'cancelled' };
+    s.putBlock(next);
+    return next;
+  };
+  const listBlocks = (q: { vehicleId?: string }): VehicleBlock[] => s.blocks().filter((b) => !q.vehicleId || b.vehicleId === q.vehicleId).sort((a, b) => b.from.localeCompare(a.from));
+
+  // ------------------------------------------------------------------ desk bookings
+
+  const book = (body: DeskFleetBookingBody, by: DeskUserId): FleetBooking => {
+    if (!body || typeof body !== 'object') throw new FleetDeskError(400, 'badRequest', 'A booking is required');
+    const e = s.employee(body.employeeId);
+    if (!e) throw new FleetDeskError(400, 'badRequest', `No employee ${body.employeeId}`);
+    const cat = policy().categories.find((c) => c.id === body.categoryId);
+    if (!cat) throw new FleetDeskError(400, 'badRequest', `No vehicle category ${body.categoryId}`);
+    if (!body.from || !body.to || Number.isNaN(ms(body.from)) || Number.isNaN(ms(body.to)) || ms(body.to) <= ms(body.from)) throw new FleetDeskError(400, 'badRequest', 'from and to are dates and times, to after from');
+    const w = { from: body.from, to: body.to };
+    const p = windowProblem(w, cat.kind, policy());
+    if (p) throw new FleetDeskError(400, 'badRequest', p);
+    if (DRIVEN.includes(cat.kind) && !licenceValid(e, body.from.slice(0, 10))) throw new FleetDeskError(409, 'noLicence', `${e.firstName} ${e.lastName} has no driving licence on file: check it first (Person page)`);
+    const st = state();
+    let v: FleetVehicle | null;
+    if (body.vehicleId) {
+      v = vehicle(body.vehicleId);
+      if (v.categoryId !== cat.id) throw new FleetDeskError(400, 'badRequest', `${v.name} is not a ${cat.id}`);
+      if (!isFree(v, w, st)) throw new FleetDeskError(409, 'notFree', `${v.name} is not free then`);
+    } else v = assignVehicle(cat.id, w, st, { siteId: e.siteId });
+    if (!v) throw new FleetDeskError(409, 'noneFree', `No ${cat.id} free then`);
+    const b: FleetBooking = {
+      id: s.newId('FB-'),
+      categoryId: cat.id,
+      vehicleId: v.id,
+      employeeId: e.id,
+      from: body.from,
+      to: body.to,
+      carParkId: v.carParkId,
+      costCentre: body.costCentre?.trim() || e.costCentre,
+      ...(body.purpose?.trim() ? { purpose: body.purpose.trim() } : {}),
+      status: 'confirmed',
+      createdAt: s.now(),
+      madeBy: { deskUserId: by, at: s.now(), ...(body.channel ? { channel: body.channel } : {}) },
+    };
+    s.putBooking(b);
+    const where = `${carParkName(v.carParkId)}${v.space ? `, ${v.space}` : ''}`;
+    say(
+      b,
+      L('The mobility desk booked a pool vehicle for you', 'Le bureau mobilité vous a réservé un véhicule', 'Das Mobilitätsbüro hat ein Fahrzeug für Sie gebucht', 'L’ufficio mobilità vi ha prenotato un veicolo'),
+      L(`${when(b)}: ${v.name}, at ${where}.`, `${when(b)} : ${v.name}, à ${where}.`, `${when(b)}: ${v.name}, ${where}.`, `${when(b)}: ${v.name}, a ${where}.`),
+    );
+    return b;
+  };
+
+  /** The desk moves a booking: another vehicle of the category (drag in the calendar) or other times. */
+  const change = (id: string, body: DeskFleetBookingChange, by: DeskUserId): FleetBooking => {
+    const old = booking(id);
+    if (old.status !== 'confirmed' && !(old.status === 'out' && body?.to && !body.vehicleId && !body.from)) throw new FleetDeskError(409, 'notChangeable', `Booking ${id} is ${old.status}`);
+    const v = body?.vehicleId ? vehicle(body.vehicleId) : vehicle(old.vehicleId);
+    if (v.categoryId !== old.categoryId) throw new FleetDeskError(400, 'badRequest', `${v.name} is another kind of vehicle (${v.categoryId}); a booking moves within its category`);
+    const w = { from: body?.from ?? old.from, to: body?.to ?? old.to };
+    if (Number.isNaN(ms(w.from)) || Number.isNaN(ms(w.to)) || ms(w.to) <= ms(w.from)) throw new FleetDeskError(400, 'badRequest', 'to must be after from');
+    const p = windowProblem(w, v.kind, policy());
+    if (p) throw new FleetDeskError(400, 'badRequest', p);
+    if (!isFree(v, w, state(), { bookingId: id })) throw new FleetDeskError(409, 'notFree', `${v.name} is not free then`);
+    const moved = v.id !== old.vehicleId;
+    const next: FleetBooking = {
+      ...old,
+      ...w,
+      vehicleId: v.id,
+      carParkId: v.carParkId,
+      ...(moved ? { moved: [...(old.moved ?? []), { fromVehicleId: old.vehicleId, at: s.now(), by }] } : {}),
+    };
+    s.putBooking(next);
+    const changed = moved || w.from !== old.from || w.to !== old.to;
+    if (changed && body?.notify !== false) tellMoved(next, v);
+    return next;
+  };
+
+  const cancel = (id: string, by: DeskUserId): FleetBooking => {
+    const old = booking(id);
+    if (old.status === 'cancelled') return old;
+    if (old.status !== 'confirmed') throw new FleetDeskError(409, 'notChangeable', `Booking ${id} is ${old.status}`);
+    const next: FleetBooking = { ...old, status: 'cancelled', cancelledAt: s.now(), cancelledBy: by };
+    s.putBooking(next);
+    say(
+      next,
+      L('Your pool vehicle booking is cancelled', 'Votre réservation de véhicule est annulée', 'Ihre Fahrzeugbuchung ist storniert', 'La vostra prenotazione del veicolo è annullata'),
+      L(`${when(next)}: the mobility desk cancelled it.`, `${when(next)} : le bureau mobilité l’a annulée.`, `${when(next)}: Das Mobilitätsbüro hat sie storniert.`, `${when(next)}: l’ufficio mobilità l’ha annullata.`),
+    );
+    return next;
+  };
+
+  // ------------------------------------------------------------------ damage decision
+
+  const decideDamage = (id: string, body: DamageDecideBody, by: DeskUserId): DamageReport => {
+    const d = s.damage().find((x) => x.id === id);
+    if (!d) throw new FleetDeskError(404, 'notFound', `No damage report ${id}`);
+    if (!body || !['noted', 'repaired', 'block'].includes(body.action)) throw new FleetDeskError(400, 'badRequest', 'action is noted, repaired or block');
+    if (body.action === 'block') {
+      if (!body.block) throw new FleetDeskError(400, 'badRequest', 'A block needs from, to and reason');
+      const block = createBlock({ ...body.block, vehicleId: d.vehicleId, damageId: d.id }, by);
+      const next = { ...s.damage().find((x) => x.id === id)!, blockId: block.id };
+      s.putDamage(next);
+      return next;
+    }
+    if (body.action === 'repaired' && d.blockId) {
+      const bl = s.blocks().find((x) => x.id === d.blockId);
+      if (bl && (bl.status === 'applied' || bl.status === 'draft') && (bl.to === null || ms(bl.to) > nowMs())) cancelBlock(bl.id);
+    }
+    const next: DamageReport = { ...d, status: body.action, closedAt: s.now(), closedBy: by };
+    s.putDamage(next);
+    return next;
+  };
+
+  return { calendar, vehicleRows, vehicleDetail, createVehicle, updateVehicle, deskDamage, listBlocks, impact, createBlock, updateBlock, cancelBlock, book, change, cancel, decideDamage };
+}
