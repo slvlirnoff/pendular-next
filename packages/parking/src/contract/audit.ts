@@ -1101,10 +1101,7 @@ export interface AuditAlertCloseBody {
   note?: string;
 }
 
-/** Empty answers of the audit GETs until A4 lands (API stubs and the fixture API). */
+/** Empty answers of the audit GETs not built yet (alerts, A5): API stubs and the fixture API. */
 export const AUDIT_PENDING_GETS: Partial<Record<RouteKey, (c: { params: Record<string, string> }) => unknown>> = {
-  'GET /api/audit': (): AuditPage => ({ events: [], chain: { ok: true, streams: [] } }),
-  'GET /api/audit/people/:id': (c): AuditPersonView => ({ employeeId: c.params.id!, name: '', changes: [], reads: [], readsKeptMonths: AUDIT_RETENTION.access }),
-  'GET /api/audit/history/:kind/:id': (c): AuditHistory => ({ kind: (c.params.kind ?? 'other') as AuditSubjectKind, id: c.params.id!, events: [] }),
   'GET /api/audit/alerts': (): AuditAlert[] => [],
 };

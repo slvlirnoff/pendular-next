@@ -28,9 +28,10 @@ const PATH_AREAS: Record<string, DeskArea> = {
   grants: 'people',
   reception: 'reception',
   users: 'users',
+  audit: 'audit',
 };
 
-const ALL_AREAS: DeskArea[] = ['dashboard', 'inbox', 'people', 'rounds', 'occupancy', 'offers', 'setup', 'employees', 'finance', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet', 'travel'];
+const ALL_AREAS: DeskArea[] = ['dashboard', 'inbox', 'people', 'rounds', 'occupancy', 'offers', 'setup', 'employees', 'finance', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet', 'travel', 'audit'];
 
 export function areaOfPath(path: string): DeskArea {
   return PATH_AREAS[path] ?? (ALL_AREAS.includes(path as DeskArea) ? (path as DeskArea) : 'inbox');

@@ -43,7 +43,7 @@ import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
 import { AuditLog } from './audit.js';
-import { AUDIT_READS, AUDIT_WRITES, DESK_VIEW_HEADER, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
+import { AUDIT_READS, AUDIT_WRITES, DESK_VIEW_HEADER, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditExport, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
 import type { DeskUser } from '@pareto/parking/types';
 import { bytesHash, readFacts } from './auditReads.js';
 import { auditRoutes } from './routes/audit.js';
@@ -164,7 +164,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
    * A3: the access line of a read: sensitive data and files are kept before the answer leaves
    * (no line, no data: 503); the rest in batches.
    */
-  const logRead = async (i: { route: RouteKey; who: Who; viewer?: DeskUser; params: Record<string, string>; query: URLSearchParams; out: unknown; file?: AuditFile; cls?: AuditReadClass }) => {
+  const logRead = async (i: { route: RouteKey; who: Who; viewer?: DeskUser; params: Record<string, string>; query: URLSearchParams; out: unknown; file?: AuditFile; cls?: AuditReadClass; reason?: string }) => {
     const cls = i.cls ?? AUDIT_READS[i.route] ?? null;
     if (!cls) return;
     const facts = readFacts(i.out);
@@ -183,6 +183,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         sensitive: facts.sensitive,
         ...(i.file ? { file: i.file } : {}),
         ...(i.viewer && i.who.kind === 'employee' ? { viewAs: i.who.employee.id } : {}),
+        ...(i.reason ? { reason: i.reason } : {}),
       },
       cls,
     );
@@ -435,8 +436,15 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           // A3: reads of people, sensitive data and exports (POSTs that only read included).
           if (AUDIT_READS[route.key] || tryOnly) {
             const isFile = route.path.endsWith('.csv') || !!binaryType(route.path);
-            const file = isFile ? { name: route.path.split('/').pop()!, sha256: await bytesHash(route.path.endsWith('.csv') ? String(out) : (out as Uint8Array)) } : undefined;
-            await logRead({ route: route.key, who, ...(viewer ? { viewer } : {}), params, query: new URL(c.req.url).searchParams, out: isFile ? null : out, ...(file ? { file } : {}), ...(tryOnly ? { cls: {} } : {}) });
+            let file: AuditFile | undefined = isFile ? { name: route.path.split('/').pop()!, sha256: await bytesHash(route.path.endsWith('.csv') ? String(out) : (out as Uint8Array)) } : undefined;
+            // A4: an export of the log names the file, its size and the people in it, not each person.
+            const auditExport = route.key === 'POST /api/audit/export' ? (out as AuditExport) : null;
+            if (auditExport) {
+              const people = new Set(auditExport.lines.flatMap((l) => l.subjects.map((x) => x.employeeId).filter(Boolean)));
+              file = { name: auditExport.fileName, sha256: await bytesHash(auditExport.lines.map((l) => JSON.stringify(l)).join('\n')), rows: auditExport.lines.length, people: people.size };
+            }
+            const reason = auditExport ? (body as { reason?: string } | undefined)?.reason : undefined;
+            await logRead({ route: route.key, who, ...(viewer ? { viewer } : {}), params, query: new URL(c.req.url).searchParams, out: isFile || auditExport ? null : out, ...(file ? { file } : {}), ...(tryOnly ? { cls: {} } : {}), ...(reason ? { reason } : {}) });
           }
           if (route.path.endsWith('.csv')) return c.body(String(out), 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${route.path.split('/').pop()}"` });
           const bin = binaryType(route.path);
