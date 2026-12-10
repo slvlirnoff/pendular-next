@@ -158,13 +158,14 @@ export const REASON_OF_ACTION: Partial<Record<DeskAction, InboxReason>> = {
 };
 
 /** Why a desk action cannot apply to a request, or null when it can. Same answer in both APIs. */
-export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { reason?: string; days?: string[]; location?: { lat: number; lon: number }; grantedPerMonth?: number }, bookings?: Booking[]): string | null {
+export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { reason?: string; days?: string[]; location?: { lat: number; lon: number }; grantedPerMonth?: number; terms?: unknown; preview?: boolean }, bookings?: Booking[]): string | null {
   if (r.status === 'cancelled' || r.status === 'expired') return `The request is ${r.status}`;
   if (ACTIONS_NEEDING_REASON.includes(action) && !body.reason?.trim()) return `${action} needs a reason the employee reads`;
   // P4: a quota increase is granted (all or part) or refused, once.
   const qi = quotaIncreaseRefusal(r, action, body.grantedPerMonth);
   if (qi) return qi;
   if (r.kind === 'quotaIncrease' && r.status !== 'needsCheck') return 'Already decided';
+  if (r.kind === 'quotaIncrease' && (body.terms || body.preview)) return 'A quota increase takes no grant terms';
   const needs = REASON_OF_ACTION[action];
   if (needs && !r.inbox.includes(needs)) return `${action} answers ${needs}, which this request is not waiting for`;
   if (action === 'grant' && r.status === 'granted' && !r.inbox.length) return 'Already granted';

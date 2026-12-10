@@ -4,6 +4,7 @@
  * keys (`person.*`, `search.*`); the desk translates them (apps/parking-desk/src/i18n/p1.ts).
  */
 import type { CommuteRecord } from '../fixtures.js';
+import { grantActionsOf } from '../engine/grantActions.js';
 import type {
   Booking,
   Contact,
@@ -230,7 +231,7 @@ export function personView(src: PersonSource, e: Employee): PersonView {
     .sort((a, b) => (a.dueOn ?? a.nextAt ?? '9').localeCompare(b.dueOn ?? b.nextAt ?? '9') || a.request.id.localeCompare(b.request.id));
   const month = today.slice(0, 7);
   const quota = src.quota(e, month);
-  const holdings: PersonHolding[] = holds.map((g) => ({ grant: g, offer: named(src.offerOf(g), g.offerId), line: holdingLine(src, g), actions: [] }));
+  const holdings: PersonHolding[] = holds.map((g) => ({ grant: g, offer: named(src.offerOf(g), g.offerId), line: holdingLine(src, g), actions: grantActionsOf(g, today) }));
   const r = src.commuteOf(e);
   const year = Number(today.slice(0, 4));
   // The payroll's own lines (R4: one set of numbers): what was paid and received, and the occasional days charged.

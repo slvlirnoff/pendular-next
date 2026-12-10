@@ -1,4 +1,5 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
+import { plateOn, suspendedOn } from '@pareto/parking';
 import { nudgeCorridor } from '@pareto/parking/contract';
 import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
 import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData } from '@pareto/parking/report';
@@ -54,11 +55,12 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   // P6: permits sent elsewhere by a closure are off this list; those sent here are on it.
   const { away, movedTo } = permitFixesOn(svc.db.all('closures'), date);
   for (const g of svc.db.all('grants')) {
-    if (g.carParkId !== carParkId || !isPermitGrant(g) || !activeOn(g, date) || releasedGrants.has(g.id) || away.has(g.id)) continue;
+    // P3: a suspended permit is off the list; a vehicle change shows from its date.
+    if (g.carParkId !== carParkId || !isPermitGrant(g) || !activeOn(g, date) || releasedGrants.has(g.id) || away.has(g.id) || suspendedOn(g, date)) continue;
     const e = svc.employee(g.employeeId);
     const cat = g.poolId ? pools.get(g.poolId)?.category : undefined;
     const part = g.part ?? 'full';
-    push({ plate: plateOf(e.id, g.requestId), employeeId: e.id, name: svc.nameOf(e), why: g.kind === 'carpoolPermit' ? 'carpool' : cat === 'reducedMobility' ? 'reducedMobility' : 'permit', ...(g.space ? { space: g.space } : {}), part, ...times(e, part) });
+    push({ plate: plateOn(g, date) ?? plateOf(e.id, g.requestId), employeeId: e.id, name: svc.nameOf(e), why: g.kind === 'carpoolPermit' ? 'carpool' : cat === 'reducedMobility' ? 'reducedMobility' : 'permit', ...(g.space ? { space: g.space } : {}), part, ...times(e, part) });
   }
   for (const f of movedTo(carParkId)) {
     const g = f.grantId ? svc.db.get('grants', f.grantId) : undefined;
