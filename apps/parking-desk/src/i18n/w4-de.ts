@@ -57,7 +57,7 @@ export const DE: Dict = {
   'd.rounds.spaces': 'Plätze', 'd.rounds.requests': 'Anträge', 'd.rounds.granted': 'Bewilligt', 'd.rounds.waitlisted': 'Warteliste',
   'd.kind.yearly': 'Jährlich', 'd.kind.monthly': 'Monatlich', 'd.kind.daily': 'Täglich',
   'd.roundStatus.open': 'Offen', 'd.roundStatus.closed': 'Geschlossen', 'd.roundStatus.simulated': 'Entwurf, nicht veröffentlicht', 'd.roundStatus.published': 'Veröffentlicht',
-  'd.rounds.headline': '{n, plural, one {# Antrag} other {# Anträge}} · gelaufen {ran} · Beginn {from}', 'd.rounds.simShown': 'Simulation angezeigt, nicht gespeichert', 
+  'd.rounds.headlineRuns': '{n, plural, one {# Antrag} other {# Anträge}} · läuft am {runs} · Beginn {from}', 'd.rounds.headline': '{n, plural, one {# Antrag} other {# Anträge}} · gelaufen {ran} · Beginn {from}', 'd.rounds.simShown': 'Simulation angezeigt, nicht gespeichert', 
   'd.rounds.simulate': 'Simulieren', 'd.rounds.publish': 'Ergebnisse veröffentlichen',
   'd.rounds.publishYes': 'Veröffentlichen und informieren ({n} bewilligt)', 'd.rounds.more': 'und {n} weitere',
   'd.rounds.noResult': 'Diese Runde ist noch nicht gelaufen. Simulieren Sie, um zu sehen, wer einen Platz bekäme.', 'd.rounds.editTiers': 'Stufen bearbeiten', 'd.rounds.simTiers': 'Mit diesen Stufen simulieren', 'd.rounds.saveTiers': 'Stufen speichern',

@@ -239,7 +239,7 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
       <p className="pd-k">
         {mode === 'release'
           ? t('m.book.legendRelease', { time })
-          : `${t('m.book.legendBook', { time })} ${slotLine(slot)}`}
+          : `${t(occasional && occasional.process !== 'tieredRound' ? 'm.b1.legendFirstCome' : 'm.book.legendBook', { time })} ${slotLine(slot)}`}
       </p>
       {mode === 'book' && slots.length > 1 ? (
         <div className="me-row" role="group" aria-label={t('m.book.slot')}>

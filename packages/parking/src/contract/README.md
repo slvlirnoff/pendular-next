@@ -276,6 +276,7 @@ A route used by several screens is listed under each.
 | `GET /api/rounds` | Scheduled and past rounds |
 | `GET /api/rounds/:id` | A round: policy, capacity, overrides, latest result |
 | `PUT /api/rounds/:id/policy` | Save the tier policy (tier editor) |
+| `PUT /api/rounds/:id/dates` | Move a yearly round's dates (opens, closes, runs, period) before it runs; waiting requests join it (B1) |
 | `POST /api/rounds/:id/simulate` | Run without saving, with another capacity or tier order; diff |
 | `POST /api/rounds/:id/overrides` | Pin in, pin out, move car park |
 | `DELETE /api/rounds/:id/overrides/:employeeId` | Remove an override |

@@ -13,6 +13,7 @@ import { capSentence, shadowWords, visibleRanks } from '../lib/tiers.js';
 import { keyText, noteText } from '../lib/words.js';
 import { assignmentParts, drawnIn, generalPurpose, notGivenOf, purposesOf } from '../lib/spaces.js';
 import { AssignmentCard } from '../components/AssignmentCard.js';
+import { RoundDates } from '../components/RoundDates.js';
 import { Campaign, RoundTabs } from './Campaign.js';
 import { TiersStep } from './Onboarding.js';
 import { policyDiff } from '@pareto/parking';
@@ -228,7 +229,7 @@ function RoundBody({ round }: { round: Round }) {
             {l(round.name)}
           </h1>
           <span className="pd-k">
-            {carParks.map((c) => c.name).join(', ')} · {t('d.rounds.headline', { n: requests ?? '–', ran: result ? fmtDateTime(result.ranAt, lang) : '–', from: fmtDate(round.covers.from, lang, 0) })} · <RoundStatus status={shown.status} />
+            {carParks.map((c) => c.name).join(', ')} · {result ? t('d.rounds.headline', { n: requests ?? '–', ran: fmtDateTime(result.ranAt, lang), from: fmtDate(round.covers.from, lang, 0) }) : t('d.rounds.headlineRuns', { n: requests ?? '–', runs: fmtDateTime(round.runsAt, lang), from: fmtDate(round.covers.from, lang, 0) })} · <RoundStatus status={shown.status} />
             {sim ? <span className="pd-guess" style={{ marginLeft: 6 }}>{t('d.rounds.simShown')}</span> : null}
           </span>
         </div>
@@ -246,6 +247,7 @@ function RoundBody({ round }: { round: Round }) {
       </header>
       <RoundTabs round={round} tab="round" />
       {error ? <p className="pd-error">{error}</p> : null}
+      {daily ? null : <RoundDates round={round} />}
       {savedNote && !published ? (
         <section className="pd-card dk-note" role="status" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', borderLeft: '4px solid var(--success)' }}>
           <b>{savedNote}</b>

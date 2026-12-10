@@ -9,6 +9,7 @@
 import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { HectaresFile } from '../fixtures.js';
+import type { RoundDates } from './nextRound.js';
 import type {
   BlockBody,
   BlockImpact,
@@ -238,6 +239,8 @@ export interface Api {
   'GET /api/rounds': R<never, { kind?: Round['kind'] } & Q, never, RoundSummary[]>;
   'GET /api/rounds/:id': R<P<'id'>, never, never, Round>;
   'PUT /api/rounds/:id/policy': R<P<'id'>, never, RoundPolicy, Round>;
+  /** B1 (Y13): the desk moves a yearly round's dates before it runs. */
+  'PUT /api/rounds/:id/dates': R<P<'id'>, never, RoundDates, Round>;
   'POST /api/rounds/:id/simulate': R<P<'id'>, never, SimulateBody, Simulation>;
   'POST /api/rounds/:id/overrides': R<P<'id'>, never, OverrideBody, Round>;
   'DELETE /api/rounds/:id/overrides/:employeeId': R<P<'id' | 'employeeId'>, never, never, Round>;
@@ -560,6 +563,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/rounds', ['A1', 'A3'], 'Scheduled and past rounds'),
   route('GET /api/rounds/:id', ['A3'], 'A round: policy, capacity, overrides, latest result'),
   route('PUT /api/rounds/:id/policy', ['A3'], 'Save the tier policy (tier editor)'),
+  route('PUT /api/rounds/:id/dates', ['A3'], 'Move a yearly round\'s dates (opens, closes, runs, period) before it runs; waiting requests join it'),
   route('POST /api/rounds/:id/simulate', ['A3'], 'Run without saving, with another capacity or tier order; diff'),
   route('POST /api/rounds/:id/overrides', ['A3'], 'Pin in, pin out, move car park'),
   route('DELETE /api/rounds/:id/overrides/:employeeId', ['A3'], 'Remove an override'),

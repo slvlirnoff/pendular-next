@@ -261,6 +261,16 @@ describe('contract', () => {
         expect(res.status, JSON.stringify(res.body)).toBe(200);
         continue;
       }
+      if (r.key === 'PUT /api/rounds/:id/dates') {
+        // B1 (Y13): dates move only before a round runs: the next (2028) round of Renens, made open.
+        const fresh = createFixtureApi(fx);
+        const made = await fresh.handle({ method: 'POST', url: '/api/rounds', headers: desk, body: { kind: 'yearly', siteId: 'renens' } });
+        expect(made.status, JSON.stringify(made.body)).toBe(200);
+        const id = (made.body as { id: string }).id;
+        const res = await fresh.handle({ method: 'PUT', url: `/api/rounds/${id}/dates`, headers: desk, body: { runsAt: '2027-11-16T06:00:00+01:00' } });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        continue;
+      }
       if (r.key === 'PUT /api/rounds/:id/campaign') {
         // P5: the campaign as it is, saved back (sent steps keep their dates).
         const v = await api.handle({ method: 'GET', url: s.url, headers: desk, body: undefined });

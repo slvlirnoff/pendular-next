@@ -133,3 +133,41 @@ export function policyDiff(round: RoundPolicy, policy: RoundPolicy): PolicyDiff 
 export function roundsFollowing(rounds: readonly Round[], before: RoundPolicy | undefined, policyId: Id): Round[] {
   return rounds.filter((r) => r.status === 'open' && r.policy.id === policyId && (!before || samePolicy(r.policy, before)));
 }
+
+/**
+ * B1 (Y14): the daily policy a company gets with its first tier-based occasional offer: reduced
+ * mobility first (all granted), then everyone else by when they asked; the waitlist the same way.
+ * Its run time and leftover deadline are the company's (`dailyRoundAt`, `leftoversUntil`) until
+ * the desk sets them on the policy.
+ */
+export function starterDailyPolicy(id: Id = 'policy-daily'): RoundPolicy {
+  return {
+    id,
+    kind: 'daily',
+    name: { fr: 'Tour quotidien', en: 'Daily round', de: 'Tägliche Runde', it: 'Turno giornaliero' },
+    tiers: [
+      { id: 'd1-reduced', name: { fr: 'Mobilité réduite', en: 'Reduced mobility', de: 'Eingeschränkte Mobilität', it: 'Mobilità ridotta' }, who: { field: 'reducedMobility', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: ['occasional'], ifNotGranted: 'nextTier', grantAll: true },
+      { id: 'd2-others', name: { fr: 'Les autres', en: 'Everyone else', de: 'Alle anderen', it: 'Tutti gli altri' }, who: { all: [] }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: ['occasional'], ifNotGranted: 'waitlist' },
+    ],
+    waitlistRankedBy: [{ field: 'requestedAt', dir: 'asc' }],
+    renewalTier: false,
+    departmentFloorPct: null,
+    lotterySeed: 1,
+  };
+}
+
+/**
+ * B1 (Y14): a tier-based occasional offer always has a daily policy. When it names none that
+ * exists, it takes the company's daily policy, or a new starter one (`starterDailyPolicy`).
+ * Returns the offer to save and the policy to add, if any.
+ */
+export function withDailyPolicy<O extends Offer>(offer: O, policies: readonly RoundPolicy[]): { offer: O; add?: RoundPolicy } {
+  if (offer.type !== 'occasional' || offer.process !== 'tieredRound') return { offer };
+  const own = policyIdOf(offer);
+  if (own && policies.some((p) => p.id === own)) return { offer };
+  const daily = policies.find((p) => p.kind === 'daily');
+  if (daily) return { offer: { ...offer, roundPolicyId: daily.id } };
+  let id = 'policy-daily';
+  for (let i = 2; policies.some((p) => p.id === id); i++) id = `policy-daily-${i}`;
+  return { offer: { ...offer, roundPolicyId: id }, add: starterDailyPolicy(id) };
+}
