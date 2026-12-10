@@ -194,6 +194,9 @@ export function draftFollowingRound(svc: Service, published: Round): Round | und
  * Returns the rounds made.
  */
 export function ensureYearlyRounds(svc: Service): Round[] {
+  // B1 (Y14): a setup change can also make daily rounds possible (a tier-based occasional offer,
+  // its policy, an occasional pool): the next working day's round at each car park, at once.
+  svc.ensureDailyRounds();
   const made: Round[] = [];
   const carParks = svc.db.all('carParks');
   for (const offer of svc.db.all('offers')) {

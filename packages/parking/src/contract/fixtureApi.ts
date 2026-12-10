@@ -110,9 +110,10 @@ import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings,
 import { contactOf, inboxSites } from './dashboard.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, scheduledDigests, type News } from './notify.js';
-import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
+import { firstDaysOf, roundDatesOf, yearlyAskOf, audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
+import { withDailyPolicy } from '../policies.js';
 import { appealOf, companyConfigOf, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
@@ -1156,7 +1157,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         .map(inboxItem);
       // As the API: full-day cells of the main site's own car parks (half days repeat the spaces).
       const mainParks = company.carParks.filter((x) => x.siteId === company.sites[0]!.id && x.kind === 'owned').map((x) => x.id);
-      const occ = mainParks.flatMap((cp) => occupancyCells(cp, today(), today())).filter((x) => x.part === 'full');
+      // B1 (Y14), as the API: pool-vehicle spaces are out of the dashboard's occupancy.
+      const fleetPools = new Set(company.pools.filter((p) => poolPurposeOf(p) === 'fleet').map((p) => p.id));
+      const cellsToday = (cp: string) => occupancyCells(cp, today(), today()).filter((x) => !fleetPools.has(x.poolId));
+      const occ = mainParks.flatMap(cellsToday).filter((x) => x.part === 'full');
       const cap = occ.reduce((a, x) => a + x.capacity, 0);
       const used = occ.reduce((a, x) => a + x.granted + x.booked, 0);
       const daily = state.rounds.find((r) => r.kind === 'daily' && r.status === 'open');
@@ -1179,7 +1183,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           sites: company.sites,
           carParks: company.carParks,
           rounds: state.rounds,
-          cellsToday: (cp) => occupancyCells(cp, today(), today()),
+          cellsToday,
           requestsOf: (r) => state.requests.filter((q) => q.roundId === r.id && q.status !== 'cancelled' && q.status !== 'expired').length,
           appealsOf: (r) => state.requests.filter((q) => q.roundId === r.id && q.appeal && q.status === 'needsCheck').length,
           siteIds: c.query.get('siteId') ? [c.query.get('siteId')!] : company.deskUsers.find((u) => u.id === c.user)?.siteIds,
@@ -1701,7 +1705,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'POST /api/offers': (c) => {
       if (c.body?.id) bad([idProblem(c.body.id, (x) => offerById.has(x))]);
       // T16: the configuration's values (daily round time, release credit) as on every served offer.
-      const o: Offer = offersWithConfig([{ ...c.body, id: c.body?.id ?? nid('offer') } as Offer], config(), company.roundPolicies)[0]!;
+      // B1 (Y14), as the API: a tier-based occasional offer comes with a daily policy.
+      const d = withDailyPolicy({ ...c.body, id: c.body?.id ?? nid('offer') } as Offer, company.roundPolicies);
+      if (d.add) company.roundPolicies = [...company.roundPolicies, d.add];
+      const o: Offer = offersWithConfig([d.offer], config(), company.roundPolicies)[0]!;
       company.offers.push(o);
       offerById.set(o.id, o);
       ensureYearly();
@@ -1711,11 +1718,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const i = company.offers.findIndex((o) => o.id === c.params.id);
       if (i < 0) notFound(`offer ${c.params.id}`);
       const cur = company.offers[i]!;
-      const o: Offer = { ...c.body, id: cur.id, ...(cur.version ? { version: cur.version } : {}), ...(cur.validFrom ? { validFrom: cur.validFrom } : {}) };
+      const daily = withDailyPolicy({ ...c.body, id: cur.id, ...(cur.version ? { version: cur.version } : {}), ...(cur.validFrom ? { validFrom: cur.validFrom } : {}) } as Offer, company.roundPolicies);
+      const o: Offer = daily.offer;
       // T7: same rule as the API: terms of an offer with requests change only in a new version.
       const res = editInPlace(cur, offerVersions, o, state.requests.some((r) => r.offerId === cur.id), { now, by: c.user ?? 'desk' });
       if (res.blocked.length) throw new HttpError(409, 'versionNeeded', `This offer has requests: ${res.blocked.join(', ')} can only change in a new version (POST /api/offers/${cur.id}/versions)`);
       if (res.record) putVersion(res.record);
+      if (daily.add) company.roundPolicies = [...company.roundPolicies, daily.add];
       company.offers[i] = o;
       offerById.set(o.id, o);
       ensureYearly();
@@ -2146,7 +2155,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       }
       const site = company.sites.find((s) => s.id === e.siteId)!;
       const msgs = [...msgCounts('employee', state.requests.filter((x) => x.employeeId === e.id)).entries()];
-      return { news: homeNews(notifications, e.id), unreadMessages: msgs.reduce((n, [, m]) => n + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days, tripsToClaim: claimApi.toClaimCount(e.id) };
+      // B1 (QW4), as the API: the open yearly request and a joiner's first days.
+      const yearlyAsk = yearlyAskOf(state.requests.filter((x) => x.employeeId === e.id), company.offers, state.rounds);
+      const start = e.employment?.from && e.employment.from > today() ? e.employment.from : today();
+      const dayOffer = company.offers.find((o) => o.type === 'occasional' && o.active && offerAtSite(o, e.siteId, company.carParks));
+      const firstDays = firstDaysOf({ employment: e.employment, today: today(), hasSpace: activeGrants(e.id, start).some((g) => (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger'), ...(dayOffer ? { dayOffer } : {}), ...(yearlyAsk ? { yearlyRequestId: yearlyAsk.requestId } : {}) });
+      return { ...(yearlyAsk ? { yearlyAsk } : {}), ...(firstDays ? { firstDays } : {}), news: homeNews(notifications, e.id), unreadMessages: msgs.reduce((n, [, m]) => n + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days, tripsToClaim: claimApi.toClaimCount(e.id) };
     },
     'GET /api/me/commute': async (c) => {
       const e = me(c);
@@ -2350,6 +2364,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // T6, as the API: the slots this person can book here and the spaces left per slot.
       const cpRow = company.carParks.find((x) => x.id === cp);
       const { slots, view } = calendarSlots(config(), offerOfType(company.offers, 'occasional'), cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e);
+      const times = dailyTimesOf(dailyPolicyOf({ offers: company.offers, policies: company.roundPolicies, carParks: company.carParks }, cp), config());
+      const dayStart = fullSlot(config()).from;
+      const todayOpen = !!offerOfType(company.offers, 'occasional') && Date.parse(now) <= Date.parse(atLocal(today(), times.leftoversUntil > dayStart ? times.leftoversUntil : dayStart));
+      const todayRan = state.rounds.some((r) => r.kind === 'daily' && r.status === 'published' && r.covers.from === today() && r.carParkIds.includes(cp));
       const days: CalendarDay[] = [];
       for (let d = `${month}-01`; d.startsWith(month); d = addDays(d, 1)) {
         const closed = isWeekend(d);
@@ -2361,7 +2379,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const asked = state.bookings.find((b) => b.employeeId === e.id && b.date === d && (b.status === 'requested' || b.status === 'waitlisted') && !b.visitor);
         days.push({
           date: d,
-          book: { state: closed ? 'closed' : d < today() ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(perSlot ? { leftBySlot: perSlot.leftBySlot } : {}) },
+          // B1 (Y14), as the API: today stays bookable first come until the leftovers time; "round ran" only when one did.
+          book: { state: closed ? 'closed' : d < today() || (d === today() && !todayOpen) ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(perSlot ? { leftBySlot: perSlot.leftBySlot } : {}), ...(d === today() && todayRan ? { roundRan: true } : {}) },
           mine: rel
             ? { state: 'released', releaseId: rel.id }
             : bk
@@ -2491,6 +2510,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           ...(msgs.get(r.id) ? { unread: msgs.get(r.id)!.unread, waitingOn: msgs.get(r.id)!.waitingOn } : {}),
           offer: { id: r.offerId, name: offerOf(r).name },
           ...(r.placement ? { rank: r.placement.sentence } : {}),
+          ...(() => {
+            const round = !r.dates?.length && r.roundId ? state.rounds.find((x) => x.id === r.roundId && x.kind === 'yearly') : undefined;
+            return round ? { roundDates: roundDatesOf(round) } : {};
+          })(),
           nextBest: r.status === 'refused' || r.status === 'waitlisted' ? [{ offerId: idOf('occasional'), sentence: L('Book occasional days', 'Réservez des jours occasionnels', 'Buchen Sie gelegentliche Tage', 'Prenoti giorni occasionali') }, { offerId: idOf('ptSubsidy'), sentence: L('Ask for the PT subsidy', 'Demandez la subvention TP', 'Beantragen Sie den ÖV-Beitrag', 'Chieda il contributo TP') }, { offerId: idOf('carpool'), sentence: L('Find carpool partners', 'Trouvez des partenaires de covoiturage', 'Finden Sie Fahrgemeinschafts-Partner', 'Trovi partner di car pooling') }] : [],
         }));
     },

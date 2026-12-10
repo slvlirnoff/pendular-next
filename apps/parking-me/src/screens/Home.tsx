@@ -139,7 +139,9 @@ function TodayBody({ h, co, today, now, dayIx, pareto, onDone, noHead }: { h: Ho
         </>
       )}
       <Employment e={h.employee.employment} today={today} />
+      {dayIx === 0 ? <FirstDaysCard h={h} /> : null}
       <DayCard day={day} co={co} today={today} onDone={onDone} />
+      {dayIx === 0 ? <YearlyAskCard h={h} /> : null}
       {/* F6: today's and tomorrow's pool vehicle, with the key box code. */}
       {(h.fleetToday ?? []).filter((b) => b.booking.from.slice(0, 10) === day.date).map((b) => (
         <FleetTodayCard key={b.booking.id} b={b} />
@@ -271,6 +273,55 @@ function DeskMessageCard() {
           {t('m.dk.reply')}
         </a>
       </div>
+    </section>
+  );
+}
+
+/** B1 (QW4): the open yearly request: when its round runs and its results come, or the waitlist place. */
+function YearlyAskCard({ h }: { h: HomeView }) {
+  const { t, l, lang } = useI18n();
+  const a = h.yearlyAsk;
+  if (!a) return null;
+  const line =
+    a.state === 'round' && a.round
+      ? t('m.b1.ask.round', { d0: sayDay(a.round.runsAt, lang), d1: sayDay(a.round.resultsOn, lang) })
+      : a.state === 'late' && a.round
+        ? t('m.b1.ask.late', { d0: sayDay(a.round.runsAt, lang) })
+        : a.state === 'waitlisted'
+          ? a.position
+            ? t('m.b1.ask.waitlisted', { n: a.position })
+            : t('m.b1.ask.waitlistedNoRank')
+          : t('m.b1.ask.noRound');
+  return (
+    <section className="pd-card me-stack" aria-labelledby="yearly-ask" data-testid="yearly-ask">
+      <b id="yearly-ask">{t('m.b1.ask.title', { offer: l(a.offer.name) })}</b>
+      <span>{line}</span>
+      <a href={to.requests(a.requestId)}>{t('m.b1.ask.open')}</a>
+    </section>
+  );
+}
+
+/** B1 (QW4): a new joiner without a space: where to park on the first days. */
+function FirstDaysCard({ h }: { h: HomeView }) {
+  const { t, l, lang } = useI18n();
+  const f = h.firstDays;
+  if (!f) return null;
+  const o = f.dayOffer;
+  const book = o ? (o.priceChf ? t(o.firstCome ? 'm.b1.first.bookFirstCome' : 'm.b1.first.bookRound', { offer: l(o.name), chf: formatChf(o.priceChf, lang) }) : t('m.b1.first.bookFree', { offer: l(o.name) })) : null;
+  return (
+    <section className="pd-card me-stack" aria-labelledby="first-days" data-testid="first-days">
+      <b id="first-days">{t('m.b1.first.title')}</b>
+      <span>{t('m.b1.first.from', { d0: sayDay(f.from, lang) })}</span>
+      <ul style={{ margin: 0, paddingLeft: 18 }}>
+        {book ? <li>{book}</li> : null}
+        <li>{t('m.b1.first.pt')}</li>
+        {f.yearlyRequestId ? <li>{t('m.b1.first.yearly')}</li> : null}
+      </ul>
+      {o ? (
+        <a className="pd-btn" href={to.days('book', f.from)}>
+          {t('m.b1.first.book')}
+        </a>
+      ) : null}
     </section>
   );
 }

@@ -5,8 +5,8 @@
  * QW4 what a pending yearly request says. Through the API and in mock mode.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, demoStaffCsv, nextYearlyPeriod, roundWindow, withRoundDates, type MyRequest } from '@pareto/parking/contract';
-import { pullIntoRound, roundOf } from '@pareto/parking';
+import { createFixtureApi, demoStaffCsv, firstDaysOf, nextYearlyPeriod, roundWindow, withRoundDates, type MyRequest } from '@pareto/parking/contract';
+import { pullIntoRound, roundOf, withDailyPolicy } from '@pareto/parking';
 import { loadFixtures } from '@pareto/parking/node';
 import type { ParkingRequest, Round } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -187,16 +187,66 @@ describe('B1 requests of a new company (API)', () => {
 });
 
 describe('B1 occasional days of a new company (API)', () => {
-  it('Y14: first come occasional days are granted at once while spaces last (S16)', async () => {
+  it('Y14: first come occasional days are granted at once; nothing waits for a round (S16)', async () => {
     const call = await real();
     const { staff } = await blankCompany(call, { occasional: 'firstCome' });
     const b = await call<any[]>('POST', '/api/me/bookings', { carParkId: CP, dates: ['2026-12-10', '2026-12-11'], part: 'full' }, staff[0]!.id);
-    console.log(b.status, JSON.stringify(b.body).slice(0, 800));
-    const home = await call<any>('GET', '/api/me/home?days=3', undefined, staff[0]!.id);
-    console.log(JSON.stringify(home.body.days.map((d: any) => [d.date, d.holding])));
-    const reqs = await call<any>('GET', '/api/me/requests', undefined, staff[0]!.id);
-    console.log(JSON.stringify(reqs.body.map((r: any) => [r.request.status, r.request.roundId, r.request.dates])));
-    const dash = await call<any>('GET', '/api/desk/inbox');
-    console.log(JSON.stringify(dash.body).slice(0, 1500));
+    expect(b.status).toBe(200);
+    expect(b.body.map((x) => x.status)).toEqual(['granted', 'granted']);
+    expect((await call<any[]>('GET', '/api/rounds?kind=daily')).body).toEqual([]);
+    // Today (9 Dec, 10:00) is still bookable first come, and never "round ran".
+    const cal = (await call<any>('GET', '/api/me/calendar?month=2026-12', undefined, staff[1]!.id)).body;
+    const today = cal.days.find((d: any) => d.date === '2026-12-09');
+    expect(today.book.roundRan).toBeUndefined();
+  });
+
+  it('Y14: a tier-based occasional offer gets a daily policy and its daily round at once; the dashboard shows it (R6)', async () => {
+    const call = await real();
+    const { ok } = await blankCompany(call, { occasional: 'firstCome' });
+    // The desk switches occasional parking to rounds by tiers, with no policy named: a daily policy is made.
+    const occ = (await ok<any>('GET', '/api/offers')).offers.find((o: any) => o.type === 'occasional');
+    const { roundPolicyId: _p, ...bare } = occ;
+    const saved = await ok<any>('PUT', `/api/offers/${occ.id}`, { ...bare, process: 'tieredRound' });
+    expect(saved.roundPolicyId).toMatch(/^policy-daily/);
+    const daily = (await call<any[]>('GET', '/api/rounds?kind=daily')).body;
+    expect(daily.map((r) => r.covers.from)).toEqual(['2026-12-10']);
+    const dash = (await ok<any>('GET', '/api/desk/inbox'));
+    expect(dash.stats.nextRound?.roundId).toBe(daily[0].id);
+    expect(dash.sites[0].daily?.roundId).toBe(daily[0].id);
+    // Pool-vehicle spaces are not in today's occupancy (6 fleet spaces, nobody parked).
+    expect(dash.stats.occupancyToday.used).toBe(0);
+    expect(dash.stats.occupancyToday.capacity).toBe(258 + 51 + 10);
+  });
+});
+
+describe('B1 what a pending yearly request says (QW4, API)', () => {
+  it('the request and the Today card name the round’s run and results dates; a joiner gets a first-days card', async () => {
+    const call = await real();
+    const { ok, staff } = await blankCompany(call, { calendar: { opensOn: '2026-12-09', closesOn: '2026-12-18', runsOn: '2026-12-21' } });
+    const who = staff[0]!.id;
+    const a = await call<ParkingRequest>('POST', '/api/me/requests', { offerId: 'yearly-permit-lhq', carParkId: CP, declared: {}, plate: 'VD 1' }, who);
+    expect(a.status).toBe(200);
+    const mine = (await call<MyRequest[]>('GET', '/api/me/requests', undefined, who)).body.find((x) => x.request.id === a.body.id)!;
+    expect(mine.roundDates).toMatchObject({ status: 'open', resultsOn: '2026-12-21' });
+    expect(mine.roundDates!.runsAt.slice(0, 10)).toBe('2026-12-21');
+    const home = (await call<any>('GET', '/api/me/home', undefined, who)).body;
+    expect(home.yearlyAsk).toMatchObject({ requestId: a.body.id, state: 'round' });
+    expect(home.firstDays).toBeUndefined();
+  });
+
+  it('first-days card: a joiner within two weeks of the first day and without a space (pure)', () => {
+    const dayOffer = { id: 'occasional', name: { fr: 'Parking occasionnel', en: 'Occasional parking' }, process: 'firstCome' as const, price: { chf: 12, per: 'day' as const } };
+    expect(firstDaysOf({ employment: { from: '2026-12-14' }, today: '2026-12-09', hasSpace: false, dayOffer, yearlyRequestId: 'R1' })).toEqual({ from: '2026-12-14', dayOffer: { id: 'occasional', name: dayOffer.name, priceChf: 12, firstCome: true }, yearlyRequestId: 'R1' });
+    expect(firstDaysOf({ employment: { from: '2026-12-14' }, today: '2026-12-09', hasSpace: true, dayOffer })).toBeUndefined();
+    expect(firstDaysOf({ employment: { from: '2026-01-04' }, today: '2026-12-09', hasSpace: false, dayOffer })).toBeUndefined();
+    expect(firstDaysOf({ today: '2026-12-09', hasSpace: false, dayOffer })).toBeUndefined();
+  });
+
+  it('a tier-based occasional offer with no daily policy gets a starter one (pure)', () => {
+    const occ = { ...fx.company.offers.find((o) => o.type === 'occasional')!, roundPolicyId: undefined };
+    const d = withDailyPolicy(occ, fx.company.roundPolicies.filter((p) => p.kind !== 'daily'));
+    expect(d.offer.roundPolicyId).toBe('policy-daily');
+    expect(d.add).toMatchObject({ id: 'policy-daily', kind: 'daily' });
+    expect(withDailyPolicy({ ...occ, process: 'firstCome' }, []).add).toBeUndefined();
   });
 });
