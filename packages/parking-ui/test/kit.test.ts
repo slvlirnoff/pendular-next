@@ -53,12 +53,12 @@ describe('error sentences (U4a)', () => {
     const plain = err(400, 'badRequest', 'The pools hold 361 spaces, more than the car park’s 340');
     expect(errorSentence(plain, 'en')).toBe('The pools hold 361 spaces, more than the car park’s 340.');
     expect(errorSentence(plain, 'fr')).toBe(`${ERROR_WORDS.fr['c.err.s400']} The pools hold 361 spaces, more than the car park’s 340.`);
-    expect(errorSentence(err(400, 'badRequest', 'lastDay must be a date'), 'en')).toBe(ERROR_WORDS.en['c.err.s400']);
+    expect(errorSentence(err(400, 'badRequest', 'body.lastDay.value is null'), 'en')).toBe(ERROR_WORDS.en['c.err.s400']);
     expect(errorSentence(err(400, 'badRequest', 'Group group-1: name.fr is required'), 'de')).toBe(ERROR_WORDS.de['c.err.s400']);
     expect(isPlainSentence('Claim EC-0003 is sent, not waiting for the desk')).toBe(true);
   });
   it('falls back on the status for unknown codes and reads rebuilt messages', () => {
-    expect(errorSentence(err(409, 'somethingNew', 'blockId b-1 has state open'), 'it')).toBe(ERROR_WORDS.it['c.err.s409']);
+    expect(errorSentence(err(409, 'somethingNew', 'PUT /api/blocks/b-1 refused'), 'it')).toBe(ERROR_WORDS.it['c.err.s409']);
     expect(errorSentence(new Error('PUT /api/x: 404 notFound: Request R-1 not found'), 'en')).toBe('Request R-1 not found.');
     expect(errorSentence(new Error('PUT /api/x: 404 notFound: Request R-1 not found'), 'fr')).toBe(`${ERROR_WORDS.fr['c.err.s404']} Request R-1 not found.`);
     expect(errorSentence(new TypeError('Failed to fetch'), 'fr')).toBe(ERROR_WORDS.fr['c.err.network']);
@@ -80,3 +80,13 @@ describe('error sentences (U4a)', () => {
   });
 });
 
+
+describe('review fixes', () => {
+  it('writes field names as words and keeps the server detail', async () => {
+    const { humanizeNames } = await import('../src/errors.js');
+    expect(humanizeNames('lastDay must be after today')).toBe('Last day must be after today');
+    expect(humanizeNames('The SwissPass number is missing')).toBe('The SwissPass number is missing');
+    const e = new ApiCallError(400, { error: 'badRequest', message: 'lastDay must be after today' }, 'PUT /api/x');
+    expect(errorSentence(e, 'en')).toBe('Last day must be after today.');
+  });
+});

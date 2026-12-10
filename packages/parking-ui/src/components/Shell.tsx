@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Lang } from '@pareto/parking';
 import { useApi, type Loaded } from '../api.js';
 import { LANGS, useI18n } from '../i18n.js';
+import { errorSentence, PlainApiError } from '../errors.js';
 
 export function Wordmark({ size = 18 }: { size?: number }) {
   return (
@@ -26,9 +27,10 @@ export function LangSwitch() {
 
 /** Shows loading, an error, or the data. */
 export function Show<T>({ res, children }: { res: Loaded<T>; children: (data: T) => ReactNode }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   if (res.state === 'loading') return <p className="pd-k">{t('c.loading')}</p>;
-  if (res.state === 'error') return <p className="pd-error">{t('c.error', { message: res.error.message })}</p>;
+  // A call error is written again in the page's current language (it may have changed since).
+  if (res.state === 'error') return <p className="pd-error">{t('c.error', { message: res.error instanceof PlainApiError ? errorSentence(res.error, lang) : res.error.message })}</p>;
   return <>{children(res.data)}</>;
 }
 

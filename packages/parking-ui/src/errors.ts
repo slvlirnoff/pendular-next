@@ -32,10 +32,16 @@ export function plainIsoDates(text: string, lang: Lang, today?: string): string 
   return text.replace(STAMP, (s) => (/Z|[+-]\d{2}:?\d{2}$/.test(s) ? fmtLocalStamp(s, lang, today) : `${fmtDateCh(s)} ${s.slice(11, 16)}`)).replace(DAY, fmtDateCh);
 }
 
-/** A server sentence fit to show as is: no camelCase names, routes, dotted keys or braces. */
+/** A server sentence fit to show: no routes, dotted keys, braces or empty values. */
 export function isPlainSentence(text: string): boolean {
   if (!text || text.length > 240) return false;
-  return !/[a-z][A-Z]|\/api\/|\b[a-z]+\.[a-z]+\.[a-z]|[{}[\]<>]|\b(undefined|null|NaN)\b|\b(must be|is required)\b/.test(text);
+  return !/\/api\/|\b[a-z]+\.[a-z]+\.[a-z]|\b[a-z]+\.(fr|en|de|it)\b|[{}[\]<>]|\b(undefined|null|NaN)\b/.test(text);
+}
+
+/** Field names in a server sentence as words: "lastDay must be after today" → "Last day must be after today". */
+export function humanizeNames(text: string): string {
+  const s = text.replace(/\b([a-z]+)((?:[A-Z][a-z]+)+)\b/g, (_m, head: string, rest: string) => [head, ...rest.match(/[A-Z][a-z]+/g)!.map((w) => w.toLowerCase())].join(' '));
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 const words = (lang: Lang) => ERROR_WORDS[lang] ?? ERROR_WORDS.fr;
@@ -65,7 +71,7 @@ export function errorSentence(e: unknown, lang: Lang, today?: string): string {
     }
     const { text, specific } = sentenceFor(code, e.status, lang);
     if (specific || e.status >= 500 || !isPlainSentence(server)) return text;
-    const detail = plainIsoDates(server.trim().replace(/([^.!?])$/, '$1.'), lang, today);
+    const detail = plainIsoDates(humanizeNames(server.trim()).replace(/([^.!?])$/, '$1.'), lang, today);
     return lang === 'en' ? detail : `${text} ${detail}`;
   }
   if (e instanceof TypeError && /fetch|network|load failed/i.test(e.message)) return words(lang)['c.err.network']!;
