@@ -3,16 +3,18 @@
  * category 6 workbook (business travel). Pure: the API and the fixture API pass their own data and
  * get the same answer.
  *
- * Every trip's km and CO2 come from, in this order: the pool vehicle's odometer (returned
- * bookings), the option as it was shown (trips searched since F6/F9 keep their options), else the
- * same distance model as the demo history and the trip estimate (`distanceFacts`), with the
- * policy's CO2 factors per km.
+ * Every trip's km come from, in this order: the pool vehicle's odometer (returned bookings), the
+ * option as it was shown (trips searched since F6/F9 keep their options), else the same distance
+ * model as the demo history and the trip estimate (`distanceFacts`). G1: CO2 is km x mobitool v3.1
+ * (climate/factors.ts), life cycle and direct, whatever the option showed at the time; pool
+ * vehicles are Scope 1 (fuel) or 2 (charging), the rest Scope 3 category 6.
  */
 import type { BusinessTrip, Chf, CompanyConfig, EmployeeId, Grant, ExpenseClaim, FleetBooking, FleetVehicle, FleetVehicleKind, IsoDate, LatLon, Place, TextRef, TravelPolicy, TripMode } from '../types.js';
 import type { FleetCostCentreLine, FleetReport } from './fleet.js';
 import { addDays, eachDate, isWeekend } from '../engine/dates.js';
 import { bookedPct, internalCharge, kmDriven } from '../fleet/usage.js';
 import { co2PerKm } from '../fleet/policy.js';
+import { travelKgPerKm } from '../climate/factors.js';
 import { distanceFacts, ptPriceEstimate } from './tripEstimate.js';
 import { FleetDeskError } from './fleetDesk.js';
 import { travelPolicyOf } from '../config.js';
@@ -61,7 +63,12 @@ export interface TripFootprint {
   factor: 'pt' | 'ev' | 'car' | 'van' | 'ebike' | 'none';
   /** Both ways. */
   km: number;
+  /** Life cycle kg CO2e (mobitool v3.1). */
   co2Kg: number;
+  /** G1: direct only (tank-to-wheel). */
+  co2KgDirect: number;
+  /** G1: pool vehicles are the company's: Scope 1 (fuel car, van) or 2 (electric car, e-bike); the rest is cat. 6. */
+  scope: 'cat6' | 'scope1' | 'scope2';
   /** Where km come from. */
   basis: 'odometer' | 'option' | 'estimate';
   costCentre: string;
@@ -80,7 +87,7 @@ export function defaultReportPeriod(today: IsoDate): { from: IsoDate; to: IsoDat
 }
 
 /** Trips that happened or are planned (chosen, not cancelled, not refused). */
-const counts = (t: BusinessTrip) => !!t.chosen && (t.status === 'done' || t.status === 'planned') && t.approval !== 'refused';
+export const tripCounts = (t: BusinessTrip) => !!t.chosen && (t.status === 'done' || t.status === 'planned') && t.approval !== 'refused';
 
 const vehicleFactor = (k: FleetVehicleKind): TripFootprint['factor'] => (k === 'ebike' || k === 'cargoBike' ? 'ebike' : k);
 
@@ -92,7 +99,7 @@ export function tripFootprints(input: Pick<FleetReportInput, 'from' | 'to' | 'si
   const placeOf = new Map(input.places.map((p) => [p.id, p]));
   const out: TripFootprint[] = [];
   for (const t of input.trips) {
-    if (t.date < input.from || t.date > input.to || !counts(t)) continue;
+    if (t.date < input.from || t.date > input.to || !tripCounts(t)) continue;
     const siteId = t.from.siteId ?? input.siteOf(t.employeeId);
     if (input.siteId && siteId !== input.siteId) continue;
     const mode = t.chosen!.mode;
@@ -120,7 +127,9 @@ export function tripFootprints(input: Pick<FleetReportInput, 'from' | 'to' | 'si
       km = facts.road * ways;
       basis = 'estimate';
     }
-    const co2Kg = factor === 'none' ? 0 : basis === 'option' && option ? option.co2Kg : r1(km * co2PerKm(factor, policy));
+    const co2Kg = factor === 'none' ? 0 : r1(km * travelKgPerKm(factor));
+    const co2KgDirect = factor === 'none' ? 0 : r1(km * travelKgPerKm(factor, 'direct'));
+    const scope: TripFootprint['scope'] = mode === 'fleetCar' || mode === 'fleetBike' ? (factor === 'car' || factor === 'van' ? 'scope1' : 'scope2') : 'cat6';
     let saves: TripFootprint['saves'];
     if (mode === 'video') {
       saves = option?.saves ?? { minutes: facts.ptMin * ways, chf: r2(ptPriceEstimate(facts.road) * ways), co2Kg: r1(facts.road * ways * co2PerKm('pt', policy)) };
@@ -134,6 +143,8 @@ export function tripFootprints(input: Pick<FleetReportInput, 'from' | 'to' | 'si
       factor,
       km: Math.round(km),
       co2Kg,
+      co2KgDirect,
+      scope,
       basis,
       costCentre: t.costCentre,
       to: { label: t.to.label, ...(place ? { town: place.town, placeId: place.id, kind: place.kind } : {}), location: t.to.location },
@@ -307,7 +318,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** A real calendar date (2026-02-31 is not). */
 const isDate = (d: string) => DATE.test(d) && addDays(d, 0) === d;
 
-function inputOf(s: FleetReportStore, from: IsoDate, to: IsoDate, siteId?: string): FleetReportInput {
+export function fleetReportInputOf(s: FleetReportStore, from: IsoDate, to: IsoDate, siteId?: string): FleetReportInput {
   const grants = s.grants();
   const sites = s.sites();
   return {
@@ -345,14 +356,16 @@ export function fleetReportOf(s: FleetReportStore, q: { from?: string | null; to
   if (to < from) throw new FleetDeskError(400, 'badPeriod', 'to is before from');
   if ((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 >= 366) throw new FleetDeskError(400, 'badPeriod', 'The report covers a year at most');
   if (q.siteId && !s.sites().some((x) => x.id === q.siteId)) throw new FleetDeskError(404, 'notFound', `site ${q.siteId}`);
-  return fleetReport(inputOf(s, from, to, q.siteId || undefined));
+  return fleetReport(fleetReportInputOf(s, from, to, q.siteId || undefined));
 }
 
 /** GET /api/exports/scope3-cat6.xlsx?year=: the calendar year's trips (this year by default). */
 export function scope3Cat6Of(s: FleetReportStore, q: { year?: string | null }): { year: number; foot: TripFootprint[]; lines: CostCentreLine[]; policy: TravelPolicy; siteName(id: string): string } {
   const year = q.year ? Number(q.year) : Number(s.today().slice(0, 4));
   if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new FleetDeskError(400, 'badYear', 'year is a calendar year (YYYY)');
-  const input = inputOf(s, `${year}-01-01`, `${year}-12-31`);
+  // Up to today: planned trips of the coming days are not emissions yet (G1).
+  const end = `${year}-12-31` < s.today() ? `${year}-12-31` : s.today();
+  const input = fleetReportInputOf(s, `${year}-01-01`, end < `${year}-01-01` ? `${year}-01-01` : end);
   const foot = tripFootprints(input);
   return { year, foot, lines: costCentreLines(input, foot), policy: input.policy, siteName: input.siteName! };
 }

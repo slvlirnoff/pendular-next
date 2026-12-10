@@ -334,7 +334,6 @@ export const TRAVEL_DEFAULTS: TravelPolicy = {
     { id: 'cargo-bike', label: { fr: 'Vélo cargo', en: 'Cargo bike', de: 'Cargovelo', it: 'Bici cargo' }, kind: 'cargoBike', seats: 1 },
   ],
   partners: [{ id: 'mobility', name: 'Mobility', kind: 'carSharing', url: 'https://www.mobility.ch/' }],
-  co2KgPerKm: { pt: 0.008, ev: 0.08, car: 0.186, van: 0.25, ebike: 0.006 },
 };
 
 /** The company's travel policy with the tool defaults filled in (F0). */
@@ -353,7 +352,6 @@ export function travelPolicyOf(config: Pick<CompanyConfig, 'travel'> | null | un
     fleet: { ...d.fleet, ...t.fleet, bufferMin: { ...d.fleet.bufferMin, ...t.fleet?.bufferMin }, minBookingMin: { ...d.fleet.minBookingMin, ...t.fleet?.minBookingMin } },
     categories: t.categories?.length ? t.categories : d.categories,
     partners: t.partners ?? d.partners,
-    co2KgPerKm: { ...d.co2KgPerKm, ...t.co2KgPerKm },
   };
 }
 
