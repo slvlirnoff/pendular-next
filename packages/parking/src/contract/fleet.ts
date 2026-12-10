@@ -356,7 +356,14 @@ export interface FleetCalendar {
     freeNow: { free: number; of: number };
     offService: { count: number; text?: string };
     bookings: { count: number; movedByDesk: number };
-    needsYou: { count: number; damage: number; inspectionDue: number; lateReturns: number };
+    needsYou: {
+      count: number;
+      damage: number;
+      inspectionDue: number;
+      lateReturns: number;
+      /** One line per thing to do, with the vehicle it is about ("Toyota Corolla TS: damage to decide"). */
+      items?: { vehicleId: string; vehicleName: string; kind: 'damage' | 'due' | 'late'; text: TextRef }[];
+    };
     bookedPct: number;
   };
   /** "Pool cars hold spaces F1 to F4 in the HQ garage and R7, R8 in Renens." */

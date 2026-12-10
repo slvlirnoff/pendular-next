@@ -11,6 +11,7 @@ import { errorText } from '../../lib/errors.js';
 import { tr } from '../../lib/task.js';
 import { fmtDate } from '../../lib/format.js';
 import { useCanWrite } from '../../lib/roles.js';
+import { FileLink } from '../../components/FileLink.js';
 
 const chf = (x: number) => fmtChf(x, { decimals: 2 });
 const monthText = (m: string, lang: string) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString(lang === 'en' ? 'en-GB' : `${lang}-CH`, { timeZone: 'UTC', month: 'long', year: 'numeric' });
@@ -186,9 +187,7 @@ function ClaimCard({ r, picked, onPick, canWrite }: { r: ClaimRowDesk; picked: b
         <div>
           <div className="pd-k">{t('d.tc.receipt')}</div>
           {r.receiptUrl ? (
-            <a href={r.receiptUrl} target="_blank" rel="noreferrer">
-              {t('d.tc.openReceipt')}
-            </a>
+            <FileLink url={r.receiptUrl}>{t('d.tc.openReceipt')}</FileLink>
           ) : (
             <span className="pd-k">{t('d.tc.noReceipt')}</span>
           )}
@@ -248,22 +247,37 @@ function ClaimCard({ r, picked, onPick, canWrite }: { r: ClaimRowDesk; picked: b
           </button>
         </div>
       ) : null}
+      {/* Cyprien 10 Dec: the follow-up fields look like the desk's other forms (label above, field, buttons right). */}
       {mode === 'amount' ? (
-        <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' }}>
-          <label>
-            {t('d.tc.amount')} <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ width: 90 }} />
+        <div className="dk-followup">
+          <label className="dk-field" style={{ maxWidth: 220 }}>
+            <span className="pd-k">{t('d.tc.amount')}</span>
+            <input className="dk-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </label>
-          <button type="button" className="pd-btn pri" disabled={busy || !(Number(amount.replace(',', '.')) >= 0) || !amount} onClick={() => void decide({ action: 'refundAmount', chf: Number(amount.replace(',', '.')) })}>
-            {t('d.tc.refundThis')}
-          </button>
+          <span className="dk-followup-btns">
+            <button type="button" className="pd-btn" onClick={() => setMode(null)}>
+              {t('d.fl.close')}
+            </button>
+            <button type="button" className="pd-btn pri" disabled={busy || !(Number(amount.replace(',', '.')) >= 0) || !amount} onClick={() => void decide({ action: 'refundAmount', chf: Number(amount.replace(',', '.')) })}>
+              {t('d.tc.refundThis')}
+            </button>
+          </span>
         </div>
       ) : null}
       {mode === 'ask' || mode === 'refuse' ? (
-        <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'flex-start' }}>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} style={{ flex: 1 }} placeholder={t(mode === 'ask' ? 'd.tc.askPh' : 'd.tc.refusePh')} aria-label={t(mode === 'ask' ? 'd.tc.ask' : 'd.tc.refuse')} />
-          <button type="button" className="pd-btn pri" disabled={busy || !text.trim()} onClick={() => void decide({ action: mode, note: text.trim() })}>
-            {t(mode === 'ask' ? 'd.tc.sendQuestion' : 'd.tc.refuseSend')}
-          </button>
+        <div className="dk-followup">
+          <label className="dk-field" style={{ flex: 1 }}>
+            <span className="pd-k">{t(mode === 'ask' ? 'd.tc.askPh' : 'd.tc.refusePh')}</span>
+            <textarea className="dk-input" value={text} onChange={(e) => setText(e.target.value)} rows={2} />
+          </label>
+          <span className="dk-followup-btns">
+            <button type="button" className="pd-btn" onClick={() => setMode(null)}>
+              {t('d.fl.close')}
+            </button>
+            <button type="button" className="pd-btn pri" disabled={busy || !text.trim()} onClick={() => void decide({ action: mode, note: text.trim() })}>
+              {t(mode === 'ask' ? 'd.tc.sendQuestion' : 'd.tc.refuseSend')}
+            </button>
+          </span>
         </div>
       ) : null}
       {error ? (
@@ -391,7 +405,7 @@ function TripsOutside({ rows }: { rows: TripRowDesk[] }) {
                   {canWrite && (r.state === 'asksDesk' || r.state === 'reasonGiven') ? (
                     refusing === r.trip.id ? (
                       <span style={{ display: 'inline-flex', gap: 6 }}>
-                        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('d.tc.refusePh')} aria-label={t('d.tc.refuse')} />
+                        <input className="dk-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={t('d.tc.refusePh')} aria-label={t('d.tc.refuse')} />
                         <button type="button" className="pd-btn pri" disabled={!text.trim()} onClick={() => void decide(r.trip.id, 'refuse', text.trim())}>
                           {t('d.tc.refuseSend')}
                         </button>
