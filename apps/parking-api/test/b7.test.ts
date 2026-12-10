@@ -78,3 +78,29 @@ for (const [name, make] of [['api', real], ['mock', mock]] as const) {
     });
   });
 }
+
+// Review of B7: the fleet manager reads the fleet report without any cost; an ended licence is named as such.
+for (const [name, make] of [['api', real], ['mock', mock]] as const) {
+  describe(`B7 review (${name})`, () => {
+    it('the fleet report for the fleet manager holds no cost, claim or person id', async () => {
+      const call = make();
+      const r = await call('/api/reports/fleet', 'desk-fleet');
+      expect(r.status).toBe(200);
+      expect(r.body.costChf).toEqual({ fleet: 0, claims: 0 });
+      expect(r.body.video.savedChf).toBe(0);
+      expect(r.body.claims).toBeUndefined();
+      expect(r.body.byCostCentre).toBeUndefined();
+      expect(r.body.approvals).toBeUndefined();
+      expect(r.body.permitDrivers.employeeIds).toEqual([]);
+      expect((await call('/api/exports/scope3-cat6.xlsx', 'desk-fleet')).status).toBe(403);
+    });
+
+    it('booking a pool car on an ended licence says the licence ended', async () => {
+      const call = make();
+      const row = (await call('/api/fleet/licences', 'desk-fleet')).body.rows.find((r: any) => r.state === 'expired');
+      const b = await call('/api/fleet/bookings', 'desk-fleet', 'POST', { employeeId: row.employeeId, categoryId: 'large-ev', from: '2026-12-16T09:00:00+01:00', to: '2026-12-16T12:00:00+01:00', channel: 'phone', otherSiteOk: true });
+      expect(b.status).toBe(409);
+      expect(b.body.error).toBe('licenceExpired');
+    });
+  });
+}

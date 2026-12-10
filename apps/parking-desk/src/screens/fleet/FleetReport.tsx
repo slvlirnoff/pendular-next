@@ -118,7 +118,7 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
         {r.claims ? (
           <Stat label={t('d.fr.claims')} value={fmtNum(r.claims.sent, lang)} sub={t('d.fr.claimsSub', { auto: r.claims.auto, open: r.claims.waiting, no: r.claims.refused, chf: chf(r.claims.refundedChf) })} />
         ) : null}
-        <Stat label={t('d.fr.video')} value={t('d.fr.videoValue', { n: r.video.trips })} sub={t('d.fr.videoSub', { time: hours(r.video.savedMin), chf: chf(r.video.savedChf) })} />
+        <Stat label={t('d.fr.video')} value={t('d.fr.videoValue', { n: r.video.trips })} sub={access?.see.includes('travel') ? t('d.fr.videoSub', { time: hours(r.video.savedMin), chf: chf(r.video.savedChf) }) : t('d.b7.fr.videoSubTime', { time: hours(r.video.savedMin) })} />
       </section>
       {/* Two columns that each stack their cards, so a short card never waits for a tall one beside it (Cyprien, 10 Dec). */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 16, alignItems: 'flex-start' }}>

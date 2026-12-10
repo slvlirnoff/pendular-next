@@ -9,3 +9,9 @@ export function licenceValid(e: Pick<Employee, 'licence'>, on?: IsoDate): boolea
   if (!l || !l.categories.length) return false;
   return !on || !l.expiresOn || l.expiresOn >= on;
 }
+
+/** Why a licence does not count on `on`: none seen by the desk, or seen but ended before that day. Null = valid. */
+export function licenceProblem(e: Pick<Employee, 'licence'>, on?: IsoDate): null | 'none' | 'expired' {
+  if (licenceValid(e, on)) return null;
+  return e.licence?.categories.length ? 'expired' : 'none';
+}

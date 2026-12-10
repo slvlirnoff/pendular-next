@@ -312,7 +312,7 @@ describe('contract', () => {
       }
       expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
     }
-  });
+  }, 30_000); // ~5 s alone, longer beside the full suite: it calls every route
 
   it('mock mode reads endedOn as the last day a grant runs, like the API', async () => {
     // Léa's permit ends on 13 Dec (a switch on the 14th): held up to and including the 13th.

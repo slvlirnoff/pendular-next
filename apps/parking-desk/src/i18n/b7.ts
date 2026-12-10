@@ -3,6 +3,7 @@ import type { Dicts } from '@pareto/parking-ui';
 
 export const B7: Dicts = {
   fr: {
+    'd.b7.fr.videoSubTime': '{time} économisés',
     "d.b7.pick.change": "Changer",
     "d.b7.pick.none": "Personne trouvé",
     "d.b7.otherSite.title": "Véhicule sur un autre site",
@@ -37,6 +38,7 @@ export const B7: Dicts = {
     "d.cfg.f.maxWalkMin": "Domiciles à moins de ce trajet à pied du site (min)",
   },
   en: {
+    'd.b7.fr.videoSubTime': '{time} saved',
     "d.b7.pick.change": "Change",
     "d.b7.pick.none": "Nobody found",
     "d.b7.otherSite.title": "Vehicle at another site",
@@ -71,6 +73,7 @@ export const B7: Dicts = {
     "d.cfg.f.maxWalkMin": "Homes within this walk of the site (min)",
   },
   de: {
+    'd.b7.fr.videoSubTime': '{time} gespart',
     "d.b7.pick.change": "Ändern",
     "d.b7.pick.none": "Niemand gefunden",
     "d.b7.otherSite.title": "Fahrzeug an einem anderen Standort",
@@ -105,6 +108,7 @@ export const B7: Dicts = {
     "d.cfg.f.maxWalkMin": "Wohnorte innerhalb dieses Fusswegs zum Standort (Min.)",
   },
   it: {
+    'd.b7.fr.videoSubTime': '{time} risparmiati',
     "d.b7.pick.change": "Cambia",
     "d.b7.pick.none": "Nessuno trovato",
     "d.b7.otherSite.title": "Veicolo in un’altra sede",

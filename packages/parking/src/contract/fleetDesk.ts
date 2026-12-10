@@ -8,7 +8,7 @@ import { tzOffset } from '../calendar.js';
 import { addDays } from '../engine/dates.js';
 import { fmtDate } from '../format.js';
 import { applyBlock, assignVehicle, blockImpact, bookedPct, isFree, kmDriven, ms, windowProblem, type FleetState } from '../fleet/index.js';
-import { licenceValid } from '../fleet/licence.js';
+import { licenceProblem, licenceValid } from '../fleet/licence.js';
 import type {
   BlockReason,
   BusinessTrip,
@@ -529,7 +529,9 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const w = { from: body.from, to: body.to };
     const p = windowProblem(w, cat.kind, policy());
     if (p) throw new FleetDeskError(400, 'badRequest', p);
-    if (DRIVEN.includes(cat.kind) && !licenceValid(e, body.from.slice(0, 10))) throw new FleetDeskError(409, 'noLicence', `${e.firstName} ${e.lastName} has no driving licence on file: check it first (Person page)`);
+    const lp = DRIVEN.includes(cat.kind) ? licenceProblem(e, body.from.slice(0, 10)) : null;
+    if (lp === 'expired') throw new FleetDeskError(409, 'licenceExpired', `${e.firstName} ${e.lastName}'s driving licence ended on ${e.licence!.expiresOn}: record the new one first (Fleet > Driving licences)`);
+    if (lp) throw new FleetDeskError(409, 'noLicence', `${e.firstName} ${e.lastName} has no driving licence on file: check it first (Person page)`);
     const st = state();
     let v: FleetVehicle | null;
     if (body.vehicleId) {

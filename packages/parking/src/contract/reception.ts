@@ -215,7 +215,7 @@ export function forRole<T>(role: DeskRole, key: RouteKey, out: T): T {
  */
 export function fleetReportForFleet(r: FleetReport): FleetReport {
   const { byCostCentre: _c, claims: _k, approvals: _a, ...rest } = r;
-  return forViewer({ ...rest, costChf: { fleet: r.costChf.fleet, claims: 0 }, video: { ...r.video, savedChf: 0 } });
+  return forViewer({ ...rest, costChf: { fleet: 0, claims: 0 }, video: { ...r.video, savedChf: 0 } });
 }
 
 /** May a desk user with this role call the route? */
