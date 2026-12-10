@@ -11,6 +11,8 @@ import { moveHome } from '../domain/address.js';
 import { appealOf, slotFields, slotIdOf } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
 import { lastEmployeeText } from '@pareto/parking/contract';
+import type { GrantTerms } from '@pareto/parking/contract';
+import { conditionMessage, grantPreview, grantsWithTerms, requestTermsProblem, requestWithTerms, runGrantAction, sentenceOf } from './grants.js';
 
 /** Requests waiting on the employee go below the ones the desk can act on. */
 const waitsLast = (r: ParkingRequest) => (r.waitingOn === 'employee' ? 1 : 0);
@@ -143,10 +145,23 @@ function settle(svc: Service, r: ParkingRequest): { request: ParkingRequest; var
   return { request: { ...r, status: 'needsCheck', inbox: ['manualProcess'] }, variant: 'decide' };
 }
 
-function grantNow(svc: Service, r: ParkingRequest, by: string, sentence: Localized, action: DeskAction, text?: string): void {
+function grantNow(svc: Service, r: ParkingRequest, by: string, sentence: Localized, action: DeskAction, text?: string, terms?: GrantTerms): void {
   const next: ParkingRequest = { ...r, status: 'granted', inbox: r.inbox.filter((x) => x !== 'manualProcess' && x !== 'tieAtCutOff'), decision: { at: svc.now, by, outcome: 'granted', ...(text ? { reason: text } : {}), sentence }, history: [...r.history, event(svc, by, action, 'granted', text)] };
-  const made = holdsFrom(svc, r) ? { grants: [], bookings: [] } : deskGrant(svc, next);
-  svc.apply({ request: next, ...made }, by);
+  let made = holdsFrom(svc, r) ? { grants: [] as Grant[], bookings: [] as Booking[] } : deskGrant(svc, requestWithTerms(next, terms, svc.today()));
+  // P3: the desk's terms (car park, space, dates, review, condition); the person reads them in one sentence.
+  const mine = terms && made.grants.length ? grantsWithTerms(svc, next, made.grants, terms, by) : undefined;
+  if (mine) made = { ...made, grants: mine };
+  const held = mine?.find((g) => g.employeeId === r.employeeId);
+  svc.apply({ request: held ? { ...next, decision: { ...next.decision!, sentence: sentenceOf(svc, next, held) } } : next, ...made }, by);
+  if (held) askCondition(svc, held, by);
+}
+
+/** P3: a condition goes to the person as a T18 "ask for a document" message, linked from the grant. */
+function askCondition(svc: Service, g: Grant, by: string): void {
+  if (!g.condition) return;
+  const m = postDeskMessage(svc, svc.request(g.requestId), by, { kind: 'askDocument', document: g.condition.document, body: conditionMessage(g, svc.employee(g.employeeId).language, svc.today()) });
+  const saved = svc.db.get('grants', g.id);
+  if (saved?.condition) svc.db.put('grants', { ...saved, condition: { ...saved.condition, messageId: m.id } });
 }
 
 function refuseNow(svc: Service, r: ParkingRequest, by: string, reason: string | undefined, action: DeskAction, extra: Partial<ParkingRequest> = {}, sentence: Localized = refusedSentence(r, action, svc.today())): void {
@@ -177,7 +192,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       return doneText(action, undefined, { document: body.document ?? 'other' }, `Asked for a ${d[0]}`);
     }
     case 'grant':
-      grantNow(svc, { ...r, proofs: checked(r, svc, by, true), inbox: [] }, by, DECIDED.granted, action, reason);
+      grantNow(svc, { ...r, proofs: checked(r, svc, by, true), inbox: [] }, by, DECIDED.granted, action, reason, body.terms);
       return doneText(action, undefined, undefined, 'Granted');
     case 'refuse':
       refuseNow(svc, r, by, reason!, action, { proofs: checked(r, svc, by, false, reason) });
@@ -188,6 +203,8 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       return doneText(action, undefined, undefined, 'On the waitlist');
     }
     case 'proofValid': {
+      // P3: a valid document meets the condition of the grant it was asked for.
+      for (const g of svc.grantsOf(r.employeeId).filter((x) => x.requestId === r.id && x.condition && !x.condition.metAt && !x.endedOn)) runGrantAction(svc, g, { action: 'conditionMet' }, by);
       const s = settle(svc, { ...r, proofs: checked(r, svc, by, true), inbox: drop('proofToCheck'), history: [...r.history, event(svc, by, action, undefined, reason)] });
       // Outside a round, a valid proof is what an instant or desk-reviewed offer waited for (a bike invoice): it is granted.
       if (s.variant === 'decide' && !isPermitOffer(offer)) {
@@ -236,7 +253,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       const res = reserveFree(svc.db.all('pools'), svc.db.all('grants'), from, cap.carParkId);
       const outcome = upholdOutcomeOf(offer, { reserveFree: res.poolId ? res.free : 0, ...(cap.carParkId ? { carParkId: cap.carParkId } : {}) });
       if (outcome === 'grant' || outcome === 'subsidy') {
-        grantNow(svc, base, by, upholdSentence(outcome, offer), action, reason);
+        grantNow(svc, base, by, upholdSentence(outcome, offer), action, reason, body.terms);
         return doneText(action, outcome === 'subsidy' ? 'subsidy' : 'granted', undefined, outcome === 'subsidy' ? 'Appeal upheld: the subsidy is granted' : 'Appeal upheld: granted');
       }
       if (outcome === 'reserve' && res.poolId && cap.carParkId) {
@@ -245,7 +262,9 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
         const price = offer.price ? offer.price.byCarPark?.[cap.carParkId] ?? offer.price.chf : undefined;
         const next: ParkingRequest = { ...base, status: 'granted', decision: { at: svc.now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, event(svc, by, action, 'granted', reason)] };
         const grant: Grant = { id: `G-${r.id}-appeal`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId: cap.carParkId, poolId: res.poolId, from, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) };
-        svc.apply({ request: next, grants: [grant], bookings: [] }, by);
+        const [termed] = grantsWithTerms(svc, next, [grant], body.terms, by);
+        svc.apply({ request: body.terms ? { ...next, decision: { ...next.decision!, sentence: sentenceOf(svc, next, termed!) } } : next, grants: [termed!], bookings: [] }, by);
+        if (body.terms) askCondition(svc, termed!, by);
         return doneText(action, 'reserve', { carPark: cpName }, `Appeal upheld: a reserve space at ${cpName}`);
       }
       const sentence = upholdSentence('waitlistTop', offer);
@@ -401,6 +420,27 @@ export const deskRoutes: Handlers = {
       const refusal = actionRefusal(r, action, body, svc.bookingsOf(r.employeeId));
       if (refusal) {
         out.rejected.push({ requestId: id, why: refusal });
+        continue;
+      }
+      // P3: terms go with a grant (and an upheld appeal that grants); a preview saves nothing.
+      const terms = action === 'grant' || action === 'upholdAppeal' ? body.terms : undefined;
+      if ((body.terms || body.preview) && !terms && !(body.preview && (action === 'grant' || action === 'upholdAppeal'))) {
+        out.rejected.push({ requestId: id, why: 'terms and preview go with grant or upholdAppeal' });
+        continue;
+      }
+      const termsWhy = requestTermsProblem(svc, r, terms);
+      if (termsWhy) {
+        out.rejected.push({ requestId: id, why: termsWhy });
+        continue;
+      }
+      if (body.preview) {
+        try {
+          const made = holdsFrom(svc, r) ? [] : deskGrant(svc, requestWithTerms(r, terms, svc.today())).grants;
+          (out.preview ??= []).push(grantPreview(svc, r, terms, made));
+        } catch (e) {
+          if (!(e instanceof HttpError)) throw e;
+          out.rejected.push({ requestId: id, why: e.message });
+        }
         continue;
       }
       let text: TextRef;

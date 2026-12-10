@@ -17,6 +17,10 @@ import { StatementCard } from '../reports/Payroll.js';
 
 /** P2: the "Do for …" actions the contact dialog (M3) carries out, and the tab it opens on. */
 const DIALOG_TURN: Partial<Record<string, Turn>> = { logContact: 'note', newRequest: 'request', book: 'book', release: 'release', visitor: 'visitor' };
+import { GrantActions } from '../components/GrantActions.js';
+
+/** P3: the person-menu actions that live on each holding's card. */
+const ON_HOLDING = new Set(['changeVehicle', 'suspend', 'end']);
 
 const FILTERS: { id: string; kinds?: string }[] = [
   { id: 'all' },
@@ -70,7 +74,7 @@ function PersonPage({ v }: { v: PersonView }) {
 
       <div className="dk-split">
         <div style={{ flex: '2 1 480px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-          <section className="pd-card">
+          <section className="pd-card" id="person-holds">
             <h2 style={{ marginBottom: 8 }}>{t('d.person.holds')}</h2>
             {v.holds.length === 0 && !v.quota ? <p className="pd-k">{t('d.person.holdsNone')}</p> : null}
             <ul className="dk-person-list">
@@ -85,6 +89,12 @@ function PersonPage({ v }: { v: PersonView }) {
                   <a className="pd-k" href={href('requests', h.grant.requestId)}>
                     {h.grant.requestId}
                   </a>
+                  {h.actions.length ? (
+                    <details style={{ flexBasis: '100%' }}>
+                      <summary style={{ cursor: 'pointer' }}>{t('d.p3.changeGrant')}</summary>
+                      <GrantActions grantId={h.grant.id} firstName={v.employee.firstName} />
+                    </details>
+                  ) : null}
                 </li>
               ))}
               {/* A permit holder who books no extra days does not need the quota line. */}
@@ -220,12 +230,19 @@ function DoFor({ v }: { v: PersonView }) {
                 key={a}
                 type="button"
                 role="menuitem"
-                disabled={readOnly || !!task || !DIALOG_TURN[a]}
+                disabled={readOnly || !!task || (!DIALOG_TURN[a] && !ON_HOLDING.has(a))}
                 title={task ? t('d.person.comesWith', { task }) : undefined}
                 onClick={() => {
+                  setOpen(false);
+                  if (ON_HOLDING.has(a)) {
+                    // P3: vehicle, suspend and end are on each holding: open the first one there.
+                    const d = document.querySelector<HTMLDetailsElement>('#person-holds details');
+                    if (d) d.open = true;
+                    document.getElementById('person-holds')?.scrollIntoView({ behavior: 'smooth' });
+                    return;
+                  }
                   const turn = DIALOG_TURN[a];
                   if (!turn) return;
-                  setOpen(false);
                   setDialog(turn);
                 }}
               >
