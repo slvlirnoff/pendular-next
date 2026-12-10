@@ -6,7 +6,7 @@
  * Pure TS, no I/O.
  */
 import { slotListProblems } from './engine/slots.js';
-import type { AppealOutcome, CarParkId, Site, Company, CompanyConfig, CompanyModule, CompanyModules, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RoundPolicy, RuleField, SiteAccess, SlotType, SpacePool, TravelPolicy } from './types.js';
+import type { AppealOutcome, CarParkId, Condition, Site, Company, CompanyConfig, CompanyModule, CompanyModules, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RoundPolicy, RuleField, SiteAccess, SlotType, SpacePool, TravelPolicy } from './types.js';
 
 /** Slots when a company names none: full day, morning, afternoon. */
 export const DEFAULT_SLOT_TYPES: SlotType[] = [
@@ -41,7 +41,7 @@ export function shiftSlotsOf(sites: Pick<Site, 'shifts'>[], carParkIdsOf: (shift
 
 /** Tool defaults: what a company gets when onboarding leaves a value out. */
 export const TOOL_DEFAULTS = {
-  carpool: { crewMin: 2, graceDays: 30, passengerOccasionalDays: 6, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15, discountPct: 50 },
+  carpool: { crewMin: 2, graceDays: 30, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15, discountPct: 50 },
   tieBreak: 'lottery',
   deskReviewWorkingDays: 5,
   workdays: ['mon', 'tue', 'wed', 'thu', 'fri'],
@@ -150,7 +150,6 @@ export function defaultConfig(timezone: string = TOOL_DEFAULTS.timezone): Compan
     shiftArrivalBufferMin: t.shiftArrivalBufferMin,
     trustedDeclarations: [...t.trustedDeclarations],
     badPt: { ...t.badPt },
-    occasionalDaysForSubsidyHolders: 0,
     quotaGroups: [],
     privacyThreshold: t.privacyThreshold,
     shuttle: { ...t.shuttle },
@@ -246,6 +245,16 @@ export function quotaRuleOf(offer: Pick<Offer, 'id' | 'quota'>, config?: Pick<Co
   const perMonth = q?.perMonth ?? null;
   const perYear = q?.perYear ?? null;
   return { perMonth, perYear, overQuota: q?.overQuota === 'strict' ? 'strict' : 'deskApproval', countKey: groupId ?? offer.id, source: perMonth === null && perYear === null ? 'none' : 'offer' };
+}
+
+/**
+ * A person's monthly quota on an offer (Cyprien 10 Dec): the first `quota.byCondition` rule they
+ * match, else the offer's or its group's `perMonth`. `matches` evaluates a condition for the person
+ * (the engine's `passes` with their subject; the mock's rough evaluator).
+ */
+export function personQuotaOf(offer: Pick<Offer, 'id' | 'quota'>, config: Pick<CompanyConfig, 'quotaGroups'> | null | undefined, matches: (c: Condition) => boolean): number | null {
+  const hit = offer.quota?.byCondition?.find((x) => matches(x.when));
+  return hit ? hit.perMonth : quotaRuleOf(offer, config).perMonth;
 }
 
 /** Offer types appealable when the offer does not say. */

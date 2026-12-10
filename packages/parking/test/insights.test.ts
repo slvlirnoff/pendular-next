@@ -24,7 +24,6 @@ const SITE = { lat: 46.5186, lon: 6.6297 };
 const config: CompanyConfig = {
   ...defaultConfig('Europe/Zurich'),
   releaseCredit: { chf: 4, onlyWhenRebooked: false },
-  occasionalDaysForSubsidyHolders: 4,
   exclusionZone: { maxWalkMin: 30 },
   privacyThreshold: 2,
   carpool: { ...defaultConfig().carpool, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, crewMin: 2, crewMax: 4 },

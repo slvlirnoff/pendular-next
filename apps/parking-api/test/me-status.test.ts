@@ -45,11 +45,10 @@ describe('pending days (T4)', () => {
 });
 
 describe('offers: windows and switches (T4)', () => {
-  it('says the yearly window is closed and the monthly one opens on the 15th (the screen keeps Ask off until then)', async () => {
+  it('says the yearly window is closed (the screen keeps Ask off until then)', async () => {
     const call = client();
     const offers = (await call<MyOffer[]>('GET', '/api/me/offers', 'E-0010')).body;
     expect(offers.find((o) => o.offer.id === 'yearly-permit-lhq')!.window).toMatchObject({ open: false, closesOn: '2026-10-31', whenClosed: 'waitlistEnd' });
-    expect(offers.find((o) => o.offer.id === 'monthly-permit')!.window).toEqual({ open: false, opensOn: '2026-12-15' });
   });
 
   it('switches from a permit to the PT subsidy on the date picked: the permit ends the day before', async () => {

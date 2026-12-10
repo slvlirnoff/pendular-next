@@ -248,7 +248,7 @@ describe('yearly round', () => {
     const { call } = client();
     const r = (await call<Round>('GET', '/api/rounds/round-yearly-2027-lhq')).body;
     const flipped = { ...r.policy, tiers: [r.policy.tiers[0]!, r.policy.tiers[2]!, r.policy.tiers[1]!, ...r.policy.tiers.slice(3)] };
-    expect((await call<Round>('PUT', '/api/rounds/round-yearly-2027-lhq/policy', DESK, flipped)).body.policy.tiers[1]!.id).toBe('t3-carpool');
+    expect((await call<Round>('PUT', '/api/rounds/round-yearly-2027-lhq/policy', DESK, flipped)).body.policy.tiers[1]!.id).toBe(r.policy.tiers[2]!.id);
     expect((await call('PUT', '/api/rounds/round-yearly-2027-lhq/policy', DESK, { ...r.policy, tiers: [r.policy.tiers[0], r.policy.tiers[0]] })).status).toBe(400);
   });
 });

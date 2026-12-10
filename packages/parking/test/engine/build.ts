@@ -25,7 +25,6 @@ import type {
 export const CONFIG: CompanyConfig = {
   ...defaultConfig('Europe/Zurich'),
   releaseCredit: { chf: 4, onlyWhenRebooked: false },
-  occasionalDaysForSubsidyHolders: 4,
   // A 40 min walk: homes up to about 2.5 km straight line (the walk below is homeKm x 1.3 road at 5 km/h).
   exclusionZone: { maxWalkMin: 40 },
   carpool: { ...defaultConfig().carpool, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, crewMin: 2, crewMax: 4 },
@@ -153,7 +152,7 @@ export const OFFERS: Offer[] = [
     price: { unit: 'day', chf: 8 },
     process: 'tieredRound',
     calendar: { period: 'day', runsAt: '15:00' },
-    quota: { perMonth: 8 },
+    quota: { perMonth: 8, byCondition: [{ when: { field: 'holdsPtSubsidy', op: 'isTrue' }, perMonth: 4 }] },
     documents: [],
     declaredFields: [],
     active: true,

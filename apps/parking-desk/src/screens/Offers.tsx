@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind } from '@pareto/parking';
-import { IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer } from '@pareto/parking';
+import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind, QuotaByCondition, RuleField } from '@pareto/parking';
+import { RULE_FIELDS, IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer } from '@pareto/parking';
 import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
 import { href, LANGS, ScreenHead, Show, StickyActions, Tabs, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
 import './parking.css';
 import { RulesBuilder } from '../components/RulesBuilder.js';
 import { useAction, useCompany, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtDate, fmtNum } from '../lib/format.js';
-import { setLocalized } from '../lib/rules.js';
+import { FIELD_META, fieldLabel, opLabel, removeAt, replaceAt, setLocalized } from '../lib/rules.js';
 import { DOC_KINDS } from './Inbox.js';
 import { Groups } from './Onboarding.js';
 
@@ -67,6 +67,55 @@ function GroupsTab() {
     <Show res={res}>
       {(v) => <Show res={company}>{(c) => <Groups key={JSON.stringify(v.exclusivityGroups)} groups={v.exclusivityGroups} offers={v.offers.map((o) => ({ id: o.id, name: l(o.name) }))} langs={c.company.languages} />}</Show>}
     </Show>
+  );
+}
+
+/** Boolean rule fields a quota rule can test (holdings, personal and HR yes/no fields). */
+const QUOTA_FIELDS = (Object.keys(FIELD_META) as RuleField[]).filter((f) => FIELD_META[f].kind === 'bool' && RULE_FIELDS[f] !== 'access');
+
+/**
+ * Cyprien 10 Dec: other monthly quotas for people who match a condition (PT subsidy holders 4 days,
+ * carpool passengers 6 days); the first rule a person matches wins.
+ */
+function QuotaRules({ quota, onChange }: { quota: Offer['quota']; onChange(q: Offer['quota']): void }) {
+  const { t, lang } = useI18n();
+  const rules = quota?.byCondition ?? [];
+  const put = (next: QuotaByCondition[]) => onChange(next.length ? { ...quota, byCondition: next } : dropKey(quota, 'byCondition'));
+  return (
+    <fieldset className="dk-fieldset" style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+      <legend className="pd-k">{t('d.quota.rules')}</legend>
+      {rules.map((r, i) => {
+        const rule = 'field' in r.when ? r.when : null;
+        return (
+          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span className="dk-num-badge">{i + 1}</span>
+            <select className="pd-select" aria-label={t('d.quota.who')} value={rule?.field ?? ''} onChange={(e) => put(replaceAt(rules, i, { ...r, when: { field: e.target.value as RuleField, op: rule?.op === 'isFalse' ? 'isFalse' : 'isTrue' } }))}>
+              {rule ? null : <option value="">{t('d.quota.custom')}</option>}
+              {QUOTA_FIELDS.map((f) => (
+                <option key={f} value={f}>
+                  {fieldLabel(f, lang)}
+                </option>
+              ))}
+            </select>
+            <select className="pd-select" aria-label={t('d.quota.who')} disabled={!rule} value={rule?.op === 'isFalse' ? 'isFalse' : 'isTrue'} onChange={(e) => rule && put(replaceAt(rules, i, { ...r, when: { ...rule, op: e.target.value as 'isTrue' | 'isFalse' } }))}>
+              <option value="isTrue">{opLabel('isTrue', lang)}</option>
+              <option value="isFalse">{opLabel('isFalse', lang)}</option>
+            </select>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input className="dk-input dk-num" type="number" min={0} value={r.perMonth} onChange={(e) => put(replaceAt(rules, i, { ...r, perMonth: Number(e.target.value) || 0 }))} />
+              <span className="pd-k">{t('d.quota.daysMonth')}</span>
+            </label>
+            <button type="button" className="pd-btn dk-link" onClick={() => put(removeAt(rules, i))}>
+              {t('d.onb.remove')}
+            </button>
+          </div>
+        );
+      })}
+      <button type="button" className="pd-btn dk-small" style={{ alignSelf: 'flex-start' }} onClick={() => put([...rules, { when: { field: 'holdsPtSubsidy', op: 'isTrue' }, perMonth: quota?.perMonth ?? 4 }])}>
+        {t('d.quota.add')}
+      </button>
+      <span className="pd-k">{t('d.quota.note')}</span>
+    </fieldset>
   );
 }
 
@@ -384,6 +433,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                 <input className="dk-input dk-num" type="number" min={0} value={o.quota?.perYear ?? ''} onChange={(e) => set({ quota: e.target.value ? { ...o.quota, perYear: Number(e.target.value) } : dropKey(o.quota, 'perYear') })} />
               </label>
             </div>
+            {o.type === 'occasional' || o.quota?.byCondition?.length ? <QuotaRules quota={o.quota} onChange={(quota) => set({ quota })} /> : null}
           </section>
 
         </div>

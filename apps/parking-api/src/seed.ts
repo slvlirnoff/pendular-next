@@ -11,12 +11,12 @@
  *
  * Deterministic: the same files give the same state, byte for byte.
  */
-import type { RuleSubject } from '@pareto/parking';
+import type { Condition, RuleSubject } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type { AddressChangeRequest, Booking, CarpoolCrew, Employee, Grant, Offer, IsoDate, ParkingRequest, Release, Round, RoundResult, TierResult } from '@pareto/parking/types';
 import { COLLECTIONS, type Snapshot } from './state.js';
 import { L, addDays, at, clone, days, isWorkingDay, nextWorkingDay, previousWorkingDay, rng, setTimeZone } from './util.js';
-import { companyConfigOf, offerOfType, offersWithConfig, settleAll, workCalendar } from '@pareto/parking';
+import { companyConfigOf, offerOfType, personQuotaOf, offersWithConfig, settleAll, workCalendar } from '@pareto/parking';
 import { evaluate, placementSentence, rankInTier } from '@pareto/parking';
 import { withSampleFile } from '@pareto/parking/proofs';
 import { affectedOf } from '@pareto/parking/contract';
@@ -229,7 +229,11 @@ export function buildSeed(fx: Fixtures): Snapshot {
 
   // --- daily history: releases, occasional bookings, visitors ---------------------------------------
   const ptHolders = new Set(grants.filter((g) => g.kind === 'subsidy' && g.offerId === PT).map((g) => g.employeeId));
-  const quotaOf = (emp: string) => (ptHolders.has(emp) ? config.occasionalDaysForSubsidyHolders : (offerOfType(c.offers, 'occasional')?.quota?.perMonth ?? 8));
+  const passengers = new Set(grants.filter((g) => g.crewRole === 'passenger').map((g) => g.employeeId));
+  const occOffer = offerOfType(c.offers, 'occasional');
+  // The occasional offer's quota rules by condition; the seed knows only these two holdings.
+  const holdsField = (emp: string, cond: Condition) => 'field' in cond && cond.op === 'isTrue' && ((cond.field === 'holdsPtSubsidy' && ptHolders.has(emp)) || (cond.field === 'isCarpoolPassenger' && passengers.has(emp)));
+  const quotaOf = (emp: string) => (occOffer ? personQuotaOf(occOffer, config, (cond) => holdsField(emp, cond)) : null) ?? 8;
   const used = new Map<string, number>();
   const sites: { carParkId: string; siteId: string }[] = [
     { carParkId: 'lhq-garage', siteId: 'lausanne-hq' },

@@ -214,6 +214,7 @@ export function valueOf(field: RuleField, p: Person, o: InsightsOptions, zone?: 
     case 'holdsPermit': return p.holdsPermit;
     case 'holdsPtSubsidy': return p.allocated === 'ptSubsidy';
     case 'holdsBudget': return p.allocated === 'budget';
+    case 'isCarpoolPassenger': return p.grants.some((g) => g.crewRole === 'passenger');
   }
 }
 

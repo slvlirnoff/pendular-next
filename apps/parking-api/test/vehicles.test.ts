@@ -64,7 +64,7 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       // A car park of the other site is refused.
       expect((await call('POST', '/api/me/requests', EV_OWNER, { offerId: 'yearly-permit-lhq', carParkId: 'renens-lot', plate: 'VD 196 481', acknowledgedGivesUp: true })).status).not.toBe(200);
       // Ines drives a plain car: no EV wish kept.
-      const i = await call<ParkingRequest>('POST', '/api/me/requests', INES, { offerId: 'monthly-permit', carParkId: 'lhq-garage', plate: 'VD 482 117', acknowledgedGivesUp: true, wishes: { ev: true } });
+      const i = await call<ParkingRequest>('POST', '/api/me/requests', INES, { offerId: 'temporary-medical', carParkId: 'lhq-garage', plate: 'VD 482 117', acknowledgedGivesUp: true, wishes: { ev: true } });
       expect(i.status).toBe(200);
       expect(i.body.wishes).toBeUndefined();
     });

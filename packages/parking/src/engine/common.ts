@@ -23,7 +23,7 @@ import { addDays, addYears, at, dateOf, lastOfMonth, monthOf } from './dates.js'
 import { tzOffset, workCalendar } from '../calendar.js';
 import type { CompanyConfig } from '../types.js';
 import type { DailyTimes } from '../policies.js';
-import { exclusivityConflicts } from './rules.js';
+import { exclusivityConflicts, passes } from './rules.js';
 import { companySlots, releaseRulesOf, slotFields, slotFor, spanOf, weightOf, type SlotRef } from './slots.js';
 
 
@@ -212,16 +212,11 @@ export function releaseFits(rel: Release, x: SlotRef, config: CompanyConfig | un
   return ra <= ba && bb <= rb;
 }
 
-/** Monthly occasional quota for a person: the offer's, lower for PT subsidy or budget holders. */
+/** Monthly occasional quota for a person: the first quota rule they match (PT subsidy holders, carpool passengers...), else the offer's. */
 export function quotaFor(offer: Offer, ctx: ProcessContext, employeeId: string): number | undefined {
   if (offer.type !== 'occasional') return undefined;
-  const s = ctx.subject(employeeId);
-  const holder = s.holdings
-    ? !!(s.holdings.holdsPtSubsidy || s.holdings.holdsBudget)
-    : s.grants.some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && ctx.offers.find((o) => o.id === g.offerId)?.type === 'ptSubsidy'));
-  const base = offer.quota?.perMonth;
-  if (!holder) return base;
-  return Math.min(base ?? Number.POSITIVE_INFINITY, ctx.config.occasionalDaysForSubsidyHolders);
+  const hit = offer.quota?.byCondition?.find((x) => passes(x.when, ctx.subject(employeeId)));
+  return hit ? hit.perMonth : offer.quota?.perMonth;
 }
 
 /**

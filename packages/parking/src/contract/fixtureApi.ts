@@ -113,7 +113,7 @@ import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges
 import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
-import { appealOf, companyConfigOf, modulesOf, offerOfType, offersWithConfig, poolPurposeOf, quotaRuleOf } from '../config.js';
+import { appealOf, companyConfigOf, modulesOf, offerOfType, offersWithConfig, personQuotaOf, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
@@ -545,6 +545,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       case 'holdsPermit': return holdsPermit(e.id);
       case 'holdsPtSubsidy': return activeGrants(e.id).some((g) => g.offerId === idOf('ptSubsidy'));
       case 'holdsBudget': return activeGrants(e.id).some((g) => g.kind === 'budget');
+      case 'isCarpoolPassenger': return activeGrants(e.id).some((g) => g.crewRole === 'passenger');
     }
   };
   const eligible = (o: Offer, e: Employee) => offerAtSite(o, e.siteId, company.carParks) && roughEval(o.eligibility, fieldValue(e));
@@ -788,8 +789,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const quotaLimit = (empId: string, o: Offer, month: string) => {
     const rule = quotaRuleOf(o, companyConfigOf(company.company));
     const increase = increaseFor(state.requests, empId, rule.countKey, month);
-    const perMonth = withIncrease(rule.perMonth, increase);
-    return { rule, perMonth, ...(increase && perMonth !== rule.perMonth ? { increase } : {}) };
+    // As the API: the offer's quota rules by condition (PT subsidy holders, carpool passengers) first.
+    const emp = empById.get(empId);
+    const base = emp ? personQuotaOf(o, companyConfigOf(company.company), (c) => roughEval(c, fieldValue(emp))) : rule.perMonth;
+    const perMonth = withIncrease(base, increase);
+    return { rule, perMonth, ...(increase && perMonth !== base ? { increase } : {}) };
   };
   /** M5 (P4): tiles, waiting on employees, due this week, follow-ups, threads; last contact on each row. */
   const inboxAdditions = (items: InboxItem[]) => {
@@ -3101,7 +3105,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         oneOfWith,
         alreadyAsked,
         free,
-        ...(rule ? { quota: { month, perMonth: rule.perMonth ?? null, used: quotaUsed(e.id, month), overQuota: rule.overQuota } } : {}),
+        ...(rule ? { quota: { month, perMonth: quotaLimit(e.id, o, month).perMonth ?? null, used: quotaUsed(e.id, month), overQuota: rule.overQuota } } : {}),
         from,
       });
     };

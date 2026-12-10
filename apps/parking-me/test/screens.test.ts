@@ -15,6 +15,8 @@ const get = async <T>(url: string, user: string) => (await api.handle({ method: 
 // As the API serves them: values the configuration owns filled in (C1).
 const offers = offersWithConfig(fx.company.offers, companyConfigOf(fx.company.company)) as Offer[];
 const offer = (id: string) => offers.find((o) => o.id === id)!;
+/** A monthly permit opening on the 15th (the demo has none since 10 Dec; the type stays). */
+const monthly = { ...offer('temporary-medical'), id: 'monthly-permit', process: 'firstCome' as const, calendar: { period: 'month' as const, opensDayOfMonth: 15 } };
 
 describe('E2 my commute', () => {
   it("lists Pareto's options with the one in use and the verdict", async () => {
@@ -97,7 +99,7 @@ describe('E3 offers and request form', () => {
     expect(defaultPeriod(offer('yearly-permit-lhq'), '2026-12-09')).toEqual({ from: '2027-01-01', to: '2027-12-31' });
     expect(defaultPeriod(offer('pt-subsidy'), '2026-12-09')).toEqual({ from: '2027-01-01', to: '2027-12-31' });
     expect(defaultPeriod(offer('pt-subsidy'), '2026-05-20')).toEqual({ from: '2026-06-01', to: '2026-12-31' });
-    expect(defaultPeriod(offer('monthly-permit'), '2026-12-09')).toEqual({ from: '2027-01-01', to: '2027-01-31' });
+    expect(defaultPeriod(monthly, '2026-12-09')).toEqual({ from: '2027-01-01', to: '2027-01-31' });
     expect(defaultPeriod(offer('occasional'), '2026-12-09')).toBeUndefined();
     expect(askWhere(offer('occasional'))).toBe('book');
     expect(askWhere(offer('release'))).toBe('release');

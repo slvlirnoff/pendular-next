@@ -4,7 +4,7 @@
  * No HTTP here and no Node API.
  */
 import type { DataJobs } from './dataJobs.js';
-import { companyConfigOf, dailyOfferOf, dailyPolicyOf, dailyTimesOf, type DailyTimes, dueVersion, withHolderPrice, offerAt, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
+import { companyConfigOf, dailyOfferOf, dailyPolicyOf, dailyTimesOf, type DailyTimes, dueVersion, withHolderPrice, offerAt, personQuotaOf, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type {
   Booking,
@@ -726,10 +726,8 @@ export class Service {
     const config = companyConfigOf(this.db.meta.company);
     // X0: a configured quota group wins over the offer's own quota (quotaRuleOf).
     const rule = offer ? quotaRuleOf(offer, config) : undefined;
-    const typeOf = new Map(offers.map((o) => [o.id, o.type]));
-    const holdsSubsidy = this.activeGrants(emp).some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && typeOf.get(g.offerId) === 'ptSubsidy'));
-    const own = rule?.perMonth ?? null;
-    const base = holdsSubsidy && offer?.type === 'occasional' ? config.occasionalDaysForSubsidyHolders : own;
+    // Cyprien 10 Dec: the offer's quota rules by condition (PT subsidy holders, carpool passengers...) come first.
+    const base = offer ? personQuotaOf(offer, config, (c) => engine.evaluate(c, this.subject(emp)).pass) : null;
     // P4: a granted quota increase running this month raises it.
     const increase = rule ? increaseFor(this.db.all('requests'), emp, rule.countKey, month) : undefined;
     const perMonth = withIncrease(base, increase);

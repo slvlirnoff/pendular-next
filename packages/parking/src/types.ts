@@ -488,7 +488,8 @@ export type CorporateField =
 export type PersonalField = 'reducedMobility' | 'dependants' | 'carpoolConfirmed' | 'businessCarUse' | 'hasPlate' | 'drivingLicence';
 
 /** What the employee holds today, so a rule can say "holds a permit". */
-export type HoldingField = 'holdsPermit' | 'holdsPtSubsidy' | 'holdsBudget';
+/** `isCarpoolPassenger`: rides in a carpool crew (passenger grant, no space of their own). */
+export type HoldingField = 'holdsPermit' | 'holdsPtSubsidy' | 'holdsBudget' | 'isCarpoolPassenger';
 
 export type RuleField = AccessField | CorporateField | PersonalField | HoldingField;
 
@@ -524,6 +525,7 @@ export const RULE_FIELDS: Record<RuleField, RuleFamily | 'holding'> = {
   holdsPermit: 'holding',
   holdsPtSubsidy: 'holding',
   holdsBudget: 'holding',
+  isCarpoolPassenger: 'holding',
 };
 
 export type RuleOp = 'lt' | 'lte' | 'gt' | 'gte' | 'eq' | 'neq' | 'in' | 'notIn' | 'between' | 'isTrue' | 'isFalse';
@@ -700,6 +702,18 @@ export interface OfferQuota {
   perYear?: number;
   groupId?: QuotaGroupId;
   overQuota?: 'strict' | 'deskApproval';
+  /**
+   * Company configuration review (Cyprien 10 Dec): other monthly quotas for people who match a
+   * condition, e.g. PT subsidy holders 4 days, carpool passengers 6 days. The first rule the person
+   * matches wins; nobody matched = `perMonth` (or the group's). Read it with `personQuotaOf()`.
+   */
+  byCondition?: QuotaByCondition[];
+}
+
+/** A monthly quota for the people who match `when` (OfferQuota.byCondition). */
+export interface QuotaByCondition {
+  when: Condition;
+  perMonth: number;
 }
 
 /** One quota shared by several offers (X0), e.g. occasional days across all car parks. */
@@ -1528,8 +1542,6 @@ export interface CompanyConfig {
     driverPriceChf?: Chf;
     /** Days a driver left alone keeps the carpool rate. */
     graceDays: number;
-    /** Occasional days a month for passengers. */
-    passengerOccasionalDays: number;
     maxDetourMin: number;
     maxDetourPct: number;
     arrivalWindowMin: number;
@@ -1570,8 +1582,6 @@ export interface CompanyConfig {
    * company's options, not Prism's own defaults). Read it with `siteAccessOf(config)`.
    */
   siteAccess?: SiteAccess;
-  /** Occasional days a month left open to holders of a PT subsidy or a mobility budget. */
-  occasionalDaysForSubsidyHolders: number;
   /** Quotas shared by several offers (Offer.quota.groupId). */
   quotaGroups: QuotaGroup[];
   /** Groups smaller than this are hidden outside the desk. */

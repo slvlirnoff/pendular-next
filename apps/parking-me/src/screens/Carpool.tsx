@@ -34,8 +34,10 @@ function InvitationCard({ inv, carPark }: { inv: CarpoolInvitation; carPark: str
   const { t, l, lang } = useI18n();
   const { busy, error, run } = useAct();
   const state = invitationState(inv);
-  const cfg = useRoute('GET /api/company/config', {});
-  const perks = cfg.state === 'ok' ? cfg.data.config.carpool : null;
+  // Occasional days a passenger keeps: the occasional offer's quota rule for carpool passengers (Cyprien 10 Dec).
+  const offers = useRoute('GET /api/me/offers', {});
+  const occ = offers.state === 'ok' ? offers.data.find((o) => o.offer.type === 'occasional')?.offer : undefined;
+  const passengerDays = occ?.quota?.byCondition?.find((x) => 'field' in x.when && x.when.field === 'isCarpoolPassenger' && x.when.op === 'isTrue')?.perMonth;
   const from = inv.period ? fmtDay(inv.period.from, lang, LONG) : '';
   const to = inv.period ? fmtDay(inv.period.to, lang, LONG) : '';
   const answer = (route: 'POST /api/me/requests/:id/confirm-carpool' | 'POST /api/me/requests/:id/decline-carpool') => void run((c) => c.call(route, { params: { id: inv.requestId } }));
@@ -52,7 +54,7 @@ function InvitationCard({ inv, carPark }: { inv: CarpoolInvitation; carPark: str
           {/* K2: the driver holds the permit; a passenger pays nothing and gets more occasional days and rides home. */}
           <li>{t('m.cp.oneSpace')}</li>
           <li>{t('m.crew.perk.free')}</li>
-          {perks ? <li>{t('m.crew.perk.days', { n: perks.passengerOccasionalDays })}</li> : null}
+          {passengerDays !== undefined ? <li>{t('m.crew.perk.days', { n: passengerDays })}</li> : null}
           {state === 'granted' ? null : inv.givesUp.length ? (
             inv.givesUp.map((g) => <li key={g.grantId}>{t('m.cp.givesUp', { offer: l(g.offerName), date: fmtDay(g.endsOn, lang, LONG) })}</li>)
           ) : (

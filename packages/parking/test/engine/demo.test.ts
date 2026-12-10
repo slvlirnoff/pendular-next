@@ -57,7 +57,7 @@ group('Demo SA, yearly round 2027', () => {
 
   it('tells the personas their story', () => {
     expect(finals.get(P.badPt)).toMatchObject({ tierId: 't4-no-pt', granted: true });
-    expect(finals.get(P.badPt)!.sentence.en).toMatch(/^Granted: your PT trip takes \d+ min vs \d+ by car \(ratio \d\.\d\)\. Tier 4, rank \d+\.$/);
+    expect(finals.get(P.badPt)!.sentence.en).toMatch(/^Granted: your PT trip takes \d+ min vs \d+ by car \(ratio \d\.\d\)\. Tier 3, rank \d+\.$/);
     expect(finals.get(P.earlyShift)).toMatchObject({ tierId: 't2-shift', granted: true });
     // Sofia and Léo ask for a carpool space instead of permits (one of the group): not in the round.
     expect(finals.has(P.carpool)).toBe(false);
@@ -65,7 +65,7 @@ group('Demo SA, yearly round 2027', () => {
     expect(f.seed.requests.some((r) => r.employeeId === P.carpool && r.offerId === 'carpool' && r.inbox.includes('carpoolPartner'))).toBe(true);
     // Léa has a good PT alternative: open tier, below the cut-off (she then takes the PT subsidy).
     expect(finals.get(P.couldSwitch)).toMatchObject({ tierId: null, granted: false, fellFrom: ['t6-open'] });
-    expect(finals.get(P.couldSwitch)!.sentence.en).toMatch(/^You are in tier 6, rank \d+, the cut-off was rank \d+\./);
+    expect(finals.get(P.couldSwitch)!.sentence.en).toMatch(/^You are in tier 5, rank \d+, the cut-off was rank \d+\./);
     // Marco's disability card is not checked yet: open tier, flagged for the desk.
     expect(finals.get(P.reducedMobility)!.note).toContain(NOTE.onceChecked);
   });
@@ -79,7 +79,7 @@ group('Demo SA, yearly round 2027', () => {
     expect(open.cutOffRank).toBe(open.granted);
     expect(open.granted).toBeGreaterThan(open.candidates / 3);
     expect(open.granted).toBeLessThan(open.candidates);
-    expect(open.placements[open.cutOffRank!]!.sentence.en).toMatch(new RegExp(`^You are in tier 6, rank ${open.cutOffRank! + 1}, the cut-off was rank ${open.cutOffRank}, score [\\d.]+\\.$`));
+    expect(open.placements[open.cutOffRank!]!.sentence.en).toMatch(new RegExp(`^You are in tier 5, rank ${open.cutOffRank! + 1}, the cut-off was rank ${open.cutOffRank}, score [\\d.]+\\.$`));
     // The open tier ranks by score: the better your alternatives, the lower you sit.
     const scores = open.placements.map((p) => p.score!.total);
     expect([...scores].sort((x, y) => y - x)).toEqual(scores);

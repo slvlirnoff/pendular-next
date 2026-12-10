@@ -6,6 +6,12 @@ import type { Dicts } from '@pareto/parking-ui';
  */
 export const POLICIES: Dicts = {
   fr: {
+    'd.quota.rules': 'Autres quotas selon la personne',
+    'd.quota.who': 'Condition',
+    'd.quota.custom': 'Condition composée',
+    'd.quota.daysMonth': 'jours par mois',
+    'd.quota.add': 'Ajouter un quota',
+    'd.quota.note': 'La première ligne qui s’applique à la personne compte ; sinon le quota de l’offre.',
     'd.nav.onboarding': 'Configuration de l’entreprise',
     'd.onb.title': 'Configuration de l’entreprise',
     'd.nav.setup': 'Sites et parkings',
@@ -62,6 +68,12 @@ export const POLICIES: Dicts = {
     'd.pol.auto': 'Les tours annuels se créent seuls : chaque site avec une offre annuelle active et sa politique de paliers a son prochain tour.',
   },
   en: {
+    'd.quota.rules': 'Other quotas by person',
+    'd.quota.who': 'Condition',
+    'd.quota.custom': 'Combined condition',
+    'd.quota.daysMonth': 'days a month',
+    'd.quota.add': 'Add a quota',
+    'd.quota.note': 'The first line that applies to the person counts; else the offer’s quota.',
     'd.nav.onboarding': 'Company configuration',
     'd.onb.title': 'Company configuration',
     'd.nav.setup': 'Sites and car parks',
@@ -118,6 +130,12 @@ export const POLICIES: Dicts = {
     'd.pol.auto': 'Yearly rounds are made on their own: each site with an active yearly offer and its tier policy has its next round.',
   },
   de: {
+    'd.quota.rules': 'Weitere Kontingente je nach Person',
+    'd.quota.who': 'Bedingung',
+    'd.quota.custom': 'Zusammengesetzte Bedingung',
+    'd.quota.daysMonth': 'Tage pro Monat',
+    'd.quota.add': 'Kontingent hinzufügen',
+    'd.quota.note': 'Es zählt die erste Zeile, die auf die Person zutrifft; sonst das Kontingent des Angebots.',
     'd.nav.onboarding': 'Unternehmenskonfiguration',
     'd.onb.title': 'Unternehmenskonfiguration',
     'd.nav.setup': 'Standorte und Parkplätze',
@@ -174,6 +192,12 @@ export const POLICIES: Dicts = {
     'd.pol.auto': 'Jahresrunden entstehen von selbst: Jeder Standort mit einem aktiven Jahresangebot und seiner Stufenregel hat seine nächste Runde.',
   },
   it: {
+    'd.quota.rules': 'Altre quote secondo la persona',
+    'd.quota.who': 'Condizione',
+    'd.quota.custom': 'Condizione composta',
+    'd.quota.daysMonth': 'giorni al mese',
+    'd.quota.add': 'Aggiungi una quota',
+    'd.quota.note': 'Conta la prima riga che vale per la persona; altrimenti la quota dell’offerta.',
     'd.nav.onboarding': 'Configurazione dell’azienda',
     'd.onb.title': 'Configurazione dell’azienda',
     'd.nav.setup': 'Sedi e parcheggi',

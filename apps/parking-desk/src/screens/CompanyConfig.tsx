@@ -16,7 +16,7 @@ export const CONFIG_GROUPS: { id: string; keys: (keyof CompanyConfig)[] }[] = [
   { id: 'calendar', keys: ['timezone', 'workdays', 'holidayCalendar', 'deskReviewWorkingDays'] },
   { id: 'slots', keys: ['slotTypes', 'release', 'shiftSlotsOpenToAll'] },
   { id: 'eligibility', keys: ['exclusionZone', 'trustedDeclarations', 'shiftArrivalBufferMin', 'badPt'] },
-  { id: 'money', keys: ['releaseCredit', 'visitor', 'occasionalDaysForSubsidyHolders', 'quotaGroups'] },
+  { id: 'money', keys: ['releaseCredit', 'visitor', 'quotaGroups'] },
   { id: 'carpool', keys: ['carpool'] },
   { id: 'hr', keys: ['hrFields', 'reducedMobility'] },
 ];

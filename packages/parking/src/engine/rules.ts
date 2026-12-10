@@ -104,6 +104,7 @@ export function subjectFor(args: {
       holdsPermit: holds('yearlyPermit', 'monthlyPermit', 'carpool'),
       holdsPtSubsidy: holds('ptSubsidy'),
       holdsBudget: holds('mobilityBudget'),
+      isCarpoolPassenger: grants.some((g) => g.crewRole === 'passenger'),
     };
   }
   return subject;
@@ -216,6 +217,7 @@ function rawValue(field: RuleField, s: RuleSubject): FieldValue {
     case 'holdsPermit':
     case 'holdsPtSubsidy':
     case 'holdsBudget':
+    case 'isCarpoolPassenger':
       return holding(field, s);
   }
 }
@@ -225,6 +227,7 @@ function holding(field: HoldingField, s: RuleSubject): boolean {
   if (h !== undefined) return h;
   if (field === 'holdsPermit') return s.grants.some((g) => (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger');
   if (field === 'holdsBudget') return s.grants.some((g) => g.kind === 'budget');
+  if (field === 'isCarpoolPassenger') return s.grants.some((g) => g.crewRole === 'passenger');
   // Without offer types (subjectFor fills `holdings` when it has the offers): a subsidy grant whose
   // offer id names PT. Callers pass `offers`; this is only the last resort.
   return s.grants.some((g) => g.kind === 'subsidy' && /^pt[-_]|[-_]pt$|^pt$/i.test(g.offerId));
@@ -458,6 +461,7 @@ const FIELD: Record<RuleField, { name: Full; unit: Unit; digits?: number }> = {
   holdsPermit: { name: L('abonnement de parking', 'parking permit', 'Parkbewilligung', 'abbonamento di parcheggio'), unit: '' },
   holdsPtSubsidy: { name: L('subvention TP', 'PT subsidy', 'ÖV-Beitrag', 'sussidio TP'), unit: '' },
   holdsBudget: { name: L('budget mobilité', 'mobility budget', 'Mobilitätsbudget', 'budget mobilità'), unit: '' },
+  isCarpoolPassenger: { name: L('passager de covoiturage', 'carpool passenger', 'Mitfahrer/in einer Fahrgemeinschaft', 'passeggero di car pooling'), unit: '' },
 };
 
 /** The display name of a field ("PT/car ratio"). */
