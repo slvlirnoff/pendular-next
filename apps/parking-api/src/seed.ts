@@ -306,6 +306,8 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.crews = s.crews ?? [];
   // P7: months HR closed (their lines are frozen by the service, which has the ledger).
   coll.payrollMonths = s.payrollMonths ?? [];
+  // P2: calls and e-mails the desk logged; their files open a sample PDF like seeded proofs.
+  coll.contacts = (s.contacts ?? []).map((x) => (x.files ? { ...x, files: x.files.map((p) => withSampleFile(p, sampleFileUrl)) } : x));
   coll.closures = s.closures ?? [];
   // P5: persona news and the e-mails they made (synth.ts).
   coll.notifications = s.notifications ?? [];
@@ -324,7 +326,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
  */
 export function seedFileOf(fx: Fixtures): Fixtures['seed'] {
   const c = buildSeed(fx).collections;
-  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey, addressChanges: c.addressChanges, ...(c.crews.length ? { crews: c.crews } : {}), ...(c.closures.length ? { closures: c.closures } : {}), ...(c.payrollMonths.length ? { payrollMonths: c.payrollMonths.map(({ lines: _l, frozen: _f, ...m }) => m) } : {}) } as Fixtures['seed'];
+  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey, addressChanges: c.addressChanges, ...(c.crews.length ? { crews: c.crews } : {}), ...(c.closures.length ? { closures: c.closures } : {}), ...(c.contacts.length ? { contacts: c.contacts } : {}), ...(c.payrollMonths.length ? { payrollMonths: c.payrollMonths.map(({ lines: _l, frozen: _f, ...m }) => m) } : {}) } as Fixtures['seed'];
 }
 
 /**

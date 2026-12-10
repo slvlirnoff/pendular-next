@@ -84,3 +84,24 @@ textarea:disabled, input:disabled, select:disabled { background: var(--bg-alt); 
 .dk-msg-form { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border, #e3e6ea); padding-top: 10px; }
 .dk-msg-offer { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .dk-msg-offer label { display: flex; flex-direction: column; gap: 4px; }
+/* P2: the "Log a call or e-mail" dialog (M3). */
+.dk-modal-back { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; z-index: 50; }
+.dk-modal { width: min(720px, 100%); display: flex; flex-direction: column; gap: 14px; box-shadow: 0 12px 40px rgba(15, 23, 42, 0.25); }
+
+/* P1: search box in the header (M1) and the person page (M2). */
+.dk-topbar { display: flex; align-items: center; gap: 12px; margin: -12px 0 -4px; }
+.dk-search { position: relative; flex: 0 1 520px; }
+.dk-search-input { width: 100%; }
+.dk-search-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; max-height: 70vh; overflow: auto; padding: 6px; box-shadow: 0 8px 28px rgb(0 0 0 / 0.14); }
+.dk-search-group { padding: 8px 8px 2px; text-transform: uppercase; letter-spacing: 0.04em; font-size: 10px; }
+.dk-search-row { display: block; padding: 6px 8px; border-radius: var(--r-md); color: var(--text); text-decoration: none; font-size: 13px; }
+.dk-search-row[aria-selected='true'], .dk-search-row:hover { background: var(--accent-tint); }
+.dk-person-answer { background: var(--accent-tint); border-radius: var(--r-md); padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+.dk-person-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dk-person-list > li { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.dk-person-list > li:last-child { border-bottom: 0; }
+.dk-menu { position: relative; }
+.dk-menu-pop { position: absolute; z-index: 20; left: 0; top: calc(100% + 4px); min-width: 240px; display: flex; flex-direction: column; padding: 6px; box-shadow: 0 8px 28px rgb(0 0 0 / 0.14); }
+.dk-menu-pop button { text-align: left; border: 0; background: none; font: inherit; font-size: 13px; padding: 6px 8px; border-radius: var(--r-md); cursor: pointer; color: var(--text); }
+.dk-menu-pop button:disabled { color: var(--text-muted); cursor: default; }
+.dk-menu-pop button:not(:disabled):hover { background: var(--accent-tint); }

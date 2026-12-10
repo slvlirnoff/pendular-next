@@ -18,7 +18,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const ines = fx.employees.personas.badPt;
   const [, path] = key.split(' ') as [string, string];
   const fill = path
-    .replace(':id', key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
+    .replace(':id', key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
     .replace(':employeeId', ines)
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq')
@@ -31,6 +31,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'GET /api/me/calendar': '?month=2026-12',
     'GET /api/exports/payroll.csv': '?month=2026-12',
     'POST /api/insights/finders/:id/save': '?siteId=lausanne-hq',
+    'GET /api/desk/people/:id/check': '?offerId=temporary-medical&from=2026-12-14&to=2027-01-22&feature=accessible',
   };
   const closure = { carParkId: 'renens-lot', spaces: 12, from: '2026-12-14', to: '2026-12-18', reason: { fr: 'Réfection', en: 'Resurfacing' } };
   const bodies: Partial<Record<RouteKey, unknown>> = {
@@ -77,6 +78,12 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'PUT /api/me/carpool/profile': { optedIn: false },
     'POST /api/me/carpool/crew/invite': { email: 'nina.graf@demo-sa.ch' },
     'POST /api/me/carpool/crew/leave': { passengerDisplayName: 'Maxime B.' },
+    // P2: the desk logs a call and acts for Ines.
+    'POST /api/desk/contacts': { employeeId: ines, channel: 'phone', summary: 'Asked about her plate change.' },
+    'PUT /api/desk/contacts/:id': { followUpOn: '2026-12-11' },
+    'POST /api/desk/people/:id/requests': { offerId: 'temporary-medical', period: { from: '2026-12-14', to: '2027-01-22' } },
+    'POST /api/desk/people/:id/bookings': { carParkId: 'lhq-garage', dates: ['2026-12-16'], visitor: 'Dr Weber' },
+    'POST /api/desk/people/:id/releases': { dates: ['2026-12-21'] },
     // P6: the seeded draft closure (Renens lot, 14 to 18 Dec), applied on PUT.
     'POST /api/closures/impact': closure,
     'POST /api/closures': { ...closure, from: '2027-01-11', to: '2027-01-15' },

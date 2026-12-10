@@ -12,9 +12,12 @@ import { Employees } from './screens/Employees.js';
 import { Crews } from './screens/Crews.js';
 import { CompanyConfigScreen } from './screens/CompanyConfig.js';
 import { Onboarding } from './screens/Onboarding.js';
+import { Person } from './screens/Person.js';
+import { SearchBox } from './components/SearchBox.js';
 import { companyConfigOf, hiddenRuleFields } from '@pareto/parking';
 import { HiddenRuleFields } from './components/RulesBuilder.js';
 import { REPORT_SCREENS } from './reports/index.js';
+import { LogContactButton } from './components/LogContact.js';
 
 /** The left menu, A1 to A10 (spec order of the mockups). W4 owns this shell; W5 adds its routes in reports/. */
 const MENU: { path: string; key: string }[] = [
@@ -43,6 +46,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   crews: () => <Crews />,
   company: () => <CompanyConfigScreen />,
   onboarding: ({ rest }) => <Onboarding step={rest[0]} />,
+  people: ({ rest }) => <Person id={rest[0] ?? ''} />,
   ...REPORT_SCREENS,
 };
 
@@ -152,7 +156,7 @@ export function App() {
   const { t } = useI18n();
   const { mock } = useApi();
   const screen = SCREENS[first] ?? SCREENS.inbox!;
-  const active = first === 'requests' ? 'inbox' : first;
+  const active = first === 'requests' ? 'inbox' : first === 'people' ? 'employees' : first;
   const meBase = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
   const meUrl = (as?: string) => {
     const q = new URLSearchParams();
@@ -192,6 +196,10 @@ export function App() {
       </nav>
       <HiddenFields>
         <main className="desk-main">
+          <div className="dk-topbar">
+            <SearchBox />
+            <LogContactButton />
+          </div>
           <MockBanner />
           <ReadOnlyBanner />
           {screen({ rest })}
