@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { grantText, type Grant, type GrantActionKind } from '@pareto/parking';
 import type { GrantActionBody, GrantActionResult } from '@pareto/parking/contract';
 import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
-import { useAction, useCompany, useReadOnly, useRoWhy } from '../lib/data.js';
+import { useAction, useCompany, useIsHr, useReadOnly, useRoWhy } from '../lib/data.js';
 import { DocSelect } from '../screens/Inbox.js';
 import type { DocumentKind } from '@pareto/parking';
 import { fmtDate } from '../lib/format.js';
@@ -61,7 +61,10 @@ function GrantCard({ g, actions, offerName, firstName }: { g: Grant; actions: Gr
         {g.reviewOn ? <span>{t('d.p3.reviewOn', { date: fmtDate(g.reviewOn, lang, 0) })}</span> : null}
         {g.condition ? <span>{g.condition.metAt ? t('d.p3.conditionMet', { doc: t(`d.doc.${g.condition.document}`) }) : t('d.p3.conditionOpen', { doc: g.condition.text || t(`d.doc.${g.condition.document}`), date: fmtDate(g.condition.by, lang, 0) })}</span> : null}
         {(g.suspensions ?? []).map((s) => (
-          <span key={s.from}>{t('d.p3.suspended', { from: fmtDate(s.from, lang, 0), to: fmtDate(s.to, lang, 0), reason: s.reason })}</span>
+          <span key={s.from}>
+            {t('d.p3.suspended', { from: fmtDate(s.from, lang, 0), to: fmtDate(s.to, lang, 0), reason: s.reason })}
+            {s.carriesTo ? ` ${t('d.b5.carries', { date: fmtDate(s.carriesTo, lang, 0) })}` : ''}
+          </span>
         ))}
       </span>
       {g.changes?.length ? (
@@ -92,8 +95,11 @@ function GrantCard({ g, actions, offerName, firstName }: { g: Grant; actions: Gr
 export function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action: GrantActionKind; today: string; firstName: string; onDone(): void }) {
   const { t, l } = useI18n();
   const company = useCompany();
-  const readOnly = useReadOnly();
-  const roWhy = useRoWhy();
+  // B5 (Q2): HR sets long leaves (suspend, resume); the other actions stay with the mobility manager.
+  const hrLeave = useIsHr() && (action === 'suspend' || action === 'resume');
+  const readOnly = useReadOnly() && !hrLeave;
+  const roWhyAll = useRoWhy();
+  const roWhy = readOnly ? roWhyAll : undefined;
   const { run, busy, error } = useAction();
   const end = g.endedOn ?? g.to;
   const nextDay = today < g.from ? g.from : today;

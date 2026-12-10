@@ -10,15 +10,27 @@ export function ReadOnlyBanner() {
   const { t } = useI18n();
   const me = useRoute('GET /api/me', {});
   const [area = 'inbox'] = useHashPath();
-  if (me.state !== 'ok' || me.data.kind !== 'desk' || !me.data.user.readOnly) return null;
+  if (me.state !== 'ok' || me.data.kind !== 'desk') return null;
   const u = me.data.user;
+  // B5 (Q2): HR writes staff records; its banner says what it changes, on the screens it only reads.
+  const hr = u.role === 'hr';
+  if (!u.readOnly && !hr) return null;
   // P7: HR closes the payroll month: no read-only banner on the one screen its role changes.
   if (ROLE_ACCESS[u.role]?.write.includes(area as DeskArea)) return null;
   // Dashboard: HR's rows are trips and claims, which it decides.
   if (area === 'inbox' && ROLE_ACCESS[u.role]?.write.some((a) => a === 'travel' || a === 'fleet')) return null;
+  // The person page: HR acts there (last day, long leave, asks on someone's behalf); the banner says what stays with the mobility manager.
   return (
     <div className="pd-banner dk-readonly" role="note" data-testid="read-only-banner">
-      <b>{t('d.ro.title')}</b> {t('d.ro.body', { name: u.name, role: t(`d.role.${u.role}`) })}
+      {hr ? (
+        <>
+          <b>{t('d.b5.hr.title')}</b> {t('d.b5.hr.body', { name: u.name })}
+        </>
+      ) : (
+        <>
+          <b>{t('d.ro.title')}</b> {t('d.ro.body', { name: u.name, role: t(`d.role.${u.role}`) })}
+        </>
+      )}
     </div>
   );
 }

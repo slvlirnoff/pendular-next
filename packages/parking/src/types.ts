@@ -143,6 +143,11 @@ export interface Site {
   /** The arrival window commutes are computed for (Prism and Pareto). */
   arrivalWindow: TimeWindow;
   shifts: Shift[];
+  /**
+   * B5 (QW6): who to call when the barrier or a badge does not work (reception or the barrier
+   * desk), and when they answer. Shown in the employee app (Today, Messages, a report).
+   */
+  helpLine?: { phone: string; hours?: string };
 }
 
 export type CarParkKind = 'owned' | 'rented' | 'external';
@@ -1312,6 +1317,11 @@ export interface Booking {
   madeBy?: MadeByDesk;
   /** Grant model: the days or visitor grant this granted day belongs to. */
   grantId?: GrantId;
+  /**
+   * B5 (QW1): the space given to someone whose own space was taken or whose area was full: no
+   * charge (the incident it answers).
+   */
+  incidentId?: IncidentId;
 }
 
 /**
@@ -1761,6 +1771,12 @@ export interface GrantSuspension {
   by: string;
   /** The employee's suspension request (P9), when it came from one. */
   requestId?: RequestId;
+  /**
+   * B5 (Y5): the leave runs past the last grant held (maternity leave over New Year before the
+   * next year's permit is granted): its last day. The next grant of the same kind carries the rest
+   * when it is made (`carrySuspensions`).
+   */
+  carriesTo?: IsoDate;
 }
 
 export type GrantActionKind = 'changeVehicle' | 'move' | 'suspend' | 'resume' | 'end' | 'review' | 'conditionMet' | 'terms';
@@ -1957,13 +1973,25 @@ export interface PayrollMonth {
 export interface Incident {
   id: IncidentId;
   at: IsoDateTime;
-  by: DeskUserId;
+  /** The desk user who logged it, or (`reportedBy: 'employee'`) the employee who reported it. */
+  by: DeskUserId | EmployeeId;
   carParkId: CarParkId;
+  /** The plate of the car in the wrong place; empty when an employee reports a full area. */
   plate: string;
   /** Who the plate belongs to, when known; the incident joins their history (M2). */
   employeeId?: EmployeeId;
-  kind: 'blocking' | 'noRight' | 'damage' | 'other';
+  /** B5 (QW1): `full` = an employee found the area full. */
+  kind: 'blocking' | 'noRight' | 'damage' | 'other' | 'full';
   text: string;
+  /** B5 (QW1): reported from the employee app ("Someone is in my space", "Area full"). */
+  reportedBy?: 'employee';
+  /** B5 (QW1): the space the employee found taken. */
+  space?: string;
+  /** B5 (QW1): the day space the employee was given instead. */
+  bookingId?: BookingId;
+  /** B5 (QW1): the desk closed it (dashboard to-do); absent = open. */
+  closedAt?: IsoDateTime;
+  closedBy?: DeskUserId;
 }
 
 /** D0 (P9): what changed in the person's life ("Something changed?", M10). */
