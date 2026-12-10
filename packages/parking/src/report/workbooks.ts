@@ -329,7 +329,7 @@ export function payrollWorkbook(
 }
 
 const share = (pct: number) => Math.round(pct * 10) / 1000;
-const pctOf = (r: Scope3Row) => [share(r.coverage.surveyedPct), share(r.coverage.extrapolatedPct), share(r.coverage.modelledPct)];
+const pctOf = (r: Scope3Row) => [share(r.coverage.surveyedPct), share(r.coverage.benefitPct ?? 0), share(r.coverage.extrapolatedPct), share(r.coverage.modelledPct)];
 
 function scope3Sheet(name: string, rows: Scope3Row[], siteName: (id: string) => string): Sheet {
   return {
@@ -342,6 +342,7 @@ function scope3Sheet(name: string, rows: Scope3Row[], siteName: (id: string) => 
       { header: 't CO2e', type: 'num2' },
       { header: 'g CO2e per pkm', type: 'num2' },
       { header: 'Surveyed', type: 'pct' },
+      { header: 'Benefit held', type: 'pct' },
       { header: 'Extrapolated', type: 'pct' },
       { header: 'Modelled', type: 'pct' },
       { header: 'Factor', type: 'text', width: 34 },
@@ -434,7 +435,7 @@ export function scope3NoteLines(d: ReportData, generatedAt: string): [string, st
     ['Direct only', `${d.co2.totalDirect.toFixed(1)} t CO2e, tank-to-wheel (mobitool "direct" and "direct, non-exhaust"), as the federal Exemplary Energy and Climate group reports.`],
     ['Method', 'Distance-based (GHG Protocol Scope 3 technical guidance, ch. 7): one-way routed km x 2 x days a year by mode x factor per person-km, summed per site and mode.'],
     ['Days', `Survey's typical week x ${d.options.workingWeeksPerYear} working weeks a year; contract % only when no weekdays are known.`],
-    ['Who answered', `${d.totals.surveyed} of ${d.totals.headcount} staff answered the survey; the others take the shares of similar people (same site, PT segment, permit or not): extrapolated.`],
+    ['Who answered', `${d.totals.answered} of ${d.totals.headcount} staff answered the survey. ${d.totals.benefit} take the mode of a benefit they hold (${d.totals.benefitAfterSurvey} of them got it after answering), on every day they are on site. The others take the survey shares of similar people (same site, PT segment, permit or not): extrapolated.`],
     ['Distances', `Routed km of the person's commute record for that mode; straight line x ${d.options.roadFactor} when the record has none; staff without an address take their site's median.`],
     ['Car', 'Factor per vehicle-km: alone = 1 occupant; carpool = the survey\'s occupants, else ' + d.options.carpoolOccupants + '; electric when the survey says so.'],
     ['Public transport', `A mix of ${Object.entries(d.options.ptMix).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' and ')}, as legs are not known per person.`],
@@ -443,6 +444,6 @@ export function scope3NoteLines(d: ReportData, generatedAt: string): [string, st
     ['Life cycle factors', d.factorVersion],
     ['Direct factors', d.directFactorVersion],
     ['GWP', 'IPCC GWP100a, all Kyoto gases as CO2e.'],
-    ['Data quality', `Share of tonnes from surveyed people ${d.co2.bySource.surveyed}%, extrapolated ${d.co2.bySource.extrapolated}%, modelled ${d.co2.bySource.modelled}%.`],
+    ['Data quality', `Share of tonnes from surveyed people ${d.co2.bySource.surveyed}%, benefits held ${d.co2.bySource.benefit}%, extrapolated ${d.co2.bySource.extrapolated}%, modelled ${d.co2.bySource.modelled}%.`],
   ];
 }

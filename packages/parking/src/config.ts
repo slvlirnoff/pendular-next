@@ -6,7 +6,7 @@
  * Pure TS, no I/O.
  */
 import { slotListProblems } from './engine/slots.js';
-import type { AppealOutcome, CarParkId, Site, Company, CompanyConfig, CompanyModule, CompanyModules, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RuleField, SlotType, SpacePool, TravelPolicy } from './types.js';
+import type { AppealOutcome, CarParkId, Site, Company, CompanyConfig, CompanyModule, CompanyModules, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RuleField, SiteAccess, SlotType, SpacePool, TravelPolicy } from './types.js';
 
 /** Slots when a company names none: full day, morning, afternoon. */
 export const DEFAULT_SLOT_TYPES: SlotType[] = [
@@ -59,7 +59,14 @@ export const TOOL_DEFAULTS = {
   reducedMobility: { source: 'declaredProof', dedicatedSpaces: true },
   timezone: 'Europe/Zurich',
   release: { partial: true, splitOnRebook: true },
+  /** Prism's own defaults, except the time to park: a company car park, not a search for a space (3 min, as the commutes). */
+  siteAccess: { maxMin: 45, goodPtMaxChanges: 1, goodPtPerHour: 2, walkMin: 15, bikeMin: 20, ebikeMin: 30, bikeCounts: false, ebikeCounts: false, parkMin: 3 },
 } as const;
+
+/** The company's site access settings, complete (`CompanyConfig.siteAccess` over the tool defaults). */
+export function siteAccessOf(config: Pick<CompanyConfig, 'siteAccess'> | null | undefined): SiteAccess {
+  return { ...TOOL_DEFAULTS.siteAccess, ...config?.siteAccess };
+}
 
 /** Every module on: a company that says nothing about modules runs them all. */
 export const MODULE_DEFAULTS: CompanyModules = { fleet: true, travelExpense: true, carpool: true };
@@ -111,6 +118,7 @@ function withDefaults(c: CompanyConfig): CompanyConfig {
     slotTypes: c.slotTypes?.length ? c.slotTypes.map((x) => ({ ...x, weight: typeof x.weight === 'number' && x.weight > 0 ? x.weight : 1 })) : DEFAULT_SLOT_TYPES,
     release: { ...TOOL_DEFAULTS.release, ...c.release },
     shiftSlotsOpenToAll: c.shiftSlotsOpenToAll ?? false,
+    siteAccess: siteAccessOf(c),
   };
 }
 
@@ -147,6 +155,7 @@ export function defaultConfig(timezone: string = TOOL_DEFAULTS.timezone): Compan
     privacyThreshold: t.privacyThreshold,
     shuttle: { ...t.shuttle },
     geocoders: [...t.geocoders],
+    siteAccess: { ...t.siteAccess },
   };
 }
 

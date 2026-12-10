@@ -38,7 +38,7 @@ export function cat6Sheets(foot: TripFootprint[], siteName: (id: string) => stri
     for (const k of kinds) {
       const xs = fleet.filter((f) => (f.siteId ?? '') === s && f.factor === k);
       if (!xs.length) continue;
-      byKind.push([s ? siteName(s) : 'No site', FACTOR_NAMES[k], SCOPE_NAMES[xs[0]!.scope], xs.length, sumOf(xs, (f) => f.km), t(sumOf(xs, (f) => f.co2Kg)), t(sumOf(xs, (f) => f.co2KgDirect))]);
+      byKind.push([s ? siteName(s) : 'No site', FACTOR_NAMES[k], SCOPE_NAMES[xs[0]!.scope], xs.length, sumOf(xs, (f) => f.km), t(sumOf(xs, (f) => f.scopeKg)), t(sumOf(xs, (f) => f.co2Kg)), t(sumOf(xs, (f) => f.co2KgDirect))]);
     }
   }
   const total = (xs: TripFootprint[]) => [xs.length, sumOf(xs, (f) => f.km)];
@@ -66,11 +66,12 @@ export function cat6Sheets(foot: TripFootprint[], siteName: (id: string) => stri
         { header: 'Scope', type: 'text', width: 14 },
         { header: 'Trips', type: 'int' },
         { header: 'Vehicle-km', type: 'int' },
+        { header: 't CO2e Scope 1 or 2', type: 'num2' },
         { header: 't CO2e life cycle', type: 'num2' },
         { header: 't CO2e direct', type: 'num2' },
       ],
       rows: byKind,
-      footer: [['Total', null, null, ...total(fleet), t(sumOf(fleet, (f) => f.co2Kg)), t(sumOf(fleet, (f) => f.co2KgDirect))]],
+      footer: [['Total', null, null, ...total(fleet), t(sumOf(fleet, (f) => f.scopeKg)), t(sumOf(fleet, (f) => f.co2Kg)), t(sumOf(fleet, (f) => f.co2KgDirect))]],
     },
     {
       name: names.trips,
@@ -108,10 +109,10 @@ export function cat6NoteLines(foot: TripFootprint[]): [string, string][] {
   const video = foot.filter((f) => f.mode === 'video');
   return [
     ['Category 6', `${t(sumOf(cat6, (f) => f.co2Kg)).toFixed(2)} t CO2e life cycle (${t(sumOf(cat6, (f) => f.co2KgDirect)).toFixed(2)} t direct) over ${cat6.length} trips: train and bus, own car, car sharing, held by video.`],
-    ['Pool vehicles', `${t(sumOf(fleet, (f) => f.co2Kg)).toFixed(2)} t CO2e life cycle (${t(sumOf(fleet, (f) => f.co2KgDirect)).toFixed(2)} t direct) over ${fleet.length} trips. The company's own vehicles: Scope 1 (petrol car, van) or Scope 2 (electric car, e-bike), not category 6 (GHG Protocol, ch. 6). Shown beside it so business travel reads whole.`],
+    ['Pool vehicles', `${t(sumOf(fleet, (f) => f.scopeKg)).toFixed(2)} t CO2e Scope 1 and 2 over ${fleet.length} trips (${t(sumOf(fleet, (f) => f.co2Kg)).toFixed(2)} t over the life cycle). The company's own vehicles: Scope 1 is the fuel burnt (petrol car, van: mobitool direct), Scope 2 the electricity (electric car, e-bike: mobitool energy chain, Swiss consumer mix, location-based), not category 6 (GHG Protocol, ch. 6). Shown beside it so business travel reads whole.`],
     ['Method', 'Distance-based (GHG Protocol Scope 3 technical guidance, ch. 6): km of each trip (both ways when there is a return) x a factor per km for its mode, summed by site and mode.'],
     ['Km', "In this order: the pool vehicle's odometer (returned bookings), the trip search as it was shown to the employee (Paths), else road km estimated from the straight line x 1.3."],
-    ['Factors', `mobitool v3.1, as for commuting: public transport = ${TRAVEL_FACTOR_KEYS.pt}; car and car sharing per vehicle-km with one person; electric car; e-bike. No van row in the factor file: vans counted as cars (estimate).`],
+    ['Factors', `mobitool v3.1, as for commuting: public transport = Swiss rail (${TRAVEL_FACTOR_KEYS.pt}); car and car sharing per vehicle-km with one person; electric car; e-bike. No van row in the factor file: vans counted as cars (estimate).`],
     ['Trips counted', 'Done and planned trips for work with a chosen way to go, up to today; cancelled, refused and unplanned searches are left out.'],
     ['Held by video', `${video.length} trips held by video call: no emissions, listed so the avoided trips show.`],
     ['Out of the boundary', 'Flights, hotels and trains booked outside Pendular (no import yet), visitors. Commuting is category 7.'],

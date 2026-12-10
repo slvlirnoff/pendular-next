@@ -219,6 +219,8 @@ export const DEMO_CONFIG: CompanyConfig = {
   shiftArrivalBufferMin: 15,
   trustedDeclarations: ['dependants', 'hasPlate', 'businessCarUse'],
   badPt: { minDeparturesInWindow: 2, noUsablePtRatio: 5 },
+  // Site access in the climate report (Prism's pages): staff with a permit park in the company car park, 3 min to the door.
+  siteAccess: { maxMin: 45, goodPtMaxChanges: 1, goodPtPerHour: 2, walkMin: 15, bikeMin: 20, ebikeMin: 30, bikeCounts: false, ebikeCounts: false, parkMin: 3 },
   occasionalDaysForSubsidyHolders: 4,
   quotaGroups: [],
   privacyThreshold: 5,
@@ -1933,6 +1935,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   }
 
   // Survey 2026: about 45% answered.
+  const walkLimit = DEMO_CONFIG.siteAccess!.walkMin;
+  const walker = (r: CommuteRecord) => (r.modes.walk?.minutes ?? Infinity) <= walkLimit;
   const survey: SurveyAnswer[] = [];
   for (const e of people.employees) {
     const r = rec.get(e.id);
@@ -1943,6 +1947,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       if (!e.workPattern.weekdays.includes(d)) return { main: 'off' };
       if (x < 0.08) return { main: 'telework' };
       if (holds) return x < 0.85 ? { main: 'carAlone' } : { main: 'pt' };
+      // Homes within the company's walk limit (Prism's walkers): most days on foot (Cyprien, 10 Dec).
+      if (walker(r)) return x < 0.6 ? { main: 'walk' } : x < 0.85 && r.segment === 'cycling' ? { main: x < 0.72 ? 'bike' : 'ebike' } : { main: 'pt' };
       if (r.segment === 'cycling') return x < 0.6 ? { main: x < 0.3 ? 'bike' : 'ebike' } : { main: 'pt' };
       if (r.segment === 'goodPt') return x < 0.7 ? { main: 'pt' } : { main: 'carAlone' };
       return x < 0.5 ? { main: 'carAlone' } : x < 0.65 ? { main: 'carpool' } : { main: 'pt' };
@@ -2136,30 +2142,6 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       by: 'desk-mobility',
     },
   ];
-  // G2: the usual way to work people state on a request ("reported" in the climate report). The
-  // form asks it; about one in five leave it blank. A fresh object: requests share `declared` with
-  // the employee record, which must not change.
-  const offerType = new Map(company.offers.map((o) => [o.id, o.type]));
-  const surveyMain = new Map<EmployeeId, MainMode>();
-  for (const a of survey) {
-    const n = new Map<MainMode, number>();
-    for (const d of Object.values(a.week)) if (d && d.main !== 'off' && d.main !== 'telework') n.set(d.main, (n.get(d.main) ?? 0) + 1);
-    const top = [...n.entries()].sort((x, y) => y[1] - x[1])[0];
-    if (top) surveyMain.set(a.employeeId, top[0]);
-  }
-  for (const r of requests) {
-    if ((r.kind && r.kind !== 'offer') || hash01(`usual${r.id}`) < 0.2) continue;
-    const t = offerType.get(r.offerId);
-    if (t === 'release' || t === 'visitor') continue;
-    const seg = rec.get(r.employeeId)?.segment;
-    const x = hash01(`usualMode${r.employeeId}`);
-    const usualMode: MainMode =
-      t === 'ptSubsidy' ? 'pt'
-      : t === 'bikeSubsidy' ? (x < 0.5 ? 'ebike' : 'bike')
-      : r.crewId || t === 'carpool' ? 'carpool'
-      : (surveyMain.get(r.employeeId) ?? (seg === 'goodPt' ? (x < 0.55 ? 'carAlone' : 'pt') : seg === 'cycling' ? (x < 0.6 ? 'carAlone' : 'ebike') : x < 0.85 ? 'carAlone' : 'parkRail'));
-    r.declared = { ...r.declared, usualMode };
-  }
 
   return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, renensRound, ...pastDaily, daily, renensDaily], bookings, releases, survey, crews, closures, contacts, payrollMonths, notifications, outbox };
 }

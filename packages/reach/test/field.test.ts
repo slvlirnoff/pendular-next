@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DensityFile } from '../../engine/src/density.js';
 import { createCommuting } from '../src/commuters.js';
-import { checkRequest, computeField, dateOf, type ParkSite, type ReachDeps } from '../src/field.js';
+import { checkRequest, computeField, dateOf, fieldKey, type ParkSite, type ReachDeps } from '../src/field.js';
 import { lv95ToWgs84, wgs84ToLv95 } from '../src/geo.js';
 import { gridFrom } from '../src/grid.js';
 import type { ReachRouting } from '../src/routing.js';
@@ -164,6 +164,12 @@ describe('computeField', () => {
     expect(field.bike[byDist(30_000)]).toBe(UNREACHED);
   });
 
+  it('takes the minutes to park from the request when the company gives them (its own car park)', async () => {
+    const { field, byDist } = await run({ ...REQ, parkMin: 3 });
+    expect(field.meta.parkMin).toBe(3);
+    expect(field.car[byDist(12_000)]).toBe(15);
+  });
+
   it('sends the far hectare through the station car park', async () => {
     const { field, byDist } = await run();
     const i = byDist(30_000);
@@ -250,6 +256,13 @@ describe('checkRequest', () => {
     expect(() => checkRequest({ ...REQ, from: '08:00', to: '07:00' })).toThrow(BadField);
     expect(() => checkRequest({ ...REQ, from: '06:00', to: '12:00' })).toThrow(BadField);
     expect(() => checkRequest({ ...REQ, from: '7:00' })).toThrow(BadField);
+    expect(() => checkRequest({ ...REQ, parkMin: -1 })).toThrow(BadField);
+    expect(() => checkRequest({ ...REQ, parkMin: 2.5 })).toThrow(BadField);
+  });
+  it('keeps the minutes to park in the request and in its key', () => {
+    expect(checkRequest({ ...REQ, parkMin: 3 }).parkMin).toBe(3);
+    expect('parkMin' in checkRequest(REQ)).toBe(false);
+    expect(fieldKey(checkRequest({ ...REQ, parkMin: 3 }))).not.toBe(fieldKey(checkRequest(REQ)));
   });
   it('computes the reference week', () => {
     expect(new Date(`${dateOf('weekday')}T12:00:00Z`).getUTCDay()).toBe(2);

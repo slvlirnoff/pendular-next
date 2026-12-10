@@ -85,7 +85,7 @@ export function insightsView(siteId: SiteId, input: InsightsInput, opts: { withI
 export function modalSplit(
   input: InsightsInput,
   filter: { siteId?: string; department?: string } = {},
-): ModalSplitView & { declaredExtrapolated: SplitPart[]; coverage: { surveyedPct: number; extrapolatedPct: number; modelledPct: number } } {
+): ModalSplitView & { declaredExtrapolated: SplitPart[]; coverage: { surveyedPct: number; benefitPct: number; extrapolatedPct: number; modelledPct: number } } {
   const ctx = buildContext(input);
   return modalSplitView(ctx, filter, crewSet(carpoolCrews(ctx)));
 }

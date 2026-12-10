@@ -816,10 +816,6 @@ export interface ModalSplitView {
    */
   observedSplit?: SplitPart[];
   observedDays?: ObservedSplitInfo;
-  /** G2: what people stated outside the survey (the usual mode on their latest request). */
-  reported?: SplitPart[];
-  /** People with a stated mode, in % of the people counted. */
-  reportedPct?: number;
   /** "212 people could take PT in under 1.3x their car time but declare driving". */
   gap: { count: number; employeeIds: EmployeeId[]; sentence: Localized };
   survey: { responded: number; staff: number; bySite: { siteId: SiteId; responded: number; staff: number }[] };
@@ -828,7 +824,7 @@ export interface ModalSplitView {
   /** Declared split per person-day extrapolated to all staff in the filter (people who did not answer take the shares of similar people who did). */
   declaredExtrapolated?: SplitPart[];
   /** Where each person's figure comes from, in % of the people counted. */
-  coverage?: { surveyedPct: number; extrapolatedPct: number; modelledPct: number };
+  coverage?: { surveyedPct: number; benefitPct?: number; extrapolatedPct: number; modelledPct: number };
   provisional: boolean;
 }
 
@@ -840,7 +836,8 @@ export interface Scope3Row {
   days: number;
   tCo2e: number;
   method: 'distance-based';
-  coverage: { surveyedPct: number; modelledPct: number; extrapolatedPct: number };
+  /** Share of person-days by source; `benefitPct`: the mode of a benefit held (permit, carpool permit, PT or bike subsidy), for people without a survey answer or whose benefit started after it. */
+  coverage: { surveyedPct: number; benefitPct?: number; modelledPct: number; extrapolatedPct: number };
   factor: { key: string; gPerPkm: number; version: string };
 }
 
