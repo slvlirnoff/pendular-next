@@ -74,7 +74,7 @@ import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitin
 import { DECIDED, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, checkAddressBody, recheckAfterMove } from './addressChange.js';
 import { haversineKm } from '../insights/geo.js';
-import { DEMO_USER_HEADER } from './dto.js';
+import { DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
 import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem, mergeConfig, newId, onboardingReview, policyIntoRound, policyProblems, profileProblems, siteOf, siteProblems, slugOf, withProfile } from './onboarding.js';
 import { carpoolOps } from './carpool.js';
@@ -118,6 +118,7 @@ import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerPr
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
 import { policyPreview, TravelPolicyError } from './travelPolicy.js';
+import { TripError, tripOps } from './trips.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
 import type { BlockBody, ClaimBody, ClaimBulkBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
@@ -3001,6 +3002,83 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     // Exactly what the person sees: the same filter as every /api/me answer (T14).
     return forEmployee(clone({ employeeId: e.id, home, offers, requests, grants }) as EmployeeAppView, new Set(company.deskUsers.map((d) => d.id)));
   };
+
+  // F6: trips for work and my vehicle booking, with the API's rules (contract/trips.ts).
+  const putIn = <T extends { id: string }>(list: T[], x: T) => {
+    const i = list.findIndex((y) => y.id === x.id);
+    if (i >= 0) list[i] = x;
+    else list.push(x);
+  };
+  /** The employee with the pass and licence of the fleet file (the API puts them on the employee when seeding). */
+  const withFleetExtras = (e: Employee | undefined): Employee | undefined => {
+    if (!e) return e;
+    const pass = fx.fleet?.passes?.[e.id];
+    const licence = fx.fleet?.licences?.[e.id];
+    return { ...e, ...(pass && !e.ptPass ? { ptPass: pass } : {}), ...(licence && !e.licence ? { licence } : {}) };
+  };
+  const trips = () =>
+    tripOps({
+      now: () => now,
+      today,
+      config,
+      employee: (id) => withFleetExtras(empById.get(id)),
+      site: (id) => company.sites.find((x) => x.id === id),
+      carParkName: (id) => company.carParks.find((x) => x.id === id)?.name ?? id,
+      places: () => fleet.places,
+      putPlace: (p) => putIn(fleet.places, p),
+      vehicles: () => fleet.vehicles,
+      putVehicle: (v) => putIn(fleet.vehicles, v),
+      bookings: () => fleet.bookings,
+      putBooking: (b) => putIn(fleet.bookings, b),
+      blocks: () => fleet.blocks,
+      trips: () => fleet.trips,
+      putTrip: (t) => putIn(fleet.trips, t),
+      putDamage: (d) => putIn(fleet.damage, d),
+      newId: (p) => `${p}M${String(++counter).padStart(4, '0')}`,
+      ...(fx.businessTrip ? { recorded: (a: string, b: string) => fx.businessTrip!(a, b) } : {}),
+    });
+  const tripRun = async <T,>(f: () => T | Promise<T>): Promise<T> => {
+    try {
+      return await f();
+    } catch (e) {
+      if (e instanceof TripError) throw new HttpError(e.status, e.code, e.message);
+      throw e;
+    }
+  };
+  Object.assign(h, {
+    'GET /api/places': (c: Ctx) => tripRun(() => trips().listPlaces(c.query.get('q'), c.query.get('near'), c.user && empById.has(c.user) ? { employeeId: c.user } : (deskOrThrow(c, false), { desk: true as const }))),
+    'POST /api/places': (c: Ctx) => {
+      deskOrThrow(c, true);
+      return tripRun(() => trips().createPlace(c.body, 'company'));
+    },
+    'POST /api/me/places': (c: Ctx) => tripRun(() => trips().createPlace(c.body, me(c).id)),
+    'POST /api/me/trips/search': (c: Ctx) => tripRun(() => trips().search(me(c).id, c.body)),
+    'GET /api/me/trips': (c: Ctx) => tripRun(() => trips().myTrips(me(c).id)),
+    'GET /api/me/trips/:id': (c: Ctx) => tripRun(() => trips().trip(me(c).id, c.params.id!)),
+    'GET /api/me/trips/:id/fleet': (c: Ctx) => tripRun(() => trips().fleetChoice(me(c).id, c.params.id!, c.query.get('categoryId'))),
+    'POST /api/me/trips/:id/choose': (c: Ctx) => tripRun(() => trips().choose(me(c).id, c.params.id!, c.body)),
+    'DELETE /api/me/trips/:id': (c: Ctx) => tripRun(() => trips().cancelTrip(me(c).id, c.params.id!)),
+    'GET /api/me/fleet-bookings': (c: Ctx) => tripRun(() => trips().myBookings(me(c).id)),
+    'GET /api/me/fleet-bookings/:id': (c: Ctx) => tripRun(() => trips().booking(me(c).id, c.params.id!)),
+    'POST /api/me/fleet-bookings/:id/checkout': (c: Ctx) => tripRun(() => trips().checkOut(me(c).id, c.params.id!, c.body)),
+    'POST /api/me/fleet-bookings/:id/return': (c: Ctx) => tripRun(() => trips().giveBack(me(c).id, c.params.id!, c.body)),
+    'POST /api/me/fleet-bookings/:id/damage': (c: Ctx) => tripRun(() => trips().reportDamage(me(c).id, c.params.id!, c.body)),
+    'PUT /api/me/fleet-bookings/:id': (c: Ctx) => tripRun(() => trips().change(me(c).id, c.params.id!, c.body)),
+    'DELETE /api/me/fleet-bookings/:id': (c: Ctx) => tripRun(() => trips().cancelMine(me(c).id, c.params.id!)),
+    'GET /api/fleet/bookings/:id': (c: Ctx) => {
+      deskOrThrow(c, false);
+      return tripRun(() => trips().deskBooking(c.params.id!));
+    },
+  });
+  {
+    // HomeView.fleetToday (F6) on top of the home answer above.
+    const home = h['GET /api/me/home']!;
+    h['GET /api/me/home'] = async (c) => {
+      const v = (await home(c)) as HomeView;
+      const fleetToday = trips().fleetToday(me(c).id, [today(), addDays(today(), 1)]); // calendar days: a pool car on a Saturday too
+      return fleetToday.length ? { ...v, fleetToday } : v;
+    };
+  }
 
   for (const [key, task] of Object.entries(PENDING_ROUTES) as [RouteKey, string][]) {
     if (key in PENDING_GETS) {

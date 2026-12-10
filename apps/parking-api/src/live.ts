@@ -12,7 +12,10 @@
  * comes from the fallback source (recorded: the person's own record, else the nearest colleague's).
  */
 import type { CompareResult } from '@pareto/engine/types';
-import type { TripsAnswer } from '@pareto/paths/types';
+import type { TripFare, TripsAnswer } from '@pareto/paths/types';
+import { fareTrip } from '@pareto/paths/fares';
+import type { EstimateInput } from '@pareto/parking/contract';
+import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import type { CommuteMode, CommuteRecord, ModeFigures } from '@pareto/parking/fixtures';
 import type { Employee, LatLon, Site } from '@pareto/parking/types';
 import { toMin } from '@pareto/parking/dates';
@@ -213,5 +216,47 @@ export function liveGeocoder(opts: LiveOptions, fallback?: Geocoder): Geocoder {
       }
       return fallback ? fallback.geocode(q) : { quality: 'failed', matched: null, geocoder: 'motis' };
     },
+  };
+}
+
+/**
+ * F6: a trip for work from the live Paths (trips out by the arrival time and back from the return
+ * time, with car and bike, then NOVA fares half-fare and full per connection), in the shape of a
+ * recorded `business-trips/*.json` file. Whole-trip prices only: no per-ride zones, so the pass
+ * coverage is not worked out on live answers (the recording or the estimate give rides).
+ */
+export function liveBusinessTrips(opts: LiveOptions): (q: EstimateInput) => Promise<BusinessTripFile | null> {
+  const call = client(opts);
+  return async (q) => {
+    const ask = (from: LatLon, to: LatLon, time: string, arriveBy: boolean) =>
+      call<TripsAnswer>(`/api/paths/trips?${new URLSearchParams({ from: `${from.lat},${from.lon}`, to: `${to.lat},${to.lon}`, time: `${q.date}T${time}`, lang: 'fr', ...(arriveBy ? { arr: '1' } : {}) })}`);
+    const out = await ask(q.from.location, q.to.location, q.time, q.arriveBy);
+    const back = q.returnAt ? await ask(q.to.location, q.from.location, q.returnAt, false).catch(() => undefined) : undefined;
+    const all = [...out.trips, ...(back?.trips ?? [])];
+    const asked = all.map((t) => ({ trip: t, fare: fareTrip(t) })).filter((x): x is { trip: (typeof all)[number]; fare: NonNullable<ReturnType<typeof fareTrip>> } => !!x.fare);
+    const price = async (halfFare: boolean) => {
+      const out: Record<string, TripFare | null> = {};
+      for (let i = 0; i < asked.length; i += 12) Object.assign(out, await call<Record<string, TripFare | null>>('/api/paths/fares', { method: 'POST', body: { trips: asked.slice(i, i + 12).map((x) => x.fare), halfFare } }).catch(() => ({})));
+      return out;
+    };
+    const [half, full] = await Promise.all([price(true), price(false)]);
+    const fares: BusinessTripFile['fares'] = {};
+    for (const { trip, fare } of asked) {
+      const h = half[fare.id];
+      const f = full[fare.id];
+      if (h || f) fares[trip.id] = { ...(h ? { halfFare: h } : {}), ...(f ? { full: f } : {}) };
+    }
+    return {
+      source: 'recorded',
+      generatedAt: new Date().toISOString(),
+      generator: 'apps/parking-api/src/live.ts liveBusinessTrips',
+      fromId: q.fromId,
+      placeId: q.to.id,
+      date: q.date,
+      query: { from: q.from.location, to: q.to.location, time: q.time, arriveBy: q.arriveBy, ...(q.returnAt ? { returnAt: q.returnAt } : {}) },
+      out,
+      ...(back ? { back } : {}),
+      fares,
+    };
   };
 }

@@ -703,23 +703,6 @@ export const ROUTES: RouteInfo[] = [
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
   // F0: fleet and business trips. GETs answer FLEET_PENDING_GETS (contract/fleet.ts), writes 501.
-  'GET /api/fleet/bookings/:id': 'F6 trips and bookings (fleetBookingView)',
-  'GET /api/places': 'F6 trips and bookings',
-  'POST /api/places': 'F6 trips and bookings',
-  'POST /api/me/places': 'F6 trips and bookings',
-  'POST /api/me/trips/search': 'F6 trips and bookings',
-  'GET /api/me/trips': 'F6 trips and bookings',
-  'GET /api/me/trips/:id': 'F6 trips and bookings',
-  'GET /api/me/trips/:id/fleet': 'F6 trips and bookings',
-  'POST /api/me/trips/:id/choose': 'F6 trips and bookings',
-  'DELETE /api/me/trips/:id': 'F6 trips and bookings',
-  'GET /api/me/fleet-bookings': 'F6 trips and bookings',
-  'GET /api/me/fleet-bookings/:id': 'F6 trips and bookings',
-  'POST /api/me/fleet-bookings/:id/checkout': 'F6 trips and bookings',
-  'POST /api/me/fleet-bookings/:id/return': 'F6 trips and bookings',
-  'POST /api/me/fleet-bookings/:id/damage': 'F6 trips and bookings',
-  'PUT /api/me/fleet-bookings/:id': 'F6 trips and bookings',
-  'DELETE /api/me/fleet-bookings/:id': 'F6 trips and bookings',
   'GET /api/reports/fleet': 'F8 fleet report',
   'GET /api/exports/scope3-cat6.xlsx': 'F8 fleet report',
 };

@@ -21,7 +21,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const zoe = fx.fleet!.blocks.find((b) => b.id === 'VB-0002')!;
   const zoeService = { vehicleId: zoe.vehicleId, from: zoe.from, to: zoe.to, reason: zoe.reason };
   const fill = path
-    .replace(':id', key.includes('/travel/claims/') ? 'EC-00439' : key.includes('/travel/trips/') ? 'BT-01057' : key.includes('/fleet/vehicles/') ? 'FV-02' : key.includes('/fleet/blocks/') ? 'VB-0002' : key.includes('/fleet/bookings/') ? 'FB-00442' : key.includes('/fleet/damage/') ? 'DR-0002' : key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
+    .replace(':id', key.includes('/travel/claims/') ? 'EC-00439' : key.includes('/travel/trips/') ? 'BT-01057' : key.includes('/fleet/vehicles/') ? 'FV-02' : key.includes('/fleet/blocks/') ? 'VB-0002' : key.includes('/fleet/bookings/') || key.includes('fleet-bookings/') ? 'FB-00442' : key.includes('/me/trips/') ? 'BT-00442' : key.includes('/fleet/damage/') ? 'DR-0002' : key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
     .replace(':employeeId', ines)
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq')
@@ -95,6 +95,15 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     // P6: the seeded draft closure (Renens lot, 14 to 18 Dec), applied on PUT.
     'POST /api/closures/impact': closure,
     'POST /api/travel/policy/preview': { policy: TRAVEL_DEFAULTS },
+    // F6: Ines plans a trip to Yverdon (her seeded pool car trip BT-00442, booking FB-00442).
+    'POST /api/places': { name: 'Bâloise Arena', kind: 'event', address: 'Route de la Gare 1', town: 'Lausanne', location: { lat: 46.52, lon: 6.62 } },
+    'POST /api/me/places': { name: 'Fiduciaire Rochat', kind: 'customer', address: 'Rue du Midi 4', town: 'Moudon', location: { lat: 46.668, lon: 6.797 } },
+    'POST /api/me/trips/search': { to: { placeId: 'PL-yverdon-atelier-nord' }, date: '2026-12-17', arriveBy: '10:00', returnAt: '15:30' },
+    'POST /api/me/trips/:id/choose': { optionId: 'fleetCar:small-ev', reason: { kind: 'equipment' } },
+    'POST /api/me/fleet-bookings/:id/checkout': { odometerKm: 30000, energyPct: 90 },
+    'POST /api/me/fleet-bookings/:id/return': { odometerKm: 30084, energyPct: 60, keyReturned: true },
+    'POST /api/me/fleet-bookings/:id/damage': { description: 'Scratch on the left mirror', severity: 'minor' },
+    'PUT /api/me/fleet-bookings/:id': { to: '2026-12-17T17:00:00+01:00' },
     // F7: Ines claims her train to Fribourg (8 Dec); the desk refunds Léa's stopped claim at the reference; a trip asking the desk is approved.
     'POST /api/me/claims': { tripId: 'BT-01059', kind: 'ptTicket', claimedChf: 30, receipt: 'F-x' },
     'PUT /api/me/pt-pass': { kind: 'none', halfFare: true },
@@ -224,6 +233,21 @@ describe('contract', () => {
       if (r.key === 'POST /api/demo/blank') {
         const fresh = createFixtureApi(fx);
         expect((await fresh.handle({ method: 'POST', url: s.url, headers: desk, body: { name: 'Acme' } })).status).toBe(200);
+        continue;
+      }
+      if (r.key.includes('/api/me/fleet-bookings/:id') && r.method !== 'GET') {
+        // F6: on the booking's day (17 Dec), on a fresh state; a return needs a check-out first.
+        const fresh = createFixtureApi(fx);
+        await fresh.handle({ method: 'POST', url: '/api/demo/clock', headers: desk, body: { now: '2026-12-17T08:40:00+01:00' } });
+        if (r.key.endsWith('/return')) await fresh.handle({ method: 'POST', url: '/api/me/fleet-bookings/FB-00442/checkout', headers: s.headers, body: { odometerKm: 30000 } });
+        const res = await fresh.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
+        expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
+        continue;
+      }
+      if (r.key === 'POST /api/me/trips/:id/choose' || r.key === 'DELETE /api/me/trips/:id') {
+        // F6: choosing again replaces Ines's pool car booking FB-00442, which the desk routes below still use.
+        const res = await createFixtureApi(fx).handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
+        expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
         continue;
       }
       const res = await api.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });

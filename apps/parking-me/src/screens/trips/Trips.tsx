@@ -1,0 +1,738 @@
+/**
+ * F6, E8 Trip for work and E9 My vehicle booking. The search answer reads like Paths (panel over the
+ * map, connection rows with line badges and prices), with the travel policy's verdict on each way to
+ * go, and the question "could this be a video call?" with what it saves.
+ *
+ *   #trips                         search, my bookings, my trips
+ *   #trips/<tripId>                options and connections
+ *   #trips/<tripId>/train/<pathsTripId>   the train detail, the way back, "I'll take the train"
+ *   #trips/<tripId>/car[/<categoryId>]    book a pool car or e-bike
+ *   #trips/booking/<bookingId>     my vehicle booking: keys, check-out, return, damage, extend, cancel
+ */
+import { useEffect, useMemo, useState } from 'react';
+import type { FleetBookingView, PlaceHit, TripConnection, TripView } from '@pareto/parking/contract';
+import type { CarReason, TripOption, VerdictLevel } from '@pareto/parking';
+import { href, Show, useApi, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
+import { fmtDay, useAct } from '../../lib/ui.js';
+import { chf, clock, Crowd, dur, LegChain, LineBadge, ModeIcon, useTr } from '../../lib/travel.js';
+import { TripMap } from './TripMap.js';
+import { BookingScreen } from './Booking.js';
+
+const go = (...p: string[]) => {
+  location.hash = href(...p);
+};
+
+export function TripsScreen() {
+  const [, a, b, c] = useHashPath();
+  if (!a) return <TripsHome />;
+  if (a === 'booking' && b) return <BookingScreen id={b} />;
+  if (b === 'train' && c) return <TrainDetail tripId={a} pathsId={c} />;
+  if (b === 'car') return <PoolCar tripId={a} categoryId={c ?? null} />;
+  return <TripResults tripId={a} />;
+}
+
+// ---------------------------------------------------------------------------------------------
+// #trips: search, bookings, trips
+// ---------------------------------------------------------------------------------------------
+
+/** The next working day after the demo's today. */
+function nextDay(now: string | null): string {
+  const d = new Date(`${(now ?? new Date().toISOString()).slice(0, 10)}T12:00:00Z`);
+  do d.setUTCDate(d.getUTCDate() + 1);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+  return d.toISOString().slice(0, 10);
+}
+
+function TripsHome() {
+  const { t } = useI18n();
+  return (
+    <>
+      <header className="me-head">
+        <h1>{t('m.tr.title')}</h1>
+      </header>
+      <SearchForm />
+      <MyBookingsList />
+      <MyTripsList />
+    </>
+  );
+}
+
+function PlaceField({ value, onPick }: { value: PlaceHit | null; onPick(h: PlaceHit | null): void }) {
+  const { t } = useI18n();
+  const { client } = useApi();
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<PlaceHit[]>([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(() => {
+      client.call('GET /api/places', { query: q ? { q } : {} }).then(
+        (h) => live && setHits(h),
+        () => live && setHits([]),
+      );
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [client, q]);
+  const label = (h: PlaceHit) => (h.place ? `${h.place.name}, ${h.place.town}` : (h.address?.label ?? ''));
+  return (
+    <div className="tr-place">
+      <input
+        className="tr-input"
+        type="search"
+        aria-label={t('m.tr.to')}
+        placeholder={t('m.tr.toPh')}
+        value={value ? label(value) : q}
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          onPick(null);
+          setQ(e.target.value);
+          setOpen(true);
+        }}
+      />
+      {open && !value && hits.length ? (
+        <ul className="tr-hits" role="listbox" aria-label={t('m.tr.to')}>
+          {hits.map((h, i) => (
+            <li key={h.place?.id ?? `a${i}`}>
+              <button
+                type="button"
+                role="option"
+                aria-selected="false"
+                onClick={() => {
+                  onPick(h);
+                  setOpen(false);
+                }}
+              >
+                <b>{h.place?.name ?? h.address?.label}</b>
+                <span className="pd-k">{h.place ? `${h.place.address}${h.place.owner === 'company' ? '' : ` · ${t('m.tr.mine')}`}` : t('m.tr.address')}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function SearchForm() {
+  const { t } = useI18n();
+  const { demoNow } = useApi();
+  const { busy, error, run } = useAct();
+  const [to, setTo] = useState<PlaceHit | null>(null);
+  const [from, setFrom] = useState<'site' | 'home'>('site');
+  const [date, setDate] = useState(() => nextDay(demoNow ?? null));
+  const [arriveBy, setArriveBy] = useState('10:00');
+  const [back, setBack] = useState(true);
+  const [returnAt, setReturnAt] = useState('15:30');
+  const [purpose, setPurpose] = useState('');
+  const submit = () =>
+    void run(async (c) => {
+      if (!to) throw new Error(t('m.tr.pickPlace'));
+      const target = to.place ? { placeId: to.place.id } : { label: to.address!.label, location: to.address!.location };
+      const v = await c.call('POST /api/me/trips/search', { body: { to: target, from: { kind: from }, date, arriveBy, returnAt: back ? returnAt : null, ...(purpose.trim() ? { purpose: purpose.trim() } : {}) } });
+      go('trips', v.trip.id);
+    });
+  return (
+    <section className="pd-card tr-form" aria-labelledby="tr-search">
+      <h2 id="tr-search">{t('m.tr.search')}</h2>
+      <label className="tr-field">
+        <span>{t('m.tr.to')}</span>
+        <PlaceField value={to} onPick={setTo} />
+      </label>
+      <div className="tr-two">
+        <label className="tr-field">
+          <span>{t('m.tr.from')}</span>
+          <select className="tr-input" value={from} onChange={(e) => setFrom(e.target.value as 'site' | 'home')}>
+            <option value="site">{t('m.tr.fromSite')}</option>
+            <option value="home">{t('m.tr.fromHome')}</option>
+          </select>
+        </label>
+        <label className="tr-field">
+          <span>{t('m.tr.date')}</span>
+          <input className="tr-input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
+      </div>
+      <div className="tr-two">
+        <label className="tr-field">
+          <span>{t('m.tr.arriveBy')}</span>
+          <input className="tr-input" type="time" value={arriveBy} onChange={(e) => setArriveBy(e.target.value)} />
+        </label>
+        <label className="tr-field">
+          <span>
+            <input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} /> {t('m.tr.leaveAt')}
+          </span>
+          <input className="tr-input" type="time" value={returnAt} disabled={!back} onChange={(e) => setReturnAt(e.target.value)} />
+        </label>
+      </div>
+      <label className="tr-field">
+        <span>{t('m.tr.purpose')}</span>
+        <input className="tr-input" value={purpose} placeholder={t('m.tr.purposePh')} onChange={(e) => setPurpose(e.target.value)} />
+      </label>
+      {error ? <p className="pd-error" role="alert">{error}</p> : null}
+      <button type="button" className="pd-btn pri tr-wide" disabled={busy || !to} onClick={submit}>
+        {busy ? t('m.tr.searching') : t('m.tr.searchBtn')}
+      </button>
+    </section>
+  );
+}
+
+function MyBookingsList() {
+  const { t, lang } = useI18n();
+  const tr = useTr();
+  const res = useRoute('GET /api/me/fleet-bookings', {});
+  if (res.state !== 'ok' || !res.data.bookings.length) return null;
+  return (
+    <section aria-labelledby="tr-bk">
+      <h2 id="tr-bk" className="tr-h2">{t('m.tr.myBookings')}</h2>
+      <div className="me-list">
+        {res.data.bookings.map((b) => (
+          <a key={b.booking.id} className="pd-card tr-bookrow" href={href('trips', 'booking', b.booking.id)}>
+            <ModeIcon mode={b.vehicle.kind === 'ebike' || b.vehicle.kind === 'cargoBike' ? 'ebike' : 'car'} size={22} />
+            <span>
+              <b>{b.vehicle.name}</b> · {fmtDay(b.booking.from.slice(0, 10), lang)} {clock(b.booking.from)}–{clock(b.booking.to)}
+              <span className="pd-k tr-block">
+                {b.trip ? `${b.trip.toLabel} · ` : ''}
+                {tr(b.whereText)}
+              </span>
+            </span>
+            <span className={`pd-pill tr-st ${b.booking.status}`}>{t(`m.tr.bst.${b.booking.status}`)}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function MyTripsList() {
+  const { t, lang } = useI18n();
+  const tr = useTr();
+  const res = useRoute('GET /api/me/trips', {});
+  if (res.state !== 'ok') return null;
+  const { upcoming, past } = res.data;
+  const rows = (list: typeof upcoming) => (
+    <div className="me-list">
+      {list.map((r) => (
+        <a key={r.trip.id} className="pd-card tr-triprow" href={r.claimable ? href('claims') : href('trips', r.trip.id)}>
+          <span>
+            <b>{r.toLabel}</b>
+            <span className="pd-k tr-block">
+              {fmtDay(r.trip.date, lang)}
+              {r.mode ? ` · ${t(`travel.mode.${r.mode}`, { name: '', category: '' })}` : ''}
+            </span>
+          </span>
+          <span className={`tr-line${r.claimable ? ' claim' : ''}`}>{tr(r.line)}</span>
+        </a>
+      ))}
+    </div>
+  );
+  return (
+    <>
+      {upcoming.length ? (
+        <section aria-labelledby="tr-up">
+          <h2 id="tr-up" className="tr-h2">{t('m.tr.upcoming')}</h2>
+          {rows(upcoming)}
+        </section>
+      ) : null}
+      {past.length ? (
+        <section aria-labelledby="tr-past">
+          <h2 id="tr-past" className="tr-h2">{t('m.tr.past')}</h2>
+          {rows(past.slice(0, 8))}
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// #trips/<id>: options and connections over the map
+// ---------------------------------------------------------------------------------------------
+
+const PILL: Record<VerdictLevel, string> = { pick: 'pick', allowed: 'ok', reason: 'warn', approval: 'warn', notRefunded: 'muted', notOffered: 'muted' };
+
+export function VerdictPill({ o }: { o: TripOption }) {
+  const { t } = useI18n();
+  const tr = useTr();
+  const short = o.verdict.level === 'pick' ? t('m.tr.v.pick') : o.verdict.level === 'reason' ? t('m.tr.v.reason') : o.verdict.level === 'approval' ? t('m.tr.v.approval') : o.verdict.level === 'notRefunded' ? t('m.tr.v.notRefunded') : o.verdict.level === 'notOffered' ? t('m.tr.v.notOffered') : t('m.tr.v.allowed');
+  return (
+    <span className={`pd-pill tr-v ${PILL[o.verdict.level]}`} title={tr(o.verdict.text)}>
+      {short}
+    </span>
+  );
+}
+
+const ICON: Record<TripOption['mode'], string> = { pt: 'rail', fleetCar: 'car', ownCar: 'car', fleetBike: 'ebike', partner: 'car', video: 'walk' };
+
+function OptionCard({ o, on, onClick }: { o: TripOption; on: boolean; onClick(): void }) {
+  const { lang } = useI18n();
+  const tr = useTr();
+  return (
+    <button type="button" className={`tr-opt${on ? ' on' : ''}${o.verdict.level === 'notOffered' ? ' off' : ''}`} aria-pressed={on} onClick={onClick}>
+      <span className="tr-opt-name">
+        {o.mode === 'video' ? <VideoIcon /> : <ModeIcon mode={ICON[o.mode]} size={14} />} {tr(o.label)}
+      </span>
+      <b>{o.mode === 'video' ? '0 min' : dur(o.durationMin)}</b>
+      <span className="pd-k">{chf(o.costChf, lang)}</span>
+      <VerdictPill o={o} />
+    </button>
+  );
+}
+
+function VideoIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="2" y="6" width="14" height="12" rx="2" />
+      <path d="M16 10l6-3v10l-6-3z" />
+    </svg>
+  );
+}
+
+function TripHead({ v }: { v: TripView }) {
+  const { t, lang } = useI18n();
+  const tr = v.trip;
+  return (
+    <div className="pd-card tr-head">
+      <div className="tr-head-top">
+        <b>
+          {tr.from.label} → {tr.to.label}
+        </b>
+        <span className="pd-pill tr-cc">{tr.costCentre}</span>
+      </div>
+      <span className="pd-k">
+        {tr.time.departAt ? t('m.tr.leave', { day: fmtDay(tr.date, lang), time: tr.time.departAt }) : t('m.tr.arrive', { day: fmtDay(tr.date, lang), time: tr.time.arriveBy ?? '' })}
+        {tr.returnAt ? ` · ${t('m.tr.back', { time: tr.returnAt })}` : ` · ${t('m.tr.oneWay')}`}
+      </span>
+    </div>
+  );
+}
+
+function TripResults({ tripId }: { tripId: string }) {
+  const res = useRoute('GET /api/me/trips/:id', { params: { id: tripId } });
+  return <Show res={res}>{(v) => <Results v={v} />}</Show>;
+}
+
+function Results({ v }: { v: TripView }) {
+  const { t, lang } = useI18n();
+  const tr = useTr();
+  const options = v.options;
+  const chosen = v.trip.chosen?.optionId;
+  const first = options.find((o) => o.id === chosen) ?? options.find((o) => o.verdict.level === 'pick') ?? options[0];
+  const [sel, setSel] = useState(first?.id ?? 'pt');
+  const o = options.find((x) => x.id === sel) ?? first;
+  const pick = v.pt?.out.find((c) => c.policyPick) ?? v.pt?.out[0];
+  const [hover, setHover] = useState<string | null>(null);
+  const shown = v.pt?.out.find((c) => c.trip.id === hover)?.trip ?? (o?.mode === 'pt' ? pick?.trip : null) ?? null;
+  const video = options.find((x) => x.mode === 'video');
+  const ptOpt = options.find((x) => x.mode === 'pt');
+  const ends = { from: { ...v.trip.from.location, label: v.trip.from.label }, to: { ...v.trip.to.location, label: v.trip.to.label } };
+  return (
+    <div className="tr-over">
+      <a className="tr-back" href={href('trips')}>
+        ‹ {t('m.tr.title')}
+      </a>
+      <TripMap from={ends.from} to={ends.to} trip={shown} />
+      <div className="tr-panel">
+        <TripHead v={v} />
+        <Planned v={v} />
+        <div className="me-row me-scroll tr-opts" role="group" aria-label={t('m.tr.ways')}>
+          {options
+            .filter((x) => x.mode !== 'video')
+            .map((x) => (
+              <OptionCard key={x.id} o={x} on={x.id === o?.id} onClick={() => (x.mode === 'fleetCar' || x.mode === 'fleetBike') && x.verdict.level !== 'notOffered' ? go('trips', v.trip.id, 'car', x.categoryId ?? '') : setSel(x.id)} />
+            ))}
+        </div>
+        {o ? <p className="pd-k tr-why">{tr(o.verdict.text)}</p> : null}
+        {o?.mode === 'pt' && v.pt ? <Connections v={v} rows={v.pt.out} onHover={setHover} /> : null}
+        {o?.mode === 'pt' && !v.pt ? <p className="pd-card pd-k">{tr(o.verdict.text)}</p> : null}
+        {o?.mode === 'ownCar' || o?.mode === 'partner' ? <OtherChoice v={v} o={o} /> : null}
+        <p className="pd-k">
+          {tr(v.basisText)} {tr(v.policyText)}
+        </p>
+        {(v.hints ?? []).map((h) => (
+          <p key={h.key} className="pd-k tr-hint">
+            {tr(h)}
+          </p>
+        ))}
+        {video ? <VideoCard v={v} video={video} base={ptOpt?.verdict.level === 'pick' ? ptOpt : options.find((x) => x.verdict.level === 'pick')} /> : null}
+        <p className="pd-k tr-credit">{v.source === 'estimate' ? t('m.tr.creditEstimate') : t('m.tr.credit')}</p>
+      </div>
+    </div>
+  );
+  void lang;
+}
+
+/** The trip is planned: what was chosen, and cancel. */
+function Planned({ v }: { v: TripView }) {
+  const { t } = useI18n();
+  const tr = useTr();
+  const { busy, error, run } = useAct();
+  const [sure, setSure] = useState(false);
+  const c = v.trip.chosen;
+  if (!c || v.trip.status === 'draft') return null;
+  const o = v.options.find((x) => x.id === c.optionId);
+  return (
+    <div className={`pd-card tr-planned ${v.trip.status}`} role="status">
+      <b>{v.trip.status === 'cancelled' ? t('m.tr.cancelled') : v.trip.approval === 'pending' ? t('m.tr.waitingDesk') : v.trip.approval === 'refused' ? t('m.tr.refused') : t('m.tr.planned', { mode: o ? tr(o.label) : c.mode })}</b>
+      {v.trip.fleetBookingId ? (
+        <a href={href('trips', 'booking', v.trip.fleetBookingId)} className="tr-block">
+          {t('m.tr.openBooking')}
+        </a>
+      ) : null}
+      {v.trip.status === 'planned' ? (
+        sure ? (
+          <span className="me-row">
+            <button type="button" className="pd-btn" disabled={busy} onClick={() => void run((cl) => cl.call('DELETE /api/me/trips/:id', { params: { id: v.trip.id } }))}>
+              {t('m.tr.cancelYes')}
+            </button>
+            <button type="button" className="pd-btn" onClick={() => setSure(false)}>
+              {t('m.tr.keep')}
+            </button>
+          </span>
+        ) : (
+          <button type="button" className="me-linkbtn" onClick={() => setSure(true)}>
+            {t('m.tr.cancelTrip')}
+          </button>
+        )
+      ) : null}
+      {error ? <p className="pd-error">{error}</p> : null}
+    </div>
+  );
+}
+
+function Connections({ v, rows, onHover }: { v: TripView; rows: TripConnection[]; onHover(id: string | null): void }) {
+  const { t, lang } = useI18n();
+  const tr = useTr();
+  return (
+    <section className="pd-card tr-conns" aria-labelledby="tr-going">
+      <div className="tr-conns-head" id="tr-going">
+        <b>{v.trip.time.departAt ? t('m.tr.goingLeave', { time: v.trip.time.departAt }) : t('m.tr.going', { time: v.trip.time.arriveBy ?? '' })}</b>
+      </div>
+      <ol className="tr-rows">
+        {rows.map((c) => {
+          const first = c.trip.legs.find((l) => l.line);
+          return (
+            <li key={c.trip.id}>
+              <a className={`tr-row${c.policyPick ? ' pick' : ''}`} href={href('trips', v.trip.id, 'train', c.trip.id)} onMouseEnter={() => onHover(c.trip.id)} onMouseLeave={() => onHover(null)} onFocus={() => onHover(c.trip.id)}>
+                <span className="tr-row-top">
+                  <b className="tr-span">
+                    {clock(c.trip.departure)} → {clock(c.trip.arrival)}
+                  </b>
+                  <span className="pd-k">
+                    {dur(c.trip.durationMin)} · {c.trip.changes === 0 ? t('m.tr.direct') : t(c.trip.changes === 1 ? 'm.trip.change' : 'm.trip.changes', { n: c.trip.changes })}
+                  </span>
+                </span>
+                <span className="tr-row-mid">
+                  <LegChain trip={c.trip} />
+                  <Crowd trip={c.trip} />
+                  <b className="tr-price">{chf(c.priceChf, lang)}</b>
+                </span>
+                <span className="pd-k tr-row-foot">
+                  {first ? t('m.tr.fromStop', { stop: first.from.name }) : ''}
+                  {first?.from.platform ? `, ${t('m.leg.platform', { p: first.from.platform })}` : ''}
+                  {c.coveredText ? ` · ${tr(c.coveredText)}` : ''}
+                  {c.policyPick ? <span className="pd-pill tr-v pick">{t('m.tr.v.pick')}</span> : null}
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function VideoCard({ v, video, base }: { v: TripView; video: TripOption; base: TripOption | undefined }) {
+  const { t, lang } = useI18n();
+  const tr = useTr();
+  const { busy, error, run } = useAct();
+  const [done, setDone] = useState<string | null>(null);
+  const s = video.saves;
+  const held = v.trip.chosen?.mode === 'video';
+  return (
+    <section className="pd-card tr-video" aria-labelledby="tr-video-h">
+      <VideoIcon />
+      <div>
+        <b id="tr-video-h">{held ? t('m.tr.videoHeld') : t('m.tr.videoQ')}</b>
+        {s ? <div className="pd-k">{t('m.tr.videoSaves', { time: dur(s.minutes), mode: base ? tr(base.label) : '', chf: chf(s.chf, lang), kg: s.co2Kg })}</div> : null}
+        {done ? <div className="me-ok">{done}</div> : null}
+        {error ? <div className="pd-error">{error}</div> : null}
+      </div>
+      {!held && v.trip.status !== 'cancelled' ? (
+        <button type="button" className="pd-btn" disabled={busy} onClick={() => void run(async (c) => setDone(tr((await c.call('POST /api/me/trips/:id/choose', { params: { id: v.trip.id }, body: { optionId: video.id } })).done)))}>
+          {t('m.tr.videoBtn')}
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+/** Own car or a car sharing partner: what it costs, the verdict, and choosing it. */
+function OtherChoice({ v, o }: { v: TripView; o: TripOption }) {
+  const { t, lang } = useI18n();
+  const tr = useTr();
+  const { busy, error, run } = useAct();
+  const [done, setDone] = useState<string | null>(null);
+  return (
+    <section className="pd-card tr-other">
+      <b>{tr(o.label)}</b>
+      <span className="pd-k">
+        {dur(o.durationMin)} · {o.km ? `${o.km} km · ` : ''}
+        {o.costChf ? `${chf(o.costChf, lang)} · ` : ''}
+        {tr(o.costBasis)} · {o.co2Kg} kg CO2e
+      </span>
+      <span className="pd-k">{tr(o.verdict.text)}</span>
+      {o.link ? (
+        <a className="pd-btn" href={o.link} target="_blank" rel="noreferrer">
+          {t('m.tr.openPartner')}
+        </a>
+      ) : null}
+      {o.verdict.level !== 'notOffered' ? (
+        <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void run(async (c) => setDone(tr((await c.call('POST /api/me/trips/:id/choose', { params: { id: v.trip.id }, body: { optionId: o.id } })).done)))}>
+          {o.verdict.level === 'approval' ? t('m.tr.askDesk') : t('m.tr.takeThis')}
+        </button>
+      ) : null}
+      {done ? <p className="me-ok">{done}</p> : null}
+      {error ? <p className="pd-error">{error}</p> : null}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// #trips/<id>/train/<pathsId>: the train detail
+// ---------------------------------------------------------------------------------------------
+
+function TrainDetail({ tripId, pathsId }: { tripId: string; pathsId: string }) {
+  const res = useRoute('GET /api/me/trips/:id', { params: { id: tripId } });
+  return <Show res={res}>{(v) => <Train v={v} pathsId={pathsId} />}</Show>;
+}
+
+function Train({ v, pathsId }: { v: TripView; pathsId: string }) {
+  const { t, lang } = useI18n();
+  const tr = useTr();
+  const { busy, error, run } = useAct();
+  const [done, setDone] = useState<string | null>(null);
+  const c = v.pt?.out.find((x) => x.trip.id === pathsId);
+  const backs = v.pt?.back ?? [];
+  const [backId, setBackId] = useState(() => backs.find((b) => b.policyPick)?.trip.id ?? backs[0]?.trip.id ?? '');
+  const back = backs.find((b) => b.trip.id === backId);
+  const opt = v.options.find((o) => o.mode === 'pt');
+  if (!c || !opt) return <p className="pd-k">{t('m.tr.gone')}</p>;
+  const trip = c.trip;
+  const total = (c.priceChf ?? 0) + (back?.priceChf ?? 0);
+  const last = trip.legs[trip.legs.length - 1]!;
+  return (
+    <div className="tr-over">
+      <a className="tr-back" href={href('trips', v.trip.id)}>
+        ‹ {t('m.tr.connections')}
+      </a>
+      <TripMap from={{ ...v.trip.from.location, label: v.trip.from.label }} to={{ ...v.trip.to.location, label: v.trip.to.label }} trip={trip} height={170} />
+      <div className="tr-panel">
+        <header>
+          <h1 className="tr-span">
+            {clock(trip.departure)} → {clock(trip.arrival)}
+          </h1>
+          <span className="pd-k">
+            {fmtDay(v.trip.date, lang)} · {dur(trip.durationMin)} · {trip.changes === 0 ? t('m.tr.direct') : t(trip.changes === 1 ? 'm.trip.change' : 'm.trip.changes', { n: trip.changes })}
+          </span>
+          <div>
+            <LegChain trip={trip} />
+          </div>
+        </header>
+        <div className="pd-card tr-pricecard">
+          <div className="tr-head-top">
+            <b>{t('m.tr.eachWay', { chf: chf(c.priceChf, lang) })}</b>
+            {c.policyPick ? <span className="pd-pill tr-v pick">{t('m.tr.v.pick')}</span> : null}
+          </div>
+          <span className="pd-k">
+            {tr(opt.costBasis ?? opt.reference?.basisText)}
+            {c.coveredText ? `. ${tr(c.coveredText)}.` : ''}
+          </span>
+        </div>
+        <ol className="pd-card me-legs tr-legs">
+          {trip.legs.map((l, i) => (
+            <li key={i} className={`me-leg ${l.line ? 'transit' : 'street'}${l.mode === 'rail' ? ' rail' : ''}`}>
+              <span className="me-leg-time">{clock(l.departure)}</span>
+              <span className="me-leg-line" aria-hidden="true" />
+              <div>
+                <div className="me-leg-title">
+                  {i === 0 ? v.trip.from.label : l.from.name}
+                  {l.from.platform ? `, ${t('m.leg.platform', { p: l.from.platform })}` : ''}
+                </div>
+                <div className="pd-k">
+                  {l.line ? <LineBadge name={l.line.name} {...(l.line.category ? { category: l.line.category } : {})} mode={l.mode} /> : null} {l.line ? t('m.tr.towards', { to: l.to.name }) : t('m.tr.walk', { min: l.durationMin, m: Math.round(l.distanceM / 10) * 10 })}
+                  {l.line ? ` · ${l.durationMin} min` : ''}
+                </div>
+              </div>
+            </li>
+          ))}
+          <li className="me-leg end">
+            <span className="me-leg-time">{clock(last.arrival)}</span>
+            <span className="me-leg-line" aria-hidden="true" />
+            <div>
+              <div className="me-leg-title">{v.trip.to.label}</div>
+              {c.earlyMin !== undefined ? <div className="pd-k">{t('m.tr.early', { n: c.earlyMin })}</div> : null}
+            </div>
+          </li>
+        </ol>
+        {backs.length ? (
+          <label className="pd-card tr-field">
+            <span>{t('m.tr.wayBack')}</span>
+            <select className="tr-input" value={backId} onChange={(e) => setBackId(e.target.value)}>
+              {backs.map((b) => (
+                <option key={b.trip.id} value={b.trip.id}>
+                  {clock(b.trip.departure)} → {clock(b.trip.arrival)} · {dur(b.trip.durationMin)} · {chf(b.priceChf, lang)}
+                  {b.policyPick ? ` · ${t('m.tr.v.pick')}` : ''}
+                </option>
+              ))}
+            </select>
+            {back ? <span className="pd-k">{t('m.tr.fromStop', { stop: back.trip.legs.find((l) => l.line)?.from.name ?? '' })}</span> : null}
+          </label>
+        ) : null}
+        {done ? (
+          <p className="me-ok" role="status">
+            {done}
+          </p>
+        ) : (
+          <button type="button" className="pd-btn pri tr-wide" disabled={busy || v.trip.status === 'cancelled'} onClick={() => void run(async (cl) => setDone(tr((await cl.call('POST /api/me/trips/:id/choose', { params: { id: v.trip.id }, body: { optionId: opt.id, ptTripIds: { out: trip.id, ...(back ? { back: back.trip.id } : {}) } } })).done)))}>
+            {t('m.tr.takeTrain')}
+          </button>
+        )}
+        {error ? <p className="pd-error">{error}</p> : null}
+        <p className="pd-k tr-center">{t('m.tr.trainNote', { chf: chf(total, lang) })}</p>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// #trips/<id>/car: book a pool car or e-bike
+// ---------------------------------------------------------------------------------------------
+
+function PoolCar({ tripId, categoryId }: { tripId: string; categoryId: string | null }) {
+  const res = useRoute('GET /api/me/trips/:id/fleet', { params: { id: tripId }, query: categoryId ? { categoryId } : {} });
+  const trip = useRoute('GET /api/me/trips/:id', { params: { id: tripId } });
+  return <Show res={res}>{(f) => <PoolCarForm f={f} v={trip.state === 'ok' ? trip.data : null} />}</Show>;
+}
+
+function PoolCarForm({ f, v }: { f: import('@pareto/parking/contract').FleetChoice; v: TripView | null }) {
+  const { t, l, lang } = useI18n();
+  const tr = useTr();
+  const { busy, error, run } = useAct();
+  const [vid, setVid] = useState(f.vehicles[0]?.vehicle.id ?? '');
+  const [from, setFrom] = useState(f.from.slice(11, 16));
+  const [to, setTo] = useState(f.to.slice(11, 16));
+  const [reason, setReason] = useState<CarReason | ''>('');
+  const [note, setNote] = useState('');
+  const [done, setDone] = useState<{ text: string; bookingId?: string } | null>(null);
+  useEffect(() => setVid(f.vehicles[0]?.vehicle.id ?? ''), [f.category.id, f.vehicles]);
+  const day = f.from.slice(0, 10);
+  const at = (hm: string, iso: string) => `${day}T${hm}:00${iso.slice(19)}`;
+  const vehicle = f.vehicles.find((x) => x.vehicle.id === vid)?.vehicle;
+  const optionId = useMemo(() => v?.options.find((o) => o.categoryId === f.category.id)?.id ?? v?.options.find((o) => o.mode === (f.category.kind === 'ebike' || f.category.kind === 'cargoBike' ? 'fleetBike' : 'fleetCar'))?.id, [v, f.category]);
+  const bike = f.category.kind === 'ebike' || f.category.kind === 'cargoBike';
+  const book = () =>
+    void run(async (c) => {
+      if (!optionId) throw new Error(t('m.tr.gone'));
+      const r = await c.call('POST /api/me/trips/:id/choose', { params: { id: f.tripId }, body: { optionId, categoryId: f.category.id, ...(vid ? { vehicleId: vid } : {}), from: at(from, f.from), to: at(to, f.to), ...(reason ? { reason: { kind: reason, ...(note.trim() ? { note: note.trim() } : {}) } } : {}) } });
+      setDone({ text: tr(r.done), ...(r.booking ? { bookingId: r.booking.id } : {}) });
+    });
+  const needsReason = f.reasonNeeded && !reason;
+  return (
+    <>
+      <a className="tr-back" href={href('trips', f.tripId)}>
+        ‹ {t('m.tr.connections')}
+      </a>
+      <header>
+        <h1>{bike ? t('m.tr.bookBike') : t('m.tr.bookCar')}</h1>
+        <span className="pd-k">
+          {fmtDay(day, lang)}
+          {v ? ` · ${v.trip.to.label}` : ''}
+        </span>
+      </header>
+      {f.categories.length > 1 ? (
+        <div className="me-row me-scroll" role="group" aria-label={t('m.tr.kind')}>
+          {f.categories.map((c) => (
+            <a key={c.category.id} className="me-chip" aria-pressed={c.category.id === f.category.id} href={href('trips', f.tripId, 'car', c.category.id)}>
+              {l(c.category.label)} <span className="me-chip-sub">· {t('m.tr.free', { n: c.free })}</span>
+            </a>
+          ))}
+        </div>
+      ) : null}
+      <section className="pd-card tr-vehicles" aria-labelledby="tr-veh">
+        <b id="tr-veh">{l(f.category.label)}</b>
+        {f.vehicles.length === 0 ? <p className="pd-k">{tr(f.verdict.text)}</p> : null}
+        {f.vehicles.map(({ vehicle: x, whereText }) => (
+          <label key={x.id} className={`tr-veh${x.id === vid ? ' on' : ''}`}>
+            <input type="radio" name="veh" checked={x.id === vid} onChange={() => setVid(x.id)} />
+            <span>
+              <b>{x.name}</b>
+              {x.plate ? ` · ${x.plate}` : ''}
+              <span className="pd-k tr-block">
+                {[x.energyPct !== undefined ? t('m.tr.battery', { n: x.energyPct }) : '', x.rangeKm ? t('m.tr.range', { n: x.rangeKm }) : '', tr(whereText)].filter(Boolean).join(' · ')}
+              </span>
+            </span>
+          </label>
+        ))}
+        {f.vehicles.length > 1 ? <p className="pd-k">{t('m.tr.anyOfKind')}</p> : null}
+      </section>
+      <section className="pd-card">
+        <div className="tr-two">
+          <label className="tr-field">
+            <span>{t('m.tr.pickUp')}</span>
+            <input className="tr-input" type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </label>
+          <label className="tr-field">
+            <span>{t('m.tr.return')}</span>
+            <input className="tr-input" type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+          </label>
+        </div>
+        {f.bufferText ? <p className="pd-k">{tr(f.bufferText)}</p> : null}
+      </section>
+      {f.reasonNeeded || f.approvalNeeded ? (
+        <section className="pd-card tr-reason">
+          <b>{f.approvalNeeded ? t('m.tr.approvalQ') : t('m.tr.reasonQ', { why: tr(f.verdict.text) })}</b>
+          <select className="tr-input" value={reason} onChange={(e) => setReason(e.target.value as CarReason | '')} aria-label={t('m.tr.reason')}>
+            <option value="">{t('m.tr.pickReason')}</option>
+            {f.reasons.map((r) => (
+              <option key={r} value={r}>
+                {t(`travel.reason.${r}`)}
+              </option>
+            ))}
+          </select>
+          {reason === 'other' ? <input className="tr-input" value={note} placeholder={t('m.tr.reasonNote')} onChange={(e) => setNote(e.target.value)} /> : null}
+          <span className="pd-k">{f.approvalNeeded ? t('m.tr.approvalNote') : t('m.tr.reasonNote2')}</span>
+        </section>
+      ) : null}
+      <div className="tr-sum">
+        <span>{t('m.tr.charged', { cc: f.costCentre })}</span>
+        <b>
+          {t('m.tr.about', { chf: chf(f.estimateChf, lang) })} · {f.co2Kg} kg CO2e
+        </b>
+      </div>
+      {done ? (
+        <p className="me-ok" role="status">
+          {done.text}{' '}
+          {done.bookingId ? <a href={href('trips', 'booking', done.bookingId)}>{t('m.tr.openBooking')}</a> : null}
+        </p>
+      ) : (
+        <button type="button" className="pd-btn pri tr-wide" disabled={busy || !vehicle || needsReason} onClick={book}>
+          {f.approvalNeeded ? t('m.tr.askFor', { vehicle: vehicle?.name ?? '' }) : t('m.tr.book', { vehicle: vehicle?.name ?? '' })}
+        </button>
+      )}
+      {error ? <p className="pd-error">{error}</p> : null}
+      {f.alternative ? (
+        <a className="pd-card tr-alt" href={href('trips', f.tripId)}>
+          <ModeIcon mode="rail" size={20} />
+          <span>
+            <b>{t('m.tr.orTrain', { time: dur(f.alternative.durationMin), chf: chf(f.alternative.costChf, lang) })}</b>
+            <span className="pd-k tr-block">{t('m.tr.orTrainSub', { kg: f.alternative.co2Kg })}</span>
+          </span>
+          <span aria-hidden="true">›</span>
+        </a>
+      ) : null}
+    </>
+  );
+}
+
+export type { FleetBookingView };
