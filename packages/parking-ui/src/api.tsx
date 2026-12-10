@@ -50,15 +50,32 @@ export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser
     const plain = (e: unknown): never => {
       throw toPlainError(e, said.current.lang, said.current.today);
     };
+    // Perf (10 Dec): the same GET asked by several components at once (the menu, the banner and
+    // every row asking GET /api/me) goes out once and they share the answer. Only while it is in
+    // flight, and any other call (a write) forgets them, so a reload after a save always asks again.
+    const inflight = new Map<string, Promise<unknown>>();
+    const send = (key: Parameters<ParkingClient['call']>[0], args: unknown) => (raw.call as (k: typeof key, a: unknown) => Promise<unknown>)(key, args).catch(plain);
     return {
       get user() {
         return raw.user;
       },
       setUser: (u) => raw.setUser(u),
-      call: (key, args) =>
-        deskView && !key.startsWith('GET ') && !READING_POSTS.has(key)
-          ? Promise.reject(toPlainError(new ApiCallError(403, { error: 'deskView', message: 'Read-only desk view' }, key), said.current.lang, said.current.today))
-          : raw.call(key, args).catch(plain),
+      call: ((key, args) => {
+        if (deskView && !key.startsWith('GET ') && !READING_POSTS.has(key)) return Promise.reject(toPlainError(new ApiCallError(403, { error: 'deskView', message: 'Read-only desk view' }, key), said.current.lang, said.current.today));
+        if (!key.startsWith('GET ')) {
+          inflight.clear();
+          return send(key, args);
+        }
+        const id = `${raw.user}|${key}|${JSON.stringify(args)}`;
+        let p = inflight.get(id);
+        if (!p) {
+          const q = send(key, args).finally(() => {
+            if (inflight.get(id) === q) inflight.delete(id);
+          });
+          inflight.set(id, (p = q));
+        }
+        return p;
+      }) as ParkingClient['call'],
       download: (key, args) => raw.download(key, args).catch(plain),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -108,8 +125,12 @@ export function useApi(): ApiValue {
 
 export type Loaded<T> = { state: 'loading' } | { state: 'error'; error: Error } | { state: 'ok'; data: T };
 
-/** Loads one route; reloads when the arguments, the user or the version change. */
-export function useRoute<K extends RouteKey>(key: K, args: CallArgs<K>): Loaded<Api[K]['res']> {
+/**
+ * Loads one route; reloads when the arguments, the user or the version change. `skip` makes no
+ * call and stays loading (the data came another way, e.g. with a bigger answer).
+ */
+export function useRoute<K extends RouteKey>(key: K, args: CallArgs<K>, opts?: { skip?: boolean }): Loaded<Api[K]['res']> {
+  const skip = !!opts?.skip;
   const { client, user, version } = useApi();
   const [res, setRes] = useState<Loaded<Api[K]['res']>>({ state: 'loading' });
   const dep = JSON.stringify(args);
@@ -117,6 +138,7 @@ export function useRoute<K extends RouteKey>(key: K, args: CallArgs<K>): Loaded<
   // while it reloads, so the screen (and the "Saved: …" line it just wrote) is not unmounted (R5).
   const loadedFor = useRef<string | null>(null);
   useEffect(() => {
+    if (skip) return;
     let live = true;
     const same = `${key}|${dep}|${user}`;
     if (loadedFor.current !== same) {
@@ -131,6 +153,6 @@ export function useRoute<K extends RouteKey>(key: K, args: CallArgs<K>): Loaded<
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, key, dep, user, version]);
+  }, [client, key, dep, user, version, skip]);
   return res;
 }

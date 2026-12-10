@@ -9,7 +9,7 @@ import { Hono, type Context } from 'hono';
 import { binaryType, DEMO_USER_HEADER, forEmployee, forRole, forViewer, moduleRefusal, ROUTES, type Health, type RouteKey } from '@pareto/parking/contract';
 import { modulesOf } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
-import { Db } from './state.js';
+import { COLLECTIONS, Db, type CollectionName } from './state.js';
 import { HttpError, Service, type ServiceOptions } from './service.js';
 import { memoryStore, type Store } from './store/store.js';
 import { recordedCommutes, recordedGeocoder } from './sources.js';
@@ -45,6 +45,27 @@ import { memoryBlobs } from './files/blobs.js';
 
 export const VERSION = '0.2.0';
 
+/**
+ * Perf A + C (10 Dec): reports, insights and exports, kept per query and viewer until something
+ * they read changes (any collection but the desk's own notes, messages and outbox). A second view
+ * or download of an unchanged state is instant; a crew confirmed or a booking made computes it again.
+ */
+const KEPT_ROUTES = new Set<RouteKey>([
+  'GET /api/exports/report.pdf',
+  'GET /api/exports/parking-costs.pdf',
+  'GET /api/exports/climate.xlsx',
+  'GET /api/exports/scope3.xlsx',
+  'GET /api/exports/scope3-cat6.xlsx',
+  'GET /api/exports/scope3.csv',
+  'GET /api/exports/scope3',
+  'GET /api/reports/climate',
+  'GET /api/reports/fleet',
+  'GET /api/modal-split',
+  'GET /api/insights/:siteId',
+]);
+const CHATTER: CollectionName[] = ['contacts', 'notifications', 'outbox', 'deskThread', 'deskNotes', 'messages', 'files', 'savedTrips', 'savedPareto', 'campaigns', 'roundHistory'];
+const REPORT_DEPS = COLLECTIONS.filter((c) => !CHATTER.includes(c));
+
 /** POST routes that only fetch and save (T9): not run in the write queue. */
 const FETCH_ROUTES = new Set<RouteKey>(['POST /api/employees/:id/refresh', 'POST /api/employees/refresh']);
 
@@ -54,7 +75,12 @@ export interface ParkingApi {
   store: Store;
 }
 
-export interface AppOptions extends Partial<ServiceOptions> {}
+export interface AppOptions extends Partial<ServiceOptions> {
+  /** false: no background data jobs (the export worker's copy must not write on its own). */
+  background?: boolean;
+  /** Perf E: these routes are answered elsewhere (server.ts: a worker thread). */
+  offload?: { routes: ReadonlySet<RouteKey>; run(req: Request): Promise<Response> };
+}
 
 function dataSource(fx: Fixtures): Health['dataSource'] {
   const s = [fx.company.source, fx.employees.source, fx.commutes.source];
@@ -149,7 +175,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   const directSave: Saver = async (writes) => writes();
   // Cyprien 10 Dec: addresses, commutes and trips after an upload, in background jobs.
   svc.dataJobs = new DataJobs(svc, serialSave);
-  svc.dataJobs.kick();
+  if (opts.background !== false) svc.dataJobs.kick();
+  else svc.dataJobs.kick = () => {};
   // T11: a proof file's bytes, outside the JSON contract. Desk or owner only; the demo identity
   // comes from X-Demo-User, or ?as= so a plain link (new tab) works too.
   app.get('/api/files/:id', async (c) => {
@@ -173,7 +200,16 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     if (!fn) continue;
     // Refresh routes wait on live services for seconds: they run like GETs and save through serialSave.
     const write = route.method !== 'GET' && !FETCH_ROUTES.has(route.key);
+    const offload = opts.offload?.routes.has(route.key) ? opts.offload : undefined;
     app.on(route.method, route.path, async (c) => {
+      if (offload) {
+        // Roles are checked again in the worker, on the same state.
+        try {
+          return await offload.run(c.req.raw);
+        } catch (err) {
+          return fail(c, err);
+        }
+      }
       let body: unknown;
       if (route.method !== 'GET') {
         const text = await c.req.text();
@@ -191,7 +227,21 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           // Company modules: a switched-off module refuses its writes (fleet, travel expenses, carpool).
           const off = moduleRefusal(route.key, body, modulesOf(svc.config), (id) => svc.db.get('offers', id)?.type);
           if (off) throw new HttpError(off.status, off.code, off.message);
-          const out = await fn({ svc, who, params: c.req.param() as never, query: new URL(c.req.url).searchParams, body: body as never, save: write ? directSave : serialSave });
+          const call = () => fn({ svc, who, params: c.req.param() as never, query: new URL(c.req.url).searchParams, body: body as never, save: write ? directSave : serialSave });
+          const kept = !write && KEPT_ROUTES.has(route.key);
+          let out: unknown;
+          if (kept) {
+            // Per viewer: roles see different things (the viewer reads no people), sites too.
+            const viewer = who.kind === 'desk' ? who.user.id : who.kind === 'employee' ? who.employee.id : 'anonymous';
+            const u = new URL(c.req.url);
+            const p = svc.memo(`route:${route.key}`, REPORT_DEPS, `${viewer}${u.pathname}?${u.searchParams.toString()}`, () => Promise.resolve(call()));
+            try {
+              out = await p;
+            } catch (err) {
+              svc.forget(`route:${route.key}`);
+              throw err;
+            }
+          } else out = await call();
           // If the store refuses, the catch below puts memory back to what the store holds.
           // Only a write route owns the pending changes: a GET must not flush or undo a write in progress.
           if (write) {

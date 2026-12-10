@@ -624,13 +624,19 @@ function RoundLink({ policyId }: { policyId: string | undefined }) {
     }
     (async () => {
       const list = await client.call('GET /api/rounds', {});
-      const mine: RoundSummary[] = [];
-      for (const r of [...list].sort((a, b) => b.runsAt.localeCompare(a.runsAt))) {
-        const full = await client.call('GET /api/rounds/:id', { params: { id: r.id } });
-        if (full.policy.id === policyId) mine.push(r);
-        if (mine.length) break;
-      }
-      if (live) setRound(mine[0] ?? null);
+      const sorted = [...list].sort((a, b) => b.runsAt.localeCompare(a.runsAt));
+      let found: RoundSummary | null = null;
+      // Perf H: the list names each round's policy; an older API without it means opening rounds one by one.
+      if (sorted.every((r) => r.policyId !== undefined)) found = sorted.find((r) => r.policyId === policyId) ?? null;
+      else
+        for (const r of sorted) {
+          const full = await client.call('GET /api/rounds/:id', { params: { id: r.id } });
+          if (full.policy.id === policyId) {
+            found = r;
+            break;
+          }
+        }
+      if (live) setRound(found);
     })().catch(() => live && setRound(null));
     return () => {
       live = false;

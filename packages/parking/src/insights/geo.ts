@@ -16,13 +16,20 @@ function toXY(p: LatLon, lat0: number): [number, number] {
   return [rad(p.lon) * R * Math.cos(rad(lat0)), rad(p.lat) * R];
 }
 
+const prepared = new WeakMap<[number, number][], { x: number[]; y: number[] }>();
+
 /**
  * Distance from a point to a polyline given as [lon, lat] pairs, and how far along the line the
  * closest point is (0 = start, 1 = end, by length).
  */
 export function distanceToLine(p: LatLon, line: [number, number][]): { km: number; along: number } {
   if (line.length === 0) return { km: Infinity, along: 0 };
-  const pts = line.map(([lon, lat]) => toXY({ lat, lon }, p.lat));
+  // Perf (10 Dec): the line's radians times R are kept per line; only the cosine of this point's
+  // latitude changes, so the points are the same numbers as toXY gives (carpool asks a route many times).
+  let pre = prepared.get(line);
+  if (!pre) prepared.set(line, (pre = { x: line.map(([lon]) => rad(lon) * R), y: line.map(([, lat]) => rad(lat) * R) }));
+  const cos = Math.cos(rad(p.lat));
+  const pts = pre.x.map((x, i): [number, number] => [x * cos, pre!.y[i]!]);
   const [px, py] = toXY(p, p.lat);
   if (pts.length === 1) return { km: Math.hypot(px - pts[0]![0], py - pts[0]![1]), along: 0 };
   let best = Infinity;

@@ -3,7 +3,7 @@ import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { contactOf } from '@pareto/parking/contract';
 import { assignmentParts } from '../lib/spaces.js';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import type { DeskAction, DocumentKind, Employee, LatLon, Proof, Site } from '@pareto/parking';
+import type { DeskAction, DocumentKind, Employee, LatLon, Localized, Proof, Site } from '@pareto/parking';
 import { addressOfLabel, isPermitOffer, type AddressText, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
@@ -49,8 +49,9 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
   const shift = site?.shifts.find((s) => s.id === e.workPattern.shiftId);
   const carPark = company?.carParks.find((c) => c.id === r.carParkId);
   const reason0 = r.inbox[0];
-  const round = useRoute('GET /api/rounds', {});
-  const roundRow = r.roundId && round.state === 'ok' ? round.data.find((x) => x.id === r.roundId) : undefined;
+  // Perf H: the request carries its round (d.round); the round list is the fallback for an older API.
+  const round = useRoute('GET /api/rounds', {}, { skip: !!d.round || !r.roundId });
+  const roundRow = d.round ?? (r.roundId && round.state === 'ok' ? round.data.find((x) => x.id === r.roundId) : undefined);
   const roundName = roundRow ? l(roundRow.name) : r.roundId;
   const inOpenRound = !!roundRow && roundRow.status !== 'published';
   const cards: Record<CardId, ReactNode> = {
@@ -522,11 +523,12 @@ function PlacementCard({ d, roundId }: { d: Detail; roundId: string }) {
   const { t, l, lang } = useI18n();
   const company = useCompany();
   const p = d.placement;
-  const round = useRoute('GET /api/rounds/:id', { params: { id: roundId } });
+  // Perf H: tier names and cut-offs come with the request (d.round); the whole round only from an older API.
+  const round = useRoute('GET /api/rounds/:id', { params: { id: roundId } }, { skip: !!d.round });
   if (!p) return null;
-  const tiers = round.state === 'ok' ? round.data.policy.tiers : [];
+  const tiers: { id: string; name: Localized }[] = d.round ? d.round.tiers : round.state === 'ok' ? round.data.policy.tiers : [];
   const tierIdx = tiers.findIndex((x) => x.id === p.tierId);
-  const tr = round.state === 'ok' ? round.data.result?.tiers.find((x) => x.tierId === p.tierId) : undefined;
+  const tr: { cutOffRank: number | null } | undefined = d.round ? d.round.tiers.find((x) => x.id === p.tierId) : round.state === 'ok' ? round.data.result?.tiers.find((x) => x.tierId === p.tierId) : undefined;
   return (
     <section className="pd-card">
       <h2 style={{ marginBottom: 8 }}>
