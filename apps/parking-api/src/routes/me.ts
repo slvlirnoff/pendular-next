@@ -15,6 +15,7 @@ import { fleetTodayOf } from './trips.js';
 import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
 import { carpool } from '../domain/carpool.js';
+import { withDayOff } from '@pareto/parking';
 import { suspendedOn, suspensionOn, appealOf, bookableSlots, companySlots, fmtChf, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotsOverlap } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -539,6 +540,9 @@ export function releaseFor(svc: Service, e: Employee, body: ReleaseBody, act?: A
     const permit = svc.activeGrants(e.id, d).find(isPermitGrant)!;
     const rel: Release = { id: svc.db.nextId('L-W'), grantId: permit.id, employeeId: e.id, carParkId: permit.carParkId!, date: d, ...fields, createdAt: svc.now, ...(act ? { madeBy: act.madeBy } : {}) };
     svc.db.put('releases', rel);
+    // B4 (QW7): a crew driver's released day is a day they do not drive: the passengers hear it.
+    const off = withDayOff(svc.db.all('crews'), permit, d, true);
+    if (off) svc.db.put('crews', off);
     // Once the day's round has run, the space goes to whoever waits for that day.
     if (svc.dailyRoundRan(d, rel.carParkId)) svc.promote({ carParkId: rel.carParkId, date: d, ...fields });
     out.push(svc.db.get('releases', rel.id)!);
@@ -621,10 +625,11 @@ export const meRoutes: Handlers = {
     const today = svc.today();
     const held = svc.activeGrants(e.id);
     // Held: what runs today, and what is granted for later (next year's permit), so it is not asked twice.
+    // B4 (Y2): a passenger's grant is not the carpool permit (the driver holds it): a former passenger may ask for one.
     const kept = svc.grantsOf(e.id).filter((g) => (g.endedOn ?? g.to) >= today && !(g.endedOn && g.endedOn < g.from));
     const mine = svc.requestsOf(e.id).filter(isLive);
     // A granted request for a period still to come counts as held too (a 2027 permit before its grant starts).
-    const heldIds = new Set([...kept.map((g) => g.offerId), ...grantedAhead(svc, e.id, today).map((r) => r.offerId)]);
+    const heldIds = new Set([...kept.filter((g) => g.crewRole !== 'passenger').map((g) => g.offerId), ...grantedAhead(svc, e.id, today).map((r) => r.offerId)]);
     const asked = new Set(mine.filter((r) => !r.dates?.length).map((r) => r.offerId));
     const subject = svc.subject(e.id);
     const groups = svc.db.all('exclusivityGroups');
@@ -711,6 +716,7 @@ export const meRoutes: Handlers = {
   'GET /api/me/carpool/crew': ({ svc, who }) => carpool(svc).myCrew(svc.employeeOf(who)),
   'POST /api/me/carpool/crew/invite': ({ svc, who, body }) => carpool(svc).invite(svc.employeeOf(who), body),
   'POST /api/me/carpool/ask': ({ svc, who, body }) => carpool(svc).askRide(svc.employeeOf(who), body),
+  'POST /api/me/carpool/ask/withdraw': ({ svc, who, body }) => carpool(svc).withdrawAsk(svc.employeeOf(who), body),
   'POST /api/me/carpool/crew/answer': ({ svc, who, body }) => carpool(svc).answerAsk(svc.employeeOf(who), body),
   'POST /api/me/carpool/crew/leave': ({ svc, who, body }) => carpool(svc).leave(svc.employeeOf(who), body),
 
@@ -795,6 +801,10 @@ export const meRoutes: Handlers = {
     if (r.undoneAt) return r;
     if (r.rebookedBy) conflict('rebooked', 'The day was already given to someone else');
     if (r.date < svc.today() || (r.date === svc.today() && svc.now.slice(11, 16) >= svc.dailyTimes(r.carParkId).leftoversUntil)) conflict('past', 'Too late to take the day back');
+    // B4 (QW7): a crew driver who takes the day back drives again that day.
+    const g = svc.db.get('grants', r.grantId);
+    const back = g ? withDayOff(svc.db.all('crews'), g, r.date, false) : null;
+    if (back) svc.db.put('crews', back);
     return svc.db.put('releases', { ...r, undoneAt: svc.now });
   },
   // P4: ask for a higher monthly quota for a period; the desk decides (inbox reason `quota`).

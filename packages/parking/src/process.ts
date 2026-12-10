@@ -41,6 +41,11 @@ export { backToRound, pullIntoRound, invoiceOf, itemCapOf, lastDayHeld, oneOffPe
 export {
   aboard,
   carpoolConfigOf,
+  closeIfEmpty,
+  crewDriverAway,
+  daysOffFrom,
+  isPendingCrew,
+  withDayOff,
   crewGrants,
   grantCrew,
   crewOf,

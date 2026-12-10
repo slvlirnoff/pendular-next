@@ -126,7 +126,9 @@ import { closeMonth, closeProblem, freezeSeededMonths, grantsAsOf, payrollMonthO
 import { ROLE_ACCESS, type DeskArea } from './daily.js';
 import { moduleRefusal } from './modules.js';
 import { dueVersion, editInPlace, holderPriceChanges, withHolderPrice, holdersFromProblem, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
-import { priceChangeNews, welcomesDue } from './deskNews.js';
+import { crewNews, priceChangeNews, welcomesDue } from './deskNews.js';
+import { withDayOff } from '../engine/carpool.js';
+import { isPermit } from '../engine/common.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
@@ -2220,7 +2222,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'GET /api/me/offers': (c) => {
       const e = me(c);
-      const held = new Set(activeGrants(e.id).map((g) => g.offerId));
+      // As the API (B4): a passenger's grant is not the carpool permit.
+      const held = new Set(activeGrants(e.id).filter((g) => g.crewRole !== 'passenger').map((g) => g.offerId));
       const asked = new Set(state.requests.filter((r) => r.employeeId === e.id && ['submitted', 'needsCheck', 'waitlisted'].includes(r.status)).map((r) => r.offerId));
       const group = company.exclusivityGroups[0]!;
       // As the API: offers of the person's site, with that site's car parks only.
@@ -2371,6 +2374,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/carpool/crew': (c) => carpool.myCrew(me(c)),
     'POST /api/me/carpool/crew/invite': (c) => carpool.invite(me(c), c.body),
     'POST /api/me/carpool/ask': (c) => carpool.askRide(me(c), c.body),
+    'POST /api/me/carpool/ask/withdraw': (c) => carpool.withdrawAsk(me(c), c.body),
     'POST /api/me/carpool/crew/answer': (c) => carpool.answerAsk(me(c), c.body),
     'POST /api/me/carpool/crew/leave': (c) => carpool.leave(me(c), c.body),
     'GET /api/desk/carpool/crews': (c) => {
@@ -2522,13 +2526,19 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'POST /api/me/releases': (c) => {
       const e = me(c);
-      const permit = activeGrants(e.id).find((g) => g.kind === 'permit') ?? notFound('permit');
+      // As the API: a permit or a crew driver's carpool permit (B4: the mock refused carpool drivers).
+      const permit = activeGrants(e.id).find(isPermit) ?? notFound('permit');
       // T6, as the API: one slot only when the company allows partial releases.
       const slotId = c.body.slotId ?? slotIdOf(c.body);
       if (slotId !== fullSlot(config()).id && !releaseRulesOf(config()).partial) throw new HttpError(409, 'partialRelease', 'Your company releases whole days only');
       const fields = slotFields(config(), slotId);
       const out: Release[] = (c.body.dates as string[]).map((date) => ({ id: nid('L'), grantId: permit.id, employeeId: e.id, carParkId: permit.carParkId!, date, ...fields, createdAt: now }));
       state.releases.push(...out);
+      // B4 (QW7), as the API: a crew driver's released day is a day they do not drive.
+      for (const r of out) {
+        const off = withDayOff(crews, permit, r.date, true);
+        if (off) putCrew(off);
+      }
       return out;
     },
     'DELETE /api/me/releases/:id': (c) => {
@@ -2536,6 +2546,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const r = state.releases.find((x) => x.id === c.params.id && x.employeeId === e.id) ?? notFound(`release ${c.params.id}`);
       if (r.rebookedBy) throw new HttpError(409, 'rebooked', 'The day was already given to someone else');
       r.undoneAt = now;
+      const g = state.grants.find((x) => x.id === r.grantId);
+      const back = g ? withDayOff(crews, g, r.date, false) : null;
+      if (back) putCrew(back);
       return r;
     },
     'GET /api/me/grants': (c) => state.grants.filter((g) => g.employeeId === me(c).id),
@@ -2994,8 +3007,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   };
   const campaignInput = () => ({ employees, requests: state.requests, grants: state.grants, carParks: company.carParks });
   const sendStep = (round: Round, step: 'announce' | 'reminder', people: string[]) => people.flatMap((id) => (empById.get(id) ? [notifyOne(campaignNews(round, step, empById.get(id)!, offerById.get(round.offerId))).id] : []));
-  type Before = { decisions: Map<string, ParkingRequest['decision']>; messageIds: Set<string>; published: Set<string> };
+  type Before = { decisions: Map<string, ParkingRequest['decision']>; messageIds: Set<string>; published: Set<string>; crews: Map<string, string> };
   const beforeWrite = (): Before => ({
+    crews: new Map(crews.map((c) => [c.id, JSON.stringify(c)])),
     decisions: new Map(state.requests.map((r) => [r.id, r.decision ? { ...r.decision } : undefined])),
     messageIds: new Set(messages.map((m) => m.id)),
     published: new Set(state.rounds.filter((r) => r.status === 'published').map((r) => r.id)),
@@ -3007,6 +3021,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const self = user && empById.has(user) ? user : undefined;
     const news = newsFromChanges(changed.map((after) => ({ before: { decision: b.decisions.get(after.id) }, after })), newMessages, { offerOf: (r) => offerById.get(r.offerId), employee: (id) => empById.get(id), round: (id) => roundForNews(state.rounds.find((x) => x.id === id)) }, self);
     for (const n of news) notifyOne(n);
+    // U5 / B4, as the API: crew changes made by this write (confirmed, left, asked, driver away).
+    const crewChanges = crews.filter((c) => b.crews.get(c.id) !== JSON.stringify(c)).map((after) => ({ before: b.crews.has(after.id) ? (JSON.parse(b.crews.get(after.id)!) as CarpoolCrew) : undefined, after }));
+    if (crewChanges.length) {
+      const standardChf = (crew: CarpoolCrew) => {
+        const g = crew.grantId ? state.grants.find((x) => x.id === crew.grantId) : undefined;
+        const permits = company.offers.filter((o) => o.type === 'yearlyPermit' && o.active);
+        const permit = permits.find((o) => !!g?.carParkId && o.carParkIds.includes(g.carParkId)) ?? permits[0];
+        return permit?.price ? ((g?.carParkId ? permit.price.byCarPark?.[g.carParkId] : undefined) ?? permit.price.chf) : undefined;
+      };
+      for (const n of crewNews(crewChanges, { employee: (id) => empById.get(id), standardChf }, today())) notifyOne(n);
+    }
     for (const r of state.rounds) if (r.kind === 'yearly' && r.status === 'published' && !b.published.has(r.id)) r.campaign = resultsSent(campaignOf(r), now, news.filter((n) => n.roundId === r.id && n.kind === 'decision').length);
     for (const r of state.rounds) {
       for (const d of dueSteps(r, today())) {

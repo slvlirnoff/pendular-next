@@ -439,7 +439,8 @@ Writes marked with a task are in `PENDING_ROUTES` until that task lands.
 | `GET /api/me/carpool/crew` | The crew I drive or ride in | K2 |
 | `POST /api/me/carpool/crew/invite` | Driver invites a match or an opted-in colleague by email | K2 |
 | `POST /api/me/carpool/crew/leave` | Passenger leaves, or the driver removes a passenger | K2 |
-| `POST /api/me/carpool/ask` | Passenger asks a driver on their way for a ride (the driver needs a crew) | desktop |
+| `POST /api/me/carpool/ask` | Passenger asks a driver on their way for a ride; a driver with no crew yet answers with one tap that asks for the carpool permit with them aboard (B4) | desktop |
+| `POST /api/me/carpool/ask/withdraw` | Passenger takes back an ask the driver has not answered (B4) | B4 |
 | `POST /api/me/carpool/crew/answer` | Driver takes along, or declines, a colleague who asked to ride | desktop |
 | `GET /api/desk/carpool/crews` | Every crew with names and spaces freed | K2 |
 | `POST /api/desk/carpool/nudge` | Ask a corridor's people who have not opted in to do so (`contract/carpoolNudge.ts`, API and mock): sets `Employee.carpoolNudge`; `CarpoolCorridor.optedIn` counts who already did | K4 (done) |

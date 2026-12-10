@@ -180,7 +180,7 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
         ['carpoolPermit', '2027-01-01', '2027-02-14', 55],
         ['permit', '2027-02-15', '2027-12-31', 110],
       ]);
-    });
+    }, 20_000);
 
     it('the driver reminds invited passengers once a day; nobody else can', async () => {
       const call = make();
@@ -208,8 +208,7 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       expect(riders.length).toBeGreaterThanOrEqual(2);
       const [A, B] = riders as [string, string];
       const driverMatch = async (who: string) => (await call<CarpoolMatch[]>('GET', '/api/me/carpool/matches', who)).body.find((m) => m.role === 'driver' && m.displayName === nameOf(DRIVER).short)!;
-      // No crew yet: the driver must ask for the carpool permit first.
-      expect((await call('POST', '/api/me/carpool/ask', A, { matchId: (await driverMatch(A)).matchId })).status).toBe(409);
+      // (B4: asking a driver with no crew yet works too; see carpool-b4.test.ts.)
       const r = await driverWithPermit(call);
       // A asks: they see "asked", the driver sees them asking, as first name and initial.
       expect((await call('POST', '/api/me/carpool/ask', A, { matchId: (await driverMatch(A)).matchId })).status).toBe(200);

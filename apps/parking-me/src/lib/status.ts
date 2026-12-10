@@ -34,6 +34,8 @@ export interface ProofState {
 export interface RequestStatusView {
   /** The status the chip shows: during an appeal, the decision appealed against. */
   status: RequestStatus;
+  /** B4 (Y2): the chip's own words when the status alone misleads (a carpool permit waiting for a passenger, not the desk). */
+  chip?: 'waitingPassenger';
   main: Said;
   /** The desk's reason, in its own words. */
   reason?: string;
@@ -201,7 +203,8 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
   const askAgain = q.status === 'refused' && !appealable ? (daily || c.offer?.type === 'occasional' ? 'book' : 'offer') : undefined;
   const cancel = OPEN.has(q.status) ? 'request' : q.status === 'granted' && daily && days.some((d) => d >= c.today) ? 'booking' : undefined;
   const period = periodLine(q, c);
-  return { status, main, ...(reason ? { reason } : {}), ...(appeal ? { appeal } : {}), proofs, ...(next ? { next } : {}), ...(period ? { period } : {}), canAppeal, ...(askAgain ? { askAgain } : {}), ...(cancel ? { cancel } : {}) };
+  const chip = status === 'needsCheck' && q.inbox.length > 0 && q.inbox.every((x) => x === 'carpoolPartner') ? ('waitingPassenger' as const) : undefined;
+  return { status, ...(chip ? { chip } : {}), main, ...(reason ? { reason } : {}), ...(appeal ? { appeal } : {}), proofs, ...(next ? { next } : {}), ...(period ? { period } : {}), canAppeal, ...(askAgain ? { askAgain } : {}), ...(cancel ? { cancel } : {}) };
 }
 
 /** "2026-12-10" inside a sentence the API wrote becomes a date in the page's language. */
