@@ -90,6 +90,8 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
   const poolCat = new Map(ctx.pools.map((p) => [p.id, p.category]));
   for (const b of ctx.bookings) {
     if (monthOf(b.date) !== month || !(b.status === 'granted' || b.status === 'noShow')) continue;
+    // B5 (QW1): a space given because the person's own was taken, or their area full: no charge.
+    if (b.incidentId) continue;
     const isVisitor = !!b.visitor || (b.poolId !== undefined && poolCat.get(b.poolId) === 'visitor');
     // Visitor days (C1, CompanyConfig.visitor.billing): to the host's cost centre, free (a line at
     // CHF 0 so the day still shows), or not tracked (no line).

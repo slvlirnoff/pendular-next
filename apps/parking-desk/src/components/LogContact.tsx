@@ -15,7 +15,7 @@ import type { ContactChannel, Employee, IsoDate, Offer, SpaceFeature, TextRef } 
 import { MAX_PROOF_BYTES, PROOF_ACCEPT, PROOF_MIMES, type ProofMime } from '@pareto/parking/proofs';
 import { addDays } from '@pareto/parking/dates';
 import { href, useApi, useI18n, useRoute, DateField, DateTimeField } from '@pareto/parking-ui';
-import { useAction, useCompany, useReadOnly, useStaff } from '../lib/data.js';
+import { useAction, useCompany, useIsHr, useReadOnly, useStaff } from '../lib/data.js';
 import { DirectGrant } from './DirectGrant.js';
 import { fmtDate } from '../lib/format.js';
 
@@ -117,7 +117,10 @@ export function LogContact({
   const allOffers: Offer[] = offersRes.state === 'ok' ? offersRes.data.offers : NO_OFFERS;
   const staff = useStaff();
   const clock = useRoute('GET /api/demo/clock', {});
-  const readOnly = useReadOnly();
+  // B5 (Q2): HR logs a call and asks on the person's behalf; booking, releasing and granting stay with the mobility manager.
+  const hr = useIsHr();
+  const parkingOff = useReadOnly();
+  const readOnly = parkingOff && !hr;
   const { run, busy, error, setError } = useAction();
 
   const [who, setWho] = useState(employeeId ?? '');
@@ -342,7 +345,7 @@ export function LogContact({
           <span className="pd-k">{t('d.pp.next')}</span>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {NEXT.map((n) => (
-              <button key={n} type="button" className="pd-btn" onClick={() => pick(n)} disabled={readOnly || (n === 'grant' && !emp)}>
+              <button key={n} type="button" className="pd-btn" onClick={() => pick(n)} disabled={readOnly || (hr && n !== 'request') || (n === 'grant' && !emp)} title={hr && n !== 'request' ? t('d.b5.hr.notHr') : undefined}>
                 {t(`d.pp.next.${n}`)}
               </button>
             ))}
@@ -579,7 +582,9 @@ export function LogContact({
 /** "＋ Log a call or e-mail", always one click away (shell); opens the dialog with no person picked. */
 export function LogContactButton({ employeeId, className }: { employeeId?: string; className?: string }) {
   const { t } = useI18n();
-  const readOnly = useReadOnly();
+  const parkingOff = useReadOnly();
+  const hr = useIsHr();
+  const readOnly = parkingOff && !hr;
   const [open, setOpen] = useState(false);
   return (
     <>

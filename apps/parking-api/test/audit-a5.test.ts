@@ -27,6 +27,15 @@ const read = (at: string, by: string, person: string): AuditDraft => ({ at, comp
 const ctx = { deskUsers: [{ id: 'desk-mobility', employeeId: 'E-0009' }], roundRunning: () => false };
 
 describe('audit A5: alerts', () => {
+  it('bulk viewing counts across batches when the demo clock is days from the server clock', async () => {
+    // Server time 10 Dec 20:00, demo time 9 Dec: reads come in batches of 10.
+    const all = await chained(Array.from({ length: 50 }, (_, i) => ({ ...read(`2026-12-10T20:${String(i).padStart(2, '0')}:00Z`, 'desk-hr', `E-${1000 + i}`), appAt: `2026-12-07T09:${String(i).padStart(2, '0')}:00Z` })));
+    const watch = newAlertWatch();
+    const raised: AuditDraft[] = [];
+    for (let i = 0; i < 50; i += 10) raised.push(...alertsFor(all.slice(i, i + 10), watch, ctx));
+    expect(raised.map((d) => d.alert!.rule)).toEqual(['bulkViewing']);
+  });
+
   it('rules: bulk viewing once per window, off-hours export, own file, roles, config during a round, failed sign-ins', async () => {
     const lines = await chained([
       ...Array.from({ length: 50 }, (_, i) => read(`2026-12-09T09:${String(i).padStart(2, '0')}:00Z`, 'desk-hr', `E-${1000 + i}`)),

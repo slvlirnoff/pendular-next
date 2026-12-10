@@ -178,7 +178,8 @@ export function alertsFor(lines: readonly AuditEvent[], watch: AlertWatch, ctx: 
     }
   }
   // Keep only what a window can still need.
-  const newest = sorted.length ? Date.parse(sorted.at(-1)!.at) : Date.now();
+  // In the tool's time, as the windows are (the demo clock can be days from the server's).
+  const newest = sorted.length ? Date.parse(when(sorted.at(-1)!)) : Date.now();
   watch.recent = watch.recent.filter((x) => newest - Date.parse(when(x)) < KEEP_MS);
   return out;
 }
