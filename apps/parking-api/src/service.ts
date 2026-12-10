@@ -4,7 +4,7 @@
  * No HTTP here and no Node API.
  */
 import type { DataJobs } from './dataJobs.js';
-import { companyConfigOf, dailyOfferOf, dailyPolicyOf, dailyTimesOf, type DailyTimes, dueVersion, withHolderPrice, offerAt, personQuotaOf, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
+import { companyConfigOf, withPlaceSlots, dailyOfferOf, dailyPolicyOf, dailyTimesOf, type DailyTimes, dueVersion, withHolderPrice, offerAt, personQuotaOf, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type {
   Booking,
@@ -140,7 +140,8 @@ export class Service {
    * date helpers use from it.
    */
   get config() {
-    const c = companyConfigOf(this.db.meta.company);
+    // Cyprien 10 Dec: each car park's slots and the release offer's rules, merged in for the engine.
+    const c = withPlaceSlots(companyConfigOf(this.db.meta.company), { carParks: this.db.all('carParks'), sites: this.db.meta.sites, offers: this.db.all('offers') });
     setTimeZone(c.timezone);
     setNoUsablePtRatio(c.badPt.noUsablePtRatio);
     return c;

@@ -34,6 +34,8 @@ const EV_OWNER = 'E-0008';
 const RENENS_EV_OWNER = 'E-0158';
 const SOFIA = 'E-0005';
 const INES = 'E-0001';
+/** A car declared and no car parking request being decided. */
+const NO_PENDING = fx.employees.employees.find((e) => (e.vehicles ?? []).some((v) => v.kind === 'car') && !e.carpool?.optedIn && !fx.seed.requests.some((r) => r.employeeId === e.id && ['submitted', 'needsCheck', 'waitlisted'].includes(r.status)))!.id;
 
 for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', mock]] as const) {
   describe(`vehicles and wishes on the ${label}`, () => {
@@ -67,6 +69,29 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       const i = await call<ParkingRequest>('POST', '/api/me/requests', INES, { offerId: 'temporary-medical', carParkId: 'lhq-garage', plate: 'VD 482 117', acknowledgedGivesUp: true, wishes: { ev: true } });
       expect(i.status).toBe(200);
       expect(i.body.wishes).toBeUndefined();
+    });
+
+    it('keeps one car and one motorbike at most (the gate knows one plate)', async () => {
+      const call = make();
+      const two = await call('PUT', '/api/me/vehicles', INES, { vehicles: [{ plate: 'VD 482 117', kind: 'car' }, { plate: 'VD 1', kind: 'ev' }] });
+      expect(two.status).toBe(400);
+      expect(JSON.stringify(two.body)).toMatch(/One car at most/);
+      expect((await call('PUT', '/api/me/vehicles', INES, { vehicles: [{ plate: 'VD 1', kind: 'motorbike' }, { plate: 'VD 2', kind: 'motorbike' }] })).status).toBe(400);
+    });
+
+    it('keeps the last car while a car parking request is being decided', async () => {
+      const call = make();
+      // Ines asks for the 2027 yearly permit (seed, still submitted): her car stays.
+      expect(fx.seed.requests.some((r) => r.employeeId === INES && r.offerId === 'yearly-permit-lhq' && r.status === 'submitted')).toBe(true);
+      for (const vehicles of [[], [{ plate: 'VD 77', kind: 'motorbike' }]]) {
+        const res = await call('PUT', '/api/me/vehicles', INES, { vehicles });
+        expect(res.status).toBe(400);
+        expect(JSON.stringify(res.body)).toMatch(/Keep at least one car/);
+      }
+      // Changing the car is fine.
+      expect((await call('PUT', '/api/me/vehicles', INES, { vehicles: [{ plate: 'VD 88', kind: 'car' }] })).status).toBe(200);
+      // Someone with nothing being decided can drop theirs.
+      expect((await call('PUT', '/api/me/vehicles', NO_PENDING, { vehicles: [] })).status).toBe(200);
     });
 
     it('shows the employee their own names on My commute (for "what colleagues see")', async () => {

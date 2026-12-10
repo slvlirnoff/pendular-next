@@ -104,8 +104,12 @@ export const emptyForm = (o: Offer, today: string): RequestForm => ({
   carParkPrefs: [...o.carParkIds],
 });
 
-/** The plate a form starts with: the first declared car (K3), so nobody types it twice. */
-export const firstPlate = (vehicles: Pick<Vehicle, 'plate' | 'kind'>[]): string => vehicles.find((v) => v.kind !== 'motorbike')?.plate ?? vehicles[0]?.plate ?? '';
+/** The plate a form starts with: the declared car (K3), or the motorbike for the motorbike ticket, so nobody types it twice. */
+export const firstPlate = (vehicles: Pick<Vehicle, 'plate' | 'kind'>[], motorbike = false): string =>
+  motorbike ? (vehicles.find((v) => v.kind === 'motorbike')?.plate ?? '') : (vehicles.find((v) => v.kind !== 'motorbike')?.plate ?? '');
+
+/** Whether the form asks for a plate: offers that declare one, and the motorbike day ticket (Cyprien, 10 Dec). */
+export const asksPlate = (o: Pick<Offer, 'type' | 'declaredFields'>): boolean => o.type === 'motorbike' || o.declaredFields.includes('hasPlate');
 
 /** Offers granted at once for a period: the employee picks the start (T4). Same rule as the API. */
 export const canPickStart = (o: Offer): boolean => o.process === 'instant' && o.calendar.period === 'calendarYear';
@@ -160,7 +164,7 @@ export function missing(m: MyOffer, f: RequestForm, giving: GiveUp[] = givesUpFr
   const o = m.offer;
   const out: string[] = [];
   if (o.carParkIds.length > 1 && !f.carParkId && !ranksCarParks(o)) out.push('m.form.miss.carPark');
-  if (o.declaredFields.includes('hasPlate') && !/^[A-Z]{2}\d{1,6}$/i.test(f.plate.replace(/\s+/g, ''))) out.push('m.form.miss.plate');
+  if (asksPlate(o) && !/^[A-Z]{2}\d{1,6}$/i.test(f.plate.replace(/\s+/g, ''))) out.push('m.form.miss.plate');
   for (const d of documentsAsked(o, f)) if (!f.proofs.some((p) => p.kind === d)) out.push(`m.form.miss.doc.${d}`);
   if (canPickStart(o) && m.earliestStart && !(f.start >= m.earliestStart)) out.push('m.form.miss.start');
   if (needsTick(m, giving) && !f.understood) out.push('m.form.miss.understood');
@@ -192,8 +196,8 @@ export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRe
     ...(ranked ? { carParkPrefs: ranked } : {}),
   };
   const needs = o.declaredFields.includes('reducedMobility') && f.reducedMobility ? { reducedMobility: true } : null;
-  // The motorbike day ticket: one day, the plate from the declared motorbike (API).
-  if (o.type === 'motorbike') return { offerId: o.id, dates: [f.date], ...(o.carParkIds.length ? { carParkId: f.carParkId || o.carParkIds[0]! } : {}), declared: {} };
+  // The motorbike day ticket: one day and the plate (a new one becomes the person's motorbike, API).
+  if (o.type === 'motorbike') return { offerId: o.id, dates: [f.date], ...(o.carParkIds.length ? { carParkId: f.carParkId || o.carParkIds[0]! } : {}), declared: {}, ...(f.plate.trim() ? { plate: normalPlate(f.plate) } : {}) };
   return {
     offerId: o.id,
     ...(period ? { period } : {}),

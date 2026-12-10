@@ -13,7 +13,7 @@ export const TEXT_FIELDS: readonly OfferChange[] = ['name', 'description'];
  * Edits that never need a new version: texts, opening or closing the offer, and the tier policy
  * that decides its future rounds (company configuration review, 10 Dec: not a term of the offer).
  */
-export const IN_PLACE_FIELDS: readonly OfferChange[] = [...TEXT_FIELDS, 'active', 'roundPolicyId', 'roundPolicyBySite'];
+export const IN_PLACE_FIELDS: readonly OfferChange[] = [...TEXT_FIELDS, 'active', 'roundPolicyId', 'roundPolicyBySite', 'releaseRules'];
 /** Not compared: they say which version it is, not what it offers. */
 const NOT_COMPARED = new Set<string>(['id', 'version', 'validFrom']);
 

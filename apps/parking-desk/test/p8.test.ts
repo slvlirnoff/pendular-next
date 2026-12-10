@@ -6,7 +6,7 @@ import { menuFor, flatMenu, groupOf } from '../src/lib/menu.js';
 import { filterRows } from '../src/screens/Reception.js';
 
 describe('menu per role', () => {
-  const sees = (role: keyof typeof ROLE_ACCESS, path: string) => canSeePath(ROLE_ACCESS[role].see, path);
+  const sees = (role: keyof typeof ROLE_ACCESS, path: string) => canSeePath(ROLE_ACCESS[role].see, path, role);
   it('reception sees only Reception', () => {
     for (const p of ['inbox', 'requests', 'rounds', 'occupancy', 'insights', 'climate', 'offers', 'setup', 'employees', 'crews', 'finance', 'company', 'onboarding', 'users', 'people']) expect(sees('reception', p), p).toBe(false);
     expect(sees('reception', 'reception')).toBe(true);
@@ -24,8 +24,10 @@ describe('menu per role', () => {
   it('the fleet manager lands on the dashboard and sees the fleet, not parking (Dashboard Q4)', () => {
     const m = flatMenu(menuFor(ROLE_ACCESS.fleetManager.see, 'fleetManager')).map((i) => i.path);
     expect(m[0]).toBe('inbox');
-    for (const p of ['fleet', 'fleet-vehicles', 'travel', 'people']) expect(sees('fleetManager', p), p).toBe(true);
-    for (const p of ['requests', 'rounds', 'offers', 'employees', 'payroll', 'users']) expect(sees('fleetManager', p), p).toBe(false);
+    for (const p of ['fleet', 'fleet-vehicles', 'people']) expect(sees('fleetManager', p), p).toBe(true);
+    // Cyprien 10 Dec (later): no trips and claims, no fleet report (it holds their costs), no finance.
+    for (const p of ['requests', 'rounds', 'offers', 'employees', 'payroll', 'users', 'travel', 'fleet-report', 'finance', 'grants']) expect(sees('fleetManager', p), p).toBe(false);
+    expect(m).not.toContain('travel');
     // HR and the mobility manager land on it too; finance, the viewer and reception do not.
     expect(flatMenu(menuFor(ROLE_ACCESS.hr.see, 'hr'))[0]?.path).toBe('inbox');
     expect(flatMenu(menuFor(ROLE_ACCESS.finance.see, 'finance'))[0]?.path).not.toBe('inbox');

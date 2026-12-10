@@ -46,7 +46,7 @@ function cleanValue(k: keyof CompanyConfig, v: unknown): unknown {
 const ELSEWHERE = new Set<keyof CompanyConfig>(['slotTypes', 'release', 'shiftSlotsOpenToAll', 'hrFields', 'reducedMobility', 'holidayCalendar', 'quotaGroups']);
 
 /** Tabs of Company configuration (Cyprien 10 Dec): values only; self-contained objects have their own screens. */
-export const CONFIG_TABS = ['general', 'calendar', 'slots', 'eligibility', 'money', 'carpool', 'hr', 'messages', 'values', 'checklist'] as const;
+export const CONFIG_TABS = ['general', 'sites', 'calendar', 'eligibility', 'money', 'carpool', 'hr', 'messages', 'values', 'checklist'] as const;
 export type ConfigTab = (typeof CONFIG_TABS)[number];
 
 /** Where each setup step is done now: a tab here, or the screen that owns the object. */
@@ -56,10 +56,10 @@ export function stepHref(id: OnboardingStepId): string {
       return href('onboarding', 'general');
     case 'rules':
       return href('onboarding', 'calendar');
-    case 'slots':
+    case 'sites':
     case 'hr':
       return href('onboarding', id);
-    case 'sites':
+    case 'slots':
     case 'carParks':
       return href('setup');
     case 'offers':
@@ -117,15 +117,15 @@ function ConfigTabBody({ tab, c }: { tab: ConfigTab; c: CompanySetup }) {
           <RulesStep c={c} groups={['calendar']} />
           <ClosingDays c={c} />
           <p className="pd-k" style={{ margin: 0 }}>
-            <a href={href('setup')}>{t('d.cfg.holidaysPerSite')}</a>
+            <a href={href('onboarding', 'sites')}>{t('d.cfg.holidaysPerSite')}</a>
           </p>
           <p className="pd-k" style={{ margin: 0 }}>
             <a href={href('rounds', 'policies')}>{t('d.cfg.policyValues')}</a>
           </p>
         </>
       );
-    case 'slots':
-      return <SlotsStep c={c} />;
+    case 'sites':
+      return <SitesStep c={c} />;
     case 'hr':
       return <HrStep c={c} />;
     case 'values':
@@ -655,160 +655,6 @@ function RulesStep({ c, groups }: { c: CompanySetup; groups: string[] }) {
         </section>
       ))}
     </>
-  );
-}
-
-// --- 5. Slots (T6: the company's slot list, weights, shifts and release rules) ----------------
-
-function SlotsStep({ c }: { c: CompanySetup }) {
-  const { t, lang, l } = useI18n();
-  const ro = useReadOnly();
-  const config = companyConfigOf(c.company);
-  const [slots, setSlots] = useState<SlotType[]>(config.slotTypes);
-  const [release, setRelease] = useState<{ partial: boolean; splitOnRebook: boolean }>(config.release ?? { partial: false, splitOnRebook: false });
-  const [openToAll, setOpenToAll] = useState<boolean>(!!config.shiftSlotsOpenToAll);
-  const [saved, setSaved] = useState(false);
-  const { run, busy, error } = useAction();
-  useEffect(() => {
-    const k = companyConfigOf(c.company);
-    setSlots(k.slotTypes);
-    setRelease(k.release ?? { partial: false, splitOnRebook: false });
-    setOpenToAll(!!k.shiftSlotsOpenToAll);
-  }, [c.company]);
-  const edit = (next: SlotType[]) => (setSlots(next), setSaved(false));
-  const set = (i: number, p: Partial<SlotType>) => edit(slots.map((s, k) => (k === i ? { ...s, ...p } : s)));
-  const problems = slotListProblems(slots, c.carParks);
-  const shifts = c.sites.flatMap((x) => x.shifts).filter((sh, i, all) => all.findIndex((y) => y.id === sh.id) === i);
-  const fromShifts = shiftSlotsOf(c.sites).filter((x) => !slots.some((s) => s.id === x.id));
-  const newId = () => {
-    let n = slots.length + 1;
-    while (slots.some((s) => s.id === `slot${n}`)) n++;
-    return `slot${n}`;
-  };
-  return (
-    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <p className="dk-note" style={{ margin: 0 }}>
-        {t('d.onb.slotIntro')}
-      </p>
-      <table className="pd-table">
-        <thead>
-          <tr>
-            <th style={{ textAlign: 'left' }}>{t('d.onb.slotId')}</th>
-            <th style={{ textAlign: 'left' }}>{t('d.onb.slotLabel')}</th>
-            <th style={{ textAlign: 'left' }}>{t('d.onb.slotFrom')}</th>
-            <th style={{ textAlign: 'left' }}>{t('d.onb.slotTo')}</th>
-            <th style={{ textAlign: 'left' }}>{t('d.onb.slotWeight')}</th>
-            <th style={{ textAlign: 'left' }}>{t('d.onb.slotShift')}</th>
-            <th style={{ textAlign: 'left' }}>{t('d.onb.slotCarParks')}</th>
-            {ro ? null : <th />}
-          </tr>
-        </thead>
-        <tbody>
-          {slots.map((s, i) => (
-            <tr key={i}>
-              <td>{s.id === 'full' || ro ? <code>{s.id}</code> : <input className="dk-input" style={{ width: 90 }} value={s.id} aria-label={t('d.onb.slotId')} onChange={(e) => set(i, { id: e.target.value.trim() })} />}</td>
-              <td>
-                <input className="dk-input" value={s.label[lang] ?? s.label.fr ?? ''} aria-label={t('d.onb.slotLabel')} disabled={ro} onChange={(e) => set(i, { label: { ...s.label, [lang]: e.target.value } as Localized })} />
-              </td>
-              <td>
-                <TimeField className="dk-input" value={s.from} aria-label={t('d.onb.slotFrom')} disabled={ro} onChange={(e) => set(i, { from: e.target.value })} />
-              </td>
-              <td>
-                <TimeField className="dk-input" value={s.to} aria-label={t('d.onb.slotTo')} disabled={ro} onChange={(e) => set(i, { to: e.target.value })} />
-                {s.to <= s.from ? <span className="pd-k"> {t('d.onb.slotNextDay')}</span> : null}
-              </td>
-              <td>
-                <input className="dk-input" type="number" min={0.05} max={2} step={0.05} style={{ width: 70 }} value={s.weight} aria-label={t('d.onb.slotWeight')} disabled={ro} onChange={(e) => set(i, { weight: Number(e.target.value) })} />
-              </td>
-              <td>
-                <select className="dk-input" value={s.shiftId ?? ''} aria-label={t('d.onb.slotShift')} disabled={ro} onChange={(e) => set(i, e.target.value ? { shiftId: e.target.value } : { shiftId: undefined })}>
-                  <option value="">{t('d.onb.slotNoShift')}</option>
-                  {shifts.map((sh) => (
-                    <option key={sh.id} value={sh.id}>
-                      {l(sh.name)}
-                    </option>
-                  ))}
-                </select>
-              </td>
-              <td>
-                <select
-                  className="dk-input"
-                  multiple
-                  size={Math.min(4, Math.max(2, c.carParks.length))}
-                  value={s.carParkIds ?? []}
-                  aria-label={t('d.onb.slotCarParks')}
-                  title={t('d.onb.slotCarParksHint')}
-                  disabled={ro}
-                  onChange={(e) => {
-                    const ids = [...e.target.selectedOptions].map((o) => o.value);
-                    set(i, ids.length ? { carParkIds: ids } : { carParkIds: undefined });
-                  }}
-                >
-                  {c.carParks.map((cp) => (
-                    <option key={cp.id} value={cp.id}>
-                      {cp.name}
-                    </option>
-                  ))}
-                </select>
-              </td>
-              {ro ? null : (
-                <td>
-                  {s.id === 'full' ? null : (
-                    <button type="button" className="pd-btn" onClick={() => edit(slots.filter((_, k) => k !== i))}>
-                      {t('d.onb.slotRemove')}
-                    </button>
-                  )}
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {ro ? null : (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="pd-btn" onClick={() => edit([...slots, { id: newId(), label: { fr: '', en: '', de: '', it: '' }, from: '08:00', to: '12:00', weight: 0.5 }])}>
-            {t('d.onb.slotAdd')}
-          </button>
-          {fromShifts.length ? (
-            <button type="button" className="pd-btn" onClick={() => edit([...slots, ...fromShifts])}>
-              {t('d.onb.slotFromShifts', { n: fromShifts.length })}
-            </button>
-          ) : null}
-        </div>
-      )}
-      <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <legend style={{ fontWeight: 600 }}>{t('d.onb.slotRelease')}</legend>
-        <label>
-          <input type="checkbox" checked={release.partial} disabled={ro} onChange={(e) => (setRelease({ ...release, partial: e.target.checked }), setSaved(false))} /> {t('d.onb.slotPartial')}
-        </label>
-        <label>
-          <input type="checkbox" checked={release.splitOnRebook} disabled={ro} onChange={(e) => (setRelease({ ...release, splitOnRebook: e.target.checked }), setSaved(false))} /> {t('d.onb.slotSplit')}
-        </label>
-        <label>
-          <input type="checkbox" checked={openToAll} disabled={ro} onChange={(e) => (setOpenToAll(e.target.checked), setSaved(false))} /> {t('d.onb.slotOpenToAll')}
-        </label>
-      </fieldset>
-      {problems.length ? (
-        <ul className="pd-error" style={{ margin: 0, paddingLeft: 18 }}>
-          {problems.map((x) => (
-            <li key={x}>{x}</li>
-          ))}
-        </ul>
-      ) : null}
-      {ro ? null : (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <button
-            type="button"
-            className="pd-btn pri"
-            disabled={busy || problems.length > 0}
-            onClick={async () => setSaved(!!(await run('PUT /api/company/config', { body: { slotTypes: slots, release, shiftSlotsOpenToAll: openToAll } as CompanyConfig })))}
-          >
-            {t('d.onb.save')}
-          </button>
-          <SaveLine busy={busy} error={error} saved={saved} />
-        </div>
-      )}
-    </section>
   );
 }
 

@@ -66,13 +66,62 @@ describe('contact details for the call and e-mail links', () => {
 
 describe('fleet manager and claims (Dashboard Q3, Q4)', () => {
   for (const [name, call] of [['api', real], ['mock', mock]] as const)
-    it(`the fleet manager reads the fleet and trips, not requests; the mobility manager no longer decides claims (${name})`, async () => {
+    it(`the fleet manager reads the fleet, not trips, claims or requests; the mobility manager no longer decides claims (${name})`, async () => {
       expect((await call('/api/fleet/calendar', 'desk-fleet')).status).toBe(200);
-      expect((await call('/api/travel/inbox', 'desk-fleet')).status).toBe(200);
+      // Cyprien 10 Dec (later): no trips and claims for the fleet manager, nor the report holding their costs.
+      expect((await call('/api/travel/inbox', 'desk-fleet')).status).toBe(403);
+      expect((await call('/api/travel/trips', 'desk-fleet')).status).toBe(403);
+      expect((await call('/api/reports/fleet', 'desk-fleet')).status).toBe(403);
+      expect((await call('/api/reports/fleet', 'desk-mobility')).status).toBe(200);
       expect((await call('/api/desk/inbox', 'desk-fleet')).status).toBe(403);
       expect((await call('/api/rounds', 'desk-fleet')).status).toBe(403);
       expect((await call('/api/travel/trips/BT-01058/decide', 'desk-fleet', 'POST', { action: 'approve' })).status).toBe(403);
       expect((await call('/api/travel/trips/BT-01058/decide', 'desk-mobility', 'POST', { action: 'approve' })).status).toBe(403);
       expect((await call('/api/travel/trips/BT-01058/decide', 'desk-hr', 'POST', { action: 'approve' })).status).toBe(200);
     });
+});
+
+describe('what the fleet manager and HR see of people (Cyprien 10 Dec)', () => {
+  for (const [name, call] of [['api', real], ['mock', mock]] as const) {
+    it(`the person card is name, department, site and contact only; other person routes are refused (${name})`, async () => {
+      const v = (await call('/api/desk/people/E-0001', 'desk-fleet')).body;
+      expect(v.scope).toBe('basic');
+      expect(v.employee.firstName).toBeTruthy();
+      expect(v.employee.email).toBeTruthy();
+      for (const k of ['home', 'hr', 'declared', 'workPattern', 'vehicles', 'carpool', 'ptPass']) expect(v.employee[k]).toBeUndefined();
+      expect(v.holds).toEqual([]);
+      expect(v.waits).toEqual([]);
+      expect(v.commute).toBeNull();
+      expect(v.year).toMatchObject({ paidChf: 0, receivedChf: 0 });
+      expect(v.actions).toEqual([]);
+      for (const path of ['/api/desk/people/E-0001/history', '/api/desk/people/E-0001/days', '/api/desk/people/E-0001/statement', '/api/desk/people/E-0001/thread', '/api/desk/people/E-0001/app', '/api/desk/people/E-0001/notes', '/api/desk/requests?employeeId=E-0001'])
+        expect((await call(path, 'desk-fleet')).status, path).toBe(403);
+      // The mobility manager keeps the whole page.
+      const full = (await call('/api/desk/people/E-0001')).body;
+      expect(full.scope).toBeUndefined();
+      expect(full.employee.home).toBeTruthy();
+    });
+
+    it(`the staff list gives the fleet manager no town, commute or holdings (${name})`, async () => {
+      const rows = (await call('/api/employees?pageSize=500', 'desk-fleet')).body.rows as { id: string; town: string; segment: unknown; ptMin: unknown; holds: unknown[]; contact?: unknown }[];
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((r) => r.town === '' && r.segment === null && r.ptMin === null && r.holds.length === 0)).toBe(true);
+      expect(rows.find((r) => r.id === 'E-0001')?.contact).toBeTruthy();
+    });
+
+    it(`search shows requests only to roles that open them, and no parking line to the fleet manager (${name})`, async () => {
+      const mm = (await call('/api/desk/search?q=Ines%20Bovet')).body;
+      expect(mm.requests.length).toBeGreaterThan(0);
+      const rid = mm.requests[0].requestId as string;
+      const fleet = (await call('/api/desk/search?q=Ines%20Bovet', 'desk-fleet')).body;
+      expect(fleet.people[0].employeeId).toBe('E-0001');
+      expect(fleet.people[0].line.key).toBe('person.answer.basic');
+      expect(fleet.requests).toEqual([]);
+      expect(fleet.spaces).toEqual([]);
+      expect((await call(`/api/desk/search?q=${rid}`, 'desk-fleet')).body.requests).toEqual([]);
+      // HR has no request screen: no request results either.
+      expect((await call(`/api/desk/search?q=${rid}`, 'desk-hr')).body.requests).toEqual([]);
+      expect((await call(`/api/desk/search?q=${rid}`)).body.requests.map((r: { requestId: string }) => r.requestId)).toContain(rid);
+    });
+  }
 });

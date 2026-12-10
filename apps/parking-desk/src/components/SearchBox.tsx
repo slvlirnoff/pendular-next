@@ -87,7 +87,8 @@ export function SearchBox({ screens = [] }: { screens?: MenuItem[] }) {
       key: `p-${p.employeeId}`,
       to: href('people', p.employeeId),
       title: `${p.name} · ${p.employeeId} · ${p.department}`,
-      sub: say(t, lang, p.line),
+      // Fleet manager: the line only repeats the department (no parking information for that role).
+      sub: p.line.key === 'person.answer.basic' ? '' : say(t, lang, p.line),
       ...(p.matched === 'name' ? {} : { tag: `${t(`d.search.matched.${p.matched}`)}: ${p.matched === 'plate' ? p.plates.join(', ') : p.matched === 'email' ? p.email : p.employeeId}` }),
     }));
     const requests: Row[] = res.requests.map((r) => ({
