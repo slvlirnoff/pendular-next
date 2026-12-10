@@ -133,6 +133,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/desk/people/:id/thread': { body: 'Yes, from January.' },
     // Desk note (Cyprien 10 Dec): an internal note on Ines's request.
     'PUT /api/desk/notes/:kind/:id': { text: 'Manager confirmed the early shift by phone.' },
+    // A4: the auditor exports December with a reason.
+    'POST /api/audit/export': { from: '2026-12-01', to: '2026-12-09', reason: 'ISO audit sample' },
     'POST /api/desk/people/:id/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 46.51, lon: 6.5 } },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';
@@ -310,7 +312,7 @@ describe('contract', () => {
       }
       expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
     }
-  });
+  }, 30000); // walks every route (~5 s alone, more when the suite runs in parallel)
 
   it('mock mode reads endedOn as the last day a grant runs, like the API', async () => {
     // Léa's permit ends on 13 Dec (a switch on the 14th): held up to and including the 13th.
