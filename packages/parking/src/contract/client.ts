@@ -6,7 +6,7 @@
  *   const inbox = await api.call('GET /api/desk/inbox', {});
  *   const r = await api.call('GET /api/requests/:id', { params: { id: 'R-0001' } });
  */
-import { DEMO_USER_HEADER, type ApiError } from './dto.js';
+import { DEMO_USER_HEADER, DESK_VIEW_HEADER, type ApiError } from './dto.js';
 import { fillPath, type Api, type RouteKey } from './routes.js';
 
 type Args<K extends RouteKey> = ([Api[K]['params']] extends [never] ? { params?: undefined } : { params: Api[K]['params'] }) &
@@ -30,6 +30,8 @@ export interface ClientOptions {
   baseUrl?: string;
   /** Desk user id or employee id sent as X-Demo-User; can be changed with setUser. */
   user?: string;
+  /** A3: the desk user looking at this employee's app (sent as X-Demo-View-By). */
+  viewBy?: string;
   fetch?: FetchLike;
 }
 
@@ -75,6 +77,7 @@ export function createClient(opts: ClientOptions = {}): ParkingClient {
       const url = (opts.baseUrl ?? '') + fillPath(path, a.params) + buildQuery(a.query);
       const headers: Record<string, string> = { accept: 'application/json' };
       if (user) headers[DEMO_USER_HEADER] = user;
+      if (opts.viewBy) headers[DESK_VIEW_HEADER] = opts.viewBy;
       let body: string | undefined;
       if (a.body !== undefined) {
         headers['content-type'] = 'application/json';
@@ -92,6 +95,7 @@ export function createClient(opts: ClientOptions = {}): ParkingClient {
       const url = (opts.baseUrl ?? '') + fillPath(path, a.params) + buildQuery(a.query);
       const headers: Record<string, string> = { accept: '*/*' };
       if (user) headers[DEMO_USER_HEADER] = user;
+      if (opts.viewBy) headers[DESK_VIEW_HEADER] = opts.viewBy;
       const res = await f(url, { method, headers });
       const contentType = res.headers.get('content-type') ?? 'application/octet-stream';
       if (!res.ok) {

@@ -43,7 +43,9 @@ import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
 import { AuditLog } from './audit.js';
-import { AUDIT_WRITES, auditRefusal, actorOf, ownFileAllowed, type AuditDraft } from '@pareto/parking/contract';
+import { AUDIT_READS, AUDIT_WRITES, DESK_VIEW_HEADER, FILE_READ, auditRead, auditRefusal, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
+import type { DeskUser } from '@pareto/parking/types';
+import { bytesHash, readFacts } from './auditReads.js';
 import { auditRoutes } from './routes/audit.js';
 
 export const VERSION = '0.2.0';
@@ -132,6 +134,58 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     }
   };
   const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes };
+  /**
+   * A3: "Open their app" sends the desk user looking (X-Demo-View-By). They must exist and see
+   * people; the app is read only (any write is refused); their reads are logged as theirs.
+   */
+  const viewerOf = (c: Context, who: Who, isWrite: boolean): DeskUser | undefined => {
+    const by = c.req.header(DESK_VIEW_HEADER);
+    if (!by) return undefined;
+    const user = svc.db.meta.deskUsers.find((u) => u.id === by);
+    if (!user) throw new HttpError(401, 'unknownUser', `${DESK_VIEW_HEADER} names no desk user: ${by}`);
+    if (who.kind !== 'employee') throw new HttpError(400, 'badRequest', `${DESK_VIEW_HEADER} goes with an employee in ${DEMO_USER_HEADER}`);
+    if (!routeAccess(user.role, 'GET /api/desk/people/:id/app').ok) throw new HttpError(403, 'notForRole', `Not for the ${user.role} role: people`);
+    if (isWrite) throw new HttpError(403, 'deskView', "Read-only desk view: the desk changes nothing in a person's app");
+    return user;
+  };
+  const deskActor = (u: DeskUser): AuditActor => ({ kind: 'desk', id: u.id, role: u.role });
+  /**
+   * A3: the access line of a read: sensitive data and files are kept before the answer leaves
+   * (no line, no data: 503); the rest in batches.
+   */
+  const logRead = async (i: { route: RouteKey; who: Who; viewer?: DeskUser; params: Record<string, string>; query: URLSearchParams; out: unknown; file?: AuditFile }) => {
+    const cls = AUDIT_READS[i.route] ?? null;
+    if (!cls) return;
+    const facts = readFacts(i.out);
+    const actor = i.viewer ? deskActor(i.viewer) : actorOf(i.who);
+    const query = Object.fromEntries([...i.query.entries()].filter(([k]) => k !== 'as'));
+    const draft = auditRead(
+      {
+        at: auditLog.now(),
+        company: company(),
+        actor,
+        route: i.route,
+        params: i.params,
+        ...(Object.keys(query).length ? { query } : {}),
+        ...(facts.count !== undefined ? { count: facts.count } : {}),
+        people: facts.people,
+        sensitive: facts.sensitive,
+        ...(i.file ? { file: i.file } : {}),
+        ...(i.viewer && i.who.kind === 'employee' ? { viewAs: i.who.employee.id } : {}),
+      },
+      cls,
+    );
+    if (!draft) return;
+    const line = { ...draft, appAt: svc.now };
+    if (readIsSync(cls) || facts.sensitive.length) {
+      try {
+        await auditLog.appendAlone(company(), [line]);
+      } catch (err) {
+        console.error('audit: sensitive read not kept, answer withheld', err);
+        throw new HttpError(503, 'auditUnavailable', 'The audit log cannot keep this read now; try again');
+      }
+    } else auditLog.queue(company(), line);
+  };
   const app = new Hono();
 
   // One write at a time, so each request's changes reach the store whole and in order.
@@ -218,7 +272,31 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   // comes from X-Demo-User, or ?as= so a plain link (new tab) works too.
   app.get('/api/files/:id', async (c) => {
     try {
-      const f = await serveFile(svc, c.req.header(DEMO_USER_HEADER) ?? c.req.query('as'), c.req.param('id'));
+      const userId = c.req.header(DEMO_USER_HEADER) ?? c.req.query('as');
+      const f = await serveFile(svc, userId, c.req.param('id'));
+      // A3: a proof opened by the desk (certificates are health data): kept before the bytes go out.
+      const opener = whoOrAnon(userId);
+      if (opener.kind === 'desk') {
+        const line: AuditDraft = {
+          at: auditLog.now(),
+          appAt: svc.now,
+          company: company(),
+          stream: 'access',
+          actor: actorOf(opener),
+          action: 'file.open',
+          category: 'access',
+          outcome: 'ok',
+          source: { app: 'desk' },
+          subjects: [{ kind: 'file', id: c.req.param('id'), ...(f.employeeId ? { employeeId: f.employeeId } : {}) }, ...(f.employeeId ? [{ kind: 'person' as const, id: f.employeeId, employeeId: f.employeeId }] : [])],
+          sensitive: (FILE_READ.sensitive ?? []) as AuditSensitive[],
+          file: { name: f.fileName, sha256: await bytesHash(f.bytes) },
+        };
+        try {
+          await auditLog.appendAlone(company(), [line]);
+        } catch {
+          throw new HttpError(503, 'auditUnavailable', 'The audit log cannot keep this read now; try again');
+        }
+      }
       const name = f.fileName.replace(/["\\\r\n]/g, '_');
       return c.body(f.bytes as Uint8Array<ArrayBuffer>, 200, {
         'content-type': f.mimeType,
@@ -240,10 +318,27 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     const offload = opts.offload?.routes.has(route.key) ? opts.offload : undefined;
     app.on(route.method, route.path, async (c) => {
       if (offload) {
-        // Roles are checked again in the worker, on the same state.
+        // Roles are checked again in the worker, on the same state. A3: the audit line is kept
+        // here, in the main thread's log (the worker's copy keeps none): refusal or export.
+        let caller: Who = { kind: 'anonymous' };
         try {
-          return await offload.run(c.req.raw);
+          const who = svc.who(c.req.header(DEMO_USER_HEADER));
+          caller = who;
+          svc.roleAllows(who, route.key);
+          const viewer = viewerOf(c, who, false);
+          const res = await offload.run(c.req.raw);
+          if (res.ok && AUDIT_READS[route.key]) {
+            const bytes = new Uint8Array(await res.clone().arrayBuffer());
+            const json = (res.headers.get('content-type') ?? '').includes('json');
+            const out = json ? (JSON.parse(new TextDecoder().decode(bytes)) as unknown) : null;
+            const file = json ? undefined : { name: /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? route.path.split('/').pop()!, sha256: await bytesHash(bytes) };
+            await logRead({ route: route.key, who, ...(viewer ? { viewer } : {}), params: c.req.param() as Record<string, string>, query: new URL(c.req.url).searchParams, out, ...(file ? { file } : {}) });
+          }
+          return res;
         } catch (err) {
+          if (err instanceof HttpError && (err.status === 401 || err.status === 403)) {
+            await logAlone([{ ...auditRefusal({ at: auditLog.now(), company: company(), actor: actorOf(caller), route: route.key, params: c.req.param() as Record<string, string>, status: err.status, code: err.code }), appAt: svc.now }]);
+          }
           return fail(c, err);
         }
       }
@@ -263,6 +358,9 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           const who = svc.who(c.req.header(DEMO_USER_HEADER));
           caller = who;
           svc.roleAllows(who, route.key);
+          // A3: the desk looking at a person's app reads only, and the reads are the desk user's.
+          const viewer = viewerOf(c, who, route.method !== 'GET' && !AUDIT_READS[route.key]);
+          if (viewer) caller = { kind: 'desk', user: viewer };
           // Company modules: a switched-off module refuses its writes (fleet, travel expenses, carpool).
           const off = moduleRefusal(route.key, body, modulesOf(svc.config), (id) => svc.db.get('offers', id)?.type);
           if (off) throw new HttpError(off.status, off.code, off.message);
@@ -311,6 +409,12 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
             svc.db.commit();
             // An upload queued addresses: the background jobs start once it is saved.
             svc.dataJobs?.kick();
+          }
+          // A3: reads of people, sensitive data and exports (POSTs that only read included).
+          if (AUDIT_READS[route.key]) {
+            const isFile = route.path.endsWith('.csv') || !!binaryType(route.path);
+            const file = isFile ? { name: route.path.split('/').pop()!, sha256: await bytesHash(route.path.endsWith('.csv') ? String(out) : (out as Uint8Array)) } : undefined;
+            await logRead({ route: route.key, who, ...(viewer ? { viewer } : {}), params, query: new URL(c.req.url).searchParams, out: isFile ? null : out, ...(file ? { file } : {}) });
           }
           if (route.path.endsWith('.csv')) return c.body(String(out), 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${route.path.split('/').pop()}"` });
           const bin = binaryType(route.path);

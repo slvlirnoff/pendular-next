@@ -767,6 +767,16 @@ before the first write (`auditChanges()`, `metaAtBegin()`). `AuditDraft.appAt` =
 triggers refusing update and delete). Seals: `sealDue` signs each finished UTC day's last line
 (HMAC, `PARKING_AUDIT_KEY`, else a demo key marked `demo-hmac-sha256:`), hourly in server.ts and on
 `GET /api/audit/status`; `verify` walks the chains and the seals. The mock keeps no log yet (A4).
-Not yet: reads and exports (A3), mandatory reasons in the screens (Q11, with A4: the API does not
+Not yet: mandatory reasons in the screens (Q11, with A4: the API does not
 refuse a missing reason yet except where routes already did), round seed and config version in
 `why`, month partitions and purge (A5).
+
+A3 landed (10 Dec): reads go on the `access` chain from `logRead` in app.ts (`auditRead` with
+`readFacts` from `apps/parking-api/src/auditReads.ts`: count of a list, people named, health data via
+`isHealthOffer`). Exports, files and sensitive reads are kept before the answer leaves (no line, no
+data: 503 `auditUnavailable`; file and CSV/XLSX bytes hashed, query kept as `file.filters`); other
+reads are batched (`AuditLog.queue`, every second or 200 lines). Employees' own reads make no line.
+`/api/files/:id` opened by the desk = `file.open`. Worker routes (perf E) are checked, logged and
+refused in the main thread. "Open their app" now sends `X-Demo-View-By` (`DESK_VIEW_HEADER`,
+`?by=` on the employee app URL): the desk user must see people, every write is refused 403
+`deskView`, reads are logged as the desk user with `viewAs`.

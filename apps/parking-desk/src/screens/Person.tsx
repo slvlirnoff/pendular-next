@@ -670,7 +670,7 @@ function NewMenu({ v }: { v: PersonView }) {
 /** "⋯": change address, last working day, their app. */
 function MoreMenu({ v }: { v: PersonView }) {
   const { t } = useI18n();
-  const { mock } = useApi();
+  const { mock, user } = useApi();
   const readOnly = useReadOnly();
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState(false);
@@ -691,7 +691,7 @@ function MoreMenu({ v }: { v: PersonView }) {
           <button type="button" role="menuitem" disabled={readOnly} onClick={() => (setOpen(false), setLeave(true))}>
             {t('d.leave.title')}
           </button>
-          <a role="menuitem" href={theirAppUrl(e.id, mock)} target="_blank" rel="noreferrer" data-testid="person-open-app" onClick={() => setOpen(false)}>
+          <a role="menuitem" href={theirAppUrl(e.id, mock, user)} target="_blank" rel="noreferrer" data-testid="person-open-app" onClick={() => setOpen(false)}>
             {t('d.person.seeApp')}
           </a>
         </div>
@@ -836,9 +836,11 @@ function HistoryLine({ h, who }: { h: PersonHistoryItem & { detail?: PersonHisto
  * read only (`deskView=1`: a banner says so and every write is refused in the browser). Opens in a
  * new tab so the person page stays open beside it, as when the desk is on the phone with them.
  */
-export function theirAppUrl(id: string, mock: boolean): string {
+export function theirAppUrl(id: string, mock: boolean, by?: string): string {
   const base = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
   const q = new URLSearchParams({ as: id, deskView: '1' });
+  // A3: who is looking, so the audit log records the desk user's reads (and the API refuses writes).
+  if (by) q.set('by', by);
   if (mock) q.set('mock', '1');
   return `${base}?${q.toString()}`;
 }

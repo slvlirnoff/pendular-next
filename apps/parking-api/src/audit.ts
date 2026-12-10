@@ -99,6 +99,11 @@ export interface WriteDrafts {
 export class AuditLog {
   private tailsByCompany = new Map<string, Record<AuditStream, Tail>>();
   private checked = new Map<string, { seq: number; at: string; problem?: { seq: number; why: string } }>();
+  /** Lines kept alone wait their turn: two at once would both chain after the same tail. */
+  private lock: Promise<unknown> = Promise.resolve();
+  /** A3: ordinary reads, kept in batches (every second or 200 lines), off the answer's path. */
+  private queued: { company: string; draft: AuditDraft }[] = [];
+  private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     readonly store: AuditStore,
@@ -152,10 +157,45 @@ export class AuditLog {
   /** Chains and stores lines that go with no write (refusals, sign-ins, resets). */
   async appendAlone(company: string, drafts: AuditDraft[]): Promise<AuditEvent[]> {
     if (!drafts.length) return [];
-    const lines = await this.chain(company, drafts);
-    await this.store.append(lines);
-    this.committed(lines);
-    return lines;
+    const run = this.lock.then(async () => {
+      const lines = await this.chain(company, drafts);
+      await this.store.append(lines);
+      this.committed(lines);
+      return lines;
+    });
+    this.lock = run.catch(() => undefined);
+    return run;
+  }
+
+  /** A3: a read that need not hold its answer: kept within a second (or at once past 200 waiting). */
+  queue(company: string, draft: AuditDraft): void {
+    this.queued.push({ company, draft });
+    if (this.queued.length >= 200) void this.flush();
+    else if (!this.timer) {
+      this.timer = setTimeout(() => void this.flush(), 1000);
+      (this.timer as { unref?: () => void }).unref?.();
+    }
+  }
+
+  /** Keeps the queued reads now (tests, shutdown). A failure is reported, the reads are put back. */
+  async flush(): Promise<void> {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const batch = this.queued.splice(0);
+    const byCompany = new Map<string, AuditDraft[]>();
+    for (const q of batch) byCompany.set(q.company, [...(byCompany.get(q.company) ?? []), q.draft]);
+    for (const [company, drafts] of byCompany) {
+      try {
+        await this.appendAlone(company, drafts);
+      } catch (err) {
+        console.error('audit: reads not kept yet, retrying', err);
+        this.queued.unshift(...drafts.map((draft) => ({ company, draft })));
+        if (!this.timer) {
+          this.timer = setTimeout(() => void this.flush(), 5000);
+          (this.timer as { unref?: () => void }).unref?.();
+        }
+      }
+    }
   }
 
   /**
