@@ -441,9 +441,11 @@ function commuting(w: Writer) {
 
 function access(w: Writer) {
   const d = w.d;
-  w.h2('How well each site can be reached');
   // H3: a site with Prism's field recorded gets Prism's pages (maps and charts, staff homes as the points).
-  for (const ps of d.prism) prismPages(w, ps);
+  // They start on a page of their own, with the section's heading on top (not alone at the foot of the page before).
+  if (d.prism.length) w.page();
+  w.h2('How well each site can be reached');
+  d.prism.forEach((ps, i) => prismPages(w, ps, i === 0));
   for (const s of d.sites.filter((x) => !d.prism.some((p) => p.siteId === x.siteId))) {
     w.h2(`${s.name}: staff who reach it in time`);
     w.table(
