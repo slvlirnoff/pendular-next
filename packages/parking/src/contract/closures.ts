@@ -4,7 +4,8 @@
  */
 import { applyClosure, closureImpact, closureProblem, fullReason, type ClosureShape } from '../engine/closures.js';
 import type { ProcessContext } from '../engine/context.js';
-import type { Booking, Closure, ClosureFix, EmployeeId, IsoDate, Notification } from '../types.js';
+import type { Booking, Closure, ClosureFix, EmployeeId, IsoDate } from '../types.js';
+import type { News } from './notify.js';
 import type { ClosureBody, ClosureImpact } from './daily.js';
 
 export interface ClosureStore {
@@ -13,8 +14,9 @@ export interface ClosureStore {
   get(id: string): Closure | undefined;
   put(c: Closure): void;
   putBooking(b: Booking): void;
-  putNotification(n: Notification): void;
-  newId(prefix: 'CL-' | 'N-'): string;
+  /** P5's notify(): the Home card and the e-mail, per the person's choice. */
+  notify(n: News): void;
+  newId(prefix: 'CL-'): string;
   now(): string;
   today(): IsoDate;
   nameOf(id: EmployeeId): string;
@@ -62,9 +64,9 @@ export function closureOps(s: ClosureStore) {
     // The desk's edited fixes, else the proposed ones; only for people this closure hits.
     const hitKeys = new Set(impact.hit.map((h) => h.grantId ?? h.bookingId));
     const fixes: ClosureFix[] = b.fixes ? b.fixes.filter((f) => hitKeys.has(f.grantId ?? f.bookingId)) : impact.proposed;
-    const done = applyClosure(c, fixes, s.ctx(), { now: s.now(), by: c.by, newId: () => s.newId('N-'), carParkName: s.carParkName, hit: impact.hit });
+    const done = applyClosure(c, fixes, s.ctx(), { now: s.now(), carParkName: s.carParkName });
     for (const bk of done.bookings) s.putBooking(bk);
-    for (const n of done.notifications) s.putNotification(n);
+    for (const n of done.news) s.notify(n);
     s.put(done.closure);
     return done.closure;
   };

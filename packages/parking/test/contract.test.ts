@@ -64,6 +64,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/releases': { dates: ['2026-12-18'], part: 'full' },
     'POST /api/me/requests/:id/appeal': { text: 'please' },
     'PUT /api/me/survey': { week: {}, satisfaction: 3, willingness: [] },
+    'PUT /api/me/settings': { email: 'digest' },
     'PUT /api/me/vehicles': { vehicles: [{ plate: 'VD 482 117', kind: 'car' }] },
     'POST /api/desk/address-changes/:id/decide': { approve: true, location: { lat: 46.6, lon: 6.6 } },
     'POST /api/offers/:id/versions': { ...offer, id: undefined, description: { ...offer.description, en: 'Version 2' }, validFrom: '2027-01-01' },
@@ -166,6 +167,20 @@ describe('contract', () => {
         const m = await api.handle({ method: 'POST', url: `/api/requests/${id}/messages`, headers: desk, body: { kind: 'offerSpace', body: '', proposal: { carParkId: 'renens-lot' } } });
         s.url = s.url.replace(':mid', (m.body as { id: string }).id);
         s.headers = persona('reducedMobility');
+      }
+      if (r.key === 'POST /api/rounds/:id/campaign/remind') {
+        // P5: reminders are for a round not published yet (the loop published the 2027 one above).
+        const fresh = createFixtureApi(fx);
+        const id = fx.seed.rounds.find((x) => x.kind === 'yearly' && x.status !== 'published')!.id;
+        const res = await fresh.handle({ method: 'POST', url: `/api/rounds/${id}/campaign/remind`, headers: desk, body: undefined });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        continue;
+      }
+      if (r.key === 'PUT /api/rounds/:id/campaign') {
+        // P5: the campaign as it is, saved back (sent steps keep their dates).
+        const v = await api.handle({ method: 'GET', url: s.url, headers: desk, body: undefined });
+        s.body = (v.body as { campaign: unknown }).campaign;
+        s.headers = desk;
       }
       if (r.key === 'POST /api/demo/blank') {
         const fresh = createFixtureApi(fx);

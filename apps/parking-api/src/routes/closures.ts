@@ -3,6 +3,7 @@ import { ClosureError, closureOps, type ClosureStore } from '@pareto/parking/con
 import { HttpError, type Service } from '../service.js';
 import { isWorkingDay } from '../util.js';
 import type { Handlers } from './router.js';
+import { notifyEmployee } from '../notify.js';
 
 function ops(svc: Service) {
   const store: ClosureStore = {
@@ -11,7 +12,7 @@ function ops(svc: Service) {
     get: (id) => svc.db.get('closures', id),
     put: (c) => void svc.db.put('closures', c),
     putBooking: (b) => void svc.db.put('bookings', b),
-    putNotification: (n) => void svc.db.put('notifications', n),
+    notify: (n) => void notifyEmployee(svc, n),
     newId: (p) => svc.db.nextId(p),
     now: () => svc.now,
     today: () => svc.today(),

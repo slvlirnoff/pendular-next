@@ -7,8 +7,8 @@
 import { describe, expect, it } from 'vitest';
 import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
-import { closedPerPool, contextFromFixtures, type Closure, type Notification } from '@pareto/parking';
-import { closureOps } from '@pareto/parking/contract';
+import { closedPerPool, contextFromFixtures, type Closure } from '@pareto/parking';
+import { closureOps, type News } from '@pareto/parking/contract';
 import { createApp } from '../src/app.js';
 import { seedFileOf } from '../src/seed.js';
 
@@ -54,6 +54,7 @@ describe('closures with dates (P6)', () => {
     const { call } = realApi();
     expect((await call('/api/closures/impact', 'desk-mobility', 'POST', { ...body, spaces: 999 })).status).toBe(400);
     expect((await call('/api/closures/impact', 'desk-mobility', 'POST', { ...body, to: '2026-12-01' })).status).toBe(400);
+    expect((await call('/api/closures/impact', 'desk-mobility', 'POST', { ...body, reason: { fr: ' ' } })).status).toBe(400);
     expect((await call('/api/closures', 'desk-hr', 'POST', body)).status).toBe(403);
     expect((await call('/api/closures', 'E-0001', 'GET')).status).toBe(403);
   });
@@ -115,6 +116,11 @@ describe('closures with dates (P6)', () => {
     if (days) expect(line.month).toBe(-4 * days);
     else expect(line).toBeUndefined();
 
+    // Each person hit finds the news on Home (P5's notify()), naming nobody else.
+    const someone = put.body.fixes[0].employeeId;
+    const news = (await call('/api/me/notifications', someone)).body.items.filter((n: any) => n.kind === 'closure');
+    expect(news.length).toBeGreaterThan(0);
+    expect(news[0].closureId).toBe('CL-0001');
     const listed = (await call('/api/closures?carParkId=renens-lot')).body;
     expect(listed.map((c: any) => c.id)).toContain('CL-0001');
 
@@ -127,7 +133,7 @@ describe('closures with dates (P6)', () => {
   it('writes one notification per person hit, in four languages, naming nobody else', () => {
     const ctx = contextFromFixtures(fx, '2026-12-09T10:00:00+01:00');
     const names = new Map(fx.employees.employees.map((e) => [e.id, `${e.firstName} ${e.lastName}`]));
-    const stored: { closures: Closure[]; notes: Notification[] } = { closures: [...fx.seed.closures!], notes: [] };
+    const stored: { closures: Closure[]; notes: News[] } = { closures: [...fx.seed.closures!], notes: [] };
     let n = 0;
     const ops = closureOps({
       ctx: () => ({ ...ctx, closures: stored.closures }),
@@ -135,7 +141,7 @@ describe('closures with dates (P6)', () => {
       get: (id) => stored.closures.find((c) => c.id === id),
       put: (c) => void (stored.closures = [...stored.closures.filter((x) => x.id !== c.id), c]),
       putBooking: () => {},
-      putNotification: (x) => void stored.notes.push(x),
+      notify: (x) => void stored.notes.push(x),
       newId: (p) => `${p}${++n}`,
       now: () => '2026-12-09T10:00:00+01:00',
       today: () => '2026-12-09',

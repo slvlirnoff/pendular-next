@@ -1,0 +1,286 @@
+/**
+ * P5: news for employees (M10) and the e-mails the tool would send. One function, `notify()`,
+ * turns a piece of news into a `Notification` (every language) and, per the person's e-mail
+ * preference, an `OutboxEmail` in their language. The demo sends nothing: the e-mail waits in the
+ * outbox the desk reads.
+ *
+ * Builders make the news of each event (`decisionNews`, `deskMessageNews`, `campaignNews`, …);
+ * `newsFromChanges` finds the news a write made (decisions, desk messages), so the API and the
+ * fixture API tell people the same things without each route calling it. Tasks with events of
+ * their own (P3 grant actions, P6 closures, P7 statements, P9 desk thread) build a `News` and call
+ * `notify()` through their side's helper (API: `notifyEmployee(svc, news)` in apps/parking-api/src/notify.ts).
+ *
+ * Privacy (T14): news is about the person only. Builders never name a colleague or a desk user.
+ */
+import type {
+  CampaignMessage,
+  CampaignOutcome,
+  CompanyConfig,
+  Decision,
+  EmailPreference,
+  Employee,
+  EmployeeId,
+  IsoDate,
+  IsoDateTime,
+  Lang,
+  Localized,
+  Notification,
+  NotificationKind,
+  Offer,
+  OutboxEmail,
+  ParkingRequest,
+  RequestMessage,
+  Round,
+} from '../types.js';
+import { addDays } from '../engine/dates.js';
+
+export const NOTIFY_LANGS: Lang[] = ['fr', 'en', 'de', 'it'];
+
+/** A piece of news for one person, before it is stored (ids and times come from `notify`). */
+export interface News {
+  employeeId: EmployeeId;
+  kind: NotificationKind;
+  title: Localized;
+  body: Localized;
+  requestId?: string;
+  grantId?: string;
+  roundId?: string;
+  closureId?: string;
+  action?: Notification['action'];
+  /** Campaign mails are counted per round in the outbox filter. */
+  emailRoundId?: string;
+  /** Mailed even when the person chose a digest (a result, an offered space waiting on an answer). */
+  urgent?: boolean;
+}
+
+export interface NotifyCtx {
+  employee: Employee;
+  config: Pick<CompanyConfig, 'notifications'>;
+  now: IsoDateTime;
+  /** The new notification's id, and the e-mail's when one is written. */
+  id: string;
+  emailId: string;
+}
+
+/** The person's e-mail choice: theirs, else the company's default, else one e-mail per piece of news. */
+export function emailPreferenceOf(e: Employee, config: Pick<CompanyConfig, 'notifications'>): EmailPreference {
+  return e.notify?.email ?? config.notifications?.defaultEmail ?? 'each';
+}
+
+const pick = (l: Localized, lang: Lang): string => l[lang] ?? l.fr;
+
+/**
+ * Makes the notification and, when the person's preference says so, the e-mail. "each": now;
+ * "digest": later, in one e-mail (`digestEmail`), unless the news is urgent; "off": never.
+ */
+export function notify(news: News, ctx: NotifyCtx): { notification: Notification; email: OutboxEmail | null } {
+  const pref = emailPreferenceOf(ctx.employee, ctx.config);
+  const mailNow = pref === 'each' || (pref === 'digest' && !!news.urgent);
+  const notification: Notification = {
+    id: ctx.id,
+    employeeId: news.employeeId,
+    at: ctx.now,
+    kind: news.kind,
+    title: news.title,
+    body: news.body,
+    ...(news.requestId ? { requestId: news.requestId } : {}),
+    ...(news.grantId ? { grantId: news.grantId } : {}),
+    ...(news.roundId ? { roundId: news.roundId } : {}),
+    ...(news.closureId ? { closureId: news.closureId } : {}),
+    ...(news.action ? { action: news.action } : {}),
+    ...(mailNow ? { emailedAt: ctx.now } : {}),
+  };
+  const email = mailNow ? emailOf(notification, ctx.employee, ctx.emailId, ctx.now, news.emailRoundId ?? news.roundId) : null;
+  return { notification, email };
+}
+
+const HELLO: Localized = { fr: 'Bonjour {firstName},', en: 'Hello {firstName},', de: 'Guten Tag {firstName}', it: 'Buongiorno {firstName},' };
+const OPEN: Localized = { fr: 'Ouvrir dans Pendular', en: 'Open in Pendular', de: 'In Pendular öffnen', it: 'Apri in Pendular' };
+const FOOTER: Localized = {
+  fr: 'Vous recevez cet e-mail pour les nouvelles du bureau de la mobilité. Modifiez ce choix dans Pendular, Réglages.',
+  en: 'You get this e-mail for news from the mobility desk. Change this in Pendular, Settings.',
+  de: 'Sie erhalten diese E-Mail für Neuigkeiten des Mobilitätsbüros. Ändern Sie das in Pendular, Einstellungen.',
+  it: 'Riceve questa e-mail per le novità dell’ufficio mobilità. Lo cambi in Pendular, Impostazioni.',
+};
+const SIGN: Localized = { fr: 'Le bureau de la mobilité', en: 'The mobility desk', de: 'Das Mobilitätsbüro', it: 'L’ufficio mobilità' };
+
+/** The e-mail of one notification, in the person's language. */
+export function emailOf(n: Notification, e: Employee, id: string, at: IsoDateTime, roundId?: string): OutboxEmail {
+  const lang = e.language;
+  const lines = [fill(pick(HELLO, lang), { firstName: e.firstName }), '', pick(n.body, lang), ''];
+  if (n.action) lines.push(`${pick(n.action.label, lang)}: ${pick(OPEN, lang)}`, '');
+  lines.push(pick(SIGN, lang), '', '—', pick(FOOTER, lang));
+  return { id, employeeId: e.id, to: e.email, lang, subject: pick(n.title, lang), body: lines.join('\n'), at, notificationId: n.id, ...(roundId ? { roundId } : {}) };
+}
+
+const DIGEST_SUBJECT: Localized = { fr: 'Vos nouvelles du bureau de la mobilité', en: 'Your news from the mobility desk', de: 'Ihre Neuigkeiten vom Mobilitätsbüro', it: 'Le sue novità dall’ufficio mobilità' };
+
+/** One e-mail for the news a digest person has not been mailed yet; null when there is none. */
+export function digestEmail(e: Employee, pending: Notification[], id: string, at: IsoDateTime): OutboxEmail | null {
+  if (!pending.length) return null;
+  const lang = e.language;
+  const items = [...pending].sort((a, b) => a.at.localeCompare(b.at)).flatMap((n) => [`• ${pick(n.title, lang)}`, `  ${pick(n.body, lang)}`, '']);
+  const body = [fill(pick(HELLO, lang), { firstName: e.firstName }), '', ...items, pick(SIGN, lang), '', '—', pick(FOOTER, lang)].join('\n');
+  return { id, employeeId: e.id, to: e.email, lang, subject: pick(DIGEST_SUBJECT, lang), body, at, digest: true };
+}
+
+/** Fills `{name}` placeholders; unknown ones stay as written. */
+export function fill(s: string, vars: Record<string, string | number | undefined>): string {
+  return s.replace(/\{(\w+)\}/g, (all, k: string) => (vars[k] === undefined ? all : String(vars[k])));
+}
+
+/** A localized text with placeholders filled per language (dates written in each language). */
+export function fillLocalized(l: Localized, vars: (lang: Lang) => Record<string, string | number | undefined>): Localized {
+  const out = {} as Localized;
+  for (const lang of NOTIFY_LANGS) if (l[lang] !== undefined) (out as Record<Lang, string>)[lang] = fill(l[lang]!, vars(lang));
+  return out;
+}
+
+/** "28 December" in the language, for sentences. */
+export function longDate(d: IsoDate, lang: Lang): string {
+  return new Intl.DateTimeFormat(`${lang}-CH`, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`));
+}
+
+const each = (f: (lang: Lang) => string): Localized => ({ fr: f('fr'), en: f('en'), de: f('de'), it: f('it') });
+const name = (o: Pick<Offer, 'name'> | undefined, lang: Lang) => (o ? pick(o.name, lang) : '');
+
+// ---------------------------------------------------------------------------------------------
+// Decisions
+// ---------------------------------------------------------------------------------------------
+
+const DECISION_TITLE: Record<Exclude<Decision['outcome'], 'needsCheck'>, Localized> = {
+  granted: { fr: 'Accordé : {offer}', en: 'Granted: {offer}', de: 'Erteilt: {offer}', it: 'Concesso: {offer}' },
+  refused: { fr: 'Pas accordé : {offer}', en: 'Not granted: {offer}', de: 'Nicht erteilt: {offer}', it: 'Non concesso: {offer}' },
+  waitlisted: { fr: 'Liste d’attente : {offer}', en: 'Waitlist: {offer}', de: 'Warteliste: {offer}', it: 'Lista d’attesa: {offer}' },
+};
+const SEE: Localized = { fr: 'Voir ma demande', en: 'See my request', de: 'Meinen Antrag ansehen', it: 'Vedere la mia richiesta' };
+const APPEAL: Localized = { fr: 'Faire recours', en: 'Appeal', de: 'Einsprache erheben', it: 'Fare ricorso' };
+
+/** The round outcome a request's decision reads as in campaign messages. */
+export function outcomeOf(r: Pick<ParkingRequest, 'decision'>): CampaignOutcome | null {
+  const o = r.decision?.outcome;
+  return o === 'granted' || o === 'waitlisted' || o === 'refused' ? o : null;
+}
+
+/** Last day to appeal a round's result: publish day plus the campaign's window, else the offer's. */
+export function appealUntilOf(round: Pick<Round, 'publishedAt' | 'campaign'> | undefined, offer: Pick<Offer, 'appeal'> | undefined, decidedOn: IsoDate): IsoDate | undefined {
+  const days = round?.campaign?.appealWithinDays ?? offer?.appeal?.withinDays;
+  return days === undefined ? undefined : addDays((round?.publishedAt ?? decidedOn).slice(0, 10), days);
+}
+
+/**
+ * The news of a decision: the offer's name and the sentence the person reads in the app. A round
+ * result with a campaign message for its outcome uses that message, filled for the person.
+ */
+export function decisionNews(r: ParkingRequest, offer: Offer | undefined, e: Pick<Employee, 'firstName'>, round?: Round): News | null {
+  const d = r.decision;
+  if (!d || d.outcome === 'needsCheck') return null;
+  const campaignMsg = round && r.roundId === round.id && d.by === 'system' ? round.campaign?.results?.[d.outcome] : undefined;
+  const appealable = d.outcome !== 'granted' && !!offer && (offer.appeal?.allowed ?? ['yearlyPermit', 'monthlyPermit'].includes(offer.type));
+  const action: Notification['action'] = appealable && round && !r.appeal ? { kind: 'appeal', requestId: r.id, label: APPEAL } : { kind: 'open', requestId: r.id, label: SEE };
+  const base = { employeeId: r.employeeId, kind: 'decision' as const, requestId: r.id, action, ...(round && r.roundId === round.id ? { roundId: round.id } : {}), urgent: !!campaignMsg };
+  if (campaignMsg) {
+    const until = appealUntilOf(round, offer, d.at.slice(0, 10));
+    const place = r.placement?.rank;
+    const filled = fillCampaign(campaignMsg, (lang) => ({ firstName: e.firstName, place, appealUntil: until ? longDate(until, lang) : undefined, offer: name(offer, lang) }));
+    return { ...base, title: filled.subject, body: filled.body };
+  }
+  return { ...base, title: fillLocalized(DECISION_TITLE[d.outcome], (lang) => ({ offer: name(offer, lang) })), body: d.sentence };
+}
+
+export function fillCampaign(m: CampaignMessage, vars: (lang: Lang) => Record<string, string | number | undefined>): CampaignMessage {
+  return { subject: fillLocalized(m.subject, vars), body: fillLocalized(m.body, vars) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Desk messages on a request (T18)
+// ---------------------------------------------------------------------------------------------
+
+const MSG_TITLE: Record<RequestMessage['kind'], Localized> = {
+  text: { fr: 'Le bureau de la mobilité vous a écrit', en: 'The mobility desk wrote to you', de: 'Das Mobilitätsbüro hat Ihnen geschrieben', it: 'L’ufficio mobilità le ha scritto' },
+  clarify: { fr: 'Une question du bureau de la mobilité', en: 'A question from the mobility desk', de: 'Eine Frage des Mobilitätsbüros', it: 'Una domanda dell’ufficio mobilità' },
+  askDocument: { fr: 'Un document à envoyer', en: 'A document to send', de: 'Ein Dokument einzureichen', it: 'Un documento da inviare' },
+  offerSpace: { fr: 'Une place vous est proposée', en: 'A space is offered to you', de: 'Ihnen wird ein Platz angeboten', it: 'Le viene proposto un posto' },
+};
+const MSG_ACTION: Record<RequestMessage['kind'], { kind: NonNullable<Notification['action']>['kind']; label: Localized }> = {
+  text: { kind: 'open', label: { fr: 'Lire et répondre', en: 'Read and answer', de: 'Lesen und antworten', it: 'Leggere e rispondere' } },
+  clarify: { kind: 'open', label: { fr: 'Répondre', en: 'Answer', de: 'Antworten', it: 'Rispondere' } },
+  askDocument: { kind: 'sendDocument', label: { fr: 'Envoyer le document', en: 'Send the document', de: 'Dokument senden', it: 'Inviare il documento' } },
+  offerSpace: { kind: 'answerOffer', label: { fr: 'Accepter ou refuser', en: 'Accept or decline', de: 'Annehmen oder ablehnen', it: 'Accettare o rifiutare' } },
+};
+const ABOUT: Localized = { fr: 'Au sujet de : {offer}.', en: 'About: {offer}.', de: 'Betrifft: {offer}.', it: 'Riguardo a: {offer}.' };
+
+/** The news of a desk message: its text as written, and the one thing to do. Never names the desk user. */
+export function deskMessageNews(m: RequestMessage, r: ParkingRequest, offer: Offer | undefined): News | null {
+  if (m.from !== 'desk') return null;
+  const about = fillLocalized(ABOUT, (lang) => ({ offer: name(offer, lang) }));
+  const text = m.body.trim();
+  const body = each((lang) => (text ? `${text}\n${pick(about, lang)}` : pick(about, lang)));
+  const a = MSG_ACTION[m.kind];
+  return { employeeId: r.employeeId, kind: m.kind === 'offerSpace' ? 'waitlistOffer' : 'deskMessage', title: MSG_TITLE[m.kind], body, requestId: r.id, action: { kind: a.kind, requestId: r.id, label: a.label }, urgent: m.kind === 'offerSpace' };
+}
+
+// ---------------------------------------------------------------------------------------------
+// What a write changed
+// ---------------------------------------------------------------------------------------------
+
+export interface ChangeLookups {
+  offerOf(r: ParkingRequest): Offer | undefined;
+  employee(id: EmployeeId): Employee | undefined;
+  round(id: string): Round | undefined;
+}
+
+/**
+ * The news a write made: each request whose decision changed (a new outcome or a new decision
+ * time), and each new desk message. `self` = the employee who made the write: they see their own
+ * result on screen, so they get no news of it.
+ */
+export function newsFromChanges(
+  requests: { before: Pick<ParkingRequest, 'decision'> | undefined; after: ParkingRequest }[],
+  newMessages: RequestMessage[],
+  look: ChangeLookups,
+  self?: EmployeeId,
+): News[] {
+  const out: News[] = [];
+  for (const m of newMessages) {
+    if (m.from !== 'desk') continue;
+    const r = requests.find((x) => x.after.id === m.requestId)?.after;
+    if (!r || r.employeeId === self) continue;
+    const n = deskMessageNews(m, r, look.offerOf(r));
+    if (n) out.push(n);
+  }
+  for (const { before, after } of requests) {
+    const d = after.decision;
+    if (!d || after.employeeId === self) continue;
+    const was = before?.decision;
+    if (was && was.at === d.at && was.outcome === d.outcome) continue;
+    const e = look.employee(after.employeeId);
+    if (!e) continue;
+    const n = decisionNews(after, look.offerOf(after), e, after.roundId ? look.round(after.roundId) : undefined);
+    if (n) out.push(n);
+  }
+  return out;
+}
+
+/** A person's news, newest first; unread first on Home (`homeNews`). */
+export function notificationList(all: Notification[], employeeId: EmployeeId): { items: Notification[]; unread: number } {
+  const items = all.filter((n) => n.employeeId === employeeId).sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
+  return { items, unread: items.filter((n) => !n.readAt).length };
+}
+
+/** Home's news: every unread one, then the three latest read ones (folded on screen). */
+export function homeNews(all: Notification[], employeeId: EmployeeId): Notification[] {
+  const { items } = notificationList(all, employeeId);
+  return [...items.filter((n) => !n.readAt), ...items.filter((n) => n.readAt).slice(0, 3)];
+}
+
+/** Marks the person's news read (the ids, or all of them); returns only those that changed. */
+export function markNewsRead(all: Notification[], employeeId: EmployeeId, at: IsoDateTime, ids?: string[]): Notification[] {
+  const only = ids ? new Set(ids) : null;
+  return all.filter((n) => n.employeeId === employeeId && !n.readAt && (!only || only.has(n.id))).map((n) => ({ ...n, readAt: at }));
+}
+
+/** The outbox, newest first, filtered by person or round. */
+export function outboxList(all: OutboxEmail[], q: { employeeId?: string | null; roundId?: string | null }): OutboxEmail[] {
+  return all.filter((m) => (!q.employeeId || m.employeeId === q.employeeId) && (!q.roundId || m.roundId === q.roundId)).sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
+}

@@ -9,7 +9,7 @@
  *   for permit holders, or a cancelled day (nothing charged) for bookings.
  * - `applyClosure` keeps the fixes on the closure (a moved permit is a fix, not a new grant:
  *   occupancy, the gate list and the ledger read it), moves or cancels the bookings hit, and
- *   writes one notification per person hit.
+ *   gives one piece of news per person hit for P5's notify().
  */
 import { poolPurposeOf } from '../config.js';
 import type {
@@ -22,7 +22,6 @@ import type {
   Grant,
   IsoDate,
   Localized,
-  Notification,
   PoolId,
   SpaceFeature,
   SpacePool,
@@ -321,7 +320,7 @@ export function closureProblem(b: Partial<ClosureShape> & { reason?: Localized; 
   if (!b.from || !ISO.test(b.from)) return 'from must be a date (YYYY-MM-DD)';
   if (b.to !== null && (typeof b.to !== 'string' || !ISO.test(b.to))) return 'to must be a date (YYYY-MM-DD), or null for no end';
   if (b.to && b.to < b.from) return 'to is on or after from';
-  if (!b.reason || typeof b.reason.fr !== 'string' && !Object.values(b.reason).some((x) => typeof x === 'string' && x.trim())) return 'reason is required (shown to the people hit)';
+  if (!b.reason || typeof b.reason !== 'object' || !Object.values(b.reason).some((x) => typeof x === 'string' && x.trim())) return 'reason is required (shown to the people hit)';
   const pools = ctx.pools.filter((p) => p.carParkId === b.carParkId);
   for (const id of b.poolIds ?? []) if (!pools.some((p) => p.id === id)) return `pool ${id} is not in ${b.carParkId}`;
   const room = (b.poolIds?.length ? pools.filter((p) => b.poolIds!.includes(p.id)) : pools).reduce((a, p) => a + p.spaces, 0);
@@ -343,11 +342,22 @@ export function fullReason(r: Localized): Full {
   return each((l) => r[l]?.trim() || any);
 }
 
+/** News for one person hit (P5's `News` shape): the caller hands it to notify(). */
+export interface ClosureNews {
+  employeeId: EmployeeId;
+  kind: 'closure';
+  title: Full;
+  body: Full;
+  closureId: string;
+  grantId?: string;
+}
+
 export interface Applied {
   closure: Closure;
   /** Bookings moved or cancelled. */
   bookings: Booking[];
-  notifications: Notification[];
+  /** One per person and grant or booking hit. */
+  news: ClosureNews[];
 }
 
 /**
@@ -355,7 +365,7 @@ export interface Applied {
  * car park, cancelled or compensated bookings are cancelled (nothing charged), permit fixes stay
  * on the closure. One notification per person hit, in their four languages.
  */
-export function applyClosure(c: Closure, fixes: ClosureFix[], ctx: ProcessContext, opts: { now: string; by: string; newId(): string; carParkName(id: string): string; hit: Hit[] }): Applied {
+export function applyClosure(c: Closure, fixes: ClosureFix[], ctx: ProcessContext, opts: { now: string; carParkName(id: string): string }): Applied {
   const closure: Closure = { ...c, status: 'applied', appliedAt: opts.now, fixes };
   const bookings: Booking[] = [];
   const bookingById = new Map(ctx.bookings.map((b) => [b.id, b]));
@@ -373,14 +383,12 @@ export function applyClosure(c: Closure, fixes: ClosureFix[], ctx: ProcessContex
     const k = `${f.employeeId}|${f.grantId ?? f.bookingId ?? ''}`;
     people.set(k, [...(people.get(k) ?? []), f]);
   }
-  const notifications: Notification[] = [];
+  const news: ClosureNews[] = [];
   for (const fs of people.values()) {
     const first = fs[0]!;
     const visitor = first.bookingId ? bookingById.get(first.bookingId)?.visitor : undefined;
-    notifications.push({
-      id: opts.newId(),
+    news.push({
       employeeId: first.employeeId,
-      at: opts.now,
       kind: 'closure',
       title: closureTitle(closure, opts.carParkName(closure.carParkId)),
       body: closureSentence(closure, fs, opts.carParkName, visitor),
@@ -388,7 +396,7 @@ export function applyClosure(c: Closure, fixes: ClosureFix[], ctx: ProcessContex
       ...(first.grantId ? { grantId: first.grantId } : {}),
     });
   }
-  return { closure, bookings, notifications };
+  return { closure, bookings, news };
 }
 
 const fmtDays = (ds: IsoDate[], lang: 'fr' | 'en' | 'de' | 'it'): string => {

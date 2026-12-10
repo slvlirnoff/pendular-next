@@ -305,6 +305,9 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.addressChanges = seedAddressChanges(employees, requests, grants, c.demoToday);
   coll.crews = s.crews ?? [];
   coll.closures = s.closures ?? [];
+  // P5: persona news and the e-mails they made (synth.ts).
+  coll.notifications = s.notifications ?? [];
+  coll.outbox = s.outbox ?? [];
   // T11: seeded proofs open a sample PDF (made on the fly by GET /api/files/:id).
   for (const r of requests) {
     r.proofs = r.proofs.map((p) => withSampleFile(p, sampleFileUrl));

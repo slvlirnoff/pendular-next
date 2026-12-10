@@ -1,0 +1,155 @@
+/** P5: news, e-mails, settings and round campaigns, in the API and in mock mode (same answers). */
+import { describe, expect, it } from 'vitest';
+import { createFixtureApi, type CampaignView, type HomeView, type MySettings, type NotificationList } from '@pareto/parking/contract';
+import { loadFixtures } from '@pareto/parking/node';
+import type { OutboxEmail, Round } from '@pareto/parking/types';
+import { openApp } from '../src/app.js';
+
+const fx = loadFixtures();
+const DESK = 'desk-mobility';
+const MARCO = 'E-0003';
+const MARCO_2027 = 'R-00609';
+const ROUND = fx.seed.rounds.find((r) => r.kind === 'yearly' && r.status !== 'published')!.id;
+
+type Call = <T = any>(method: string, path: string, user: string, body?: unknown) => Promise<{ status: number; body: T }>;
+
+async function real(): Promise<Call> {
+  const p = await openApp(fx);
+  return async (method, path, user, body) => {
+    const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+}
+
+async function mock(): Promise<Call> {
+  const m = createFixtureApi(fx);
+  return async (method, path, user, body) => {
+    const res = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
+    return { status: res.status, body: res.body as any };
+  };
+}
+
+const deskIds = fx.company.deskUsers.map((d) => d.id);
+
+for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+  describe(`P5 notifications (${name})`, () => {
+    it('a desk message reaches the employee as news and an e-mail in their language, never naming the desk user', async () => {
+      const call = await open();
+      const before = (await call<NotificationList>('GET', '/api/me/notifications', MARCO)).body;
+      const sent = await call('POST', `/api/requests/${MARCO_2027}/messages`, DESK, { kind: 'askDocument', document: 'medicalCertificate', body: 'Please send the card valid after March.' });
+      expect(sent.status).toBe(200);
+      const list = (await call<NotificationList>('GET', '/api/me/notifications', MARCO)).body;
+      expect(list.unread).toBe(before.unread + 1);
+      const n = list.items[0]!;
+      expect(n.kind).toBe('deskMessage');
+      expect(n.requestId).toBe(MARCO_2027);
+      expect(n.action?.kind).toBe('sendDocument');
+      expect(n.body.fr).toContain('Please send the card');
+      expect(JSON.stringify(list)).not.toMatch(new RegExp(deskIds.join('|')));
+      // Home shows it on top.
+      const home = (await call<HomeView>('GET', '/api/me/home', MARCO)).body;
+      expect(home.news?.[0]?.id).toBe(n.id);
+      // The desk reads the e-mail in the outbox, in Marco's language, to his address.
+      const marco = fx.employees.employees.find((e) => e.id === MARCO)!;
+      const mails = (await call<OutboxEmail[]>('GET', `/api/desk/outbox?employeeId=${MARCO}`, DESK)).body;
+      expect(mails[0]!.notificationId).toBe(n.id);
+      expect(mails[0]!.to).toBe(marco.email);
+      expect(mails[0]!.lang).toBe(marco.language);
+      expect(mails[0]!.body).toContain(marco.firstName);
+      // Employees cannot read the outbox.
+      expect((await call('GET', '/api/desk/outbox', MARCO)).status).toBe(403);
+    });
+
+    it('the employee’s own message makes no news; reading clears the count', async () => {
+      const call = await open();
+      await call('POST', `/api/requests/${MARCO_2027}/messages`, DESK, { kind: 'clarify', body: 'Still valid?' });
+      const n0 = (await call<NotificationList>('GET', '/api/me/notifications', MARCO)).body;
+      await call('POST', `/api/requests/${MARCO_2027}/messages`, MARCO, { kind: 'text', body: 'Yes' });
+      const n1 = (await call<NotificationList>('GET', '/api/me/notifications', MARCO)).body;
+      expect(n1.items.length).toBe(n0.items.length);
+      const read = (await call<NotificationList>('POST', '/api/me/notifications/read', MARCO, {})).body;
+      expect(read.unread).toBe(0);
+      expect(read.items.every((x) => x.readAt)).toBe(true);
+    });
+
+    it('settings: off keeps the news on Home but writes no e-mail; digest waits for the digest time', async () => {
+      const call = await open();
+      const s = (await call<MySettings>('PUT', '/api/me/settings', MARCO, { email: 'off' })).body;
+      expect(s.email).toBe('off');
+      expect((await call('PUT', '/api/me/settings', MARCO, { email: 'loud' })).status).toBe(400);
+      const mails0 = (await call<OutboxEmail[]>('GET', `/api/desk/outbox?employeeId=${MARCO}`, DESK)).body.length;
+      await call('POST', `/api/requests/${MARCO_2027}/messages`, DESK, { kind: 'text', body: 'FYI' });
+      expect((await call<OutboxEmail[]>('GET', `/api/desk/outbox?employeeId=${MARCO}`, DESK)).body.length).toBe(mails0);
+      expect((await call<NotificationList>('GET', '/api/me/notifications', MARCO)).body.unread).toBeGreaterThan(0);
+
+      await call('PUT', '/api/me/settings', MARCO, { email: 'digest' });
+      await call('POST', `/api/requests/${MARCO_2027}/messages`, DESK, { kind: 'text', body: 'Second note' });
+      expect((await call<OutboxEmail[]>('GET', `/api/desk/outbox?employeeId=${MARCO}`, DESK)).body.length).toBe(mails0);
+      await call('POST', '/api/demo/clock', DESK, { now: '2026-12-09T17:30:00+01:00' });
+      const mails = (await call<OutboxEmail[]>('GET', `/api/desk/outbox?employeeId=${MARCO}`, DESK)).body;
+      expect(mails.length).toBe(mails0 + 1);
+      expect(mails[0]!.digest).toBe(true);
+      // The digest holds what was never mailed (the "off" note too: the person now wants e-mails).
+      expect(mails[0]!.body).toContain('Second note');
+    });
+  });
+
+  describe(`P5 round campaign (${name})`, () => {
+    it('shows who has not asked, previews per outcome in four languages, and reminds them', async () => {
+      const call = await open();
+      const v = (await call<CampaignView>('GET', `/api/rounds/${ROUND}/campaign`, DESK)).body;
+      expect(v.campaign.dates.map((d) => d.step)).toEqual(expect.arrayContaining(['announce', 'close', 'results', 'appealsClose']));
+      expect(new Set(v.previews.map((p) => p.lang))).toEqual(new Set(['fr', 'en', 'de', 'it']));
+      expect(v.previews.find((p) => p.outcome === 'granted' && p.lang === 'en')!.people).toBeGreaterThan(0);
+      expect(v.notAsked.total).toBe(v.notAsked.people.length);
+      expect(v.notAsked.total).toBe(v.notAsked.holdersEnding + v.notAsked.waitlisted);
+      // Employees do not see the campaign (it lists colleagues).
+      expect((await call('GET', `/api/rounds/${ROUND}/campaign`, MARCO)).status).toBe(403);
+      if (!v.notAsked.total) return;
+      const r = (await call<{ reminded: number; notificationIds: string[] }>('POST', `/api/rounds/${ROUND}/campaign/remind`, DESK)).body;
+      expect(r.reminded).toBe(v.notAsked.total);
+      const someone = v.notAsked.people[0]!.employeeId;
+      const news = (await call<NotificationList>('GET', '/api/me/notifications', someone)).body;
+      expect(news.items[0]!.kind).toBe('reminder');
+      expect(news.items[0]!.action?.kind).toBe('request');
+      const after = (await call<CampaignView>('GET', `/api/rounds/${ROUND}/campaign`, DESK)).body;
+      expect(after.campaign.dates.some((d) => d.step === 'reminder' && d.sentAt && d.reached === r.reminded)).toBe(true);
+    });
+
+    it('saves dates and messages; a sent step keeps its date; a past unsent reminder is refused', async () => {
+      const call = await open();
+      const v = (await call<CampaignView>('GET', `/api/rounds/${ROUND}/campaign`, DESK)).body;
+      const results = { ...v.campaign.results!, waitlisted: { subject: { fr: 'Liste {place}', en: 'List {place}' }, body: { fr: 'Bonjour {firstName}, place {place}, recours jusqu’au {appealUntil}.', en: 'Hello {firstName}, place {place}, appeal until {appealUntil}.' } } };
+      const saved = await call<CampaignView>('PUT', `/api/rounds/${ROUND}/campaign`, DESK, { ...v.campaign, results, appealWithinDays: 10 });
+      expect(saved.status).toBe(200);
+      expect(saved.body.campaign.appealWithinDays).toBe(10);
+      expect(saved.body.previews.find((p) => p.outcome === 'waitlisted' && p.lang === 'en')?.body).toMatch(/^Hello \S+, place \d+, appeal until /);
+      const bad = await call('PUT', `/api/rounds/${ROUND}/campaign`, DESK, { ...v.campaign, dates: [...v.campaign.dates, { step: 'reminder', on: '2026-11-01' }] });
+      expect(bad.status).toBe(400);
+      expect((await call('PUT', `/api/rounds/${ROUND}/campaign`, MARCO, v.campaign)).status).toBe(403);
+    });
+
+    it('publishing tells each person their result with the campaign message, and marks results sent', async () => {
+      const call = await open();
+      const v = (await call<CampaignView>('GET', `/api/rounds/${ROUND}/campaign`, DESK)).body;
+      const results = { ...v.campaign.results!, waitlisted: { subject: { fr: 'Liste d’attente, place {place}', en: 'Waitlist, place {place}' }, body: { fr: 'Bonjour {firstName}, place {place}.', en: 'Hello {firstName}, place {place}.' } } };
+      await call('PUT', `/api/rounds/${ROUND}/campaign`, DESK, { ...v.campaign, results });
+      const sim = (await call<{ simulationId: string }>('POST', `/api/rounds/${ROUND}/simulate`, DESK, {})).body;
+      const pub = await call<Round>('POST', `/api/rounds/${ROUND}/publish`, DESK, { simulationId: sim.simulationId, confirmOpenItems: true });
+      expect(pub.status).toBe(200);
+      const after = (await call<CampaignView>('GET', `/api/rounds/${ROUND}/campaign`, DESK)).body;
+      const res = after.campaign.dates.find((d) => d.step === 'results')!;
+      expect(res.sentAt).toBeTruthy();
+      expect(res.reached).toBeGreaterThan(0);
+      const mails = (await call<OutboxEmail[]>('GET', `/api/desk/outbox?roundId=${ROUND}`, DESK)).body;
+      expect(mails.length).toBeGreaterThan(0);
+      const waitMail = mails.find((m) => /^(Waitlist|Liste d’attente), (place )?\d+/.test(m.subject));
+      expect(waitMail, 'a waitlisted person got the campaign message').toBeTruthy();
+      expect(waitMail!.body).not.toContain('{place}');
+      // A notification for the waitlisted person, with the appeal as the one action.
+      const n = (await call<NotificationList>('GET', '/api/me/notifications', waitMail!.employeeId)).body.items.find((x) => x.roundId === ROUND)!;
+      expect(n.kind).toBe('decision');
+      expect(n.action?.kind).toBe('appeal');
+    });
+  });
+}
