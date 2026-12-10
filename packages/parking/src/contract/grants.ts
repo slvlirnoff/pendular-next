@@ -126,9 +126,12 @@ function kindMatches(g: Grant, kind: GrantListKind): boolean {
   return true;
 }
 
-/** The plate the gate list shows: the grant's own, else the request's, else the person's first vehicle. */
+/**
+ * The plate the gate list shows: the grant's own, else the request's, else the person's first vehicle.
+ * A visitor grant shows none: the visitor's car is on each booking, never the host's own plate.
+ */
 function plateOf(src: PersonSource, g: Grant, e: Employee | undefined, req: ParkingRequest | undefined): string | undefined {
-  if (!PERMITS.has(g.kind) && g.kind !== 'days' && g.kind !== 'visitor') return undefined;
+  if (!PERMITS.has(g.kind) && g.kind !== 'days') return undefined;
   return plateOn(g, src.today) ?? req?.plate ?? e?.vehicles?.[0]?.plate ?? e?.declared.plates?.[0];
 }
 
