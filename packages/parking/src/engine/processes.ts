@@ -32,9 +32,10 @@ import { addYears, eachDate } from './dates.js';
 import { workCalendar } from '../calendar.js';
 import { TOOL_DEFAULTS } from '../config.js';
 import { freeIn, occupancy, poolFreeSpaces } from './occupancy.js';
+import { featuredBookingMark, featuredFree } from './spaces.js';
 import { evaluate } from './rules.js';
 import { each, L, num } from './text.js';
-import { fmtChf } from '../format.js';
+import { fmtChf, fmtDate } from '../format.js';
 import { invoiceOf, itemCapOf, oneOffPeriod, routeOf } from './routing.js';
 import { promotedFromSentence } from './employment.js';
 import { fullSlot, gridFor, releaseRulesOf, segsOf, slotFields, slotFor, slotIdOf, slotsOverlap, slotWithin } from './slots.js';
@@ -305,6 +306,14 @@ const LEFTOVERS_CLOSED = {
   de: (d: string) => `die Restplätze für den ${d} sind geschlossen`,
   it: (d: string) => `i posti rimasti del ${d} non sono più aperti`,
 };
+/** A day in a sentence ("Mon 14 Dec"), with the year only when it is not this year's. */
+const inWords = (d: IsoDate, l: Lang, ctx: ProcessContext): string => fmtDate(d, l, { weekday: 'short', month: 'long', today: today(ctx) }).replace(/,/g, '');
+
+/** B3 (QW11): how a charger wish went on the days granted. */
+const WITH_CHARGER = L('Avec une borne de recharge.', 'With a charger.', 'Mit Ladestation.', 'Con una colonnina di ricarica.');
+const SOME_CHARGER = L('Une borne de recharge seulement certains jours : les autres jours, une place normale.', 'A charger on some days only: a normal space on the others.', 'Nur an einigen Tagen mit Ladestation: an den anderen ein normaler Platz.', 'Colonnina di ricarica solo alcuni giorni: gli altri giorni un posto normale.');
+const NO_CHARGER = L('Aucune place avec borne libre : une place normale.', 'No space with a charger was free: a normal space.', 'Kein Platz mit Ladestation frei: ein normaler Platz.', 'Nessun posto con colonnina libero: un posto normale.');
+
 const QUOTA = {
   fr: (n: number) => `quota de ${n} jours par mois atteint`,
   en: (n: number) => `quota of ${n} days a month reached`,
@@ -385,19 +394,28 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
       const slotStart = slotFor(ctx.config, fields).from;
       const until = slotStart > times.leftoversUntil ? slotStart : times.leftoversUntil;
       if (Date.parse(localAt(d, until, ctx.config)) < nowMs) {
-        reasons.push(each((l) => LEFTOVERS_CLOSED[l](d)));
+        reasons.push(each((l) => LEFTOVERS_CLOSED[l](inWords(d, l, ctx))));
         continue;
       }
     }
     if (quota !== undefined && !withinQuota(offer, ctx, request.employeeId, d, fields, bookings.filter((b) => b.status === 'granted'))) {
-      reasons.push(each((l) => `${d}: ${QUOTA[l](quota)}`));
+      reasons.push(each((l) => `${inWords(d, l, ctx)}: ${QUOTA[l](quota)}`));
       continue;
     }
     const id = `B-${request.id}-${d}`;
     let placed: Booking | null = null;
+    // B3 (QW11): a charger wish takes a free EV space first (one nobody holds that day, not a
+    // holder's release); none free: a normal space below, and the answer says so.
+    if (offer.type === 'occasional' && request.wishes?.ev) {
+      const ctxNow = { ...ctx, bookings: [...ctx.bookings, ...bookings], releases: [...releases.values()] };
+      const segs = segsOf(gridFor(ctx, carParks), slotFor(ctx.config, fields));
+      // Without releases: a holder's released charger space is given out last, like any release.
+      const ev = featuredFree({ ...ctxNow, releases: [] }, carParks, d, ['ev']).find((f) => segs.every((h) => (f.free[h] ?? 0) > 0));
+      if (ev) placed = { id: `${id}${featuredBookingMark('ev')}`, employeeId: request.employeeId, carParkId: ev.carParkId, poolId: ev.poolId, date: d, ...fields, status: 'granted', requestId: request.id, createdAt: ctx.now };
+    }
     // The offer's pools first, released permit spaces last: a release nobody needed can still be
     // taken back or cancelled by the desk, and the credit no longer depends on a rebooking.
-    for (const cp of carParks) {
+    for (const cp of placed ? [] : carParks) {
       const pool = poolsOf(ctx, [cp], category)[0];
       if (!pool) continue;
       const ctxNow = { ...ctx, bookings: [...ctx.bookings, ...bookings], releases: [...releases.values()] };
@@ -432,13 +450,15 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
     const why = refusedFor(reasons);
     return { request: decide(request, ctx.now, 'refused', why), grants: [], bookings: [] };
   }
-  const days = (b: Booking[]) => b.map((x) => x.date).join(', ');
+  // Y1: days in words in every language ("Mon 14 Dec"), never ISO dates; QW11: a charger wish says how it went.
+  const days = (b: Booking[], l: Lang) => b.map((x) => inWords(x.date, l, ctx)).join(', ');
+  const chargerOf = (l: Lang) => (request.wishes?.ev && granted.length ? ` ${(granted.every((b) => b.id.endsWith(featuredBookingMark('ev'))) ? WITH_CHARGER : granted.some((b) => b.id.endsWith(featuredBookingMark('ev'))) ? SOME_CHARGER : NO_CHARGER)[l]}` : '');
   const sentence: Localized =
     wait.length === 0
-      ? each((l) => `${GRANTED[l]}: ${days(granted)}.`)
+      ? each((l) => `${GRANTED[l]}: ${days(granted, l)}.${chargerOf(l)}`)
       : granted.length === 0
         ? FULL
-        : each((l) => `${GRANTED[l]}: ${days(granted)}. ${FULL[l]} (${days(wait)})`);
+        : each((l) => `${GRANTED[l]}: ${days(granted, l)}. ${FULL[l]} (${days(wait, l)})${chargerOf(l)}`);
   const status = granted.length ? 'granted' : 'waitlisted';
   return { request: decide(request, ctx.now, status, sentence), grants: [], bookings, releases: [...changed.values()] };
 }

@@ -1108,6 +1108,8 @@ export interface MyOffer {
   quota?: QuotaStatus;
   /** Earliest start date the employee can pick, for a switch. */
   earliestStart?: IsoDate;
+  /** B3 (Y1): a day offer's days already granted from today (a visitor's name with each visitor day); asking more stays open. */
+  heldDays?: { date: IsoDate; visitor?: string }[];
   /** "yearly round closes 31 Oct". */
   dates?: Localized;
   priceLine?: Localized;
@@ -1236,13 +1238,31 @@ export interface CalendarDay {
      * leftovers of a round, keep it bookable until then.
      */
     roundRan?: boolean;
+    /** B3 (QW11, QW2): spaces with a charger, and accessible spaces, a day booking can still get (all day). */
+    ev?: number;
+    accessible?: number;
   };
   /**
    * For a permit holder: their space that day. `requested`: asked, decided by the daily round at
    * `decidedAt`; `waitlisted`: on the day's waitlist at `position` (T4); `suspended`: the permit is
    * suspended that day (a leave, U2): no space, no fee.
    */
-  mine: { state: 'mySpace' | 'released' | 'booked' | 'requested' | 'waitlisted' | 'suspended' | 'none'; releaseId?: string; bookingId?: string; decidedAt?: IsoDateTime; position?: number; /** The request asked for the day, when no booking holds it yet (T4). */ requestId?: string };
+  mine: {
+    state: 'mySpace' | 'released' | 'booked' | 'requested' | 'waitlisted' | 'suspended' | 'none';
+    releaseId?: string;
+    bookingId?: string;
+    decidedAt?: IsoDateTime;
+    position?: number;
+    /** The request asked for the day, when no booking holds it yet (T4). */
+    requestId?: string;
+    /** B3 (Y6): the slot released, booked or asked when it is not the full day ("am", "pm"), and its weight (half day 0.5). */
+    slotId?: SlotTypeId;
+    weight?: number;
+    /** B3 (QW2): the day is at another site's car park (released here for it, or booked there). */
+    awayAt?: string;
+    /** B3 (QW11): the booked day has a charger. */
+    charger?: boolean;
+  };
 }
 
 export interface CalendarView {
@@ -1258,6 +1278,15 @@ export interface CalendarView {
   slots?: BookableSlot[];
   /** T6: the company's release rules: `partial` lets a holder release one slot of a day (`releaseSlots`). */
   release?: { partial: boolean; splitOnRebook: boolean; releaseSlots: BookableSlot[] };
+  /** B3 (Y1): the calendar of the car (default) or the motorbike day ticket (`vehicle=motorbike`). */
+  vehicle?: 'car' | 'motorbike';
+  /**
+   * B3 (QW2): the car park is at another site than the person's permit. A day they hold their own
+   * space can be asked here: granted, it releases their space that day (the usual credit).
+   */
+  otherSite?: { permitCarParkId: string };
+  /** B3 (QW11): the person drives an EV or plug-in hybrid (the Charger chip); accessible: reduced mobility counts for them. */
+  needs?: { ev: boolean; accessible: boolean };
 }
 
 /** A slot as the Book screen shows it (T6). */
@@ -1284,6 +1313,8 @@ export interface BookBody {
   visitor?: string;
   /** A visitor's car plate (or another car than the employee's own). */
   plate?: string;
+  /** B3 (QW11): a space with a charger if one is free (else a normal space, and the answer says so). */
+  wishes?: { ev?: boolean };
 }
 
 export interface ReleaseBody {
@@ -1361,7 +1392,7 @@ export interface CompanyConfigView {
 
 /** PUT /api/me/vehicles (K3): the whole list; a vehicle whose plate and kind stay keeps the desk's check. */
 export interface VehiclesBody {
-  vehicles: Pick<Vehicle, 'plate' | 'kind' | 'seats'>[];
+  vehicles: Pick<Vehicle, 'plate' | 'kind' | 'seats' | 'from' | 'until'>[];
 }
 
 /** PUT /api/me/carpool/profile. `optedIn: false` removes the person from every match at once. */

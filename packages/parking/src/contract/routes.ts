@@ -334,7 +334,7 @@ export interface Api {
   'GET /api/me/carpool-invitations': R<never, never, never, CarpoolInvitation[]>;
   'POST /api/files': R<never, never, FileUploadBody, StoredFile>;
   // E4 book and release
-  'GET /api/me/calendar': R<never, { month: string; carParkId?: string } & Q, never, CalendarView>;
+  'GET /api/me/calendar': R<never, { month: string; carParkId?: string; vehicle?: 'car' | 'motorbike' } & Q, never, CalendarView>;
   'POST /api/me/bookings': R<never, never, BookBody, Booking[]>;
   'DELETE /api/me/bookings/:id': R<P<'id'>, never, never, Booking>;
   'POST /api/me/releases': R<never, never, ReleaseBody, Release[]>;

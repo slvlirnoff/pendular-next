@@ -42,7 +42,7 @@ export interface DayCell {
  * or past. Book mode: spaces left, waitlist, booked by me. `today` is the demo's date: today's
  * space can still be released, today cannot be booked any more (the round ran yesterday).
  */
-export function dayCell(d: CalendarDay, mode: BookMode, today: string, selected: boolean): DayCell {
+export function dayCell(d: CalendarDay, mode: BookMode, today: string, selected: boolean, otherSite = false): DayCell {
   if (d.book.state === 'closed') return { look: 'closed', pickable: false, tag: { key: 'm.cal.closed' } };
   if (d.date < today) return { look: 'past', pickable: false, tag: { key: 'm.cal.past' } };
   // U2: a suspended permit day (a leave): no space to release, and nothing to book.
@@ -56,7 +56,8 @@ export function dayCell(d: CalendarDay, mode: BookMode, today: string, selected:
   // Asked and not decided yet, or on the day's waitlist (T4): never shown as booked; tap to cancel.
   if (d.mine.state === 'requested') return { look: 'asked', pickable: true, tag: { key: 'm.cal.asked' } };
   if (d.mine.state === 'waitlisted') return { look: 'waitlist', pickable: true, tag: d.mine.position ? { key: 'm.cal.waitlistPos', params: { n: d.mine.position } } : { key: 'm.cal.onWaitlist' } };
-  if (d.mine.state === 'mySpace') return { look: 'mine', pickable: false, tag: { key: 'm.cal.mySpace' } };
+  // B3 (QW2): at another site's car park, a day I hold my space can be asked here (it releases mine once granted).
+  if (d.mine.state === 'mySpace' && !(otherSite && d.book.state !== 'past')) return { look: 'mine', pickable: false, tag: { key: 'm.cal.mySpace' } };
   if (d.book.state === 'past' && d.date !== today) return { look: 'past', pickable: false, tag: { key: 'm.cal.past' } };
   // B1 (Y14): today is bookable while the API says so (first come, or a round's leftovers); "round ran" only when one did.
   if (d.date === today && d.book.state === 'past') return { look: 'past', pickable: false, tag: { key: d.book.roundRan ? 'm.cal.roundRan' : 'm.cal.past' } };
@@ -69,12 +70,29 @@ export function dayCell(d: CalendarDay, mode: BookMode, today: string, selected:
  * What saving a selection does, by mode. Release mode: release my space, take a release back.
  * Book mode: book a day (also one I released, which is then like anyone's free day), cancel a booking.
  */
-export function groupSelection(sel: string[], byDate: Map<string, CalendarDay>, mode: BookMode) {
+export function groupSelection(sel: string[], byDate: Map<string, CalendarDay>, mode: BookMode, otherSite = false) {
   const st = (d: string) => byDate.get(d)?.mine.state;
   return mode === 'release'
     ? { release: sel.filter((d) => st(d) === 'mySpace'), undo: sel.filter((d) => st(d) === 'released'), book: [] as string[], cancel: [] as string[] }
-    : { release: [] as string[], undo: [] as string[], book: sel.filter((d) => st(d) === 'none' || st(d) === 'released'), cancel: sel.filter((d) => CANCELLABLE.has(st(d) ?? '')) };
+    : { release: [] as string[], undo: [] as string[], book: sel.filter((d) => st(d) === 'none' || st(d) === 'released' || (otherSite && st(d) === 'mySpace')), cancel: sel.filter((d) => CANCELLABLE.has(st(d) ?? '')) };
 }
+
+/**
+ * B3 (Y6): days as counted by their slot weight (Company configuration: a half day 0.5): whole
+ * days and half days apart, so "4 days and 1 half day" is said as it is.
+ */
+export function dayParts(weights: number[]): { days: number; halves: number } {
+  let days = 0;
+  let halves = 0;
+  for (const w of weights) {
+    if (w > 0 && w < 1) halves += 1;
+    else days += 1;
+  }
+  return { days, halves };
+}
+
+/** The weight of a day of mine in the calendar: its slot's (half day 0.5), else a whole day. */
+export const weightOfDay = (d: Pick<CalendarDay, 'mine'>): number => d.mine.weight ?? 1;
 
 /** Days of mine that a tap in book mode cancels: booked, asked, or waiting on the waitlist. */
 export const CANCELLABLE = new Set(['booked', 'requested', 'waitlisted']);
