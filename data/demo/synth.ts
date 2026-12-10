@@ -512,7 +512,7 @@ function companyFile(): CompanyFile {
         // at most one change, under 45 min) scores low and fills what is left once the weaker
         // alternatives are served (on the demo data most of them, then good PT down to the cut-off).
         id: 't6-open',
-        name: { fr: 'Tous les autres, selon leurs alternatives', en: 'Everyone else, by their alternatives', de: 'Alle anderen, nach ihren Alternativen', it: 'Tutti gli altri, secondo le alternative' },
+        name: { fr: 'Autres employés', en: 'Other employees', de: 'Übrige Mitarbeitende', it: 'Altri dipendenti' },
         who: { all: [] },
         rankedBy: [{ field: 'score', dir: 'desc' }, { field: 'seniorityYears', dir: 'desc' }],
         score: {
