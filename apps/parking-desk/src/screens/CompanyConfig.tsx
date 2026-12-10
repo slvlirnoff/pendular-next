@@ -22,7 +22,7 @@ function word(t: T, k: string, raw: string): string {
   return s === k ? raw : s;
 }
 
-/** A sub-value's name ("maxKm" → "Max distance (km)"). */
+/** A sub-value's name ("maxWalkMin" → "Max walking time (min)"). */
 export function subLabel(t: T, sub: string): string {
   return word(t, `d.cfg.f.${sub}`, sub);
 }

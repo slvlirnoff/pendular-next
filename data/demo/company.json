@@ -21,8 +21,7 @@
     "timezone": "Europe/Zurich",
     "config": {
       "exclusionZone": {
-        "maxKm": 3,
-        "maxPtMin": 25
+        "maxWalkMin": 30
       },
       "reducedMobility": {
         "source": "declaredProof",
@@ -792,8 +791,8 @@
         "it": "Permesso di parcheggio annuale"
       },
       "description": {
-        "fr": "Une place au garage de l'entreprise pour 2027. Ouvert à tous hors de la zone d'exclusion (3 km et 25 min en TP). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour libéré.",
-        "en": "A space in the company garage for 2027. Open to everyone outside the exclusion zone (3 km and 25 min by PT). People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day released."
+        "fr": "Une place au garage de l'entreprise pour 2027. Ouvert à tous hors de la zone d'exclusion (domicile à 30 min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour libéré.",
+        "en": "A space in the company garage for 2027. Open to everyone outside the exclusion zone (homes within a 30 min walk). People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF 4 back per day released."
       },
       "carParkIds": [
         "lhq-garage",

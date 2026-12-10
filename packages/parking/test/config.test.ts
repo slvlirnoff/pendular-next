@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { cantonHolidays, easter, tzOffset, workCalendar } from '../src/calendar.js';
-import { companyConfigOf, configSources, hiddenRuleFields, offerOfType, offersWithConfig, TOOL_DEFAULTS } from '../src/config.js';
+import { companyConfigOf, companyConfigProblems, configSources, exclusionZoneOf, hiddenRuleFields, offerOfType, offersWithConfig, TOOL_DEFAULTS } from '../src/config.js';
 import { dailyRoundAt } from '../src/engine/common.js';
 import { evaluate, fieldValue, ledgerForMonth, runDeskReview, runInstant, subjectFor } from '../src/process.js';
 import { loadFixtures } from '../src/node/loadFixtures.js';
@@ -119,10 +119,21 @@ describe('engine outcomes follow the configuration', () => {
   it('the exclusion zone rule reads the configured zone', () => {
     const subject = (cfg: CompanyConfig) => subjectFor({ employee: employee({ id: 'A' }), commute: commute({ id: 'A', homeKm: 2, ptMin: 20, carMin: 10 }), grants: [], offers: OFFERS, config: cfg });
     expect(fieldValue('outsideExclusionZone', subject(CONFIG))).toBe(false);
-    expect(fieldValue('outsideExclusionZone', subject({ ...CONFIG, exclusionZone: { maxKm: 1, maxPtMin: 25 } }))).toBe(true);
-    expect(fieldValue('outsideExclusionZone', subject({ ...CONFIG, exclusionZone: { maxKm: 3, maxPtMin: 15 } }))).toBe(true);
+    // 2 km straight line is a 31 min walk: inside the 40 min zone, outside a 30 min one.
+    expect(fieldValue('outsideExclusionZone', subject({ ...CONFIG, exclusionZone: { maxWalkMin: 30 } }))).toBe(true);
+    expect(fieldValue('outsideExclusionZone', subject({ ...CONFIG, exclusionZone: { maxWalkMin: 0 } }))).toBe(true);
     const out = evaluate({ field: 'outsideExclusionZone', op: 'isTrue' }, subject(CONFIG));
-    expect(out.failing[0]!.en).toBe('Home outside the exclusion zone: yes (you: 2 km, 20 min by PT; zone: up to 3 km and 25 min by PT)');
+    expect(out.failing[0]!.en).toBe('Home outside the exclusion zone: yes (you: 31 min on foot; zone: up to 40 min on foot)');
+    // No walk computed (over 45 min): outside.
+    const far = subjectFor({ employee: employee({ id: 'A' }), commute: commute({ id: 'A', homeKm: 9 }), grants: [], offers: OFFERS, config: CONFIG });
+    expect(fieldValue('outsideExclusionZone', far)).toBe(true);
+  });
+
+  it('reads a zone saved before the walk limit as minutes on foot', () => {
+    expect(exclusionZoneOf({ maxKm: 2, maxPtMin: 0 })).toEqual({ maxWalkMin: 30 });
+    expect(exclusionZoneOf({ maxKm: 0, maxPtMin: 25 })).toEqual({ maxWalkMin: 0 });
+    expect(exclusionZoneOf({ maxWalkMin: 25 })).toEqual({ maxWalkMin: 25 });
+    expect(companyConfigProblems({ ...CONFIG, exclusionZone: { maxWalkMin: -1 } })).toContain('exclusionZone needs maxWalkMin, 0 or more minutes');
   });
 
   it('the shift buffer and trusted declarations come from the configuration', () => {

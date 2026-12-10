@@ -80,11 +80,11 @@ describe('routing on the parking API only', () => {
   it('a pin inside the exclusion zone refuses the permit with the rule (fixAddress re-runs eligibility)', async () => {
     const call = realApi();
     const id = fx.seed.requests.find((r) => r.inbox.includes('addressFailed'))!.id;
-    const d = await decide(call, { requestIds: [id], decision: 'fixAddress', location: { lat: 46.53, lon: 6.6 } });
+    const d = await decide(call, { requestIds: [id], decision: 'fixAddress', location: { lat: 46.5212, lon: 6.6203 } });
     expect(d).toMatchObject({ rejected: [] });
     expect(d.done?.[0]?.text.key).toBe('desk.done.fixAddress.refused');
     const r = (await call<RequestDetail>('GET', `/api/requests/${id}`)).body.request;
     expect(r.status).toBe('refused');
-    expect(r.decision?.sentence.en).toMatch(/3 km/);
+    expect(r.decision?.sentence.en).toMatch(/13 min on foot/);
   });
 });

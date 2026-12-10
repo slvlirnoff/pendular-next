@@ -33,6 +33,7 @@ import type {
 } from '../types.js';
 import type { CarpoolMatch, MyCrew, DeskCrewRow } from '../contract/dto.js';
 import { TOOL_DEFAULTS } from '../config.js';
+import { outsideZone } from './rules.js';
 import { pickUp } from '../insights/carpool.js';
 import { DEFAULT_INSIGHTS_OPTIONS } from '../insights/options.js';
 import { activeOn, chf, giveUp, isPermit, priceFor } from './common.js';
@@ -359,15 +360,11 @@ export function myCrewView(crew: CarpoolCrew, me: EmployeeId, args: { employee(i
 }
 
 /** Passengers outside the exclusion zone who would otherwise need a space of their own. */
-export function spacesFreedOf(crew: CarpoolCrew, args: { commuteOf(id: EmployeeId): CommuteRecord | null; zoneKm: number; zonePtMin: number }): number {
-  return aboard(crew).filter((p) => {
-    const r = args.commuteOf(p.employeeId);
-    if (!r) return true;
-    return r.homeKm > args.zoneKm || (r.modes.pt?.minutes ?? Infinity) > args.zonePtMin;
-  }).length;
+export function spacesFreedOf(crew: CarpoolCrew, args: { commuteOf(id: EmployeeId): CommuteRecord | null; zone: CompanyConfig['exclusionZone'] }): number {
+  return aboard(crew).filter((p) => outsideZone(args.commuteOf(p.employeeId), args.zone) ?? true).length;
 }
 
-export function deskCrewRow(crew: CarpoolCrew, args: { employee(id: EmployeeId): Employee | undefined; commuteOf(id: EmployeeId): CommuteRecord | null; zoneKm: number; zonePtMin: number; today: IsoDate }): DeskCrewRow {
+export function deskCrewRow(crew: CarpoolCrew, args: { employee(id: EmployeeId): Employee | undefined; commuteOf(id: EmployeeId): CommuteRecord | null; zone: CompanyConfig['exclusionZone']; today: IsoDate }): DeskCrewRow {
   const name = (id: EmployeeId) => {
     const e = args.employee(id);
     return e ? fullName(e) : id;
