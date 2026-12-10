@@ -61,7 +61,7 @@ for writes that need the task.
 | 3 | Pending days: `CalendarDay.mine.state` and `DayHolding.kind` add `requested` (decided at `decidedAt`) and `waitlisted` (`position`); `Booking.decidedAt`, `waitlistPosition` | dto, types | T4 |
 | 4 | Slots (T6 built it): one list `CompanyConfig.slotTypes`, `SlotType { id, label, from, to (to <= from = ends next day), weight, shiftId?, carParkIds? }` (`full` always exists); `CompanyConfig.release { partial, splitOnRebook }`, `shiftSlotsOpenToAll`; `Offer.slotIds`, `OfferPrice.bySlot` (else day price x weight). Capacity is counted per time segment between slot edges (`engine/slots.ts`); occupancy cells are per segment (`part: "07:00-13:00"`) plus the day (`part: 'full'`, the car park's busiest segment). `slotId` on new bookings and releases; `part` stays as a derived label. `CalendarView.slots`, `release`, `book.leftBySlot` feed the Book screen. Company/site/car park `slotTypes`, `SlotType.kind`, price unit and periods `halfDay`/`shift` are gone | types, `engine/slots.ts`, `contract/slotsView.ts` | T6 |
 | 5 | Offer versions: the offer keeps its id; `Offer.version`, `validFrom`; every version is an `OfferVersion` record (`changes`, `textFixes`, the whole offer), `OffersView.versions` (`OfferVersionInfo`: status past/current/scheduled, requests, grants, days); `ParkingRequest.offerVersion` (set at creation), `Grant`/`Booking.offerVersion` (derived from the request when absent). Helpers in `offerVersions.ts`; engine `offerFor(ctx, request)`, API `svc.offerOf(request)` | types, dto, route below | T7 |
-| 6 | Address change: `AddressChangeRequest` (employee asks, desk approves, then refresh). T8 adds: inbox reason `addressChange` (in group `address`) and verb `keepAfterMove` (or `refuse`) for a request or permit whose rules fail from the new home (a notice, never an instant withdrawal); `AddressText` sent as `DecideBody.address`, `LocationBody.address`, `AddressChangeDecideBody.address` with a pin (replaces R2's label on the pin); shared helpers in `contract/addressChange.ts` (`checkAddressBody`, `affectedOf`, `recheckAfterMove`) | types, dto, addressChange | T8 |
+| 6 | Address change: `AddressChangeRequest` (employee asks, desk approves, then refresh). T8 adds: inbox reason `addressChange` (in group `address`) and verb `keepAfterMove` (or `refuse`) for a request or permit whose rules fail from the new home (a notice, never an instant withdrawal); `AddressText` sent as `DecideBody.address`, `LocationBody.address`, `AddressChangeDecideBody.address` with a pin (replaces R2's label on the pin); shared helpers in `contract/addressChange.ts` (`checkAddressBody`, `affectedOf`, `recheckAfterMove`, `awaitingMove`, `dueMoves`). Since 10 Dec an approval takes effect on `effectiveOn`: a future one keeps `approvedHome` and waits (no `appliedOn`); `POST /api/demo/clock` applies due moves (home, commute, recheck) and sets `appliedOn`; a newer approval cancels one still waiting | types, dto, addressChange | T8 |
 | 7 | `Employee.employment { from?, to? }` for joiners and leavers (first and last working day). Leaver effects in `engine/employment.ts` (`leaverEffects`: grants end, later bookings cancelled, requests closed or shortened, freed spaces promoted from the day after via `promoteWaitlist(freed.from)`). `POST /api/employees/:id/leave` (`LeaveBody`, `LeaveResult`); upload `fullList`, `missingLeaveOn`, column `leavesOn`, `UploadResult.diff`; `EmployeeRow.employment`, `HomeView.employee.employment`, `SurveyView.invitation`, `PrepublishCheck.leavers`; data in `data/demo/employment.json` | types, dto, routes | T13 |
 | 8 | Survey: `CompanySettings.surveyRequiredForRequests`, `Offer.requiresSurvey`, `MyOffer.surveyRequired` | types, dto | T12 |
 | 9 | Data age: `CommuteRecord.fetchedAt/source`, trips and Pareto answers are `Fresh<…>` (`fetchedAt`, `source: saved/live`); refresh routes below | fixtures, dto | T9 |
@@ -201,6 +201,31 @@ still). A request waiting on the desk for a message is in the inbox (`whyText` k
 `inbox.why.message`, no reasons); one waiting on the employee leaves `needCheck` and sorts last.
 The employee sees desk messages with `by: "desk"`. `POST …/messages/read` marks the other side's
 messages read (HR and finance read without marking).
+
+## Sites across offers and rounds (10 Dec 2026)
+
+The site is the boundary for anything that hands out a space (Cyprien: Renens staff do not park in
+Lausanne and the other way round). Helpers in `src/sites.ts`.
+
+- An employee only asks for, books, is placed in or is offered a car park of their own site. The API
+  and the mock refuse another site's offer or car park (409 `otherSite`); desk terms, moves and offered
+  spaces only take the person's own site's car parks.
+- An offer decided by a yearly round (`oneSiteOffer`) is for one site, with that site's car parks:
+  `yearly-permit-lhq` and `yearly-permit-renens`, each with its own tier policy. The offer editor and
+  `POST/PUT /api/offers` refuse two sites or a car park outside the offer's sites (onboarding:
+  `offerOneSite`, `offerOtherSite`).
+- Day offers (occasional, visitor, release), the monthly permit, temporary medical and subsidies may
+  list several sites; `GET /api/me/offers` returns them with the person's site's car parks only
+  (`offerForSite`). Carpool is Lausanne HQ only (the only carpool pool).
+- Every round names its site (`Round.siteId`; `roundSite()` reads older data from its car parks): one
+  yearly round per site and year (`yearlyRoundAt`), one daily round per car park and day.
+  `RoundSummary.siteId` is new; the desk round list has a Site column; the desk home shows the main
+  site's yearly round.
+- Motorbikes (10 Dec): `OfferType` `motorbike`, the demo's `motorbike-day` (CHF 2 a day, HQ garage's
+  10 covered motorbike spaces): a day ticket, first come (`runFirstCome` into the `motorbike` pool),
+  no daily round, no quota. Only for people who declared a motorbike (`hasMotorbike`): others see it
+  `notEligible`, a request is refused 409 `noMotorbike`. `isDayOffer()` = occasional, visitor,
+  motorbike. Charged on the ledger at the ticket's price.
 
 ## Routes by screen
 

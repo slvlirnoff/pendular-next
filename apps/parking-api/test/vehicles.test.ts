@@ -30,6 +30,8 @@ function mock(): Call {
 
 // E-0008 declares an EV (K5 profiles); Sofia (E-0005) drives her carpool in VD 771 204.
 const EV_OWNER = 'E-0008';
+/** An EV driver at Renens with no permit and no 2027 request. */
+const RENENS_EV_OWNER = 'E-0158';
 const SOFIA = 'E-0005';
 const INES = 'E-0001';
 
@@ -55,9 +57,12 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
 
     it('stores the EV wish and car parks in order on a yearly request, only what fits', async () => {
       const call = make();
-      const r = await call<ParkingRequest>('POST', '/api/me/requests', EV_OWNER, { offerId: 'yearly-permit', carParkId: 'renens-lot', declared: { plates: ['VD 196 481'] }, plate: 'VD 196 481', acknowledgedGivesUp: true, wishes: { ev: true, carParkPrefs: ['renens-lot', 'nowhere', 'lhq-garage', 'renens-lot'] } });
+      // Sites (10 Dec): the Renens offer has two car parks; a Lausanne one is not kept.
+      const r = await call<ParkingRequest>('POST', '/api/me/requests', RENENS_EV_OWNER, { offerId: 'yearly-permit-renens', carParkId: 'prail-renens', declared: { plates: ['VD 576 959'] }, plate: 'VD 576 959', acknowledgedGivesUp: true, wishes: { ev: true, carParkPrefs: ['prail-renens', 'nowhere', 'lhq-garage', 'renens-lot', 'prail-renens'] } });
       expect(r.status).toBe(200);
-      expect(r.body.wishes).toEqual({ ev: true, carParkPrefs: ['renens-lot', 'lhq-garage'] });
+      expect(r.body.wishes).toEqual({ ev: true, carParkPrefs: ['prail-renens', 'renens-lot'] });
+      // A car park of the other site is refused.
+      expect((await call('POST', '/api/me/requests', EV_OWNER, { offerId: 'yearly-permit-lhq', carParkId: 'renens-lot', plate: 'VD 196 481', acknowledgedGivesUp: true })).status).not.toBe(200);
       // Ines drives a plain car: no EV wish kept.
       const i = await call<ParkingRequest>('POST', '/api/me/requests', INES, { offerId: 'monthly-permit', carParkId: 'lhq-garage', plate: 'VD 482 117', acknowledgedGivesUp: true, wishes: { ev: true } });
       expect(i.status).toBe(200);

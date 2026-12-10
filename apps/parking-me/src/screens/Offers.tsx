@@ -272,6 +272,12 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           </select>
         </label>
       ) : null}
+      {o.type === 'motorbike' ? (
+        <label>
+          <span>{t('m.form.date')}</span>
+          <DateField required value={f.date} min={today} onChange={(e) => set({ date: e.target.value })} />
+        </label>
+      ) : null}
       {o.type === 'visitor' ? (
         <>
           <label>

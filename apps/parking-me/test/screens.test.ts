@@ -94,7 +94,7 @@ describe('E4 book and release', () => {
 
 describe('E3 offers and request form', () => {
   it('asks for the right period', () => {
-    expect(defaultPeriod(offer('yearly-permit'), '2026-12-09')).toEqual({ from: '2027-01-01', to: '2027-12-31' });
+    expect(defaultPeriod(offer('yearly-permit-lhq'), '2026-12-09')).toEqual({ from: '2027-01-01', to: '2027-12-31' });
     expect(defaultPeriod(offer('pt-subsidy'), '2026-12-09')).toEqual({ from: '2027-01-01', to: '2027-12-31' });
     expect(defaultPeriod(offer('pt-subsidy'), '2026-05-20')).toEqual({ from: '2026-06-01', to: '2026-12-31' });
     expect(defaultPeriod(offer('monthly-permit'), '2026-12-09')).toEqual({ from: '2027-01-01', to: '2027-01-31' });
@@ -113,7 +113,7 @@ describe('E3 offers and request form', () => {
     expect(missing(pt, f)).toEqual([]);
     expect(requestBody(pt, f, '2026-12-09')).toMatchObject({ offerId: 'pt-subsidy', period: { from: '2027-01-01' }, proofs: [{ kind: 'ptReceipt', fileName: 'mobilis.pdf' }] });
 
-    const yp = { ...mine.find((m) => m.offer.id === 'yearly-permit')!, givesUp: [] };
+    const yp = { ...mine.find((m) => m.offer.id === 'yearly-permit-lhq')!, givesUp: [] };
     let g = emptyForm(yp.offer, '2026-12-09');
     expect(missing(yp, g)).toContain('m.form.miss.plate');
     g = { ...g, plate: 'vd 482 117', dependants: 2, reducedMobility: true };
@@ -129,8 +129,9 @@ describe('E3 offers and request form', () => {
   });
 
   it('writes prices and sorts offers', async () => {
-    expect(priceLine(offer('yearly-permit'))).toEqual({ key: 'm.price.range.month', params: { lo: 80, hi: 110 } });
-    expect(priceLine(offer('yearly-permit'), 'renens-lot')).toEqual({ key: 'm.price.month', params: { chf: 80 } });
+    expect(priceLine(offer('yearly-permit-lhq'))).toEqual({ key: 'm.price.month', params: { chf: 110 } });
+    expect(priceLine(offer('yearly-permit-renens'))).toEqual({ key: 'm.price.range.month', params: { lo: 80, hi: 95 } });
+    expect(priceLine(offer('yearly-permit-renens'), 'renens-lot')).toEqual({ key: 'm.price.month', params: { chf: 80 } });
     expect(priceLine(offer('pt-subsidy'))).toEqual({ key: 'm.subsidy.pct', params: { pct: 50, cap: 600 } });
     expect(priceLine(offer('bike-subsidy'))).toEqual({ key: 'm.subsidy.capEvery', params: { cap: 600, years: 3 } });
     expect(priceLine(offer('release'))?.key).toBe('m.subsidy.release');

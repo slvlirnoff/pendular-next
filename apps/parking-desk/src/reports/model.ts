@@ -80,6 +80,53 @@ export function foldSplit(parts: SplitPart[]): FoldedPart[] {
 // Occupancy
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Option A (Cyprien 10 Dec): each pool at its own size, split by how its spaces were used. Order
+ * = left to right in a cell's bar. Released spaces stay in their holder's pool.
+ */
+export const USE_PARTS = ['held', 'releasedRebooked', 'releasedEmpty', 'booked', 'vehicles', 'free'] as const;
+export type UsePart = (typeof USE_PARTS)[number];
+
+/** Blue family for spaces in use, amber for released spaces left empty (the one to notice). */
+export const USE_COLOR: Record<UsePart, string> = {
+  held: '#1d4ed8',
+  releasedRebooked: 'repeating-linear-gradient(135deg, #93b4ff 0 3px, #1d4ed8 3px 5px)',
+  releasedEmpty: '#f5b544',
+  booked: '#60a5fa',
+  vehicles: '#475569',
+  free: 'transparent',
+};
+
+/** A cell's use; from the older fields when the API sends none (closed spaces left out). */
+export function useOf(c: OccupancyCell): NonNullable<OccupancyCell['use']> {
+  if (c.use) return c.use;
+  const size = c.capacity;
+  return { size, held: c.granted, releasedRebooked: 0, releasedEmpty: 0, booked: c.booked, lent: 0, vehicles: 0, free: Math.max(0, size - c.granted - c.booked) };
+}
+
+/** Spaces in use: held, rebooked after a release, booked, vehicles. */
+export function inUse(u: NonNullable<OccupancyCell['use']>): number {
+  return u.held + u.releasedRebooked + u.booked + u.vehicles;
+}
+
+/**
+ * A day's cars by right to park (option B's view, as the grid's total row): permit holders
+ * (carpool crews included), day bookings (own pool, spare spaces or a colleague's released one),
+ * visitors, pool vehicles.
+ */
+export function byRight(cells: OccupancyCell[], visitorPools: Set<string>): { permits: number; daily: number; visitors: number; vehicles: number } {
+  const r = { permits: 0, daily: 0, visitors: 0, vehicles: 0 };
+  for (const c of cells) {
+    const u = useOf(c);
+    r.permits += u.held;
+    r.vehicles += u.vehicles;
+    r.daily += u.releasedRebooked;
+    if (visitorPools.has(c.poolId)) r.visitors += u.booked;
+    else r.daily += u.booked;
+  }
+  return r;
+}
+
 export type OccupancyMeasure = 'used' | 'released' | 'free';
 
 /** Used = held by a permit (not released) or booked; the A7 grid's three views. */
@@ -102,6 +149,8 @@ export interface OccupancySummary {
   /** The fullest day and its share, %. */
   peak: { date: string; pct: number } | null;
   released: number;
+  /** Released spaces nobody used (space-days). */
+  releasedEmpty: number;
   /** Days on which the car park (all pools) was at 97% or more. */
   fullDays: number;
 }
@@ -155,23 +204,25 @@ export function cellsForSlot(cells: OccupancyCell[], slot: { from: string; to: s
 }
 
 export function summarize(cells: OccupancyCell[], parts: OccupancyCell['part'][] = ['full']): OccupancySummary {
-  const byDay = new Map<string, { used: number; cap: number; released: number }>();
+  const byDay = new Map<string, { used: number; cap: number; released: number; empty: number }>();
   for (const c of cells) {
     if (!parts.includes(c.part)) continue;
-    const d = byDay.get(c.date) ?? { used: 0, cap: 0, released: 0 };
+    const d = byDay.get(c.date) ?? { used: 0, cap: 0, released: 0, empty: 0 };
     d.used += c.granted + c.booked;
     d.cap += c.capacity;
     d.released += c.released;
+    d.empty += c.use?.releasedEmpty ?? 0;
     byDay.set(c.date, d);
   }
   const days = [...byDay.entries()].filter(([, d]) => d.cap > 0);
-  if (days.length === 0) return { avgPct: 0, peak: null, released: 0, fullDays: 0 };
+  if (days.length === 0) return { avgPct: 0, peak: null, released: 0, releasedEmpty: 0, fullDays: 0 };
   const share = (d: { used: number; cap: number }) => d.used / d.cap;
   const peak = days.reduce((a, b) => (share(b[1]) > share(a[1]) ? b : a));
   return {
     avgPct: Math.round((days.reduce((a, [, d]) => a + share(d), 0) / days.length) * 100),
     peak: { date: peak[0], pct: Math.round(share(peak[1]) * 100) },
     released: days.reduce((a, [, d]) => a + d.released, 0),
+    releasedEmpty: days.reduce((a, [, d]) => a + d.empty, 0),
     fullDays: days.filter(([, d]) => share(d) >= 0.97).length,
   };
 }

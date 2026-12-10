@@ -6,6 +6,7 @@ import { engine } from '../domain/engine.js';
 import { HttpError, badRequest, conflict, notFound, type Service } from '../service.js';
 import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
+import { applyDueMoves } from '../domain/address.js';
 import { offersWithConfig, editInPlace, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
 import { accessOf, idProblem, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
@@ -67,7 +68,7 @@ function checkCarPark(b: CarParkInput | undefined): CarParkInput {
 }
 
 const POOL_CATEGORIES: PoolCategory[] = ['yearly', 'occasional', 'visitor', 'carpool', 'reducedMobility', 'ev', 'motorbike', 'bike', 'reserve', 'fleet'];
-const OFFER_TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
+const OFFER_TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 const PROCESSES: ProcessKind[] = ['instant', 'firstCome', 'tieredRound', 'deskReview'];
 
 /** An offer from the desk: known type, process, sites and car parks; missing lists default to empty. */
@@ -83,6 +84,9 @@ function checkOffer(svc: Service, body: Partial<Offer> | undefined, id: string):
   for (const c of carParkIds) if (!svc.db.get('carParks', c)) badRequest(`${c} is not a known car park`);
   const calendar = body.calendar ?? { period: 'oneOff' };
   if (typeof calendar !== 'object' || typeof calendar.period !== 'string') badRequest('calendar.period is required');
+  // Sites (10 Dec): a yearly-round offer is for one site; car parks only of the offer's sites.
+  const siteProblem = engine.offerSiteProblems({ siteIds, carParkIds, process: body.process!, calendar, type: body.type! }, svc.db.all('carParks'))[0];
+  if (siteProblem) badRequest(siteProblem[0]!.toUpperCase() + siteProblem.slice(1));
   const eligibility = body.eligibility ?? null;
   if (eligibility !== null && typeof eligibility !== 'object') badRequest('eligibility is a condition or null');
   const offer = {
@@ -124,9 +128,11 @@ export const setupRoutes: Handlers = {
     };
   },
   'GET /api/demo/clock': ({ svc }) => ({ now: svc.now }),
-  'POST /api/demo/clock': ({ svc, body }) => {
+  'POST /api/demo/clock': async ({ svc, body }) => {
     if (typeof body?.now !== 'string') badRequest('now is required');
     const ran = svc.setClock(body.now);
+    // T8: an approved address change takes effect on its move date.
+    await applyDueMoves(svc);
     // K2: a carpool grace period that ran out moves the driver to the standard price.
     carpool(svc).settle();
     return { now: svc.now, ran };

@@ -293,6 +293,8 @@ export interface RoundSummary {
   id: string;
   kind: Round['kind'];
   name: Localized;
+  /** The site the round decides for (one yearly round per site; a daily round per car park). */
+  siteId?: string;
   status: Round['status'];
   runsAt: IsoDateTime;
   covers: Round['covers'];

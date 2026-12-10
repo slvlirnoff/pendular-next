@@ -334,6 +334,13 @@ export interface AddressChangeRequest {
   /** The move date the employee gives; the new address counts from it. */
   effectiveOn: IsoDate;
   status: 'pending' | 'approved' | 'refused' | 'cancelled';
+  /**
+   * The day the new home took effect (Cyprien, 10 Dec: on the move date). An approved change
+   * without it waits for `effectiveOn`; the demo clock applies it when that day comes.
+   */
+  appliedOn?: IsoDate;
+  /** The home the desk approved (its pin or address corrections included), kept until `appliedOn`. */
+  approvedHome?: HomeAddress;
   decidedAt?: IsoDateTime;
   decidedBy?: DeskUserId;
   reason?: string;
@@ -546,6 +553,8 @@ export type OfferType =
   | 'occasional'
   | 'carpool'
   | 'visitor'
+  /** A day ticket for a motorbike space (Cyprien, 10 Dec): first come, for people who declared a motorbike. */
+  | 'motorbike'
   | 'release'
   | 'ptSubsidy'
   | 'bikeSubsidy'
@@ -1246,6 +1255,30 @@ export interface OccupancyCell {
    * space, or booked on one by the daily round). Absent when the pool has none.
    */
   features?: { feature: SpaceFeature; spaces: number; used: number }[];
+  /**
+   * 10 Dec (option A): how the pool's own spaces were used, for the desk grid. The pool keeps its
+   * size (`size` = spaces less closed); a released space stays in its holder's pool. The parts
+   * held + releasedRebooked + releasedEmpty + booked + vehicles + free add up to `size`.
+   */
+  use?: OccupancyUse;
+}
+
+export interface OccupancyUse {
+  /** The pool's spaces that day, less closed ones. */
+  size: number;
+  /** Held by a permit whose holder did not release it. */
+  held: number;
+  /** Released by the holder and booked by a colleague. */
+  releasedRebooked: number;
+  /** Released by the holder (or suspended) and left empty. */
+  releasedEmpty: number;
+  /** Booked for the day on this pool's own spaces (not on a released space). */
+  booked: number;
+  /** Of `booked`, day bookings on a pool that is not for day bookings (yearly, carpool, reserve spare spaces). */
+  lent: number;
+  /** Fleet pools: spaces held by pool vehicles. */
+  vehicles: number;
+  free: number;
 }
 
 // ---------------------------------------------------------------------------------------------

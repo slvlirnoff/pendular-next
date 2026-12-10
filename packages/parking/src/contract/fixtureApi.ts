@@ -13,6 +13,7 @@ import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
 import { MAX_PROOF_BYTES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, toBase64, withSampleFile } from '../proofs.js';
 import type {
   AddressChangeRequest,
+  HomeAddress,
   Booking,
   ExpenseClaim,
   PtPass,
@@ -69,12 +70,13 @@ import type {
   StoredFile,
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
+import { anySiteOffer, hasMotorbike, isDayOffer, offerAtSite, offerCarParksAt, offerForSite, roundSite, siteOfCarPark, yearlyRoundAt } from '../sites.js';
 import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
 import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
-import { affectedOf, checkAddressBody, recheckAfterMove } from './addressChange.js';
+import { affectedOf, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
 import { haversineKm } from '../insights/geo.js';
 import { DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
@@ -82,7 +84,7 @@ import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem,
 import { carpoolOps } from './carpool.js';
 import { needsAndWishesOf, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
-import { aboard, grantCrew, runCarpool } from '../process.js';
+import { aboard, grantCrew, runCarpool, runFirstCome } from '../process.js';
 import { applyGrantAction, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
@@ -352,6 +354,24 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
    * address go where their offer says (R2), the others are checked again from the new home (T8,
    * `recheckAfterMove`). Returns what went to the desk, as the API does.
    */
+  /** On the move date (Cyprien, 10 Dec), as the API's approveMove / applyDueMoves. */
+  const applyMove = (a: AddressChangeRequest, home: HomeAddress) => {
+    const e = empById.get(a.employeeId)!;
+    // Mock mode keeps the recorded commute figures (no network); the rules see the new point.
+    e.home = clone(home);
+    a.affects = moved(e, a.decidedBy ?? 'system');
+    a.appliedOn = today();
+    delete a.approvedHome;
+  };
+  const approveMove = (a: AddressChangeRequest, home: HomeAddress) => {
+    for (const x of addressChanges.filter((y) => y.employeeId === a.employeeId && y.id !== a.id && awaitingMove(y))) x.status = 'cancelled';
+    a.status = 'approved';
+    if (a.effectiveOn > today()) a.approvedHome = clone(home);
+    else applyMove(a, home);
+  };
+  const applyDueMoves = () => {
+    for (const a of dueMoves(addressChanges, today())) applyMove(a, a.approvedHome!);
+  };
   const moved = (e: Employee, by: string): { requestIds: string[]; grantIds: string[] } => {
     // The commute from the new home, as the API's recorded source: the nearest colleague's to the same site.
     const loc = e.home.location;
@@ -421,7 +441,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       case 'holdsBudget': return activeGrants(e.id).some((g) => g.kind === 'budget');
     }
   };
-  const eligible = (o: Offer, e: Employee) => o.siteIds.includes(e.siteId) && roughEval(o.eligibility, fieldValue(e));
+  const eligible = (o: Offer, e: Employee) => offerAtSite(o, e.siteId, company.carParks) && roughEval(o.eligibility, fieldValue(e));
 
   const me = (c: Ctx): Employee => {
     const e = c.user ? empById.get(c.user) : undefined;
@@ -567,10 +587,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     return message;
   };
   // --- P3: grant terms and grant actions, as the API (routes/grants.ts) -------------------------
-  const termsEnvOf = (x: { offerId: string; offerVersion?: number }): TermsEnv => ({
+  const termsEnvOf = (x: { offerId: string; offerVersion?: number; employeeId?: string }): TermsEnv => ({
     today: today(),
     now,
-    carParks: company.carParks.map((c) => ({ id: c.id, name: c.name })),
+    // As the API: only the car parks of the person's own site.
+    carParks: company.carParks.filter((c) => !x.employeeId || c.siteId === empById.get(x.employeeId)?.siteId).map((c) => ({ id: c.id, name: c.name })),
     pools: company.pools,
     grants: state.grants,
     priceFor: (cp) => {
@@ -952,6 +973,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       carpool.settle();
       promoteVersions();
       settleConditions();
+      applyDueMoves();
       return { now, ran: [] };
     },
     'POST /api/demo/reset': () => {
@@ -1001,7 +1023,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const cap = occ.reduce((a, x) => a + x.capacity, 0);
       const used = occ.reduce((a, x) => a + x.granted + x.booked, 0);
       const daily = state.rounds.find((r) => r.kind === 'daily' && r.status === 'open');
-      const yearly = state.rounds.find((r) => r.kind === 'yearly');
+      // One yearly round per site: the latest of the main site.
+      const yearly = state.rounds.filter((r) => r.kind === 'yearly' && roundSite(r, company.carParks) === company.sites[0]!.id).sort((a, b) => b.covers.from.localeCompare(a.covers.from))[0];
       return {
         today: today(),
         stats: {
@@ -1406,19 +1429,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       a.decidedBy = c.user ?? 'desk';
       if (why) a.reason = why;
       if (loc) a.fixedLocation = loc;
-      if (approve) {
-        const e = empById.get(a.employeeId)!;
-        // Mock mode keeps the commute figures as they are (no network); the rules see the new point.
-        e.home = { ...a.requested, ...(c.body?.address ?? {}), ...(loc ? { location: loc, quality: 'exact' as const, geocoder: 'desk' as const } : {}) };
-        a.affects = moved(e, a.decidedBy);
-      }
+      if (approve) approveMove(a, { ...a.requested, ...(c.body?.address ?? {}), ...(loc ? { location: loc, quality: 'exact' as const, geocoder: 'desk' as const } : {}) });
       return a;
     },
 
     'GET /api/rounds': (c) =>
       state.rounds
         .filter((r) => !c.query.get('kind') || r.kind === c.query.get('kind'))
-        .map((r) => ({ id: r.id, kind: r.kind, name: r.name, status: r.status, runsAt: r.runsAt, covers: r.covers, capacity: r.capacity, requests: state.requests.filter((q) => q.roundId === r.id).length, granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null, waitlisted: r.result ? stillWaiting(r.result.waitlist) : null })),
+        .map((r) => ({ id: r.id, kind: r.kind, name: r.name, ...(roundSite(r, company.carParks) ? { siteId: roundSite(r, company.carParks)! } : {}), status: r.status, runsAt: r.runsAt, covers: r.covers, capacity: r.capacity, requests: state.requests.filter((q) => q.roundId === r.id).length, granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null, waitlisted: r.result ? stillWaiting(r.result.waitlist) : null })),
     'GET /api/rounds/:id': (c) => roundById(c.params.id!),
     'PUT /api/rounds/:id/policy': (c) => {
       const r = roundById(c.params.id!);
@@ -1454,6 +1472,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'POST /api/rounds/:id/overrides': (c) => {
       const r = roundById(c.params.id!);
+      // As the API: a round moves people only between car parks of its own site.
+      if (c.body?.action === 'moveCarPark' && siteOfCarPark(c.body.carParkId, company.carParks) !== roundSite(r, company.carParks)) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not at the site of this round`);
       r.overrides = r.overrides.filter((o) => o.employeeId !== c.body.employeeId);
       r.overrides.push({ ...c.body, by: c.user ?? 'desk', at: now });
       return r;
@@ -1964,8 +1984,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const held = new Set(activeGrants(e.id).map((g) => g.offerId));
       const asked = new Set(state.requests.filter((r) => r.employeeId === e.id && ['submitted', 'needsCheck', 'waitlisted'].includes(r.status)).map((r) => r.offerId));
       const group = company.exclusivityGroups[0]!;
-      return company.offers.filter((o) => o.active).map((o): MyOffer => {
-        const ok = eligible(o, e);
+      // As the API: offers of the person's site, with that site's car parks only.
+      return company.offers.filter((o) => o.active && offerAtSite(o, e.siteId, company.carParks)).map((o) => offerForSite(o, e.siteId, company.carParks)).map((o): MyOffer => {
+        // As the API: the motorbike day ticket only with a motorbike declared.
+        const ok = eligible(o, e) && (o.type !== 'motorbike' || hasMotorbike(e));
         const status = held.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ok ? 'eligible' : 'notEligible';
         const earliest = nextWorkingDay(today());
         const givesUp = group.offerIds.includes(o.id)
@@ -1985,7 +2007,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const e = me(c);
       const o = offerById.get(c.body.offerId) ?? notFound(`offer ${c.body.offerId}`);
       // The API's guards (T4), so ?mock=1 refuses what the API refuses.
-      const dayOffer = o.type === 'occasional' || o.type === 'visitor';
+      if (!offerAtSite(o, e.siteId, company.carParks)) throw new HttpError(409, 'otherSite', 'This offer is not for your site');
+      if (c.body.carParkId && !anySiteOffer(o) && siteOfCarPark(c.body.carParkId, company.carParks) !== e.siteId) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site`);
+      const dayOffer = isDayOffer(o);
       const win = offerWindow(o, today());
       const late = win?.whenClosed === 'waitlistEnd';
       let switchFrom: ParkingRequest['switchFrom'];
@@ -2027,7 +2051,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         ...(c.body.dates ? { dates: c.body.dates } : {}),
         ...(c.body.part ? { part: c.body.part } : {}),
         ...(c.body.slotId ? { slotId: c.body.slotId } : {}),
-        ...(c.body.carParkId ? { carParkId: c.body.carParkId } : {}),
+        ...(c.body.carParkId ? { carParkId: c.body.carParkId } : o.process === 'tieredRound' && !dayOffer && offerCarParksAt(o, e.siteId, company.carParks)[0] ? { carParkId: offerCarParksAt(o, e.siteId, company.carParks)[0]! } : {}),
         offerVersion: o.version ?? 1,
         declared: c.body.declared ?? {},
         proofs: proofsIn,
@@ -2039,8 +2063,25 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         inbox: routed.inbox,
         history: [{ at: now, by: e.id, kind: 'submitted' }],
       };
+      // As the API: the yearly round of the person's site.
+      if (o.process === 'tieredRound' && !dayOffer) {
+        const y = Number(today().slice(0, 4)) + 1;
+        const round = yearlyRoundAt(state.rounds, o.id, e.siteId, r.period?.from ?? `${y}-01-01`, company.carParks);
+        if (round) r.roundId = round.id;
+      }
       // K2: the driver's carpool permit starts a crew, granted once one passenger confirms.
       if (o.type === 'carpool') return carpool.askPermit(e, r);
+      // As the API: the motorbike day ticket is first come in the motorbike pool.
+      if (o.type === 'motorbike') {
+        const bike = (e.vehicles ?? []).find((v) => v.kind === 'motorbike');
+        if (!bike) throw new HttpError(409, 'noMotorbike', 'Declare your motorbike first (Me, Vehicles)');
+        if (!r.dates?.length) throw new HttpError(400, 'badRequest', 'dates are required');
+        const asked = { ...r, carParkId: r.carParkId ?? offerCarParksAt(o, e.siteId, company.carParks)[0]!, plate: r.plate ?? bike.plate, status: 'submitted' as const, inbox: [] };
+        state.requests.push(asked);
+        const res = runFirstCome(asked, procCtx());
+        state.bookings.push(...res.bookings);
+        return applyResult(res);
+      }
       state.requests.push(r);
       return r;
     },
@@ -2148,6 +2189,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const e = me(c);
       // T6, as the API: the slot asked for (or the older part), only one the person can book there.
       const cpRow = company.carParks.find((x) => x.id === c.body.carParkId);
+      // As the API (sites, 10 Dec): days are booked at the person's own site only.
+      if (!c.body.visitor && cpRow && cpRow.siteId !== e.siteId) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site`);
       const slotOffer = offerOfType(company.offers, c.body.visitor ? 'visitor' : 'occasional');
       const slotId = c.body.slotId ?? slotIdOf(c.body);
       if (!bookableSlots(config(), slotOffer, cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e).some((x) => x.id === slotId)) throw new HttpError(400, 'badRequest', `The slot ${slotId} is not sold at ${c.body.carParkId}`);
@@ -2326,7 +2369,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'POST /api/requests/:id/messages': (c) => {
       const { r, side, by, readOnly } = threadRequest(c);
       if (readOnly) throw new HttpError(403, 'readOnly', 'Read only: HR and finance see, the mobility desk decides');
-      const problem = messageProblem(c.body, side, company.carParks.map((x) => x.id));
+      const site = empById.get(r.employeeId)?.siteId;
+      const problem = messageProblem(c.body, side, company.carParks.filter((x) => !site || x.siteId === site).map((x) => x.id));
       if (problem) throw new HttpError(400, 'badRequest', problem);
       const body = c.body as Parameters<typeof writeMessage>[2];
       if (side === 'desk' && body.attachments?.length) throw new HttpError(400, 'badRequest', 'The desk sends no documents here');
@@ -2514,9 +2558,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const policy = company.roundPolicies.find((p) => p.id === b.policyId) ?? bad([`policy ${b.policyId} does not exist`]);
       const offer = b.offerId ? (offerById.get(b.offerId) ?? notFound(`offer ${b.offerId}`)) : company.offers.find((o) => o.type === 'yearlyPermit' && o.active && o.siteIds.includes(site.id));
       if (!offer) bad([`No active yearly permit offer at ${site.name}: add one first`]);
+      // As the API (sites, 10 Dec): the offer is the site's, its car parks only, one yearly round per site and period.
+      if (!offer!.siteIds.includes(site.id)) bad([`${offer!.name.en ?? offer!.name.fr} is not an offer of ${site.name}`]);
       const yearly = company.pools.filter((p) => poolPurposeOf(p) === 'yearly');
-      const parks = b.carParkIds ?? company.carParks.filter((x) => x.siteId === site.id && yearly.some((p) => p.carParkId === x.id)).map((x) => x.id);
+      const parks = b.carParkIds ?? company.carParks.filter((x) => x.siteId === site.id && (!offer!.carParkIds.length || offer!.carParkIds.includes(x.id)) && yearly.some((p) => p.carParkId === x.id)).map((x) => x.id);
+      for (const cp of parks) if (siteOfCarPark(cp, company.carParks) !== site.id) bad([`${cp} is not a car park of ${site.name}`]);
       if (!parks.length) bad([`${site.name} has no car park with a yearly pool`]);
+      const twin = state.rounds.find((r) => r.kind === 'yearly' && roundSite(r, company.carParks) === site.id && r.covers.from <= b.covers.to && r.covers.to >= b.covers.from);
+      if (twin) throw new HttpError(409, 'roundExists', `${site.name} already has a yearly round for this period (${twin.id})`);
       const year = b.covers.from.slice(0, 4);
       const taken = (x: string) => state.rounds.some((r) => r.id === x);
       if (b.id) bad([idProblem(b.id, taken)]);
@@ -2937,7 +2986,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const holds = state.grants.filter((g) => g.employeeId === e.id && overlaps(g)).map((grant) => ({ grant, offer: offerOf(grant) }));
       const oneOfWith = company.exclusivityGroups.filter((g) => g.rule === 'oneOf' && g.offerIds.includes(o.id)).flatMap((g) => g.offerIds.filter((x) => x !== o.id));
       const alreadyAsked = state.requests.some((r) => r.employeeId === e.id && r.offerId === o.id && ['submitted', 'needsCheck', 'waitlisted'].includes(r.status) && !r.dates?.length && (!r.period || (r.period.from <= to && r.period.to >= from)));
-      const cp = c.query.get('carParkId') ?? o.carParkIds.find((x) => company.carParks.find((y) => y.id === x)?.siteId === e.siteId) ?? o.carParkIds[0];
+      const cp = c.query.get('carParkId') ?? offerCarParksAt(o, e.siteId, company.carParks)[0];
       const free = cp ? freeOver(occCtx(), cp, from, to, (d) => !isWeekend(d), feature) : null;
       const pass = eligible(o, e);
       const rule = o.type === 'occasional' ? quotaRuleOf(o, config()) : undefined;
@@ -2945,7 +2994,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return onBehalfCheck({
         employee: e,
         offer: o,
-        rules: { pass, failing: pass ? [] : [o.siteIds.includes(e.siteId) ? L('Does not meet the rules of this offer.', 'Ne remplit pas les règles de cette offre.', 'Erfüllt die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.') : L('This offer is not for their site.', "Cette offre n'est pas pour son site.", 'Dieses Angebot gilt nicht für ihren Standort.', 'Questa offerta non è per la sua sede.')] },
+        rules: { pass, failing: pass ? [] : [offerAtSite(o, e.siteId, company.carParks) ? L('Does not meet the rules of this offer.', 'Ne remplit pas les règles de cette offre.', 'Erfüllt die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.') : L('This offer is not for their site.', "Cette offre n'est pas pour son site.", 'Dieses Angebot gilt nicht für ihren Standort.', 'Questa offerta non è per la sua sede.')] },
         holds,
         oneOfWith,
         alreadyAsked,
@@ -3067,10 +3116,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!loc) throw new HttpError(400, 'badRequest', 'The address has no point on the map: pick it in the search (location)');
       if (!(loc.lat >= 45.7 && loc.lat <= 47.9 && loc.lon >= 5.9 && loc.lon <= 10.6)) throw new HttpError(400, 'badRequest', 'location must be a point in Switzerland, { lat, lon }');
       for (const x of addressChanges.filter((y) => y.employeeId === e.id && y.status === 'pending')) x.status = 'cancelled';
-      const current = clone(e.home);
-      e.home = { address: c.body.address.trim(), postcode: (c.body.postcode ?? '').trim(), town: c.body.town.trim(), location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: 'desk' };
-      const a: AddressChangeRequest = { id: nid('AC'), employeeId: e.id, createdAt: now, current, requested: clone(e.home), effectiveOn: c.body.effectiveOn, status: 'approved', decidedAt: now, decidedBy: c.user!, affects: moved(e, c.user!) };
+      const home: HomeAddress = { address: c.body.address.trim(), postcode: (c.body.postcode ?? '').trim(), town: c.body.town.trim(), location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: 'desk' };
+      const a: AddressChangeRequest = { id: nid('AC'), employeeId: e.id, createdAt: now, current: clone(e.home), requested: clone(home), effectiveOn: c.body.effectiveOn, status: 'approved', decidedAt: now, decidedBy: c.user! };
       addressChanges.push(a);
+      approveMove(a, home);
       return a;
     };
   }

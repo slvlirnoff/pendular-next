@@ -86,6 +86,7 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
 
   const occasional = ctx.offers.find((o) => o.type === 'occasional');
   const visitor = ctx.offers.find((o) => o.type === 'visitor');
+  const motorbike = ctx.offers.find((o) => o.type === 'motorbike');
   const poolCat = new Map(ctx.pools.map((p) => [p.id, p.category]));
   for (const b of ctx.bookings) {
     if (monthOf(b.date) !== month || !(b.status === 'granted' || b.status === 'noShow')) continue;
@@ -94,7 +95,8 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
     // CHF 0 so the day still shows), or not tracked (no line).
     const billing = ctx.config.visitor.billing;
     if (isVisitor && billing === 'notTracked') continue;
-    const base = isVisitor ? visitor : occasional;
+    // A day in the motorbike pool: the motorbike day ticket's price.
+    const base = isVisitor ? visitor : b.poolId !== undefined && poolCat.get(b.poolId) === 'motorbike' && motorbike ? motorbike : occasional;
     const offer = base ? offerFor(ctx, { offerId: base.id, offerVersion: versionOf(b) }) : undefined;
     // T6: the slot's own price, else the day price times the slot's weight (a half day 0.5).
     const slot = slotFor(ctx.config, b);

@@ -485,6 +485,8 @@ export class Service {
       offerId: occ.id,
       name: L(`Daily round, ${dayName(date).en}${carParkId === this.mainCarParkId ? '' : ` (${cp?.name ?? carParkId})`}`, `Tour quotidien, ${dayName(date).fr}${carParkId === this.mainCarParkId ? '' : ` (${cp?.name ?? carParkId})`}`, `Tägliche Runde, ${dayName(date).de ?? dayName(date).fr}${carParkId === this.mainCarParkId ? '' : ` (${cp?.name ?? carParkId})`}`, `Turno giornaliero, ${dayName(date).it ?? dayName(date).fr}${carParkId === this.mainCarParkId ? '' : ` (${cp?.name ?? carParkId})`}`),
       carParkIds: [carParkId],
+      // Sites (10 Dec): every round names its site; a daily round is one car park of it.
+      ...(cp?.siteId ? { siteId: cp.siteId } : {}),
       opensAt: at(addDays(date, -30), '00:00'),
       closesAt: runsAt,
       runsAt,

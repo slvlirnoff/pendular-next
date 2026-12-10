@@ -20,9 +20,9 @@ import { addressDecisionNews,
   writeThreadMessage,
   type MessageSide,
 } from '@pareto/parking/contract';
-import type { AddressChangeRequest, Employee, HomeAddress, ParkingRequest } from '@pareto/parking/types';
+import type { Employee, HomeAddress, ParkingRequest } from '@pareto/parking/types';
 import { HttpError, badRequest, conflict, type Service, type Who } from '../service.js';
-import { moveHome } from '../domain/address.js';
+import { approveMove } from '../domain/address.js';
 import { notifyEmployee } from '../notify.js';
 import { proofsFrom } from './files.js';
 import { runGrantAction } from './grants.js';
@@ -140,10 +140,10 @@ export const threadRoutes: Handlers = {
     const home: HomeAddress = { ...text, location: { lat: location!.lat, lon: location!.lon }, quality: loc ? 'exact' : (g?.quality ?? 'exact'), geocoder: loc ? 'desk' : (g?.geocoder ?? 'desk') };
     // One open ask at a time: the desk's change replaces one still waiting.
     for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === e.id && y.status === 'pending')) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
-    const moved = await moveHome(svc, e, home, by);
-    const a: AddressChangeRequest = { id: svc.db.nextId('AC'), employeeId: e.id, createdAt: svc.now, current: e.home, requested: home, effectiveOn: body.effectiveOn, status: 'approved', decidedAt: svc.now, decidedBy: by, affects: moved.affects };
+    // Takes effect on the move date (Cyprien, 10 Dec): now when it has come, else when the clock reaches it.
+    const a = await approveMove(svc, { id: svc.db.nextId('AC'), employeeId: e.id, createdAt: svc.now, current: e.home, requested: home, effectiveOn: body.effectiveOn, status: 'approved', decidedAt: svc.now, decidedBy: by }, home, by);
     // U5: the person reads that the desk changed their address.
     notifyEmployee(svc, addressDecisionNews(e.id, true, [home.address, `${home.postcode} ${home.town}`.trim()].filter(Boolean).join(', '), body.effectiveOn, undefined, svc.today()));
-    return svc.db.put('addressChanges', a);
+    return a;
   },
 };

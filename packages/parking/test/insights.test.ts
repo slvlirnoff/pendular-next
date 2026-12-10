@@ -89,7 +89,7 @@ function rec(employeeId: string, home: { lat: number; lon: number }, o: { pt: nu
   };
 }
 
-const permit = (employeeId: string): Grant => ({ id: `G-${employeeId}`, requestId: 'R', employeeId, offerId: 'yearly-permit', kind: 'permit', from: '2026-01-01', to: '2026-12-31' });
+const permit = (employeeId: string): Grant => ({ id: `G-${employeeId}`, requestId: 'R', employeeId, offerId: 'yearly-permit-lhq', kind: 'permit', from: '2026-01-01', to: '2026-12-31' });
 
 function input(employees: Employee[], commutes: CommuteRecord[], grants: Grant[] = [], survey: SurveyAnswer[] = []): InsightsInput {
   return { config, employees, commutes, grants, survey, sites, today: '2026-12-09' };

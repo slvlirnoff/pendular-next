@@ -32,7 +32,8 @@ const KIND: Record<string, RowKind> = { transit: 'pt', car: 'car', parkRail: 'pa
 const EFFECT_ON: Record<string, RowKind[]> = {
   'pt-subsidy': ['pt'],
   'bike-subsidy': ['ebike', 'bike'],
-  'yearly-permit': ['car'],
+  'yearly-permit-lhq': ['car'],
+  'yearly-permit-renens': ['car'],
   carpool: ['car'],
 };
 

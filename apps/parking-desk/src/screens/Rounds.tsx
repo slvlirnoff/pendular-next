@@ -34,6 +34,8 @@ export function Rounds({ id, tab }: { id?: string; tab?: string }) {
 function RoundList() {
   const { t, l, lang } = useI18n();
   const list = useRoute('GET /api/rounds', {});
+  const company = useCompany();
+  const siteName = (id?: string) => (id ? (company?.sites.find((s) => s.id === id)?.name ?? id) : '–');
   return (
     <>
       <ScreenHead id="A3" title={t('d.rounds.title')} sub={t('d.rounds.sub')} />
@@ -44,6 +46,7 @@ function RoundList() {
               <thead>
                 <tr>
                   <th>{t('d.rounds.round')}</th>
+                  <th>{t('d.rounds.site')}</th>
                   <th>{t('d.rounds.status')}</th>
                   <th>{t('d.rounds.runs')}</th>
                   <th>{t('d.rounds.covers')}</th>
@@ -62,6 +65,7 @@ function RoundList() {
                       </a>
                       <div className="pd-k">{t(`d.kind.${r.kind}`)}</div>
                     </td>
+                    <td>{siteName(r.siteId)}</td>
                     <td>
                       <RoundStatus status={r.status} />
                     </td>

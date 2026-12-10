@@ -10,6 +10,7 @@ const DESK = 'desk-mobility';
 const INES = 'E-0001';
 const LEA = 'E-0002';
 const MARCO_2027 = 'R-00609';
+const RENENS_GRANT = fx.seed.grants.find((g) => g.carParkId === 'renens-lot' && g.kind === 'permit' && g.from <= '2026-12-14' && g.to >= '2026-12-31')!.id;
 
 type Call = <T = any>(method: string, path: string, user: string, body?: unknown) => Promise<{ status: number; body: T }>;
 
@@ -30,7 +31,7 @@ async function mock(): Promise<Call> {
 }
 
 const TERMS = {
-  carParkId: 'renens-lot',
+  carParkId: 'lhq-garage',
   from: '2027-01-04',
   to: '2027-06-30',
   reviewOn: '2027-05-03',
@@ -47,8 +48,11 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect(pre.status).toBe(200);
       expect(pre.body.rejected).toEqual([]);
       const p = pre.body.preview![0]!;
-      expect(p).toMatchObject({ requestId: MARCO_2027, carParkId: 'renens-lot', priceChf: 80 });
-      expect(p.sentence.en).toContain('Renens surface lot');
+      expect(p).toMatchObject({ requestId: MARCO_2027, carParkId: 'lhq-garage', priceChf: 110 });
+      expect(p.sentence.en).toContain('Lausanne HQ garage');
+      // Sites (10 Dec): never a car park of the other site.
+      const other = await call<DecideResult>('POST', '/api/desk/decide', DESK, { requestIds: [MARCO_2027], decision: 'grant', terms: { ...TERMS, carParkId: 'renens-lot' }, preview: true });
+      expect(other.body.rejected.map((x) => x.requestId)).toEqual([MARCO_2027]);
       expect(p.sentence.en).toContain('Please send disability card valid in 2027 by');
       expect(p.effects.map((e) => e.key)).toEqual(expect.arrayContaining(['grant.effect.priceOf', 'grant.effect.until', 'grant.effect.review', 'grant.effect.condition', 'grant.effect.conditionEnd']));
       // Nothing saved.
@@ -61,7 +65,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect(r.decision!.sentence).toEqual(p.sentence);
       const grants = (await call<Grant[]>('GET', '/api/me/grants', 'E-0003')).body.filter((g) => g.requestId === MARCO_2027);
       expect(grants).toHaveLength(1);
-      expect(grants[0]).toMatchObject({ carParkId: 'renens-lot', poolId: 'renens-lot-yearly', features: ['accessible'], from: '2027-01-04', to: '2027-06-30', reviewOn: '2027-05-03', priceChf: 80, condition: { document: 'disabilityCard', by: '2026-12-18', ifMissing: 'remindThenEnd', endOn: '2027-01-15' } });
+      expect(grants[0]).toMatchObject({ carParkId: 'lhq-garage', poolId: 'lhq-garage-yearly', features: ['accessible'], from: '2027-01-04', to: '2027-06-30', reviewOn: '2027-05-03', priceChf: 110, condition: { document: 'disabilityCard', by: '2026-12-18', ifMissing: 'remindThenEnd', endOn: '2027-01-15' } });
       expect(grants[0]!.condition!.messageId).toBeTruthy();
       expect(grants[0]!.changes![0]!.by).toBe('desk'); // T14: the employee never sees which desk user
       const thread = await call<MessageThread>('GET', `/api/requests/${MARCO_2027}/messages`, 'E-0003');
@@ -123,25 +127,30 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
 
     it('moves a running permit: it ends the day before and a new grant runs at the new car park and price', async () => {
       const call = await open();
-      const m = await call<GrantActionResult>('POST', '/api/grants/G-00001/actions', DESK, { action: 'move', carParkId: 'renens-lot', from: '2026-12-14' });
+      // A Renens holder, from the surface lot to P+Rail Renens (same site, another price).
+      const m = await call<GrantActionResult>('POST', `/api/grants/${RENENS_GRANT}/actions`, DESK, { action: 'move', carParkId: 'prail-renens', from: '2026-12-14' });
       expect(m.status).toBe(200);
-      expect(m.body.grant).toMatchObject({ id: 'G-00001-m1', carParkId: 'renens-lot', poolId: 'renens-lot-yearly', from: '2026-12-14', priceChf: 80 });
-      expect(m.body.effects[0]).toMatchObject({ key: 'grant.effect.priceChange', params: { beforeChf: 110, afterChf: 80 } });
-      const old = (await call<GrantDetail>('GET', '/api/grants/G-00001', DESK)).body.grant;
+      expect(m.body.grant).toMatchObject({ id: `${RENENS_GRANT}-m1`, carParkId: 'prail-renens', poolId: 'prail-renens-yearly', from: '2026-12-14', priceChf: 95 });
+      expect(m.body.effects[0]).toMatchObject({ key: 'grant.effect.priceChange', params: { beforeChf: 80, afterChf: 95 } });
+      const old = (await call<GrantDetail>('GET', `/api/grants/${RENENS_GRANT}`, DESK)).body.grant;
       expect(old.endedOn).toBe('2026-12-13');
-      expect((await gate(call, '2026-12-14', 'renens-lot')).some((x) => x.employeeId === INES)).toBe(true);
-      expect((await gate(call, '2026-12-14')).some((x) => x.employeeId === INES)).toBe(false);
+      expect((await gate(call, '2026-12-14', 'prail-renens')).some((x) => x.employeeId === old.employeeId)).toBe(true);
+      expect((await gate(call, '2026-12-14', 'renens-lot')).some((x) => x.employeeId === old.employeeId)).toBe(false);
+      // Sites (10 Dec): never to the other site.
+      expect((await call('POST', '/api/grants/G-00001/actions', DESK, { action: 'move', carParkId: 'renens-lot', from: '2026-12-14' })).status).toBe(400);
     });
 
     it('an offered space on a granted request moves the permit when accepted (T18)', async () => {
       const call = await open();
-      const g = (await call<GrantDetail>('GET', '/api/grants/G-00001', DESK)).body.grant;
-      const sent = await call<RequestMessage>('POST', `/api/requests/${g.requestId}/messages`, DESK, { kind: 'offerSpace', body: 'Renens instead, from Monday?', proposal: { carParkId: 'renens-lot', period: { from: '2026-12-14', to: '2026-12-31' } } });
+      const g = (await call<GrantDetail>('GET', `/api/grants/${RENENS_GRANT}`, DESK)).body.grant;
+      // Sites (10 Dec): a space at the other site cannot be offered.
+      expect((await call('POST', `/api/requests/${g.requestId}/messages`, DESK, { kind: 'offerSpace', body: 'Lausanne instead?', proposal: { carParkId: 'lhq-garage', period: { from: '2026-12-14', to: '2026-12-31' } } })).status).toBe(400);
+      const sent = await call<RequestMessage>('POST', `/api/requests/${g.requestId}/messages`, DESK, { kind: 'offerSpace', body: 'P+Rail instead, from Monday?', proposal: { carParkId: 'prail-renens', period: { from: '2026-12-14', to: '2026-12-31' } } });
       expect(sent.status).toBe(200);
-      const ans = await call<RequestMessage>('POST', `/api/requests/${g.requestId}/messages/${sent.body.id}/answer`, INES, { answer: 'accepted' });
+      const ans = await call<RequestMessage>('POST', `/api/requests/${g.requestId}/messages/${sent.body.id}/answer`, g.employeeId, { answer: 'accepted' });
       expect(ans.status).toBe(200);
-      const mine = (await call<Grant[]>('GET', '/api/me/grants', INES)).body;
-      expect(mine.find((x) => x.id === 'G-00001-m1')).toMatchObject({ carParkId: 'renens-lot', from: '2026-12-14' });
+      const mine = (await call<Grant[]>('GET', '/api/me/grants', g.employeeId)).body;
+      expect(mine.find((x) => x.id === `${RENENS_GRANT}-m1`)).toMatchObject({ carParkId: 'prail-renens', from: '2026-12-14' });
     });
   });
 }

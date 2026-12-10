@@ -411,7 +411,9 @@ export const deskRoutes: Handlers = {
     const cells = carParks.flatMap((cp) => engine.occupancy(cp, today, today, svc.ctx())).filter((c) => c.part === 'full');
     const rounds = svc.db.all('rounds');
     const daily = rounds.filter((r) => r.kind === 'daily' && r.status === 'open' && carParks.some((cp) => r.carParkIds.includes(cp))).sort((a, b) => a.runsAt.localeCompare(b.runsAt))[0];
-    const yearly = rounds.filter((r) => r.kind === 'yearly').sort((a, b) => b.covers.from.localeCompare(a.covers.from))[0];
+    // One yearly round per site: the latest of the site shown.
+    const allParks = svc.db.all('carParks');
+    const yearly = rounds.filter((r) => r.kind === 'yearly' && engine.roundSite(r, allParks) === mainSite).sort((a, b) => b.covers.from.localeCompare(a.covers.from))[0];
     const open = all.filter((r) => r.status === 'submitted' || r.status === 'needsCheck');
     // P4 (M5): waiting on employees, due this week, calls to follow up, desk threads, last contact.
     const person = (id: string) => {

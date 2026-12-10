@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SearchResult } from '@pareto/parking/contract';
-import { href, spaceLabel, useApi, useI18n } from '@pareto/parking-ui';
+import { href, useApi, useI18n } from '@pareto/parking-ui';
 import { say } from '../lib/person.js';
 import { matchScreens, type MenuItem } from '../lib/menu.js';
 
@@ -96,19 +96,11 @@ export function SearchBox({ screens = [] }: { screens?: MenuItem[] }) {
       title: `${r.requestId} · ${r.name} · ${r.offer.name[lang] ?? r.offer.name.fr}`,
       sub: say(t, lang, r.line),
     }));
-    const spaces: Row[] = res.spaces.map((s) => ({
-      key: `s-${s.carParkId}-${s.space}`,
-      to: s.holder ? href('people', s.holder.employeeId) : href('occupancy'),
-      title: spaceLabel(s.space, lang),
-      sub: s.holder ? `${s.holder.name} · ${t(`d.search.why.${s.holder.why}`)}` : t('d.search.free'),
-    }));
     const all = [
       { title: t('d.search.people'), rows: people },
       { title: t('d.search.requests'), rows: requests },
-      { title: t('d.search.spaces'), rows: spaces },
     ];
-    // "105" or "-2/105" is most likely a space: spaces first.
-    if (/^-?\d{1,4}$|\//.test(res.q.trim())) all.unshift(all.pop()!);
+    // Named spaces are a todo (Cyprien, 10 Dec): the API's space matches are not listed.
     return [...all.filter((g) => g.rows.length), ...screenGroup];
   }, [res, t, lang, q, screens]);
   const flat = groups.flatMap((g) => g.rows);

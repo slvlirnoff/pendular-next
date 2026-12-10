@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind } from '@pareto/parking';
-import { IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges } from '@pareto/parking';
+import { IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer } from '@pareto/parking';
 import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
 import { href, LANGS, ScreenHead, Show, StickyActions, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
 import './parking.css';
@@ -10,7 +10,7 @@ import { fmtDate, fmtNum } from '../lib/format.js';
 import { setLocalized } from '../lib/rules.js';
 import { DOC_KINDS } from './Inbox.js';
 
-const TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
+const TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 const PROCESSES: ProcessKind[] = ['tieredRound', 'instant', 'firstCome', 'deskReview'];
 const UNITS: PriceUnit[] = ['month', 'day', 'year', 'oneOff', 'free'];
 const PERIODS: OfferCalendar['period'][] = ['calendarYear', 'anniversary', 'month', 'day', 'oneOff'];
@@ -140,6 +140,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
   };
   const group = v.exclusivityGroups.find((g) => g.id === o.exclusivityGroupId);
   const parks = company?.carParks.filter((c) => o.siteIds.includes(c.siteId)) ?? [];
+  const oneSite = oneSiteOffer(o);
   // U9: a subsidy or budget offer needs its amount before it can be saved.
   const amountMissing = (o.type === 'ptSubsidy' || o.type === 'bikeSubsidy' || o.type === 'mobilityBudget') && !(o.subsidy?.fixedChf || o.subsidy?.pct || o.subsidy?.capChf);
   const save = async () => {
@@ -223,11 +224,17 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 {company?.sites.map((s) => (
                   <label key={s.id} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                    <input type="checkbox" checked={o.siteIds.includes(s.id)} onChange={(e) => set({ siteIds: toggle(o.siteIds, s.id, e.target.checked) })} />
+                    {oneSite ? (
+                      // Sites (10 Dec): a yearly-round offer is for one site, with that site's car parks only.
+                      <input type="radio" name="offer-site" checked={o.siteIds.includes(s.id)} onChange={() => set({ siteIds: [s.id], carParkIds: o.carParkIds.filter((id) => company?.carParks.find((c) => c.id === id)?.siteId === s.id) })} />
+                    ) : (
+                      <input type="checkbox" checked={o.siteIds.includes(s.id)} onChange={(e) => set({ siteIds: toggle(o.siteIds, s.id, e.target.checked), ...(e.target.checked ? {} : { carParkIds: o.carParkIds.filter((id) => company?.carParks.find((c) => c.id === id)?.siteId !== s.id) }) })} />
+                    )}
                     {s.name}
                   </label>
                 ))}
               </span>
+              {oneSite ? <span className="pd-k">{t('d.offers.oneSite')}</span> : null}
             </div>
             <div className="dk-field">
               <span className="pd-k">{t('d.offers.carParks')}</span>

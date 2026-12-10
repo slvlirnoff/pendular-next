@@ -31,8 +31,8 @@ describe('routeOf (R2)', () => {
 });
 
 describe('backToRound', () => {
-  const round = { id: 'R27', kind: 'yearly', offerId: 'yearly-permit', carParkIds: ['cp'], closesAt: '2026-10-31T23:59:00+01:00', covers: { from: '2027-01-01', to: '2027-12-31' }, status: 'simulated' } as Round;
-  const r = req({ offerId: 'yearly-permit', carParkId: 'cp', period: { from: '2027-01-01', to: '2027-12-31' }, createdAt: '2026-10-20T12:10:00+01:00', status: 'needsCheck' });
+  const round = { id: 'R27', kind: 'yearly', offerId: 'yearly-permit-lhq', carParkIds: ['cp'], closesAt: '2026-10-31T23:59:00+01:00', covers: { from: '2027-01-01', to: '2027-12-31' }, status: 'simulated' } as Round;
+  const r = req({ offerId: 'yearly-permit-lhq', carParkId: 'cp', period: { from: '2027-01-01', to: '2027-12-31' }, createdAt: '2026-10-20T12:10:00+01:00', status: 'needsCheck' });
   it('keeps the original date: on time', () => expect(backToRound(r, [round])).toMatchObject({ roundId: 'R27', status: 'submitted', createdAt: r.createdAt }));
   it('late only when sent after the close', () => expect(backToRound({ ...r, createdAt: '2026-11-02T09:00:00+01:00' }, [round])?.late).toBe(true));
   it('a published round cannot take it', () => expect(backToRound(r, [{ ...round, status: 'published' }])).toBeNull());

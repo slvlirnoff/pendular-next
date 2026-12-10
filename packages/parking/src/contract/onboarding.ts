@@ -8,6 +8,7 @@
  */
 import { companyConfigOf, companyConfigProblems, defaultConfig, DEFAULT_SLOT_TYPES, hiddenRuleFields, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS, travelPolicyOf, travelPolicyProblems } from '../config.js';
 import { slotListProblems } from '../engine/slots.js';
+import { oneSiteOffer } from '../sites.js';
 import type { CarPark, Company, CompanyConfig, Condition, ExclusivityGroup, HrFieldKey, Lang, Offer, RankKey, Round, RoundPolicy, RuleField, Site, SpacePool, Weekday } from '../types.js';
 import { RULE_FIELDS } from '../types.js';
 import type { CompanyProfileBody, OnboardingProblem, OnboardingStep, OnboardingStepId, OnboardingView, SiteInput } from './dto.js';
@@ -330,6 +331,12 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
       const name = o.name.en ?? o.name.fr;
       for (const s of o.siteIds) if (!x.sites.some((y) => y.id === s)) p.push(P('fix', 'offerSite', `${name}: site ${s} does not exist`, { offer: name, id: s }));
       for (const c of o.carParkIds) if (!x.carParks.some((y) => y.id === c)) p.push(P('fix', 'offerCarPark', `${name}: car park ${c} does not exist`, { offer: name, id: c }));
+      // Sites (10 Dec): a yearly-round offer is for one site; its car parks are at its sites.
+      if (oneSiteOffer(o) && o.siteIds.length > 1) p.push(P('fix', 'offerOneSite', `${name}: decided by a yearly round, so for one site only (one offer per site)`, { offer: name }));
+      for (const c of o.carParkIds) {
+        const at = x.carParks.find((y) => y.id === c)?.siteId;
+        if (at && !o.siteIds.includes(at)) p.push(P('fix', 'offerOtherSite', `${name}: car park ${c} is not at a site of the offer`, { offer: name, id: c }));
+      }
       // U9: a subsidy or budget with no amount pays nothing.
       if (o.active && (o.type === 'ptSubsidy' || o.type === 'bikeSubsidy' || o.type === 'mobilityBudget') && !(o.subsidy?.fixedChf || o.subsidy?.pct || o.subsidy?.capChf)) p.push(P('fix', 'noAmount', `${name}: no amount`, { offer: name }));
       if (o.active && o.process === 'tieredRound' && o.roundPolicyId && !x.roundPolicies.some((r) => r.id === o.roundPolicyId)) p.push(P('fix', 'offerPolicy', `${name}: its tier policy ${o.roundPolicyId} does not exist`, { offer: name, id: o.roundPolicyId }));

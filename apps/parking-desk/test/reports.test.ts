@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OccupancyCell } from '@pareto/parking';
 import { createFixtureApi, fixtureFetch, createClient } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
-import { addDays, addMonths, foldSplit, hectareClasses, measure, modeOf, mondayOf, shadeStep, short, summarize } from '../src/reports/model.js';
+import { addDays, addMonths, byRight, foldSplit, hectareClasses, inUse, measure, modeOf, mondayOf, shadeStep, short, summarize, useOf } from '../src/reports/model.js';
 
 const cell = (date: string, granted: number, booked: number, capacity = 10, released = 0): OccupancyCell => ({
   carParkId: 'cp',
@@ -138,5 +138,24 @@ describe('A9 with the demo data', () => {
     }
     // Shuttles start at a named stop or station, never at the site's own town area.
     for (const s of v.shuttles) expect(s.from).toBeTruthy();
+  });
+});
+
+describe('occupancy by use (option A, 10 Dec)', () => {
+  const use = { size: 20, held: 10, releasedRebooked: 2, releasedEmpty: 1, booked: 3, lent: 3, vehicles: 0, free: 4 };
+  const c = (poolId: string, u = use): OccupancyCell => ({ carParkId: 'cp', poolId, date: '2026-12-10', part: 'full', capacity: 20, granted: 10, booked: 5, released: 3, free: 4, use: u });
+
+  it('counts spaces in use without released spaces left empty', () => {
+    expect(inUse(useOf(c('y')))).toBe(15);
+  });
+
+  it('splits the day’s cars by right to park', () => {
+    const v = { ...use, held: 0, releasedRebooked: 0, releasedEmpty: 0, lent: 0, booked: 6, free: 14 };
+    expect(byRight([c('y'), c('v', v)], new Set(['v']))).toEqual({ permits: 10, daily: 5, visitors: 6, vehicles: 0 });
+  });
+
+  it('falls back to the older fields when the API sends no use', () => {
+    const { use: _u, ...old } = c('y');
+    expect(useOf(old)).toMatchObject({ size: 20, held: 10, booked: 5, free: 5 });
   });
 });

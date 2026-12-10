@@ -100,7 +100,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
 
     it('offer a space: accept grants it at the proposed car park; a second answer is refused', async () => {
       const call = await open();
-      const offer = await call<RequestMessage>('POST', `/api/requests/${CAMILLE_APPEAL}/messages`, DESK, { kind: 'offerSpace', body: 'A space at Renens is free until the end of the year.', proposal: { carParkId: 'renens-lot', spaceId: 'R-12', period: { from: '2026-12-14', to: '2026-12-31' } } });
+      const offer = await call<RequestMessage>('POST', `/api/requests/${CAMILLE_APPEAL}/messages`, DESK, { kind: 'offerSpace', body: 'A space in the garage is free until the end of the year.', proposal: { carParkId: 'lhq-garage', spaceId: '-2/199', period: { from: '2026-12-14', to: '2026-12-31' } } });
       expect(offer.status).toBe(200);
       expect((await call<MessageThread>('GET', `/api/requests/${CAMILLE_APPEAL}/messages`, CAMILLE)).body.waitingOn).toBe('employee');
 
@@ -109,11 +109,11 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect(yes.body.answer).toBe('accepted');
       const d = (await call<{ request: ParkingRequest }>('GET', `/api/requests/${CAMILLE_APPEAL}`, DESK)).body.request;
       expect(d.status).toBe('granted');
-      expect(d.carParkId).toBe('renens-lot');
+      expect(d.carParkId).toBe('lhq-garage');
       expect(d.decision?.by).toBe(DESK);
-      expect(d.decision?.sentence.en).toContain('Renens');
+      expect(d.decision?.sentence.en).toContain('Lausanne HQ garage');
       const grants = (await call<Grant[]>('GET', '/api/me/grants', CAMILLE)).body.filter((g) => g.requestId === CAMILLE_APPEAL);
-      expect(grants.some((g) => g.carParkId === 'renens-lot' && g.space === 'R-12')).toBe(true);
+      expect(grants.some((g) => g.carParkId === 'lhq-garage' && g.space === '-2/199')).toBe(true);
       expect((await call<MessageThread>('GET', `/api/requests/${CAMILLE_APPEAL}/messages`, CAMILLE)).body.waitingOn).toBe(null);
 
       const again = await call('POST', `/api/requests/${CAMILLE_APPEAL}/messages/${offer.body.id}/answer`, CAMILLE, { answer: 'declined' });
@@ -122,7 +122,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
 
     it('declining leaves the request as it was and puts it back to the desk', async () => {
       const call = await open();
-      const offer = await call<RequestMessage>('POST', `/api/requests/${CAMILLE_APPEAL}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'renens-lot' } });
+      const offer = await call<RequestMessage>('POST', `/api/requests/${CAMILLE_APPEAL}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'lhq-garage' } });
       const no = await call<RequestMessage>('POST', `/api/requests/${CAMILLE_APPEAL}/messages/${offer.body.id}/answer`, CAMILLE, { answer: 'declined' });
       expect(no.body.answer).toBe('declined');
       const d = (await call<{ request: ParkingRequest }>('GET', `/api/requests/${CAMILLE_APPEAL}`, DESK)).body.request;
