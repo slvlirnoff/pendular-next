@@ -32,6 +32,7 @@ import { grantRoutes } from './routes/grants.js';
 import { threadRoutes } from './routes/thread.js';
 import { idProblem, slugOf } from '@pareto/parking/contract';
 import { fileRoutes, serveFile } from './routes/files.js';
+import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
 
 export const VERSION = '0.2.0';
@@ -71,7 +72,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   const store = opts.store ?? memoryStore();
   const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures), files: opts.files ?? memoryBlobs() }, db ?? undefined);
   svc.db.commit();
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...threadRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes };
   const app = new Hono();
 
   // One write at a time, so each request's changes reach the store whole and in order.
@@ -101,7 +102,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   app.post('/api/demo/blank', (c) =>
     serial(async () => {
       try {
-        svc.deskWrite(svc.who(c.req.header(DEMO_USER_HEADER)));
+        svc.deskWrite(svc.who(c.req.header(DEMO_USER_HEADER)), 'onboarding');
         let body: { name?: unknown; id?: unknown } = {};
         try {
           body = JSON.parse((await c.req.text()) || '{}');
@@ -174,6 +175,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         if (write) svc.db.begin();
         try {
           const who = svc.who(c.req.header(DEMO_USER_HEADER));
+          svc.roleAllows(who, route.key);
           const out = await fn({ svc, who, params: c.req.param() as never, query: new URL(c.req.url).searchParams, body: body as never, save: write ? directSave : serialSave });
           // If the store refuses, the catch below puts memory back to what the store holds.
           // Only a write route owns the pending changes: a GET must not flush or undo a write in progress.
@@ -210,6 +212,6 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
 
 /** Routes of the contract the API has no handler for (none, a test checks it). */
 export function missingRoutes(): RouteKey[] {
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...threadRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes };
   return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset' && k !== 'POST /api/demo/blank');
 }

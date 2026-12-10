@@ -437,12 +437,12 @@ person's quota.
 | P1 | Search (M1) and person page (M2, screen A13) | `SearchResult` (`PersonHit`, `RequestHit`, `SpaceHit`), `PersonView` (`PersonHolding`, `PersonWaiting`, `LastContact`, `PersonAction`), `PersonHistory`, `EmployeeAppView` | `GET /api/desk/search`, `GET /api/desk/people/:id`, `GET /api/desk/people/:id/history`, `GET /api/desk/people/:id/app` |
 | P2 | Contacts and acting on behalf (M3) | `Contact`, `ContactChannel`, `MadeByDesk` (`madeBy` on `ParkingRequest`, `Grant`, `Booking`, `Release`), `ContactBody`, `ContactUpdateBody`, `OnBehalf*Body`, `OnBehalfCheck` | `GET/POST /api/desk/contacts`, `PUT /api/desk/contacts/:id`, `GET /api/desk/people/:id/check`, `POST /api/desk/people/:id/requests`, `…/bookings`, `…/releases` |
 | P3 | Grant terms and grant actions (M4) | `DecideBody.terms` (`GrantTerms`) and `preview` → `DecideResult.preview` (`GrantPreview`); `Grant.reviewOn`, `condition` (`GrantCondition`), `suspensions`, `changes` (`GrantChange`), `plate`; `GrantActionBody`, `GrantActionResult`, `GrantDetail` | `GET /api/grants/:id`, `POST /api/grants/:id/actions` |
-| P4 | Inbox additions (M5) and the quota increase | `Inbox.tiles` (`InboxTiles`), `waiting` (`WaitingItem`), `due` (`DueItem`), `followUps`, `threads` (`ThreadSummary`, P9 fills); `InboxItem.lastContact`; `RemindBody`, `RemindResult` | `POST /api/desk/remind`, `POST /api/me/quota-increase` |
+| P4 (done) | Inbox additions (M5) and the quota increase | `Inbox.tiles` (`InboxTiles`), `waiting` (`WaitingItem`), `due` (`DueItem`), `followUps`, `threads` (`ThreadSummary`, P9 fills); `InboxItem.lastContact`; `RemindBody`, `RemindResult`; `DecideBody.grantedPerMonth`. Rules in `contract/inboxExtras.ts` (due window today + 6 days, waiting over 5 days, one reminder a request per 24 h as a `reminded` history line + a `reminder` notification; `withdrawOn` only for an offered space, `acceptWithinDays`) and `contract/quotaIncrease.ts` (one open ask per quota, grant all or fewer days, `QuotaStatus.increase` raises `perMonth` for every month the period touches; `expectedActions/whatToCheck(reasons, kind)`) | `POST /api/desk/remind`, `POST /api/me/quota-increase` |
 | P5 | Notifications (M10) and round campaigns (M6) | `Notification`, `OutboxEmail`, `Employee.notify`, `CompanyConfig.notifications`, `HomeView.news`; `Round.campaign` (`RoundCampaign`, `CampaignDate`, `CampaignMessage`), `CampaignView`, `NotAskedSummary`, `CampaignPreview` | `GET /api/me/notifications`, `POST /api/me/notifications/read`, `GET/PUT /api/me/settings`, `GET /api/desk/outbox`, `GET/PUT /api/rounds/:id/campaign`, `POST /api/rounds/:id/campaign/remind` |
 | P6 | Closures with dates (M7) | `Closure`, `ClosureFix`, `OccupancyCell.closed`, `CompanyConfig.closureCompensation`; `ClosureBody`, `ClosureImpact`, `ClosureHit` | `GET/POST /api/closures`, `POST /api/closures/impact`, `PUT/DELETE /api/closures/:id` |
 | P7 | Payroll month close and statements (M8, M10) | `CompanyConfig.payroll` (`PayrollConfig`, `WageCode`), `PayrollMonth`, `LedgerLine.wageCode`, `correctionOf`; `PayrollMonthView`, `PayrollChange`, `PayrollYearRow`, `Statement`; payroll XLSX query `layout`, `changesOnly` | `GET /api/payroll/:month`, `POST /api/payroll/:month/close`, `GET /api/payroll/year/:year`, `GET /api/me/statement`, `GET /api/desk/people/:id/statement` |
 | P8 | Roles and reception (M9, screen A14) | `DeskRole` gains `reception`; `DeskUser.email`, `siteIds`, `carParkIds`; `ROLE_ACCESS` (`DeskArea`), `Me.access`; `Employee.internalPhone`; `Incident`; `PlateLookup`, `ReceptionList`, `IncidentBody` | `GET/PUT /api/desk-users`, `GET /api/reception/plate`, `GET /api/reception/today`, `GET/POST /api/reception/incidents` |
-| P9 | Life events and the desk thread (M10, screen E7) | `LifeEventKind`, `LifeEventOption`; `ParkingRequest.kind: 'suspension'` + `suspension`, `SuspensionBody`; `DeskThreadMessage`, `DeskThread`, `DeskThreadBody` | `GET /api/me/life-events`, `POST /api/me/suspensions`, `GET/POST /api/me/desk-thread`, `POST /api/me/desk-thread/read`, `GET/POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read` |
+| P9 (done) | Life events and the desk thread (M10, screen E7) | `LifeEventKind`, `LifeEventOption`; `ParkingRequest.kind: 'suspension'` + `suspension`, `SuspensionBody`; `DeskThreadMessage`, `DeskThread`, `DeskThreadBody`; `DeskAddressBody` (added). Rules in `contract/deskThread.ts`: T18's message rules without a request (a desk message answers the person's open ones, the employee reads "desk"), a desk message is news (`threadNews`); life events say where each leads (temporary need = active desk-reviewed one-off permit offers at the person's site); a suspension request goes to the inbox as `manualProcess`, grant runs P3 `suspend` (no terms, `linkSuspension` names the request), refuse as usual; `asksForOffer` keeps such requests out of rounds; a new vehicle moves a permit's plate from tomorrow (`plateChangesAfter`, P3 `changeVehicle`) | `GET /api/me/life-events`, `POST /api/me/suspensions`, `GET/POST /api/me/desk-thread`, `POST /api/me/desk-thread/read`, `GET/POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`, `POST /api/desk/people/:id/address` (added: the desk changes an address, approved at once) |
 
 Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk/people/:id`,
 `GET /api/desk/people/:id/history`, `GET /api/desk/people/:id/app`, `GET /api/desk/contacts`,
@@ -460,8 +460,21 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `GET /api/reception/incidents`, `POST /api/reception/incidents`, `GET /api/me/life-events`,
 `POST /api/me/suspensions`, `GET /api/me/desk-thread`, `POST /api/me/desk-thread`,
 `POST /api/me/desk-thread/read`, `GET /api/desk/people/:id/thread`,
-`POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`.
+`POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`,
+`POST /api/desk/people/:id/address`.
 
+**Roles (P8, built).** `contract/reception.ts` decides who reaches what, for the API (`app.ts`
+calls `Service.roleAllows` before every route) and the mock alike: a route belongs to the desk
+areas of its screens (A2 = inbox and people, A13 = people, A14 = reception; payroll routes =
+`payroll`; `PUT /api/desk-users` = `users`). A desk role needs one of them in `ROLE_ACCESS.see`,
+and in `write` for a write (what-if, eligibility count and closure impact count as reads). Shell
+reads (`GET /api/company`, `/company/config`, `/desk-users`) are open to every desk role, the
+offers and staff list to all but reception. Refusals are 403 `notForRole` or `readOnly`. A handler
+that lets a read-only role change one area calls `svc.deskWrite(who, area)` (P7: HR closes the
+payroll month; P7 decided HR only, not the mobility manager). Reception works for
+`DeskUser.carParkIds` only (403 `notYourCarPark`), never gets an employee id, and cannot open proof
+files. A P task that adds a desk screen adds its path to `PATH_AREAS` in the desk's `lib/roles.ts`
+(an unknown path falls back to the area of the same name, else the inbox).
 P1 landed (search and person page): the API (`routes/people.ts`) and the fixture API share the
 builders of `contract/person.ts` (`search`, `personView`, `personHistory`, with a `PersonSource`
 of plain collections). Later tasks feed their collections into `PersonSource` (contacts, desk

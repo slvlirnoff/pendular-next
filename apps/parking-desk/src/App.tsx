@@ -6,6 +6,7 @@ import { fmtDate, fmtDateTime } from './lib/format.js';
 import { Inbox } from './screens/Inbox.js';
 import { RequestDetail } from './screens/RequestDetail.js';
 import { Rounds } from './screens/Rounds.js';
+import { OutboxScreen } from './screens/Campaign.js';
 import { ParkingSetup } from './screens/ParkingSetup.js';
 import { Offers } from './screens/Offers.js';
 import { Employees } from './screens/Employees.js';
@@ -17,6 +18,9 @@ import { SearchBox } from './components/SearchBox.js';
 import { companyConfigOf, hiddenRuleFields } from '@pareto/parking';
 import { HiddenRuleFields } from './components/RulesBuilder.js';
 import { REPORT_SCREENS } from './reports/index.js';
+import { Reception } from './screens/Reception.js';
+import { DeskUsers } from './screens/DeskUsers.js';
+import { areaOfPath, useAccess } from './lib/roles.js';
 import { LogContactButton } from './components/LogContact.js';
 
 /** The left menu, A1 to A10 (spec order of the mockups). W4 owns this shell; W5 adds its routes in reports/. */
@@ -30,22 +34,28 @@ const MENU: { path: string; key: string }[] = [
   { path: 'setup', key: 'd.nav.setup' },
   { path: 'employees', key: 'd.nav.employees' },
   { path: 'crews', key: 'd.nav.crews' },
+  { path: 'outbox', key: 'd.nav.outbox' },
   { path: 'finance', key: 'd.nav.finance' },
   { path: 'payroll', key: 'd.nav.payroll' },
   { path: 'company', key: 'd.nav.company' },
   { path: 'onboarding', key: 'd.nav.onboarding' },
+  { path: 'reception', key: 'd.nav.reception' },
+  { path: 'users', key: 'd.nav.users' },
 ];
 
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   inbox: () => <Inbox />,
   requests: ({ rest }) => <RequestDetail id={rest[0] ?? ''} />,
-  rounds: ({ rest }) => <Rounds id={rest[0]} />,
+  rounds: ({ rest }) => <Rounds id={rest[0]} tab={rest[1]} />,
+  outbox: () => <OutboxScreen />,
   setup: () => <ParkingSetup />,
   offers: ({ rest }) => <Offers id={rest[0]} />,
   employees: () => <Employees />,
   crews: () => <Crews />,
   company: () => <CompanyConfigScreen />,
   onboarding: ({ rest }) => <Onboarding step={rest[0]} />,
+  reception: () => <Reception />,
+  users: () => <DeskUsers />,
   people: ({ rest }) => <Person id={rest[0] ?? ''} />,
   ...REPORT_SCREENS,
 };
@@ -151,12 +161,36 @@ function Clock() {
   );
 }
 
+/** P8: a screen the signed-in role does not see (a link from elsewhere, or a role switch). */
+function NotForRole({ first }: { first?: { path: string; key: string } }) {
+  const { t } = useI18n();
+  const me = useRoute('GET /api/me', {});
+  const role = me.state === 'ok' && me.data.kind === 'desk' ? t(`d.role.${me.data.user.role}`) : '';
+  return (
+    <section className="pd-card" role="note" data-testid="not-for-role">
+      <p style={{ margin: 0 }}>{t('d.p8.notForRole', { role })}</p>
+      {first ? (
+        <p style={{ margin: '8px 0 0' }}>
+          <a href={href(first.path)}>{t('d.p8.notForRoleGo', { screen: t(first.key) })}</a>
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 export function App() {
-  const [first = 'inbox', ...rest] = useHashPath();
+  const [hashFirst, ...rest] = useHashPath();
   const { t } = useI18n();
   const { mock } = useApi();
-  const screen = SCREENS[first] ?? SCREENS.inbox!;
-  const active = first === 'requests' ? 'inbox' : first === 'people' ? 'employees' : first;
+  // P8: the menu and the screens follow the role (ROLE_ACCESS); a screen the role does not see says so.
+  const access = useAccess();
+  const menu = access ? MENU.filter((m) => access.see.includes(areaOfPath(m.path))) : [];
+  // No screen in the URL: the role's first screen (reception lands on Reception).
+  const first = hashFirst || (menu[0]?.path ?? 'inbox');
+  const path = SCREENS[first] ? first : (menu[0]?.path ?? 'inbox');
+  // Nothing until the role is known, so no screen asks for what the role may not see.
+  const screen = !access ? () => null : access.see.includes(areaOfPath(path)) ? SCREENS[path]! : () => <NotForRole first={menu[0]} />;
+  const active = path === 'requests' ? 'inbox' : path === 'people' ? 'employees' : path;
   const meBase = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
   const meUrl = (as?: string) => {
     const q = new URLSearchParams();
@@ -176,7 +210,7 @@ export function App() {
           {t('d.app')}
           <CompanyName />
         </div>
-        {MENU.map((m) => (
+        {menu.map((m) => (
           <a key={m.path} href={href(m.path)} aria-current={m.path === active ? 'page' : undefined}>
             {t(m.key)}
           </a>
@@ -196,10 +230,12 @@ export function App() {
       </nav>
       <HiddenFields>
         <main className="desk-main">
-          <div className="dk-topbar">
-            <SearchBox />
-            <LogContactButton />
-          </div>
+          {access?.see.includes('people') ? (
+            <div className="dk-topbar">
+              <SearchBox />
+              <LogContactButton />
+            </div>
+          ) : null}
           <MockBanner />
           <ReadOnlyBanner />
           {screen({ rest })}

@@ -17,10 +17,8 @@ import {
   suspensionSentence,
   threadNews,
   threadProblem,
-  threadSummaries,
   writeThreadMessage,
   type MessageSide,
-  type ThreadSummary,
 } from '@pareto/parking/contract';
 import type { AddressChangeRequest, Employee, HomeAddress, ParkingRequest } from '@pareto/parking/types';
 import { HttpError, badRequest, conflict, type Service, type Who } from '../service.js';
@@ -34,14 +32,6 @@ const answerDays = (svc: Service) => svc.config.notifications?.deskAnswerWorking
 
 function view(svc: Service, e: Employee, side: MessageSide) {
   return deskThreadFor(e.id, svc.db.all('deskThread'), side, answerDays(svc));
-}
-
-/** Threads waiting on the desk (the inbox's "Messages", P4). */
-export function deskThreads(svc: Service): ThreadSummary[] {
-  return threadSummaries(svc.db.all('deskThread'), (id) => {
-    const e = svc.db.get('employees', id);
-    return e ? { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId } : undefined;
-  });
 }
 
 function write(svc: Service, e: Employee, side: MessageSide, by: string, body: Parameters<typeof writeThreadMessage>[2]) {
@@ -86,7 +76,7 @@ export function grantSuspension(svc: Service, r: ParkingRequest, by: string, rea
 
 /** A new vehicle on "My commute": a permit's plate follows from tomorrow (P3 changeVehicle). */
 export function followVehicles(svc: Service, e: Employee): void {
-  for (const c of plateChangesAfter(svc.grantsOf(e.id), e.id, e.vehicles ?? [], svc.today())) {
+  for (const c of plateChangesAfter(svc.grantsOf(e.id), e.id, e.vehicles ?? [], svc.today(), (g) => svc.db.get('requests', g.requestId)?.plate ?? e.declared.plates?.[0])) {
     runGrantAction(svc, c.grant, { action: 'changeVehicle', plate: c.plate, from: c.from }, e.id, { quiet: true });
   }
 }

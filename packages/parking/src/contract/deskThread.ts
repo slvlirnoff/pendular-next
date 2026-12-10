@@ -16,7 +16,7 @@
 import type { DeskThreadMessage, Employee, EmployeeId, Grant, IsoDate, IsoDateTime, Localized, Offer, ParkingRequest, Proof, Vehicle } from '../types.js';
 import { grantLastDay, plateOn } from '../engine/grantActions.js';
 import { addDays } from '../engine/dates.js';
-import type { DeskThread, DeskThreadBody, LifeEventOption, SuspensionBody, ThreadSummary } from './daily.js';
+import type { DeskThread, DeskThreadBody, LifeEventOption, SuspensionBody } from './daily.js';
 import { DESK_AUTHOR, MAX_MESSAGE, type MessageSide } from './messages.js';
 import type { News } from './notify.js';
 
@@ -96,21 +96,6 @@ export function writeThreadMessage(
 /** Marks the other side's messages read; returns only those that changed. */
 export function markThreadRead(all: DeskThreadMessage[], employeeId: EmployeeId, viewer: MessageSide, at: IsoDateTime): DeskThreadMessage[] {
   return threadMessagesOf(all, employeeId).filter((m) => m.from !== viewer && !m.readAt).map((m) => ({ ...m, readAt: at }));
-}
-
-/** Threads waiting on the desk, oldest waiting first (the inbox's "Messages", P4). */
-export function threadSummaries(all: DeskThreadMessage[], who: (id: EmployeeId) => ThreadSummary['employee'] | undefined): ThreadSummary[] {
-  const ids = [...new Set(all.map((m) => m.employeeId))];
-  const out: (ThreadSummary & { since: string })[] = [];
-  for (const id of ids) {
-    const ms = threadMessagesOf(all, id);
-    const open = ms.filter((m) => m.from === 'employee' && !m.answeredAt);
-    const employee = who(id);
-    if (!open.length || !employee) continue;
-    const last = open[open.length - 1]!;
-    out.push({ employee, lastAt: last.at, unread: ms.filter((m) => m.from === 'employee' && !m.readAt).length, excerpt: last.body.slice(0, 140), ...(last.topic ? { topic: last.topic } : {}), since: open[0]!.at });
-  }
-  return out.sort((a, b) => a.since.localeCompare(b.since)).map(({ since: _s, ...x }) => x);
 }
 
 const each = (f: (lang: 'fr' | 'en' | 'de' | 'it') => string): Localized => ({ fr: f('fr'), en: f('en'), de: f('de'), it: f('it') });
@@ -236,7 +221,14 @@ export function suspensionSentence(r: ParkingRequest, offerName: Localized): Loc
  * A new vehicle on "My commute": each permit whose plate is no longer one of the person's
  * vehicles gets the first one from tomorrow (P3 changeVehicle, the gate list reads it).
  */
-export function plateChangesAfter(grants: Grant[], employeeId: EmployeeId, vehicles: Pick<Vehicle, 'plate'>[], today: IsoDate): { grant: Grant; plate: string; from: IsoDate }[] {
+export function plateChangesAfter(
+  grants: Grant[],
+  employeeId: EmployeeId,
+  vehicles: Pick<Vehicle, 'plate'>[],
+  today: IsoDate,
+  /** The plate the gate list shows when the grant has none (the request's, else the declared one). */
+  fallback: (g: Grant) => string | null | undefined = () => undefined,
+): { grant: Grant; plate: string; from: IsoDate }[] {
   const plates = vehicles.map((v) => v.plate.trim()).filter(Boolean);
   const first = plates[0];
   if (!first) return [];
@@ -245,7 +237,7 @@ export function plateChangesAfter(grants: Grant[], employeeId: EmployeeId, vehic
   return grants
     .filter((g) => g.employeeId === employeeId && (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger' && grantLastDay(g) >= from)
     .filter((g) => {
-      const now = plateOn(g, from);
+      const now = plateOn(g, from) ?? fallback(g);
       return !!now && !plates.some((p) => norm(p) === norm(now));
     })
     .map((grant) => ({ grant, plate: first, from: from < grant.from ? grant.from : from }));

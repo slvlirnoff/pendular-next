@@ -64,6 +64,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/requests': { offerId: 'pt-subsidy', proofs: [{ kind: 'ptReceipt', fileName: 'a.pdf' }] },
     'POST /api/me/bookings': { carParkId: 'lhq-garage', dates: ['2026-12-15'], part: 'full' },
     'POST /api/me/releases': { dates: ['2026-12-18'], part: 'full' },
+    'POST /api/me/quota-increase': { offerId: 'occasional', askedPerMonth: 20, period: { from: '2026-12-10', to: '2027-01-31' }, reason: 'Physiotherapy' },
+    'POST /api/desk/remind': { requestIds: [req.id] },
     'POST /api/me/requests/:id/appeal': { text: 'please' },
     'PUT /api/me/survey': { week: {}, satisfaction: 3, willingness: [] },
     'PUT /api/me/settings': { email: 'digest' },
@@ -79,6 +81,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'PUT /api/me/carpool/profile': { optedIn: false },
     'POST /api/me/carpool/crew/invite': { email: 'nina.graf@demo-sa.ch' },
     'POST /api/me/carpool/crew/leave': { passengerDisplayName: 'Maxime B.' },
+    'PUT /api/desk-users': fx.company.deskUsers,
+    'POST /api/reception/incidents': { carParkId: 'lhq-garage', plate: 'VD 482 117', kind: 'blocking', text: 'Blocks the exit ramp' },
     // P2: the desk logs a call and acts for Ines.
     'POST /api/desk/contacts': { employeeId: ines, channel: 'phone', summary: 'Asked about her plate change.' },
     'PUT /api/desk/contacts/:id': { followUpOn: '2026-12-11' },
@@ -89,6 +93,11 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/closures/impact': closure,
     'POST /api/closures': { ...closure, from: '2027-01-11', to: '2027-01-15' },
     'PUT /api/closures/:id': { ...closure, apply: true },
+    // P9: Ines asks to suspend her permit for a leave, writes to the desk; the desk answers and moves her home.
+    'POST /api/me/suspensions': { grantId: 'G-00001', from: '2026-12-14', to: '2026-12-23', reason: 'Parental leave' },
+    'POST /api/me/desk-thread': { body: 'Can I pay my permit in two parts?', topic: 'payment' },
+    'POST /api/desk/people/:id/thread': { body: 'Yes, from January.' },
+    'POST /api/desk/people/:id/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 46.51, lon: 6.5 } },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';
   const carpoolReq = fx.seed.requests.find((r) => r.offerId === 'carpool')!;

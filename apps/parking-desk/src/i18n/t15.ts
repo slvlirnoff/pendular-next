@@ -8,7 +8,7 @@ import type { Dicts } from '@pareto/parking-ui';
 export const T15: Dicts = {
   en: {
     'd.ro.title': 'Read only.',
-    'd.ro.body': 'You are signed in as {name} ({role}): you can see every screen, but only the mobility manager can change or decide anything.',
+    'd.ro.body': 'You are signed in as {name} ({role}): you see the screens of your role, and only the mobility manager can change or decide anything.',
     'd.ro.action': 'Read only: the mobility manager does this.',
     'd.ro.setup': 'Read only: the mobility manager adds and edits car parks.',
     'd.ro.employees': 'Read only: the mobility manager uploads the staff list and fixes addresses.',
@@ -99,7 +99,7 @@ export const T15: Dicts = {
   },
   fr: {
     'd.ro.title': 'Lecture seule.',
-    'd.ro.body': 'Vous êtes connecté·e comme {name} ({role}) : vous voyez tous les écrans, mais seul·e le·la responsable mobilité peut modifier ou décider.',
+    'd.ro.body': 'Vous êtes connecté·e comme {name} ({role}) : vous voyez les écrans de votre rôle, et seul·e le·la responsable mobilité peut modifier ou décider.',
     'd.ro.action': 'Lecture seule : le·la responsable mobilité s’en charge.',
     'd.ro.setup': 'Lecture seule : le·la responsable mobilité ajoute et modifie les parkings.',
     'd.ro.employees': 'Lecture seule : le·la responsable mobilité importe la liste du personnel et corrige les adresses.',
@@ -190,7 +190,7 @@ export const T15: Dicts = {
   },
   de: {
     'd.ro.title': 'Nur Lesen.',
-    'd.ro.body': 'Sie sind als {name} ({role}) angemeldet: Sie sehen alle Ansichten, aber nur das Mobilitätsmanagement kann ändern oder entscheiden.',
+    'd.ro.body': 'Sie sind als {name} ({role}) angemeldet: Sie sehen die Ansichten Ihrer Rolle, und nur das Mobilitätsmanagement kann ändern oder entscheiden.',
     'd.ro.action': 'Nur Lesen: das macht das Mobilitätsmanagement.',
     'd.ro.setup': 'Nur Lesen: das Mobilitätsmanagement erfasst und ändert Parkplätze.',
     'd.ro.employees': 'Nur Lesen: das Mobilitätsmanagement lädt die Personalliste hoch und korrigiert Adressen.',
@@ -281,7 +281,7 @@ export const T15: Dicts = {
   },
   it: {
     'd.ro.title': 'Sola lettura.',
-    'd.ro.body': 'Ha effettuato l’accesso come {name} ({role}): vede tutte le schermate, ma solo il responsabile mobilità può modificare o decidere.',
+    'd.ro.body': 'Ha effettuato l’accesso come {name} ({role}): vede le schermate del suo ruolo, e solo il responsabile mobilità può modificare o decidere.',
     'd.ro.action': 'Sola lettura: se ne occupa il responsabile mobilità.',
     'd.ro.setup': 'Sola lettura: il responsabile mobilità aggiunge e modifica i parcheggi.',
     'd.ro.employees': 'Sola lettura: il responsabile mobilità carica l’elenco del personale e corregge gli indirizzi.',

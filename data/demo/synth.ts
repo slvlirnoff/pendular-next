@@ -41,6 +41,8 @@ import { carpoolPlan, declaredProfiles } from './profiles.js';
 import { contextFromFixtures, evaluate, featuredFree, NOTE, passengerSeatsOf, runTieredRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
 import { DEFAULT_SLOT_TYPES } from '../../packages/parking/src/config.js';
 import { toMin } from '../../packages/parking/src/engine/dates.js';
+import { campaignNews } from '../../packages/parking/src/contract/campaign.js';
+import { notify } from '../../packages/parking/src/contract/notify.js';
 import type {
   Booking,
   CarpoolCrew,
@@ -53,6 +55,8 @@ import type {
   Grant,
   LatLon,
   Lang,
+  Notification,
+  OutboxEmail,
   Offer,
   ParkingRequest,
   PayrollMonth,
@@ -184,6 +188,8 @@ export const DEMO_CONFIG: CompanyConfig = {
   releaseCredit: { chf: 4, onlyWhenRebooked: false },
   // P6: people who lose their space to a closure and cannot be moved get CHF 4 a day.
   closureCompensation: { kind: 'credit', chfPerDay: 4 },
+  // P9: "Ask the desk" says the desk answers within 2 working days (one e-mail per piece of news, as before).
+  notifications: { defaultEmail: 'each', deskAnswerWorkingDays: 2 },
   carpool: { crewMin: 2, discountPct: 50, graceDays: 30, passengerOccasionalDays: 6, rideHomePerYear: 4, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 },
   tieBreak: 'lottery',
   renewalTier: { on: false, rankedBy: 'seniorityYears' },
@@ -594,9 +600,11 @@ function companyFile(): CompanyFile {
     roundPolicies: [policy, daily],
     savedRules: [],
     deskUsers: [
-      { id: 'desk-mobility', name: 'Claire Dubois', role: 'mobilityManager', readOnly: false },
-      { id: 'desk-hr', name: 'Martin Steiner', role: 'hr', readOnly: true },
-      { id: 'desk-finance', name: 'Paola Rossi', role: 'finance', readOnly: true },
+      { id: 'desk-mobility', name: 'Claire Dubois', role: 'mobilityManager', readOnly: false, email: 'claire.dubois@demo-sa.ch' },
+      { id: 'desk-hr', name: 'Martin Steiner', role: 'hr', readOnly: true, email: 'martin.steiner@demo-sa.ch' },
+      { id: 'desk-finance', name: 'Paola Rossi', role: 'finance', readOnly: true, email: 'paola.rossi@demo-sa.ch' },
+      // P8: reception at the HQ garage gate sees today's list and a plate lookup only (M9).
+      { id: 'desk-reception', name: 'Nadia Keller', role: 'reception', readOnly: false, email: 'reception@demo-sa.ch', siteIds: ['lausanne-hq'], carParkIds: ['lhq-garage'] },
     ],
     demoToday: TODAY,
   };
@@ -1642,6 +1650,40 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     });
   }
 
+  // P5: the 2027 campaign. The announce and two reminders went out in October (counts as the tool
+  // would have reached then); results are planned for 14 Dec, appeals until 28 Dec. Personas at HQ
+  // got the announce, and a reminder when they had not asked yet; all read (Home folds them).
+  const hq = people.employees.filter((e) => e.siteId === 'lausanne-hq');
+  const asked2027 = (e: Employee, on: string) => requests.some((r) => r.employeeId === e.id && r.roundId === round.id && r.createdAt.slice(0, 10) <= on);
+  const holds2026 = new Set(grants.filter((g) => g.offerId === 'yearly-permit' && g.from <= '2026-12-31' && g.to >= '2026-12-31').map((g) => g.employeeId));
+  const remindersOn = ['2026-10-20', '2026-10-28'];
+  const notAskedOn = (on: string) => hq.filter((e) => holds2026.has(e.id) && !asked2027(e, on));
+  round.campaign = {
+    dates: [
+      { id: `${round.id}-announce`, step: 'announce', on: '2026-10-01', sentAt: at('2026-10-01', '08:00'), reached: hq.length },
+      ...remindersOn.map((on, i) => ({ id: `${round.id}-reminder-${i + 1}`, step: 'reminder' as const, on, audience: 'notAsked' as const, sentAt: at(on, '08:00'), reached: notAskedOn(on).length })),
+      { id: `${round.id}-close`, step: 'close', on: '2026-10-31' },
+      { id: `${round.id}-results`, step: 'results', on: '2026-12-14' },
+      { id: `${round.id}-appealsClose`, step: 'appealsClose', on: '2026-12-28' },
+    ],
+    appealWithinDays: 14,
+  };
+  const notifications: Notification[] = [];
+  const outbox: OutboxEmail[] = [];
+  const config = company.company.config!;
+  const permitOfferP5 = company.offers.find((o) => o.id === round.offerId);
+  const personaPeople = people.employees.filter((e) => e.persona && e.siteId === 'lausanne-hq');
+  const send = (e: Employee, step: 'announce' | 'reminder', on: string) => {
+    const when = at(on, '08:00');
+    const n = String(notifications.length + 1).padStart(4, '0');
+    const { notification, email } = notify(campaignNews(round, step, e, permitOfferP5), { employee: e, config, now: when, id: `N-S${n}`, emailId: `MAIL-S${n}` });
+    notifications.push({ ...notification, readAt: at(on, '12:10') });
+    if (email) outbox.push(email);
+  };
+  for (const e of personaPeople) {
+    send(e, 'announce', '2026-10-01');
+    for (const on of remindersOn) if (holds2026.has(e.id) && !asked2027(e, on)) send(e, 'reminder', on);
+  }
   // P2: calls and e-mails the desk logged (M3). Camille called this morning; Anne e-mailed a doctor's
   // note (knee surgery) the desk has not acted on yet; Daniel asked for more days and waits for a call back.
   const contacts: Contact[] = [];
@@ -1703,7 +1745,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       by: 'desk-mobility',
     },
   ];
-  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey, crews, closures, contacts, payrollMonths };
+  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey, crews, closures, contacts, payrollMonths, notifications, outbox };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1757,7 +1799,7 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
     'commutes.json': commutes,
     'seed.json': applyLeavers(made, employment, GENERATED_AT),
     'profiles.json': profiles,
-    'employment.json': employment,
+    'employment.json': { ...employment, phones: internalPhones(staff.employees) },
   };
   for (const s of ['lausanne-hq', 'renens'] as const) files[`hectares-${s}.json`] = makeHectares(grid, s, opts.hectareRadiusKm ?? 15);
   for (const persona of PERSONAS) {
@@ -1812,3 +1854,23 @@ function main(): void {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
+
+// ---------------------------------------------------------------------------------------------
+// P8: internal phone numbers (HR), the one contact detail reception sees (M9)
+// ---------------------------------------------------------------------------------------------
+
+/** A four-digit extension per person, unique, picked from the id; Ines (E-0001) keeps the mockup's 4412. */
+function internalPhones(staff: { id: string }[]): Record<string, string> {
+  const out: Record<string, string> = { 'E-0001': '4412' };
+  const used = new Set(Object.values(out));
+  for (const e of [...staff].sort((a, b) => a.id.localeCompare(b.id))) {
+    if (out[e.id]) continue;
+    let h = 0;
+    for (const ch of e.id) h = (h * 31 + ch.charCodeAt(0)) % 9000;
+    let n = 1000 + h;
+    while (used.has(String(n))) n = n === 9999 ? 1000 : n + 1;
+    used.add(String(n));
+    out[e.id] = String(n);
+  }
+  return out;
+}

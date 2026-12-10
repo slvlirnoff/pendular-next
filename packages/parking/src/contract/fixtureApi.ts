@@ -13,6 +13,7 @@ import type {
   AddressChangeRequest,
   Booking,
   Condition,
+  DeskThreadMessage,
   DayPart,
   DeskAction,
   Employee,
@@ -20,6 +21,8 @@ import type {
   GeocodeQuality,
   InboxReason,
   IsoDate,
+  Incident,
+  DeskUser,
   LedgerKind,
   LedgerLine,
   PayrollMonth,
@@ -51,6 +54,7 @@ import type {
   InsightsView,
   HomeDay,
   InboxItem,
+  QuotaIncreaseBody,
   ModeChip,
   MyOffer,
   OfferVersionInfo,
@@ -60,6 +64,8 @@ import type {
   StoredFile,
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
+import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
+import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, checkAddressBody, recheckAfterMove } from './addressChange.js';
@@ -83,11 +89,13 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
+import { accessOf, canWrite, carParksOf, cleanDeskUsers, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, type ReceptionGateRow } from './reception.js';
+import type { IncidentBody } from './daily.js';
 import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
 import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, type News } from './notify.js';
-import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, notAskedOf, resultsSent } from './campaign.js';
+import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, notAskedOf, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { appealOf, companyConfigOf, offerOfType, offersWithConfig, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
@@ -105,10 +113,9 @@ import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
-import { deskThreadFor, lifeEventOptions, linkSuspension, markThreadRead, plateChangesAfter, suspendActionOf, suspensionProblem, suspensionRequest, suspensionSentence, threadNews, threadProblem, threadSummaries, writeThreadMessage } from './deskThread.js';
+import { deskThreadFor, lifeEventOptions, linkSuspension, markThreadRead, plateChangesAfter, suspendActionOf, suspensionProblem, suspensionRequest, suspensionSentence, threadNews, threadProblem, writeThreadMessage } from './deskThread.js';
 import type { ClosureBody } from './daily.js';
 import type { DeskThreadBody } from './daily.js';
-import type { DeskThreadMessage } from '../types.js';
 import { permitFixesOn } from '../engine/closures.js';
 import type { Closure } from '../types.js';
 
@@ -220,8 +227,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let contacts: Contact[] = [];
   let deskActing = false;
   let crews: CarpoolCrew[] = [];
+  let incidents: Incident[] = [];
   let offerVersions: OfferVersion[] = [];
   let messages: RequestMessage[] = [];
+  // D0: filled by P9 (desk threads); P4 reads it for the inbox.
+  let deskThread: DeskThreadMessage[] = [];
   // P7: payroll months; seeded closed months get their frozen lines on first use (the ledger needs occCtx).
   let payrollMonths: PayrollMonth[] = [];
   let payrollFrozen = false;
@@ -230,8 +240,6 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let outbox: OutboxEmail[] = [];
   /** P6: closures with dates. */
   let closures: Closure[] = [];
-  /** P9: the general threads with the desk. */
-  let deskThread: DeskThreadMessage[] = [];
   const reset = () => {
     company = clone(fx.company);
     // Offers as the screens read them: the round time and release credit come from the configuration (C1).
@@ -251,14 +259,15 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     }
     addressChanges = clone(state.addressChanges ?? []);
     crews = clone(state.crews ?? []);
+    incidents = [];
     contacts = clone(state.contacts ?? []).map((x) => {
       const e = empById.get(x.employeeId);
       return x.files && e ? { ...x, files: x.files.map((p) => withSampleFile(p, () => `data:application/pdf;base64,${toBase64(samplePdf({ proof: p, employee: e }))}`)) } : x;
     });
     closures = clone(state.closures ?? []);
-    deskThread = [];
     files = [];
     messages = [];
+    deskThread = [];
     notifications = clone(state.notifications ?? []);
     outbox = clone(state.outbox ?? []);
     offerVersions = [];
@@ -466,7 +475,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const ps = crew.passengers.filter((p) => p.state === 'confirmed' || p.state === 'invited');
         return ps.length ? `${ps.filter((p) => p.state === 'confirmed').length} of ${ps.length} invited passengers confirmed` : 'No passenger invited yet';
       }
-      case 'quota': return `Would go over the monthly quota of occasional days`;
+      case 'quota': return isQuotaIncrease(r) ? `Asks for ${r.quotaIncrease?.askedPerMonth} days a month instead of ${r.quotaIncrease?.currentPerMonth}` : `Would go over the monthly quota of occasional days`;
       case 'spotCheck': return 'Granted instantly, random check of the receipt';
       case 'tieAtCutOff': return 'Tie at the cut-off of its tier';
       default: return 'Needs a decision';
@@ -485,8 +494,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       standingText: standingText(r, o, '', place),
       ...(msgCounts('desk').get(r.id) ? { unread: msgCounts('desk').get(r.id)!.unread, waitingOn: msgCounts('desk').get(r.id)!.waitingOn } : {}),
       ...(r.dueOn ? { dueOn: r.dueOn } : {}),
-      expectedActions: expectedActions(r.inbox),
-      whatToCheck: whatToCheck(r.inbox),
+      expectedActions: expectedActions(r.inbox, r.kind),
+      whatToCheck: whatToCheck(r.inbox, r.kind),
       asked: askedOf(r, o, (id) => (empById.get(id) ? nameOf(empById.get(id)!) : id), amountOf(r, o), r.crewId ? crews.find((c) => c.id === r.crewId) : undefined),
       groups: groupsOf(r.inbox),
     };
@@ -617,6 +626,26 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   };
   // As the API: granted days and days waiting for a round (or not yet decided); days waiting for the desk over the quota do not count twice.
   const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId)))).length;
+  /** The quota of an offer for a person and month, with a granted increase (P4), as the API's `svc.quota`. */
+  const quotaLimit = (empId: string, o: Offer, month: string) => {
+    const rule = quotaRuleOf(o, companyConfigOf(company.company));
+    const increase = increaseFor(state.requests, empId, rule.countKey, month);
+    const perMonth = withIncrease(rule.perMonth, increase);
+    return { rule, perMonth, ...(increase && perMonth !== rule.perMonth ? { increase } : {}) };
+  };
+  /** M5 (P4): tiles, waiting on employees, due this week, follow-ups, threads; last contact on each row. */
+  const inboxAdditions = (items: InboxItem[]) => {
+    const who = (id: string) => {
+      const e = empById.get(id);
+      return e ? { id: e.id, name: nameOf(e), department: e.department, siteId: e.siteId } : undefined;
+    };
+    const x = inboxExtras({ today: today(), now, requests: state.requests, messages, contacts, grants: state.grants, deskThread, items, who, offerName: (r) => offerOf(r).name, acceptWithinDays: config().acceptWithinDays });
+    for (const i of items) {
+      const lc = x.lastContact.get(i.employee.id);
+      if (lc) i.lastContact = lc;
+    }
+    return { tiles: x.tiles, waiting: x.waiting, due: x.due, followUps: x.followUps, threads: x.threads };
+  };
   const deskTask = (r: ParkingRequest): DeskTask | undefined => {
     if (!r.inbox.length) return undefined;
     const i = inboxItem(r);
@@ -627,7 +656,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       expectedActions: i.expectedActions,
       whatToCheck: i.whatToCheck,
       asked: i.asked,
-      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaRuleOf(o, companyConfigOf(company.company)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r) })) } : {}),
+      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaLimit(r.employeeId, o, d.slice(0, 7)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r) })) } : {}),
       ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(r) } : {}),
     };
   };
@@ -842,7 +871,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'GET /api/me': (c) => {
       const d = company.deskUsers.find((u) => u.id === c.user);
-      if (d) return { kind: 'desk', user: d };
+      if (d) return { kind: 'desk', user: d, access: accessOf(d) };
       return { kind: 'employee', employee: me(c) };
     },
 
@@ -893,12 +922,40 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         items,
         groups: countGroups(items),
         unreadMessages: [...msgs.values()].reduce((n, x) => n + x.unread, 0),
-        // P9: general threads waiting on the desk (P4 shows them).
-        threads: threadSummaries(deskThread, (id) => {
-          const e = empById.get(id);
-          return e ? { id: e.id, name: nameOf(e), department: e.department, siteId: e.siteId } : undefined;
-        }),
+        ...inboxAdditions(items),
       };
+    },
+    // P4, as the API: "remind all" on requests waiting on their employee, one a request per 24 h.
+    'POST /api/desk/remind': (c) => {
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const by = d.id;
+      const ids = (c.body as { requestIds?: string[] })?.requestIds;
+      if (!Array.isArray(ids) || !ids.length) throw new HttpError(400, 'badRequest', 'requestIds is required');
+      const out = remindPlan(ids, new Map(state.requests.map((r) => [r.id, r])), now);
+      for (const id of out.reminded) {
+        const r = reqById(id);
+        const rem = reminderOf(r, by, now, offerOf(r).name);
+        r.history.push(rem.event);
+        notifyOne(rem.news);
+      }
+      return out;
+    },
+    // P4, as the API: ask for a higher monthly quota for a period; the desk decides.
+    'POST /api/me/quota-increase': (c) => {
+      const e = me(c);
+      const body = c.body as QuotaIncreaseBody;
+      if (!body || typeof body !== 'object') throw new HttpError(400, 'badRequest', 'A body { offerId or groupId, askedPerMonth, period, reason } is required');
+      const target = quotaIncreaseTarget(body, company.offers, config());
+      if ('problem' in target) throw new HttpError(400, 'badRequest', target.problem);
+      const month = (body.period?.from && body.period.from > today() ? body.period.from : today()).slice(0, 7);
+      const current = quotaLimit(e.id, target.offer, month).perMonth ?? 0;
+      const problem = quotaIncreaseProblem(body, current, today(), state.requests.filter((r) => r.employeeId === e.id), target.countKey);
+      if (problem) throw new HttpError(problem.startsWith('You already asked') ? 409 : 400, problem.startsWith('You already asked') ? 'alreadyAsked' : 'badRequest', problem);
+      const r = quotaIncreaseRequest(nid('R'), e.id, body, target, current, now, today());
+      state.requests.push(r);
+      return r;
     },
     'POST /api/desk/decide': (c) => {
       // Same semantics as the parking API (apps/parking-api/src/routes/desk.ts), on the fixture state.
@@ -1000,6 +1057,23 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const drop = (x: InboxReason) => (r.inbox = r.inbox.filter((y) => y !== x));
         let text: TextRef = doneText(a);
         let logged = false;
+        // P4, as the API: a quota increase gives no grant or booking, only the new quota.
+        if (isQuotaIncrease(r)) {
+          if (a === 'grant') {
+            Object.assign(r, grantedIncrease(r, by, now, b.grantedPerMonth, reason));
+            const n = r.quotaIncrease!.grantedPerMonth ?? r.quotaIncrease!.askedPerMonth;
+            text = doneText(a, 'quotaIncrease', { n });
+          } else {
+            r.inbox = [];
+            decide(r, 'refused', QUOTA_SENTENCES.refused(r.quotaIncrease!.currentPerMonth));
+            r.history.push({ at: now, by, kind: 'decided', action: a, status: r.status, ...(reason ? { text: reason } : {}) });
+          }
+          answeredByDesk(threadOf(r.id), now).forEach(putMessage);
+          syncWaiting(r);
+          updated.push(r);
+          done.push({ requestId: id, action: a, text });
+          continue;
+        }
         switch (a) {
           case 'grant': {
             // P9: a long-leave request suspends the grant it names (P3), as the API.
@@ -1705,7 +1779,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const y = Number(today().slice(0, 4));
         const asked: { from: string; to: string } = c.body.period ?? (o.calendar.period === 'calendarYear' ? { from: `${y + 1}-01-01`, to: `${y + 1}-12-31` } : { from: today(), to: today() });
         const overlaps = (x: { from: string; to: string }) => x.from <= asked.to && x.to >= asked.from;
-        if (state.grants.some((g) => g.employeeId === e.id && g.offerId === o.id && overlaps({ from: g.from, to: g.endedOn ?? g.to })) || state.requests.some((r) => r.employeeId === e.id && r.offerId === o.id && r.status === 'granted' && r.period && overlaps(r.period)))
+        if (state.grants.some((g) => g.employeeId === e.id && g.offerId === o.id && overlaps({ from: g.from, to: g.endedOn ?? g.to })) || state.requests.some((r) => r.employeeId === e.id && r.offerId === o.id && (r.kind ?? 'offer') === 'offer' && r.status === 'granted' && r.period && overlaps(r.period)))
           throw new HttpError(409, 'alreadyHeld', 'You already hold this offer for that period');
         if (o.process === 'instant' && o.calendar.period === 'calendarYear' && c.body.period && c.body.period.from <= today()) throw new HttpError(400, 'badRequest', 'The start date is tomorrow at the earliest');
         const group = company.exclusivityGroups.find((g) => g.rule === 'oneOf' && g.offerIds.includes(o.id));
@@ -1782,7 +1856,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (i >= 0) employees[i] = next;
       empById.set(e.id, next);
       // P9: a new vehicle reaches the gate list from tomorrow on a permit (P3 changeVehicle), as the API.
-      for (const x of plateChangesAfter(state.grants, e.id, vehicles, today())) runGrantAction(x.grant, { action: 'changeVehicle', plate: x.plate, from: x.from }, e.id, true);
+      for (const x of plateChangesAfter(state.grants, e.id, vehicles, today(), () => e.declared.plates?.[0])) runGrantAction(x.grant, { action: 'changeVehicle', plate: x.plate, from: x.from }, e.id, true);
       return vehicles;
     },
     'GET /api/me/carpool/profile': (c) => carpool.profile(me(c)),
@@ -1847,10 +1921,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
                     : { state: 'none' },
         });
       }
-      const occRule = offerOfType(company.offers, 'occasional') ? quotaRuleOf(offerOfType(company.offers, 'occasional')!, config()) : undefined;
+      const occOffer = offerOfType(company.offers, 'occasional');
+      const q = occOffer ? quotaLimit(e.id, occOffer, month) : undefined;
+      const occRule = q?.rule;
       const qUsed = quotaUsed(e.id, month);
-      const qPer = occRule?.perMonth ?? null;
-      return { month, carParkId: cp, days, quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}) }, releaseCredit: { ...config().releaseCredit }, ...view };
+      const qPer = q?.perMonth ?? null;
+      return { month, carParkId: cp, days, quota: { perMonth: qPer, used: qUsed }, quotaStatus: { month, perMonth: qPer, used: qUsed, overQuota: occRule?.overQuota ?? 'deskApproval', ...(occRule?.source === 'group' ? { groupId: occRule.countKey } : {}), ...(q?.increase ? { increase: q.increase } : {}) }, releaseCredit: { ...config().releaseCredit }, ...view };
     },
     'POST /api/me/bookings': (c) => {
       const e = me(c);
@@ -1866,10 +1942,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const occ = offerOfType(company.offers, 'occasional');
       // X0: a configured quota group wins over the offer's own quota.
       const rule = occ ? quotaRuleOf(occ, companyConfigOf(company.company)) : undefined;
-      const perMonth = rule?.perMonth ?? null;
+      let perMonth = rule?.perMonth ?? null;
       if (!c.body.visitor && perMonth !== null && occ && !deskActing) {
         const within: string[] = [];
         for (const month of [...new Set(asked.map((d) => d.slice(0, 7)))].sort()) {
+          perMonth = quotaLimit(e.id, occ, month).perMonth ?? perMonth;
           const s = splitOverQuota(asked.filter((d) => d.slice(0, 7) === month), perMonth - quotaUsed(e.id, month));
           within.push(...s.within);
           over.push(...s.over);
@@ -2246,6 +2323,69 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return round;
     },
   };
+  // P8: desk users and reception (M9, A14), the API's rules (contract/reception.ts).
+  {
+    const deskOf = (c: Ctx) => company.deskUsers.find((u) => u.id === c.user);
+    const scope = (c: Ctx) => {
+      const mine = carParksOf(deskOf(c));
+      return company.carParks.map((x) => x.id).filter((id) => !mine || mine.includes(id));
+    };
+    const parkIn = (c: Ctx, id: string | null) => {
+      const cp = id ?? scope(c)[0] ?? notFound('car park');
+      if (!company.carParks.some((x) => x.id === cp)) notFound(`car park ${cp}`);
+      if (!scope(c).includes(cp)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${cp}`);
+      return cp;
+    };
+    const rowsOf = (cps: string[], date: IsoDate): ReceptionGateRow[] => cps.flatMap((cp) => gateRows(cp, date).map((r) => ({ ...r, carParkId: cp })));
+    const deskOnly = (c: Ctx) => {
+      if (!deskOf(c)) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+    };
+    h['GET /api/desk-users'] = (c) => (deskOnly(c), company.deskUsers);
+    h['PUT /api/desk-users'] = (c) => {
+      deskOnly(c);
+      const problems = deskUsersProblems(c.body, new Set(company.carParks.map((x) => x.id)), new Set(company.sites.map((x) => x.id)));
+      if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
+      const list = cleanDeskUsers(c.body as DeskUser[]);
+      if (!list.some((u) => u.id === c.user && u.role === 'mobilityManager')) throw new HttpError(400, 'badRequest', 'You cannot remove your own mobility manager role');
+      company.deskUsers = list;
+      return list;
+    };
+    h['GET /api/reception/today'] = (c) => {
+      deskOnly(c);
+      const cp = parkIn(c, c.query.get('carParkId'));
+      const date = c.query.get('date') ?? today();
+      return receptionList(cp, date, gateRows(cp, date));
+    };
+    h['GET /api/reception/plate'] = (c) => {
+      deskOnly(c);
+      const plate = (c.query.get('plate') ?? '').trim();
+      const date = c.query.get('date') ?? today();
+      if (!plateKey(plate)) return { plate, date, found: null };
+      const cps = c.query.get('carParkId') ? [parkIn(c, c.query.get('carParkId'))] : scope(c);
+      return forReception(plateLookup(plate, date, rowsOf(cps, date), employees));
+    };
+    h['GET /api/reception/incidents'] = (c) => {
+      deskOnly(c);
+      const allowed = new Set(scope(c));
+      const cp = c.query.get('carParkId');
+      if (cp && !allowed.has(cp)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${cp}`);
+      const date = c.query.get('date');
+      return incidents.filter((i) => allowed.has(i.carParkId) && (!cp || i.carParkId === cp) && (!date || i.at.slice(0, 10) === date)).sort((a, b) => b.at.localeCompare(a.at));
+    };
+    h['POST /api/reception/incidents'] = (c) => {
+      deskOnly(c);
+      const d = deskOf(c)!;
+      if (!canWrite(d, 'reception')) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const allowed = new Set(scope(c));
+      const b = c.body as IncidentBody;
+      const problems = incidentProblems(b, (id) => allowed.has(id));
+      if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
+      const owner = plateLookup(b.plate, today(), rowsOf([b.carParkId], today()), employees).employeeId;
+      const inc: Incident = { id: nid('INC'), at: now, by: d.id, carParkId: b.carParkId, plate: b.plate.trim().toUpperCase(), ...(owner ? { employeeId: owner } : {}), kind: b.kind, text: b.text.trim() };
+      incidents.push(inc);
+      return inc;
+    };
+  }
   // P7: payroll month close (M8) and statements (M10), as the API (routes/payroll.ts) on engine/payroll.ts.
   const payrollInputs = (): PayrollInputs => {
     const cache = new Map<string, LedgerLine[]>();
@@ -2329,7 +2469,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const touched = new Set(newMessages.map((m) => m.requestId));
     const changed = state.requests.filter((r) => touched.has(r.id) || !b.decisions.has(r.id) || (r.decision?.at ?? '') !== (b.decisions.get(r.id)?.at ?? '') || r.decision?.outcome !== b.decisions.get(r.id)?.outcome);
     const self = user && empById.has(user) ? user : undefined;
-    const news = newsFromChanges(changed.map((after) => ({ before: { decision: b.decisions.get(after.id) }, after })), newMessages, { offerOf: (r) => offerById.get(r.offerId), employee: (id) => empById.get(id), round: (id) => state.rounds.find((x) => x.id === id) }, self);
+    const news = newsFromChanges(changed.map((after) => ({ before: { decision: b.decisions.get(after.id) }, after })), newMessages, { offerOf: (r) => offerById.get(r.offerId), employee: (id) => empById.get(id), round: (id) => roundForNews(state.rounds.find((x) => x.id === id)) }, self);
     for (const n of news) notifyOne(n);
     for (const r of state.rounds) if (r.kind === 'yearly' && r.status === 'published' && !b.published.has(r.id)) r.campaign = resultsSent(campaignOf(r), now, news.filter((n) => n.roundId === r.id && n.kind === 'decision').length);
     for (const r of state.rounds) {
@@ -2629,9 +2769,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     rounds: state.rounds,
     messages,
     notifications,
+    incidents,
     contacts,
     deskThread,
-    // P8 adds its collections to the mock; empty until then.
     commuteOf: (e) => commuteOf.get(e.id),
     ledger: (m) => ledgerForMonth(m, occCtx(), employees),
     gate: (cp, date) => gateRows(cp, date),
@@ -2664,7 +2804,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     if (key in PENDING_GETS) {
       const k = key as PendingGetKey;
       h[key] ??= (c) => {
-        const need = PENDING_GET_NEEDS[k];
+        const need = PENDING_GET_NEEDS[k]!;
         const ctx: PendingCtx = { params: c.params, query: c.query, today: today(), deskUsers: company.deskUsers };
         if (need.who === 'desk') deskOrThrow(c, false);
         if (need.employee === 'caller') ctx.employee = me(c);
@@ -2674,7 +2814,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           ctx.employee = empById.get(ctx.grant.employeeId);
         }
         if (ctx.employee) ctx.siteName = company.sites.find((x) => x.id === ctx.employee!.siteId)?.name;
-        return PENDING_GETS[k](ctx);
+        return PENDING_GETS[k]!(ctx);
       };
       continue;
     }
@@ -2697,6 +2837,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const headers = Object.fromEntries(Object.entries(req.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
       try {
         const user = headers[DEMO_USER_HEADER.toLowerCase()] ?? null;
+        // P8, as the API: a desk role only reaches its areas.
+        const desk = company.deskUsers.find((d) => d.id === user);
+        const access = desk ? routeAccess(desk.role, m.route.key) : null;
+        if (access && !access.ok) return json(403, { error: access.code, message: access.message });
         const write = m.route.method !== 'GET';
         const before = write ? beforeWrite() : null;
         const out = await fn({ params: m.params, query: u.searchParams, body: req.body, user });

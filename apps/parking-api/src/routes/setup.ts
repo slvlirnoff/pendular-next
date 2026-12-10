@@ -7,7 +7,7 @@ import { HttpError, badRequest, conflict, notFound, type Service } from '../serv
 import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
 import { offersWithConfig, editInPlace, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
-import { idProblem, type OfferVersionInfo } from '@pareto/parking/contract';
+import { accessOf, idProblem, type OfferVersionInfo } from '@pareto/parking/contract';
 
 /** Every offer's versions with how many requests and running grants each has (T7). */
 function versionInfos(svc: Service): OfferVersionInfo[] {
@@ -129,7 +129,7 @@ export const setupRoutes: Handlers = {
     return { now: svc.now, ran };
   },
   'GET /api/me': ({ who }) => {
-    if (who.kind === 'desk') return { kind: 'desk', user: who.user };
+    if (who.kind === 'desk') return { kind: 'desk', user: who.user, access: accessOf(who.user) };
     if (who.kind === 'employee') return { kind: 'employee', employee: who.employee };
     throw new HttpError(401, 'noUser', 'No X-Demo-User header');
   },

@@ -21,7 +21,7 @@ import type {
   RoundResult,
   RuleField,
 } from '@pareto/parking/types';
-import { DEMO_USER_HEADER, prepublishCheck, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody } from '@pareto/parking/contract';
+import { DEMO_USER_HEADER, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
 import { Db } from './state.js';
 import { buildSeed } from './seed.js';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
@@ -168,12 +168,23 @@ export class Service {
     if (w.kind === 'employee') throw new HttpError(403, 'deskOnly', 'This is for the mobility desk');
   }
 
-  /** Desk changes: the mobility manager; HR and finance read only. Returns who to write in history. */
-  deskWrite(w: Who): string {
+  /**
+   * Desk changes: the mobility manager; HR and finance read only. Returns who to write in history.
+   * P8: with `area`, the role's write areas decide instead (`ROLE_ACCESS`: HR changes payroll,
+   * reception logs incidents).
+   */
+  deskWrite(w: Who, area?: DeskArea): string {
     if (w.kind === 'anonymous') throw new HttpError(401, 'noUser', `${DEMO_USER_HEADER} must name a desk user to change anything`);
     if (w.kind === 'employee') throw new HttpError(403, 'deskOnly', 'This is for the mobility desk');
-    if (w.user.readOnly) throw new HttpError(403, 'readOnly', `${w.user.name} has read-only access`);
+    if (area ? !canWrite(w.user, area) : w.user.readOnly) throw new HttpError(403, 'readOnly', `${w.user.name} has read-only access`);
     return w.user.id;
+  }
+
+  /** P8: a desk user's role must see the route's area (and change it, for a write). app.ts calls it before every route. */
+  roleAllows(w: Who, key: RouteKey): void {
+    if (w.kind !== 'desk') return;
+    const a = routeAccess(w.user.role, key);
+    if (!a.ok) throw new HttpError(403, a.code, a.message);
   }
 
   /** A desk user, or the employee themself. */
@@ -626,7 +637,7 @@ export class Service {
    * Requests of a person this month for days of an offer (the occasional one by default), and the
    * quota that applies. R1: counted per offer, or per quota group when offers share one.
    */
-  quota(emp: EmployeeId, month: string, offerId?: string): { perMonth: number | null; used: number; overQuota: QuotaRule['overQuota']; groupId?: string } {
+  quota(emp: EmployeeId, month: string, offerId?: string): { perMonth: number | null; used: number; overQuota: QuotaRule['overQuota']; groupId?: string; increase?: QuotaStatus['increase'] } {
     const offers = this.db.all('offers');
     const occ = offers.find((o) => o.type === 'occasional');
     const offer = (offerId ? offers.find((o) => o.id === offerId) : undefined) ?? occ;
@@ -636,7 +647,10 @@ export class Service {
     const typeOf = new Map(offers.map((o) => [o.id, o.type]));
     const holdsSubsidy = this.activeGrants(emp).some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && typeOf.get(g.offerId) === 'ptSubsidy'));
     const own = rule?.perMonth ?? null;
-    const perMonth = holdsSubsidy && offer?.type === 'occasional' ? config.occasionalDaysForSubsidyHolders : own;
+    const base = holdsSubsidy && offer?.type === 'occasional' ? config.occasionalDaysForSubsidyHolders : own;
+    // P4: a granted quota increase running this month raises it.
+    const increase = rule ? increaseFor(this.db.all('requests'), emp, rule.countKey, month) : undefined;
+    const perMonth = withIncrease(base, increase);
     const group = rule?.countKey;
     const groupOf = new Map(offers.map((o) => [o.id, quotaRuleOf(o, config).countKey]));
     // A booking counts for the offer of its request; a booking without one (seeded days) is an occasional day.
@@ -646,7 +660,7 @@ export class Service {
     };
     // Granted days and days waiting for a round; days already over the quota wait for the desk and do not count twice.
     const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).length;
-    return { perMonth, used, overQuota: rule?.overQuota ?? 'deskApproval', ...(rule?.source === 'group' ? { groupId: rule.countKey } : {}) };
+    return { perMonth, used, overQuota: rule?.overQuota ?? 'deskApproval', ...(rule?.source === 'group' ? { groupId: rule.countKey } : {}), ...(increase && perMonth !== base ? { increase } : {}) };
   }
 }
 
