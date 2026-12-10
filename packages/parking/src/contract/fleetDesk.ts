@@ -9,6 +9,7 @@ import { addDays } from '../engine/dates.js';
 import { fmtDate } from '../format.js';
 import { applyBlock, assignVehicle, blockImpact, bookedPct, isFree, kmDriven, ms, windowProblem, type FleetState } from '../fleet/index.js';
 import { licenceValid } from '../fleet/licence.js';
+import { plateKey } from './reception.js';
 import type {
   BlockReason,
   BusinessTrip,
@@ -50,6 +51,8 @@ import type { News } from './notify.js';
 export interface FleetDeskStore {
   vehicles(): FleetVehicle[];
   putVehicle(v: FleetVehicle): void;
+  /** B2 (Y16): delete a vehicle added by mistake. Absent: vehicles cannot be deleted. */
+  removeVehicle?(id: string): void;
   bookings(): FleetBooking[];
   putBooking(b: FleetBooking): void;
   blocks(): VehicleBlock[];
@@ -371,6 +374,17 @@ export function fleetDeskOps(s: FleetDeskStore) {
     if (!b.keys?.kind) return 'keys.kind is reception, keyBox or digital';
     return null;
   };
+  /** B2 (Y16, R9): the same plate or the same space of a car park twice (a form sent twice made FV-0001 and FV-0004). */
+  const duplicateProblem = (b: Pick<FleetVehicle, 'plate' | 'space' | 'carParkId' | 'status'>, id?: string): string | null => {
+    const others = s.vehicles().filter((v) => v.id !== id && v.status === 'active');
+    const plate = b.plate ? plateKey(b.plate) : '';
+    const samePlate = plate ? others.find((v) => v.plate && plateKey(v.plate) === plate) : undefined;
+    if (samePlate) return `Plate ${b.plate} is already on ${samePlate.name} (${samePlate.id})`;
+    const space = b.space?.trim().toLowerCase();
+    const sameSpace = space ? others.find((v) => v.carParkId === b.carParkId && v.space?.trim().toLowerCase() === space) : undefined;
+    if (sameSpace && b.status !== 'retired') return `Space ${b.space} is already ${sameSpace.name}'s (${sameSpace.id})`;
+    return null;
+  };
   /** A field sent as null is cleared (JSON drops undefined, so the desk sends null to remove a plate or a date). */
   const withoutNulls = <T extends object>(x: T): { [K in keyof T]: Exclude<T[K], null> } => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null)) as { [K in keyof T]: Exclude<T[K], null> };
   const createVehicle = (body: FleetVehicleBody): FleetVehicle => {
@@ -379,6 +393,8 @@ export function fleetDeskOps(s: FleetDeskStore) {
     if (p) throw new FleetDeskError(400, 'badRequest', p);
     const { odometerKm, ...rest } = b;
     const v: FleetVehicle = { ...rest, id: fresh('FV-'), odometerKm: odometerKm ?? 0, features: b.features ?? [], status: b.status ?? 'active' };
+    const dup = duplicateProblem(v);
+    if (dup) throw new FleetDeskError(409, 'duplicate', dup);
     s.putVehicle(v);
     return v;
   };
@@ -387,6 +403,8 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const v: FleetVehicle = withoutNulls({ ...old, ...b, id, odometerKm: b.odometerKm ?? old.odometerKm });
     const p = vehicleProblem(v);
     if (p) throw new FleetDeskError(400, 'badRequest', p);
+    const dup = v.status === 'active' ? duplicateProblem(v, id) : null;
+    if (dup) throw new FleetDeskError(409, 'duplicate', dup);
     if (v.categoryId !== old.categoryId && s.bookings().some((x) => x.vehicleId === id && x.status === 'confirmed' && x.categoryId === old.categoryId))
       throw new FleetDeskError(409, 'hasBookings', `${old.name} has bookings for its category: move them first`);
     if (v.status !== 'active' && old.status === 'active' && s.bookings().some((x) => x.vehicleId === id && (x.status === 'confirmed' || x.status === 'out')))
@@ -631,5 +649,16 @@ export function fleetDeskOps(s: FleetDeskStore) {
     return next;
   };
 
-  return { calendar, vehicleRows, vehicleDetail, createVehicle, updateVehicle, deskDamage, listBlocks, impact, createBlock, updateBlock, cancelBlock, book, change, cancel, decideDamage };
+  /** B2 (Y16, R9): a vehicle added by mistake goes, until it has a booking, a block or a damage report (then: take it off service). */
+  const deleteVehicle = (id: string): { ok: true } => {
+    const v = vehicle(id);
+    if (!s.removeVehicle) throw new FleetDeskError(409, 'cannotDelete', 'Vehicles cannot be deleted here');
+    const bookings = s.bookings().filter((x) => x.vehicleId === id).length;
+    const blocks = s.blocks().filter((x) => x.vehicleId === id).length;
+    const damage = s.damage().filter((x) => x.vehicleId === id).length;
+    if (bookings || blocks || damage) throw new FleetDeskError(409, 'vehicleUsed', `${v.name} has ${bookings} bookings, ${blocks} off-service periods and ${damage} damage reports: take it off service instead`);
+    s.removeVehicle(id);
+    return { ok: true };
+  };
+  return { calendar, vehicleRows, vehicleDetail, createVehicle, updateVehicle, deleteVehicle, deskDamage, listBlocks, impact, createBlock, updateBlock, cancelBlock, book, change, cancel, decideDamage };
 }

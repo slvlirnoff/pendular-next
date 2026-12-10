@@ -71,7 +71,9 @@ async function commuteFrom(svc: Service, e: Employee) {
  * a withdrawal). Returns where `focus` went and what went to the desk.
  */
 export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by: string, opts: { focus?: string; event?: RequestEvent } = {}): Promise<{ variant: AfterAddress; affects: { requestIds: string[]; grantIds: string[] } }> {
-  const next: Employee = { ...e, home };
+  // B2: a point the desk placed is no longer "far from its town".
+  const { farFromTownKm: _far, ...placed } = home;
+  const next: Employee = { ...e, home: home.geocoder === 'desk' ? placed : home };
   svc.db.put('employees', next);
   forgetSaved(svc, e.id);
   const rec = await commuteFrom(svc, next);

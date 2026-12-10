@@ -8,13 +8,14 @@ import { useAction, useCompany, useStaff } from '../lib/data.js';
 import { useCanWrite } from '../lib/roles.js';
 import { PersonName } from '../components/InboxM5.js';
 import { fmtDate, fmtNum } from '../lib/format.js';
-import { columnFromHr, guessColumn, NEEDED_COLUMNS, uploadLines } from '../lib/upload.js';
+import { columnFromHr, guessColumn, guessMapping, NEEDED_COLUMNS, uploadLines } from '../lib/upload.js';
+import { mappingProblems } from '@pareto/parking/contract';
 import { companyConfigOf, fmtRatio } from '@pareto/parking';
 
 const QUALITIES: GeocodeQuality[] = ['exact', 'street', 'locality', 'failed'];
 const QUALITY_COLOUR: Record<GeocodeQuality, string> = { exact: 'var(--accent)', street: 'var(--seq-2, #7CA3D6)', locality: 'var(--signal)', failed: '#C98A62' };
 const SEGMENTS: Segment[] = ['goodPt', 'cycling', 'noAlternative'];
-const COLUMNS: UploadColumn[] = ['id', 'firstName', 'lastName', 'email', 'language', 'site', 'department', 'costCentre', 'address', 'postcode', 'town', 'contractPct', 'grade', 'hiredOn', 'leavesOn', 'shift', 'workdays', 'start', 'end', 'onCall', 'shiftWork', 'companyCar', 'reducedMobility', 'ignore'];
+const COLUMNS: UploadColumn[] = ['id', 'firstName', 'lastName', 'email', 'language', 'site', 'department', 'costCentre', 'address', 'postcode', 'town', 'contractPct', 'grade', 'hiredOn', 'leavesOn', 'shift', 'workdays', 'start', 'end', 'onCall', 'shiftWork', 'companyCar', 'reducedMobility', 'plate', 'ignore'];
 const PAGE = 25;
 
 /** A6: the staff list, with tabs Staff / Addresses to fix / Upload (N5). A name opens the person page. */
@@ -82,6 +83,7 @@ function Quality({ l }: { l: EmployeeList }) {
         {QUALITIES.map((q) => (
           <Pair key={q} k={<><span className="dk-swatch" style={{ background: QUALITY_COLOUR[q] }} /> {t(`d.qualityLong.${q}`)}</>} v={<b>{fmtNum(l.byQuality[q], lang)}</b>} />
         ))}
+        {l.farFromTown ? <Pair k={<span className="pd-error">{t('d.b2.emp.far')}</span>} v={<b>{fmtNum(l.farFromTown, lang)}</b>} /> : null}
       </div>
       <span className="pd-k">
         {t('d.employees.chain')}
@@ -175,7 +177,10 @@ function FixRow({ f, open, readOnly, onOpen, pin, setPin, setPicked, fallback, b
       <tr>
         <td className="pd-k" style={{ whiteSpace: 'nowrap' }}>{f.employeeId}</td>
         <td>{f.address}</td>
-        <td>{f.matched ?? t('d.employees.none')}</td>
+        <td>
+          {f.matched ?? t('d.employees.none')}
+          {f.farFromTownKm ? <div className="pd-error">{t('d.b2.emp.farKm', { km: f.farFromTownKm, town: f.matched ?? '' })}</div> : null}
+        </td>
         <td>
           <span className="pd-pill" style={f.quality === 'street' ? { background: 'var(--accent-tint)', color: 'var(--accent-dark)' } : { background: 'var(--signal-tint)', color: 'var(--signal)' }}>
             {t(`d.qualityLong.${f.quality}`)}
@@ -234,7 +239,7 @@ export function Upload({ onClose }: { onClose(): void }) {
   const read = (text: string) => {
     setCsv(text);
     const h = (text.split(/\r?\n/)[0] ?? '').split(/[;,]/).map((x) => x.trim()).filter(Boolean);
-    setMapping(Object.fromEntries(h.map((x) => [x, columnFromHr(x, hrFields) ?? guessColumn(x)])));
+    setMapping(guessMapping(h, (x) => columnFromHr(x, hrFields) ?? guessColumn(x)));
     setResult(null);
   };
   const send = async (dryRun: boolean) => {
@@ -242,7 +247,10 @@ export function Upload({ onClose }: { onClose(): void }) {
     const r = await run('POST /api/employees/upload', { body: { csv, mapping, dryRun, ...(fullList ? { fullList, missingLeaveOn: leaveOn || today } : {}) } }, { refresh: !dryRun });
     if (r) setResult({ r, dryRun });
   };
-  const missing = NEEDED_COLUMNS.filter((c) => !Object.values(mapping).includes(c));
+  // A company with one site needs no site column (the API's rule since 10 Dec).
+  const missing = NEEDED_COLUMNS.filter((c) => !(c === 'site' && company?.sites.length === 1) && !Object.values(mapping).includes(c));
+  // B2 (Y16): one field per column.
+  const twice = mappingProblems(mapping);
   const lines = result ? uploadLines(csv, result.r.mapping, result.r.errors, (id) => id in names, result.r.lines) : [];
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-label={t('d.employees.upload')}>
@@ -278,7 +286,7 @@ export function Upload({ onClose }: { onClose(): void }) {
                 </span>
                 <select className="pd-select" value={mapping[h] ?? 'ignore'} onChange={(e) => setMapping({ ...mapping, [h]: e.target.value as UploadColumn })}>
                   {COLUMNS.map((c) => (
-                    <option key={c} value={c}>
+                    <option key={c} value={c} disabled={c !== 'ignore' && c !== mapping[h] && Object.entries(mapping).some(([k, v]) => k !== h && v === c)}>
                       {t(`d.col.${c}`)}
                     </option>
                   ))}
@@ -287,6 +295,11 @@ export function Upload({ onClose }: { onClose(): void }) {
             ))}
           </div>
           {missing.length ? <span className="pd-error">{t('d.employees.missing', { cols: missing.map((c) => t(`d.col.${c}`)).join(', ') })}</span> : null}
+          {twice.map((d) => (
+            <span key={d.column} className="pd-error" style={{ display: 'block' }}>
+              {t('d.b2.up.twice', { headers: d.headers.join(', '), col: t(`d.col.${d.column}`) })}
+            </span>
+          ))}
         </fieldset>
       ) : null}
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -319,7 +332,7 @@ export function Upload({ onClose }: { onClose(): void }) {
         <button type="button" className="pd-btn" disabled={busy || !csv.trim()} onClick={() => send(true)}>
           {t('d.employees.check')}
         </button>
-        <button type="button" className="pd-btn pri" disabled={busy || !csv.trim() || missing.length > 0} onClick={() => send(false)}>
+        <button type="button" className="pd-btn pri" disabled={busy || !csv.trim() || missing.length > 0 || twice.length > 0} onClick={() => send(false)}>
           {(result?.dryRun ? (result.r.diff?.leaving.length ?? 0) : 0) ? t('d.up.confirmLeave', { n: (result?.dryRun ? (result.r.diff?.leaving.length ?? 0) : 0) }) : t('d.employees.send')}
         </button>
       </div>
@@ -332,6 +345,20 @@ export function Upload({ onClose }: { onClose(): void }) {
           </span>
           <div className="pd-k">{[...(result.r.toLocate ? [t('d.b4.up.toLocate', { n: fmtNum(result.r.toLocate, lang) })] : []), ...QUALITIES.filter((q) => result.r.geocoded[q] > 0).map((q) => `${t(`d.qualityLong.${q}`)} ${result.r.geocoded[q]}`)].join(' · ')}</div>
           {result.r.diff ? <UploadDiff diff={result.r.diff} fullList={fullList} /> : null}
+          {result.r.warnings?.length ? (
+            <details open={result.r.warnings.length <= 10}>
+              <summary style={{ fontWeight: 600 }}>{t('d.b2.up.warnings', { n: new Set(result.r.warnings.map((w) => w.line)).size })}</summary>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18, maxHeight: 220, overflowY: 'auto' }} data-testid="upload-warnings">
+                {result.r.warnings.map((w, i) => (
+                  <li key={i}>
+                    <span className="pd-k">{t('d.up.line')} {w.line}: </span>
+                    {t(`d.b2.up.w.${w.kind}`, w.params)}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          {result.r.hrFieldsMapped?.length ? <span className="pd-k">{t('d.b2.up.hrMapped', { fields: result.r.hrFieldsMapped.map((k) => t(`d.onb.hr.${k}`)).join(', ') })}</span> : null}
           {result.r.errors.filter((x) => x.line <= 1).map((x, i) => (
             <span key={i} className="pd-error">
               {x.message}

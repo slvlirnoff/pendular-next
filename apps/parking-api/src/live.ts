@@ -17,10 +17,10 @@ import { fareTrip } from '@pareto/paths/fares';
 import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import type { CommuteMode, CommuteRecord, ModeFigures } from '@pareto/parking/fixtures';
-import type { Employee, LatLon, Site } from '@pareto/parking/types';
+import type { Employee, GeocodeQuality, LatLon, Site } from '@pareto/parking/types';
 import { toMin } from '@pareto/parking/dates';
 import { parkRailsOf, ptPassOf, ptWindowOf, type ParetoOptionLike } from '@pareto/parking';
-import { type CommuteSource, type Geocoder, type GeocodeResult, SourceUnavailable, km } from './sources.js';
+import { type CommuteSource, type Geocoder, type GeocodeResult, SourceUnavailable, FAR_FROM_TOWN_KM, km } from './sources.js';
 import { inBatches } from './saved.js';
 
 export type FetchFn = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }>;
@@ -234,40 +234,66 @@ export function liveCommutes(opts: LiveOptions, fallback: CommuteSource): Commut
 }
 
 /** Prism's /locate: a point for an address, or failed. */
+type Located = { places: (LatLon | null)[]; quality?: (GeocodeQuality | null)[] };
+
+/**
+ * B2 (Y16): the quality /locate gives (house number = exact) when it says, else street; and a
+ * match far from the centre of its postcode's town is flagged (`farFromTownKm`).
+ */
+function resultOf(q: { address: string }, p: LatLon, quality: GeocodeQuality | null | undefined, text: string, town: LatLon | null | undefined): GeocodeResult {
+  const qual: GeocodeQuality = q.address ? (quality === 'exact' || quality === 'street' ? quality : quality === 'locality' ? 'locality' : 'street') : 'locality';
+  const far = town && qual !== 'locality' ? km(p, town) : 0;
+  return { location: p, quality: qual, matched: text, geocoder: 'motis', ...(far > FAR_FROM_TOWN_KM ? { farFromTownKm: Math.round(far * 10) / 10 } : {}) };
+}
+
 export function liveGeocoder(opts: LiveOptions, fallback?: Geocoder): Geocoder {
   const call = client(opts);
+  const townText = (q: { postcode: string; town: string }) => `${q.postcode} ${q.town}`.trim();
   return {
     kind: 'live',
     async geocode(q) {
-      const text = [q.address, `${q.postcode} ${q.town}`.trim()].filter(Boolean).join(', ');
+      const text = [q.address, townText(q)].filter(Boolean).join(', ');
       try {
-        const r = await call<{ places: (LatLon | null)[] }>('/api/prisme/locate', { method: 'POST', body: { rows: [text] } });
+        const rows = q.address && townText(q) ? [text, townText(q)] : [text];
+        const r = await call<Located>('/api/prisme/locate', { method: 'POST', body: { rows } });
         const p = r.places[0];
-        if (p) return { location: p, quality: q.address ? 'street' : 'locality', matched: text, geocoder: 'motis' };
+        if (p) return resultOf(q, p, r.quality?.[0], text, rows.length > 1 ? r.places[1] : null);
       } catch (err) {
         if (!fallback) throw err;
       }
       return fallback ? fallback.geocode(q) : { quality: 'failed', matched: null, geocoder: 'motis' };
     },
     // An upload: 100 rows a call (as Prism's own list upload), two calls at a time; rows /locate
-    // does not place, or a call that fails, go to the fallback one by one.
+    // does not place, or a call that fails, go to the fallback one by one. The towns of the list
+    // are located once each, to flag addresses found far from their town.
     async geocodeMany(qs, tick) {
-      const texts = qs.map((q) => [q.address, `${q.postcode} ${q.town}`.trim()].filter(Boolean).join(', '));
+      const texts = qs.map((q) => [q.address, townText(q)].filter(Boolean).join(', '));
+      const towns = [...new Set(qs.filter((q) => q.address && townText(q)).map(townText))];
+      const townAt = new Map<string, LatLon | null>();
+      await inBatches(
+        Array.from({ length: Math.ceil(towns.length / LOCATE_BATCH) }, (_, i) => i * LOCATE_BATCH),
+        2,
+        async (at) => {
+          const rows = towns.slice(at, at + LOCATE_BATCH);
+          const r = await call<Located>('/api/prisme/locate', { method: 'POST', body: { rows } }).catch(() => null);
+          rows.forEach((t, k) => townAt.set(t, r?.places[k] ?? null));
+        },
+      );
       const out = new Array<GeocodeResult>(qs.length);
       const starts = Array.from({ length: Math.ceil(qs.length / LOCATE_BATCH) }, (_, i) => i * LOCATE_BATCH);
       let done = 0;
       await inBatches(starts, 2, async (at) => {
         const rows = texts.slice(at, at + LOCATE_BATCH);
-        let places: (LatLon | null)[] = [];
+        let got: Located = { places: [] };
         try {
-          places = (await call<{ places: (LatLon | null)[] }>('/api/prisme/locate', { method: 'POST', body: { rows } })).places;
+          got = await call<Located>('/api/prisme/locate', { method: 'POST', body: { rows } });
         } catch (err) {
           if (!fallback) throw err;
         }
         for (let k = 0; k < rows.length; k++) {
           const q = qs[at + k]!;
-          const p = places[k];
-          out[at + k] = p ? { location: p, quality: q.address ? 'street' : 'locality', matched: rows[k]!, geocoder: 'motis' } : fallback ? await fallback.geocode(q) : { quality: 'failed', matched: null, geocoder: 'motis' };
+          const p = got.places[k];
+          out[at + k] = p ? resultOf(q, p, got.quality?.[k], rows[k]!, townAt.get(townText(q))) : fallback ? await fallback.geocode(q) : { quality: 'failed', matched: null, geocoder: 'motis' };
         }
         done += rows.length;
         tick?.(done);
