@@ -13,6 +13,7 @@ import { capSentence, shadowWords, visibleRanks } from '../lib/tiers.js';
 import { keyText, noteText } from '../lib/words.js';
 import { assignmentParts, drawnIn, generalPurpose, notGivenOf, purposesOf } from '../lib/spaces.js';
 import { AssignmentCard } from '../components/AssignmentCard.js';
+import { RoundDates } from '../components/RoundDates.js';
 import { Campaign, RoundTabs } from './Campaign.js';
 import { TiersStep } from './Onboarding.js';
 import { policyDiff } from '@pareto/parking';
@@ -246,6 +247,7 @@ function RoundBody({ round }: { round: Round }) {
       </header>
       <RoundTabs round={round} tab="round" />
       {error ? <p className="pd-error">{error}</p> : null}
+      {daily ? null : <RoundDates round={round} />}
       {savedNote && !published ? (
         <section className="pd-card dk-note" role="status" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', borderLeft: '4px solid var(--success)' }}>
           <b>{savedNote}</b>

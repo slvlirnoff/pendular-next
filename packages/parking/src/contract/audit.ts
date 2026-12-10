@@ -210,6 +210,7 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'PUT /api/requests/:id/proofs/:proofId': ['request.proof.read', 'money'],
   'POST /api/desk/address-changes/:id/decide': ['addressChange.decide', 'decision'],
   'PUT /api/rounds/:id/policy': ['round.policy.change', 'config'],
+  'PUT /api/rounds/:id/dates': ['round.dates.change', 'config'],
   'POST /api/rounds/:id/simulate': ['round.simulate', 'change'],
   'POST /api/rounds/:id/overrides': ['round.override.add', 'decision'],
   'DELETE /api/rounds/:id/overrides/:employeeId': ['round.override.remove', 'decision'],

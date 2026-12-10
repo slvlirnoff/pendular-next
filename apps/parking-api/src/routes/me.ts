@@ -360,7 +360,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     const period = b.period ?? requestPeriod(offer, svc.today(), yearRound);
     const carParkId = b.carParkId ?? engine.offerCarParksAt(offer, e.siteId, carParks)[0]!;
     // The yearly round of the person's site (one per site and year).
-    const round = engine.yearlyRoundAt(svc.db.all('rounds'), offer.id, e.siteId, period.from, carParks);
+    const round = engine.yearlyRoundAt(svc.db.all('rounds'), offer.id, e.siteId, period.from, carParks, period.to);
     const base: ParkingRequest = { ...r, period, carParkId };
     const subject = svc.subject(e.id, base);
     const rules = engine.evaluate(offer.eligibility, subject);
@@ -375,7 +375,8 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
       return svc.db.put('requests', { ...base, status: 'refused', decision: { at: svc.now, by: 'system', outcome: 'refused', sentence } });
     }
     const inbox: ParkingRequest['inbox'] = rules.needsCheck.length || base.proofs.length ? ['proofToCheck'] : [];
-    if (!round) return svc.db.put('requests', { ...base, status: 'needsCheck', inbox: [...inbox, 'manualProcess'] });
+    // B1 (Y13): no round of the site takes this period yet: it waits, and joins the round once there is one.
+    if (!round) return svc.db.put('requests', { ...base, awaitsRound: true, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
     // U1: a reduced-mobility need asked after the close date is still ranked with the on-time requests
     // while the round is not published (need tiers are guaranteed first); other late requests,
     // joiners' included (T13), go to the end of the waitlist.

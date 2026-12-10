@@ -939,6 +939,11 @@ export interface ParkingRequest {
   /** Made after its round closed (T2): never ranked, goes to the end of the waitlist in arrival order. */
   late?: boolean;
   /**
+   * B1 (Y13): asked for a tiered offer when no round of its site took its period yet. It waits,
+   * and joins the round as soon as there is one (`pullIntoRound`); the desk does not decide it alone.
+   */
+  awaitsRound?: true;
+  /**
    * U1: made after its round closed but still ranked with the on-time requests: a reduced-mobility
    * need (need tiers are guaranteed first). Only before the round is published.
    */
@@ -1159,6 +1164,11 @@ export interface Round {
   publishedAt?: IsoDateTime;
   /** D0 (P5): announce, reminders, close, results and appeal window, with their messages. */
   campaign?: RoundCampaign;
+  /**
+   * B1 (Y13): the offer's round dates (calendar opensOn/closesOn/runsOn) this yearly round was made
+   * from. While it is not published, an edit of those dates on the offer moves the round's own.
+   */
+  offerDates?: { opensOn?: IsoDate; closesOn?: IsoDate; runsOn?: IsoDate };
 }
 
 export interface RoundOverride {

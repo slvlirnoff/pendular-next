@@ -73,7 +73,7 @@ import type {
   StoredFile,
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
-import { followingCampaign, nextYearlyPeriod, yearlyRoundName, yearlyRoundNow } from './nextRound.js';
+import { followingCampaign, nextYearlyPeriod, offerRoundDates, roundDatesProblem, roundWindow, sameRoundDates, withRoundDates, yearlyRoundName, yearlyRoundNow } from './nextRound.js';
 import type { CreateRoundBody, NextRoundView } from './dto.js';
 import type { Site } from '../types.js';
 import { anySiteOffer, isDayOffer, offerAtSite, offerCarParksAt, offerForSite, roundSite, siteOfCarPark, yearlyRoundAt } from '../sites.js';
@@ -90,7 +90,7 @@ import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem,
 import { carpoolOps } from './carpool.js';
 import { motorbikePlate, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
-import { aboard, grantCrew, runCarpool, runFirstCome, isPeriodGrant, settleAll } from '../process.js';
+import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, settleAll, yearlyRoundSpaces } from '../process.js';
 import { applyGrantAction, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
@@ -244,10 +244,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const siteRound = (o: Offer, siteId: string): Round | undefined =>
     o.process === 'tieredRound' && o.calendar.period !== 'day' && o.calendar.period !== 'month' ? yearlyRoundNow(state.rounds, o.id, siteId, company.carParks, now) : undefined;
   const yearlyParks = (siteId: string, offer: Offer) => {
-    const yearly = company.pools.filter((p) => poolPurposeOf(p) === 'yearly');
+    const yearly = company.pools.filter((p) => poolPurposeOf(p) === 'yearly' && holdsCars(p));
     return company.carParks.filter((x) => x.siteId === siteId && (!offer.carParkIds.length || offer.carParkIds.includes(x.id)) && yearly.some((p) => p.carParkId === x.id)).map((x) => x.id);
   };
-  const yearlySpaces = (parks: string[]) => company.pools.filter((p) => poolPurposeOf(p) === 'yearly' && parks.includes(p.carParkId)).reduce((a, p) => a + p.spaces, 0);
+  const yearlySpaces = (parks: string[]) => yearlyRoundSpaces(company.pools, parks);
   const yearlyOfferOf = (siteId: string, offerId?: string): { site: Site; offer: Offer } => {
     const site = company.sites.find((x) => x.id === siteId) ?? notFound(`site ${siteId}`);
     const offer = offerId ? (offerById.get(offerId) ?? notFound(`offer ${offerId}`)) : company.offers.find((o) => o.type === 'yearlyPermit' && o.active && o.siteIds.includes(site.id));
@@ -262,7 +262,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const policyId = own && company.roundPolicies.some((p) => p.id === own) ? own : undefined;
     return { siteId: site.id, offerId: offer.id, ...(policyId ? { policyId } : {}), name: yearlyRoundName(n.covers, site.name), label: n.label, covers: n.covers, opensAt: atLocal(n.opensOn, '00:00'), closesAt: atLocal(n.closesOn, '23:59'), runsAt: atLocal(n.runsOn, '06:00'), late: n.late, ...(n.after ? { after: n.after } : {}), capacity: yearlySpaces(yearlyParks(site.id, offer)) };
   };
-  const createYearly = (b: CreateRoundBody, extra: Partial<Pick<Round, 'campaign'>> = {}): Round => {
+  const createYearly = (b: CreateRoundBody, extra: Partial<Pick<Round, 'campaign' | 'offerDates'>> = {}): Round => {
     if (b?.kind !== 'yearly') bad(['Only the yearly round of a site is created here (daily rounds are made by the clock)']);
     const { site, offer } = yearlyOfferOf(b.siteId, b.offerId);
     const policyId = b.policyId ?? policyIdOf(offer, site.id);
@@ -295,10 +295,28 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       policy: clone(policy!),
       capacity: b.capacity ?? yearlySpaces(parks),
       overrides: [],
+      ...(next ? { offerDates: offerRoundDates(offer) } : {}),
       ...extra,
     };
     state.rounds.push(round);
+    pullWaiting(round);
     return round;
+  };
+  /** B1 (Y13): requests that waited for a round of their site and period join this one (as the API). */
+  const pullWaiting = (round: Round): void => {
+    for (const r of pullIntoRound(round, state.requests, company.carParks)) {
+      const i = state.requests.findIndex((x) => x.id === r.id);
+      if (i >= 0) state.requests[i] = r;
+    }
+  };
+  /** B1 (Y13): an open round made from its offer's dates follows an edit of them (as the API). */
+  const followOfferDates = (round: Round, offer: Offer): void => {
+    if (round.status !== 'open' || !round.offerDates) return;
+    const cur = offerRoundDates(offer);
+    if (sameRoundDates(round.offerDates, cur)) return;
+    const w = roundWindow(offer, round.covers.from, today());
+    const moved = withRoundDates(round, { opensAt: atLocal(w.opensOn, '00:00'), closesAt: atLocal(w.closesOn, '23:59'), runsAt: atLocal(w.runsOn, '06:00'), covers: round.covers });
+    Object.assign(round, moved, { offerDates: cur });
   };
   const draftFollowing = (published: Round): Round | undefined => {
     if (published.kind !== 'yearly') return undefined;
@@ -311,7 +329,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const next = nextRoundOf(siteId, offer.id);
     const id = newId(`round-yearly-${next.covers.from.slice(0, 4)}-${siteId}`, (x) => state.rounds.some((r) => r.id === x), 'round');
     const campaign = followingCampaign(published, { id, opensAt: next.opensAt, closesAt: next.closesAt });
-    return createYearly({ kind: 'yearly', id, siteId, offerId: offer.id, policyId, covers: next.covers, opensAt: next.opensAt, closesAt: next.closesAt, runsAt: next.runsAt }, campaign ? { campaign } : {});
+    return createYearly({ kind: 'yearly', id, siteId, offerId: offer.id, policyId, covers: next.covers, opensAt: next.opensAt, closesAt: next.closesAt, runsAt: next.runsAt }, { ...(campaign ? { campaign } : {}), offerDates: offerRoundDates(offer) });
   };
   /** Cyprien 10 Dec: every active yearly offer with its policy keeps one coming round per site (the API's ensureYearlyRounds). */
   const ensureYearly = (): void => {
@@ -322,7 +340,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (!pid || !company.roundPolicies.some((p) => p.id === pid) || !yearlyParks(siteId, offer).length) continue;
         const mine = state.rounds.filter((r) => r.kind === 'yearly' && roundSite(r, company.carParks) === siteId).sort((a, b) => a.covers.to.localeCompare(b.covers.to));
         const latest = mine[mine.length - 1];
-        if (latest && latest.status !== 'published') continue;
+        if (latest && latest.status !== 'published') {
+          if (latest.offerId === offer.id) followOfferDates(latest, offer);
+          continue;
+        }
         try {
           if (latest) draftFollowing(latest);
           else createYearly({ kind: 'yearly', siteId, offerId: offer.id, policyId: pid });
@@ -331,6 +352,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         }
       }
     }
+    if (state.requests.some((q) => q.awaitsRound)) for (const r of state.rounds) if (r.kind === 'yearly' && r.status !== 'published') pullWaiting(r);
   };
   /** Offer ids by type (no demo ids in code). */
   const idOf = (t: Offer['type']) => offerOfType(company.offers, t)?.id ?? '';
@@ -1572,6 +1594,25 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       r.policy = c.body;
       return r;
     },
+    // B1 (Y13), as the API: the desk moves a yearly round's dates before it runs; waiting requests join it.
+    'PUT /api/rounds/:id/dates': (c) => {
+      const r = roundById(c.params.id!);
+      if (r.kind !== 'yearly') bad(['Only a yearly round has dates to set; daily rounds follow their policy']);
+      if (r.status === 'published') throw new HttpError(409, 'published', 'A published round cannot change');
+      if (r.status !== 'open') throw new HttpError(409, 'ran', 'This round has run: publish it or run it again; its dates stay');
+      const b = c.body ?? {};
+      const d = { opensAt: b.opensAt ?? r.opensAt, closesAt: b.closesAt ?? r.closesAt, runsAt: b.runsAt ?? r.runsAt, covers: b.covers ?? r.covers };
+      bad([roundDatesProblem(d)]);
+      const site = roundSite(r, company.carParks);
+      const twin = state.rounds.find((x) => x.kind === 'yearly' && x.id !== r.id && roundSite(x, company.carParks) === site && x.covers.from <= d.covers.to && x.covers.to >= d.covers.from);
+      if (twin) throw new HttpError(409, 'roundExists', `${twin.id} already covers part of this period`);
+      const moved = withRoundDates(r, d);
+      const sameYear = moved.covers.from.slice(0, 4) === r.covers.from.slice(0, 4) && moved.covers.to.slice(0, 4) === r.covers.to.slice(0, 4);
+      const siteName = company.sites.find((x) => x.id === site)?.name;
+      Object.assign(r, moved, sameYear || !siteName ? {} : { name: yearlyRoundName(moved.covers, siteName) });
+      pullWaiting(r);
+      return r;
+    },
     'POST /api/rounds/:id/simulate': (c) => {
       // Without the engine (W2) a simulation only re-cuts the stored result at the new capacity.
       const r = clone(roundById(c.params.id!));
@@ -2211,8 +2252,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // As the API: the yearly round of the person's site.
       if (o.process === 'tieredRound' && !dayOffer) {
         const y = Number(today().slice(0, 4)) + 1;
-        const round = yearlyRoundAt(state.rounds, o.id, e.siteId, r.period?.from ?? yearRound?.covers.from ?? `${y}-01-01`, company.carParks);
+        const asked = r.period ?? (yearRound ? { ...yearRound.covers } : { from: `${y}-01-01`, to: `${y}-12-31` });
+        const round = yearlyRoundAt(state.rounds, o.id, e.siteId, asked.from, company.carParks, asked.to);
         if (round) r.roundId = round.id;
+        // B1 (Y13): no round takes the period yet: it waits and joins the round once there is one.
+        else Object.assign(r, { period: asked, awaitsRound: true });
       }
       // K2: the driver's carpool permit starts a crew, granted once one passenger confirms.
       if (o.type === 'carpool') return carpool.askPermit(e, r);
@@ -2375,6 +2419,19 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         state.requests.push(r);
         for (const date of over) deskOut.push({ id: nid('B'), employeeId: e.id, carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-occasional`, date, ...fields, status: 'requested', requestId: id, createdAt: now });
         state.bookings.push(...deskOut);
+      }
+      // B1 (Y14, Q8), as the API: first come occasional days are granted at once when a space is free.
+      if (!c.body.visitor && occ && occ.process !== 'tieredRound') {
+        const got: Booking[] = [];
+        for (const date of asked) {
+          const r: ParkingRequest = { id: nid('R'), employeeId: e.id, offerId: occ.id, status: 'submitted', createdAt: now, dates: [date], ...fields, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: [], history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }] };
+          state.requests.push(r);
+          const res = runFirstCome(r, procCtx());
+          state.bookings.push(...res.bookings);
+          applyResult(res);
+          got.push(...res.bookings);
+        }
+        return [...got, ...deskOut];
       }
       const vPlate = c.body.visitor && typeof c.body.plate === 'string' && plateKey(c.body.plate) ? c.body.plate.trim().toUpperCase() : undefined;
       const out: Booking[] = asked.map((date) => ({ id: nid('B'), employeeId: e.id, ...(c.body.visitor ? { visitor: c.body.visitor } : {}), ...(vPlate ? { plate: vPlate } : {}), carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-${c.body.visitor ? 'visitor' : 'occasional'}`, date, ...fields, status: 'requested', createdAt: now, decidedAt: dailyRunAt(date) }));
