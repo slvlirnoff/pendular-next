@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { HomeView, MySettings } from '@pareto/parking/contract';
+import { senderOf } from '@pareto/parking/contract';
 import type { EmailPreference, Lang, Notification } from '@pareto/parking';
 import { href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { to } from '../lib/nav.js';
@@ -10,6 +11,8 @@ function actionHref(n: Notification): string {
   const a = n.action;
   // P9: a desk message outside any request opens "Ask the desk".
   if (n.kind === 'deskMessage' && !n.requestId && !a?.requestId) return to.messages();
+  // B4: carpool news opens the crew; a driver's day off opens Book a day.
+  if (n.kind === 'carpool' && !n.requestId) return a?.kind === 'request' ? to.days('book') : to.carpool();
   if (!a) return to.requests(n.requestId);
   if (a.kind === 'request') return to.offers();
   if (a.kind === 'statement') return to.payments();
@@ -42,7 +45,7 @@ export function News({ h, today }: { h: HomeView; today: string }) {
   const card = (n: Notification) => (
     <article key={n.id} className={`pd-card me-news${n.readAt ? '' : ' on'}`} aria-label={l(n.title)}>
       <div className="pd-k">
-        {t('m.news.from')} · {when(n.at, today, lang, t)}
+        {t(senderOf(n) === 'desk' ? 'm.news.from' : 'm.news.fromPendular')} · {when(n.at, today, lang, t)}
       </div>
       <b>{l(n.title)}</b>
       <p className="me-news-body">{l(n.body)}</p>

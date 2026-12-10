@@ -451,8 +451,12 @@ export interface CarpoolCrew {
   id: CrewId;
   driverId: EmployeeId;
   siteId: SiteId;
-  /** The driver's carpool permit request, and its grant once granted. */
-  permitRequestId: RequestId;
+  /**
+   * The driver's carpool permit request, and its grant once granted. Absent on a pending crew
+   * (B4, Q1): colleagues asked a driver who has no carpool permit yet; the driver's one tap asks
+   * for it with them aboard.
+   */
+  permitRequestId?: RequestId;
   grantId?: GrantId;
   plate?: string;
   /** Passenger seats: vehicle seats - 1. */
@@ -462,6 +466,11 @@ export interface CarpoolCrew {
   createdAt: IsoDateTime;
   graceUntil?: IsoDate;
   endedOn?: IsoDate;
+  /**
+   * B4 (QW7): days the driver does not drive (their carpool space released that day). Kept in
+   * step with the driver's releases; passengers are told and come first for a day space then.
+   */
+  daysOff?: IsoDate[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1802,6 +1811,11 @@ export interface Notification {
   /** Set when an e-mail was written to the outbox (the demo sends nothing). */
   emailedAt?: IsoDateTime;
   readAt?: IsoDateTime;
+  /**
+   * B4 (Y2): who the news is signed by: the mobility desk when a desk user did or wrote something,
+   * Pendular when the tool did it alone (a crew change, a round's result). Absent: by kind (`senderOf`).
+   */
+  from?: 'desk' | 'pendular';
 }
 
 /** D0 (P5): an e-mail the tool would send; the demo keeps it in an outbox the desk can read. */
