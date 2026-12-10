@@ -19,7 +19,7 @@ import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import type { CommuteMode, CommuteRecord, ModeFigures } from '@pareto/parking/fixtures';
 import type { Employee, LatLon, Site } from '@pareto/parking/types';
 import { toMin } from '@pareto/parking/dates';
-import { ptWindowOf } from '@pareto/parking';
+import { parkRailsOf, ptPassOf, ptWindowOf, type ParetoOptionLike } from '@pareto/parking';
 import { type CommuteSource, type Geocoder, type GeocodeResult, SourceUnavailable, km } from './sources.js';
 import { inBatches } from './saved.js';
 
@@ -140,6 +140,8 @@ export function recordFromCompare(e: Employee, site: Site, cmp: CompareResult, r
     bikeClimbM: up,
     bikeClimbHomeM: rest?.bikeClimbHomeM ?? 0,
     parkRail: drive ? { station: drive.to.name, driveMin: drive.durationMin, location: { lat: drive.to.lat, lon: drive.to.lon } } : null,
+    parkRails: parkRailsOf(opts as unknown as ParetoOptionLike[]),
+    ptPass: ptPassOf(opts as unknown as ParetoOptionLike[]),
     carRoute: { coordinates: carLine.length ? thin(carLine) : (rest?.carRoute.coordinates ?? []), km: modes.car?.km ?? 0, minutes: carMin ?? 0 },
     ...(rest?.hectare !== undefined ? { hectare: rest.hectare } : {}),
     ...(rest?.ptLastLeg !== undefined && pt ? { ptLastLeg: rest.ptLastLeg } : {}),

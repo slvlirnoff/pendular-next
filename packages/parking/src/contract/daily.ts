@@ -6,6 +6,7 @@
  * the real handler in its own routes file and deletes its entries from `PENDING_ROUTES`,
  * `apps/parking-api/src/routes/stubs.ts` and `PENDING_GETS` below.
  */
+import type { CommuteMode } from '../fixtures.js';
 import type {
   Chf,
   ClockTime,
@@ -137,6 +138,22 @@ export interface LastContact {
 }
 
 /** GET /api/desk/people/:id (M2). The desk sees everything about the person. */
+/** The person page's Commute card: Prism/Paths times, Pareto's yearly comparison, PT zones, P+Rail. */
+export interface PersonCommute {
+  quality: GeocodeQuality;
+  segment: Segment | null;
+  ptMin: number | null;
+  carMin: number | null;
+  ptCarRatio: number | null;
+  firstPtArrival?: ClockTime;
+  /** Pareto's yearly comparison, one line per mode it found (car, PT, P+Rail, e-bike, bike, walk). Absent: not computed. */
+  yearly?: { mode: CommuteMode; minutes: number; yearlyChf: Chf; co2KgPerYear: number }[];
+  /** Fare zones of the PT pass: Pareto's own, else the home's hectare in Prism's layer, else the pass price. */
+  zones?: { count: number; network?: string; passChf?: Chf; from: 'pareto' | 'hectare' | 'passPrice' };
+  /** P+Rail options (station, drive, door to door, yearly cost), fastest first. */
+  parkRails?: { station: string; driveMin: number; minutes: number; yearlyChf?: Chf; zones?: number }[];
+}
+
 export interface PersonView {
   employee: Employee;
   site: { id: SiteId; name: string };
@@ -149,7 +166,7 @@ export interface PersonView {
    */
   coming?: PersonHolding[];
   waits: PersonWaiting[];
-  commute: { quality: GeocodeQuality; segment: Segment | null; ptMin: number | null; carMin: number | null; ptCarRatio: number | null; firstPtArrival?: ClockTime } | null;
+  commute: PersonCommute | null;
   vehicles: Vehicle[];
   /** This year, employee side: paid (fees) and received (subsidies, credits). */
   year: { year: number; paidChf: Chf; receivedChf: Chf; occasionalDays: number };

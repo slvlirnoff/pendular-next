@@ -76,3 +76,18 @@ export function MockBanner() {
     </div>
   );
 }
+
+/**
+ * The desk opened this person's app from their page ("Open their app", `?deskView=1`): say whose
+ * app it is and that nothing can be changed here (api.tsx refuses every write).
+ */
+export function DeskViewBanner({ name }: { name?: string }) {
+  const { deskView } = useApi();
+  const { t } = useI18n();
+  if (!deskView) return null;
+  return (
+    <div className="pd-mock-banner pd-deskview-banner" role="status" data-testid="desk-view-banner">
+      {t('c.deskView.banner', { name: name ?? '…' })}
+    </div>
+  );
+}
