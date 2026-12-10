@@ -1461,7 +1461,24 @@ export interface CompanyConfig {
   notifications?: { defaultEmail: EmailPreference; digestAt?: ClockTime; deskAnswerWorkingDays: number };
   /** F0: travel policy and fleet setup. Read it with `travelPolicyOf(config)`, which fills the tool defaults. */
   travel?: TravelPolicy;
+  /**
+   * Modules the company runs (Cyprien, 10 Dec 2026). Absent key = on. Read it with `modulesOf(config)`.
+   * Planning a work trip always stays (CO2, alternatives); these switch off what needs a fleet,
+   * an expense process or carpool matching.
+   */
+  modules?: Partial<CompanyModules>;
 }
+
+/** The optional modules a company switches on or off (`CompanyConfig.modules`). */
+export interface CompanyModules {
+  /** Pool vehicles: booking, keys, check-out and return, damage, the desk's fleet screens. */
+  fleet: boolean;
+  /** Travel expenses: claims for work trips, the travel policy's refund verdicts, the desk's claims screens. */
+  travelExpense: boolean;
+  /** Carpooling: the profile, matches, crews and the carpool permit. */
+  carpool: boolean;
+}
+export type CompanyModule = keyof CompanyModules;
 
 // ---------------------------------------------------------------------------------------------
 // Daily-task screens (D0, 9 Dec 2026): contacts, grant terms, notifications, closures, payroll,

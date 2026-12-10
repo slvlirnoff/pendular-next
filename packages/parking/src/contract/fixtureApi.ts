@@ -103,13 +103,14 @@ import { personHistory, personView, search, type PersonSource } from './person.j
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, scheduledDigests, type News } from './notify.js';
 import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
-import { appealOf, companyConfigOf, offerOfType, offersWithConfig, poolPurposeOf, quotaRuleOf } from '../config.js';
+import { appealOf, companyConfigOf, modulesOf, offerOfType, offersWithConfig, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
 import { leaverEffects } from '../engine/employment.js';
 import { closeMonth, closeProblem, freezeSeededMonths, grantsAsOf, payrollMonthOf, payrollMonthView, payrollYear, statementOf, wageLinesOf, withoutLines, type PayrollInputs } from '../engine/payroll.js';
 import { ROLE_ACCESS, type DeskArea } from './daily.js';
+import { moduleRefusal } from './modules.js';
 import { dueVersion, editInPlace, holderPriceChanges, withHolderPrice, holdersFromProblem, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
 import { priceChangeNews, welcomesDue } from './deskNews.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
@@ -3221,6 +3222,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const desk = company.deskUsers.find((d) => d.id === user);
         const access = desk ? routeAccess(desk.role, m.route.key) : null;
         if (access && !access.ok) return json(403, { error: access.code, message: access.message });
+        // Company modules, as the API: a switched-off module refuses its writes.
+        const off = moduleRefusal(m.route.key, req.body, modulesOf(companyConfigOf(company.company)), (id) => company.offers.find((o) => o.id === id)?.type);
+        if (off) return json(off.status, { error: off.code, message: off.message });
         const write = m.route.method !== 'GET';
         const before = write ? beforeWrite() : null;
         const out = await fn({ params: m.params, query: u.searchParams, body: req.body, user });

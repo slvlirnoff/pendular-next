@@ -3,6 +3,7 @@ import type { CommuteView } from '@pareto/parking/contract';
 import { DataAge, formatChf, href, Show, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
 import { scrollToId, to, useScreenPath } from '../lib/nav.js';
 import { CarpoolScreen } from './Carpool.js';
+import { useModules } from '../lib/modules.js';
 import { CommuteDay } from './DayTrip.js';
 import { barShare, commuteRows, sortRows, type CommuteRow, type Measure } from '../lib/commute.js';
 import { paretoHref } from '../lib/home.js';
@@ -20,9 +21,10 @@ import { VehiclesCard } from './CarpoolProfile.js';
 export function CommuteScreen() {
   const { t } = useI18n();
   const [, sub, arg] = useScreenPath();
+  const mods = useModules();
   useEffect(() => scrollToId(sub === 'carpool' && arg === 'profile' ? 'carpool-profile' : sub === 'home' && arg === 'vehicles' ? 'vehicles' : undefined), [sub, arg]);
   if (sub === 'day' && arg) return <CommuteDay date={arg} />;
-  const view = sub === 'carpool' || sub === 'home' ? sub : 'options';
+  const view = (sub === 'carpool' && mods.carpool) || sub === 'home' ? sub : 'options';
   return (
     <>
       <header className="me-head">
@@ -34,7 +36,7 @@ export function CommuteScreen() {
         stretch
         items={[
           { id: 'options', label: t('m.com.options'), href: to.commute() },
-          { id: 'carpool', label: t('m.com.carpool'), href: to.carpool() },
+          ...(mods.carpool ? [{ id: 'carpool', label: t('m.com.carpool'), href: to.carpool() }] : []),
           { id: 'home', label: t('m.com.home'), href: href('commute', 'home') },
         ]}
       />
