@@ -21,7 +21,6 @@
 /* Option A (10 Dec): a cell is "in use / size" over a bar of the pool's spaces by use. */
 .rp-heat td.rp-cell { min-width: 112px; vertical-align: top; }
 .rp-heat .rp-val { display: block; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rp-heat .rp-relempty { color: #b45309; font-size: 11px; }
 .rp-heat .rp-click { cursor: pointer; }
 .rp-heat .rp-click:hover { background: var(--surface-2, #f1f5f9); }
 .rp-heat .rp-click[aria-pressed='true'] { background: #eaf0fd; box-shadow: inset 0 0 0 2px #1d4ed8; }

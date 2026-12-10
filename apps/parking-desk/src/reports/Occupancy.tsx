@@ -211,7 +211,6 @@ function CarParkRow({
             <span className="rp-val">
               <b>{inUse(u)}</b>
               <span className="rp-cap">/{u.size}</span>
-              {u.releasedEmpty ? <span className="rp-relempty"> · {t('r.occ.emptyN', { n: u.releasedEmpty })}</span> : null}
             </span>
             <Bar u={u} size={u.size} />
           </td>
@@ -273,7 +272,6 @@ function Grid({
       </section>
     );
   const visitorPools = new Set(pools.filter((p) => p.category === 'visitor').map((p) => p.id));
-  const totals = days.map((d) => sumUse(shown.filter((c) => c.date === d)));
   const keys = (p: Pick) => ({
     tabIndex: 0,
     'aria-pressed': pick.date === p.date && pick.poolId === p.poolId,
@@ -338,7 +336,6 @@ function Grid({
                       <span className="rp-val">
                         <b>{used}</b>
                         <span className="rp-cap">/{u.size}</span>
-                        {u.releasedEmpty ? <span className="rp-relempty"> · {t('r.occ.emptyN', { n: u.releasedEmpty })}</span> : null}
                         {c.closed ? (
                           <sup className="rp-closed" aria-hidden="true" title={t('r.occ.closed', { n: c.closed })}>
                             −{c.closed}
@@ -351,18 +348,6 @@ function Grid({
                 })}
               </tr>
             ))}
-            <tr className="rp-total">
-              <td>{t('r.occ.all')}</td>
-              {totals.map((u, i) => (
-                <td key={days[i]} className="num rp-cell rp-click" {...keys({ date: days[i]!, poolId: null })}>
-                  <span className="rp-val">
-                    <b>{inUse(u)}</b>
-                    <span className="rp-cap">/{u.size}</span>
-                  </span>
-                  <Bar u={u} size={u.size} />
-                </td>
-              ))}
-            </tr>
           </tbody>
         </table>
       </div>
