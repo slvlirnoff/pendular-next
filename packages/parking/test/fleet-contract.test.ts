@@ -46,6 +46,7 @@ describe('fleet contract (F0)', () => {
     const landed = new Set<string>([
       'POST /api/travel/policy/preview',
       ...Object.keys(ROUTES_F5),
+      'GET /api/me/claims', 'POST /api/me/claims', 'PUT /api/me/pt-pass', 'GET /api/travel/inbox', 'GET /api/travel/claims', 'POST /api/travel/claims/:id/decide', 'POST /api/travel/claims/bulk', 'POST /api/travel/trips/:id/decide',
       // F6 trips and bookings, and the desk's view of one booking (same builder).
       ...['GET /api/places', 'POST /api/places', 'POST /api/me/places', 'POST /api/me/trips/search', 'GET /api/me/trips', 'GET /api/me/trips/:id', 'GET /api/me/trips/:id/fleet', 'POST /api/me/trips/:id/choose', 'DELETE /api/me/trips/:id', 'GET /api/me/fleet-bookings', 'GET /api/me/fleet-bookings/:id', 'POST /api/me/fleet-bookings/:id/checkout', 'POST /api/me/fleet-bookings/:id/return', 'POST /api/me/fleet-bookings/:id/damage', 'PUT /api/me/fleet-bookings/:id', 'DELETE /api/me/fleet-bookings/:id', 'GET /api/fleet/bookings/:id'],
     ]);

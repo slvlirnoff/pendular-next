@@ -30,4 +30,5 @@ export * from './travelPolicy.js';
 export * from './trips.js';
 export * from './fleetView.js';
 export * from './tripEstimate.js';
+export * from './claims.js';
 export * from './fleetDesk.js';

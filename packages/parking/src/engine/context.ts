@@ -12,6 +12,7 @@ import type {
   Employee,
   EmployeeId,
   ExclusivityGroup,
+  ExpenseClaim,
   Grant,
   HoldingField,
   IsoDateTime,
@@ -78,6 +79,8 @@ export interface ProcessContext {
   crews?: CarpoolCrew[];
   /** Car park closures (P6): applied ones take spaces off capacity and send the people hit elsewhere. */
   closures?: Closure[];
+  /** F7: travel claims; approved ones are refunded with the salary of their payroll month (`travelRefund`). */
+  claims?: ExpenseClaim[];
   subject(employeeId: EmployeeId): RuleSubject;
 }
 

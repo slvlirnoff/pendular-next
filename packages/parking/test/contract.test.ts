@@ -21,7 +21,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const zoe = fx.fleet!.blocks.find((b) => b.id === 'VB-0002')!;
   const zoeService = { vehicleId: zoe.vehicleId, from: zoe.from, to: zoe.to, reason: zoe.reason };
   const fill = path
-    .replace(':id', key.includes('/fleet/vehicles/') ? 'FV-02' : key.includes('/fleet/blocks/') ? 'VB-0002' : key.includes('/fleet/bookings/') || key.includes('fleet-bookings/') ? 'FB-00442' : key.includes('/me/trips/') ? 'BT-00442' : key.includes('/fleet/damage/') ? 'DR-0002' : key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
+    .replace(':id', key.includes('/travel/claims/') ? 'EC-00439' : key.includes('/travel/trips/') ? 'BT-01057' : key.includes('/fleet/vehicles/') ? 'FV-02' : key.includes('/fleet/blocks/') ? 'VB-0002' : key.includes('/fleet/bookings/') || key.includes('fleet-bookings/') ? 'FB-00442' : key.includes('/me/trips/') ? 'BT-00442' : key.includes('/fleet/damage/') ? 'DR-0002' : key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
     .replace(':employeeId', ines)
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq')
@@ -104,6 +104,12 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/fleet-bookings/:id/return': { odometerKm: 30084, energyPct: 60, keyReturned: true },
     'POST /api/me/fleet-bookings/:id/damage': { description: 'Scratch on the left mirror', severity: 'minor' },
     'PUT /api/me/fleet-bookings/:id': { to: '2026-12-17T17:00:00+01:00' },
+    // F7: Ines claims her train to Fribourg (8 Dec); the desk refunds Léa's stopped claim at the reference; a trip asking the desk is approved.
+    'POST /api/me/claims': { tripId: 'BT-01059', kind: 'ptTicket', claimedChf: 30, receipt: 'F-x' },
+    'PUT /api/me/pt-pass': { kind: 'none', halfFare: true },
+    'POST /api/travel/claims/:id/decide': { action: 'refundReference' },
+    'POST /api/travel/claims/bulk': { ids: ['EC-00440'], action: 'refundReference' },
+    'POST /api/travel/trips/:id/decide': { action: 'approve' },
     // F5: the fleet desk on the demo fleet (Zoe FV-02, its service block VB-0002, Ines's booking FB-00442).
     'POST /api/fleet/vehicles': { ...fleetVehicle, name: 'Second Zoe', plate: 'VD 999 001' },
     'PUT /api/fleet/vehicles/:id': { ...fleetVehicle, note: 'Charging cable in the boot' },

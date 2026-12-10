@@ -497,6 +497,9 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
   const ownAsk = pickTraveller('lausanne-hq');
   const ownTrip = tripOf(ownAsk, P('PL-morges-leman-logistique'), '2026-12-16', 'ownCar', 13 * 60, 16 * 60 + 30, { approval: 'pending', chosen: { mode: 'ownCar', optionId: 'ownCar', reason: { kind: 'other', note: 'Child pick-up after the meeting' }, at: at('2026-12-09', '08:40') } });
   ownTrip.status = 'planned';
+  // F7: trips left to claim (Claims screen prompts): Ines's train to Fribourg on Tue 8 Dec, Nina's to Geneva on Mon 7 Dec.
+  tripOf(E('E-0001'), P('PL-fribourg-clinique-lac'), '2026-12-08', 'pt', 7 * 60 + 30, 16 * 60, { purpose: 'Project meeting, Clinique du Lac' });
+  tripOf(nina, P('PL-geneve-palexpo'), '2026-12-07', 'pt', 7 * 60, 17 * 60, { purpose: 'Trade fair, Palexpo' });
 
   // 5. Blocks: the Corolla's damage (off until Mon 21 Dec) and the Zoe's service on Wed 16 Dec.
   const blocks: VehicleBlock[] = [];

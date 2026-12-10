@@ -226,6 +226,7 @@ export const DEMO_CONFIG: CompanyConfig = {
       ptSubsidy: { code: '6120', label: 'PT subsidy' },
       bikeSubsidy: { code: '6130', label: 'Bike subsidy' },
       mobilityBudget: { code: '6140', label: 'Mobility budget' },
+      travelRefund: { code: '6150', label: 'Business travel refund' },
     },
     cutOffDay: 18,
     payDay: 25,

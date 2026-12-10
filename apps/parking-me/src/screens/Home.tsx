@@ -95,6 +95,7 @@ function HomeBody({ h, co, today, pareto, homeEnd, dayIx, setDayIx, onDone }: { 
       ))}
       <Employment e={h.employee.employment} today={today} />
       <DeskWrote h={h} />
+      <ToClaim n={h.tripsToClaim ?? 0} />
       <Holding day={day} co={co} today={today} />
       <div className="me-row me-scroll" role="group" aria-label={t('m.home.otherWays')}>
         {orderChips(day.chips, held).map((c) => (
@@ -142,6 +143,19 @@ function Employment({ e, today }: { e: HomeView['employee']['employment']; today
       </section>
     );
   return null;
+}
+
+/** F7: done trips with a refund left to claim, with a way to Claims. */
+function ToClaim({ n }: { n: number }) {
+  const { t } = useI18n();
+  if (!n) return null;
+  return (
+    <a className="pd-card me-claims-note" href={href('claims')} data-testid="home-claims">
+      <span>
+        {t('m.cl.home', { n })} <b>{t('m.cl.homeOpen')}</b>
+      </span>
+    </a>
+  );
 }
 
 /** T18: what the mobility desk wrote, and the requests waiting on the person, with a way to them. */

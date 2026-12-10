@@ -267,6 +267,10 @@
           "mobilityBudget": {
             "code": "6140",
             "label": "Mobility budget"
+          },
+          "travelRefund": {
+            "code": "6150",
+            "label": "Business travel refund"
           }
         },
         "cutOffDay": 18,

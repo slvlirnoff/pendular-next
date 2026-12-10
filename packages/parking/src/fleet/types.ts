@@ -483,6 +483,12 @@ export interface ExpenseClaim {
   decision?: { by: DeskUserId; at: IsoDateTime; action: 'refundReference' | 'refundClaimed' | 'refundAmount' | 'refuse'; note?: string };
   /** The payroll month it is paid with (P7 export, wage type of `travelRefund`). */
   payrollMonth?: string;
+  /** F7: the class on the ticket, when the person said (a 1st class ticket on a 2nd class reference stops). */
+  receiptClass?: '1' | '2';
+  /** F7: what the person wrote with it ("bought on board", "the saver ticket was sold out"). */
+  note?: string;
+  /** F7: questions the desk asked about it (`ask`); the claim waits for the desk again once answered. */
+  questions?: { by: DeskUserId; at: IsoDateTime; note: string }[];
 }
 
 // ---------------------------------------------------------------------------------------------
