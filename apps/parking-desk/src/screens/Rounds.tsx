@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import type { Placement, Round, RoundOverride, RoundPolicy, SavedRule, Tier, TierResult } from '@pareto/parking';
+import type { Placement, Round, RoundOverride, RoundPolicy, SavedRule, SpacePool, Tier, TierResult } from '@pareto/parking';
 import { outcomeCounts, stillWaiting, type EligibilityCount, type PrepublishCheck, type PrepublishItem, type RoundSummary, type Simulation } from '@pareto/parking/contract';
 import { href, RowMenu, ScreenHead, Show, TableBox, useApi, useI18n, useRoute, type RowAction } from '@pareto/parking-ui';
 import type { RequestDetail as Detail } from '@pareto/parking/contract';
@@ -7,11 +7,11 @@ import { GrantTermsForm } from '../components/GrantTerms.js';
 import { TierEditor } from '../components/TierEditor.js';
 import { useAction, useCompany, poolNamer, useReadOnly, useRoWhy, useRuleEnums, useStaff } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
-import { fmtDate, fmtDateTime, fmtNum } from '../lib/format.js';
+import { fmtDate, fmtDateTime, fmtDay, fmtNum, fmtWhen } from '../lib/format.js';
 import { conditionSentence, fieldLabel, rankSentence } from '../lib/rules.js';
 import { capSentence, shadowWords, visibleRanks } from '../lib/tiers.js';
 import { keyText, noteText } from '../lib/words.js';
-import { assignmentParts, drawnIn, generalPurpose, purposesOf } from '../lib/spaces.js';
+import { assignmentParts, drawnIn, generalPurpose, notGivenOf, purposesOf } from '../lib/spaces.js';
 import { AssignmentCard } from '../components/AssignmentCard.js';
 import { Campaign, RoundTabs } from './Campaign.js';
 import './parking.css';
@@ -69,10 +69,8 @@ function RoundList() {
                     <td>
                       <RoundStatus status={r.status} />
                     </td>
-                    <td>{fmtDateTime(r.runsAt, lang)}</td>
-                    <td>
-                      {fmtDate(r.covers.from, lang, 0)} – {fmtDate(r.covers.to, lang, 0)}
-                    </td>
+                    <td>{r.kind === 'daily' ? cap(fmtWhen(r.runsAt, lang, t)) : fmtDateTime(r.runsAt, lang)}</td>
+                    <td>{r.covers.from === r.covers.to ? fmtDay(r.covers.from, lang) : `${fmtDate(r.covers.from, lang, 0)} – ${fmtDate(r.covers.to, lang, 0)}`}</td>
                     <td className="num">{fmtNum(r.capacity, lang)}</td>
                     <td className="num">{fmtNum(r.requests, lang)}</td>
                     <td className="num">{r.granted ?? '–'}</td>
@@ -245,7 +243,7 @@ function RoundBody({ round }: { round: Round }) {
       ) : null}
 
 
-      {result ? <SpacesBar result={result} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily ? Math.max(0, result.capacity - shown.capacity) : 0} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
+      {result ? <SpacesBar result={result} pools={daily ? [] : (company?.pools ?? [])} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily ? Math.max(0, result.capacity - shown.capacity) : 0} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
 
       {editing ? (
         <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -366,7 +364,7 @@ function enumNames(enums: ReturnType<typeof useRuleEnums>): Record<string, strin
 }
 
 /** "Where the N spaces go": granted per tier from the round's capacity, then what is left. */
-function SpacesBar({ result, policy, ownPoolIds, ownGranted, poolName, released }: { result: NonNullable<Round['result']>; policy: RoundPolicy; ownPoolIds: Set<string>; ownGranted: number; poolName(id: string): string; released: number }) {
+function SpacesBar({ result, pools, policy, ownPoolIds, ownGranted, poolName, released }: { result: NonNullable<Round['result']>; pools: SpacePool[]; policy: RoundPolicy; ownPoolIds: Set<string>; ownGranted: number; poolName(id: string): string; released: number }) {
   const { t, l, lang } = useI18n();
   const parts = result.tiers
     .map((tr) => {
@@ -377,12 +375,14 @@ function SpacesBar({ result, policy, ownPoolIds, ownGranted, poolName, released 
     .filter((p) => p.n > 0);
   const used = parts.reduce((a, p) => a + p.n, 0);
   const left = Math.max(0, result.capacity - used);
+  const notGiven = notGivenOf(left, result.tiers.flatMap((tr) => tr.placements), pools);
   return (
     <section className="pd-card" aria-label={t('d.rounds.whereGo', { n: result.capacity })}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <b>{t('d.b4.rounds.bar', { n: fmtNum(result.capacity, lang) })}</b>
         <span className="pd-k">
-          {left ? `${t('d.rounds.left')} ${left} · ` : ''}
+          {notGiven.kept.map((k) => `${t(`d.rounds.keptFree.${k.feature}`, { n: k.n })} · `).join('')}
+          {notGiven.other ? `${t('d.rounds.notGiven', { n: notGiven.other })} · ` : ''}
           {released ? `${t('d.rounds.releasedNote', { pool: fmtNum(result.capacity - released, lang), n: released })} · ` : ''}
           {t('d.rounds.waitNote', { n: stillWaiting(result.waitlist) })}
           {result.late?.length ? ` · ${t('d.rounds.lateNote', { n: result.late.length })}` : ''}
@@ -773,9 +773,9 @@ function DailyInfo({ round, shown }: { round: Round; shown: Round }) {
   const released = shown.result ? Math.max(0, shown.result.capacity - shown.capacity) : null;
   return (
     <section className="pd-card dk-note" aria-label={t('d.rounds.dailyTitle')}>
-      <b>{t('d.rounds.dailyCovers', { day: fmtDate(round.covers.from, lang, 0) })}</b>
+      <b>{t('d.rounds.dailyCovers', { day: fmtDay(round.covers.from, lang) })}</b>
       <div className="pd-k">
-        {round.status === 'published' ? t('d.rounds.dailyRan', { at: fmtDateTime(round.runsAt, lang) }) : t('d.rounds.dailyRuns', { at: fmtDateTime(round.runsAt, lang) })}
+        {round.status === 'published' ? t('d.rounds.dailyRan', { at: fmtWhen(round.runsAt, lang, t) }) : t('d.rounds.dailyRuns', { at: fmtWhen(round.runsAt, lang, t) })}
       </div>
       <div className="pd-k">
         {released === null ? t('d.rounds.dailySpacesBefore', { pool: shown.capacity }) : t('d.rounds.dailySpaces', { pool: shown.capacity, n: released, total: shown.capacity + released })}
@@ -783,6 +783,9 @@ function DailyInfo({ round, shown }: { round: Round; shown: Round }) {
     </section>
   );
 }
+
+/** First letter up: "today at 15:00" opening a table cell. */
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 const KIND_ORDER: PrepublishItem['kind'][] = ['openAppeal', 'carpoolPending', 'proofToCheck', 'lateRequest'];
 
