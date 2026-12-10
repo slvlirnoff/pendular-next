@@ -3,7 +3,7 @@ import type { FinanceView, WhatIfBody, WhatIfResult } from '@pareto/parking/cont
 import { formatChf, Money, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
 import { useAccess } from '../lib/roles.js';
 import { LOCALE, useRt } from './i18n.js';
-import { useNames } from '../lib/data.js';
+import { useCompany, useNames } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
 import { short, spacesToPct, whatIfLines, whatIfPeople, type WhatIfLine } from './model.js';
 import { CardHead, Field, FileButton, FinanceTabs, Swatch, useTip } from './parts.js';
@@ -326,6 +326,8 @@ function WhatIf() {
   const { t, lang } = useRt();
   const { client } = useApi();
   const names = useNames();
+  const company = useCompany();
+  const carParkName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
   const [spaces, setSpaces] = useState('');
   const [price, setPrice] = useState('');
   const [ptPct, setPtPct] = useState('');
@@ -421,8 +423,16 @@ function WhatIf() {
               <Stat key={l.key} label={t(`d.wi.${l.key}`)} value={<span style={{ color: l.tone === 'bad' ? 'var(--signal)' : l.tone === 'good' ? 'var(--accent)' : undefined }}>{show(l)}</span>} sub={sub(l)} />
             ))}
           </div>
-          <h3 style={{ margin: '14px 0 6px', fontSize: 14 }}>{t('d.wi.who', { n: people.length })}</h3>
-          {people.length === 0 ? (
+          <h3 style={{ margin: '14px 0 6px', fontSize: 14 }}>{t('d.wi.who', { n: people.length + (res.priceHolders ?? []).reduce((a, x) => a + x.holders, 0) })}</h3>
+          {/* B8 (Y9, F-02): a new price hits every holder, per car park. */}
+          {res.priceHolders?.length ? (
+            <ul style={{ margin: '0 0 8px', paddingLeft: 18 }} data-testid="whatif-price-holders">
+              {res.priceHolders.map((x) => (
+                <li key={x.carParkId}>{t(x.monthlyChangeChf >= 0 ? 'd.b8.wi.payMore' : 'd.b8.wi.payLess', { carPark: carParkName(x.carParkId), n: x.holders, chf: formatChf(Math.abs(x.monthlyChangeChf), lang) })}</li>
+              ))}
+            </ul>
+          ) : null}
+          {people.length === 0 && res.priceHolders?.length ? null : people.length === 0 ? (
             <p className="pd-k">{res.permitsLost || res.permitsGained ? t('d.wi.noList') : t('d.wi.nobody')}</p>
           ) : (
             <div className="rp-scroll" style={{ maxHeight: 260 }}>

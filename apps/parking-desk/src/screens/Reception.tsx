@@ -361,7 +361,7 @@ function TodayList({ carParkId, q }: { carParkId: string; q: string }) {
                         <td>
                           {t(`d.p8.why.${r.why}`)}
                           {r.addedBy ? <span className="pd-k"> · {t('d.b4.access.by', { name: deskName(r.addedBy) })}</span> : null}
-                          {r.why === 'visitor' && r.from && r.to ? <span className="pd-k"> · {t('d.p8.hours', { from: r.from, to: r.to })}</span> : null}
+                          {r.why === 'visitor' && r.from && r.to ? <span className="pd-k"> · {t('d.p8.hours', { from: r.from, to: r.to })}</span> : r.why === 'visitor' && r.from ? <span className="pd-k"> · {t('d.b8.arrives', { time: r.from })}</span> : null}
                         </td>
                         <td className="pd-col-actions">{r.accessId ? <RemoveAccess id={r.accessId} /> : null}</td>
                       </tr>
@@ -463,7 +463,7 @@ function AddAccess({ carParkId }: { carParkId: string }) {
     >
       <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {t('d.p8.plate')}
-        <input className="dk-input" required value={plate} placeholder="VD 123 456" onChange={(e) => setPlate(e.target.value)} />
+        <input className="dk-input" required value={plate} placeholder="VD 000 000" onChange={(e) => setPlate(e.target.value)} />
       </label>
       <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {t('d.b4.access.name')}

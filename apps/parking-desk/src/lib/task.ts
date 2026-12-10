@@ -6,7 +6,7 @@
 import { appealOf, type DeskAction, type InboxReason, type Lang, type Offer, type TextRef } from '@pareto/parking';
 import { ACTIONS_NEEDING_REASON, DECIDED, sharedActions, upholdOutcomeOf, upholdSentence, type AskedSummary, type DeskTask, type InboxItem, type RequestDetail } from '@pareto/parking/contract';
 import type { T } from '@pareto/parking-ui';
-import { fmtDate } from './format.js';
+import { fmtDate, fmtPeriod } from './format.js';
 
 /** A key from the API in the page's language; its English fallback when the desk has no words for it. */
 export function tr(t: T, ref: TextRef | undefined): string {
@@ -34,8 +34,8 @@ export function bulkActions(items: Pick<InboxItem, 'expectedActions'>[]): DeskAc
 
 /** "Yearly permit · 1 Jan – 31 Dec 2027 · Lausanne HQ garage · CHF 1,200" in the page's words. */
 export function askedLine(a: AskedSummary, t: T, lang: Lang, carParkName: (id: string) => string, chf: (n: number) => string): string {
-  const parts: string[] = [t(`d.offerType.${a.offerType}`)];
-  if (a.period) parts.push(`${fmtDate(a.period.from, lang, 0)} – ${fmtDate(a.period.to, lang, 0)}`);
+  const parts: string[] = [a.temporary ? t('d.b8.offerType.temporary') : t(`d.offerType.${a.offerType}`)];
+  if (a.period) parts.push(fmtPeriod(a.period.from, a.period.to, lang));
   if (a.dates?.length) parts.push(a.dates.map((d) => fmtDate(d, lang)).join(', ') + (a.part && a.part !== 'full' ? ` (${t(`d.part.${a.part}`)})` : ''));
   if (a.carParkId) parts.push(carParkName(a.carParkId));
   if (a.amountChf !== undefined) parts.push(chf(a.amountChf));

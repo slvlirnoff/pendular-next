@@ -18,6 +18,19 @@ export function fmtDate(d: string | undefined, lang: Lang, year?: number): strin
   return x.toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'short', ...(x.getFullYear() !== ref ? { year: 'numeric' } : {}) });
 }
 
+/**
+ * B8 (Y9, D-01): a period always says its year, once at the end when both days share it:
+ * "1 Jan – 31 Dec 2026", "15 Dec 2026 – 14 Jan 2027". A request or appeal line never leaves the year out.
+ */
+export function fmtPeriod(from: string, to: string, lang: Lang): string {
+  const a = new Date(`${from.slice(0, 10)}T12:00:00`);
+  const b = new Date(`${to.slice(0, 10)}T12:00:00`);
+  const same = a.getFullYear() === b.getFullYear();
+  const left = a.toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'short', ...(same ? {} : { year: 'numeric' }) });
+  const right = b.toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${left} – ${right}`;
+}
+
 /** "9 Dec, 15:00" from an ISO date-time with offset, at the site's time (the year when not the demo's). */
 export const fmtDateTime = (iso: string, lang: Lang): string => {
   const x = new Date(iso);

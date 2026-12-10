@@ -1391,6 +1391,8 @@ export interface Booking {
   visitor?: string;
   /** The car's plate: a visitor's car (Cyprien 10 Dec), or another car than the employee's own. */
   plate?: string;
+  /** B8 (Y12): a visitor's expected arrival, "HH:MM" (on the gate list and the reception list). */
+  arrival?: string;
   carParkId: CarParkId;
   poolId?: PoolId;
   date: IsoDate;

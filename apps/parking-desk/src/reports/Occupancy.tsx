@@ -123,6 +123,7 @@ function OccupancyView({ today, carParks, pools, slots, first, gate }: { today: 
         {(v) => (
           <Grid
             cells={v.cells}
+            asks={v.asks ?? []}
             pools={pools.filter((p) => p.carParkId === carParkId)}
             carParkName={cp?.name ?? carParkId}
             slot={slot}
@@ -252,6 +253,7 @@ function Bar({ u, size }: { u: ReturnType<typeof useOf>; size: number }) {
  */
 function Grid({
   cells,
+  asks,
   pools,
   carParkName,
   slot,
@@ -261,6 +263,7 @@ function Grid({
   fmtDay,
 }: {
   cells: OccupancyCell[];
+  asks: { date: string; n: number }[];
   pools: Pools;
   carParkName: string;
   slot: SlotType | null;
@@ -358,6 +361,20 @@ function Grid({
                 })}
               </tr>
             ))}
+            {/* B8 (D-08): open day asks, so an empty day is not read as unwanted before its round. */}
+            {asks.some((a) => days.includes(a.date)) ? (
+              <tr>
+                <td className="rp-pool">{t('d.b8.occ.asks')}</td>
+                {days.map((d) => {
+                  const n = asks.find((a) => a.date === d)?.n ?? 0;
+                  return (
+                    <td key={d} className="num" title={n ? t('d.b8.occ.asksWait', { n }) : undefined} aria-label={n ? t('d.b8.occ.asksWait', { n }) : undefined}>
+                      {n ? <b>{n}</b> : <span className="pd-k">–</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ) : null}
           </tbody>
         </table>
       </div>

@@ -403,8 +403,11 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
         continue;
       }
       // T6 (Q6): leftovers stay bookable until the policy's leftovers time or the slot's start, whichever is later.
-      const slotStart = slotFor(ctx.config, fields).from;
-      const until = slotStart > times.leftoversUntil ? slotStart : times.leftoversUntil;
+      // B8 (B1 review): a first-come offer has no leftovers: a day stays bookable while a space is
+      // free, until the slot ends.
+      const slot = slotFor(ctx.config, fields);
+      const slotStart = slot.from;
+      const until = offer.process !== 'tieredRound' ? (slot.to > slot.from ? slot.to : '23:59') : slotStart > times.leftoversUntil ? slotStart : times.leftoversUntil;
       if (Date.parse(localAt(d, until, ctx.config)) < nowMs) {
         reasons.push(each((l) => LEFTOVERS_CLOSED[l](inWords(d, l, ctx))));
         continue;
@@ -506,7 +509,8 @@ export function runDeskReview(request: ParkingRequest, ctx: ProcessContext): Pro
   if (subject.employee.home.quality === 'failed') reasons.push('addressFailed');
   if (request.appeal) reasons.push('appeal');
   const due = deskDue(ctx);
-  const sentence = each((l) => REVIEW[l](due));
+  // B8 (B6 review): the date in words ("Mon 14 December"), never ISO.
+  const sentence = each((l) => REVIEW[l](inWords(due, l, ctx)));
   const next = decide(request, ctx.now, 'needsCheck', sentence, { inbox: [...new Set([...request.inbox, ...reasons])], dueOn: request.dueOn ?? due });
   if (!ev.pass) next.history.push({ at: ctx.now, by: 'system', kind: 'note', text: ev.failing.map((f) => f.en ?? f.fr).join('; ') || 'needs a check', ...(ev.failing.length ? { sentence: each((l) => ev.failing.map((f) => f[l] ?? f.fr).join('; ')) } : {}) });
   return { request: next, grants: [], bookings: [] };

@@ -540,6 +540,12 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                   {t('d.ver.back')}
                 </button>
               </div>
+              {/* B8 (Y9, D-10): a disabled save says what is missing. */}
+              {!busy && (!asking || asking < formatToday()) ? (
+                <span className="pd-error" role="status">{t('d.b8.ver.needFrom')}</span>
+              ) : !busy && holders && priceChanged && permit && (!holdersFrom || holdersFrom < asking!) ? (
+                <span className="pd-error" role="status">{t('d.b8.ver.needHoldersFrom', { date: fmtDate(asking!, lang) })}</span>
+              ) : null}
             </section>
           ) : null}
           {/* N4a: Save stays in view (it sat 2.5 screens down). */}

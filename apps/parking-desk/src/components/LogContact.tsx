@@ -14,7 +14,7 @@ import type { ContactBody, OnBehalfCheck, ProofInput } from '@pareto/parking/con
 import type { ContactChannel, Employee, IsoDate, Offer, SpaceFeature, TextRef } from '@pareto/parking/types';
 import { MAX_PROOF_BYTES, PROOF_ACCEPT, PROOF_MIMES, type ProofMime } from '@pareto/parking/proofs';
 import { addDays } from '@pareto/parking/dates';
-import { href, useApi, useI18n, useRoute, DateField, DateTimeField } from '@pareto/parking-ui';
+import { href, useApi, useI18n, useRoute, DateField, DateTimeField, TimeField } from '@pareto/parking-ui';
 import { useAction, useCompany, useIsHr, useReadOnly, useStaff } from '../lib/data.js';
 import { DirectGrant } from './DirectGrant.js';
 import { fmtDate } from '../lib/format.js';
@@ -170,6 +170,7 @@ export function LogContact({
   const [feature, setFeature] = useState<SpaceFeature | ''>('');
   const [visitor, setVisitor] = useState('');
   const [plate, setPlate] = useState('');
+  const [arrival, setArrival] = useState('');
   const carParks = company?.carParks ?? [];
   const parksFor = turn === 'request' ? (offer?.carParkIds ?? []) : carParks.filter((c) => !emp || c.siteId === emp.siteId).map((c) => c.id);
   const park = parksFor.includes(carParkId) ? carParkId : (parksFor.find((id) => carParks.find((c) => c.id === id)?.siteId === emp?.siteId) ?? parksFor[0] ?? '');
@@ -309,6 +310,7 @@ export function LogContact({
               ? {
                   visitor: visitor.trim(),
                   ...(plate.trim() ? { plate: plate.trim() } : {}),
+                  ...(arrival ? { arrival } : {}),
                 }
               : {}),
           },
@@ -538,7 +540,13 @@ export function LogContact({
                 {turn === 'visitor' ? (
                   <label className="dk-field">
                     <span className="pd-k">{t('d.b4.visitorPlate')}</span>
-                    <input className="dk-input" value={plate} placeholder="VD 123 456" onChange={(e) => setPlate(e.target.value)} maxLength={20} style={{ width: 140 }} />
+                    <input className="dk-input" value={plate} placeholder="VD 000 000" onChange={(e) => setPlate(e.target.value)} maxLength={20} style={{ width: 140 }} />
+                  </label>
+                ) : null}
+                {turn === 'visitor' ? (
+                  <label className="dk-field">
+                    <span className="pd-k">{t('d.b8.arrival')}</span>
+                    <TimeField className="dk-input" value={arrival} onChange={(e) => setArrival(e.target.value)} style={{ width: 90 }} />
                   </label>
                 ) : null}
               </div>

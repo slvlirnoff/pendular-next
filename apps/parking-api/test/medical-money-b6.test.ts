@@ -89,7 +89,7 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
       const call = await open();
       const gs = (await call<MyGrant[]>('GET', '/api/me/grants', ANNE)).body;
       const next = gs.find((x) => x.offerId === 'pt-subsidy' && x.from === '2027-01-01')!;
-      expect(next.pay).toMatchObject({ per: 'year', rateChf: 365, monthlyChf: 30.4, heldChf: 364.8, prorated: false, firstPay: { month: '2027-01', payOn: '2027-01-25' } });
+      expect(next.pay).toMatchObject({ per: 'year', rateChf: 365, monthlyChf: 30.4, heldChf: 365, prorated: false, firstPay: { month: '2027-01', payOn: '2027-01-25' } });
       expect(next.gapBefore).toBeUndefined();
       const lea = (await call<MyOffer[]>('GET', '/api/me/offers', 'E-0002')).body.find((m) => m.offer.type === 'ptSubsidy');
       expect(lea?.yearlyChf).toBeGreaterThan(0);

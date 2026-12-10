@@ -11,6 +11,7 @@
  *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | lateRequest
  */
 import type { Booking, CarpoolCrew, DeskAction, Grant, HomeAddress, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
+import { isTemporaryOffer } from '../engine/temporary.js';
 import { INBOX_GROUPS } from '../types.js';
 import { appealOf } from '../config.js';
 import type { AskedSummary, RequestRound } from './dto.js';
@@ -139,12 +140,13 @@ export function askedOf(r: ParkingRequest, offer: Offer, nameOf: (id: string) =>
   const amount = amountChf ?? proofAmount;
   return {
     offerType: offer.type,
+    ...(isTemporaryOffer(offer) ? { temporary: true } : {}),
     ...(r.period ? { period: r.period } : {}),
     ...(r.dates?.length ? { dates: r.dates } : {}),
     ...(r.part ? { part: r.part } : {}),
     ...(r.slotId ? { slotId: r.slotId } : {}),
     ...(r.carParkId ? { carParkId: r.carParkId } : offer.carParkIds.length === 1 ? { carParkId: offer.carParkIds[0]! } : {}),
-    ...(amount !== undefined ? { amountChf: amount } : {}),
+    ...(amount !== undefined && !(isTemporaryOffer(offer) && amount === 0) ? { amountChf: amount } : {}),
     // K4: a crew request lists its crew's passengers.
     ...(r.crewId && crew
       ? { partners: crew.passengers.filter((p) => p.state === 'invited' || p.state === 'confirmed' || p.state === 'declined').map((p) => ({ employeeId: p.employeeId, name: nameOf(p.employeeId), confirmed: p.state === 'confirmed', declined: p.state === 'declined' })) }

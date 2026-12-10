@@ -295,6 +295,12 @@ function visitorPlate(v: unknown): string | undefined {
   return v.trim().toUpperCase();
 }
 
+/** B8 (Y12): a visitor's arrival time, optional: "HH:MM", 24 h. */
+function visitorArrival(v: unknown): string | undefined {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (typeof v !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.trim())) return badRequest('The arrival time is HH:MM, e.g. 09:30');
+  return v.trim();
+}
 
 export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, act?: Acting): ParkingRequest {
   const offer = svc.offer(b.offerId);
@@ -485,10 +491,10 @@ function deskDecides(failing: Localized[]): Localized {
   return L(`Made by the desk, the desk decides it. Not met: ${list('en')}.`, `Faite par le guichet, le guichet la décide. Non rempli : ${list('fr')}.`, `Vom Schalter erfasst, der Schalter entscheidet. Nicht erfüllt: ${list('de')}.`, `Fatta dallo sportello, decide lo sportello. Non soddisfatto: ${list('it')}.`);
 }
 
-function visitorRequest(svc: Service, e: Employee, offer: Offer, b: { carParkId: string; dates: IsoDate[]; slot: SlotPick; visitor: string; plate?: string }, act?: Acting): { request: ParkingRequest; bookings: Booking[] } {
+function visitorRequest(svc: Service, e: Employee, offer: Offer, b: { carParkId: string; dates: IsoDate[]; slot: SlotPick; visitor: string; plate?: string; arrival?: string }, act?: Acting): { request: ParkingRequest; bookings: Booking[] } {
   const r = newRequest(svc, e, offer, { offerId: offer.id, dates: b.dates, ...b.slot, carParkId: b.carParkId }, act);
   const res = engine.runFirstCome(r, svc.ctx([r]));
-  const bookings = res.bookings.map((x) => ({ ...x, visitor: b.visitor, ...(b.plate ? { plate: b.plate } : {}) }));
+  const bookings = res.bookings.map((x) => ({ ...x, visitor: b.visitor, ...(b.plate ? { plate: b.plate } : {}), ...(b.arrival ? { arrival: b.arrival } : {}) }));
   const request = svc.apply({ ...res, bookings });
   return { request, bookings: bookings.map((x) => svc.db.get('bookings', x.id)!) };
 }
@@ -562,7 +568,8 @@ export function bookFor(svc: Service, e: Employee, body: BookBody, act?: Acting)
     if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Visitor spaces are not offered at ${body.carParkId}`);
     // Cyprien 10 Dec: a visitor booking carries the car's plate (on the gate list and the plate lookup).
     const plate = visitorPlate(body.plate);
-    return visitorRequest(svc, e, offer, { carParkId: body.carParkId, dates, slot: pickSlot(svc, e, offer, body.carParkId, body), visitor, ...(plate ? { plate } : {}) }, act).bookings;
+    const arrival = visitorArrival(body.arrival);
+    return visitorRequest(svc, e, offer, { carParkId: body.carParkId, dates, slot: pickSlot(svc, e, offer, body.carParkId, body), visitor, ...(plate ? { plate } : {}), ...(arrival ? { arrival } : {}) }, act).bookings;
   }
   const offer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active) ?? notFound('occasional offer');
   if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Occasional days are not offered at ${body.carParkId}`);
@@ -824,7 +831,9 @@ export const meRoutes: Handlers = {
     // B1 (Y14): today stays bookable first come (a first come offer, or a round's leftovers) until the leftovers time or the day's start.
     const times = svc.dailyTimes(carParkId);
     const dayStart = fullSlot(svc.config).from;
-    const todayOpen = !!occasional && (moto ? true : ms(svc.now) <= ms(at(today, times.leftoversUntil > dayStart ? times.leftoversUntil : dayStart)));
+    // B8 (B1 review): a first-come offer has no leftovers time: today stays open until the day's end.
+    const dayEnd = fullSlot(svc.config).to;
+    const todayOpen = !!occasional && (moto ? true : ms(svc.now) <= ms(at(today, occasional.process !== 'tieredRound' ? dayEnd : times.leftoversUntil > dayStart ? times.leftoversUntil : dayStart)));
     const todayRan = !moto && svc.db.get('rounds', svc.dailyRoundId(today, carParkId))?.status === 'published';
     // B3 (QW2): a car park of another site than the permit's: a day there releases one's own space.
     const siteOf = (cp?: string) => (cp ? svc.db.get('carParks', cp)?.siteId : undefined);

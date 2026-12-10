@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { CompanySetup, MyOffer, ProofInput } from '@pareto/parking/contract';
 import type { Grant, RuleCheck } from '@pareto/parking';
 import { routeOf, type DocumentKind } from '@pareto/parking';
-import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { formatChf, Show, useApi, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
 import { useModules } from '../lib/modules.js';
 import { usePanes } from '../lib/layout.js';
 import { to, useScreenPath } from '../lib/nav.js';
@@ -26,11 +26,11 @@ export function Offers() {
   const clock = useRoute('GET /api/demo/clock', {});
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '2026-12-09';
   const { user } = useApi();
-  const [sent, setSent] = useState<{ id: string; user: string; text: string } | null>(null);
+  const [sent, setSent] = useState<{ id: string; user: string; text: string; title?: string } | null>(null);
   // The confirmation belongs to one visit of one offer by one person.
   useEffect(() => setSent(null), [id, user]);
   const panes = usePanes();
-  if (sent && sent.id === id && sent.user === user && !panes) return <Sent text={sent.text} />;
+  if (sent && sent.id === id && sent.user === user && !panes) return <Sent text={sent.text} {...(sent.title ? { title: sent.title } : {})} />;
   // A computer: the offers on the left, the one picked on the right (its address is the same).
   if (panes)
     return (
@@ -46,9 +46,9 @@ export function Offers() {
                   </div>
                   <div className="me-pane stick">
                     {sent && sent.id === id && sent.user === user ? (
-                      <Sent text={sent.text} />
+                      <Sent text={sent.text} {...(sent.title ? { title: sent.title } : {})} />
                     ) : sel ? (
-                      <OfferDetail key={sel.offer.id} m={sel} co={co} today={today} onSent={(text) => setSent({ id: sel.offer.id, user, text })} inPane />
+                      <OfferDetail key={sel.offer.id} m={sel} co={co} today={today} onSent={(text, title) => setSent({ id: sel.offer.id, user, text, ...(title ? { title } : {}) })} inPane />
                     ) : (
                       <p className="pd-card me-pane-empty">{t('m.dk.pickOffer')}</p>
                     )}
@@ -66,7 +66,7 @@ export function Offers() {
         <Show res={company}>
           {(co) => {
             const sel = id ? offers.find((o) => o.offer.id === id) : undefined;
-            return sel ? <OfferDetail m={sel} co={co} today={today} onSent={(text) => setSent({ id: sel.offer.id, user, text })} /> : <OfferList offers={offers} today={today} />;
+            return sel ? <OfferDetail m={sel} co={co} today={today} onSent={(text, title) => setSent({ id: sel.offer.id, user, text, ...(title ? { title } : {}) })} /> : <OfferList offers={offers} today={today} />;
           }}
         </Show>
       )}
@@ -130,7 +130,7 @@ function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: stri
   );
 }
 
-function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: CompanySetup; today: string; onSent(text: string): void; inPane?: boolean }) {
+function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: CompanySetup; today: string; onSent(text: string, title?: string): void; inPane?: boolean }) {
   const { t, l, lang } = useI18n();
   const price = usePrice();
   const [asking, setAsking] = useState(false);
@@ -268,7 +268,7 @@ function HeldActions({ m }: { m: MyOffer }) {
 }
 
 
-function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; today: string; onSent(text: string): void }) {
+function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; today: string; onSent(text: string, title?: string): void }) {
   const { t, l, lang } = useI18n();
   const o = m.offer;
   const [f, setF] = useState<RequestForm>(() => emptyForm(o, today));
@@ -294,9 +294,17 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
     setTried(true);
     if (miss.length) return;
     if (o.type === 'visitor') {
-      // B4 adds `plate` to the booking body; until then the API ignores it.
       const plate: object = f.visitorPlate.trim() ? { plate: f.visitorPlate.trim().toUpperCase() } : {};
-      void run((c) => c.call('POST /api/me/bookings', { body: { carParkId: f.carParkId, dates: [f.date], part: 'full', visitor: f.visitor.trim(), ...plate } }), () => onSent(t('m.form.sentVisitor', { name: f.visitor.trim(), day: fmtDay(f.date, lang) })));
+      const arrival: object = f.visitorArrival ? { arrival: f.visitorArrival } : {};
+      // B8 (Y9, E-07): a visitor space granted at once reads "Booked", not "Request sent".
+      let booked = false;
+      void run(
+        async (c) => {
+          const out = await c.call('POST /api/me/bookings', { body: { carParkId: f.carParkId, dates: [f.date], part: 'full', visitor: f.visitor.trim(), ...plate, ...arrival } });
+          booked = out.length > 0 && out.every((b) => b.status === 'granted');
+        },
+        () => (booked ? onSent(t('m.b8.visitorBooked', { name: f.visitor.trim(), day: fmtDay(f.date, lang) }), t('m.b8.booked')) : onSent(t('m.form.sentVisitor', { name: f.visitor.trim(), day: fmtDay(f.date, lang) }))),
+      );
       return;
     }
     void run(async (c) => {
@@ -350,11 +358,15 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           </label>
           <label>
             <span>{t('m.form.visitorPlate')}</span>
-            <input value={f.visitorPlate} placeholder="VD 123 456" onChange={(e) => set({ visitorPlate: e.target.value })} autoComplete="off" />
+            <input value={f.visitorPlate} placeholder="VD 000 000" onChange={(e) => set({ visitorPlate: e.target.value })} autoComplete="off" />
           </label>
           <label>
             <span>{t('m.form.date')}</span>
             <DateField required value={f.date} min={today} onChange={(e) => set({ date: e.target.value })} />
+          </label>
+          <label>
+            <span>{t('m.b8.visitorArrival')}</span>
+            <TimeField value={f.visitorArrival} onChange={(e) => set({ visitorArrival: e.target.value })} />
           </label>
         </>
       ) : null}
@@ -471,11 +483,11 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
   );
 }
 
-function Sent({ text }: { text: string }) {
+function Sent({ text, title }: { text: string; title?: string }) {
   const { t } = useI18n();
   return (
     <section className="pd-card me-stack me-done" role="status">
-      <b>{t('m.form.sent')}</b>
+      <b>{title ?? t('m.form.sent')}</b>
       <span>{text}</span>
       <a href={to.requests()}>{t('m.form.seeRequests')}</a>
       <a href={to.offers()}>{t('m.ben.ask')}</a>

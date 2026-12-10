@@ -418,12 +418,15 @@ function rowHit(row: ReceptionGateRow, e: Employee | undefined): Found {
 }
 
 /** What reception may know of a person today: on the list, released today (Q3), or no right. */
-function personHit(e: Employee, rows: ReceptionGateRow[], x: LookupExtras): Found {
+function personHit(e: Employee, rows: ReceptionGateRow[], x: LookupExtras, typed?: string): Found {
   const row = rows.find((r) => r.employeeId === e.id && !r.visitor);
   if (row) return rowHit(row, e);
   const base = { employeeId: e.id, name: `${e.firstName} ${e.lastName}`, department: e.department, ...(e.internalPhone ? { internalPhone: e.internalPhone } : {}) };
   const rel = x.releases?.find((r) => r.employeeId === e.id);
-  const plate = rel?.plate ?? platesOf(e)[0];
+  // B8 (B3 review): found by one of their plates (a temporary car too), that plate shows, not the usual one.
+  const key = typed ? plateKey(typed) : '';
+  const own = key ? platesOf(e).find((p) => plateKey(p) === key) : undefined;
+  const plate = own ?? rel?.plate ?? platesOf(e)[0];
   if (rel) {
     const free = rel.rebooked ? x.freeDaySpaces?.(rel.carParkId) : undefined;
     return { ...base, why: 'releasedToday', allowedToday: false, carParkId: rel.carParkId, ...(rel.space ? { space: rel.space } : {}), ...(plate ? { plate } : {}), released: { id: rel.id, rebooked: rel.rebooked }, ...(free !== undefined ? { freeDaySpaces: free } : {}) };
@@ -473,7 +476,7 @@ export function plateLookup(plate: string, date: IsoDate, rows: ReceptionGateRow
   const relPlate = key ? x.releases?.find((r) => r.plate && plateKey(r.plate) === key) : undefined;
   const owner = relPlate ? byId.get(relPlate.employeeId) : key ? employees.find((e) => platesOf(e).some((p) => plateKey(p) === key)) : undefined;
   if (!owner) return { plate, date, found: null };
-  return { plate, date, employeeId: owner.id, found: strip(personHit(owner, rows, x)) };
+  return { plate, date, employeeId: owner.id, found: strip(personHit(owner, rows, x, text)) };
 }
 
 function strip(f: Found): PlateHit {

@@ -4,7 +4,7 @@
  * claims, the pass on file, and a form for parking or another trip cost.
  */
 import { useState } from 'react';
-import type { ClaimPrompt, ClaimResult, MyClaims, PtPassBody } from '@pareto/parking/contract';
+import { claimTitle, type ClaimPrompt, type ClaimResult, type MyClaims, type PtPassBody } from '@pareto/parking/contract';
 import type { ClaimKind, PricedLeg, PtPass, TextRef } from '@pareto/parking';
 import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { fmtDay, fmtMonth, useAct } from '../lib/ui.js';
@@ -372,19 +372,22 @@ function Earlier({ m, onAddCost }: { m: MyClaims; onAddCost(tripId: string): voi
       {rows.map(({ claim: c, line }) => (
         <div key={c.id} className="me-cl-row" data-testid="claim-row">
           <div className="me-opt-head">
-            <span>{c.description}</span>
+            <span>{claimTitle(c, lang)}</span>
             <b>{chfOf(lang, c.approvedChf ?? c.claimedChf)}</b>
           </div>
           <div className="me-opt-head">
             <small className="pd-k">{fmtDay(c.date, lang)}</small>
             <small className={c.status === 'refused' ? 'pd-error' : c.status === 'sent' ? 'pd-k' : 'me-up-ok'}>{tr(line)}</small>
           </div>
-          {line.key === 'travel.claims.line.asked' ? <Answer claimId={c.id} /> : null}
-          {c.tripId && c.status !== 'refused' && c.date >= since && c.date <= today ? (
-            <button type="button" className="me-linkbtn" onClick={() => onAddCost(c.tripId!)}>
-              {t('m.cl.addCost')}
-            </button>
-          ) : null}
+          {/* Answer and add-cost side by side with a gap, never run together (B8 Y9). */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+            {line.key === 'travel.claims.line.asked' ? <Answer claimId={c.id} /> : null}
+            {c.tripId && c.status !== 'refused' && c.date >= since && c.date <= today ? (
+              <button type="button" className="me-linkbtn" onClick={() => onAddCost(c.tripId!)}>
+                {t('m.cl.addCost')}
+              </button>
+            ) : null}
+          </div>
         </div>
       ))}
       {!all && m.claims.length > rows.length ? (

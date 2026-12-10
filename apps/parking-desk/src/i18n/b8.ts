@@ -1,0 +1,53 @@
+/** B8 (run 4 Y9, Y12): visitor arrival, words sweep. */
+import type { Dicts } from '@pareto/parking-ui';
+
+export const B8: Dicts = {
+  fr: {
+    'd.b8.occ.asks': 'Demandes de jours en attente',
+    'd.b8.occ.asksWait': '{n, plural, one {# demande attend} other {# demandes attendent}} le tour du jour',
+    'd.cl.hit': '{n, plural, =0 {Personne n’est touché} one {# personne touchée} other {# personnes touchées}} · {permits, plural, one {# abonnement} other {# abonnements}} · {bookings, plural, one {# réservation} other {# réservations}}',
+    'd.b8.ver.needFrom': 'Indiquez dès quand la nouvelle version vaut (aujourd’hui ou plus tard).',
+    'd.b8.ver.needHoldersFrom': 'Indiquez dès quand le nouveau prix vaut pour les titulaires (le {date} ou plus tard).',
+    'd.b8.wi.payMore': '{carPark} : {n, plural, one {# titulaire paie} other {# titulaires paient}} {chf} de plus par mois',
+    'd.b8.wi.payLess': '{carPark} : {n, plural, one {# titulaire paie} other {# titulaires paient}} {chf} de moins par mois',
+    'd.b8.offerType.temporary': 'Parking temporaire (médical)',
+    'd.b8.arrival': 'Arrivée (facultatif)',
+    'd.b8.arrives': 'arrivée {time}',
+  },
+  en: {
+    'd.b8.occ.asks': 'Day asks waiting',
+    'd.b8.occ.asksWait': '{n, plural, one {# ask waits} other {# asks wait}} for the daily round',
+    'd.cl.hit': '{n, plural, =0 {Nobody is hit} one {# person hit} other {# people hit}} · {permits, plural, one {# permit} other {# permits}} · {bookings, plural, one {# booking} other {# bookings}}',
+    'd.b8.ver.needFrom': 'Pick the day the new version starts (today or later).',
+    'd.b8.ver.needHoldersFrom': 'Pick the day the new price starts for holders ({date} or later).',
+    'd.b8.wi.payMore': '{carPark}: {n, plural, one {# holder pays} other {# holders pay}} {chf} more a month',
+    'd.b8.wi.payLess': '{carPark}: {n, plural, one {# holder pays} other {# holders pay}} {chf} less a month',
+    'd.b8.offerType.temporary': 'Temporary parking (medical)',
+    'd.b8.arrival': 'Arrival (optional)',
+    'd.b8.arrives': 'arrives {time}',
+  },
+  de: {
+    'd.b8.occ.asks': 'Offene Tagesanfragen',
+    'd.b8.occ.asksWait': '{n, plural, one {# Anfrage wartet} other {# Anfragen warten}} auf die Tagesrunde',
+    'd.cl.hit': '{n, plural, =0 {Niemand betroffen} one {# Person betroffen} other {# Personen betroffen}} · {permits, plural, one {# Bewilligung} other {# Bewilligungen}} · {bookings, plural, one {# Reservation} other {# Reservationen}}',
+    'd.b8.ver.needFrom': 'Wählen Sie, ab wann die neue Version gilt (heute oder später).',
+    'd.b8.ver.needHoldersFrom': 'Wählen Sie, ab wann der neue Preis für bestehende Bewilligungen gilt ({date} oder später).',
+    'd.b8.wi.payMore': '{carPark}: {n, plural, one {# Person zahlt} other {# Personen zahlen}} {chf} mehr pro Monat',
+    'd.b8.wi.payLess': '{carPark}: {n, plural, one {# Person zahlt} other {# Personen zahlen}} {chf} weniger pro Monat',
+    'd.b8.offerType.temporary': 'Befristetes Parkieren (medizinisch)',
+    'd.b8.arrival': 'Ankunft (freiwillig)',
+    'd.b8.arrives': 'Ankunft {time}',
+  },
+  it: {
+    'd.b8.occ.asks': 'Richieste di giorni in attesa',
+    'd.b8.occ.asksWait': '{n, plural, one {# richiesta attende} other {# richieste attendono}} il turno giornaliero',
+    'd.cl.hit': '{n, plural, =0 {Nessuno coinvolto} one {# persona coinvolta} other {# persone coinvolte}} · {permits, plural, one {# permesso} other {# permessi}} · {bookings, plural, one {# prenotazione} other {# prenotazioni}}',
+    'd.b8.ver.needFrom': 'Scelga da quando vale la nuova versione (oggi o più tardi).',
+    'd.b8.ver.needHoldersFrom': 'Scelga da quando vale il nuovo prezzo per i titolari ({date} o più tardi).',
+    'd.b8.wi.payMore': '{carPark}: {n, plural, one {# titolare paga} other {# titolari pagano}} {chf} in più al mese',
+    'd.b8.wi.payLess': '{carPark}: {n, plural, one {# titolare paga} other {# titolari pagano}} {chf} in meno al mese',
+    'd.b8.offerType.temporary': 'Parcheggio temporaneo (medico)',
+    'd.b8.arrival': 'Arrivo (facoltativo)',
+    'd.b8.arrives': 'arrivo {time}',
+  },
+};

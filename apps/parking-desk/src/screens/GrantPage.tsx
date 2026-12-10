@@ -9,7 +9,7 @@ import { AuditTrail } from '../components/AuditTrail.js';
 import { grantText, type GrantActionKind } from '@pareto/parking';
 import type { GrantPage } from '@pareto/parking/contract';
 import { formatChf, href, Money, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
-import { ActionForm, shownActions } from '../components/GrantActions.js';
+import { ActionForm, shownActions, useRoleActions } from '../components/GrantActions.js';
 import { useCompany } from '../lib/data.js';
 import { DeskNote } from '../components/DeskNote.js';
 import { fmtDate } from '../lib/format.js';
@@ -32,7 +32,7 @@ function GrantView({ d }: { d: GrantPage }) {
   const unit = d.priceUnit && d.priceUnit !== 'free' ? t(`d.gr.unit.${d.priceUnit}`) : undefined;
   const sub = [d.employee.name, d.carPark, d.plate, `${fmtDate(g.from, lang)} – ${fmtDate(end, lang)}`, t('d.gr.page.id', { id: g.id })].filter(Boolean).join(' · ');
   const company = useCompany();
-  const actions = shownActions(d.actions, company, g);
+  const actions = useRoleActions(shownActions(d.actions, company, g));
   const year = today.slice(0, 4);
   // Only the money columns this grant has (a permit pays no subsidy, a subsidy has no fee).
   const cols = { fee: d.payments.some((p) => p.feeChf), credit: d.payments.some((p) => p.creditChf), paid: d.payments.some((p) => p.subsidyChf) };

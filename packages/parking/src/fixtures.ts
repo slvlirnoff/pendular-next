@@ -19,6 +19,8 @@ import type {
   VehicleBlock,
   Contact,
   AddressChangeRequest,
+  AddressAsk,
+  HomeAddress,
   CarpoolCrew,
   Closure,
   Notification,
@@ -293,6 +295,13 @@ export interface SeedFile extends FixtureHeader {
   survey: SurveyAnswer[];
   /** Address changes waiting for or decided by the desk (T8). Absent = none. */
   addressChanges?: AddressChangeRequest[];
+  /** B8 (AG7): open and answered asks to confirm a home. Absent = none. */
+  addressAsks?: AddressAsk[];
+  /**
+   * B8 (AG7): homes as the stories need them (a wrong pin, a corrected typo), over the recorded
+   * employees.json, which is never edited. The API and the mock apply them when they load.
+   */
+  homes?: Record<EmployeeId, HomeAddress>;
   /** Driver-led carpool crews (K0 type; K5 seeds them, K2's API loads them). Absent = none. */
   crews?: CarpoolCrew[];
   /** P7: payroll months HR already closed (lines frozen when the demo loads). Absent = none. */

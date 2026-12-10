@@ -42,7 +42,7 @@ describe.each([
     expect(l.body.payMonth).toBe('2026-12');
     expect(l.body.payrollClosesOn).toBe('2026-12-18');
     const lea = l.body.rows.find((r: any) => r.id === 'BT-01053');
-    expect(lea).toMatchObject({ check: 'inside', waiting: 1, purpose: 'HR fair, Sion', phase: 'travelled' });
+    expect(lea).toMatchObject({ check: 'inside', waiting: 1, purpose: 'Salon RH, Sion', phase: 'travelled' });
     // Upcoming has the reason given, readable, nothing to approve.
     const up = await call('/api/travel/trips?view=upcoming');
     const r = up.body.rows.find((x: any) => x.id === reasonTrip().id);

@@ -162,6 +162,8 @@ export interface InboxStats {
 /** What the request asks for, in one line (T1): the inbox's Request column and the task card. */
 export interface AskedSummary {
   offerType: Offer['type'];
+  /** B8 (B6 review): a temporary offer (medical parking, `maxStayDays`): said as such, with its dates. */
+  temporary?: boolean;
   period?: { from: IsoDate; to: IsoDate };
   dates?: IsoDate[];
   part?: DayPart;
@@ -777,6 +779,8 @@ export interface OccupancyView {
   from: IsoDate;
   to: IsoDate;
   cells: OccupancyCell[];
+  /** B8: day asks still waiting for their round, per date (absent or empty when none). */
+  asks?: { date: IsoDate; n: number }[];
 }
 
 export interface GateRow {
@@ -845,6 +849,8 @@ export interface WhatIfResult {
   costChangeChf: Chf;
   co2ChangeT: number;
   people: { employeeId: EmployeeId; change: 'losesPermit' | 'gainsPermit' | 'takesSubsidy' }[];
+  /** B8 (Y9, F-02): with a new permit price, the holders it hits, per car park, and what each pays more (or less) a month. */
+  priceHolders?: { carParkId: string; holders: number; monthlyChangeChf: Chf }[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1332,6 +1338,8 @@ export interface BookBody {
   visitor?: string;
   /** A visitor's car plate (or another car than the employee's own). */
   plate?: string;
+  /** B8 (Y12): a visitor's expected arrival, "HH:MM" (optional). */
+  arrival?: string;
   /** B3 (QW11): a space with a charger if one is free (else a normal space, and the answer says so). */
   wishes?: { ev?: boolean };
 }

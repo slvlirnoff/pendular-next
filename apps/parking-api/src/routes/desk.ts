@@ -3,7 +3,7 @@ import { recordPinFix } from '../domain/correction.js';
 import { DECIDED, requestRound, comingOf, actionRefusal, inboxSites, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, CarpoolCrew, DeskAction, DocumentKind, Employee, Grant, HomeAddress, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { dailyCapacity, engine } from '../domain/engine.js';
-import { type Service, HttpError, badRequest, isLive, notFound, dateParam } from '../service.js';
+import { type Service, HttpError, badRequest, conflict, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays, monthOf } from '../util.js';
 import type { Handlers } from './router.js';
 import { grantSuspension } from './thread.js';
@@ -74,7 +74,12 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
   // B6 (Y3): an extension keeps the same grant (and space), running to the new Until.
   if (r.extendsGrantId) {
     const g = svc.db.get('grants', r.extendsGrantId);
-    if (g && r.period) return { grants: [engine.extendedGrant(g, r, svc.now, r.decision?.by ?? 'desk')], bookings: [] };
+    if (g && r.period) {
+      // B8 (B6 review): the same space must still be free after the old Until.
+      const clash = engine.extensionClash(g, r.period.to, svc.db.all('grants'), svc.db.all('pools'));
+      if (clash) conflict('full', `The space is taken from ${clash}: no space left in its pool to extend to ${r.period.to}`);
+      return { grants: [engine.extendedGrant(g, r, svc.now, r.decision?.by ?? 'desk')], bookings: [] };
+    }
   }
   if (['yearlyPermit', 'monthlyPermit'].includes(offer.type)) {
     const carParkId = r.carParkId ?? offer.carParkIds[0]!;

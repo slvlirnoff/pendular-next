@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react';
 import type { PersonDays, PersonHistory, PersonHistoryItem, PersonHolding, PersonView, RequestRow } from '@pareto/parking/contract';
 import { DataTable, DateField, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { fmtRatio } from '@pareto/parking';
-import { fmtDate, fmtDateTime } from '../lib/format.js';
+import { fmtDate, fmtDateTime, fmtPeriod } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
 import { fmtMonth, say } from '../lib/person.js';
 import { useAction, useCompany, useIsHr, useReadOnly, useRoWhy } from '../lib/data.js';
@@ -254,6 +254,8 @@ function Overview({ v }: { v: PersonView }) {
                     <b>
                       {w.request.kind === 'suspension' ? `${t('d.p9.leaveTitle')} · ` : ''}
                       {w.offer.name[lang] ?? w.offer.name.fr}
+                      {/* B8 (D-02): the period with its year, so a 2026 appeal and a 2027 request differ. */}
+                      {w.request.period ? <span className="pd-k" style={{ fontWeight: 400 }}> · {fmtPeriod(w.request.period.from, w.request.period.to, lang)}</span> : null}
                     </b>{' '}
                     <a className="pd-k dk-nowrap" href={href('requests', w.request.id)}>
                       {w.request.id}
@@ -657,7 +659,8 @@ function NewMenu({ v }: { v: PersonView }) {
       {open ? (
         <div className="dk-menu-pop pd-card" role="menu" style={{ right: 0, left: 'auto' }} onKeyDown={(x) => x.key === 'Escape' && setOpen(false)}>
           {items
-            .filter((i) => i.on)
+            // B8 (B5 review): HR sees only what it may do (ask on the person's behalf), not greyed-out grants and bookings.
+            .filter((i) => i.on && (!hr || may(i.id)))
             .map((i) => (
               <button
                 key={i.id}

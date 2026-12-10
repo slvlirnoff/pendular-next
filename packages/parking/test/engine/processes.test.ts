@@ -125,7 +125,7 @@ group('desk review', () => {
     expect(out.request.status).toBe('needsCheck');
     expect(out.request.inbox).toEqual(['manualProcess', 'proofToCheck']);
     expect(out.request.dueOn).toBe('2026-12-16');
-    expect(out.request.decision!.sentence.en).toBe('The mobility desk reviews your request by 2026-12-16.');
+    expect(out.request.decision!.sentence.en).toBe('The mobility desk reviews your request by Wed 16 December.');
   });
 });
 

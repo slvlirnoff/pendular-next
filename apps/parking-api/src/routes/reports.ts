@@ -1,10 +1,10 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
 import { plateOn, suspendedOn } from '@pareto/parking';
-import { dayAccessRows, temporaryCarOn, financeByCostCentre, nudgeCorridor } from '@pareto/parking/contract';
+import { dayAccessRows, dayAsksOf, temporaryCarOn, financeByCostCentre, nudgeCorridor } from '@pareto/parking/contract';
 import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
 import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData, type ReportInput } from '@pareto/parking/report';
 import type { InsightsInput } from '@pareto/parking/insights';
-import type { DayPart, Employee, FinderId, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
+import type { DayPart, Employee, FinderId, Grant, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
 import { activeOn, engine } from '../domain/engine.js';
 import { permitFixesOn } from '@pareto/parking';
 import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, startOf } from '@pareto/parking/insights';
@@ -75,11 +75,25 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   const bookings = svc.db.all('bookings').filter((b) => b.carParkId === carParkId && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1));
   for (const b of bookings) {
     const e = svc.employee(b.employeeId);
-    push({ plate: b.visitor ? (b.plate ?? null) : (b.plate ?? temporaryCarOn(e.vehicles, date)?.plate ?? plateOf(e.id, b.requestId)), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: null, leaves: null } : times(e, b.part, b.slotId)) });
+    push({ plate: b.visitor ? (b.plate ?? null) : (b.plate ?? temporaryCarOn(e.vehicles, date)?.plate ?? plateOf(e.id, b.requestId)), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: b.arrival ?? null, leaves: null } : times(e, b.part, b.slotId)) });
   }
   // Cyprien 10 Dec: plates reception added for the day.
   for (const r of dayAccessRows(svc.db.meta.dayAccess ?? [], carParkId, date, (id) => (svc.db.get('employees', id) ? svc.nameOf(svc.employee(id)) : undefined))) rows.push(r);
   return rows.sort((a, b) => a.why.localeCompare(b.why) || a.name.localeCompare(b.name));
+}
+
+/** B8 (Y9, F-02): permit holders a new price hits, per car park (a holder whose price stays the same is not hit). */
+function priceHoldersOf(permits: Pick<Grant, 'carParkId' | 'priceChf'>[], price: number): NonNullable<WhatIfResult['priceHolders']> {
+  const by = new Map<string, { holders: number; change: number }>();
+  for (const g of permits) {
+    const d = price - (g.priceChf ?? 0);
+    if (!g.carParkId || Math.abs(d) < 0.005) continue;
+    const x = by.get(g.carParkId) ?? { holders: 0, change: 0 };
+    x.holders += 1;
+    x.change += d;
+    by.set(g.carParkId, x);
+  }
+  return [...by].map(([carParkId, x]) => ({ carParkId, holders: x.holders, monthlyChangeChf: round2(x.change / x.holders) }));
 }
 
 const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'travelRefund', 'rentedSpaces'];
@@ -188,7 +202,7 @@ export const reportRoutes: Handlers = {
     const to = query.get('to') ?? addDays(from, 4);
     if (!DATE.test(from) || !DATE.test(to) || to < from) badRequest('from and to are dates, from before to');
     if (addDays(from, 400) < to) badRequest('At most 400 days at a time');
-    return { carParkId, from, to, cells: engine.occupancy(carParkId, from, to, svc.ctxWindow(from, to)) };
+    return { carParkId, from, to, cells: engine.occupancy(carParkId, from, to, svc.ctxWindow(from, to)), asks: dayAsksOf(svc.db.all('requests'), carParkId, from, to) };
   },
   'GET /api/occupancy/gate': ({ svc, who, query }) => {
     svc.deskRead(who);
@@ -260,6 +274,7 @@ export const reportRoutes: Handlers = {
     }
     if (body?.permitPriceChf !== undefined) {
       for (const g of permits) out.revenueChangeChf += (body.permitPriceChf - (g.priceChf ?? 0)) * 12;
+      out.priceHolders = priceHoldersOf(permits, body.permitPriceChf);
     }
     if (body?.ptSubsidyPct !== undefined || body?.ptSubsidyCapChf !== undefined) {
       const holders = svc.db.all('grants').filter((g) => g.kind === 'subsidy' && svc.db.get('offers', g.offerId)?.type === 'ptSubsidy' && activeOn(g, today));

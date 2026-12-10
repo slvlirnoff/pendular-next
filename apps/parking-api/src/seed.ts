@@ -29,7 +29,8 @@ const VISITORS = ['M. Laurent (supplier)', 'Mme Keller (auditor)', 'Dr Weber', '
 export function buildSeed(fx: Fixtures): Snapshot {
   const c = clone(fx.company);
   const s = clone(fx.seed);
-  const employees = clone(fx.employees.employees);
+  // B8 (AG7): homes the address stories need, over the recorded employees.json.
+  const employees = clone(fx.employees.employees).map((e) => (s.homes?.[e.id] ? { ...e, home: clone(s.homes[e.id]!) } : e));
   const commutes = clone(fx.commutes.records);
   const year = Number(c.demoToday.slice(0, 4));
   // C1: everything company-specific from its configuration; offers by type, not by id.
@@ -331,7 +332,8 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.bookings = bookings;
   coll.releases = releases;
   coll.survey = s.survey;
-  coll.addressChanges = seedAddressChanges(employees, requests, grants, c.demoToday);
+  coll.addressChanges = [...seedAddressChanges(employees, requests, grants, c.demoToday), ...(s.addressChanges ?? []).filter((a) => empById.has(a.employeeId))];
+  coll.addressAsks = (s.addressAsks ?? []).filter((a) => empById.has(a.employeeId));
   coll.crews = s.crews ?? [];
   // P7: months HR closed (their lines are frozen by the service, which has the ledger).
   coll.payrollMonths = s.payrollMonths ?? [];
