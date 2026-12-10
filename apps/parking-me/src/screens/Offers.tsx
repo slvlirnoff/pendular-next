@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CompanySetup, MyOffer, ProofInput } from '@pareto/parking/contract';
 import { routeOf, type DocumentKind } from '@pareto/parking';
-import { formatChf, href, Show, useApi, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, href, Show, useApi, useHashPath, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { askWhere, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
 import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 import { ProofField } from '../lib/upload.js';
@@ -72,7 +72,6 @@ function OfferList({ offers, today }: { offers: MyOffer[]; today: string }) {
     <>
       <header className="me-head">
         <div>
-          <div className="pd-k">{t('m.offers.sub')}</div>
           <h1>{t('m.offers.title')}</h1>
         </div>
       </header>
@@ -280,7 +279,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           </label>
           <label>
             <span>{t('m.form.date')}</span>
-            <input type="date" required value={f.date} min={today} onChange={(e) => set({ date: e.target.value })} />
+            <DateField required value={f.date} min={today} onChange={(e) => set({ date: e.target.value })} />
           </label>
         </>
       ) : null}
@@ -344,7 +343,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           </fieldset>
           <label>
             <span>{t('m.form.invoiceDate')}</span>
-            <input type="date" required value={f.invoiceDate} max={today} onChange={(e) => set({ invoiceDate: e.target.value })} />
+            <DateField required value={f.invoiceDate} max={today} onChange={(e) => set({ invoiceDate: e.target.value })} />
             <small className="pd-k">{t('m.form.invoiceDateHelp')}</small>
           </label>
         </>
@@ -355,7 +354,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       {pick ? (
         <label>
           <span>{t('m.form.start')}</span>
-          <input type="date" required value={f.start} min={m.earliestStart} onChange={(e) => set({ start: e.target.value, understood: false })} />
+          <DateField required value={f.start} min={m.earliestStart} onChange={(e) => set({ start: e.target.value, understood: false })} />
           <small className="pd-k">{giving.some((g) => g.endsOn) ? t('m.form.startHelpSwitch', { d0: sayDay(giving.find((g) => g.endsOn)!.endsOn!, lang) }) : t('m.form.startHelp')}</small>
         </label>
       ) : null}

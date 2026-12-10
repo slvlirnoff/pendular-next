@@ -5,6 +5,7 @@ import { cutAtWord, formatChf, href, ScreenHead, Show, Stat, UnreadBadge, useI18
 import { useAction, useCompany, useReadOnly } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { AddressChanges } from '../components/AddressChanges.js';
+import { FleetInboxCard } from '../components/FleetInboxCard.js';
 import { askedLine, bulkActions, dueState, needsReason, tr } from '../lib/task.js';
 import { refusalText } from '../lib/words.js';
 import { fmtDate, fmtDateLong, fmtNum, fmtTime } from '../lib/format.js';
@@ -114,6 +115,7 @@ export function Inbox() {
                 </a>
               ) : null}
             </div>
+            <FleetInboxCard />
             <InboxTiles inbox={inbox} view={view} onView={setView} />
             {view === 'waiting' ? <WaitingList inbox={inbox} /> : null}
             {view === 'due' ? <DueList inbox={inbox} /> : null}

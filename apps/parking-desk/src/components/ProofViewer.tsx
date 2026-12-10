@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import type { Offer, ParkingRequest, Proof, ProofItem } from '@pareto/parking';
 import { DEMO_USER_HEADER, type ProofFactsBody } from '@pareto/parking/contract';
 import { HAS_AMOUNT, payableFor, type Payable } from '@pareto/parking/proofs';
-import { formatChf, useApi, useI18n } from '@pareto/parking-ui';
+import { formatChf, useApi, useI18n, DateField } from '@pareto/parking-ui';
 import type { Lang } from '@pareto/parking';
 import { useAction } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
@@ -197,7 +197,7 @@ export function Facts({ requestId, proof: p, offer, readOnly }: { requestId: str
       </label>
       <label>
         <span className="pd-k">{t('d.proof.date')}</span>
-        <input className="dk-input" type="date" value={d.date} disabled={readOnly} onChange={(e) => set({ date: e.target.value })} />
+        <DateField className="dk-input" value={d.date} disabled={readOnly} onChange={(e) => set({ date: e.target.value })} />
       </label>
       {items.length ? (
         <label>
@@ -215,8 +215,8 @@ export function Facts({ requestId, proof: p, offer, readOnly }: { requestId: str
       {p.kind === 'ptReceipt' ? (
         <fieldset>
           <legend className="pd-k">{t('d.proof.period')}</legend>
-          <input className="dk-input" type="date" value={d.from} disabled={readOnly} onChange={(e) => set({ from: e.target.value })} aria-label={t('d.proof.from')} />
-          <input className="dk-input" type="date" value={d.to} min={d.from || undefined} disabled={readOnly} onChange={(e) => set({ to: e.target.value })} aria-label={t('d.proof.to')} />
+          <DateField className="dk-input" value={d.from} disabled={readOnly} onChange={(e) => set({ from: e.target.value })} aria-label={t('d.proof.from')} />
+          <DateField className="dk-input" value={d.to} min={d.from || undefined} disabled={readOnly} onChange={(e) => set({ to: e.target.value })} aria-label={t('d.proof.to')} />
         </fieldset>
       ) : null}
       <p className="dk-proof-pay" aria-live="polite">

@@ -7,7 +7,7 @@ import type { Dicts } from '@pareto/parking-ui';
  */
 export const T1: Dicts = {
   en: {
-    'd.task.title': 'Task: {reason}', 'd.task.asked': 'Asked', 'd.task.why': 'Why it is here', 'd.task.check': 'What to check', 'd.task.with': 'with {names}',
+    'd.task.title': '{reason}', 'd.task.asked': 'Asked', 'd.task.why': 'Reason', 'd.task.check': 'Checks', 'd.task.with': 'with {names}',
     'd.task.other': 'Other decision', 'd.task.otherHint': 'Outside the usual task: grant, refuse, waitlist or ask for a document.', 'd.task.reason': 'Reason shown to {name}',
     'd.task.reasonNeeded': 'needs a reason', 'd.task.next': 'Next in the inbox: {name}', 'd.task.none': 'Nothing left to do on this request.', 'd.task.decision': 'Decision',
     'd.task.quotaDay': 'Day', 'd.task.quotaUsed': 'Days used this month', 'd.task.quotaFree': 'Free spaces', 'd.task.quotaPick': 'Pick {date}', 'd.task.quotaNone': 'Pick at least one day',
@@ -51,7 +51,7 @@ export const T1: Dicts = {
     'desk.done.remindPartner': 'Reminder sent to {names}.', 'desk.done.fixAddress.round': 'Address fixed: the request waits for its round.', 'desk.done.fixAddress.decide': 'Address fixed: now decide the request.', 'desk.done.fixAddress.stays': 'Address fixed.', 'desk.done.fixAddress.granted': 'Address fixed: granted.', 'desk.done.fixAddress.refused': 'Address fixed: no longer eligible from the new home, refused.',
   },
   fr: {
-    'd.task.title': 'Tâche : {reason}', 'd.task.asked': 'Demandé', 'd.task.why': 'Pourquoi ici', 'd.task.check': 'À vérifier', 'd.task.with': 'avec {names}',
+    'd.task.title': '{reason}', 'd.task.asked': 'Demandé', 'd.task.why': 'Motif', 'd.task.check': 'Contrôles', 'd.task.with': 'avec {names}',
     'd.task.other': 'Autre décision', 'd.task.otherHint': 'Hors de la tâche habituelle : accorder, refuser, mettre en attente ou demander un document.', 'd.task.reason': 'Motif montré à {name}',
     'd.task.reasonNeeded': 'motif requis', 'd.task.next': 'Suivant dans la liste : {name}', 'd.task.none': 'Plus rien à faire sur cette demande.', 'd.task.decision': 'Décision',
     'd.task.quotaDay': 'Jour', 'd.task.quotaUsed': 'Jours utilisés ce mois', 'd.task.quotaFree': 'Places libres', 'd.task.quotaPick': 'Choisir le {date}', 'd.task.quotaNone': 'Choisissez au moins un jour',
@@ -95,7 +95,7 @@ export const T1: Dicts = {
     'desk.done.remindPartner': 'Relance envoyée à {names}.', 'desk.done.fixAddress.round': 'Adresse corrigée : la demande attend son tour.', 'desk.done.fixAddress.decide': 'Adresse corrigée : décidez maintenant la demande.', 'desk.done.fixAddress.stays': 'Adresse corrigée.', 'desk.done.fixAddress.granted': 'Adresse corrigée : accordé.', 'desk.done.fixAddress.refused': 'Adresse corrigée : plus éligible depuis le nouveau domicile, refusé.',
   },
   de: {
-    'd.task.title': 'Aufgabe: {reason}', 'd.task.asked': 'Beantragt', 'd.task.why': 'Warum hier', 'd.task.check': 'Zu prüfen', 'd.task.with': 'mit {names}',
+    'd.task.title': '{reason}', 'd.task.asked': 'Beantragt', 'd.task.why': 'Grund', 'd.task.check': 'Prüfpunkte', 'd.task.with': 'mit {names}',
     'd.task.other': 'Andere Entscheidung', 'd.task.otherHint': 'Ausserhalb der üblichen Aufgabe: bewilligen, ablehnen, auf die Warteliste setzen oder ein Dokument verlangen.', 'd.task.reason': 'Begründung für {name}',
     'd.task.reasonNeeded': 'Begründung nötig', 'd.task.next': 'Nächster im Eingang: {name}', 'd.task.none': 'Bei diesem Antrag ist nichts mehr zu tun.', 'd.task.decision': 'Entscheidung',
     'd.task.quotaDay': 'Tag', 'd.task.quotaUsed': 'Genutzte Tage diesen Monat', 'd.task.quotaFree': 'Freie Plätze', 'd.task.quotaPick': '{date} wählen', 'd.task.quotaNone': 'Wählen Sie mindestens einen Tag',
@@ -139,7 +139,7 @@ export const T1: Dicts = {
     'desk.done.remindPartner': 'Erinnerung an {names} gesendet.', 'desk.done.fixAddress.round': 'Adresse korrigiert: der Antrag wartet auf seine Runde.', 'desk.done.fixAddress.decide': 'Adresse korrigiert: entscheiden Sie jetzt den Antrag.', 'desk.done.fixAddress.stays': 'Adresse korrigiert.', 'desk.done.fixAddress.granted': 'Adresse korrigiert: erteilt.', 'desk.done.fixAddress.refused': 'Adresse korrigiert: vom neuen Wohnort aus nicht mehr berechtigt, abgelehnt.',
   },
   it: {
-    'd.task.title': 'Compito: {reason}', 'd.task.asked': 'Richiesto', 'd.task.why': 'Perché qui', 'd.task.check': 'Da verificare', 'd.task.with': 'con {names}',
+    'd.task.title': '{reason}', 'd.task.asked': 'Richiesto', 'd.task.why': 'Motivo', 'd.task.check': 'Controlli', 'd.task.with': 'con {names}',
     'd.task.other': 'Altra decisione', 'd.task.otherHint': 'Fuori dal compito abituale: concedere, rifiutare, mettere in lista d’attesa o chiedere un documento.', 'd.task.reason': 'Motivo mostrato a {name}',
     'd.task.reasonNeeded': 'motivo necessario', 'd.task.next': 'Prossimo nella lista: {name}', 'd.task.none': 'Nulla da fare ancora su questa richiesta.', 'd.task.decision': 'Decisione',
     'd.task.quotaDay': 'Giorno', 'd.task.quotaUsed': 'Giorni usati questo mese', 'd.task.quotaFree': 'Posti liberi', 'd.task.quotaPick': 'Scegliere il {date}', 'd.task.quotaNone': 'Scegliete almeno un giorno',

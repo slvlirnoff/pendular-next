@@ -108,7 +108,7 @@ import { addDays, toMin } from '../engine/dates.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
 import { leaverEffects } from '../engine/employment.js';
 import { closeMonth, closeProblem, freezeSeededMonths, grantsAsOf, payrollMonthOf, payrollMonthView, payrollYear, statementOf, wageLinesOf, withoutLines, type PayrollInputs } from '../engine/payroll.js';
-import { ROLE_ACCESS } from './daily.js';
+import { ROLE_ACCESS, type DeskArea } from './daily.js';
 import { dueVersion, editInPlace, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
@@ -2727,10 +2727,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   } satisfies Partial<Record<RouteKey, Handler>>);
 
   // Pending routes: GETs answer the empty view of PENDING_GETS (D0), writes 501 naming the task.
-  const deskOrThrow = (c: Ctx, write: boolean) => {
+  /** `write`: true = any write (read-only users refused); an area = the role must write that area (as the API's deskWrite). */
+  const deskOrThrow = (c: Ctx, write: boolean | DeskArea) => {
     const d = company.deskUsers.find((u) => u.id === c.user);
     if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
-    if (write && d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+    if (write && (typeof write === 'string' ? !ROLE_ACCESS[d.role].write.includes(write) : d.readOnly)) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
   };
 
   // F7: travel claims (E10, A17) over the mock state, with the API's rules (contract/claims.ts).
@@ -2788,15 +2789,15 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return claimApi.list({ month: c.query.get('month'), status: c.query.get('status'), employeeId: c.query.get('employeeId') });
     },
     'POST /api/travel/claims/:id/decide': (c: Ctx) => {
-      deskOrThrow(c, true);
+      deskOrThrow(c, 'travel');
       return claimRun(() => claimApi.decide(c.params.id!, c.body as ClaimDecideBody, c.user!));
     },
     'POST /api/travel/claims/bulk': (c: Ctx) => {
-      deskOrThrow(c, true);
+      deskOrThrow(c, 'travel');
       return claimRun(() => claimApi.bulk(c.body as ClaimBulkBody, c.user!));
     },
     'POST /api/travel/trips/:id/decide': (c: Ctx) => {
-      deskOrThrow(c, true);
+      deskOrThrow(c, 'travel');
       return claimRun(() => claimApi.decideTrip(c.params.id!, c.body as TripDecideBody, c.user!));
     },
   });
@@ -3076,6 +3077,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       trips: () => fleet.trips,
       putTrip: (t) => putIn(fleet.trips, t),
       putDamage: (d) => putIn(fleet.damage, d),
+      claim: (id) => fleet.claims.find((c) => c.id === id),
       newId: (p) => `${p}M${String(++counter).padStart(4, '0')}`,
       ...(fx.businessTrip ? { recorded: (a: string, b: string) => fx.businessTrip!(a, b) } : {}),
     });
@@ -3090,7 +3092,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   Object.assign(h, {
     'GET /api/places': (c: Ctx) => tripRun(() => trips().listPlaces(c.query.get('q'), c.query.get('near'), c.user && empById.has(c.user) ? { employeeId: c.user } : (deskOrThrow(c, false), { desk: true as const }))),
     'POST /api/places': (c: Ctx) => {
-      deskOrThrow(c, true);
+      deskOrThrow(c, 'fleet');
       return tripRun(() => trips().createPlace(c.body, 'company'));
     },
     'POST /api/me/places': (c: Ctx) => tripRun(() => trips().createPlace(c.body, me(c).id)),

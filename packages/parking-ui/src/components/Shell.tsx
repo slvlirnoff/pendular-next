@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Lang } from '@pareto/parking';
 import { useApi, type Loaded } from '../api.js';
 import { LANGS, useI18n } from '../i18n.js';
+import { errorSentence, PlainApiError } from '../errors.js';
 
 export function Wordmark({ size = 18 }: { size?: number }) {
   return (
@@ -26,23 +27,27 @@ export function LangSwitch() {
 
 /** Shows loading, an error, or the data. */
 export function Show<T>({ res, children }: { res: Loaded<T>; children: (data: T) => ReactNode }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   if (res.state === 'loading') return <p className="pd-k">{t('c.loading')}</p>;
-  if (res.state === 'error') return <p className="pd-error">{t('c.error', { message: res.error.message })}</p>;
+  // A call error is written again in the page's current language (it may have changed since).
+  if (res.state === 'error') return <p className="pd-error">{t('c.error', { message: res.error instanceof PlainApiError ? errorSentence(res.error, lang) : res.error.message })}</p>;
   return <>{children(res.data)}</>;
 }
 
-/** The head of a screen: its id (A1…), title, a line under it, and who builds it next. */
-export function ScreenHead({ id, title, sub, owner }: { id: string; title: string; sub?: string; owner?: string }) {
+/**
+ * The head of a screen: its title, an optional line under it and the screen's own buttons on the
+ * right. The screen id (A1…) is not printed (N0): it stays as `data-screen` for tests and scripts.
+ */
+export function ScreenHead({ id, title, sub, owner, actions }: { id?: string; title: ReactNode; sub?: ReactNode; owner?: string; actions?: ReactNode }) {
   const { t } = useI18n();
   return (
-    <header style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span className="pd-k">
-        {id}
-        {owner ? <> · <span className="pd-guess">{t('c.todo', { owner })}</span></> : null}
-      </span>
-      <h1>{title}</h1>
-      {sub ? <span className="pd-k">{sub}</span> : null}
+    <header className="pd-screenhead" data-screen={id}>
+      <div className="pd-screenhead-text">
+        <h1>{title}</h1>
+        {sub ? <span className="pd-k">{sub}</span> : null}
+        {owner ? <span className="pd-guess">{t('c.todo', { owner })}</span> : null}
+      </div>
+      {actions ? <div className="pd-screenhead-actions">{actions}</div> : null}
     </header>
   );
 }

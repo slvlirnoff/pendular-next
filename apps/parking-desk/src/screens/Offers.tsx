@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind } from '@pareto/parking';
 import { IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges } from '@pareto/parking';
 import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
-import { href, LANGS, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, LANGS, ScreenHead, Show, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
 import { RulesBuilder } from '../components/RulesBuilder.js';
 import { useAction, useCompany, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtDate, fmtNum } from '../lib/format.js';
@@ -25,7 +25,7 @@ export function Offers({ id }: { id?: string }) {
   return (
     <>
       <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <ScreenHead id="A5" title={t('d.offers.title')} sub={t('d.offers.sub')} />
+        <ScreenHead id="A5" title={t('d.offers.title')} />
         {readOnly ? null : (
           <a className="pd-btn pri" href={href('offers', 'new')}>
             {t('d.offers.new')}
@@ -369,7 +369,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               {waiting ? <span className="pd-k">{t('d.ver.replacesWaiting', { n: waiting.version, date: fmtDate(waiting.validFrom, lang) })}</span> : null}
               <label className="dk-field" style={{ maxWidth: 240 }}>
                 <span className="pd-k">{t('d.ver.fromLabel')}</span>
-                <input className="dk-input" type="date" min={formatToday()} value={asking} onChange={(e) => setAsking(e.target.value)} />
+                <DateInput className="dk-input" min={formatToday()} value={asking} onChange={(e) => setAsking(e.target.value)} />
               </label>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className="pd-btn pri" disabled={busy || !asking || asking < formatToday()} onClick={() => void saveVersion(asking)}>
@@ -486,7 +486,7 @@ function DateField({ label, value, onChange }: { label: string; value: string | 
   return (
     <label className="dk-field">
       <span className="pd-k">{label}</span>
-      <input className="dk-input" type="date" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+      <DateInput className="dk-input" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
 }

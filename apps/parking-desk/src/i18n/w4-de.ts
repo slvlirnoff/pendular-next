@@ -13,7 +13,7 @@ export const DE: Dict = {
   'd.inbox.grantedN': '{n} vergeben', 'd.inbox.yearlySub': '{w} auf der Warteliste · {a, plural, one {# Rekurs offen} other {# Rekurse offen}}', 'd.inbox.filter': 'Anzeigen', 'd.inbox.bulk': 'Gewählte Anträge entscheiden',
   'd.inbox.picked': '{n} gewählt', 'd.inbox.reason': 'Begründung für die Mitarbeitenden', 'd.inbox.reasonPh': 'Begründung, die die Mitarbeitenden lesen (zum Ablehnen nötig)',
   'd.inbox.done': '{n, plural, one {# Antrag} other {# Anträge}}: {decision}.', 'd.inbox.rejected': '{n, plural, one {# konnte nicht bearbeitet werden.} other {# konnten nicht bearbeitet werden.}}', 'd.inbox.pickAll': 'Alle angezeigten wählen',
-  'd.inbox.pick': '{name} wählen', 'd.inbox.review': 'Prüfen', 'd.inbox.empty': 'Hier ist nichts zu tun.', 'd.inbox.doc': 'Anzufordernder Beleg',
+  'd.inbox.pick': '{name} wählen', 'd.inbox.review': 'Prüfen', 'd.inbox.empty': 'Keine Anträge zu prüfen.', 'd.inbox.doc': 'Anzufordernder Beleg',
   'd.filter.all': 'Alle', 'd.filter.appeals': 'Einsprachen', 'd.filter.proofs': 'Belege', 'd.filter.addresses': 'Adressen', 'd.filter.quotas': 'Kontingente', 'd.filter.rounds': 'Gleichstände',
   'd.decide.refuse': 'Ablehnen', 'd.decide.askDocument': 'Beleg anfordern', 'd.decide.waitlist': 'Warteliste',
   'd.decision.refuse': 'abgelehnt', 'd.decision.askDocument': 'Beleg angefordert', 'd.decision.waitlist': 'auf der Warteliste',
@@ -25,7 +25,7 @@ export const DE: Dict = {
 
   'd.request.asked': 'beantragt am {date}', 'd.request.appealSent': 'Einsprache am {date}', 'd.request.inRound': 'Runde: {round}', 'd.request.due': 'fällig {date}',
   'd.request.employee': 'Mitarbeitende', 'd.request.dept': 'Abteilung', 'd.request.contract': 'Vertrag', 'd.request.contractVal': '{pct} %, seit {year}, Stufe {grade}',
-  'd.request.pattern': 'Arbeitszeit', 'd.request.home': 'Wohnort', 'd.request.holds': 'Hat zurzeit', 'd.request.until': 'bis {date}', 'd.request.nothing': 'nichts',
+  'd.request.pattern': 'Arbeitszeit', 'd.request.home': 'Wohnort', 'd.request.holds': 'Aktiv', 'd.request.until': 'bis {date}', 'd.request.nothing': 'nichts',
   'd.request.plate': 'Kennzeichen', 'd.request.carPark': 'Gewünschter Parkplatz', 'd.request.period': 'Zeitraum', 'd.request.days': 'Tage',
   'd.request.declared': 'Angaben und Belege', 'd.request.reducedMobility': 'Eingeschränkte Mobilität', 'd.request.dependants': 'Kinder', 'd.request.businessCar': 'Braucht das Auto beruflich',
   'd.request.notConfirmed': 'nicht bestätigt', 'd.request.proofOk': 'geprüft', 'd.request.proofBad': 'ungültig', 'd.request.proofToCheck': 'zu prüfen',
@@ -91,7 +91,7 @@ export const DE: Dict = {
   'd.setup.walkMin': 'Fussweg zum Standort, Min.', 'd.setup.access': 'Zugangszeiten', 'd.setup.opens': 'Öffnet', 'd.setup.closes': 'Schliesst', 'd.setup.total': 'Plätze total', 'd.setup.notes': 'Regeln auf der Karte',
   'd.setup.pools': 'Kontingente ({n, plural, one {# Platz} other {# Plätze}})', 'd.setup.poolKind': 'Kontingent', 'd.setup.poolSpaces': 'Plätze', 'd.setup.addPool': '+ Kontingent hinzufügen',
 
-  'd.offers.sub': 'Was Mitarbeitende beantragen können, und wie jeder Antrag entschieden wird', 'd.offers.new': 'Neues Angebot', 'd.offers.inactive': 'aus', 'd.offers.active': 'Für Mitarbeitende offen',
+'d.offers.new': 'Neues Angebot', 'd.offers.inactive': 'aus', 'd.offers.active': 'Für Mitarbeitende offen',
   'd.offers.type': 'Art', 'd.offers.process': 'Vergabeverfahren', 'd.offers.sites': 'Standorte', 'd.offers.carParks': 'Parkplätze', 'd.offers.noParks': 'Kein Parkplatz an diesen Standorten',
   'd.offers.eligibility': 'Berechtigung, alle müssen erfüllt sein', 'd.offers.count': '{n} Mitarbeitende · {e} berechtigt', 'd.offers.savedRule': 'Gespeicherte Regel hinzufügen', 'd.offers.pickRule': 'Regel wählen…',
   'd.offers.declared': 'Das Formular fragt nach', 'd.offers.documents': 'Hochzuladende Belege', 'd.offers.priceCal': 'Preis und Kalender', 'd.offers.period': 'Zeitraum',
@@ -108,7 +108,7 @@ export const DE: Dict = {
   'd.per.year': 'Jahr', 'd.per.month': 'Monat', 'd.per.purchase': 'Kauf',
   'd.declared.reducedMobility': 'Eingeschränkte Mobilität', 'd.declared.dependants': 'Kinder', 'd.declared.carpoolConfirmed': 'Fahrgemeinschaft', 'd.declared.businessCarUse': 'Auto beruflich nötig', 'd.declared.hasPlate': 'Kennzeichen',
 
-  'd.employees.sub': '{n} Mitarbeitende auf der Personalliste', 'd.employees.upload': 'Neue Liste hochladen', 'd.employees.steps': 'Wie die Liste gelesen wird',
+  'd.employees.sub': '{n} Mitarbeitende auf der Personalliste', 'd.employees.upload': 'Neue Liste hochladen', 'd.employees.steps': 'Importschritte',
   'd.employees.step1': 'CSV hochladen', 'd.employees.step1d': 'ID, Standort, Abteilung, Adresse, HR-Felder', 'd.employees.step2': 'Spalten zuordnen', 'd.employees.step2d': 'für den nächsten Upload gespeichert',
   'd.employees.step3': 'Geokodieren', 'd.employees.step3d': 'zuerst swisstopo, den Rest von Hand korrigieren', 'd.employees.step4': 'Arbeitswege', 'd.employees.step4d': 'pro Person und Standort, zwischengespeichert',
   'd.employees.quality': 'Qualität der Geokodierung', 'd.employees.chain': 'Kette: swisstopo, dann Pelias (Schweizer Adressen), dann MOTIS.',

@@ -31,6 +31,7 @@ import { F9 } from './i18n/f9.js';
 import { F7 } from './i18n/f7.js';
 import { F5 } from './i18n/f5.js';
 import { F8 } from './i18n/f8.js';
+import { F10 } from './i18n/f10.js';
 
 /** The desk's words. Keys: d.nav.* menu, d.<screen>.* screens. French first, then EN, DE, IT. */
 const BASE: Dicts = {
@@ -39,7 +40,7 @@ const BASE: Dicts = {
     'd.nav.inbox': 'À traiter', 'd.nav.rounds': "Tours d'attribution", 'd.nav.occupancy': 'Occupation', 'd.nav.insights': 'Analyses', 'd.nav.modalSplit': 'Parts modales et CO2', 'd.nav.offers': 'Offres', 'd.nav.setup': 'Parkings', 'd.nav.employees': 'Collaborateurs', 'd.nav.finance': 'Finances et rapports',
     'd.switchTo': 'Passer à la vue', 'd.employeeView': 'employé·e', 'd.clock': 'Horloge de démo',
     'd.inbox.title': 'À traiter', 'd.inbox.occupancy': "Occupation aujourd'hui", 'd.inbox.open': 'Demandes ouvertes', 'd.inbox.next': 'Prochain tour', 'd.inbox.yearly': 'Abonnements annuels', 'd.inbox.needs': 'À vérifier',
-    'd.col.employee': 'Collaborateur', 'd.col.request': 'Demande', 'd.col.why': 'Pourquoi ici', 'd.col.standing': 'Rang', 'd.col.due': 'Échéance',
+    'd.col.employee': 'Collaborateur', 'd.col.request': 'Demande', 'd.col.why': 'Motif', 'd.col.standing': 'Rang', 'd.col.due': 'Échéance',
     'd.request.title': 'Demande', 'd.rounds.title': "Tours d'attribution", 'd.setup.title': 'Parkings', 'd.offers.title': 'Offres', 'd.employees.title': 'Collaborateurs', 'd.occupancy.title': 'Occupation', 'd.finance.title': 'Finances et rapports', 'd.insights.title': 'Analyses', 'd.modalSplit.title': 'Parts modales et CO2',
   },
   en: {
@@ -47,7 +48,7 @@ const BASE: Dicts = {
     'd.nav.inbox': 'Inbox', 'd.nav.rounds': 'Allocation rounds', 'd.nav.occupancy': 'Occupancy', 'd.nav.insights': 'Insights', 'd.nav.modalSplit': 'Modal split and CO2', 'd.nav.offers': 'Offers', 'd.nav.setup': 'Parking setup', 'd.nav.employees': 'Employees', 'd.nav.finance': 'Finance and reports',
     'd.switchTo': 'Switch to', 'd.employeeView': 'employee view', 'd.clock': 'Demo clock',
     'd.inbox.title': 'Inbox', 'd.inbox.occupancy': 'Occupancy today', 'd.inbox.open': 'Open requests', 'd.inbox.next': 'Next round', 'd.inbox.yearly': 'Yearly permits', 'd.inbox.needs': 'Needs a check',
-    'd.col.employee': 'Employee', 'd.col.request': 'Request', 'd.col.why': 'Why it is here', 'd.col.standing': 'Standing', 'd.col.due': 'Due',
+    'd.col.employee': 'Employee', 'd.col.request': 'Request', 'd.col.why': 'Reason', 'd.col.standing': 'Standing', 'd.col.due': 'Due',
     'd.request.title': 'Request', 'd.rounds.title': 'Allocation rounds', 'd.setup.title': 'Parking setup', 'd.offers.title': 'Offers', 'd.employees.title': 'Employees', 'd.occupancy.title': 'Occupancy', 'd.finance.title': 'Finance and reports', 'd.insights.title': 'Insights', 'd.modalSplit.title': 'Modal split and CO2',
   },
   de: {
@@ -55,7 +56,7 @@ const BASE: Dicts = {
     'd.nav.inbox': 'Eingang', 'd.nav.rounds': 'Vergaberunden', 'd.nav.occupancy': 'Belegung', 'd.nav.insights': 'Analysen', 'd.nav.modalSplit': 'Modalsplit und CO2', 'd.nav.offers': 'Angebote', 'd.nav.setup': 'Parkplätze', 'd.nav.employees': 'Mitarbeitende', 'd.nav.finance': 'Finanzen und Berichte',
     'd.switchTo': 'Wechseln zur', 'd.employeeView': 'Mitarbeiteransicht', 'd.clock': 'Demo-Uhr',
     'd.inbox.title': 'Eingang', 'd.inbox.occupancy': 'Belegung heute', 'd.inbox.open': 'Offene Anträge', 'd.inbox.next': 'Nächste Runde', 'd.inbox.yearly': 'Jahresbewilligungen', 'd.inbox.needs': 'Zu prüfen',
-    'd.col.employee': 'Mitarbeitende', 'd.col.request': 'Antrag', 'd.col.why': 'Warum hier', 'd.col.standing': 'Rang', 'd.col.due': 'Fällig',
+    'd.col.employee': 'Mitarbeitende', 'd.col.request': 'Antrag', 'd.col.why': 'Grund', 'd.col.standing': 'Rang', 'd.col.due': 'Fällig',
     'd.request.title': 'Antrag', 'd.rounds.title': 'Vergaberunden', 'd.setup.title': 'Parkplätze', 'd.offers.title': 'Angebote', 'd.employees.title': 'Mitarbeitende', 'd.occupancy.title': 'Belegung', 'd.finance.title': 'Finanzen und Berichte', 'd.insights.title': 'Analysen', 'd.modalSplit.title': 'Modalsplit und CO2',
   },
   it: {
@@ -63,15 +64,15 @@ const BASE: Dicts = {
     'd.nav.inbox': 'Da trattare', 'd.nav.rounds': 'Turni di assegnazione', 'd.nav.occupancy': 'Occupazione', 'd.nav.insights': 'Analisi', 'd.nav.modalSplit': 'Ripartizione modale e CO2', 'd.nav.offers': 'Offerte', 'd.nav.setup': 'Parcheggi', 'd.nav.employees': 'Collaboratori', 'd.nav.finance': 'Finanze e rapporti',
     'd.switchTo': 'Passa alla', 'd.employeeView': 'vista collaboratore', 'd.clock': 'Orologio demo',
     'd.inbox.title': 'Da trattare', 'd.inbox.occupancy': 'Occupazione oggi', 'd.inbox.open': 'Richieste aperte', 'd.inbox.next': 'Prossimo turno', 'd.inbox.yearly': 'Permessi annuali', 'd.inbox.needs': 'Da verificare',
-    'd.col.employee': 'Collaboratore', 'd.col.request': 'Richiesta', 'd.col.why': 'Perché qui', 'd.col.standing': 'Rango', 'd.col.due': 'Scadenza',
+    'd.col.employee': 'Collaboratore', 'd.col.request': 'Richiesta', 'd.col.why': 'Motivo', 'd.col.standing': 'Rango', 'd.col.due': 'Scadenza',
     'd.request.title': 'Richiesta', 'd.rounds.title': 'Turni di assegnazione', 'd.setup.title': 'Parcheggi', 'd.offers.title': 'Offerte', 'd.employees.title': 'Collaboratori', 'd.occupancy.title': 'Occupazione', 'd.finance.title': 'Finanze e rapporti', 'd.insights.title': 'Analisi', 'd.modalSplit.title': 'Ripartizione modale e CO2',
   },
 };
 
 /** The shell's words above, then the screens A1 to A6 (src/i18n/w4-*.ts), then the T1 task words (src/i18n/t1.ts) and T2 round words (src/i18n/t2.ts), then the T15 polish (src/i18n/t15.ts), then R5 desk gaps (src/i18n/r5.ts), then the R6 notes and history words (src/i18n/r6.ts), then C1's configuration page (src/i18n/c1.ts), then T7 offer versions (src/i18n/t7.ts), then C2 appeals and PT connections (src/i18n/c2.ts), then T13 leavers and joiners (src/i18n/t13.ts), then K4 space types and crews (src/i18n/k4.ts), then P1 search and person page (src/i18n/p1.ts). */
 export const DICTS: Dicts = {
-  fr: { ...BASE.fr, ...FR, ...T1.fr, ...T2.fr, ...PROOF_DICTS.fr, ...T15.fr, ...R1.fr, ...R5.fr, ...R6.fr, ...C1.fr, ...T7.fr, ...C2.fr, ...T8.fr, ...T18.fr, ...T13.fr, ...K4.fr, ...T16.fr, ...P6.fr, ...P1.fr, ...P2.fr, ...P7.fr, ...P3.fr, ...P4.fr, ...P5.fr, ...P8.fr, ...P9.fr, ...F9.fr, ...F5.fr, ...F7.fr, ...F8.fr },
-  en: { ...BASE.en, ...EN, ...T1.en, ...T2.en, ...PROOF_DICTS.en, ...T15.en, ...R1.en, ...R5.en, ...R6.en, ...C1.en, ...T7.en, ...C2.en, ...T8.en, ...T18.en, ...T13.en, ...K4.en, ...T16.en, ...P6.en, ...P1.en, ...P2.en, ...P7.en, ...P3.en, ...P4.en, ...P5.en, ...P8.en, ...P9.en, ...F9.en, ...F5.en, ...F7.en, ...F8.en },
-  de: { ...BASE.de, ...DE, ...T1.de, ...T2.de, ...PROOF_DICTS.de, ...T15.de, ...R1.de, ...R5.de, ...R6.de, ...C1.de, ...T7.de, ...C2.de, ...T8.de, ...T18.de, ...T13.de, ...K4.de, ...T16.de, ...P6.de, ...P1.de, ...P2.de, ...P7.de, ...P3.de, ...P4.de, ...P5.de, ...P8.de, ...P9.de, ...F9.de, ...F5.de, ...F7.de, ...F8.de },
-  it: { ...BASE.it, ...IT, ...T1.it, ...T2.it, ...PROOF_DICTS.it, ...T15.it, ...R1.it, ...R5.it, ...R6.it, ...C1.it, ...T7.it, ...C2.it, ...T8.it, ...T18.it, ...T13.it, ...K4.it, ...T16.it, ...P6.it, ...P1.it, ...P2.it, ...P7.it, ...P3.it, ...P4.it, ...P5.it, ...P8.it, ...P9.it, ...F9.it, ...F5.it, ...F7.it, ...F8.it },
+  fr: { ...BASE.fr, ...FR, ...T1.fr, ...T2.fr, ...PROOF_DICTS.fr, ...T15.fr, ...R1.fr, ...R5.fr, ...R6.fr, ...C1.fr, ...T7.fr, ...C2.fr, ...T8.fr, ...T18.fr, ...T13.fr, ...K4.fr, ...T16.fr, ...P6.fr, ...P1.fr, ...P2.fr, ...P7.fr, ...P3.fr, ...P4.fr, ...P5.fr, ...P8.fr, ...P9.fr, ...F9.fr, ...F5.fr, ...F7.fr, ...F8.fr, ...F10.fr },
+  en: { ...BASE.en, ...EN, ...T1.en, ...T2.en, ...PROOF_DICTS.en, ...T15.en, ...R1.en, ...R5.en, ...R6.en, ...C1.en, ...T7.en, ...C2.en, ...T8.en, ...T18.en, ...T13.en, ...K4.en, ...T16.en, ...P6.en, ...P1.en, ...P2.en, ...P7.en, ...P3.en, ...P4.en, ...P5.en, ...P8.en, ...P9.en, ...F9.en, ...F5.en, ...F7.en, ...F8.en, ...F10.en },
+  de: { ...BASE.de, ...DE, ...T1.de, ...T2.de, ...PROOF_DICTS.de, ...T15.de, ...R1.de, ...R5.de, ...R6.de, ...C1.de, ...T7.de, ...C2.de, ...T8.de, ...T18.de, ...T13.de, ...K4.de, ...T16.de, ...P6.de, ...P1.de, ...P2.de, ...P7.de, ...P3.de, ...P4.de, ...P5.de, ...P8.de, ...P9.de, ...F9.de, ...F5.de, ...F7.de, ...F8.de, ...F10.de },
+  it: { ...BASE.it, ...IT, ...T1.it, ...T2.it, ...PROOF_DICTS.it, ...T15.it, ...R1.it, ...R5.it, ...R6.it, ...C1.it, ...T7.it, ...C2.it, ...T8.it, ...T18.it, ...T13.it, ...K4.it, ...T16.it, ...P6.it, ...P1.it, ...P2.it, ...P7.it, ...P3.it, ...P4.it, ...P5.it, ...P8.it, ...P9.it, ...F9.it, ...F5.it, ...F7.it, ...F8.it, ...F10.it },
 };

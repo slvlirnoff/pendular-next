@@ -196,3 +196,12 @@
 .me-cl-covered { color: var(--success); font-weight: 500; font-size: 12px; }
 .me-cl-row { border-top: 1px solid var(--border, #e5e7eb); padding-top: 6px; }
 .me-claims-note { display: flex; gap: 10px; align-items: center; text-decoration: none; color: inherit; border-left: 4px solid var(--accent, #1d4ed8); }
+
+/* N0: sticky actions sit just above the fixed tab bar; date fields fill the form's width. */
+.me { --pd-sticky-bottom: calc(58px + env(safe-area-inset-bottom, 0px)); }
+.me-main > .pd-sticky-actions { margin: 0 -16px; padding: 10px 16px; }
+.me-main > .pd-sticky-actions .pd-sticky-buttons { flex: 1 1 auto; }
+.me-main > .pd-sticky-actions .pd-btn { flex: 1 1 0; justify-content: center; }
+.me-form .pd-datefield, .me-form .pd-datetimefield { display: flex; align-self: stretch; width: auto; }
+.me-form .pd-datefield > input[type='text'] { width: 100%; }
+.pd-tiles .pd-tile-v { font-size: 20px; }

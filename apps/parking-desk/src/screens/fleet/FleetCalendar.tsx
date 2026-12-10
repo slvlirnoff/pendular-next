@@ -8,12 +8,13 @@ import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { addDays } from '@pareto/parking/dates';
 import { categoryLabel, localAt, mondayOf, type FleetBar, type FleetCalendar, type FleetCalendarRow } from '@pareto/parking/contract';
 import { companyConfigOf, formatToday, travelPolicyOf, type FleetVehicleKind, type IsoDate } from '@pareto/parking';
-import { href, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, ScreenHead, Show, useApi, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { fmtDate } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
 import { useCompany, useStaff } from '../../lib/data.js';
 import { useCanWrite } from '../../lib/roles.js';
+import { FleetTabs } from './FleetTabs.js';
 
 const KINDS: FleetVehicleKind[] = ['car', 'ev', 'van', 'ebike', 'cargoBike'];
 const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -41,6 +42,7 @@ export function FleetCalendarScreen() {
   return (
     <>
       <ScreenHead id="A15" title={t('d.fl.title')} sub={res.state === 'ok' ? t('d.fl.sub', { n: res.data.rows.length, week: fmtDate(week, lang), pct: res.data.tiles.bookedPct }) : undefined} />
+      <FleetTabs at="calendar" />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <select className="pd-select" aria-label={t('d.fl.site')} value={siteId} onChange={(e) => setSiteId(e.target.value)}>
           <option value="">{t('d.fl.allSites')}</option>
@@ -70,9 +72,6 @@ export function FleetCalendarScreen() {
           </button>
         </span>
         <span style={{ flex: 1 }} />
-        <a className="pd-btn" href={href('fleet-vehicles')}>
-          {t('d.fl.vehicles')}
-        </a>
         <button type="button" className="pd-btn pri" disabled={!canWrite} onClick={() => setBooking((x) => !x)}>
           {t('d.fl.bookFor')}
         </button>
@@ -95,22 +94,43 @@ export function FleetCalendarScreen() {
 function Tiles({ c }: { c: FleetCalendar }) {
   const { t } = useI18n();
   const x = c.tiles;
-  const tile = (label: string, value: string, sub?: string, warn = false) => (
-    <div className="pd-card" style={{ padding: '10px 12px', ...(warn ? { borderColor: '#E7C7B8' } : {}) }}>
-      <div className="pd-k">{label}</div>
-      <div style={{ fontSize: 20, fontWeight: 700, ...(warn ? { color: '#A84C2B' } : {}) }}>{value}</div>
-      {sub ? <div className="pd-k">{sub}</div> : null}
-    </div>
-  );
+  const tile = (label: string, value: string, sub?: string, warn = false, link?: string) => {
+    const body = (
+      <>
+        <div className="pd-k">{label}</div>
+        <div style={{ fontSize: 20, fontWeight: 700, ...(warn ? { color: '#A84C2B' } : {}) }}>{value}</div>
+        {sub ? <div className="pd-k">{sub}</div> : null}
+      </>
+    );
+    const style = { padding: '10px 12px', ...(warn ? { borderColor: '#E7C7B8' } : {}) };
+    return link ? (
+      <a className="pd-card" href={link} style={{ ...style, color: 'inherit', textDecoration: 'none' }}>
+        {body}
+      </a>
+    ) : (
+      <div className="pd-card" style={style}>
+        {body}
+      </div>
+    );
+  };
   return (
     <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, margin: '12px 0' }} aria-label={t('d.fl.tiles')}>
       {tile(t('d.fl.freeNow'), t('d.fl.nOfM', { n: x.freeNow.free, m: x.freeNow.of }))}
       {tile(t('d.fl.offService'), String(x.offService.count), x.offService.text)}
       {tile(t('d.fl.bookings'), String(x.bookings.count), t('d.fl.movedByDesk', { n: x.bookings.movedByDesk }))}
-      {tile(t('d.fl.needsYou'), String(x.needsYou.count), t('d.fl.needsYouSub', { damage: x.needsYou.damage, due: x.needsYou.inspectionDue, late: x.needsYou.lateReturns }), x.needsYou.count > 0)}
+      {tile(t('d.fl.needsYou'), String(x.needsYou.count), t('d.fl.needsYouSub', { damage: x.needsYou.damage, due: x.needsYou.inspectionDue, late: x.needsYou.lateReturns }), x.needsYou.count > 0, href('fleet-vehicles'))}
     </section>
   );
 }
+
+/** "L. Rossier" -> "LR", "Damage repair" -> "DR": what a chip too narrow for the name shows (the full label is its tooltip). */
+const initials = (x: string) =>
+  x
+    .split(/[\s.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');
 
 function days(c: FleetCalendar): IsoDate[] {
   const out: IsoDate[] = [];
@@ -157,7 +177,7 @@ function Grid({ c, canWrite, onOpen }: { c: FleetCalendar; canWrite: boolean; on
       setDrag(null);
     }
   };
-  const grid = { display: 'grid', gridTemplateColumns: '210px minmax(0, 1fr)' } as const;
+  const grid = { display: 'grid', gridTemplateColumns: '180px minmax(0, 1fr)' } as const;
   return (
     <section className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-label={t('d.fl.title')}>
       {error ? (
@@ -178,7 +198,7 @@ function Grid({ c, canWrite, onOpen }: { c: FleetCalendar; canWrite: boolean; on
       {c.rows.map((r) => {
         const target = drag && drag.categoryId === r.vehicle.categoryId;
         return (
-          <div key={r.vehicle.id} style={{ ...grid, borderBottom: '1px solid var(--border)', minHeight: 44 }}>
+          <div key={r.vehicle.id} style={{ ...grid, borderBottom: '1px solid var(--border)', minHeight: 50 }}>
             <a href={href('fleet-vehicles', r.vehicle.id)} style={{ padding: '6px 10px', borderRight: '1px solid var(--border)', color: 'inherit', textDecoration: 'none' }}>
               <div style={{ fontWeight: 600, fontSize: 13 }}>{r.vehicle.name}</div>
               <div className="pd-k" style={{ fontSize: 11 }}>
@@ -212,8 +232,8 @@ function Grid({ c, canWrite, onOpen }: { c: FleetCalendar; canWrite: boolean; on
                       onClick={() => (b.kind === 'booking' ? onOpen(b.id) : (window.location.hash = `#fleet-vehicles/${r.vehicle.id}`))}
                       style={{
                         position: 'absolute',
-                        top: 6,
-                        bottom: 6,
+                        top: 4,
+                        bottom: 4,
                         left: `${sg.left}%`,
                         width: `${sg.width}%`,
                         background: look.bg,
@@ -222,16 +242,23 @@ function Grid({ c, canWrite, onOpen }: { c: FleetCalendar; canWrite: boolean; on
                         borderRadius: 5,
                         fontSize: 11,
                         fontWeight: 600,
-                        padding: '0 6px',
+                        lineHeight: 1.15,
+                        padding: '2px 4px',
                         overflow: 'hidden',
-                        whiteSpace: 'nowrap',
-                        textOverflow: 'ellipsis',
                         textAlign: 'left',
                         cursor: movable ? 'grab' : 'pointer',
                         minHeight: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'center',
                       }}
                     >
-                      {label}
+                      {/* N7: who on one line, where (or the note) on the next, so a half-day chip stays readable. */}
+                      {(sg.width < 2 ? [] : sg.width < 5 ? [initials(label.split(' · ')[0] ?? label)] : label.split(' · ').slice(0, 2)).map((part, k) => (
+                        <span key={k} style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'clip', fontWeight: k ? 400 : 600 }}>
+                          {part}
+                        </span>
+                      ))}
                     </button>
                   );
                 }),
@@ -400,13 +427,13 @@ function BookFor({ onDone }: { onDone(): void }) {
         </label>
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.day')}</span>
-          <input className="dk-input" type="date" required value={day} onChange={(e) => setDay(e.target.value)} />
+          <DateField className="dk-input" required value={day} onChange={(e) => setDay(e.target.value)} />
         </label>
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.fromTo')}</span>
           <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input className="dk-input" type="time" required value={from} aria-label={t('d.fl.from')} onChange={(e) => setFrom(e.target.value)} />–
-            <input className="dk-input" type="time" required value={to} aria-label={t('d.fl.to')} onChange={(e) => setTo(e.target.value)} />
+            <TimeField className="dk-input" required value={from} aria-label={t('d.fl.from')} onChange={(e) => setFrom(e.target.value)} />–
+            <TimeField className="dk-input" required value={to} aria-label={t('d.fl.to')} onChange={(e) => setTo(e.target.value)} />
           </span>
         </label>
         <label className="dk-field">

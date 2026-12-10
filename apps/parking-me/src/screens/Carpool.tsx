@@ -130,7 +130,6 @@ export function CarpoolScreen() {
       <header className="me-head">
         <div>
           <h1>{t('m.crew.title')}</h1>
-          <div className="pd-k">{t('m.crew.sub')}</div>
         </div>
       </header>
       <CarpoolInvitations pendingOnly />

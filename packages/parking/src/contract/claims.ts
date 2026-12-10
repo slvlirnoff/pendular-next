@@ -18,7 +18,7 @@ import { addDays, monthOf } from '../engine/dates.js';
 import { checkClaim, kmAllowance } from '../fleet/refund.js';
 import { nextMonth, payrollMonthOf } from '../engine/payroll.js';
 import { travelPolicyOf } from '../config.js';
-import { fmtChf } from '../format.js';
+import { fmtChf, fmtDate, fmtMonth } from '../format.js';
 import { textPdf, type PdfLine } from '../proofs.js';
 import type {
   BusinessTrip,
@@ -38,6 +38,7 @@ import type {
   IsoDate,
   IsoDateTime,
   IsoMonth,
+  Lang,
   Localized,
   PayrollMonth,
   PtPass,
@@ -209,6 +210,39 @@ const REASON_TEXT: Record<CarReason, string> = { equipment: 'Equipment to carry'
 
 const L = (fr: string, en: string, de: string, it: string): Localized => ({ fr, en, de, it });
 
+/**
+ * The approved-claim news: amount, the salary month in words, and why less than claimed was
+ * refunded (the Paths price, or the desk's amount and note).
+ */
+function approvedBody(c: ExpenseClaim, chf: number, month: IsoMonth, note: string, action: string): Localized {
+  const amount = chfText(chf);
+  const claimed = chfText(c.claimedChf);
+  const m = (lang: Lang) => fmtMonth(month, lang);
+  const head: Record<Lang, string> = {
+    fr: `${c.description} : ${amount}, versé avec le salaire de ${m('fr')}.`,
+    en: `${c.description}: ${amount}, paid with the ${m('en')} salary.`,
+    de: `${c.description}: ${amount}, ausbezahlt mit dem Lohn ${m('de')}.`,
+    it: `${c.description}: ${amount}, pagato con lo stipendio di ${m('it')}.`,
+  };
+  if (chf >= c.claimedChf) return head;
+  const paths = action === 'refundReference' || (c.referenceChf !== undefined && Math.abs(c.referenceChf - chf) < 0.005);
+  const why: Record<Lang, string> = paths
+    ? {
+        fr: ` Le remboursement suit le prix Paths de ce trajet, au lieu des ${claimed} demandés.`,
+        en: ` The refund follows the Paths price for this trip, instead of the ${claimed} claimed.`,
+        de: ` Erstattet wird der Paths-Preis dieser Reise statt der beantragten ${claimed}.`,
+        it: ` Il rimborso segue il prezzo Paths di questo viaggio, invece dei ${claimed} richiesti.`,
+      }
+    : {
+        fr: ` Le bureau mobilité a remboursé une partie des ${claimed} demandés.`,
+        en: ` The mobility desk refunded part of the ${claimed} claimed.`,
+        de: ` Das Mobilitätsbüro hat einen Teil der beantragten ${claimed} erstattet.`,
+        it: ` L’ufficio mobilità ha rimborsato una parte dei ${claimed} richiesti.`,
+      };
+  const quoted: Record<Lang, string> = note ? { fr: ` « ${note} »`, en: ` “${note}”`, de: ` „${note}“`, it: ` «${note}»` } : { fr: '', en: '', de: '', it: '' };
+  return { fr: head.fr + why.fr + quoted.fr, en: head.en + why.en + quoted.en, de: head.de + why.de + quoted.de, it: head.it + why.it + quoted.it };
+}
+
 export function claimOps(s: ClaimStore) {
   const policy = () => travelPolicyOf(s.config());
   const months = () => s.payrollMonths();
@@ -230,7 +264,7 @@ export function claimOps(s: ClaimStore) {
   const promptOf = (t: BusinessTrip): ClaimPrompt | null => {
     const kind = t.chosen ? CLAIM_KIND[t.chosen.mode] : undefined;
     if (!kind || t.status === 'cancelled' || t.status === 'draft' || t.date > s.today() || t.approval === 'refused' || t.approval === 'pending') return null;
-    if (openClaimsOf(t).length) return null;
+    if (openClaimsOf(t).some((c) => c.kind === kind)) return null;
     const p = policy();
     const dueOn = addDays(t.date, p.claims.withinDays);
     if (dueOn < s.today()) return null;
@@ -329,7 +363,7 @@ export function claimOps(s: ClaimStore) {
       claimId: c.id,
       kind: 'travel',
       title: L('Remboursement accepté', 'Travel claim approved', 'Spesenantrag genehmigt', 'Rimborso approvato'),
-      body: L(`${c.description} : ${amount}, versé avec le salaire de ${payrollMonth}.`, `${c.description}: ${amount}, paid with the ${payrollMonth} salary.`, `${c.description}: ${amount}, ausbezahlt mit dem Lohn ${payrollMonth}.`, `${c.description}: ${amount}, pagato con lo stipendio di ${payrollMonth}.`),
+      body: approvedBody(c, out.approvedChf!, payrollMonth, note, b.action),
       action: { kind: 'claim', label: L('Voir mes remboursements', 'See my claims', 'Meine Spesen ansehen', 'Vedi i miei rimborsi') },
     });
     return out;
@@ -486,7 +520,7 @@ export function claimOps(s: ClaimStore) {
           if (t.status === 'cancelled' || t.status === 'draft' || !t.chosen) return false;
           if (t.approval === 'pending') return true;
           // A reason given (inside the policy with a reason): shown until the trip, for the desk to see or refuse.
-          if (t.approval === 'none') return !!t.chosen.reason && t.date >= today;
+          if (t.approval === 'none') return !!t.chosen.reason && t.status === 'planned' && t.date >= today;
           // Decided this month: kept with their state.
           return !!t.approvalDecision && t.approvalDecision.at.slice(0, 7) === m;
         })
@@ -569,6 +603,7 @@ export function claimOps(s: ClaimStore) {
       }
       s.putTrip(out);
       const to = t.to.label;
+      const day = (lang: Lang) => fmtDate(t.date, lang, { weekday: 'short', today: s.today() });
       s.notify({
         employeeId: t.employeeId,
         tripId: t.id,
@@ -576,8 +611,8 @@ export function claimOps(s: ClaimStore) {
         title: b.action === 'approve' ? L('Déplacement accepté', 'Trip approved', 'Reise genehmigt', 'Trasferta approvata') : L('Déplacement refusé', 'Trip refused', 'Reise abgelehnt', 'Trasferta rifiutata'),
         body:
           b.action === 'approve'
-            ? L(`${to}, ${t.date} : le bureau mobilité a accepté votre choix.`, `${to}, ${t.date}: the mobility desk approved your choice.`, `${to}, ${t.date}: das Mobilitätsbüro hat Ihre Wahl genehmigt.`, `${to}, ${t.date}: l'ufficio mobilità ha approvato la sua scelta.`)
-            : L(`${to}, ${t.date} : ${note}`, `${to}, ${t.date}: ${note}`, `${to}, ${t.date}: ${note}`, `${to}, ${t.date}: ${note}`),
+            ? L(`${to}, ${day('fr')} : le bureau mobilité a accepté votre choix.`, `${to}, ${day('en')}: the mobility desk approved your choice.`, `${to}, ${day('de')}: das Mobilitätsbüro hat Ihre Wahl genehmigt.`, `${to}, ${day('it')}: l'ufficio mobilità ha approvato la sua scelta.`)
+            : L(`${to}, ${day('fr')} : ${note}`, `${to}, ${day('en')}: ${note}`, `${to}, ${day('de')}: ${note}`, `${to}, ${day('it')}: ${note}`),
         urgent: true,
         action: { kind: 'trip', label: L('Voir le déplacement', 'See the trip', 'Reise ansehen', 'Vedi la trasferta') },
       });

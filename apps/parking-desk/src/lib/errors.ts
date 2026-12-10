@@ -1,10 +1,13 @@
+import { PlainApiError } from '@pareto/parking-ui';
 import { ApiCallError } from '@pareto/parking/contract';
 
 /**
- * The API's sentence for a failed call, without the route and status code in front
- * ("The pools hold 361 spaces, more than the car park's 340"), or the error's text.
+ * The sentence for a failed call. Calls made through ApiProvider already carry a plain sentence in
+ * the page's language (U4a, parking-ui errors.ts); other errors keep the API's own sentence,
+ * without the route and status code in front.
  */
 export function errorText(e: unknown): string {
+  if (e instanceof PlainApiError) return e.message;
   if (e instanceof ApiCallError) return typeof e.body === 'string' ? e.body : e.body.message || e.body.error;
   if (e instanceof Error) {
     // A call error rebuilt elsewhere: "PUT /api/x: 400 badRequest: The message".

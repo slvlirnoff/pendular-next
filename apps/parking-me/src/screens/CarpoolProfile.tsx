@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { CarpoolProfile, Vehicle, VehicleKind } from '@pareto/parking/types';
-import { href, searchAddress, useI18n, useRoute, type AddressHit } from '@pareto/parking-ui';
+import { href, searchAddress, useI18n, useRoute, type AddressHit, TimeField } from '@pareto/parking-ui';
 import { VEHICLE_KINDS } from '@pareto/parking/contract';
 import { carsOf, drives, profileBody, profileDraft, profileMissing, seatsMaxOf, shownAs, WEEKDAYS, type ProfileDraft } from '../lib/carpool.js';
 import { emptyRow, loosesCheck, rowsOf, vehiclesBody, vehiclesMissing, type VehicleRow } from '../lib/vehicles.js';
@@ -240,17 +240,17 @@ function ProfileForm({ saved, vehicles, arrive, who, town }: { saved: CarpoolPro
           <fieldset>
             <legend>{t('m.cpp.arrive')}</legend>
             <div className="me-row">
-              <input type="time" aria-label={t('m.cpp.from')} value={d.arriveFrom} onChange={(e) => set({ arriveFrom: e.target.value })} />
+              <TimeField aria-label={t('m.cpp.from')} value={d.arriveFrom} onChange={(e) => set({ arriveFrom: e.target.value })} />
               <span>–</span>
-              <input type="time" aria-label={t('m.cpp.to')} value={d.arriveTo} onChange={(e) => set({ arriveTo: e.target.value })} />
+              <TimeField aria-label={t('m.cpp.to')} value={d.arriveTo} onChange={(e) => set({ arriveTo: e.target.value })} />
             </div>
           </fieldset>
           <fieldset>
             <legend>{t('m.cpp.depart')}</legend>
             <div className="me-row">
-              <input type="time" aria-label={t('m.cpp.from')} value={d.departFrom} onChange={(e) => set({ departFrom: e.target.value })} />
+              <TimeField aria-label={t('m.cpp.from')} value={d.departFrom} onChange={(e) => set({ departFrom: e.target.value })} />
               <span>–</span>
-              <input type="time" aria-label={t('m.cpp.to')} value={d.departTo} onChange={(e) => set({ departTo: e.target.value })} />
+              <TimeField aria-label={t('m.cpp.to')} value={d.departTo} onChange={(e) => set({ departTo: e.target.value })} />
             </div>
           </fieldset>
           {d.role !== 'driver' ? (

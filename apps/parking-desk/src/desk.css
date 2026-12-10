@@ -111,3 +111,16 @@ textarea:disabled, input:disabled, select:disabled { background: var(--bg-alt); 
 .dk-menu-pop button { text-align: left; border: 0; background: none; font: inherit; font-size: 13px; padding: 6px 8px; border-radius: var(--r-md); cursor: pointer; color: var(--text); }
 .dk-menu-pop button:disabled { color: var(--text-muted); cursor: default; }
 .dk-menu-pop button:not(:disabled):hover { background: var(--accent-tint); }
+/* F10 / V2: fleet and travel work on the Inbox */
+.dk-fx-card { display: flex; flex-direction: column; gap: 0; padding: 0; margin-top: 12px; overflow: hidden; }
+.dk-fx-card:empty { display: none; }
+.dk-fx-row { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; padding: 10px 16px; color: inherit; text-decoration: none; border-left: 4px solid var(--signal, #B45309); }
+.dk-fx-row + .dk-fx-row { border-top: 1px solid var(--border); }
+.dk-fx-row:hover { background: var(--bg-alt); }
+/* N7: links styled as the segmented control (fleet calendar / vehicles tabs) */
+.pd-seg a { border: 0; background: var(--surface); padding: 4px 10px; color: var(--text-muted); text-decoration: none; font: inherit; }
+.pd-seg a[aria-current='page'] { background: var(--accent); color: #fff; }
+
+/* N0: the desk's screen head without the screen id, and the sticky bar at the bottom of the main column. */
+.desk-main > .pd-screenhead h1 { font-size: 24px; }
+.desk-main > .pd-sticky-actions { margin: 0 -32px -28px; padding: 12px 32px; box-shadow: 0 -4px 12px rgb(15 23 42 / 0.05); }

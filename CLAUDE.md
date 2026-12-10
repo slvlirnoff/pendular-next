@@ -89,6 +89,31 @@ FR, EN, DE, IT, **French is the fallback** (`packages/parking-ui/src/i18n.tsx`).
 all four; the `i18n.test.ts` of each app checks completeness. Desk: `apps/parking-desk/src/i18n*`
 (+ `reports/i18n.ts`); employee: `apps/parking-me/src/i18n.ts`.
 
+## Wording rule (N12, Cyprien 10 Dec 2026)
+
+Text on screen reads like a work tool, not a pitch. Applies to every new or changed string, in all four languages.
+
+- **Headings and column titles are plain nouns**: Reason, Payments, Open requests, Space assignment.
+  Not "Why it is here", "What I pay and receive", "Which space for whom".
+- **No questions or slogans as titles** ("Something changed?" → Report a change). Questions are fine
+  in survey items, confirm dialogs ("Cancel this booking?") and placeholders.
+- **No sentences that narrate the screen** ("What the tool wrote to employees", "Answer in one line"):
+  drop the subtitle or keep only facts (counts, dates, scope).
+- **Greetings only where a person would say them** (an e-mail, not a screen title).
+- Dates on screen are dd.mm.yyyy or "Fri 11 Dec", times 24 h; never ISO, never a raw key or error code.
+
+## Shared UI pieces (N0, `packages/parking-ui`)
+
+Use these instead of a screen's own look: `ScreenHead` (title, sub, actions; the screen id is only
+`data-screen`), `Tabs` (the one control that switches views; links when items have `href`),
+`StatTile`/`StatTiles` (one row; a tile filters, scrolls to its section or links, never just
+repeats the list under it), `DataTable`/`TableBox`/`RowMenu` (scrolls inside its card, ids and
+numbers on one line, row actions in a menu), `Money`/`Num` (never wrap), `DateField`/`TimeField`/
+`DateTimeField` (dd.mm.yyyy and 24 h, ISO values, drop-in for `<input type="date">`),
+`StickyActions` (main buttons in view: desk bottom bar, employee above the tabs).
+API errors reach screens as plain sentences (`errors.ts`, `i18n-errors.ts`): show `e.message`,
+add a code there when a new error needs its own sentence.
+
 ## Pointers
 
 - Spec v0.1: https://claude.ai/artifact/YCQXQ3ovo5stsGsHzi3yiL · mockups v0.2 (approved): project files `specs/mockups-v0.2/`

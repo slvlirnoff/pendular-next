@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import type { ClaimPrompt, ClaimResult, MyClaims, PtPassBody } from '@pareto/parking/contract';
 import type { ClaimKind, PricedLeg, PtPass, TextRef } from '@pareto/parking';
-import { formatChf, href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, href, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { fmtDay, fmtMonth, useAct } from '../lib/ui.js';
 import { PROOF_ACCEPT, useUpload } from '../lib/upload.js';
 
@@ -203,7 +203,7 @@ function Prompt({ p, m, onSent }: { p: ClaimPrompt; m: MyClaims; onSent(r: Claim
 
 /** Parking or another trip cost without a planned trip. */
 function OtherCost({ onSent }: { onSent(r: ClaimResult): void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { demoNow } = useApi();
   const act = useAct();
   const [open, setOpen] = useState(false);
@@ -212,7 +212,16 @@ function OtherCost({ onSent }: { onSent(r: ClaimResult): void }) {
   const [what, setWhat] = useState('');
   const [paid, setPaid] = useState('');
   const [receipt, setReceipt] = useState<{ fileId: string; fileName: string } | null>(null);
+  const [tripId, setTripId] = useState('');
   const amount = Number(paid.replace(',', '.'));
+  const trips = useRoute('GET /api/me/trips', {});
+  const today = (demoNow ?? new Date().toISOString()).slice(0, 10);
+  // Done trips (last 60 days) the cost can belong to: the claim then carries the trip's cost centre and day.
+  const since = new Date(Date.parse(`${today}T12:00:00Z`) - 60 * 86_400_000).toISOString().slice(0, 10);
+  const done = (trips.state === 'ok' ? trips.data.past : [])
+    .filter((r) => r.trip.status !== 'cancelled' && r.trip.status !== 'draft' && r.trip.approval !== 'refused' && r.trip.date <= today && r.trip.date >= since)
+    .slice(0, 20);
+  const linked = done.find((r) => r.trip.id === tripId);
   if (!open)
     return (
       <button type="button" className="pd-btn" onClick={() => setOpen(true)}>
@@ -229,10 +238,25 @@ function OtherCost({ onSent }: { onSent(r: ClaimResult): void }) {
           </button>
         ))}
       </div>
-      <label className="me-stack" style={{ gap: 4 }}>
-        <span className="pd-k">{t('m.cl.date')}</span>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-      </label>
+      {done.length ? (
+        <label className="me-stack" style={{ gap: 4 }}>
+          <span className="pd-k">{t('m.cl.forTrip')}</span>
+          <select value={tripId} onChange={(e) => setTripId(e.target.value)}>
+            <option value="">{t('m.cl.noTrip')}</option>
+            {done.map((r) => (
+              <option key={r.trip.id} value={r.trip.id}>
+                {fmtDay(r.trip.date, lang)} · {r.toLabel}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {linked ? null : (
+        <label className="me-stack" style={{ gap: 4 }}>
+          <span className="pd-k">{t('m.cl.date')}</span>
+          <DateField value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
+      )}
       <label className="me-stack" style={{ gap: 4 }}>
         <span className="pd-k">{t('m.cl.what')}</span>
         <input value={what} onChange={(e) => setWhat(e.target.value)} placeholder={t('m.cl.whatPh')} />
@@ -242,14 +266,19 @@ function OtherCost({ onSent }: { onSent(r: ClaimResult): void }) {
         <input inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} />
       </label>
       <Receipt value={receipt} onChange={setReceipt} />
-      <small className="pd-k">{t('m.cl.otherHint')}</small>
+      <small className="pd-k">{linked ? t('m.cl.tripHint') : t('m.cl.otherHint')}</small>
       <button
         type="button"
         className="pd-btn pri"
-        disabled={act.busy || !(amount > 0) || !what.trim() || !date}
+        disabled={act.busy || !(amount > 0) || (!linked && (!what.trim() || !date))}
         onClick={() =>
           void act.run(
-            async (c) => onSent(await c.call('POST /api/me/claims', { body: { kind, date, description: what.trim(), claimedChf: amount, ...(receipt ? { receipt: receipt.fileId } : {}) } })),
+            async (c) =>
+              onSent(
+                await c.call('POST /api/me/claims', {
+                  body: { kind, ...(linked ? { tripId: linked.trip.id } : { date }), ...(what.trim() ? { description: what.trim() } : {}), claimedChf: amount, ...(receipt ? { receipt: receipt.fileId } : {}) },
+                }),
+              ),
             () => setOpen(false),
           )
         }

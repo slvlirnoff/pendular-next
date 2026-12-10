@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { CarPark, CarParkKind, PoolCategory, SpacePool } from '@pareto/parking';
 import type { CarParkInput, CompanySetup } from '@pareto/parking/contract';
-import { ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { ScreenHead, Show, useApi, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import { CarParkMap, type MapPoint } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { useReadOnly } from '../lib/data.js';
@@ -254,8 +254,8 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
               t('d.setup.h24')
             ) : (
               <>
-                <input className="dk-input" type="time" aria-label={t('d.setup.opens')} value={f.accessHours.from} onChange={(e) => set('accessHours', { from: e.target.value, to: (f.accessHours as { to: string }).to })} />
-                <input className="dk-input" type="time" aria-label={t('d.setup.closes')} value={f.accessHours.to} onChange={(e) => set('accessHours', { from: (f.accessHours as { from: string }).from, to: e.target.value })} />
+                <TimeField className="dk-input" aria-label={t('d.setup.opens')} value={f.accessHours.from} onChange={(e) => set('accessHours', { from: e.target.value, to: (f.accessHours as { to: string }).to })} />
+                <TimeField className="dk-input" aria-label={t('d.setup.closes')} value={f.accessHours.to} onChange={(e) => set('accessHours', { from: (f.accessHours as { from: string }).from, to: e.target.value })} />
               </>
             )}
           </span>

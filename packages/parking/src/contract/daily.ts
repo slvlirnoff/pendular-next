@@ -550,8 +550,9 @@ export const ROLE_ACCESS: Record<DeskRole, { see: DeskArea[]; write: DeskArea[] 
     see: ['inbox', 'people', 'rounds', 'occupancy', 'offers', 'setup', 'employees', 'finance', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet', 'travel'],
     write: ['inbox', 'people', 'rounds', 'offers', 'setup', 'employees', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet', 'travel'],
   },
-  // F0: HR and finance read trips and claims (refunds reach payroll); finance reads the fleet report.
-  hr: { see: ['people', 'occupancy', 'employees', 'finance', 'payroll', 'travel'], write: ['payroll'] },
+  // F0: finance reads trips and claims and the fleet report. F10 (Q1): HR also decides claims and
+  // trips outside the policy (refunds are paid with the salary).
+  hr: { see: ['people', 'occupancy', 'employees', 'finance', 'payroll', 'travel'], write: ['payroll', 'travel'] },
   finance: { see: ['occupancy', 'finance', 'payroll', 'insights', 'travel', 'fleet'], write: [] },
   reception: { see: ['reception'], write: ['reception'] },
 };

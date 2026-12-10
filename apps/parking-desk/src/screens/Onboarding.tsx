@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { companyConfigOf, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { PolicyEditor } from './fleet/TravelPolicy.js';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
-import { href, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, ScreenHead, Show, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { TierEditor } from '../components/TierEditor.js';
 import { poolNamer, useAction, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
@@ -334,7 +334,7 @@ function SiteForm({ c, site, onDone }: { c: CompanySetup; site?: Site; onDone():
   const time = (label: string, value: string, on: (v: string) => void) => (
     <label className="dk-field">
       <span className="pd-k">{label}</span>
-      <input className="dk-input" type="time" value={value} onChange={(e) => on(e.target.value)} />
+      <TimeField className="dk-input" value={value} onChange={(e) => on(e.target.value)} />
     </label>
   );
   const remove = async () => {
@@ -439,7 +439,7 @@ function ValueInput({ path, value, onChange, disabled }: { path: string; value: 
   if (typeof value === 'boolean') return <input type="checkbox" checked={value} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />;
   if (typeof value === 'number' || (value === null && /pct/i.test(path)))
     return <input className="dk-input" type="number" style={{ width: 110 }} value={value === null ? '' : String(value)} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />;
-  if (typeof value === 'string' && /^\d\d:\d\d$/.test(value)) return <input className="dk-input" type="time" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+  if (typeof value === 'string' && /^\d\d:\d\d$/.test(value)) return <TimeField className="dk-input" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
   if (Array.isArray(value) && value.every((x) => typeof x === 'string'))
     return <input className="dk-input" value={(value as string[]).join(', ')} disabled={disabled} onChange={(e) => onChange(e.target.value.split(/[,\s]+/).filter(Boolean))} title={t('d.onb.listHint')} />;
   return <input className="dk-input" value={value === null || value === undefined ? '' : String(value)} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
@@ -606,10 +606,10 @@ function SlotsStep({ c }: { c: CompanySetup }) {
                 <input className="dk-input" value={s.label[lang] ?? s.label.fr ?? ''} aria-label={t('d.onb.slotLabel')} disabled={ro} onChange={(e) => set(i, { label: { ...s.label, [lang]: e.target.value } as Localized })} />
               </td>
               <td>
-                <input className="dk-input" type="time" value={s.from} aria-label={t('d.onb.slotFrom')} disabled={ro} onChange={(e) => set(i, { from: e.target.value })} />
+                <TimeField className="dk-input" value={s.from} aria-label={t('d.onb.slotFrom')} disabled={ro} onChange={(e) => set(i, { from: e.target.value })} />
               </td>
               <td>
-                <input className="dk-input" type="time" value={s.to} aria-label={t('d.onb.slotTo')} disabled={ro} onChange={(e) => set(i, { to: e.target.value })} />
+                <TimeField className="dk-input" value={s.to} aria-label={t('d.onb.slotTo')} disabled={ro} onChange={(e) => set(i, { to: e.target.value })} />
                 {s.to <= s.from ? <span className="pd-k"> {t('d.onb.slotNextDay')}</span> : null}
               </td>
               <td>
