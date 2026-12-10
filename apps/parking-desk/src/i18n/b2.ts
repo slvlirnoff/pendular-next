@@ -116,7 +116,7 @@ export const B2: Dicts = {
     'd.b2.fleet.deleteHint': 'Nur solange es keine Buchung, Ausserbetriebszeit oder Schadenmeldung hat; danach ausser Betrieb nehmen.',
     'd.b2.fleet.deleteAsk': '{name} löschen?',
     'd.onb.p.offerNoDaily': '{offer}: Runde nach Stufen, aber keine Tagesregel, Tagesanträge werden nie entschieden',
-    'd.onb.p.offerNoParks': '{offer}: kein Parkplatz angekreuzt, es kann kein Platz vergeben werden',
+    'd.onb.p.offerNoParks': '{offer}: kein Parkplatz angekreuzt, es kann kein Platz zugeteilt werden',
     'd.onb.p.offerNoDates': '{offer}: keine Antrags- oder Rundendaten; das Tool wählt sie und die Runde läuft vielleicht erst nach Beginn des Zeitraums',
     'd.onb.p.textCopied': '{offer}: der {lang}-Text ist der {from}-Text, bitte übersetzen',
     'd.onb.p.textMissing': '{offer}: kein {lang}-Text',

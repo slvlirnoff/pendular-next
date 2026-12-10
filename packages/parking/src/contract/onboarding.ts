@@ -377,7 +377,8 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
         p.push(P('check', 'offerNoDates', `${name}: no request or round dates; the tool picks them and the round may run after the period starts`, { offer: name }));
       // B2 (S8): texts copied from another language, or missing, in the company's languages.
       const texts = textProblems(o, x.company.languages);
-      for (const t of texts.filter((y) => y.field === 'name' || !texts.some((z) => z.field === 'name' && z.lang === y.lang && z.kind === y.kind)))
+      // A missing description falls back to French: only a missing name is worth a line.
+      for (const t of texts.filter((y) => (y.field === 'name' || y.kind === 'copied') && (y.field === 'name' || !texts.some((z) => z.field === 'name' && z.lang === y.lang && z.kind === y.kind))))
         p.push(
           t.kind === 'copied'
             ? P('check', 'textCopied', `${name}: the ${t.lang.toUpperCase()} ${t.field} is the ${t.from!.toUpperCase()} text: translate it`, { offer: name, lang: t.lang.toUpperCase(), from: t.from!.toUpperCase() })

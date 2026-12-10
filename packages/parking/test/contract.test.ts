@@ -115,7 +115,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/travel/claims/:id/decide': { action: 'refundReference' },
     'POST /api/travel/trips/:id/decide': { action: 'approve' },
     // F5: the fleet desk on the demo fleet (Zoe FV-02, its service block VB-0002, Ines's booking FB-00442).
-    'POST /api/fleet/vehicles': { ...fleetVehicle, name: 'Second Zoe', plate: 'VD 999 001' },
+    'POST /api/fleet/vehicles': { ...fleetVehicle, name: 'Second Zoe', plate: 'VD 999 001', space: 'F9' },
     'PUT /api/fleet/vehicles/:id': { ...fleetVehicle, note: 'Charging cable in the boot' },
     'POST /api/fleet/vehicles/:id/damage': { description: 'Mirror cracked', severity: 'minor' },
     'POST /api/fleet/blocks/impact': zoeService,
@@ -292,7 +292,8 @@ describe('contract', () => {
         continue;
       }
       // T16: removing a site or car park still in use is refused; emptying the company is checked alone below.
-      if (r.key === 'DELETE /api/sites/:id' || r.key === 'DELETE /api/carparks/:id') {
+      // B2: the demo's vehicles have bookings, so they cannot be deleted (taken off service instead).
+      if (r.key === 'DELETE /api/sites/:id' || r.key === 'DELETE /api/carparks/:id' || r.key === 'DELETE /api/fleet/vehicles/:id') {
         expect(res.status, r.key).toBe(409);
         continue;
       }
