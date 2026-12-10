@@ -626,7 +626,7 @@ export interface TripDeskView {
   row: TripListRow;
   /** The option chosen, as it was shown. */
   chosen?: TripOption;
-  /** The Paths price of the trip by public transport and what claims already took from it. */
+  /** The Paths price of the trip by public transport and what refunded tickets already took from it. */
   budget?: { reference: RefundReference; usedChf: Chf; leftChf: Chf };
   /** Every claim of the trip (waiting ones carry the one-click amounts). */
   claims: ClaimRowDesk[];

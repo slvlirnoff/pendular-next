@@ -474,8 +474,10 @@ export function claimOps(s: ClaimStore) {
       const r = row(t);
       const cs = (claimsBy.get(t.id) ?? []).sort((a, b) => (a.sentAt ?? a.date).localeCompare(b.sentAt ?? b.date) || a.id.localeCompare(b.id));
       const opt = chosenOf(t);
-      const reference = t.recordedAfter ? null : referenceOfTrip(t);
-      const used = reference ? r2(cs.filter((c) => c.kind === 'ptTicket' && c.status !== 'refused').reduce((a, c) => a + (c.status === 'approved' || c.status === 'paid' ? (c.approvedChf ?? 0) : Math.min(c.claimedChf, reference.refundableChf)), 0)) : 0;
+      // The Paths price is the trip's refund budget only when it went by public transport.
+      const reference = t.recordedAfter || t.chosen?.mode !== 'pt' ? null : referenceOfTrip(t);
+      // Used = refunded tickets only; tickets still waiting are decided against what is left.
+      const used = reference ? r2(cs.filter((c) => c.kind === 'ptTicket' && (c.status === 'approved' || c.status === 'paid')).reduce((a, c) => a + (c.approvedChf ?? 0), 0)) : 0;
       const bk = bookingOf(t);
       const prompt = t.recordedAfter ? null : promptOf(t);
       const ev: TripEvent[] = [];

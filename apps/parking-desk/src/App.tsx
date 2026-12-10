@@ -20,6 +20,7 @@ import { Onboarding } from './screens/Onboarding.js';
 import { Person } from './screens/Person.js';
 import { SearchBox } from './components/SearchBox.js';
 import { companyConfigOf, hiddenRuleFields } from '@pareto/parking';
+import { ROLE_ACCESS } from '@pareto/parking/contract';
 import { HiddenRuleFields } from './components/RulesBuilder.js';
 import { REPORT_SCREENS } from './reports/index.js';
 import { Reception } from './screens/Reception.js';
@@ -28,7 +29,7 @@ import { TravelPolicyScreen } from './screens/fleet/TravelPolicy.js';
 import { FleetReportScreen } from './screens/fleet/FleetReport.js';
 import { FleetCalendarScreen } from './screens/fleet/FleetCalendar.js';
 import { VehiclesScreen } from './screens/fleet/Vehicles.js';
-import { TripsClaims } from './screens/fleet/TripsClaims.js';
+import { BusinessTrips } from './screens/fleet/BusinessTrips.js';
 import { canSeePath, useAccess } from './lib/roles.js';
 import { ACTIVE_OF, flatMenu, groupOf, menuFor, type MenuGroup, type MenuItem } from './lib/menu.js';
 import { useModules } from './lib/modules.js';
@@ -46,7 +47,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   employees: ({ rest }) => <Employees tab={rest[0]} />,
   crews: () => <Crews />,
   company: () => <CompanyConfigScreen />,
-  travel: ({ rest }) => <TripsClaims tab={rest[0]} />,
+  travel: ({ rest }) => <BusinessTrips rest={rest} />,
   'fleet-report': () => <FleetReportScreen />,
   'travel-policy': () => <TravelPolicyScreen />,
   fleet: () => <FleetCalendarScreen />,
@@ -82,7 +83,8 @@ function UserSwitch({ meUrl }: { meUrl: (as: string) => string }) {
             {u.desk.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name} · {t(`d.role.${d.role}`)}
-                {d.readOnly ? ` (${t('d.readOnlyShort')})` : ''}
+                {/* J4: HR decides payroll and business trips, so it is not shown as read only. */}
+                {d.readOnly && !ROLE_ACCESS[d.role]?.write.length ? ` (${t('d.readOnlyShort')})` : ''}
               </option>
             ))}
           </optgroup>

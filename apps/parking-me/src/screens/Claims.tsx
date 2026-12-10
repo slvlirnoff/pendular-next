@@ -25,7 +25,7 @@ export function useTr() {
 
 const chfOf = (lang: Parameters<typeof formatChf>[1], x: number) => formatChf(x, lang, { decimals: 2 });
 
-export function Claims() {
+export function Claims({ addFor }: { addFor?: string | undefined } = {}) {
   const { t } = useI18n();
   const tr = useTr();
   const res = useRoute('GET /api/me/claims', {});
@@ -38,7 +38,7 @@ export function Claims() {
     );
   const [done, setDone] = useState<ClaimResult | null>(null);
   // "Add a cost for this trip" on an earlier claim opens the other-cost form on that trip.
-  const [otherFor, setOtherFor] = useState<{ tripId: string; n: number } | null>(null);
+  const [otherFor, setOtherFor] = useState<{ tripId: string; n: number } | null>(addFor ? { tripId: addFor, n: 0 } : null);
   return (
     <>
       <Show res={res}>
@@ -268,6 +268,7 @@ function OtherCost({ onSent, tripId: preset }: { onSent(r: ClaimResult): void; t
   const [paid, setPaid] = useState('');
   const [receipt, setReceipt] = useState<{ fileId: string; fileName: string } | null>(null);
   const [tripId, setTripId] = useState(preset ?? '');
+  const [where, setWhere] = useState('');
   const amount = Number(paid.replace(',', '.'));
   const trips = useRoute('GET /api/me/trips', {});
   const today = (demoNow ?? new Date().toISOString()).slice(0, 10);
@@ -310,10 +311,17 @@ function OtherCost({ onSent, tripId: preset }: { onSent(r: ClaimResult): void; t
         </label>
       ) : null}
       {linked ? null : (
-        <label className="me-stack" style={{ gap: 4 }}>
-          <span className="pd-k">{t('m.cl.date')}</span>
-          <DateField value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
+        <>
+          <label className="me-stack" style={{ gap: 4 }}>
+            <span className="pd-k">{t('m.cl.date')}</span>
+            <DateField value={date} onChange={(e) => setDate(e.target.value)} />
+          </label>
+          {/* J0: a cost without a planned trip records the trip (where, when, purpose) with it. */}
+          <label className="me-stack" style={{ gap: 4 }}>
+            <span className="pd-k">{t('m.cl.where')}</span>
+            <input value={where} onChange={(e) => setWhere(e.target.value)} placeholder={t('m.cl.wherePh')} />
+          </label>
+        </>
       )}
       <label className="me-stack" style={{ gap: 4 }}>
         <span className="pd-k">{t('m.cl.what')}</span>
@@ -334,7 +342,7 @@ function OtherCost({ onSent, tripId: preset }: { onSent(r: ClaimResult): void; t
             async (c) =>
               onSent(
                 await c.call('POST /api/me/claims', {
-                  body: { kind, ...(linked ? { tripId: linked.trip.id } : { date }), ...(what.trim() ? { description: what.trim() } : {}), claimedChf: amount, ...(receipt ? { receipt: receipt.fileId } : {}) },
+                  body: { kind, ...(linked ? { tripId: linked.trip.id } : { date, ...(where.trim() ? { to: where.trim() } : {}) }), ...(what.trim() ? { description: what.trim() } : {}), claimedChf: amount, ...(receipt ? { receipt: receipt.fileId } : {}) },
                 }),
               ),
             () => setOpen(false),

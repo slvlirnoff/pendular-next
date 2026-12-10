@@ -81,7 +81,8 @@ export function todoRows(x: TodoInput): TodoRow[] {
   }
   if (x.travel) {
     for (const r of x.travel.tripsOutside) {
-      if (r.state !== 'asksDesk' && r.state !== 'reasonGiven') continue;
+      // J1: a reason given is inside the policy, nothing to decide.
+      if (r.state !== 'asksDesk') continue;
       out.push({ key: `bt:${r.trip.id}`, kind: 'trip', trip: r, chips: ['travel'], due: r.trip.date, siteId: site(r.who.id), personId: r.who.id });
     }
     for (const c of x.travel.claimsOff) out.push({ key: `ec:${c.claim.id}`, kind: 'claim', claim: c, closesOn: x.travel.payrollClosesOn ?? null, chips: ['travel'], due: x.travel.payrollClosesOn ?? null, siteId: site(c.who.id), personId: c.who.id });
