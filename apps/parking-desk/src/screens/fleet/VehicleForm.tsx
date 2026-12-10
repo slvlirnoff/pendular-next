@@ -60,7 +60,9 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
   const fleetPool = isBike(kind) ? undefined : company.pools.find((p) => p.carParkId === cp && poolPurposeOf(p) === 'fleet');
 
   const body = (status: FleetVehicle['status']): FleetVehicleBody => {
-    const serviceDue = serviceOn || serviceKm ? { ...(serviceOn ? { on: serviceOn } : {}), ...(num(serviceKm) !== undefined ? { atKm: num(serviceKm)! } : {}) } : undefined;
+    // Bikes have no km service (the input is hidden): only the date stays.
+    const atKm = isBike(kind) ? undefined : num(serviceKm);
+    const serviceDue = serviceOn || atKm !== undefined ? { ...(serviceOn ? { on: serviceOn } : {}), ...(atKm !== undefined ? { atKm } : {}) } : undefined;
     const { id: _id, odometerKm: _o, energyPct: _e, bookableByText: _b, ...keep } = v ?? ({} as Partial<FleetVehicle>);
     return {
       ...keep,
@@ -70,27 +72,32 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
       categoryId: cat,
       siteId: site,
       carParkId: cp,
-      ...(v?.carParkId === cp && v.poolId ? { poolId: v.poolId } : fleetPool ? { poolId: fleetPool.id } : { poolId: null }),
+      ...(isBike(kind) ? { poolId: null } : v?.carParkId === cp && v.poolId ? { poolId: v.poolId } : fleetPool ? { poolId: fleetPool.id } : { poolId: null }),
       ...(space.trim() ? { space: space.trim() } : { space: null }),
-      ...(num(seats) ? { seats: num(seats)! } : { seats: null }),
+      ...(num(seats) && !isBike(kind) ? { seats: num(seats)! } : { seats: null }),
       ...(num(range) ? { rangeKm: num(range)! } : { rangeKm: null }),
       features: v?.features ?? [],
       internalPrice: { ...(v?.internalPrice ?? {}), perKmChf: num(perKm) ?? 0 },
       keys: { ...(v?.keys?.where ? { where: v.keys.where } : {}), kind: keys, ...(box.trim() ? { box: box.trim() } : {}) },
-      ...(mfk ? { mfkDue: mfk } : { mfkDue: null }),
+      ...(mfk && !isBike(kind) ? { mfkDue: mfk } : { mfkDue: null }),
       serviceDue: serviceDue ?? null,
-      ...(tyres ? { tyres } : { tyres: null }),
+      ...(tyres && !isBike(kind) ? { tyres } : { tyres: null }),
       ...(note.trim() ? { note: note.trim() } : { note: null }),
       status,
       odometerKm: num(odometer) ?? 0,
-    } as unknown as FleetVehicleBody;
+    } as FleetVehicleBody;
   };
-  const save = async (status: FleetVehicle['status']) => {
+  const save = async (status: FleetVehicle['status'], statusOnly = false) => {
     setError(null);
     setBusy(true);
     try {
+      // Retire / put back changes only the status of the saved vehicle, never half-typed edits.
+      const only = (x: FleetVehicle): FleetVehicleBody => {
+        const { id: _i, odometerKm: _o, energyPct: _e, bookableByText: _b, ...rest } = x;
+        return { ...rest, status };
+      };
       const out = v
-        ? await client.call('PUT /api/fleet/vehicles/:id', { params: { id: v.id }, body: body(status) })
+        ? await client.call('PUT /api/fleet/vehicles/:id', { params: { id: v.id }, body: statusOnly ? only(v) : body(status) })
         : await client.call('POST /api/fleet/vehicles', { body: body(status) });
       refresh();
       onDone(out.id);
@@ -244,12 +251,12 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <span>
           {v && v.status === 'active' ? (
-            <button type="button" className="pd-btn" disabled={busy} onClick={() => void save('retired')}>
+            <button type="button" className="pd-btn" disabled={busy} onClick={() => void save('retired', true)}>
               {t('d.fx.v.retire')}
             </button>
           ) : null}
           {v && v.status === 'retired' ? (
-            <button type="button" className="pd-btn" disabled={busy} onClick={() => void save('active')}>
+            <button type="button" className="pd-btn" disabled={busy} onClick={() => void save('active', true)}>
               {t('d.fx.v.reactivate')}
             </button>
           ) : null}

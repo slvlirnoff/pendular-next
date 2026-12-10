@@ -328,7 +328,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     return null;
   };
   /** A field sent as null is cleared (JSON drops undefined, so the desk sends null to remove a plate or a date). */
-  const withoutNulls = <T extends object>(x: T): T => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null)) as T;
+  const withoutNulls = <T extends object>(x: T): { [K in keyof T]: Exclude<T[K], null> } => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null)) as { [K in keyof T]: Exclude<T[K], null> };
   const createVehicle = (body: FleetVehicleBody): FleetVehicle => {
     const b = withoutNulls(body);
     const p = vehicleProblem(b);

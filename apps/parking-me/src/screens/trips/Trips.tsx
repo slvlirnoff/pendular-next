@@ -640,7 +640,7 @@ function PoolCarForm({ f, v }: { f: import('@pareto/parking/contract').FleetChoi
       // F10 (V3): once booked, open the booking (key, place, check-out); the form would now say "none free".
       // Still waiting for the desk: stay and say the vehicle is held until it answers.
       if (r.booking && r.trip.approval !== 'pending') location.hash = href('trips', 'booking', r.booking.id);
-      else setDone({ text: tr(r.done) });
+      else setDone({ text: tr(r.done), ...(r.booking ? { bookingId: r.booking.id } : {}) });
     });
   const needsReason = f.reasonNeeded && !reason;
   return (

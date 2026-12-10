@@ -286,6 +286,9 @@ function TripsOutside({ rows }: { rows: TripRowDesk[] }) {
   // N7: trips with a reason given are approved together; each still has its own Refuse.
   const given = rows.filter((r) => r.state === 'reasonGiven');
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  // Only trips still waiting count: one refused on its own, or decided elsewhere, drops out.
+  const live = given.filter((r) => picked.has(r.trip.id)).map((r) => r.trip.id);
   const decide = async (id: string, action: 'approve' | 'refuse', note?: string) => {
     setError(null);
     setDone(null);
@@ -299,9 +302,11 @@ function TripsOutside({ rows }: { rows: TripRowDesk[] }) {
     }
   };
   const approvePicked = async () => {
+    if (busy) return;
+    setBusy(true);
     setError(null);
     let n = 0;
-    for (const id of picked) {
+    for (const id of live) {
       try {
         await client.call('POST /api/travel/trips/:id/decide', { params: { id }, body: { action: 'approve' } });
         n++;
@@ -310,6 +315,7 @@ function TripsOutside({ rows }: { rows: TripRowDesk[] }) {
       }
     }
     setPicked(new Set());
+    setBusy(false);
     setDone(t('d.fx.tc.approvedN', { n }));
     refresh();
   };
@@ -328,11 +334,11 @@ function TripsOutside({ rows }: { rows: TripRowDesk[] }) {
         </h2>
         {canWrite && given.length ? (
           <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-            <button type="button" className="pd-btn" onClick={() => setPicked(picked.size === given.length ? new Set() : new Set(given.map((r) => r.trip.id)))}>
-              {picked.size === given.length ? t('d.fx.tc.pickNone') : t('d.fx.tc.pickGiven', { n: given.length })}
+            <button type="button" className="pd-btn" disabled={busy} onClick={() => setPicked(live.length === given.length ? new Set() : new Set(given.map((r) => r.trip.id)))}>
+              {live.length === given.length ? t('d.fx.tc.pickNone') : t('d.fx.tc.pickGiven', { n: given.length })}
             </button>
-            <button type="button" className="pd-btn pri" disabled={!picked.size} onClick={() => void approvePicked()}>
-              {t('d.fx.tc.approvePicked', { n: picked.size })}
+            <button type="button" className="pd-btn pri" disabled={busy || !live.length} onClick={() => void approvePicked()}>
+              {t('d.fx.tc.approvePicked', { n: live.length })}
             </button>
           </span>
         ) : null}
