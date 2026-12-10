@@ -339,6 +339,16 @@ export interface BusinessTripFile extends FixtureHeader {
   fares: Record<string, { halfFare?: TripFare; full?: TripFare; legs?: { from: string; to: string; line?: string; zones?: string[]; second: number; first?: number; halfFare: boolean }[] }>;
 }
 
+/** H2: data/demo/prism-<site>.json.gz once read: the recorded header and Prism's field. */
+export interface PrismFile {
+  source: 'recorded';
+  generatedAt: string;
+  generator: string;
+  notes?: string;
+  siteId: SiteId;
+  field: import('@pareto/reach/types').Field;
+}
+
 /** Every fixture, loaded. Trips and comparisons are keyed by persona (and date). */
 export interface Fixtures {
   company: CompanyFile;
@@ -351,6 +361,8 @@ export interface Fixtures {
   pareto(persona: PersonaId): Promise<ParetoFile | null>;
   /** F0: the fleet file; null when the demo has no fleet. Optional so older loaders compile. */
   fleet?: FleetFile | null;
+  /** H2: Prism's whole field of a site (data/demo/prism-<site>.json.gz, recorded on the live stack); Node only. */
+  prism?(siteId: SiteId): Promise<PrismFile | null>;
   /** F0: a recorded business trip answer (data/demo/business-trips/<fromId>--<placeId>.json). */
   businessTrip?(fromId: string, placeId: string): Promise<BusinessTripFile | null>;
 }

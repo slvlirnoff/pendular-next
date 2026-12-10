@@ -6,7 +6,7 @@
  *   pnpm tsx data/demo/record.ts personas     # after commutes: each persona's story holds
  *   pnpm tsx data/demo/record.ts trips        # Paths trips of the six personas on the demo dates
  *   pnpm tsx data/demo/record.ts pareto       # Pareto comparisons of the six personas
- *   pnpm tsx data/demo/record.ts hectares     # Prism's field of each site [--radius 15]
+ *   pnpm tsx data/demo/record.ts hectares     # Prism's field of each site [--radius 15]; also the whole field, prism-<site>.json.gz
  *
  * commutes: one Pareto comparison per employee (POST /api/compare on API_URL, default
  * http://127.0.0.1:8787), home to their site, arriving in their own window (the 30 minutes before
@@ -26,9 +26,10 @@
  * 1,200 people take about 20 minutes with --parallel 3.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { resolve } from 'node:path';
 import { wgs84ToLv95 } from '../../packages/reach/src/geo.js';
-import { decodeEvent } from '../../packages/reach/src/wire.js';
+import { decodeEvent, encodeEvent } from '../../packages/reach/src/wire.js';
 import { UNREACHED, type Field } from '../../packages/reach/src/types.js';
 import type { CommuteMode, CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, HectaresFile, ModeFigures, ParetoFile, TripFile } from '../../packages/parking/src/fixtures.js';
 import { DEMO_DATES } from '../../packages/parking/src/fixtures.js';
@@ -557,6 +558,10 @@ async function hectares(): Promise<void> {
       }),
     };
     writeFileSync(resolve(HERE, `hectares-${site.id}.json`), JSON.stringify(file) + '\n');
+    // The whole field as Prism has it (every hectare, every layer), for the climate report's
+    // site access pages drawn the way Prism's report draws them (@pareto/reach stats).
+    const whole = { ...header('data/demo/record.ts hectares', `Prism field on the live stack, ${m.date} (weekday), arriving ${m.from} to ${m.to}; Prism's own times (car with ${m.parkMin} min to park).`), siteId: site.id, wire: encodeEvent({ t: 'field', field }) };
+    writeFileSync(resolve(HERE, `prism-${site.id}.json.gz`), gzipSync(JSON.stringify(whole) + '\n', { level: 9 }));
     console.log(`hectares-${site.id}.json: ${keep.length} hectares, ${file.parks.length} station car parks, ${Math.round((Date.now() - t0) / 1000)} s`);
   }
 }

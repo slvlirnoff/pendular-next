@@ -278,6 +278,9 @@ importers:
       '@pareto/paths':
         specifier: workspace:*
         version: link:../paths
+      '@pareto/reach':
+        specifier: workspace:*
+        version: link:../reach
       fflate:
         specifier: 0.8.4
         version: 0.8.4

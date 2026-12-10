@@ -361,7 +361,7 @@ export const reportRoutes: Handlers = {
 };
 
 /** The report's figures: insights plus, for the PDF, the parking year from the engine. */
-export function reportData(svc: Service, year: number, siteId: string | undefined, withParking: boolean, extra: Pick<ReportInput, 'climate' | 'costCentres'> = {}): ReportData {
+export function reportData(svc: Service, year: number, siteId: string | undefined, withParking: boolean, extra: Pick<ReportInput, 'climate' | 'costCentres' | 'prism'> = {}): ReportData {
   if (siteId) svc.site(siteId);
   return buildReportData({
     insights: insightsInput(svc),

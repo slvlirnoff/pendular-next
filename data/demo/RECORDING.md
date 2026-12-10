@@ -10,7 +10,7 @@ still `synth.ts`'s synthetic files, which `synth.ts` never overwrites once a fil
 | `commutes.json` | `record.ts commutes`, then `record.ts personas` | recorded |
 | `trips/<persona>-<date>.json` | `record.ts trips` | recorded |
 | `pareto/<persona>.json` | `record.ts pareto` | recorded |
-| `hectares-<site>.json` | `record.ts hectares` | recorded |
+| `hectares-<site>.json`, `prism-<site>.json.gz` | `record.ts hectares` | recorded |
 | `company.json`, `seed.json` | `synth.ts` | synthetic by design |
 | `profiles.json` | `synth.ts` with `profiles.ts`, on the recorded staff and car routes | synthetic: declared, not recorded (K5) |
 

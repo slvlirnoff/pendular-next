@@ -40,7 +40,10 @@ export const climateRoutes: Handlers = {
     const climate = run(() => climateOf(insightsInput(svc), reportStore(svc), { year, siteId: siteId ?? null }));
     // Node only (pdfkit, fonts on disk): imported here so the app graph stays free of Node APIs.
     const { renderReportPdf } = await import('@pareto/parking/report/pdf');
-    return (await renderReportPdf(reportData(svc, year, siteId, true, { climate }))).bytes;
+    // H3: Prism's recorded field of each site in scope draws its access pages.
+    const files = await Promise.all(svc.db.meta.sites.filter((x) => !siteId || x.id === siteId).map((x) => svc.fx.prism?.(x.id) ?? null));
+    const prism = files.flatMap((f) => (f ? [{ siteId: f.siteId, generatedAt: f.generatedAt, field: f.field }] : []));
+    return (await renderReportPdf(reportData(svc, year, siteId, true, { climate, prism }))).bytes;
   },
   'GET /api/exports/parking-costs.pdf': async ({ svc, who, query }) => {
     svc.deskRead(who);
