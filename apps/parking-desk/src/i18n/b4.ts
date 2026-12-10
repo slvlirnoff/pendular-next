@@ -115,6 +115,7 @@ export const B4: Dicts = {
     "d.b4.tp.onlyChanged": "Seulement les changements",
     "d.b4.tp.verdict": "Règle actuelle",
     "d.b4.offer.cap": "jusqu’à {cap} {per}",
+    "d.b4.occ.noCarPark": "Aucun parking pour l’instant.",
   },
   en: {
     "d.b4.rounds.bar": "{n} spaces by tier",
@@ -229,6 +230,7 @@ export const B4: Dicts = {
     "d.b4.tp.onlyChanged": "Changes only",
     "d.b4.tp.verdict": "Current policy",
     "d.b4.offer.cap": "up to {cap} {per}",
+    "d.b4.occ.noCarPark": "No car park yet.",
   },
   de: {
     "d.b4.rounds.bar": "{n} Plätze nach Stufe",
@@ -343,6 +345,7 @@ export const B4: Dicts = {
     "d.b4.tp.onlyChanged": "Nur Änderungen",
     "d.b4.tp.verdict": "Aktuelle Regel",
     "d.b4.offer.cap": "bis {cap} {per}",
+    "d.b4.occ.noCarPark": "Noch kein Parking.",
   },
   it: {
     "d.b4.rounds.bar": "{n} posti per livello",
@@ -457,5 +460,6 @@ export const B4: Dicts = {
     "d.b4.tp.onlyChanged": "Solo le modifiche",
     "d.b4.tp.verdict": "Regola attuale",
     "d.b4.offer.cap": "fino a {cap} {per}",
+    "d.b4.occ.noCarPark": "Ancora nessun parcheggio.",
   },
 };
