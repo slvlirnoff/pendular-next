@@ -111,6 +111,7 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
   const [carParkId, setCarParkId] = useState('');
   const [feature, setFeature] = useState<SpaceFeature | ''>('');
   const [visitor, setVisitor] = useState('');
+  const [plate, setPlate] = useState('');
   const carParks = company?.carParks ?? [];
   const parksFor = turn === 'request' ? (offer?.carParkIds ?? []) : carParks.filter((c) => !emp || c.siteId === emp.siteId).map((c) => c.id);
   const park = parksFor.includes(carParkId) ? carParkId : (parksFor.find((id) => carParks.find((c) => c.id === id)?.siteId === emp?.siteId) ?? parksFor[0] ?? '');
@@ -182,7 +183,7 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
     }
     if (turn === 'book' || turn === 'visitor') {
       if (turn === 'visitor' && !visitor.trim()) return setError(t('d.p2.visitorNeeded'));
-      if (await run('POST /api/desk/people/:id/bookings', { params, body: { carParkId: park, dates: weekdays(start, end), ...(contact.id ? { contactId: contact.id } : {}), ...(turn === 'visitor' ? { visitor: visitor.trim() } : {}) } })) done();
+      if (await run('POST /api/desk/people/:id/bookings', { params, body: { carParkId: park, dates: weekdays(start, end), ...(contact.id ? { contactId: contact.id } : {}), ...(turn === 'visitor' ? { visitor: visitor.trim(), ...(plate.trim() ? { plate: plate.trim() } : {}) } : {}) } })) done();
     }
   };
 
@@ -352,6 +353,12 @@ export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { 
                 <label className="dk-field">
                   <span className="pd-k">{t('d.p2.visitor')}</span>
                   <input className="dk-input" value={visitor} onChange={(e) => setVisitor(e.target.value)} maxLength={80} />
+                </label>
+              ) : null}
+              {turn === 'visitor' ? (
+                <label className="dk-field">
+                  <span className="pd-k">{t('d.b4.visitorPlate')}</span>
+                  <input className="dk-input" value={plate} placeholder="VD 123 456" onChange={(e) => setPlate(e.target.value)} maxLength={20} style={{ width: 140 }} />
                 </label>
               ) : null}
             </div>

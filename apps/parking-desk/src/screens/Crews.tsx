@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import type { CarpoolCrew } from '@pareto/parking';
 import type { DeskCrewRow } from '@pareto/parking/contract';
-import { href, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, ScreenHead, Show, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
 import { CrewStatus, seatsOf } from '../components/CrewCard.js';
 import { fmtDate } from '../lib/format.js';
 
@@ -42,17 +42,9 @@ export function Crews() {
         const shown = filterCrews(rows, f);
         return (
           <>
-            <ScreenHead id="A6" title={t('d.k4.crews.title')} sub={t('d.k4.crews.sub', n)} />
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }} role="group" aria-label={t('d.k4.crews.filter')}>
-              {FILTERS.map((x) => (
-                <button key={x} type="button" className="pd-btn" aria-pressed={f === x} style={f === x ? { background: 'var(--accent-tint)', color: 'var(--accent)', borderColor: 'var(--accent-tint-strong)' } : undefined} onClick={() => setF(x)}>
-                  {t(`d.k4.crews.f.${x}`)}
-                </button>
-              ))}
-              <a href={href('insights')} className="pd-k" style={{ marginLeft: 'auto' }}>
-                {t('d.k4.crews.toInsights')}
-              </a>
-            </div>
+            {/* N3: the counts live on the filter tabs; the line under the title keeps what they do not say. */}
+            <ScreenHead id="A6b" title={t('d.k4.crews.title')} sub={t('d.b4.crews.sub', { riders: n.riders, invited: n.invited, freed: n.freed })} actions={<a href={href('insights')}>{t('d.k4.crews.toInsights')}</a>} />
+            <Tabs label={t('d.k4.crews.filter')} value={f} onChange={(x) => setF(x as Filter)} items={FILTERS.map((x) => ({ id: x, label: t(`d.k4.crews.f.${x}`), count: filterCrews(rows, x).length }))} />
             <section className="pd-card" style={{ padding: 0, overflowX: 'auto' }}>
               {shown.length === 0 ? (
                 <p className="pd-k" style={{ padding: 16 }}>
@@ -76,17 +68,19 @@ export function Crews() {
                       return (
                         <tr key={r.crew.id}>
                           <td>
-                            <b>{r.driver.name}</b>
+                            <a href={href('people', r.driver.id)} style={{ fontWeight: 600 }}>
+                              {r.driver.name}
+                            </a>
                             <div className="pd-k">
-                              {r.crew.id}
-                              {r.crew.plate ? ` · ${r.crew.plate}` : ''} · {t('d.k4.crews.since', { date: fmtDate(r.crew.createdAt, lang) })}
+                              {r.crew.plate ? `${r.crew.plate} · ` : ''}
+                              {t('d.k4.crews.since', { date: fmtDate(r.crew.createdAt, lang) })}
                             </div>
                           </td>
                           <td>
                             {r.passengers.length
                               ? r.passengers.map((p) => (
                                   <div key={p.id}>
-                                    {p.name} <span className="pd-k">· {t(`d.k4.crew.p.${p.state}`)}</span>
+                                    <a href={href('people', p.id)}>{p.name}</a> <span className="pd-k">· {t(`d.k4.crew.p.${p.state}`)}</span>
                                   </div>
                                 ))
                               : <span className="pd-k">{t('d.k4.crew.noPassenger')}</span>}

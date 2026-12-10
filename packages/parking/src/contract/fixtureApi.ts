@@ -25,6 +25,7 @@ import type {
   GeocodeQuality,
   InboxReason,
   IsoDate,
+  DayAccess,
   Incident,
   DeskUser,
   LedgerKind,
@@ -94,8 +95,8 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { accessOf, canWrite, carParksOf, cleanDeskUsers, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forViewer, type ReceptionGateRow } from './reception.js';
-import type { IncidentBody } from './daily.js';
+import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, forViewer, type ReceptionGateRow } from './reception.js';
+import type { DayAccessBody, IncidentBody } from './daily.js';
 import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
 import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
@@ -241,6 +242,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let deskActing = false;
   let crews: CarpoolCrew[] = [];
   let incidents: Incident[] = [];
+  // Cyprien 10 Dec: plates reception added to a day's access.
+  let dayAccess: DayAccess[] = [];
   let offerVersions: OfferVersion[] = [];
   let messages: RequestMessage[] = [];
   // D0: filled by P9 (desk threads); P4 reads it for the inbox.
@@ -277,6 +280,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     addressChanges = clone(state.addressChanges ?? []);
     crews = clone(state.crews ?? []);
     incidents = [];
+    dayAccess = [];
     contacts = clone(state.contacts ?? []).map((x) => {
       const e = empById.get(x.employeeId);
       return x.files && e ? { ...x, files: x.files.map((p) => withSampleFile(p, () => `data:application/pdf;base64,${toBase64(samplePdf({ proof: p, employee: e }))}`)) } : x;
@@ -450,8 +454,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     }
     for (const b of state.bookings.filter((b) => b.carParkId === cp && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1))) {
       const e = empById.get(b.employeeId)!;
-      push({ plate: b.visitor ? null : (e.declared.plates?.[0] ?? null), employeeId: e.id, name: nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, arrival: b.visitor ? null : startOf(e, company.sites), leaves: b.visitor ? null : e.workPattern.end });
+      push({ plate: b.visitor ? (b.plate ?? null) : (b.plate ?? e.declared.plates?.[0] ?? null), employeeId: e.id, name: nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, arrival: b.visitor ? null : startOf(e, company.sites), leaves: b.visitor ? null : e.workPattern.end });
     }
+    for (const r of dayAccessRows(dayAccess, cp, date, (id) => { const x = empById.get(id); return x ? nameOf(x) : undefined; })) rows.push(r);
     return rows;
   };
 
@@ -2151,7 +2156,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         for (const date of over) deskOut.push({ id: nid('B'), employeeId: e.id, carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-occasional`, date, ...fields, status: 'requested', requestId: id, createdAt: now });
         state.bookings.push(...deskOut);
       }
-      const out: Booking[] = asked.map((date) => ({ id: nid('B'), employeeId: e.id, ...(c.body.visitor ? { visitor: c.body.visitor } : {}), carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-${c.body.visitor ? 'visitor' : 'occasional'}`, date, ...fields, status: 'requested', createdAt: now, decidedAt: dailyRunAt(date) }));
+      const vPlate = c.body.visitor && typeof c.body.plate === 'string' && plateKey(c.body.plate) ? c.body.plate.trim().toUpperCase() : undefined;
+      const out: Booking[] = asked.map((date) => ({ id: nid('B'), employeeId: e.id, ...(c.body.visitor ? { visitor: c.body.visitor } : {}), ...(vPlate ? { plate: vPlate } : {}), carParkId: c.body.carParkId, poolId: `${c.body.carParkId}-${c.body.visitor ? 'visitor' : 'occasional'}`, date, ...fields, status: 'requested', createdAt: now, decidedAt: dailyRunAt(date) }));
       state.bookings.push(...out);
       return [...out, ...deskOut];
     },
@@ -2386,13 +2392,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
 
     // T16: company onboarding, with the API's checks (onboarding.ts).
     'GET /api/onboarding': () =>
-      onboardingReview({ company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools, offers: company.offers, exclusivityGroups: company.exclusivityGroups, roundPolicies: company.roundPolicies, rounds: state.rounds, employees: employees.map((e) => ({ siteId: e.siteId, geocoded: e.home.quality === 'exact' || e.home.quality === 'street' })) }),
+      onboardingReview({ company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools, offers: company.offers, exclusivityGroups: company.exclusivityGroups, roundPolicies: company.roundPolicies, rounds: state.rounds, deskUsers: company.deskUsers, today: today(), employees: employees.map((e) => ({ siteId: e.siteId, geocoded: e.home.quality === 'exact' || e.home.quality === 'street' })) }),
     'POST /api/demo/blank': (c) => {
       const name = typeof c.body?.name === 'string' ? c.body.name.trim() : '';
       if (!name) bad(['name is required']);
       const id = c.body?.id || slugOf(name, 'company');
       bad([idProblem(id, () => false)]);
-      company = { ...company, company: blankCompany(name, id), sites: [], carParks: [], pools: [], offers: [], exclusivityGroups: [], roundPolicies: [], savedRules: [] };
+      company = { ...company, company: blankCompany(name, id), sites: [], carParks: [], pools: [], offers: [], exclusivityGroups: [], roundPolicies: [], savedRules: [], deskUsers: company.deskUsers.filter((u) => u.id === c.user) };
       offerById.clear();
       employees.length = 0;
       empById.clear();
@@ -2560,6 +2566,27 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (cp && !allowed.has(cp)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${cp}`);
       const date = c.query.get('date');
       return incidents.filter((i) => allowed.has(i.carParkId) && (!cp || i.carParkId === cp) && (!date || i.at.slice(0, 10) === date)).sort((a, b) => b.at.localeCompare(a.at));
+    };
+    h['POST /api/reception/access'] = (c) => {
+      deskOnly(c);
+      const d = deskOf(c)!;
+      if (!canWrite(d, 'reception')) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const allowed = new Set(scope(c));
+      const b = c.body as DayAccessBody;
+      const problems = dayAccessProblems(b, (id) => allowed.has(id), (id) => empById.has(id));
+      if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
+      const a = dayAccessOf(b, nid('DA'), today(), d.id, now);
+      dayAccess.push(a);
+      return a;
+    };
+    h['DELETE /api/reception/access/:id'] = (c) => {
+      deskOnly(c);
+      const d = deskOf(c)!;
+      if (!canWrite(d, 'reception')) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const a = dayAccess.find((x) => x.id === c.params.id) ?? notFound(`day access ${c.params.id}`);
+      if (!scope(c).includes(a.carParkId)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${a.carParkId}`);
+      dayAccess = dayAccess.filter((x) => x.id !== a.id);
+      return a;
     };
     h['POST /api/reception/incidents'] = (c) => {
       deskOnly(c);

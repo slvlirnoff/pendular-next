@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react';
 import type { CarPark, OccupancyCell, SlotType } from '@pareto/parking';
 import { carParkSlots, companyConfigOf } from '@pareto/parking';
 import type { GateRow } from '@pareto/parking/contract';
-import { ScreenHead, Show, spaceLabel, useRoute } from '@pareto/parking-ui';
+import { href, ScreenHead, Show, spaceLabel, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
 import { addDays, BLUE_RAMP, cellsForPart, cellsForSlot, measure, mondayOf, shadeStep, summarize, type OccupancyMeasure } from './model.js';
 import { CardHead, Field, FileButton, Toggle, useTip } from './parts.js';
+import '../screens/parking.css';
 
 /** A7: per car park and pool, used, released and free by day and slot (T6); the gate list for the day. */
 export function Occupancy() {
@@ -88,6 +89,9 @@ function OccupancyView({ today, carParks, pools, slots }: { today: string; carPa
                   <dd>{s.released}</dd>
                   <dt>{t('r.occ.fullDays')}</dt>
                   <dd>{s.fullDays}</dd>
+                  {/* Q6 (Cyprien 10 Dec): no-shows and unused permits need gate or check-in data, out of scope. */}
+                  <dt>{t('d.b4.occ.noShows')}</dt>
+                  <dd className="pd-k" style={{ fontWeight: 400 }}>{t('d.b4.occ.needsGate')}</dd>
                 </dl>
               );
             }}
@@ -137,7 +141,7 @@ function Grid({
             <tr>
               <th>{t('r.occ.pool')}</th>
               {days.map((d) => (
-                <th key={d} className="num" aria-current={d === today ? 'date' : undefined}>
+                <th key={d} className="num rp-day" aria-current={d === today ? 'date' : undefined}>
                   {fmtDay(d, { weekday: 'short', day: 'numeric' })}
                 </th>
               ))}
@@ -169,8 +173,11 @@ function Grid({
                     released: c.released,
                     free: c.free,
                   });
-                  // P6: spaces out by a closure that day.
-                  const text = c.closed ? `${cellText} · ${t('r.occ.closed', { n: c.closed })}` : cellText;
+                  // The day's pool differs from its size: released yearly spaces move to Occasional for the
+                  // day (yearly -n, occasional +n); a closure takes spaces out. The cell says so (Cyprien 10 Dec).
+                  const moved = c.capacity - (p.spaces - (c.closed ?? 0));
+                  const parts = [cellText, c.closed ? t('r.occ.closed', { n: c.closed }) : '', moved > 0 ? t('d.b4.occ.plus', { n: moved, size: p.spaces }) : moved < 0 ? t('d.b4.occ.minus', { n: -moved, size: p.spaces }) : ''];
+                  const text = parts.filter(Boolean).join(' · ');
                   return (
                     <td
                       key={d}
@@ -181,6 +188,7 @@ function Grid({
                       {...on(text)}
                     >
                       {val}
+                      {c.capacity !== p.spaces ? <span className="rp-cap">/{c.capacity}</span> : null}
                       {c.closed ? (
                         <sup className="rp-closed" aria-hidden="true" title={t('r.occ.closed', { n: c.closed })}>
                           −{c.closed}
@@ -194,7 +202,7 @@ function Grid({
             <tr className="rp-total">
               <td>{t('r.occ.all')}</td>
               {totals.map((x, i) => (
-                <td key={days[i]} className="num">
+                <td key={days[i]} className="num rp-day">
                   {x.used} <span className="pd-k">/ {x.cap}</span>
                 </td>
               ))}
@@ -203,7 +211,7 @@ function Grid({
         </table>
       </div>
       <div className="rp-foot pd-k">
-        {t(`r.occ.note.${view}`)}
+        {t(`r.occ.note.${view}`)} {t('d.b4.occ.capNote')}
         {!cells.some((c) => c.part !== 'full') && slot ? <> · {t('r.occ.noHalf')}</> : null}
         {!slot && !cells.some((c) => c.part === 'full') ? <> · {t('d.occ.folded')}</> : null}
         <> · {t('r.slot.note')}</>
@@ -245,7 +253,7 @@ function Gate({ carParkId, today, fmtDay }: { carParkId: string; today: string; 
             </option>
           ))}
         </select>
-        <input className="pd-select" type="search" placeholder={t('r.occ.filter')} aria-label={t('r.occ.filter')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="dk-input" type="search" placeholder={t('r.occ.filter')} aria-label={t('r.occ.filter')} value={q} onChange={(e) => setQ(e.target.value)} />
         <FileButton
           route="GET /api/exports/access.xlsx"
           args={{ query: { date } }}
@@ -287,8 +295,19 @@ function GateTable({ rows, q }: { rows: GateRow[]; q: string }) {
           <tbody>
             {shown.map((r, i) => (
               <tr key={`${r.employeeId}-${r.why}-${i}`}>
-                <td>{r.space ? spaceLabel(r.space, lang) : '–'}</td>
-                <td>{r.visitor ? `${r.visitor} · ${t('r.occ.visitorOf', { name: r.name })}` : r.name}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{r.space ? spaceLabel(r.space, lang) : '–'}</td>
+                <td>
+                  {/* Desk rule: a person's name opens their person page. */}
+                  {r.visitor ? (
+                    <>
+                      {r.visitor} <span className="pd-k">· {t('r.occ.visitorOf', { name: r.name })}</span>
+                    </>
+                  ) : r.employeeId ? (
+                    <a href={href('people', r.employeeId)}>{r.name}</a>
+                  ) : (
+                    r.name
+                  )}
+                </td>
                 <td style={{ whiteSpace: 'nowrap' }}>{r.plate ?? '–'}</td>
                 <td>{t(`r.why.${r.why}`)}</td>
                 <td>{t(`r.part.${r.part}`)}</td>

@@ -2,14 +2,18 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { companyConfigOf, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { PolicyEditor } from './fleet/TravelPolicy.js';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
-import { href, ScreenHead, Show, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import { href, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import './parking.css';
+import { addDays } from '@pareto/parking/dates';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { TierEditor } from '../components/TierEditor.js';
 import { poolNamer, useAction, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtNum } from '../lib/format.js';
-import { CONFIG_GROUPS, showValue } from './CompanyConfig.js';
+import { CONFIG_GROUPS, ConfigValues, subLabel, valueWords } from './CompanyConfig.js';
 import { ParkingSetup } from './ParkingSetup.js';
 import { Upload } from './Employees.js';
+import { DeskUsers } from './DeskUsers.js';
+import { fmtDate } from '../lib/format.js';
 
 const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const LANGS: Lang[] = ['fr', 'de', 'it', 'en'];
@@ -36,22 +40,33 @@ export function Onboarding({ step }: { step?: string }) {
   const res = useRoute('GET /api/onboarding', {});
   const company = useRoute('GET /api/company', {});
   const current = (ONBOARDING_STEPS as string[]).includes(step ?? '') ? (step as OnboardingStepId) : step === 'review' ? 'review' : null;
+  // D3 (N4b): Company configuration is this screen's "All values" tab.
+  const values = step === 'values';
   return (
     <>
-      <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <ScreenHead id="A12" title={t('d.onb.title')} sub={t('d.onb.sub')} />
-        <NewCompany />
-      </header>
-      <Show res={res}>
-        {(v) => (
-          <div className="dk-split" style={{ alignItems: 'flex-start' }}>
-            <StepList v={v} current={current ?? 'review'} />
-            <div style={{ flex: '3 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <Show res={company}>{(c) => <StepPanel key={c.company.id} id={current ?? 'review'} v={v} c={c} />}</Show>
+      <ScreenHead id="A12" title={t('d.onb.title')} actions={<NewCompany />} />
+      <Tabs
+        label={t('d.onb.title')}
+        value={values ? 'values' : 'steps'}
+        items={[
+          { id: 'steps', label: t('d.b4.setup.tabSteps'), href: href('onboarding') },
+          { id: 'values', label: t('d.b4.setup.tabValues'), href: href('onboarding', 'values') },
+        ]}
+      />
+      {values ? (
+        <Show res={company}>{(c) => <ConfigValues c={c} />}</Show>
+      ) : (
+        <Show res={res}>
+          {(v) => (
+            <div className="dk-split" style={{ alignItems: 'flex-start' }}>
+              <StepList v={v} current={current ?? 'review'} />
+              <div style={{ flex: '3 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <Show res={company}>{(c) => <StepPanel key={c.company.id} id={current ?? 'review'} v={v} c={c} />}</Show>
+              </div>
             </div>
-          </div>
-        )}
-      </Show>
+          )}
+        </Show>
+      )}
     </>
   );
 }
@@ -139,10 +154,12 @@ function StepList({ v, current }: { v: OnboardingView; current: string }) {
 
 /** A problem in the desk's language, from its key and params; the API's English when no key. */
 function useProblemText() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   return (p: OnboardingProblem) => {
     const k = `d.onb.p.${p.key}`;
-    const s = t(k, p.params ?? {});
+    // Dates in the params read dd.mm.yyyy, never ISO.
+    const params = Object.fromEntries(Object.entries(p.params ?? {}).map(([a, b]) => [a, typeof b === 'string' && /^\d{4}-\d\d-\d\d$/.test(b) ? fmtDate(b, lang) : b]));
+    const s = t(k, params);
     return s === k ? p.text : s;
   };
 }
@@ -176,6 +193,7 @@ function StepPanel({ id, v, c }: { id: OnboardingStepId | 'review'; v: Onboardin
     tiers: () => <TiersStep c={c} />,
     hr: () => <HrStep c={c} />,
     travel: () => <PolicyEditor c={c} inOnboarding />,
+    users: () => <DeskUsers bare />,
     employees: () => <StaffStep v={v} />,
     review: () => <Review v={v} />,
   };
@@ -474,9 +492,6 @@ function RulesStep({ c }: { c: CompanySetup }) {
                   <tr key={k}>
                     <th scope="row" style={{ textAlign: 'left', fontWeight: 500, width: '38%', verticalAlign: 'top' }}>
                       {t(`d.cfg.k.${k}`)}
-                      <div className="pd-k">
-                        <code>{k}</code>
-                      </div>
                     </th>
                     <td>
                       {nested ? (
@@ -484,13 +499,11 @@ function RulesStep({ c }: { c: CompanySetup }) {
                           {Object.entries(v as Record<string, unknown>).map(([sub, x]) =>
                             x && typeof x === 'object' && !Array.isArray(x) ? (
                               <span key={sub} className="pd-k">
-                                {sub}: {showValue(x, lang)}
+                                {subLabel(t, sub)}: {valueWords(sub, x, c, t, lang)}
                               </span>
                             ) : (
                               <label key={sub} className="dk-field" style={{ minWidth: 110 }}>
-                                <span className="pd-k">
-                                  <code>{sub}</code>
-                                </span>
+                                <span className="pd-k">{subLabel(t, sub)}</span>
                                 <ValueInput path={`${k}.${sub}`} value={x} disabled={ro} onChange={(y) => setAt(k, sub, y)} />
                               </label>
                             ),
@@ -516,7 +529,7 @@ function RulesStep({ c }: { c: CompanySetup }) {
         </section>
       ))}
       <p className="pd-k">
-        {t('d.onb.rulesElsewhere')} <a href={href('company')}>{t('d.onb.seeConfig')}</a>
+        {t('d.onb.rulesElsewhere')} <a href={href('onboarding', 'values')}>{t('d.onb.seeConfig')}</a>
       </p>
     </>
   );
@@ -750,14 +763,14 @@ function OffersStep({ c }: { c: CompanySetup }) {
               {t('d.onb.offersHint')}
             </p>
           </section>
-          <Groups groups={v.exclusivityGroups} offers={v.offers.map((o) => ({ id: o.id, name: l(o.name) }))} />
+          <Groups groups={v.exclusivityGroups} offers={v.offers.map((o) => ({ id: o.id, name: l(o.name) }))} langs={c.company.languages} />
         </>
       )}
     </Show>
   );
 }
 
-function Groups({ groups, offers }: { groups: ExclusivityGroup[]; offers: { id: string; name: string }[] }) {
+function Groups({ groups, offers, langs }: { groups: ExclusivityGroup[]; offers: { id: string; name: string }[]; langs: Lang[] }) {
   const { t, lang } = useI18n();
   const ro = useReadOnly();
   const [d, setD] = useState<ExclusivityGroup[]>(groups);
@@ -770,10 +783,13 @@ function Groups({ groups, offers }: { groups: ExclusivityGroup[]; offers: { id: 
       {d.map((g, i) => (
         <fieldset key={i} className="dk-fieldset" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <label className="dk-field" style={{ flex: '1 1 220px' }}>
-              <span className="pd-k">{t('d.onb.groupName')}</span>
-              <input className="dk-input" value={g.name[lang] ?? g.name.fr} disabled={ro} onChange={(e) => set(i, { name: { ...g.name, [lang]: e.target.value } as Localized })} />
-            </label>
+            {/* U9: one name per company language (it saved French only, so a group named in English failed). */}
+            {(langs.length ? langs : [lang]).map((ln) => (
+              <label key={ln} className="dk-field" style={{ flex: '1 1 160px' }}>
+                <span className="pd-k">{langs.length > 1 ? t('d.b4.group.name', { lang: ln.toUpperCase() }) : t('d.onb.groupName')}</span>
+                <input className="dk-input" value={g.name[ln] ?? ''} disabled={ro} onChange={(e) => set(i, { name: { ...g.name, [ln]: e.target.value } as Localized })} />
+              </label>
+            ))}
             <label className="dk-field">
               <span className="pd-k">{t('d.onb.groupRule')}</span>
               <select className="pd-select" value={g.rule} disabled={ro} onChange={(e) => set(i, { rule: e.target.value as ExclusivityGroup['rule'] })}>
@@ -804,7 +820,7 @@ function Groups({ groups, offers }: { groups: ExclusivityGroup[]; offers: { id: 
           <button type="button" className="pd-btn" onClick={() => setD([...d, { id: `group-${d.length + 1}`, name: { fr: '' }, rule: 'oneOf', offerIds: [] }])}>
             {t('d.onb.addGroup')}
           </button>
-          <button type="button" className="pd-btn pri" disabled={busy} onClick={async () => setSaved(!!(await run('PUT /api/exclusivity-groups', { body: d })))}>
+          <button type="button" className="pd-btn pri" disabled={busy} onClick={async () => setSaved(!!(await run('PUT /api/exclusivity-groups', { body: d.map((g) => ({ ...g, name: { ...g.name, fr: g.name.fr || (Object.values(g.name).find((x) => x) ?? '') } as Localized })) })))}>
             {t('d.onb.save')}
           </button>
           <SaveLine busy={busy} error={error} saved={saved} />
@@ -919,9 +935,17 @@ function YearlyRounds({ c, policies, rounds }: { c: CompanySetup; policies: Roun
   const [policy, setPolicy] = useState(policies.find((p) => !p.id.includes('daily'))?.id ?? policies[0]?.id ?? '');
   const { run, busy, error } = useAction();
   const offset = clock.state === 'ok' ? clock.data.now.slice(19) || '+01:00' : '+01:00';
+  // U9: dates from today. Before October the usual campaign (1-31 Oct, results 15 Nov); later in the
+  // year the round opens today for three weeks and covers next year from the week after its results.
+  const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : `${year}-01-01`;
+  const late = today > `${year}-09-30`;
+  const opens = late ? today : `${year}-10-01`;
+  const closes = late ? addDays(today, 21) : `${year}-10-31`;
+  const runs = late ? addDays(closes, 3) : `${year}-11-15`;
+  const from = runs >= `${year + 1}-01-01` ? addDays(runs, 7) : `${year + 1}-01-01`;
   const create = () =>
     run('POST /api/rounds', {
-      body: { kind: 'yearly', siteId: site, policyId: policy, covers: { from: `${year + 1}-01-01`, to: `${year + 1}-12-31` }, opensAt: `${year}-10-01T00:00:00${offset}`, closesAt: `${year}-10-31T23:59:00${offset}`, runsAt: `${year}-11-15T06:00:00${offset}` },
+      body: { kind: 'yearly', siteId: site, policyId: policy, covers: { from, to: `${year + 1}-12-31` }, opensAt: `${opens}T00:00:00${offset}`, closesAt: `${closes}T23:59:00${offset}`, runsAt: `${runs}T06:00:00${offset}` },
     });
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label={t('d.onb.yearlyRounds')}>
@@ -1116,7 +1140,7 @@ function Review({ v }: { v: OnboardingView }) {
         ) : null,
       )}
       <p className="pd-k" style={{ margin: 0 }}>
-        {t('d.onb.reviewNote')} <a href={href('company')}>{t('d.onb.seeConfig')}</a>
+        {t('d.onb.reviewNote')} <a href={href('onboarding', 'values')}>{t('d.onb.seeConfig')}</a>
       </p>
     </section>
   );

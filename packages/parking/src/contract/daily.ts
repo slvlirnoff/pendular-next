@@ -587,13 +587,26 @@ export interface ReceptionRow {
   hostName?: string;
   from?: ClockTime;
   to?: ClockTime;
+  /** `why: 'added'`: the day access reception added, and who added it. */
+  accessId?: string;
+  addedBy?: string;
 }
 
 export interface ReceptionList {
   carParkId: string;
   date: IsoDate;
   rows: ReceptionRow[];
-  counts: { all: number; visitors: number; bookings: number };
+  counts: { all: number; visitors: number; bookings: number; added?: number };
+}
+
+/** POST /api/reception/access: a plate allowed in today (Cyprien 10 Dec). */
+export interface DayAccessBody {
+  carParkId: string;
+  plate: string;
+  name: string;
+  /** The employee it is for, or the visitor's host. */
+  employeeId?: string;
+  note?: string;
 }
 
 /** POST /api/reception/incidents. */
