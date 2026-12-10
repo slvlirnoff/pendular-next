@@ -61,7 +61,15 @@ export function TripMap({ from, to, trip, height = 210 }: { from: End; to: End; 
       ready.current = true;
       fit(m);
     });
+    // The panel over the map can change the map's size after it is made: fit again then.
+    const watch = new ResizeObserver(() => {
+      if (!ready.current) return;
+      m.resize();
+      fit(m);
+    });
+    watch.observe(el.current);
     return () => {
+      watch.disconnect();
       ready.current = false;
       m.remove();
       map.current = null;
