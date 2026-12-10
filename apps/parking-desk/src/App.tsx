@@ -33,6 +33,8 @@ import { canSeePath, useAccess } from './lib/roles.js';
 import { ACTIVE_OF, flatMenu, groupOf, menuFor, type MenuGroup, type MenuItem } from './lib/menu.js';
 import { useModules } from './lib/modules.js';
 import { LogContactButton } from './components/LogContact.js';
+import { GrantsList } from './screens/Grants.js';
+import { GrantPageScreen } from './screens/GrantPage.js';
 
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   inbox: () => <Dashboard />,
@@ -53,6 +55,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   reception: () => <Reception />,
   users: () => <DeskUsers />,
   people: ({ rest }) => <Person id={rest[0] ?? ''} at={rest[1]} />,
+  grants: ({ rest }) => (rest[0] ? <GrantPageScreen id={rest[0]} /> : <GrantsList />),
   ...REPORT_SCREENS,
 };
 
@@ -229,6 +232,7 @@ function Menu({ menu, active }: { menu: ReturnType<typeof menuFor>; active: stri
     <>
       {menu.reception ? link(menu.reception) : null}
       {menu.inbox ? link(menu.inbox, badges.inbox) : null}
+      {menu.pinned.map((m) => link(m))}
       {menu.groups.map((g) => {
         // A group with one item for this role is a plain link (a viewer's Finance alone, for instance).
         if (g.items.length === 1) return link(g.items[0]!, badges.items[g.items[0]!.path] ?? badges.groups[g.id]);

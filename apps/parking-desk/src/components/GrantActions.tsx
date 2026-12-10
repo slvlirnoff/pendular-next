@@ -16,9 +16,23 @@ import type { DocumentKind } from '@pareto/parking';
 import { fmtDate } from '../lib/format.js';
 import { DeskNote } from './DeskNote.js';
 
-/** Actions with a form (conditionMet is one click; terms edits until, review and condition, P9). */
-const SHOWN: GrantActionKind[] = ['changeVehicle', 'move', 'suspend', 'resume', 'end', 'terms', 'review', 'conditionMet'];
+/**
+ * Actions with a form (conditionMet is one click; terms edits until, review and condition, P9).
+ * G2 (Cyprien 10 Dec): the review date is edited under Edit terms, so it has no button of its own.
+ */
+export const SHOWN: GrantActionKind[] = ['end', 'terms', 'move', 'changeVehicle', 'suspend', 'resume', 'conditionMet'];
 type IfMissing = 'remind' | 'remindThenEnd' | 'askDesk';
+
+/** Car parks a move can go to: the grant's site only (staff never park at the other site, PR 92). */
+export function movableCarParks(company: ReturnType<typeof useCompany>, g: Pick<Grant, 'carParkId'>) {
+  const siteId = company?.carParks.find((c) => c.id === g.carParkId)?.siteId;
+  return (company?.carParks ?? []).filter((c) => c.kind !== 'external' && (!siteId || c.siteId === siteId));
+}
+
+/** The buttons a grant shows: Move only when its site has another car park. */
+export function shownActions(actions: GrantActionKind[], company: ReturnType<typeof useCompany>, g: Pick<Grant, 'carParkId'>): GrantActionKind[] {
+  return SHOWN.filter((a) => actions.includes(a) && (a !== 'move' || movableCarParks(company, g).some((c) => c.id !== g.carParkId)));
+}
 
 export function GrantActions({ grantId, firstName }: { grantId: string; firstName: string }) {
   const res = useRoute('GET /api/grants/:id', { params: { id: grantId } });
@@ -63,7 +77,7 @@ function GrantCard({ g, actions, offerName, firstName }: { g: Grant; actions: Gr
         </details>
       ) : null}
       <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {SHOWN.filter((a) => actions.includes(a)).map((a) => (
+        {shownActions(actions, company, g).map((a) => (
           <button key={a} type="button" className={`pd-btn${open === a ? ' pri' : ''}`} onClick={() => setOpen(open === a ? null : a)}>
             {t(`d.p3.act.${a}`)}
           </button>
@@ -75,7 +89,7 @@ function GrantCard({ g, actions, offerName, firstName }: { g: Grant; actions: Gr
   );
 }
 
-function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action: GrantActionKind; today: string; firstName: string; onDone(): void }) {
+export function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action: GrantActionKind; today: string; firstName: string; onDone(): void }) {
   const { t, l } = useI18n();
   const company = useCompany();
   const readOnly = useReadOnly();
@@ -84,7 +98,8 @@ function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action:
   const end = g.endedOn ?? g.to;
   const nextDay = today < g.from ? g.from : today;
   const [plate, setPlate] = useState('');
-  const [carParkId, setCarPark] = useState(company?.carParks.find((c) => c.kind !== 'external' && c.id !== g.carParkId)?.id ?? '');
+  const movable = movableCarParks(company, g);
+  const [carParkId, setCarPark] = useState(movable.find((c) => c.id !== g.carParkId)?.id ?? '');
   const [from, setFrom] = useState(nextDay);
   const [to, setTo] = useState(end);
   const [lastDay, setLastDay] = useState(today);
@@ -155,7 +170,7 @@ function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; action:
             <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span className="pd-k">{t('d.p3.carPark')}</span>
               <select className="pd-select" value={carParkId} disabled={readOnly} onChange={(e) => (setCarPark(e.target.value), setResult(null))}>
-                {(company?.carParks ?? []).filter((c) => c.kind !== 'external').map((c) => (
+                {movable.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>

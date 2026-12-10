@@ -511,6 +511,13 @@ each write changed, the mock after every write, the seed on everything. `isPerio
 before (permit, carpool permit, subsidy, budget). Not yet: the seed's Jan–Nov day history and visitor bookings
 have no request, so no grant; mock mode books app days without a request.
 
+**Grants list and grant page (Cyprien 10 Dec 2026, G1-G4).** `GET /api/grants` lists who has what:
+`state` active (default, running or suspended) / due (review in 14 days or a document due) / starting / ended / all,
+`kind` all / permits / subsidies / carpool / days (day, visitor and quota grants only with `days`), `offerId`,
+`siteId`, `carParkId`, `q` (name, plate, grant or request id), `limit`; `counts` per state with the other filters.
+`GET /api/grants/:id` is the grant page (`GrantPage`, a `GrantDetail` plus state, gate plate, origin request and
+round, payments this year, releases, previous / next grant, carpool crew). Builders in `contract/grants.ts`.
+
 **Desk note (Cyprien 10 Dec 2026).** One internal working note per person, request or grant
 (`DeskNote`, `DeskNoteKind`; rules in `contract/deskNotes.ts`). `GET /api/desk/notes/:kind/:id`
 (kind `person`, `request`, `grant`) answers `{ note }` (null when none), `PUT /api/desk/notes/:kind/:id`
