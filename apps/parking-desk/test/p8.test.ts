@@ -8,7 +8,7 @@ import { filterRows } from '../src/screens/Reception.js';
 describe('menu per role', () => {
   const sees = (role: keyof typeof ROLE_ACCESS, path: string) => canSeePath(ROLE_ACCESS[role].see, path);
   it('reception sees only Reception', () => {
-    for (const p of ['inbox', 'requests', 'rounds', 'occupancy', 'insights', 'modal-split', 'offers', 'setup', 'employees', 'crews', 'finance', 'company', 'onboarding', 'users', 'people']) expect(sees('reception', p), p).toBe(false);
+    for (const p of ['inbox', 'requests', 'rounds', 'occupancy', 'insights', 'climate', 'offers', 'setup', 'employees', 'crews', 'finance', 'company', 'onboarding', 'users', 'people']) expect(sees('reception', p), p).toBe(false);
     expect(sees('reception', 'reception')).toBe(true);
   });
   it('HR and finance see their screens; the mobility manager sees all', () => {
@@ -17,7 +17,7 @@ describe('menu per role', () => {
     expect(sees('hr', 'inbox')).toBe(true);
     expect(sees('hr', 'requests')).toBe(false);
     expect(sees('finance', 'inbox')).toBe(false);
-    expect(sees('finance', 'modal-split')).toBe(true);
+    expect(sees('finance', 'climate')).toBe(true);
     expect(sees('finance', 'employees')).toBe(false);
     for (const p of ['inbox', 'reception', 'users', 'company']) expect(sees('mobilityManager', p)).toBe(true);
   });
@@ -31,9 +31,9 @@ describe('menu per role', () => {
     expect(flatMenu(menuFor(ROLE_ACCESS.finance.see, 'finance'))[0]?.path).not.toBe('inbox');
   });
   it('the viewer reads the four reports and nothing else (Q4)', () => {
-    for (const p of ['insights', 'modal-split', 'finance', 'fleet-report']) expect(sees('viewer', p), p).toBe(true);
+    for (const p of ['insights', 'climate', 'finance', 'fleet-report']) expect(sees('viewer', p), p).toBe(true);
     for (const p of ['inbox', 'employees', 'people', 'payroll', 'fleet', 'fleet-vehicles', 'travel', 'crews', 'company']) expect(sees('viewer', p), p).toBe(false);
-    expect(flatMenu(menuFor(ROLE_ACCESS.viewer.see, 'viewer')).map((i) => i.path).sort()).toEqual(['finance', 'fleet-report', 'insights', 'modal-split']);
+    expect(flatMenu(menuFor(ROLE_ACCESS.viewer.see, 'viewer')).map((i) => i.path).sort()).toEqual(['climate', 'finance', 'fleet-report', 'insights']);
     // Fleet report stays where it was for the others.
     expect(sees('finance', 'fleet-report')).toBe(true);
     expect(sees('reception', 'fleet-report')).toBe(false);

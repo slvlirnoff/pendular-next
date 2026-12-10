@@ -266,8 +266,8 @@ describe('contract', () => {
       if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]!.id;
       if (r.key === 'POST /api/me/releases') made.release = (res.body as { id: string }[])[0]!.id;
       if (r.key === 'POST /api/reception/access') made.access = (res.body as { id: string }).id;
-      // The PDF report is drawn by the API (pdfkit, node only): the mock says so with a 501.
-      if (r.key === 'GET /api/exports/report.pdf') {
+      // The PDF reports are drawn by the API (pdfkit, node only): the mock says so with a 501.
+      if (r.key === 'GET /api/exports/report.pdf' || r.key === 'GET /api/exports/parking-costs.pdf') {
         expect(res.status).toBe(501);
         continue;
       }

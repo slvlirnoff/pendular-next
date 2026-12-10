@@ -50,6 +50,7 @@ import type {
   VehicleDetail,
 } from './fleet.js';
 import type { BusinessTrip, DamageReport, ExpenseClaim, FleetBooking, FleetVehicle, Place, PtPass, VehicleBlock } from '../types.js';
+import type { ClimateView } from './climateTypes.js';
 import type {
   AddressChangeRequest,
   Booking,
@@ -284,6 +285,12 @@ export interface Api {
   'GET /api/exports/scope3.xlsx': R<never, { year?: number; siteId?: SiteId } & Q, never, Uint8Array>;
   /** PDF bytes (T10): the commuting and parking report, 12 sections. API only (not in mock mode). */
   'GET /api/exports/report.pdf': R<never, { year?: number; siteId?: SiteId } & Q, never, Uint8Array>;
+  /** G0: the climate report (cat. 6 + 7, pool vehicles as Scope 1/2, travel splits and policy). */
+  'GET /api/reports/climate': R<never, { year?: number; siteId?: SiteId; department?: string } & Q, never, ClimateView>;
+  /** G0: one workbook for both categories (summary, cat. 7, cat. 6, Scope 1-2 pool vehicles, factors, notes). */
+  'GET /api/exports/climate.xlsx': R<never, { year?: number; siteId?: SiteId } & Q, never, Uint8Array>;
+  /** G0: parking supply, use and costs (PDF), from Finance. API only (not in mock mode). */
+  'GET /api/exports/parking-costs.pdf': R<never, { year?: number; siteId?: SiteId } & Q, never, Uint8Array>;
 
   // E1 home
   'GET /api/me/home': R<never, { from?: IsoDate; days?: number } & Q, never, HomeView>;
@@ -556,11 +563,14 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/insights/:siteId', ['A9'], 'Map cells, reach shares, finders, carpool, shuttles'),
   route('GET /api/insights/:siteId/hectares', ['A9'], "Prism's layers for the site"),
   route('POST /api/insights/finders/:id/save', ['A9'], 'Save a finder as a tier rule, eligibility rule or campaign list'),
-  route('GET /api/modal-split', ['A10'], 'Allocated, modelled, declared split; gap; survey status'),
+  route('GET /api/modal-split', ['A10'], 'Declared, modelled, observed (grants), reported split; gap; survey status'),
   route('GET /api/exports/scope3', ['A10'], 'Scope 3 category 7 rows'),
   route('GET /api/exports/scope3.csv', ['A10'], 'Scope 3 category 7 as CSV'),
   route('GET /api/exports/scope3.xlsx', ['A10'], 'Scope 3 category 7 as XLSX, life cycle and direct only'),
-  route('GET /api/exports/report.pdf', ['A10'], 'Commuting and parking report (PDF): mobility-plan diagnostic and Scope 3 cat. 7'),
+  route('GET /api/exports/report.pdf', ['A10'], 'Climate report (PDF): commuting and business travel, Scope 3 cat. 6 and 7'),
+  route('GET /api/reports/climate', ['A10'], 'Climate report: cat. 6 + 7 totals, pool vehicles (Scope 1/2), travel splits, policy'),
+  route('GET /api/exports/climate.xlsx', ['A10'], 'Climate workbook: cat. 7, cat. 6, Scope 1-2 pool vehicles, factors'),
+  route('GET /api/exports/parking-costs.pdf', ['A8'], 'Parking and costs report (PDF): supply, use, money by cost centre'),
   route('GET /api/me/home', ['E1'], "Today's and tomorrow's trip matching what the person holds"),
   route('GET /api/me/commute', ['E2'], 'Options side by side and what each offer changes'),
   route('GET /api/me/offers', ['E3'], 'Offers for me: held, eligible, not eligible with reasons'),
@@ -702,7 +712,7 @@ export const ROUTES: RouteInfo[] = [
   route('PUT /api/fleet/bookings/:id', ['A15'], 'Move a booking to another vehicle or time'),
   route('DELETE /api/fleet/bookings/:id', ['A15'], 'Cancel a booking and tell the person'),
   route('POST /api/fleet/damage/:id/decide', ['A16', 'A17'], 'Damage noted, repaired, or block the vehicle'),
-  route('GET /api/reports/fleet', ['A18'], 'Fleet use, business travel CO2 and cost, destinations'),
+  route('GET /api/reports/fleet', ['A18'], 'Fleet use, idle vehicles, approvals, claims, destinations'),
   route('GET /api/exports/scope3-cat6.xlsx', ['A18'], 'Scope 3 category 6 (business travel) workbook'),
   route('POST /api/travel/policy/preview', ['A19'], 'A trip under a policy being edited'),
 ];

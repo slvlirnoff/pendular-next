@@ -327,13 +327,14 @@ A route used by several screens is listed under each.
 | `GET /api/exports/access.csv` | Access-control list CSV for a day |
 | `GET /api/exports/access.xlsx` | Access-control list XLSX for a day (T10): one sheet per car park (`carParkId`, default all), expected arrival and departure, one line a person and slot. Bytes: `client.download` |
 
-### A8 Finance and reports
+### A8 Finance (Payroll is its tab)
 
 | Route | What |
 |---|---|
 | `GET /api/finance` | Revenue and cost by month and cost centre, holders |
 | `POST /api/finance/whatif` | Fewer spaces, new price, new subsidy |
 | `GET /api/exports/payroll.csv` | Payroll CSV for a month |
+| `GET /api/exports/parking-costs.pdf` | G7 parking and costs report, PDF (from Finance): car parks, occupancy, permits by tier, money by cost centre incl. pool vehicles and claims. API only: the mock answers 501 |
 | `GET /api/exports/payroll.xlsx` | Payroll XLSX for a month (T10), with the finance summary, cost centres and months |
 
 ### A9 Insights
@@ -344,15 +345,17 @@ A route used by several screens is listed under each.
 | `GET /api/insights/:siteId/hectares` | Prism's layers for the site |
 | `POST /api/insights/finders/:id/save` | Save a finder as a tier rule, eligibility rule or campaign list |
 
-### A10 Modal split and CO2
+### A10 Climate report (modal split and CO2, cat. 6 + 7)
 
 | Route | What |
 |---|---|
-| `GET /api/modal-split` | Allocated, modelled, declared split; gap; survey status; `declaredExtrapolated` and `coverage`. Labels are keys to translate: allocated `permit`, `carpoolPermit`, `ptSubsidy`, `bikeSubsidy`, `budget`, `none`; modelled and declared the survey's `MainMode` |
+| `GET /api/modal-split` | Commuting split: modelled, declared (`declaredExtrapolated`, `coverage`), G2 `observedSplit` (from grants per working day: permit or booking `carAlone`, carpool, PT subsidy `pt`, bike subsidy `bike`, else `unknown`; `observedDays`) and `reported` (usual mode stated on requests, `DeclaredFields.usualMode`; `reportedPct`); gap; survey status. `allocated` (benefits held) is still sent, no longer shown. Labels are keys to translate: allocated `permit`, `carpoolPermit`, `ptSubsidy`, `bikeSubsidy`, `budget`, `none`; the others the survey's `MainMode` (+ `unknown`) |
 | `GET /api/exports/scope3` | Scope 3 category 7 rows (`?year=`, default the demo year) |
 | `GET /api/exports/scope3.csv` | Scope 3 category 7 as CSV |
 | `GET /api/exports/scope3.xlsx` | Scope 3 category 7 as XLSX (T10): life cycle (headline) and direct-only rows, by mode, by site, factors, notes. `?year=&siteId=` |
-| `GET /api/exports/report.pdf` | Commuting and parking report, PDF (T10): 12 sections, a Vaud/Geneva mobility-plan diagnostic with a Scope 3 cat. 7 page. API only: the mock answers 501 |
+| `GET /api/exports/report.pdf` | Climate report, PDF (G5): commuting and business travel, Scope 3 cat. 6 and 7, pool vehicles as Scope 1/2, travel policy, survey. API only: the mock answers 501 |
+| `GET /api/reports/climate` | G0-G3 `ClimateView` (contract/climate.ts): cat. 7 and cat. 6 totals (mobitool v3.1, life cycle and direct), pool vehicles (Scope 1 fuel, 2 electric), per person, travel splits (observed per pool, expensed, searched, imported), policy counts, boundary. `?year=&siteId=&department=` |
+| `GET /api/exports/climate.xlsx` | G5 one workbook: summary, cat. 7 sheets, cat. 6, Scope 1-2 pool vehicles, trips, travel splits, travel policy, factors, notes. `?year=&siteId=` |
 
 ### E1 Home
 

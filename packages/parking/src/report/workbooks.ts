@@ -102,7 +102,8 @@ export interface FinanceSummary {
   costCentreLines?: { costCentre: string; kind: string; chf: number }[];
   /** Visitor bookings charged to the host's cost centre this month. */
   visitors?: VisitorChargeRow[];
-  byCostCentre: { costCentre: string; month: number; yearToDate: number }[];
+  /** G7: `month`/`yearToDate` = parking net; `claims` = travel refunds paid with the salary (also ledger lines). */
+  byCostCentre: { costCentre: string; month: number; yearToDate: number; claims?: { month: number; yearToDate: number } }[];
   byMonth: { month: string; revenue: number; cost: number }[];
 }
 
@@ -125,6 +126,8 @@ const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 
 function costCentreSheet(f: FinanceSummary): Sheet {
   const kinds = Object.keys(KIND_NAMES).filter((k) => f.costCentreLines?.some((l) => l.kind === k && l.chf !== 0));
   const of = (cc: string, kind: string) => sum((f.costCentreLines ?? []).filter((l) => l.costCentre === cc && l.kind === kind).map((l) => l.chf));
+  // The ledger month: parking net plus the travel refunds paid with the salary (G7 keeps them apart).
+  const rows = f.byCostCentre.map((c) => ({ costCentre: c.costCentre, month: sum([c.month, c.claims?.month ?? 0]), yearToDate: sum([c.yearToDate, c.claims?.yearToDate ?? 0]) }));
   return {
     name: 'By cost centre',
     columns: [
@@ -133,8 +136,8 @@ function costCentreSheet(f: FinanceSummary): Sheet {
       { header: 'Month', type: 'chf' },
       { header: 'Year to date', type: 'chf' },
     ],
-    rows: f.byCostCentre.map((c) => [c.costCentre, ...kinds.map((k) => of(c.costCentre, k)), c.month, c.yearToDate]),
-    footer: [['Total', ...kinds.map((k) => sum(f.byCostCentre.map((c) => of(c.costCentre, k)))), sum(f.byCostCentre.map((c) => c.month)), sum(f.byCostCentre.map((c) => c.yearToDate))]],
+    rows: rows.map((c) => [c.costCentre, ...kinds.map((k) => of(c.costCentre, k)), c.month, c.yearToDate]),
+    footer: [['Total', ...kinds.map((k) => sum(rows.map((c) => of(c.costCentre, k)))), sum(rows.map((c) => c.month)), sum(rows.map((c) => c.yearToDate))]],
   };
 }
 
@@ -350,13 +353,13 @@ function scope3Sheet(name: string, rows: Scope3Row[], siteName: (id: string) => 
   };
 }
 
-/** Scope 3 category 7: life cycle (headline) and direct-only rows, totals by mode, factors and the method. */
-export function scope3Workbook(d: ReportData, meta: { generatedAt: string }): Uint8Array {
+/** G5: the category 7 tables (life cycle, direct only, by mode, by site), named for one workbook or the climate one. */
+export function scope3Sheets(d: ReportData, names = { lifecycle: 'Scope 3 cat 7 (life cycle)', direct: 'Direct only', byMode: 'By mode', bySite: 'By site' }): Sheet[] {
   const siteName = (id: string) => d.sites.find((s) => s.siteId === id)?.name ?? id;
   const byMode: CellValue[][] = d.co2.byMode.map((m) => [MODE_NAMES[m.mode] ?? m.mode, m.personKm, m.t, m.tDirect, d.co2.total ? Math.round((m.t / d.co2.total) * 10000) / 10000 : 0]);
-  const sheets: Sheet[] = [
-    scope3Sheet('Scope 3 cat 7 (life cycle)', d.co2.rows, siteName),
-    scope3Sheet('Direct only', d.co2.directRows, siteName),
+  return [
+    scope3Sheet(names.lifecycle, d.co2.rows, siteName),
+    scope3Sheet(names.direct, d.co2.directRows, siteName),
     {
       name: 'By mode',
       columns: [
@@ -384,6 +387,18 @@ export function scope3Workbook(d: ReportData, meta: { generatedAt: string }): Ui
       rows: d.sites.map((s) => [s.name, s.headcount, s.fte, s.withAddress, s.surveyed, s.tCo2e, s.tCo2eDirect, s.fte ? Math.round((s.tCo2e / s.fte) * 100) / 100 : null]),
       footer: [['Total', d.totals.headcount, d.totals.fte, d.totals.withAddress, d.totals.surveyed, d.co2.total, d.co2.totalDirect, d.co2.perFte]],
     },
+  ];
+}
+
+/** G5: the category 7 factor rows (key, row, per, life cycle, direct). */
+export function scope3FactorRows(d: ReportData): CellValue[][] {
+  return d.factors.map((f) => [f.key, f.label, f.basis === 'vkm' ? 'vehicle-km' : 'person-km', f.lifecycle, f.direct]);
+}
+
+/** Scope 3 category 7: life cycle (headline) and direct-only rows, totals by mode, factors and the method. */
+export function scope3Workbook(d: ReportData, meta: { generatedAt: string }): Uint8Array {
+  const sheets: Sheet[] = [
+    ...scope3Sheets(d),
     {
       name: 'Factors',
       columns: [
@@ -393,33 +408,41 @@ export function scope3Workbook(d: ReportData, meta: { generatedAt: string }): Ui
         { header: 'g CO2e life cycle', type: 'num2' },
         { header: 'g CO2e direct', type: 'num2' },
       ],
-      rows: d.factors.map((f) => [f.key, f.label, f.basis === 'vkm' ? 'vehicle-km' : 'person-km', f.lifecycle, f.direct]),
+      rows: scope3FactorRows(d),
     },
     {
       kind: 'notes',
       name: 'Notes',
       title: `GHG Protocol Scope 3 category 7 (employee commuting), ${d.year}`,
       lines: [
-        ['Company', `${d.company.name} (${d.company.legalEntities.join(', ')})`],
-        ['Scope', d.scopeName],
-        ['Period', `Calendar year ${d.year}`],
-        ['Generated', meta.generatedAt],
-        ['Headline figure', `${d.co2.total.toFixed(1)} t CO2e, full life cycle (mobitool "sum": direct, energy chain, vehicle, maintenance, end of life, road).`],
-        ['Direct only', `${d.co2.totalDirect.toFixed(1)} t CO2e, tank-to-wheel (mobitool "direct" and "direct, non-exhaust"), as the federal Exemplary Energy and Climate group reports.`],
-        ['Method', 'Distance-based (GHG Protocol Scope 3 technical guidance, ch. 7): one-way routed km x 2 x days a year by mode x factor per person-km, summed per site and mode.'],
-        ['Days', `Survey's typical week x ${d.options.workingWeeksPerYear} working weeks a year; contract % only when no weekdays are known.`],
-        ['Who answered', `${d.totals.surveyed} of ${d.totals.headcount} staff answered the survey; the others take the shares of similar people (same site, PT segment, permit or not): extrapolated.`],
-        ['Distances', `Routed km of the person's commute record for that mode; straight line x ${d.options.roadFactor} when the record has none; staff without an address take their site's median.`],
-        ['Car', 'Factor per vehicle-km: alone = 1 occupant; carpool = the survey\'s occupants, else ' + d.options.carpoolOccupants + '; electric when the survey says so.'],
-        ['Public transport', `A mix of ${Object.entries(d.options.ptMix).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' and ')}, as legs are not known per person.`],
-        ['Telework', 'Listed with its days, no emissions (home energy is optional in the guidance and left out).'],
-        ['Excluded', 'Business travel (category 6), visitors, contractors not in the HR file, telework home energy.'],
-        ['Life cycle factors', d.factorVersion],
-        ['Direct factors', d.directFactorVersion],
-        ['GWP', 'IPCC GWP100a, all Kyoto gases as CO2e.'],
-        ['Data quality', `Share of tonnes from surveyed people ${d.co2.bySource.surveyed}%, extrapolated ${d.co2.bySource.extrapolated}%, modelled ${d.co2.bySource.modelled}%.`],
+        ...scope3NoteLines(d, meta.generatedAt),
       ],
     },
   ];
   return writeXlsx(sheets, { title: `Scope 3 category 7 ${d.year}`, created: meta.generatedAt });
+}
+
+/** G5: the method lines of category 7, for a Notes sheet. */
+export function scope3NoteLines(d: ReportData, generatedAt: string): [string, string][] {
+  const meta = { generatedAt };
+  return [
+    ['Company', `${d.company.name} (${d.company.legalEntities.join(', ')})`],
+    ['Scope', d.scopeName],
+    ['Period', `Calendar year ${d.year}`],
+    ['Generated', meta.generatedAt],
+    ['Headline figure', `${d.co2.total.toFixed(1)} t CO2e, full life cycle (mobitool "sum": direct, energy chain, vehicle, maintenance, end of life, road).`],
+    ['Direct only', `${d.co2.totalDirect.toFixed(1)} t CO2e, tank-to-wheel (mobitool "direct" and "direct, non-exhaust"), as the federal Exemplary Energy and Climate group reports.`],
+    ['Method', 'Distance-based (GHG Protocol Scope 3 technical guidance, ch. 7): one-way routed km x 2 x days a year by mode x factor per person-km, summed per site and mode.'],
+    ['Days', `Survey's typical week x ${d.options.workingWeeksPerYear} working weeks a year; contract % only when no weekdays are known.`],
+    ['Who answered', `${d.totals.surveyed} of ${d.totals.headcount} staff answered the survey; the others take the shares of similar people (same site, PT segment, permit or not): extrapolated.`],
+    ['Distances', `Routed km of the person's commute record for that mode; straight line x ${d.options.roadFactor} when the record has none; staff without an address take their site's median.`],
+    ['Car', 'Factor per vehicle-km: alone = 1 occupant; carpool = the survey\'s occupants, else ' + d.options.carpoolOccupants + '; electric when the survey says so.'],
+    ['Public transport', `A mix of ${Object.entries(d.options.ptMix).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' and ')}, as legs are not known per person.`],
+    ['Telework', 'Listed with its days, no emissions (home energy is optional in the guidance and left out).'],
+    ['Excluded', 'Business travel (category 6), visitors, contractors not in the HR file, telework home energy.'],
+    ['Life cycle factors', d.factorVersion],
+    ['Direct factors', d.directFactorVersion],
+    ['GWP', 'IPCC GWP100a, all Kyoto gases as CO2e.'],
+    ['Data quality', `Share of tonnes from surveyed people ${d.co2.bySource.surveyed}%, extrapolated ${d.co2.bySource.extrapolated}%, modelled ${d.co2.bySource.modelled}%.`],
+  ];
 }

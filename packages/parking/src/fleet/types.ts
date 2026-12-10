@@ -579,6 +579,7 @@ export interface TravelPolicy {
   categories: FleetCategory[];
   partners: TravelPartner[];
   /** Where business trip CO2 goes: Scope 3 category 6. Factors per mode, kg CO2e per km (Pareto). */
+  /** Ignored since G1 (10 Dec 2026): business travel CO2 uses mobitool v3.1 like commuting. Kept so older saved policies still read. */
   co2KgPerKm?: Partial<Record<'pt' | 'ev' | 'car' | 'van' | 'ebike', number>>;
   /** Applies from (a new policy for the year). Not offered yet: `travelPolicyProblems` refuses it. */
   validFrom?: IsoDate;

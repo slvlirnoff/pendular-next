@@ -3,7 +3,7 @@ import { loadFixtures } from '../../src/node/loadFixtures.js';
 import { companyConfigOf } from '../../src/config.js';
 import { scope3, type InsightsInput } from '../../src/insights/index.js';
 import { buildReportData, colName, excelDate, excelTime, scope3Workbook, writeXlsx, accessWorkbook } from '../../src/report/index.js';
-import { REPORT_SECTIONS, renderReportPdf } from '../../src/report/pdf.js';
+import { PARKING_COSTS_SECTIONS, REPORT_SECTIONS, renderParkingCostsPdf, renderReportPdf } from '../../src/report/pdf.js';
 import { readXlsx, values } from './readXlsx.js';
 
 describe('XLSX writer', () => {
@@ -112,7 +112,18 @@ describe('report from the demo data', () => {
     expect(values(sheets[5]!).map((r) => r[0])).toEqual(expect.arrayContaining(['Headline figure', 'Direct only', 'Method', 'Life cycle factors', 'Direct factors']));
   });
 
-  it('renders the PDF with all twelve sections', async () => {
+  it('renders the climate PDF with all ten sections, with business travel and cost centres', async () => {
+    const { createClient, createFixtureApi, fixtureFetch } = await import('../../src/contract/index.js');
+    const client = createClient({ user: 'desk-mobility', fetch: fixtureFetch(createFixtureApi(loadFixtures())) });
+    const climate = await client.call('GET /api/reports/climate', { query: { year: 2026 } });
+    expect(climate.travel.trips).toBeGreaterThan(0);
+    const pdf = await renderReportPdf({ ...data, climate });
+    expect(pdf.sections).toEqual([...REPORT_SECTIONS]);
+    const costs = await renderParkingCostsPdf({ ...data, costCentres: [{ costCentre: 'CC-1', parkingChf: 100, fleetChf: 20, claimsChf: 5 }] });
+    expect(costs.sections).toEqual([...PARKING_COSTS_SECTIONS]);
+  }, 30000);
+
+  it('renders the PDF without business travel', async () => {
     const pdf = await renderReportPdf(data);
     expect(pdf.sections).toEqual([...REPORT_SECTIONS]);
     expect(pdf.pages).toBeGreaterThanOrEqual(10);

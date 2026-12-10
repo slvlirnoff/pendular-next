@@ -8,15 +8,19 @@
 import type { CarReason, FleetVehicleKind, PolicyVerdict, TextRef, TravelPolicy, TripFacts, TripMode, TripOption, VerdictLevel } from '../types.js';
 
 export type { FleetFact, TripFacts } from './types.js';
+import { travelKgPerKm } from '../climate/factors.js';
 
 const t = (key: string, fallback: string, params?: TextRef['params']): TextRef => ({ key: `travel.verdict.${key}`, fallback, ...(params ? { params } : {}) });
 const v = (level: VerdictLevel, text: TextRef): PolicyVerdict => ({ level, text });
 const round2 = (x: number) => Math.round(x * 100) / 100;
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
-/** kg CO2e per km for a mode (policy factors, Pareto's by default). */
-export function co2PerKm(mode: 'pt' | 'ev' | 'car' | 'van' | 'ebike', policy: TravelPolicy): number {
-  return policy.co2KgPerKm?.[mode] ?? 0;
+/**
+ * kg CO2e per km for a mode, life cycle: mobitool v3.1 like the climate report (G1). The policy's
+ * own `co2KgPerKm` is no longer read; the parameter stays so callers keep their shape.
+ */
+export function co2PerKm(mode: 'pt' | 'ev' | 'car' | 'van' | 'ebike', _policy?: TravelPolicy): number {
+  return travelKgPerKm(mode);
 }
 
 function kindFactor(kind: FleetVehicleKind): 'ev' | 'car' | 'van' | 'ebike' {

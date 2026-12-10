@@ -224,7 +224,7 @@ function Menu({ menu, active }: { menu: ReturnType<typeof menuFor>; active: stri
       {menu.reception ? link(menu.reception) : null}
       {menu.inbox ? link(menu.inbox, badges.inbox) : null}
       {menu.groups.map((g) => {
-        // A group with one item for this role is a plain link (HR: Payroll alone under Reports, for instance).
+        // A group with one item for this role is a plain link (a viewer's Finance alone, for instance).
         if (g.items.length === 1) return link(g.items[0]!, badges.items[g.items[0]!.path] ?? badges.groups[g.id]);
         const isOpen = g.id === current || (open[g.id] ?? false);
         return (

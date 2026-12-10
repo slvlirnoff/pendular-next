@@ -11,6 +11,7 @@ const PATH_AREAS: Record<string, DeskArea> = {
   occupancy: 'occupancy',
   insights: 'insights',
   'modal-split': 'insights',
+  climate: 'insights',
   offers: 'offers',
   setup: 'setup',
   employees: 'employees',

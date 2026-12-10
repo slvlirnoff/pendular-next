@@ -103,7 +103,7 @@ describe.each([
     const x = await call('/api/exports/scope3-cat6.xlsx?year=2026');
     expect(x.status).toBe(200);
     const book = readXlsx(x.bytes!).sheets;
-    expect(book.map((s) => s.name)).toEqual(['Scope 3 cat 6', 'Trips', 'By cost centre', 'Factors', 'Notes']);
+    expect(book.map((s) => s.name)).toEqual(['Scope 3 cat 6', 'Scope 1-2 pool vehicles', 'Trips', 'By cost centre', 'Factors', 'Notes']);
     const trips = book.find((s) => s.name === 'Trips')!;
     expect(trips.rows.length).toBeGreaterThan(1000);
     expect((await call('/api/exports/scope3-cat6.xlsx?year=20x6')).status).toBe(400);
