@@ -541,8 +541,9 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
       const n = R.int(4, 7);
       for (let i = 0; i < n; i++) {
         const d = R.pick(days.filter((x) => x < '2026-12-01'));
-        let place = pickPlace(siteId);
-        while (place.kind !== 'customer') place = pickPlace(siteId);
+        const customers = placeWeights.filter(([x, w]) => x.kind === 'customer' && w > 0);
+        if (!customers.length) break;
+        const place = R.weighted(customers);
         const trip = tripOf(e, place, d, 'ownCar', R.int(7 * 4, 10 * 4) * 15, R.int(14 * 4, 17 * 4) * 15);
         claimFor(trip, e, place);
       }

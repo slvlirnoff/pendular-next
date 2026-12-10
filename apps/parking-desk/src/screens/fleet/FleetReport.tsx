@@ -12,6 +12,7 @@ import { href, ScreenHead, Show, Stat, useApi, useI18n, useRoute } from '@pareto
 import { tr } from '../../lib/task.js';
 import { fmtDate, fmtNum } from '../../lib/format.js';
 import { useCompany } from '../../lib/data.js';
+import { useAccess } from '../../lib/roles.js';
 import { FileButton } from '../../reports/parts.js';
 import { DestinationMap } from '../../components/DeskMap.js';
 
@@ -43,6 +44,7 @@ export function FleetReportScreen() {
   const from = period.from ?? def.from;
   const to = period.to ?? def.to;
   const company = useCompany();
+  const sites = useMemo(() => company?.sites ?? [], [company]);
   const res = useRoute('GET /api/reports/fleet', { query: { from, to, ...(period.siteId ? { siteId: period.siteId } : {}) } });
   const year = to.slice(0, 4);
   return (
@@ -87,7 +89,7 @@ export function FleetReportScreen() {
           </button>
         ) : null}
       </div>
-      <Show res={res}>{(r) => <Body r={r} sites={company?.sites ?? []} />}</Show>
+      <Show res={res}>{(r) => <Body r={r} sites={sites} />}</Show>
     </>
   );
 }
@@ -104,6 +106,9 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
   // The idle sentence names the vehicles in the reader's language (e-bikes are a group).
   const idleText = r.idleText ? tr(t, { ...r.idleText, params: { ...r.idleText.params, names: idle.map(vehicleLabel).join(', ') } }) : t('d.fr.allBusy', { pct: r.idleBelowPct });
   const ids = r.permitDrivers.employeeIds;
+  // HR and finance see this report but not every screen it links to.
+  const access = useAccess();
+  const sees = (area: 'fleet' | 'employees') => !!access?.see.includes(area);
   return (
     <>
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }} aria-label={t('d.fr.title')}>
@@ -135,7 +140,7 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
           {r.byVehicle.map((v) => (
             <Bar
               key={v.vehicleId ?? v.kind}
-              label={v.vehicleId ? <a href={href('fleet-vehicles', v.vehicleId)} title={t('d.fr.openVehicle', { name: v.label })}>{v.label}</a> : vehicleLabel(v)}
+              label={v.vehicleId && sees('fleet') ? <a href={href('fleet-vehicles', v.vehicleId)} title={t('d.fr.openVehicle', { name: v.label })}>{v.label}</a> : vehicleLabel(v)}
               pct={v.bookedPct}
               value={`${v.bookedPct} %`}
               colour={v.bookedPct >= r.idleBelowPct ? '#1D4ED8' : '#A84C2B'}
@@ -160,7 +165,7 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
         <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-labelledby="fr-drivers">
           <h2 id="fr-drivers">{t('d.fr.drivers')}</h2>
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{t('d.fr.driversText', { n: r.permitDrivers.count, min: r.permitDrivers.minTrips })}</p>
-          {ids.length ? (
+          {ids.length && sees('employees') ? (
             <a className="pd-btn" style={{ alignSelf: 'flex-start' }} href={`${href('employees')}?ids=${ids.join(',')}`}>
               {t('d.fr.driversLink', { n: ids.length })}
             </a>

@@ -25,12 +25,12 @@ export function scope3Cat6Workbook(
       if (!xs.length) continue;
       const km = xs.reduce((a, f) => a + f.km, 0);
       const kg = xs.reduce((a, f) => a + f.co2Kg, 0);
-      bySiteMode.push([s ? meta.siteName(s) : 'No site', REPORT_MODE_NAMES[m], xs.length, km, t(kg), km ? r2((kg * 1000) / km) : null, xs.filter((f) => f.basis === 'estimate').length / xs.length]);
+      bySiteMode.push([s ? meta.siteName(s) : 'No site', REPORT_MODE_NAMES[m], xs.length, km, t(kg), km ? r2((kg * 1000) / km) : null, km ? xs.filter((f) => f.basis === 'estimate').reduce((a, f) => a + f.km, 0) / km : 0]);
     }
   }
   const totalKm = foot.reduce((a, f) => a + f.km, 0);
   const totalKg = foot.reduce((a, f) => a + f.co2Kg, 0);
-  const estimated = foot.filter((f) => f.basis === 'estimate').length;
+  const estimatedKm = foot.filter((f) => f.basis === 'estimate').reduce((a, f) => a + f.km, 0);
   const video = foot.filter((f) => f.mode === 'video');
   const sheets: Sheet[] = [
     {
@@ -42,10 +42,10 @@ export function scope3Cat6Workbook(
         { header: 'Km', type: 'int' },
         { header: 't CO2e', type: 'num2' },
         { header: 'g CO2e per km', type: 'num2' },
-        { header: 'Estimated km', type: 'pct' },
+        { header: 'Share of km estimated', type: 'pct' },
       ],
       rows: bySiteMode,
-      footer: [['Total', null, foot.length, totalKm, t(totalKg), totalKm ? r2((totalKg * 1000) / totalKm) : null, foot.length ? estimated / foot.length : 0]],
+      footer: [['Total', null, foot.length, totalKm, t(totalKg), totalKm ? r2((totalKg * 1000) / totalKm) : null, totalKm ? estimatedKm / totalKm : 0]],
     },
     {
       name: 'Trips',

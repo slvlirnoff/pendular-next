@@ -83,6 +83,8 @@ describe.each([
     expect((await call('/api/reports/fleet?from=2026-11-01&to=2026-11-30')).body.co2ChangePct).not.toBeNull();
     expect((await call('/api/reports/fleet?from=2026-10-31&to=2026-10-01')).status).toBe(400);
     expect((await call('/api/reports/fleet?from=yesterday')).status).toBe(400);
+    expect((await call('/api/reports/fleet?from=2026-02-31&to=2026-03-10')).status).toBe(400);
+    expect((await call('/api/reports/fleet?from=0001-01-01&to=9999-12-31')).status).toBe(400);
     expect((await call('/api/reports/fleet?siteId=nowhere')).status).toBe(404);
     expect((await call('/api/reports/fleet', 'E-0001')).status).toBe(403);
     expect((await call('/api/reports/fleet', 'desk-hr')).status).toBe(200);

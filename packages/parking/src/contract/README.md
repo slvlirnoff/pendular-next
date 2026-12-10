@@ -280,7 +280,7 @@ A route used by several screens is listed under each.
 
 | Route | What |
 |---|---|
-| `GET /api/employees` | Employees with commute figures, filters, counts |
+| `GET /api/employees` | Employees with commute figures, filters (`siteId`, `department`, `segment`, `quality`, `q`, `employment`, F8 `ids`: comma list), counts |
 | `GET /api/employees/:id` | One employee with commutes, grants, requests |
 | `POST /api/employees/upload` | CSV upload with column mapping; geocodes |
 | `GET /api/geocode/queue` | Addresses below street level, to fix |

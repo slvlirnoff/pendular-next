@@ -466,10 +466,18 @@ function StaffTable() {
   const roWhy = useRoWhy();
   const company = useCompany();
   // F8: "#/employees?ids=E-0013,E-0016": a list from the fleet report.
-  const [f, setF] = useState<{ siteId?: string; segment?: Segment; quality?: GeocodeQuality; q?: string; employment?: 'joining' | 'leaving'; ids?: string; page: number }>(() => {
-    const ids = new URLSearchParams(location.hash.split('?')[1] ?? '').get('ids');
-    return { page: 1, ...(ids ? { ids } : {}) };
-  });
+  const idsInHash = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('ids') ?? undefined;
+  const [f, setF] = useState<{ siteId?: string; segment?: Segment; quality?: GeocodeQuality; q?: string; employment?: 'joining' | 'leaving'; ids?: string; page: number }>(() => ({ page: 1, ...(idsInHash() ? { ids: idsInHash() } : {}) }));
+  // The list follows the address: a new "?ids=" (or none) replaces the filter.
+  useEffect(() => {
+    const on = () => setF((x) => (x.ids === idsInHash() ? x : { ...x, ids: idsInHash(), page: 1 }));
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
+  }, []);
+  const clearIds = () => {
+    history.replaceState(null, '', location.hash.split('?')[0] || '#/employees');
+    setF({ ...f, ids: undefined, page: 1 });
+  };
   const clock = useRoute('GET /api/demo/clock', {});
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const res = useRoute('GET /api/employees', { query: { ...f, pageSize: PAGE } });
@@ -516,7 +524,7 @@ function StaffTable() {
           </button>
         ))}
         {f.ids ? (
-          <button type="button" className="dk-chip" aria-pressed="true" onClick={() => setF({ ...f, ids: undefined, page: 1 })} title={t('d.employees.clearIds')}>
+          <button type="button" className="dk-chip" aria-pressed="true" onClick={clearIds} title={t('d.employees.clearIds')}>
             {t('d.employees.fromReport', { n: f.ids.split(',').length })} ×
           </button>
         ) : null}

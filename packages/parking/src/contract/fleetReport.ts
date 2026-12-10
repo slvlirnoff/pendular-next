@@ -153,9 +153,11 @@ function chargedBookings(input: Pick<FleetReportInput, 'from' | 'to' | 'siteId' 
     .map(({ b, v }) => ({ booking: b, chf: b.chargeChf ?? (v ? internalCharge(b, v) : 0) }));
 }
 
-/** Claims refunded for trips in the period (approved or paid, by trip date). */
-function refundedClaims(input: Pick<FleetReportInput, 'from' | 'to' | 'siteId' | 'claims' | 'siteOf'>) {
-  return input.claims.filter((c) => (c.status === 'approved' || c.status === 'paid') && c.date >= input.from && c.date <= input.to && (!input.siteId || input.siteOf(c.employeeId) === input.siteId));
+/** Claims refunded for trips in the period (approved or paid, by trip date); site = the trip's, as for trips. */
+function refundedClaims(input: Pick<FleetReportInput, 'from' | 'to' | 'siteId' | 'claims' | 'siteOf' | 'trips'>) {
+  const tripSite = input.siteId ? new Map(input.trips.map((t) => [t.id, t.from.siteId ?? input.siteOf(t.employeeId)])) : null;
+  const siteOfClaim = (c: ExpenseClaim) => (c.tripId && tripSite?.has(c.tripId) ? tripSite.get(c.tripId) : input.siteOf(c.employeeId));
+  return input.claims.filter((c) => (c.status === 'approved' || c.status === 'paid') && c.date >= input.from && c.date <= input.to && (!input.siteId || siteOfClaim(c) === input.siteId));
 }
 
 export type CostCentreLine = FleetCostCentreLine;
@@ -302,6 +304,8 @@ export interface FleetReportStore {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar date (2026-02-31 is not). */
+const isDate = (d: string) => DATE.test(d) && addDays(d, 0) === d;
 
 function inputOf(s: FleetReportStore, from: IsoDate, to: IsoDate, siteId?: string): FleetReportInput {
   const grants = s.grants();
@@ -317,7 +321,16 @@ function inputOf(s: FleetReportStore, from: IsoDate, to: IsoDate, siteId?: strin
     places: s.places(),
     policy: travelPolicyOf(s.config()),
     siteOf: (id) => s.employeeSite(id),
-    permitHolders: (a, z) => new Set(grants.filter((g) => g.kind === 'permit' && g.from <= z && a <= (g.endedOn ?? g.to)).map((g) => g.employeeId)),
+    // A grant ended before it started (endedOn < from) never ran.
+    permitHolders: (a, z) =>
+      new Set(
+        grants
+          .filter((g) => {
+            const end = g.endedOn ?? g.to;
+            return g.kind === 'permit' && end >= g.from && g.from <= z && a <= end;
+          })
+          .map((g) => g.employeeId),
+      ),
     isWorkingDay: (d) => s.isWorkingDay(d),
     siteName: (id) => sites.find((x) => x.id === id)?.name ?? id,
   };
@@ -328,9 +341,9 @@ export function fleetReportOf(s: FleetReportStore, q: { from?: string | null; to
   const def = defaultReportPeriod(s.today());
   const from = q.from || def.from;
   const to = q.to || def.to;
-  if (!DATE.test(from) || !DATE.test(to)) throw new FleetDeskError(400, 'badDate', 'from and to are dates (YYYY-MM-DD)');
+  if (!isDate(from) || !isDate(to)) throw new FleetDeskError(400, 'badDate', 'from and to are dates (YYYY-MM-DD)');
   if (to < from) throw new FleetDeskError(400, 'badPeriod', 'to is before from');
-  if (eachDate(from, to).length > 366) throw new FleetDeskError(400, 'badPeriod', 'The report covers a year at most');
+  if ((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 >= 366) throw new FleetDeskError(400, 'badPeriod', 'The report covers a year at most');
   if (q.siteId && !s.sites().some((x) => x.id === q.siteId)) throw new FleetDeskError(404, 'notFound', `site ${q.siteId}`);
   return fleetReport(inputOf(s, from, to, q.siteId || undefined));
 }
