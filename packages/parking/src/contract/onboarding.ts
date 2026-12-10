@@ -12,6 +12,7 @@ import { oneSiteOffer } from '../sites.js';
 import { dailyPolicyOf, samePolicy } from '../policies.js';
 import type { CarPark, Company, CompanyConfig, Condition, ExclusivityGroup, HrFieldKey, Lang, Offer, RankKey, Round, RoundPolicy, RuleField, Site, SpacePool, Weekday } from '../types.js';
 import { RULE_FIELDS } from '../types.js';
+import { isSubsidyType, textProblems } from './offerDefaults.js';
 import type { CompanyProfileBody, OnboardingProblem, OnboardingStep, OnboardingStepId, OnboardingView, SiteInput } from './dto.js';
 
 export const ONBOARDING_STEPS: OnboardingStepId[] = ['company', 'sites', 'rules', 'carParks', 'slots', 'offers', 'tiers', 'hr', 'travel', 'users', 'employees'];
@@ -57,9 +58,9 @@ export function defaultCompanyConfig(timezone: string = TOOL_DEFAULTS.timezone):
   return { ...defaultConfig(timezone), slotTypes: DEFAULT_SLOT_TYPES.map((s) => ({ ...s, label: { ...s.label } })) };
 }
 
-/** An empty company to onboard: a name, French, the tool's default configuration. */
-export function blankCompany(name: string, id: string): Company {
-  return { id, name, legalEntities: [name], fiscalYearStartMonth: 1, currency: 'CHF', languages: ['fr'], timezone: TOOL_DEFAULTS.timezone, config: defaultCompanyConfig() };
+/** An empty company to onboard: a name, one language (B2: the desk's, French when not given), the tool's default configuration. */
+export function blankCompany(name: string, id: string, lang: Lang = 'fr'): Company {
+  return { id, name, legalEntities: [name], fiscalYearStartMonth: 1, currency: 'CHF', languages: [LANGS.includes(lang) ? lang : 'fr'], timezone: TOOL_DEFAULTS.timezone, config: defaultCompanyConfig() };
 }
 
 /** Problems with PUT /api/company; empty = fine. */
@@ -185,8 +186,12 @@ export function applyConfig<O extends Offer>(company: Company, config: CompanyCo
   return { company: next, offers: served, changedOffers };
 }
 
-/** Problems with a tier policy; empty = fine. Pool ids must exist; purposes must be known. */
-export function policyProblems(p: RoundPolicy | undefined, pools: Pick<SpacePool, 'id'>[]): string[] {
+/**
+ * Problems with a tier policy; empty = fine. Pool ids must exist; purposes must be known.
+ * B2 (Y16, R13): a tier may not test or rank by a field the company's HR data does not have
+ * (`hiddenRuleFields`): the round would read nothing for everyone.
+ */
+export function policyProblems(p: RoundPolicy | undefined, pools: Pick<SpacePool, 'id'>[], hidden: ReadonlySet<string> = new Set()): string[] {
   if (!p || typeof p !== 'object') return ['A policy is required'];
   const out: string[] = [];
   if (!p.name?.fr) out.push('name.fr is required');
@@ -200,6 +205,8 @@ export function policyProblems(p: RoundPolicy | undefined, pools: Pick<SpacePool
     if (!Array.isArray(t?.poolIds)) out.push(`Tier ${t?.id}: poolIds is a list`);
     else for (const id of t.poolIds) if (!poolIds.has(id)) out.push(`Tier ${t.id}: pool ${id} does not exist`);
     if (t?.ifNotGranted !== 'nextTier' && t?.ifNotGranted !== 'waitlist') out.push(`Tier ${t?.id}: ifNotGranted is nextTier or waitlist`);
+    if (hidden.size && t?.who && Array.isArray(t.rankedBy))
+      for (const f of new Set([...fieldsOf(t.who), ...rankFields(t.rankedBy)])) if (hidden.has(f)) out.push(`Tier ${t.id}: ${f} is not in your HR data (Company configuration, HR data)`);
   }
   if (!Array.isArray(p.waitlistRankedBy)) out.push('waitlistRankedBy is a list');
   if (!Number.isInteger(p.lotterySeed)) out.push('lotterySeed is a whole number');
@@ -255,7 +262,7 @@ export interface OnboardingInput {
   offers: Offer[];
   exclusivityGroups: ExclusivityGroup[];
   roundPolicies: RoundPolicy[];
-  rounds: (Pick<Round, 'id' | 'kind' | 'siteId' | 'carParkIds' | 'status' | 'policy'> & Partial<Pick<Round, 'closesAt' | 'name'>>)[];
+  rounds: (Pick<Round, 'id' | 'kind' | 'siteId' | 'carParkIds' | 'status' | 'policy'> & Partial<Pick<Round, 'closesAt' | 'name' | 'covers' | 'offerId'>>)[];
   employees: { siteId: string; geocoded: boolean }[];
   /** U9: the desk users (a desk users step), and the demo day (rounds whose dates are past). */
   deskUsers?: { role: string }[];
@@ -360,6 +367,22 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
         if (o.active && o.process === 'tieredRound' && !x.roundPolicies.some((r) => r.id === id)) p.push(P('fix', 'offerPolicy', `${name}: its tier policy ${id} does not exist`, { offer: name, id }));
       // 10 Dec: rounds are made by themselves once the offer names its policy.
       if (o.active && o.process === 'tieredRound' && o.type !== 'occasional' && !o.roundPolicyId) p.push(P('fix', 'offerNoPolicy', `${name}: no tier policy, so no round is made`, { offer: name }));
+      // B2 (Y15, S16): a day offer decided by a daily round needs a daily tier policy, or no day is ever decided.
+      if (o.active && o.process === 'tieredRound' && o.type === 'occasional' && !o.roundPolicyId && !dailyPolicyOf({ offers: x.offers, policies: x.roundPolicies, carParks: x.carParks }))
+        p.push(P('fix', 'offerNoDaily', `${name}: round by tiers but no daily tier policy, so day asks are never decided`, { offer: name }));
+      // B2: a parking offer with no car park cannot give a space.
+      if (o.active && !isSubsidyType(o.type) && !o.carParkIds.length) p.push(P('fix', 'offerNoParks', `${name}: no car park ticked, so no space can be given`, { offer: name }));
+      // B2 (S7): a yearly round with no dates of its own runs after the year started.
+      if (o.active && o.process === 'tieredRound' && o.type !== 'occasional' && (!o.calendar.opensOn || !o.calendar.closesOn || !o.calendar.runsOn))
+        p.push(P('check', 'offerNoDates', `${name}: no request or round dates; the tool picks them and the round may run after the period starts`, { offer: name }));
+      // B2 (S8): texts copied from another language, or missing, in the company's languages.
+      const texts = textProblems(o, x.company.languages);
+      for (const t of texts.filter((y) => y.field === 'name' || !texts.some((z) => z.field === 'name' && z.lang === y.lang && z.kind === y.kind)))
+        p.push(
+          t.kind === 'copied'
+            ? P('check', 'textCopied', `${name}: the ${t.lang.toUpperCase()} ${t.field} is the ${t.from!.toUpperCase()} text: translate it`, { offer: name, lang: t.lang.toUpperCase(), from: t.from!.toUpperCase() })
+            : P('check', 'textMissing', `${name}: no ${t.lang.toUpperCase()} ${t.field}`, { offer: name, lang: t.lang.toUpperCase() }),
+        );
     }
     for (const t of groupProblems(x.exclusivityGroups, x.offers)) p.push(P('fix', 'group', t, { text: t }));
     if (active.length > 1 && !x.exclusivityGroups.length) p.push(P('check', 'noGroup', 'No exclusivity group: one person can hold a permit and the PT subsidy'));
@@ -368,7 +391,7 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
   // Tiers and the yearly round of each site
   {
     const p: OnboardingProblem[] = [];
-    for (const pol of x.roundPolicies) for (const t of policyProblems(pol, x.pools)) p.push(P('fix', 'policy', `${pol.name.en ?? pol.name.fr}: ${t}`, { policy: pol.name.en ?? pol.name.fr, text: t }));
+    for (const pol of x.roundPolicies) for (const t of policyProblems(pol, x.pools).filter((y) => !y.includes('HR data'))) p.push(P('fix', 'policy', `${pol.name.en ?? pol.name.fr}: ${t}`, { policy: pol.name.en ?? pol.name.fr, text: t }));
     const yearlyOffer = x.offers.filter((o) => o.active && o.type === 'yearlyPermit' && o.process === 'tieredRound');
     for (const o of yearlyOffer)
       for (const s of o.siteIds) {
@@ -377,6 +400,16 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
       }
     const daily = x.offers.find((o) => o.active && o.type === 'occasional' && o.process === 'tieredRound');
     if (daily && !dailyPolicyOf({ offers: x.offers, policies: x.roundPolicies, carParks: x.carParks })) p.push(P('fix', 'noDailyPolicy', 'The daily round has no tier policy'));
+    // B2 (Y15, S7/S15/R6): a yearly round whose period does not start on the first day of the
+    // company's year leaves the first days to nobody: requests for them fall to desk review.
+    for (const r of x.rounds) {
+      if (r.kind !== 'yearly' || r.status === 'published' || !r.covers) continue;
+      const [, m, d] = r.covers.from.split('-').map(Number);
+      if (d !== 1 || m !== x.company.fiscalYearStartMonth) {
+        const round = r.name?.en ?? r.name?.fr ?? r.id;
+        p.push(P('fix', 'roundStart', `${round}: covers from ${r.covers.from}, not the first day of the year: requests for the days before fall to desk review`, { round, date: r.covers.from }));
+      }
+    }
     // U9: a round still open whose closing date is past (made with last year's dates).
     if (x.today)
       for (const r of x.rounds)
@@ -403,7 +436,7 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
     const travel = travelPolicyOf(config);
     const p: OnboardingProblem[] = travelPolicyProblems(travel).map((text) => P('fix', 'travel', text, { text }));
     const fleetPools = x.pools.filter((q) => poolPurposeOf(q) === 'fleet');
-    if (fleetPools.length && !config.travel) p.push(P('check', 'travelDefaults', 'Pool vehicles but no travel policy yet: the tool defaults apply'));
+    // B2 (R10): the tool's travel policy applies until the company saves its own; it is a policy, not a gap.
     step('travel', false, { categories: travel.categories.length, fleetPools: fleetPools.length, fleetSpaces: fleetPools.reduce((a, q) => a + q.spaces, 0) }, p);
   }
   // Desk users (U9): someone must run the desk.

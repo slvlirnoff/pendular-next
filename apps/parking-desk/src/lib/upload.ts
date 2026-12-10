@@ -22,6 +22,10 @@ export function guessColumn(header: string): UploadColumn {
     [/^(workdays|jours|joursdetravail|arbeitstage|giorni)$/, 'workdays'],
     [/^(start|debut|arrivee|beginn|inizio)$/, 'start'],
     [/^(end|fin|depart|ende|fine)$/, 'end'],
+    // B2 (R11): the usual working hours, before "start" can read as a hiring date.
+    [/(usual|habituel|ublich|ueblich|abituale|time|heure|zeit|ora)(start|arrival|debut|arrivee|beginn|inizio)|(start|arrival|debut|arrivee|beginn|inizio)(time|heure|zeit|ora)|arbeitsbeginn/, 'start'],
+    [/(usual|habituel|ublich|ueblich|abituale|time|heure|zeit|ora)(end|departure|fin|depart|ende|fine)|(end|departure|fin|depart|ende|fine)(time|heure|zeit|ora)|arbeitsende/, 'end'],
+    [/(plate|plaque|immatriculation|kennzeichen|nummernschild|targa)/, 'plate'],
     [/(oncall|piquet|pikett|reperibil)/, 'onCall'],
     [/(shiftwork|travailenequipe|schichtarbeit|turnista)/, 'shiftWork'],
     [/(companycar|voituredeservice|firmenwagen|geschaftswagen|autoaziendale)/, 'companyCar'],
@@ -42,6 +46,21 @@ export function guessColumn(header: string): UploadColumn {
     [/(shift|horaire|schicht|turno)/, 'shift'],
   ];
   return table.find(([re]) => re.test(h))?.[1] ?? 'ignore';
+}
+
+/**
+ * B2 (Y16): one field per column. Headers guessed onto a field an earlier header already has go to
+ * "ignore" (two on "Hired on" lost the usual start time).
+ */
+export function guessMapping(headers: string[], guess: (h: string) => UploadColumn): Record<string, UploadColumn> {
+  const used = new Set<UploadColumn>();
+  const out: Record<string, UploadColumn> = {};
+  for (const h of headers) {
+    const c = guess(h);
+    out[h] = c !== 'ignore' && used.has(c) ? 'ignore' : c;
+    used.add(out[h]!);
+  }
+  return out;
 }
 
 /** Columns the API needs mapped before it reads any line. */

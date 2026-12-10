@@ -10,7 +10,7 @@ import { applyDueMoves } from '../domain/address.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
 import { slotListProblems, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
-import { accessOf, idProblem, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
+import { accessOf, idProblem, renamedOfferId, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
 
 /** Every offer's versions with how many requests and running grants each has (T7). */
 function versionInfos(svc: Service): OfferVersionInfo[] {
@@ -216,6 +216,15 @@ export const setupRoutes: Handlers = {
     const res = editInPlace(cur, svc.db.all('offerVersions'), next, used, { now: svc.now, by });
     if (res.blocked.length) conflict('versionNeeded', `This offer has requests: ${res.blocked.join(', ')} can only change in a new version (POST /api/offers/${cur.id}/versions)`);
     if (res.record) svc.db.put('offerVersions', res.record);
+    // B2 (Y15): until the offer is used, its id follows its name; groups and draft rounds follow it.
+    const usedOffer = used || svc.db.all('grants').some((g) => g.offerId === cur.id) || svc.db.all('offerVersions').some((v) => v.offerId === cur.id);
+    const newId = renamedOfferId(cur, next, { used: usedOffer, taken: (x) => !!svc.db.get('offers', x), slug });
+    if (newId) {
+      svc.db.remove('offers', cur.id);
+      next.id = newId;
+      for (const g of svc.db.all('exclusivityGroups')) if (g.offerIds.includes(cur.id)) svc.db.put('exclusivityGroups', { ...g, offerIds: g.offerIds.map((x) => (x === cur.id ? newId : x)) });
+      for (const r of svc.db.all('rounds')) if (r.offerId === cur.id) svc.db.put('rounds', { ...r, offerId: newId });
+    }
     const saved = svc.db.put('offers', next);
     ensureYearlyRounds(svc);
     return saved;

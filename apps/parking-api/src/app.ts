@@ -44,7 +44,7 @@ import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
 import { AuditLog } from './audit.js';
 import { AUDIT_READS, AUDIT_WRITES, DESK_VIEW_HEADER, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
-import type { DeskUser } from '@pareto/parking/types';
+import type { DeskUser, Lang } from '@pareto/parking/types';
 import { bytesHash, readFacts } from './auditReads.js';
 import { auditRoutes } from './routes/audit.js';
 
@@ -230,7 +230,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     serial(async () => {
       try {
         const by = svc.deskWrite(svc.who(c.req.header(DEMO_USER_HEADER)), 'onboarding');
-        let body: { name?: unknown; id?: unknown } = {};
+        let body: { name?: unknown; id?: unknown; lang?: unknown } = {};
         try {
           body = JSON.parse((await c.req.text()) || '{}');
         } catch {
@@ -243,7 +243,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         if (bad) throw new HttpError(400, 'badRequest', bad);
         const was = whoOrAnon(c.req.header(DEMO_USER_HEADER));
         await logAlone([auditLog.demoEvent({ company: company(), appAt: svc.now, who: was, action: 'demo.blank', route: 'POST /api/demo/blank' })]);
-        svc.db = new Db(blankSnapshot(svc, name, id, by));
+        svc.db = new Db(blankSnapshot(svc, name, id, by, typeof body.lang === 'string' ? (body.lang as Lang) : undefined));
         svc.db.commit();
         await store.replace(svc.db.snapshot());
         return c.json({ ok: true as const });

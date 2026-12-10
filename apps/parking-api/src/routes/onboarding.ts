@@ -21,8 +21,8 @@ import {
   type CompanyConfigView,
   type CreateRoundBody,
 } from '@pareto/parking/contract';
-import { companyConfigOf } from '@pareto/parking';
-import type { CompanyConfig, ExclusivityGroup, RoundPolicy } from '@pareto/parking/types';
+import { companyConfigOf, hiddenRuleFields } from '@pareto/parking';
+import type { CompanyConfig, ExclusivityGroup, Lang, RoundPolicy } from '@pareto/parking/types';
 import { COLLECTIONS, type Snapshot } from '../state.js';
 import { badRequest, conflict, notFound, type Service } from '../service.js';
 import { at, previousWorkingDay } from '../util.js';
@@ -38,10 +38,10 @@ const configView = (svc: Service): CompanyConfigView => ({ config: companyConfig
 
 /** An empty company to onboard: desk users, clock and counters kept, every list empty. */
 /** U9: only the desk user who emptied the company stays (the demo company's desk users went with it). */
-export function blankSnapshot(svc: Service, name: string, id: string, keepUser?: string): Snapshot {
+export function blankSnapshot(svc: Service, name: string, id: string, keepUser?: string, lang?: Lang): Snapshot {
   const m = svc.db.meta;
   const snapshot: Snapshot = {
-    meta: { company: blankCompany(name, id), sites: [], deskUsers: keepUser ? m.deskUsers.filter((u) => u.id === keepUser) : m.deskUsers, demoToday: m.demoToday, now: m.now, counters: {}, uploadMapping: {}, holidays: [], seed: { generator: 'blank company (T16 onboarding)', at: m.now } },
+    meta: { company: blankCompany(name, id, lang), sites: [], deskUsers: keepUser ? m.deskUsers.filter((u) => u.id === keepUser) : m.deskUsers, demoToday: m.demoToday, now: m.now, counters: {}, uploadMapping: {}, holidays: [], seed: { generator: 'blank company (T16 onboarding)', at: m.now } },
     collections: {} as Snapshot['collections'],
   };
   for (const k of COLLECTIONS) (snapshot.collections as Record<string, unknown[]>)[k] = [];
@@ -75,7 +75,7 @@ export const onboardingRoutes: Handlers = {
       rounds: svc.db.all('rounds'),
       deskUsers: svc.db.meta.deskUsers,
       today: svc.today(),
-      employees: svc.db.all('employees').map((e) => ({ siteId: e.siteId, geocoded: e.home.quality === 'exact' || e.home.quality === 'street' })),
+      employees: svc.db.all('employees').map((e) => ({ siteId: e.siteId, geocoded: (e.home.quality === 'exact' || e.home.quality === 'street') && !e.home.farFromTownKm })),
     });
   },
 
@@ -166,7 +166,7 @@ export const onboardingRoutes: Handlers = {
     const before = svc.db.get('roundPolicies', params.id);
     const p = { ...(body as RoundPolicy), id: params.id, lotterySeed: body?.lotterySeed ?? before?.lotterySeed ?? 1 };
     if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(params.id)) badRequest('A policy id is lower case letters, digits and dashes');
-    check(policyProblems(p, svc.db.all('pools')));
+    check(policyProblems(p, svc.db.all('pools'), hiddenRuleFields(svc.config)));
     svc.db.put('roundPolicies', p);
     // Rounds built from it and not published yet follow, unless the desk changed their tiers by hand
     // (10 Dec); a published round never changes.

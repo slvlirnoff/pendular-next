@@ -485,6 +485,7 @@ export interface Api {
   'POST /api/fleet/vehicles': R<never, never, FleetVehicleBody, FleetVehicle>;
   'GET /api/fleet/vehicles/:id': R<P<'id'>, never, never, VehicleDetail>;
   'PUT /api/fleet/vehicles/:id': R<P<'id'>, never, FleetVehicleBody, FleetVehicle>;
+  'DELETE /api/fleet/vehicles/:id': R<P<'id'>, never, never, { ok: true }>;
   'POST /api/fleet/vehicles/:id/damage': R<P<'id'>, never, DamageBody, DamageReport>;
   'GET /api/fleet/blocks': R<never, { vehicleId?: string } & Q, never, VehicleBlock[]>;
   /** `id`: the block being changed, left out of the ones already applied. */
@@ -739,6 +740,7 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/fleet/vehicles', ['A16'], 'Add a pool vehicle'),
   route('GET /api/fleet/vehicles/:id', ['A16'], 'One vehicle: bookings, blocks, trips, damage, due dates'),
   route('PUT /api/fleet/vehicles/:id', ['A16'], 'Change a pool vehicle'),
+  route('DELETE /api/fleet/vehicles/:id', ['A16'], 'Delete a pool vehicle added by mistake (only while it has no booking, block or damage report)'),
   route('POST /api/fleet/vehicles/:id/damage', ['A16'], 'The desk records damage'),
   route('GET /api/fleet/blocks', ['A15', 'A16'], 'Off-service blocks'),
   route('POST /api/fleet/blocks/impact', ['A16'], 'What taking a vehicle off does: clashing bookings, proposed moves'),
