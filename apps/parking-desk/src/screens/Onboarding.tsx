@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { companyConfigOf, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
+import { COMPANY_MODULES, companyConfigOf, modulesOf, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { PolicyEditor } from './fleet/TravelPolicy.js';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
 import { href, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
@@ -184,7 +184,12 @@ function StepPanel({ id, v, c }: { id: OnboardingStepId | 'review'; v: Onboardin
   const i = ONBOARDING_STEPS.indexOf(id as OnboardingStepId);
   const next = id === 'review' ? null : (ONBOARDING_STEPS[i + 1] ?? 'review');
   const body: Record<OnboardingStepId | 'review', () => ReactNode> = {
-    company: () => <CompanyStep c={c} />,
+    company: () => (
+      <>
+        <CompanyStep c={c} />
+        <ModulesCard c={c} />
+      </>
+    ),
     sites: () => <SitesStep c={c} />,
     rules: () => <RulesStep c={c} />,
     carParks: () => <CarParksStep c={c} />,
@@ -279,6 +284,51 @@ function CompanyStep({ c }: { c: CompanySetup }) {
           </label>
         ))}
       </fieldset>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <button type="submit" className="pd-btn pri" disabled={ro || busy}>
+          {t('d.onb.save')}
+        </button>
+        <SaveLine busy={busy} error={error} saved={saved} />
+      </div>
+    </form>
+  );
+}
+
+/** Fleet, travel expense and carpool: each can be switched off for the company (absent = on). */
+function ModulesCard({ c }: { c: CompanySetup }) {
+  const { t } = useI18n();
+  const ro = useReadOnly();
+  const [mods, setMods] = useState<CompanyModules>(() => modulesOf(c.company.config));
+  useEffect(() => setMods(modulesOf(c.company.config)), [c.company]);
+  const [saved, setSaved] = useState(false);
+  const { run, busy, error } = useAction();
+  return (
+    <form
+      className="pd-card dk-form"
+      style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+      aria-labelledby="mod-t"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSaved(!!(await run('PUT /api/company/config', { body: { modules: mods } as CompanyConfig })));
+      }}
+    >
+      <h3 id="mod-t" style={{ margin: 0 }}>
+        {t('d.mod.title')}
+      </h3>
+      <p className="pd-k" style={{ margin: 0 }}>
+        {t('d.mod.sub')}
+      </p>
+      {COMPANY_MODULES.map((m) => (
+        <label key={m} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+          <input type="checkbox" checked={mods[m]} disabled={ro} onChange={(e) => { setSaved(false); setMods({ ...mods, [m]: e.target.checked }); }} data-testid={`module-${m}`} />
+          <span>
+            <b>{t(`d.mod.${m}`)}</b>
+            <span className="pd-k" style={{ display: 'block' }}>
+              {t(`d.mod.${m}Help`)}
+            </span>
+          </span>
+        </label>
+      ))}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <button type="submit" className="pd-btn pri" disabled={ro || busy}>
           {t('d.onb.save')}

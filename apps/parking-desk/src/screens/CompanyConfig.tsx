@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { cantonHolidays, companyConfigOf, configSources, fmtChf, formatToday, type CompanyConfig, type Lang, type Localized } from '@pareto/parking';
+import { cantonHolidays, COMPANY_MODULES, companyConfigOf, configSources, modulesOf, fmtChf, formatToday, type CompanyConfig, type Lang, type Localized } from '@pareto/parking';
 import type { CompanySetup } from '@pareto/parking/contract';
 import { href, useI18n } from '@pareto/parking-ui';
 import { Onboarding } from './Onboarding.js';
@@ -128,8 +128,24 @@ export function ConfigValues({ c }: { c: CompanySetup }) {
       </tr>
     );
   };
+  const mods = modulesOf(c.company.config);
   return (
     <>
+      <section className="pd-card dk-values">
+        <h2 style={{ marginTop: 0 }}>{t('d.mod.title')}</h2>
+        <table className="pd-table" style={{ width: '100%' }}>
+          <tbody>
+            {COMPANY_MODULES.map((m) => (
+              <tr key={m}>
+                <th scope="row">
+                  <a href={href('onboarding', 'company')}>{t(`d.mod.${m}`)}</a>
+                </th>
+                <td>{t(mods[m] ? 'd.mod.on' : 'd.mod.off')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
       {CONFIG_GROUPS.map((g) => (
         <section key={g.id} className="pd-card dk-values">
           <h2 style={{ marginTop: 0 }}>{t(`d.cfg.g.${g.id}`)}</h2>
