@@ -116,9 +116,10 @@ const CHECK_MAX_DAYS = 92;
 
 /** The fewest spaces free on a working day between from and to (with a feature, only spaces that have it). */
 export function freeOver(ctx: ProcessContext, carParkId: string, from: IsoDate, to: IsoDate, isWorkingDay: (d: IsoDate) => boolean, feature?: SpaceFeature): NonNullable<OnBehalfCheck['free']> {
+  // Visitor, reserve and fleet spaces are not lent (unless their pool is open to the daily round, which `featuredFree` follows).
   const pools = ctx.pools.filter((p) => p.carParkId === carParkId);
   const capacity = feature
-    ? pools.reduce((a, p) => a + featuresOf(p).filter((f) => f.feature === feature).reduce((x, f) => x + f.spaces, 0), 0)
+    ? pools.filter((p) => !['visitor', 'reserve', 'fleet'].includes(poolPurposeOf(p))).reduce((a, p) => a + featuresOf(p).filter((f) => f.feature === feature).reduce((x, f) => x + f.spaces, 0), 0)
     : pools.filter((p) => poolPurposeOf(p) !== 'visitor' && poolPurposeOf(p) !== 'reserve').reduce((a, p) => a + p.spaces, 0);
   let minFree = Number.POSITIVE_INFINITY;
   const least = (c: Record<string, number>) => Math.min(...Object.values(c), Number.POSITIVE_INFINITY);

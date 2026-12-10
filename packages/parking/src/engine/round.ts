@@ -1264,6 +1264,32 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
     }
   }
   const featuredRelIds = new Set([...featuredRel.values()].flat());
+  // The occasional pool's own EV spaces open to anyone are ordinary spaces of it: once its other
+  // spaces are used, they go before a holder's release (released spaces last). Only what the
+  // people the round put on them leave over.
+  const ownOpen: { key: string; poolId: PoolId; feature: SpaceFeature; left: Slots }[] = [];
+  if (daily) {
+    const placedOn = new Map<string, Slots>();
+    for (const r of roundRequests(round, dailyRequests(date, round, requests))) {
+      const p = finals.get(r.employeeId);
+      const f = p?.granted ? p.assigned?.features[0] : undefined;
+      if (!f || !p?.poolId) continue;
+      const key = `${p.poolId}|${f}`;
+      const m = placedOn.get(key) ?? uniform(grid, 0);
+      for (const h of segsFor(grid, ctx, r)) m[h] = (m[h] ?? 0) + 1;
+      placedOn.set(key, m);
+    }
+    for (const f of featuredFree(ctx, roundCarParkIds(round, ctx), date)) {
+      const pool = poolById.get(f.poolId);
+      if (!f.openToAll || !pool || poolPurposeOf(pool) !== 'occasional') continue;
+      const key = `${f.poolId}|${f.feature}`;
+      const unheld = featuredUnheld.get(key);
+      if (!unheld) continue;
+      const left: Slots = uniform(grid, 0);
+      for (const h of grid.segs) left[h] = Math.max(0, (unheld[h] ?? 0) - (placedOn.get(key)?.[h] ?? 0));
+      ownOpen.push({ key, poolId: f.poolId, feature: f.feature, left });
+    }
+  }
 
   const out: ProcessResult[] = [];
   const decided = daily ? dailyRequests(date, round, requests) : requests;
@@ -1295,8 +1321,8 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       const fields = slotFields(ctx.config, slotIdOf(r));
       const halves = segsFor(grid, ctx, r);
       // A featured space (K1): a holder's release of one if there is, else the space nobody holds.
-      const feature = p.assigned?.features[0];
-      const id = `B-${round.id}-${r.employeeId}${feature ? featuredBookingMark(feature) : ''}`;
+      let feature = p.assigned?.features[0];
+      let poolId = p.poolId;
       let rel: Release | undefined;
       if (feature) {
         const key = `${p.poolId}|${feature}`;
@@ -1311,8 +1337,15 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       } else {
         const fromPool = halves.every((h) => (poolLeft[h] ?? 0) > 0);
         if (fromPool) for (const h of halves) poolLeft[h] = (poolLeft[h] ?? 0) - 1;
-        rel = !fromPool && pool?.category === generalCategory(offer.type) ? freeReleases.find((x) => !featuredRelIds.has(x.id) && releaseFits(x, fields, ctx.config) && (!carParkId || x.carParkId === carParkId)) : undefined;
+        const own = fromPool ? undefined : ownOpen.find((o) => (!carParkId || poolById.get(o.poolId)?.carParkId === carParkId) && halves.every((h) => (o.left[h] ?? 0) > 0));
+        if (own) {
+          for (const h of halves) own.left[h] = (own.left[h] ?? 0) - 1;
+          feature = own.feature;
+          poolId = own.poolId;
+        }
+        rel = !fromPool && !own && pool?.category === generalCategory(offer.type) ? freeReleases.find((x) => !featuredRelIds.has(x.id) && releaseFits(x, fields, ctx.config) && (!carParkId || x.carParkId === carParkId)) : undefined;
       }
+      const id = `B-${round.id}-${r.employeeId}${feature ? featuredBookingMark(feature) : ''}`;
       const booking: Booking = {
         id,
         employeeId: r.employeeId,
@@ -1323,7 +1356,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
         requestId: r.id,
         roundId: round.id,
         createdAt: now,
-        ...(p.poolId ? { poolId: p.poolId } : {}),
+        ...(poolId ? { poolId } : {}),
         ...(rel ? { releaseId: rel.id } : {}),
       };
       let releases: Release[] = [];

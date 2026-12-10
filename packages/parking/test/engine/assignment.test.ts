@@ -374,6 +374,25 @@ group('daily round: whole pools open to it, own featured spaces counted once (Cy
     ]);
   });
 
+  it('the occasional pool’s own EV space goes before a holder’s release (released spaces last)', () => {
+    const pools: SpacePool[] = [base[0]!, { id: 'g-yearly', carParkId: 'g', category: 'yearly', purpose: 'yearly', spaces: 1 }];
+    const permit: Grant = { id: 'GH', requestId: 'RH', employeeId: 'H', offerId: 'yearly', kind: 'permit', carParkId: 'g', poolId: 'g-yearly', from: '2026-01-01', to: '2026-12-31' };
+    const release: Release = { id: 'L1', grantId: 'GH', employeeId: 'H', carParkId: 'g', date, part: 'full', createdAt: '2026-12-08T18:00:00+01:00' };
+    const ctx = ctxWithPools({ people: [...people, { id: 'H' }], grants: [permit], releases: [release], now: '2026-12-09T15:00:00+01:00' }, pools);
+    const two = reqs.slice(0, 2);
+    const bookings = publishRound({ ...daily, result: runDailyRound(date, daily, two, ctx) }, two, ctx).flatMap((x) => x.bookings);
+    expect(bookings.map((b) => [b.employeeId, b.poolId, b.releaseId ?? null, b.id.endsWith('~ev')])).toEqual([
+      ['A', 'g-occasional', null, false],
+      ['B', 'g-occasional', null, true],
+    ]);
+    // Three: the release is needed too.
+    const three = reqs.slice(0, 3);
+    const all = publishRound({ ...daily, result: runDailyRound(date, daily, three, ctx) }, three, ctx).flatMap((x) => x.bookings);
+    expect(all).toHaveLength(3);
+    expect(all.filter((b) => b.releaseId === 'L1')).toHaveLength(1);
+    expect(all.filter((b) => b.id.endsWith('~ev'))).toHaveLength(1);
+  });
+
   it('a reserve pool open to the daily round lends its spaces nobody holds or booked that day', () => {
     const open = base.map((p) => (p.id === 'g-reserve' ? { ...p, openToDaily: true } : p));
     const { res, bookings } = run(open);
