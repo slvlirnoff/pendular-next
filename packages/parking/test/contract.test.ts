@@ -133,7 +133,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/desk/people/:id/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 46.51, lon: 6.5 } },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';
-  const carpoolReq = fx.seed.requests.find((r) => r.offerId === 'carpool')!;
+  const carpoolReq = fx.seed.requests.find((r) => r.offerId === 'carpool' && r.crewId === 'CREW-0001')!;
   const partnerRoutes: RouteKey[] = ['POST /api/me/requests/:id/confirm-carpool', 'POST /api/me/requests/:id/decline-carpool', 'GET /api/me/carpool-invitations'];
   const carpoolRoutes: RouteKey[] = [...partnerRoutes, 'POST /api/me/requests/:id/remind-carpool'];
   const driverRoutes: RouteKey[] = ['POST /api/me/carpool/crew/invite', 'POST /api/me/carpool/crew/leave', 'GET /api/me/carpool/crew'];
