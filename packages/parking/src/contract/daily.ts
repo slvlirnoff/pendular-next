@@ -588,7 +588,10 @@ export const ROLE_ACCESS: Record<DeskRole, { see: DeskArea[]; write: DeskArea[] 
   },
   // F0: finance reads trips and claims and the fleet report. F10 (Q1): HR also decides claims and
   // trips outside the policy (refunds are paid with the salary).
-  hr: { see: ['dashboard', 'people', 'occupancy', 'employees', 'finance', 'payroll', 'travel'], write: ['payroll', 'travel'] },
+  // B5 (Q2, Cyprien 10 Dec): HR writes staff records: upload, joiners, last day, contract %, long
+  // leave (grant suspend and resume only) and asks on an employee's behalf (`HR_PERSON_WRITES` in
+  // reception.ts). Grants, rounds, offers and request decisions stay with the mobility manager.
+  hr: { see: ['dashboard', 'people', 'occupancy', 'employees', 'finance', 'payroll', 'travel'], write: ['payroll', 'travel', 'employees'] },
   finance: { see: ['occupancy', 'finance', 'payroll', 'insights', 'travel', 'fleet'], write: [] },
   reception: { see: ['reception'], write: ['reception'] },
   // Q4: CSR and management read the reports (Insights, Modal split, Fleet report, Finance totals)
@@ -602,21 +605,109 @@ export const ROLE_ACCESS: Record<DeskRole, { see: DeskArea[]; write: DeskArea[] 
   auditor: { see: ['audit', 'people'], write: ['audit'] },
 };
 
-/** GET /api/reception/plate: the minimum (M9). Never commute, address, payroll or history. */
+/** One person (or visitor) a reception lookup found: the minimum (M9). Never commute, address, payroll or history. */
+export interface PlateHit {
+  name: string;
+  department: string;
+  internalPhone?: string;
+  /**
+   * Why the car may park today; `releasedToday` (B5, Q3) = a permit holder who released today's
+   * space; `none` = no right today.
+   */
+  why: GateRow['why'] | 'none' | 'releasedToday';
+  allowedToday: boolean;
+  carParkId?: string;
+  space?: string;
+  /** A visitor: the host's name. */
+  hostName?: string;
+  /** B5 (name search): the plate the person parks with today, when known. */
+  plate?: string;
+  /**
+   * B5 (Q3): today's release of a permit holder. Not rebooked: "Let in" takes the day back (the
+   * release credit is cancelled). Rebooked: "Let in" adds them on a free day space, if one is free.
+   */
+  released?: { id: string; rebooked: boolean };
+  /** B5 (Q3): free day spaces in that car park now (a rebooked release). */
+  freeDaySpaces?: number;
+  /** B5 (Y4): the plate searched is theirs from a later day (a vehicle change): that day. */
+  plateFrom?: IsoDate;
+}
+
+/** GET /api/reception/plate: a plate, or (B5) a name within reception's car parks. */
 export interface PlateLookup {
   plate: string;
   date: IsoDate;
-  found: {
-    name: string;
-    department: string;
-    internalPhone?: string;
-    why: GateRow['why'] | 'none';
-    allowedToday: boolean;
-    carParkId?: string;
-    space?: string;
-    /** A visitor: the host's name. */
-    hostName?: string;
-  } | null;
+  /** The plate's owner; for a name search, the only match. */
+  found: PlateHit | null;
+  /** B5 (Y4): the text was searched as a name: every match (at most 8), in reception's car parks. */
+  byName?: boolean;
+  matches?: PlateHit[];
+}
+
+/** POST /api/reception/let-in (B5, Q3): let in a permit holder who released today. */
+export interface LetInBody {
+  carParkId: string;
+  /** `PlateHit.released.id`. */
+  releaseId: string;
+}
+
+/** What "Let in" did: took the released day back, or put them on a free day space. */
+export interface LetInResult {
+  outcome: 'tookBack' | 'daySpace';
+  name: string;
+  plate: string | null;
+  carParkId: string;
+  space?: string;
+}
+
+/** POST /api/me/incidents (B5, QW1): "Someone is in my space" or "The area is full". */
+export interface MeIncidentBody {
+  kind: 'spaceTaken' | 'full';
+  carParkId: string;
+  /** The car in my space (spaceTaken). */
+  plate?: string;
+  /** The space I found taken (defaults to my permit's space). */
+  space?: string;
+  text?: string;
+}
+
+/** The nearest free day space today, as offered after a report. */
+export interface NearestSpace {
+  carParkId: string;
+  /** Free day spaces there now. */
+  free: number;
+  /** In the same car park as the report. */
+  sameCarPark: boolean;
+}
+
+export interface MeIncidentResult {
+  incident: Incident;
+  /** Today's nearest free day space, or null when none is free at the site. */
+  nearest: NearestSpace | null;
+  /** B5 review: no space is offered because the reporter has no permit or booked day at this site today. */
+  noRightToday?: true;
+}
+
+/** POST /api/me/incidents/:id/take: park on the space offered, today, at no charge. */
+export interface TakeSpaceResult {
+  incident: Incident;
+  carParkId: string;
+  space?: string;
+  bookingId: string;
+}
+
+/** PUT /api/employees/:id/record (B5, Q2): what HR changes on a staff record one person at a time. */
+export interface StaffRecordBody {
+  /** 10 to 100. */
+  contractPct?: number;
+  /** A joiner's first working day; null clears it. */
+  firstDay?: IsoDate | null;
+}
+
+export interface StaffRecord {
+  employeeId: EmployeeId;
+  contractPct: number;
+  employment?: { from?: IsoDate; to?: IsoDate };
 }
 
 /** GET /api/reception/today: today's gate list for one car park, read only. */
@@ -655,7 +746,7 @@ export interface DayAccessBody {
 export interface IncidentBody {
   carParkId: string;
   plate: string;
-  kind: Incident['kind'];
+  kind: Exclude<Incident['kind'], 'full'>;
   text: string;
 }
 

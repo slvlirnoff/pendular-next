@@ -92,6 +92,10 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/reception/incidents': { carParkId: 'lhq-garage', plate: 'VD 482 117', kind: 'blocking', text: 'Blocks the exit ramp' },
     // B4: reception lets a courier's car in for today (removed again below).
     'POST /api/reception/access': { carParkId: 'lhq-garage', plate: 'GE 777 111', name: 'Courier Swiss Post' },
+    // B5: Ines released today and her space was rebooked (seed L-00145).
+    'POST /api/reception/let-in': { carParkId: 'lhq-garage', releaseId: 'L-00145' },
+    'POST /api/me/incidents': { kind: 'full', carParkId: 'lhq-garage' },
+    'PUT /api/employees/:id/record': { contractPct: 90 },
     // P2: the desk logs a call and acts for Ines.
     'POST /api/desk/contacts': { employeeId: ines, channel: 'phone', summary: 'Asked about her plate change.' },
     'PUT /api/desk/contacts/:id': { followUpOn: '2026-12-11' },
@@ -202,6 +206,8 @@ describe('contract', () => {
       if (r.key === 'DELETE /api/me/bookings/:id') s.url = `/api/me/bookings/${made.booking}`;
       if (r.key === 'DELETE /api/me/releases/:id') s.url = `/api/me/releases/${made.release}`;
       if (r.key === 'DELETE /api/reception/access/:id') s.url = `/api/reception/access/${made.access}`;
+      if (r.key === 'POST /api/me/incidents/:id/take') s.url = `/api/me/incidents/${made.incident}/take`;
+      if (r.key === 'POST /api/desk/incidents/:id/close') s.url = `/api/desk/incidents/${made.incident}/close`;
       if (r.key === 'POST /api/desk/address-changes/:id/decide') {
         // An address change for the desk to decide, made just before.
         const ac = await api.handle({ method: 'POST', url: '/api/me/address', headers: persona('couldSwitch'), body: { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' } });
@@ -304,6 +310,9 @@ describe('contract', () => {
       if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]!.id;
       if (r.key === 'POST /api/me/releases') made.release = (res.body as { id: string }[])[0]!.id;
       if (r.key === 'POST /api/reception/access') made.access = (res.body as { id: string }).id;
+      if (r.key === 'POST /api/me/incidents') made.incident = (res.body as { incident: { id: string } }).incident.id;
+      // B5: a rebooked release lets the holder in only on a free day space; none free is a 409 that says so.
+      if ((r.key === 'POST /api/reception/let-in' || r.key === 'POST /api/me/incidents/:id/take') && res.status === 409) continue;
       // The PDF reports are drawn by the API (pdfkit, node only): the mock says so with a 501.
       if (r.key === 'GET /api/exports/report.pdf' || r.key === 'GET /api/exports/parking-costs.pdf') {
         expect(res.status).toBe(501);

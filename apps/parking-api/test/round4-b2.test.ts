@@ -79,7 +79,8 @@ describe('U2: grants that start later, and actions over a renewal (run 3, D-09, 
     expect(p.coming.map((h: any) => h.grant.id)).toEqual(['G-00607']);
     expect(p.coming[0].actions).toContain('suspend');
     expect(p.holds[0].dates.end).toEqual({ min: '2026-12-08', max: '2027-12-30' });
-    expect(p.holds[0].dates.suspendTo.max).toBe('2027-12-31');
+    // B5 (Y5): a long leave may run past the renewal (two years from its first day), the next grant carries it.
+    expect(p.holds[0].dates.suspendTo.max).toBe('2028-12-08');
     const g = (await call<any>('GET', '/api/grants/G-00302')).body;
     expect(g.dates.suspend).toEqual({ min: '2026-12-09', max: '2026-12-31' });
   });
