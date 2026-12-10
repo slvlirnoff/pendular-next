@@ -322,7 +322,8 @@ export interface GrantDetail {
 export interface InboxTiles {
   needsYou: { total: number; dueToday: number };
   waitingOnEmployees: { total: number; overDays: number; days: number };
-  dueThisWeek: { total: number; conditions: number; reviews: number; ends: number };
+  /** U10: the parts add up to `total` (follow-up calls are a part too). */
+  dueThisWeek: { total: number; conditions: number; reviews: number; ends: number; followUps: number };
   followUps: { total: number };
   /** Unread from employees, requests and desk threads together (the "Messages" chip). */
   messages: number;

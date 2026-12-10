@@ -7,7 +7,7 @@ import { HttpError, badRequest, conflict, notFound, type Service } from '../serv
 import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
 import { offersWithConfig, editInPlace, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
-import { accessOf, idProblem, type OfferVersionInfo } from '@pareto/parking/contract';
+import { accessOf, idProblem, poolFeatureProblem, type OfferVersionInfo } from '@pareto/parking/contract';
 
 /** Every offer's versions with how many requests and running grants each has (T7). */
 function versionInfos(svc: Service): OfferVersionInfo[] {
@@ -56,6 +56,8 @@ function checkCarPark(b: CarParkInput | undefined): CarParkInput {
     if (seen.has(p.category)) badRequest(`Two pools of category ${p.category}: a car park has one pool per category`);
     seen.add(p.category);
     if (!Number.isInteger(p.spaces) || p.spaces < 0) badRequest(`pool ${p.category}: spaces must be a whole number, 0 or more`);
+    const over = poolFeatureProblem(p);
+    if (over) badRequest(over);
   }
   if (b.totalSpaces !== undefined && (!Number.isInteger(b.totalSpaces) || b.totalSpaces < 0)) badRequest('totalSpaces must be a whole number, 0 or more');
   const sum = b.pools.reduce((a, p) => a + p.spaces, 0);

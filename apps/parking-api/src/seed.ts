@@ -46,6 +46,8 @@ export function buildSeed(fx: Fixtures): Snapshot {
   const HISTORY_TO = previousWorkingDay(`${year}-12-01`, holidays);
 
   const empById = new Map(employees.map((e) => [e.id, e]));
+  /** U10 (run 3, H-05): whether a person works here on `d` (a joiner has no history before their first day). */
+  const startedBy = (e: Employee, d: IsoDate) => !e.employment?.from || e.employment.from <= d;
   const commuteOf = new Map(commutes.map((r) => [r.employeeId, r]));
   const requests: ParkingRequest[] = s.requests;
   const grants: Grant[] = s.grants;
@@ -180,7 +182,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
   // --- subsidies through the year ---------------------------------------------------------------
   const mainGroup = c.exclusivityGroups.find((x) => x.rule === 'oneOf' && x.offerIds.includes(PT));
   const mainBenefit = new Set(grants.filter((g) => (mainGroup?.offerIds ?? [PT]).includes(g.offerId)).map((g) => g.employeeId));
-  const ptCandidates = employees.filter((e) => !e.persona && !mainBenefit.has(e.id) && commuteOf.get(e.id)?.segment === 'goodPt');
+  const ptCandidates = employees.filter((e) => !e.persona && startedBy(e, HISTORY_FROM) && !mainBenefit.has(e.id) && commuteOf.get(e.id)?.segment === 'goodPt');
   for (let m = 2; m <= 11; m++) {
     const month = `${year}-${String(m).padStart(2, '0')}`;
     for (let k = 0; k < 3 && ptCandidates.length; k++) {
@@ -194,7 +196,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
     }
   }
   const bikers = new Set(grants.filter((g) => g.offerId === BIKE).map((g) => g.employeeId));
-  const bikeCandidates = employees.filter((e) => !e.persona && !bikers.has(e.id) && commuteOf.get(e.id)?.segment === 'cycling');
+  const bikeCandidates = employees.filter((e) => !e.persona && startedBy(e, HISTORY_FROM) && !bikers.has(e.id) && commuteOf.get(e.id)?.segment === 'cycling');
   for (let m = 3; m <= 10; m++) {
     const count = 2 + Math.floor(rand() * 3);
     for (let k = 0; k < count && bikeCandidates.length; k++) {
@@ -245,7 +247,9 @@ export function buildSeed(fx: Fixtures): Snapshot {
       for (let k = 0; k < demand && pool.length; k++) {
         const e = pool.splice(Math.floor(rand() * pool.length), 1)[0]!;
         const qk = `${e.id}|${d.slice(0, 7)}`;
-        if ((used.get(qk) ?? 0) >= quotaOf(e.id)) continue;
+        // U10: a joiner has no day before their first one (checked after the draw, so the rest of
+        // the history stays the same).
+        if ((used.get(qk) ?? 0) >= quotaOf(e.id) || !startedBy(e, d)) continue;
         const roll = rand();
         const b: Booking = { id: id('B'), employeeId: e.id, carParkId: site.carParkId, poolId: occasional.id, date: d, part: roll < 0.85 ? 'full' : roll < 0.95 ? 'am' : 'pm', status: 'granted', createdAt: at(prev, `${10 + Math.floor(rand() * 5)}:${String(Math.floor(rand() * 60)).padStart(2, '0')}`) };
         if (occLeft > 0) occLeft--;
@@ -256,6 +260,9 @@ export function buildSeed(fx: Fixtures): Snapshot {
             b.poolId = g.poolId!;
             b.releaseId = r.id;
             r.rebookedBy = b.id;
+            // A half day released is rebooked for that half only (a full-day booking on a morning
+            // release went over the pool's spaces in the afternoon's other half).
+            if (r.part === 'am' || r.part === 'pm') b.part = r.part;
           } else b.status = 'waitlisted';
         }
         if (b.status === 'granted') used.set(qk, (used.get(qk) ?? 0) + 1);
@@ -264,7 +271,8 @@ export function buildSeed(fx: Fixtures): Snapshot {
       if (visitorPool) {
         const nVisitors = Math.floor(rand() * (visitorPool.spaces * 0.45));
         for (let k = 0; k < nVisitors; k++) {
-          const host = pick(staff);
+          const drawn = pick(staff);
+          const host = startedBy(drawn, d) ? drawn : (staff.find((x) => startedBy(x, d)) ?? drawn);
           bookings.push({ id: id('B'), employeeId: host.id, visitor: pick(VISITORS), carParkId: site.carParkId, poolId: visitorPool.id, date: d, part: rand() < 0.6 ? 'full' : 'am', status: 'granted', createdAt: at(addDays(d, -3), '11:00') });
         }
       }

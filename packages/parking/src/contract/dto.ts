@@ -893,6 +893,12 @@ export interface QuotaStatus {
   month: IsoMonth;
   perMonth: number | null;
   used: number;
+  /**
+   * U10 (person page): of `used`, the days granted (what the payroll charges for the month) and
+   * the days asked and still waiting for a round or the desk. `charged + waiting` = `used`.
+   */
+  charged?: number;
+  waiting?: number;
   groupId?: QuotaGroupId;
   overQuota: 'strict' | 'deskApproval';
   /** A granted increase running this month. */

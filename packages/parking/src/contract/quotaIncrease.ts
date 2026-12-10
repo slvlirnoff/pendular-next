@@ -106,21 +106,26 @@ export function quotaIncreaseRefusal(r: ParkingRequest, action: DeskAction, gran
 }
 
 /** The request once the desk granted it: no grant or booking, only the new quota. */
-export function grantedIncrease(r: ParkingRequest, by: string, now: string, grantedPerMonth: number | undefined, reason?: string): ParkingRequest {
+export function grantedIncrease(r: ParkingRequest, by: string, now: string, grantedPerMonth: number | undefined, reason?: string, left?: { month: IsoMonth; used: number }): ParkingRequest {
   const qi = r.quotaIncrease!;
   const n = grantedPerMonth ?? qi.askedPerMonth;
+  // U10: say how many days are left this month after the increase (days already allowed over the
+  // quota count, so a +1 can leave none).
+  const sentence = QUOTA_SENTENCES.granted(n, qi.period.to);
+  const tail = left ? QUOTA_SENTENCES.left(Math.max(0, n - left.used), left.month) : undefined;
   const part = n < qi.askedPerMonth;
   return {
     ...r,
     status: 'granted',
     inbox: [],
     quotaIncrease: { ...qi, ...(part ? { grantedPerMonth: n } : {}) },
-    decision: { at: now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence: QUOTA_SENTENCES.granted(n, qi.period.to) },
+    decision: { at: now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence: tail ? joinLocalized(sentence, tail) : sentence },
     history: [...r.history, { at: now, by, kind: 'decided', action: 'grant', status: 'granted', text: `${n} days a month until ${qi.period.to}${reason ? `: ${reason}` : ''}` }],
   };
 }
 
 /** U5: "31 December 2026" in the language (the sentence's dates were the third format on screen). */
+const joinLocalized = (a: Localized, b: Localized): Localized => ({ fr: `${a.fr} ${b.fr}`, en: `${a.en} ${b.en}`, de: `${a.de} ${b.de}`, it: `${a.it} ${b.it}` });
 const longDay = (d: IsoDate, lang: 'fr' | 'en' | 'de' | 'it') => new Intl.DateTimeFormat(`${lang}-CH`, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`));
 
 export const QUOTA_SENTENCES = {
@@ -136,6 +141,23 @@ export const QUOTA_SENTENCES = {
     de: `Bewilligt: ${n} Tage pro Monat bis ${longDay(to, 'de')}.`,
     it: `Concesso: ${n} giorni al mese fino al ${longDay(to, 'it')}.`,
   }),
+  /** U10: "1 day left to book in December." / "No day left to book in December: …" */
+  left: (n: number, month: IsoMonth): Localized => {
+    const m = (lang: 'fr' | 'en' | 'de' | 'it') => new Intl.DateTimeFormat(`${lang}-CH`, { month: 'long', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`));
+    if (n === 0)
+      return {
+        fr: `Plus aucun jour à réserver en ${m('fr')} : les jours déjà accordés au-delà du quota comptent.`,
+        en: `No day left to book in ${m('en')}: days already allowed above the quota count.`,
+        de: `Im ${m('de')} bleibt kein Tag zu buchen: bereits über das Kontingent bewilligte Tage zählen mit.`,
+        it: `Nessun giorno da prenotare a ${m('it')}: contano i giorni già concessi oltre la quota.`,
+      };
+    return {
+      fr: `${n} ${n === 1 ? 'jour' : 'jours'} à réserver en ${m('fr')}.`,
+      en: `${n} ${n === 1 ? 'day' : 'days'} left to book in ${m('en')}.`,
+      de: `Im ${m('de')} ${n === 1 ? 'bleibt 1 Tag' : `bleiben ${n} Tage`} zu buchen.`,
+      it: `${n} ${n === 1 ? 'giorno' : 'giorni'} da prenotare a ${m('it')}.`,
+    };
+  },
   refused: (n: number): Localized => ({
     fr: `Refusé : votre quota reste de ${n} jours par mois.`,
     en: `Refused: your quota stays at ${n} days a month.`,

@@ -69,6 +69,7 @@ import type {
 } from './dto.js';
 import { offerWindow } from './offerWindow.js';
 import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
+import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
@@ -950,6 +951,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
 
     'GET /api/company': () => ({ company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools }),
     'POST /api/carparks': (c) => {
+      bad((c.body?.pools ?? []).map(poolFeatureProblem));
       // T16: the desk may name the id, as on the API.
       if (c.body?.id) bad([idProblem(c.body.id, (x) => company.carParks.some((y) => y.id === x))]);
       const id = c.body?.id ?? nid('cp');
@@ -962,6 +964,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const i = company.carParks.findIndex((x) => x.id === c.params.id);
       if (i < 0) notFound(`car park ${c.params.id}`);
       const { pools, ...cp } = c.body;
+      bad((pools ?? []).map(poolFeatureProblem));
       company.carParks[i] = { ...cp, id: c.params.id! };
       if (pools) {
         for (let k = company.pools.length - 1; k >= 0; k--) if (company.pools[k]!.carParkId === c.params.id) company.pools.splice(k, 1);
@@ -1133,7 +1136,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         // P4, as the API: a quota increase gives no grant or booking, only the new quota.
         if (isQuotaIncrease(r)) {
           if (a === 'grant') {
-            Object.assign(r, grantedIncrease(r, by, now, b.grantedPerMonth, reason));
+            const p = r.quotaIncrease!.period;
+            const month = (today() >= p.from ? today() : p.from).slice(0, 7);
+            Object.assign(r, grantedIncrease(r, by, now, b.grantedPerMonth, reason, { month, used: quotaUsed(r.employeeId, month) }));
             const n = r.quotaIncrease!.grantedPerMonth ?? r.quotaIncrease!.askedPerMonth;
             text = doneText(a, 'quotaIncrease', { n });
           } else {
@@ -3016,7 +3021,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const occ = offerOfType(company.offers, 'occasional');
       const rule = occ ? quotaRuleOf(occ, config()) : undefined;
       if (rule?.perMonth === undefined || rule.perMonth === null) return undefined;
-      return { month, perMonth: rule.perMonth, used: quotaUsed(e.id, month), overQuota: rule.overQuota ?? 'deskApproval', ...(rule.source === 'group' ? { groupId: rule.countKey } : {}) };
+      const used = quotaUsed(e.id, month);
+      const charged = Math.min(used, state.bookings.filter((b) => b.employeeId === e.id && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || b.status === 'noShow')).length);
+      const lim = quotaLimit(e.id, occ!, month);
+      return { month, perMonth: lim.perMonth ?? rule.perMonth, used, charged, waiting: used - charged, ...(lim.increase ? { increase: lim.increase } : {}), overQuota: rule.overQuota ?? 'deskApproval', ...(rule.source === 'group' ? { groupId: rule.countKey } : {}) };
     },
   });
   const personOf = (c: Ctx) => {

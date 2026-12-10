@@ -187,7 +187,10 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
   // P4: a quota increase gives no grant or booking, only the new quota (checked in actionRefusal).
   if (isQuotaIncrease(r)) {
     if (action === 'grant') {
-      const next = grantedIncrease(r, by, svc.now, body.grantedPerMonth, reason);
+      // U10: the month the employee books in now (or the increase's first month).
+      const p = r.quotaIncrease!.period;
+      const month = (svc.today() >= p.from ? svc.today() : p.from).slice(0, 7);
+      const next = grantedIncrease(r, by, svc.now, body.grantedPerMonth, reason, { month, used: svc.quota(r.employeeId, month, r.offerId).used });
       svc.db.put('requests', next);
       const n = next.quotaIncrease!.grantedPerMonth ?? next.quotaIncrease!.askedPerMonth;
       return doneText(action, 'quotaIncrease', { n }, `Granted: ${n} days a month`);

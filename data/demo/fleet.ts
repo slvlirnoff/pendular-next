@@ -560,12 +560,12 @@ function addMonth(m: string): string {
 }
 
 /** The fleet file with its history. */
-export function makeFleet(header: (notes?: string) => FixtureHeader, employees: Employee[] = [], sites: Site[] = [], personas: Record<string, string> = {}, permitHolders: readonly string[] = []): FleetFile {
+export function makeFleet(header: (notes?: string) => FixtureHeader, employees: Employee[] = [], sites: Site[] = [], personas: Record<string, string> = {}, permitHolders: readonly string[] = [], withHr: Employee[] = []): FleetFile {
   const base = { vehicles: vehicles(), places: places() };
   if (!employees.length || !sites.length) {
     return { ...header('Pool vehicles and places (data/demo/fleet.ts).'), ...base, blocks: [], bookings: [], damage: [], trips: [], claims: [], passes: {}, licences: {} };
   }
-  const h = makeHistory(employees, sites, personas, permitHolders);
+  const h = beforeFirstDay(makeHistory(employees, sites, personas, permitHolders), withHr);
   // makeHistory moved the odometers on its own copy of the vehicles: read them back.
   return {
     ...header('Pool vehicles, places and three months of fleet and trip history (F1, data/demo/fleet.ts).'),
@@ -578,5 +578,25 @@ export function makeFleet(header: (notes?: string) => FixtureHeader, employees: 
     claims: h.claims,
     passes: h.passes,
     licences: h.licences,
+  };
+}
+
+/**
+ * U10 (run 3, H-05): a joiner has no trip, pool car or claim before their first working day.
+ * Dropped after the draw, so the rest of the history (ids, other people) stays the same.
+ */
+function beforeFirstDay(h: History, withHr: Employee[]): History {
+  const first = new Map(withHr.filter((e) => e.employment?.from).map((e) => [e.id, e.employment!.from!]));
+  if (!first.size) return h;
+  const early = (employeeId: string | undefined, date: string | undefined) => !!employeeId && !!date && first.has(employeeId) && date < first.get(employeeId)!;
+  const trips = new Set(h.trips.filter((t) => early(t.employeeId, t.date)).map((t) => t.id));
+  const bookings = new Set(h.bookings.filter((b) => (b.tripId && trips.has(b.tripId)) || early(b.employeeId, b.from.slice(0, 10))).map((b) => b.id));
+  return {
+    ...h,
+    trips: h.trips.filter((t) => !trips.has(t.id)),
+    bookings: h.bookings.filter((b) => !bookings.has(b.id)),
+    blocks: h.blocks.filter((b) => !('bookingId' in b && b.bookingId && bookings.has(b.bookingId as string))),
+    claims: h.claims.filter((c) => !(c.tripId && trips.has(c.tripId)) && !early(c.employeeId, c.date)),
+    damage: h.damage.filter((d) => !(d.bookingId && bookings.has(d.bookingId))),
   };
 }

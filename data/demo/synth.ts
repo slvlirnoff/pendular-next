@@ -1285,6 +1285,15 @@ function seedPayroll(grants: Grant[], requests: ParkingRequest[], P: Record<stri
   return months;
 }
 
+/** The staff with HR's first and last working days (employment.json), as the loaders merge them. */
+function withEmploymentOf(employees: Employee[], plan: EmploymentFile): Employee[] {
+  const by = new Map(plan.employment.map((x) => [x.employeeId, x]));
+  return employees.map((e) => {
+    const x = by.get(e.id);
+    return x ? { ...e, employment: { ...(x.from ? { from: x.from } : {}), ...(x.to ? { to: x.to } : {}) } } : e;
+  });
+}
+
 function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile, seed: number, leavers?: EmploymentFile): SeedFile {
   const rnd = mulberry32(seed + 1);
   const byId = new Map(people.employees.map((e) => [e.id, e]));
@@ -1810,7 +1819,7 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
     'profiles.json': profiles,
     'employment.json': { ...employment, phones: internalPhones(staff.employees) },
     // F0: pool vehicles and places (F1 adds the history).
-    'fleet.json': makeFleet(header, declared, company.sites, people.personas, permitHolders),
+    'fleet.json': makeFleet(header, declared, company.sites, people.personas, permitHolders, withEmploymentOf(declared, employment)),
   };
   for (const s of ['lausanne-hq', 'renens'] as const) files[`hectares-${s}.json`] = makeHectares(grid, s, opts.hectareRadiusKm ?? 15);
   for (const persona of PERSONAS) {
