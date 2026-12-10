@@ -4,7 +4,6 @@ import type { Dicts } from '@pareto/parking-ui';
 export const T2: Dicts = {
   fr: {
     'd.tiers.savedRule': 'Ajouter une règle enregistrée…',
-    'd.rounds.firstRun': 'Rien à comparer : le tour n’a pas encore tourné. Cette simulation sert de base.',
     'd.rounds.publish': 'Publier…',
     'd.rounds.publishYes': 'Publier et informer ({n, plural, one {# accordé} other {# accordés}})',
     'd.rounds.publishedBanner': 'Publié le {at}. Ce tour ne peut plus changer.',
@@ -54,7 +53,6 @@ export const T2: Dicts = {
   },
   en: {
     'd.tiers.savedRule': 'Add a saved rule…',
-    'd.rounds.firstRun': 'Nothing to compare with: the round has not run yet. This simulation is the baseline.',
     'd.rounds.publish': 'Publish…',
     'd.rounds.publishYes': 'Publish and notify ({n} granted)',
     'd.rounds.publishedBanner': 'Published on {at}. This round can no longer change.',
@@ -104,7 +102,6 @@ export const T2: Dicts = {
   },
   de: {
     'd.tiers.savedRule': 'Gespeicherte Regel hinzufügen…',
-    'd.rounds.firstRun': 'Nichts zu vergleichen: Die Runde ist noch nicht gelaufen. Diese Simulation ist die Basis.',
     'd.rounds.publish': 'Veröffentlichen…',
     'd.rounds.publishYes': 'Veröffentlichen und informieren ({n} bewilligt)',
     'd.rounds.publishedBanner': 'Veröffentlicht am {at}. Diese Runde kann sich nicht mehr ändern.',
@@ -154,7 +151,6 @@ export const T2: Dicts = {
   },
   it: {
     'd.tiers.savedRule': 'Aggiungi una regola salvata…',
-    'd.rounds.firstRun': 'Niente da confrontare: il turno non è ancora stato eseguito. Questa simulazione è la base.',
     'd.rounds.publish': 'Pubblica…',
     'd.rounds.publishYes': 'Pubblica e informa ({n, plural, one {# assegnato} other {# assegnati}})',
     'd.rounds.publishedBanner': 'Pubblicato il {at}. Questo turno non può più cambiare.',

@@ -1,7 +1,7 @@
 /**
  * K4, A3: what the assignment pass did after the ranking (K1): who got an accessible or EV space,
  * car park preferences met or missed, reduced-mobility holders on a standard space (overflow) and
- * the EV list (EV wishes on a standard space, in round order).
+ * the EV waitlist (EV wishes on a standard space, in round order).
  */
 import { useState } from 'react';
 import type { Placement, RoundPolicy, RoundResult } from '@pareto/parking';
