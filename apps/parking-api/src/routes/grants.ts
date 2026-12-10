@@ -3,7 +3,7 @@
  * resume, end early, review, condition, terms). The rules are in `@pareto/parking`
  * (engine/grantActions.ts), shared with the fixture API.
  */
-import { applyGrantAction, conditionMessage, grantNews, grantPreviewOf, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
+import { applyGrantAction, grantDateRanges, conditionMessage, grantNews, grantPreviewOf, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
 import type { GrantActionBody, GrantActionResult, GrantDetail, GrantPreview, GrantTerms } from '@pareto/parking/contract';
 import type { Grant, Localized, ParkingRequest } from '@pareto/parking/types';
 import { badRequest, notFound, type Service } from '../service.js';
@@ -67,7 +67,7 @@ function grantOf(svc: Service, id: string): Grant {
 function detail(svc: Service, g: Grant): GrantDetail {
   const e = svc.employee(g.employeeId);
   const offer = svc.offerOf({ offerId: g.offerId, ...(g.offerVersion ? { offerVersion: g.offerVersion } : {}) });
-  return { grant: g, offer: { id: offer.id, name: offer.name }, employee: { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId }, actions: grantActionsOf(g, svc.today()) };
+  return { grant: g, offer: { id: offer.id, name: offer.name }, employee: { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId }, actions: grantActionsOf(g, svc.today()), dates: grantDateRanges(g, svc.today(), svc.db.all('grants')) };
 }
 
 /** Runs one action on a grant: saves, gives a freed space to the waitlist, notes it on the request. */

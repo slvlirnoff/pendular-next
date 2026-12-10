@@ -68,3 +68,63 @@ describe('U1: reduced-mobility exception on desk-made requests (run 3, L-13)', (
     expect(evaluate(cond, subjectFor({ employee: e, commute: null, grants: [], config: { ...cfg, reducedMobility: { source: 'declaredProof', dedicatedSpaces: true } } })).needsCheck).toEqual(['reducedMobility']);
   });
 });
+
+describe('U2: grants that start later, and actions over a renewal (run 3, D-09, D-21, L-12, L-06, L-11)', () => {
+  const ANNE = 'E-0010'; // 2026 PT subsidy G-00302, 2027 PT subsidy G-00607
+  it('the person page lists coming grants with their actions and allowed dates', async () => {
+    const call = client();
+    const p = (await call<any>('GET', `/api/desk/people/${ANNE}`)).body;
+    expect(p.holds.map((h: any) => h.grant.id)).toEqual(['G-00302']);
+    expect(p.coming.map((h: any) => h.grant.id)).toEqual(['G-00607']);
+    expect(p.coming[0].actions).toContain('suspend');
+    expect(p.holds[0].dates.end).toEqual({ min: '2026-12-08', max: '2027-12-30' });
+    expect(p.holds[0].dates.suspendTo.max).toBe('2027-12-31');
+    const g = (await call<any>('GET', '/api/grants/G-00302')).body;
+    expect(g.dates.suspend).toEqual({ min: '2026-12-09', max: '2026-12-31' });
+  });
+
+  it('a suspension runs on into the renewal; an end in January ends the renewal then', async () => {
+    const call = client();
+    const s = await call<any>('POST', '/api/grants/G-00302/actions', DESK, { action: 'suspend', from: '2026-12-14', to: '2027-01-31', reason: 'Sabbatical' });
+    expect(s.status).toBe(200);
+    expect(s.body.sentence.en).toContain('31 Jan');
+    expect(s.body.effects.map((e: any) => e.key)).toContain('grant.effect.renewalSuspended');
+    const next = (await call<any>('GET', '/api/grants/G-00607')).body.grant;
+    expect(next.suspensions).toEqual([expect.objectContaining({ from: '2027-01-01', to: '2027-01-31' })]);
+    const e = await call<any>('POST', '/api/grants/G-00302/actions', DESK, { action: 'end', lastDay: '2027-02-28', reason: 'Leaves' });
+    expect(e.status).toBe(200);
+    expect((await call<any>('GET', '/api/grants/G-00302')).body.grant.endedOn).toBeUndefined();
+    expect((await call<any>('GET', '/api/grants/G-00607')).body.grant.endedOn).toBe('2027-02-28');
+  });
+
+  it('ending a grant early before its renewal starts stops the renewal too', async () => {
+    const call = client();
+    const e = await call<any>('POST', '/api/grants/G-00302/actions', DESK, { action: 'end', lastDay: '2026-12-20', reason: 'Leaves' });
+    expect(e.status).toBe(200);
+    expect(e.body.effects.map((x: any) => x.key)).toContain('grant.effect.renewalNeverRuns');
+    expect((await call<any>('GET', '/api/grants/G-00607')).body.grant.endedOn).toBe('2026-12-31');
+  });
+
+  it('the leave preview names each grant and request', async () => {
+    const call = client();
+    const r = (await call<any>('POST', `/api/employees/${ANNE}/leave`, DESK, { lastDay: '2027-01-31', dryRun: true })).body;
+    expect(r.named).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'grant', id: 'G-00607', change: 'ends', on: '2027-01-31', offerName: expect.objectContaining({ en: expect.any(String) }) })]));
+  });
+
+  it('the employee calendar shows suspended days as suspended, not as my space', async () => {
+    const call = client();
+    const ines = (await call<any>('GET', '/api/desk/people/E-0001')).body;
+    const permit = ines.holds.find((h: any) => h.grant.kind === 'permit').grant;
+    expect((await call('POST', `/api/grants/${permit.id}/actions`, DESK, { action: 'suspend', from: '2026-12-21', to: '2026-12-31', reason: 'Leave' })).status).toBe(200);
+    const cal = (await call<any>('GET', '/api/me/calendar?month=2026-12', 'E-0001')).body;
+    expect(cal.days.find((d: any) => d.date === '2026-12-22').mine.state).toBe('suspended');
+    expect(cal.days.find((d: any) => d.date === '2026-12-18').mine.state).not.toBe('suspended');
+  });
+
+  it('the pre-publish check flags a waitlisted leaver whose last day falls in 2027', async () => {
+    const call = client();
+    const leaver = fx.employees.employees.find((e) => e.employment?.to === '2027-01-29')!;
+    const pre = (await call<any>('GET', '/api/rounds/round-yearly-2027-lhq/prepublish')).body;
+    expect(pre.leavers?.map((l: any) => l.employee.id)).toContain(leaver.id);
+  });
+});

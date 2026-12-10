@@ -45,6 +45,8 @@ export interface DayCell {
 export function dayCell(d: CalendarDay, mode: BookMode, today: string, selected: boolean): DayCell {
   if (d.book.state === 'closed') return { look: 'closed', pickable: false, tag: { key: 'm.cal.closed' } };
   if (d.date < today || d.book.state === 'past') return { look: 'past', pickable: false, tag: { key: 'm.cal.past' } };
+  // U2: a suspended permit day (a leave): no space to release, and nothing to book.
+  if (d.mine.state === 'suspended') return { look: 'none', pickable: false, tag: { key: 'm.cal.noSpace' } }; // B5 (N10) gives it its own word
   if (mode === 'release') {
     if (d.mine.state === 'released') return { look: 'released', pickable: true, tag: { key: 'm.cal.released' } };
     if (d.mine.state === 'mySpace') return { look: selected ? 'selected' : 'mine', pickable: true, tag: { key: selected ? 'm.cal.toRelease' : 'm.cal.mySpace' } };

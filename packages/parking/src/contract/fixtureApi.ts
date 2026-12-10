@@ -2079,9 +2079,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
                 ? { state: 'requested', bookingId: asked.id, decidedAt: asked.decidedAt ?? dailyRunAt(d) }
                 : asked
                   ? { state: 'waitlisted', bookingId: asked.id, ...(asked.waitlistPosition ? { position: asked.waitlistPosition } : {}) }
-                  : permit && !closed
-                    ? { state: 'mySpace' }
-                    : { state: 'none' },
+                  : permit && !closed && suspendedOn(permit, d)
+                    ? { state: 'suspended' }
+                    : permit && !closed
+                      ? { state: 'mySpace' }
+                      : { state: 'none' },
         });
       }
       const occOffer = offerOfType(company.offers, 'occasional');

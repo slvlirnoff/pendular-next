@@ -107,6 +107,8 @@ export interface PersonHolding {
   line: TextRef;
   quota?: QuotaStatus;
   actions: GrantActionKind[];
+  /** U2: the dates each action accepts (first and last day), for the date fields before Check; `suspendTo` is the suspension's last day. */
+  dates?: Partial<Record<GrantActionKind | 'suspendTo', { min: IsoDate; max?: IsoDate }>>;
 }
 
 /** One thing the person asked for and waits for, with place and next date. */
@@ -141,6 +143,11 @@ export interface PersonView {
   /** The one-line answer to "where do I stand?" (keys `person.answer.*`), same words as E1 and E5. */
   answer: TextRef;
   holds: PersonHolding[];
+  /**
+   * U2: grants that start later (a temporary grant from next week, next year's permit or subsidy),
+   * first to start first, with the same actions as `holds`.
+   */
+  coming?: PersonHolding[];
   waits: PersonWaiting[];
   commute: { quality: GeocodeQuality; segment: Segment | null; ptMin: number | null; carMin: number | null; ptCarRatio: number | null; firstPtArrival?: ClockTime } | null;
   vehicles: Vehicle[];
@@ -303,6 +310,8 @@ export interface GrantDetail {
   offer: Named;
   employee: Who;
   actions: GrantActionKind[];
+  /** U2: the dates each action accepts, as on `PersonHolding.dates`. */
+  dates?: Partial<Record<GrantActionKind | 'suspendTo', { min: IsoDate; max?: IsoDate }>>;
 }
 
 // ---------------------------------------------------------------------------------------------

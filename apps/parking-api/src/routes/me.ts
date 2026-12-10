@@ -15,7 +15,7 @@ import { fleetTodayOf } from './trips.js';
 import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
 import { carpool } from '../domain/carpool.js';
-import { appealOf, bookableSlots, companySlots, fmtChf, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotsOverlap } from '@pareto/parking';
+import { suspendedOn, appealOf, bookableSlots, companySlots, fmtChf, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotsOverlap } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
@@ -673,9 +673,11 @@ export const meRoutes: Handlers = {
             ? { state: 'booked', bookingId: bk.id }
             : asked
               ? { state: asked.state, ...asked.ids, ...(asked.state === 'requested' ? { decidedAt: asked.decidedAt } : asked.position ? { position: asked.position } : {}) }
-              : permit && !closed
-                ? { state: 'mySpace' }
-                : { state: 'none' },
+              : permit && !closed && suspendedOn(permit, d)
+                ? { state: 'suspended' }
+                : permit && !closed
+                  ? { state: 'mySpace' }
+                  : { state: 'none' },
       });
     }
     const q = svc.quota(e.id, month);

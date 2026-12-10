@@ -274,6 +274,8 @@ export interface RequestDetail {
   commute: CommuteRecord | null;
   /** What the person holds now (permit 2026, subsidy). */
   holdings: Grant[];
+  /** U2: grants that start later (this request's own grant from next week, next year's permit or subsidy). */
+  coming?: Grant[];
   /** The round placement, when the request was in one. */
   placement: Placement | null;
   /** Other requests of the same person. */
@@ -570,6 +572,11 @@ export interface LeaveResult {
   freed: { carParkId: CarParkId; from?: IsoDate; date?: IsoDate }[];
   /** Who got them (after the change; empty on a dry run). The desk sees names, the employee never sees the leaver's. */
   promoted: { requestId: RequestId; employeeId: EmployeeId; name: string; from?: IsoDate; date?: IsoDate }[];
+  /**
+   * U2: each grant and request the last day touches, named ("Yearly parking permit 2027, 1 Jan to
+   * 31 Dec: ends 29 Jan"), so the preview never says "1 grant ends" without saying which.
+   */
+  named?: { kind: 'grant' | 'request'; id: string; offerName: Localized; from?: IsoDate; to?: IsoDate; change: 'ends' | 'neverRuns' | 'closed' | 'shortened'; on?: IsoDate }[];
 }
 
 export interface FixQueueItem {
@@ -980,9 +987,10 @@ export interface CalendarDay {
   };
   /**
    * For a permit holder: their space that day. `requested`: asked, decided by the daily round at
-   * `decidedAt`; `waitlisted`: on the day's waitlist at `position` (T4).
+   * `decidedAt`; `waitlisted`: on the day's waitlist at `position` (T4); `suspended`: the permit is
+   * suspended that day (a leave, U2): no space, no fee.
    */
-  mine: { state: 'mySpace' | 'released' | 'booked' | 'requested' | 'waitlisted' | 'none'; releaseId?: string; bookingId?: string; decidedAt?: IsoDateTime; position?: number; /** The request asked for the day, when no booking holds it yet (T4). */ requestId?: string };
+  mine: { state: 'mySpace' | 'released' | 'booked' | 'requested' | 'waitlisted' | 'suspended' | 'none'; releaseId?: string; bookingId?: string; decidedAt?: IsoDateTime; position?: number; /** The request asked for the day, when no booking holds it yet (T4). */ requestId?: string };
 }
 
 export interface CalendarView {

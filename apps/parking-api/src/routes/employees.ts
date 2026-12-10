@@ -104,7 +104,25 @@ function leave(svc: Service, id: string, lastDay: string, dryRun: boolean, by: s
     bookingsCancelled: fx.bookings.length,
     freed: fx.freed.map((f) => ({ carParkId: f.carParkId, ...(f.from ? { from: f.from } : {}), ...(f.date ? { date: f.date } : {}) })),
     promoted,
+    named: namedEffects(svc, fx),
   };
+}
+
+/** U2: the grants and requests a last day touches, each with its offer name and dates. */
+function namedEffects(svc: Service, fx: ReturnType<typeof engine.leaverEffects>): NonNullable<LeaveResult['named']> {
+  const name = (x: { offerId: string; offerVersion?: number }) => svc.offerOf(x).name;
+  const grants = fx.grants
+    .filter((g) => g.employeeId === fx.employeeId)
+    .map((g) => {
+      const neverRuns = g.endedOn! < g.from;
+      return { kind: 'grant' as const, id: g.id, offerName: name(g), from: g.from, to: g.to, change: neverRuns ? ('neverRuns' as const) : ('ends' as const), ...(neverRuns ? {} : { on: g.endedOn! }) };
+    });
+  const reqs = [...fx.closed.map((id) => [id, 'closed'] as const), ...fx.shortened.map((id) => [id, 'shortened'] as const)].flatMap(([id, change]) => {
+    const r = svc.db.get('requests', id);
+    if (!r) return [];
+    return [{ kind: 'request' as const, id, offerName: name(r), ...(r.period ? { from: r.period.from, to: r.period.to } : r.dates?.length ? { from: r.dates[0]!, to: r.dates.at(-1)! } : {}), change, ...(change === 'shortened' ? { on: fx.lastDay } : {}) }];
+  });
+  return [...grants, ...reqs];
 }
 
 /** Upload columns the HR mapping names, by normalised column name (C1). */
