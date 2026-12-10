@@ -81,7 +81,7 @@ import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
 import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
-import { DECIDED, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
+import { DECIDED, requestRound, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
 import { haversineKm } from '../insights/geo.js';
 import { DEMO_USER_HEADER, type HomeView } from './dto.js';
@@ -1509,7 +1509,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const r = reqById(c.params.id!);
       const e = empById.get(r.employeeId)!;
       const task = deskTask(r);
-      return { request: r, employee: e, offer: offerOf(r), commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id).filter(isPeriodGrant), placement: r.placement ?? null, related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
+      return { request: r, employee: e, offer: offerOf(r), commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id).filter(isPeriodGrant), placement: r.placement ?? null, ...(r.roundId && state.rounds.some((x) => x.id === r.roundId) ? { round: requestRound(roundById(r.roundId)) } : {}), related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
     },
     'PUT /api/requests/:id/proofs/:proofId': (c) => {
       // As the API (deskWrite): the mobility desk only; HR and finance read.
@@ -1565,7 +1565,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/rounds': (c) =>
       state.rounds
         .filter((r) => !c.query.get('kind') || r.kind === c.query.get('kind'))
-        .map((r) => ({ id: r.id, kind: r.kind, name: r.name, ...(roundSite(r, company.carParks) ? { siteId: roundSite(r, company.carParks)! } : {}), status: r.status, runsAt: r.runsAt, covers: r.covers, capacity: r.capacity, requests: state.requests.filter((q) => q.roundId === r.id).length, granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null, waitlisted: r.result ? stillWaiting(r.result.waitlist) : null })),
+        .map((r) => ({ id: r.id, kind: r.kind, name: r.name, ...(roundSite(r, company.carParks) ? { siteId: roundSite(r, company.carParks)! } : {}), status: r.status, runsAt: r.runsAt, covers: r.covers, capacity: r.capacity, requests: state.requests.filter((q) => q.roundId === r.id).length, granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null, waitlisted: r.result ? stillWaiting(r.result.waitlist) : null, policyId: r.policy.id })),
     'GET /api/rounds/:id': (c) => roundById(c.params.id!),
     'PUT /api/rounds/:id/policy': (c) => {
       const r = roundById(c.params.id!);

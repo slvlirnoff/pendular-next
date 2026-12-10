@@ -729,7 +729,7 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/me/claims/:id/answer', ['E10'], "Answer the desk's question about a claim"),
   route('PUT /api/me/pt-pass', ['E10'], 'Declare my PT pass'),
   route('GET /api/travel/inbox', ['A17'], 'Claims off the reference, trips outside policy, damage reports'),
-  route('GET /api/travel/claims', ['A17'], 'Every claim of a month'),
+  route('GET /api/travel/claims', ['A17'], 'Every claim of a month (current month by default, month=all for every claim)'),
   route('POST /api/travel/claims/:id/decide', ['A17'], 'Refund the reference, as claimed, an amount, or refuse'),
   route('GET /api/travel/trips', ['A17'], 'Business trips: to decide, upcoming, travelled, all'),
   route('GET /api/travel/trips/:id', ['A17'], 'One trip: route, policy check, claims, pool vehicle, history'),

@@ -7,6 +7,8 @@
  * and Refresh works (T9). Without it the API runs on the recorded data only.
  */
 import { serve } from '@hono/node-server';
+import { Hono } from 'hono';
+import { compress } from 'hono/compress';
 import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from './app.js';
 import { memoryStore } from './store/store.js';
@@ -29,6 +31,10 @@ const { app, service } = await openApp(fixtures, { store: offload ? offload.tee(
 svcRef = service;
 // The worker starts from the state as the API holds it now (seeded or loaded).
 if (offload) await (offload.tee(memoryStore(), () => service.db.meta)).replace(service.db.snapshot());
-serve({ fetch: app.fetch, port, hostname: process.env.PARKING_API_HOST ?? '127.0.0.1' }, (info) => {
+// Perf G: gzip JSON and text (a round simulation at 12k staff is 5 MB raw, about 0.4 MB gzipped).
+const root = new Hono();
+root.use(compress());
+root.route('/', app);
+serve({ fetch: root.fetch, port, hostname: process.env.PARKING_API_HOST ?? '127.0.0.1' }, (info) => {
   console.log(`parking API on http://${info.address}:${info.port} (${store.kind} store, data from data/demo${live ? `, live data from ${live}` : ', recorded data only'}, proof files in ${files.dir})`);
 });

@@ -282,10 +282,23 @@ export interface RequestDetail {
   coming?: Grant[];
   /** The round placement, when the request was in one. */
   placement: Placement | null;
+  /**
+   * Perf H: the request's round as A2 shows it (name, status, tier names and cut-offs), so the
+   * page does not load the round list and the whole round with every placement.
+   */
+  round?: RequestRound;
   /** Other requests of the same person. */
   related: ParkingRequest[];
   /** The task to do, when the request is in the inbox (T1). */
   task?: DeskTask;
+}
+
+/** The round of a request, as its page shows it (perf H). */
+export interface RequestRound {
+  id: string;
+  name: Localized;
+  status: Round['status'];
+  tiers: { id: string; name: Localized; cutOffRank: number | null }[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -305,6 +318,8 @@ export interface RoundSummary {
   requests: number;
   granted: number | null;
   waitlisted: number | null;
+  /** The round's policy (its tiers), so a screen finds an offer's round without opening each round (perf H). */
+  policyId?: string;
 }
 
 export interface SimulateBody {
