@@ -3,7 +3,7 @@
  * fixture API (`@pareto/parking/contract`, person.ts); this file only hands them the store.
  * "See their app" runs the employee's own /api/me routes as them, then the T14 privacy filter.
  */
-import { forEmployee, personHistory, personView, search, type EmployeeAppView, type PersonSource } from '@pareto/parking/contract';
+import { forEmployee, personDays, personHistory, personView, requestList, requestListQuery, search, type EmployeeAppView, type PersonSource } from '@pareto/parking/contract';
 import type { Employee } from '@pareto/parking/types';
 import { hectareZones, type ZoneLookup } from '@pareto/parking';
 import type { Service, Who } from '../service.js';
@@ -70,6 +70,17 @@ export const peopleRoutes: Handlers = {
     const e = svc.employee(params.id);
     await loadZones(svc, svc.commuteOf(e)?.siteId ?? e.siteId);
     return personView(personSource(svc), e);
+  },
+
+  'GET /api/desk/people/:id/days': ({ svc, who, params, query }) => {
+    svc.deskRead(who);
+    return personDays(personSource(svc), svc.employee(params.id).id, query.get('month') ?? undefined);
+  },
+
+  'GET /api/desk/requests': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    const notedRequests = new Set(svc.db.all('deskNotes').filter((n) => n.kind === 'request' && n.text).map((n) => n.subjectId));
+    return requestList({ ...personSource(svc), notedRequests }, requestListQuery(query));
   },
 
   'GET /api/desk/people/:id/history': ({ svc, who, params, query }) => {

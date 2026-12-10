@@ -202,3 +202,10 @@ textarea:disabled, input:disabled, select:disabled { background: var(--bg-alt); 
 .dk-contact { display: inline-flex; gap: 4px; margin-left: 4px; vertical-align: middle; }
 .dk-contact-ic { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-muted); background: var(--surface); }
 .dk-contact-ic:hover, .dk-contact-ic:focus-visible { color: var(--accent); border-color: var(--accent); }
+
+/* Request page steps (Q7): asked, round or check, decision, grant. */
+.dk-steps { display: flex; gap: 0; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+.dk-step { flex: 1 1 140px; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-top: 3px solid var(--border); }
+.dk-step-done { border-top-color: var(--accent); }
+.dk-step-now { border-top-color: var(--accent); background: var(--accent-tint); }
+.dk-step-todo b { color: var(--text-subtle); font-weight: 600; }

@@ -87,7 +87,7 @@ export function climateWorkbook(d: ReportData, v: ClimateView, foot: TripFootpri
       name: 'Notes',
       title: `Climate report ${d.year}: GHG Protocol Scope 3 categories 6 and 7`,
       lines: [
-        ['Headline', `${total.toFixed(1)} t CO2e life cycle (${totalDirect.toFixed(1)} t direct): commuting ${v.commuting.tCo2e.toFixed(1)} t, business travel ${v.travel.tCo2e.toFixed(1)} t, pool vehicles ${v.fleet.tCo2e.toFixed(1)} t. ${v.perPersonKg} kg a person.`],
+        ['Headline', `${total.toFixed(1)} t CO2e life cycle (${totalDirect.toFixed(1)} t direct): commuting ${v.commuting.tCo2e.toFixed(1)} t, business travel ${v.travel.tCo2e.toFixed(1)} t, pool vehicles ${v.fleet.tCo2e.toFixed(1)} t. ${v.perPersonKg} kg a person (all three over the life cycle).`],
         ...scope3NoteLines(d, meta.generatedAt).filter(([k]) => k !== 'Excluded' && k !== 'Headline figure' && k !== 'Direct only'),
         ['Commuting excluded', 'Visitors, contractors not in the HR file, telework home energy.'],
         ...cat6NoteLines(foot),

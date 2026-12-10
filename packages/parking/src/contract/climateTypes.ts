@@ -111,7 +111,7 @@ export interface ClimateView {
   travel: Emissions & { trips: number; byMode: TravelLine[] };
   /** Pool vehicles, Scope 1 and 2, shown beside cat. 6 so the travel total reads whole. */
   fleet: Emissions & { trips: number; byKind: FleetScopeLine[]; scope1T: number; scope2T: number };
-  /** kg CO2e per person in the filter: commuting and business travel over the life cycle, pool vehicles as Scope 1 and 2. */
+  /** kg CO2e per person in the filter: commuting, business travel and pool vehicles, all over the life cycle (one basis). */
   perPersonKg: number;
   /** Change against the year before, in %, when that year has data. */
   change: { commutingPct: number | null; travelPct: number | null };

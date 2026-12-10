@@ -24,6 +24,7 @@ const PATH_AREAS: Record<string, DeskArea> = {
   'fleet-report': 'travel',
   onboarding: 'onboarding',
   people: 'people',
+  grants: 'people',
   reception: 'reception',
   users: 'users',
 };

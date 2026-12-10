@@ -1,55 +1,44 @@
 /**
- * P1 (M2, screen A13): everything about one employee at #people/<id>. Contact details on top, the
- * one-line answer the operator reads out, what they hold and wait for (place, due date), one
- * history across requests, messages, calls and payroll, the "Do for …" menu (P2, P3 make its
- * actions work) and "Open their app": the employee app itself, as that person, read only.
+ * P1 (M2, screen A13): everything about one employee at #people/<id>/<tab>. Person page review
+ * (Cyprien 10 Dec 2026, Q1-Q8): tabs Overview (answer, grants, waiting, commute, vehicles, year),
+ * Days (the month's booked, released and visitor days), Conversation (the desk thread and the
+ * calls and e-mails), Requests (their requests, day bookings on demand) and Payments (statement).
+ * One New menu (Grant, Ask on their behalf, Book days, Release days, Visitor), each its own short
+ * dialog, and More (address, last working day, their app). Calls are logged from the phone and
+ * mail icons only.
  */
 import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { contactOf } from '@pareto/parking/contract';
 import { useEffect, useState } from 'react';
-import type { PersonHistory, PersonHistoryItem, PersonHolding, PersonView } from '@pareto/parking/contract';
-import { formatChf, href, ScreenHead, Show, UnreadBadge, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import type { PersonDays, PersonHistory, PersonHistoryItem, PersonHolding, PersonView, RequestRow } from '@pareto/parking/contract';
+import { DataTable, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
-import { ACTION_TASK, say } from '../lib/person.js';
+import { fmtMonth, say } from '../lib/person.js';
 import { useCompany, useReadOnly } from '../lib/data.js';
 import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
 import { LogContact, type Turn } from '../components/LogContact.js';
 import { StatementCard } from '../reports/Payroll.js';
-
-/** P2: the "Do for …" actions the contact dialog (M3) carries out, and the tab it opens on. */
-// P9: "Grant directly" is a request made for the person, then "Save and decide" opens P3's terms on it.
-const DIALOG_TURN: Partial<Record<string, Turn>> = { logContact: 'note', newRequest: 'request', grant: 'request', book: 'book', release: 'release', visitor: 'visitor' };
 import { GrantActions } from '../components/GrantActions.js';
 import { focusPersonThread, PersonThread } from '../components/PersonThread.js';
 import { ChangeAddress } from '../components/ChangeAddress.js';
-import { DirectGrant, GRANTABLE } from '../components/DirectGrant.js';
+import { DirectGrant } from '../components/DirectGrant.js';
 import { LeavePanel } from './Employees.js';
 import { DeskNote } from '../components/DeskNote.js';
 
-/** P9: actions handled on the page itself (the thread, the address dialog). */
-const ON_PAGE = new Set(['message', 'changeAddress']);
+export const PERSON_TABS = ['overview', 'days', 'conversation', 'requests', 'payments'] as const;
+export type PersonTab = (typeof PERSON_TABS)[number];
 
-/** P3: the person-menu actions that live on each holding's card. */
-const ON_HOLDING = new Set(['changeVehicle', 'suspend', 'end']);
-
-const FILTERS: { id: string; kinds?: string }[] = [
-  { id: 'all' },
-  { id: 'contact', kinds: 'contact' },
-  { id: 'message', kinds: 'message,thread' },
-  { id: 'decision', kinds: 'decision' },
-  { id: 'payment', kinds: 'payment' },
-];
-
-/** `at`: "thread" opens the page at the desk thread (inbox "Messages to the desk" rows, U3). */
+/** `at`: the tab; "thread" (inbox "Messages to the desk" rows, U3) opens Conversation at the box. */
 export function Person({ id, at }: { id: string; at?: string }) {
   const view = useRoute('GET /api/desk/people/:id', { params: { id } });
+  const tab: PersonTab = at === 'thread' ? 'conversation' : (PERSON_TABS as readonly string[]).includes(at ?? '') ? (at as PersonTab) : 'overview';
   const loaded = view.state === 'ok';
   useEffect(() => {
     if (loaded && at === 'thread') setTimeout(focusPersonThread, 50);
   }, [loaded, at, id]);
-  return <Show res={view}>{(v) => <PersonPage v={v} />}</Show>;
+  return <Show res={view}>{(v) => <PersonPage v={v} tab={tab} />}</Show>;
 }
 
 function useDeskNames(): Record<string, string> {
@@ -57,19 +46,37 @@ function useDeskNames(): Record<string, string> {
   return res.state === 'ok' ? Object.fromEntries(res.data.desk.map((u) => [u.id, u.name])) : {};
 }
 
-function PersonPage({ v }: { v: PersonView }) {
+function PersonPage({ v, tab }: { v: PersonView; tab: PersonTab }) {
   const { t, lang } = useI18n();
-  const { mock } = useApi();
   const e = v.employee;
   const deskNames = useDeskNames();
   const who = (by: string) => (by === 'system' ? t('d.request.system') : by === e.id ? `${e.firstName} ${e.lastName}` : (deskNames[by] ?? by));
   const work = e.workPattern.shiftId ? `${e.workPattern.shiftId} ${e.workPattern.start}–${e.workPattern.end}` : `${e.workPattern.start}–${e.workPattern.end}`;
   // U11: start, leaving and reduced mobility in the header.
   const chips = [
-    e.employment?.from ? { k: 'start', text: t('d.b3.person.starts', { date: fmtDate(e.employment.from, lang) }) } : null,
-    e.employment?.to ? { k: 'leaves', text: t('d.b3.person.leaves', { date: fmtDate(e.employment.to, lang) }), warn: true } : null,
+    e.employment?.from
+      ? {
+          k: 'start',
+          text: t('d.b3.person.starts', {
+            date: fmtDate(e.employment.from, lang),
+          }),
+        }
+      : null,
+    e.employment?.to
+      ? {
+          k: 'leaves',
+          text: t('d.b3.person.leaves', {
+            date: fmtDate(e.employment.to, lang),
+          }),
+          warn: true,
+        }
+      : null,
     e.declared.reducedMobility ? { k: 'rm', text: t('d.b3.person.rm') } : null,
   ].filter(Boolean) as { k: string; text: string; warn?: boolean }[];
+  // The Requests tab leaves day bookings out (they are in Days): so does its count.
+  const offers = useRoute('GET /api/offers', {});
+  const dayOffer = new Set(offers.state === 'ok' ? offers.data.offers.filter((o) => o.type === 'occasional' || o.type === 'motorbike' || o.type === 'visitor').map((o) => o.id) : []);
+  const open = v.waits.filter((w) => !dayOffer.has(w.offer.id)).length;
   return (
     <>
       <ScreenHead
@@ -79,30 +86,72 @@ function PersonPage({ v }: { v: PersonView }) {
         actions={
           <>
             <ContactLinks employeeId={e.id} name={`${e.firstName} ${e.lastName}`} contact={contactOf(e)} />
-            <GrantMenu v={v} />
-            <DoFor v={v} />
-            <a className="pd-btn" href={theirAppUrl(e.id, mock)} target="_blank" rel="noreferrer" data-testid="person-open-app">
-              {t('d.person.seeApp')}
-            </a>
+            <NewMenu v={v} />
+            <MoreMenu v={v} />
           </>
         }
       />
-      {chips.length || v.unread || v.lastContact ? (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: -10 }} data-testid="person-chips">
+      {chips.length || v.lastContact ? (
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            marginTop: -10,
+          }}
+          data-testid="person-chips"
+        >
           {chips.map((c) => (
             <span key={c.k} className="pd-pill" style={c.warn ? { background: 'var(--signal-tint)', color: 'var(--signal)' } : undefined}>
               {c.text}
             </span>
           ))}
-          {v.unread ? (
-            <a href={href('people', e.id, 'thread')} onClick={() => focusPersonThread()}>
-              <UnreadBadge n={v.unread} label={t('d.person.unread', { n: v.unread })} /> {t('d.person.unread', { n: v.unread })}
-            </a>
+          {v.lastContact ? (
+            <span className="pd-k">
+              {t('d.person.lastContact', {
+                when: fmtDateTime(v.lastContact.at, lang),
+                by: who(v.lastContact.by),
+              })}
+            </span>
           ) : null}
-          {v.lastContact ? <span className="pd-k">{t('d.person.lastContact', { when: fmtDateTime(v.lastContact.at, lang), by: who(v.lastContact.by) })}</span> : null}
         </div>
       ) : null}
+      <Tabs
+        label={t('d.pp.tabs')}
+        value={tab}
+        items={PERSON_TABS.map((x) => ({
+          id: x,
+          label: t(`d.pp.tab.${x}`),
+          href: href('people', e.id, x),
+          ...(x === 'requests' && open ? { count: open } : {}),
+          ...(x === 'conversation' && v.unread ? { badge: v.unread } : {}),
+        }))}
+      />
+      {tab === 'overview' ? <Overview v={v} /> : null}
+      {tab === 'days' ? <DaysTab v={v} /> : null}
+      {tab === 'conversation' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="person-conversation">
+          {v.unread ? (
+            <span>
+              <UnreadBadge n={v.unread} label={t('d.person.unread', { n: v.unread })} /> {t('d.person.unread', { n: v.unread })}
+            </span>
+          ) : null}
+          <PersonThread employeeId={e.id} name={e.firstName} who={who} />
+          <History id={e.id} who={who} kinds="contact,message" title={t('d.pp.calls')} />
+        </div>
+      ) : null}
+      {tab === 'requests' ? <RequestsTab v={v} /> : null}
+      {tab === 'payments' ? <PaymentsTab v={v} who={who} /> : null}
+    </>
+  );
+}
 
+function Overview({ v }: { v: PersonView }) {
+  const { t, lang } = useI18n();
+  const e = v.employee;
+  return (
+    <>
       <section className="pd-card">
         <h2 style={{ marginBottom: 8, fontSize: 13 }} className="pd-k">
           {t('d.person.answer')}
@@ -111,7 +160,15 @@ function PersonPage({ v }: { v: PersonView }) {
       </section>
 
       <div className="dk-split">
-        <div style={{ flex: '2 1 480px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+        <div
+          style={{
+            flex: '2 1 480px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+            minWidth: 0,
+          }}
+        >
           <section className="pd-card" id="person-holds">
             <h2 style={{ marginBottom: 8 }}>{t('d.person.holds')}</h2>
             {v.holds.length === 0 && !v.quota ? <p className="pd-k">{t('d.person.holdsNone')}</p> : null}
@@ -123,8 +180,20 @@ function PersonPage({ v }: { v: PersonView }) {
               {v.quota && v.quota.perMonth !== null && (v.quota.used > 0 || !v.holds.some((h) => h.grant.kind === 'permit' || h.grant.kind === 'carpoolPermit')) ? (
                 <li>
                   <span>
-                    {t('d.person.quota', { used: v.quota.used, max: v.quota.perMonth })}
-                    {v.quota.charged !== undefined && v.quota.waiting ? <span className="pd-k"> · {t('d.b3.person.quotaSplit', { charged: v.quota.charged, waiting: v.quota.waiting })}</span> : null}
+                    {t('d.person.quota', {
+                      used: v.quota.used,
+                      max: v.quota.perMonth,
+                    })}
+                    {v.quota.charged !== undefined && v.quota.waiting ? (
+                      <span className="pd-k">
+                        {' '}
+                        ·{' '}
+                        {t('d.b3.person.quotaSplit', {
+                          charged: v.quota.charged,
+                          waiting: v.quota.waiting,
+                        })}
+                      </span>
+                    ) : null}
                   </span>
                 </li>
               ) : null}
@@ -160,7 +229,14 @@ function PersonPage({ v }: { v: PersonView }) {
                       {say(t, lang, w.line)}
                     </span>
                   </span>
-                  <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  <span
+                    style={{
+                      display: 'flex',
+                      gap: 4,
+                      flexWrap: 'wrap',
+                      justifyContent: 'flex-end',
+                    }}
+                  >
                     {w.place ? <span className="pd-pill">{t('d.person.place', { place: w.place })}</span> : null}
                     {w.waitingOn ? <span className="pd-pill">{t(w.waitingOn === 'desk' ? 'd.person.onDesk' : 'd.person.onEmployee')}</span> : null}
                   </span>
@@ -168,16 +244,28 @@ function PersonPage({ v }: { v: PersonView }) {
               ))}
             </ul>
           </section>
-
-          <PersonThread employeeId={e.id} name={e.firstName} who={who} />
-
-          <History id={e.id} who={who} />
         </div>
 
-        <div style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div
+          style={{
+            flex: '1 1 260px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+          }}
+        >
           <DeskNote kind="person" id={e.id} name={e.firstName} />
           <section className="pd-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline', flexWrap: 'wrap', marginBottom: 8 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 8,
+                alignItems: 'baseline',
+                flexWrap: 'wrap',
+                marginBottom: 8,
+              }}
+            >
               <h2 style={{ margin: 0 }}>{t('d.person.commute')}</h2>
               <CommuteLinks e={e} />
             </div>
@@ -203,10 +291,19 @@ function PersonPage({ v }: { v: PersonView }) {
                         : '–'}
                     {v.commute.zones ? (
                       <div data-testid="person-zones" title={v.commute.zones.from === 'pareto' ? undefined : t(v.commute.zones.from === 'hectare' ? 'd.pc.zonesArea' : 'd.pc.zonesPrice')}>
-                        {t('d.pc.zones', { n: v.commute.zones.count, network: v.commute.zones.network ?? '' }).trim()}
+                        {t('d.pc.zones', {
+                          n: v.commute.zones.count,
+                          network: v.commute.zones.network ?? '',
+                        }).trim()}
                       </div>
                     ) : null}
-                    {v.commute.firstPtArrival ? <div className="pd-k">{t('d.person.firstPt', { time: v.commute.firstPtArrival })}</div> : null}
+                    {v.commute.firstPtArrival ? (
+                      <div className="pd-k">
+                        {t('d.person.firstPt', {
+                          time: v.commute.firstPtArrival,
+                        })}
+                      </div>
+                    ) : null}
                   </dd>
                   {v.commute.parkRails?.length ? (
                     <>
@@ -235,7 +332,10 @@ function PersonPage({ v }: { v: PersonView }) {
             {v.vehicles.length === 0 ? <p className="pd-k">{t('d.person.noVehicle')}</p> : null}
             {v.vehicles.map((x) => (
               <div key={x.plate}>
-                {t('d.person.vehicle', { plate: x.plate, kind: t(`d.person.vk.${x.kind}`) })}
+                {t('d.person.vehicle', {
+                  plate: x.plate,
+                  kind: t(`d.person.vk.${x.kind}`),
+                })}
                 {x.seats ? ` · ${t('d.person.seats', { n: x.seats })}` : ''}
               </div>
             ))}
@@ -250,7 +350,6 @@ function PersonPage({ v }: { v: PersonView }) {
               <dt className="pd-k">{t('d.person.days')}</dt>
               <dd>{v.year.occasionalDays}</dd>
             </dl>
-            <YearStatement id={v.employee.id} name={`${v.employee.firstName} ${v.employee.lastName}`} year={v.year.year} />
           </section>
         </div>
       </div>
@@ -258,49 +357,319 @@ function PersonPage({ v }: { v: PersonView }) {
   );
 }
 
-/** P7: the person's statement (M10), month by month as paid, under the year's figures. */
-function YearStatement({ id, name, year }: { id: string; name: string; year: number }) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  return open ? (
-    <StatementCard id={id} name={name} year={year} onClose={() => setOpen(false)} />
-  ) : (
-    <button type="button" className="pd-btn dk-small" style={{ marginTop: 8 }} onClick={() => setOpen(true)} data-testid="person-statement">
-      {t('d.pay.statement')}
-    </button>
+/** Days tab: the month as a list of working days, with the permit's days, bookings, releases and visitors. */
+function DaysTab({ v }: { v: PersonView }) {
+  const { t, lang } = useI18n();
+  const { demoNow } = useApi();
+  const today = (demoNow ?? new Date().toISOString()).slice(0, 10);
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const res = useRoute('GET /api/desk/people/:id/days', {
+    params: { id: v.employee.id },
+    query: { month },
+  });
+  return (
+    <section className="pd-card" data-testid="person-days">
+      <Show res={res}>
+        {(d) => (
+          <>
+            <div
+              style={{
+                display: 'flex',
+                gap: 12,
+                alignItems: 'baseline',
+                flexWrap: 'wrap',
+                marginBottom: 10,
+              }}
+            >
+              <h2 style={{ margin: 0 }}>{fmtMonth(d.month, lang)}</h2>
+              <select className="pd-select" value={d.month} aria-label={t('d.pp.days.month')} onChange={(x) => setMonth(x.target.value)}>
+                {d.months.map((m) => (
+                  <option key={m} value={m}>
+                    {fmtMonth(m, lang)}
+                  </option>
+                ))}
+              </select>
+              <span className="pd-k">
+                {[
+                  d.counts.asked ? t('d.pp.days.asked', { n: d.counts.asked }) : '',
+                  d.counts.booked ? t('d.pp.days.booked', { n: d.counts.booked }) : '',
+                  d.counts.released
+                    ? t('d.pp.days.released', {
+                        n: d.counts.released,
+                        r: d.counts.rebooked,
+                      })
+                    : '',
+                  d.counts.visitors ? t('d.pp.days.visitors', { n: d.counts.visitors }) : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </div>
+            {d.permits.map((p) => (
+              <p key={p.grantId} style={{ margin: '0 0 8px' }}>
+                {t('d.pp.days.permit', {
+                  carPark: p.carPark,
+                  from: fmtDate(p.from, lang),
+                  to: fmtDate(p.to, lang),
+                })}{' '}
+                <a href={href('grants', p.grantId)} className="pd-k">
+                  {p.grantId}
+                </a>
+              </p>
+            ))}
+            <DayList d={d} today={today} />
+          </>
+        )}
+      </Show>
+    </section>
   );
 }
 
-/** B3: "Grant ▾": the direct desk actions (a parking permit, a PT subsidy, …) without a call or a request first. */
-function GrantMenu({ v }: { v: PersonView }) {
-  const { t, l } = useI18n();
+function DayList({ d, today }: { d: PersonDays; today: string }) {
+  const { t, lang } = useI18n();
+  if (!d.days.length)
+    return (
+      <p className="pd-k" style={{ margin: 0 }}>
+        {t('d.pp.days.none')}
+      </p>
+    );
+  const tone: Record<string, React.CSSProperties> = {
+    asked: { background: 'var(--bg-alt)', color: 'var(--text-muted)' },
+    booked: { background: 'var(--accent-tint)', color: 'var(--accent-dark)' },
+    visitor: { background: 'var(--accent-tint)', color: 'var(--accent-dark)' },
+    released: { background: 'var(--signal-tint)', color: 'var(--signal)' },
+    waitlisted: { background: 'var(--bg-alt)', color: 'var(--text-muted)' },
+    cancelled: { background: 'var(--bg-alt)', color: 'var(--text-subtle)' },
+  };
+  return (
+    <table className="pd-table">
+      <thead>
+        <tr>
+          <th>{t('d.pp.days.date')}</th>
+          <th>{t('d.pp.days.what')}</th>
+          <th>{t('d.gr.col.carPark')}</th>
+          <th>{t('d.pp.days.link')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {d.days.map((x, i) => (
+          <tr key={`${x.date}-${x.kind}-${i}`} style={x.date < today ? { opacity: 0.75 } : undefined}>
+            <td className="pd-nw">
+              {new Date(`${x.date}T12:00:00`).toLocaleDateString(lang === 'en' ? 'en-GB' : `${lang}-CH`, { weekday: 'short', day: 'numeric', month: 'short' })}
+              {x.part !== 'full' ? <span className="pd-k"> · {x.part}</span> : null}
+            </td>
+            <td>
+              <span className="pd-pill" style={tone[x.kind]}>
+                {t(`d.pp.day.${x.kind}`)}
+              </span>
+              {x.visitor ? <span> {x.visitor}</span> : null}
+              {x.kind === 'released' ? <span className="pd-k"> · {t(x.rebooked ? 'd.pp.day.rebooked' : 'd.pp.day.free')}</span> : null}
+              {x.byDesk ? <span className="pd-k"> · {t('d.pp.day.byDesk')}</span> : null}
+            </td>
+            <td>{x.carPark}</td>
+            <td className="pd-nw">{x.grantId ? <a href={href('grants', x.grantId)}>{x.grantId}</a> : x.requestId ? <a href={href('requests', x.requestId)}>{x.requestId}</a> : null}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Requests tab: the person's requests, newest first; day bookings on demand (they are in Days). */
+function RequestsTab({ v }: { v: PersonView }) {
+  const { t, l, lang } = useI18n();
+  const [days, setDays] = useState(false);
+  const res = useRoute('GET /api/desk/requests', {
+    query: {
+      employeeId: v.employee.id,
+      state: 'all',
+      ...(days ? { days: true } : {}),
+    },
+  });
+  const columns: Column<RequestRow>[] = [
+    {
+      key: 'id',
+      head: t('d.pp.req.id'),
+      nowrap: true,
+      cell: (r) => <a href={href('requests', r.id)}>{r.id}</a>,
+    },
+    {
+      key: 'offer',
+      head: t('d.pp.req.what'),
+      minWidth: 200,
+      cell: (r) => (
+        <>
+          {r.kind === 'suspension' ? `${t('d.p9.leaveTitle')} · ` : ''}
+          {l(r.offer.name)}
+          {r.byDesk ? <span className="pd-k"> · {t('d.pp.req.byDesk')}</span> : null}
+          {r.hasNote ? <span className="pd-k"> · {t('d.note.title')}</span> : null}
+        </>
+      ),
+    },
+    {
+      key: 'dates',
+      head: t('d.gr.col.dates'),
+      nowrap: true,
+      cell: (r) => (r.from ? `${fmtDate(r.from, lang)}${r.to && r.to !== r.from ? ` – ${fmtDate(r.to, lang)}` : ''}${r.dayCount && r.dayCount > 1 ? ` (${r.dayCount})` : ''}` : ''),
+    },
+    {
+      key: 'status',
+      head: t('d.gr.col.state'),
+      cell: (r) => (
+        <>
+          {t(`d.status.${r.status}`)}
+          {r.place ? <span className="pd-k"> · {t('d.person.place', { place: r.place })}</span> : null}
+          {r.waitingOn ? <div className="pd-k">{t(r.waitingOn === 'desk' ? 'd.person.onDesk' : 'd.person.onEmployee')}</div> : null}
+        </>
+      ),
+    },
+    {
+      key: 'made',
+      head: t('d.pp.req.made'),
+      nowrap: true,
+      cell: (r) => fmtDate(r.createdAt, lang, 1),
+    },
+    {
+      key: 'grant',
+      head: t('d.gr.col.grant'),
+      nowrap: true,
+      cell: (r) =>
+        r.grantIds.map((g, i) => (
+          <span key={g}>
+            {i ? ', ' : ''}
+            <a href={href('grants', g)}>{g}</a>
+          </span>
+        )),
+    },
+  ];
+  return (
+    <section className="pd-card" style={{ padding: 0 }} data-testid="person-requests">
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'flex-end',
+          padding: '10px 12px 0',
+        }}
+      >
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" checked={days} onChange={(x) => setDays(x.target.checked)} />
+          {t('d.pp.req.days')}
+        </label>
+      </div>
+      <Show res={res}>{(d) => <DataTable rows={d.rows} columns={columns} rowKey={(r) => r.id} empty={<span style={{ display: 'block', padding: 16 }}>{t('d.pp.req.none')}</span>} />}</Show>
+    </section>
+  );
+}
+
+/** Payments tab: the year's figures and the statement month by month, then the payroll lines. */
+function PaymentsTab({ v, who }: { v: PersonView; who: (by: string) => string }) {
+  const { t, lang } = useI18n();
+  const e = v.employee;
+  return (
+    <div className="dk-task-split">
+      <div style={{ minWidth: 0 }}>
+        <StatementCard id={e.id} name={`${e.firstName} ${e.lastName}`} year={v.year.year} />
+      </div>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+          minWidth: 0,
+        }}
+      >
+        <section className="pd-card">
+          <h2 style={{ marginBottom: 8 }}>{t('d.person.year', { year: v.year.year })}</h2>
+          <dl className="dk-dl">
+            <dt className="pd-k">{t('d.person.paid')}</dt>
+            <dd>{formatChf(v.year.paidChf, lang)}</dd>
+            <dt className="pd-k">{t('d.person.received')}</dt>
+            <dd>{formatChf(v.year.receivedChf, lang)}</dd>
+            <dt className="pd-k">{t('d.person.days')}</dt>
+            <dd>{v.year.occasionalDays}</dd>
+          </dl>
+        </section>
+        <History id={e.id} who={who} kinds="payment" title={t('d.pp.payroll')} />
+      </div>
+    </div>
+  );
+}
+
+/** "New ▾": Grant (the desk decides), Ask on their behalf (the rules apply), Book days, Release days, Visitor. */
+function NewMenu({ v }: { v: PersonView }) {
+  const { t } = useI18n();
   const readOnly = useReadOnly();
-  const offers = useRoute('GET /api/offers', {});
   const [open, setOpen] = useState(false);
-  const [offerId, setOfferId] = useState<string | null>(null);
-  if (!v.actions.includes('grant') || offers.state !== 'ok') return null;
-  const list = offers.data.offers.filter((o) => GRANTABLE(o) && o.siteIds.includes(v.employee.siteId));
+  const [dialog, setDialog] = useState<Turn | 'grant' | null>(null);
+  const items: { id: Turn | 'grant'; on: boolean }[] = [
+    { id: 'grant', on: v.actions.includes('grant') },
+    { id: 'request', on: v.actions.includes('newRequest') },
+    { id: 'book', on: v.actions.includes('book') },
+    { id: 'release', on: v.actions.includes('release') },
+    { id: 'visitor', on: v.actions.includes('visitor') },
+  ];
+  if (!items.some((i) => i.on)) return null;
+  const held = v.holds.map((h) => h.offer.id);
   return (
     <div className="dk-menu">
-      {offerId ? <DirectGrant employee={v.employee} offerId={offerId} onClose={() => setOfferId(null)} /> : null}
-      <button type="button" className="pd-btn pri" aria-expanded={open} aria-haspopup="menu" disabled={readOnly} onClick={() => setOpen(!open)} data-testid="grant-menu">
-        {t('d.b3.grant.menu')} ▾
+      {dialog === 'grant' ? <DirectGrant employee={v.employee} held={held} onClose={() => setDialog(null)} /> : null}
+      {dialog && dialog !== 'grant' ? <LogContact employeeId={v.employee.id} turn={dialog} onClose={() => setDialog(null)} /> : null}
+      <button type="button" className="pd-btn pri" aria-expanded={open} aria-haspopup="menu" disabled={readOnly} onClick={() => setOpen(!open)} data-testid="person-new">
+        {t('d.pp.new')} ▾
       </button>
       {open ? (
-        <div className="dk-menu-pop pd-card" role="menu" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
-          {list.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                setOfferId(o.id);
-              }}
-            >
-              {l(o.name)}
-            </button>
-          ))}
+        <div className="dk-menu-pop pd-card" role="menu" onKeyDown={(x) => x.key === 'Escape' && setOpen(false)}>
+          {items
+            .filter((i) => i.on)
+            .map((i) => (
+              <button
+                key={i.id}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  setDialog(i.id);
+                }}
+              >
+                {t(`d.pp.menu.${i.id}`)}
+                <span className="pd-k" style={{ display: 'block' }}>
+                  {t(`d.pp.menu.${i.id}.hint`)}
+                </span>
+              </button>
+            ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** "⋯": change address, last working day, their app. */
+function MoreMenu({ v }: { v: PersonView }) {
+  const { t } = useI18n();
+  const { mock } = useApi();
+  const readOnly = useReadOnly();
+  const [open, setOpen] = useState(false);
+  const [address, setAddress] = useState(false);
+  const [leave, setLeave] = useState(false);
+  const e = v.employee;
+  return (
+    <div className="dk-menu">
+      {leave ? <LeaveDialog v={v} onClose={() => setLeave(false)} /> : null}
+      {address ? <ChangeAddress employeeId={e.id} name={`${e.firstName} ${e.lastName}`} home={e.home} onClose={() => setAddress(false)} /> : null}
+      <button type="button" className="pd-btn" aria-expanded={open} aria-haspopup="menu" aria-label={t('d.pp.more')} title={t('d.pp.more')} onClick={() => setOpen(!open)} data-testid="person-more">
+        ⋯
+      </button>
+      {open ? (
+        <div className="dk-menu-pop pd-card" role="menu" style={{ right: 0, left: 'auto' }} onKeyDown={(x) => x.key === 'Escape' && setOpen(false)}>
+          <button type="button" role="menuitem" disabled={readOnly || !v.actions.includes('changeAddress')} onClick={() => (setOpen(false), setAddress(true))}>
+            {t('d.person.act.changeAddress')}
+          </button>
+          <button type="button" role="menuitem" disabled={readOnly} onClick={() => (setOpen(false), setLeave(true))}>
+            {t('d.leave.title')}
+          </button>
+          <a role="menuitem" href={theirAppUrl(e.id, mock)} target="_blank" rel="noreferrer" data-testid="person-open-app" onClick={() => setOpen(false)}>
+            {t('d.person.seeApp')}
+          </a>
         </div>
       ) : null}
     </div>
@@ -313,7 +682,14 @@ function LeaveDialog({ v, onClose }: { v: PersonView; onClose(): void }) {
   return (
     <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-label={t('d.leave.title')} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'baseline',
+            gap: 12,
+          }}
+        >
           <h2 style={{ margin: 0, fontSize: 18 }}>
             {v.employee.firstName} {v.employee.lastName}
           </h2>
@@ -327,80 +703,20 @@ function LeaveDialog({ v, onClose }: { v: PersonView; onClose(): void }) {
   );
 }
 
-/** "Do for Camille ▾": the actions that apply now; those a later task makes work are shown switched off. */
-function DoFor({ v }: { v: PersonView }) {
+/** A timeline of one kind of thing (calls and messages, or payroll), newest first, "Older" pages back. */
+function History({ id, who, kinds, title }: { id: string; who: (by: string) => string; kinds: string; title: string }) {
   const { t } = useI18n();
-  const readOnly = useReadOnly();
-  const [open, setOpen] = useState(false);
-  const [dialog, setDialog] = useState<Turn | null>(null);
-  const [address, setAddress] = useState(false);
-  const [grant, setGrant] = useState(false);
-  const [leave, setLeave] = useState(false);
-  if (!v.actions.length) return null;
-  // U3: the last working day is set from here too (it was only on the Employees table).
-  const actions = [...v.actions, 'lastDay' as const];
-  return (
-    <div className="dk-menu">
-      {grant ? <DirectGrant employee={v.employee} onClose={() => setGrant(false)} /> : null}
-      {leave ? <LeaveDialog v={v} onClose={() => setLeave(false)} /> : null}
-      {dialog ? <LogContact employeeId={v.employee.id} turn={dialog} onClose={() => setDialog(null)} /> : null}
-      {address ? <ChangeAddress employeeId={v.employee.id} name={`${v.employee.firstName} ${v.employee.lastName}`} home={v.employee.home} onClose={() => setAddress(false)} /> : null}
-      <button type="button" className="pd-btn" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
-        {t('d.person.doFor', { name: v.employee.firstName })} ▾
-      </button>
-      {open ? (
-        <div className="dk-menu-pop pd-card" role="menu" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
-          {actions.map((a) => {
-            const task = a === 'lastDay' ? undefined : ACTION_TASK[a];
-            return (
-              <button
-                key={a}
-                type="button"
-                role="menuitem"
-                disabled={readOnly || !!task || (!DIALOG_TURN[a] && !ON_HOLDING.has(a) && !ON_PAGE.has(a) && a !== 'grant' && a !== 'lastDay')}
-                title={task ? t('d.person.comesWith', { task }) : undefined}
-                onClick={() => {
-                  setOpen(false);
-                  if (a === 'message') return focusPersonThread();
-                  if (a === 'grant') return setGrant(true);
-                  if (a === 'lastDay') return setLeave(true);
-                  if (a === 'changeAddress') return setAddress(true);
-                  if (ON_HOLDING.has(a)) {
-                    // P3: vehicle, suspend and end are on each holding: open the first one there.
-                    const d = document.querySelector<HTMLDetailsElement>('#person-holds details');
-                    if (d) d.open = true;
-                    document.getElementById('person-holds')?.scrollIntoView({ behavior: 'smooth' });
-                    return;
-                  }
-                  const turn = DIALOG_TURN[a];
-                  if (!turn) return;
-                  setDialog(turn);
-                }}
-              >
-                {a === 'lastDay' ? t('d.leave.title') : t(`d.person.act.${a}`)}
-                {task ? <span className="pd-k"> · {t('d.person.comesWith', { task })}</span> : null}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** One timeline: requests and decisions, messages, calls, payroll. Filter by kind, page back with "Older". */
-function History({ id, who }: { id: string; who: (by: string) => string }) {
-  const { t, lang } = useI18n();
   const { client, user, version } = useApi();
-  const [filter, setFilter] = useState('all');
   const [pages, setPages] = useState<PersonHistory[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const kinds = FILTERS.find((f) => f.id === filter)?.kinds;
   useEffect(() => {
     let live = true;
     setPages(null);
     client
-      .call('GET /api/desk/people/:id/history', { params: { id }, query: kinds ? { kind: kinds } : {} })
+      .call('GET /api/desk/people/:id/history', {
+        params: { id },
+        query: { kind: kinds },
+      })
       .then((h) => live && setPages([h]))
       .catch((err: unknown) => live && setError(err instanceof Error ? err.message : String(err)));
     return () => {
@@ -410,20 +726,16 @@ function History({ id, who }: { id: string; who: (by: string) => string }) {
   const last = pages?.[pages.length - 1];
   const more = async () => {
     if (!last?.next) return;
-    const h = await client.call('GET /api/desk/people/:id/history', { params: { id }, query: { ...(kinds ? { kind: kinds } : {}), before: last.next } });
+    const h = await client.call('GET /api/desk/people/:id/history', {
+      params: { id },
+      query: { kind: kinds, before: last.next },
+    });
     setPages([...(pages ?? []), h]);
   };
   const items = collapse(pages?.flatMap((p) => p.items) ?? []);
   return (
-    <section className="pd-card">
-      <h2 style={{ marginBottom: 8 }}>{t('d.person.history')}</h2>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-        {FILTERS.map((f) => (
-          <button key={f.id} type="button" className="dk-chip" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
-            {t(`d.person.f.${f.id}`)}
-          </button>
-        ))}
-      </div>
+    <section className="pd-card" data-testid={`person-history-${kinds.split(',')[0]}`}>
+      <h2 style={{ marginBottom: 8 }}>{title}</h2>
       {error ? <p className="pd-error">{error}</p> : null}
       {pages && items.length === 0 ? <p className="pd-k">{t('d.person.historyNone')}</p> : null}
       <ol className="dk-history">
@@ -515,8 +827,22 @@ function YearlyCompare({ c }: { c: NonNullable<PersonView['commute']> }) {
   const { t, lang } = useI18n();
   const rows = (c.yearly ?? []).flatMap((y) =>
     y.mode === 'parkRail' && c.parkRails?.some((p) => p.yearlyChf !== undefined)
-      ? c.parkRails.filter((p) => p.yearlyChf !== undefined).map((p) => ({ key: `pr-${p.station}`, label: t('d.pc.via', { station: p.station }), minutes: p.minutes, chf: p.yearlyChf! }))
-      : [{ key: y.mode, label: t(`d.mode.${y.mode}`), minutes: y.minutes, chf: y.yearlyChf }],
+      ? c.parkRails
+          .filter((p) => p.yearlyChf !== undefined)
+          .map((p) => ({
+            key: `pr-${p.station}`,
+            label: t('d.pc.via', { station: p.station }),
+            minutes: p.minutes,
+            chf: p.yearlyChf!,
+          }))
+      : [
+          {
+            key: y.mode,
+            label: t(`d.mode.${y.mode}`),
+            minutes: y.minutes,
+            chf: y.yearlyChf,
+          },
+        ],
   );
   const cheapest = Math.min(...rows.map((r) => r.chf));
   return (
@@ -537,7 +863,13 @@ function YearlyCompare({ c }: { c: NonNullable<PersonView['commute']> }) {
               <td style={{ textAlign: 'right' }} className="dk-nowrap">
                 {r.minutes} min
               </td>
-              <td style={{ textAlign: 'right', fontWeight: r.chf === cheapest ? 600 : undefined }} className="dk-nowrap">
+              <td
+                style={{
+                  textAlign: 'right',
+                  fontWeight: r.chf === cheapest ? 600 : undefined,
+                }}
+                className="dk-nowrap"
+              >
                 {formatChf(r.chf, lang)}
               </td>
             </tr>
@@ -556,11 +888,13 @@ function HoldRow({ h, firstName }: { h: PersonHolding; firstName: string }) {
     <li className="dk-hold" data-testid="hold-row">
       <div className="dk-hold-row">
         <span className="dk-hold-main">
-          <b>{h.offer.name[lang] ?? h.offer.name.fr}</b>
+          <a href={href('grants', h.grant.id)} style={{ fontWeight: 600 }}>
+            {h.offer.name[lang] ?? h.offer.name.fr}
+          </a>
           <span className="pd-k">{say(t, lang, h.line)}</span>
         </span>
-        <a className="pd-k dk-nowrap" href={href('requests', h.grant.requestId)}>
-          {h.grant.requestId}
+        <a className="pd-k dk-nowrap" href={href('grants', h.grant.id)}>
+          {h.grant.id}
         </a>
         {h.actions.length ? (
           <button type="button" className="pd-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -583,8 +917,16 @@ function CommuteLinks({ e }: { e: PersonView['employee'] }) {
   const paths = pathsLink(e, site, day, arriveBy(e, site), lang);
   return (
     <span className="pd-k" style={{ display: 'flex', gap: 10 }}>
-      {pareto ? <a href={pareto} target="_blank" rel="noreferrer" data-testid="person-pareto">{t('d.request.openPareto')}</a> : null}
-      {paths ? <a href={paths} target="_blank" rel="noreferrer" data-testid="person-paths">{t('d.request.openPaths')}</a> : null}
+      {pareto ? (
+        <a href={pareto} target="_blank" rel="noreferrer" data-testid="person-pareto">
+          {t('d.request.openPareto')}
+        </a>
+      ) : null}
+      {paths ? (
+        <a href={paths} target="_blank" rel="noreferrer" data-testid="person-paths">
+          {t('d.request.openPaths')}
+        </a>
+      ) : null}
     </span>
   );
 }
