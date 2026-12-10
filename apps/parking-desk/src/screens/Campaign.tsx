@@ -363,7 +363,7 @@ function Messages({ draft, setDraft, v, readOnly }: { draft: RoundCampaign; setD
 }
 
 /** The e-mails the tool wrote (the demo sends nothing): newest first, one opens to its text. */
-export function Outbox({ roundId, employeeId, title }: { roundId?: string; employeeId?: string; title?: string }) {
+export function Outbox({ roundId, employeeId, title, hideNote }: { roundId?: string; employeeId?: string; title?: string; hideNote?: boolean }) {
   const { t, lang } = useI18n();
   const res = useRoute('GET /api/desk/outbox', {
     query: {
@@ -375,7 +375,7 @@ export function Outbox({ roundId, employeeId, title }: { roundId?: string; emplo
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <h2 style={{ margin: 0 }}>{title ?? t('d.outbox.title')}</h2>
-      <span className="pd-k">{t('d.outbox.demo')}</span>
+      {hideNote ? null : <span className="pd-k">{t('d.outbox.demo')}</span>}
       <Show res={res}>
         {(mails: OutboxEmail[]) =>
           mails.length ? (

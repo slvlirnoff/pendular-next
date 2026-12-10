@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useRouteIf } from './lib/data.js';
 import { href, LangSwitch, MockBanner, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { useAction } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
@@ -6,7 +7,7 @@ import { fmtDate, fmtDateTime } from './lib/format.js';
 import { Inbox } from './screens/Inbox.js';
 import { RequestDetail } from './screens/RequestDetail.js';
 import { Rounds } from './screens/Rounds.js';
-import { OutboxScreen } from './screens/Campaign.js';
+import { OutboxScreen } from './screens/Outbox.js';
 import { ParkingSetup } from './screens/ParkingSetup.js';
 import { Offers } from './screens/Offers.js';
 import { Employees } from './screens/Employees.js';
@@ -26,32 +27,8 @@ import { FleetCalendarScreen } from './screens/fleet/FleetCalendar.js';
 import { VehiclesScreen } from './screens/fleet/Vehicles.js';
 import { TripsClaims } from './screens/fleet/TripsClaims.js';
 import { areaOfPath, useAccess } from './lib/roles.js';
+import { ACTIVE_OF, flatMenu, groupOf, menuFor, type MenuGroup, type MenuItem } from './lib/menu.js';
 import { LogContactButton } from './components/LogContact.js';
-
-/** The left menu, A1 to A10 (spec order of the mockups). W4 owns this shell; W5 adds its routes in reports/. */
-const MENU: { path: string; key: string }[] = [
-  { path: 'inbox', key: 'd.nav.inbox' },
-  { path: 'rounds', key: 'd.nav.rounds' },
-  { path: 'occupancy', key: 'd.nav.occupancy' },
-  { path: 'insights', key: 'd.nav.insights' },
-  { path: 'modal-split', key: 'd.nav.modalSplit' },
-  { path: 'offers', key: 'd.nav.offers' },
-  { path: 'setup', key: 'd.nav.setup' },
-  { path: 'employees', key: 'd.nav.employees' },
-  { path: 'crews', key: 'd.nav.crews' },
-  { path: 'outbox', key: 'd.nav.outbox' },
-  { path: 'finance', key: 'd.nav.finance' },
-  { path: 'payroll', key: 'd.nav.payroll' },
-  { path: 'company', key: 'd.nav.company' },
-  { path: 'fleet', key: 'd.nav.fleet' },
-  { path: 'fleet-vehicles', key: 'd.nav.fleetVehicles' },
-  { path: 'travel', key: 'd.nav.tripsClaims' },
-  { path: 'fleet-report', key: 'd.nav.fleetReport' },
-  { path: 'travel-policy', key: 'd.nav.travelPolicy' },
-  { path: 'onboarding', key: 'd.nav.onboarding' },
-  { path: 'reception', key: 'd.nav.reception' },
-  { path: 'users', key: 'd.nav.users' },
-];
 
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   inbox: () => <Inbox />,
@@ -60,7 +37,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   outbox: () => <OutboxScreen />,
   setup: () => <ParkingSetup />,
   offers: ({ rest }) => <Offers id={rest[0]} />,
-  employees: () => <Employees />,
+  employees: ({ rest }) => <Employees tab={rest[0]} />,
   crews: () => <Crews />,
   company: () => <CompanyConfigScreen />,
   travel: () => <TripsClaims />,
@@ -71,11 +48,11 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   onboarding: ({ rest }) => <Onboarding step={rest[0]} />,
   reception: () => <Reception />,
   users: () => <DeskUsers />,
-  people: ({ rest }) => <Person id={rest[0] ?? ''} />,
+  people: ({ rest }) => <Person id={rest[0] ?? ''} at={rest[1]} />,
   ...REPORT_SCREENS,
 };
 
-/** Signed in as a desk user, or jump to the employee app as one of the employees. */
+/** Signed in as a desk user, or jump to the employee app as one of the employees (top bar). */
 function UserSwitch({ meUrl }: { meUrl: (as: string) => string }) {
   const { user, setUser } = useApi();
   const users = useRoute('GET /api/demo/users', {});
@@ -83,34 +60,33 @@ function UserSwitch({ meUrl }: { meUrl: (as: string) => string }) {
   return (
     <Show res={users}>
       {(u) => (
-        <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {t('c.signedInAs')}
-          <select
-            className="pd-select"
-            value={user}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (u.desk.some((d) => d.id === v)) setUser(v);
-              else location.href = meUrl(v);
-            }}
-          >
-            <optgroup label={t('c.desk')}>
-              {u.desk.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name} · {t(`d.role.${d.role}`)}
-                  {d.readOnly ? ` (${t('d.readOnlyShort')})` : ''}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label={t('d.openAsEmployee')}>
-              {u.employees.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name} · {x.department}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
+        <select
+          className="pd-select dk-top-control"
+          aria-label={t('c.signedInAs')}
+          title={t('c.signedInAs')}
+          value={user}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (u.desk.some((d) => d.id === v)) setUser(v);
+            else location.href = meUrl(v);
+          }}
+        >
+          <optgroup label={t('c.desk')}>
+            {u.desk.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name} · {t(`d.role.${d.role}`)}
+                {d.readOnly ? ` (${t('d.readOnlyShort')})` : ''}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label={t('d.openAsEmployee')}>
+            {u.employees.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name} · {x.department}
+              </option>
+            ))}
+          </optgroup>
+        </select>
       )}
     </Show>
   );
@@ -143,6 +119,7 @@ function Clock() {
     const r = await run('POST /api/demo/clock', { body: { now } });
     if (r) setRan(r.ran ?? []);
   };
+  const [open, setOpen] = useState(false);
   return (
     <Show res={clock}>
       {(c) => {
@@ -152,23 +129,28 @@ function Clock() {
         const next = new Date(`${day}T12:00:00Z`);
         next.setUTCDate(next.getUTCDate() + (next.getUTCDay() === 5 ? 3 : next.getUTCDay() === 6 ? 2 : 1));
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span className="pd-k">
-              {t('d.clock')}: <b style={{ color: 'var(--text)' }}>{fmtDateTime(c.now, lang)}</b>
-            </span>
-            <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-              <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => move(at(day, afterRound))} title={t('d.clockRoundAtTitle', { time: afterRound })}>
-                {t('d.clockRoundAt', { time: afterRound })}
-              </button>
-              <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => move(at(next.toISOString().slice(0, 10), '07:30'))}>
-                {t('d.clockNext', { day: fmtDate(next.toISOString().slice(0, 10), lang, 0) })}
-              </button>
-              <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => run('POST /api/demo/reset', {}).then(() => setRan(null))}>
-                {t('d.clockReset')}
-              </button>
-            </span>
-            {ran ? <span className="pd-k">{ran.length ? t('d.clockRan', { n: ran.length }) : t('d.clockNone')}</span> : null}
-            {error ? <span className="pd-error">{error}</span> : null}
+          <div className="dk-menu dk-clock">
+            <button type="button" className="pd-btn dk-top-control" aria-expanded={open} aria-haspopup="dialog" title={t('d.clock')} onClick={() => setOpen(!open)} data-testid="demo-clock">
+              🕓 {fmtDateTime(c.now, lang)} ▾
+            </button>
+            {open ? (
+              <div className="dk-menu-pop dk-menu-pop-right pd-card" role="dialog" aria-label={t('d.clock')} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+                <span className="pd-k">
+                  {t('d.clock')}: <b style={{ color: 'var(--text)' }}>{fmtDateTime(c.now, lang)}</b>
+                </span>
+                <button type="button" disabled={busy} onClick={() => move(at(day, afterRound))} title={t('d.clockRoundAtTitle', { time: afterRound })}>
+                  {t('d.clockRoundAt', { time: afterRound })}
+                </button>
+                <button type="button" disabled={busy} onClick={() => move(at(next.toISOString().slice(0, 10), '07:30'))}>
+                  {t('d.clockNext', { day: fmtDate(next.toISOString().slice(0, 10), lang, 0) })}
+                </button>
+                <button type="button" disabled={busy} onClick={() => run('POST /api/demo/reset', {}).then(() => setRan(null))}>
+                  {t('d.clockReset')}
+                </button>
+                {ran ? <span className="pd-k">{ran.length ? t('d.clockRan', { n: ran.length }) : t('d.clockNone')}</span> : null}
+                {error ? <span className="pd-error">{error}</span> : null}
+              </div>
+            ) : null}
           </div>
         );
       }}
@@ -177,7 +159,7 @@ function Clock() {
 }
 
 /** P8: a screen the signed-in role does not see (a link from elsewhere, or a role switch). */
-function NotForRole({ first }: { first?: { path: string; key: string } }) {
+function NotForRole({ first }: { first?: MenuItem }) {
   const { t } = useI18n();
   const me = useRoute('GET /api/me', {});
   const role = me.state === 'ok' && me.data.kind === 'desk' ? t(`d.role.${me.data.user.role}`) : '';
@@ -193,19 +175,89 @@ function NotForRole({ first }: { first?: { path: string; key: string } }) {
   );
 }
 
+/** Open counts on the menu (a folded group still says where work waits); only what the role may read. */
+function useBadges(see: string[]): { inbox: number; groups: Partial<Record<MenuGroup['id'], number>> } {
+  const inbox = useRouteIf(see.includes('inbox'), 'GET /api/desk/inbox', {});
+  const fleet = useRouteIf(see.includes('fleet'), 'GET /api/fleet/calendar', {});
+  const travel = useRouteIf(see.includes('travel'), 'GET /api/travel/inbox', {});
+  const queue = useRouteIf(see.includes('employees'), 'GET /api/geocode/queue', {});
+  const travelN = travel.state === 'ok' ? travel.data.tripsOutside.filter((r) => r.state === 'asksDesk').length + travel.data.claimsOff.length : 0;
+  const fleetN = fleet.state === 'ok' ? fleet.data.tiles.needsYou.count : 0;
+  return {
+    inbox: inbox.state === 'ok' ? (inbox.data.tiles?.needsYou.total ?? inbox.data.items.length) : 0,
+    groups: { travel: fleetN + travelN, people: queue.state === 'ok' ? queue.data.length : 0 },
+  };
+}
+
+const FOLD_KEY = 'pd.desk.menu.open';
+
+/** N1: Inbox pinned, then the groups; the group of the current screen opens by itself, the others keep their state per desk user. */
+function Menu({ menu, active, see }: { menu: ReturnType<typeof menuFor>; active: string; see: string[] }) {
+  const { t } = useI18n();
+  const { user } = useApi();
+  const badges = useBadges(see);
+  const current = groupOf(active);
+  const [open, setOpen] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`${FOLD_KEY}.${user}`) ?? '{}') as Record<string, boolean>;
+    } catch {
+      return {};
+    }
+  });
+  const toggle = (id: string, now: boolean) => {
+    const next = { ...open, [id]: !now };
+    setOpen(next);
+    try {
+      localStorage.setItem(`${FOLD_KEY}.${user}`, JSON.stringify(next));
+    } catch {
+      /* private mode: the fold is not kept */
+    }
+  };
+  const link = (m: MenuItem, n?: number) => (
+    <a key={m.path} href={href(m.path)} aria-current={m.path === active ? 'page' : undefined}>
+      <span>{t(m.key)}</span>
+      {n ? <span className="dk-nav-n">{n}</span> : null}
+    </a>
+  );
+  return (
+    <>
+      {menu.reception ? link(menu.reception) : null}
+      {menu.inbox ? link(menu.inbox, badges.inbox) : null}
+      {menu.groups.map((g) => {
+        // A group with one item for this role is a plain link (HR: Payroll alone under Reports, for instance).
+        if (g.items.length === 1) return link(g.items[0]!, badges.groups[g.id]);
+        const isOpen = g.id === current || (open[g.id] ?? false);
+        return (
+          <div key={g.id} className="dk-nav-group" data-group={g.id}>
+            <button type="button" className="dk-nav-head" aria-expanded={isOpen} onClick={() => toggle(g.id, isOpen)} disabled={g.id === current}>
+              <span className="dk-nav-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+              <span>{t(g.key)}</span>
+              {badges.groups[g.id] && !isOpen ? <span className="dk-nav-n">{badges.groups[g.id]}</span> : null}
+            </button>
+            {isOpen ? <div className="dk-nav-items">{g.items.map((m) => link(m, m.path === 'employees' ? badges.groups.people : m.path === 'travel' || m.path === 'fleet' ? undefined : undefined))}</div> : null}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 export function App() {
   const [hashFirst, ...rest] = useHashPath();
   const { t } = useI18n();
   const { mock } = useApi();
+  const me = useRoute('GET /api/me', {});
+  const role = me.state === 'ok' && me.data.kind === 'desk' ? me.data.user.role : null;
   // P8: the menu and the screens follow the role (ROLE_ACCESS); a screen the role does not see says so.
   const access = useAccess();
-  const menu = access ? MENU.filter((m) => access.see.includes(areaOfPath(m.path))) : [];
+  const menu = menuFor(access?.see ?? [], role);
+  const flat = flatMenu(menu);
   // No screen in the URL: the role's first screen (reception lands on Reception).
-  const first = hashFirst || (menu[0]?.path ?? 'inbox');
-  const path = SCREENS[first] ? first : (menu[0]?.path ?? 'inbox');
+  const first = hashFirst || (flat[0]?.path ?? 'inbox');
+  const path = SCREENS[first] ? first : (flat[0]?.path ?? 'inbox');
   // Nothing until the role is known, so no screen asks for what the role may not see.
-  const screen = !access ? () => null : access.see.includes(areaOfPath(path)) ? SCREENS[path]! : () => <NotForRole first={menu[0]} />;
-  const active = path === 'requests' ? 'inbox' : path === 'people' ? 'employees' : path;
+  const screen = !access ? () => null : access.see.includes(areaOfPath(path)) ? SCREENS[path]! : () => <NotForRole first={flat[0]} />;
+  const active = ACTIVE_OF[path] ?? path;
   const meBase = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
   const meUrl = (as?: string) => {
     const q = new URLSearchParams();
@@ -217,24 +269,17 @@ export function App() {
   return (
     <div className="desk">
       <nav className="desk-nav" aria-label={t('d.app')}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 12px 4px' }}>
+        <div style={{ padding: '0 12px 2px' }}>
           <Wordmark />
-          <LangSwitch />
         </div>
-        <div className="pd-k" style={{ padding: '0 12px 18px' }}>
+        <div className="pd-k" style={{ padding: '0 12px 14px' }}>
           {t('d.app')}
           <CompanyName />
         </div>
-        {menu.map((m) => (
-          <a key={m.path} href={href(m.path)} aria-current={m.path === active ? 'page' : undefined}>
-            {t(m.key)}
-          </a>
-        ))}
+        {access ? <Menu menu={menu} active={active} see={access.see} /> : null}
         <div className="foot">
-          <UserSwitch meUrl={meUrl} />
-          <Clock />
           <span className="pd-k">
-            {t('d.switchTo')} <a href={meUrl()}>{t('d.employeeView')}</a>
+            {t('d.switchTo')} <a href={meUrl()} style={{ display: 'inline', padding: 0 }}>{t('d.employeeView')}</a>
           </span>
           <span className="pd-k" style={{ fontSize: 10 }}>
             {t('c.credit')}
@@ -245,12 +290,15 @@ export function App() {
       </nav>
       <HiddenFields>
         <main className="desk-main">
-          {access?.see.includes('people') ? (
-            <div className="dk-topbar">
-              <SearchBox />
-              <LogContactButton />
-            </div>
-          ) : null}
+          <div className="dk-topbar">
+            {access?.see.includes('people') ? <SearchBox screens={flat} /> : <span style={{ flex: 1 }} />}
+            {access?.see.includes('people') ? <LogContactButton /> : null}
+            <span className="dk-topbar-right">
+              <Clock />
+              <UserSwitch meUrl={meUrl} />
+              <LangSwitch />
+            </span>
+          </div>
           <MockBanner />
           <ReadOnlyBanner />
           {screen({ rest })}

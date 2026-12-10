@@ -21,6 +21,8 @@ const DIALOG_TURN: Partial<Record<string, Turn>> = { logContact: 'note', newRequ
 import { GrantActions } from '../components/GrantActions.js';
 import { focusPersonThread, PersonThread } from '../components/PersonThread.js';
 import { ChangeAddress } from '../components/ChangeAddress.js';
+import { DirectGrant, GRANTABLE } from '../components/DirectGrant.js';
+import { LeavePanel } from './Employees.js';
 
 /** P9: actions handled on the page itself (the thread, the address dialog). */
 const ON_PAGE = new Set(['message', 'changeAddress']);
@@ -36,8 +38,13 @@ const FILTERS: { id: string; kinds?: string }[] = [
   { id: 'payment', kinds: 'payment' },
 ];
 
-export function Person({ id }: { id: string }) {
+/** `at`: "thread" opens the page at the desk thread (inbox "Messages to the desk" rows, U3). */
+export function Person({ id, at }: { id: string; at?: string }) {
   const view = useRoute('GET /api/desk/people/:id', { params: { id } });
+  const loaded = view.state === 'ok';
+  useEffect(() => {
+    if (loaded && at === 'thread') setTimeout(focusPersonThread, 50);
+  }, [loaded, at, id]);
   return <Show res={view}>{(v) => <PersonPage v={v} />}</Show>;
 }
 
@@ -53,21 +60,43 @@ function PersonPage({ v }: { v: PersonView }) {
   const deskNames = useDeskNames();
   const who = (by: string) => (by === 'system' ? t('d.request.system') : by === e.id ? `${e.firstName} ${e.lastName}` : (deskNames[by] ?? by));
   const work = e.workPattern.shiftId ? `${e.workPattern.shiftId} ${e.workPattern.start}–${e.workPattern.end}` : `${e.workPattern.start}–${e.workPattern.end}`;
+  // U11: start, leaving and reduced mobility in the header.
+  const chips = [
+    e.employment?.from ? { k: 'start', text: t('d.b3.person.starts', { date: fmtDate(e.employment.from, lang) }) } : null,
+    e.employment?.to ? { k: 'leaves', text: t('d.b3.person.leaves', { date: fmtDate(e.employment.to, lang) }), warn: true } : null,
+    e.declared.reducedMobility ? { k: 'rm', text: t('d.b3.person.rm') } : null,
+  ].filter(Boolean) as { k: string; text: string; warn?: boolean }[];
   return (
     <>
-      <ScreenHead id="A13" title={`${e.firstName} ${e.lastName}`} sub={[e.id, e.department, v.site.name, `${e.contractPct}%`, work, e.language.toUpperCase(), e.email, e.internalPhone].filter(Boolean).join(' · ')} />
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: -8 }}>
-        <a className="pd-btn dk-small" href={href('employees')}>
-          ← {t('d.nav.employees')}
-        </a>
-        <DoFor v={v} />
-        <button type="button" className="pd-btn dk-small" aria-expanded={app} onClick={() => setApp(!app)}>
-          {app ? t('d.person.hideApp') : t('d.person.seeApp')}
-        </button>
-        {v.unread ? <UnreadBadge n={v.unread} label={t('d.person.unread', { n: v.unread })} /> : null}
-        {v.unread ? <span className="pd-k">{t('d.person.unread', { n: v.unread })}</span> : null}
-        {v.lastContact ? <span className="pd-k">{t('d.person.lastContact', { when: fmtDateTime(v.lastContact.at, lang), by: who(v.lastContact.by) })}</span> : null}
-      </div>
+      <ScreenHead
+        id="A13"
+        title={`${e.firstName} ${e.lastName}`}
+        sub={[e.id, e.department, v.site.name, `${e.contractPct}%`, work, e.language.toUpperCase(), e.email, e.internalPhone].filter(Boolean).join(' · ')}
+        actions={
+          <>
+            <GrantMenu v={v} />
+            <DoFor v={v} />
+            <button type="button" className="pd-btn" aria-expanded={app} onClick={() => setApp(!app)}>
+              {app ? t('d.person.hideApp') : t('d.person.seeApp')}
+            </button>
+          </>
+        }
+      />
+      {chips.length || v.unread || v.lastContact ? (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: -10 }} data-testid="person-chips">
+          {chips.map((c) => (
+            <span key={c.k} className="pd-pill" style={c.warn ? { background: 'var(--signal-tint)', color: 'var(--signal)' } : undefined}>
+              {c.text}
+            </span>
+          ))}
+          {v.unread ? (
+            <a href={href('people', e.id, 'thread')} onClick={() => focusPersonThread()}>
+              <UnreadBadge n={v.unread} label={t('d.person.unread', { n: v.unread })} /> {t('d.person.unread', { n: v.unread })}
+            </a>
+          ) : null}
+          {v.lastContact ? <span className="pd-k">{t('d.person.lastContact', { when: fmtDateTime(v.lastContact.at, lang), by: who(v.lastContact.by) })}</span> : null}
+        </div>
+      ) : null}
 
       <section className="pd-card">
         <h2 style={{ marginBottom: 8, fontSize: 13 }} className="pd-k">
@@ -82,17 +111,18 @@ function PersonPage({ v }: { v: PersonView }) {
         <div style={{ flex: '2 1 480px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
           <section className="pd-card" id="person-holds">
             <h2 style={{ marginBottom: 8 }}>{t('d.person.holds')}</h2>
-            {v.holds.length === 0 && !v.quota ? <p className="pd-k">{t('d.person.holdsNone')}</p> : null}
+            {v.holds.length === 0 && !v.quota && !v.coming?.length ? <p className="pd-k">{t('d.person.holdsNone')}</p> : null}
             <ul className="dk-person-list">
-              {v.holds.map((h) => (
+              {[...v.holds, ...(v.coming ?? [])].map((h) => (
                 <li key={h.grant.id}>
                   <span>
-                    <b>{h.offer.name[lang] ?? h.offer.name.fr}</b>
+                    <b>{h.offer.name[lang] ?? h.offer.name.fr}</b>{' '}
+                    {v.coming?.includes(h) ? <span className="pd-pill" data-testid="coming-grant">{t('d.b3.person.coming', { date: fmtDate(h.grant.from, lang) })}</span> : null}
                     <span className="pd-k" style={{ display: 'block' }}>
                       {say(t, lang, h.line)}
                     </span>
                   </span>
-                  <a className="pd-k" href={href('requests', h.grant.requestId)}>
+                  <a className="pd-k dk-nowrap" href={href('requests', h.grant.requestId)}>
                     {h.grant.requestId}
                   </a>
                   {h.actions.length ? (
@@ -106,7 +136,10 @@ function PersonPage({ v }: { v: PersonView }) {
               {/* A permit holder who books no extra days does not need the quota line. */}
               {v.quota && v.quota.perMonth !== null && (v.quota.used > 0 || !v.holds.some((h) => h.grant.kind === 'permit' || h.grant.kind === 'carpoolPermit')) ? (
                 <li>
-                  <span>{t('d.person.quota', { used: v.quota.used, max: v.quota.perMonth })}</span>
+                  <span>
+                    {t('d.person.quota', { used: v.quota.used, max: v.quota.perMonth })}
+                    {v.quota.charged !== undefined && v.quota.waiting ? <span className="pd-k"> · {t('d.b3.person.quotaSplit', { charged: v.quota.charged, waiting: v.quota.waiting })}</span> : null}
+                  </span>
                 </li>
               ) : null}
             </ul>
@@ -123,7 +156,7 @@ function PersonPage({ v }: { v: PersonView }) {
                       {w.request.kind === 'suspension' ? `${t('d.p9.leaveTitle')} · ` : ''}
                       {w.offer.name[lang] ?? w.offer.name.fr}
                     </b>{' '}
-                    <a className="pd-k" href={href('requests', w.request.id)}>
+                    <a className="pd-k dk-nowrap" href={href('requests', w.request.id)}>
                       {w.request.id}
                     </a>
                     <span className="pd-k" style={{ display: 'block' }}>
@@ -132,7 +165,6 @@ function PersonPage({ v }: { v: PersonView }) {
                   </span>
                   <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     {w.place ? <span className="pd-pill">{t('d.person.place', { place: w.place })}</span> : null}
-                    {w.dueOn ? <span className="pd-pill" style={{ background: 'var(--signal-tint)', color: 'var(--signal)' }}>{t('d.person.due', { day: fmtDate(w.dueOn, lang) })}</span> : null}
                     {w.waitingOn ? <span className="pd-pill">{t(w.waitingOn === 'desk' ? 'd.person.onDesk' : 'd.person.onEmployee')}</span> : null}
                   </span>
                 </li>
@@ -219,6 +251,62 @@ function YearStatement({ id, name, year }: { id: string; name: string; year: num
   );
 }
 
+/** B3: "Grant ▾": the direct desk actions (a parking permit, a PT subsidy, …) without a call or a request first. */
+function GrantMenu({ v }: { v: PersonView }) {
+  const { t, l } = useI18n();
+  const readOnly = useReadOnly();
+  const offers = useRoute('GET /api/offers', {});
+  const [open, setOpen] = useState(false);
+  const [offerId, setOfferId] = useState<string | null>(null);
+  if (!v.actions.includes('grant') || offers.state !== 'ok') return null;
+  const list = offers.data.offers.filter((o) => GRANTABLE(o) && o.siteIds.includes(v.employee.siteId));
+  return (
+    <div className="dk-menu">
+      {offerId ? <DirectGrant employee={v.employee} offerId={offerId} onClose={() => setOfferId(null)} /> : null}
+      <button type="button" className="pd-btn pri" aria-expanded={open} aria-haspopup="menu" disabled={readOnly} onClick={() => setOpen(!open)} data-testid="grant-menu">
+        {t('d.b3.grant.menu')} ▾
+      </button>
+      {open ? (
+        <div className="dk-menu-pop pd-card" role="menu" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+          {list.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                setOfferId(o.id);
+              }}
+            >
+              {l(o.name)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** U3: the last working day from the person page (the Employees table no longer opens a panel). */
+function LeaveDialog({ v, onClose }: { v: PersonView; onClose(): void }) {
+  const { t } = useI18n();
+  return (
+    <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-label={t('d.leave.title')} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 18 }}>
+            {v.employee.firstName} {v.employee.lastName}
+          </h2>
+          <button type="button" className="pd-btn dk-link" onClick={onClose} aria-label={t('d.p2.close')}>
+            ✕
+          </button>
+        </div>
+        <LeavePanel id={v.employee.id} {...(v.employee.employment?.to ? { current: v.employee.employment.to } : {})} />
+      </div>
+    </div>
+  );
+}
+
 /** "Do for Camille ▾": the actions that apply now; those a later task makes work are shown switched off. */
 function DoFor({ v }: { v: PersonView }) {
   const { t } = useI18n();
@@ -226,28 +314,36 @@ function DoFor({ v }: { v: PersonView }) {
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<Turn | null>(null);
   const [address, setAddress] = useState(false);
+  const [grant, setGrant] = useState(false);
+  const [leave, setLeave] = useState(false);
   if (!v.actions.length) return null;
+  // U3: the last working day is set from here too (it was only on the Employees table).
+  const actions = [...v.actions, 'lastDay' as const];
   return (
     <div className="dk-menu">
+      {grant ? <DirectGrant employee={v.employee} onClose={() => setGrant(false)} /> : null}
+      {leave ? <LeaveDialog v={v} onClose={() => setLeave(false)} /> : null}
       {dialog ? <LogContact employeeId={v.employee.id} turn={dialog} onClose={() => setDialog(null)} /> : null}
       {address ? <ChangeAddress employeeId={v.employee.id} name={`${v.employee.firstName} ${v.employee.lastName}`} home={v.employee.home} onClose={() => setAddress(false)} /> : null}
-      <button type="button" className="pd-btn pd-btn-primary dk-small" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
+      <button type="button" className="pd-btn" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
         {t('d.person.doFor', { name: v.employee.firstName })} ▾
       </button>
       {open ? (
         <div className="dk-menu-pop pd-card" role="menu" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
-          {v.actions.map((a) => {
-            const task = ACTION_TASK[a];
+          {actions.map((a) => {
+            const task = a === 'lastDay' ? undefined : ACTION_TASK[a];
             return (
               <button
                 key={a}
                 type="button"
                 role="menuitem"
-                disabled={readOnly || !!task || (!DIALOG_TURN[a] && !ON_HOLDING.has(a) && !ON_PAGE.has(a))}
+                disabled={readOnly || !!task || (!DIALOG_TURN[a] && !ON_HOLDING.has(a) && !ON_PAGE.has(a) && a !== 'grant' && a !== 'lastDay')}
                 title={task ? t('d.person.comesWith', { task }) : undefined}
                 onClick={() => {
                   setOpen(false);
                   if (a === 'message') return focusPersonThread();
+                  if (a === 'grant') return setGrant(true);
+                  if (a === 'lastDay') return setLeave(true);
                   if (a === 'changeAddress') return setAddress(true);
                   if (ON_HOLDING.has(a)) {
                     // P3: vehicle, suspend and end are on each holding: open the first one there.
@@ -261,7 +357,7 @@ function DoFor({ v }: { v: PersonView }) {
                   setDialog(turn);
                 }}
               >
-                {t(`d.person.act.${a}`)}
+                {a === 'lastDay' ? t('d.leave.title') : t(`d.person.act.${a}`)}
                 {task ? <span className="pd-k"> · {t('d.person.comesWith', { task })}</span> : null}
               </button>
             );
@@ -297,7 +393,7 @@ function History({ id, who }: { id: string; who: (by: string) => string }) {
     const h = await client.call('GET /api/desk/people/:id/history', { params: { id }, query: { ...(kinds ? { kind: kinds } : {}), before: last.next } });
     setPages([...(pages ?? []), h]);
   };
-  const items = pages?.flatMap((p) => p.items) ?? [];
+  const items = collapse(pages?.flatMap((p) => p.items) ?? []);
   return (
     <section className="pd-card">
       <h2 style={{ marginBottom: 8 }}>{t('d.person.history')}</h2>
@@ -325,7 +421,31 @@ function History({ id, who }: { id: string; who: (by: string) => string }) {
   );
 }
 
-function HistoryLine({ h, who }: { h: PersonHistoryItem; who: (by: string) => string }) {
+/**
+ * B3: one line per real event. A decision made at the same moment as its request's creation, the
+ * rule note, the notification sent and the grant line are one event ("Granted · Yearly parking
+ * permit R-W0001 · Renens surface lot, 10.12.2026 to 31.12.2026 · Claire Dubois"): the decision line
+ * keeps the grant's details, the rest goes.
+ */
+export function collapse(items: PersonHistoryItem[]): (PersonHistoryItem & { detail?: PersonHistoryItem['text'] })[] {
+  const decisions = items.filter((h) => h.kind === 'decision');
+  if (!decisions.length) return items;
+  const at = (h: PersonHistoryItem) => h.at.slice(0, 16);
+  const out: (PersonHistoryItem & { detail?: PersonHistoryItem['text'] })[] = [];
+  for (const h of items) {
+    const d = decisions.find((x) => at(x) === at(h) && x !== h && (!h.requestId || !x.requestId || x.requestId === h.requestId));
+    if (d && (h.kind === 'notification' || h.kind === 'grant' || (h.kind === 'request' && h.requestId === d.requestId))) continue;
+    if (h.kind === 'decision') {
+      const g = items.find((x) => x.kind === 'grant' && at(x) === at(h));
+      out.push(g ? { ...h, detail: g.text } : h);
+      continue;
+    }
+    out.push(h);
+  }
+  return out;
+}
+
+function HistoryLine({ h, who }: { h: PersonHistoryItem & { detail?: PersonHistoryItem['text'] }; who: (by: string) => string }) {
   const { t, lang } = useI18n();
   const l = (x: { fr: string; en?: string; de?: string; it?: string } | undefined) => (x ? ((x as Record<string, string | undefined>)[lang] ?? x.fr) : '');
   const when = h.kind === 'payment' && h.month ? '' : fmtDateTime(h.at, lang);
@@ -334,9 +454,10 @@ function HistoryLine({ h, who }: { h: PersonHistoryItem; who: (by: string) => st
     return (
       <li>
         <span className="pd-k">{when}</span> {h.event.action ? t(`d.act.${h.event.action}`) : t(`d.event.${h.event.kind}`)}
-        {h.event.status ? ` (${t(`d.status.${h.event.status}`)})` : ''} · {h.offer ? l(h.offer.name) : ''}{' '}
+        {h.event.status && !h.event.action ? ` (${t(`d.status.${h.event.status}`)})` : ''} · {h.offer ? l(h.offer.name) : ''}{' '}
         {h.requestId ? <a href={href('requests', h.requestId)}>{h.requestId}</a> : null} · {who(h.by ?? 'system')}
         {extra ? <div className="pd-k">{extra}</div> : null}
+        {h.detail ? <div className="pd-k">{say(t, lang, h.detail)}</div> : null}
       </li>
     );
   }

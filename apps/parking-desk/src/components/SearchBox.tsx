@@ -7,10 +7,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SearchResult } from '@pareto/parking/contract';
 import { href, spaceLabel, useApi, useI18n } from '@pareto/parking-ui';
 import { say } from '../lib/person.js';
+import { matchScreens, type MenuItem } from '../lib/menu.js';
 
 type Row = { key: string; to: string; title: string; sub: string; tag?: string };
 
-export function SearchBox() {
+/** `screens`: the menu the role sees; Ctrl K also opens a screen by its name (N1). */
+export function SearchBox({ screens = [] }: { screens?: MenuItem[] }) {
   const { client, user } = useApi();
   const { t, lang } = useI18n();
   const [q, setQ] = useState('');
@@ -78,7 +80,9 @@ export function SearchBox() {
   }, [q, client, user]);
 
   const groups = useMemo(() => {
-    if (!res) return [] as { title: string; rows: Row[] }[];
+    const screenRows: Row[] = matchScreens(screens, q, t).map((m) => ({ key: `n-${m.path}`, to: href(m.path), title: t(m.key), sub: '' }));
+    const screenGroup = screenRows.length ? [{ title: t('d.b3.search.screens'), rows: screenRows }] : [];
+    if (!res) return screenGroup;
     const people: Row[] = res.people.map((p) => ({
       key: `p-${p.employeeId}`,
       to: href('people', p.employeeId),
@@ -105,8 +109,8 @@ export function SearchBox() {
     ];
     // "105" or "-2/105" is most likely a space: spaces first.
     if (/^-?\d{1,4}$|\//.test(res.q.trim())) all.unshift(all.pop()!);
-    return all.filter((g) => g.rows.length);
-  }, [res, t, lang]);
+    return [...all.filter((g) => g.rows.length), ...screenGroup];
+  }, [res, t, lang, q, screens]);
   const flat = groups.flatMap((g) => g.rows);
 
   const go = (r: Row | undefined) => {
@@ -149,11 +153,11 @@ export function SearchBox() {
           }
         }}
       />
-      {open && q.trim().length >= 2 && res ? (
+      {open && q.trim().length >= 2 && (res || flat.length) ? (
         <div className="dk-search-pop pd-card" id="dk-search-results" role="listbox">
           {flat.length === 0 ? (
             <div className="pd-k" style={{ padding: 8 }}>
-              <div style={{ fontWeight: 600, color: 'var(--text)' }}>{t('d.search.none', { q: res.q })}</div>
+              <div style={{ fontWeight: 600, color: 'var(--text)' }}>{t('d.search.none', { q: q.trim() })}</div>
               {t('d.search.hint')}
             </div>
           ) : (
@@ -167,7 +171,7 @@ export function SearchBox() {
                       <span style={{ fontWeight: 600 }}>{r.title}</span>
                       {r.tag ? <span className="pd-pill" style={{ marginLeft: 6 }}>{r.tag}</span> : null}
                       <span className="pd-k" style={{ display: 'block' }}>
-                        {r.sub}
+                          {r.sub}
                       </span>
                     </a>
                   );
