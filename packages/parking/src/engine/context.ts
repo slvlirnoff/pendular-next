@@ -2,6 +2,7 @@
  * What the engine's functions take and give: the subject a rule reads, and the context and
  * result of a process. Pure data; the caller (the parking API, mock mode, tests) builds them.
  */
+import type { DailyTimes } from '../policies.js';
 import type { CommuteRecord } from '../fixtures.js';
 import type {
   Booking,
@@ -82,6 +83,11 @@ export interface ProcessContext {
   /** F7: travel claims; approved ones are refunded with the salary of their payroll month (`travelRefund`). */
   claims?: ExpenseClaim[];
   subject(employeeId: EmployeeId): RuleSubject;
+  /**
+   * Company configuration review (10 Dec): a car park's daily round time and leftover deadline, from
+   * its site's daily policy (`dailyPolicyOf`). Absent = the company values for every car park.
+   */
+  dailyTimes?(carParkId: string | undefined): DailyTimes;
 }
 
 export interface ProcessResult {

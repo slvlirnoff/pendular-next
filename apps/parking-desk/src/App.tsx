@@ -117,8 +117,10 @@ function CompanyName() {
 function Clock() {
   const clock = useRoute('GET /api/demo/clock', {});
   const company = useRoute('GET /api/company', {});
-  // Five minutes after the company's daily round (C1: CompanyConfig.dailyRoundAt).
-  const roundAt = company.state === 'ok' ? companyConfigOf(company.data.company).dailyRoundAt : '15:00';
+  // Five minutes after the daily round (10 Dec: the daily policy's time, else the company value).
+  const policies = useRoute('GET /api/round-policies', {});
+  const dailyAt = policies.state === 'ok' ? policies.data.find((p) => p.kind === 'daily')?.runsAt : undefined;
+  const roundAt = dailyAt ?? (company.state === 'ok' ? companyConfigOf(company.data.company).dailyRoundAt : '15:00');
   const afterRound = `${roundAt.slice(0, 3)}${String(Math.min(59, Number(roundAt.slice(3, 5)) + 5)).padStart(2, '0')}`;
   const { t, lang } = useI18n();
   const { run, busy, error } = useAction();

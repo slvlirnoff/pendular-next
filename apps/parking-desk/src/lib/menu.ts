@@ -73,10 +73,10 @@ export const GROUPS: MenuGroup[] = [
     id: 'settings',
     key: 'd.b3.group.settings',
     items: [
-      { path: 'onboarding', key: 'd.nav.onboarding', also: 'company setup configuration onboarding' },
+      { path: 'onboarding', key: 'd.nav.onboarding', also: 'company setup configuration onboarding calendar slots holidays configuration entreprise' },
       // Cyprien 10 Dec: offers and car parks are set up once and rarely touched, so they sit with the other settings.
       { path: 'offers', key: 'd.nav.offers', also: 'permit subsidy abonnement subvention' },
-      { path: 'setup', key: 'd.nav.setup', also: 'car parks closures parkings fermetures' },
+      { path: 'setup', key: 'd.nav.setup', also: 'sites car parks closures parkings fermetures standorte' },
       { path: 'users', key: 'd.nav.users', also: 'roles users utilisateurs' },
     ],
   },

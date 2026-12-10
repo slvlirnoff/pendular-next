@@ -11,7 +11,7 @@ import { buildSeed } from '../src/seed.js';
 
 const fx = loadFixtures();
 const DESK = 'desk-mobility';
-const MAIN = ['yearly-permit-lhq', 'carpool', 'pt-subsidy', 'mobility-budget'];
+const MAIN = ['yearly-permit-lhq', 'carpool', 'pt-subsidy'];
 const LIVE: ParkingRequest['status'][] = ['submitted', 'needsCheck', 'waitlisted'];
 const weekend = (d: string) => [0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay());
 const end = (g: Grant) => (g.endedOn ? g.endedOn : g.to);
@@ -100,15 +100,15 @@ describe('A7-03, A8-04, A9-01: exclusivity and once-every-n-years in the seed', 
     expect(leo.map((g) => [g.crewRole, g.priceChf ?? null])).toEqual([['passenger', null]]);
   });
 
-  it('ends a passenger’s own mobility budget only where the company puts passengers in its group', async () => {
+  it('ends a passenger’s own PT subsidy only where the company puts passengers in its group', async () => {
     const call = client();
-    const budget = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0006', { offerId: 'mobility-budget', period: { from: '2027-01-01', to: '2027-12-31' } });
-    expect(budget.body.status).toBe('granted');
+    const pt = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0006', { offerId: 'pt-subsidy', period: { from: '2027-01-01', to: '2027-12-31' } });
+    expect(pt.body.status).toBe('granted');
     const sofia = C.requests.find((r) => r.employeeId === 'E-0005' && r.offerId === 'carpool')!;
     await call('POST', `/api/me/requests/${sofia.id}/confirm-carpool`, 'E-0006');
     const leo = (await call<Grant[]>('GET', '/api/me/grants', 'E-0006')).body;
-    // The demo company does not name the carpoolPassenger role: Léo keeps his budget (Cyprien, Q5).
-    expect(leo.find((g) => g.offerId === 'mobility-budget')!.endedOn).toBeUndefined();
+    // The demo company does not name the carpoolPassenger role: Léo keeps his PT subsidy (Cyprien, Q5).
+    expect(leo.find((g) => g.requestId === pt.body.id)!.endedOn).toBeUndefined();
     expect(leo.find((g) => g.requestId === sofia.id)!.crewRole).toBe('passenger');
   });
 });
@@ -122,8 +122,8 @@ describe('A1-01: the offer card and the submit read the same rules', () => {
     const offers = await call<{ offer: { id: string }; status: string }[]>('GET', '/api/me/offers', 'E-0009');
     expect(offers.body.find((o) => o.offer.id === 'yearly-permit-lhq')!.status).toBe('requested');
     // A colleague asks by mistake for another car park: same rules, same outcome as the card.
-    const card = (await call<{ offer: { id: string }; status: string }[]>('GET', '/api/me/offers', 'E-0009')).body.find((o) => o.offer.id === 'monthly-permit')!;
-    const sent = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0009', { offerId: 'monthly-permit', carParkId: 'lhq-garage', plate: 'VD 500 511', declared: {} });
+    const card = (await call<{ offer: { id: string }; status: string }[]>('GET', '/api/me/offers', 'E-0009')).body.find((o) => o.offer.id === 'temporary-medical')!;
+    const sent = await call<ParkingRequest>('POST', '/api/me/requests', 'E-0009', { offerId: 'temporary-medical', carParkId: 'lhq-garage', plate: 'VD 500 511', declared: {} });
     expect(card.status === 'notEligible').toBe(sent.body.status === 'refused');
     // Cancel her 2027 request and ask again with the box unticked: still eligible (not refused).
     await call('POST', `/api/me/requests/${sara.id}/cancel`, 'E-0009');

@@ -57,12 +57,19 @@ describe('C1: one company configuration', () => {
     expect(mock.releaseCredit).toEqual(api.releaseCredit);
   });
 
-  it('the daily round runs at the configured time', async () => {
-    const { svc } = await both(withConfig((c) => ({ ...c, dailyRoundAt: '14:00' })));
+  it('the daily round runs at its policy\'s time, else the company value', async () => {
+    // 10 Dec: the daily policy holds the time; a policy without one runs at the company value.
+    const noTime = withConfig((c) => ({ ...c, dailyRoundAt: '14:00' }));
+    const f: Fixtures = { ...noTime, company: { ...noTime.company, roundPolicies: noTime.company.roundPolicies.map(({ runsAt: _t, ...p }) => p) } };
+    const { svc } = await both(f);
     // A new daily round (the seeded one for tomorrow keeps the time it was made with).
     const round = svc.dailyRound('2026-12-15', svc.carParkFor('lausanne-hq'));
     expect(round.runsAt).toBe('2026-12-14T14:00:00+01:00');
     expect(svc.db.all('offers').find((o) => o.type === 'occasional')!.calendar.runsAt).toBe('14:00');
+    const timed: Fixtures = { ...fx, company: { ...fx.company, roundPolicies: fx.company.roundPolicies.map((p) => (p.kind === 'daily' ? { ...p, runsAt: '13:30' } : p)) } };
+    const s2 = (await both(timed)).svc;
+    expect(s2.dailyRound('2026-12-15', s2.carParkFor('lausanne-hq')).runsAt).toBe('2026-12-14T13:30:00+01:00');
+    expect(s2.db.all('offers').find((o) => o.type === 'occasional')!.calendar.runsAt).toBe('13:30');
   });
 });
 

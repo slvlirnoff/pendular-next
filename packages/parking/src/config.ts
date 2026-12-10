@@ -6,7 +6,7 @@
  * Pure TS, no I/O.
  */
 import { slotListProblems } from './engine/slots.js';
-import type { AppealOutcome, CarParkId, Site, Company, CompanyConfig, CompanyModule, CompanyModules, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RuleField, SiteAccess, SlotType, SpacePool, TravelPolicy } from './types.js';
+import type { AppealOutcome, CarParkId, Condition, Site, Company, CompanyConfig, CompanyModule, CompanyModules, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RoundPolicy, RuleField, SiteAccess, SlotType, SpacePool, TravelPolicy } from './types.js';
 
 /** Slots when a company names none: full day, morning, afternoon. */
 export const DEFAULT_SLOT_TYPES: SlotType[] = [
@@ -41,7 +41,7 @@ export function shiftSlotsOf(sites: Pick<Site, 'shifts'>[], carParkIdsOf: (shift
 
 /** Tool defaults: what a company gets when onboarding leaves a value out. */
 export const TOOL_DEFAULTS = {
-  carpool: { crewMin: 2, graceDays: 30, passengerOccasionalDays: 6, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15, discountPct: 50 },
+  carpool: { crewMin: 2, graceDays: 30, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15, discountPct: 50 },
   tieBreak: 'lottery',
   deskReviewWorkingDays: 5,
   workdays: ['mon', 'tue', 'wed', 'thu', 'fri'],
@@ -51,12 +51,11 @@ export const TOOL_DEFAULTS = {
   badPt: { minDeparturesInWindow: 2, noUsablePtRatio: 5 },
   privacyThreshold: 5,
   shuttle: { minPeople: 15, windowMin: 30, vehicleHourChf: 95 },
-  geocoders: ['swisstopo', 'motis'],
   dailyRoundAt: '15:00',
   leftoversUntil: '09:00',
   acceptWithinDays: 7,
   visitor: { billing: 'hostCostCentre' },
-  reducedMobility: { source: 'declaredProof', dedicatedSpaces: true },
+  reducedMobility: { source: 'declaredProof' },
   timezone: 'Europe/Zurich',
   release: { partial: true, splitOnRebook: true },
   /** Prism's own defaults, except the time to park: a company car park, not a search for a space (3 min, as the commutes). */
@@ -114,7 +113,6 @@ function withDefaults(c: CompanyConfig): CompanyConfig {
     badPt: { ...TOOL_DEFAULTS.badPt, ...c.badPt },
     holidayCalendar: { ...c.holidayCalendar },
     shuttle: c.shuttle ?? { ...TOOL_DEFAULTS.shuttle },
-    geocoders: c.geocoders ?? [...TOOL_DEFAULTS.geocoders],
     slotTypes: c.slotTypes?.length ? c.slotTypes.map((x) => ({ ...x, weight: typeof x.weight === 'number' && x.weight > 0 ? x.weight : 1 })) : DEFAULT_SLOT_TYPES,
     release: { ...TOOL_DEFAULTS.release, ...c.release },
     shiftSlotsOpenToAll: c.shiftSlotsOpenToAll ?? false,
@@ -135,8 +133,6 @@ export function defaultConfig(timezone: string = TOOL_DEFAULTS.timezone): Compan
     releaseCredit: { chf: 0, onlyWhenRebooked: false },
     carpool: { ...t.carpool },
     tieBreak: t.tieBreak,
-    renewalTier: { on: false, rankedBy: 'seniorityYears' },
-    departmentFloorPct: null,
     dailyRoundAt: t.dailyRoundAt,
     leftoversUntil: t.leftoversUntil,
     acceptWithinDays: t.acceptWithinDays,
@@ -145,16 +141,13 @@ export function defaultConfig(timezone: string = TOOL_DEFAULTS.timezone): Compan
     workdays: [...t.workdays],
     timezone: timezone || t.timezone,
     workingWeeksPerYear: t.workingWeeksPerYear,
-    spaceValuePerYearChf: 0,
     surveyRequired: false,
     shiftArrivalBufferMin: t.shiftArrivalBufferMin,
     trustedDeclarations: [...t.trustedDeclarations],
     badPt: { ...t.badPt },
-    occasionalDaysForSubsidyHolders: 0,
     quotaGroups: [],
     privacyThreshold: t.privacyThreshold,
     shuttle: { ...t.shuttle },
-    geocoders: [...t.geocoders],
     siteAccess: { ...t.siteAccess },
   };
 }
@@ -248,6 +241,16 @@ export function quotaRuleOf(offer: Pick<Offer, 'id' | 'quota'>, config?: Pick<Co
   return { perMonth, perYear, overQuota: q?.overQuota === 'strict' ? 'strict' : 'deskApproval', countKey: groupId ?? offer.id, source: perMonth === null && perYear === null ? 'none' : 'offer' };
 }
 
+/**
+ * A person's monthly quota on an offer (Cyprien 10 Dec): the first `quota.byCondition` rule they
+ * match, else the offer's or its group's `perMonth`. `matches` evaluates a condition for the person
+ * (the engine's `passes` with their subject; the mock's rough evaluator).
+ */
+export function personQuotaOf(offer: Pick<Offer, 'id' | 'quota'>, config: Pick<CompanyConfig, 'quotaGroups'> | null | undefined, matches: (c: Condition) => boolean): number | null {
+  const hit = offer.quota?.byCondition?.find((x) => matches(x.when));
+  return hit ? hit.perMonth : quotaRuleOf(offer, config).perMonth;
+}
+
 /** Offer types appealable when the offer does not say. */
 const APPEALABLE_TYPES: Offer['type'][] = ['yearlyPermit', 'monthlyPermit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 
@@ -306,9 +309,10 @@ export function hiddenRuleFields(config: Pick<CompanyConfig, 'hrFields'>): Set<R
  * out, never stored on the offer. The daily occasional round runs at `dailyRoundAt`; the release
  * credit is `releaseCredit.chf` a day. Run on load and after the configuration changes.
  */
-export function offersWithConfig<O extends Offer>(offers: readonly O[], config: Pick<CompanyConfig, 'dailyRoundAt' | 'releaseCredit'>): O[] {
+export function offersWithConfig<O extends Offer>(offers: readonly O[], config: Pick<CompanyConfig, 'dailyRoundAt' | 'releaseCredit'>, policies: readonly RoundPolicy[] = []): O[] {
   return offers.map((o) => {
-    if (o.type === 'occasional' && o.process === 'tieredRound') return { ...o, calendar: { ...o.calendar, runsAt: config.dailyRoundAt } };
+    // 10 Dec: the run time is the daily policy's (the offer's own; a site's own policy may differ, its rounds carry their time).
+    if (o.type === 'occasional' && o.process === 'tieredRound') return { ...o, calendar: { ...o.calendar, runsAt: policies.find((p) => p.id === o.roundPolicyId)?.runsAt ?? config.dailyRoundAt } };
     if (o.type === 'release') return { ...o, subsidy: { fixedChf: config.releaseCredit.chf, per: 'day' as const } };
     return o;
   });

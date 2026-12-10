@@ -181,7 +181,7 @@ group('reduced mobility from the source the company names (K1)', () => {
     { id: 'DECL', ratio: 2, declared: { reducedMobility: true } },
   ];
   const run = (source: 'hr' | 'declaredProof' | 'both') =>
-    [...finalPlacements(runTieredRound(round([t1], { capacity: 5, siteId: 'hq', carParkIds: [] }), people.map((p) => yearly(p.id)), ctxWith({ people, checked: checkedRm('DECL') }, FEATURED, { reducedMobility: { source, dedicatedSpaces: true } }))).values()]
+    [...finalPlacements(runTieredRound(round([t1], { capacity: 5, siteId: 'hq', carParkIds: [] }), people.map((p) => yearly(p.id)), ctxWith({ people, checked: checkedRm('DECL') }, FEATURED, { reducedMobility: { source } }))).values()]
       .filter((p) => p.granted)
       .map((p) => [p.employeeId, p.assigned!.features.includes('accessible')]);
 

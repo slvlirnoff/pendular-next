@@ -38,7 +38,7 @@ describe('demo fleet history (F1)', () => {
     // Léa's full fare, the 1st class to Geneva, and Ines's Morges ticket the desk asked about (10 Dec).
     expect(f.claims.filter((c) => c.status === 'sent')).toHaveLength(3);
     expect(f.claims.find((c) => c.employeeId === 'E-0001' && c.questions?.length)?.questions?.[0]?.answer).toBeUndefined();
-    expect(f.trips.filter((t) => t.approval === 'pending')).toHaveLength(2);
+    expect(f.trips.filter((t) => t.approval === 'pending')).toHaveLength(1);
     const zoe = f.blocks.find((b) => b.vehicleId === 'FV-02' && b.reason === 'service')!;
     expect(zoe.status).toBe('applied');
     expect(f.bookings.some((b) => b.moved?.some((m) => m.blockId === zoe.id))).toBe(true);

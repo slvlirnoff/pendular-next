@@ -505,25 +505,10 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
     const t = tripOf(nina, P(pid), d, 'pt', 7 * 60 + 15, 16 * 60 + 30);
     claimFor(t, nina, P(pid), {});
   }
-  // Outside policy, asking the desk: the van by someone outside Operations and Logistics, an own car with a pool car free.
+  // Outside policy, asking the desk: an own car with a pool car free. (Cyprien 10 Dec: the van-for-Operations
+  // example is gone; no vehicle rule implements it yet.) The draw and the trip id stay, so later trips keep theirs.
   const vanAsk = pickTraveller('lausanne-hq');
-  const vanTrip = tripOf(vanAsk, P('PL-bulle-gruyere-composants'), '2026-12-21', 'fleetCar', 9 * 60, 15 * 60, { approval: 'pending', chosen: { mode: 'fleetCar', optionId: 'fleetCar:van', reason: { kind: 'equipment', note: 'Trade fair stand to bring back' }, at: at('2026-12-08', '14:10') } });
-  vanTrip.status = 'planned';
-  // The van's option as the search showed it: the van is for Operations and Logistics, so the desk approves.
-  const small = vanTrip.options.find((o) => o.id === 'fleetCar:small-ev');
-  if (small) {
-    const van = vs.find((v) => v.kind === 'van' && v.siteId === vanAsk.siteId);
-    vanTrip.options.push({
-      ...small,
-      id: 'fleetCar:van',
-      label: { key: 'travel.mode.fleetCar', fallback: 'Pool car' },
-      categoryId: 'van',
-      costChf: r2((small.km ?? 0) * 2 * (van?.internalPrice.perKmChf ?? 0.9)),
-      costBasis: { key: 'travel.basis.internal', fallback: `Internal price CHF ${(van?.internalPrice.perKmChf ?? 0.9).toFixed(2)}/km`, params: { chf: (van?.internalPrice.perKmChf ?? 0.9).toFixed(2) } },
-      co2Kg: Math.round((small.km ?? 0) * 2 * co2PerKm('van') * 10) / 10,
-      verdict: { level: 'approval', text: { key: 'travel.verdict.vehicleRule', fallback: `The ${van?.name ?? 'van'} is for Operations and Logistics: the desk approves`, params: { vehicle: van?.name ?? 'van', who: 'Operations, Logistics' } } },
-    });
-  }
+  trips.splice(trips.indexOf(tripOf(vanAsk, P('PL-bulle-gruyere-composants'), '2026-12-21', 'fleetCar', 9 * 60, 15 * 60)), 1);
   const ownAsk = pickTraveller('lausanne-hq');
   const ownTrip = tripOf(ownAsk, P('PL-morges-leman-logistique'), '2026-12-16', 'ownCar', 13 * 60, 16 * 60 + 30, { approval: 'pending', chosen: { mode: 'ownCar', optionId: 'ownCar', reason: { kind: 'other', note: 'Child pick-up after the meeting' }, at: at('2026-12-09', '08:40') } });
   ownTrip.status = 'planned';

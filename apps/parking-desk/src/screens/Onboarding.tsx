@@ -1,17 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { COMPANY_MODULES, companyConfigOf, modulesOf, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
-import { PolicyEditor } from './fleet/TravelPolicy.js';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
-import { href, isoToCh, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import { DateField, href, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import './parking.css';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { TierEditor } from '../components/TierEditor.js';
+import { PolicySettings } from '../components/PolicySettings.js';
 import { poolNamer, useAction, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtNum } from '../lib/format.js';
 import { CONFIG_GROUPS, ConfigValues, subLabel, TOOL_ONLY_SUBS, valueWords } from './CompanyConfig.js';
-import { ParkingSetup } from './ParkingSetup.js';
-import { Upload } from './Employees.js';
-import { DeskUsers } from './DeskUsers.js';
 import { fmtDate } from '../lib/format.js';
 
 const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -24,49 +21,183 @@ const ENUMS: Record<string, string[]> = {
   'visitor.billing': ['hostCostCentre', 'free', 'notTracked'],
   tieBreak: ['lottery', 'seniority'],
   'renewalTier.rankedBy': ['seniorityYears', 'lottery'],
+  'closureCompensation.kind': ['ptDayPass', 'credit', 'none'],
+  'notifications.defaultEmail': ['each', 'digest', 'off'],
+  'payroll.layout': ['generic', 'abacus', 'sap', 'swissSalary'],
 };
-/** Keys other steps edit (sites, slots, HR, car parks): the rules step leaves them out. */
-const ELSEWHERE = new Set<keyof CompanyConfig>(['slotTypes', 'release', 'shiftSlotsOpenToAll', 'hrFields', 'defaultSiteId', 'mainCarParkId', 'holidayCalendar', 'quotaGroups']);
+/**
+ * Optional values a group shows even when the company has not set them (empty = not set), so each
+ * has an editor: carpool crew cap and fixed driver price, a digest time, closure compensation, payroll.
+ */
+const OPTIONAL: Partial<Record<keyof CompanyConfig, Record<string, unknown>>> = {
+  carpool: { crewMax: null, driverPriceChf: null },
+  notifications: { defaultEmail: 'each', digestAt: '', deskAnswerWorkingDays: 2 },
+  closureCompensation: { kind: 'none', chfPerDay: 0 },
+  payroll: { cutOffDay: 20, payDay: 25, layout: 'generic', wageCodes: {} },
+};
+/** Sub-values a number input shows even when empty (null). */
+const NUMBER_SUBS = new Set(['carpool.crewMax', 'carpool.driverPriceChf']);
+/** A draft value back to what the configuration stores: empty optional values are dropped. */
+function cleanValue(k: keyof CompanyConfig, v: unknown): unknown {
+  if (!OPTIONAL[k] || !v || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== null && x !== ''));
+}
+/** Keys a tab edits with its own form (slots, HR) or that are set elsewhere (holidays per site, shared quotas): the value tables leave them out. */
+const ELSEWHERE = new Set<keyof CompanyConfig>(['slotTypes', 'release', 'shiftSlotsOpenToAll', 'hrFields', 'reducedMobility', 'holidayCalendar', 'quotaGroups']);
+
+/** Tabs of Company configuration (Cyprien 10 Dec): values only; self-contained objects have their own screens. */
+export const CONFIG_TABS = ['general', 'calendar', 'slots', 'eligibility', 'money', 'carpool', 'hr', 'messages', 'values', 'checklist'] as const;
+export type ConfigTab = (typeof CONFIG_TABS)[number];
+
+/** Where each setup step is done now: a tab here, or the screen that owns the object. */
+export function stepHref(id: OnboardingStepId): string {
+  switch (id) {
+    case 'company':
+      return href('onboarding', 'general');
+    case 'rules':
+      return href('onboarding', 'calendar');
+    case 'slots':
+    case 'hr':
+      return href('onboarding', id);
+    case 'sites':
+    case 'carParks':
+      return href('setup');
+    case 'offers':
+      return href('offers');
+    case 'tiers':
+      return href('rounds', 'policies');
+    case 'travel':
+      return href('travel-policy');
+    case 'users':
+      return href('users');
+    case 'employees':
+      return href('employees');
+  }
+}
+
+/** Old `#onboarding/<step>` links: a step that became a tab opens it, a step that moved opens its screen. */
+const OLD_STEP: Record<string, ConfigTab> = { company: 'general', rules: 'calendar', review: 'checklist' };
 
 /**
- * A12 (T16): company onboarding. One step at a time, each saving what it edits: the company and its
- * sites, the company rules (CompanyConfig), car parks and pools, slots, offers and exclusivity
- * groups, tier policies and the yearly round of each site, the HR field mapping and the staff file;
- * the step list doubles as the review page (what holds, what to fix before going live).
+ * A12: Company configuration. Company values in tabs, each tab saving what it edits; the setup
+ * checklist says what holds and links to the screen that fixes it (sites and car parks, offers,
+ * tier policies, travel policy, desk users, staff file each live on their own screen).
  */
 export function Onboarding({ step }: { step?: string }) {
   const { t } = useI18n();
-  const res = useRoute('GET /api/onboarding', {});
   const company = useRoute('GET /api/company', {});
-  const current = (ONBOARDING_STEPS as string[]).includes(step ?? '') ? (step as OnboardingStepId) : step === 'review' ? 'review' : null;
-  // D3 (N4b): Company configuration is this screen's "All values" tab.
-  const values = step === 'values';
+  const moved = step && !(CONFIG_TABS as readonly string[]).includes(step) && !OLD_STEP[step] && (ONBOARDING_STEPS as string[]).includes(step) ? stepHref(step as OnboardingStepId) : null;
+  useEffect(() => {
+    if (moved) location.replace(moved);
+  }, [moved]);
+  const tab: ConfigTab = (CONFIG_TABS as readonly string[]).includes(step ?? '') ? (step as ConfigTab) : (OLD_STEP[step ?? ''] ?? 'general');
   return (
     <>
       <ScreenHead id="A12" title={t('d.onb.title')} actions={<NewCompany />} />
-      <Tabs
-        label={t('d.onb.title')}
-        value={values ? 'values' : 'steps'}
-        items={[
-          { id: 'steps', label: t('d.b4.setup.tabSteps'), href: href('onboarding') },
-          { id: 'values', label: t('d.b4.setup.tabValues'), href: href('onboarding', 'values') },
-        ]}
-      />
-      {values ? (
-        <Show res={company}>{(c) => <ConfigValues c={c} />}</Show>
-      ) : (
-        <Show res={res}>
-          {(v) => (
-            <div className="dk-split" style={{ alignItems: 'flex-start' }}>
-              <StepList v={v} current={current ?? 'review'} />
-              <div style={{ flex: '3 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <Show res={company}>{(c) => <StepPanel key={c.company.id} id={current ?? 'review'} v={v} c={c} />}</Show>
-              </div>
-            </div>
-          )}
-        </Show>
-      )}
+      <Tabs label={t('d.onb.title')} value={tab} items={CONFIG_TABS.map((id) => ({ id, label: t(`d.cfg.tab.${id}`), href: href('onboarding', id) }))} />
+      <Show res={company}>{(c) => <ConfigTabBody key={c.company.id} tab={tab} c={c} />}</Show>
     </>
+  );
+}
+
+function ConfigTabBody({ tab, c }: { tab: ConfigTab; c: CompanySetup }) {
+  const { t } = useI18n();
+  switch (tab) {
+    case 'general':
+      return (
+        <>
+          <CompanyStep c={c} />
+          <ModulesCard c={c} />
+          <RulesStep c={c} groups={['general']} />
+        </>
+      );
+    case 'calendar':
+      return (
+        <>
+          <RulesStep c={c} groups={['calendar']} />
+          <ClosingDays c={c} />
+          <p className="pd-k" style={{ margin: 0 }}>
+            <a href={href('setup')}>{t('d.cfg.holidaysPerSite')}</a>
+          </p>
+          <p className="pd-k" style={{ margin: 0 }}>
+            <a href={href('rounds', 'policies')}>{t('d.cfg.policyValues')}</a>
+          </p>
+        </>
+      );
+    case 'slots':
+      return <SlotsStep c={c} />;
+    case 'hr':
+      return <HrStep c={c} />;
+    case 'values':
+      return <ConfigValues c={c} />;
+    case 'checklist':
+      return <Checklist />;
+    default:
+      return <RulesStep c={c} groups={[tab]} />;
+  }
+}
+
+/** The company's own closing days (bridge days, end of year), on top of each site's public holidays. */
+function ClosingDays({ c }: { c: CompanySetup }) {
+  const { t, lang } = useI18n();
+  const ro = useReadOnly();
+  const h = companyConfigOf(c.company).holidayCalendar;
+  const [days, setDays] = useState<string[]>(h.closingDays ?? []);
+  const [pick, setPick] = useState('');
+  const [saved, setSaved] = useState(false);
+  const { run, busy, error } = useAction();
+  const save = async (next: string[]) => {
+    setDays(next);
+    setSaved(!!(await run('PUT /api/company/config', { body: { holidayCalendar: { ...h, closingDays: next } } as CompanyConfig })));
+  };
+  return (
+    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="closing-h">
+      <h3 id="closing-h" style={{ margin: 0 }}>
+        {t('d.cfg.f.closingDays')}
+      </h3>
+      {days.length ? (
+        <ul style={{ margin: 0, paddingLeft: 18 }}>
+          {days.map((d) => (
+            <li key={d}>
+              {fmtDate(d, lang)}{' '}
+              {ro ? null : (
+                <button type="button" className="pd-btn dk-link" disabled={busy} onClick={() => save(days.filter((x) => x !== d))}>
+                  {t('d.onb.remove')}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <span className="pd-k">{t('d.cfg.closingNone')}</span>
+      )}
+      {ro ? null : (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <DateField className="dk-input" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={t('d.cfg.f.closingDays')} />
+          <button type="button" className="pd-btn" disabled={busy || !pick || days.includes(pick)} onClick={() => save([...days, pick].sort()).then(() => setPick(''))}>
+            {t('d.cfg.closingAdd')}
+          </button>
+          <SaveLine busy={busy} error={error} saved={saved} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Setup checklist: each step's state and problems, linked to where it is fixed; no editors here. */
+function Checklist() {
+  const res = useRoute('GET /api/onboarding', {});
+  return (
+    <Show res={res}>
+      {(v) => (
+        <div className="dk-split" style={{ alignItems: 'flex-start' }}>
+          <StepList v={v} />
+          <div style={{ flex: '3 1 560px', minWidth: 0 }}>
+            <Review v={v} />
+          </div>
+        </div>
+      )}
+    </Show>
   );
 }
 
@@ -116,17 +247,17 @@ function NewCompany() {
 
 const STATE_CHIP: Record<string, string> = { done: 'on', check: '', fix: 'warn', todo: '' };
 
-function StepList({ v, current }: { v: OnboardingView; current: string }) {
+function StepList({ v }: { v: OnboardingView }) {
   const { t } = useI18n();
   return (
-    <nav className="pd-card" style={{ flex: '1 1 240px', maxWidth: 320, display: 'flex', flexDirection: 'column', gap: 4 }} aria-label={t('d.onb.steps')}>
+    <nav className="pd-card" style={{ flex: '1 1 240px', maxWidth: 360, display: 'flex', flexDirection: 'column', gap: 4 }} aria-label={t('d.onb.steps')}>
       <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
         {v.steps.map((s, i) => (
           <li key={s.id}>
-            <a href={href('onboarding', s.id)} aria-current={current === s.id ? 'step' : undefined} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 8px', borderRadius: 6, textDecoration: 'none', color: 'inherit', background: current === s.id ? 'var(--surface-2, #eef3fb)' : undefined }}>
+            <a href={stepHref(s.id)} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 8px', borderRadius: 6, textDecoration: 'none', color: 'inherit' }}>
               <span className="dk-num-badge">{i + 1}</span>
               <span style={{ flex: 1 }}>
-                <b style={{ fontWeight: current === s.id ? 700 : 500 }}>{t(`d.onb.step.${s.id}`)}</b>
+                <b style={{ fontWeight: 500 }}>{t(`d.onb.step.${s.id}`)}</b>
                 <span className="pd-k" style={{ display: 'block' }}>
                   {Object.entries(s.counts)
                     .map(([k, n]) => t(`d.onb.count.${k}`, { n }))
@@ -139,13 +270,6 @@ function StepList({ v, current }: { v: OnboardingView; current: string }) {
             </a>
           </li>
         ))}
-        <li>
-          <a href={href('onboarding', 'review')} aria-current={current === 'review' ? 'step' : undefined} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 8px', borderRadius: 6, textDecoration: 'none', color: 'inherit', background: current === 'review' ? 'var(--surface-2, #eef3fb)' : undefined }}>
-            <span className="dk-num-badge">✓</span>
-            <b style={{ flex: 1 }}>{t('d.onb.step.review')}</b>
-            <span className={`pd-chip ${v.ready ? 'on' : ''}`}>{t(v.ready ? 'd.onb.ready' : 'd.onb.notReady')}</span>
-          </a>
-        </li>
       </ol>
     </nav>
   );
@@ -174,54 +298,6 @@ function Problems({ list }: { list: OnboardingProblem[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function StepPanel({ id, v, c }: { id: OnboardingStepId | 'review'; v: OnboardingView; c: CompanySetup }) {
-  const { t } = useI18n();
-  const s = v.steps.find((x) => x.id === id);
-  const i = ONBOARDING_STEPS.indexOf(id as OnboardingStepId);
-  const next = id === 'review' ? null : (ONBOARDING_STEPS[i + 1] ?? 'review');
-  const body: Record<OnboardingStepId | 'review', () => ReactNode> = {
-    company: () => (
-      <>
-        <CompanyStep c={c} />
-        <ModulesCard c={c} />
-      </>
-    ),
-    sites: () => <SitesStep c={c} />,
-    rules: () => <RulesStep c={c} />,
-    carParks: () => <CarParksStep c={c} />,
-    slots: () => <SlotsStep c={c} />,
-    offers: () => <OffersStep c={c} />,
-    tiers: () => <TiersStep c={c} />,
-    hr: () => <HrStep c={c} />,
-    travel: () => <PolicyEditor c={c} inOnboarding />,
-    users: () => <DeskUsers bare />,
-    employees: () => <StaffStep v={v} />,
-    review: () => <Review v={v} />,
-  };
-  return (
-    <>
-      <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label={t(`d.onb.step.${id}`)}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-          <h2 style={{ margin: 0 }}>
-            {i >= 0 ? `${i + 1}. ` : ''}
-            {t(`d.onb.step.${id}`)}
-          </h2>
-          {next ? (
-            <a className="pd-btn" href={href('onboarding', next)}>
-              {t('d.onb.next', { step: t(`d.onb.step.${next}`) })}
-            </a>
-          ) : null}
-        </div>
-        <p className="pd-k" style={{ margin: 0 }}>
-          {t(`d.onb.help.${id}`)}
-        </p>
-        {s ? <Problems list={s.problems} /> : null}
-      </section>
-      {body[id]()}
-    </>
   );
 }
 
@@ -342,7 +418,7 @@ function ModulesCard({ c }: { c: CompanySetup }) {
 
 const blankSite = (): SiteInput => ({ name: '', address: '', location: { lat: 0, lon: 0 }, openingHours: { from: '06:00', to: '21:00' }, arrivalWindow: { from: '07:30', to: '08:30' }, shifts: [] });
 
-function SitesStep({ c }: { c: CompanySetup }) {
+export function SitesStep({ c }: { c: CompanySetup }) {
   const { t } = useI18n();
   const ro = useReadOnly();
   const [editing, setEditing] = useState<string | null>(c.sites.length ? null : 'new');
@@ -504,27 +580,28 @@ function ValueInput({ path, value, onChange, disabled }: { path: string; value: 
       </select>
     );
   if (typeof value === 'boolean') return <input type="checkbox" checked={value} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />;
-  if (typeof value === 'number' || (value === null && /pct/i.test(path)))
+  if (typeof value === 'number' || (value === null && (/pct/i.test(path) || NUMBER_SUBS.has(path))))
     return <input className="dk-input" type="number" style={{ width: 110 }} value={value === null ? '' : String(value)} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />;
-  if (typeof value === 'string' && /^\d\d:\d\d$/.test(value)) return <TimeField className="dk-input" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+  if (typeof value === 'string' && (/^\d\d:\d\d$/.test(value) || (value === '' && /At$/.test(path)))) return <TimeField className="dk-input" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
   if (Array.isArray(value) && value.every((x) => typeof x === 'string'))
     return <input className="dk-input" value={(value as string[]).join(', ')} disabled={disabled} onChange={(e) => onChange(e.target.value.split(/[,\s]+/).filter(Boolean))} title={t('d.onb.listHint')} />;
   return <input className="dk-input" value={value === null || value === undefined ? '' : String(value)} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
 }
 
-function RulesStep({ c }: { c: CompanySetup }) {
+function RulesStep({ c, groups }: { c: CompanySetup; groups: string[] }) {
   const { t, lang } = useI18n();
   const ro = useReadOnly();
   const config = companyConfigOf(c.company);
-  const [draft, setDraft] = useState<CompanyConfig>(config);
+  const withOptional = (x: CompanyConfig): CompanyConfig => ({ ...x, ...Object.fromEntries(Object.entries(OPTIONAL).map(([k, d]) => [k, { ...d, ...((x[k as keyof CompanyConfig] as object | undefined) ?? {}) }])) }) as CompanyConfig;
+  const [draft, setDraft] = useState<CompanyConfig>(() => withOptional(config));
   const [saved, setSaved] = useState<string | null>(null);
   const { run, busy, error } = useAction();
-  useEffect(() => setDraft(companyConfigOf(c.company)), [c.company]);
+  useEffect(() => setDraft(withOptional(companyConfigOf(c.company))), [c.company]);
   const setAt = (key: keyof CompanyConfig, sub: string | null, v: unknown) =>
     setDraft((d) => ({ ...d, [key]: sub ? { ...(d[key] as Record<string, unknown>), [sub]: v } : v }) as CompanyConfig);
-  const group = CONFIG_GROUPS.map((g) => ({ ...g, keys: g.keys.filter((k) => !ELSEWHERE.has(k)) }));
+  const group = CONFIG_GROUPS.filter((g) => groups.includes(g.id)).map((g) => ({ ...g, keys: g.keys.filter((k) => !ELSEWHERE.has(k)) })).filter((g) => g.keys.length > 0);
   const save = async (id: string, keys: (keyof CompanyConfig)[]) => {
-    const body = Object.fromEntries(keys.map((k) => [k, draft[k]])) as Partial<CompanyConfig>;
+    const body = Object.fromEntries(keys.map((k) => [k, cleanValue(k, draft[k])])) as Partial<CompanyConfig>;
     if (await run('PUT /api/company/config', { body: body as CompanyConfig })) setSaved(id);
   };
   return (
@@ -577,40 +654,6 @@ function RulesStep({ c }: { c: CompanySetup }) {
           )}
         </section>
       ))}
-      <p className="pd-k">
-        {t('d.onb.rulesElsewhere')} <a href={href('onboarding', 'values')}>{t('d.onb.seeConfig')}</a>
-      </p>
-    </>
-  );
-}
-
-// --- 4. Car parks ---------------------------------------------------------------------------
-
-function CarParksStep({ c }: { c: CompanySetup }) {
-  const { t } = useI18n();
-  const ro = useReadOnly();
-  const config = companyConfigOf(c.company);
-  const { run, busy, error } = useAction();
-  return (
-    <>
-      <section className="pd-card" style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-        <label className="dk-field" style={{ minWidth: 260 }}>
-          <span className="pd-k">{t('d.onb.mainCarPark')}</span>
-          <select className="pd-select" disabled={ro || busy || !c.carParks.length} value={config.mainCarParkId ?? ''} onChange={(e) => run('PUT /api/company/config', { body: { mainCarParkId: e.target.value } as CompanyConfig })}>
-            <option value="">–</option>
-            {c.carParks.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span className="pd-k" style={{ flex: '1 1 240px' }}>
-          {t('d.onb.mainCarParkHint')}
-        </span>
-        {error ? <span className="pd-error">{error}</span> : null}
-      </section>
-      {c.sites.length ? <ParkingSetup /> : <p className="pd-k">{t('d.onb.sitesFirst')}</p>}
     </>
   );
 }
@@ -771,55 +814,8 @@ function SlotsStep({ c }: { c: CompanySetup }) {
 
 // --- 6. Offers and exclusivity groups ------------------------------------------------------
 
-function OffersStep({ c }: { c: CompanySetup }) {
-  const { t, l } = useI18n();
-  const ro = useReadOnly();
-  const res = useRoute('GET /api/offers', {});
-  return (
-    <Show res={res}>
-      {(v) => (
-        <>
-          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-              <h3 style={{ margin: 0 }}>{t('d.onb.offersList')}</h3>
-              {ro ? null : (
-                <a className="pd-btn pri" href={href('offers', 'new')}>
-                  {t('d.offers.new')}
-                </a>
-              )}
-            </div>
-            {v.offers.length ? (
-              <table className="pd-table">
-                <tbody>
-                  {v.offers.map((o) => (
-                    <tr key={o.id}>
-                      <td>
-                        <a href={href('offers', o.id)}>{l(o.name)}</a>
-                      </td>
-                      <td className="pd-k">{t(`d.onb.process.${o.process}`)}</td>
-                      <td className="pd-k">{o.siteIds.map((s) => c.sites.find((x) => x.id === s)?.name ?? s).join(', ')}</td>
-                      <td>
-                        <span className={`pd-chip ${o.active ? 'on' : ''}`}>{t(o.active ? 'd.onb.active' : 'd.onb.inactive')}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="pd-k">{t('d.onb.noOffers')}</p>
-            )}
-            <p className="pd-k" style={{ margin: 0 }}>
-              {t('d.onb.offersHint')}
-            </p>
-          </section>
-          <Groups groups={v.exclusivityGroups} offers={v.offers.map((o) => ({ id: o.id, name: l(o.name) }))} langs={c.company.languages} />
-        </>
-      )}
-    </Show>
-  );
-}
-
-function Groups({ groups, offers, langs }: { groups: ExclusivityGroup[]; offers: { id: string; name: string }[]; langs: Lang[] }) {
+/** Offers › Exclusivity groups: offers a person can hold only one of (or not in the same month). */
+export function Groups({ groups, offers, langs }: { groups: ExclusivityGroup[]; offers: { id: string; name: string }[]; langs: Lang[] }) {
   const { t, lang } = useI18n();
   const ro = useReadOnly();
   const [d, setD] = useState<ExclusivityGroup[]>(groups);
@@ -897,11 +893,11 @@ function starterPolicy(id: string, name: string, pools: string[]): RoundPolicy {
   };
 }
 
-function TiersStep({ c }: { c: CompanySetup }) {
+export function TiersStep({ c }: { c: CompanySetup }) {
   const { t, l } = useI18n();
   const ro = useReadOnly();
   const res = useRoute('GET /api/round-policies', {});
-  const rounds = useRoute('GET /api/rounds', { query: { kind: 'yearly' } });
+  const offers = useRoute('GET /api/offers', {});
   const { departments } = useStaff();
   const enums = useRuleEnums(c, departments);
   const poolName = poolNamer(c, (x) => t(`d.pool.${x}`));
@@ -943,6 +939,7 @@ function TiersStep({ c }: { c: CompanySetup }) {
                   <span className="pd-k">{t('d.onb.policyName')}</span>
                   <input className="dk-input" disabled={ro} value={current.name.fr} onChange={(e) => setDraft({ ...current, name: { ...current.name, fr: e.target.value } })} />
                 </label>
+                <PolicySettings policy={current} onChange={(p) => setDraft(p)} company={c.company} offers={offers.state === 'ok' ? offers.data.offers : []} sites={c.sites} readOnly={ro} />
                 <TierEditor policy={current} onChange={(p) => setDraft(p)} pools={c.pools} poolName={poolName} enums={enums} readOnly={ro} />
                 {ro ? null : (
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -967,80 +964,10 @@ function TiersStep({ c }: { c: CompanySetup }) {
             ) : (
               <p className="pd-k">{t('d.onb.noPolicy')}</p>
             )}
-            <Show res={rounds}>{(rs) => <YearlyRounds c={c} policies={policies} rounds={rs} />}</Show>
           </>
         );
       }}
     </Show>
-  );
-}
-
-function YearlyRounds({ c, policies, rounds }: { c: CompanySetup; policies: RoundPolicy[]; rounds: { id: string; name: Localized; status: string; covers: { from: string; to: string }; capacity: number }[] }) {
-  const { t, l } = useI18n();
-  const ro = useReadOnly();
-  const [site, setSite] = useState(c.sites[0]?.id ?? '');
-  // 10 Dec: the next period of the site (after its last yearly round, else from today), no fixed year.
-  const next = useRoute('GET /api/sites/:id/next-round', { params: { id: site } });
-  const proposal = next.state === 'ok' ? next.data : null;
-  const [picked, setPolicy] = useState('');
-  const policy = picked || proposal?.policyId || policies.find((p) => !p.id.includes('daily'))?.id || policies[0]?.id || '';
-  const { run, busy, error } = useAction();
-  const create = () =>
-    proposal &&
-    run('POST /api/rounds', {
-      body: { kind: 'yearly', siteId: site, offerId: proposal.offerId, policyId: policy, covers: proposal.covers, opensAt: proposal.opensAt, closesAt: proposal.closesAt, runsAt: proposal.runsAt },
-    });
-  return (
-    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label={t('d.onb.yearlyRounds')}>
-      <h3 style={{ margin: 0 }}>{t('d.onb.yearlyRounds')}</h3>
-      {rounds.length ? (
-        <ul style={{ margin: 0, paddingLeft: 18 }}>
-          {rounds.map((r) => (
-            <li key={r.id}>
-              <a href={href('rounds', r.id)}>{l(r.name)}</a> <span className="pd-k">{t('d.onb.roundLine', { status: t(`d.onb.round.${r.status}`), spaces: r.capacity })}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="pd-k">{t('d.onb.noRounds')}</p>
-      )}
-      {ro || !c.sites.length || !policies.length ? null : (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <label className="dk-field">
-            <span className="pd-k">{t('d.onb.roundSite')}</span>
-            <select className="pd-select" value={site} onChange={(e) => setSite(e.target.value)}>
-              {c.sites.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="dk-field">
-            <span className="pd-k">{t('d.onb.roundPolicy')}</span>
-            <select className="pd-select" value={policy} onChange={(e) => setPolicy(e.target.value)}>
-              {policies.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {l(p.name)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="pd-btn pri" disabled={busy || !site || !policy || !proposal} onClick={create}>
-            {t('d.onb.createRound', { year: proposal?.label ?? '…' })}
-          </button>
-          {proposal ? (
-            <span className="pd-k" style={{ flexBasis: '100%' }}>
-              {t('d.onb.roundDates', { d0: isoToCh(proposal.opensAt.slice(0, 10)), d1: isoToCh(proposal.closesAt.slice(0, 10)), d2: isoToCh(proposal.runsAt.slice(0, 10)), d3: isoToCh(proposal.covers.from), d4: isoToCh(proposal.covers.to) })}
-              {proposal.late ? ` ${t('d.onb.roundLate')}` : ''}
-            </span>
-          ) : next.state === 'error' ? (
-            <span className="pd-error" style={{ flexBasis: '100%' }}>{next.error.message}</span>
-          ) : null}
-          {error ? <span className="pd-error">{error}</span> : null}
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -1120,30 +1047,6 @@ function HrStep({ c }: { c: CompanySetup }) {
   );
 }
 
-// --- 9. Staff -------------------------------------------------------------------------------
-
-function StaffStep({ v }: { v: OnboardingView }) {
-  const { t } = useI18n();
-  const ro = useReadOnly();
-  const s = v.steps.find((x) => x.id === 'employees')!;
-  const [open, setOpen] = useState(true);
-  return (
-    <>
-      <section className="pd-card" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        <span>{t('d.onb.staffNow', { n: fmtNum(s.counts.employees ?? 0, 'fr'), q: s.counts.toPlace ?? 0 })}</span>
-        <a className="pd-btn" href={href('employees')}>
-          {t('d.onb.openEmployees')}
-        </a>
-      </section>
-      {ro ? null : open ? <Upload onClose={() => setOpen(false)} /> : (
-        <button type="button" className="pd-btn pri" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(true)}>
-          {t('d.employees.upload')}
-        </button>
-      )}
-    </>
-  );
-}
-
 // --- Review ---------------------------------------------------------------------------------
 
 function Review({ v }: { v: OnboardingView }) {
@@ -1164,7 +1067,7 @@ function Review({ v }: { v: OnboardingView }) {
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             {todo.map((s) => (
               <li key={s.id}>
-                <a href={href('onboarding', s.id)}>{t(`d.onb.step.${s.id}`)}</a>
+                <a href={stepHref(s.id)}>{t(`d.onb.step.${s.id}`)}</a>
               </li>
             ))}
           </ul>
@@ -1180,7 +1083,7 @@ function Review({ v }: { v: OnboardingView }) {
             <ul style={{ margin: 0, paddingLeft: 18 }}>
               {(list as typeof all).map(({ s, p }, i) => (
                 <li key={i} className={p.level === 'fix' ? 'pd-error' : undefined}>
-                  <a href={href('onboarding', s.id)}>{t(`d.onb.step.${s.id}`)}</a>: {text(p)}
+                  <a href={stepHref(s.id)}>{t(`d.onb.step.${s.id}`)}</a>: {text(p)}
                 </li>
               ))}
             </ul>
