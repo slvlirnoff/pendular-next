@@ -5,10 +5,21 @@
  */
 import { forEmployee, personHistory, personView, search, type EmployeeAppView, type PersonSource } from '@pareto/parking/contract';
 import type { Employee } from '@pareto/parking/types';
+import { hectareZones, type ZoneLookup } from '@pareto/parking';
 import type { Service, Who } from '../service.js';
 import { gate } from './reports.js';
 import { meRoutes } from './me.js';
 import type { Call, Handlers } from './router.js';
+
+/** Zones by hectare per site, read once per demo data set (Prism's layer; the Commute card's fallback). */
+const zoneCache = new WeakMap<object, Map<string, ZoneLookup | null>>();
+async function loadZones(svc: Service, siteId: string): Promise<void> {
+  let bySite = zoneCache.get(svc.fx);
+  if (!bySite) zoneCache.set(svc.fx, (bySite = new Map()));
+  if (bySite.has(siteId)) return;
+  const file = await svc.fx.hectares(siteId).catch(() => null);
+  bySite.set(siteId, file ? hectareZones(file) : null);
+}
 
 export function personSource(svc: Service): PersonSource {
   return {
@@ -28,6 +39,7 @@ export function personSource(svc: Service): PersonSource {
     incidents: svc.db.all('incidents'),
     notifications: svc.db.all('notifications'),
     commuteOf: (e) => svc.commuteOf(e) ?? undefined,
+    hectareZones: (siteId) => zoneCache.get(svc.fx)?.get(siteId) ?? undefined,
     ledger: (m) => svc.ledger(m),
     gate: (cp, date) => gate(svc, cp, date),
     quota: (e, month) => {
@@ -53,9 +65,11 @@ export const peopleRoutes: Handlers = {
     return search(personSource(svc), query.get('q') ?? '', Number(query.get('limit')) || undefined);
   },
 
-  'GET /api/desk/people/:id': ({ svc, who, params }) => {
+  'GET /api/desk/people/:id': async ({ svc, who, params }) => {
     svc.deskRead(who);
-    return personView(personSource(svc), svc.employee(params.id));
+    const e = svc.employee(params.id);
+    await loadZones(svc, svc.commuteOf(e)?.siteId ?? e.siteId);
+    return personView(personSource(svc), e);
   },
 
   'GET /api/desk/people/:id/history': ({ svc, who, params, query }) => {

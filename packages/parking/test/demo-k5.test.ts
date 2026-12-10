@@ -91,7 +91,8 @@ describe("K5 Sofia's crew", () => {
   const request = fx.seed.requests.find((r) => r.id === crew?.permitRequestId)!;
 
   it('Sofia drives and has invited Léo (by email) and one more matched passenger; nobody has answered', () => {
-    expect(crews).toHaveLength(1);
+    // Sofia's is the one crew still forming; the others run since 2026 (dataset rebuild, 10 Dec).
+    expect(crews.filter((c) => c.status === 'forming')).toEqual([crew]);
     expect(crew).toMatchObject({ id: 'CREW-0001', siteId: 'lausanne-hq', plate: 'VD 771 204', seats: 3, status: 'forming' });
     expect(crew.grantId).toBeUndefined();
     expect(request).toMatchObject({ employeeId: SOFIA, offerId: 'carpool', crewId: 'CREW-0001', status: 'needsCheck' });

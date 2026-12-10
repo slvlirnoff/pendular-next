@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { href, MockBanner, UnreadBadge, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
+import { DeskViewBanner, href, MockBanner, UnreadBadge, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { TodayScreen } from './screens/Home.js';
 import { CommuteScreen } from './screens/Commute.js';
 import { BenefitsScreen } from './screens/Benefits.js';
@@ -55,6 +55,13 @@ function MeButton({ on }: { on: boolean }) {
   );
 }
 
+/** Opened from the desk's person page: whose app it is, read only. */
+function DeskBanner() {
+  const me = useRoute('GET /api/me', {});
+  const e = me.state === 'ok' && me.data.kind === 'employee' ? me.data.employee : null;
+  return <DeskViewBanner name={e ? `${e.firstName} ${e.lastName}` : undefined} />;
+}
+
 export function App() {
   const raw = useHashPath();
   const path = canonical(raw);
@@ -68,6 +75,7 @@ export function App() {
   return (
     <div className="me">
       <MockBanner />
+      <DeskBanner />
       <div className="me-top">
         <Wordmark size={17} />
         <MeButton on={first === 'me'} />

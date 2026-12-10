@@ -59,6 +59,10 @@ function relations(crews: DeskCrewRow[], viewer: string) {
     if (!inIt) continue;
     if (crew.driverId === viewer) for (const p of crew.passengers) known.add(p.employeeId);
     else known.add(crew.driverId);
+    // A passenger who rode and left still knows their driver by name (their old invitation).
+    if (crew.passengers.some((p) => p.employeeId === viewer && p.state === 'left')) named.add(crew.driverId);
+    // And the driver still sees who rode with them and left.
+    if (crew.driverId === viewer) for (const p of crew.passengers) if (p.state === 'left') named.add(p.employeeId);
     if (aboard(viewer)) for (const id of [crew.driverId, ...crew.passengers.map((p) => p.employeeId)]) if (id !== viewer && aboard(id)) (known.add(id), named.add(id));
   }
   return { known, named };
@@ -67,10 +71,12 @@ function relations(crews: DeskCrewRow[], viewer: string) {
 /** What a response shows of other people that the viewer may not see. */
 function leaks(viewer: string, text: string, rel: { known: Set<string>; named: Set<string> }): string[] {
   const out: string[] = [];
+  const namedNames = new Set(employees.filter((e) => e.id === viewer || rel.named.has(e.id)).map(fullName));
   for (const e of employees) {
     if (e.id === viewer) continue;
     if (!rel.known.has(e.id) && has(text, e.id)) out.push(`${e.id} id`);
-    if (!rel.named.has(e.id) && text.includes(fullName(e))) out.push(`${e.id} name ${fullName(e)}`);
+    // Two colleagues can share a name: one the viewer may name stands for both.
+    if (!rel.named.has(e.id) && !namedNames.has(fullName(e)) && text.includes(fullName(e))) out.push(`${e.id} name ${fullName(e)}`);
     if (text.includes(e.email)) out.push(`${e.id} email`);
     if (e.home.address && text.includes(`"${e.home.address}"`)) out.push(`${e.id} address`);
     for (const p of plates(e)) if (text.includes(p) && !plates(employees.find((x) => x.id === viewer)!).includes(p)) out.push(`${e.id} plate ${p}`);

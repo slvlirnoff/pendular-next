@@ -3,7 +3,7 @@
  * small hook to load a route.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createClient, type Api, type CallArgs, type ParkingClient, type RouteKey } from '@pareto/parking/contract';
+import { ApiCallError, createClient, type Api, type CallArgs, type ParkingClient, type RouteKey } from '@pareto/parking/contract';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import { isMockMode, mockFetch } from './mock.js';
 import { toPlainError } from './errors.js';
@@ -19,12 +19,26 @@ interface ApiValue {
   refresh(): void;
   /** The demo clock's now (null until loaded): dates print their year against it, data ages compare to it (R4). */
   demoNow: string | null;
+  /**
+   * The desk is looking at this person's app (`?as=<id>&deskView=1`, the person page's "Open their
+   * app"): every call that changes something is refused here, before it leaves the browser.
+   */
+  deskView: boolean;
+}
+
+/** Posts that only read (a trip search) stay allowed in the desk's read-only view. */
+const READING_POSTS = new Set<string>(['POST /api/me/trips/search']);
+
+/** Opened from the desk's person page: read only. */
+export function isDeskView(): boolean {
+  return typeof location !== 'undefined' && new URLSearchParams(location.search).get('deskView') === '1';
 }
 
 const Ctx = createContext<ApiValue | null>(null);
 
 export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser: string; storageKey: string; children: ReactNode }) {
   const mock = useMemo(isMockMode, []);
+  const deskView = useMemo(isDeskView, []);
   const [user, setUserState] = useState(() => new URLSearchParams(location.search).get('as') ?? localStorage.getItem(storageKey) ?? defaultUser);
   const [version, setVersion] = useState(0);
   const lang = useLangOptional();
@@ -41,19 +55,23 @@ export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser
         return raw.user;
       },
       setUser: (u) => raw.setUser(u),
-      call: (key, args) => raw.call(key, args).catch(plain),
+      call: (key, args) =>
+        deskView && !key.startsWith('GET ') && !READING_POSTS.has(key)
+          ? Promise.reject(toPlainError(new ApiCallError(403, { error: 'deskView', message: 'Read-only desk view' }, key), said.current.lang, said.current.today))
+          : raw.call(key, args).catch(plain),
       download: (key, args) => raw.download(key, args).catch(plain),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mock]);
+  }, [mock, deskView]);
   client.setUser(user);
   const setUser = useCallback(
     (id: string) => {
-      localStorage.setItem(storageKey, id);
+      // The desk's read-only view must not change the saved persona of this browser's employee app.
+      if (!deskView) localStorage.setItem(storageKey, id);
       setUserState(id);
       setVersion((v) => v + 1);
     },
-    [storageKey],
+    [storageKey, deskView],
   );
   const [demoNow, setDemoNow] = useState<string | null>(null);
   useEffect(() => {
@@ -78,7 +96,7 @@ export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser
       live = false;
     };
   }, [client, version]);
-  const value = useMemo(() => ({ client, mock, user, setUser, version, refresh: () => setVersion((v) => v + 1), demoNow }), [client, mock, user, setUser, version, demoNow]);
+  const value = useMemo(() => ({ client, mock, user, setUser, version, refresh: () => setVersion((v) => v + 1), demoNow, deskView }), [client, mock, user, setUser, version, demoNow, deskView]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
