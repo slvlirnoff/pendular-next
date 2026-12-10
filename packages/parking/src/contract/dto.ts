@@ -691,9 +691,16 @@ export interface CarpoolCorridor {
 export interface ShuttleCandidate {
   id: string;
   kind: 'lastMile' | 'feeder';
-  /** "Renens station to site, 07:30 to 08:00". */
+  /** Where it picks people up: the stop the PT trip's last leg starts at, a station, or a town. */
+  from?: string;
+  /** "Renens VD → Lausanne HQ". */
   name: string;
+  /** Arrivals at the site it serves: one window for a feeder, first to last run for a last mile. */
   window: { from: ClockTime; to: ClockTime };
+  /** Runs each morning, one per arrival window with people. */
+  runs?: number;
+  /** Fewer people than the company's minimum (but at least half): shown as a near miss. */
+  belowMin?: boolean;
   people: number;
   yearlyCostChf: Chf;
   spacesFreed: number;
