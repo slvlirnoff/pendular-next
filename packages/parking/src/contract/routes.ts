@@ -190,7 +190,8 @@ import type {
   SuspensionBody,
   DeskAddressBody,
 } from './daily.js';
-import type { DeskThreadMessage, PayrollMonth } from '../types.js';
+import type { DeskNote, DeskThreadMessage, PayrollMonth } from '../types.js';
+import type { DeskNoteBody, DeskNoteView } from './deskNotes.js';
 
 type P<K extends string> = Record<K, string>;
 type Q = Record<string, string | number | boolean | undefined>;
@@ -429,6 +430,10 @@ export interface Api {
   'POST /api/desk/people/:id/thread/read': R<P<'id'>, never, never, DeskThread>;
   /** P9: the desk changes the person's address for them (a call, a letter): made and approved at once, T8's effects. */
   'POST /api/desk/people/:id/address': R<P<'id'>, never, DeskAddressBody, AddressChangeRequest>;
+  // Desk note (Cyprien 10 Dec): the desk's internal note on a person, a request or a grant; never sent to the employee.
+  'GET /api/desk/notes/:kind/:id': R<P<'kind' | 'id'>, never, never, DeskNoteView>;
+  'PUT /api/desk/notes/:kind/:id': R<P<'kind' | 'id'>, never, DeskNoteBody, DeskNote>;
+  'GET /api/desk/people/:id/notes': R<P<'id'>, never, never, DeskNote[]>;
 
   // F0: fleet and business trips (contract/fleet.ts). Places: company places, mine, addresses.
   'GET /api/places': R<never, { q?: string; near?: string; lang?: string } & Q, never, PlaceHit[]>;
@@ -670,6 +675,9 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/desk/people/:id/thread', ['A13'], 'Answer in the person thread'),
   route('POST /api/desk/people/:id/thread/read', ['A13'], 'Mark the person thread read'),
   route('POST /api/desk/people/:id/address', ['A13'], 'Change the person address for them (approved at once; the commute is computed again)'),
+  route('GET /api/desk/notes/:kind/:id', ['A13', 'A2'], 'The desk note on a person, request or grant (kind person, request, grant); null when none'),
+  route('PUT /api/desk/notes/:kind/:id', ['A13', 'A2'], 'Save the desk note (internal, never shown to the employee); the previous text is kept as a version'),
+  route('GET /api/desk/people/:id/notes', ['A13'], "The person's notes: their own, their requests' and their grants'"),
   // F0: fleet and business trips
   route('GET /api/places', ['E8', 'A15', 'A19'], 'Company places, my own places, then addresses'),
   route('POST /api/places', ['A19'], 'Add a company place (customer, supplier, site)'),

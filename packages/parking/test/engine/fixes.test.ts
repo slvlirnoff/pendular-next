@@ -48,7 +48,7 @@ group('exclusivity', () => {
   it('publishing a yearly permit ends the PT subsidy the person held', () => {
     const sub: Grant = { id: 'GS', requestId: 'RS', employeeId: 'A', offerId: 'pt-subsidy', kind: 'subsidy', from: '2026-01-01', to: '2027-06-30', subsidyChf: 600 };
     const out = publishRound(round([tier('t1')]), [request('A', 'yearly')], context({ people: [{ id: 'A' }], grants: [sub] }));
-    expect(out[0]!.ended).toEqual([{ ...sub, endedOn: '2026-12-31' }]);
+    expect(out[0]!.ended).toEqual([{ ...sub, endedOn: '2026-12-31', endReason: 'switched' }]);
   });
 });
 
