@@ -142,6 +142,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/settings/open': { reason: 'Yearly review' },
     // A4: the auditor exports December with a reason.
     'POST /api/audit/export': { from: '2026-12-01', to: '2026-12-09', reason: 'ISO audit sample' },
+    // A5: the auditor erases a person in the log.
+    'POST /api/audit/people/:id/erase': { reason: 'nFADP erasure request' },
     // A5: an alert of the demo history, closed with a note.
     'POST /api/audit/alerts/:id/close': { note: 'Checked with HR' },
     'POST /api/desk/people/:id/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 46.51, lon: 6.5 } },

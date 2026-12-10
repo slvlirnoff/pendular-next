@@ -108,7 +108,7 @@ import { calendarSlots, featuredLeftOnDay, heldDaysOf, leftOnDay, motorbikeLeftO
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { chainLine, settingsLockOf, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditAlert, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
+import { chainLine, redactForErasure, settingsLockOf, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditAlert, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
 import { demoAuditHistory } from './auditHistory.js';
 import { alertsFor, alertsOf, newAlertWatch, roundRunningAt } from './auditAlerts.js';
 import { AUDIT_STREAM_LIST, auditExportOf, auditExportProblem, auditFind, auditHistoryOf, auditPageOf, auditPersonOf, auditQueryOf, canSeeHistory, type AuditNames } from './auditQuery.js';
@@ -2004,6 +2004,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const closed = { closedBy: by, closedAt: now, ...(note ? { note } : {}) };
       mockAlertCloses.set(alert.id, closed);
       return { ...alert, state: 'closed' as const, ...closed };
+    },
+    'POST /api/audit/people/:id/erase': async (c) => {
+      deskOrThrow(c, 'audit');
+      // Q11: the reason is checked in handle() (reasonRequired).
+      // As the API: the person's values taken out of their lines, in place (same place and hash).
+      const lines = await mockAuditLines();
+      const id = c.params.id!;
+      const at = new Date(now).toISOString();
+      const mine = new Set(auditFind(lines, { person: id, limit: Number.MAX_SAFE_INTEGER }).filter((l) => !l.redacted?.fields.includes('body')).map((l) => l.id));
+      for (let i = 0; i < lines.length; i++) if (mine.has(lines[i]!.id)) lines[i] = redactForErasure(lines[i]!, id, at);
+      return { employeeId: id, lines: mine.size, at: now };
     },
     'POST /api/audit/export': async (c) => {
       deskOrThrow(c, false);

@@ -176,6 +176,22 @@ export interface AuditEvent extends AuditDraft {
   id: string;
   prev: string;
   hash: string;
+  /**
+   * A5: fields taken out after the line was written (retention, erasure). The line keeps its
+   * stored hash and its place in the chain; a check trusts the hash of a redacted line and still
+   * checks the links around it (the next line's `prev`, the seals).
+   */
+  redacted?: AuditRedaction;
+}
+
+/** A5: what was taken out of a line, when and why. */
+export interface AuditRedaction {
+  at: IsoDateTime;
+  why: 'retention' | 'erasure';
+  /** `body` (everything but the line's place, time and kind), `ctx`, or for an erasure the personal values. */
+  fields: ('body' | 'ctx' | 'values' | 'reason' | 'file')[];
+  /** Erasure: the person whose values were taken out. */
+  employeeId?: EmployeeId;
 }
 
 /** The nightly seal of one chain: its last line of the day, signed with a key outside the database. */
@@ -205,6 +221,7 @@ export const auditId = (stream: AuditStream, seq: number): string => `AUD-${stre
 export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, category: AuditCategory]>> = {
   // The audit routes' own writes. An export or a check saves nothing: they are reads (AUDIT_READS).
   'POST /api/audit/alerts/:id/close': ['audit.alert.close', 'security'],
+  'POST /api/audit/people/:id/erase': ['audit.person.erase', 'decision'],
   'POST /api/demo/clock': ['demo.clock', 'system'],
   'POST /api/demo/reset': ['demo.reset', 'system'],
   'POST /api/carparks': ['carPark.create', 'config'],
@@ -908,7 +925,7 @@ export async function chainLine(draft: AuditDraft, last: Pick<AuditEvent, 'seq' 
   return { ...line, hash: await lineHash(line) };
 }
 
-export type ChainCheck = { ok: true; lines: number; last?: { seq: number; hash: string } } | { ok: false; seq: number; why: 'gap' | 'prev' | 'hash' | 'seal' };
+export type ChainCheck = { ok: true; lines: number; last?: { seq: number; hash: string } } | { ok: false; seq: number; why: 'gap' | 'prev' | 'hash' | 'seal' | 'redacted' };
 
 /**
  * Walks lines of one chain in order: numbers follow, each `prev` is the hash before, each hash
@@ -921,7 +938,10 @@ export async function verifyChain(lines: AuditEvent[], from?: { seq: number; has
   for (const l of lines) {
     if (l.seq !== prev.seq + 1) return { ok: false, seq: l.seq, why: 'gap' };
     if (l.prev !== prev.hash) return { ok: false, seq: l.seq, why: 'prev' };
-    if ((await lineHash(l)) !== l.hash) return { ok: false, seq: l.seq, why: 'hash' };
+    if (l.redacted) {
+      // A redacted line: its hash is kept, not recomputed. Retention may only take out what is past its least time.
+      if (!redactionAllowed(l)) return { ok: false, seq: l.seq, why: 'redacted' };
+    } else if ((await lineHash(l)) !== l.hash) return { ok: false, seq: l.seq, why: 'hash' };
     bySeq.set(l.seq, l.hash);
     prev = { seq: l.seq, hash: l.hash };
   }
@@ -967,6 +987,82 @@ export function retentionMonths(category: AuditCategory, config?: Pick<CompanyCo
   const want = config?.audit?.retentionMonths?.[category];
   const { min, max } = AUDIT_RETENTION_LIMITS[category];
   return typeof want === 'number' && Number.isFinite(want) ? Math.min(max, Math.max(min, Math.round(want))) : AUDIT_RETENTION[category];
+}
+
+/** Months after `at`, as a time. */
+const plusMonths = (at: string, months: number): number => {
+  const d = new Date(at);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return d.getTime();
+};
+
+/** Q5: where a line stands on retention `now`: kept, its session/IP dropped (`ctx`), or past its time (`body`). */
+export function retentionDue(l: Pick<AuditEvent, 'at' | 'category' | 'ctx' | 'redacted'>, now: IsoDateTime, config?: Pick<CompanyConfig, 'audit'> | null): 'body' | 'ctx' | null {
+  const t = Date.parse(now);
+  if (l.redacted?.fields.includes('body')) return null;
+  if (plusMonths(l.at, retentionMonths(l.category, config)) <= t) return 'body';
+  if (l.ctx && !l.redacted?.fields.includes('ctx') && plusMonths(l.at, retentionMonths('access', config)) <= t) return 'ctx';
+  return null;
+}
+
+/** A redaction a check accepts: an erasure, or a retention past the least time of its category (`AUDIT_RETENTION_LIMITS`). */
+export function redactionAllowed(l: Pick<AuditEvent, 'at' | 'category' | 'redacted'>): boolean {
+  const r = l.redacted;
+  if (!r) return true;
+  if (r.why === 'erasure') return !!r.employeeId && !r.fields.includes('body');
+  const least = r.fields.includes('body') ? AUDIT_RETENTION_LIMITS[l.category].min : AUDIT_RETENTION_LIMITS.access.min;
+  return plusMonths(l.at, least) <= Date.parse(r.at);
+}
+
+/** A5: a line with its body (or session/IP) taken out at retention; place, time, kind and hash stay. */
+export function redactForRetention(l: AuditEvent, what: 'body' | 'ctx', at: IsoDateTime): AuditEvent {
+  if (what === 'ctx') {
+    const { ctx: _c, ...rest } = l;
+    return { ...rest, redacted: { at, why: 'retention', fields: [...new Set([...(l.redacted?.fields ?? []), 'ctx' as const])] } };
+  }
+  const out: AuditEvent = {
+    at: l.at,
+    company: l.company,
+    stream: l.stream,
+    actor: { kind: l.actor.kind, id: '-' },
+    action: l.action,
+    category: l.category,
+    outcome: l.outcome,
+    source: { app: l.source.app },
+    subjects: [],
+    seq: l.seq,
+    id: l.id,
+    prev: l.prev,
+    hash: l.hash,
+    redacted: { at, why: 'retention', fields: ['body'] },
+  };
+  if (l.appAt) out.appAt = l.appAt;
+  return out;
+}
+
+/**
+ * A5: a person's values taken out of a line (erasure): the values of changed fields, the reason
+ * text, the file, the session/IP. Who acted, what was done to which ids, and the outcome stay
+ * (ids are pseudonyms once the person's record is gone).
+ */
+export function redactForErasure(l: AuditEvent, employeeId: EmployeeId, at: IsoDateTime): AuditEvent {
+  const fields: AuditRedaction['fields'] = [];
+  const { ctx, file, ...rest } = l;
+  const out: AuditEvent = { ...rest };
+  if (l.changes?.some((c) => c.diff?.length)) {
+    out.changes = l.changes.map((c) => (c.diff ? { ...c, diff: c.diff.map((d) => ({ path: d.path })) } : c));
+    fields.push('values');
+  }
+  if (l.why?.reason) {
+    const { reason: _r, ...why } = l.why;
+    if (Object.keys(why).length) out.why = why;
+    else delete out.why;
+    fields.push('reason');
+  }
+  if (file) fields.push('file');
+  if (ctx) fields.push('ctx');
+  out.redacted = { at, why: 'erasure', fields: [...new Set([...(l.redacted?.fields ?? []).filter((f) => f !== 'body'), ...fields])], employeeId };
+  return out;
 }
 
 /** Q10: categories a desk user may not act in on their own file (four eyes). */
@@ -1022,6 +1118,7 @@ export function reasonRequired(route: RouteKey, body: unknown, ctx: { settingsOp
     case 'PUT /api/desk-users':
     case 'PUT /api/round-policies/:id':
     case 'POST /api/audit/export':
+    case 'POST /api/audit/people/:id/erase':
     case 'POST /api/settings/open':
       return true;
     default:
@@ -1031,6 +1128,11 @@ export function reasonRequired(route: RouteKey, body: unknown, ctx: { settingsOp
 
 /** Q11: opening a health proof with no open request on the person needs a reason. */
 export const fileReasonRequired = (sensitive: AuditSensitive[], openRequest: boolean): boolean => sensitive.includes('health') && !openRequest;
+
+/** A5 (Q11): does the desk still work on something of this person (a request to decide, a waitlist place, an appeal)? */
+export function hasOpenRequest(requests: readonly { employeeId: string; status: string; appeal?: { outcome?: string } }[], employeeId: string): boolean {
+  return requests.some((r) => r.employeeId === employeeId && (['submitted', 'needsCheck', 'waitlisted'].includes(r.status) || (!!r.appeal && !r.appeal.outcome)));
+}
 
 /** Q12: alert rules, all on by default, sent to the auditors (dashboard and e-mail). */
 export type AuditAlertRule = 'bulkViewing' | 'offHoursExport' | 'ownFile' | 'roleChange' | 'configDuringRound' | 'failedSignIns' | 'chainCheck';
@@ -1143,6 +1245,18 @@ export interface AuditExport {
 export interface AuditVerifyBody {
   from?: string;
   to?: string;
+}
+
+/** A5: erase a person in the log (their record is erased elsewhere). */
+export interface AuditEraseBody {
+  reason: string;
+}
+
+export interface AuditErasure {
+  employeeId: EmployeeId;
+  /** Lines whose values were taken out. */
+  lines: number;
+  at: IsoDateTime;
 }
 
 export interface AuditAlertCloseBody {
