@@ -302,7 +302,7 @@ A route used by several screens is listed under each.
 | `GET /api/exports/access.csv` | Access-control list CSV for a day |
 | `GET /api/exports/access.xlsx` | Access-control list XLSX for a day (T10): one sheet per car park (`carParkId`, default all), expected arrival and departure, one line a person and slot. Bytes: `client.download` |
 
-### A8 Finance and reports
+### A8 Finance (Payroll is its tab)
 
 | Route | What |
 |---|---|
