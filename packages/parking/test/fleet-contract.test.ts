@@ -41,7 +41,7 @@ describe('fleet contract (F0)', () => {
   it('every fleet route is pending until its task lands', () => {
     const fleet = ROUTES.filter((r) => /\/api\/(fleet|travel|places|me\/(trips|fleet-bookings|claims|pt-pass|places))|reports\/fleet|scope3-cat6/.test(r.path));
     expect(fleet.length).toBe(43);
-    const landed = new Set<string>(['POST /api/travel/policy/preview']);
+    const landed = new Set<string>(['POST /api/travel/policy/preview', 'GET /api/me/claims', 'POST /api/me/claims', 'PUT /api/me/pt-pass', 'GET /api/travel/inbox', 'GET /api/travel/claims', 'POST /api/travel/claims/:id/decide', 'POST /api/travel/claims/bulk', 'POST /api/travel/trips/:id/decide']);
     for (const r of fleet) if (!landed.has(r.key)) expect(PENDING_ROUTES[r.key], r.key).toMatch(/^F\d/);
     for (const k of landed) expect(PENDING_ROUTES[k as keyof typeof PENDING_ROUTES]).toBeUndefined();
   });

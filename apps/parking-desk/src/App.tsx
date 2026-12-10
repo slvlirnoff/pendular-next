@@ -21,6 +21,7 @@ import { REPORT_SCREENS } from './reports/index.js';
 import { Reception } from './screens/Reception.js';
 import { DeskUsers } from './screens/DeskUsers.js';
 import { TravelPolicyScreen } from './screens/fleet/TravelPolicy.js';
+import { TripsClaims } from './screens/fleet/TripsClaims.js';
 import { areaOfPath, useAccess } from './lib/roles.js';
 import { LogContactButton } from './components/LogContact.js';
 
@@ -39,6 +40,7 @@ const MENU: { path: string; key: string }[] = [
   { path: 'finance', key: 'd.nav.finance' },
   { path: 'payroll', key: 'd.nav.payroll' },
   { path: 'company', key: 'd.nav.company' },
+  { path: 'travel', key: 'd.nav.tripsClaims' },
   { path: 'travel-policy', key: 'd.nav.travelPolicy' },
   { path: 'onboarding', key: 'd.nav.onboarding' },
   { path: 'reception', key: 'd.nav.reception' },
@@ -55,6 +57,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   employees: () => <Employees />,
   crews: () => <Crews />,
   company: () => <CompanyConfigScreen />,
+  travel: () => <TripsClaims />,
   'travel-policy': () => <TravelPolicyScreen />,
   onboarding: ({ rest }) => <Onboarding step={rest[0]} />,
   reception: () => <Reception />,

@@ -13,6 +13,9 @@ import { MAX_PROOF_BYTES, applyProofFacts, base64Size, fromBase64, proofFactsPro
 import type {
   AddressChangeRequest,
   Booking,
+  BusinessTrip,
+  ExpenseClaim,
+  PtPass,
   Condition,
   DeskThreadMessage,
   DayPart,
@@ -115,7 +118,8 @@ import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerPr
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
 import { policyPreview, TravelPolicyError } from './travelPolicy.js';
-import type { PolicyPreviewBody } from './fleet.js';
+import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
+import type { ClaimBody, ClaimBulkBody, ClaimDecideBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { deskThreadFor, lifeEventOptions, linkSuspension, markThreadRead, plateChangesAfter, suspendActionOf, suspensionProblem, suspensionRequest, suspensionSentence, threadNews, threadProblem, writeThreadMessage } from './deskThread.js';
 import type { ClosureBody } from './daily.js';
 import type { DeskThreadBody } from './daily.js';
@@ -238,6 +242,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   // P7: payroll months; seeded closed months get their frozen lines on first use (the ledger needs occCtx).
   let payrollMonths: PayrollMonth[] = [];
   let payrollFrozen = false;
+  /** F7: travel claims, business trips (approvals, claim ids) and declared PT passes, over the demo fleet file. */
+  let travel: { claims: ExpenseClaim[]; trips: BusinessTrip[]; passes: Record<string, PtPass> } = { claims: [], trips: [], passes: {} };
   // P5: news per employee and the e-mails the tool would send.
   let notifications: Notification[] = [];
   let outbox: OutboxEmail[] = [];
@@ -276,6 +282,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     offerVersions = [];
     payrollMonths = clone(state.payrollMonths ?? []);
     payrollFrozen = false;
+    travel = { claims: clone(fx.fleet?.claims ?? []), trips: clone(fx.fleet?.trips ?? []), passes: clone(fx.fleet?.passes ?? {}) };
     now = atLocal(company.demoToday, '10:00');
     counter = 0;
   };
@@ -456,6 +463,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     bookings: state.bookings,
     releases: state.releases,
     closures,
+    claims: travel.claims,
     subject: () => {
       throw new Error('mock occupancy has no rule subjects');
     },
@@ -804,7 +812,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const months = Array.from({ length: Number(month.slice(5, 7)) }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
     const ctx = occCtx();
     const ledger = new Map(months.map((m) => [m, ledgerForMonth(m, ctx, employees)]));
-    const kinds: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'rentedSpaces'];
+    const kinds: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'travelRefund', 'rentedSpaces'];
     const cfg = config();
     const sum = (ms: string[], k: LedgerKind) => Math.round(ms.flatMap((m) => ledger.get(m)!).filter((l) => l.kind === k).reduce((a, l) => a + l.chf, 0) * 100) / 100;
     const basis = (k: LedgerKind) => {
@@ -819,10 +827,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         case 'bikeSubsidy': return `${ls.length} purchases`;
         case 'mobilityBudget': return `${people} people`;
         case 'closureCredit': return `${people} people, ${ls.length} closures`;
+        case 'travelRefund': return `${ls.length} claims, ${people} people`;
         default: return ls.map((l) => l.basis).join(', ');
       }
     };
-    return kinds.map((kind) => ({ kind, basis: basis(kind), month: sum([month], kind), yearToDate: sum(months, kind) })).filter((l) => l.kind !== 'closureCredit' || l.yearToDate !== 0);
+    return kinds.map((kind) => ({ kind, basis: basis(kind), month: sum([month], kind), yearToDate: sum(months, kind) })).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
   };
 
   // --- E1 home --------------------------------------------------------------------------------
@@ -1749,7 +1758,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       }
       const site = company.sites.find((s) => s.id === e.siteId)!;
       const msgs = [...msgCounts('employee', state.requests.filter((x) => x.employeeId === e.id)).entries()];
-      return { news: homeNews(notifications, e.id), unreadMessages: msgs.reduce((n, [, m]) => n + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days };
+      return { news: homeNews(notifications, e.id), unreadMessages: msgs.reduce((n, [, m]) => n + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days, tripsToClaim: claimApi.toClaimCount(e.id) };
     },
     'GET /api/me/commute': async (c) => {
       const e = me(c);
@@ -2580,6 +2589,80 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
     if (write && d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
   };
+
+  // F7: travel claims (E10, A17) over the mock state, with the API's rules (contract/claims.ts).
+  const claimApi = claimOps({
+    config,
+    today,
+    now: () => now,
+    claims: () => travel.claims,
+    putClaim: (x) => {
+      const i = travel.claims.findIndex((y) => y.id === x.id);
+      if (i >= 0) travel.claims[i] = x;
+      else travel.claims.push(x);
+    },
+    trips: () => travel.trips,
+    putTrip: (t) => {
+      const i = travel.trips.findIndex((y) => y.id === t.id);
+      if (i >= 0) travel.trips[i] = t;
+      else travel.trips.push(t);
+    },
+    employee: (id) => {
+      const e = empById.get(id);
+      const pass = travel.passes[id];
+      return e ? { ...e, ...(pass ? { ptPass: pass } : {}) } : undefined;
+    },
+    putPass: (id, pass) => {
+      travel.passes[id] = pass;
+    },
+    who: (id) => {
+      const e = empById.get(id);
+      return { id, name: e ? `${e.firstName} ${e.lastName}` : id, department: e?.department ?? '' };
+    },
+    vehicles: () => fx.fleet?.vehicles ?? [],
+    damage: () => fx.fleet?.damage ?? [],
+    payrollMonths: () => payrollInputs().months,
+    receiptUrl: (x) => {
+      if (!x.receipt) return undefined;
+      if (x.receipt.startsWith('sample-receipt-')) return `data:application/pdf;base64,${toBase64(sampleReceiptPdf(x, empById.get(x.employeeId)))}`;
+      return files.find((f) => f.fileId === x.receipt)?.fileUrl;
+    },
+    notify: (n) => void notifyOne(n),
+    newId: (p) => nid(p.replace(/-$/, '')),
+  });
+  const claimRun = <T,>(f: () => T): T => {
+    try {
+      return f();
+    } catch (e) {
+      if (e instanceof ClaimError) throw new HttpError(e.status, e.code, e.message);
+      throw e;
+    }
+  };
+  Object.assign(h, {
+    'GET /api/me/claims': (c: Ctx) => claimApi.mine(me(c).id),
+    'POST /api/me/claims': (c: Ctx) => claimRun(() => claimApi.send(me(c).id, c.body as ClaimBody)),
+    'PUT /api/me/pt-pass': (c: Ctx) => claimRun(() => claimApi.setPass(me(c).id, c.body as PtPassBody)),
+    'GET /api/travel/inbox': (c: Ctx) => {
+      deskOrThrow(c, false);
+      return claimApi.inbox(c.query.get('month'));
+    },
+    'GET /api/travel/claims': (c: Ctx) => {
+      deskOrThrow(c, false);
+      return claimApi.list({ month: c.query.get('month'), status: c.query.get('status'), employeeId: c.query.get('employeeId') });
+    },
+    'POST /api/travel/claims/:id/decide': (c: Ctx) => {
+      deskOrThrow(c, true);
+      return claimRun(() => claimApi.decide(c.params.id!, c.body as ClaimDecideBody, c.user!));
+    },
+    'POST /api/travel/claims/bulk': (c: Ctx) => {
+      deskOrThrow(c, true);
+      return claimRun(() => claimApi.bulk(c.body as ClaimBulkBody, c.user!));
+    },
+    'POST /api/travel/trips/:id/decide': (c: Ctx) => {
+      deskOrThrow(c, true);
+      return claimRun(() => claimApi.decideTrip(c.params.id!, c.body as TripDecideBody, c.user!));
+    },
+  });
 
   // P2: contacts (M3) and the desk acting for a person, with the API's checks (contract/contacts.ts).
   {

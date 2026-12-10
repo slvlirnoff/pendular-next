@@ -18,7 +18,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const ines = fx.employees.personas.badPt;
   const [, path] = key.split(' ') as [string, string];
   const fill = path
-    .replace(':id', key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
+    .replace(':id', key.includes('/travel/claims/') ? 'EC-00439' : key.includes('/travel/trips/') ? 'BT-01057' : key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
     .replace(':employeeId', ines)
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq')
@@ -92,6 +92,12 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     // P6: the seeded draft closure (Renens lot, 14 to 18 Dec), applied on PUT.
     'POST /api/closures/impact': closure,
     'POST /api/travel/policy/preview': { policy: TRAVEL_DEFAULTS },
+    // F7: Ines claims her train to Fribourg (8 Dec); the desk refunds Léa's stopped claim at the reference; a trip asking the desk is approved.
+    'POST /api/me/claims': { tripId: 'BT-01059', kind: 'ptTicket', claimedChf: 30, receipt: 'F-x' },
+    'PUT /api/me/pt-pass': { kind: 'none', halfFare: true },
+    'POST /api/travel/claims/:id/decide': { action: 'refundReference' },
+    'POST /api/travel/claims/bulk': { ids: ['EC-00440'], action: 'refundReference' },
+    'POST /api/travel/trips/:id/decide': { action: 'approve' },
     'POST /api/closures': { ...closure, from: '2027-01-11', to: '2027-01-15' },
     'PUT /api/closures/:id': { ...closure, apply: true },
     // P9: Ines asks to suspend her permit for a leave, writes to the desk; the desk answers and moves her home.

@@ -297,6 +297,8 @@ export interface ClaimBody {
   km?: number;
   coveredByPass?: boolean;
   note?: string;
+  /** F7: the class on the ticket (1st class on a 2nd class reference goes to the desk). */
+  receiptClass?: '1' | '2';
 }
 
 /** What sending did: approved at once (within the tolerance), or waiting for the desk and why. */
@@ -508,6 +510,12 @@ export interface ClaimBulkBody {
   action: 'refundReference' | 'refundClaimed';
 }
 
+/** What a bulk decision did: claims decided, and the ones left (not waiting for the desk, or no reference). */
+export interface ClaimBulkResult {
+  decided: ExpenseClaim[];
+  skipped: { id: string; why: string }[];
+}
+
 /** POST /api/travel/trips/:id/decide. */
 export interface TripDecideBody {
   action: 'approve' | 'refuse';
@@ -590,7 +598,6 @@ export const FLEET_PENDING_GETS: Partial<Record<RouteKey, (c: PendingCtx) => unk
   'GET /api/me/trips/:id/fleet': () => null,
   'GET /api/me/fleet-bookings': (): MyFleetBookings => ({ bookings: [] }),
   'GET /api/me/fleet-bookings/:id': () => null,
-  'GET /api/me/claims': (c): MyClaims => ({ toClaim: [], claims: [], pass: c.employee?.ptPass ?? null, policyText: notBuilt('travel.claims.rule') }),
   'GET /api/fleet/calendar': (c): FleetCalendar => ({
     from: c.query.get('from') ?? c.today,
     to: c.query.get('to') ?? c.today,
@@ -603,8 +610,6 @@ export const FLEET_PENDING_GETS: Partial<Record<RouteKey, (c: PendingCtx) => unk
   'GET /api/fleet/vehicles/:id': () => null,
   'GET /api/fleet/bookings/:id': () => null,
   'GET /api/fleet/blocks': (): VehicleBlock[] => [],
-  'GET /api/travel/inbox': (c): TravelInbox => ({ month: monthOf(c), totals: { claims: 0, chf: 0, autoApproved: 0 }, claimsOff: [], tripsOutside: [], damage: [], ruleText: notBuilt('travel.inbox.rule') }),
-  'GET /api/travel/claims': (): ClaimList => ({ claims: [], totals: { chf: 0, byStatus: {} } }),
   'GET /api/exports/scope3-cat6.xlsx': () => null,
   'GET /api/reports/fleet': (c): FleetReport => ({
     from: c.query.get('from') ?? c.today,
@@ -632,14 +637,11 @@ export const FLEET_PENDING_GET_NEEDS: Partial<Record<RouteKey, { who: 'desk' | '
   'GET /api/me/trips/:id/fleet': { who: 'employee', employee: 'caller' },
   'GET /api/me/fleet-bookings': { who: 'employee', employee: 'caller' },
   'GET /api/me/fleet-bookings/:id': { who: 'employee', employee: 'caller' },
-  'GET /api/me/claims': { who: 'employee', employee: 'caller' },
   'GET /api/fleet/calendar': { who: 'desk' },
   'GET /api/fleet/vehicles': { who: 'desk' },
   'GET /api/fleet/vehicles/:id': { who: 'desk' },
   'GET /api/fleet/bookings/:id': { who: 'desk' },
   'GET /api/fleet/blocks': { who: 'desk' },
-  'GET /api/travel/inbox': { who: 'desk' },
-  'GET /api/travel/claims': { who: 'desk' },
   'GET /api/reports/fleet': { who: 'desk' },
   'GET /api/exports/scope3-cat6.xlsx': { who: 'desk' },
 };

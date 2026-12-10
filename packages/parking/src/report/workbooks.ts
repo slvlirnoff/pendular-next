@@ -115,6 +115,7 @@ const KIND_NAMES: Record<string, string> = {
   ptSubsidy: 'PT subsidies',
   bikeSubsidy: 'Bike subsidies',
   mobilityBudget: 'Mobility budgets',
+  travelRefund: 'Business travel refunds',
   rentedSpaces: 'Rented spaces',
 };
 

@@ -118,6 +118,11 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
     if (amount === 0) continue;
     lines.push({ month, kind: 'closureCredit', chf: -amount, employeeId: fix.employeeId, costCentre: cc(fix.employeeId), ref: closure.id, basis: `${n.length} closed day${n.length === 1 ? '' : 's'}, ${fix.compensation!.kind === 'ptDayPass' ? 'PT day pass' : 'credit'} ${fmtChf(fix.compensation!.chfPerDay)} a day` });
   }
+  // F7: trip mobility costs (travel claims) refunded with the salary of the payroll month they were approved for.
+  for (const c of ctx.claims ?? []) {
+    if (c.payrollMonth !== month || (c.status !== 'approved' && c.status !== 'paid') || !c.approvedChf) continue;
+    lines.push({ month, kind: 'travelRefund', chf: -chf(c.approvedChf), employeeId: c.employeeId, costCentre: c.costCentre, ref: c.id, basis: `${c.date} ${c.description}` });
+  }
   return lines;
 }
 
