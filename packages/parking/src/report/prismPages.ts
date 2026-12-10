@@ -227,13 +227,14 @@ function classRows(w: Writer, rows: { label: string; value: number; colour: stri
   w.y += 4;
 }
 
-export function prismPages(w: Writer, ps: PrismSite) {
+/** `first`: the page is already open, under the section's heading. */
+export function prismPages(w: Writer, ps: PrismSite, first = false) {
   const r = ps.stats;
   const D = ps.view.D;
   const f = ps.field;
   const pt = (t: number) => r.cumPt[t] ?? 0;
   // 1. Overview.
-  w.page();
+  if (!first) w.page();
   w.h2(`${ps.name}: reach (Prism)`);
   w.p(`${nf(r.any)} of the ${nf(ps.placed)} staff placed live within ${D} minutes of the site by one of the ways that count (on foot, bike, e-bike, good public transport, a car park, the car). Arriving ${f.meta.from}–${f.meta.to}, weekday; good public transport: at most ${ps.view.cap} change, ${ps.view.freq} connections an hour or more.`);
   reachChart(w, ps);
