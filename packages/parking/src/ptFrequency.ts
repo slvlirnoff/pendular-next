@@ -39,21 +39,27 @@ export function ptWindowOf(r: Pick<CommuteRecord, 'arrivalWindow'>, windowMin = 
   return { from: clock(start), to: r.arrivalWindow.to, minutes: to - start };
 }
 
+/**
+ * The distinct arrival times in the counting window, sorted. Half-open (from, to]: "between 07:00
+ * and 08:00" counts 08:00, not 07:00, so an hourly line counts once. The one rule for the recorded
+ * count and for a live Paths answer, so the two can be compared.
+ */
+export function arrivalsIn(times: ClockTime[], w: { to: ClockTime; minutes: number }): ClockTime[] {
+  const to = min(w.to);
+  const from = to - w.minutes;
+  const at = (t: ClockTime) => {
+    let m = min(t);
+    if (m > to) m -= 1440;
+    return m;
+  };
+  return [...new Set(times.filter((t) => at(t) > from && at(t) <= to))].sort((a, b) => at(a) - at(b));
+}
+
 /** PT connections reaching the site in the window; null without a PT trip or without data to count them. */
 export function ptConnectionsOf(r: Pick<CommuteRecord, 'arrivalWindow' | 'modes' | 'ptLastLeg' | 'ptArrivals'> | null | undefined, windowMin = PT_WINDOW_MIN): PtConnections | null {
   if (!r || !r.modes.pt) return null;
   const w = ptWindowOf(r, windowMin);
-  if (r.ptArrivals) {
-    const to = min(w.to);
-    const from = to - w.minutes;
-    const count = new Set(r.ptArrivals.filter((t) => {
-      let m = min(t);
-      if (m > to) m -= 1440;
-      // Half-open (from, to]: "between 07:00 and 08:00" counts 08:00, not 07:00, so an hourly line counts once.
-      return m > from && m <= to;
-    })).size;
-    return { count, from: w.from, to: w.to, estimated: false };
-  }
+  if (r.ptArrivals) return { count: arrivalsIn(r.ptArrivals, w).length, from: w.from, to: w.to, estimated: false };
   const leg = r.ptLastLeg;
   if (leg && leg.mode !== 'walk' && leg.headwayMin && leg.headwayMin > 0) {
     // At most ceil(window / headway) runs of the last vehicle reach the site in a half-open window,

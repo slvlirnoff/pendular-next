@@ -756,6 +756,8 @@ export interface SplitPart {
 export interface ModalSplitView {
   siteId: SiteId | 'all';
   department: string | 'all';
+  /** Every department of the company, whatever the filter: the screen's department choice (the viewer role may not read the staff list). */
+  departments?: string[];
   allocated: SplitPart[];
   modelled: SplitPart[];
   declared: SplitPart[];
