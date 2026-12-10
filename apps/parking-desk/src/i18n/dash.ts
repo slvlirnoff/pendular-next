@@ -170,7 +170,7 @@ export const DASH: Dicts = {
     'd.dash.daily': '{day}: {a} Anträge für {b} Plätze',
     'd.rounds.keptFree.accessible': '{n, plural, one {# rollstuhlgerechter Platz für eingeschränkte Mobilität frei gehalten} other {# rollstuhlgerechte Plätze für eingeschränkte Mobilität frei gehalten}}',
     'd.rounds.keptFree.motorbike': '{n, plural, one {# Motorradplatz für Motorräder gehalten} other {# Motorradplätze für Motorräder gehalten}}',
-    'd.rounds.notGiven': '{n, plural, one {# Platz nicht vergeben} other {# Plätze nicht vergeben}}',
+    'd.rounds.notGiven': '{n, plural, one {# Platz nicht zugeteilt} other {# Plätze nicht zugeteilt}}',
     'd.dash.dailyRuns': 'Läuft {when}',
     'd.when.today': 'heute um {time}',
     'd.when.tomorrow': 'morgen um {time}',
