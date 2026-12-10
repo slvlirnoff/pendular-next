@@ -1,5 +1,5 @@
 /** G1-G5: the climate report (A10): cat. 6 + 7 view and its workbook. Rules in `@pareto/parking/contract` (climate.ts), shared with mock mode. */
-import { climateOf, climateYear, FleetDeskError, financeByCostCentre, travelFootprints } from '@pareto/parking/contract';
+import { climateOf, climateYear, FleetDeskError, financeByCostCentre, travelFootprints, withoutPeople } from '@pareto/parking/contract';
 import { modulesOf } from '@pareto/parking';
 import { climateWorkbook, type CostCentreYear } from '@pareto/parking/report';
 import type { Service } from '../service.js';
@@ -28,7 +28,10 @@ export const climateRoutes: Handlers = {
     const siteId = query.get('siteId') || undefined;
     const year = run(() => climateYear({ year: query.get('year') }, svc.today()));
     const v = run(() => climateOf(insightsInput(svc), store, { year, siteId: siteId ?? null }));
-    return climateWorkbook(reportData(svc, year, siteId, false), v, travelFootprints(store, year, siteId ? { siteId } : {}), { generatedAt: svc.now });
+    const foot = travelFootprints(store, year, siteId ? { siteId } : {});
+    // Q4: the viewer role reads the report without people: no employee id on the trip lines.
+    const viewer = who.kind === 'desk' && who.user.role === 'viewer';
+    return climateWorkbook(reportData(svc, year, siteId, false), v, viewer ? withoutPeople(foot) : foot, { generatedAt: svc.now });
   },
   'GET /api/exports/report.pdf': async ({ svc, who, query }) => {
     svc.deskRead(who);

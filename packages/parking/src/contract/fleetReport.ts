@@ -55,6 +55,11 @@ export interface FleetReportInput {
 }
 
 /** One trip as the report counts it (also a row of the category 6 workbook). */
+/** Q4: footprints for the viewer role (reports without people): the employee id is left blank. */
+export function withoutPeople(foot: TripFootprint[]): TripFootprint[] {
+  return foot.map((f) => ({ ...f, employeeId: '' }));
+}
+
 export interface TripFootprint {
   tripId: string;
   employeeId: EmployeeId;

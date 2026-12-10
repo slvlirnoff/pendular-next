@@ -1,5 +1,5 @@
 /** Fleet desk (F5, A15 calendar, A16 vehicles): blocks, desk bookings, damage. Rules in `@pareto/parking/contract` (fleetDesk.ts), shared with mock mode. */
-import { fleetDeskOps, FleetDeskError, type BlockBody, type DamageBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, type FleetReportStore } from '@pareto/parking/contract';
+import { fleetDeskOps, FleetDeskError, type BlockBody, type DamageBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from '@pareto/parking/contract';
 import { scope3Cat6Workbook } from '@pareto/parking/report';
 import { HttpError, type Service } from '../service.js';
 import { isWorkingDay } from '../util.js';
@@ -133,6 +133,7 @@ export const fleetReportRoutes: Handlers = {
     svc.deskRead(who);
     const s = reportStore(svc);
     const x = run(() => scope3Cat6Of(s, { year: query.get('year') }));
-    return scope3Cat6Workbook(x.foot, x.lines, { year: x.year, generatedAt: svc.now, company: s.companyName(), policy: x.policy, siteName: x.siteName });
+    const viewer = who.kind === 'desk' && who.user.role === 'viewer';
+    return scope3Cat6Workbook(viewer ? withoutPeople(x.foot) : x.foot, x.lines, { year: x.year, generatedAt: svc.now, company: s.companyName(), policy: x.policy, siteName: x.siteName });
   },
 };
