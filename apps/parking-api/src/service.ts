@@ -29,7 +29,7 @@ import type { Store } from './store/store.js';
 import type { FileBlobs } from './files/blobs.js';
 import type { CommuteSource, Geocoder } from './sources.js';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
-import { lastDayHeld } from '@pareto/parking';
+import { freezeSeededMonths, grantsAsOf, lastDayHeld, type PayrollInputs } from '@pareto/parking';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 
 export class HttpError extends Error {
@@ -96,13 +96,17 @@ export class Service {
     db?: Db,
   ) {
     this.db = db ?? new Db(buildSeed(fx));
-    if (!db) this.ensureDailyRounds();
+    if (!db) {
+      this.ensureDailyRounds();
+      this.freezeSeededPayroll();
+    }
   }
 
   /** Back to the seed; the store is told by the caller (it is async). */
   reset(): void {
     this.db = new Db(buildSeed(this.fx));
     this.ensureDailyRounds();
+    this.freezeSeededPayroll();
     this.db.commit();
   }
 
@@ -289,6 +293,30 @@ export class Service {
       this.ledgerCache.set(month, lines);
     }
     return lines;
+  }
+
+  /** P7: what the payroll functions read (engine/payroll.ts), on the current state. */
+  payrollInputs(): PayrollInputs {
+    return {
+      today: this.today(),
+      config: this.config,
+      employees: this.db.all('employees'),
+      ledger: (m) => this.ledger(m),
+      months: this.db.all('payrollMonths'),
+      grants: this.db.all('grants'),
+      bookings: this.db.all('bookings'),
+      releases: this.db.all('releases'),
+      offers: this.db.all('offers'),
+    };
+  }
+
+  /** P7: seeded closed months get their lines, each frozen from the ledger as it stood when it closed. */
+  private freezeSeededPayroll(): void {
+    const months = this.db.all('payrollMonths');
+    if (!months.some((m) => m.status === 'closed' && !m.lines)) return;
+    const employees = this.db.all('employees');
+    const ledgerAt = (month: string, at: string) => engine.ledgerForMonth(month, { ...this.ctx(), grants: grantsAsOf(this.db.all('grants'), at) }, employees);
+    for (const m of freezeSeededMonths(this.payrollInputs(), ledgerAt)) this.db.put('payrollMonths', m);
   }
 
   // --- applying results --------------------------------------------------------------------------

@@ -41,14 +41,15 @@ describe('role rules', () => {
     expect(routeAccess('reception', 'GET /api/finance').ok).toBe(false);
     expect(routeAccess('reception', 'POST /api/demo/blank').ok).toBe(false);
   });
-  it('HR and finance read their areas; only the mobility manager and HR change payroll', () => {
+  it('HR and finance read their areas; only HR changes payroll (P7)', () => {
     expect(routeAccess('hr', 'GET /api/occupancy').ok).toBe(true);
     expect(routeAccess('hr', 'GET /api/desk/inbox').ok).toBe(false);
     expect(routeAccess('hr', 'POST /api/payroll/:month/close').ok).toBe(true);
     expect(routeAccess('finance', 'POST /api/payroll/:month/close')).toMatchObject({ ok: false, code: 'readOnly' });
     expect(routeAccess('finance', 'POST /api/finance/whatif').ok).toBe(true);
     expect(routeAccess('finance', 'GET /api/rounds').ok).toBe(false);
-    expect(routeAccess('mobilityManager', 'POST /api/payroll/:month/close').ok).toBe(true);
+    expect(routeAccess('mobilityManager', 'POST /api/payroll/:month/close')).toMatchObject({ ok: false, code: 'readOnly' });
+    expect(routeAccess('mobilityManager', 'GET /api/payroll/:month').ok).toBe(true);
   });
 });
 

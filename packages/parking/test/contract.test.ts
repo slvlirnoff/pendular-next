@@ -177,6 +177,8 @@ describe('contract', () => {
         s.url = s.url.replace(':mid', (m.body as { id: string }).id);
         s.headers = persona('reducedMobility');
       }
+      // P7: only HR closes a payroll month (ROLE_ACCESS); the mock seed has every month before December closed.
+      if (r.key === 'POST /api/payroll/:month/close') s.headers = { 'X-Demo-User': 'desk-hr' };
       if (r.key === 'POST /api/rounds/:id/campaign/remind') {
         // P5: reminders are for a round not published yet (the loop published the 2027 one above).
         const fresh = createFixtureApi(fx);

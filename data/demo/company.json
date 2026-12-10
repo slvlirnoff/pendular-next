@@ -233,7 +233,42 @@
         "motis"
       ],
       "defaultSiteId": "lausanne-hq",
-      "mainCarParkId": "lhq-garage"
+      "mainCarParkId": "lhq-garage",
+      "payroll": {
+        "wageCodes": {
+          "permitFee": {
+            "code": "5410",
+            "label": "Parking permit"
+          },
+          "occasionalFee": {
+            "code": "5420",
+            "label": "Occasional parking days"
+          },
+          "releaseCredit": {
+            "code": "6110",
+            "label": "Parking release credit"
+          },
+          "closureCredit": {
+            "code": "6115",
+            "label": "Parking closure credit"
+          },
+          "ptSubsidy": {
+            "code": "6120",
+            "label": "PT subsidy"
+          },
+          "bikeSubsidy": {
+            "code": "6130",
+            "label": "Bike subsidy"
+          },
+          "mobilityBudget": {
+            "code": "6140",
+            "label": "Mobility budget"
+          }
+        },
+        "cutOffDay": 18,
+        "payDay": 25,
+        "layout": "abacus"
+      }
     }
   },
   "sites": [

@@ -55,6 +55,7 @@ import type {
   Lang,
   Offer,
   ParkingRequest,
+  PayrollMonth,
   PersonaId,
   Placement,
   Release,
@@ -208,6 +209,21 @@ export const DEMO_CONFIG: CompanyConfig = {
   geocoders: ['swisstopo', 'motis'],
   defaultSiteId: 'lausanne-hq',
   mainCarParkId: 'lhq-garage',
+  // P7: the payroll system's wage types (Abacus-style numbers, invented), cut-off and pay day.
+  payroll: {
+    wageCodes: {
+      permitFee: { code: '5410', label: 'Parking permit' },
+      occasionalFee: { code: '5420', label: 'Occasional parking days' },
+      releaseCredit: { code: '6110', label: 'Parking release credit' },
+      closureCredit: { code: '6115', label: 'Parking closure credit' },
+      ptSubsidy: { code: '6120', label: 'PT subsidy' },
+      bikeSubsidy: { code: '6130', label: 'Bike subsidy' },
+      mobilityBudget: { code: '6140', label: 'Mobility budget' },
+    },
+    cutOffDay: 18,
+    payDay: 25,
+    layout: 'abacus',
+  },
 };
 
 function companyFile(): CompanyFile {
@@ -1223,6 +1239,39 @@ function sofiaCrewOf(request: ParkingRequest, passengers: EmployeeId[], byId: Ma
   ];
 }
 
+/**
+ * P7: HR closed every 2026 month up to November on its cut-off day (the lines are frozen when the
+ * demo loads). One decision after November closed: a PT subsidy holder's receipt was refused at a
+ * spot check on 2 Dec, the subsidy ended on 15 Nov, so December pays a correction for November.
+ */
+function seedPayroll(grants: Grant[], requests: ParkingRequest[], P: Record<string, EmployeeId>, spotIds: Set<EmployeeId>, leavers?: EmploymentFile): PayrollMonth[] {
+  const months: PayrollMonth[] = Array.from({ length: 11 }, (_, i) => {
+    const m = `2026-${pad(i + 1, 2)}`;
+    return { month: m, status: 'closed', cutOffOn: `${m}-18`, payOn: `${m}-25`, closedAt: `${m}-18T15:00:00Z`, closedBy: 'desk-hr' };
+  });
+  const personas = new Set(Object.values(P));
+  const leaving = new Set((leavers?.employment ?? []).map((x) => x.employeeId));
+  const asked = new Map<EmployeeId, number>();
+  for (const r of requests) asked.set(r.employeeId, (asked.get(r.employeeId) ?? 0) + 1);
+  const g = grants
+    .filter((x) => x.offerId === 'pt-subsidy' && x.from === '2026-01-01' && !x.endedOn && !personas.has(x.employeeId) && !spotIds.has(x.employeeId) && !leaving.has(x.employeeId) && asked.get(x.employeeId) === 1 && grants.filter((y) => y.employeeId === x.employeeId).length === 1)
+    .at(-1);
+  if (g) {
+    g.endedOn = '2026-11-15';
+    g.changes = [
+      {
+        at: '2026-12-02T10:15:00+01:00',
+        by: 'desk-mobility',
+        action: 'end',
+        from: '2026-11-16',
+        text: { key: 'grant.change.endSpotCheck', fallback: 'Ended from 16 Nov: the PT receipt was refused at the spot check', params: { date: '2026-11-16' } },
+        before: { endedOn: null },
+      },
+    ];
+  }
+  return months;
+}
+
 function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile, seed: number, leavers?: EmploymentFile): SeedFile {
   const rnd = mulberry32(seed + 1);
   const byId = new Map(people.employees.map((e) => [e.id, e]));
@@ -1640,6 +1689,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   // T6: every booking, release and day request names its slot (the older `part` stays as its label).
   for (const x of [...bookings, ...releases]) x.slotId ??= slotIdOf(x);
   for (const r of requests) if (r.dates?.length && !r.slotId) r.slotId = slotIdOf(r);
+  const payrollMonths = seedPayroll(grants, requests, P, spotIds, leavers);
   // P6: a closure the desk has drafted and not applied yet (M7): row C of the Renens lot is
   // resurfaced next week. Opening it shows who is hit and the proposed moves.
   const closures: Closure[] = [
@@ -1655,7 +1705,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       by: 'desk-mobility',
     },
   ];
-  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey, crews, closures, contacts };
+  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, daily], bookings, releases, survey, crews, closures, contacts, payrollMonths };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -470,7 +470,7 @@ and in `write` for a write (what-if, eligibility count and closure impact count 
 reads (`GET /api/company`, `/company/config`, `/desk-users`) are open to every desk role, the
 offers and staff list to all but reception. Refusals are 403 `notForRole` or `readOnly`. A handler
 that lets a read-only role change one area calls `svc.deskWrite(who, area)` (P7: HR closes the
-payroll month). The mobility manager also writes `payroll`. Reception works for
+payroll month; P7 decided HR only, not the mobility manager). Reception works for
 `DeskUser.carParkIds` only (403 `notYourCarPark`), never gets an employee id, and cannot open proof
 files. A P task that adds a desk screen adds its path to `PATH_AREAS` in the desk's `lib/roles.ts`
 (an unknown path falls back to the area of the same name, else the inbox).
