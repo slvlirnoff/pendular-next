@@ -113,7 +113,7 @@ group('crew changes', () => {
   it('the last passenger leaving starts 30 days of grace; after it the driver pays the standard price', () => {
     const left = leaveCrew(active, 'L', 'left', '2026-12-09', [driver, rider], cfg, NOW);
     expect(left.crew).toMatchObject({ status: 'grace', graceUntil: '2027-01-08' });
-    expect(left.grants).toEqual([{ ...rider, endedOn: '2026-12-09' }]);
+    expect(left.grants).toEqual([{ ...rider, endedOn: '2026-12-09', endReason: 'returned' }]);
     expect(settleCrew(left.crew, '2027-01-08', { grants: [driver], offers: OFFERS, config: cfg })).toBeNull();
     const after = settleCrew(left.crew, '2027-01-09', { grants: [driver], offers: OFFERS, config: cfg })!;
     expect(after.crew.status).toBe('standardPrice');
@@ -136,7 +136,7 @@ group('crew changes', () => {
   it('a crew whose driver gave the permit back ends, with every passenger’s grant', () => {
     const out = settleCrew(active, '2027-03-01', { grants: [{ ...driver, endedOn: '2027-02-28' }, rider], offers: OFFERS, config: cfg })!;
     expect(out.crew).toMatchObject({ status: 'ended', endedOn: '2027-02-28' });
-    expect(out.grants).toEqual([{ ...rider, endedOn: '2027-02-28' }]);
+    expect(out.grants).toEqual([{ ...rider, endedOn: '2027-02-28', endReason: 'crewEnded' }]);
   });
 });
 

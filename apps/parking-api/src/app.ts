@@ -37,6 +37,7 @@ import { DataJobs } from './dataJobs.js';
 import { blankSnapshot, onboardingRoutes } from './routes/onboarding.js';
 import { grantRoutes } from './routes/grants.js';
 import { threadRoutes } from './routes/thread.js';
+import { noteRoutes } from './routes/notes.js';
 import { idProblem, slugOf } from '@pareto/parking/contract';
 import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
@@ -79,7 +80,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   const store = opts.store ?? memoryStore();
   const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures), files: opts.files ?? memoryBlobs(), ...(opts.businessTrips ? { businessTrips: opts.businessTrips } : {}), ...(opts.placeSuggest ? { placeSuggest: opts.placeSuggest } : {}) }, db ?? undefined);
   svc.db.commit();
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes };
   const app = new Hono();
 
   // One write at a time, so each request's changes reach the store whole and in order.
@@ -137,6 +138,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       svc.db.begin();
       try {
         writes();
+        svc.settleGrants();
         if (svc.db.hasChanges()) await store.apply(svc.db.pendingChanges());
         svc.db.commit();
       } catch (err) {
@@ -195,6 +197,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           if (write) {
             // P5: news and e-mails for what this write decided, campaign steps due, digests.
             afterWrite(svc, who);
+            // Grant model: the requests and bookings this write changed get their grants.
+            svc.settleGrants();
             if (svc.db.hasChanges()) await store.apply(svc.db.pendingChanges());
             svc.db.commit();
             // An upload queued addresses: the background jobs start once it is saved.
@@ -229,6 +233,6 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
 
 /** Routes of the contract the API has no handler for (none, a test checks it). */
 export function missingRoutes(): RouteKey[] {
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes };
   return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset' && k !== 'POST /api/demo/blank');
 }

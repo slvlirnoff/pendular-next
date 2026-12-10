@@ -22,6 +22,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const zoeService = { vehicleId: zoe.vehicleId, from: zoe.from, to: zoe.to, reason: zoe.reason };
   const fill = path
     .replace(':id', key.includes('/travel/claims/') ? 'EC-00439' : key.includes('/me/claims/') ? 'EC-00507' : key.includes('/travel/trips/') ? 'BT-01057' : key.includes('/fleet/vehicles/') ? 'FV-02' : key.includes('/fleet/blocks/') ? 'VB-0002' : key.includes('/fleet/bookings/') || key.includes('fleet-bookings/') ? 'FB-00442' : key.includes('/me/trips/') ? 'BT-00442' : key.includes('/fleet/damage/') ? 'DR-0002' : key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
+    .replace(':kind', 'request')
     .replace(':employeeId', ines)
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq')
@@ -130,6 +131,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/suspensions': { grantId: 'G-00001', from: '2026-12-14', to: '2026-12-23', reason: 'Parental leave' },
     'POST /api/me/desk-thread': { body: 'Can I pay my permit in two parts?', topic: 'payment' },
     'POST /api/desk/people/:id/thread': { body: 'Yes, from January.' },
+    // Desk note (Cyprien 10 Dec): an internal note on Ines's request.
+    'PUT /api/desk/notes/:kind/:id': { text: 'Manager confirmed the early shift by phone.' },
     'POST /api/desk/people/:id/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 46.51, lon: 6.5 } },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';

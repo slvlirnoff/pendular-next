@@ -50,8 +50,8 @@ export const engine = {
   occupancy: W2.occupancy,
 };
 
-/** A grant running on a date: `endedOn` is the last day it runs, as in the engine. */
-export const activeOn = (g: Grant, d: IsoDate) => g.from <= d && d <= (g.endedOn ?? g.to);
+/** A grant running on a date: `endedOn` is the last day it runs, as in the engine (a days grant: one of its days). */
+export const activeOn = (g: Grant, d: IsoDate) => g.from <= d && d <= (g.endedOn ?? g.to) && (!g.dates || g.dates.includes(d));
 
 /**
  * The occasional pools' own spaces nobody booked on a day at these car parks (the whole day),

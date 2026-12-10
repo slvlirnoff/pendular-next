@@ -100,7 +100,7 @@ export function settleConditions(svc: Service): void {
     const lastDay = g.condition!.endOn!;
     if (lastDay < addDays(svc.today(), -1)) {
       // Past already (the clock jumped): end it then, without the yesterday rule of the desk's action.
-      svc.db.put('grants', { ...g, endedOn: lastDay < g.from ? addDays(g.from, -1) : lastDay, changes: [...(g.changes ?? []), { at: svc.now, by: 'system', action: 'end', from: addDays(lastDay, 1), text: { key: 'grant.change.end', params: { lastDay, reason: 'no document' }, fallback: `Ends on ${lastDay} (no document).` } }] });
+      svc.db.put('grants', { ...g, endedOn: lastDay < g.from ? addDays(g.from, -1) : lastDay, endReason: 'conditionUnmet', endedAt: svc.now, changes: [...(g.changes ?? []), { at: svc.now, by: 'system', action: 'end', from: addDays(lastDay, 1), text: { key: 'grant.change.end', params: { lastDay, reason: 'no document' }, fallback: `Ends on ${lastDay} (no document).` } }] });
       if (g.carParkId) svc.promote({ carParkId: g.carParkId, ...(g.poolId ? { poolId: g.poolId } : {}), from: svc.today() });
       continue;
     }

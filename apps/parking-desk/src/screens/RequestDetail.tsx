@@ -20,6 +20,7 @@ import { historyText, keyText, noteText } from '../lib/words.js';
 import { DocSelect, ReasonPill } from './Inbox.js';
 import { ProofViewer } from '../components/ProofViewer.js';
 import { PtConnections } from '../components/PtConnections.js';
+import { DeskNote } from '../components/DeskNote.js';
 import { DeskMessages } from '../components/DeskMessages.js';
 import { arrivalsIn, fmtRatio, ptConnectionsOf, ptWindowOf } from '@pareto/parking';
 import { GrantTermsForm } from '../components/GrantTerms.js';
@@ -107,6 +108,7 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
         </div>
 
         <div style={{ flex: '2 1 460px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+          <DeskNote kind="request" id={r.id} name={e.firstName} />
           {r.crewId || d.offer.type === 'carpool' ? <CrewOfPerson employeeId={e.id} /> : null}
           {cardOrder(reason0).map((c) => cards[c])}
         </div>

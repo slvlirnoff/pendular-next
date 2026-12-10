@@ -1,5 +1,6 @@
 /** N10: what "Mine" lists: the benefits I hold now and those that start later, not day bookings. */
 import type { Grant } from '@pareto/parking';
+import { isPeriodGrant } from '@pareto/parking';
 
 export interface MineRow {
   grant: Grant;
@@ -11,7 +12,7 @@ export interface MineRow {
 
 export function mineOf(grants: Grant[], today: string): MineRow[] {
   return grants
-    .filter((g) => g.kind !== 'booking')
+    .filter((g) => isPeriodGrant(g))
     .map((g) => ({ grant: g, lastDay: g.endedOn ?? g.to, when: (g.from > today ? 'coming' : 'now') as MineRow['when'] }))
     .filter((r) => r.lastDay >= today && r.lastDay >= r.grant.from)
     .sort((a, b) => (a.when === b.when ? a.grant.from.localeCompare(b.grant.from) : a.when === 'now' ? -1 : 1));

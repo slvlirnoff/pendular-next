@@ -10,7 +10,7 @@ import { paretoFor, tripsFor } from '../saved.js';
 import { carpool, pendingPassengers } from '../domain/carpool.js';
 import { moveHome } from '../domain/address.js';
 import { notifyEmployee } from '../notify.js';
-import { appealOf, slotFields, slotIdOf } from '@pareto/parking';
+import { appealOf, isPeriodGrant, slotFields, slotIdOf } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
 import { QUOTA_SENTENCES, grantedIncrease, inboxExtras, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
 import type { GrantTerms } from '@pareto/parking/contract';
@@ -546,7 +546,7 @@ export const deskRoutes: Handlers = {
           ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(svc, r) } : {}),
         }
       : undefined;
-    return { request: r, employee: e, offer, commute: svc.commuteOf(e), holdings: svc.activeGrants(e.id), coming: comingOf({ grants: svc.grantsOf(e.id) }, e.id, svc.today()), placement: r.placement ?? null, related: svc.requestsOf(e.id).filter((x) => x.id !== r.id), ...(task ? { task } : {}) };
+    return { request: r, employee: e, offer, commute: svc.commuteOf(e), holdings: svc.activeGrants(e.id).filter(isPeriodGrant), coming: comingOf({ grants: svc.grantsOf(e.id) }, e.id, svc.today()), placement: r.placement ?? null, related: svc.requestsOf(e.id).filter((x) => x.id !== r.id), ...(task ? { task } : {}) };
   },
 
   // T9: saved, recorded, or fetched live; START/END named after the home and the site.

@@ -160,7 +160,7 @@ export function leaverEffects(
     if (end <= lastDay) continue;
     const endedOn = g.from > lastDay ? addDays(g.from, -1) : lastDay;
     if (g.endedOn !== undefined && g.endedOn <= endedOn) continue;
-    out.grants.push({ ...g, endedOn });
+    out.grants.push({ ...g, endedOn, endReason: 'leaver' });
     endedRequests.add(g.requestId);
     // A space held after the last day goes to the people waiting, from the day after (never in the past).
     // A carpool passenger's grant holds no space of its own (K2): nothing to hand on.
@@ -189,7 +189,7 @@ export function leaverEffects(
       if (driver && (driver.endedOn ?? driver.to) <= lastDay) continue;
       for (const p of crew.passengers) {
         const g = p.grantId ? state.grants.find((x) => x.id === p.grantId) : undefined;
-        if (g && (g.endedOn ?? g.to) > lastDay) put({ ...g, endedOn: g.from > lastDay ? addDays(g.from, -1) : lastDay });
+        if (g && (g.endedOn ?? g.to) > lastDay) put({ ...g, endedOn: g.from > lastDay ? addDays(g.from, -1) : lastDay, endReason: 'crewEnded' });
       }
       out.crews.push({ ...crew, endedOn: lastDay });
     }
