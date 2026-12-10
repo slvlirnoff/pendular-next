@@ -20,7 +20,7 @@ const SEGMENTS: Segment[] = ['goodPt', 'cycling', 'noAlternative'];
 const COLUMNS: UploadColumn[] = ['id', 'firstName', 'lastName', 'email', 'language', 'site', 'department', 'costCentre', 'address', 'postcode', 'town', 'contractPct', 'grade', 'hiredOn', 'leavesOn', 'shift', 'workdays', 'start', 'end', 'onCall', 'shiftWork', 'companyCar', 'reducedMobility', 'plate', 'ignore'];
 const PAGE = 25;
 
-/** A6: the staff list, with tabs Staff / Addresses to fix / Upload (N5). A name opens the person page. */
+/** A6: the staff list, with tabs Staff / Addresses to check / Upload (N5). A name opens the person page. */
 export function Employees({ tab }: { tab?: string }) {
   const { t, lang } = useI18n();
   const all = useRoute('GET /api/employees', { query: { pageSize: 1 } });
