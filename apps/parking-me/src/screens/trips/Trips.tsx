@@ -210,7 +210,9 @@ function PlaceField({ value, onPick, near }: { value: PlaceHit | null; onPick(h:
 
 function SearchForm() {
   const { t } = useI18n();
-  const { demoNow } = useApi();
+  const { demoNow, deskView } = useApi();
+  // A3: in the desk view the API runs the search without keeping it, so the answer is shown here.
+  const [tried, setTried] = useState<TripView | null>(null);
   const { busy, error, run } = useAct();
   const [to, setTo] = useState<PlaceHit | null>(null);
   const [from, setFrom] = useState<'site' | 'home'>('site');
@@ -224,49 +226,53 @@ function SearchForm() {
       if (!to) throw new Error(t('m.tr.pickPlace'));
       const target = to.place ? { placeId: to.place.id } : { label: to.address!.label, location: to.address!.location };
       const v = await c.call('POST /api/me/trips/search', { body: { to: target, from: { kind: from }, date, arriveBy, returnAt: back ? returnAt : null, ...(purpose.trim() ? { purpose: purpose.trim() } : {}) } });
-      go('trips', v.trip.id);
+      if (deskView) setTried(v);
+      else go('trips', v.trip.id);
     });
   return (
-    <section className="pd-card tr-form" aria-labelledby="tr-search">
-      <h2 id="tr-search">{t('m.tr.search')}</h2>
-      <label className="tr-field">
-        <span>{t('m.tr.to')}</span>
-        <PlaceField value={to} onPick={setTo} />
-      </label>
-      <div className="tr-two">
+    <>
+      <section className="pd-card tr-form" aria-labelledby="tr-search">
+        <h2 id="tr-search">{t('m.tr.search')}</h2>
         <label className="tr-field">
-          <span>{t('m.tr.from')}</span>
-          <select className="tr-input" value={from} onChange={(e) => setFrom(e.target.value as 'site' | 'home')}>
-            <option value="site">{t('m.tr.fromSite')}</option>
-            <option value="home">{t('m.tr.fromHome')}</option>
-          </select>
+          <span>{t('m.tr.to')}</span>
+          <PlaceField value={to} onPick={setTo} />
         </label>
+        <div className="tr-two">
+          <label className="tr-field">
+            <span>{t('m.tr.from')}</span>
+            <select className="tr-input" value={from} onChange={(e) => setFrom(e.target.value as 'site' | 'home')}>
+              <option value="site">{t('m.tr.fromSite')}</option>
+              <option value="home">{t('m.tr.fromHome')}</option>
+            </select>
+          </label>
+          <label className="tr-field">
+            <span>{t('m.tr.date')}</span>
+            <DateField className="tr-input" value={date} onChange={(e) => setDate(e.target.value)} />
+          </label>
+        </div>
+        <div className="tr-two">
+          <label className="tr-field">
+            <span>{t('m.tr.arriveBy')}</span>
+            <TimeField className="tr-input" value={arriveBy} onChange={(e) => setArriveBy(e.target.value)} />
+          </label>
+          <label className="tr-field">
+            <span>
+              <input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} /> {t('m.tr.leaveAt')}
+            </span>
+            <TimeField className="tr-input" value={returnAt} disabled={!back} onChange={(e) => setReturnAt(e.target.value)} />
+          </label>
+        </div>
         <label className="tr-field">
-          <span>{t('m.tr.date')}</span>
-          <DateField className="tr-input" value={date} onChange={(e) => setDate(e.target.value)} />
+          <span>{t('m.tr.purpose')}</span>
+          <input className="tr-input" value={purpose} placeholder={t('m.tr.purposePh')} onChange={(e) => setPurpose(e.target.value)} />
         </label>
-      </div>
-      <div className="tr-two">
-        <label className="tr-field">
-          <span>{t('m.tr.arriveBy')}</span>
-          <TimeField className="tr-input" value={arriveBy} onChange={(e) => setArriveBy(e.target.value)} />
-        </label>
-        <label className="tr-field">
-          <span>
-            <input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} /> {t('m.tr.leaveAt')}
-          </span>
-          <TimeField className="tr-input" value={returnAt} disabled={!back} onChange={(e) => setReturnAt(e.target.value)} />
-        </label>
-      </div>
-      <label className="tr-field">
-        <span>{t('m.tr.purpose')}</span>
-        <input className="tr-input" value={purpose} placeholder={t('m.tr.purposePh')} onChange={(e) => setPurpose(e.target.value)} />
-      </label>
-      {error ? <p className="pd-error" role="alert">{error}</p> : null}
-      <button type="button" className="pd-btn pri tr-wide" disabled={busy || !to} onClick={submit}>
-        {busy ? t('m.tr.searching') : t('m.tr.searchBtn')}
-      </button>
-    </section>
+        {error ? <p className="pd-error" role="alert">{error}</p> : null}
+        <button type="button" className="pd-btn pri tr-wide" disabled={busy || !to} onClick={submit}>
+          {busy ? t('m.tr.searching') : t('m.tr.searchBtn')}
+        </button>
+      </section>
+      {tried ? <Results key={tried.trip.id} v={tried} /> : null}
+    </>
   );
 }
 
