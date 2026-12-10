@@ -11,6 +11,7 @@
  */
 import type { Booking, Grant, IsoDate, OccupancyCell, SpacePool } from '../types.js';
 import { activeOn, isPermit } from './common.js';
+import { poolPurposeOf } from '../config.js';
 import { suspendedOn } from './grantActions.js';
 import type { ProcessContext } from './context.js';
 import { eachDate } from './dates.js';
@@ -129,7 +130,8 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
     for (const pool of pools) {
       const parts: OccupancyCell[] = [];
       for (const part of grid.segs) {
-        const granted = held.get(pool.id)?.get(part)?.size ?? 0;
+        // F1: a fleet pool's spaces are held by pool vehicles, every day and segment.
+        const granted = poolPurposeOf(pool) === 'fleet' ? Math.max(0, pool.spaces - (closed.get(pool.id) ?? 0)) : (held.get(pool.id)?.get(part)?.size ?? 0);
         const bk = booked.get(pool.id)?.[part] ?? 0;
         const rel = released.get(pool.id)?.[part] ?? 0;
         const inn = movedIn.get(pool.id)?.[part] ?? 0;

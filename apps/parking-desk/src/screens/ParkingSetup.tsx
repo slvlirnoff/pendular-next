@@ -12,7 +12,7 @@ import { PoolFeatures, PoolFeaturesEditor } from '../components/PoolFeatures.js'
 import { featureProblems } from '../lib/spaces.js';
 import { ClosuresPanel } from './Closures.js';
 
-export const POOL_ORDER: PoolCategory[] = ['yearly', 'occasional', 'visitor', 'carpool', 'reducedMobility', 'ev', 'motorbike', 'bike', 'reserve'];
+export const POOL_ORDER: PoolCategory[] = ['yearly', 'occasional', 'visitor', 'carpool', 'reducedMobility', 'ev', 'motorbike', 'bike', 'reserve', 'fleet'];
 export const POOL_COLOUR: Record<PoolCategory, string> = {
   yearly: 'var(--pool-yearly)',
   occasional: 'var(--pool-occasional)',
@@ -23,6 +23,7 @@ export const POOL_COLOUR: Record<PoolCategory, string> = {
   motorbike: 'var(--pool-motorbike)',
   bike: 'var(--pool-ev)',
   reserve: 'var(--pool-reserve)',
+  fleet: 'var(--pool-reserve)',
 };
 
 /** A4: sites and car parks on a map, each car park's pools, and a form to add or change one. */

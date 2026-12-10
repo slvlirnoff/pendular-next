@@ -251,6 +251,9 @@ function companyFile(): CompanyFile {
   pool('renens-lot', 'visitor', 6);
   pool('renens-lot', 'reducedMobility', 2);
   pool('renens-lot', 'reserve', 4);
+  // F1: pool cars and vans hold their own spaces (F1-F6 in the garage, R7-R9 on the Renens lot).
+  pool('lhq-garage', 'fleet', 6);
+  pool('renens-lot', 'fleet', 4);
   pool('prail-renens', 'yearly', 20);
   pool('centre-public', 'occasional', 20);
   // K5: what the spaces are (features) apart from who they are for (purpose). Counts may overlap
@@ -277,6 +280,8 @@ function companyFile(): CompanyFile {
   feat('renens-lot-visitor', { purpose: 'visitor', features: [{ feature: 'ev', spaces: 1, kw: 22 }] });
   feat('renens-lot-reducedMobility', { purpose: 'yearly', features: [{ feature: 'accessible', spaces: 2 }], restrictedTo: reducedMobility, unusedGoesTo: { accessible: 'daily' }, dailyFirst: { accessible: reducedMobility } });
   feat('renens-lot-reserve', { purpose: 'reserve' });
+  feat('lhq-garage-fleet', { purpose: 'fleet', namedSpaces: ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'], features: [{ feature: 'covered', spaces: 6 }, { feature: 'ev', spaces: 5, kw: 11, namedSpaces: ['F1', 'F2', 'F3', 'F4', 'F6'] }] });
+  feat('renens-lot-fleet', { purpose: 'fleet', namedSpaces: ['R7', 'R8', 'R9', 'R10'], features: [{ feature: 'ev', spaces: 3, kw: 11, namedSpaces: ['R7', 'R9', 'R10'] }] });
   feat('prail-renens-yearly', { purpose: 'yearly', features: [{ feature: 'ev', spaces: 2, kw: 22 }] });
   feat('centre-public-occasional', { purpose: 'occasional', features: [{ feature: 'covered', spaces: 20 }] });
 
@@ -581,8 +586,8 @@ function companyFile(): CompanyFile {
       },
     ],
     carParks: [
-      { id: 'lhq-garage', siteId: 'lausanne-hq', name: 'Lausanne HQ garage', address: 'Avenue de la Gare 10, Lausanne, levels -1 and -2', location: { lat: 46.5184, lon: 6.6293 }, kind: 'owned', accessHours: { from: '05:00', to: '23:00' }, totalSpaces: 360, walkToSiteMin: 1, notes: 'Released yearly spaces join the occasional pool for that day. Reserve is held by the desk for new hires and emergencies.' },
-      { id: 'renens-lot', siteId: 'renens', name: 'Renens surface lot', address: 'Rue du Simplon 5, Renens', location: { lat: 46.5369, lon: 6.5808 }, kind: 'owned', accessHours: '24h', totalSpaces: 70, walkToSiteMin: 1, notes: 'Shift staff (Logistics) have priority on the daily round.' },
+      { id: 'lhq-garage', siteId: 'lausanne-hq', name: 'Lausanne HQ garage', address: 'Avenue de la Gare 10, Lausanne, levels -1 and -2', location: { lat: 46.5184, lon: 6.6293 }, kind: 'owned', accessHours: { from: '05:00', to: '23:00' }, totalSpaces: 366, walkToSiteMin: 1, notes: 'Released yearly spaces join the occasional pool for that day. Reserve is held by the desk for new hires and emergencies. Spaces F1 to F6 hold the pool cars and the van.' },
+      { id: 'renens-lot', siteId: 'renens', name: 'Renens surface lot', address: 'Rue du Simplon 5, Renens', location: { lat: 46.5369, lon: 6.5808 }, kind: 'owned', accessHours: '24h', totalSpaces: 74, walkToSiteMin: 1, notes: 'Shift staff (Logistics) have priority on the daily round. Spaces R7 to R10 hold the pool cars and the van.' },
       { id: 'prail-renens', siteId: 'renens', name: 'Park and Rail Renens', address: 'SBB car park, Renens station', location: { lat: 46.5368, lon: 6.5786 }, kind: 'rented', accessHours: '24h', totalSpaces: 20, walkToSiteMin: 4, notes: 'Monthly SBB permits held by the company, re-assigned in the yearly round.' },
       { id: 'centre-public', siteId: 'lausanne-hq', name: 'Parking du Centre (public)', address: 'Rue Centrale 3, Lausanne', location: { lat: 46.5207, lon: 6.6325 }, kind: 'external', accessHours: '24h', totalSpaces: 20, walkToSiteMin: 6, notes: 'Day tickets bought by the company, 20 a day.' },
     ],
@@ -1802,7 +1807,7 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
     'profiles.json': profiles,
     'employment.json': { ...employment, phones: internalPhones(staff.employees) },
     // F0: pool vehicles and places (F1 adds the history).
-    'fleet.json': makeFleet(header),
+    'fleet.json': makeFleet(header, declared, company.sites, people.personas),
   };
   for (const s of ['lausanne-hq', 'renens'] as const) files[`hectares-${s}.json`] = makeHectares(grid, s, opts.hectareRadiusKm ?? 15);
   for (const persona of PERSONAS) {

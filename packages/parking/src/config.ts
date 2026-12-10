@@ -181,6 +181,7 @@ export function poolPurposeOf(p: SpacePool): PoolPurpose {
     case 'visitor':
     case 'reserve':
     case 'carpool':
+    case 'fleet':
       return p.category;
     default:
       // yearly, and the feature categories (reducedMobility, ev, motorbike, bike) that K5 turns into features of a yearly pool.

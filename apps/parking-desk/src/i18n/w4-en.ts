@@ -81,7 +81,7 @@ export const EN: Dict = {
   'd.tiers.pools': 'Pools, in order', 'd.tiers.ifNot': 'If not granted', 'd.tiers.next': 'Next tier they qualify for', 'd.tiers.wait': 'Waitlist',
   'd.tiers.add': 'Add tier', 'd.tiers.newName': 'New tier', 'd.tiers.renewal': 'Holders keep their permit if they still meet their tier', 'd.tiers.floor': 'Each department gets at least', 'd.tiers.floorPct': 'Department floor in %',
   'd.pool.yearly': 'Yearly', 'd.pool.occasional': 'Occasional', 'd.pool.visitor': 'Visitors', 'd.pool.carpool': 'Carpool', 'd.pool.reducedMobility': 'Reduced mobility', 'd.pool.ev': 'EV charging',
-  'd.pool.motorbike': 'Motorbike', 'd.pool.bike': 'Bike', 'd.pool.reserve': 'Reserve',
+  'd.pool.motorbike': 'Motorbike', 'd.pool.bike': 'Bike', 'd.pool.reserve': 'Reserve', 'd.pool.fleet': 'Pool vehicles',
 
   // Rules builder
   'd.rules.all': 'All must hold', 'd.rules.none': 'No rule: everyone is eligible.', 'd.rules.passTitle': 'Employees who pass this rule', 'd.rules.declared': 'declared', 'd.rules.pass': '{n} pass',
