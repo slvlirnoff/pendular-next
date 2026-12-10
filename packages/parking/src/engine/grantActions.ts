@@ -219,6 +219,7 @@ export function termsProblem(t: GrantTerms | undefined, base: { from: IsoDate; t
   const to = t.to ?? base.to;
   if (t.from && t.from < env.today) return 'terms.from cannot be before today';
   if (to < from) return 'terms.to is before terms.from';
+  if (t.subsidyChf !== undefined && !(Number.isFinite(t.subsidyChf) && t.subsidyChf >= 0)) return 'terms.subsidyChf must be a positive amount';
   if (t.carParkId && !env.carParks.some((c) => c.id === t.carParkId)) return `No car park ${t.carParkId}`;
   const cp = t.carParkId ?? base.carParkId;
   if (t.poolId && !env.pools.some((p) => p.id === t.poolId && (!cp || p.carParkId === cp))) return `No pool ${t.poolId} at ${cp}`;
@@ -276,6 +277,7 @@ export function withTerms(g: Grant, t: GrantTerms | undefined, env: TermsEnv, op
     const { space: _s, poolId: _p, priceChf: _c, ...rest } = next;
     next = { ...rest, ...(cp ? { carParkId: cp } : {}), ...(pool ? { poolId: pool.id } : {}), ...(space ? { space } : {}), ...(price !== undefined ? { priceChf: price } : {}) };
   }
+  if (!permit && t.subsidyChf !== undefined && t.subsidyChf >= 0) next.subsidyChf = t.subsidyChf;
   if (t.reviewOn) next.reviewOn = t.reviewOn;
   if (t.condition) next.condition = { ...t.condition, ...(t.condition.ifMissing !== 'remindThenEnd' ? { endOn: undefined } : {}), ...(opts.messageId ? { messageId: opts.messageId } : {}) } as GrantCondition;
   if (next.condition && next.condition.endOn === undefined) delete next.condition.endOn;
@@ -292,7 +294,8 @@ export function termsSentence(g: Grant, carParkName: string | undefined, offerNa
   const c = g.condition && !g.condition.metAt ? g.condition : undefined;
   const out = {} as Full;
   for (const lang of LANGS) {
-    const name = offerName[lang] ?? offerName.fr ?? '';
+    const amount = !isPermit(g) && g.subsidyChf ? ` (${fmtChf(g.subsidyChf)})` : '';
+    const name = `${offerName[lang] ?? offerName.fr ?? ''}${amount}`;
     const head = isPermit(g) && where
       ? { fr: `Vous avez une place au ${where}, du ${d(g.from, lang)} au ${d(g.to, lang)}.`, en: `You have a space in the ${where}, from ${d(g.from, lang)} to ${d(g.to, lang)}.`, de: `Sie haben einen Platz im ${where}, vom ${d(g.from, lang)} bis ${d(g.to, lang)}.`, it: `Ha un posto nel ${where}, dal ${d(g.from, lang)} al ${d(g.to, lang)}.` }[lang]
       : { fr: `${name} vous est attribué du ${d(g.from, lang)} au ${d(g.to, lang)}.`, en: `${name} is yours from ${d(g.from, lang)} to ${d(g.to, lang)}.`, de: `${name} gehört Ihnen vom ${d(g.from, lang)} bis ${d(g.to, lang)}.`, it: `${name} le è assegnato dal ${d(g.from, lang)} al ${d(g.to, lang)}.` }[lang];

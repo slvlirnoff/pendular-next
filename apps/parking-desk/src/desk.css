@@ -175,3 +175,9 @@ textarea:disabled, input:disabled, select:disabled { background: var(--bg-alt); 
 .dk-topbar select.dk-top-control { max-width: 210px; }
 .dk-task-proof .dk-proof-frame, .dk-task-proof .dk-proof-empty { flex: none; width: 100%; min-width: 0; box-sizing: border-box; }
 .dk-person-list > li > span:first-child { flex: 1 1 auto; min-width: 0; }
+
+/* Person page grant rows: name and dates left, request id and Change right; the change panel below. */
+.dk-person-list > li.dk-hold { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.dk-hold-row { display: flex; gap: 12px; align-items: center; }
+.dk-hold-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dk-hold-row > a, .dk-hold-row > button { flex: 0 0 auto; white-space: nowrap; }
