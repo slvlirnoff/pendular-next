@@ -100,6 +100,10 @@ import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type P
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
+import { ClosureError, closureOps } from './closures.js';
+import type { ClosureBody } from './daily.js';
+import { permitFixesOn } from '../engine/closures.js';
+import type { Closure } from '../types.js';
 
 export interface FixtureRequest {
   method: string;
@@ -214,6 +218,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   // P5: news per employee and the e-mails the tool would send.
   let notifications: Notification[] = [];
   let outbox: OutboxEmail[] = [];
+  /** P6: closures with dates. */
+  let closures: Closure[] = [];
   const reset = () => {
     company = clone(fx.company);
     // Offers as the screens read them: the round time and release credit come from the configuration (C1).
@@ -233,6 +239,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     }
     addressChanges = clone(state.addressChanges ?? []);
     crews = clone(state.crews ?? []);
+    closures = clone(state.closures ?? []);
     files = [];
     messages = [];
     contacts = [];
@@ -380,12 +387,18 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       seen.add(key);
       rows.push(r);
     };
+    const { away, movedTo } = permitFixesOn(closures, date);
     for (const g of state.grants) {
-      if (g.carParkId !== cp || (g.kind !== 'permit' && g.kind !== 'carpoolPermit') || g.from > date || date > (g.endedOn ?? g.to)) continue;
+      if (g.carParkId !== cp || (g.kind !== 'permit' && g.kind !== 'carpoolPermit') || g.from > date || date > (g.endedOn ?? g.to) || away.has(g.id)) continue;
       if (state.releases.some((r) => r.grantId === g.id && r.date === date && !r.undoneAt)) continue;
       const e = empById.get(g.employeeId)!;
       const why: GateRow['why'] = g.kind === 'carpoolPermit' ? 'carpool' : g.poolId?.endsWith('reducedMobility') ? 'reducedMobility' : 'permit';
       push({ plate: e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why, ...(g.space ? { space: g.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
+    }
+    // P6: permit holders moved here by a closure.
+    for (const f of movedTo(cp)) {
+      const e = empById.get(f.employeeId);
+      if (e) push({ plate: e.declared.plates?.[0] ?? null, employeeId: e.id, name: nameOf(e), why: 'permit', ...(f.to?.space ? { space: f.to.space } : {}), part: 'full', arrival: startOf(e, company.sites), leaves: e.workPattern.end });
     }
     for (const b of state.bookings.filter((b) => b.carParkId === cp && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1))) {
       const e = empById.get(b.employeeId)!;
@@ -410,6 +423,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     grants: state.grants,
     bookings: state.bookings,
     releases: state.releases,
+    closures,
     subject: () => {
       throw new Error('mock occupancy has no rule subjects');
     },
@@ -567,8 +581,43 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const procCtx = (): ProcessContext => ({
     ...contextFromFixtures({ company, employees: { ...fx.employees, employees }, commutes: fx.commutes, seed: state }, now),
     crews,
+    closures,
     config: config(),
   });
+  // P6: closures over the mock state, with the API's rules.
+  const closureApi = closureOps({
+    ctx: procCtx,
+    all: () => closures,
+    get: (id) => closures.find((x) => x.id === id),
+    put: (c) => {
+      const i = closures.findIndex((x) => x.id === c.id);
+      if (i >= 0) closures[i] = c;
+      else closures.push(c);
+    },
+    putBooking: (b) => {
+      const i = state.bookings.findIndex((x) => x.id === b.id);
+      if (i >= 0) state.bookings[i] = b;
+      else state.bookings.push(b);
+    },
+    notify: (n) => void notifyOne(n),
+    newId: (p) => `${p}M${String(++counter).padStart(4, '0')}`,
+    now: () => now,
+    today,
+    nameOf: (id) => {
+      const e = empById.get(id);
+      return e ? nameOf(e) : id;
+    },
+    carParkName: (id) => company.carParks.find((x) => x.id === id)?.name ?? id,
+    isWorkingDay: (d) => cal().isWorkingDay(d),
+  });
+  const closureRun = <T,>(f: () => T): T => {
+    try {
+      return f();
+    } catch (e) {
+      if (e instanceof ClosureError) throw new HttpError(e.status, e.code, e.message);
+      throw e;
+    }
+  };
   /** Stores a process result in the mock state, as the API's `apply` (passenger grants end only what the engine says). */
   const applyResult = (res: ProcessResult): ParkingRequest => {
     const i = state.requests.findIndex((x) => x.id === res.request.id);
@@ -648,7 +697,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const months = Array.from({ length: Number(month.slice(5, 7)) }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
     const ctx = occCtx();
     const ledger = new Map(months.map((m) => [m, ledgerForMonth(m, ctx, employees)]));
-    const kinds: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'rentedSpaces'];
+    const kinds: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'rentedSpaces'];
     const cfg = config();
     const sum = (ms: string[], k: LedgerKind) => Math.round(ms.flatMap((m) => ledger.get(m)!).filter((l) => l.kind === k).reduce((a, l) => a + l.chf, 0) * 100) / 100;
     const basis = (k: LedgerKind) => {
@@ -662,10 +711,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         case 'ptSubsidy': return `${people} people`;
         case 'bikeSubsidy': return `${ls.length} purchases`;
         case 'mobilityBudget': return `${people} people`;
+        case 'closureCredit': return `${people} people, ${ls.length} closures`;
         default: return ls.map((l) => l.basis).join(', ');
       }
     };
-    return kinds.map((kind) => ({ kind, basis: basis(kind), month: sum([month], kind), yearToDate: sum(months, kind) }));
+    return kinds.map((kind) => ({ kind, basis: basis(kind), month: sum([month], kind), yearToDate: sum(months, kind) })).filter((l) => l.kind !== 'closureCredit' || l.yearToDate !== 0);
   };
 
   // --- E1 home --------------------------------------------------------------------------------
@@ -1325,6 +1375,28 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const what = (c.body?.what ?? ['commute', 'pareto', 'trips']) as RefreshResult['refreshed'][number]['what'][];
         return { employeeId: id, refreshed: [], unavailable: what.map((w) => ({ what: w, why: 'offline' as const })) };
       }),
+
+    // P6: closures with dates (rules in contract/closures.ts, shared with the API).
+    'GET /api/closures': (c) => {
+      deskOrThrow(c, false);
+      return closureRun(() => closureApi.list(c.query.get('carParkId')));
+    },
+    'POST /api/closures/impact': (c) => {
+      deskOrThrow(c, false);
+      return closureRun(() => closureApi.impact(c.body as ClosureBody, c.query.get('id') ?? undefined));
+    },
+    'POST /api/closures': (c) => {
+      deskOrThrow(c, true);
+      return closureRun(() => closureApi.create(c.body as ClosureBody, c.user!));
+    },
+    'PUT /api/closures/:id': (c) => {
+      deskOrThrow(c, true);
+      return closureRun(() => closureApi.update(c.params.id!, c.body as ClosureBody, c.user!));
+    },
+    'DELETE /api/closures/:id': (c) => {
+      deskOrThrow(c, true);
+      return closureRun(() => closureApi.cancel(c.params.id!));
+    },
 
     'GET /api/occupancy': (c) => {
       const cp = c.query.get('carParkId') ?? carParkFor();

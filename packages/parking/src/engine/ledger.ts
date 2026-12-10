@@ -9,6 +9,7 @@ import { priceOf, slotFor, slotWithin, weightOf } from './slots.js';
 import type { ProcessContext } from './context.js';
 import { daysInMonth, firstOfMonth, lastOfMonth, monthOf, overlapDays } from './dates.js';
 import { fmtChf } from '../format.js';
+import { compensatedDays } from './closures.js';
 
 const SUBSIDY_KIND: Partial<Record<OfferType, LedgerKind>> = {
   ptSubsidy: 'ptSubsidy',
@@ -106,6 +107,13 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
     if (amount === 0) continue;
     const label = slotFor(ctx.config, r);
     lines.push({ month, kind: 'releaseCredit', chf: -amount, employeeId: r.employeeId, costCentre: cc(r.employeeId), ref: r.id, basis: `${r.date} ${label.label.en ?? label.id}${r.rebookedBy ? ', rebooked' : ''}` });
+  }
+
+  // P6: days a permit holder lost their space to a closure and got the company's compensation.
+  for (const { closure, fix, days: n } of compensatedDays(ctx.closures, month)) {
+    const amount = chf(fix.compensation!.chfPerDay * n.length);
+    if (amount === 0) continue;
+    lines.push({ month, kind: 'closureCredit', chf: -amount, employeeId: fix.employeeId, costCentre: cc(fix.employeeId), ref: closure.id, basis: `${n.length} closed day${n.length === 1 ? '' : 's'}, ${fix.compensation!.kind === 'ptDayPass' ? 'PT day pass' : 'credit'} ${fmtChf(fix.compensation!.chfPerDay)} a day` });
   }
   return lines;
 }

@@ -26,6 +26,7 @@
 
 /* A7 heat table. */
 .rp-heat td.rp-cell { text-align: center; font-variant-numeric: tabular-nums; cursor: default; border-left: 2px solid var(--surface); }
+.rp-heat .rp-closed { font-size: 10px; margin-left: 2px; opacity: 0.85; } /* P6: spaces out by a closure */
 .rp-heat th[aria-current='date'] { color: var(--accent); }
 .rp-heat .rp-pool { white-space: nowrap; font-weight: 600; }
 .rp-dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin: 0; }
