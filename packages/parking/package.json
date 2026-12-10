@@ -12,6 +12,7 @@
     "./contract": "./src/contract/index.ts",
     "./fixtures": "./src/fixtures.ts",
     "./insights": "./src/insights/index.ts",
+    "./fleet": "./src/fleet/index.ts",
     "./proofs": "./src/proofs.ts",
     "./format": "./src/format.ts",
     "./node": "./src/node/loadFixtures.ts",
