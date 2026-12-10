@@ -33,6 +33,7 @@ const MENU: { path: string; key: string }[] = [
   { path: 'crews', key: 'd.nav.crews' },
   { path: 'outbox', key: 'd.nav.outbox' },
   { path: 'finance', key: 'd.nav.finance' },
+  { path: 'payroll', key: 'd.nav.payroll' },
   { path: 'company', key: 'd.nav.company' },
   { path: 'onboarding', key: 'd.nav.onboarding' },
 ];

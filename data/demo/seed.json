@@ -1673,7 +1673,7 @@
     {"id":"G-00567","requestId":"R-00567","employeeId":"E-0758","offerId":"pt-subsidy","kind":"subsidy","from":"2026-01-01","to":"2026-12-31","subsidyChf":365},
     {"id":"G-00568","requestId":"R-00568","employeeId":"E-0761","offerId":"bike-subsidy","kind":"subsidy","from":"2025-04-02","to":"2028-04-01","subsidyChf":600},
     {"id":"G-00569","requestId":"R-00569","employeeId":"E-0763","offerId":"bike-subsidy","kind":"subsidy","from":"2025-04-02","to":"2028-04-01","subsidyChf":600},
-    {"id":"G-00570","requestId":"R-00570","employeeId":"E-0764","offerId":"pt-subsidy","kind":"subsidy","from":"2026-01-01","to":"2026-12-31","subsidyChf":365},
+    {"id":"G-00570","requestId":"R-00570","employeeId":"E-0764","offerId":"pt-subsidy","kind":"subsidy","from":"2026-01-01","to":"2026-12-31","subsidyChf":365,"endedOn":"2026-11-15","changes":[{"at":"2026-12-02T10:15:00+01:00","by":"desk-mobility","action":"end","from":"2026-11-16","text":{"key":"grant.change.endSpotCheck","fallback":"Ended from 16 Nov: the PT receipt was refused at the spot check","params":{"date":"2026-11-16"}},"before":{"endedOn":null}}]},
     {"id":"G-00571","requestId":"R-00571","employeeId":"E-0768","offerId":"pt-subsidy","kind":"subsidy","from":"2026-01-01","to":"2026-12-31","subsidyChf":365},
     {"id":"G-00572","requestId":"R-00572","employeeId":"E-0812","offerId":"bike-subsidy","kind":"subsidy","from":"2025-04-02","to":"2028-04-01","subsidyChf":600},
     {"id":"G-00573","requestId":"R-00573","employeeId":"E-0814","offerId":"bike-subsidy","kind":"subsidy","from":"2025-04-02","to":"2028-04-01","subsidyChf":600},
@@ -3476,6 +3476,19 @@
     {"id":"C-0001","employeeId":"E-0010","channel":"email","direction":"in","at":"2026-12-09T08:47:00+01:00","by":"desk-mobility","loggedAt":"2026-12-09T08:52:00+01:00","summary":"Knee surgery on Mon 14 Dec. Cannot take the train for 6 weeks. Asks for a space near the entrance. Doctor's note attached.","files":[{"id":"C-0001-F1","kind":"other","fileName":"certificat_medical.pdf","uploadedAt":"2026-12-09T08:52:00+01:00","documentDate":"2026-12-08","coversPeriod":{"from":"2026-12-14","to":"2027-01-22"}}]},
     {"id":"C-0002","employeeId":"E-0004","channel":"phone","direction":"in","at":"2026-12-09T09:12:00+01:00","by":"desk-mobility","loggedAt":"2026-12-09T09:15:00+01:00","summary":"Asked where she stands for 2027. Told: results after publishing, appeal answered by Friday.","requestIds":["R-01026"]},
     {"id":"C-0003","employeeId":"E-0019","channel":"phone","direction":"in","at":"2026-12-08T16:40:00+01:00","by":"desk-mobility","loggedAt":"2026-12-08T16:44:00+01:00","summary":"Needs two more days in December (site audit). Told him the desk decides his quota request; call him back once it is done.","followUp":{"on":"2026-12-09"}}
+  ],
+  "payrollMonths": [
+    {"month":"2026-01","status":"closed","cutOffOn":"2026-01-18","payOn":"2026-01-25","closedAt":"2026-01-18T15:00:00Z","closedBy":"desk-hr"},
+    {"month":"2026-02","status":"closed","cutOffOn":"2026-02-18","payOn":"2026-02-25","closedAt":"2026-02-18T15:00:00Z","closedBy":"desk-hr"},
+    {"month":"2026-03","status":"closed","cutOffOn":"2026-03-18","payOn":"2026-03-25","closedAt":"2026-03-18T15:00:00Z","closedBy":"desk-hr"},
+    {"month":"2026-04","status":"closed","cutOffOn":"2026-04-18","payOn":"2026-04-25","closedAt":"2026-04-18T15:00:00Z","closedBy":"desk-hr"},
+    {"month":"2026-05","status":"closed","cutOffOn":"2026-05-18","payOn":"2026-05-25","closedAt":"2026-05-18T15:00:00Z","closedBy":"desk-hr"},
+    {"month":"2026-06","status":"closed","cutOffOn":"2026-06-18","payOn":"2026-06-25","closedAt":"2026-06-18T15:00:00Z","closedBy":"desk-hr"},
+    {"month":"2026-07","status":"closed","cutOffOn":"2026-07-18","payOn":"2026-07-25","closedAt":"2026-07-18T15:00:00Z","closedBy":"desk-hr"},
+    {"month":"2026-08","status":"closed","cutOffOn":"2026-08-18","payOn":"2026-08-25","closedAt":"2026-08-18T15:00:00Z","closedBy":"desk-hr"},
+    {"month":"2026-09","status":"closed","cutOffOn":"2026-09-18","payOn":"2026-09-25","closedAt":"2026-09-18T15:00:00Z","closedBy":"desk-hr"},
+    {"month":"2026-10","status":"closed","cutOffOn":"2026-10-18","payOn":"2026-10-25","closedAt":"2026-10-18T15:00:00Z","closedBy":"desk-hr"},
+    {"month":"2026-11","status":"closed","cutOffOn":"2026-11-18","payOn":"2026-11-25","closedAt":"2026-11-18T15:00:00Z","closedBy":"desk-hr"}
   ],
   "notifications": [
     {"id":"N-S0001","employeeId":"E-0001","at":"2026-10-01T08:00:00+01:00","kind":"campaign","title":{"fr":"Abonnement de parking annuel : les demandes sont ouvertes","en":"Yearly parking permit: requests are open","de":"Jahresparkbewilligung: Anträge sind offen","it":"Permesso di parcheggio annuale: le richieste sono aperte"},"body":{"fr":"Vous pouvez demander votre place pour l’an prochain dans Pendular jusqu’au 31 octobre. Les places sont attribuées par paliers : d’abord les besoins, puis selon vos alternatives en transports publics.","en":"You can ask for your space for next year in Pendular until 31 October. Spaces are given in tiers: needs first, then by your public transport alternatives.","de":"Sie können Ihren Platz für das nächste Jahr bis am 31. Oktober in Pendular beantragen. Die Plätze werden in Stufen vergeben: zuerst nach Bedarf, dann nach Ihren ÖV-Alternativen.","it":"Può chiedere il suo posto per l’anno prossimo in Pendular fino al 31 ottobre. I posti sono assegnati a livelli: prima i bisogni, poi secondo le sue alternative con i trasporti pubblici."},"roundId":"round-yearly-2027-lhq","action":{"kind":"request","label":{"fr":"Faire ma demande","en":"Make my request","de":"Antrag stellen","it":"Fare la mia richiesta"}},"emailedAt":"2026-10-01T08:00:00+01:00","readAt":"2026-10-01T12:10:00+01:00"},
