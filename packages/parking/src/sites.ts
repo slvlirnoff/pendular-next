@@ -77,7 +77,23 @@ export function roundSite(round: Pick<Round, 'siteId' | 'carParkIds'>, carParks:
   return round.siteId ?? siteOfCarPark(round.carParkIds[0], carParks);
 }
 
-/** The yearly round of an offer at a site that covers a date (the period asked starts on it). */
-export function yearlyRoundAt<R extends Pick<Round, 'kind' | 'offerId' | 'siteId' | 'carParkIds' | 'covers'>>(rounds: R[], offerId: string, siteId: SiteId, from: string, carParks: Parks): R | undefined {
-  return rounds.find((x) => x.kind === 'yearly' && x.offerId === offerId && roundSite(x, carParks) === siteId && x.covers.from <= from && x.covers.to >= from);
+/**
+ * Which of these yearly rounds takes a period starting on `from` (to `to`, else a year): the one
+ * covering `from`; else (B1, Y13: a round set up late, or whose dates the desk moved) the first one
+ * starting after `from` that the period reaches.
+ */
+export function roundForPeriod<R extends Pick<Round, 'covers'>>(rounds: R[], from: string, to?: string): R | undefined {
+  const covering = rounds.find((x) => x.covers.from <= from && x.covers.to >= from);
+  if (covering) return covering;
+  const until = to ?? `${String(Number(from.slice(0, 4)) + 1).padStart(4, '0')}${from.slice(4)}`;
+  return rounds.filter((x) => x.covers.from > from && x.covers.from <= until).sort((a, b) => a.covers.from.localeCompare(b.covers.from))[0];
+}
+
+/** The yearly round of an offer at a site that takes a period starting on a date (`roundForPeriod`). */
+export function yearlyRoundAt<R extends Pick<Round, 'kind' | 'offerId' | 'siteId' | 'carParkIds' | 'covers'>>(rounds: R[], offerId: string, siteId: SiteId, from: string, carParks: Parks, to?: string): R | undefined {
+  return roundForPeriod(
+    rounds.filter((x) => x.kind === 'yearly' && x.offerId === offerId && roundSite(x, carParks) === siteId),
+    from,
+    to,
+  );
 }

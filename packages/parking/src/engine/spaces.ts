@@ -44,7 +44,7 @@ export function legacyFeatureOf(p: SpacePool): SpaceFeature | null {
 }
 
 /** Bike stands and motorbike-only pools never hold a car; fleet pools (F1) hold pool vehicles only, never given out. */
-function carPool(p: SpacePool): boolean {
+export function holdsCars(p: SpacePool): boolean {
   if (p.category === 'bike' || p.category === 'motorbike') return false;
   if (poolPurposeOf(p) === 'fleet') return false;
   if (legacyFeatureOf(p) === 'motorbike') return false;
@@ -58,7 +58,7 @@ function carPool(p: SpacePool): boolean {
  * pools and pools that hold no car never.
  */
 export function opensToDaily(p: SpacePool): boolean {
-  if (!carPool(p)) return false;
+  if (!holdsCars(p)) return false;
   const purpose = poolPurposeOf(p);
   if (purpose === 'occasional') return true;
   if (purpose === 'fleet') return false;
@@ -97,7 +97,7 @@ export function roundCarParkIds(round: Pick<Round, 'siteId' | 'carParkIds'>, ctx
 export function purposePools(ctx: Pick<ProcessContext, 'pools'>, carParkIds: CarParkId[], purpose: PoolPurpose): SpacePool[] {
   const order = new Map(carParkIds.map((id, i) => [id, i]));
   return ctx.pools
-    .filter((p) => order.has(p.carParkId) && carPool(p) && !legacyFeatureOf(p) && poolPurposeOf(p) === purpose)
+    .filter((p) => order.has(p.carParkId) && holdsCars(p) && !legacyFeatureOf(p) && poolPurposeOf(p) === purpose)
     .sort((a, b) => order.get(a.carParkId)! - order.get(b.carParkId)!);
 }
 
@@ -254,7 +254,7 @@ export interface FeaturedFree {
 export function featuredFree(ctx: ProcessContext, carParkIds: CarParkId[], date: IsoDate, features: SpaceFeature[] = ['accessible', 'ev']): FeaturedFree[] {
   const out: FeaturedFree[] = [];
   // Only pools the daily round books from (visitor and reserve spaces stay out unless the pool is open to it).
-  const pools = ctx.pools.filter((p) => carParkIds.includes(p.carParkId) && (legacyFeatureOf(p) ? carPool(p) : opensToDaily(p)));
+  const pools = ctx.pools.filter((p) => carParkIds.includes(p.carParkId) && (legacyFeatureOf(p) ? holdsCars(p) : opensToDaily(p)));
   const grid = gridFor(ctx, carParkIds);
   for (const pool of pools) {
     for (const fc of featuresOf(pool)) {
@@ -342,4 +342,9 @@ export function spareFree(ctx: ProcessContext, carParkIds: CarParkId[], date: Is
  */
 export function seedForRound(roundId: string, base: number): number {
   return hash32(`${base}|${roundId}`) % 1_000_000;
+}
+
+/** B1 (Y13): the spaces a yearly round hands out at these car parks: yearly pools that hold cars (motorbike spaces apart). */
+export function yearlyRoundSpaces(pools: readonly SpacePool[], carParkIds: readonly CarParkId[]): number {
+  return pools.filter((p) => carParkIds.includes(p.carParkId) && poolPurposeOf(p) === 'yearly' && holdsCars(p)).reduce((a, p) => a + p.spaces, 0);
 }

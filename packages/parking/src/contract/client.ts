@@ -6,14 +6,15 @@
  *   const inbox = await api.call('GET /api/desk/inbox', {});
  *   const r = await api.call('GET /api/requests/:id', { params: { id: 'R-0001' } });
  */
-import { DEMO_USER_HEADER, DESK_VIEW_HEADER, type ApiError } from './dto.js';
+import { DEMO_USER_HEADER, AUDIT_REASON_HEADER, DESK_VIEW_HEADER, type ApiError } from './dto.js';
 import { fillPath, type Api, type RouteKey } from './routes.js';
 
 type Args<K extends RouteKey> = ([Api[K]['params']] extends [never] ? { params?: undefined } : { params: Api[K]['params'] }) &
   ([Api[K]['query']] extends [never] ? { query?: undefined } : { query?: Api[K]['query'] }) &
   ([Api[K]['body']] extends [never] ? { body?: undefined } : undefined extends Api[K]['body'] ? { body?: Api[K]['body'] } : { body: Api[K]['body'] });
 
-export type CallArgs<K extends RouteKey> = Args<K>;
+/** `reason` (Q11): the user's words for a change that needs one, sent as X-Audit-Reason. */
+export type CallArgs<K extends RouteKey> = Args<K> & { reason?: string };
 
 /** A fetch-like function: the real fetch, or a mock that answers from fixtures. */
 export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{
@@ -73,11 +74,12 @@ export function createClient(opts: ClientOptions = {}): ParkingClient {
     },
     async call(key, args) {
       const [method, path] = key.split(' ') as [string, string];
-      const a = args as { params?: Record<string, string>; query?: Record<string, unknown>; body?: unknown };
+      const a = args as { params?: Record<string, string>; query?: Record<string, unknown>; body?: unknown; reason?: string };
       const url = (opts.baseUrl ?? '') + fillPath(path, a.params) + buildQuery(a.query);
       const headers: Record<string, string> = { accept: 'application/json' };
       if (user) headers[DEMO_USER_HEADER] = user;
       if (opts.viewBy) headers[DESK_VIEW_HEADER] = opts.viewBy;
+      if (a.reason?.trim()) headers[AUDIT_REASON_HEADER] = encodeURIComponent(a.reason.trim());
       let body: string | undefined;
       if (a.body !== undefined) {
         headers['content-type'] = 'application/json';

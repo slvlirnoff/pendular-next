@@ -5,6 +5,8 @@
  * The same form is the optional "Fleet and travel" onboarding step.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { SettingsLock } from '../../components/SettingsLock.js';
+import { useAskReason } from '../../components/ReasonPrompt.js';
 import { ApiCallError, categoryLabel, type CompanySetup, type PolicyPreview } from '@pareto/parking/contract';
 import { companyConfigOf, fmtChf, travelPolicyOf, travelPolicyProblems, type CompanyConfig, type Lang, type TravelPolicy, type TripMode, type TripOption, type VerdictLevel } from '@pareto/parking';
 import { ScreenHead, Show, useApi, useI18n, useRoute, type T } from '@pareto/parking-ui';
@@ -23,6 +25,7 @@ export function TravelPolicyScreen() {
       {(c) => (
         <>
           <ScreenHead id="A19" title={t('d.tp.title')} sub={t('d.tp.sub', { company: c.company.name })} />
+          <SettingsLock />
           <PolicyEditor c={c} />
         </>
       )}
@@ -49,11 +52,21 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
     setNote(null);
     setP((x) => f(x));
   };
+  const askReason = useAskReason();
   const save = async () => {
     setError(null);
     setBusy(true);
     try {
-      await client.call('PUT /api/company/config', { body: { travel: p } as CompanyConfig });
+      // Q11: once the company is live, a settings change says why (the API asks).
+      const body = { travel: p } as CompanyConfig;
+      try {
+        await client.call('PUT /api/company/config', { body });
+      } catch (e) {
+        if (!(e instanceof ApiCallError) || typeof e.body === 'string' || e.body.error !== 'reasonRequired') throw e;
+        const reason = await askReason();
+        if (!reason) return;
+        await client.call('PUT /api/company/config', { body, reason });
+      }
       refresh();
       setNote(t('d.tp.saved'));
     } catch (e) {

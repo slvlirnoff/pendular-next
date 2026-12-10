@@ -37,12 +37,17 @@ export {
 
 // Processes
 export { DESK_REVIEW_WORKING_DAYS, runCarpool, promoteWaitlist, runCheckFirst, runDeskReview, runFirstCome, runInstant, runRoute } from './engine/processes.js';
-export { backToRound, invoiceOf, itemCapOf, lastDayHeld, oneOffPeriod, roundOf, routeOf, type ProofTiming, type RouteKind } from './engine/routing.js';
+export { backToRound, pullIntoRound, invoiceOf, itemCapOf, lastDayHeld, oneOffPeriod, roundOf, routeOf, type ProofTiming, type RouteKind } from './engine/routing.js';
 
 // Carpool (K2): driver-led crews
 export {
   aboard,
   carpoolConfigOf,
+  closeIfEmpty,
+  crewDriverAway,
+  daysOffFrom,
+  isPendingCrew,
+  withDayOff,
   crewGrants,
   grantCrew,
   crewOf,
@@ -97,8 +102,10 @@ export {
   DEFAULT_UNUSED_GOES_TO,
   featuredFree,
   featuresOf,
+  holdsCars,
   needsOf,
   opensToDaily,
+  yearlyRoundSpaces,
   reducedMobilityOf,
   roundCarParkIds,
   seedForRound,

@@ -104,7 +104,7 @@ export function CrewCard({ row, role, compact, employeeId }: { row: DeskCrewRow;
         <span>{t('d.k4.crew.freedVal', { n: row.spacesFreed })}</span>
         <span className="pd-k">{t('d.k4.crew.permit')}</span>
         <span>
-          <a href={href('requests', c.permitRequestId)}>{c.permitRequestId}</a>
+          {c.permitRequestId ? <a href={href('requests', c.permitRequestId)}>{c.permitRequestId}</a> : null}
           {c.grantId ? <span className="pd-k"> · {t('d.k4.crew.granted')}</span> : <span className="pd-k"> · {t('d.k4.crew.notGranted')}</span>}
         </span>
         {c.status === 'grace' && c.graceUntil ? (

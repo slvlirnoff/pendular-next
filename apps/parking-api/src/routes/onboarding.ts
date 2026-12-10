@@ -22,9 +22,10 @@ import {
   type CreateRoundBody,
 } from '@pareto/parking/contract';
 import { companyConfigOf } from '@pareto/parking';
-import type { CompanyConfig, ExclusivityGroup, RoundPolicy } from '@pareto/parking/types';
+import type { CompanyConfig, ExclusivityGroup, RoundPolicy, SettingsLock } from '@pareto/parking/types';
+import { reasonIn, settingsLockOf } from '@pareto/parking/contract';
 import { COLLECTIONS, type Snapshot } from '../state.js';
-import { badRequest, conflict, notFound, type Service } from '../service.js';
+import { badRequest, conflict, HttpError, notFound, type Service } from '../service.js';
 import { at, previousWorkingDay } from '../util.js';
 import type { Handlers } from './router.js';
 import { createYearlyRound, ensureYearlyRounds, nextRoundFor } from '../domain/yearlyRounds.js';
@@ -88,6 +89,28 @@ export const onboardingRoutes: Handlers = {
   },
 
   'GET /api/company/config': ({ svc }) => configView(svc),
+  // Q11 settings lock (Cyprien 10 Dec): open with a reason, change several settings, freeze.
+  'GET /api/settings/lock': ({ svc, who }) => {
+    svc.deskRead(who);
+    return settingsLockOf(svc.db.meta.company, svc.db.all('rounds'));
+  },
+  'POST /api/settings/open': ({ svc, who, body }) => {
+    const by = svc.deskWrite(who, 'config');
+    const reason = reasonIn(body);
+    if (!reason) throw new HttpError(400, 'reasonRequired', 'Say why the settings are opened');
+    const lock: SettingsLock = { state: 'open', at: svc.now, by, reason };
+    svc.db.meta.company = { ...svc.db.meta.company, settingsLock: lock };
+    svc.db.touchMeta();
+    return lock;
+  },
+  'POST /api/settings/freeze': ({ svc, who, body }) => {
+    const by = svc.deskWrite(who, 'config');
+    const reason = reasonIn(body);
+    const lock: SettingsLock = { state: 'frozen', at: svc.now, by, ...(reason ? { reason } : {}) };
+    svc.db.meta.company = { ...svc.db.meta.company, settingsLock: lock };
+    svc.db.touchMeta();
+    return lock;
+  },
   'PUT /api/company/config': ({ svc, who, body }) => {
     svc.deskWrite(who);
     if (!body || typeof body !== 'object' || Array.isArray(body)) badRequest('A configuration object is required');
