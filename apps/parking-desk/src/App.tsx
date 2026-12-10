@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { useTodo } from './lib/useTodo.js';
-import { menuCounts } from './lib/todo.js';
+import { menuCounts, ofSite } from './lib/todo.js';
+import { dashSite, useDashPrefs } from './lib/dashPrefs.js';
 import { href, LangSwitch, MockBanner, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
-import { useAction } from './lib/data.js';
+import { useAction, useStaff } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
 import { DataJobsBanner } from './components/DataJobsBanner.js';
 import { fmtDate, fmtDateTime } from './lib/format.js';
@@ -184,8 +185,13 @@ function NotForRole({ first }: { first?: MenuItem }) {
  * and Trips and claims carry their own. The geocoding queue is a background job, not work: no badge.
  */
 function useBadges(): { inbox: number; items: Partial<Record<string, number>>; groups: Partial<Record<MenuGroup['id'], number>> } {
-  const todo = useTodo();
-  const n = menuCounts(todo.rows);
+  const { user } = useApi();
+  const staff = useStaff();
+  const siteOf = useCallback((id: string) => staff.sites[id] ?? null, [staff.sites]);
+  const todo = useTodo(siteOf);
+  // The site the dashboard shows (same saved choice), so the badge and the dashboard's To do agree.
+  const [prefs] = useDashPrefs(user);
+  const n = menuCounts(ofSite(todo.rows, dashSite(prefs, todo.inbox?.sites ?? [])));
   return { inbox: n.dashboard, items: { fleet: n.fleet, travel: n.travel }, groups: { travel: n.fleet + n.travel } };
 }
 
@@ -293,7 +299,7 @@ export function App() {
         <main className="desk-main">
           <div className="dk-topbar">
             {access?.see.includes('people') ? <SearchBox screens={flat} /> : <span style={{ flex: 1 }} />}
-            {access?.see.includes('people') && (access.write.includes('people') || access.see.includes('inbox') || access.see.includes('payroll')) ? <LogContactButton /> : null}
+            {access?.write.includes('people') ? <LogContactButton /> : null}
             <span className="dk-topbar-right">
               <Clock />
               <UserSwitch meUrl={meUrl} />

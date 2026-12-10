@@ -40,6 +40,8 @@ describe('dashboard site strip', () => {
     expect(a.every((s: { yearly: unknown }) => s.yearly)).toBe(true);
     expect(m.map((s: { yearly: { roundId: string } | null }) => s.yearly?.roundId)).toEqual(a.map((s: { yearly: { roundId: string } | null }) => s.yearly?.roundId));
     expect(m.map((s: { occupancy: unknown }) => s.occupancy)).toEqual(a.map((s: { occupancy: unknown }) => s.occupancy));
+    // Request counts too: neither side counts cancelled or expired requests.
+    expect(m.map((s: { yearly: unknown; daily: unknown }) => [s.yearly, s.daily])).toEqual(a.map((s: { yearly: unknown; daily: unknown }) => [s.yearly, s.daily]));
   });
   it('keeps to the desk user’s sites, and to ?siteId', async () => {
     const one = fx.company.sites[1]!.id;

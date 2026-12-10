@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { useModules } from '../lib/modules.js';
 import { fmtChf, type DeskAction, type DocumentKind, type InboxReason, type Localized, type TextRef } from '@pareto/parking';
 import type { FleetCalendar, InboxSiteLine, TravelInbox } from '@pareto/parking/contract';
@@ -13,6 +13,7 @@ import { fmtDate, fmtDay, fmtTime } from '../lib/format.js';
 import { LastContactCell, PersonName, WaitingList } from '../components/InboxM5.js';
 import { chipCounts, ofSite, TODO_CHIPS, type TodoChip, type TodoRow } from '../lib/todo.js';
 import { useTodo } from '../lib/useTodo.js';
+import { dashSite, useDashPrefs } from '../lib/dashPrefs.js';
 
 export const REASON_LOOK: Record<InboxReason, [string, string]> = {
   appeal: ['#E8EDF4', 'var(--slate)'],
@@ -40,38 +41,6 @@ export function ReasonPill({ reason }: { reason: InboxReason }) {
 const chipOn = (c: TodoChip, carpool: boolean) => c !== 'carpoolPartner' || carpool;
 const chipLabel = (c: TodoChip, t: (k: string) => string) => (['address', 'calls', 'messages', 'dates', 'fleet', 'travel'].includes(c) ? t(`d.dash.chip.${c}`) : t(`d.group.${c}`));
 
-type Prefs = { site: string; chip: TodoChip | 'all' };
-const PREFS_KEY = 'pd.desk.dashboard';
-
-/** Per user, only the site and the last chip (Cyprien 10 Dec, Q2: a preset per role, no widget builder). */
-function usePrefs(user: string | null): [Prefs, (p: Partial<Prefs>) => void] {
-  const key = `${PREFS_KEY}.${user ?? ''}`;
-  const read = (): Prefs => {
-    try {
-      return {
-        site: '',
-        chip: 'all',
-        ...(JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<Prefs>),
-      };
-    } catch {
-      return { site: '', chip: 'all' };
-    }
-  };
-  const [p, setP] = useState<Prefs>(read);
-  useEffect(() => setP(read()), [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (x: Partial<Prefs>) =>
-    setP((old) => {
-      const next = { ...old, ...x };
-      try {
-        localStorage.setItem(key, JSON.stringify(next));
-      } catch {
-        /* private mode: not kept */
-      }
-      return next;
-    });
-  return [p, set];
-}
-
 /**
  * A1 Dashboard (Cyprien 10 Dec): the landing of the roles with work to do. On top, one line per site
  * (mobility manager), payroll and claims (HR) or the fleet (fleet manager); below, one To do list
@@ -87,7 +56,7 @@ export function Dashboard() {
   const staff = useStaff();
   const siteOf = useCallback((id: string) => staff.sites[id] ?? null, [staff.sites]);
   const todo = useTodo(siteOf);
-  const [prefs, setPrefs] = usePrefs(user);
+  const [prefs, setPrefs] = useDashPrefs(user);
   const [view, setView] = useState<'todo' | 'waiting'>('todo');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState<DeskAction | null>(null);
@@ -99,7 +68,7 @@ export function Dashboard() {
   const { sources, inbox } = todo;
 
   const lines = inbox?.sites ?? [];
-  const siteId = prefs.site && lines.some((s) => s.siteId === prefs.site) ? prefs.site : null;
+  const siteId = dashSite(prefs, lines);
   const siteRows = ofSite(todo.rows, siteId);
   const counts = chipCounts(siteRows);
   const chips = TODO_CHIPS.filter((c) => counts[c] && chipOn(c, modules.carpool));
