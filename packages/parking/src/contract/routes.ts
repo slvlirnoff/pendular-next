@@ -15,7 +15,9 @@ import type {
   CheckOutBody,
   ChooseTripBody,
   ChooseTripResult,
+  ClaimAnswerBody,
   ClaimBody,
+  ClaimRowMe,
   ClaimBulkBody,
   ClaimBulkResult,
   ClaimDecideBody,
@@ -443,6 +445,7 @@ export interface Api {
   // F0 / F7: claims (E10) and the desk's trips and claims (A17)
   'GET /api/me/claims': R<never, never, never, MyClaims>;
   'POST /api/me/claims': R<never, never, ClaimBody, ClaimResult>;
+  'POST /api/me/claims/:id/answer': R<P<'id'>, never, ClaimAnswerBody, ClaimRowMe>;
   'PUT /api/me/pt-pass': R<never, never, PtPassBody, PtPass>;
   'GET /api/travel/inbox': R<never, { month?: string } & Q, never, TravelInbox>;
   'GET /api/travel/claims': R<never, { month?: string; status?: string; employeeId?: string } & Q, never, ClaimList>;
@@ -673,6 +676,7 @@ export const ROUTES: RouteInfo[] = [
   route('DELETE /api/me/fleet-bookings/:id', ['E9'], 'Cancel a booking'),
   route('GET /api/me/claims', ['E10'], 'Trips to claim, my claims, my pass'),
   route('POST /api/me/claims', ['E10'], 'Send a claim: approved at once within the tolerance'),
+  route('POST /api/me/claims/:id/answer', ['E10'], "Answer the desk's question about a claim"),
   route('PUT /api/me/pt-pass', ['E10'], 'Declare my PT pass'),
   route('GET /api/travel/inbox', ['A17'], 'Claims off the reference, trips outside policy, damage reports'),
   route('GET /api/travel/claims', ['A17'], 'Every claim of a month'),
