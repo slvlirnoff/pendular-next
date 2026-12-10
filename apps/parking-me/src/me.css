@@ -1,13 +1,26 @@
 /* Mobile first: one column up to 480 px, centred on a wider screen. */
 .me { max-width: 480px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
 .me-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px 0; }
-.me-main { flex: 1 1 auto; padding: 16px 16px 88px; display: flex; flex-direction: column; gap: 14px; }
+.me-main { --pd-sticky-bottom: 60px; flex: 1 1 auto; padding: 14px 16px 88px; display: flex; flex-direction: column; gap: 14px; }
 .me-tabs { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; display: flex; background: var(--surface); border-top: 1px solid var(--border); padding: 0 4px env(safe-area-inset-bottom, 10px); }
-.me-tabs a { flex: 1; text-align: center; font-size: 11px; color: var(--text-subtle); text-decoration: none; padding: 10px 0 8px; min-height: 48px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.me-tabs a { flex: 1; text-align: center; font-size: 11.5px; color: var(--text-subtle); text-decoration: none; padding: 7px 0 6px; min-height: 52px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .me-tabs a[aria-current='page'] { color: var(--accent); font-weight: 600; }
-.me-tabs a::before { content: ''; width: 10px; height: 10px; border: 1.6px solid currentColor; border-radius: 50%; }
-.me-top { flex-wrap: wrap; }
-.me-top select { order: 3; flex: 1 1 100%; max-width: none !important; }
+.me-tab-l { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.me-tab-l .pd-unread { font-size: 10px; min-width: 16px; height: 16px; padding: 0 4px; }
+
+/* N8: the Me button top right (initials, unread desk messages) and the Me menu. */
+.me-mebtn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent-tint); color: var(--accent-dark); font-weight: 700; font-size: 13px; text-decoration: none; border: 1px solid var(--accent-tint-strong); }
+.me-mebtn[aria-current='page'] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.me-mebtn-n { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--signal); color: #fff; font-size: 10.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--bg); }
+.me-menu { padding: 0; display: flex; flex-direction: column; }
+.me-menu-row { display: flex; align-items: center; gap: 10px; padding: 12px 14px; min-height: 52px; color: var(--text); text-decoration: none; border-top: 1px solid var(--border); }
+.me-menu-row:first-child { border-top: 0; }
+.me-menu-text { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.me-menu-go { color: var(--text-subtle); font-size: 18px; line-height: 1; flex: 0 0 auto; }
+.me-back { font-size: 13px; font-weight: 600; text-decoration: none; align-self: flex-start; }
+.me-demo { background: var(--bg-alt); }
+.me-h2 { font-size: 16px; margin: 8px 0 0; }
+.me-nowrap { white-space: nowrap; }
 
 /* E1-E6 (W6). */
 .me-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
@@ -205,3 +218,34 @@
 .me-form .pd-datefield, .me-form .pd-datetimefield { display: flex; align-self: stretch; width: auto; }
 .me-form .pd-datefield > input[type='text'] { width: 100%; }
 .pd-tiles .pd-tile-v { font-size: 20px; }
+
+/* N9 Today: the day card with its one action, one-line trip, lines waiting on me. */
+.me-daycard { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; }
+.me-daycard.on { border-color: var(--accent-tint-strong); }
+.me-daycard .me-actions { margin-top: 4px; }
+.me-pill { background: var(--bg-alt); color: var(--text-muted); white-space: nowrap; }
+.me-pill.on { background: var(--accent-tint); color: var(--accent); }
+.me-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; color: var(--text); text-decoration: none; }
+.me-lines { padding: 0; display: flex; flex-direction: column; }
+.me-line-row { display: flex; align-items: center; gap: 8px; padding: 11px 14px; color: var(--text); text-decoration: none; border-top: 1px solid var(--border); }
+.me-line-row:first-child { border-top: 0; }
+.me-line-row > span:not(.me-menu-go):not(.pd-unread) { flex: 1 1 auto; }
+
+/* N10 Benefits */
+.me-held { border-color: var(--accent-tint-strong); }
+.me-month-pay { display: flex; flex-direction: column; gap: 8px; }
+.me-month-pay > summary { cursor: pointer; list-style: none; }
+.me-month-pay > summary::-webkit-details-marker { display: none; }
+.me-month-pay[open] > summary { margin-bottom: 8px; }
+.me-pay-lines td:first-child { width: 100%; }
+
+/* N11 carpool crew: the name left, its action right, on one row */
+.me-crew { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.me-crew-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.me-crew-act { flex: 0 0 auto; white-space: nowrap; }
+
+/* N11: every text, number and file field looks the same (no zero-specificity browser defaults left). */
+:where(.me-main) :where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'])), :where(.me-main) :where(textarea) { font: inherit; color: var(--text); padding: 8px 10px; border: 1px solid var(--border-control); border-radius: var(--r-md); background: var(--surface); min-height: 40px; max-width: 100%; box-sizing: border-box; }
+:where(.me-main) input[type='file'] { font: inherit; font-size: 13px; color: var(--text-muted); max-width: 100%; }
+:where(.me-main) input[type='file']::file-selector-button { font: inherit; font-weight: 600; margin-right: 10px; padding: 7px 12px; border: 1px solid var(--border-control); border-radius: var(--r-md); background: var(--surface); color: var(--text); cursor: pointer; }
+label.me-check { display: flex; }

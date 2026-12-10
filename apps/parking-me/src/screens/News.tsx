@@ -2,17 +2,22 @@ import { useEffect, useState } from 'react';
 import type { HomeView, MySettings } from '@pareto/parking/contract';
 import type { EmailPreference, Lang, Notification } from '@pareto/parking';
 import { href, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { to } from '../lib/nav.js';
 import { sayDay, useAct } from '../lib/ui.js';
 
 /** Where a news card's one action goes in the app. */
 function actionHref(n: Notification): string {
   const a = n.action;
   // P9: a desk message outside any request opens "Ask the desk".
-  if (n.kind === 'deskMessage' && !n.requestId && !a?.requestId) return href('desk');
-  if (!a) return n.requestId ? href('requests', n.requestId) : href('requests');
-  if (a.kind === 'request') return href('offers');
+  if (n.kind === 'deskMessage' && !n.requestId && !a?.requestId) return to.messages();
+  if (!a) return to.requests(n.requestId);
+  if (a.kind === 'request') return to.offers();
+  if (a.kind === 'statement') return to.payments();
+  if (a.kind === 'claim') return to.claims();
+  if (a.kind === 'fleetBooking' && n.fleetBookingId) return href('trips', 'booking', n.fleetBookingId);
+  if (a.kind === 'trip') return n.tripId ? href('trips', n.tripId) : to.myTrips();
   const id = a.requestId ?? n.requestId;
-  return id ? href('requests', id) : href('requests');
+  return to.requests(id);
 }
 
 /** "Today 09:20" / "Mon 7 December 09:20": the time is the site's (the stamp carries its offset). */
@@ -80,9 +85,6 @@ export function News({ h, today }: { h: HomeView; today: string }) {
           <div className="me-stack">{read.map(card)}</div>
         </details>
       ) : null}
-      <a className="pd-k me-news-settings" href={href('settings')}>
-        {t('m.news.settingsLink')}
-      </a>
     </section>
   );
 }
@@ -98,12 +100,7 @@ export function Settings() {
   return (
     <>
       <header className="me-head">
-        <div>
-          <div className="pd-k">
-            <a href={href('home')}>{t('m.tab.home')}</a> / {t('m.settings.sub')}
-          </div>
-          <h1>{t('m.settings.title')}</h1>
-        </div>
+        <h1>{t('m.me.settings')}</h1>
       </header>
       <Show res={res}>{(s) => <SettingsForm s={s} langs={langs} />}</Show>
     </>

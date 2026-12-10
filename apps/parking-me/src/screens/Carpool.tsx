@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import type { CarpoolInvitation, CarpoolMatch, MyCrew } from '@pareto/parking/contract';
 import type { ParkingRequest } from '@pareto/parking/types';
-import { formatChf, href, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, useI18n, useRoute } from '@pareto/parking-ui';
+import { to } from '../lib/nav.js';
+import { CarpoolProfileCard } from './CarpoolProfile.js';
 import { crewRows, invitationState, matchAction, remindState, sortMatches, toAnswer } from '../lib/carpool.js';
 import { fmtDay, sayDay, useAct } from '../lib/ui.js';
 
@@ -99,7 +101,7 @@ export function CarpoolCrew({ r }: { r: ParkingRequest }) {
             {t('m.cp.remind')}
           </button>
         ) : null}
-        <a className="pd-btn" href={href('carpool')}>
+        <a className="pd-btn" href={to.carpool()}>
           {t('m.crew.manage')}
         </a>
       </div>
@@ -121,33 +123,29 @@ export function CarpoolScreen() {
   const crew = useRoute('GET /api/me/carpool/crew', {});
   const matches = useRoute('GET /api/me/carpool/matches', {});
   const offers = useRoute('GET /api/me/offers', {});
-  if (profile.state !== 'ok' || crew.state !== 'ok') return <p className="pd-k">…</p>;
+  const commute = useRoute('GET /api/me/commute', {});
+  const company = useRoute('GET /api/company', {});
+  if (profile.state !== 'ok' || crew.state !== 'ok') return <p className="pd-k">{t('c.loading')}</p>;
   const p = profile.data;
   const c = crew.data;
   const carpoolOffer = offers.state === 'ok' ? offers.data.find((m) => m.offer.type === 'carpool') : undefined;
+  const me = commute.state === 'ok' ? commute.data.employee : null;
+  const site = me && company.state === 'ok' ? company.data.sites.find((x) => x.id === me.siteId) : undefined;
+  const window = (commute.state === 'ok' ? commute.data.record?.arrivalWindow : undefined) ?? site?.arrivalWindow;
+  // The opt-in and its days and times: first when I am not in yet, last once I am.
+  const profileCard = me ? <CarpoolProfileCard arrive={window} firstName={me.firstName ?? ''} lastName={me.lastName ?? ''} town={me.home.town} /> : null;
   return (
     <>
-      <header className="me-head">
-        <div>
-          <h1>{t('m.crew.title')}</h1>
-        </div>
-      </header>
-      <CarpoolInvitations pendingOnly />
+      <CarpoolInvitations />
       {c ? <CrewCard crew={c} /> : null}
       {!p?.optedIn ? (
-        <section className="pd-card me-stack">
-          <b>{t('m.crew.notIn')}</b>
-          <span className="pd-k">{t('m.crew.notInHelp')}</span>
-          <a className="pd-btn pri" href={`${href('commute')}#carpool-profile`}>
-            {t('m.crew.optIn')}
-          </a>
-        </section>
+        profileCard
       ) : !c && p.role !== 'passenger' && carpoolOffer ? (
         <section className="pd-card me-stack">
           <b>{t('m.crew.drive')}</b>
           <span className="pd-k">{t('m.crew.driveHelp')}</span>
           {carpoolOffer.status === 'eligible' ? (
-            <a className="pd-btn pri" href={href('offers', carpoolOffer.offer.id)}>
+            <a className="pd-btn pri" href={to.offer(carpoolOffer.offer.id)}>
               {t('m.crew.askPermit')}
             </a>
           ) : (
@@ -157,10 +155,9 @@ export function CarpoolScreen() {
       ) : null}
       {p?.optedIn ? (
         <section className="me-stack" aria-labelledby="matches-title">
-          <h2 id="matches-title" style={{ fontSize: 16, margin: '8px 0 0' }}>
+          <h2 id="matches-title" className="me-h2">
             {t('m.cpm.title')}
           </h2>
-          <span className="pd-k">{t('m.cpm.sub')}</span>
           {matches.state === 'ok' ? (
             matches.data.length ? (
               <div role="list" className="me-list">
@@ -175,6 +172,7 @@ export function CarpoolScreen() {
           {c?.me === 'driver' && c.seatsLeft > 0 ? <InviteByEmail /> : null}
         </section>
       ) : null}
+      {p?.optedIn ? profileCard : null}
     </>
   );
 }
@@ -194,12 +192,9 @@ function MatchCard({ m, crew }: { m: CarpoolMatch; crew: MyCrew | null }) {
           {t(`m.cpm.fit.${m.fit}`)}
         </span>
       </div>
-      <span className="pd-k">{t(m.role === 'passenger' ? 'm.cpm.isPassenger' : 'm.cpm.isDriver')}</span>
-      <ul className="me-ul">
-        <li>{t(m.role === 'passenger' ? 'm.cpm.detourMine' : 'm.cpm.detourTheirs', { n: m.detourMin, pct: m.detourPct })}</li>
-        <li>{m.arriveGapMin || m.departGapMin ? t('m.cpm.timesGap', { a: m.arriveGapMin, d: m.departGapMin }) : t('m.cpm.timesFit')}</li>
-        <li>{t('m.cpm.days', { days, n: m.daysInCommon.length })}</li>
-      </ul>
+      <span className="pd-k">
+        {[t(m.role === 'passenger' ? 'm.cpm.lineRides' : 'm.cpm.lineDrives'), t('m.cpm.lineDetour', { n: m.detourMin }), m.arriveGapMin || m.departGapMin ? t('m.cpm.lineGap', { a: m.arriveGapMin, d: m.departGapMin }) : null, days].filter(Boolean).join(' · ')}
+      </span>
       {action === 'invite' ? (
         <button className="pd-btn pri" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/carpool/crew/invite', { body: { matchId: m.matchId } }))}>
           {t('m.cpm.invite')}
@@ -275,15 +270,15 @@ function CrewCard({ crew }: { crew: MyCrew }) {
       {rows.length ? (
         <>
           <b style={{ fontSize: 13 }}>{t(driver ? 'm.crew.passengers' : 'm.crew.with')}</b>
-          <ul className="me-ul">
+          <ul className="me-crew">
             {rows.map((p) => {
               const name = p.name ?? p.displayName;
               return (
-                <li key={`${p.displayName}-${p.state}`}>
-                  {t(`m.crew.p.${p.state}`, { name, d0: p.joinedOn ? sayDay(p.joinedOn, lang) : '' })}
+                <li key={`${p.displayName}-${p.state}`} className="me-crew-row">
+                  <span>{t(`m.crew.p.${p.state}`, { name, d0: p.joinedOn ? sayDay(p.joinedOn, lang) : '' })}</span>
                   {driver && (p.state === 'confirmed' || p.state === 'invited') ? (
                     sure === name ? (
-                      <span className="me-row" style={{ display: 'inline-flex', marginLeft: 6 }}>
+                      <span className="me-row me-crew-act">
                         <button className="pd-btn" disabled={busy} onClick={() => remove(name)}>
                           {t(p.state === 'invited' ? 'm.crew.withdrawYes' : 'm.crew.removeYes')}
                         </button>
@@ -292,7 +287,7 @@ function CrewCard({ crew }: { crew: MyCrew }) {
                         </button>
                       </span>
                     ) : (
-                      <button className="pd-btn" style={{ marginLeft: 6, minHeight: 28, padding: '2px 8px' }} onClick={() => setSure(name)}>
+                      <button className="pd-btn pd-btn-s me-crew-act" onClick={() => setSure(name)}>
                         {t(p.state === 'invited' ? 'm.crew.withdraw' : 'm.crew.remove')}
                       </button>
                     )

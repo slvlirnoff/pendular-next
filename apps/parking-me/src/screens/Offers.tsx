@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { CompanySetup, MyOffer, ProofInput } from '@pareto/parking/contract';
 import { routeOf, type DocumentKind } from '@pareto/parking';
-import { formatChf, href, Show, useApi, useHashPath, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { to, useScreenPath } from '../lib/nav.js';
 import { askWhere, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
 import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 import { ProofField } from '../lib/upload.js';
@@ -15,7 +16,7 @@ const STATUS_LOOK: Record<MyOffer['status'], [string, string]> = {
 
 /** E3: what I can ask for, why not when I can't, what I give up, and the request form. */
 export function Offers() {
-  const [, id] = useHashPath();
+  const [, id] = useScreenPath();
   const res = useRoute('GET /api/me/offers', {});
   const company = useRoute('GET /api/company', {});
   const clock = useRoute('GET /api/demo/clock', {});
@@ -70,14 +71,10 @@ function OfferList({ offers, today }: { offers: MyOffer[]; today: string }) {
   const price = usePrice();
   return (
     <>
-      <header className="me-head">
-        <div>
-          <h1>{t('m.offers.title')}</h1>
-        </div>
-      </header>
       <div className="me-list">
-        {sortOffers(offers).map((m) => (
-          <a key={m.offer.id} className="pd-card me-offer" href={href('offers', m.offer.id)}>
+        {/* N10: what I hold is under Mine; releasing a day lives in the calendar (Today, Other days). */}
+        {sortOffers(offers).filter((m) => m.status !== 'held' && askWhere(m.offer) !== 'release').map((m) => (
+          <a key={m.offer.id} className="pd-card me-offer" href={to.offer(m.offer.id)}>
             <div className="me-opt-head">
               <b>{l(m.offer.name)}</b>
               <span className="pd-pill" style={{ background: STATUS_LOOK[m.status][0], color: STATUS_LOOK[m.status][1] }}>
@@ -109,8 +106,8 @@ function OfferDetail({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; t
   const notOpen = !!w && !w.open && !w.whenClosed;
   return (
     <>
-      <a href={href('offers')} className="pd-k">
-        ← {t('m.offers.title')}
+      <a href={m.status === 'held' ? to.mine() : to.offers()} className="me-back">
+        ← {t(m.status === 'held' ? 'm.ben.mine' : 'm.ben.ask')}
       </a>
       <header className="me-head">
         <div>
@@ -153,12 +150,12 @@ function OfferDetail({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; t
       {m.status === 'held' ? (
         <HeldActions m={m} />
       ) : m.status === 'requested' ? (
-        <a className="pd-btn" href={href('requests')}>{t('m.offers.seeRequest')}</a>
+        <a className="pd-btn" href={to.requests()}>{t('m.offers.seeRequest')}</a>
       ) : m.status === 'eligible' ? (
         where === 'book' ? (
-          <a className="pd-btn pri" href={href('book', 'book')}>{t('m.offers.bookDay')}</a>
+          <a className="pd-btn pri" href={to.days('book')}>{t('m.offers.bookDay')}</a>
         ) : where === 'release' ? (
-          <a className="pd-btn pri" href={href('book', 'release')}>{t('m.offers.releaseDays')}</a>
+          <a className="pd-btn pri" href={to.days('release')}>{t('m.offers.releaseDays')}</a>
         ) : asking ? (
           <RequestFormView m={m} co={co} today={today} onSent={onSent} />
         ) : (
@@ -202,7 +199,7 @@ function ExclusivityNote({ offerId, boxed }: { offerId: string; boxed?: boolean 
 function HeldActions({ m }: { m: MyOffer }) {
   const { t } = useI18n();
   if (m.offer.type === 'yearlyPermit' || m.offer.type === 'monthlyPermit' || m.offer.type === 'carpool')
-    return <a className="pd-btn pri" href={href('book', 'release')}>{t('m.offers.releaseDays')}</a>;
+    return <a className="pd-btn pri" href={to.days('release')}>{t('m.offers.releaseDays')}</a>;
   return <p className="pd-k">{t('m.offers.held')}</p>;
 }
 
@@ -231,7 +228,9 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
     setTried(true);
     if (miss.length) return;
     if (o.type === 'visitor') {
-      void run((c) => c.call('POST /api/me/bookings', { body: { carParkId: f.carParkId, dates: [f.date], part: 'full', visitor: f.visitor.trim() } }), () => onSent(t('m.form.sentVisitor', { name: f.visitor.trim(), day: fmtDay(f.date, lang) })));
+      // B4 adds `plate` to the booking body; until then the API ignores it.
+      const plate: object = f.visitorPlate.trim() ? { plate: f.visitorPlate.trim().toUpperCase() } : {};
+      void run((c) => c.call('POST /api/me/bookings', { body: { carParkId: f.carParkId, dates: [f.date], part: 'full', visitor: f.visitor.trim(), ...plate } }), () => onSent(t('m.form.sentVisitor', { name: f.visitor.trim(), day: fmtDay(f.date, lang) })));
       return;
     }
     void run(async (c) => {
@@ -278,6 +277,10 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
             <input value={f.visitor} onChange={(e) => set({ visitor: e.target.value })} autoComplete="off" />
           </label>
           <label>
+            <span>{t('m.form.visitorPlate')}</span>
+            <input value={f.visitorPlate} placeholder="VD 123 456" onChange={(e) => set({ visitorPlate: e.target.value })} autoComplete="off" />
+          </label>
+          <label>
             <span>{t('m.form.date')}</span>
             <DateField required value={f.date} min={today} onChange={(e) => set({ date: e.target.value })} />
           </label>
@@ -298,7 +301,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
             <input value={f.plate} placeholder="VD 123456" onChange={(e) => set({ plate: e.target.value })} autoComplete="off" />
           )}
           <small className="pd-k">
-            {t(vehicles.length ? 'm.form.plateFromVehicles' : 'm.form.plateHelp')} <a href={`${href('commute')}#vehicles`}>{t('m.form.plateEdit')}</a>
+            {t(vehicles.length ? 'm.form.plateFromVehicles' : 'm.form.plateHelp')} <a href={to.vehicles()}>{t('m.form.plateEdit')}</a>
           </small>
         </label>
       ) : null}
@@ -394,8 +397,8 @@ function Sent({ text }: { text: string }) {
     <section className="pd-card me-stack me-done" role="status">
       <b>{t('m.form.sent')}</b>
       <span>{text}</span>
-      <a href={href('requests')}>{t('m.form.seeRequests')}</a>
-      <a href={href('offers')}>{t('m.offers.title')}</a>
+      <a href={to.requests()}>{t('m.form.seeRequests')}</a>
+      <a href={to.offers()}>{t('m.ben.ask')}</a>
     </section>
   );
 }
@@ -446,11 +449,11 @@ function CarpoolFormNote() {
       <legend>{t('m.form.partners')}</legend>
       {driver ? (
         <small className="pd-k">
-          {t('m.form.partnersHelp')} <a href={href('carpool')}>{t('m.cpp.seeMatches')}</a>
+          {t('m.form.partnersHelp')} <a href={to.carpool()}>{t('m.cpp.seeMatches')}</a>
         </small>
       ) : (
         <div className="pd-banner">
-          {t('m.wish.carpoolFirst')} <a href={`${href('commute')}#carpool-profile`}>{t('m.crew.optIn')}</a>
+          {t('m.wish.carpoolFirst')} <a href={to.carpoolProfile()}>{t('m.crew.optIn')}</a>
         </div>
       )}
     </fieldset>

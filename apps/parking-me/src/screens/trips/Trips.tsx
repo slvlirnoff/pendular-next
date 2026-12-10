@@ -12,7 +12,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FleetBookingView, PlaceHit, TripConnection, TripView } from '@pareto/parking/contract';
 import type { CarReason, TripOption, VerdictLevel } from '@pareto/parking';
-import { href, Show, useApi, useHashPath, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
+import { href, Show, Tabs, useApi, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
+import { to, useScreenPath } from '../../lib/nav.js';
+import { Claims } from '../Claims.js';
 import { fmtDay, useAct } from '../../lib/ui.js';
 import { chf, clock, Crowd, dur, LegChain, LineBadge, ModeIcon, useTr } from '../../lib/travel.js';
 import { TripMap } from './TripMap.js';
@@ -22,9 +24,46 @@ const go = (...p: string[]) => {
   location.hash = href(...p);
 };
 
-export function TripsScreen() {
-  const [, a, b, c] = useHashPath();
-  if (!a) return <TripsHome />;
+/**
+ * N11 Work trips: Plan (search), My trips (with pool car bookings), Claims (badge for trips to
+ * claim). #trips, #trips/mine, #trips/claims; a trip or a booking opens below them.
+ */
+export function TripsTab() {
+  const { t } = useI18n();
+  const [, a, b, c] = useScreenPath();
+  const home = useRoute('GET /api/me/home', { query: { days: 2 } });
+  const toClaim = home.state === 'ok' ? (home.data.tripsToClaim ?? 0) : 0;
+  if (a && a !== 'mine' && a !== 'claims') return <TripsScreen a={a} b={b} c={c} />;
+  return (
+    <>
+      <header className="me-head">
+        <h1>{t('m.tab.trips')}</h1>
+      </header>
+      <Tabs
+        label={t('m.tab.trips')}
+        value={a ?? 'plan'}
+        stretch
+        items={[
+          { id: 'plan', label: t('m.wt.plan'), href: to.trips() },
+          { id: 'mine', label: t('m.wt.mine'), href: to.myTrips() },
+          { id: 'claims', label: t('m.wt.claims'), href: to.claims(), count: toClaim },
+        ]}
+      />
+      {a === 'claims' ? (
+        <Claims />
+      ) : a === 'mine' ? (
+        <>
+          <MyBookingsList />
+          <MyTripsList />
+        </>
+      ) : (
+        <SearchForm />
+      )}
+    </>
+  );
+}
+
+function TripsScreen({ a, b, c }: { a: string; b?: string; c?: string }) {
   if (a === 'booking' && b) return <BookingScreen id={b} />;
   if (b === 'train' && c) return <TrainDetail tripId={a} pathsId={c} />;
   if (b === 'car') return <PoolCar tripId={a} categoryId={c ?? null} />;
@@ -41,20 +80,6 @@ function nextDay(now: string | null): string {
   do d.setUTCDate(d.getUTCDate() + 1);
   while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
   return d.toISOString().slice(0, 10);
-}
-
-function TripsHome() {
-  const { t } = useI18n();
-  return (
-    <>
-      <header className="me-head">
-        <h1>{t('m.tr.title')}</h1>
-      </header>
-      <SearchForm />
-      <MyBookingsList />
-      <MyTripsList />
-    </>
-  );
 }
 
 function PlaceField({ value, onPick }: { value: PlaceHit | null; onPick(h: PlaceHit | null): void }) {
@@ -214,7 +239,7 @@ function MyTripsList() {
   const rows = (list: typeof upcoming) => (
     <div className="me-list">
       {list.map((r) => (
-        <a key={r.trip.id} className="pd-card tr-triprow" href={r.claimable ? href('claims') : href('trips', r.trip.id)}>
+        <a key={r.trip.id} className="pd-card tr-triprow" href={r.claimable ? to.claims() : href('trips', r.trip.id)}>
           <span>
             <b>{r.toLabel}</b>
             <span className="pd-k tr-block">

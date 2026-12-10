@@ -7,6 +7,7 @@ import { useState } from 'react';
 import type { FleetBookingView } from '@pareto/parking/contract';
 import { href, Show, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import { fmtDay, useAct } from '../../lib/ui.js';
+import { to } from '../../lib/nav.js';
 import { useUpload } from '../../lib/upload.js';
 import { clock, ModeIcon, useTr } from '../../lib/travel.js';
 
@@ -47,8 +48,8 @@ function Booking({ b }: { b: FleetBookingView }) {
   const day = bk.from.slice(0, 10);
   return (
     <>
-      <a className="tr-back" href={href('trips')}>
-        ‹ {t('m.tr.title')}
+      <a className="tr-back" href={to.myTrips()}>
+        ‹ {t('m.wt.mine')}
       </a>
       <header>
         <span className="pd-k">{fmtDay(day, lang)}</span>

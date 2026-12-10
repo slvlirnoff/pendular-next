@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { BookableSlot, CalendarDay, CalendarView, CompanySetup } from '@pareto/parking/contract';
 import type { Offer } from '@pareto/parking';
 import { ApiCallError, overQuotaPolicy } from '@pareto/parking/contract';
-import { formatChf, href, Show, spaceLabel, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, Show, spaceLabel, StickyActions, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
+import { to, useScreenPath } from '../lib/nav.js';
 import type { Booking } from '@pareto/parking';
 import { bookingChf, CANCELLABLE, dayCell, groupSelection, quotaLeft, saveLabel, shiftMonth, toggle, weeks, type BookMode } from '../lib/calendar.js';
 import { dayBefore } from '../lib/status.js';
@@ -15,7 +16,7 @@ import { QuotaIncreaseAsk } from './QuotaIncrease.js';
  * Address: #/book/<release|book>/<date to start on>.
  */
 export function Book() {
-  const [, modeIn, dateIn] = useHashPath();
+  const [, modeIn, dateIn] = useScreenPath();
   const clock = useRoute('GET /api/demo/clock', {});
   const me = useRoute('GET /api/me', {});
   const company = useRoute('GET /api/company', {});
@@ -55,22 +56,19 @@ function BookBody(p: { done: string | null; onDone(text: string | null): void; m
   const cpName = (id: string) => p.co.carParks.find((c) => c.id === id)?.name ?? id;
   return (
     <>
-      <header className="me-head">
-        <div>
-          <div className="pd-k">{res.state === 'ok' ? cpName(res.data.carParkId) : ''}</div>
-          <h1>{t(p.mode === 'release' ? 'm.book.releaseTitle' : 'm.book.bookTitle')}</h1>
-        </div>
-      </header>
-      <div className="me-row" role="group" aria-label={t('m.book.mode')}>
-        {p.hasPermit ? (
-          <a className="me-chip" aria-pressed={p.mode === 'release'} href={href('book', 'release')}>
-            {t('m.book.releaseTitle')}
-          </a>
-        ) : null}
-        <a className="me-chip" aria-pressed={p.mode === 'book'} href={href('book', 'book')}>
-          {t('m.book.bookTitle')}
-        </a>
-      </div>
+      {/* N10: one control for what a tap does; a permit holder releases, anyone can book. */}
+      {p.hasPermit ? (
+        <Tabs
+          label={t('m.book.mode')}
+          value={p.mode}
+          stretch
+          items={[
+            { id: 'release', label: t('m.book.releaseTitle'), href: to.days('release') },
+            { id: 'book', label: t('m.book.bookTitle'), href: to.days('book') },
+          ]}
+        />
+      ) : null}
+      {p.mode === 'release' || bookable.length <= 1 ? <span className="pd-k">{res.state === 'ok' ? cpName(res.data.carParkId) : ''}</span> : null}
       {p.mode === 'book' && bookable.length > 1 ? (
         <label className="me-inline">
           <span className="pd-k">{t('m.form.carPark')}</span>
@@ -285,24 +283,26 @@ function Calendar({ c, mode, today, start, occasional, onDone }: { onDone(text: 
           </span>
         ) : null}
         {error ? <span className="pd-error">{error}</span> : null}
-        {confirming ? (
-          <div className="me-confirm" role="alertdialog" aria-label={t('m.rq.confirmTitle')}>
-            <span>{t(sets.cancel.length === 1 ? 'm.book.confirmCancel1' : 'm.book.confirmCancel', { days: days(sets.cancel) })}</span>
-            <div className="me-row">
-              <button className="pd-btn danger" disabled={busy} onClick={() => void save()}>
-                {t('m.rq.yesCancelBooking')}
-              </button>
-              <button className="pd-btn" disabled={busy} onClick={() => setConfirming(false)}>
-                {t('m.rq.keep')}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button className="pd-btn pri" disabled={busy || sel.length === 0 || strict} onClick={() => void save()}>
-            {label.key.startsWith('m.book.saveBook') && over > 0 && within === 0 ? t(over === 1 ? 'm.book.askDesk1' : 'm.book.askDesk', { n: over }) : t(label.key, { n: label.n })}
-          </button>
-        )}
       </section>
+      <StickyActions>
+      {confirming ? (
+        <div className="me-confirm" role="alertdialog" aria-label={t('m.rq.confirmTitle')}>
+          <span>{t(sets.cancel.length === 1 ? 'm.book.confirmCancel1' : 'm.book.confirmCancel', { days: days(sets.cancel) })}</span>
+          <div className="me-row">
+            <button className="pd-btn danger" disabled={busy} onClick={() => void save()}>
+              {t('m.rq.yesCancelBooking')}
+            </button>
+            <button className="pd-btn" disabled={busy} onClick={() => setConfirming(false)}>
+              {t('m.rq.keep')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button className="pd-btn pri" disabled={busy || sel.length === 0 || strict} onClick={() => void save()}>
+          {label.key.startsWith('m.book.saveBook') && over > 0 && within === 0 ? t(over === 1 ? 'm.book.askDesk1' : 'm.book.askDesk', { n: over }) : t(label.key, { n: label.n })}
+        </button>
+      )}
+      </StickyActions>
     </>
   );
 }
