@@ -59,7 +59,9 @@ export function CheckLine({ line, offerName, carParkName }: { line: TextRef; off
   if (typeof p.carParkId === 'string') params.carPark = carParkName(p.carParkId);
   for (const k of ['from', 'to', 'endsOn'] as const) if (typeof p[k] === 'string') params[k] = fmtDate(String(p[k]), lang);
   if (typeof p.feature === 'string') params.feature = t(`d.p2.feature.${p.feature}`);
-  return <li>{t(`d.p2.${line.key}`, params)}</li>;
+  // Review bug: "at least 0 of 341" read as a count; with none free on some day, say that.
+  const key = (line.key === 'check.free' || line.key === 'check.freeFeature') && Number(p.n) === 0 ? `${line.key}None` : line.key;
+  return <li>{t(`d.p2.${key}`, params)}</li>;
 }
 
 /** Dashboard: what a call or e-mail link already knows (channel, outgoing, the request it is about). */

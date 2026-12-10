@@ -62,7 +62,8 @@ export function DirectGrant({ employee, offerId: firstOffer, contactId, held, on
   const [amount, setAmount] = useState('');
   const amountChf = Number(amount.replace(',', '.'));
   const hasAmount = subsidy && !!amount.trim() && Number.isFinite(amountChf) && amountChf >= 0;
-  const carParks = subsidy ? [] : (company?.carParks ?? []).filter((c) => offer?.carParkIds.includes(c.id));
+  // Sites (PR 92): only the person's own site's car parks.
+  const carParks = subsidy ? [] : (company?.carParks ?? []).filter((c) => offer?.carParkIds.includes(c.id) && c.siteId === employee.siteId);
   const [carParkId, setCarParkId] = useState('');
   const park = carParks.some((c) => c.id === carParkId) ? carParkId : (carParks.find((c) => c.siteId === employee.siteId)?.id ?? carParks[0]?.id ?? '');
   // Q3: the call behind it is linked, not logged again here.
@@ -176,7 +177,8 @@ export function DirectGrant({ employee, offerId: firstOffer, contactId, held, on
             <LinkedCall employeeId={employee.id} value={linked} onChange={setLinked} />
             {check && check.lines.length ? (
               <div className="dk-note" aria-live="polite">
-                <b>{check.eligible ? t('d.p2.checks') : t('d.b3.grant.rulesNotMet')}</b>
+                {/* Review bug: the heading said "rules not met" when the rules were met but the offer was held or asked; only a failing rule says so. */}
+                <b>{check.lines.some((x) => x.key === 'check.rule') ? t('d.b3.grant.rulesNotMet') : t('d.p2.checks')}</b>
                 <ul className="dk-sentences" style={{ margin: '4px 0 0' }}>
                   {check.lines.map((x, i) => (
                     <CheckLine key={i} line={x} offerName={(id) => l(all.find((o) => o.id === id)?.name) || id} carParkName={cpName} />
