@@ -39,7 +39,7 @@ import { applyLeavers, employmentPlan } from './employment.js';
 import { leaverEffects } from '../../packages/parking/src/engine/employment.js';
 import type { EmploymentFile } from '../../packages/parking/src/fixtures.js';
 import { carpoolPlan, declaredProfiles } from './profiles.js';
-import { contextFromFixtures, evaluate, featuredFree, NOTE, passengerSeatsOf, runTieredRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
+import { contextFromFixtures, crewGrants, evaluate, featuredFree, NOTE, passengerSeatsOf, publishRound, runDailyRound, runTieredRound, seedForRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
 import { DEFAULT_SLOT_TYPES } from '../../packages/parking/src/config.js';
 import { toMin } from '../../packages/parking/src/engine/dates.js';
 import { campaignNews } from '../../packages/parking/src/contract/campaign.js';
@@ -1376,9 +1376,10 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   let rN = 0;
   const gid = () => `G-${pad(++gN, 5)}`;
   const rid = () => `R-${pad(++rN, 5)}`;
+  // An explicit id (made after the numbered ones' order is fixed) leaves the counter as it was.
   const at = (date: string, time = '09:00') => `${date}T${time}:00+01:00`;
   const req = (r: Omit<ParkingRequest, 'id' | 'declared' | 'proofs' | 'inbox' | 'history'> & Partial<ParkingRequest>): ParkingRequest => {
-    const full: ParkingRequest = { id: rid(), declared: {}, proofs: [], inbox: [], history: [{ at: r.createdAt, by: r.employeeId, kind: 'created', status: r.status }], ...r };
+    const full: ParkingRequest = { id: r.id ?? rid(), declared: {}, proofs: [], inbox: [], history: [{ at: r.createdAt, by: r.employeeId, kind: 'created', status: r.status }], ...r };
     requests.push(full);
     return full;
   };
@@ -1466,6 +1467,51 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   // K5: she drives and has invited Léo and a third colleague (opted in, matched).
   const sofiaCrew = carpoolPlan(people.employees, records).sofiaCrew;
 
+  // Rebuild (Cyprien, 10 Dec): four running carpool crews at HQ with their 2026 history, so the
+  // carpool spaces are held by crews and solo drivers only get what the crews leave free. Drivers
+  // are carpool-plan drivers who held a 2026 yearly permit: it becomes their carpool permit (the
+  // driver holds the space, passengers ride). Passengers are opted-in colleagues on the driver's
+  // corridor; one who joins after 1 January gives up what they held (their permit or PT subsidy).
+  // Histories: a crew all year, the 7-seat car (a passenger joined in June), one with a passenger
+  // who left in November, one in its grace period (alone since 25 Nov). Crew members renew the
+  // carpool permit for 2027 instead of asking in the permit round. Picked here, made after the round.
+  const plan = carpoolPlan(people.employees, records);
+  const mainGroup = new Set(company.exclusivityGroups.find((g) => g.id === 'main-commute-benefit')!.offerIds);
+  const crewTaken = new Set<string>([P.carpool, 'E-0006', ...sofiaCrew]);
+  const lhqHolderGrant = (id: string) => grants.find((g) => g.employeeId === id && g.offerId === 'yearly-permit-lhq' && g.from === '2026-01-01' && g.carParkId === 'lhq-garage' && !g.space && !g.features?.length);
+  const holdsMain = (id: string) => grants.some((g) => g.employeeId === id && mainGroup.has(g.offerId) && g.from <= '2026-12-31');
+  const STORIES: { from: string; riders: number; joinLate?: string; leftOn?: string; grace?: boolean }[] = [
+    { from: '2026-01-01', riders: 2 },
+    { from: '2026-03-01', riders: 4, joinLate: '2026-06-01' },
+    { from: '2026-02-01', riders: 2, leftOn: '2026-11-20' },
+    { from: '2026-04-01', riders: 1, leftOn: '2026-11-25', grace: true },
+  ];
+  const crewDrivers = plan.drivers.filter((id) => id !== P.carpool && !!lhqHolderGrant(id) && !byId.get(id)!.persona);
+  // The 7-seat car's owner tells the second story when they qualify.
+  const others = crewDrivers.filter((id) => id !== plan.sevenSeater);
+  const ordered = [...others.slice(0, 1), ...(crewDrivers.includes(plan.sevenSeater) ? [plan.sevenSeater] : []), ...others.slice(1)];
+  const crewPlan: { story: (typeof STORIES)[number]; driverId: EmployeeId; riders: EmployeeId[]; seats: number }[] = [];
+  for (const [i, driverId] of ordered.entries()) {
+    const story = STORIES[crewPlan.length];
+    if (!story || i >= ordered.length) break;
+    const seats = passengerSeatsOf(byId.get(driverId)!, DEMO_CONFIG.carpool);
+    const corridor = plan.corridorOf.get(driverId);
+    const late = (k: number, n: number) => (story.joinLate && k === n - 1 ? story.joinLate : story.from);
+    const fits = (id: string, joins: string) => !crewTaken.has(id) && !spotIds.has(id) && !byId.get(id)!.persona && !requests.some((r) => r.employeeId === id && r.offerId === 'carpool') && (joins > '2026-01-01' || !holdsMain(id));
+    const n = Math.min(story.riders, seats);
+    const riders: EmployeeId[] = [];
+    for (const id of plan.passengers.filter((x) => plan.corridorOf.get(x) === corridor)) {
+      if (riders.length >= n) break;
+      if (fits(id, late(riders.length, n))) riders.push(id);
+    }
+    if (!riders.length) continue;
+    [driverId, ...riders].forEach((id) => crewTaken.add(id));
+    crewPlan.push({ story, driverId, riders, seats });
+  }
+  // The driver in the grace period asked in the round as well (in case the crew ends); the others did not.
+  const crewMembers = new Set(crewPlan.flatMap((c) => [...(c.story.grace ? [] : [c.driverId]), ...c.riders]));
+
+
   // Who asks: drivers (a plate declared) at HQ outside the exclusion zone, nine in ten of them,
   // plus the personas. Only people the offer's rules let in: the API refuses the others on submit.
   const permitOffer = company.offers.find((o) => o.id === 'yearly-permit-lhq')!;
@@ -1514,6 +1560,13 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   // Sofia's invited passenger rides instead of asking for a permit. Dropped after the requests are
   // made, like the refused ones, so request ids and random draws stay as they were.
   for (const empId of sofiaCrew) {
+    const r = roundReqs.get(empId);
+    if (!r) continue;
+    roundReqs.delete(empId);
+    requests.splice(requests.indexOf(r), 1);
+  }
+  // Carpool crew members renew their carpool permit instead (see the crews below); same way.
+  for (const empId of crewMembers) {
     const r = roundReqs.get(empId);
     if (!r) continue;
     roundReqs.delete(empId);
@@ -1584,6 +1637,60 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     r.inbox = ['tieAtCutOff'];
     r.dueOn = '2026-12-12';
   }
+
+  // The crews picked before the round, with their 2026 history (see above).
+  const carpoolOffer = company.offers.find((o) => o.type === 'carpool')!;
+  crewPlan.forEach(({ story, driverId, riders, seats }, i) => {
+    const driver = byId.get(driverId)!;
+    const old = lhqHolderGrant(driverId)!;
+    const request = requests.find((r) => r.id === old.requestId)!;
+    const crewId = `CREW-${pad(i + 2, 4)}`;
+    const created = at(addDay(story.from, -20), '09:10');
+    const car = driver.vehicles?.find((v) => v.kind !== 'motorbike');
+    const plate = car?.plate ?? request.plate;
+    // The 2026 request was the carpool permit, asked with the crew.
+    Object.assign(request, { offerId: carpoolOffer.id, crewId, createdAt: created, period: { from: story.from, to: '2026-12-31' }, ...(plate ? { plate } : {}) });
+    request.decision = { at: at(story.from, '00:00'), by: 'system', outcome: 'granted', sentence: { fr: 'Accordé : votre équipage de covoiturage a sa place au garage.', en: 'Granted: your carpool crew has its space in the garage.' } };
+    const crew: CarpoolCrew = {
+      id: crewId,
+      driverId,
+      siteId: driver.siteId,
+      permitRequestId: request.id,
+      ...(plate ? { plate } : {}),
+      seats,
+      passengers: riders.map((employeeId, k): CrewPassenger => {
+        const late = story.joinLate && k === riders.length - 1;
+        const invitedAt = late ? at(addDay(story.joinLate!, -10), '12:00') : at(addDay(story.from, -18), '12:00');
+        return { employeeId, state: 'confirmed', invitedAt, invitedVia: k === 0 ? 'email' : 'match', answeredAt: at(addDay(invitedAt.slice(0, 10), 1), '08:30'), joinedOn: late ? story.joinLate! : story.from };
+      }),
+      status: 'active',
+      createdAt: created,
+    };
+    const res = crewGrants({ ...old, offerId: carpoolOffer.id, kind: 'carpoolPermit', poolId: 'lhq-garage-carpool', from: story.from, priceChf: carpoolOffer.price!.chf }, crew, { grants, groups: company.exclusivityGroups });
+    grants.splice(grants.indexOf(old), 1, ...res.grants);
+    // What a passenger held before joining ends the day before.
+    for (const e of res.ended) grants[grants.findIndex((g) => g.id === e.id)] = e;
+    let made = res.crew;
+    // A passenger who left: their grant ends that day; alone, the crew runs in its grace period.
+    if (story.leftOn) {
+      const leaver = made.passengers[made.passengers.length - 1]!;
+      made = { ...made, passengers: made.passengers.map((p) => (p === leaver ? { ...p, state: 'left' as const, leftOn: story.leftOn } : p)) };
+      const g = grants.find((x) => x.id === leaver.grantId);
+      if (g) g.endedOn = story.leftOn;
+      if (story.grace) made = { ...made, status: 'grace', graceUntil: addDay(story.leftOn, DEMO_CONFIG.carpool.graceDays) };
+    }
+    crews.push(made);
+    holders.add(driverId);
+    // Running crews renewed for 2027 in November (first come, granted at once).
+    if (made.status !== 'active') return;
+    const renewedAt = at(`2026-11-${pad(3 + i * 4)}`, '18:40');
+    const q = req({ id: `R-${crewId}-2027`, employeeId: driverId, offerId: carpoolOffer.id, status: 'granted', createdAt: renewedAt, period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', crewId, ...(plate ? { plate } : {}) });
+    q.decision = { at: renewedAt, by: 'system', outcome: 'granted', sentence: { fr: 'Accordé : votre équipage garde sa place de covoiturage en 2027.', en: 'Granted: your crew keeps its carpool space in 2027.' } };
+    const riding = made.passengers.filter((p) => p.state === 'confirmed').map((p) => ({ ...p, joinedOn: '2027-01-01' }));
+    const next = crewGrants({ id: `G-${q.id}`, requestId: q.id, employeeId: driverId, offerId: carpoolOffer.id, kind: 'carpoolPermit', from: '2027-01-01', to: '2027-12-31', carParkId: 'lhq-garage', poolId: 'lhq-garage-carpool', priceChf: carpoolOffer.price!.chf }, { ...made, passengers: riding }, { grants, groups: company.exclusivityGroups });
+    grants.push(...next.grants);
+    for (const e of next.ended) grants[grants.findIndex((g) => g.id === e.id)] = e;
+  });
 
   // Bookings and releases: working days of December up to the 19th. Occasional days up to today
   // are decided (the round at 15:00 the day before, then first come); later days are not yet.
