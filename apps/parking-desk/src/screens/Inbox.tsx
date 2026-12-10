@@ -8,6 +8,7 @@ import { AddressChanges } from '../components/AddressChanges.js';
 import { askedLine, bulkActions, dueState, needsReason, tr } from '../lib/task.js';
 import { refusalText } from '../lib/words.js';
 import { fmtDate, fmtDateLong, fmtNum, fmtTime } from '../lib/format.js';
+import { DueList, FollowUpList, InboxTiles, LastContactCell, ThreadList, WaitingList, type InboxView } from '../components/InboxM5.js';
 
 export const REASON_LOOK: Record<InboxReason, [string, string]> = {
   appeal: ['#E8EDF4', 'var(--slate)'],
@@ -44,6 +45,7 @@ export function Inbox() {
   const company = useCompany();
   const readOnly = useReadOnly();
   const [filter, setFilter] = useState<Filter>('all');
+  const [view, setView] = useState<InboxView>('needs');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState<DeskAction | null>(null);
   const [reason, setReason] = useState('');
@@ -112,7 +114,13 @@ export function Inbox() {
                 </a>
               ) : null}
             </div>
-            <AddressChanges />
+            <InboxTiles inbox={inbox} view={view} onView={setView} />
+            {view === 'waiting' ? <WaitingList inbox={inbox} /> : null}
+            {view === 'due' ? <DueList inbox={inbox} /> : null}
+            {view === 'followUps' ? <FollowUpList inbox={inbox} /> : null}
+            {view === 'needs' ? <ThreadList inbox={inbox} /> : null}
+            {view === 'needs' ? <AddressChanges /> : null}
+            {view === 'needs' ? (
             <section className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-labelledby="needs">
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px 8px' }}>
                 <h2 id="needs">
@@ -213,6 +221,7 @@ export function Inbox() {
                       <th>{t('d.col.request')}</th>
                       <th>{t('d.col.why')}</th>
                       <th>{t('d.col.standing')}</th>
+                      <th>{t('d.m5.col.lastContact')}</th>
                       <th>{t('d.col.due')}</th>
                       <th>
                         <span className="dk-sr">{t('d.rounds.actions')}</span>
@@ -263,6 +272,9 @@ export function Inbox() {
                             <WhyText text={i.whyText} />
                           </td>
                           <td>{tr(t, i.standingText)}</td>
+                          <td>
+                            <LastContactCell c={i.lastContact} today={inbox.today} />
+                          </td>
                           <td style={{ whiteSpace: 'nowrap' }}>
                             {fmtDate(i.dueOn, lang)}
                             {i.waitingOn === 'employee' ? (
@@ -285,7 +297,7 @@ export function Inbox() {
                     })}
                     {rows.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="pd-k">
+                        <td colSpan={8} className="pd-k">
                           {t('d.inbox.empty')}
                         </td>
                       </tr>
@@ -294,6 +306,7 @@ export function Inbox() {
                 </table>
               </div>
             </section>
+            ) : null}
           </>
         );
       }}
