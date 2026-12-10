@@ -22,20 +22,37 @@ export interface Staff {
   sites: Record<string, string>;
 }
 
+type StaffRow = { id: string; name: string; department: string; siteId: string; contact?: ContactDetails };
+
+/** One load of the staff list per client, user and data version, shared by every screen that asks (the menu badges and the dashboard both need it). */
+const staffLoads = new WeakMap<object, { key: string; rows: Promise<StaffRow[]> }>();
+function loadStaff(client: ReturnType<typeof useApi>['client'], key: string): Promise<StaffRow[]> {
+  const had = staffLoads.get(client);
+  if (had && had.key === key) return had.rows;
+  const rows = (async () => {
+    const all: StaffRow[] = [];
+    for (let page = 1; page < 100; page++) {
+      const r = await client.call('GET /api/employees', { query: { pageSize: 500, page } });
+      all.push(...r.rows);
+      if (r.rows.length === 0 || all.length >= r.total) break;
+    }
+    return all;
+  })();
+  rows.catch(() => staffLoads.delete(client));
+  staffLoads.set(client, { key, rows });
+  return rows;
+}
+
 export function useStaff(): Staff {
   const { client, user, version } = useApi();
-  const [rows, setRows] = useState<{ id: string; name: string; department: string; siteId: string; contact?: ContactDetails }[] | null>(null);
+  const [rows, setRows] = useState<StaffRow[] | null>(null);
   useEffect(() => {
     let live = true;
-    void (async () => {
-      const all: { id: string; name: string; department: string; siteId: string; contact?: ContactDetails }[] = [];
-      for (let page = 1; page < 100; page++) {
-        const r = await client.call('GET /api/employees', { query: { pageSize: 500, page } });
-        all.push(...r.rows);
-        if (r.rows.length === 0 || all.length >= r.total) break;
-      }
-      if (live) setRows(all);
-    })().catch(() => undefined);
+    loadStaff(client, `${user ?? ''}|${version}`)
+      .then((all) => {
+        if (live) setRows(all);
+      })
+      .catch(() => undefined);
     return () => {
       live = false;
     };

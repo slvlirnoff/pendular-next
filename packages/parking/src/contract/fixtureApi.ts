@@ -1045,7 +1045,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           carParks: company.carParks,
           rounds: state.rounds,
           cellsToday: (cp) => occupancyCells(cp, today(), today()),
-          requestsOf: (r) => state.requests.filter((q) => q.roundId === r.id).length,
+          requestsOf: (r) => state.requests.filter((q) => q.roundId === r.id && q.status !== 'cancelled' && q.status !== 'expired').length,
           appealsOf: (r) => state.requests.filter((q) => q.roundId === r.id && q.appeal && q.status === 'needsCheck').length,
           siteIds: c.query.get('siteId') ? [c.query.get('siteId')!] : company.deskUsers.find((u) => u.id === c.user)?.siteIds,
         }),
