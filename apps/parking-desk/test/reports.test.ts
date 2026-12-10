@@ -109,6 +109,24 @@ describe('A9 with the demo data', () => {
     expect(sum(v.declared)).toBeLessThanOrEqual(v.survey.staff + 1);
   });
 
+  it('gives the viewer role the modal split with its departments, without the staff list', async () => {
+    const viewer = createClient({ user: 'desk-viewer', fetch: fixtureFetch(createFixtureApi(fx)) });
+    const v = await viewer.call('GET /api/modal-split', { query: { department: 'Operations' } });
+    expect(v.departments!.length).toBeGreaterThan(1);
+    expect(v.departments).toContain('Operations');
+    expect(v.gap.employeeIds).toEqual([]);
+    await expect(viewer.call('GET /api/employees', { query: {} as never })).rejects.toThrow(/viewer/);
+    for (const siteId of ['lausanne-hq', 'renens']) {
+      const ins = await viewer.call('GET /api/insights/:siteId', { params: { siteId } });
+      // Crews keep their count for the card's "97 crews", with nobody in them.
+      expect(ins.carpool.flatMap((c) => c.crews).every((crew) => crew.length === 0)).toBe(true);
+      if (siteId === 'lausanne-hq') expect(ins.carpool.reduce((a, c) => a + c.crews.length, 0)).toBeGreaterThan(0);
+      expect(ins.finders.every((f) => f.employeeIds.length === 0)).toBe(true);
+    }
+    await viewer.call('GET /api/finance', { query: {} as never });
+    await viewer.call('GET /api/reports/fleet', { query: {} as never });
+  });
+
   it('leaves people who walk to the site out of bad PT and shift gap', async () => {
     const fxc = loadFixtures();
     const walkers = new Set(fxc.commutes.records.filter((r) => r.siteId === 'lausanne-hq' && r.modes.walk && r.modes.walk.minutes <= 20).map((r) => r.employeeId));

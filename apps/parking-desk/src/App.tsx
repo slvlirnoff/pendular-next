@@ -26,7 +26,7 @@ import { FleetReportScreen } from './screens/fleet/FleetReport.js';
 import { FleetCalendarScreen } from './screens/fleet/FleetCalendar.js';
 import { VehiclesScreen } from './screens/fleet/Vehicles.js';
 import { TripsClaims } from './screens/fleet/TripsClaims.js';
-import { areaOfPath, useAccess } from './lib/roles.js';
+import { canSeePath, useAccess } from './lib/roles.js';
 import { ACTIVE_OF, flatMenu, groupOf, menuFor, type MenuGroup, type MenuItem } from './lib/menu.js';
 import { useModules } from './lib/modules.js';
 import { LogContactButton } from './components/LogContact.js';
@@ -258,7 +258,7 @@ export function App() {
   const first = hashFirst || (flat[0]?.path ?? 'inbox');
   const path = SCREENS[first] ? first : (flat[0]?.path ?? 'inbox');
   // Nothing until the role is known, so no screen asks for what the role may not see.
-  const screen = !access ? () => null : access.see.includes(areaOfPath(path)) ? SCREENS[path]! : () => <NotForRole first={flat[0]} />;
+  const screen = !access ? () => null : canSeePath(access.see, path) ? SCREENS[path]! : () => <NotForRole first={flat[0]} />;
   const active = ACTIVE_OF[path] ?? path;
   const meBase = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
   const meUrl = (as?: string) => {

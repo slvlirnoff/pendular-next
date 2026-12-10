@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { appealStillOpen, upholdOutcomeOf, upholdSentence } from '../src/contract/deskTask.js';
-import { ptConnectionsOf, ptWindowOf } from '../src/ptFrequency.js';
+import { arrivalsIn, ptConnectionsOf, ptWindowOf } from '../src/ptFrequency.js';
 import { finderCondition, matches } from '../src/insights/finders.js';
 import { optionsForConfig } from '../src/insights/options.js';
 import type { CommuteRecord } from '../src/fixtures.js';
@@ -65,5 +65,9 @@ describe('C2 PT connections in the arrival window', () => {
     expect(matches(c, p(rec({ ptArrivals: ['07:15', '07:45'], firstPtArrival: '06:00' })), o)).toBe(false);
     const o3 = optionsForConfig({ badPt: { minDeparturesInWindow: 3 } });
     expect(matches(finderCondition('badPt', o3), p(rec({ ptArrivals: ['07:15', '07:45'], firstPtArrival: '06:00' })), o3)).toBe(true);
+  });
+
+  it('counts live arrivals with the same rule as the record: distinct, half-open window', () => {
+    expect(arrivalsIn(['07:00', '07:44', '07:50', '07:50', '07:51', '07:58', '08:02'], { to: '08:00', minutes: 60 })).toEqual(['07:44', '07:50', '07:51', '07:58']);
   });
 });

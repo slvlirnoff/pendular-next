@@ -19,6 +19,7 @@ import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import type { CommuteMode, CommuteRecord, ModeFigures } from '@pareto/parking/fixtures';
 import type { Employee, LatLon, Site } from '@pareto/parking/types';
 import { toMin } from '@pareto/parking/dates';
+import { ptWindowOf } from '@pareto/parking';
 import { type CommuteSource, type Geocoder, SourceUnavailable, km } from './sources.js';
 
 export type FetchFn = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }>;
@@ -144,6 +145,35 @@ export function recordFromCompare(e: Employee, site: Site, cmp: CompareResult, r
   };
 }
 
+/** The Zurich wall-clock time of an instant, "07:44". */
+export function zurichClock(iso: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+}
+
+/**
+ * An "arrive by" answer holds the few trips nearest the time. The recorded count (C2) is over the
+ * whole counting window (07:00 to 08:00 for an 07:30 to 08:00 arrival), so ask for earlier trips
+ * until the earliest reaches the window's start: the live list and its count then cover the same
+ * window as the record (Cyprien, 10 Dec: "5 PT connections" against 4 trips listed). At most 3 pages.
+ */
+export async function coverWindow(first: TripsAnswer, w: { from: string; to: string; minutes: number }, earlier: (cursor: string) => Promise<TripsAnswer>): Promise<TripsAnswer> {
+  let out = first;
+  const start = toMin(w.to) - w.minutes;
+  const covered = (a: TripsAnswer) => a.trips.some((t) => {
+    let m = toMin(zurichClock(t.arrival));
+    if (m > toMin(w.to)) m -= 1440;
+    return m <= start;
+  });
+  for (let page = 0; page < 3 && out.earlier && out.trips.length && !covered(out); page++) {
+    const more = await earlier(out.earlier);
+    const seen = new Set(out.trips.map((t) => t.id));
+    const trips = [...more.trips.filter((t) => !seen.has(t.id)), ...out.trips].sort((a, b) => a.arrival.localeCompare(b.arrival));
+    if (trips.length === out.trips.length) break;
+    out = { ...out, trips, ...(more.earlier ? { earlier: more.earlier } : { earlier: undefined }) };
+  }
+  return out;
+}
+
 /** Midnight in Zurich on a date, as epoch ms (CET or CEST, whichever applies). */
 export function zurichMidnight(date: string): number {
   const utc = Date.parse(`${date}T00:00:00Z`);
@@ -190,9 +220,9 @@ export function liveCommutes(opts: LiveOptions, fallback: CommuteSource): Commut
     async trips(e, site, date) {
       const from = e.home.location;
       if (!from) return null;
-      const ask = (time: string, arriveBy: boolean) =>
-        call<TripsAnswer>(`/api/paths/trips?${new URLSearchParams({ from: `${from.lat},${from.lon}`, to: `${site.location.lat},${site.location.lon}`, time: `${date}T${time}`, lang: e.language, ...(arriveBy ? { arr: '1' } : {}) })}`);
-      const got = await ask(arrivalOf(e).to, true);
+      const ask = (time: string, arriveBy: boolean, cursor?: string) =>
+        call<TripsAnswer>(`/api/paths/trips?${new URLSearchParams({ from: `${from.lat},${from.lon}`, to: `${site.location.lat},${site.location.lon}`, time: `${date}T${time}`, lang: e.language, ...(arriveBy ? { arr: '1' } : {}), ...(cursor ? { cursor } : {}) })}`);
+      const got = await coverWindow(await ask(arrivalOf(e).to, true), ptWindowOf({ arrivalWindow: arrivalOf(e) }), (cursor) => ask(arrivalOf(e).to, true, cursor));
       // No PT arrives in time (an early shift): the first trips of the morning, as record.ts.
       const sameDay = got.trips.filter((t) => new Date(t.departure).getTime() >= zurichMidnight(date));
       return sameDay.length || got.direct.length ? got : ask('04:00', false);

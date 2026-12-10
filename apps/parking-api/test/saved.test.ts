@@ -9,7 +9,7 @@ import { loadFixtures } from '@pareto/parking/node';
 import { nameTripEnds } from '@pareto/parking';
 import { createApp } from '../src/app.js';
 import { type CommuteSource, SourceUnavailable, recordedCommutes } from '../src/sources.js';
-import { type FetchFn, liveCommutes, ownSpace, zurichMidnight } from '../src/live.js';
+import { type FetchFn, coverWindow, liveCommutes, ownSpace, zurichClock, zurichMidnight } from '../src/live.js';
 import { openApp } from '../src/app.js';
 import { memoryStore } from '../src/store/store.js';
 
@@ -228,6 +228,21 @@ describe('live source (T9)', () => {
     const rec = await live.forEmployee(e, site);
     expect(rec?.employeeId).toBe(e.id);
     expect(rec?.modes.car?.minutes).toBe(ownSpace(cmp).options.filter((o) => o.kind === 'car').sort((a, b) => a.durationMin - b.durationMin)[0]!.durationMin);
+  });
+
+  it('pages earlier trips until the live answer covers the counting window, as the record counts', async () => {
+    // 07:44 07:50 07:51 07:58 first; earlier pages bring 07:31 07:41, then 06:58 (the window starts at 07:00).
+    const trip = (hhmm: string) => ({ id: `t${hhmm}`, arrival: `2026-12-10T${hhmm}:00+01:00`, legs: [] }) as unknown as TripsAnswer['trips'][number];
+    const page = (times: string[], earlier?: string): TripsAnswer => ({ now: '', trips: times.map(trip), direct: [], ...(earlier ? { earlier } : {}) });
+    const pages: Record<string, TripsAnswer> = { p1: page(['07:31', '07:41'], 'p2'), p2: page(['06:58', '07:21'], 'p3') };
+    const asked: string[] = [];
+    const out = await coverWindow(page(['07:44', '07:50', '07:51', '07:58'], 'p1'), { from: '07:00', to: '08:00', minutes: 60 }, async (c) => (asked.push(c), pages[c]!));
+    expect(asked).toEqual(['p1', 'p2']);
+    expect(out.trips.map((t) => zurichClock(t.arrival))).toEqual(['06:58', '07:21', '07:31', '07:41', '07:44', '07:50', '07:51', '07:58']);
+    // Already covered: no more calls.
+    const again: string[] = [];
+    await coverWindow(page(['06:55', '07:58'], 'p1'), { from: '07:00', to: '08:00', minutes: 60 }, async (c) => (again.push(c), pages[c]!));
+    expect(again).toEqual([]);
   });
 
   it('a refused call is SourceUnavailable with the status', async () => {

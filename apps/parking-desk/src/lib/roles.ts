@@ -32,6 +32,18 @@ export function areaOfPath(path: string): DeskArea {
   return PATH_AREAS[path] ?? (ALL_AREAS.includes(path as DeskArea) ? (path as DeskArea) : 'inbox');
 }
 
+/**
+ * Screens that are also reports: open to the roles that read reports (`insights`), whatever their
+ * own area. Q4: the viewer role reads the fleet report too (VIEWER_ROUTES has its route), and every
+ * other role that sees insights already sees fleet or travel.
+ */
+const REPORT_PATHS: ReadonlySet<string> = new Set(['fleet-report']);
+
+/** May a role that sees these areas open the screen at this path? */
+export function canSeePath(see: readonly DeskArea[], path: string): boolean {
+  return see.includes(areaOfPath(path)) || (REPORT_PATHS.has(path) && see.includes('insights'));
+}
+
 /** The role's areas; null while GET /api/me loads. No user (curl-like) = everything, as the API. */
 export function useAccess(): { see: DeskArea[]; write: DeskArea[] } | null {
   const me = useRoute('GET /api/me', {});

@@ -99,10 +99,13 @@ export const VIEWER_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>([
   'GET /api/offers/:id',
 ]);
 
-/** Q4: a report answer for the viewer role, with every list of employee ids (finders, gaps, crews, drivers) emptied. */
+/**
+ * Q4: a report answer for the viewer role, with every list of employee ids (finders, gaps,
+ * drivers) emptied. Crews keep their number, each one emptied, so "97 crews" still reads right.
+ */
 export function forViewer<T>(out: T): T {
   const strip = (x: unknown, key?: string): unknown => {
-    if (Array.isArray(x)) return key === 'employeeIds' || key === 'crews' ? [] : x.map((y) => strip(y));
+    if (Array.isArray(x)) return key === 'employeeIds' ? [] : key === 'crews' ? x.map(() => []) : x.map((y) => strip(y));
     if (x && typeof x === 'object' && !(x instanceof Uint8Array)) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, strip(v, k)]));
     return x;
   };

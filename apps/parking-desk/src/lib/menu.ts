@@ -5,7 +5,7 @@
  */
 import type { DeskArea } from '@pareto/parking/contract';
 import type { CompanyModule, CompanyModules } from '@pareto/parking';
-import { areaOfPath } from './roles.js';
+import { canSeePath } from './roles.js';
 
 export interface MenuItem {
   path: string;
@@ -87,7 +87,7 @@ export const ACTIVE_OF: Record<string, string> = {
 
 /** The menu the role sees: Inbox (if seen) and the groups with their visible items; empty groups go. A switched-off module's screens go too. */
 export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyModules): { inbox: MenuItem | null; groups: MenuGroup[]; reception: MenuItem | null } {
-  const can = (p: string) => see.includes(areaOfPath(p));
+  const can = (p: string) => canSeePath(see, p);
   const on = (i: MenuItem) => !i.modules || !modules || i.modules.some((m) => modules[m]);
   return {
     inbox: can('inbox') ? INBOX : null,
