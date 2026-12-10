@@ -223,6 +223,7 @@ function ClaimCard({ r, picked, onPick, canWrite }: { r: ClaimRowDesk; picked: b
         <div>
           <div className="pd-k">{t('d.tc.claimed')}</div>
           <b>{t('d.tc.paid', { chf: chf(c.claimedChf) })}</b>
+          {c.kind === 'kmAllowance' && c.km && r.refundReferenceChf === undefined ? <div className="pd-k">{t('d.tc.kmTyped', { km: c.km })}</div> : null}
           {c.note ? <div className="pd-k">“{c.note}”</div> : null}
         </div>
         <div>

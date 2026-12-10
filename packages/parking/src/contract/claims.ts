@@ -391,11 +391,12 @@ export function claimOps(s: ClaimStore) {
           reference = referenceOfTrip(trip);
           referenceChf = reference?.refundableChf;
         } else if (b.kind === 'kmAllowance') {
-          const k = kmOfTrip(trip) ?? (typeof b.km === 'number' && b.km > 0 ? Math.round(b.km) : null);
+          // Km from Paths kept with the trip make the reference; km the person types go to the desk (no reference).
+          const k = kmOfTrip(trip);
           if (k !== null) {
             km = k;
             referenceChf = kmAllowance(k, p);
-          }
+          } else if (typeof b.km === 'number' && b.km > 0) km = Math.round(b.km);
         }
         description = typeof b.description === 'string' && b.description.trim() ? b.description.trim().slice(0, 200) : describe(trip, b.kind, km);
       } else {
@@ -404,10 +405,7 @@ export function claimOps(s: ClaimStore) {
         if (typeof b.description !== 'string' || !b.description.trim()) throw new ClaimError(400, 'badRequest', 'Say what it was for (description)');
         date = b.date;
         description = b.description.trim().slice(0, 200);
-        if (b.kind === 'kmAllowance' && typeof b.km === 'number' && b.km > 0) {
-          km = Math.round(b.km);
-          referenceChf = kmAllowance(km, p);
-        }
+        if (b.kind === 'kmAllowance' && typeof b.km === 'number' && b.km > 0) km = Math.round(b.km);
       }
       if (covered && b.kind !== 'ptTicket') throw new ClaimError(400, 'badRequest', 'Only a PT ticket can be covered by a pass');
       const claimedChf = covered ? 0 : r2(b.claimedChf);

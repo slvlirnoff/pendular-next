@@ -105,6 +105,7 @@ function Prompt({ p, m, onSent }: { p: ClaimPrompt; m: MyClaims; onSent(r: Claim
   const [paid, setPaid] = useState(p.referenceChf ? p.referenceChf.toFixed(2) : '');
   const [cls, setCls] = useState<'1' | '2'>((p.reference?.fareClass as '1' | '2') ?? '2');
   const [receipt, setReceipt] = useState<{ fileId: string; fileName: string } | null>(null);
+  const [km, setKm] = useState('');
   const amount = Number(paid.replace(',', '.'));
   const valid = Number.isFinite(amount) && amount > 0;
   const within = !!p.reference && valid && amount <= p.referenceChf * (1 + tolerance(m) / 100) + 0.005 && !(cls === '1' && p.reference.fareClass === '2');
@@ -130,16 +131,33 @@ function Prompt({ p, m, onSent }: { p: ClaimPrompt; m: MyClaims; onSent(r: Claim
           </button>
         </>
       ) : p.kind === 'kmAllowance' ? (
-        <>
-          <div className="me-opt-head">
-            <span>{tr(p.line)}</span>
-            <b>{chfOf(lang, p.referenceChf)}</b>
-          </div>
-          <span className="pd-k">{t('m.cl.kmHint')}</span>
-          <button type="button" className="pd-btn pri" disabled={act.busy || !p.referenceChf} onClick={() => void send(async (c) => onSent(await c.call('POST /api/me/claims', { body: { tripId: p.trip.id, kind: 'kmAllowance', claimedChf: p.referenceChf, ...(p.km ? { km: p.km } : {}) } })))}>
-            {t('m.cl.send')}
-          </button>
-        </>
+        p.km ? (
+          <>
+            <div className="me-opt-head">
+              <span>{tr(p.line)}</span>
+              <b>{chfOf(lang, p.referenceChf)}</b>
+            </div>
+            <span className="pd-k">{t('m.cl.kmHint')}</span>
+            <button type="button" className="pd-btn pri" disabled={act.busy || !p.referenceChf} onClick={() => void send(async (c) => onSent(await c.call('POST /api/me/claims', { body: { tripId: p.trip.id, kind: 'kmAllowance', claimedChf: p.referenceChf, km: p.km } })))}>
+              {t('m.cl.send')}
+            </button>
+          </>
+        ) : (
+          // No km kept with the trip (older trips): the person types them; the desk checks it (no reference).
+          <>
+            <label className="me-stack" style={{ gap: 4 }}>
+              <span className="pd-k">{t('m.cl.kmBoth')}</span>
+              <input inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value)} />
+            </label>
+            <label className="me-stack" style={{ gap: 4 }}>
+              <span className="pd-k">{t('m.cl.paid')}</span>
+              <input inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} />
+            </label>
+            <button type="button" className="pd-btn pri" disabled={act.busy || !valid || !(Number(km) > 0)} onClick={() => void send(async (c) => onSent(await c.call('POST /api/me/claims', { body: { tripId: p.trip.id, kind: 'kmAllowance', claimedChf: amount, km: Number(km) } })))}>
+              {t('m.cl.send')}
+            </button>
+          </>
+        )
       ) : (
         <>
           {p.reference ? (
