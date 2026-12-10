@@ -9,7 +9,10 @@
     ".": "./src/index.ts",
     "./types": "./src/types.ts",
     "./wire": "./src/wire.ts",
-    "./geo": "./src/geo.ts"
+    "./geo": "./src/geo.ts",
+    "./stats": "./src/stats.ts",
+    "./palette": "./src/palette.ts",
+    "./figures": "./src/figures.ts"
   },
   "dependencies": {
     "@pareto/engine": "workspace:*"

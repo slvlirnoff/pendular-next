@@ -22,6 +22,7 @@
   "dependencies": {
     "@pareto/engine": "workspace:*",
     "@pareto/paths": "workspace:*",
+    "@pareto/reach": "workspace:*",
     "fflate": "0.8.4",
     "pdfkit": "^0.21.0"
   },
