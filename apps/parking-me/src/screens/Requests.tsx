@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { MyRequest, ProofInput } from '@pareto/parking/contract';
 import { grantText, type Grant, type Offer, type SlotType } from '@pareto/parking';
-import { href, Show, StatusChip, UnreadBadge, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
+import { href, Show, StatusChip, UnreadBadge, useHashPath, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
+import { Payments } from './Payments.js';
 import { requestStatus } from '../lib/status.js';
 import { fmtDay, useAct, useSay } from '../lib/ui.js';
 import { CarpoolCrew, CarpoolInvitations } from './Carpool.js';
@@ -27,10 +28,36 @@ export function Requests() {
   const [done, setDone] = useState<string | null>(null);
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const offerList = offers.state === 'ok' ? offers.data.offers : [];
+  // P7: Requests / Payments ("What I pay and receive", M10) at #requests/payments.
+  const [, sub] = useHashPath();
+  const payments = sub === 'payments';
+  const tabs = (
+    <nav aria-label={t('m.pay.tab')} style={{ display: 'flex', gap: 12 }}>
+      <a href={href('requests')} aria-current={payments ? undefined : 'page'}>
+        {payments ? t('m.pay.tabRequests') : <b>{t('m.pay.tabRequests')}</b>}
+      </a>
+      <a href={href('requests/payments')} aria-current={payments ? 'page' : undefined} data-testid="tab-payments">
+        {payments ? <b>{t('m.pay.tab')}</b> : t('m.pay.tab')}
+      </a>
+    </nav>
+  );
+  if (payments)
+    return (
+      <>
+        <header className="me-head">
+          <div>
+            {tabs}
+            <h1>{t('m.pay.title')}</h1>
+          </div>
+        </header>
+        <Payments today={today} />
+      </>
+    );
   return (
     <>
       <header className="me-head">
         <div>
+          {tabs}
           <div className="pd-k">{t('m.requests.sub')}</div>
           <h1>{t('m.requests.title')}</h1>
         </div>

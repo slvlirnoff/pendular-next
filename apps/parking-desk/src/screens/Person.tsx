@@ -13,6 +13,7 @@ import { historyText } from '../lib/words.js';
 import { ACTION_TASK, say } from '../lib/person.js';
 import { useReadOnly } from '../lib/data.js';
 import { LogContact, type Turn } from '../components/LogContact.js';
+import { StatementCard } from '../reports/Payroll.js';
 
 /** P2: the "Do for …" actions the contact dialog (M3) carries out, and the tab it opens on. */
 const DIALOG_TURN: Partial<Record<string, Turn>> = { logContact: 'note', newRequest: 'request', book: 'book', release: 'release', visitor: 'visitor' };
@@ -186,10 +187,24 @@ function PersonPage({ v }: { v: PersonView }) {
               <dt className="pd-k">{t('d.person.days')}</dt>
               <dd>{v.year.occasionalDays}</dd>
             </dl>
+            <YearStatement id={v.employee.id} name={`${v.employee.firstName} ${v.employee.lastName}`} year={v.year.year} />
           </section>
         </div>
       </div>
     </>
+  );
+}
+
+/** P7: the person's statement (M10), month by month as paid, under the year's figures. */
+function YearStatement({ id, name, year }: { id: string; name: string; year: number }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  return open ? (
+    <StatementCard id={id} name={name} year={year} onClose={() => setOpen(false)} />
+  ) : (
+    <button type="button" className="pd-btn dk-small" style={{ marginTop: 8 }} onClick={() => setOpen(true)} data-testid="person-statement">
+      {t('d.pay.statement')}
+    </button>
   );
 }
 

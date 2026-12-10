@@ -648,16 +648,7 @@ const whoOf = (e: Employee): Who => ({ id: e.id, name: `${e.firstName} ${e.lastN
  * so the screens can be built against the final shapes before the handlers land.
  */
 export const PENDING_GETS = {
-  'GET /api/desk/people/:id/statement': (c: PendingCtx): Statement => ({ employeeId: c.employee!.id, year: Number(c.query.get('year') ?? c.today.slice(0, 4)), months: [], totals: { receivedChf: 0, paidChf: 0, netChf: 0 } }),
   'GET /api/desk/people/:id/thread': (c: PendingCtx): DeskThread => ({ employeeId: c.employee!.id, messages: [], waitingOn: null, unread: 0 }),
-  'GET /api/payroll/:month': (c: PendingCtx): PayrollMonthView => ({
-    month: { month: c.params.month!, status: 'open', cutOffOn: `${c.params.month}-18`, payOn: `${c.params.month}-25` },
-    totals: { deductionsChf: 0, allowancesChf: 0, previousDeductionsChf: 0, previousAllowancesChf: 0, people: 0, peopleWithChange: 0 },
-    changes: [],
-    corrections: [],
-  }),
-  'GET /api/payroll/year/:year': (): PayrollYearRow[] => [],
-  'GET /api/me/statement': (c: PendingCtx): Statement => ({ employeeId: c.employee!.id, year: Number(c.query.get('year') ?? c.today.slice(0, 4)), months: [], totals: { receivedChf: 0, paidChf: 0, netChf: 0 } }),
   'GET /api/desk-users': (c: PendingCtx): DeskUser[] => c.deskUsers ?? [],
   'GET /api/reception/plate': (c: PendingCtx): PlateLookup => ({ plate: c.query.get('plate') ?? '', date: c.query.get('date') ?? c.today, found: null }),
   'GET /api/reception/today': (c: PendingCtx): ReceptionList => ({ carParkId: c.query.get('carParkId') ?? '', date: c.query.get('date') ?? c.today, rows: [], counts: { all: 0, visitors: 0, bookings: 0 } }),
@@ -670,11 +661,7 @@ export type PendingGetKey = keyof typeof PENDING_GETS;
 
 /** How a pending GET finds what it needs: the employee of `:id`, the caller, a grant; desk or employee only. */
 export const PENDING_GET_NEEDS: Record<PendingGetKey, { who: 'desk' | 'employee'; employee?: 'param' | 'caller'; grant?: true }> = {
-  'GET /api/desk/people/:id/statement': { who: 'desk', employee: 'param' },
   'GET /api/desk/people/:id/thread': { who: 'desk', employee: 'param' },
-  'GET /api/payroll/:month': { who: 'desk' },
-  'GET /api/payroll/year/:year': { who: 'desk' },
-  'GET /api/me/statement': { who: 'employee', employee: 'caller' },
   'GET /api/desk-users': { who: 'desk' },
   'GET /api/reception/plate': { who: 'desk' },
   'GET /api/reception/today': { who: 'desk' },

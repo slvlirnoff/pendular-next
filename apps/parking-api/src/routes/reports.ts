@@ -2,7 +2,7 @@
 import { plateOn, suspendedOn } from '@pareto/parking';
 import { nudgeCorridor } from '@pareto/parking/contract';
 import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
-import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type ReportData } from '@pareto/parking/report';
+import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData } from '@pareto/parking/report';
 import type { InsightsInput } from '@pareto/parking/insights';
 import type { DayPart, Employee, FinderId, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
 import { activeOn, engine } from '../domain/engine.js';
@@ -11,10 +11,11 @@ import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, FINDER_IDS, FINDER_NAMES, f
 import { type Service, HttpError, badRequest, isPermitGrant, notFound, dateParam, yearParam } from '../service.js';
 import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
-import { fmtChf, fullSlot, slotFor, slotWithin } from '@pareto/parking';
+import { fmtChf, fullSlot, payrollMonthOf, slotFor, slotWithin, wageLinesOf } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
+const LAYOUTS: PayrollLayout[] = ['generic', 'abacus', 'sap', 'swissSalary'];
 
 /** A gate row with the expected times, for the access list workbook. */
 type GateRowTimed = GateRow & { arrival: string | null; leaves: string | null };
@@ -257,7 +258,16 @@ export const reportRoutes: Handlers = {
     svc.deskRead(who);
     const month = query.get('month') ?? svc.today().slice(0, 7);
     if (!MONTH.test(month)) badRequest('month is YYYY-MM');
-    const rows = engine.payrollRows(svc.ledger(month)).map((r) => ({ ...r, name: svc.nameOf(svc.employee(r.employeeId)) }));
+    // P7: ?layout= adds the wage lines in the payroll system's layout first; ?changesOnly=true keeps people with a change or correction.
+    const layoutQ = query.get('layout');
+    const changesOnly = query.get('changesOnly') === 'true';
+    if (layoutQ && !LAYOUTS.includes(layoutQ as PayrollLayout)) badRequest(`layout is one of ${LAYOUTS.join(', ')}`);
+    const wage = layoutQ || changesOnly ? wageLinesOf(month, svc.payrollInputs(), changesOnly) : null;
+    const layout = (layoutQ as PayrollLayout | null) ?? svc.config.payroll?.layout ?? 'generic';
+    const rows = engine
+      .payrollRows(svc.ledger(month))
+      .filter((r) => !wage || !changesOnly || wage.changed.has(r.employeeId))
+      .map((r) => ({ ...r, name: svc.nameOf(svc.employee(r.employeeId)) }));
     const ledger = svc.ledger(month);
     const parks = new Map(svc.db.all('carParks').map((c) => [c.id, c.name]));
     const visitors = ledger
@@ -269,7 +279,13 @@ export const reportRoutes: Handlers = {
       })
       .sort((a, b) => a.date.localeCompare(b.date) || a.costCentre.localeCompare(b.costCentre));
     const costCentreLines = ledger.map((l) => ({ costCentre: l.costCentre, kind: l.kind, chf: l.chf }));
-    return payrollWorkbook(rows, { month, generatedAt: svc.now, company: svc.db.meta.company.name, finance: { ...financeView(svc, month), costCentreLines, visitors } });
+    return payrollWorkbook(rows, {
+      month,
+      generatedAt: svc.now,
+      company: svc.db.meta.company.name,
+      finance: { ...financeView(svc, month), costCentreLines, visitors },
+      ...(wage ? { wage: { lines: wage.lines, layout, changesOnly, status: payrollMonthOf(month, svc.payrollInputs()).status } } : {}),
+    });
   },
 
   'GET /api/insights/:siteId': ({ svc, who, params }) => {

@@ -143,3 +143,27 @@ export {
   type SlotRef,
 } from './engine/slots.js';
 export { GRANT_WORDS, applyGrantAction, conditionMessage, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantNews, grantPreviewOf, grantText, grantedChange, grantLastDay, pickSpace, plateOn, poolFor, suspendedDays, suspendedOn, suspensionOn, termsEffects, termsProblem, termsSentence, whereText, withTerms, type ActionEnv, type ActionOutcome, type TermsEnv } from './engine/grantActions.js';
+export {
+  PAYROLL_KINDS,
+  closeMonth,
+  closeProblem,
+  exportLines,
+  freezeSeededMonths,
+  grantsAsOf,
+  monthsSoFar,
+  nextMonth,
+  outstandingCorrections,
+  paidLines,
+  payrollLines,
+  payrollMonthOf,
+  payrollMonthView,
+  payrollYear,
+  prevMonth,
+  statementOf,
+  statementText,
+  wageCodeOf,
+  wageLinesOf,
+  withoutLines,
+  type CloseProblem,
+  type PayrollInputs,
+} from './engine/payroll.js';

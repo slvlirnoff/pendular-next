@@ -372,7 +372,7 @@ export function applyGrantAction(g: Grant, b: GrantActionBody, env: ActionEnv): 
       const space = b.space ?? (pool ? pickSpace(pool, env.grants, b.from, g.to, (g.features ?? []).includes('accessible'), g.id) : undefined);
       const price = env.priceFor(b.carParkId);
       const where = whereText(cpName(env, b.carParkId), space);
-      const c = change('move', b.from, ref('grant.change.move', { where, from: b.from }), { carParkId: g.carParkId ?? null, poolId: g.poolId ?? null, space: g.space ?? null, priceChf: g.priceChf ?? null });
+      const c = change('move', b.from, ref('grant.change.move', { where, from: b.from }), { carParkId: g.carParkId ?? null, poolId: g.poolId ?? null, space: g.space ?? null, priceChf: g.priceChf ?? null, endedOn: g.endedOn ?? null });
       const effects: TextRef[] = [];
       if (price !== undefined && g.priceChf !== undefined && price !== g.priceChf) effects.push(ref('grant.effect.priceChange', { beforeChf: g.priceChf, afterChf: price, from: b.from }));
       else if (price !== undefined) effects.push(ref('grant.effect.priceSame', { afterChf: price }));
@@ -412,7 +412,7 @@ export function applyGrantAction(g: Grant, b: GrantActionBody, env: ActionEnv): 
       return { save: [next], grant: next, change: c, effects: [ref('grant.effect.feeFrom', { from: b.from })], sentence: say(c.text) };
     }
     case 'end': {
-      const c = change('end', addDays(b.lastDay, 1), ref('grant.change.end', { lastDay: b.lastDay, reason: b.reason.trim() }), { to: end });
+      const c = change('end', addDays(b.lastDay, 1), ref('grant.change.end', { lastDay: b.lastDay, reason: b.reason.trim() }), { endedOn: g.endedOn ?? null }); // P7 grantsAsOf rewinds by `before`
       // Before it started: it never runs (the day before its start, as T5's endedOn rule).
       const endedOn = b.lastDay < g.from ? addDays(g.from, -1) : b.lastDay;
       const next = withChange({ ...g, endedOn, suspensions: clip(g.suspensions, g.from, endedOn) }, c);

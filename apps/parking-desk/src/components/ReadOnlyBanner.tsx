@@ -1,4 +1,5 @@
-import { useI18n, useRoute } from '@pareto/parking-ui';
+import { useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
+import { ROLE_ACCESS, type DeskArea } from '@pareto/parking/contract';
 import { useRoWhy } from '../lib/data.js';
 
 /**
@@ -8,8 +9,11 @@ import { useRoWhy } from '../lib/data.js';
 export function ReadOnlyBanner() {
   const { t } = useI18n();
   const me = useRoute('GET /api/me', {});
+  const [area = 'inbox'] = useHashPath();
   if (me.state !== 'ok' || me.data.kind !== 'desk' || !me.data.user.readOnly) return null;
   const u = me.data.user;
+  // P7: HR closes the payroll month: no read-only banner on the one screen its role changes.
+  if (ROLE_ACCESS[u.role]?.write.includes(area as DeskArea)) return null;
   return (
     <div className="pd-banner dk-readonly" role="note" data-testid="read-only-banner">
       <b>{t('d.ro.title')}</b> {t('d.ro.body', { name: u.name, role: t(`d.role.${u.role}`) })}

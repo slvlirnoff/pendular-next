@@ -1633,6 +1633,12 @@ export interface PayrollMonth {
   closedBy?: DeskUserId;
   /** Totals frozen at close (CHF, company side as `LedgerLine`). */
   frozen?: { lines: number; deductionsChf: Chf; allowancesChf: Chf };
+  /**
+   * P7: the lines paid in this month, frozen at close: one per person and ledger kind (and per
+   * month corrected), company side as `LedgerLine`, wage code set. Later decisions are compared
+   * with them and paid as corrections in the next open month.
+   */
+  lines?: LedgerLine[];
 }
 
 /** D0 (P8): something reception or the desk noted at a car park (a car blocking the exit…). */
