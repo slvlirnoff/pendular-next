@@ -22,9 +22,15 @@ describe('H3: site access from Prism', () => {
     expect(ps.outside).toBe(1);
     expect(ps.w[0]).toBe(2);
     // Best way: the walking hectare on foot (index 0 of WAYS); the bus hectare by bike (15 min, within 20).
+    // By default the bike and the e-bike are no best way (Cyprien, 10 Dec): the bus hectare goes to another way.
     expect(ps.stats.best[0]).toBe(2);
-    expect(ps.stats.best[1]).toBe(1);
+    expect(ps.stats.best[1]).toBe(0);
+    expect(ps.stats.best[2]).toBe(0);
     expect(Object.keys(ps.maps)).toEqual(['best', 'time', 'ratio', 'zones', 'rail', 'ride']);
+    // With the bike counting, the bus hectare is by bike (15 min, within 20).
+    const homes = [home(580, 820), home(580, 820), home(590, 820)];
+    const withBike = prismSite(f, { id: 'hq', name: 'HQ' }, homes, '2026-12-10T00:00:00Z', { ...siteAccessOf(undefined), bikeCounts: true });
+    expect(withBike.stats.best[1]).toBe(1);
   });
 
   it('reads with the company\'s site access settings: limits, good PT, and its own minutes to park', () => {

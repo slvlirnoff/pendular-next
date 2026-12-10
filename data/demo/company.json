@@ -229,8 +229,8 @@
         "walkMin": 15,
         "bikeMin": 20,
         "ebikeMin": 30,
-        "bikeCounts": true,
-        "ebikeCounts": true,
+        "bikeCounts": false,
+        "ebikeCounts": false,
         "parkMin": 3
       },
       "occasionalDaysForSubsidyHolders": 4,

@@ -60,7 +60,7 @@ export const TOOL_DEFAULTS = {
   timezone: 'Europe/Zurich',
   release: { partial: true, splitOnRebook: true },
   /** Prism's own defaults, except the time to park: a company car park, not a search for a space (3 min, as the commutes). */
-  siteAccess: { maxMin: 45, goodPtMaxChanges: 1, goodPtPerHour: 2, walkMin: 15, bikeMin: 20, ebikeMin: 30, bikeCounts: true, ebikeCounts: true, parkMin: 3 },
+  siteAccess: { maxMin: 45, goodPtMaxChanges: 1, goodPtPerHour: 2, walkMin: 15, bikeMin: 20, ebikeMin: 30, bikeCounts: false, ebikeCounts: false, parkMin: 3 },
 } as const;
 
 /** The company's site access settings, complete (`CompanyConfig.siteAccess` over the tool defaults). */

@@ -220,7 +220,7 @@ export const DEMO_CONFIG: CompanyConfig = {
   trustedDeclarations: ['dependants', 'hasPlate', 'businessCarUse'],
   badPt: { minDeparturesInWindow: 2, noUsablePtRatio: 5 },
   // Site access in the climate report (Prism's pages): staff with a permit park in the company car park, 3 min to the door.
-  siteAccess: { maxMin: 45, goodPtMaxChanges: 1, goodPtPerHour: 2, walkMin: 15, bikeMin: 20, ebikeMin: 30, bikeCounts: true, ebikeCounts: true, parkMin: 3 },
+  siteAccess: { maxMin: 45, goodPtMaxChanges: 1, goodPtPerHour: 2, walkMin: 15, bikeMin: 20, ebikeMin: 30, bikeCounts: false, ebikeCounts: false, parkMin: 3 },
   occasionalDaysForSubsidyHolders: 4,
   quotaGroups: [],
   privacyThreshold: 5,

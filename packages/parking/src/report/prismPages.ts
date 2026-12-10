@@ -9,7 +9,7 @@
 import { BIKE_MAX_MIN, FIELD_MAX_MIN, WALK_MAX_MIN } from '@pareto/reach/types';
 import { wgs84ToLv95 } from '@pareto/reach/geo';
 import { PALETTE, type Swatch } from '@pareto/reach/palette';
-import { DUR_STEPS, FAINT, OTHER, SEL, WAYS, layerSwatches, limitOf, type Layer } from '@pareto/reach/stats';
+import { DUR_STEPS, FAINT, OTHER, SEL, WAYS, layerSwatches, limitOf, waysOf, type Layer } from '@pareto/reach/stats';
 import { parkName, parkRows, topParks } from '@pareto/reach/figures';
 import type { PrismSite } from './data.js';
 import { C, PAGE, W, nf, pct, type Writer } from './pdf.js';
@@ -22,7 +22,8 @@ const share = (n: number, of: number) => (of > 0 ? (n / of < 0.01 && n > 0 ? '<1
 /** The legend of each map: label of class 1, 2, … (index 0 is "outside the count"). */
 function legendOf(layer: Layer, ps: PrismSite): string[] {
   const D = ps.view.D;
-  if (layer === 'best') return WAYS.map((x) => WAY_NAME[x]);
+  // Ways that do not count as best way (bike, e-bike off) keep their place but get no legend.
+  if (layer === 'best') return WAYS.map((x) => (waysOf(ps.view).includes(x) ? WAY_NAME[x] : ''));
   if (layer === 'time') {
     // Prism's bands (stats band()), only those the minutes allowed leave on the map.
     const ends = [15, 30, 45, 60, 90, 120].filter((x, i, xs) => i === 0 || xs[i - 1]! < D);
@@ -129,7 +130,7 @@ function map(w: Writer, ps: PrismSite, layer: Layer, h = 300) {
     doc.fillColor(C.text).text(label, x + 13, ly, { lineBreak: false });
     x += tw;
   };
-  names.forEach((label, i) => item(label, col(sw[i + 1] ?? 'cell-dim')));
+  names.forEach((label, i) => label && item(label, col(sw[i + 1] ?? 'cell-dim')));
   item(layer === 'zones' ? 'outside the network or beyond' : 'beyond the limits', col('cell-dim'), true);
   w.y = ly + 14;
   w.note(`Dots: hectares where staff live (${nf(ps.placed)} of ${nf(ps.staff)} placed), in the colour of their class. Behind, paler: the working-age residents. Dark dot: the site.`);
@@ -258,7 +259,7 @@ export function prismPages(w: Writer, ps: PrismSite, first = false) {
   // 1. Overview.
   if (!first) w.page();
   w.h2(`${ps.name}: reach (Prism)`);
-  w.p(`${nf(r.any)} of the ${nf(ps.placed)} staff placed (${share(r.any, ps.placed)}) reach the site within the company's limit of at least one way: ${limitsText(ps)} minutes. Arriving ${f.meta.from}–${f.meta.to} on a weekday; good public transport: ${goodPtText(ps)}.`);
+  w.p(`${nf(r.any)} of the ${nf(ps.placed)} staff placed (${share(r.any, ps.placed)}) reach the site within the company's limit of at least one way: ${limitsText(ps)} minutes${ps.view.bikeOn || ps.view.ebikeOn ? '' : ' (bike and e-bike shown in the chart, not counted here)'}. Arriving ${f.meta.from}–${f.meta.to} on a weekday; good public transport: ${goodPtText(ps)}.`);
   reachChart(w, ps);
   const cut = [15, 30, 45, 60, 90, 120];
   const at = (cum: Float64Array, t: number, until: number) => (t > until ? '–' : nf(cum[t] ?? 0));
@@ -283,10 +284,10 @@ export function prismPages(w: Writer, ps: PrismSite, first = false) {
   map(w, ps, 'best', 380);
   classRows(
     w,
-    WAYS.map((x, i) => ({ label: x === 'walk' ? `${WAY_NAME.walk}, up to ${limitOf(ps.view, 'walk')} min` : x === 'bike' ? `Bike, up to ${limitOf(ps.view, 'bike')} min` : x === 'ebike' ? `E-bike, up to ${limitOf(ps.view, 'ebike')} min` : WAY_NAME[x], value: r.best[i] ?? 0, colour: col(WAY_SW[x]) })),
+    WAYS.flatMap((x, i) => (waysOf(ps.view).includes(x) ? [{ label: x === 'walk' ? `${WAY_NAME.walk}, up to ${limitOf(ps.view, 'walk')} min` : x === 'bike' ? `Bike, up to ${limitOf(ps.view, 'bike')} min` : x === 'ebike' ? `E-bike, up to ${limitOf(ps.view, 'ebike')} min` : WAY_NAME[x], value: r.best[i] ?? 0, colour: col(WAY_SW[x]) }] : [])),
     ps.placed,
   );
-  w.note(`The first possible way within its limit (${limitsText(ps)} minutes), in this order: on foot, bike, e-bike, good public transport, a car park (clearly faster than PT), then the car. Within no limit: ${nf(ps.placed - r.any)}. The commuting split of this section uses these classes as its "best option".`);
+  w.note(`The first possible way within its limit (${limitsText(ps)} minutes), in this order: on foot, ${ps.view.bikeOn || ps.view.ebikeOn ? 'bike, e-bike, ' : ''}good public transport, a car park (clearly faster than PT), then the car.${ps.view.bikeOn || ps.view.ebikeOn ? '' : ' The bike and the e-bike are left out here, as the company settings ask: they show in the reach chart only.'} Within no limit: ${nf(ps.placed - r.any)}. The commuting split of this section uses these classes as its "best option".`);
 }
 
 /** The annex pages of a site: public transport, against the car, fare zones, car parks. */
