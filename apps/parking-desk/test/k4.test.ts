@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DeskCrewRow } from '@pareto/parking/contract';
 import type { RoundResult, SpacePool } from '@pareto/parking';
-import { assignmentParts, carParkFeatures, drawnIn, featureProblems, purposesOf, setFeature, spaceText, togglePurpose, unusedRules } from '../src/lib/spaces.js';
+import { assignmentParts, carParkFeatures, dailySwitchApplies, drawnIn, featureProblems, NEW_POOL_KINDS, openToDailyOf, purposesOf, setFeature, spaceText, togglePurpose, unusedRules } from '../src/lib/spaces.js';
 import { summariseAssignment } from '../src/components/AssignmentCard.js';
 import { crewsOfPerson, seatsOf } from '../src/components/CrewCard.js';
 import { crewTotals, filterCrews } from '../src/screens/Crews.js';
@@ -24,9 +24,21 @@ describe('pool features', () => {
     ]);
   });
   it('says where unused featured spaces go, and whether that is the default', () => {
-    expect(unusedRules(pools[1]!)).toEqual([{ feature: 'ev', goesTo: 'daily', isDefault: false }]);
-    expect(unusedRules(pools[3]!)).toEqual([{ feature: 'accessible', goesTo: 'keep', isDefault: true }]);
+    expect(unusedRules(pools[1]!)).toEqual([{ feature: 'ev', spaces: 12, goesTo: 'daily', isDefault: false }]);
+    expect(unusedRules(pools[3]!)).toEqual([{ feature: 'accessible', spaces: 8, goesTo: 'keep', isDefault: true }]);
+    // 10 Dec: EV spaces are ordinary spaces of the pool by default.
+    expect(unusedRules(pools[2]!)).toEqual([{ feature: 'ev', spaces: 4, goesTo: 'general', isDefault: true }]);
     expect(unusedRules(pools[0]!)).toEqual([]);
+  });
+  it('no new reduced-mobility or EV pools; the whole-pool daily switch follows the purpose', () => {
+    expect(NEW_POOL_KINDS).not.toContain('reducedMobility');
+    expect(NEW_POOL_KINDS).not.toContain('ev');
+    expect(dailySwitchApplies(pools[2]!)).toBe(false);
+    const reserve = { category: 'reserve' as const, spaces: 4 };
+    expect(dailySwitchApplies(reserve)).toBe(true);
+    expect(openToDailyOf(reserve)).toBe(false);
+    expect(openToDailyOf({ ...reserve, openToDaily: true })).toBe(true);
+    expect(openToDailyOf({ category: 'yearly', spaces: 10 })).toBe(true);
   });
   it('edits feature counts and kW, and flags counts over the pool', () => {
     let f = setFeature(undefined, 'ev', 4, 22);

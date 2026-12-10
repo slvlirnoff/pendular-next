@@ -150,6 +150,14 @@ group('Demo SA, December ledger and occupancy', () => {
       // The day holds the figures of one segment, the car park's busiest.
       expect(parts.some((h) => h.granted === full.granted && h.booked === full.booked && h.capacity === full.capacity)).toBe(true);
     }
+    // 10 Dec: the yearly pool says how many of its accessible and EV spaces are used.
+    const y = cells.find((c) => c.poolId === 'lhq-garage-yearly' && c.date === '2026-12-09' && c.part === 'full')!;
+    expect(y.features!.map((x) => [x.feature, x.spaces])).toEqual([
+      ['accessible', 6],
+      ['ev', 14],
+    ]);
+    expect(y.features!.find((x) => x.feature === 'accessible')!.used).toBeGreaterThan(0);
+    for (const x of y.features!) expect(x.used).toBeLessThanOrEqual(x.spaces);
     for (const date of ['2026-12-09', '2026-12-10', '2026-12-11']) {
       const day = cells.filter((c) => c.date === date && c.part === 'full');
       expect(day.reduce((a, c) => a + c.capacity, 0)).toBe(366); // F1: with the 6 fleet spaces

@@ -9,7 +9,7 @@ import { errorText } from '../lib/errors.js';
 import { fmtNum } from '../lib/format.js';
 import { checkCarParkDraft } from './setupCheck.js';
 import { PoolFeatures, PoolFeaturesEditor } from '../components/PoolFeatures.js';
-import { featureProblems } from '../lib/spaces.js';
+import { featureProblems, NEW_POOL_KINDS } from '../lib/spaces.js';
 import { ClosuresPanel } from './Closures.js';
 
 export const POOL_ORDER: PoolCategory[] = ['yearly', 'occasional', 'visitor', 'carpool', 'reducedMobility', 'ev', 'motorbike', 'bike', 'reserve', 'fleet'];
@@ -173,14 +173,14 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
         walkToSiteMin: 2,
       },
   );
-  // K4: purpose, features, restrictedTo, unusedGoesTo and dailyFirst travel with the pool (they were dropped on save before).
+  // K4: purpose, features, unusedGoesTo, openToDaily and dailyFirst travel with the pool (they were dropped on save before).
   const [pools, setPools] = useState<PoolDraft[]>(() => c.pools.filter((p) => p.carParkId === park?.id).map(({ id: _id, carParkId: _cp, ...rest }) => rest));
   const [featuresOpen, setFeaturesOpen] = useState<number | null>(null);
   /** Pools the car park had when the form opened: their kind is shown as text, not a picker. */
   const [saved] = useState(() => new Set(c.pools.filter((p) => p.carParkId === park?.id).map((p) => p.category)));
   const inPools = pools.reduce((a, p) => a + (Number.isFinite(p.spaces) ? p.spaces : 0), 0);
   /** One pool per category: the API names pools by car park and category. */
-  const unused = POOL_ORDER.find((k) => !pools.some((p) => p.category === k));
+  const unused = NEW_POOL_KINDS.find((k) => !pools.some((p) => p.category === k));
   const set = <K extends keyof Omit<CarPark, 'id'>>(k: K, v: Omit<CarPark, 'id'>[K]) => setF((x) => ({ ...x, [k]: v }));
   const problems = checkCarParkDraft({ name: f.name, totalSpaces: f.totalSpaces, pools });
   const poolProblem = (k: PoolCategory) => problems.find((p) => p.pool === k);
@@ -285,7 +285,7 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
                 <span className="dk-pool-name">{name}</span>
               ) : (
                 <select className="pd-select dk-pool-name" aria-label={t('d.setup.poolKind')} value={p.category} onChange={(e) => setPools(pools.map((x, j) => (j === i ? { ...x, category: e.target.value as PoolCategory } : x)))}>
-                  {POOL_ORDER.filter((k) => k === p.category || !pools.some((x) => x.category === k)).map((k) => (
+                  {NEW_POOL_KINDS.filter((k) => k === p.category || !pools.some((x) => x.category === k)).map((k) => (
                     <option key={k} value={k}>
                       {t(`d.pool.${k}`)}
                     </option>

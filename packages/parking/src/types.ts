@@ -1239,6 +1239,11 @@ export interface OccupancyCell {
   free: number;
   /** D0 (P6): spaces out that day by a closure (already taken off `capacity`). */
   closed?: number;
+  /**
+   * 10 Dec: the pool's accessible and EV spaces and how many are used (held by a permit on such a
+   * space, or booked on one by the daily round). Absent when the pool has none.
+   */
+  features?: { feature: SpaceFeature; spaces: number; used: number }[];
 }
 
 // ---------------------------------------------------------------------------------------------

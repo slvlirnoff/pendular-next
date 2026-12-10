@@ -9,13 +9,14 @@
  * `freeSpaces()` is the one count of spaces left to book, used by the desk occupancy, the daily
  * round, the desk's quota card and the employee's Book screen.
  */
-import type { Booking, Grant, IsoDate, OccupancyCell, SpacePool } from '../types.js';
+import type { Booking, Grant, IsoDate, OccupancyCell, SpaceFeature, SpacePool } from '../types.js';
 import { activeOn, isPermit } from './common.js';
 import { poolPurposeOf } from '../config.js';
 import { suspendedOn } from './grantActions.js';
 import type { ProcessContext } from './context.js';
 import { eachDate } from './dates.js';
 import { closedOn, permitFixesOn } from './closures.js';
+import { featuredBookingMark, featuresOf } from './spaces.js';
 import { bump as add, type Counts, coverOn, dayBefore, fullSlot, gridFor, leastOf, mayTouch, type Seg, type SlotRef, segsOf, slotFor } from './slots.js';
 
 function crewKey(g: Grant): string {
@@ -82,6 +83,8 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
     // Released spaces moved into a pool (the occasional one) for those segments.
     const movedIn = new Map<string, Counts>();
     const bumpIn = (m: Map<string, Counts>, pool: string, segs: Seg[]) => m.set(pool, add(m.get(pool) ?? {}, segs));
+    // Accessible and EV spaces in use, per pool and feature ("<pool>|<feature>").
+    const featUsed = new Map<string, Counts>();
     const releasedGrantSegs = new Map<string, Set<Seg>>();
     // P6: spaces closed that day, permits sent elsewhere by a closure, and those sent here.
     const closed = closedOn(ctx, carParkId, date);
@@ -108,13 +111,16 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
         continue;
       }
       const m = held.get(pool) ?? new Map<Seg, Set<string>>();
+      const heldSegs: Seg[] = [];
       for (const p of grid.segs) {
         if (releasedGrantSegs.get(g.id)?.has(p)) continue;
         const s = m.get(p) ?? new Set<string>();
         s.add(crewKey(g));
         m.set(p, s);
+        heldSegs.push(p);
       }
       held.set(pool, m);
+      for (const f of g.features ?? []) if (FEATURED.includes(f)) bumpIn(featUsed, `${pool}|${f}`, heldSegs);
     }
     for (const f of movedTo(carParkId)) {
       const pool = f.to!.poolId && pools.some((p) => p.id === f.to!.poolId) ? f.to!.poolId : fallbackPermit.id;
@@ -128,7 +134,10 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
     }
     for (const b of bookingsOn(date)) {
       const segs = coverOn(cfg, grid, b, date);
-      if (segs.length) bumpIn(booked, bookingPool(b), segs);
+      if (!segs.length) continue;
+      bumpIn(booked, bookingPool(b), segs);
+      const f = FEATURED.find((x) => b.id.endsWith(featuredBookingMark(x)));
+      if (f && !b.releaseId) bumpIn(featUsed, `${bookingPool(b)}|${f}`, segs);
     }
     const byPool: OccupancyCell[][] = [];
     for (const pool of pools) {
@@ -154,6 +163,7 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
           released: rel,
           free: Math.max(0, capacity - granted - bk),
           ...(shut ? { closed: shut } : {}),
+          ...featureCells(pool, featUsed, part),
         });
       }
       byPool.push(parts);
@@ -181,6 +191,16 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
 }
 
 const prevDay = dayBefore;
+
+/** The features occupancy counts per pool (10 Dec): the ones kept for a need or wished for. */
+const FEATURED: SpaceFeature[] = ['accessible', 'ev'];
+
+function featureCells(pool: SpacePool, used: Map<string, Counts>, part: Seg): Pick<OccupancyCell, 'features'> {
+  if (poolPurposeOf(pool) === 'fleet') return {};
+  const fs = featuresOf(pool).filter((f) => FEATURED.includes(f.feature) && f.spaces > 0);
+  if (!fs.length) return {};
+  return { features: fs.map((f) => ({ feature: f.feature, spaces: f.spaces, used: Math.min(f.spaces, used.get(`${pool.id}|${f.feature}`)?.[part] ?? 0) })) };
+}
 
 /** Free spaces of a pool on a date over some segments (the fewest of them). */
 export function freeIn(cells: OccupancyCell[], poolId: string, date: IsoDate, segs: Seg[]): number {
