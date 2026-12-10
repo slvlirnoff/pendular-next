@@ -670,7 +670,7 @@ function companyFile(): CompanyFile {
     savedRules: [],
     deskUsers: [
       { id: 'desk-mobility', name: 'Claire Dubois', role: 'mobilityManager', readOnly: false, email: 'claire.dubois@demo-sa.ch' },
-      { id: 'desk-hr', name: 'Martin Steiner', role: 'hr', readOnly: true, email: 'martin.steiner@demo-sa.ch' },
+      { id: 'desk-hr', name: 'Martin Steiner', role: 'hr', readOnly: false, email: 'martin.steiner@demo-sa.ch' },
       { id: 'desk-finance', name: 'Paola Rossi', role: 'finance', readOnly: true, email: 'paola.rossi@demo-sa.ch' },
       // P8: reception at the HQ garage gate sees today's list and a plate lookup only (M9).
       { id: 'desk-reception', name: 'Nadia Keller', role: 'reception', readOnly: false, email: 'reception@demo-sa.ch', siteIds: ['lausanne-hq'], carParkIds: ['lhq-garage'] },

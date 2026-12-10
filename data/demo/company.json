@@ -1994,7 +1994,7 @@
       "id": "desk-hr",
       "name": "Martin Steiner",
       "role": "hr",
-      "readOnly": true,
+      "readOnly": false,
       "email": "martin.steiner@demo-sa.ch"
     },
     {

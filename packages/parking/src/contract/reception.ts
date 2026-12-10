@@ -12,7 +12,10 @@
  * car may park today and the space. Never commute, address, payroll or history.
  */
 import type { CarParkId, DayAccess, DeskRole, DeskUser, Employee, IsoDate } from '../types.js';
-import { ROLE_ACCESS, type PersonView, type SearchResult, type DayAccessBody, type DeskArea, type IncidentBody, type PlateLookup, type ReceptionList, type ReceptionRow } from './daily.js';
+import type { Grant, Incident, Release } from '../types.js';
+import { plateOn } from '../engine/grantActions.js';
+import type { News } from './notify.js';
+import { ROLE_ACCESS, type PersonView, type SearchResult, type DayAccessBody, type DeskArea, type IncidentBody, type LetInResult, type MeIncidentBody, type NearestSpace, type PlateHit, type PlateLookup, type ReceptionList, type ReceptionRow, type StaffRecordBody } from './daily.js';
 import type { EmployeeList, GateRow } from './dto.js';
 import { platesOf } from './person.js';
 import { ROUTES, type RouteKey, type Screen } from './routes.js';
@@ -47,6 +50,23 @@ const ANY_DESK: ReadonlySet<RouteKey> = new Set<RouteKey>(['GET /api/company', '
 
 /** Reference lists the office roles' screens read (offer names, the staff list); not reception. */
 const OFFICE_READS: ReadonlySet<RouteKey> = new Set<RouteKey>(['GET /api/offers', 'GET /api/offers/:id', 'GET /api/employees']);
+
+/**
+ * B5 (Q2): the person-page writes HR makes, although HR does not decide parking (`people` is not
+ * in its write list): ask on an employee's behalf (the offer's rules apply), log the call it came
+ * from, and suspend or resume a grant for a long leave (the grant actions handler refuses HR the
+ * other actions: `hrGrantAction`).
+ */
+export const HR_PERSON_WRITES: ReadonlySet<RouteKey> = new Set<RouteKey>(['POST /api/desk/people/:id/requests', 'POST /api/desk/contacts', 'POST /api/grants/:id/actions']);
+
+/** B5 (Q2): the grant actions HR may take (long leave); the mobility manager keeps the others. */
+export const HR_GRANT_ACTIONS: ReadonlySet<string> = new Set(['suspend', 'resume']);
+
+/** May this desk role take this grant action? (HR: suspend and resume only.) */
+export function grantActionAllowed(role: DeskRole, action: string): boolean {
+  if (role === 'hr') return HR_GRANT_ACTIONS.has(action);
+  return ROLE_ACCESS[role].write.includes('people');
+}
 
 /** Routes whose area is not the one of their screens. */
 const AREA_OVERRIDES: Partial<Record<RouteKey, DeskArea[]>> = {
@@ -216,6 +236,7 @@ export function routeAccess(role: DeskRole, key: RouteKey): RouteAccess {
   // A `basic` role reaches a person route only for search and the person card (its other areas still count).
   if (sees && peopleScope(role) === 'basic' && areas.includes('people') && !BASIC_PEOPLE_ROUTES.has(key) && !areas.some((a) => a !== 'people' && acc.see.includes(a))) return { ok: false, code: 'notForRole', message: `Not for the ${role} role: name and contact only (people)` };
   if (!sees) return { ok: false, code: 'notForRole', message: `Not for the ${role} role (${areas.join(', ')})` };
+  if (!read && role === 'hr' && HR_PERSON_WRITES.has(key)) return { ok: true };
   if (!read && !areas.some((a) => acc.write.includes(a))) return { ok: false, code: 'readOnly', message: `Read only for the ${role} role (${areas.join(', ')})` };
   return { ok: true };
 }
@@ -264,13 +285,13 @@ export function deskUsersProblems(list: unknown, carParkIds: ReadonlySet<string>
   return out;
 }
 
-/** The list as saved: trimmed, read-only set from the role (HR and finance read only). */
+/** The list as saved: trimmed, read-only set from the role (finance and the viewer; B5: HR writes staff records). */
 export function cleanDeskUsers(list: DeskUser[]): DeskUser[] {
   return list.map((u) => ({
     id: u.id,
     name: u.name.trim(),
     role: u.role,
-    readOnly: u.role === 'hr' || u.role === 'finance' || u.role === 'viewer',
+    readOnly: u.role === 'finance' || u.role === 'viewer',
     ...(u.email ? { email: u.email.trim() } : {}),
     ...(u.siteIds?.length ? { siteIds: [...u.siteIds] } : {}),
     ...(u.carParkIds?.length ? { carParkIds: [...u.carParkIds] } : {}),
@@ -308,53 +329,209 @@ export function receptionList(carParkId: CarParkId, date: IsoDate, rows: (GateRo
   };
 }
 
-/**
- * GET /api/reception/plate: whose car it is and why it may park today. `rows` are today's gate rows
- * of the car parks the user works for; `employees` finds a declared plate that is not on the list
- * (the car has no right today). Unknown plate: `found` null.
- */
-export function plateLookup(plate: string, date: IsoDate, rows: ReceptionGateRow[], employees: Employee[]): PlateLookup & { employeeId?: string } {
-  const key = plateKey(plate);
-  const byId = new Map(employees.map((e) => [e.id, e]));
-  const row = key ? rows.find((r) => r.plate && plateKey(r.plate) === key) : undefined;
-  if (row) {
-    const e = byId.get(row.employeeId);
-    return {
-      plate,
-      date,
-      employeeId: row.employeeId,
-      found: {
-        name: row.visitor ?? row.name,
-        department: e?.department ?? '',
-        ...(e?.internalPhone ? { internalPhone: e.internalPhone } : {}),
-        why: row.why,
-        allowedToday: true,
-        carParkId: row.carParkId,
-        ...(row.space ? { space: row.space } : {}),
-        ...(row.visitor ? { hostName: row.name } : {}),
-      },
-    };
+/** B5 (Y4): what the lookup also knows besides today's gate rows. */
+export interface LookupExtras {
+  /** Today's whole-day releases (not taken back) in the car parks searched. */
+  releases?: { id: string; employeeId: string; carParkId: CarParkId; rebooked: boolean; space?: string; plate?: string | null }[];
+  /** Plates that count for a person from a later day (vehicle changes on their grants). */
+  laterPlates?: { plate: string; employeeId: string; from: IsoDate }[];
+  /** Free day spaces in a car park now (for a holder whose release was rebooked). */
+  freeDaySpaces?: (carParkId: CarParkId) => number;
+  /** Sites of the car parks searched: a name search finds the staff of these sites. */
+  siteIds?: readonly string[];
+}
+
+type Found = PlateHit & { employeeId?: string };
+
+/** Plates that start on a later day than `date` (vehicle changes on grants), for the lookup. */
+export function laterPlatesOf(grants: readonly Grant[], date: IsoDate): NonNullable<LookupExtras['laterPlates']> {
+  const out: NonNullable<LookupExtras['laterPlates']> = [];
+  for (const g of grants) {
+    for (const c of g.changes ?? []) {
+      if (c.action !== 'changeVehicle' || c.from <= date) continue;
+      const plate = plateOn(g, c.from);
+      if (plate) out.push({ plate, employeeId: g.employeeId, from: c.from });
+    }
   }
-  const owner = key ? employees.find((e) => platesOf(e).some((p) => plateKey(p) === key)) : undefined;
-  if (!owner) return { plate, date, found: null };
+  return out;
+}
+
+/**
+ * Today's releases for the lookup (Q3): whole-day releases of permits in these car parks, not taken
+ * back, with the space and the plate the holder would have come with.
+ */
+export function releasesForLookup(releases: readonly Release[], grants: ReadonlyMap<string, Grant>, employees: ReadonlyMap<string, Employee>, date: IsoDate, carParkIds: readonly string[], wholeDay: (r: Release) => boolean): NonNullable<LookupExtras['releases']> {
+  return releases
+    .filter((r) => r.date === date && !r.undoneAt && carParkIds.includes(r.carParkId) && wholeDay(r))
+    .map((r) => {
+      const g = grants.get(r.grantId);
+      const e = employees.get(r.employeeId);
+      const plate = (g ? plateOn(g, date) : undefined) ?? (e ? platesOf(e)[0] : undefined) ?? null;
+      return { id: r.id, employeeId: r.employeeId, carParkId: r.carParkId, rebooked: !!r.rebookedBy, ...(g?.space ? { space: g.space } : {}), plate };
+    });
+}
+
+const fold = (x: string): string =>
+  x
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+/** "Ines Bovet", "bovet": a name, not a plate (plates always hold a digit). */
+export const looksLikeName = (q: string): boolean => !/\d/.test(q) && fold(q).replace(/[^a-z]/g, '').length >= 2;
+
+/** Does every word typed start a word of the name? ("ine bov" finds Ines Bovet.) */
+export function nameMatches(name: string, q: string): boolean {
+  const words = fold(name).split(/[\s'’-]+/).filter(Boolean);
+  const typed = fold(q).split(/\s+/).filter(Boolean);
+  return typed.length > 0 && typed.every((t) => words.some((w) => w.startsWith(t)));
+}
+
+function rowHit(row: ReceptionGateRow, e: Employee | undefined): Found {
   return {
-    plate,
-    date,
-    employeeId: owner.id,
-    found: {
-      name: `${owner.firstName} ${owner.lastName}`,
-      department: owner.department,
-      ...(owner.internalPhone ? { internalPhone: owner.internalPhone } : {}),
-      why: 'none',
-      allowedToday: false,
-    },
+    ...(row.employeeId ? { employeeId: row.employeeId } : {}),
+    name: row.visitor ?? row.name,
+    department: e?.department ?? '',
+    ...(e?.internalPhone ? { internalPhone: e.internalPhone } : {}),
+    why: row.why,
+    allowedToday: true,
+    carParkId: row.carParkId,
+    ...(row.space ? { space: row.space } : {}),
+    ...(row.visitor ? { hostName: row.name } : {}),
+    ...(row.plate ? { plate: row.plate } : {}),
   };
 }
 
-/** The reply without the employee id (reception never gets ids). */
-export function forReception(l: PlateLookup & { employeeId?: string }): PlateLookup {
-  const { employeeId: _id, ...rest } = l;
+/** What reception may know of a person today: on the list, released today (Q3), or no right. */
+function personHit(e: Employee, rows: ReceptionGateRow[], x: LookupExtras): Found {
+  const row = rows.find((r) => r.employeeId === e.id && !r.visitor);
+  if (row) return rowHit(row, e);
+  const base = { employeeId: e.id, name: `${e.firstName} ${e.lastName}`, department: e.department, ...(e.internalPhone ? { internalPhone: e.internalPhone } : {}) };
+  const rel = x.releases?.find((r) => r.employeeId === e.id);
+  const plate = rel?.plate ?? platesOf(e)[0];
+  if (rel) {
+    const free = rel.rebooked ? x.freeDaySpaces?.(rel.carParkId) : undefined;
+    return { ...base, why: 'releasedToday', allowedToday: false, carParkId: rel.carParkId, ...(rel.space ? { space: rel.space } : {}), ...(plate ? { plate } : {}), released: { id: rel.id, rebooked: rel.rebooked }, ...(free !== undefined ? { freeDaySpaces: free } : {}) };
+  }
+  return { ...base, why: 'none', allowedToday: false, ...(plate ? { plate } : {}) };
+}
+
+/**
+ * GET /api/reception/plate: whose car it is and why it may park today. `rows` are today's gate rows
+ * of the car parks the user works for; `employees` finds a declared plate that is not on the list
+ * (the car has no right today). B5 (Y4): a holder who released today reads "permit holder, released
+ * today" (Q3), a plate that starts later says from when, and a name (no digit) searches people of
+ * reception's car parks (at most 8). Unknown plate: `found` null.
+ */
+export function plateLookup(plate: string, date: IsoDate, rows: ReceptionGateRow[], employees: Employee[], x: LookupExtras = {}): PlateLookup & { employeeId?: string; matches?: Found[] } {
+  const byId = new Map(employees.map((e) => [e.id, e]));
+  const text = plate.trim();
+  if (looksLikeName(text)) {
+    const sites = x.siteIds ? new Set(x.siteIds) : null;
+    const relIds = new Set((x.releases ?? []).map((r) => r.employeeId));
+    const onList = new Set(rows.map((r) => r.employeeId));
+    const out: Found[] = [];
+    // Visitors on today's list first (their name is not a staff name), then staff.
+    for (const r of rows) if (r.visitor && nameMatches(r.visitor, text)) out.push(rowHit(r, byId.get(r.employeeId)));
+    for (const e of employees) {
+      if (out.length >= 8) break;
+      if (!nameMatches(`${e.firstName} ${e.lastName}`, text)) continue;
+      if (!(onList.has(e.id) || relIds.has(e.id) || !sites || sites.has(e.siteId))) continue;
+      out.push(personHit(e, rows, x));
+    }
+    const matches = out.slice(0, 8);
+    const only = matches.length === 1 ? matches[0]! : null;
+    return { plate: text, date, byName: true, found: only ? strip(only) : null, ...(only?.employeeId ? { employeeId: only.employeeId } : {}), matches };
+  }
+  const key = plateKey(text);
+  const row = key ? rows.find((r) => r.plate && plateKey(r.plate) === key) : undefined;
+  if (row) {
+    const hit = rowHit(row, byId.get(row.employeeId));
+    return { plate, date, ...(row.employeeId ? { employeeId: row.employeeId } : {}), found: strip(hit) };
+  }
+  // A plate that counts from a later day (a vehicle change): whose, and from when.
+  const later = key ? x.laterPlates?.filter((l) => plateKey(l.plate) === key && l.from > date).sort((a, b) => a.from.localeCompare(b.from))[0] : undefined;
+  if (later) {
+    const e = byId.get(later.employeeId);
+    if (e) return { plate, date, employeeId: e.id, found: { ...strip(personHit(e, rows, x)), plateFrom: later.from } };
+  }
+  const relPlate = key ? x.releases?.find((r) => r.plate && plateKey(r.plate) === key) : undefined;
+  const owner = relPlate ? byId.get(relPlate.employeeId) : key ? employees.find((e) => platesOf(e).some((p) => plateKey(p) === key)) : undefined;
+  if (!owner) return { plate, date, found: null };
+  return { plate, date, employeeId: owner.id, found: strip(personHit(owner, rows, x)) };
+}
+
+function strip(f: Found): PlateHit {
+  const { employeeId: _id, ...rest } = f;
   return rest;
+}
+
+/**
+ * B5 (QW1): today's nearest free day space for someone whose space was taken or whose area was
+ * full: the same car park when a space is free there, else the other car parks of the site in
+ * their listed order. Null when none is free.
+ */
+export function nearestSpace(carParkId: CarParkId, candidates: { carParkId: CarParkId; free: number }[]): NearestSpace | null {
+  const same = candidates.find((c) => c.carParkId === carParkId && c.free > 0);
+  if (same) return { carParkId, free: same.free, sameCarPark: true };
+  const other = candidates.find((c) => c.carParkId !== carParkId && c.free > 0);
+  return other ? { carParkId: other.carParkId, free: other.free, sameCarPark: false } : null;
+}
+
+/** POST /api/me/incidents: problems with the body; empty = fine. */
+export function meIncidentProblems(b: Partial<MeIncidentBody> | undefined, knownCarPark: (id: string) => boolean): string[] {
+  if (!b || typeof b !== 'object') return ['The body is a report'];
+  const out: string[] = [];
+  if (b.kind !== 'spaceTaken' && b.kind !== 'full') out.push('kind is spaceTaken or full');
+  if (typeof b.carParkId !== 'string' || !knownCarPark(b.carParkId)) out.push('carParkId is a car park');
+  if (b.plate !== undefined && (typeof b.plate !== 'string' || b.plate.length > 20)) out.push('plate is at most 20 characters');
+  if (b.space !== undefined && (typeof b.space !== 'string' || b.space.length > 40)) out.push('space is at most 40 characters');
+  if (b.text !== undefined && (typeof b.text !== 'string' || b.text.length > 1000)) out.push('text is at most 1000 characters');
+  return out;
+}
+
+/** The incident an employee report logs (kind `noRight` for a taken space, `full` for a full area). */
+export function incidentOfReport(b: MeIncidentBody, id: string, employeeId: string, at: string, ownSpace?: string): Incident {
+  const space = b.space?.trim() || ownSpace;
+  const plate = (b.plate ?? '').trim().toUpperCase();
+  const text = b.text?.trim() || (b.kind === 'full' ? 'Area full on arrival' : `Someone parked in ${space ? `space ${space}` : 'my space'}${plate ? ` (${plate})` : ''}`);
+  return { id, at, by: employeeId, carParkId: b.carParkId, plate, kind: b.kind === 'full' ? 'full' : 'noRight', text, reportedBy: 'employee', ...(space ? { space } : {}) };
+}
+
+/** Open incidents for the dashboard to-do (B5): not closed, newest first, last 14 days. */
+export function openIncidents(list: readonly Incident[], today: IsoDate): Incident[] {
+  const from = new Date(`${today}T12:00:00Z`);
+  from.setUTCDate(from.getUTCDate() - 14);
+  const since = from.toISOString().slice(0, 10);
+  return list.filter((i) => !i.closedAt && i.at.slice(0, 10) >= since).sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** PUT /api/employees/:id/record: problems; empty = fine. */
+export function staffRecordProblems(b: Partial<StaffRecordBody> | undefined): string[] {
+  if (!b || typeof b !== 'object') return ['The body is a staff record'];
+  const out: string[] = [];
+  if (b.contractPct === undefined && b.firstDay === undefined) out.push('Give contractPct or firstDay');
+  if (b.contractPct !== undefined && !(typeof b.contractPct === 'number' && Number.isInteger(b.contractPct) && b.contractPct >= 10 && b.contractPct <= 100)) out.push('contractPct is a whole number from 10 to 100');
+  if (b.firstDay !== undefined && b.firstDay !== null && !(typeof b.firstDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.firstDay))) out.push('firstDay is YYYY-MM-DD or null');
+  return out;
+}
+
+/** The employee after a staff record change (the last day stays as it is: it has its own route). */
+export function withStaffRecord(e: Employee, b: StaffRecordBody): Employee {
+  const next: Employee = { ...e, ...(b.contractPct !== undefined ? { contractPct: b.contractPct } : {}) };
+  if (b.firstDay !== undefined) {
+    const { from: _f, ...rest } = e.employment ?? {};
+    const employment = b.firstDay ? { ...rest, from: b.firstDay } : rest;
+    if (Object.keys(employment).length) next.employment = employment;
+    else delete next.employment;
+  }
+  return next;
+}
+
+/** The reply without the employee id (reception never gets ids). */
+export function forReception(l: PlateLookup & { employeeId?: string; matches?: (PlateHit & { employeeId?: string })[] }): PlateLookup {
+  const { employeeId: _id, matches, ...rest } = l;
+  return { ...rest, ...(matches ? { matches: matches.map(strip) } : {}) };
 }
 
 export const INCIDENT_KINDS = ['blocking', 'noRight', 'damage', 'other'] as const;
@@ -409,4 +586,21 @@ export function dayAccessOf(b: DayAccessBody, id: string, date: IsoDate, by: str
     by,
     at,
   };
+}
+
+/** B5 (Q3): what the holder reads after reception let them in. */
+export function letInNews(outcome: LetInResult['outcome'], employeeId: string): News {
+  return outcome === 'tookBack'
+    ? { employeeId, kind: 'deskAction', title: { en: 'Reception let you in', fr: 'La réception vous a laissé entrer', de: 'Der Empfang hat Sie hereingelassen', it: 'La reception ti ha fatto entrare' }, body: {
+        en: 'You came in today after releasing your space: the release is taken back and there is no release credit for today.',
+        fr: 'Vous êtes venu aujourd’hui après avoir libéré votre place : la libération est annulée et il n’y a pas de crédit pour aujourd’hui.',
+        de: 'Sie sind heute gekommen, nachdem Sie Ihren Platz freigegeben hatten: Die Freigabe ist zurückgenommen, für heute gibt es keine Gutschrift.',
+        it: 'Sei venuto oggi dopo aver liberato il tuo posto: la liberazione è annullata e oggi non c’è credito.',
+      } }
+    : { employeeId, kind: 'deskAction', title: { en: 'Reception gave you a day space', fr: 'La réception vous a donné une place du jour', de: 'Der Empfang hat Ihnen einen Tagesplatz gegeben', it: 'La reception ti ha dato un posto giornaliero' }, body: {
+      en: 'Your released space was taken by a colleague today, so reception put you on a free day space. The day is charged like a booked day; your release credit stays.',
+      fr: 'Votre place libérée a été reprise par un collègue aujourd’hui : la réception vous a mis sur une place du jour libre. Le jour est facturé comme un jour réservé ; votre crédit reste.',
+      de: 'Ihr freigegebener Platz wurde heute von einer Kollegin oder einem Kollegen genutzt: Der Empfang hat Ihnen einen freien Tagesplatz gegeben. Der Tag kostet wie ein gebuchter Tag; Ihre Gutschrift bleibt.',
+      it: 'Il tuo posto liberato è stato preso da un collega oggi: la reception ti ha messo su un posto giornaliero libero. Il giorno costa come un giorno prenotato; il tuo credito resta.',
+    } };
 }

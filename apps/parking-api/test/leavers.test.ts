@@ -94,8 +94,8 @@ describe('T13: the desk sets a last day', () => {
     expect(dry.body.freed).toContainEqual({ carParkId: 'lhq-garage', from: '2027-02-27' });
     expect((await call('GET', `/api/employees/${holder!.id}`)).body.grants.find((g: Grant) => g.id === holder!.grant.id).endedOn).toBeUndefined();
 
-    // HR and finance read only.
-    expect((await call('POST', `/api/employees/${holder!.id}/leave`, 'desk-hr', { lastDay: '2027-02-26' })).status).toBe(403);
+    // Finance reads only (B5, Q2: HR sets last days, tested in reception-b5).
+    expect((await call('POST', `/api/employees/${holder!.id}/leave`, 'desk-finance', { lastDay: '2027-02-26' })).status).toBe(403);
 
     const real = await call<LeaveResult>('POST', `/api/employees/${holder!.id}/leave`, DESK, { lastDay: '2027-02-26' });
     expect(real.status).toBe(200);

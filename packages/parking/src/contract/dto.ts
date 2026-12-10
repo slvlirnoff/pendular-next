@@ -77,7 +77,7 @@ import type {
   Weekday,
 } from '../types.js';
 import type { DeskArea, DueItem, GrantPreview, GrantTerms, InboxTiles, LastContact, ThreadSummary, WaitingItem } from './daily.js';
-import type { Contact, Notification } from '../types.js';
+import type { Contact, Incident, Notification } from '../types.js';
 import type { FleetBookingView } from './fleet.js';
 import type { ContactDetails, InboxSiteLine } from './dashboard.js';
 import type { ObservedSplitInfo } from './climateTypes.js';
@@ -210,6 +210,16 @@ export interface Inbox {
   threads?: ThreadSummary[];
   /** Dashboard (10 Dec): one line per site of the desk user (occupancy, next daily round, yearly round). */
   sites?: InboxSiteLine[];
+  /** B5 (QW1): open incidents (employee reports and reception's), newest first, with the person's name when known. */
+  incidents?: InboxIncident[];
+}
+
+/** B5 (QW1): an open incident on the dashboard's to-do. */
+export interface InboxIncident {
+  incident: Incident;
+  /** Who reported it (employee reports), or whose car it is (reception's). */
+  employee?: { id: EmployeeId; name: string; department: string; siteId: SiteId };
+  carParkName: string;
 }
 
 /** The older four decisions; still accepted. */

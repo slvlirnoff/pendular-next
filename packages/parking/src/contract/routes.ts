@@ -171,6 +171,13 @@ import type {
   GrantDetail,
   IncidentBody,
   DayAccessBody,
+  LetInBody,
+  LetInResult,
+  MeIncidentBody,
+  MeIncidentResult,
+  StaffRecord,
+  StaffRecordBody,
+  TakeSpaceResult,
   LifeEventOption,
   MySettings,
   NotificationList,
@@ -429,6 +436,12 @@ export interface Api {
   'POST /api/reception/incidents': R<never, never, IncidentBody, Incident>;
   'POST /api/reception/access': R<never, never, DayAccessBody, DayAccess>;
   'DELETE /api/reception/access/:id': R<P<'id'>, never, never, DayAccess>;
+  // B5 (Q3, QW1, Q2): let in a holder who released today; employee reports; the desk closes one; HR's staff record.
+  'POST /api/reception/let-in': R<never, never, LetInBody, LetInResult>;
+  'POST /api/me/incidents': R<never, never, MeIncidentBody, MeIncidentResult>;
+  'POST /api/me/incidents/:id/take': R<P<'id'>, never, never, TakeSpaceResult>;
+  'POST /api/desk/incidents/:id/close': R<P<'id'>, never, never, Incident>;
+  'PUT /api/employees/:id/record': R<P<'id'>, never, StaffRecordBody, StaffRecord>;
 
   // D0 / P9: life events and the desk thread (M10, screen E7)
   'GET /api/me/life-events': R<never, never, never, LifeEventOption[]>;
@@ -695,6 +708,11 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/reception/incidents', ['A14'], 'Log an incident (a car blocking the exit…); joins the person history'),
   route('POST /api/reception/access', ['A14'], "Add a plate to today's access (a visitor, another car); on the gate list today"),
   route('DELETE /api/reception/access/:id', ['A14'], 'Remove a plate reception added today'),
+  route('POST /api/reception/let-in', ['A14'], 'Let in a permit holder who released today: takes the day back (no credit), or a free day space if it was rebooked'),
+  route('POST /api/me/incidents', ['E1'], '"Someone is in my space" or "Area full": logs an incident for the desk and offers the nearest free day space'),
+  route('POST /api/me/incidents/:id/take', ['E1'], 'Park on the day space offered after a report, at no charge'),
+  route('POST /api/desk/incidents/:id/close', ['A1', 'A14'], 'Close an incident on the to-do list'),
+  route('PUT /api/employees/:id/record', ['A6'], 'HR staff record: contract % and a joiner first day'),
   route('GET /api/me/life-events', ['E1', 'E7'], '"Something changed?": moving, new car, temporary need, long leave, carpool'),
   route('POST /api/me/suspensions', ['E7', 'E5'], 'Ask to suspend a grant for a long leave; the desk decides'),
   route('GET /api/me/desk-thread', ['E7'], 'My general thread with the desk'),

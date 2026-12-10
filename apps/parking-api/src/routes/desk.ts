@@ -12,7 +12,7 @@ import { moveHome } from '../domain/address.js';
 import { notifyEmployee } from '../notify.js';
 import { appealOf, isPeriodGrant, slotFields, slotIdOf } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
-import { QUOTA_SENTENCES, grantedIncrease, inboxExtras, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
+import { QUOTA_SENTENCES, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
 import type { GrantTerms } from '@pareto/parking/contract';
 import { conditionMessage, grantPreview, grantsWithTerms, requestTermsProblem, requestWithTerms, runGrantAction, sentenceOf } from './grants.js';
 
@@ -443,6 +443,14 @@ export const deskRoutes: Handlers = {
       due: extras.due,
       followUps: extras.followUps,
       threads: extras.threads,
+      // B5 (QW1): open incidents (employee reports, reception's) on the to-do list.
+      incidents: openIncidents(svc.db.all('incidents'), today)
+        .filter((i) => !site || svc.db.get('carParks', i.carParkId)?.siteId === site)
+        .map((i) => {
+          const pid = i.reportedBy === 'employee' ? i.by : i.employeeId;
+          const p = pid ? person(pid) : undefined;
+          return { incident: i, ...(p ? { employee: p } : {}), carParkName: svc.db.get('carParks', i.carParkId)?.name ?? i.carParkId };
+        }),
       sites: inboxSites({
         sites: svc.db.meta.sites,
         carParks: allParks,

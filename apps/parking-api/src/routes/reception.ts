@@ -3,9 +3,13 @@
  * every route in app.ts (`Service.roleAllows`, rules in contract/reception.ts); here reception
  * is also kept to the car parks it works for (`DeskUser.carParkIds`).
  */
-import { carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, type ReceptionGateRow } from '@pareto/parking/contract';
-import type { DeskUser, Incident } from '@pareto/parking/types';
-import { HttpError, badRequest, dateParam, notFound, type Service, type Who } from '../service.js';
+import { carParksOf, letInNews, incidentOfReport, meIncidentProblems, nearestSpace, type MeIncidentBody, type MeIncidentResult, type TakeSpaceResult, cleanDeskUsers, dayAccessOf, dayAccessProblems, deskUsersProblems, forReception, incidentProblems, laterPlatesOf, plateKey, plateLookup, receptionList, releasesForLookup, type LetInBody, type LetInResult, type LookupExtras, type ReceptionGateRow } from '@pareto/parking/contract';
+import { fullSlot, slotWithin } from '@pareto/parking';
+import { isPermitGrant } from '../service.js';
+import type { Booking, DeskUser, Incident } from '@pareto/parking/types';
+import { HttpError, badRequest, conflict, dateParam, notFound, type Service, type Who } from '../service.js';
+import { activeOn, dailyCapacity } from '../domain/engine.js';
+import { notifyEmployee } from '../notify.js';
 import { localDate } from '../util.js';
 import { gate } from './reports.js';
 import type { Handlers } from './router.js';
@@ -31,6 +35,51 @@ function day(svc: Service, query: URLSearchParams): string {
   const date = dateParam(query, 'date', svc.today());
   if (!DATE.test(date)) badRequest('date is YYYY-MM-DD');
   return date;
+}
+
+/** Free day spaces in a car park today (occasional pools and open releases), as Book a day counts them. */
+export function freeDayIn(svc: Service, carParkId: string, date: string): number {
+  return dailyCapacity(date, [carParkId], svc.ctxWindow(date, date));
+}
+
+/** B5 (Y4): what the lookup knows besides the gate rows: today's releases, later plates, free day spaces, sites. */
+function extrasFor(svc: Service, parks: string[], date: string): LookupExtras {
+  const full = fullSlot(svc.config);
+  const grants = svc.db.all('grants');
+  const sites = new Set(parks.map((cp) => svc.db.get('carParks', cp)?.siteId).filter((x): x is string => !!x));
+  return {
+    releases: releasesForLookup(svc.db.all('releases'), new Map(grants.map((g) => [g.id, g])), new Map(svc.db.all('employees').map((e) => [e.id, e])), date, parks, (r) => slotWithin(svc.config, { slotId: full.id }, r)),
+    laterPlates: laterPlatesOf(grants, date),
+    freeDaySpaces: (cp) => freeDayIn(svc, cp, date),
+    siteIds: [...sites],
+  };
+}
+
+/**
+ * B5 (Q3): a permit holder who released today arrives. Not rebooked: the release is taken back
+ * (no credit). Rebooked: a free day space of the car park, if one is free (charged as a day).
+ */
+export function letIn(svc: Service, by: string, carParkId: string, releaseId: string): LetInResult {
+  const rel = svc.db.get('releases', releaseId) ?? notFound(`release ${releaseId}`);
+  const today = svc.today();
+  if (rel.carParkId !== carParkId || rel.date !== today || rel.undoneAt) conflict('notReleasedToday', 'This person has not released a space here today');
+  const e = svc.employee(rel.employeeId);
+  const g = svc.db.get('grants', rel.grantId);
+  const extras = releasesForLookup([rel], new Map(g ? [[g.id, g]] : []), new Map([[e.id, e]]), today, [carParkId], () => true)[0];
+  const plate = extras?.plate ?? null;
+  const name = svc.nameOf(e);
+  if (!rel.rebookedBy) {
+    svc.db.put('releases', { ...rel, undoneAt: svc.now });
+    notifyEmployee(svc, letInNews('tookBack', e.id));
+    return { outcome: 'tookBack', name, plate, carParkId, ...(extras?.space ? { space: extras.space } : {}) };
+  }
+  if (freeDayIn(svc, carParkId, today) < 1) conflict('noFreeSpace', 'Your space was given to someone else today and no day space is free: the person parks elsewhere today');
+  const full = fullSlot(svc.config);
+  const pool = svc.db.all('pools').find((p) => p.carParkId === carParkId && p.category === 'occasional');
+  const b: Booking = { id: svc.db.nextId('B-R'), employeeId: e.id, carParkId, ...(pool ? { poolId: pool.id } : {}), date: today, part: 'full', slotId: full.id, status: 'granted', createdAt: svc.now, madeBy: { deskUserId: by, at: svc.now }, ...(plate ? { plate } : {}) };
+  svc.saveBooking(b);
+  notifyEmployee(svc, letInNews('daySpace', e.id));
+  return { outcome: 'daySpace', name, plate, carParkId };
 }
 
 export const receptionRoutes: Handlers = {
@@ -63,7 +112,15 @@ export const receptionRoutes: Handlers = {
     if (!plateKey(plate)) return { plate, date, found: null };
     const parks = query.get('carParkId') ? [carParkIn(svc, who, query.get('carParkId'))] : scope(svc, who);
     const rows: ReceptionGateRow[] = parks.flatMap((cp) => gate(svc, cp, date).map((r) => ({ ...r, carParkId: cp })));
-    return forReception(plateLookup(plate, date, rows, svc.db.all('employees')));
+    return forReception(plateLookup(plate, date, rows, svc.db.all('employees'), extrasFor(svc, parks, date)));
+  },
+  // B5 (Q3): "Let in" a permit holder who released today.
+  'POST /api/reception/let-in': ({ svc, who, body }) => {
+    const by = svc.deskWrite(who, 'reception');
+    const b = body as Partial<LetInBody> | undefined;
+    if (!b || typeof b.releaseId !== 'string' || typeof b.carParkId !== 'string') badRequest('carParkId and releaseId are required');
+    const cp = carParkIn(svc, who, b!.carParkId!);
+    return letIn(svc, by, cp, b!.releaseId!);
   },
   'GET /api/reception/incidents': ({ svc, who, query }) => {
     svc.deskRead(who);
@@ -118,4 +175,52 @@ export const receptionRoutes: Handlers = {
     svc.db.put('incidents', inc);
     return inc;
   },
+
+  // B5 (QW1): the desk closes an incident on its to-do list.
+  'POST /api/desk/incidents/:id/close': ({ svc, who, params }) => {
+    const by = svc.deskWrite(who, who.kind === 'desk' && who.user.role === 'reception' ? 'reception' : undefined);
+    const inc = svc.db.get('incidents', params.id) ?? notFound(`incident ${params.id}`);
+    if (who.kind === 'desk' && who.user.role === 'reception' && !scope(svc, who).includes(inc.carParkId)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${inc.carParkId}`);
+    if (inc.closedAt) return inc;
+    return svc.db.put('incidents', { ...inc, closedAt: svc.now, closedBy: by });
+  },
+  // B5 (QW1): "Someone is in my space" or "Area full", from the employee's Today.
+  'POST /api/me/incidents': ({ svc, who, body }) => {
+    const e = svc.employeeOf(who);
+    const b = body as MeIncidentBody;
+    const problems = meIncidentProblems(b, (id) => !!svc.db.get('carParks', id));
+    if (problems.length) badRequest(problems.join('; '));
+    const today = svc.today();
+    const own = svc.grantsOf(e.id).find((g) => isPermitGrant(g) && g.carParkId === b.carParkId && activeOn(g, today))?.space;
+    const inc = incidentOfReport(b, svc.db.nextId('INC-'), e.id, svc.now, own);
+    // The plate's owner, when it is a colleague's car (their history shows it; the reporter never sees who).
+    const key = plateKey(inc.plate);
+    const owner = key ? svc.db.all('employees').find((x) => x.id !== e.id && (x.declared.plates ?? []).concat((x.vehicles ?? []).map((v) => v.plate)).some((p) => plateKey(p) === key)) : undefined;
+    svc.db.put('incidents', { ...inc, ...(owner ? { employeeId: owner.id } : {}) });
+    return { incident: inc, nearest: nearestFor(svc, b.carParkId, today) } satisfies MeIncidentResult;
+  },
+  'POST /api/me/incidents/:id/take': ({ svc, who, params }) => {
+    const e = svc.employeeOf(who);
+    const inc = svc.db.get('incidents', params.id) ?? notFound(`incident ${params.id}`);
+    const today = svc.today();
+    if (inc.by !== e.id || inc.reportedBy !== 'employee') throw new HttpError(403, 'notYours', 'Only your own report');
+    if (inc.at.slice(0, 10) !== today) conflict('notToday', 'The space is offered on the day of the report only');
+    if (inc.bookingId) conflict('alreadyTaken', 'You already have a space for this report');
+    const near = nearestFor(svc, inc.carParkId, today) ?? conflict('noFreeSpace', 'No day space is free at your site now');
+    const full = fullSlot(svc.config);
+    const pool = svc.db.all('pools').find((p) => p.carParkId === near.carParkId && p.category === 'occasional');
+    const plate = e.vehicles?.find((v) => v.kind === 'car')?.plate ?? e.declared.plates?.[0];
+    const booking: Booking = { id: svc.db.nextId('B-I'), employeeId: e.id, carParkId: near.carParkId, ...(pool ? { poolId: pool.id } : {}), date: today, part: 'full', slotId: full.id, status: 'granted', createdAt: svc.now, incidentId: inc.id, ...(plate ? { plate } : {}) };
+    const saved = svc.saveBooking(booking);
+    const next = svc.db.put('incidents', { ...inc, bookingId: saved.id });
+    const { employeeId: _owner, ...mine } = next;
+    return { incident: mine, carParkId: near.carParkId, bookingId: saved.id } satisfies TakeSpaceResult;
+  },
 };
+
+/** B5 (QW1): today's nearest free day space from a car park: the same one, else the site's others. */
+function nearestFor(svc: Service, carParkId: string, date: string) {
+  const cp = svc.db.get('carParks', carParkId);
+  const parks = svc.db.all('carParks').filter((c) => c.siteId === cp?.siteId && c.kind !== 'rented');
+  return nearestSpace(carParkId, parks.map((c) => ({ carParkId: c.id, free: freeDayIn(svc, c.id, date) })));
+}
