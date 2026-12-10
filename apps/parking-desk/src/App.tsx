@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { useRouteIf } from './lib/data.js';
+import { useTodo } from './lib/useTodo.js';
+import { menuCounts } from './lib/todo.js';
 import { href, LangSwitch, MockBanner, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { useAction } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
 import { DataJobsBanner } from './components/DataJobsBanner.js';
 import { fmtDate, fmtDateTime } from './lib/format.js';
-import { Inbox } from './screens/Inbox.js';
+import { Dashboard } from './screens/Inbox.js';
 import { RequestDetail } from './screens/RequestDetail.js';
 import { Rounds } from './screens/Rounds.js';
 import { OutboxScreen } from './screens/Outbox.js';
@@ -33,7 +34,7 @@ import { useModules } from './lib/modules.js';
 import { LogContactButton } from './components/LogContact.js';
 
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
-  inbox: () => <Inbox />,
+  inbox: () => <Dashboard />,
   requests: ({ rest }) => <RequestDetail id={rest[0] ?? ''} />,
   rounds: ({ rest }) => <Rounds id={rest[0]} tab={rest[1]} />,
   outbox: () => <OutboxScreen />,
@@ -42,7 +43,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   employees: ({ rest }) => <Employees tab={rest[0]} />,
   crews: () => <Crews />,
   company: () => <CompanyConfigScreen />,
-  travel: () => <TripsClaims />,
+  travel: ({ rest }) => <TripsClaims tab={rest[0]} />,
   'fleet-report': () => <FleetReportScreen />,
   'travel-policy': () => <TravelPolicyScreen />,
   fleet: () => <FleetCalendarScreen />,
@@ -177,27 +178,24 @@ function NotForRole({ first }: { first?: MenuItem }) {
   );
 }
 
-/** Open counts on the menu (a folded group still says where work waits); only what the role may read. */
-function useBadges(see: string[]): { inbox: number; groups: Partial<Record<MenuGroup['id'], number>> } {
-  const inbox = useRouteIf(see.includes('inbox'), 'GET /api/desk/inbox', {});
-  const fleet = useRouteIf(see.includes('fleet'), 'GET /api/fleet/calendar', {});
-  const travel = useRouteIf(see.includes('travel'), 'GET /api/travel/inbox', {});
-  const queue = useRouteIf(see.includes('employees'), 'GET /api/geocode/queue', {});
-  const travelN = travel.state === 'ok' ? travel.data.tripsOutside.filter((r) => r.state === 'asksDesk').length + travel.data.claimsOff.length : 0;
-  const fleetN = fleet.state === 'ok' ? fleet.data.tiles.needsYou.count : 0;
-  return {
-    inbox: inbox.state === 'ok' ? (inbox.data.tiles?.needsYou.total ?? inbox.data.items.length) : 0,
-    groups: { travel: fleetN + travelN, people: queue.state === 'ok' ? queue.data.length : 0 },
-  };
+/**
+ * Open counts on the menu (a folded group still says where work waits). Dashboard (Cyprien 10 Dec):
+ * the same rows as the dashboard's list (lib/todo.ts), so a badge and its chip agree; Fleet calendar
+ * and Trips and claims carry their own. The geocoding queue is a background job, not work: no badge.
+ */
+function useBadges(): { inbox: number; items: Partial<Record<string, number>>; groups: Partial<Record<MenuGroup['id'], number>> } {
+  const todo = useTodo();
+  const n = menuCounts(todo.rows);
+  return { inbox: n.dashboard, items: { fleet: n.fleet, travel: n.travel }, groups: { travel: n.fleet + n.travel } };
 }
 
 const FOLD_KEY = 'pd.desk.menu.open';
 
 /** N1: Inbox pinned, then the groups; the group of the current screen opens by itself, the others keep their state per desk user. */
-function Menu({ menu, active, see }: { menu: ReturnType<typeof menuFor>; active: string; see: string[] }) {
+function Menu({ menu, active }: { menu: ReturnType<typeof menuFor>; active: string }) {
   const { t } = useI18n();
   const { user } = useApi();
-  const badges = useBadges(see);
+  const badges = useBadges();
   const current = groupOf(active);
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
     try {
@@ -227,7 +225,7 @@ function Menu({ menu, active, see }: { menu: ReturnType<typeof menuFor>; active:
       {menu.inbox ? link(menu.inbox, badges.inbox) : null}
       {menu.groups.map((g) => {
         // A group with one item for this role is a plain link (a viewer's Finance alone, for instance).
-        if (g.items.length === 1) return link(g.items[0]!, badges.groups[g.id]);
+        if (g.items.length === 1) return link(g.items[0]!, badges.items[g.items[0]!.path] ?? badges.groups[g.id]);
         const isOpen = g.id === current || (open[g.id] ?? false);
         return (
           <div key={g.id} className="dk-nav-group" data-group={g.id}>
@@ -236,7 +234,7 @@ function Menu({ menu, active, see }: { menu: ReturnType<typeof menuFor>; active:
               <span>{t(g.key)}</span>
               {badges.groups[g.id] && !isOpen ? <span className="dk-nav-n">{badges.groups[g.id]}</span> : null}
             </button>
-            {isOpen ? <div className="dk-nav-items">{g.items.map((m) => link(m, m.path === 'employees' ? badges.groups.people : m.path === 'travel' || m.path === 'fleet' ? undefined : undefined))}</div> : null}
+            {isOpen ? <div className="dk-nav-items">{g.items.map((m) => link(m, badges.items[m.path]))}</div> : null}
           </div>
         );
       })}
@@ -279,7 +277,7 @@ export function App() {
           {t('d.app')}
           <CompanyName />
         </div>
-        {access ? <Menu menu={menu} active={active} see={access.see} /> : null}
+        {access ? <Menu menu={menu} active={active} /> : null}
         <div className="foot">
           <span className="pd-k">
             {t('d.switchTo')} <a href={meUrl()} style={{ display: 'inline', padding: 0 }}>{t('d.employeeView')}</a>
@@ -295,7 +293,7 @@ export function App() {
         <main className="desk-main">
           <div className="dk-topbar">
             {access?.see.includes('people') ? <SearchBox screens={flat} /> : <span style={{ flex: 1 }} />}
-            {access?.see.includes('people') ? <LogContactButton /> : null}
+            {access?.see.includes('people') && (access.write.includes('people') || access.see.includes('inbox') || access.see.includes('payroll')) ? <LogContactButton /> : null}
             <span className="dk-topbar-right">
               <Clock />
               <UserSwitch meUrl={meUrl} />

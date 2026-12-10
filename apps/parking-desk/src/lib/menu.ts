@@ -22,7 +22,8 @@ export interface MenuGroup {
   items: MenuItem[];
 }
 
-export const INBOX: MenuItem = { path: 'inbox', key: 'd.nav.inbox', also: 'à traiter todo' };
+/** Dashboard (Cyprien 10 Dec): the landing; the path stays `inbox` so links and bookmarks keep working. */
+export const INBOX: MenuItem = { path: 'inbox', key: 'd.nav.dashboard', also: 'inbox à traiter todo tableau de bord' };
 
 export const GROUPS: MenuGroup[] = [
   {

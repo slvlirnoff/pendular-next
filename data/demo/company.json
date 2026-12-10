@@ -1929,6 +1929,13 @@
       "role": "viewer",
       "readOnly": true,
       "email": "helene.favre@demo-sa.ch"
+    },
+    {
+      "id": "desk-fleet",
+      "name": "Marc Jaquet",
+      "role": "fleetManager",
+      "readOnly": false,
+      "email": "marc.jaquet@demo-sa.ch"
     }
   ],
   "demoToday": "2026-12-09"

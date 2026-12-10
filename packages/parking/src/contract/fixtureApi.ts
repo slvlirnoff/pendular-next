@@ -102,6 +102,7 @@ import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessP
 import type { DayAccessBody, IncidentBody } from './daily.js';
 import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
 import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
+import { contactOf, inboxSites } from './dashboard.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, scheduledDigests, type News } from './notify.js';
 import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
@@ -1011,7 +1012,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return company.carParks[i];
     },
 
-    'GET /api/desk/inbox': () => {
+    'GET /api/desk/inbox': (c) => {
       const open = state.requests.filter((r) => r.status === 'needsCheck' || r.status === 'submitted' || (r.inbox.length > 0 && r.status !== 'refused'));
       const msgs = msgCounts('desk');
       const items: InboxItem[] = state.requests
@@ -1038,6 +1039,16 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         groups: countGroups(items),
         unreadMessages: [...msgs.values()].reduce((n, x) => n + x.unread, 0),
         ...inboxAdditions(items),
+        // As the API: one line per site of the desk user.
+        sites: inboxSites({
+          sites: company.sites,
+          carParks: company.carParks,
+          rounds: state.rounds,
+          cellsToday: (cp) => occupancyCells(cp, today(), today()),
+          requestsOf: (r) => state.requests.filter((q) => q.roundId === r.id).length,
+          appealsOf: (r) => state.requests.filter((q) => q.roundId === r.id && q.appeal && q.status === 'needsCheck').length,
+          siteIds: c.query.get('siteId') ? [c.query.get('siteId')!] : company.deskUsers.find((u) => u.id === c.user)?.siteIds,
+        }),
       };
     },
     // P4, as the API: "remind all" on requests waiting on their employee, one a request per 24 h.
@@ -1599,7 +1610,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         .filter((e) => !q.get('employment') || (q.get('employment') === 'joining' ? !!e.employment?.from && e.employment.from > today() : !!e.employment?.to))
         .map((e) => {
           const r = commuteOf.get(e.id);
-          return { id: e.id, name: nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: activeGrants(e.id).map((g) => g.kind), ...(e.employment ? { employment: e.employment } : {}) };
+          return { id: e.id, name: nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: activeGrants(e.id).map((g) => g.kind), ...(e.employment ? { employment: e.employment } : {}), contact: contactOf(e) };
         });
       const bySegment = { goodPt: 0, cycling: 0, noAlternative: 0 } as Record<Segment, number>;
       const byQuality = { exact: 0, street: 0, locality: 0, failed: 0 } as Record<GeocodeQuality, number>;

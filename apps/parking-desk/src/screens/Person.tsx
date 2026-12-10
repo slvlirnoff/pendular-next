@@ -4,6 +4,8 @@
  * history across requests, messages, calls and payroll, the "Do for …" menu (P2, P3 make its
  * actions work) and "Open their app": the employee app itself, as that person, read only.
  */
+import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
+import { contactOf } from '@pareto/parking/contract';
 import { useEffect, useState } from 'react';
 import type { PersonHistory, PersonHistoryItem, PersonHolding, PersonView } from '@pareto/parking/contract';
 import { formatChf, href, ScreenHead, Show, UnreadBadge, useApi, useI18n, useRoute } from '@pareto/parking-ui';
@@ -72,9 +74,10 @@ function PersonPage({ v }: { v: PersonView }) {
       <ScreenHead
         id="A13"
         title={`${e.firstName} ${e.lastName}`}
-        sub={[e.id, e.department, v.site.name, `${e.contractPct}%`, work, e.language.toUpperCase(), e.email, e.internalPhone].filter(Boolean).join(' · ')}
+        sub={[e.id, e.department, v.site.name, `${e.contractPct}%`, work, e.language.toUpperCase(), e.email, phoneLine(contactOf(e), t)].filter(Boolean).join(' · ')}
         actions={
           <>
+            <ContactLinks employeeId={e.id} name={`${e.firstName} ${e.lastName}`} contact={contactOf(e)} />
             <GrantMenu v={v} />
             <DoFor v={v} />
             <a className="pd-btn" href={theirAppUrl(e.id, mock)} target="_blank" rel="noreferrer" data-testid="person-open-app">

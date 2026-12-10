@@ -125,6 +125,8 @@ export interface EmploymentFile extends FixtureHeader {
   employment: { employeeId: EmployeeId; from?: IsoDate; to?: IsoDate; story?: string }[];
   /** P8: internal phone numbers (`Employee.internalPhone`), by employee. */
   phones?: Record<EmployeeId, string>;
+  /** Dashboard: work mobiles (`Employee.mobilePhone`), about half the staff. */
+  mobiles?: Record<EmployeeId, string>;
 }
 
 /** The staff list with joiners' and leavers' dates; absent file = unchanged. */
@@ -132,12 +134,14 @@ export function withEmployment(file: EmployeesFile, employment: EmploymentFile |
   if (!employment) return file;
   const by = new Map(employment.employment.map((x) => [x.employeeId, x]));
   const phones = employment.phones ?? {};
+  const mobiles = employment.mobiles ?? {};
   return {
     ...file,
     employees: file.employees.map((e) => {
       const x = by.get(e.id);
       const phone = phones[e.id];
-      const out = phone ? { ...e, internalPhone: phone } : e;
+      const mobile = mobiles[e.id];
+      const out = phone || mobile ? { ...e, ...(phone ? { internalPhone: phone } : {}), ...(mobile ? { mobilePhone: mobile } : {}) } : e;
       return x ? { ...out, employment: { ...(x.from ? { from: x.from } : {}), ...(x.to ? { to: x.to } : {}) } } : out;
     }),
   };

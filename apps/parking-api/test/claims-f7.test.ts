@@ -73,13 +73,13 @@ describe.each([
     expect(inbox.body.payrollClosesOn).toBe('2026-12-18');
     // Finance reads, does not decide; HR decides (F10, Q1).
     expect((await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-finance', 'POST', { action: 'refundReference' })).status).toBe(403);
-    expect((await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-mobility', 'POST', { action: 'refuse' })).status).toBe(400);
+    expect((await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-hr', 'POST', { action: 'refuse' })).status).toBe(400);
     const d = await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-hr', 'POST', { action: 'refundReference' });
     expect(d.status, JSON.stringify(d.body)).toBe(200);
     expect(d.body.approvedChf).toBe(p.referenceChf);
-    expect((await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-mobility', 'POST', { action: 'refundClaimed' })).status).toBe(409);
+    expect((await call(`/api/travel/claims/${sent.body.claim.id}/decide`, 'desk-hr', 'POST', { action: 'refundClaimed' })).status).toBe(409);
     // Bulk: Léa's at the reference, the other as claimed is skipped once decided.
-    const bulk = await call('/api/travel/claims/bulk', 'desk-mobility', 'POST', { ids: ['EC-00439', sent.body.claim.id], action: 'refundReference' });
+    const bulk = await call('/api/travel/claims/bulk', 'desk-hr', 'POST', { ids: ['EC-00439', sent.body.claim.id], action: 'refundReference' });
     expect(bulk.body.decided.map((c: any) => c.id)).toEqual(['EC-00439']);
     expect(bulk.body.skipped).toEqual([{ id: sent.body.claim.id, why: 'notWaiting' }]);
     // Nina is told, and the refund is on December's payroll statement.
@@ -108,13 +108,15 @@ describe.each([
 
   it('a trip outside the policy is approved or refused with a reason; the person is told', async () => {
     const call = make();
-    expect((await call('/api/travel/trips/BT-01058/decide', 'desk-mobility', 'POST', { action: 'refuse' })).status).toBe(400);
-    const r = await call('/api/travel/trips/BT-01058/decide', 'desk-mobility', 'POST', { action: 'refuse', note: 'A pool car is free that afternoon' });
+    // Dashboard Q3 (Cyprien 10 Dec): HR alone decides; the mobility manager reads.
+    expect((await call('/api/travel/trips/BT-01058/decide', 'desk-mobility', 'POST', { action: 'approve' })).status).toBe(403);
+    expect((await call('/api/travel/trips/BT-01058/decide', 'desk-hr', 'POST', { action: 'refuse' })).status).toBe(400);
+    const r = await call('/api/travel/trips/BT-01058/decide', 'desk-hr', 'POST', { action: 'refuse', note: 'A pool car is free that afternoon' });
     expect(r.status).toBe(200);
     expect(r.body.approval).toBe('refused');
-    const a = await call('/api/travel/trips/BT-01057/decide', 'desk-mobility', 'POST', { action: 'approve' });
+    const a = await call('/api/travel/trips/BT-01057/decide', 'desk-hr', 'POST', { action: 'approve' });
     expect(a.body.approval).toBe('approved');
-    expect((await call('/api/travel/trips/BT-01057/decide', 'desk-mobility', 'POST', { action: 'approve' })).status).toBe(409);
+    expect((await call('/api/travel/trips/BT-01057/decide', 'desk-hr', 'POST', { action: 'approve' })).status).toBe(409);
     const notes = (await call('/api/me/notifications', a.body.employeeId)).body;
     expect(JSON.stringify(notes)).toContain('Trip approved');
   });
@@ -183,7 +185,7 @@ describe.each([
     const sent = await call('/api/me/claims', 'E-0007', 'POST', { tripId: 'BT-01060', kind: 'ptTicket', claimedChf: Math.round(p.referenceChf * 2 * 100) / 100, receipt: 'F-r' });
     const id = sent.body.claim.id;
     expect((await call(`/api/me/claims/${id}/answer`, 'E-0007', 'POST', { text: 'x' })).status).toBe(409);
-    await call(`/api/travel/claims/${id}/decide`, 'desk-mobility', 'POST', { action: 'ask', note: 'Why 1st class?' });
+    await call(`/api/travel/claims/${id}/decide`, 'desk-hr', 'POST', { action: 'ask', note: 'Why 1st class?' });
     const row = (await call('/api/me/claims', 'E-0007')).body.claims.find((r: any) => r.claim.id === id);
     expect(row.line.key).toBe('travel.claims.line.asked');
     expect((await call(`/api/me/claims/${id}/answer`, 'E-0002', 'POST', { text: 'no' })).status).toBe(404);

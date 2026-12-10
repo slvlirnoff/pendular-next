@@ -247,7 +247,7 @@ A route used by several screens is listed under each.
 
 | Route | What |
 |---|---|
-| `GET /api/desk/inbox` | Today's numbers and the requests that need a person |
+| `GET /api/desk/inbox` | Today's numbers and the requests that need a person; `sites` = one line per site of the desk user (occupancy, next daily round, yearly round) for the Dashboard strip |
 | `POST /api/desk/decide` | Grant, refuse, ask for a document, waitlist, or a task verb (`DeskAction`); one or many |
 | `GET /api/rounds` | Scheduled and past rounds |
 | `GET /api/occupancy` | Per pool, day and time segment (T6) plus the day's busiest segment: granted, booked, released, free |

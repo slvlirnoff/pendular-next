@@ -191,3 +191,14 @@ textarea:disabled, input:disabled, select:disabled { background: var(--bg-alt); 
 .dk-datajobs-row { display: contents; }
 .dk-datajobs progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .dk-datajobs .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Dashboard (A1, 10 Dec): site strip, To do / Waiting switch, list bar, call and e-mail links. */
+.dk-dash-strip { margin-bottom: 14px; }
+.dk-dash-strip a { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.dk-dash-strip a:hover { text-decoration-color: var(--accent); }
+.dk-dash-switch { font-size: 13px; }
+.dk-dash-switch button { padding: 7px 14px; }
+.dk-dash-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px 8px; }
+.dk-contact { display: inline-flex; gap: 4px; margin-left: 4px; vertical-align: middle; }
+.dk-contact-ic { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-muted); background: var(--surface); }
+.dk-contact-ic:hover, .dk-contact-ic:focus-visible { color: var(--accent); border-color: var(--accent); }

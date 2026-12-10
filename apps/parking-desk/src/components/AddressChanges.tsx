@@ -104,7 +104,7 @@ function Row({ a, name, open, onOpen, onDone, lang }: { a: AddressChangeRequest;
       {open ? (
         <tr>
           <td colSpan={5} style={{ background: 'var(--bg-alt)' }}>
-            <Review a={a} name={name} readOnly={readOnly} onDone={onDone} />
+            <AddressChangeReview a={a} name={name} readOnly={readOnly} onDone={onDone} />
           </td>
         </tr>
       ) : null}
@@ -112,7 +112,7 @@ function Row({ a, name, open, onOpen, onDone, lang }: { a: AddressChangeRequest;
   );
 }
 
-function Review({ a, name, readOnly, onDone }: { a: AddressChangeRequest; name: string; readOnly: boolean; onDone(lines: string[]): void }) {
+export function AddressChangeReview({ a, name, readOnly, onDone }: { a: AddressChangeRequest; name: string; readOnly: boolean; onDone(lines: string[]): void }) {
   const { t, lang } = useI18n();
   const roWhy = useRoWhy();
   const company = useCompany();

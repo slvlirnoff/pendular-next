@@ -14,6 +14,8 @@ export function ReadOnlyBanner() {
   const u = me.data.user;
   // P7: HR closes the payroll month: no read-only banner on the one screen its role changes.
   if (ROLE_ACCESS[u.role]?.write.includes(area as DeskArea)) return null;
+  // Dashboard: HR's rows are trips and claims, which it decides.
+  if (area === 'inbox' && ROLE_ACCESS[u.role]?.write.some((a) => a === 'travel' || a === 'fleet')) return null;
   return (
     <div className="pd-banner dk-readonly" role="note" data-testid="read-only-banner">
       <b>{t('d.ro.title')}</b> {t('d.ro.body', { name: u.name, role: t(`d.role.${u.role}`) })}

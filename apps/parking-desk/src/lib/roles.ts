@@ -4,7 +4,8 @@ import { useRoute } from '@pareto/parking-ui';
 
 /** The desk area of each screen path; a path not listed belongs to the area of the same name, else the inbox. */
 const PATH_AREAS: Record<string, DeskArea> = {
-  inbox: 'inbox',
+  // Dashboard (10 Dec): the landing of the roles with work to do (MM, HR, fleet manager); it asks each part only of the roles that see it.
+  inbox: 'dashboard',
   requests: 'inbox',
   rounds: 'rounds',
   occupancy: 'occupancy',
@@ -27,7 +28,7 @@ const PATH_AREAS: Record<string, DeskArea> = {
   users: 'users',
 };
 
-const ALL_AREAS: DeskArea[] = ['inbox', 'people', 'rounds', 'occupancy', 'offers', 'setup', 'employees', 'finance', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet', 'travel'];
+const ALL_AREAS: DeskArea[] = ['dashboard', 'inbox', 'people', 'rounds', 'occupancy', 'offers', 'setup', 'employees', 'finance', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet', 'travel'];
 
 export function areaOfPath(path: string): DeskArea {
   return PATH_AREAS[path] ?? (ALL_AREAS.includes(path as DeskArea) ? (path as DeskArea) : 'inbox');

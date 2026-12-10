@@ -1,5 +1,5 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
-import { DECIDED, comingOf, actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
+import { DECIDED, comingOf, actionRefusal, inboxSites, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, CarpoolCrew, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, isLive, notFound, dateParam } from '../service.js';
@@ -442,6 +442,15 @@ export const deskRoutes: Handlers = {
       due: extras.due,
       followUps: extras.followUps,
       threads: extras.threads,
+      sites: inboxSites({
+        sites: svc.db.meta.sites,
+        carParks: allParks,
+        rounds,
+        cellsToday: (cp) => engine.occupancy(cp, today, today, svc.ctx()),
+        requestsOf: (r) => svc.roundRequests(r).length,
+        appealsOf: (r) => all.filter((x) => x.roundId === r.id && x.appeal && x.status === 'needsCheck').length,
+        siteIds: site ? [site] : who.kind === 'desk' ? who.user.siteIds : undefined,
+      }),
     };
   },
 

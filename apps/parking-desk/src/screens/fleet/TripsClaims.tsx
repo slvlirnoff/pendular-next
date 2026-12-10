@@ -18,12 +18,13 @@ const monthText = (m: string, lang: string) => new Date(`${m}-15T12:00:00Z`).toL
 
 type Tab = 'claims' | 'trips' | 'all';
 
-export function TripsClaims() {
+/** `tab` from the hash (`#/travel/trips`): the dashboard's rows open the right tab. */
+export function TripsClaims({ tab: first }: { tab?: string | undefined } = {}) {
   const { t, lang } = useI18n();
   const { demoNow } = useApi();
   const [month, setMonth] = useState((demoNow ?? new Date().toISOString()).slice(0, 7));
   // N7: the sections are tabs with their counts (the tiles only repeated the section titles).
-  const [tab, setTab] = useState<Tab>('claims');
+  const [tab, setTab] = useState<Tab>(first === 'trips' || first === 'all' ? first : 'claims');
   const res = useRoute('GET /api/travel/inbox', { query: { month } });
   const shift = (n: number) => {
     const [y, m] = month.split('-').map(Number) as [number, number];

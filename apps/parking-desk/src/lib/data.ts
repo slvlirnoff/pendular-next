@@ -1,7 +1,7 @@
 /** Desk-wide lookups the screens share: names, the signed-in desk user, pools; and running an action. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Api, CallArgs, RouteKey } from '@pareto/parking/contract';
-import type { CompanySetup } from '@pareto/parking/contract';
+import type { CompanySetup, ContactDetails } from '@pareto/parking/contract';
 import { useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import type { EnumOptions } from '../components/RulesBuilder.js';
 
@@ -14,13 +14,21 @@ export function useNames(): Record<string, string> {
  * Names and the departments of the whole staff list. The API serves at most 500 rows a page, so
  * every page is loaded: with one page, people after the 500th showed as bare ids (R4, B8-01).
  */
-export function useStaff(): { names: Record<string, string>; departments: string[] } {
+export interface Staff {
+  names: Record<string, string>;
+  departments: string[];
+  /** Dashboard: work e-mail and phones, for the call and e-mail links. */
+  contacts: Record<string, ContactDetails>;
+  sites: Record<string, string>;
+}
+
+export function useStaff(): Staff {
   const { client, user, version } = useApi();
-  const [rows, setRows] = useState<{ id: string; name: string; department: string }[] | null>(null);
+  const [rows, setRows] = useState<{ id: string; name: string; department: string; siteId: string; contact?: ContactDetails }[] | null>(null);
   useEffect(() => {
     let live = true;
     void (async () => {
-      const all: { id: string; name: string; department: string }[] = [];
+      const all: { id: string; name: string; department: string; siteId: string; contact?: ContactDetails }[] = [];
       for (let page = 1; page < 100; page++) {
         const r = await client.call('GET /api/employees', { query: { pageSize: 500, page } });
         all.push(...r.rows);
@@ -33,8 +41,13 @@ export function useStaff(): { names: Record<string, string>; departments: string
     };
   }, [client, user, version]);
   return useMemo(() => {
-    if (!rows) return { names: {}, departments: [] };
-    return { names: Object.fromEntries(rows.map((r) => [r.id, r.name])), departments: [...new Set(rows.map((r) => r.department))].sort() };
+    if (!rows) return { names: {}, departments: [], contacts: {}, sites: {} };
+    return {
+      names: Object.fromEntries(rows.map((r) => [r.id, r.name])),
+      departments: [...new Set(rows.map((r) => r.department))].sort(),
+      contacts: Object.fromEntries(rows.flatMap((r) => (r.contact ? [[r.id, r.contact]] : []))),
+      sites: Object.fromEntries(rows.map((r) => [r.id, r.siteId])),
+    };
   }, [rows]);
 }
 
