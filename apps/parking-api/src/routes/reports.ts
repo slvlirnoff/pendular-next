@@ -83,7 +83,20 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
 
 const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'travelRefund', 'rentedSpaces'];
 
-export function insightsInput(svc: Service): InsightsInput {
+/**
+ * What the insights compute reads. With a year (perf B, Cyprien 10 Dec: reports per year), only
+ * that year's bookings and releases, and "today" no later than its last day, so a report reads
+ * its own year and stays the same size however many years are kept.
+ */
+export function insightsInput(svc: Service, year?: number): InsightsInput {
+  const all = insightsInputAll(svc);
+  if (year === undefined) return all;
+  const y = String(year);
+  const last = `${y}-12-31`;
+  return { ...all, bookings: all.bookings!.filter((b) => b.date.startsWith(y)), releases: all.releases!.filter((r) => r.date.startsWith(y)), today: all.today! < last ? all.today : last };
+}
+
+function insightsInputAll(svc: Service): InsightsInput {
   return {
     config: svc.config,
     employees: svc.db.all('employees'),
@@ -343,15 +356,17 @@ export const reportRoutes: Handlers = {
     svc.deskRead(who);
     const siteId = query.get('siteId') ?? undefined;
     const department = query.get('department') ?? undefined;
-    return modalSplit(insightsInput(svc), { ...(siteId ? { siteId } : {}), ...(department ? { department } : {}) });
+    return modalSplit(insightsInput(svc, yearParam(query, Number(svc.today().slice(0, 4)))), { ...(siteId ? { siteId } : {}), ...(department ? { department } : {}) });
   },
   'GET /api/exports/scope3': ({ svc, who, query }) => {
     svc.deskRead(who);
-    return scope3(insightsInput(svc), yearParam(query, Number(svc.today().slice(0, 4))));
+    const year = yearParam(query, Number(svc.today().slice(0, 4)));
+    return scope3(insightsInput(svc, year), year);
   },
   'GET /api/exports/scope3.csv': ({ svc, who, query }) => {
     svc.deskRead(who);
-    return scope3Csv(insightsInput(svc), yearParam(query, Number(svc.today().slice(0, 4))));
+    const year = yearParam(query, Number(svc.today().slice(0, 4)));
+    return scope3Csv(insightsInput(svc, year), year);
   },
   'GET /api/exports/scope3.xlsx': ({ svc, who, query }) => {
     svc.deskRead(who);
@@ -364,7 +379,7 @@ export const reportRoutes: Handlers = {
 export function reportData(svc: Service, year: number, siteId: string | undefined, withParking: boolean, extra: Pick<ReportInput, 'climate' | 'costCentres' | 'prism'> = {}): ReportData {
   if (siteId) svc.site(siteId);
   return buildReportData({
-    insights: insightsInput(svc),
+    insights: insightsInput(svc, year),
     company: svc.db.meta.company,
     sites: svc.db.meta.sites,
     carParks: svc.db.all('carParks'),

@@ -284,7 +284,7 @@ export interface Api {
   'POST /api/insights/finders/:id/save': R<P<'id'>, { siteId: SiteId }, SaveFinderBody, SaveFinderResult>;
 
   // A10 modal split and CO2
-  'GET /api/modal-split': R<never, { siteId?: SiteId; department?: string } & Q, never, ModalSplitView>;
+  'GET /api/modal-split': R<never, { siteId?: SiteId; department?: string; year?: number } & Q, never, ModalSplitView>;
   'GET /api/exports/scope3': R<never, { year?: number } & Q, never, Scope3Row[]>;
   'GET /api/exports/scope3.csv': R<never, { year?: number } & Q, never, string>;
   /** XLSX bytes (T10): life cycle and direct-only rows, by mode, by site, factors, notes. */

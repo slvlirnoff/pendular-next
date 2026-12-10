@@ -26,7 +26,7 @@ import type {
   RuleField,
 } from '@pareto/parking/types';
 import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
-import { Db } from './state.js';
+import { Db, type CollectionName } from './state.js';
 import { buildSeed } from './seed.js';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import type { Store } from './store/store.js';
@@ -59,6 +59,9 @@ export const badRequest = (message: string): never => {
 export const conflict = (code: string, message: string): never => {
   throw new HttpError(409, code, message);
 };
+
+/** Perf F: what the ledger reads (with meta: configuration, clock). */
+export const LEDGER_DEPS: readonly CollectionName[] = ['grants', 'bookings', 'releases', 'offers', 'offerVersions', 'closures', 'expenseClaims', 'employees', 'pools', 'requests', 'carParks'];
 
 export type Who = { kind: 'desk'; user: DeskUser } | { kind: 'employee'; employee: Employee } | { kind: 'anonymous' };
 
@@ -101,8 +104,6 @@ export class Service {
   db: Db;
   /** Background jobs on employee data (set by app.ts). */
   dataJobs?: DataJobs;
-  private ledgerCache = new Map<string, LedgerLine[]>();
-  private ledgerVersion = -1;
 
   constructor(
     readonly fx: Fixtures,
@@ -328,16 +329,11 @@ export class Service {
 
   /** Ledger lines of a month, cached until the state changes. */
   ledger(month: string): LedgerLine[] {
-    if (this.ledgerVersion !== this.db.version) {
-      this.ledgerCache.clear();
-      this.ledgerBase = null;
-      this.ledgerVersion = this.db.version;
-    }
-    let lines = this.ledgerCache.get(month);
-    if (!lines) {
+    // Perf F: kept until one of the collections the ledger reads changes (a desk note does not drop it).
+    return this.memo('ledger', LEDGER_DEPS, month, () => {
       // Perf: the context, staff and bookings and releases by month are built once per state, not
       // once per month (finance and payroll ask for 12 months; each used to copy and scan all history).
-      const base = (this.ledgerBase ??= this.ledgerInputs());
+      const base = this.memo('ledgerBase', LEDGER_DEPS, '', () => this.ledgerInputs());
       const releases = base.releasesByMonth.get(month) ?? [];
       const bookings = [...(base.bookingsByMonth.get(month) ?? [])];
       // A release's rebooking is looked up by id; the ledger only bills bookings of the month itself.
@@ -349,13 +345,32 @@ export class Service {
           have.add(b.id);
         }
       }
-      lines = engine.ledgerForMonth(month, { ...base.ctx, bookings, releases }, base.employees);
-      this.ledgerCache.set(month, lines);
-    }
-    return lines;
+      return engine.ledgerForMonth(month, { ...base.ctx, bookings, releases }, base.employees);
+    });
   }
 
-  private ledgerBase: { ctx: ProcessContext; employees: Employee[]; bookingsByMonth: Map<string, Booking[]>; releasesByMonth: Map<string, Release[]> } | null = null;
+  /**
+   * Perf F (10 Dec): a value computed from the state, kept per argument until one of `deps` (or
+   * meta: company, sites, configuration, clock) changes. Pure reads only: callers must not change what it returns.
+   */
+  memo<T>(name: string, deps: readonly CollectionName[], arg: string, fn: () => T): T {
+    const key = this.db.versionKey(deps);
+    let m = this.memos.get(name);
+    if (!m || m.key !== key || m.db !== this.db) this.memos.set(name, (m = { key, db: this.db, values: new Map() }));
+    if (m.values.has(arg)) return m.values.get(arg) as T;
+    const v = fn();
+    // A few arguments per name (months, years, sites): the oldest goes first.
+    if (m.values.size >= 32) m.values.delete(m.values.keys().next().value!);
+    m.values.set(arg, v);
+    return v;
+  }
+
+  private memos = new Map<string, { key: string; db: Db; values: Map<string, unknown> }>();
+
+  /** Drops what `memo` kept under a name (a failed computation is not kept). */
+  forget(name: string): void {
+    this.memos.delete(name);
+  }
 
   private ledgerInputs() {
     const ctx = this.ctx();
