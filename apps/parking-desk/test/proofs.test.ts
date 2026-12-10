@@ -47,7 +47,7 @@ describe('ProofViewer', () => {
     );
     expect(html).toContain('Bike invoice');
     expect(html).toContain('to check');
-    expect(html).toContain('What the document says');
+    expect(html).toContain('Document content');
     expect(html).toContain('To pay: CHF 600');
     expect(html).toContain('File name only');
   });

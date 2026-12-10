@@ -25,7 +25,7 @@ export function Offers({ id }: { id?: string }) {
   return (
     <>
       <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <ScreenHead id="A5" title={t('d.offers.title')} sub={t('d.offers.sub')} />
+        <ScreenHead id="A5" title={t('d.offers.title')} />
         {readOnly ? null : (
           <a className="pd-btn pri" href={href('offers', 'new')}>
             {t('d.offers.new')}

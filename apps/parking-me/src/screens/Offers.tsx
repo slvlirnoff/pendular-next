@@ -72,7 +72,6 @@ function OfferList({ offers, today }: { offers: MyOffer[]; today: string }) {
     <>
       <header className="me-head">
         <div>
-          <div className="pd-k">{t('m.offers.sub')}</div>
           <h1>{t('m.offers.title')}</h1>
         </div>
       </header>

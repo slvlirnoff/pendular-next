@@ -39,7 +39,7 @@ const BASE: Dicts = {
     'd.nav.inbox': 'À traiter', 'd.nav.rounds': "Tours d'attribution", 'd.nav.occupancy': 'Occupation', 'd.nav.insights': 'Analyses', 'd.nav.modalSplit': 'Parts modales et CO2', 'd.nav.offers': 'Offres', 'd.nav.setup': 'Parkings', 'd.nav.employees': 'Collaborateurs', 'd.nav.finance': 'Finances et rapports',
     'd.switchTo': 'Passer à la vue', 'd.employeeView': 'employé·e', 'd.clock': 'Horloge de démo',
     'd.inbox.title': 'À traiter', 'd.inbox.occupancy': "Occupation aujourd'hui", 'd.inbox.open': 'Demandes ouvertes', 'd.inbox.next': 'Prochain tour', 'd.inbox.yearly': 'Abonnements annuels', 'd.inbox.needs': 'À vérifier',
-    'd.col.employee': 'Collaborateur', 'd.col.request': 'Demande', 'd.col.why': 'Pourquoi ici', 'd.col.standing': 'Rang', 'd.col.due': 'Échéance',
+    'd.col.employee': 'Collaborateur', 'd.col.request': 'Demande', 'd.col.why': 'Motif', 'd.col.standing': 'Rang', 'd.col.due': 'Échéance',
     'd.request.title': 'Demande', 'd.rounds.title': "Tours d'attribution", 'd.setup.title': 'Parkings', 'd.offers.title': 'Offres', 'd.employees.title': 'Collaborateurs', 'd.occupancy.title': 'Occupation', 'd.finance.title': 'Finances et rapports', 'd.insights.title': 'Analyses', 'd.modalSplit.title': 'Parts modales et CO2',
   },
   en: {
@@ -47,7 +47,7 @@ const BASE: Dicts = {
     'd.nav.inbox': 'Inbox', 'd.nav.rounds': 'Allocation rounds', 'd.nav.occupancy': 'Occupancy', 'd.nav.insights': 'Insights', 'd.nav.modalSplit': 'Modal split and CO2', 'd.nav.offers': 'Offers', 'd.nav.setup': 'Parking setup', 'd.nav.employees': 'Employees', 'd.nav.finance': 'Finance and reports',
     'd.switchTo': 'Switch to', 'd.employeeView': 'employee view', 'd.clock': 'Demo clock',
     'd.inbox.title': 'Inbox', 'd.inbox.occupancy': 'Occupancy today', 'd.inbox.open': 'Open requests', 'd.inbox.next': 'Next round', 'd.inbox.yearly': 'Yearly permits', 'd.inbox.needs': 'Needs a check',
-    'd.col.employee': 'Employee', 'd.col.request': 'Request', 'd.col.why': 'Why it is here', 'd.col.standing': 'Standing', 'd.col.due': 'Due',
+    'd.col.employee': 'Employee', 'd.col.request': 'Request', 'd.col.why': 'Reason', 'd.col.standing': 'Standing', 'd.col.due': 'Due',
     'd.request.title': 'Request', 'd.rounds.title': 'Allocation rounds', 'd.setup.title': 'Parking setup', 'd.offers.title': 'Offers', 'd.employees.title': 'Employees', 'd.occupancy.title': 'Occupancy', 'd.finance.title': 'Finance and reports', 'd.insights.title': 'Insights', 'd.modalSplit.title': 'Modal split and CO2',
   },
   de: {
@@ -55,7 +55,7 @@ const BASE: Dicts = {
     'd.nav.inbox': 'Eingang', 'd.nav.rounds': 'Vergaberunden', 'd.nav.occupancy': 'Belegung', 'd.nav.insights': 'Analysen', 'd.nav.modalSplit': 'Modalsplit und CO2', 'd.nav.offers': 'Angebote', 'd.nav.setup': 'Parkplätze', 'd.nav.employees': 'Mitarbeitende', 'd.nav.finance': 'Finanzen und Berichte',
     'd.switchTo': 'Wechseln zur', 'd.employeeView': 'Mitarbeiteransicht', 'd.clock': 'Demo-Uhr',
     'd.inbox.title': 'Eingang', 'd.inbox.occupancy': 'Belegung heute', 'd.inbox.open': 'Offene Anträge', 'd.inbox.next': 'Nächste Runde', 'd.inbox.yearly': 'Jahresbewilligungen', 'd.inbox.needs': 'Zu prüfen',
-    'd.col.employee': 'Mitarbeitende', 'd.col.request': 'Antrag', 'd.col.why': 'Warum hier', 'd.col.standing': 'Rang', 'd.col.due': 'Fällig',
+    'd.col.employee': 'Mitarbeitende', 'd.col.request': 'Antrag', 'd.col.why': 'Grund', 'd.col.standing': 'Rang', 'd.col.due': 'Fällig',
     'd.request.title': 'Antrag', 'd.rounds.title': 'Vergaberunden', 'd.setup.title': 'Parkplätze', 'd.offers.title': 'Angebote', 'd.employees.title': 'Mitarbeitende', 'd.occupancy.title': 'Belegung', 'd.finance.title': 'Finanzen und Berichte', 'd.insights.title': 'Analysen', 'd.modalSplit.title': 'Modalsplit und CO2',
   },
   it: {
@@ -63,7 +63,7 @@ const BASE: Dicts = {
     'd.nav.inbox': 'Da trattare', 'd.nav.rounds': 'Turni di assegnazione', 'd.nav.occupancy': 'Occupazione', 'd.nav.insights': 'Analisi', 'd.nav.modalSplit': 'Ripartizione modale e CO2', 'd.nav.offers': 'Offerte', 'd.nav.setup': 'Parcheggi', 'd.nav.employees': 'Collaboratori', 'd.nav.finance': 'Finanze e rapporti',
     'd.switchTo': 'Passa alla', 'd.employeeView': 'vista collaboratore', 'd.clock': 'Orologio demo',
     'd.inbox.title': 'Da trattare', 'd.inbox.occupancy': 'Occupazione oggi', 'd.inbox.open': 'Richieste aperte', 'd.inbox.next': 'Prossimo turno', 'd.inbox.yearly': 'Permessi annuali', 'd.inbox.needs': 'Da verificare',
-    'd.col.employee': 'Collaboratore', 'd.col.request': 'Richiesta', 'd.col.why': 'Perché qui', 'd.col.standing': 'Rango', 'd.col.due': 'Scadenza',
+    'd.col.employee': 'Collaboratore', 'd.col.request': 'Richiesta', 'd.col.why': 'Motivo', 'd.col.standing': 'Rango', 'd.col.due': 'Scadenza',
     'd.request.title': 'Richiesta', 'd.rounds.title': 'Turni di assegnazione', 'd.setup.title': 'Parcheggi', 'd.offers.title': 'Offerte', 'd.employees.title': 'Collaboratori', 'd.occupancy.title': 'Occupazione', 'd.finance.title': 'Finanze e rapporti', 'd.insights.title': 'Analisi', 'd.modalSplit.title': 'Ripartizione modale e CO2',
   },
 };

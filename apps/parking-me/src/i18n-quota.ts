@@ -1,12 +1,12 @@
 /** R1 words: days over the monthly quota on the Book screen, merged into DICTS in i18n.ts. Every language has every key. */
 const en = {
-  'm.qi.ask': 'Need more days? Ask for a higher quota',
+  'm.qi.ask': 'Ask for a higher quota',
   'm.qi.title': 'Ask for a higher monthly quota',
   'm.qi.now': 'Your quota now: {n, plural, one {# day} other {# days}} a month.',
   'm.qi.days': 'Days a month',
   'm.qi.from': 'From',
   'm.qi.to': 'To',
-  'm.qi.why': 'Why',
+  'm.qi.why': 'Reason',
   'm.qi.whyPh': 'e.g. Physiotherapy twice a week until March',
   'm.qi.send': 'Send to the mobility desk',
   'm.qi.cancel': 'Cancel',
@@ -20,13 +20,13 @@ const en = {
   'm.book.doneDesk': 'Sent to the mobility desk (over your days this month): {days}. You will see its answer here.',
 };
 const fr: typeof en = {
-  'm.qi.ask': 'Besoin de plus de jours ? Demander un quota plus élevé',
+  'm.qi.ask': 'Demander un quota plus élevé',
   'm.qi.title': 'Demander un quota mensuel plus élevé',
   'm.qi.now': 'Votre quota actuel : {n, plural, one {# jour} other {# jours}} par mois.',
   'm.qi.days': 'Jours par mois',
   'm.qi.from': 'Du',
   'm.qi.to': 'Au',
-  'm.qi.why': 'Pourquoi',
+  'm.qi.why': 'Motif',
   'm.qi.whyPh': 'p. ex. Physiothérapie deux fois par semaine jusqu’en mars',
   'm.qi.send': 'Envoyer au bureau de la mobilité',
   'm.qi.cancel': 'Annuler',
@@ -40,13 +40,13 @@ const fr: typeof en = {
   'm.book.doneDesk': 'Envoyé au bureau de la mobilité (au-delà de vos jours ce mois) : {days}. Vous verrez sa réponse ici.',
 };
 const de: typeof en = {
-  'm.qi.ask': 'Mehr Tage nötig? Höheres Kontingent beantragen',
+  'm.qi.ask': 'Höheres Kontingent beantragen',
   'm.qi.title': 'Höheres Monatskontingent beantragen',
   'm.qi.now': 'Ihr Kontingent jetzt: {n, plural, one {# Tag} other {# Tage}} pro Monat.',
   'm.qi.days': 'Tage pro Monat',
   'm.qi.from': 'Von',
   'm.qi.to': 'Bis',
-  'm.qi.why': 'Warum',
+  'm.qi.why': 'Grund',
   'm.qi.whyPh': 'z. B. Physiotherapie zweimal pro Woche bis März',
   'm.qi.send': 'An die Mobilitätsstelle senden',
   'm.qi.cancel': 'Abbrechen',
@@ -60,13 +60,13 @@ const de: typeof en = {
   'm.book.doneDesk': 'An die Mobilitätsstelle gesendet (über Ihren Tagen diesen Monat): {days}. Die Antwort sehen Sie hier.',
 };
 const it: typeof en = {
-  'm.qi.ask': 'Servono più giorni? Chiedere una quota più alta',
+  'm.qi.ask': 'Chiedere una quota più alta',
   'm.qi.title': 'Chiedere una quota mensile più alta',
   'm.qi.now': 'La sua quota ora: {n, plural, one {# giorno} other {# giorni}} al mese.',
   'm.qi.days': 'Giorni al mese',
   'm.qi.from': 'Dal',
   'm.qi.to': 'Al',
-  'm.qi.why': 'Perché',
+  'm.qi.why': 'Motivo',
   'm.qi.whyPh': 'p. es. Fisioterapia due volte a settimana fino a marzo',
   'm.qi.send': 'Inviare all’ufficio mobilità',
   'm.qi.cancel': 'Annulla',
