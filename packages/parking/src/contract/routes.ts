@@ -149,6 +149,7 @@ import type {
   BlankCompanyBody,
   CompanyProfileBody,
   CreateRoundBody,
+  NextRoundView,
   OnboardingView,
   SiteInput,
 } from './dto.js';
@@ -338,6 +339,7 @@ export interface Api {
   'PUT /api/round-policies/:id': R<P<'id'>, never, RoundPolicy, RoundPolicy>;
   'PUT /api/exclusivity-groups': R<never, never, ExclusivityGroup[], ExclusivityGroup[]>;
   'POST /api/rounds': R<never, never, CreateRoundBody, Round>;
+  'GET /api/sites/:id/next-round': R<P<'id'>, { offerId?: string } & Q, never, NextRoundView>;
 
   // X0 / K0: carpool, driver-led crews (K2 fills)
   // K3: declared vehicles (plate + kind), edited on My commute
@@ -607,7 +609,8 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/round-policies', ['A3', 'A12'], 'Saved tier policies rounds start from (T16)'),
   route('PUT /api/round-policies/:id', ['A3', 'A12'], 'Save a tier policy; rounds not yet published that use it follow (T16)'),
   route('PUT /api/exclusivity-groups', ['A5', 'A12'], 'Replace the exclusivity groups ("one of" offers) (T16)'),
-  route('POST /api/rounds', ['A3', 'A12'], 'Create the yearly round of a site from a tier policy (T16)'),
+  route('POST /api/rounds', ['A3', 'A12'], 'Create the yearly round of a site from a tier policy (T16); without dates, its next period'),
+  route('GET /api/sites/:id/next-round', ['A3', 'A12'], 'The yearly round a site would get next: period and dates from its last round and the offer calendar'),
   route('GET /api/me/carpool/profile', ['E2'], 'My carpool opt-in profile, or null'),
   route('PUT /api/me/carpool/profile', ['E2'], 'Opt in or out of carpooling, role, days, windows, pick-up'),
   route('GET /api/me/carpool/matches', ['E2', 'E3'], 'Opted-in colleagues who fit my route and times (first name + initial, area)'),

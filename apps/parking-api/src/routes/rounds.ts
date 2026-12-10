@@ -5,6 +5,7 @@ import { engine } from '../domain/engine.js';
 import { type Service, badRequest, conflict } from '../service.js';
 import { L, clone } from '../util.js';
 import type { Handlers } from './router.js';
+import { draftFollowingRound } from '../domain/yearlyRounds.js';
 
 const noDiff = () => ({ changed: [], summary: L('Nothing to compare with yet', 'Rien à comparer pour l’instant', 'Noch nichts zum Vergleichen', 'Ancora nulla da confrontare') });
 const editable = (r: Round) => {
@@ -119,7 +120,10 @@ export const roundRoutes: Handlers = {
     if (!check.clear && !body?.confirmOpenItems) conflict('openItems', `${check.items.length} open item(s) in the pre-publish check: clear them or confirm to publish anyway`);
     // Yearly rounds publish only a simulation the desk saw (the screen sends its id).
     if (!body?.simulationId) badRequest('simulationId is required: publish the simulation shown on screen');
-    return svc.publishRound(r, body ?? {});
+    const published = svc.publishRound(r, body ?? {});
+    // Cyprien 10 Dec: the site's next yearly round is drafted as this one is published.
+    draftFollowingRound(svc, published);
+    return published;
   },
 };
 

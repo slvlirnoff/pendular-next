@@ -176,7 +176,8 @@ rebuild Demo SA from an empty company (an API test runs them and compares with `
 | `DELETE /api/carparks/:id` | Refused (409 `carParkInUse`) with running permits, booked days or a yearly round |
 | `GET /api/round-policies`, `PUT /api/round-policies/:id` | Tier policies rounds start from; saving one updates every round built from it that is not published (daily rounds keep their own lottery seed) |
 | `PUT /api/exclusivity-groups` | Replaces the list; `Offer.exclusivityGroupId` follows (first group naming the offer) |
-| `POST /api/rounds` | `CreateRoundBody`: the yearly round of a site from a policy (offer, car parks and capacity default from the site's yearly pools) |
+| `POST /api/rounds` | `CreateRoundBody`: the yearly round of a site from a policy (offer, policy, car parks and capacity default from the site's yearly offer and pools; without dates, the site's next period) |
+| `GET /api/sites/:id/next-round` | `NextRoundView`: the period and dates the site's next yearly round would have (`nextYearlyPeriod`: after its last yearly round, else the next period from today; dates from the offer calendar moved to that year). Publishing a yearly round drafts that round (10 Dec) |
 
 Additive: `CarParkInput.id?` and `POST /api/offers` `id?` (a slug, unused; for reproducible ids);
 `UploadColumn` gains `language`, `workdays`, `start`, `end`, `onCall`, `shiftWork`, `companyCar`,
@@ -218,7 +219,8 @@ Lausanne and the other way round). Helpers in `src/sites.ts`.
   list several sites; `GET /api/me/offers` returns them with the person's site's car parks only
   (`offerForSite`). Carpool is Lausanne HQ only (the only carpool pool).
 - Every round names its site (`Round.siteId`; `roundSite()` reads older data from its car parks): one
-  yearly round per site and year (`yearlyRoundAt`), one daily round per car park and day.
+  yearly round per site and year (`yearlyRoundAt`), one daily round per car park and day. A yearly
+  offer's request window and default period come from its site's round (`yearlyRoundNow`), not the offer calendar's fixed dates.
   `RoundSummary.siteId` is new; the desk round list has a Site column; the desk home shows the main
   site's yearly round.
 - Motorbikes (10 Dec): `OfferType` `motorbike`, the demo's `motorbike-day` (CHF 2 a day, HQ garage's

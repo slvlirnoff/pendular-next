@@ -342,7 +342,7 @@ function companyFile(): CompanyFile {
       process: 'tieredRound',
       calendar: { period: 'calendarYear', opensOn: '2026-10-01', closesOn: '2026-10-31', runsOn: '2026-11-15' },
       declaredFields: ['hasPlate', 'dependants', 'reducedMobility'],
-      roundPolicyId: 'policy-yearly-2027',
+      roundPolicyId: 'policy-yearly-lhq',
     }),
     offer({
       id: 'yearly-permit-renens',
@@ -360,7 +360,7 @@ function companyFile(): CompanyFile {
       process: 'tieredRound',
       calendar: { period: 'calendarYear', opensOn: '2026-10-01', closesOn: '2026-10-31', runsOn: '2026-11-15' },
       declaredFields: ['hasPlate', 'dependants', 'reducedMobility'],
-      roundPolicyId: 'policy-yearly-2027-renens',
+      roundPolicyId: 'policy-yearly-renens',
     }),
     offer({
       id: 'monthly-permit',
@@ -515,8 +515,8 @@ function companyFile(): CompanyFile {
   ];
 
   const policy: RoundPolicy = {
-    id: 'policy-yearly-2027',
-    name: { fr: 'Paliers 2027, Lausanne HQ', en: 'Tiers 2027, Lausanne HQ' },
+    id: 'policy-yearly-lhq',
+    name: { fr: 'Paliers annuels, Lausanne HQ', en: 'Yearly tiers, Lausanne HQ' },
     tiers: [
       {
         id: 't1-reduced',
@@ -613,8 +613,8 @@ function companyFile(): CompanyFile {
   const renensPool: Record<string, string> = { 'lhq-garage-yearly': 'renens-lot-yearly', 'lhq-garage-carpool': 'renens-lot-yearly' };
   const renensPolicy: RoundPolicy = {
     ...policy,
-    id: 'policy-yearly-2027-renens',
-    name: { fr: 'Paliers 2027, Renens', en: 'Tiers 2027, Renens' },
+    id: 'policy-yearly-renens',
+    name: { fr: 'Paliers annuels, Renens', en: 'Yearly tiers, Renens' },
     tiers: policy.tiers.map((t) => ({ ...t, poolIds: [...new Set(t.poolIds.map((id) => renensPool[id] ?? id))], ...(t.cap?.crews ? { cap: { crews: 5 } } : {}) })),
     lotterySeed: 2127,
   };
