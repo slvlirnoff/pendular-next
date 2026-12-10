@@ -170,10 +170,11 @@ function legFacts(from: { lat: number; lon: number }, to: Place) {
 function wayLegs(site: Site, place: Place, road: number, label: 'out' | 'back', durationMin: number): WayInput {
   const city = site.id === 'lausanne-hq' ? 'Lausanne' : 'Renens VD';
   const train = Math.max(2.2, Math.round((3 + road * 0.3) * 5) / 10); // half-fare, rounded to 0.10
-  const legs = [
-    { from: label === 'out' ? `${city}, ${site.id === 'lausanne-hq' ? 'Riponne-M. Béjart' : 'Simplon'}` : city, to: label === 'out' ? city : `${city}, gare`, line: site.id === 'lausanne-hq' ? '2' : '17', zones: ['11', '12'], second: 1.9, first: 3.2, halfFare: true },
-    { from: label === 'out' ? city : place.town, to: label === 'out' ? place.town : city, line: road > 60 ? 'IC' : 'RE', zones: ['11', '12', `${30 + Math.round(road / 15)}`], second: train, first: r2(train * 1.7), halfFare: true },
-  ];
+  const stop = `${city}, ${site.id === 'lausanne-hq' ? 'Riponne-M. Béjart' : 'Simplon'}`;
+  const bus = { line: site.id === 'lausanne-hq' ? '2' : '17', zones: ['11', '12'], second: 1.9, first: 3.2, halfFare: true };
+  const rail = { line: road > 60 ? 'IC' : 'RE', zones: ['11', '12', `${30 + Math.round(road / 15)}`], second: train, first: r2(train * 1.7), halfFare: true };
+  // Out: city bus to the station, then the train; back: the train, then the bus to the site's stop.
+  const legs = label === 'out' ? [{ from: stop, to: city, ...bus }, { from: city, to: place.town, ...rail }] : [{ from: place.town, to: city, ...rail }, { from: city, to: stop, ...bus }];
   return { label, durationMin, legs };
 }
 
@@ -271,6 +272,11 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
   let nC = 0;
   const state = (): FleetState => ({ vehicles: vs, bookings, blocks: [], policy });
 
+  // F10 (V7): made some days before, never after demo today (a coming-week booking was made by 9 Dec).
+  const createdBefore = (d: IsoDate, days: number, time: string) => {
+    const day = addDays(d, -days);
+    return day < TODAY ? at(day, time) : at(addDays(TODAY, -1), time);
+  };
   const tripOf = (e: Employee, place: Place, date: IsoDate, mode: TripMode, outMin: number, backAt: number | null, extra: Partial<BusinessTrip> = {}): BusinessTrip => {
     const site = siteOf.get(e.siteId)!;
     const f = legFacts(site.location, place);
@@ -280,7 +286,7 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
     const trip: BusinessTrip = {
       id,
       employeeId: e.id,
-      createdAt: at(addDays(date, -R.int(1, 6)), hm(R.int(8 * 60, 17 * 60))),
+      createdAt: createdBefore(date, R.int(1, 6), hm(R.int(8 * 60, 17 * 60))),
       purpose: place.kind === 'customer' ? `Customer visit ${place.name}` : place.kind === 'event' ? `${place.name}` : `Meeting at ${place.name}`,
       from: { kind: 'site', siteId: site.id, label: site.name, location: site.location },
       to: { kind: 'place', placeId: place.id, label: `${place.name}, ${place.town}`, location: place.location },
@@ -364,7 +370,7 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
       ...(place ? { purpose: place.kind === 'customer' ? `Customer visit ${place.name}, ${place.town}` : `${place.name}, ${place.town}` } : {}),
       ...(reason ? { reason } : {}),
       status: past ? (R.next() < 0.02 ? 'noShow' : 'returned') : 'confirmed',
-      createdAt: at(addDays(d, -R.int(1, 8)), hm(R.int(8 * 60, 17 * 60))),
+      createdAt: createdBefore(d, R.int(1, 8), hm(R.int(8 * 60, 17 * 60))),
     };
     if (b.status === 'returned') {
       const odo = v.odometerKm;
@@ -494,6 +500,21 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
   const vanAsk = pickTraveller('lausanne-hq');
   const vanTrip = tripOf(vanAsk, P('PL-bulle-gruyere-composants'), '2026-12-21', 'fleetCar', 9 * 60, 15 * 60, { approval: 'pending', chosen: { mode: 'fleetCar', optionId: 'fleetCar:van', reason: { kind: 'equipment', note: 'Trade fair stand to bring back' }, at: at('2026-12-08', '14:10') } });
   vanTrip.status = 'planned';
+  // The van's option as the search showed it: the van is for Operations and Logistics, so the desk approves.
+  const small = vanTrip.options.find((o) => o.id === 'fleetCar:small-ev');
+  if (small) {
+    const van = vs.find((v) => v.kind === 'van' && v.siteId === vanAsk.siteId);
+    vanTrip.options.push({
+      ...small,
+      id: 'fleetCar:van',
+      label: { key: 'travel.mode.fleetCar', fallback: 'Pool car' },
+      categoryId: 'van',
+      costChf: r2((small.km ?? 0) * 2 * (van?.internalPrice.perKmChf ?? 0.9)),
+      costBasis: { key: 'travel.basis.internal', fallback: `Internal price CHF ${(van?.internalPrice.perKmChf ?? 0.9).toFixed(2)}/km`, params: { chf: (van?.internalPrice.perKmChf ?? 0.9).toFixed(2) } },
+      co2Kg: Math.round((small.km ?? 0) * 2 * (policy.co2KgPerKm?.van ?? 0.25) * 10) / 10,
+      verdict: { level: 'approval', text: { key: 'travel.verdict.vehicleRule', fallback: `The ${van?.name ?? 'van'} is for Operations and Logistics: the desk approves`, params: { vehicle: van?.name ?? 'van', who: 'Operations, Logistics' } } },
+    });
+  }
   const ownAsk = pickTraveller('lausanne-hq');
   const ownTrip = tripOf(ownAsk, P('PL-morges-leman-logistique'), '2026-12-16', 'ownCar', 13 * 60, 16 * 60 + 30, { approval: 'pending', chosen: { mode: 'ownCar', optionId: 'ownCar', reason: { kind: 'other', note: 'Child pick-up after the meeting' }, at: at('2026-12-09', '08:40') } });
   ownTrip.status = 'planned';

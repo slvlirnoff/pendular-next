@@ -346,7 +346,8 @@ function TripsOutside({ rows }: { rows: TripRowDesk[] }) {
                 </td>
                 <td>
                   {tr(t, r.why)}
-                  {r.reason?.note ? <div className="pd-k">{t('d.tc.reason', { note: r.reason.note })}</div> : null}
+                  {/* F10 (V5): a reason picked from the list shows its words; a note is quoted. */}
+                  {r.reason ? <div className="pd-k">{t('d.tc.reason', { note: r.reason.note ?? t(`travel.reason.${r.reason.kind}`) })}</div> : null}
                 </td>
                 <td>
                   <span className="pd-pill" style={{ background: r.state === 'asksDesk' ? 'var(--signal-tint)' : 'var(--accent-tint)' }}>
@@ -441,7 +442,7 @@ function AllClaims({ month }: { month: string }) {
                       {c.autoApproved && c.status !== 'sent' ? <span className="pd-k"> · {t('d.tc.auto')}</span> : null}
                       {c.coveredByPass ? <span className="pd-k"> · {t('d.tc.covered')}</span> : null}
                     </td>
-                    <td>{c.payrollMonth ?? ''}</td>
+                    <td>{c.payrollMonth ? monthText(c.payrollMonth, lang) : ''}</td>
                   </tr>
                 ))}
               </tbody>

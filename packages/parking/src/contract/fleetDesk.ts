@@ -6,6 +6,7 @@
 import { travelPolicyOf } from '../config.js';
 import { tzOffset } from '../calendar.js';
 import { addDays } from '../engine/dates.js';
+import { fmtDate } from '../format.js';
 import { applyBlock, assignVehicle, blockImpact, bookedPct, isFree, kmDriven, ms, windowProblem, type FleetState } from '../fleet/index.js';
 import { licenceValid } from '../fleet/licence.js';
 import type {
@@ -22,6 +23,7 @@ import type {
   FleetVehicleKind,
   IsoDate,
   IsoDateTime,
+  Lang,
   Localized,
   Site,
   TextRef,
@@ -148,7 +150,8 @@ export function fleetDeskOps(s: FleetDeskStore) {
 
   const say = (b: FleetBooking, title: Localized, body: Localized) =>
     s.notify({ employeeId: b.employeeId, kind: 'fleet', title, body, fleetBookingId: b.id });
-  const when = (b: Pick<FleetBooking, 'from' | 'to'>) => `${b.from.slice(8, 10)}.${b.from.slice(5, 7)}. ${hm(b.from)}–${hm(b.to)}`;
+  /** "Tue 15 Dec, 08:00–12:00" in the person's language (the booking's local day). */
+  const when = (b: Pick<FleetBooking, 'from' | 'to'>, lang: Lang = 'en') => `${fmtDate(b.from.slice(0, 10), lang, { weekday: 'short', today: s.today() })}, ${hm(b.from)}–${hm(b.to)}`;
   const tellMoved = (b: FleetBooking, to: FleetVehicle) => {
     const where = `${carParkName(to.carParkId)}${to.space ? `, ${to.space}` : ''}`;
     say(
@@ -156,9 +159,9 @@ export function fleetDeskOps(s: FleetDeskStore) {
       L('Your pool vehicle changed', 'Votre véhicule de pool a changé', 'Ihr Poolfahrzeug wurde geändert', 'Il vostro veicolo aziendale è cambiato'),
       L(
         `${when(b)}: you now take the ${to.name}, at ${where}.`,
-        `${when(b)} : vous prenez maintenant la ${to.name}, à ${where}.`,
-        `${when(b)}: Sie nehmen jetzt den ${to.name}, ${where}.`,
-        `${when(b)}: ora prendete la ${to.name}, a ${where}.`,
+        `${when(b, 'fr')} : vous prenez maintenant la ${to.name}, à ${where}.`,
+        `${when(b, 'de')}: Sie nehmen jetzt den ${to.name}, ${where}.`,
+        `${when(b, 'it')}: ora prendete la ${to.name}, a ${where}.`,
       ),
     );
   };
@@ -168,9 +171,9 @@ export function fleetDeskOps(s: FleetDeskStore) {
       L('Your pool vehicle booking is cancelled', 'Votre réservation de véhicule est annulée', 'Ihre Fahrzeugbuchung ist storniert', 'La vostra prenotazione del veicolo è annullata'),
       L(
         `${when(b)}: the vehicle is off service and no other one of the same kind is free. Search the trip again or ask the mobility desk.`,
-        `${when(b)} : le véhicule est hors service et aucun autre du même type n’est libre. Relancez la recherche ou demandez au bureau mobilité.`,
-        `${when(b)}: Das Fahrzeug ist ausser Betrieb und kein gleichartiges ist frei. Suchen Sie die Reise neu oder fragen Sie das Mobilitätsbüro.`,
-        `${when(b)}: il veicolo è fuori servizio e nessun altro dello stesso tipo è libero. Rifate la ricerca o chiedete all’ufficio mobilità.`,
+        `${when(b, 'fr')} : le véhicule est hors service et aucun autre du même type n’est libre. Relancez la recherche ou demandez au bureau mobilité.`,
+        `${when(b, 'de')}: Das Fahrzeug ist ausser Betrieb und kein gleichartiges ist frei. Suchen Sie die Reise neu oder fragen Sie das Mobilitätsbüro.`,
+        `${when(b, 'it')}: il veicolo è fuori servizio e nessun altro dello stesso tipo è libero. Rifate la ricerca o chiedete all’ufficio mobilità.`,
       ),
     );
 
@@ -506,7 +509,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     say(
       b,
       L('The mobility desk booked a pool vehicle for you', 'Le bureau mobilité vous a réservé un véhicule', 'Das Mobilitätsbüro hat ein Fahrzeug für Sie gebucht', 'L’ufficio mobilità vi ha prenotato un veicolo'),
-      L(`${when(b)}: ${v.name}, at ${where}.`, `${when(b)} : ${v.name}, à ${where}.`, `${when(b)}: ${v.name}, ${where}.`, `${when(b)}: ${v.name}, a ${where}.`),
+      L(`${when(b)}: ${v.name}, at ${where}.`, `${when(b, 'fr')} : ${v.name}, à ${where}.`, `${when(b, 'de')}: ${v.name}, ${where}.`, `${when(b, 'it')}: ${v.name}, a ${where}.`),
     );
     return b;
   };
@@ -538,7 +541,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
         say(
           next,
           L('Your pool vehicle booking changed', 'Votre réservation de véhicule a changé', 'Ihre Fahrzeugbuchung wurde geändert', 'La vostra prenotazione del veicolo è cambiata'),
-          L(`${v.name}: now ${when(next)}.`, `${v.name} : maintenant ${when(next)}.`, `${v.name}: neu ${when(next)}.`, `${v.name}: ora ${when(next)}.`),
+          L(`${v.name}: now ${when(next)}.`, `${v.name} : maintenant ${when(next, 'fr')}.`, `${v.name}: neu ${when(next, 'de')}.`, `${v.name}: ora ${when(next, 'it')}.`),
         );
     }
     return next;
@@ -553,7 +556,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     say(
       next,
       L('Your pool vehicle booking is cancelled', 'Votre réservation de véhicule est annulée', 'Ihre Fahrzeugbuchung ist storniert', 'La vostra prenotazione del veicolo è annullata'),
-      L(`${when(next)}: the mobility desk cancelled it.`, `${when(next)} : le bureau mobilité l’a annulée.`, `${when(next)}: Das Mobilitätsbüro hat sie storniert.`, `${when(next)}: l’ufficio mobilità l’ha annullata.`),
+      L(`${when(next)}: the mobility desk cancelled it.`, `${when(next, 'fr')} : le bureau mobilité l’a annulée.`, `${when(next, 'de')}: Das Mobilitätsbüro hat sie storniert.`, `${when(next, 'it')}: l’ufficio mobilità l’ha annullata.`),
     );
     return next;
   };

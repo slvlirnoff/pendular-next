@@ -7,11 +7,14 @@ import { appealOf, type DeskAction, type InboxReason, type Lang, type Offer, typ
 import { ACTIONS_NEEDING_REASON, DECIDED, sharedActions, upholdOutcomeOf, upholdSentence, type AskedSummary, type DeskTask, type InboxItem, type RequestDetail } from '@pareto/parking/contract';
 import type { T } from '@pareto/parking-ui';
 import { fmtDate } from './format.js';
+import { fmtMonth } from '@pareto/parking/format';
 
 /** A key from the API in the page's language; its English fallback when the desk has no words for it. */
-export function tr(t: T, ref: TextRef | undefined): string {
+export function tr(t: T, ref: TextRef | undefined, lang?: Lang): string {
   if (!ref) return '';
-  const s = t(ref.key, ref.params);
+  // A payroll month ("2026-12") reads as "December 2026" when the page passes its language.
+  const params = lang && ref.params && typeof ref.params.month === 'string' && /^\d{4}-\d{2}$/.test(ref.params.month) ? { ...ref.params, month: fmtMonth(ref.params.month, lang) } : ref.params;
+  const s = t(ref.key, params);
   return s === ref.key ? (ref.fallback ?? ref.key) : s;
 }
 

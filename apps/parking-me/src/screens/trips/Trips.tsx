@@ -265,7 +265,7 @@ export function VerdictPill({ o }: { o: TripOption }) {
 const ICON: Record<TripOption['mode'], string> = { pt: 'rail', fleetCar: 'car', ownCar: 'car', fleetBike: 'ebike', partner: 'car', video: 'walk' };
 
 function OptionCard({ o, on, onClick }: { o: TripOption; on: boolean; onClick(): void }) {
-  const { lang } = useI18n();
+  const { t, lang } = useI18n();
   const tr = useTr();
   return (
     <button type="button" className={`tr-opt${on ? ' on' : ''}${o.verdict.level === 'notOffered' ? ' off' : ''}`} aria-pressed={on} onClick={onClick}>
@@ -273,7 +273,8 @@ function OptionCard({ o, on, onClick }: { o: TripOption; on: boolean; onClick():
         {o.mode === 'video' ? <VideoIcon /> : <ModeIcon mode={ICON[o.mode]} size={14} />} {tr(o.label)}
       </span>
       <b>{o.mode === 'video' ? '0 min' : dur(o.durationMin)}</b>
-      <span className="pd-k">{chf(o.costChf, lang)}</span>
+      {/* F10 (V4): car sharing is priced in the partner's app; CHF 0.00 read as free. */}
+      <span className="pd-k">{o.mode === 'partner' ? t('m.tr.priceInApp') : chf(o.costChf, lang)}</span>
       <VerdictPill o={o} />
     </button>
   );
@@ -355,7 +356,8 @@ function Results({ v }: { v: TripView }) {
           </p>
         ))}
         {video ? <VideoCard v={v} video={video} base={ptOpt?.verdict.level === 'pick' ? ptOpt : options.find((x) => x.verdict.level === 'pick')} /> : null}
-        <p className="pd-k tr-credit">{v.source === 'estimate' ? t('m.tr.creditEstimate') : t('m.tr.credit')}</p>
+        {/* An estimate already says so in its hint above. */}
+        {v.source === 'estimate' ? null : <p className="pd-k tr-credit">{t('m.tr.credit')}</p>}
       </div>
     </div>
   );
@@ -635,7 +637,9 @@ function PoolCarForm({ f, v }: { f: import('@pareto/parking/contract').FleetChoi
     void run(async (c) => {
       if (!optionId) throw new Error(t('m.tr.gone'));
       const r = await c.call('POST /api/me/trips/:id/choose', { params: { id: f.tripId }, body: { optionId, categoryId: f.category.id, ...(vid ? { vehicleId: vid } : {}), from: at(from, f.from), to: at(to, f.to), ...(reason ? { reason: { kind: reason, ...(note.trim() ? { note: note.trim() } : {}) } } : {}) } });
-      setDone({ text: tr(r.done), ...(r.booking ? { bookingId: r.booking.id } : {}) });
+      // F10 (V3): once booked, open the booking (key, place, check-out); the form would now say "none free".
+      if (r.booking) location.hash = href('trips', 'booking', r.booking.id);
+      else setDone({ text: tr(r.done) });
     });
   const needsReason = f.reasonNeeded && !reason;
   return (
