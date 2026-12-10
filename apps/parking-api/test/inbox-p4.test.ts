@@ -113,6 +113,9 @@ for (const [name, open] of [['API', api], ['mock', mock]] as const) {
       const first = await call<RemindResult>('POST', '/api/desk/remind', DESK, { requestIds: [target.requestId, 'R-NOPE'] });
       expect(first.body.reminded).toEqual([target.requestId]);
       expect(first.body.skipped.map((s) => s.why.key)).toEqual(['inbox.remind.notFound']);
+      const owner = inbox.items.find((i) => i.requestId === target.requestId)!.employee.id;
+      const news = await call<{ items: { kind: string; requestId?: string }[] }>('GET', '/api/me/notifications', owner);
+      expect(news.body.items.some((n) => n.kind === 'reminder' && n.requestId === target.requestId)).toBe(true);
       const second = await call<RemindResult>('POST', '/api/desk/remind', DESK, { requestIds: [target.requestId] });
       expect(second.body.skipped[0]!.why.key).toBe('inbox.remind.tooSoon');
       const after = (await call<Inbox>('GET', '/api/desk/inbox', DESK)).body;

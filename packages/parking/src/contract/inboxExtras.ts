@@ -16,6 +16,7 @@ import type { Contact, DeskThreadMessage, EmployeeId, Grant, IsoDate, IsoDateTim
 import { addDays, daysBetween } from '../engine/dates.js';
 import type { InboxItem } from './dto.js';
 import type { DueItem, InboxTiles, LastContact, RemindResult, ThreadSummary, WaitingItem } from './daily.js';
+import type { News } from './notify.js';
 
 type Who = { id: EmployeeId; name: string; department: string; siteId: SiteId };
 
@@ -209,16 +210,22 @@ export function remindPlan(requestIds: string[], requests: Map<string, ParkingRe
   return out;
 }
 
-/** The history line and the person's news card of a reminder ("The desk is waiting for your answer"). */
-export function reminderOf(r: ParkingRequest, by: string, now: IsoDateTime, offerName: Localized): { event: ParkingRequest['history'][number]; title: Localized; body: Localized } {
+/** The history line and the person's news (P5 `notify`) of a reminder ("The desk is waiting for your answer"). */
+export function reminderOf(r: ParkingRequest, by: string, now: IsoDateTime, offerName: Localized): { event: ParkingRequest['history'][number]; news: News } {
   return {
     event: { at: now, by, kind: 'reminded', text: 'Reminder: the desk waits for your answer', say: { key: 'reminded', params: {} } },
+    news: {
+    employeeId: r.employeeId,
+    kind: 'reminder',
+    requestId: r.id,
+    action: { kind: 'open', requestId: r.id, label: { fr: 'Ouvrir la demande', en: 'Open the request', de: 'Antrag öffnen', it: 'Apri la richiesta' } },
     title: { fr: 'Le bureau de la mobilité attend votre réponse', en: 'The mobility desk is waiting for your answer', de: 'Das Mobilitätsbüro wartet auf Ihre Antwort', it: 'L’ufficio mobilità attende la sua risposta' },
     body: {
       fr: `Votre demande « ${offerName.fr} » attend votre réponse. Ouvrez-la pour répondre.`,
       en: `Your request “${offerName.en}” is waiting for your answer. Open it to reply.`,
       de: `Ihr Antrag «${offerName.de}» wartet auf Ihre Antwort. Öffnen Sie ihn, um zu antworten.`,
       it: `La sua richiesta «${offerName.it}» attende la sua risposta. La apra per rispondere.`,
+    },
     },
   };
 }

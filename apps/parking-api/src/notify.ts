@@ -1,0 +1,87 @@
+/**
+ * P5: telling employees. `notifyEmployee(svc, news)` is the one call other tasks use (P3 grant
+ * actions, P6 closures, P7 statements, P9 desk thread): it stores the notification and, per the
+ * person's e-mail choice, the e-mail in the outbox (the demo sends nothing).
+ *
+ * `afterWrite(svc, who)` runs at the end of every write route, before the store saves: it tells
+ * people about decisions and desk messages the write made (newsFromChanges in the contract, the
+ * fixture API does the same), sends campaign steps whose day came, marks a published round's
+ * results as sent, and writes the digests that fell due.
+ */
+import { audienceOf, campaignNews, campaignOf, digestEmail, dueSteps, emailPreferenceOf, markSent, newsFromChanges, notify, resultsSent, type News } from '@pareto/parking/contract';
+import type { Notification, Round } from '@pareto/parking/types';
+import type { Service, Who } from './service.js';
+import { at, ms } from './util.js';
+
+export function notifyEmployee(svc: Service, news: News): Notification {
+  const employee = svc.employee(news.employeeId);
+  // The e-mail id is taken only when an e-mail is written, so the counter has no holes.
+  const { notification, email } = notify(news, { employee, config: svc.config, now: svc.now, id: svc.db.nextId('N-'), emailId: '' });
+  svc.db.put('notifications', notification);
+  if (email) svc.db.put('outbox', { ...email, id: svc.db.nextId('MAIL-') });
+  return notification;
+}
+
+/** Sends one campaign step (announce or reminder) to its audience, or to the given people; returns the notification ids. */
+export function sendCampaignStep(svc: Service, round: Round, step: 'announce' | 'reminder', people: string[]): string[] {
+  const offer = svc.db.get('offers', round.offerId);
+  const ids: string[] = [];
+  for (const id of people) {
+    const e = svc.db.get('employees', id);
+    if (!e) continue;
+    ids.push(notifyEmployee(svc, campaignNews(round, step, e, offer)).id);
+  }
+  return ids;
+}
+
+export const campaignData = (svc: Service) => ({ employees: svc.db.all('employees'), requests: svc.db.all('requests'), grants: svc.db.all('grants'), carParks: svc.db.all('carParks') });
+
+export function afterWrite(svc: Service, who: Who): void {
+  // 1. Decisions and desk messages made by this write.
+  const requests = svc.db.changesOf('requests');
+  const newMessages = svc.db.changesOf('messages').filter((c) => !c.before).map((c) => c.after);
+  if (requests.length || newMessages.length) {
+    const touched = new Set(newMessages.map((m) => m.requestId));
+    const all = [...requests, ...[...touched].filter((id) => !requests.some((r) => r.after.id === id)).flatMap((id) => (svc.db.get('requests', id) ? [{ before: svc.db.get('requests', id), after: svc.db.get('requests', id)! }] : []))];
+    const self = who.kind === 'employee' ? who.employee.id : undefined;
+    const news = newsFromChanges(all, newMessages, { offerOf: (r) => svc.db.get('offers', r.offerId), employee: (id) => svc.db.get('employees', id), round: (id) => svc.db.get('rounds', id) }, self);
+    for (const n of news) notifyEmployee(svc, n);
+    // A round published by this write: its results step reads sent.
+    for (const { before, after } of svc.db.changesOf('rounds')) {
+      if (after.kind !== 'yearly' || after.status !== 'published' || before?.status === 'published') continue;
+      const reached = news.filter((n) => n.roundId === after.id && n.kind === 'decision').length;
+      svc.db.put('rounds', { ...after, campaign: resultsSent(campaignOf(after), svc.now, reached) });
+    }
+  }
+  // 2. Campaign steps whose day came (the clock moved, or the desk saved a date for today).
+  const today = svc.today();
+  for (const round of svc.db.all('rounds')) {
+    for (const d of dueSteps(round, today)) {
+      const people = audienceOf(round, d, campaignData(svc));
+      sendCampaignStep(svc, round, d.step as 'announce' | 'reminder', people);
+      const now = svc.db.get('rounds', round.id)!;
+      svc.db.put('rounds', { ...now, campaign: markSent(now.campaign!, d.id, svc.now, people.length) });
+    }
+  }
+  // 3. Digests: once the day's digest time passed, one e-mail with what was not mailed yet.
+  writeDigests(svc);
+}
+
+function writeDigests(svc: Service): void {
+  const cfg = svc.config.notifications;
+  const time = cfg?.digestAt ?? '17:00';
+  const dueAt = at(svc.today(), time);
+  if (ms(svc.now) < ms(dueAt)) return;
+  const pending = svc.db.all('notifications').filter((n) => !n.emailedAt && ms(n.at) <= ms(dueAt));
+  if (!pending.length) return;
+  const byPerson = new Map<string, Notification[]>();
+  for (const n of pending) byPerson.set(n.employeeId, [...(byPerson.get(n.employeeId) ?? []), n]);
+  for (const [id, list] of byPerson) {
+    const e = svc.db.get('employees', id);
+    if (!e || emailPreferenceOf(e, svc.config) !== 'digest') continue;
+    const mail = digestEmail(e, list, svc.db.nextId('MAIL-'), svc.now);
+    if (!mail) continue;
+    svc.db.put('outbox', mail);
+    for (const n of list) svc.db.put('notifications', { ...n, emailedAt: svc.now });
+  }
+}

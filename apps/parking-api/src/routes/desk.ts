@@ -8,6 +8,7 @@ import type { Handlers } from './router.js';
 import { paretoFor, tripsFor } from '../saved.js';
 import { carpool, pendingPassengers } from '../domain/carpool.js';
 import { moveHome } from '../domain/address.js';
+import { notifyEmployee } from '../notify.js';
 import { appealOf, slotFields, slotIdOf } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
 import { QUOTA_SENTENCES, grantedIncrease, inboxExtras, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
@@ -422,8 +423,8 @@ export const deskRoutes: Handlers = {
       const r = all.get(id)!;
       const rem = reminderOf(r, by, svc.now, svc.offerOf(r).name);
       svc.db.put('requests', { ...r, history: [...r.history, rem.event] });
-      // The person's news card (P5 shows notifications on Home and sends the e-mail).
-      svc.db.put('notifications', { id: svc.db.nextId('N-'), employeeId: r.employeeId, at: svc.now, kind: 'reminder', title: rem.title, body: rem.body, requestId: r.id, action: { kind: 'open', requestId: r.id, label: { fr: 'Ouvrir la demande', en: 'Open the request', de: 'Antrag öffnen', it: 'Apri la richiesta' } } });
+      // The person's news card and e-mail (P5).
+      notifyEmployee(svc, rem.news);
     }
     return out;
   },
