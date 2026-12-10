@@ -339,7 +339,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
           const km = kmDriven(b);
           const d = damage.find((x) => x.bookingId === b.id);
           const to = tripTo(b);
-          return { bookingId: b.id, day: b.from.slice(0, 10), who: who(b.employeeId), ...(to ? { toLabel: to } : {}), ...(km !== null ? { km } : {}), ...(d ? { damage: d.description } : {}) };
+          return { bookingId: b.id, day: b.from.slice(0, 10), from: b.checkOut?.at ?? b.from, to: b.returned?.at ?? b.to, who: who(b.employeeId), ...(to ? { toLabel: to } : {}), ...(km !== null ? { km } : {}), ...(d ? { damage: d.description } : {}) };
         }),
       damage,
       due: due(v),
@@ -538,6 +538,8 @@ export function fleetDeskOps(s: FleetDeskStore) {
       if (!isFree(v, w, st)) throw new FleetDeskError(409, 'notFree', `${v.name} is not free then`);
     } else v = assignVehicle(cat.id, w, st, { siteId: e.siteId });
     if (!v) throw new FleetDeskError(409, 'noneFree', `No ${cat.id} free then`);
+    // Y10 (run 4 F-03): a vehicle at another site is booked only once the desk said yes.
+    if (v.siteId !== e.siteId && !body.otherSiteOk) throw new FleetDeskError(409, 'vehicleOtherSite', `${v.name}, ${carParkName(v.carParkId)}${v.space ? `, ${v.space}` : ''}`);
     const b: FleetBooking = {
       id: fresh('FB-'),
       categoryId: cat.id,

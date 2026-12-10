@@ -140,6 +140,7 @@ import { policyPreview, TravelPolicyError } from './travelPolicy.js';
 import { TripError, tripOps } from './trips.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
+import { licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody } from './licences.js';
 import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { isNoteKind, noteId, noteProblem, notesOf, writeNote } from './deskNotes.js';
 import { personDays, requestList, requestListQuery } from './requestList.js';
@@ -228,6 +229,8 @@ export interface FixtureApi {
 export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?: SeedFile } = {}): FixtureApi {
   let company = clone(fx.company);
   const employees = clone(fx.employees.employees);
+  // Y10: the fleet file's driving licences live on the employees, as the API seeds them, so the desk can change or remove one.
+  for (const e of employees) if (!e.licence && fx.fleet?.licences?.[e.id]) e.licence = clone(fx.fleet.licences[e.id]!);
   const empById = new Map(employees.map((e) => [e.id, e]));
   const commuteOf = new Map<string, CommuteRecord>(fx.commutes.records.map((r) => [r.employeeId, r]));
   const personaOf = (id: string): PersonaId | undefined => empById.get(id)?.persona;
@@ -905,8 +908,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     trips: () => fleet.trips,
     employee: (id) => {
       const e = empById.get(id);
-      const licence = fx.fleet?.licences?.[id];
-      return e ? { ...e, ...(licence ? { licence } : {}), ...(e.licence ? { licence: e.licence } : {}) } : undefined;
+      return e ? { ...e } : undefined;
     },
     sites: () => company.sites,
     carParks: () => company.carParks,
@@ -1888,6 +1890,26 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'DELETE /api/fleet/bookings/:id': (c) => {
       deskOrThrow(c, true);
       return fleetRun(() => fleetDesk.cancel(c.params.id!, c.user!));
+    },
+    // Y10: driving licences, with the API's rules (contract/licences.ts).
+    'GET /api/fleet/licences': (c) => {
+      deskOrThrow(c, false);
+      return licenceList(employees, today());
+    },
+    'PUT /api/fleet/licences/:employeeId': (c) => {
+      deskOrThrow(c, 'fleet');
+      const e = empById.get(c.params.employeeId!) ?? notFound(`employee ${c.params.employeeId}`);
+      const p = licenceBodyProblem(c.body);
+      if (p) throw new HttpError(400, 'badRequest', p);
+      e.licence = licenceFrom(c.body as LicenceBody, c.user!, now);
+      return licenceRowOf(e, today())!;
+    },
+    'DELETE /api/fleet/licences/:employeeId': (c) => {
+      deskOrThrow(c, 'fleet');
+      const e = empById.get(c.params.employeeId!) ?? notFound(`employee ${c.params.employeeId}`);
+      const removed = !!e.licence;
+      delete e.licence;
+      return { employeeId: e.id, removed };
     },
     'POST /api/fleet/damage/:id/decide': (c) => {
       deskOrThrow(c, true);
@@ -3368,8 +3390,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const withFleetExtras = (e: Employee | undefined): Employee | undefined => {
     if (!e) return e;
     const pass = fx.fleet?.passes?.[e.id];
-    const licence = fx.fleet?.licences?.[e.id];
-    return { ...e, ...(pass && !e.ptPass ? { ptPass: pass } : {}), ...(licence && !e.licence ? { licence } : {}) };
+    return { ...e, ...(pass && !e.ptPass ? { ptPass: pass } : {}) };
   };
   const trips = () =>
     tripOps({

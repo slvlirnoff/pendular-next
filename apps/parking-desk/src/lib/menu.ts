@@ -46,7 +46,7 @@ export const GROUPS: MenuGroup[] = [
     id: 'travel',
     key: 'd.b3.group.travel',
     items: [
-      { path: 'fleet', key: 'd.nav.fleet', also: 'pool vehicles véhicules damage', modules: ['fleet'] },
+      { path: 'fleet', key: 'd.nav.fleet', also: 'pool vehicles véhicules damage driving licence permis de conduire', modules: ['fleet'] },
       { path: 'travel', key: 'd.nav.tripsClaims', also: 'trips claims expenses frais', modules: ['travelExpense', 'fleet'] },
       { path: 'travel-policy', key: 'd.nav.travelPolicy', also: 'policy règlement', modules: ['travelExpense'] },
     ],
@@ -90,6 +90,7 @@ export const RECEPTION: MenuItem = { path: 'reception', key: 'd.nav.reception', 
 export const ACTIVE_OF: Record<string, string> = {
   people: 'employees',
   'fleet-vehicles': 'fleet',
+  'fleet-licences': 'fleet',
   company: 'onboarding',
   'modal-split': 'climate',
   payroll: 'finance',

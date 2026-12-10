@@ -308,7 +308,9 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'POST /api/fleet/bookings': ['fleetBooking.createFor', 'change'],
   'PUT /api/fleet/bookings/:id': ['fleetBooking.move', 'change'],
   'DELETE /api/fleet/bookings/:id': ['fleetBooking.cancelByDesk', 'change'],
-  'POST /api/fleet/damage/:id/decide': ['damage.decide', 'decision'],};
+  'POST /api/fleet/damage/:id/decide': ['damage.decide', 'decision'],
+  'PUT /api/fleet/licences/:employeeId': ['licence.record', 'change'],
+  'DELETE /api/fleet/licences/:employeeId': ['licence.remove', 'change'],};
 
 /**
  * How a read is logged (Q1). `own`: the employee's own data, never logged. `names`: shows named
@@ -436,6 +438,7 @@ export const AUDIT_READS: Partial<Record<RouteKey, AuditReadClass>> = {
   'GET /api/fleet/blocks': N,
   'POST /api/fleet/blocks/impact': NAMES,
   'GET /api/fleet/bookings/:id': NAMES,
+  'GET /api/fleet/licences': NAMES,
   'GET /api/reports/fleet': N,
   'POST /api/travel/policy/preview': N,
   // A0: the audit routes themselves. Reading the log is logged like any read of people.

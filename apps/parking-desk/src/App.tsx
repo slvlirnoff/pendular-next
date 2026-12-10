@@ -28,6 +28,7 @@ import { DeskUsers } from './screens/DeskUsers.js';
 import { TravelPolicyScreen } from './screens/fleet/TravelPolicy.js';
 import { FleetReportScreen } from './screens/fleet/FleetReport.js';
 import { FleetCalendarScreen } from './screens/fleet/FleetCalendar.js';
+import { LicencesScreen } from './screens/fleet/Licences.js';
 import { VehiclesScreen } from './screens/fleet/Vehicles.js';
 import { BusinessTrips } from './screens/fleet/BusinessTrips.js';
 import { canSeePath, useAccess } from './lib/roles.js';
@@ -53,6 +54,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   'travel-policy': () => <TravelPolicyScreen />,
   fleet: () => <FleetCalendarScreen />,
   'fleet-vehicles': ({ rest }) => <VehiclesScreen id={rest[0]} />,
+  'fleet-licences': () => <LicencesScreen />,
   onboarding: ({ rest }) => <Onboarding step={rest[0]} />,
   reception: () => <Reception />,
   users: () => <DeskUsers />,
