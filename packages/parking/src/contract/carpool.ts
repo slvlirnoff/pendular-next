@@ -260,6 +260,10 @@ export function carpoolOps(st: CarpoolStore) {
         if (holdingSeat(m.crew).length >= m.crew.seats) st.fail(409, 'crewFull', `Your car has ${m.crew.seats} passenger seat${m.crew.seats === 1 ? '' : 's'}, all taken or invited`);
         const passenger = st.employee(who.employeeId);
         if (!passenger) return st.fail(404, 'notFound', 'This colleague is no longer here');
+        // A passenger may ask several drivers: once one takes them along, the others cannot (checked
+        // before the crew is written, so the mock, which has no rollback, keeps the ask as it was).
+        const other = crewOf(st.crews(), passenger.id);
+        if (other && other.crew.id !== m.crew.id) st.fail(409, 'inAnotherCrew', 'This colleague already rides in another crew');
         // An invitation the passenger already said yes to: the usual confirm path (grant, perks, what they give up).
         st.putCrew({ ...m.crew, passengers: m.crew.passengers.map((p) => (p === who ? { ...p, state: 'invited' } : p)) });
         ops.answer(passenger, m.crew.permitRequestId, true);
