@@ -6,7 +6,7 @@
  * Pure TS, no I/O.
  */
 import { slotListProblems } from './engine/slots.js';
-import type { AppealOutcome, CarParkId, Site, Company, CompanyConfig, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RuleField, SlotType, SpacePool } from './types.js';
+import type { AppealOutcome, CarParkId, Site, Company, CompanyConfig, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RuleField, SlotType, SpacePool, TravelPolicy } from './types.js';
 
 /** Slots when a company names none: full day, morning, afternoon. */
 export const DEFAULT_SLOT_TYPES: SlotType[] = [
@@ -278,4 +278,56 @@ export function offersWithConfig<O extends Offer>(offers: readonly O[], config: 
     if (o.type === 'release') return { ...o, subsidy: { fixedChf: config.releaseCredit.chf, per: 'day' as const } };
     return o;
   });
+}
+
+// ---------------------------------------------------------------------------------------------
+// F0: travel policy and fleet setup (CompanyConfig.travel)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The tool's travel policy defaults (review page answers, 10 Dec 2026): PT first, pool car when it
+ * saves 20 min each way or PT runs under 2 an hour or with a reason, e-bike up to 15 km, own car at
+ * CHF 0.70/km only when no pool car is free, half-fare 2nd class (1st above 2 h each way), pass
+ * coverage on, shorter of home and site, claims auto-approved within 5 %, receipts within 30 days.
+ */
+export const TRAVEL_DEFAULTS: TravelPolicy = {
+  modeOrder: ['video', 'pt', 'fleetBike', 'fleetCar', 'ownCar', 'partner'],
+  fleetCar: { minSavedMin: 20, minPtDeparturesPerHour: 2, withReason: true },
+  fleetBike: { maxKm: 15 },
+  ownCar: { kmAllowanceChf: 0.7, allowed: 'noPoolCarFree' },
+  ptRefund: { basis: 'halfFare', firstClassAboveMin: 120 },
+  passCoverage: true,
+  fromHome: 'shorter',
+  claims: { autoApproveWithinPct: 5, withinDays: 30 },
+  fleet: { bufferMin: { ev: 30, car: 15, van: 15 }, handoverMin: 15, maxBookingDays: 3, minBookingMin: { ebike: 60, cargoBike: 60 }, privateUse: false, dayFrom: '07:00', dayTo: '19:00' },
+  categories: [
+    { id: 'small-ev', label: { fr: 'Petite voiture électrique', en: 'Small electric car', de: 'Kleines Elektroauto', it: 'Piccola auto elettrica' }, kind: 'ev', seats: 4 },
+    { id: 'large-ev', label: { fr: 'Grande voiture électrique', en: 'Large electric car', de: 'Grosses Elektroauto', it: 'Grande auto elettrica' }, kind: 'ev', seats: 5 },
+    { id: 'estate', label: { fr: 'Break', en: 'Estate car', de: 'Kombi', it: 'Station wagon' }, kind: 'car', seats: 5 },
+    { id: 'van', label: { fr: 'Utilitaire', en: 'Van', de: 'Lieferwagen', it: 'Furgone' }, kind: 'van', seats: 3 },
+    { id: 'ebike', label: { fr: 'Vélo électrique', en: 'E-bike', de: 'E-Bike', it: 'Bici elettrica' }, kind: 'ebike', seats: 1 },
+    { id: 'cargo-bike', label: { fr: 'Vélo cargo', en: 'Cargo bike', de: 'Cargovelo', it: 'Bici cargo' }, kind: 'cargoBike', seats: 1 },
+  ],
+  partners: [{ id: 'mobility', name: 'Mobility', kind: 'carSharing', url: 'https://www.mobility.ch/' }],
+  co2KgPerKm: { pt: 0.008, ev: 0.08, car: 0.186, van: 0.25, ebike: 0.006 },
+};
+
+/** The company's travel policy with the tool defaults filled in (F0). */
+export function travelPolicyOf(config: Pick<CompanyConfig, 'travel'> | null | undefined): TravelPolicy {
+  const t = config?.travel;
+  const d = TRAVEL_DEFAULTS;
+  if (!t) return d;
+  return {
+    ...d,
+    ...t,
+    fleetCar: { ...d.fleetCar, ...t.fleetCar },
+    fleetBike: { ...d.fleetBike, ...t.fleetBike },
+    ownCar: { ...d.ownCar, ...t.ownCar },
+    ptRefund: { ...d.ptRefund, ...t.ptRefund },
+    claims: { ...d.claims, ...t.claims },
+    fleet: { ...d.fleet, ...t.fleet, bufferMin: { ...d.fleet.bufferMin, ...t.fleet?.bufferMin }, minBookingMin: { ...d.fleet.minBookingMin, ...t.fleet?.minBookingMin } },
+    categories: t.categories?.length ? t.categories : d.categories,
+    partners: t.partners ?? d.partners,
+    co2KgPerKm: { ...d.co2KgPerKm, ...t.co2KgPerKm },
+  };
 }

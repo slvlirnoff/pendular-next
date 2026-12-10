@@ -597,3 +597,49 @@ both accepted. The desk keeps full names (no min-5 aggregation). `GET /api/demo/
 switcher) is demo only. `apps/parking-api/test/privacy-t14.test.ts` walks every employee GET as each
 persona and crew member, before and after a day of activity, on the API and the mock. Not
 covered: what the desk types in free text (reasons, messages).
+
+## Fleet and business trips (F0, 10 Dec 2026)
+
+Pool vehicles per site, the employee's trip for work under the company's travel policy, pool
+vehicle bookings with check-out and return, damage reports, and refunds of trip mobility costs
+priced by Paths. Review page: project files `reviews/fleet/index.html`; mockups
+`specs/fleet-mockups/` (canvas https://claude.ai/artifact/NeyNjkTcDhq8v1HCwuQF3o). Same desk and
+employee apps; code in its own folder (`src/fleet/`), product name later.
+
+Decisions (the review page's suggestions, accepted by Cyprien): pass type and zones declared and
+checked against the PT subsidy proof, the part outside the pass priced from the last stop inside
+it; refund basis is company config (half-fare, 2nd class; 1st above 2 h each way); no approval
+inside the policy, desk approval outside it, claims within 5 % of the Paths reference approved on
+sending; pool cars hold spaces of a `fleet` pool; trips from home refund the shorter of home and
+site to the place (company option); the employee pays and claims (company SBB account later);
+private use later; e-bikes booked like cars; Mobility shown as a partner with a link, never booked.
+
+| What | Where |
+|---|---|
+| Domain: `FleetVehicle`, `FleetCategory`, `VehicleBlock`/`BlockFix`, `FleetBooking`, `DamageReport`, `Place`, `BusinessTrip`, `TripOption`, `PolicyVerdict`, `RefundReference`/`PricedLeg`, `ExpenseClaim`, `PtPass`, `DrivingLicence`, `TravelPolicy` | `../fleet/types.ts` (re-exported by `../types.ts`) |
+| `CompanyConfig.travel` (read with `travelPolicyOf(config)`, tool defaults `TRAVEL_DEFAULTS`), `Employee.ptPass`, `Employee.licence`, rule field `drivingLicence` (`licenceValid`, `../fleet/licence.ts`), pool purpose `fleet`, ledger kinds `travelRefund` and `fleetUsage`, notification kinds `fleet` and `travel` (+ `fleetBookingId`, `tripId`, `claimId`) | types, `config.ts` |
+| DTOs per screen; `FLEET_PENDING_GETS` (empty answers; `null` = 404 for one thing by id) | `fleet.ts` |
+| `HomeView.fleetToday` (F6), `HomeView.tripsToClaim` (F7) | `dto.ts` |
+| Desk areas `fleet` (A15, A16, A18) and `travel` (A17, A18); HR and finance read `travel`, finance reads `fleet` | `daily.ts` `ROLE_ACCESS`, `reception.ts` |
+| `data/demo/fleet.json` (`FleetFile`: vehicles, places; F1 adds blocks, bookings, damage, trips, claims, passes, licences), made by `data/demo/fleet.ts` from `synth.ts`; `data/demo/business-trips/<fromId>--<placeId>.json` (`BusinessTripFile`, F3 records them); `Fixtures.fleet`, `Fixtures.businessTrip()` | `../fixtures.ts`, `node/loadFixtures.ts`, parking-ui `mock.ts` |
+| API store collections `fleetVehicles`, `places`, `vehicleBlocks`, `fleetBookings`, `damageReports`, `businessTrips`, `expenseClaims` (seeded from `fleet.json`), Postgres migration `009_fleet` | `apps/parking-api` |
+
+Screens: employee E8 Trip for work (search, train detail, pool car), E9 My vehicle booking, E10
+Claims; desk A15 Fleet calendar, A16 Vehicle detail, A17 Trips and claims, A18 Fleet and travel
+report, A19 Travel policy. Every route below starts in `PENDING_ROUTES`, naming its task.
+
+| Task | Routes |
+|---|---|
+| F5 fleet desk (A15, A16) | `GET /api/fleet/calendar`, `GET /api/fleet/vehicles`, `POST /api/fleet/vehicles`, `GET /api/fleet/vehicles/:id`, `PUT /api/fleet/vehicles/:id`, `POST /api/fleet/vehicles/:id/damage`, `GET /api/fleet/blocks`, `POST /api/fleet/blocks/impact`, `POST /api/fleet/blocks`, `PUT /api/fleet/blocks/:id`, `DELETE /api/fleet/blocks/:id`, `POST /api/fleet/bookings`, `GET /api/fleet/bookings/:id`, `PUT /api/fleet/bookings/:id`, `DELETE /api/fleet/bookings/:id`, `POST /api/fleet/damage/:id/decide` |
+| F6 trips and bookings (E8, E9) | `GET /api/places`, `POST /api/places`, `POST /api/me/places`, `POST /api/me/trips/search`, `GET /api/me/trips`, `GET /api/me/trips/:id`, `GET /api/me/trips/:id/fleet`, `POST /api/me/trips/:id/choose`, `DELETE /api/me/trips/:id`, `GET /api/me/fleet-bookings`, `GET /api/me/fleet-bookings/:id`, `POST /api/me/fleet-bookings/:id/checkout`, `POST /api/me/fleet-bookings/:id/return`, `POST /api/me/fleet-bookings/:id/damage`, `PUT /api/me/fleet-bookings/:id`, `DELETE /api/me/fleet-bookings/:id` |
+| F7 claims (E10, A17) | `GET /api/me/claims`, `POST /api/me/claims`, `PUT /api/me/pt-pass`, `GET /api/travel/inbox`, `GET /api/travel/claims`, `POST /api/travel/claims/:id/decide`, `POST /api/travel/claims/bulk`, `POST /api/travel/trips/:id/decide` |
+| F8 fleet report (A18) | `GET /api/reports/fleet`, `GET /api/exports/scope3-cat6.xlsx` |
+| F9 travel policy (A19) | `POST /api/travel/policy/preview` (the policy itself is saved with `PUT /api/company/config`) |
+
+Rules the tasks share (F2 writes them in `src/fleet/`, pure, used by the API and the mock):
+availability of a vehicle for a window (bookings, blocks, buffer after each booking per kind,
+handover each side), category assignment (any free vehicle of the category, same car park first),
+block clashes and proposed moves, the policy verdict of each option, the refund reference (class,
+half-fare, pass coverage, from-home rule) and the claim check (auto-approve within the tolerance,
+else `ClaimStop` reasons). Privacy (T14) holds: an employee never sees who else booked a vehicle;
+passengers are named only by the driver.

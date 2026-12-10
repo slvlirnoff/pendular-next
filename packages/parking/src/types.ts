@@ -10,8 +10,11 @@
  * setting in `CompanyConfig`, not a constant.
  */
 import type { LatLon, TimeWindow, Weekday } from '@pareto/engine/types';
+import type { DrivingLicence, PtPass, TravelPolicy, BusinessTripId, ClaimId, FleetBookingId } from './fleet/types.js';
 
 export type { LatLon, TimeWindow, Weekday };
+/** F0: fleet, business trips and claims (src/fleet/types.ts). */
+export * from './fleet/types.js';
 
 /** "YYYY-MM-DD", local date at the site. */
 export type IsoDate = string;
@@ -157,7 +160,7 @@ export type PoolCategory =
  * only, and what the spaces are goes in `features`. Absent = read from `category` by
  * `poolPurposeOf` (config.ts).
  */
-export type PoolPurpose = 'yearly' | 'occasional' | 'visitor' | 'reserve' | 'carpool';
+export type PoolPurpose = 'yearly' | 'occasional' | 'visitor' | 'reserve' | 'carpool' | 'fleet';
 
 /** What a space is (K0), independent of who it is for. One space can have several. */
 export type SpaceFeature = 'ev' | 'accessible' | 'motorbike' | 'wide' | 'covered';
@@ -278,6 +281,10 @@ export interface Employee {
    * (engine/employment.ts). `from` is optional so a leaver can be set without a known start.
    */
   employment?: { from?: IsoDate; to?: IsoDate };
+  /** F0: the PT pass a refund leaves out (declared, or from the PT subsidy proof). Absent = not known yet. */
+  ptPass?: PtPass;
+  /** F0: driving licence the desk has seen (pool vehicles' `bookableBy` reads it). */
+  licence?: DrivingLicence;
   /** D0 (P8): internal phone number, the one contact detail reception sees (from HR). */
   internalPhone?: string;
   /** D0 (P5): how the person wants desk news by e-mail. Absent = `CompanyConfig.notifications.defaultEmail`. */
@@ -431,7 +438,8 @@ export type CorporateField =
   | 'shiftWork'
   | 'companyCar';
 
-export type PersonalField = 'reducedMobility' | 'dependants' | 'carpoolConfirmed' | 'businessCarUse' | 'hasPlate';
+/** F0: `drivingLicence` = the desk has seen a valid driving licence (`Employee.licence`), for pool vehicles' `bookableBy`. */
+export type PersonalField = 'reducedMobility' | 'dependants' | 'carpoolConfirmed' | 'businessCarUse' | 'hasPlate' | 'drivingLicence';
 
 /** What the employee holds today, so a rule can say "holds a permit". */
 export type HoldingField = 'holdsPermit' | 'holdsPtSubsidy' | 'holdsBudget';
@@ -465,6 +473,7 @@ export const RULE_FIELDS: Record<RuleField, RuleFamily | 'holding'> = {
   carpoolConfirmed: 'personal',
   businessCarUse: 'personal',
   hasPlate: 'personal',
+  drivingLicence: 'personal',
   holdsPermit: 'holding',
   holdsPtSubsidy: 'holding',
   holdsBudget: 'holding',
@@ -1181,7 +1190,11 @@ export type LedgerKind =
   | 'ptSubsidy'
   | 'bikeSubsidy'
   | 'mobilityBudget'
-  | 'rentedSpaces';
+  | 'rentedSpaces'
+  /** F0: a trip's mobility cost refunded with the salary (claims, paid as a negative line). */
+  | 'travelRefund'
+  /** F0: pool vehicle use charged to a cost centre (internal; no employee line). */
+  | 'fleetUsage';
 
 /**
  * One amount for one month. `chf` is from the company's side: positive = revenue (fee charged
@@ -1397,6 +1410,8 @@ export interface CompanyConfig {
   payroll?: PayrollConfig;
   /** D0 (P5): e-mail defaults and the desk's answer time shown on "Ask the desk". */
   notifications?: { defaultEmail: EmailPreference; digestAt?: ClockTime; deskAnswerWorkingDays: number };
+  /** F0: travel policy and fleet setup. Read it with `travelPolicyOf(config)`, which fills the tool defaults. */
+  travel?: TravelPolicy;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1499,7 +1514,11 @@ export type NotificationKind =
   | 'campaign'
   | 'reminder'
   | 'closure'
-  | 'statement';
+  | 'statement'
+  /** F0: a pool vehicle booking changed (moved, cancelled by a block), a return is late. */
+  | 'fleet'
+  /** F0: a trip approved or refused, a claim decided. */
+  | 'travel';
 
 /**
  * D0 (P5): news for one employee: a card on Home (M10) and, per their preference, an e-mail with
@@ -1516,8 +1535,12 @@ export interface Notification {
   grantId?: GrantId;
   roundId?: RoundId;
   closureId?: ClosureId;
+  /** F0: the booking, trip or claim the news is about. */
+  fleetBookingId?: FleetBookingId;
+  tripId?: BusinessTripId;
+  claimId?: ClaimId;
   /** The one thing to do, when there is one. */
-  action?: { kind: 'open' | 'sendDocument' | 'answerOffer' | 'appeal' | 'request' | 'statement'; requestId?: RequestId; label: Localized };
+  action?: { kind: 'open' | 'sendDocument' | 'answerOffer' | 'appeal' | 'request' | 'statement' | 'fleetBooking' | 'trip' | 'claim'; requestId?: RequestId; label: Localized };
   /** Set when an e-mail was written to the outbox (the demo sends nothing). */
   emailedAt?: IsoDateTime;
   readAt?: IsoDateTime;

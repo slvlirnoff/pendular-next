@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { travelPolicyOf, TRAVEL_DEFAULTS } from '../src/config.js';
+import { licenceValid } from '../src/fleet/licence.js';
+import { loadFixtures } from '../src/node/loadFixtures.js';
+import { PENDING_ROUTES, ROUTES } from '../src/contract/index.js';
+
+const fx = loadFixtures();
+
+describe('fleet contract (F0)', () => {
+  it('fills the travel policy with the tool defaults', () => {
+    expect(travelPolicyOf(undefined)).toBe(TRAVEL_DEFAULTS);
+    const p = travelPolicyOf({ travel: { ...TRAVEL_DEFAULTS, ownCar: { kmAllowanceChf: 0.6, allowed: 'always' }, categories: [] } });
+    expect(p.ownCar.kmAllowanceChf).toBe(0.6);
+    expect(p.categories.length).toBeGreaterThan(0);
+    expect(p.fleet.bufferMin.ev).toBe(30);
+  });
+
+  it('reads a licence as seen and not expired', () => {
+    expect(licenceValid({})).toBe(false);
+    const licence = { categories: ['B'], seenAt: '2026-01-05T10:00:00+01:00', seenBy: 'desk-mobility', expiresOn: '2026-12-31' };
+    expect(licenceValid({ licence }, '2026-12-09')).toBe(true);
+    expect(licenceValid({ licence }, '2027-01-04')).toBe(false);
+  });
+
+  it('demo fleet: every vehicle has a known category, site and car park; places are unique', () => {
+    const f = fx.fleet!;
+    expect(f).toBeTruthy();
+    const cats = new Set(TRAVEL_DEFAULTS.categories.map((c) => c.id));
+    const sites = new Set(fx.company.sites.map((s) => s.id));
+    const cps = new Map(fx.company.carParks.map((c) => [c.id, c.siteId]));
+    for (const v of f.vehicles) {
+      expect(cats.has(v.categoryId), v.id).toBe(true);
+      expect(sites.has(v.siteId), v.id).toBe(true);
+      expect(cps.get(v.carParkId), v.id).toBe(v.siteId);
+    }
+    expect(f.vehicles.filter((v) => v.kind === 'van')).toHaveLength(2);
+    expect(f.vehicles.filter((v) => v.kind === 'ebike' || v.kind === 'cargoBike')).toHaveLength(6);
+    expect(new Set(f.places.map((p) => p.id)).size).toBe(f.places.length);
+  });
+
+  it('every fleet route is pending until its task lands', () => {
+    const fleet = ROUTES.filter((r) => /\/api\/(fleet|travel|places|me\/(trips|fleet-bookings|claims|pt-pass|places))|reports\/fleet|scope3-cat6/.test(r.path));
+    expect(fleet.length).toBe(43);
+    for (const r of fleet) expect(PENDING_ROUTES[r.key], r.key).toMatch(/^F\d/);
+  });
+});

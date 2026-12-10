@@ -312,6 +312,23 @@ export function buildSeed(fx: Fixtures): Snapshot {
   // P5: persona news and the e-mails they made (synth.ts).
   coll.notifications = s.notifications ?? [];
   coll.outbox = s.outbox ?? [];
+  // F0: the fleet file (vehicles, places, history); passes and licences go on the employees.
+  const fl = fx.fleet;
+  coll.fleetVehicles = fl?.vehicles ?? [];
+  coll.places = fl?.places ?? [];
+  coll.vehicleBlocks = fl?.blocks ?? [];
+  coll.fleetBookings = fl?.bookings ?? [];
+  coll.damageReports = fl?.damage ?? [];
+  coll.businessTrips = fl?.trips ?? [];
+  coll.expenseClaims = fl?.claims ?? [];
+  if (fl?.passes || fl?.licences) {
+    for (const e of employees) {
+      const pass = fl.passes?.[e.id];
+      const licence = fl.licences?.[e.id];
+      if (pass) e.ptPass = pass;
+      if (licence) e.licence = licence;
+    }
+  }
   // T11: seeded proofs open a sample PDF (made on the fly by GET /api/files/:id).
   for (const r of requests) {
     r.proofs = r.proofs.map((p) => withSampleFile(p, sampleFileUrl));

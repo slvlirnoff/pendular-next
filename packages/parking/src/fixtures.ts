@@ -6,8 +6,17 @@
  * later are optional. Every file says where it comes from in `source`.
  */
 import type { CompareResult } from '@pareto/engine/types';
-import type { TripsAnswer } from '@pareto/paths/types';
+import type { TripFare, TripsAnswer } from '@pareto/paths/types';
 import type {
+  BusinessTrip,
+  DamageReport,
+  DrivingLicence,
+  ExpenseClaim,
+  FleetBooking,
+  FleetVehicle,
+  Place,
+  PtPass,
+  VehicleBlock,
   Contact,
   AddressChangeRequest,
   CarpoolCrew,
@@ -271,6 +280,43 @@ export interface SeedFile extends FixtureHeader {
   outbox?: OutboxEmail[];
 }
 
+/**
+ * F0: data/demo/fleet.json: pool vehicles, places, and the fleet and trip history (F1 writes it with
+ * data/demo/fleet.ts). The API seeds the fleet collections from it; mock mode reads the same file.
+ * Absent file = no fleet (a company without one).
+ */
+export interface FleetFile extends FixtureHeader {
+  vehicles: FleetVehicle[];
+  /** Company places (customers, suppliers) and a few saved by personas. */
+  places: Place[];
+  blocks: VehicleBlock[];
+  bookings: FleetBooking[];
+  damage: DamageReport[];
+  trips: BusinessTrip[];
+  claims: ExpenseClaim[];
+  /** Employee extras the seed puts on `Employee.ptPass` and `Employee.licence`. */
+  passes?: Record<EmployeeId, PtPass>;
+  licences?: Record<EmployeeId, DrivingLicence>;
+}
+
+/**
+ * F0: data/demo/business-trips/<fromId>--<placeId>.json: a Paths answer for a trip for work, out
+ * and back, with direct car and bike, and NOVA fares per connection (F3 records them on Cyprien's
+ * WSL). `fromId` is a site id or `home-<employeeId>`. Times are UTC like every Paths answer.
+ */
+export interface BusinessTripFile extends FixtureHeader {
+  fromId: string;
+  placeId: string;
+  date: IsoDate;
+  query: { from: LatLon; to: LatLon; time: string; arriveBy: boolean; returnAt?: string };
+  /** Outbound: PT connections in `trips`, car and bike in `direct`. */
+  out: TripsAnswer;
+  /** Back (leave the place at `returnAt`). */
+  back?: TripsAnswer;
+  /** Per Paths trip id: half-fare and full fare by class (NOVA), and the price per ride when known (pass coverage). */
+  fares: Record<string, { halfFare?: TripFare; full?: TripFare; legs?: { from: string; to: string; line?: string; zones?: string[]; second: number; first?: number; halfFare: boolean }[] }>;
+}
+
 /** Every fixture, loaded. Trips and comparisons are keyed by persona (and date). */
 export interface Fixtures {
   company: CompanyFile;
@@ -281,6 +327,10 @@ export interface Fixtures {
   hectares(siteId: SiteId): Promise<HectaresFile | null>;
   trip(persona: PersonaId, date: IsoDate): Promise<TripFile | null>;
   pareto(persona: PersonaId): Promise<ParetoFile | null>;
+  /** F0: the fleet file; null when the demo has no fleet. Optional so older loaders compile. */
+  fleet?: FleetFile | null;
+  /** F0: a recorded business trip answer (data/demo/business-trips/<fromId>--<placeId>.json). */
+  businessTrip?(fromId: string, placeId: string): Promise<BusinessTripFile | null>;
 }
 
 /** The demo dates trips are recorded for: the demo's today and the next working day. */

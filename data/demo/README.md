@@ -11,6 +11,8 @@ optional `notes`. Fields added later are optional.
 | `company.json` | `CompanyFile` | Demo SA: company and settings, 2 sites, car parks, pools, the 9 offers, exclusivity group, tier policy, desk users, demo "today" |
 | `employees.json` | `EmployeesFile` | 1,200 staff, geocoded, plus `personas` (persona id to employee id) |
 | `employment.json` | `EmploymentFile` | HR first and last working days (T13): three leavers and three joiners, merged into `Employee.employment` by the loaders (`withEmployment`) |
+| `fleet.json` | `FleetFile` | F0: 16 pool vehicles (8 cars, 2 vans, 6 bikes) over the two sites and 13 places (customers, suppliers, events, the other site); made by `fleet.ts`. F1 adds blocks, bookings, damage, trips, claims, passes and licences |
+| `business-trips/<fromId>--<placeId>.json` | `BusinessTripFile` | F0 format, F3 records: Paths answers out and back for a trip for work, with car and bike and NOVA fares per connection |
 | `profiles.json` | `ProfilesFile` | What employees declare (K5): vehicles and carpool profiles, merged into `Employee.vehicles` / `Employee.carpool` by the loaders (`withProfiles`) |
 | `commutes.json` | `CommutesFile` | One `CommuteRecord` per employee and site |
 | `hectares-<siteId>.json` | `HectaresFile` | Prism layers for one site, columnar |

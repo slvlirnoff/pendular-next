@@ -225,6 +225,11 @@ describe('contract', () => {
         expect((res.body as { message: string }).message).toContain(PENDING_ROUTES[r.key]!);
         continue;
       }
+      // F0: a pending GET of one thing by id (a trip, a booking, a vehicle) answers 404 naming its task until it lands.
+      if (PENDING_ROUTES[r.key] && res.status === 404) {
+        expect((res.body as { message: string }).message, r.key).toContain(PENDING_ROUTES[r.key]!);
+        continue;
+      }
       expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
     }
   });

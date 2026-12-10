@@ -3,6 +3,7 @@
  * exclusivity"). A rule reads one field of a subject: computed access (the commute record),
  * corporate (HR fields) or personal (declared, and counted only once the desk checked it).
  */
+import { licenceValid } from '../fleet/licence.js';
 import type { CommuteRecord } from '../fixtures.js';
 import type {
   CompanyConfig,
@@ -195,6 +196,8 @@ function rawValue(field: RuleField, s: RuleSubject): FieldValue {
       return !!declared(s).businessCarUse;
     case 'hasPlate':
       return (declared(s).plates?.length ?? 0) > 0 || !!s.request?.plate;
+    case 'drivingLicence':
+      return licenceValid(s.employee);
     case 'holdsPermit':
     case 'holdsPtSubsidy':
     case 'holdsBudget':
@@ -431,6 +434,7 @@ const FIELD: Record<RuleField, { name: Full; unit: Unit; digits?: number }> = {
   carpoolConfirmed: { name: L('covoiturage confirmé', 'confirmed carpool', 'bestätigte Fahrgemeinschaft', 'car pooling confermato'), unit: '' },
   businessCarUse: { name: L('voiture utilisée pour le travail', 'car used for work', 'Auto für Geschäftsfahrten', 'auto usata per lavoro'), unit: '' },
   hasPlate: { name: L('plaque déclarée', 'plate declared', 'Kontrollschild angegeben', 'targa dichiarata'), unit: '' },
+  drivingLicence: { name: L('permis de conduire vu', 'driving licence seen', 'Führerausweis gesehen', 'licenza di condurre vista'), unit: '' },
   holdsPermit: { name: L('abonnement de parking', 'parking permit', 'Parkbewilligung', 'abbonamento di parcheggio'), unit: '' },
   holdsPtSubsidy: { name: L('subvention TP', 'PT subsidy', 'ÖV-Beitrag', 'sussidio TP'), unit: '' },
   holdsBudget: { name: L('budget mobilité', 'mobility budget', 'Mobilitätsbudget', 'budget mobilità'), unit: '' },

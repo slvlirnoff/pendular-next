@@ -7,6 +7,7 @@
  * `provisional` where the contract has the flag. W3 replaces this with the real Hono app
  * running in the browser on the memory store.
  */
+import { licenceValid } from '../fleet/licence.js';
 import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
 import { MAX_PROOF_BYTES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, toBase64, withSampleFile } from '../proofs.js';
 import type {
@@ -387,6 +388,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       case 'carpoolConfirmed': return !!e.declared.carpoolPartnerIds?.length;
       case 'businessCarUse': return !!e.declared.businessCarUse;
       case 'hasPlate': return !!e.declared.plates?.length;
+      case 'drivingLicence': return licenceValid(e);
       case 'holdsPermit': return holdsPermit(e.id);
       case 'holdsPtSubsidy': return activeGrants(e.id).some((g) => g.offerId === idOf('ptSubsidy'));
       case 'holdsBudget': return activeGrants(e.id).some((g) => g.kind === 'budget');
@@ -2814,7 +2816,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           ctx.employee = empById.get(ctx.grant.employeeId);
         }
         if (ctx.employee) ctx.siteName = company.sites.find((x) => x.id === ctx.employee!.siteId)?.name;
-        return PENDING_GETS[k]!(ctx);
+        const out = PENDING_GETS[k]!(ctx);
+        // F0: a pending GET of one thing by id has nothing to show yet.
+        if (out === null) throw new HttpError(404, 'notFound', `${key} comes with ${task}`);
+        return out;
       };
       continue;
     }

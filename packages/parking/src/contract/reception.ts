@@ -33,6 +33,12 @@ const SCREEN_AREAS: Partial<Record<Screen, DeskArea[]>> = {
   A12: ['onboarding'],
   A13: ['people'],
   A14: ['reception'],
+  // F0: fleet and business trips.
+  A15: ['fleet'],
+  A16: ['fleet'],
+  A17: ['travel'],
+  A18: ['fleet', 'travel'],
+  A19: ['config'],
 };
 
 /** Read by every desk screen for names and settings (no personal data): any desk role. */
@@ -50,10 +56,13 @@ const AREA_OVERRIDES: Partial<Record<RouteKey, DeskArea[]>> = {
   'GET /api/payroll/year/:year': ['payroll'],
   'PUT /api/desk-users': ['users'],
   'PUT /api/company/config': ['config', 'setup', 'onboarding'],
+  // F0: company places are set up with the travel policy; the list is read by fleet and trip screens.
+  'POST /api/places': ['config', 'fleet'],
+  'GET /api/places': ['fleet', 'travel', 'config'],
 };
 
 /** POSTs that save nothing (a what-if, a count, a preview): checked as reads. */
-const READ_POSTS: ReadonlySet<RouteKey> = new Set<RouteKey>(['POST /api/finance/whatif', 'POST /api/eligibility/count', 'POST /api/closures/impact']);
+const READ_POSTS: ReadonlySet<RouteKey> = new Set<RouteKey>(['POST /api/finance/whatif', 'POST /api/eligibility/count', 'POST /api/closures/impact', 'POST /api/fleet/blocks/impact', 'POST /api/travel/policy/preview']);
 
 const SCREENS_OF = new Map(ROUTES.map((r) => [r.key, r.screens]));
 

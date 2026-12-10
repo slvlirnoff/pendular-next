@@ -10,6 +10,44 @@ import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { HectaresFile } from '../fixtures.js';
 import type {
+  BlockBody,
+  BlockImpact,
+  CheckOutBody,
+  ChooseTripBody,
+  ChooseTripResult,
+  ClaimBody,
+  ClaimBulkBody,
+  ClaimDecideBody,
+  ClaimList,
+  ClaimResult,
+  DamageBody,
+  DamageDecideBody,
+  DeskFleetBookingBody,
+  DeskFleetBookingChange,
+  FleetBookingChangeBody,
+  FleetBookingView,
+  FleetCalendar,
+  FleetChoice,
+  FleetReport,
+  FleetVehicleBody,
+  FleetVehicleRow,
+  MyClaims,
+  MyFleetBookings,
+  MyTrips,
+  PlaceBody,
+  PlaceHit,
+  PolicyPreview,
+  PolicyPreviewBody,
+  PtPassBody,
+  ReturnBody,
+  TravelInbox,
+  TripDecideBody,
+  TripSearchBody,
+  TripView,
+  VehicleDetail,
+} from './fleet.js';
+import type { BusinessTrip, DamageReport, ExpenseClaim, FleetBooking, FleetVehicle, Place, PtPass, VehicleBlock } from '../types.js';
+import type {
   AddressChangeRequest,
   Booking,
   CarPark,
@@ -376,13 +414,70 @@ export interface Api {
   'POST /api/desk/people/:id/thread/read': R<P<'id'>, never, never, DeskThread>;
   /** P9: the desk changes the person's address for them (a call, a letter): made and approved at once, T8's effects. */
   'POST /api/desk/people/:id/address': R<P<'id'>, never, DeskAddressBody, AddressChangeRequest>;
+
+  // F0: fleet and business trips (contract/fleet.ts). Places: company places, mine, addresses.
+  'GET /api/places': R<never, { q?: string; near?: string } & Q, never, PlaceHit[]>;
+  'POST /api/places': R<never, never, PlaceBody, Place>;
+  'POST /api/me/places': R<never, never, PlaceBody, Place>;
+
+  // F0 / F6: trip for work (E8) and my vehicle booking (E9)
+  'POST /api/me/trips/search': R<never, never, TripSearchBody, TripView>;
+  'GET /api/me/trips': R<never, never, never, MyTrips>;
+  'GET /api/me/trips/:id': R<P<'id'>, never, never, TripView>;
+  'GET /api/me/trips/:id/fleet': R<P<'id'>, { categoryId?: string } & Q, never, FleetChoice>;
+  'POST /api/me/trips/:id/choose': R<P<'id'>, never, ChooseTripBody, ChooseTripResult>;
+  /** Cancels the trip and its pool vehicle booking. */
+  'DELETE /api/me/trips/:id': R<P<'id'>, never, never, BusinessTrip>;
+  'GET /api/me/fleet-bookings': R<never, never, never, MyFleetBookings>;
+  'GET /api/me/fleet-bookings/:id': R<P<'id'>, never, never, FleetBookingView>;
+  'POST /api/me/fleet-bookings/:id/checkout': R<P<'id'>, never, CheckOutBody, FleetBookingView>;
+  'POST /api/me/fleet-bookings/:id/return': R<P<'id'>, never, ReturnBody, FleetBookingView>;
+  'POST /api/me/fleet-bookings/:id/damage': R<P<'id'>, never, DamageBody, DamageReport>;
+  'PUT /api/me/fleet-bookings/:id': R<P<'id'>, never, FleetBookingChangeBody, FleetBookingView>;
+  'DELETE /api/me/fleet-bookings/:id': R<P<'id'>, never, never, FleetBookingView>;
+
+  // F0 / F7: claims (E10) and the desk's trips and claims (A17)
+  'GET /api/me/claims': R<never, never, never, MyClaims>;
+  'POST /api/me/claims': R<never, never, ClaimBody, ClaimResult>;
+  'PUT /api/me/pt-pass': R<never, never, PtPassBody, PtPass>;
+  'GET /api/travel/inbox': R<never, { month?: string } & Q, never, TravelInbox>;
+  'GET /api/travel/claims': R<never, { month?: string; status?: string; employeeId?: string } & Q, never, ClaimList>;
+  'POST /api/travel/claims/:id/decide': R<P<'id'>, never, ClaimDecideBody, ExpenseClaim>;
+  'POST /api/travel/claims/bulk': R<never, never, ClaimBulkBody, ExpenseClaim[]>;
+  'POST /api/travel/trips/:id/decide': R<P<'id'>, never, TripDecideBody, BusinessTrip>;
+
+  // F0 / F5: fleet calendar (A15) and vehicle detail (A16)
+  'GET /api/fleet/calendar': R<never, { siteId?: string; kind?: string; from?: IsoDate; to?: IsoDate } & Q, never, FleetCalendar>;
+  'GET /api/fleet/vehicles': R<never, { siteId?: string } & Q, never, FleetVehicleRow[]>;
+  'POST /api/fleet/vehicles': R<never, never, FleetVehicleBody, FleetVehicle>;
+  'GET /api/fleet/vehicles/:id': R<P<'id'>, never, never, VehicleDetail>;
+  'PUT /api/fleet/vehicles/:id': R<P<'id'>, never, FleetVehicleBody, FleetVehicle>;
+  'POST /api/fleet/vehicles/:id/damage': R<P<'id'>, never, DamageBody, DamageReport>;
+  'GET /api/fleet/blocks': R<never, { vehicleId?: string } & Q, never, VehicleBlock[]>;
+  /** `id`: the block being changed, left out of the ones already applied. */
+  'POST /api/fleet/blocks/impact': R<never, { id?: string } & Q, BlockBody, BlockImpact>;
+  'POST /api/fleet/blocks': R<never, never, BlockBody, VehicleBlock>;
+  'PUT /api/fleet/blocks/:id': R<P<'id'>, never, BlockBody, VehicleBlock>;
+  /** Back in service now (an applied block ends), or a draft cancelled. */
+  'DELETE /api/fleet/blocks/:id': R<P<'id'>, never, never, VehicleBlock>;
+  'POST /api/fleet/bookings': R<never, never, DeskFleetBookingBody, FleetBooking>;
+  'GET /api/fleet/bookings/:id': R<P<'id'>, never, never, FleetBookingView>;
+  'PUT /api/fleet/bookings/:id': R<P<'id'>, never, DeskFleetBookingChange, FleetBooking>;
+  'DELETE /api/fleet/bookings/:id': R<P<'id'>, never, never, FleetBooking>;
+  'POST /api/fleet/damage/:id/decide': R<P<'id'>, never, DamageDecideBody, DamageReport>;
+
+  // F0 / F8: fleet and travel report (A18); F9: travel policy (A19, edits through PUT /api/company/config)
+  'GET /api/reports/fleet': R<never, { from?: IsoDate; to?: IsoDate; siteId?: string } & Q, never, FleetReport>;
+  'GET /api/exports/scope3-cat6.xlsx': R<never, { year?: string } & Q, never, Uint8Array>;
+  'POST /api/travel/policy/preview': R<never, never, PolicyPreviewBody, PolicyPreview>;
 }
 
 export type RouteKey = keyof Api;
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 /** D0: A13 person page (M2), A14 reception (M9), E7 "Ask the desk" and life events (M10). */
-export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'A13' | 'A14' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'shell';
+/** F0: A15 fleet calendar, A16 vehicle detail, A17 trips and claims, A18 fleet and travel report, A19 travel policy; E8 trip for work, E9 my vehicle booking, E10 claims. */
+export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'A13' | 'A14' | 'A15' | 'A16' | 'A17' | 'A18' | 'A19' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'E8' | 'E9' | 'E10' | 'shell';
 
 export interface RouteInfo {
   key: RouteKey;
@@ -553,6 +648,50 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/desk/people/:id/thread', ['A13'], 'Answer in the person thread'),
   route('POST /api/desk/people/:id/thread/read', ['A13'], 'Mark the person thread read'),
   route('POST /api/desk/people/:id/address', ['A13'], 'Change the person address for them (approved at once; the commute is computed again)'),
+  // F0: fleet and business trips
+  route('GET /api/places', ['E8', 'A15', 'A19'], 'Company places, my own places, then addresses'),
+  route('POST /api/places', ['A19'], 'Add a company place (customer, supplier, site)'),
+  route('POST /api/me/places', ['E8'], 'Save a place of my own'),
+  route('POST /api/me/trips/search', ['E8'], 'Search a trip for work: options under the travel policy, PT connections'),
+  route('GET /api/me/trips', ['E8'], 'My trips, upcoming and past'),
+  route('GET /api/me/trips/:id', ['E8'], 'One trip with its options'),
+  route('GET /api/me/trips/:id/fleet', ['E8'], 'Pool vehicles free for the trip, reason and approval needed'),
+  route('POST /api/me/trips/:id/choose', ['E8'], 'Take an option: PT, a pool vehicle (booked), own car, video'),
+  route('DELETE /api/me/trips/:id', ['E8'], 'Cancel a trip and its pool vehicle booking'),
+  route('GET /api/me/fleet-bookings', ['E9', 'E1'], 'My pool vehicle bookings'),
+  route('GET /api/me/fleet-bookings/:id', ['E9'], 'One booking: pick-up, key code, last return'),
+  route('POST /api/me/fleet-bookings/:id/checkout', ['E9'], 'Check out: odometer and battery'),
+  route('POST /api/me/fleet-bookings/:id/return', ['E9'], 'Return: odometer, battery, key back'),
+  route('POST /api/me/fleet-bookings/:id/damage', ['E9'], 'Report damage with photos'),
+  route('PUT /api/me/fleet-bookings/:id', ['E9'], 'Extend or shorten a booking'),
+  route('DELETE /api/me/fleet-bookings/:id', ['E9'], 'Cancel a booking'),
+  route('GET /api/me/claims', ['E10'], 'Trips to claim, my claims, my pass'),
+  route('POST /api/me/claims', ['E10'], 'Send a claim: approved at once within the tolerance'),
+  route('PUT /api/me/pt-pass', ['E10'], 'Declare my PT pass'),
+  route('GET /api/travel/inbox', ['A17'], 'Claims off the reference, trips outside policy, damage reports'),
+  route('GET /api/travel/claims', ['A17'], 'Every claim of a month'),
+  route('POST /api/travel/claims/:id/decide', ['A17'], 'Refund the reference, as claimed, an amount, or refuse'),
+  route('POST /api/travel/claims/bulk', ['A17'], 'Approve several claims'),
+  route('POST /api/travel/trips/:id/decide', ['A17'], 'Approve or refuse a trip outside policy'),
+  route('GET /api/fleet/calendar', ['A15'], 'Vehicles by day: bookings and blocks as bars, tiles'),
+  route('GET /api/fleet/vehicles', ['A15', 'A16'], 'Pool vehicles with their state now'),
+  route('POST /api/fleet/vehicles', ['A16'], 'Add a pool vehicle'),
+  route('GET /api/fleet/vehicles/:id', ['A16'], 'One vehicle: bookings, blocks, trips, damage, due dates'),
+  route('PUT /api/fleet/vehicles/:id', ['A16'], 'Change a pool vehicle'),
+  route('POST /api/fleet/vehicles/:id/damage', ['A16'], 'The desk records damage'),
+  route('GET /api/fleet/blocks', ['A15', 'A16'], 'Off-service blocks'),
+  route('POST /api/fleet/blocks/impact', ['A16'], 'What taking a vehicle off does: clashing bookings, proposed moves'),
+  route('POST /api/fleet/blocks', ['A16'], 'Take a vehicle off service; apply moves and tell the people'),
+  route('PUT /api/fleet/blocks/:id', ['A16'], 'Change a block'),
+  route('DELETE /api/fleet/blocks/:id', ['A16'], 'Back in service, or cancel a draft block'),
+  route('POST /api/fleet/bookings', ['A15'], 'Book a pool vehicle for someone'),
+  route('GET /api/fleet/bookings/:id', ['A15'], 'One booking as the desk sees it'),
+  route('PUT /api/fleet/bookings/:id', ['A15'], 'Move a booking to another vehicle or time'),
+  route('DELETE /api/fleet/bookings/:id', ['A15'], 'Cancel a booking and tell the person'),
+  route('POST /api/fleet/damage/:id/decide', ['A16', 'A17'], 'Damage noted, repaired, or block the vehicle'),
+  route('GET /api/reports/fleet', ['A18'], 'Fleet use, business travel CO2 and cost, destinations'),
+  route('GET /api/exports/scope3-cat6.xlsx', ['A18'], 'Scope 3 category 6 (business travel) workbook'),
+  route('POST /api/travel/policy/preview', ['A19'], 'A trip under a policy being edited'),
 ];
 
 /**
@@ -562,6 +701,50 @@ export const ROUTES: RouteInfo[] = [
  */
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
+  // F0: fleet and business trips. GETs answer FLEET_PENDING_GETS (contract/fleet.ts), writes 501.
+  'GET /api/fleet/calendar': 'F5 fleet desk',
+  'GET /api/fleet/vehicles': 'F5 fleet desk',
+  'POST /api/fleet/vehicles': 'F5 fleet desk',
+  'GET /api/fleet/vehicles/:id': 'F5 fleet desk',
+  'PUT /api/fleet/vehicles/:id': 'F5 fleet desk',
+  'POST /api/fleet/vehicles/:id/damage': 'F5 fleet desk',
+  'GET /api/fleet/blocks': 'F5 fleet desk',
+  'POST /api/fleet/blocks/impact': 'F5 fleet desk',
+  'POST /api/fleet/blocks': 'F5 fleet desk',
+  'PUT /api/fleet/blocks/:id': 'F5 fleet desk',
+  'DELETE /api/fleet/blocks/:id': 'F5 fleet desk',
+  'POST /api/fleet/bookings': 'F5 fleet desk',
+  'GET /api/fleet/bookings/:id': 'F5 fleet desk',
+  'PUT /api/fleet/bookings/:id': 'F5 fleet desk',
+  'DELETE /api/fleet/bookings/:id': 'F5 fleet desk',
+  'POST /api/fleet/damage/:id/decide': 'F5 fleet desk',
+  'GET /api/places': 'F6 trips and bookings',
+  'POST /api/places': 'F6 trips and bookings',
+  'POST /api/me/places': 'F6 trips and bookings',
+  'POST /api/me/trips/search': 'F6 trips and bookings',
+  'GET /api/me/trips': 'F6 trips and bookings',
+  'GET /api/me/trips/:id': 'F6 trips and bookings',
+  'GET /api/me/trips/:id/fleet': 'F6 trips and bookings',
+  'POST /api/me/trips/:id/choose': 'F6 trips and bookings',
+  'DELETE /api/me/trips/:id': 'F6 trips and bookings',
+  'GET /api/me/fleet-bookings': 'F6 trips and bookings',
+  'GET /api/me/fleet-bookings/:id': 'F6 trips and bookings',
+  'POST /api/me/fleet-bookings/:id/checkout': 'F6 trips and bookings',
+  'POST /api/me/fleet-bookings/:id/return': 'F6 trips and bookings',
+  'POST /api/me/fleet-bookings/:id/damage': 'F6 trips and bookings',
+  'PUT /api/me/fleet-bookings/:id': 'F6 trips and bookings',
+  'DELETE /api/me/fleet-bookings/:id': 'F6 trips and bookings',
+  'GET /api/me/claims': 'F7 claims',
+  'POST /api/me/claims': 'F7 claims',
+  'PUT /api/me/pt-pass': 'F7 claims',
+  'GET /api/travel/inbox': 'F7 claims',
+  'GET /api/travel/claims': 'F7 claims',
+  'POST /api/travel/claims/:id/decide': 'F7 claims',
+  'POST /api/travel/claims/bulk': 'F7 claims',
+  'POST /api/travel/trips/:id/decide': 'F7 claims',
+  'GET /api/reports/fleet': 'F8 fleet report',
+  'GET /api/exports/scope3-cat6.xlsx': 'F8 fleet report',
+  'POST /api/travel/policy/preview': 'F9 travel policy',
 };
 
 /** Fills `:name` parts of a path. */

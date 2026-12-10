@@ -9,6 +9,13 @@ import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteRecord } from '@pareto/parking/fixtures';
 import type { UploadColumn } from '@pareto/parking/contract';
 import type {
+  BusinessTrip,
+  DamageReport,
+  ExpenseClaim,
+  FleetBooking,
+  FleetVehicle,
+  Place,
+  VehicleBlock,
   Closure,
   Contact,
   DeskThreadMessage,
@@ -134,6 +141,14 @@ export interface Collections {
   incidents: Incident;
   /** D0 (P9): general desk threads, one message per document. */
   deskThread: DeskThreadMessage;
+  /** F0: fleet and business trips (seeded from data/demo/fleet.json; F5-F7 write them). */
+  fleetVehicles: FleetVehicle;
+  places: Place;
+  vehicleBlocks: VehicleBlock;
+  fleetBookings: FleetBooking;
+  damageReports: DamageReport;
+  businessTrips: BusinessTrip;
+  expenseClaims: ExpenseClaim;
 }
 
 export type CollectionName = keyof Collections;
@@ -169,6 +184,13 @@ export const COLLECTIONS: CollectionName[] = [
   'payrollMonths',
   'incidents',
   'deskThread',
+  'fleetVehicles',
+  'places',
+  'vehicleBlocks',
+  'fleetBookings',
+  'damageReports',
+  'businessTrips',
+  'expenseClaims',
 ];
 
 /** The key of a document in its collection. */
