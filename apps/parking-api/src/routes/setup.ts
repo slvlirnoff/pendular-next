@@ -8,6 +8,7 @@ import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
 import { applyDueMoves } from '../domain/address.js';
 import { remindAsks } from '../domain/correction.js';
+import { remindEnds } from './grants.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
 import { slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
@@ -97,6 +98,8 @@ function checkOffer(svc: Service, body: Partial<Offer> | undefined, id: string):
   if (siteProblem) badRequest(siteProblem[0]!.toUpperCase() + siteProblem.slice(1));
   const eligibility = body.eligibility ?? null;
   if (eligibility !== null && typeof eligibility !== 'object') badRequest('eligibility is a condition or null');
+  // B6 (Y3): a temporary offer's longest stay, in whole days.
+  if (body.maxStayDays !== undefined && body.maxStayDays !== null && (!Number.isInteger(body.maxStayDays) || body.maxStayDays < 1 || body.maxStayDays > 730)) badRequest('maxStayDays is a whole number of days, 1 to 730');
   const offer = {
     ...body,
     id,
@@ -145,6 +148,8 @@ export const setupRoutes: Handlers = {
     remindAsks(svc);
     // K2: a carpool grace period that ran out moves the driver to the standard price.
     carpool(svc).settle();
+    // B6 (Y3): temporary grants ending within five days remind their holder once.
+    remindEnds(svc);
     return { now: svc.now, ran };
   },
   'GET /api/me': ({ who }) => {

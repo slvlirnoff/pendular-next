@@ -5,9 +5,13 @@
  *
  *   #benefits/mine   #benefits/ask[/<offerId>]   #benefits/requests[/<requestId>]   #benefits/payments
  */
-import type { CompanySetup } from '@pareto/parking/contract';
-import type { Grant, Offer } from '@pareto/parking';
-import { formatChf, Show, spaceLabel, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
+import { useState } from 'react';
+import type { CompanySetup, MyGrant, ProofInput } from '@pareto/parking/contract';
+import type { Grant, Lang, Offer } from '@pareto/parking';
+import { extensionStart, isTemporaryOffer, latestUntil } from '@pareto/parking';
+import { DateField, formatChf, Show, spaceLabel, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
+import { ProofField } from '../lib/upload.js';
+import { useAct } from '../lib/ui.js';
 import { mineOf, priceNow, type MineRow } from '../lib/benefits.js';
 import { ScreenPathProvider, to, useScreenPath, type BenefitsView } from '../lib/nav.js';
 import { fmtDay } from '../lib/ui.js';
@@ -123,11 +127,13 @@ function MineCard({ r, offer, co, today }: { r: MineRow; offer?: Offer; co: Comp
         {[
           r.when === 'coming' ? t('m.ben.period', { from: fmtDay(g.from, lang, long), to: fmtDay(r.lastDay, lang, long) }) : t('m.ben.until', { date: fmtDay(r.lastDay, lang, long) }),
           p.chf !== undefined && p.chf > 0 ? price(p.chf) : null,
-          g.subsidyChf ? t('m.ben.subsidy', { chf: formatChf(g.subsidyChf, lang) }) : null,
+          g.subsidyChf && !(g as MyGrant).pay ? t('m.ben.subsidy', { chf: formatChf(g.subsidyChf, lang) }) : null,
         ]
           .filter(Boolean)
           .join(' · ')}
       </span>
+      <SubsidyLines g={g as MyGrant} today={today} />
+      {offer && isTemporaryOffer(offer) && !g.endedOn && (g.to >= today) ? <ExtendStay g={g} offer={offer} /> : null}
       {p.next ? <span className="me-req-reason">{t('m.ben.priceFrom', { date: fmtDay(p.next.from, lang, long), price: price(p.next.chf) })}</span> : null}
       <GrantTerms g={g} today={today} />
       <div className="me-row">
@@ -142,4 +148,84 @@ function MineCard({ r, offer, co, today }: { r: MineRow; offer?: Offer; co: Comp
       </div>
     </section>
   );
+}
+
+/** B6: a day in words with its year ("Mon 25 Jan 2027"). */
+const dayY = (d: string, lang: Lang) => fmtDay(d, lang, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/,/g, '');
+
+/**
+ * B6 (Y8, QW5): a yearly or monthly subsidy: the rate and the month's amount, what the days held
+ * pay when they are not a whole year (prorated by day), the first payslip, and days with nothing before it.
+ */
+function SubsidyLines({ g, today }: { g: MyGrant; today: string }) {
+  const { t, lang } = useI18n();
+  const p = g.pay;
+  if (!p && !g.gapBefore) return null;
+  const firstShown = p?.firstPay && g.from >= `${today.slice(0, 7)}-01`;
+  return (
+    <>
+      {p ? (
+        <span data-testid="subsidy-pay">
+          {p.per === 'year' ? t('m.b6.rateYear', { rate: chf2(p.rateChf, lang), chf: chf2(p.monthlyChf, lang) }) : t('m.b6.rateMonth', { chf: chf2(p.rateChf, lang) })}
+          {p.prorated ? ` · ${t('m.b6.held', { chf: chf2(p.heldChf, lang), from: dayY(p.from, lang), to: dayY(p.lastDay, lang) })}` : ''}
+        </span>
+      ) : null}
+      {firstShown ? <span className="pd-k">{t('m.b6.firstPay', { day: dayY(p!.firstPay!.payOn, lang) })}</span> : null}
+      {g.gapBefore ? <span className="pd-error">{t('m.b6.gap', { from: dayY(g.gapBefore.from, lang), to: dayY(g.gapBefore.to, lang) })}</span> : null}
+    </>
+  );
+}
+
+/** B6 (Y3): a temporary stay asks to be extended: a new Until (up to the longest stay) and a certificate covering it. */
+function ExtendStay({ g, offer }: { g: Grant; offer: Offer }) {
+  const { t, lang } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [until, setUntil] = useState('');
+  const [proof, setProof] = useState<ProofInput | undefined>();
+  const [sent, setSent] = useState(false);
+  const { busy, error, run } = useAct();
+  const from = extensionStart(g);
+  const max = latestUntil(offer, from);
+  const doc = offer.documents.includes('medicalCertificate') ? 'medicalCertificate' : (offer.documents[0] ?? 'other');
+  if (sent) return <p className="me-req-reason" role="status">{t('m.b6.extendSent', { day: dayY(until, lang) })}</p>;
+  if (!open)
+    return (
+      <div className="me-row">
+        <button type="button" className="pd-btn" onClick={() => setOpen(true)}>
+          {t('m.b6.extend')}
+        </button>
+      </div>
+    );
+  const ok = !!until && until >= from && until <= max && !!proof;
+  return (
+    <form
+      className="me-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ok) return;
+        void run((c) => c.call('POST /api/me/requests', { body: { offerId: offer.id, extendsGrantId: g.id, period: { from, to: until }, declared: {}, proofs: [proof!], ...(g.carParkId ? { carParkId: g.carParkId } : {}) } }), () => setSent(true));
+      }}
+    >
+      <label>
+        <span>{t('m.b6.until')}</span>
+        <DateField required value={until} min={from} max={max} onChange={(e) => setUntil(e.target.value)} />
+        <small className="pd-k">{t('m.b6.extendHelp', { from: dayY(from, lang), n: offer.maxStayDays ?? 0, day: dayY(max, lang) })}</small>
+      </label>
+      <ProofField kind={doc} label={t(`m.doc.${doc}`)} value={proof} onChange={setProof} />
+      {error ? <p className="pd-error">{error}</p> : null}
+      <div className="me-row">
+        <button type="submit" className="pd-btn pri" disabled={busy || !ok}>
+          {t('m.b6.extendSend')}
+        </button>
+        <button type="button" className="pd-btn" onClick={() => setOpen(false)}>
+          {t('m.b5.cancel')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** B6: an amount with its cents when it has some ("CHF 30.40"). */
+function chf2(x: number, lang: Parameters<typeof formatChf>[1]): string {
+  return formatChf(x, lang, Number.isInteger(x) ? {} : { decimals: 2 });
 }

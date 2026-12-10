@@ -19,7 +19,7 @@ export const DE: Dict = {
   'd.decision.refuse': 'abgelehnt', 'd.decision.askDocument': 'Beleg angefordert', 'd.decision.waitlist': 'auf der Warteliste',
   'd.reason.manualProcess': 'Prüfung durch das Büro', 'd.reason.proofToCheck': 'Beleg prüfen', 'd.reason.tieAtCutOff': 'Gleichstand an der Grenze', 'd.reason.addressFailed': 'Adresse', 'd.reason.addressChange': 'Umzug',
   'd.reason.appeal': 'Einsprache', 'd.reason.carpoolPartner': 'Partner', 'd.reason.quota': 'Kontingent', 'd.reason.spotCheck': 'Stichprobe',
-  'd.doc.disabilityCard': 'Behindertenparkkarte', 'd.doc.ptReceipt': 'Quittung ÖV-Abo', 'd.doc.bikeInvoice': 'Velorechnung', 'd.doc.shiftSchedule': 'Schichtplan', 'd.doc.other': 'Anderer Beleg',
+  'd.doc.disabilityCard': 'Behindertenparkkarte', 'd.doc.ptReceipt': 'Quittung ÖV-Abo', 'd.doc.bikeInvoice': 'Velorechnung', 'd.doc.shiftSchedule': 'Schichtplan', 'd.doc.medicalCertificate': 'Arztzeugnis', 'd.doc.other': 'Anderer Beleg',
   'd.status.draft': 'Entwurf', 'd.status.submitted': 'Eingereicht', 'd.status.needsCheck': 'Zu prüfen', 'd.status.waitlisted': 'Warteliste', 'd.status.granted': 'Bewilligt',
   'd.status.refused': 'Abgelehnt', 'd.status.cancelled': 'Zurückgezogen', 'd.status.expired': 'Abgelaufen',
 

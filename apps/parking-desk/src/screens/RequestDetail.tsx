@@ -25,7 +25,7 @@ import { Facts, factsProofs, ProofViewer } from '../components/ProofViewer.js';
 import { PtConnections } from '../components/PtConnections.js';
 import { DeskNote } from '../components/DeskNote.js';
 import { DeskMessages } from '../components/DeskMessages.js';
-import { arrivalsIn, fmtRatio, ptConnectionsOf, ptWindowOf } from '@pareto/parking';
+import { arrivalsIn, certificateCover, fmtRatio, isTemporaryOffer, ptConnectionsOf, ptWindowOf, stayDays } from '@pareto/parking';
 import { GrantTermsForm } from '../components/GrantTerms.js';
 import { GrantActions } from '../components/GrantActions.js';
 import { say } from '../lib/person.js';
@@ -824,6 +824,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
               {readOnly ? null : <span className="pd-k">{t('d.proof.savedWith')}</span>}
             </div>
           ) : null}
+          {isTemporaryOffer(d.offer) && r.period ? <StayCheck r={r} d={d} /> : null}
           {task.appealCapacity ? (
             <p className="dk-note" style={{ margin: 0 }}>
               {/* C2: what upholding gives follows the offer, with its figures (reserve spaces free, waitlist place). */}
@@ -1040,3 +1041,33 @@ function QuotaDayState({ q }: { q: NonNullable<NonNullable<Detail['task']>['quot
   );
 }
 
+
+/**
+ * B6 (Y3): a temporary stay: the dates asked against the offer's longest stay, and whether the
+ * certificate covers them (the desk types the dates it covers in the facts above).
+ */
+function StayCheck({ r, d }: { r: Detail['request']; d: Detail }) {
+  const { t, lang } = useI18n();
+  const p = r.period!;
+  const day = (x: string) => dayY(x, lang);
+  const cover = certificateCover(r.proofs, p);
+  const extended = r.extendsGrantId ? [...d.holdings, ...(d.coming ?? [])].find((g) => g.id === r.extendsGrantId) : undefined;
+  return (
+    <div className="dk-note" data-testid="stay-check" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <b>{t('d.b6.stay', { from: day(p.from), to: day(p.to), n: stayDays(p), max: d.offer.maxStayDays ?? 0 })}</b>
+      {extended ? <span>{t('d.b6.extends', { day: day(extended.endedOn ?? extended.to) })}</span> : null}
+      {cover.state === 'covers' ? <span>{t('d.b6.covers', { from: day(cover.covers!.from), to: day(cover.covers!.to) })}</span> : null}
+      {cover.state === 'partial' ? (
+        <span className="pd-error">
+          {t('d.b6.partial', { from: day(cover.covers!.from), to: day(cover.covers!.to), days: cover.uncovered!.map((u) => (u.from === u.to ? day(u.from) : t('d.b6.span', { from: day(u.from), to: day(u.to) }))).join(', ') })}
+        </span>
+      ) : null}
+      {cover.state === 'unknown' ? <span className="pd-k">{t('d.b6.unknown')}</span> : null}
+      {cover.state === 'none' ? <span className="pd-error">{t('d.b6.none')}</span> : null}
+    </div>
+  );
+}
+
+/** B6: "Mon 14 Dec 2026": a stay often crosses a year. */
+export const dayY = (d: string, lang: Parameters<typeof fmtDateLong>[1]): string =>
+  new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString(`${lang}-CH`, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/,/g, '');

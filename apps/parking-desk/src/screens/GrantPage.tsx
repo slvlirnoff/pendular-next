@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { AuditTrail } from '../components/AuditTrail.js';
 import { grantText, type GrantActionKind } from '@pareto/parking';
 import type { GrantPage } from '@pareto/parking/contract';
-import { href, Money, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, href, Money, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { ActionForm, shownActions } from '../components/GrantActions.js';
 import { useCompany } from '../lib/data.js';
 import { DeskNote } from '../components/DeskNote.js';
@@ -99,6 +99,18 @@ function GrantView({ d }: { d: GrantPage }) {
                   <dd style={{ margin: 0 }}>
                     <Money chf={g.subsidyChf} lang={lang} per={d.subsidyPer ? t(`d.gr.unit.${d.subsidyPer}`) : undefined} />
                   </dd>
+                  {/* B6 (Y8, QW5): what the days held pay (prorated by day), a month's amount, and the first payslip. */}
+                  {d.pay ? (
+                    <dd className="pd-k" style={{ margin: 0, gridColumn: 2 }} data-testid="grant-pay">
+                      {[
+                        d.pay.per === 'year' ? t('d.b6.monthly', { chf: formatChf(d.pay.monthlyChf, lang, Number.isInteger(d.pay.monthlyChf) ? {} : { decimals: 2 }) }) : null,
+                        d.pay.prorated ? t('d.b6.held', { chf: formatChf(d.pay.heldChf, lang, Number.isInteger(d.pay.heldChf) ? {} : { decimals: 2 }), from: fmtDate(d.pay.from, lang, 1), to: fmtDate(d.pay.lastDay, lang, 1) }) : null,
+                        d.pay.firstPay && g.from >= `${today.slice(0, 7)}-01` ? t('d.b6.firstPay', { day: fmtDate(d.pay.firstPay.payOn, lang, 1) }) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </dd>
+                  ) : null}
                 </>
               ) : null}
               {g.reviewOn ? (

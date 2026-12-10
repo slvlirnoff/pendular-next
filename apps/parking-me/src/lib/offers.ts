@@ -3,7 +3,7 @@
  * asks for, the price line, and what is still missing before sending.
  */
 import { offerWindow, type CreateRequestBody, type MyOffer, type ProofInput } from '@pareto/parking/contract';
-import { itemCapOf, oneOffPeriod } from '@pareto/parking';
+import { gapBefore, isTemporaryOffer, itemCapOf, latestUntil, oneOffPeriod, stayDays, yearlyAmountFor, type SubsidyPay } from '@pareto/parking';
 import { addDays } from '@pareto/parking/dates';
 import type { DocumentKind, Grant, Localized, Offer, ProofItem, Vehicle } from '@pareto/parking';
 
@@ -62,7 +62,15 @@ export interface RequestForm {
   ev: boolean;
   /** K3: the offer's car parks in order of preference (a permit with several car parks). */
   carParkPrefs: string[];
+  /** B6 (Y3): a temporary offer's last day (From is `start`). */
+  until: string;
 }
+
+/** B6 (Y3): a temporary offer (medical parking): the form asks From and Until, up to the longest stay. */
+export const asksStay = (o: Offer): boolean => isTemporaryOffer(o);
+
+/** B6 (Y3): the last Until allowed for a From. */
+export const stayMax = (o: Offer, from: string): string => latestUntil(o, from);
 
 /** K3: permits steer which space with wishes; a round or first come assigns from them. */
 export const asksWishes = (o: Offer): boolean => o.type === 'yearlyPermit' || o.type === 'monthlyPermit' || o.type === 'carpool';
@@ -102,6 +110,7 @@ export const emptyForm = (o: Offer, today: string): RequestForm => ({
   invoiceDate: today,
   ev: false,
   carParkPrefs: [...o.carParkIds],
+  until: '',
 });
 
 /** The plate a form starts with: the declared car (K3), or the motorbike for the motorbike ticket, so nobody types it twice. */
@@ -169,6 +178,10 @@ export function missing(m: MyOffer, f: RequestForm, giving: GiveUp[] = givesUpFr
   if (canPickStart(o) && m.earliestStart && !(f.start >= m.earliestStart)) out.push('m.form.miss.start');
   if (needsTick(m, giving) && !f.understood) out.push('m.form.miss.understood');
   if (o.type === 'bikeSubsidy' && !f.item) out.push('m.form.miss.item');
+  if (asksStay(o)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.start) || !/^\d{4}-\d{2}-\d{2}$/.test(f.until) || f.until < f.start) out.push('m.b6.miss.until');
+    else if (stayDays({ from: f.start, to: f.until }) > (o.maxStayDays ?? 0)) out.push('m.b6.miss.tooLong');
+  }
   if (o.type === 'bikeSubsidy' && !/^\d{4}-\d{2}-\d{2}$/.test(f.invoiceDate)) out.push('m.form.miss.invoiceDate');
   if (o.type === 'visitor' && !f.visitor.trim()) out.push('m.form.miss.visitor');
   if ((o.type === 'visitor' || o.type === 'motorbike') && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) out.push('m.form.miss.date');
@@ -184,7 +197,7 @@ export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRe
   // A bike subsidy runs from the invoice date (R2, A9-02), not today to today.
   const bike = o.type === 'bikeSubsidy';
   // B1 (Y13): a round offer asks for the period of its site's round (the window says it), else the usual one.
-  const period = bike ? oneOffPeriod(o, f.invoiceDate || undefined, today) : canPickStart(o) && f.start ? periodFrom(f.start) : (o.process === 'tieredRound' ? m.window?.period : undefined) ?? defaultPeriod(o, today);
+  const period = bike ? oneOffPeriod(o, f.invoiceDate || undefined, today) : asksStay(o) ? { from: f.start, to: f.until } : canPickStart(o) && f.start ? periodFrom(f.start) : (o.process === 'tieredRound' ? m.window?.period : undefined) ?? defaultPeriod(o, today);
   const proofs = bike ? f.proofs.map((p) => (p.kind === 'bikeInvoice' ? { ...p, ...(f.item ? { item: f.item as ProofItem } : {}), ...(f.invoiceDate ? { documentDate: f.invoiceDate } : {}) } : p)) : f.proofs;
   const declared: CreateRequestBody['declared'] = {};
   if (o.declaredFields.includes('dependants')) declared.dependants = f.dependants;
@@ -233,4 +246,20 @@ export function priceLine(o: Offer, carParkId?: string): { key: string; params: 
 export function sortOffers(xs: MyOffer[]): MyOffer[] {
   const rank = { held: 0, requested: 1, eligible: 2, notEligible: 3 } as const;
   return [...xs].filter((x) => x.offer.type !== 'visitor' || x.status !== 'notEligible').sort((a, b) => rank[a.status] - rank[b.status]);
+}
+
+/**
+ * B6 (Y8): what a PT subsidy pays from the start picked to its end, prorated by day (the same
+ * months and rounding as payroll), when the person's yearly amount is known.
+ */
+export function switchAmount(m: MyOffer, start: string, today: string): SubsidyPay | undefined {
+  if (!m.yearlyChf || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return undefined;
+  const p = periodFrom(start);
+  return yearlyAmountFor(m.yearlyChf, p.from, p.to, today);
+}
+
+/** B6 (Y8): days with no permit and no subsidy before a start picked (a permit ending before it). */
+export function switchGap(start: string, grants: Pick<Grant, 'id' | 'kind' | 'offerId' | 'from' | 'to' | 'endedOn'>[], offers: Pick<Offer, 'id' | 'type'>[], today: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return null;
+  return gapBefore(start, grants, (id) => offers.find((o) => o.id === id)?.type, today);
 }

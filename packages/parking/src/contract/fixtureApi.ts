@@ -104,6 +104,8 @@ import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js
 import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
 import { bookableSlots, slotListProblems, fullSlot, releaseRulesOf, slotFields, slotFor, slotIdOf, slotWithin, weightOf, type SlotRef } from '../engine/slots.js';
 import { featuredBookingMark } from '../engine/spaces.js';
+import { endReminderNews, endRemindersDue, extendedGrant, extensionProblem, extensionStart, isTemporaryOffer, stayProblem, stayProblemText } from '../engine/temporary.js';
+import { coversCommute, gapBefore, ptSubsidyAmount, subsidyPayOf } from '../engine/subsidyPay.js';
 import { calendarSlots, featuredLeftOnDay, heldDaysOf, leftOnDay, motorbikeLeftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
@@ -1146,6 +1148,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       promoteVersions();
       settleConditions();
       applyDueMoves();
+      // B6 (Y3): as the API, temporary grants ending within five days remind their holder once.
+      for (const g of endRemindersDue(state.grants, company.offers, today())) {
+        putGrant({ ...g, endReminderAt: now });
+        notifyOne(endReminderNews(g));
+      }
       return { now, ran: [] };
     },
     'POST /api/demo/reset': () => {
@@ -1297,6 +1304,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             if (pending) pending.status = 'granted';
             else state.bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: cp ?? carParkFor(empById.get(r.employeeId)?.siteId), date: d, ...slotFields(config(), slotIdOf(r)), status: 'granted', requestId: r.id, createdAt: now, poolId: `${cp}-occasional` });
           }
+          return;
+        }
+        // B6 (Y3): an extension keeps the same grant (and space), running to the new Until.
+        const extended = r.extendsGrantId && r.period ? state.grants.find((g) => g.id === r.extendsGrantId) : undefined;
+        if (extended) {
+          putGrant(extendedGrant(extended, r, now, by));
           return;
         }
         const p = period(r);
@@ -1914,6 +1927,25 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         bookingsCancelled: fx.bookings.length,
         freed: fx.freed.map((f) => ({ carParkId: f.carParkId, ...(f.from ? { from: f.from } : {}), ...(f.date ? { date: f.date } : {}) })),
         promoted: [],
+        // U2 + B6 (Y8): as the API, each grant and request named, with what a subsidy still pays.
+        named: [
+          ...fx.grants
+            .filter((g) => g.employeeId === e.id)
+            .map((g) => {
+              const neverRuns = g.endedOn! < g.from;
+              const pay = neverRuns ? undefined : subsidyPayOf(g, offerOf(g), today());
+              return { kind: 'grant' as const, id: g.id, offerName: offerOf(g).name, from: g.from, to: g.to, change: neverRuns ? ('neverRuns' as const) : ('ends' as const), ...(neverRuns ? {} : { on: g.endedOn! }), ...(pay ? { pay: { rateChf: pay.rateChf, per: pay.per, heldChf: pay.heldChf } } : {}) };
+            }),
+          ...[...fx.closed.map((id) => [id, 'closed'] as const), ...fx.shortened.map((id) => [id, 'shortened'] as const)].flatMap(([id, change]) => {
+            const r = state.requests.find((x) => x.id === id);
+            if (!r) return [];
+            return [{ kind: 'request' as const, id, offerName: offerOf(r).name, ...(r.period ? { from: r.period.from, to: r.period.to } : r.dates?.length ? { from: r.dates[0]!, to: r.dates.at(-1)! } : {}), change, ...(change === 'shortened' ? { on: lastDay } : {}) }];
+          }),
+        ],
+        ...(() => {
+          const wc = workCalendar(config(), e.siteId);
+          return wc.isWorkingDay(lastDay) ? {} : { notWorkingDay: { why: wc.isHoliday(lastDay) ? ('holiday' as const) : ('weekend' as const), workingDayBefore: wc.previous(lastDay) } };
+        })(),
       };
     },
     'GET /api/geocode/queue': () => {
@@ -2387,7 +2419,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const window = offerWindow(o, today(), siteRound(o, e.siteId));
         // Y7: the same condition lines as the API (the engine's words and rule subject).
         const checks = ruleChecksFor(o.eligibility, subjectFor({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: activeGrants(e.id), offers: company.offers, config: config(), requests: state.requests.filter((r) => r.employeeId === e.id) }));
-        return { offer: o, status, checks, reasons: ok ? [] : checks.some((k) => !k.met) ? checks.filter((k) => !k.met).map(checkSentence) : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}), ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}) };
+        return { offer: o, status, checks, reasons: ok ? [] : checks.some((k) => !k.met) ? checks.filter((k) => !k.met).map(checkSentence) : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}), ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}), ...(o.type === 'ptSubsidy' && ptSubsidyAmount(o, commuteOf.get(e.id)?.modes.pt?.yearlyChf) ? { yearlyChf: ptSubsidyAmount(o, commuteOf.get(e.id)?.modes.pt?.yearlyChf)! } : {}) };
       });
     },
     'POST /api/me/requests': (c) => {
@@ -2397,6 +2429,18 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!offerAtSite(o, e.siteId, company.carParks)) throw new HttpError(409, 'otherSite', 'This offer is not for your site');
       if (c.body.carParkId && !anySiteOffer(o) && siteOfCarPark(c.body.carParkId, company.carParks) !== e.siteId) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site`);
       const dayOffer = isDayOffer(o);
+      // B6 (Y3): as the API: a temporary offer runs From to Until (longest stay); an extension starts after its grant.
+      if (isTemporaryOffer(o)) {
+        if (c.body.extendsGrantId) {
+          const g = state.grants.find((x) => x.id === c.body.extendsGrantId);
+          const why = extensionProblem(g, e.id, o.id, today());
+          if (why) throw new HttpError(409, 'notExtendable', why);
+          if (state.requests.some((r) => r.extendsGrantId === g!.id && ['submitted', 'needsCheck'].includes(r.status))) throw new HttpError(409, 'alreadyAsked', 'You already asked to extend this space');
+          c.body = { ...c.body, period: { from: extensionStart(g!), to: c.body.period?.to ?? '' }, ...(g!.carParkId ? { carParkId: g!.carParkId } : {}) };
+        }
+        const stay = stayProblem(o, c.body.period, today());
+        if (stay) throw new HttpError(400, 'badRequest', stayProblemText(stay, o));
+      } else if (c.body.extendsGrantId) throw new HttpError(400, 'badRequest', 'Only a temporary offer can be extended');
       const yearRound = siteRound(o, e.siteId);
       const win = offerWindow(o, today(), yearRound);
       const late = win?.whenClosed === 'waitlistEnd';
@@ -2445,6 +2489,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         proofs: proofsIn,
         ...(c.body.plate ? { plate: c.body.plate } : {}),
         ...(c.body.acknowledgedGivesUp ? { acknowledgedGivesUp: true } : {}),
+        ...(c.body.extendsGrantId ? { extendsGrantId: c.body.extendsGrantId } : {}),
         ...needsAndWishesOf(e, o, c.body),
         ...(switchFrom ? { switchFrom } : {}),
         ...(late && o.process === 'tieredRound' ? { late: true, status: 'waitlisted' as const } : {}),
@@ -2737,7 +2782,18 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (back) putCrew(back);
       return r;
     },
-    'GET /api/me/grants': (c) => state.grants.filter((g) => g.employeeId === me(c).id),
+    'GET /api/me/grants': (c) => {
+      // B6 (Y8, QW5): as the API, what a subsidy pays for its days, its first payslip, days with nothing before.
+      const mine = state.grants.filter((g) => g.employeeId === me(c).id);
+      const type = (id: string) => offerById.get(id)?.type;
+      const p = config().payroll;
+      const days = { ...(p ? { cutOffDay: p.cutOffDay, payDay: p.payDay } : {}), months: payrollMonths };
+      return mine.map((g) => {
+        const pay = subsidyPayOf(g, offerOf(g), today(), days);
+        const gap = coversCommute(g, type) && g.from > today() ? gapBefore(g.from, mine, type, today(), g.id) : null;
+        return { ...g, ...(pay ? { pay } : {}), ...(gap ? { gapBefore: gap } : {}) };
+      });
+    },
     'GET /api/me/requests': (c) => {
       const e = me(c);
       const msgs = msgCounts('employee', state.requests.filter((r) => r.employeeId === e.id));

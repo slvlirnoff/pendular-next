@@ -20,7 +20,7 @@ export const EN: Dict = {
   'd.decision.refuse': 'refused', 'd.decision.askDocument': 'document asked', 'd.decision.waitlist': 'waitlisted',
   'd.reason.manualProcess': 'Desk review', 'd.reason.proofToCheck': 'Proof to check', 'd.reason.tieAtCutOff': 'Tie at cut-off', 'd.reason.addressFailed': 'Address', 'd.reason.addressChange': 'Moved',
   'd.reason.appeal': 'Appeal', 'd.reason.carpoolPartner': 'Partner', 'd.reason.quota': 'Quota', 'd.reason.spotCheck': 'Spot-check',
-  'd.doc.disabilityCard': 'Disability parking card', 'd.doc.ptReceipt': 'PT pass receipt', 'd.doc.bikeInvoice': 'Bike invoice', 'd.doc.shiftSchedule': 'Shift schedule', 'd.doc.other': 'Other document',
+  'd.doc.disabilityCard': 'Disability parking card', 'd.doc.ptReceipt': 'PT pass receipt', 'd.doc.bikeInvoice': 'Bike invoice', 'd.doc.shiftSchedule': 'Shift schedule', 'd.doc.medicalCertificate': 'Medical certificate', 'd.doc.other': 'Other document',
   'd.status.draft': 'Draft', 'd.status.submitted': 'Submitted', 'd.status.needsCheck': 'Needs a check', 'd.status.waitlisted': 'Waitlisted', 'd.status.granted': 'Granted',
   'd.status.refused': 'Refused', 'd.status.cancelled': 'Cancelled', 'd.status.expired': 'Expired',
 

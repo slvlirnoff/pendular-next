@@ -431,6 +431,14 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                   ))}
                 </select>
               </label>
+              {/* B6 (Y3, Q4): a temporary permit (medical): the person picks From and Until, at most this many days. */}
+              {(o.type === 'monthlyPermit' || o.maxStayDays) && o.process !== 'tieredRound' ? (
+                <label className="dk-field">
+                  <span className="pd-k">{t('d.b6.maxStay')}</span>
+                  <input className="dk-input dk-num" type="number" min={1} max={730} value={o.maxStayDays ?? ''} onChange={(e) => set(e.target.value && Number(e.target.value) > 0 ? { maxStayDays: Math.round(Number(e.target.value)) } : { maxStayDays: undefined })} />
+                  <small className="pd-k">{t('d.b6.maxStayHelp')}</small>
+                </label>
+              ) : null}
               {o.process === 'tieredRound' && (o.type === 'yearlyPermit' || o.type === 'monthlyPermit') ? (
                 <>
                   <DateField label={t('d.offers.opens')} value={o.calendar.opensOn} onChange={(x) => set({ calendar: withOpt(o.calendar, 'opensOn', x) })} />

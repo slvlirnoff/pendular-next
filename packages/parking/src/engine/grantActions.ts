@@ -149,6 +149,7 @@ const DOCS: Record<DocumentKind, Full> = {
   ptReceipt: { fr: 'la quittance d’abonnement', en: 'the PT pass receipt', de: 'die ÖV-Abo-Quittung', it: 'la ricevuta dell’abbonamento' },
   bikeInvoice: { fr: 'la facture du vélo', en: 'the bike invoice', de: 'die Velorechnung', it: 'la fattura della bici' },
   shiftSchedule: { fr: 'le planning des horaires', en: 'the shift schedule', de: 'den Schichtplan', it: 'il piano dei turni' },
+  medicalCertificate: { fr: 'le certificat médical', en: 'the medical certificate', de: 'das Arztzeugnis', it: 'il certificato medico' },
   other: { fr: 'le document demandé', en: 'the document asked for', de: 'das verlangte Dokument', it: 'il documento richiesto' },
 };
 
@@ -168,6 +169,7 @@ export const GRANT_WORDS: Record<string, Full> = {
   'grant.change.reviewOff': { fr: 'Plus de date de réexamen.', en: 'No review date any more.', de: 'Kein Überprüfungsdatum mehr.', it: 'Nessuna data di riesame.' },
   'grant.change.conditionMet': { fr: 'Document reçu : {document}.', en: 'Document received: {document}.', de: 'Dokument erhalten: {document}.', it: 'Documento ricevuto: {document}.' },
   'grant.change.terms': { fr: 'Conditions modifiées : jusqu’au {to}.', en: 'Terms changed: until {to}.', de: 'Bedingungen geändert: bis {to}.', it: 'Condizioni modificate: fino al {to}.' },
+  'grant.change.extended': { fr: 'Prolongé jusqu’au {to} (nouveau certificat).', en: 'Extended to {to} (new certificate).', de: 'Verlängert bis {to} (neues Zeugnis).', it: 'Prorogato fino al {to} (nuovo certificato).' },
   'grant.change.granted': { fr: 'Attribué : {where}, du {from} au {to}.', en: 'Granted: {where}, {from} to {to}.', de: 'Zugeteilt: {where}, {from} bis {to}.', it: 'Assegnato: {where}, dal {from} al {to}.' },
   // Effects (what the desk reads before and after)
   'grant.effect.gate': { fr: 'La liste de l’entrée affiche {plate} dès le {from}.', en: 'The gate list shows {plate} from {from}.', de: 'Die Einfahrtsliste zeigt {plate} ab {from}.', it: 'La lista dell’ingresso mostra {plate} dal {from}.' },

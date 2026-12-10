@@ -39,6 +39,7 @@ import { fmtChf, fmtDate } from '../format.js';
 import { invoiceOf, itemCapOf, oneOffPeriod, routeOf } from './routing.js';
 import { promotedFromSentence } from './employment.js';
 import { fullSlot, gridFor, releaseRulesOf, segsOf, slotFields, slotFor, slotIdOf, slotsOverlap, slotWithin } from './slots.js';
+import { yearlyAmountFor } from './subsidyPay.js';
 
 const NOT_ELIGIBLE = L('Pas accessible', 'Not eligible', 'Nicht berechtigt', 'Non ammesso');
 const TO_CHECK = L(
@@ -211,6 +212,17 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
         de: `${fmtChf(amount)} pro Jahr an Ihr Abonnement`,
         it: `${fmtChf(amount)} all’anno per il suo abbonamento`,
       };
+      // B6 (Y8, Q6): a start during the year pays the days held, prorated by day: say the amount.
+      const held = yearlyAmountFor(amount, from, to, today(ctx));
+      if (held?.prorated) {
+        const d = (x: string, l: Lang) => fmtDate(x, l, { year: true });
+        extra = {
+          fr: `${fmtChf(held.heldChf)} du ${d(from, 'fr')} au ${d(to, 'fr')} pour votre abonnement (${fmtChf(amount)} par an, au prorata des jours)`,
+          en: `${fmtChf(held.heldChf)} from ${d(from, 'en')} to ${d(to, 'en')} towards your pass (${fmtChf(amount)} a year, prorated by day)`,
+          de: `${fmtChf(held.heldChf)} vom ${d(from, 'de')} bis ${d(to, 'de')} an Ihr Abonnement (${fmtChf(amount)} pro Jahr, anteilig nach Tagen)`,
+          it: `${fmtChf(held.heldChf)} dal ${d(from, 'it')} al ${d(to, 'it')} per il suo abbonamento (${fmtChf(amount)} all’anno, pro rata dei giorni)`,
+        };
+      }
       break;
     }
     case 'bikeSubsidy': {
