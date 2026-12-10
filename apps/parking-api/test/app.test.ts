@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROUTES } from '@pareto/parking/contract';
+import { PENDING_ROUTES, ROUTES } from '@pareto/parking/contract';
 import type { Booking, Grant, ParkingRequest, Release, Round } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp, missingRoutes } from '../src/app.js';
@@ -56,6 +56,8 @@ describe('parking API: shell and contract', () => {
     for (const r of ROUTES.filter((x) => x.method === 'GET')) {
       const path = r.path.replace(/:([A-Za-z]+)/g, (_, k: string) => (k === 'id' && ids[r.key] ? ids[r.key]! : params[k]!)) + (query[r.key] ?? '');
       const res = await call('GET', path, r.path.startsWith('/api/me') ? 'E-0001' : DESK);
+      // F0: a pending GET of one thing by id answers 404 naming its task until it lands.
+      if (PENDING_ROUTES[r.key] && res.status === 404 && JSON.stringify(res.body).includes(PENDING_ROUTES[r.key]!)) continue;
       expect(res.status, `${r.key} → ${JSON.stringify(res.body).slice(0, 200)}`).toBe(200);
     }
   }, 30_000); // every GET route in one test: ~3 s here, over 5 s under load on WSL

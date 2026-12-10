@@ -26,7 +26,10 @@ function pendingGet(key: PendingGetKey, c: Call<RouteKey>): unknown {
     ctx.employee = c.svc.employee(g.employeeId);
   }
   if (ctx.employee) ctx.siteName = c.svc.db.meta.sites.find((s) => s.id === ctx.employee!.siteId)?.name;
-  return PENDING_GETS[key]!(ctx);
+  const out = PENDING_GETS[key]!(ctx);
+  // F0: a pending GET of one thing by id (a trip, a booking, a vehicle) has nothing to show yet.
+  if (out === null) throw new HttpError(404, 'notFound', `${key} comes with ${PENDING_ROUTES[key] ?? 'a later task'}`);
+  return out;
 }
 
 /** A pending write: an employee route needs an employee, a desk route a desk user who may write. */

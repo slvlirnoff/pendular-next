@@ -2,6 +2,7 @@
  * One row per employee with what every insight needs: the commute record, what they hold, what
  * they declared, and the access values the finders test. Built once per call.
  */
+import { licenceValid } from '../fleet/licence.js';
 import type { CommuteRecord } from '../fixtures.js';
 import type {
   Booking,
@@ -205,6 +206,7 @@ export function valueOf(field: RuleField, p: Person, o: InsightsOptions, zone?: 
     case 'carpoolConfirmed': return !!e.declared.carpoolPartnerIds?.length;
     case 'businessCarUse': return !!e.declared.businessCarUse;
     case 'hasPlate': return !!e.declared.plates?.length;
+    case 'drivingLicence': return licenceValid(e);
     case 'holdsPermit': return p.holdsPermit;
     case 'holdsPtSubsidy': return p.allocated === 'ptSubsidy';
     case 'holdsBudget': return p.allocated === 'budget';

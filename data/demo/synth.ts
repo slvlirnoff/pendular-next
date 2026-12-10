@@ -11,6 +11,7 @@
  * replaces the files with recordings of the same shape. Six personas have hand-set homes and
  * figures that match the mockups.
  */
+import { makeFleet } from './fleet.js';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1800,6 +1801,8 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
     'seed.json': applyLeavers(made, employment, GENERATED_AT),
     'profiles.json': profiles,
     'employment.json': { ...employment, phones: internalPhones(staff.employees) },
+    // F0: pool vehicles and places (F1 adds the history).
+    'fleet.json': makeFleet(header),
   };
   for (const s of ['lausanne-hq', 'renens'] as const) files[`hectares-${s}.json`] = makeHectares(grid, s, opts.hectareRadiusKm ?? 15);
   for (const persona of PERSONAS) {
@@ -1815,7 +1818,7 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
 
 /** Compact JSON for big files (one record per line), indented for small ones. */
 export function serialize(name: string, data: unknown): string {
-  if (name === 'employees.json' || name === 'commutes.json' || name === 'seed.json' || name === 'profiles.json') {
+  if (name === 'employees.json' || name === 'commutes.json' || name === 'seed.json' || name === 'profiles.json' || name === 'fleet.json') {
     const obj = data as Record<string, unknown>;
     const parts = Object.entries(obj).map(([k, v]) => (Array.isArray(v) ? `  ${JSON.stringify(k)}: [\n${v.map((x) => '    ' + JSON.stringify(x)).join(',\n')}\n  ]` : `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`));
     return `{\n${parts.join(',\n')}\n}\n`;

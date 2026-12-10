@@ -3,7 +3,7 @@
  * behind the same typed client. Turned on with ?mock=1 (kept for the session).
  */
 import { createFixtureApi, fixtureFetch, type FetchLike } from '@pareto/parking/contract';
-import { withConsistentHours, type CompanyFile, type CommutesFile, type EmployeesFile, type Fixtures, type HectaresFile, type ParetoFile, type ProfilesFile, type SeedFile, type TripFile, withProfiles, withEmployment, type EmploymentFile } from '@pareto/parking/fixtures';
+import { withConsistentHours, type CompanyFile, type CommutesFile, type EmployeesFile, type Fixtures, type HectaresFile, type ParetoFile, type ProfilesFile, type SeedFile, type TripFile, withProfiles, withEmployment, type EmploymentFile, type FleetFile, type BusinessTripFile } from '@pareto/parking/fixtures';
 
 export function isMockMode(): boolean {
   const q = new URLSearchParams(location.search).get('mock');
@@ -21,13 +21,15 @@ const json = async <T>(p: Promise<{ default: unknown }>): Promise<T | null> => {
 };
 
 export async function loadBrowserFixtures(): Promise<Fixtures> {
-  const [company, employees, commutes, seed, profiles, employment] = await Promise.all([
+  const [company, employees, commutes, seed, profiles, employment, fleet] = await Promise.all([
     import('../../../data/demo/company.json'),
     import('../../../data/demo/employees.json'),
     import('../../../data/demo/commutes.json'),
     import('../../../data/demo/seed.json'),
     json<ProfilesFile>(import('../../../data/demo/profiles.json')),
     json<EmploymentFile>(import('../../../data/demo/employment.json')),
+    // F0: pool vehicles, places, fleet and trip history.
+    json<FleetFile>(import('../../../data/demo/fleet.json')),
   ]);
   return {
     company: company.default as unknown as CompanyFile,
@@ -36,6 +38,13 @@ export async function loadBrowserFixtures(): Promise<Fixtures> {
     seed: seed.default as unknown as SeedFile,
     hectares: (siteId) => json<HectaresFile>(import(`../../../data/demo/hectares-${siteId}.json`)),
     trip: (persona, date) => json<TripFile>(import(`../../../data/demo/trips/${persona}-${date}.json`)),
+    fleet,
+    // F0: recorded business trips (F3); every file of the folder, found at build time.
+    businessTrip: async (fromId, placeId) => {
+      const files = import.meta.glob<{ default: unknown }>('../../../data/demo/business-trips/*.json');
+      const load = files[`../../../data/demo/business-trips/${fromId}--${placeId}.json`];
+      return load ? json<BusinessTripFile>(load()) : null;
+    },
     pareto: async (persona) => {
       const f = await json<ParetoFile>(import(`../../../data/demo/pareto/${persona}.json`));
       return f ? withConsistentHours(f) : null;

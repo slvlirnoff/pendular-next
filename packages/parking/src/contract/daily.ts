@@ -50,6 +50,7 @@ import type {
 } from '../types.js';
 import type { BookBody, CreateRequestBody, GateRow, HomeView, MyOffer, MyRequest, ProofInput, QuotaStatus, ReleaseBody } from './dto.js';
 import type { RouteKey } from './routes.js';
+import { FLEET_PENDING_GET_NEEDS, FLEET_PENDING_GETS } from './fleet.js';
 
 type Named = { id: string; name: Localized };
 type Who = { id: EmployeeId; name: string; department: string; siteId: SiteId };
@@ -525,16 +526,17 @@ export interface Statement {
 // ---------------------------------------------------------------------------------------------
 
 /** Desk areas a role sees; the shell's nav follows it. */
-export type DeskArea = 'inbox' | 'people' | 'rounds' | 'occupancy' | 'offers' | 'setup' | 'employees' | 'finance' | 'payroll' | 'insights' | 'reception' | 'onboarding' | 'config' | 'users';
+export type DeskArea = 'inbox' | 'people' | 'rounds' | 'occupancy' | 'offers' | 'setup' | 'employees' | 'finance' | 'payroll' | 'insights' | 'reception' | 'onboarding' | 'config' | 'users' | 'fleet' | 'travel';
 
 /** Tool rule (P8 enforces it in the API): what each desk role sees and changes. */
 export const ROLE_ACCESS: Record<DeskRole, { see: DeskArea[]; write: DeskArea[] }> = {
   mobilityManager: {
-    see: ['inbox', 'people', 'rounds', 'occupancy', 'offers', 'setup', 'employees', 'finance', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users'],
-    write: ['inbox', 'people', 'rounds', 'offers', 'setup', 'employees', 'insights', 'reception', 'onboarding', 'config', 'users'],
+    see: ['inbox', 'people', 'rounds', 'occupancy', 'offers', 'setup', 'employees', 'finance', 'payroll', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet', 'travel'],
+    write: ['inbox', 'people', 'rounds', 'offers', 'setup', 'employees', 'insights', 'reception', 'onboarding', 'config', 'users', 'fleet', 'travel'],
   },
-  hr: { see: ['people', 'occupancy', 'employees', 'finance', 'payroll'], write: ['payroll'] },
-  finance: { see: ['occupancy', 'finance', 'payroll', 'insights'], write: [] },
+  // F0: HR and finance read trips and claims (refunds reach payroll); finance reads the fleet report.
+  hr: { see: ['people', 'occupancy', 'employees', 'finance', 'payroll', 'travel'], write: ['payroll'] },
+  finance: { see: ['occupancy', 'finance', 'payroll', 'insights', 'travel', 'fleet'], write: [] },
   reception: { see: ['reception'], write: ['reception'] },
 };
 
@@ -661,10 +663,12 @@ const whoOf = (e: Employee): Who => ({ id: e.id, name: `${e.firstName} ${e.lastN
  */
 export const PENDING_GETS: Partial<Record<RouteKey, (c: PendingCtx) => unknown>> = {
   // Every D0 GET has its handler now (P1-P9). A later task adds its pending GETs here.
+  // F0: fleet and business trips (contract/fleet.ts). A null answer is a 404 (no trip, booking or vehicle yet).
+  ...FLEET_PENDING_GETS,
 };
 
 export type PendingGetKey = RouteKey;
 
 /** How a pending GET finds what it needs: the employee of `:id`, the caller, a grant; desk or employee only. */
-export const PENDING_GET_NEEDS: Partial<Record<PendingGetKey, { who: 'desk' | 'employee'; employee?: 'param' | 'caller'; grant?: true }>> = {};
+export const PENDING_GET_NEEDS: Partial<Record<PendingGetKey, { who: 'desk' | 'employee' | 'any'; employee?: 'param' | 'caller'; grant?: true }>> = { ...FLEET_PENDING_GET_NEEDS };
 

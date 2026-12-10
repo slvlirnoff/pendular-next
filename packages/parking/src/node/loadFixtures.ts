@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withConsistentHours, withEmployment, withProfiles, type EmployeesFile, type EmploymentFile, type Fixtures, type HectaresFile, type ParetoFile, type ProfilesFile, type TripFile } from '../fixtures.js';
+import { withConsistentHours, withEmployment, withProfiles, type BusinessTripFile, type EmployeesFile, type FleetFile, type EmploymentFile, type Fixtures, type HectaresFile, type ParetoFile, type ProfilesFile, type TripFile } from '../fixtures.js';
 
 export const DEMO_DIR = fileURLToPath(new URL('../../../../data/demo/', import.meta.url));
 
@@ -30,6 +30,8 @@ export function loadFixtures(dir: string = DEMO_DIR): Fixtures {
     seed: need('seed.json'),
     hectares: async (siteId) => (SAFE.test(siteId) ? read<HectaresFile>(dir, `hectares-${siteId}.json`) : null),
     trip: async (persona, date) => (SAFE.test(persona) && /^\d{4}-\d{2}-\d{2}$/.test(date) ? read<TripFile>(dir, `trips/${persona}-${date}.json`) : null),
+    fleet: read<FleetFile>(dir, 'fleet.json'),
+    businessTrip: async (fromId, placeId) => (SAFE.test(fromId) && SAFE.test(placeId) ? read<BusinessTripFile>(dir, `business-trips/${fromId}--${placeId}.json`) : null),
     pareto: async (persona) => {
       const f = SAFE.test(persona) ? await read<ParetoFile>(dir, `pareto/${persona}.json`) : null;
       return f ? withConsistentHours(f) : null;

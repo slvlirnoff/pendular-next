@@ -78,6 +78,7 @@ import type {
 } from '../types.js';
 import type { DeskArea, DueItem, GrantPreview, GrantTerms, InboxTiles, LastContact, ThreadSummary, WaitingItem } from './daily.js';
 import type { Contact, Notification } from '../types.js';
+import type { FleetBookingView } from './fleet.js';
 
 // ---------------------------------------------------------------------------------------------
 // Demo identity and clock
@@ -813,6 +814,10 @@ export interface HomeView {
   waitingOnMe?: string[];
   /** D0 (P5): desk news on top of Home (unread first), same as GET /api/me/notifications. */
   news?: Notification[];
+  /** F0 (F6): pool vehicle bookings of today and tomorrow, shown like today's parking. */
+  fleetToday?: FleetBookingView[];
+  /** F0 (F7): done trips with a refund left to claim. */
+  tripsToClaim?: number;
 }
 
 export interface OfferEffect {
