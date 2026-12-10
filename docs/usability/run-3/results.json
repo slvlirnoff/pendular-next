@@ -1,0 +1,2186 @@
+{
+ "run": "run-3",
+ "commit": "c5e2248",
+ "branch": "parking/main (P1–P9, PR 63)",
+ "dataSource": "mixed: memory store with recorded data/demo plus live Paths/Pareto via PARKING_LIVE_API_URL=http://127.0.0.1:8787; run from the W1 worktree on Cyprien's WSL (the main checkout serves PathWorks). Seconds and clicks are for scripted Playwright paths, given only where measured.",
+ "startedAt": "2026-12-10T02:20:00+01:00",
+ "steps": [
+  {
+   "id": "S-01",
+   "tasks": [],
+   "scenario": "Setup",
+   "result": "pass",
+   "F": "na",
+   "A": "ok",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "worktree on parking/main c5e2248 (P9 merge #63), pnpm install, PARKING_LIVE_API_URL=:8787; health ok store memory dataSource mixed; live API 200. Worktree used instead of the main checkout (main serves PathWorks :8787).",
+   "shots": [],
+   "vsRun2": "new"
+  },
+  {
+   "id": "S-02",
+   "tasks": [
+    "D2"
+   ],
+   "scenario": "Setup",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "reset via footer, clock \"9 Dec, 10:00\". Tiles: Needs you 9 (nothing due today), Waiting on employees 0, Due this week 1 (0 conditions, 0 reviews, 0 ending), Calls to follow up 1. No Threads tile. Last contact column present (Camille call today 09:12, Daniel call 8 Dec 16:40, Anne email today 08:47). Extra: an \"Address changes 1\" block on top (Ines moves 1 Jan 2027, seeded). 9 seeded items as run 2. Occupancy 82% 296/360. \"Due this week 1\" but says 0 conditions 0 reviews 0 ending (what is the 1?).",
+   "shots": [
+    "shots/S-02_1_arrive.png",
+    "shots/S-02_3_after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "S-03",
+   "tasks": [
+    "D3"
+   ],
+   "scenario": "Setup",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "request page Messages \"Write to Nina\" tabs Ask a question / Ask for a document / Offer a space / Message; document select + reason; \"Message sent to Nina.\"; Messages block \"Waiting on the employee\", \"Document asked for: bike invoice\" + text. Inbox: Needs you 9→8, Waiting on employees 0→1, Nina \"Send a document: bikeInvoice\" (raw key), since 9 Dec today, Remind / Review, \"Remind all\". Page header still \"Needs a check · Proof to check\" and the decision block still there. Two \"Ask for a document\" buttons on one page (task actions + messages).",
+   "shots": [
+    "shots/S-03_1_arrive.png",
+    "shots/S-03_2_before.png",
+    "shots/S-03_3_after.png",
+    "shots/S-03_4_inbox-waiting.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "S-04",
+   "tasks": [
+    "C1",
+    "X3"
+   ],
+   "scenario": "Setup",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "menus. Claire: all 16 (Inbox … Onboarding, Reception, Desk users). Martin HR: Occupancy, Employees, Carpool, Finance and reports, Payroll. Paola finance: Occupancy, Insights, Modal split, Finance and reports, Payroll. Nadia reception: Reception only. Fresh load with ?as= lands right (HR/finance on Occupancy, reception on #/reception \"Reception · Lausanne HQ garage · 9 Dec\"). Switching in the footer keeps the current hash: \"This screen is not open to your role (HR). Go to Occupancy\" + a 403 in the console. HR banner says \"only the mobility manager can change or decide anything\" (contradicts HR closing payroll; check H-02). \"+ Log a call or e-mail\" shown to read-only HR/finance.",
+   "shots": [
+    "shots/S-04_4_claire.png",
+    "shots/S-04_4_martin.png",
+    "shots/S-04_4_nadia.png",
+    "shots/S-04_4_paola.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-01",
+   "tasks": [
+    "D1"
+   ],
+   "scenario": "R3-01 · Camille calls: \"where am I?\"",
+   "result": "partial",
+   "F": "issue",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": 10,
+   "clicks": 2,
+   "note": "header search \"⌕ Name, e-mail, plate, request, space · Ctrl K\" (typeahead). \"Camille\" alone: Camille Rochat not in the first 6 (Camille Blanc ×2, Bonvin, Cuendet, Despland, Duc…), Enter opens the first one (Camille Blanc E-0680) = wrong person. \"camille rochat\": two Camille Rochat (E-0004 Finance and E-0088 R&D) with a summary line each (\"no permit and no subsidy. 3 requests waiting. Waitlist place 4.\" vs \"gets the PT subsidy\") so one can tell. E-mail, plate \"VD 123 456\" and \"VD123456\", \"R-01026\" all give her (e-mail/plate shown as match reason). Opens #/people/E-0004. About 10 s, 2 clicks with the full name.",
+   "shots": [
+    "shots/D-01_1_arrive.png",
+    "shots/D-01_3_after.png",
+    "shots/D-01_4_search-full-name.png",
+    "shots/D-01_4_search-name.png",
+    "shots/D-01_4_search-plate.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-02",
+   "tasks": [
+    "D1",
+    "D11"
+   ],
+   "scenario": "R3-01 · Camille calls: \"where am I?\"",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "header \"E-0004 · Finance · Lausanne HQ · 100% · early 06:00–14:30 · FR · e-mail · 9500\" (phone with no label), Last contact 9 Dec 09:12 Claire Dubois, \"Answer in one line: Camille has no permit and no subsidy. 3 requests waiting. Waitlist place 4.\" Asked and waiting: R-01033 occasional 10 Dec; R-01026 \"Yearly parking permit · Appeal, the desk answers by 11 Dec · place 4\"; R-00610 \"Yearly parking permit · Ranked; results when the desk publishes\". No years on the two permit requests (2026 vs 2027 only from history dates), no results date (14 Dec), no tier or rule in words (D11). History has the 09:12 call; no other employee named. Holds \"Occasional days: 2 of 8 this month\" vs payroll Dec \"1 day\". Can't read it out loud fully: must open R-00610 for the 2027 date.",
+   "shots": [
+    "shots/D-02_1_arrive.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-03",
+   "tasks": [
+    "D1"
+   ],
+   "scenario": "R3-01 · Camille calls: \"where am I?\"",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "\"See their app\" expands inline \"Their app, as they see it (read only)\": Home 9 Dec nothing / 10 Dec asked, Offers list with can ask / not eligible, My requests with raw statuses \"Submitted\", \"Needs a check\", \"The round has run: you are number 4\". Her real app (#/requests) reads \"Waiting · Asked. The 15:00 round…\", \"Waiting for the round.\", \"Waitlist · You are on the waitlist, position 4. Appeal sent on Wed 2 December. The desk answers by Fri 11 December.\" + shift schedule being checked. Not the same cards or sentences. Neither says results on 14 Dec. Employee persona picker shows raw tags \"Ines Bovet · badPt\", \"couldSwitch\", \"earlyShift\".",
+   "shots": [
+    "shots/D-03_3_after.png",
+    "shots/D-03_4_employee-app.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-04",
+   "tasks": [
+    "D1"
+   ],
+   "scenario": "R3-01 · Camille calls: \"where am I?\"",
+   "result": "partial",
+   "F": "issue",
+   "A": "ok",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": 4,
+   "note": "two ways in. Header \"+ Log a call or e-mail\" opens \"Log a contact\" with an empty Who even on her page, and picking a person there does not work with the mouse or Enter (match list stays, Save stays disabled; only a synthetic click selects): BUG, the header log dialog cannot be used. \"Do for Camille ▾\" (menu: Log a call or e-mail, Write, New request…, Book a day, Book a visitor, Grant directly…, Change vehicle, Change address) → \"Log a contact · Camille Rochat · Finance\": channel chips (Phone default, They reached us), Received 2026-12-09T10:00, What they said, Files, Call back on, Turn it into (Only a note / A request for / Release days / Book days / A visitor booking). Saved: newest first \"9 Dec, 10:00 Call: Asked her 2027 place… · Claire Dubois\", Last contact updated. 4 clicks from search (result, Do for, Log, Save) + typing.",
+   "shots": [
+    "shots/D-04_1_arrive.png",
+    "shots/D-04_2_before.png",
+    "shots/D-04_3_after.png",
+    "shots/D-04_4_do-for-menu.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-05",
+   "tasks": [
+    "D4"
+   ],
+   "scenario": "R3-02 · Anne e-mails a doctor's note",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": 8,
+   "clicks": 2,
+   "note": "\"sauthier\" → Anne first → #/people/E-0010 (~8 s, 2 clicks). History \"9 Dec, 08:47 E-mail: Knee surgery… Doctor's note attached. · Claire Dubois\" (Last contact 08:47). The file certificat_medical.pdf (in the API on C-0001, covers 14 Dec–22 Jan) is not shown anywhere on the person page: history line is plain text, no link; cannot open it. Holds: PT subsidy 1 Jan–31 Dec R-00302 (2026) only; \"Nothing waiting\" while her 2027 subsidy spot-check is in the inbox. Received CHF 365 vs payroll 12×30.",
+   "shots": [
+    "shots/D-05_1_arrive.png",
+    "shots/D-05_3_after.png",
+    "shots/D-05_4_history-email.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-06",
+   "tasks": [
+    "D4"
+   ],
+   "scenario": "R3-02 · Anne e-mails a doctor's note",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "Do for Anne → New request… opens \"Log a contact · Anne Sauthier\" with \"A request for Anne\" preselected: a NEW contact, no way to pick the existing e-mail C-0001 or its file (re-attached the PDF by hand). Offer, From, Until, Car park, Space (Any / accessible / with EV charging). Checks in words: \"Meets the rules of Temporary parking (medical).\", \"Holds PT subscription subsidy: the offers' exclusivity lets this run alongside it.\" (overlap said, but not what happens to the subsidy), \"Free spaces in Lausanne HQ garage, 14 Dec to 22 Jan 2027: at least 35 of 336.\", \"What the desk asks or books for the person skips their quota.\" Save and decide now → #/requests/R-W0001 (odd id): \"Asked: Monthly permit · 14 Dec – 22 Jan 2027 · CHF 0\" (wrong offer label), history \"Made by the mobility desk for the employee from an e-mail.\" + proof added; \"The mobility desk reviews your request by 2026-12-16\" (raw ISO date, also in Last decision). Her C-0001 e-mail now duplicated by a second contact.",
+   "shots": [
+    "shots/D-06_1_arrive.png",
+    "shots/D-06_2_before.png",
+    "shots/D-06_3_after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-07",
+   "tasks": [
+    "D5"
+   ],
+   "scenario": "R3-02 · Anne e-mails a doctor's note",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "\"Grant with terms…\" inline form: Car park, Space (free text \"By the car park's rules\"), From/Until prefilled, Review on, Condition (Needs doc type, Exactly, By, If it does not arrive: Remind only / Remind, then end on / Ask the desk), Back / Check. Space typed \"near the entrance\" → \"No space near the entrance at lhq-garage\" (raw car park id); no space type or accessible choice here (the request dialog had Any / accessible / EV). Check preview: \"Anne reads: You have a space in the Lausanne HQ garage, from Mon, 14 Dec to Fri, 22 Jan 2027. Please send Original certificate by Fri, 11 Dec.\" + fee CHF 0, space by the car park's rules, ends by itself 22 Jan, due in inbox 15 Jan, asks for the document. Preview does not say what happens if it does not arrive. \"Grant and tell Anne\" → Granted, \"Next in the inbox: Marco Bianchi\". Request shows the sentence; messages \"Waiting on the employee · Document asked for: document · Merci d'envoyer Original certificate d'ici le ven. 11 déc.\" (French text and \"document\" in the EN desk). Holds now on the request still only PT subsidy.",
+   "shots": [
+    "shots/D-07_1_arrive.png",
+    "shots/D-07_2_before.png",
+    "shots/D-07_3_after.png",
+    "shots/D-07_4_space-free-text.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-08",
+   "tasks": [
+    "E3",
+    "D5"
+   ],
+   "scenario": "R3-02 · Anne e-mails a doctor's note",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "Anne Home \"2 new\": \"From the mobility desk · Today 10:00 · Granted: Temporary parking (medical) · You have a space … from Mon, 14 Dec to Fri, 22 Jan 2027. Please send Original certificate by Fri, 11 Dec. · See my request\" + \"A document to send · Merci d'envoyer Original certificate d'ici le ven. 11 déc.\" (French in the English app). Requests: card \"Waiting on you · Granted\", period 14 Dec 2026 to 22 Jan 2027, \"To send by Fri, 11 Dec: Original certificate. Answer the desk's message with the document.\" and \"Document · certificat_medical.pdf: checked\"; messages \"The desk asked for: document\". Nothing says what happens if she does not send it. Settings: e-mail options (each news / one a day / none) and language. Outbox: 2 mails to anne.sauthier@demo-sa.ch (FR): \"Accordé : Parking temporaire (médical)\", \"Un document à envoyer\"; Nina's DE \"Ein Dokument einzureichen\".",
+   "shots": [
+    "shots/D-08_1_arrive.png",
+    "shots/D-08_3_after.png",
+    "shots/D-08_4_requests.png",
+    "shots/D-08_4_settings.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-09",
+   "tasks": [
+    "D5",
+    "D7"
+   ],
+   "scenario": "R3-02 · Anne e-mails a doctor's note",
+   "result": "blocked",
+   "F": "ok",
+   "A": "issue",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "the new grant starts 14 Dec, so neither Anne's person page (\"Holds now\": only the 2026 PT subsidy R-00302, \"Nothing waiting\") nor the request (\"What Anne holds\": PT subsidy only, actions Suspend / End early / End, review, condition / Review date) shows it. API GET /api/desk/people/E-0010 holds = only G-00302. No place to mark the condition met (or edit terms) before the grant starts. The 2027 PT subsidy (granted) is not listed either.",
+   "shots": [
+    "shots/D-09_1_arrive.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-10",
+   "tasks": [
+    "D6"
+   ],
+   "scenario": "R3-03 · Ines is ill this week",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "issue",
+   "seconds": 40,
+   "clicks": null,
+   "note": "\"ines bovet\" → E-0001 (one result + R-00607). Person page: header with phone 4412, holds \"Yearly parking permit · Space 105 (level -2) · 1 Jan – 31 Dec R-00001\". The seeded address change (moves 1 Jan) is not on her page. Do for Ines → Log a call or e-mail → Release days: From/Until (defaults 10 Dec) + \"2 working days\", button \"Save and release\". No checks shown (no credit rule, no take-back time), no confirmation after save; history shows only the call, no release line. API calendar: 10 and 11 Dec released (L-W0001, L-W0002). Clicks: result, Do for, Log, Release days, 2 dates, Save = 7 + typing (~40 s).",
+   "shots": [
+    "shots/D-10_1_arrive.png",
+    "shots/D-10_2_before.png",
+    "shots/D-10_3_after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-11",
+   "tasks": [
+    "D6",
+    "E8"
+   ],
+   "scenario": "R3-03 · Ines is ill this week",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "issue",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "Do for Ines → Book a visitor opens Log a contact (a note text is required) with From/Until, Car park (LHQ garage / Parking du Centre (public)), Visitor name, checks in words (rules, exclusivity, free spaces 35 of 336, skips quota). Saved: history \"Submitted · Visitor space R-W0002 · Made by the mobility desk for the employee from a phone call\" and \"Decided (Granted) · Granted: 2026-12-11.\" (raw date; request page \"Granted: Granted: 2026-12-11.\"). Occupancy gate list now has a day picker (run 2 gap fixed): Fri 11 Dec shows \"M. Dupont · Visitor of Ines Bovet\", Ines not listed (released). Cancel on behalf: none (no booking on the person page, request page only offers Refuse / Waitlist / Ask for a document).",
+   "shots": [
+    "shots/D-11_1_arrive.png",
+    "shots/D-11_2_before.png",
+    "shots/D-11_3_after.png",
+    "shots/D-11_4_gate-list-11dec.png",
+    "shots/D-11_4_visitor-request.png"
+   ],
+   "vsRun2": "better"
+  },
+  {
+   "id": "D-12",
+   "tasks": [
+    "E1",
+    "E3"
+   ],
+   "scenario": "R3-03 · Ines is ill this week",
+   "result": "partial",
+   "F": "na",
+   "A": "ok",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "Ines Home: Tomorrow \"You released your space for this day. You can take it back until 15:00 on Wed 9 December… You get CHF 4 back for this day. Released\" + \"Take my space back\": does not say the desk did it. News: only \"Granted: Visitor space · Granted: 2026-12-11.\" (raw date, no visitor name, no \"by the desk\"); no news about the desk releasing 10 and 11 Dec.",
+   "shots": [
+    "shots/D-12_1_arrive.png",
+    "shots/D-12_3_after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-13",
+   "tasks": [
+    "D2"
+   ],
+   "scenario": "R3-03 · Ines is ill this week",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Marco Proof valid → \"Saved · Proof valid: it counts in the round. Next in the inbox: Camille Rochat · Back to the inbox\". Spot checks chip, pick Hugo + Christophe → bar \"2 picked · Receipt OK / Withdraw the subsidy / Ask for a document\" → \"Apply “Receipt OK” to 2 requests? Hugo Rey, Christophe Pittet · Yes, apply\" → \"Saved: 2 requests, Receipt OK.\" Tiles: Needs you 5, Waiting on employees 2 (Nina, Anne), Due this week 2 \"1 condition, 0 reviews, 0 ending\", Calls 1. Due list: \"9 Dec Daniel Morel Call back…\", \"11 Dec Anne Sauthier Document due: Other document (11 Dec)\" (shows the type, not \"Original certificate\"). Dates local.",
+   "shots": [
+    "shots/D-13_1_arrive.png",
+    "shots/D-13_2_before.png",
+    "shots/D-13_3_after.png",
+    "shots/D-13_4_marco-after.png",
+    "shots/D-13_4_marco-before.png"
+   ],
+   "vsRun2": "same"
+  },
+  {
+   "id": "D-14",
+   "tasks": [
+    "D2",
+    "D9"
+   ],
+   "scenario": "R3-03 · Ines is ill this week",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "\"Calls to follow up 1\" list: \"9 Dec Daniel Morel Call · 8 Dec, 16:40 Needs two more days…\": plain text, no link to him or the request, no Close. Quota card R-01147: table day / decision / days used this month / free spaces (11 Dec 8/8 64, 14 Dec 8/8 60), tick per day, Allow / Refuse the picked days. Allow 11 Dec → \"Allowed · Claire Dubois, 9 Dec, 10:00\", 9/8, only 14 Dec left to pick (run 2 bug fixed); refuse with reason → \"1 day refused; the other days are granted.\" Daniel's calendar: 11 Dec booked, 14 Dec none. Raw dates: \"Granted: 2026-12-11. Not granted: 2026-12-14.\", history \"2026-12-14: 8 of 8 days used\". Logged the call-back (We reached them): the follow-up stays in the list; no UI closes it (PUT /api/desk/contacts not used by the desk). Follow-up and request are two separate places. Person page \"Occasional days: 9 of 8 this month\".",
+   "shots": [
+    "shots/D-14_1_arrive.png",
+    "shots/D-14_2_before.png",
+    "shots/D-14_3_after.png",
+    "shots/D-14_4_followups-after.png",
+    "shots/D-14_4_quota-allowed.png",
+    "shots/D-14_4_quota-before.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-15",
+   "tasks": [
+    "D11",
+    "D1"
+   ],
+   "scenario": "R3-05 · Daniel asks why 14 Dec was refused",
+   "result": "partial",
+   "F": "issue",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": 20,
+   "clicks": 3,
+   "note": "e-mail search gives Daniel (\"e-mail: daniel.morel@demo-sa.ch\") with his 2 open requests, but not the decided quota request R-01147; reached it from his person page history (search, person, R-01147 link: 3 clicks, ~20 s). The request reads \"Granted: 2026-12-11. Not granted: 2026-12-14.\" (raw dates); the reason \"8 of 8 days used in December\" only in history; no rule sentence to paste (wrote it myself). Message tab → \"Message sent to Daniel.\", shown in Messages.",
+   "shots": [
+    "shots/D-15_1_arrive.png",
+    "shots/D-15_2_before.png",
+    "shots/D-15_3_after.png",
+    "shots/D-15_4_person.png",
+    "shots/D-15_4_search-email.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-16",
+   "tasks": [
+    "E2",
+    "E3",
+    "D2"
+   ],
+   "scenario": "R3-05 · Daniel asks why 14 Dec was refused",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "Daniel Home shows the desk reply as news (\"The mobility desk wrote to you … Read and answer\"); Requests badge 1, but the request card does not show the message, and reads \"Granted for 2 days: Fri 11 December, Mon 14 December. The desk wrote: “8 of 8 days used in December”\" (14 Dec was refused: wrong). Book: \"0 of 8 days left this month. Need more days? Ask for a higher quota\" → form (days a month, From/To default 9 Dec–28 Feb, Why) → \"Sent to the mobility desk. You will see its answer in your requests.\" Inbox: Quota \"Asks for 10 days a month instead of 8: “site audit”\", card \"8 → 10 days a month, 9 Dec to 31 Dec\", \"Days a month granted\" number (fewer possible). Granted 9 → \"Granted: 9 days a month until 31.12.2026.\" (third date format). Daniel: news card, Book \"0 of 9 days left this month. Your quota is raised to 9 days a month until Thu 31 December.\" The extra day is used up by the 11 Dec over-quota day, so he still cannot book one.",
+   "shots": [
+    "shots/D-16_1_arrive.png",
+    "shots/D-16_2_before.png",
+    "shots/D-16_3_after.png",
+    "shots/D-16_4_desk-after.png",
+    "shots/D-16_4_desk-before.png",
+    "shots/D-16_4_home-news.png",
+    "shots/D-16_4_quota-sent.png",
+    "shots/D-16_4_requests-reply.png"
+   ],
+   "vsRun2": "better"
+  },
+  {
+   "id": "D-17",
+   "tasks": [
+    "D9"
+   ],
+   "scenario": "R3-05 · Daniel asks why 14 Dec was refused",
+   "result": "pass",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "Waiting on employees 2: Nina \"Send a document: bikeInvoice\", Anne \"Send a document: other\" (raw keys; what was asked is not shown), since 9 Dec today, Reminded column, Remind / Review, \"Remind all\", rule line \"One reminder a request every 24 h; it shows on the person's home\". Remind → \"1 person reminded.\" + Reminded 9 Dec, 10:00; Remind again (button still enabled) → \"Nobody reminded. 1 already reminded in the last 24 h.\" No withdraw-after-deadline (acceptWithinDays) visible.",
+   "shots": [
+    "shots/D-17_1_arrive.png",
+    "shots/D-17_3_after.png",
+    "shots/D-17_4_reminded.png"
+   ],
+   "vsRun2": "better"
+  },
+  {
+   "id": "D-18",
+   "tasks": [
+    "D3",
+    "E3"
+   ],
+   "scenario": "R3-05 · Daniel asks why 14 Dec was refused",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "Nina Home: \"The mobility desk is waiting for your answer\" (reminder) + \"A document to send · The photo of the invoice is cut…\". Requests card \"Waiting on you · Desk check\" but also \"Documents received. The desk checks them and answers by Wed 16 December.\" (contradicts). Messages: \"The desk asked for: bike invoice. Attach it here.\" + attach + Send. After: both invoices \"being checked\". Desk inbox row \"Nina Keller 1 … facture_velo.pdf, facture_velo_2026.pdf uploaded · Message · today 10:00 you · 1 unread message\", Waiting on employees 2→1. Request: second proof with its own viewer and fields, message \"Here is the whole page… 📎 facture_velo_2026.pdf\", \"Document sent. Read 9 Dec, 10:00\". Desk Messages header still reads \"Waiting on you\" (desk side).",
+   "shots": [
+    "shots/D-18_1_arrive.png",
+    "shots/D-18_2_before.png",
+    "shots/D-18_3_after.png",
+    "shots/D-18_4_home.png",
+    "shots/D-18_4_inbox.png",
+    "shots/D-18_4_sent.png"
+   ],
+   "vsRun2": "better"
+  },
+  {
+   "id": "D-19",
+   "tasks": [
+    "D7"
+   ],
+   "scenario": "R3-05 · Daniel asks why 14 Dec was refused",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "person page Holds \"Change…\" opens the grant line \"Yearly parking permit · Lausanne HQ garage · -2/105 · CHF 110 a month · 1 Jan – 31 Dec\" + Change vehicle / Move / Suspend / End early / End, review, condition / Review date. Change vehicle: \"The plate goes to the gate list from the date you pick.\" Plate (placeholder is Camille's real plate \"VD 123 456\"), From → Check: \"Ines reads: Vehicle VD 999 001 from Mon, 14 Dec. The gate list shows VD 999 001 from Mon, 14 Dec.\" → Confirm → Saved, \"1 change\", history note. Gate list 11 Dec: Ines not listed (released that day, so VD 482 117 cannot be checked), 14 Dec: \"105 (level -2) Ines Bovet VD 999 001 Permit\". Person page Vehicles still \"VD 482 117 · car\" with no upcoming change.",
+   "shots": [
+    "shots/D-19_1_arrive.png",
+    "shots/D-19_2_before.png",
+    "shots/D-19_3_after.png",
+    "shots/D-19_4_gate-11dec.png",
+    "shots/D-19_4_gate-14dec.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-20",
+   "tasks": [
+    "D7"
+   ],
+   "scenario": "R3-05 · Daniel asks why 14 Dec was refused",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "Move: \"To another car park or space from a date; the fee follows the car park.\" Car park, Space, From → Check: \"Ines reads: Moved to Renens surface lot from Mon, 14 Dec. Fee CHF 110 → CHF 80 from Mon, 14 Dec. The space goes to the first on the waitlist from Mon, 14 Dec.\" Back: nothing saved (reload shows LHQ, 105).",
+   "shots": [
+    "shots/D-20_2_before.png",
+    "shots/D-20_3_after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-21",
+   "tasks": [
+    "D7"
+   ],
+   "scenario": "R3-05 · Daniel asks why 14 Dec was refused",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Suspend: \"For a leave: the place is kept, no fee, the space goes to occasional bookings.\" From / Last day away / Reason (required, Check disabled without it). Asked 14 Dec–31 Jan: \"Last day away\" stays capped at 31 Dec (the grant ends 31 Dec 2026; his 2027 request not granted yet), so the preview reads \"Marco reads: Suspended Mon, 14 Dec to Thu, 31 Dec (Sabbatical…). No fee … (18 days); the place is kept. The space goes to occasional bookings for those dates.\" January cannot be covered and nothing is said about his 2027 request (still \"Ranked; results when the desk publishes\"). Confirm → Saved. Gate list 15 Dec: Marco Bianchi not listed. Occupancy next week Free: Occasional 51 (was 50) = his space counted; but Reduced mobility Used 1 / Free 6 of 8 (does not add up). This week: Thu 10 Yearly used 239 + released 13 > 240; Occasional used 63–65 of 50; future days Used visitors 0 while Free visitors 7 of 20.",
+   "shots": [
+    "shots/D-21_1_arrive.png",
+    "shots/D-21_2_before.png",
+    "shots/D-21_3_after.png",
+    "shots/D-21_4_occupancy-15dec.png",
+    "shots/D-21_4_occupancy-next-week.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-22",
+   "tasks": [
+    "D8"
+   ],
+   "scenario": "R3-05 · Daniel asks why 14 Dec was refused",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "search \"105\" → \"SPACES TODAY 105 (level -2) free today\" (+ Sandra Schmid E-0105 by id, Jérôme Rouge plate …105, R-00105). It does not say whose space it is (Ines) or that she released it, nor who has it today: occasional bookings have no space number (\"any\"), so nobody is shown. Clicking it opens Occupancy (generic, gate list of today). \"VD 482 117\" → \"Ines Bovet · plate: VD 482 117 · Ines holds a permit…\": no \"no right today: released\". No incident logging on the desk outside the Reception screen.",
+   "shots": [
+    "shots/D-22_1_arrive.png",
+    "shots/D-22_3_after.png",
+    "shots/D-22_4_search-105.png",
+    "shots/D-22_4_search-VD482117.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "D-23",
+   "tasks": [
+    "D10"
+   ],
+   "scenario": "R3-05 · Daniel asks why 14 Dec was refused",
+   "result": "fail",
+   "F": "issue",
+   "A": "issue",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "expected gap. no usage or no-show view. Looked at Insights (Finders, Everyone, Carpool potential, Shuttle candidates, Reach, PT/car by department), Employees (geocoding, segments, staff), Occupancy (Used/Released/Free per pool, no per-person usage).",
+   "shots": [
+    "shots/D-23_1_arrive.png",
+    "shots/D-23_4_employees.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "X-01",
+   "tasks": [
+    "X1"
+   ],
+   "scenario": "R3-04 · Reception: whose car is this?",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": 8,
+   "clicks": null,
+   "note": "reception lands on \"Reception · Lausanne HQ garage · 9 Dec\"; Plate field (placeholder is the very plate \"VD 482 117\"), Find. Result: \"Ines Bovet · R&D · no right today · No permit, booking or visit today in your car parks. · Internal 4412 · Log an incident\". No address/commute/payroll/history (ok). Missing: the space (105) and why (she released today); \"No permit\" is wrong, she holds one. ~8 s, 2 actions.",
+   "shots": [
+    "shots/X-01_1_arrive.png",
+    "shots/X-01_3_after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "X-02",
+   "tasks": [
+    "X1",
+    "D8"
+   ],
+   "scenario": "R3-04 · Reception: whose car is this?",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Today's list · 296 vehicles, filters All / Visitors (9) / Bookings (65), columns plate / name / why / space (bookings \"any\"). New incident: Plate, Kind (Blocking / Parked with no right / Damage / Other), What is happening, \"The incident joins the person's history, which the mobility desk sees.\" Saved: \"VD 482 117 · Parked with no right · 9 Dec, 10:00\". Claire, Ines history: \"Incident, VD 482 117 parked without a right: … · Nadia Keller\" (far down the list because every event of the day is at 10:00, the frozen clock).",
+   "shots": [
+    "shots/X-02_1_arrive.png",
+    "shots/X-02_2_before.png",
+    "shots/X-02_3_after.png",
+    "shots/X-02_4_ines-history.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "X-03",
+   "tasks": [
+    "X1"
+   ],
+   "scenario": "R3-04 · Reception: whose car is this?",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "as reception, #/people/E-0001 and #/payroll by URL → \"This screen is not open to your role (reception). Go to Reception\"; API refuses too (notForRole).",
+   "shots": [
+    "shots/X-03_3_after.png",
+    "shots/X-03_4_payroll.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "X-04",
+   "tasks": [
+    "X2"
+   ],
+   "scenario": "R3-04 · Reception: whose car is this?",
+   "result": "fail",
+   "F": "issue",
+   "A": "issue",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "expected gap. no line-manager role or confirm link (desk users roles: see X-06; employee requests never ask for a manager).",
+   "shots": [],
+   "vsRun2": "new"
+  },
+  {
+   "id": "X-05",
+   "tasks": [
+    "X3",
+    "M4"
+   ],
+   "scenario": "R3-04 · Reception: whose car is this?",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Paola (finance) read-only banner; Modal split readable (Allocated / Modelled / Declared / Observed; \"2026-01-05 to 2026-12-18\" raw ISO dates), Finance readable (revenue CHF 37'308, alternatives CHF 12'403, net, ledger), Scope 3 XLSX and \"PDF report\" enabled: pendular-report-2026.pdf, 13 pages, 119 KB. #/users not open to finance; no viewer role or share link. PDF nits: \"Carpool permits (one space a crew, price split)\" = old carpool model; \"On the waitlist 2\"; raw ISO dates (figures up to 2026-12-09).",
+   "shots": [
+    "shots/X-05_1_arrive.png",
+    "shots/X-05_3_after.png",
+    "shots/X-05_4_finance.png"
+   ],
+   "vsRun2": "same"
+  },
+  {
+   "id": "X-06",
+   "tasks": [
+    "C1",
+    "X3"
+   ],
+   "scenario": "R3-04 · Reception: whose car is this?",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Desk users: \"Who works in the tool, with which role. Reception sees only its car parks.\" Rows with name, e-mail, role select, car parks (checkboxes for reception), SEES column (mobility manager: inbox, people, rounds…; HR: people, occupancy, employees, finance, payroll; finance: occupancy, finance, payroll, insights · read only; reception: reception), Remove, Add a user, Save. Ticked Renens for Nadia → \"Saved.\"; her Reception now has a Car park picker (LHQ garage / Renens surface lot). Martin (HR) cannot open the page (\"not open to your role\"), so no read-only view; SEES lists screens, not what each role can do (HR \"read only\" not marked though the banner says so).",
+   "shots": [
+    "shots/X-06_1_arrive.png",
+    "shots/X-06_2_before.png",
+    "shots/X-06_3_after.png",
+    "shots/X-06_4_martin.png",
+    "shots/X-06_4_reception-after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "E-01",
+   "tasks": [
+    "E5"
+   ],
+   "scenario": "R3-10 · Léa moved and changed car",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "issue",
+   "E": "na",
+   "seconds": 5,
+   "clicks": 3,
+   "note": "Home \"Something changed?\" (I am moving / New car / Injury or temporary need / Long leave / Carpool) is easy to find (~5 s), but \"I am moving\" goes to #/commute#my-address and the app keeps showing Home (also on reload or direct URL): BUG, the link is dead. Found it via the Commute tab (My address · \"I am moving\", ~25 s, 3 clicks). Form: street, postcode, town, \"Moving on\" (default today), \"The mobility desk checks the new address before it counts. Your commute is then computed again, and the rules of your requests and permits are checked from your new home.\" Sent → \"You asked to move to Chemin des Vignes 4, 1162 St-Prex on Wed 9 December. The mobility desk has not answered yet. Once it is approved, what you can ask for and your place in a round may change.\" + \"Change what I asked\".",
+   "shots": [
+    "shots/E-01_1_arrive.png",
+    "shots/E-01_2_before.png",
+    "shots/E-01_3_after.png",
+    "shots/E-01_4_address-form.png",
+    "shots/E-01_4_my-address.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "E-02",
+   "tasks": [
+    "E5"
+   ],
+   "scenario": "R3-10 · Léa moved and changed car",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Home \"New car\" → #/commute#vehicles: same dead link (Home stays). On Commute, My vehicles \"Change\": plate, kind (car / electric car / plug-in hybrid / motorbike), seats, Add a vehicle, \"Declared on trust; the desk may ask for the registration.\" Saved → \"VD 230 999, car · Saved.\" Nothing says from when the gate list shows it, or that the vehicle is unchecked.",
+   "shots": [
+    "shots/E-02_1_arrive.png",
+    "shots/E-02_2_before.png",
+    "shots/E-02_3_after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "E-03",
+   "tasks": [
+    "E5",
+    "D2"
+   ],
+   "scenario": "R3-10 · Léa moved and changed car",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "inbox \"Address changes 2\" block (Ines seeded + Léa \"Moves on 9 Dec · 2 requests or permits may change · Review\"). Review opens inline: map with pin (\"Check the pin; drag it or search the address\"), Find the address, reason (needed to refuse), \"Approve the new address\" / Refuse. Approved → \"Approved: Léa Favre now lives at Chemin des Vignes 4, 1162 St-Prex. The commute is computed again. Every request and permit still meets its rules.\" Person page: home St-Prex (\"street\" quality), car 37 min, PT 44 min 1.19×, first PT 07:02; vehicles VD 230 999; history has the vehicle (\"from Thu, 10 Dec\" / \"from 2026-12-10\") but no line for the address approval. Gate list 10 Dec: Léa VD 230 999 (9 Dec VD 230 541). Léa gets no news card about the approved address (her Home only shows the new trip).",
+   "shots": [
+    "shots/E-03_1_arrive.png",
+    "shots/E-03_2_before.png",
+    "shots/E-03_3_after.png",
+    "shots/E-03_4_address-review.png",
+    "shots/E-03_4_gate-10dec.png",
+    "shots/E-03_4_lea-home.png",
+    "shots/E-03_4_lea-person.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "E-04",
+   "tasks": [
+    "E5",
+    "D7"
+   ],
+   "scenario": "R3-10 · Léa moved and changed car",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "Home \"Long leave\" → #/changed/longLeave (this one works): a \"Something changed?\" page with all five cases explained (\"New car … On a permit, the gate list has the new plate from tomorrow.\"), Long leave form: permit, Away from, Last day away, Why, \"Nothing to pay for the days away; your space waits for you.\" → \"Sent: suspend from Mon, 21 Dec to Thu, 31 Dec. The mobility desk tells you its answer; see it under Requests.\" Inbox row \"Long leave from 21.12.2026 to 31.12.2026: suspend (Parental leave)\"; card \"Granting suspends the grant on those days: no fee, the space goes to the occasional pool, the person gets it back on return.\" \"Grant: suspend\" (no dry run) → \"Granted: the grant is suspended during the leave.\" Ines: news \"Granted: Yearly parking permit · … suspended from 21.12.2026 to 31.12.2026: nothing to pay for those days…\", her 2026 permit card \"Suspended Mon, 21 Dec to Thu, 31 Dec: no fee, your place is kept.\" No CHF amount for the fee effect; dd.mm.yyyy dates; request \"Asked: Yearly permit · 21 Dec – 31 Dec · CHF 110\".",
+   "shots": [
+    "shots/E-04_1_arrive.png",
+    "shots/E-04_2_before.png",
+    "shots/E-04_3_after.png",
+    "shots/E-04_4_asked.png",
+    "shots/E-04_4_desk-request.png",
+    "shots/E-04_4_ines-book.png",
+    "shots/E-04_4_ines-home.png",
+    "shots/E-04_4_ines-requests.png",
+    "shots/E-04_4_long-leave-form.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "E-05",
+   "tasks": [
+    "E5"
+   ],
+   "scenario": "R3-10 · Léa moved and changed car",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "Hugo Home \"Injury or temporary need\" → #/offers/temporary-medical: \"Eligible · A space for a few weeks when a medical certificate keeps you off public transport or the bike. Free, on top of your PT subsidy. The mobility desk decides from the certificate.\" But \"For 9 Dec 2026 to 9 Dec 2026\" and the ask form has no dates (only car park order + document): he cannot ask for a few weeks. Car park order says \"The order never changes your chance of a permit\" (permit wording). \"The desk reads it and answers within 5 working days.\" Not sent.",
+   "shots": [
+    "shots/E-05_1_arrive.png",
+    "shots/E-05_3_after.png",
+    "shots/E-05_4_temp.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "E-06",
+   "tasks": [
+    "E7"
+   ],
+   "scenario": "R3-10 · Léa moved and changed car",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "Home \"Ask the mobility desk · For anything that is not a request. Answer within 2 working days.\" → #/desk: \"Questions about a payment, a rule, something that changed: write here. You get an e-mail when the desk answers.\" About select (Other / Payment / Moving / New vehicle / Temporary need / Long leave / Carpool), text, attach, Send → \"Waiting on the mobility desk · Answer within 2 working days · You · Other · 9 Dec, 10:00 · Can I park my motorbike…\", \"Sent to the mobility desk.\"",
+   "shots": [
+    "shots/E-06_1_arrive.png",
+    "shots/E-06_2_before.png",
+    "shots/E-06_3_after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "E-07",
+   "tasks": [
+    "E7",
+    "D2"
+   ],
+   "scenario": "R3-10 · Léa moved and changed car",
+   "result": "partial",
+   "F": "issue",
+   "A": "ok",
+   "M": "ok",
+   "E": "ok",
+   "seconds": 15,
+   "clicks": 3,
+   "note": "inbox has a \"Messages to the desk 1\" block (\"Léo Barbey · 9 Dec, 10:00 · 1 unread message · “Can I park my motorbike…”\") but the row is not a link; no Threads tile among the tiles; the \"Messages 1\" chip in Needs a check is a different thing (Nina's request message). Found via header search → person page \"Messages with the mobility desk · Waiting on you\" (~15 s, 3 clicks). Answer → \"Sent; Léo reads it in the app and by e-mail.\"; the inbox block disappears. Léo: news \"The mobility desk wrote to you … Read and answer\" and badge 1 on \"Ask the mobility desk\".",
+   "shots": [
+    "shots/E-07_1_arrive.png",
+    "shots/E-07_2_before.png",
+    "shots/E-07_3_after.png",
+    "shots/E-07_4_leo-home.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "E-08",
+   "tasks": [
+    "E3"
+   ],
+   "scenario": "R3-10 · Léa moved and changed car",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "Settings: \"One e-mail a day · A summary at the end of the day. Results and offered spaces still come at once.\" → \"Saved.\" A desk message to Anne afterwards sends no immediate mail (good), but the outbox shows no pending 17:00 digest or her setting: cannot see when she will get it. Outbox lists every mail of the day in the employee's language (FR/IT/DE subjects), e.g. Marco \"Il suo parcheggio cambia\" for the suspension. No mail for Léa's approved address.",
+   "shots": [
+    "shots/E-08_1_arrive.png",
+    "shots/E-08_2_before.png",
+    "shots/E-08_3_after.png",
+    "shots/E-08_4_outbox-after-message.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "E-09",
+   "tasks": [
+    "E6"
+   ],
+   "scenario": "R3-10 · Léa moved and changed car",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "Payments \"What I pay and receive · Month by month, as on your payslip\". December −CHF 54.95: \"Parking permit, 20 of 31 days −CHF 70.95\" (the 21–31 Dec suspension shows), \"Credit for released days, 4 days +CHF 16.00\", \"On your 25 Dec payslip · can still change until the month closes\". November −104 (\"2 days +CHF 6.00\": not CHF 4 a day), October −98 (3 days +12). Year so far −CHF 1'152.95 (received 128.00, paid 1'280.95, \"on your salary certificate\"). No dates per line (which days were released, by whom), no rule text. Totals for H-04: −1'152.95 / +128.00 / −1'280.95.",
+   "shots": [
+    "shots/E-09_1_arrive.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "E-10",
+   "tasks": [
+    "E8"
+   ],
+   "scenario": "R3-10 · Léa moved and changed car",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "Offer \"Visitor space · Booked by the host, charged to the host's cost centre. CHF 8 a day · First come, first served\"; Ask for it → car park, Visitor name, Day, \"Book for the visitor\". Booked; Requests card \"Visitor space · Granted · Mon, 14 Dec · Granted for Mon 14 December. · Cancel the booking\". Card does not show the visitor's name; no plate, arrival time or instructions to share (known). Cards are not in date order (11 Dec, long leave, 14 Dec).",
+   "shots": [
+    "shots/E-10_1_arrive.png",
+    "shots/E-10_2_before.png",
+    "shots/E-10_3_after.png",
+    "shots/E-10_4_booked.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "E-11",
+   "tasks": [
+    "E2"
+   ],
+   "scenario": "R3-10 · Léa moved and changed car",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "Book: slot chips Full day / Morning / Afternoon (Morning \"07:00 to 13:00: CHF 4 a day\"), tapping 10 Dec asks at once: \"Asked for Thu 10 December. The 15:00 round on Wed 9 December decides; you will see it here and on Home.\", day \"asked\", 7 of 8 days left. Desk footer \"Move to 15:05\" → \"Demo clock: 9 Dec, 15:05 · 2 rounds ran (one per car park)\". Sofia Home news \"Granted: Occasional parking · Granted: your PT trip takes 56 min vs 39 by car (ratio 1.4). Tier 4, rank 16, cut-off rank 106.\"; Requests \"Granted · Thu, 10 Dec · Morning · Granted for Thu 10 December. · Cancel the booking\". Nit: the 1-tap ask has no confirm; \"Save (0)\" button stays.",
+   "shots": [
+    "shots/E-11_1_arrive.png",
+    "shots/E-11_2_before.png",
+    "shots/E-11_3_after.png",
+    "shots/E-11_4_asked.png",
+    "shots/E-11_4_clock-1505.png",
+    "shots/E-11_4_requests.png"
+   ],
+   "vsRun2": "same"
+  },
+  {
+   "id": "E-12",
+   "tasks": [
+    "E1"
+   ],
+   "scenario": "R3-10 · Léa moved and changed car",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "(clock 15:05, Tomorrow = Thu 10 Dec) Ines: \"You released your space for this day. It is offered to colleagues. You get CHF 4 back for this day. Released\" + still \"Book Thu, 10 Dec\"; nothing says the desk did it. Marco: \"Your space: 003 (level -1), Lausanne HQ garage.\" and news \"Your parking changed · Suspended Mon, 14 Dec to Thu, 31 Dec (Sabbatical, told by his manager).\" (the desk's reason text verbatim); the Tomorrow card itself has no note about the coming suspension.",
+   "shots": [
+    "shots/E-12_1_arrive.png",
+    "shots/E-12_4_ines.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "M-01",
+   "tasks": [
+    "M1"
+   ],
+   "scenario": "R3-12 · Campaign: who has not asked",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Campaign tab: Dates Announce 1 Oct (sent to 936), Reminder 20 Oct (103), Reminder 28 Oct (47), Requests close 31 Oct, Results 14 Dec, Appeals close 28 Dec (date fields, \"date only, nothing is sent\"), days to appeal 14, Add a reminder. \"Who has not asked: 31 people · 30 hold a permit that ends · 1 was on the waitlist · See the list\" (names + ids + reason), \"Remind 31 now\". Requests closed on 31 Oct, yet the reminder is sent with no warning: \"Reminder sent to 31 people.\" and a new line \"sent to 31 · 9 Dec, 15:05\": they would only land at the end of the waitlist, the screen does not say so. Message templates per outcome (Announce / Reminder / Granted / Waitlist · 129 / Refused) in 4 languages with a preview. NOTE: one extra reminder went out from my own test call to the API (POST …/campaign/remind), so the 31 got two reminders; the API has no once-a-day limit there.",
+   "shots": [
+    "shots/M-01_1_arrive.png",
+    "shots/M-01_3_after.png",
+    "shots/M-01_4_list.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "M-02",
+   "tasks": [
+    "M1"
+   ],
+   "scenario": "R3-12 · Campaign: who has not asked",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Simulate: \"Changes 4 people: 2 now granted, 2 no longer granted\": Léa Favre waitlist 121 → granted rank 144 (after her move to St-Prex), Marco waitlist 127 → granted rank 5 (proof valid), Daniel Wilson and Mélanie Chappuis granted → waitlist 1 and 2. Publish…: \"Before you publish · You are publishing the simulation on screen, exactly as shown. 2 open items\": Open appeals (Camille R-01026, link), Carpools waiting (Sofia R-01028, link); \"1 person leaves during the period: Margaux Despland · last day 29 Jan 2027\"; special spaces (20 EV wishes on standard spaces); Who is told 240 / 129 / 0; \"Publishing cannot be undone\"; tick \"Publish anyway\" → \"Publish and notify (240 granted)\". After: \"Published on 9 Dec, 15:05. This round can no longer change.\" Campaign: Results 9 Dec sent to 369; Appeals close 23 Dec (14 days); outbox per outcome and language (\"Il suo posto auto: concesso\", \"Ihr Parkplatz: erteilt\", \"Votre place de parc : liste d'attente\"). The two 9 Dec reminders show as two rows.",
+   "shots": [
+    "shots/M-02_1_arrive.png",
+    "shots/M-02_2_before.png",
+    "shots/M-02_3_after.png",
+    "shots/M-02_4_campaign-after.png",
+    "shots/M-02_4_simulated.png"
+   ],
+   "vsRun2": "same"
+  },
+  {
+   "id": "M-03",
+   "tasks": [
+    "E4",
+    "E3"
+   ],
+   "scenario": "R3-12 · Campaign: who has not asked",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "on Daniel Wilson E-0965, not Léa. after the publish Léa is GRANTED (her move to St-Prex lengthened her trip: tier 6 rank 144, cut-off 158) so she has nothing to appeal; Léa reads \"Your parking space: granted … The details of your space are in Pendular.\" and \"Granted. Tier 6, rank 144, score 51.8, cut-off rank 158\" with the score parts. Used Daniel Wilson (pushed to waitlist 1): news \"Your parking space: waitlist · Hello Daniel, you are on the waitlist, place 1 … You can appeal until 23 December. · Appeal\"; card \"You are in tier 6, rank 159, the cut-off was rank 158. You are on the waitlist, position 1.\" + other ways. Appeal text + PDF → \"appeal sent. The desk answers within 5 working days.\" and the card keeps \"position 1\" + \"Appeal sent on Wed 9 December. The desk answers by Wed 16 December.\" (run 2 gap fixed). Desk: appeal card with the file, \"Upholding the appeal: a reserve space (4 free)\"; Reject needs a reason, then a confirm \"Reject Daniel's appeal? … Daniel reads: … The desk wrote: …\" → \"Yes, reject the appeal\" → \"Appeal rejected: the decision stands.\" Daniel: \"Your appeal of Wed 9 December was refused on Wed 9 December. The desk wrote: “…”\", keeps position 1, file \"read by the desk\".",
+   "shots": [
+    "shots/M-03_1_arrive.png",
+    "shots/M-03_2_before.png",
+    "shots/M-03_3_after.png",
+    "shots/M-03_4_appeal-sent.png",
+    "shots/M-03_4_desk-appeal.png",
+    "shots/M-03_4_desk-before-reject.png",
+    "shots/M-03_4_desk-confirm.png",
+    "shots/M-03_4_desk-rejected.png",
+    "shots/M-03_4_lea-home.png",
+    "shots/M-03_4_wilson-home.png",
+    "shots/M-03_4_wilson-requests.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "M-04",
+   "tasks": [
+    "M3"
+   ],
+   "scenario": "R3-09 · Permit price +10 % from 2027",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "issue",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "Finance \"What if\" levers: spaces ±, permit price (one value, CHF 110 a month, though Renens is 80 and P+R 95), PT subsidy %, cap → 121: \"Permit fees +CHF 57'732 a year, Net +CHF 57'732, CO2 ±0, Who is affected (0) · Nobody's permit or subsidy changes hands.\" (no list of the holders who pay more). Offers › Yearly permit: no \"new version\" button; editing the prices (per car park 121 / 88 / 105) and Save shows \"This offer has 676 requests, with 541 grants … They keep version 1. The new terms (price) become version 2 for new requests. New requests from [date] · Save as version 2 / Back to editing\". I left the date at its default (today, 9 Dec) instead of 1 Jan 2027: easy to miss. Versions: \"Version 2 from 9 Dec · in force · Changed: price CHF 110 → CHF 121\"; \"Version 1 replaced\". The 240 permits 2027 just granted stay on version 1 (CHF 110): there is no way to apply a price rise to existing holders from 1 Jan, and nobody is told (outbox: nothing). Ledger nit: release credits \"306 released days\" but still −CHF 1'208.",
+   "shots": [
+    "shots/M-04_1_arrive.png",
+    "shots/M-04_2_before.png",
+    "shots/M-04_3_after.png",
+    "shots/M-04_4_after-save.png",
+    "shots/M-04_4_offer-prices.png",
+    "shots/M-04_4_offer.png",
+    "shots/M-04_4_whatif.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "M-05",
+   "tasks": [
+    "M2"
+   ],
+   "scenario": "R3-09 · Permit price +10 % from 2027",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Occupancy next week, full day vs Morning vs Afternoon: Tue 15 Yearly 239 full day but 229 morning and 229 afternoon (the full day should be the busier half); morning and afternoon tables identical; Marco's suspended space: Occasional free 51 (seen in D-21) but Reduced mobility still 1 used; no \"released and reused\" figure on future days. Parking setup › Edit Lausanne HQ garage: pools as number fields. Occasional 50→52, Reserve 4→2 → Save did nothing visible: the Reserve features panel showed \"Covered: 4 spaces, more than the pool's 2\" next to the pool, not at Save. After Covered 4→2: \"Saved: Lausanne HQ garage.\" Car park named.",
+   "shots": [
+    "shots/M-05_1_arrive.png",
+    "shots/M-05_2_before.png",
+    "shots/M-05_3_after.png",
+    "shots/M-05_4_covered-conflict.png",
+    "shots/M-05_4_morning.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "M-06",
+   "tasks": [
+    "M4"
+   ],
+   "scenario": "R3-09 · Permit price +10 % from 2027",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "\"Export Scope 3 cat. 7 (XLSX)\" → scope3-cat7-2026.xlsx (5 sheets, 11 KB); \"PDF report\" → pendular-report-2026.pdf 13 pages. Headline 873 t life cycle / 499 t direct (run 2: 872.4 t; Léa's move to St-Prex adds ~1 t, X-05 earlier today read 872 t).",
+   "shots": [
+    "shots/M-06_1_arrive.png",
+    "shots/M-06_3_after.png"
+   ],
+   "vsRun2": "same"
+  },
+  {
+   "id": "M-07",
+   "tasks": [
+    "M5"
+   ],
+   "scenario": "R3-09 · Permit price +10 % from 2027",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "expected, T12 parked. Modal split has \"Survey response rate: All sites 47% 568/1200, Lausanne HQ 47%, Renens 49%\" and \"Willingness to change\"; Configuration has \"Survey required before asking ✗\" (rule table with raw keys \"SURVEYREQUIRED\", raw values \"source: declaredProof · dedicatedSpaces: ✓\", \"maxKm: 3 · maxPtMin: 25\"). No survey reminder, no mandatory option per question.",
+   "shots": [
+    "shots/M-07_1_arrive.png",
+    "shots/M-07_4_company.png"
+   ],
+   "vsRun2": "same"
+  },
+  {
+   "id": "M-08",
+   "tasks": [
+    "M6"
+   ],
+   "scenario": "R3-09 · Permit price +10 % from 2027",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Parking setup › Renens surface lot › \"Close spaces…\": From, Until (\"Empty: no end (“what if we lose these spaces”)\"), Which spaces (spread / per pool), spaces closed, chargers, accessible, reason, \"See who is hit\". 70 spaces from 1 Mar 2027, no end → per day \"0 of 70 · usually 0 in use\" for 28 working days and \"Nobody is hit · 0 permits · 0 bookings\": the 2027 Renens permits are not counted (no 2027 holders yet), so the closure impact cannot answer the question. Not saved (no draft kept). Finance What if \"Spaces for permits −40\" does answer for the company: permits 40 fewer, fees −CHF 52'440, subsidies +CHF 19'965, net −CHF 72'405, CO2 −76.5 t, and the 40 named people (\"loses the permit, takes the PT subsidy\"), but not per car park (it takes the lowest ranks of all sites).",
+   "shots": [
+    "shots/M-08_1_arrive.png",
+    "shots/M-08_2_before.png",
+    "shots/M-08_3_after.png",
+    "shots/M-08_4_finance-whatif.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "L-01",
+   "tasks": [
+    "C3"
+   ],
+   "scenario": "R3-08 · Renens closed for works",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "issue",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "Renens \"Closures · Draft 14 Dec to 18 Dec · 12 spaces · Resurfacing of row C · Open / Cancel closure\". Open → \"Change the closure\" form → See who is hit: per day \"58 of 70 · usually 40 in use\", \"8 people hit · 8 permits · 0 bookings\", per person \"Permit 5 days → 5 days: move to Renens surface lot, Occasional\" with fix choice As proposed / Compensate every day / Nothing (no CHF 4 credit amount shown). \"Apply and tell 8 people\" → \"Closure applied: 8 people are told.\" Outbox: \"Renens surface lot : 12 places fermées du lun. 14 déc. au ven. 18 déc.\" per person in their language. Occupancy Renens next week still \"40 / 70\" every day, Yearly 40 used, Occasional 0: the drop is not shown and no cell is marked closed. January closure (20 spaces, 12–23 Jan 2027): \"50 of 70 · usually 0 in use\", \"Nobody is hit\": the 2027 Renens permits are not found (check: no). Applied \"nobody hit\".",
+   "shots": [
+    "shots/L-01_1_arrive.png",
+    "shots/L-01_2_before.png",
+    "shots/L-01_3_after.png",
+    "shots/L-01_4_cl0001-impact.png",
+    "shots/L-01_4_jan-applied.png",
+    "shots/L-01_4_jan-impact.png",
+    "shots/L-01_4_occupancy-renens.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "L-02",
+   "tasks": [
+    "C3",
+    "E3"
+   ],
+   "scenario": "R3-08 · Renens closed for works",
+   "result": "partial",
+   "F": "na",
+   "A": "issue",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "Valérie Thévenaz (E-0039, one of the 8): news \"Renens surface lot: 12 spaces closed Mon, 14 Dec to Fri, 18 Dec · Resurfacing of row C. Mon, 14 Dec – Thu, 17 Dec: you park at Renens surface lot.\" (the same car park: says nothing useful; the pool \"Occasional\" is not named). Book: 14–18 Dec still \"my space\"; Payments December only \"Parking permit −CHF 80.00\": no credit line for the closure days.",
+   "shots": [
+    "shots/L-02_1_arrive.png",
+    "shots/L-02_3_after.png",
+    "shots/L-02_4_book.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "L-03",
+   "tasks": [
+    "C2"
+   ],
+   "scenario": "R3-08 · Renens closed for works",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Offers › Temporary parking (medical): left list of the 10 offers with their process in words (\"Desk review\", \"Round by tiers, desk confirms\", \"Instant if eligible\"); versions \"Version 1 · in force · 1 request · 1 grant\". The form is fields, not rules in words: Kind \"Monthly permit\" (for a temporary medical offer), Allocation process \"Desk review\", price Per \"free\", Period \"Once\", Exclusivity \"Not exclusive\", Eligibility \"No rule: everyone is eligible\", open to all sites. No review / renewal setting and no \"who decides\" sentence. No link from the offer to the company config inside the page (only the side nav: Company, Parking setup, Rounds).",
+   "shots": [
+    "shots/L-03_1_arrive.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "L-04",
+   "tasks": [
+    "C4",
+    "D7"
+   ],
+   "scenario": "R3-08 · Renens closed for works",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Occupancy \"Day of the list\" Mon 14 Dec → \"Export for access control\" → access-2026-12-14.xlsx: one sheet per car park + a cover sheet; Ines Bovet VD 999 001 \"Permit · Full day · -2/105 · E-0001 · Lausanne HQ garage\" ✓, her visitor Mme Rossi listed ✓, Marco E-0003 absent ✓ (another Marco Bianchi E-0770 at Park and Rail is a different person). Payroll December: no layout choice and no \"changes only\" switch; two buttons \"Export changes (XLSX)\" (payroll-changes-2026-12.xlsx, 914 lines on the Abacus sheet) and \"Export for Abacus\" (payroll-abacus-2026-12.xlsx, 1045 lines), both with the same 7 sheets and the same Abacus columns (MA-Nr, Lohnart, Betrag…). \"Changes\" file holds 914 lines although the screen says \"People with a change 5\": not changes only. Ines line \"Parking permit, 20/31 days, 11 suspended\" + \"release credit, 5 days\" is clear. No schedule (as expected).",
+   "shots": [
+    "shots/L-04_1_arrive.png",
+    "shots/L-04_2_before.png",
+    "shots/L-04_3_after.png",
+    "shots/L-04_4_payroll-exported.png"
+   ],
+   "vsRun2": "better"
+  },
+  {
+   "id": "L-05",
+   "tasks": [
+    "C1",
+    "E2"
+   ],
+   "scenario": "R3-08 · Renens closed for works",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Configuration › \"Bookable slots SLOTTYPES\": \"Full day 07:00–19:00, Morning 07:00–13:00 ×0.5, Afternoon 13:00–19:00 ×0.5, Early shift 06:00–14:30, Late shift 14:00–22:30, Night shift 04:30–13:00\" on one line with times; weights only on half days (shifts implicitly ×1); \"Renens only\" for Late shift not stated; \"Shift slots open to everyone ✗\". Raw keys still printed under every rule (SLOTTYPES, RELEASE \"partial: ✓ · splitOnRebook: ✓\"). Read only (no edit from here).",
+   "shots": [
+    "shots/L-05_1_arrive.png",
+    "shots/L-05_3_after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "L-06",
+   "tasks": [
+    "E2"
+   ],
+   "scenario": "R3-08 · Renens closed for works",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "Camille (E-0004) Book shows \"Early shift · Full day · Morning · Afternoon\" with times and price in the button label (\"Early shift, 06:00 to 14:30: CHF 8 a day\"); Sofia (E-0005) only Full day / Morning / Afternoon ✓. Ines: Release my space › Afternoon › tap Mon 14 → button becomes \"Release this day\" → \"Released: Mon 14 December. You get CHF 2 back per day.\" The calendar then shows 14 as plain \"released\" (no \"afternoon\" mark) and the footer turns to \"5 days released … You get CHF 2 back for each released day\" (the half-day price is applied to every day in the sentence). Desk occupancy next week, LHQ Yearly Mon 14: Afternoon 228 vs Full day 229 ✓ half day counted. **BUG:** Ines's Book calendar shows 21–31 Dec as \"my space\" although her long leave (E-04) suspends her permit 21–31 Dec (payroll counts \"11 suspended\").",
+   "shots": [
+    "shots/L-06_1_arrive.png",
+    "shots/L-06_2_before.png",
+    "shots/L-06_3_after.png",
+    "shots/L-06_4_before-save.png",
+    "shots/L-06_5_undefined.png",
+    "shots/L-06_6_undefined.png",
+    "shots/L-06_7_undefined.png"
+   ],
+   "vsRun2": "better"
+  },
+  {
+   "id": "L-07",
+   "tasks": [
+    "E5"
+   ],
+   "scenario": "R3-13 · Carpool driver left alone",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "Sofia's Carpool: \"My crew · Waiting for a passenger · Your carpool permit is granted as soon as one passenger confirms. Car VD 771 204 · You pay CHF 55 a month; passengers pay nothing · 1 seat free of 3\"; passengers \"Léo B., invited, not answered yet · Maxime B., invited…\" (first name + initial ✓) with Withdraw; matches \"Pierre F. · Le Mont-sur-Lausanne · Good fit · Your detour 0 min (1 %) · Days in common…\" ✓. Remind: first press gives no visible confirmation; second press shows a raw error \"POST /api/me/requests/:id/remind-carpool: 429 tooSoon: Already reminded in the last 24 hours; you can remind again from 2026-12-10T14:05:00.000Z\" (route, code and UTC ISO time shown to the employee) and the button stays enabled.",
+   "shots": [
+    "shots/L-07_1_arrive.png",
+    "shots/L-07_2_before.png",
+    "shots/L-07_3_after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "L-08",
+   "tasks": [
+    "E5",
+    "D2"
+   ],
+   "scenario": "R3-13 · Carpool driver left alone",
+   "result": "partial",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "Léo Home card \"Carpool invitation · To answer · Sofia M. invites you to ride along … from 1 Jan 2027\", lists what he gets (pay nothing, 6 occasional days a month, 4 rides home, \"You give up nothing you hold now\") ✓ → Confirm: the card just disappears (no \"confirmed\" line on Home or in news). Sofia's crew \"Active · You hold the carpool permit … CHF 55 a month; passengers pay nothing\" ✓; Léo \"You ride with Sofia Martins · Active · You pay nothing\". Desk R-01028 already \"Granted · system: carpool permit with 1 passenger, CHF 55 a month\" (automatic on the first confirmation, matches the K rule; nothing left for the desk to grant), history has \"Reminder sent · Reminded Léo B., Maxime B.\" + \"Partner confirmed\". **BUG:** Maxime (E-0404) can no longer decline: after Léo confirmed, the invitation card is gone from his Home and his Carpool page, but Sofia's crew, Léo's crew and the desk still show \"Maxime B., invited, not answered yet\". Léo's carpool page says \"Your own parking permit, if any, has ended\" although the crew starts 1 Jan 2027. Maxime's Home also has two \"Reminder: Yearly parking permit, requests until 31 October\" news (sent 9 Dec, deadline in the past; one is my M-01 API mistake).",
+   "shots": [
+    "shots/L-08_1_arrive.png",
+    "shots/L-08_2_before.png",
+    "shots/L-08_3_after.png",
+    "shots/L-08_4_E-0404-carpool.png",
+    "shots/L-08_5_undefined.png",
+    "shots/L-08_6_undefined.png",
+    "shots/L-08_7_undefined.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "L-09",
+   "tasks": [
+    "D9",
+    "E5"
+   ],
+   "scenario": "R3-13 · Carpool driver left alone",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "ok",
+   "seconds": 5,
+   "clicks": 3,
+   "note": "trigger 5 s scripted, 3 clicks: Home → Carpool → Leave the crew → \"Leave from today? The driver is told.\" → Leave. Léo's page drops the crew (no line saying he left or what he holds now). Sofia: \"My crew · Alone · Every passenger has left. Invite another by Fri 8 January 2027, or the permit goes to the standard price.\" (30 days from 9 Dec ✓), still \"CHF 55 a month\", suggested partners listed with Invite ✓ (the standard price amount is not named). Desk #/crews: summary \"1 in grace period\", a \"Grace period\" filter tab (check: yes, one list of drivers in grace) and row \"Sofia Martins · Léo Barbey · left · Maxime Blanc · invited, no answer · 1 / 3 · 0 · grace period until 8 Jan 2027 · R-01028\" ✓ (\"1 / 3\" seats counts the unanswered invitee).",
+   "shots": [
+    "shots/L-09_1_arrive.png",
+    "shots/L-09_2_before.png",
+    "shots/L-09_3_after.png",
+    "shots/L-09_4_sofia-alone.png",
+    "shots/L-09_5_undefined.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "L-10",
+   "tasks": [
+    "D9"
+   ],
+   "scenario": "R3-13 · Carpool driver left alone",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Insights › Carpool potential: per corridor \"North: Cheseaux-sur-Lausanne, Echallens, Yverdon-les-Bains and 25 more places to Lausanne HQ · 19 crews · 56 people · 37 spaces freed · 4 of 56 opted in · Ask to opt in (52)\". One click sends at once (no preview of the message, no confirm): the row turns to \"52 invitations sent · 4 already opted in\". The E-mails outbox (573 mails, checked by GET /api/desk/outbox) has none of the 52 invitations, so the desk cannot see what was sent. Also no mail to Sofia when Léo left her crew (L-09). Headline mismatch: finder \"Carpool potential 315\" vs \"97 crews, 218 spaces freed\".",
+   "shots": [
+    "shots/L-10_1_arrive.png",
+    "shots/L-10_2_before.png",
+    "shots/L-10_3_after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "L-11",
+   "tasks": [
+    "H3"
+   ],
+   "scenario": "R3-07 · Leavers and joiners",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Employees has \"Joining\" and \"Leaving\" filters (3 each) ✓: \"Loïc Favre E-0047 Leaves 17 Dec\", \"Margaux Despland E-0152 Leaves 29 Jan 2027\", \"Léa Thévenaz E-0157 Leaves 18 Dec\"; \"Léa Rossier E-0612 Starts 11 Jan 2027\", \"Julie Perret E-0655 Starts 4 Jan 2027\", \"Nadia Morel E-0745 Starts 18 Jan 2027\" ✓. Léa Thévenaz page: permit \"1 Jan – 18 Dec\", history \"Ends on Fri, 18 Dec 2026, your last working day\" and her 2027 request R-00658 \"Cancelled … Closed: your last working day is Fri, 18 Dec 2026\" ✓, but the header has no leaving date and nothing says where her space goes after 18 Dec (no waitlist move shown). Margaux E-0152 (leaves 29 Jan 2027) is still \"Waitlist place 98\" on the 2027 list: the 15:05 publish waitlisted her after the 09:00 note \"Ends on Fri, 29 Jan 2027\"; she does not leave the waitlist (a grant for 2027 would last 4 weeks).",
+   "shots": [
+    "shots/L-11_1_arrive.png",
+    "shots/L-11_2_before.png",
+    "shots/L-11_3_after.png",
+    "shots/L-11_4_E-0157.png",
+    "shots/L-11_5_undefined.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "L-12",
+   "tasks": [
+    "H3"
+   ],
+   "scenario": "R3-07 · Leavers and joiners",
+   "result": "partial",
+   "F": "issue",
+   "A": "issue",
+   "M": "ok",
+   "E": "ok",
+   "seconds": 6,
+   "clicks": 3,
+   "note": "(trigger: header search \"Hugo Rey\" → person page in 6 s / 3 clicks, then not found there: \"Do for Hugo ▾ › End\" only opens the grant actions of his 2026 subsidy; the last working day lives in Employees › staff table › click the name row › \"Last working day\" panel; I looked it up in the code; >30 s → F issue). Panel: date + \"See what changes\" → \"What would change: 1 grant ends · no request closed · no request shortened · no booking cancelled · This cannot be undone.\" (which grant is not named; his 2027 PT subsidy R-01031 is not shown in \"Holds now\" either) → \"Set the last day\": the panel resets with no \"Saved\" line. Person page: history note on R-01031 \"Ends on Sun, 31 Jan 2027, your last working day.\" ✓ but no leaving date in the header. Hugo's Home: \"Your last working day is Sunday 31 January 2027. What you hold ends that day; requests for later are closed.\" ✓",
+   "shots": [
+    "shots/L-12_1_arrive.png",
+    "shots/L-12_2_before.png",
+    "shots/L-12_3_after.png",
+    "shots/L-12_4_leave-panel.png",
+    "shots/L-12_5_undefined.png",
+    "shots/L-12_6_undefined.png",
+    "shots/L-12_7_undefined.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "L-13",
+   "tasks": [
+    "H3",
+    "H6",
+    "D4"
+   ],
+   "scenario": "R3-07 · Leavers and joiners",
+   "result": "fail",
+   "F": "ok",
+   "A": "ok",
+   "M": "issue",
+   "E": "issue",
+   "seconds": null,
+   "clicks": null,
+   "note": "Upload: mapping guessed every column (hired_on → Hired on, reduced_mobility → Reduced mobility (HR)) ✓; \"Check only\" → \"1 rows: 1 would be added … 1 joins, nobody leaves · Joining: Paul Test (first day 4 Jan 2027) · 1200 people on the list today are not in this file: they stay unless you tick 'whole staff list'\" ✓ (clear). \"Upload and geocode\" → \"Uploaded. 1 added\" but the line table says \"E-9101 Paul Test Updated\". Person page: no \"starts 4 Jan\" and no reduced mobility in the header (only on the request page \"Needs and wishes: reduced mobility\"); \"Occasional days: 0 of 8 this month\" before his first day. Do for Paul › New request… › Yearly parking permit: dates default to 10 Dec–10 Dec (set 4 Jan–31 Dec 2027), space \"accessible\", Checks \"Home outside the exclusion zone: yes or reduced mobility card: yes (you: 0.9 km, 15 min by PT…)\" · \"Free accessible spaces … at least 3 of 8\" → \"Save as request, decide later\" → **BUG:** the request is refused at once by the system: \"Not granted: Home outside the exclusion zone: yes or reduced mobility card: yes (you: 0.9 km…)\", history \"Proof added (Refused)\". The reduced-mobility exception is ignored and the refusal sentence quotes the check as if it passed; nothing sits in the reduced-mobility tier. Paul's Home shows the refusal news, and a Welcome card: \"Welcome! Your first day is Monday 4 January 2027. You can already ask for what you need … a late permit request goes to the end of the waitlist. Tell us how you plan to come to work\" (welcome message exists, better than expected).",
+   "shots": [
+    "shots/L-13_1_arrive.png",
+    "shots/L-13_2_before.png",
+    "shots/L-13_3_after.png",
+    "shots/L-13_4_person.png",
+    "shots/L-13_5_undefined.png",
+    "shots/L-13_6_undefined.png",
+    "shots/L-13_7_undefined.png",
+    "shots/L-13_8_undefined.png",
+    "shots/L-13_9_undefined.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "H-00",
+   "tasks": [],
+   "scenario": "R3-06 · Payroll cut-off tomorrow",
+   "result": "pass",
+   "F": "na",
+   "A": "ok",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "POST /api/demo/reset → {\"ok\":true}; POST /api/demo/clock 2026-12-17T09:00+01:00 → ran the 12 daily rounds 10–17 Dec (LHQ + Renens). Desk footer \"Demo clock: 17 Dec, 09:00 · Move to 18 Dec 07:30\".",
+   "shots": [
+    "shots/H-00_1_arrive.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "H-01",
+   "tasks": [
+    "H1"
+   ],
+   "scenario": "R3-06 · Payroll cut-off tomorrow",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": 5,
+   "clicks": 1,
+   "note": "trigger: as Martin, Payroll is in the left nav, 1 click, ~5 s. \"December 2026 · cut-off 18 Dec · on the 25 Dec payslip\"; \"You close the month here; everything else stays read only for HR\" (but the user picker still says \"Martin Steiner · HR (read only)\"). Fixed amounts tab: 3 changes each in one line with wage type, Nov, Dec, Why (\"Léa Thévenaz 5410 Parking permit −110.00 → −63.85 · Leaves 18 Dec · prorated 18 of 31 days\", \"Loïc Favre 6120 PT subsidy … Leaves 17 Dec · prorated 17 of 31\", \"Luc Perret 6120 … Ended 15 Nov\") ✓. Corrections: \"Luc Perret 6120 PT subsidy · for Nov 2026 · paid then +30.40 · correction −15.20 · Ended from 16 Nov, decided 2 Dec, after November closed\" ✓. Export changes (XLSX): payroll-changes-2026-12.xlsx, wage codes 5410, 5420, 6110, 6120, 6140 ✓, the 3 changes and the correction are there with text (\"PT subsidy, correction for 2026-11\") but the file holds all 913 December lines, not changes only; file total −24'803.30 vs screen Deductions CHF 36'735 − Paid CHF 12'395 = 24'340 (does not match at a glance). Check A: yes for the 3 changes and the correction; no for the totals.",
+   "shots": [
+    "shots/H-01_1_arrive.png",
+    "shots/H-01_2_before.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "H-02",
+   "tasks": [
+    "H2"
+   ],
+   "scenario": "R3-06 · Payroll cut-off tomorrow",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Claire: \"Close December\" is disabled with \"HR closes the month; the mobility desk and finance see it\" ✓ (no tooltip, but the line says why). Martin: Close December → \"Closing freezes December for 1033 people. Anything decided later is paid as a correction in January. The cut-off is 18 Dec: what changes until then will also come as corrections in January.\" → Close the month → \"🔒 Closed on 17 Dec by Martin Steiner: these lines are frozen.\" ✓. Claire: Marco › Change… › End early, last day 15 Dec → raw error \"POST /api/grants/:id/actions: 400 badRequest: lastDay must be from yesterday to the day before the current end\" (backdating beyond yesterday not allowed and the date field does not say so); with 16 Dec: \"Marco reads: Ends on Wed, 16 Dec … Fee prorated: 16 of 31 days in December 2026. The space goes to the first on the waitlist from Thu, 17 Dec.\" → Confirm (the preview does not say December is closed and this becomes a correction). Martin: the month picker stops at December 2026, so January cannot be read and the correction is not visible anywhere; the frozen Abacus file keeps Marco at −110 ✓ but his person history now says \"Payroll December 2026: permit CHF 57\" (contradicts the frozen month), and history line \"Ends on 2026-12-16\" raw date.",
+   "shots": [
+    "shots/H-02_1_arrive.png",
+    "shots/H-02_2_before.png",
+    "shots/H-02_3_after.png",
+    "shots/H-02_4_end-early-check.png",
+    "shots/H-02_5_undefined.png",
+    "shots/H-02_6_undefined.png",
+    "shots/H-02_7_undefined.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "H-03",
+   "tasks": [
+    "H4"
+   ],
+   "scenario": "R3-06 · Payroll cut-off tomorrow",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": 6,
+   "clicks": 3,
+   "note": "trigger 6 s scripted, 3 clicks: header search \"Ines\" → Ines Bovet → Statement. the person page shows a read-only banner for HR ✓; Statement dialog \"What Ines Bovet pays and receives, 2026 · Year so far: received CHF 120, paid CHF 1'320\", per month \"December 2026 · On the 25 Dec payslip −CHF 102.00 · Parking permit −CHF 110.00 · Credit for released days, 2 days +CHF 8.00\" ✓ and the same lines as her app Payments ✓ (no CHF 85 line exists after the reset; her December is −102). Lines have no dates and no rule: which days were released and at what rate is not said, and several credits do not fit CHF 4 a day (\"2 days +CHF 6.00\" in November, \"8 days +CHF 30.00\" in August: half days not shown).",
+   "shots": [
+    "shots/H-03_1_arrive.png",
+    "shots/H-03_3_after.png",
+    "shots/H-03_4_ines-app.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "H-04",
+   "tasks": [
+    "H5",
+    "E6"
+   ],
+   "scenario": "R3-06 · Payroll cut-off tomorrow",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Payroll › \"Year 2026 · As paid: closed months as frozen, open months as they stand. For the salary certificate.\" Table per person: cost centre, Paid by them, Received, Net, Statement; \"Filter by name or id\" → \"Ines Bovet E-0001 CC-410 CHF 1'320.00 CHF 120.00 −CHF 1'200.00\" = her app \"Year so far −CHF 1'200.00 · Received CHF 120.00 · paid CHF 1'320.00\" ✓. Column header reads \"R.FIN.CC\" (unclear); fees and subsidies are not split by kind (a PT subsidy and a release credit both land in \"Received\").",
+   "shots": [
+    "shots/H-04_1_arrive.png",
+    "shots/H-04_2_before.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "H-05",
+   "tasks": [
+    "H6"
+   ],
+   "scenario": "R3-06 · Payroll cut-off tomorrow",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "better than expected. Julie Perret (E-0655, starts 4 Jan) app Home: \"Welcome! Your first day is Monday 4 January 2027. You can already ask for what you need from then on: a late permit request goes to the end of the waitlist. Tell us how you plan to come to work: about 5 minutes.\" ✓. But no welcome e-mail in the outbox (an employee who has not started will not open the app unprompted) and the desk cannot send one (\"Do for\" has no invite). Desk person page has no \"starts 4 Jan\" and shows \"Occasional days: 0 of 8 this month\" plus 2026 payroll history for occasional days every month (CHF 52 for 7 days in November…) for someone who has not started yet (seed inconsistency).",
+   "shots": [
+    "shots/H-05_1_arrive.png",
+    "shots/H-05_2_before.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "H-06",
+   "tasks": [
+    "H7"
+   ],
+   "scenario": "R3-06 · Payroll cut-off tomorrow",
+   "result": "pass",
+   "F": "ok",
+   "A": "ok",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Paola (finance) lands with the read-only banner; Finance and reports: ledger by line with basis (\"Visitors, charged to cost centres · 170 visits · CHF 1'356\", \"Release credits · 303 released days, CHF 4 · −CHF 1'200\" (303 × 4 = 1'212: half days again)), \"Net by cost centre\" CC-410 CHF 6'002 … ✓; payroll XLSX has the cost-centre sheet and a visitor sheet (date, host, cost centre charged, car park, charge) ✓ (seen in L-04). Paola's Payroll has only the two exports, no Close button (both months were closed already, so \"cannot close\" is shown by absence). Finance nav: Occupancy, Insights, Modal split, Finance, Payroll.",
+   "shots": [
+    "shots/H-06_1_arrive.png",
+    "shots/H-06_2_before.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "O-01",
+   "tasks": [
+    "C1"
+   ],
+   "scenario": "Part O · onboarding a company (wipes the demo)",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Onboarding lists 9 steps + Review with what each holds (\"Company 4 languages · 2 legal entities Done\", \"Car parks and pools 4 car parks · 15 pools · 470 spaces\", \"Tiers and rounds 2 policies · 10 tiers · 2 yearly rounds To check\", \"Staff 1200 people · 26 to place To check\") and Review \"Demo SA is ready to go live: nothing blocks. To check: Tiers and rounds: Renens: no yearly round yet · Staff: 26 addresses to place by hand\" ✓. Gaps: no step for desk users and roles; Company step's months are in French (\"janvier…\") in the English UI and site shifts are \"Tôt / Nuit / Tard\"; Rules step shows raw keys (TIMEZONE, DAILYROUNDAT, maxKm…); HR data step shows every field \"Not set\" in the select although the summary says \"10 fields mapped\" (to verify); the Slots step opens with an empty first row.",
+   "shots": [
+    "shots/O-01_1_arrive.png",
+    "shots/O-01_2_before.png",
+    "shots/O-01_3_after.png",
+    "shots/O-01_4_employees.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "O-02",
+   "tasks": [
+    "C1",
+    "C2"
+   ],
+   "scenario": "Part O · onboarding a company (wipes the demo)",
+   "result": "partial",
+   "F": "ok",
+   "A": "issue",
+   "M": "issue",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "wall clock for the 9 steps by script, including lookups: about 5–6 min; a person typing would need about 15–20 min for this minimal company. \"Start a new company (demo)\" asks a name, \"Empty the demo and start\" (says Reset brings Demo SA back) ✓. Company ✓. Site: name, canton, address picked from the swisstopo list, hours ✓ (id lausanne-hq made from the name). Rules: defaults kept; \"To check: No exclusion zone\" ✓. Car park: name, address, total, \"+ Add pool\" (Yearly 50, Occasional 10), Save → \"Saved: Garage HQ\" ✓; \"Main car park\" stays \"–\" unless picked. Slots: 3 defaults, Done. Offers: \"New offer\" leaves onboarding for #/offers/new; three offers saved but **all Closed** (\"Open to employees\" is unticked by default and the onboarding only says \"No open offer\"); PT subsidy saved with no share or cap (nothing blocks it). Exclusivity group \"Permit or PT subsidy\": **BUG** raw error \"PUT /api/exclusivity-groups: 400 badRequest: Group group-1: name.fr is required\" (the form has one name field in English), so the group cannot be saved. Tiers: \"New policy\" comes prefilled with Reduced mobility (granted) + Everyone else (PT/car ratio) ✓ in sentences; \"Create the 2027 round\" makes a round with dates in the past (\"Requests from 1 to 31 October 2026, run on 15 November\", today 17 Dec) and status open, not flagged. HR data: selects without labels in the cells; 2 fields mapped ✓. Staff: B6-02 CSV → \"Check only: 3 rows: 2 would be added, 1 with an error · Unknown site \"renens\" (known: Lausanne HQ)\" ✓ clear; upload → \"2 added\" but rows say \"Updated\"; \"1 addresses to place by hand\". Desk users are not an onboarding step and the empty company still lists Demo SA's 4 desk users (claire.dubois@demo-sa.ch…). Review: \"Atelier Test SA is ready to go live: nothing blocks. To check: Rules: No exclusion zone · Offers: No exclusivity group · Staff: 1 addresses to place\" (does not mention the past round dates, the PT subsidy without amount, the line that failed, or desk users).",
+   "shots": [
+    "shots/O-02_1_arrive.png",
+    "shots/O-02_2_before.png",
+    "shots/O-02_3_after.png",
+    "shots/O-02_4_car-park.png",
+    "shots/O-02_5_undefined.png",
+    "shots/O-02_6_undefined.png",
+    "shots/O-02_7_undefined.png",
+    "shots/O-02_8_undefined.png",
+    "shots/O-02_9_undefined.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "O-03",
+   "tasks": [],
+   "scenario": "Part O · onboarding a company (wipes the demo)",
+   "result": "pass",
+   "F": "na",
+   "A": "ok",
+   "M": "ok",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "footer \"Reset demo\" → Onboarding shows Demo SA again (4 languages, 2 sites, 4 car parks, 470 spaces, 1200 people); clock back to \"9 Dec, 10:00\".",
+   "shots": [
+    "shots/O-03_3_after.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "Q-01",
+   "tasks": [],
+   "scenario": "Part Q · across both apps",
+   "result": "pass",
+   "F": "na",
+   "A": "ok",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "scripted scan of 11 employee routes (home, commute, offers, book, book/book, requests, payments, carpool, changed/longLeave, changed/moving, ask) for the 7 personas against the 857 distinct staff names: no other employee's full name anywhere; first name + initial only in carpool places (Sofia's crew, matches, Léo's invitation, requests and Ask-the-desk carpool lines). Once a crew is active, crew members see each other's full name (\"You ride with Sofia Martins\", \"Léo Barbey, confirmed\", L-08), which is within the opt-in.",
+   "shots": [],
+   "vsRun2": "new"
+  },
+  {
+   "id": "Q-02",
+   "tasks": [],
+   "scenario": "Part Q · across both apps",
+   "result": "partial",
+   "F": "na",
+   "A": "issue",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "FR and DE on desk person page, Log contact dialog, Do for menu, reception, payroll, setup, rounds, inbox, and employee Home, Something changed, Ask the desk, payments, carpool: the interface is fully translated (\"Für Ines erledigen ▾\", \"Kontakt erfassen\", \"Hat sich etwas geändert? Ich ziehe um…\"); no English API text in these screens. Left: Configuration prints raw rule keys and values in every language (bySite, splitOnRebook, maxKm, maxPtMin, declaredProof, dedicatedSpaces, hasPlate, businessCarUse); seeded texts stay English (pool notes in Parking setup, contact notes and appeal quotes in the inbox); onboarding months in French in EN/DE; earlier raw API errors (L-07 429, H-02 400, O-02 400) are English in every language.",
+   "shots": [
+    "shots/Q-02_1_arrive.png",
+    "shots/Q-02_2_before.png",
+    "shots/Q-02_3_after.png",
+    "shots/Q-02_4_de-home.png",
+    "shots/Q-02_5_undefined.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "Q-03",
+   "tasks": [],
+   "scenario": "Part Q · across both apps",
+   "result": "pass",
+   "F": "na",
+   "A": "ok",
+   "M": "ok",
+   "E": "ok",
+   "seconds": null,
+   "clicks": null,
+   "note": "same screens with ?mock=1 vs the API (fresh session each): plate search VD 482 117, Ines's \"Answer in one line\", reception plate result, payroll December figures (Deductions CHF 36'027 …), Renens closure impact (8 people hit · 8 permits) and Ines's Ask the desk thread are identical; mock shows the banner \"Demo data (offline)…\". Reception for Ines today says \"no right today · No permit, booking or visit today\" although she holds a permit and only released today (same wording issue as X-01).",
+   "shots": [
+    "shots/Q-03_1_arrive.png",
+    "shots/Q-03_2_before.png"
+   ],
+   "vsRun2": "new"
+  },
+  {
+   "id": "Q-04",
+   "tasks": [],
+   "scenario": "Part Q · across both apps",
+   "result": "pass",
+   "F": "na",
+   "A": "ok",
+   "M": "na",
+   "E": "na",
+   "seconds": null,
+   "clicks": null,
+   "note": "Verdicts for the 39 tasks are in taskVerdicts.",
+   "shots": [],
+   "vsRun2": "new"
+  }
+ ],
+ "taskVerdicts": {
+  "D1": {
+   "verdict": "part",
+   "steps": [
+    "D-01",
+    "D-02",
+    "D-03",
+    "D-04",
+    "D-15"
+   ],
+   "note": "Search by full name, e-mail, plate, id and request works and the person page answers in one line; first name alone misses (two Camille Rochat) and the header \"Log a call or e-mail\" picker does not select with the mouse.",
+   "task": "\"Where is my request?\" by phone or email",
+   "review": "Partly"
+  },
+  "D2": {
+   "verdict": "part",
+   "steps": [
+    "S-02",
+    "D-13",
+    "D-14",
+    "D-16",
+    "E-03",
+    "E-07",
+    "L-08"
+   ],
+   "note": "Tiles, chips, Last contact and due dates work; no Threads tile, the Messages to the desk row is not a link, follow-ups cannot be closed or linked.",
+   "task": "Work the inbox",
+   "review": "Supported"
+  },
+  "D3": {
+   "verdict": "yes",
+   "steps": [
+    "S-03",
+    "D-18"
+   ],
+   "note": "Ask for a document puts the request in Waiting on employees with reminders; the asked document shows as a raw key (bikeInvoice).",
+   "task": "Ask the employee for more",
+   "review": "Being built"
+  },
+  "D4": {
+   "verdict": "part",
+   "steps": [
+    "D-05",
+    "D-06",
+    "L-13"
+   ],
+   "note": "Log contact → request for the person works with the file; the file is not on the person page, and a desk-made yearly request for a reduced-mobility joiner was refused at once by the system (L-13).",
+   "task": "Request arriving by email or on paper",
+   "review": "Missing"
+  },
+  "D5": {
+   "verdict": "part",
+   "steps": [
+    "D-07",
+    "D-08",
+    "D-09"
+   ],
+   "note": "Temporary medical grant with terms and a condition works; the condition of a future grant cannot be marked met (D-09 blocked).",
+   "task": "Urgent temporary need, granted on a condition",
+   "review": "Missing"
+  },
+  "D6": {
+   "verdict": "part",
+   "steps": [
+    "D-10",
+    "D-11"
+   ],
+   "note": "Release, book and visitor for the person work (gate list day picker shows M. Dupont); no cancel on behalf, no \"by the desk\" line for the employee.",
+   "task": "Do it for them: release, book, cancel, visitor",
+   "review": "Missing"
+  },
+  "D7": {
+   "verdict": "part",
+   "steps": [
+    "D-09",
+    "D-19",
+    "D-20",
+    "D-21",
+    "E-04",
+    "L-04"
+   ],
+   "note": "Change vehicle, move, suspend, end early, review date with a preview; suspension capped at the current grant end, no backdating beyond yesterday, future grants not shown.",
+   "task": "Change an existing permit",
+   "review": "Missing"
+  },
+  "D8": {
+   "verdict": "part",
+   "steps": [
+    "D-22",
+    "X-02"
+   ],
+   "note": "Reception plate search, today list and incidents work; a space number search does not say whose space it is; \"No permit\" for a holder who released today.",
+   "task": "Space taken, gate does not open, wrong car",
+   "review": "Partly"
+  },
+  "D9": {
+   "verdict": "part",
+   "steps": [
+    "D-14",
+    "D-17",
+    "L-09",
+    "L-10"
+   ],
+   "note": "Waiting list with reminders and a grace-period list for crews; opt-in nudges are sent with no preview and do not appear in the outbox.",
+   "task": "Chase what is waiting on people",
+   "review": "Partly"
+  },
+  "D10": {
+   "verdict": "no",
+   "steps": [
+    "D-23"
+   ],
+   "note": "No usage data (expected gap).",
+   "task": "Under-used permits and no-shows",
+   "review": "Missing"
+  },
+  "D11": {
+   "verdict": "part",
+   "steps": [
+    "D-02",
+    "D-15"
+   ],
+   "note": "Tier and rank sentence is there; years, results date and the tier in words are missing; a decided request is not found by search.",
+   "task": "Explain a refusal",
+   "review": "Partly"
+  },
+  "M1": {
+   "verdict": "part",
+   "steps": [
+    "M-01",
+    "M-02"
+   ],
+   "note": "Campaign tab with dates, reminders and who has not asked; a reminder can be sent after requests closed with no warning.",
+   "task": "Run the yearly permit campaign",
+   "review": "Partly"
+  },
+  "M2": {
+   "verdict": "part",
+   "steps": [
+    "M-05"
+   ],
+   "note": "Pools and occupancy per slot; full day vs half days do not add up and a pool save can be silently blocked.",
+   "task": "Occupancy review and pool sizes",
+   "review": "Supported"
+  },
+  "M3": {
+   "verdict": "part",
+   "steps": [
+    "M-04"
+   ],
+   "note": "Offer version 2 works for new requests; existing holders stay on version 1 and no one is told.",
+   "task": "Price or rule change for next year",
+   "review": "Being built"
+  },
+  "M4": {
+   "verdict": "yes",
+   "steps": [
+    "X-05",
+    "M-06"
+   ],
+   "note": "Modal split, Scope 3 XLSX and the PDF report work (873 t).",
+   "task": "Mobility plan and CO2 report",
+   "review": "Supported"
+  },
+  "M5": {
+   "verdict": "part",
+   "steps": [
+    "M-07"
+   ],
+   "note": "Response rates and willingness only; no reminder or mandatory survey (T12 parked, expected).",
+   "task": "Commuter survey",
+   "review": "Partly"
+  },
+  "M6": {
+   "verdict": "part",
+   "steps": [
+    "M-08"
+   ],
+   "note": "Closure impact and finance What if exist, but the closure impact ignores 2027 holders and the What if is company-wide, not per car park.",
+   "task": "Answer management: \"what if we lose car park B?\"",
+   "review": "Partly"
+  },
+  "H1": {
+   "verdict": "part",
+   "steps": [
+    "H-01"
+   ],
+   "note": "December changes and the correction are explained in one line with wage codes; the \"changes\" file holds every line and its total does not match the screen at a glance.",
+   "task": "Payroll export before cut-off",
+   "review": "Partly"
+  },
+  "H2": {
+   "verdict": "part",
+   "steps": [
+    "H-02"
+   ],
+   "note": "Only HR closes; the month is frozen; a later change becomes a correction but January cannot be opened, and the person history shows the new December amount.",
+   "task": "Close the month and handle corrections",
+   "review": "Missing"
+  },
+  "H3": {
+   "verdict": "part",
+   "steps": [
+    "L-11",
+    "L-12",
+    "L-13"
+   ],
+   "note": "Joiner and leaver filters, last working day with a preview and a Home message; the last day is set only from the Employees table and the preview does not name the grant.",
+   "task": "Feed joiners, leavers and moves",
+   "review": "Being built"
+  },
+  "H4": {
+   "verdict": "part",
+   "steps": [
+    "H-03"
+   ],
+   "note": "Statement per month equals the app; no dates or rate per line and some credits do not fit CHF 4 a day.",
+   "task": "\"Why was CHF 85 deducted?\"",
+   "review": "Missing"
+  },
+  "H5": {
+   "verdict": "yes",
+   "steps": [
+    "H-04"
+   ],
+   "note": "Year totals per person with a filter; Ines equals her app.",
+   "task": "Salary certificate figures",
+   "review": "Partly"
+  },
+  "H6": {
+   "verdict": "part",
+   "steps": [
+    "L-13",
+    "H-05"
+   ],
+   "note": "The app shows a Welcome card with the first day (better than expected); no welcome e-mail and the desk cannot send one.",
+   "task": "Welcome a new hire",
+   "review": "Missing"
+  },
+  "H7": {
+   "verdict": "yes",
+   "steps": [
+    "H-06"
+   ],
+   "note": "Net by cost centre, cost-centre and visitor sheets in the export, read only for finance.",
+   "task": "Recharge cost centres",
+   "review": "Supported"
+  },
+  "C1": {
+   "verdict": "part",
+   "steps": [
+    "S-04",
+    "X-06",
+    "L-05",
+    "O-01",
+    "O-02"
+   ],
+   "note": "Onboarding steps with what they hold and a review; offers created closed by default, exclusivity group fails with a raw 400, round dates in the past, no desk users step.",
+   "task": "Set up the company",
+   "review": "Being built"
+  },
+  "C2": {
+   "verdict": "part",
+   "steps": [
+    "L-03",
+    "O-02"
+   ],
+   "note": "Offers list their process in words, versions listed; the offer form is fields, not rules in words; Configuration prints raw keys.",
+   "task": "Define offers and rules",
+   "review": "Being built"
+  },
+  "C3": {
+   "verdict": "part",
+   "steps": [
+    "L-01",
+    "L-02"
+   ],
+   "note": "Closures with who is hit and messages per language; occupancy does not drop, 2027 holders not found, no credit line for the closure days.",
+   "task": "Temporary capacity change",
+   "review": "Missing"
+  },
+  "C4": {
+   "verdict": "part",
+   "steps": [
+    "L-04"
+   ],
+   "note": "Access list XLSX per day with plates; payroll exports in Abacus columns but no layout choice and no changes-only file.",
+   "task": "Feed other systems",
+   "review": "Partly"
+  },
+  "E1": {
+   "verdict": "part",
+   "steps": [
+    "D-12",
+    "E-12"
+   ],
+   "note": "Home Today/Tomorrow answers; nothing says the desk released or booked for them; Ines sees \"my space\" on days her leave suspends.",
+   "task": "\"Do I have a space tomorrow?\"",
+   "review": "Supported"
+  },
+  "E2": {
+   "verdict": "part",
+   "steps": [
+    "D-16",
+    "E-11",
+    "L-05",
+    "L-06"
+   ],
+   "note": "Slots per shift, half-day release counted in occupancy; the calendar does not mark half days and the credit sentence is wrong.",
+   "task": "Book or release days",
+   "review": "Supported"
+  },
+  "E3": {
+   "verdict": "part",
+   "steps": [
+    "D-08",
+    "D-12",
+    "D-16",
+    "D-18",
+    "E-08",
+    "M-03",
+    "L-02"
+   ],
+   "note": "News and e-mails for decisions, closures and messages; closure news names the same car park, Daniel's card is wrong, the daily digest is not visible.",
+   "task": "Be told when something changes",
+   "review": "Missing"
+  },
+  "E4": {
+   "verdict": "yes",
+   "steps": [
+    "M-03"
+   ],
+   "note": "Campaign result messages with tier, rank and what next; appeal works.",
+   "task": "Apply in the campaign, appeal",
+   "review": "Supported"
+  },
+  "E5": {
+   "verdict": "part",
+   "steps": [
+    "E-01",
+    "E-02",
+    "E-03",
+    "E-04",
+    "E-05",
+    "L-07",
+    "L-08",
+    "L-09"
+   ],
+   "note": "Long leave and temporary medical work; Moving and New car links on Home are dead; carpool leave and grace work; a passenger cannot decline once another confirmed.",
+   "task": "Life change: move, new car, injury, carpool",
+   "review": "Being built"
+  },
+  "E6": {
+   "verdict": "part",
+   "steps": [
+    "E-09",
+    "H-04"
+   ],
+   "note": "Payments month by month with year totals equal to the desk; no dates per line.",
+   "task": "\"What do I pay?\"",
+   "review": "Missing"
+  },
+  "E7": {
+   "verdict": "part",
+   "steps": [
+    "E-06",
+    "E-07"
+   ],
+   "note": "Ask the desk thread works; the desk inbox row for it is not a link.",
+   "task": "Ask the desk something with no request",
+   "review": "Partly"
+  },
+  "E8": {
+   "verdict": "part",
+   "steps": [
+    "D-11",
+    "E-10"
+   ],
+   "note": "Visitor booking works; the card does not show the visitor's name; no plate or arrival asked.",
+   "task": "Book a visitor space",
+   "review": "Supported"
+  },
+  "X1": {
+   "verdict": "part",
+   "steps": [
+    "X-01",
+    "X-02",
+    "X-03"
+   ],
+   "note": "Plate search, today list, incidents and role limits work; \"No permit\" wording for a holder who released.",
+   "task": "Whose car is this?",
+   "review": "Missing"
+  },
+  "X2": {
+   "verdict": "no",
+   "steps": [
+    "X-04"
+   ],
+   "note": "No line-manager step (expected gap).",
+   "task": "Confirm a business need",
+   "review": "Missing"
+  },
+  "X3": {
+   "verdict": "part",
+   "steps": [
+    "S-04",
+    "X-05",
+    "X-06"
+   ],
+   "note": "Finance and HR read-only views of the numbers; no viewer role or share link (expected gap).",
+   "task": "Read the numbers",
+   "review": "Partly"
+  }
+ },
+ "top5": [
+  "Reduced-mobility exception ignored on desk-made requests (L-13): a yearly permit request made by the desk for a joiner with reduced mobility, saved as \"decide later\", is refused at once by the system with the check sentence \"Home outside the exclusion zone: yes or reduced mobility card: yes\", and the employee is told \"Not granted\". Nothing reaches the reduced-mobility tier.",
+  "Future grants are invisible and can contradict the calendar (D-09, D-21, L-06, L-12): 2027 grants are not in \"Holds now\", so their condition cannot be marked met, a leave cannot reach January, a last working day says \"1 grant ends\" without naming it, and Ines's Book calendar shows \"my space\" on 21–31 Dec while her permit is suspended and payroll counts it.",
+  "Dead or one-way paths (E-01, E-02, D-04, L-08, L-12): Home \"I am moving\" and \"New car\" stay on Home; the header \"Log a call or e-mail\" picker cannot pick a person; a second carpool invitee loses the Decline card once another passenger confirmed but still shows as invited; the last working day is only in the Employees table, not on the person page.",
+  "Raw API errors and keys reach users (L-07, H-02, O-02, Q-02, S-03): \"POST /api/me/requests/:id/remind-carpool: 429 tooSoon … 2026-12-10T14:05:00.000Z\" to an employee; \"lastDay must be from yesterday…\" on End early; \"Group group-1: name.fr is required\" in onboarding; Configuration keys (maxKm, declaredProof…) and \"bikeInvoice\" in every language.",
+  "Capacity and money do not follow through (L-01, L-02, M-08, H-02, H-03): closures do not lower occupancy and find no 2027 holders; the closure credit never appears on the payslip; the January correction for a closed month cannot be read (month list stops at December) while the person history already shows the new December amount; release credits per half day appear as unexplained amounts (\"2 days +CHF 6\")."
+ ]
+}
