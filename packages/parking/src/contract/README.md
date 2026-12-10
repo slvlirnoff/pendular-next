@@ -723,6 +723,34 @@ half-fare, pass coverage, from-home rule) and the claim check (auto-approve with
 else `ClaimStop` reasons). Privacy (T14) holds: an employee never sees who else booked a vehicle;
 passengers are named only by the driver.
 
+## Address corrections (AG0, 10 Dec 2026)
+
+Review: https://claude.ai/artifact/KhH8TEgFvdydHsJkaCMKNu (Cyprien took every recommendation). A
+**correction** of the address on record is not a **move**: it was always true, so it applies at
+once (no date) and rounds not yet published read it; a move keeps T8's date rules. Helpers in
+`contract/addressCorrection.ts`, API in `apps/parking-api/src/domain/correction.ts`.
+
+- `AddressChangeRequest.kind` (`move` | `correction`, absent = move), `origin` (`employee`, `hr`,
+  `desk`, `appeal`, `ask`, `upload`), `askId`, `appealOf`, `note`, `needsDesk` (`CorrectionCheck`),
+  `reviews`. Pin fixes (Employees list, the request's Fix address) write a correction record too.
+- `HomeAddress.doubts` (`AddressDoubt`: register field mismatches, `fallback`, `farFromTown`) and
+  `confirmed { by, at }`; `pinLevel()` reads a home in one word, `homeToCheck()` says which the
+  "Addresses to check" list shows (not confirmed and not a clean house match).
+- An employee's correction is taken at once unless `correctionChecks()` finds a reason
+  (results change, the register does not find the house, the pin moved over 200 m from the
+  register's point); then the desk decides it with `POST /api/desk/address-changes/:id/decide`.
+- The desk and HR (write area `employees`) correct directly. A published yearly round is never run
+  again: a request whose result would now be better gets inbox reason `addressCorrected`
+  (actions `upholdAppeal`, `keepResult`).
+- `AddressAsk` (store `addressAsks`): the desk or HR asks people to confirm their home; due in 5
+  working days, one reminder when the clock passes it; answered by confirming, correcting or moving.
+
+| Task | Routes |
+|---|---|
+| AG0/AG2 employee | `POST /api/me/address/correct`, `POST /api/me/address/confirm`, `GET /api/me/address/ask` |
+| AG4/AG5 desk and HR | `POST /api/desk/people/:id/address/preview`, `POST /api/desk/people/:id/address/correct` (`appealOf` from an appeal) |
+| AG3 asks | `GET /api/desk/address-asks`, `POST /api/desk/address-asks`, `POST /api/desk/address-asks/:id/cancel` |
+
 ## Audit log (A0, 10 Dec 2026)
 
 Every action by everyone (desk users, employees, system jobs, the clock) as one event, so a

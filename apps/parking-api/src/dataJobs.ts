@@ -119,8 +119,8 @@ export class DataJobs {
           // Moved again meanwhile: the newer upload queued it again.
           if (!e || textOf(e.home) !== textOf(was.home)) return;
           const g = found[i] ?? NOT_FOUND;
-          const { location: _l, ...rest } = e.home;
-          svc.db.put('employees', { ...e, home: { ...rest, ...(g.location ? { location: g.location } : {}), quality: g.quality, ...(g.geocoder ? { geocoder: g.geocoder } : {}) } });
+          const { location: _l, doubts: _d, confirmed: _c, ...rest } = e.home;
+          svc.db.put('employees', { ...e, home: { ...rest, ...(g.location ? { location: g.location } : {}), quality: g.quality, ...(g.geocoder ? { geocoder: g.geocoder } : {}), ...(g.doubts?.length ? { doubts: g.doubts } : {}) } });
           if (g.location) located.push(e.id);
           else c.failed++;
         });

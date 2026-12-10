@@ -135,6 +135,11 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     // A4: the auditor exports December with a reason.
     'POST /api/audit/export': { from: '2026-12-01', to: '2026-12-09', reason: 'ISO audit sample' },
     'POST /api/desk/people/:id/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 46.51, lon: 6.5 } },
+    // AG0-AG5: corrections of the address on record and asks to confirm it.
+    'POST /api/me/address/correct': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', location: { lat: 46.51, lon: 6.5 } },
+    'POST /api/desk/people/:id/address/preview': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', location: { lat: 46.51, lon: 6.5 } },
+    'POST /api/desk/people/:id/address/correct': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', location: { lat: 46.51, lon: 6.5 } },
+    'POST /api/desk/address-asks': { employeeIds: ['E-0002'] },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';
   const carpoolReq = fx.seed.requests.find((r) => r.offerId === 'carpool' && r.crewId === 'CREW-0001')!;
@@ -203,6 +208,12 @@ describe('contract', () => {
         // An address change for the desk to decide, made just before.
         const ac = await api.handle({ method: 'POST', url: '/api/me/address', headers: persona('couldSwitch'), body: { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' } });
         s.url = `/api/desk/address-changes/${(ac.body as { id: string }).id}/decide`;
+      }
+      if (r.key === 'POST /api/desk/address-asks/:id/cancel') {
+        // AG3: an ask made just before, withdrawn by the desk.
+        const made = await api.handle({ method: 'POST', url: '/api/desk/address-asks', headers: { 'X-Demo-User': 'desk-mobility' }, body: { employeeIds: ['E-0003'] } });
+        s.url = `/api/desk/address-asks/${(made.body as { id: string }[])[0]!.id}/cancel`;
+        s.headers = { 'X-Demo-User': 'desk-mobility' };
       }
       if (r.key === 'POST /api/me/carpool/crew/invite') {
         // Only an opted-in colleague of the site can be invited: Nina Graf opts in as a passenger first.

@@ -1,0 +1,158 @@
+/**
+ * AG0-AG5 (Cyprien 10 Dec, review "Fixing badly placed home addresses"): a correction of the
+ * address on record, apart from a move.
+ *
+ * - A move is true from its date (T8, PR 93/94). A correction was always true: it applies at once
+ *   and rounds not yet published read it.
+ * - An employee's correction is taken at once unless a rule, tier or round result changes, the
+ *   building register does not find the house, or the pin was moved more than
+ *   `CORRECTION_PIN_MAX_M` from the register's point: then the mobility desk confirms (Q1).
+ * - HR and the mobility manager correct directly (Q2); a published round is never run again: a
+ *   result that would differ goes to the desk as `addressCorrected` (Q3).
+ * - The desk or HR may ask the employee to confirm their home (AG3): one reminder after
+ *   `ADDRESS_ASK_WORKING_DAYS` working days, then it stays under "Waiting on employee" (Q7).
+ *
+ * Pure helpers shared by the parking API and the fixture API.
+ */
+import type { AddressAsk, AddressChangeRequest, AddressDoubt, CorrectionCheck, EmployeeId, HomeAddress, IsoDate, Lang, LatLon, Localized } from '../types.js';
+import type { News } from './notify.js';
+
+/** An employee may move the pin this far from the register's point without the desk (Q1). */
+export const CORRECTION_PIN_MAX_M = 200;
+/** Working days an employee has to answer an ask before the one reminder (Q7). */
+export const ADDRESS_ASK_WORKING_DAYS = 5;
+/** A point further than this from its postcode's town is doubtful (`farFromTown`). */
+export const FAR_FROM_TOWN_M = 8000;
+
+/** Metres between two points (haversine). */
+export function distanceM(a: LatLon, b: LatLon): number {
+  const R = 6371000;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLon = ((b.lon - a.lon) * Math.PI) / 180;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(x)));
+}
+
+/**
+ * How sure the pin is, in one word the screens translate: `house` (register match on the house),
+ * `street`, `town` (only the town), `notFound` (no pin), `doubtful` (placed, but a check speaks
+ * against it). A confirmed home reads `confirmed`.
+ */
+export type PinLevel = 'confirmed' | 'house' | 'street' | 'town' | 'notFound' | 'doubtful';
+
+export function pinLevel(home: Pick<HomeAddress, 'quality' | 'doubts' | 'confirmed' | 'location'>): PinLevel {
+  if (!home.location || home.quality === 'failed') return 'notFound';
+  if (home.confirmed) return 'confirmed';
+  if (home.doubts?.length) return 'doubtful';
+  return home.quality === 'exact' ? 'house' : home.quality === 'street' ? 'street' : 'town';
+}
+
+/** A home someone should check: not confirmed, and not a clean house match (AG4 list). */
+export function homeToCheck(home: Pick<HomeAddress, 'quality' | 'doubts' | 'confirmed' | 'location'>): boolean {
+  const l = pinLevel(home);
+  return l !== 'confirmed' && l !== 'house';
+}
+
+/** The doubts in the order the screens list them. */
+export const DOUBT_ORDER: AddressDoubt[] = ['farFromTown', 'postcode', 'street', 'houseNumber', 'noNumber', 'ambiguous', 'fallback'];
+
+/** Why an employee's correction waits for the desk; empty = taken at once (Q1). */
+export function correctionChecks(x: { resultsChange: boolean; registerHouse: boolean; pinMovedM: number | null }): CorrectionCheck[] {
+  const out: CorrectionCheck[] = [];
+  if (x.resultsChange) out.push('resultsChange');
+  if (!x.registerHouse) out.push('notInRegister');
+  if (x.pinMovedM !== null && x.pinMovedM > CORRECTION_PIN_MAX_M) out.push('pinMoved');
+  return out;
+}
+
+/** A correction (not a move). Changes made before AG0 have no kind: moves. */
+export const isCorrection = (a: Pick<AddressChangeRequest, 'kind'>): boolean => a.kind === 'correction';
+
+/** The person's open ask, if any (one at a time). */
+export function openAsk(asks: AddressAsk[], employeeId: EmployeeId): AddressAsk | undefined {
+  return asks.find((a) => a.employeeId === employeeId && a.status === 'open');
+}
+
+/** Open asks past their answer date and not reminded yet: each gets the one reminder (Q7). */
+export function asksToRemind(asks: AddressAsk[], today: IsoDate): AddressAsk[] {
+  return asks.filter((a) => a.status === 'open' && !a.remindedAt && a.dueOn < today);
+}
+
+/** The text of an address on one line. */
+export const homeLine = (h: Pick<HomeAddress, 'address' | 'postcode' | 'town'>): string => [h.address, `${h.postcode} ${h.town}`.trim()].filter(Boolean).join(', ');
+
+const each = (f: (l: Lang) => string): Localized => ({ fr: f('fr'), en: f('en'), de: f('de'), it: f('it') });
+const day = (d: IsoDate, l: Lang) => new Intl.DateTimeFormat(`${l}-CH`, { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)).replace(/,/g, '');
+const SEE: Localized = { fr: 'Voir', en: 'See it', de: 'Ansehen', it: 'Vedere' };
+const CHECK: Localized = { fr: 'Vérifier mon adresse', en: 'Check my address', de: 'Meine Adresse prüfen', it: 'Verificare il mio indirizzo' };
+
+/** The note on a request sent to the desk after a correction (the employee reads it on the request). */
+export function correctedSentence(failing: Localized[]): Localized {
+  const pick = (k: Lang) => failing.map((f) => f[k] ?? f.fr).join('; ');
+  return {
+    en: `Your address on record was corrected. From it, this offer's rules no longer pass (${pick('en')}): the mobility desk checks it; nothing changes until it decides.`,
+    fr: `Votre adresse enregistrée a été corrigée. Depuis celle-ci, les règles de cette offre ne sont plus remplies (${pick('fr')}) : le bureau de la mobilité vérifie ; rien ne change avant sa décision.`,
+    de: `Ihre erfasste Adresse wurde berichtigt. Von dort sind die Regeln dieses Angebots nicht mehr erfüllt (${pick('de')}): die Mobilitätsstelle prüft; bis zu ihrem Entscheid ändert sich nichts.`,
+    it: `Il suo indirizzo registrato è stato corretto. Da lì, le regole di questa offerta non sono più rispettate (${pick('it')}): l’ufficio mobilità verifica; nulla cambia prima della sua decisione.`,
+  };
+}
+
+/** The note on a published result the desk reviews after a correction (AG4). */
+export function reviewSentence(): Localized {
+  return {
+    en: 'Your address on record was corrected. From it, the round might have given you a different result: the mobility desk looks at it again.',
+    fr: 'Votre adresse enregistrée a été corrigée. Depuis celle-ci, le tour aurait pu donner un autre résultat : le bureau de la mobilité le revoit.',
+    de: 'Ihre erfasste Adresse wurde berichtigt. Von dort hätte die Runde ein anderes Ergebnis geben können: die Mobilitätsstelle prüft es erneut.',
+    it: 'Il suo indirizzo registrato è stato corretto. Da lì, il turno avrebbe potuto dare un altro risultato: l’ufficio mobilità lo riesamina.',
+  };
+}
+
+/** Who corrected, in the employee's words. */
+const WHO: Record<'self' | 'desk' | 'hr', Localized> = {
+  self: { fr: 'Vous avez corrigé', en: 'You corrected', de: 'Sie haben berichtigt', it: 'Ha corretto' },
+  desk: { fr: 'Le bureau de la mobilité a corrigé', en: 'The mobility desk corrected', de: 'Die Mobilitätsstelle hat berichtigt', it: 'L’ufficio mobilità ha corretto' },
+  hr: { fr: 'Les RH ont corrigé', en: 'HR corrected', de: 'Die Personalabteilung hat berichtigt', it: 'Le risorse umane hanno corretto' },
+};
+
+/** News: the address on record was corrected (by the employee, the desk or HR), or the desk did not take it. */
+export function correctionNews(employeeId: EmployeeId, by: 'self' | 'desk' | 'hr', address: string, opts: { refused?: string; reviews?: number } = {}): News {
+  if (opts.refused !== undefined) {
+    return {
+      employeeId,
+      kind: 'deskAction',
+      title: { fr: 'Correction d’adresse non retenue', en: 'Address correction not taken', de: 'Adresskorrektur nicht übernommen', it: 'Correzione dell’indirizzo non accolta' },
+      body: each((l) => {
+        const why = opts.refused ? { fr: ` Raison : ${opts.refused}`, en: ` Reason: ${opts.refused}`, de: ` Grund: ${opts.refused}`, it: ` Motivo: ${opts.refused}` }[l] : '';
+        return { fr: `${address} n’est pas enregistrée ; votre adresse actuelle reste.${why}`, en: `${address} is not on file; your address stays as it was.${why}`, de: `${address} wird nicht übernommen; Ihre Adresse bleibt.${why}`, it: `${address} non è registrato; il suo indirizzo resta quello di prima.${why}` }[l];
+      }),
+      action: { kind: 'open', label: SEE },
+    };
+  }
+  return {
+    employeeId,
+    kind: 'deskAction',
+    title: { fr: 'Adresse corrigée', en: 'Address corrected', de: 'Adresse berichtigt', it: 'Indirizzo corretto' },
+    body: each((l) => {
+      const review = opts.reviews ? { fr: ' Le bureau revoit un résultat de tour depuis cette adresse.', en: ' The desk looks again at a round result from this address.', de: ' Die Stelle prüft ein Rundenergebnis von dieser Adresse aus erneut.', it: ' L’ufficio riesamina un risultato di turno da questo indirizzo.' }[l] : '';
+      return `${WHO[by][l]} ${{ fr: 'votre adresse enregistrée', en: 'your address on record', de: 'Ihre erfasste Adresse', it: 'il suo indirizzo registrato' }[l]}: ${address}.${{ fr: ' Vos trajets sont recalculés.', en: ' Your trips are worked out again.', de: ' Ihre Wege werden neu berechnet.', it: ' I suoi tragitti sono ricalcolati.' }[l]}${review}`;
+    }),
+    action: { kind: 'open', label: SEE },
+  };
+}
+
+/** News: please check your home on the map (AG3), or the one reminder. */
+export function askNews(a: Pick<AddressAsk, 'employeeId' | 'dueOn' | 'text'>, reminder = false): News {
+  return {
+    employeeId: a.employeeId,
+    kind: 'deskAction',
+    title: reminder
+      ? { fr: 'Rappel : vérifiez votre adresse', en: 'Reminder: check your address', de: 'Erinnerung: Adresse prüfen', it: 'Promemoria: verifichi il suo indirizzo' }
+      : { fr: 'Vérifiez votre adresse', en: 'Please check your address', de: 'Bitte prüfen Sie Ihre Adresse', it: 'Verifichi il suo indirizzo' },
+    body: each((l) => {
+      const asked = { fr: `Le bureau de la mobilité vous demande de vérifier où se trouve votre domicile sur la carte, d’ici au ${day(a.dueOn, l)}.`, en: `The mobility desk asks you to check where your home is on the map, by ${day(a.dueOn, l)}.`, de: `Die Mobilitätsstelle bittet Sie, bis ${day(a.dueOn, l)} zu prüfen, wo Ihr Wohnort auf der Karte liegt.`, it: `L’ufficio mobilità le chiede di verificare dove si trova la sua abitazione sulla carta, entro ${day(a.dueOn, l)}.` }[l];
+      const wrote = a.text ? { fr: ` Message : « ${a.text} »`, en: ` Message: “${a.text}”`, de: ` Nachricht: «${a.text}»`, it: ` Messaggio: «${a.text}»` }[l] : '';
+      return `${asked}${wrote}`;
+    }),
+    action: { kind: 'open', label: CHECK },
+  };
+}

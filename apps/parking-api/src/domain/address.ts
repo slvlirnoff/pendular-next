@@ -4,7 +4,7 @@
  * back to its round with its original submission date (not late), out of the inbox.
  */
 import type { AddressChangeRequest, Employee, HomeAddress, ParkingRequest, RequestEvent } from '@pareto/parking/types';
-import { awaitingMove, dueMoves, recheckAfterMove } from '@pareto/parking/contract';
+import { awaitingMove, correctedSentence, dueMoves, recheckAfterMove } from '@pareto/parking/contract';
 import { engine } from './engine.js';
 import type { Service } from '../service.js';
 import { forgetSaved } from '../saved.js';
@@ -58,7 +58,7 @@ export function afterAddressFix(svc: Service, employeeId: string, by: string, fo
 }
 
 /** The commute from the person's home (null: no pin, or the source cannot compute it). */
-async function commuteFrom(svc: Service, e: Employee) {
+export async function commuteFrom(svc: Service, e: Employee) {
   return e.home.location ? svc.opts.commutes.forEmployee(e, svc.site(e.siteId)).catch((err: unknown) => (err instanceof SourceUnavailable ? null : Promise.reject(err))) : null;
 }
 
@@ -70,7 +70,7 @@ async function commuteFrom(svc: Service, e: Employee) {
  * and sends to the desk the open and granted requests whose rules no longer pass (a notice, not
  * a withdrawal). Returns where `focus` went and what went to the desk.
  */
-export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by: string, opts: { focus?: string; event?: RequestEvent } = {}): Promise<{ variant: AfterAddress; affects: { requestIds: string[]; grantIds: string[] } }> {
+export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by: string, opts: { focus?: string; event?: RequestEvent; corrected?: boolean } = {}): Promise<{ variant: AfterAddress; affects: { requestIds: string[]; grantIds: string[] } }> {
   const next: Employee = { ...e, home };
   svc.db.put('employees', next);
   forgetSaved(svc, e.id);
@@ -79,7 +79,7 @@ export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by:
   if (rec) svc.db.put('commutes', rec);
   const waiting = svc.requestsOf(e.id).filter((r) => r.inbox.includes('addressFailed')).map((r) => r.id);
   const variant = afterAddressFix(svc, e.id, by, opts.focus, opts.event);
-  const flagged = recheckAfterMove({ employee: next, commute: rec, requests: svc.requestsOf(e.id), grants: svc.activeGrants(e.id), offers: svc.db.all('offers'), now: svc.now, by, config: svc.config, offerOf: (r) => svc.offerOf(r) });
+  const flagged = recheckAfterMove({ employee: next, commute: rec, requests: svc.requestsOf(e.id), grants: svc.activeGrants(e.id), offers: svc.db.all('offers'), now: svc.now, by, config: svc.config, offerOf: (r) => svc.offerOf(r), ...(opts.corrected ? { sentence: correctedSentence } : {}) });
   for (const r of flagged) svc.db.put('requests', r);
   const ids = new Set([...waiting, ...flagged.map((r) => r.id)]);
   return { variant, affects: { requestIds: [...ids], grantIds: svc.activeGrants(e.id).filter((g) => ids.has(g.requestId)).map((g) => g.id) } };
