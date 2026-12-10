@@ -99,9 +99,10 @@ function AnyGroup({ rules, onChange, enums, readOnly }: { rules: Rule[]; onChang
       {rules.map((r, j) => (
         <div key={j} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           {j > 0 ? <span className="pd-k" style={{ width: 22 }}>{t('d.rules.or')}</span> : <span style={{ width: 22 }} />}
-          <RuleEditor rule={r} onChange={(x) => onChange(replaceAt(rules, j, x))} enums={enums} readOnly={readOnly} />
+          <RuleEditor rule={r} onChange={(x) => onChange(replaceAt(rules, j, x))} enums={enums} readOnly={readOnly} inline />
+          {/* The × sits right after its own menus, on the same line (it floated at the far right before). */}
           {readOnly || rules.length < 2 ? null : (
-            <button type="button" className="pd-btn dk-icon" aria-label={t('d.rules.remove')} onClick={() => onChange(removeAt(rules, j))}>
+            <button type="button" className="pd-btn dk-icon" aria-label={t('d.rules.remove')} title={t('d.rules.remove')} onClick={() => onChange(removeAt(rules, j))}>
               ×
             </button>
           )}
@@ -117,7 +118,7 @@ function AnyGroup({ rules, onChange, enums, readOnly }: { rules: Rule[]; onChang
 }
 
 /** One rule: field, operator, value; the sentence under it is what employees and the desk read. */
-export function RuleEditor({ rule, onChange, enums, readOnly }: { rule: Rule; onChange(r: Rule): void; enums: EnumOptions; readOnly?: boolean }) {
+export function RuleEditor({ rule, onChange, enums, readOnly, inline }: { rule: Rule; onChange(r: Rule): void; enums: EnumOptions; readOnly?: boolean; inline?: boolean }) {
   const { lang, t } = useI18n();
   const meta = FIELD_META[rule.field];
   const opts = enums[rule.field] ?? meta.options?.map((v) => ({ value: v, label: ruleWords(lang).segment[v] ?? v })) ?? [];
@@ -135,7 +136,7 @@ export function RuleEditor({ rule, onChange, enums, readOnly }: { rule: Rule; on
     );
   const num = (v: string) => (v === '' ? 0 : Number(v));
   return (
-    <span style={{ display: 'flex', gap: 6, alignItems: 'center', flex: 1, flexWrap: 'wrap' }}>
+    <span style={{ display: 'flex', gap: 6, alignItems: 'center', flex: inline ? '0 1 auto' : 1, flexWrap: 'wrap' }} title={ruleSentence(rule, lang, names)}>
       <FamilyPill field={rule.field} />
       <select className="pd-select" aria-label={t('d.rules.field')} value={rule.field} onChange={(e) => onChange(withField(rule, e.target.value as RuleField, choicesFor(e.target.value as RuleField)))}>
         {FIELDS_BY_FAMILY.map((g) => (
@@ -192,9 +193,7 @@ export function RuleEditor({ rule, onChange, enums, readOnly }: { rule: Rule; on
           ))}
         </select>
       ) : null}
-      <span className="pd-k" style={{ flexBasis: '100%' }}>
-        {ruleSentence(rule, lang, names)}
-      </span>
+      {/* N4a: one line per rule; the menus read as the sentence (it shows as the tooltip). */}
     </span>
   );
 }

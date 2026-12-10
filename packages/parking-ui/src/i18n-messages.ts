@@ -4,7 +4,7 @@ import type { Dicts } from './i18n.js';
 export const MESSAGE_WORDS: Dicts = {
   fr: {
     'c.msg.title': 'Messages',
-    'c.msg.noneDesk': 'Aucun message. Posez une question, demandez un document ou proposez une place sans refuser la demande.',
+    'c.msg.noneDesk': 'Aucun message.',
     'c.msg.noneEmployee': 'Aucun message. Écrivez au bureau de la mobilité si vous avez une question sur cette demande.',
     'c.msg.desk': 'Bureau de la mobilité',
     'c.msg.you': 'Vous',
@@ -36,7 +36,7 @@ export const MESSAGE_WORDS: Dicts = {
   },
   en: {
     'c.msg.title': 'Messages',
-    'c.msg.noneDesk': 'No messages. Ask a question, ask for a document or offer a space without refusing the request.',
+    'c.msg.noneDesk': 'No messages.',
     'c.msg.noneEmployee': 'No messages. Write to the mobility desk if you have a question about this request.',
     'c.msg.desk': 'Mobility desk',
     'c.msg.you': 'You',
@@ -68,7 +68,7 @@ export const MESSAGE_WORDS: Dicts = {
   },
   de: {
     'c.msg.title': 'Nachrichten',
-    'c.msg.noneDesk': 'Keine Nachrichten. Stellen Sie eine Frage, verlangen Sie ein Dokument oder bieten Sie einen Platz an, ohne den Antrag abzulehnen.',
+    'c.msg.noneDesk': 'Keine Nachrichten.',
     'c.msg.noneEmployee': 'Keine Nachrichten. Schreiben Sie dem Mobilitätsbüro, wenn Sie eine Frage zu diesem Antrag haben.',
     'c.msg.desk': 'Mobilitätsbüro',
     'c.msg.you': 'Sie',
@@ -100,7 +100,7 @@ export const MESSAGE_WORDS: Dicts = {
   },
   it: {
     'c.msg.title': 'Messaggi',
-    'c.msg.noneDesk': 'Nessun messaggio. Faccia una domanda, chieda un documento o proponga un posto senza rifiutare la richiesta.',
+    'c.msg.noneDesk': 'Nessun messaggio.',
     'c.msg.noneEmployee': 'Nessun messaggio. Scriva all’ufficio mobilità se ha una domanda su questa richiesta.',
     'c.msg.desk': 'Ufficio mobilità',
     'c.msg.you': 'Lei',

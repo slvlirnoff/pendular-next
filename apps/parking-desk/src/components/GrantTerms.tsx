@@ -11,11 +11,12 @@ import { useApi, useI18n, DateField } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly } from '../lib/data.js';
 import { tr } from '../lib/task.js';
 import { DocSelect } from '../screens/Inbox.js';
+import { isSubsidyOffer, subsidyRule } from '../lib/subsidy.js';
 
 type IfMissing = NonNullable<Terms['condition']>['ifMissing'];
 
 export function GrantTermsForm({ d, reason, onSaved, onBack }: { d: Detail; reason: string; onSaved(lines: string[]): void; onBack(): void }) {
-  const { t, l } = useI18n();
+  const { t, l, lang } = useI18n();
   const { demoNow } = useApi();
   const company = useCompany();
   const readOnly = useReadOnly();
@@ -26,6 +27,10 @@ export function GrantTermsForm({ d, reason, onSaved, onBack }: { d: Detail; reas
   const carParks = (company?.carParks ?? []).filter((c) => c.kind !== 'external' && (d.offer.carParkIds.length === 0 || d.offer.carParkIds.includes(c.id)));
   const [carParkId, setCarPark] = useState(r.carParkId ?? d.offer.carParkIds[0] ?? carParks[0]?.id ?? '');
   const [space, setSpace] = useState('');
+  // A subsidy or budget is an amount, not a place (Cyprien, 10 Dec).
+  const subsidy = isSubsidyOffer(d.offer);
+  const rule = subsidy ? subsidyRule(t, d.offer, lang) : '';
+  const [amount, setAmount] = useState('');
   const [from, setFrom] = useState(period.from > today ? period.from : today);
   const [to, setTo] = useState(period.to);
   const [reviewOn, setReview] = useState('');
@@ -37,9 +42,11 @@ export function GrantTermsForm({ d, reason, onSaved, onBack }: { d: Detail; reas
   const [endOn, setEndOn] = useState('');
   const [preview, setPreview] = useState<GrantPreview | null>(null);
 
+  const chf = Number(amount.replace(',', '.'));
   const terms: Terms = {
-    ...(carParkId ? { carParkId } : {}),
-    ...(space.trim() ? { space: space.trim() } : {}),
+    ...(!subsidy && carParkId ? { carParkId } : {}),
+    ...(!subsidy && space.trim() ? { space: space.trim() } : {}),
+    ...(subsidy && amount.trim() && Number.isFinite(chf) ? { subsidyChf: chf } : {}),
     from,
     to,
     ...(reviewOn ? { reviewOn } : {}),
@@ -72,19 +79,26 @@ export function GrantTermsForm({ d, reason, onSaved, onBack }: { d: Detail; reas
   return (
     <div className="dk-note" role="group" aria-labelledby="grant-terms" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderLeft: '4px solid var(--accent)' }}>
       <b id="grant-terms">{t('d.p3.title', { name: `${d.employee.firstName} ${d.employee.lastName}`, offer: l(d.offer.name) })}</b>
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        {field(
-          t('d.p3.carPark'),
-          <select className="pd-select" value={carParkId} disabled={readOnly} onChange={(e) => change(setCarPark)(e.target.value)}>
-            {carParks.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>,
-        )}
-        {field(t('d.p3.space'), <input className="dk-input" value={space} placeholder={t('d.p3.spaceAny')} disabled={readOnly} onChange={(e) => change(setSpace)(e.target.value)} />)}
-      </div>
+      {subsidy ? (
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          {field(t('d.b3.terms.amount'), <input className="dk-input" inputMode="decimal" value={amount} placeholder={t('d.b3.terms.amountPh')} disabled={readOnly} onChange={(e) => change(setAmount)(e.target.value)} data-testid="terms-amount" />)}
+          {rule ? <span className="pd-k" style={{ paddingBottom: 8 }}>{t('d.b3.terms.rule', { rule })}</span> : null}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          {field(
+            t('d.p3.carPark'),
+            <select className="pd-select" value={carParkId} disabled={readOnly} onChange={(e) => change(setCarPark)(e.target.value)}>
+              {carParks.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>,
+          )}
+          {field(t('d.p3.space'), <input className="dk-input" value={space} placeholder={t('d.p3.spaceAny')} disabled={readOnly} onChange={(e) => change(setSpace)(e.target.value)} />)}
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         {field(t('d.p3.from'), <DateField className="dk-input" value={from} min={today} disabled={readOnly} onChange={(e) => change(setFrom)(e.target.value)} />)}
         {field(t('d.p3.until'), <DateField className="dk-input" value={to} min={from} disabled={readOnly} onChange={(e) => change(setTo)(e.target.value)} />)}

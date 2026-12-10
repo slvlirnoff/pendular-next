@@ -4,6 +4,7 @@ import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
 import { formatChf, Show, spaceLabel, Tabs, UnreadBadge, useI18n, useRoute } from '@pareto/parking-ui';
 import { companyConfigOf } from '@pareto/parking';
 import { toAnswer } from '../lib/carpool.js';
+import { useModules } from '../lib/modules.js';
 import { clock as hhmm, dayName, holdingText, type CompareResult, type HoldLine } from '../lib/home.js';
 import { fmtDay, sayDay, useAct } from '../lib/ui.js';
 import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
@@ -148,11 +149,12 @@ function TripLine({ h, day, pareto }: { h: HomeView; day: HomeDay; pareto: Compa
 /** One line per thing that waits on me, each to the place where it is done. */
 function WaitingOnMe({ h }: { h: HomeView }) {
   const { t } = useI18n();
+  const mods = useModules();
   const inv = useRoute('GET /api/me/carpool-invitations', {});
   const unread = h.unreadMessages ?? 0;
   const waiting = h.waitingOnMe?.length ?? 0;
-  const invites = inv.state === 'ok' ? toAnswer(inv.data).length : 0;
-  const claims = h.tripsToClaim ?? 0;
+  const invites = mods.carpool && inv.state === 'ok' ? toAnswer(inv.data).length : 0;
+  const claims = mods.travelExpense ? (h.tripsToClaim ?? 0) : 0;
   if (!unread && !waiting && !invites && !claims) return null;
   return (
     <section className="pd-card me-lines" aria-label={t('m.today.waiting')}>

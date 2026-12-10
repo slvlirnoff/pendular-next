@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { CompanySetup, MyOffer, ProofInput } from '@pareto/parking/contract';
 import { routeOf, type DocumentKind } from '@pareto/parking';
 import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { useModules } from '../lib/modules.js';
 import { to, useScreenPath } from '../lib/nav.js';
 import { askWhere, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
 import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
@@ -67,13 +68,14 @@ function useWindowText() {
 
 function OfferList({ offers, today }: { offers: MyOffer[]; today: string }) {
   const { t, l } = useI18n();
+  const mods = useModules();
   const win = useWindowText();
   const price = usePrice();
   return (
     <>
       <div className="me-list">
         {/* N10: what I hold is under Mine; releasing a day lives in the calendar (Today, Other days). */}
-        {sortOffers(offers).filter((m) => m.status !== 'held' && askWhere(m.offer) !== 'release').map((m) => (
+        {sortOffers(offers).filter((m) => m.status !== 'held' && askWhere(m.offer) !== 'release' && (m.offer.type !== 'carpool' || mods.carpool)).map((m) => (
           <a key={m.offer.id} className="pd-card me-offer" href={to.offer(m.offer.id)}>
             <div className="me-opt-head">
               <b>{l(m.offer.name)}</b>

@@ -91,6 +91,31 @@ describe.each([
     expect(none.found).toBeNull();
   });
 
+  it('reception adds a plate to the day access, sees who added it, and removes it (B4)', async () => {
+    const call = make();
+    expect((await call('POST', '/api/reception/access', RECEPTION, { carParkId: 'lhq-garage', plate: '', name: 'Courier' })).status).toBe(400);
+    // A car park reception does not work for: refused with the reason (400, like a bad plate).
+    expect((await call('POST', '/api/reception/access', RECEPTION, { carParkId: 'renens-lot', plate: 'GE 777 111', name: 'Courier' })).status).toBe(400);
+    expect((await call('POST', '/api/reception/access', 'desk-finance', { carParkId: 'lhq-garage', plate: 'GE 777 111', name: 'Courier' })).status).toBe(403);
+    const added = await call<{ id: string; by: string; plate: string }>('POST', '/api/reception/access', RECEPTION, { carParkId: 'lhq-garage', plate: 'ge 777 111', name: 'Courier Swiss Post', note: 'Parcel drop' });
+    expect(added.status, JSON.stringify(added.body)).toBe(200);
+    expect(added.body).toMatchObject({ by: RECEPTION, plate: 'GE 777 111' });
+    const list = (await call<ReceptionList>('GET', '/api/reception/today', RECEPTION)).body;
+    expect(list.rows.find((r) => r.why === 'added')).toMatchObject({ accessId: added.body.id, addedBy: RECEPTION, plate: 'GE 777 111' });
+    expect(list.counts.added).toBe(1);
+    const hit = (await call<PlateLookup>('GET', '/api/reception/plate?plate=GE777111', RECEPTION)).body;
+    expect(hit.found).toMatchObject({ allowedToday: true, why: 'added' });
+    expect((await call('DELETE', `/api/reception/access/${added.body.id}`, RECEPTION)).status).toBe(200);
+    expect((await call<ReceptionList>('GET', '/api/reception/today', RECEPTION)).body.rows.some((r) => r.why === 'added')).toBe(false);
+  });
+
+  it("a visitor booking carries the car's plate to the gate list", async () => {
+    const call = make();
+    const out = await call<{ plate?: string }[]>('POST', '/api/desk/people/E-0001/bookings', DESK, { carParkId: 'lhq-garage', dates: ['2026-12-10'], visitor: 'Dr Weber', plate: 'fr 12 345' });
+    expect(out.status, JSON.stringify(out.body)).toBe(200);
+    expect(out.body[0]!.plate).toBe('FR 12 345');
+  });
+
   it('a declared plate with no right today says so', async () => {
     const call = make();
     const gate = (await call<GateList>('GET', '/api/occupancy/gate?carParkId=lhq-garage')).body;

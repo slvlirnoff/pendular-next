@@ -15,6 +15,7 @@ import type { CarReason, TripOption, VerdictLevel } from '@pareto/parking';
 import { href, Show, Tabs, useApi, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
 import { to, useScreenPath } from '../../lib/nav.js';
 import { Claims } from '../Claims.js';
+import { useModules } from '../../lib/modules.js';
 import { fmtDay, useAct } from '../../lib/ui.js';
 import { chf, clock, Crowd, dur, LegChain, LineBadge, ModeIcon, useTr } from '../../lib/travel.js';
 import { TripMap } from './TripMap.js';
@@ -32,8 +33,11 @@ export function TripsTab() {
   const { t } = useI18n();
   const [, a, b, c] = useScreenPath();
   const home = useRoute('GET /api/me/home', { query: { days: 2 } });
+  const mods = useModules();
   const toClaim = home.state === 'ok' ? (home.data.tripsToClaim ?? 0) : 0;
   if (a && a !== 'mine' && a !== 'claims') return <TripsScreen a={a} b={b} c={c} />;
+  // Travel expense switched off: no Claims tab, its address shows Plan.
+  const view = a === 'claims' && !mods.travelExpense ? 'plan' : (a ?? 'plan');
   return (
     <>
       <header className="me-head">
@@ -41,17 +45,17 @@ export function TripsTab() {
       </header>
       <Tabs
         label={t('m.tab.trips')}
-        value={a ?? 'plan'}
+        value={view}
         stretch
         items={[
           { id: 'plan', label: t('m.wt.plan'), href: to.trips() },
           { id: 'mine', label: t('m.wt.mine'), href: to.myTrips() },
-          { id: 'claims', label: t('m.wt.claims'), href: to.claims(), count: toClaim },
+          ...(mods.travelExpense ? [{ id: 'claims', label: t('m.wt.claims'), href: to.claims(), count: toClaim }] : []),
         ]}
       />
-      {a === 'claims' ? (
+      {view === 'claims' ? (
         <Claims />
-      ) : a === 'mine' ? (
+      ) : view === 'mine' ? (
         <>
           <MyBookingsList />
           <MyTripsList />
@@ -276,9 +280,17 @@ function MyTripsList() {
 
 const PILL: Record<VerdictLevel, string> = { pick: 'pick', allowed: 'ok', reason: 'warn', approval: 'warn', notRefunded: 'muted', notOffered: 'muted' };
 
+/** Without travel expense, only pool vehicles keep a verdict (and anything not offered says so). */
+export function useShowsVerdict() {
+  const mods = useModules();
+  return (o: TripOption) => mods.travelExpense || o.mode === 'fleetCar' || o.mode === 'fleetBike' || o.verdict.level === 'notOffered';
+}
+
 export function VerdictPill({ o }: { o: TripOption }) {
   const { t } = useI18n();
   const tr = useTr();
+  const shows = useShowsVerdict();
+  if (!shows(o)) return null;
   const short = o.verdict.level === 'pick' ? t('m.tr.v.pick') : o.verdict.level === 'reason' ? t('m.tr.v.reason') : o.verdict.level === 'approval' ? t('m.tr.v.approval') : o.verdict.level === 'notRefunded' ? t('m.tr.v.notRefunded') : o.verdict.level === 'notOffered' ? t('m.tr.v.notOffered') : t('m.tr.v.allowed');
   return (
     <span className={`pd-pill tr-v ${PILL[o.verdict.level]}`} title={tr(o.verdict.text)}>
@@ -351,6 +363,8 @@ function Results({ v }: { v: TripView }) {
   const shown = v.pt?.out.find((c) => c.trip.id === hover)?.trip ?? (o?.mode === 'pt' ? pick?.trip : null) ?? null;
   const video = options.find((x) => x.mode === 'video');
   const ptOpt = options.find((x) => x.mode === 'pt');
+  const shows = useShowsVerdict();
+  const policyOn = useModules().travelExpense;
   const ends = { from: { ...v.trip.from.location, label: v.trip.from.label }, to: { ...v.trip.to.location, label: v.trip.to.label } };
   return (
     <div className="tr-over">
@@ -368,12 +382,12 @@ function Results({ v }: { v: TripView }) {
               <OptionCard key={x.id} o={x} on={x.id === o?.id} onClick={() => (x.mode === 'fleetCar' || x.mode === 'fleetBike') && x.verdict.level !== 'notOffered' ? go('trips', v.trip.id, 'car', x.categoryId ?? '') : setSel(x.id)} />
             ))}
         </div>
-        {o ? <p className="pd-k tr-why">{tr(o.verdict.text)}</p> : null}
+        {o && shows(o) ? <p className="pd-k tr-why">{tr(o.verdict.text)}</p> : null}
         {o?.mode === 'pt' && v.pt ? <Connections v={v} rows={v.pt.out} onHover={setHover} /> : null}
-        {o?.mode === 'pt' && !v.pt ? <p className="pd-card pd-k">{tr(o.verdict.text)}</p> : null}
+        {o?.mode === 'pt' && !v.pt && shows(o) ? <p className="pd-card pd-k">{tr(o.verdict.text)}</p> : null}
         {o?.mode === 'ownCar' || o?.mode === 'partner' ? <OtherChoice v={v} o={o} /> : null}
         <p className="pd-k">
-          {tr(v.basisText)} {tr(v.policyText)}
+          {tr(v.basisText)} {policyOn ? tr(v.policyText) : null}
         </p>
         {(v.hints ?? []).map((h) => (
           <p key={h.key} className="pd-k tr-hint">
@@ -500,6 +514,7 @@ function OtherChoice({ v, o }: { v: TripView; o: TripOption }) {
   const tr = useTr();
   const { busy, error, run } = useAct();
   const [done, setDone] = useState<string | null>(null);
+  const shows = useShowsVerdict();
   return (
     <section className="pd-card tr-other">
       <b>{tr(o.label)}</b>
@@ -508,7 +523,7 @@ function OtherChoice({ v, o }: { v: TripView; o: TripOption }) {
         {o.costChf ? `${chf(o.costChf, lang)} · ` : ''}
         {tr(o.costBasis)} · {o.co2Kg} kg CO2e
       </span>
-      <span className="pd-k">{tr(o.verdict.text)}</span>
+      {shows(o) ? <span className="pd-k">{tr(o.verdict.text)}</span> : null}
       {o.link ? (
         <a className="pd-btn" href={o.link} target="_blank" rel="noreferrer">
           {t('m.tr.openPartner')}

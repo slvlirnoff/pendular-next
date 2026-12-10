@@ -3,7 +3,7 @@
  * every route in app.ts (`Service.roleAllows`, rules in contract/reception.ts); here reception
  * is also kept to the car parks it works for (`DeskUser.carParkIds`).
  */
-import { carParksOf, cleanDeskUsers, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, type ReceptionGateRow } from '@pareto/parking/contract';
+import { carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, type ReceptionGateRow } from '@pareto/parking/contract';
 import type { DeskUser, Incident } from '@pareto/parking/types';
 import { HttpError, badRequest, dateParam, notFound, type Service, type Who } from '../service.js';
 import { localDate } from '../util.js';
@@ -76,6 +76,26 @@ export const receptionRoutes: Handlers = {
       .all('incidents')
       .filter((i) => allowed.has(i.carParkId) && (!cp || i.carParkId === cp) && (!date || localDate(i.at) === date))
       .sort((a, b) => b.at.localeCompare(a.at));
+  },
+  // Cyprien 10 Dec: reception lets a plate in for today (a visitor with no booking, another car).
+  'POST /api/reception/access': ({ svc, who, body }) => {
+    const by = svc.deskWrite(who, 'reception');
+    const allowed = new Set(scope(svc, who));
+    const problems = dayAccessProblems(body, (id) => allowed.has(id) && !!svc.db.get('carParks', id), (id) => !!svc.db.get('employees', id));
+    if (problems.length) badRequest(problems.join('; '));
+    const access = dayAccessOf(body, svc.db.nextId('DA-'), svc.today(), by, svc.now);
+    svc.db.meta.dayAccess = [...(svc.db.meta.dayAccess ?? []), access];
+    svc.db.touchMeta();
+    return access;
+  },
+  'DELETE /api/reception/access/:id': ({ svc, who, params }) => {
+    svc.deskWrite(who, 'reception');
+    const list = svc.db.meta.dayAccess ?? [];
+    const access = list.find((a) => a.id === params.id) ?? notFound(`day access ${params.id}`);
+    if (!scope(svc, who).includes(access.carParkId)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${access.carParkId}`);
+    svc.db.meta.dayAccess = list.filter((a) => a.id !== access.id);
+    svc.db.touchMeta();
+    return access;
   },
   'POST /api/reception/incidents': ({ svc, who, body }) => {
     const by = svc.deskWrite(who, 'reception');

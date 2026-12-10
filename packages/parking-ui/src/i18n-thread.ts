@@ -4,7 +4,7 @@ import type { Dicts } from './i18n.js';
 export const THREAD_WORDS: Dicts = {
   fr: {
     'c.thread.title': 'Messages avec le bureau de la mobilité',
-    'c.thread.noneDesk': 'Aucun message. Écrivez-lui ici pour tout ce qui n’est pas une demande ; il·elle reçoit un e-mail.',
+    'c.thread.noneDesk': 'Aucun message.',
     'c.thread.noneEmployee': 'Aucun message pour l’instant.',
     'c.thread.answerWithin': 'Réponse en {n, plural, one {# jour ouvrable} other {# jours ouvrables}}.',
     'c.thread.topic.moving': 'Déménagement',
@@ -17,7 +17,7 @@ export const THREAD_WORDS: Dicts = {
   },
   en: {
     'c.thread.title': 'Messages with the mobility desk',
-    'c.thread.noneDesk': 'No messages. Write here for anything that is not a request; they get an e-mail.',
+    'c.thread.noneDesk': 'No messages.',
     'c.thread.noneEmployee': 'No messages yet.',
     'c.thread.answerWithin': 'Answer within {n, plural, one {# working day} other {# working days}}.',
     'c.thread.topic.moving': 'Moving',
@@ -30,7 +30,7 @@ export const THREAD_WORDS: Dicts = {
   },
   de: {
     'c.thread.title': 'Nachrichten mit dem Mobilitätsbüro',
-    'c.thread.noneDesk': 'Keine Nachrichten. Schreiben Sie hier zu allem, was kein Antrag ist; die Person erhält eine E-Mail.',
+    'c.thread.noneDesk': 'Keine Nachrichten.',
     'c.thread.noneEmployee': 'Noch keine Nachrichten.',
     'c.thread.answerWithin': 'Antwort innert {n, plural, one {# Arbeitstag} other {# Arbeitstagen}}.',
     'c.thread.topic.moving': 'Umzug',
@@ -43,7 +43,7 @@ export const THREAD_WORDS: Dicts = {
   },
   it: {
     'c.thread.title': 'Messaggi con l’ufficio mobilità',
-    'c.thread.noneDesk': 'Nessun messaggio. Scriva qui per tutto ciò che non è una richiesta; la persona riceve un’e-mail.',
+    'c.thread.noneDesk': 'Nessun messaggio.',
     'c.thread.noneEmployee': 'Ancora nessun messaggio.',
     'c.thread.answerWithin': 'Risposta entro {n, plural, one {# giorno lavorativo} other {# giorni lavorativi}}.',
     'c.thread.topic.moving': 'Trasloco',

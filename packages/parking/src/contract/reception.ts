@@ -11,8 +11,8 @@
  * Reception sees the minimum of other people (T14 line): name, department, internal phone, why the
  * car may park today and the space. Never commute, address, payroll or history.
  */
-import type { CarParkId, DeskRole, DeskUser, Employee, IsoDate } from '../types.js';
-import { ROLE_ACCESS, type DeskArea, type IncidentBody, type PlateLookup, type ReceptionList, type ReceptionRow } from './daily.js';
+import type { CarParkId, DayAccess, DeskRole, DeskUser, Employee, IsoDate } from '../types.js';
+import { ROLE_ACCESS, type DayAccessBody, type DeskArea, type IncidentBody, type PlateLookup, type ReceptionList, type ReceptionRow } from './daily.js';
 import type { GateRow } from './dto.js';
 import { platesOf } from './person.js';
 import { ROUTES, type RouteKey, type Screen } from './routes.js';
@@ -202,12 +202,14 @@ export function receptionList(carParkId: CarParkId, date: IsoDate, rows: (GateRo
     ...(r.visitor ? { hostName: r.name } : {}),
     ...(r.arrival ? { from: r.arrival } : {}),
     ...(r.leaves ? { to: r.leaves } : {}),
+    ...(r.accessId ? { accessId: r.accessId } : {}),
+    ...(r.addedBy ? { addedBy: r.addedBy } : {}),
   }));
   return {
     carParkId,
     date,
     rows: out,
-    counts: { all: out.length, visitors: out.filter((r) => r.why === 'visitor').length, bookings: out.filter((r) => r.why === 'booking').length },
+    counts: { all: out.length, visitors: out.filter((r) => r.why === 'visitor').length, bookings: out.filter((r) => r.why === 'booking').length, added: out.filter((r) => r.why === 'added').length },
   };
 }
 
@@ -272,4 +274,44 @@ export function incidentProblems(b: Partial<IncidentBody> | undefined, allowedCa
   if (typeof b.text !== 'string' || !b.text.trim()) out.push('text is required');
   else if (b.text.length > 1000) out.push('text is at most 1000 characters');
   return out;
+}
+
+/** POST /api/reception/access: problems with the body; empty = fine. */
+export function dayAccessProblems(b: Partial<DayAccessBody> | undefined, allowedCarPark: (id: string) => boolean, knownEmployee: (id: string) => boolean): string[] {
+  const out: string[] = [];
+  if (!b || typeof b !== 'object') return ['The body is a plate to let in'];
+  if (typeof b.carParkId !== 'string' || !allowedCarPark(b.carParkId)) out.push('carParkId is a car park you work for');
+  if (typeof b.plate !== 'string' || !plateKey(b.plate)) out.push('plate is required');
+  if (typeof b.name !== 'string' || !b.name.trim()) out.push('name is required (the visitor, or the employee)');
+  else if (b.name.length > 120) out.push('name is at most 120 characters');
+  if (b.employeeId !== undefined && (typeof b.employeeId !== 'string' || !knownEmployee(b.employeeId))) out.push('employeeId is an employee');
+  if (b.note !== undefined && (typeof b.note !== 'string' || b.note.length > 500)) out.push('note is at most 500 characters');
+  return out;
+}
+
+/** The day access of one car park and day as gate rows (`why: 'added'`), after the planned rows. */
+export function dayAccessRows(list: readonly DayAccess[], carParkId: string, date: IsoDate, nameOf: (employeeId: string) => string | undefined): (GateRow & { arrival: null; leaves: null })[] {
+  return list
+    .filter((a) => a.carParkId === carParkId && a.date === date)
+    .map((a) => {
+      const host = a.employeeId ? nameOf(a.employeeId) : undefined;
+      // A visitor (a name that is not the employee's) shows with the host, like a visitor booking.
+      const visitor = host && host !== a.name ? a.name : undefined;
+      return { plate: a.plate, employeeId: a.employeeId ?? '', name: host ?? a.name, ...(visitor ? { visitor } : {}), why: 'added' as const, accessId: a.id, addedBy: a.by, part: 'full' as const, arrival: null, leaves: null };
+    });
+}
+
+/** A day access from its body: plate upper case, trimmed text. */
+export function dayAccessOf(b: DayAccessBody, id: string, date: IsoDate, by: string, at: string): DayAccess {
+  return {
+    id,
+    carParkId: b.carParkId,
+    date,
+    plate: b.plate.trim().toUpperCase(),
+    name: b.name.trim(),
+    ...(b.employeeId ? { employeeId: b.employeeId } : {}),
+    ...(b.note?.trim() ? { note: b.note.trim() } : {}),
+    by,
+    at,
+  };
 }

@@ -1135,6 +1135,8 @@ export interface Booking {
   employeeId: EmployeeId;
   /** Visitor bookings: the host is `employeeId`, the visitor's name here. */
   visitor?: string;
+  /** The car's plate: a visitor's car (Cyprien 10 Dec), or another car than the employee's own. */
+  plate?: string;
   carParkId: CarParkId;
   poolId?: PoolId;
   date: IsoDate;
@@ -1156,6 +1158,25 @@ export interface Booking {
   offerVersion?: number;
   /** D0 (P2): booked by the desk for the person (or their visitor). */
   madeBy?: MadeByDesk;
+}
+
+/**
+ * A plate reception added to a day's access (Cyprien 10 Dec): a visitor without a booking, or an
+ * employee in another car. On the gate list and the plate lookup for that day only.
+ */
+export interface DayAccess {
+  id: string;
+  carParkId: CarParkId;
+  date: IsoDate;
+  plate: string;
+  /** Who drives in: a visitor's name, or the employee's name. */
+  name: string;
+  /** The employee it is for (their other car), or the host of a visitor. */
+  employeeId?: EmployeeId;
+  note?: string;
+  /** The desk user who added it, and when. */
+  by: string;
+  at: IsoDateTime;
 }
 
 export interface Release {
@@ -1440,7 +1461,24 @@ export interface CompanyConfig {
   notifications?: { defaultEmail: EmailPreference; digestAt?: ClockTime; deskAnswerWorkingDays: number };
   /** F0: travel policy and fleet setup. Read it with `travelPolicyOf(config)`, which fills the tool defaults. */
   travel?: TravelPolicy;
+  /**
+   * Modules the company runs (Cyprien, 10 Dec 2026). Absent key = on. Read it with `modulesOf(config)`.
+   * Planning a work trip always stays (CO2, alternatives); these switch off what needs a fleet,
+   * an expense process or carpool matching.
+   */
+  modules?: Partial<CompanyModules>;
 }
+
+/** The optional modules a company switches on or off (`CompanyConfig.modules`). */
+export interface CompanyModules {
+  /** Pool vehicles: booking, keys, check-out and return, damage, the desk's fleet screens. */
+  fleet: boolean;
+  /** Travel expenses: claims for work trips, the travel policy's refund verdicts, the desk's claims screens. */
+  travelExpense: boolean;
+  /** Carpooling: the profile, matches, crews and the carpool permit. */
+  carpool: boolean;
+}
+export type CompanyModule = keyof CompanyModules;
 
 // ---------------------------------------------------------------------------------------------
 // Daily-task screens (D0, 9 Dec 2026): contacts, grant terms, notifications, closures, payroll,
