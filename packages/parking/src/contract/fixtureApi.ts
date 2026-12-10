@@ -95,7 +95,7 @@ import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, l
 import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, type News } from './notify.js';
-import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, notAskedOf, resultsSent } from './campaign.js';
+import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, notAskedOf, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { appealOf, companyConfigOf, offerOfType, offersWithConfig, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
@@ -2440,7 +2440,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const touched = new Set(newMessages.map((m) => m.requestId));
     const changed = state.requests.filter((r) => touched.has(r.id) || !b.decisions.has(r.id) || (r.decision?.at ?? '') !== (b.decisions.get(r.id)?.at ?? '') || r.decision?.outcome !== b.decisions.get(r.id)?.outcome);
     const self = user && empById.has(user) ? user : undefined;
-    const news = newsFromChanges(changed.map((after) => ({ before: { decision: b.decisions.get(after.id) }, after })), newMessages, { offerOf: (r) => offerById.get(r.offerId), employee: (id) => empById.get(id), round: (id) => state.rounds.find((x) => x.id === id) }, self);
+    const news = newsFromChanges(changed.map((after) => ({ before: { decision: b.decisions.get(after.id) }, after })), newMessages, { offerOf: (r) => offerById.get(r.offerId), employee: (id) => empById.get(id), round: (id) => roundForNews(state.rounds.find((x) => x.id === id)) }, self);
     for (const n of news) notifyOne(n);
     for (const r of state.rounds) if (r.kind === 'yearly' && r.status === 'published' && !b.published.has(r.id)) r.campaign = resultsSent(campaignOf(r), now, news.filter((n) => n.roundId === r.id && n.kind === 'decision').length);
     for (const r of state.rounds) {

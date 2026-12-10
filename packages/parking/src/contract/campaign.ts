@@ -123,6 +123,11 @@ export function campaignOf(round: Round): RoundCampaign {
   };
 }
 
+/** A round as decision news reads it: a stored campaign gets the default result messages it left out. */
+export function roundForNews(round: Round | undefined): Round | undefined {
+  return round?.campaign ? { ...round, campaign: campaignOf(round) } : round;
+}
+
 const STEP_ORDER = Object.fromEntries(CAMPAIGN_STEPS.map((s, i) => [s, i]));
 export const sortDates = (ds: CampaignDate[]) => [...ds].sort((a, b) => a.on.localeCompare(b.on) || STEP_ORDER[a.step]! - STEP_ORDER[b.step]!);
 
@@ -291,6 +296,8 @@ export function outcomesOf(round: Round, requests: ParkingRequest[]): Map<Campai
       const o = r.decision?.outcome;
       if (o === 'granted' || o === 'waitlisted' || o === 'refused') out.get(o)!.push(r);
     }
+    // The waitlist in its order, so the preview's sample is its first place.
+    out.get('waitlisted')!.sort((a, b) => (a.placement?.rank ?? 1e9) - (b.placement?.rank ?? 1e9));
     return out;
   }
   const byId = new Map(requests.map((r) => [r.id, r]));
@@ -345,10 +352,15 @@ export function campaignView(round: Round, data: CampaignData, offer: Offer | un
   return { roundId: round.id, campaign, notAsked: notAskedOf(round, data, nameOf), previews: campaignPreviews(round, campaign, data, offer) };
 }
 
-/** After a publish: the results step reads sent, with how many people got a result. */
+/**
+ * After a publish: the results step reads sent that day, with how many people got a result, and
+ * the appeals close the window's days after it (the date people read in their message).
+ */
 export function resultsSent(c: RoundCampaign, at: string, reached: number): RoundCampaign {
+  const on = dateOf(at);
   const has = c.dates.find((d) => d.step === 'results');
-  const dates = has ? c.dates.map((d) => (d.step === 'results' && !d.sentAt ? { ...d, sentAt: at, reached } : d)) : [...c.dates, { id: `results-${dateOf(at)}`, step: 'results' as const, on: dateOf(at), sentAt: at, reached }];
+  let dates = has ? c.dates.map((d) => (d.step === 'results' && !d.sentAt ? { ...d, on, sentAt: at, reached } : d)) : [...c.dates, { id: `results-${on}`, step: 'results' as const, on, sentAt: at, reached }];
+  if (c.appealWithinDays !== undefined) dates = dates.map((d) => (d.step === 'appealsClose' ? { ...d, on: addDays(on, c.appealWithinDays!) } : d));
   return { ...c, dates: sortDates(dates) };
 }
 

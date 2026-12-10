@@ -6,6 +6,7 @@ import { companyConfigOf } from '@pareto/parking';
 import { clock, dayName, heldMode, holdingText, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HoldLine, type HomeMode, type ShownTrip } from '../lib/home.js';
 import { Chip, fmtDay, sayDay, useAct } from '../lib/ui.js';
 import { CarpoolInvitations } from './Carpool.js';
+import { News } from './News.js';
 
 /**
  * E1: the trip for today or tomorrow that matches what the person holds that day (their space:
@@ -77,6 +78,7 @@ function HomeBody({ h, co, today, pareto, homeEnd, dayIx, setDayIx, onDone }: { 
           <h1>{dayName(day.date, today) === 'date' ? fmtDay(day.date, lang, { weekday: 'long', day: 'numeric', month: 'short' }) : t(dayName(day.date, today) === 'today' ? 'm.todayIs' : 'm.tomorrowIs', { date: fmtDay(day.date, lang) })}</h1>
         </div>
       </header>
+      <News h={h} today={today} />
       <div className="me-row" role="group" aria-label={t('m.home.day')}>
         {h.days.map((d, i) => (
           <Chip key={d.date} on={i === dayIx} onClick={() => setDayIx(i)}>

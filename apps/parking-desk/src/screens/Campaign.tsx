@@ -1,0 +1,453 @@
+import { useEffect, useState } from 'react';
+import type { CampaignDate, CampaignMessage, CampaignOutcome, Lang, OutboxEmail, Round, RoundCampaign } from '@pareto/parking';
+import type { CampaignView } from '@pareto/parking/contract';
+import { href, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { useAction, useReadOnly, useRoWhy } from '../lib/data.js';
+import { fmtDate, fmtDateTime, fmtNum } from '../lib/format.js';
+
+const LANGS: Lang[] = ['fr', 'en', 'de', 'it'];
+type MsgKey = 'announce' | 'reminder' | CampaignOutcome;
+const MSG_KEYS: MsgKey[] = ['announce', 'reminder', 'granted', 'waitlisted', 'refused'];
+
+/** A3: the round's tabs, "Round" and (yearly rounds) "Campaign". */
+export function RoundTabs({ round, tab }: { round: Pick<Round, 'id' | 'kind'>; tab: 'round' | 'campaign' }) {
+  const { t } = useI18n();
+  if (round.kind !== 'yearly') return null;
+  return (
+    <nav className="dk-p5-tabs" aria-label={t('d.campaign.tabs')}>
+      <a href={href('rounds', round.id)} aria-current={tab === 'round' ? 'page' : undefined}>
+        {t('d.campaign.tabRound')}
+      </a>
+      <a href={href('rounds', round.id, 'campaign')} aria-current={tab === 'campaign' ? 'page' : undefined}>
+        {t('d.campaign.tabCampaign')}
+      </a>
+    </nav>
+  );
+}
+
+/**
+ * P5 (M6): a yearly round's campaign: dated steps with how many each reached, who has not asked
+ * (one button to remind them), the messages in four languages with a preview, and the e-mails
+ * the campaign wrote. Announce and reminders go out on their day while requests are open; the
+ * results go out when the round is published.
+ */
+export function Campaign({ id }: { id: string }) {
+  const round = useRoute('GET /api/rounds/:id', { params: { id } });
+  const view = useRoute('GET /api/rounds/:id/campaign', { params: { id } });
+  return (
+    <Show res={round}>
+      {(r) => (
+        <>
+          <CampaignHead round={r} />
+          <RoundTabs round={r} tab="campaign" />
+          <Show res={view}>{(v) => <CampaignBody round={r} v={v} />}</Show>
+        </>
+      )}
+    </Show>
+  );
+}
+
+function CampaignHead({ round }: { round: Round }) {
+  const { t, l } = useI18n();
+  return (
+    <header style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span className="pd-k">
+        A3 · <a href={href('rounds')}>{t('d.rounds.title')}</a> / <a href={href('rounds', round.id)}>{l(round.name)}</a>
+      </span>
+      <h1>{t('d.campaign.title', { name: l(round.name) })}</h1>
+    </header>
+  );
+}
+
+function CampaignBody({ round, v }: { round: Round; v: CampaignView }) {
+  const { t, lang } = useI18n();
+  const readOnly = useReadOnly();
+  const roWhy = useRoWhy();
+  const { run, busy, error } = useAction();
+  const [draft, setDraft] = useState<RoundCampaign>(v.campaign);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [showPeople, setShowPeople] = useState(false);
+  useEffect(() => setDraft(v.campaign), [v.campaign]);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(v.campaign);
+  const published = round.status === 'published';
+  const closesOn = round.closesAt.slice(0, 10);
+  const clock = useRoute('GET /api/demo/clock', {});
+  const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : closesOn;
+
+  const setDate = (i: number, patch: Partial<CampaignDate>) =>
+    setDraft({
+      ...draft,
+      dates: draft.dates.map((d, j) => (j === i ? { ...d, ...patch } : d)),
+    });
+  const save = async () => {
+    const r = await run('PUT /api/rounds/:id/campaign', {
+      params: { id: round.id },
+      body: draft,
+    });
+    if (r) setSaved(t('d.campaign.saved'));
+  };
+  const remind = async () => {
+    const r = await run('POST /api/rounds/:id/campaign/remind', {
+      params: { id: round.id },
+      body: {},
+    });
+    if (r) setSaved(t('d.campaign.reminded', { n: r.reminded }));
+  };
+
+  return (
+    <>
+      {saved ? (
+        <p role="status" className="pd-card" style={{ borderLeft: '4px solid var(--success)' }}>
+          {saved}
+        </p>
+      ) : null}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+          gap: 14,
+          alignItems: 'start',
+        }}
+      >
+        <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <h2 style={{ margin: 0 }}>{t('d.campaign.dates')}</h2>
+          <table className="pd-table">
+            <tbody>
+              {draft.dates.map((d, i) => (
+                <tr key={d.id || i}>
+                  <td>
+                    <b>{t(`d.campaign.step.${d.step}`)}</b>
+                    {d.step === 'reminder' ? <div className="pd-k">{t(`d.campaign.audience.${d.audience ?? 'notAsked'}`)}</div> : null}
+                  </td>
+                  <td>
+                    {d.sentAt || readOnly ? (
+                      fmtDate(d.on, lang)
+                    ) : (
+                      <input className="dk-input" type="date" value={d.on} aria-label={t(`d.campaign.step.${d.step}`)} onChange={(e) => setDate(i, { on: e.target.value })} style={{ width: 150 }} />
+                    )}
+                    <div style={{ marginTop: 4 }}>
+                      <StepState d={d} closesOn={closesOn} published={published} />
+                    </div>
+                  </td>
+                  <td>
+                    {!d.sentAt && !readOnly && d.step === 'reminder' ? (
+                      <button
+                        type="button"
+                        className="pd-btn"
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            dates: draft.dates.filter((_, j) => j !== i),
+                          })
+                        }
+                      >
+                        {t('d.campaign.remove')}
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!readOnly && !published ? (
+            <button
+              type="button"
+              className="pd-btn"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  dates: [
+                    ...draft.dates,
+                    {
+                      id: '',
+                      step: 'reminder',
+                      on: today,
+                      audience: 'notAsked',
+                    },
+                  ],
+                })
+              }
+            >
+              {t('d.campaign.addReminder')}
+            </button>
+          ) : null}
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span>{t('d.campaign.appealDays')}</span>
+            <input
+              className="dk-input"
+              type="number"
+              min={0}
+              max={365}
+              disabled={readOnly}
+              value={draft.appealWithinDays ?? ''}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  appealWithinDays: e.target.value === '' ? undefined : Number(e.target.value),
+                })
+              }
+              style={{ width: 80 }}
+            />
+          </label>
+          <span className="pd-k">{t('d.campaign.datesHint')}</span>
+        </section>
+
+        <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <h2 style={{ margin: 0 }}>{t('d.campaign.notAsked')}</h2>
+          <span className="pd-k">{t('d.campaign.notAskedSub')}</span>
+          <b style={{ fontSize: 26 }}>{t('d.campaign.people', { n: v.notAsked.total })}</b>
+          <span className="pd-k">
+            {t('d.campaign.holdersEnding', { n: v.notAsked.holdersEnding })} · {t('d.campaign.wereWaitlisted', { n: v.notAsked.waitlisted })}
+          </span>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="pd-btn" aria-expanded={showPeople} disabled={!v.notAsked.total} onClick={() => setShowPeople(!showPeople)}>
+              {showPeople ? t('d.campaign.hideList') : t('d.campaign.seeList')}
+            </button>
+            <button
+              type="button"
+              className="pd-btn pri"
+              disabled={busy || readOnly || published || !v.notAsked.total}
+              title={readOnly ? roWhy : published ? t('d.campaign.publishedNoRemind') : undefined}
+              onClick={() => void remind()}
+            >
+              {t('d.campaign.remindNow', { n: v.notAsked.total })}
+            </button>
+          </div>
+          {showPeople ? (
+            <ul
+              style={{
+                margin: 0,
+                paddingLeft: 18,
+                maxHeight: 260,
+                overflow: 'auto',
+              }}
+            >
+              {v.notAsked.people.map((p) => (
+                <li key={p.employeeId}>
+                  {p.name}{' '}
+                  <span className="pd-k">
+                    · {p.employeeId} · {t(`d.campaign.why.${p.why}`)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+
+        <Messages draft={draft} setDraft={setDraft} v={v} readOnly={readOnly} />
+      </div>
+      <div
+        style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          flexWrap: 'wrap',
+        }}
+      >
+        <button type="button" className="pd-btn pri" disabled={busy || readOnly || !dirty} title={readOnly ? roWhy : undefined} onClick={() => void save()}>
+          {t('d.campaign.save')}
+        </button>
+        {dirty ? <span className="pd-k">{t('d.campaign.unsaved')}</span> : null}
+        {error ? <span className="pd-error">{error}</span> : null}
+      </div>
+      <Outbox roundId={round.id} title={t('d.campaign.mails')} />
+    </>
+  );
+}
+
+function StepState({ d, closesOn, published }: { d: CampaignDate; closesOn: string; published: boolean }) {
+  const { t, lang } = useI18n();
+  if (d.sentAt)
+    return (
+      <span className="pd-pill" style={{ background: 'var(--success-tint)', color: 'var(--success)' }}>
+        {t('d.campaign.sentTo', {
+          n: fmtNum(d.reached ?? 0, lang),
+          at: fmtDateTime(d.sentAt, lang),
+        })}
+      </span>
+    );
+  if (d.step === 'results') return <span className="pd-pill">{published ? t('d.campaign.resultsSent') : t('d.campaign.onPublish')}</span>;
+  if (d.step === 'close' || d.step === 'appealsClose') return <span className="pd-k">{t('d.campaign.dateOnly')}</span>;
+  if (published || d.on > closesOn)
+    return (
+      <span className="pd-pill" style={{ background: 'var(--signal-tint)', color: 'var(--signal)' }}>
+        {t('d.campaign.afterClose')}
+      </span>
+    );
+  return <span className="pd-pill">{t('d.campaign.planned')}</span>;
+}
+
+function Messages({ draft, setDraft, v, readOnly }: { draft: RoundCampaign; setDraft(c: RoundCampaign): void; v: CampaignView; readOnly: boolean }) {
+  const { t } = useI18n();
+  const [key, setKey] = useState<MsgKey>('waitlisted');
+  const [lang, setLang] = useState<Lang>('fr');
+  const msg: CampaignMessage | undefined = key === 'announce' ? draft.announce : key === 'reminder' ? draft.reminder : draft.results?.[key];
+  const put = (m: CampaignMessage) => setDraft(key === 'announce' ? { ...draft, announce: m } : key === 'reminder' ? { ...draft, reminder: m } : { ...draft, results: { ...draft.results, [key]: m } });
+  const preview = v.previews.find((p) => p.outcome === key && p.lang === lang);
+  const savedSame = JSON.stringify(msg) === JSON.stringify(key === 'announce' ? v.campaign.announce : key === 'reminder' ? v.campaign.reminder : v.campaign.results?.[key as CampaignOutcome]);
+  return (
+    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <h2 style={{ margin: 0 }}>{t('d.campaign.messages')}</h2>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label={t('d.campaign.messages')}>
+        {MSG_KEYS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            className="pd-btn"
+            aria-pressed={k === key}
+            onClick={() => setKey(k)}
+            style={k === key ? { background: 'var(--accent-tint)', color: 'var(--accent)' } : undefined}
+          >
+            {t(`d.campaign.msg.${k}`)}
+            {preview && k === key ? ` · ${fmtNum(preview.people, 'fr')}` : ''}
+          </button>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: 6 }} role="group" aria-label={t('d.campaign.language')}>
+        {LANGS.map((x) => (
+          <button
+            key={x}
+            type="button"
+            className="pd-btn"
+            aria-pressed={x === lang}
+            onClick={() => setLang(x)}
+            style={x === lang ? { background: 'var(--accent-tint)', color: 'var(--accent)' } : undefined}
+          >
+            {x.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      {msg ? (
+        <>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span className="pd-k">{t('d.campaign.subject')}</span>
+            <input
+              className="dk-input"
+              disabled={readOnly}
+              value={msg.subject[lang] ?? ''}
+              placeholder={msg.subject.fr}
+              onChange={(e) =>
+                put({
+                  ...msg,
+                  subject: { ...msg.subject, [lang]: e.target.value },
+                })
+              }
+            />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span className="pd-k">{t('d.campaign.body')}</span>
+            <textarea
+              className="dk-input"
+              rows={5}
+              disabled={readOnly}
+              value={msg.body[lang] ?? ''}
+              placeholder={msg.body.fr}
+              onChange={(e) => put({ ...msg, body: { ...msg.body, [lang]: e.target.value } })}
+            />
+          </label>
+          <span className="pd-k">{t('d.campaign.placeholders')}</span>
+        </>
+      ) : null}
+      {preview && savedSame ? (
+        <div style={{ background: 'var(--bg-alt)', borderRadius: 8, padding: 10 }}>
+          <div className="pd-k">{t('d.campaign.preview', { n: preview.people })}</div>
+          <b>{preview.subject}</b>
+          <p style={{ margin: '4px 0 0', whiteSpace: 'pre-line' }}>{preview.body}</p>
+        </div>
+      ) : preview ? (
+        <span className="pd-k">{t('d.campaign.previewAfterSave')}</span>
+      ) : null}
+    </section>
+  );
+}
+
+/** The e-mails the tool wrote (the demo sends nothing): newest first, one opens to its text. */
+export function Outbox({ roundId, employeeId, title }: { roundId?: string; employeeId?: string; title?: string }) {
+  const { t, lang } = useI18n();
+  const res = useRoute('GET /api/desk/outbox', {
+    query: {
+      ...(roundId ? { roundId } : {}),
+      ...(employeeId ? { employeeId } : {}),
+    },
+  });
+  const [limit, setLimit] = useState(20);
+  return (
+    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <h2 style={{ margin: 0 }}>{title ?? t('d.outbox.title')}</h2>
+      <span className="pd-k">{t('d.outbox.demo')}</span>
+      <Show res={res}>
+        {(mails: OutboxEmail[]) =>
+          mails.length ? (
+            <>
+              <table className="pd-table">
+                <thead>
+                  <tr>
+                    <th>{t('d.outbox.at')}</th>
+                    <th>{t('d.outbox.to')}</th>
+                    <th>{t('d.campaign.subject')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mails.slice(0, limit).map((m) => (
+                    <tr key={m.id}>
+                      <td style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(m.at, lang)}</td>
+                      <td>
+                        {m.to}
+                        <div className="pd-k">
+                          {m.employeeId} · {m.lang.toUpperCase()}
+                          {m.digest ? ` · ${t('d.outbox.digest')}` : ''}
+                        </div>
+                      </td>
+                      <td>
+                        <details>
+                          <summary>{m.subject}</summary>
+                          <pre
+                            style={{
+                              whiteSpace: 'pre-wrap',
+                              font: 'inherit',
+                              margin: '6px 0 0',
+                            }}
+                          >
+                            {m.body}
+                          </pre>
+                        </details>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {mails.length > limit ? (
+                <button type="button" className="pd-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setLimit(limit + 50)}>
+                  {t('d.outbox.more', { n: mails.length - limit })}
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <p className="pd-k">{t('d.outbox.none')}</p>
+          )
+        }
+      </Show>
+    </section>
+  );
+}
+
+/** P5: every e-mail the tool wrote, for the desk (menu "E-mails"). */
+export function OutboxScreen() {
+  const { t } = useI18n();
+  const [who, setWho] = useState('');
+  const id = /^E-\d+$/i.test(who.trim()) ? who.trim().toUpperCase() : undefined;
+  return (
+    <>
+      <header style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <span className="pd-k">{t('d.outbox.sub')}</span>
+        <h1>{t('d.outbox.title')}</h1>
+      </header>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <span>{t('d.outbox.filter')}</span>
+        <input className="dk-input" value={who} placeholder="E-0004" onChange={(e) => setWho(e.target.value)} style={{ width: 140 }} />
+      </label>
+      <Outbox {...(id ? { employeeId: id } : {})} />
+    </>
+  );
+}

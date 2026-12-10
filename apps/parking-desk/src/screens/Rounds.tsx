@@ -11,12 +11,14 @@ import { capSentence, shadowWords, visibleRanks } from '../lib/tiers.js';
 import { keyText, noteText } from '../lib/words.js';
 import { assignmentParts, drawnIn, generalPurpose, purposesOf } from '../lib/spaces.js';
 import { AssignmentCard } from '../components/AssignmentCard.js';
+import { Campaign, RoundTabs } from './Campaign.js';
 
 /** Tier colours in the "where the spaces go" bar: one blue family, darkest first. */
 const TIER_COLOURS = ['#1D4ED8', '#3B87E8', '#7CA3D6', '#41618B', '#A9C1E8', '#2B5BB8'];
 
 /** A3: allocation rounds. Without an id: the list; with one: the round, its tiers and results. */
-export function Rounds({ id }: { id?: string }) {
+export function Rounds({ id, tab }: { id?: string; tab?: string }) {
+  if (id && tab === 'campaign') return <Campaign id={id} />;
   return id ? <RoundView id={id} /> : <RoundList />;
 }
 
@@ -223,6 +225,7 @@ function RoundBody({ round }: { round: Round }) {
           <ReadOnlyNote style={{ flexBasis: '100%', textAlign: 'right' }} />
         </div>
       </header>
+      <RoundTabs round={round} tab="round" />
       {error ? <p className="pd-error">{error}</p> : null}
       {savedNote && !published ? (
         <section className="pd-card dk-note" role="status" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', borderLeft: '4px solid var(--success)' }}>
