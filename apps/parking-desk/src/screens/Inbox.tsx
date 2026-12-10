@@ -21,6 +21,7 @@ export const REASON_LOOK: Record<InboxReason, [string, string]> = {
   proofToCheck: ['var(--signal-tint)', 'var(--signal)'],
   addressFailed: ['var(--signal-tint)', 'var(--signal)'],
   addressChange: ['var(--signal-tint)', 'var(--signal)'],
+  addressCorrected: ['var(--signal-tint)', 'var(--signal)'],
   carpoolPartner: ['var(--accent-tint)', 'var(--accent-dark)'],
   spotCheck: ['var(--bg-alt)', 'var(--text-muted)'],
   quota: ['#E8EDF4', 'var(--slate)'],
