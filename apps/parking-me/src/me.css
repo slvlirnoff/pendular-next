@@ -202,6 +202,6 @@
 .me-main > .pd-sticky-actions { margin: 0 -16px; padding: 10px 16px; }
 .me-main > .pd-sticky-actions .pd-sticky-buttons { flex: 1 1 auto; }
 .me-main > .pd-sticky-actions .pd-btn { flex: 1 1 0; justify-content: center; }
-.me-form .pd-datefield, .me-form .pd-datetimefield { display: flex; }
+.me-form .pd-datefield, .me-form .pd-datetimefield { display: flex; align-self: stretch; width: auto; }
 .me-form .pd-datefield > input[type='text'] { width: 100%; }
 .pd-tiles .pd-tile-v { font-size: 20px; }

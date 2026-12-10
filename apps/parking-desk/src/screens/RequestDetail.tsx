@@ -69,7 +69,7 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
       <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span className="pd-k">
-            A2 · <a href={href('inbox')}>{t('d.inbox.title')}</a> / {reason0 ? t(`d.reason.${reason0}`) : t('d.request.title')}
+            <a href={href('inbox')}>{t('d.inbox.title')}</a> / {reason0 ? t(`d.reason.${reason0}`) : t('d.request.title')}
           </span>
           <h1>
             <a href={href('people', e.id)} style={{ color: 'inherit' }}>

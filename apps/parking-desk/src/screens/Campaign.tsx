@@ -52,7 +52,7 @@ function CampaignHead({ round }: { round: Round }) {
   return (
     <header style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span className="pd-k">
-        A3 · <a href={href('rounds')}>{t('d.rounds.title')}</a> / <a href={href('rounds', round.id)}>{l(round.name)}</a>
+        <a href={href('rounds')}>{t('d.rounds.title')}</a> / <a href={href('rounds', round.id)}>{l(round.name)}</a>
       </span>
       <h1>{t('d.campaign.title', { name: l(round.name) })}</h1>
     </header>

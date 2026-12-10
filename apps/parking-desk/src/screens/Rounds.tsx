@@ -183,7 +183,7 @@ function RoundBody({ round }: { round: Round }) {
       <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span className="pd-k">
-            A3 · <a href={href('rounds')}>{t('d.rounds.title')}</a> / {l(round.name)}
+            <a href={href('rounds')}>{t('d.rounds.title')}</a> / {l(round.name)}
           </span>
           <h1>
             {l(round.name)}
