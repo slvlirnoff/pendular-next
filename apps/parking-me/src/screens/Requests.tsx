@@ -86,7 +86,7 @@ function RequestPanes({ rs, focus, render, today, grants, offers }: { rs: MyRequ
                 <b>{l(r.offer.name)}</b>
                 <span className="me-row">
                   {waiting.has(r.request.id) ? <span className="pd-unread pd-tabs-b" title={t('m.dk.needsYou')}>!</span> : null}
-                  <StatusChip status={s.status} label={t(`m.reqStatus.${s.status}`)} />
+                  <StatusChip status={s.status} label={t(`m.reqStatus.${s.chip ?? s.status}`)} />
                 </span>
               </span>
               <span className="pd-k">{t('m.req.sent', { date: fmtDay(r.request.createdAt.slice(0, 10), lang, { day: 'numeric', month: 'short', year: 'numeric' }) })}</span>
@@ -176,7 +176,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
         <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <UnreadBadge n={r.unread} label={t('m.msg.tabUnread', { n: r.unread ?? 0 })} />
           {r.waitingOn === 'employee' ? <WaitingPill side="employee" viewer="employee" /> : null}
-          <StatusChip status={s.status} label={t(`m.reqStatus.${s.status}`)} />
+          <StatusChip status={s.status} label={t(`m.reqStatus.${s.chip ?? s.status}`)} />
         </span>
       </div>
       <span className="pd-k">{[t('m.req.sent', { date: fmtDay(q.createdAt.slice(0, 10), lang, long) }), when, part].filter(Boolean).join(' · ')}</span>

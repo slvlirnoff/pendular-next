@@ -254,6 +254,7 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'POST /api/me/carpool/crew/invite': ['carpool.crew.invite', 'change'],
   'POST /api/me/carpool/crew/leave': ['carpool.crew.leave', 'change'],
   'POST /api/me/carpool/ask': ['carpool.ask', 'change'],
+  'POST /api/me/carpool/ask/withdraw': ['carpool.ask.withdraw', 'change'],
   'POST /api/me/carpool/crew/answer': ['carpool.crew.answer', 'change'],
   'POST /api/desk/carpool/nudge': ['carpool.nudge', 'change'],
   'POST /api/requests/:id/messages': ['message.create', 'change'],

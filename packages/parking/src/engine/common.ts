@@ -4,6 +4,8 @@
 import { offerAt } from '../offerVersions.js';
 import type {
   CarParkId,
+  CarpoolCrew,
+  EmployeeId,
   Decision,
   Grant,
   IsoDate,
@@ -67,6 +69,28 @@ export function priceFor(offer: Offer, carParkId?: CarParkId): number | undefine
   return byCp ?? offer.price.chf;
 }
 
+/**
+ * B4 (QW7): the crew a person rides in whose driver does not drive on every one of these dates
+ * (their space released): a day space then puts the passenger first in line (carpool tier).
+ */
+export function crewDriverAway(crews: CarpoolCrew[], employeeId: EmployeeId, dates: IsoDate[]): CarpoolCrew | undefined {
+  if (!dates.length) return undefined;
+  return crews.find(
+    (c) =>
+      c.status !== 'ended' &&
+      c.passengers.some((p) => p.employeeId === employeeId && p.state === 'confirmed' && dates.every((d) => (!p.joinedOn || p.joinedOn <= d) && (!p.leftOn || d <= p.leftOn))) &&
+      dates.every((d) => (c.daysOff ?? []).includes(d)),
+  );
+}
+
+/**
+ * B4 (QW7): a passenger's day request on days their driver does not drive counts with the crew, so
+ * a carpool tier (`carpoolConfirmed`) puts them first in line for a day space.
+ */
+function dayCrew(ctx: ProcessContext, request: ParkingRequest): CarpoolCrew | undefined {
+  return request.dates?.length && ctx.crews ? crewDriverAway(ctx.crews, request.employeeId, request.dates) : undefined;
+}
+
 /** The subject with the request attached, so its declared fields and partners count. */
 export function subjectWith(ctx: ProcessContext, request: ParkingRequest): RuleSubject {
   const s = withReducedMobilitySource(ctx, ctx.subject(request.employeeId));
@@ -74,10 +98,10 @@ export function subjectWith(ctx: ProcessContext, request: ParkingRequest): RuleS
   // field directly.
   const card = request.proofs.find((p) => p.kind === 'disabilityCard' && p.checkedAt);
   if (card && s.checked.reducedMobility === undefined) {
-    const crew = request.crewId ? ctx.crews?.find((c) => c.id === request.crewId) : undefined;
+    const crew = request.crewId ? ctx.crews?.find((c) => c.id === request.crewId) : dayCrew(ctx, request);
     return { ...s, request, checked: { ...s.checked, reducedMobility: card.ok === true }, ...(crew ? { crew } : {}) };
   }
-  const crew = request.crewId ? ctx.crews?.find((c) => c.id === request.crewId) : undefined;
+  const crew = request.crewId ? ctx.crews?.find((c) => c.id === request.crewId) : dayCrew(ctx, request);
   return { ...s, request, ...(crew ? { crew } : {}) };
 }
 
