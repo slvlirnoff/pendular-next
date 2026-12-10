@@ -4,7 +4,8 @@ import { addressOfLabel, type AddressText, type EmployeeList, type EmployeeRow, 
 import { DataAge, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
-import { useAction, useCompany, useReadOnly, useRoWhy, useStaff } from '../lib/data.js';
+import { useAction, useCompany, useStaff } from '../lib/data.js';
+import { useCanWrite } from '../lib/roles.js';
 import { PersonName } from '../components/InboxM5.js';
 import { fmtDate, fmtNum } from '../lib/format.js';
 import { columnFromHr, guessColumn, NEEDED_COLUMNS, uploadLines } from '../lib/upload.js';
@@ -21,7 +22,7 @@ export function Employees({ tab }: { tab?: string }) {
   const { t, lang } = useI18n();
   const all = useRoute('GET /api/employees', { query: { pageSize: 1 } });
   const queue = useRoute('GET /api/geocode/queue', {});
-  const readOnly = useReadOnly();
+  const readOnly = !useCanWrite('employees');
   const view = tab === 'addresses' || tab === 'upload' ? tab : 'staff';
   return (
     <>
@@ -411,8 +412,9 @@ function EmploymentPill({ e, today }: { e: EmployeeRow['employment']; today: str
 /** T13: the desk sets the last working day HR gave, after seeing what it changes. */
 export function LeavePanel({ id, current }: { id: string; current?: string }) {
   const { t, lang } = useI18n();
-  const readOnly = useReadOnly();
-  const roWhy = useRoWhy();
+  // B5 (Q2): HR sets last days (staff records).
+  const readOnly = !useCanWrite('employees');
+  const roWhy = readOnly ? t('d.ro.employees') : undefined;
   const company = useCompany();
   const [day, setDay] = useState(current ?? '');
   const [res, setRes] = useState<LeaveResult | null>(null);
@@ -463,7 +465,7 @@ export function LeavePanel({ id, current }: { id: string; current?: string }) {
 /** Everyone, filtered by site, segment, geocoding, department or a search; one opens below. */
 function StaffTable() {
   const { t, lang } = useI18n();
-  const roWhy = useRoWhy();
+  const roWhy = useCanWrite('employees') ? undefined : t('d.ro.employees');
   const company = useCompany();
   // F8: "#/employees?ids=E-0013,E-0016": a list from the fleet report.
   const idsInHash = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('ids') ?? undefined;

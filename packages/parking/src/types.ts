@@ -132,6 +132,11 @@ export interface Site {
   /** The arrival window commutes are computed for (Prism and Pareto). */
   arrivalWindow: TimeWindow;
   shifts: Shift[];
+  /**
+   * B5 (QW6): who to call when the barrier or a badge does not work (reception or the barrier
+   * desk), and when they answer. Shown in the employee app (Today, Messages, a report).
+   */
+  helpLine?: { phone: string; hours?: string };
 }
 
 export type CarParkKind = 'owned' | 'rented' | 'external';

@@ -8,11 +8,11 @@
  * fleet brings the pool vehicles, writing travel (HR) brings trips and claims.
  */
 import type { AddressChangeRequest, Contact, InboxGroup } from '@pareto/parking';
-import type { ClaimRowDesk, DamageRowDesk, DeskArea, DueItem, FleetCalendar, Inbox, InboxItem, ThreadSummary, TravelInbox, TripRowDesk } from '@pareto/parking/contract';
+import type { ClaimRowDesk, DamageRowDesk, DeskArea, DueItem, FleetCalendar, Inbox, InboxIncident, InboxItem, ThreadSummary, TravelInbox, TripRowDesk } from '@pareto/parking/contract';
 
 /** The filter chips, in their order on screen. Request groups first, then the other kinds. */
-export type TodoChip = InboxGroup | 'calls' | 'messages' | 'dates' | 'fleet' | 'travel';
-export const TODO_CHIPS: TodoChip[] = ['toDecide', 'proofs', 'spotCheck', 'appeals', 'carpoolPartner', 'quota', 'address', 'calls', 'messages', 'dates', 'fleet', 'travel'];
+export type TodoChip = InboxGroup | 'calls' | 'messages' | 'dates' | 'incidents' | 'fleet' | 'travel';
+export const TODO_CHIPS: TodoChip[] = ['toDecide', 'proofs', 'spotCheck', 'appeals', 'carpoolPartner', 'quota', 'address', 'calls', 'messages', 'dates', 'incidents', 'fleet', 'travel'];
 
 type FleetItem = NonNullable<FleetCalendar['tiles']['needsYou']['items']>[number];
 
@@ -25,6 +25,7 @@ export type TodoRow = { key: string; chips: TodoChip[]; due: string | null; site
   | { kind: 'fleet'; fleet: FleetItem; damage?: DamageRowDesk }
   | { kind: 'trip'; trip: TripRowDesk }
   | { kind: 'claim'; claim: ClaimRowDesk; closesOn: string | null }
+  | { kind: 'incident'; incident: InboxIncident }
 );
 
 export interface TodoInput {
@@ -69,6 +70,8 @@ export function todoRows(x: TodoInput): TodoRow[] {
       if (d.kind === 'followUp') continue;
       out.push({ key: `d:${d.kind}:${d.grantId ?? d.requestId ?? d.employee.id}:${d.on}`, kind: 'date', due_: d, chips: ['dates'], due: d.on, siteId: d.employee.siteId ?? null, personId: d.employee.id });
     }
+    // B5 (QW1): open incidents (a taken space, a full area, reception's reports).
+    for (const i of inbox.incidents ?? []) out.push({ key: `i:${i.incident.id}`, kind: 'incident', incident: i, chips: ['incidents'], due: i.incident.at.slice(0, 10), siteId: i.employee?.siteId ?? null, personId: i.employee?.id ?? null });
   }
   for (const a of x.addressChanges ?? []) {
     if (a.status !== 'pending') continue;

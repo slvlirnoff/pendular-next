@@ -514,6 +514,17 @@ function SiteForm({ c, site, onDone }: { c: CompanySetup; site?: Site; onDone():
           {time(t('d.onb.arriveTo'), d.arrivalWindow.to, (to) => set({ arrivalWindow: { ...d.arrivalWindow, to } }))}
         </div>
       </div>
+      {/* B5 (QW6): the barrier or reception phone employees see on Today and in Messages. */}
+      <div className="dk-grid2">
+        <label className="dk-field">
+          <span className="pd-k">{t('d.b5.help.phone')}</span>
+          <input className="dk-input" value={d.helpLine?.phone ?? ''} placeholder="021 555 44 12" onChange={(e) => set({ helpLine: e.target.value ? { ...d.helpLine, phone: e.target.value } : undefined })} />
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.b5.help.hours')}</span>
+          <input className="dk-input" value={d.helpLine?.hours ?? ''} placeholder="07:00–19:00" disabled={!d.helpLine?.phone} onChange={(e) => set({ helpLine: { phone: d.helpLine?.phone ?? '', ...(e.target.value ? { hours: e.target.value } : {}) } })} />
+        </label>
+      </div>
       <fieldset className="dk-fieldset" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <legend className="pd-k">{t('d.onb.shifts')}</legend>
         {d.shifts.map((s, i) => (

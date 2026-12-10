@@ -11,12 +11,13 @@ import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { contactOf } from '@pareto/parking/contract';
 import { useEffect, useState } from 'react';
 import type { PersonDays, PersonHistory, PersonHistoryItem, PersonHolding, PersonView, RequestRow } from '@pareto/parking/contract';
-import { DataTable, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
+import { DataTable, DateField, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
 import { fmtMonth, say } from '../lib/person.js';
-import { useCompany, useReadOnly } from '../lib/data.js';
+import { useAction, useCompany, useIsHr, useReadOnly } from '../lib/data.js';
+import { useCanWrite } from '../lib/roles.js';
 import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
 import { LogContact, type Turn } from '../components/LogContact.js';
 import { StatementCard } from '../reports/Payroll.js';
@@ -623,6 +624,9 @@ function PaymentsTab({ v, who }: { v: PersonView; who: (by: string) => string })
 function NewMenu({ v }: { v: PersonView }) {
   const { t } = useI18n();
   const readOnly = useReadOnly();
+  // B5 (Q2): HR asks on the person's behalf (the offer's rules apply); the rest says who does it.
+  const hr = useIsHr();
+  const may = (id: Turn | 'grant') => !readOnly || (hr && id === 'request');
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<Turn | 'grant' | null>(null);
   const items: { id: Turn | 'grant'; on: boolean }[] = [
@@ -638,7 +642,7 @@ function NewMenu({ v }: { v: PersonView }) {
     <div className="dk-menu">
       {dialog === 'grant' ? <DirectGrant employee={v.employee} held={held} onClose={() => setDialog(null)} /> : null}
       {dialog && dialog !== 'grant' ? <LogContact employeeId={v.employee.id} turn={dialog} onClose={() => setDialog(null)} /> : null}
-      <button type="button" className="pd-btn pri" aria-expanded={open} aria-haspopup="menu" disabled={readOnly} onClick={() => setOpen(!open)} data-testid="person-new">
+      <button type="button" className="pd-btn pri" aria-expanded={open} aria-haspopup="menu" disabled={readOnly && !hr} title={readOnly && !hr ? t('d.ro.inline') : undefined} onClick={() => setOpen(!open)} data-testid="person-new">
         {t('d.pp.new')} ▾
       </button>
       {open ? (
@@ -650,6 +654,7 @@ function NewMenu({ v }: { v: PersonView }) {
                 key={i.id}
                 type="button"
                 role="menuitem"
+                disabled={!may(i.id)}
                 onClick={() => {
                   setOpen(false);
                   setDialog(i.id);
@@ -657,7 +662,7 @@ function NewMenu({ v }: { v: PersonView }) {
               >
                 {t(`d.pp.menu.${i.id}`)}
                 <span className="pd-k" style={{ display: 'block' }}>
-                  {t(`d.pp.menu.${i.id}.hint`)}
+                  {may(i.id) ? t(`d.pp.menu.${i.id}.hint`) : t('d.b5.hr.notHr')}
                 </span>
               </button>
             ))}
@@ -672,30 +677,85 @@ function MoreMenu({ v }: { v: PersonView }) {
   const { t } = useI18n();
   const { mock, user } = useApi();
   const readOnly = useReadOnly();
+  // B5 (Q2): HR writes staff records: last day, contract % and first day.
+  const staffWrite = useCanWrite('employees');
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState(false);
   const [leave, setLeave] = useState(false);
+  const [record, setRecord] = useState(false);
   const e = v.employee;
   return (
     <div className="dk-menu">
       {leave ? <LeaveDialog v={v} onClose={() => setLeave(false)} /> : null}
+      {record ? <StaffRecordDialog v={v} onClose={() => setRecord(false)} /> : null}
       {address ? <ChangeAddress employeeId={e.id} name={`${e.firstName} ${e.lastName}`} home={e.home} onClose={() => setAddress(false)} /> : null}
       <button type="button" className="pd-btn" aria-expanded={open} aria-haspopup="menu" aria-label={t('d.pp.more')} title={t('d.pp.more')} onClick={() => setOpen(!open)} data-testid="person-more">
         ⋯
       </button>
       {open ? (
         <div className="dk-menu-pop pd-card" role="menu" style={{ right: 0, left: 'auto' }} onKeyDown={(x) => x.key === 'Escape' && setOpen(false)}>
-          <button type="button" role="menuitem" disabled={readOnly || !v.actions.includes('changeAddress')} onClick={() => (setOpen(false), setAddress(true))}>
+          <button type="button" role="menuitem" disabled={readOnly || !v.actions.includes('changeAddress')} title={readOnly ? t('d.ro.inline') : undefined} onClick={() => (setOpen(false), setAddress(true))}>
             {t('d.person.act.changeAddress')}
+            {readOnly ? <span className="pd-k" style={{ display: 'block' }}>{t('d.ro.inline')}</span> : null}
           </button>
-          <button type="button" role="menuitem" disabled={readOnly} onClick={() => (setOpen(false), setLeave(true))}>
+          <button type="button" role="menuitem" disabled={!staffWrite} onClick={() => (setOpen(false), setRecord(true))}>
+            {t('d.b5.rec.staffRecord')}
+            <span className="pd-k" style={{ display: 'block' }}>{staffWrite ? t('d.b5.rec.staffRecordHint') : t('d.ro.employees')}</span>
+          </button>
+          <button type="button" role="menuitem" disabled={!staffWrite} onClick={() => (setOpen(false), setLeave(true))}>
             {t('d.leave.title')}
+            {staffWrite ? null : <span className="pd-k" style={{ display: 'block' }}>{t('d.ro.employees')}</span>}
           </button>
           <a role="menuitem" href={theirAppUrl(e.id, mock, user)} target="_blank" rel="noreferrer" data-testid="person-open-app" onClick={() => setOpen(false)}>
             {t('d.person.seeApp')}
           </a>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** B5 (Q2): HR's staff record: contract % and a joiner's first day (the last day has its own dialog). */
+function StaffRecordDialog({ v, onClose }: { v: PersonView; onClose(): void }) {
+  const { t, lang } = useI18n();
+  const { run, busy, error } = useAction();
+  const e = v.employee;
+  const [pct, setPct] = useState(String(e.contractPct));
+  const [first, setFirst] = useState(e.employment?.from ?? '');
+  const [saved, setSaved] = useState<string | null>(null);
+  const n = Number(pct);
+  const bad = !(Number.isInteger(n) && n >= 10 && n <= 100);
+  const save = async () => {
+    const r = await run('PUT /api/employees/:id/record', { params: { id: e.id }, body: { contractPct: n, firstDay: first || null } });
+    if (r) setSaved(t('d.b5.rec.recordSaved', { pct: r.contractPct, first: r.employment?.from ? fmtDate(r.employment.from, lang) : '–' }));
+  };
+  return (
+    <div className="dk-modal-back" role="presentation" onClick={(x) => x.target === x.currentTarget && onClose()}>
+      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-label={t('d.b5.rec.staffRecord')} onKeyDown={(x) => x.key === 'Escape' && onClose()} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 18 }}>
+            {t('d.b5.rec.staffRecord')} · {e.firstName} {e.lastName}
+          </h2>
+          <button type="button" className="pd-btn dk-link" onClick={onClose} aria-label={t('d.p2.close')}>
+            ✕
+          </button>
+        </div>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.b5.rec.contractPct')}</span>
+          <input className="dk-input" type="number" min={10} max={100} step={5} value={pct} onChange={(x) => (setPct(x.target.value), setSaved(null))} style={{ width: 100 }} />
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.b5.rec.firstDay')}</span>
+          <DateField className="dk-input" value={first} onChange={(x) => (setFirst(x.target.value), setSaved(null))} />
+        </label>
+        <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button type="button" className="pd-btn pri" disabled={busy || bad} onClick={() => void save()}>
+            {t('d.onb.save')}
+          </button>
+          {saved ? <span role="status">{saved}</span> : null}
+          {error ? <span className="pd-error">{error}</span> : null}
+        </span>
+      </div>
     </div>
   );
 }

@@ -4,7 +4,7 @@
  * why the car may park today and the space. Never commute, address, payroll or history.
  */
 import { useState } from 'react';
-import type { PlateLookup, ReceptionRow } from '@pareto/parking/contract';
+import type { PlateHit, PlateLookup, ReceptionRow } from '@pareto/parking/contract';
 import type { Incident } from '@pareto/parking/types';
 import { ScreenHead, Show, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany } from '../lib/data.js';
@@ -13,7 +13,8 @@ import { useCanWrite } from '../lib/roles.js';
 
 const FILTERS = ['all', 'visitor', 'booking', 'added'] as const;
 type Filter = (typeof FILTERS)[number];
-const KINDS: Incident['kind'][] = ['blocking', 'noRight', 'damage', 'other'];
+type DeskKind = Exclude<Incident['kind'], 'full'>;
+const KINDS: DeskKind[] = ['blocking', 'noRight', 'damage', 'other'];
 
 /** Pure: rows a filter keeps, and a typed plate or name narrows. */
 export function filterRows(rows: ReceptionRow[], f: Filter, q: string): ReceptionRow[] {
@@ -104,7 +105,7 @@ function PlateSearch({ carParkId, parkName, plate, setPlate }: { carParkId: stri
       setBusy(false);
     }
   };
-  const f = hit?.found;
+  const hits = hit ? (hit.byName ? (hit.matches ?? []) : hit.found ? [hit.found] : []) : [];
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="plate-lookup">
       <form
@@ -129,50 +130,12 @@ function PlateSearch({ carParkId, parkName, plate, setPlate }: { carParkId: stri
         {err ? <span className="pd-error">{err}</span> : null}
       </form>
       {hit ? (
-        f ? (
-          <div
-            style={{
-              display: 'flex',
-              gap: 12,
-              alignItems: 'flex-start',
-              flexWrap: 'wrap',
-            }}
-            data-testid="plate-result"
-          >
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 4,
-                minWidth: 260,
-              }}
-            >
-              <span>
-                <b>{f.name}</b> · {f.hostName ? t('d.p8.guestOf', { name: f.hostName }) : f.department}
-              </span>
-              <span
-                className="pd-pill"
-                style={{
-                  alignSelf: 'flex-start',
-                  ...(f.allowedToday
-                    ? {
-                        background: 'var(--success-tint)',
-                        color: 'var(--success)',
-                      }
-                    : {
-                        background: 'var(--signal-tint)',
-                        color: 'var(--signal)',
-                      }),
-                }}
-              >
-                {f.allowedToday ? t('d.p8.allowed') : t('d.p8.notAllowed')}
-              </span>
-              <span className="pd-k">{f.allowedToday ? `${t(`d.p8.why.${f.why}`)} · ${parkName(f.carParkId)}` : t('d.p8.noRight')}</span>
-              {f.internalPhone ? <span>{t('d.p8.phone', { phone: f.internalPhone })}</span> : <span className="pd-k">{t('d.p8.noPhone')}</span>}
-            </div>
-            <button type="button" className="pd-btn" onClick={() => setLogging((x) => !x)} aria-expanded={logging}>
-              {t('d.p8.logIncident')}
-            </button>
+        hits.length ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="plate-result">
+            {hit.byName && hits.length > 1 ? <span className="pd-k">{t('d.b5.rec.matches', { n: hits.length })}</span> : null}
+            {hits.map((f, i) => (
+              <HitCard key={`${f.name}-${i}`} f={f} carParkId={carParkId} parkName={parkName} searched={hit.byName ? null : hit.plate} onLog={() => setLogging((x) => !x)} logging={logging} onLetIn={look} />
+            ))}
           </div>
         ) : (
           <div
@@ -184,15 +147,74 @@ function PlateSearch({ carParkId, parkName, plate, setPlate }: { carParkId: stri
             }}
             data-testid="plate-result"
           >
-            <span>{t('d.p8.unknown', { plate: hit.plate })}</span>
-            <button type="button" className="pd-btn" onClick={() => setLogging((x) => !x)} aria-expanded={logging}>
-              {t('d.p8.logIncident')}
-            </button>
+            <span>{hit.byName ? t('d.b5.rec.noName', { name: hit.plate }) : t('d.p8.unknown', { plate: hit.plate })}</span>
+            {hit.byName ? null : (
+              <button type="button" className="pd-btn" onClick={() => setLogging((x) => !x)} aria-expanded={logging}>
+                {t('d.p8.logIncident')}
+              </button>
+            )}
           </div>
         )
       ) : null}
-      {logging && hit ? <IncidentForm carParkId={carParkId} plate={hit.plate} onDone={() => setLogging(false)} /> : null}
+      {logging && hit ? <IncidentForm carParkId={carParkId} plate={hit.byName ? (hits[0]?.plate ?? '') : hit.plate} onDone={() => setLogging(false)} /> : null}
     </section>
+  );
+}
+
+/**
+ * One person the lookup found: the minimum (name, department, internal phone), why the car may park
+ * today and, for a holder who released today (B5, Q3), "Let in": takes the day back when nobody
+ * rebooked it, else a free day space when one is free.
+ */
+function HitCard({ f, carParkId, parkName, searched, onLog, logging, onLetIn }: { f: PlateHit; carParkId: string; parkName: (id?: string) => string; searched: string | null; onLog(): void; logging: boolean; onLetIn(): Promise<void> }) {
+  const { t, lang } = useI18n();
+  const canWrite = useCanWrite('reception');
+  const { run, busy, error } = useAction();
+  const [done, setDone] = useState<string | null>(null);
+  const released = f.why === 'releasedToday' && f.released;
+  const rebookedFull = released && f.released!.rebooked && (f.freeDaySpaces ?? 0) < 1;
+  const letIn = async () => {
+    const r = await run('POST /api/reception/let-in', { body: { carParkId: f.carParkId ?? carParkId, releaseId: f.released!.id } });
+    if (r) {
+      setDone(r.outcome === 'tookBack' ? t('d.b5.rec.tookBack', { name: r.name }) : t('d.b5.rec.daySpace', { name: r.name, carPark: parkName(r.carParkId) }));
+      await onLetIn();
+    }
+  };
+  const pill = f.allowedToday ? { background: 'var(--success-tint)', color: 'var(--success)' } : released ? { background: 'var(--accent-tint)', color: 'var(--accent-dark)' } : { background: 'var(--signal-tint)', color: 'var(--signal)' };
+  return (
+    <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }} data-testid="plate-hit">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 260 }}>
+        <span>
+          <b>{f.name}</b> · {f.hostName ? t('d.p8.guestOf', { name: f.hostName }) : f.department}
+          {f.plate && f.plate !== searched ? <span className="pd-k"> · {f.plate}</span> : null}
+        </span>
+        <span className="pd-pill" style={{ alignSelf: 'flex-start', ...pill }}>
+          {f.allowedToday ? t('d.p8.allowed') : released ? t('d.b5.rec.releasedPill') : t('d.p8.notAllowed')}
+        </span>
+        <span className="pd-k">
+          {f.allowedToday ? `${t(`d.p8.why.${f.why}`)} · ${parkName(f.carParkId)}` : released ? t(f.released!.rebooked ? 'd.b5.rec.releasedRebooked' : 'd.b5.rec.releasedFree', { carPark: parkName(f.carParkId) }) : t('d.p8.noRight')}
+        </span>
+        {f.plateFrom ? <span className="pd-k">{t('d.b5.rec.plateFrom', { plate: searched ?? '', date: fmtDate(f.plateFrom, lang) })}</span> : null}
+        {f.internalPhone ? <span>{t('d.p8.phone', { phone: f.internalPhone })}</span> : <span className="pd-k">{t('d.p8.noPhone')}</span>}
+        {done ? (
+          <span role="status" className="dk-ok">
+            {done}
+          </span>
+        ) : null}
+        {error ? <span className="pd-error">{error}</span> : null}
+      </div>
+      <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {released && canWrite && !done ? (
+          <button type="button" className="pd-btn pri" disabled={busy || !!rebookedFull} title={rebookedFull ? t('d.b5.rec.noFree') : undefined} onClick={() => void letIn()}>
+            {f.released!.rebooked ? t('d.b5.rec.letInDay', { n: f.freeDaySpaces ?? 0 }) : t('d.b5.rec.letIn')}
+          </button>
+        ) : null}
+        <button type="button" className="pd-btn" onClick={onLog} aria-expanded={logging}>
+          {t('d.p8.logIncident')}
+        </button>
+      </span>
+      {rebookedFull ? <span className="pd-k" style={{ flexBasis: '100%' }}>{t('d.b5.rec.noFree')}</span> : null}
+    </div>
   );
 }
 
@@ -201,7 +223,7 @@ function IncidentForm({ carParkId, plate: first, onDone }: { carParkId: string; 
   const canWrite = useCanWrite('reception');
   const { run, busy, error } = useAction();
   const [plate, setPlate] = useState(first ?? '');
-  const [kind, setKind] = useState<Incident['kind']>('blocking');
+  const [kind, setKind] = useState<DeskKind>('blocking');
   const [text, setText] = useState('');
   const why = !canWrite ? t('d.p8.cannotLog') : !plate.trim() ? t('d.p8.typePlate') : !text.trim() ? t('d.p8.sayWhat') : undefined;
   return (
@@ -231,7 +253,7 @@ function IncidentForm({ carParkId, plate: first, onDone }: { carParkId: string; 
         </label>
         <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {t('d.p8.kind')}
-          <select className="pd-select" value={kind} onChange={(e) => setKind(e.target.value as Incident['kind'])} disabled={!canWrite}>
+          <select className="pd-select" value={kind} onChange={(e) => setKind(e.target.value as DeskKind)} disabled={!canWrite}>
             {KINDS.map((k) => (
               <option key={k} value={k}>
                 {t(`d.p8.kind.${k}`)}
@@ -270,7 +292,10 @@ function TodayList({ carParkId, q }: { carParkId: string; q: string }) {
   return (
     <Show res={res}>
       {(l) => {
-        const rows = filterRows(l.rows, f, q);
+        // B5 (Y4): a search that matches nobody on today's list leaves the whole list in view.
+        const narrowed = filterRows(l.rows, f, q);
+        const kept = q.trim() !== '' && narrowed.length === 0;
+        const rows = kept ? filterRows(l.rows, f, '') : narrowed;
         const n = {
           all: l.counts.all,
           visitor: l.counts.visitors,
@@ -292,6 +317,11 @@ function TodayList({ carParkId, q }: { carParkId: string; q: string }) {
               <Tabs size="s" label={t('d.p8.filter')} value={f} onChange={(x) => setF(x as Filter)} items={FILTERS.filter((x) => x !== 'added' || n.added > 0).map((x) => ({ id: x, label: t(`d.p8.f.${x}`, { n: n[x] }) }))} />
               <AddAccess carParkId={carParkId} />
             </div>
+            {kept && rows.length ? (
+              <p className="pd-k" style={{ padding: '0 16px 8px', margin: 0 }} data-testid="reception-kept">
+                {t('d.b5.rec.kept', { q: q.trim() })}
+              </p>
+            ) : null}
             {rows.length === 0 ? (
               <p className="pd-k" style={{ padding: '0 16px 16px' }}>
                 {t('d.p8.none')}
@@ -380,7 +410,12 @@ function Incidents({ carParkId }: { carParkId: string }) {
             >
               {list.map((i) => (
                 <li key={i.id}>
-                  <b>{i.plate}</b> · {t(`d.p8.kind.${i.kind}`)} · <span className="pd-k">{fmtDateTime(i.at, lang)}</span>
+                  {i.plate ? <b>{i.plate}</b> : null}
+                  {i.plate ? ' · ' : null}
+                  {t(`d.p8.kind.${i.kind}`)}
+                  {i.space ? ` · ${i.space}` : ''} · <span className="pd-k">{fmtDateTime(i.at, lang)}</span>
+                  {i.reportedBy === 'employee' ? <span className="pd-k"> · {t('d.b5.inc.byEmployee')}</span> : null}
+                  {i.closedAt ? <span className="pd-k"> · {t('d.b5.inc.closed')}</span> : <CloseIncident id={i.id} />}
                   <div>{i.text}</div>
                 </li>
               ))}
@@ -458,5 +493,21 @@ function RemoveAccess({ id }: { id: string }) {
     <button type="button" className="pd-btn pd-btn-s" disabled={busy} onClick={() => void run('DELETE /api/reception/access/:id', { params: { id } })}>
       {t('d.b4.access.remove')}
     </button>
+  );
+}
+
+/** B5 (QW1): close an incident (it leaves the dashboard's to-do). */
+export function CloseIncident({ id }: { id: string }) {
+  const { t } = useI18n();
+  const canWrite = useCanWrite('reception');
+  const { run, busy } = useAction();
+  if (!canWrite) return null;
+  return (
+    <>
+      {' '}
+      <button type="button" className="pd-btn pd-btn-s" disabled={busy} onClick={() => void run('POST /api/desk/incidents/:id/close', { params: { id } })}>
+        {t('d.b5.inc.close')}
+      </button>
+    </>
   );
 }

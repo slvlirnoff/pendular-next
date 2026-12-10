@@ -3,7 +3,7 @@ import { useTodo } from './lib/useTodo.js';
 import { menuCounts, ofSite } from './lib/todo.js';
 import { dashSite, useDashPrefs } from './lib/dashPrefs.js';
 import { href, LangSwitch, MockBanner, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
-import { useAction, useStaff } from './lib/data.js';
+import { useAction, useRouteIf, useStaff } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
 import { DataJobsBanner } from './components/DataJobsBanner.js';
 import { fmtDate, fmtDateTime } from './lib/format.js';
@@ -120,7 +120,9 @@ function Clock() {
   const clock = useRoute('GET /api/demo/clock', {});
   const company = useRoute('GET /api/company', {});
   // Five minutes after the daily round (10 Dec: the daily policy's time, else the company value).
-  const policies = useRoute('GET /api/round-policies', {});
+  // B5 (Y4): only roles that see rounds or offers read the policies (others got a 403 on every screen).
+  const access = useAccess();
+  const policies = useRouteIf(!!access && (access.see.includes('rounds') || access.see.includes('offers')), 'GET /api/round-policies', {});
   const dailyAt = policies.state === 'ok' ? policies.data.find((p) => p.kind === 'daily')?.runsAt : undefined;
   const roundAt = dailyAt ?? (company.state === 'ok' ? companyConfigOf(company.data.company).dailyRoundAt : '15:00');
   const afterRound = `${roundAt.slice(0, 3)}${String(Math.min(59, Number(roundAt.slice(3, 5)) + 5)).padStart(2, '0')}`;
