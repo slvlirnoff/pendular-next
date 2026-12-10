@@ -1,7 +1,7 @@
 /** P1: the API's person and search keys in the page language, with dates, times, spaces and amounts formatted first. */
 import { GRANT_WORDS, grantText, type Lang, type TextRef } from '@pareto/parking';
 import { formatChf, spaceLabel, type T } from '@pareto/parking-ui';
-import { fmtDate, fmtDateTime } from './format.js';
+import { fmtDate, fmtDateTime, fmtPeriod } from './format.js';
 import { tr } from './task.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,6 +21,14 @@ export function sayParams(params: Record<string, string | number> | undefined, l
     else if (k === 'chf' && typeof v === 'number') out[k] = formatChf(v, lang);
     else if (k === 'month' && typeof v === 'string') out[k] = fmtMonth(v, lang);
     else out[k] = v;
+  }
+  // A period ({from} – {to}) always says its year, once at the end when both days share it (B8, Y9 D-01):
+  // the grants card read "1 Jan – 31 Dec" without one.
+  const from = params?.from, to = params?.to;
+  if (typeof from === 'string' && typeof to === 'string' && DATE.test(from) && DATE.test(to)) {
+    const [a, b] = fmtPeriod(from, to, lang).split(' – ');
+    out.from = a ?? from;
+    out.to = b ?? to;
   }
   return out;
 }
