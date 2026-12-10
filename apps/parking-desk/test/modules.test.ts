@@ -17,6 +17,9 @@ describe('menu and modules', () => {
     expect(p).not.toContain('fleet');
     expect(p).not.toContain('fleet-report');
     expect(p).toContain('travel');
+    // Trips and claims also holds pool car approvals and damage: it stays while fleet is on.
+    expect(paths(menuFor(see, 'mobilityManager', { fleet: true, travelExpense: false, carpool: true }))).toEqual(expect.arrayContaining(['travel', 'fleet']));
+    expect(paths(menuFor(see, 'mobilityManager', { fleet: true, travelExpense: false, carpool: true }))).not.toContain('travel-policy');
     const none = menuFor(see, 'mobilityManager', { fleet: false, travelExpense: false, carpool: true });
     expect(none.groups.some((g) => g.id === 'travel')).toBe(false);
     expect(paths(none)).toContain('crews');

@@ -12,8 +12,8 @@ export interface MenuItem {
   key: string;
   /** Extra words Ctrl K matches (English and French), besides the label in every language. */
   also?: string;
-  /** The company module the screen belongs to: hidden while that module is off. */
-  module?: CompanyModule;
+  /** The company modules the screen serves: hidden once all of them are off. */
+  modules?: CompanyModule[];
 }
 
 export interface MenuGroup {
@@ -31,7 +31,7 @@ export const GROUPS: MenuGroup[] = [
     items: [
       { path: 'rounds', key: 'd.nav.rounds', also: 'campaign campagne round tour' },
       { path: 'occupancy', key: 'd.nav.occupancy', also: 'gate list liste barrière' },
-      { path: 'crews', key: 'd.nav.crews', also: 'carpool covoiturage crews', module: 'carpool' },
+      { path: 'crews', key: 'd.nav.crews', also: 'carpool covoiturage crews', modules: ['carpool'] },
       { path: 'offers', key: 'd.nav.offers', also: 'permit subsidy abonnement subvention' },
       { path: 'setup', key: 'd.nav.setup', also: 'car parks closures parkings fermetures' },
     ],
@@ -40,9 +40,9 @@ export const GROUPS: MenuGroup[] = [
     id: 'travel',
     key: 'd.b3.group.travel',
     items: [
-      { path: 'fleet', key: 'd.nav.fleet', also: 'pool vehicles véhicules damage', module: 'fleet' },
-      { path: 'travel', key: 'd.nav.tripsClaims', also: 'trips claims expenses frais', module: 'travelExpense' },
-      { path: 'travel-policy', key: 'd.nav.travelPolicy', also: 'policy règlement', module: 'travelExpense' },
+      { path: 'fleet', key: 'd.nav.fleet', also: 'pool vehicles véhicules damage', modules: ['fleet'] },
+      { path: 'travel', key: 'd.nav.tripsClaims', also: 'trips claims expenses frais', modules: ['travelExpense', 'fleet'] },
+      { path: 'travel-policy', key: 'd.nav.travelPolicy', also: 'policy règlement', modules: ['travelExpense'] },
     ],
   },
   {
@@ -59,7 +59,7 @@ export const GROUPS: MenuGroup[] = [
     items: [
       { path: 'insights', key: 'd.nav.insights', also: 'prism map carte' },
       { path: 'modal-split', key: 'd.nav.modalSplit', also: 'co2 scope 3' },
-      { path: 'fleet-report', key: 'd.nav.fleetReport', also: 'fleet travel report', module: 'fleet' },
+      { path: 'fleet-report', key: 'd.nav.fleetReport', also: 'fleet travel report', modules: ['fleet'] },
       { path: 'finance', key: 'd.nav.finance', also: 'ledger revenue revenus' },
       { path: 'payroll', key: 'd.nav.payroll', also: 'salary salaires lohn export abacus' },
     ],
@@ -88,7 +88,7 @@ export const ACTIVE_OF: Record<string, string> = {
 /** The menu the role sees: Inbox (if seen) and the groups with their visible items; empty groups go. A switched-off module's screens go too. */
 export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyModules): { inbox: MenuItem | null; groups: MenuGroup[]; reception: MenuItem | null } {
   const can = (p: string) => see.includes(areaOfPath(p));
-  const on = (i: MenuItem) => !i.module || !modules || modules[i.module];
+  const on = (i: MenuItem) => !i.modules || !modules || i.modules.some((m) => modules[m]);
   return {
     inbox: can('inbox') ? INBOX : null,
     groups: GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(i.path) && on(i)) })).filter((g) => g.items.length > 0),
