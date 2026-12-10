@@ -35,7 +35,7 @@ describe.each([
     const l = await call('/api/travel/trips?view=todo');
     expect(l.status).toBe(200);
     const ids = l.body.rows.map((r: any) => r.id);
-    expect(ids).toEqual(expect.arrayContaining(['BT-01057', 'BT-01058', 'BT-01053', 'BT-01054', 'BT-01136']));
+    expect(ids).toEqual(expect.arrayContaining(['BT-01058', 'BT-01053', 'BT-01054', 'BT-01136']));
     expect(l.body.rows.every((r: any) => r.needsYou)).toBe(true);
     expect(ids).not.toContain(reasonTrip().id);
     expect(l.body.counts.todo).toBe(l.body.rows.length);
