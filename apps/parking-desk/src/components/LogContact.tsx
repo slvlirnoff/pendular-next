@@ -16,7 +16,7 @@ import { useAction, useCompany, useReadOnly, useStaff } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
 
 const CHANNELS: ContactChannel[] = ['phone', 'email', 'desk', 'teams', 'letter'];
-type Turn = 'note' | 'request' | 'release' | 'book' | 'visitor';
+export type Turn = 'note' | 'request' | 'release' | 'book' | 'visitor';
 const TURNS: Turn[] = ['note', 'request', 'release', 'book', 'visitor'];
 /** Offers the desk asks for on the person's behalf as a request (days, visitors and releases have their own tab). */
 const ASKABLE = (o: Offer) => o.active && o.type !== 'occasional' && o.type !== 'visitor' && o.type !== 'release';
@@ -59,9 +59,9 @@ function CheckLine({ line, offerName, carParkName }: { line: TextRef; offerName:
   return <li>{t(`d.p2.${line.key}`, params)}</li>;
 }
 
-export function LogContact({ employeeId, onClose }: { employeeId?: string; onClose(): void }) {
+export function LogContact({ employeeId, turn: firstTurn = 'note', onClose }: { employeeId?: string; turn?: Turn; onClose(): void }) {
   const { t, l, lang } = useI18n();
-  const { client } = useApi();
+  const { client, refresh } = useApi();
   const company = useCompany();
   const offersRes = useRoute('GET /api/offers', {});
   const allOffers: Offer[] = offersRes.state === 'ok' ? offersRes.data.offers : NO_OFFERS;
@@ -79,7 +79,7 @@ export function LogContact({ employeeId, onClose }: { employeeId?: string; onClo
   const [files, setFiles] = useState<ProofInput[]>([]);
   const [upError, setUpError] = useState<string | null>(null);
   const [followUp, setFollowUp] = useState('');
-  const [turn, setTurn] = useState<Turn>('note');
+  const [turn, setTurn] = useState<Turn>(firstTurn);
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   useEffect(() => {
     if (clock.state === 'ok' && !at) setAt(toLocalInput(clock.data.now));
@@ -163,6 +163,7 @@ export function LogContact({ employeeId, onClose }: { employeeId?: string; onClo
     if (!contact) return;
     const params = { id: who };
     const done = (requestId?: string) => {
+      refresh();
       if (requestId) location.hash = href('requests', requestId);
       onClose();
     };
