@@ -1,5 +1,6 @@
 /** Fleet desk (F5, A15 calendar, A16 vehicles): blocks, desk bookings, damage. Rules in `@pareto/parking/contract` (fleetDesk.ts), shared with mock mode. */
-import { fleetDeskOps, FleetDeskError, type BlockBody, type DamageBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody } from '@pareto/parking/contract';
+import { fleetDeskOps, FleetDeskError, type BlockBody, type DamageBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, type FleetReportStore } from '@pareto/parking/contract';
+import { scope3Cat6Workbook } from '@pareto/parking/report';
 import { HttpError, type Service } from '../service.js';
 import { isWorkingDay } from '../util.js';
 import { notifyEmployee } from '../notify.js';
@@ -100,5 +101,37 @@ export const fleetRoutes: Handlers = {
   'POST /api/fleet/damage/:id/decide': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who, 'fleet');
     return run(() => ops(svc).decideDamage(params.id, body as DamageDecideBody, by));
+  },
+};
+
+/** F8: the fleet and travel report (A18) and the Scope 3 category 6 workbook. */
+function reportStore(svc: Service): FleetReportStore {
+  return {
+    trips: () => svc.db.all('businessTrips'),
+    bookings: () => svc.db.all('fleetBookings'),
+    vehicles: () => svc.db.all('fleetVehicles'),
+    claims: () => svc.db.all('expenseClaims'),
+    places: () => svc.db.all('places'),
+    grants: () => svc.db.all('grants'),
+    employeeSite: (id) => svc.db.get('employees', id)?.siteId,
+    sites: () => svc.db.meta.sites,
+    config: () => svc.config,
+    companyName: () => svc.db.meta.company.name,
+    today: () => svc.today(),
+    now: () => svc.now,
+    isWorkingDay: (d) => isWorkingDay(d, svc.holidays),
+  };
+}
+
+export const fleetReportRoutes: Handlers = {
+  'GET /api/reports/fleet': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    return run(() => fleetReportOf(reportStore(svc), { from: query.get('from'), to: query.get('to'), siteId: query.get('siteId') }));
+  },
+  'GET /api/exports/scope3-cat6.xlsx': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    const s = reportStore(svc);
+    const x = run(() => scope3Cat6Of(s, { year: query.get('year') }));
+    return scope3Cat6Workbook(x.foot, x.lines, { year: x.year, generatedAt: svc.now, company: s.companyName(), policy: x.policy, siteName: x.siteName });
   },
 };

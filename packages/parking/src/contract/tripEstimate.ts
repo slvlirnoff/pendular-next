@@ -59,6 +59,9 @@ export function distanceFacts(from: LatLon, to: LatLon, town?: string) {
 /** Half-fare 2nd class price of the train part (the demo history's formula, rounded to 0.10). */
 const trainPrice = (road: number) => Math.max(2.2, Math.round((3 + road * 0.3) * 5) / 10);
 
+/** F8: one way by PT as the estimate prices it (city bus CHF 1.90 then the train), half-fare 2nd class. */
+export const ptPriceEstimate = (road: number) => r2(1.9 + trainPrice(road));
+
 const hash = (s: string) => {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);

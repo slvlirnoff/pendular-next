@@ -104,3 +104,49 @@ export function PinMap({ at, value, onMove, height = 260 }: { at: LatLon; value?
   }, []);
   return <div ref={el} className="dk-map" style={{ height }} role="region" aria-label="Map" />;
 }
+
+/** F8 (A18): where business trips go, a circle per destination sized by trips, and the sites. */
+export function DestinationMap({ sites, points, height = 260 }: { sites: { id: string; name: string; location: LatLon }[]; points: { label: string; location: LatLon; trips: number }[]; height?: number }) {
+  const el = useRef<HTMLDivElement>(null);
+  const map = useRef<MlMap | null>(null);
+  const markers = useRef<Marker[]>([]);
+  useEffect(() => {
+    if (!el.current) return;
+    const m = (map.current = newMap(el.current, sites[0]?.location ?? points[0]?.location ?? { lat: 46.52, lon: 6.63 }, 8));
+    return () => {
+      m.remove();
+      map.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    for (const x of markers.current) x.remove();
+    const max = Math.max(1, ...points.map((p) => p.trips));
+    markers.current = [
+      ...points.map((p) => {
+        const d = document.createElement('div');
+        const size = Math.round(10 + 30 * Math.sqrt(p.trips / max));
+        d.className = 'dk-dest';
+        d.style.width = d.style.height = `${size}px`;
+        d.title = `${p.label}: ${p.trips}`;
+        d.setAttribute('aria-label', d.title);
+        return new maplibregl.Marker({ element: d }).setLngLat([p.location.lon, p.location.lat]).addTo(m);
+      }),
+      ...sites.map((s) => {
+        const d = document.createElement('div');
+        d.className = 'dk-marker dk-marker-site';
+        d.title = s.name;
+        return new maplibregl.Marker({ element: d }).setLngLat([s.location.lon, s.location.lat]).addTo(m);
+      }),
+    ];
+    const all = [...points.map((p) => p.location), ...sites.map((s) => s.location)];
+    if (all.length > 1) {
+      const b = new maplibregl.LngLatBounds();
+      for (const p of all) b.extend([p.lon, p.lat]);
+      m.fitBounds(b, { padding: 36, maxZoom: 12, duration: 0 });
+    }
+  }, [points, sites]);
+  return <div ref={el} className="dk-map" style={{ height }} role="img" aria-label="Map" />;
+}

@@ -1,0 +1,345 @@
+/**
+ * F8: the fleet and travel report (A18, `GET /api/reports/fleet`) and the rows of the Scope 3
+ * category 6 workbook (business travel). Pure: the API and the fixture API pass their own data and
+ * get the same answer.
+ *
+ * Every trip's km and CO2 come from, in this order: the pool vehicle's odometer (returned
+ * bookings), the option as it was shown (trips searched since F6/F9 keep their options), else the
+ * same distance model as the demo history and the trip estimate (`distanceFacts`), with the
+ * policy's CO2 factors per km.
+ */
+import type { BusinessTrip, Chf, CompanyConfig, EmployeeId, Grant, ExpenseClaim, FleetBooking, FleetVehicle, FleetVehicleKind, IsoDate, LatLon, Place, TextRef, TravelPolicy, TripMode } from '../types.js';
+import type { FleetCostCentreLine, FleetReport } from './fleet.js';
+import { addDays, eachDate, isWeekend } from '../engine/dates.js';
+import { bookedPct, internalCharge, kmDriven } from '../fleet/usage.js';
+import { co2PerKm } from '../fleet/policy.js';
+import { distanceFacts, ptPriceEstimate } from './tripEstimate.js';
+import { FleetDeskError } from './fleetDesk.js';
+import { travelPolicyOf } from '../config.js';
+
+const r1 = (x: number) => Math.round(x * 10) / 10;
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+/** Booked share under which a vehicle counts as idle (the report suggests moving or dropping it). */
+export const IDLE_BELOW_PCT = 30;
+/** Own-car customer trips in the period that make a permit holder a pool car case. */
+export const PERMIT_DRIVER_MIN_TRIPS = 4;
+/** A site whose cars are booked at least this much on average (not idle) could take an idle car from another site. */
+export const BUSY_FROM_PCT = IDLE_BELOW_PCT;
+/** Order of the modes in the report and the workbook. */
+export const REPORT_MODES: TripMode[] = ['pt', 'fleetCar', 'ownCar', 'fleetBike', 'partner', 'video'];
+/** English names for the workbook (the screen translates `travel.mode.*`). */
+export const REPORT_MODE_NAMES: Record<TripMode, string> = { pt: 'Train and bus', fleetCar: 'Pool car', ownCar: 'Own car', fleetBike: 'Pool e-bike', partner: 'Car sharing', video: 'Held by video' };
+
+export interface FleetReportInput {
+  from: IsoDate;
+  to: IsoDate;
+  siteId?: string;
+  trips: readonly BusinessTrip[];
+  bookings: readonly FleetBooking[];
+  vehicles: readonly FleetVehicle[];
+  claims: readonly ExpenseClaim[];
+  places: readonly Place[];
+  policy: TravelPolicy;
+  /** The employee's site (trips from home have none of their own). */
+  siteOf(employeeId: EmployeeId): string | undefined;
+  /** Employees holding a parking permit some time between the two dates. */
+  permitHolders(from: IsoDate, to: IsoDate): ReadonlySet<EmployeeId>;
+  isWorkingDay?(d: IsoDate): boolean;
+  /** Site names for the idle text ("could move to Lausanne HQ"). */
+  siteName?(siteId: string): string;
+}
+
+/** One trip as the report counts it (also a row of the category 6 workbook). */
+export interface TripFootprint {
+  tripId: string;
+  employeeId: EmployeeId;
+  date: IsoDate;
+  siteId: string | undefined;
+  mode: TripMode;
+  /** Kind of the pool vehicle (fleet trips), else of the factor used. */
+  factor: 'pt' | 'ev' | 'car' | 'van' | 'ebike' | 'none';
+  /** Both ways. */
+  km: number;
+  co2Kg: number;
+  /** Where km come from. */
+  basis: 'odometer' | 'option' | 'estimate';
+  costCentre: string;
+  to: { label: string; town?: string; placeId?: string; kind?: Place['kind']; location: LatLon };
+  /** Held by video: what it saved against the policy pick. */
+  saves?: { minutes: number; chf: Chf; co2Kg: number };
+}
+
+/** Sep to Nov when today is in December: the last three full months. */
+export function defaultReportPeriod(today: IsoDate): { from: IsoDate; to: IsoDate } {
+  const [y, m] = today.split('-').map(Number) as [number, number];
+  const first = (yy: number, mm: number) => `${yy + Math.floor((mm - 1) / 12)}-${String(((((mm - 1) % 12) + 12) % 12) + 1).padStart(2, '0')}-01`;
+  const start = first(y, m - 3);
+  const end = addDays(first(y, m), -1);
+  return { from: start, to: end };
+}
+
+/** Trips that happened or are planned (chosen, not cancelled, not refused). */
+const counts = (t: BusinessTrip) => !!t.chosen && (t.status === 'done' || t.status === 'planned') && t.approval !== 'refused';
+
+const vehicleFactor = (k: FleetVehicleKind): TripFootprint['factor'] => (k === 'ebike' || k === 'cargoBike' ? 'ebike' : k);
+
+/** Every counted trip between two dates (inclusive), with its km and CO2. */
+export function tripFootprints(input: Pick<FleetReportInput, 'from' | 'to' | 'siteId' | 'trips' | 'bookings' | 'vehicles' | 'places' | 'policy' | 'siteOf'>): TripFootprint[] {
+  const { policy } = input;
+  const bookingOf = new Map(input.bookings.map((b) => [b.id, b]));
+  const vehicleOf = new Map(input.vehicles.map((v) => [v.id, v]));
+  const placeOf = new Map(input.places.map((p) => [p.id, p]));
+  const out: TripFootprint[] = [];
+  for (const t of input.trips) {
+    if (t.date < input.from || t.date > input.to || !counts(t)) continue;
+    const siteId = t.from.siteId ?? input.siteOf(t.employeeId);
+    if (input.siteId && siteId !== input.siteId) continue;
+    const mode = t.chosen!.mode;
+    const place = t.to.placeId ? placeOf.get(t.to.placeId) : undefined;
+    const ways = t.returnAt === null ? 1 : 2;
+    const booking = t.fleetBookingId ? bookingOf.get(t.fleetBookingId) : undefined;
+    const vehicle = booking?.vehicleId ? vehicleOf.get(booking.vehicleId) : undefined;
+    const factor: TripFootprint['factor'] =
+      mode === 'video' ? 'none' : mode === 'pt' ? 'pt' : mode === 'fleetBike' ? 'ebike' : mode === 'fleetCar' ? (vehicle ? vehicleFactor(vehicle.kind) : t.chosen!.optionId.includes('van') ? 'van' : t.chosen!.optionId.includes('ev') ? 'ev' : 'car') : 'car';
+    const option = t.options.find((o) => o.id === t.chosen!.optionId) ?? t.options.find((o) => o.mode === mode);
+    const facts = distanceFacts(t.from.location, t.to.location, place?.town);
+    let km: number;
+    let basis: TripFootprint['basis'];
+    const driven = booking ? kmDriven(booking) : null;
+    if (mode === 'video') {
+      km = 0;
+      basis = option ? 'option' : 'estimate';
+    } else if (driven !== null && driven > 0) {
+      km = driven;
+      basis = 'odometer';
+    } else if (option?.km) {
+      km = option.km * ways;
+      basis = 'option';
+    } else {
+      km = facts.road * ways;
+      basis = 'estimate';
+    }
+    const co2Kg = factor === 'none' ? 0 : basis === 'option' && option ? option.co2Kg : r1(km * co2PerKm(factor, policy));
+    let saves: TripFootprint['saves'];
+    if (mode === 'video') {
+      saves = option?.saves ?? { minutes: facts.ptMin * ways, chf: r2(ptPriceEstimate(facts.road) * ways), co2Kg: r1(facts.road * ways * co2PerKm('pt', policy)) };
+    }
+    out.push({
+      tripId: t.id,
+      employeeId: t.employeeId,
+      date: t.date,
+      siteId,
+      mode,
+      factor,
+      km: Math.round(km),
+      co2Kg,
+      basis,
+      costCentre: t.costCentre,
+      to: { label: t.to.label, ...(place ? { town: place.town, placeId: place.id, kind: place.kind } : {}), location: t.to.location },
+      ...(saves ? { saves } : {}),
+    });
+  }
+  return out;
+}
+
+/** Fleet bookings charged in the period (returned ones, by their start day). */
+function chargedBookings(input: Pick<FleetReportInput, 'from' | 'to' | 'siteId' | 'bookings' | 'vehicles'>) {
+  const vehicleOf = new Map(input.vehicles.map((v) => [v.id, v]));
+  return input.bookings
+    .filter((b) => b.status === 'returned' && b.from.slice(0, 10) >= input.from && b.from.slice(0, 10) <= input.to)
+    .map((b) => ({ b, v: b.vehicleId ? vehicleOf.get(b.vehicleId) : undefined }))
+    .filter((x) => !input.siteId || x.v?.siteId === input.siteId)
+    .map(({ b, v }) => ({ booking: b, chf: b.chargeChf ?? (v ? internalCharge(b, v) : 0) }));
+}
+
+/** Claims refunded for trips in the period (approved or paid, by trip date). */
+function refundedClaims(input: Pick<FleetReportInput, 'from' | 'to' | 'siteId' | 'claims' | 'siteOf'>) {
+  return input.claims.filter((c) => (c.status === 'approved' || c.status === 'paid') && c.date >= input.from && c.date <= input.to && (!input.siteId || input.siteOf(c.employeeId) === input.siteId));
+}
+
+export type CostCentreLine = FleetCostCentreLine;
+
+/** What each cost centre was charged: pool vehicles (internal price) and refunded claims. */
+export function costCentreLines(input: FleetReportInput, foot = tripFootprints(input)): CostCentreLine[] {
+  const by = new Map<string, CostCentreLine>();
+  const line = (cc: string) => by.get(cc) ?? (by.set(cc, { costCentre: cc, trips: 0, fleetBookings: 0, fleetKm: 0, fleetChf: 0, claims: 0, claimsChf: 0, co2Kg: 0 }).get(cc)!);
+  for (const f of foot) {
+    const l = line(f.costCentre);
+    l.trips++;
+    l.co2Kg = r1(l.co2Kg + f.co2Kg);
+  }
+  for (const { booking, chf } of chargedBookings(input)) {
+    const l = line(booking.costCentre);
+    l.fleetBookings++;
+    l.fleetKm += kmDriven(booking) ?? 0;
+    l.fleetChf = r2(l.fleetChf + chf);
+  }
+  for (const c of refundedClaims(input)) {
+    const l = line(c.costCentre);
+    l.claims++;
+    l.claimsChf = r2(l.claimsChf + (c.approvedChf ?? 0));
+  }
+  return [...by.values()].sort((a, b) => b.fleetChf + b.claimsChf - (a.fleetChf + a.claimsChf) || a.costCentre.localeCompare(b.costCentre));
+}
+
+const sum = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
+
+/** A18: the fleet and travel report between two dates. */
+export function fleetReport(input: FleetReportInput): FleetReport & { byCostCentre: CostCentreLine[] } {
+  const working = input.isWorkingDay ?? ((d: IsoDate) => !isWeekend(d));
+  const foot = tripFootprints(input);
+  // The period before, as long as this one: the CO2 change.
+  const days = eachDate(input.from, input.to).length;
+  const before = tripFootprints({ ...input, from: addDays(input.from, -days), to: addDays(input.from, -1) });
+  const co2 = sum(foot.map((f) => f.co2Kg));
+  const co2Before = sum(before.map((f) => f.co2Kg));
+  const fleetChf = r2(sum(chargedBookings(input).map((x) => x.chf)));
+  const claimsChf = r2(sum(refundedClaims(input).map((c) => c.approvedChf ?? 0)));
+
+  const byMode = REPORT_MODES.map((mode) => ({ mode, trips: foot.filter((f) => f.mode === mode).length })).filter((m) => m.trips > 0);
+  const vehicles = input.vehicles.filter((v) => v.status === 'active' && (!input.siteId || v.siteId === input.siteId));
+  const KIND_ORDER: FleetVehicleKind[] = ['ev', 'car', 'van', 'ebike', 'cargoBike'];
+  const pctOf = (v: FleetVehicle) => bookedPct(v.id, input.bookings, input.from, input.to, input.policy, working);
+  type Row = FleetReport['byVehicle'][number] & { siteId?: string };
+  // E-bikes are one row (they are booked for an hour or two: one bike alone says little).
+  const bikes = vehicles.filter((v) => v.kind === 'ebike');
+  const byVehicle: Row[] = [
+    ...vehicles.filter((v) => v.kind !== 'ebike').map((v) => ({ vehicleId: v.id, label: v.name, bookedPct: pctOf(v), kind: v.kind, siteId: v.siteId })),
+    ...(bikes.length ? [{ vehicleId: null, label: `E-bikes (${bikes.length})`, count: bikes.length, bookedPct: Math.round(sum(bikes.map(pctOf)) / bikes.length), kind: 'ebike' as const }] : []),
+  ].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.label.localeCompare(b.label));
+  const booked = vehicles.length ? Math.round(sum(vehicles.map(pctOf)) / vehicles.length) : 0;
+
+  // Idle vehicles, and a car that could move to another site whose cars are busier.
+  const idle = byVehicle.filter((v) => v.bookedPct < IDLE_BELOW_PCT);
+  const isCar = (k: FleetVehicleKind) => k === 'car' || k === 'ev';
+  const carsAt = (siteId: string) => input.vehicles.filter((v) => v.status === 'active' && v.siteId === siteId && isCar(v.kind)).map(pctOf);
+  const otherSites = [...new Set(input.vehicles.map((v) => v.siteId))];
+  let move: { vehicle: string; site: string; pct: number } | undefined;
+  for (const v of idle.filter((x) => isCar(x.kind) && x.siteId)) {
+    const busy = otherSites
+      .filter((s) => s !== v.siteId)
+      .map((s) => ({ s, pct: carsAt(s) }))
+      .filter((x) => x.pct.length)
+      .map((x) => ({ s: x.s, avg: Math.round(sum(x.pct) / x.pct.length) }))
+      .filter((x) => x.avg >= BUSY_FROM_PCT)
+      .sort((a, b) => b.avg - a.avg)[0];
+    if (busy) {
+      move = { vehicle: v.label, site: input.siteName?.(busy.s) ?? busy.s, pct: busy.avg };
+      break;
+    }
+  }
+  const names = idle.map((v) => v.label).join(', ');
+  const idleText: TextRef | undefined = idle.length
+    ? move
+      ? { key: 'fleetReport.idleMove', fallback: `Below ${IDLE_BELOW_PCT} %: ${names}. The ${move.vehicle} could move to ${move.site}, where the cars are booked ${move.pct} % of the time.`, params: { pct: IDLE_BELOW_PCT, names, vehicle: move.vehicle, site: move.site, busy: move.pct } }
+      : { key: 'fleetReport.idle', fallback: `Below ${IDLE_BELOW_PCT} %: ${names}.`, params: { pct: IDLE_BELOW_PCT, names } }
+    : undefined;
+
+  const ptPct = foot.length ? Math.round((foot.filter((f) => f.mode === 'pt').length / foot.length) * 100) : 0;
+  const headline: TextRef = !foot.length
+    ? { key: 'fleetReport.headlineEmpty', fallback: 'No business trips in this period' }
+    : idle.length
+      ? { key: 'fleetReport.headline', fallback: `Business trips by train and bus: ${ptPct} %; ${idle.length} vehicles booked less than ${IDLE_BELOW_PCT} % of the time`, params: { pct: ptPct, n: idle.length, below: IDLE_BELOW_PCT } }
+      : { key: 'fleetReport.headlineBusy', fallback: `Business trips by train and bus: ${ptPct} %; every vehicle is booked ${IDLE_BELOW_PCT} % of the time or more`, params: { pct: ptPct, below: IDLE_BELOW_PCT } };
+
+  // Where trips go: by town (places of one town together), else by the trip's label.
+  const dest = new Map<string, { label: string; location: LatLon; trips: number }>();
+  for (const f of foot) {
+    if (f.mode === 'video') continue;
+    const key = f.to.town ?? f.to.label;
+    const d = dest.get(key) ?? { label: key, location: f.to.location, trips: 0 };
+    d.trips++;
+    dest.set(key, d);
+  }
+  const destinations = [...dest.values()].sort((a, b) => b.trips - a.trips || a.label.localeCompare(b.label));
+
+  // Permit holders who often drive to customers in their own car.
+  const holders = input.permitHolders(input.from, input.to);
+  const ownToCustomers = new Map<EmployeeId, number>();
+  for (const f of foot) if (f.mode === 'ownCar' && f.to.kind === 'customer' && holders.has(f.employeeId)) ownToCustomers.set(f.employeeId, (ownToCustomers.get(f.employeeId) ?? 0) + 1);
+  const employeeIds = [...ownToCustomers].filter(([, n]) => n >= PERMIT_DRIVER_MIN_TRIPS).map(([id]) => id).sort();
+
+  const video = foot.filter((f) => f.mode === 'video');
+  return {
+    from: input.from,
+    to: input.to,
+    headline,
+    trips: foot.length,
+    co2Kg: r1(co2),
+    co2ChangePct: before.length && co2Before > 0 ? Math.round(((co2 - co2Before) / co2Before) * 100) : null,
+    costChf: { fleet: fleetChf, claims: claimsChf },
+    bookedPct: booked,
+    video: { trips: video.length, savedMin: sum(video.map((f) => f.saves?.minutes ?? 0)), savedChf: r2(sum(video.map((f) => f.saves?.chf ?? 0))) },
+    byMode,
+    byVehicle: byVehicle.map(({ siteId: _s, ...v }) => v),
+    idleBelowPct: IDLE_BELOW_PCT,
+    ...(idleText ? { idleText } : {}),
+    destinations,
+    permitDrivers: { count: employeeIds.length, minTrips: PERMIT_DRIVER_MIN_TRIPS, employeeIds },
+    byCostCentre: costCentreLines(input, foot),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The two routes over a store (API and mock alike)
+// ---------------------------------------------------------------------------------------------
+
+export interface FleetReportStore {
+  trips(): readonly BusinessTrip[];
+  bookings(): readonly FleetBooking[];
+  vehicles(): readonly FleetVehicle[];
+  claims(): readonly ExpenseClaim[];
+  places(): readonly Place[];
+  grants(): readonly Grant[];
+  employeeSite(id: EmployeeId): string | undefined;
+  sites(): readonly { id: string; name: string }[];
+  config(): Pick<CompanyConfig, 'travel'>;
+  companyName(): string;
+  today(): IsoDate;
+  now(): string;
+  isWorkingDay(d: IsoDate): boolean;
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function inputOf(s: FleetReportStore, from: IsoDate, to: IsoDate, siteId?: string): FleetReportInput {
+  const grants = s.grants();
+  const sites = s.sites();
+  return {
+    from,
+    to,
+    ...(siteId ? { siteId } : {}),
+    trips: s.trips(),
+    bookings: s.bookings(),
+    vehicles: s.vehicles(),
+    claims: s.claims(),
+    places: s.places(),
+    policy: travelPolicyOf(s.config()),
+    siteOf: (id) => s.employeeSite(id),
+    permitHolders: (a, z) => new Set(grants.filter((g) => g.kind === 'permit' && g.from <= z && a <= (g.endedOn ?? g.to)).map((g) => g.employeeId)),
+    isWorkingDay: (d) => s.isWorkingDay(d),
+    siteName: (id) => sites.find((x) => x.id === id)?.name ?? id,
+  };
+}
+
+/** GET /api/reports/fleet?from=&to=&siteId=: default the last three full months, at most a year. */
+export function fleetReportOf(s: FleetReportStore, q: { from?: string | null; to?: string | null; siteId?: string | null }): FleetReport {
+  const def = defaultReportPeriod(s.today());
+  const from = q.from || def.from;
+  const to = q.to || def.to;
+  if (!DATE.test(from) || !DATE.test(to)) throw new FleetDeskError(400, 'badDate', 'from and to are dates (YYYY-MM-DD)');
+  if (to < from) throw new FleetDeskError(400, 'badPeriod', 'to is before from');
+  if (eachDate(from, to).length > 366) throw new FleetDeskError(400, 'badPeriod', 'The report covers a year at most');
+  if (q.siteId && !s.sites().some((x) => x.id === q.siteId)) throw new FleetDeskError(404, 'notFound', `site ${q.siteId}`);
+  return fleetReport(inputOf(s, from, to, q.siteId || undefined));
+}
+
+/** GET /api/exports/scope3-cat6.xlsx?year=: the calendar year's trips (this year by default). */
+export function scope3Cat6Of(s: FleetReportStore, q: { year?: string | null }): { year: number; foot: TripFootprint[]; lines: CostCentreLine[]; policy: TravelPolicy; siteName(id: string): string } {
+  const year = q.year ? Number(q.year) : Number(s.today().slice(0, 4));
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new FleetDeskError(400, 'badYear', 'year is a calendar year (YYYY)');
+  const input = inputOf(s, `${year}-01-01`, `${year}-12-31`);
+  const foot = tripFootprints(input);
+  return { year, foot, lines: costCentreLines(input, foot), policy: input.policy, siteName: input.siteName! };
+}
