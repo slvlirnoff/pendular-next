@@ -76,6 +76,7 @@ export const DASH: Dicts = {
     'd.dash.fl.bookings': 'Réservations',
     'd.dash.fl.booked': 'Taux de réservation',
     'd.role.fleetManager': 'gestion de la flotte',
+    'd.role.auditor': 'audit (protection des données)',
     'd.p8.area.dashboard': 'tableau de bord',
   },
   en: {
@@ -152,6 +153,7 @@ export const DASH: Dicts = {
     'd.dash.fl.bookings': 'Bookings',
     'd.dash.fl.booked': 'Booked',
     'd.role.fleetManager': 'fleet manager',
+    'd.role.auditor': 'auditor',
     'd.p8.area.dashboard': 'dashboard',
   },
   de: {
@@ -228,6 +230,7 @@ export const DASH: Dicts = {
     'd.dash.fl.bookings': 'Buchungen',
     'd.dash.fl.booked': 'Auslastung',
     'd.role.fleetManager': 'Flottenverantwortliche',
+    'd.role.auditor': 'Audit (Datenschutz)',
     'd.p8.area.dashboard': 'Dashboard',
   },
   it: {
@@ -304,6 +307,7 @@ export const DASH: Dicts = {
     'd.dash.fl.bookings': 'Prenotazioni',
     'd.dash.fl.booked': 'Occupazione',
     'd.role.fleetManager': 'responsabile flotta',
+    'd.role.auditor': 'audit (protezione dei dati)',
     'd.p8.area.dashboard': 'cruscotto',
   },
 };

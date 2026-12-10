@@ -12,6 +12,7 @@
 import type { LatLon, TimeWindow, Weekday } from '@pareto/engine/types';
 import type { DrivingLicence, PtPass, TravelPolicy, BusinessTripId, ClaimId, FleetBookingId } from './fleet/types.js';
 import type { CommuteRecord } from './fixtures.js';
+import type { AuditConfig } from './contract/audit.js';
 
 export type { LatLon, TimeWindow, Weekday };
 /** F0: fleet, business trips and claims (src/fleet/types.ts). */
@@ -1462,7 +1463,7 @@ export type Segment = 'goodPt' | 'cycling' | 'noAlternative';
 /** D0 (P8): `reception` sees today's gate list and a plate lookup only (M9); `ROLE_ACCESS` in contract/daily.ts. */
 /** Q4 (Cyprien 10 Dec): `viewer` (CSR, management) reads the reports only, with no names. */
 /** Dashboard (Cyprien 10 Dec): `fleetManager` runs the pool vehicles (fleet area) and nothing else. */
-export type DeskRole = 'mobilityManager' | 'hr' | 'finance' | 'reception' | 'viewer' | 'fleetManager';
+export type DeskRole = 'mobilityManager' | 'hr' | 'finance' | 'reception' | 'viewer' | 'fleetManager' | 'auditor';
 
 export interface DeskUser {
   id: DeskUserId;
@@ -1475,6 +1476,11 @@ export interface DeskUser {
   /** D0 (P8): sites and car parks the user works for (reception: the car parks of its gate). Absent = all. */
   siteIds?: SiteId[];
   carParkIds?: CarParkId[];
+  /**
+   * A0 (audit Q10): the desk user's own employee record, when they are staff too. They may not
+   * decide on it (decisions, money): another desk user does, and the attempt is logged.
+   */
+  employeeId?: EmployeeId;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1618,6 +1624,8 @@ export interface CompanyConfig {
    * an expense process or carpool matching.
    */
   modules?: Partial<CompanyModules>;
+  /** A0: audit log retention (within the tool's limits) and alert rules. Absent = tool defaults (`AUDIT_RETENTION`, `AUDIT_ALERTS`). */
+  audit?: AuditConfig;
 }
 
 /**

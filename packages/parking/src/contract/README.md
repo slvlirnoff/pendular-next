@@ -722,3 +722,36 @@ block clashes and proposed moves, the policy verdict of each option, the refund 
 half-fare, pass coverage, from-home rule) and the claim check (auto-approve within the tolerance,
 else `ClaimStop` reasons). Privacy (T14) holds: an employee never sees who else booked a vehicle;
 passengers are named only by the driver.
+
+## Audit log (A0, 10 Dec 2026)
+
+Every action by everyone (desk users, employees, system jobs, the clock) as one event, so a
+decision can be audited later: ISO 27001 A.8.15/A.8.16/A.5.33, Swiss DPO Art. 4 (logging), nFADP
+and GDPR retention and erasure. Review page: https://claude.ai/artifact/1u42yRvR4ikKaY1L9zPL9r
+(project files `reviews/audit-log/index.html`). Cyprien approved all 13 recommendations on 10 Dec.
+
+| What | Where |
+|---|---|
+| `AuditDraft` / `AuditEvent` (actor, `onBehalfOf`, `viewAs`, `via`, action, category, outcome, source, subjects, field diffs, `why`, `sensitive`, `count`, `file`, `ctx`, `cause`, `seq`/`prev`/`hash`), `AuditSeal`, streams `changes` / `access` / `security` | `audit.ts` |
+| `AUDIT_WRITES`: action name and category of every route that may save (fixed names, a test checks every route) | `audit.ts` |
+| `AUDIT_READS`: how each read is logged (`own` never, `names` when the desk or system reads, `sensitive` synchronously, `export` always with a file entry); `FILE_READ` for `/api/files/:id` | `audit.ts` |
+| Builders, pure, API and mock alike: `auditFromWrite` (parent event from `DocChange`s and the meta before/after), `auditSystem` (follow-ups with `cause`), `auditRead`, `auditRefusal`, `auditSignIn`; `diffDocs`, `metaChanges`, `sensitiveOf` | `audit.ts` |
+| Chain: `canonicalJson`, `lineHash` (SHA-256 of prev hash + line), `chainLine`, `verifyChain` (gaps, prev, hash, seals) | `audit.ts` |
+| Rules decided: retention `AUDIT_RETENTION` + `AUDIT_RETENTION_LIMITS` + `retentionMonths(category, config)` (Q5), own file `ownFileAllowed` (Q10, `DeskUser.employeeId`), `reasonRequired` / `fileReasonRequired` (Q11), alerts `AUDIT_ALERTS` (Q12), `CompanyConfig.audit` | `audit.ts`, `../types.ts` |
+| Role `auditor` (area `audit`; sees `audit` and `people`, writes `audit` = closes alerts only); demo user `desk-audit` (Sabine Mettler); screen A20 | `daily.ts`, `reception.ts`, `data/demo/synth.ts` |
+
+How the API uses it (A1): in `app.ts`'s write loop, take `Db.changesOf` for every collection
+before `afterWrite`/`settleGrants` (the route's own changes, `auditFromWrite`), again after them
+(`auditSystem` with `cause`), with the meta copy from `Db.begin`; append in the same transaction.
+Reads (A3): `auditRead` after the handler, before the answer for `readIsSync` classes. The fixture
+API does the same in `handle()`. "Open their app" must send the desk user and `viewAs` (A3).
+
+| Task | Routes |
+|---|---|
+| A2 storage and seal | `GET /api/audit/status`, `POST /api/audit/verify` |
+| A4 audit screens (A20, person Audit tab, History tabs) | `GET /api/audit`, `GET /api/audit/people/:id`, `GET /api/audit/history/:kind/:id`, `POST /api/audit/export` |
+| A5 retention, erasure, alerts | `GET /api/audit/alerts`, `POST /api/audit/alerts/:id/close` |
+
+All start in `PENDING_ROUTES`; GETs answer `AUDIT_PENDING_GETS`. `GET /api/audit/history/:kind/:id`
+is open to the areas that can open an item (A4 checks the item); the full log, the person Audit
+tab, export and alerts are the auditor's. Reading or exporting the log is itself logged.
