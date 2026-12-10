@@ -459,6 +459,11 @@ export interface ClosureHit {
   dates: IsoDate[];
   space?: string;
   features?: SpaceFeature[];
+  /**
+   * U6: a permit the stored (not yet published) yearly round would grant: counted in who is hit,
+   * with no fix (it does not exist yet; publishing, then saving the closure again, fixes it).
+   */
+  projected?: boolean;
 }
 
 /** What a closure does: capacity per day against the usual peak, who is hit, proposed fixes. */
@@ -468,7 +473,8 @@ export interface ClosureImpact {
   hit: ClosureHit[];
   /** One per hit, following K1 rules (EV to EV), else the company's compensation. */
   proposed: ClosureFix[];
-  counts: { permits: number; bookings: number; moved: number; compensated: number };
+  /** `projected`: U6, permits of the stored yearly round not published yet (`ClosureHit.projected`). */
+  counts: { permits: number; bookings: number; moved: number; compensated: number; projected?: number };
 }
 
 // ---------------------------------------------------------------------------------------------

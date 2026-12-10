@@ -56,6 +56,8 @@ export interface Hit {
   dates: IsoDate[];
   space?: string;
   features?: SpaceFeature[];
+  /** U6: a permit a stored round would grant (not published yet): counted, never fixed. */
+  projected?: boolean;
 }
 
 export interface Impact {
@@ -63,7 +65,7 @@ export interface Impact {
   days: { date: IsoDate; capacity: number; closed: number; usualPeak: number }[];
   hit: Hit[];
   proposed: ClosureFix[];
-  counts: { permits: number; bookings: number; moved: number; compensated: number };
+  counts: { permits: number; bookings: number; moved: number; compensated: number; projected?: number };
 }
 
 /** Days an open-ended closure is looked at (who is hit, capacity): about six working weeks. */
@@ -151,6 +153,11 @@ export interface ImpactOptions {
   isWorkingDay(date: IsoDate): boolean;
   /** Days before it are past: nobody is hit there. */
   today: IsoDate;
+  /**
+   * U6: permits a stored yearly round would grant, not published yet (next year's holders): they
+   * count in occupancy and who is hit (marked `projected`), with no fix proposed.
+   */
+  projected?: Grant[];
 }
 
 const permitPoolOf = (g: Grant, pools: SpacePool[], cp: string): PoolId | undefined => {
@@ -169,7 +176,9 @@ const FEATURE_ORDER: SpaceFeature[] = ['accessible', 'ev'];
  * space of the same car park (occasional, then reserve) or another car park of the site, featured
  * spaces to people who need them; else compensated (permits) or cancelled (bookings).
  */
-export function closureImpact(shape: ClosureShape, ctx: ProcessContext, opts: ImpactOptions): Impact {
+export function closureImpact(shape: ClosureShape, ctxIn: ProcessContext, opts: ImpactOptions): Impact {
+  const projectedIds = new Set((opts.projected ?? []).map((g) => g.id));
+  const ctx: ProcessContext = projectedIds.size ? { ...ctxIn, grants: [...ctxIn.grants, ...opts.projected!] } : ctxIn;
   const others = (ctx.closures ?? []).filter((c) => c.id !== opts.closureId);
   const draft: Closure = { ...shape, id: opts.closureId ?? '__draft', reason: { fr: '' }, status: 'applied', createdAt: ctx.now, by: '' };
   const without: ProcessContext = { ...ctx, closures: others };
@@ -224,7 +233,7 @@ export function closureImpact(shape: ClosureShape, ctx: ProcessContext, opts: Im
           .sort((a, b) => a.r - b.r || a.h - b.h || a.g.id.localeCompare(b.g.id));
         for (const { g } of order.slice(0, overPermits)) {
           for (const f of g.features ?? []) if (featureLeft.has(f)) featureLeft.set(f, Math.max(0, featureLeft.get(f)! - 1));
-          addHit(hitsByKey, `g:${g.id}`, { employeeId: g.employeeId, name: opts.nameOf(g.employeeId), kind: 'permit', grantId: g.id, dates: [], ...(g.space ? { space: g.space } : {}), ...(g.features?.length ? { features: g.features } : {}) }, d);
+          addHit(hitsByKey, `g:${g.id}`, { employeeId: g.employeeId, name: opts.nameOf(g.employeeId), kind: 'permit', ...(projectedIds.has(g.id) ? { projected: true } : { grantId: g.id }), dates: [], ...(g.space ? { space: g.space } : {}), ...(g.features?.length ? { features: g.features } : {}) }, d);
           any = true;
         }
       }
@@ -246,6 +255,7 @@ export function closureImpact(shape: ClosureShape, ctx: ProcessContext, opts: Im
   const hit = [...hitsByKey.values()].sort((a, b) => kindRank(a) - kindRank(b) || a.name.localeCompare(b.name));
   const proposed: ClosureFix[] = [];
   for (const h of hit) {
+    if (h.projected) continue;
     const g = h.grantId ? grantById.get(h.grantId) : undefined;
     const needs = FEATURE_ORDER.filter((f) => g?.features?.includes(f));
     const targets = targetPools(ctx, parkOrder, h.kind === 'visitor' ? ['visitor'] : ['occasional', 'reserve', 'yearly'], shape.carParkId, closedMine, needs);
@@ -277,6 +287,7 @@ export function closureImpact(shape: ClosureShape, ctx: ProcessContext, opts: Im
     hit,
     proposed,
     counts: {
+      ...(projectedIds.size ? { projected: hit.filter((h) => h.projected).length } : {}),
       permits: hit.filter((h) => h.kind === 'permit').length,
       bookings: hit.filter((h) => h.kind !== 'permit').length,
       moved: new Set(proposed.filter((f) => f.fix === 'move').map(who)).size,
@@ -366,6 +377,7 @@ export interface Applied {
  * on the closure. One notification per person hit, in their four languages.
  */
 export function applyClosure(c: Closure, fixes: ClosureFix[], ctx: ProcessContext, opts: { now: string; carParkName(id: string): string }): Applied {
+  const poolOf = (id: string | undefined) => (id ? ctx.pools.find((p) => p.id === id) : undefined);
   const closure: Closure = { ...c, status: 'applied', appliedAt: opts.now, fixes };
   const bookings: Booking[] = [];
   const bookingById = new Map(ctx.bookings.map((b) => [b.id, b]));
@@ -391,7 +403,7 @@ export function applyClosure(c: Closure, fixes: ClosureFix[], ctx: ProcessContex
       employeeId: first.employeeId,
       kind: 'closure',
       title: closureTitle(closure, opts.carParkName(closure.carParkId)),
-      body: closureSentence(closure, fs, opts.carParkName, visitor),
+      body: closureSentence(closure, fs, opts.carParkName, visitor, (id) => poolOf(id)),
       closureId: closure.id,
       ...(first.grantId ? { grantId: first.grantId } : {}),
     });
@@ -427,12 +439,16 @@ export function closureTitle(c: Pick<Closure, 'spaces' | 'from' | 'to'>, carPark
  * What the person reads (home card and e-mail): the reason, then what they get. Never another
  * person's name (T14).
  */
-export function closureSentence(c: Pick<Closure, 'reason'>, fixes: ClosureFix[], carParkName: (id: string) => string, visitor?: string): Full {
+export function closureSentence(c: Pick<Closure, 'reason'> & Partial<Pick<Closure, 'carParkId'>>, fixes: ClosureFix[], carParkName: (id: string) => string, visitor?: string, poolOf?: (id: string | undefined) => SpacePool | undefined): Full {
   const reason = fullReason(c.reason);
   return each((l) => {
     const parts = fixes.map((f) => {
       const days = fmtDays(f.dates, l);
-      const where = f.to ? carParkName(f.to.carParkId) + (f.to.space ? ` (${f.to.space})` : '') : '';
+      // U6: inside the same car park, say which spaces (the occasional ones, the reserve), not just the car park again.
+      const pool = f.to ? poolOf?.(f.to.poolId) : undefined;
+      const kind = pool ? POOL_WORDS[poolPurposeOf(pool)]?.[l] : undefined;
+      const same = !!f.to && f.to.carParkId === c.carParkId;
+      const where = f.to ? carParkName(f.to.carParkId) + (f.to.space ? ` (${f.to.space})` : kind && (same || !f.to.space) ? `, ${kind}` : '') : '';
       const amount = f.compensation ? fmtChf(f.compensation.chfPerDay) : '';
       const pass = f.compensation?.kind === 'ptDayPass';
       const v = visitor ? { fr: ` pour ${visitor}`, en: ` for ${visitor}`, de: ` für ${visitor}`, it: ` per ${visitor}` }[l] : '';
@@ -440,13 +456,21 @@ export function closureSentence(c: Pick<Closure, 'reason'>, fixes: ClosureFix[],
       if (f.fix === 'compensate')
         return pass
           ? { fr: `${days} : pas de place libre ; vous recevez un abonnement journalier TP (${amount} par jour).`, en: `${days}: no space left; you get a public transport day pass (${amount} a day).`, de: `${days}: kein Platz frei; Sie erhalten eine ÖV-Tageskarte (${amount} pro Tag).`, it: `${days}: nessun posto libero; riceve un biglietto giornaliero TP (${amount} al giorno).` }[l]
-          : { fr: `${days} : pas de place libre ; vous recevez un crédit de ${amount} par jour.`, en: `${days}: no space left; you get a credit of ${amount} a day.`, de: `${days}: kein Platz frei; Sie erhalten eine Gutschrift von ${amount} pro Tag.`, it: `${days}: nessun posto libero; riceve un credito di ${amount} al giorno.` }[l];
+          : { fr: `${days} : pas de place libre ; vous recevez un crédit de ${amount} par jour, avec le salaire du mois (voir Paiements).`, en: `${days}: no space left; you get a credit of ${amount} a day, paid with that month's salary (see Payments).`, de: `${days}: kein Platz frei; Sie erhalten eine Gutschrift von ${amount} pro Tag, mit dem Lohn des Monats (siehe Zahlungen).`, it: `${days}: nessun posto libero; riceve un credito di ${amount} al giorno, con lo stipendio del mese (vedi Pagamenti).` }[l];
       if (f.fix === 'cancel') return { fr: `${days} : la réservation${v} est annulée, rien n'est facturé.`, en: `${days}: the booking${v} is cancelled, nothing is charged.`, de: `${days}: die Reservation${v} ist storniert, nichts wird verrechnet.`, it: `${days}: la prenotazione${v} è annullata, nulla viene addebitato.` }[l];
       return { fr: `${days} : pas de place pour vous ces jours-là.`, en: `${days}: there is no space for you on those days.`, de: `${days}: an diesen Tagen gibt es keinen Platz für Sie.`, it: `${days}: in quei giorni non c'è posto per lei.` }[l];
     });
     return `${reason[l]}. ${parts.join(' ')}`.replace(/\.\. /g, '. ');
   });
 }
+
+/** U6: the kind of spaces a pool is, inside a sentence ("the occasional spaces"). */
+const POOL_WORDS: Record<string, Full> = {
+  occasional: { fr: 'places occasionnelles', en: 'occasional spaces', de: 'Gelegenheitsplätze', it: 'posti occasionali' },
+  reserve: { fr: 'places de réserve', en: 'reserve spaces', de: 'Reserveplätze', it: 'posti di riserva' },
+  yearly: { fr: 'places à l’année', en: 'permit spaces', de: 'Jahresplätze', it: 'posti annuali' },
+  visitor: { fr: 'places visiteurs', en: 'visitor spaces', de: 'Besucherplätze', it: 'posti visitatori' },
+};
 
 /** Compensation days of applied closures in a month, per fix: for the ledger. */
 export function compensatedDays(closures: readonly Closure[] | undefined, month: string): { closure: Closure; fix: ClosureFix; days: IsoDate[] }[] {

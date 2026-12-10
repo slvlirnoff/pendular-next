@@ -1222,6 +1222,8 @@ export interface LedgerLine {
   wageCode?: string;
   /** D0 (P7): a correction of a closed month, decided after it closed. */
   correctionOf?: IsoMonth;
+  /** U6: the days a credit is for (closed parking days), for the statement and Payments. */
+  dates?: IsoDate[];
 }
 
 /** One row of the payroll CSV: net per employee and month. */

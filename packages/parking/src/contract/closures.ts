@@ -4,7 +4,7 @@
  */
 import { applyClosure, closureImpact, closureProblem, fullReason, type ClosureShape } from '../engine/closures.js';
 import type { ProcessContext } from '../engine/context.js';
-import type { Booking, Closure, ClosureFix, EmployeeId, IsoDate } from '../types.js';
+import type { Booking, Closure, ClosureFix, EmployeeId, Grant, IsoDate, Round } from '../types.js';
 import type { News } from './notify.js';
 import type { ClosureBody, ClosureImpact } from './daily.js';
 
@@ -22,6 +22,31 @@ export interface ClosureStore {
   nameOf(id: EmployeeId): string;
   carParkName(id: string): string;
   isWorkingDay(d: IsoDate): boolean;
+  /** U6: the stored yearly rounds, to count next year's holders before the round is published. */
+  rounds?(): Round[];
+}
+
+/**
+ * U6: permits stored yearly rounds would grant but has not yet (simulated, not published): as
+ * grants over the round's period, so a closure's impact finds next year's holders.
+ */
+export function projectedPermits(rounds: Round[], grants: Grant[]): Grant[] {
+  const out: Grant[] = [];
+  for (const r of rounds) {
+    if (r.kind !== 'yearly' || r.status === 'published' || !r.result) continue;
+    const has = new Set(grants.filter((g) => g.offerId === r.offerId && g.from <= r.covers.to && (g.endedOn ?? g.to) >= r.covers.from).map((g) => g.employeeId));
+    for (const t of r.result.tiers) {
+      for (const p of t.placements) {
+        if (!p.granted || has.has(p.employeeId)) continue;
+        const cp = p.assigned?.carParkId ?? p.carParkId ?? r.carParkIds[0];
+        if (!cp) continue;
+        const pool = p.assigned?.poolId ?? p.poolId;
+        out.push({ id: `proj-${r.id}-${p.employeeId}`, requestId: p.requestId, employeeId: p.employeeId, offerId: r.offerId, kind: 'permit', carParkId: cp, ...(pool ? { poolId: pool } : {}), ...(p.assigned?.space ? { space: p.assigned.space } : {}), from: r.covers.from, to: r.covers.to });
+        has.add(p.employeeId);
+      }
+    }
+  }
+  return out;
 }
 
 /** An answer the route turns into an HTTP error. */
@@ -52,7 +77,7 @@ export function closureOps(s: ClosureStore) {
     return b!;
   };
   const impactOf = (shape: ClosureShape, id?: string): ClosureImpact =>
-    closureImpact(shape, s.ctx(), { ...(id ? { closureId: id } : {}), nameOf: s.nameOf, isWorkingDay: s.isWorkingDay, today: s.today() });
+    closureImpact(shape, s.ctx(), { ...(id ? { closureId: id } : {}), nameOf: s.nameOf, isWorkingDay: s.isWorkingDay, today: s.today(), ...(s.rounds ? { projected: projectedPermits(s.rounds(), s.ctx().grants) } : {}) });
 
   /** Stores a closure; applying it moves or cancels bookings and tells the people hit. */
   const save = (c: Closure, b: ClosureBody): Closure => {

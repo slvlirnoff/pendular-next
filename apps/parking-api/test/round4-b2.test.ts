@@ -196,3 +196,35 @@ describe('U5: the employee is told what the desk did (run 3, D-12, E-03, D-16, L
     expect(termsSentence(g, 'HQ', { fr: 'x', en: 'x' }, '2026-12-09').en).toContain('Without it, the mobility desk looks at your space again.');
   });
 });
+
+describe('U6: closures that follow through (run 3, L-01, L-02, M-08)', () => {
+  const shape = { carParkId: 'renens-lot', spaces: 60, from: '2026-12-14', to: '2026-12-15', reason: { fr: 'Travaux', en: 'Works' } };
+
+  it('a new closure never takes the id of the seeded draft', async () => {
+    const call = client();
+    const made = (await call<any>('POST', '/api/closures', DESK, shape)).body;
+    expect(made.id).not.toBe('CL-0001');
+    expect((await call<any[]>('GET', '/api/closures')).body.map((c) => c.id)).toEqual(expect.arrayContaining(['CL-0001', made.id]));
+  });
+
+  it('a compensated day reaches the statement; the news names the spaces people move to', async () => {
+    const call = client();
+    const made = (await call<any>('POST', '/api/closures', DESK, { ...shape, apply: true })).body;
+    const comp = made.fixes.find((f: any) => f.fix === 'compensate');
+    const st = (await call<any>('GET', '/api/me/statement', comp.employeeId)).body;
+    const dec = st.months.find((m: any) => m.month === '2026-12');
+    expect(dec.lines.find((l: any) => l.kind === 'closureCredit').chf).toBe(comp.dates.length * comp.compensation.chfPerDay);
+    const moved = made.fixes.find((f: any) => f.fix === 'move' && f.to.carParkId === 'renens-lot');
+    const n = (await call<any>('GET', '/api/me/notifications', moved.employeeId)).body.items.find((x: any) => x.kind === 'closure');
+    expect(n.body.en).toMatch(/you park at Renens surface lot, (occasional|reserve) spaces/);
+  });
+
+  it('the impact counts next year’s holders of a round not published yet', async () => {
+    const call = client();
+    await call('POST', '/api/rounds/round-yearly-2027-lhq/run');
+    const imp = (await call<any>('POST', '/api/closures/impact', DESK, { carParkId: 'lhq-garage', spaces: 60, from: '2027-01-12', to: '2027-01-15', reason: { fr: 'x' } })).body;
+    expect(imp.counts.projected).toBeGreaterThan(0);
+    expect(imp.hit.filter((h: any) => h.projected).every((h: any) => !h.grantId)).toBe(true);
+    expect(imp.proposed.every((f: any) => f.grantId || f.bookingId)).toBe(true);
+  });
+});

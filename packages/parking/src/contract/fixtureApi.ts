@@ -98,7 +98,7 @@ import type { IncidentBody } from './daily.js';
 import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
 import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
-import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, type News } from './notify.js';
+import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, scheduledDigests, type News } from './notify.js';
 import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, notAskedOf, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { appealOf, companyConfigOf, offerOfType, offersWithConfig, poolPurposeOf, quotaRuleOf } from '../config.js';
@@ -730,6 +730,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     carParkName: (id) => company.carParks.find((x) => x.id === id)?.name ?? id,
     isWorkingDay: (d) => cal().isWorkingDay(d),
+    rounds: () => state.rounds,
   });
   const closureRun = <T,>(f: () => T): T => {
     try {
@@ -2684,7 +2685,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'GET /api/desk/outbox': (c: Ctx) => {
       deskOrThrowP5(c, false);
-      return outboxList(outbox, { employeeId: c.query.get('employeeId'), roundId: c.query.get('roundId') });
+      // U5: today's digests not sent yet, listed with their send time.
+      const dueAt = atLocal(today(), config().notifications?.digestAt ?? '17:00');
+      const scheduled = Date.parse(now) < Date.parse(dueAt) && !c.query.get('roundId') ? scheduledDigests(employees, notifications, config(), now).map((m) => ({ ...m, at: dueAt })) : [];
+      return outboxList([...outbox, ...scheduled], { employeeId: c.query.get('employeeId'), roundId: c.query.get('roundId') });
     },
     'GET /api/rounds/:id/campaign': (c: Ctx) => {
       deskOrThrowP5(c, false);

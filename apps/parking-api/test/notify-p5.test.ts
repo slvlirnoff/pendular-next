@@ -84,7 +84,10 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
 
       await call('PUT', '/api/me/settings', MARCO, { email: 'digest' });
       await call('POST', `/api/requests/${MARCO_2027}/messages`, DESK, { kind: 'text', body: 'Second note' });
-      expect((await call<OutboxEmail[]>('GET', `/api/desk/outbox?employeeId=${MARCO}`, DESK)).body.length).toBe(mails0);
+      // U5: nothing sent yet; the outbox lists the coming digest with its send time (17:00), marked scheduled.
+      const waiting = (await call<OutboxEmail[]>('GET', `/api/desk/outbox?employeeId=${MARCO}`, DESK)).body;
+      expect(waiting.filter((m) => !m.scheduled).length).toBe(mails0);
+      expect(waiting.find((m) => m.scheduled)).toMatchObject({ digest: true, at: expect.stringMatching(/T17:00/) });
       await call('POST', '/api/demo/clock', DESK, { now: '2026-12-09T17:30:00+01:00' });
       const mails = (await call<OutboxEmail[]>('GET', `/api/desk/outbox?employeeId=${MARCO}`, DESK)).body;
       expect(mails.length).toBe(mails0 + 1);
