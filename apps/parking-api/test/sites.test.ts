@@ -153,6 +153,8 @@ describe('sites: the offer editor (API)', () => {
 });
 
 // --- Motorbike day ticket (Cyprien, 10 Dec) -------------------------------------------------------
+/** At Lausanne, a car and no motorbike declared, nothing granted (so every day is free). */
+const CAR_ONLY = fx.employees.employees.find((e) => e.siteId === 'lausanne-hq' && (e.vehicles ?? []).length === 1 && e.vehicles![0]!.kind === 'car' && !fx.seed.grants.some((g) => g.employeeId === e.id) && !fx.seed.bookings.some((b) => b.employeeId === e.id))!;
 const RIDER = fx.employees.employees.find((e) => e.siteId === 'lausanne-hq' && (e.vehicles ?? []).some((v) => v.kind === 'motorbike') && !(e.vehicles ?? []).some((v) => v.kind !== 'motorbike'))!.id;
 
 describe('motorbike day ticket: what the seed keeps true', () => {
@@ -176,7 +178,7 @@ describe('motorbike day ticket: what the seed keeps true', () => {
 
 for (const [name, open] of [['API', real], ['mock', mock]] as const) {
   describe(`motorbike day ticket (${name})`, () => {
-    it('books a day in the motorbike pool for a rider; others see it as not for them and are refused', async () => {
+    it('books a day in the motorbike pool for a rider; others enter their motorbike plate in the form', async () => {
       const call = await open();
       const mine = (await call<MyOffer[]>('GET', '/api/me/offers', RIDER)).body.find((o) => o.offer.type === 'motorbike')!;
       expect(mine.status).not.toBe('notEligible');
@@ -184,8 +186,18 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       const r = await call<ParkingRequest>('POST', '/api/me/requests', RIDER, { offerId: 'motorbike-day', dates: [free] });
       expect(r.status).toBe(200);
       expect(r.body.status).toBe('granted');
-      expect((await call<MyOffer[]>('GET', '/api/me/offers', LHQ)).body.find((o) => o.offer.type === 'motorbike')!.status).toBe('notEligible');
-      expect((await call('POST', '/api/me/requests', LHQ, { offerId: 'motorbike-day', dates: ['2026-12-21'] })).status).toBe(409);
+      // No motorbike declared: the ticket is offered, the form asks for the plate (Cyprien, 10 Dec).
+      expect((await call<MyOffer[]>('GET', '/api/me/offers', CAR_ONLY.id)).body.find((o) => o.offer.type === 'motorbike')!.status).toBe('eligible');
+      const day = ['2026-12-21', '2026-12-22', '2026-12-23'].find((d) => !fx.seed.bookings.some((b) => b.employeeId === CAR_ONLY.id && b.date === d))!;
+      expect((await call('POST', '/api/me/requests', CAR_ONLY.id, { offerId: 'motorbike-day', dates: [day] })).status).toBe(409);
+      const asCar = await call('POST', '/api/me/requests', CAR_ONLY.id, { offerId: 'motorbike-day', dates: [day], plate: CAR_ONLY.vehicles![0]!.plate });
+      expect(asCar.status, JSON.stringify(asCar.body)).toBe(400);
+      const typed = await call<ParkingRequest>('POST', '/api/me/requests', CAR_ONLY.id, { offerId: 'motorbike-day', dates: [day], plate: 'vd 5511' });
+      expect(typed.status).toBe(200);
+      expect(typed.body.plate).toBe('VD 5511');
+      const vs = (await call<{ plate: string; kind: string }[]>('GET', '/api/me/vehicles', CAR_ONLY.id)).body;
+      expect(vs.find((v) => v.kind === 'motorbike')?.plate).toBe('VD 5511');
+      expect(vs.some((v) => v.kind !== 'motorbike')).toBe(true);
       expect((await call<MyOffer[]>('GET', '/api/me/offers', RENENS)).body.some((o) => o.offer.type === 'motorbike')).toBe(false);
     });
   });

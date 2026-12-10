@@ -421,17 +421,17 @@ function companyFile(): CompanyFile {
       calendar: { period: 'day' },
     }),
     // Motorbikes (Cyprien, 10 Dec): no yearly round for the 10 covered motorbike spaces of the HQ
-    // garage, one day ticket instead, first come, for people who declared a motorbike.
+    // garage, one day ticket instead, first come; the form asks for the motorbike plate.
     offer({
       id: 'motorbike-day',
       type: 'motorbike',
       siteIds: ['lausanne-hq'],
       name: { fr: 'Ticket du jour moto', en: 'Motorbike day ticket', de: 'Motorrad-Tagesticket', it: 'Biglietto giornaliero moto' },
       description: {
-        fr: 'Une place moto couverte au garage de Lausanne HQ pour la journée. Premier arrivé, premier servi, pour les personnes qui ont déclaré une moto.',
-        en: 'A covered motorbike space in the Lausanne HQ garage for the day. First come, first served, for people who declared a motorbike.',
-        de: 'Ein gedeckter Motorradplatz in der Garage Lausanne HQ für den Tag. Wer zuerst kommt, für Personen mit gemeldetem Motorrad.',
-        it: 'Un posto moto coperto nel garage di Lausanne HQ per la giornata. Primo arrivato, primo servito, per chi ha dichiarato una moto.',
+        fr: 'Une place moto couverte au garage de Lausanne HQ pour la journée. Premier arrivé, premier servi. Vous indiquez la plaque de votre moto en la demandant.',
+        en: 'A covered motorbike space in the Lausanne HQ garage for the day. First come, first served. You give your motorbike plate when you ask.',
+        de: 'Ein gedeckter Motorradplatz in der Garage Lausanne HQ für den Tag. Wer zuerst kommt. Sie geben beim Beantragen das Kennzeichen Ihres Motorrads an.',
+        it: 'Un posto moto coperto nel garage di Lausanne HQ per la giornata. Primo arrivato, primo servito. Indica la targa della moto quando la chiede.',
       },
       carParkIds: ['lhq-garage'],
       eligibility: null,
