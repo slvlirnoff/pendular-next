@@ -36,6 +36,7 @@ import type {
   FleetBooking,
   FleetVehicle,
   IsoDate,
+  Site,
   IsoDateTime,
   IsoMonth,
   Lang,
@@ -50,8 +51,6 @@ import type { News } from './notify.js';
 import type {
   ClaimAnswerBody,
   ClaimBody,
-  ClaimBulkBody,
-  ClaimBulkResult,
   ClaimDecideBody,
   ClaimList,
   ClaimPrompt,
@@ -63,9 +62,17 @@ import type {
   MyClaims,
   PtPassBody,
   TravelInbox,
+  TripCheck,
   TripDecideBody,
+  TripDeskView,
+  TripEvent,
+  TripList,
+  TripListRow,
+  TripListView,
+  TripPhase,
   TripRowDesk,
 } from './fleet.js';
+import { internalCharge, kmDriven } from '../fleet/usage.js';
 
 export interface ClaimStore {
   config(): CompanyConfig;
@@ -88,7 +95,11 @@ export interface ClaimStore {
   /** Where the desk opens a receipt (an upload, or the demo's sample receipt). */
   receiptUrl(c: ExpenseClaim): string | undefined;
   notify(n: News): void;
-  newId(prefix: 'EC-'): string;
+  newId(prefix: 'EC-' | 'BT-'): string;
+  /** A desk user's name (trip history: who approved, who refunded). Absent = the id. */
+  deskName?(id: string): string | undefined;
+  /** The person's site: where a trip recorded after the fact starts. */
+  site?(id: string): Site | undefined;
 }
 
 /** An answer the route turns into an HTTP error. */
@@ -255,13 +266,13 @@ export function claimOps(s: ClaimStore) {
   const claimById = (id: string) => s.claims().find((c) => c.id === id);
   const passOf = (id: EmployeeId) => s.employee(id)?.ptPass ?? null;
   /** A new claim id no claim uses yet (the store's counter may start below the demo file's EC-* ids). */
-  const freshId = (): string => {
-    const taken = new Set(s.claims().map((c) => c.id));
+  const freshId = (prefix: 'EC-' | 'BT-' = 'EC-'): string => {
+    const taken = new Set(prefix === 'EC-' ? s.claims().map((c) => c.id) : s.trips().map((t) => t.id));
     for (let i = 0; i < 100_000; i++) {
-      const id = s.newId('EC-');
+      const id = s.newId(prefix);
       if (!taken.has(id)) return id;
     }
-    throw new Error('No free EC- id');
+    throw new Error(`No free ${prefix} id`);
   };
   const openClaimsOf = (t: BusinessTrip) => (t.claimIds ?? []).map(claimById).filter((c): c is ExpenseClaim => !!c && c.status !== 'refused');
   /**
@@ -403,6 +414,129 @@ export function claimOps(s: ClaimStore) {
     return out;
   };
 
+  /**
+   * J0-J2: the desk's view of trips, built once per call (claims by trip, vehicles). A trip is the
+   * parent of its claims; the pool vehicle is what the company paid.
+   */
+  const desk = () => {
+    const today = s.today();
+    const ms = months();
+    const claimsBy = new Map<string, ExpenseClaim[]>();
+    for (const c of s.claims()) if (c.tripId && c.status !== 'draft') claimsBy.set(c.tripId, [...(claimsBy.get(c.tripId) ?? []), c]);
+    const vehicles = new Map(s.vehicles().map((v) => [v.id, v]));
+    const chosenOf = (t: BusinessTrip) => (t.chosen ? (t.options.find((o) => o.id === t.chosen!.optionId) ?? t.options.find((o) => o.mode === t.chosen!.mode)) : undefined);
+    const checkOf = (t: BusinessTrip): TripCheck => (t.approval === 'approved' ? 'approved' : t.approval === 'refused' ? 'refused' : t.approval === 'pending' ? 'approval' : t.chosen?.reason ? 'reason' : 'inside');
+    const bookingOf = (t: BusinessTrip) => {
+      const b = t.fleetBookingId && s.fleetBooking ? s.fleetBooking(t.fleetBookingId) : undefined;
+      if (!b || b.status === 'cancelled') return undefined;
+      const v = vehicles.get(b.vehicleId);
+      const opt = chosenOf(t);
+      const driven = kmDriven(b);
+      const km = driven ?? (opt?.km !== undefined ? Math.round(opt.km * (t.returnAt !== null ? 2 : 1)) : undefined);
+      const chf = b.chargeChf ?? (v ? internalCharge(b, v, km) : 0);
+      return { b, v, km, chf, estimate: b.chargeChf === undefined && driven === null };
+    };
+    const row = (t: BusinessTrip): TripListRow => {
+      const cs = claimsBy.get(t.id) ?? [];
+      const check = checkOf(t);
+      const waiting = cs.filter((c) => c.status === 'sent').length;
+      const refundChf = r2(cs.filter((c) => c.status === 'approved' || c.status === 'paid').reduce((a, c) => a + (c.approvedChf ?? 0), 0));
+      const bk = bookingOf(t);
+      const prompt = t.recordedAfter ? null : promptOf(t);
+      const cancelled = t.status === 'cancelled' || t.approval === 'refused';
+      const phase: TripPhase = cancelled ? 'cancelled' : t.date >= today ? 'planned' : waiting || prompt ? 'travelled' : 'settled';
+      const opt = chosenOf(t);
+      return {
+        id: t.id,
+        date: t.date,
+        who: s.who(t.employeeId),
+        ...(t.chosen ? { mode: t.chosen.mode } : {}),
+        ...(opt?.categoryId ? { categoryId: opt.categoryId } : {}),
+        fromLabel: t.from.label,
+        toLabel: t.to.label,
+        ...(t.purpose ? { purpose: t.purpose } : {}),
+        costCentre: t.costCentre,
+        check,
+        ...(opt?.verdict.text && check !== 'inside' ? { rule: opt.verdict.text } : {}),
+        ...(t.chosen?.reason ? { reason: t.chosen.reason } : {}),
+        phase,
+        companyChf: bk ? bk.chf : 0,
+        refundChf,
+        waiting,
+        claims: cs.length,
+        ...(prompt && !prompt.coveredByPass && prompt.referenceChf > 0 && !cs.some((c) => c.kind === prompt.kind) ? { expectedChf: prompt.referenceChf } : {}),
+        needsYou: (check === 'approval' && !cancelled) || waiting > 0,
+        ...(t.recordedAfter ? { recordedAfter: true } : {}),
+      };
+    };
+    const nameOf = (id: string) => s.deskName?.(id) ?? id;
+    const view = (t: BusinessTrip): TripDeskView => {
+      const r = row(t);
+      const cs = (claimsBy.get(t.id) ?? []).sort((a, b) => (a.sentAt ?? a.date).localeCompare(b.sentAt ?? b.date) || a.id.localeCompare(b.id));
+      const opt = chosenOf(t);
+      // The Paths price is the trip's refund budget only when it went by public transport.
+      const reference = t.recordedAfter || t.chosen?.mode !== 'pt' ? null : referenceOfTrip(t);
+      // Used = refunded tickets only; tickets still waiting are decided against what is left.
+      const used = reference ? r2(cs.filter((c) => c.kind === 'ptTicket' && (c.status === 'approved' || c.status === 'paid')).reduce((a, c) => a + (c.approvedChf ?? 0), 0)) : 0;
+      const bk = bookingOf(t);
+      const prompt = t.recordedAfter ? null : promptOf(t);
+      const ev: TripEvent[] = [];
+      const kindWord: Record<ClaimKind, string> = { ptTicket: 'Ticket', kmAllowance: 'Km', parking: 'Parking', other: 'Other cost' };
+      if (t.recordedAfter) ev.push({ at: t.createdAt, text: ref('travel.ev.recorded', 'Recorded with a claim') });
+      else ev.push({ at: t.createdAt, text: ref('travel.ev.searched', 'Searched') });
+      if (t.chosen) ev.push({ at: t.chosen.at, text: ref(`travel.ev.chose.${t.chosen.mode}`, `Chose: ${t.chosen.mode}`) });
+      if (t.approvalDecision) ev.push({ at: t.approvalDecision.at, text: ref(t.approval === 'refused' ? 'travel.ev.refused' : 'travel.ev.approved', t.approval === 'refused' ? 'Refused' : 'Approved'), by: nameOf(t.approvalDecision.by) });
+      if (bk?.b.checkOut) ev.push({ at: bk.b.checkOut.at, text: ref('travel.ev.out', 'Vehicle taken') });
+      if (bk?.b.returned) ev.push({ at: bk.b.returned.at, text: ref('travel.ev.returned', `Vehicle returned, ${bk.km ?? 0} km`, { km: bk.km ?? 0 }) });
+      if (t.status === 'cancelled') ev.push({ at: t.createdAt, text: ref('travel.ev.cancelled', 'Cancelled') });
+      for (const c of cs) {
+        const kind = ref(`travel.ev.kind.${c.kind}`, kindWord[c.kind]);
+        ev.push({ at: c.sentAt ?? `${c.date}T18:00:00`, text: ref('travel.ev.sent', `${kindWord[c.kind]} sent: ${chfText(c.claimedChf)}`, { kind: kind.key, chf: chfText(c.claimedChf) }) });
+        for (const q of c.questions ?? []) {
+          ev.push({ at: q.at, text: ref('travel.ev.asked', `Question: ${q.note}`, { note: q.note }), by: nameOf(q.by) });
+          if (q.answer) ev.push({ at: q.answer.at, text: ref('travel.ev.answered', `Answer: ${q.answer.text}`, { note: q.answer.text }) });
+        }
+        if (c.autoApproved && (c.status === 'approved' || c.status === 'paid')) ev.push({ at: c.sentAt ?? `${c.date}T18:00:00`, text: ref('travel.ev.auto', `${kindWord[c.kind]} approved on sending: ${chfText(c.approvedChf ?? 0)}`, { kind: kind.key, chf: chfText(c.approvedChf ?? 0) }) });
+        if (c.decision) ev.push({ at: c.decision.at, text: c.decision.action === 'refuse' ? ref('travel.ev.claimRefused', `${kindWord[c.kind]} refused`, { kind: kind.key }) : ref('travel.ev.refunded', `${kindWord[c.kind]} refunded: ${chfText(c.approvedChf ?? 0)}`, { kind: kind.key, chf: chfText(c.approvedChf ?? 0) }), by: nameOf(c.decision.by) });
+        const st = shownStatus(c, ms);
+        if (st === 'paid' && c.payrollMonth) {
+          const pm = payrollMonthOf(c.payrollMonth, { months: ms, config: s.config() });
+          ev.push({ at: `${pm.payOn ?? `${c.payrollMonth}-25`}T12:00:00`, text: ref('travel.ev.paid', `Paid with the ${monthName(c.payrollMonth)} salary`, { month: c.payrollMonth }) });
+        }
+      }
+      ev.sort((a, b) => a.at.localeCompare(b.at));
+      const pending = t.approval === 'pending' && t.status !== 'cancelled';
+      return {
+        trip: t,
+        row: r,
+        ...(opt ? { chosen: opt } : {}),
+        ...(reference ? { budget: { reference, usedChf: used, leftChf: r2(Math.max(0, reference.refundableChf - used)) } } : {}),
+        claims: cs.map(deskRow),
+        ...(bk
+          ? {
+              booking: {
+                id: bk.b.id,
+                vehicleName: bk.v?.name ?? bk.b.vehicleId,
+                ...(bk.v?.plate ? { plate: bk.v.plate } : {}),
+                from: bk.b.from,
+                to: bk.b.to,
+                status: bk.b.status,
+                ...(bk.km !== undefined ? { km: bk.km } : {}),
+                chf: bk.chf,
+                estimate: bk.estimate,
+                perKmChf: bk.v?.internalPrice.perKmChf ?? 0,
+              },
+            }
+          : {}),
+        ...(prompt && !prompt.coveredByPass && r.expectedChf !== undefined ? { expected: { kind: prompt.kind, chf: prompt.referenceChf, line: prompt.line } } : {}),
+        ...(t.approvalDecision ? { approvalBy: nameOf(t.approvalDecision.by) } : {}),
+        history: ev,
+        can: { approve: pending, refuse: pending || (t.approval === 'none' && !!t.chosen?.reason && t.status === 'planned' && t.date >= today) },
+      };
+    };
+    return { row, view };
+  };
+
   return {
     /** GET /api/me/claims. */
     mine(employeeId: EmployeeId): MyClaims {
@@ -513,6 +647,27 @@ export function claimOps(s: ClaimStore) {
         date = b.date;
         description = b.description.trim().slice(0, 200);
         if (b.kind === 'kmAllowance' && typeof b.km === 'number' && b.km > 0) km = Math.round(b.km);
+        // J0 (Cyprien 10 Dec): every claim belongs to a trip. A trip not planned in the tool is recorded first.
+        const toText = typeof b.to === 'string' && b.to.trim() ? b.to.trim().slice(0, 120) : description;
+        const site = s.site?.(e.siteId);
+        const at = site?.location ?? { lat: 0, lon: 0 };
+        trip = {
+          id: freshId('BT-'),
+          employeeId,
+          createdAt: s.now(),
+          purpose: description,
+          from: { kind: 'site', siteId: e.siteId, label: site?.name ?? e.siteId, location: at },
+          to: { kind: 'address', label: toText, location: at },
+          date,
+          time: {},
+          returnAt: null,
+          costCentre: e.costCentre,
+          options: [],
+          status: 'done',
+          approval: 'none',
+          recordedAfter: true,
+        };
+        // Saved with the claim below (nothing is written when a later check refuses the claim).
       }
       if (covered && b.kind !== 'ptTicket') throw new ClaimError(400, 'badRequest', 'Only a PT ticket can be covered by a pass');
       const claimedChf = covered ? 0 : r2(b.claimedChf);
@@ -549,7 +704,7 @@ export function claimOps(s: ClaimStore) {
       };
       if (check.autoApproved) claim = { ...claim, status: 'approved', approvedChf: check.approvedChf ?? 0, payrollMonth: payMonthFor(s.today(), s) };
       s.putClaim(claim);
-      if (trip) s.putTrip({ ...trip, status: trip.status === 'planned' && trip.date <= s.today() ? 'done' : trip.status, claimIds: [...(trip.claimIds ?? []), id] });
+      s.putTrip({ ...trip, status: trip.status === 'planned' && trip.date <= s.today() ? 'done' : trip.status, claimIds: [...(trip.claimIds ?? []), id] });
       return { claim: rowMe(claim).claim, done: doneText(claim) };
     },
 
@@ -593,8 +748,8 @@ export function claimOps(s: ClaimStore) {
         .filter((t) => {
           if (t.status === 'cancelled' || t.status === 'draft' || !t.chosen) return false;
           if (t.approval === 'pending') return true;
-          // A reason given (inside the policy with a reason): shown until the trip, for the desk to see or refuse.
-          if (t.approval === 'none') return !!t.chosen.reason && t.status === 'planned' && t.date >= today;
+          // J1 (Cyprien 10 Dec): a reason given is inside the policy, nothing to decide (Business trips > Upcoming shows it).
+          if (t.approval === 'none') return false;
           // Decided this month: kept with their state.
           return !!t.approvalDecision && t.approvalDecision.at.slice(0, 7) === m;
         })
@@ -643,20 +798,30 @@ export function claimOps(s: ClaimStore) {
       return rowMe(decideOne(c, b, by)).claim;
     },
 
-    /** POST /api/travel/claims/bulk: approve the ones waiting, each at the reference or as claimed. */
-    bulk(b: ClaimBulkBody, by: DeskUserId): ClaimBulkResult {
-      if (!b || !Array.isArray(b.ids) || !b.ids.length) throw new ClaimError(400, 'badRequest', 'ids lists the claims to decide');
-      if (b.action !== 'refundReference' && b.action !== 'refundClaimed') throw new ClaimError(400, 'badRequest', 'action is refundReference or refundClaimed');
-      const decided: ExpenseClaim[] = [];
-      const skipped: ClaimBulkResult['skipped'] = [];
-      for (const id of [...new Set(b.ids)].slice(0, 500)) {
-        const c = claimById(id);
-        if (!c) skipped.push({ id, why: 'notFound' });
-        else if (c.status !== 'sent') skipped.push({ id, why: 'notWaiting' });
-        else if (b.action === 'refundReference' && c.referenceChf === undefined) skipped.push({ id, why: 'noReference' });
-        else decided.push(rowMe(decideOne(c, { action: b.action }, by)).claim);
-      }
-      return { decided, skipped };
+    /** GET /api/travel/trips?view=&month=&employeeId= (J1): the desk's Business trips list. */
+    tripList(q: { view?: string | null; month?: string | null; employeeId?: string | null }): TripList {
+      const view: TripListView = q.view === 'upcoming' || q.view === 'travelled' || q.view === 'all' ? q.view : 'todo';
+      const m = q.month && /^\d{4}-\d{2}$/.test(q.month) ? q.month : monthOf(s.today());
+      const today = s.today();
+      const ctx = desk();
+      const all = s.trips().filter((t) => t.status !== 'draft' && (!q.employeeId || t.employeeId === q.employeeId));
+      const inView = (t: BusinessTrip, r: TripListRow, v: TripListView): boolean =>
+        v === 'todo' ? r.needsYou : v === 'upcoming' ? t.date >= today && t.status === 'planned' && t.approval !== 'refused' : t.date.slice(0, 7) === m && (v === 'all' || t.date < today);
+      const rows = all.map((t) => ({ t, r: ctx.row(t) }));
+      const counts = { todo: 0, upcoming: 0, travelled: 0, all: 0 } as Record<TripListView, number>;
+      for (const x of rows) for (const v of ['todo', 'upcoming', 'travelled', 'all'] as const) if (inView(x.t, x.r, v)) counts[v]++;
+      const shown = rows.filter((x) => inView(x.t, x.r, view)).map((x) => x.r);
+      shown.sort((a, b) => (view === 'todo' || view === 'upcoming' ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)) || a.id.localeCompare(b.id));
+      const pay = payMonthFor(today, s);
+      const pm = payrollMonthOf(pay, { months: months(), config: s.config() });
+      return { view, month: m, rows: shown, counts, payMonth: pay, ...(pm.status === 'open' ? { payrollClosesOn: pm.cutOffOn } : {}), ...(pm.payOn ? { payOn: pm.payOn } : {}) };
+    },
+
+    /** GET /api/travel/trips/:id (J2): one trip with its route, policy check, claims, pool vehicle and history. */
+    tripView(id: string): TripDeskView {
+      const t = tripById(id);
+      if (!t || t.status === 'draft') throw new ClaimError(404, 'notFound', `No trip ${id}`);
+      return desk().view(t);
     },
 
     /** POST /api/travel/trips/:id/decide: a trip outside the policy (asking, or with a reason). */
@@ -666,6 +831,9 @@ export function claimOps(s: ClaimStore) {
       if (!t) throw new ClaimError(404, 'notFound', `No trip ${id}`);
       if (t.status === 'cancelled' || !t.chosen) throw new ClaimError(409, 'notOpen', `Trip ${id} has nothing chosen to decide`);
       if (t.approval !== 'pending' && !(t.approval === 'none' && t.chosen.reason)) throw new ClaimError(409, 'decided', `Trip ${id} is not waiting for the desk (${t.approval})`);
+      // J1 (Cyprien 10 Dec): a reason given is inside the policy: nothing to approve; the desk may still refuse it before the trip.
+      if (t.approval === 'none' && b.action === 'approve') throw new ClaimError(409, 'insidePolicy', `Trip ${id} is inside the policy (a reason was given): nothing to approve`);
+      if (t.approval === 'none' && t.date < s.today()) throw new ClaimError(409, 'decided', `Trip ${id} has taken place`);
       const note = typeof b.note === 'string' ? b.note.trim().slice(0, 500) : '';
       if (b.action === 'refuse' && !note) throw new ClaimError(400, 'badRequest', 'Say why it is refused');
       const at = s.now();

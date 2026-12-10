@@ -140,7 +140,7 @@ import { policyPreview, TravelPolicyError } from './travelPolicy.js';
 import { TripError, tripOps } from './trips.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
-import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimBulkBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
+import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { isNoteKind, noteId, noteProblem, notesOf, writeNote } from './deskNotes.js';
 import { personDays, requestList, requestListQuery } from './requestList.js';
 import { grantList, grantListQuery, grantPage, type GrantSource } from './grants.js';
@@ -3001,6 +3001,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     notify: (n) => void notifyOne(n),
     newId: (p) => nid(p.replace(/-$/, '')),
+    deskName: (id) => company.deskUsers.find((u) => u.id === id)?.name,
+    site: (id) => company.sites.find((x) => x.id === id),
   });
   const claimRun = <T,>(f: () => T): T => {
     try {
@@ -3027,9 +3029,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       deskOrThrow(c, 'travel');
       return claimRun(() => claimApi.decide(c.params.id!, c.body as ClaimDecideBody, c.user!));
     },
-    'POST /api/travel/claims/bulk': (c: Ctx) => {
-      deskOrThrow(c, 'travel');
-      return claimRun(() => claimApi.bulk(c.body as ClaimBulkBody, c.user!));
+    'GET /api/travel/trips': (c: Ctx) => {
+      deskOrThrow(c, false);
+      return claimApi.tripList({ view: c.query.get('view'), month: c.query.get('month'), employeeId: c.query.get('employeeId') });
+    },
+    'GET /api/travel/trips/:id': (c: Ctx) => {
+      deskOrThrow(c, false);
+      return claimRun(() => claimApi.tripView(c.params.id!));
     },
     'POST /api/travel/trips/:id/decide': (c: Ctx) => {
       deskOrThrow(c, 'travel');
