@@ -128,6 +128,10 @@ function CorrectionForm({ home, onDone }: { home: HomeAddress; onDone(): void })
   const [postcode, setPostcode] = useState(home.postcode);
   const [town, setTown] = useState(home.town);
   const [pin, setPin] = useState<LatLon | null>(home.location ?? null);
+  // The address the pin stands for: a typed address the pin was not picked or dragged for goes without it (the geocoder places it).
+  const textKey = (a: string, p: string, tw: string) => `${a.trim()}|${p.trim()}|${tw.trim()}`;
+  const [pinOf, setPinOf] = useState(textKey(home.address, home.postcode, home.town));
+  const current = textKey(address, postcode, town);
   const [note, setNote] = useState('');
   const [hits, setHits] = useState<AddressHit[]>([]);
   const [picked, setPicked] = useState(home.address);
@@ -152,9 +156,10 @@ function CorrectionForm({ home, onDone }: { home: HomeAddress; onDone(): void })
     setTown(a.town);
     setPicked(a.address);
     setPin({ lat: h.lat, lon: h.lon });
+    setPinOf(textKey(a.address, a.postcode, a.town));
     setHits([]);
   };
-  const send = () => run((c) => c.call('POST /api/me/address/correct', { body: { address: address.trim(), postcode: postcode.trim(), town: town.trim(), ...(pin ? { location: pin } : {}), ...(note.trim() ? { note: note.trim() } : {}) } }), onDone);
+  const send = () => run((c) => c.call('POST /api/me/address/correct', { body: { address: address.trim(), postcode: postcode.trim(), town: town.trim(), ...(pin && pinOf === current ? { location: pin } : {}), ...(note.trim() ? { note: note.trim() } : {}) } }), onDone);
   return (
     <form
       className="me-form"
@@ -193,7 +198,7 @@ function CorrectionForm({ home, onDone }: { home: HomeAddress; onDone(): void })
       {pin ? (
         <>
           <span className="pd-k">{t('m.ag.pinHint')}</span>
-          <HomePin at={pin} onMove={setPin} label={t('m.ag.mapLabel')} height={220} />
+          <HomePin at={pin} onMove={(p) => (setPin(p), setPinOf(current))} label={t('m.ag.mapLabel')} height={220} />
         </>
       ) : (
         <span className="pd-k">{t('m.ag.pickFirst')}</span>

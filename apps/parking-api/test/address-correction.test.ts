@@ -230,6 +230,14 @@ describe('address corrections on the parking API (engine and geocoder)', () => {
     expect((await call<EmployeeDetail>('GET', `/api/employees/${LEA}`)).body.employee.home.town).toBe('Payerne');
   });
 
+  it("the preview from an appeal places the appealed request too (it is left out of the round's entrants)", async () => {
+    const call = realApi();
+    const p = await call<CorrectionPreview>('POST', `/api/desk/people/${CAMILLE}/address/preview`, { address: 'Rue de Bourg 27', postcode: '1003', town: 'Lausanne', location: { lat: 46.5201, lon: 6.6335 } });
+    const r = p.body.rounds.find((x) => x.requestId === 'R-01026')!;
+    expect(r.before.tier).not.toBeNull();
+    expect(p.body.resultsChange).toBe(true);
+  });
+
   it('a correction that would have won a published round sends it to the desk, the round untouched (Q3)', async () => {
     const api = await openApp(fx);
     const svc = api.service;

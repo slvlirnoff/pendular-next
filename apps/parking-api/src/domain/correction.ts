@@ -47,7 +47,9 @@ export function correctedHome(text: { address: string; postcode: string; town: s
  */
 function placeFrom(svc: Service, round: Round, e: Employee, commute: CommuteRecord | null): { granted: boolean; tier: number | null; rank: number | null } {
   const entrants = svc.roundRequests(round);
-  const { onTime } = roundEntrants(round, entrants);
+  // The person's own request counts even while appealed (the appeal is what the preview is for).
+  const split = roundEntrants(round, entrants);
+  const onTime = [...split.onTime, ...split.appealed.filter((r) => r.employeeId === e.id)];
   const own = new Set(entrants.map((r) => r.id));
   const notThis = <T extends { requestId: string }>(gs: T[]) => gs.filter((g) => !own.has(g.requestId));
   const byEmp = new Map(onTime.map((r) => [r.employeeId, r]));
