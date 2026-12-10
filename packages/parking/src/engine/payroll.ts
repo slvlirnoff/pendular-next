@@ -265,11 +265,27 @@ const prorated = (basis?: string) => {
   return m ? { n: Number(m[1]), of: Number(m[2]) } : null;
 };
 
+/** Perf: grants by employee and offers by id, built once per inputs (was a scan of every grant per line). */
+const indexOf = new WeakMap<PayrollInputs, { byEmployee: Map<EmployeeId, Grant[]>; offers: Map<string, PayrollInputs['offers'][number]> }>();
+function indexFor(inp: PayrollInputs) {
+  let ix = indexOf.get(inp);
+  if (!ix) {
+    const byEmployee = new Map<EmployeeId, Grant[]>();
+    for (const g of inp.grants) {
+      const xs = byEmployee.get(g.employeeId);
+      if (xs) xs.push(g);
+      else byEmployee.set(g.employeeId, [g]);
+    }
+    ix = { byEmployee, offers: new Map(inp.offers.map((o) => [o.id, o])) };
+    indexOf.set(inp, ix);
+  }
+  return ix;
+}
+
 function grantsFor(kind: LedgerKind, emp: EmployeeId, inp: PayrollInputs): Grant[] {
   const type = SUBSIDY_TYPE[kind];
-  const offers = new Map(inp.offers.map((o) => [o.id, o]));
-  return inp.grants.filter((g) => {
-    if (g.employeeId !== emp) return false;
+  const { byEmployee, offers } = indexFor(inp);
+  return (byEmployee.get(emp) ?? []).filter((g) => {
     if (kind === 'permitFee') return !!g.priceChf;
     return !!g.subsidyChf && (offers.get(g.offerId)?.type === type || (kind === 'mobilityBudget' && g.kind === 'budget'));
   });

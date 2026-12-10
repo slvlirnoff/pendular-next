@@ -704,7 +704,7 @@ export const meRoutes: Handlers = {
     const defaultCp = permits[0]?.carParkId ?? svc.db.all('carParks').find((c) => c.siteId === e.siteId && c.kind === 'owned')?.id ?? svc.db.all('carParks')[0]!.id;
     const carParkId = query.get('carParkId') ?? defaultCp;
     const today = svc.today();
-    const ctx = svc.ctx();
+    const ctx = svc.ctxWindow(firstOfMonth(month), lastOfMonth(month));
     const releases = svc.db.all('releases').filter((r) => r.employeeId === e.id && !r.undoneAt);
     const mine = svc.bookingsOf(e.id).filter((b) => !b.visitor && b.status === 'granted');
     // T6: the slots this person can book here, with the occasional offer's price for each.

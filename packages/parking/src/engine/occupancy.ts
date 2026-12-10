@@ -45,7 +45,8 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
   const fallbackBooking = byCategory('occasional') ?? fallbackPermit;
   const grantById = new Map(ctx.grants.map((g) => [g.id, g]));
   const permitPool = (g: Grant) => (g.poolId && pools.some((p) => p.id === g.poolId) ? g.poolId : fallbackPermit.id);
-  const permits = ctx.grants.filter((g) => isPermit(g) && (g.carParkId === carParkId || pools.some((p) => p.id === g.poolId)));
+  // Only permits that overlap the dates asked (activeOn below checks each day): past years' permits are skipped once.
+  const permits = ctx.grants.filter((g) => g.from <= to && (g.endedOn ?? g.to) >= from && isPermit(g) && (g.carParkId === carParkId || pools.some((p) => p.id === g.poolId)));
   const releases = ctx.releases.filter((r) => r.carParkId === carParkId && !r.undoneAt && r.date <= to && r.date >= prevDay(from));
   const releaseById = new Map(ctx.releases.map((r) => [r.id, r]));
   // Released spaces go to the occasional pool (the receiver); with none, they stay in their pool.

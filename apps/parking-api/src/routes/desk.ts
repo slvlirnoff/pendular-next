@@ -408,7 +408,8 @@ export const deskRoutes: Handlers = {
     const mainSite = site ?? svc.db.meta.sites[0]?.id ?? ''; // T16: a company being onboarded may have no site yet
     const carParks = svc.db.all('carParks').filter((c) => c.siteId === mainSite && c.kind === 'owned').map((c) => c.id);
     // Full-day cells only: the half days repeat the same spaces (360 spaces, not 720).
-    const cells = carParks.flatMap((cp) => engine.occupancy(cp, today, today, svc.ctx())).filter((c) => c.part === 'full');
+    const todayCtx = svc.ctxWindow(today, today);
+    const cells = carParks.flatMap((cp) => engine.occupancy(cp, today, today, todayCtx)).filter((c) => c.part === 'full');
     const rounds = svc.db.all('rounds');
     const daily = rounds.filter((r) => r.kind === 'daily' && r.status === 'open' && carParks.some((cp) => r.carParkIds.includes(cp))).sort((a, b) => a.runsAt.localeCompare(b.runsAt))[0];
     // One yearly round per site: the latest of the site shown.
@@ -446,7 +447,7 @@ export const deskRoutes: Handlers = {
         sites: svc.db.meta.sites,
         carParks: allParks,
         rounds,
-        cellsToday: (cp) => engine.occupancy(cp, today, today, svc.ctx()),
+        cellsToday: (cp) => engine.occupancy(cp, today, today, todayCtx),
         requestsOf: (r) => svc.roundRequests(r).length,
         appealsOf: (r) => all.filter((x) => x.roundId === r.id && x.appeal && x.status === 'needsCheck').length,
         siteIds: site ? [site] : who.kind === 'desk' ? who.user.siteIds : undefined,

@@ -162,6 +162,14 @@ function observed(ctx: Context, people: Person[]): ModalSplitView['observed'] {
     const covers = g.part && g.part !== 'full' ? [g.part] : ['am', 'pm'];
     return covers.every((x) => rp.has(x as DayPart));
   };
+  // Granted car days by date, built once (was a scan of every booking for each date: dates x bookings).
+  const bookedOn = new Map<IsoDate, EmployeeId[]>();
+  for (const b of bookings) {
+    if (b.status !== 'granted' || b.visitor || !ids.has(b.employeeId)) continue;
+    const xs = bookedOn.get(b.date);
+    if (xs) xs.push(b.employeeId);
+    else bookedOn.set(b.date, [b.employeeId]);
+  }
   let cars = 0;
   let due = 0;
   for (const d of dates) {
@@ -173,7 +181,7 @@ function observed(ctx: Context, people: Person[]): ModalSplitView['observed'] {
       const valid = (permits.get(p.employee.id) ?? []).filter((g) => g.from <= d && d <= (g.endedOn ?? g.to));
       if (valid.some((g) => !fullyReleased(g, d))) inCar.add(p.employee.id);
     }
-    for (const b of bookings) if (b.date === d && b.status === 'granted' && !b.visitor && ids.has(b.employeeId)) inCar.add(b.employeeId);
+    for (const id of bookedOn.get(d) ?? []) inCar.add(id);
     cars += inCar.size;
   }
   if (!due) return undefined;
@@ -241,23 +249,34 @@ export function observedFromGrants(ctx: Context, people: Person[]): { parts: Spl
     const covers = g.part && g.part !== 'full' ? [g.part] : ['am', 'pm'];
     return covers.every((x) => rp.has(x as DayPart));
   };
-  const booked = new Set<string>();
-  for (const b of bookings ?? []) if (b.status === 'granted' && !b.visitor && ids.has(b.employeeId)) booked.add(`${b.employeeId}|${b.date}`);
+  // Granted car days per person, built once (perf: no string key per person and date).
+  const booked = new Map<EmployeeId, Set<IsoDate>>();
+  for (const b of bookings ?? []) {
+    if (b.status !== 'granted' || b.visitor || !ids.has(b.employeeId)) continue;
+    const xs = booked.get(b.employeeId);
+    if (xs) xs.add(b.date);
+    else booked.set(b.employeeId, new Set([b.date]));
+  }
   const wd: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  // Each date's weekday, once (was a Date per person and date).
+  const dayOf = dates.map((d) => wd[new Date(`${d}T12:00:00Z`).getUTCDay()]!);
   const out = new Map<ObservedLabel, number>();
   for (const p of people) {
     const id = p.employee.id;
     const emp = p.employee.employment;
     const mine = held.get(id) ?? [];
+    const myBooked = booked.get(id);
+    const days = new Set(p.employee.workPattern.weekdays);
     const per = new Map<ObservedLabel, number>();
     let n = 0;
-    for (const d of dates) {
-      if (!p.employee.workPattern.weekdays.includes(wd[new Date(`${d}T12:00:00Z`).getUTCDay()]!)) continue;
+    for (let i = 0; i < dates.length; i++) {
+      const d = dates[i]!;
+      if (!days.has(dayOf[i]!)) continue;
       if ((emp?.from && d < emp.from) || (emp?.to && d > emp.to)) continue;
       n++;
-      const valid = mine.filter(({ g }) => g.from <= d && d <= (g.endedOn ?? g.to));
+      const valid = mine.length ? mine.filter(({ g }) => g.from <= d && d <= (g.endedOn ?? g.to)) : mine;
       const on = (k: string) => valid.some((x) => x.k === k && !fullyReleased(x.g, d));
-      const label: ObservedLabel = on('carpool') ? 'carpool' : on('permit') || booked.has(`${id}|${d}`) ? 'carAlone' : valid.some((x) => x.k === 'pt') ? 'pt' : valid.some((x) => x.k === 'bike') ? 'bike' : 'unknown';
+      const label: ObservedLabel = on('carpool') ? 'carpool' : on('permit') || !!myBooked?.has(d) ? 'carAlone' : valid.some((x) => x.k === 'pt') ? 'pt' : valid.some((x) => x.k === 'bike') ? 'bike' : 'unknown';
       add(per, label, 1);
     }
     if (!n) continue;

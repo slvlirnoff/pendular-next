@@ -8,6 +8,7 @@ import { companyConfigOf, dailyOfferOf, dailyPolicyOf, dailyTimesOf, type DailyT
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type {
   Booking,
+  Release,
   RoundPolicy,
   DeskUser,
   Employee,
@@ -306,18 +307,68 @@ export class Service {
     };
   }
 
+  /**
+   * Perf (10 Dec): the context for counting spaces between two dates (occupancy, spaces left):
+   * only the bookings and releases of those dates and the grants that run over them, with two
+   * days either side for slots that cross midnight. The same counts as `ctx()`, without scanning
+   * every past year's bookings for each day asked.
+   */
+  ctxWindow(from: IsoDate, to: IsoDate): ProcessContext {
+    const ctx = this.ctx();
+    const a = addDays(from, -2);
+    const b = addDays(to, 2);
+    return {
+      ...ctx,
+      bookings: ctx.bookings.filter((x) => x.date >= a && x.date <= b),
+      releases: ctx.releases.filter((x) => x.date >= a && x.date <= b),
+      grants: ctx.grants.filter((g) => g.from <= b && (g.endedOn ?? g.to) >= a),
+    };
+  }
+
   /** Ledger lines of a month, cached until the state changes. */
   ledger(month: string): LedgerLine[] {
     if (this.ledgerVersion !== this.db.version) {
       this.ledgerCache.clear();
+      this.ledgerBase = null;
       this.ledgerVersion = this.db.version;
     }
     let lines = this.ledgerCache.get(month);
     if (!lines) {
-      lines = engine.ledgerForMonth(month, this.ctx(), this.db.all('employees'));
+      // Perf: the context, staff and bookings and releases by month are built once per state, not
+      // once per month (finance and payroll ask for 12 months; each used to copy and scan all history).
+      const base = (this.ledgerBase ??= this.ledgerInputs());
+      const releases = base.releasesByMonth.get(month) ?? [];
+      const bookings = [...(base.bookingsByMonth.get(month) ?? [])];
+      // A release's rebooking is looked up by id; the ledger only bills bookings of the month itself.
+      const have = new Set(bookings.map((b) => b.id));
+      for (const r of releases) {
+        const b = r.rebookedBy && !have.has(r.rebookedBy) ? this.db.get('bookings', r.rebookedBy) : undefined;
+        if (b) {
+          bookings.push(b);
+          have.add(b.id);
+        }
+      }
+      lines = engine.ledgerForMonth(month, { ...base.ctx, bookings, releases }, base.employees);
       this.ledgerCache.set(month, lines);
     }
     return lines;
+  }
+
+  private ledgerBase: { ctx: ProcessContext; employees: Employee[]; bookingsByMonth: Map<string, Booking[]>; releasesByMonth: Map<string, Release[]> } | null = null;
+
+  private ledgerInputs() {
+    const ctx = this.ctx();
+    const byMonth = <T extends { date: IsoDate }>(xs: T[]) => {
+      const m = new Map<string, T[]>();
+      for (const x of xs) {
+        const k = x.date.slice(0, 7);
+        const l = m.get(k);
+        if (l) l.push(x);
+        else m.set(k, [x]);
+      }
+      return m;
+    };
+    return { ctx, employees: this.db.all('employees'), bookingsByMonth: byMonth(ctx.bookings), releasesByMonth: byMonth(ctx.releases) };
   }
 
   /** P7: what the payroll functions read (engine/payroll.ts), on the current state. */
