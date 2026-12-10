@@ -1,0 +1,354 @@
+/**
+ * P5: a yearly round's campaign (M6): dated steps (announce, reminders, close, results, appeals
+ * close), the messages in every language, who has not asked, and previews of the result messages.
+ * Plain data in and out; the API and the fixture API store what comes out and send the news
+ * through `notify()` (notify.ts).
+ *
+ * - Announce and reminder steps go out by themselves on their day (the demo clock), or when the
+ *   desk presses "Remind now"; results go out when the round is published, one message per outcome
+ *   (decision news uses the campaign's message for the person's outcome).
+ * - "Who has not asked" = people at the round's site who held the offer for the year ending, or
+ *   were on its waitlist, and have asked nothing since the round opened.
+ */
+import type {
+  CampaignDate,
+  CampaignMessage,
+  CampaignOutcome,
+  CampaignStep,
+  CarPark,
+  Employee,
+  EmployeeId,
+  Grant,
+  IsoDate,
+  Lang,
+  Localized,
+  Offer,
+  ParkingRequest,
+  Round,
+  RoundCampaign,
+} from '../types.js';
+import type { CampaignPreview, CampaignView, NotAskedSummary } from './daily.js';
+import { addDays } from '../engine/dates.js';
+import { fillCampaign, longDate, NOTIFY_LANGS, type News } from './notify.js';
+
+export const CAMPAIGN_STEPS: CampaignStep[] = ['announce', 'reminder', 'close', 'results', 'appealsClose'];
+export const CAMPAIGN_OUTCOMES: CampaignOutcome[] = ['granted', 'waitlisted', 'refused', 'otherOffer'];
+/** Appeal window when neither the campaign nor the offer says (days after the results). */
+export const DEFAULT_APPEAL_DAYS = 14;
+
+const L = (fr: string, en: string, de: string, it: string): Localized => ({ fr, en, de, it });
+
+/** The messages a new campaign starts with; `{offer}`, `{closesOn}`, `{firstName}`, `{place}`, `{appealUntil}` are filled per person. */
+export const DEFAULT_MESSAGES: Required<Pick<RoundCampaign, 'announce' | 'reminder'>> & { results: Record<Exclude<CampaignOutcome, 'otherOffer'>, CampaignMessage> } = {
+  announce: {
+    subject: L('{offer} : les demandes sont ouvertes', '{offer}: requests are open', '{offer}: Anträge sind offen', '{offer}: le richieste sono aperte'),
+    body: L(
+      'Vous pouvez demander votre place pour l’an prochain dans Pendular jusqu’au {closesOn}. Les places sont attribuées par paliers : d’abord les besoins, puis selon vos alternatives en transports publics.',
+      'You can ask for your space for next year in Pendular until {closesOn}. Spaces are given in tiers: needs first, then by your public transport alternatives.',
+      'Sie können Ihren Platz für das nächste Jahr bis am {closesOn} in Pendular beantragen. Die Plätze werden in Stufen vergeben: zuerst nach Bedarf, dann nach Ihren ÖV-Alternativen.',
+      'Può chiedere il suo posto per l’anno prossimo in Pendular fino al {closesOn}. I posti sono assegnati a livelli: prima i bisogni, poi secondo le sue alternative con i trasporti pubblici.',
+    ),
+  },
+  reminder: {
+    subject: L('Rappel : {offer}, demandes jusqu’au {closesOn}', 'Reminder: {offer}, requests until {closesOn}', 'Erinnerung: {offer}, Anträge bis am {closesOn}', 'Promemoria: {offer}, richieste fino al {closesOn}'),
+    body: L(
+      'Vous n’avez pas encore fait de demande pour l’an prochain. Sans demande, votre place actuelle s’arrête à la fin de l’année. Demandez-la dans Pendular avant le {closesOn}.',
+      'You have not asked for next year yet. Without a request, your current space ends at the end of the year. Ask in Pendular before {closesOn}.',
+      'Sie haben noch keinen Antrag für das nächste Jahr gestellt. Ohne Antrag endet Ihr jetziger Platz Ende Jahr. Beantragen Sie ihn vor dem {closesOn} in Pendular.',
+      'Non ha ancora fatto una richiesta per l’anno prossimo. Senza richiesta, il suo posto attuale termina a fine anno. La faccia in Pendular prima del {closesOn}.',
+    ),
+  },
+  results: {
+    granted: {
+      subject: L('Votre place de parc : accordée', 'Your parking space: granted', 'Ihr Parkplatz: erteilt', 'Il suo posto auto: concesso'),
+      body: L(
+        'Bonjour {firstName}, votre demande « {offer} » est accordée. Les détails de votre place sont dans Pendular.',
+        'Hello {firstName}, your request "{offer}" is granted. The details of your space are in Pendular.',
+        'Guten Tag {firstName}, Ihr Antrag «{offer}» ist erteilt. Die Einzelheiten zu Ihrem Platz finden Sie in Pendular.',
+        'Buongiorno {firstName}, la sua richiesta «{offer}» è concessa. I dettagli del suo posto sono in Pendular.',
+      ),
+    },
+    waitlisted: {
+      subject: L('Votre place de parc : liste d’attente', 'Your parking space: waitlist', 'Ihr Parkplatz: Warteliste', 'Il suo posto auto: lista d’attesa'),
+      body: L(
+        'Bonjour {firstName}, vous êtes sur la liste d’attente, place {place}. Dès qu’une place se libère, elle vous est proposée dans Pendular. Vous pouvez faire recours jusqu’au {appealUntil}.',
+        'Hello {firstName}, you are on the waitlist, place {place}. As soon as a space frees up, it is offered to you in Pendular. You can appeal until {appealUntil}.',
+        'Guten Tag {firstName}, Sie sind auf der Warteliste, Platz {place}. Sobald ein Platz frei wird, wird er Ihnen in Pendular angeboten. Sie können bis am {appealUntil} Einsprache erheben.',
+        'Buongiorno {firstName}, è in lista d’attesa, posizione {place}. Appena si libera un posto, le viene proposto in Pendular. Può fare ricorso fino al {appealUntil}.',
+      ),
+    },
+    refused: {
+      subject: L('Votre place de parc : pas accordée', 'Your parking space: not granted', 'Ihr Parkplatz: nicht erteilt', 'Il suo posto auto: non concesso'),
+      body: L(
+        'Bonjour {firstName}, votre demande « {offer} » n’est pas accordée. La raison et les autres offres (abonnement TP, vélo, covoiturage) sont dans Pendular. Vous pouvez faire recours jusqu’au {appealUntil}.',
+        'Hello {firstName}, your request "{offer}" is not granted. The reason and the other offers (PT subsidy, bike, carpool) are in Pendular. You can appeal until {appealUntil}.',
+        'Guten Tag {firstName}, Ihr Antrag «{offer}» ist nicht erteilt. Der Grund und die anderen Angebote (ÖV-Beitrag, Velo, Fahrgemeinschaft) sind in Pendular. Sie können bis am {appealUntil} Einsprache erheben.',
+        'Buongiorno {firstName}, la sua richiesta «{offer}» non è concessa. Il motivo e le altre offerte (contributo TP, bici, car pooling) sono in Pendular. Può fare ricorso fino al {appealUntil}.',
+      ),
+    },
+  },
+};
+
+const dateOf = (iso: string): IsoDate => iso.slice(0, 10);
+
+/** The campaign a round starts with when the desk has set none: its own dates and the default messages. */
+export function defaultCampaign(round: Pick<Round, 'id' | 'opensAt' | 'closesAt' | 'runsAt'>): RoundCampaign {
+  const results = dateOf(round.runsAt) > dateOf(round.closesAt) ? dateOf(round.runsAt) : addDays(dateOf(round.closesAt), 14);
+  return {
+    dates: [
+      { id: `${round.id}-announce`, step: 'announce', on: dateOf(round.opensAt) },
+      { id: `${round.id}-close`, step: 'close', on: dateOf(round.closesAt) },
+      { id: `${round.id}-results`, step: 'results', on: results },
+      { id: `${round.id}-appealsClose`, step: 'appealsClose', on: addDays(results, DEFAULT_APPEAL_DAYS) },
+    ],
+    announce: DEFAULT_MESSAGES.announce,
+    reminder: DEFAULT_MESSAGES.reminder,
+    results: DEFAULT_MESSAGES.results,
+    appealWithinDays: DEFAULT_APPEAL_DAYS,
+  };
+}
+
+/** The round's campaign, with the default messages where the desk left one out; dates in order. */
+export function campaignOf(round: Round): RoundCampaign {
+  const base = defaultCampaign(round);
+  const c = round.campaign;
+  if (!c) return base;
+  return {
+    ...c,
+    dates: sortDates(c.dates),
+    announce: c.announce ?? base.announce!,
+    reminder: c.reminder ?? base.reminder!,
+    results: { ...base.results, ...c.results },
+    appealWithinDays: c.appealWithinDays ?? base.appealWithinDays!,
+  };
+}
+
+const STEP_ORDER = Object.fromEntries(CAMPAIGN_STEPS.map((s, i) => [s, i]));
+export const sortDates = (ds: CampaignDate[]) => [...ds].sort((a, b) => a.on.localeCompare(b.on) || STEP_ORDER[a.step]! - STEP_ORDER[b.step]!);
+
+const isDate = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const isLocalized = (l: unknown) => !!l && typeof l === 'object' && typeof (l as Localized).fr === 'string' && (l as Localized).fr.trim() !== '';
+const isMessage = (m: unknown) => !!m && typeof m === 'object' && isLocalized((m as CampaignMessage).subject) && isLocalized((m as CampaignMessage).body);
+
+/**
+ * Why a campaign cannot be saved, or null. A step already sent keeps its date; an announce or a
+ * reminder not sent yet cannot be newly dated before today (dated today, it goes out with the save).
+ */
+export function campaignProblem(body: unknown, current: RoundCampaign, today: IsoDate): string | null {
+  const c = body as Partial<RoundCampaign> | undefined;
+  if (!c || typeof c !== 'object' || !Array.isArray(c.dates)) return 'A campaign needs its dates';
+  const ids = new Set<string>();
+  for (const d of c.dates) {
+    if (!d || !CAMPAIGN_STEPS.includes(d.step)) return `step is one of ${CAMPAIGN_STEPS.join(', ')}`;
+    if (!isDate(d.on)) return 'Dates are YYYY-MM-DD';
+    if (d.audience && d.audience !== 'all' && d.audience !== 'notAsked') return 'audience is all or notAsked';
+    if (d.id && ids.has(d.id)) return `Two dates share the id ${d.id}`;
+    if (d.id) ids.add(d.id);
+    const was = d.id ? current.dates.find((x) => x.id === d.id) : undefined;
+    if (was?.sentAt && (was.on !== d.on || was.step !== d.step)) return 'A step already sent keeps its date';
+    if (!was?.sentAt && (d.step === 'announce' || d.step === 'reminder') && d.on < today && was?.on !== d.on) return `The ${d.step} of ${d.on} was not sent: date it today or later, or remove it`;
+  }
+  for (const step of ['announce', 'close', 'results'] as const) if (c.dates.filter((d) => d.step === step).length > 1) return `One ${step} date only`;
+  for (const sent of current.dates.filter((d) => d.sentAt)) if (!c.dates.some((d) => d.id === sent.id)) return 'A step already sent stays in the campaign';
+  for (const k of ['announce', 'reminder'] as const) if (c[k] !== undefined && !isMessage(c[k])) return `${k}: a subject and a text in French at least`;
+  if (c.results !== undefined) {
+    if (typeof c.results !== 'object' || !c.results) return 'results: one message per outcome';
+    for (const [k, m] of Object.entries(c.results)) {
+      if (!CAMPAIGN_OUTCOMES.includes(k as CampaignOutcome)) return `results: outcome is one of ${CAMPAIGN_OUTCOMES.join(', ')}`;
+      if (!isMessage(m)) return `results.${k}: a subject and a text in French at least`;
+    }
+  }
+  if (c.appealWithinDays !== undefined && !(Number.isInteger(c.appealWithinDays) && c.appealWithinDays >= 0 && c.appealWithinDays <= 365)) return 'appealWithinDays is a whole number of days (0 to 365)';
+  return null;
+}
+
+/** The campaign as saved: sent steps keep what was sent; new dates get ids. */
+export function cleanCampaign(body: RoundCampaign, current: RoundCampaign, roundId: string): RoundCampaign {
+  let n = 0;
+  const dates = body.dates.map((d): CampaignDate => {
+    const was = d.id ? current.dates.find((x) => x.id === d.id) : undefined;
+    const id = d.id || `${roundId}-${d.step}-${Date.parse(`${d.on}T00:00:00Z`) / 86_400_000}-${++n}`;
+    return { id, step: d.step, on: d.on, ...(d.audience ? { audience: d.audience } : d.step === 'reminder' ? { audience: 'notAsked' as const } : {}), ...(was?.sentAt ? { sentAt: was.sentAt, reached: was.reached ?? 0 } : {}) };
+  });
+  return {
+    dates: sortDates(dates),
+    ...(body.announce ? { announce: body.announce } : current.announce ? { announce: current.announce } : {}),
+    ...(body.reminder ? { reminder: body.reminder } : current.reminder ? { reminder: current.reminder } : {}),
+    ...(body.results || current.results ? { results: { ...current.results, ...body.results } } : {}),
+    ...(body.appealWithinDays !== undefined ? { appealWithinDays: body.appealWithinDays } : current.appealWithinDays !== undefined ? { appealWithinDays: current.appealWithinDays } : {}),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Who: the site's people, and who has not asked
+// ---------------------------------------------------------------------------------------------
+
+export interface CampaignData {
+  employees: Employee[];
+  requests: ParkingRequest[];
+  grants: Grant[];
+  carParks: CarPark[];
+}
+
+/** The site of a round: its own, else its first car park's. */
+export function siteOfRound(round: Pick<Round, 'siteId' | 'carParkIds'>, carParks: CarPark[]): string | undefined {
+  return round.siteId ?? carParks.find((c) => c.id === round.carParkIds[0])?.siteId;
+}
+
+const employedOn = (e: Employee, d: IsoDate) => !(e.employment?.to && e.employment.to < d) && !(e.employment?.from && e.employment.from > d);
+
+/** Everyone working at the round's site when the period starts: the announce goes to them. */
+export function sitePeople(round: Round, data: CampaignData): Employee[] {
+  const site = siteOfRound(round, data.carParks);
+  return data.employees.filter((e) => e.siteId === site && employedOn(e, round.covers.from));
+}
+
+const live = (r: ParkingRequest) => r.status !== 'cancelled' && r.status !== 'expired';
+
+/** People who asked something since the round opened, or are in the round. */
+export function askedSet(round: Round, requests: ParkingRequest[]): Set<EmployeeId> {
+  return new Set(requests.filter((r) => live(r) && (r.roundId === round.id || r.createdAt >= round.opensAt)).map((r) => r.employeeId));
+}
+
+/** Holders of the round's offer whose grant ends before the new period, and last waitlist, with no request since the round opened. */
+export function notAskedOf(round: Round, data: CampaignData, nameOf: (e: Employee) => string = (e) => `${e.firstName} ${e.lastName}`): NotAskedSummary {
+  const people = new Map(sitePeople(round, data).map((e) => [e.id, e]));
+  const asked = askedSet(round, data.requests);
+  const dayBefore = addDays(round.covers.from, -1);
+  const parks = new Set(round.carParkIds);
+  const ends = (g: Grant) => g.endedOn ?? g.to;
+  const coversNext = new Set(data.grants.filter((g) => g.offerId === round.offerId && g.from <= round.covers.from && ends(g) >= round.covers.from).map((g) => g.employeeId));
+  const out: NotAskedSummary['people'] = [];
+  const seen = new Set<string>();
+  for (const g of data.grants) {
+    if (g.offerId !== round.offerId || g.crewRole === 'passenger' || seen.has(g.employeeId)) continue;
+    if (g.carParkId && parks.size && !parks.has(g.carParkId)) continue;
+    if (!(g.from <= dayBefore && ends(g) >= dayBefore)) continue;
+    const e = people.get(g.employeeId);
+    if (!e || asked.has(e.id) || coversNext.has(e.id)) continue;
+    seen.add(e.id);
+    out.push({ employeeId: e.id, name: nameOf(e), why: 'holder' });
+  }
+  for (const r of data.requests) {
+    if (r.offerId !== round.offerId || r.status !== 'waitlisted' || r.roundId === round.id || seen.has(r.employeeId)) continue;
+    const e = people.get(r.employeeId);
+    if (!e || asked.has(e.id) || coversNext.has(e.id)) continue;
+    seen.add(e.id);
+    out.push({ employeeId: e.id, name: nameOf(e), why: 'waitlisted' });
+  }
+  out.sort((a, b) => (a.why === b.why ? a.name.localeCompare(b.name) : a.why === 'holder' ? -1 : 1));
+  return { total: out.length, holdersEnding: out.filter((p) => p.why === 'holder').length, waitlisted: out.filter((p) => p.why === 'waitlisted').length, people: out };
+}
+
+/** Who a step reaches: announce = the site; a reminder = who has not asked, or everyone at the site with no request yet. */
+export function audienceOf(round: Round, d: Pick<CampaignDate, 'step' | 'audience'>, data: CampaignData): EmployeeId[] {
+  if (d.step === 'announce') return sitePeople(round, data).map((e) => e.id);
+  if (d.step !== 'reminder') return [];
+  if ((d.audience ?? 'notAsked') === 'notAsked') return notAskedOf(round, data).people.map((p) => p.employeeId);
+  const asked = askedSet(round, data.requests);
+  return sitePeople(round, data).filter((e) => !asked.has(e.id)).map((e) => e.id);
+}
+
+/**
+ * Announce and reminder steps whose day has come and that are not sent. Only while requests are
+ * open: a step dated after the close, or left unsent past it, never goes out; none once published.
+ */
+export function dueSteps(round: Round, today: IsoDate): CampaignDate[] {
+  if (round.kind !== 'yearly' || round.status === 'published' || !round.campaign) return [];
+  const closes = dateOf(round.closesAt);
+  return round.campaign.dates.filter((d) => (d.step === 'announce' || d.step === 'reminder') && !d.sentAt && d.on <= today && today <= closes && d.on <= closes);
+}
+
+/** The news of an announce or a reminder for one person. */
+export function campaignNews(round: Round, step: 'announce' | 'reminder', e: Pick<Employee, 'id' | 'firstName'>, offer: Offer | undefined): News {
+  const c = campaignOf(round);
+  const m = fillCampaign(step === 'announce' ? c.announce! : c.reminder!, (lang) => ({ firstName: e.firstName, offer: offer ? (offer.name[lang] ?? offer.name.fr) : '', closesOn: longDate(dateOf(round.closesAt), lang) }));
+  return {
+    employeeId: e.id,
+    kind: step === 'announce' ? 'campaign' : 'reminder',
+    title: m.subject,
+    body: m.body,
+    roundId: round.id,
+    action: { kind: 'request', label: L('Faire ma demande', 'Make my request', 'Antrag stellen', 'Fare la mia richiesta') },
+  };
+}
+
+/** A sent step: when and how many it reached. */
+export function markSent(c: RoundCampaign, dateId: string, at: string, reached: number): RoundCampaign {
+  return { ...c, dates: c.dates.map((d) => (d.id === dateId ? { ...d, sentAt: at, reached } : d)) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Results: previews and the view
+// ---------------------------------------------------------------------------------------------
+
+/** Who gets which outcome: the published decisions, else the round's result as simulated. */
+export function outcomesOf(round: Round, requests: ParkingRequest[]): Map<CampaignOutcome, ParkingRequest[]> {
+  const mine = requests.filter((r) => r.roundId === round.id);
+  const out = new Map<CampaignOutcome, ParkingRequest[]>(CAMPAIGN_OUTCOMES.map((o) => [o, []]));
+  if (round.status === 'published') {
+    for (const r of mine) {
+      const o = r.decision?.outcome;
+      if (o === 'granted' || o === 'waitlisted' || o === 'refused') out.get(o)!.push(r);
+    }
+    return out;
+  }
+  const byId = new Map(requests.map((r) => [r.id, r]));
+  const res = round.result;
+  if (!res) return out;
+  const placed = new Set<string>();
+  for (const p of res.tiers.flatMap((t) => t.placements)) {
+    const r = byId.get(p.requestId);
+    if (r && p.granted && !placed.has(r.id)) {
+      placed.add(r.id);
+      out.get('granted')!.push({ ...r, placement: p });
+    }
+  }
+  for (const p of [...res.waitlist, ...(res.late ?? [])]) {
+    const r = byId.get(p.requestId);
+    if (!r || placed.has(r.id)) continue;
+    placed.add(r.id);
+    out.get('waitlisted')!.push({ ...r, placement: { ...p, rank: out.get('waitlisted')!.length + 1 } });
+  }
+  for (const r of mine) if (!placed.has(r.id) && (r.status === 'refused' || r.decision?.outcome === 'refused')) out.get('refused')!.push(r);
+  return out;
+}
+
+/** One preview per outcome with a message and per language, filled for the first person given that outcome. */
+export function campaignPreviews(round: Round, c: RoundCampaign, data: CampaignData, offer: Offer | undefined, langs: Lang[] = NOTIFY_LANGS): CampaignPreview[] {
+  const outcomes = outcomesOf(round, data.requests);
+  const byId = new Map(data.employees.map((e) => [e.id, e]));
+  const until = appealDay(round, c, offer);
+  const out: CampaignPreview[] = [];
+  for (const o of CAMPAIGN_OUTCOMES) {
+    const m = c.results?.[o];
+    if (!m) continue;
+    const who = outcomes.get(o) ?? [];
+    const sample = who[0];
+    const e = sample ? byId.get(sample.employeeId) : undefined;
+    for (const lang of langs) {
+      const f = fillCampaign(m, (l) => ({ firstName: e?.firstName ?? 'Camille', place: sample?.placement?.rank ?? 1, appealUntil: longDate(until, l), offer: offer ? (offer.name[l] ?? offer.name.fr) : '' }));
+      out.push({ outcome: o, lang, subject: f.subject[lang] ?? f.subject.fr, body: f.body[lang] ?? f.body.fr, people: who.length });
+    }
+  }
+  return out;
+}
+
+/** Last day to appeal: the results date (or publish day) plus the window. */
+function appealDay(round: Round, c: RoundCampaign, offer: Offer | undefined): IsoDate {
+  const results = round.publishedAt ? dateOf(round.publishedAt) : (c.dates.find((d) => d.step === 'results')?.on ?? dateOf(round.runsAt));
+  return addDays(results, c.appealWithinDays ?? offer?.appeal?.withinDays ?? DEFAULT_APPEAL_DAYS);
+}
+
+export function campaignView(round: Round, data: CampaignData, offer: Offer | undefined, nameOf?: (e: Employee) => string): CampaignView {
+  const campaign = campaignOf(round);
+  return { roundId: round.id, campaign, notAsked: notAskedOf(round, data, nameOf), previews: campaignPreviews(round, campaign, data, offer) };
+}
+
+/** After a publish: the results step reads sent, with how many people got a result. */
+export function resultsSent(c: RoundCampaign, at: string, reached: number): RoundCampaign {
+  const has = c.dates.find((d) => d.step === 'results');
+  const dates = has ? c.dates.map((d) => (d.step === 'results' && !d.sentAt ? { ...d, sentAt: at, reached } : d)) : [...c.dates, { id: `results-${dateOf(at)}`, step: 'results' as const, on: dateOf(at), sentAt: at, reached }];
+  return { ...c, dates: sortDates(dates) };
+}
+
