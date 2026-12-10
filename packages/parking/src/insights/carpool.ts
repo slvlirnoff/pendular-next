@@ -14,6 +14,7 @@ import type { CarpoolCorridor } from '../contract/dto.js';
 import type { EmployeeId, LatLon, SiteId } from '../types.js';
 import { bearing, distanceToLine, haversineKm } from './geo.js';
 import { minutesOf, type Context, type Person } from './people.js';
+import { outsideZone } from '../engine/rules.js';
 
 export interface Crew {
   siteId: SiteId;
@@ -38,13 +39,14 @@ interface Candidate {
 
 function candidates(ctx: Context): Candidate[] {
   const out: Candidate[] = [];
-  const zoneKm = ctx.config.exclusionZone?.maxKm ?? 0;
+  const zone = ctx.config.exclusionZone;
   for (const p of ctx.people) {
     const r = p.commute;
     const home = p.employee.home.location;
     const route = r?.carRoute.coordinates;
     if (!p.drives || !r || !home || !route || route.length < 2) continue;
-    if (r.homeKm <= zoneKm) continue;
+    // Inside the exclusion zone (a short walk): no permit to free.
+    if (zone && outsideZone(r, zone) === false) continue;
     const [lon, lat] = route[route.length - 1]!;
     out.push({ p, home, site: { lat, lon }, route, km: r.carRoute.km, minutes: r.carRoute.minutes, start: minutesOf(p.start) });
   }

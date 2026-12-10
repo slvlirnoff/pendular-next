@@ -50,19 +50,19 @@ describe('U1: reduced-mobility exception on desk-made requests (run 3, L-13)', (
     const { evaluate, subjectFor } = await import('@pareto/parking');
     const e = fx.employees.employees.find((x) => x.id === 'E-0001')!;
     const cond = { any: [{ field: 'outsideExclusionZone' as const, op: 'isTrue' as const }, { field: 'reducedMobility' as const, op: 'isTrue' as const }] };
-    const commute = { employeeId: e.id, siteId: e.siteId, homeKm: 0.9, modes: { pt: { minutes: 15 } }, ptCarRatio: 1 } as any;
-    const s = subjectFor({ employee: e, commute, grants: [], config: { exclusionZone: { maxKm: 3, maxPtMin: 25 }, shiftArrivalBufferMin: 10, trustedDeclarations: [] } });
+    const commute = { employeeId: e.id, siteId: e.siteId, homeKm: 0.9, modes: { pt: { minutes: 15 }, walk: { minutes: 14 } }, ptCarRatio: 1 } as any;
+    const s = subjectFor({ employee: e, commute, grants: [], config: { exclusionZone: { maxWalkMin: 30 }, shiftArrivalBufferMin: 10, trustedDeclarations: [] } });
     const out = evaluate(cond, s);
     expect(out.pass).toBe(false);
     expect(out.failing[0]!.en).toMatch(/^None of these is met: /);
-    expect(out.failing[0]!.en).toContain('0.9 km');
+    expect(out.failing[0]!.en).toContain('14 min on foot');
   });
 
   it('HR’s flag counts as checked when the company trusts HR', async () => {
     const { evaluate, subjectFor } = await import('@pareto/parking');
     const e = { ...fx.employees.employees.find((x) => x.id === 'E-0001')!, hr: { ...fx.employees.employees[0]!.hr, reducedMobility: true } } as any;
     const cond = { field: 'reducedMobility' as const, op: 'isTrue' as const };
-    const cfg = { exclusionZone: { maxKm: 3, maxPtMin: 25 }, shiftArrivalBufferMin: 10, trustedDeclarations: [] };
+    const cfg = { exclusionZone: { maxWalkMin: 30 }, shiftArrivalBufferMin: 10, trustedDeclarations: [] };
     expect(evaluate(cond, subjectFor({ employee: e, commute: null, grants: [], config: { ...cfg, reducedMobility: { source: 'hr', dedicatedSpaces: true } } })).pass).toBe(true);
     // With the desk's check only, HR's flag is a declaration the desk still checks.
     expect(evaluate(cond, subjectFor({ employee: e, commute: null, grants: [], config: { ...cfg, reducedMobility: { source: 'declaredProof', dedicatedSpaces: true } } })).needsCheck).toEqual(['reducedMobility']);

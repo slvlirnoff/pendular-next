@@ -137,14 +137,15 @@ export function shiftGap(employee: Employee, commute: CommuteRecord | null, buff
 }
 
 /**
- * Whether a home lies outside the company's exclusion zone (C1): farther than `maxKm` (straight
- * line) or more than `maxPtMin` by PT. Without a PT trip only the distance counts (people next
- * to the site walk and have none). Null when no commute is computed or no zone is known.
+ * Whether a home lies outside the company's exclusion zone (C1): the computed walk to the site is
+ * longer than `maxWalkMin`. A walk of null (over 45 min) is outside. Null when no commute, no walk
+ * field or no zone is known.
  */
 export function outsideZone(commute: CommuteRecord | null, zone: CompanyConfig['exclusionZone'] | undefined): boolean | null {
   if (!commute || !zone) return null;
-  const pt = commute.modes.pt?.minutes;
-  return commute.homeKm > zone.maxKm || (typeof pt === 'number' && pt > zone.maxPtMin);
+  const walk = commute.modes.walk;
+  if (walk === undefined) return null; // a record from before walks were computed: unknown, never a guess
+  return walk === null || walk.minutes > zone.maxWalkMin;
 }
 
 /** The raw value of a field, before the declared-field check. */
@@ -341,7 +342,7 @@ function failingSentences(c: Condition, s: RuleSubject): Localized[] {
   if (isRule(c)) return [failingRule(c, s)];
   if ('all' in c) return c.all.flatMap((x) => failingSentences(x, s));
   // U1: "any": every branch failed, each named with the person's own figures ("Neither holds: home
-  // outside the exclusion zone (you: 0.9 km, …); reduced mobility card (not checked yet)"), never
+  // outside the exclusion zone (you: 31 min on foot, …); reduced mobility card (not checked yet)"), never
   // the whole condition as if it were met.
   if ('any' in c && c.any.length > 1) {
     const parts = c.any.flatMap((x) => failingSentences(x, s));
@@ -379,25 +380,21 @@ function failingRule(rule: Rule, s: RuleSubject): Localized {
 const YOURS: Record<Lang, string> = { fr: 'vous', en: 'you', de: 'Sie', it: 'lei' };
 const NONE_HOLDS: Record<Lang, string> = { fr: 'Aucune condition remplie :', en: 'None of these is met:', de: 'Keine Bedingung erfüllt:', it: 'Nessuna condizione soddisfatta:' };
 
-/** "2.1 km and 18 min by PT; zone: up to 3 km and 25 min" for the exclusion zone rule. */
+/** "18 min on foot; zone: up to 30 min on foot" for the exclusion zone rule. */
 function zoneFigures(s: RuleSubject): Localized | null {
   const z = s.config.exclusionZone;
   const c = s.commute;
   if (!z || !c) return null;
-  const pt = c.modes.pt?.minutes;
-  return each((l) => {
-    const km = formatValue('homeKm', c.homeKm, l);
-    const ptText = pt == null ? NO_PT[l] : `${formatValue('ptMin', pt, l)} ${BY_PT[l]}`;
-    return `${km}, ${ptText}; ${ZONE[l](formatValue('homeKm', z.maxKm, l), formatValue('ptMin', z.maxPtMin, l))}`;
-  });
+  const walk = c.modes.walk?.minutes;
+  return each((l) => `${walk === undefined ? OVER_45[l] : `${formatValue('walkMin', walk, l)} ${ON_FOOT[l]}`}; ${ZONE[l](formatValue('walkMin', z.maxWalkMin, l))}`);
 }
-const BY_PT: Record<Lang, string> = { fr: 'en TP', en: 'by PT', de: 'mit dem ÖV', it: 'coi mezzi pubblici' };
-const NO_PT: Record<Lang, string> = { fr: 'pas de TP', en: 'no PT', de: 'kein ÖV', it: 'nessun TP' };
-const ZONE: Record<Lang, (km: string, min: string) => string> = {
-  fr: (km, min) => `zone : jusqu’à ${km} et ${min} en TP`,
-  en: (km, min) => `zone: up to ${km} and ${min} by PT`,
-  de: (km, min) => `Zone: bis ${km} und ${min} mit dem ÖV`,
-  it: (km, min) => `zona: fino a ${km} e ${min} coi mezzi pubblici`,
+const ON_FOOT: Record<Lang, string> = { fr: 'à pied', en: 'on foot', de: 'zu Fuss', it: 'a piedi' };
+const OVER_45: Record<Lang, string> = { fr: 'plus de 45 min à pied', en: 'over 45 min on foot', de: 'über 45 Min. zu Fuss', it: 'oltre 45 min a piedi' };
+const ZONE: Record<Lang, (min: string) => string> = {
+  fr: (min) => `zone : jusqu’à ${min} à pied`,
+  en: (min) => `zone: up to ${min} on foot`,
+  de: (min) => `Zone: bis ${min} zu Fuss`,
+  it: (min) => `zona: fino a ${min} a piedi`,
 };
 const YOURS_UNKNOWN: Record<Lang, string> = {
   fr: 'pas encore calculé pour vous',

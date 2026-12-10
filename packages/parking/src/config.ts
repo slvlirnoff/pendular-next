@@ -88,9 +88,21 @@ export function companyConfigOf(company: Company): CompanyConfig {
   return out;
 }
 
+/**
+ * The zone as a walk limit. A configuration saved before 10 Dec 2026 has `maxKm`/`maxPtMin`: its
+ * straight-line km become minutes on foot (x 1.3 road, 5 km/h, rounded to 5 min); its PT limit is dropped.
+ */
+export function exclusionZoneOf(z: unknown): CompanyConfig['exclusionZone'] {
+  const o = (z ?? {}) as { maxWalkMin?: unknown; maxKm?: unknown };
+  if (typeof o.maxWalkMin === 'number') return { maxWalkMin: o.maxWalkMin };
+  if (typeof o.maxKm === 'number' && o.maxKm > 0) return { maxWalkMin: Math.round((o.maxKm * 1.3 * 12) / 5) * 5 };
+  return { maxWalkMin: 0 };
+}
+
 function withDefaults(c: CompanyConfig): CompanyConfig {
   return {
     ...c,
+    exclusionZone: exclusionZoneOf(c.exclusionZone),
     carpool: { ...TOOL_DEFAULTS.carpool, ...c.carpool },
     badPt: { ...TOOL_DEFAULTS.badPt, ...c.badPt },
     holidayCalendar: { ...c.holidayCalendar },
@@ -106,7 +118,7 @@ function withDefaults(c: CompanyConfig): CompanyConfig {
 export function defaultConfig(timezone: string = TOOL_DEFAULTS.timezone): CompanyConfig {
   const t = TOOL_DEFAULTS;
   return {
-    exclusionZone: { maxKm: 0, maxPtMin: 0 },
+    exclusionZone: { maxWalkMin: 0 },
     reducedMobility: { ...t.reducedMobility },
     hrFields: {},
     slotTypes: DEFAULT_SLOT_TYPES,
@@ -167,7 +179,7 @@ export function companyConfigProblems(c: CompanyConfig): string[] {
   const out: string[] = [];
   const time = /^([01]\d|2[0-3]):[0-5]\d$/;
   if (!c || typeof c !== 'object') return ['The configuration must be an object'];
-  if (!(c.exclusionZone?.maxKm >= 0) || !(c.exclusionZone?.maxPtMin >= 0)) out.push('exclusionZone needs maxKm and maxPtMin, 0 or more');
+  if (!(c.exclusionZone?.maxWalkMin >= 0)) out.push('exclusionZone needs maxWalkMin, 0 or more minutes');
   if (c.modules !== undefined && (typeof c.modules !== 'object' || c.modules === null || Object.entries(c.modules).some(([k, v]) => !(COMPANY_MODULES as string[]).includes(k) || typeof v !== 'boolean')))
     out.push(`modules takes only ${COMPANY_MODULES.join(', ')}, each true or false`);
   if (!time.test(c.dailyRoundAt ?? '')) out.push('dailyRoundAt must be HH:MM');

@@ -334,7 +334,7 @@ export function carpoolOps(st: CarpoolStore) {
         .crews()
         .filter((c) => !siteId || c.siteId === siteId)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-        .map((c) => deskCrewRow(c, { employee: st.employee, commuteOf: st.commuteOf, zoneKm: zone.maxKm, zonePtMin: zone.maxPtMin, today: st.today }));
+        .map((c) => deskCrewRow(c, { employee: st.employee, commuteOf: st.commuteOf, zone, today: st.today }));
     },
   };
 }
