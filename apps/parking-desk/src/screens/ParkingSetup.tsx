@@ -10,6 +10,7 @@ import { fmtNum } from '../lib/format.js';
 import { checkCarParkDraft } from './setupCheck.js';
 import { PoolFeatures, PoolFeaturesEditor } from '../components/PoolFeatures.js';
 import { featureProblems } from '../lib/spaces.js';
+import { ClosuresPanel } from './Closures.js';
 
 export const POOL_ORDER: PoolCategory[] = ['yearly', 'occasional', 'visitor', 'carpool', 'reducedMobility', 'ev', 'motorbike', 'bike', 'reserve'];
 export const POOL_COLOUR: Record<PoolCategory, string> = {
@@ -140,6 +141,7 @@ function CarParkCard({ c, park, selected, onSelect, onEdit }: { c: CompanySetup;
       <PoolFeatures pools={pools} />
       {inPools !== park.totalSpaces ? <span className="pd-error">{t('d.setup.mismatch', { a: inPools, b: park.totalSpaces })}</span> : null}
       {park.notes ? <div className="pd-k">{park.notes}</div> : null}
+      <ClosuresPanel c={c} park={park} readOnly={!onEdit} />
     </section>
   );
 }

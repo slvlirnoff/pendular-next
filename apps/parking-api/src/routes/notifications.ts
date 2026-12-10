@@ -1,0 +1,77 @@
+/** P5: the employee's news and e-mail settings (M10), the desk's outbox, and round campaigns (M6). */
+import { campaignOf, campaignProblem, campaignView, cleanCampaign, markNewsRead, notAskedOf, notificationList, outboxList } from '@pareto/parking/contract';
+import type { Lang, RoundCampaign } from '@pareto/parking/types';
+import { badRequest, conflict } from '../service.js';
+import { campaignData, sendCampaignStep } from '../notify.js';
+import type { Handlers } from './router.js';
+
+const PREFS = ['each', 'digest', 'off'];
+
+export const notificationRoutes: Handlers = {
+  'GET /api/me/notifications': ({ svc, who }) => notificationList(svc.db.all('notifications'), svc.employeeOf(who).id),
+
+  'POST /api/me/notifications/read': ({ svc, who, body }) => {
+    const e = svc.employeeOf(who);
+    if (body?.ids !== undefined && (!Array.isArray(body.ids) || body.ids.some((x) => typeof x !== 'string'))) badRequest('ids is a list of notification ids');
+    for (const n of markNewsRead(svc.db.all('notifications'), e.id, svc.now, body?.ids)) svc.db.put('notifications', n);
+    return notificationList(svc.db.all('notifications'), e.id);
+  },
+
+  'GET /api/me/settings': ({ svc, who }) => {
+    const e = svc.employeeOf(who);
+    return { email: e.notify?.email ?? svc.config.notifications?.defaultEmail ?? 'each', language: e.language };
+  },
+
+  'PUT /api/me/settings': ({ svc, who, body }) => {
+    const e = svc.employeeOf(who);
+    if (!body || typeof body !== 'object') badRequest('Send email and/or language');
+    if (body.email !== undefined && !PREFS.includes(body.email)) badRequest(`email is one of ${PREFS.join(', ')}`);
+    const langs: Lang[] = svc.db.meta.company.languages?.length ? svc.db.meta.company.languages : ['fr', 'en', 'de', 'it'];
+    if (body.language !== undefined && !langs.includes(body.language)) badRequest(`language is one of ${langs.join(', ')}`);
+    const next = svc.db.put('employees', { ...e, ...(body.email ? { notify: { email: body.email } } : {}), ...(body.language ? { language: body.language } : {}) });
+    return { email: next.notify?.email ?? svc.config.notifications?.defaultEmail ?? 'each', language: next.language };
+  },
+
+  'GET /api/desk/outbox': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    return outboxList(svc.db.all('outbox'), { employeeId: query.get('employeeId'), roundId: query.get('roundId') });
+  },
+
+  'GET /api/rounds/:id/campaign': ({ svc, who, params }) => {
+    svc.deskRead(who);
+    const r = svc.round(params.id);
+    return campaignView(r, campaignData(svc), svc.db.get('offers', r.offerId), (e) => svc.nameOf(e));
+  },
+
+  'PUT /api/rounds/:id/campaign': ({ svc, who, params, body }) => {
+    svc.deskWrite(who);
+    const r = svc.round(params.id);
+    if (r.kind !== 'yearly') conflict('notYearly', 'Campaigns are for yearly rounds');
+    const current = campaignOf(r);
+    const problem = campaignProblem(body, current, svc.today());
+    if (problem) badRequest(problem);
+    const campaign: RoundCampaign = cleanCampaign(body, current, r.id);
+    const saved = svc.db.put('rounds', { ...r, campaign });
+    // A step dated today or earlier goes out with this save (afterWrite sends due steps).
+    return campaignView(saved, campaignData(svc), svc.db.get('offers', r.offerId), (e) => svc.nameOf(e));
+  },
+
+  'POST /api/rounds/:id/campaign/remind': ({ svc, who, params, body }) => {
+    svc.deskWrite(who);
+    const r = svc.round(params.id);
+    if (r.kind !== 'yearly') conflict('notYearly', 'Campaigns are for yearly rounds');
+    if (r.status === 'published') conflict('published', 'The round is published: its results went out');
+    const notAsked = notAskedOf(r, campaignData(svc)).people.map((p) => p.employeeId);
+    const ids = body?.employeeIds;
+    if (ids !== undefined && (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string'))) badRequest('employeeIds is a list of employee ids');
+    const people = ids ?? notAsked;
+    for (const id of people) svc.employee(id);
+    const sent = sendCampaignStep(svc, r, 'reminder', people);
+    // The reminder joins the campaign's dates, sent now, so the calendar shows it.
+    const c = campaignOf(r);
+    const today = svc.today();
+    const campaign: RoundCampaign = { ...c, dates: [...c.dates, { id: `${r.id}-reminder-now-${svc.db.nextId('CR-')}`, step: 'reminder', on: today, audience: ids ? 'all' : 'notAsked', sentAt: svc.now, reached: sent.length }] };
+    svc.db.put('rounds', { ...svc.round(r.id), campaign: { ...campaign, dates: campaign.dates.sort((a, b) => a.on.localeCompare(b.on)) } });
+    return { reminded: sent.length, notificationIds: sent };
+  },
+};

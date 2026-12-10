@@ -304,6 +304,10 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.survey = s.survey;
   coll.addressChanges = seedAddressChanges(employees, requests, grants, c.demoToday);
   coll.crews = s.crews ?? [];
+  coll.closures = s.closures ?? [];
+  // P5: persona news and the e-mails they made (synth.ts).
+  coll.notifications = s.notifications ?? [];
+  coll.outbox = s.outbox ?? [];
   // T11: seeded proofs open a sample PDF (made on the fly by GET /api/files/:id).
   for (const r of requests) {
     r.proofs = r.proofs.map((p) => withSampleFile(p, sampleFileUrl));
@@ -318,7 +322,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
  */
 export function seedFileOf(fx: Fixtures): Fixtures['seed'] {
   const c = buildSeed(fx).collections;
-  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey, addressChanges: c.addressChanges, ...(c.crews.length ? { crews: c.crews } : {}) } as Fixtures['seed'];
+  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey, addressChanges: c.addressChanges, ...(c.crews.length ? { crews: c.crews } : {}), ...(c.closures.length ? { closures: c.closures } : {}) } as Fixtures['seed'];
 }
 
 /**

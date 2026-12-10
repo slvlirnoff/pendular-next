@@ -18,7 +18,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const ines = fx.employees.personas.badPt;
   const [, path] = key.split(' ') as [string, string];
   const fill = path
-    .replace(':id', key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : req.id)
+    .replace(':id', key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
     .replace(':employeeId', ines)
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq')
@@ -32,6 +32,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'GET /api/exports/payroll.csv': '?month=2026-12',
     'POST /api/insights/finders/:id/save': '?siteId=lausanne-hq',
   };
+  const closure = { carParkId: 'renens-lot', spaces: 12, from: '2026-12-14', to: '2026-12-18', reason: { fr: 'Réfection', en: 'Resurfacing' } };
   const bodies: Partial<Record<RouteKey, unknown>> = {
     'POST /api/demo/clock': { now: '2026-12-09T15:00:00+01:00' },
     'POST /api/carparks': { ...cp, id: undefined, pools: [] },
@@ -63,6 +64,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/releases': { dates: ['2026-12-18'], part: 'full' },
     'POST /api/me/requests/:id/appeal': { text: 'please' },
     'PUT /api/me/survey': { week: {}, satisfaction: 3, willingness: [] },
+    'PUT /api/me/settings': { email: 'digest' },
     'PUT /api/me/vehicles': { vehicles: [{ plate: 'VD 482 117', kind: 'car' }] },
     'POST /api/desk/address-changes/:id/decide': { approve: true, location: { lat: 46.6, lon: 6.6 } },
     'POST /api/offers/:id/versions': { ...offer, id: undefined, description: { ...offer.description, en: 'Version 2' }, validFrom: '2027-01-01' },
@@ -77,6 +79,10 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/carpool/crew/leave': { passengerDisplayName: 'Maxime B.' },
     'PUT /api/desk-users': fx.company.deskUsers,
     'POST /api/reception/incidents': { carParkId: 'lhq-garage', plate: 'VD 482 117', kind: 'blocking', text: 'Blocks the exit ramp' },
+    // P6: the seeded draft closure (Renens lot, 14 to 18 Dec), applied on PUT.
+    'POST /api/closures/impact': closure,
+    'POST /api/closures': { ...closure, from: '2027-01-11', to: '2027-01-15' },
+    'PUT /api/closures/:id': { ...closure, apply: true },
   };
   const meRoute = path.startsWith('/api/me/') || key === 'POST /api/files';
   const carpoolReq = fx.seed.requests.find((r) => r.offerId === 'carpool')!;
@@ -163,6 +169,20 @@ describe('contract', () => {
         const m = await api.handle({ method: 'POST', url: `/api/requests/${id}/messages`, headers: desk, body: { kind: 'offerSpace', body: '', proposal: { carParkId: 'renens-lot' } } });
         s.url = s.url.replace(':mid', (m.body as { id: string }).id);
         s.headers = persona('reducedMobility');
+      }
+      if (r.key === 'POST /api/rounds/:id/campaign/remind') {
+        // P5: reminders are for a round not published yet (the loop published the 2027 one above).
+        const fresh = createFixtureApi(fx);
+        const id = fx.seed.rounds.find((x) => x.kind === 'yearly' && x.status !== 'published')!.id;
+        const res = await fresh.handle({ method: 'POST', url: `/api/rounds/${id}/campaign/remind`, headers: desk, body: undefined });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        continue;
+      }
+      if (r.key === 'PUT /api/rounds/:id/campaign') {
+        // P5: the campaign as it is, saved back (sent steps keep their dates).
+        const v = await api.handle({ method: 'GET', url: s.url, headers: desk, body: undefined });
+        s.body = (v.body as { campaign: unknown }).campaign;
+        s.headers = desk;
       }
       if (r.key === 'POST /api/demo/blank') {
         const fresh = createFixtureApi(fx);

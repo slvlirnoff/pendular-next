@@ -159,7 +159,7 @@ function Grid({
                     );
                   const val = measure(c, view);
                   const step = view === 'used' && c.capacity ? shadeStep(val / c.capacity) : -1;
-                  const text = t('r.occ.cell', {
+                  const cellText = t('r.occ.cell', {
                     pool: t(`r.pool.${p.category}`),
                     date: fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }),
                     used: c.granted + c.booked,
@@ -169,6 +169,8 @@ function Grid({
                     released: c.released,
                     free: c.free,
                   });
+                  // P6: spaces out by a closure that day.
+                  const text = c.closed ? `${cellText} · ${t('r.occ.closed', { n: c.closed })}` : cellText;
                   return (
                     <td
                       key={d}
@@ -179,6 +181,11 @@ function Grid({
                       {...on(text)}
                     >
                       {val}
+                      {c.closed ? (
+                        <sup className="rp-closed" aria-hidden="true" title={t('r.occ.closed', { n: c.closed })}>
+                          −{c.closed}
+                        </sup>
+                      ) : null}
                     </td>
                   );
                 })}
