@@ -120,83 +120,88 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
         ) : null}
         <Stat label={t('d.fr.video')} value={t('d.fr.videoValue', { n: r.video.trips })} sub={t('d.fr.videoSub', { time: hours(r.video.savedMin), chf: chf(r.video.savedChf) })} />
       </section>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 16, marginTop: 16, alignItems: 'start' }}>
-        <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="fr-modes">
-          <h2 id="fr-modes">{t('d.fr.modes')}</h2>
-          {r.byMode.map((m) => (
-            <Bar
-              key={m.mode}
-              label={m.mode === 'partner' ? t('travel.mode.partners') : t(`travel.mode.${m.mode}`)}
-              pct={(m.trips / maxModes) * 100}
-              value={`${r.trips ? Math.round((m.trips / r.trips) * 100) : 0} % · ${fmtNum(m.trips, lang)}`}
-              colour={MODE_COLOUR[m.mode] ?? '#41618B'}
-            />
-          ))}
-          {!r.byMode.length ? <span className="pd-k">{t('d.fr.noDest')}</span> : null}
-        </section>
-        <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="fr-vehicles">
-          <h2 id="fr-vehicles">{t('d.fr.vehicles')}</h2>
-          {r.byVehicle.map((v) => (
-            <Bar
-              key={v.vehicleId ?? v.kind}
-              label={v.vehicleId && sees('fleet') ? <a href={href('fleet-vehicles', v.vehicleId)} title={t('d.fr.openVehicle', { name: v.label })}>{v.label}</a> : vehicleLabel(v)}
-              pct={v.bookedPct}
-              value={`${v.bookedPct} %`}
-              colour={v.bookedPct >= r.idleBelowPct ? '#1D4ED8' : '#A84C2B'}
-            />
-          ))}
-          <span className="pd-k">{idleText}</span>
-        </section>
-        {r.outOfService ? (
-          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 6 }} aria-labelledby="fr-out">
-            <h2 id="fr-out">{t('d.fr.out')}</h2>
-            {r.outOfService.length ? (
-              <table className="pd-table" style={{ width: '100%' }}>
-                <thead>
-                  <tr>
-                    <th>{t('d.fr.outVehicle')}</th>
-                    <th>{t('d.fr.outReason')}</th>
-                    <th className="num">{t('d.fr.outDays')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {r.outOfService.map((o) => (
-                    <tr key={o.vehicleId}>
-                      <td>{sees('fleet') ? <a href={href('fleet-vehicles', o.vehicleId)}>{o.label}</a> : o.label}</td>
-                      <td>{o.reasons.map((x) => t(`d.fl.reason.${x}`)).join(', ')}</td>
-                      <td className="num">{fmtNum(o.days, lang)}</td>
+      {/* Two columns that each stack their cards, so a short card never waits for a tall one beside it (Cyprien, 10 Dec). */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 16, alignItems: 'flex-start' }}>
+          <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="fr-modes">
+            <h2 id="fr-modes">{t('d.fr.modes')}</h2>
+            {r.byMode.map((m) => (
+              <Bar
+                key={m.mode}
+                label={m.mode === 'partner' ? t('travel.mode.partners') : t(`travel.mode.${m.mode}`)}
+                pct={(m.trips / maxModes) * 100}
+                value={`${r.trips ? Math.round((m.trips / r.trips) * 100) : 0} % · ${fmtNum(m.trips, lang)}`}
+                colour={MODE_COLOUR[m.mode] ?? '#41618B'}
+              />
+            ))}
+            {!r.byMode.length ? <span className="pd-k">{t('d.fr.noDest')}</span> : null}
+          </section>
+          {r.outOfService ? (
+            <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 6 }} aria-labelledby="fr-out">
+              <h2 id="fr-out">{t('d.fr.out')}</h2>
+              {r.outOfService.length ? (
+                <table className="pd-table" style={{ width: '100%' }}>
+                  <thead>
+                    <tr>
+                      <th>{t('d.fr.outVehicle')}</th>
+                      <th>{t('d.fr.outReason')}</th>
+                      <th className="num">{t('d.fr.outDays')}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {r.outOfService.map((o) => (
+                      <tr key={o.vehicleId}>
+                        <td>{sees('fleet') ? <a href={href('fleet-vehicles', o.vehicleId)}>{o.label}</a> : o.label}</td>
+                        <td>{o.reasons.map((x) => t(`d.fl.reason.${x}`)).join(', ')}</td>
+                        <td className="num">{fmtNum(o.days, lang)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <span className="pd-k">{t('d.fr.outNone')}</span>
+              )}
+            </section>
+          ) : null}
+          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-labelledby="fr-drivers">
+            <h2 id="fr-drivers">{t('d.fr.drivers')}</h2>
+            <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{t('d.fr.driversText', { n: r.permitDrivers.count, min: r.permitDrivers.minTrips })}</p>
+            {ids.length && sees('employees') ? (
+              <a className="pd-btn" style={{ alignSelf: 'flex-start' }} href={`${href('employees')}?ids=${ids.join(',')}`}>
+                {t('d.fr.driversLink', { n: ids.length })}
+              </a>
+            ) : null}
+          </section>
+          </div>
+          <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="fr-vehicles">
+            <h2 id="fr-vehicles">{t('d.fr.vehicles')}</h2>
+            {r.byVehicle.map((v) => (
+              <Bar
+                key={v.vehicleId ?? v.kind}
+                label={v.vehicleId && sees('fleet') ? <a href={href('fleet-vehicles', v.vehicleId)} title={t('d.fr.openVehicle', { name: v.label })}>{v.label}</a> : vehicleLabel(v)}
+                pct={v.bookedPct}
+                value={`${v.bookedPct} %`}
+                colour={v.bookedPct >= r.idleBelowPct ? '#1D4ED8' : '#A84C2B'}
+              />
+            ))}
+            <span className="pd-k">{idleText}</span>
+          </section>
+          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="fr-dest">
+            <h2 id="fr-dest">{t('d.fr.dest')}</h2>
+            {r.destinations.slice(0, 8).map((d) => (
+              <Bar key={d.label} label={d.label} pct={(d.trips / maxDest) * 100} value={t('d.fr.trips', { n: d.trips })} colour="#41618B" />
+            ))}
+            {r.destinations.length ? (
+              <>
+                <DestinationMap sites={sites} points={r.destinations} height={240} />
+                <span className="pd-k">{t('d.fr.destMap')}</span>
+              </>
             ) : (
-              <span className="pd-k">{t('d.fr.outNone')}</span>
+              <span className="pd-k">{t('d.fr.noDest')}</span>
             )}
           </section>
-        ) : null}
-        <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="fr-dest">
-          <h2 id="fr-dest">{t('d.fr.dest')}</h2>
-          {r.destinations.slice(0, 8).map((d) => (
-            <Bar key={d.label} label={d.label} pct={(d.trips / maxDest) * 100} value={t('d.fr.trips', { n: d.trips })} colour="#41618B" />
-          ))}
-          {r.destinations.length ? (
-            <>
-              <DestinationMap sites={sites} points={r.destinations} height={240} />
-              <span className="pd-k">{t('d.fr.destMap')}</span>
-            </>
-          ) : (
-            <span className="pd-k">{t('d.fr.noDest')}</span>
-          )}
-        </section>
-        <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-labelledby="fr-drivers">
-          <h2 id="fr-drivers">{t('d.fr.drivers')}</h2>
-          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{t('d.fr.driversText', { n: r.permitDrivers.count, min: r.permitDrivers.minTrips })}</p>
-          {ids.length && sees('employees') ? (
-            <a className="pd-btn" style={{ alignSelf: 'flex-start' }} href={`${href('employees')}?ids=${ids.join(',')}`}>
-              {t('d.fr.driversLink', { n: ids.length })}
-            </a>
-          ) : null}
-        </section>
+          </div>
       </div>
       <p className="pd-k" style={{ marginTop: 10 }}>
         {t('d.fr.method')}{' '}
