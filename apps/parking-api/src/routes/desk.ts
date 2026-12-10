@@ -5,6 +5,7 @@ import { dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, isLive, notFound, dateParam } from '../service.js';
 import { L, addDays, monthOf } from '../util.js';
 import type { Handlers } from './router.js';
+import { deskThreads, grantSuspension } from './thread.js';
 import { paretoFor, tripsFor } from '../saved.js';
 import { carpool, pendingPassengers } from '../domain/carpool.js';
 import { moveHome } from '../domain/address.js';
@@ -192,6 +193,11 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       return doneText(action, undefined, { document: body.document ?? 'other' }, `Asked for a ${d[0]}`);
     }
     case 'grant':
+      // P9: a long-leave request suspends the grant it names (P3), it grants nothing new.
+      if (r.kind === 'suspension') {
+        grantSuspension(svc, r, by, reason);
+        return doneText(action, 'suspended', undefined, 'Granted: the grant is suspended for the leave');
+      }
       grantNow(svc, { ...r, proofs: checked(r, svc, by, true), inbox: [] }, by, DECIDED.granted, action, reason, body.terms);
       return doneText(action, undefined, undefined, 'Granted');
     case 'refuse':
@@ -402,6 +408,8 @@ export const deskRoutes: Handlers = {
       items,
       groups: countGroups(items),
       unreadMessages: [...msgs.values()].reduce((a, x) => a + x.unread, 0),
+      // P9: general threads waiting on the desk (P4 shows them).
+      threads: deskThreads(svc),
     };
   },
 
@@ -426,6 +434,10 @@ export const deskRoutes: Handlers = {
       const terms = action === 'grant' || action === 'upholdAppeal' ? body.terms : undefined;
       if ((body.terms || body.preview) && !terms && !(body.preview && (action === 'grant' || action === 'upholdAppeal'))) {
         out.rejected.push({ requestId: id, why: 'terms and preview go with grant or upholdAppeal' });
+        continue;
+      }
+      if (r.kind === 'suspension' && (body.terms || body.preview)) {
+        out.rejected.push({ requestId: id, why: 'A long leave takes no terms: grant it to suspend the grant' });
         continue;
       }
       const termsWhy = requestTermsProblem(svc, r, terms);

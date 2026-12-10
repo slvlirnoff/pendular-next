@@ -105,7 +105,10 @@ import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
+import { deskThreadFor, lifeEventOptions, linkSuspension, markThreadRead, plateChangesAfter, suspendActionOf, suspensionProblem, suspensionRequest, suspensionSentence, threadNews, threadProblem, threadSummaries, writeThreadMessage } from './deskThread.js';
 import type { ClosureBody } from './daily.js';
+import type { DeskThreadBody } from './daily.js';
+import type { DeskThreadMessage } from '../types.js';
 import { permitFixesOn } from '../engine/closures.js';
 import type { Closure } from '../types.js';
 
@@ -227,6 +230,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let outbox: OutboxEmail[] = [];
   /** P6: closures with dates. */
   let closures: Closure[] = [];
+  /** P9: the general threads with the desk. */
+  let deskThread: DeskThreadMessage[] = [];
   const reset = () => {
     company = clone(fx.company);
     // Offers as the screens read them: the round time and release credit come from the configuration (C1).
@@ -251,6 +256,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return x.files && e ? { ...x, files: x.files.map((p) => withSampleFile(p, () => `data:application/pdf;base64,${toBase64(samplePdf({ proof: p, employee: e }))}`)) } : x;
     });
     closures = clone(state.closures ?? []);
+    deskThread = [];
     files = [];
     messages = [];
     notifications = clone(state.notifications ?? []);
@@ -887,6 +893,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         items,
         groups: countGroups(items),
         unreadMessages: [...msgs.values()].reduce((n, x) => n + x.unread, 0),
+        // P9: general threads waiting on the desk (P4 shows them).
+        threads: threadSummaries(deskThread, (id) => {
+          const e = empById.get(id);
+          return e ? { id: e.id, name: nameOf(e), department: e.department, siteId: e.siteId } : undefined;
+        }),
       };
     },
     'POST /api/desk/decide': (c) => {
@@ -965,6 +976,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           rejected.push({ requestId: id, why: 'terms and preview go with grant or upholdAppeal' });
           continue;
         }
+        if (r.kind === 'suspension' && (b.terms || b.preview)) {
+          rejected.push({ requestId: id, why: 'A long leave takes no terms: grant it to suspend the grant' });
+          continue;
+        }
         const pd = r.period ?? { from: today(), to: `${today().slice(0, 4)}-12-31` };
         const termsWhy = terms ? termsProblem(terms, { from: pd.from > today() ? pd.from : today(), to: pd.to, ...(r.carParkId ? { carParkId: r.carParkId } : {}), employeeId: r.employeeId }, termsEnvOf(r)) : null;
         if (termsWhy) {
@@ -987,6 +1002,27 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         let logged = false;
         switch (a) {
           case 'grant': {
+            // P9: a long-leave request suspends the grant it names (P3), as the API.
+            if (r.kind === 'suspension') {
+              const g = state.grants.find((x) => x.id === r.suspension?.grantId);
+              if (!g) {
+                rejected.push({ requestId: id, why: 'The grant to suspend is gone' });
+                continue;
+              }
+              try {
+                // The person hears of it once, through the decision.
+                runGrantAction(g, suspendActionOf(r)!, by, true);
+              } catch (err) {
+                if (!(err instanceof HttpError)) throw err;
+                rejected.push({ requestId: id, why: err.message });
+                continue;
+              }
+              putGrant(linkSuspension(state.grants.find((x) => x.id === g.id)!, r));
+              r.inbox = [];
+              decide(r, 'granted', suspensionSentence(r, o.name));
+              text = doneText(a, 'suspended');
+              break;
+            }
             check(r, true);
             r.inbox = [];
             // P3: the desk's terms (car park, period) as the API; then space, review, condition, sentence.
@@ -1745,6 +1781,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const i = employees.findIndex((x) => x.id === e.id);
       if (i >= 0) employees[i] = next;
       empById.set(e.id, next);
+      // P9: a new vehicle reaches the gate list from tomorrow on a permit (P3 changeVehicle), as the API.
+      for (const x of plateChangesAfter(state.grants, e.id, vehicles, today())) runGrantAction(x.grant, { action: 'changeVehicle', plate: x.plate, from: x.from }, e.id, true);
       return vehicles;
     },
     'GET /api/me/carpool/profile': (c) => carpool.profile(me(c)),
@@ -2499,6 +2537,84 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return out;
     };
   }
+  // P9: life events, long-leave suspension, the general thread with the desk (M10, E7) and the desk
+  // changing an address for someone, with the API's rules (contract/deskThread.ts).
+  {
+    const person = (id: string) => empById.get(id) ?? notFound(`employee ${id}`);
+    const answerDays = () => config().notifications?.deskAnswerWorkingDays;
+    const view = (e: Employee, side: MessageSide) => deskThreadFor(e.id, deskThread, side, answerDays());
+    const putThread = (m: DeskThreadMessage) => {
+      const i = deskThread.findIndex((x) => x.id === m.id);
+      if (i >= 0) deskThread[i] = m;
+      else deskThread.push(m);
+    };
+    const write = (e: Employee, side: MessageSide, by: string, body: DeskThreadBody) => {
+      const problem = threadProblem(body, side);
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      const id = nid('T');
+      const attachments = side === 'employee' ? (body.attachments ?? []).map(proofOf(id)) : undefined;
+      const { message, answered } = writeThreadMessage(e.id, deskThread, body, side, by, now, id, attachments);
+      putThread(message);
+      answered.forEach(putThread);
+      const news = threadNews(message);
+      if (news) notifyOne(news);
+      return message;
+    };
+    h['GET /api/me/life-events'] = (c) => {
+      const e = me(c);
+      return lifeEventOptions({ employee: e, offers: company.offers, grants: state.grants.filter((g) => g.employeeId === e.id), requests: state.requests.filter((r) => r.employeeId === e.id), today: today() });
+    };
+    h['POST /api/me/suspensions'] = (c) => {
+      const e = me(c);
+      const g = c.body?.grantId ? state.grants.find((x) => x.id === c.body.grantId) : undefined;
+      const problem = suspensionProblem(c.body, g, e.id, state.requests, today());
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      const r = suspensionRequest(nid('R'), g!, c.body, e.id, now);
+      state.requests.push(r);
+      return r;
+    };
+    h['GET /api/me/desk-thread'] = (c) => view(me(c), 'employee');
+    h['POST /api/me/desk-thread'] = (c) => {
+      const e = me(c);
+      return write(e, 'employee', e.id, c.body);
+    };
+    h['POST /api/me/desk-thread/read'] = (c) => {
+      const e = me(c);
+      markThreadRead(deskThread, e.id, 'employee', now).forEach(putThread);
+      return view(e, 'employee');
+    };
+    h['GET /api/desk/people/:id/thread'] = (c) => {
+      deskOrThrow(c, false);
+      return view(person(c.params.id!), 'desk');
+    };
+    h['POST /api/desk/people/:id/thread'] = (c) => {
+      deskOrThrow(c, true);
+      return write(person(c.params.id!), 'desk', c.user!, c.body);
+    };
+    h['POST /api/desk/people/:id/thread/read'] = (c) => {
+      deskOrThrow(c, false);
+      const e = person(c.params.id!);
+      // HR and finance read without clearing what the mobility desk has to read.
+      if (!company.deskUsers.find((u) => u.id === c.user)?.readOnly) markThreadRead(deskThread, e.id, 'desk', now).forEach(putThread);
+      return view(e, 'desk');
+    };
+    h['POST /api/desk/people/:id/address'] = (c) => {
+      deskOrThrow(c, true);
+      const e = person(c.params.id!);
+      const bad = checkAddressBody(c.body, today());
+      if (bad) throw new HttpError(400, 'badRequest', bad);
+      const loc = c.body.location;
+      // Mock mode does not geocode: the desk picks the address in the search, which gives the point.
+      if (!loc) throw new HttpError(400, 'badRequest', 'The address has no point on the map: pick it in the search (location)');
+      if (!(loc.lat >= 45.7 && loc.lat <= 47.9 && loc.lon >= 5.9 && loc.lon <= 10.6)) throw new HttpError(400, 'badRequest', 'location must be a point in Switzerland, { lat, lon }');
+      for (const x of addressChanges.filter((y) => y.employeeId === e.id && y.status === 'pending')) x.status = 'cancelled';
+      const current = clone(e.home);
+      e.home = { address: c.body.address.trim(), postcode: (c.body.postcode ?? '').trim(), town: c.body.town.trim(), location: { lat: loc.lat, lon: loc.lon }, quality: 'exact', geocoder: 'desk' };
+      const a: AddressChangeRequest = { id: nid('AC'), employeeId: e.id, createdAt: now, current, requested: clone(e.home), effectiveOn: c.body.effectiveOn, status: 'approved', decidedAt: now, decidedBy: c.user!, affects: moved(e, c.user!) };
+      addressChanges.push(a);
+      return a;
+    };
+  }
   // P1: desk search (M1) and the person page (M2), from the same builders as the API (person.ts).
   const personSource = (): PersonSource => ({
     today: today(),
@@ -2514,7 +2630,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     messages,
     notifications,
     contacts,
-    // P8, P9 add their collections to the mock; empty until then.
+    deskThread,
+    // P8 adds its collections to the mock; empty until then.
     commuteOf: (e) => commuteOf.get(e.id),
     ledger: (m) => ledgerForMonth(m, occCtx(), employees),
     gate: (cp, date) => gateRows(cp, date),

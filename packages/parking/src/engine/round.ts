@@ -303,6 +303,8 @@ export function roundRequests(round: Round, requests: ParkingRequest[], carParkI
   const rerun = round.status !== 'published';
   for (const r of requests) {
     if (r.offerId !== round.offerId) continue;
+    // P9: a long-leave suspension or a quota increase names the offer but does not ask for it.
+    if (r.kind && r.kind !== 'offer') continue;
     if (r.roundId && r.roundId !== round.id) continue;
     if (!IN_ROUND.includes(r.status) && !(rerun && r.roundId === round.id && r.status === 'granted')) continue;
     if (r.carParkId && !carParkIds.includes(r.carParkId)) continue;

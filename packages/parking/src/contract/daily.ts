@@ -624,6 +624,17 @@ export interface DeskThreadBody {
   attachments?: ProofInput[];
 }
 
+/** POST /api/desk/people/:id/address (P9): T8's change, made by the desk and approved at once. */
+export interface DeskAddressBody {
+  address: string;
+  postcode: string;
+  town: string;
+  effectiveOn: IsoDate;
+  /** The point picked in the search; else the geocoder's. */
+  location?: { lat: number; lon: number };
+  contactId?: string;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Empty answers of pending GETs (API stubs and fixture API alike)
 // ---------------------------------------------------------------------------------------------
@@ -648,25 +659,19 @@ const whoOf = (e: Employee): Who => ({ id: e.id, name: `${e.firstName} ${e.lastN
  * so the screens can be built against the final shapes before the handlers land.
  */
 export const PENDING_GETS = {
-  'GET /api/desk/people/:id/thread': (c: PendingCtx): DeskThread => ({ employeeId: c.employee!.id, messages: [], waitingOn: null, unread: 0 }),
   'GET /api/desk-users': (c: PendingCtx): DeskUser[] => c.deskUsers ?? [],
   'GET /api/reception/plate': (c: PendingCtx): PlateLookup => ({ plate: c.query.get('plate') ?? '', date: c.query.get('date') ?? c.today, found: null }),
   'GET /api/reception/today': (c: PendingCtx): ReceptionList => ({ carParkId: c.query.get('carParkId') ?? '', date: c.query.get('date') ?? c.today, rows: [], counts: { all: 0, visitors: 0, bookings: 0 } }),
   'GET /api/reception/incidents': (): Incident[] => [],
-  'GET /api/me/life-events': (): LifeEventOption[] => [],
-  'GET /api/me/desk-thread': (c: PendingCtx): DeskThread => ({ employeeId: c.employee!.id, messages: [], waitingOn: null, unread: 0 }),
 } as const;
 
 export type PendingGetKey = keyof typeof PENDING_GETS;
 
 /** How a pending GET finds what it needs: the employee of `:id`, the caller, a grant; desk or employee only. */
 export const PENDING_GET_NEEDS: Record<PendingGetKey, { who: 'desk' | 'employee'; employee?: 'param' | 'caller'; grant?: true }> = {
-  'GET /api/desk/people/:id/thread': { who: 'desk', employee: 'param' },
   'GET /api/desk-users': { who: 'desk' },
   'GET /api/reception/plate': { who: 'desk' },
   'GET /api/reception/today': { who: 'desk' },
   'GET /api/reception/incidents': { who: 'desk' },
-  'GET /api/me/life-events': { who: 'employee', employee: 'caller' },
-  'GET /api/me/desk-thread': { who: 'employee', employee: 'caller' },
 };
 

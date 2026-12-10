@@ -7,6 +7,7 @@ import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound, dateParam } from '../service.js';
 import { L, addDays, at, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay, previousWorkingDay } from '../util.js';
 import type { Handlers } from './router.js';
+import { followVehicles } from './thread.js';
 import { commuteFor, paretoFor, tripsFor } from '../saved.js';
 import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
@@ -598,6 +599,8 @@ export const meRoutes: Handlers = {
     if (problems.length) badRequest(problems.join('; '));
     const vehicles = vehiclesAfter(e, body);
     svc.db.put('employees', { ...e, vehicles });
+    // P9: a new vehicle reaches the gate list from tomorrow on a permit (P3 changeVehicle).
+    followVehicles(svc, { ...e, vehicles });
     return vehicles;
   },
   'GET /api/me/carpool/profile': ({ svc, who }) => carpool(svc).profile(svc.employeeOf(who)),
