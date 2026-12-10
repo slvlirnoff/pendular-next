@@ -213,9 +213,12 @@ function WaitingForYou({ h }: { h: HomeView }) {
   const asks = mods.carpool && crew.state === 'ok' ? rideAsks(crew.data) : [];
   const reqs = req.state === 'ok' ? requestsWaiting(req.data) : [];
   const claims = mods.travelExpense ? (h.tripsToClaim ?? 0) : 0;
-  const n = invites.length + asks.length + reqs.length + (claims ? 1 : 0);
+  // AG3: the desk asked to check the address on the map.
+  const askRes = useRoute('GET /api/me/address/ask', {});
+  const addrAsk = askRes.state === 'ok' ? askRes.data : null;
+  const n = invites.length + asks.length + reqs.length + (claims ? 1 : 0) + (addrAsk ? 1 : 0);
   if (!n) return null;
-  const Row = ({ kind, text, sub, go, button, testId }: { kind: 'carpool' | 'request' | 'claim'; text: string; sub?: string; go: string; button: string; testId?: string }) => (
+  const Row = ({ kind, text, sub, go, button, testId }: { kind: 'carpool' | 'request' | 'claim' | 'address'; text: string; sub?: string; go: string; button: string; testId?: string }) => (
     <div className="me-wait-row" data-testid={testId}>
       <span className="me-wait-kind">{t(`m.dk.kind.${kind}`)}</span>
       <span className="me-wait-text">
@@ -231,7 +234,7 @@ function WaitingForYou({ h }: { h: HomeView }) {
     <section className="pd-card me-wait" aria-labelledby="waiting-title">
       <div className="me-wait-head">
         <b id="waiting-title">{t('m.dk.waitTitle')}</b>
-        <UnreadBadge n={invites.length + asks.length + reqs.length + claims} label={t('m.dk.waitingN', { n: invites.length + asks.length + reqs.length + claims })} />
+        <UnreadBadge n={invites.length + asks.length + reqs.length + claims + (addrAsk ? 1 : 0)} label={t('m.dk.waitingN', { n: invites.length + asks.length + reqs.length + claims + (addrAsk ? 1 : 0) })} />
       </div>
       {invites.map((i) => (
         <Row key={i.requestId} kind="carpool" text={t('m.dk.invite', { name: i.from.name })} sub={[l(i.offer.name), i.period ? `${fmtDay(i.period.from, lang)} – ${fmtDay(i.period.to, lang)}` : null].filter(Boolean).join(' · ')} go={to.carpool()} button={t('m.dk.answer')} testId="home-invite" />
@@ -242,6 +245,7 @@ function WaitingForYou({ h }: { h: HomeView }) {
       {reqs.map((r) => (
         <Row key={r.request.id} kind="request" text={r.waitingOn === 'employee' ? t('m.dk.reqAnswer', { offer: l(r.offer.name) }) : t('m.dk.reqUnread', { offer: l(r.offer.name), n: r.unread ?? 0 })} go={to.requests(r.request.id)} button={t('m.dk.open')} testId="home-desk" />
       ))}
+      {addrAsk ? <Row kind="address" text={t('m.dk.addressAsk')} sub={t('m.dk.addressSub', { date: fmtDay(addrAsk.dueOn, lang) })} go={to.address()} button={t('m.dk.check')} testId="home-address-ask" /> : null}
       {claims ? <Row kind="claim" text={t('m.dk.claims', { n: claims })} go={to.claims()} button={t('m.dk.claim')} testId="home-claims" /> : null}
     </section>
   );
