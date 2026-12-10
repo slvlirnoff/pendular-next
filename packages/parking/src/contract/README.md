@@ -462,6 +462,18 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `POST /api/me/desk-thread/read`, `GET /api/desk/people/:id/thread`,
 `POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`.
 
+**Roles (P8, built).** `contract/reception.ts` decides who reaches what, for the API (`app.ts`
+calls `Service.roleAllows` before every route) and the mock alike: a route belongs to the desk
+areas of its screens (A2 = inbox and people, A13 = people, A14 = reception; payroll routes =
+`payroll`; `PUT /api/desk-users` = `users`). A desk role needs one of them in `ROLE_ACCESS.see`,
+and in `write` for a write (what-if, eligibility count and closure impact count as reads). Shell
+reads (`GET /api/company`, `/company/config`, `/desk-users`) are open to every desk role, the
+offers and staff list to all but reception. Refusals are 403 `notForRole` or `readOnly`. A handler
+that lets a read-only role change one area calls `svc.deskWrite(who, area)` (P7: HR closes the
+payroll month; P7 decided HR only, not the mobility manager). Reception works for
+`DeskUser.carParkIds` only (403 `notYourCarPark`), never gets an employee id, and cannot open proof
+files. A P task that adds a desk screen adds its path to `PATH_AREAS` in the desk's `lib/roles.ts`
+(an unknown path falls back to the area of the same name, else the inbox).
 P1 landed (search and person page): the API (`routes/people.ts`) and the fixture API share the
 builders of `contract/person.ts` (`search`, `personView`, `personHistory`, with a `PersonSource`
 of plain collections). Later tasks feed their collections into `PersonSource` (contacts, desk

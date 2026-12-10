@@ -21,6 +21,8 @@ import type {
   GeocodeQuality,
   InboxReason,
   IsoDate,
+  Incident,
+  DeskUser,
   LedgerKind,
   LedgerLine,
   PayrollMonth,
@@ -87,6 +89,8 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
+import { accessOf, canWrite, carParksOf, cleanDeskUsers, deskUsersProblems, forReception, incidentProblems, plateKey, plateLookup, receptionList, routeAccess, type ReceptionGateRow } from './reception.js';
+import type { IncidentBody } from './daily.js';
 import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
 import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
@@ -221,6 +225,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let contacts: Contact[] = [];
   let deskActing = false;
   let crews: CarpoolCrew[] = [];
+  let incidents: Incident[] = [];
   let offerVersions: OfferVersion[] = [];
   let messages: RequestMessage[] = [];
   // D0: filled by P9 (desk threads); P4 reads it for the inbox.
@@ -252,6 +257,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     }
     addressChanges = clone(state.addressChanges ?? []);
     crews = clone(state.crews ?? []);
+    incidents = [];
     contacts = clone(state.contacts ?? []).map((x) => {
       const e = empById.get(x.employeeId);
       return x.files && e ? { ...x, files: x.files.map((p) => withSampleFile(p, () => `data:application/pdf;base64,${toBase64(samplePdf({ proof: p, employee: e }))}`)) } : x;
@@ -863,7 +869,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'GET /api/me': (c) => {
       const d = company.deskUsers.find((u) => u.id === c.user);
-      if (d) return { kind: 'desk', user: d };
+      if (d) return { kind: 'desk', user: d, access: accessOf(d) };
       return { kind: 'employee', employee: me(c) };
     },
 
@@ -2288,6 +2294,69 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return round;
     },
   };
+  // P8: desk users and reception (M9, A14), the API's rules (contract/reception.ts).
+  {
+    const deskOf = (c: Ctx) => company.deskUsers.find((u) => u.id === c.user);
+    const scope = (c: Ctx) => {
+      const mine = carParksOf(deskOf(c));
+      return company.carParks.map((x) => x.id).filter((id) => !mine || mine.includes(id));
+    };
+    const parkIn = (c: Ctx, id: string | null) => {
+      const cp = id ?? scope(c)[0] ?? notFound('car park');
+      if (!company.carParks.some((x) => x.id === cp)) notFound(`car park ${cp}`);
+      if (!scope(c).includes(cp)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${cp}`);
+      return cp;
+    };
+    const rowsOf = (cps: string[], date: IsoDate): ReceptionGateRow[] => cps.flatMap((cp) => gateRows(cp, date).map((r) => ({ ...r, carParkId: cp })));
+    const deskOnly = (c: Ctx) => {
+      if (!deskOf(c)) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+    };
+    h['GET /api/desk-users'] = (c) => (deskOnly(c), company.deskUsers);
+    h['PUT /api/desk-users'] = (c) => {
+      deskOnly(c);
+      const problems = deskUsersProblems(c.body, new Set(company.carParks.map((x) => x.id)), new Set(company.sites.map((x) => x.id)));
+      if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
+      const list = cleanDeskUsers(c.body as DeskUser[]);
+      if (!list.some((u) => u.id === c.user && u.role === 'mobilityManager')) throw new HttpError(400, 'badRequest', 'You cannot remove your own mobility manager role');
+      company.deskUsers = list;
+      return list;
+    };
+    h['GET /api/reception/today'] = (c) => {
+      deskOnly(c);
+      const cp = parkIn(c, c.query.get('carParkId'));
+      const date = c.query.get('date') ?? today();
+      return receptionList(cp, date, gateRows(cp, date));
+    };
+    h['GET /api/reception/plate'] = (c) => {
+      deskOnly(c);
+      const plate = (c.query.get('plate') ?? '').trim();
+      const date = c.query.get('date') ?? today();
+      if (!plateKey(plate)) return { plate, date, found: null };
+      const cps = c.query.get('carParkId') ? [parkIn(c, c.query.get('carParkId'))] : scope(c);
+      return forReception(plateLookup(plate, date, rowsOf(cps, date), employees));
+    };
+    h['GET /api/reception/incidents'] = (c) => {
+      deskOnly(c);
+      const allowed = new Set(scope(c));
+      const cp = c.query.get('carParkId');
+      if (cp && !allowed.has(cp)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${cp}`);
+      const date = c.query.get('date');
+      return incidents.filter((i) => allowed.has(i.carParkId) && (!cp || i.carParkId === cp) && (!date || i.at.slice(0, 10) === date)).sort((a, b) => b.at.localeCompare(a.at));
+    };
+    h['POST /api/reception/incidents'] = (c) => {
+      deskOnly(c);
+      const d = deskOf(c)!;
+      if (!canWrite(d, 'reception')) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const allowed = new Set(scope(c));
+      const b = c.body as IncidentBody;
+      const problems = incidentProblems(b, (id) => allowed.has(id));
+      if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
+      const owner = plateLookup(b.plate, today(), rowsOf([b.carParkId], today()), employees).employeeId;
+      const inc: Incident = { id: nid('INC'), at: now, by: d.id, carParkId: b.carParkId, plate: b.plate.trim().toUpperCase(), ...(owner ? { employeeId: owner } : {}), kind: b.kind, text: b.text.trim() };
+      incidents.push(inc);
+      return inc;
+    };
+  }
   // P7: payroll month close (M8) and statements (M10), as the API (routes/payroll.ts) on engine/payroll.ts.
   const payrollInputs = (): PayrollInputs => {
     const cache = new Map<string, LedgerLine[]>();
@@ -2593,8 +2662,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     rounds: state.rounds,
     messages,
     notifications,
+    incidents,
     contacts,
-    // P8, P9 add their collections to the mock; empty until then.
+    // P9 adds its collection to the mock; empty until then.
     commuteOf: (e) => commuteOf.get(e.id),
     ledger: (m) => ledgerForMonth(m, occCtx(), employees),
     gate: (cp, date) => gateRows(cp, date),
@@ -2660,6 +2730,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const headers = Object.fromEntries(Object.entries(req.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
       try {
         const user = headers[DEMO_USER_HEADER.toLowerCase()] ?? null;
+        // P8, as the API: a desk role only reaches its areas.
+        const desk = company.deskUsers.find((d) => d.id === user);
+        const access = desk ? routeAccess(desk.role, m.route.key) : null;
+        if (access && !access.ok) return json(403, { error: access.code, message: access.message });
         const write = m.route.method !== 'GET';
         const before = write ? beforeWrite() : null;
         const out = await fn({ params: m.params, query: u.searchParams, body: req.body, user });
