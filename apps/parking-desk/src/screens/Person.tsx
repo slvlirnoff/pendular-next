@@ -16,7 +16,7 @@ import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
 import { fmtMonth, say } from '../lib/person.js';
-import { useAction, useCompany, useIsHr, useReadOnly } from '../lib/data.js';
+import { useAction, useCompany, useIsHr, useReadOnly, useRoWhy } from '../lib/data.js';
 import { useCanWrite } from '../lib/roles.js';
 import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
 import { LogContact, type Turn } from '../components/LogContact.js';
@@ -646,7 +646,7 @@ function NewMenu({ v }: { v: PersonView }) {
         {t('d.pp.new')} ▾
       </button>
       {open ? (
-        <div className="dk-menu-pop pd-card" role="menu" onKeyDown={(x) => x.key === 'Escape' && setOpen(false)}>
+        <div className="dk-menu-pop pd-card" role="menu" style={{ right: 0, left: 'auto' }} onKeyDown={(x) => x.key === 'Escape' && setOpen(false)}>
           {items
             .filter((i) => i.on)
             .map((i) => (
@@ -677,6 +677,7 @@ function MoreMenu({ v }: { v: PersonView }) {
   const { t } = useI18n();
   const { mock, user } = useApi();
   const readOnly = useReadOnly();
+  const roWhy = useRoWhy();
   // B5 (Q2): HR writes staff records: last day, contract % and first day.
   const staffWrite = useCanWrite('employees');
   const [open, setOpen] = useState(false);
@@ -694,9 +695,9 @@ function MoreMenu({ v }: { v: PersonView }) {
       </button>
       {open ? (
         <div className="dk-menu-pop pd-card" role="menu" style={{ right: 0, left: 'auto' }} onKeyDown={(x) => x.key === 'Escape' && setOpen(false)}>
-          <button type="button" role="menuitem" disabled={readOnly || !v.actions.includes('changeAddress')} title={readOnly ? t('d.ro.inline') : undefined} onClick={() => (setOpen(false), setAddress(true))}>
+          <button type="button" role="menuitem" disabled={readOnly || !v.actions.includes('changeAddress')} title={roWhy} onClick={() => (setOpen(false), setAddress(true))}>
             {t('d.person.act.changeAddress')}
-            {readOnly ? <span className="pd-k" style={{ display: 'block' }}>{t('d.ro.inline')}</span> : null}
+            {roWhy ? <span className="pd-k" style={{ display: 'block' }}>{roWhy}</span> : null}
           </button>
           <button type="button" role="menuitem" disabled={!staffWrite} onClick={() => (setOpen(false), setRecord(true))}>
             {t('d.b5.rec.staffRecord')}

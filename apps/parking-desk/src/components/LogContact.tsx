@@ -582,7 +582,9 @@ export function LogContact({
 /** "＋ Log a call or e-mail", always one click away (shell); opens the dialog with no person picked. */
 export function LogContactButton({ employeeId, className }: { employeeId?: string; className?: string }) {
   const { t } = useI18n();
-  const readOnly = useReadOnly() && !useIsHr();
+  const parkingOff = useReadOnly();
+  const hr = useIsHr();
+  const readOnly = parkingOff && !hr;
   const [open, setOpen] = useState(false);
   return (
     <>
