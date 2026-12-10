@@ -611,7 +611,7 @@ export interface UploadResult {
    * another way (a correction or the register's spelling wins); `move`: the person has an approved
    * move waiting for its date and the file still has the old or the new home.
    */
-  addressesKept?: { line: number; employeeId: EmployeeId; file: string; record: string; why: 'spelling' | 'move' }[];
+  addressesKept?: { line: number; employeeId: EmployeeId; file: string; record: string; why: 'spelling' | 'move' | 'corrected' }[];
   /** AG6: people whose file address really changed: a move from today, requests checked again once located. */
   addressesMoved?: number;
   /** B2 (Y16): lines taken but worth a look (the same e-mail, id or plate twice, an odd e-mail). */

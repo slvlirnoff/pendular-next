@@ -14,7 +14,7 @@ import type { CommuteRecord } from '@pareto/parking/fixtures';
 import type { AddressAsk, AddressChangeOrigin, AddressChangeRequest, Employee, HomeAddress, LatLon, ParkingRequest, RequestEvent, Round } from '@pareto/parking/types';
 import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, distanceM, homeLine, openAsk, asksToRemind, reviewSentence, type CommuteFigures, type CorrectionPreview } from '@pareto/parking/contract';
 import { finalPlacements, workCalendar } from '@pareto/parking';
-import { roundEntrants } from '@pareto/parking/contract';
+import { moveBy, roundEntrants } from '@pareto/parking/contract';
 import { engine } from './engine.js';
 import { commuteFrom, moveHome } from './address.js';
 import type { Service } from '../service.js';
@@ -40,19 +40,40 @@ export function correctedHome(text: { address: string; postcode: string; town: s
   return { ...text, ...(g?.location ? { location: g.location } : {}), quality: g?.quality ?? 'failed', ...(g?.geocoder ? { geocoder: g.geocoder } : {}), ...(g?.doubts?.length ? { doubts: g.doubts } : {}), ...(g?.farFromTownKm ? { farFromTownKm: g.farFromTownKm } : {}), ...(confirmed && g?.location ? { confirmed } : {}) };
 }
 
-/** The person's placement in a round run for them from `home` (everyone else as now); undefined when not in it. */
+/**
+ * The person's placement in a published round run again for them from `commute` (everyone else
+ * as now); undefined when not in it. The round's own grants are left out (as on the day it ran),
+ * else everyone would already hold the permit it gave and no one would be placed again.
+ */
 function placeFrom(svc: Service, round: Round, e: Employee, commute: CommuteRecord | null): { granted: boolean; tier: number | null; rank: number | null } {
-  const { onTime } = roundEntrants(round, svc.roundRequests(round));
-  const ctx = svc.ctx(onTime, round.covers.from);
-  const base = ctx.subject;
-  const mine = onTime.find((r) => r.employeeId === e.id);
+  const entrants = svc.roundRequests(round);
+  const { onTime } = roundEntrants(round, entrants);
+  const own = new Set(entrants.map((r) => r.id));
+  const notThis = <T extends { requestId: string }>(gs: T[]) => gs.filter((g) => !own.has(g.requestId));
+  const byEmp = new Map(onTime.map((r) => [r.employeeId, r]));
+  const on = round.covers.from;
+  const ctx = svc.ctx(onTime, on);
   const subject = (emp: string) => {
-    if (emp !== e.id) return base(emp);
-    const s = engine.subjectFor({ employee: e, commute, grants: svc.activeGrants(emp), offers: svc.db.all('offers'), config: svc.config, requests: svc.requestsOf(emp), ...(mine ? { request: mine } : {}) });
-    const crew = mine?.crewId ? svc.db.get('crews', mine.crewId) : undefined;
+    const req = byEmp.get(emp);
+    let employee: Employee;
+    let c: CommuteRecord | null;
+    if (emp === e.id) {
+      employee = e;
+      c = commute;
+    } else {
+      const now = svc.employee(emp);
+      const move = moveBy(svc.db.all('addressChanges'), emp, on);
+      employee = move ? { ...now, home: move.approvedHome! } : now;
+      c = move ? (move.approvedCommute ?? null) : svc.commuteOf(employee);
+    }
+    const s = engine.subjectFor({ employee, commute: c, grants: notThis(svc.activeGrants(emp)), offers: svc.db.all('offers'), config: svc.config, requests: svc.requestsOf(emp), ...(req ? { request: req } : {}) });
+    const crew = req?.crewId ? svc.db.get('crews', req.crewId) : undefined;
     return crew ? { ...s, crew } : s;
   };
-  const result = engine.runTieredRound(round, onTime, { ...ctx, subject });
+  // Run as before publishing: a published round leaves out the requests it already granted.
+  const rerun: Round = { ...round, status: 'closed' };
+  const { result: _stored, ...fresh } = rerun;
+  const result = engine.runTieredRound(fresh as Round, onTime, { ...ctx, grants: notThis(ctx.grants), subject });
   const p = finalPlacements(result).get(e.id);
   if (!p) return { granted: false, tier: null, rank: null };
   const ti = p.tierId ? round.policy.tiers.findIndex((t) => t.id === p.tierId) : -1;

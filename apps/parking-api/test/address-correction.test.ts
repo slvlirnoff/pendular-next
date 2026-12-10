@@ -156,6 +156,8 @@ describe('address corrections on the parking API (engine and geocoder)', () => {
     const p = await call<CorrectionPreview>('POST', `/api/desk/people/${LEA}/address/preview`, { address: was.address, postcode: was.postcode, town: was.town, location: was.location });
     expect(p.status).toBe(200);
     expect(p.body.rounds.map((r) => r.roundId)).toContain('round-yearly-2026-lhq');
+    // The published round is run again for her as it ran (its own grants left out): she was granted.
+    expect(p.body.rounds.find((r) => r.roundId === 'round-yearly-2026-lhq')!.before.granted).toBe(true);
     // Same home: same place, nothing changes.
     expect(p.body.resultsChange).toBe(false);
     expect(p.body.rules.length).toBeGreaterThan(0);
@@ -212,6 +214,42 @@ describe('address corrections on the parking API (engine and geocoder)', () => {
     expect((await call<AddressAsk[]>('GET', '/api/desk/address-asks')).body[0]!.remindedAt).toBe(ask.remindedAt);
   });
 
+  it('an HR correction that changes results waits for the mobility manager (Q2)', async () => {
+    const call = realApi();
+    const was = homeOf(LEA);
+    const body = { address: 'Grand-Rue 40', postcode: '1530', town: 'Payerne', location: { lat: 46.8205, lon: 6.9385 } };
+    const p = await call<CorrectionPreview>('POST', `/api/desk/people/${LEA}/address/preview`, body, 'desk-hr');
+    expect(p.body.resultsChange).toBe(true);
+    const a = await call<AddressChangeRequest>('POST', `/api/desk/people/${LEA}/address/correct`, body, 'desk-hr');
+    expect(a.status).toBe(200);
+    expect(a.body).toMatchObject({ kind: 'correction', origin: 'hr', status: 'pending', needsDesk: ['resultsChange'] });
+    expect((await call<EmployeeDetail>('GET', `/api/employees/${LEA}`)).body.employee.home.location).toEqual(was.location);
+    expect((await call('POST', `/api/desk/address-changes/${a.body.id}/decide`, { approve: true }, 'desk-hr')).status).toBe(403);
+    const ok = await call<AddressChangeRequest>('POST', `/api/desk/address-changes/${a.body.id}/decide`, { approve: true });
+    expect(ok.body).toMatchObject({ status: 'approved', kind: 'correction', origin: 'hr' });
+    expect((await call<EmployeeDetail>('GET', `/api/employees/${LEA}`)).body.employee.home.town).toBe('Payerne');
+  });
+
+  it('a correction that would have won a published round sends it to the desk, the round untouched (Q3)', async () => {
+    const api = await openApp(fx);
+    const svc = api.service;
+    const round = svc.db.get('rounds', 'round-yearly-2026-lhq')!;
+    const waiting = svc.db.all('requests').filter((r) => r.roundId === round.id && r.status === 'waitlisted');
+    expect(waiting.length).toBeGreaterThan(0);
+    const h = { 'content-type': 'application/json', 'X-Demo-User': DESK };
+    let sent: string | undefined;
+    for (const r of waiting) {
+      const res = await api.app.request(`/api/desk/people/${r.employeeId}/address/correct`, { method: 'POST', headers: h, body: JSON.stringify({ address: 'Grand-Rue 40', postcode: '1530', town: 'Payerne', location: { lat: 46.8205, lon: 6.9385 } }) });
+      const a = (await res.json()) as AddressChangeRequest;
+      if (a.reviews?.length) { sent = a.reviews[0]; break; }
+    }
+    expect(sent).toBeTruthy();
+    const r = svc.db.get('requests', sent!)!;
+    expect(r.inbox).toContain('addressCorrected');
+    expect(r.status).toBe('waitlisted');
+    expect(svc.db.get('rounds', round.id)!.result).toEqual(round.result);
+  });
+
   it('a published result to review is kept by the desk', async () => {
     const api = await openApp(fx);
     const svc = api.service;
@@ -248,6 +286,19 @@ describe('HR file versus the address on record (AG6)', () => {
     const moved = await call<EmployeeDetail>('GET', '/api/employees/E-0018');
     expect(moved.body.employee.home.address).toBe('Rue de Bourg 27');
     expect(moved.body.addressChanges?.find((a) => a.origin === 'upload')).toMatchObject({ kind: 'move', status: 'approved' });
+  });
+
+  it('a later HR file that still has the text a correction replaced keeps the record', async () => {
+    const call = realApi();
+    const town = homeOf(TOWN_ONLY);
+    const fix = await call('POST', `/api/desk/people/${TOWN_ONLY}/address/correct`, { address: 'Rue du Village 3', postcode: town.postcode, town: town.town, location: town.location ?? { lat: 46.6, lon: 6.7 } });
+    expect(fix.status).toBe(200);
+    const site = (await call<EmployeeDetail>('GET', `/api/employees/${TOWN_ONLY}`)).body.employee.siteId;
+    const up = await call('POST', '/api/employees/upload', { csv: `id;site;address;postcode;town\n${TOWN_ONLY};${site};${town.address};${town.postcode};${town.town}\n` });
+    expect(up.status).toBe(200);
+    expect(up.body.addressesKept).toEqual([expect.objectContaining({ employeeId: TOWN_ONLY, why: 'corrected' })]);
+    expect(up.body.addressesMoved ?? 0).toBe(0);
+    expect((await call<EmployeeDetail>('GET', `/api/employees/${TOWN_ONLY}`)).body.employee.home.address).toBe('Rue du Village 3');
   });
 
   it('exports the corrections for HR as XLSX', async () => {

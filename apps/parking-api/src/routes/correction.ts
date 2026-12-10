@@ -102,6 +102,28 @@ export const correctionRoutes: Handlers = {
     const role = roleOf(who);
     const home = correctedHome(text, pin, g, role, svc.now, by);
     if (!home.location) throw new HttpError(422, 'noPoint', 'The address was not found on the map: pick it in the search or place the pin');
+    // Q2: HR corrects at once unless a rule, tier or round result changes; then the mobility manager confirms.
+    if (role === 'hr' && !appealOf) {
+      const { preview } = await previewCorrection(svc, e, home, g);
+      if (preview.resultsChange) {
+        for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === e.id && y.status === 'pending' && y.kind === 'correction')) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
+        const a: AddressChangeRequest = {
+          id: svc.db.nextId('AC'),
+          employeeId: e.id,
+          createdAt: svc.now,
+          current: e.home,
+          requested: home,
+          effectiveOn: svc.today(),
+          status: 'pending',
+          kind: 'correction',
+          origin: 'hr',
+          needsDesk: ['resultsChange'],
+          affects: affectedOf(svc.requestsOf(e.id), svc.grantsOf(e.id).filter((x) => x.employeeId === e.id), svc.today()),
+        };
+        return svc.db.put('addressChanges', a);
+      }
+      return applyCorrection(svc, e, home, by, { origin: 'hr', preview });
+    }
     return applyCorrection(svc, e, home, by, { origin: appealOf ? 'appeal' : role === 'hr' ? 'hr' : 'desk', ...(appealOf ? { appealOf } : {}) });
   },
 

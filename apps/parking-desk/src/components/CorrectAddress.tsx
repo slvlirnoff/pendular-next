@@ -72,7 +72,7 @@ export function CorrectAddress({ employeeId, name, home, appealOf, onClose }: { 
   const look = async () => setPreview(await run('POST /api/desk/people/:id/address/preview', { params: { id: employeeId }, body: body() }, { refresh: false }));
   const save = async () => {
     const a = await run('POST /api/desk/people/:id/address/correct', { params: { id: employeeId }, body: { ...body(), ...(appealOf ? { appealOf } : {}) } });
-    if (a) setDone(a.reviews?.length ? t('d.ag.savedReviews', { name, n: a.reviews.length }) : t('d.ag.saved', { name, address: addressLine(a.requested) }));
+    if (a) setDone(a.status === 'pending' ? t('d.ag.waits', { name }) : a.reviews?.length ? t('d.ag.savedReviews', { name, n: a.reviews.length }) : t('d.ag.saved', { name, address: addressLine(a.requested) }));
   };
   return (
     <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>

@@ -79,6 +79,8 @@ export const AG: Dicts = {
     'd.ag.up.kept': '{n, plural, one {# address on record kept} other {# addresses on record kept}}',
     'd.ag.up.why.spelling': 'file “{file}”, same place as the record “{record}”',
     'd.ag.up.why.move': 'file “{file}”, approved move to “{record}” kept',
+    'd.ag.up.why.corrected': 'file “{file}”, corrected in the tool to “{record}”: record kept',
+    'd.ag.waits': 'Saved for the mobility manager: the correction changes {name}’s results, so they confirm it first.',
   },
   fr: {
     'd.ag.level.confirmed': 'Confirmée',
@@ -157,6 +159,8 @@ export const AG: Dicts = {
     'd.ag.up.kept': '{n, plural, one {# adresse enregistrée gardée} other {# adresses enregistrées gardées}}',
     'd.ag.up.why.spelling': 'fichier « {file} », même lieu que l’adresse enregistrée « {record} »',
     'd.ag.up.why.move': 'fichier « {file} », déménagement accepté vers « {record} » gardé',
+    'd.ag.up.why.corrected': 'fichier « {file} », corrigée dans l’outil en « {record} » : adresse enregistrée gardée',
+    'd.ag.waits': 'Transmis au gestionnaire de la mobilité : la correction change les résultats de {name}, il la confirme d’abord.',
   },
   de: {
     'd.ag.level.confirmed': 'Bestätigt',
@@ -235,6 +239,8 @@ export const AG: Dicts = {
     'd.ag.up.kept': '{n, plural, one {# erfasste Adresse behalten} other {# erfasste Adressen behalten}}',
     'd.ag.up.why.spelling': 'Datei «{file}», gleicher Ort wie die erfasste «{record}»',
     'd.ag.up.why.move': 'Datei «{file}», angenommener Umzug nach «{record}» behalten',
+    'd.ag.up.why.corrected': 'Datei «{file}», im Tool berichtigt zu «{record}»: erfasste Adresse behalten',
+    'd.ag.waits': 'An die Mobilitätsverantwortlichen weitergeleitet: die Korrektur ändert die Ergebnisse von {name}, sie bestätigen sie zuerst.',
   },
   it: {
     'd.ag.level.confirmed': 'Confermato',
@@ -313,5 +319,7 @@ export const AG: Dicts = {
     'd.ag.up.kept': '{n, plural, one {# indirizzo registrato mantenuto} other {# indirizzi registrati mantenuti}}',
     'd.ag.up.why.spelling': 'file «{file}», stesso luogo dell’indirizzo registrato «{record}»',
     'd.ag.up.why.move': 'file «{file}», trasloco accettato verso «{record}» mantenuto',
+    'd.ag.up.why.corrected': 'file «{file}», corretto nello strumento in «{record}»: indirizzo registrato mantenuto',
+    'd.ag.waits': 'Inviato al responsabile della mobilità: la correzione cambia i risultati di {name}, la conferma prima.',
   },
 };

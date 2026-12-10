@@ -287,7 +287,9 @@ export const employeeRoutes: Handlers = {
       // AG6 (Q5): a spelling of the same place never undoes the record; an approved move waiting for its date is kept.
       const fileText = { address, postcode, town };
       const waiting = old && differs ? svc.db.all('addressChanges').find((a) => a.employeeId === id && awaitingMove(a)) : undefined;
-      const keptWhy = !old || !differs ? null : waiting && (sameAddressText(fileText, waiting.current) || sameAddressText(fileText, waiting.requested)) ? 'move' : sameAddressText(fileText, old.home) ? 'spelling' : null;
+      // The file still says what a correction in the tool replaced (the record is right, HR's file is not yet).
+      const corrected = old && differs ? svc.db.all('addressChanges').some((a) => a.employeeId === id && isCorrection(a) && a.status === 'approved' && sameAddressText(a.requested, old.home) && sameAddressText(fileText, a.current)) : false;
+      const keptWhy = !old || !differs ? null : waiting && (sameAddressText(fileText, waiting.current) || sameAddressText(fileText, waiting.requested)) ? 'move' : sameAddressText(fileText, old.home) ? 'spelling' : corrected ? 'corrected' : null;
       if (keptWhy) (out.addressesKept ??= []).push({ line, employeeId: id, file: homeLine(fileText), record: homeLine(keptWhy === 'move' ? waiting!.requested : old!.home), why: keptWhy });
       const moved = differs && !keptWhy;
       if (moved && old) out.addressesMoved = (out.addressesMoved ?? 0) + 1;
@@ -506,6 +508,8 @@ export const employeeRoutes: Handlers = {
     const by = svc.deskWrite(who);
     const a = svc.db.get('addressChanges', params.id) ?? notFound(`address change ${params.id}`);
     if (a.status !== 'pending') throw new HttpError(409, 'decided', `The address change is ${a.status}`);
+    // Q2: a correction that changes results is confirmed by the mobility manager, not HR.
+    if (isCorrection(a) && a.needsDesk?.includes('resultsChange') && who.kind === 'desk' && who.user.role === 'hr') throw new HttpError(403, 'mobilityManager', 'The mobility manager confirms a correction that changes results');
     const approve = body?.approve === true;
     const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
     if (!approve && !reason) badRequest('Refusing needs a reason the employee reads');
